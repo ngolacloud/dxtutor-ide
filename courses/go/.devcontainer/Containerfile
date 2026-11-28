@@ -3,15 +3,21 @@ FROM ghcr.io/ngolacloud/dxtutor-grade:0.8.0@sha256:1616486354f7b78427cd341598162
 
 FROM docker.io/library/golang:1.26-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52
 # The course's modules (checked against go.sum) and the standard library, compiled once: grading is
-# offline and starts from them.
+# offline and starts from them. The loop tidies a module as a step has it: with one dependency.
 ENV GOTOOLCHAIN=local CGO_ENABLED=0 GOMODCACHE=/opt/dxtutor/gomod
 COPY seed /opt/dxtutor/seed
 RUN cd /opt/dxtutor/seed \
  && export GOCACHE=/opt/dxtutor/gocache \
- && go mod download \
+ && go mod tidy -diff \
  && go build -mod=readonly -o /dev/null . \
  && go test -mod=readonly ./... \
- && go vet ./... \
+ && for m in "github.com/google/uuid v1.6.0" "modernc.org/sqlite v1.38.2" "rsc.io/quote v1.5.2"; do \
+      rm -rf /tmp/one && mkdir /tmp/one && cd /tmp/one \
+      && printf 'module app\n\ngo 1.21\n\nrequire %s\n' "$m" > go.mod \
+      && printf 'package main\n\nimport _ "%s"\n\nfunc main() {}\n' "${m%% *}" > main.go \
+      && go mod tidy && go build -mod=mod -o /dev/null . || exit 1 ; \
+    done \
+ && rm -rf /tmp/one \
  && go build std
 ENV GOPROXY=off GOSUMDB=off GOFLAGS=-mod=mod DXTUTOR_GO_SEED=/opt/dxtutor/gocache
 COPY --from=grader /dxtutor-grade /usr/local/bin/dxtutor-grade

@@ -2912,6 +2912,7 @@ difficulty = 10
 placeholder_policy = "on_demand"
 install_commands = ["go get github.com/google/uuid"]
 run_command = "go run ."
+dependencies = ["github.com/google/uuid v1.6.0"]
 intro = """
 Time to use code you did not write. `github.com/google/uuid` generates universally
 unique identifiers — the kind every backend stamps on a new record or request.
@@ -2966,6 +2967,7 @@ difficulty = 10
 placeholder_policy = "on_demand"
 install_commands = ["go get rsc.io/quote"]
 run_command = "go run ."
+dependencies = ["rsc.io/quote v1.5.2"]
 intro = """
 A second, tiny package to drive the module workflow home. `rsc.io/quote` (by a Go
 team member) just returns famous sayings — ideal for practising `go get` without

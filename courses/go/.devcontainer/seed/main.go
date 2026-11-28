@@ -5,10 +5,12 @@ import (
 	"database/sql"
 	"fmt"
 
+	"github.com/google/uuid"
 	_ "modernc.org/sqlite"
+	"rsc.io/quote"
 )
 
 func main() {
 	db, err := sql.Open("sqlite", ":memory:")
-	fmt.Println(db != nil, err)
+	fmt.Println(db != nil, err, uuid.New(), quote.Hello())
 }
