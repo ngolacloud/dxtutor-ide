@@ -77,8 +77,9 @@ pub(crate) fn record(
 fn board_of(db: &Path, root: &str, key: &str, branch: Option<&str>) -> String {
     let found = || -> Option<String> {
         let st = store(db).ok()?;
-        st.roots_under(root).ok()?.into_iter().find(|r| {
-            st.load(r, now_ms()).is_ok_and(|p| {
+        let roots = crate::board::workspace_roots(&st, root).ok()?;
+        roots.into_iter().find(|r| {
+            st.read(r).ok().flatten().is_some_and(|p| {
                 p.issues.iter().any(|i| {
                     i.key == key && branch.is_some() && i.branch.as_deref().map(str::trim) == branch
                 })
@@ -114,10 +115,13 @@ fn not_of_another_project(
     plan: &WorktreePlan,
 ) -> Result<(), String> {
     let st = store(db)?;
-    let roots = st.roots_under(root).map_err(|e| e.message)?;
+    let roots = crate::board::workspace_roots(&st, root).map_err(|e| e.message)?;
     let here = Path::new(board);
     for other in roots.into_iter().filter(|r| Path::new(r) != here) {
-        let p = st.load(&other, now_ms()).map_err(|e| e.message)?;
+        // read only: a folder that only has audit rows does not get a Project here
+        let Some(p) = st.read(&other).map_err(|e| e.message)? else {
+            continue;
+        };
         let taken = p.issues.iter().any(|i| {
             i.key == key
                 && match i.branch.as_deref().map(str::trim).filter(|b| !b.is_empty()) {
@@ -514,15 +518,36 @@ mod tests {
         );
         assert_eq!(audit_rows(&db, &web).len(), 4);
         assert!(audit_rows(&db, &root).is_empty());
-        assert_eq!(st.audit_under(&root).unwrap().len(), 4);
+        let roots = || crate::board::workspace_roots(&store(&db).unwrap(), &root).unwrap();
+        let log = store(&db).unwrap().audit_of(&root, &roots()).unwrap();
+        assert_eq!(log.len(), 4);
+        assert!(
+            log.iter().all(|e| e.project.as_deref() == Some("apps/web")),
+            "each row says its project"
+        );
         assert_eq!(
-            st.roots_under(&root).unwrap(),
+            roots(),
             [root.clone(), web.clone()],
             "never a folder that only shares the start of the name"
         );
         st.record_audit(&format!("{root}-other"), &Default::default())
             .unwrap();
-        assert_eq!(st.audit_under(&root).unwrap().len(), 4);
+        // another repository inside the folder is not the workspace's, unless it says so; a project
+        // folder that is gone keeps its rows, and reading them gives it no Project
+        let sub = r.path().join("vendor/lib");
+        std::fs::create_dir_all(sub.join(".git")).unwrap();
+        let (sub, gone) = (sub.display().to_string(), format!("{root}/old"));
+        for at in [&sub, &gone] {
+            st.record_audit(at, &Default::default()).unwrap();
+        }
+        assert_eq!(roots(), [root.clone(), web.clone(), gone.clone()]);
+        plan(&db, &base, &root, &root, &root_key).unwrap();
+        assert_eq!(st.read(&gone).unwrap().map(|p| p.issues.len()), None);
+        let file = r.path().join(".dxtutor/workspace.json");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, r#"{"projects": [{"path": "vendor/lib"}]}"#).unwrap();
+        assert!(roots().contains(&sub));
+        std::fs::remove_file(&file).unwrap();
         // the same key in both: the worktree of the root's issue is not the one of apps/web's
         let p = plan(&db, &base, &root, &root, &root_key).unwrap();
         create(&db, &base, &root, &root, &root_key, &p.command, None).unwrap();

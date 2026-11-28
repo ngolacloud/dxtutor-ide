@@ -769,3 +769,30 @@ fn integrating_never_takes_a_worktree_of_another_branch_or_one_a_session_works_i
     crate::codev_agent::close_keeping(&id, true);
     assert!(removal(&branch).is_some());
 }
+
+#[test]
+fn another_branch_on_the_issue_after_the_review_closes_the_gate_and_its_worktree_stays() {
+    let w = World::new();
+    w.approve();
+    w.review(reviewer(scripted(vec![
+        verdict_call("v", all_met()),
+        say("ok"),
+    ])));
+    let cmd = w.state().integrate.unwrap();
+    // the issue's recorded branch changes after the review, at the same commit
+    let old = wt::find(w.p(), &w.wbase, &w.key).unwrap().unwrap();
+    g(
+        w.p(),
+        &["branch", "feature/renamed", old.branch.as_deref().unwrap()],
+    );
+    let op = json!({"op": "update_issue", "key": w.key, "branch": "feature/renamed"});
+    ProjectStore::open(&w.db)
+        .unwrap()
+        .apply(&w.root, "Rita", 20, serde_json::from_value(op).unwrap())
+        .unwrap();
+    let s = w.state();
+    assert_eq!(s.gate.checks.code, "stale_branch");
+    assert!(!s.gate.ok && s.integrate.is_none());
+    assert!(w.integrate(&cmd).unwrap_err().contains("stale_branch"));
+    assert!(wt::find(w.p(), &w.wbase, &w.key).unwrap().is_some());
+}

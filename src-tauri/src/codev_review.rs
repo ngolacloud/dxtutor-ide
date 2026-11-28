@@ -1348,7 +1348,8 @@ pub fn integrate_as(
     // phase 3: the issue's Co-Dev worktree goes if it is clean (an open session closes it itself)
     let (mut removed, mut kept) = (false, vec![]);
     if session.is_none() {
-        if let Some(rm) = worktree_removal(wbase, root, key, &tips.branch, &session) {
+        // the reviewed branch's, as in the approved command (another one is the gate's `stale_branch`)
+        if let Some(rm) = worktree_removal(wbase, root, key, &review.tips.branch, &session) {
             let wscope = format!("worktree of {key}");
             if audit_as(
                 db,

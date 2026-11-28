@@ -25,7 +25,7 @@ fn db(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 
 /// A pasta do Project da issue: a do projecto do workspace (H2), ou a própria pasta aberta.
 fn board(root: &str, project: Option<&str>) -> Result<String, String> {
-    crate::codev_agent::board_root(std::path::Path::new(root.trim()), project)
+    crate::codev_agent::board_folder(std::path::Path::new(root.trim()), project)
         .map(|b| b.display().to_string())
 }
 

@@ -1682,7 +1682,8 @@ pastas de build saltam), ou o que o `.dxtutor/workspace.json` diz (`projects: [{
   `codev_agent::board_root`). O prompt da issue, o plano da sprint, a verificação de âmbito e as worktrees recebem as duas;
   a issue diz o seu projecto (`IssueRun.project`) e a mesma chave noutro projecto é outra issue (o ramo de uma nunca serve
   a outra). O painel «Rever e integrar», a autonomia e os pull requests ainda procuram a issue pela raiz do workspace.
-  O registo exportado e as evidências da raiz juntam os dos projectos que tem dentro (`audit_under`).
+  O registo exportado e as evidências da raiz juntam os dos projectos do workspace (`board::workspace_roots`:
+  nunca os de outro repositório que esteja dentro, salvo declarado) e cada linha diz o seu (`AuditEntry.project`).
 - Testes: `cargo test -p tutor-agent workspace::`, `cargo test -p dxtutor-ide a_session_in_a_project`,
   `tests/workspace-projects.test.ts` (inclui o adaptador do Co-Dev a mandar `backlog` e `project` ao backend).
 

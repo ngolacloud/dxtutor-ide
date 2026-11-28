@@ -283,8 +283,39 @@ pub async fn project_audit(
     let st = open(&app)?;
     match issue.as_deref().filter(|k| !k.trim().is_empty()) {
         Some(k) => st.audit(&root, Some(k)),
-        None => st.audit_under(&root),
+        None => st.audit_of(&root, &workspace_roots(&st, &root)?),
     }
+}
+
+/// The folders of the workspace `root` that have a Project or an audit log: the folder itself, the
+/// projects it declares or detects, and the other folders of its git repository (a project that is not
+/// detected any more keeps its rows). Never a folder of another repository, unless the workspace declares it.
+pub fn workspace_roots(st: &ProjectStore, root: &str) -> Result<Vec<String>, ProjectError> {
+    let dir = Path::new(root);
+    let ws = tutor_agent::workspace::detect(dir);
+    let in_repo = dir.ancestors().any(|a| a.join(".git").exists());
+    let mine = |r: &str| {
+        let Ok(rel) = Path::new(r).strip_prefix(dir) else {
+            return false;
+        };
+        if rel.as_os_str().is_empty() {
+            return true;
+        }
+        let listed = ws.projects.iter().find(|p| Path::new(&p.path) == rel);
+        let other_repo = rel
+            .ancestors()
+            .filter(|a| !a.as_os_str().is_empty())
+            .any(|a| dir.join(a).join(".git").exists());
+        match listed {
+            Some(p) if p.declared => true,
+            _ if other_repo => false,
+            Some(_) => true,
+            None => in_repo,
+        }
+    };
+    let mut v = st.roots_under(root)?;
+    v.retain(|r| mine(r));
+    Ok(v)
 }
 
 /// What the IDE (outside the Co-Dev) asks to record (r23 F1, RF-BK-L01): an operation that changed
@@ -865,7 +896,7 @@ pub async fn project_scope_overlap(
 ) -> Result<ScopeCheck, ProjectError> {
     let root = root_of(&root)?;
     let board = |p: Option<&str>| {
-        crate::codev_agent::board_root(Path::new(&root), p)
+        crate::codev_agent::board_folder(Path::new(&root), p)
             .map(|b| b.display().to_string())
             .map_err(|message| ProjectError {
                 code: "invalid".into(),
@@ -1723,7 +1754,7 @@ pub async fn audit_export_evidence(
         return Err(invalid("the period is empty".into()));
     }
     let store = open(&app)?;
-    let audit = store.audit_under(&root)?;
+    let audit = store.audit_of(&root, &workspace_roots(&store, &root)?)?;
     let deploys = store.deploys(&root, None)?;
     let runs = store.runbook_runs(&root, None, from, to)?;
     drop(store);

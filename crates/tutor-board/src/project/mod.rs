@@ -392,6 +392,11 @@ pub struct AuditEntry {
     /// priced, or not a turn).
     #[serde(default)]
     pub cost_usd: Option<f64>,
+    /// In a log that joins several Projects ([`ProjectStore::audit_of`]): the folder of the row's Project,
+    /// relative to the exported one (the same key in another Project is another issue). `None`: the
+    /// exported folder's own. Never stored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
 }
 
 /// One test run on a commit (r23 F3, UI-SCM-09).
@@ -1326,7 +1331,8 @@ impl ProjectStore {
         Ok(out)
     }
 
-    /// The folders at or under `dir` that have a Project or an audit log (a workspace and its projects).
+    /// The folders at or under `dir` that have a Project or an audit log. Which of them are the workspace's
+    /// projects is the caller's to say (it may have another repository's folder inside).
     pub fn roots_under(&self, dir: &str) -> Result<Vec<String>, ProjectError> {
         let mut st = self.conn.prepare(
             "SELECT root FROM projects UNION SELECT DISTINCT root FROM audit ORDER BY root",
@@ -1342,12 +1348,30 @@ impl ProjectStore {
         Ok(v)
     }
 
-    /// The audit log of `dir` with the ones of the workspace projects under it, oldest first: a Co-Dev
-    /// session in one of them records in that project's log.
-    pub fn audit_under(&self, dir: &str) -> Result<Vec<AuditEntry>, ProjectError> {
+    /// The Project of `root` if it has one; unlike [`Self::load`], never creates it.
+    pub fn read(&self, root: &str) -> Result<Option<Project>, ProjectError> {
+        let has: bool = self.conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM projects WHERE root = ?1)",
+            params![root],
+            |r| r.get(0),
+        )?;
+        has.then(|| read_project(&self.conn, root)).transpose()
+    }
+
+    /// The audit logs of `roots` (the workspace `dir` and its projects) in one, oldest first: a Co-Dev
+    /// session in a project records in that project's log. Each row of a project says which one.
+    pub fn audit_of(&self, dir: &str, roots: &[String]) -> Result<Vec<AuditEntry>, ProjectError> {
         let mut v = vec![];
-        for r in self.roots_under(dir)? {
-            v.extend(self.audit(&r, None)?);
+        for r in roots {
+            let project = std::path::Path::new(r)
+                .strip_prefix(dir)
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|_| r.clone());
+            let project = (!project.is_empty()).then_some(project);
+            v.extend(self.audit(r, None)?.into_iter().map(|e| AuditEntry {
+                project: project.clone(),
+                ..e
+            }));
         }
         v.sort_by_key(|e| (e.at, e.id));
         Ok(v)
@@ -1390,6 +1414,7 @@ impl ProjectStore {
                     tokens_out: r.get(20)?,
                     driver: r.get(21)?,
                     cost_usd: r.get(22)?,
+                    project: None,
                 })
             })?
             .collect::<Result<Vec<_>, _>>()?;

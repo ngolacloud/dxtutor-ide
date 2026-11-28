@@ -2741,6 +2741,11 @@ pub fn board_root(root: &Path, project: Option<&str>) -> Result<PathBuf, String>
     })
 }
 
+/// [`board_root`] of a project that exists: a name that is no folder would get a Project of its own.
+pub fn board_folder(root: &Path, project: Option<&str>) -> Result<PathBuf, String> {
+    board_root(root, session_project(root, project)?.as_deref())
+}
+
 /// [`board_root`] of an open session.
 pub fn session_board(id: &str) -> Option<PathBuf> {
     get(id).ok().map(|s| s.board_root.clone())
@@ -4983,6 +4988,11 @@ mod tests {
         assert_eq!(crate::codev_review::session_of(&root, "DX-1"), None);
         close(&id);
         assert!(board_root(d.path(), Some("../x")).is_err());
+        assert!(board_folder(d.path(), Some("apps/wbe")).is_err());
+        assert_eq!(
+            board_folder(d.path(), Some("apps/web")).unwrap(),
+            Path::new(&web)
+        );
         assert_eq!(board_root(d.path(), Some(".")).unwrap(), d.path());
     }
 
