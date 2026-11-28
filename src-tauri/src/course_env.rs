@@ -241,8 +241,8 @@ pub fn of_dir(dir: &Path, course_id: &str) -> Result<CourseEnv, EnvError> {
     }
     if let Some(image) = copied_images(&containerfile).first() {
         return Err(EnvError::Config(format!(
-            "`COPY --from={image}` copies from an image, which not every runtime can do (Delonix only knows stages): \
-             write `FROM {image} AS grader` first, then `COPY --from=grader …`"
+            "`--from={image}` (COPY) or `from={image}` (RUN --mount) takes files from an image, which not every runtime can do (Delonix only knows stages): \
+             write `FROM {image} AS grader` first, then use `grader`"
         )));
     }
     let tag = format!(
@@ -387,7 +387,13 @@ fn unreadable(containerfile: &str) -> Option<String> {
         if continued && first.eq_ignore_ascii_case("FROM") {
             return Some("a continued line that starts with `FROM`".into());
         }
-        continued = line.ends_with('\\');
+        let part = line.strip_suffix('\\');
+        // Um builder junta as linhas tal como estão: `FR\` + `OM x` é um `FROM`. Com um espaço antes do `\`, nenhuma
+        // palavra se parte, e juntar com ou sem espaço dá as mesmas palavras.
+        if part.is_some_and(|p| !p.is_empty() && !p.ends_with([' ', '\t'])) {
+            return Some("a `\\` continuation without a space before it".into());
+        }
+        continued = part.is_some();
     }
     for line in text.lines() {
         // Uma directiva vale em qualquer linha: ser mais estrito do que o builder não deixa passar nada.
@@ -607,8 +613,10 @@ pub fn build(
             .try_wait()
             .map_err(|e| EnvError::Runtime(e.to_string()))?
         {
-            for r in readers {
-                let _ = r.join();
+            // A saída que falta ler; um descendente que fique com o pipe não prende a preparação.
+            let until = Instant::now() + Duration::from_secs(3);
+            while readers.iter().any(|r| !r.is_finished()) && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(20));
             }
             return Ok(Built {
                 ok: status.success(),

@@ -560,6 +560,10 @@ fn every_image_a_containerfile_pulls_is_seen_or_the_course_is_refused() {
         "FROM {P}\nRUN --mount=\"type=bind, from=evil:1\" ls\n",
         "FROM {P}\nRUN --mo\\unt=type=bind,from=evil:1 ls\n",
         "FROM {P}\nCOPY --fr'om'=evil:1 /a /b\n",
+        "FROM {P}\nCOPY --fr\\\nom=evil:1 /a /b\n",
+        "FROM {P}\nFR\\\nOM evil:1\n",
+        "FROM {P}\nRUN true\\\n\nFROM evil:1\n",
+        "FROM {P}\nRUN x \\\\\nFROM evil:1\n",
     ] {
         std::fs::write(
             dir.join(".devcontainer/Containerfile"),
@@ -607,6 +611,17 @@ fn a_build_that_hangs_is_stopped_with_its_children() {
 }
 
 #[test]
+fn a_helper_that_keeps_the_output_open_does_not_hold_the_build() {
+    let f = fixture(&good());
+    let env = find(&f.store, "python-basics").unwrap().unwrap();
+    std::fs::write(&f.rt.program, "#!/bin/sh\necho done\nsleep 40 &\nexit 0\n").unwrap();
+    let started = Instant::now();
+    let b = build(&f.rt, &env, &plan(&f.rt, &env), BUILD_TIMEOUT).unwrap();
+    assert!(b.ok && b.output.contains("done"), "{}", b.output);
+    assert!(started.elapsed() < Duration::from_secs(30));
+}
+
+#[test]
 fn delonix_gets_only_the_options_it_knows() {
     let f = fixture(&good());
     let env = find(&f.store, "python-basics").unwrap().unwrap();
@@ -616,5 +631,8 @@ fn delonix_gets_only_the_options_it_knows() {
     };
     let run = run_args(&rt, &env, "n");
     assert!(!run.iter().any(|a| a == "label=disable"), "{run:?}");
-    assert!(run.iter().any(|a| a == "1000:1000"));
+    // Provadas com o delonix 0.2.0 (o teste com um runtime a sério).
+    for option in ["--pull=never", "--user", "1000:1000", "--memory-swap"] {
+        assert!(run.iter().any(|a| a == option), "{option}: {run:?}");
+    }
 }
