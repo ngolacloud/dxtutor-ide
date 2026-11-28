@@ -20,8 +20,15 @@ Every unit opens with a **concepts** reading text, then alternates:
 Where some official courses have a SQLite database track, C# has the production block
 instead, because SQLite needs a NuGet package and the course uses only the .NET SDK.
 
-Grading needs the **.NET 8 SDK** (`dotnet`). It compiles with the Roslyn compiler inside
-the SDK, with no project, no MSBuild and no NuGet, in about a second.
+## Grading
+
+Since 2.0.0 the course is graded in its own container (`.devcontainer/`), not on your machine: you
+need Podman, Docker or delonix, and nothing else. The image has the .NET 8 SDK. **Prepare course**
+in the app builds it once (the only step that uses the network); every grading then runs offline,
+as a normal user, with the course read-only. Every image is pinned by digest.
+
+The app picks the first runtime it finds (Podman, Docker, delonix); set
+`DXTUTOR_COURSE_RUNTIME` to choose another.
 
 ## Hidden tests
 

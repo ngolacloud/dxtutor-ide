@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "cpp",
   "name": "C++",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "C++: From Zero to Confident — modern C++20 from your first program to RAII, smart pointers, templates and concepts, threads, SQLite and data structures.",
   "authors": ["dxtutor"],
   "license": "MIT OR Apache-2.0",
