@@ -139,7 +139,7 @@ o `tutor-eval` usa-o sem ela, e o avaliador nunca guarda um segredo.
   pasta do curso; `:z` mudaria as etiquetas dela no anfitrião).
 - O build tem 30 minutos (`BUILD_TIMEOUT`); depois é morto com os filhos e auditado como falhado.
 - A lista de imagens que o humano aprova só vale se a IDE as vir todas: as linhas continuadas juntam-se, contam também
-  as de `RUN --mount=…,from=`, e um `Containerfile` com `# syntax=`, `# escape=`, `ONBUILD`, um heredoc, um espaço que
+  as de `RUN --mount=…,from=`, e um `Containerfile` com `# syntax=`, `# escape=`, `ONBUILD`, um heredoc, aspas ou `\` numa opção `--…`, um espaço que
   não é ASCII ou um `FROM` a meio de uma continuação é recusado. O que um `RUN` descarrega com a rede do build não se vê.
 - Um curso com `.devcontainer/` e `[build] prepare` é recusado: as dependências instalam-se na imagem.
 - No tempo limite mata-se primeiro o cliente e só depois se remove o contentor, com novas tentativas: um daemon lento

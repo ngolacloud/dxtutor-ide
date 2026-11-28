@@ -635,6 +635,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_course_with_a_prepared_cache_is_recognised() {
+        let courses = tutor_core::builtin_courses();
+        assert!(declares_cache(&courses, "seiva-basics"));
+        assert!(!declares_cache(&courses, "python-basics"));
+        assert!(!declares_cache(&courses, "no-such-course"));
+    }
+
+    #[test]
     fn project_loads_and_unknown_language_errors_are_typed() {
         // O projecto do editor existe (conteúdo embutido).
         assert!(load_project().is_ok());

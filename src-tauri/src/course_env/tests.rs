@@ -554,6 +554,12 @@ fn every_image_a_containerfile_pulls_is_seen_or_the_course_is_refused() {
         "FROM {P}\nRUN echo \\\r\r\nFROM evil\n",
         "FROM {P}\nRUN echo \\\n\nFROM evil@sha256:1\n",
         "FROM {P}\nRUN --mount=type=bind,from=evil:1,target=/x ls\n",
+        "FROM {P}\nRUN --mount=type=bind,FROM=evil:1,target=/x ls\n",
+        "FROM {P}\nRUN --network=none --mount=type=bind,From=evil:1 ls\n",
+        "FROM {P}\nRUN --mount=type=bind,\"from=evil:1\",target=/x ls\n",
+        "FROM {P}\nRUN --mount=\"type=bind, from=evil:1\" ls\n",
+        "FROM {P}\nRUN --mo\\unt=type=bind,from=evil:1 ls\n",
+        "FROM {P}\nCOPY --fr'om'=evil:1 /a /b\n",
     ] {
         std::fs::write(
             dir.join(".devcontainer/Containerfile"),
@@ -568,7 +574,7 @@ fn every_image_a_containerfile_pulls_is_seen_or_the_course_is_refused() {
     // What real course images use stays allowed.
     std::fs::write(
         dir.join(".devcontainer/Containerfile"),
-        format!("# the Python course\r\nFROM {GRADER} AS grader\r\nFROM {PINNED}\r\nRUN apt-get update \\\r\n  # tools\r\n  && echo $((1 << 2)) \\\r\n  && rm -rf /x\r\nCOPY --from=0 /dxtutor-grade /usr/local/bin/\r\n"),
+        format!("# the Python course\r\nFROM {GRADER} AS grader\r\nFROM {PINNED}\r\nRUN --mount=type=cache,target=/c echo \"a'b\" && apt-get update \\\r\n  # tools\r\n  && echo $((1 << 2)) \\\r\n  && rm -rf /x\r\nCOPY --from=0 /dxtutor-grade /usr/local/bin/\r\n"),
     )
     .unwrap();
     of_dir(&dir, "python-basics").unwrap();

@@ -319,10 +319,12 @@ fn images_of(containerfile: &str) -> (Vec<String>, Vec<String>) {
         }
         let sources = words[1..].iter().flat_map(|w| {
             let copy = w.strip_prefix("--from=").into_iter();
-            let mount = w
-                .strip_prefix("--mount=")
-                .into_iter()
-                .flat_map(|m| m.split(',').filter_map(|kv| kv.strip_prefix("from=")));
+            let mount = w.strip_prefix("--mount=").into_iter().flat_map(|m| {
+                m.split(',')
+                    .filter_map(|kv| kv.split_once('='))
+                    .filter(|(key, _)| key.trim().eq_ignore_ascii_case("from"))
+                    .map(|(_, image)| image)
+            });
             copy.chain(mount)
         });
         for src in sources {
@@ -403,6 +405,15 @@ fn unreadable(containerfile: &str) -> Option<String> {
         let first = line.split_whitespace().next().unwrap_or_default();
         if first.eq_ignore_ascii_case("ONBUILD") {
             return Some("`ONBUILD`".into());
+        }
+        // O builder tira aspas e `\` das opções (`--mount="from=x"`, `--mo\unt=…`): só se lêem as que não os têm.
+        let quoted = line
+            .split_whitespace()
+            .skip(1)
+            .take_while(|w| w.starts_with("--"))
+            .any(|w| w.contains(['"', '\'', '\\']));
+        if quoted {
+            return Some("a quote or a backslash in an instruction's `--` options".into());
         }
         let heredoc = line.match_indices("<<").any(|(i, _)| {
             let rest = line[i + 2..].trim_start_matches('-');
