@@ -335,6 +335,10 @@ pub struct IssueUsage {
 #[serde(rename_all = "camelCase")]
 pub struct ChangeSetGroup {
     pub issue_key: Option<String>,
+    /// In the sets of a whole workspace ([`ProjectStore::change_sets_of`]): the project its issue is in, relative
+    /// to the workspace (the same key in another project is another issue). `None`: the workspace's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
     /// The issue's title (empty without an issue, or when the issue was deleted).
     pub title: String,
     pub rows: Vec<ChangeSetRow>,
@@ -1220,6 +1224,7 @@ impl ProjectStore {
                 Some(g) => g.rows.push(row),
                 None => groups.push(ChangeSetGroup {
                     issue_key: key,
+                    project: None,
                     title,
                     rows: vec![row],
                 }),
@@ -1229,8 +1234,7 @@ impl ProjectStore {
     }
 
     /// [`Self::change_sets_since`] of `roots` (the workspace `dir` and its projects) in one, the most recent
-    /// first: a session in a project records under that project. Its issues say which one, `DX-1 (apps/web)`:
-    /// the same key in another project is another issue.
+    /// first: a session in a project records under that project, and the group of its issue says which one.
     pub fn change_sets_of(
         &self,
         dir: &str,
@@ -1241,10 +1245,11 @@ impl ProjectStore {
         for r in roots {
             let project = project_in(dir, r);
             for mut g in self.change_sets_since(r, since)? {
-                if let Some(p) = &project {
-                    g.issue_key = g.issue_key.map(|k| format!("{k} ({p})"));
-                }
-                match groups.iter_mut().find(|x| x.issue_key == g.issue_key) {
+                g.project = project.clone().filter(|_| g.issue_key.is_some());
+                let same = |x: &&mut ChangeSetGroup| {
+                    (&x.issue_key, &x.project) == (&g.issue_key, &g.project)
+                };
+                match groups.iter_mut().find(same) {
                     Some(x) => x.rows.append(&mut g.rows),
                     None => groups.push(g),
                 }

@@ -4989,7 +4989,8 @@ mod tests {
         let roots = crate::board::workspace_roots(&st, &root).unwrap();
         let sets = st.change_sets_of(&root, &roots, 0).unwrap();
         assert_eq!(sets.len(), 1);
-        assert_eq!(sets[0].issue_key.as_deref(), Some("DX-1 (apps/web)"));
+        assert_eq!(sets[0].issue_key.as_deref(), Some("DX-1"));
+        assert_eq!(sets[0].project.as_deref(), Some("apps/web"));
         assert_eq!(sets[0].title, "Web");
         assert_eq!(sets[0].rows[0].path, "apps/web/a.ts");
         assert!(st.audit(&root, Some("DX-1")).unwrap().is_empty());

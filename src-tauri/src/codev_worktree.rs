@@ -99,19 +99,21 @@ pub fn plan(
     board: &str,
     key: &str,
 ) -> Result<WorktreePlan, String> {
-    let (branch, _) = issue_branch(db, board, key)?;
-    let p = wt::plan(Path::new(root), base, key, &branch)?;
-    not_of_another_project(db, root, board, key, &p)?;
+    let own = issue_branch(db, board, key)?;
+    let p = wt::plan(Path::new(root), base, key, &own.0)?;
+    not_of_another_project(db, root, board, key, &own, &p)?;
     Ok(p)
 }
 
 /// A worktree is named by its issue's key, and two Projects of a workspace may have the same key: the
-/// branch another Project recorded on its own `key` is never this issue's.
+/// branch another Project recorded on its own `key` is never this issue's, nor is an existing worktree
+/// on another branch than this issue's (`own`: its branch, and whether it is recorded).
 fn not_of_another_project(
     db: &Path,
     root: &str,
     board: &str,
     key: &str,
+    own: &(String, bool),
     plan: &WorktreePlan,
 ) -> Result<(), String> {
     let st = store(db)?;
@@ -125,10 +127,14 @@ fn not_of_another_project(
         let taken = p.issues.iter().any(|i| {
             i.key == key
                 && match i.branch.as_deref().map(str::trim).filter(|b| !b.is_empty()) {
+                    // the worktree that is there is on another branch than this issue's: the other's
+                    // (it may have recorded another one since)
+                    _ if plan.exists && plan.branch != own.0 => true,
                     Some(b) => b == plan.branch,
-                    // not recorded: the name it would have, when the worktree is already there
+                    // not recorded in either: the name it would have, when the worktree is already there
                     None => {
                         plan.exists
+                            && !own.1
                             && tutor_board::project::branches::branch_name(
                                 &i.key, &i.title, &i.kind,
                             ) == plan.branch
@@ -155,10 +161,11 @@ pub fn create(
     command: &str,
     decided_at: Option<i64>,
 ) -> Result<WorktreeInfo, String> {
-    let (branch, recorded) = issue_branch(db, board, key)?;
+    let own = issue_branch(db, board, key)?;
     let dir = Path::new(root);
-    let p = wt::plan(dir, base, key, &branch)?;
-    not_of_another_project(db, root, board, key, &p)?;
+    let p = wt::plan(dir, base, key, &own.0)?;
+    not_of_another_project(db, root, board, key, &own, &p)?;
+    let (branch, recorded) = own;
     if !p.available {
         return Err(p
             .reason
@@ -554,6 +561,14 @@ mod tests {
         let e = plan(&db, &base, &root, &web, &root_key).unwrap_err();
         assert!(e.contains("outro projecto"), "{e}");
         assert!(create(&db, &base, &root, &web, &root_key, "", None).is_err());
+        // the root's issue records another branch: its worktree is still not apps/web's
+        let op =
+            serde_json::json!({"op": "update_issue", "key": root_key, "branch": "feature/renamed"});
+        st.apply(&root, "Ana", 9, serde_json::from_value(op).unwrap())
+            .unwrap();
+        assert!(plan(&db, &base, &root, &web, &root_key)
+            .unwrap_err()
+            .contains("outro projecto"));
     }
 
     #[test]

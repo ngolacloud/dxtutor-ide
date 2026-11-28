@@ -93,9 +93,14 @@ export interface SlotInfo {
 
 export interface QueuedIssue {
   key: string;
+  /** Como a faixa a diz e a acha: a chave e, num projecto do workspace, qual (`DX-1 (apps/web)`). */
+  label: string;
   /** As issues em curso com que choca. */
   blockers: string[];
 }
+
+/** Uma issue entre as de todos os projectos do workspace: a mesma chave noutro é outra issue. */
+const runLabel = (r: IssueRun): string => (r.project ? `${r.key} (${r.project})` : r.key);
 
 export function makeCodevSessions(deps: CodevSessionsDeps) {
   const copy = deps.copy ?? ptCopy;
@@ -327,14 +332,14 @@ export function makeCodevSessions(deps: CodevSessionsDeps) {
     has: (session: string): boolean => slots.some((x) => x.chat.sessionId() === session),
     close,
     /** Deixa de esperar: a issue não começa sozinha. */
-    unqueue(key: string): void {
-      const i = queue.findIndex((q) => q.run.key === key);
+    unqueue(label: string): void {
+      const i = queue.findIndex((q) => runLabel(q.run) === label);
       if (i >= 0) queue.splice(i, 1);
       changed();
     },
     slots: (): SlotInfo[] =>
       slots.map((s) => ({ id: s.id, session: s.chat.sessionId(), issue: s.chat.issueKey(), selected: s === selected, running: s.view.running(), waiting: s.view.waiting(), worktree: s.worktree })),
-    queued: (): QueuedIssue[] => queue.map((q) => ({ key: q.run.key, blockers: [...q.blockers] })),
+    queued: (): QueuedIssue[] => queue.map((q) => ({ key: q.run.key, label: runLabel(q.run), blockers: [...q.blockers] })),
     onChange(f: () => void): () => void {
       listeners.add(f);
       return () => listeners.delete(f);
