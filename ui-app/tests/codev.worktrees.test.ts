@@ -175,6 +175,9 @@ describe("the worktrees use case", () => {
     const no = useCase(gateway(), false);
     expect(await no.w.prepare("DX-2", true)).toEqual({ kind: "refused" });
     expect(no.deps.audit).toHaveBeenCalledWith("/p", expect.objectContaining({ feature: "codev", action: "worktree.create", approved: false, decidedAt: 42 }));
+    // in a project of the workspace: its log, as the approved rows
+    await no.w.prepare("DX-2", true, "apps/web");
+    expect(no.deps.audit).toHaveBeenLastCalledWith("/p/apps/web", expect.objectContaining({ action: "worktree.create", approved: false }));
     expect(no.notes.at(-1)).toContain("DX-2");
   });
 

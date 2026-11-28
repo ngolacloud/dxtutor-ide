@@ -665,8 +665,9 @@ pub fn issue_prompt_from(
         links: issue_links(&p, i, &detail),
         method: Some(methodology(&p, i, now_ms())),
     };
-    Ok(tutor_agent::issue_prompt::render_with(
+    Ok(tutor_agent::issue_prompt::render_in(
         dir,
+        Path::new(root),
         &data,
         lang,
         &syntax_outline,
@@ -1222,6 +1223,21 @@ mod tests {
             "the scope is relative to the workspace: {}",
             r.text
         );
+        // its template: the project's own, else the workspace's
+        let template = |at: &str, text: &str| {
+            let f = Path::new(at).join(".dxtutor/prompts/issue.en.md");
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(f, text).unwrap();
+        };
+        let text = || {
+            issue_prompt_from(&st, &web, &dir, "DX-1", Some("en"))
+                .unwrap()
+                .text
+        };
+        template(&root, "workspace {{id}}");
+        assert_eq!(text(), "workspace DX-1");
+        template(&web, "web {{id}}");
+        assert_eq!(text(), "web DX-1");
         // without a workspace, the Project's folder (as before); a folder elsewhere is refused
         assert_eq!(files_dir(&root, None).unwrap(), d.path());
         assert_eq!(files_dir(&root, Some(&web)).unwrap_err().code, "invalid");

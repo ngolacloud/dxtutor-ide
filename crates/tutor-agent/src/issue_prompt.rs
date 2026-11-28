@@ -768,15 +768,32 @@ pub fn render(root: &Path, i: &IssueData, lang: Option<&str>) -> Rendered {
 /// Renders the issue's prompt; `outline` gives the symbols of a file, for the excerpts of the
 /// symbols the issue mentions (RF-E03).
 pub fn render_with(root: &Path, i: &IssueData, lang: Option<&str>, outline: Outliner) -> Rendered {
+    render_in(root, root, i, lang, outline)
+}
+
+/// [`render_with`] of an issue of the project in `home`, a folder of the workspace `root` (H2): the project's
+/// own template wins over the workspace's; the code and the architect's rules are the workspace's, where
+/// they are enforced.
+pub fn render_in(
+    root: &Path,
+    home: &Path,
+    i: &IssueData,
+    lang: Option<&str>,
+    outline: Outliner,
+) -> Rendered {
     let lang = match lang {
         Some("pt") => "pt",
         Some("en") => "en",
         _ => detect_lang(i),
     };
     let file = format!(".dxtutor/prompts/issue.{lang}.md");
-    let (template, source) = match std::fs::read_to_string(root.join(&file)) {
-        Ok(t) if !t.trim().is_empty() => (t, file),
-        _ => (
+    let own = [home, root].into_iter().find_map(|d| {
+        let t = std::fs::read_to_string(d.join(&file)).ok()?;
+        (!t.trim().is_empty()).then_some(t)
+    });
+    let (template, source) = match own {
+        Some(t) => (t, file),
+        None => (
             if lang == "pt" { BUILTIN_PT } else { BUILTIN_EN }.to_string(),
             "builtin".to_string(),
         ),

@@ -40,11 +40,13 @@ fn issue_branch(db: &Path, root: &str, key: &str) -> Result<(String, bool), Stri
     )
 }
 
-/// One row of the audit log for a worktree operation (origin `ide`, feature `codev`).
+/// One row of the audit log for a worktree operation (origin `ide`, feature `codev`), in the log of
+/// `board`'s Project; who acts and the secrets to mask are the workspace's (`root`).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn record(
     db: &Path,
     root: &str,
+    board: &str,
     action: &str,
     command: &str,
     scope: &str,
@@ -69,14 +71,18 @@ pub(crate) fn record(
         &redactor,
     )
     .map_err(|e| e.message)?;
-    store(db)?.record_audit(root, &e).map_err(|e| e.message)
+    store(db)?.record_audit(board, &e).map_err(|e| e.message)
 }
 
 /// The Project (its folder, among the workspace's) whose issue a worktree was made for: the one whose log
 /// has its creation.
 fn owner_by_log(st: &ProjectStore, roots: &[String], path: &str) -> Option<String> {
-    let mut made = st.worktree_owners(path).ok()?.into_iter();
-    made.find(|r| roots.contains(r))
+    let real = canon(path).display().to_string();
+    let mut made = st.worktree_owners(&real).ok()?;
+    if real != path {
+        made.extend(st.worktree_owners(path).ok()?);
+    }
+    made.into_iter().find(|r| roots.contains(r))
 }
 
 /// The Project (its folder) a worktree's operations belong to, among the workspace's: the one it was made
@@ -208,6 +214,7 @@ pub fn create(
     let scope = format!("worktree {} · branch {}", p.path, p.branch);
     record(
         db,
+        root,
         board,
         "worktree.create",
         command,
@@ -218,8 +225,18 @@ pub fn create(
     )
     .map_err(|e| format!("não foi feito: o registo de auditoria não o gravou ({e})"))?;
     let r = wt::create(dir, base, key, &branch, command);
+    // the real path: how the worktree is found again (`owner_by_log`)
+    let scope = match &r {
+        Ok(w) => format!(
+            "worktree {} · branch {}",
+            canon(&w.path).display(),
+            p.branch
+        ),
+        Err(_) => scope,
+    };
     let _ = record(
         db,
+        root,
         board,
         "worktree.create",
         command,
@@ -324,6 +341,7 @@ pub fn remove(
     let scope = format!("worktree of {key}");
     record(
         db,
+        root,
         &board,
         "worktree.remove",
         command,
@@ -347,6 +365,7 @@ pub fn remove(
     };
     let _ = record(
         db,
+        root,
         &board,
         "worktree.remove",
         command,
@@ -384,6 +403,7 @@ pub fn commit(
     let shown = format!("git commit -m {:?} (worktree of {key})", message.trim());
     let _ = record(
         db,
+        root,
         &board,
         "worktree.commit",
         &shown,
@@ -556,6 +576,17 @@ mod tests {
         let l = list(&db, &base, &root).unwrap();
         assert_eq!(l[0].project.as_deref(), Some("apps/web"));
         assert!(!of_the_workspace(&db, &base, &root, &own));
+        // a commit in it masks the workspace's secrets, in the log of the project
+        std::fs::write(r.path().join(".env"), "DB_PASSWORD=hunter2-of-the-root\n").unwrap();
+        std::fs::write(Path::new(&l[0].info.dir).join("w.txt"), "w\n").unwrap();
+        commit(&db, &base, &root, &own, "uses hunter2-of-the-root").unwrap();
+        let row = st.audit(&web, None).unwrap().pop().unwrap();
+        let shown = row.command.unwrap();
+        assert!(
+            shown.starts_with("git commit") && !shown.contains("hunter2"),
+            "{shown}"
+        );
+        std::fs::remove_file(r.path().join(".env")).unwrap();
         // even after the issue records another branch
         let op =
             serde_json::json!({"op": "update_issue", "key": own, "branch": "feature/elsewhere"});
@@ -567,11 +598,11 @@ mod tests {
                 .unwrap()
                 .removed
         );
-        assert_eq!(audit_rows(&db, &web).len(), 4);
+        assert_eq!(audit_rows(&db, &web).len(), 5);
         assert!(audit_rows(&db, &root).is_empty());
         let roots = || crate::board::workspace_roots(&store(&db).unwrap(), &root).unwrap();
         let log = store(&db).unwrap().audit_of(&root, &roots()).unwrap();
-        assert_eq!(log.len(), 4);
+        assert_eq!(log.len(), 5);
         assert!(
             log.iter().all(|e| e.project.as_deref() == Some("apps/web")),
             "each row says its project"
@@ -620,6 +651,37 @@ mod tests {
         );
         assert!(of_the_workspace(&db, &base, &root, &root_key));
         assert_eq!(list(&db, &base, &root).unwrap()[0].project, None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_owner_of_a_worktree_is_found_through_a_symbolic_link() {
+        let (r, data, db, root) = setup();
+        let real = data.path().join("real");
+        std::fs::create_dir_all(&real).unwrap();
+        let base = data.path().join("link");
+        std::os::unix::fs::symlink(&real, &base).unwrap();
+        let web = r.path().join("apps/web");
+        std::fs::create_dir_all(&web).unwrap();
+        let web = web.display().to_string();
+        let mut st = store(&db).unwrap();
+        let key = st.load(&root, 2).unwrap().issues[0].key.clone();
+        for op in [
+            serde_json::json!({"op": "settings", "key_prefix": key.rsplit_once('-').unwrap().0}),
+            serde_json::json!({"op": "create_issue", "title": "Carrinho", "kind": "story"}),
+        ] {
+            st.apply(&web, "Ana", 1, serde_json::from_value(op).unwrap())
+                .unwrap();
+        }
+        let p = plan(&db, &base, &root, &root, &key).unwrap();
+        create(&db, &base, &root, &root, &key, &p.command, None).unwrap();
+        let op = serde_json::json!({"op": "update_issue", "key": key, "branch": "feature/renamed"});
+        st.apply(&root, "Ana", 9, serde_json::from_value(op).unwrap())
+            .unwrap();
+        assert!(plan(&db, &base, &root, &root, &key).unwrap().exists);
+        assert!(plan(&db, &base, &root, &web, &key)
+            .unwrap_err()
+            .contains("outro projecto"));
     }
 
     #[test]
