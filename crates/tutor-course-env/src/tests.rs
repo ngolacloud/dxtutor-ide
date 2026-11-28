@@ -26,6 +26,24 @@ if args[:1] == ["build"]:
     sys.exit(0)
 if args[:1] == ["rm"]:
     sys.exit(0)
+if args[:1] == ["run"] and "--check" in args:
+    mode = os.path.join(here, "check-mode")
+    mode = open(mode).read() if os.path.exists(mode) else "ok"
+    print(json.dumps({"line": "course", "protocol": 2 if mode == "protocol" else 1,
+                      "course": "python-basics", "about": "graded as python"}), flush=True)
+    for step, verdict in [("a", "passed"), ("b", "failed" if mode == "fails" else "passed")]:
+        print(json.dumps({"line": "step", "course": "python-basics", "unit": "u1", "step": step,
+                          "kind": "drill", "verdict": verdict, "note": "", "secs": 0.1}), flush=True)
+    if mode == "hangs":
+        time.sleep(30)
+    if mode == "oom":
+        sys.exit(137)
+    if mode == "old":
+        sys.stderr.write("unknown argument `--check`"); sys.exit(2)
+    if mode != "dies":
+        print(json.dumps({"line": "done", "passed": 2, "failed": int(mode == "fails"), "skipped": 0,
+                          "grader": "fake"}), flush=True)
+    sys.exit(int(mode == "fails"))
 if args[:1] == ["run"]:
     req = json.loads(sys.stdin.read())
     step = req["step"]
@@ -71,7 +89,7 @@ impl Fixture {
 fn fixture(containerfile: &str) -> Fixture {
     let tmp = tempfile::tempdir().unwrap();
     let src = tmp.path().join("src");
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../courses/python");
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../courses/python");
     copy(&repo, &src);
     std::fs::create_dir_all(src.join(".devcontainer")).unwrap();
     std::fs::write(
@@ -93,6 +111,7 @@ fn fixture(containerfile: &str) -> Fixture {
         rt: Runtime {
             name: "podman".into(),
             program,
+            env: std::env::vars().collect(),
         },
         bin,
         store,
@@ -296,6 +315,86 @@ fn grading_runs_the_image_without_network_or_the_learners_folder() {
     );
 }
 
+fn options() -> CheckOptions {
+    CheckOptions {
+        only: Some("u1".into()),
+        verbose: false,
+        grader: None,
+        idle: Duration::from_secs(20),
+    }
+}
+
+#[test]
+fn testing_a_course_runs_its_grader_with_the_options_of_a_grading() {
+    let f = fixture(&good());
+    let env = find(&f.store, "python-basics").unwrap().unwrap();
+    let e = check(&f.rt, &env, &options(), &mut |_| {}).unwrap_err();
+    assert!(matches!(e, EnvError::NotPrepared(_)), "{e}");
+    build(&f.rt, &env, &plan(&f.rt, &env), BUILD_TIMEOUT).unwrap();
+
+    let mut steps = Vec::new();
+    let failed = check(&f.rt, &env, &options(), &mut |l| {
+        if let CheckLine::Step(s) = l {
+            steps.push(s.step.clone());
+        }
+    })
+    .unwrap();
+    assert_eq!((failed, steps), (0, vec!["a".to_string(), "b".into()]));
+
+    // The same `run` as a grading, plus the test's own arguments after the program.
+    let call = f.calls().into_iter().rfind(|c| c[0] == "run").unwrap();
+    let name = call[call.iter().position(|a| a == "--name").unwrap() + 1].clone();
+    let mut expected = run_args(&f.rt, &env, &name);
+    expected.extend(["--check", "--course", "python-basics", "--only", "u1"].map(String::from));
+    assert_eq!(call, expected);
+
+    // Another grader is mounted read-only over the image's.
+    let opts = CheckOptions {
+        grader: Some("/tmp/my-grader".into()),
+        ..options()
+    };
+    check(&f.rt, &env, &opts, &mut |_| {}).unwrap();
+    let call = f.calls().into_iter().rfind(|c| c[0] == "run").unwrap();
+    assert!(
+        call.contains(&"/tmp/my-grader:/usr/local/bin/dxtutor-grade:ro".to_string()),
+        "{call:?}"
+    );
+}
+
+#[test]
+fn a_test_that_does_not_end_is_never_green() {
+    let f = fixture(&good());
+    let env = find(&f.store, "python-basics").unwrap().unwrap();
+    build(&f.rt, &env, &plan(&f.rt, &env), BUILD_TIMEOUT).unwrap();
+    let run = |mode: &str, idle: u64| {
+        std::fs::write(f.bin.join("check-mode"), mode).unwrap();
+        let opts = CheckOptions {
+            idle: Duration::from_secs(idle),
+            ..options()
+        };
+        check(&f.rt, &env, &opts, &mut |_| {})
+    };
+    assert_eq!(run("fails", 20), Ok(1));
+    for (mode, why) in [
+        ("dies", "before the test ended"),
+        ("old", "older than 0.8.0"),
+        ("oom", "memory"),
+        // A grader that speaks another protocol: its final line does not count.
+        ("protocol", "before the test ended"),
+    ] {
+        let e = run(mode, 20).unwrap_err().to_string();
+        assert!(e.contains(why), "{mode}: {e}");
+    }
+    let started = Instant::now();
+    let e = run("hangs", 1).unwrap_err().to_string();
+    assert!(e.contains("longer than 1 s"), "{e}");
+    assert!(started.elapsed() < Duration::from_secs(20));
+    assert!(
+        f.calls().iter().any(|c| c[0] == "rm"),
+        "the container is removed"
+    );
+}
+
 #[test]
 fn a_bad_or_foreign_answer_is_never_a_grade() {
     let f = fixture(&good());
@@ -374,7 +473,8 @@ fn a_real_runtime_prepares_and_grades_a_course() {
     let dir = PathBuf::from(dir);
     let (_, courses) = tutor_plugins::load_dir(&dir).expect("the course loads");
     let course = &courses[0];
-    let rt = runtime().expect("a container runtime (DXTUTOR_COURSE_RUNTIME chooses one)");
+    let rt = runtime(&std::env::vars().collect())
+        .expect("a container runtime (DXTUTOR_COURSE_RUNTIME chooses one)");
     let env = of_dir(&dir, &course.id).expect("the devcontainer is accepted");
     eprintln!("runtime {} · image {}", rt.name, env.tag);
 
@@ -432,13 +532,13 @@ fn the_runtime_can_be_chosen_by_name_or_path_and_never_falls_back_silently() {
     assert_eq!((rt.name.as_str(), rt.program), ("docker", abs));
 
     let e = Runtime::chosen("nerdctl", &path).unwrap_err();
-    assert!(e.contains("not a runtime the IDE knows"), "{e}");
+    assert!(e.contains("not a runtime dxtutor knows"), "{e}");
     let e = Runtime::chosen(dir.path().join("nerdctl").to_str().unwrap(), "").unwrap_err();
     assert!(e.contains("must be one of podman, docker, delonix"), "{e}");
     let e = Runtime::chosen("/nowhere/podman", "").unwrap_err();
     assert!(e.contains("no such program"), "{e}");
     let e = Runtime::chosen("docker", "/nowhere").unwrap_err();
-    assert!(e.contains("not on the login shell's PATH"), "{e}");
+    assert!(e.contains("not on the PATH"), "{e}");
     assert_eq!(Runtime::on_path("delonix", &path).unwrap().name, "delonix");
 }
 
@@ -459,8 +559,8 @@ fn the_runtime_choice_is_explicit_and_never_falls_back() {
     assert_eq!((rt.name.as_str(), &rt.program), ("docker", &abs));
 
     let no = |choice: &str| Runtime::chosen(choice, path).unwrap_err();
-    assert!(no("podman").contains("not on the login shell's PATH"));
-    assert!(no("nerdctl").contains("not a runtime the IDE knows"));
+    assert!(no("podman").contains("not on the PATH"));
+    assert!(no("nerdctl").contains("not a runtime dxtutor knows"));
     let other = tmp.path().join("nerdctl");
     assert!(no(other.to_str().unwrap()).contains("must be one of"));
     assert!(no("/nowhere/podman").contains("no such program"));
@@ -481,6 +581,7 @@ fn a_container_created_after_the_timeout_is_still_removed() {
     let rt = Runtime {
         name: "docker".into(),
         program,
+        env: std::env::vars().collect(),
     };
     let env = CourseEnv {
         course_id: "c".into(),
@@ -628,6 +729,7 @@ fn delonix_gets_only_the_options_it_knows() {
     let rt = Runtime {
         name: "delonix".into(),
         program: PathBuf::from("/usr/bin/delonix"),
+        env: HashMap::new(),
     };
     let run = run_args(&rt, &env, "n");
     assert!(!run.iter().any(|a| a == "label=disable"), "{run:?}");

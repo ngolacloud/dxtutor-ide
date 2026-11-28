@@ -9,6 +9,8 @@
 //! Corre sempre no próprio contentor (motor `Host` do `tutor_eval`): nunca lança outro contentor
 //! lá de dentro.
 
+pub mod check;
+
 use std::path::Path;
 
 use tutor_core::grade::{
