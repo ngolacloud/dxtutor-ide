@@ -401,7 +401,9 @@ export function makeProjectService(deps: ProjectDeps) {
         try {
           const p = parsePrompt(await deps.gateway.issuePrompt(r, key));
           if (!p) throw new Error("o prompt da issue veio vazio");
-          deps.codev.workWith(i, p);
+          // the project is the one the prompt was read from: another may have been picked meanwhile
+          const ws = deps.workspace.workspaceRoot?.()?.replace(/\/+$/, "");
+          deps.codev.workWith(i, p, ...(ws && r.startsWith(`${ws}/`) ? [r.slice(ws.length + 1)] : []));
         } catch (e: unknown) {
           deps.notify.toast(parseError(e).message);
         }

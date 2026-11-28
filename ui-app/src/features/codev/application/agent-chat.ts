@@ -67,8 +67,11 @@ export function makeAgentChat(deps: AgentChatDeps) {
   let planTouched: string[] = [];
   /** The Project issue the session works on (set when the conversation starts from one). */
   let issueKey: string | null = null;
+  /** H2: the project of the workspace the issue is in (the issue says it: the current one may be another). */
+  let issueProject: string | null = null;
   /** F4: the issue's scope and prompt template version, sent with its origin (RF-G03/B04). */
   let issueExtra: { scope?: string[]; template?: string } = {};
+  let inIssue = false;
   /** Toolset 11: this conversation is a backlog session (`/backlog`, `/project`): it carries their tools. */
   let backlogScope = false;
   /** Multi Co-Dev (fase 3): a sessão desta issue trabalha na worktree dela (o backend resolve-a). */
@@ -306,7 +309,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
         reviewEdits: !!deps.hunks,
         issue: issueKey,
         architecture: deps.architecture?.(firstRequest) ?? false,
-        project: deps.project?.() ?? null,
+        project: inIssue ? issueProject : (deps.project?.() ?? null),
         backlog: backlogScope,
         ...(inWorktree ? { worktree: true } : {}),
       });
@@ -509,9 +512,11 @@ export function makeAgentChat(deps: AgentChatDeps) {
 
   /** F4 (RF-B03): an issue goes to the agent with the exact prompt the IDE assembled from the
    *  project's template, its scope and the template version — in a new session that knows it. */
-  function issue(r: { key: string; text: string; scope: string[]; template: string }, where?: { worktree?: boolean; keepWorktree?: boolean }): Promise<boolean> {
+  function issue(r: { key: string; text: string; scope: string[]; template: string; project?: string }, where?: { worktree?: boolean; keepWorktree?: boolean }): Promise<boolean> {
     reset({ keepWorktree: !!where?.keepWorktree });
     issueKey = r.key;
+    inIssue = true;
+    issueProject = r.project ?? null;
     issueExtra = { scope: r.scope, template: r.template };
     inWorktree = !!where?.worktree;
     return send(r.text);
@@ -548,6 +553,8 @@ export function makeAgentChat(deps: AgentChatDeps) {
     planSteps = [];
     planTouched = [];
     issueKey = null;
+    inIssue = false;
+    issueProject = null;
     issueExtra = {};
     backlogScope = false;
     inWorktree = false;

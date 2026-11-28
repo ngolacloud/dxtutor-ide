@@ -47,6 +47,8 @@ export interface WorktreeInfo {
  *  e o comando exacto que a limpa. */
 export interface ListedWorktree extends WorktreeInfo {
   session: string | null;
+  /** o projecto do workspace da issue (ausente: o da raiz) */
+  project?: string;
   remove: string;
 }
 
@@ -115,7 +117,7 @@ export function parseListed(v: unknown): ListedWorktree[] | null {
   if (!Array.isArray(v)) return null;
   return v.flatMap((x) => {
     const i = parseInfo(x);
-    return i && isObj(x) ? [{ ...i, session: strOrNull(x.session), remove: str(x.remove) }] : [];
+    return i && isObj(x) ? [{ ...i, session: strOrNull(x.session), ...(str(x.project) ? { project: str(x.project) } : {}), remove: str(x.remove) }] : [];
   });
 }
 

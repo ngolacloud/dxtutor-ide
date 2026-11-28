@@ -334,6 +334,12 @@ describe("the Project markup", () => {
     expect(issuePrompt).toHaveBeenCalledWith("/proj", "PRJ-1");
     // the prompt as the backend sent it (plus `template`, empty when an older backend leaves it out)
     expect(workWith).toHaveBeenCalledWith(expect.objectContaining({ key: "PRJ-1", scope: ["src/**"] }), { template: "", ...prompt });
+    // H2: in a workspace project, the issue says the project its prompt was read from
+    const sub = deps({ workspace: { ...d.workspace, root: () => "/proj/apps/web", workspaceRoot: () => "/proj" }, gateway: { ...d.gateway }, codev: d.codev });
+    const s2 = makeProjectService(sub.d);
+    await s2.open();
+    await s2.work("PRJ-1");
+    expect(workWith).toHaveBeenLastCalledWith(expect.objectContaining({ key: "PRJ-1" }), expect.anything(), "apps/web");
     // the panel: what is missing, the button off, and the prompt as it is sent
     await s.select("PRJ-3");
     let html = renderProject(s.state(), NOW);

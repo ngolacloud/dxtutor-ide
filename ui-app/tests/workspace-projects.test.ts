@@ -73,6 +73,33 @@ test("the Co-Dev adapter sends the backlog flag and the project to codev_agent_s
   expect(args).toMatchObject({ root: "/w/shop", backlog: true, project: "apps/web", architecture: false });
 });
 
+// H2: an issue of a workspace project is looked up in that project's Project, with paths of the workspace
+test("the commands that look an issue up declare every argument their clients send", async () => {
+  const invoke = vi.fn(async (_cmd: string, _args: Record<string, unknown>) => ({ overlaps: [] }));
+  (window as unknown as { __TAURI__: unknown }).__TAURI__ = { core: { invoke } };
+  const { tauriProjectGateway } = await import("../src/features/project/infrastructure/tauri");
+  const { scopeOverlap } = await import("../src/features/codev/infrastructure/scope-gateway");
+  const ipc = await import("../src/platform/tauri/codev-worktree");
+  await workspaceProjects.load("/w/shop", async () => WS);
+  await tauriProjectGateway.issuePrompt!("/w/shop/apps/web", "DX-1");
+  await tauriProjectGateway.sprintPlan!("/w/shop/apps/web", null, 2);
+  await scopeOverlap("/w/shop", "DX-1", ["DX-2"], { own: "apps/web", running: [""] });
+  await ipc.worktreePlan("/w/shop", "DX-1", "apps/web");
+  await ipc.worktreeCreate("/w/shop", "DX-1", "git worktree add", 1, "apps/web");
+  const calls = Object.fromEntries(invoke.mock.calls.map(([c, a]) => [c, a]));
+  expect(calls.project_issue_prompt).toEqual({ root: "/w/shop/apps/web", key: "DX-1", workspace: "/w/shop" });
+  expect(calls.project_sprint_plan).toMatchObject({ workspace: "/w/shop" });
+  expect(calls.project_scope_overlap).toMatchObject({ root: "/w/shop", project: "apps/web", runningProjects: [""] });
+  expect(calls.codev_worktree_create).toMatchObject({ project: "apps/web" });
+  const rust = ["board.rs", "commands/codev_worktree.rs"].map((f) => readFileSync(resolve(__dirname, "../../src-tauri/src", f), "utf8")).join("\n");
+  expect(Object.keys(calls)).toHaveLength(5);
+  for (const [cmd, args] of Object.entries(calls)) {
+    const signature = new RegExp(`pub async fn ${cmd}\\(([\\s\\S]*?)\\) -> Result`).exec(rust)![1];
+    const declared = [...signature.matchAll(/^\s*(\w+):/gm)].map((m) => m[1].replace(/_(\w)/g, (_, c: string) => c.toUpperCase()));
+    expect({ cmd, dropped: Object.keys(args).filter((k) => !declared.includes(k)) }).toEqual({ cmd, dropped: [] });
+  }
+});
+
 // Tauri drops an argument the command does not declare, in silence: `project` was sent and never received.
 test("codev_agent_start declares every argument the adapter sends", async () => {
   const invoke = vi.fn(async () => "S1");

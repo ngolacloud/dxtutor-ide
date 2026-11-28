@@ -12,8 +12,9 @@ import { ptWorktreeCopy, type WorktreeCopy } from "./worktree-messages";
 import { cleanable, claimsBySession, kept, refOf, type FileClaim, type ListedWorktree, type Placement, type WorktreeFile, type WorktreeInfo, type WorktreePlan, type WorktreeRef } from "../domain/worktrees";
 
 export interface WorktreeGateway {
-  plan(root: string, key: string): Promise<WorktreePlan>;
-  create(root: string, key: string, command: string, decidedAt: number): Promise<WorktreeInfo>;
+  /** `project` (H2): o projecto do workspace em que a issue está. */
+  plan(root: string, key: string, project?: string): Promise<WorktreePlan>;
+  create(root: string, key: string, command: string, decidedAt: number, project?: string): Promise<WorktreeInfo>;
   list(root: string): Promise<ListedWorktree[]>;
   remove(root: string, key: string, command: string, decidedAt: number): Promise<{ removed: boolean; dirty: string[] }>;
   file(root: string, key: string, path: string): Promise<WorktreeFile>;
@@ -48,6 +49,9 @@ export interface WorktreesDeps {
 
 const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
+/** A pasta do registo de auditoria de uma issue: a do projecto do workspace em que está, ou a raiz. */
+const logOf = (root: string, project?: string): string => (project ? `${root.replace(/\/+$/, "")}/${project}` : root);
+
 export function makeWorktrees(deps: WorktreesDeps) {
   const copy = deps.copy ?? ptWorktreeCopy;
   let listed: ListedWorktree[] = [];
@@ -57,12 +61,12 @@ export function makeWorktrees(deps: WorktreesDeps) {
 
   /** Onde vai a sessão da issue `key`: a worktree que já existe; uma nova, aprovada, quando `needed`; ou a
    *  árvore principal. Nunca lança. */
-  async function prepare(key: string, needed: boolean): Promise<Placement> {
+  async function prepare(key: string, needed: boolean, project?: string): Promise<Placement> {
     const root = deps.root();
     if (!root) return needed ? { kind: "unavailable", reason: "no folder" } : { kind: "main" };
     let plan: WorktreePlan;
     try {
-      plan = await deps.gateway.plan(root, key);
+      plan = await deps.gateway.plan(root, key, ...(project ? [project] : []));
     } catch (e: unknown) {
       // alone, the session works in the main tree as always; next to another, it does not start
       if (!needed) return { kind: "main" };
@@ -75,12 +79,12 @@ export function makeWorktrees(deps: WorktreesDeps) {
     const req: WorktreeApproval = { title: copy("wtTitle", { key }), command: plan.command, scope: copy("wtScope", { branch: plan.branch, path: plan.path }) };
     const d = await deps.approve(req);
     if (!d.approved) {
-      await deps.audit(root, { feature: "codev", action: "worktree.create", command: plan.command, scope: req.scope, approved: false, decidedAt: d.decidedAt }).catch(() => undefined);
+      await deps.audit(logOf(root, project), { feature: "codev", action: "worktree.create", command: plan.command, scope: req.scope, approved: false, decidedAt: d.decidedAt }).catch(() => undefined);
       deps.notify(copy("wtRefused", { key }));
       return { kind: "refused" };
     }
     try {
-      const w = await deps.gateway.create(root, key, plan.command, d.decidedAt);
+      const w = await deps.gateway.create(root, key, plan.command, d.decidedAt, ...(project ? [project] : []));
       void refresh();
       return { kind: "worktree", created: true, ref: refOf(w) };
     } catch (e: unknown) {
@@ -170,7 +174,7 @@ export function makeWorktrees(deps: WorktreesDeps) {
     const req: WorktreeApproval = { title: copy("wtRemoveTitle", { key }), command: w.remove, scope: copy("wtRemoveScope", { path: w.path, branch: w.branch ?? "?" }) };
     const d = await deps.approve(req);
     if (!d.approved) {
-      await deps.audit(root, { feature: "codev", action: "worktree.remove", command: w.remove, scope: req.scope, approved: false, decidedAt: d.decidedAt }).catch(() => undefined);
+      await deps.audit(logOf(root, w.project), { feature: "codev", action: "worktree.remove", command: w.remove, scope: req.scope, approved: false, decidedAt: d.decidedAt }).catch(() => undefined);
       return;
     }
     try {

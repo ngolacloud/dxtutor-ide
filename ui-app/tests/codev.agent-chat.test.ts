@@ -102,6 +102,18 @@ function setup(choice: unknown = "allow", extra: Partial<AgentChatDeps> = {}) {
 const stream = (event: unknown): AgentEvent => ({ kind: "stream", event }) as AgentEvent;
 const done = (outcome: unknown = { type: "done", truncated: false }): AgentEvent => ({ kind: "done", outcome }) as AgentEvent;
 
+test("H2: the session of an issue opens in the issue's project, a chat in the current one", async () => {
+  const t = setup("allow", { project: () => "services/orders" });
+  t.setScript(() => t.emit(done()));
+  await t.chat.issue({ key: "DX-1", text: "do it", scope: [], template: "v1", project: "apps/web" });
+  expect(t.gateway.start).toHaveBeenLastCalledWith(expect.objectContaining({ issue: "DX-1", project: "apps/web" }));
+  await t.chat.issue({ key: "DX-2", text: "do it", scope: [], template: "v1" });
+  expect(t.gateway.start).toHaveBeenLastCalledWith(expect.objectContaining({ issue: "DX-2", project: null }));
+  t.chat.reset();
+  await t.chat.send("olá");
+  expect(t.gateway.start).toHaveBeenLastCalledWith(expect.objectContaining({ issue: null, project: "services/orders" }));
+});
+
 test("abre a sessão com os comandos detectados e o modo, faz streaming do texto e mostra o custo", async () => {
   const t = setup();
   t.setScript(() => {

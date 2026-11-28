@@ -11,6 +11,8 @@ export interface IssueRun {
   scope: string[];
   /** The template version, kept on the issue (RF-B04). */
   template: string;
+  /** H2: the project of the workspace whose Project the issue is in (relative; unset: the workspace's own). */
+  project?: string;
 }
 
 let impl: ((r: IssueRun) => Promise<boolean> | null) | null = null;

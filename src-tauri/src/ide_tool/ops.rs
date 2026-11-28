@@ -478,6 +478,7 @@ expect: rolled back
         let db = d.path().join("board.sqlite3");
         let tool = IdeTool {
             root: r.clone(),
+            board: Default::default(),
             db: Some(db.clone()),
             ops: true,
         };
@@ -632,11 +633,13 @@ expect: rolled back
     fn toolset_13_keeps_its_tool_and_14_lists_every_action_with_a_level() {
         let t13 = IdeTool {
             root: "/p".into(),
+            board: Default::default(),
             db: None,
             ops: false,
         };
         let t14 = IdeTool {
             root: "/p".into(),
+            board: Default::default(),
             db: None,
             ops: true,
         };
