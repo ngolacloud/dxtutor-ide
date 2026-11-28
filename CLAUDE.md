@@ -824,15 +824,17 @@ cpp, sql.
   a instalação dos cursos e o LSP. O contrato é o `tutor_core::grade` (protocolo 1: `GradeRequest` no stdin,
   `GradeReport` no stdout, sem a solução, códigos estáveis) e o avaliador é o `dxtutor-grade` (`crates/tutor-grade`),
   que entra na imagem do curso por uma fase com nome (`FROM …@sha256:… AS grader`) e corre com `run --rm -i --network none`, o curso
-  só de leitura em `/dxtutor/course`. `tutor_plugins::load_dir` lê um curso de uma pasta com erros explícitos. Na IDE (F2, `src-tauri/src/course_env.rs`), um
+  só de leitura em `/dxtutor/course`. `tutor_plugins::load_dir` lê um curso de uma pasta com erros explícitos. Na IDE (F2, crate `tutor-course-env`), um
   curso instalado com `.devcontainer/` prepara-se construindo a imagem (o «Prepare course» de sempre, tipo `container`) e o
   `submit_step` avalia-o no contentor; os outros seguem o caminho antigo. A imagem do avaliador (`grader/`) publica-se
-  numa tag `grader-v<versão>` (`.github/workflows/grader-image.yml`, que a prova em cada PR numa imagem de curso). O primeiro curso assim é o `courses/python` 2.0.0. O que
+  numa tag `grader-v<versão>` (`.github/workflows/grader-image.yml`, que a prova em cada PR numa imagem de curso). O primeiro curso assim é o `courses/python` 2.0.0. O conteúdo prova-se com
+  `dxt plugin prepare` + `dxt plugin test` (F3a: `dxtutor-grade --check` no contentor do curso; `--host` é o caminho
+  antigo) e no CI (`course-images.yml`, Docker e Podman). O que
   está abaixo sobre avaliadores, caches preparadas, sandbox e kind é o caminho ANTIGO, a remover por fases (F2–F4 no
   ADR): trabalho novo de cursos vai para o devcontainer, nunca para runners novos nem `include_str!`. Testes:
   `cargo test -p tutor-grade` (o binário com o curso de Python do repositório), `-p tutor-core grade` e
-  `cargo test -p dxtutor-ide --lib course_env` (um runtime falso: plano, build aprovado, opções do `run`, relatórios);
-  com um runtime a sério, `DXTUTOR_REAL_COURSE_ENV=<curso com .devcontainer/> … course_env -- --ignored` (usa o
+  `cargo test -p tutor-course-env` (um runtime falso: plano, build aprovado, opções do `run`, relatórios);
+  com um runtime a sério, `DXTUTOR_REAL_COURSE_ENV=<curso com .devcontainer/> cargo test -p tutor-course-env -- --ignored` (usa o
   armazenamento de imagens do utilizador: só a pedido; ≈7 min na primeira vez).
 - **Fonte única dos cursos Rust/Go: `courses/<id>/`** (plugin oficial completo, publicado em
   `ngolacloud/dxtutor-course-<id>` com `scripts/publish-course.sh`). O `tutor-core` embute o TOML. O JSON

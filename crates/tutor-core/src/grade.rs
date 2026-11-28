@@ -221,6 +221,71 @@ impl GradeReport {
     }
 }
 
+/// Uma linha da prova do conteúdo de um curso (`dxtutor-grade --check`, JSON por linha): o curso, cada passo e o fim.
+/// Sem a linha [`CheckLine::Done`] a prova não acabou, e quem a lê não a pode dar por boa.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "line", rename_all = "lowercase")]
+pub enum CheckLine {
+    /// O curso que se vai provar e com que ferramentas.
+    Course {
+        protocol: u32,
+        course: String,
+        /// `graded as python with Python 3.12.1`.
+        about: String,
+    },
+    Step(CheckedStep),
+    Done {
+        passed: usize,
+        failed: usize,
+        skipped: usize,
+        grader: String,
+    },
+}
+
+/// O resultado de um passo na prova do conteúdo.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CheckedStep {
+    pub course: String,
+    pub unit: String,
+    pub step: String,
+    /// `concept`, `drill` ou `challenge`.
+    pub kind: String,
+    pub verdict: CheckVerdict,
+    /// O porquê (falhou ou foi saltado) ou uma nota (passou).
+    pub note: String,
+    /// Os relatórios da solução e do início, quando pedidos.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub detail: String,
+    pub secs: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CheckVerdict {
+    Passed,
+    Failed,
+    Skipped,
+}
+
+impl CheckLine {
+    /// Lê uma linha; outro protocolo é recusado.
+    pub fn parse(raw: &str) -> Result<CheckLine, GradeError> {
+        let line: CheckLine = serde_json::from_str(raw.trim())
+            .map_err(|e| GradeError::new(codes::BAD_REQUEST, format!("not a check line: {e}")))?;
+        match &line {
+            CheckLine::Course { protocol, .. } if *protocol != GRADE_PROTOCOL => {
+                Err(GradeError::new(
+                    codes::PROTOCOL,
+                    format!(
+                        "the check speaks protocol {protocol}; this side speaks {GRADE_PROTOCOL}"
+                    ),
+                ))
+            }
+            _ => Ok(line),
+        }
+    }
+}
+
 fn check_protocol(v: &serde_json::Value, what: &str) -> Result<(), GradeError> {
     match v.get("protocol").and_then(serde_json::Value::as_u64) {
         Some(p) if p == u64::from(GRADE_PROTOCOL) => Ok(()),

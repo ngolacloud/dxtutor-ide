@@ -427,10 +427,7 @@ pub fn grade_in_container(
     };
     let req =
         tutor_core::grade::GradeRequest::new(step_id, Some(course.language.clone()), submission);
-    let timeout = match course.build.timeout_secs {
-        0 => crate::course_env::DEFAULT_TIMEOUT,
-        s => std::time::Duration::from_secs(s + 60),
-    };
+    let timeout = crate::course_env::grade_timeout(course.build.timeout_secs);
     match crate::course_env::grade(&rt, &env, &req, timeout) {
         Ok(report) => Ok(Some((report, phase))),
         Err(e @ crate::course_env::EnvError::NotPrepared(_)) => {

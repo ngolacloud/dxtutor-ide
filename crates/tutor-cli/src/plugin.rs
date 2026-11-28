@@ -3,9 +3,12 @@
 //! Usa o mesmo registo que a app desktop (`tutor_plugins::Store`), por isso um plugin
 //! instalado aqui aparece no Learning Track da app, e vice-versa.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, bail, Result};
+use tutor_core::grade::{CheckLine, CheckVerdict};
+use tutor_course_env as course_env;
+use tutor_grade::check::{check_step, kind_name};
 use tutor_plugins::{
     scaffold, validate_dir, Source, Store, Taken, OFFICIAL_ORG, OFFICIAL_REPO_PREFIX,
 };
@@ -22,14 +25,18 @@ dxt plugin — course plugins
                                   check a plugin folder (--strict: warnings fail too)
   dxt plugin new <id> <Name> <ext> [dir]
                                   create a new course plugin skeleton
-  dxt plugin test [dir] [--only <unit-id-prefix>] [--keep-cluster]
+  dxt plugin test [dir] [--only <unit-id-prefix>] [--verbose] [--host] [--keep-cluster]
                                   run every drill, and grade every challenge with its
                                   reference solution (must pass) and starter (must fail);
                                   live Kubernetes steps run in the course's practice cluster,
-                                  which is deleted at the end unless it existed before
+                                  which is deleted at the end unless it existed before.
+                                  A course with a .devcontainer runs in its container (build it
+                                  with `prepare`); --host uses this machine's tools instead, and
+                                  --grader <file> another dxtutor-grade than the image's
   dxt plugin prepare [dir]        download (network) and build once the dependencies of a
                                   course with `[build] prepare = true`, into its course cache;
-                                  grading then runs offline against it
+                                  grading then runs offline against it. For a course with a
+                                  .devcontainer: build its image
 
 Sources:
   python                          official course (github.com/ngolacloud/dxtutor-course-python)
@@ -201,12 +208,20 @@ fn test(args: &[String]) -> Result<()> {
     let mut dir = ".";
     let mut only: Option<&str> = None;
     let mut keep_cluster = false;
+    let (mut verbose, mut host) = (false, false);
+    let mut grader: Option<PathBuf> = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--only" => only = it.next().map(String::as_str),
-            "--verbose" => VERBOSE.store(true, std::sync::atomic::Ordering::Relaxed),
+            "--verbose" => verbose = true,
             "--keep-cluster" => keep_cluster = true,
+            "--host" => host = true,
+            "--grader" => {
+                grader = Some(PathBuf::from(
+                    it.next().ok_or_else(|| anyhow!("--grader needs a file"))?,
+                ))
+            }
             s if !s.starts_with("--") => dir = s,
             _ => {}
         }
@@ -218,6 +233,10 @@ fn test(args: &[String]) -> Result<()> {
             println!("error:   {e}");
         }
         bail!("the plugin is not valid; fix it first (dxt plugin validate)");
+    }
+    // A course with a devcontainer is tested where it is graded (ADR-0008): in its container.
+    if !host && Path::new(dir).join(".devcontainer").is_dir() {
+        return test_in_container(Path::new(dir), &report.courses, only, verbose, grader);
     }
     // A course graded offline against a prepared cache: say so once, before any step fails. A
     // cluster course whose cache is not ready (or whose machine cannot run the practice cluster)
@@ -392,7 +411,11 @@ fn test(args: &[String]) -> Result<()> {
                     }
                 }
                 let t0 = std::time::Instant::now();
-                let verdict = check_step(course, step);
+                let checked = check_step(course, step);
+                if verbose && !checked.detail.is_empty() {
+                    println!("{}", checked.detail);
+                }
+                let verdict = checked.verdict;
                 // Live and Odoo steps run containers: say how long each took.
                 let took = if live
                     || (tutor_core::toolcheck::odoo_language(&course.language)
@@ -479,6 +502,9 @@ fn prepare(args: &[String]) -> Result<()> {
         }
         bail!("the plugin is not valid; fix it first (dxt plugin validate)");
     }
+    if Path::new(dir).join(".devcontainer").is_dir() {
+        return build_image(Path::new(dir), &report.courses);
+    }
     let root = tutor_eval::course_cache::root()
         .ok_or_else(|| anyhow!("cannot find the user data folder; set DXTUTOR_COURSE_CACHE"))?;
     let mut any = false;
@@ -555,121 +581,116 @@ fn package_list(pkgs: &[tutor_eval::course_cache::Package]) -> String {
         .join(", ")
 }
 
-/// `dxt plugin test --verbose`: print the grader's report of each project step's solution and
-/// starter (for course authors).
-static VERBOSE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-fn indent_report(s: &str) -> String {
-    s.lines()
-        .map(|l| format!("      {l}"))
-        .collect::<Vec<_>>()
-        .join("\n")
+/// The container runtime of this machine (`DXTUTOR_COURSE_RUNTIME` chooses another).
+fn course_runtime() -> Result<course_env::Runtime> {
+    course_env::runtime(&std::env::vars().collect()).map_err(|e| anyhow!(e))
 }
 
-fn kind_name(k: tutor_core::StepKind) -> &'static str {
-    match k {
-        tutor_core::StepKind::Concept => "concept",
-        tutor_core::StepKind::Drill => "drill",
-        tutor_core::StepKind::Challenge => "challenge",
+fn env_of(dir: &Path, course: &tutor_core::Course) -> Result<course_env::CourseEnv> {
+    if course.build.prepare {
+        bail!(
+            "course `{}` has a .devcontainer and also `[build] prepare`: in a devcontainer the dependencies are \
+             installed in the image (remove `prepare`)",
+            course.id
+        );
     }
+    let dir = dir.canonicalize()?;
+    course_env::of_dir(&dir, &course.id).map_err(|e| anyhow!("{e}"))
 }
 
-/// Primeiras linhas de uma saída, para o relatório não afogar o terminal.
-fn head(s: &str) -> String {
-    let lines: Vec<&str> = s.lines().filter(|l| !l.trim().is_empty()).take(6).collect();
-    lines.join(" | ")
-}
-
-/// Prova um passo com o avaliador real, com os ficheiros de apoio do curso (`[support]`).
-fn check_step(
-    course: &tutor_core::Course,
-    step: &tutor_core::Step,
-) -> std::result::Result<String, String> {
-    use tutor_core::StepKind;
-    let language = course.language.as_str();
-    if step.kind != StepKind::Concept && !tutor_eval::language_supported(language) {
-        return Err(format!(
-            "no evaluator for `{language}` (add a descriptor, see docs/plugins/README.md)"
-        ));
-    }
-    match step.kind {
-        StepKind::Concept => Ok(String::new()),
-        StepKind::Drill => {
-            let out = tutor_eval::run_course_program(
-                language,
-                &step.target,
-                &step.dependencies,
-                &course.support_files,
-                &step.build,
-            )
-            .map_err(|e| format!("could not run: {e}"))?;
-            if out.ok {
-                Ok(String::new())
-            } else {
-                Err(format!(
-                    "target program failed: {}",
-                    head(&format!("{}{}", out.stdout, out.stderr))
-                ))
-            }
+/// `dxt plugin prepare` of a course with a `.devcontainer/`: builds its image (the same command
+/// the app shows in its approval dialog).
+fn build_image(dir: &Path, courses: &[tutor_core::Course]) -> Result<()> {
+    let rt = course_runtime()?;
+    for course in courses {
+        let env = env_of(dir, course)?;
+        let plan = course_env::plan(&rt, &env);
+        println!(
+            "{} — building its image\nimages: {}\n{plan}\n",
+            course.id,
+            env.bases.join(", ")
+        );
+        let t0 = std::time::Instant::now();
+        let built = course_env::build(&rt, &env, &plan, course_env::BUILD_TIMEOUT)
+            .map_err(|e| anyhow!("{e}"))?;
+        if !built.ok {
+            println!("{}", built.output);
+            bail!("building the image of `{}` failed", course.id);
         }
-        StepKind::Challenge if step.project.is_some() => {
-            // Passo de projecto: a árvore da solução (gabarito por cima do starter) tem de
-            // passar e a árvore inicial tem de falhar, com o mesmo avaliador do `submit_step`.
-            let phase = course
-                .phase(step, tutor_core::Level::Basico)
-                .ok_or("project step did not build a phase")?;
-            let project = step.project.as_ref().expect("guarded");
-            let t0 = std::time::Instant::now();
-            let good = tutor_eval::assess_project(&phase, &project.solution)
-                .map_err(|e| format!("evaluator error: {e}"))?;
-            if !good.correctness.passed {
-                if VERBOSE.load(std::sync::atomic::Ordering::Relaxed) {
-                    println!(
-                        "    ── solution ──\n{}",
-                        indent_report(&good.correctness.raw)
-                    );
+        println!(
+            "OK  {} built in {:.1} s with {} ({})",
+            course.id,
+            t0.elapsed().as_secs_f64(),
+            rt.name,
+            env.tag
+        );
+    }
+    Ok(())
+}
+
+/// `dxt plugin test` of a course with a `.devcontainer/`: the grader of its image proves every
+/// step, with the same container options a learner's submission runs with.
+fn test_in_container(
+    dir: &Path,
+    courses: &[tutor_core::Course],
+    only: Option<&str>,
+    verbose: bool,
+    grader: Option<PathBuf>,
+) -> Result<()> {
+    let rt = course_runtime()?;
+    let grader = grader.map(|g| g.canonicalize()).transpose()?;
+    let mut failures = 0usize;
+    for course in courses {
+        let env = env_of(dir, course)?;
+        if !course_env::image_ready(&rt, &env) {
+            bail!(
+                "the image of `{}` is not built: run `dxt plugin prepare {}` first (it downloads it once)",
+                course.id,
+                dir.display()
+            );
+        }
+        println!(
+            "{} — in its container ({}, {})",
+            course.id, rt.name, env.tag
+        );
+        let opts = course_env::CheckOptions {
+            only: only.map(str::to_string),
+            verbose,
+            grader: grader.clone(),
+            idle: course_env::grade_timeout(course.build.timeout_secs) * 2,
+        };
+        let mut unit = String::new();
+        failures += course_env::check(&rt, &env, &opts, &mut |line| match line {
+            CheckLine::Course { about, .. } => println!("{about}"),
+            CheckLine::Step(s) => {
+                if s.unit != unit {
+                    println!("{}", s.unit);
+                    unit = s.unit.clone();
                 }
-                return Err(format!(
-                    "reference solution files fail the tests: {}",
-                    head(&good.correctness.raw)
-                ));
-            }
-            let starter = tutor_eval::assess_project(&phase, &Default::default())
-                .map_err(|e| format!("evaluator error: {e}"))?;
-            if VERBOSE.load(std::sync::atomic::Ordering::Relaxed) {
+                if !s.detail.is_empty() {
+                    println!("{}", s.detail);
+                }
+                let (mark, sep) = match s.verdict {
+                    CheckVerdict::Passed => ("✓", " "),
+                    CheckVerdict::Failed => ("✗", " — "),
+                    CheckVerdict::Skipped => ("-", " skipped: "),
+                };
                 println!(
-                    "    ── solution ──\n{}\n    ── starter ──\n{}",
-                    indent_report(&good.correctness.raw),
-                    indent_report(&starter.correctness.raw)
+                    "  {mark} {:<9} {}{sep}{} [{:.1} s]",
+                    s.kind, s.step, s.note, s.secs
                 );
             }
-            if starter.correctness.passed {
-                return Err("the starter files already pass the tests (they prove nothing)".into());
-            }
-            Ok(format!(
-                "({} files, {:.1} s)",
-                project.starter.len(),
-                t0.elapsed().as_secs_f64()
-            ))
-        }
-        StepKind::Challenge => {
-            let phase = course
-                .phase(step, tutor_core::Level::Basico)
-                .ok_or("challenge without gabarito")?;
-            let good = tutor_eval::assess(&phase, &phase.gabarito.solution)
-                .map_err(|e| format!("evaluator error: {e}"))?;
-            if !good.correctness.passed {
-                return Err(format!(
-                    "reference solution fails the tests: {}",
-                    head(&good.correctness.raw)
-                ));
-            }
-            let starter = tutor_eval::assess(&phase, &phase.starter)
-                .map_err(|e| format!("evaluator error: {e}"))?;
-            if starter.correctness.passed {
-                return Err("the starter already passes the tests (they prove nothing)".into());
-            }
-            Ok(String::new())
-        }
+            CheckLine::Done {
+                passed,
+                failed,
+                skipped,
+                grader,
+            } => println!("\n{passed} ok, {failed} failed, {skipped} skipped ({grader})"),
+        })
+        .map_err(|e| anyhow!("{e}"))?;
     }
+    if failures > 0 {
+        bail!("{failures} step(s) failed");
+    }
+    Ok(())
 }

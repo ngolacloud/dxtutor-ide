@@ -21,6 +21,7 @@ git init && git add . && git commit -m "Kotlin course" && git push
 
 `dxt` is dxtutor's command-line tool (the `tutor-cli` crate). Install it with
 `cargo install --git https://github.com/ngolacloud/dxtutor-ide tutor-cli --locked`.
+On Linux this needs `libdbus-1-dev` and `pkg-config` first.
 
 ## Repository layout
 
@@ -615,7 +616,10 @@ dxt plugin test .                       # every unit
 dxt plugin test . --only py-u05         # only units whose id starts with py-u05
 ```
 
-`dxt plugin test` uses the same evaluator as the app:
+`dxt plugin test` uses the same evaluator as the app. A course with a `.devcontainer/` (ADR-0008) is
+tested in its own container, offline and with the limits of a real grading: build the image once
+with `dxt plugin prepare <dir>`, then run `dxt plugin test <dir>` (`--host` uses your machine's
+tools instead). The image needs `dxtutor-grade` 0.8.0 or later to be tested. For every course:
 
 - every **drill** `target` must run and exit 0;
 - every **challenge** is graded twice. Its `gabarito.solution` must pass the hidden `tests`,

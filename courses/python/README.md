@@ -47,4 +47,5 @@ dxt plugin validate . --strict
 dxt plugin test .                # runs every drill and grades every challenge for real
 ```
 
-`dxt plugin test` still grades with the `python3` on your machine (3.12).
+`dxt plugin prepare .` builds the course image first; `dxt plugin test . --host` uses the `python3` on
+your machine instead.

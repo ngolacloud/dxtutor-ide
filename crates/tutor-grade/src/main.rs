@@ -2,22 +2,24 @@
 //!
 //! ```text
 //! dxtutor-grade [--course-dir DIR] < request.json > report.json
+//! dxtutor-grade --check [--course ID] [--only PREFIX] [--verbose]   # prova o conteúdo do curso
 //! dxtutor-grade --protocol      # o número do protocolo (GRADE_PROTOCOL)
 //! dxtutor-grade --version
 //! ```
 //!
 //! Lê um `GradeRequest` (JSON) no stdin e escreve um `GradeReport` (JSON, uma linha) no stdout.
 //! Saída 0: o passo foi avaliado (passou ou falhou: o relatório diz qual). Saída 3: houve um
-//! relatório de erro. Saída 2: os argumentos estão errados (sem relatório). O que os testes do
+//! relatório de erro. Com `--check`, uma linha JSON por passo (`CheckLine`) e saída 1 se algum falhou. Saída 2: os argumentos estão errados (sem relatório). O que os testes do
 //! aluno escrevem vai para dentro do relatório, nunca para o stdout solto.
 
 use std::io::Read;
 use std::path::PathBuf;
 
 use tutor_core::grade::{Outcome, GRADE_PROTOCOL};
+use tutor_grade::check::{check_dir, CheckFilter};
 use tutor_grade::{grade_dir, DEFAULT_COURSE_DIR, GRADER};
 
-const USAGE: &str = "usage: dxtutor-grade [--course-dir DIR] < request.json\n       dxtutor-grade --protocol | --version";
+const USAGE: &str = "usage: dxtutor-grade [--course-dir DIR] < request.json\n       dxtutor-grade [--course-dir DIR] --check [--course ID] [--only UNIT_PREFIX] [--verbose]\n       dxtutor-grade --protocol | --version";
 
 fn main() {
     std::process::exit(run());
@@ -25,6 +27,8 @@ fn main() {
 
 fn run() -> i32 {
     let mut dir = PathBuf::from(DEFAULT_COURSE_DIR);
+    let mut check = false;
+    let mut filter = CheckFilter::default();
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -43,6 +47,19 @@ fn run() -> i32 {
                     return 2;
                 }
             },
+            "--check" => check = true,
+            "--verbose" => filter.verbose = true,
+            "--course" | "--only" => {
+                let Some(v) = args.next() else {
+                    eprintln!("{a} needs a value\n{USAGE}");
+                    return 2;
+                };
+                if a == "--course" {
+                    filter.course = Some(v);
+                } else {
+                    filter.only = Some(v);
+                }
+            }
             "-h" | "--help" => {
                 println!("{USAGE}");
                 return 0;
@@ -52,6 +69,20 @@ fn run() -> i32 {
                 return 2;
             }
         }
+    }
+    if check {
+        return match check_dir(&dir, &filter, &mut std::io::stdout()) {
+            Ok(0) => 0,
+            Ok(_) => 1,
+            Err(e) => {
+                eprintln!("{e}");
+                3
+            }
+        };
+    }
+    if filter.verbose || filter.course.is_some() || filter.only.is_some() {
+        eprintln!("--course, --only and --verbose go with --check\n{USAGE}");
+        return 2;
     }
     let mut raw = String::new();
     if let Err(e) = std::io::stdin().read_to_string(&mut raw) {

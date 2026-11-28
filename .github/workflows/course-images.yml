@@ -1,0 +1,93 @@
+name: course-images
+# Os cursos avaliados no seu devcontainer (ADR-0008): em cada PR que lhes toca, constrói a imagem do curso e prova lá
+# cada passo com `dxt plugin test` — as opções de uma avaliação, sem rede, com o Docker e com o Podman sem root.
+#
+# O avaliador é o desta árvore (`--grader`, montado por cima do da imagem): um PR que o mude prova-se antes de se
+# publicar a imagem dele.
+on:
+  pull_request:
+    paths:
+      - "courses/**"
+      - "crates/tutor-grade/**"
+      - "crates/tutor-course-env/**"
+      - "crates/tutor-core/**"
+      - "crates/tutor-eval/**"
+      - "crates/tutor-plugins/**"
+      - "crates/tutor-cli/**"
+      - ".github/workflows/course-images.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: course-images-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tools:
+    name: Build dxt and the grader
+    runs-on: ubuntu-24.04
+    outputs:
+      courses: ${{ steps.courses.outputs.courses }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+
+      # Só os cursos que mudaram; todos, se mudou o que os avalia.
+      - name: Which courses to prove
+        id: courses
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          all=$(for d in courses/*/.devcontainer/; do basename "$(dirname "$d")"; done)
+          chosen=$all
+          if [ -n "$BASE" ]; then
+            changed=$(git diff --name-only "$BASE"...HEAD)
+            if ! grep -qE '^(crates/|\.github/workflows/course-images)' <<<"$changed"; then
+              chosen=$(for c in $all; do grep -q "^courses/$c/" <<<"$changed" && echo "$c" || true; done)
+            fi
+          fi
+          list=$(printf '%s\n' $chosen | jq -R . | jq -cs 'map(select(. != ""))')
+          echo "courses=$list" | tee -a "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: x86_64-unknown-linux-musl }
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools libdbus-1-dev pkg-config
+      - name: Build
+        env:
+          CC_x86_64_unknown_linux_musl: musl-gcc
+        run: |
+          cargo build --release --locked -p tutor-cli
+          cargo build --release --locked --target x86_64-unknown-linux-musl -p tutor-grade
+          mkdir bin
+          cp target/release/dxt target/x86_64-unknown-linux-musl/release/dxtutor-grade bin/
+          file bin/dxtutor-grade | grep -q static
+      - uses: actions/upload-artifact@v4
+        with: { name: tools, path: bin, retention-days: 1, if-no-files-found: error }
+
+  prove:
+    name: ${{ matrix.course }} (${{ matrix.runtime }})
+    needs: tools
+    if: needs.tools.outputs.courses != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        course: ${{ fromJSON(needs.tools.outputs.courses) }}
+        runtime: [docker, podman]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: tools, path: bin }
+      - run: sudo apt-get update && sudo apt-get install -y libdbus-1-3
+      - name: Build the course image and prove every step in it
+        env:
+          DXTUTOR_COURSE_RUNTIME: ${{ matrix.runtime }}
+        run: |
+          chmod +x bin/*
+          "$DXTUTOR_COURSE_RUNTIME" --version
+          bin/dxt plugin prepare "courses/${{ matrix.course }}"
+          bin/dxt plugin test "courses/${{ matrix.course }}" --grader bin/dxtutor-grade
