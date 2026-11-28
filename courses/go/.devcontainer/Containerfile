@@ -1,0 +1,18 @@
+# Every image is pinned by digest: dxtutor refuses the course otherwise.
+FROM ghcr.io/ngolacloud/dxtutor-grade:0.8.0@sha256:1616486354f7b78427cd341598162f99a14c0071e312f2195d73ffb65aa5411c AS grader
+
+FROM docker.io/library/golang:1.26-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52
+# The course's modules (checked against go.sum) and the standard library, compiled once: grading is
+# offline and starts from them.
+ENV GOTOOLCHAIN=local CGO_ENABLED=0 GOMODCACHE=/opt/dxtutor/gomod
+COPY seed /opt/dxtutor/seed
+RUN cd /opt/dxtutor/seed \
+ && export GOCACHE=/opt/dxtutor/gocache \
+ && go mod download \
+ && go build -mod=readonly -o /dev/null . \
+ && go test -mod=readonly ./... \
+ && go vet ./... \
+ && go build std
+ENV GOPROXY=off GOSUMDB=off GOFLAGS=-mod=mod DXTUTOR_GO_SEED=/opt/dxtutor/gocache
+COPY --from=grader /dxtutor-grade /usr/local/bin/dxtutor-grade
+USER 1000:1000

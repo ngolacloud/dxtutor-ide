@@ -55,6 +55,7 @@ pub mod runner;
 pub mod rust_tracer;
 pub mod sandbox;
 pub mod search;
+pub mod seed;
 pub mod testbins;
 pub mod testnav;
 pub mod testrun;
