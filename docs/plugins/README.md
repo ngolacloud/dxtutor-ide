@@ -21,6 +21,7 @@ git init && git add . && git commit -m "Kotlin course" && git push
 
 `dxt` is dxtutor's command-line tool (the `tutor-cli` crate). Install it with
 `cargo install --git https://github.com/ngolacloud/dxtutor-ide tutor-cli --locked`.
+On Linux this needs `libdbus-1-dev` and `pkg-config` first.
 
 ## Repository layout
 
