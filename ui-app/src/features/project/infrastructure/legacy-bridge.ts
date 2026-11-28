@@ -83,7 +83,9 @@ export const codev: CodevPort = {
     void G.codevAgentStory?.({ id: i.key, title: i.title, type: i.kind === "bug" ? "fix" : "feature", pts: i.points ?? 0, note });
   },
   workWith(i: Issue, prompt: IssuePrompt) {
-    void codevIssue.run({ key: i.key, text: prompt.text, scope: i.scope, template: prompt.version });
+    // H2: the issue is in the current project's Project — its session too, even if it starts later (it may wait)
+    const project = workspaceProjects.currentPath();
+    void codevIssue.run({ key: i.key, text: prompt.text, scope: i.scope, template: prompt.version, ...(project === "." ? {} : { project }) });
   },
 };
 

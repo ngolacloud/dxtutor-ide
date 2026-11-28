@@ -81,6 +81,8 @@ pub async fn codev_agent_start(
             serde_json::json!({ "session": sid.get(), "proposal": p }),
         );
     });
+    // H2: the Project the `ide` tool reads is the session's (known once it starts: a resume keeps its own)
+    let board: std::sync::Arc<std::sync::OnceLock<std::path::PathBuf>> = Default::default();
     let project_root = std::path::PathBuf::from(root.trim());
     let spec = StartSpec {
         root,
@@ -97,15 +99,17 @@ pub async fn codev_agent_start(
             std::sync::Arc::new(crate::backlog::BacklogProposeTool { emit: emit.clone() }),
             std::sync::Arc::new(crate::backlog::ProjectProposeTool { emit }),
         ],
-        // H3: `ide` — what the IDE knows, read by action (the Project's folder is `root`)
+        // H3: `ide` — what the IDE knows, read by action (the Project of `board`)
         host_tools_v13: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
             root: project_root.clone(),
+            board: board.clone(),
             db: crate::board::db_path(&app).ok(),
             ops: false,
         })],
         // H4: the same, with the Platform/SRE/DevOps actions (each with its level)
         host_tools_v14: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
             root: project_root,
+            board: board.clone(),
             db: crate::board::db_path(&app).ok(),
             ops: true,
         })],
@@ -131,6 +135,9 @@ pub async fn codev_agent_start(
     .await
     .map_err(|e| format!("agent start task failed: {e}"))??;
     let _ = session_id.set(id.clone());
+    if let Some(b) = codev_agent::session_board(&id) {
+        let _ = board.set(b);
+    }
     Ok(id)
 }
 

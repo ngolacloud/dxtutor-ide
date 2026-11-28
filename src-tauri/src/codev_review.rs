@@ -199,13 +199,16 @@ pub struct ReviewState {
     pub session: Option<String>,
 }
 
+/// The open session working on `key` of the Project of `root` (the same key may exist in another
+/// Project of the workspace).
 pub(crate) fn session_of(root: &str, key: &str) -> Option<String> {
     let here = std::fs::canonicalize(root).unwrap_or_else(|_| PathBuf::from(root));
     crate::codev_agent::live_sessions()
         .into_iter()
         .find(|s| {
             s.issue.as_deref() == Some(key)
-                && std::fs::canonicalize(&s.root).unwrap_or_else(|_| PathBuf::from(&s.root)) == here
+                && std::fs::canonicalize(&s.board).unwrap_or_else(|_| PathBuf::from(&s.board))
+                    == here
         })
         .map(|s| s.id)
 }

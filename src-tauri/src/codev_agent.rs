@@ -429,10 +429,14 @@ pub struct ApprovalRequest {
 struct Session {
     /// The session's id (claims and the Agent map name it).
     id: String,
-    /// The project folder: the Project database, the audit log, roles, permissions and the claims
-    /// are keyed by it. The tools work in `agent.ctx.root` — the same folder, or the session's
+    /// The folder that is open (the workspace): roles, permissions, the architect's rules and the
+    /// claims are keyed by it. The tools work in `agent.ctx.root` — the same folder, or the session's
     /// worktree (Multi Co-Dev, phase 3).
     project_root: PathBuf,
+    /// The folder whose Project (board, issues, budgets) and audit log are this session's: the
+    /// workspace's current project (H2, [`board_root`]), or `project_root` without one. File paths
+    /// (scopes, change sets, claims) stay relative to `project_root`.
+    board_root: PathBuf,
     /// The worktree's project folder when the session works in one (= `agent.ctx.root`).
     worktree: Option<PathBuf>,
     /// H2: the project of the workspace (relative), from the session's meta.
@@ -498,6 +502,8 @@ struct Session {
 pub struct LiveSession {
     pub id: String,
     pub root: String,
+    /// The folder of the Project its issue is in (H2: a project of the workspace; else `root`).
+    pub board: String,
     pub model: String,
     pub issue: Option<String>,
     pub busy: bool,
@@ -516,6 +522,7 @@ pub fn live_sessions() -> Vec<LiveSession> {
         .map(|(id, s)| LiveSession {
             id: id.clone(),
             root: s.project_root.display().to_string(),
+            board: s.board_root.display().to_string(),
             model: s.agent.cfg.model.clone(),
             issue: s.issue_key.lock().unwrap().clone(),
             busy: s.busy.load(Ordering::Relaxed),
@@ -561,7 +568,7 @@ fn budget_for(s: &Session, key: &str) -> Option<Budget> {
     let db = s.change_log.as_ref()?;
     let st = tutor_board::project::ProjectStore::open(db).ok()?;
     let p = st
-        .load(&s.project_root.display().to_string(), now_ms())
+        .load(&s.board_root.display().to_string(), now_ms())
         .ok()?;
     let i = p.issues.iter().find(|i| i.key == key)?;
     let mut options = vec![];
@@ -652,7 +659,7 @@ fn record_change_sets(
         return;
     }
     let issue = s.issue_key.lock().unwrap().clone();
-    let root = s.project_root.display().to_string();
+    let root = s.board_root.display().to_string();
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
@@ -1088,6 +1095,7 @@ pub fn start(
     let s = Session {
         id: id.clone(),
         project_root: root.clone(),
+        board_root: board_root(&root, meta.project.as_deref())?,
         worktree: meta.worktree.as_ref().map(PathBuf::from),
         project: meta.project.clone(),
         agent,
@@ -1786,7 +1794,7 @@ fn audit(s: &Session, mut e: tutor_board::project::AuditEntry) {
     mask(&mut e.command);
     mask(&mut e.path);
     mask(&mut e.reason);
-    let root = s.project_root.display().to_string();
+    let root = s.board_root.display().to_string();
     if let Ok(mut st) = tutor_board::project::ProjectStore::open(db) {
         let _ = st.record_audit(&root, &e);
     }
@@ -2298,8 +2306,7 @@ fn stop_review(s: &Session, checkpoint: Option<u32>, emit: &dyn Fn(AgentEvent)) 
 fn project_of(s: &Session) -> Option<tutor_board::project::Project> {
     let db = s.change_log.as_ref()?;
     let st = tutor_board::project::ProjectStore::open(db).ok()?;
-    st.load(&s.project_root.display().to_string(), now_ms())
-        .ok()
+    st.load(&s.board_root.display().to_string(), now_ms()).ok()
 }
 
 /// Board B: why `key` did not go to Review after `finish_issue` (the store's `held` note), or
@@ -2328,7 +2335,7 @@ fn start_work(s: &Session, key: &str, origin: Option<&Origin>) -> Result<(), Str
     let Some(db) = s.change_log.as_ref() else {
         return Ok(());
     };
-    let root = s.project_root.display().to_string();
+    let root = s.board_root.display().to_string();
     let actor = origin
         .map(|o| o.by.clone())
         .filter(|b| !b.is_empty())
@@ -2406,7 +2413,7 @@ fn tdd_observe(s: &Session, e: &AgentEvent, path_text: Option<(&str, &str)>) -> 
 /// After a turn: the question the agent asked goes to the human (and blocks the turn's issue,
 /// RF-G06); the suggestions go to the Project inbox (RF-G02/B05). Both are in the audit log.
 fn settle_flow(s: &Session, emit: &dyn Fn(AgentEvent)) {
-    let root = s.project_root.display().to_string();
+    let root = s.board_root.display().to_string();
     let store = || {
         s.change_log
             .as_ref()
@@ -2597,7 +2604,7 @@ fn report_turn(s: &Session, log: tutor_agent::report::TurnLog, emit: &dyn Fn(Age
     });
     if let Some(db) = &s.change_log {
         let issue = s.issue_key.lock().unwrap().clone();
-        let root = s.project_root.display().to_string();
+        let root = s.board_root.display().to_string();
         let r = tutor_board::project::ProjectStore::open(db).and_then(|mut st| {
             let id = s
                 .log
@@ -2704,6 +2711,15 @@ pub const REVIEW_EDITS_NOTE: &str = "No IDE, as tuas alterações aparecem no ed
 /// [`REVIEW_EDITS_NOTE`]. It is saved with the session, so a resume keeps it byte for byte.
 /// H2: the project a new session works in — a folder inside the workspace, or `None` for the whole of it.
 fn session_project(base: &Path, p: Option<&str>) -> Result<Option<String>, String> {
+    let p = project_path(p)?;
+    if let Some(p) = p.as_deref().filter(|p| !base.join(p).is_dir()) {
+        return Err(format!("o projecto «{p}» não existe no workspace"));
+    }
+    Ok(p)
+}
+
+/// A project's path relative to the workspace (`None`: the workspace itself); never outside it.
+fn project_path(p: Option<&str>) -> Result<Option<String>, String> {
     let Some(p) = p
         .map(|p| p.trim().trim_start_matches("./").trim_end_matches('/'))
         .filter(|p| !p.is_empty() && *p != ".")
@@ -2713,10 +2729,21 @@ fn session_project(base: &Path, p: Option<&str>) -> Result<Option<String>, Strin
     if p.starts_with('/') || p.contains('\\') || p.split('/').any(|s| s == ".." || s.is_empty()) {
         return Err(format!("o projecto «{p}» não é uma pasta do workspace"));
     }
-    if !base.join(p).is_dir() {
-        return Err(format!("o projecto «{p}» não existe no workspace"));
-    }
     Ok(Some(p.to_string()))
+}
+
+/// H2: the folder whose Project (board, issues) work in `project` belongs to: that project's folder of
+/// the workspace `root`, or `root` itself without one.
+pub fn board_root(root: &Path, project: Option<&str>) -> Result<PathBuf, String> {
+    Ok(match project_path(project)? {
+        Some(p) => root.join(p),
+        None => root.to_path_buf(),
+    })
+}
+
+/// [`board_root`] of an open session.
+pub fn session_board(id: &str) -> Option<PathBuf> {
+    get(id).ok().map(|s| s.board_root.clone())
 }
 
 /// A path for `sh`: single-quoted.
@@ -4888,12 +4915,75 @@ mod tests {
         let p = st.load(&root, 3).unwrap();
         assert_eq!(p.issues[0].state, "progress");
         // the prompt «Ver prompt» shows is the one the issue goes with
-        let r = crate::board::issue_prompt_from(&st, &root, "DX-1", None).unwrap();
+        let r =
+            crate::board::issue_prompt_from(&st, &root, Path::new(&root), "DX-1", None).unwrap();
         assert_eq!(r.lang, "pt");
         assert!(
             r.text.contains("# Issue DX-1 — Paginar")
                 && r.text.contains("Ficheiros/pastas: src/**.")
         );
+    }
+
+    #[test]
+    fn a_session_in_a_project_works_on_that_projects_issue_not_the_roots_of_the_same_key() {
+        let d = tempfile::tempdir().unwrap();
+        let web = d.path().join("apps/web");
+        std::fs::create_dir_all(&web).unwrap();
+        std::fs::write(web.join("package.json"), "{}").unwrap();
+        let db = d.path().join("board.sqlite3");
+        let (root, web) = (d.path().display().to_string(), web.display().to_string());
+        let op = |v: serde_json::Value| serde_json::from_value(v).unwrap();
+        let mut st = tutor_board::project::ProjectStore::open(&db).unwrap();
+        for (board, title, budget) in [(&root, "Raiz", 1.0), (&web, "Web", 9.0)] {
+            for o in [
+                serde_json::json!({"op": "settings", "key_prefix": "DX", "method": "kanban", "dor": []}),
+                serde_json::json!({"op": "create_issue", "title": title, "kind": "task", "acceptance": ["Given x, when y, then z"]}),
+                serde_json::json!({"op": "update_issue", "key": "DX-1", "scope": ["apps/web/**"], "points": 1, "budget_usd": budget}),
+                serde_json::json!({"op": "update_issue", "key": "DX-1", "ready": true}),
+            ] {
+                st.apply(board, "ana", 1, op(o)).unwrap();
+            }
+        }
+        let spec = StartSpec {
+            root: root.clone(),
+            sessions_base: Some(d.path().join(".sessions")),
+            mode: Some("manual".into()),
+            issue_key: Some("DX-1".into()),
+            project: Some("apps/web".into()),
+            change_log: Some(db.clone()),
+            sandbox: Some(false),
+            ..Default::default()
+        };
+        let id = start(spec, &key("sk-test"), None).unwrap();
+        let s = get(&id).unwrap();
+        assert_eq!(s.project_root, d.path(), "files stay the workspace's");
+        assert_eq!(session_board(&id).unwrap(), Path::new(&web));
+        assert_eq!(budget_for(&s, "DX-1").unwrap().limit, 9.0);
+        // started, asked and audited on the project's board; the root's DX-1 is untouched
+        start_work(&s, "DX-1", None).unwrap();
+        *s.flow.question.lock().unwrap() = Some("Qual?".into());
+        settle_flow(&s, &|_| {});
+        let one = |board: &str| st.load(board, 2).unwrap().issues[0].clone();
+        assert_eq!(one(&web).state, "progress");
+        assert_eq!(one(&web).blocked.as_deref(), Some("dúvida: Qual?"));
+        assert_eq!(one(&root).state, "todo");
+        assert_eq!(one(&root).blocked, None);
+        assert_eq!(st.audit(&web, Some("DX-1")).unwrap().len(), 1);
+        assert!(st.audit(&root, Some("DX-1")).unwrap().is_empty());
+        let live = live_sessions().into_iter().find(|l| l.id == id).unwrap();
+        assert_eq!(
+            (live.root.as_str(), live.board.as_str()),
+            (root.as_str(), web.as_str())
+        );
+        // the review panel closes the session of that board's issue, never another's
+        assert_eq!(
+            crate::codev_review::session_of(&web, "DX-1"),
+            Some(id.clone())
+        );
+        assert_eq!(crate::codev_review::session_of(&root, "DX-1"), None);
+        close(&id);
+        assert!(board_root(d.path(), Some("../x")).is_err());
+        assert_eq!(board_root(d.path(), Some(".")).unwrap(), d.path());
     }
 
     #[test]

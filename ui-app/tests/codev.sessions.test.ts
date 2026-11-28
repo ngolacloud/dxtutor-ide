@@ -106,6 +106,17 @@ describe("several Co-Dev sessions", () => {
     expect(t.s.selectSession("nope")).toBe(false);
   });
 
+  it("the same key in another project of the workspace is another issue, checked in its own project", async () => {
+    const t = fakes();
+    await t.s.issue(t.run("DX-1"));
+    await t.s.issue({ ...t.run("DX-1"), project: "apps/web" });
+    expect(t.made).toHaveLength(2);
+    expect(t.deps.overlap).toHaveBeenCalledWith("DX-1", ["DX-1"], { own: "apps/web", running: [""] });
+    // again in its project: its own session starts over, no third one
+    await t.s.issue({ ...t.run("DX-1"), project: "apps/web" });
+    expect(t.made).toHaveLength(2);
+  });
+
   it("an overlap is refused with the files; or it waits and starts when the other closes", async () => {
     const clash = { "DX-2": [{ other: "DX-1", paths: ["src/cart.rs", "src/total.rs"], total: 2 }] };
     const refused = fakes(clash, false);

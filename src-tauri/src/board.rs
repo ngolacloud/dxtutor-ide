@@ -60,6 +60,20 @@ fn root_of(root: &str) -> Result<String, ProjectError> {
     Ok(r.to_string())
 }
 
+/// H2: the folder the paths of a Project (scopes, change sets) are relative to — the workspace, which must
+/// contain the Project's folder; without one, the Project's folder itself.
+fn files_dir(root: &str, workspace: Option<&str>) -> Result<PathBuf, ProjectError> {
+    match workspace.map(str::trim).filter(|w| !w.is_empty()) {
+        Some(w) if Path::new(root).starts_with(w) => Ok(PathBuf::from(w)),
+        Some(w) => Err(ProjectError {
+            code: "invalid".into(),
+            message: format!("o projecto ({root}) não é deste workspace ({w})"),
+            overridable: false,
+        }),
+        None => Ok(PathBuf::from(root)),
+    }
+}
+
 /// Quem age: o `user.name` do git do projecto (em cache por raiz), ou o utilizador do SO.
 pub fn actor(root: &str) -> String {
     static CACHE: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
@@ -557,16 +571,20 @@ pub async fn project_issue_prompt(
     root: String,
     key: String,
     lang: Option<String>,
+    workspace: Option<String>,
 ) -> Result<tutor_agent::issue_prompt::Rendered, ProjectError> {
     let root = root_of(&root)?;
+    let dir = files_dir(&root, workspace.as_deref())?;
     let st = open(&app)?;
-    issue_prompt_from(&st, &root, &key, lang.as_deref())
+    issue_prompt_from(&st, &root, &dir, &key, lang.as_deref())
 }
 
-/// The prompt of `key` from the store (separate from the command for the tests).
+/// The prompt of `key` from the store, with the code and the rules of `dir` (separate from the command
+/// for the tests).
 pub fn issue_prompt_from(
     st: &ProjectStore,
     root: &str,
+    dir: &Path,
     key: &str,
     lang: Option<&str>,
 ) -> Result<tutor_agent::issue_prompt::Rendered, ProjectError> {
@@ -610,7 +628,7 @@ pub fn issue_prompt_from(
         method: Some(methodology(&p, i, now_ms())),
     };
     Ok(tutor_agent::issue_prompt::render_with(
-        Path::new(root),
+        dir,
         &data,
         lang,
         &syntax_outline,
@@ -745,11 +763,13 @@ pub async fn project_sprint_plan(
     root: String,
     sprint: Option<String>,
     codevs: Option<u32>,
+    workspace: Option<String>,
 ) -> Result<tutor_board::project::plan::SprintPlan, ProjectError> {
     let root = root_of(&root)?;
+    let dir = files_dir(&root, workspace.as_deref())?;
     tauri::async_runtime::spawn_blocking(move || {
         let st = open(&app)?;
-        sprint_plan_from(&st, &root, sprint.as_deref(), codevs, now_ms())
+        sprint_plan_from(&st, &root, &dir, sprint.as_deref(), codevs, now_ms())
     })
     .await
     .map_err(|e| db_err(format!("o plano da sprint falhou: {e}")))?
@@ -759,6 +779,7 @@ pub async fn project_sprint_plan(
 pub fn sprint_plan_from(
     st: &ProjectStore,
     root: &str,
+    dir: &Path,
     sprint: Option<&str>,
     codevs: Option<u32>,
     now: i64,
@@ -772,7 +793,6 @@ pub fn sprint_plan_from(
         });
     }
     let mut src = st.plan_source(root, sprint, now)?;
-    let dir = Path::new(root);
     let files = tutor_agent::issue_prompt::project_files(dir, PLAN_MAX_FILES);
     known_from_git(dir, &mut src.issues, &src.commits, &src.branches);
     let n = codevs.or(src.sprint.codevs).unwrap_or(1);
@@ -827,58 +847,95 @@ pub struct ScopeCheck {
 /// Pode outra sessão Co-Dev começar `key` enquanto as de `running` correm na MESMA árvore de
 /// trabalho (fase 2; as worktrees são a fase 3)? SÓ LEITURA: a regra das sobreposições do plano
 /// paralelo (`plan::overlaps_with`) — um ficheiro que as duas podem mudar, pelo âmbito de cada uma
-/// ou por ser conhecido de cada uma (change sets, commits ligados, o ramo). Vazio: pode.
+/// ou por ser conhecido de cada uma (change sets, commits ligados, o ramo). Vazio: pode. `root` é a
+/// pasta aberta; `project` e `running_projects` (um por cada `running`) dizem o projecto do
+/// workspace de cada issue (H2; vazio: o da raiz).
 #[tauri::command]
 pub async fn project_scope_overlap(
     app: AppHandle,
     root: String,
     key: String,
     running: Vec<String>,
+    project: Option<String>,
+    running_projects: Option<Vec<String>>,
 ) -> Result<ScopeCheck, ProjectError> {
     let root = root_of(&root)?;
+    let board = |p: Option<&str>| {
+        crate::codev_agent::board_root(Path::new(&root), p)
+            .map(|b| b.display().to_string())
+            .map_err(|message| ProjectError {
+                code: "invalid".into(),
+                message,
+                overridable: false,
+            })
+    };
+    let me = (board(project.as_deref())?, key);
+    let projects = running_projects.unwrap_or_default();
+    let others = running
+        .into_iter()
+        .enumerate()
+        .map(|(n, k)| Ok((board(projects.get(n).map(String::as_str))?, k)))
+        .collect::<Result<Vec<_>, ProjectError>>()?;
     tauri::async_runtime::spawn_blocking(move || {
         let st = open(&app)?;
-        scope_overlap_from(&st, &root, &key, &running, now_ms())
+        scope_overlap_from(&st, Path::new(&root), &me, &others, now_ms())
     })
     .await
     .map_err(|e| db_err(format!("a verificação de âmbito falhou: {e}")))?
 }
 
-/// A verificação de `key` contra `running` a partir do store e da pasta (separada para os testes).
+/// A verificação de uma issue (`me`) contra as de `running` a partir do store e da pasta `dir` (separada
+/// para os testes). Cada issue é `(pasta do Project, chave)`: duas com a mesma chave em Projects
+/// diferentes são issues diferentes.
 pub fn scope_overlap_from(
     st: &ProjectStore,
-    root: &str,
-    key: &str,
-    running: &[String],
+    dir: &Path,
+    me: &(String, String),
+    running: &[(String, String)],
     now: i64,
 ) -> Result<ScopeCheck, ProjectError> {
-    let others: Vec<String> = running
-        .iter()
-        .filter(|k| k.as_str() != key)
-        .cloned()
-        .collect();
-    if others.is_empty() {
+    let mut by_board: std::collections::BTreeMap<&str, Vec<String>> = Default::default();
+    for (b, k) in running.iter().filter(|r| *r != me) {
+        by_board.entry(b).or_default().push(k.clone());
+    }
+    if by_board.is_empty() {
         return Ok(ScopeCheck {
             overlaps: vec![],
             files: 0,
         });
     }
-    let mut keys = vec![key.to_string()];
-    keys.extend(others.iter().cloned());
-    let mut src = st.scope_source(root, &keys, now)?;
-    let dir = Path::new(root);
+    by_board.entry(&me.0).or_default().push(me.1.clone());
     let files = tutor_agent::issue_prompt::project_files(dir, PLAN_MAX_FILES);
-    known_from_git(dir, &mut src.issues, &src.commits, &src.branches);
-    let Some(me) = src.issues.iter().find(|i| i.key == key).cloned() else {
+    let mut mine = None;
+    let mut rest = vec![];
+    for (board, keys) in by_board {
+        let mut src = st.scope_source(board, &keys, now)?;
+        known_from_git(dir, &mut src.issues, &src.commits, &src.branches);
+        for mut i in src.issues {
+            if board == me.0 && i.key == me.1 {
+                mine = Some(i);
+                continue;
+            }
+            if board != me.0 {
+                // the key alone does not say which issue it is: «DX-1 (apps/web)»
+                let rel = Path::new(board)
+                    .strip_prefix(dir)
+                    .unwrap_or(Path::new(board));
+                let rel = rel.display().to_string();
+                i.key = format!("{} ({})", i.key, if rel.is_empty() { "." } else { &rel });
+            }
+            rest.push(i);
+        }
+    }
+    let Some(mine) = mine else {
         return Err(ProjectError {
             code: "not_found".into(),
-            message: format!("a issue {key} não existe"),
+            message: format!("a issue {} não existe", me.1),
             overridable: false,
         });
     };
-    let rest: Vec<_> = src.issues.into_iter().filter(|i| i.key != key).collect();
     Ok(ScopeCheck {
-        overlaps: tutor_board::project::plan::overlaps_with(&me, &rest, &files),
+        overlaps: tutor_board::project::plan::overlaps_with(&mine, &rest, &files),
         files: files.len() as u32,
     })
 }
@@ -1000,7 +1057,7 @@ mod tests {
             &mut st,
             serde_json::json!({"op": "update_issue", "key": keys[1], "branch": "feature/docs"}),
         );
-        let plan = sprint_plan_from(&st, &root, None, None, 1).unwrap();
+        let plan = sprint_plan_from(&st, &root, d.path(), None, None, 1).unwrap();
         assert_eq!(plan.sprint.as_deref(), Some(sid.as_str()));
         assert_eq!(plan.codevs, 2, "the sprint's own count");
         assert_eq!(plan.files, 4, "the ignored folder is not read: {plan:?}");
@@ -1020,46 +1077,131 @@ mod tests {
         );
         // the count asked for wins; outside 1…8 it is refused
         assert_eq!(
-            sprint_plan_from(&st, &root, Some(&sid), Some(3), 1)
+            sprint_plan_from(&st, &root, d.path(), Some(&sid), Some(3), 1)
                 .unwrap()
                 .codevs,
             3
         );
         assert_eq!(
-            sprint_plan_from(&st, &root, None, Some(0), 1)
+            sprint_plan_from(&st, &root, d.path(), None, Some(0), 1)
                 .unwrap_err()
                 .code,
             "invalid"
         );
         assert_eq!(
-            sprint_plan_from(&st, &root, Some("nope"), None, 1)
+            sprint_plan_from(&st, &root, d.path(), Some("nope"), None, 1)
                 .unwrap_err()
                 .code,
             "not_found"
         );
         // Multi Co-Dev, phase 2: another session starts only without an overlap with the running
         // ones — Docs' branch changes src/pay.rs, which Pay's session may change
-        let c =
-            scope_overlap_from(&st, &root, &keys[1], std::slice::from_ref(&keys[0]), 1).unwrap();
+        let at = |k: &str| (root.clone(), k.to_string());
+        let c = scope_overlap_from(&st, d.path(), &at(&keys[1]), &[at(&keys[0])], 1).unwrap();
         assert_eq!(c.overlaps.len(), 1, "{c:?}");
         assert_eq!(c.overlaps[0].paths, vec!["src/pay.rs"]);
         assert_eq!(
             (c.overlaps[0].a.as_str(), c.overlaps[0].b.as_str()),
             (keys[1].as_str(), keys[0].as_str())
         );
-        let c = scope_overlap_from(&st, &root, &keys[2], &[keys[0].clone(), keys[2].clone()], 1)
-            .unwrap();
+        let c = scope_overlap_from(
+            &st,
+            d.path(),
+            &at(&keys[2]),
+            &[at(&keys[0]), at(&keys[2])],
+            1,
+        )
+        .unwrap();
         assert!(c.overlaps.is_empty(), "Cart and Pay do not meet: {c:?}");
-        assert!(scope_overlap_from(&st, &root, &keys[2], &[], 1)
+        assert!(scope_overlap_from(&st, d.path(), &at(&keys[2]), &[], 1)
             .unwrap()
             .overlaps
             .is_empty());
         assert_eq!(
-            scope_overlap_from(&st, &root, "NOPE-1", std::slice::from_ref(&keys[0]), 1)
+            scope_overlap_from(&st, d.path(), &at("NOPE-1"), &[at(&keys[0])], 1)
                 .unwrap_err()
                 .code,
             "not_found"
         );
+    }
+
+    /// H2: a workspace whose root and `apps/web` each have a Project with an issue of the same key.
+    fn two_projects() -> (tempfile::TempDir, ProjectStore, String, String) {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(d.path().join("apps/web/src")).unwrap();
+        std::fs::write(
+            d.path().join("apps/web/src/cart.ts"),
+            "export const cart = 1;\n",
+        )
+        .unwrap();
+        let st = {
+            let mut st = ProjectStore::open(&d.path().join("board.sqlite3")).unwrap();
+            let op = |v: serde_json::Value| serde_json::from_value(v).unwrap();
+            let (root, web) = (
+                d.path().display().to_string(),
+                d.path().join("apps/web").display().to_string(),
+            );
+            for (board, title, scope) in [
+                (&root, "Root issue", "apps/**"),
+                (&web, "Web issue", "apps/web/src/cart.ts"),
+            ] {
+                st.apply(
+                    board,
+                    "Ana",
+                    1,
+                    op(serde_json::json!({"op": "settings", "key_prefix": "DX"})),
+                )
+                .unwrap();
+                st.apply(
+                    board,
+                    "Ana",
+                    1,
+                    op(serde_json::json!({"op": "create_issue", "title": title, "kind": "story"})),
+                )
+                .unwrap();
+                st.apply(
+                    board,
+                    "Ana",
+                    1,
+                    op(serde_json::json!({"op": "update_issue", "key": "DX-1", "scope": [scope]})),
+                )
+                .unwrap();
+            }
+            st
+        };
+        let root = d.path().display().to_string();
+        let web = d.path().join("apps/web").display().to_string();
+        (d, st, root, web)
+    }
+
+    #[test]
+    fn an_issue_of_a_workspace_project_reads_the_workspace_files_of_its_scope() {
+        let (d, st, root, web) = two_projects();
+        let dir = files_dir(&web, Some(&root)).unwrap();
+        let r = issue_prompt_from(&st, &web, &dir, "DX-1", Some("en")).unwrap();
+        assert!(
+            r.text.contains("Web issue") && r.text.contains("export const cart = 1;"),
+            "the scope is relative to the workspace: {}",
+            r.text
+        );
+        // without a workspace, the Project's folder (as before); a folder elsewhere is refused
+        assert_eq!(files_dir(&root, None).unwrap(), d.path());
+        assert_eq!(files_dir(&root, Some(&web)).unwrap_err().code, "invalid");
+    }
+
+    #[test]
+    fn the_same_key_in_two_projects_is_two_issues_for_the_scope_check() {
+        let (d, st, root, web) = two_projects();
+        let (a, b) = ((root, "DX-1".to_string()), (web, "DX-1".to_string()));
+        let c = scope_overlap_from(&st, d.path(), &b, std::slice::from_ref(&a), 2).unwrap();
+        assert_eq!(c.overlaps.len(), 1, "{c:?}");
+        assert_eq!(c.overlaps[0].paths, ["apps/web/src/cart.ts"]);
+        assert!(
+            c.overlaps[0].a == "DX-1 (.)" || c.overlaps[0].b == "DX-1 (.)",
+            "{c:?}"
+        );
+        let c = scope_overlap_from(&st, d.path(), &b, std::slice::from_ref(&b), 2).unwrap();
+        assert!(c.overlaps.is_empty(), "itself is not another issue: {c:?}");
     }
 
     fn ide(approved: bool) -> IdeAudit {
@@ -1234,7 +1376,7 @@ mod tests {
             )
             .unwrap();
         }
-        let r = issue_prompt_from(&st, &root, &k(2), Some("en")).unwrap();
+        let r = issue_prompt_from(&st, &root, d.path(), &k(2), Some("en")).unwrap();
         let expected = format!(
             "# Issue links\nBranch: feature/paginate\nEpic: Orders\nDepends on: {} Order model (todo)\n\
              Linked commits:\n- bbbbbbb fix: last page ({})\n- aaaaaaa feat: page size ({})\n\
@@ -1267,7 +1409,7 @@ mod tests {
         ] {
             st.apply(&root, "ana", now, op(v)).unwrap();
         }
-        let r = issue_prompt_from(&st, &root, &k, Some("en")).unwrap();
+        let r = issue_prompt_from(&st, &root, d.path(), &k, Some("en")).unwrap();
         let block = r
             .text
             .split("# Method\n")
@@ -1293,7 +1435,7 @@ mod tests {
             op(serde_json::json!({"op": "settings", "method": "kanban", "wip": {}, "dod": []})),
         )
         .unwrap();
-        let r = issue_prompt_from(&st, &root, &k, Some("en")).unwrap();
+        let r = issue_prompt_from(&st, &root, d.path(), &k, Some("en")).unwrap();
         assert!(
             r.text.contains("# Method\nKanban\nPair: rui\n\n# "),
             "{}",
