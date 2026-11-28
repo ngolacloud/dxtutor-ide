@@ -9,6 +9,7 @@ RUN cd /opt \
  && jar xf kotlin.zip \
  && rm kotlin.zip \
  && chmod 755 /opt/kotlinc/bin/kotlinc \
- && ln -s /opt/kotlinc/bin/kotlinc /usr/local/bin/kotlinc
+ && ln -s /opt/kotlinc/bin/kotlinc /usr/local/bin/kotlinc \
+ && ln -s /opt/java/openjdk/bin/java /usr/local/bin/java
 COPY --from=grader /dxtutor-grade /usr/local/bin/dxtutor-grade
 USER 1000:1000
