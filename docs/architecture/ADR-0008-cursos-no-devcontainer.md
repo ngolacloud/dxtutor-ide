@@ -48,10 +48,14 @@ support/…                      ficheiros de apoio (como hoje; deixam de ser em
 O `Containerfile` instala as ferramentas do curso com versões fixadas e traz o avaliador:
 
 ```dockerfile
+FROM ghcr.io/ngolacloud/dxtutor-grade:0.7.0@sha256:… AS grader
 FROM docker.io/library/python:3.12-slim-bookworm@sha256:…
-COPY --from=ghcr.io/ngolacloud/dxtutor-grade:0.7.0@sha256:… /dxtutor-grade /usr/local/bin/dxtutor-grade
+COPY --from=grader /dxtutor-grade /usr/local/bin/dxtutor-grade
 USER 1000
 ```
+
+**Porque uma fase com nome e não `COPY --from=<imagem>`:** o delonix 0.2.0 só conhece fases (ngolacloud/delonix#1080); a fase
+constrói-se nos três runtimes, e a IDE recusa a outra forma.
 
 **Porque `COPY --from` e não uma *devcontainer feature*:** o motor de devcontainers da IDE
 (`src-tauri/src/devcontainer.rs`) só conhece `image` e `build.dockerfile`, não features. Um `COPY --from` fica fixado
@@ -87,17 +91,50 @@ Lê um pedido no stdin e escreve um relatório no stdout, os dois em JSON (`tuto
 - O avaliador procura o passo, constrói o `Phase` com os ficheiros de apoio e avalia-o com o mesmo motor de sempre
   (`tutor_eval::assess`/`assess_project`), com o motor `Host`: já está no contentor e nunca lança outro.
 
-### Como a IDE o corre (F2)
+### A imagem do avaliador
+
+`ghcr.io/ngolacloud/dxtutor-grade:<versão>` tem só o binário estático (musl, `FROM scratch`, `grader/Containerfile`),
+para entrar em qualquer imagem de curso (Debian, Alpine, distroless). O `.github/workflows/grader-image.yml` compila-o,
+constrói a imagem e prova-a em cada PR que lhe toca — numa imagem de curso (`grader/smoke/`) corrida com as opções
+abaixo, a solução do curso de Python passa e o início falha — e publica-a numa tag `grader-v<versão>` (a versão do
+crate; nunca `latest`, nunca substitui uma versão publicada), com a atestação da proveniência e o digest no resumo.
+Só `linux/amd64` por agora.
+
+Para o binário ser estático, o keychain do `tutor-protect` passou a uma feature (`keychain`, ligada por omissão):
+o `tutor-eval` usa-o sem ela, e o avaliador nunca guarda um segredo.
+
+### Como a IDE o corre (F2, `src-tauri/src/course_env.rs`)
 
 - `run --rm -i --network none` da imagem do devcontainer, e não um `exec` no devcontainer em uso: um `exec` não
   consegue desligar a rede, e o código do aluno não deve ter rede nem deixar nada para a avaliação seguinte.
 - O curso montado **só de leitura** em `/dxtutor/course`. Nada da pasta do aluno é montado: os ficheiros entregues vão
   dentro do pedido.
-- Limites de memória, processos e CPU, `--cap-drop=ALL`, `no-new-privileges`, utilizador sem root, e o tempo limite
-  do lado da IDE (mata o contentor).
-- O setup do curso: verificar o runtime (podman, docker ou delonix) e dizer o que falta; construir a imagem — a
-  **única ida à rede**, aprovada e auditada como o «Prepare course» de hoje; confirmar que a imagem responde a
-  `dxtutor-grade --protocol` com o número que a IDE fala.
+- Raiz só de leitura (`--read-only`) com um `/tmp` em memória **executável** (`--tmpfs /tmp:rw,exec,nosuid`: o
+  `--tmpfs` do docker é `noexec` por omissão, e os cursos que compilam correm o binário lá); limites de memória,
+  processos e CPU, `--cap-drop=ALL`, `no-new-privileges`, utilizador sem root, e o tempo limite do lado da IDE
+  (mata o contentor).
+- O setup do curso é o «Prepare course» de sempre (`course_prepare_status`/`course_prepare`, tipo `container`):
+  o runtime é o primeiro na PATH da shell de login (podman, docker, delonix; sem nenhum, a mensagem diz o que
+  instalar), ou o da variável `DXTUTOR_COURSE_RUNTIME` (nome ou caminho; uma escolha que não existe é um erro, nunca
+  se cai noutro); o comando é o `build` da imagem, a **única ida à rede**, aprovado no diálogo partilhado (com as imagens
+  base listadas) e auditado antes e com o resultado; só corre se for o plano de agora.
+- O `devcontainer.json` tem de ter `build.dockerfile` (e `build.context`, por omissão a pasta `.devcontainer`), os
+  dois dentro do curso, e todas as imagens dos `FROM` e dos `COPY --from` fixadas por digest — senão o curso é
+  recusado com o porquê. A etiqueta é `localhost/dxtutor-course-<curso>:<hash do contexto>`: um curso mudado é outra
+  imagem e volta a pedir a preparação.
+- Um relatório de outro passo, sem JSON ou incoerente nunca é uma nota; um relatório de erro chega à UI com o código
+  do avaliador à frente (`COURSE_NOT_PREPARED` faz a UI oferecer a preparação).
+- Provado com o podman 4.9.3 a 2026-11-28 (`course_env::tests::a_real_runtime_prepares_and_grades_a_course`, só a
+  pedido com `DXTUTOR_REAL_COURSE_ENV`): o curso de Python com o seu `.devcontainer/` e uma imagem local do avaliador
+  — o build pelo plano aprovado, a solução passa e o início falha no contentor, com as opções acima.
+- Provado também com o Docker 29.10 e o delonix 0.2.0 (2026-11-28, o mesmo teste com `DXTUTOR_COURSE_RUNTIME`; o
+  avaliador copiado do contexto, porque a imagem dele ainda não está publicada). Medido dentro do contentor, igual nos
+  dois: só `lo`, raiz e curso só de leitura, sem capacidades, `no-new-privileges`, seccomp, 512 processos, 2 CPU, 1 GB
+  no `/tmp`. Diferenças: o `--tmpfs` do delonix recusa `exec`/`nosuid` (ngolacloud/delonix#1079; já é executável), por
+  isso as opções são por runtime; sem memória, o delonix mata o contentor inteiro (saída 137, que a IDE explica) e o
+  docker só o processo; o docker deixa usar mais 1 GB de swap.
+- No tempo limite mata-se primeiro o cliente e só depois se remove o contentor, com novas tentativas: um daemon lento
+  acabava de o criar depois do `rm` e deixava-o órfão (medido com o Docker e o disco ocupado).
 
 ### Pontos que ficam para a F3
 
@@ -111,7 +148,7 @@ Lê um pedido no stdin e escreve um relatório no stdout, os dois em JSON (`tuto
 | Fase | O quê | Estado |
 |---|---|---|
 | F1 | Este ADR; o contrato (`tutor_core::grade`); o avaliador `dxtutor-grade` (`crates/tutor-grade`); `tutor_plugins::load_dir` (ler um curso de uma pasta com erros explícitos) | feito |
-| F2 | A imagem do avaliador (`ghcr.io/ngolacloud/dxtutor-grade`); na IDE, o setup do curso e a avaliação por contentor, ao lado do caminho actual; o curso de Python migrado de ponta a ponta | por fazer |
+| F2 | A imagem do avaliador (`grader/`, `grader-image.yml`); na IDE, `src-tauri/src/course_env.rs`: um curso instalado com `.devcontainer/` prepara-se construindo a imagem (o «Prepare course» de sempre, tipo `container`, com o diálogo e a auditoria) e avalia-se no contentor (`submit_step`); os outros seguem o caminho antigo. Falta o curso de Python com o seu `.devcontainer/`, que precisa do digest da imagem publicada | feito, menos o curso de Python |
 | F3 | Os outros cursos migrados (devcontainer + dependências na imagem) e republicados com versão major nova; o `dxt plugin test` a correr no devcontainer, o que serve de CI aos repositórios dos cursos | por fazer |
 | F4 | Remover da IDE: os `include_str!` dos cursos, os avaliadores por linguagem, `tool_runner`, `sandbox`, `kindbox`, `container_check`, `odoo_check`, `course_cache`, o JSON da UI, o `sync-ui-courses.py` e a avaliação no browser (antes, confirmar que nada fora dos cursos usa os runners de Rust, Go e JS) | por fazer |
 
