@@ -830,7 +830,9 @@ cpp, sql.
   está abaixo sobre avaliadores, caches preparadas, sandbox e kind é o caminho ANTIGO, a remover por fases (F2–F4 no
   ADR): trabalho novo de cursos vai para o devcontainer, nunca para runners novos nem `include_str!`. Testes:
   `cargo test -p tutor-grade` (o binário com o curso de Python do repositório), `-p tutor-core grade` e
-  `cargo test -p dxtutor-ide --lib course_env` (um runtime falso: plano, build aprovado, opções do `run`, relatórios).
+  `cargo test -p dxtutor-ide --lib course_env` (um runtime falso: plano, build aprovado, opções do `run`, relatórios);
+  com um runtime a sério, `DXTUTOR_REAL_COURSE_ENV=<curso com .devcontainer/> … course_env -- --ignored` (usa o
+  armazenamento de imagens do utilizador: só a pedido; ≈7 min na primeira vez).
 - **Fonte única dos cursos Rust/Go: `courses/<id>/`** (plugin oficial completo, publicado em
   `ngolacloud/dxtutor-course-<id>` com `scripts/publish-course.sh`). O `tutor-core` embute o TOML. O JSON
   da UI (`ui-app/src/content/courses/*.json`) é **gerado**: editar só o TOML e correr

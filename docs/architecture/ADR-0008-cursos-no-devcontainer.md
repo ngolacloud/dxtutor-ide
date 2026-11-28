@@ -119,6 +119,9 @@ o `tutor-eval` usa-o sem ela, e o avaliador nunca guarda um segredo.
   imagem e volta a pedir a preparação.
 - Um relatório de outro passo, sem JSON ou incoerente nunca é uma nota; um relatório de erro chega à UI com o código
   do avaliador à frente (`COURSE_NOT_PREPARED` faz a UI oferecer a preparação).
+- Provado com o podman 4.9.3 a 2026-11-28 (`course_env::tests::a_real_runtime_prepares_and_grades_a_course`, só a
+  pedido com `DXTUTOR_REAL_COURSE_ENV`): o curso de Python com o seu `.devcontainer/` e uma imagem local do avaliador
+  — o build pelo plano aprovado, a solução passa e o início falha no contentor, com as opções acima.
 - O delonix como runtime da avaliação fica por verificar (as opções do `run` acima); até lá, podman ou docker.
 
 ### Pontos que ficam para a F3
