@@ -35,6 +35,7 @@ pub async fn codev_agent_start(
     language: Option<String>,
     architecture: Option<bool>,
     backlog: Option<bool>,
+    project: Option<String>,
     worktree: Option<bool>,
 ) -> Result<String, String> {
     let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
@@ -118,6 +119,8 @@ pub async fn codev_agent_start(
         lang: language,
         architecture: architecture.unwrap_or(false),
         backlog: backlog.unwrap_or(false),
+        // H2: the workspace's current project (its commands, instructions and boundaries)
+        project,
         worktree,
         ..Default::default()
     };
