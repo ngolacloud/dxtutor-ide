@@ -316,12 +316,14 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
         // H3: the same `ide` tool as the app (no Project store in an evaluation)
         host_tools_v13: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
             root: dir.clone(),
+            board: Default::default(),
             db: None,
             ops: false,
         })],
         // H4: an evaluation has its own Project store (incidents, runbook runs), in its scratch folder
         host_tools_v14: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
             root: dir.clone(),
+            board: Default::default(),
             db: Some(cfg.scratch.join("board.sqlite3")),
             ops: true,
         })],

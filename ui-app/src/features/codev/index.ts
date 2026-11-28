@@ -418,13 +418,13 @@ export const codevSessions = makeCodevSessions({
     });
     return { chat, view };
   },
-  overlap: async (key, running) => {
+  overlap: async (key, running, where) => {
     const root = bridge.diskRoot();
-    return root ? scopeOverlap(root, key, running) : [];
+    return root ? scopeOverlap(root, key, running, where) : [];
   },
   wtCopy,
   // fase 3: só a app desktop tem worktrees (no browser não há agente v2)
-  ...(bridge.isDesktop() ? { worktree: { prepare: (key: string, needed: boolean) => worktrees.prepare(key, needed), sessionClosed: (ref: WorktreeRef) => void worktrees.sessionClosed(ref) } } : {}),
+  ...(bridge.isDesktop() ? { worktree: { prepare: (key: string, needed: boolean, project?: string) => worktrees.prepare(key, needed, project), sessionClosed: (ref: WorktreeRef) => void worktrees.sessionClosed(ref) } } : {}),
   hunks: hunkReview,
   confirm: (m) => bridge.confirm(m),
   notify: (m) => bridge.toast(m),
@@ -496,7 +496,7 @@ export const codevEngine = {
   agentAvailable: (): boolean => agentChat().available(),
   /** F4: «Work on it with Co-Dev» sends the issue's exact prompt (from `project_issue_prompt`). Multi Co-Dev
    *  (phase 2): another issue opens another session — only when its scope overlaps no running issue's. */
-  agentIssue: (r: { key: string; text: string; scope: string[]; template: string }): Promise<boolean> | null =>
+  agentIssue: (r: { key: string; text: string; scope: string[]; template: string; project?: string }): Promise<boolean> | null =>
     agentChat().available() ? codevSessions.issue(r) : null,
   /** `/backlog <contexto>` and `/project <contexto>` (toolset 11): a backlog session. `null` without the agent v2. */
   agentBacklog: (q: string): Promise<boolean> | null => (agentChat().available() ? codevSessions.backlog(q) : null),

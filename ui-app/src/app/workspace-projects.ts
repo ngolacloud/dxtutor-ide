@@ -82,6 +82,8 @@ export const workspaceProjects = {
   current: (): WsProject | null => projects.find((p) => p.path === current) ?? projects[0] ?? null,
   /** The current project's path relative to the workspace (`"."`: the root). */
   currentPath: (): string => workspaceProjects.current()?.path ?? ".",
+  /** The open workspace (absolute), or `null`. */
+  root: (): string | null => root,
   /** The current project's folder (absolute), or `null` without a workspace. */
   currentDir: (): string | null => (root ? projectDir(root, workspaceProjects.currentPath()) : null),
   select(path: string): void {

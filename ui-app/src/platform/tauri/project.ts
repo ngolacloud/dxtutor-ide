@@ -12,17 +12,21 @@ export const projectClient = (inv: Invoker = invoke) => ({
   issue: (root: string, key: string): Promise<unknown> => inv<unknown>("project_issue", { root, key }),
   reports: (root: string): Promise<unknown> => inv<unknown>("project_reports", { root }),
   /** O prompt exacto com que a issue vai ao Co-Dev (RF-B03): template do projecto ou embutido. */
-  issuePrompt: (root: string, key: string): Promise<unknown> => inv<unknown>("project_issue_prompt", { root, key }),
+  /** H2: `workspace` — the open folder the paths of the issue are relative to (the Project's may be inside it). */
+  issuePrompt: (root: string, key: string, workspace: string | null = null): Promise<unknown> => inv<unknown>("project_issue_prompt", { root, key, workspace }),
   /** O registo de auditoria do Co-Dev (RF-T01): de uma issue, ou da pasta com `issue: null`. */
   audit: (root: string, issue: string | null): Promise<unknown> => inv<unknown>("project_audit", { root, issue }),
   /** RF-A05: the repository against the architect's rules (`arch_conformance`; `null`: no rules file). */
   conformance: (root: string): Promise<unknown> => inv<unknown>("arch_conformance", { root }),
   /** Multi Co-Dev (phase 1): the parallel plan of a sprint (read-only) — `sprint: null` the active one, else the next
    *  planned; `codevs: null` the sprint's own count. */
-  sprintPlan: (root: string, sprint: string | null, codevs: number | null): Promise<unknown> => inv<unknown>("project_sprint_plan", { root, sprint, codevs }),
+  sprintPlan: (root: string, sprint: string | null, codevs: number | null, workspace: string | null = null): Promise<unknown> =>
+    inv<unknown>("project_sprint_plan", { root, sprint, codevs, workspace }),
   /** Multi Co-Dev (phase 2): may a Co-Dev session start `key` while the sessions of `running` work in the same
-   *  tree? `{overlaps: [{a, b, paths, total, globs}], files}` — empty `overlaps`: it may (read-only). */
-  scopeOverlap: (root: string, key: string, running: string[]): Promise<unknown> => inv<unknown>("project_scope_overlap", { root, key, running }),
+   *  tree? `{overlaps: [{a, b, paths, total, globs}], files}` — empty `overlaps`: it may (read-only). H2: `project`
+   *  and `runningProjects` (one per `running`) say in which project of the workspace each issue is (`""`: the root's). */
+  scopeOverlap: (root: string, key: string, running: string[], project: string | null = null, runningProjects: string[] | null = null): Promise<unknown> =>
+    inv<unknown>("project_scope_overlap", { root, key, running, project, runningProjects }),
   /** Board B: what choosing `method` changes in the settings, and what stays (the user's); writes nothing. */
   methodPreview: (root: string, method: string, lang: string): Promise<unknown> => inv<unknown>("project_method_preview", { root, method, lang }),
   /** `/project`: creates the Project from `.dxtutor/backlog.json` and the plan Co-Dev proposed, if the file is still

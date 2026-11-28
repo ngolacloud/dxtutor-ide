@@ -1,6 +1,7 @@
 /* ═════════ feature `project` — gateway over the Tauri commands `project_*` ═════════ */
 
 import { projectClient } from "../../../platform/tauri/project";
+import { workspaceProjects } from "../../../app/workspace-projects";
 import { isDesktop } from "../../../platform/tauri/core";
 import { fsClient } from "../../../platform/tauri/fs";
 import { archRulesCommit } from "../../../platform/tauri/arch";
@@ -15,9 +16,9 @@ export const tauriProjectGateway: ProjectGateway = {
   issue: (root, key) => client.issue(root, key),
   reports: (root) => client.reports(root),
   audit: (root, issue) => client.audit(root, issue),
-  issuePrompt: (root, key) => client.issuePrompt(root, key),
+  issuePrompt: (root, key) => client.issuePrompt(root, key, workspaceProjects.root()),
   conformance: (root) => client.conformance(root),
-  sprintPlan: (root, sprint, codevs) => client.sprintPlan(root, sprint, codevs),
+  sprintPlan: (root, sprint, codevs) => client.sprintPlan(root, sprint, codevs, workspaceProjects.root()),
   methodPreview: (root, method, lang) => client.methodPreview(root, method, lang),
   createFromBacklog: (root, hash, plan, ready, lang, draftRoot) => client.createFromBacklog(root, hash, plan, ready, lang, draftRoot ?? null),
 };

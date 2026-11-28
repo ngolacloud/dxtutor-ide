@@ -44,6 +44,8 @@ export interface IssueRun {
   text: string;
   scope: string[];
   template: string;
+  /** H2: o projecto do workspace em que a issue está (sem ele, o da raiz). */
+  project?: string;
 }
 
 export interface CodevSessionsDeps {
@@ -55,11 +57,11 @@ export interface CodevSessionsDeps {
   /** Fase 3: onde vai a sessão de uma issue (`application/worktrees.ts`) e o fim de uma sessão que
    *  tinha worktree. Sem ela (sem backend), a regra da fase 2. */
   worktree?: {
-    prepare(key: string, needed: boolean): Promise<Placement>;
+    prepare(key: string, needed: boolean, project?: string): Promise<Placement>;
     sessionClosed(ref: WorktreeRef): void;
   };
   /** A verificação de âmbito (`project_scope_overlap`); sem ela (sem backend), não há com que comparar. */
-  overlap?(key: string, running: string[]): Promise<ScopeClash[]>;
+  overlap?(key: string, running: string[], where?: { own: string; running: string[] }): Promise<ScopeClash[]>;
   /** Os hunks no editor: quais sessões não se desenham e quando isso muda. */
   hunks: { setHidden(f: (session: string) => boolean): void; visibilityChanged(): void; forget(session: string): void };
   confirm(message: string): boolean;
@@ -72,6 +74,9 @@ interface Slot {
   view: SessionSlotView;
   /** Fase 3: a worktree em que a sessão desta conversa trabalha. */
   worktree: WorktreeRef | null;
+  /** H2: o projecto do workspace da issue em que trabalha (vazio: o da raiz). A mesma chave noutro projecto
+   *  é outra issue. */
+  project: string;
 }
 
 /** O que a faixa «Co-Devs» desenha de cada sessão. */
@@ -110,7 +115,7 @@ export function makeCodevSessions(deps: CodevSessionsDeps) {
     const id = nextId++;
     const slot = {} as Slot;
     const made = deps.make({ selected: () => selected === slot, label: () => labelOf(slot), worktree: () => slot.worktree });
-    Object.assign(slot, { id, chat: made.chat, view: made.view, worktree: null });
+    Object.assign(slot, { id, chat: made.chat, view: made.view, worktree: null, project: "" });
     slots.push(slot);
     return slot;
   }
@@ -131,18 +136,21 @@ export function makeCodevSessions(deps: CodevSessionsDeps) {
   }
 
   /** As sessões que trabalham uma issue (seguram o âmbito dela), tirando `except`. */
-  const holding = (except?: string): Slot[] => slots.filter((s) => s.chat.issueKey() && s.chat.issueKey() !== except);
+  const holding = (except: IssueRun): Slot[] => slots.filter((s) => s.chat.issueKey() && !works(s, except));
+  const works = (s: Slot, r: IssueRun): boolean => s.chat.issueKey() === r.key && s.project === (r.project ?? "");
 
-  /** Pode `key` começar agora? `[]` sim; os choques, se não; lança se a verificação falhar. */
-  async function clashes(key: string): Promise<ScopeClash[]> {
-    const running = holding(key).map((s) => s.chat.issueKey()!);
-    if (!running.length || !deps.overlap) return [];
-    return deps.overlap(key, running);
+  /** Pode a issue começar agora? `[]` sim; os choques, se não; lança se a verificação falhar. */
+  async function clashes(r: IssueRun): Promise<ScopeClash[]> {
+    const others = holding(r);
+    if (!others.length || !deps.overlap) return [];
+    const where = { own: r.project ?? "", running: others.map((s) => s.project) };
+    const keys = others.map((s) => s.chat.issueKey()!);
+    return where.own || where.running.some(Boolean) ? deps.overlap(r.key, keys, where) : deps.overlap(r.key, keys);
   }
 
   /** Onde a issue vai: a sessão que já a trabalha, a à vista se não segura outra issue, ou uma nova. */
-  function target(key: string, background: boolean): Slot {
-    const own = slots.find((s) => s.chat.issueKey() === key);
+  function target(r: IssueRun, background: boolean): Slot {
+    const own = slots.find((s) => works(s, r));
     if (own) return own;
     if (!background && !selected.chat.issueKey()) return selected;
     // em segundo plano: uma conversa parada e vazia que não está à vista serve; senão, uma nova
@@ -151,16 +159,16 @@ export function makeCodevSessions(deps: CodevSessionsDeps) {
 
   /** Fase 3: as sobreposições com as outras issues só se dizem (cada uma na sua worktree; as reservas
    *  decidem). Uma verificação que falha não impede nada. */
-  async function tellOverlaps(key: string): Promise<void> {
+  async function tellOverlaps(run: IssueRun): Promise<void> {
     let found: ScopeClash[];
     try {
-      found = await clashes(key);
+      found = await clashes(run);
     } catch {
       return;
     }
     if (!found.length) return;
     const others = [...new Set(found.map((c) => c.other))];
-    deps.notify(wtCopy("wtOverlap", { key, others: others.join(", "), files: clashFiles(found, 3, (n) => copy("moreFiles", { n })) }));
+    deps.notify(wtCopy("wtOverlap", { key: run.key, others: others.join(", "), files: clashFiles(found, 3, (n) => copy("moreFiles", { n })) }));
   }
 
   function issue(run: IssueRun): Promise<boolean> {
@@ -168,14 +176,14 @@ export function makeCodevSessions(deps: CodevSessionsDeps) {
       if (deps.worktree) {
         // a sessão vai para a conversa da issue, para a à vista sem issue, ou para uma nova; precisa de
         // worktree se outra conversa tem uma sessão aberta (ou se a da issue já trabalhava numa)
-        const own = slots.find((s) => s.chat.issueKey() === run.key);
+        const own = slots.find((s) => works(s, run));
         const reuse = own ?? (!selected.chat.issueKey() ? selected : null);
         const busy = slots.some((s) => s !== reuse && (s.chat.sessionId() || s.chat.issueKey()));
-        const placement = await deps.worktree.prepare(run.key, own ? !!own.worktree || busy : busy);
+        const placement = await deps.worktree.prepare(run.key, own ? !!own.worktree || busy : busy, ...(run.project ? [run.project] : []));
         if (placement.kind === "refused") return null;
         if (placement.kind !== "unavailable") {
-          if (placement.kind === "worktree") await tellOverlaps(run.key);
-          const slot = target(run.key, false);
+          if (placement.kind === "worktree") await tellOverlaps(run);
+          const slot = target(run, false);
           select(slot);
           return { slot, worktree: placement.kind === "worktree" ? placement.ref : null };
         }
@@ -183,7 +191,7 @@ export function makeCodevSessions(deps: CodevSessionsDeps) {
       // fase 2 (ou uma pasta sem worktrees): a mesma árvore de trabalho — nada de sobreposições
       let found: ScopeClash[];
       try {
-        found = await clashes(run.key);
+        found = await clashes(run);
       } catch (e: unknown) {
         deps.notify(copy("overlapCheckFailed", { key: run.key, error: e instanceof Error ? e.message : String(e) }));
         return null;
@@ -192,7 +200,7 @@ export function makeCodevSessions(deps: CodevSessionsDeps) {
         const others = [...new Set(found.map((c) => c.other))];
         const ask = copy("overlapAsk", { key: run.key, list: clashLines(found), others: others.join(", ") });
         if (deps.confirm(ask)) {
-          if (!queue.some((q) => q.run.key === run.key)) queue.push({ run, blockers: others });
+          if (!queue.some((q) => q.run.key === run.key && q.run.project === run.project)) queue.push({ run, blockers: others });
           deps.notify(copy("overlapQueued", { key: run.key, others: others.join(", ") }));
           changed();
         } else {
@@ -200,7 +208,7 @@ export function makeCodevSessions(deps: CodevSessionsDeps) {
         }
         return null;
       }
-      const slot = target(run.key, false);
+      const slot = target(run, false);
       select(slot);
       return { slot, worktree: null };
     });
@@ -212,6 +220,7 @@ export function makeCodevSessions(deps: CodevSessionsDeps) {
       const same = !!slot.worktree && !!r.worktree && slot.worktree.key === r.worktree.key;
       const before = slot.worktree;
       slot.worktree = r.worktree;
+      slot.project = run.project ?? "";
       const done = slot.chat.issue(run, r.worktree ? { worktree: true, keepWorktree: same } : undefined);
       if (before && !same) closed(before, slot.chat.closing?.() ?? Promise.resolve());
       changed();
@@ -240,7 +249,7 @@ export function makeCodevSessions(deps: CodevSessionsDeps) {
         for (const q of [...queue]) {
           let found: ScopeClash[];
           try {
-            found = await clashes(q.run.key);
+            found = await clashes(q.run);
           } catch {
             continue;
           }
@@ -249,7 +258,8 @@ export function makeCodevSessions(deps: CodevSessionsDeps) {
             continue;
           }
           queue.splice(queue.indexOf(q), 1);
-          const slot = target(q.run.key, true);
+          const slot = target(q.run, true);
+          slot.project = q.run.project ?? "";
           deps.notify(copy("queuedStarted", { key: q.run.key }));
           void slot.chat.issue(q.run);
         }

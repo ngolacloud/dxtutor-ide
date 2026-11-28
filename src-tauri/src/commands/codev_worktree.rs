@@ -23,6 +23,12 @@ fn db(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     crate::board::db_path(app)
 }
 
+/// A pasta do Project da issue: a do projecto do workspace (H2), ou a própria pasta aberta.
+fn board(root: &str, project: Option<&str>) -> Result<String, String> {
+    crate::codev_agent::board_root(std::path::Path::new(root.trim()), project)
+        .map(|b| b.display().to_string())
+}
+
 async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
@@ -38,9 +44,11 @@ pub async fn codev_worktree_plan(
     app: tauri::AppHandle,
     root: String,
     key: String,
+    project: Option<String>,
 ) -> Result<tutor_eval::gitwork::codev::WorktreePlan, String> {
     let (db, base) = (db(&app)?, base(&app)?);
-    blocking(move || uc::plan(&db, &base, root.trim(), key.trim())).await
+    let board = board(&root, project.as_deref())?;
+    blocking(move || uc::plan(&db, &base, root.trim(), &board, key.trim())).await
 }
 
 /// Cria a worktree da issue com o comando aprovado (`command`, tal como o plano o mostrou); auditado
@@ -52,9 +60,22 @@ pub async fn codev_worktree_create(
     key: String,
     command: String,
     decided_at: Option<i64>,
+    project: Option<String>,
 ) -> Result<tutor_eval::gitwork::codev::WorktreeInfo, String> {
     let (db, base) = (db(&app)?, base(&app)?);
-    blocking(move || uc::create(&db, &base, root.trim(), key.trim(), &command, decided_at)).await
+    let board = board(&root, project.as_deref())?;
+    blocking(move || {
+        uc::create(
+            &db,
+            &base,
+            root.trim(),
+            &board,
+            key.trim(),
+            &command,
+            decided_at,
+        )
+    })
+    .await
 }
 
 /// As worktrees do Co-Dev do repositório, cada uma com a sessão aberta que lá trabalha (nenhuma:

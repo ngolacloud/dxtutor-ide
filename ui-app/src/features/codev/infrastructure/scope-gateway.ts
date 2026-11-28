@@ -7,9 +7,10 @@ import { parseScopeCheck, type ScopeClash } from "../domain/scope-overlap";
 
 const client = projectClient();
 
-/** Os choques de `key` com as issues em curso (`[]`: pode começar). Lança se o backend falhar. */
-export async function scopeOverlap(root: string, key: string, running: string[]): Promise<ScopeClash[]> {
-  const r = parseScopeCheck(await client.scopeOverlap(root, key, running), key);
+/** Os choques de `key` com as issues em curso (`[]`: pode começar). `where` (H2): o projecto do workspace de
+ *  cada uma. Lança se o backend falhar. */
+export async function scopeOverlap(root: string, key: string, running: string[], where?: { own: string; running: string[] }): Promise<ScopeClash[]> {
+  const r = parseScopeCheck(await client.scopeOverlap(root, key, running, where?.own ?? null, where?.running ?? null), key);
   if (!r) throw new Error("resposta inválida da verificação de âmbito");
   return r;
 }
