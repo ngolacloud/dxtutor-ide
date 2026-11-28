@@ -164,9 +164,9 @@ com o Docker e com o Podman sem root.
 
 ### Pontos que ficam para a F3
 
-- **Contentores dentro do contentor** (cursos de Docker, Podman e Kubernetes ao vivo): *docker-in-docker* privilegiado
-  no devcontainer, ou o runtime do anfitrião (o delonix instalado) a correr os contentores de prática ao lado. Decide o
-  que «o delonix tem de estar instalado» quer dizer, e fica decidido antes de migrar esses cursos.
+- **Contentores de prática** (cursos de Docker, Podman e Kubernetes ao vivo) — decidido a 2026-11-28: correm no runtime
+  da máquina do aluno (o delonix, se estiver instalado), conduzidos pela IDE; o código do aluno nunca recebe acesso ao
+  motor, e o devcontainer nunca é privilegiado. Falta o ensaio, antes de migrar esses cursos.
 - **Odoo Enterprise:** a cópia do aluno entra numa segunda montagem só de leitura; nunca na imagem nem no repositório.
 
 ## Fases
@@ -176,6 +176,7 @@ com o Docker e com o Podman sem root.
 | F1 | Este ADR; o contrato (`tutor_core::grade`); o avaliador `dxtutor-grade` (`crates/tutor-grade`); `tutor_plugins::load_dir` (ler um curso de uma pasta com erros explícitos) | feito |
 | F2 | A imagem do avaliador (`grader/`, `grader-image.yml`); na IDE, `src-tauri/src/course_env.rs`: um curso instalado com `.devcontainer/` prepara-se construindo a imagem (o «Prepare course» de sempre, tipo `container`, com o diálogo e a auditoria) e avalia-se no contentor (`submit_step`); os outros seguem o caminho antigo. O curso de Python 2.0.0 traz o seu `.devcontainer/` com a imagem publicada | feito |
 | F3a | O crate `tutor-course-env` (partilhado pela IDE e pelo `dxt`), o `dxtutor-grade --check` e o `dxt plugin prepare`/`test` no devcontainer; o CI que prova cada curso | feito |
+| F3b | TypeScript, SQL, C++, Java, C#, Kotlin e Swift no seu devcontainer (2.0.0), com o avaliador 0.8.0 publicado | feito, por republicar |
 | F3 | Os outros cursos migrados (devcontainer + dependências na imagem) e republicados com versão major nova; o `dxt plugin test` a correr no devcontainer, o que serve de CI aos repositórios dos cursos | por fazer |
 | F4 | Remover da IDE: os `include_str!` dos cursos, os avaliadores por linguagem, `tool_runner`, `sandbox`, `kindbox`, `container_check`, `odoo_check`, `course_cache`, o JSON da UI, o `sync-ui-courses.py` e a avaliação no browser (antes, confirmar que nada fora dos cursos usa os runners de Rust, Go e JS) | por fazer |
 
