@@ -8,7 +8,9 @@ import { invoke, listen, type Invoker } from "./core";
 export const projectClient = (inv: Invoker = invoke) => ({
   load: (root: string): Promise<unknown> => inv<unknown>("project_load", { root }),
   /** Uma operação atómica (`{op: "move", key, to, reason?}`, `{op: "create_issue", …}`, …). */
-  apply: (root: string, op: Record<string, unknown>): Promise<unknown> => inv<unknown>("project_apply", { root, op }),
+  /** H2: `workspace` — a pasta aberta, quando o Project (`root`) é o de um projecto dentro dela. */
+  apply: (root: string, op: Record<string, unknown>, workspace?: string | null): Promise<unknown> =>
+    inv<unknown>("project_apply", { root, op, ...(workspace && workspace !== root ? { workspace } : {}) }),
   issue: (root: string, key: string): Promise<unknown> => inv<unknown>("project_issue", { root, key }),
   reports: (root: string): Promise<unknown> => inv<unknown>("project_reports", { root }),
   /** O prompt exacto com que a issue vai ao Co-Dev (RF-B03): template do projecto ou embutido. */

@@ -296,6 +296,7 @@ Mostra a porta de integração da issue: o ramo e quantos commits tem que o ramo
 **Dicas**
 
 - Alterações por commitar na worktree do Co-Dev não entram em nenhuma revisão: o painel avisa. Faz «Commit» na faixa antes de pedir a revisão.
+- Num workspace com vários projectos, o título diz o projecto da issue («DX-2 (apps/web)»): a mesma chave noutro projecto é outra issue. As verificações obrigatórias são as do projecto e correm na pasta dele; o merge é no repositório do workspace.
 
 <sub>Cobre: `codev:codevs-integrate`, `pj-integration`, `integration:close`, `integration:refresh`</sub>
 

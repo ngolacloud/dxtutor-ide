@@ -207,9 +207,9 @@ describe("the worktrees use case", () => {
 
   it("leftovers are told on folder open and cleaned up only with approval; a commit goes through the guard", async () => {
     const left: ListedWorktree[] = [
-      { key: "DX-7", path: "/wt/DX-7", dir: "/wt/DX-7", branch: "feature/dx-7", head: "abc", prunable: false, dirty: [], changed: [{ path: "a.rs", status: "M" }], session: null, remove: "git -C /p worktree remove -- /wt/DX-7" },
-      { key: "DX-8", path: "/wt/DX-8", dir: "/wt/DX-8", branch: "feature/dx-8", head: "def", prunable: false, dirty: ["b.rs"], changed: [], session: null, remove: "git -C /p worktree remove -- /wt/DX-8" },
-      { key: "DX-9", path: "/wt/DX-9", dir: "/wt/DX-9", branch: "feature/dx-9", head: "fed", prunable: false, dirty: [], changed: [], session: "cda-1", remove: "x" },
+      { key: "DX-7", path: "/wt/DX-7", dir: "/wt/DX-7", branch: "feature/dx-7", head: "abc", prunable: false, dirty: [], changed: [{ path: "a.rs", status: "M" }], session: null, project: "", remove: "git -C /p worktree remove -- /wt/DX-7" },
+      { key: "DX-8", path: "/wt/DX-8", dir: "/wt/DX-8", branch: "feature/dx-8", head: "def", prunable: false, dirty: ["b.rs"], changed: [], session: null, project: "", remove: "git -C /p worktree remove -- /wt/DX-8" },
+      { key: "DX-9", path: "/wt/DX-9", dir: "/wt/DX-9", branch: "feature/dx-9", head: "fed", prunable: false, dirty: [], changed: [], session: "cda-1", project: "", remove: "x" },
     ];
     const g = gateway({ list: vi.fn(async () => left), claims: vi.fn(async () => [{ path: "a.rs", session: "cda-1", issue: "DX-9", at: 1 }]) });
     const u = useCase(g);
@@ -296,7 +296,7 @@ describe("the Co-Devs strip with worktrees", () => {
     const t = fakes(worktreeFor);
     await t.s.issue(t.run("DX-1"));
     await t.s.issue(t.run("DX-2"));
-    const left: ListedWorktree[] = [{ key: "DX-8", path: "/wt/DX-8", dir: "/wt/DX-8", branch: "feature/dx-8", head: "d", prunable: false, dirty: ["b.rs"], changed: [{ path: "b.rs", status: "M" }], session: null, remove: "git -C /p worktree remove -- /wt/DX-8" }];
+    const left: ListedWorktree[] = [{ key: "DX-8", path: "/wt/DX-8", dir: "/wt/DX-8", branch: "feature/dx-8", head: "d", prunable: false, dirty: ["b.rs"], changed: [{ path: "b.rs", status: "M" }], session: null, project: "", remove: "git -C /p worktree remove -- /wt/DX-8" }];
     const u = useCase(gateway({ list: vi.fn(async () => left), claims: vi.fn(async () => [{ path: "src/pay.rs", session: "S2", issue: "DX-2", at: 1 }]) }));
     await u.w.refresh();
     const map = { snapshot: () => ({ sessions: [] }), onChange: () => () => undefined } as unknown as AgentMapStore;
@@ -323,7 +323,7 @@ describe("the Co-Devs strip with worktrees", () => {
     const t = fakes(worktreeFor);
     await t.s.issue(t.run("DX-1"));
     await t.s.issue(t.run("DX-2"));
-    const left: ListedWorktree[] = [{ key: "DX-8", path: "/wt/DX-8", dir: "/wt/DX-8", branch: "feature/dx-8", head: "d", prunable: false, dirty: [], changed: [], session: null, remove: "git -C /p worktree remove -- /wt/DX-8" }];
+    const left: ListedWorktree[] = [{ key: "DX-8", path: "/wt/DX-8", dir: "/wt/DX-8", branch: "feature/dx-8", head: "d", prunable: false, dirty: [], changed: [], session: null, project: "", remove: "git -C /p worktree remove -- /wt/DX-8" }];
     const u = useCase(gateway({ list: vi.fn(async () => left) }));
     await u.w.refresh();
     const map = { snapshot: () => ({ sessions: [] }), onChange: () => () => undefined } as unknown as AgentMapStore;
@@ -336,17 +336,34 @@ describe("the Co-Devs strip with worktrees", () => {
     expect(keys).toEqual(["DX-2", "DX-8"]);
     view.actions()["codevs-integrate"].run({ on: "DX-2" } as never);
     expect(opened).toEqual(["DX-2"]);
-    // an issue of a project of the workspace is not the root's of the same key: no button, and its label says it
+    // an issue of a project of the workspace is not the root's of the same key: its button and its label say it
     await t.s.issue({ ...t.run("DX-3"), project: "apps/web" });
     left[0] = { ...left[0], project: "apps/web" };
     await u.w.refresh();
     view.render();
-    expect([...host.querySelectorAll('[data-action="codevs-integrate"]')].map((b) => b.getAttribute("data-on"))).toEqual(["DX-2"]);
+    expect([...host.querySelectorAll('[data-action="codevs-integrate"]')].map((b) => b.getAttribute("data-on"))).toEqual(["DX-2", "DX-3|apps/web", "DX-8|apps/web"]);
     expect([...host.querySelectorAll(".cdv-l")].map((e) => e.textContent)).toEqual(["Co-Dev · DX-1", "Co-Dev · DX-2", "Co-Dev · DX-3 (apps/web)", "DX-8 (apps/web)"]);
     // the browser (no panel): no button
     document.getElementById("ag-codevs")!.remove();
     makeCodevsView(t.s, map, { now: () => 0, every: () => () => undefined, worktrees: u.w }).render();
     expect(document.querySelector('[data-action="codevs-integrate"]')).toBeNull();
+  });
+
+  it("phase 4 (H2): an issue of a project of the workspace opens the panel with its project", async () => {
+    const t = fakes(worktreeFor);
+    await t.s.issue(t.run("DX-1"));
+    await t.s.issue({ ...t.run("DX-2"), project: "apps/web" });
+    const listed = parseListed([{ key: "DX-8", path: "/wt/DX-8", dir: "/wt/DX-8", branch: "feature/dx-8", head: "d", prunable: false, dirty: [], changed: [], session: null, project: "apps/api", remove: "x" }])!;
+    const u = useCase(gateway({ list: vi.fn(async () => listed) }));
+    await u.w.refresh();
+    const map = { snapshot: () => ({ sessions: [] }), onChange: () => () => undefined } as unknown as AgentMapStore;
+    const opened: unknown[] = [];
+    const view = makeCodevsView(t.s, map, { now: () => 0, every: () => () => undefined, worktrees: u.w, integrate: (k, p) => opened.push([k, p]) });
+    view.render();
+    const ons = [...document.querySelectorAll('[data-action="codevs-integrate"]')].map((b) => b.getAttribute("data-on")!);
+    expect(ons).toEqual(["DX-2|apps/web", "DX-8|apps/api"]);
+    for (const on of [...ons, "DX-3"]) view.actions()["codevs-integrate"].run({ on } as never);
+    expect(opened).toEqual([["DX-2", "apps/web"], ["DX-8", "apps/api"], ["DX-3", undefined]]);
   });
 
   it("stays away with one session in the main tree (as in phase 2)", () => {

@@ -129,17 +129,22 @@ impl Redactor {
     /// The patterns plus the secret values of `root/.env` and `root/.env.*`.
     pub fn for_root(root: &Path) -> Self {
         let mut r = Redactor::new();
+        r.add_env_of(root);
+        r
+    }
+
+    /// Also masks the secrets of the `.env` files of `root`.
+    pub fn add_env_of(&mut self, root: &Path) {
         if let Ok(rd) = std::fs::read_dir(root) {
             for e in rd.filter_map(Result::ok) {
                 let name = e.file_name().to_string_lossy().to_string();
                 if name == ".env" || name.starts_with(".env.") {
                     if let Ok(text) = std::fs::read_to_string(e.path()) {
-                        r.add_values(env_secrets(&text));
+                        self.add_values(env_secrets(&text));
                     }
                 }
             }
         }
-        r
     }
 
     pub fn add_values(&mut self, values: impl IntoIterator<Item = String>) {

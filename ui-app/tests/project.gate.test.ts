@@ -4,7 +4,6 @@ import { parseProject } from "../src/features/project/domain/types";
 import { makeProjectService } from "../src/features/project/application/project-service";
 import type { ProjectDeps } from "../src/features/project/application/ports";
 import { renderProject } from "../src/features/project/ui/view";
-import { workspaceProjects } from "../src/app/workspace-projects";
 import { PROJECT_GATE_MESSAGES } from "../src/features/project/ui/gate-messages";
 import { PROJECT_ENGINE_MESSAGES } from "../src/features/project/application/messages";
 
@@ -129,6 +128,19 @@ describe("the use case", () => {
     expect(s.state().project!.issues[0].functional).toBeNull();
   });
 
+  it("H2: an operation on a project of the workspace says the open folder (its team.json counts too)", async () => {
+    const t = deps([""]);
+    t.d.workspace = { ...t.d.workspace, root: () => "/shop/apps/web", workspaceRoot: () => "/shop" };
+    const s = makeProjectService(t.d);
+    await s.open();
+    await s.approveFunctional("SH-1");
+    expect(t.d.gateway.apply).toHaveBeenLastCalledWith("/shop/apps/web", { op: "approve_functional", key: "SH-1", note: null }, "/shop");
+    // the folder's own Project: nothing more is said
+    t.d.workspace.root = () => "/shop";
+    await s.apply({ op: "settings" });
+    expect(t.d.gateway.apply).toHaveBeenLastCalledWith("/shop", { op: "settings" });
+  });
+
   it("a refusal from the store (not the responsible) is shown", async () => {
     const t = deps([""]);
     (t.d.gateway.apply as ReturnType<typeof vi.fn>).mockRejectedValueOnce({ code: "role", message: "a aprovação funcional é do responsável da issue (Ana): és Rui", overridable: false });
@@ -142,18 +154,6 @@ describe("the use case", () => {
 describe("the markup", () => {
   const st = (p: ReturnType<typeof parseProject>, over: Record<string, unknown> = {}) =>
     ({ status: "ready", project: p, error: null, view: "board", selected: "SH-1", detail: null, reports: null, filters: { q: "", quick: [], me: "Ana" }, swim: "epic", prompt: null, drift: null, sprintPlan: null, testCommand: "cargo test", ...over }) as Parameters<typeof renderProject>[0];
-
-  it("the panel opens from an issue of the workspace's own Project, never from one of a project inside it", async () => {
-    const html = (): string => renderProject(st(parseProject(project({}, { branch: "feature/x" }))), NOW);
-    expect(html()).toContain('data-action="pj-integration"');
-    const p = (path: string) => ({ name: path, path, language: "", markers: [], test: null, lint: null, declared: false });
-    await workspaceProjects.load("/shop", async () => ({ projects: [p("."), p("apps/web")], notes: [] }));
-    workspaceProjects.select("apps/web");
-    expect(html()).not.toContain('data-action="pj-integration"');
-    expect(html()).toContain("Not available yet");
-    workspaceProjects.select(".");
-    expect(html()).toContain('data-action="pj-integration"');
-  });
 
   it("the issue panel shows the approval, or the button (off without criteria)", () => {
     const none = renderProject(st(parseProject(project())), NOW);

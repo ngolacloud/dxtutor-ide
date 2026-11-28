@@ -9,11 +9,12 @@ import type { IntegrationKey } from "./messages";
 import type { Action, AutonomyNotice, Delegation, Opened, Overview, PrState, Switch } from "../domain/autonomy";
 import type { AutonomyKey } from "./autonomy-messages";
 
+/** `project`, em cada pedido: o projecto do workspace `root` em que a issue está (H2; sem ele, o da raiz). */
 export interface ReviewGateway {
-  state(root: string, key: string): Promise<ReviewState>;
-  request(root: string, key: string, command: string, decidedAt: number, reviewer: { provider?: string; model?: string; language?: string }): Promise<number>;
-  cancel(root: string, key: string): Promise<boolean>;
-  integrate(root: string, key: string, command: string, decidedAt: number): Promise<Integrated>;
+  state(root: string, key: string, project?: string): Promise<ReviewState>;
+  request(root: string, key: string, command: string, decidedAt: number, reviewer: { provider?: string; model?: string; language?: string }, project?: string): Promise<number>;
+  cancel(root: string, key: string, project?: string): Promise<boolean>;
+  integrate(root: string, key: string, command: string, decidedAt: number, project?: string): Promise<Integrated>;
   /** Os passos das revisões a correr; devolve como deixar de ouvir. */
   onEvent(f: (e: ReviewEvent) => void): Promise<() => void>;
 }
@@ -37,10 +38,10 @@ export interface ReviewDeps {
   guard<T>(f: () => Promise<T>): Promise<T>;
   /** O provedor e o modelo do Co-Dev, e a língua da interface (o revisor responde nela). */
   reviewer(): { provider?: string; model?: string; language?: string };
-  /** O comando de testes detectado nesta pasta (`null`: nenhum). */
-  detectedTest(): string | null;
-  /** Grava as verificações obrigatórias do projecto (a op `settings` do Project). */
-  setChecks(checks: Check[]): Promise<void>;
+  /** O comando de testes detectado na pasta do projecto da issue (vazio: a raiz; `null`: nenhum). */
+  detectedTest(project: string): string | null;
+  /** Grava as verificações obrigatórias do projecto da issue (a op `settings` do Project). */
+  setChecks(checks: Check[], project: string): Promise<void>;
   /** Fecha a sessão Co-Dev aberta da issue (as reservas e a worktree saem pelas regras da fase 3). */
   closeSession(session: string): boolean;
   /** O Project relê-se (a issue mudou de estado). */
@@ -63,14 +64,15 @@ export interface GrantInput {
 }
 
 export interface AutonomyGateway {
-  overview(root: string, key: string | null): Promise<Overview>;
-  grant(root: string, g: GrantInput): Promise<Delegation>;
-  revoke(root: string, id: number): Promise<Delegation>;
+  overview(root: string, key: string | null, project?: string): Promise<Overview>;
+  grant(root: string, g: GrantInput, project?: string): Promise<Delegation>;
+  revoke(root: string, id: number, project?: string): Promise<Delegation>;
   pause(root: string, paused: boolean, reason: string): Promise<Switch>;
-  prState(root: string, key: string): Promise<PrState>;
-  prOpen(root: string, key: string, command: string, decidedAt: number): Promise<Opened>;
-  /** As linhas do registo de auditoria de uma issue (para mostrar as que um passo escreveu). */
-  auditRows(root: string, key: string): Promise<AuditRow[]>;
+  prState(root: string, key: string, project?: string): Promise<PrState>;
+  prOpen(root: string, key: string, command: string, decidedAt: number, project?: string): Promise<Opened>;
+  /** As linhas do registo de auditoria de uma issue (para mostrar as que um passo escreveu); `board`: a pasta
+   *  cujo Project a tem. */
+  auditRows(board: string, key: string): Promise<AuditRow[]>;
   /** Os passos da autonomia; devolve como deixar de ouvir. */
   onNotice(f: (n: AutonomyNotice) => void): Promise<() => void>;
 }
@@ -95,8 +97,8 @@ export interface AutonomyDeps {
   guard<T>(f: () => Promise<T>): Promise<T>;
   /** O provedor e o modelo do Co-Dev e a língua: o revisor de uma revisão autónoma. */
   reviewer(): { provider?: string; model?: string; language?: string };
-  /** O painel de revisão relê a porta da issue (a autonomia mexeu nela). */
-  reviewChanged(key: string): void;
+  /** O painel de revisão relê a porta da issue (a autonomia mexeu nela): `domain/issue-ref.ts`. */
+  reviewChanged(ref: string): void;
   /** Fecha a sessão Co-Dev aberta da issue integrada (fase 3). */
   closeSession(session: string): boolean;
   projectChanged(): void;

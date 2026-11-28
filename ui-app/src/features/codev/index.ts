@@ -437,7 +437,7 @@ stopTurn = () => agentChat().cancel();
 export const codevsView = makeCodevsView(codevSessions, agentMapStore, {
   worktrees,
   // fase 4: o painel «Rever e integrar» (features/integration avalia depois: lê-se no acto)
-  ...(bridge.isDesktop() ? { integrate: (key: string) => services.integration?.open(key) } : {}),
+  ...(bridge.isDesktop() ? { integrate: (key: string, project?: string) => services.integration?.open(key, project) } : {}),
   pick: (ph, items) => bridge.palette("", { ph, items: items.map((i) => ({ l: i.label, d: i.detail, run: i.run })) }),
   now: () => Date.now(),
   every: (ms, f) => {

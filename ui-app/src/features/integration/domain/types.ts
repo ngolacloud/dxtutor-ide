@@ -128,6 +128,8 @@ export interface Integrated {
 /** Um passo de uma revisão a correr. */
 export interface ReviewEvent {
   root: string;
+  /** o projecto do workspace em que a issue está (vazio: a raiz) */
+  project: string;
   key: string;
   review: number;
   stage: string;
@@ -268,6 +270,7 @@ export function parseEvent(v: unknown): ReviewEvent | null {
   if (!o || !str(o.key) || !str(o.stage)) return null;
   return {
     root: str(o.root),
+    project: str(o.project),
     key: str(o.key),
     review: num(o.review),
     stage: str(o.stage),

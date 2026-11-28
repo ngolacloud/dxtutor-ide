@@ -25,6 +25,7 @@ use crate::board::{actor, now_ms};
 use crate::codev_review::{
     audit_as, facts, gate_of, gate_text, is_running, serial, By, Facts, AUTONOMY_ACTOR,
 };
+use crate::place::Place;
 
 fn store(db: &Path) -> Result<ProjectStore, String> {
     ProjectStore::open(db)
@@ -64,7 +65,7 @@ pub fn title_of(key: &str, title: &str) -> String {
 /// whole text the approval shows. `Err`: why not (nothing runs).
 fn plan_of(
     db: &Path,
-    root: &str,
+    at: &Place,
     key: &str,
     f: &Facts,
     gate: &Gate,
@@ -75,7 +76,7 @@ fn plan_of(
         _ => return Err(format!("the gate does not hold: {}", gate_text(gate))),
     };
     let st = store(db)?;
-    if let Some(p) = st.pr_latest(root, key).map_err(|e| e.message)? {
+    if let Some(p) = st.pr_latest(&at.board, key).map_err(|e| e.message)? {
         if p.review == review.id && p.head == review.tips.head {
             return Err(format!(
                 "pull request #{} is already open for exactly this review: {}",
@@ -84,11 +85,14 @@ fn plan_of(
         }
     }
     let push = publish::plan(
-        Path::new(root),
+        at.dir(),
         &review.tips.target,
         &review.tips.branch,
         &review.tips.head,
-        &|url, branch| st.remote_branch_is_ours(root, url, branch).unwrap_or(false),
+        &|url, branch| {
+            st.remote_branch_is_ours(&at.board, url, branch)
+                .unwrap_or(false)
+        },
     )?;
     let gh_cmd = gh::create_pr_command(
         gh_program,
@@ -116,12 +120,14 @@ fn gh_ready(s: &gh::GhStatus) -> Result<(), String> {
 /// The issue's pull request panel: what «Open a pull request» would run (or why not), `gh` here, and
 /// the pull request already opened, as GitHub has it now. Read-only (it asks the remote which
 /// branches it has, and `gh` for the pull request).
-pub fn state(db: &Path, root: &str, key: &str, gh_program: &str) -> Result<PrState, String> {
-    let f = facts(db, root, key)?;
-    let gate = gate_of(&f, is_running(root, key));
-    let record = store(db)?.pr_latest(root, key).map_err(|e| e.message)?;
+pub fn state(db: &Path, at: &Place, key: &str, gh_program: &str) -> Result<PrState, String> {
+    let f = facts(db, at, key)?;
+    let gate = gate_of(&f, is_running(at, key));
+    let record = store(db)?
+        .pr_latest(&at.board, key)
+        .map_err(|e| e.message)?;
     let status = (gate.ok || record.is_some()).then(|| gh::status_with(gh_program));
-    let (plan, blocked, push) = match plan_of(db, root, key, &f, &gate, gh_program) {
+    let (plan, blocked, push) = match plan_of(db, at, key, &f, &gate, gh_program) {
         Ok((_, push, text)) => match status.as_ref().map(gh_ready) {
             Some(Err(e)) => (None, Some(e), Some(push)),
             _ => (Some(text), None, Some(push)),
@@ -130,7 +136,7 @@ pub fn state(db: &Path, root: &str, key: &str, gh_program: &str) -> Result<PrSta
     };
     let (live, live_error) = match (&record, &status) {
         (Some(p), Some(s)) if s.installed && s.signed_in => {
-            match gh::pr_view_with(gh_program, Path::new(root), p.number) {
+            match gh::pr_view_with(gh_program, at.dir(), p.number) {
                 Ok(l) => (Some(l), None),
                 Err(e) => (None, Some(e)),
             }
@@ -172,16 +178,16 @@ pub struct Opened {
 /// with the result.
 pub fn open_as(
     db: &Path,
-    root: &str,
+    at: &Place,
     key: &str,
     command: &str,
     by: By,
     gh_program: &str,
 ) -> Result<Opened, String> {
     let _serial = serial().lock().unwrap_or_else(|e| e.into_inner());
-    let f = facts(db, root, key)?;
-    let gate = gate_of(&f, is_running(root, key));
-    let (review, push, text) = plan_of(db, root, key, &f, &gate, gh_program)?;
+    let f = facts(db, at, key)?;
+    let gate = gate_of(&f, is_running(at, key));
+    let (review, push, text) = plan_of(db, at, key, &f, &gate, gh_program)?;
     if text != command.trim() {
         return Err(format!(
             "the pull request changed since the approval: it is now\n{text}"
@@ -193,22 +199,12 @@ pub fn open_as(
         "pull request {key} · {} → {} on {} ({})",
         push.branch, review.tips.target, push.remote, push.head
     );
-    audit_as(
-        db,
-        root,
-        &by,
-        key,
-        "review.pr",
-        command,
-        &scope,
-        "sent",
-        None,
-    )
-    .map_err(|e| format!("not done: the audit log did not record it ({e})"))?;
+    audit_as(db, at, &by, key, "review.pr", command, &scope, "sent", None)
+        .map_err(|e| format!("not done: the audit log did not record it ({e})"))?;
     let fail = |e: String| {
         let _ = audit_as(
             db,
-            root,
+            at,
             &by,
             key,
             "review.pr",
@@ -219,7 +215,7 @@ pub fn open_as(
         );
         e
     };
-    let dir = Path::new(root);
+    let dir = at.dir();
     let scan_scope = tutor_protect::scan::Scope::Between(&review.tips.base, &review.candidate);
     match &by {
         By::Human { .. } => tutor_protect::scan::guard_commit_as(dir, dir, &scan_scope).map(|_| ()),
@@ -227,7 +223,7 @@ pub fn open_as(
     }
     .map_err(fail)?;
     let who = match &by {
-        By::Human { .. } => actor(root),
+        By::Human { .. } => actor(&at.board),
         By::Delegation { id, granted_by, .. } => {
             format!("{AUTONOMY_ACTOR} — delegação #{id} de {granted_by}")
         }
@@ -236,7 +232,7 @@ pub fn open_as(
     let mut notes = vec![];
     if !push.exists {
         if let Err(e) = store(db).and_then(|mut s| {
-            s.remote_branch_created(root, &push.url, &push.branch, &who, now_ms())
+            s.remote_branch_created(&at.board, &push.url, &push.branch, &who, now_ms())
                 .map_err(|e| e.message)
         }) {
             // not remembered: a later push to it is refused (safe), and the human is told
@@ -244,7 +240,9 @@ pub fn open_as(
         }
     }
     let delegation = match &by {
-        By::Delegation { id, .. } => store(db)?.delegation(root, *id).map_err(|e| e.message)?,
+        By::Delegation { id, .. } => store(db)?
+            .delegation(&at.board, *id)
+            .map_err(|e| e.message)?,
         By::Human { .. } => None,
     };
     let body = au::pr_body(&au::BodyInput {
@@ -255,7 +253,7 @@ pub fn open_as(
         delegation: delegation.as_ref(),
         opened_by: &who,
     });
-    let redactor = tutor_agent::redact::Redactor::for_root(dir);
+    let redactor = at.redactor();
     let created = gh::create_pr_with(
         gh_program,
         dir,
@@ -286,7 +284,8 @@ pub fn open_as(
         delegation: delegation.as_ref().map(|d| d.id),
         at: now_ms(),
     };
-    if let Err(e) = store(db).and_then(|mut s| s.pr_record(root, &rec).map_err(|e| e.message)) {
+    if let Err(e) = store(db).and_then(|mut s| s.pr_record(&at.board, &rec).map_err(|e| e.message))
+    {
         notes.push(format!("the Project did not record it ({e})"));
     }
     let mut reason = format!("#{} {}", created.number, created.url);
@@ -296,7 +295,7 @@ pub fn open_as(
     }
     let _ = audit_as(
         db,
-        root,
+        at,
         &by,
         key,
         "review.pr",

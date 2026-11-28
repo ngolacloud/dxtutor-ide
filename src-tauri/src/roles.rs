@@ -40,6 +40,32 @@ pub fn people(root: &Path) -> Vec<Person> {
         .unwrap_or_default()
 }
 
+/// Asks `allowed` of every `team.json` in force for an issue (H2): the workspace's (`root`) and that of
+/// the project the issue is in (`board`, the same folder or one inside it). All that define people must
+/// allow it, so a project's file never loosens the workspace's; none defining people asks once, of `None`.
+pub fn each_team(
+    root: &Path,
+    board: &Path,
+    allowed: impl Fn(Option<&[Person]>) -> Result<(), String>,
+) -> Result<(), String> {
+    let mut asked = false;
+    for dir in [root, board]
+        .into_iter()
+        .take(if root == board { 1 } else { 2 })
+    {
+        let team = people(dir);
+        if !team.is_empty() {
+            asked = true;
+            allowed(Some(&team))?;
+        }
+    }
+    if asked {
+        Ok(())
+    } else {
+        allowed(None)
+    }
+}
+
 fn git_config(root: &Path, key: &str) -> Option<String> {
     std::process::Command::new("git")
         .args(["config", key])

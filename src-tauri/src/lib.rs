@@ -40,6 +40,7 @@ mod llm_policy;
 mod lsp;
 pub mod missions;
 pub mod pair;
+mod place;
 pub mod ports;
 pub mod problems;
 mod procs;

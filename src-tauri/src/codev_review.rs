@@ -40,6 +40,7 @@ use tutor_board::project::{Check, GateData, ProjectStore};
 use tutor_eval::gitwork::{codev as wt, integrate as gi};
 
 use crate::board::{actor, ide_audit_entry, now_ms, IdeAudit};
+use crate::place::Place;
 
 /// How long one mandatory check may run.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(30 * 60);
@@ -90,7 +91,7 @@ impl By {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn audit_as(
     db: &Path,
-    root: &str,
+    at: &Place,
     by: &By,
     key: &str,
     action: &str,
@@ -99,9 +100,9 @@ pub(crate) fn audit_as(
     outcome: &str,
     reason: Option<String>,
 ) -> Result<i64, String> {
-    let redactor = tutor_agent::redact::Redactor::for_root(Path::new(root));
+    let redactor = at.redactor();
     let (who, decided_at) = match by {
-        By::Human { decided_at } => (actor(root), *decided_at),
+        By::Human { decided_at } => (actor(&at.board), *decided_at),
         By::Delegation { .. } => (AUTONOMY_ACTOR.to_string(), None),
     };
     let mut e = ide_audit_entry(
@@ -127,7 +128,7 @@ pub(crate) fn audit_as(
         e.decided_by = Some(format!("delegation:{id}:{granted_by}"));
     }
     let id = store(db)?
-        .record_audit_id(root, &e)
+        .record_audit_id(&at.board, &e)
         .map_err(|e| e.message)?;
     if let By::Delegation { audit, .. } = by {
         audit.lock().unwrap_or_else(|e| e.into_inner()).push(id);
@@ -142,18 +143,18 @@ fn running() -> &'static Mutex<HashMap<String, Arc<AtomicBool>>> {
     R.get_or_init(Mutex::default)
 }
 
-fn job_key(root: &str, key: &str) -> String {
-    format!("{root}\n{key}")
+fn job_key(at: &Place, key: &str) -> String {
+    format!("{}\n{key}", at.board)
 }
 
 /// A review of this issue runs in this app now.
-pub fn is_running(root: &str, key: &str) -> bool {
-    running().lock().unwrap().contains_key(&job_key(root, key))
+pub fn is_running(at: &Place, key: &str) -> bool {
+    running().lock().unwrap().contains_key(&job_key(at, key))
 }
 
 /// Asks the running review of the issue to stop (a check is killed, the reviewer stops).
-pub fn cancel(root: &str, key: &str) -> bool {
-    match running().lock().unwrap().get(&job_key(root, key)) {
+pub fn cancel(at: &Place, key: &str) -> bool {
+    match running().lock().unwrap().get(&job_key(at, key)) {
         Some(f) => {
             f.store(true, Ordering::SeqCst);
             true
@@ -229,29 +230,23 @@ pub(crate) fn board_tips(t: &gi::Tips) -> Tips {
     }
 }
 
-pub(crate) fn facts(db: &Path, root: &str, key: &str) -> Result<Facts, String> {
+pub(crate) fn facts(db: &Path, at: &Place, key: &str) -> Result<Facts, String> {
     let st = store(db)?;
-    let data = st.gate_facts(root, key).map_err(|e| e.message)?;
-    let review = st.review_latest(root, key).map_err(|e| e.message)?;
+    let data = st.gate_facts(&at.board, key).map_err(|e| e.message)?;
+    let review = st.review_latest(&at.board, key).map_err(|e| e.message)?;
     let branch = data
         .branch
         .clone()
         .or_else(|| review.as_ref().map(|r| r.tips.branch.clone()));
     let tips = match branch {
-        Some(b) => gi::tips(Path::new(root), &b),
+        Some(b) => gi::tips(at.dir(), &b),
         None => Err(format!(
             "{key} has no branch yet: start it with Co-Dev, or create its branch"
         )),
     };
     let candidate_ok = review.as_ref().is_some_and(|r| {
         !r.candidate.is_empty()
-            && gi::verify(
-                Path::new(root),
-                &r.candidate,
-                &r.tree,
-                &r.tips.base,
-                &r.tips.head,
-            )
+            && gi::verify(at.dir(), &r.candidate, &r.tree, &r.tips.base, &r.tips.head)
     });
     Ok(Facts {
         data,
@@ -285,7 +280,7 @@ fn pairs(checks: &[Check]) -> Vec<(String, String)> {
 /// Why «Request review» cannot run now, or the exact text of what it runs.
 fn request_plan(
     ibase: &Path,
-    root: &str,
+    at: &Place,
     key: &str,
     f: &Facts,
     ahead: u32,
@@ -307,7 +302,14 @@ fn request_plan(
             t.branch, t.target
         ));
     }
-    gi::request_command(Path::new(root), ibase, key, t, &pairs(&f.data.checks))
+    gi::request_command(
+        at.dir(),
+        ibase,
+        &at.git_name(key),
+        t,
+        &pairs(&f.data.checks),
+        &at.project(),
+    )
 }
 
 /// What a Co-Dev worktree of the issue leaves after the integration (the line the approval shows,
@@ -332,13 +334,13 @@ fn worktree_removal(
 
 fn integrate_plan(
     wbase: &Path,
-    root: &str,
+    at: &Place,
     key: &str,
     r: &Review,
     session: &Option<String>,
 ) -> String {
-    let mut s = gi::integrate_command(Path::new(root), &r.candidate);
-    if let Some(rm) = worktree_removal(wbase, root, key, &r.tips.branch, session) {
+    let mut s = gi::integrate_command(at.dir(), &r.candidate);
+    if let Some(rm) = worktree_removal(wbase, &at.root, key, &r.tips.branch, session) {
         s.push('\n');
         s.push_str(&rm.command);
         s.push_str("   # the issue's Co-Dev worktree, only if it has no uncommitted changes");
@@ -351,34 +353,37 @@ pub fn state(
     db: &Path,
     ibase: &Path,
     wbase: &Path,
-    root: &str,
+    at: &Place,
     key: &str,
 ) -> Result<ReviewState, String> {
-    let f = facts(db, root, key)?;
-    let run = is_running(root, key);
+    let f = facts(db, at, key)?;
+    let run = is_running(at, key);
     let gate = gate_of(&f, run);
     let ahead = f
         .tips
         .as_ref()
         .ok()
-        .and_then(|t| gi::ahead(Path::new(root), t).ok())
+        .and_then(|t| gi::ahead(at.dir(), t).ok())
         .unwrap_or(0);
     let (request, request_blocked) = if run {
         (None, Some("a review of this issue is running".to_string()))
     } else {
-        match request_plan(ibase, root, key, &f, ahead) {
+        match request_plan(ibase, at, key, &f, ahead) {
             Ok(c) => (Some(c), None),
             Err(e) => (None, Some(e)),
         }
     };
-    let session = session_of(root, key);
+    let session = session_of(&at.board, key);
     let integrate = match (&f.review, gate.ok) {
-        (Some(r), true) => Some(integrate_plan(wbase, root, key, r, &session)),
+        (Some(r), true) => Some(integrate_plan(wbase, at, key, r, &session)),
         _ => None,
     };
-    let uncommitted = wt::find(Path::new(root), wbase, key)
+    // the issue's worktree: one on another branch is another project's, of the same key
+    let branch = f.tips.as_ref().ok().map(|t| t.branch.clone());
+    let uncommitted = wt::find(at.dir(), wbase, key)
         .ok()
         .flatten()
+        .filter(|w| branch.is_none() || w.branch == branch)
         .map(|w| w.dirty)
         .unwrap_or_default();
     Ok(ReviewState {
@@ -418,7 +423,7 @@ pub struct Started {
 pub struct Job {
     db: PathBuf,
     ibase: PathBuf,
-    root: String,
+    at: Place,
     review: Review,
     dir: PathBuf,
     cancel: Arc<AtomicBool>,
@@ -446,7 +451,7 @@ impl Drop for Job {
 pub fn request(
     db: &Path,
     ibase: &Path,
-    root: &str,
+    at: &Place,
     key: &str,
     command: &str,
     decided_at: Option<i64>,
@@ -457,7 +462,7 @@ pub fn request(
     request_as(
         db,
         ibase,
-        root,
+        at,
         key,
         command,
         By::human(decided_at),
@@ -473,7 +478,7 @@ pub fn request(
 pub fn request_as(
     db: &Path,
     ibase: &Path,
-    root: &str,
+    at: &Place,
     key: &str,
     command: &str,
     by: By,
@@ -482,13 +487,13 @@ pub fn request_as(
     env: Option<HashMap<String, String>>,
 ) -> Result<Started, String> {
     let _serial = serial().lock().unwrap_or_else(|e| e.into_inner());
-    if is_running(root, key) {
+    if is_running(at, key) {
         return Err("a review of this issue is already running".into());
     }
-    let f = facts(db, root, key)?;
+    let f = facts(db, at, key)?;
     let tips = f.tips.clone()?;
-    let ahead = gi::ahead(Path::new(root), &tips)?;
-    let plan = request_plan(ibase, root, key, &f, ahead)?;
+    let ahead = gi::ahead(at.dir(), &tips)?;
+    let plan = request_plan(ibase, at, key, &f, ahead)?;
     if plan != command.trim() {
         // nothing runs, so nothing to record: the human approves the new plan instead
         return Err(format!(
@@ -498,7 +503,7 @@ pub fn request_as(
     let scope = format!("review {key} · {} onto {}", tips.branch, tips.target);
     audit_as(
         db,
-        root,
+        at,
         &by,
         key,
         "review.request",
@@ -534,16 +539,16 @@ pub fn request_as(
         tokens_out: 0,
         state: "checking".into(),
         error: None,
-        actor: actor(root),
+        actor: actor(&at.board),
         created: now,
         updated: now,
     };
-    let prepared = gi::prepare(Path::new(root), ibase, key, &tips, &message);
+    let prepared = gi::prepare(at.dir(), ibase, &at.git_name(key), &tips, &message);
     let c = match prepared {
         Err(e) => {
             let _ = audit_as(
                 db,
-                root,
+                at,
                 &by,
                 key,
                 "review.request",
@@ -557,14 +562,14 @@ pub fn request_as(
         Ok(gi::Prepared::Conflict(files)) => {
             review.state = "conflict".into();
             review.conflicts = files.clone();
-            let saved =
-                store(db).and_then(|mut s| s.review_insert(root, &review).map_err(|e| e.message));
+            let saved = store(db)
+                .and_then(|mut s| s.review_insert(&at.board, &review).map_err(|e| e.message));
             let id = match saved {
                 Ok(id) => id,
                 Err(e) => {
                     let _ = audit_as(
                         db,
-                        root,
+                        at,
                         &by,
                         key,
                         "review.request",
@@ -578,7 +583,7 @@ pub fn request_as(
             };
             let _ = audit_as(
                 db,
-                root,
+                at,
                 &by,
                 key,
                 "review.request",
@@ -598,16 +603,17 @@ pub fn request_as(
     running()
         .lock()
         .unwrap()
-        .insert(job_key(root, key), cancel.clone());
-    let id = match store(db).and_then(|mut s| s.review_insert(root, &review).map_err(|e| e.message))
+        .insert(job_key(at, key), cancel.clone());
+    let id = match store(db)
+        .and_then(|mut s| s.review_insert(&at.board, &review).map_err(|e| e.message))
     {
         Ok(id) => id,
         Err(e) => {
-            running().lock().unwrap().remove(&job_key(root, key));
-            let _ = gi::discard(Path::new(root), ibase, key);
+            running().lock().unwrap().remove(&job_key(at, key));
+            let _ = gi::discard(at.dir(), ibase, &at.git_name(key));
             let _ = audit_as(
                 db,
-                root,
+                at,
                 &by,
                 key,
                 "review.request",
@@ -625,7 +631,7 @@ pub fn request_as(
         job: Some(Job {
             db: db.to_path_buf(),
             ibase: ibase.to_path_buf(),
-            root: root.to_string(),
+            at: at.clone(),
             review,
             dir: PathBuf::from(&c.dir),
             cancel,
@@ -657,25 +663,27 @@ impl Job {
         running()
             .lock()
             .unwrap()
-            .remove(&job_key(&self.root, &self.review.key));
+            .remove(&job_key(&self.at, &self.review.key));
     }
 
     fn save(&mut self) {
         if let Ok(mut st) = store(&self.db) {
-            let _ = st.review_update(&self.root, &self.review, now_ms());
+            let _ = st.review_update(&self.at.board, &self.review, now_ms());
         }
     }
 
     fn emit(&self, emit: &Emit, v: Value) {
         let mut v = v;
-        v["root"] = json!(self.root);
+        v["root"] = json!(self.at.root);
+        v["project"] = json!(self.at.project());
         v["key"] = json!(self.review.key);
         v["review"] = json!(self.review.id);
         emit(v);
     }
 
-    /// Runs one mandatory check in the candidate's worktree.
+    /// Runs one mandatory check in the candidate's worktree (in the issue's project of it).
     fn run_check(&self, c: &Check) -> CheckRun {
+        let dir = self.at.checks_dir(&self.dir);
         let mut cmd = tutor_agent::tools::shell(c.command.trim());
         if let Some(env) = &self.env {
             cmd.env_clear().envs(env.iter());
@@ -689,11 +697,11 @@ impl Job {
             cmd.env_remove(v);
         }
         let ctx = ToolCtx {
-            root: self.dir.clone(),
+            root: dir.clone(),
             cancel: self.cancel.clone(),
         };
         let t0 = Instant::now();
-        let o = tutor_agent::tools::run_process(cmd, &self.dir, CHECK_TIMEOUT, &ctx);
+        let o = tutor_agent::tools::run_process(cmd, &dir, CHECK_TIMEOUT, &ctx);
         let mut text = o.stdout.trim_end().to_string();
         if !o.stderr.trim().is_empty() {
             if !text.is_empty() {
@@ -701,7 +709,7 @@ impl Job {
             }
             text.push_str(o.stderr.trim_end());
         }
-        let redactor = tutor_agent::redact::Redactor::for_root(Path::new(&self.root));
+        let redactor = self.at.redactor();
         CheckRun {
             name: c.name.clone(),
             command: c.command.clone(),
@@ -720,7 +728,7 @@ impl Job {
     /// The architect's rules (the project's `.dxtutor/architecture.toml`) on every file the candidate
     /// changes, as the candidate has it; what no accepted ADR excuses.
     fn arch_rules(&self) -> Result<(bool, Vec<ArchFinding>), String> {
-        let root = Path::new(&self.root);
+        let root = self.at.dir();
         let Some(rules) = tutor_agent::conformance::Rules::load(root)? else {
             return Ok((false, vec![]));
         };
@@ -747,14 +755,18 @@ impl Job {
 
     fn finish(&mut self, emit: &Emit, outcome: &str, reason: Option<String>) {
         self.save();
-        let _ = gi::discard(Path::new(&self.root), &self.ibase, &self.review.key);
+        let _ = gi::discard(
+            self.at.dir(),
+            &self.ibase,
+            &self.at.git_name(&self.review.key),
+        );
         let scope = format!(
             "review {} · {} onto {}",
             self.review.key, self.review.tips.branch, self.review.tips.target
         );
         let _ = audit_as(
             &self.db,
-            &self.root,
+            &self.at,
             &self.by,
             &self.review.key,
             "review.request",
@@ -803,7 +815,7 @@ impl Job {
         }
         // the secret scan of what the candidate brings: shown now, enforced when it is integrated
         self.review.scan = tutor_protect::scan::scan(
-            Path::new(&self.root),
+            self.at.dir(),
             &tutor_protect::scan::Scope::Between(&self.review.tips.base, &self.review.candidate),
         )
         .ok()
@@ -833,21 +845,22 @@ impl Job {
         };
         let outcome = made.and_then(|(provider, model)| {
             self.review.reviewer = Some(model.clone());
-            let brief = brief(&self.review, &self.title, &self.dod, &self.root)?;
+            let brief = brief(&self.review, &self.title, &self.dod, &self.at)?;
             let em = emit.clone();
-            let (root, key, id) = (self.root.clone(), self.review.key.clone(), self.review.id);
+            let (at, key, id) = (self.at.clone(), self.review.key.clone(), self.review.id);
             run_reviewer(
                 provider,
                 &model,
                 self.lang,
                 &self.dir,
-                &self.root,
+                &self.at.root,
                 &self.review,
                 &brief,
                 self.cancel.clone(),
                 &move |step| {
                     let mut v = step;
-                    v["root"] = json!(root);
+                    v["root"] = json!(at.root);
+                    v["project"] = json!(at.project());
                     v["key"] = json!(key);
                     v["review"] = json!(id);
                     em(v)
@@ -891,7 +904,7 @@ once with every criterion; if it reports problems, fix them and call it again; t
 
 /// The reviewer's first message: the issue, the criteria, the DoD, the checks and the diff — never
 /// the whole repository.
-fn brief(r: &Review, title: &str, dod: &[String], root: &str) -> Result<String, String> {
+fn brief(r: &Review, title: &str, dod: &[String], at: &Place) -> Result<String, String> {
     let mut s = format!(
         "Issue {}: {title}\n\nAcceptance criteria (answer each by its number):\n",
         r.key
@@ -904,6 +917,13 @@ fn brief(r: &Review, title: &str, dod: &[String], root: &str) -> Result<String, 
         for d in dod {
             s.push_str(&format!("- {d}\n"));
         }
+    }
+    let project = at.project();
+    if !project.is_empty() {
+        s.push_str(&format!(
+            "\nThe issue is of the project `{project}/` of this workspace: its checks ran in that folder; \
+             the paths, here and in your evidence, are from the top of the workspace.\n"
+        ));
     }
     s.push_str("\nMandatory checks, run on this exact tree:\n");
     for c in &r.checks {
@@ -928,13 +948,13 @@ fn brief(r: &Review, title: &str, dod: &[String], root: &str) -> Result<String, 
                 .join("\n")
         ));
     }
-    let files = gi::changed(Path::new(root), &r.tips.base, &r.candidate)?;
+    let files = gi::changed(at.dir(), &r.tips.base, &r.candidate)?;
     s.push_str(&format!(
         "\nFiles the change touches ({}): {}\n",
         files.len(),
         files.join(", ")
     ));
-    let (diff, cut) = gi::diff(Path::new(root), &r.tips.base, &r.candidate, DIFF_MAX_CHARS)?;
+    let (diff, cut) = gi::diff(at.dir(), &r.tips.base, &r.candidate, DIFF_MAX_CHARS)?;
     s.push_str(&format!(
         "\nThe diff of {} against {}{}:\n```diff\n{diff}\n```\n",
         r.tips.branch,
@@ -1238,12 +1258,12 @@ pub(crate) fn gate_text(g: &Gate) -> String {
 pub fn integrate(
     db: &Path,
     wbase: &Path,
-    root: &str,
+    at: &Place,
     key: &str,
     command: &str,
     decided_at: Option<i64>,
 ) -> Result<Integrated, String> {
-    integrate_as(db, wbase, root, key, command, By::human(decided_at))
+    integrate_as(db, wbase, at, key, command, By::human(decided_at))
 }
 
 /// [`integrate`] as `by` decided it. A delegation (phase 5) goes the same way — the gate asked
@@ -1253,21 +1273,21 @@ pub fn integrate(
 pub fn integrate_as(
     db: &Path,
     wbase: &Path,
-    root: &str,
+    at: &Place,
     key: &str,
     command: &str,
     by: By,
 ) -> Result<Integrated, String> {
     let _serial = serial().lock().unwrap_or_else(|e| e.into_inner());
-    let f = facts(db, root, key)?;
-    let gate = gate_of(&f, is_running(root, key));
+    let f = facts(db, at, key)?;
+    let gate = gate_of(&f, is_running(at, key));
     let review = match (&f.review, gate.ok) {
         (Some(r), true) => r.clone(),
         _ => return Err(format!("the gate does not hold: {}", gate_text(&gate))),
     };
     let tips = f.tips.clone()?;
-    let session = session_of(root, key);
-    let plan = integrate_plan(wbase, root, key, &review, &session);
+    let session = session_of(&at.board, key);
+    let plan = integrate_plan(wbase, at, key, &review, &session);
     if plan != command.trim() {
         return Err(format!(
             "the integration changed since the approval: it is now\n{plan}"
@@ -1279,7 +1299,7 @@ pub fn integrate_as(
     );
     audit_as(
         db,
-        root,
+        at,
         &by,
         key,
         "review.integrate",
@@ -1292,7 +1312,7 @@ pub fn integrate_as(
     let fail = |e: String| {
         let _ = audit_as(
             db,
-            root,
+            at,
             &by,
             key,
             "review.integrate",
@@ -1303,7 +1323,7 @@ pub fn integrate_as(
         );
         e
     };
-    let dir = Path::new(root);
+    let dir = at.dir();
     let snap =
         tutor_eval::gitwork::undo_snapshot(dir, &format!("integrate {key} into {}", tips.target))
             .map_err(|e| fail(format!("no undo snapshot, nothing done: {e}")))?;
@@ -1319,10 +1339,10 @@ pub fn integrate_as(
         branch: review.tips.branch.clone(),
         head: review.tips.head.clone(),
     };
-    let commit = gi::integrate(dir, key, &gtips, &review.candidate).map_err(fail)?;
+    let commit = gi::integrate(dir, &at.git_name(key), &gtips, &review.candidate).map_err(fail)?;
     let _ = audit_as(
         db,
-        root,
+        at,
         &by,
         key,
         "review.integrate",
@@ -1332,13 +1352,21 @@ pub fn integrate_as(
         None,
     );
     let who = match &by {
-        By::Human { .. } => actor(root),
+        By::Human { .. } => actor(&at.board),
         By::Delegation { id, granted_by, .. } => {
             format!("{AUTONOMY_ACTOR} — delegação #{id} de {granted_by}")
         }
     };
     let state = store(db)?
-        .record_integration(root, &who, now_ms(), key, review.id, &commit, &tips.target)
+        .record_integration(
+            &at.board,
+            &who,
+            now_ms(),
+            key,
+            review.id,
+            &commit,
+            &tips.target,
+        )
         .map_err(|e| {
             format!(
                 "integrated as {commit}, but the Project did not record it: {}",
@@ -1349,11 +1377,11 @@ pub fn integrate_as(
     let (mut removed, mut kept) = (false, vec![]);
     if session.is_none() {
         // the reviewed branch's, as in the approved command (another one is the gate's `stale_branch`)
-        if let Some(rm) = worktree_removal(wbase, root, key, &review.tips.branch, &session) {
+        if let Some(rm) = worktree_removal(wbase, &at.root, key, &review.tips.branch, &session) {
             let wscope = format!("worktree of {key}");
             if audit_as(
                 db,
-                root,
+                at,
                 &by,
                 key,
                 "worktree.remove",
@@ -1378,7 +1406,7 @@ pub fn integrate_as(
                 };
                 let _ = audit_as(
                     db,
-                    root,
+                    at,
                     &by,
                     key,
                     "worktree.remove",

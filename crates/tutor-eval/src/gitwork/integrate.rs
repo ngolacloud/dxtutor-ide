@@ -126,16 +126,21 @@ fn project_dir(root: &Path, top: &Path) -> PathBuf {
 
 /// What a review request runs, for the approval dialog and the audit log. The same tips, folder
 /// and checks give the same text (the request runs only if it is still the approved one).
-/// `checks`: `(name, command)`, in order.
+/// `checks`: `(name, command)`, in order; they run in the folder `sub` of the project folder (`""`:
+/// the project folder itself).
 pub fn request_command(
     root: &Path,
     base: &Path,
     key: &str,
     t: &Tips,
     checks: &[(String, String)],
+    sub: &str,
 ) -> Result<String, String> {
     let top = location(root, base, key)?;
-    let dir = project_dir(root, &top);
+    let dir = match sub {
+        "" => project_dir(root, &top),
+        sub => project_dir(root, &top).join(sub),
+    };
     let r = q(&root.display().to_string());
     let mut lines = vec![
         format!(

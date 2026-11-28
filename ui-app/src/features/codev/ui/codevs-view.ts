@@ -35,8 +35,11 @@ export interface CodevsViewOptions {
   /** Uma lista para escolher (a paleta): os ficheiros de uma worktree. */
   pick?(placeholder: string, items: Array<{ label: string; detail: string; run(): void }>): void;
   /** Fase 4: abre o painel «Rever e integrar» da issue (só na app desktop). */
-  integrate?(key: string): void;
+  integrate?(key: string, project?: string): void;
 }
+
+/** `issue|projecto` (H2; só a issue quando é da raiz): o `data-on` do «⇥». */
+const issueOn = (key: string, project?: string): string => (project ? `${key}|${project}` : key);
 
 /** O estado de um cartão: a decisão à espera primeiro, depois o que o mapa diz da sessão. */
 function status(s: SlotInfo, m: AgentSession | undefined): "decision" | "running" | "done" | "failed" {
@@ -66,8 +69,7 @@ export function makeCodevsView(sessions: CodevSessions, map: AgentMapStore, opts
     const extra = wt && s.issue
       ? btn("cdv-a", "codevs-files", s.issue, t("files"), "☰") +
         btn("cdv-a", "codevs-commit", s.issue, t("commit", { branch: wt.branch ?? "?" }), "✓") +
-        // the panel only knows the issues of the workspace's own Project: never the same key of a project of it
-        (opts.integrate && !s.project ? btn("cdv-a", "codevs-integrate", s.issue, t("integrate", { key: s.issue }), "⇥") : "")
+        (opts.integrate ? btn("cdv-a", "codevs-integrate", issueOn(s.issue, s.project), t("integrate", { key: issueLabel(s.issue, s.project) }), "⇥") : "")
       : "";
     return `<span class="cdv-card st-${st}${s.selected ? " sel" : ""}${wt ? " in-wt" : ""}"><button class="cdv-pick" data-action="codevs-pick" data-on="${s.id}" title="${esc(title)}">${dot}<span class="cdv-l notr">${esc(label)}</span>${where}<span class="cdv-m">${esc(t(st))}${meta ? ` · ${esc(meta)}` : ""}${claimed.length ? ` · ${esc(t("claimsShort", { n: claimed.length }))}` : ""}</span></button>${extra}<button class="cdv-x" data-action="codevs-close" data-on="${s.id}" title="${esc(t("close"))}" aria-label="${esc(t("close"))}">✕</button></span>`;
   }
@@ -76,7 +78,7 @@ export function makeCodevsView(sessions: CodevSessions, map: AgentMapStore, opts
     const state = w.prunable ? t("gone") : w.dirty.length ? t("kept", { n: w.dirty.length }) : t("leftover");
     const files = !w.prunable && w.changed.length ? btn("cdv-a", "codevs-files", w.key, t("files"), "☰") : "";
     const clean = wts && wts.cleanable(w) ? btn("cdv-x", "codevs-cleanup", w.key, t("cleanup"), "⌫") : "";
-    const integrate = opts.integrate && !w.project && !w.prunable && w.branch ? btn("cdv-a", "codevs-integrate", w.key, t("integrate", { key: w.key }), "⇥") : "";
+    const integrate = opts.integrate && !w.prunable && w.branch ? btn("cdv-a", "codevs-integrate", issueOn(w.key, w.project), t("integrate", { key: issueLabel(w.key, w.project) }), "⇥") : "";
     return `<span class="cdv-card st-kept" title="${esc(t("keptTitle", { key: w.key, path: w.path }))}"><span class="cdv-pick"><span class="cc-dot done"></span><span class="cdv-l notr">${esc(issueLabel(w.key, w.project))}</span><span class="cdv-wt notr">${esc(branchLabel(w))}</span><span class="cdv-m">${esc(state)}</span></span>${files}${integrate}${clean}</span>`;
   }
 
@@ -140,7 +142,7 @@ export function makeCodevsView(sessions: CodevSessions, map: AgentMapStore, opts
     "codevs-files": { on: "click", run: (e) => { void wts?.refresh().then(() => files(e.on)); } },
     "codevs-commit": { on: "click", run: (e) => void wts?.commit(e.on) },
     "codevs-cleanup": { on: "click", run: (e) => void wts?.cleanup(e.on) },
-    "codevs-integrate": { on: "click", run: (e) => opts.integrate?.(e.on) },
+    "codevs-integrate": { on: "click", run: (e) => opts.integrate?.(...(e.on.split("|", 2) as [string, string?])) },
   };
 
   return { render, actions: (): ActionTable => actions };

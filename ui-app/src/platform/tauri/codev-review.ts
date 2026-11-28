@@ -5,8 +5,11 @@
 
 import { invoke, listen } from "./core";
 
+/** H2: o projecto do workspace em que a issue está; sem ele (a raiz), não vai no pedido. */
+const at = (project?: string): { project?: string } => (project ? { project } : {});
+
 /** A porta da issue agora, a revisão mais recente e o que cada botão correria (só leitura). */
-export const reviewState = (root: string, key: string): Promise<unknown> => invoke<unknown>("codev_review_state", { root, key });
+export const reviewState = (root: string, key: string, project?: string): Promise<unknown> => invoke<unknown>("codev_review_state", { root, key, ...at(project) });
 
 /** «Request review» com o comando aprovado; devolve o id da revisão (o resto chega por evento). */
 export const reviewRequest = (
@@ -15,14 +18,15 @@ export const reviewRequest = (
   command: string,
   decidedAt: number,
   reviewer: { provider?: string; model?: string; language?: string },
-): Promise<number> => invoke<number>("codev_review_request", { root, key, command, decidedAt, ...reviewer });
+  project?: string,
+): Promise<number> => invoke<number>("codev_review_request", { root, key, command, decidedAt, ...reviewer, ...at(project) });
 
 /** Pára a revisão a correr da issue. */
-export const reviewCancel = (root: string, key: string): Promise<boolean> => invoke<boolean>("codev_review_cancel", { root, key });
+export const reviewCancel = (root: string, key: string, project?: string): Promise<boolean> => invoke<boolean>("codev_review_cancel", { root, key, ...at(project) });
 
 /** «Integrate» com o comando aprovado (o Rust pergunta a porta outra vez). */
-export const reviewIntegrate = (root: string, key: string, command: string, decidedAt: number): Promise<unknown> =>
-  invoke<unknown>("codev_review_integrate", { root, key, command, decidedAt });
+export const reviewIntegrate = (root: string, key: string, command: string, decidedAt: number, project?: string): Promise<unknown> =>
+  invoke<unknown>("codev_review_integrate", { root, key, command, decidedAt, ...at(project) });
 
 /** Os passos de uma revisão a correr (`codev-review://event`). */
 export const onReviewEvent = (f: (payload: unknown) => void): Promise<() => void> => listen("codev-review://event", f);

@@ -2509,10 +2509,13 @@ fn settle_flow(s: &Session, emit: &dyn Fn(AgentEvent)) {
             });
         }
         // Multi Co-Dev, phase 5: with `review` delegated, the backend requests the review of the
-        // issue now in Review (nothing happens without a delegation). Only an issue of the workspace's own
-        // Project: the panel and its delegations do not know the ones of its projects yet (H2)
-        if held.is_none() && s.change_log.is_some() && s.board_root == s.project_root {
-            crate::codev_autonomy::session_finished(&root, k);
+        // issue now in Review (nothing happens without a delegation)
+        if held.is_none() && s.change_log.is_some() {
+            let at = crate::place::Place {
+                root: s.project_root.display().to_string(),
+                board: root.clone(),
+            };
+            crate::codev_autonomy::session_finished(&at, k);
         }
     }
     let suggestions = std::mem::take(&mut *s.flow.suggestions.lock().unwrap());

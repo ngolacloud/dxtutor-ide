@@ -67,7 +67,10 @@ function reviewerBody(t: T, s: ReviewState): string {
 }
 
 export interface PanelModel {
+  /** a referência da issue (`domain/issue-ref.ts`): o `data-on` dos botões */
   key: string;
+  /** o que a pessoa lê, quando não é a chave (`DX-1 (apps/web)`) */
+  label?: string;
   state: ReviewState | null;
   error: string | null;
   stage: string | null;
@@ -80,7 +83,7 @@ export interface PanelModel {
 /** O markup do painel (puro sobre o modelo). */
 export function renderPanel(t: T, m: PanelModel): string {
   const s = m.state;
-  const head = `<div class="ig-head"><h2>${esc(t("title", { key: m.key }))}</h2>${s?.title ? `<span class="ig-name">${esc(s.title)}</span>` : ""}<span class="ig-sp"></span>${btn("refresh", m.key, "⟳", t("refresh"))}${btn("close", m.key, "✕", t("close"))}</div>`;
+  const head = `<div class="ig-head"><h2>${esc(t("title", { key: m.label ?? m.key }))}</h2>${s?.title ? `<span class="ig-name">${esc(s.title)}</span>` : ""}<span class="ig-sp"></span>${btn("refresh", m.key, "⟳", t("refresh"))}${btn("close", m.key, "✕", t("close"))}</div>`;
   if (!s) return `<div class="ig-box">${head}${m.error ? `<p class="ig-err">${esc(m.error)}</p>` : `<p class="ig-dim">…</p>`}</div>`;
   const running = s.running || !!m.stage;
   const tips = s.tips

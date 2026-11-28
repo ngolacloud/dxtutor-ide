@@ -41,6 +41,7 @@ use tutor_board::project::{AuditEntry, ProjectStore};
 
 use crate::board::{actor, ide_audit_entry, now_ms, IdeAudit};
 use crate::codev_review::{self as rv, By, Emit, MakeReviewer};
+use crate::place::Place;
 
 fn store(db: &Path) -> Result<ProjectStore, String> {
     ProjectStore::open(db)
@@ -83,8 +84,8 @@ fn runtime() -> Option<&'static Runtime> {
 }
 
 /// The reviews the autonomy started and that run now (a pause cancels them).
-fn autonomous() -> &'static Mutex<HashSet<(String, String)>> {
-    static A: OnceLock<Mutex<HashSet<(String, String)>>> = OnceLock::new();
+fn autonomous() -> &'static Mutex<HashSet<(Place, String)>> {
+    static A: OnceLock<Mutex<HashSet<(Place, String)>>> = OnceLock::new();
     A.get_or_init(Mutex::default)
 }
 
@@ -114,21 +115,30 @@ impl Identity {
     }
 }
 
-/// The roles of a person by the project's `team.json` (`None`: it defines no people).
-fn roles_of(root: &str, name: &str, email: &str) -> Option<Vec<String>> {
-    let people = crate::roles::people(Path::new(root));
-    (!people.is_empty()).then(|| crate::roles::roles_of(&people, email, name))
+/// May this person delegate, or act on what they delegated? Asked of every `team.json` in force for the
+/// issue: the workspace's and, for a project inside it, that project's too.
+fn may_delegate(
+    at: &Place,
+    scope: &str,
+    assignee: &str,
+    name: &str,
+    email: &str,
+) -> Result<(), String> {
+    crate::roles::each_team(at.dir(), at.board_dir(), |people| {
+        let roles = people.map(|p| crate::roles::roles_of(p, email, name));
+        crate::roles::delegation_check(roles.as_deref(), scope, assignee, &[name, email])
+    })
 }
 
 fn audit_row(
-    root: &str,
+    at: &Place,
     who: &str,
     action: &str,
     command: &str,
     scope: &str,
     key: Option<&str>,
 ) -> Result<AuditEntry, String> {
-    let redactor = tutor_agent::redact::Redactor::for_root(Path::new(root));
+    let redactor = at.redactor();
     let mut e = ide_audit_entry(
         &IdeAudit {
             feature: "codev".into(),
@@ -153,23 +163,18 @@ fn audit_row(
 
 /// Delegates `g` as the person `who` (their role is checked here: an issue's assignee, or a PO / Tech
 /// Lead by `team.json`; a sprint, a PO / Tech Lead). Audited in the same transaction.
-pub fn grant(db: &Path, root: &str, g: &Grant, who: &Identity) -> Result<Delegation, String> {
+pub fn grant(db: &Path, at: &Place, g: &Grant, who: &Identity) -> Result<Delegation, String> {
     let g = au::validate_grant(g).map_err(|e| e.message)?;
     let st = store(db)?;
     let assignee = if g.scope == "issue" {
-        st.issue_assignment(root, &g.target)
+        st.issue_assignment(&at.board, &g.target)
             .map_err(|e| e.message)?
             .ok_or_else(|| format!("a issue {} não existe", g.target))?
             .0
     } else {
         String::new()
     };
-    crate::roles::delegation_check(
-        roles_of(root, &who.name, &who.email).as_deref(),
-        &g.scope,
-        &assignee,
-        &[who.name.as_str(), who.email.as_str()],
-    )?;
+    may_delegate(at, &g.scope, &assignee, &who.name, &who.email)?;
     let command = format!(
         "delegate {} on {} {} for {} h",
         g.actions.join(", "),
@@ -179,9 +184,9 @@ pub fn grant(db: &Path, root: &str, g: &Grant, who: &Identity) -> Result<Delegat
     );
     let scope = format!("autonomy · {} {}", g.scope, g.target);
     let key = (g.scope == "issue").then_some(g.target.as_str());
-    let audit = audit_row(root, &who.name, "autonomy.grant", &command, &scope, key)?;
+    let audit = audit_row(at, &who.name, "autonomy.grant", &command, &scope, key)?;
     let mut st = st;
-    st.delegation_grant(root, &g, &who.name, &who.email, now_ms(), audit)
+    st.delegation_grant(&at.board, &g, &who.name, &who.email, now_ms(), audit)
         .map(|(d, _)| d)
         .map_err(|e| e.message)
 }
@@ -189,27 +194,27 @@ pub fn grant(db: &Path, root: &str, g: &Grant, who: &Identity) -> Result<Delegat
 /// Revokes delegation `id`. Anyone may (it only takes power back); audited in the same transaction.
 pub fn revoke(
     db: &Path,
-    root: &str,
+    at: &Place,
     id: i64,
     reason: &str,
     who: &Identity,
 ) -> Result<Delegation, String> {
     let mut st = store(db)?;
     let d = st
-        .delegation(root, id)
+        .delegation(&at.board, id)
         .map_err(|e| e.message)?
         .ok_or_else(|| format!("a delegação #{id} não existe"))?;
     let scope = format!("autonomy · {} {}", d.scope, d.target);
     let key = (d.scope == "issue").then_some(d.target.as_str());
     let audit = audit_row(
-        root,
+        at,
         &who.name,
         "autonomy.revoke",
         &format!("revoke delegation #{id}"),
         &scope,
         key,
     )?;
-    st.delegation_revoke(root, id, &who.name, reason, now_ms(), audit)
+    st.delegation_revoke(&at.board, id, &who.name, reason, now_ms(), audit)
         .map(|(d, _)| d)
         .map_err(|e| e.message)
 }
@@ -229,7 +234,7 @@ pub fn set_paused(
         "autonomy.resume"
     };
     let audit = audit_row(
-        root,
+        &Place::workspace(root),
         &who.name,
         action,
         if paused {
@@ -244,7 +249,7 @@ pub fn set_paused(
         .set_autonomy_paused(root, paused, &who.name, reason, now_ms(), audit)
         .map_err(|e| e.message)?;
     if paused {
-        let running: Vec<(String, String)> = autonomous()
+        let running: Vec<(Place, String)> = autonomous()
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .iter()
@@ -277,17 +282,17 @@ pub struct Overview {
 }
 
 /// The autonomy of issue `key` (or of the folder): the switch, the delegations, the log. Read-only.
-pub fn overview(db: &Path, root: &str, key: Option<&str>) -> Result<Overview, String> {
+pub fn overview(db: &Path, at: &Place, key: Option<&str>) -> Result<Overview, String> {
     let st = store(db)?;
     let now = now_ms();
     let (delegations, sprint) = match key {
         Some(k) => (
-            st.delegations_for(root, k).map_err(|e| e.message)?,
-            st.issue_assignment(root, k)
+            st.delegations_for(&at.board, k).map_err(|e| e.message)?,
+            st.issue_assignment(&at.board, k)
                 .map_err(|e| e.message)?
                 .and_then(|(_, s)| s),
         ),
-        None => (st.delegations(root).map_err(|e| e.message)?, None),
+        None => (st.delegations(&at.board).map_err(|e| e.message)?, None),
     };
     let mode = key.map(|_| {
         match au::mode(&delegations, now) {
@@ -300,9 +305,11 @@ pub fn overview(db: &Path, root: &str, key: Option<&str>) -> Result<Overview, St
     });
     Ok(Overview {
         switch: st.autonomy_switch().map_err(|e| e.message)?,
-        events: st.autonomy_events(root, key, 50).map_err(|e| e.message)?,
+        events: st
+            .autonomy_events(&at.board, key, 50)
+            .map_err(|e| e.message)?,
         used: st
-            .autonomy_actions_since(root, now - au::HOUR_MS)
+            .autonomy_actions_since(&at.board, now - au::HOUR_MS)
             .map_err(|e| e.message)?,
         limit: au::MAX_ACTIONS_PER_HOUR,
         delegations,
@@ -339,7 +346,7 @@ pub type Step = Option<Event>;
 
 struct Ctx<'a> {
     rt: &'a Runtime,
-    root: &'a str,
+    at: &'a Place,
     key: &'a str,
     action: &'static str,
     trigger: Trigger,
@@ -373,11 +380,11 @@ impl Ctx<'_> {
             at: now_ms(),
         };
         if let Ok(id) = store(&self.rt.db)
-            .and_then(|mut s| s.autonomy_event(self.root, &e).map_err(|e| e.message))
+            .and_then(|mut s| s.autonomy_event(&self.at.board, &e).map_err(|e| e.message))
         {
             e.id = id;
         }
-        let mut v = json!({"root": self.root, "event": e});
+        let mut v = json!({"root": self.at.root, "project": self.at.project(), "event": e});
         if let (Some(o), Some(x)) = (v.as_object_mut(), extra.as_object()) {
             for (k, val) in x {
                 o.insert(k.clone(), val.clone());
@@ -408,19 +415,20 @@ impl Ctx<'_> {
                 ),
             ));
         }
-        let assignee = match st.issue_assignment(self.root, self.key) {
+        let assignee = match st.issue_assignment(&self.at.board, self.key) {
             Ok(a) => a.map(|(a, _)| a).unwrap_or_default(),
             Err(e) => return Some(self.stop(Some(d), "error", e.message)),
         };
-        if let Err(e) = crate::roles::delegation_check(
-            roles_of(self.root, &d.granted_by, &d.granted_email).as_deref(),
+        if let Err(e) = may_delegate(
+            self.at,
             &d.scope,
             &assignee,
-            &[d.granted_by.as_str(), d.granted_email.as_str()],
+            &d.granted_by,
+            &d.granted_email,
         ) {
             return Some(self.stop(Some(d), "grantor_role", e));
         }
-        let used = match st.autonomy_actions_since(self.root, now_ms() - au::HOUR_MS) {
+        let used = match st.autonomy_actions_since(&self.at.board, now_ms() - au::HOUR_MS) {
             Ok(n) => n,
             Err(e) => return Some(self.stop(Some(d), "error", e.message)),
         };
@@ -490,22 +498,22 @@ fn gate_code(g: &Gate) -> &'static str {
 
 /// With `review` delegated: requests the review of issue `key` (the plan a human would approve) and
 /// runs it here; when every criterion is met, the integration step follows. Synchronous.
-pub fn review_now(rt: &Runtime, root: &str, key: &str, trigger: Trigger) -> Step {
+pub fn review_now(rt: &Runtime, at: &Place, key: &str, trigger: Trigger) -> Step {
     let cx = Ctx {
         rt,
-        root,
+        at,
         key,
         action: "review",
         trigger,
     };
     let st = store(&rt.db).ok()?;
     let now = now_ms();
-    let ds = st.delegations_for(root, key).ok()?;
+    let ds = st.delegations_for(&at.board, key).ok()?;
     let d = au::effective(&ds, "review", now)?.clone();
     if let Some(step) = cx.prelude(&st, &d) {
         return step;
     }
-    let state = match st.load(root, now) {
+    let state = match st.load(&at.board, now) {
         Ok(p) => p
             .issues
             .iter()
@@ -523,7 +531,7 @@ pub fn review_now(rt: &Runtime, root: &str, key: &str, trigger: Trigger) -> Step
             ),
         );
     }
-    let s = match rv::state(&rt.db, &rt.ibase, &rt.wbase, root, key) {
+    let s = match rv::state(&rt.db, &rt.ibase, &rt.wbase, at, key) {
         Ok(s) => s,
         Err(e) => return cx.stop(Some(&d), "error", e),
     };
@@ -574,7 +582,7 @@ pub fn review_now(rt: &Runtime, root: &str, key: &str, trigger: Trigger) -> Step
     let started = match rv::request_as(
         &rt.db,
         &rt.ibase,
-        root,
+        at,
         key,
         &command,
         by,
@@ -606,7 +614,7 @@ pub fn review_now(rt: &Runtime, root: &str, key: &str, trigger: Trigger) -> Step
         Value::Null,
     );
     if let Some(job) = started.job {
-        let me = (root.to_string(), key.to_string());
+        let me = (at.clone(), key.to_string());
         autonomous()
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -617,7 +625,7 @@ pub fn review_now(rt: &Runtime, root: &str, key: &str, trigger: Trigger) -> Step
             .unwrap_or_else(|e| e.into_inner())
             .remove(&me);
     }
-    let r = match store(&rt.db).and_then(|s| s.review(root, id).map_err(|e| e.message)) {
+    let r = match store(&rt.db).and_then(|s| s.review(&at.board, id).map_err(|e| e.message)) {
         Ok(Some(r)) => r,
         Ok(None) => return cx.stop(Some(&d), "error", format!("review {id} is gone")),
         Err(e) => return cx.stop(Some(&d), "error", e),
@@ -662,17 +670,17 @@ pub fn review_now(rt: &Runtime, root: &str, key: &str, trigger: Trigger) -> Step
         Value::Null,
     );
     if code == "reviewed" {
-        integrate_now(rt, root, key, Trigger::ReviewDone);
+        integrate_now(rt, at, key, Trigger::ReviewDone);
     }
     step
 }
 
 /// With `integrate` (or `pr`) delegated: integrates issue `key` by the human's path (or opens its pull
 /// request) — only if the gate holds now, for these tips. Synchronous.
-pub fn integrate_now(rt: &Runtime, root: &str, key: &str, trigger: Trigger) -> Step {
+pub fn integrate_now(rt: &Runtime, at: &Place, key: &str, trigger: Trigger) -> Step {
     let st = store(&rt.db).ok()?;
     let now = now_ms();
-    let ds = st.delegations_for(root, key).ok()?;
+    let ds = st.delegations_for(&at.board, key).ok()?;
     let (action, d) = match au::mode(&ds, now) {
         Mode::Manual => return None,
         Mode::Integrate(d) => ("integrate", d.clone()),
@@ -680,7 +688,7 @@ pub fn integrate_now(rt: &Runtime, root: &str, key: &str, trigger: Trigger) -> S
         Mode::Ambiguous => {
             let cx = Ctx {
                 rt,
-                root,
+                at,
                 key,
                 action: "integrate",
                 trigger,
@@ -694,7 +702,7 @@ pub fn integrate_now(rt: &Runtime, root: &str, key: &str, trigger: Trigger) -> S
     };
     let cx = Ctx {
         rt,
-        root,
+        at,
         key,
         action,
         trigger,
@@ -702,11 +710,11 @@ pub fn integrate_now(rt: &Runtime, root: &str, key: &str, trigger: Trigger) -> S
     if let Some(step) = cx.prelude(&st, &d) {
         return step;
     }
-    let f = match rv::facts(&rt.db, root, key) {
+    let f = match rv::facts(&rt.db, at, key) {
         Ok(f) => f,
         Err(e) => return cx.stop(Some(&d), "error", e),
     };
-    let gate = rv::gate_of(&f, rv::is_running(root, key));
+    let gate = rv::gate_of(&f, rv::is_running(at, key));
     let review = f.review.as_ref().map(|r| r.id);
     if !gate.ok {
         return cx.record(
@@ -721,7 +729,7 @@ pub fn integrate_now(rt: &Runtime, root: &str, key: &str, trigger: Trigger) -> S
     }
     let (by, sink) = by_of(&d);
     if action == "integrate" {
-        let s = match rv::state(&rt.db, &rt.ibase, &rt.wbase, root, key) {
+        let s = match rv::state(&rt.db, &rt.ibase, &rt.wbase, at, key) {
             Ok(s) => s,
             Err(e) => return cx.stop(Some(&d), "error", e),
         };
@@ -736,7 +744,7 @@ pub fn integrate_now(rt: &Runtime, root: &str, key: &str, trigger: Trigger) -> S
                 Value::Null,
             );
         };
-        return match rv::integrate_as(&rt.db, &rt.wbase, root, key, &command, by) {
+        return match rv::integrate_as(&rt.db, &rt.wbase, at, key, &command, by) {
             Ok(i) => {
                 let detail = format!("{} is at {} ({})", i.target, i.commit, i.state);
                 let extra = json!({"integrated": i});
@@ -770,7 +778,7 @@ pub fn integrate_now(rt: &Runtime, root: &str, key: &str, trigger: Trigger) -> S
             ),
         };
     }
-    let p = match crate::codev_pr::state(&rt.db, root, key, &rt.gh) {
+    let p = match crate::codev_pr::state(&rt.db, at, key, &rt.gh) {
         Ok(p) => p,
         Err(e) => return cx.stop(Some(&d), "error", e),
     };
@@ -790,7 +798,7 @@ pub fn integrate_now(rt: &Runtime, root: &str, key: &str, trigger: Trigger) -> S
             Value::Null,
         );
     };
-    match crate::codev_pr::open_as(&rt.db, root, key, &command, by, &rt.gh) {
+    match crate::codev_pr::open_as(&rt.db, at, key, &command, by, &rt.gh) {
         Ok(o) => {
             let detail = format!("#{} {}", o.number, o.url);
             let extra = json!({"pr": o});
@@ -834,56 +842,60 @@ fn spawn(f: impl FnOnce(&'static Runtime) + Send + 'static) {
 }
 
 /// The issue's Co-Dev session finished it (`finish_issue`).
-pub fn session_finished(root: &str, key: &str) {
-    let (root, key) = (root.to_string(), key.to_string());
+pub fn session_finished(at: &Place, key: &str) {
+    let (at, key) = (at.clone(), key.to_string());
     spawn(move |rt| {
-        review_now(rt, &root, &key, Trigger::SessionFinished);
+        review_now(rt, &at, &key, Trigger::SessionFinished);
     });
 }
 
 /// The decision of [`committed`]: the autonomy's last review step on the issue stopped only because
 /// there was nothing committed to review.
-pub fn waiting_for_commit(db: &Path, root: &str, key: &str) -> bool {
+pub fn waiting_for_commit(db: &Path, at: &Place, key: &str) -> bool {
     store(db)
         .ok()
-        .and_then(|s| s.last_autonomy_event(root, key, "review").ok().flatten())
+        .and_then(|s| {
+            s.last_autonomy_event(&at.board, key, "review")
+                .ok()
+                .flatten()
+        })
         .is_some_and(|e| {
             e.outcome == "stopped" && matches!(e.code.as_str(), "uncommitted" | "nothing_to_review")
         })
 }
 
 /// The human committed in the issue's Co-Dev worktree.
-pub fn committed(root: &str, key: &str) {
-    let (root, key) = (root.to_string(), key.to_string());
+pub fn committed(at: &Place, key: &str) {
+    let (at, key) = (at.clone(), key.to_string());
     spawn(move |rt| {
-        if waiting_for_commit(&rt.db, &root, &key) {
-            review_now(rt, &root, &key, Trigger::Committed);
+        if waiting_for_commit(&rt.db, &at, &key) {
+            review_now(rt, &at, &key, Trigger::Committed);
         }
     });
 }
 
 /// A review of the issue ended (a human's or the autonomy's): when every criterion was met, the
 /// integration step.
-pub fn review_done(root: &str, key: &str) {
-    let (root, key) = (root.to_string(), key.to_string());
+pub fn review_done(at: &Place, key: &str) {
+    let (at, key) = (at.clone(), key.to_string());
     spawn(move |rt| {
         let met = store(&rt.db)
             .ok()
-            .and_then(|s| s.review_latest(&root, &key).ok().flatten())
+            .and_then(|s| s.review_latest(&at.board, &key).ok().flatten())
             .is_some_and(|r| {
                 r.state == "reviewed" && r.verdict.as_ref().is_some_and(|v| v.overall == "met")
             });
         if met {
-            integrate_now(rt, &root, &key, Trigger::ReviewDone);
+            integrate_now(rt, &at, &key, Trigger::ReviewDone);
         }
     });
 }
 
 /// The human recorded the functional approval of the issue.
-pub fn functional_approved(root: &str, key: &str) {
-    let (root, key) = (root.to_string(), key.to_string());
+pub fn functional_approved(at: &Place, key: &str) {
+    let (at, key) = (at.clone(), key.to_string());
     spawn(move |rt| {
-        integrate_now(rt, &root, &key, Trigger::FunctionalApproved);
+        integrate_now(rt, &at, &key, Trigger::FunctionalApproved);
     });
 }
 

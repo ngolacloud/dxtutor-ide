@@ -105,14 +105,6 @@ fn board_of(db: &Path, root: &str, w: &WorktreeInfo) -> String {
     found().unwrap_or_else(|| root.to_string())
 }
 
-/// Is the worktree of `key` one of the workspace's own issues (not of a project of it)?
-pub fn of_the_workspace(db: &Path, base: &Path, root: &str, key: &str) -> bool {
-    match wt::find(Path::new(root), base, key) {
-        Ok(Some(w)) => Path::new(&board_of(db, root, &w)) == Path::new(root),
-        _ => false,
-    }
-}
-
 /// What starting a Co-Dev session on `key` needs (read-only).
 /// `root` is the folder that is open; `board`, the one whose Project the issue is in (H2: a project of
 /// the workspace, or `root` itself).
@@ -387,14 +379,15 @@ pub fn file(base: &Path, root: &str, key: &str, path: &str) -> Result<FilePair, 
     wt::file(Path::new(root), base, key, path)
 }
 
-/// Commits everything the worktree of `key` has on its branch (the human's «Commit»).
+/// Commits everything the worktree of `key` has on its branch (the human's «Commit»): the commit, and
+/// the folder whose Project has the issue.
 pub fn commit(
     db: &Path,
     base: &Path,
     root: &str,
     key: &str,
     message: &str,
-) -> Result<String, String> {
+) -> Result<(String, String), String> {
     let board = match wt::find(Path::new(root), base, key) {
         Ok(Some(w)) => board_of(db, root, &w),
         _ => root.to_string(),
@@ -412,7 +405,7 @@ pub fn commit(
         r.as_ref().err().map(|e| tutor_protect::scan::summary(e)),
         None,
     );
-    r
+    r.map(|sha| (sha, board))
 }
 
 /// The project's file claims, without the abandoned ones (dropped on the way).
@@ -518,7 +511,8 @@ mod tests {
         assert!(file(&base, &root, &key, "infra/terraform.tfstate").is_err());
         // a change, committed by the human on the issue's branch
         std::fs::write(Path::new(&info.dir).join("a.rs"), "fn a() { 1 }\n").unwrap();
-        let sha = commit(&db, &base, &root, &key, &format!("{key}: pay")).unwrap();
+        let (sha, board) = commit(&db, &base, &root, &key, &format!("{key}: pay")).unwrap();
+        assert_eq!(board, root);
         assert_eq!(g(Path::new(&root), &["rev-parse", "--short", &want]), sha);
         // cleaned up with the approved command; the branch stays
         let rm = wt::remove_plan(Path::new(&root), &base, &key).unwrap();
@@ -575,7 +569,6 @@ mod tests {
         // what happens to that worktree later goes to the same log; the workspace's log has them all
         let l = list(&db, &base, &root).unwrap();
         assert_eq!(l[0].project.as_deref(), Some("apps/web"));
-        assert!(!of_the_workspace(&db, &base, &root, &own));
         // a commit in it masks the workspace's secrets, in the log of the project
         std::fs::write(r.path().join(".env"), "DB_PASSWORD=hunter2-of-the-root\n").unwrap();
         std::fs::write(Path::new(&l[0].info.dir).join("w.txt"), "w\n").unwrap();
@@ -649,7 +642,6 @@ mod tests {
             plan(&db, &base, &root, &root, &root_key).unwrap().exists,
             "its own worktree"
         );
-        assert!(of_the_workspace(&db, &base, &root, &root_key));
         assert_eq!(list(&db, &base, &root).unwrap()[0].project, None);
     }
 

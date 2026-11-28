@@ -112,8 +112,22 @@ pub async fn project_apply(
     app: AppHandle,
     root: String,
     op: serde_json::Value,
+    workspace: Option<String>,
 ) -> Result<Project, ProjectError> {
     let root = root_of(&root)?;
+    // H2: the open folder, when the Project is the one of a project inside it
+    let at = match workspace
+        .as_deref()
+        .map(str::trim)
+        .filter(|w| !w.is_empty())
+    {
+        Some(w) => crate::place::Place::within(w, &root).map_err(|message| ProjectError {
+            code: "invalid".into(),
+            message,
+            overridable: false,
+        })?,
+        None => crate::place::Place::workspace(&root),
+    };
     // RF-A06: the Ready (DoR) approval and Done are the Product Owner's or the Tech Lead's
     let need_role = match op.get("op").and_then(|v| v.as_str()) {
         Some("update_issue") if op.get("ready").and_then(|v| v.as_bool()) == Some(true) => {
@@ -155,12 +169,15 @@ pub async fn project_apply(
         let dir = Path::new(&root);
         let email = git_config(dir, "user.email");
         let me = actor(&root);
-        crate::roles::functional_check(
-            crate::roles::my_roles(dir).as_deref(),
-            &i.assignee,
-            also,
-            &[me.as_str(), email.as_str()],
-        )
+        crate::roles::each_team(at.dir(), at.board_dir(), |people| {
+            let roles = people.map(|p| crate::roles::roles_of(p, &email, &me));
+            crate::roles::functional_check(
+                roles.as_deref(),
+                &i.assignee,
+                also,
+                &[me.as_str(), email.as_str()],
+            )
+        })
         .map_err(|message| ProjectError {
             code: "role".into(),
             message,
@@ -183,7 +200,7 @@ pub async fn project_apply(
     // Multi Co-Dev, phase 5: with `integrate` (or `pr`) delegated, the human's functional approval
     // lets the gate open — the autonomy asks it (nothing happens without a delegation)
     if let Some(k) = approved {
-        crate::codev_autonomy::functional_approved(&root, &k);
+        crate::codev_autonomy::functional_approved(&at, &k);
     }
     Ok(p)
 }
