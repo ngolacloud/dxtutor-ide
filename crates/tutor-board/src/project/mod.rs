@@ -1392,6 +1392,18 @@ impl ProjectStore {
         has.then(|| read_project(&self.conn, root)).transpose()
     }
 
+    /// The folders whose log has the row of a Co-Dev worktree made at `path` (`worktree.create`, done), the
+    /// most recent first: the first is the Project whose issue it was made for.
+    pub fn worktree_owners(&self, path: &str) -> Result<Vec<String>, ProjectError> {
+        let scope = format!("worktree {path} · branch ");
+        let mut st = self.conn.prepare(
+            "SELECT root FROM audit WHERE tool = 'codev' AND call = 'worktree.create' AND outcome = 'ok'
+               AND substr(path, 1, length(?1)) = ?1 ORDER BY at DESC, id DESC",
+        )?;
+        let rows = st.query_map(params![scope], |r| r.get(0))?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
     /// The audit logs of `roots` (the workspace `dir` and its projects) in one, oldest first: a Co-Dev
     /// session in a project records in that project's log. Each row of a project says which one.
     pub fn audit_of(&self, dir: &str, roots: &[String]) -> Result<Vec<AuditEntry>, ProjectError> {

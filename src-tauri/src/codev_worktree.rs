@@ -72,21 +72,39 @@ pub(crate) fn record(
     store(db)?.record_audit(root, &e).map_err(|e| e.message)
 }
 
-/// The Project (its folder) whose issue `key` works on `branch`, among the workspace's: the one whose audit
-/// log a worktree's operations belong to. The workspace's own when none says so.
-fn board_of(db: &Path, root: &str, key: &str, branch: Option<&str>) -> String {
+/// The Project (its folder, among the workspace's) whose issue a worktree was made for: the one whose log
+/// has its creation.
+fn owner_by_log(st: &ProjectStore, roots: &[String], path: &str) -> Option<String> {
+    let mut made = st.worktree_owners(path).ok()?.into_iter();
+    made.find(|r| roots.contains(r))
+}
+
+/// The Project (its folder) a worktree's operations belong to, among the workspace's: the one it was made
+/// for, else the one whose issue `key` records its branch, else the workspace's own.
+fn board_of(db: &Path, root: &str, w: &WorktreeInfo) -> String {
     let found = || -> Option<String> {
         let st = store(db).ok()?;
         let roots = crate::board::workspace_roots(&st, root).ok()?;
-        roots.into_iter().find(|r| {
-            st.read(r).ok().flatten().is_some_and(|p| {
-                p.issues.iter().any(|i| {
-                    i.key == key && branch.is_some() && i.branch.as_deref().map(str::trim) == branch
+        owner_by_log(&st, &roots, &w.path).or_else(|| {
+            let branch = w.branch.as_deref()?;
+            let is = |r: &String| {
+                st.read(r).ok().flatten().is_some_and(|p| {
+                    let on = |b: &Option<String>| b.as_deref().map(str::trim) == Some(branch);
+                    p.issues.iter().any(|i| i.key == w.key && on(&i.branch))
                 })
-            })
+            };
+            roots.iter().find(|r| is(r)).cloned()
         })
     };
     found().unwrap_or_else(|| root.to_string())
+}
+
+/// Is the worktree of `key` one of the workspace's own issues (not of a project of it)?
+pub fn of_the_workspace(db: &Path, base: &Path, root: &str, key: &str) -> bool {
+    match wt::find(Path::new(root), base, key) {
+        Ok(Some(w)) => Path::new(&board_of(db, root, &w)) == Path::new(root),
+        _ => false,
+    }
 }
 
 /// What starting a Co-Dev session on `key` needs (read-only).
@@ -99,26 +117,39 @@ pub fn plan(
     board: &str,
     key: &str,
 ) -> Result<WorktreePlan, String> {
-    let own = issue_branch(db, board, key)?;
-    let p = wt::plan(Path::new(root), base, key, &own.0)?;
-    not_of_another_project(db, root, board, key, &own, &p)?;
+    let (branch, recorded) = issue_branch(db, board, key)?;
+    let p = wt::plan(Path::new(root), base, key, &branch)?;
+    not_of_another_project(db, root, board, key, recorded, &p)?;
     Ok(p)
 }
 
 /// A worktree is named by its issue's key, and two Projects of a workspace may have the same key: the
-/// branch another Project recorded on its own `key` is never this issue's, nor is an existing worktree
-/// on another branch than this issue's (`own`: its branch, and whether it is recorded).
+/// branch another Project recorded on its own `key` is never this issue's, nor is a worktree made for it
+/// (`recorded`: this issue's own branch is recorded on it).
 fn not_of_another_project(
     db: &Path,
     root: &str,
     board: &str,
     key: &str,
-    own: &(String, bool),
+    recorded: bool,
     plan: &WorktreePlan,
 ) -> Result<(), String> {
     let st = store(db)?;
     let roots = crate::board::workspace_roots(&st, root).map_err(|e| e.message)?;
     let here = Path::new(board);
+    let refused = |other: &str| {
+        Err(format!(
+            "a worktree e o ramo {} são da {key} de outro projecto do workspace ({other}): dá à issue outro ramo, ou integra e limpa essa worktree primeiro",
+            plan.branch
+        ))
+    };
+    if plan.exists {
+        match owner_by_log(&st, &roots, &plan.path) {
+            Some(o) if Path::new(&o) == here => return Ok(()),
+            Some(o) => return refused(&o),
+            None => {}
+        }
+    }
     for other in roots.into_iter().filter(|r| Path::new(r) != here) {
         // read only: a folder that only has audit rows does not get a Project here
         let Some(p) = st.read(&other).map_err(|e| e.message)? else {
@@ -127,14 +158,11 @@ fn not_of_another_project(
         let taken = p.issues.iter().any(|i| {
             i.key == key
                 && match i.branch.as_deref().map(str::trim).filter(|b| !b.is_empty()) {
-                    // the worktree that is there is on another branch than this issue's: the other's
-                    // (it may have recorded another one since)
-                    _ if plan.exists && plan.branch != own.0 => true,
                     Some(b) => b == plan.branch,
                     // not recorded in either: the name it would have, when the worktree is already there
                     None => {
                         plan.exists
-                            && !own.1
+                            && !recorded
                             && tutor_board::project::branches::branch_name(
                                 &i.key, &i.title, &i.kind,
                             ) == plan.branch
@@ -142,10 +170,7 @@ fn not_of_another_project(
                 }
         });
         if taken && !plan.branch.is_empty() {
-            return Err(format!(
-                "a worktree e o ramo {} são da {key} de outro projecto do workspace ({other}): dá à issue outro ramo, ou integra e limpa essa worktree primeiro",
-                plan.branch
-            ));
+            return refused(&other);
         }
     }
     Ok(())
@@ -161,11 +186,10 @@ pub fn create(
     command: &str,
     decided_at: Option<i64>,
 ) -> Result<WorktreeInfo, String> {
-    let own = issue_branch(db, board, key)?;
+    let (branch, recorded) = issue_branch(db, board, key)?;
     let dir = Path::new(root);
-    let p = wt::plan(dir, base, key, &own.0)?;
-    not_of_another_project(db, root, board, key, &own, &p)?;
-    let (branch, recorded) = own;
+    let p = wt::plan(dir, base, key, &branch)?;
+    not_of_another_project(db, root, board, key, recorded, &p)?;
     if !p.available {
         return Err(p
             .reason
@@ -227,6 +251,9 @@ pub struct Listed {
     #[serde(flatten)]
     pub info: WorktreeInfo,
     pub session: Option<String>,
+    /// the project of the workspace its issue is in (absent: the workspace's own)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
     /// the exact command that cleans it up (for the approval dialog)
     pub remove: String,
 }
@@ -236,7 +263,7 @@ fn canon(p: &str) -> std::path::PathBuf {
 }
 
 /// The Co-Dev worktrees of the project's repository, each with the open session working in it.
-pub fn list(base: &Path, root: &str) -> Result<Vec<Listed>, String> {
+pub fn list(db: &Path, base: &Path, root: &str) -> Result<Vec<Listed>, String> {
     let live = crate::codev_agent::live_sessions();
     Ok(wt::list(Path::new(root), base)?
         .into_iter()
@@ -247,9 +274,16 @@ pub fn list(base: &Path, root: &str) -> Result<Vec<Listed>, String> {
                 .find(|s| s.worktree.as_deref().map(canon).as_ref() == Some(&here))
                 .map(|s| s.id.clone());
             let remove = wt::remove_command(Path::new(root), &info);
+            let board = board_of(db, root, &info);
+            let project = Path::new(&board)
+                .strip_prefix(root)
+                .map(|p| p.display().to_string())
+                .ok()
+                .filter(|p| !p.is_empty());
             Listed {
                 info,
                 session,
+                project,
                 remove,
             }
         })
@@ -276,8 +310,11 @@ pub fn remove(
     decided_at: Option<i64>,
 ) -> Result<Removal, String> {
     let mut board = root.to_string();
-    if let Some(l) = list(base, root)?.into_iter().find(|l| l.info.key == key) {
-        board = board_of(db, root, key, l.info.branch.as_deref());
+    if let Some(l) = list(db, base, root)?
+        .into_iter()
+        .find(|l| l.info.key == key)
+    {
+        board = board_of(db, root, &l.info);
         if let Some(s) = l.session {
             return Err(format!(
                 "a worktree de {key} é a da sessão Co-Dev {s}, que está aberta: fecha-a primeiro"
@@ -339,11 +376,10 @@ pub fn commit(
     key: &str,
     message: &str,
 ) -> Result<String, String> {
-    let branch = wt::find(Path::new(root), base, key)
-        .ok()
-        .flatten()
-        .and_then(|w| w.branch);
-    let board = board_of(db, root, key, branch.as_deref());
+    let board = match wt::find(Path::new(root), base, key) {
+        Ok(Some(w)) => board_of(db, root, &w),
+        _ => root.to_string(),
+    };
     let r = wt::commit(Path::new(root), base, key, message);
     let shown = format!("git commit -m {:?} (worktree of {key})", message.trim());
     let _ = record(
@@ -453,7 +489,7 @@ mod tests {
         let i = store(&db).unwrap().load(&root, 3).unwrap().issues[0].clone();
         assert_eq!(i.branch.as_deref(), Some(want.as_str()));
         // listed, with no open session; a file reads back; a state file never does
-        let l = list(&base, &root).unwrap();
+        let l = list(&db, &base, &root).unwrap();
         assert_eq!((l.len(), l[0].session.clone()), (1, None));
         assert_eq!(
             file(&base, &root, &key, "a.rs").unwrap().now.as_deref(),
@@ -468,7 +504,7 @@ mod tests {
         let rm = wt::remove_plan(Path::new(&root), &base, &key).unwrap();
         let gone = remove(&db, &base, &root, &key, &rm.command, None).unwrap();
         assert!(gone.removed);
-        assert!(list(&base, &root).unwrap().is_empty());
+        assert!(list(&db, &base, &root).unwrap().is_empty());
         assert!(audit_rows(&db, &root).ends_with(&[
             ("worktree.commit".to_string(), "ok".to_string()),
             ("worktree.remove".to_string(), "sent".to_string()),
@@ -517,6 +553,14 @@ mod tests {
         );
         assert!(audit_rows(&db, &root).is_empty());
         // what happens to that worktree later goes to the same log; the workspace's log has them all
+        let l = list(&db, &base, &root).unwrap();
+        assert_eq!(l[0].project.as_deref(), Some("apps/web"));
+        assert!(!of_the_workspace(&db, &base, &root, &own));
+        // even after the issue records another branch
+        let op =
+            serde_json::json!({"op": "update_issue", "key": own, "branch": "feature/elsewhere"});
+        st.apply(&web, "Ana", 4, serde_json::from_value(op).unwrap())
+            .unwrap();
         let rm = wt::remove_plan(Path::new(&root), &base, &own).unwrap();
         assert!(
             remove(&db, &base, &root, &own, &rm.command, None)
@@ -569,6 +613,13 @@ mod tests {
         assert!(plan(&db, &base, &root, &web, &root_key)
             .unwrap_err()
             .contains("outro projecto"));
+        // and still its own: the log says who it was made for
+        assert!(
+            plan(&db, &base, &root, &root, &root_key).unwrap().exists,
+            "its own worktree"
+        );
+        assert!(of_the_workspace(&db, &base, &root, &root_key));
+        assert_eq!(list(&db, &base, &root).unwrap()[0].project, None);
     }
 
     #[test]

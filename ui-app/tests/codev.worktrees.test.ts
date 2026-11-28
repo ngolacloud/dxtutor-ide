@@ -328,6 +328,13 @@ describe("the Co-Devs strip with worktrees", () => {
     expect(keys).toEqual(["DX-2", "DX-8"]);
     view.actions()["codevs-integrate"].run({ on: "DX-2" } as never);
     expect(opened).toEqual(["DX-2"]);
+    // an issue of a project of the workspace is not the root's of the same key: no button, and its label says it
+    await t.s.issue({ ...t.run("DX-3"), project: "apps/web" });
+    left[0] = { ...left[0], project: "apps/web" };
+    await u.w.refresh();
+    view.render();
+    expect([...host.querySelectorAll('[data-action="codevs-integrate"]')].map((b) => b.getAttribute("data-on"))).toEqual(["DX-2"]);
+    expect([...host.querySelectorAll(".cdv-l")].map((e) => e.textContent)).toEqual(["Co-Dev · DX-1", "Co-Dev · DX-2", "Co-Dev · DX-3 (apps/web)", "DX-8 (apps/web)"]);
     // the browser (no panel): no button
     document.getElementById("ag-codevs")!.remove();
     makeCodevsView(t.s, map, { now: () => 0, every: () => () => undefined, worktrees: u.w }).render();

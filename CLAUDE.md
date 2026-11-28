@@ -1682,7 +1682,8 @@ pastas de build saltam), ou o que o `.dxtutor/workspace.json` diz (`projects: [{
   `codev_agent::board_root`). O prompt da issue, o plano da sprint, a verificação de âmbito e as worktrees recebem as duas;
   a issue diz o seu projecto (`IssueRun.project`) e a mesma chave noutro projecto é outra issue (o ramo de uma nunca serve
   a outra). O painel «Rever e integrar», a autonomia e os pull requests só servem, por agora, as issues da
-  raiz do workspace: uma de um projecto não dispara a revisão delegada.
+  raiz do workspace: uma de um projecto não dispara a revisão delegada e não
+  mostra «Rever e integrar» (a faixa, a secção do Project). A worktree é de quem o registo diz que a criou (`board_of`).
   O registo exportado e as evidências da raiz juntam os dos projectos do workspace (`board::workspace_roots`:
   nunca os de outro repositório que esteja dentro, salvo declarado) e cada linha diz o seu (`AuditEntry.project`); o Source Control junta
   da mesma forma os change sets (`DX-1 (apps/web)`).

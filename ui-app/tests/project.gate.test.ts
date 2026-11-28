@@ -4,6 +4,7 @@ import { parseProject } from "../src/features/project/domain/types";
 import { makeProjectService } from "../src/features/project/application/project-service";
 import type { ProjectDeps } from "../src/features/project/application/ports";
 import { renderProject } from "../src/features/project/ui/view";
+import { workspaceProjects } from "../src/app/workspace-projects";
 import { PROJECT_GATE_MESSAGES } from "../src/features/project/ui/gate-messages";
 import { PROJECT_ENGINE_MESSAGES } from "../src/features/project/application/messages";
 
@@ -141,6 +142,18 @@ describe("the use case", () => {
 describe("the markup", () => {
   const st = (p: ReturnType<typeof parseProject>, over: Record<string, unknown> = {}) =>
     ({ status: "ready", project: p, error: null, view: "board", selected: "SH-1", detail: null, reports: null, filters: { q: "", quick: [], me: "Ana" }, swim: "epic", prompt: null, drift: null, sprintPlan: null, testCommand: "cargo test", ...over }) as Parameters<typeof renderProject>[0];
+
+  it("the panel opens from an issue of the workspace's own Project, never from one of a project inside it", async () => {
+    const html = (): string => renderProject(st(parseProject(project({}, { branch: "feature/x" }))), NOW);
+    expect(html()).toContain('data-action="pj-integration"');
+    const p = (path: string) => ({ name: path, path, language: "", markers: [], test: null, lint: null, declared: false });
+    await workspaceProjects.load("/shop", async () => ({ projects: [p("."), p("apps/web")], notes: [] }));
+    workspaceProjects.select("apps/web");
+    expect(html()).not.toContain('data-action="pj-integration"');
+    expect(html()).toContain("Not available yet");
+    workspaceProjects.select(".");
+    expect(html()).toContain('data-action="pj-integration"');
+  });
 
   it("the issue panel shows the approval, or the button (off without criteria)", () => {
     const none = renderProject(st(parseProject(project())), NOW);

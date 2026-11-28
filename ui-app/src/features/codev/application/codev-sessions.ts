@@ -84,6 +84,8 @@ export interface SlotInfo {
   id: number;
   session: string | null;
   issue: string | null;
+  /** O projecto do workspace da issue (vazio: o da raiz). */
+  project: string;
   selected: boolean;
   running: boolean;
   waiting: boolean;
@@ -99,8 +101,10 @@ export interface QueuedIssue {
   blockers: string[];
 }
 
+/** Como a faixa diz uma issue: `DX-1`, ou `DX-1 (apps/web)` num projecto do workspace. */
+export const issueLabel = (key: string, project?: string): string => (project ? `${key} (${project})` : key);
 /** Uma issue entre as de todos os projectos do workspace: a mesma chave noutro é outra issue. */
-const runLabel = (r: IssueRun): string => (r.project ? `${r.key} (${r.project})` : r.key);
+const runLabel = (r: { key: string; project?: string }): string => issueLabel(r.key, r.project);
 
 export function makeCodevSessions(deps: CodevSessionsDeps) {
   const copy = deps.copy ?? ptCopy;
@@ -338,7 +342,7 @@ export function makeCodevSessions(deps: CodevSessionsDeps) {
       changed();
     },
     slots: (): SlotInfo[] =>
-      slots.map((s) => ({ id: s.id, session: s.chat.sessionId(), issue: s.chat.issueKey(), selected: s === selected, running: s.view.running(), waiting: s.view.waiting(), worktree: s.worktree })),
+      slots.map((s) => ({ id: s.id, session: s.chat.sessionId(), issue: s.chat.issueKey(), project: s.project, selected: s === selected, running: s.view.running(), waiting: s.view.waiting(), worktree: s.worktree })),
     queued: (): QueuedIssue[] => queue.map((q) => ({ key: q.run.key, label: runLabel(q.run), blockers: [...q.blockers] })),
     onChange(f: () => void): () => void {
       listeners.add(f);
