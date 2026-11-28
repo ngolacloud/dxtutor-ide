@@ -423,7 +423,7 @@ fn container_prepare(
     };
     crate::board::record_ide_audit(app, &dir, &row("sent"))
         .map_err(|e| format!("not audited, nothing ran: {}", e.message))?;
-    let built = match ce::build(&rt, env, &decision.command) {
+    let built = match ce::build(&rt, env, &decision.command, ce::BUILD_TIMEOUT) {
         Ok(b) => b,
         Err(e) => {
             let _ = crate::board::record_ide_audit(app, &dir, &row("failed"));

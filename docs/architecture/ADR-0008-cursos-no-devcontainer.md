@@ -1,6 +1,6 @@
 # ADR-0008 — Os cursos correm no devcontainer do curso, não na IDE
 
-- **Estado:** aceite (2026-11-28). F1 implementada; F2–F4 por fazer.
+- **Estado:** aceite (2026-11-28). F1 e F2 implementadas (falta o curso de Python com o seu `.devcontainer/`); F3 e F4 por fazer.
 - **Substitui em parte:** o ADR-0005 (onde e como se avalia um curso). Os plugins de curso continuam a
   ser dados num repositório `ngolacloud/dxtutor-course-<id>`; muda quem os corre.
 
@@ -132,7 +132,16 @@ o `tutor-eval` usa-o sem ela, e o avaliador nunca guarda um segredo.
   dois: só `lo`, raiz e curso só de leitura, sem capacidades, `no-new-privileges`, seccomp, 512 processos, 2 CPU, 1 GB
   no `/tmp`. Diferenças: o `--tmpfs` do delonix recusa `exec`/`nosuid` (ngolacloud/delonix#1079; já é executável), por
   isso as opções são por runtime; sem memória, o delonix mata o contentor inteiro (saída 137, que a IDE explica) e o
-  docker só o processo; o docker deixa usar mais 1 GB de swap.
+  docker só o processo; sem o `--memory-swap` abaixo, o docker
+  deixava usar mais 1 GB de swap.
+- O que o `run` impõe, qualquer que seja a imagem: `--user 1000:1000` (nunca root), `--pull=never`, sem swap
+  (`--memory-swap` igual à memória) e, no podman e no docker, `label=disable` (com o SELinux o contentor não leria a
+  pasta do curso; `:z` mudaria as etiquetas dela no anfitrião).
+- O build tem 30 minutos (`BUILD_TIMEOUT`); depois é morto com os filhos e auditado como falhado.
+- A lista de imagens que o humano aprova só vale se a IDE as vir todas: as linhas continuadas juntam-se, contam também
+  as de `RUN --mount=…,from=`, e um `Containerfile` com `# syntax=`, `# escape=`, `ONBUILD`, um heredoc, um espaço que
+  não é ASCII ou um `FROM` a meio de uma continuação é recusado. O que um `RUN` descarrega com a rede do build não se vê.
+- Um curso com `.devcontainer/` e `[build] prepare` é recusado: as dependências instalam-se na imagem.
 - No tempo limite mata-se primeiro o cliente e só depois se remove o contentor, com novas tentativas: um daemon lento
   acabava de o criar depois do `rm` e deixava-o órfão (medido com o Docker e o disco ocupado).
 

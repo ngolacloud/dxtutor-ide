@@ -382,7 +382,21 @@ pub fn course_env_of(course_id: &str) -> Result<Option<crate::course_env::Course
     let Ok(store) = tutor_plugins::Store::open_default() else {
         return Ok(None);
     };
-    crate::course_env::find(&store, course_id).map_err(|e| StudyError::Eval(e.to_string()))
+    let env =
+        crate::course_env::find(&store, course_id).map_err(|e| StudyError::Eval(e.to_string()))?;
+    if env.is_some() && declares_cache(&all_courses(), course_id) {
+        return Err(StudyError::Eval(format!(
+            "the course {course_id} has a .devcontainer and also `[build] prepare`: in a devcontainer the \
+             dependencies are installed in the image (remove `prepare`)"
+        )));
+    }
+    Ok(env)
+}
+
+/// O curso pede a cache preparada do caminho antigo? No contentor dele não há nenhuma: avaliar daria sempre
+/// `COURSE_NOT_PREPARED` e o «Prepare course» diria que está pronto.
+fn declares_cache(courses: &[tutor_core::Course], course_id: &str) -> bool {
+    courses.iter().any(|c| c.id == course_id && c.build.prepare)
 }
 
 /// Avalia o passo no contentor do curso quando o curso o tem (`None`: o curso não tem `.devcontainer/` e segue

@@ -1396,6 +1396,56 @@ mod tests {
         }
     }
 
+    /// ADR-0008: a solução só sai da IDE quando o relatório do contentor diz que os testes passaram.
+    #[test]
+    fn a_container_report_reveals_the_solution_only_when_the_tests_passed() {
+        use tutor_core::grade::{Correctness, GradeError, GradeReport, Outcome};
+        let course = tutor_core::builtin_courses()
+            .into_iter()
+            .find(|c| c.id == "python-basics")
+            .expect("the python course");
+        let step = course
+            .units
+            .iter()
+            .flat_map(|u| &u.steps)
+            .find(|s| s.gabarito.is_some() && s.project.is_none())
+            .expect("a challenge");
+        let mut phase = course.phase(step, tutor_core::Level::Basico).unwrap();
+        let report = |outcome, passed| {
+            let mut r = GradeReport::failure(
+                "s",
+                GradeError::new(tutor_core::grade::codes::EVAL, "x"),
+                "g",
+            );
+            r.error = None;
+            r.outcome = outcome;
+            r.correctness = Some(Correctness {
+                passed,
+                summary: "s".into(),
+                raw: "r".into(),
+            });
+            r
+        };
+        let shown = |r: &GradeReport, p: &Phase| report_dto(r, p).gabarito;
+        assert!(shown(&report(Outcome::Failed, false), &phase).is_none());
+        assert!(shown(&report(Outcome::Failed, true), &phase).is_none());
+        assert!(shown(&report(Outcome::Passed, false), &phase).is_none());
+        assert!(shown(&report(Outcome::Error, true), &phase).is_none());
+        let mut none = report(Outcome::Passed, true);
+        none.correctness = None;
+        assert!(shown(&none, &phase).is_none());
+
+        let g = shown(&report(Outcome::Passed, true), &phase).expect("revealed");
+        assert_eq!(g.solution, phase.gabarito.solution);
+        assert!(g.files.is_empty());
+        let mut project = tutor_core::ProjectFiles::default();
+        project.solution.insert("main.py".into(), "SECRET".into());
+        phase.project = Some(project);
+        assert!(shown(&report(Outcome::Failed, false), &phase).is_none());
+        let g = shown(&report(Outcome::Passed, true), &phase).unwrap();
+        assert_eq!(g.files["main.py"], "SECRET");
+    }
+
     /// F4 gestor de missões: o payload de `arch_scaffold_preview` (== `arch.scaffold()`) é o
     /// conjunto de ficheiros que a missão delega como patch isolado — inclui o compose.
     #[test]
