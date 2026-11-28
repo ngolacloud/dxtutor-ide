@@ -72,7 +72,10 @@ sandbox (network off, writes confined to the project): **32 of 32**, $3.06, ~17 
 requests, output 107k → 113k tokens, cache read 1.13M → 1.41M (+25 %), cache write 131k → 167k (+28 %), agent time
 1049 → 1152 s (the machine was under heavy load from other work, so the time is noisy).
 
-No loss in quality; the cost comes from the request prefix, ~1.1k tokens longer per task with the new tools (`ide`,
-`web_fetch`, the `task` implementer, the skills index), which this suite never uses: `ide` only in the SRE task (4
-calls; `incident.open` refused, as designed — nobody is there to approve it), `web_fetch` and `task` never. The four
-DevOps tasks refuse one command each, as in the baseline (deleting files).
+No loss in quality. Most of the extra cache writes are the request prefix, ~1.1k tokens longer per task with the new
+tools (`ide`, `web_fetch`, the `task` implementer, the skills index), which this suite never uses: `ide` only in the
+SRE task (4 calls; `incident.open` refused, as designed — nobody is there to approve it), `web_fetch` and `task`
+never. The prefix does not explain all of the extra cache reads (~1.45k tokens more per request), and a few tasks wrote
+2–3× the baseline's cache (`devops-dockerfile`, `js-debounce`, `rust-csv-quotes`): probably cache misses on the loaded
+machine, so part of the +15 % is noise. The three DevOps tasks and `platform-tf-secret` refuse one command each, as in
+the baseline (deleting files); the SRE task refuses `incident.open`.
