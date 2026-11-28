@@ -218,6 +218,12 @@ pub fn verify(t: &Task, scratch: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// The file name of a run's report (`.json`/`.md`). The extension is added to the whole name: a model
+/// name may have dots (`qwen2.5-coder:7b`).
+pub fn report_name(stamp: u64, model: &str, ext: &str) -> String {
+    format!("{stamp}-{}.{ext}", model.replace(['/', ':'], "-"))
+}
+
 /// How a run is configured.
 #[derive(Debug, Clone)]
 pub struct RunConfig {
@@ -519,6 +525,18 @@ mod tests {
 
     fn suite() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../evals/tasks")
+    }
+
+    #[test]
+    fn the_report_name_keeps_the_whole_model_name() {
+        assert_eq!(
+            report_name(7, "qwen2.5-coder:7b", "json"),
+            "7-qwen2.5-coder-7b.json"
+        );
+        assert_eq!(
+            report_name(7, "claude-opus-5-5", "md"),
+            "7-claude-opus-5-5.md"
+        );
     }
 
     #[test]
