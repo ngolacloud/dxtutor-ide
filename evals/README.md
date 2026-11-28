@@ -70,12 +70,21 @@ sandbox (network off, writes confined to the project): **32 of 32**, $3.06, ~17 
 `results/1795887294-claude-opus-5-5.md` (2026-11-28, `develop` at `e8f63fa9`, toolset 17): **33 of 33** (the 32 plus
 `sre-incident-postmortem`). On the 32 shared tasks against the baseline: $3.03 → **$3.48 (+15 %)**, 187 → 192
 requests, output 107k → 113k tokens, cache read 1.13M → 1.41M (+25 %), cache write 131k → 167k (+28 %), agent time
-1049 → 1152 s (the machine was under heavy load from other work, so the time is noisy).
+1049 → 1152 s (the machine's load during the run was not recorded, so the time is not comparable).
 
-No loss in quality. Most of the extra cache writes are the request prefix, ~1.1k tokens longer per task with the new
-tools (`ide`, `web_fetch`, the `task` implementer, the skills index), which this suite never uses: `ide` only in the
-SRE task (4 calls; `incident.open` refused, as designed — nobody is there to approve it), `web_fetch` and `task`
-never. The prefix does not explain all of the extra cache reads (~1.45k tokens more per request), and a few tasks wrote
-2–3× the baseline's cache (`devops-dockerfile`, `js-debounce`, `rust-csv-quotes`): probably cache misses on the loaded
-machine, so part of the +15 % is noise. The three DevOps tasks and `platform-tf-secret` refuse one command each, as in
-the baseline (deleting files); the SRE task refuses `incident.open`.
+No loss in quality. The +$0.45, at the price table of `tutor_agent::cost`:
+
+| | tokens | cost |
+|---|---|---|
+| cache writes | +36k | +$0.27 |
+| output | +5.9k | +$0.12 |
+| cache reads | +281k | +$0.06 |
+
+- **Cache writes:** the median task wrote only 37 tokens more; six tasks (`js-debounce`, `rust-csv-quotes`, `go-backoff`,
+  `devops-makefile`, `devops-dockerfile`, `go-parse-kv`) wrote 3.4k–9.1k more each. The average write price went from
+  $5.00 to $5.56 per million, which is ~31k tokens at the one-hour price (the prefix) against none in the baseline: the
+  baseline found the prefix already cached, this run wrote it several times. So most of the difference is cache
+  warmth, not the harness; two runs are comparable only when both start cold or both start warm.
+- **Prefix:** it did grow, ~1.3k tokens per request (cache reads per request 6.0k → 7.3k), which costs $0.06 over the run.
+- `ide` was used only in the SRE task (4 calls; `incident.open` refused, as designed); `web_fetch` and `task` never.
+- The three DevOps tasks and `platform-tf-secret` refuse one command each, as in the baseline.
