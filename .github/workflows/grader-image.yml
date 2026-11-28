@@ -33,13 +33,10 @@ env:
 
 jobs:
   image:
-    name: Build, prove and (on a tag) publish the grader image
+    name: Build and prove the grader image
     runs-on: ubuntu-22.04
-    permissions:
-      contents: read
-      packages: write
-      attestations: write
-      id-token: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
 
@@ -93,6 +90,7 @@ jobs:
           grade() {
             python3 grader/smoke/request.py courses/python/courses/python.toml "$1" \
               | docker run --rm -i --network none --read-only --tmpfs /tmp:rw,exec,nosuid,size=512m \
+                  --pull=never --user 1000:1000 --security-opt label=disable --memory-swap 512m \
                   --cap-drop=ALL --security-opt no-new-privileges \
                   --memory 512m --pids-limit 256 --cpus 1 \
                   -v "$PWD/courses/python:/dxtutor/course:ro" \
@@ -107,12 +105,42 @@ jobs:
           test "$pass_rc" = 0 && test "$(jq -r .outcome <<<"$pass")" = passed
           test "$fail_rc" = 0 && test "$(jq -r .outcome <<<"$fail")" = failed
 
-      - name: Publish
+      # The exact image that was proved is the one the publish job pushes.
+      - name: Keep the proved image
         if: startsWith(github.ref, 'refs/tags/grader-v')
+        run: docker save dxtutor-grade:ci -o dxtutor-grade.tar
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/grader-v')
+        with:
+          name: grader-image
+          path: dxtutor-grade.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  # The only job that can write packages; it never runs a pull request's code.
+  publish:
+    name: Publish the grader image
+    if: startsWith(github.ref, 'refs/tags/grader-v')
+    needs: image
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      packages: write
+      attestations: write
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: grader-image }
+      - run: docker load -i dxtutor-grade.tar
+
+      - name: Publish
         id: push
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.image.outputs.version }}
         run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          ref="$IMAGE:${{ steps.version.outputs.version }}"
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          ref="$IMAGE:$VERSION"
           if docker manifest inspect "$ref" >/dev/null 2>&1; then
             echo "::error::$ref already exists; a published version is never replaced (bump the crate version)"
             exit 1
@@ -134,7 +162,6 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Attest the build
-        if: startsWith(github.ref, 'refs/tags/grader-v')
         uses: actions/attest-build-provenance@v2
         with:
           subject-name: ${{ env.IMAGE }}

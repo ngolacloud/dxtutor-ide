@@ -13,6 +13,7 @@
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use tutor_core::grade::{GradeReport, GradeRequest};
@@ -28,6 +29,8 @@ pub const NOT_PREPARED: &str = "COURSE_NOT_PREPARED";
 const MEMORY: &str = "1g";
 const PIDS: &str = "512";
 const CPUS: &str = "2";
+/// O utilizador da avaliação, qualquer que seja o `USER` da imagem: nunca root.
+const USER: &str = "1000:1000";
 /// O `/tmp` em memória, executável (os cursos que compilam correm o binário lá): o do podman e do docker é `noexec` se não
 /// se pedir `exec`; o do delonix é sempre executável, `nosuid` e `nodev`, e o 0.2.0 recusa essas opções (`EINVAL`).
 fn tmpfs(runtime: &str) -> &'static str {
@@ -73,6 +76,9 @@ impl Runtime {
         let p = Path::new(choice);
         if p.is_absolute() {
             let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+            let name = name
+                .strip_suffix(std::env::consts::EXE_SUFFIX)
+                .unwrap_or(name);
             if !RUNTIMES.contains(&name) {
                 return Err(format!(
                     "{RUNTIME_ENV}={choice}: the program must be one of {}",
@@ -100,7 +106,7 @@ impl Runtime {
 
     fn on_path(name: &str, path: &str) -> Option<Runtime> {
         std::env::split_paths(path)
-            .map(|d| d.join(name))
+            .map(|d| d.join(format!("{name}{}", std::env::consts::EXE_SUFFIX)))
             .find(|c| c.is_file())
             .map(|program| Runtime {
                 name: name.to_string(),
@@ -213,6 +219,11 @@ pub fn of_dir(dir: &Path, course_id: &str) -> Result<CourseEnv, EnvError> {
     let context = inside(dir, &cfg_dir.join(context), "build.context")?;
     let containerfile = std::fs::read_to_string(&dockerfile)
         .map_err(|e| EnvError::Config(format!("{}: {e}", dockerfile.display())))?;
+    if let Some(what) = unreadable(&containerfile) {
+        return Err(EnvError::Config(format!(
+            "{what} is not allowed in a course's Containerfile: the list of images you approve could not be trusted"
+        )));
+    }
     let bases = bases_of(&containerfile);
     let unpinned: Vec<&String> = bases
         .iter()
@@ -230,8 +241,8 @@ pub fn of_dir(dir: &Path, course_id: &str) -> Result<CourseEnv, EnvError> {
     }
     if let Some(image) = copied_images(&containerfile).first() {
         return Err(EnvError::Config(format!(
-            "`COPY --from={image}` copies from an image, which not every runtime can do (Delonix only knows stages): \
-             write `FROM {image} AS grader` first, then `COPY --from=grader …`"
+            "`--from={image}` (COPY) or `from={image}` (RUN --mount) takes files from an image, which not every runtime can do (Delonix only knows stages): \
+             write `FROM {image} AS grader` first, then use `grader`"
         )));
     }
     let tag = format!(
@@ -282,11 +293,12 @@ fn copied_images(containerfile: &str) -> Vec<String> {
     images_of(containerfile).1
 }
 
-/// As imagens externas dos `FROM` e as dos `COPY --from`.
+/// As imagens externas dos `FROM` e as dos `COPY --from` / `RUN --mount=…,from=`.
 fn images_of(containerfile: &str) -> (Vec<String>, Vec<String>) {
     let mut stages: Vec<String> = Vec::new();
-    let (mut from, mut copied) = (Vec::new(), Vec::new());
-    for line in containerfile.lines() {
+    let mut count = 0usize;
+    let (mut from, mut copied): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
+    for line in instructions(containerfile) {
         let words: Vec<&str> = line.split_whitespace().collect();
         let Some(first) = words.first() else { continue };
         let internal = |name: &str| stages.iter().any(|s| s.eq_ignore_ascii_case(name));
@@ -302,16 +314,122 @@ fn images_of(containerfile: &str) -> (Vec<String>, Vec<String>) {
                     stages.push(name.to_string());
                 }
             }
-        } else if first.eq_ignore_ascii_case("COPY") {
-            for src in words[1..].iter().filter_map(|w| w.strip_prefix("--from=")) {
-                let known = internal(src) || src.parse::<usize>().is_ok();
-                if !known && !copied.contains(&src.to_string()) {
-                    copied.push(src.to_string());
-                }
+            count += 1;
+            continue;
+        }
+        let sources = words[1..].iter().flat_map(|w| {
+            let copy = w.strip_prefix("--from=").into_iter();
+            let mount = w.strip_prefix("--mount=").into_iter().flat_map(|m| {
+                m.split(',')
+                    .filter_map(|kv| kv.split_once('='))
+                    .filter(|(key, _)| key.trim().eq_ignore_ascii_case("from"))
+                    .map(|(_, image)| image)
+            });
+            copy.chain(mount)
+        });
+        for src in sources {
+            let known = internal(src) || src.parse::<usize>().is_ok_and(|n| n < count);
+            if !known && !copied.contains(&src.to_string()) {
+                copied.push(src.to_string());
             }
         }
     }
     (from, copied)
+}
+
+/// As instruções de um Containerfile, uma por linha: sem comentários nem linhas vazias (que também não interrompem uma
+/// continuação), com as linhas acabadas em `\` juntas e sem o BOM.
+fn instructions(containerfile: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut current = String::new();
+    let text = containerfile
+        .strip_prefix('\u{feff}')
+        .unwrap_or(containerfile);
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        match line.strip_suffix('\\') {
+            Some(part) => {
+                current.push_str(part);
+                current.push(' ');
+            }
+            None => {
+                current.push_str(line);
+                out.push(std::mem::take(&mut current));
+            }
+        }
+    }
+    if !current.trim().is_empty() {
+        out.push(current);
+    }
+    out
+}
+
+/// O que um Containerfile não pode ter, porque a IDE deixaria de saber com certeza que imagens ele puxa — e a lista que
+/// o humano aprova deixaria de ser verdadeira.
+fn unreadable(containerfile: &str) -> Option<String> {
+    let text = containerfile
+        .strip_prefix('\u{feff}')
+        .unwrap_or(containerfile);
+    // Cada builder trata à sua maneira um espaço que não é ASCII ou um `\r` solto no fim de uma continuação.
+    let odd = |c: char| (c.is_whitespace() || c.is_control()) && !matches!(c, ' ' | '\t' | '\n');
+    if text.replace("\r\n", "\n").contains(odd) {
+        return Some("a whitespace or control character other than space, tab and newline".into());
+    }
+    let mut continued = false;
+    for line in text.lines().map(str::trim) {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let first = line.split_whitespace().next().unwrap_or_default();
+        if continued && first.eq_ignore_ascii_case("FROM") {
+            return Some("a continued line that starts with `FROM`".into());
+        }
+        let part = line.strip_suffix('\\');
+        // Um builder junta as linhas tal como estão: `FR\` + `OM x` é um `FROM`. Com um espaço antes do `\`, nenhuma
+        // palavra se parte, e juntar com ou sem espaço dá as mesmas palavras.
+        if part.is_some_and(|p| !p.is_empty() && !p.ends_with([' ', '\t'])) {
+            return Some("a `\\` continuation without a space before it".into());
+        }
+        continued = part.is_some();
+    }
+    for line in text.lines() {
+        // Uma directiva vale em qualquer linha: ser mais estrito do que o builder não deixa passar nada.
+        let Some(comment) = line.trim().strip_prefix('#') else {
+            continue;
+        };
+        if let Some((key, _)) = comment.split_once('=') {
+            let key = key.trim().to_ascii_lowercase();
+            if matches!(key.as_str(), "syntax" | "escape") {
+                return Some(format!("the `# {key}=` directive"));
+            }
+        }
+    }
+    for line in instructions(containerfile) {
+        let first = line.split_whitespace().next().unwrap_or_default();
+        if first.eq_ignore_ascii_case("ONBUILD") {
+            return Some("`ONBUILD`".into());
+        }
+        // O builder tira aspas e `\` das opções (`--mount="from=x"`, `--mo\unt=…`): só se lêem as que não os têm.
+        let quoted = line
+            .split_whitespace()
+            .skip(1)
+            .take_while(|w| w.starts_with("--"))
+            .any(|w| w.contains(['"', '\'', '\\']));
+        if quoted {
+            return Some("a quote or a backslash in an instruction's `--` options".into());
+        }
+        let heredoc = line.match_indices("<<").any(|(i, _)| {
+            let rest = line[i + 2..].trim_start_matches('-');
+            rest.starts_with(|c: char| c.is_alphabetic() || matches!(c, '_' | '"' | '\''))
+        });
+        if heredoc {
+            return Some("a heredoc (`<<`)".into());
+        }
+    }
+    None
 }
 
 /// Uma imagem base como linha da lista do diálogo de aprovação: `docker.io/library/python` · `3.12-slim` ·
@@ -434,30 +552,103 @@ pub struct Built {
     pub output: String,
 }
 
-/// Constrói a imagem do curso, só se `approved` for o plano de agora.
-pub fn build(rt: &Runtime, env: &CourseEnv, approved: &str) -> Result<Built, EnvError> {
+/// O tempo limite de construir a imagem de um curso (descarrega as bases e instala as ferramentas).
+pub const BUILD_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+
+/// Constrói a imagem do curso, só se `approved` for o plano de agora. Passado o `timeout`, o build e os seus filhos são
+/// mortos e o resultado é uma falha que o diz.
+pub fn build(
+    rt: &Runtime,
+    env: &CourseEnv,
+    approved: &str,
+    timeout: Duration,
+) -> Result<Built, EnvError> {
     if approved != plan(rt, env) {
         return Err(EnvError::StalePlan);
     }
-    let out = rt
-        .command()
-        .args(build_args(env))
-        .output()
+    let mut cmd = rt.command();
+    cmd.args(build_args(env))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+    let mut child = cmd
+        .spawn()
         .map_err(|e| EnvError::Runtime(format!("cannot start {}: {e}", rt.name)))?;
-    Ok(Built {
-        ok: out.status.success(),
-        output: format!(
-            "{}{}",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        ),
+    // A saída vai para um sítio partilhado: no tempo limite mostra-se a que houver, sem esperar por quem tem o pipe.
+    let output = Arc::new(Mutex::new(Vec::<u8>::new()));
+    let readers: Vec<_> = [
+        child
+            .stdout
+            .take()
+            .map(|p| Box::new(p) as Box<dyn Read + Send>),
+        child
+            .stderr
+            .take()
+            .map(|p| Box::new(p) as Box<dyn Read + Send>),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|mut pipe| {
+        let output = output.clone();
+        std::thread::spawn(move || {
+            let mut buf = [0u8; 8192];
+            while let Ok(n) = pipe.read(&mut buf) {
+                if n == 0 {
+                    break;
+                }
+                output
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .extend_from_slice(&buf[..n]);
+            }
+        })
     })
+    .collect();
+    let text =
+        || String::from_utf8_lossy(&output.lock().unwrap_or_else(|e| e.into_inner())).into_owned();
+    let started = Instant::now();
+    loop {
+        if let Some(status) = child
+            .try_wait()
+            .map_err(|e| EnvError::Runtime(e.to_string()))?
+        {
+            // A saída que falta ler; um descendente que fique com o pipe não prende a preparação.
+            let until = Instant::now() + Duration::from_secs(3);
+            while readers.iter().any(|r| !r.is_finished()) && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            return Ok(Built {
+                ok: status.success(),
+                output: text(),
+            });
+        }
+        if started.elapsed() > timeout {
+            #[cfg(unix)]
+            // SAFETY: `kill` com o grupo que este processo criou para o filho, ainda por recolher.
+            unsafe {
+                libc::kill(-(child.id() as libc::pid_t), libc::SIGKILL);
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+            return Ok(Built {
+                ok: false,
+                output: format!(
+                    "{}\nthe build took longer than {} s and was stopped",
+                    text(),
+                    timeout.as_secs()
+                ),
+            });
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 /// Os argumentos do `run` de uma avaliação (sem o programa).
 pub fn run_args(rt: &Runtime, env: &CourseEnv, name: &str) -> Vec<String> {
-    vec![
+    let mut args: Vec<String> = vec![
         "run".into(),
+        "--pull=never".into(),
         "--rm".into(),
         "-i".into(),
         "--name".into(),
@@ -469,10 +660,14 @@ pub fn run_args(rt: &Runtime, env: &CourseEnv, name: &str) -> Vec<String> {
         "--read-only".into(),
         "--tmpfs".into(),
         tmpfs(&rt.name).into(),
+        "--user".into(),
+        USER.into(),
         "--cap-drop=ALL".into(),
         "--security-opt".into(),
         "no-new-privileges".into(),
         "--memory".into(),
+        MEMORY.into(),
+        "--memory-swap".into(),
         MEMORY.into(),
         "--pids-limit".into(),
         PIDS.into(),
@@ -480,9 +675,13 @@ pub fn run_args(rt: &Runtime, env: &CourseEnv, name: &str) -> Vec<String> {
         CPUS.into(),
         "-v".into(),
         format!("{}:{COURSE_MOUNT}:ro", env.plugin_dir.display()),
-        env.tag.clone(),
-        "dxtutor-grade".into(),
-    ]
+    ];
+    // Com o SELinux (Fedora, RHEL) o contentor não lê uma pasta do HOME; `:z` mudaria as etiquetas dela no anfitrião.
+    if rt.name != "delonix" {
+        args.extend(["--security-opt".into(), "label=disable".into()]);
+    }
+    args.extend([env.tag.clone(), "dxtutor-grade".into()]);
+    args
 }
 
 /// Avalia `req` no contentor do curso. A imagem tem de estar construída ([`EnvError::NotPrepared`]); um relatório de
@@ -627,5 +826,5 @@ fn tail(s: &str, lines: usize) -> String {
     v[v.len().saturating_sub(lines)..].join("\n")
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests;

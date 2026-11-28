@@ -226,14 +226,14 @@ fn preparing_runs_only_the_approved_plan() {
     );
     assert!(!image_ready(&f.rt, &env));
     assert_eq!(
-        build(&f.rt, &env, "podman build something-else").unwrap_err(),
+        build(&f.rt, &env, "podman build something-else", BUILD_TIMEOUT).unwrap_err(),
         EnvError::StalePlan
     );
     assert!(
         f.calls().iter().all(|c| c[0] != "build"),
         "a stale plan runs nothing"
     );
-    let built = build(&f.rt, &env, &plan).unwrap();
+    let built = build(&f.rt, &env, &plan, BUILD_TIMEOUT).unwrap();
     assert!(built.ok && built.output.contains("built"), "{built:?}");
     assert!(image_ready(&f.rt, &env));
     let calls = f.calls();
@@ -255,7 +255,7 @@ fn grading_before_preparing_says_course_not_prepared() {
 fn grading_runs_the_image_without_network_or_the_learners_folder() {
     let f = fixture(&good());
     let env = find(&f.store, "python-basics").unwrap().unwrap();
-    build(&f.rt, &env, &plan(&f.rt, &env)).unwrap();
+    build(&f.rt, &env, &plan(&f.rt, &env), BUILD_TIMEOUT).unwrap();
 
     let r = grade(&f.rt, &env, &ask("s1", "print('PASS')"), DEFAULT_TIMEOUT).unwrap();
     assert_eq!(r.outcome, Outcome::Passed);
@@ -285,6 +285,11 @@ fn grading_runs_the_image_without_network_or_the_learners_folder() {
         vec![&format!("{}:{COURSE_MOUNT}:ro", env.plugin_dir.display())],
         "only the course, read-only"
     );
+    assert!(
+        has(&["--pull=never"]) && has(&["--user", "1000:1000"]) && has(&["--memory-swap", "1g"]),
+        "never downloads, never root, no swap: {run:?}"
+    );
+    assert!(has(&["--security-opt", "label=disable"]), "{run:?}");
     assert_eq!(
         &run[run.len() - 2..],
         &[env.tag.clone(), "dxtutor-grade".to_string()]
@@ -295,7 +300,7 @@ fn grading_runs_the_image_without_network_or_the_learners_folder() {
 fn a_bad_or_foreign_answer_is_never_a_grade() {
     let f = fixture(&good());
     let env = find(&f.store, "python-basics").unwrap().unwrap();
-    build(&f.rt, &env, &plan(&f.rt, &env)).unwrap();
+    build(&f.rt, &env, &plan(&f.rt, &env), BUILD_TIMEOUT).unwrap();
     let e = grade(&f.rt, &env, &ask("oops", ""), DEFAULT_TIMEOUT)
         .unwrap_err()
         .to_string();
@@ -317,7 +322,7 @@ fn a_bad_or_foreign_answer_is_never_a_grade() {
 fn a_grading_past_its_time_is_stopped_and_its_container_removed() {
     let f = fixture(&good());
     let env = find(&f.store, "python-basics").unwrap().unwrap();
-    build(&f.rt, &env, &plan(&f.rt, &env)).unwrap();
+    build(&f.rt, &env, &plan(&f.rt, &env), BUILD_TIMEOUT).unwrap();
     let started = Instant::now();
     let e = grade(&f.rt, &env, &ask("slow", ""), Duration::from_secs(1))
         .unwrap_err()
@@ -375,10 +380,10 @@ fn a_real_runtime_prepares_and_grades_a_course() {
 
     let plan = plan(&rt, &env);
     assert!(matches!(
-        build(&rt, &env, "podman build stale"),
+        build(&rt, &env, "podman build stale", BUILD_TIMEOUT),
         Err(EnvError::StalePlan)
     ));
-    let built = build(&rt, &env, &plan).expect("the build runs");
+    let built = build(&rt, &env, &plan, BUILD_TIMEOUT).expect("the build runs");
     assert!(built.ok, "the build failed:\n{}", built.output);
     assert!(image_ready(&rt, &env));
 
@@ -511,9 +516,123 @@ fn the_tmpfs_is_executable_on_every_runtime() {
 fn a_grading_killed_for_memory_says_so() {
     let f = fixture(&good());
     let env = find(&f.store, "python-basics").unwrap().unwrap();
-    build(&f.rt, &env, &plan(&f.rt, &env)).unwrap();
+    build(&f.rt, &env, &plan(&f.rt, &env), BUILD_TIMEOUT).unwrap();
     let e = grade(&f.rt, &env, &ask("oom", ""), DEFAULT_TIMEOUT)
         .unwrap_err()
         .to_string();
     assert!(e.contains("more than the 1g of memory"), "{e}");
+}
+
+#[test]
+fn every_image_a_containerfile_pulls_is_seen_or_the_course_is_refused() {
+    let bases = |file: &str| bases_of(file);
+    assert_eq!(bases("FROM \\\n  evil:1\n"), vec!["evil:1"]);
+    assert_eq!(bases("# note \\\nFROM evil:1\n"), vec!["evil:1"]);
+    assert_eq!(bases("\u{feff}from evil:1\n"), vec!["evil:1"]);
+    assert_eq!(
+        bases("FROM a@sha256:1\nCOPY --chown=1:1 \\\n  # why\n\n  --from=evil:1 /a /b\n"),
+        vec!["a@sha256:1", "evil:1"]
+    );
+    assert_eq!(
+        bases("FROM a@sha256:1 AS s\nRUN --mount=type=bind,from=evil:1,target=/x ls\nRUN --mount=type=bind,from=s,target=/x ls\n"),
+        vec!["a@sha256:1", "evil:1"]
+    );
+    assert_eq!(
+        bases("FROM a@sha256:1\nCOPY --from=7 /a /b\n"),
+        vec!["a@sha256:1", "7"]
+    );
+
+    let f = fixture(&good());
+    let dir = f.store.root().join("python");
+    for bad in [
+        "# syntax=evil/frontend:1\nFROM {P}\n",
+        "#  Escape = `\nFROM {P}\n",
+        "FROM {P}\nONBUILD COPY --from=evil /a /b\n",
+        "FROM {P}\nRUN <<EOF\nFROM x\nEOF\n",
+        "FROM {P}\nRUN cat <<-'E' > /x\nE\n",
+        "FROM {P}\nRUN echo \\\u{a0}\nFROM evil\n",
+        "FROM {P}\nRUN echo \\\r\r\nFROM evil\n",
+        "FROM {P}\nRUN echo \\\n\nFROM evil@sha256:1\n",
+        "FROM {P}\nRUN --mount=type=bind,from=evil:1,target=/x ls\n",
+        "FROM {P}\nRUN --mount=type=bind,FROM=evil:1,target=/x ls\n",
+        "FROM {P}\nRUN --network=none --mount=type=bind,From=evil:1 ls\n",
+        "FROM {P}\nRUN --mount=type=bind,\"from=evil:1\",target=/x ls\n",
+        "FROM {P}\nRUN --mount=\"type=bind, from=evil:1\" ls\n",
+        "FROM {P}\nRUN --mo\\unt=type=bind,from=evil:1 ls\n",
+        "FROM {P}\nCOPY --fr'om'=evil:1 /a /b\n",
+        "FROM {P}\nCOPY --fr\\\nom=evil:1 /a /b\n",
+        "FROM {P}\nFR\\\nOM evil:1\n",
+        "FROM {P}\nRUN true\\\n\nFROM evil:1\n",
+        "FROM {P}\nRUN x \\\\\nFROM evil:1\n",
+    ] {
+        std::fs::write(
+            dir.join(".devcontainer/Containerfile"),
+            bad.replace("{P}", PINNED),
+        )
+        .unwrap();
+        assert!(
+            matches!(of_dir(&dir, "python-basics"), Err(EnvError::Config(_))),
+            "{bad:?}"
+        );
+    }
+    // What real course images use stays allowed.
+    std::fs::write(
+        dir.join(".devcontainer/Containerfile"),
+        format!("# the Python course\r\nFROM {GRADER} AS grader\r\nFROM {PINNED}\r\nRUN --mount=type=cache,target=/c echo \"a'b\" && apt-get update \\\r\n  # tools\r\n  && echo $((1 << 2)) \\\r\n  && rm -rf /x\r\nCOPY --from=0 /dxtutor-grade /usr/local/bin/\r\n"),
+    )
+    .unwrap();
+    of_dir(&dir, "python-basics").unwrap();
+}
+
+#[test]
+fn a_build_that_hangs_is_stopped_with_its_children() {
+    let f = fixture(&good());
+    let env = find(&f.store, "python-basics").unwrap().unwrap();
+    let alive = f.bin.join("alive");
+    std::fs::write(
+        &f.rt.program,
+        format!(
+            "#!/bin/sh\necho pulling\n(sleep 6; touch '{}') &\nsleep 60\n",
+            alive.display()
+        ),
+    )
+    .unwrap();
+    let started = Instant::now();
+    let b = build(&f.rt, &env, &plan(&f.rt, &env), Duration::from_secs(2)).unwrap();
+    assert!(started.elapsed() < Duration::from_secs(30));
+    assert!(!b.ok);
+    assert!(
+        b.output.contains("pulling") && b.output.contains("longer than 2 s"),
+        "{}",
+        b.output
+    );
+    std::thread::sleep(Duration::from_secs(6));
+    assert!(!alive.exists(), "a child of the build outlived it");
+}
+
+#[test]
+fn a_helper_that_keeps_the_output_open_does_not_hold_the_build() {
+    let f = fixture(&good());
+    let env = find(&f.store, "python-basics").unwrap().unwrap();
+    std::fs::write(&f.rt.program, "#!/bin/sh\necho done\nsleep 40 &\nexit 0\n").unwrap();
+    let started = Instant::now();
+    let b = build(&f.rt, &env, &plan(&f.rt, &env), BUILD_TIMEOUT).unwrap();
+    assert!(b.ok && b.output.contains("done"), "{}", b.output);
+    assert!(started.elapsed() < Duration::from_secs(30));
+}
+
+#[test]
+fn delonix_gets_only_the_options_it_knows() {
+    let f = fixture(&good());
+    let env = find(&f.store, "python-basics").unwrap().unwrap();
+    let rt = Runtime {
+        name: "delonix".into(),
+        program: PathBuf::from("/usr/bin/delonix"),
+    };
+    let run = run_args(&rt, &env, "n");
+    assert!(!run.iter().any(|a| a == "label=disable"), "{run:?}");
+    // Provadas com o delonix 0.2.0 (o teste com um runtime a sério).
+    for option in ["--pull=never", "--user", "1000:1000", "--memory-swap"] {
+        assert!(run.iter().any(|a| a == option), "{option}: {run:?}");
+    }
 }
