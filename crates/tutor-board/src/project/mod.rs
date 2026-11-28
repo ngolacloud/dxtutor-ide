@@ -1326,6 +1326,33 @@ impl ProjectStore {
         Ok(out)
     }
 
+    /// The folders at or under `dir` that have a Project or an audit log (a workspace and its projects).
+    pub fn roots_under(&self, dir: &str) -> Result<Vec<String>, ProjectError> {
+        let mut st = self.conn.prepare(
+            "SELECT root FROM projects UNION SELECT DISTINCT root FROM audit ORDER BY root",
+        )?;
+        let rows = st.query_map([], |r| r.get::<_, String>(0))?;
+        let mut v = vec![];
+        for r in rows {
+            let r = r?;
+            if std::path::Path::new(&r).starts_with(dir) {
+                v.push(r);
+            }
+        }
+        Ok(v)
+    }
+
+    /// The audit log of `dir` with the ones of the workspace projects under it, oldest first: a Co-Dev
+    /// session in one of them records in that project's log.
+    pub fn audit_under(&self, dir: &str) -> Result<Vec<AuditEntry>, ProjectError> {
+        let mut v = vec![];
+        for r in self.roots_under(dir)? {
+            v.extend(self.audit(&r, None)?);
+        }
+        v.sort_by_key(|e| (e.at, e.id));
+        Ok(v)
+    }
+
     /// The audit log of a folder, oldest first: of one issue (`Some`) or all of it.
     pub fn audit(
         &self,

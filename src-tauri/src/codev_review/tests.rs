@@ -730,3 +730,42 @@ fn a_broken_architecture_rule_stops_the_review_before_the_reviewer() {
     assert_eq!(s.gate.checks.code, "arch");
     assert!(!s.gate.ok);
 }
+
+#[test]
+fn integrating_never_takes_a_worktree_of_another_branch_or_one_a_session_works_in() {
+    let w = World::new();
+    let (branch, found) = {
+        let f = wt::find(w.p(), &w.wbase, &w.key).unwrap().unwrap();
+        (f.branch.clone().unwrap(), f)
+    };
+    let removal = |b: &str| worktree_removal(&w.wbase, &w.root, &w.key, b, &None);
+    assert!(removal(&branch).is_some());
+    // another Project's issue of the same key: not the reviewed branch
+    assert!(removal("feature/other").is_none());
+    // an open session works in it, whatever Project its issue is in
+    let sub = w.p().join("apps/web");
+    std::fs::create_dir_all(&sub).unwrap();
+    std::fs::create_dir_all(Path::new(&found.dir).join("apps/web")).unwrap();
+    let id = crate::codev_agent::start(
+        crate::codev_agent::StartSpec {
+            root: w.root.clone(),
+            sessions_base: Some(w._data.path().join("sessions")),
+            issue_key: Some(w.key.clone()),
+            project: Some("apps/web".into()),
+            worktree: Some(PathBuf::from(&found.dir)),
+            sandbox: Some(false),
+            ..Default::default()
+        },
+        &|_| Some("sk-test".into()),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        session_of(&w.root, &w.key),
+        None,
+        "not the workspace's issue"
+    );
+    assert!(removal(&branch).is_none());
+    crate::codev_agent::close_keeping(&id, true);
+    assert!(removal(&branch).is_some());
+}

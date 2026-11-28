@@ -271,8 +271,8 @@ pub async fn project_reports(app: AppHandle, root: String) -> Result<Reports, Pr
     open(&app)?.reports(&root, now_ms())
 }
 
-/// O registo de auditoria do Co-Dev (RF-T01): de uma issue (`issue`) ou da pasta toda, por
-/// ordem, com os segredos já mascarados. É o que «Exportar registo» grava em JSON.
+/// O registo de auditoria do Co-Dev (RF-T01): de uma issue (`issue`) ou da pasta toda (com os projectos
+/// do workspace que tem dentro), por ordem, com os segredos já mascarados. É o que «Exportar registo» grava em JSON.
 #[tauri::command]
 pub async fn project_audit(
     app: AppHandle,
@@ -280,7 +280,11 @@ pub async fn project_audit(
     issue: Option<String>,
 ) -> Result<Vec<AuditEntry>, ProjectError> {
     let root = root_of(&root)?;
-    open(&app)?.audit(&root, issue.as_deref().filter(|k| !k.trim().is_empty()))
+    let st = open(&app)?;
+    match issue.as_deref().filter(|k| !k.trim().is_empty()) {
+        Some(k) => st.audit(&root, Some(k)),
+        None => st.audit_under(&root),
+    }
 }
 
 /// What the IDE (outside the Co-Dev) asks to record (r23 F1, RF-BK-L01): an operation that changed
@@ -1719,7 +1723,7 @@ pub async fn audit_export_evidence(
         return Err(invalid("the period is empty".into()));
     }
     let store = open(&app)?;
-    let audit = store.audit(&root, None)?;
+    let audit = store.audit_under(&root)?;
     let deploys = store.deploys(&root, None)?;
     let runs = store.runbook_runs(&root, None, from, to)?;
     drop(store);

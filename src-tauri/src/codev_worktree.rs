@@ -72,6 +72,22 @@ pub(crate) fn record(
     store(db)?.record_audit(root, &e).map_err(|e| e.message)
 }
 
+/// The Project (its folder) whose issue `key` works on `branch`, among the workspace's: the one whose audit
+/// log a worktree's operations belong to. The workspace's own when none says so.
+fn board_of(db: &Path, root: &str, key: &str, branch: Option<&str>) -> String {
+    let found = || -> Option<String> {
+        let st = store(db).ok()?;
+        st.roots_under(root).ok()?.into_iter().find(|r| {
+            st.load(r, now_ms()).is_ok_and(|p| {
+                p.issues.iter().any(|i| {
+                    i.key == key && branch.is_some() && i.branch.as_deref().map(str::trim) == branch
+                })
+            })
+        })
+    };
+    found().unwrap_or_else(|| root.to_string())
+}
+
 /// What starting a Co-Dev session on `key` needs (read-only).
 /// `root` is the folder that is open; `board`, the one whose Project the issue is in (H2: a project of
 /// the workspace, or `root` itself).
@@ -98,21 +114,22 @@ fn not_of_another_project(
     plan: &WorktreePlan,
 ) -> Result<(), String> {
     let st = store(db)?;
-    let inside = |r: &str| Path::new(r).starts_with(root) && Path::new(r) != Path::new(board);
-    let roots: Vec<String> = {
-        let mut q = st
-            .conn()
-            .prepare("SELECT root FROM projects")
-            .map_err(|e| e.to_string())?;
-        let rows = q
-            .query_map([], |r| r.get::<_, String>(0))
-            .map_err(|e| e.to_string())?;
-        rows.filter_map(Result::ok).filter(|r| inside(r)).collect()
-    };
-    for other in roots {
+    let roots = st.roots_under(root).map_err(|e| e.message)?;
+    let here = Path::new(board);
+    for other in roots.into_iter().filter(|r| Path::new(r) != here) {
         let p = st.load(&other, now_ms()).map_err(|e| e.message)?;
         let taken = p.issues.iter().any(|i| {
-            i.key == key && i.branch.as_deref().map(str::trim) == Some(plan.branch.as_str())
+            i.key == key
+                && match i.branch.as_deref().map(str::trim).filter(|b| !b.is_empty()) {
+                    Some(b) => b == plan.branch,
+                    // not recorded: the name it would have, when the worktree is already there
+                    None => {
+                        plan.exists
+                            && tutor_board::project::branches::branch_name(
+                                &i.key, &i.title, &i.kind,
+                            ) == plan.branch
+                    }
+                }
         });
         if taken && !plan.branch.is_empty() {
             return Err(format!(
@@ -228,6 +245,15 @@ pub fn list(base: &Path, root: &str) -> Result<Vec<Listed>, String> {
         .collect())
 }
 
+/// The open session that works in `dir` (a worktree's project folder).
+pub(crate) fn session_in(dir: &str) -> Option<String> {
+    let here = canon(dir);
+    crate::codev_agent::live_sessions()
+        .into_iter()
+        .find(|s| s.worktree.as_deref().map(canon).as_ref() == Some(&here))
+        .map(|s| s.id)
+}
+
 /// Cleans up the worktree of `key` (a leftover: no open session) with the approved `command`:
 /// removed when it has no uncommitted changes, kept otherwise. The branch always stays.
 pub fn remove(
@@ -238,7 +264,9 @@ pub fn remove(
     command: &str,
     decided_at: Option<i64>,
 ) -> Result<Removal, String> {
+    let mut board = root.to_string();
     if let Some(l) = list(base, root)?.into_iter().find(|l| l.info.key == key) {
+        board = board_of(db, root, key, l.info.branch.as_deref());
         if let Some(s) = l.session {
             return Err(format!(
                 "a worktree de {key} é a da sessão Co-Dev {s}, que está aberta: fecha-a primeiro"
@@ -248,7 +276,7 @@ pub fn remove(
     let scope = format!("worktree of {key}");
     record(
         db,
-        root,
+        &board,
         "worktree.remove",
         command,
         &scope,
@@ -271,7 +299,7 @@ pub fn remove(
     };
     let _ = record(
         db,
-        root,
+        &board,
         "worktree.remove",
         command,
         &scope,
@@ -300,11 +328,16 @@ pub fn commit(
     key: &str,
     message: &str,
 ) -> Result<String, String> {
+    let branch = wt::find(Path::new(root), base, key)
+        .ok()
+        .flatten()
+        .and_then(|w| w.branch);
+    let board = board_of(db, root, key, branch.as_deref());
     let r = wt::commit(Path::new(root), base, key, message);
     let shown = format!("git commit -m {:?} (worktree of {key})", message.trim());
     let _ = record(
         db,
-        root,
+        &board,
         "worktree.commit",
         &shown,
         &format!("worktree of {key}"),
@@ -472,6 +505,24 @@ mod tests {
             "in the log of the issue's Project"
         );
         assert!(audit_rows(&db, &root).is_empty());
+        // what happens to that worktree later goes to the same log; the workspace's log has them all
+        let rm = wt::remove_plan(Path::new(&root), &base, &own).unwrap();
+        assert!(
+            remove(&db, &base, &root, &own, &rm.command, None)
+                .unwrap()
+                .removed
+        );
+        assert_eq!(audit_rows(&db, &web).len(), 4);
+        assert!(audit_rows(&db, &root).is_empty());
+        assert_eq!(st.audit_under(&root).unwrap().len(), 4);
+        assert_eq!(
+            st.roots_under(&root).unwrap(),
+            [root.clone(), web.clone()],
+            "never a folder that only shares the start of the name"
+        );
+        st.record_audit(&format!("{root}-other"), &Default::default())
+            .unwrap();
+        assert_eq!(st.audit_under(&root).unwrap().len(), 4);
         // the same key in both: the worktree of the root's issue is not the one of apps/web's
         let p = plan(&db, &base, &root, &root, &root_key).unwrap();
         create(&db, &base, &root, &root, &root_key, &p.command, None).unwrap();
