@@ -61,8 +61,8 @@ export function modelLabel(provider: string, model: string): string {
 const PLACEHOLDER: Record<string, string> = { "gpt-codex": "gpt-4.1", "gemini-pro": "gemini-2.5-flash" };
 export const effectiveModel = (model: string): string => PLACEHOLDER[model] ?? model;
 
-/** O esforço só vai ao Claude (matriz da F8). */
-export const supportsEffort = (provider: string): boolean => provider === "claude";
+/** O esforço vai ao Claude (matriz da F8) e, no Ollama, «Baixo» desliga o raciocínio do modelo. */
+export const supportsEffort = (provider: string): boolean => provider === "claude" || provider === "ollama";
 
 /* ───── modos ───── */
 

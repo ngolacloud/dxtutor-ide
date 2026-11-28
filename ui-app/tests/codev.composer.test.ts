@@ -321,6 +321,9 @@ test("Ollama: a lista são os modelos instalados no servidor local", async () =>
   const pop = t.$("#cc-pop").textContent!;
   expect(pop).toContain("llama3.1:8b");
   expect(pop).toContain("Instalado no Ollama");
+  // the effort reaches Ollama too: the lowest one turns the model's thinking off
+  expect(pop).toContain("Esforço");
+  expect(t.$("#cc-pop").querySelectorAll('[data-action="cc-effort"]')).toHaveLength(5);
   t.click('[data-action="cc-model"][data-on="ollama|llama3.1:8b"]');
   expect(t.state.model).toBe("llama3.1:8b");
 });
