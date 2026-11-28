@@ -64,3 +64,15 @@ Go acceptance tests live in an external `_test` package, and every hidden test u
 `results/1795744169-claude-opus-5-5.md`: the same 32 tasks with every command of the agent inside the bubblewrap
 sandbox (network off, writes confined to the project): **32 of 32**, $3.06, ~17 min — no loss against the baseline
 ($3.03, 1049 s of agent time), and the report says how many tasks ran sandboxed (32 of 32).
+
+## H6 — the whole plan (H2–H6)
+
+`results/1795887294-claude-opus-5-5.md` (2026-11-28, `develop` at `e8f63fa9`, toolset 17): **33 of 33** (the 32 plus
+`sre-incident-postmortem`). On the 32 shared tasks against the baseline: $3.03 → **$3.48 (+15 %)**, 187 → 192
+requests, output 107k → 113k tokens, cache read 1.13M → 1.41M (+25 %), cache write 131k → 167k (+28 %), agent time
+1049 → 1152 s (the machine was under heavy load from other work, so the time is noisy).
+
+No loss in quality; the cost comes from the request prefix, ~1.1k tokens longer per task with the new tools (`ide`,
+`web_fetch`, the `task` implementer, the skills index), which this suite never uses: `ide` only in the SRE task (4
+calls; `incident.open` refused, as designed — nobody is there to approve it), `web_fetch` and `task` never. The four
+DevOps tasks refuse one command each, as in the baseline (deleting files).
