@@ -463,6 +463,9 @@ fn the_source_control_groups_the_change_sets_since_the_last_commit_by_issue() {
     assert_eq!((g[1].issue_key.clone(), g[1].title.as_str()), (None, ""));
     assert_eq!(g[1].rows[0].path, "src/chat.rs");
     assert_eq!(s.change_sets_since(ROOT, 0).unwrap()[0].rows.len(), 3);
+    // the workspace's own, joined with no project of it: the same, in the same order
+    let one = s.change_sets_of(ROOT, &[ROOT.to_string()], T0 + H / 2);
+    assert_eq!(one.unwrap(), g);
     let j = serde_json::to_value(&g[0]).unwrap();
     assert_eq!(j["issueKey"], serde_json::json!(k));
 }

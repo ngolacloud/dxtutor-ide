@@ -1228,6 +1228,35 @@ impl ProjectStore {
         Ok(groups)
     }
 
+    /// [`Self::change_sets_since`] of `roots` (the workspace `dir` and its projects) in one, the most recent
+    /// first: a session in a project records under that project. Its issues say which one, `DX-1 (apps/web)`:
+    /// the same key in another project is another issue.
+    pub fn change_sets_of(
+        &self,
+        dir: &str,
+        roots: &[String],
+        since: i64,
+    ) -> Result<Vec<ChangeSetGroup>, ProjectError> {
+        let mut groups: Vec<ChangeSetGroup> = Vec::new();
+        for r in roots {
+            let project = project_in(dir, r);
+            for mut g in self.change_sets_since(r, since)? {
+                if let Some(p) = &project {
+                    g.issue_key = g.issue_key.map(|k| format!("{k} ({p})"));
+                }
+                match groups.iter_mut().find(|x| x.issue_key == g.issue_key) {
+                    Some(x) => x.rows.append(&mut g.rows),
+                    None => groups.push(g),
+                }
+            }
+        }
+        for g in &mut groups {
+            g.rows.sort_by_key(|r| std::cmp::Reverse(r.decided_at));
+        }
+        groups.sort_by_key(|g| std::cmp::Reverse(g.rows.first().map(|r| r.decided_at)));
+        Ok(groups)
+    }
+
     /// Records the report of a Co-Dev turn, linked to its issue when it has one.
     pub fn record_artifact(
         &mut self,
@@ -1363,11 +1392,7 @@ impl ProjectStore {
     pub fn audit_of(&self, dir: &str, roots: &[String]) -> Result<Vec<AuditEntry>, ProjectError> {
         let mut v = vec![];
         for r in roots {
-            let project = std::path::Path::new(r)
-                .strip_prefix(dir)
-                .map(|p| p.display().to_string())
-                .unwrap_or_else(|_| r.clone());
-            let project = (!project.is_empty()).then_some(project);
+            let project = project_in(dir, r);
             v.extend(self.audit(r, None)?.into_iter().map(|e| AuditEntry {
                 project: project.clone(),
                 ..e
@@ -3180,6 +3205,15 @@ fn move_issue(
         "override"
     };
     do_move(c, root, actor, now, key, &m.from, to, kind, &note)
+}
+
+/// The project folder `root` relative to the workspace `dir` (`None`: `dir` itself).
+fn project_in(dir: &str, root: &str) -> Option<String> {
+    let p = std::path::Path::new(root)
+        .strip_prefix(dir)
+        .map(|p| p.display().to_string())
+        .unwrap_or_else(|_| root.to_string());
+    (!p.is_empty()).then_some(p)
 }
 
 fn read_project(c: &Connection, root: &str) -> Result<Project, ProjectError> {

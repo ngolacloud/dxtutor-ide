@@ -237,14 +237,17 @@ pub async fn project_issue(
 
 /// Os change sets do Co-Dev ainda por commitar, agrupados por issue (RF-E08): os aceites depois
 /// do último commit do `HEAD` (sem `HEAD` — repositório novo ou sem git — todos). O painel
-/// Source Control cruza-os com os ficheiros alterados e oferece Stage/Discard por conjunto.
+/// Source Control cruza-os com os ficheiros alterados e oferece Stage/Discard por conjunto. Com os dos
+/// projectos do workspace (os caminhos são sempre relativos à pasta aberta).
 #[tauri::command]
 pub async fn project_change_sets(
     app: AppHandle,
     root: String,
 ) -> Result<Vec<ChangeSetGroup>, ProjectError> {
     let root = root_of(&root)?;
-    open(&app)?.change_sets_since(&root, head_commit_ms(Path::new(&root)))
+    let st = open(&app)?;
+    let roots = workspace_roots(&st, &root)?;
+    st.change_sets_of(&root, &roots, head_commit_ms(Path::new(&root)))
 }
 
 /// A hora do commit do `HEAD` em ms (0 sem git, sem repositório ou sem commits).

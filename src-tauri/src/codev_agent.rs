@@ -2509,8 +2509,9 @@ fn settle_flow(s: &Session, emit: &dyn Fn(AgentEvent)) {
             });
         }
         // Multi Co-Dev, phase 5: with `review` delegated, the backend requests the review of the
-        // issue now in Review (nothing happens without a delegation)
-        if held.is_none() && s.change_log.is_some() {
+        // issue now in Review (nothing happens without a delegation). Only an issue of the workspace's own
+        // Project: the panel and its delegations do not know the ones of its projects yet (H2)
+        if held.is_none() && s.change_log.is_some() && s.board_root == s.project_root {
             crate::codev_autonomy::session_finished(&root, k);
         }
     }
@@ -4974,6 +4975,23 @@ mod tests {
         assert_eq!(one(&root).state, "todo");
         assert_eq!(one(&root).blocked, None);
         assert_eq!(st.audit(&web, Some("DX-1")).unwrap().len(), 1);
+        // a hunk it accepted is in Source Control with the workspace open, with the issue's project
+        let hunk = HunkMeta {
+            text: String::new(),
+            call: "c1".into(),
+            path: "apps/web/a.ts".into(),
+            start: 1,
+            end: 1,
+            added: 1,
+            removed: 0,
+        };
+        record_change_sets(&s, &[("h1".into(), hunk)], "human", &|_| {});
+        let roots = crate::board::workspace_roots(&st, &root).unwrap();
+        let sets = st.change_sets_of(&root, &roots, 0).unwrap();
+        assert_eq!(sets.len(), 1);
+        assert_eq!(sets[0].issue_key.as_deref(), Some("DX-1 (apps/web)"));
+        assert_eq!(sets[0].title, "Web");
+        assert_eq!(sets[0].rows[0].path, "apps/web/a.ts");
         assert!(st.audit(&root, Some("DX-1")).unwrap().is_empty());
         let live = live_sessions().into_iter().find(|l| l.id == id).unwrap();
         assert_eq!(
