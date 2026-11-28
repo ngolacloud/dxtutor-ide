@@ -17,8 +17,16 @@ Every unit opens with a **concepts** reading text, then alternates:
 | Intermediate | references & pointers, vectors & arrays, maps & sets, classes, RAII, smart pointers, errors, algorithms & lambdas, move semantics, databases (6 units) |
 | Advanced | function & class templates, concepts, operators & iterators, threads, mutexes & atomics, async & futures, data structures & algorithms (6 units) |
 
-Grading needs `g++` with C++20 (GCC 13 or newer), and the SQLite development files for the
-database units (`libsqlite3-dev` on Debian/Ubuntu).
+## Grading
+
+Since 2.0.0 the course is graded in its own container (`.devcontainer/`), not on your machine: you
+need Podman, Docker or delonix, and nothing else. The image has GCC 14 and the SQLite development
+files. **Prepare course** in the app builds it once (the only step that uses the network); every
+grading then runs offline, as a normal user, with the course read-only. Every image is pinned by
+digest.
+
+The app picks the first runtime it finds (Podman, Docker, delonix); set
+`DXTUTOR_COURSE_RUNTIME` to choose another.
 
 ## Hidden tests
 

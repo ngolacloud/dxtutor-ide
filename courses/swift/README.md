@@ -22,9 +22,18 @@ Where some official courses have a SQLite database track, Swift has the producti
 instead, because Swift on Linux ships no SQLite module and the course uses only the stdlib
 and Foundation.
 
-Grading needs a **Swift 6 toolchain** (`swiftc`). dxtutor also finds a toolchain installed
-with swiftly. The course runs on Linux, so there is no UIKit or AppKit: everything uses the
-standard library and Foundation.
+## Grading
+
+Since 2.0.0 the course is graded in its own container (`.devcontainer/`), not on your machine: you
+need Podman, Docker or delonix, and nothing else. The image has Swift 6.4. **Prepare course** in
+the app builds it once (the only step that uses the network); every grading then runs offline, as
+a normal user, with the course read-only. Every image is pinned by digest.
+
+The course runs on Linux, so there is no UIKit or AppKit: everything uses the standard library and
+Foundation.
+
+The app picks the first runtime it finds (Podman, Docker, delonix); set
+`DXTUTOR_COURSE_RUNTIME` to choose another.
 
 ## Hidden tests
 

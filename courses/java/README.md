@@ -21,8 +21,15 @@ Every unit opens with a **concepts** reading text, then alternates:
 Where the other official courses have a SQLite database track, Java has the production
 block instead, because the JDK ships no SQLite driver and the course uses the JDK only.
 
-Grading needs a **JDK 21** (`java` on the PATH, or in `/usr/lib/jvm` or SDKMAN). It uses
-the single-file source launcher, so no Maven or Gradle is needed.
+## Grading
+
+Since 2.0.0 the course is graded in its own container (`.devcontainer/`), not on your machine: you
+need Podman, Docker or delonix, and nothing else. The image has JDK 21. **Prepare course** in the
+app builds it once (the only step that uses the network); every grading then runs offline, as a
+normal user, with the course read-only. Every image is pinned by digest.
+
+The app picks the first runtime it finds (Podman, Docker, delonix); set
+`DXTUTOR_COURSE_RUNTIME` to choose another.
 
 ## Hidden tests
 
