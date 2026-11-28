@@ -118,3 +118,64 @@ fn the_python_course_passes_its_solution_and_fails_its_starter() {
         "the failure says what failed"
     );
 }
+
+/// `--check`: uma linha por passo, o curso à frente e o fim no fim; e um desafio cuja solução não passa é uma falha.
+#[test]
+fn checking_a_course_proves_every_step_line_by_line() {
+    use tutor_core::grade::{CheckLine, CheckVerdict};
+    if Command::new("python3").arg("--version").output().is_err() {
+        eprintln!("skipped: python3 is not installed");
+        return;
+    }
+    let lines = |dir: &Path, args: &[&str]| -> (i32, Vec<CheckLine>) {
+        let mut all = vec!["--course-dir", dir.to_str().unwrap(), "--check"];
+        all.extend(args);
+        let (code, out) = run(&all, "");
+        (
+            code,
+            out.lines().map(|l| CheckLine::parse(l).unwrap()).collect(),
+        )
+    };
+    let repo = course_dir("python");
+    let first = tutor_plugins::load_dir(&repo).unwrap().1[0].units[0]
+        .id
+        .clone();
+    let (code, got) = lines(&repo, &["--course", "python-basics", "--only", &first]);
+    assert_eq!(code, 0, "{got:?}");
+    assert!(
+        matches!(&got[0], CheckLine::Course { course, about, .. }
+            if course == "python-basics" && about.starts_with("graded as python with Python 3")),
+        "{:?}",
+        got[0]
+    );
+    let Some(CheckLine::Done {
+        passed, failed: 0, ..
+    }) = got.last()
+    else {
+        panic!("{got:?}")
+    };
+    assert_eq!(*passed, got.len() - 2);
+
+    let tmp = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(tmp.path().join("courses")).unwrap();
+    for f in ["dxtutor-plugin.json", "courses/python.toml"] {
+        let text = std::fs::read_to_string(repo.join(f)).unwrap();
+        // The hidden test of the first challenge now asks for another greeting.
+        let text = text.replacen(
+            r#"assertEqual(greet("World"), "Hello, World!")"#,
+            r#"assertEqual(greet("World"), "Another greeting")"#,
+            1,
+        );
+        std::fs::write(tmp.path().join(f), text).unwrap();
+    }
+    let (code, got) = lines(tmp.path(), &["--only", &first]);
+    assert_eq!(code, 1, "{got:?}");
+    assert!(
+        got.iter().any(|l| matches!(l, CheckLine::Step(s)
+        if s.verdict == CheckVerdict::Failed && s.note.contains("Another greeting"))),
+        "{got:?}"
+    );
+
+    let (code, _) = run(&["--only", "u1"], "");
+    assert_eq!(code, 2, "--only goes with --check");
+}

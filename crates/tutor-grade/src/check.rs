@@ -1,0 +1,267 @@
+//! A prova do conteúdo de um curso (`dxt plugin test`): cada drill tem de correr, cada desafio tem de passar com a
+//! solução e falhar com o início (senão os testes ocultos não provam nada). Corre no contentor do curso
+//! (`dxtutor-grade --check`, uma linha JSON por passo) e, até à F4, também na máquina (o `dxt`).
+
+use std::io::Write;
+use std::path::Path;
+use std::time::Instant;
+
+use tutor_core::grade::{codes, CheckLine, CheckVerdict, CheckedStep, GradeError, GRADE_PROTOCOL};
+use tutor_core::{Course, Step, StepKind};
+
+use crate::GRADER;
+
+/// O que provar.
+#[derive(Debug, Clone, Default)]
+pub struct CheckFilter {
+    /// Só este curso da pasta.
+    pub course: Option<String>,
+    /// Só as unidades cujo id começa assim.
+    pub only: Option<String>,
+    /// Junta os relatórios da solução e do início.
+    pub verbose: bool,
+}
+
+/// Prova os cursos da pasta `dir` e escreve as linhas em `out`. Devolve quantos passos falharam.
+pub fn check_dir(
+    dir: &Path,
+    filter: &CheckFilter,
+    out: &mut dyn Write,
+) -> Result<usize, GradeError> {
+    // Já estamos no contentor do curso: o motor do `tutor_eval` é a própria máquina.
+    tutor_eval::set_engine(tutor_eval::SandboxEngine::Host);
+    let (_, courses) =
+        tutor_plugins::load_dir(dir).map_err(|e| GradeError::new(codes::COURSE_INVALID, e))?;
+    let chosen: Vec<&Course> = courses
+        .iter()
+        .filter(|c| filter.course.as_ref().is_none_or(|id| &c.id == id))
+        .collect();
+    if chosen.is_empty() {
+        return Err(GradeError::new(
+            codes::COURSE_INVALID,
+            "no such course in this folder",
+        ));
+    }
+    let (mut passed, mut failed, mut skipped) = (0, 0, 0);
+    for course in chosen {
+        write_line(
+            out,
+            &CheckLine::Course {
+                protocol: GRADE_PROTOCOL,
+                course: course.id.clone(),
+                about: about(course),
+            },
+        )?;
+        for unit in &course.units {
+            if filter
+                .only
+                .as_ref()
+                .is_some_and(|p| !unit.id.starts_with(p.as_str()))
+            {
+                continue;
+            }
+            for step in &unit.steps {
+                let t0 = Instant::now();
+                let checked = check_step(course, step);
+                let (verdict, note) = match checked.verdict {
+                    Ok(note) => (CheckVerdict::Passed, note),
+                    Err(why) => match cannot_run_here(&why) {
+                        Some(why) => (CheckVerdict::Skipped, why),
+                        None => (CheckVerdict::Failed, why),
+                    },
+                };
+                match verdict {
+                    CheckVerdict::Passed => passed += 1,
+                    CheckVerdict::Failed => failed += 1,
+                    CheckVerdict::Skipped => skipped += 1,
+                }
+                write_line(
+                    out,
+                    &CheckLine::Step(CheckedStep {
+                        course: course.id.clone(),
+                        unit: unit.id.clone(),
+                        step: step.id.clone(),
+                        kind: kind_name(step.kind).into(),
+                        verdict,
+                        note,
+                        detail: if filter.verbose {
+                            checked.detail
+                        } else {
+                            String::new()
+                        },
+                        secs: t0.elapsed().as_secs_f64(),
+                    }),
+                )?;
+            }
+        }
+    }
+    write_line(
+        out,
+        &CheckLine::Done {
+            passed,
+            failed,
+            skipped,
+            grader: GRADER.into(),
+        },
+    )?;
+    Ok(failed)
+}
+
+fn write_line(out: &mut dyn Write, line: &CheckLine) -> Result<(), GradeError> {
+    let json =
+        serde_json::to_string(line).map_err(|e| GradeError::new(codes::EVAL, e.to_string()))?;
+    writeln!(out, "{json}")
+        .and_then(|()| out.flush())
+        .map_err(|e| GradeError::new(codes::EVAL, e.to_string()))
+}
+
+/// Um passo que não pode correr aqui, por uma razão que não é do curso (a cópia do Odoo Enterprise é do aluno).
+fn cannot_run_here(why: &str) -> Option<String> {
+    why.find(tutor_core::odootest::ENTERPRISE_MISSING)
+        .map(|at| why[at..].to_string())
+}
+
+/// Como se avalia o curso e com que versão das ferramentas.
+fn about(course: &Course) -> String {
+    let tools = if tutor_core::toolcheck::graded_by_checks(&course.language) {
+        let tools = tutor_core::toolcheck::course_tools(course);
+        tutor_eval::tool_runner::tool_versions(&tools)
+            .into_iter()
+            .map(|(tool, v)| match v {
+                Ok(v) => format!("{} ({v})", tool.binary()),
+                Err(why) => format!("{} (missing: {why})", tool.binary()),
+            })
+            .collect::<Vec<_>>()
+            .join(" and ")
+    } else {
+        tutor_eval::toolchain_version(&course.language).unwrap_or_default()
+    };
+    let with = if tools.is_empty() {
+        String::new()
+    } else {
+        format!(" with {tools}")
+    };
+    format!("graded as {}{with}", course.language)
+}
+
+fn indent_report(s: &str) -> String {
+    s.lines()
+        .map(|l| format!("      {l}"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+pub fn kind_name(k: StepKind) -> &'static str {
+    match k {
+        StepKind::Concept => "concept",
+        StepKind::Drill => "drill",
+        StepKind::Challenge => "challenge",
+    }
+}
+
+/// Primeiras linhas de uma saída, para o relatório não afogar o terminal.
+fn head(s: &str) -> String {
+    let lines: Vec<&str> = s.lines().filter(|l| !l.trim().is_empty()).take(6).collect();
+    lines.join(" | ")
+}
+
+/// O que a prova de um passo deu.
+pub struct Checked {
+    /// Uma nota quando passou, o porquê quando não.
+    pub verdict: Result<String, String>,
+    /// Os relatórios da solução e do início de um passo de projecto.
+    pub detail: String,
+}
+
+/// Prova um passo com o avaliador real, com os ficheiros de apoio do curso (`[support]`): um drill tem de correr; um
+/// desafio tem de passar com a solução e falhar com o início.
+pub fn check_step(course: &Course, step: &Step) -> Checked {
+    let mut detail = String::new();
+    let verdict = verdict(course, step, &mut detail);
+    Checked { verdict, detail }
+}
+
+fn verdict(course: &Course, step: &Step, detail: &mut String) -> Result<String, String> {
+    let language = course.language.as_str();
+    if step.kind != StepKind::Concept && !tutor_eval::language_supported(language) {
+        return Err(format!(
+            "no evaluator for `{language}` (add a descriptor, see docs/plugins/README.md)"
+        ));
+    }
+    match step.kind {
+        StepKind::Concept => Ok(String::new()),
+        StepKind::Drill => {
+            let out = tutor_eval::run_course_program(
+                language,
+                &step.target,
+                &step.dependencies,
+                &course.support_files,
+                &step.build,
+            )
+            .map_err(|e| format!("could not run: {e}"))?;
+            if out.ok {
+                Ok(String::new())
+            } else {
+                Err(format!(
+                    "target program failed: {}",
+                    head(&format!("{}{}", out.stdout, out.stderr))
+                ))
+            }
+        }
+        StepKind::Challenge if step.project.is_some() => {
+            // Passo de projecto: a árvore da solução (gabarito por cima do starter) tem de
+            // passar e a árvore inicial tem de falhar, com o mesmo avaliador do `submit_step`.
+            let phase = course
+                .phase(step, tutor_core::Level::Basico)
+                .ok_or("project step did not build a phase")?;
+            let project = step.project.as_ref().expect("guarded");
+            let t0 = std::time::Instant::now();
+            let good = tutor_eval::assess_project(&phase, &project.solution)
+                .map_err(|e| format!("evaluator error: {e}"))?;
+            if !good.correctness.passed {
+                *detail = format!(
+                    "    ── solution ──\n{}",
+                    indent_report(&good.correctness.raw)
+                );
+                return Err(format!(
+                    "reference solution files fail the tests: {}",
+                    head(&good.correctness.raw)
+                ));
+            }
+            let starter = tutor_eval::assess_project(&phase, &Default::default())
+                .map_err(|e| format!("evaluator error: {e}"))?;
+            *detail = format!(
+                "    ── solution ──\n{}\n    ── starter ──\n{}",
+                indent_report(&good.correctness.raw),
+                indent_report(&starter.correctness.raw)
+            );
+            if starter.correctness.passed {
+                return Err("the starter files already pass the tests (they prove nothing)".into());
+            }
+            Ok(format!(
+                "({} files, {:.1} s)",
+                project.starter.len(),
+                t0.elapsed().as_secs_f64()
+            ))
+        }
+        StepKind::Challenge => {
+            let phase = course
+                .phase(step, tutor_core::Level::Basico)
+                .ok_or("challenge without gabarito")?;
+            let good = tutor_eval::assess(&phase, &phase.gabarito.solution)
+                .map_err(|e| format!("evaluator error: {e}"))?;
+            if !good.correctness.passed {
+                return Err(format!(
+                    "reference solution fails the tests: {}",
+                    head(&good.correctness.raw)
+                ));
+            }
+            let starter = tutor_eval::assess(&phase, &phase.starter)
+                .map_err(|e| format!("evaluator error: {e}"))?;
+            if starter.correctness.passed {
+                return Err("the starter already passes the tests (they prove nothing)".into());
+            }
+            Ok(String::new())
+        }
+    }
+}

@@ -1,6 +1,6 @@
 # ADR-0008 — Os cursos correm no devcontainer do curso, não na IDE
 
-- **Estado:** aceite (2026-11-28). F1 e F2 implementadas (o curso de Python 2.0.0 é o primeiro com `.devcontainer/`); F3 e F4 por fazer.
+- **Estado:** aceite (2026-11-28). F1 e F2 implementadas (o curso de Python 2.0.0 é o primeiro com `.devcontainer/`); F3 em curso (F3a feita); F4 por fazer.
 - **Substitui em parte:** o ADR-0005 (onde e como se avalia um curso). Os plugins de curso continuam a
   ser dados num repositório `ngolacloud/dxtutor-course-<id>`; muda quem os corre.
 
@@ -103,7 +103,7 @@ Só `linux/amd64` por agora.
 Para o binário ser estático, o keychain do `tutor-protect` passou a uma feature (`keychain`, ligada por omissão):
 o `tutor-eval` usa-o sem ela, e o avaliador nunca guarda um segredo.
 
-### Como a IDE o corre (F2, `src-tauri/src/course_env.rs`)
+### Como a IDE o corre (F2, hoje no crate `tutor-course-env`)
 
 - `run --rm -i --network none` da imagem do devcontainer, e não um `exec` no devcontainer em uso: um `exec` não
   consegue desligar a rede, e o código do aluno não deve ter rede nem deixar nada para a avaliação seguinte.
@@ -124,7 +124,7 @@ o `tutor-eval` usa-o sem ela, e o avaliador nunca guarda um segredo.
   imagem e volta a pedir a preparação.
 - Um relatório de outro passo, sem JSON ou incoerente nunca é uma nota; um relatório de erro chega à UI com o código
   do avaliador à frente (`COURSE_NOT_PREPARED` faz a UI oferecer a preparação).
-- Provado com o podman 4.9.3 a 2026-11-28 (`course_env::tests::a_real_runtime_prepares_and_grades_a_course`, só a
+- Provado com o podman 4.9.3 a 2026-11-28 (`a_real_runtime_prepares_and_grades_a_course` (`tutor-course-env`), só a
   pedido com `DXTUTOR_REAL_COURSE_ENV`): o curso de Python com o seu `.devcontainer/` e uma imagem local do avaliador
   — o build pelo plano aprovado, a solução passa e o início falha no contentor, com as opções acima.
 - Provado também com o Docker 29.10 e o delonix 0.2.0 (2026-11-28, o mesmo teste com `DXTUTOR_COURSE_RUNTIME`; o
@@ -150,6 +150,18 @@ o `tutor-eval` usa-o sem ela, e o avaliador nunca guarda um segredo.
 - No tempo limite mata-se primeiro o cliente e só depois se remove o contentor, com novas tentativas: um daemon lento
   acabava de o criar depois do `rm` e deixava-o órfão (medido com o Docker e o disco ocupado).
 
+### Provar o conteúdo de um curso (F3a)
+
+`dxt plugin prepare <curso>` constrói a imagem (o mesmo comando que a IDE mostra) e `dxt plugin test <curso>` prova lá
+cada passo: corre `dxtutor-grade --check` com as opções de uma avaliação e lê uma linha JSON por passo
+(`tutor_core::grade::CheckLine`: o curso, cada passo, o fim). Um drill tem de correr; um desafio tem de passar com a
+solução e falhar com o início. Sem a linha do fim a prova é um erro, nunca verde. `--host` usa as ferramentas da máquina
+(até à F4) e `--grader <ficheiro>` monta outro avaliador por cima do da imagem (para quem o desenvolve). Precisa do
+avaliador 0.8.0: o crate `tutor-grade` passou a ter versão própria.
+
+O `.github/workflows/course-images.yml` faz isto em cada PR que toca num curso com `.devcontainer/` (ou no que o avalia),
+com o Docker e com o Podman sem root.
+
 ### Pontos que ficam para a F3
 
 - **Contentores dentro do contentor** (cursos de Docker, Podman e Kubernetes ao vivo): *docker-in-docker* privilegiado
@@ -163,6 +175,7 @@ o `tutor-eval` usa-o sem ela, e o avaliador nunca guarda um segredo.
 |---|---|---|
 | F1 | Este ADR; o contrato (`tutor_core::grade`); o avaliador `dxtutor-grade` (`crates/tutor-grade`); `tutor_plugins::load_dir` (ler um curso de uma pasta com erros explícitos) | feito |
 | F2 | A imagem do avaliador (`grader/`, `grader-image.yml`); na IDE, `src-tauri/src/course_env.rs`: um curso instalado com `.devcontainer/` prepara-se construindo a imagem (o «Prepare course» de sempre, tipo `container`, com o diálogo e a auditoria) e avalia-se no contentor (`submit_step`); os outros seguem o caminho antigo. O curso de Python 2.0.0 traz o seu `.devcontainer/` com a imagem publicada | feito |
+| F3a | O crate `tutor-course-env` (partilhado pela IDE e pelo `dxt`), o `dxtutor-grade --check` e o `dxt plugin prepare`/`test` no devcontainer; o CI que prova cada curso | feito |
 | F3 | Os outros cursos migrados (devcontainer + dependências na imagem) e republicados com versão major nova; o `dxt plugin test` a correr no devcontainer, o que serve de CI aos repositórios dos cursos | por fazer |
 | F4 | Remover da IDE: os `include_str!` dos cursos, os avaliadores por linguagem, `tool_runner`, `sandbox`, `kindbox`, `container_check`, `odoo_check`, `course_cache`, o JSON da UI, o `sync-ui-courses.py` e a avaliação no browser (antes, confirmar que nada fora dos cursos usa os runners de Rust, Go e JS) | por fazer |
 
