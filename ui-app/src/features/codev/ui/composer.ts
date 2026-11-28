@@ -45,11 +45,13 @@ import { bus } from "../../../app/bus";
 import { translator } from "../../../app/i18n";
 import { CODEV_CHAT_MESSAGES } from "./chat-messages";
 import { AGENT_MAP_MESSAGES } from "./agent-map-messages";
+import { CODEV_EFFORT_MESSAGES } from "./effort-messages";
 import { CODEV_IMAGE_MESSAGES } from "./image-messages";
 
 const tc = translator(CODEV_CHAT_MESSAGES);
 const tm = translator(AGENT_MAP_MESSAGES);
 const ti = translator(CODEV_IMAGE_MESSAGES);
+const te = translator(CODEV_EFFORT_MESSAGES);
 
 /* ───── o que o compositor precisa do resto da app ───── */
 
@@ -319,7 +321,7 @@ function modelCards(): string {
         popItem("cc-model", `${prov}|${m.id}`, m.label, m.recommended ? `${m.desc} · recomendado` : m.desc, { check: m.id === cur, sel: m.id === cur }),
       )
     : [];
-  const effort = supportsEffort(prov) ? `${effortRow()}<div class="cc-foot">O esforço vale para novas conversas.</div>` : "";
+  const effort = supportsEffort(prov) ? `${effortRow()}<div class="cc-foot">O esforço vale para novas conversas.${prov === "ollama" ? ` ${esc(te("ollamaEffort"))}` : ""}</div>` : "";
   const title = me ? `Modelos ${me.name}` : "Escolhe um modelo";
   const empty = !rows.length ? `<div class="cc-empty">${prov === "ollama" ? "Sem modelos instalados no Ollama (ex.: <code>ollama pull qwen2.5-coder</code>)." : prov === "gateway" ? "Sem rotas — confirma o URL e a chave do gateway nas Definições." : "Sem modelos."}</div>` : "";
   return `<div class="cc-menu"><div class="cc-gh cc-title">${esc(title)}</div><div class="cc-list">${rows.join("")}${empty}</div>${effort}<div class="cc-sep"></div>${popItem(

@@ -327,6 +327,12 @@ pub fn ollama_body(req: &Request, cfg: &Config) -> Result<Value, ProviderError> 
     if !tools.is_empty() {
         b["tools"] = Value::Array(tools);
     }
+    // «Low» effort asks a thinking model not to think (a model without thinking takes `false` too, but
+    // refuses `true`). Any other effort sends nothing: the model decides. Never by default: a model that
+    // can only think (qwen3:4b) writes its reasoning in the reply instead.
+    if req.effort == crate::provider::Effort::Low {
+        b["think"] = json!(false);
+    }
     Ok(b)
 }
 
@@ -892,6 +898,11 @@ mod tests {
         for k in ["max_tokens", "stream_options"] {
             assert!(b.get(k).is_none(), "{k} é do endpoint OpenAI");
         }
+        // the effort: only «Low» says something (no thinking); the model decides otherwise
+        assert!(b.get("think").is_none());
+        let mut low = req();
+        low.effort = crate::provider::Effort::Low;
+        assert_eq!(ollama_body(&low, &o).unwrap()["think"], false);
         // um prompt grande pede mais contexto, por degraus
         let mut big = req();
         big.messages[0] = Message::user_text("x".repeat(90_000));

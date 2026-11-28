@@ -102,14 +102,13 @@ fn main() {
                 .map(PathBuf::from)
                 .unwrap_or_else(|| root.join("evals/results"));
             let _ = std::fs::create_dir_all(&out);
-            let base = out.join(format!("{stamp}-{}", model.replace(['/', ':'], "-")));
             let json = serde_json::json!({ "model": model, "provider": provider, "summary": s, "results": results });
             let _ = std::fs::write(
-                base.with_extension("json"),
+                out.join(eval::report_name(stamp, &model, "json")),
                 serde_json::to_string_pretty(&json).unwrap(),
             );
             let md = eval::markdown(&model, &results, &s);
-            let _ = std::fs::write(base.with_extension("md"), &md);
+            let _ = std::fs::write(out.join(eval::report_name(stamp, &model, "md")), &md);
             println!("{md}\nprojects and sessions kept in {}", scratch.display());
         }
         _ => {

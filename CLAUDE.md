@@ -119,7 +119,8 @@ O primeiro pedido de uma conversa neste repositório desceu de ~17k para ~7k tok
   passam dos 5 min); o custo conta as escritas de 1 h à parte (`cost.rs`, `pricing.ts`). O `ctx` da
   barra de estado mostra a percentagem lida da cache e o título o custo da conversa.
 - **Ollama**: o agente usa a API nativa (`/api/chat`) com `num_ctx` por degraus (16k→128k); o
-  endpoint OpenAI-compatível ignora o `num_ctx` e o contexto por omissão cortava o prompt.
+  endpoint OpenAI-compatível ignora o `num_ctx` e o contexto por omissão cortava o prompt. Com o esforço «Baixo» manda `think: false`;
+  os outros não mandam nada (decide o modelo: um que só sabe raciocinar, como o qwen3:4b, escrevia o raciocínio na resposta).
 
 ### Mapa de agentes (`domain/agent-map.ts`, `application/agent-map.ts`, `ui/agent-map-view.ts`)
 
