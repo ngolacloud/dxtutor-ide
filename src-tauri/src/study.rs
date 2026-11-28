@@ -402,8 +402,7 @@ pub fn grade_in_container(
     let phase = course
         .phase(step, Level::Basico)
         .ok_or_else(|| StudyError::NotAChallenge(step_id.to_string()))?;
-    let rt = crate::course_env::Runtime::detect()
-        .ok_or_else(|| StudyError::Eval(crate::course_env::NO_RUNTIME.to_string()))?;
+    let rt = crate::course_env::runtime().map_err(StudyError::Eval)?;
     let submission = match submission {
         Submission::Code(code) => tutor_core::grade::Submission::Code {
             code: code.to_string(),

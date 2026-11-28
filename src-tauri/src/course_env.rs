@@ -28,9 +28,24 @@ pub const NOT_PREPARED: &str = "COURSE_NOT_PREPARED";
 const MEMORY: &str = "1g";
 const PIDS: &str = "512";
 const CPUS: &str = "2";
-const TMPFS: &str = "/tmp:rw,exec,nosuid,size=1g";
+/// O `/tmp` em memória, executável (os cursos que compilam correm o binário lá): o do podman e do docker é `noexec` se não
+/// se pedir `exec`; o do delonix é sempre executável, `nosuid` e `nodev`, e o 0.2.0 recusa essas opções (`EINVAL`).
+fn tmpfs(runtime: &str) -> &'static str {
+    match runtime {
+        "delonix" => "/tmp:size=1g",
+        _ => "/tmp:rw,exec,nosuid,size=1g",
+    }
+}
 
-/// Um runtime de contentores: o programa e o nome (`podman` ou `docker`).
+/// Os runtimes que a IDE sabe conduzir, pela ordem em que os procura. Os três aceitam o mesmo `build`, `image inspect`,
+/// `run` (as opções de [`run_args`]) e `rm -f`.
+pub const RUNTIMES: [&str; 3] = ["podman", "docker", "delonix"];
+
+/// A variável que escolhe o runtime: um nome de [`RUNTIMES`] (procurado na PATH) ou o caminho absoluto do programa
+/// (o nome é o do ficheiro). Sem ela, o primeiro de [`RUNTIMES`] que existir.
+pub const RUNTIME_ENV: &str = "DXTUTOR_COURSE_RUNTIME";
+
+/// Um runtime de contentores: o programa e o nome (um de [`RUNTIMES`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Runtime {
     pub name: String,
@@ -38,21 +53,59 @@ pub struct Runtime {
 }
 
 impl Runtime {
-    /// O primeiro runtime na PATH da shell de login: podman, depois docker.
-    pub fn detect() -> Option<Runtime> {
-        let path = crate::shellenv::get()
-            .get("PATH")
-            .cloned()
-            .unwrap_or_default();
-        ["podman", "docker"].iter().find_map(|name| {
-            std::env::split_paths(&path)
-                .map(|d| d.join(name))
-                .find(|c| c.is_file())
-                .map(|program| Runtime {
-                    name: (*name).to_string(),
-                    program,
-                })
+    /// O runtime escolhido em [`RUNTIME_ENV`] (no processo ou na shell de login), ou o primeiro de [`RUNTIMES`] na
+    /// PATH da shell de login. Uma escolha que não existe ou que a IDE não conhece é `Err` com o porquê: nunca se cai
+    /// noutro runtime em silêncio.
+    pub fn detect() -> Result<Option<Runtime>, String> {
+        let env = crate::shellenv::get();
+        let path = env.get("PATH").cloned().unwrap_or_default();
+        let choice = std::env::var(RUNTIME_ENV)
+            .ok()
+            .or_else(|| env.get(RUNTIME_ENV).cloned())
+            .filter(|c| !c.trim().is_empty());
+        Ok(match choice {
+            Some(c) => Some(Self::chosen(c.trim(), &path)?),
+            None => RUNTIMES.iter().find_map(|name| Self::on_path(name, &path)),
         })
+    }
+
+    fn chosen(choice: &str, path: &str) -> Result<Runtime, String> {
+        let p = Path::new(choice);
+        if p.is_absolute() {
+            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+            if !RUNTIMES.contains(&name) {
+                return Err(format!(
+                    "{RUNTIME_ENV}={choice}: the program must be one of {}",
+                    RUNTIMES.join(", ")
+                ));
+            }
+            if !p.is_file() {
+                return Err(format!("{RUNTIME_ENV}={choice}: no such program"));
+            }
+            return Ok(Runtime {
+                name: name.to_string(),
+                program: p.to_path_buf(),
+            });
+        }
+        if !RUNTIMES.contains(&choice) {
+            return Err(format!(
+                "{RUNTIME_ENV}={choice}: not a runtime the IDE knows ({})",
+                RUNTIMES.join(", ")
+            ));
+        }
+        Self::on_path(choice, path).ok_or_else(|| {
+            format!("{RUNTIME_ENV}={choice}: {choice} is not on the login shell's PATH")
+        })
+    }
+
+    fn on_path(name: &str, path: &str) -> Option<Runtime> {
+        std::env::split_paths(path)
+            .map(|d| d.join(name))
+            .find(|c| c.is_file())
+            .map(|program| Runtime {
+                name: name.to_string(),
+                program,
+            })
     }
 
     fn command(&self) -> Command {
@@ -64,7 +117,12 @@ impl Runtime {
 }
 
 /// O que falta à máquina para avaliar no contentor, em palavras para o humano.
-pub const NO_RUNTIME: &str = "no container runtime found: install Podman (recommended) or Docker — this course is graded in its own container";
+pub const NO_RUNTIME: &str = "no container runtime found: install Podman (recommended), Docker or Delonix — this course is graded in its own container";
+
+/// O runtime com que se prepara e avalia, ou o que falta à máquina, em palavras para o humano.
+pub fn runtime() -> Result<Runtime, String> {
+    Runtime::detect()?.ok_or_else(|| NO_RUNTIME.to_string())
+}
 
 /// O ambiente de um curso instalado com `.devcontainer/`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -143,7 +201,7 @@ pub fn of_dir(dir: &Path, course_id: &str) -> Result<CourseEnv, EnvError> {
         .map_err(|e| EnvError::Config(format!("devcontainer.json: {e}")))?;
     let build = v.get("build").ok_or_else(|| {
         EnvError::Config(
-            "needs a `build` with a `dockerfile` (the grader comes in by COPY --from)".into(),
+            "needs a `build` with a `dockerfile` (the grader comes in by a named stage)".into(),
         )
     })?;
     let dockerfile = build
@@ -156,7 +214,10 @@ pub fn of_dir(dir: &Path, course_id: &str) -> Result<CourseEnv, EnvError> {
     let containerfile = std::fs::read_to_string(&dockerfile)
         .map_err(|e| EnvError::Config(format!("{}: {e}", dockerfile.display())))?;
     let bases = bases_of(&containerfile);
-    let unpinned: Vec<&String> = bases.iter().filter(|b| !b.contains("@sha256:")).collect();
+    let unpinned: Vec<&String> = bases
+        .iter()
+        .filter(|b| !b.contains("@sha256:") || b.contains('$'))
+        .collect();
     if !unpinned.is_empty() {
         return Err(EnvError::Config(format!(
             "every base image must be pinned by digest (`image:tag@sha256:…`); not pinned: {}",
@@ -165,6 +226,12 @@ pub fn of_dir(dir: &Path, course_id: &str) -> Result<CourseEnv, EnvError> {
                 .map(|s| s.as_str())
                 .collect::<Vec<_>>()
                 .join(", ")
+        )));
+    }
+    if let Some(image) = copied_images(&containerfile).first() {
+        return Err(EnvError::Config(format!(
+            "`COPY --from={image}` copies from an image, which not every runtime can do (Delonix only knows stages): \
+             write `FROM {image} AS grader` first, then `COPY --from=grader …`"
         )));
     }
     let tag = format!(
@@ -199,22 +266,35 @@ fn inside(root: &Path, p: &Path, what: &str) -> Result<PathBuf, EnvError> {
 }
 
 /// As imagens dos `FROM` (sem as fases internas: `FROM build AS x` quando `build` é uma fase anterior) e dos
-/// `COPY --from=<imagem>`.
+/// `COPY --from=<imagem>`. Uma imagem com uma variável fica na lista: não se sabe qual é, logo não está fixada.
 pub fn bases_of(containerfile: &str) -> Vec<String> {
+    let (mut images, copied) = images_of(containerfile);
+    for c in copied {
+        if !images.contains(&c) {
+            images.push(c);
+        }
+    }
+    images
+}
+
+/// As imagens externas de um `COPY --from=<imagem>` (nem todos os runtimes as conhecem).
+fn copied_images(containerfile: &str) -> Vec<String> {
+    images_of(containerfile).1
+}
+
+/// As imagens externas dos `FROM` e as dos `COPY --from`.
+fn images_of(containerfile: &str) -> (Vec<String>, Vec<String>) {
     let mut stages: Vec<String> = Vec::new();
-    let mut out: Vec<String> = Vec::new();
+    let (mut from, mut copied) = (Vec::new(), Vec::new());
     for line in containerfile.lines() {
         let words: Vec<&str> = line.split_whitespace().collect();
         let Some(first) = words.first() else { continue };
+        let internal = |name: &str| stages.iter().any(|s| s.eq_ignore_ascii_case(name));
         if first.eq_ignore_ascii_case("FROM") {
-            let image = words
-                .iter()
-                .skip(1)
-                .find(|w| !w.starts_with("--"))
-                .map(|s| s.to_string());
-            if let Some(image) = image {
-                if !stages.iter().any(|s| s.eq_ignore_ascii_case(&image)) && !image.contains('$') {
-                    out.push(image);
+            if let Some(image) = words.iter().skip(1).find(|w| !w.starts_with("--")) {
+                let builtin = *image == "scratch"; // vazio, do builder: não há digest
+                if !builtin && !internal(image) && !from.contains(&image.to_string()) {
+                    from.push(image.to_string());
                 }
             }
             if let Some(i) = words.iter().position(|w| w.eq_ignore_ascii_case("AS")) {
@@ -223,18 +303,15 @@ pub fn bases_of(containerfile: &str) -> Vec<String> {
                 }
             }
         } else if first.eq_ignore_ascii_case("COPY") {
-            for w in &words[1..] {
-                if let Some(src) = w.strip_prefix("--from=") {
-                    let internal = stages.iter().any(|s| s.eq_ignore_ascii_case(src))
-                        || src.parse::<usize>().is_ok();
-                    if !internal && !out.iter().any(|o| o == src) {
-                        out.push(src.to_string());
-                    }
+            for src in words[1..].iter().filter_map(|w| w.strip_prefix("--from=")) {
+                let known = internal(src) || src.parse::<usize>().is_ok();
+                if !known && !copied.contains(&src.to_string()) {
+                    copied.push(src.to_string());
                 }
             }
         }
     }
-    out
+    (from, copied)
 }
 
 /// Uma imagem base como linha da lista do diálogo de aprovação: `docker.io/library/python` · `3.12-slim` ·
@@ -378,7 +455,7 @@ pub fn build(rt: &Runtime, env: &CourseEnv, approved: &str) -> Result<Built, Env
 }
 
 /// Os argumentos do `run` de uma avaliação (sem o programa).
-pub fn run_args(env: &CourseEnv, name: &str) -> Vec<String> {
+pub fn run_args(rt: &Runtime, env: &CourseEnv, name: &str) -> Vec<String> {
     vec![
         "run".into(),
         "--rm".into(),
@@ -391,7 +468,7 @@ pub fn run_args(env: &CourseEnv, name: &str) -> Vec<String> {
         "none".into(),
         "--read-only".into(),
         "--tmpfs".into(),
-        TMPFS.into(),
+        tmpfs(&rt.name).into(),
         "--cap-drop=ALL".into(),
         "--security-opt".into(),
         "no-new-privileges".into(),
@@ -424,7 +501,7 @@ pub fn grade(
     let body = serde_json::to_string(req).map_err(|e| EnvError::Runtime(e.to_string()))?;
     let mut child = rt
         .command()
-        .args(run_args(env, &name))
+        .args(run_args(rt, env, &name))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -453,32 +530,32 @@ pub fn grade(
             .try_wait()
             .map_err(|e| EnvError::Runtime(e.to_string()))?
         {
-            break Some(st);
+            break st;
         }
         if started.elapsed() > timeout {
-            let _ = rt
-                .command()
-                .args(["rm", "-f", &name])
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
+            // Primeiro o cliente, depois o contentor: com o cliente vivo, um daemon que ainda está a criá-lo respondia
+            // «não existe» ao `rm` e deixava-o para trás. Os leitores não se esperam: um descendente pode ter o pipe.
             let _ = child.kill();
             let _ = child.wait();
-            break None;
+            discard(rt, &name);
+            return Err(EnvError::Runtime(format!(
+                "the grading took longer than {} s and was stopped",
+                timeout.as_secs()
+            )));
         }
         std::thread::sleep(Duration::from_millis(50));
     };
     let _ = writer.join();
     let out = out_reader.join().unwrap_or_default();
     let err = err_reader.join().unwrap_or_default();
-    let Some(status) = status else {
-        return Err(EnvError::Runtime(format!(
-            "the grading took longer than {} s and was stopped",
-            timeout.as_secs()
-        )));
-    };
     let report = match GradeReport::parse(&out) {
         Ok(r) => r,
+        // O grupo inteiro morre quando a memória se esgota (no delonix sempre: `memory.oom.group`), avaliador incluído.
+        Err(_) if status.code() == Some(137) => {
+            return Err(EnvError::Runtime(format!(
+                "the grading was killed: the program probably used more than the {MEMORY} of memory it is allowed"
+            )))
+        }
         Err(e) => {
             return Err(EnvError::Runtime(format!(
                 "{} run exited with {} and no report ({e}):\n{}",
@@ -501,6 +578,34 @@ pub fn grade(
         Some(e) => Err(EnvError::Grade(format!("{}: {}", e.code, e.message))),
         None => Ok(report),
     }
+}
+
+/// Quando se volta a tentar remover o contentor de uma avaliação parada, em segundos depois da primeira tentativa.
+#[cfg(not(test))]
+const DISCARD_RETRIES: [u64; 6] = [2, 5, 15, 30, 60, 120];
+#[cfg(test)]
+const DISCARD_RETRIES: [u64; 3] = [3, 3, 5];
+
+/// Remove o contentor de uma avaliação parada: já, e outra vez mais tarde. Um daemon lento (medido: o Docker com o
+/// disco ocupado) acaba de criar o contentor DEPOIS de o cliente morrer; fica `created`, e nem o `--rm` nem a primeira
+/// tentativa o apanham. Só o `rm -f <nome>`, que os três runtimes têm.
+fn discard(rt: &Runtime, name: &str) {
+    let remove = |rt: &Runtime, name: &str| {
+        let _ = rt
+            .command()
+            .args(["rm", "-f", name])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    };
+    remove(rt, name);
+    let (rt, name) = (rt.clone(), name.to_string());
+    std::thread::spawn(move || {
+        for secs in DISCARD_RETRIES {
+            std::thread::sleep(Duration::from_secs(secs));
+            remove(&rt, &name);
+        }
+    });
 }
 
 fn unique_name() -> String {

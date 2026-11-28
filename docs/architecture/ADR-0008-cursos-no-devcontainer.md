@@ -48,10 +48,14 @@ support/…                      ficheiros de apoio (como hoje; deixam de ser em
 O `Containerfile` instala as ferramentas do curso com versões fixadas e traz o avaliador:
 
 ```dockerfile
+FROM ghcr.io/ngolacloud/dxtutor-grade:0.7.0@sha256:… AS grader
 FROM docker.io/library/python:3.12-slim-bookworm@sha256:…
-COPY --from=ghcr.io/ngolacloud/dxtutor-grade:0.7.0@sha256:… /dxtutor-grade /usr/local/bin/dxtutor-grade
+COPY --from=grader /dxtutor-grade /usr/local/bin/dxtutor-grade
 USER 1000
 ```
+
+**Porque uma fase com nome e não `COPY --from=<imagem>`:** o delonix 0.2.0 só conhece fases (ngolacloud/delonix#1080); a fase
+constrói-se nos três runtimes, e a IDE recusa a outra forma.
 
 **Porque `COPY --from` e não uma *devcontainer feature*:** o motor de devcontainers da IDE
 (`src-tauri/src/devcontainer.rs`) só conhece `image` e `build.dockerfile`, não features. Um `COPY --from` fica fixado
@@ -110,8 +114,9 @@ o `tutor-eval` usa-o sem ela, e o avaliador nunca guarda um segredo.
   processos e CPU, `--cap-drop=ALL`, `no-new-privileges`, utilizador sem root, e o tempo limite do lado da IDE
   (mata o contentor).
 - O setup do curso é o «Prepare course» de sempre (`course_prepare_status`/`course_prepare`, tipo `container`):
-  o runtime é o primeiro na PATH da shell de login (podman, depois docker; sem nenhum, a mensagem diz o que
-  instalar); o comando é o `build` da imagem, a **única ida à rede**, aprovado no diálogo partilhado (com as imagens
+  o runtime é o primeiro na PATH da shell de login (podman, docker, delonix; sem nenhum, a mensagem diz o que
+  instalar), ou o da variável `DXTUTOR_COURSE_RUNTIME` (nome ou caminho; uma escolha que não existe é um erro, nunca
+  se cai noutro); o comando é o `build` da imagem, a **única ida à rede**, aprovado no diálogo partilhado (com as imagens
   base listadas) e auditado antes e com o resultado; só corre se for o plano de agora.
 - O `devcontainer.json` tem de ter `build.dockerfile` (e `build.context`, por omissão a pasta `.devcontainer`), os
   dois dentro do curso, e todas as imagens dos `FROM` e dos `COPY --from` fixadas por digest — senão o curso é
@@ -122,7 +127,14 @@ o `tutor-eval` usa-o sem ela, e o avaliador nunca guarda um segredo.
 - Provado com o podman 4.9.3 a 2026-11-28 (`course_env::tests::a_real_runtime_prepares_and_grades_a_course`, só a
   pedido com `DXTUTOR_REAL_COURSE_ENV`): o curso de Python com o seu `.devcontainer/` e uma imagem local do avaliador
   — o build pelo plano aprovado, a solução passa e o início falha no contentor, com as opções acima.
-- O delonix como runtime da avaliação fica por verificar (as opções do `run` acima); até lá, podman ou docker.
+- Provado também com o Docker 29.10 e o delonix 0.2.0 (2026-11-28, o mesmo teste com `DXTUTOR_COURSE_RUNTIME`; o
+  avaliador copiado do contexto, porque a imagem dele ainda não está publicada). Medido dentro do contentor, igual nos
+  dois: só `lo`, raiz e curso só de leitura, sem capacidades, `no-new-privileges`, seccomp, 512 processos, 2 CPU, 1 GB
+  no `/tmp`. Diferenças: o `--tmpfs` do delonix recusa `exec`/`nosuid` (ngolacloud/delonix#1079; já é executável), por
+  isso as opções são por runtime; sem memória, o delonix mata o contentor inteiro (saída 137, que a IDE explica) e o
+  docker só o processo; o docker deixa usar mais 1 GB de swap.
+- No tempo limite mata-se primeiro o cliente e só depois se remove o contentor, com novas tentativas: um daemon lento
+  acabava de o criar depois do `rm` e deixava-o órfão (medido com o Docker e o disco ocupado).
 
 ### Pontos que ficam para a F3
 

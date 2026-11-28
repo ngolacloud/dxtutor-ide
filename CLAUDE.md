@@ -822,7 +822,7 @@ cpp, sql.
   ele; nenhum curso fica embutido; a sandbox Podman própria, o kind e a avaliação no browser saem; a IDE fica com a UI,
   a instalação dos cursos e o LSP. O contrato é o `tutor_core::grade` (protocolo 1: `GradeRequest` no stdin,
   `GradeReport` no stdout, sem a solução, códigos estáveis) e o avaliador é o `dxtutor-grade` (`crates/tutor-grade`),
-  que entra na imagem do curso por `COPY --from` fixado por digest e corre com `run --rm -i --network none`, o curso
+  que entra na imagem do curso por uma fase com nome (`FROM …@sha256:… AS grader`) e corre com `run --rm -i --network none`, o curso
   só de leitura em `/dxtutor/course`. `tutor_plugins::load_dir` lê um curso de uma pasta com erros explícitos. Na IDE (F2, `src-tauri/src/course_env.rs`), um
   curso instalado com `.devcontainer/` prepara-se construindo a imagem (o «Prepare course» de sempre, tipo `container`) e o
   `submit_step` avalia-o no contentor; os outros seguem o caminho antigo. A imagem do avaliador (`grader/`) publica-se

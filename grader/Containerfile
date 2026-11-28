@@ -1,7 +1,8 @@
 # A imagem do avaliador dos cursos (ADR-0008): só o binário estático do `dxtutor-grade` (musl), para a imagem
 # de cada curso o trazer, fixado por digest:
 #
-#   COPY --from=ghcr.io/ngolacloud/dxtutor-grade:<versão>@sha256:<digest> /dxtutor-grade /usr/local/bin/dxtutor-grade
+#   FROM ghcr.io/ngolacloud/dxtutor-grade:<versão>@sha256:<digest> AS grader
+#   COPY --from=grader /dxtutor-grade /usr/local/bin/dxtutor-grade
 #
 # Construída e publicada pelo `.github/workflows/grader-image.yml` numa tag `grader-v<versão>`; o binário é
 # compilado antes, no runner, e copiado para esta pasta.

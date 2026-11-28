@@ -33,6 +33,8 @@ if args[:1] == ["run"]:
         print("not json"); sys.exit(3)
     if step == "slow":
         time.sleep(30)
+    if step == "oom":
+        sys.exit(137)
     if step == "oops":
         print(json.dumps({"protocol": 1, "step": step, "outcome": "error",
                           "error": {"code": "STEP_NOT_FOUND", "message": "no step"}, "grader": "fake"}))
@@ -112,7 +114,7 @@ fn copy(from: &Path, to: &Path) {
 }
 
 fn good() -> String {
-    format!("FROM {PINNED}\nCOPY --from={GRADER} /dxtutor-grade /usr/local/bin/dxtutor-grade\nUSER 1000:1000\n")
+    format!("FROM {GRADER} AS grader\nFROM {PINNED}\nCOPY --from=grader /dxtutor-grade /usr/local/bin/dxtutor-grade\nUSER 1000:1000\n")
 }
 
 fn ask(step: &str, code: &str) -> GradeRequest {
@@ -133,7 +135,7 @@ fn an_installed_course_with_a_devcontainer_is_found_with_its_pinned_bases() {
         "{}",
         env.tag
     );
-    assert_eq!(env.bases, vec![PINNED.to_string(), GRADER.to_string()]);
+    assert_eq!(env.bases, vec![GRADER.to_string(), PINNED.to_string()]);
     assert!(env.plugin_dir.join("dxtutor-plugin.json").is_file());
     assert!(env.dockerfile.ends_with(".devcontainer/Containerfile"));
     assert!(find(&f.store, "no-such-course").unwrap().is_none());
@@ -161,6 +163,23 @@ fn a_devcontainer_that_does_not_keep_the_contract_is_refused_with_why() {
         e.contains("dxtutor-grade:0.7.0"),
         "an unpinned COPY --from is named too: {e}"
     );
+    let dir = f.store.root().join("python");
+    let file = dir.join(".devcontainer/Containerfile");
+    for base in ["${BASE}", "python@sha256:$DIGEST"] {
+        std::fs::write(&file, format!("ARG BASE=python\nFROM {base}\n")).unwrap();
+        let e = of_dir(&dir, "python-basics").unwrap_err().to_string();
+        assert!(e.contains("pinned by digest") && e.contains(base), "{e}");
+    }
+    std::fs::write(
+        &file,
+        format!("FROM {PINNED}\nCOPY --from={GRADER} /a /b\n"),
+    )
+    .unwrap();
+    let e = of_dir(&dir, "python-basics").unwrap_err().to_string();
+    assert!(
+        e.contains(&format!("FROM {GRADER} AS grader")),
+        "every runtime must build it: {e}"
+    );
 
     let dir = f.store.root().join("python");
     std::fs::write(
@@ -184,12 +203,13 @@ fn a_devcontainer_that_does_not_keep_the_contract_is_refused_with_why() {
 
 #[test]
 fn the_bases_are_the_external_images_only() {
-    let file = "FROM --platform=linux/amd64 rust:1@sha256:a AS build\nRUN x\nFROM build AS test\nCOPY --from=build /a /b\nCOPY --from=0 /c /d\nFROM debian@sha256:b\nCOPY --from=ghcr.io/x/y:1@sha256:c /g /h\nFROM ${BASE}\n";
+    let file = "FROM --platform=linux/amd64 rust:1@sha256:a AS build\nRUN x\nFROM build AS test\nCOPY --from=build /a /b\nCOPY --from=0 /c /d\nFROM debian@sha256:b\nCOPY --from=ghcr.io/x/y:1@sha256:c /g /h\nFROM ${BASE}\nFROM scratch\n";
     assert_eq!(
         bases_of(file),
         vec![
             "rust:1@sha256:a",
             "debian@sha256:b",
+            "${BASE}",
             "ghcr.io/x/y:1@sha256:c"
         ]
     );
@@ -349,7 +369,7 @@ fn a_real_runtime_prepares_and_grades_a_course() {
     let dir = PathBuf::from(dir);
     let (_, courses) = tutor_plugins::load_dir(&dir).expect("the course loads");
     let course = &courses[0];
-    let rt = Runtime::detect().expect("podman or docker on the login shell's PATH");
+    let rt = runtime().expect("a container runtime (DXTUTOR_COURSE_RUNTIME chooses one)");
     let env = of_dir(&dir, &course.id).expect("the devcontainer is accepted");
     eprintln!("runtime {} · image {}", rt.name, env.tag);
 
@@ -386,4 +406,114 @@ fn a_real_runtime_prepares_and_grades_a_course() {
         "{} · solution passed, starter failed ({})",
         step.id, r.grader
     );
+}
+
+#[test]
+fn the_runtime_can_be_chosen_by_name_or_path_and_never_falls_back_silently() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in RUNTIMES {
+        std::fs::write(dir.path().join(name), "").unwrap();
+    }
+    std::fs::write(dir.path().join("nerdctl"), "").unwrap();
+    let path = dir.path().display().to_string();
+
+    let rt = Runtime::chosen("delonix", &path).unwrap();
+    assert_eq!(
+        (rt.name.as_str(), rt.program.clone()),
+        ("delonix", dir.path().join("delonix"))
+    );
+    let abs = dir.path().join("docker");
+    let rt = Runtime::chosen(abs.to_str().unwrap(), "").unwrap();
+    assert_eq!((rt.name.as_str(), rt.program), ("docker", abs));
+
+    let e = Runtime::chosen("nerdctl", &path).unwrap_err();
+    assert!(e.contains("not a runtime the IDE knows"), "{e}");
+    let e = Runtime::chosen(dir.path().join("nerdctl").to_str().unwrap(), "").unwrap_err();
+    assert!(e.contains("must be one of podman, docker, delonix"), "{e}");
+    let e = Runtime::chosen("/nowhere/podman", "").unwrap_err();
+    assert!(e.contains("no such program"), "{e}");
+    let e = Runtime::chosen("docker", "/nowhere").unwrap_err();
+    assert!(e.contains("not on the login shell's PATH"), "{e}");
+    assert_eq!(Runtime::on_path("delonix", &path).unwrap().name, "delonix");
+}
+
+#[test]
+fn the_runtime_choice_is_explicit_and_never_falls_back() {
+    let tmp = tempfile::tempdir().unwrap();
+    for name in ["docker", "delonix", "nerdctl"] {
+        std::fs::write(tmp.path().join(name), "").unwrap();
+    }
+    let path = tmp.path().to_str().unwrap();
+    let rt = Runtime::chosen("delonix", path).unwrap();
+    assert_eq!(
+        (rt.name.as_str(), rt.program),
+        ("delonix", tmp.path().join("delonix"))
+    );
+    let abs = tmp.path().join("docker");
+    let rt = Runtime::chosen(abs.to_str().unwrap(), "").unwrap();
+    assert_eq!((rt.name.as_str(), &rt.program), ("docker", &abs));
+
+    let no = |choice: &str| Runtime::chosen(choice, path).unwrap_err();
+    assert!(no("podman").contains("not on the login shell's PATH"));
+    assert!(no("nerdctl").contains("not a runtime the IDE knows"));
+    let other = tmp.path().join("nerdctl");
+    assert!(no(other.to_str().unwrap()).contains("must be one of"));
+    assert!(no("/nowhere/podman").contains("no such program"));
+}
+
+/// O daemon lento: o contentor só aparece depois de o cliente morrer, quando o primeiro `rm` já respondeu «não existe».
+#[test]
+fn a_container_created_after_the_timeout_is_still_removed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let program = tmp.path().join("docker");
+    let there = tmp.path().join("there");
+    std::fs::write(
+        &program,
+        "#!/bin/sh\nd=$(dirname \"$0\")\ncase \"$1\" in\n  image) exit 0 ;;\n  run) (sleep 3; touch \"$d/there\") >/dev/null 2>&1 & exec sleep 30 ;;\n  rm) rm -f \"$d/there\" ;;\nesac\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let rt = Runtime {
+        name: "docker".into(),
+        program,
+    };
+    let env = CourseEnv {
+        course_id: "c".into(),
+        plugin_dir: tmp.path().to_path_buf(),
+        dockerfile: tmp.path().join("Containerfile"),
+        context: tmp.path().to_path_buf(),
+        tag: "localhost/c:1".into(),
+        bases: vec![],
+    };
+    let req = GradeRequest::new("s", None, Submission::Code { code: "".into() });
+    let e = grade(&rt, &env, &req, Duration::from_secs(1)).unwrap_err();
+    assert!(e.to_string().contains("longer than 1 s"), "{e}");
+    let until = Instant::now() + Duration::from_secs(25);
+    let mut seen = false;
+    while Instant::now() < until {
+        seen |= there.exists();
+        if seen && !there.exists() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    panic!("seen={seen}, still there={}", there.exists());
+}
+
+#[test]
+fn the_tmpfs_is_executable_on_every_runtime() {
+    assert_eq!(tmpfs("podman"), "/tmp:rw,exec,nosuid,size=1g");
+    assert_eq!(tmpfs("docker"), tmpfs("podman"));
+    assert_eq!(tmpfs("delonix"), "/tmp:size=1g");
+}
+
+#[test]
+fn a_grading_killed_for_memory_says_so() {
+    let f = fixture(&good());
+    let env = find(&f.store, "python-basics").unwrap().unwrap();
+    build(&f.rt, &env, &plan(&f.rt, &env)).unwrap();
+    let e = grade(&f.rt, &env, &ask("oom", ""), DEFAULT_TIMEOUT)
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("more than the 1g of memory"), "{e}");
 }

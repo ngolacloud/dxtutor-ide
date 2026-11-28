@@ -372,7 +372,7 @@ fn container_status(
     env: &crate::course_env::CourseEnv,
 ) -> Result<CoursePrepareDto, String> {
     use crate::course_env as ce;
-    let rt = ce::Runtime::detect().ok_or_else(|| ce::NO_RUNTIME.to_string())?;
+    let rt = ce::runtime()?;
     let timeout_secs = study::all_courses()
         .iter()
         .find(|c| c.id == course_id)
@@ -405,7 +405,7 @@ fn container_prepare(
     decision: &PrepareDecision,
 ) -> Result<CoursePreparedDto, String> {
     use crate::course_env as ce;
-    let rt = ce::Runtime::detect().ok_or_else(|| ce::NO_RUNTIME.to_string())?;
+    let rt = ce::runtime()?;
     let command = ce::plan(&rt, env);
     if decision.command != command {
         return Err(ce::EnvError::StalePlan.to_string());

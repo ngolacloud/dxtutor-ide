@@ -127,7 +127,9 @@ jobs:
             echo "Pin it in a course image:"
             echo
             echo '```dockerfile'
-            echo "COPY --from=$ref@$digest /dxtutor-grade /usr/local/bin/dxtutor-grade"
+            echo "FROM $ref@$digest AS grader"
+            echo "# … the course image, then:"
+            echo "COPY --from=grader /dxtutor-grade /usr/local/bin/dxtutor-grade"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
