@@ -17,7 +17,7 @@ RUN cd /opt/dxtutor/seed \
       && printf 'package main\n\nimport _ "%s"\n\nfunc main() {}\n' "${m%% *}" > main.go \
       && go mod tidy && go build -mod=mod -o /dev/null . || exit 1 ; \
     done \
- && rm -rf /tmp/one \
+ && cd / && rm -rf /tmp/one \
  && go build std
 ENV GOPROXY=off GOSUMDB=off GOFLAGS=-mod=mod DXTUTOR_GO_SEED=/opt/dxtutor/gocache
 COPY --from=grader /dxtutor-grade /usr/local/bin/dxtutor-grade

@@ -21,8 +21,8 @@ pub(crate) fn dir(key: &str) -> Option<PathBuf> {
         .filter(|d| d.is_dir())
 }
 
-/// O que nunca se liga: os cadeados e o estado do cargo (`.cargo-lock`, `.cargo-build-lock`, `.rustc_info.json`) e o registo de limpeza do Go escrevem-se no sítio, e a compilação incremental
-/// é do pacote de quem preparou a imagem.
+/// O que nunca se liga: os cadeados e o estado do cargo (`.cargo-lock`, `.cargo-build-lock`, `.rustc_info.json`) e o
+/// registo de limpeza do Go escrevem-se no sítio, e a compilação incremental é do pacote de quem preparou a imagem.
 fn skipped(name: &str) -> bool {
     name.starts_with(".cargo-") || matches!(name, ".rustc_info.json" | "trim.txt" | "incremental")
 }
