@@ -1,6 +1,6 @@
 # ADR-0008 — Os cursos correm no devcontainer do curso, não na IDE
 
-- **Estado:** aceite (2026-11-28). F1 e F2 implementadas (falta o curso de Python com o seu `.devcontainer/`); F3 e F4 por fazer.
+- **Estado:** aceite (2026-11-28). F1 e F2 implementadas (o curso de Python 2.0.0 é o primeiro com `.devcontainer/`); F3 e F4 por fazer.
 - **Substitui em parte:** o ADR-0005 (onde e como se avalia um curso). Os plugins de curso continuam a
   ser dados num repositório `ngolacloud/dxtutor-course-<id>`; muda quem os corre.
 
@@ -134,6 +134,11 @@ o `tutor-eval` usa-o sem ela, e o avaliador nunca guarda um segredo.
   isso as opções são por runtime; sem memória, o delonix mata o contentor inteiro (saída 137, que a IDE explica) e o
   docker só o processo; sem o `--memory-swap` abaixo, o docker
   deixava usar mais 1 GB de swap.
+- Provado com a imagem publicada e o `courses/python` tal como está no repositório (2026-11-28, Docker 29.10 e delonix
+  0.2.0): o build descarrega o avaliador sem sessão no GHCR, a solução passa e o início falha. A atestação da imagem
+  confere (`gh attestation verify`: a tag `grader-v0.7.0`, o commit e07a80f0). No Docker, a preparação e as duas
+  avaliações levaram 1794 s com o disco saturado por outros trabalhos (≈65 % de espera de I/O), e no delonix 8 s (com a
+  imagem do Python já descarregada): os 30 minutos do build são curtos para uma máquina assim.
 - O que o `run` impõe, qualquer que seja a imagem: `--user 1000:1000` (nunca root), `--pull=never`, sem swap
   (`--memory-swap` igual à memória) e, no podman e no docker, `label=disable` (com o SELinux o contentor não leria a
   pasta do curso; `:z` mudaria as etiquetas dela no anfitrião).
@@ -157,7 +162,7 @@ o `tutor-eval` usa-o sem ela, e o avaliador nunca guarda um segredo.
 | Fase | O quê | Estado |
 |---|---|---|
 | F1 | Este ADR; o contrato (`tutor_core::grade`); o avaliador `dxtutor-grade` (`crates/tutor-grade`); `tutor_plugins::load_dir` (ler um curso de uma pasta com erros explícitos) | feito |
-| F2 | A imagem do avaliador (`grader/`, `grader-image.yml`); na IDE, `src-tauri/src/course_env.rs`: um curso instalado com `.devcontainer/` prepara-se construindo a imagem (o «Prepare course» de sempre, tipo `container`, com o diálogo e a auditoria) e avalia-se no contentor (`submit_step`); os outros seguem o caminho antigo. Falta o curso de Python com o seu `.devcontainer/`, que precisa do digest da imagem publicada | feito, menos o curso de Python |
+| F2 | A imagem do avaliador (`grader/`, `grader-image.yml`); na IDE, `src-tauri/src/course_env.rs`: um curso instalado com `.devcontainer/` prepara-se construindo a imagem (o «Prepare course» de sempre, tipo `container`, com o diálogo e a auditoria) e avalia-se no contentor (`submit_step`); os outros seguem o caminho antigo. O curso de Python 2.0.0 traz o seu `.devcontainer/` com a imagem publicada | feito |
 | F3 | Os outros cursos migrados (devcontainer + dependências na imagem) e republicados com versão major nova; o `dxt plugin test` a correr no devcontainer, o que serve de CI aos repositórios dos cursos | por fazer |
 | F4 | Remover da IDE: os `include_str!` dos cursos, os avaliadores por linguagem, `tool_runner`, `sandbox`, `kindbox`, `container_check`, `odoo_check`, `course_cache`, o JSON da UI, o `sync-ui-courses.py` e a avaliação no browser (antes, confirmar que nada fora dos cursos usa os runners de Rust, Go e JS) | por fazer |
 
