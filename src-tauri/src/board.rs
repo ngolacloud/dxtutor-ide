@@ -523,17 +523,34 @@ pub async fn audit_record(
     app: AppHandle,
     root: String,
     entry: IdeAudit,
+    project: Option<String>,
 ) -> Result<(), ProjectError> {
-    record_ide_audit(&app, &root, &entry)
+    let root = root_of(&root)?;
+    record_ide_audit_in(&mut open(&app)?, &root, project.as_deref(), &entry)
 }
 
 /// The body of `audit_record`, for the backend code that records an approval the UI decided (blocking:
 /// call it off the UI thread).
 pub fn record_ide_audit(app: &AppHandle, root: &str, entry: &IdeAudit) -> Result<(), ProjectError> {
     let root = root_of(root)?;
-    let redactor = tutor_agent::redact::Redactor::for_root(Path::new(&root));
-    let e = ide_audit_entry(entry, &actor(&root), now_ms(), &redactor)?;
-    open(app)?.record_audit(&root, &e)
+    record_ide_audit_in(&mut open(app)?, &root, None, entry)
+}
+
+/// The row of an operation asked in the workspace `root`: in the log of `project` (H2: a project of the
+/// workspace) or of the workspace's own — also when the project is no folder (it was moved meanwhile), so
+/// that the row is not lost. Who acts and the secrets to mask are always the workspace's, as in the rows the
+/// backend writes for the same operation (`codev_worktree::record`).
+fn record_ide_audit_in(
+    st: &mut ProjectStore,
+    root: &str,
+    project: Option<&str>,
+    entry: &IdeAudit,
+) -> Result<(), ProjectError> {
+    let board = crate::codev_agent::board_folder(Path::new(root), project)
+        .unwrap_or_else(|_| Path::new(root).to_path_buf());
+    let redactor = tutor_agent::redact::Redactor::for_root(Path::new(root));
+    let e = ide_audit_entry(entry, &actor(root), now_ms(), &redactor)?;
+    st.record_audit(&board.display().to_string(), &e)
 }
 
 /// A test run as the Testing pane reports it (r23 F3, UI-SCM-09); the commit is decided here.
@@ -1298,6 +1315,33 @@ mod tests {
         )
         .unwrap();
         assert_eq!(refused.outcome.as_deref(), Some("denied"));
+    }
+
+    #[test]
+    fn a_row_of_a_project_masks_the_workspaces_secrets_in_the_projects_log() {
+        let (d, mut st, root, web) = two_projects();
+        std::fs::write(d.path().join(".env"), "API_TOKEN=tok_root_9f8e\n").unwrap();
+        let refused = IdeAudit {
+            command: "git worktree remove -- /wt/tok_root_9f8e".into(),
+            ..ide(false)
+        };
+        let commands = |st: &ProjectStore, board: &str| -> Vec<String> {
+            let rows = st.audit(board, None).unwrap();
+            rows.into_iter()
+                .filter(|e| e.origin == "ide")
+                .filter_map(|e| e.command)
+                .collect()
+        };
+        record_ide_audit_in(&mut st, &root, Some("apps/web"), &refused).unwrap();
+        assert_eq!(commands(&st, &web), ["git worktree remove -- /wt/••••"]);
+        assert!(commands(&st, &root).is_empty());
+        // the workspace's own, and a project that is no folder (or is outside): the workspace's log
+        for p in [None, Some("."), Some("apps/gone"), Some("../x")] {
+            let before = commands(&st, &root).len();
+            record_ide_audit_in(&mut st, &root, p, &refused).unwrap();
+            assert_eq!(commands(&st, &root).len(), before + 1, "{p:?}");
+        }
+        assert_eq!(commands(&st, &web).len(), 1);
     }
 
     #[test]

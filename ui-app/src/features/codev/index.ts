@@ -327,7 +327,7 @@ export const worktrees = makeWorktrees({
   gateway: worktreeGateway,
   root: () => bridge.diskRoot(),
   approve: (r) => requestApproval(r),
-  audit: (root, entry) => audits.record(root, entry),
+  audit: (root, entry, project) => audits.record(root, entry, project),
   guard: (f) => (services.protect ? services.protect.guard(f) : f()),
   openReadOnly: (abs, before, after, label) => bridge.openDiff(abs, before, after, label),
   ask: async (q, initial) => bridge.prompt(q, initial),
