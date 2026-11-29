@@ -1,7 +1,7 @@
 [package]
 name = "tutor-grade"
 # A versão da imagem publicada (tag `grader-v<versão>`): anda à parte da do IDE.
-version = "0.8.2"
+version = "0.8.3"
 edition.workspace = true
 license.workspace = true
 authors.workspace = true

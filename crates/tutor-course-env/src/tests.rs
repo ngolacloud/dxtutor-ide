@@ -305,7 +305,7 @@ fn grading_runs_the_image_without_network_or_the_learners_folder() {
         "only the course, read-only"
     );
     assert!(
-        has(&["--pull=never"]) && has(&["--user", "1000:1000"]) && has(&["--memory-swap", "1g"]),
+        has(&["--pull=never"]) && has(&["--user", "1000:1000"]) && has(&["--memory-swap", "1024m"]),
         "never downloads, never root, no swap: {run:?}"
     );
     assert!(has(&["--security-opt", "label=disable"]), "{run:?}");
@@ -590,6 +590,8 @@ fn a_container_created_after_the_timeout_is_still_removed() {
         context: tmp.path().to_path_buf(),
         tag: "localhost/c:1".into(),
         bases: vec![],
+        memory_mb: MEMORY_MB,
+        odoo: false,
     };
     let req = GradeRequest::new("s", None, Submission::Code { code: "".into() });
     let e = grade(&rt, &env, &req, Duration::from_secs(1)).unwrap_err();
@@ -608,9 +610,11 @@ fn a_container_created_after_the_timeout_is_still_removed() {
 
 #[test]
 fn the_tmpfs_is_executable_on_every_runtime() {
-    assert_eq!(tmpfs("podman"), "/tmp:rw,exec,nosuid,size=1g");
-    assert_eq!(tmpfs("docker"), tmpfs("podman"));
-    assert_eq!(tmpfs("delonix"), "/tmp:size=1g");
+    let one = MEMORY_MB;
+    assert_eq!(tmpfs("podman", one), "/tmp:rw,exec,nosuid,size=1g");
+    assert_eq!(tmpfs("docker", one), tmpfs("podman", one));
+    assert_eq!(tmpfs("delonix", one), "/tmp:size=1g");
+    assert_eq!(tmpfs("delonix", 4096), "/tmp:size=2048m");
 }
 
 #[test]
@@ -621,7 +625,7 @@ fn a_grading_killed_for_memory_says_so() {
     let e = grade(&f.rt, &env, &ask("oom", ""), DEFAULT_TIMEOUT)
         .unwrap_err()
         .to_string();
-    assert!(e.contains("more than the 1g of memory"), "{e}");
+    assert!(e.contains("more than the 1024 MB of memory"), "{e}");
 }
 
 #[test]
@@ -737,4 +741,63 @@ fn delonix_gets_only_the_options_it_knows() {
     for option in ["--pull=never", "--user", "1000:1000", "--memory-swap"] {
         assert!(run.iter().any(|a| a == option), "{option}: {run:?}");
     }
+}
+
+/// A memória vem do `hostRequirements.memory`, entre o normal e o máximo; um valor que não é um tamanho é um erro.
+#[test]
+fn a_course_asks_for_its_memory_within_the_limits() {
+    let of =
+        |m: serde_json::Value| memory_of(&serde_json::json!({"hostRequirements": {"memory": m}}));
+    assert_eq!(memory_of(&serde_json::json!({})).unwrap(), MEMORY_MB);
+    assert_eq!(of("4gb".into()).unwrap(), 4096);
+    assert_eq!(of("2048MB".into()).unwrap(), 2048);
+    assert_eq!(of("128mb".into()).unwrap(), MEMORY_MB);
+    for bad in ["5gb", "4096tb", "much", "99999999gb", "-1gb"] {
+        assert!(of(bad.into()).is_err(), "{bad}");
+    }
+    assert!(of(4.into()).is_err());
+}
+
+/// Os addons Enterprise do aluno só se montam num curso de Odoo, só de leitura, e só uma pasta que existe.
+#[test]
+fn the_learners_enterprise_addons_are_mounted_read_only_in_an_odoo_course() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().display().to_string();
+    let rt = Runtime {
+        name: "podman".into(),
+        program: "podman".into(),
+        env: [
+            ("DXTUTOR_ODOO_ENTERPRISE_18", dir.clone()),
+            ("DXTUTOR_ODOO_ENTERPRISE_19", format!("{dir}/missing")),
+            ("DXTUTOR_ODOO_ENTERPRISE_20", "relative".into()),
+        ]
+        .map(|(k, v)| (k.to_string(), v))
+        .into(),
+    };
+    let mut env = CourseEnv {
+        course_id: "odoo-basics".into(),
+        plugin_dir: tmp.path().to_path_buf(),
+        dockerfile: tmp.path().join("Containerfile"),
+        context: tmp.path().to_path_buf(),
+        tag: "localhost/c:1".into(),
+        bases: vec![],
+        memory_mb: 4096,
+        odoo: true,
+    };
+    let args = run_args(&rt, &env, "n").join(" ");
+    assert!(
+        args.contains(&format!(
+            "-v {dir}:/mnt/odoo-enterprise/18.0:ro -e DXTUTOR_ODOO_ENTERPRISE_18=/mnt/odoo-enterprise/18.0"
+        )),
+        "{args}"
+    );
+    assert_eq!(args.matches("odoo-enterprise").count(), 2, "{args}");
+    assert!(
+        args.contains("--memory 4096m --memory-swap 4096m"),
+        "{args}"
+    );
+    env.odoo = false;
+    assert!(!run_args(&rt, &env, "n")
+        .join(" ")
+        .contains("odoo-enterprise"));
 }

@@ -140,11 +140,16 @@ fn open_for_reading(base: &Path, work: &Path) -> Result<()> {
 }
 
 /// Os argumentos do `odoo` de um passo (sem as flags do `podman`).
-pub(crate) fn odoo_args(spec: &OdooTest, password: &str, enterprise: bool) -> Vec<String> {
-    let mut addons = ADDONS_MOUNT.to_string();
-    if enterprise {
+pub(crate) fn odoo_args(
+    spec: &OdooTest,
+    password: &str,
+    addons: &Path,
+    enterprise: Option<&Path>,
+) -> Vec<String> {
+    let mut addons = addons.display().to_string();
+    if let Some(ee) = enterprise {
         addons.push(',');
-        addons.push_str(ENTERPRISE_MOUNT);
+        addons.push_str(&ee.display().to_string());
     }
     let mut a = vec![
         "--db_host=127.0.0.1".to_string(),
@@ -274,7 +279,12 @@ pub(crate) fn run(
     }
     a.push(s("--entrypoint=/usr/bin/odoo"));
     a.push(odoo.name());
-    a.extend(odoo_args(spec, &password, enterprise.is_some()));
+    a.extend(odoo_args(
+        spec,
+        &password,
+        Path::new(ADDONS_MOUNT),
+        enterprise.map(|_| Path::new(ENTERPRISE_MOUNT)),
+    ));
     let out = sb.exec(&a, timeout)?;
     // Parar o PostgreSQL já (o `conmon` corre o `container cleanup` dele agora), antes da limpeza
     // por etiqueta: medido no Podman 4.9.3 com a máquina carregada, um `rm -f -t 0` de um
@@ -289,6 +299,161 @@ pub(crate) fn run(
     Ok(OdooRun {
         log,
         code: out.code,
+        timed_out: out.timed_out,
+        pg_secs,
+        odoo_secs: t1.elapsed().as_secs_f64(),
+    })
+}
+
+// ── No contentor do curso (ADR-0008) ─────────────────────────────────────────────────────
+
+/// Onde a imagem do curso traz os Odoo: `<casa>/run.py` e uma pasta por série. A variável só existe no contentor do curso.
+pub(crate) const HOME_ENV: &str = "DXTUTOR_ODOO_HOME";
+/// Os programas do PostgreSQL da imagem do curso.
+const PG_BIN_ENV: &str = "DXTUTOR_PG_BIN";
+/// Quanto esperar pelo `initdb`.
+const INITDB_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// A pasta dos Odoo, dentro do contentor do curso.
+pub(crate) fn local_home() -> Option<PathBuf> {
+    std::env::var_os(HOME_ENV)
+        .map(PathBuf::from)
+        .filter(|d| d.is_dir())
+}
+
+/// Um processo que morre com a avaliação.
+struct Server(std::process::Child);
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// Os argumentos do PostgreSQL da avaliação: só em `127.0.0.1`, os dados na pasta dela e sem `fsync` (morre com ela).
+fn postgres_args(data: &Path) -> Vec<String> {
+    let mut a = vec![
+        "-D".to_string(),
+        data.display().to_string(),
+        "-h".to_string(),
+        "127.0.0.1".to_string(),
+        "-p".to_string(),
+        "5432".to_string(),
+    ];
+    for c in [
+        "unix_socket_directories=",
+        "dynamic_shared_memory_type=mmap",
+        "fsync=off",
+        "full_page_writes=off",
+        "synchronous_commit=off",
+    ] {
+        a.extend(["-c".to_string(), c.to_string()]);
+    }
+    a
+}
+
+/// O PostgreSQL e o Odoo de um passo no contentor do curso: processos, sem rede, tudo na pasta da avaliação (`base`).
+pub(crate) fn run_local(
+    home: &Path,
+    spec: &OdooTest,
+    base: &Path,
+    work: &Path,
+    timeout: Duration,
+    enterprise: Option<&Path>,
+) -> Result<OdooRun> {
+    use std::process::{Command, Stdio};
+    let series = home.join(&spec.version);
+    if !series.is_dir() {
+        bail!("the course's image has no Odoo {}", spec.version);
+    }
+    let pg_bin = std::env::var_os(PG_BIN_ENV)
+        .map(PathBuf::from)
+        .with_context(|| {
+            format!("the course's image does not say where PostgreSQL is ({PG_BIN_ENV})")
+        })?;
+    let user_home = base.join("home");
+    std::fs::create_dir_all(&user_home).context("create the grading home")?;
+    let command = |program: &Path| {
+        let mut c = Command::new(program);
+        c.current_dir(base)
+            .env_clear()
+            .env("PATH", "/usr/local/bin:/usr/bin:/bin")
+            .env("HOME", &user_home)
+            .env("USER", "odoo")
+            .env("LANG", "C.UTF-8")
+            .env("TZ", "UTC")
+            .env("PYTHONDONTWRITEBYTECODE", "1");
+        c
+    };
+
+    // 1. PostgreSQL.
+    let t0 = Instant::now();
+    let data = base.join("pg");
+    let mut init = command(&pg_bin.join("initdb"));
+    init.arg("-D").arg(&data).args([
+        "-U",
+        "odoo",
+        "--auth=trust",
+        "--encoding=UTF8",
+        "--locale=C.UTF-8",
+        "--no-sync",
+    ]);
+    let out = crate::runner::run_guarded(init, base, "initdb", INITDB_TIMEOUT, None)?;
+    if !out.status.is_some_and(|s| s.success()) {
+        bail!("initdb failed: {}{}", out.stdout, out.stderr.trim());
+    }
+    let log = base.join("postgres.log");
+    let sink = std::fs::File::create(&log).context("create the PostgreSQL log")?;
+    let mut server = Server(
+        command(&pg_bin.join("postgres"))
+            .args(postgres_args(&data))
+            .stdin(Stdio::null())
+            .stdout(sink.try_clone().context("the PostgreSQL log")?)
+            .stderr(sink)
+            .spawn()
+            .context("start PostgreSQL")?,
+    );
+    let mut up = false;
+    for _ in 0..PG_READY_TRIES {
+        if server
+            .0
+            .try_wait()
+            .context("wait for PostgreSQL")?
+            .is_some()
+        {
+            break;
+        }
+        let mut ready = command(&pg_bin.join("pg_isready"));
+        ready.args(["-q", "-h", "127.0.0.1", "-p", "5432", "-U", "odoo"]);
+        let out =
+            crate::runner::run_guarded(ready, base, "pg-ready", Duration::from_secs(10), None)?;
+        if out.status.is_some_and(|s| s.success()) {
+            up = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    if !up {
+        bail!(
+            "PostgreSQL did not become ready: {}",
+            std::fs::read_to_string(&log).unwrap_or_default().trim()
+        );
+    }
+    let pg_secs = t0.elapsed().as_secs_f64();
+
+    // 2. Odoo.
+    let t1 = Instant::now();
+    let mut odoo = command(Path::new("/usr/bin/python3"));
+    odoo.args(["-E", "-S"])
+        .arg(home.join("run.py"))
+        .arg(&spec.version);
+    odoo.args(odoo_args(spec, "dxt", work, enterprise))
+        .arg(format!("--data-dir={}", base.join("data").display()));
+    let out = crate::runner::run_guarded(odoo, base, "odoo", timeout, None)?;
+    Ok(OdooRun {
+        log: format!("{}{}", out.stdout, out.stderr),
+        code: out.status.and_then(|s| s.code()),
         timed_out: out.timed_out,
         pg_secs,
         odoo_secs: t1.elapsed().as_secs_f64(),
@@ -621,6 +786,24 @@ pub(crate) fn drill_kind(code: &str) -> &'static str {
 mod tests {
     use super::*;
 
+    /// No contentor do curso: o PostgreSQL só ouve em 127.0.0.1 e o Odoo lê a pasta do passo e os addons do aluno.
+    #[test]
+    fn in_the_course_container_the_servers_are_local() {
+        let a = postgres_args(Path::new("/tmp/g/pg")).join(" ");
+        assert!(a.starts_with("-D /tmp/g/pg -h 127.0.0.1 -p 5432"), "{a}");
+        assert!(a.contains("unix_socket_directories= "), "{a}");
+        let o = odoo_args(
+            &spec(),
+            "dxt",
+            Path::new("/tmp/g/work"),
+            Some(Path::new("/mnt/odoo-enterprise/19.0")),
+        );
+        assert!(
+            o.contains(&"--addons-path=/tmp/g/work,/mnt/odoo-enterprise/19.0".to_string()),
+            "{o:?}"
+        );
+    }
+
     fn spec() -> OdooTest {
         toml::from_str(
             "version = \"19.0\"\ninstall = [\"l10n_ao\", \"dxt_grade\"]\nmin_tests = 2\nmessage = \"Install it.\"\n",
@@ -720,7 +903,7 @@ Invalid view type: 'tree'.
     #[test]
     fn the_command_line_differs_by_series_where_the_source_says_so() {
         let mut s = spec();
-        let a = odoo_args(&s, "pw", false);
+        let a = odoo_args(&s, "pw", Path::new(ADDONS_MOUNT), None);
         assert!(a.contains(&"--test-tags=/l10n_ao,/dxt_grade".to_string()));
         assert!(a.contains(&"--addons-path=/mnt/extra-addons".to_string()));
         assert!(
@@ -728,7 +911,12 @@ Invalid view type: 'tree'.
             "19.0 loads no demo data by default"
         );
         s.version = "18.0".into();
-        let a = odoo_args(&s, "pw", true);
+        let a = odoo_args(
+            &s,
+            "pw",
+            Path::new(ADDONS_MOUNT),
+            Some(Path::new(ENTERPRISE_MOUNT)),
+        );
         assert!(a.contains(&"--without-demo=all".to_string()));
         assert!(a.contains(&"--addons-path=/mnt/extra-addons,/mnt/enterprise".to_string()));
     }

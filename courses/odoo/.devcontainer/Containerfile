@@ -1,0 +1,27 @@
+# Every image is pinned by digest: dxtutor refuses the course otherwise.
+FROM ghcr.io/ngolacloud/dxtutor-grade:0.8.2@sha256:110f747e2997572f33b8316fd58ea574c249f93ad6c2e7fcedbf4bf1a4719829 AS grader
+
+FROM docker.io/library/odoo:18.0-20261124@sha256:364b17dfcf0019c9e5c7e1754a56b36c748f2907b38bc2209ce0d3d88e371c35 AS odoo18
+
+FROM docker.io/library/odoo:19.0-20261123@sha256:c30b26d599d06c2fe9ce5c215725f034ad7636326b4f9ce2469eabb5e59ea1a3 AS odoo19
+
+FROM docker.io/library/odoo:20.0-20261123@sha256:6709a38456a588273462c83400a0b6dbe09038deefc05846a8d3d25231dbb82e
+USER root
+# PostgreSQL 16 of Ubuntu 24.04 (Odoo 20 needs 16 or newer), without a cluster: each grading makes its own.
+# The three official images are the same Ubuntu, so each series brings its Python packages and runs here.
+RUN mkdir -p /etc/postgresql-common \
+ && echo "create_main_cluster = false" > /etc/postgresql-common/createcluster.conf \
+ && apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends postgresql-16 \
+ && rm -rf /var/lib/apt/lists/* \
+ && (getent passwd 1000 || useradd --uid 1000 --create-home learner) \
+ && mkdir -p /opt/odoo \
+ && ln -s /usr/lib/python3/dist-packages /opt/odoo/20.0
+COPY --from=odoo18 /usr/lib/python3/dist-packages /opt/odoo/18.0
+COPY --from=odoo19 /usr/lib/python3/dist-packages /opt/odoo/19.0
+COPY run.py /opt/odoo/run.py
+RUN cd /tmp && for v in 18.0 19.0 20.0; do /usr/bin/python3 -E -S /opt/odoo/run.py "$v" --version || exit 1; done
+ENV DXTUTOR_ODOO_HOME=/opt/odoo DXTUTOR_PG_BIN=/usr/lib/postgresql/16/bin LANG=C.UTF-8
+COPY --from=grader /dxtutor-grade /usr/local/bin/dxtutor-grade
+ENTRYPOINT []
+USER 1000:1000
