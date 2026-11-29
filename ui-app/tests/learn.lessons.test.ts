@@ -197,6 +197,22 @@ describe("makeLessons (the use case)", () => {
     expect(L.codeOf("s", b)).toBe("bad");
   });
 
+  it("writing in a program forgets what ran before, and what was still running", async () => {
+    const { L, waits } = setup();
+    const p = L.run("s", b, "rust");
+    waits[0]({ ok: false, stdout: "", stderr: "error: no" });
+    await p;
+    L.edit("s", b, "bad");
+    expect(L.state("s").runs.f).toBeDefined();
+    L.edit("s", b, "mine");
+    expect(L.state("s").runs.f).toBeUndefined();
+    const q = L.run("s", b, "rust");
+    L.edit("s", b, "mine too");
+    waits[1]({ ok: true, stdout: "old", stderr: "" });
+    await q;
+    expect(L.state("s").runs.f).toBeUndefined();
+  });
+
   it("resetting gives the course's program back; nothing runs without a backend", async () => {
     const { L, runProgram } = setup(false);
     L.edit("s", b, "mine");
@@ -307,7 +323,7 @@ describe("the lesson in the Learning Track", () => {
     LM.LTS.done["rust:ch6-two-copies"] = 1;
     LM.ltOpen("ch6-stamp");
     expect(at(".lt-kind").textContent).toContain("Complete");
-    expect(at(".lb-aids").textContent).toContain("Not allowed here: .clone()");
+    expect(at(".lb-aids").textContent).toContain("Not allowed here: clone to_owned to_string");
     expect(document.querySelectorAll(".lb-aids .hint").length).toBe(0);
     click(at('[data-action="lb-hint"]'));
     expect(document.querySelectorAll(".lb-aids .hint").length).toBe(1);

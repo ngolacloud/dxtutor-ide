@@ -37,6 +37,7 @@ export interface Lessons {
   canRun(): boolean;
   /** O código que correria agora. */
   codeOf(step: string, b: Block): string;
+  /** Um programa mudado esquece o que correu. */
   edit(step: string, b: Block, code: string): void;
   reset(step: string, b: Block): void;
   run(step: string, b: Block, language: string): Promise<void>;
@@ -74,6 +75,8 @@ export function makeLessons(d: LessonDeps): Lessons {
       const s = state(step);
       if (code === codeOf(step, b)) return;
       s.code[b.id] = code;
+      /* o que correu era do programa de antes */
+      forget(step, b);
     },
     reset(step, b) {
       const s = state(step);

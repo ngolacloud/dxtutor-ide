@@ -32,7 +32,7 @@ import { currentLocale, translator } from "../app/i18n";
 import { LEARN_MESSAGES } from "./learn/ui/messages";
 import { LEARN_TRACK_MESSAGES } from "./learn/ui/track-messages";
 import { LESSON_MESSAGES } from "./learn/ui/lesson-messages";
-import { blockHtml, challengeAids, codeLines, lessonHtml, type LessonView } from "./learn/ui/lesson-view";
+import { blockHtml, challengeAids, codeLines, lessonHtml, programTail, type LessonView } from "./learn/ui/lesson-view";
 import { makeLessons } from "./learn/application/lesson-session";
 import { forbidden, localizeCourse, type Block } from "./learn/domain/lesson";
 import { codevAsk } from "../app/codev-ask";
@@ -192,11 +192,11 @@ function lbRedraw(step:string,block:string):void{
     if(at>=0){const now=same(),to=now[at];(to&&!(to as HTMLButtonElement).disabled?to:now.find(x=>!(x as HTMLButtonElement).disabled))?.focus();}
   });
 }
-/** Escrever num programa só redesenha o realce: a `textarea` fica, com o cursor onde está. */
+/** Escrever num programa redesenha o realce e o que está por baixo: a `textarea` fica, com o cursor onde está. */
 function lbEdit(s:Step,b:Block,ta:HTMLTextAreaElement):void{
   LESSONS.edit(s.id,b,ta.value);ta.rows=ta.value.split('\n').length;
   const hl=ta.parentElement?.querySelector('.lb-hl');if(hl)hl.innerHTML=codeLines(lbView(s),ta.value);
-  const r=document.getElementById('lb-'+b.id)?.querySelector<HTMLElement>('[data-action="lb-reset"]');if(r)r.hidden=false;
+  const tail=document.getElementById('lb-'+b.id)?.querySelector('.lb-tail');if(tail&&(b.kind==='run'||b.kind==='fail'))tail.outerHTML=programTail(lbView(s),b);
 }
 function lbExplain(s:Step,b:Block):void{
   const run=LESSONS.state(s.id).runs[b.id],said=run?.phase==='done'?(run.ok?run.stdout:run.error):'';

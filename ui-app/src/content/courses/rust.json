@@ -723,8 +723,8 @@
        "kind": "ask",
        "id": "which-moves",
        "question": {
-        "en": "After these three lines, which variable can no longer be used?",
-        "pt": "Depois destas três linhas, que variável já não se pode usar?"
+        "en": "After these four lines, which variable can no longer be used?",
+        "pt": "Depois destas quatro linhas, que variável já não se pode usar?"
        },
        "code": "let a = (10, true);\nlet b = a;\nlet c = (10, String::from(\"ten\"));\nlet d = c;\n",
        "options": [
@@ -923,7 +923,9 @@
      "starter": "pub fn stamp(receipt: String, copies: u32) -> String {\n    todo!(\"add one * for each copy and return the text\")\n}\n",
      "tests": "use student::stamp;\n\n#[test]\nfn one_star_for_each_copy() {\n    assert_eq!(stamp(String::from(\"Recibo 7\"), 2), \"Recibo 7**\");\n}\n\n#[test]\nfn no_copies_no_stars() {\n    assert_eq!(stamp(String::from(\"Recibo 7\"), 0), \"Recibo 7\");\n}\n\n#[test]\nfn an_empty_text_works() {\n    assert_eq!(stamp(String::new(), 3), \"***\");\n}\n",
      "forbid": [
-      ".clone()"
+      "clone",
+      "to_owned",
+      "to_string"
      ],
      "hints": [
       {
@@ -1031,12 +1033,12 @@
           {
            "name": "receipt",
            "value": "len 7 · cap 7",
-           "to": "text"
+           "to": "letters"
           }
          ],
          "heap": [
           {
-           "id": "text",
+           "id": "letters",
            "value": "2 x pao"
           }
          ],
@@ -1051,7 +1053,7 @@
           {
            "name": "receipt",
            "value": "len 7 · cap 7",
-           "to": "text"
+           "to": "letters"
           },
           {
            "name": "text",
@@ -1061,7 +1063,7 @@
          ],
          "heap": [
           {
-           "id": "text",
+           "id": "letters",
            "value": "2 x pao"
           }
          ],
@@ -1076,7 +1078,7 @@
           {
            "name": "receipt",
            "value": "len 7 · cap 7",
-           "to": "text"
+           "to": "letters"
           },
           {
            "name": "n",
@@ -1085,7 +1087,7 @@
          ],
          "heap": [
           {
-           "id": "text",
+           "id": "letters",
            "value": "2 x pao"
           }
          ],

@@ -261,7 +261,8 @@ the reason of a reference solution with `justification_pt` next to `justificatio
 
 A challenge of a lesson unit asks for thinking rather than copying. It can say its `task` (`write`, the default, `fix` or
 `complete`), give `hints` (a list of texts, revealed one at a time) and `forbid` what the answer may not use
-(`forbid = [".clone()"]`; line comments do not count). An answer that uses it is refused before anything is compiled.
+(`forbid = ["clone"]`). It is a text match outside comments and string literals, so list the spellings you mean; it is
+a reminder of what the challenge asks, not a guarantee. An answer that uses one is refused before anything is compiled.
 
 The programs are **proven**: `dxt plugin test` runs each one with the real toolchain. A `run` that writes something else, a
 `fail` that works or fails with another error, a `fixed` or a `trace` that does not run, all fail the course. The reference

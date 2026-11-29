@@ -1807,8 +1807,8 @@ como a `String`, não é `Copy`: move-se.
 [[unit.step.lesson]]
 kind = "ask"
 id = "which-moves"
-question.en = "After these three lines, which variable can no longer be used?"
-question.pt = "Depois destas três linhas, que variável já não se pode usar?"
+question.en = "After these four lines, which variable can no longer be used?"
+question.pt = "Depois destas quatro linhas, que variável já não se pode usar?"
 code = '''
 let a = (10, true);
 let b = a;
@@ -2063,7 +2063,7 @@ fn an_empty_text_works() {
     assert_eq!(stamp(String::new(), 3), "***");
 }
 '''
-forbid = [".clone()"]
+forbid = ["clone", "to_owned", "to_string"]
 hints = [
   { en = "A parameter is a variable like any other: to change the text it has to be `mut`.", pt = "Um parâmetro é uma variável como as outras: para mudar o texto tem de ser `mut`." },
   { en = "Write `mut receipt: String` in the signature, and `receipt.push('*')` inside a `for _ in 0..copies`.", pt = "Escreve `mut receipt: String` na assinatura, e `receipt.push('*')` dentro de um `for _ in 0..copies`." },
@@ -2225,8 +2225,8 @@ fn size(text: &String) -> usize {
 
 [[unit.step.lesson.frames]]
 line = 2
-stack = [{ name = "receipt", value = "len 7 · cap 7", to = "text" }]
-heap = [{ id = "text", value = "2 x pao" }]
+stack = [{ name = "receipt", value = "len 7 · cap 7", to = "letters" }]
+heap = [{ id = "letters", value = "2 x pao" }]
 [unit.step.lesson.frames.note]
 en = "`receipt` owns the text."
 pt = "`receipt` é a dona do texto."
@@ -2234,10 +2234,10 @@ pt = "`receipt` é a dona do texto."
 [[unit.step.lesson.frames]]
 line = 8
 stack = [
-  { name = "receipt", value = "len 7 · cap 7", to = "text" },
+  { name = "receipt", value = "len 7 · cap 7", to = "letters" },
   { name = "text", value = "&receipt", to = "receipt" },
 ]
-heap = [{ id = "text", value = "2 x pao" }]
+heap = [{ id = "letters", value = "2 x pao" }]
 [unit.step.lesson.frames.note]
 en = "Inside `size`, `text` is a reference to `receipt`. Nothing moved: the owner is the same."
 pt = "Dentro de `size`, `text` é uma referência para `receipt`. Nada se moveu: a dona é a mesma."
@@ -2245,10 +2245,10 @@ pt = "Dentro de `size`, `text` é uma referência para `receipt`. Nada se moveu:
 [[unit.step.lesson.frames]]
 line = 4
 stack = [
-  { name = "receipt", value = "len 7 · cap 7", to = "text" },
+  { name = "receipt", value = "len 7 · cap 7", to = "letters" },
   { name = "n", value = "7" },
 ]
-heap = [{ id = "text", value = "2 x pao" }]
+heap = [{ id = "letters", value = "2 x pao" }]
 [unit.step.lesson.frames.note]
 en = "The function ended and the reference with it. `receipt` can still be used, so it can be printed."
 pt = "A função acabou, e a referência com ela. `receipt` continua a poder usar-se, por isso imprime-se."

@@ -52,7 +52,8 @@ function outcome(v: LessonView, b: RunBlock | FailBlock, r: Run | undefined): st
   return `<div class="lb-out${r.ok ? " ok" : " bad"}"><b>${v.esc(head)}</b><pre>${v.esc(said || v.t("noOutput"))}</pre></div>`;
 }
 
-function program(v: LessonView, b: RunBlock | FailBlock): string {
+/** O que está por baixo do editor de um programa: os botões, o que correu e a nota. */
+export function programTail(v: LessonView, b: RunBlock | FailBlock): string {
   const run = v.state.runs[b.id];
   const busy = run?.phase === "busy";
   const fixed = b.kind === "fail" && !!v.state.fixed[b.id];
@@ -62,14 +63,19 @@ function program(v: LessonView, b: RunBlock | FailBlock): string {
     (b.kind === "fail" && b.fixed ? btn("lb-fixed", b.id, v.t(fixed ? "seeBroken" : "seeFix"), v) : "") +
     `<button class="mini" data-action="lb-reset" data-on="${v.esc(b.id)}"${edited ? "" : " hidden"}>${v.esc(v.t("reset"))}</button>` +
     (v.canExplain ? btn("lb-explain", b.id, `✦ ${v.t("explain")}`, v) : "");
-  const tag = b.kind === "fail" && !fixed ? `<span class="lb-tag bad">✗ ${v.esc(v.t("failsWith", { error: b.error }))}</span>` : "";
   let after = outcome(v, b, run);
   /* Sem backend o curso ainda mostra o que o programa escreve: foi provado com o compilador real. */
   if (b.kind === "run" && !v.canRun) after = `<div class="lb-out ok"><b>${v.esc(v.t("courseOutput"))}</b><pre>${v.esc(b.output || v.t("noOutput"))}</pre></div>`;
   /* A leitura do erro vem depois de o ver: ao correr, ou logo, quando aqui não se corre. */
   const seen = !v.canRun || (run?.phase === "done") || fixed;
   const note = b.note && seen ? `<div class="lb-note">${b.kind === "fail" ? `<b>${v.esc(v.t("howToRead"))}</b>` : ""}${v.md(b.note)}</div>` : "";
-  return `${tag}${editor(v, b)}<div class="lb-bar">${bar}</div>${after}${note}`;
+  return `<div class="lb-tail"><div class="lb-bar">${bar}</div>${after}${note}</div>`;
+}
+
+function program(v: LessonView, b: RunBlock | FailBlock): string {
+  const broken = b.kind === "fail" && !v.state.fixed[b.id];
+  const tag = broken ? `<span class="lb-tag bad">✗ ${v.esc(v.t("failsWith", { error: b.error }))}</span>` : "";
+  return `${tag}${editor(v, b)}${programTail(v, b)}`;
 }
 
 const slotHtml = (v: LessonView, s: Slot): string => {

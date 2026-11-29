@@ -278,16 +278,19 @@ pub fn problems(lesson: &[Block]) -> Vec<String> {
                         bad(format!("frame {}: there is no line {}", i + 1, f.line));
                     }
                     for s in f.stack.iter().filter(|s| !s.to.is_empty()) {
-                        let known = f.heap.iter().any(|c| c.id == s.to)
-                            || f.stack.iter().any(|o| o.name == s.to);
-                        if !known {
-                            bad(format!(
-                                "frame {}: `{}` points to `{}`, which is not there",
-                                i + 1,
-                                s.name,
-                                s.to
-                            ));
-                        }
+                        let cell = f.heap.iter().any(|c| c.id == s.to);
+                        let slot = f.stack.iter().any(|o| o.name == s.to);
+                        let what = match (cell, slot) {
+                            (false, false) => "which is not there",
+                            (true, true) => "which is both a variable and a heap cell",
+                            _ => continue,
+                        };
+                        bad(format!(
+                            "frame {}: `{}` points to `{}`, {what}",
+                            i + 1,
+                            s.name,
+                            s.to
+                        ));
                     }
                 }
             }
@@ -307,35 +310,89 @@ pub fn problems(lesson: &[Block]) -> Vec<String> {
     out
 }
 
-/// O que `code` usa e o desafio proíbe (`.clone()`), fora dos comentários de linha.
+/// O que `code` usa e o desafio proíbe (`.clone()`), fora dos comentários e dos textos. É uma comparação de TEXTO: diz
+/// ao aluno o que o desafio pede, não garante que não haja outra maneira de o escrever.
 pub fn forbidden<'a>(code: &str, forbid: &'a [String]) -> Option<&'a str> {
-    let code: String = code
-        .lines()
-        .map(|l| match l.find("//") {
-            Some(i) if !in_string(&l[..i]) => &l[..i],
-            _ => l,
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
+    if forbid.is_empty() {
+        return None;
+    }
+    let code = code_only(code);
     forbid
         .iter()
         .find(|f| !f.is_empty() && code.contains(f.as_str()))
         .map(String::as_str)
 }
 
-/// O texto acaba dentro de uma string (número ímpar de aspas não escapadas)?
-fn in_string(before: &str) -> bool {
-    let mut open = false;
-    let mut escaped = false;
-    for c in before.chars() {
-        match c {
-            _ if escaped => escaped = false,
-            '\\' => escaped = true,
-            '"' => open = !open,
-            _ => {}
+/// `code` sem comentários (`//`, `/* */` encaixados) e sem o conteúdo dos textos (`"…"`, `r#"…"#`) e dos caracteres
+/// (`'"'`). Um `'a` (lifetime) fica como está.
+fn code_only(code: &str) -> String {
+    let c: Vec<char> = code.chars().collect();
+    let at = |i: usize| c.get(i).copied().unwrap_or('\0');
+    let mut out = String::with_capacity(code.len());
+    let mut i = 0;
+    while i < c.len() {
+        match c[i] {
+            '/' if at(i + 1) == '/' => {
+                while i < c.len() && c[i] != '\n' {
+                    i += 1;
+                }
+            }
+            '/' if at(i + 1) == '*' => {
+                let mut depth = 1;
+                i += 2;
+                while i < c.len() && depth > 0 {
+                    match (c[i], at(i + 1)) {
+                        ('/', '*') => (depth, i) = (depth + 1, i + 2),
+                        ('*', '/') => (depth, i) = (depth - 1, i + 2),
+                        _ => i += 1,
+                    }
+                }
+                out.push(' ');
+            }
+            'r' if i == 0
+                || !(at(i - 1).is_alphanumeric() || at(i - 1) == '_')
+                || at(i - 1) == 'b' =>
+            {
+                let hashes = c[i + 1..].iter().take_while(|x| **x == '#').count();
+                if at(i + 1 + hashes) != '"' {
+                    out.push('r');
+                    i += 1;
+                    continue;
+                }
+                i += hashes + 2;
+                while i < c.len() && !(c[i] == '"' && (1..=hashes).all(|h| at(i + h) == '#')) {
+                    i += 1;
+                }
+                i += hashes + 1;
+                out.push_str("\"\"");
+            }
+            '"' => {
+                i += 1;
+                while i < c.len() && c[i] != '"' {
+                    i += if c[i] == '\\' { 2 } else { 1 };
+                }
+                i += 1;
+                out.push_str("\"\"");
+            }
+            '\'' if at(i + 1) == '\\' => {
+                i += 3;
+                while i < c.len() && c[i] != '\'' && c[i] != '\n' {
+                    i += 1;
+                }
+                i += 1;
+                out.push_str("''");
+            }
+            '\'' if at(i + 2) == '\'' => {
+                i += 3;
+                out.push_str("''");
+            }
+            x => {
+                out.push(x);
+                i += 1;
+            }
         }
     }
-    open
+    out
 }
 
 #[cfg(test)]
@@ -479,5 +536,43 @@ md = { en = "", pt = "só português" }
             Some(".clone()")
         );
         assert_eq!(forbidden("x", &[]), None);
+        for fine in [
+            "let b = a; /* a.clone() /* nested */ .clone() */",
+            r#"println!("no .clone() here");"#,
+            r###"let t = r#"a "quoted" .clone()"#;"###,
+            r#"let q = '"'; // .clone()"#,
+            "let e = '\\''; let u = '\\u{22}'; // .clone()",
+        ] {
+            assert_eq!(forbidden(fine, &forbid), None, "{fine}");
+        }
+        for used in [
+            r#"let q = '"'; let b = a.clone(); let r = '"';"#,
+            "fn f<'a>(x: &'a str) -> String { x.clone() }",
+            r##"let t = r#"x"#; a.clone()"##,
+            r#"let t = br"x"; a.clone()"#,
+            "/* note */ a.clone()",
+        ] {
+            assert!(forbidden(used, &forbid).is_some(), "{used}");
+        }
+    }
+
+    #[test]
+    fn a_pointer_that_names_a_variable_and_a_heap_cell_is_ambiguous() {
+        let l = lesson(
+            r#"
+[[lesson]]
+kind = "trace"
+id = "t"
+code = "x"
+[[lesson.frames]]
+line = 1
+note = "n"
+stack = [{ name = "a", value = "1", to = "text" }, { name = "text", value = "&a", to = "a" }]
+heap = [{ id = "text", value = "hi" }]
+"#,
+        );
+        let p = problems(&l);
+        assert_eq!(p.len(), 1, "{p:?}");
+        assert!(p[0].contains("both a variable and a heap cell"), "{p:?}");
     }
 }

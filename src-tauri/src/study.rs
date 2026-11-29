@@ -525,7 +525,11 @@ fn lesson_error(e: crate::course_env::EnvError) -> StudyError {
     use crate::course_env::EnvError;
     match e {
         EnvError::NotPrepared(_) => StudyError::NotPrepared(e.to_string()),
-        EnvError::Grade(m) if m.starts_with(tutor_core::grade::codes::BAD_REQUEST) => {
+        // Só o que um avaliador anterior ao 0.9.0 diz; outro pedido recusado mostra-se como veio.
+        EnvError::Grade(m)
+            if m.starts_with(tutor_core::grade::codes::BAD_REQUEST)
+                && m.contains("unknown variant `run`") =>
+        {
             StudyError::Eval(format!("{GRADER_TOO_OLD}: {m}"))
         }
         e => StudyError::Eval(e.to_string()),
@@ -909,8 +913,8 @@ mod tests {
             Submission::Code("pub fn stamp(r: String, n: u32) -> String { r.clone() }"),
         )
         .unwrap_err();
-        assert_eq!(err, StudyError::Forbidden(".clone()".into()));
-        assert_eq!(err.to_string(), "ANSWER_FORBIDDEN: .clone()");
+        assert_eq!(err, StudyError::Forbidden("clone".into()));
+        assert_eq!(err.to_string(), "ANSWER_FORBIDDEN: clone");
         let files = BTreeMap::from([("src/lib.rs".to_string(), "x.clone()".to_string())]);
         let step = courses[0].step("ch6-stamp").unwrap();
         assert!(refuse_forbidden(step, &Submission::Files(&files)).is_err());
@@ -928,6 +932,10 @@ mod tests {
             "BAD_REQUEST: invalid request: unknown variant `run`".into(),
         ));
         assert!(old.to_string().contains(GRADER_TOO_OLD), "{old}");
+        let other = lesson_error(crate::course_env::EnvError::Grade(
+            "BAD_REQUEST: the report is not JSON".into(),
+        ));
+        assert!(!other.to_string().contains(GRADER_TOO_OLD), "{other}");
     }
 
     #[test]
