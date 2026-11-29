@@ -17,11 +17,16 @@ Every unit opens with a **concepts** reading text, then a concept step, drills (
 complete program, a comment for every line) and a challenge judged by hidden tests. Project
 steps span several files and are judged by hidden `node:test` files.
 
-## Requirements
+## Grading
 
-**Node.js 22.18 or newer** (it runs TypeScript by stripping types; no `tsc` needed). dxtutor
-also finds a Node installed with nvm, Volta or fnm. Nothing else: the course brings dxjs 1.3.0
-and a DOM for Node with it ([`support/`](support/README.md)), so grading works offline.
+Since 2.0.0 the course is graded in its own container (`.devcontainer/`), not on your machine: you
+need Podman, Docker or delonix, and nothing else. The image has Node.js 22, and
+the course brings dxjs 1.3.0 and a DOM for Node with it ([`support/`](support/README.md)). **Prepare course** in the app builds it once
+(the only step that uses the network); every grading then runs offline, as a normal user, with the
+course read-only. Every image is pinned by digest.
+
+The app picks the first runtime it finds (Podman, Docker, delonix); set
+`DXTUTOR_COURSE_RUNTIME` to choose another.
 
 The course is graded by dxtutor's TypeScript evaluator:
 
@@ -34,13 +39,14 @@ The course is graded by dxtutor's TypeScript evaluator:
 Built into dxtutor. To install this repository's version on top of it:
 
 ```sh
-dxt plugin install dxjs          # or ngolacloud/dxtutor-course-dxjs@v1.1.0
+dxt plugin install dxjs          # or ngolacloud/dxtutor-course-dxjs@v2.0.0
 ```
 
 ## Check the content
 
 ```sh
 dxt plugin validate . --strict
+dxt plugin prepare .             # once (network)
 dxt plugin test .                # every solution passes, every starter fails
 ```
 

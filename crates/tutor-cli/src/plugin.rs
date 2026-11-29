@@ -587,10 +587,10 @@ fn course_runtime() -> Result<course_env::Runtime> {
 }
 
 fn env_of(dir: &Path, course: &tutor_core::Course) -> Result<course_env::CourseEnv> {
-    if course.build.prepare {
+    if course.build.prepare && !tutor_core::build::deps_fit_in_image(&course.language) {
         bail!(
-            "course `{}` has a .devcontainer and also `[build] prepare`: in a devcontainer the dependencies are \
-             installed in the image (remove `prepare`)",
+            "course `{}` has a .devcontainer and also `[build] prepare` of images or a practice cluster, which its \
+             container cannot use",
             course.id
         );
     }

@@ -116,6 +116,31 @@ pub struct CourseCache {
     pub dependencies: Vec<String>,
 }
 
+impl crate::Course {
+    /// As dependências do curso já estão na imagem do seu devcontainer (ADR-0008): os passos deixam de pedir a cache
+    /// preparada do `cargo`/`pip`. As linhas de dependência e o tempo limite ficam. As imagens e o cluster de prática não
+    /// cabem numa imagem de curso e ficam como estão. (Transição: a F4 apaga a cache preparada.)
+    pub fn dependencies_in_image(&mut self) {
+        if !deps_fit_in_image(&self.language) {
+            return;
+        }
+        self.build.prepare = false;
+        for unit in &mut self.units {
+            for step in &mut unit.steps {
+                step.build.cache = None;
+            }
+        }
+    }
+}
+
+/// As dependências de um curso avaliado em `language` podem instalar-se na imagem do seu devcontainer?
+pub fn deps_fit_in_image(language: &str) -> bool {
+    !matches!(
+        CacheKind::of(language),
+        Some(CacheKind::Images | CacheKind::Cluster)
+    )
+}
+
 impl CourseCache {
     /// O gestor de pacotes desta cache (`None` numa linguagem sem cache preparada).
     pub fn kind(&self) -> Option<CacheKind> {
@@ -600,6 +625,30 @@ pub fn resolve(course: &mut crate::Course) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// No devcontainer do curso (ADR-0008) o cargo e o pip já estão na imagem: a cache sai, as linhas e o tempo ficam. As
+    /// imagens e o cluster de prática não cabem lá e continuam a pedir a preparação.
+    #[test]
+    fn dependencies_in_the_image_drop_the_prepared_cache() {
+        let all = crate::builtin_courses();
+        for (id, fits) in [
+            ("seiva-basics", true),
+            ("django-basics", true),
+            ("odoo-basics", false),
+            ("kubernetes-basics", false),
+        ] {
+            let mut c = all.iter().find(|c| c.id == id).unwrap().clone();
+            let before: Vec<_> = c.units.iter().flat_map(|u| u.steps.clone()).collect();
+            c.dependencies_in_image();
+            assert_eq!(deps_fit_in_image(&c.language), fits, "{id}");
+            assert_eq!(c.build.prepare, !fits, "{id}");
+            for (old, new) in before.iter().zip(c.units.iter().flat_map(|u| &u.steps)) {
+                assert_eq!(new.dependencies, old.dependencies, "{id}");
+                assert_eq!(new.build.timeout_secs, old.build.timeout_secs, "{id}");
+                assert_eq!(new.build.cache.is_none(), fits, "{id}");
+            }
+        }
+    }
     use crate::{Course, CourseFormat, Level};
 
     const ALPINE: &str = "sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf";

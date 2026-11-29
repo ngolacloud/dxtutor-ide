@@ -146,7 +146,9 @@ o `tutor-eval` usa-o sem ela, e o avaliador nunca guarda um segredo.
 - A lista de imagens que o humano aprova só vale se a IDE as vir todas: as linhas continuadas juntam-se, contam também
   as de `RUN --mount=…,from=`, e um `Containerfile` com `# syntax=`, `# escape=`, `ONBUILD`, um heredoc, aspas ou `\` numa opção `--…`, um espaço que
   não é ASCII ou um `FROM` a meio de uma continuação, ou uma continuação sem espaço antes do `\`, é recusado. O que um `RUN` descarrega com a rede do build não se vê.
-- Um curso com `.devcontainer/` e `[build] prepare` é recusado: as dependências instalam-se na imagem.
+- Num curso com `.devcontainer/`, as dependências do `cargo` e do `pip` vêm na imagem: o avaliador não pede a cache preparada
+  (`Course::dependencies_in_image`). O `[build] prepare` fica no curso até à F4, para a cópia embutida. Com `prepare` de imagens
+  ou do cluster de prática é recusado.
 - No tempo limite mata-se primeiro o cliente e só depois se remove o contentor, com novas tentativas: um daemon lento
   acabava de o criar depois do `rm` e deixava-o órfão (medido com o Docker e o disco ocupado).
 
@@ -188,6 +190,7 @@ das dependências, por isso a imagem prepara cada módulo como um passo o usa.
 | F3a | O crate `tutor-course-env` (partilhado pela IDE e pelo `dxt`), o `dxtutor-grade --check` e o `dxt plugin prepare`/`test` no devcontainer; o CI que prova cada curso | feito |
 | F3b | TypeScript, SQL, C++, Java, C#, Kotlin e Swift no seu devcontainer (2.0.0), com o avaliador 0.8.0 publicado | feito, por republicar |
 | F3c | Go e Rust no seu devcontainer (2.0.0), com as dependências já compiladas na imagem (`tutor_eval::seed`, avaliador 0.8.1) | feito, por republicar |
+| F3d | Dxjs, Django e Seiva no seu devcontainer (2.0.0) | feito, por republicar |
 | F3 | Os outros cursos migrados (devcontainer + dependências na imagem) e republicados com versão major nova; o `dxt plugin test` a correr no devcontainer, o que serve de CI aos repositórios dos cursos | por fazer |
 | F4 | Remover da IDE: os `include_str!` dos cursos, os avaliadores por linguagem, `tool_runner`, `sandbox`, `kindbox`, `container_check`, `odoo_check`, `course_cache`, o JSON da UI, o `sync-ui-courses.py` e a avaliação no browser (antes, confirmar que nada fora dos cursos usa os runners de Rust, Go e JS) | por fazer |
 
