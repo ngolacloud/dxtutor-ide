@@ -55,15 +55,22 @@ gaps:
 **Not used:** `delonix manifest validate`. It resolves references against the engine's stores and, on
 the way, sweeps empty cgroup leaves of the host — the course checks references itself, from the files.
 
-## Requirements
+## Grading
 
-- **delonix 0.2.1** (0.2.0 also works) — https://ngolacloud.github.io/delonix/ (installer:
-  `https://github.com/ngolacloud/delonix/releases/latest/download/install.sh`). Without it, the
-  challenges say what to install instead of failing.
+Since 2.0.0 the course is graded in its own container (`.devcontainer/`), not on your machine: you
+need Podman, Docker or delonix, and nothing else. The image has the delonix 0.2.1 binary of the
+official release, checked against its sha256. **Prepare course** in the app builds it once (the only
+step that uses the network); every grading then runs offline, as a normal user, with the course
+read-only. Every image is pinned by digest. Your own delonix, its images and its containers are
+never used.
+
+The app picks the first runtime it finds (Podman, Docker, delonix); set
+`DXTUTOR_COURSE_RUNTIME` to choose another.
 
 ## Contribute
 
 ```sh
 dxt plugin validate courses/delonix
+dxt plugin prepare courses/delonix  # once (network)
 dxt plugin test courses/delonix     # every solution passes, every starter fails
 ```

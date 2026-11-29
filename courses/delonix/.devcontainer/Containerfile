@@ -1,0 +1,17 @@
+# Every image is pinned by digest: dxtutor refuses the course otherwise.
+FROM ghcr.io/ngolacloud/dxtutor-grade:0.8.0@sha256:1616486354f7b78427cd341598162f99a14c0071e312f2195d73ffb65aa5411c AS grader
+
+FROM docker.io/library/buildpack-deps:trixie-curl@sha256:7b0be211f92be19e2698686857d77f3e2aaab4e61c5a7ad1b2c38d99032e4be0
+# Delonix 0.2.1 from its official release, checked before it is installed (the SHA256SUMS of the tag). Grading runs
+# only `delonix manifest render` and `delonix compose config`, which read files and never touch an engine.
+RUN case "$(uname -m)" in \
+      x86_64) f=delonix-x86_64-linux; sum=365b59bb8491ab7eb07a63348b265675980cf01de2c1cd66b1c0accb9f75b264 ;; \
+      aarch64) f=delonix-aarch64-linux; sum=4da1d6cc26e1625d00bc318eea94b5100b50d57bf18ed102ee2d6f1f0feaa1de ;; \
+      *) echo "no delonix binary for $(uname -m)" >&2; exit 1 ;; \
+    esac \
+ && curl -fsSL -o /tmp/delonix "https://github.com/ngolacloud/delonix/releases/download/v0.2.1/$f" \
+ && echo "$sum  /tmp/delonix" | sha256sum -c - \
+ && install -m 755 /tmp/delonix /usr/local/bin/delonix \
+ && rm /tmp/delonix
+COPY --from=grader /dxtutor-grade /usr/local/bin/dxtutor-grade
+USER 1000:1000
