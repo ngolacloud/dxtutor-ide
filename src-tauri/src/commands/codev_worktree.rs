@@ -125,12 +125,12 @@ pub async fn codev_worktree_commit(
     message: String,
 ) -> Result<String, String> {
     let (db, base) = (db(&app)?, base(&app)?);
-    let (r, k) = (root.trim().to_string(), key.trim().to_string());
-    let (sha, board) =
+    let r = root.trim().to_string();
+    let (sha, board, issue) =
         blocking(move || uc::commit(&db, &base, root.trim(), key.trim(), &message)).await?;
     // Multi Co-Dev, phase 5: the autonomy that stopped only for uncommitted work asks again (once)
     if let Ok(at) = crate::place::Place::within(&r, &board) {
-        crate::codev_autonomy::committed(&at, &k);
+        crate::codev_autonomy::committed(&at, &issue);
     }
     Ok(sha)
 }

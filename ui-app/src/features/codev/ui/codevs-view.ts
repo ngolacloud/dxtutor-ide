@@ -20,7 +20,7 @@ import { issueLabel, type CodevSessions, type SlotInfo } from "../application/co
 import type { AgentMapStore } from "../application/agent-map";
 import type { Worktrees } from "../application/worktrees";
 import { elapsedOf, formatElapsed, formatTokens, sessionUsage, totalTokens, type AgentSession } from "../domain/agent-map";
-import { branchLabel, type ListedWorktree } from "../domain/worktrees";
+import { branchLabel, worktreeLabel, type ListedWorktree } from "../domain/worktrees";
 import { translator } from "../../../app/i18n";
 import { CODEVS_MESSAGES } from "./codevs-messages";
 
@@ -67,8 +67,8 @@ export function makeCodevsView(sessions: CodevSessions, map: AgentMapStore, opts
     const title = [`${label} · ${t(st)}`, wt ? t("worktree", { branch: wt.branch ?? "?", path: wt.path }) : "", claims].filter(Boolean).join("\n");
     const where = wt ? `<span class="cdv-wt notr">${esc(branchLabel(wt))}</span>` : "";
     const extra = wt && s.issue
-      ? btn("cdv-a", "codevs-files", s.issue, t("files"), "☰") +
-        btn("cdv-a", "codevs-commit", s.issue, t("commit", { branch: wt.branch ?? "?" }), "✓") +
+      ? btn("cdv-a", "codevs-files", wt.key, t("files"), "☰") +
+        btn("cdv-a", "codevs-commit", wt.key, t("commit", { branch: wt.branch ?? "?" }), "✓") +
         (opts.integrate ? btn("cdv-a", "codevs-integrate", issueOn(s.issue, s.project), t("integrate", { key: issueLabel(s.issue, s.project) }), "⇥") : "")
       : "";
     return `<span class="cdv-card st-${st}${s.selected ? " sel" : ""}${wt ? " in-wt" : ""}"><button class="cdv-pick" data-action="codevs-pick" data-on="${s.id}" title="${esc(title)}">${dot}<span class="cdv-l notr">${esc(label)}</span>${where}<span class="cdv-m">${esc(t(st))}${meta ? ` · ${esc(meta)}` : ""}${claimed.length ? ` · ${esc(t("claimsShort", { n: claimed.length }))}` : ""}</span></button>${extra}<button class="cdv-x" data-action="codevs-close" data-on="${s.id}" title="${esc(t("close"))}" aria-label="${esc(t("close"))}">✕</button></span>`;
@@ -78,8 +78,8 @@ export function makeCodevsView(sessions: CodevSessions, map: AgentMapStore, opts
     const state = w.prunable ? t("gone") : w.dirty.length ? t("kept", { n: w.dirty.length }) : t("leftover");
     const files = !w.prunable && w.changed.length ? btn("cdv-a", "codevs-files", w.key, t("files"), "☰") : "";
     const clean = wts && wts.cleanable(w) ? btn("cdv-x", "codevs-cleanup", w.key, t("cleanup"), "⌫") : "";
-    const integrate = opts.integrate && !w.prunable && w.branch ? btn("cdv-a", "codevs-integrate", issueOn(w.key, w.project), t("integrate", { key: issueLabel(w.key, w.project) }), "⇥") : "";
-    return `<span class="cdv-card st-kept" title="${esc(t("keptTitle", { key: w.key, path: w.path }))}"><span class="cdv-pick"><span class="cc-dot done"></span><span class="cdv-l notr">${esc(issueLabel(w.key, w.project))}</span><span class="cdv-wt notr">${esc(branchLabel(w))}</span><span class="cdv-m">${esc(state)}</span></span>${files}${integrate}${clean}</span>`;
+    const integrate = opts.integrate && !w.prunable && w.branch ? btn("cdv-a", "codevs-integrate", issueOn(w.issue ?? w.key, w.project), t("integrate", { key: worktreeLabel(w) }), "⇥") : "";
+    return `<span class="cdv-card st-kept" title="${esc(t("keptTitle", { key: worktreeLabel(w), path: w.path }))}"><span class="cdv-pick"><span class="cc-dot done"></span><span class="cdv-l notr">${esc(worktreeLabel(w))}</span><span class="cdv-wt notr">${esc(branchLabel(w))}</span><span class="cdv-m">${esc(state)}</span></span>${files}${integrate}${clean}</span>`;
   }
 
   function render(): void {
@@ -121,7 +121,7 @@ export function makeCodevsView(sessions: CodevSessions, map: AgentMapStore, opts
     const w = wts.of(key);
     const changed = w?.changed ?? [];
     opts.pick(
-      branchLabel(w ?? { branch: null }) + " · " + key,
+      branchLabel(w ?? { branch: null }) + " · " + worktreeLabel(w ?? { key }),
       changed.map((c) => ({ label: c.path, detail: c.status, run: () => void wts.openFile(key, c.path) })),
     );
   }

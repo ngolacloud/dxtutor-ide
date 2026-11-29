@@ -239,14 +239,20 @@ pub(crate) fn facts(db: &Path, at: &Place, key: &str) -> Result<Facts, String> {
         .clone()
         .or_else(|| review.as_ref().map(|r| r.tips.branch.clone()));
     let tips = match branch {
-        Some(b) => gi::tips(at.dir(), &b),
+        Some(b) => gi::tips(&at.git_dir(), &b),
         None => Err(format!(
             "{key} has no branch yet: start it with Co-Dev, or create its branch"
         )),
     };
     let candidate_ok = review.as_ref().is_some_and(|r| {
         !r.candidate.is_empty()
-            && gi::verify(at.dir(), &r.candidate, &r.tree, &r.tips.base, &r.tips.head)
+            && gi::verify(
+                &at.git_dir(),
+                &r.candidate,
+                &r.tree,
+                &r.tips.base,
+                &r.tips.head,
+            )
     });
     Ok(Facts {
         data,
@@ -303,44 +309,47 @@ fn request_plan(
         ));
     }
     gi::request_command(
-        at.dir(),
+        &at.git_dir(),
         ibase,
         &at.git_name(key),
         t,
         &pairs(&f.data.checks),
-        &at.project(),
+        &at.in_repo(),
     )
 }
 
-/// What a Co-Dev worktree of the issue leaves after the integration (the line the approval shows,
-/// when there is one to remove). Never one an open session works in, and only the one on the reviewed
-/// branch: a worktree is named by its key, which another Project of the workspace may have too.
+/// What a Co-Dev worktree of the issue leaves after the integration (its name, and the line the approval
+/// shows) when there is one to remove. Never one an open session works in, and only the one on the reviewed
+/// branch.
 fn worktree_removal(
+    db: &Path,
     wbase: &Path,
-    root: &str,
+    at: &Place,
     key: &str,
     branch: &str,
     session: &Option<String>,
 ) -> Option<wt::Removal> {
-    let w = wt::find(Path::new(root), wbase, key).ok()??;
+    let name = crate::codev_worktree::worktree_name(db, wbase, at, key);
+    let w = wt::find(at.dir(), wbase, &name).ok()??;
     if session.is_some()
         || crate::codev_worktree::session_in(&w.dir).is_some()
         || w.branch.as_deref() != Some(branch)
     {
         return None;
     }
-    wt::remove_plan(Path::new(root), wbase, key).ok()
+    wt::remove_plan(at.dir(), wbase, &name).ok()
 }
 
 fn integrate_plan(
+    db: &Path,
     wbase: &Path,
     at: &Place,
     key: &str,
     r: &Review,
     session: &Option<String>,
 ) -> String {
-    let mut s = gi::integrate_command(at.dir(), &r.candidate);
-    if let Some(rm) = worktree_removal(wbase, &at.root, key, &r.tips.branch, session) {
+    let mut s = gi::integrate_command(&at.git_dir(), &r.candidate);
+    if let Some(rm) = worktree_removal(db, wbase, at, key, &r.tips.branch, session) {
         s.push('\n');
         s.push_str(&rm.command);
         s.push_str("   # the issue's Co-Dev worktree, only if it has no uncommitted changes");
@@ -363,7 +372,7 @@ pub fn state(
         .tips
         .as_ref()
         .ok()
-        .and_then(|t| gi::ahead(at.dir(), t).ok())
+        .and_then(|t| gi::ahead(&at.git_dir(), t).ok())
         .unwrap_or(0);
     let (request, request_blocked) = if run {
         (None, Some("a review of this issue is running".to_string()))
@@ -375,15 +384,16 @@ pub fn state(
     };
     let session = session_of(&at.board, key);
     let integrate = match (&f.review, gate.ok) {
-        (Some(r), true) => Some(integrate_plan(wbase, at, key, r, &session)),
+        (Some(r), true) => Some(integrate_plan(db, wbase, at, key, r, &session)),
         _ => None,
     };
-    // the issue's worktree: one on another branch is another project's, of the same key
+    // the issue's worktree, on the issue's branch
     let branch = f.tips.as_ref().ok().map(|t| t.branch.clone());
-    let uncommitted = wt::find(at.dir(), wbase, key)
+    let name = crate::codev_worktree::worktree_name(db, wbase, at, key);
+    let uncommitted = wt::find(at.dir(), wbase, &name)
         .ok()
         .flatten()
-        .filter(|w| branch.is_none() || w.branch == branch)
+        .filter(|w| w.branch.is_some() && w.branch == branch)
         .map(|w| w.dirty)
         .unwrap_or_default();
     Ok(ReviewState {
@@ -492,7 +502,7 @@ pub fn request_as(
     }
     let f = facts(db, at, key)?;
     let tips = f.tips.clone()?;
-    let ahead = gi::ahead(at.dir(), &tips)?;
+    let ahead = gi::ahead(&at.git_dir(), &tips)?;
     let plan = request_plan(ibase, at, key, &f, ahead)?;
     if plan != command.trim() {
         // nothing runs, so nothing to record: the human approves the new plan instead
@@ -543,7 +553,7 @@ pub fn request_as(
         created: now,
         updated: now,
     };
-    let prepared = gi::prepare(at.dir(), ibase, &at.git_name(key), &tips, &message);
+    let prepared = gi::prepare(&at.git_dir(), ibase, &at.git_name(key), &tips, &message);
     let c = match prepared {
         Err(e) => {
             let _ = audit_as(
@@ -610,7 +620,7 @@ pub fn request_as(
         Ok(id) => id,
         Err(e) => {
             running().lock().unwrap().remove(&job_key(at, key));
-            let _ = gi::discard(at.dir(), ibase, &at.git_name(key));
+            let _ = gi::discard(&at.git_dir(), ibase, &at.git_name(key));
             let _ = audit_as(
                 db,
                 at,
@@ -725,38 +735,51 @@ impl Job {
         }
     }
 
-    /// The architect's rules (the project's `.dxtutor/architecture.toml`) on every file the candidate
-    /// changes, as the candidate has it; what no accepted ADR excuses.
+    /// The architect's rules (`.dxtutor/architecture.toml`) of every folder in force — from the repository's
+    /// top down to the project's — on every file the candidate changes under it, as the candidate has it;
+    /// what no accepted ADR of that folder excuses.
     fn arch_rules(&self) -> Result<(bool, Vec<ArchFinding>), String> {
-        let root = self.at.dir();
-        let Some(rules) = tutor_agent::conformance::Rules::load(root)? else {
-            return Ok((false, vec![]));
-        };
-        let mut found = vec![];
-        for rel in gi::changed(root, &self.review.tips.base, &self.review.candidate)? {
-            let Ok(text) = std::fs::read_to_string(self.dir.join(&rel)) else {
-                continue; // deleted (or not text): nothing to check
+        let top = self.at.git_dir();
+        let (mut any, mut out) = (false, vec![]);
+        for folder in self.at.governing() {
+            // a repository inside this one holds none of the candidate's files
+            let Ok(sub) = folder.strip_prefix(&top) else {
+                continue;
             };
-            found.extend(tutor_agent::conformance::check(&rules, &rel, &text));
+            if crate::place::git_top(&folder).as_deref() != Some(&top) {
+                continue;
+            }
+            let Some(rules) = tutor_agent::conformance::Rules::load(&folder)
+                .map_err(|e| format!("{}: {e}", folder.display()))?
+            else {
+                continue;
+            };
+            any = true;
+            let mut found = vec![];
+            for rel in gi::changed(&folder, &self.review.tips.base, &self.review.candidate)? {
+                let Ok(text) = std::fs::read_to_string(self.dir.join(sub).join(&rel)) else {
+                    continue; // deleted (or not text): nothing to check
+                };
+                found.extend(tutor_agent::conformance::check(&rules, &rel, &text));
+            }
+            out.extend(
+                tutor_agent::conformance::unexcused(&rules, &folder, found)
+                    .into_iter()
+                    .map(|v| ArchFinding {
+                        rule: v.rule,
+                        message: v.message,
+                        path: sub.join(&v.path).display().to_string(),
+                        line: v.line,
+                    }),
+            );
         }
-        Ok((
-            true,
-            tutor_agent::conformance::unexcused(&rules, root, found)
-                .into_iter()
-                .map(|v| ArchFinding {
-                    rule: v.rule,
-                    message: v.message,
-                    path: v.path,
-                    line: v.line,
-                })
-                .collect(),
-        ))
+        Ok((any, out))
     }
 
     fn finish(&mut self, emit: &Emit, outcome: &str, reason: Option<String>) {
         self.save();
         let _ = gi::discard(
-            self.at.dir(),
+            &self.at.git_dir(),
             &self.ibase,
             &self.at.git_name(&self.review.key),
         );
@@ -853,7 +876,7 @@ impl Job {
                 &model,
                 self.lang,
                 &self.dir,
-                &self.at.root,
+                &self.at.git_dir().display().to_string(),
                 &self.review,
                 &brief,
                 self.cancel.clone(),
@@ -918,7 +941,7 @@ fn brief(r: &Review, title: &str, dod: &[String], at: &Place) -> Result<String, 
             s.push_str(&format!("- {d}\n"));
         }
     }
-    let project = at.project();
+    let project = at.in_repo();
     if !project.is_empty() {
         s.push_str(&format!(
             "\nThe issue is of the project `{project}/` of this workspace: its checks ran in that folder; \
@@ -948,13 +971,13 @@ fn brief(r: &Review, title: &str, dod: &[String], at: &Place) -> Result<String, 
                 .join("\n")
         ));
     }
-    let files = gi::changed(at.dir(), &r.tips.base, &r.candidate)?;
+    let files = gi::changed(&at.git_dir(), &r.tips.base, &r.candidate)?;
     s.push_str(&format!(
         "\nFiles the change touches ({}): {}\n",
         files.len(),
         files.join(", ")
     ));
-    let (diff, cut) = gi::diff(at.dir(), &r.tips.base, &r.candidate, DIFF_MAX_CHARS)?;
+    let (diff, cut) = gi::diff(&at.git_dir(), &r.tips.base, &r.candidate, DIFF_MAX_CHARS)?;
     s.push_str(&format!(
         "\nThe diff of {} against {}{}:\n```diff\n{diff}\n```\n",
         r.tips.branch,
@@ -1287,7 +1310,7 @@ pub fn integrate_as(
     };
     let tips = f.tips.clone()?;
     let session = session_of(&at.board, key);
-    let plan = integrate_plan(wbase, at, key, &review, &session);
+    let plan = integrate_plan(db, wbase, at, key, &review, &session);
     if plan != command.trim() {
         return Err(format!(
             "the integration changed since the approval: it is now\n{plan}"
@@ -1323,13 +1346,16 @@ pub fn integrate_as(
         );
         e
     };
-    let dir = at.dir();
+    let top = at.git_dir();
+    let dir = top.as_path();
     let snap =
         tutor_eval::gitwork::undo_snapshot(dir, &format!("integrate {key} into {}", tips.target))
             .map_err(|e| fail(format!("no undo snapshot, nothing done: {e}")))?;
     let scan_scope = tutor_protect::scan::Scope::Between(&review.tips.base, &review.candidate);
     match &by {
-        By::Human { .. } => tutor_protect::scan::guard_commit_as(dir, dir, &scan_scope).map(|_| ()),
+        By::Human { .. } => {
+            tutor_protect::scan::guard_commit_as(dir, at.dir(), &scan_scope).map(|_| ())
+        }
         By::Delegation { .. } => tutor_protect::scan::guard_strict(dir, &scan_scope),
     }
     .map_err(fail)?;
@@ -1377,7 +1403,7 @@ pub fn integrate_as(
     let (mut removed, mut kept) = (false, vec![]);
     if session.is_none() {
         // the reviewed branch's, as in the approved command (another one is the gate's `stale_branch`)
-        if let Some(rm) = worktree_removal(wbase, &at.root, key, &review.tips.branch, &session) {
+        if let Some(rm) = worktree_removal(db, wbase, at, key, &review.tips.branch, &session) {
             let wscope = format!("worktree of {key}");
             if audit_as(
                 db,
@@ -1392,7 +1418,7 @@ pub fn integrate_as(
             )
             .is_ok()
             {
-                let r = wt::remove(dir, wbase, key, Some(&rm.command));
+                let r = wt::remove(at.dir(), wbase, &rm.key, Some(&rm.command));
                 let (outcome, reason) = match &r {
                     Ok(x) if x.removed => ("ok", None),
                     Ok(x) => (

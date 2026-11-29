@@ -253,11 +253,16 @@ impl World {
 
     /// «Request review» with the command the panel shows, run to the end.
     pub(crate) fn review(&self, rv: MakeReviewer) -> Review {
+        self.review_at(&self.at(), rv)
+    }
+
+    /// [`World::review`] with another folder open.
+    pub(crate) fn review_at(&self, at: &Place, rv: MakeReviewer) -> Review {
         let cmd = self.state().request.expect("a review can be requested");
         let s = request(
             &self.db,
             &self.ibase,
-            &self.at(),
+            at,
             &self.key,
             &cmd,
             Some(7),
@@ -772,7 +777,7 @@ fn integrating_never_takes_a_worktree_of_another_branch_or_one_a_session_works_i
         let f = wt::find(w.p(), &w.wbase, &w.key).unwrap().unwrap();
         (f.branch.clone().unwrap(), f)
     };
-    let removal = |b: &str| worktree_removal(&w.wbase, &w.root, &w.key, b, &None);
+    let removal = |b: &str| worktree_removal(&w.db, &w.wbase, &w.at(), &w.key, b, &None);
     assert!(removal(&branch).is_some());
     // another Project's issue of the same key: not the reviewed branch
     assert!(removal("feature/other").is_none());
@@ -937,4 +942,52 @@ fn the_workspaces_rules_and_secret_scan_hold_for_an_issue_of_a_project() {
     let cmd = w.state().integrate.unwrap();
     let e = w.integrate(&cmd).unwrap_err();
     assert!(e.starts_with(tutor_protect::scan::BLOCKED), "{e}");
+}
+
+#[test]
+fn a_project_opened_on_its_own_is_reviewed_and_ruled_as_from_the_workspace() {
+    let w = World::in_project();
+    let alone = Place::workspace(&w.root);
+    let state_of = |at: &Place| state(&w.db, &w.ibase, &w.wbase, at, &w.key).unwrap();
+    // the same candidate, checks and worktree: the same command to approve
+    assert_eq!(state_of(&alone).request, w.state().request);
+    // the workspace's rules, on what the branch changes outside the project
+    let wtree = wt::find(w.p(), &w.wbase, &w.key).unwrap().unwrap();
+    std::fs::create_dir_all(Path::new(&wtree.dir).join("libs")).unwrap();
+    std::fs::write(Path::new(&wtree.dir).join("libs/bad.rs"), "\n").unwrap();
+    wt::commit(w.p(), &w.wbase, &w.key, "libs").unwrap();
+    let rules = |dir: &Path, paths: &str| {
+        std::fs::create_dir_all(dir.join(".dxtutor")).unwrap();
+        std::fs::write(
+            dir.join(".dxtutor/architecture.toml"),
+            format!("[[naming]]\npaths = [\"{paths}\"]\npattern = \"^cart\\\\.rs$\"\n"),
+        )
+        .unwrap();
+    };
+    rules(w.p(), "libs/**/*.rs");
+    w.approve();
+    let r = w.review_at(&alone, never());
+    assert_eq!(r.state, "checked", "{:?}", r.error);
+    assert_eq!(r.arch[0].path, "libs/bad.rs");
+    // and the project's own, next to them, from the workspace too
+    rules(w.p(), "none/*.rs");
+    rules(Path::new(&w.root), "src/**/*.rs");
+    let r = w.review(never());
+    assert_eq!(r.arch[0].path, "apps/web/src/pay.rs");
+    std::fs::remove_dir_all(w.p().join(".dxtutor")).unwrap();
+    std::fs::remove_dir_all(Path::new(&w.root).join(".dxtutor")).unwrap();
+    // reviewed from one, integrated from the other
+    let r = w.review_at(
+        &alone,
+        reviewer(scripted(vec![
+            verdict_call("v", all_met_in_project()),
+            say("ok"),
+        ])),
+    );
+    assert_eq!(r.state, "reviewed", "{:?}", r.error);
+    assert!(w.state().gate.ok && state_of(&alone).gate.ok);
+    let cmd = state_of(&alone).integrate.unwrap();
+    let done = integrate(&w.db, &w.wbase, &alone, &w.key, &cmd, None).unwrap();
+    assert_eq!(done.commit, r.candidate);
+    assert!(done.worktree_removed && w.p().join("libs/bad.rs").is_file());
 }

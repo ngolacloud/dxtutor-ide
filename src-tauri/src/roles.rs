@@ -40,20 +40,18 @@ pub fn people(root: &Path) -> Vec<Person> {
         .unwrap_or_default()
 }
 
-/// Asks `allowed` of every `team.json` in force for an issue (H2): the workspace's (`root`) and that of
-/// the project the issue is in (`board`, the same folder or one inside it). All that define people must
-/// allow it, so a project's file never loosens the workspace's; none defining people asks once, of `None`.
+/// Asks `allowed` of every `team.json` in force for an issue of `board` seen from `root` (H2): the
+/// project's and that of each folder above it, up to the repository's top ([`crate::place::governing`]).
+/// All that define people must allow it, so a project's file never loosens the workspace's, not even opened
+/// on its own; none defining people asks once, of `None`.
 pub fn each_team(
     root: &Path,
     board: &Path,
     allowed: impl Fn(Option<&[Person]>) -> Result<(), String>,
 ) -> Result<(), String> {
     let mut asked = false;
-    for dir in [root, board]
-        .into_iter()
-        .take(if root == board { 1 } else { 2 })
-    {
-        let team = people(dir);
+    for dir in crate::place::governing(root, board) {
+        let team = people(&dir);
         if !team.is_empty() {
             asked = true;
             allowed(Some(&team))?;
@@ -103,6 +101,16 @@ pub fn roles_of(people: &[Person], email: &str, name: &str) -> Vec<String> {
 /// Ok when the person at the keyboard has one of `need` (or the project defines no people).
 pub fn require(root: &Path, need: &[&str], what: &str) -> Result<(), String> {
     check(my_roles(root).as_deref(), need, what)
+}
+
+/// [`require`] for an act on an issue of `board`, asked of every team in force ([`each_team`]).
+pub fn require_on_issue(at: &crate::place::Place, need: &[&str], what: &str) -> Result<(), String> {
+    let email = git_config(at.board_dir(), "user.email").unwrap_or_default();
+    let name = git_config(at.board_dir(), "user.name").unwrap_or_default();
+    each_team(at.dir(), at.board_dir(), |team| {
+        let roles = team.map(|p| roles_of(p, &email, &name));
+        check(roles.as_deref(), need, what)
+    })
 }
 
 /// The rule itself, for the tests: `None` roles = no people defined.
@@ -281,6 +289,58 @@ mod tests {
         assert!(is_adr("docs/decisions/0003-db.md") && !is_adr("docs/v2/ADR.md"));
         // no people defined: nothing is enforced
         assert!(check(None, &["architect"], "x").is_ok());
+    }
+
+    /// Ready and Done: the teams of the workspace and of the project both decide, whichever folder is open.
+    #[test]
+    fn an_act_on_an_issue_is_asked_of_every_team_above_its_project() {
+        let d = tempfile::tempdir().unwrap();
+        let web = d.path().join("apps/web");
+        std::fs::create_dir_all(&web).unwrap();
+        for a in [
+            &["init", "-q"][..],
+            &["config", "user.name", "Ana"],
+            &["config", "user.email", "ana@example.com"],
+        ] {
+            let ok = std::process::Command::new("git")
+                .arg("-C")
+                .arg(d.path())
+                .args(a)
+                .status();
+            assert!(ok.unwrap().success());
+        }
+        let team = |dir: &Path, role: &str| {
+            std::fs::create_dir_all(dir.join(".dxtutor")).unwrap();
+            std::fs::write(
+                dir.join(".dxtutor/team.json"),
+                format!(r#"{{"people": [{{"name": "Ana", "email": "ana@example.com", "roles": ["{role}"]}}]}}"#),
+            )
+            .unwrap();
+        };
+        let root = d.path().display().to_string();
+        let seen = [
+            crate::place::Place::of(&root, Some("apps/web")).unwrap(),
+            crate::place::Place::workspace(&web.display().to_string()),
+        ];
+        let may = || {
+            let v: Vec<bool> = seen
+                .iter()
+                .map(|at| {
+                    require_on_issue(at, &["product_owner", "tech_lead"], "marcar Done").is_ok()
+                })
+                .collect();
+            assert_eq!(v[0], v[1], "the open folder never changes it");
+            v[0]
+        };
+        assert!(may(), "no people: nothing is enforced");
+        team(&web, "tech_lead");
+        assert!(may());
+        team(d.path(), "developer");
+        assert!(!may(), "the project's file never loosens the workspace's");
+        team(d.path(), "product_owner");
+        assert!(may());
+        team(&web, "developer");
+        assert!(!may());
     }
 
     #[test]

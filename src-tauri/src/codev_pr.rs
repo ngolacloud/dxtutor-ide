@@ -85,7 +85,7 @@ fn plan_of(
         }
     }
     let push = publish::plan(
-        at.dir(),
+        &at.git_dir(),
         &review.tips.target,
         &review.tips.branch,
         &review.tips.head,
@@ -215,10 +215,13 @@ pub fn open_as(
         );
         e
     };
-    let dir = at.dir();
+    let top = at.git_dir();
+    let dir = top.as_path();
     let scan_scope = tutor_protect::scan::Scope::Between(&review.tips.base, &review.candidate);
     match &by {
-        By::Human { .. } => tutor_protect::scan::guard_commit_as(dir, dir, &scan_scope).map(|_| ()),
+        By::Human { .. } => {
+            tutor_protect::scan::guard_commit_as(dir, at.dir(), &scan_scope).map(|_| ())
+        }
         By::Delegation { .. } => tutor_protect::scan::guard_strict(dir, &scan_scope),
     }
     .map_err(fail)?;

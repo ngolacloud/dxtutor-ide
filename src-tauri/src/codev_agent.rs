@@ -2092,6 +2092,22 @@ fn held_text(path: &str, c: &tutor_board::project::claims::Claim) -> String {
     )
 }
 
+/// Where the claims of a session of `root` are kept, and what its paths start with there: the top of its
+/// repository, so that a project opened on its own and the workspace see each other's.
+pub(crate) fn claim_scope(root: &Path) -> (String, String) {
+    let top = crate::place::git_top(root).unwrap_or_else(|| root.to_path_buf());
+    let sub = root
+        .strip_prefix(&top)
+        .map(|p| p.display().to_string())
+        .unwrap_or_default();
+    let pre = if sub.is_empty() {
+        sub
+    } else {
+        format!("{sub}/")
+    };
+    (top.display().to_string(), pre)
+}
+
 /// Claims `path` (project-relative) for the session.
 fn claim_path(s: &Session, path: &str) -> Result<tutor_board::project::claims::Outcome, String> {
     let db = s.change_log.as_ref().ok_or("sem base do Project")?;
@@ -2101,10 +2117,11 @@ fn claim_path(s: &Session, path: &str) -> Result<tutor_board::project::claims::O
         issue: issue.as_deref(),
         pid: std::process::id(),
     };
+    let (top, pre) = claim_scope(&s.project_root);
     tutor_board::project::ProjectStore::open(db)?
         .claim(
-            &s.project_root.display().to_string(),
-            path,
+            &top,
+            &format!("{pre}{path}"),
             &who,
             now_ms(),
             &claim_abandoned,
@@ -2116,7 +2133,8 @@ fn claim_path(s: &Session, path: &str) -> Result<tutor_board::project::claims::O
 fn release_claim(s: &Session, path: &str) {
     if let Some(db) = &s.change_log {
         if let Ok(mut st) = tutor_board::project::ProjectStore::open(db) {
-            let _ = st.release_claim(&s.project_root.display().to_string(), &s.id, path);
+            let (top, pre) = claim_scope(&s.project_root);
+            let _ = st.release_claim(&top, &s.id, &format!("{pre}{path}"));
         }
     }
 }
@@ -3282,7 +3300,7 @@ pub fn close_keeping(id: &str, keep_worktree: bool) -> bool {
     };
     if let Some(db) = &s.change_log {
         if let Ok(mut st) = tutor_board::project::ProjectStore::open(db) {
-            let _ = st.release_session_claims(&s.project_root.display().to_string(), &s.id);
+            let _ = st.release_session_claims(&claim_scope(&s.project_root).0, &s.id);
         }
     }
     if let Some(wt) = s.worktree.as_ref().filter(|_| !keep_worktree) {

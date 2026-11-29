@@ -139,7 +139,7 @@ pub async fn project_apply(
         _ => None,
     };
     if let Some(what) = need_role {
-        crate::roles::require(Path::new(&root), &["product_owner", "tech_lead"], what).map_err(
+        crate::roles::require_on_issue(&at, &["product_owner", "tech_lead"], what).map_err(
             |message| ProjectError {
                 code: "role".into(),
                 message,
@@ -479,8 +479,9 @@ pub async fn project_create_from_backlog(
     let plan: Plan =
         serde_json::from_value(plan).map_err(|e| invalid(format!("o plano não é válido: {e}")))?;
     if ready {
-        crate::roles::require(
-            Path::new(&root),
+        let at = crate::place::Place::within(&draft_dir, &root).map_err(invalid)?;
+        crate::roles::require_on_issue(
+            &at,
             &["product_owner", "tech_lead"],
             "aprovar o Ready (a Definition of Ready)",
         )
@@ -565,7 +566,11 @@ fn record_ide_audit_in(
 ) -> Result<(), ProjectError> {
     let board = crate::codev_agent::board_folder(Path::new(root), project)
         .unwrap_or_else(|_| Path::new(root).to_path_buf());
-    let redactor = tutor_agent::redact::Redactor::for_root(Path::new(root));
+    let redactor = crate::place::Place {
+        root: root.to_string(),
+        board: board.display().to_string(),
+    }
+    .redactor();
     let e = ide_audit_entry(entry, &actor(root), now_ms(), &redactor)?;
     st.record_audit(&board.display().to_string(), &e)
 }
@@ -1646,7 +1651,7 @@ pub fn audit_backend(
 ) -> Result<(), ProjectError> {
     let root = root_of(root)?;
     let root = root.as_str();
-    let redactor = tutor_agent::redact::Redactor::for_root(Path::new(root));
+    let redactor = crate::place::Place::workspace(root).redactor();
     let e = ide_audit_entry(
         &IdeAudit {
             feature: feature.into(),

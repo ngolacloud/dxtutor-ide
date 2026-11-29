@@ -366,6 +366,42 @@ describe("the Co-Devs strip with worktrees", () => {
     expect(opened).toEqual([["DX-2", "apps/web"], ["DX-8", "apps/api"], ["DX-3", undefined]]);
   });
 
+  it("two issues of the same key in two projects: each card acts on its own worktree and reads as its issue", async () => {
+    const place = (k: string): Placement => ({ kind: "worktree", created: true, ref: { ...REF, key: `${k}-3b4e3efd`, path: `/wt/${k}-3b4e3efd` } });
+    const t = fakes(place);
+    await t.s.issue({ ...t.run("DX-2"), project: "apps/web" });
+    const base = { path: "/wt", dir: "/wt", head: "d", prunable: false, dirty: [], changed: [{ path: "a.rs", status: "M" }], remove: "git -C /p worktree remove -- /wt" };
+    const listed = parseListed([
+      { ...base, key: "DX-2", issue: "DX-2", branch: "feature/dx-2", session: null },
+      { ...base, key: "DX-2-3b4e3efd", issue: "DX-2", project: "apps/web", branch: "feature/dx-2-w", session: "cda-1" },
+      { ...base, key: "DX-8-3b4e3efd", issue: "DX-8", project: "apps/web", branch: "feature/dx-8", session: null },
+    ])!;
+    const g = gateway({ list: vi.fn(async () => listed) });
+    const u = useCase(g);
+    await u.w.refresh();
+    const map = { snapshot: () => ({ sessions: [] }), onChange: () => () => undefined } as unknown as AgentMapStore;
+    const view = makeCodevsView(t.s, map, { now: () => 0, every: () => () => undefined, worktrees: u.w, integrate: () => undefined, pick: () => undefined });
+    view.render();
+    const on = (a: string): string[] => [...document.querySelectorAll(`[data-action="${a}"]`)].map((b) => b.getAttribute("data-on")!);
+    expect(on("codevs-commit")).toEqual(["DX-2-3b4e3efd"]);
+    expect(on("codevs-files")).toEqual(["DX-2-3b4e3efd", "DX-2", "DX-8-3b4e3efd"]);
+    expect(on("codevs-cleanup")).toEqual(["DX-2", "DX-8-3b4e3efd"]);
+    expect(on("codevs-integrate")).toEqual(["DX-2|apps/web", "DX-2", "DX-8|apps/web"]);
+    expect([...document.querySelectorAll(".st-kept .cdv-l")].map((x) => x.textContent)).toEqual(["DX-2", "DX-8 (apps/web)"]);
+    await u.w.commit("DX-2-3b4e3efd");
+    expect(g.commit).toHaveBeenCalledWith("/p", "DX-2-3b4e3efd", "DX-2: pay");
+    expect(u.deps.ask).toHaveBeenCalledWith(expect.stringContaining("DX-2 (apps/web)"), "DX-2: ");
+    await u.w.cleanup("DX-8-3b4e3efd");
+    expect(g.remove).toHaveBeenCalledWith("/p", "DX-8-3b4e3efd", "git -C /p worktree remove -- /wt", 42);
+    expect(u.notes.join("\n")).not.toContain("3b4e3efd");
+  });
+
+  it("a worktree that exists is the plan's, by its own name", async () => {
+    const plan = { available: true, reason: null, key: "DX-2-3b4e3efd", branch: "feature/dx-2", path: "/wt/DX-2-3b4e3efd", exists: true, newBranch: false, command: "" };
+    const u = useCase(gateway({ plan: vi.fn(async () => plan) }));
+    expect(await u.w.prepare("DX-2", true, "apps/web")).toMatchObject({ kind: "worktree", ref: { key: "DX-2-3b4e3efd" } });
+  });
+
   it("stays away with one session in the main tree (as in phase 2)", () => {
     const t = fakes(worktreeFor);
     const map = { snapshot: () => ({ sessions: [] }), onChange: () => () => undefined } as unknown as AgentMapStore;

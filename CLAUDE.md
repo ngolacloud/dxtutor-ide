@@ -1686,14 +1686,19 @@ pastas de build saltam), ou o que o `.dxtutor/workspace.json` diz (`projects: [{
   a issue diz o seu projecto (`IssueRun.project`) e a mesma chave noutro projecto é outra issue (o ramo de uma nunca serve
   a outra). O painel «Rever e integrar», a autonomia e os pull requests recebem as duas no `Place {root, board}`
   (`src-tauri/src/place.rs`; os comandos levam `project`, a pasta relativa, e os eventos também): git, regras do
-  arquitecto, secret scan e a evidência do revisor são do workspace inteiro; Project, auditoria, delegações e PR são do
+  arquitecto, secret scan e a evidência do revisor são do repositório inteiro; Project, auditoria, delegações e PR são do
   projecto; as verificações obrigatórias correm na pasta do projecto dentro da worktree do candidato, e a ref e a
-  worktree do candidato chamam-se `Place::git_name` (a chave, com um hash do projecto quando não é da raiz). Delegar
-  e aprovar funcionalmente pedem o sim de cada `team.json` que defina pessoas (`roles::each_team`: o do projecto nunca
-  afrouxa o do workspace; o `project_apply` recebe a pasta aberta em `workspace`). Na UI a issue é uma referência
-  (`integration/domain/issue-ref.ts`: `DX-1` ou `DX-1@apps/web`, lida como «DX-1 (apps/web)»). As worktrees do
-  Co-Dev (fase 3) continuam com o nome da chave (cada uma é de quem o registo diz que a criou: `board_of`) e Ready/Done
-  lêem só o `team.json` da pasta do Project.
+  worktree do candidato e a worktree do Co-Dev (fase 3) chamam-se `Place::git_name` (a chave, com um hash do projecto
+  quando não é o do topo do repositório; uma worktree antiga só com a chave continua a ser do seu projecto —
+  `codev_worktree::worktree_name`; dois ramos derivados iguais distinguem-se pela pasta). Delegar, aprovar funcionalmente,
+  Ready e Done pedem o sim de cada `team.json` que defina pessoas (`roles::each_team`/`require_on_issue`: o do projecto
+  nunca afrouxa o do workspace; o `project_apply` recebe a pasta aberta em `workspace`). **A issue é a mesma seja qual for
+  a pasta aberta** (o workspace ou o projecto sozinho): o nome, o candidato (`Place::git_dir`, o topo do repositório), as
+  equipas, as regras do arquitecto (as de CADA pasta, do topo até ao projecto — `place::governing`), a máscara dos `.env` e as
+  reservas de ficheiros (`codev_agent::claim_scope`) vêm do repositório, nunca da pasta aberta. Fora de um repositório git
+  manda a pasta aberta. Na UI a issue é uma referência
+  (`integration/domain/issue-ref.ts`: `DX-1` ou `DX-1@apps/web`, lida como «DX-1 (apps/web)»);
+  na faixa, `key` é o nome da worktree e `issue` a chave.
   O registo exportado e as evidências da raiz juntam os dos projectos do workspace (`board::workspace_roots`:
   nunca os de outro repositório que esteja dentro, salvo declarado) e cada linha diz o seu (`AuditEntry.project`); o Source Control junta
   da mesma forma os change sets (`DX-1 (apps/web)`).
