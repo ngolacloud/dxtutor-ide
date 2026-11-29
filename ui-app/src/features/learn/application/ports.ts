@@ -19,7 +19,14 @@ export interface Grade {
   /** Saída crua dos testes (para mostrar quando falha). */
   raw: string;
   /** `files`: a solução de um passo de projecto (caminho → conteúdo). */
-  gabarito: { solution: string; time: string; space: string; justification: string; files?: Record<string, string> } | null;
+  gabarito: { solution: string; time: string; space: string; justification: string; justification_pt?: string; files?: Record<string, string> } | null;
+}
+
+/** O que um programa de uma lição escreveu. */
+export interface ProgramOutput {
+  ok: boolean;
+  stdout: string;
+  stderr: string;
 }
 
 /** Um curso que o backend serve, resumido ao que o catálogo precisa para o carregar. */
@@ -44,6 +51,8 @@ export interface CourseGateway {
   /** Avaliação honesta de um desafio pelos testes ocultos (backend), nos cursos de `language`
    *  (a linguagem em que o passo se avalia). `files`: os ficheiros editáveis de um projecto. */
   submitStep(stepId: string, code: string, language: string, files?: Record<string, string>): Promise<Grade>;
+  /** Corre um programa de uma lição (no contentor do curso, se o tem) e devolve o que escreveu. */
+  runProgram(stepId: string, code: string, language: string): Promise<ProgramOutput>;
   /** Se o curso (pelo id) se prepara uma vez antes de avaliar, em que estado está, e os comandos
    *  exactos que a preparação corre (construídos no backend). */
   prepareStatus(courseId: string): Promise<PrepareStatus>;

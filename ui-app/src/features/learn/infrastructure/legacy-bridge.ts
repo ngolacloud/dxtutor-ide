@@ -22,6 +22,7 @@ export const tauriCourseGateway: CourseGateway = {
     const a = await ipc.submitStep(stepId, code, language, files);
     return { passed: a.correctness.passed, summary: a.correctness.summary, raw: a.correctness.raw, gabarito: a.gabarito };
   },
+  runProgram: (stepId, code, language) => ipc.learnRun(stepId, code, language),
   prepareStatus: async (courseId) => prepareStatus(await ipc.coursePrepareStatus(courseId)),
   prepare: async (courseId, decision) => {
     const r = await ipc.coursePrepare(courseId, decision);

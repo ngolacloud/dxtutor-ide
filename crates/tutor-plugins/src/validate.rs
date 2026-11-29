@@ -311,7 +311,7 @@ fn check_course(
         if u.steps.is_empty() {
             e(r, format!("{at}: has no steps"));
         }
-        if u.concepts.trim().is_empty() {
+        if u.concepts.trim().is_empty() && u.steps.iter().all(|s| s.lesson.is_empty()) {
             w(
                 r,
                 format!("{at}: no `concepts` text (the reading that explains this topic)"),
@@ -340,10 +340,29 @@ fn check_course(
                     format!("{at}: only challenge steps can have a `project`"),
                 );
             }
+            if !s.lesson.is_empty() && s.kind != StepKind::Concept {
+                e(r, format!("{at}: only concept steps can have a `lesson`"));
+            }
+            if let Some(f) = s
+                .gabarito
+                .as_ref()
+                .and_then(|g| tutor_core::lesson::forbidden(&g.solution, &s.forbid))
+            {
+                e(
+                    r,
+                    format!("{at}: the solution uses `{f}`, which the step forbids"),
+                );
+            }
             match s.kind {
                 StepKind::Concept => {
-                    if s.body.trim().is_empty() {
-                        e(r, format!("{at}: concept step needs a `body`"));
+                    if s.body.trim().is_empty() && s.lesson.is_empty() {
+                        e(
+                            r,
+                            format!("{at}: concept step needs a `body` or a `lesson`"),
+                        );
+                    }
+                    for why in tutor_core::lesson::problems(&s.lesson) {
+                        e(r, format!("{at}: {why}"));
                     }
                 }
                 StepKind::Drill => {

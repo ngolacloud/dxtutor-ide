@@ -181,15 +181,78 @@ pub fn check_step(course: &Course, step: &Step) -> Checked {
     Checked { verdict, detail }
 }
 
+/// Prova os blocos de código de uma lição: o que se diz que corre corre com essa saída, e o que se diz que falha falha
+/// com esse erro (e, corrigido, corre).
+fn lesson_verdict(course: &Course, step: &Step) -> Result<String, String> {
+    use tutor_core::lesson::Block;
+    let run = |code: &str| {
+        tutor_eval::run_course_program(
+            &course.language,
+            code,
+            &step.dependencies,
+            &course.support_files,
+            &step.build,
+        )
+        .map_err(|e| format!("could not run: {e}"))
+    };
+    let mut ran = 0;
+    for b in &step.lesson {
+        let at = |why: String| format!("block `{}`: {why}", b.id());
+        let works = |code: &str, output: Option<&str>| -> Result<(), String> {
+            let out = run(code).map_err(&at)?;
+            let said = head(&format!("{}{}", out.stdout, out.stderr));
+            if !out.ok {
+                return Err(at(format!("the program failed: {said}")));
+            }
+            match output {
+                Some(want) if want.trim_end() != out.stdout.trim_end() => Err(at(format!(
+                    "the program wrote {:?}, not {:?}",
+                    out.stdout.trim_end(),
+                    want.trim_end()
+                ))),
+                _ => Ok(()),
+            }
+        };
+        match b {
+            Block::Run { code, output, .. } => works(code, Some(output))?,
+            Block::Trace { code, .. } => works(code, None)?,
+            Block::Fail {
+                code, error, fixed, ..
+            } => {
+                let out = run(code).map_err(&at)?;
+                if out.ok {
+                    return Err(at("the program that should fail runs".into()));
+                }
+                let said = format!("{}{}", out.stdout, out.stderr);
+                if !said.contains(error.as_str()) {
+                    return Err(at(format!("no `{error}` in the error: {}", head(&said))));
+                }
+                if !fixed.is_empty() {
+                    works(fixed, None)?;
+                }
+            }
+            _ => continue,
+        }
+        ran += 1;
+    }
+    Ok(if ran == 0 {
+        String::new()
+    } else {
+        format!("({ran} programs)")
+    })
+}
+
 fn verdict(course: &Course, step: &Step, detail: &mut String) -> Result<String, String> {
     let language = course.language.as_str();
-    if step.kind != StepKind::Concept && !tutor_eval::language_supported(language) {
+    if (step.kind != StepKind::Concept || !step.lesson.is_empty())
+        && !tutor_eval::language_supported(language)
+    {
         return Err(format!(
             "no evaluator for `{language}` (add a descriptor, see docs/plugins/README.md)"
         ));
     }
     match step.kind {
-        StepKind::Concept => Ok(String::new()),
+        StepKind::Concept => lesson_verdict(course, step),
         StepKind::Drill => {
             let out = tutor_eval::run_course_program(
                 language,
@@ -248,6 +311,11 @@ fn verdict(course: &Course, step: &Step, detail: &mut String) -> Result<String, 
             let phase = course
                 .phase(step, tutor_core::Level::Basico)
                 .ok_or("challenge without gabarito")?;
+            if let Some(f) = tutor_core::lesson::forbidden(&phase.gabarito.solution, &step.forbid) {
+                return Err(format!(
+                    "the reference solution uses `{f}`, which the step forbids"
+                ));
+            }
             let good = tutor_eval::assess(&phase, &phase.gabarito.solution)
                 .map_err(|e| format!("evaluator error: {e}"))?;
             if !good.correctness.passed {

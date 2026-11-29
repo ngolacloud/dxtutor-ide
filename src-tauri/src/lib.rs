@@ -155,8 +155,8 @@ use commands::search::{
 };
 use commands::study::{
     course_prepare, course_prepare_status, get_course, get_glossary, get_study_guide,
-    learn_cluster_delete, learn_cluster_start, learn_cluster_status, list_courses, list_phases,
-    request_fix, request_hint, request_plan, study_policy, submit, submit_step,
+    learn_cluster_delete, learn_cluster_start, learn_cluster_status, learn_run, list_courses,
+    list_phases, request_fix, request_hint, request_plan, study_policy, submit, submit_step,
 };
 use commands::tests::{
     list_tests, run_all_tests, run_path, run_test, run_tests, test_history, test_run, test_runners,
@@ -222,6 +222,9 @@ struct GabaritoDto {
     time: String,
     space: String,
     justification: String,
+    /// The justification in Angolan Portuguese. Absent when the course has none.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    justification_pt: String,
     /// Project step: the reference solution files (path → content). Absent for a
     /// single-file challenge, so its payload is unchanged.
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
@@ -299,11 +302,31 @@ struct StepDto {
     entry: String,
     /// challenge: starter code.
     starter: String,
+    /// concept: the interactive lesson, in both languages of the IDE (the UI shows the active one). Absent for a
+    /// step without one, like the four below: their payload is unchanged.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    lesson: Vec<tutor_core::lesson::Block>,
+    /// The step's texts in Angolan Portuguese (the fields that have one).
+    #[serde(skip_serializing_if = "is_default")]
+    pt: tutor_core::lesson::StepPt,
+    /// challenge: write, fix or complete.
+    #[serde(skip_serializing_if = "is_default")]
+    task: tutor_core::lesson::Task,
+    /// challenge: hints, shown one at a time.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    hints: Vec<tutor_core::lesson::Text>,
+    /// challenge: what the answer may not use.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    forbid: Vec<String>,
     /// Project step (several files): the starter files, the file to open first and the
     /// read-only ones. The hidden test files and the solution files are NOT here (honesty).
     /// Absent for every other step, so their payload is unchanged.
     #[serde(skip_serializing_if = "Option::is_none")]
     project: Option<StepProjectDto>,
+}
+
+fn is_default<T: Default + PartialEq>(v: &T) -> bool {
+    *v == T::default()
 }
 
 #[derive(Serialize)]
@@ -331,6 +354,9 @@ struct UnitDto {
     /// Pedagogical level: "basic" | "intermediate" | "advanced". Lets the
     /// frontend organize and filter the track by level.
     level: String,
+    /// The unit's texts in Angolan Portuguese. Absent when the course has none.
+    #[serde(skip_serializing_if = "is_default")]
+    pt: tutor_core::lesson::UnitPt,
     steps: Vec<StepDto>,
 }
 
@@ -588,6 +614,11 @@ fn step_dto(s: &tutor_core::Step) -> StepDto {
         instructions: s.instructions.clone(),
         entry: s.entry.clone(),
         starter: s.starter.clone(),
+        lesson: s.lesson.clone(),
+        pt: s.pt.clone(),
+        task: s.task,
+        hints: s.hints.clone(),
+        forbid: s.forbid.clone(),
         project: s.project.as_ref().map(|p| StepProjectDto {
             main: p.main.clone(),
             files: p.starter.clone(),
@@ -618,6 +649,7 @@ pub(crate) fn course_dto(c: &tutor_core::Course) -> CourseDto {
                 concepts: u.concepts.clone(),
                 difficulty: u.difficulty,
                 level: u.level.clone(),
+                pt: u.pt.clone(),
                 steps: u.steps.iter().map(step_dto).collect(),
             })
             .collect(),
@@ -677,6 +709,7 @@ fn reveal_gabarito(passed: bool, g: &tutor_core::Gabarito) -> Option<GabaritoDto
         time: g.time.clone(),
         space: g.space.clone(),
         justification: g.justification.clone(),
+        justification_pt: g.justification_pt.clone(),
         files: std::collections::BTreeMap::new(),
     })
 }
@@ -1183,6 +1216,7 @@ pub fn run() {
             compile_pipeline,
             trace_execution,
             submit_step,
+            learn_run,
             course_prepare_status,
             course_prepare,
             learn_cluster_status,
@@ -1390,6 +1424,7 @@ mod tests {
 
     fn sample_gabarito() -> tutor_core::Gabarito {
         tutor_core::Gabarito {
+            justification_pt: String::new(),
             solution: "fn answer() -> u32 { 42 }".into(),
             time: "O(1)".into(),
             space: "O(1)".into(),

@@ -35,6 +35,7 @@ fn go_phase(tests: &str) -> Phase {
         starter: "func Soma(a, b int) int { return 0 }".into(),
         tests: tests.into(),
         gabarito: Gabarito {
+            justification_pt: String::new(),
             solution: "func Soma(a, b int) int { return a + b }".into(),
             time: "O(1)".into(),
             space: "O(1)".into(),

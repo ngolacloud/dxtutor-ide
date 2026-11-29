@@ -909,6 +909,14 @@ pub fn grade(
             )))
         }
     };
+    // Um avaliador que não percebe o pedido (mais antigo do que a IDE) não chega a ler que passo é.
+    if let Some(e) = report
+        .error
+        .as_ref()
+        .filter(|e| e.code == tutor_core::grade::codes::BAD_REQUEST)
+    {
+        return Err(EnvError::Grade(e.to_string()));
+    }
     if report.step != req.step {
         return Err(EnvError::Runtime(format!(
             "the grader answered for step `{}`, not `{}`",
