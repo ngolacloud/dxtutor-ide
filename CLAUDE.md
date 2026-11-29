@@ -1808,11 +1808,18 @@ terminou; 1 não correu (sem chave, sem pasta, erro do fornecedor); 2 uso; 3 par
 Chaves e base como a app: `DXTUTOR_CONFIG_DIR`/`DXTUTOR_DATA_DIR` ou as pastas XDG de `ao.ngolacloud.dxtutor-ide`.
 Os comandos de teste e lint são os do projecto da raiz do workspace. `--plan` = só leitura (o modo plano, e aqui nem um
 plano é aprovado).
-- **H6b — `dxtutor-ide agent review [--base REF] [--post N]`:** revê as mudanças do ramo desde a base (`base...HEAD`;
-  por omissão `origin/HEAD`, `origin/develop`, `origin/main` ou `main`) numa corrida só de leitura, contra as regras do
-  projecto, e responde com `## Summary` / `## Findings` (`**high|medium|low** path:line — …`) / `## Verdict`; `--post N`
-  comenta-a no PR N pelo `gh`. O workflow `.github/workflows/codev-review.yml` corre-a em cada PR do repositório (não de
-  forks), ACONSELHADORA (nunca bloqueia), só com o segredo `ANTHROPIC_API_KEY` — sem ele diz que saltou.
+- **Limites:** `--max-cost USD` e `--max-requests N` param a corrida (`cost_limit`/`request_limit`, código 3). O custo
+  (`tutor_agent::cost::Meter`) conta os sub-agentes (o `task` dá o total do seu turno) e é sempre dito no stderr.
+- **H6b — `dxtutor-ide agent review [--base REF] [--post N]` (`src-tauri/src/headless/review.rs`):** revê as mudanças do
+  ramo desde a base (`base...HEAD`; por omissão `origin/HEAD`, `origin/develop`, `origin/main` ou `main`) e responde com
+  `## Summary` / `## Findings` (`**high|medium|low** path:line — …`) / `## Verdict`; `--post N` comenta-a no PR N pelo `gh`.
+  Um revisor ENXUTO, não uma sessão Co-Dev: só `read`/`glob`/`grep` (sem shell, MCP nem sub-agentes), as instruções do
+  projecto, as regras do arquitecto já verificadas, o diff (60 KB, o código antes da documentação, sem lock files nem
+  snapshots) e effort `low`. Por omissão US$ 0,50 e 12 pedidos: a 60% do custo, ou a 2 pedidos do limite, deixa de ler e
+  responde com o que tem (o comentário diz «Incomplete»), em vez de falhar; o comentário diz sempre o que gastou. O
+  workflow `.github/workflows/codev-review.yml` SÓ corre a pedido (a label `codev-review` no PR, que ele tira no fim, ou à
+  mão), nunca num push; modelo, effort e limites são variáveis do repositório (`CODEV_REVIEW_*`). ACONSELHADORA (nunca
+  bloqueia), só com o segredo `ANTHROPIC_API_KEY`.
 - **H6c — agentes agendados (`src-tauri/src/schedule.rs`): `dxtutor-ide agent schedule add --name N --when
   hourly|daily@HH:MM|weekly@Mon@HH:MM --cwd DIR -p "…" [--write]` / `list` / `run <id>` / `remove <id>`.** O agendamento é
   da PESSOA (no `schedules.json` da config da app), nunca de um ficheiro do projecto — um repositório nunca põe um agente
