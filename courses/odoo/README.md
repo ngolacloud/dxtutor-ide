@@ -12,7 +12,7 @@ Enterprise payroll structure (`l10n_ao_hr_payroll`) for 18 and 19.
   `dxt_check` module) and the learner's own, and requires an Odoo log free of warnings. A grading runs
   offline, as a normal user, with the course read-only and up to 4 GB of memory.
 - The image brings `docker.io/library/odoo:18.0-20261124`, `odoo:19.0-20261123` and `odoo:20.0-20261123`
-  (pinned by digest, all Ubuntu 24.04) and Ubuntu's PostgreSQL 16. **Prepare course** builds it once (the
+  (pinned by digest, all Ubuntu 24.04) and PostgreSQL 17. **Prepare course** builds it once (the
   only step that uses the network).
 - The Enterprise steps run only with `DXTUTOR_ODOO_ENTERPRISE_18` / `DXTUTOR_ODOO_ENTERPRISE_19`
   pointing at your Enterprise addons (mounted read-only); otherwise `dxt plugin test` skips them with

@@ -7,13 +7,15 @@ FROM docker.io/library/odoo:19.0-20261123@sha256:c30b26d599d06c2fe9ce5c215725f03
 
 FROM docker.io/library/odoo:20.0-20261123@sha256:6709a38456a588273462c83400a0b6dbe09038deefc05846a8d3d25231dbb82e
 USER root
-# PostgreSQL 16 of Ubuntu 24.04 (Odoo 20 needs 16 or newer), without a cluster: each grading makes its own.
+# PostgreSQL 17 (Odoo 20 needs 16 or newer) from the PostgreSQL project's archive, whose key the Odoo image
+# already has (its client comes from there); without a cluster: each grading makes its own.
 # The three official images are the same Ubuntu, so each series brings its Python packages and runs here.
 RUN mkdir -p /etc/postgresql-common \
  && echo "create_main_cluster = false" > /etc/postgresql-common/createcluster.conf \
+ && echo "deb http://apt.postgresql.org/pub/repos/apt/ noble-pgdg main" > /etc/apt/sources.list.d/pgdg.list \
  && apt-get update \
- && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends postgresql-16 \
- && rm -rf /var/lib/apt/lists/* \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends postgresql-17 \
+ && rm -rf /var/lib/apt/lists/* /etc/apt/sources.list.d/pgdg.list \
  && (getent passwd 1000 || useradd --uid 1000 --create-home learner) \
  && mkdir -p /opt/odoo \
  && ln -s /usr/lib/python3/dist-packages /opt/odoo/20.0
@@ -21,7 +23,7 @@ COPY --from=odoo18 /usr/lib/python3/dist-packages /opt/odoo/18.0
 COPY --from=odoo19 /usr/lib/python3/dist-packages /opt/odoo/19.0
 COPY run.py /opt/odoo/run.py
 RUN cd /tmp && for v in 18.0 19.0 20.0; do /usr/bin/python3 -E -S /opt/odoo/run.py "$v" --version || exit 1; done
-ENV DXTUTOR_ODOO_HOME=/opt/odoo DXTUTOR_PG_BIN=/usr/lib/postgresql/16/bin LANG=C.UTF-8
+ENV DXTUTOR_ODOO_HOME=/opt/odoo DXTUTOR_PG_BIN=/usr/lib/postgresql/17/bin LANG=C.UTF-8
 COPY --from=grader /dxtutor-grade /usr/local/bin/dxtutor-grade
 ENTRYPOINT []
 USER 1000:1000
