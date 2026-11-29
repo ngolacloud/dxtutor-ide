@@ -190,7 +190,7 @@ das dependências, por isso a imagem prepara cada módulo como um passo o usa.
 | F3a | O crate `tutor-course-env` (partilhado pela IDE e pelo `dxt`), o `dxtutor-grade --check` e o `dxt plugin prepare`/`test` no devcontainer; o CI que prova cada curso | feito |
 | F3b | TypeScript, SQL, C++, Java, C#, Kotlin e Swift no seu devcontainer (2.0.0), com o avaliador 0.8.0 publicado | feito, por republicar |
 | F3c | Go e Rust no seu devcontainer (2.0.0), com as dependências já compiladas na imagem (`tutor_eval::seed`, avaliador 0.8.1) | feito, por republicar |
-| F3d | Dxjs, Django, Seiva e Delonix (só ficheiros) no seu devcontainer (2.0.0) | feito, por republicar |
+| F3d | Dxjs, Django, Seiva e Delonix (só ficheiros) no seu devcontainer (2.0.0); Django e Seiva precisam do avaliador 0.8.2 | feito; falta publicar o 0.8.2, fixá-lo e republicar |
 | F3 | Os outros cursos migrados (devcontainer + dependências na imagem) e republicados com versão major nova; o `dxt plugin test` a correr no devcontainer, o que serve de CI aos repositórios dos cursos | por fazer |
 | F4 | Remover da IDE: os `include_str!` dos cursos, os avaliadores por linguagem, `tool_runner`, `sandbox`, `kindbox`, `container_check`, `odoo_check`, `course_cache`, o JSON da UI, o `sync-ui-courses.py` e a avaliação no browser (antes, confirmar que nada fora dos cursos usa os runners de Rust, Go e JS) | por fazer |
 

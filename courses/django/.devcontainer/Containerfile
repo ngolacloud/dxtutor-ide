@@ -1,5 +1,5 @@
 # Every image is pinned by digest: dxtutor refuses the course otherwise.
-FROM ghcr.io/ngolacloud/dxtutor-grade:0.8.0@sha256:1616486354f7b78427cd341598162f99a14c0071e312f2195d73ffb65aa5411c AS grader
+FROM ghcr.io/ngolacloud/dxtutor-grade:0.8.1@sha256:cee2b7f6a3532029815fbbd9ed0161425a71dc47122169d8236b446cf2e80651 AS grader
 
 FROM docker.io/library/python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
 # Django and what it needs, from the PyPI wheels pinned by sha256: grading is offline.
