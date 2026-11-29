@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "delonix",
   "name": "Delonix Engine",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Delonix Engine: Manifests and Compose Files — Pods, volumes, networks and Services, Config and Secret, Applications and Jobs, compose files and a whole project in one Stack. Graded offline with delonix manifest render and delonix compose config, without touching the engine.",
   "authors": ["dxtutor"],
   "license": "MIT OR Apache-2.0",

@@ -28,14 +28,17 @@ of `courses/seiva.toml`; the Seiva source is a single line:
 seiva = 'git = "https://github.com/ngolacloud/seiva", tag = "v0.2.0"'
 ```
 
-When Seiva 0.2.0 is on crates.io, that line becomes `seiva = 'version = "0.2.0"'` — nothing else
-changes.
+When Seiva 0.2.0 is on crates.io, that line becomes `seiva = 'version = "0.2.0"'`, and the Seiva lines
+of `.devcontainer/seed/Cargo.toml` change with it.
 
-Grading never uses the network. The dependencies are downloaded **once** into a cache of this course
-(its own `CARGO_HOME` and `target`, not `~/.cargo`), in an explicit step the learner approves:
+Since 2.0.0 the course is graded in its own container (`.devcontainer/`), not on your machine: you
+need Podman, Docker or delonix, and nothing else. The image has Rust and those crates,
+already compiled (versions and checksums in `.devcontainer/seed/Cargo.lock`). **Prepare course** in the app builds it once
+(the only step that uses the network); every grading then runs offline, as a normal user, with the
+course read-only. Every image is pinned by digest.
 
-- in the app: Learning Track → Seiva → **Prepare course** (shows the exact commands; audited);
-- on the command line: `dxt plugin prepare courses/seiva`.
+The app picks the first runtime it finds (Podman, Docker, delonix); set
+`DXTUTOR_COURSE_RUNTIME` to choose another.
 
 ## Contribute
 

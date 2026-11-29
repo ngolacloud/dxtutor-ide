@@ -32,8 +32,8 @@ pub fn grade_dir(dir: &Path, raw: &str) -> GradeReport {
         Ok(r) => r,
         Err(e) => return GradeReport::failure(step_of(raw), e, GRADER),
     };
-    let courses = match tutor_plugins::load_dir(dir) {
-        Ok((_, courses)) => courses,
+    let courses = match load_courses(dir) {
+        Ok(courses) => courses,
         Err(e) => {
             return GradeReport::failure(
                 req.step,
@@ -43,6 +43,15 @@ pub fn grade_dir(dir: &Path, raw: &str) -> GradeReport {
         }
     };
     grade(&courses, &req)
+}
+
+/// Os cursos da pasta, com as dependências que a imagem deles traz.
+pub(crate) fn load_courses(dir: &Path) -> Result<Vec<Course>, String> {
+    let (_, mut courses) = tutor_plugins::load_dir(dir)?;
+    for c in &mut courses {
+        c.dependencies_in_image();
+    }
+    Ok(courses)
 }
 
 /// Avalia `req` contra `courses` (as regras do `study::grade_in` da IDE, que este avaliador

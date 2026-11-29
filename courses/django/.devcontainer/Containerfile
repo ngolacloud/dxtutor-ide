@@ -1,0 +1,10 @@
+# Every image is pinned by digest: dxtutor refuses the course otherwise.
+FROM ghcr.io/ngolacloud/dxtutor-grade:0.8.1@sha256:cee2b7f6a3532029815fbbd9ed0161425a71dc47122169d8236b446cf2e80651 AS grader
+
+FROM docker.io/library/python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+# Django and what it needs, from the PyPI wheels pinned by sha256: grading is offline.
+COPY requirements.txt /opt/dxtutor/requirements.txt
+RUN python3 -m pip install --require-hashes --only-binary=:all: --no-cache-dir --disable-pip-version-check --root-user-action=ignore --index-url https://pypi.org/simple -r /opt/dxtutor/requirements.txt \
+ && python3 -m pip check --disable-pip-version-check
+COPY --from=grader /dxtutor-grade /usr/local/bin/dxtutor-grade
+USER 1000:1000
