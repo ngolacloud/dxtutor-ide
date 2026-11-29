@@ -373,7 +373,10 @@ pub(crate) fn run_local(
             format!("the course's image does not say where PostgreSQL is ({PG_BIN_ENV})")
         })?;
     let user_home = base.join("home");
-    std::fs::create_dir_all(&user_home).context("create the grading home")?;
+    let data_dir = base.join("data");
+    for dir in [&user_home, &data_dir] {
+        std::fs::create_dir_all(dir).context("create the grading folders")?;
+    }
     let command = |program: &Path| {
         let mut c = Command::new(program);
         c.current_dir(base)
@@ -449,7 +452,7 @@ pub(crate) fn run_local(
         .arg(home.join("run.py"))
         .arg(&spec.version);
     odoo.args(odoo_args(spec, "dxt", work, enterprise))
-        .arg(format!("--data-dir={}", base.join("data").display()));
+        .arg(format!("--data-dir={}", data_dir.display()));
     let out = crate::runner::run_guarded(odoo, base, "odoo", timeout, None)?;
     Ok(OdooRun {
         log: format!("{}{}", out.stdout, out.stderr),
@@ -577,6 +580,15 @@ fn show(e: &Entry) -> String {
         .join("\n")
 }
 
+/// Quantas linhas da saída se mostram quando o Odoo parou sem registar um erro.
+const RAW_LINES: usize = 12;
+
+/// As últimas `n` linhas com texto, pela ordem.
+fn last_lines(log: &str, n: usize) -> Vec<&str> {
+    let lines: Vec<&str> = log.lines().filter(|l| !l.trim().is_empty()).collect();
+    lines[lines.len().saturating_sub(n)..].to_vec()
+}
+
 /// O veredicto de uma corrida: um resultado por afirmação, pela ordem.
 pub(crate) fn judge(spec: &OdooTest, run: &OdooRun, timeout: Duration) -> Vec<Outcome> {
     let es = entries(&run.log);
@@ -623,6 +635,17 @@ pub(crate) fn judge(spec: &OdooTest, run: &OdooRun, timeout: Duration) -> Vec<Ou
             for e in fatal.iter().take(3) {
                 d.push('\n');
                 d.push_str(&show(e));
+            }
+            if fatal.is_empty() {
+                // O Odoo parou sem registar um erro (argumentos, um import): mostra o que disse.
+                d.push_str(&format!(
+                    " — Odoo exited with code {:?} and said:",
+                    run.code
+                ));
+                for l in last_lines(&run.log, RAW_LINES) {
+                    d.push_str("\n    ");
+                    d.push_str(l);
+                }
             }
             d
         },
@@ -954,5 +977,20 @@ Invalid view type: 'tree'.
             assert!(run_odoo_drill("x = {'a': 1}\n").ok);
             assert!(!run_odoo_drill("def f(:\n").ok);
         }
+    }
+
+    #[test]
+    fn an_odoo_that_stops_without_logging_an_error_shows_what_it_said() {
+        let mut r = run_of("Usage: odoo [options]\n\nodoo: error: no such option: --x\n");
+        r.code = Some(2);
+        let o = judge(&spec(), &r, Duration::from_secs(60));
+        assert!(!o[0].ok);
+        assert!(o[0].detail.contains("Some(2)"), "{}", o[0].detail);
+        assert!(
+            o[0].detail.contains("no such option: --x"),
+            "{}",
+            o[0].detail
+        );
+        assert_eq!(last_lines("a\n\nb\nc\n", 2), ["b", "c"]);
     }
 }
