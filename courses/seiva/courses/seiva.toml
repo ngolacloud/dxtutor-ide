@@ -2,17 +2,17 @@
 #
 # A FRAMEWORK course graded in Rust. Every drill and challenge compiles against Seiva 0.2.0 and a
 # few crates around it, declared ONCE in [build] below. Grading never touches the network: the
-# Learning Track's «Prepare course» (or `dxt plugin prepare courses/seiva`) downloads these
-# dependencies once into a course cache, with the human's approval, and builds them; after that
-# every step compiles offline against that cache.
+# Learning Track's «Prepare course» (or `dxt plugin prepare courses/seiva`) downloads and builds these
+# dependencies once, with the human's approval, in the image of the course (`.devcontainer/`, the
+# same lines in seed/Cargo.toml); after that every step compiles offline.
 #
 # SWITCHING TO CRATES.IO: when Seiva 0.2.0 is published there, change the ONE line under
 # [build.vars] to
 #
 #   seiva = 'version = "0.2.0"'
 #
-# Nothing else changes (every Seiva dependency below cites ${seiva}). The course cache sees the
-# new dependency set and asks to be prepared again.
+# and the Seiva lines of .devcontainer/seed/Cargo.toml (then `cargo generate-lockfile` there). Every
+# Seiva dependency below cites ${seiva}.
 
 id = "seiva-basics"
 language = "rust"
@@ -41,16 +41,15 @@ In this course you build one module, **`tasks`**, the way Seiva's own examples a
 6. **the five crates** — the module split into domain, application, facade, infrastructure and
    interface, wired by a composition root and served end to end.
 
-**What you need.** The Rust toolchain (`cargo`) and the basics of Rust: structs and enums,
+**What you need.** The basics of Rust: structs and enums,
 `Result` and `?`, traits and generics, and `async`/`.await`. No database and no server: everything
 runs on Seiva's in-memory adapters.
 
 **Prepare the course once.** The exercises compile against **Seiva 0.2.0** (from its Git repository,
 tag `v0.2.0`), `tokio`, `axum`, `tower` and `serde`. Grading never uses the network, so the first
 time you open the course, use **Prepare course**: it shows the exact commands, and after you approve
-them it downloads those dependencies into a cache of this course (not your `~/.cargo`) and builds
-them once (about a minute and roughly 650 MB on disk). After that every step compiles offline in a
-few seconds.
+them it downloads those dependencies for this course only (not into your `~/.cargo`) and builds them
+once. After that every step compiles offline in a few seconds.
 
 **Official documentation:** https://ngolacloud.github.io/seiva/ — the "Seiva at a glance" page, the
 Architecture page and the shop tutorial go well with this course.

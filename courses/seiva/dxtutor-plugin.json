@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "seiva",
   "name": "Seiva",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Seiva: Backends That Keep Their Shape — build a Seiva module from the domain up: rules, ports, transactional use cases, a versioned contract, generated HTTP routes and the five-crate layout.",
   "authors": ["dxtutor"],
   "license": "MIT OR Apache-2.0",

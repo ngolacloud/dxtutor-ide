@@ -3,14 +3,14 @@
 # A FRAMEWORK course graded in Python. Every drill and project runs against Django 5.2 LTS, pinned
 # below in [build] with the sha256 of each wheel from PyPI, together with its two dependencies
 # (asgiref, sqlparse). Grading never touches the network: the Learning Track's «Prepare course»
-# (or `dxt plugin prepare courses/django`) creates a Python environment (venv) for this course and
-# installs exactly these wheels into it, with the human's approval; after that every step runs
-# offline in that venv, with SQLite only.
+# (or `dxt plugin prepare courses/django`) installs exactly these wheels once, with the human's
+# approval, in the image of the course (`.devcontainer/`, the same pins in its requirements.txt);
+# after that every step runs offline, with SQLite only.
 #
 # UPDATING DJANGO: take the new versions and the sha256 of their `py3-none-any` wheels from PyPI
 # (https://pypi.org/pypi/Django/<version>/json, the `digests` of the wheel), pin every package
-# Django needs (pip refuses an unpinned one), run `dxt plugin prepare courses/django` and
-# `dxt plugin test courses/django`. The course cache sees the new set and asks to be prepared again.
+# Django needs (pip refuses an unpinned one), copy the pins to .devcontainer/requirements.txt, run
+# `dxt plugin prepare courses/django` and `dxt plugin test courses/django`.
 
 id = "django-basics"
 language = "python"
@@ -57,11 +57,9 @@ Django's own test runner (`python manage.py test`), against a fresh SQLite datab
 
 The exercises run against **Django 5.2 LTS** (the long-term support release, supported until
 April 2028). Grading never uses the network, so the first time you open the course, use
-**Prepare course**: it lists the packages (Django, asgiref and sqlparse, each with its exact
-version and checked against its sha256 hash) and the exact commands, and after you approve them
-it installs them into a Python environment of this course (a few seconds; your own Python is not
-changed). You need **Python 3.10 or newer** with the `venv` module (on Debian and Ubuntu, the
-`python3-venv` package).
+**Prepare course**: it shows what it downloads and the exact commands, and after you approve them
+it installs Django, asgiref and sqlparse (each with its exact version, checked against its sha256
+hash) for this course only: your own Python is not changed.
 
 You should already know basic Python: functions, classes, dictionaries and lists, and
 exceptions. The official Python course covers all of it.

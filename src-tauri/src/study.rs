@@ -386,17 +386,19 @@ pub fn course_env_of(course_id: &str) -> Result<Option<crate::course_env::Course
         crate::course_env::find(&store, course_id).map_err(|e| StudyError::Eval(e.to_string()))?;
     if env.is_some() && declares_cache(&all_courses(), course_id) {
         return Err(StudyError::Eval(format!(
-            "the course {course_id} has a .devcontainer and also `[build] prepare`: in a devcontainer the \
-             dependencies are installed in the image (remove `prepare`)"
+            "the course {course_id} has a .devcontainer and also `[build] prepare` of images or a practice \
+             cluster, which its container cannot use"
         )));
     }
     Ok(env)
 }
 
-/// O curso pede a cache preparada do caminho antigo? No contentor dele não há nenhuma: avaliar daria sempre
-/// `COURSE_NOT_PREPARED` e o «Prepare course» diria que está pronto.
+/// O curso pede uma preparação que a imagem dele não pode trazer (imagens, cluster)? No contentor dele não há nenhuma:
+/// avaliar daria sempre `COURSE_NOT_PREPARED` e o «Prepare course» diria que está pronto.
 fn declares_cache(courses: &[tutor_core::Course], course_id: &str) -> bool {
-    courses.iter().any(|c| c.id == course_id && c.build.prepare)
+    courses.iter().any(|c| {
+        c.id == course_id && c.build.prepare && !tutor_core::build::deps_fit_in_image(&c.language)
+    })
 }
 
 /// Avalia o passo no contentor do curso quando o curso o tem (`None`: o curso não tem `.devcontainer/` e segue
@@ -634,7 +636,10 @@ mod tests {
     #[test]
     fn a_course_with_a_prepared_cache_is_recognised() {
         let courses = tutor_core::builtin_courses();
-        assert!(declares_cache(&courses, "seiva-basics"));
+        assert!(declares_cache(&courses, "odoo-basics"));
+        // O cargo e o pip cabem na imagem do curso.
+        assert!(!declares_cache(&courses, "seiva-basics"));
+        assert!(!declares_cache(&courses, "django-basics"));
         assert!(!declares_cache(&courses, "python-basics"));
         assert!(!declares_cache(&courses, "no-such-course"));
     }

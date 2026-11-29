@@ -30,8 +30,8 @@ pub fn check_dir(
 ) -> Result<usize, GradeError> {
     // Já estamos no contentor do curso: o motor do `tutor_eval` é a própria máquina.
     tutor_eval::set_engine(tutor_eval::SandboxEngine::Host);
-    let (_, courses) =
-        tutor_plugins::load_dir(dir).map_err(|e| GradeError::new(codes::COURSE_INVALID, e))?;
+    let courses =
+        crate::load_courses(dir).map_err(|e| GradeError::new(codes::COURSE_INVALID, e))?;
     let chosen: Vec<&Course> = courses
         .iter()
         .filter(|c| filter.course.as_ref().is_none_or(|id| &c.id == id))
