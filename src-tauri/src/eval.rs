@@ -352,8 +352,7 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
     let model = codev_agent::resolve_model(&cfg.provider, cfg.model.as_deref());
     let started = Instant::now();
     let mut text = Some(t.prompt.clone());
-    let mut cost = 0.0;
-    let mut priced = true;
+    let mut meter = tutor_agent::cost::Meter::new(model);
     loop {
         let mut question = false;
         let sid = id.clone();
@@ -369,17 +368,11 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
                 template: None,
             }),
             &mut |e| match e {
-                AgentEvent::Usage { request, .. } => {
-                    r.requests += 1;
-                    r.tokens.input += request.input_tokens;
-                    r.tokens.output += request.output_tokens;
-                    r.tokens.cache_read += request.cache_read_input_tokens;
-                    r.tokens.cache_write += request.cache_creation_input_tokens;
-                    match tutor_agent::cost::cost_usd(&model, &request) {
-                        Some(c) => cost += c,
-                        None => priced = false,
-                    }
-                }
+                AgentEvent::Usage { request, .. } => meter.request(&request),
+                AgentEvent::Subagent {
+                    call,
+                    step: tutor_agent::tool::SubagentStep::Usage { turn },
+                } => meter.subagent(&call, &turn),
                 AgentEvent::ToolStart { name, .. } => *r.tools.entry(name).or_default() += 1,
                 AgentEvent::Question { .. } => question = true,
                 AgentEvent::Notice { text } => r.notices.push(text),
@@ -413,7 +406,13 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
         .notices
         .iter()
         .any(|n| n.contains("sem sandbox") || n.contains("sandbox desligada"));
-    r.cost_usd = priced.then_some(cost);
+    // the sub-agents' tokens count too
+    r.requests = meter.requests;
+    r.tokens.input = meter.usage.input_tokens;
+    r.tokens.output = meter.usage.output_tokens;
+    r.tokens.cache_read = meter.usage.cache_read_input_tokens;
+    r.tokens.cache_write = meter.usage.cache_creation_input_tokens;
+    r.cost_usd = meter.cost_usd();
     codev_agent::close(&id);
     match check(t, &dir) {
         Ok((ok, out, secs)) => {

@@ -14,20 +14,23 @@
 //! echo "explain src/lib.rs" | dxtutor-ide agent
 //! dxtutor-ide agent review [--base origin/develop] [--post 42]
 //! ```
-//! H6b: `review` reads the branch's changes since it left the base (`base...HEAD`) in a read-only run (the plan mode,
-//! where not even a plan is approved) against the project's rules, and answers with Summary / Findings / Verdict;
-//! `--post N` comments it on PR N with `gh` (the CI's `codev-review` workflow does that on each PR, when the repository
-//! has a model key).
-//! Exit codes: 0 the turn finished; 1 it could not run (no key, no folder, provider error); 2 usage; 3 it stopped
-//! before finishing (iteration limit, refusal, cancelled).
+//! H6b: `review` ([`review`]) reads the branch's changes since it left the base (`base...HEAD`) with a lean, read-only
+//! reviewer under a cost limit, and answers with Summary / Findings / Verdict; `--post N` comments it on PR N with `gh`
+//! (the CI's `codev-review` workflow does that when someone asks for it).
+//! `--max-cost` and `--max-requests` stop a run at a limit. Exit codes: 0 the turn finished; 1 it could not run (no key,
+//! no folder, provider error); 2 usage; 3 it stopped before finishing (a limit, refusal, cancelled).
 
 use std::io::{IsTerminal, Read, Write};
 use std::path::PathBuf;
 
 use serde_json::{json, Value};
+use tutor_agent::cost::Meter;
+use tutor_agent::tool::SubagentStep;
 use tutor_agent::{AgentEvent, TurnOutcome};
 
 use crate::codev_agent::{self, StartSpec};
+
+mod review;
 
 const NO_HUMAN: &str =
     "No human is available (headless run). Decide yourself, choosing the most reasonable \
@@ -36,7 +39,7 @@ option, and finish the task.";
 const USAGE: &str =
     "usage: dxtutor-ide agent [-p] <request> [--cwd DIR] [--provider claude|codex|gemini|ollama] \
 [--model M] [--effort low|medium|high|xhigh|max] [--mode auto|assist|manual] [--resume ID] [--plan] \
-[--output text|json|stream-json]   (without a request, it is read from stdin)\n\
+[--max-cost USD] [--max-requests N] [--output text|json|stream-json]   (without a request, it is read from stdin)\n\
        dxtutor-ide agent review [--base REF] [--post PR] [the options above]\n\
        dxtutor-ide agent schedule add|list|run|remove …";
 
@@ -55,6 +58,9 @@ pub struct Args {
     /// H6b, `review`: the base the branch is compared with, and the PR to comment on
     pub base: Option<String>,
     pub post: Option<u64>,
+    /// the limits of the run: dollars (sub-agents included) and requests to the model
+    pub max_cost: Option<f64>,
+    pub max_requests: Option<u32>,
 }
 
 /// The arguments after `agent`.
@@ -90,6 +96,24 @@ pub fn parse(args: &[String]) -> Result<Args, String> {
                 a.post = Some(
                     v.parse()
                         .map_err(|_| format!("--post needs a PR number, not {v}"))?,
+                )
+            }
+            "--max-cost" => {
+                let v = value(k)?;
+                a.max_cost = Some(
+                    v.parse()
+                        .ok()
+                        .filter(|c: &f64| c.is_finite() && *c > 0.0)
+                        .ok_or_else(|| format!("--max-cost needs dollars above 0, not {v}"))?,
+                )
+            }
+            "--max-requests" => {
+                let v = value(k)?;
+                a.max_requests = Some(
+                    v.parse()
+                        .ok()
+                        .filter(|n| *n > 0)
+                        .ok_or_else(|| format!("--max-requests needs a number above 0, not {v}"))?,
                 )
             }
             "-h" | "--help" => return Err(USAGE.into()),
@@ -147,7 +171,7 @@ pub(crate) fn data_dir() -> PathBuf {
 #[serde(rename_all = "camelCase")]
 pub struct Outcome {
     pub session_id: String,
-    /// `done`, `iteration_limit`, `refused`, `cancelled` or `error: …`
+    /// `done`, `cost_limit`, `request_limit`, `iteration_limit`, `refused`, `cancelled` or `error: …`
     pub outcome: String,
     /// the last answer of the Co-Dev
     pub result: String,
@@ -161,6 +185,35 @@ pub struct Outcome {
     /// calls the policy asked about and nobody could approve
     pub refused: Vec<String>,
     pub notices: Vec<String>,
+    /// a review that stopped at its limit and answered with what it had read (`$0.50`, `12 requests`)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<String>,
+}
+
+impl Outcome {
+    fn spent(&mut self, m: &Meter) {
+        self.requests = m.requests;
+        self.input_tokens = m.usage.input_tokens;
+        self.output_tokens = m.usage.output_tokens;
+        self.cache_read_tokens = m.usage.cache_read_input_tokens;
+        self.cache_write_tokens = m.usage.cache_creation_input_tokens;
+        self.cost_usd = m.cost_usd();
+    }
+
+    /// What the run cost, in one line.
+    pub fn spend_line(&self) -> String {
+        let k = |n: u64| format!("{:.1}k", n as f64 / 1000.0);
+        format!(
+            "{} requests · {} tokens in ({} from the cache) + {} out · {}",
+            self.requests,
+            k(self.input_tokens + self.cache_read_tokens + self.cache_write_tokens),
+            k(self.cache_read_tokens),
+            k(self.output_tokens),
+            self.cost_usd
+                .map(|c| format!("${c:.3}"))
+                .unwrap_or_else(|| "no price for this model".into())
+        )
+    }
 }
 
 fn outcome_name(o: &Result<TurnOutcome, String>) -> String {
@@ -263,7 +316,8 @@ pub fn run(a: &Args, prompt: &str, emit: &mut dyn FnMut(&Value)) -> Outcome {
     }
     let read_only = a.plan;
     let model = codev_agent::resolve_model(&provider, a.model.as_deref());
-    let (mut cost, mut priced) = (0.0, true);
+    let mut meter = Meter::new(model);
+    let mut limit = None;
     let mut text = Some(prompt.to_string());
     let mut answered_once = false;
     let res = loop {
@@ -285,20 +339,26 @@ pub fn run(a: &Args, prompt: &str, emit: &mut dyn FnMut(&Value)) -> Outcome {
                     emit(&json!({"type": "event", "event": v}));
                 }
                 match e {
-                    AgentEvent::Usage { request, .. } => {
-                        out.requests += 1;
-                        out.input_tokens += request.input_tokens;
-                        out.output_tokens += request.output_tokens;
-                        out.cache_read_tokens += request.cache_read_input_tokens;
-                        out.cache_write_tokens += request.cache_creation_input_tokens;
-                        match tutor_agent::cost::cost_usd(&model, &request) {
-                            Some(c) => cost += c,
-                            None => priced = false,
-                        }
-                    }
+                    AgentEvent::Usage { request, .. } => meter.request(&request),
+                    AgentEvent::Subagent {
+                        call,
+                        step: SubagentStep::Usage { turn },
+                    } => meter.subagent(&call, &turn),
                     AgentEvent::Question { .. } => question = true,
                     AgentEvent::Notice { text } => out.notices.push(text),
-                    _ => {}
+                    _ => return,
+                }
+                if limit.is_none() {
+                    limit = if meter.over(a.max_cost) {
+                        Some("cost_limit")
+                    } else if a.max_requests.is_some_and(|n| meter.requests >= n) {
+                        Some("request_limit")
+                    } else {
+                        None
+                    };
+                    if limit.is_some() {
+                        codev_agent::cancel(&sid);
+                    }
                 }
             },
             &mut |req| {
@@ -318,7 +378,7 @@ pub fn run(a: &Args, prompt: &str, emit: &mut dyn FnMut(&Value)) -> Outcome {
             },
         );
         out.refused.extend(refused);
-        if question && res.is_ok() && !answered_once {
+        if question && res.is_ok() && !answered_once && limit.is_none() {
             answered_once = true;
             text = Some(NO_HUMAN.to_string());
             continue;
@@ -326,7 +386,10 @@ pub fn run(a: &Args, prompt: &str, emit: &mut dyn FnMut(&Value)) -> Outcome {
         break res;
     };
     out.outcome = outcome_name(&res);
-    out.cost_usd = priced.then_some(cost);
+    if let (Some(l), "cancelled") = (limit, out.outcome.as_str()) {
+        out.outcome = l.into();
+    }
+    out.spent(&meter);
     out.result = codev_agent::history(&id)
         .ok()
         .and_then(|h| {
@@ -353,120 +416,6 @@ fn git(root: &std::path::Path, args: &[&str]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&o.stdout).to_string())
 }
 
-const REVIEW_DIFF_MAX: usize = 80_000;
-
-/// H6b: the request of a review — the branch's changes since it left `base` (`base...HEAD`), and how to answer.
-pub fn review_prompt(root: &std::path::Path, base: Option<&str>) -> Result<String, String> {
-    let base = match base {
-        Some(b) => b.to_string(),
-        None => ["origin/HEAD", "origin/develop", "origin/main", "main"]
-            .iter()
-            .find(|b| git(root, &["rev-parse", "--verify", "--quiet", b]).is_ok())
-            .map(|b| b.to_string())
-            .ok_or("no base to compare with: pass --base <ref>")?,
-    };
-    let range = format!("{base}...HEAD");
-    let stat = git(root, &["diff", "--stat", &range])?;
-    if stat.trim().is_empty() {
-        return Err(format!("nothing to review: no changes in {range}"));
-    }
-    let log = git(
-        root,
-        &[
-            "log",
-            "--oneline",
-            "--no-decorate",
-            &format!("{base}..HEAD"),
-        ],
-    )?;
-    let mut diff = git(root, &["diff", "--no-color", &range])?;
-    if diff.len() > REVIEW_DIFF_MAX {
-        let mut cut = REVIEW_DIFF_MAX;
-        while !diff.is_char_boundary(cut) {
-            cut -= 1;
-        }
-        diff.truncate(cut);
-        diff.push_str("\n… (the diff goes on: read the changed files for the rest)");
-    }
-    Ok(format!(
-        "Review the changes of this branch against {base} as this project's reviewer. You only read: nothing is \
-changed and no plan is approved.\n\n\
-Check them against the project's own rules (its CLAUDE.md/AGENTS.md instructions above; `ide` action \
-`arch.conformance` for the architect's rules when the project has them) and look for real defects: logic errors, \
-edge cases, regressions, security risks (secrets, injection, permissions), missing or weakened tests, broken \
-invariants. Read the changed files around each change before judging it; do not report style the tools would fix, \
-and do not invent problems — if you find none that matter, say so.\n\n\
-Answer in Markdown, exactly with these sections:\n\
-## Summary — two or three sentences on what the change does.\n\
-## Findings — one line each: `- **high|medium|low** `path:line` — the problem — why it matters — the fix`.\n\
-## Verdict — `approve` or `request changes`, and why in one sentence.\n\n\
-Commits:\n{log}\nFiles:\n{stat}\n```diff\n{diff}\n```"
-    ))
-}
-
-/// H6b: `dxtutor-ide agent review` — a read-only review of the branch; with `--post N`, the answer becomes a comment
-/// on PR N (`gh pr comment`).
-fn review(mut a: Args) -> i32 {
-    a.plan = true;
-    let root = a
-        .cwd
-        .clone()
-        .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
-    let prompt = match review_prompt(&root, a.base.as_deref()) {
-        Ok(p) => p,
-        Err(e) => {
-            eprintln!("{e}");
-            return 1;
-        }
-    };
-    let out = run(&a, &prompt, &mut |_| {});
-    for n in &out.notices {
-        eprintln!("· {n}");
-    }
-    if out.outcome != "done" {
-        eprintln!("the review did not finish: {}", out.outcome);
-        return exit_code(&out.outcome);
-    }
-    let model = codev_agent::resolve_model(
-        a.provider.as_deref().unwrap_or("claude"),
-        a.model.as_deref(),
-    );
-    let body = format!(
-        "{}\n\n---\n_Co-Dev review (`dxtutor-ide agent review`, {model}): advisory; read-only, nothing was changed._",
-        out.result.trim()
-    );
-    if a.output == "json" {
-        println!("{}", serde_json::to_string_pretty(&out).unwrap_or_default());
-    } else {
-        println!("{body}");
-    }
-    if let Some(pr) = a.post {
-        let mut child = match std::process::Command::new("gh")
-            .args(["pr", "comment", &pr.to_string(), "--body-file", "-"])
-            .current_dir(&root)
-            .stdin(std::process::Stdio::piped())
-            .spawn()
-        {
-            Ok(c) => c,
-            Err(e) => {
-                eprintln!("gh: {e}");
-                return 1;
-            }
-        };
-        if let Some(mut stdin) = child.stdin.take() {
-            let _ = stdin.write_all(body.as_bytes());
-        }
-        match child.wait() {
-            Ok(s) if s.success() => {}
-            _ => {
-                eprintln!("the review was not posted on PR {pr}");
-                return 1;
-            }
-        }
-    }
-    0
-}
-
 /// `dxtutor-ide agent …`: `None` when the arguments are not for it (the app starts as usual).
 pub fn from_args(args: &[String]) -> Option<i32> {
     if args.get(1).map(String::as_str) != Some("agent") {
@@ -486,7 +435,7 @@ pub fn from_args(args: &[String]) -> Option<i32> {
         }
     };
     if is_review {
-        return Some(review(a));
+        return Some(review::cli(a));
     }
     if a.prompt.is_none() && !std::io::stdin().is_terminal() {
         let mut s = String::new();
@@ -527,6 +476,7 @@ pub fn from_args(args: &[String]) -> Option<i32> {
                     eprintln!("stopped: {}", out.outcome);
                 }
             }
+            eprintln!("· {}", out.spend_line());
         }
     }
     Some(exit_code(&out.outcome))
@@ -564,6 +514,16 @@ mod tests {
             (Some("origin/develop"), Some(42), true)
         );
         assert!(parse(&s(&["--post", "x"])).is_err());
+        let l = parse(&s(&["--max-cost", "0.5", "--max-requests", "12"])).unwrap();
+        assert_eq!((l.max_cost, l.max_requests), (Some(0.5), Some(12)));
+        for bad in [
+            ["--max-cost", "0"],
+            ["--max-cost", "nan"],
+            ["--max-requests", "0"],
+        ] {
+            assert!(parse(&s(&bad)).is_err(), "{bad:?}");
+        }
+        assert_eq!(exit_code("cost_limit"), 3);
         assert_eq!(exit_code("done"), 0);
         assert_eq!(exit_code("error: no key"), 1);
         assert_eq!(exit_code("iteration_limit"), 3);
@@ -574,42 +534,6 @@ mod tests {
             from_args(&s(&["dxtutor-ide", "agent", "--mode", "x"])),
             Some(2)
         );
-    }
-
-    /// H6b: the review's request — the branch's commits, files and diff since the base; nothing to review is said.
-    #[test]
-    fn the_review_prompt_holds_the_branch_changes() {
-        let d = tempfile::tempdir().unwrap();
-        let p = d.path();
-        let g = |a: &[&str]| {
-            let o = std::process::Command::new("git")
-                .arg("-C")
-                .arg(p)
-                .args(a)
-                .env("GIT_AUTHOR_NAME", "t")
-                .env("GIT_AUTHOR_EMAIL", "t@e")
-                .env("GIT_COMMITTER_NAME", "t")
-                .env("GIT_COMMITTER_EMAIL", "t@e")
-                .output()
-                .unwrap();
-            assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
-        };
-        g(&["init", "-q", "--initial-branch=main"]);
-        std::fs::write(p.join("a.rs"), "fn a() {}\n").unwrap();
-        g(&["add", "-A"]);
-        g(&["commit", "-q", "-m", "base"]);
-        assert!(review_prompt(p, Some("main"))
-            .unwrap_err()
-            .contains("nothing to review"));
-        g(&["checkout", "-q", "-b", "feat"]);
-        std::fs::write(p.join("a.rs"), "fn a() { unsafe_thing() }\n").unwrap();
-        g(&["commit", "-qam", "make a unsafe"]);
-        let q = review_prompt(p, Some("main")).unwrap();
-        assert!(q.contains("against main") && q.contains("make a unsafe") && q.contains("a.rs"));
-        assert!(q.contains("+fn a() { unsafe_thing() }"));
-        assert!(q.contains("## Findings") && q.contains("## Verdict"));
-        // no base given: the first that exists (here `main`)
-        assert!(review_prompt(p, None).unwrap().contains("against main"));
     }
 
     /// A folder that does not exist: said, exit 1, no session, no event.
