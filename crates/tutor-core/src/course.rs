@@ -32,7 +32,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::build::{BuildEnv, CourseBuild};
-use crate::lesson::{Block, StepPt, Task, Text, UnitPt};
+use crate::lesson::{Block, CoursePt, StepPt, Task, Text, UnitPt};
 use crate::model::{Gabarito, Level, Phase};
 use crate::project::ProjectFiles;
 
@@ -90,6 +90,9 @@ pub struct Course {
     /// curso vai construir. Lida antes da primeira unidade. Vazia no conteúdo antigo.
     #[serde(default)]
     pub overview: String,
+    /// A apresentação em português de Angola (`[pt]`); o inglês é o próprio campo.
+    #[serde(default)]
+    pub pt: CoursePt,
     /// Construção partilhada (`[build]`): as dependências de todos os passos, a origem num só
     /// sítio (`[build.vars]`) e se a avaliação corre offline contra uma cache preparada uma vez
     /// (ver [`crate::build`]). Vazia no conteúdo antigo.
@@ -766,13 +769,13 @@ mod tests {
             );
         }
 
-        // Política de placeholder: a 1ª unidade é "shown"; a última é "on_demand".
-        let first_drill = course.units[0]
-            .steps
-            .iter()
-            .find(|s| s.kind == StepKind::Drill)
-            .expect("1ª unidade tem drill");
-        assert_eq!(first_drill.placeholder_policy, "shown");
+        // As unidades de base abrem com uma lição (bilingue), sem drills; os drills avançados são "on_demand".
+        for unit in course.units.iter().take(10) {
+            assert!(!unit.steps[0].lesson.is_empty(), "{} sem lição", unit.id);
+            assert!(!unit.pt.title.is_empty(), "{} só em inglês", unit.id);
+            assert!(unit.steps.iter().all(|s| s.kind != StepKind::Drill));
+        }
+        assert!(!course.pt.overview.is_empty());
         let last_drill = course
             .units
             .last()

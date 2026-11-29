@@ -4,7 +4,7 @@
    entrada são estruturais (não importam o cliente IPC), para o domínio não conhecer a borda. */
 
 import type { Category, Course, Language, PluginRow, Step, StepProject, Subject, Unit } from "./types";
-import type { BlockIn, StepPt, Task, TextIn, UnitPt } from "./lesson";
+import type { BlockIn, StepPt, Task, TextIn, CoursePt, UnitPt } from "./lesson";
 import { indentText } from "./catalog";
 
 interface StepIn {
@@ -17,7 +17,7 @@ interface StepIn {
 }
 interface UnitIn { id: string; title: string; intro: string; concepts: string; difficulty: number; level: string; pt?: UnitPt; steps: StepIn[] }
 export interface CourseIn {
-  id: string; title: string; summary: string; overview: string; units: UnitIn[];
+  id: string; title: string; summary: string; overview: string; pt?: CoursePt; units: UnitIn[];
   /** Ausentes num backend antigo: o curso é então de linguagem. */
   language?: string; category?: Category; subject?: string;
   /** O curso compila contra dependências preparadas uma vez. */
@@ -49,15 +49,17 @@ export function fromCourseDto(c: CourseIn): Course {
   return {
     id: c.id, language: c.language ?? "", category, subject: category === "language" ? "" : c.subject ?? "",
     title: c.title, summary: c.summary, overview: c.overview || "", units: c.units.map(unit), origin: "backend",
+    ...(c.pt ? { pt: c.pt } : {}),
     ...(c.prepare ? { prepare: true } : {}),
   };
 }
 
 /** Um curso embutido (JSON antigo, sem `overview`/`concepts`) na forma do domínio. `language`
  *  é a chave com que o protótipo o embute (o JSON não a traz). */
-export function fromEmbedded(raw: { id: string; title: string; summary: string; overview?: string; units: Array<Omit<Unit, "concepts"> & { concepts?: string }> }, language: string): Course {
+export function fromEmbedded(raw: { id: string; title: string; summary: string; overview?: string; pt?: CoursePt; units: Array<Omit<Unit, "concepts"> & { concepts?: string }> }, language: string): Course {
   return {
     id: raw.id, language, category: "language", subject: "", title: raw.title, summary: raw.summary, overview: raw.overview || "",
+    ...(raw.pt ? { pt: raw.pt } : {}),
     units: raw.units.map(u => ({ ...u, concepts: u.concepts || "" })), origin: "embedded",
   };
 }

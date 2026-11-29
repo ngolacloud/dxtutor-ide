@@ -50,6 +50,12 @@ export type RunBlock = Extract<Block, { kind: "run" }>;
 export type FailBlock = Extract<Block, { kind: "fail" }>;
 
 /** As traduções de uma unidade e de um passo (os campos que as têm). */
+/** A apresentação do curso em português de Angola. */
+export interface CoursePt {
+  title?: string;
+  summary?: string;
+  overview?: string;
+}
 export interface UnitPt {
   title?: string;
   intro?: string;
@@ -108,7 +114,7 @@ export function localizeStep(s: Step, lang: Lang): Step {
 /** O curso com os textos na língua da IDE. */
 export function localizeCourse(c: Course, lang: Lang): Course {
   return {
-    ...c,
+    ...over(c, c.pt as Record<string, string> | undefined, lang),
     units: c.units.map((u): Unit => ({ ...over(u, u.pt as Record<string, string> | undefined, lang), steps: u.steps.map((s) => localizeStep(s, lang)) })),
   };
 }
@@ -156,9 +162,42 @@ export function cleanError(stderr: string): string {
     .trim();
 }
 
-/** O que o código usa e o desafio proíbe, fora dos comentários de linha (a regra do `tutor_core::lesson::forbidden`,
+/** O código sem comentários (`//`, `/* *\/` encaixados) e sem o conteúdo dos textos e dos caracteres. */
+function codeOnly(code: string): string {
+  let out = "";
+  let i = 0;
+  const skip = (re: RegExp, put: string): boolean => {
+    re.lastIndex = i;
+    if (!re.test(code)) return false;
+    i = re.lastIndex;
+    out += put;
+    return true;
+  };
+  while (i < code.length) {
+    if (skip(/\/\/[^\n]*/y, "")) continue;
+    if (code.startsWith("/*", i)) {
+      let depth = 0;
+      do {
+        const open = code.startsWith("/*", i);
+        const close = !open && code.startsWith("*/", i);
+        depth += open ? 1 : close ? -1 : 0;
+        i += open || close ? 2 : 1;
+      } while (depth && i < code.length);
+      out += " ";
+      continue;
+    }
+    if (!/\w/.test(code[i - 1] ?? "") && skip(/b?r(#*)"[\s\S]*?"\1/y, '""')) continue;
+    if (skip(/"(?:\\[\s\S]|[^"\\])*"?/y, '""')) continue;
+    if (skip(/'(?:\\.[^'\n]*|[^'\\])'/y, "''")) continue;
+    out += code[i++];
+  }
+  return out;
+}
+
+/** O que o código usa e o desafio proíbe, fora dos comentários e dos textos (a regra do `tutor_core::lesson::forbidden`,
  *  que é a que vale na app; isto serve o protótipo de browser). */
 export function forbidden(code: string, forbid: string[]): string | null {
-  const bare = code.replace(/^([^"\n]*?)\/\/.*$/gm, "$1");
+  if (!forbid.length) return null;
+  const bare = codeOnly(code);
   return forbid.find((f) => f && bare.includes(f)) ?? null;
 }
