@@ -21,6 +21,7 @@ export const PROJECT_GATE_MESSAGES = {
     integration: "Integration",
     integrationHint: "Branch {branch}: the mandatory checks on the candidate, the Co-Dev reviewer and this approval decide whether it lands.",
     integrationOpen: "Review & integrate…",
+    integrationRootOnly: "Not available yet for an issue of a project inside the workspace: only the workspace's own issues can be reviewed and integrated here.",
   },
   ptAO: {
     checksLabel: "Verificações obrigatórias (uma por linha: nome: comando)",
@@ -39,5 +40,6 @@ export const PROJECT_GATE_MESSAGES = {
     integration: "Integração",
     integrationHint: "Ramo {branch}: as verificações obrigatórias no candidato, o revisor Co-Dev e esta aprovação decidem se entra.",
     integrationOpen: "Rever e integrar…",
+    integrationRootOnly: "Ainda não está disponível para uma issue de um projecto dentro do workspace: aqui só se revêem e integram as issues da raiz.",
   },
 } satisfies Messages<string>;

@@ -56,8 +56,9 @@ export interface Git {
 export interface CodevPort {
   available(): boolean;
   work(issue: Issue, project: Project): void;
-  /** F4: sends the issue with its exact prompt (template rendered by the backend). */
-  workWith?(issue: Issue, prompt: IssuePrompt): void;
+  /** F4: sends the issue with its exact prompt (template rendered by the backend). H2: `project` — the project
+   *  of the workspace the issue is in (unset: the workspace's own). */
+  workWith?(issue: Issue, prompt: IssuePrompt, project?: string): void;
 }
 
 /** The prompt an issue goes to Co-Dev with (`project_issue_prompt`, RF-B03/B04). */

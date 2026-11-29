@@ -87,6 +87,9 @@ fn audit_line(a: &AuditEntry) -> String {
             .unwrap_or_default(),
     };
     s.push_str(&decided);
+    if let Some(p) = a.project.as_deref() {
+        s.push_str(&format!(" · project {}", one_line(p)));
+    }
     if let Some(r) = a.reason.as_deref().filter(|r| !r.trim().is_empty()) {
         s.push_str(&format!(" · reason: {}", one_line(r)));
     }

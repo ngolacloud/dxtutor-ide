@@ -16,7 +16,7 @@
 
 import { esc } from "../../../core";
 import type { ActionTable } from "./actions";
-import type { CodevSessions, SlotInfo } from "../application/codev-sessions";
+import { issueLabel, type CodevSessions, type SlotInfo } from "../application/codev-sessions";
 import type { AgentMapStore } from "../application/agent-map";
 import type { Worktrees } from "../application/worktrees";
 import { elapsedOf, formatElapsed, formatTokens, sessionUsage, totalTokens, type AgentSession } from "../domain/agent-map";
@@ -55,7 +55,7 @@ export function makeCodevsView(sessions: CodevSessions, map: AgentMapStore, opts
   function cardHtml(s: SlotInfo): string {
     const m = s.session ? map.snapshot().sessions.find((x) => x.id === s.session) : undefined;
     const st = status(s, m);
-    const label = s.issue ? `Co-Dev · ${s.issue}` : t("chat");
+    const label = s.issue ? `Co-Dev · ${issueLabel(s.issue, s.project)}` : t("chat");
     const meta = m ? `${formatElapsed(elapsedOf(m, opts.now()))} · ${t("tokens", { n: formatTokens(totalTokens(sessionUsage(m))) })}` : "";
     const dot = `<span class="cc-dot ${st === "running" ? "live" : st === "failed" ? "error" : st === "decision" ? "warn" : "done"}"></span>`;
     const claimed = s.session && wts ? wts.claimsOf(s.session) : [];
@@ -66,7 +66,8 @@ export function makeCodevsView(sessions: CodevSessions, map: AgentMapStore, opts
     const extra = wt && s.issue
       ? btn("cdv-a", "codevs-files", s.issue, t("files"), "☰") +
         btn("cdv-a", "codevs-commit", s.issue, t("commit", { branch: wt.branch ?? "?" }), "✓") +
-        (opts.integrate ? btn("cdv-a", "codevs-integrate", s.issue, t("integrate", { key: s.issue }), "⇥") : "")
+        // the panel only knows the issues of the workspace's own Project: never the same key of a project of it
+        (opts.integrate && !s.project ? btn("cdv-a", "codevs-integrate", s.issue, t("integrate", { key: s.issue }), "⇥") : "")
       : "";
     return `<span class="cdv-card st-${st}${s.selected ? " sel" : ""}${wt ? " in-wt" : ""}"><button class="cdv-pick" data-action="codevs-pick" data-on="${s.id}" title="${esc(title)}">${dot}<span class="cdv-l notr">${esc(label)}</span>${where}<span class="cdv-m">${esc(t(st))}${meta ? ` · ${esc(meta)}` : ""}${claimed.length ? ` · ${esc(t("claimsShort", { n: claimed.length }))}` : ""}</span></button>${extra}<button class="cdv-x" data-action="codevs-close" data-on="${s.id}" title="${esc(t("close"))}" aria-label="${esc(t("close"))}">✕</button></span>`;
   }
@@ -75,8 +76,8 @@ export function makeCodevsView(sessions: CodevSessions, map: AgentMapStore, opts
     const state = w.prunable ? t("gone") : w.dirty.length ? t("kept", { n: w.dirty.length }) : t("leftover");
     const files = !w.prunable && w.changed.length ? btn("cdv-a", "codevs-files", w.key, t("files"), "☰") : "";
     const clean = wts && wts.cleanable(w) ? btn("cdv-x", "codevs-cleanup", w.key, t("cleanup"), "⌫") : "";
-    const integrate = opts.integrate && !w.prunable && w.branch ? btn("cdv-a", "codevs-integrate", w.key, t("integrate", { key: w.key }), "⇥") : "";
-    return `<span class="cdv-card st-kept" title="${esc(t("keptTitle", { key: w.key, path: w.path }))}"><span class="cdv-pick"><span class="cc-dot done"></span><span class="cdv-l notr">${esc(w.key)}</span><span class="cdv-wt notr">${esc(branchLabel(w))}</span><span class="cdv-m">${esc(state)}</span></span>${files}${integrate}${clean}</span>`;
+    const integrate = opts.integrate && !w.project && !w.prunable && w.branch ? btn("cdv-a", "codevs-integrate", w.key, t("integrate", { key: w.key }), "⇥") : "";
+    return `<span class="cdv-card st-kept" title="${esc(t("keptTitle", { key: w.key, path: w.path }))}"><span class="cdv-pick"><span class="cc-dot done"></span><span class="cdv-l notr">${esc(issueLabel(w.key, w.project))}</span><span class="cdv-wt notr">${esc(branchLabel(w))}</span><span class="cdv-m">${esc(state)}</span></span>${files}${integrate}${clean}</span>`;
   }
 
   function render(): void {
@@ -104,7 +105,7 @@ export function makeCodevsView(sessions: CodevSessions, map: AgentMapStore, opts
       queued
         .map(
           (q) =>
-            `<span class="cdv-card st-queued" title="${esc(t("queuedTitle"))}"><span class="cdv-pick"><span class="cc-dot done"></span><span class="cdv-l notr">Co-Dev · ${esc(q.key)}</span><span class="cdv-m">${esc(t("queued", { keys: q.blockers.join(", ") }))}</span></span><button class="cdv-x" data-action="codevs-unqueue" data-on="${esc(q.key)}" title="${esc(t("unqueue"))}" aria-label="${esc(t("unqueue"))}">✕</button></span>`,
+            `<span class="cdv-card st-queued" title="${esc(t("queuedTitle"))}"><span class="cdv-pick"><span class="cc-dot done"></span><span class="cdv-l notr">Co-Dev · ${esc(q.label)}</span><span class="cdv-m">${esc(t("queued", { keys: q.blockers.join(", ") }))}</span></span><button class="cdv-x" data-action="codevs-unqueue" data-on="${esc(q.label)}" title="${esc(t("unqueue"))}" aria-label="${esc(t("unqueue"))}">✕</button></span>`,
         )
         .join("") +
       kept.map(keptHtml).join("");

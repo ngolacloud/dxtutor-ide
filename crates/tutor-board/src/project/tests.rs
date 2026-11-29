@@ -463,6 +463,9 @@ fn the_source_control_groups_the_change_sets_since_the_last_commit_by_issue() {
     assert_eq!((g[1].issue_key.clone(), g[1].title.as_str()), (None, ""));
     assert_eq!(g[1].rows[0].path, "src/chat.rs");
     assert_eq!(s.change_sets_since(ROOT, 0).unwrap()[0].rows.len(), 3);
+    // the workspace's own, joined with no project of it: the same, in the same order
+    let one = s.change_sets_of(ROOT, &[ROOT.to_string()], T0 + H / 2);
+    assert_eq!(one.unwrap(), g);
     let j = serde_json::to_value(&g[0]).unwrap();
     assert_eq!(j["issueKey"], serde_json::json!(k));
 }
@@ -1189,6 +1192,10 @@ fn runbook_runs_and_the_evidence_file() {
             T0 + 2,
         ),
         a("board", "move", "SHOP-1 to done", T0 + 3),
+        AuditEntry {
+            project: Some("apps/web".into()),
+            ..a("board", "move", "SHOP-1 to review", T0 + 3)
+        },
         a(
             "vault",
             "reveal-local",
@@ -1244,6 +1251,11 @@ fn runbook_runs_and_the_evidence_file() {
     );
     assert!(section("A.5.24").contains("no records in this period"));
     assert!(section("Other IDE operations").contains("board.move: SHOP-1 to done"));
+    // the same key in another project of the workspace is another issue: its row says which
+    let other = section("Other IDE operations");
+    let line = |t: &str| other.lines().find(|l| l.contains(t)).unwrap().to_string();
+    assert!(line("SHOP-1 to review").ends_with(" · project apps/web · reason: rotating"));
+    assert!(!line("SHOP-1 to done").contains("project"));
     assert!(!md.contains("bash"), "Co-Dev rows are not IDE operations");
     assert_eq!(evidence::day(T0), "2025-11-13");
 }
@@ -2368,6 +2380,7 @@ fn blocks_tests_and_cost_feed_the_insights() {
         tokens_out: None,
         driver: None,
         cost_usd: Some(usd),
+        project: None,
     };
     s.record_audit(ROOT, &turn(&b, 0.5)).unwrap();
     let r = s.reports(ROOT, T0 + DAY).unwrap();

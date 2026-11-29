@@ -82,8 +82,9 @@ export const codev: CodevPort = {
       .join("\n");
     void G.codevAgentStory?.({ id: i.key, title: i.title, type: i.kind === "bug" ? "fix" : "feature", pts: i.points ?? 0, note });
   },
-  workWith(i: Issue, prompt: IssuePrompt) {
-    void codevIssue.run({ key: i.key, text: prompt.text, scope: i.scope, template: prompt.version });
+  workWith(i: Issue, prompt: IssuePrompt, project?: string) {
+    // H2: the session is of the issue's project, even if it starts later (it may wait)
+    void codevIssue.run({ key: i.key, text: prompt.text, scope: i.scope, template: prompt.version, ...(project ? { project } : {}) });
   },
 };
 

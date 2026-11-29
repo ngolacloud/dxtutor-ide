@@ -18,6 +18,8 @@ export interface ChangeSetRow {
 /** The change sets of one issue (`issueKey: null`: turns from the chat or the editor). */
 export interface ChangeSetGroup {
   issueKey: string | null;
+  /** the project of the workspace the issue is in (absent: the workspace's own) */
+  project?: string;
   title: string;
   rows: ChangeSetRow[];
 }
@@ -34,6 +36,7 @@ export interface ScmChangeSetFile {
 
 export interface ScmChangeSet {
   issueKey: string | null;
+  project?: string;
   title: string;
   files: ScmChangeSetFile[];
   added: number;
@@ -49,6 +52,7 @@ export function parseChangeSetGroups(v: unknown): ChangeSetGroup[] {
   if (!Array.isArray(v)) return [];
   return v.filter(isObj).map((g) => ({
     issueKey: typeof g.issueKey === "string" && g.issueKey ? g.issueKey : null,
+    ...(str(g.project) ? { project: str(g.project) } : {}),
     title: str(g.title),
     rows: (Array.isArray(g.rows) ? g.rows : [])
       .filter(isObj)
@@ -85,7 +89,7 @@ export function changeSetsOfWorkingTree(groups: ChangeSetGroup[], changed: strin
         byPath.set(r.path, f);
       }
       const files = [...byPath.values()].sort((a, b) => a.path.localeCompare(b.path)).map((f) => ({ ...f, ranges: mergeRanges(f.ranges) }));
-      return { issueKey: g.issueKey, title: g.title, files, added: files.reduce((n, f) => n + f.added, 0), removed: files.reduce((n, f) => n + f.removed, 0) };
+      return { issueKey: g.issueKey, ...(g.project ? { project: g.project } : {}), title: g.title, files, added: files.reduce((n, f) => n + f.added, 0), removed: files.reduce((n, f) => n + f.removed, 0) };
     })
     .filter((s) => s.files.length > 0);
   const owners = new Map<string, number>();
@@ -98,6 +102,10 @@ export function changeSetsOfWorkingTree(groups: ChangeSetGroup[], changed: strin
 export function rangesText(f: ScmChangeSetFile): string {
   return f.ranges.map(([a, b]) => (a === b ? `${a}` : `${a}–${b}`)).join(", ");
 }
+
+/** What names a set on screen, unique among them: the key and, in a project of the workspace, which one
+ *  (`DX-1 (apps/web)`); empty without an issue. Never part of a commit message. */
+export const setLabel = (s: ScmChangeSet): string => (s.issueKey ? (s.project ? `${s.issueKey} (${s.project})` : s.issueKey) : "");
 
 /** The commit message a staged set suggests: its title with the issue key (so the commit gets the
  *  `Issue:` trailer, F4.8). Without an issue there is nothing to suggest. */

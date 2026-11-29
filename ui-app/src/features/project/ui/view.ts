@@ -33,6 +33,7 @@ import {
 import { COS, KINDS, PRIORITIES, STATES, type Issue, type IssueUsage, type Project, type State } from "../domain/types";
 import { renderPanel } from "./panels";
 import { NAVIGATOR_MESSAGE, pairState } from "../../../app/pair-state";
+import { workspaceProjects } from "../../../app/workspace-projects";
 import { approvalBlocker } from "../domain/gate";
 import { PROJECT_GATE_MESSAGES } from "./gate-messages";
 const gt = translator(PROJECT_GATE_MESSAGES);
@@ -49,10 +50,13 @@ function functionalBlock(i: Issue): string {
 }
 
 /** Multi Co-Dev (phase 4): an issue with a branch opens its «Review & integrate» panel (the gate's three
- *  conditions with their evidence; the integration itself is the backend's). */
+ *  conditions with their evidence; the integration itself is the backend's). The panel only knows the issues of the
+ *  workspace's own Project (H2): in a project of it, the same key would be another issue's. */
 function integrationBlock(i: Issue): string {
   if (!i.branch) return "";
-  return `<div class="pj-sec"><span>${esc(gt("integration"))}</span></div><div class="pj-dim">${esc(gt("integrationHint", { branch: i.branch }))}</div><button class="pj-btn" data-action="pj-integration"><span>${esc(gt("integrationOpen"))}</span></button>`;
+  const head = `<div class="pj-sec"><span>${esc(gt("integration"))}</span></div>`;
+  if (workspaceProjects.currentPath() !== ".") return `${head}<div class="pj-dim">${esc(gt("integrationRootOnly"))}</div>`;
+  return `${head}<div class="pj-dim">${esc(gt("integrationHint", { branch: i.branch }))}</div><button class="pj-btn" data-action="pj-integration"><span>${esc(gt("integrationOpen"))}</span></button>`;
 }
 
 const KIND_MARK: Record<string, string> = { story: "▣", bug: "●", task: "☑", spike: "⚑" };

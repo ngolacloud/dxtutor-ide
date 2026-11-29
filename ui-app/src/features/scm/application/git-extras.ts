@@ -10,7 +10,7 @@
    failure; a newer request for a view wins over an older answer still on its way. */
 
 import { blameAt, initialSteps, moveStep, planIsNoop, planProblem, rebaseCommand, worktreePath } from "../domain/git-extras";
-import { changeSetsOfWorkingTree, commitMessageFor, type ScmChangeSet } from "../domain/changesets";
+import { changeSetsOfWorkingTree, commitMessageFor, setLabel, type ScmChangeSet } from "../domain/changesets";
 import { diffStat, groupFiles, type ReviewFile, type ReviewGroup } from "../domain/review";
 import type { Blame, BlameLine, Compare, HistCommit, RebaseAction, RebasePlan, RebaseStep, Stash, Worktree } from "../domain/git-extras";
 import type { CodevPort, GitExtrasPort, GitWorkspacePort, HumanPort, ScmAuditPort, TabsPort } from "./extras-ports";
@@ -173,8 +173,8 @@ export function makeGitExtras(deps: { git: GitExtrasPort; ws: GitWorkspacePort; 
     emit();
   }
 
-  const setOf = (key: string): ScmChangeSet | undefined => st.changeSets.find((s) => (s.issueKey ?? "") === key);
-  const setName = (s: ScmChangeSet): string => s.issueKey ?? say("csNoIssue");
+  const setOf = (key: string): ScmChangeSet | undefined => st.changeSets.find((s) => setLabel(s) === key);
+  const setName = (s: ScmChangeSet): string => setLabel(s) || say("csNoIssue");
 
   /** Stages the files of a set; with the message box empty, suggests «title (KEY)». */
   function stageSet(key: string): void {

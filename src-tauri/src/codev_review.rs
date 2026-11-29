@@ -199,13 +199,16 @@ pub struct ReviewState {
     pub session: Option<String>,
 }
 
+/// The open session working on `key` of the Project of `root` (the same key may exist in another
+/// Project of the workspace).
 pub(crate) fn session_of(root: &str, key: &str) -> Option<String> {
     let here = std::fs::canonicalize(root).unwrap_or_else(|_| PathBuf::from(root));
     crate::codev_agent::live_sessions()
         .into_iter()
         .find(|s| {
             s.issue.as_deref() == Some(key)
-                && std::fs::canonicalize(&s.root).unwrap_or_else(|_| PathBuf::from(&s.root)) == here
+                && std::fs::canonicalize(&s.board).unwrap_or_else(|_| PathBuf::from(&s.board))
+                    == here
         })
         .map(|s| s.id)
 }
@@ -308,19 +311,23 @@ fn request_plan(
 }
 
 /// What a Co-Dev worktree of the issue leaves after the integration (the line the approval shows,
-/// when there is one to remove and no open session works in it).
+/// when there is one to remove). Never one an open session works in, and only the one on the reviewed
+/// branch: a worktree is named by its key, which another Project of the workspace may have too.
 fn worktree_removal(
     wbase: &Path,
     root: &str,
     key: &str,
+    branch: &str,
     session: &Option<String>,
-) -> Option<String> {
-    if session.is_some() {
+) -> Option<wt::Removal> {
+    let w = wt::find(Path::new(root), wbase, key).ok()??;
+    if session.is_some()
+        || crate::codev_worktree::session_in(&w.dir).is_some()
+        || w.branch.as_deref() != Some(branch)
+    {
         return None;
     }
-    wt::remove_plan(Path::new(root), wbase, key)
-        .ok()
-        .map(|r| r.command)
+    wt::remove_plan(Path::new(root), wbase, key).ok()
 }
 
 fn integrate_plan(
@@ -331,9 +338,9 @@ fn integrate_plan(
     session: &Option<String>,
 ) -> String {
     let mut s = gi::integrate_command(Path::new(root), &r.candidate);
-    if let Some(rm) = worktree_removal(wbase, root, key, session) {
+    if let Some(rm) = worktree_removal(wbase, root, key, &r.tips.branch, session) {
         s.push('\n');
-        s.push_str(&rm);
+        s.push_str(&rm.command);
         s.push_str("   # the issue's Co-Dev worktree, only if it has no uncommitted changes");
     }
     s
@@ -1341,7 +1348,8 @@ pub fn integrate_as(
     // phase 3: the issue's Co-Dev worktree goes if it is clean (an open session closes it itself)
     let (mut removed, mut kept) = (false, vec![]);
     if session.is_none() {
-        if let Ok(rm) = wt::remove_plan(dir, wbase, key) {
+        // the reviewed branch's, as in the approved command (another one is the gate's `stale_branch`)
+        if let Some(rm) = worktree_removal(wbase, root, key, &review.tips.branch, &session) {
             let wscope = format!("worktree of {key}");
             if audit_as(
                 db,

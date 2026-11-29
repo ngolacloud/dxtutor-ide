@@ -1680,6 +1680,16 @@ pastas de build saltam), ou o que o `.dxtutor/workspace.json` diz (`projects: [{
   instruções do projecto (AGENTS.md/CLAUDE.md da pasta) juntam-se às da raiz; o system prompt lista os projectos do
   workspace (só com mais de um, no máximo 15); um pedido do chat só muda ficheiros do projecto sem perguntar (âmbito
   `<p>/**`; fora dele a política pergunta sempre — RF-G03). Uma issue usa o âmbito dela.
+- **Duas raízes por sessão:** os caminhos (âmbito, change sets, reservas, git, papéis, regras) são do workspace
+  (`Session.project_root`); a base do Project e o registo de auditoria são os do projecto (`Session.board_root`,
+  `codev_agent::board_root`). O prompt da issue, o plano da sprint, a verificação de âmbito e as worktrees recebem as duas;
+  a issue diz o seu projecto (`IssueRun.project`) e a mesma chave noutro projecto é outra issue (o ramo de uma nunca serve
+  a outra). O painel «Rever e integrar», a autonomia e os pull requests só servem, por agora, as issues da
+  raiz do workspace: uma de um projecto não dispara a revisão delegada e não
+  mostra «Rever e integrar» (a faixa, a secção do Project). A worktree é de quem o registo diz que a criou (`board_of`).
+  O registo exportado e as evidências da raiz juntam os dos projectos do workspace (`board::workspace_roots`:
+  nunca os de outro repositório que esteja dentro, salvo declarado) e cada linha diz o seu (`AuditEntry.project`); o Source Control junta
+  da mesma forma os change sets (`DX-1 (apps/web)`).
 - Testes: `cargo test -p tutor-agent workspace::`, `cargo test -p dxtutor-ide a_session_in_a_project`,
   `tests/workspace-projects.test.ts` (inclui o adaptador do Co-Dev a mandar `backlog` e `project` ao backend).
 

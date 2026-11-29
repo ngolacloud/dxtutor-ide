@@ -224,11 +224,13 @@ pub fn run(a: &Args, prompt: &str, emit: &mut dyn FnMut(&Value)) -> Outcome {
         host_tools_v8: vec![std::sync::Arc::new(crate::codeintel::OutlineTool)],
         host_tools_v13: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
             root: root.clone(),
+            board: Default::default(),
             db: db.clone(),
             ops: false,
         })],
         host_tools_v14: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
             root: root.clone(),
+            board: Default::default(),
             db: db.clone(),
             ops: true,
         })],

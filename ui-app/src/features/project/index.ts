@@ -195,7 +195,7 @@ const table: ActionTable = {
   "pj-functional-approve": { click: () => { const k = sel(); if (k) void projectService.approveFunctional(k); } },
   "pj-functional-revoke": { click: () => { const k = sel(); if (k) void projectService.revokeFunctional(k); } },
   /* Multi Co-Dev (fase 4): o painel «Rever e integrar» da issue (features/integration, no acto) */
-  "pj-integration": { click: () => { const k = sel(); if (k) services.integration?.open(k); } },
+  "pj-integration": { click: () => { const k = sel(); if (k && workspaceProjects.currentPath() === ".") services.integration?.open(k); } },
   "pj-audit": { click: () => { const k = sel(); if (k) void projectService.exportAudit(k); } },
   "pj-diff": { click: (e) => openDiff(e.on) },
   /* RF-A05: the drift of the rules in the issue's files */

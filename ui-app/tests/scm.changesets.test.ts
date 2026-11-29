@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bootApp } from "./harness";
-import { changeSetsOfWorkingTree, commitMessageFor, parseChangeSetGroups, rangesText, type ChangeSetGroup } from "../src/features/scm/domain/changesets";
+import { changeSetsOfWorkingTree, commitMessageFor, parseChangeSetGroups, rangesText, setLabel, type ChangeSetGroup } from "../src/features/scm/domain/changesets";
 import { makeGitExtras } from "../src/features/scm/application/git-extras";
 import type { GitExtrasPort, GitWorkspacePort } from "../src/features/scm/application/extras-ports";
 import { renderChangeSets } from "../src/features/scm/ui/git-views";
@@ -38,6 +38,19 @@ describe("domínio", () => {
     expect(commitMessageFor(dx7)).toBe("Paginate the list (DX-7)");
     expect(commitMessageFor({ ...dx7, title: " " })).toBe("DX-7");
     expect(commitMessageFor(chat)).toBe("");
+  });
+
+  it("a mesma chave noutro projecto do workspace é outro conjunto; a mensagem leva só a chave", () => {
+    const raw = [{ issueKey: "DX-1", title: "Root", rows: [row("a.rs", 1, 1)] }, { issueKey: "DX-1", project: "apps/web", title: "Web", rows: [row("apps/web/b.ts", 1, 1)] }];
+    const sets = changeSetsOfWorkingTree(parseChangeSetGroups(raw), ["a.rs", "apps/web/b.ts"]);
+    expect(sets.map(setLabel)).toEqual(["DX-1", "DX-1 (apps/web)"]);
+    expect(commitMessageFor(sets[1])).toBe("Web (DX-1)");
+    const f = fakes(raw as ChangeSetGroup[], ["a.rs", "apps/web/b.ts"]);
+    return f.x.refreshSide().then(() => {
+      f.x.stageSet("DX-1 (apps/web)");
+      expect(f.staged).toEqual(["apps/web/b.ts"]);
+      expect(f.msg()).toBe("Web (DX-1)");
+    });
   });
 
   it("o payload do backend é estreitado", () => {
