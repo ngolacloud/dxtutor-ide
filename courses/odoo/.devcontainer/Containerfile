@@ -17,13 +17,14 @@ RUN mkdir -p /etc/postgresql-common \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends postgresql-17 \
  && rm -rf /var/lib/apt/lists/* /etc/apt/sources.list.d/pgdg.list \
  && (getent passwd 1000 || useradd --uid 1000 --create-home learner) \
- && mkdir -p /opt/odoo \
- && ln -s /usr/lib/python3/dist-packages /opt/odoo/20.0
-COPY --from=odoo18 /usr/lib/python3/dist-packages /opt/odoo/18.0
-COPY --from=odoo19 /usr/lib/python3/dist-packages /opt/odoo/19.0
-COPY run.py /opt/odoo/run.py
-RUN cd /tmp && for v in 18.0 19.0 20.0; do /usr/bin/python3 -E -S /opt/odoo/run.py "$v" --version || exit 1; done
-ENV DXTUTOR_ODOO_HOME=/opt/odoo DXTUTOR_PG_BIN=/usr/lib/postgresql/17/bin LANG=C.UTF-8
+ && mkdir -p /usr/lib/dxtutor-odoo \
+ && ln -s /usr/lib/python3/dist-packages /usr/lib/dxtutor-odoo/20.0
+# Three folders below /usr, like the original: the packages link to ../../../../share (babel's locales, reportlab's fonts).
+COPY --from=odoo18 /usr/lib/python3/dist-packages /usr/lib/dxtutor-odoo/18.0
+COPY --from=odoo19 /usr/lib/python3/dist-packages /usr/lib/dxtutor-odoo/19.0
+COPY run.py /usr/lib/dxtutor-odoo/run.py
+RUN cd /tmp && for v in 18.0 19.0 20.0; do /usr/bin/python3 -E -S /usr/lib/dxtutor-odoo/run.py "$v" --version && test -d "/usr/lib/dxtutor-odoo/$v/babel/locale-data/" || exit 1; done
+ENV DXTUTOR_ODOO_HOME=/usr/lib/dxtutor-odoo DXTUTOR_PG_BIN=/usr/lib/postgresql/17/bin LANG=C.UTF-8
 COPY --from=grader /dxtutor-grade /usr/local/bin/dxtutor-grade
 ENTRYPOINT []
 USER 1000:1000
