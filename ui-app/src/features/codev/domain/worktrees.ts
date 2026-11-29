@@ -47,6 +47,8 @@ export interface WorktreeInfo {
  *  e o comando exacto que a limpa. */
 export interface ListedWorktree extends WorktreeInfo {
   session: string | null;
+  /** a chave da issue, quando não é o nome da worktree (`key`): a mesma chave noutro projecto é outra issue */
+  issue?: string;
   /** o projecto do workspace da issue (ausente: o da raiz) */
   project?: string;
   remove: string;
@@ -71,6 +73,7 @@ export interface FileClaim {
 
 /** O que a faixa e a revisão de hunks sabem da worktree de uma sessão. */
 export interface WorktreeRef {
+  /** o nome da worktree (a chave da issue, com um sufixo num projecto dentro do workspace) */
   key: string;
   branch: string | null;
   path: string;
@@ -117,7 +120,7 @@ export function parseListed(v: unknown): ListedWorktree[] | null {
   if (!Array.isArray(v)) return null;
   return v.flatMap((x) => {
     const i = parseInfo(x);
-    return i && isObj(x) ? [{ ...i, session: strOrNull(x.session), ...(str(x.project) ? { project: str(x.project) } : {}), remove: str(x.remove) }] : [];
+    return i && isObj(x) ? [{ ...i, session: strOrNull(x.session), ...(str(x.issue) && x.issue !== i.key ? { issue: str(x.issue) } : {}), ...(str(x.project) ? { project: str(x.project) } : {}), remove: str(x.remove) }] : [];
   });
 }
 
@@ -135,6 +138,9 @@ export function parseClaims(v: unknown): FileClaim[] | null {
 }
 
 export const refOf = (w: WorktreeInfo): WorktreeRef => ({ key: w.key, branch: w.branch, path: w.path, dir: w.dir });
+
+/** A worktree como se lê: «DX-1», ou «DX-1 (apps/web)» num projecto dentro do workspace. */
+export const worktreeLabel = (w: { key: string; issue?: string; project?: string }): string => `${w.issue ?? w.key}${w.project ? ` (${w.project})` : ""}`;
 
 /** «⎇ feature/dx-2-pay» (ou a cabeça, sem ramo). */
 export const branchLabel = (w: { branch: string | null; head?: string }): string => `⎇ ${w.branch ?? (w.head ? w.head.slice(0, 8) : "?")}`;

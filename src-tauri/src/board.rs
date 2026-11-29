@@ -112,8 +112,22 @@ pub async fn project_apply(
     app: AppHandle,
     root: String,
     op: serde_json::Value,
+    workspace: Option<String>,
 ) -> Result<Project, ProjectError> {
     let root = root_of(&root)?;
+    // H2: the open folder, when the Project is the one of a project inside it
+    let at = match workspace
+        .as_deref()
+        .map(str::trim)
+        .filter(|w| !w.is_empty())
+    {
+        Some(w) => crate::place::Place::within(w, &root).map_err(|message| ProjectError {
+            code: "invalid".into(),
+            message,
+            overridable: false,
+        })?,
+        None => crate::place::Place::workspace(&root),
+    };
     // RF-A06: the Ready (DoR) approval and Done are the Product Owner's or the Tech Lead's
     let need_role = match op.get("op").and_then(|v| v.as_str()) {
         Some("update_issue") if op.get("ready").and_then(|v| v.as_bool()) == Some(true) => {
@@ -125,7 +139,7 @@ pub async fn project_apply(
         _ => None,
     };
     if let Some(what) = need_role {
-        crate::roles::require(Path::new(&root), &["product_owner", "tech_lead"], what).map_err(
+        crate::roles::require_on_issue(&at, &["product_owner", "tech_lead"], what).map_err(
             |message| ProjectError {
                 code: "role".into(),
                 message,
@@ -155,12 +169,15 @@ pub async fn project_apply(
         let dir = Path::new(&root);
         let email = git_config(dir, "user.email");
         let me = actor(&root);
-        crate::roles::functional_check(
-            crate::roles::my_roles(dir).as_deref(),
-            &i.assignee,
-            also,
-            &[me.as_str(), email.as_str()],
-        )
+        crate::roles::each_team(at.dir(), at.board_dir(), |people| {
+            let roles = people.map(|p| crate::roles::roles_of(p, &email, &me));
+            crate::roles::functional_check(
+                roles.as_deref(),
+                &i.assignee,
+                also,
+                &[me.as_str(), email.as_str()],
+            )
+        })
         .map_err(|message| ProjectError {
             code: "role".into(),
             message,
@@ -183,7 +200,7 @@ pub async fn project_apply(
     // Multi Co-Dev, phase 5: with `integrate` (or `pr`) delegated, the human's functional approval
     // lets the gate open — the autonomy asks it (nothing happens without a delegation)
     if let Some(k) = approved {
-        crate::codev_autonomy::functional_approved(&root, &k);
+        crate::codev_autonomy::functional_approved(&at, &k);
     }
     Ok(p)
 }
@@ -296,7 +313,7 @@ pub async fn project_audit(
 pub fn workspace_roots(st: &ProjectStore, root: &str) -> Result<Vec<String>, ProjectError> {
     let dir = Path::new(root);
     let ws = tutor_agent::workspace::detect(dir);
-    let in_repo = dir.ancestors().any(|a| a.join(".git").exists());
+    let in_repo = crate::place::git_top(dir).is_some();
     let mine = |r: &str| {
         let Ok(rel) = Path::new(r).strip_prefix(dir) else {
             return false;
@@ -308,7 +325,7 @@ pub fn workspace_roots(st: &ProjectStore, root: &str) -> Result<Vec<String>, Pro
         let other_repo = rel
             .ancestors()
             .filter(|a| !a.as_os_str().is_empty())
-            .any(|a| dir.join(a).join(".git").exists());
+            .any(|a| crate::place::is_repo(&dir.join(a)));
         match listed {
             Some(p) if p.declared => true,
             _ if other_repo => false,
@@ -462,8 +479,9 @@ pub async fn project_create_from_backlog(
     let plan: Plan =
         serde_json::from_value(plan).map_err(|e| invalid(format!("o plano não é válido: {e}")))?;
     if ready {
-        crate::roles::require(
-            Path::new(&root),
+        let at = crate::place::Place::within(&draft_dir, &root).map_err(invalid)?;
+        crate::roles::require_on_issue(
+            &at,
             &["product_owner", "tech_lead"],
             "aprovar o Ready (a Definition of Ready)",
         )
@@ -548,7 +566,11 @@ fn record_ide_audit_in(
 ) -> Result<(), ProjectError> {
     let board = crate::codev_agent::board_folder(Path::new(root), project)
         .unwrap_or_else(|_| Path::new(root).to_path_buf());
-    let redactor = tutor_agent::redact::Redactor::for_root(Path::new(root));
+    let redactor = crate::place::Place {
+        root: root.to_string(),
+        board: board.display().to_string(),
+    }
+    .redactor();
     let e = ide_audit_entry(entry, &actor(root), now_ms(), &redactor)?;
     st.record_audit(&board.display().to_string(), &e)
 }
@@ -1629,7 +1651,7 @@ pub fn audit_backend(
 ) -> Result<(), ProjectError> {
     let root = root_of(root)?;
     let root = root.as_str();
-    let redactor = tutor_agent::redact::Redactor::for_root(Path::new(root));
+    let redactor = crate::place::Place::workspace(root).redactor();
     let e = ide_audit_entry(
         &IdeAudit {
             feature: feature.into(),

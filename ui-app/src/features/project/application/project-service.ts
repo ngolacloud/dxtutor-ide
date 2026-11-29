@@ -123,7 +123,8 @@ export function makeProjectService(deps: ProjectDeps) {
     const r = root();
     if (!r) return false;
     try {
-      const p = parseProject(await deps.gateway.apply(r, op));
+      const ws = deps.workspace.workspaceRoot?.() ?? r;
+      const p = parseProject(await (ws === r ? deps.gateway.apply(r, op) : deps.gateway.apply(r, op, ws)));
       if (p) set({ project: p, error: null });
       if (st.selected) void loadDetail(st.selected);
       // the open parallel plan follows the project (a new issue in the sprint, a scope, a dependency…)

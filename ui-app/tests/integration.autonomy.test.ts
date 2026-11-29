@@ -274,4 +274,44 @@ describe("the autonomy use case", () => {
     await h.svc.toggleAudit("DX-2", 41);
     expect(h.svc.audit(41)).toBeNull();
   });
+
+  it("an issue of a project of the workspace (H2): every request and the refusals go to its project", async () => {
+    const h = harness();
+    const ref = "DX-2@apps/web";
+    h.svc.listen();
+    await vi.waitFor(() => expect(h.gateway.onNotice).toHaveBeenCalled());
+    await h.svc.refresh(ref);
+    expect(h.gateway.overview).toHaveBeenLastCalledWith("/p", "DX-2", "apps/web");
+    expect(h.gateway.prState).toHaveBeenLastCalledWith("/p", "DX-2", "apps/web");
+    expect(h.svc.overview("DX-2")).toBeNull();
+    await h.svc.grant(ref, "issue", ["review"], 8);
+    expect(h.deps.approve).toHaveBeenLastCalledWith(
+      expect.objectContaining({ title: "Delegate to the Co-Dev on issue DX-2 (apps/web)", command: "delegate review on issue DX-2 for 8 h", scope: "autonomy · issue DX-2 (apps/web)" }),
+    );
+    expect(h.gateway.grant).toHaveBeenLastCalledWith("/p", expect.objectContaining({ scope: "issue", target: "DX-2" }), "apps/web");
+    await h.svc.grant(ref, "sprint", ["review"], 8);
+    expect(h.gateway.grant).toHaveBeenLastCalledWith("/p", expect.objectContaining({ scope: "sprint", target: "S1" }), "apps/web");
+    await h.svc.revoke(ref, 3);
+    expect(h.gateway.revoke).toHaveBeenCalledWith("/p", 3, "apps/web");
+    await h.svc.openPr(ref);
+    expect(h.gateway.prOpen).toHaveBeenCalledWith("/p", "DX-2", PLAN, 42, "apps/web");
+    expect(h.deps.reviewChanged).toHaveBeenLastCalledWith(ref);
+    await h.svc.toggleAudit(ref, 41);
+    expect(h.gateway.auditRows).toHaveBeenCalledWith("/p/apps/web", "DX-2");
+    // the autonomy's step names the project, and only its own panel is read again
+    const reads = (h.gateway.overview as ReturnType<typeof vi.fn>).mock.calls.length;
+    h.notice({ root: "/p", event: event({ outcome: "ok", code: "integrated" }) });
+    expect(h.deps.reviewChanged).toHaveBeenLastCalledWith("DX-2");
+    expect((h.gateway.overview as ReturnType<typeof vi.fn>).mock.calls.length).toBe(reads);
+    h.notice({ root: "/p", project: "apps/web", event: event({ outcome: "ok", code: "integrated" }) });
+    expect(h.notes.at(-1)).toBe("Co-Dev autonomy · DX-2 (apps/web): Integrated through the gate.");
+    expect(h.deps.reviewChanged).toHaveBeenLastCalledWith(ref);
+    expect((h.gateway.overview as ReturnType<typeof vi.fn>).mock.calls.length).toBe(reads + 1);
+
+    const refused = harness({}, false);
+    await refused.svc.grant(ref, "issue", ["pr"], 8);
+    await refused.svc.openPr(ref);
+    expect(refused.deps.audit).toHaveBeenCalledWith("/p/apps/web", expect.objectContaining({ action: "autonomy.grant" }));
+    expect(refused.deps.audit).toHaveBeenCalledWith("/p/apps/web", expect.objectContaining({ action: "review.pr" }));
+  });
 });

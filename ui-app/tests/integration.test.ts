@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { blockers, canIntegrate, checkRows, evidenceText, parseEvent, parseIntegrated, parseState, type ReviewState } from "../src/features/integration/domain/types";
+import { boardOf, issueRef, parseRef, refLabel } from "../src/features/integration/domain/issue-ref";
 import { makeReviewService } from "../src/features/integration/application/review-service";
 import type { ReviewDeps, ReviewGateway } from "../src/features/integration/application/ports";
 import { INTEGRATION_MESSAGES, type IntegrationKey } from "../src/features/integration/application/messages";
@@ -283,7 +284,66 @@ describe("the review use case", () => {
     const h = harness();
     await h.svc.open("DX-2");
     await h.svc.useDetected("DX-2");
-    expect(h.deps.setChecks).toHaveBeenCalledWith([{ name: "tests", command: "cargo test" }]);
+    expect(h.deps.setChecks).toHaveBeenCalledWith([{ name: "tests", command: "cargo test" }], "");
+  });
+});
+
+describe("an issue of a project of the workspace (H2)", () => {
+  it("has its own reference: the key with the project's folder, read back as it was", () => {
+    expect(issueRef("DX-2")).toBe("DX-2");
+    expect(issueRef("DX-2", "apps/web")).toBe("DX-2@apps/web");
+    expect(parseRef("DX-2")).toEqual({ key: "DX-2", project: "" });
+    // a folder may have an `@` of its own
+    expect(parseRef("DX-2@apps/@web")).toEqual({ key: "DX-2", project: "apps/@web" });
+    expect(refLabel("DX-2")).toBe("DX-2");
+    expect(refLabel("DX-2@apps/web")).toBe("DX-2 (apps/web)");
+    expect(boardOf("/p", "")).toBe("/p");
+    expect(boardOf("/p/", "apps/web")).toBe("/p/apps/web");
+  });
+
+  it("every request says its project, the dialogs too, and the root's issue with the same key is another", async () => {
+    const h = harness();
+    await h.svc.open("DX-2@apps/web");
+    expect(h.gateway.state).toHaveBeenLastCalledWith("/p", "DX-2", "apps/web");
+    expect(h.svc.state("DX-2@apps/web")).not.toBeNull();
+    expect(h.svc.state("DX-2")).toBeNull();
+    await h.svc.request("DX-2@apps/web");
+    expect(h.deps.approve).toHaveBeenLastCalledWith(expect.objectContaining({ title: "Review DX-2 (apps/web): merge onto main, run the checks and the reviewer" }));
+    expect(h.gateway.request).toHaveBeenCalledWith("/p", "DX-2", "git -C /p merge-tree …", 42, { provider: "claude", model: "claude-opus-5-5", language: "en" }, "apps/web");
+    await h.svc.integrate("DX-2@apps/web");
+    expect(h.deps.approve).toHaveBeenLastCalledWith(expect.objectContaining({ title: "Integrate DX-2 (apps/web) into main" }));
+    expect(h.gateway.integrate).toHaveBeenCalledWith("/p", "DX-2", "git -C /p merge --ff-only " + "c".repeat(40), 42, "apps/web");
+    expect(h.notes.at(-1)).toContain("DX-2 (apps/web) integrated into main");
+    await h.svc.cancel("DX-2@apps/web");
+    expect(h.gateway.cancel).toHaveBeenCalledWith("/p", "DX-2", "apps/web");
+    await h.svc.useDetected("DX-2@apps/web");
+    expect(h.deps.setChecks).toHaveBeenCalledWith([{ name: "tests", command: "cargo test" }], "apps/web");
+  });
+
+  it("a refusal goes to the audit log of the project, where the issue's rows are", async () => {
+    const h = harness({}, false);
+    await h.svc.request("DX-2@apps/web");
+    await h.svc.integrate("DX-2@apps/web");
+    expect(h.deps.audit).toHaveBeenCalledWith("/p/apps/web", expect.objectContaining({ action: "review.request", approved: false }));
+    expect(h.deps.audit).toHaveBeenCalledWith("/p/apps/web", expect.objectContaining({ action: "review.integrate", approved: false }));
+  });
+
+  it("a running review is told on its own issue, never on the root's with the same key", async () => {
+    const h = harness();
+    await h.svc.open("DX-2@apps/web");
+    h.emit({ root: "/p", project: "apps/web", key: "DX-2", review: 8, stage: "check", name: "tests", index: 0 });
+    expect(h.svc.stage("DX-2@apps/web")).toBe("Running tests…");
+    expect(h.svc.stage("DX-2")).toBeNull();
+    h.emit({ root: "/p", key: "DX-2", review: 9, stage: "reviewer" });
+    expect(h.svc.stage("DX-2@apps/web")).toBe("Running tests…");
+    h.emit({ root: "/p", project: "apps/web", key: "DX-2", review: 8, stage: "done", state: "reviewed" });
+    expect(h.notes).toContain("Review of DX-2 (apps/web): reviewed.");
+  });
+
+  it("the panel shows the project and its buttons carry the reference", () => {
+    const html = renderPanel(t, { key: "DX-2@apps/web", label: refLabel("DX-2@apps/web"), state: state(), error: null, stage: null, busy: false, detected: null });
+    expect(html).toContain("Review &amp; integrate DX-2 (apps/web)");
+    expect(html).toContain('data-action="integration:integrate" data-on="DX-2@apps/web"');
   });
 });
 

@@ -4,11 +4,15 @@
    com o comando que o Rust deu, e o Rust corre só esse, audita antes e com o resultado, e pergunta a porta
    outra vez no clique. Aqui nada decide se se pode integrar: o botão só acende quando o backend devolveu o
    comando de integração, e mesmo assim é o Rust quem recusa. As recusas do humano vão ao registo de
-   auditoria por aqui (o Rust não chega a saber delas). Sem DOM, sem window. */
+   auditoria por aqui (o Rust não chega a saber delas). Uma issue é aqui a sua referência (`domain/issue-ref.ts`: a
+   chave, com o projecto do workspace quando não é da raiz). Sem DOM, sem window. */
 
 import { canIntegrate, short, type Check, type ReviewEvent, type ReviewState } from "../domain/types";
+import { boardOf, issueRef, parseRef, refLabel } from "../domain/issue-ref";
 import type { ReviewDeps } from "./ports";
 
+/** O projecto, para o fim de um pedido ao backend: nada quando é o da raiz. */
+const tail = (project: string): [] | [string] => (project ? [project] : []);
 const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 export function makeReviewService(deps: ReviewDeps) {
@@ -26,7 +30,8 @@ export function makeReviewService(deps: ReviewDeps) {
     const root = deps.root();
     if (!root) return null;
     try {
-      const s = await deps.gateway.state(root, key);
+      const at = parseRef(key);
+      const s = await deps.gateway.state(root, at.key, ...tail(at.project));
       states.set(key, s);
       errors.delete(key);
       if (!s.running) stages.delete(key);
@@ -57,16 +62,17 @@ export function makeReviewService(deps: ReviewDeps) {
 
   function onEvent(e: ReviewEvent): void {
     if (e.root !== deps.root()) return;
+    const key = issueRef(e.key, e.project);
     if (e.stage === "done") {
-      stages.delete(e.key);
-      deps.notify(deps.copy("reviewDone", { key: e.key, state: e.state ?? "?" }));
-      void refresh(e.key);
+      stages.delete(key);
+      deps.notify(deps.copy("reviewDone", { key: refLabel(key), state: e.state ?? "?" }));
+      void refresh(key);
       return;
     }
     const t = stageText(e);
-    if (t) stages.set(e.key, t);
+    if (t) stages.set(key, t);
     // a check that ended changes the panel (its row); the rest only the stage line
-    if (e.stage === "checked" && states.has(e.key)) void refresh(e.key);
+    if (e.stage === "checked" && states.has(key)) void refresh(key);
     else changed();
   }
 
@@ -103,23 +109,24 @@ export function makeReviewService(deps: ReviewDeps) {
   function request(key: string): Promise<void> {
     return once(key, async () => {
       const root = deps.root();
+      const at = parseRef(key);
       const s = await refresh(key);
       if (!root || !s || !s.request) return;
       const target = s.tips?.target ?? "?";
       const req = {
-        title: deps.copy("reqApprovalTitle", { key, target }),
+        title: deps.copy("reqApprovalTitle", { key: refLabel(key), target }),
         command: s.request,
         scope: deps.copy("reqApprovalScope", { branch: s.tips?.branch ?? "?", target }),
       };
       const d = await deps.approve(req);
       if (!d.approved) {
-        await deps.audit(root, { feature: "codev", action: "review.request", command: s.request, scope: req.scope, approved: false, decidedAt: d.decidedAt }).catch(() => undefined);
+        await deps.audit(boardOf(root, at.project), { feature: "codev", action: "review.request", command: s.request, scope: req.scope, approved: false, decidedAt: d.decidedAt }).catch(() => undefined);
         deps.notify(deps.copy("refused"));
         return;
       }
       try {
-        await deps.gateway.request(root, key, s.request, d.decidedAt, deps.reviewer());
-        deps.notify(deps.copy("requested", { key }));
+        await deps.gateway.request(root, at.key, s.request, d.decidedAt, deps.reviewer(), ...tail(at.project));
+        deps.notify(deps.copy("requested", { key: refLabel(key) }));
       } catch (e: unknown) {
         deps.notify(deps.copy("failed", { error: msg(e) }));
       }
@@ -129,7 +136,8 @@ export function makeReviewService(deps: ReviewDeps) {
 
   async function cancel(key: string): Promise<void> {
     const root = deps.root();
-    if (root) await deps.gateway.cancel(root, key).catch(() => false);
+    const at = parseRef(key);
+    if (root) await deps.gateway.cancel(root, at.key, ...tail(at.project)).catch(() => false);
     await refresh(key);
   }
 
@@ -138,25 +146,26 @@ export function makeReviewService(deps: ReviewDeps) {
   function integrate(key: string): Promise<void> {
     return once(key, async () => {
       const root = deps.root();
+      const at = parseRef(key);
       const s = await refresh(key);
       if (!root || !s || !canIntegrate(s) || !s.integrate || !s.review) return;
       const command = s.integrate;
       const target = s.review.tips.target;
       const req = {
-        title: deps.copy("intApprovalTitle", { key, target }),
+        title: deps.copy("intApprovalTitle", { key: refLabel(key), target }),
         command,
         scope: deps.copy("intApprovalScope", { target, from: short(s.review.tips.base), to: short(s.review.candidate) }),
       };
       const d = await deps.approve(req);
       if (!d.approved) {
-        await deps.audit(root, { feature: "codev", action: "review.integrate", command, scope: req.scope, approved: false, decidedAt: d.decidedAt }).catch(() => undefined);
+        await deps.audit(boardOf(root, at.project), { feature: "codev", action: "review.integrate", command, scope: req.scope, approved: false, decidedAt: d.decidedAt }).catch(() => undefined);
         deps.notify(deps.copy("refused"));
         return;
       }
       try {
-        const r = await deps.guard(() => deps.gateway.integrate(root, key, command, d.decidedAt));
-        deps.notify(deps.copy("integrated", { key, target: r.target, commit: short(r.commit), state: r.state, snapshot: r.snapshot }));
-        if (r.worktreeKept.length) deps.notify(deps.copy("worktreeKept", { key, files: r.worktreeKept.slice(0, 4).join(", ") }));
+        const r = await deps.guard(() => deps.gateway.integrate(root, at.key, command, d.decidedAt, ...tail(at.project)));
+        deps.notify(deps.copy("integrated", { key: refLabel(key), target: r.target, commit: short(r.commit), state: r.state, snapshot: r.snapshot }));
+        if (r.worktreeKept.length) deps.notify(deps.copy("worktreeKept", { key: refLabel(key), files: r.worktreeKept.slice(0, 4).join(", ") }));
         if (r.session) deps.closeSession(r.session);
         deps.projectChanged();
       } catch (e: unknown) {
@@ -170,11 +179,12 @@ export function makeReviewService(deps: ReviewDeps) {
    *  (um clique num botão que diz o comando; a op `settings` do Project). */
   function useDetected(key: string): Promise<void> {
     return once(key, async () => {
-      const cmd = deps.detectedTest();
+      const { project } = parseRef(key);
+      const cmd = deps.detectedTest(project);
       if (!cmd) return;
       const checks: Check[] = [{ name: "tests", command: cmd }];
       try {
-        await deps.setChecks(checks);
+        await deps.setChecks(checks, project);
         deps.notify(deps.copy("checksSaved", { cmd }));
       } catch (e: unknown) {
         deps.notify(deps.copy("failed", { error: msg(e) }));
@@ -197,7 +207,7 @@ export function makeReviewService(deps: ReviewDeps) {
     error: (key: string): string | null => errors.get(key) ?? null,
     stage: (key: string): string | null => stages.get(key) ?? null,
     busy: (key: string): boolean => busy.has(key),
-    detected: (): string | null => deps.detectedTest(),
+    detected: (key: string): string | null => deps.detectedTest(parseRef(key).project),
     onChange(f: () => void): () => void {
       listeners.add(f);
       return () => listeners.delete(f);

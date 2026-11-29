@@ -9,7 +9,7 @@
    scan pode pedir um motivo, `guard`) e as reservas de ficheiros por sessão. Sem DOM, sem window. */
 
 import { ptWorktreeCopy, type WorktreeCopy } from "./worktree-messages";
-import { cleanable, claimsBySession, kept, refOf, type FileClaim, type ListedWorktree, type Placement, type WorktreeFile, type WorktreeInfo, type WorktreePlan, type WorktreeRef } from "../domain/worktrees";
+import { cleanable, claimsBySession, kept, refOf, worktreeLabel, type FileClaim, type ListedWorktree, type Placement, type WorktreeFile, type WorktreeInfo, type WorktreePlan, type WorktreeRef } from "../domain/worktrees";
 
 export interface WorktreeGateway {
   /** `project` (H2): o projecto do workspace em que a issue está. */
@@ -72,7 +72,7 @@ export function makeWorktrees(deps: WorktreesDeps) {
       return { kind: "refused" };
     }
     if (!plan.available) return needed ? { kind: "unavailable", reason: plan.reason ?? "" } : { kind: "main" };
-    if (plan.exists) return { kind: "worktree", created: false, ref: { key, branch: plan.branch || null, path: plan.path, dir: listed.find((w) => w.key === key)?.dir ?? plan.path } };
+    if (plan.exists) return { kind: "worktree", created: false, ref: { key: plan.key, branch: plan.branch || null, path: plan.path, dir: listed.find((w) => w.key === plan.key)?.dir ?? plan.path } };
     if (!needed) return { kind: "main" };
     const req: WorktreeApproval = { title: copy("wtTitle", { key }), command: plan.command, scope: copy("wtScope", { branch: plan.branch, path: plan.path }) };
     const d = await deps.approve(req);
@@ -109,26 +109,31 @@ export function makeWorktrees(deps: WorktreesDeps) {
   async function workspaceOpened(): Promise<void> {
     await refresh();
     const left = kept(listed);
-    if (left.length) deps.notify(copy("wtLeftovers", { n: left.length, keys: left.map((w) => w.key).join(", ") }));
+    if (left.length) deps.notify(copy("wtLeftovers", { n: left.length, keys: left.map(worktreeLabel).join(", ") }));
   }
 
   /** Depois de uma sessão com worktree fechar: diz se ficou (alterações por commitar) ou saiu. */
   async function sessionClosed(ref: WorktreeRef): Promise<void> {
+    const before = listed.find((x) => x.key === ref.key);
     await refresh();
     const w = listed.find((x) => x.key === ref.key);
-    if (w && !w.session && w.dirty.length) deps.notify(copy("wtKept", { key: ref.key, files: w.dirty.slice(0, 4).join(", ") + (w.dirty.length > 4 ? " …" : "") }));
-    else if (!w) deps.notify(copy("wtRemoved", { key: ref.key, branch: ref.branch ?? "?" }));
+    if (w && !w.session && w.dirty.length) deps.notify(copy("wtKept", { key: worktreeLabel(w), files: w.dirty.slice(0, 4).join(", ") + (w.dirty.length > 4 ? " …" : "") }));
+    else if (!w) deps.notify(copy("wtRemoved", { key: before ? worktreeLabel(before) : ref.key, branch: ref.branch ?? "?" }));
   }
 
-  /** Um ficheiro da worktree de `key`, só de leitura: como estava onde o ramo saiu, e como está. */
+  /** Como se lê a worktree de nome `key`. */
+  const labelOf = (key: string): string => worktreeLabel(listed.find((w) => w.key === key) ?? { key });
+
+  /** Um ficheiro da worktree de nome `key`, só de leitura: como estava onde o ramo saiu, e como está. */
   async function openFile(key: string, path: string): Promise<void> {
     const root = deps.root();
     if (!root) return;
+    const label = labelOf(key);
     try {
       const f = await deps.gateway.file(root, key, path);
-      deps.openReadOnly(f.abs, f.before ?? "", f.now ?? "", copy("wtReadOnly", { key, branch: f.branch ?? "?" }));
+      deps.openReadOnly(f.abs, f.before ?? "", f.now ?? "", copy("wtReadOnly", { key: label, branch: f.branch ?? "?" }));
     } catch (e: unknown) {
-      deps.notify(copy("wtNoFile", { key, path, error: msg(e) }));
+      deps.notify(copy("wtNoFile", { key: label, path, error: msg(e) }));
     }
   }
 
@@ -140,9 +145,9 @@ export function makeWorktrees(deps: WorktreesDeps) {
     try {
       const f = await deps.gateway.file(root, ref.key, path);
       const now = f.now ?? "";
-      deps.openReadOnly(f.abs, now, proposed(now), copy("wtProposal", { key: ref.key, branch: ref.branch ?? f.branch ?? "?" }));
+      deps.openReadOnly(f.abs, now, proposed(now), copy("wtProposal", { key: labelOf(ref.key), branch: ref.branch ?? f.branch ?? "?" }));
     } catch (e: unknown) {
-      deps.notify(copy("wtNoFile", { key: ref.key, path, error: msg(e) }));
+      deps.notify(copy("wtNoFile", { key: labelOf(ref.key), path, error: msg(e) }));
     }
   }
 
@@ -152,11 +157,12 @@ export function makeWorktrees(deps: WorktreesDeps) {
     const w = listed.find((x) => x.key === key);
     if (!root) return;
     const branch = w?.branch ?? "?";
-    const m = await deps.ask(copy("wtCommitAsk", { key, branch }), `${key}: `);
-    if (!m || !m.trim() || m.trim() === `${key}:`) return;
+    const [label, issue] = [labelOf(key), w?.issue ?? key];
+    const m = await deps.ask(copy("wtCommitAsk", { key: label, branch }), `${issue}: `);
+    if (!m || !m.trim() || m.trim() === `${issue}:`) return;
     try {
       const sha = await deps.guard(() => deps.gateway.commit(root, key, m.trim()));
-      deps.notify(copy("wtCommitted", { key, sha, branch }));
+      deps.notify(copy("wtCommitted", { key: label, sha, branch }));
     } catch (e: unknown) {
       deps.notify(msg(e));
     }
@@ -169,7 +175,7 @@ export function makeWorktrees(deps: WorktreesDeps) {
     const root = deps.root();
     const w = listed.find((x) => x.key === key && !x.session);
     if (!root || !w || !w.remove) return;
-    const req: WorktreeApproval = { title: copy("wtRemoveTitle", { key }), command: w.remove, scope: copy("wtRemoveScope", { path: w.path, branch: w.branch ?? "?" }) };
+    const req: WorktreeApproval = { title: copy("wtRemoveTitle", { key: worktreeLabel(w) }), command: w.remove, scope: copy("wtRemoveScope", { path: w.path, branch: w.branch ?? "?" }) };
     const d = await deps.approve(req);
     if (!d.approved) {
       await deps.audit(root, { feature: "codev", action: "worktree.remove", command: w.remove, scope: req.scope, approved: false, decidedAt: d.decidedAt }, ...(w.project ? [w.project] : [])).catch(() => undefined);
@@ -177,7 +183,7 @@ export function makeWorktrees(deps: WorktreesDeps) {
     }
     try {
       const r = await deps.gateway.remove(root, key, w.remove, d.decidedAt);
-      deps.notify(r.removed ? copy("wtRemoved", { key, branch: w.branch ?? "?" }) : copy("wtKept", { key, files: r.dirty.slice(0, 4).join(", ") }));
+      deps.notify(r.removed ? copy("wtRemoved", { key: worktreeLabel(w), branch: w.branch ?? "?" }) : copy("wtKept", { key: worktreeLabel(w), files: r.dirty.slice(0, 4).join(", ") }));
     } catch (e: unknown) {
       deps.notify(msg(e));
     }
@@ -197,7 +203,7 @@ export function makeWorktrees(deps: WorktreesDeps) {
     listed: (): ListedWorktree[] => listed,
     /** As que não têm sessão aberta (guardadas, ou deixadas por um crash). */
     kept: (): ListedWorktree[] => kept(listed),
-    /** A worktree de uma issue (a que a lista conhece). */
+    /** A worktree com este nome (a que a lista conhece). */
     of: (key: string): ListedWorktree | undefined => listed.find((w) => w.key === key),
     cleanable,
     /** Os ficheiros reservados por uma sessão. */

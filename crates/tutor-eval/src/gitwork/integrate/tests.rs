@@ -74,6 +74,7 @@ fn the_candidate_is_the_merge_of_both_tips_checked_out_in_a_temporary_worktree()
         "DX-1",
         &t,
         &[("tests".into(), "true".into())],
+        "",
     )
     .unwrap();
     assert!(
