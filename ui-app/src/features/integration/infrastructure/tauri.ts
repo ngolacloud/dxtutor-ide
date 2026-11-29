@@ -16,10 +16,10 @@ function must<T>(v: T | null, what: string): T {
 }
 
 export const reviewGateway: ReviewGateway = {
-  state: async (root, key) => must(parseState(await ipc.reviewState(root, key)), "codev_review_state"),
-  request: (root, key, command, decidedAt, reviewer) => ipc.reviewRequest(root, key, command, decidedAt, reviewer),
-  cancel: (root, key) => ipc.reviewCancel(root, key),
-  integrate: async (root, key, command, decidedAt) => must(parseIntegrated(await ipc.reviewIntegrate(root, key, command, decidedAt)), "codev_review_integrate"),
+  state: async (root, key, project) => must(parseState(await ipc.reviewState(root, key, project)), "codev_review_state"),
+  request: (root, key, command, decidedAt, reviewer, project) => ipc.reviewRequest(root, key, command, decidedAt, reviewer, project),
+  cancel: (root, key, project) => ipc.reviewCancel(root, key, project),
+  integrate: async (root, key, command, decidedAt, project) => must(parseIntegrated(await ipc.reviewIntegrate(root, key, command, decidedAt, project)), "codev_review_integrate"),
   onEvent: (f) =>
     ipc.onReviewEvent((p) => {
       const e = parseEvent(p);
@@ -36,18 +36,18 @@ const auditRow = (v: unknown): AuditRow | null => {
 
 /** Multi Co-Dev, fase 5: a autonomia delegada e os pull requests sobre `platform/tauri/codev-autonomy`. */
 export const autonomyGateway: AutonomyGateway = {
-  overview: async (root, key) => must(parseOverview(await auto.autonomyState(root, key)), "codev_autonomy_state"),
-  grant: async (root, g) => must(parseDelegation(await auto.autonomyGrant(root, g)), "codev_autonomy_grant"),
-  revoke: async (root, id) => must(parseDelegation(await auto.autonomyRevoke(root, id, null)), "codev_autonomy_revoke"),
+  overview: async (root, key, project) => must(parseOverview(await auto.autonomyState(root, key, project)), "codev_autonomy_state"),
+  grant: async (root, g, project) => must(parseDelegation(await auto.autonomyGrant(root, g, project)), "codev_autonomy_grant"),
+  revoke: async (root, id, project) => must(parseDelegation(await auto.autonomyRevoke(root, id, null, project)), "codev_autonomy_revoke"),
   pause: async (root, paused, reason) => {
     const r = (await auto.autonomyPause(root, paused, reason || null)) as { paused?: unknown } | null;
     if (!r || typeof r.paused !== "boolean") throw new Error("resposta inválida do backend (codev_autonomy_pause)");
     return { paused: r.paused, by: null, at: null, reason: null };
   },
-  prState: async (root, key) => must(parsePrState(await auto.prState(root, key)), "codev_pr_state"),
-  prOpen: async (root, key, command, decidedAt) => must(parseOpened(await auto.prOpen(root, key, command, decidedAt)), "codev_pr_open"),
-  auditRows: async (root, key) => {
-    const rows = await projectClient().audit(root, key);
+  prState: async (root, key, project) => must(parsePrState(await auto.prState(root, key, project)), "codev_pr_state"),
+  prOpen: async (root, key, command, decidedAt, project) => must(parseOpened(await auto.prOpen(root, key, command, decidedAt, project)), "codev_pr_open"),
+  auditRows: async (board, key) => {
+    const rows = await projectClient().audit(board, key);
     return Array.isArray(rows) ? rows.map(auditRow).filter((x): x is AuditRow => x !== null) : [];
   },
   onNotice: (f) =>

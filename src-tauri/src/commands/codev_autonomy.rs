@@ -4,7 +4,8 @@
 //! cada uso), a validade (no máximo 7 dias), o interruptor geral, o limite por hora, e a porta de
 //! integração da fase 4, que a autonomia nunca salta. Quem age é sempre o do backend (a identidade git
 //! da pasta), nunca um nome vindo da interface.
-//! - `codev-autonomy://event` `{root, event, integrated?, pr?}` — um passo da autonomia (feito ou
+//! `project`: o projecto do workspace `root` em que a issue está (H2; sem ele, o da raiz).
+//! - `codev-autonomy://event` `{root, project, event, integrated?, pr?}` — um passo da autonomia (feito ou
 //!   recusado), com as linhas do registo de auditoria que escreveu.
 
 use std::path::PathBuf;
@@ -14,6 +15,7 @@ use tutor_board::project::autonomy::{Delegation, Grant, Switch};
 
 use crate::codev_autonomy as au;
 use crate::codev_pr as pr;
+use crate::place::Place;
 
 fn db(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     crate::board::db_path(app)
@@ -75,11 +77,12 @@ pub async fn codev_autonomy_state(
     app: tauri::AppHandle,
     root: String,
     key: Option<String>,
+    project: Option<String>,
 ) -> Result<au::Overview, String> {
     let db = db(&app)?;
     blocking(move || {
         let key = key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty());
-        au::overview(&db, root.trim(), key.as_deref())
+        au::overview(&db, &Place::of(&root, project.as_deref())?, key.as_deref())
     })
     .await
 }
@@ -91,11 +94,12 @@ pub async fn codev_autonomy_grant(
     app: tauri::AppHandle,
     root: String,
     grant: Grant,
+    project: Option<String>,
 ) -> Result<Delegation, String> {
     let db = db(&app)?;
     blocking(move || {
-        let root = root.trim().to_string();
-        au::grant(&db, &root, &grant, &au::Identity::of(&root))
+        let at = Place::of(&root, project.as_deref())?;
+        au::grant(&db, &at, &grant, &au::Identity::of(&at.board))
     })
     .await
 }
@@ -107,16 +111,17 @@ pub async fn codev_autonomy_revoke(
     root: String,
     id: i64,
     reason: Option<String>,
+    project: Option<String>,
 ) -> Result<Delegation, String> {
     let db = db(&app)?;
     blocking(move || {
-        let root = root.trim().to_string();
+        let at = Place::of(&root, project.as_deref())?;
         au::revoke(
             &db,
-            &root,
+            &at,
             id,
             reason.as_deref().unwrap_or(""),
-            &au::Identity::of(&root),
+            &au::Identity::of(&at.board),
         )
     })
     .await
@@ -153,9 +158,14 @@ pub async fn codev_pr_state(
     app: tauri::AppHandle,
     root: String,
     key: String,
+    project: Option<String>,
 ) -> Result<pr::PrState, String> {
     let db = db(&app)?;
-    blocking(move || pr::state(&db, root.trim(), key.trim(), &gh_program())).await
+    blocking(move || {
+        let at = Place::of(&root, project.as_deref())?;
+        pr::state(&db, &at, key.trim(), &gh_program())
+    })
+    .await
 }
 
 /// «Open a pull request»: com o texto aprovado (tal como `codev_pr_state` o deu) pergunta outra vez a
@@ -169,12 +179,14 @@ pub async fn codev_pr_open(
     key: String,
     command: String,
     decided_at: Option<i64>,
+    project: Option<String>,
 ) -> Result<pr::Opened, String> {
     let db = db(&app)?;
     blocking(move || {
+        let at = Place::of(&root, project.as_deref())?;
         pr::open_as(
             &db,
-            root.trim(),
+            &at,
             key.trim(),
             &command,
             crate::codev_review::By::human(decided_at),

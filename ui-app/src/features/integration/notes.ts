@@ -35,7 +35,10 @@ export const INTEGRATION_NOTES: FeatureNotes = {
         "Cada condição vem como um código (por exemplo `stale_head`: o ramo da issue andou desde a revisão) que o painel diz por palavras; um código que o painel não conhece nunca aparece como «ok».",
         "O comando de cada botão (pedir a revisão, integrar) vem do backend: o painel mostra-o no diálogo de aprovação tal como vai correr.",
       ],
-      tips: ["Alterações por commitar na worktree do Co-Dev não entram em nenhuma revisão: o painel avisa. Faz «Commit» na faixa antes de pedir a revisão."],
+      tips: [
+        "Alterações por commitar na worktree do Co-Dev não entram em nenhuma revisão: o painel avisa. Faz «Commit» na faixa antes de pedir a revisão.",
+        "Num workspace com vários projectos, o título diz o projecto da issue («DX-2 (apps/web)»): a mesma chave noutro projecto é outra issue. As verificações obrigatórias são as do projecto e correm na pasta dele; o merge é no repositório do workspace.",
+      ],
       covers: ["codev:codevs-integrate", "pj-integration", "integration:close", "integration:refresh"],
     },
     {

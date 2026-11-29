@@ -125,19 +125,12 @@ pub async fn codev_worktree_commit(
     message: String,
 ) -> Result<String, String> {
     let (db, base) = (db(&app)?, base(&app)?);
-    let (r, k) = (root.trim().to_string(), key.trim().to_string());
-    let (sha, own) = blocking(move || {
-        let sha = uc::commit(&db, &base, root.trim(), key.trim(), &message)?;
-        Ok((
-            sha,
-            uc::of_the_workspace(&db, &base, root.trim(), key.trim()),
-        ))
-    })
-    .await?;
-    // Multi Co-Dev, phase 5: the autonomy that stopped only for uncommitted work asks again (once). Only for
-    // an issue of the workspace's own Project: the same key in a project of it is another issue
-    if own {
-        crate::codev_autonomy::committed(&r, &k);
+    let r = root.trim().to_string();
+    let (sha, board, issue) =
+        blocking(move || uc::commit(&db, &base, root.trim(), key.trim(), &message)).await?;
+    // Multi Co-Dev, phase 5: the autonomy that stopped only for uncommitted work asks again (once)
+    if let Ok(at) = crate::place::Place::within(&r, &board) {
+        crate::codev_autonomy::committed(&at, &issue);
     }
     Ok(sha)
 }

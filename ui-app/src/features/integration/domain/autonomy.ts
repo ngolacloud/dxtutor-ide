@@ -110,6 +110,8 @@ export interface Opened {
 
 export interface AutonomyNotice {
   root: string;
+  /** o projecto do workspace em que a issue está (vazio: a raiz) */
+  project: string;
   event: AutonomyEvent;
   /** a sessão Co-Dev da issue integrada, que a interface fecha (fase 3) */
   session: string | null;
@@ -239,7 +241,7 @@ export function parseNotice(v: unknown): AutonomyNotice | null {
   const e = parseEvent(o?.event);
   if (!o || !e) return null;
   const i = obj(o.integrated);
-  return { root: str(o.root), event: e, session: strOr(i?.session), integrated: !!i && !!str(i.commit) };
+  return { root: str(o.root), project: str(o.project), event: e, session: strOr(i?.session), integrated: !!i && !!str(i.commit) };
 }
 
 /* ───── o que o painel mostra ───── */

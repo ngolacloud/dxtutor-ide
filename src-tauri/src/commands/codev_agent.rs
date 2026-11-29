@@ -48,9 +48,11 @@ pub async fn codev_agent_start(
         }
         (true, Some(key)) => {
             let base = super::codev_worktree::base(&app)?;
-            let (r, k) = (root.clone(), key.to_string());
+            let at = crate::place::Place::of(&root, project.as_deref())?;
+            let (db, k) = (crate::board::db_path(&app)?, key.to_string());
             let found = tauri::async_runtime::spawn_blocking(move || {
-                tutor_eval::gitwork::codev::find(std::path::Path::new(r.trim()), &base, &k)
+                let name = crate::codev_worktree::worktree_name(&db, &base, &at, &k);
+                tutor_eval::gitwork::codev::find(at.dir(), &base, &name)
             })
             .await
             .map_err(|e| format!("worktree task failed: {e}"))??;

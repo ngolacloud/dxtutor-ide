@@ -1684,14 +1684,32 @@ pastas de build saltam), ou o que o `.dxtutor/workspace.json` diz (`projects: [{
   (`Session.project_root`); a base do Project e o registo de auditoria são os do projecto (`Session.board_root`,
   `codev_agent::board_root`). O prompt da issue, o plano da sprint, a verificação de âmbito e as worktrees recebem as duas;
   a issue diz o seu projecto (`IssueRun.project`) e a mesma chave noutro projecto é outra issue (o ramo de uma nunca serve
-  a outra). O painel «Rever e integrar», a autonomia e os pull requests só servem, por agora, as issues da
-  raiz do workspace: uma de um projecto não dispara a revisão delegada e não
-  mostra «Rever e integrar» (a faixa, a secção do Project). A worktree é de quem o registo diz que a criou (`board_of`).
+  a outra). O painel «Rever e integrar», a autonomia e os pull requests recebem as duas no `Place {root, board}`
+  (`src-tauri/src/place.rs`; os comandos levam `project`, a pasta relativa, e os eventos também): git, regras do
+  arquitecto, secret scan e a evidência do revisor são do repositório inteiro; Project, auditoria, delegações e PR são do
+  projecto; as verificações obrigatórias correm na pasta do projecto dentro da worktree do candidato, e a ref e a
+  worktree do candidato e a worktree do Co-Dev (fase 3) chamam-se `Place::git_name` (a chave, com um hash do projecto
+  quando não é o do topo do repositório; uma worktree antiga só com a chave continua a ser do seu projecto —
+  `codev_worktree::worktree_name`; dois ramos derivados iguais distinguem-se pela pasta). Delegar, aprovar funcionalmente,
+  Ready e Done pedem o sim de cada `team.json` que defina pessoas (`roles::each_team`/`require_on_issue`: o do projecto
+  nunca afrouxa o do workspace; o `project_apply` recebe a pasta aberta em `workspace`). **A issue é a mesma seja qual for
+  a pasta aberta** (o workspace ou o projecto sozinho): o nome, o candidato (`Place::git_dir`, o topo do repositório), as
+  equipas, as regras do arquitecto (as de CADA pasta, do topo até ao projecto — `place::governing`), a máscara dos `.env` e as
+  reservas de ficheiros (`codev_agent::claim_scope`) vêm do repositório, nunca da pasta aberta. As regras e
+  ADRs do projecto são protegidas como as do workspace (`roles::approvers_in`, a sandbox), e os `.env` dessas pastas entram
+  no filtro de segredos (`Place::learn`). Quem guarda uma worktree (sessão aberta em qualquer pasta dela, trabalho por
+  commitar em qualquer sítio dela) também não depende da pasta aberta. Fora de um repositório git manda a pasta aberta; um
+  repositório dentro de outro (submódulo, mesmo declarado no `.dxtutor/workspace.json`) aberto sozinho é OUTRO repositório:
+  nome, candidato, equipas, regras e reservas são os dele. Uma pasta só conta como repositório se o git a aceitar
+  (`place::is_repo`). Na UI a issue é uma referência
+  (`integration/domain/issue-ref.ts`: `DX-1` ou `DX-1@apps/web`, lida como «DX-1 (apps/web)»);
+  na faixa, `key` é o nome da worktree e `issue` a chave.
   O registo exportado e as evidências da raiz juntam os dos projectos do workspace (`board::workspace_roots`:
   nunca os de outro repositório que esteja dentro, salvo declarado) e cada linha diz o seu (`AuditEntry.project`); o Source Control junta
   da mesma forma os change sets (`DX-1 (apps/web)`).
 - Testes: `cargo test -p tutor-agent workspace::`, `cargo test -p dxtutor-ide a_session_in_a_project`,
-  `tests/workspace-projects.test.ts` (inclui o adaptador do Co-Dev a mandar `backlog` e `project` ao backend).
+  `tests/workspace-projects.test.ts` (inclui o adaptador do Co-Dev a mandar `backlog` e `project` ao backend),
+  `cargo test -p dxtutor-ide place:: codev_review codev_autonomy roles::` e `tests/integration.ipc.test.ts`.
 
 ## Ler a web (H5a, `tutor_agent::tools::web`, conjunto 15)
 

@@ -8,7 +8,8 @@ export interface ProjectGateway {
   /** Desktop with the store available. */
   available(): boolean;
   load(root: string): Promise<unknown>;
-  apply(root: string, op: Record<string, unknown>): Promise<unknown>;
+  /** `workspace` (H2): the open folder, when the Project is the one of a project inside it. */
+  apply(root: string, op: Record<string, unknown>, workspace?: string): Promise<unknown>;
   issue(root: string, key: string): Promise<unknown>;
   reports(root: string): Promise<unknown>;
   /** The exact prompt the issue goes to Co-Dev with (RF-B03): `{text, lang, source, version, tokens}`. */

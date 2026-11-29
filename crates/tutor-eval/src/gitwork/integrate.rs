@@ -126,16 +126,21 @@ fn project_dir(root: &Path, top: &Path) -> PathBuf {
 
 /// What a review request runs, for the approval dialog and the audit log. The same tips, folder
 /// and checks give the same text (the request runs only if it is still the approved one).
-/// `checks`: `(name, command)`, in order.
+/// `checks`: `(name, command)`, in order; they run in the folder `sub` of the project folder (`""`:
+/// the project folder itself).
 pub fn request_command(
     root: &Path,
     base: &Path,
     key: &str,
     t: &Tips,
     checks: &[(String, String)],
+    sub: &str,
 ) -> Result<String, String> {
     let top = location(root, base, key)?;
-    let dir = project_dir(root, &top);
+    let dir = match sub {
+        "" => project_dir(root, &top),
+        sub => project_dir(root, &top).join(sub),
+    };
     let r = q(&root.display().to_string());
     let mut lines = vec![
         format!(
@@ -308,6 +313,20 @@ pub fn discard(root: &Path, base: &Path, key: &str) -> Result<(), String> {
     }
     git(root, &["worktree", "prune"])?;
     Ok(())
+}
+
+/// The candidate kept for `key` by its ref (`None`: there is none).
+pub fn kept(root: &Path, key: &str) -> Option<String> {
+    let key = check_key(key).ok()?;
+    trimmed(
+        root,
+        &[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("{REVIEW_NS}{key}"),
+        ],
+    )
 }
 
 /// Is `commit` still the candidate recorded: that tree, with exactly the parents `base`, `head`?

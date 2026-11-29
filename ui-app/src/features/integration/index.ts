@@ -1,6 +1,6 @@
 /* ═════════ feature `integration` — raiz de composição (Multi Co-Dev, fase 4) ═════════
    O painel «Rever e integrar» de uma issue, só na app desktop: a faixa «Co-Devs» e o painel da issue no Project
-   abrem-no por `services.integration.open(key)` (no acto: esta feature avalia depois delas). O caso de uso recebe o
+   abrem-no por `services.integration.open(key, project?)` (no acto: esta feature avalia depois delas). O caso de uso recebe o
    backend (`infrastructure/tauri.ts`), o diálogo de aprovação partilhado, o registo de auditoria das recusas, o
    secret scan que pede um motivo (`services.protect.guard`), o Co-Dev (`services.codevReview`: o provedor e o
    modelo do revisor, fechar a sessão da issue) e o Project (gravar as verificações obrigatórias, reler). As regras
@@ -12,9 +12,11 @@ import { registerActions } from "../../app/actions";
 import { requestApproval } from "../../app/approval";
 import { currentLocale, translator } from "../../app/i18n";
 import { services } from "../../app/services";
+import { workspaceProjects } from "../../app/workspace-projects";
 import { auditClient } from "../../platform/tauri/audit";
 import { isDesktop } from "../../platform/tauri/core";
 import { projectClient } from "../../platform/tauri/project";
+import { boardOf, issueRef, refLabel } from "./domain/issue-ref";
 import { makeReviewService } from "./application/review-service";
 import { makeAutonomyService } from "./application/autonomy-service";
 import { INTEGRATION_MESSAGES, type IntegrationKey } from "./application/messages";
@@ -34,11 +36,12 @@ export const reviews = makeReviewService({
   audit: (root, entry) => auditClient().record(root, entry),
   guard: (f) => (services.protect ? services.protect.guard(f) : f()),
   reviewer: () => ({ ...(services.codevReview?.reviewer() ?? {}), language: currentLocale() }),
-  detectedTest: () => B.detectedTest(),
-  setChecks: async (checks) => {
+  // the test command of the issue's project: the folder's, or the one the workspace found in it (H2)
+  detectedTest: (project) => (project ? (workspaceProjects.list().find((p) => p.path === project)?.test ?? null) : B.detectedTest()),
+  setChecks: async (checks, project) => {
     const root = B.root();
     if (!root) throw new Error("no folder");
-    await projectClient().apply(root, { op: "settings", checks });
+    await projectClient().apply(boardOf(root, project), { op: "settings", checks }, root);
     services.project?.refresh();
   },
   closeSession: (session) => services.codevReview?.closeSession(session) ?? false,
@@ -75,7 +78,9 @@ function paint(): void {
     audit: (id) => autonomy.audit(id),
     eventText: (code) => autonomy.eventText(code),
   });
-  showPanel(renderPanel(t, { key, state: reviews.state(key), error: reviews.error(key), stage: reviews.stage(key), busy: reviews.busy(key), detected: reviews.detected(), extra }));
+  showPanel(
+    renderPanel(t, { key, label: refLabel(key), state: reviews.state(key), error: reviews.error(key), stage: reviews.stage(key), busy: reviews.busy(key), detected: reviews.detected(key), extra }),
+  );
 }
 reviews.onChange(paint);
 autonomy.onChange(paint);
@@ -127,10 +132,11 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && reviews.opened() && !document.getElementById("approval")) reviews.close();
 });
 
-/** Abre o painel de revisão e integração da issue. */
-export function openIntegration(key: string): void {
-  void reviews.open(key);
-  void autonomy.refresh(key);
+/** Abre o painel de revisão e integração da issue (`project`: o projecto do workspace em que está; H2). */
+export function openIntegration(key: string, project?: string): void {
+  const ref = issueRef(key, project);
+  void reviews.open(ref);
+  void autonomy.refresh(ref);
 }
 
 if (isDesktop()) {
