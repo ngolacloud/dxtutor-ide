@@ -14,8 +14,8 @@ pub mod check;
 use std::path::Path;
 
 use tutor_core::grade::{
-    codes, Complexity, Correctness, GradeError, GradeReport, GradeRequest, Outcome, Submission,
-    GRADE_PROTOCOL,
+    codes, Complexity, Correctness, GradeError, GradeReport, GradeRequest, Outcome, Ran,
+    Submission, GRADE_PROTOCOL,
 };
 use tutor_core::{Course, Level};
 
@@ -84,6 +84,9 @@ pub fn grade(courses: &[Course], req: &GradeRequest) -> GradeReport {
             format!("no step `{}`{within} in this course folder", req.step),
         ));
     };
+    if let Submission::Run { code } = &req.submission {
+        return run(course, step, code);
+    }
     let Some(phase) = course.phase(step, Level::Basico) else {
         return fail(GradeError::new(
             codes::NOT_A_CHALLENGE,
@@ -115,6 +118,7 @@ pub fn grade(courses: &[Course], req: &GradeRequest) -> GradeReport {
             }
             tutor_eval::assess_project(&phase, files)
         }
+        Submission::Run { .. } => unreachable!("answered above"),
     };
     let a = match assessed {
         Ok(a) => a,
@@ -135,7 +139,53 @@ pub fn grade(courses: &[Course], req: &GradeRequest) -> GradeReport {
             raw: a.correctness.raw,
         }),
         complexity: a.complexity.as_ref().map(complexity),
+        run: None,
         expected: a.expected.map(|c| c.big_o().to_string()),
+        error: None,
+        grader: GRADER.to_string(),
+    }
+}
+
+/// Corre um programa de uma lição, como um drill do passo.
+fn run(course: &Course, step: &tutor_core::Step, code: &str) -> GradeReport {
+    let fail = |e| GradeReport::failure(step.id.clone(), e, GRADER);
+    if !tutor_eval::language_supported(&course.language) {
+        return fail(GradeError::new(
+            codes::LANGUAGE_UNSUPPORTED,
+            format!("{GRADER} cannot run {} yet", course.language),
+        ));
+    }
+    let out = match tutor_eval::run_course_program(
+        &course.language,
+        code,
+        &step.dependencies,
+        &course.support_files,
+        &step.build,
+    ) {
+        Ok(o) => o,
+        Err(e) => return fail(classify(&e)),
+    };
+    GradeReport {
+        protocol: GRADE_PROTOCOL,
+        step: step.id.clone(),
+        course: Some(course.id.clone()),
+        outcome: if out.ok {
+            Outcome::Passed
+        } else {
+            Outcome::Failed
+        },
+        correctness: Some(Correctness {
+            passed: out.ok,
+            summary: String::new(),
+            raw: String::new(),
+        }),
+        complexity: None,
+        run: Some(Ran {
+            ok: out.ok,
+            stdout: out.stdout,
+            stderr: out.stderr,
+        }),
+        expected: None,
         error: None,
         grader: GRADER.to_string(),
     }

@@ -62,7 +62,8 @@ describe("leitura: apresentação do curso e conceitos do tópico", () => {
     for (const lang of ["rust", "go"]) {
       LM.LTS.lang = lang;
       expect(LM.course().overview.length, `${lang}.overview`).toBeGreaterThan(500);
-      for (const u of LM.course().units) expect(u.concepts.length, `${lang}:${u.id}`).toBeGreaterThan(1000);
+      // a lesson carries the unit's text itself
+      for (const u of LM.course().units.filter((x: any) => !x.steps[0].blocks)) expect(u.concepts.length, `${lang}:${u.id}`).toBeGreaterThan(1000);
     }
   });
 

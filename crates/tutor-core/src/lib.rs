@@ -7,6 +7,7 @@ pub mod course;
 pub mod curriculum;
 pub mod glossary;
 pub mod grade;
+pub mod lesson;
 pub mod livecheck;
 pub mod model;
 pub mod odootest;

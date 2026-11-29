@@ -179,3 +179,80 @@ fn checking_a_course_proves_every_step_line_by_line() {
     let (code, _) = run(&["--only", "u1"], "");
     assert_eq!(code, 2, "--only goes with --check");
 }
+
+/// Um programa de uma lição corre (não se avalia): o que escreveu, ou o erro que deu; e a prova do curso apanha uma
+/// lição que diz o que o programa não faz.
+#[test]
+fn a_lesson_program_runs_and_a_wrong_lesson_fails_the_check() {
+    if Command::new("python3").arg("--version").output().is_err() {
+        eprintln!("skipped: python3 is not installed");
+        return;
+    }
+    let repo = course_dir("python");
+    let course = tutor_plugins::load_dir(&repo).unwrap().1.remove(0);
+    let step = &course.units[0].steps[0];
+    let ask = |dir: &Path, code: &str| {
+        let req = serde_json::to_string(&GradeRequest::new(
+            step.id.clone(),
+            Some("python".into()),
+            Submission::Run { code: code.into() },
+        ))
+        .unwrap();
+        GradeReport::parse(&run(&["--course-dir", dir.to_str().unwrap()], &req).1).unwrap()
+    };
+    let r = ask(&repo, "print('ola')");
+    let ran = r.run.expect("it ran");
+    assert_eq!(
+        (r.outcome, ran.ok, ran.stdout.trim()),
+        (Outcome::Passed, true, "ola")
+    );
+    let r = ask(&repo, "print(x)");
+    let ran = r.run.expect("it ran");
+    assert_eq!((r.outcome, ran.ok), (Outcome::Failed, false));
+    assert!(ran.stderr.contains("NameError"), "{ran:?}");
+
+    let lesson = |output: &str, error: &str| {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(tmp.path().join("courses")).unwrap();
+        for f in ["dxtutor-plugin.json", "courses/python.toml"] {
+            let text = std::fs::read_to_string(repo.join(f)).unwrap();
+            // The blocks go at the end of the first step: just before the second.
+            let at = text
+                .match_indices("\n[[unit.step]]")
+                .nth(1)
+                .map_or(text.len(), |(i, _)| i);
+            let blocks = format!(
+                "\n[[unit.step.lesson]]\nkind = \"run\"\nid = \"r\"\ncode = \"print(2)\"\noutput = \"{output}\"\n\
+                 [[unit.step.lesson]]\nkind = \"fail\"\nid = \"f\"\ncode = \"print(x)\"\nerror = \"{error}\"\n\
+                 note = \"x\"\nfixed = \"print(1)\"\n"
+            );
+            let text = format!("{}{blocks}{}", &text[..at], &text[at..]);
+            let text = if f.ends_with(".json") {
+                std::fs::read_to_string(repo.join(f)).unwrap()
+            } else {
+                text
+            };
+            std::fs::write(tmp.path().join(f), text).unwrap();
+        }
+        let only = course.units[0].id.clone();
+        run(
+            &[
+                "--course-dir",
+                tmp.path().to_str().unwrap(),
+                "--check",
+                "--only",
+                &only,
+            ],
+            "",
+        )
+    };
+    let (code, out) = lesson("2", "NameError");
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("(2 programs)"), "{out}");
+    let (code, out) = lesson("3", "NameError");
+    assert_eq!(code, 1);
+    assert!(out.contains("block `r`"), "{out}");
+    let (code, out) = lesson("2", "TypeError");
+    assert_eq!(code, 1);
+    assert!(out.contains("block `f`: no `TypeError`"), "{out}");
+}

@@ -48,6 +48,9 @@ pub enum Submission {
     Code { code: String },
     /// Os ficheiros editáveis de um passo de projecto (caminho relativo → conteúdo).
     Files { files: BTreeMap<String, String> },
+    /// Um programa de uma lição, para CORRER (não para avaliar), com as dependências do passo. Um avaliador anterior
+    /// ao 0.9.0 não o conhece e responde [`codes::BAD_REQUEST`].
+    Run { code: String },
 }
 
 /// O pedido da IDE ao avaliador.
@@ -108,6 +111,14 @@ pub struct Correctness {
     pub raw: String,
 }
 
+/// O que um programa de uma lição fez ([`Submission::Run`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ran {
+    pub ok: bool,
+    pub stdout: String,
+    pub stderr: String,
+}
+
 /// A complexidade medida (só quando o passo tem sonda e os testes passaram).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -158,6 +169,9 @@ pub struct GradeReport {
     pub correctness: Option<Correctness>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub complexity: Option<Complexity>,
+    /// O programa que correu ([`Submission::Run`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<Ran>,
     /// A classe esperada (`O(n)`), do gabarito.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expected: Option<String>,
@@ -177,6 +191,7 @@ impl GradeReport {
             outcome: Outcome::Error,
             correctness: None,
             complexity: None,
+            run: None,
             expected: None,
             error: Some(error),
             grader: grader.into(),
@@ -357,6 +372,7 @@ mod tests {
                 raw: String::new(),
             }),
             complexity: None,
+            run: None,
             expected: None,
             error: None,
             grader: "dxtutor-grade test".into(),

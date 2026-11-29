@@ -5,6 +5,7 @@
    webview — a avaliação é do backend. */
 
 import { invoke } from "./core";
+import type { BlockIn, StepPt, Task, TextIn, UnitPt } from "../../features/learn/domain/lesson";
 
 export interface PluginLanguage {
   id: string;
@@ -107,6 +108,12 @@ export interface StepDto {
   /** Passo de projecto (vários ficheiros): os iniciais, o principal e os só de leitura. Os testes
    *  ocultos e a solução nunca vêm. Ausente nos outros passos. */
   project?: StepProjectDto;
+  /** A lição interactiva, nas duas línguas da IDE, e o resto do que só um passo com ela traz. Ausentes nos outros. */
+  lesson?: BlockIn[];
+  pt?: StepPt;
+  task?: Task;
+  hints?: TextIn[];
+  forbid?: string[];
 }
 
 export interface StepProjectDto {
@@ -125,6 +132,7 @@ export interface UnitDto {
   concepts: string;
   difficulty: number;
   level: string;
+  pt?: UnitPt;
   steps: StepDto[];
 }
 
@@ -147,7 +155,7 @@ export interface CourseDto {
 export interface StepAssessment {
   correctness: { passed: boolean; summary: string; raw: string };
   /** `files`: a solução de um passo de projecto (só depois de passar). */
-  gabarito: { solution: string; time: string; space: string; justification: string; files?: Record<string, string> } | null;
+  gabarito: { solution: string; time: string; space: string; justification: string; justification_pt?: string; files?: Record<string, string> } | null;
 }
 
 export const pluginList = (): Promise<InstalledPlugin[]> => invoke<InstalledPlugin[]>("plugin_list");
@@ -160,6 +168,10 @@ export const getCourse = (language: string, subject?: string): Promise<CourseDto
 /** `files`: os ficheiros editáveis de um passo de projecto (caminho → conteúdo). */
 export const submitStep = (stepId: string, code: string, language: string, files?: Record<string, string>): Promise<StepAssessment> =>
   invoke<StepAssessment>("submit_step", files ? { stepId, code, language, files } : { stepId, code, language });
+
+/** Corre um programa de uma lição: no contentor do curso quando o tem, senão como um drill. */
+export const learnRun = (stepId: string, code: string, language: string): Promise<{ ok: boolean; stdout: string; stderr: string }> =>
+  invoke("learn_run", { stepId, code, language });
 
 /** Um pacote que a preparação de um curso descarrega: nome, versão (ou requisito/ref git) e origem. */
 export interface CoursePackageDto {

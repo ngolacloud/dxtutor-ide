@@ -161,8 +161,8 @@ fn usage_errors_exit_2() {
     assert!(String::from_utf8_lossy(&out.stderr).contains("--mode"));
 }
 
-/// H6b: `agent review` reads the branch's changes, cannot change anything (a write the model tries is refused by the
-/// plan mode), and `--post` comments the answer on the PR through `gh` (a fake one here, that keeps what it got).
+/// H6b: `agent review` reads the branch's changes, cannot change anything (the reviewer has no `write`), says what it
+/// spent, and `--post` comments the answer on the PR through `gh` (a fake one here, that keeps what it got).
 #[cfg(unix)]
 #[test]
 fn a_review_reads_only_and_is_posted_on_the_pr() {
@@ -245,7 +245,7 @@ fn a_review_reads_only_and_is_posted_on_the_pr() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert!(stdout.contains("## Verdict") && stdout.contains("Co-Dev review"));
-    // nothing changed: the write the model tried was refused by the plan mode
+    // nothing changed: the reviewer has no write tool
     assert_eq!(
         std::fs::read_to_string(p.join("a.rs")).unwrap(),
         "fn a() { unsafe_thing() }\n"
@@ -262,6 +262,57 @@ fn a_review_reads_only_and_is_posted_on_the_pr() {
         "{posted}"
     );
     assert!(posted.contains("request changes") && posted.contains("Co-Dev review"));
+    assert!(
+        posted.contains("2 requests") && posted.contains("no price for this model"),
+        "{posted}"
+    );
+    // the reviewer's tools, and nothing else
+    let names: Vec<_> = seen[0]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["function"]["name"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(names.len(), 3, "{names:?}");
+}
+
+/// `--max-requests` stops a run before it is done: the outcome says why and the exit code is 3.
+#[test]
+fn a_run_stops_at_its_request_limit() {
+    let call = serde_json::json!({"role": "assistant", "content": "", "tool_calls": [
+        {"function": {"name": "glob", "arguments": {"pattern": "*"}}}
+    ]});
+    let (port, seen) = fake_ollama(vec![call; 10]);
+    let home = tempfile::tempdir().unwrap();
+    let proj = tempfile::tempdir().unwrap();
+    let out = Command::new(bin_path())
+        .args([
+            "agent",
+            "-p",
+            "look around",
+            "--provider",
+            "ollama",
+            "--model",
+            "fake",
+        ])
+        .args(["--max-requests", "2", "--output", "json"])
+        .current_dir(proj.path())
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+        .env("HOME", home.path())
+        .env("DXTUTOR_CONFIG_DIR", home.path().join("cfg"))
+        .env("DXTUTOR_DATA_DIR", home.path().join("data"))
+        .env("OLLAMA_HOST", format!("http://127.0.0.1:{port}"))
+        .env("DXTUTOR_KEYCHAIN_SERVICE", "dxtutor-headless-test")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(3));
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        (v["outcome"].as_str(), v["requests"].as_u64()),
+        (Some("request_limit"), Some(2))
+    );
+    assert_eq!(seen.lock().unwrap().len(), 2);
 }
 
 /// H6c: a scheduled agent — `add` writes the person's schedule and a systemd user timer (a fake `systemctl` here,

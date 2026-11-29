@@ -48,6 +48,9 @@ pub struct AgentConfig {
     pub effort: Effort,
     pub thinking: ThinkingDisplay,
     pub max_tokens: u32,
+    /// `max_tokens` of the retry of an answer cut in the middle of a call ([`MAX_TOKENS_CEILING`]); a run with a
+    /// cost limit lowers it.
+    pub max_tokens_ceiling: u32,
     pub fallbacks: bool,
     /// Pedidos ao modelo por turno do utilizador (decisão do plano: 60).
     pub max_iterations: u32,
@@ -69,6 +72,7 @@ impl AgentConfig {
             effort: base.effort,
             thinking: base.thinking,
             max_tokens: base.max_tokens,
+            max_tokens_ceiling: MAX_TOKENS_CEILING,
             fallbacks: base.fallbacks,
             max_iterations: 60,
             compaction: base.compaction,
@@ -778,10 +782,10 @@ impl Agent {
                 }
                 StopReason::MaxTokens if has_tools => {
                     drop_hunks(&mut tracker, "the response was cut short", events);
-                    if max_tokens >= MAX_TOKENS_CEILING {
+                    if max_tokens >= self.cfg.max_tokens_ceiling {
                         return Err(AgentError::MaxTokensExhausted);
                     }
-                    max_tokens = MAX_TOKENS_CEILING; // repete com mais espaço, sem anexar
+                    max_tokens = self.cfg.max_tokens_ceiling; // repete com mais espaço, sem anexar
                     continue;
                 }
                 StopReason::MaxTokens => {
