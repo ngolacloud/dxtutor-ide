@@ -1,0 +1,19 @@
+# Every image is pinned by digest: dxtutor refuses the course otherwise.
+FROM ghcr.io/ngolacloud/dxtutor-grade:0.8.0@sha256:1616486354f7b78427cd341598162f99a14c0071e312f2195d73ffb65aa5411c AS grader
+
+FROM docker.io/library/rust:1-bookworm@sha256:75d26c23c24cc6ea1cdabf0714a6bff8fd7bf3248716043fd7ae86dac7f41b94
+# The course's crates (versions and checksums from Cargo.lock), compiled once: grading is offline and
+# starts from them. The second build is the set without the connection pool, which most steps use.
+COPY seed /opt/dxtutor/cargo
+RUN cd /opt/dxtutor/cargo \
+ && cargo test --locked --no-run \
+ && cargo build --locked \
+ && cp Cargo.lock Cargo.lock.pinned \
+ && sed -i '/^r2d2/d' Cargo.toml \
+ && cargo test --offline --no-run \
+ && cargo build --offline \
+ && mv Cargo.lock.pinned Cargo.lock \
+ && rm -rf target/debug/incremental
+ENV DXTUTOR_CARGO_SEED=/opt/dxtutor/cargo
+COPY --from=grader /dxtutor-grade /usr/local/bin/dxtutor-grade
+USER 1000:1000

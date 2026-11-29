@@ -1,0 +1,5 @@
+{
+  // The course's environment: dxtutor builds this image in "Prepare course" and grades your answers in it.
+  "name": "dxtutor course: Go",
+  "build": { "dockerfile": "Containerfile" }
+}

@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "go",
   "name": "Go",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Go: From Zero to Backend — from your first line of code to interfaces, errors, databases, concurrency and data structures.",
   "authors": ["dxtutor"],
   "license": "MIT OR Apache-2.0",

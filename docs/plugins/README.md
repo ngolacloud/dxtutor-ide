@@ -627,7 +627,12 @@ tools instead). The image needs `dxtutor-grade` 0.8.0 or later to be tested. For
 - every **project step** is graded the same way with file sets: the `project.solution` files
   must pass and the `project.starter` files must fail.
 
-It needs the language toolchain on your machine (for example `python3`, `go`, `cargo`), and it
+A Rust or Go course with dependencies compiles them once, in its image, because a grading is offline and
+has a small `/tmp`. The image then says where they are: `DXTUTOR_CARGO_SEED` is a folder with `Cargo.lock`
+and `target/`, and `DXTUTOR_GO_SEED` is a `GOCACHE` (`dxtutor-grade` 0.8.1 or later). `courses/rust` and
+`courses/go` show how.
+
+Without a `.devcontainer/`, it needs the language toolchain on your machine (for example `python3`, `go`, `cargo`), and it
 prints the version it graded with (`graded as typescript with v22.18.0`). Run it before every
 release.
 
