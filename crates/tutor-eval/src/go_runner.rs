@@ -396,6 +396,10 @@ fn run_go_host(dir: &Path, script: &str, timeout: Duration) -> Result<RunOutput>
     let mut cmd = Command::new("sh");
     cmd.arg("-c").arg(script).current_dir(dir);
     configure_go_env(&mut cmd, dir);
+    // O que a imagem do curso já compilou (a biblioteca padrão e as dependências).
+    if let Some(seed) = crate::seed::dir(crate::seed::GO_SEED_ENV) {
+        crate::seed::link_tree(&seed, &dir.join(".gocache"))?;
+    }
 
     let outcome = run_guarded(cmd, dir, "go", timeout, None).context("correr a toolchain Go")?;
     if outcome.timed_out {
@@ -451,11 +455,11 @@ pub(crate) fn configure_go_env(cmd: &mut Command, home: &Path) {
     cmd.env("GOPATH", home.join(".gopath"));
     cmd.env("GOTMPDIR", home.as_os_str());
     // Deixa o `go` usar o proxy por omissão (há rede no host) ou a cache já populada.
-    if let Some(v) = std::env::var_os("GOPROXY") {
-        cmd.env("GOPROXY", v);
-    }
-    if let Some(v) = std::env::var_os("GOFLAGS") {
-        cmd.env("GOFLAGS", v);
+    // Na imagem de um curso, os módulos vêm em `GOMODCACHE` e a rede está desligada (`GOPROXY=off`, `GOSUMDB=off`).
+    for key in ["GOPROXY", "GOFLAGS", "GOMODCACHE", "GOSUMDB"] {
+        if let Some(v) = std::env::var_os(key) {
+            cmd.env(key, v);
+        }
     }
 }
 

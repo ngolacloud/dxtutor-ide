@@ -1068,16 +1068,34 @@ impl CargoEnv {
     }
 
     /// Copia o `Cargo.lock` preparado para a pasta da avaliação (as versões são as que se
-    /// compilaram na preparação), salvo se a árvore do aluno já trouxer um.
+    /// compilaram na preparação), salvo se a árvore do aluno já trouxer um. Sem cache mas num contentor de curso com as
+    /// dependências compiladas (`crate::seed`), o `Cargo.lock` e o `target` da imagem — só para um passo que as usa.
     pub(crate) fn seed_lock(&self, root: &Path) -> Result<()> {
         if let Some(l) = &self.cache {
             let dst = root.join("Cargo.lock");
             if !dst.exists() {
                 std::fs::copy(&l.lock, dst).context("copy the prepared Cargo.lock")?;
             }
+        } else if let Some(seed) = crate::seed::dir(crate::seed::CARGO_SEED_ENV) {
+            let manifest = std::fs::read_to_string(root.join("Cargo.toml")).unwrap_or_default();
+            if manifest.contains("dependencies]") {
+                seed_from(&seed, root)?;
+            }
         }
         Ok(())
     }
+}
+
+/// Põe em `root` o `Cargo.lock` e o `target` da imagem do curso.
+fn seed_from(seed: &Path, root: &Path) -> Result<()> {
+    let lock = root.join("Cargo.lock");
+    if !lock.exists() && seed.join("Cargo.lock").is_file() {
+        std::fs::copy(seed.join("Cargo.lock"), lock).context("copy the image's Cargo.lock")?;
+    }
+    if seed.join("target").is_dir() {
+        crate::seed::link_tree(&seed.join("target"), &root.join("target"))?;
+    }
+    Ok(())
 }
 
 /// O ambiente de avaliação de um passo: o normal do avaliador, ou — num curso preparado — a sua

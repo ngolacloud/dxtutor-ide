@@ -1,6 +1,6 @@
 # ADR-0008 — Os cursos correm no devcontainer do curso, não na IDE
 
-- **Estado:** aceite (2026-11-28). F1 e F2 implementadas (o curso de Python 2.0.0 é o primeiro com `.devcontainer/`); F3 em curso (F3a feita); F4 por fazer.
+- **Estado:** aceite (2026-11-28). F1 e F2 implementadas (o curso de Python 2.0.0 é o primeiro com `.devcontainer/`); F3 em curso (F3a, F3b e F3c feitas); F4 por fazer.
 - **Substitui em parte:** o ADR-0005 (onde e como se avalia um curso). Os plugins de curso continuam a
   ser dados num repositório `ngolacloud/dxtutor-course-<id>`; muda quem os corre.
 
@@ -162,6 +162,16 @@ avaliador 0.8.0: o crate `tutor-grade` passou a ter versão própria.
 O `.github/workflows/course-images.yml` faz isto em cada PR que toca num curso com `.devcontainer/` (ou no que o avalia),
 com o Docker e com o Podman sem root.
 
+### Dependências já compiladas na imagem (F3c)
+
+Uma avaliação não tem rede, a raiz é só de leitura e o `/tmp` é pequeno: compilar o SQLite em cada passo não cabe no
+tempo nem na memória. A imagem compila as dependências uma vez e diz onde ficaram: `DXTUTOR_CARGO_SEED` (uma pasta com
+`Cargo.lock` e `target/`) ou `DXTUTOR_GO_SEED` (uma `GOCACHE`). O avaliador põe na pasta da avaliação ligações para esses
+ficheiros (`tutor_eval::seed`); o que se escreve de novo fica na pasta, e o que a imagem traz nunca muda. Os ficheiros que
+o cargo e o Go escrevem no sítio (cadeados, estado) nunca se ligam. Precisa do avaliador 0.8.1. Medido no CI: um cadeado
+ligado só de leitura faz falhar todos os passos com dependências; e o `go mod tidy` de um passo pede os módulos dos testes
+das dependências, por isso a imagem prepara cada módulo como um passo o usa.
+
 ### Pontos que ficam para a F3
 
 - **Contentores de prática** (cursos de Docker, Podman e Kubernetes ao vivo) — decidido a 2026-11-28: correm no runtime
@@ -177,6 +187,7 @@ com o Docker e com o Podman sem root.
 | F2 | A imagem do avaliador (`grader/`, `grader-image.yml`); na IDE, `src-tauri/src/course_env.rs`: um curso instalado com `.devcontainer/` prepara-se construindo a imagem (o «Prepare course» de sempre, tipo `container`, com o diálogo e a auditoria) e avalia-se no contentor (`submit_step`); os outros seguem o caminho antigo. O curso de Python 2.0.0 traz o seu `.devcontainer/` com a imagem publicada | feito |
 | F3a | O crate `tutor-course-env` (partilhado pela IDE e pelo `dxt`), o `dxtutor-grade --check` e o `dxt plugin prepare`/`test` no devcontainer; o CI que prova cada curso | feito |
 | F3b | TypeScript, SQL, C++, Java, C#, Kotlin e Swift no seu devcontainer (2.0.0), com o avaliador 0.8.0 publicado | feito, por republicar |
+| F3c | Go e Rust no seu devcontainer (2.0.0), com as dependências já compiladas na imagem (`tutor_eval::seed`, avaliador 0.8.1) | feito, por republicar |
 | F3 | Os outros cursos migrados (devcontainer + dependências na imagem) e republicados com versão major nova; o `dxt plugin test` a correr no devcontainer, o que serve de CI aos repositórios dos cursos | por fazer |
 | F4 | Remover da IDE: os `include_str!` dos cursos, os avaliadores por linguagem, `tool_runner`, `sandbox`, `kindbox`, `container_check`, `odoo_check`, `course_cache`, o JSON da UI, o `sync-ui-courses.py` e a avaliação no browser (antes, confirmar que nada fora dos cursos usa os runners de Rust, Go e JS) | por fazer |
 
