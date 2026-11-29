@@ -323,3 +323,18 @@ configuração).
   de projecto nas outras linguagens (falta-lhes o `project_test_cmd`).
 - O `dxt plugin test` dizer as versões das ferramentas usadas (auditoria, ponto 5).
 
+
+## Emenda de 2026-11-29 — lições interactivas e cursos nas duas línguas
+
+Decisão do dono: os cursos seguem o modelo de um texto que se lê e se experimenta (a estrutura de `aprenderust.dev`, nunca o
+texto dele), começando por três unidades-piloto do Rust, e o texto sai na língua activa da IDE (português de Angola ou inglês).
+
+1. **Modelo** (`tutor_core::lesson`): um passo `concept` pode trazer uma lição em blocos — texto, nota, programa que corre, programa
+   que falha, memória passo a passo, pergunta, tabela —, com os textos nas duas línguas. Campos novos e opcionais: um curso sem
+   eles fica igual, e uma IDE ou um avaliador mais antigos ignoram-nos.
+2. **Conteúdo provado:** o `dxtutor-grade --check` corre cada programa; o que a lição diz tem de ser o que o compilador faz.
+3. **Correr é no contentor** (ADR-0008): `Submission::Run` no protocolo 1. Um avaliador anterior ao 0.9.0 responde `BAD_REQUEST` e
+   a IDE diz que é preciso actualizar e preparar o curso; nunca corre na máquina por causa disso.
+4. **Desafios que fazem pensar:** corrigir, completar ou escrever, com pistas e com o que a resposta não pode usar, em vez de
+   copiar linhas. As unidades com lição deixam de ter drills (os ids dos passos `concept` e `challenge` que existiam mantêm-se).
+5. **Depois do piloto:** o resto do Rust, os outros cursos (um PR cada), exames por secção e glossário.

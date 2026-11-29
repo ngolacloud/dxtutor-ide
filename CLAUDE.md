@@ -27,7 +27,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 356 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 357 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -866,6 +866,17 @@ cpp, sql.
   secção «Frameworks & tools»; o percurso fica com a chave do subject (`LTS.lang = "django"`) e a
   linguagem do curso dá extensão, indentação e avaliador. Sem curso: «Coming soon», como uma
   linguagem sem plugin.
+- **Lições interactivas** (`tutor_core::lesson`, piloto: `u6-ownership`, `u6b-borrowing` e `u9-error-handling` do Rust): um passo
+  `concept` com `[[unit.step.lesson]]` (text/note/run/fail/trace/ask/table) abre num leitor a toda a largura no lugar do
+  `body`. Cada texto é `{en, pt}` e o curso segue a língua da IDE (`[unit.pt]`, `[unit.step.pt]`, `justification_pt`): o backend manda as
+  duas e só o `learn/domain/lesson.ts` (`localizeCourse`) escolhe, ao ler (`course()`; o `LOCALE` ainda não existe no eval).
+  Nos desafios: `task`, `hints` (uma a uma) e `forbid` (recusado no Rust antes de compilar: `ANSWER_FORBIDDEN`). Os programas são
+  PROVADOS pelo `dxtutor-grade --check` e correm pelo `learn_run` (só passos com lição; no contentor do curso se o tem —
+  `Submission::Run`, avaliador ≥ 0.9.0, um mais antigo dá `GRADER_TOO_OLD` —, senão como um drill; no browser mostra-se a saída
+  provada). UI: `application/lesson-session.ts` (estado por passo, uma corrida por bloco), `ui/lesson-view.ts`; um bloco redesenha-se
+  sozinho. GOTCHA-markdown: o `mdFull` não aguenta um `*` de código dentro de itálico/negrito (o teste `draws …` apanha-o).
+  Testes: `cargo test -p tutor-core lesson`, `-p tutor-grade`, `-p dxtutor-ide a_forbidden_answer`, `tests/learn.lessons.test.ts`,
+  `e2e/learn-lesson.e2e.ts`.
 - **Passos de projecto** (`tutor_core::ProjectFiles`, `crates/tutor-core/src/project.rs`): um
   desafio com `project` (starter/tests/solution em ficheiros, `main`, `readonly`) no lugar de
   `starter`/`tests`/`gabarito`. As regras (caminhos seguros, só editáveis na entrega, só de leitura

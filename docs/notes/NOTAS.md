@@ -18,7 +18,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Platform — a minha fila, revisão de PR de infra e incidentes](#platform-a-minha-fila-revisao-de-pr-de-infra-e-incidentes) — 3 acções
 - [Vault — segredos, sessão e credenciais dinâmicas](#vault-segredos-sessao-e-credenciais-dinamicas) — 3 acções
 - [Deploy guiado — staging e produção](#deploy-guiado-staging-e-producao) — 3 acções
-- [Learning Track](#learning-track) — 7 acções
+- [Learning Track](#learning-track) — 9 acções
 - [Novo projecto: um projecto completo a partir dos templates do Delonix](#novo-projecto-um-projecto-completo-a-partir-dos-templates-do-delonix) — 1 acção
 
 ---
@@ -2093,7 +2093,7 @@ Aplica os manifestos (sem os `Secret`), anota a versão nos Deployments desses m
 
 Percursos guiados para aprender uma linguagem, um framework ou uma ferramenta: ler o conceito, escrever o programa linha a linha e aplicar num desafio que os testes ocultos avaliam. Os cursos chegam como plugins (`ngolacloud/dxtutor-course-<id>`).
 
-<sub>Código: `ui-app/src/features/learn/domain/catalog.ts`, `ui-app/src/features/learn/domain/project.ts`, `ui-app/src/features/learn/application/catalog-service.ts`, `ui-app/src/features/learn.ts`, `crates/tutor-core/src/project.rs`, `crates/tutor-core/src/support.rs`, `crates/tutor-core/src/build.rs`, `crates/tutor-eval/src/course_cache.rs`, `ui-app/src/features/learn/application/prepare-service.ts`, `src-tauri/src/study.rs` · revisto em 2026-11-26</sub>
+<sub>Código: `ui-app/src/features/learn/domain/catalog.ts`, `ui-app/src/features/learn/domain/project.ts`, `ui-app/src/features/learn/application/catalog-service.ts`, `ui-app/src/features/learn.ts`, `crates/tutor-core/src/project.rs`, `crates/tutor-core/src/support.rs`, `crates/tutor-core/src/build.rs`, `crates/tutor-eval/src/course_cache.rs`, `ui-app/src/features/learn/application/prepare-service.ts`, `src-tauri/src/study.rs`, `crates/tutor-core/src/lesson.rs`, `ui-app/src/features/learn/domain/lesson.ts`, `ui-app/src/features/learn/application/lesson-session.ts`, `ui-app/src/features/learn/ui/lesson-view.ts` · revisto em 2026-11-29</sub>
 
 | Acção | Onde |
 |---|---|
@@ -2104,6 +2104,8 @@ Percursos guiados para aprender uma linguagem, um framework ou uma ferramenta: l
 | [Os cursos de Kubernetes e do Delonix: manifestos avaliados sem cluster](#os-cursos-de-kubernetes-e-do-delonix-manifestos-avaliados-sem-cluster) | Learning Track › «Choose what to learn» › «Frameworks & tools» › Kubernetes ou Delonix Engine |
 | [Preparar um curso (Seiva, Django, Docker, Podman): descarregar as dependências uma vez](#preparar-um-curso-seiva-django-docker-podman-descarregar-as-dependencias-uma-vez) | Learning Track › um passo do curso Seiva, Django, Docker ou Podman › cartão «Prepare this course» |
 | [O cluster de prática do Kubernetes: arrancar, apagar, e avaliar ao vivo](#o-cluster-de-pratica-do-kubernetes-arrancar-apagar-e-avaliar-ao-vivo) | Learning Track › Kubernetes › um passo das unidades 12 a 18 › cartões «Prepare this course» e «Practice cluster» |
+| [Ler uma lição interactiva: correr, ver o erro, seguir a memória](#ler-uma-licao-interactiva-correr-ver-o-erro-seguir-a-memoria) | Learning Track › Rust › «Ownership», «Empréstimos» e «Erros» › o primeiro passo da unidade |
+| [Desafios com pistas e com o que não se pode usar](#desafios-com-pistas-e-com-o-que-nao-se-pode-usar) | Learning Track › um desafio de uma unidade com lição |
 
 ### Escolher o que aprender: linguagens e «Frameworks & tools»
 
@@ -2329,6 +2331,59 @@ As sete últimas unidades do curso de Kubernetes aplicam os teus manifestos num 
 - Só linux-x64 e linux-arm64 (as releases do kind).
 
 <sub>Cobre: `lt-cluster-start`, `lt-cluster-delete`, `learn_cluster_status`</sub>
+
+### Ler uma lição interactiva: correr, ver o erro, seguir a memória
+
+**Onde:** Learning Track › Rust › «Ownership», «Empréstimos» e «Erros» › o primeiro passo da unidade
+
+A lição ocupa o editor inteiro, na língua da IDE (português de Angola ou inglês): texto com índice e tempo de leitura, programas que corres e mudas ali mesmo, programas que não compilam com o erro a sério e como o ler, a pilha e o heap passo a passo, perguntas e tabelas.
+
+**Como usar**
+
+1. Usa o índice «Nesta lição» para saltar para uma secção.
+2. Num programa, muda o código e carrega em «Correr»; «Repor» volta ao original. Num que falha, «Ver corrigido» mostra uma solução.
+3. Na memória, «Seguinte» e «Anterior» andam linha a linha.
+4. «Explica isto» manda o programa (e o erro, se o correste) ao Co-Dev.
+5. No fim, «Continue» marca a lição como lida e abre o primeiro desafio.
+
+**Fluxo (por dentro)**
+
+1. «Correr» chama `learn_run`, que só aceita passos com lição: o programa corre no contentor do curso quando o curso o tem, senão como um drill.
+2. Uma resposta que chega depois de mudares o programa é deitada fora.
+3. Os textos vêm nas duas línguas e a interface mostra a activa; o código é o mesmo.
+
+**Dicas**
+
+- Tenta ler o erro antes de ver a explicação: ela só aparece depois de correres o programa.
+
+**Limites**
+
+- No browser os programas não correm: mostra-se a saída do curso, provada com o compilador quando o curso foi verificado.
+- Um curso com um avaliador anterior ao 0.9.0 na imagem pede que o actualizes e o prepares outra vez.
+- Só três unidades do Rust têm lição; as outras continuam como antes.
+
+<sub>Cobre: `lb-run`, `lb-code`, `lb-reset`, `lb-fixed`, `lb-answer`, `lb-frame`, `lb-explain`, `lb-goto`, `learn_run`</sub>
+
+### Desafios com pistas e com o que não se pode usar
+
+**Onde:** Learning Track › um desafio de uma unidade com lição
+
+O desafio diz o que se pede (escrever, corrigir ou completar), o que a resposta não pode usar e dá pistas, uma de cada vez.
+
+**Como usar**
+
+1. Carrega em «Ver uma pista» quando precisares; a seguinte só aparece se a pedires.
+2. Submete como num desafio normal.
+
+**Fluxo (por dentro)**
+
+1. Uma resposta que usa o proibido (por exemplo `.clone()`) é recusada antes de se compilar; os comentários não contam.
+
+**Limites**
+
+- No browser a avaliação destes desafios é simulada, como a dos outros.
+
+<sub>Cobre: `lb-hint`</sub>
 
 ---
 

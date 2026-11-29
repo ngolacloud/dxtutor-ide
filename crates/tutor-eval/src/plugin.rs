@@ -1742,6 +1742,7 @@ mod tests {
             // Correctness test: a C `main` that asserts; non-zero exit on failure.
             tests: "#include <assert.h>\nint main(void){ assert(add(2,3)==5); assert(add(-1,1)==0); return 0; }\n".into(),
             gabarito: Gabarito {
+                justification_pt: String::new(),
                 solution: "int add(int a, int b) { return a + b; }".into(),
                 time: "O(1)".into(),
                 space: "O(1)".into(),

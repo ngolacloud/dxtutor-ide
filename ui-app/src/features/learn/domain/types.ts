@@ -1,5 +1,7 @@
 /* Tipos do domínio do Learning Track. PURO: sem DOM, sem window, sem Tauri. */
 
+import type { Block, BlockIn, StepPt, Task, TextIn, UnitPt } from "./lesson";
+
 /** Uma linguagem que o Learning Track conhece (do catálogo oficial ou de um plugin). */
 export interface Language {
   id: string;
@@ -61,7 +63,19 @@ export interface Step {
   starter: string;
   /** Só nos cursos embutidos (protótipo de browser); os de plugin são avaliados no backend. */
   tests?: string;
-  gabarito?: { solution: string; time: string; space: string; justification: string };
+  gabarito?: { solution: string; time: string; space: string; justification: string; justification_pt?: string };
+  /** A lição interactiva (passos `concept`), como vem no curso; `blocks` é ela na língua da IDE. */
+  lesson?: BlockIn[];
+  blocks?: Block[];
+  /** Os textos em português de Angola. */
+  pt?: StepPt;
+  /** O que se pede num desafio (omisso: escrever). */
+  task?: Task;
+  /** As pistas de um desafio; `hintTexts` são elas na língua da IDE. */
+  hints?: TextIn[];
+  hintTexts?: string[];
+  /** O que a resposta não pode usar. */
+  forbid?: string[];
   /** Só nos passos de projecto (vários ficheiros). */
   project?: StepProject;
 }
@@ -74,6 +88,8 @@ export interface Unit {
   concepts: string;
   difficulty: number;
   level: string;
+  /** Os textos em português de Angola. */
+  pt?: UnitPt;
   steps: Step[];
 }
 

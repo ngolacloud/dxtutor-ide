@@ -4,6 +4,7 @@
    entrada são estruturais (não importam o cliente IPC), para o domínio não conhecer a borda. */
 
 import type { Category, Course, Language, PluginRow, Step, StepProject, Subject, Unit } from "./types";
+import type { BlockIn, StepPt, Task, TextIn, UnitPt } from "./lesson";
 import { indentText } from "./catalog";
 
 interface StepIn {
@@ -11,8 +12,10 @@ interface StepIn {
   body: string; prompt: string; target: string; explanation: string; lineComments: string[];
   placeholderPolicy: string; instructions: string; entry: string; starter: string;
   project?: StepProject;
+  /** Ausentes num passo sem lição (e num backend antigo). */
+  lesson?: BlockIn[]; pt?: StepPt; task?: Task; hints?: TextIn[]; forbid?: string[];
 }
-interface UnitIn { id: string; title: string; intro: string; concepts: string; difficulty: number; level: string; steps: StepIn[] }
+interface UnitIn { id: string; title: string; intro: string; concepts: string; difficulty: number; level: string; pt?: UnitPt; steps: StepIn[] }
 export interface CourseIn {
   id: string; title: string; summary: string; overview: string; units: UnitIn[];
   /** Ausentes num backend antigo: o curso é então de linguagem. */
@@ -29,11 +32,16 @@ const step = (s: StepIn): Step => ({
   ...(s.project
     ? { project: { main: s.project.main, files: { ...s.project.files }, readonly: [...s.project.readonly], ...(s.project.live ? { live: true } : {}) } }
     : {}),
+  ...(s.lesson?.length ? { lesson: s.lesson } : {}),
+  ...(s.pt ? { pt: s.pt } : {}),
+  ...(s.task ? { task: s.task } : {}),
+  ...(s.hints?.length ? { hints: s.hints } : {}),
+  ...(s.forbid?.length ? { forbid: s.forbid } : {}),
 });
 
 const unit = (u: UnitIn): Unit => ({
   id: u.id, title: u.title, intro: u.intro, concepts: u.concepts || "", difficulty: u.difficulty,
-  level: u.level, steps: u.steps.map(step),
+  level: u.level, ...(u.pt ? { pt: u.pt } : {}), steps: u.steps.map(step),
 });
 
 export function fromCourseDto(c: CourseIn): Course {

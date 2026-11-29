@@ -738,3 +738,41 @@ fn delonix_gets_only_the_options_it_knows() {
         assert!(run.iter().any(|a| a == option), "{option}: {run:?}");
     }
 }
+
+/// Um avaliador anterior à IDE não percebe o pedido e responde sem passo: o erro é o dele, não «respondeu outro passo».
+#[test]
+fn an_older_grader_that_does_not_know_the_request_says_so() {
+    let tmp = tempfile::tempdir().unwrap();
+    let program = tmp.path().join("docker");
+    let report = GradeReport::failure(
+        String::new(),
+        tutor_core::grade::GradeError::new("BAD_REQUEST", "unknown variant `run`"),
+        "dxtutor-grade 0.8.2",
+    );
+    let report = serde_json::to_string(&report).unwrap().replace('\'', "");
+    std::fs::write(
+        &program,
+        format!("#!/bin/sh\ncase \"$1\" in\n  image) exit 0 ;;\n  run) cat >/dev/null; printf '%s' '{report}' ;;\nesac\n"),
+    )
+    .unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let rt = Runtime {
+        name: "docker".into(),
+        program,
+        env: std::env::vars().collect(),
+    };
+    let env = CourseEnv {
+        course_id: "c".into(),
+        plugin_dir: tmp.path().to_path_buf(),
+        dockerfile: tmp.path().join("Containerfile"),
+        context: tmp.path().to_path_buf(),
+        tag: "localhost/c:1".into(),
+        bases: vec![],
+    };
+    let req = GradeRequest::new("s", None, Submission::Run { code: "".into() });
+    let e = grade(&rt, &env, &req, DEFAULT_TIMEOUT).unwrap_err();
+    assert_eq!(
+        e,
+        EnvError::Grade("BAD_REQUEST: unknown variant `run`".into())
+    );
+}

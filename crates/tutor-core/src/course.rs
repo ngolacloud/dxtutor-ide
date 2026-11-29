@@ -32,6 +32,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::build::{BuildEnv, CourseBuild};
+use crate::lesson::{Block, StepPt, Task, Text, UnitPt};
 use crate::model::{Gabarito, Level, Phase};
 use crate::project::ProjectFiles;
 
@@ -209,6 +210,9 @@ pub struct Unit {
     /// devolve `"basic"` para o conteúdo que ainda não o declara.
     #[serde(default = "default_unit_level")]
     pub level: String,
+    /// A unidade em português de Angola (ver [`crate::lesson`]); vazia = só inglês.
+    #[serde(default)]
+    pub pt: UnitPt,
     /// `step` no TOML (`[[unit.step]]`); `steps` também é aceite (JSON dos plugins).
     #[serde(rename = "step", alias = "steps")]
     pub steps: Vec<Step>,
@@ -258,6 +262,12 @@ pub struct Step {
     /// Explicação em markdown (passos `concept`).
     #[serde(default)]
     pub body: String,
+    /// A lição interactiva (passos `concept`), no lugar do `body` (ver [`crate::lesson`]).
+    #[serde(default)]
+    pub lesson: Vec<Block>,
+    /// O passo em português de Angola; vazio = só inglês.
+    #[serde(default)]
+    pub pt: StepPt,
 
     // ── drill ────────────────────────────────────────────────────────────────
     /// O quê/porquê do drill, em markdown (passos `drill`).
@@ -299,6 +309,15 @@ pub struct Step {
     /// Instruções em markdown (passos `challenge`).
     #[serde(default)]
     pub instructions: String,
+    /// O que se pede: escrever, corrigir ou completar (passos `challenge`).
+    #[serde(default)]
+    pub task: Task,
+    /// Pistas por ordem, reveladas uma a uma (passos `challenge`).
+    #[serde(default)]
+    pub hints: Vec<Text>,
+    /// O que a resposta não pode usar (`.clone()`), verificado antes de avaliar.
+    #[serde(default)]
+    pub forbid: Vec<String>,
     /// Nome da função a implementar (passos `challenge`).
     #[serde(default)]
     pub entry: String,
@@ -351,6 +370,7 @@ impl Step {
         }
         let gabarito = match &self.project {
             Some(p) => Gabarito {
+                justification_pt: String::new(),
                 solution: String::new(),
                 time: String::new(),
                 space: String::new(),
@@ -613,6 +633,10 @@ mod tests {
         }
 
         for unit in &course.units {
+            if unit.steps.iter().any(|s| !s.lesson.is_empty()) {
+                // Uma unidade de lições interactivas: a sua forma é a de `a_lesson_unit_…`.
+                continue;
+            }
             // Cada unidade começa num concept, tem >= 2 drills e termina num challenge.
             let concepts = unit
                 .steps
@@ -791,6 +815,46 @@ mod tests {
         assert!(course.units[0].steps[0]
             .as_phase("rust", Level::Basico)
             .is_none());
+    }
+
+    /// Uma unidade de lições interactivas: abre com uma, pratica a pensar (corrigir, completar, escrever) em vez de
+    /// copiar, e existe toda nas duas línguas da IDE.
+    #[test]
+    fn a_lesson_unit_is_bilingual_and_practises_by_thinking() {
+        let mut seen = 0;
+        for course in builtin_courses() {
+            for unit in &course.units {
+                if unit.steps.iter().all(|s| s.lesson.is_empty()) {
+                    continue;
+                }
+                seen += 1;
+                assert_eq!(unit.steps[0].kind, StepKind::Concept, "{}", unit.id);
+                let challenges: Vec<&Step> = unit
+                    .steps
+                    .iter()
+                    .filter(|s| s.kind == StepKind::Challenge)
+                    .collect();
+                assert!(challenges.len() >= 3, "{}", unit.id);
+                assert!(!unit.pt.title.is_empty() && !unit.pt.intro.is_empty());
+                for s in &unit.steps {
+                    let at = &s.id;
+                    assert!(!s.pt.title.is_empty(), "{at}: pt title");
+                    assert_eq!(crate::lesson::problems(&s.lesson), Vec::<String>::new());
+                    assert!(
+                        s.lesson.iter().all(Block::is_translated),
+                        "{at}: a block has no Portuguese"
+                    );
+                    if s.kind == StepKind::Challenge {
+                        assert!(!s.pt.instructions.is_empty(), "{at}: pt instructions");
+                        assert!(s.hints.len() >= 2, "{at}: hints");
+                        assert!(s.hints.iter().all(|h| !h.en.is_empty() && !h.pt.is_empty()));
+                        let g = s.gabarito.as_ref().expect("gabarito");
+                        assert_eq!(crate::lesson::forbidden(&g.solution, &s.forbid), None);
+                    }
+                }
+            }
+        }
+        assert!(seen >= 3, "the pilot units");
     }
 
     #[test]

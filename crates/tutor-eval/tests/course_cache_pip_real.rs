@@ -88,6 +88,7 @@ fn phase(build: &BuildEnv) -> Phase {
         starter: "import mini\n\n\ndef total(a, b):\n    raise NotImplementedError\n".into(),
         tests: "class T(unittest.TestCase):\n    def test_total(self):\n        self.assertEqual(total(2, 3), 5)\n".into(),
         gabarito: Gabarito {
+            justification_pt: String::new(),
             solution: "import mini\n\n\ndef total(a, b):\n    return mini.add(a, b)\n".into(),
             time: String::new(),
             space: String::new(),

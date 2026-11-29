@@ -63,6 +63,7 @@ fn phase(build: &BuildEnv, deps: &[String]) -> Phase {
         starter: "pub fn sum(a: i32, b: i32) -> i32 { todo!() }".into(),
         tests: "#[test] fn sums() { assert_eq!(student::sum(2, 3), 5); }".into(),
         gabarito: Gabarito {
+            justification_pt: String::new(),
             solution: "pub fn sum(a: i32, b: i32) -> i32 { mini::add(a, b) }".into(),
             time: String::new(),
             space: String::new(),

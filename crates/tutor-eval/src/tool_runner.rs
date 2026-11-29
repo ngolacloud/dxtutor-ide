@@ -1398,6 +1398,7 @@ mod tests {
             starter: String::new(),
             tests: String::new(),
             gabarito: Gabarito {
+                justification_pt: String::new(),
                 solution: String::new(),
                 time: String::new(),
                 space: String::new(),

@@ -239,6 +239,39 @@ Optional step fields: `difficulty`, `install_commands` (package-manager commands
 learner), `run_command` (the CLI command to run the exercise, shown to the learner) and
 `dependencies` (extra Cargo dependency lines, Rust only).
 
+### Interactive lessons and both languages of the IDE
+
+A `concept` step can carry a lesson: a list of `[[unit.step.lesson]]` blocks, shown in order in a full-width reader in place
+of `body` (the unit then needs no `concepts`). Every block has a `kind` and an `id`, unique in the lesson:
+
+| `kind` | Fields | What it is |
+|---|---|---|
+| `text` | `md` | Markdown. A `## heading` opens a section of the lesson's index. |
+| `note` | `tone` (`key`, `tip`, `warning`), `md` | A highlight. |
+| `run` | `code`, `output`, `note` | A whole program that runs and writes exactly `output`. The learner can change it and run it. |
+| `fail` | `code`, `error`, `note`, `fixed` | A program that does **not** compile (or stops), and text its error contains (`E0382`). `note` says how to read it, shown after running it; `fixed` is the same program, corrected. |
+| `trace` | `code`, `frames` | The program step by step: each frame has the `line`, a `note`, the `stack` (`name`, `value`, `to`, `state` = `live`, `moved` or `dropped`) and the `heap` (`id`, `value`). `to` names a heap cell or another variable. |
+| `ask` | `question`, `code`, `options`, `answer` (from 0), `why` | A question to think about; `why` shows once it is answered right. |
+| `table` | `head`, `rows` | A comparison, or the summary. |
+
+**Every text is `{ en = "…", pt = "…" }`** (a plain string is English only): the IDE shows its active language, English or
+Angolan Portuguese, and English where there is no translation. The unit and the steps are translated with `[unit.pt]`
+(`title`, `intro`, `concepts`) and `[unit.step.pt]` (`title`, `intro`, `body`, `prompt`, `explanation`, `instructions`), and
+the reason of a reference solution with `justification_pt` next to `justification`. Code is not translated.
+
+A challenge of a lesson unit asks for thinking rather than copying. It can say its `task` (`write`, the default, `fix` or
+`complete`), give `hints` (a list of texts, revealed one at a time) and `forbid` what the answer may not use
+(`forbid = [".clone()"]`; line comments do not count). An answer that uses it is refused before anything is compiled.
+
+The programs are **proven**: `dxt plugin test` runs each one with the real toolchain. A `run` that writes something else, a
+`fail` that works or fails with another error, a `fixed` or a `trace` that does not run, all fail the course. The reference
+solution may not use what the challenge forbids. Programs run where the course is graded (its devcontainer, with
+`dxtutor-grade` 0.9.0 or later; an older image says that the course must be updated and prepared again).
+
+A good lesson starts from a problem the reader knows, shows the error before the rule, uses one running example (the Rust
+pilot units follow a shop in Luanda) and ends in a table. `courses/rust` (`u6-ownership`, `u6b-borrowing`,
+`u9-error-handling`) is the model.
+
 ### Project steps: several files
 
 A challenge can be a small project instead of one function: a `project` table replaces

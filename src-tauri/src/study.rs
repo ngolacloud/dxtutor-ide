@@ -87,6 +87,11 @@ pub fn builtin_courses() -> &'static [Course] {
     builtin()
 }
 
+/// O início da mensagem de [`StudyError::Forbidden`]: a UI diz o resto na língua da IDE.
+pub const ANSWER_FORBIDDEN: &str = "ANSWER_FORBIDDEN";
+/// O início da mensagem quando a imagem do curso traz um avaliador que ainda não corre lições.
+pub const GRADER_TOO_OLD: &str = "GRADER_TOO_OLD";
+
 /// Erro tipado da fatia de estudo. As variantes com mensagem de contrato passam pelo
 /// [`Display`], que reproduz EXACTAMENTE as mensagens que `lib.rs` emitia (o adaptador
 /// mapeia-as para `String` na fronteira IPC, sem as reescrever).
@@ -106,6 +111,8 @@ pub enum StudyError {
     NoCourse(String),
     /// Não há curso para este framework/ferramenta (`subject`).
     NoSubjectCourse(String),
+    /// O passo não tem uma lição com programas para correr.
+    NotALesson(String),
     /// Foram entregues ficheiros para um passo que não é de projecto.
     NotAProject(String),
     /// Não há glossário para esta linguagem.
@@ -119,6 +126,8 @@ pub enum StudyError {
     NoCourseId(String),
     /// O curso não tem nada a preparar (sem `[build] prepare`).
     NothingToPrepare(String),
+    /// A resposta usa algo que o desafio proíbe (`.clone()`).
+    Forbidden(String),
     /// A avaliação (`tutor_eval::assess`) falhou — erro cru anexado.
     Eval(String),
 }
@@ -132,6 +141,7 @@ impl std::fmt::Display for StudyError {
             StudyError::NotAChallenge(id) => write!(f, "step `{id}` is not a challenge"),
             StudyError::NoCourse(lang) => write!(f, "no course for language `{lang}`"),
             StudyError::NoSubjectCourse(s) => write!(f, "no course for `{s}`"),
+            StudyError::NotALesson(id) => write!(f, "step `{id}` has no lesson"),
             StudyError::NotAProject(id) => write!(f, "step `{id}` is not a project step"),
             StudyError::NoGlossary(lang) => write!(f, "no glossary for language `{lang}`"),
             StudyError::NoStudyGuide { language, unit } => {
@@ -145,6 +155,7 @@ impl std::fmt::Display for StudyError {
                     "course `{id}` has nothing to prepare (no `[build] prepare`)"
                 )
             }
+            StudyError::Forbidden(what) => write!(f, "{ANSWER_FORBIDDEN}: {what}"),
             StudyError::Eval(e) => write!(f, "evaluation failed: {e}"),
         }
     }
@@ -309,6 +320,22 @@ pub enum Submission<'a> {
     Files(&'a BTreeMap<String, String>),
 }
 
+/// Recusa uma resposta que usa o que o desafio proíbe, antes de compilar o que quer que seja.
+fn refuse_forbidden(
+    step: &tutor_core::Step,
+    submission: &Submission<'_>,
+) -> Result<(), StudyError> {
+    let used = |code: &str| {
+        tutor_core::lesson::forbidden(code, &step.forbid)
+            .map(|f| StudyError::Forbidden(f.to_string()))
+    };
+    let found = match submission {
+        Submission::Code(code) => used(code),
+        Submission::Files(files) => files.values().find_map(|c| used(c)),
+    };
+    found.map_or(Ok(()), Err)
+}
+
 /// A regra da avaliação sobre uma lista de cursos dada (testável sem o registo de plugins).
 pub fn grade_in(
     courses: &[Course],
@@ -329,6 +356,7 @@ pub fn grade_in(
             let phase = course
                 .phase(step, Level::Basico)
                 .ok_or_else(|| StudyError::NotAChallenge(step_id.to_string()))?;
+            refuse_forbidden(step, &submission)?;
             // Sem avaliador para a linguagem, o `tutor_eval` cairia no Rust e compilaria o
             // desafio como Rust: melhor um erro honesto e claro.
             if !tutor_eval::language_supported(&course.language) {
@@ -418,6 +446,7 @@ pub fn grade_in_container(
     let phase = course
         .phase(step, Level::Basico)
         .ok_or_else(|| StudyError::NotAChallenge(step_id.to_string()))?;
+    refuse_forbidden(step, &submission)?;
     let rt = crate::course_env::runtime().map_err(StudyError::Eval)?;
     let submission = match submission {
         Submission::Code(code) => tutor_core::grade::Submission::Code {
@@ -436,6 +465,70 @@ pub fn grade_in_container(
             Err(StudyError::NotPrepared(e.to_string()))
         }
         Err(e) => Err(StudyError::Eval(e.to_string())),
+    }
+}
+
+// ── Correr um programa de uma lição ──────────────────────────────────────────────────────
+
+/// Corre um programa de uma lição (o do curso, ou o que o aluno fez dele): no contentor do curso quando ele o tem,
+/// senão como um drill. Só passos com lição, para isto não ser uma segunda porta para correr código solto.
+pub fn run_lesson(
+    step_id: &str,
+    language: Option<&str>,
+    code: &str,
+) -> Result<tutor_core::grade::Ran, StudyError> {
+    let courses = all_courses();
+    let (course, step) = course_of_step(&courses, step_id, language)
+        .ok_or_else(|| StudyError::StepNotFound(step_id.to_string()))?;
+    if step.lesson.is_empty() {
+        return Err(StudyError::NotALesson(step_id.to_string()));
+    }
+    if let Some(env) = course_env_of(&course.id)? {
+        let rt = crate::course_env::runtime().map_err(StudyError::Eval)?;
+        let req = tutor_core::grade::GradeRequest::new(
+            step_id,
+            Some(course.language.clone()),
+            tutor_core::grade::Submission::Run {
+                code: code.to_string(),
+            },
+        );
+        let timeout = crate::course_env::grade_timeout(course.build.timeout_secs);
+        return match crate::course_env::grade(&rt, &env, &req, timeout) {
+            Ok(report) => report
+                .run
+                .ok_or_else(|| StudyError::Eval("the grader did not run the program".into())),
+            Err(e) => Err(lesson_error(e)),
+        };
+    }
+    if !tutor_eval::language_supported(&course.language) {
+        return Err(StudyError::Eval(format!(
+            "running {} is not available yet",
+            course.language
+        )));
+    }
+    let out = tutor_eval::run_course_program(
+        &course.language,
+        code,
+        &step.dependencies,
+        &course.support_files,
+        &step.build,
+    )
+    .map_err(|e| StudyError::Eval(e.to_string()))?;
+    Ok(tutor_core::grade::Ran {
+        ok: out.ok,
+        stdout: out.stdout,
+        stderr: out.stderr,
+    })
+}
+
+fn lesson_error(e: crate::course_env::EnvError) -> StudyError {
+    use crate::course_env::EnvError;
+    match e {
+        EnvError::NotPrepared(_) => StudyError::NotPrepared(e.to_string()),
+        EnvError::Grade(m) if m.starts_with(tutor_core::grade::codes::BAD_REQUEST) => {
+            StudyError::Eval(format!("{GRADER_TOO_OLD}: {m}"))
+        }
+        e => StudyError::Eval(e.to_string()),
     }
 }
 
@@ -732,6 +825,7 @@ mod tests {
         let mut single = fixture_course();
         single.units[0].steps[2].project = None;
         single.units[0].steps[2].gabarito = Some(tutor_core::Gabarito {
+            justification_pt: String::new(),
             solution: String::new(),
             time: String::new(),
             space: String::new(),
@@ -802,6 +896,38 @@ mod tests {
         )
         .unwrap();
         assert!(!main_only.correctness.passed, "prices.py is still the stub");
+    }
+
+    /// O que um desafio proíbe recusa-se antes de compilar; só um passo com lição corre programas.
+    #[test]
+    fn a_forbidden_answer_is_refused_and_only_lessons_run() {
+        let courses = [tutor_core::load_course("rust-beginner").unwrap()];
+        let err = grade_in(
+            &courses,
+            "ch6-stamp",
+            Some("rust"),
+            Submission::Code("pub fn stamp(r: String, n: u32) -> String { r.clone() }"),
+        )
+        .unwrap_err();
+        assert_eq!(err, StudyError::Forbidden(".clone()".into()));
+        assert_eq!(err.to_string(), "ANSWER_FORBIDDEN: .clone()");
+        let files = BTreeMap::from([("src/lib.rs".to_string(), "x.clone()".to_string())]);
+        let step = courses[0].step("ch6-stamp").unwrap();
+        assert!(refuse_forbidden(step, &Submission::Files(&files)).is_err());
+        assert!(refuse_forbidden(step, &Submission::Code("// no .clone() here")).is_ok());
+
+        assert_eq!(
+            run_lesson("ch6-stamp", Some("rust"), "fn main() {}").unwrap_err(),
+            StudyError::NotALesson("ch6-stamp".into())
+        );
+        assert_eq!(
+            run_lesson("no-such-step", None, "").unwrap_err(),
+            StudyError::StepNotFound("no-such-step".into())
+        );
+        let old = lesson_error(crate::course_env::EnvError::Grade(
+            "BAD_REQUEST: invalid request: unknown variant `run`".into(),
+        ));
+        assert!(old.to_string().contains(GRADER_TOO_OLD), "{old}");
     }
 
     #[test]

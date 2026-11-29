@@ -111,6 +111,9 @@ pub struct Gabarito {
     pub space: String,
     /// Justificação em Markdown: porquê esta complexidade, que matemática a sustenta.
     pub justification: String,
+    /// A justificação em português de Angola (vazia = só inglês).
+    #[serde(default)]
+    pub justification_pt: String,
 }
 
 /// Define como cronometrar a solução do aluno em tamanhos crescentes.

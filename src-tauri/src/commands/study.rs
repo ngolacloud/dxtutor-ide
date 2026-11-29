@@ -227,6 +227,27 @@ pub async fn submit_step(
     .map_err(|e| e.to_string())?
 }
 
+/// Run a program of a lesson (the course's, or what the learner made of it) and return what it wrote: in the course's
+/// container when it has one, like grading. Only steps with a lesson.
+#[tauri::command]
+pub async fn learn_run(
+    step_id: String,
+    code: String,
+    language: Option<String>,
+) -> Result<crate::RunDto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        study::run_lesson(&step_id, language.as_deref(), &code)
+            .map(|r| crate::RunDto {
+                ok: r.ok,
+                stdout: r.stdout,
+                stderr: r.stderr,
+            })
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Load the curated glossary for a language (e.g. `"rust"`). Each entry explains
 /// a reserved word or core item: what it does, when to use it, and an example.
 #[tauri::command]

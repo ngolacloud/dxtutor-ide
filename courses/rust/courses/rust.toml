@@ -1529,284 +1529,1014 @@ the third.
 # ═════════════════════════════════════════════════════════════════════════════
 [[unit]]
 id = "u6-ownership"
-concepts = '''
-## The idea: who cleans up memory?
-
-Every running program uses memory. Small values of known size, like an `i32`, live on the **stack** and disappear automatically when a function returns. Data that can grow, like text built at run time, lives on the **heap**, and someone must eventually **free** it.
-
-Languages traditionally choose between two approaches. In C, the programmer frees memory by hand — forget and you **leak** memory; free too early and you get a **dangling pointer** to memory that is no longer yours, a source of crashes and security holes. Java, Python and Go use a **garbage collector**, a runtime component that finds unused memory automatically, at some cost in speed and predictability.
-
-Rust takes a third path: **ownership**, checked at compile time.
-
-- Every value has exactly one **owner** (a variable).
-- When the owner goes out of **scope** (its block ends), the value is freed — Rust calls this being **dropped**.
-- Other code can **borrow** the value through a **reference** without taking ownership.
-
-## How Rust does it
-
-Assigning or passing a `String` **moves** ownership; the old variable can no longer be used. Simple values like integers implement `Copy`, so they are duplicated instead. If you really want two independent copies of heap data, ask for it with `.clone()`:
-
-```rust
-let a = 5;
-let b = a;           // i32 is Copy: a and b both usable
-let s = String::from("hi");
-let t = s.clone();   // explicit deep copy: s and t both usable
-```
-
-A reference `&T` is a **shared borrow**: read-only, and many may exist at once. `&mut T` is an **exclusive borrow** that may modify the value, and only one may exist at a time, with no shared borrows alongside it. In short: **many readers or one writer**. This rule makes data races impossible and keeps references from pointing at data that has moved or been freed:
-
-```rust
-let mut s = String::from("hi");
-let r = &s;
-s.push_str("!");     // error: s is borrowed by r
-println!("{r}");
-```
-
-Text has two forms: `String` owns its contents, while `&str` is a borrowed **slice** — a view into text stored elsewhere, such as a literal or part of a `String`. Functions that only read text usually take `&str`, so they accept both.
-
-## What is special or tricky
-
-- **`borrow of moved value`** (E0382): you used a variable after its value moved. Borrow with `&` instead, or `.clone()` if you truly need a copy.
-- **`cannot borrow as mutable because it is also borrowed as immutable`** (E0502), and **`cannot borrow as mutable more than once at a time`** (E0499): the many-readers-or-one-writer rule at work.
-- **`cannot borrow as mutable, as it is not declared as mutable`**: a `&mut` borrow needs the owner to be `let mut`.
-- **Bytes are not characters.** Rust strings are UTF-8, where one character can take several bytes. `len()` counts **bytes**: `"é".len()` is `2`. Think about which you need.
-- **The borrow checker is not your enemy.** Its errors point at real hazards; read which borrow is still alive and where.
-
-## What you will practise
-
-You will lend a `String` with `&`, modify one through `&mut` and return a slice that points into borrowed text. The challenge asks you to count the characters of a `&str` correctly, including accented letters, without taking ownership.
+title = "Ownership: who owns each value"
+intro = '''
+Every value in Rust has one owner. Follow a piece of text from variable to variable, see what the compiler says
+when you use it after it left, and learn when to move and when to copy.
 '''
-title = "Ownership & borrowing"
 difficulty = 6
 level = "intermediate"
-intro = """
-Here is the idea at the heart of Rust: every value has a single **owner**, and
-when the owner goes out of scope the value is freed — no garbage collector, no
-manual free. Instead of giving ownership away, you can **borrow** a value with
-`&`. By the end you will count characters in borrowed text under hidden tests.
-"""
+
+[unit.pt]
+title = "Ownership: quem é dono de cada valor"
+intro = '''
+Em Rust, cada valor tem um dono. Segue um texto de variável em variável, vê o que o compilador diz quando o usas
+depois de ele ter partido, e aprende quando mover e quando copiar.
+'''
 
 [[unit.step]]
 kind = "concept"
 id = "c6-ownership"
-title = "Owning and borrowing values"
+title = "One value, one owner"
 points = 5
 difficulty = 6
-intro = """
-Memory safety usually costs you either a garbage collector (pauses, overhead) or
-manual `free` calls (bugs, crashes). Rust takes a third path: the compiler tracks,
-at compile time, who owns each value and frees it exactly once when the owner
-leaves scope. Borrowing lets other code read or mutate a value temporarily
-without taking that ownership — all checked before your program runs.
-"""
-body = """
-## Move, borrow, and scope
+intro = '''
+Memory has to be given back when a program no longer needs it. Rust decides when at compile time, by following who
+owns each value: nothing runs in the background, and nothing is freed twice.
+'''
+[unit.step.pt]
+title = "Um valor, um dono"
+intro = '''
+A memória tem de ser devolvida quando o programa já não precisa dela. O Rust decide quando ao compilar, seguindo
+quem é dono de cada valor: nada corre em segundo plano e nada é libertado duas vezes.
+'''
 
-A `String` has a single owner. Assigning it **moves** ownership; the old name can
-no longer be used:
+[[unit.step.lesson]]
+kind = "text"
+id = "why"
+md.en = '''
+## The problem: who tidies up?
 
-```rust
-let a = String::from("hi");
-let b = a;        // ownership moves to `b`
-// println!("{a}"); // error: `a` was moved
-```
+A small shop in Luanda prints a receipt for every sale. Each receipt is a piece of text, and nobody knows how long
+it will be before the sale ends. Text like that cannot have a place reserved in advance: the program asks for
+memory while it runs and has to give it back later.
 
-**Borrowing** with `&` lends access without moving:
+When is *later*? Give it back too soon and another part of the program reads rubbish. Never give it back and, after
+a busy month, the till has no memory left. Languages answer in three ways:
+'''
+md.pt = '''
+## O problema: quem arruma?
 
-```rust
-fn len(s: &String) -> usize { s.len() } // borrows, does not own
-let a = String::from("hi");
-let n = len(&a);  // lend a reference
-println!("{a}");  // still usable — ownership never left
-```
+Uma loja em Luanda imprime um recibo por cada venda. Cada recibo é um texto, e ninguém sabe o tamanho dele antes de
+a venda acabar. Um texto assim não pode ter um lugar reservado de antemão: o programa pede memória enquanto corre e
+tem de a devolver mais tarde.
 
-A `&` is a shared, read-only borrow; `&mut` is an exclusive borrow that may
-mutate. The rule — many readers **or** one writer, never both — is what makes
-data races impossible. When the owner's scope ends, the value is freed
-automatically.
-"""
+Quando é *mais tarde*? Se a devolve cedo demais, outra parte do programa lê lixo. Se nunca a devolve, ao fim de um
+mês de muitas vendas a caixa fica sem memória. As linguagens respondem de três maneiras:
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "strategies"
+head = [
+  { en = "Who tidies up", pt = "Quem arruma" },
+  { en = "Where", pt = "Onde" },
+  { en = "The price", pt = "O preço" },
+]
+rows = [
+  [
+    { en = "You, by hand", pt = "Tu, à mão" },
+    { en = "C", pt = "C" },
+    { en = "One mistake is a crash or a security hole", pt = "Um engano é uma falha ou um buraco de segurança" },
+  ],
+  [
+    { en = "A collector, while the program runs", pt = "Um colector, enquanto o programa corre" },
+    { en = "Go, Java, Python, JavaScript", pt = "Go, Java, Python, JavaScript" },
+    { en = "More memory, and pauses you do not choose", pt = "Mais memória, e pausas que não escolhes" },
+  ],
+  [
+    { en = "The compiler, before the program runs", pt = "O compilador, antes de o programa correr" },
+    { en = "Rust", pt = "Rust" },
+    { en = "You learn three rules (now)", pt = "Aprendes três regras (agora)" },
+  ],
+]
+
+[[unit.step.lesson]]
+kind = "text"
+id = "stack-heap"
+md.en = '''
+## Two places for data
+
+The **stack** holds values whose size is known while compiling: a number, a `bool`, a `char`. They are stacked when
+a function starts and disappear by themselves when it ends.
+
+The **heap** holds data that can grow. The program asks for space and gets an address back. A `String` is split
+between the two: on the stack, the address of the text, its length and its capacity; on the heap, the letters.
+
+So cleaning the stack is free. What needs an answer is the heap: which variable is responsible for giving that
+space back?
+'''
+md.pt = '''
+## Dois sítios para os dados
+
+A **pilha** (stack) guarda valores cujo tamanho se conhece ao compilar: um número, um `bool`, um `char`. Empilham-se
+quando uma função começa e desaparecem sozinhos quando ela acaba.
+
+O **heap** guarda dados que podem crescer. O programa pede espaço e recebe um endereço. Uma `String` divide-se pelos
+dois: na pilha, o endereço do texto, o comprimento e a capacidade; no heap, as letras.
+
+Limpar a pilha não custa nada. O que precisa de resposta é o heap: que variável é responsável por devolver aquele
+espaço?
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "rules"
+tone = "key"
+md.en = '''
+**The three rules.** Each value has one owner (a variable). There is only one owner at a time. When the owner goes
+out of scope, at the `}` that closes its block, the value is given back.
+'''
+md.pt = '''
+**As três regras.** Cada valor tem um dono (uma variável). Só há um dono de cada vez. Quando o dono sai do âmbito, na
+`}` que fecha o seu bloco, o valor é devolvido.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "move"
+code = '''
+fn main() {
+    let shelf = String::from("milho");
+    let bag = shelf;
+    println!("{bag}");
+}
+'''
+
+[[unit.step.lesson.frames]]
+line = 2
+stack = [{ name = "shelf", value = "len 5 · cap 5", to = "text" }]
+heap = [{ id = "text", value = "milho" }]
+[unit.step.lesson.frames.note]
+en = "`shelf` owns the text: its address is on the stack, the letters are on the heap."
+pt = "`shelf` é a dona do texto: o endereço está na pilha, as letras estão no heap."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "shelf", state = "moved" },
+  { name = "bag", value = "len 5 · cap 5", to = "text" },
+]
+heap = [{ id = "text", value = "milho" }]
+[unit.step.lesson.frames.note]
+en = "The value **moves** to `bag`. The letters stay where they were; only the owner changed, and `shelf` is no longer valid."
+pt = "O valor **move-se** para `bag`. As letras ficam onde estavam; só mudou o dono, e `shelf` deixa de ser válida."
+
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "shelf", state = "moved" },
+  { name = "bag", value = "len 5 · cap 5", to = "text" },
+]
+heap = [{ id = "text", value = "milho" }]
+[unit.step.lesson.frames.note]
+en = "`println!` only looks at the text. `bag` is still the owner."
+pt = "O `println!` só olha para o texto. `bag` continua a ser a dona."
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "shelf", state = "moved" },
+  { name = "bag", state = "dropped" },
+]
+[unit.step.lesson.frames.note]
+en = "The block ends: `bag` goes out of scope and gives the space back, once. `shelf` owns nothing, so it gives nothing back."
+pt = "O bloco acaba: `bag` sai do âmbito e devolve o espaço, uma vez. `shelf` não é dona de nada, por isso não devolve nada."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "why-move"
+md.en = '''
+## Why the old name stops working
+
+If both variables stayed valid, both would give the same space back at the end. That is a *double free*, a classic
+security hole. Rust removes the possibility: after the move, using `shelf` is a compile error. Run it and read what
+the compiler says.
+'''
+md.pt = '''
+## Porque é que o nome antigo deixa de servir
+
+Se as duas variáveis continuassem válidas, as duas devolviam o mesmo espaço no fim. É um *double free*, um buraco de
+segurança clássico. O Rust elimina a possibilidade: depois do move, usar `shelf` é um erro de compilação. Corre e lê
+o que o compilador diz.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "use-after-move"
+code = '''
+fn main() {
+    let shelf = String::from("milho");
+    let bag = shelf;
+    println!("{shelf} and {bag}");
+}
+'''
+error = "E0382"
+fixed = '''
+fn main() {
+    let shelf = String::from("milho");
+    let bag = shelf.clone();
+    println!("{shelf} and {bag}");
+}
+'''
+note.en = '''
+Read it in three parts: *move occurs because `shelf` has type `String`* (why it could move), *value moved here* (the
+line where it left) and *value borrowed here after move* (the line that came too late). The first line to look at is
+always the one that says **moved here**.
+'''
+note.pt = '''
+Lê-o em três partes: *move occurs because `shelf` has type `String`* (porque é que podia mover-se), *value moved here*
+(a linha em que partiu) e *value borrowed here after move* (a linha que chegou tarde). A primeira linha a ver é sempre
+a que diz **moved here**.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "clone"
+md.en = '''
+## Two texts, on purpose
+
+When you really need two independent texts, ask for it with `.clone()`. It copies the letters on the heap too, so each
+variable owns its own. Rust never does this by itself: a `.clone()` in the code is a sign that says *here memory is
+duplicated, because someone decided so*.
+'''
+md.pt = '''
+## Dois textos, de propósito
+
+Quando precisas mesmo de dois textos independentes, pede-o com `.clone()`. Copia também as letras no heap, por isso
+cada variável é dona do seu. O Rust nunca o faz sozinho: um `.clone()` no código é um aviso que diz *aqui duplica-se
+memória, porque alguém o decidiu*.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "copy"
+md.en = '''
+## Values that copy themselves
+
+With a number, the same assignment does not move anything:
+'''
+md.pt = '''
+## Valores que se copiam
+
+Com um número, a mesma atribuição não move nada:
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "copy-run"
+code = '''
+fn main() {
+    let price = 1500;
+    let offer = price;
+    println!("{price} {offer}");
+}
+'''
+output = "1500 1500"
+note.en = '''
+A number lives whole on the stack, so copying it costs nothing and there is nothing to give back. These types are
+**`Copy`**: integers, floats, `bool`, `char`, and tuples or arrays made only of them. A type that owns something on the
+heap, like `String`, is not `Copy`: it moves.
+'''
+note.pt = '''
+Um número vive inteiro na pilha, por isso copiá-lo não custa nada e não há nada para devolver. Estes tipos são
+**`Copy`**: inteiros, decimais, `bool`, `char`, e tuplos ou arrays feitos só deles. Um tipo que é dono de algo no heap,
+como a `String`, não é `Copy`: move-se.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "which-moves"
+question.en = "After these three lines, which variable can no longer be used?"
+question.pt = "Depois destas três linhas, que variável já não se pode usar?"
+code = '''
+let a = (10, true);
+let b = a;
+let c = (10, String::from("ten"));
+let d = c;
+'''
+options = [
+  { en = "`a`", pt = "`a`" },
+  { en = "`c`", pt = "`c`" },
+  { en = "Both", pt = "As duas" },
+  { en = "None", pt = "Nenhuma" },
+]
+answer = 1
+why.en = "`(10, true)` is made only of `Copy` values, so it is copied. `c` contains a `String`, so the whole tuple moves to `d`."
+why.pt = "`(10, true)` é feito só de valores `Copy`, por isso copia-se. `c` contém uma `String`, por isso o tuplo inteiro move-se para `d`."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "functions"
+md.en = '''
+## Passing is assigning
+
+Giving a value to a function follows the same rules as `let`. A `Copy` value is copied; a `String` moves into the
+parameter, and the function becomes responsible for it:
+'''
+md.pt = '''
+## Passar é atribuir
+
+Dar um valor a uma função segue as mesmas regras do `let`. Um valor `Copy` copia-se; uma `String` move-se para o
+parâmetro, e a função passa a ser responsável por ela:
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "moved-into-function"
+code = '''
+fn main() {
+    let receipt = String::from("2 x pao");
+    print_receipt(receipt);
+    print_receipt(receipt);
+}
+
+fn print_receipt(text: String) {
+    println!("{text}");
+}
+'''
+error = "E0382"
+fixed = '''
+fn main() {
+    let receipt = String::from("2 x pao");
+    print_receipt(receipt.clone());
+    print_receipt(receipt);
+}
+
+fn print_receipt(text: String) {
+    println!("{text}");
+}
+'''
+note.en = '''
+The first call took `receipt` away. The compiler offers two ways out: clone it, or let the function *borrow* it. A
+function that only reads should borrow, and that is the next lesson.
+'''
+note.pt = '''
+A primeira chamada levou `receipt`. O compilador propõe duas saídas: cloná-la, ou deixar a função *pedi-la emprestada*.
+Uma função que só lê deve pedir emprestado, e é essa a próxima lição.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "loops"
+tone = "warning"
+md.en = "A move inside a loop happens on the first turn. On the second there is nothing left to move, and the error says `value moved here, in previous iteration of loop`."
+md.pt = "Um move dentro de um ciclo acontece na primeira volta. Na segunda já não há nada para mover, e o erro diz `value moved here, in previous iteration of loop`."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "give-back"
+md.en = '''
+## Giving it back
+
+A function can return what it received: the value moves out to whoever called.
+'''
+md.pt = '''
+## Devolver
+
+Uma função pode devolver o que recebeu: o valor move-se para quem chamou.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "give-back-run"
+code = '''
+fn main() {
+    let receipt = String::from("2 x pao");
+    let receipt = close(receipt);
+    println!("{receipt}");
+}
+
+fn close(mut text: String) -> String {
+    text.push_str(" | total 600 Kz");
+    text
+}
+'''
+output = "2 x pao | total 600 Kz"
+note.en = '''
+It works, but imagine you only want to know how long the receipt is: you would have to take it and return it together
+with the answer. It is too much ceremony for a look, and the way out is called a reference.
+'''
+note.pt = '''
+Funciona, mas imagina que só queres saber o comprimento do recibo: terias de o receber e de o devolver junto com a
+resposta. É cerimónia a mais para uma olhadela, e a saída chama-se referência.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "Number, `bool`, `char`", pt = "Número, `bool`, `char`" },
+  { en = "`String` (owns heap)", pt = "`String` (dona de heap)" },
+]
+rows = [
+  [
+    { en = "`let b = a;`", pt = "`let b = a;`" },
+    { en = "Copies: both valid", pt = "Copia: as duas valem" },
+    { en = "Moves: `a` is gone", pt = "Move: `a` acabou" },
+  ],
+  [
+    { en = "`f(a)`", pt = "`f(a)`" },
+    { en = "The function gets a copy", pt = "A função recebe uma cópia" },
+    { en = "The function becomes the owner", pt = "A função passa a ser a dona" },
+  ],
+  [
+    { en = "`a.clone()`", pt = "`a.clone()`" },
+    { en = "Not needed", pt = "Não é preciso" },
+    { en = "A second text, heap included", pt = "Um segundo texto, heap incluído" },
+  ],
+  [
+    { en = "End of scope `}`", pt = "Fim do âmbito `}`" },
+    { en = "Leaves the stack", pt = "Sai da pilha" },
+    { en = "The owner gives the space back", pt = "O dono devolve o espaço" },
+  ],
+]
 
 [[unit.step]]
-kind = "drill"
-id = "d15-borrow"
-title = "Borrow instead of move"
-points = 10
+kind = "challenge"
+id = "ch6-two-copies"
+title = "Two receipts"
+points = 15
 difficulty = 6
-placeholder_policy = "on_demand"
-intro = """
-Passing `&s` lends a reference to the function instead of handing over ownership,
-so `s` is still usable afterwards. The function reads through the borrow with
-`.len()` and returns a number. Nothing was copied or freed; the owner stayed put.
-"""
-prompt = """
-Pass a borrow of a `String` to a function that reads its length, then keep using
-the original.
+task = "fix"
+entry = "two_copies"
+intro = "A move you did not want, and the one-word fix you do want."
+instructions = '''
+The shop gives one receipt to the customer and keeps the other. This function does not compile, because the first line
+takes the text away from the second. **Fix it** so that it returns two independent texts.
 
-**Why:** `&s` lends a read-only reference. Because ownership never moved, `s`
-remains valid after the call — borrowing is how functions look without taking.
-"""
-target = """
-fn char_len(s: &String) -> usize {
-    s.len()
+- `two_copies("pao")` → `("pao", "pao")`
+
+Change as little as you can.
+'''
+starter = '''
+pub fn two_copies(receipt: String) -> (String, String) {
+    let customer = receipt;
+    let shop = receipt;
+    (customer, shop)
+}
+'''
+tests = '''
+use student::two_copies;
+
+#[test]
+fn both_have_the_text() {
+    let (a, b) = two_copies(String::from("pao"));
+    assert_eq!(a, "pao");
+    assert_eq!(b, "pao");
 }
 
-fn main() {
-    let s = String::from("hello");
-    let n = char_len(&s);
-    println!("{s} has {n} bytes");
+#[test]
+fn they_are_independent() {
+    let (mut a, b) = two_copies(String::from("x"));
+    a.push('!');
+    assert_eq!((a.as_str(), b.as_str()), ("x!", "x"));
 }
-"""
-line_comments = [
-    "Declares `char_len`, borrowing a `String` by shared reference `&String`.",
-    "Reads the length through the borrow and returns it; the caller keeps ownership.",
-    "Closes `char_len`.",
-    "",
-    "Declares `main` and opens its body.",
-    "Creates an owned `String` `s` holding `\"hello\"`.",
-    "Lends a reference with `&s`; the returned length is bound to `n`.",
-    "Prints `hello has 5 bytes` — `s` is still usable because it was only borrowed.",
-    "Closes `main`; `s` goes out of scope here and its memory is freed automatically.",
+'''
+hints = [
+  { en = "Which line of the error says *value moved here*? That line must not take `receipt` away.", pt = "Que linha do erro diz *value moved here*? Essa linha não pode levar `receipt`." },
+  { en = "Ask for a second text on purpose: `receipt.clone()`.", pt = "Pede um segundo texto de propósito: `receipt.clone()`." },
 ]
-explanation = """
-`char_len(&s)` borrowed `s` rather than taking it, so after the call `s` was
-still valid and printable. The `&` is the whole point: the function looked at the
-data without owning it, and Rust freed `s` only when `main` ended.
-"""
+[unit.step.pt]
+title = "Dois recibos"
+intro = "Um move que não querias, e a correcção de uma palavra que queres."
+instructions = '''
+A loja dá um recibo ao cliente e guarda o outro. Esta função não compila, porque a primeira linha leva o texto à
+segunda. **Corrige-a** para que devolva dois textos independentes.
+
+- `two_copies("pao")` → `("pao", "pao")`
+
+Muda o mínimo possível.
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+pub fn two_copies(receipt: String) -> (String, String) {
+    let customer = receipt.clone();
+    let shop = receipt;
+    (customer, shop)
+}
+'''
+justification = "`clone` copies the `n` letters to new space, so time and space are **O(n)**. The second text can take the original (a move, which costs nothing): one copy is enough, not two."
+justification_pt = "O `clone` copia as `n` letras para um espaço novo, por isso o tempo e o espaço são **O(n)**. O segundo texto pode levar o original (um move, que não custa nada): basta uma cópia, não duas."
 
 [[unit.step]]
-kind = "drill"
-id = "d16-mut-borrow"
-title = "Mutate through a borrow"
-points = 10
+kind = "challenge"
+id = "ch6-stamp"
+title = "Stamp the receipt"
+points = 20
 difficulty = 7
-placeholder_policy = "on_demand"
-intro = """
-A `&mut` borrow lends **exclusive** write access. The function can change the
-value in place, and the change is visible to the owner afterwards. While a `&mut`
-borrow is active, no other borrow of the same value may exist — that exclusivity
-is what prevents data races.
-"""
-prompt = """
-Pass a mutable borrow so a function can append to a `String` in place.
+task = "complete"
+entry = "stamp"
+intro = "Take ownership, change the value, give it back."
+instructions = '''
+**Complete** `stamp`: it takes ownership of the receipt, adds one `*` for each copy already printed and returns the same
+text.
 
-**Why:** `&mut s` lends exclusive write access. `push_str` appends through the
-borrow, and the owner sees the change once the borrow ends.
-"""
-target = """
-fn add_bang(s: &mut String) {
-    s.push_str("!");
+- `stamp("Recibo 7", 2)` → `"Recibo 7**"`
+- `stamp("Recibo 7", 0)` → `"Recibo 7"`
+
+Do not clone: the text is already yours.
+'''
+starter = '''
+pub fn stamp(receipt: String, copies: u32) -> String {
+    todo!("add one * for each copy and return the text")
+}
+'''
+tests = '''
+use student::stamp;
+
+#[test]
+fn one_star_for_each_copy() {
+    assert_eq!(stamp(String::from("Recibo 7"), 2), "Recibo 7**");
 }
 
-fn main() {
-    let mut s = String::from("hi");
-    add_bang(&mut s);
-    println!("{s}");
+#[test]
+fn no_copies_no_stars() {
+    assert_eq!(stamp(String::from("Recibo 7"), 0), "Recibo 7");
 }
-"""
-line_comments = [
-    "Declares `add_bang`, taking an exclusive mutable borrow `&mut String`.",
-    "Appends `\"!\"` to the borrowed string in place; no value is returned.",
-    "Closes `add_bang`.",
-    "",
-    "Declares `main` and opens its body.",
-    "Creates a mutable `String` `s` holding `\"hi\"` — mutable so it can be borrowed `&mut`.",
-    "Lends an exclusive borrow with `&mut s`; the function mutates it.",
-    "Prints `hi!` — the append is visible to the owner now the borrow has ended.",
-    "Closes `main`; `s` is freed here.",
+
+#[test]
+fn an_empty_text_works() {
+    assert_eq!(stamp(String::new(), 3), "***");
+}
+'''
+forbid = [".clone()"]
+hints = [
+  { en = "A parameter is a variable like any other: to change the text it has to be `mut`.", pt = "Um parâmetro é uma variável como as outras: para mudar o texto tem de ser `mut`." },
+  { en = "Write `mut receipt: String` in the signature, and `receipt.push('*')` inside a `for _ in 0..copies`.", pt = "Escreve `mut receipt: String` na assinatura, e `receipt.push('*')` dentro de um `for _ in 0..copies`." },
 ]
-explanation = """
-`add_bang(&mut s)` borrowed `s` exclusively and appended through that borrow, so
-afterwards `s` read `hi!`. Only one `&mut` borrow may exist at a time — that
-exclusivity is exactly what makes in-place mutation safe in Rust.
-"""
+[unit.step.pt]
+title = "Carimbar o recibo"
+intro = "Ficar dono, mudar o valor, devolver."
+instructions = '''
+**Completa** `stamp`: fica dona do recibo, junta um `*` por cada cópia já impressa e devolve o mesmo texto.
+
+- `stamp("Recibo 7", 2)` → `"Recibo 7**"`
+- `stamp("Recibo 7", 0)` → `"Recibo 7"`
+
+Não clones: o texto já é teu.
+'''
+[unit.step.gabarito]
+time = "O(k)"
+space = "O(k)"
+solution = '''
+pub fn stamp(mut receipt: String, copies: u32) -> String {
+    for _ in 0..copies {
+        receipt.push('*');
+    }
+    receipt
+}
+'''
+justification = "One `push` per copy: **O(k)** for `k` copies. The text is the one we already own, so nothing but the stars is added."
+justification_pt = "Um `push` por cópia: **O(k)** para `k` cópias. O texto é o que já era nosso, por isso não se copia nada além das estrelas."
 
 [[unit.step]]
-kind = "drill"
-id = "d17-str-slice"
-title = "Borrow text as &str"
-points = 10
+kind = "challenge"
+id = "ch6-measure"
+title = "Measure and give back"
+points = 25
 difficulty = 7
-placeholder_policy = "on_demand"
-intro = """
-A `&str` is a borrowed, read-only view of UTF-8 text. Both a string literal and
-an owned `String` can be viewed as `&str`, so functions that only read text take
-`&str` to accept either. Here `first_word` returns a slice that borrows *into*
-the original — no new text is allocated.
-"""
-prompt = """
-Write a function taking `&str` that returns the first word, and call it with a
-literal.
+task = "fix"
+entry = "measure"
+intro = "The ceremony that references will remove. Do it once by hand, to know what you are being spared."
+instructions = '''
+`measure` keeps the text it receives, so the caller loses it. **Fix it** without cloning and without references: return
+the text *together with* its length in bytes.
 
-**Why:** `&str` is a borrowed view of text. Taking `&str` (not `String`) lets the
-function accept literals and `String`s alike, without owning anything.
-"""
-target = """
-fn first_word(text: &str) -> &str {
-    text.split(' ').next().unwrap_or("")
+- `measure("pao")` → `("pao", 3)`
+- `measure("pão")` → `("pão", 4)` (`ã` takes two bytes)
+'''
+starter = '''
+pub fn measure(text: String) -> usize {
+    text.len()
+}
+'''
+tests = '''
+use student::measure;
+
+#[test]
+fn the_text_comes_back() {
+    let (text, bytes) = measure(String::from("pao"));
+    assert_eq!(text, "pao");
+    assert_eq!(bytes, 3);
 }
 
-fn main() {
-    let word = first_word("hello there");
-    println!("first word: {word}");
+#[test]
+fn bytes_are_not_letters() {
+    assert_eq!(measure(String::from("p\u{e3}o")).1, 4);
 }
-"""
-line_comments = [
-    "Declares `first_word`, borrowing text as `&str` and returning a borrowed `&str`.",
-    "Splits on spaces, takes the first piece, and falls back to `\"\"` if there is none.",
-    "Closes `first_word`.",
-    "",
-    "Declares `main` and opens its body.",
-    "Calls `first_word` with a string literal (itself a `&str`); binds the slice to `word`.",
-    "Prints `first word: hello`.",
-    "Closes `main`.",
+'''
+forbid = [".clone()", "&"]
+hints = [
+  { en = "A function can return two values in a tuple: `-> (String, usize)`.", pt = "Uma função pode devolver dois valores num tuplo: `-> (String, usize)`." },
+  { en = "Measure **before** returning: `let bytes = text.len();` and then `(text, bytes)`.", pt = "Mede **antes** de devolver: `let bytes = text.len();` e depois `(text, bytes)`." },
 ]
-explanation = """
-`first_word` viewed the text through a `&str` borrow and returned a slice that
-points *into* the same text — no copy, no allocation. Taking `&str` is why it
-accepted the literal directly; a `String` would have worked just as well.
-"""
+[unit.step.pt]
+title = "Medir e devolver"
+intro = "A cerimónia que as referências vão tirar. Fá-la uma vez à mão, para saberes do que te poupam."
+instructions = '''
+`measure` fica com o texto que recebe, por isso quem chama perde-o. **Corrige-a** sem clonar e sem referências: devolve
+o texto *junto com* o comprimento em bytes.
+
+- `measure("pao")` → `("pao", 3)`
+- `measure("pão")` → `("pão", 4)` (o `ã` ocupa dois bytes)
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+pub fn measure(text: String) -> (String, usize) {
+    let bytes = text.len();
+    (text, bytes)
+}
+'''
+justification = "`len` reads a number the `String` already keeps: **O(1)**. Returning the text is a move, which copies only the address, the length and the capacity."
+justification_pt = "`len` lê um número que a `String` já guarda: **O(1)**. Devolver o texto é um move, que copia só o endereço, o comprimento e a capacidade."
+
+[[unit]]
+id = "u6b-borrowing"
+title = "Borrowing: look without taking"
+intro = '''
+A reference lets a function use a value without becoming its owner. Two rules decide when that is safe, and slices
+let you borrow only a part.
+'''
+difficulty = 7
+level = "intermediate"
+
+[unit.pt]
+title = "Empréstimos: olhar sem levar"
+intro = '''
+Uma referência deixa uma função usar um valor sem passar a ser a dona. Duas regras decidem quando isso é seguro, e as
+fatias deixam-te pedir emprestada só uma parte.
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "c6b-borrowing"
+title = "References and slices"
+points = 5
+difficulty = 7
+intro = '''
+In the last unit a function had to return a text just because it looked at it. A reference is the way to look: the
+owner keeps the value and lends it.
+'''
+[unit.step.pt]
+title = "Referências e fatias"
+intro = '''
+Na unidade anterior uma função tinha de devolver um texto só por ter olhado para ele. Uma referência é a forma de olhar:
+a dona fica com o valor e empresta-o.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "lend"
+md.en = '''
+## Lending
+
+`&receipt` makes a **reference**: an address that says where the value is, without owning it. A parameter of type
+`&String` receives one. Using a reference is called *borrowing*: when the function ends the reference disappears, and
+the value stays with its owner.
+'''
+md.pt = '''
+## Emprestar
+
+`&receipt` cria uma **referência**: um endereço que diz onde está o valor, sem ser dona dele. Um parâmetro do tipo
+`&String` recebe uma. Usar uma referência chama-se *pedir emprestado*: quando a função acaba a referência desaparece, e
+o valor fica com a dona.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "lend-trace"
+code = '''
+fn main() {
+    let receipt = String::from("2 x pao");
+    let n = size(&receipt);
+    println!("{receipt}: {n}");
+}
+
+fn size(text: &String) -> usize {
+    text.len()
+}
+'''
+
+[[unit.step.lesson.frames]]
+line = 2
+stack = [{ name = "receipt", value = "len 7 · cap 7", to = "text" }]
+heap = [{ id = "text", value = "2 x pao" }]
+[unit.step.lesson.frames.note]
+en = "`receipt` owns the text."
+pt = "`receipt` é a dona do texto."
+
+[[unit.step.lesson.frames]]
+line = 8
+stack = [
+  { name = "receipt", value = "len 7 · cap 7", to = "text" },
+  { name = "text", value = "&receipt", to = "receipt" },
+]
+heap = [{ id = "text", value = "2 x pao" }]
+[unit.step.lesson.frames.note]
+en = "Inside `size`, `text` is a reference to `receipt`. Nothing moved: the owner is the same."
+pt = "Dentro de `size`, `text` é uma referência para `receipt`. Nada se moveu: a dona é a mesma."
+
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "receipt", value = "len 7 · cap 7", to = "text" },
+  { name = "n", value = "7" },
+]
+heap = [{ id = "text", value = "2 x pao" }]
+[unit.step.lesson.frames.note]
+en = "The function ended and the reference with it. `receipt` can still be used, so it can be printed."
+pt = "A função acabou, e a referência com ela. `receipt` continua a poder usar-se, por isso imprime-se."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "read-only"
+md.en = '''
+## A reference only reads
+
+Whoever borrows a book to read does not write on it. The same here:
+'''
+md.pt = '''
+## Uma referência só lê
+
+Quem pede um livro emprestado para ler não escreve nele. Aqui é igual:
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "write-through-shared"
+code = '''
+fn main() {
+    let mut receipt = String::from("2 x pao");
+    close(&receipt);
+    println!("{receipt}");
+}
+
+fn close(text: &String) {
+    text.push_str(" | total 600 Kz");
+}
+'''
+error = "E0596"
+fixed = '''
+fn main() {
+    let mut receipt = String::from("2 x pao");
+    close(&mut receipt);
+    println!("{receipt}");
+}
+
+fn close(text: &mut String) {
+    text.push_str(" | total 600 Kz");
+}
+'''
+note.en = '''
+*cannot borrow … as mutable, as it is behind a `&` reference*. To let a function change the value, lend it as
+`&mut`. It appears three times, and all of them are needed: the variable is `mut`, the call says `&mut receipt` and the
+parameter is `&mut String`. Whoever reads the call sees that the receipt may change.
+'''
+note.pt = '''
+*cannot borrow … as mutable, as it is behind a `&` reference*. Para deixar uma função mudar o valor, empresta-o
+como `&mut`. Aparece três vezes, e são todas precisas: a variável é `mut`, a chamada diz `&mut receipt` e o parâmetro é
+`&mut String`. Quem lê a chamada vê que o recibo pode mudar.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "two-rules"
+tone = "key"
+md.en = '''
+**The two rules of borrowing.** At any moment a value has *either* any number of `&` references *or* a single `&mut`.
+And a reference never outlives the value it points to.
+'''
+md.pt = '''
+**As duas regras do empréstimo.** Em cada momento, um valor tem *ou* as referências `&` que quiseres *ou* uma só `&mut`.
+E uma referência nunca vive mais do que o valor para que aponta.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "why-one-writer"
+md.en = '''
+## Why only one writer
+
+Many people can read the price list at the same time. If someone changes it while another reads, the reader may see
+half of the old price and half of the new. With a `Vec` it is worse: growing may move everything to another place, and
+an old reference would point to memory that is no longer its own.
+'''
+md.pt = '''
+## Porquê um só a escrever
+
+Muita gente pode ler a tabela de preços ao mesmo tempo. Se alguém a muda enquanto outro lê, quem lê pode ver metade do
+preço antigo e metade do novo. Com um `Vec` é pior: crescer pode mudar tudo de sítio, e uma referência antiga apontaria
+para memória que já não é sua.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "push-while-borrowed"
+code = '''
+fn main() {
+    let mut prices = vec![300, 1500];
+    let first = &prices[0];
+    prices.push(900);
+    println!("{first}");
+}
+'''
+error = "E0502"
+fixed = '''
+fn main() {
+    let mut prices = vec![300, 1500];
+    let first = &prices[0];
+    println!("{first}");
+    prices.push(900);
+}
+'''
+note.en = '''
+The error shows three lines: where the loan began, where the change came, and where the loan was still needed. A loan
+ends at its **last use**, not at the `}`. So changing the order is enough: read first, change afterwards.
+'''
+note.pt = '''
+O erro mostra três linhas: onde o empréstimo começou, onde veio a mudança e onde o empréstimo ainda era preciso. Um
+empréstimo acaba no **último uso**, não na `}`. Por isso basta trocar a ordem: primeiro ler, depois mudar.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "does-it-compile"
+question.en = "Does this compile?"
+question.pt = "Isto compila?"
+code = '''
+let mut stock = 10;
+let a = &stock;
+let b = &stock;
+println!("{a} {b}");
+let c = &mut stock;
+*c -= 1;
+println!("{stock}");
+'''
+options = [
+  { en = "No: `a` and `b` are two loans at the same time", pt = "Não: `a` e `b` são dois empréstimos ao mesmo tempo" },
+  { en = "No: `c` is `&mut` and `a` exists", pt = "Não: `c` é `&mut` e existe `a`" },
+  { en = "Yes", pt = "Sim" },
+]
+answer = 2
+why.en = "Two `&` can live together. Their last use is the first `println!`, so when `c` borrows nobody else is reading; and `c` is done before the last line reads `stock`."
+why.pt = "Duas `&` podem conviver. O último uso delas é o primeiro `println!`, por isso quando `c` pede emprestado já ninguém lê; e `c` acabou antes de a última linha ler `stock`."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "dangling"
+md.en = '''
+## A reference to nothing
+
+In C you can return the address of a variable that is about to disappear. Whoever uses it reads anything at all. In Rust
+it does not compile:
+'''
+md.pt = '''
+## Uma referência para nada
+
+Em C podes devolver o endereço de uma variável que está prestes a desaparecer. Quem o usa lê qualquer coisa. Em Rust não
+compila:
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "dangling-fail"
+code = '''
+fn main() {
+    println!("{}", new_receipt());
+}
+
+fn new_receipt() -> &String {
+    let text = String::from("Recibo 8");
+    &text
+}
+'''
+error = "E0106"
+fixed = '''
+fn main() {
+    println!("{}", new_receipt());
+}
+
+fn new_receipt() -> String {
+    String::from("Recibo 8")
+}
+'''
+note.en = '''
+`text` disappears at the `}`, so there would be nothing to lend. The compiler's help mentions `'static` and *lifetimes*,
+which come much later; here the answer is simpler: a function that creates a value returns **the value**, and whoever
+called becomes the owner.
+'''
+note.pt = '''
+`text` desaparece na `}`, por isso não haveria nada para emprestar. A ajuda do compilador fala de `'static` e de
+*lifetimes*, que vêm muito mais à frente; aqui a resposta é mais simples: uma função que cria um valor devolve **o
+valor**, e quem chamou passa a ser a dona.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "slices"
+md.en = '''
+## Borrowing a part
+
+A **slice** borrows a stretch of consecutive values. `&text[0..3]` is a slice of a text, of type `&str`; `&prices[1..]`
+is a slice of a `Vec`, of type `&[i32]`. A slice keeps where it begins and how long it is, and copies nothing:
+'''
+md.pt = '''
+## Pedir emprestada uma parte
+
+Uma **fatia** (slice) pede emprestado um troço de valores seguidos. `&text[0..3]` é uma fatia de um texto, do tipo
+`&str`; `&prices[1..]` é uma fatia de um `Vec`, do tipo `&[i32]`. Uma fatia guarda onde começa e o comprimento, e não
+copia nada:
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "slice-run"
+code = '''
+fn main() {
+    let sale = String::from("Ana: 600 Kz");
+    let name = customer(&sale);
+    println!("{name} / {}", customer("Rui: 900 Kz"));
+}
+
+fn customer(sale: &str) -> &str {
+    match sale.find(':') {
+        Some(end) => &sale[..end],
+        None => sale,
+    }
+}
+'''
+output = "Ana / Rui"
+note.en = '''
+`customer` takes `&str` and not `&String`, so it works with both a `String` (`&sale` becomes a `&str` by itself) and a
+text written in the code. For a parameter that only reads text, prefer `&str`.
+'''
+note.pt = '''
+`customer` recebe `&str` e não `&String`, por isso serve tanto a uma `String` (`&sale` passa a `&str` sozinha) como a um
+texto escrito no código. Para um parâmetro que só lê texto, prefere `&str`.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "bytes"
+tone = "warning"
+md.en = "The numbers in `&text[0..3]` count **bytes**, not letters. `ã` takes two bytes; cutting it in half stops the program with a panic. To go letter by letter, use `.chars()`."
+md.pt = "Os números em `&text[0..3]` contam **bytes**, não letras. O `ã` ocupa dois bytes; cortá-lo a meio pára o programa com um panic. Para ir letra a letra, usa `.chars()`."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "which-parameter"
+head = [
+  { en = "The function…", pt = "A função…" },
+  { en = "Takes", pt = "Recebe" },
+  { en = "After the call, the caller…", pt = "Depois da chamada, quem chamou…" },
+]
+rows = [
+  [
+    { en = "only reads", pt = "só lê" },
+    { en = "`&str`, `&[T]`, `&T`", pt = "`&str`, `&[T]`, `&T`" },
+    { en = "still has the value, unchanged", pt = "continua com o valor, igual" },
+  ],
+  [
+    { en = "changes the value", pt = "muda o valor" },
+    { en = "`&mut T`", pt = "`&mut T`" },
+    { en = "still has it, maybe changed", pt = "continua com ele, talvez mudado" },
+  ],
+  [
+    { en = "keeps it or uses it up", pt = "fica com ele ou gasta-o" },
+    { en = "`T`", pt = "`T`" },
+    { en = "no longer has it (except `Copy`)", pt = "já não o tem (menos se for `Copy`)" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
 id = "ch6-count-chars"
 title = "Count characters"
-points = 30
-difficulty = 8
+points = 20
+difficulty = 7
+task = "fix"
 entry = "count_chars"
-intro = """
-You apply borrowing. Take a `&str` — a borrowed view, so you never own or consume
-the caller's text — and return how many **characters** it contains. Counting
-`chars()` (not bytes) matters for text like `héllo`, where one accented letter is
-a single character but more than one byte. The count is a `usize`.
-"""
-instructions = """
-## Your turn
-
-Implement `count_chars`:
-
-```rust
-pub fn count_chars(s: &str) -> usize { ... }
-```
-
-Return the number of Unicode characters in `s`.
-
-Examples:
+intro = "Borrow instead of taking, and count letters instead of bytes."
+instructions = '''
+`count_chars` has two problems: it takes the customer's name away from the caller, and it counts bytes. **Fix it**: it
+only has to look, and each letter counts as one.
 
 - `count_chars("")` → `0`
-- `count_chars("abc")` → `3`
-- `count_chars("héllo")` → `5`
-
-**Hint:** `s.chars()` yields the characters; `.count()` counts them. Counting
-bytes with `.len()` would be wrong for accented letters.
-
-Hidden tests decide correctness.
-"""
-starter = """
-pub fn count_chars(s: &str) -> usize {
-    todo!("count the characters in the borrowed string")
+- `count_chars("Ana")` → `3`
+- `count_chars("João")` → `4`
+'''
+starter = '''
+pub fn count_chars(s: String) -> usize {
+    s.len()
 }
-"""
-tests = """
+'''
+tests = '''
 use student::count_chars;
 
 #[test]
@@ -1816,39 +2546,202 @@ fn empty() {
 
 #[test]
 fn ascii() {
-    assert_eq!(count_chars("abc"), 3);
+    assert_eq!(count_chars("Ana"), 3);
 }
 
 #[test]
 fn accented_is_one_char() {
-    assert_eq!(count_chars("héllo"), 5);
+    assert_eq!(count_chars("Jo\u{e3}o"), 4);
 }
 
 #[test]
-fn spaces_count() {
-    assert_eq!(count_chars("a b"), 3);
+fn the_caller_keeps_the_text() {
+    let name = String::from("a b");
+    assert_eq!(count_chars(&name), 3);
+    assert_eq!(name, "a b");
 }
-"""
+'''
+hints = [
+  { en = "A parameter that only reads text is a `&str`.", pt = "Um parâmetro que só lê texto é um `&str`." },
+  { en = "`s.chars()` goes letter by letter, and `.count()` counts them.", pt = "`s.chars()` vai letra a letra, e `.count()` conta-as." },
+]
+[unit.step.pt]
+title = "Contar letras"
+intro = "Pedir emprestado em vez de levar, e contar letras em vez de bytes."
+instructions = '''
+`count_chars` tem dois problemas: tira o nome do cliente a quem chama, e conta bytes. **Corrige-a**: só tem de olhar, e
+cada letra conta uma.
 
+- `count_chars("")` → `0`
+- `count_chars("Ana")` → `3`
+- `count_chars("João")` → `4`
+'''
 [unit.step.gabarito]
 time = "O(n)"
 space = "O(1)"
-solution = """
+solution = '''
 pub fn count_chars(s: &str) -> usize {
     s.chars().count()
 }
-"""
-justification = """
-`chars()` walks the string once, decoding each UTF-8 character, and `count()`
-tallies them — a single linear pass over the `n` bytes of input, so the time is
-**O(n)**. No collection is built; only a running count is kept, so the space is
-**O(1)**. Because `s` is borrowed as `&str`, the caller's text is never owned or
-copied.
-"""
+'''
+justification = "Every letter has to be walked once, because their sizes differ: **O(n)**. Nothing is copied, only counted: space **O(1)**."
+justification_pt = "É preciso passar por todas as letras uma vez, porque ocupam tamanhos diferentes: **O(n)**. Nada se copia, só se conta: espaço **O(1)**."
 
-# ═════════════════════════════════════════════════════════════════════════════
-# UNIT 7 — Collections: Vec & HashMap
-# ═════════════════════════════════════════════════════════════════════════════
+[[unit.step]]
+kind = "challenge"
+id = "ch6b-raise-prices"
+title = "Change the price in place"
+points = 25
+difficulty = 7
+task = "complete"
+entry = "raise_prices"
+intro = "Lend for writing: the caller keeps the list and sees the new prices."
+instructions = '''
+**Complete** `raise_prices`: it adds `amount` kwanzas to each price of the list it was lent, and returns how many prices
+were changed. The list stays with the caller.
+
+- with `[300, 1500]` and `50`, the list becomes `[350, 1550]` and the answer is `2`
+- an empty list answers `0`
+
+Write the parameter's type yourself.
+'''
+starter = '''
+pub fn raise_prices(prices: /* ? */, amount: i64) -> usize {
+    todo!("add the amount to each price and say how many there are")
+}
+'''
+tests = '''
+use student::raise_prices;
+
+#[test]
+fn the_list_changes_in_place() {
+    let mut prices = vec![300, 1500];
+    assert_eq!(raise_prices(&mut prices, 50), 2);
+    assert_eq!(prices, [350, 1550]);
+}
+
+#[test]
+fn an_empty_list() {
+    let mut prices: Vec<i64> = Vec::new();
+    assert_eq!(raise_prices(&mut prices, 50), 0);
+}
+
+#[test]
+fn a_part_of_the_list() {
+    let mut prices = vec![1, 2, 3];
+    assert_eq!(raise_prices(&mut prices[1..], 10), 2);
+    assert_eq!(prices, [1, 12, 13]);
+}
+'''
+hints = [
+  { en = "The last test lends only a part of the list: the parameter is a slice that can be written, `&mut [i64]`.", pt = "O último teste empresta só uma parte da lista: o parâmetro é uma fatia que se pode escrever, `&mut [i64]`." },
+  { en = "`for price in prices.iter_mut()` gives a `&mut i64` each turn; to change what it points to, write `*price += amount`.", pt = "`for price in prices.iter_mut()` dá um `&mut i64` em cada volta; para mudar aquilo para que aponta, escreve `*price += amount`." },
+]
+[unit.step.pt]
+title = "Mudar o preço no lugar"
+intro = "Emprestar para escrever: quem chama fica com a lista e vê os preços novos."
+instructions = '''
+**Completa** `raise_prices`: junta `amount` kwanzas a cada preço da lista que lhe emprestaram, e devolve quantos preços
+mudou. A lista fica com quem chama.
+
+- com `[300, 1500]` e `50`, a lista passa a `[350, 1550]` e a resposta é `2`
+- uma lista vazia responde `0`
+
+Escreve tu o tipo do parâmetro.
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
+solution = '''
+pub fn raise_prices(prices: &mut [i64], amount: i64) -> usize {
+    for price in prices.iter_mut() {
+        *price += amount;
+    }
+    prices.len()
+}
+'''
+justification = "Each price is visited once: **O(n)**. The list changes in place, with no copy: space **O(1)**. A `&mut [i64]` slice accepts the whole list or just a part."
+justification_pt = "Cada preço é visitado uma vez: **O(n)**. A lista muda no lugar, sem cópia: espaço **O(1)**. Uma fatia `&mut [i64]` aceita a lista inteira ou só uma parte."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch6b-customer"
+title = "The name before the colon"
+points = 25
+difficulty = 8
+task = "write"
+entry = "customer"
+intro = "Return a part of what you were lent, without copying a letter."
+instructions = '''
+Write `customer`: from a sale such as `"Ana: 600 Kz"`, return the customer's name — what comes before the first `:`,
+without spaces at either end. If there is no `:`, return an empty text.
+
+- `customer("Ana: 600 Kz")` → `"Ana"`
+- `customer("  João Paulo : 900 Kz")` → `"João Paulo"`
+- `customer("600 Kz")` → `""`
+
+Return a slice of what you received: no new text is created.
+'''
+starter = '''
+pub fn customer(sale: &str) -> &str {
+    todo!("the part before the first colon, trimmed")
+}
+'''
+tests = '''
+use student::customer;
+
+#[test]
+fn the_name_comes_out() {
+    assert_eq!(customer("Ana: 600 Kz"), "Ana");
+}
+
+#[test]
+fn spaces_are_trimmed() {
+    assert_eq!(customer("  Jo\u{e3}o Paulo : 900 Kz"), "Jo\u{e3}o Paulo");
+}
+
+#[test]
+fn no_colon_no_name() {
+    assert_eq!(customer("600 Kz"), "");
+}
+
+#[test]
+fn only_the_first_colon_counts() {
+    assert_eq!(customer("Rui: 10:30"), "Rui");
+}
+'''
+forbid = ["to_string", "String::from", "to_owned", "leak"]
+hints = [
+  { en = "`sale.find(':')` gives the place of the colon as an `Option<usize>`.", pt = "`sale.find(':')` dá o lugar dos dois pontos num `Option<usize>`." },
+  { en = "With `Some(end)`, the name is `sale[..end].trim()`; with `None`, it is `\"\"`.", pt = "Com `Some(end)`, o nome é `sale[..end].trim()`; com `None`, é `\"\"`." },
+]
+[unit.step.pt]
+title = "O nome antes dos dois pontos"
+intro = "Devolver uma parte do que te emprestaram, sem copiar uma letra."
+instructions = '''
+Escreve `customer`: de uma venda como `"Ana: 600 Kz"`, devolve o nome do cliente — o que vem antes do primeiro `:`, sem
+espaços nas pontas. Se não houver `:`, devolve um texto vazio.
+
+- `customer("Ana: 600 Kz")` → `"Ana"`
+- `customer("  João Paulo : 900 Kz")` → `"João Paulo"`
+- `customer("600 Kz")` → `""`
+
+Devolve uma fatia do que recebeste: não se cria nenhum texto novo.
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
+solution = '''
+pub fn customer(sale: &str) -> &str {
+    match sale.find(':') {
+        Some(end) => sale[..end].trim(),
+        None => "",
+    }
+}
+'''
+justification = "Looking for the colon reads each byte at most once: **O(n)**. The result is a slice of the original text: space **O(1)**. As the slice points into `sale`, the compiler makes sure it does not outlive it."
+justification_pt = "Procurar os dois pontos lê cada byte no máximo uma vez: **O(n)**. O resultado é uma fatia do texto original: espaço **O(1)**. Como a fatia aponta para `sale`, o compilador garante que não vive mais do que ele."
+
 [[unit]]
 id = "u7-collections"
 concepts = '''
@@ -2543,64 +3436,20 @@ on `Point` let the tests construct values directly.
 # ═════════════════════════════════════════════════════════════════════════════
 [[unit]]
 id = "u9-error-handling"
-concepts = '''
-## The idea: absence and failure are normal
-
-Things go wrong in every program: a list is empty, a user types letters where a number was expected, a file is missing. A language needs a way to say "there is no value" and "this operation failed".
-
-Many languages use a special **null** value for "nothing". Its inventor, Tony Hoare, later called it his "billion-dollar mistake": any reference might secretly be null, and forgetting to check crashes the program. Many languages also use **exceptions**, which jump out of the normal flow of code; nothing in a function's signature warns you that it can throw.
-
-Rust takes a different approach: **errors as values**. A possibly missing value, or a possible failure, is represented by an ordinary type that appears in the function's signature. The compiler will not let you use the value inside until you have dealt with the other case. Failures become visible, explicit and checked.
-
-## How Rust does it
-
-Two enums from the standard library do the work:
-
-- **`Option<T>`** is either `Some(value)` or `None` — for "might be missing".
-- **`Result<T, E>`** is either `Ok(value)` or `Err(error)` — for "might fail", with an error value describing what went wrong.
-
-You handle them with `match`, or with `if let` when you only care about one case:
-
-```rust
-let word = "hello";
-if let Some(c) = word.chars().next() {
-    println!("starts with {c}");
-}
-```
-
-Helper methods cover common needs: `unwrap_or(default)` supplies a fallback, while `unwrap()` and `expect("message")` take the value or stop the program.
-
-Inside a function that itself returns `Result` (or `Option`), the `?` operator unwraps a success or returns the failure to the caller immediately:
-
-```rust
-fn add_strs(a: &str, b: &str) -> Result<i32, std::num::ParseIntError> {
-    let x: i32 = a.parse()?;
-    let y: i32 = b.parse()?;
-    Ok(x + y)
-}
-```
-
-## What is special or tricky
-
-- **Wrap your values.** A function returning `Option<i32>` must return `Some(5)`, not `5`; otherwise the compiler reports `mismatched types: expected Option<i32>, found integer`.
-- **`?` needs a matching return type.** Using it in a `main` that returns nothing fails with an error saying `?` can only be used in a function that returns `Result` or `Option`.
-- **`unwrap` is a promise.** Calling it on `None` stops the program with `called Option::unwrap() on a None value`. That is a **panic**: an unrecoverable error that ends the program. Use it only when absence would be a bug; otherwise handle both cases.
-- **Some operations panic on their own.** Integer division by zero, for example, stops the program with `attempt to divide by zero`. Returning an `Option` or `Result` instead lets the caller decide what to do.
-- **Panics versus errors.** Panics are for bugs; `Result` is for failures that a correct program should expect and handle, such as bad input.
-
-## What you will practise
-
-You will write a function that returns `Option<i32>` and handle both arms with `match`, then parse text into a number and handle `Ok` and `Err`. The challenge asks you to turn an operation that could crash into one that reports the problem as `None`.
-'''
 title = "Error handling: Option & Result"
+intro = '''
+What to do when there is no value, or when something fails. Rust writes both in the type of the function, so nobody
+forgets to answer.
+'''
 difficulty = 9
 level = "intermediate"
-intro = """
-Rust has no `null` and no exceptions. Instead, "might be missing" is an `Option`
-and "might fail" is a `Result`, both ordinary enums the compiler makes you handle.
-By the end you will write safe division that returns `None` instead of crashing,
-under hidden tests.
-"""
+
+[unit.pt]
+title = "Erros: Option e Result"
+intro = '''
+O que fazer quando não há valor, ou quando algo falha. O Rust escreve as duas coisas no tipo da função, por isso ninguém
+se esquece de responder.
+'''
 
 [[unit.step]]
 kind = "concept"
@@ -2608,204 +3457,337 @@ id = "c9-option-result"
 title = "Absence and failure as values"
 points = 5
 difficulty = 9
-intro = """
-Most languages signal "no value" with `null` and "it broke" with exceptions —
-both easy to ignore until they crash you at runtime. Rust makes both explicit in
-the type system. An `Option<T>` is `Some(value)` or `None`; a `Result<T, E>` is
-`Ok(value)` or `Err(error)`. Because they are enums, you cannot use the inner
-value without first handling the empty or failing case — the compiler insists.
-"""
-body = """
-## `Option` and `Result`
+intro = '''
+A customer who is not on the list, a price typed as `12oo`. They are not accidents: they happen every day, and the
+program has to say what it does.
+'''
+[unit.step.pt]
+title = "A ausência e a falha são valores"
+intro = '''
+Um cliente que não está na lista, um preço escrito `12oo`. Não são acidentes: acontecem todos os dias, e o programa tem
+de dizer o que faz.
+'''
 
-**`Option<T>`** models a value that may be absent:
+[[unit.step.lesson]]
+kind = "text"
+id = "two-questions"
+md.en = '''
+## Two different questions
 
-```rust
-fn first(xs: &[i32]) -> Option<i32> {
-    if xs.is_empty() { None } else { Some(xs[0]) }
+*Is there a customer with this number?* The answer may be **no**, and nothing went wrong: the value is simply not there.
+
+*How much is `12oo`?* Here something **failed**, and whoever asked wants to know what.
+
+Many languages answer the first with `null` and the second with exceptions. With `null`, the type says «customer» and
+the value may be nothing. With exceptions, the type says «number» and the function may jump out. In both cases the
+signature does not tell you, and you find out at the till. Rust has no `null` and no exceptions: the two answers are
+types.
+'''
+md.pt = '''
+## Duas perguntas diferentes
+
+*Há um cliente com este número?* A resposta pode ser **não**, e nada correu mal: o valor simplesmente não está lá.
+
+*Quanto é `12oo`?* Aqui algo **falhou**, e quem perguntou quer saber o quê.
+
+Muitas linguagens respondem à primeira com `null` e à segunda com excepções. Com o `null`, o tipo diz «cliente» e o valor
+pode ser nada. Com as excepções, o tipo diz «número» e a função pode saltar fora. Nos dois casos a assinatura não te
+avisa, e descobres na caixa. O Rust não tem `null` nem excepções: as duas respostas são tipos.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "two-types"
+head = [
+  { en = "Type", pt = "Tipo" },
+  { en = "Is either", pt = "É ou" },
+  { en = "Use it when", pt = "Usa-o quando" },
+]
+rows = [
+  [
+    { en = "`Option<T>`", pt = "`Option<T>`" },
+    { en = "`Some(value)` or `None`", pt = "`Some(valor)` ou `None`" },
+    { en = "the value may not exist", pt = "o valor pode não existir" },
+  ],
+  [
+    { en = "`Result<T, E>`", pt = "`Result<T, E>`" },
+    { en = "`Ok(value)` or `Err(error)`", pt = "`Ok(valor)` ou `Err(erro)`" },
+    { en = "it may fail, and the reason matters", pt = "pode falhar, e o motivo interessa" },
+  ],
+]
+
+[[unit.step.lesson]]
+kind = "text"
+id = "option"
+md.en = '''
+## `Option`: it may not be there
+
+Looking for a price gives an `Option`. You cannot use it as if it were the price:
+'''
+md.pt = '''
+## `Option`: pode não estar lá
+
+Procurar um preço dá um `Option`. Não o podes usar como se fosse o preço:
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "option-is-not-value"
+code = '''
+fn main() {
+    let total = price("pao") * 2;
+    println!("{total}");
 }
-```
 
-**`Result<T, E>`** models an operation that may fail:
-
-```rust
-fn parse(s: &str) -> Result<i32, std::num::ParseIntError> {
-    s.parse::<i32>() // Ok(n) or Err(..)
-}
-```
-
-You unwrap them by **handling both cases**, usually with `match`:
-
-```rust
-match first(&xs) {
-    Some(n) => println!("first is {n}"),
-    None => println!("empty"),
-}
-```
-
-There is no `null` to forget and no exception to swallow — absence and failure are
-values you must deal with, which is why Rust programs crash so rarely.
-
-## Shortcut: the `?` operator
-
-Writing a full `match` just to pass a `None`/`Err` upward gets noisy. When your
-function itself returns `Option`/`Result`, the **`?`** operator does it for you:
-it unwraps the `Some`/`Ok` value, or **returns early** with the `None`/`Err`.
-
-```rust
-fn first_doubled(xs: &[i32]) -> Option<i32> {
-    let first = xs.first()?; // None here → return None from the whole function
-    Some(first * 2)
-}
-```
-
-`?` only works inside a function whose return type fits (an `Option` in an
-`Option`-returning function, a `Result` in a `Result`-returning one). It is pure
-sugar for the `match` above — the same behaviour, far less code.
-"""
-
-[[unit.step]]
-kind = "drill"
-id = "d24-option"
-title = "Handle an Option with match"
-points = 10
-difficulty = 9
-placeholder_policy = "on_demand"
-intro = """
-`Option` is how Rust says "maybe nothing". A function returns `Some(value)` or
-`None`, and `match` forces you to handle both arms before you can touch the inner
-value. Here a lookup either finds a value or reports it is missing.
-"""
-prompt = """
-Write a function returning `Option<i32>`, then handle both arms with `match`.
-
-**Why:** `Option` makes absence explicit. `match` must cover `Some(n)` and
-`None`, so you can never use a missing value by accident.
-"""
-target = """
-fn halve(n: i32) -> Option<i32> {
-    if n % 2 == 0 {
-        Some(n / 2)
-    } else {
-        None
+fn price(product: &str) -> Option<i64> {
+    match product {
+        "pao" => Some(300),
+        "leite" => Some(1500),
+        _ => None,
     }
 }
+'''
+error = "E0369"
+fixed = '''
+fn main() {
+    match price("pao") {
+        Some(value) => println!("{}", value * 2),
+        None => println!("no price"),
+    }
+}
+
+fn price(product: &str) -> Option<i64> {
+    match product {
+        "pao" => Some(300),
+        "leite" => Some(1500),
+        _ => None,
+    }
+}
+'''
+note.en = '''
+*cannot multiply `Option<i64>` by `{integer}`*. The price may be missing, so there is nothing to multiply until you say
+what happens in that case. `match` opens the box: each arm is one of the two answers, and forgetting one does not
+compile.
+'''
+note.pt = '''
+*cannot multiply `Option<i64>` by `{integer}`*. O preço pode faltar, por isso não há nada para multiplicar enquanto não
+disseres o que acontece nesse caso. O `match` abre a caixa: cada braço é uma das duas respostas, e esquecer uma não
+compila.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "option-tools"
+code = '''
+fn main() {
+    let known = Some(300);
+    let unknown: Option<i64> = None;
+
+    if let Some(value) = known {
+        println!("{value} Kz");
+    }
+    println!("{}", unknown.unwrap_or(0));
+    println!("{:?} {:?}", known.map(|v| v * 2), unknown.map(|v| v * 2));
+}
+'''
+output = '''
+300 Kz
+0
+Some(600) None
+'''
+note.en = '''
+Three short forms of the same `match`: `if let` when only one case matters, `unwrap_or` to give a value in place of the
+missing one, `map` to change the value that is there and leave `None` alone.
+'''
+note.pt = '''
+Três formas curtas do mesmo `match`: `if let` quando só um caso interessa, `unwrap_or` para dar um valor no lugar do que
+falta, `map` para mudar o valor que existe e deixar o `None` em paz.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "result"
+md.en = '''
+## `Result`: it may fail, and this is why
+
+`"1500".parse::<i64>()` gives a `Result`: the number, or an error that says what was wrong with the text.
+'''
+md.pt = '''
+## `Result`: pode falhar, e é por isto
+
+`"1500".parse::<i64>()` dá um `Result`: o número, ou um erro que diz o que estava mal no texto.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "parse-run"
+code = '''
+fn main() {
+    for text in ["1500", "12oo", ""] {
+        match text.parse::<i64>() {
+            Ok(value) => println!("{value} Kz"),
+            Err(error) => println!("{text:?}: {error}"),
+        }
+    }
+}
+'''
+output = '''
+1500 Kz
+"12oo": invalid digit found in string
+"": cannot parse integer from empty string
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "which-type"
+question.en = "A function looks up the sale with a given number in a list in memory. Which type should it return?"
+question.pt = "Uma função procura numa lista em memória a venda com um certo número. Que tipo deve devolver?"
+options = [
+  { en = "`Sale`, and stop the program if there is none", pt = "`Sale`, e parar o programa se não houver" },
+  { en = "`Option<Sale>`", pt = "`Option<Sale>`" },
+  { en = "`Result<Sale, String>`", pt = "`Result<Sale, String>`" },
+]
+answer = 1
+why.en = "There is only one way of not answering, the sale is not there, and it is not a failure. `Result` would be right if it could fail for a reason worth telling, for example reading the list from a file."
+why.pt = "Só há uma maneira de não responder, a venda não está lá, e não é uma falha. `Result` seria o certo se pudesse falhar por um motivo que valha a pena dizer, por exemplo ao ler a lista de um ficheiro."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "question-mark"
+md.en = '''
+## `?`: otherwise, hand it up
+
+A function that uses others that may fail would be full of `match`. The `?` operator does the most common one: with
+`Ok` (or `Some`) it takes the value out; with `Err` (or `None`) it returns it at once to whoever called.
+'''
+md.pt = '''
+## `?`: senão, passa para cima
+
+Uma função que usa outras que podem falhar ficava cheia de `match`. O operador `?` faz o mais comum: com `Ok` (ou `Some`)
+tira o valor; com `Err` (ou `None`) devolve-o logo a quem chamou.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "question-mark-run"
+code = '''
+use std::num::ParseIntError;
 
 fn main() {
-    match halve(10) {
-        Some(h) => println!("half is {h}"),
-        None => println!("not even"),
-    }
+    println!("{:?}", total("300", "2"));
+    println!("{:?}", total("300", "two").is_err());
 }
-"""
-line_comments = [
-    "Declares `halve`, returning `Option<i32>` — a value that may be absent.",
-    "If `n` is even, the half exists...",
-    "...so return `Some(n / 2)`, wrapping the value.",
-    "Otherwise there is no clean half...",
-    "...so return `None`.",
-    "Closes the `if`/`else`.",
-    "Closes `halve`.",
-    "",
-    "Declares `main` and opens its body.",
-    "Matches on `halve(10)`, which is `Some(5)`.",
-    "`Some(h)` arm: binds `h` to `5` and prints `half is 5`.",
-    "`None` arm: would print `not even` for an odd input.",
-    "Closes the `match`.",
-    "Closes `main`.",
-]
-explanation = """
-`halve(10)` returned `Some(5)`, so the `Some(h)` arm ran, binding `h` to `5`. The
-`match` required both arms, so the `None` possibility could not be ignored — pass
-an odd number and the `None` arm would run instead. That is error handling as
-ordinary, checked values.
-"""
 
-[[unit.step]]
-kind = "drill"
-id = "d25-result"
-title = "Handle a Result"
-points = 10
-difficulty = 10
-placeholder_policy = "on_demand"
-intro = """
-A `Result` is `Ok(value)` on success or `Err(e)` on failure. Parsing text into a
-number is the classic example: it returns a `Result` because the text might not
-be a number. `match` handles both outcomes; the failing case carries an error you
-can inspect.
-"""
-prompt = """
-Parse a string to a number and handle both `Ok` and `Err` with `match`.
+fn total(price: &str, quantity: &str) -> Result<i64, ParseIntError> {
+    let price: i64 = price.parse()?;
+    let quantity: i64 = quantity.parse()?;
+    Ok(price * quantity)
+}
+'''
+output = '''
+Ok(600)
+true
+'''
+note.en = "Read `?` as «or leave with the error». On success the function has to end in `Ok(…)`: the type says `Result`, and a bare number is not one."
+note.pt = "Lê o `?` como «ou sai com o erro». Em caso de sucesso a função tem de acabar em `Ok(…)`: o tipo diz `Result`, e um número sozinho não o é."
 
-**Why:** operations that can fail return a `Result`. `match` on `Ok(n)` / `Err(_)`
-forces you to deal with the failure instead of letting it crash the program.
-"""
-target = """
+[[unit.step.lesson]]
+kind = "fail"
+id = "question-mark-in-main"
+code = '''
 fn main() {
-    let text = "42";
-    match text.parse::<i32>() {
-        Ok(n) => println!("parsed {n}"),
-        Err(_) => println!("not a number"),
-    }
+    let price: i64 = "1500".parse()?;
+    println!("{price}");
 }
-"""
-line_comments = [
-    "Declares `main` and opens its body.",
-    "Binds `text` to the string literal `\"42\"`.",
-    "Parses `text` as an `i32`; `parse` returns a `Result`, matched here.",
-    "`Ok(n)` arm: parsing succeeded, so `n` is `42` and this prints `parsed 42`.",
-    "`Err(_)` arm: would run if the text were not a number (the `_` ignores the error).",
-    "Closes the `match`.",
-    "Closes `main`.",
-]
-explanation = """
-`"42".parse::<i32>()` succeeded, returning `Ok(42)`, so the `Ok(n)` arm bound `n`
-to `42` and printed `parsed 42`. Feed it `"oops"` and it would return an `Err`,
-sending control to the other arm. The `Result` made the possibility of failure
-impossible to overlook.
-"""
+'''
+error = "E0277"
+fixed = '''
+fn main() -> Result<(), std::num::ParseIntError> {
+    let price: i64 = "1500".parse()?;
+    println!("{price}");
+    Ok(())
+}
+'''
+note.en = '''
+*the `?` operator can only be used in a function that returns `Result` or `Option`*. `?` returns the error, and this
+`main` has nowhere to return it. Give it a type that can hold the error, or treat the error here with `match`.
+'''
+note.pt = '''
+*the `?` operator can only be used in a function that returns `Result` or `Option`*. O `?` devolve o erro, e este `main`
+não tem por onde o devolver. Dá-lhe um tipo onde o erro caiba, ou trata o erro aqui com `match`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "panic"
+md.en = '''
+## And `unwrap`?
+
+`unwrap()` takes the value or **stops the program** (a *panic*). It is a promise: «here it cannot be `None`». It is
+good in a test or an experiment. In the till's code, a panic closes the till.
+'''
+md.pt = '''
+## E o `unwrap`?
+
+O `unwrap()` tira o valor ou **pára o programa** (um *panic*). É uma promessa: «aqui não pode ser `None`». Serve num teste
+ou numa experiência. No código da caixa, um panic fecha a caixa.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "unwrap-panics"
+code = '''
+fn main() {
+    let price: i64 = "12oo".parse().unwrap();
+    println!("{price}");
+}
+'''
+error = "called `Result::unwrap()` on an `Err` value"
+fixed = '''
+fn main() {
+    let price: i64 = "12oo".parse().unwrap_or(0);
+    println!("{price}");
+}
+'''
+note.en = '''
+It compiles: the error comes while running, and that is why it is dangerous. `unwrap_or(0)` avoids the panic, but think
+whether `0 Kz` is a true answer or a mistake in disguise; often the right thing is to return the error.
+'''
+note.pt = '''
+Compila: o erro vem ao correr, e é por isso que é perigoso. O `unwrap_or(0)` evita o panic, mas pensa se `0 Kz` é uma
+resposta verdadeira ou um engano disfarçado; muitas vezes o certo é devolver o erro.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "bug-or-error"
+tone = "key"
+md.en = "**Panic or `Result`?** A panic is for a bug: something that cannot happen if the program is right. A `Result` is for what happens even in a right program: a mistyped price, a network that fell."
+md.pt = "**Panic ou `Result`?** Um panic é para um bug: algo que não pode acontecer se o programa estiver certo. Um `Result` é para o que acontece até num programa certo: um preço mal escrito, uma rede que caiu."
 
 [[unit.step]]
 kind = "challenge"
 id = "ch9-safe-div"
 title = "Safe division"
-points = 30
-difficulty = 11
+points = 20
+difficulty = 8
+task = "fix"
 entry = "safe_div"
-intro = """
-You apply `Option` to make a dangerous operation safe. Integer division by zero
-panics (crashes) in Rust. Instead of letting that happen, return an
-`Option<i32>`: `None` when the divisor is zero, and `Some(a / b)` otherwise. The
-caller is then forced to handle the "cannot divide" case — no crash, no silent
-wrong answer.
-"""
-instructions = """
-## Your turn
-
-Implement `safe_div`:
-
-```rust
-pub fn safe_div(a: i32, b: i32) -> Option<i32> { ... }
-```
-
-Return `None` when `b` is `0`, otherwise `Some(a / b)`.
-
-Examples:
+intro = "Make the type admit that there may be no answer."
+instructions = '''
+The shop shares the bill among `b` people. Dividing by zero stops the program. **Fix** `safe_div` so that it returns
+`None` in that case, and the quotient inside `Some` otherwise.
 
 - `safe_div(10, 2)` → `Some(5)`
-- `safe_div(7, 0)` → `None`
-- `safe_div(-9, 3)` → `Some(-3)`
-
-**Hint:** guard the zero case first with an `if`, then return `Some(a / b)`.
-
-Hidden tests decide correctness.
-"""
-starter = """
-pub fn safe_div(a: i32, b: i32) -> Option<i32> {
-    todo!("return None on divide-by-zero, else Some(a / b)")
+- `safe_div(7, 2)` → `Some(3)`
+- `safe_div(1, 0)` → `None`
+'''
+starter = '''
+pub fn safe_div(a: i32, b: i32) -> i32 {
+    a / b
 }
-"""
-tests = """
+'''
+tests = '''
 use student::safe_div;
 
 #[test]
@@ -2814,25 +3796,39 @@ fn divides() {
 }
 
 #[test]
-fn by_zero_is_none() {
-    assert_eq!(safe_div(7, 0), None);
+fn truncates() {
+    assert_eq!(safe_div(7, 2), Some(3));
 }
 
 #[test]
-fn negative_result() {
+fn by_zero_is_none() {
+    assert_eq!(safe_div(1, 0), None);
+}
+
+#[test]
+fn negatives() {
     assert_eq!(safe_div(-9, 3), Some(-3));
 }
+'''
+hints = [
+  { en = "Change the return type to `Option<i32>`: then both answers have to be written.", pt = "Muda o tipo devolvido para `Option<i32>`: assim as duas respostas têm de se escrever." },
+  { en = "`if b == 0 { None } else { Some(a / b) }`.", pt = "`if b == 0 { None } else { Some(a / b) }`." },
+]
+[unit.step.pt]
+title = "Divisão segura"
+intro = "Fazer o tipo admitir que pode não haver resposta."
+instructions = '''
+A loja divide a conta por `b` pessoas. Dividir por zero pára o programa. **Corrige** `safe_div` para que devolva `None`
+nesse caso, e o quociente dentro de `Some` nos outros.
 
-#[test]
-fn zero_numerator() {
-    assert_eq!(safe_div(0, 5), Some(0));
-}
-"""
-
+- `safe_div(10, 2)` → `Some(5)`
+- `safe_div(7, 2)` → `Some(3)`
+- `safe_div(1, 0)` → `None`
+'''
 [unit.step.gabarito]
 time = "O(1)"
 space = "O(1)"
-solution = """
+solution = '''
 pub fn safe_div(a: i32, b: i32) -> Option<i32> {
     if b == 0 {
         None
@@ -2840,25 +3836,186 @@ pub fn safe_div(a: i32, b: i32) -> Option<i32> {
         Some(a / b)
     }
 }
-"""
-justification = """
-The function does one comparison and at most one division — the same work for any
-input, with no loop and no allocation — so time and space are both constant:
-**O(1)**. Returning `Option<i32>` turns a potential runtime panic (divide by zero)
-into a value the caller must handle, which is the whole point of error handling in
-Rust.
-"""
+'''
+justification = "One comparison and one division: **O(1)** time and space. The library already has this in `a.checked_div(b)`, which also covers the one case left, `i32::MIN / -1`."
+justification_pt = "Uma comparação e uma divisão: **O(1)** em tempo e espaço. A biblioteca já tem isto em `a.checked_div(b)`, que também trata o único caso que sobra, `i32::MIN / -1`."
 
-# ============================================================================
-# INTERMEDIATE TRACK — Databases with SQLite (rusqlite)
-#
-# These units talk to a real database via the `rusqlite` crate (SQLite, bundled).
-# Each drill and challenge carries a `dependencies` array the evaluator writes into
-# the scaffolded crate's `[dependencies]`, plus teaching `install_commands` and a
-# `run_command`. The connection-pool unit also pulls in `r2d2` + `r2d2_sqlite`.
-# Intermediate difficulty (9): sits after u9-error-handling, before the advanced
-# type-system track.
-# ============================================================================
+[[unit.step]]
+kind = "challenge"
+id = "ch9-line-total"
+title = "The total of a line"
+points = 25
+difficulty = 9
+task = "complete"
+entry = "line_total"
+intro = "Two texts, two possible failures, and one `?` for each."
+instructions = '''
+**Complete** `line_total`: the price and the quantity come as texts, as they were typed. Return their product, or the
+error of the first text that is not a number. Spaces at either end do not matter.
+
+- `line_total("300", " 2 ")` → `Ok(600)`
+- `line_total("12oo", "2")` → an `Err`
+
+Pass the error up with `?`; do not stop the program.
+'''
+starter = '''
+use std::num::ParseIntError;
+
+pub fn line_total(price: &str, quantity: &str) -> Result<i64, ParseIntError> {
+    todo!("parse both texts and multiply them")
+}
+'''
+tests = '''
+use student::line_total;
+
+#[test]
+fn multiplies() {
+    assert_eq!(line_total("300", "2"), Ok(600));
+}
+
+#[test]
+fn spaces_do_not_matter() {
+    assert_eq!(line_total(" 300", " 2 "), Ok(600));
+}
+
+#[test]
+fn a_bad_price_is_an_error() {
+    assert!(line_total("12oo", "2").is_err());
+}
+
+#[test]
+fn a_bad_quantity_is_an_error() {
+    assert!(line_total("300", "").is_err());
+}
+'''
+forbid = ["unwrap", "expect("]
+hints = [
+  { en = "`price.trim().parse::<i64>()` gives a `Result`; put a `?` after it to get the number.", pt = "`price.trim().parse::<i64>()` dá um `Result`; põe-lhe um `?` a seguir para ficares com o número." },
+  { en = "The last line is the success: `Ok(price * quantity)`.", pt = "A última linha é o sucesso: `Ok(price * quantity)`." },
+]
+[unit.step.pt]
+title = "O total de uma linha"
+intro = "Dois textos, duas falhas possíveis, e um `?` para cada uma."
+instructions = '''
+**Completa** `line_total`: o preço e a quantidade chegam como textos, tal como foram escritos. Devolve o produto, ou o
+erro do primeiro texto que não seja um número. Os espaços nas pontas não contam.
+
+- `line_total("300", " 2 ")` → `Ok(600)`
+- `line_total("12oo", "2")` → um `Err`
+
+Passa o erro para cima com `?`; não pares o programa.
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
+solution = '''
+use std::num::ParseIntError;
+
+pub fn line_total(price: &str, quantity: &str) -> Result<i64, ParseIntError> {
+    let price = price.trim().parse::<i64>()?;
+    let quantity = quantity.trim().parse::<i64>()?;
+    Ok(price * quantity)
+}
+'''
+justification = "Each text is read once: **O(n)** in the length of both. `?` returns the first error without even looking at the second text."
+justification_pt = "Cada texto lê-se uma vez: **O(n)** no comprimento dos dois. O `?` devolve o primeiro erro sem chegar a olhar para o segundo texto."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch9-withdraw"
+title = "Pay from the balance"
+points = 30
+difficulty = 9
+task = "write"
+entry = "pay"
+intro = "An error of your own, that says why."
+instructions = '''
+A payment can fail for two reasons, and the customer has to know which. Write `pay`: it takes the balance and the amount
+in kwanzas, and returns the new balance.
+
+- an amount of zero or less → `Err(PayError::InvalidAmount)`
+- an amount above the balance → `Err(PayError::Insufficient { missing })`, with how much is missing
+- otherwise → `Ok(balance - amount)`
+
+`PayError` is already written; do not change it.
+'''
+starter = '''
+#[derive(Debug, PartialEq)]
+pub enum PayError {
+    InvalidAmount,
+    Insufficient { missing: i64 },
+}
+
+pub fn pay(balance: i64, amount: i64) -> Result<i64, PayError> {
+    todo!("refuse with the reason, or return the new balance")
+}
+'''
+tests = '''
+use student::{pay, PayError};
+
+#[test]
+fn pays() {
+    assert_eq!(pay(1000, 300), Ok(700));
+}
+
+#[test]
+fn the_whole_balance() {
+    assert_eq!(pay(1000, 1000), Ok(0));
+}
+
+#[test]
+fn says_how_much_is_missing() {
+    assert_eq!(pay(1000, 1500), Err(PayError::Insufficient { missing: 500 }));
+}
+
+#[test]
+fn zero_and_negative_are_invalid() {
+    assert_eq!(pay(1000, 0), Err(PayError::InvalidAmount));
+    assert_eq!(pay(0, -5), Err(PayError::InvalidAmount));
+}
+'''
+forbid = ["panic!", "unwrap"]
+hints = [
+  { en = "Refuse first: one `if` with `return Err(…)` for each reason. What is left is the success.", pt = "Recusa primeiro: um `if` com `return Err(…)` para cada motivo. O que sobra é o sucesso." },
+  { en = "`return Err(PayError::Insufficient { missing: amount - balance });`", pt = "`return Err(PayError::Insufficient { missing: amount - balance });`" },
+]
+[unit.step.pt]
+title = "Pagar com o saldo"
+intro = "Um erro teu, que diz porquê."
+instructions = '''
+Um pagamento pode falhar por dois motivos, e o cliente tem de saber qual. Escreve `pay`: recebe o saldo e o valor em
+kwanzas, e devolve o saldo novo.
+
+- um valor de zero ou menos → `Err(PayError::InvalidAmount)`
+- um valor acima do saldo → `Err(PayError::Insufficient { missing })`, com quanto falta
+- nos outros casos → `Ok(balance - amount)`
+
+O `PayError` já está escrito; não o mudes.
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+#[derive(Debug, PartialEq)]
+pub enum PayError {
+    InvalidAmount,
+    Insufficient { missing: i64 },
+}
+
+pub fn pay(balance: i64, amount: i64) -> Result<i64, PayError> {
+    if amount <= 0 {
+        return Err(PayError::InvalidAmount);
+    }
+    if amount > balance {
+        return Err(PayError::Insufficient {
+            missing: amount - balance,
+        });
+    }
+    Ok(balance - amount)
+}
+'''
+justification = "Two comparisons and one sum: **O(1)**. The errors are an `enum`, so the caller can treat each reason in a `match`, and the compiler warns if one is missing."
+justification_pt = "Duas comparações e uma conta: **O(1)**. Os erros são um `enum`, por isso quem chama pode tratar cada motivo num `match`, e o compilador avisa se faltar um."
 
 [[unit]]
 id = "udb1-connect-query"
