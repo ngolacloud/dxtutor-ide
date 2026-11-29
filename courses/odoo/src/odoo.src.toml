@@ -51,22 +51,19 @@ to an AGT-certified invoicing layer, a separate product with legal obligations o
 n.º 683/25). The course says where each would plug in.
 
 **How grading works — honestly.** A challenge's files are installed in a real Odoo with
-`odoo -i <modules> --test-tags <tags> --stop-after-init`, next to a PostgreSQL, in the private
-rootless Podman sandbox dxtutor creates for the Learning Track: its own storage (your Docker and
-your own Podman images are never used), no network, memory, CPU and process limits, and every
-container removed afterwards. Hidden tests (a small `dxt_check` module) check what you built, and
+`odoo -i <modules> --test-tags <tags> --stop-after-init`, next to a PostgreSQL, in a container
+of its own: no network, memory, CPU and process limits, and the container removed afterwards. Hidden tests (a small `dxt_check` module) check what you built, and
 the Odoo log must be free of warnings — a native module installs cleanly. Grading never pulls: the
-images below are downloaded once, pinned by digest, when you choose **Prepare course** (about
-7 GB). A grading run takes from half a minute to a few minutes, mostly Odoo installing `account`.
+images below are downloaded once, pinned by digest, when you choose **Prepare course** (several
+GB). A grading run takes from half a minute to a few minutes, mostly Odoo installing `account`.
 The Enterprise payroll step runs only with your own Odoo Enterprise addons
 (`DXTUTOR_ODOO_ENTERPRISE_18`/`_19`, mounted read-only); dxtutor never downloads Enterprise code.
 
 **What you need.** Python and Odoo experience is not required, but reading Python is. Grading needs
-**Podman 4.4 or newer**, rootless, on **Linux** with a systemd user session, and about 3 GB of free
-memory while a step runs.
+a container runtime (Podman, Docker or delonix) and up to 4 GB of free memory while a step runs.
 
 The prepared images: `docker.io/library/odoo:18.0-20261124`, `odoo:19.0-20261123`,
-`odoo:20.0-20261123` and `docker.io/library/postgres:17.12` (Odoo 20 needs PostgreSQL 16 or newer).
+`odoo:20.0-20261123`, with a PostgreSQL of version 16 or newer (Odoo 20 needs it).
 
 **The legal facts.** Every rate, account, code, province and holiday comes from a fact sheet that
 cites the Diário da República (Decreto n.º 82/01 — PGC; Decreto Presidencial n.º 180/19 — IVA

@@ -6,12 +6,14 @@ Enterprise payroll structure (`l10n_ao_hr_payroll`) for 18 and 19.
 
 - Category `framework`, subject `odoo`, evaluation language `odoo-module` (Python, XML and CSV files
   of modules).
-- Every challenge installs the learner's modules in a real Odoo of its series next to a PostgreSQL,
-  in dxtutor's private rootless Podman sandbox (`tutor_eval::odoo_check`), runs hidden tests (a small
-  `dxt_check` module) and the learner's own, and requires an Odoo log free of warnings.
-- Prepared images (pulled by digest by «Prepare course» / `dxt plugin prepare courses/odoo`; grading
-  never pulls): `docker.io/library/odoo:18.0-20261124`, `odoo:19.0-20261123`, `odoo:20.0-20261123`,
-  `docker.io/library/postgres:17.12`.
+- Since 2.0.0 the course is graded in its own container (`.devcontainer/`), not on your machine: you
+  need Podman, Docker or delonix, and nothing else. Every challenge installs the learner's modules in
+  a real Odoo of its series next to a PostgreSQL in that container, runs hidden tests (a small
+  `dxt_check` module) and the learner's own, and requires an Odoo log free of warnings. A grading runs
+  offline, as a normal user, with the course read-only and up to 4 GB of memory.
+- The image brings `docker.io/library/odoo:18.0-20261124`, `odoo:19.0-20261123` and `odoo:20.0-20261123`
+  (pinned by digest, all Ubuntu 24.04) and Ubuntu's PostgreSQL 16. **Prepare course** builds it once (the
+  only step that uses the network).
 - The Enterprise steps run only with `DXTUTOR_ODOO_ENTERPRISE_18` / `DXTUTOR_ODOO_ENTERPRISE_19`
   pointing at your Enterprise addons (mounted read-only); otherwise `dxt plugin test` skips them with
   the reason. dxtutor never downloads or copies Enterprise code.
@@ -33,7 +35,7 @@ python3 scripts/build-odoo-course.py            # regenerate courses/odoo/course
 python3 scripts/build-odoo-course.py --check    # is it up to date?
 python3 scripts/build-odoo-course.py --tree 19.0 s10 /tmp/tree   # one stage's modules, to inspect or install
 dxt plugin validate courses/odoo
-dxt plugin prepare courses/odoo                 # once: ~7 GB of images
+dxt plugin prepare courses/odoo                 # once: builds the image (network)
 dxt plugin test courses/odoo                    # every stage of every series, starter and solution
 ```
 

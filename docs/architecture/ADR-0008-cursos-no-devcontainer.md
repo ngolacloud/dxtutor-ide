@@ -179,7 +179,8 @@ das dependências, por isso a imagem prepara cada módulo como um passo o usa.
 - **Contentores de prática** (cursos de Docker, Podman e Kubernetes ao vivo) — decidido a 2026-11-28: correm no runtime
   da máquina do aluno (o delonix, se estiver instalado), conduzidos pela IDE; o código do aluno nunca recebe acesso ao
   motor, e o devcontainer nunca é privilegiado. Falta o ensaio, antes de migrar esses cursos.
-- **Odoo Enterprise:** a cópia do aluno entra numa segunda montagem só de leitura; nunca na imagem nem no repositório.
+- **Odoo Enterprise** (feito na F3e): a cópia do aluno entra numa segunda montagem só de leitura, só num curso de módulos
+  Odoo; nunca na imagem nem no repositório.
 
 ## Fases
 
@@ -191,6 +192,7 @@ das dependências, por isso a imagem prepara cada módulo como um passo o usa.
 | F3b | TypeScript, SQL, C++, Java, C#, Kotlin e Swift no seu devcontainer (2.0.0), com o avaliador 0.8.0 publicado | feito, por republicar |
 | F3c | Go e Rust no seu devcontainer (2.0.0), com as dependências já compiladas na imagem (`tutor_eval::seed`, avaliador 0.8.1) | feito, por republicar |
 | F3d | Dxjs, Django, Seiva e Delonix (só ficheiros) no seu devcontainer (2.0.0); Django e Seiva precisam do avaliador 0.8.2 | feito, por republicar |
+| F3e | Odoo 18, 19 e 20 no seu devcontainer (2.0.0): PostgreSQL e Odoo como processos do contentor, com a memória que o curso pede (`hostRequirements.memory`, até 4 GB) e os addons Enterprise do aluno montados só de leitura (avaliador 0.8.3) | em PR |
 | F3 | Os outros cursos migrados (devcontainer + dependências na imagem) e republicados com versão major nova; o `dxt plugin test` a correr no devcontainer, o que serve de CI aos repositórios dos cursos | por fazer |
 | F4 | Remover da IDE: os `include_str!` dos cursos, os avaliadores por linguagem, `tool_runner`, `sandbox`, `kindbox`, `container_check`, `odoo_check`, `course_cache`, o JSON da UI, o `sync-ui-courses.py` e a avaliação no browser (antes, confirmar que nada fora dos cursos usa os runners de Rust, Go e JS) | por fazer |
 
