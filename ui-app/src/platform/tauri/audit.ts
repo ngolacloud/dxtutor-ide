@@ -21,7 +21,8 @@ export interface IdeAudit {
 }
 
 export const auditClient = (inv: Invoker = invoke) => ({
-  record: (root: string, entry: IdeAudit): Promise<void> => inv<void>("audit_record", { root, entry }),
+  /** `project` (H2): o projecto do workspace em cujo registo fica a linha; quem e os segredos são os do workspace. */
+  record: (root: string, entry: IdeAudit, project?: string): Promise<void> => inv<void>("audit_record", { root, entry, ...(project ? { project } : {}) }),
 });
 
 export type AuditClient = ReturnType<typeof auditClient>;

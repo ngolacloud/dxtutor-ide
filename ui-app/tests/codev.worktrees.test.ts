@@ -175,9 +175,14 @@ describe("the worktrees use case", () => {
     const no = useCase(gateway(), false);
     expect(await no.w.prepare("DX-2", true)).toEqual({ kind: "refused" });
     expect(no.deps.audit).toHaveBeenCalledWith("/p", expect.objectContaining({ feature: "codev", action: "worktree.create", approved: false, decidedAt: 42 }));
-    // in a project of the workspace: its log, as the approved rows
+    // in a project of the workspace: the backend puts it in that project's log, as the approved rows
     await no.w.prepare("DX-2", true, "apps/web");
-    expect(no.deps.audit).toHaveBeenLastCalledWith("/p/apps/web", expect.objectContaining({ action: "worktree.create", approved: false }));
+    expect(no.deps.audit).toHaveBeenLastCalledWith("/p", expect.objectContaining({ action: "worktree.create", approved: false }), "apps/web");
+    const left: ListedWorktree = { key: "DX-7", path: "/wt/DX-7", dir: "/wt/DX-7", branch: "feature/dx-7", head: "abc", prunable: false, dirty: [], changed: [], session: null, remove: "git rm DX-7", project: "apps/web" };
+    const rm = useCase(gateway({ list: vi.fn(async () => [left]) }), false);
+    await rm.w.refresh();
+    await rm.w.cleanup("DX-7");
+    expect(rm.deps.audit).toHaveBeenLastCalledWith("/p", expect.objectContaining({ action: "worktree.remove", approved: false }), "apps/web");
     expect(no.notes.at(-1)).toContain("DX-2");
   });
 

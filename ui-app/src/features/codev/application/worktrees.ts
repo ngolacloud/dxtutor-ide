@@ -35,8 +35,9 @@ export interface WorktreesDeps {
   /** A pasta aberta (no disco); `null` sem pasta. */
   root(): string | null;
   approve(req: WorktreeApproval): Promise<{ approved: boolean; reason: string; decidedAt: number }>;
-  /** O registo de auditoria (`audit_record`): só as recusas passam por aqui; o resto regista-o o Rust. */
-  audit(root: string, entry: { feature: string; action: string; command: string; scope?: string; approved: boolean; reason?: string; decidedAt?: number }): Promise<void>;
+  /** O registo de auditoria (`audit_record`): só as recusas passam por aqui; o resto regista-o o Rust.
+   *  `project`: o projecto do workspace em cujo registo fica (quem e os segredos a mascarar são os do workspace). */
+  audit(root: string, entry: { feature: string; action: string; command: string; scope?: string; approved: boolean; reason?: string; decidedAt?: number }, project?: string): Promise<void>;
   /** Um commit que o secret scan bloqueou pede um motivo ao humano (`services.protect.guard`). */
   guard<T>(f: () => Promise<T>): Promise<T>;
   /** Abre um texto só de leitura, ao lado de outro (a tab de diferenças do editor). */
@@ -48,9 +49,6 @@ export interface WorktreesDeps {
 }
 
 const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-
-/** A pasta do registo de auditoria de uma issue: a do projecto do workspace em que está, ou a raiz. */
-const logOf = (root: string, project?: string): string => (project ? `${root.replace(/\/+$/, "")}/${project}` : root);
 
 export function makeWorktrees(deps: WorktreesDeps) {
   const copy = deps.copy ?? ptWorktreeCopy;
@@ -79,7 +77,7 @@ export function makeWorktrees(deps: WorktreesDeps) {
     const req: WorktreeApproval = { title: copy("wtTitle", { key }), command: plan.command, scope: copy("wtScope", { branch: plan.branch, path: plan.path }) };
     const d = await deps.approve(req);
     if (!d.approved) {
-      await deps.audit(logOf(root, project), { feature: "codev", action: "worktree.create", command: plan.command, scope: req.scope, approved: false, decidedAt: d.decidedAt }).catch(() => undefined);
+      await deps.audit(root, { feature: "codev", action: "worktree.create", command: plan.command, scope: req.scope, approved: false, decidedAt: d.decidedAt }, ...(project ? [project] : [])).catch(() => undefined);
       deps.notify(copy("wtRefused", { key }));
       return { kind: "refused" };
     }
@@ -174,7 +172,7 @@ export function makeWorktrees(deps: WorktreesDeps) {
     const req: WorktreeApproval = { title: copy("wtRemoveTitle", { key }), command: w.remove, scope: copy("wtRemoveScope", { path: w.path, branch: w.branch ?? "?" }) };
     const d = await deps.approve(req);
     if (!d.approved) {
-      await deps.audit(logOf(root, w.project), { feature: "codev", action: "worktree.remove", command: w.remove, scope: req.scope, approved: false, decidedAt: d.decidedAt }).catch(() => undefined);
+      await deps.audit(root, { feature: "codev", action: "worktree.remove", command: w.remove, scope: req.scope, approved: false, decidedAt: d.decidedAt }, ...(w.project ? [w.project] : [])).catch(() => undefined);
       return;
     }
     try {
