@@ -203,6 +203,14 @@ impl OsSandbox {
             root.join(".git/hooks"),
             root.join(".git/config"),
         ];
+        // the rules of the workspace's projects too: a review reads them
+        for p in crate::workspace::detect(&root)
+            .projects
+            .iter()
+            .filter(|p| p.path != ".")
+        {
+            readonly.push(root.join(&p.path).join(".dxtutor"));
+        }
         for g in git_dirs(&root) {
             if !g.starts_with(&root) {
                 readonly.push(g.join("hooks"));
@@ -482,6 +490,9 @@ mod tests {
         let home = fake_home();
         let root = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(root.path().join(".dxtutor/memory")).unwrap();
+        // the rules of a project of the workspace are as protected as the workspace's
+        std::fs::create_dir_all(root.path().join("apps/web/.dxtutor")).unwrap();
+        std::fs::write(root.path().join("apps/web/package.json"), "{}").unwrap();
         let s = OsSandbox::for_project(
             Path::new("/usr/bin/bwrap"),
             root.path(),
@@ -499,7 +510,7 @@ mod tests {
         let h = home.path().display().to_string();
         assert!(j.starts_with("--die-with-parent --unshare-pid --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp"), "{j}");
         assert!(j.contains(&format!("--bind {r} {r}")));
-        assert!(j.contains(&format!("--ro-bind {r}/.dxtutor {r}/.dxtutor --bind {r}/.dxtutor/memory {r}/.dxtutor/memory")), "{j}");
+        assert!(j.contains(&format!("--ro-bind {r}/.dxtutor {r}/.dxtutor --ro-bind {r}/apps/web/.dxtutor {r}/apps/web/.dxtutor --bind {r}/.dxtutor/memory {r}/.dxtutor/memory")), "{j}");
         assert!(j.contains(&format!("--bind {h}/.cache {h}/.cache")), "{j}");
         assert!(
             j.contains(&format!("--tmpfs {h}/.ssh"))

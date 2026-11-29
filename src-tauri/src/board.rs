@@ -313,7 +313,7 @@ pub async fn project_audit(
 pub fn workspace_roots(st: &ProjectStore, root: &str) -> Result<Vec<String>, ProjectError> {
     let dir = Path::new(root);
     let ws = tutor_agent::workspace::detect(dir);
-    let in_repo = dir.ancestors().any(|a| a.join(".git").exists());
+    let in_repo = crate::place::git_top(dir).is_some();
     let mine = |r: &str| {
         let Ok(rel) = Path::new(r).strip_prefix(dir) else {
             return false;
@@ -325,7 +325,7 @@ pub fn workspace_roots(st: &ProjectStore, root: &str) -> Result<Vec<String>, Pro
         let other_repo = rel
             .ancestors()
             .filter(|a| !a.as_os_str().is_empty())
-            .any(|a| dir.join(a).join(".git").exists());
+            .any(|a| crate::place::is_repo(&dir.join(a)));
         match listed {
             Some(p) if p.declared => true,
             _ if other_repo => false,

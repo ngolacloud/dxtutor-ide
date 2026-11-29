@@ -1007,7 +1007,14 @@ pub fn start(
             finished: flow.finished.clone(),
         });
     }
-    let redactor = Redactor::for_root(&root);
+    let place = crate::place::Place {
+        root: root_s.clone(),
+        board: board_root(&root, meta.project.as_deref())?
+            .display()
+            .to_string(),
+    };
+    place.learn();
+    let redactor = place.redactor();
     let mut log = log;
     if let Some(l) = log.as_mut() {
         l.set_redactor(redactor.clone());
@@ -1820,11 +1827,21 @@ fn role_gate(verdict: Verdict, call: &PendingCall, root: &Path, work: &Path) -> 
         return verdict;
     };
     let rel = project_rel(path, root, work);
-    let Some(need) = crate::roles::approvers_of(rel) else {
+    let Some((folder, need)) = crate::roles::approvers_in(root, rel) else {
         return verdict;
     };
+    let at = crate::place::Place {
+        root: root.display().to_string(),
+        board: if folder.is_empty() {
+            root.to_path_buf()
+        } else {
+            root.join(folder)
+        }
+        .display()
+        .to_string(),
+    };
     if let Err(reason) =
-        crate::roles::require(root, need, &format!("aprovar uma alteração a {rel}"))
+        crate::roles::require_on_issue(&at, need, &format!("aprovar uma alteração a {rel}"))
     {
         return Verdict::Deny { reason };
     }
@@ -3319,6 +3336,12 @@ fn worktree_lock() -> &'static Mutex<()> {
 /// How long `close` waits for a cancelled turn to stop before it leaves the worktree alone.
 const CLOSE_WAIT: Duration = Duration::from_secs(10);
 
+/// The worktree a folder is in: two sessions of it may work in different folders (a project's, the whole).
+pub(crate) fn worktree_top(dir: &Path) -> PathBuf {
+    let dir = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    crate::place::git_top(&dir).unwrap_or(dir)
+}
+
 /// The worktree of a closing session: removed when clean (the branch stays), kept otherwise; both
 /// go to the audit log. A turn still running after [`CLOSE_WAIT`] keeps it (a write in flight
 /// could otherwise recreate files under a removed folder).
@@ -3333,11 +3356,11 @@ fn close_worktree(s: &Session, wt: &Path) {
     e.decided_by = Some("policy".into());
     e.decided_at = Some(now_ms());
     let _guard = worktree_lock().lock().unwrap_or_else(|p| p.into_inner());
-    let shared = sessions()
-        .lock()
-        .unwrap()
-        .values()
-        .any(|o| o.worktree.as_deref() == Some(wt));
+    let shared = sessions().lock().unwrap().values().any(|o| {
+        o.worktree
+            .as_deref()
+            .is_some_and(|w| worktree_top(w) == worktree_top(wt))
+    });
     if shared {
         e.outcome = Some("kept".into());
         e.reason = Some("outra sessão aberta trabalha nesta worktree".into());
@@ -3345,7 +3368,10 @@ fn close_worktree(s: &Session, wt: &Path) {
         e.outcome = Some("kept".into());
         e.reason = Some("um turno ainda corria ao fechar".into());
     } else {
-        match tutor_eval::gitwork::codev::remove_at(&s.project_root, wt) {
+        match tutor_eval::gitwork::codev::remove_at(
+            &crate::place::git_top(&s.project_root).unwrap_or_else(|| s.project_root.clone()),
+            wt,
+        ) {
             Ok(r) => {
                 e.command = Some(r.command.clone());
                 e.outcome = Some(if r.removed { "removed" } else { "kept" }.into());
@@ -5508,6 +5534,42 @@ mod tests {
             ),
             ask
         );
+        // a project's rules are its own folder's, with the teams above it asked too; its ADRs count
+        // where there are rules they can excuse
+        let gate = |p: &str| role_gate(ask.clone(), &call(p), d.path(), d.path());
+        let email = |e: &str| {
+            let ok = std::process::Command::new("git")
+                .args(["config", "user.email", e])
+                .current_dir(d.path())
+                .status();
+            assert!(ok.unwrap().success());
+        };
+        email("rui@x.pt");
+        for p in [
+            "apps/web/.dxtutor/architecture.toml",
+            "apps/web/.dxtutor/prompts/issue.md",
+        ] {
+            assert!(matches!(gate(p), Verdict::Deny { .. }), "{p}");
+        }
+        assert_eq!(gate("apps/web/docs/adr/ADR-0001.md"), ask);
+        let rules = d.path().join("apps/web/.dxtutor");
+        std::fs::create_dir_all(&rules).unwrap();
+        std::fs::write(rules.join("architecture.toml"), "").unwrap();
+        assert!(matches!(
+            gate("apps/web/docs/adr/ADR-0001.md"),
+            Verdict::Deny { .. }
+        ));
+        email("ana@x.pt");
+        assert_eq!(gate("apps/web/docs/adr/ADR-0001.md"), ask);
+        std::fs::write(
+            rules.join("team.json"),
+            r#"{"people": [{"email": "ana@x.pt", "roles": ["developer"]}]}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            gate("apps/web/.dxtutor/architecture.toml"),
+            Verdict::Deny { .. }
+        ));
     }
 
     #[test]

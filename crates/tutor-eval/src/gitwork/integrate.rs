@@ -315,6 +315,20 @@ pub fn discard(root: &Path, base: &Path, key: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The candidate kept for `key` by its ref (`None`: there is none).
+pub fn kept(root: &Path, key: &str) -> Option<String> {
+    let key = check_key(key).ok()?;
+    trimmed(
+        root,
+        &[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("{REVIEW_NS}{key}"),
+        ],
+    )
+}
+
 /// Is `commit` still the candidate recorded: that tree, with exactly the parents `base`, `head`?
 pub fn verify(root: &Path, commit: &str, tree: &str, base: &str, head: &str) -> bool {
     let tree_now = trimmed(

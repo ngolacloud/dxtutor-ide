@@ -953,6 +953,20 @@ fn a_project_opened_on_its_own_is_reviewed_and_ruled_as_from_the_workspace() {
     assert_eq!(state_of(&alone).request, w.state().request);
     // the workspace's rules, on what the branch changes outside the project
     let wtree = wt::find(w.p(), &w.wbase, &w.key).unwrap().unwrap();
+    // uncommitted work outside the project keeps it too
+    let stray = Path::new(&wtree.dir).join("stray.txt");
+    std::fs::write(&stray, "x").unwrap();
+    for at in [&alone, &w.at()] {
+        assert_eq!(state_of(at).uncommitted, ["stray.txt"]);
+    }
+    std::fs::remove_file(&stray).unwrap();
+    // uncommitted work outside the project keeps it too
+    let stray = Path::new(&wtree.dir).join("stray.txt");
+    std::fs::write(&stray, "x").unwrap();
+    for at in [&alone, &w.at()] {
+        assert_eq!(state_of(at).uncommitted, ["stray.txt"]);
+    }
+    std::fs::remove_file(&stray).unwrap();
     std::fs::create_dir_all(Path::new(&wtree.dir).join("libs")).unwrap();
     std::fs::write(Path::new(&wtree.dir).join("libs/bad.rs"), "\n").unwrap();
     wt::commit(w.p(), &w.wbase, &w.key, "libs").unwrap();
@@ -986,6 +1000,11 @@ fn a_project_opened_on_its_own_is_reviewed_and_ruled_as_from_the_workspace() {
     );
     assert_eq!(r.state, "reviewed", "{:?}", r.error);
     assert!(w.state().gate.ok && state_of(&alone).gate.ok);
+    // a review kept under another name (one of before, of the open folder only) opens nothing
+    let kept = format!("{}{}", gi::REVIEW_NS, alone.git_name(&w.key));
+    g(w.p(), &["update-ref", "-d", &kept]);
+    assert!(!w.state().gate.ok && !state_of(&alone).gate.ok);
+    g(w.p(), &["update-ref", &kept, &r.candidate]);
     let cmd = state_of(&alone).integrate.unwrap();
     let done = integrate(&w.db, &w.wbase, &alone, &w.key, &cmd, None).unwrap();
     assert_eq!(done.commit, r.candidate);

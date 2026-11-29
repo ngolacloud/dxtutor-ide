@@ -268,6 +268,50 @@ fn a_bash_write_to_a_claimed_file_is_told_to_the_human_the_model_and_the_audit_l
     close_keeping(&b, true);
 }
 
+/// Two sessions of one worktree, started with different folders open: the first to close leaves it.
+#[test]
+fn a_worktree_another_session_works_in_stays_whichever_folder_of_it() {
+    let f = Fixture::new();
+    let a = start(f.spec("DX-2", true), &key("sk"), None).unwrap();
+    let other = StartSpec {
+        worktree: Some(f.wt.join("src")),
+        root: f.repo.path().join("src").display().to_string(),
+        ..f.spec("DX-3", true)
+    };
+    let b = start(other, &key("sk"), None).unwrap();
+    close(&a);
+    assert!(f.wt.exists(), "the other session works in it");
+    close(&b);
+    assert!(!f.wt.exists());
+}
+
+/// A session of a project knows the secrets of every folder it lets in, also with the project alone.
+#[test]
+fn a_session_redacts_what_the_folders_above_hold() {
+    let f = Fixture::new();
+    std::fs::write(
+        f.repo.path().join(".env"),
+        "PAY_TOKEN=zq81-topo-do-repo-77\n",
+    )
+    .unwrap();
+    let web = f.repo.path().join("apps/web");
+    std::fs::create_dir_all(&web).unwrap();
+    let id = start(
+        StartSpec {
+            root: web.display().to_string(),
+            ..f.spec("DX-2", false)
+        },
+        &key("sk"),
+        None,
+    )
+    .unwrap();
+    let s = get(&id).unwrap();
+    assert!(!s.redactor.mask("zq81-topo-do-repo-77").contains("topo"));
+    let sent = tutor_protect::redact::current().mask("zq81-topo-do-repo-77");
+    assert!(!sent.contains("topo"));
+    close(&id);
+}
+
 #[test]
 fn closing_removes_a_clean_worktree_keeps_a_dirty_one_and_both_are_audited() {
     let f = Fixture::new();

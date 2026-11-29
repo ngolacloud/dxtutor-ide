@@ -193,6 +193,7 @@ pub fn open_as(
             "the pull request changed since the approval: it is now\n{text}"
         ));
     }
+    at.learn();
     // before anything leaves the machine: gh must be able to open it
     gh_ready(&gh::status_with(gh_program))?;
     let scope = format!(

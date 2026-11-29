@@ -13,12 +13,25 @@ use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
+/// Is `dir` the top of a repository (or a linked worktree, or a submodule), by the rules git itself uses? An
+/// empty `.git` folder is not one: it would hide the folders above.
+pub fn is_repo(dir: &Path) -> bool {
+    let git = dir.join(".git");
+    if git.is_file() {
+        return true;
+    }
+    let head = std::fs::read_to_string(git.join("HEAD")).unwrap_or_default();
+    let head = head.trim();
+    let sha = matches!(head.len(), 40 | 64) && head.chars().all(|c| c.is_ascii_hexdigit());
+    (head.starts_with("ref: refs/") || sha)
+        && git.join("objects").is_dir()
+        && git.join("refs").is_dir()
+}
+
 /// The top of the repository `dir` is in, as `dir` is written (no link is followed: the Project knows a
 /// folder by how it was opened).
 pub fn git_top(dir: &Path) -> Option<PathBuf> {
-    dir.ancestors()
-        .find(|a| a.join(".git").exists())
-        .map(Path::to_path_buf)
+    dir.ancestors().find(|a| is_repo(a)).map(Path::to_path_buf)
 }
 
 /// The folders whose `.dxtutor/` rules an issue of `board`, seen from `root`, the outermost first: from the
@@ -147,6 +160,14 @@ impl Place {
         r
     }
 
+    /// The same folders' `.env` secrets join what every request to a model and every secret scan looks for
+    /// (a review covers the whole repository, whichever of its folders is open).
+    pub fn learn(&self) {
+        for d in self.governing() {
+            tutor_protect::redact::learn_root(&d);
+        }
+    }
+
     /// The project's folder in `checkout`, a temporary one of [`Place::git_dir`]: where its checks run.
     pub fn checks_dir(&self, checkout: &Path) -> PathBuf {
         checkout.join(self.in_repo())
@@ -205,7 +226,14 @@ mod tests {
     fn the_folder_that_is_open_never_changes_the_issue() {
         let d = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(d.path().join("apps/web")).unwrap();
-        std::fs::create_dir(d.path().join(".git")).unwrap();
+        let init = |dir: &Path| {
+            let ok = std::process::Command::new("git")
+                .args(["init", "-q"])
+                .current_dir(dir)
+                .status();
+            assert!(ok.unwrap().success());
+        };
+        init(d.path());
         let root = d.path().display().to_string();
         let web = format!("{root}/apps/web");
         let (seen, alone) = (
@@ -222,8 +250,13 @@ mod tests {
         );
         assert_eq!(alone.checks_dir(Path::new("/c")), Path::new("/c/apps/web"));
         assert_eq!(Place::workspace(&root).git_name("DX-1"), "DX-1");
-        // a repository of its own is another one
+        // an empty `.git` is not a repository (git says so too): it hides nothing
         std::fs::create_dir(d.path().join("apps/web/.git")).unwrap();
+        assert_eq!(Place::workspace(&web), alone);
+        assert_eq!(alone.governing(), seen.governing());
+        assert_eq!(alone.git_name("DX-1"), seen.git_name("DX-1"));
+        // a repository of its own is another one
+        init(Path::new(&web));
         assert_eq!(Place::workspace(&web).git_name("DX-1"), "DX-1");
         assert_eq!(Place::workspace(&web).governing(), [PathBuf::from(&web)]);
     }

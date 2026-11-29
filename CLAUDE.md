@@ -1695,8 +1695,13 @@ pastas de build saltam), ou o que o `.dxtutor/workspace.json` diz (`projects: [{
   nunca afrouxa o do workspace; o `project_apply` recebe a pasta aberta em `workspace`). **A issue é a mesma seja qual for
   a pasta aberta** (o workspace ou o projecto sozinho): o nome, o candidato (`Place::git_dir`, o topo do repositório), as
   equipas, as regras do arquitecto (as de CADA pasta, do topo até ao projecto — `place::governing`), a máscara dos `.env` e as
-  reservas de ficheiros (`codev_agent::claim_scope`) vêm do repositório, nunca da pasta aberta. Fora de um repositório git
-  manda a pasta aberta. Na UI a issue é uma referência
+  reservas de ficheiros (`codev_agent::claim_scope`) vêm do repositório, nunca da pasta aberta. As regras e
+  ADRs do projecto são protegidas como as do workspace (`roles::approvers_in`, a sandbox), e os `.env` dessas pastas entram
+  no filtro de segredos (`Place::learn`). Quem guarda uma worktree (sessão aberta em qualquer pasta dela, trabalho por
+  commitar em qualquer sítio dela) também não depende da pasta aberta. Fora de um repositório git manda a pasta aberta; um
+  repositório dentro de outro (submódulo, mesmo declarado no `.dxtutor/workspace.json`) aberto sozinho é OUTRO repositório:
+  nome, candidato, equipas, regras e reservas são os dele. Uma pasta só conta como repositório se o git a aceitar
+  (`place::is_repo`). Na UI a issue é uma referência
   (`integration/domain/issue-ref.ts`: `DX-1` ou `DX-1@apps/web`, lida como «DX-1 (apps/web)»);
   na faixa, `key` é o nome da worktree e `issue` a chave.
   O registo exportado e as evidências da raiz juntam os dos projectos do workspace (`board::workspace_roots`:

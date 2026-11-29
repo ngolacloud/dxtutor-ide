@@ -246,6 +246,8 @@ pub(crate) fn facts(db: &Path, at: &Place, key: &str) -> Result<Facts, String> {
     };
     let candidate_ok = review.as_ref().is_some_and(|r| {
         !r.candidate.is_empty()
+            // kept under the issue's name: a review of before covered only the folder that was open
+            && gi::kept(&at.git_dir(), &at.git_name(key)).as_deref() == Some(r.candidate.as_str())
             && gi::verify(
                 &at.git_dir(),
                 &r.candidate,
@@ -330,14 +332,14 @@ fn worktree_removal(
     session: &Option<String>,
 ) -> Option<wt::Removal> {
     let name = crate::codev_worktree::worktree_name(db, wbase, at, key);
-    let w = wt::find(at.dir(), wbase, &name).ok()??;
+    let w = wt::find(&at.git_dir(), wbase, &name).ok()??;
     if session.is_some()
-        || crate::codev_worktree::session_in(&w.dir).is_some()
+        || crate::codev_worktree::session_in(&w.path).is_some()
         || w.branch.as_deref() != Some(branch)
     {
         return None;
     }
-    wt::remove_plan(at.dir(), wbase, &name).ok()
+    wt::remove_plan(&at.git_dir(), wbase, &name).ok()
 }
 
 fn integrate_plan(
@@ -390,7 +392,7 @@ pub fn state(
     // the issue's worktree, on the issue's branch
     let branch = f.tips.as_ref().ok().map(|t| t.branch.clone());
     let name = crate::codev_worktree::worktree_name(db, wbase, at, key);
-    let uncommitted = wt::find(at.dir(), wbase, &name)
+    let uncommitted = wt::find(&at.git_dir(), wbase, &name)
         .ok()
         .flatten()
         .filter(|w| w.branch.is_some() && w.branch == branch)
@@ -502,6 +504,7 @@ pub fn request_as(
     }
     let f = facts(db, at, key)?;
     let tips = f.tips.clone()?;
+    at.learn(); // the diff that goes to the reviewer covers the whole repository
     let ahead = gi::ahead(&at.git_dir(), &tips)?;
     let plan = request_plan(ibase, at, key, &f, ahead)?;
     if plan != command.trim() {
@@ -740,15 +743,13 @@ impl Job {
     /// what no accepted ADR of that folder excuses.
     fn arch_rules(&self) -> Result<(bool, Vec<ArchFinding>), String> {
         let top = self.at.git_dir();
+        let changed = gi::changed(&top, &self.review.tips.base, &self.review.candidate)?;
         let (mut any, mut out) = (false, vec![]);
         for folder in self.at.governing() {
             // a repository inside this one holds none of the candidate's files
             let Ok(sub) = folder.strip_prefix(&top) else {
-                continue;
+                continue; // outside the repository
             };
-            if crate::place::git_top(&folder).as_deref() != Some(&top) {
-                continue;
-            }
             let Some(rules) = tutor_agent::conformance::Rules::load(&folder)
                 .map_err(|e| format!("{}: {e}", folder.display()))?
             else {
@@ -756,8 +757,12 @@ impl Job {
             };
             any = true;
             let mut found = vec![];
-            for rel in gi::changed(&folder, &self.review.tips.base, &self.review.candidate)? {
-                let Ok(text) = std::fs::read_to_string(self.dir.join(sub).join(&rel)) else {
+            for path in &changed {
+                let Ok(rel) = Path::new(path).strip_prefix(sub) else {
+                    continue;
+                };
+                let rel = rel.display().to_string();
+                let Ok(text) = std::fs::read_to_string(self.dir.join(path)) else {
                     continue; // deleted (or not text): nothing to check
                 };
                 found.extend(tutor_agent::conformance::check(&rules, &rel, &text));
@@ -1309,6 +1314,7 @@ pub fn integrate_as(
         _ => return Err(format!("the gate does not hold: {}", gate_text(&gate))),
     };
     let tips = f.tips.clone()?;
+    at.learn();
     let session = session_of(&at.board, key);
     let plan = integrate_plan(db, wbase, at, key, &review, &session);
     if plan != command.trim() {
@@ -1418,7 +1424,7 @@ pub fn integrate_as(
             )
             .is_ok()
             {
-                let r = wt::remove(at.dir(), wbase, &rm.key, Some(&rm.command));
+                let r = wt::remove(dir, wbase, &rm.key, Some(&rm.command));
                 let (outcome, reason) = match &r {
                     Ok(x) if x.removed => ("ok", None),
                     Ok(x) => (

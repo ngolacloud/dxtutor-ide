@@ -75,15 +75,11 @@ fn git_config(root: &Path, key: &str) -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
-/// The roles of the person at the keyboard; `None` when the project defines no people.
-pub fn my_roles(root: &Path) -> Option<Vec<String>> {
-    let people = people(root);
-    if people.is_empty() {
-        return None;
-    }
-    let email = git_config(root, "user.email").unwrap_or_default();
-    let name = git_config(root, "user.name").unwrap_or_default();
-    Some(roles_of(&people, &email, &name))
+/// Does any team in force for the folder `root` define people?
+pub fn has_people(root: &Path) -> bool {
+    crate::place::governing(root, root)
+        .iter()
+        .any(|d| !people(d).is_empty())
 }
 
 /// The roles of the person with this git identity (email first, else name).
@@ -98,15 +94,20 @@ pub fn roles_of(people: &[Person], email: &str, name: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Ok when the person at the keyboard has one of `need` (or the project defines no people).
+/// Ok when the person at the keyboard has one of `need` in every team in force for the folder `root`
+/// ([`each_team`]), or no one defines people.
 pub fn require(root: &Path, need: &[&str], what: &str) -> Result<(), String> {
-    check(my_roles(root).as_deref(), need, what)
+    require_on_issue(
+        &crate::place::Place::workspace(&root.display().to_string()),
+        need,
+        what,
+    )
 }
 
-/// [`require`] for an act on an issue of `board`, asked of every team in force ([`each_team`]).
+/// [`require`] for what belongs to a project: an act on one of its issues, its rules.
 pub fn require_on_issue(at: &crate::place::Place, need: &[&str], what: &str) -> Result<(), String> {
-    let email = git_config(at.board_dir(), "user.email").unwrap_or_default();
-    let name = git_config(at.board_dir(), "user.name").unwrap_or_default();
+    let email = git_config(at.dir(), "user.email").unwrap_or_default();
+    let name = git_config(at.dir(), "user.name").unwrap_or_default();
     each_team(at.dir(), at.board_dir(), |team| {
         let roles = team.map(|p| roles_of(p, &email, &name));
         check(roles.as_deref(), need, what)
@@ -231,6 +232,26 @@ pub fn approvers_of(path: &str) -> Option<&'static [&'static str]> {
     } else {
         None
     }
+}
+
+/// Who approves a change to `path` (relative to the open folder `root`): the rules, templates and ADRs of
+/// `root` ([`approvers_of`]), and those of a project inside it — a review reads the rules of every folder of
+/// the project. Also the folder they belong to, relative to `root`.
+pub fn approvers_in(root: &Path, path: &str) -> Option<(String, &'static [&'static str])> {
+    let p = path.trim_start_matches("./");
+    if let Some(need) = approvers_of(p) {
+        return Some((String::new(), need));
+    }
+    p.match_indices('/').find_map(|(i, _)| {
+        let (folder, rel) = (&p[..i], &p[i + 1..]);
+        let need = approvers_of(rel)?;
+        // an ADR counts where there are rules it can excuse
+        let ruled = root
+            .join(folder)
+            .join(tutor_agent::conformance::RULES_FILE)
+            .is_file();
+        (!is_adr(rel) || ruled).then(|| (folder.to_string(), need))
+    })
 }
 
 #[cfg(test)]

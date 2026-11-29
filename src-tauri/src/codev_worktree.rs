@@ -84,8 +84,10 @@ fn issue_branch(db: &Path, at: &Place, key: &str) -> Result<(String, bool), Stri
 /// before projects had their own name and still there.
 pub fn worktree_name(db: &Path, base: &Path, at: &Place, key: &str) -> String {
     let name = at.git_name(key);
-    if name != key && !matches!(wt::find(at.dir(), base, &name), Ok(Some(_))) {
-        if let Ok(Some(w)) = wt::find(at.dir(), base, key) {
+    // also one whose folder is gone: git still holds its branch there, and planning prunes it
+    let known = |n: &str| find_any(base, &at.root, n).ok().flatten();
+    if name != key && known(&name).is_none() {
+        if let Some(w) = known(key) {
             if owner(db, at.dir(), &w).as_deref() == Some(at.board.as_str()) {
                 return key.to_string();
             }
@@ -140,7 +142,9 @@ fn owner_by_log(st: &ProjectStore, roots: &[String], path: &str) -> Option<Strin
     if real != path {
         made.extend(st.worktree_owners(path).ok()?);
     }
-    made.into_iter().find(|r| roots.contains(r))
+    // one made for a folder of another checkout of the repository is not this one's
+    made.into_iter()
+        .find(|r| roots.contains(r) || Path::new(r).is_dir())
 }
 
 /// The Project (its folder) a worktree belongs to, among the repository's: the one it was made for, else the
@@ -362,6 +366,11 @@ fn canon(p: &str) -> std::path::PathBuf {
 /// each with the open session working in it.
 pub fn list(db: &Path, base: &Path, root: &str) -> Result<Vec<Listed>, String> {
     let live = crate::codev_agent::live_sessions();
+    // what keeps a worktree is anywhere in it, also outside the open folder
+    let whole = match crate::place::git_top(Path::new(root)) {
+        Some(top) if top != Path::new(root) => wt::list(&top, base)?,
+        _ => vec![],
+    };
     Ok(wt::list(Path::new(root), base)?
         .into_iter()
         .filter_map(|info| {
@@ -369,11 +378,11 @@ pub fn list(db: &Path, base: &Path, root: &str) -> Result<Vec<Listed>, String> {
             if !Path::new(&at.board).starts_with(root) {
                 return None; // another project's: the workspace lists it
             }
-            let here = canon(&info.dir);
-            let session = live
-                .iter()
-                .find(|s| s.worktree.as_deref().map(canon).as_ref() == Some(&here))
-                .map(|s| s.id.clone());
+            let session = working_in(&live, &info.path);
+            let mut info = info;
+            if let Some(w) = whole.iter().find(|w| w.path == info.path) {
+                info.dirty = w.dirty.clone();
+            }
             let remove = wt::remove_command(Path::new(root), &info);
             Some(Listed {
                 issue: at.key_of(&info.key),
@@ -392,13 +401,22 @@ fn find_any(base: &Path, root: &str, name: &str) -> Result<Option<WorktreeInfo>,
         .find(|w| w.key == name))
 }
 
-/// The open session that works in `dir` (a worktree's project folder).
-pub(crate) fn session_in(dir: &str) -> Option<String> {
-    let here = canon(dir);
-    crate::codev_agent::live_sessions()
-        .into_iter()
-        .find(|s| s.worktree.as_deref().map(canon).as_ref() == Some(&here))
-        .map(|s| s.id)
+/// The session that works in the worktree at `top`: in any folder of it (which one depends on the folder that
+/// was open when the session started).
+fn working_in(live: &[crate::codev_agent::LiveSession], top: &str) -> Option<String> {
+    let top = canon(top);
+    live.iter()
+        .find(|s| {
+            s.worktree
+                .as_deref()
+                .is_some_and(|w| canon(w).starts_with(&top))
+        })
+        .map(|s| s.id.clone())
+}
+
+/// The open session that works in the worktree at `top`.
+pub(crate) fn session_in(top: &str) -> Option<String> {
+    working_in(&crate::codev_agent::live_sessions(), top)
 }
 
 /// Cleans up the worktree of `key` (a leftover: no open session) with the approved `command`:
@@ -414,7 +432,7 @@ pub fn remove(
     let mut board = root.to_string();
     if let Ok(Some(w)) = find_any(base, root, key) {
         board = board_of(db, root, &w);
-        if let Some(s) = session_in(&w.dir) {
+        if let Some(s) = session_in(&w.path) {
             return Err(format!(
                 "a worktree de {key} é a da sessão Co-Dev {s}, que está aberta: fecha-a primeiro"
             ));
@@ -716,7 +734,8 @@ mod tests {
         // another repository inside the folder is not the workspace's, unless it says so; a project
         // folder that is gone keeps its rows, and reading them gives it no Project
         let sub = r.path().join("vendor/lib");
-        std::fs::create_dir_all(sub.join(".git")).unwrap();
+        std::fs::create_dir_all(&sub).unwrap();
+        g(&sub, &["init", "-q"]);
         let (sub, gone) = (sub.display().to_string(), format!("{root}/old"));
         for at in [&sub, &gone] {
             st.record_audit(at, &Default::default()).unwrap();
@@ -831,6 +850,73 @@ mod tests {
                 .map_or(true, |p| !p.exists || p.branch != top.branch),
             "{e:?}"
         );
+    }
+
+    /// A worktree's uncommitted work, its open session and its folder are the same with the project opened
+    /// alone; one whose folder is gone never blocks its issue; another checkout's is not listed.
+    #[test]
+    fn what_keeps_a_worktree_does_not_depend_on_the_open_folder() {
+        let (r, data, db, root) = setup();
+        let base = data.path().join("worktrees");
+        let web = r.path().join("apps/web");
+        std::fs::create_dir_all(&web).unwrap();
+        let web = web.display().to_string();
+        let mut st = store(&db).unwrap();
+        let op = serde_json::json!({"op": "create_issue", "title": "Carrinho", "kind": "story"});
+        let key = st
+            .apply(&web, "Ana", 1, serde_json::from_value(op).unwrap())
+            .unwrap()
+            .issues[0]
+            .key
+            .clone();
+        // one of before, under the plain key
+        let branch = "feature/carrinho";
+        let old = wt::plan(Path::new(&root), &base, &key, branch).unwrap();
+        let info = wt::create(Path::new(&root), &base, &key, branch, &old.command).unwrap();
+        let op = serde_json::json!({"op": "update_issue", "key": key, "branch": branch});
+        st.apply(&web, "Ana", 2, serde_json::from_value(op).unwrap())
+            .unwrap();
+        let top = Path::new(&info.path);
+        std::fs::write(top.join("outside.rs"), "\n").unwrap();
+        for from in [&root, &web] {
+            let l = list(&db, &base, from).unwrap();
+            assert_eq!(l[0].info.dirty, ["outside.rs"], "{from}");
+        }
+        std::fs::remove_file(top.join("outside.rs")).unwrap();
+        // a session is found by the worktree it is in, whichever folder of it
+        let live = |dir: &Path| {
+            [crate::codev_agent::LiveSession {
+                id: "s1".into(),
+                root: root.clone(),
+                board: web.clone(),
+                model: String::new(),
+                issue: None,
+                busy: false,
+                opened: 0,
+                worktree: Some(dir.display().to_string()),
+                branch: None,
+            }]
+        };
+        std::fs::create_dir_all(top.join("apps/web")).unwrap();
+        for dir in [top.to_path_buf(), top.join("apps/web")] {
+            assert_eq!(working_in(&live(&dir), &info.path).as_deref(), Some("s1"));
+        }
+        assert_eq!(working_in(&live(r.path()), &info.path), None);
+        // the folder is gone: git still holds the branch there, and planning prunes it
+        std::fs::remove_dir_all(top).unwrap();
+        let p = plan(&db, &base, &root, &web, &key).unwrap();
+        assert!(p.available && !p.exists, "{:?}", p.reason);
+        assert_eq!(p.key, key);
+        assert!(p.command.contains("prune"), "{}", p.command);
+        create(&db, &base, &root, &web, &key, &p.command, None).unwrap();
+        assert_eq!(list(&db, &base, &root).unwrap().len(), 1);
+        // another checkout of the repository shares the folder of the worktrees: not its worktree
+        let other = data.path().join("checkout");
+        let o = other.display().to_string();
+        g(r.path(), &["worktree", "add", "-q", "-b", "other", &o]);
+        assert!(list(&db, &base, &o).unwrap().is_empty());
+        let w = find_any(&base, &o, &key).unwrap().unwrap();
+        assert_eq!(board_of(&db, &o, &w), web);
     }
 
     /// What a session of the workspace reserved is seen from a project opened on its own, and back.
