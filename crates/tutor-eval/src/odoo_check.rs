@@ -638,11 +638,11 @@ pub(crate) fn judge(spec: &OdooTest, run: &OdooRun, timeout: Duration) -> Vec<Ou
             }
             if fatal.is_empty() {
                 // O Odoo parou sem registar um erro (argumentos, um import): mostra o que disse.
-                d.push_str(&format!(
-                    " — Odoo exited with code {:?} and said:",
-                    run.code
-                ));
-                for l in last_lines(&run.log, RAW_LINES) {
+                // A última linha (a excepção, o erro dos argumentos) vem primeiro; depois, o contexto.
+                let mut said = last_lines(&run.log, RAW_LINES);
+                let last = said.pop().unwrap_or("(nothing)").trim();
+                d.push_str(&format!(" — Odoo stopped ({:?}): {last}", run.code));
+                for l in said {
                     d.push_str("\n    ");
                     d.push_str(l);
                 }
