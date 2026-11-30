@@ -866,7 +866,7 @@ cpp, sql.
   secção «Frameworks & tools»; o percurso fica com a chave do subject (`LTS.lang = "django"`) e a
   linguagem do curso dá extensão, indentação e avaliador. Sem curso: «Coming soon», como uma
   linguagem sem plugin.
-- **Lições interactivas** (`tutor_core::lesson`; no Rust, as unidades `u1` a `u9` — as outras ainda têm `concepts` e drills): um passo
+- **Lições interactivas** (`tutor_core::lesson`; no Rust, as unidades `u1` a `u9` e as de bases de dados `udb1` a `udb6` — as outras ainda têm `concepts` e drills): um passo
   `concept` com `[[unit.step.lesson]]` (text/note/run/fail/trace/ask/table) abre num leitor a toda a largura no lugar do
   `body`. Cada texto é `{en, pt}` e o curso segue a língua da IDE (`[unit.pt]`, `[unit.step.pt]`, `justification_pt`): o backend manda as
   duas e só o `learn/domain/lesson.ts` (`localizeCourse`) escolhe, ao ler (`course()`; o `LOCALE` ainda não existe no eval).
