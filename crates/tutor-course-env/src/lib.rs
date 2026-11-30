@@ -979,10 +979,22 @@ pub fn grade(
     let _ = writer.join();
     let out = out_reader.join().unwrap_or_default();
     let err = err_reader.join().unwrap_or_default();
-    let report = match GradeReport::parse(&out) {
+    report_of(rt, env, req, &out, &err, status.code())
+}
+
+/// O relatório final de um avaliador, com as regras que a IDE confere (o passo, o erro do pedido, a memória).
+fn report_of(
+    rt: &Runtime,
+    env: &CourseEnv,
+    req: &GradeRequest,
+    out: &str,
+    err: &str,
+    code: Option<i32>,
+) -> Result<GradeReport, EnvError> {
+    let report = match GradeReport::parse(out) {
         Ok(r) => r,
         // O grupo inteiro morre quando a memória se esgota (no delonix sempre: `memory.oom.group`), avaliador incluído.
-        Err(_) if status.code() == Some(137) => {
+        Err(_) if code == Some(137) => {
             return Err(EnvError::Runtime(format!(
                 "the grading was killed: the program probably used more than the {} MB of memory it is allowed", env.memory_mb
             )))
@@ -991,9 +1003,7 @@ pub fn grade(
             return Err(EnvError::Runtime(format!(
                 "{} run exited with {} and no report ({e}):\n{}",
                 rt.name,
-                status
-                    .code()
-                    .map(|c| c.to_string())
+                code.map(|c| c.to_string())
                     .unwrap_or_else(|| "a signal".into()),
                 tail(&format!("{out}{err}"), 40)
             )))
@@ -1017,6 +1027,113 @@ pub fn grade(
         Some(e) => Err(EnvError::Grade(format!("{}: {}", e.code, e.message))),
         None => Ok(report),
     }
+}
+
+/// Avalia `req` como [`grade`], com os contentores de prática no motor da máquina ([`practice`]): o pedido diz ao
+/// avaliador que a IDE oferece o motor (`engine`), o stdin fica aberto, e cada linha `engineCall` que ele escreve é
+/// decidida e corrida por [`practice::Practice`] e respondida numa linha. `images` são as imagens do curso INSTALADO
+/// (o `[build] dependencies`); `build_timeout` é o de cada construção. Tudo o que a corrida criou sai no fim.
+pub fn grade_with_engine(
+    rt: &Runtime,
+    env: &CourseEnv,
+    req: &GradeRequest,
+    timeout: Duration,
+    images: Vec<tutor_core::ImageRef>,
+    build_timeout: Duration,
+) -> Result<GradeReport, EnvError> {
+    if !image_ready(rt, env) {
+        return Err(EnvError::NotPrepared(env.course_id.clone()));
+    }
+    let mut practice = practice::Practice::start(rt, images, build_timeout)?;
+    let mut req = req.clone();
+    req.engine = Some(rt.name.clone());
+    let name = unique_name();
+    let body = serde_json::to_string(&req).map_err(|e| EnvError::Runtime(e.to_string()))?;
+    let mut child = rt
+        .command()
+        .args(run_args(rt, env, &name))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| EnvError::Runtime(format!("cannot start {}: {e}", rt.name)))?;
+    let mut stdin = child.stdin.take();
+    if let Some(i) = stdin.as_mut() {
+        let _ = i
+            .write_all(format!("{body}\n").as_bytes())
+            .and_then(|_| i.flush());
+    }
+    let stdout = child.stdout.take().expect("piped stdout");
+    let mut stderr = child.stderr.take().expect("piped stderr");
+    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if tx.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let err_reader = std::thread::spawn(move || {
+        let mut s = String::new();
+        let _ = stderr.read_to_string(&mut s);
+        s
+    });
+    let started = Instant::now();
+    let mut out = String::new();
+    loop {
+        let left = timeout.saturating_sub(started.elapsed());
+        match rx.recv_timeout(left) {
+            Ok(line) => match serde_json::from_str::<tutor_core::grade::EngineLine>(&line) {
+                Ok(tutor_core::grade::EngineLine::Call { engine_call }) => {
+                    let reply = practice.answer(&engine_call);
+                    let raw = serde_json::to_string(&reply)
+                        .map_err(|e| EnvError::Runtime(e.to_string()))?;
+                    if let Some(i) = stdin.as_mut() {
+                        if i.write_all(format!("{raw}\n").as_bytes())
+                            .and_then(|_| i.flush())
+                            .is_err()
+                        {
+                            stdin = None;
+                        }
+                    }
+                }
+                _ => {
+                    out.push_str(&line);
+                    out.push('\n');
+                }
+            },
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                discard(rt, &name);
+                return Err(EnvError::Runtime(format!(
+                    "the grading took longer than {} s and was stopped",
+                    timeout.as_secs()
+                )));
+            }
+        }
+    }
+    drop(stdin);
+    let status = child.wait().map_err(|e| EnvError::Runtime(e.to_string()))?;
+    let err = err_reader.join().unwrap_or_default();
+    drop(practice);
+    // O relatório é a última linha JSON que não é um pedido (o avaliador não escreve outra coisa no stdout).
+    let last = out
+        .lines()
+        .rev()
+        .find(|l| l.trim_start().starts_with('{'))
+        .unwrap_or("")
+        .to_string();
+    let noise = out.clone();
+    report_of(
+        rt,
+        env,
+        &req,
+        &last,
+        &format!("{noise}{err}"),
+        status.code(),
+    )
 }
 
 /// Quando se volta a tentar remover o contentor de uma avaliação parada, em segundos depois da primeira tentativa.
@@ -1065,6 +1182,8 @@ fn tail(s: &str, lines: usize) -> String {
     let v: Vec<&str> = s.lines().collect();
     v[v.len().saturating_sub(lines)..].join("\n")
 }
+
+pub mod practice;
 
 #[cfg(all(test, unix))]
 mod tests;

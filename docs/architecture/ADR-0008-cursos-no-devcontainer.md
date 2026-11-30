@@ -178,9 +178,49 @@ das dependências, por isso a imagem prepara cada módulo como um passo o usa.
 
 - **Contentores de prática** (cursos de Docker, Podman e Kubernetes ao vivo) — decidido a 2026-11-28: correm no runtime
   da máquina do aluno (o delonix, se estiver instalado), conduzidos pela IDE; o código do aluno nunca recebe acesso ao
-  motor, e o devcontainer nunca é privilegiado. Falta o ensaio, antes de migrar esses cursos.
+  motor, e o devcontainer nunca é privilegiado. Ensaio feito a 2026-11-30 (abaixo). O Kubernetes ao vivo usa o
+  `delonix cluster create` (decidido a 2026-11-30), não o kind.
 - **Odoo Enterprise** (feito na F3e): a cópia do aluno entra numa segunda montagem só de leitura, só num curso de módulos
   Odoo; nunca na imagem nem no repositório.
+
+### Contentores de prática no motor da máquina (ensaio, 2026-11-30)
+
+O avaliador continua no devcontainer, sem motor e sem rede. Os comandos de contentores de um passo (`[[run]]` do
+`checks.toml`) atravessam o stdin e o stdout do próprio `dxtutor-grade`:
+
+- **O protocolo.** O pedido traz `engine` (o runtime que a IDE oferece) e vai na PRIMEIRA linha do stdin, que fica
+  aberto. Cada comando é uma linha `{"engineCall": {id, argv, files, images}}` no stdout (`files` = o contexto de uma
+  construção, só ficheiros de texto, até 4 MiB; uma ligação simbólica recusa-a) e a resposta uma linha
+  `EngineReply` no stdin (`ok`, `stdout`, `stderr`, `refused`, `timedOut`). O relatório final é a última linha.
+  Um avaliador anterior lê o stdin até ao fim e nunca vê o motor; a IDE só o oferece aos cursos com imagens de
+  prática (`tutor_core::grade::EngineCall`/`EngineReply`, `tutor_eval::engine_proxy`).
+- **A IDE decide, não o pedido** (`tutor_course_env::practice`): lê outra vez cada comando pela gramática
+  (`tutor_core::podcmd`) e cada Containerfile pela guarda (`tutor_core::containerfile::guard`) com as imagens do curso
+  INSTALADO; as do pedido não contam. Traduz para o Docker ou o Podman com `--pull=never`, `--network=none` (ou o espaço
+  de rede de um contentor da mesma corrida), `--cap-drop=ALL` + só as capacidades da gramática, `no-new-privileges`,
+  512 MiB sem swap, 128 processos e um CPU; construções sem rede, 1 GiB, dois CPUs e `nproc` 512. Tudo leva o id da
+  corrida no nome (`dx-<id>-web`, `localhost/dxtutor-<id>/app:latest`) e a etiqueta `io.dxtutor.practice=<id>`, e sai
+  no fim, pela etiqueta e pelas tags.
+- **As imagens da pessoa não se tocam.** As do curso confirmam-se no motor pelo digest antes de avaliar (em falta =
+  `COURSE_NOT_PREPARED`, «Prepare course»); a IDE escreve-as pelo digest numa cópia do Containerfile
+  (`FROM alpine:3.24.4` → `FROM docker.io/library/alpine:3.24.4@sha256:…`) e nos `run`, e nunca etiqueta, puxa ou
+  apaga uma imagem que não criou. As saídas mostram ao aluno os nomes curtos.
+- **Diferenças medidas** (Docker 29.10 com o BuildKit, Podman 4.9.3 sem root): o Docker não tem `healthcheck run` (a
+  IDE lê o `Config.Healthcheck` do contentor e corre o teste por `exec`, com a resposta do Podman); o `docker build`
+  não aceita `--cap-drop` nem limite de processos (os limites vão por `--resource memory=…`/`cpu-quota=…` e
+  `--ulimit nproc`; os `RUN` correm sem rede); o Podman só guarda o `HEALTHCHECK` no formato Docker e, na máquina, o
+  `run` leva `--health-interval=disable` (o passo corre o teste quando o pede).
+- **Delonix 0.2.1: ainda não.** Três falhas impedem as mesmas garantias, abertas como issues: `--net container:` põe o
+  contentor na rede do anfitrião (ngolacloud/delonix#1082), o `build` não tem `--network none` (#1083) e `exec -u` falha
+  com `--cap-drop ALL` (#1084). O delonix entra quando estiverem fechadas.
+- **Provado** (`crates/tutor-course-env/tests/practice_real.rs`, com `DXTUTOR_PRACTICE_RUNTIMES=docker,podman` e um
+  `dxtutor-grade` estático): o passo `dk-p1-banner` do curso de Docker no Docker e no Podman da máquina — a solução
+  passa (7 de 7 verificações, ≈3 s), o `CMD` em forma shell falha só na verificação do `Config.Cmd`, um `FROM debian:13`
+  é recusado pela guarda da IDE sem correr nada — e nada da corrida fica no motor.
+- **Por fazer:** o «Prepare course» destes cursos passa a puxar as imagens pelo digest no motor da máquina (com o
+  diálogo e a auditoria); migrar os cursos de Docker e de Podman (devcontainer + avaliador com o proxy, versão major
+  nova); o Kubernetes ao vivo no cluster do `delonix cluster create` (decisão do dono, 2026-11-30), depois de as
+  issues do delonix estarem fechadas.
 
 ## Fases
 

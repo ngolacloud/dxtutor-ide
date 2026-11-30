@@ -662,7 +662,8 @@ fn grade(
     // Uma ferramenta em falta: dizer o que instalar ANTES de correr o que quer que seja.
     let mut bins: BTreeMap<Tool, PathBuf> = BTreeMap::new();
     for tool in checks.tools() {
-        if tool == Tool::Podman && odoo_home.is_some() {
+        // Com o Odoo da imagem, ou com o motor da IDE, o avaliador não precisa de um Podman seu.
+        if tool == Tool::Podman && (odoo_home.is_some() || crate::engine_proxy::installed()) {
             continue;
         }
         match find(tool) {
@@ -735,6 +736,26 @@ fn grade(
             env.timeout,
         )?),
     };
+    // No devcontainer, os comandos de contentores vão à IDE, que os corre no motor da máquina.
+    let mut proxy = (crate::engine_proxy::installed()
+        && checks.uses_sandbox()
+        && checks.odoo.is_none())
+    .then(|| {
+        let images = phase
+            .build
+            .cache
+            .as_ref()
+            .filter(|c| c.kind() == Some(tutor_core::CacheKind::Images))
+            .map(|c| c.dependencies.clone())
+            .unwrap_or_default();
+        crate::engine_proxy::ProxyEngine::new(images)
+    });
+    if proxy.is_some() {
+        report.push(
+            "Graded on your machine's container engine, through the IDE: it runs only the course's commands, offline, and removes everything they create.\n"
+                .to_string(),
+        );
+    }
     if let Some(s) = &session {
         report.push(format!(
             "Graded in the private rootless Podman sandbox ({}); nothing is pulled and everything it creates is removed afterwards.\n",
@@ -776,6 +797,25 @@ fn grade(
         let mut attempt = 0;
         let (out, verdict) = loop {
             let out = match (&cmd, session.as_mut()) {
+                (ToolCommand::Pod { cmd: pod, .. }, _) if proxy.is_some() => {
+                    match proxy
+                        .as_mut()
+                        .expect("checked")
+                        .exec(&run.cmd, pod, &work)?
+                    {
+                        Ok(o) => o,
+                        Err(why) => {
+                            break (
+                                RunOutput {
+                                    ok: false,
+                                    stdout: String::new(),
+                                    stderr: String::new(),
+                                },
+                                Err(format!("not run: {why}")),
+                            )
+                        }
+                    }
+                }
                 (ToolCommand::Pod { cmd: pod, .. }, Some(s)) => match s.exec(pod)? {
                     Ok(o) => o,
                     Err(why) => {

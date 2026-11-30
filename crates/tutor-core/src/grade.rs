@@ -64,6 +64,59 @@ pub struct GradeRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
     pub submission: Submission,
+    /// O motor de contentores que a IDE oferece a um passo de contentores de prática (`docker`, `podman`). Com ele, o
+    /// stdin fica aberto: o avaliador pede cada comando com uma linha [`EngineLine::Call`] no stdout e lê a resposta
+    /// ([`EngineReply`]) no stdin. Sem ele, o passo que precisa do motor responde [`codes::LIVE_UNAVAILABLE`]. A IDE só
+    /// o oferece aos cursos com imagens de prática: um avaliador anterior lia o stdin até ao fim.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engine: Option<String>,
+}
+
+/// Um comando de contentores que o avaliador pede à IDE (contentores de prática, ADR-0008). O código do aluno nunca
+/// chega ao motor: o avaliador só pede os comandos do curso (`[[run]]` do `checks.toml`), e a IDE volta a lê-los com a
+/// gramática ([`crate::podcmd`]), guarda o Containerfile ([`crate::containerfile::guard`]) e põe as suas opções.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineCall {
+    pub id: u32,
+    /// O comando como o curso o escreve (`["docker", "build", "-t", "app", "."]`).
+    pub argv: Vec<String>,
+    /// Num `build`, o contexto: os ficheiros de texto da pasta (caminho relativo à pasta de trabalho → conteúdo).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub files: BTreeMap<String, String>,
+    /// As imagens de prática que o curso declara (`registo/repo:tag@sha256:…`): as únicas que um `FROM` ou um `run`
+    /// podem usar, para além das construídas na avaliação.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<String>,
+}
+
+/// A resposta da IDE a um [`EngineCall`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineReply {
+    pub id: u32,
+    /// O comando correu e saiu com 0.
+    pub ok: bool,
+    #[serde(default)]
+    pub stdout: String,
+    #[serde(default)]
+    pub stderr: String,
+    /// A IDE recusou o comando sem o correr (fora da gramática, Containerfile recusado, imagem que não é do curso).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<String>,
+    #[serde(default)]
+    pub timed_out: bool,
+}
+
+/// Uma linha do stdout de um avaliador com o motor oferecido: um pedido ao motor, ou o relatório (a última).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum EngineLine {
+    Call {
+        #[serde(rename = "engineCall")]
+        engine_call: EngineCall,
+    },
+    Report(Box<GradeReport>),
 }
 
 impl GradeRequest {
@@ -74,6 +127,7 @@ impl GradeRequest {
             step: step.into(),
             language,
             submission,
+            engine: None,
         }
     }
 
@@ -345,6 +399,43 @@ mod tests {
             "an absent language is not sent: {raw}"
         );
         assert_eq!(GradeRequest::parse(&raw).unwrap(), files);
+    }
+
+    #[test]
+    fn an_engine_call_and_the_report_are_told_apart_on_one_line_each() {
+        let call = EngineCall {
+            id: 3,
+            argv: vec![
+                "docker".into(),
+                "build".into(),
+                "-t".into(),
+                "app".into(),
+                ".".into(),
+            ],
+            files: [("Dockerfile".to_string(), "FROM alpine:3.24.4\n".to_string())].into(),
+            images: vec![],
+        };
+        let line = serde_json::to_string(&serde_json::json!({ "engineCall": call })).unwrap();
+        assert!(!line.contains('\n'));
+        assert_eq!(
+            serde_json::from_str::<EngineLine>(&line).unwrap(),
+            EngineLine::Call { engine_call: call }
+        );
+        let report = graded(Outcome::Passed, true);
+        let line = serde_json::to_string(&report).unwrap();
+        assert_eq!(
+            serde_json::from_str::<EngineLine>(&line).unwrap(),
+            EngineLine::Report(Box::new(report))
+        );
+        // Sem `engine`, o pedido é o de sempre (um avaliador anterior lê-o igual).
+        let req = GradeRequest::new("s", None, Submission::Code { code: "x".into() });
+        assert!(!serde_json::to_string(&req).unwrap().contains("engine"));
+        let reply: EngineReply =
+            serde_json::from_str(r#"{"id":3,"ok":false,"refused":"no"}"#).unwrap();
+        assert_eq!(
+            (reply.refused.as_deref(), reply.timed_out),
+            (Some("no"), false)
+        );
     }
 
     #[test]
