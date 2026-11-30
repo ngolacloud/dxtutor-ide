@@ -27,6 +27,7 @@ pub mod course_cache;
 pub mod dap;
 pub mod dapc;
 pub mod deps;
+pub mod engine_proxy;
 pub mod entrypoint;
 pub mod gh;
 pub mod git;

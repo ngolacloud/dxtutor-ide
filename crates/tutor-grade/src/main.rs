@@ -84,10 +84,21 @@ fn run() -> i32 {
         eprintln!("--course, --only and --verbose go with --check\n{USAGE}");
         return 2;
     }
+    // O pedido é a primeira linha: com o motor oferecido, o stdin fica aberto para as respostas da IDE.
     let mut raw = String::new();
-    if let Err(e) = std::io::stdin().read_to_string(&mut raw) {
+    if let Err(e) = std::io::stdin().read_line(&mut raw) {
         eprintln!("cannot read the request from stdin: {e}");
         return 2;
+    }
+    if raw.trim().is_empty() {
+        // Um pedido em várias linhas (à mão): o resto do stdin.
+        if let Err(e) = std::io::stdin().read_to_string(&mut raw) {
+            eprintln!("cannot read the request from stdin: {e}");
+            return 2;
+        }
+    }
+    if engine_offered(&raw) {
+        tutor_eval::engine_proxy::install(Box::new(ask_the_ide));
     }
     let report = grade_dir(&dir, &raw);
     match serde_json::to_string(&report) {
@@ -101,4 +112,37 @@ fn run() -> i32 {
         Outcome::Passed | Outcome::Failed => 0,
         Outcome::Error => 3,
     }
+}
+
+/// O pedido traz `engine` (a IDE oferece o motor de contentores).
+fn engine_offered(raw: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(raw)
+        .ok()
+        .and_then(|v| {
+            v.get("engine")
+                .and_then(|e| e.as_str())
+                .map(|e| !e.is_empty())
+        })
+        .unwrap_or(false)
+}
+
+/// Um pedido ao motor: uma linha no stdout, a resposta numa linha do stdin.
+fn ask_the_ide(
+    call: &tutor_core::grade::EngineCall,
+) -> anyhow::Result<tutor_core::grade::EngineReply> {
+    use std::io::Write;
+    let line = serde_json::to_string(&serde_json::json!({ "engineCall": call }))?;
+    {
+        let mut out = std::io::stdout().lock();
+        writeln!(out, "{line}")?;
+        out.flush()?;
+    }
+    let mut reply = String::new();
+    if std::io::stdin().read_line(&mut reply)? == 0 {
+        anyhow::bail!(
+            "the IDE closed the engine channel before answering call {}",
+            call.id
+        );
+    }
+    Ok(serde_json::from_str(&reply)?)
 }

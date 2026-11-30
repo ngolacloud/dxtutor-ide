@@ -101,7 +101,10 @@ pub fn grade(courses: &[Course], req: &GradeRequest) -> GradeReport {
         ));
     }
     if let Some(cache) = &phase.build.cache {
-        if tutor_core::livecheck::phase_needs_cache(&phase) {
+        // Com o motor da IDE, as imagens de um curso de contentores confirmam-se lá, pelo digest (não há cache aqui).
+        let on_the_ide = cache.kind() == Some(tutor_core::CacheKind::Images)
+            && tutor_eval::engine_proxy::installed();
+        if tutor_core::livecheck::phase_needs_cache(&phase) && !on_the_ide {
             if let Err(e) = prepared(cache) {
                 return fail(e);
             }
