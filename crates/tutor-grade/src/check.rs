@@ -128,6 +128,12 @@ fn about(course: &Course) -> String {
         tutor_eval::tool_runner::tool_versions(&tools)
             .into_iter()
             .map(|(tool, v)| match v {
+                // Os contentores de prática correm no motor da máquina, pela IDE.
+                _ if tool == tutor_core::toolcheck::Tool::Podman
+                    && tutor_eval::engine_proxy::installed() =>
+                {
+                    "the machine's container engine, through the IDE".to_string()
+                }
                 Ok(v) => format!("{} ({v})", tool.binary()),
                 Err(why) => format!("{} (missing: {why})", tool.binary()),
             })

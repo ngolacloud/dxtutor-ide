@@ -1,12 +1,11 @@
 # Docker — the official dxtutor course for Docker (Learn P3a).
 #
 # A TOOL course graded LIVE. The learner writes Dockerfiles (and a compose file) in Docker's syntax;
-# the hidden `checks.toml` of each challenge writes its commands as `docker …`, but they run in the
-# same private rootless Podman sandbox as the Podman course (tutor_core::podcmd: Podman's
-# Docker-compatible `build`/`run`), never through a Docker daemon. `docker build` always builds
-# Docker-format images, as Docker does. Grading never pulls: «Prepare course» pulls the three base
-# images below, by digest, once. Written against the Docker documentation for Docker Engine 29
-# and graded with Podman 4.9.3 (Buildah 1.33).
+# the hidden `checks.toml` of each challenge writes its commands as `docker …`. Since 2.0.0 the grader
+# runs in the course's devcontainer with no engine, and the IDE runs those commands on the machine's
+# Docker or Podman (ADR-0008: tutor_course_env::practice; the grammar is tutor_core::podcmd).
+# Grading never pulls: «Prepare course» pulls the three base images below, by digest, once. Written
+# against the Docker documentation for Docker Engine 29; proven on Docker 29.10 and Podman 4.9.3.
 
 id = "docker-basics"
 language = "dockerfile"
@@ -14,7 +13,7 @@ category = "tool"
 subject = "docker"
 title = "Docker: Dockerfiles That Ship"
 level = "beginner"
-summary = "Write Dockerfiles and run containers the way production expects: layers, instructions, ENTRYPOINT and CMD, multi-stage builds, non-root users, volumes, networks, Compose, health checks, size and caching — Docker syntax, graded live in a rootless sandbox."
+summary = "Write Dockerfiles and run containers the way production expects: layers, instructions, ENTRYPOINT and CMD, multi-stage builds, non-root users, volumes, networks, Compose, health checks, size and caching — Docker syntax, graded live on your machine's Docker or Podman."
 
 overview = '''
 **Docker** made containers mainstream: a **Dockerfile** describes how to build an image, `docker build`
@@ -41,28 +40,27 @@ What you will learn, in order:
 9. **health checks** — `HEALTHCHECK` and what `docker ps` does with it;
 10. **image size and caching** — layer order, `.dockerignore`, clean up in the same layer.
 
-**How grading works — honestly.** The course teaches **Docker**: its Dockerfile syntax, its
-`docker` commands and its documentation. But grading **does not use Docker**: a Docker daemon runs as
-root, and handing it your exercises would make the grader root-equivalent on your machine. Instead,
-dxtutor grades in a **private rootless Podman sandbox**, using Podman's Docker-compatible `build` and
-`run` (the check reports show the commands as `docker …`). The sandbox has its own image storage (your
-own Docker and Podman images and containers are never read or touched), resource limits, no Linux
-capabilities, `--network none`, and removes everything it created afterwards. It **never pulls an
-image**: the base images below are downloaded once, pinned by digest, when you choose **Prepare
-course** (you approve the exact commands first).
+**How grading works — honestly.** The grader runs in the course's own container, with no container
+engine and no network. Each `docker …` command of a check is sent to the dxtutor IDE, which reads it
+again, refuses anything outside the course's commands and images, and runs it on **your machine's
+Docker** (or Podman, if that is what you have): `--pull=never`, `--network none`, no Linux
+capabilities, memory, process and CPU limits, and everything it creates carries a label and is removed
+afterwards. Your own images and containers are never changed: the course's base images are used by
+digest. It **never pulls an image** while grading: the base images below are downloaded once, pinned
+by digest, when you choose **Prepare course** (you approve the exact commands first).
 
-Where Docker and the grader differ, the unit says so. The main differences: Docker builds with
-**BuildKit**, the grader with **Buildah** (BuildKit-only features such as `RUN --mount=type=secret` with
-`docker build --secret`, or Dockerfile heredocs, are not graded); `docker image inspect` and Podman's
-inspect lay out a few fields differently; and the sandbox publishes no ports and creates no
-user-defined networks (a check reaches a service from a second container that shares its network
-namespace). Compose files are checked by reading them, not by `docker compose up`.
+Docker's daemon runs as root. Your exercises never reach it directly — only the commands the course
+allows, with the limits above — but if you prefer a rootless engine, install Podman and set
+`DXTUTOR_COURSE_RUNTIME=podman`: the same checks pass on both.
 
-**What you need.** To grade: **Podman 4.4 or newer**, rootless, on **Linux** with a systemd user session
-(https://podman.io/docs/installation; validated against **Podman 4.9.3**). Docker itself is not needed
-for grading — install Docker Engine (https://docs.docker.com/engine/install/) to try the commands on
-your own. On macOS and Windows Podman runs in a VM, which the grader does not drive: the lessons
-apply, grading does not run there.
+What the grader does not do: it publishes no ports and creates no user-defined networks (a check
+reaches a service from a second container that shares its network namespace); Compose files are
+checked by reading them, not by `docker compose up`; and on Docker, `healthcheck run` is the IDE running
+the container's check command (Docker has no such command; `docker inspect` then shows the daemon's
+own result).
+
+**What you need.** **Docker Engine** (https://docs.docker.com/engine/install/) or **Podman 4.4 or
+newer** (https://podman.io/docs/installation), on **Linux**; proven with Docker 29.10 and Podman 4.9.3.
 
 The prepared base images: `alpine:3.24.4`, `python:3.15.2-alpine3.24` and `golang:1.27.4-alpine3.24`
 (all from Docker Hub, `docker.io/library/…`).
@@ -115,8 +113,8 @@ when it exits, `docker images` lists what you have.
 | `docker history banner` | the steps (and layers) that made it |
 | `docker image inspect banner` | its configuration, as JSON |
 
-**In this course** the same commands run on Podman's Docker-compatible CLI, in a private sandbox, with
-the base images already prepared (nothing is pulled while grading).
+**In this course** the IDE runs the same commands on your Docker (or Podman), offline and with limits,
+with the base images already prepared (nothing is pulled while grading).
 
 Official docs: https://docs.docker.com/get-started/docker-concepts/building-images/understanding-image-layers/
 and https://docs.docker.com/reference/cli/docker/image/inspect/
@@ -312,18 +310,19 @@ A `.dockerignore` file excludes paths (unit 10).
 **ARG versus ENV.** An `ARG` exists only while building. To keep its value at run time, copy it into an
 `ENV`: `ARG APP_VERSION=0.1.0` then `ENV APP_VERSION=$APP_VERSION`. An `ARG` declared before `FROM` is
 only usable in `FROM` lines unless re-declared after it. Never pass secrets with `--build-arg`: `docker
-history` shows them. (BuildKit has `RUN --mount=type=secret` for that; the grader, built on Buildah,
-does not grade it.) BuildKit invalidates its cache from the first step that uses a changed argument;
-Buildah 1.33, which grades, can reuse a cached `ENV`/`LABEL` step instead, so the grader builds without
-the cache once build arguments are involved.
+history` shows them. (BuildKit has `RUN --mount=type=secret` for that; the course does not grade it,
+because it must pass on Podman too.) BuildKit invalidates its cache from the first step that uses a
+changed argument; Buildah 1.33 (Podman's builder) can reuse a cached `ENV`/`LABEL` step instead, so the
+grader builds without the cache once build arguments are involved.
 
 **Run-time overrides.** `docker run -e KEY=value` sets or overrides a variable; arguments after the
 image replace `CMD`; `-w` changes the working directory. The image is unchanged: the same image runs in
 development and in production with different settings.
 
-**BuildKit and the grader.** Docker builds with BuildKit, which honours a `# syntax=docker/dockerfile:1`
-first line by downloading that Dockerfile frontend. The grader builds with Buildah, which ignores the
-line — you may keep it. The instructions in this course behave the same in both.
+**BuildKit and Buildah.** Docker builds with BuildKit, which honours a `# syntax=docker/dockerfile:1`
+first line by downloading that Dockerfile frontend; the grader builds offline, so the line is not
+followed. Podman builds with Buildah, which ignores it. You may keep it: the instructions in this course
+behave the same in both.
 
 Official docs: https://docs.docker.com/reference/dockerfile/ and
 https://docs.docker.com/build/concepts/context/
@@ -771,7 +770,7 @@ or a distroless image. Whatever you choose, the build tools stay behind.
 main.version=1.2.3"`. With an `ARG`, `docker build --build-arg VERSION=1.2.3` stamps the binary.
 
 BuildKit (Docker) builds independent stages in parallel and skips stages the target does not need;
-Buildah (the grader) builds them in order. The result is the same image.
+Buildah (Podman) builds them in order. The result is the same image.
 
 Official docs: https://docs.docker.com/build/building/multi-stage/
 '''
@@ -1023,8 +1022,8 @@ gaining privileges. A non-root image that writes only to its volumes runs under 
 grader always drops every capability.
 
 **Rootless Docker** (https://docs.docker.com/engine/security/rootless/) runs the daemon itself without
-root; Podman, which grades this course, is rootless by default. Both limit the damage of a compromised
-container, neither replaces a non-root `USER`.
+root; Podman is rootless by default. Both limit the damage of a compromised container, neither replaces
+a non-root `USER`.
 
 Official docs: https://docs.docker.com/reference/dockerfile/#user and
 https://docs.docker.com/engine/security/
@@ -1255,8 +1254,8 @@ USER 1001
 VOLUME /var/lib/notes
 ```
 
-(Podman, which grades this course, differs in one case: when the path does not exist in the image it
-gives the new volume to the container's user. The `mkdir` + `chown` above works in both.)
+(Podman differs in one case: when the path does not exist in the image it gives the new volume to the
+container's user. The `mkdir` + `chown` above works in both, and the course grades on both.)
 
 `-v notes:/var/lib/notes:ro` mounts read-only — for a container that only reads another's data.
 
@@ -1490,8 +1489,8 @@ exposed ports to random host ports). A server must listen on `0.0.0.0` inside th
 **Sidecars.** Two containers sharing one namespace (`--network container:app`) talk over `localhost`:
 the pattern behind Kubernetes Pods — a log shipper, a proxy, or a health probe next to the app.
 
-**In the grader** there are no user-defined networks and no published ports: rootless networks share
-one namespace per user and would collide with your own, and published ports would open on your machine.
+**In the grader** there are no user-defined networks and no published ports: the IDE runs the checks on
+your own engine, where networks would mix with yours and published ports would open on your machine.
 The checks use `--network none` and `--network container:<name>`. Try the user-defined network version
 on your own Docker.
 
@@ -1740,9 +1739,9 @@ order; `docker compose ps`, `logs`, `down` (`-v` also removes the volumes) manag
 for "started".
 
 **In this course** the compose file is graded by **reading it** — every service, dependency, network,
-volume and hardening option, the way a reviewer would. `docker compose up` is not run: the grader never
-uses Docker, and would publish ports and create networks on your machine. The api service's image is
-built and started for real. With Podman, the same file runs with `podman compose`.
+volume and hardening option, the way a reviewer would. `docker compose up` is not run: it would publish
+ports and create networks on your machine. The api service's image is built and started for real. With
+Podman, the same file runs with `podman compose`.
 
 Official docs: https://docs.docker.com/compose/ and https://docs.docker.com/reference/compose-file/
 '''
@@ -2095,11 +2094,12 @@ timeout shorter than the interval, and only use tools that exist in the image (b
 a `scratch` image needs its own binary to support a check command, e.g. `CMD ["/app", "healthcheck"]`).
 `HEALTHCHECK NONE` disables a check inherited from the base image.
 
-**The grader** builds Docker-format images (as `docker build` does), so the `HEALTHCHECK` is kept. It
-runs the check itself with `healthcheck run` instead of waiting for the timer. One display difference:
-Docker's `docker image inspect` shows the check under `Config.Healthcheck`, while the inspect the grader
-reads (Podman's) shows it at the top level, `Healthcheck`. (`--start-interval` is the newest option;
-the challenge does not use it.)
+**The grader** builds Docker-format images (as `docker build` does; Podman needs `--format docker`,
+which the IDE adds), so the `HEALTHCHECK` is kept. It runs the check itself with `healthcheck run`
+instead of waiting for the timer — a Podman command; on Docker the IDE runs the check's command in the
+container. One display difference: `docker image inspect` shows the check under `Config.Healthcheck`,
+Podman's inspect at the top level, `Healthcheck`; the IDE fills both, so the checks read either.
+(`--start-interval` is the newest option; the challenge does not use it.)
 
 Official docs: https://docs.docker.com/reference/dockerfile/#healthcheck
 '''
@@ -2357,7 +2357,7 @@ concepts = '''
 checksums of the files it copies. The first instruction whose inputs changed runs again, **and so does
 everything after it**. Order the Dockerfile from rarely-changing to often-changing: base, system
 packages, dependency manifests, the dependency install, then the code. `docker build` prints `CACHED`
-(BuildKit) for reused steps; the grader's builder prints `--> Using cache`.
+(BuildKit) for reused steps; Podman's builder (Buildah) prints `--> Using cache`.
 
 **`.dockerignore`.** The build context — every file under `.` — is sent to the builder, and `COPY . .`
 copies all of it. Exclude what the image does not need: `.git`, `node_modules`, test data, local
@@ -2377,8 +2377,8 @@ For package managers: `apk add --no-cache`, `apt-get … && rm -rf /var/lib/apt/
 `pip install --no-cache-dir`. For build toolchains: a multi-stage build (unit 4).
 
 **BuildKit extras** — cache mounts (`RUN --mount=type=cache,target=/root/.cache/pip`), `COPY --link`,
-remote cache export — speed up builds further. The grader's builder supports cache mounts but this
-course does not rely on them.
+remote cache export — speed up builds further. Buildah supports cache mounts too, but this course does
+not rely on them.
 
 `docker image ls` and `docker history --no-trunc` show where the size is; `docker image inspect --format
 '{{.Size}}'` gives the bytes.
@@ -2577,7 +2577,8 @@ message = "The grader changes app.py."
 
 [[run]]
 cmd = ["docker", "build", "-t", "messages:2", "."]
-output_matches = ['STEP \d+/\d+: RUN [^\n]*venv[^\n]*\n--> Using cache']
+# Buildah (Podman) writes `--> Using cache` under the step; BuildKit (Docker) writes `#N CACHED`.
+output_matches = ['STEP \d+/\d+: RUN [^\n]*venv[^\n]*\n--> Using cache|#\d+ \[[^\n]*\] RUN [^\n]*venv[^\n]*\n#\d+ CACHED']
 message = "After a change to app.py, the venv step comes from the cache: copy only messages.txt and compile_messages.py before it, the rest after."
 '''
 

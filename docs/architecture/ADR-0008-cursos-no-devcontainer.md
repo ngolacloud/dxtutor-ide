@@ -217,10 +217,26 @@ O avaliador continua no devcontainer, sem motor e sem rede. Os comandos de conte
   `dxtutor-grade` estático): o passo `dk-p1-banner` do curso de Docker no Docker e no Podman da máquina — a solução
   passa (7 de 7 verificações, ≈3 s), o `CMD` em forma shell falha só na verificação do `Config.Cmd`, um `FROM debian:13`
   é recusado pela guarda da IDE sem correr nada — e nada da corrida fica no motor.
-- **Por fazer:** o «Prepare course» destes cursos passa a puxar as imagens pelo digest no motor da máquina (com o
-  diálogo e a auditoria); migrar os cursos de Docker e de Podman (devcontainer + avaliador com o proxy, versão major
-  nova); o Kubernetes ao vivo no cluster do `delonix cluster create` (decisão do dono, 2026-11-30), depois de as
-  issues do delonix estarem fechadas.
+- **Os cursos de Docker e de Podman 2.0.0** (migração, 2026-11-30): cada um tem `.devcontainer/` (o avaliador e um
+  Alpine fixado) e o `[build] dependencies` das imagens base passa a ser o das imagens de PRÁTICA
+  (`CourseEnv.practice`, `practice_of`): o plano do «Prepare course» acrescenta um `<runtime> pull <imagem@digest>` por
+  imagem a seguir à construção do devcontainer (o mesmo diálogo e a mesma auditoria), e a imagem só conta como pronta
+  com todas presentes. Um curso com imagens de prática no Delonix recusa com o motivo (`practice_unsupported`). O
+  `dxt plugin test` corre o `dxtutor-grade --check --engine <runtime>` e responde às chamadas pela mesma
+  `Practice`. As diferenças que sobraram ficaram na IDE, não nos cursos: o Docker corre os contentores destacados com
+  `--health-interval=1s` e espera pelo `healthy` (o `State.Health` do `inspect` é o do daemon); o `image inspect`
+  leva o health check nos dois sítios (`Config.Healthcheck` e `Healthcheck`); o `podman build` recebe o
+  `--ignorefile` do contexto (o Containerfile fixado vive fora dele). A verificação da cache aceita as duas saídas
+  (`--> Using cache` do Buildah, `#N CACHED` do BuildKit). O ficheiro de exclusões do contexto vai explícito (o
+  Containerfile fixado vive fora dele): `--ignorefile` no Buildah, `<ficheiro>.dockerignore` ao lado dele no BuildKit,
+  que não lê o `.containerignore`. No Podman, um Containerfile com `ARG` (ou `--build-arg`) constrói sem a cache (o
+  Buildah 1.33 reutiliza um `ENV`/`LABEL` velho); a regra não guarda estado, porque no `--check` uma só corrida serve
+  todos os passos. **O curso de Podman só corre no Podman** (`CourseEnv.practice_runtimes`: as verificações escrevem
+  `podman …`): a unidade 9 avalia que o formato OCI deita fora o `HEALTHCHECK`, e o BuildKit guarda-o sempre; noutro
+  motor, a IDE recusa com o motivo antes de construir. O de Docker corre nos dois.
+- **Por fazer:** publicar o avaliador 0.10.0 e fixá-lo nos dois `.devcontainer/` (estão no 0.9.1, que não fala com o
+  motor), republicar os dois cursos; o Kubernetes ao vivo no cluster do `delonix cluster create` (decisão do dono,
+  2026-11-30), depois de as issues do delonix estarem fechadas.
 
 ## Fases
 

@@ -1,0 +1,8 @@
+# Every image is pinned by digest: dxtutor refuses the course otherwise.
+FROM ghcr.io/ngolacloud/dxtutor-grade:0.9.1@sha256:a501e9ec64aabc44a31d885cd48574733dde0aee55be9372f970092acdc05648 AS grader
+
+# The grader has no container engine and no network here: each `build`/`run` of an exercise is sent to the IDE, which
+# checks it and runs it on your machine's Docker or Podman, offline, with limits, and removes what it created.
+FROM docker.io/library/alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+COPY --from=grader /dxtutor-grade /usr/local/bin/dxtutor-grade
+USER 1000:1000

@@ -19,7 +19,7 @@ use tutor_core::grade::{Outcome, GRADE_PROTOCOL};
 use tutor_grade::check::{check_dir, CheckFilter};
 use tutor_grade::{grade_dir, DEFAULT_COURSE_DIR, GRADER};
 
-const USAGE: &str = "usage: dxtutor-grade [--course-dir DIR] < request.json\n       dxtutor-grade [--course-dir DIR] --check [--course ID] [--only UNIT_PREFIX] [--verbose]\n       dxtutor-grade --protocol | --version";
+const USAGE: &str = "usage: dxtutor-grade [--course-dir DIR] < request.json\n       dxtutor-grade [--course-dir DIR] --check [--course ID] [--only UNIT_PREFIX] [--verbose] [--engine RUNTIME]\n       dxtutor-grade --protocol | --version";
 
 fn main() {
     std::process::exit(run());
@@ -28,6 +28,7 @@ fn main() {
 fn run() -> i32 {
     let mut dir = PathBuf::from(DEFAULT_COURSE_DIR);
     let mut check = false;
+    let mut engine: Option<String> = None;
     let mut filter = CheckFilter::default();
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
@@ -48,6 +49,14 @@ fn run() -> i32 {
                 }
             },
             "--check" => check = true,
+            // A IDE oferece o motor da máquina: os pedidos vão no stdout, as respostas no stdin.
+            "--engine" => match args.next().filter(|e| !e.is_empty()) {
+                Some(e) => engine = Some(e),
+                None => {
+                    eprintln!("--engine needs the runtime the IDE offers\n{USAGE}");
+                    return 2;
+                }
+            },
             "--verbose" => filter.verbose = true,
             "--course" | "--only" => {
                 let Some(v) = args.next() else {
@@ -70,7 +79,14 @@ fn run() -> i32 {
             }
         }
     }
+    if engine.is_some() && !check {
+        eprintln!("--engine goes with --check (a request offers the engine with its `engine` field)\n{USAGE}");
+        return 2;
+    }
     if check {
+        if engine.is_some() {
+            tutor_eval::engine_proxy::install(Box::new(ask_the_ide));
+        }
         return match check_dir(&dir, &filter, &mut std::io::stdout()) {
             Ok(0) => 0,
             Ok(_) => 1,

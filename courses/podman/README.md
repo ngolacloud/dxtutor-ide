@@ -2,8 +2,8 @@
 
 The official [Podman](https://docs.podman.io/en/v4.9.3/) course for the
 [dxtutor IDE](https://github.com/ngolacloud/dxtutor-ide) Learning Track — a **tool** course whose
-exercises are Containerfiles (and one compose file), graded **live** in a private rootless Podman
-sandbox.
+exercises are Containerfiles (and one compose file), graded **live** on the machine's Podman, through
+the IDE.
 
 | Unit | Level | What you write |
 |---|---|---|
@@ -30,14 +30,17 @@ host network, published ports or privileges), `volume create`, `exec`, `healthch
 inspect`, `inspect`, `history`, `logs`, `stop`; `[[check]]`s then read the saved JSON (image
 configuration, sizes, layers, health status) or YAML (the compose file).
 
-The sandbox (`tutor_eval::sandbox`): rootless Podman with its **own storage and configuration**
-(the learner's own images and containers are never read; the Docker daemon is never used), memory,
-process and CPU limits verified before grading, `--cap-drop=ALL`, `no-new-privileges`,
-`--network none`, `--pull=never`, a time limit per command, labels on everything, and everything
-removed after each run. Each Containerfile passes a guard first: `FROM` only from the prepared images,
-no `ADD <url>`, no `RUN --network`.
+The grader (`dxtutor-grade`) runs in the course's devcontainer (`.devcontainer/`), with **no container
+engine and no network**: each command goes to the dxtutor IDE, which parses it again against the same
+allow-list and runs it on **the machine's Podman** (never Docker: some checks grade what only Podman
+does, such as the OCI format dropping `HEALTHCHECK`): memory, process and CPU
+limits, `--cap-drop=ALL`, `no-new-privileges`, `--network none`, `--pull=never`, builds without network,
+a time limit per command, labels on everything, and everything removed after each run. The base images
+are used by digest: the learner's own images and tags are never changed. Each Containerfile passes a
+guard first: `FROM` only from the prepared images, no `ADD <url>`, no `RUN --network`.
 
-**Prepare course** pulls the three base images once, by digest, into the sandbox:
+**Prepare course** builds the devcontainer and pulls the three base images once, by digest, on the
+machine's engine:
 
 - `docker.io/library/alpine:3.24.4`
 - `docker.io/library/python:3.15.2-alpine3.24`
@@ -45,14 +48,15 @@ no `ADD <url>`, no `RUN --network`.
 
 ## Requirements
 
-- **Podman 4.4 or newer**, rootless, on Linux with a systemd user session
-  (https://podman.io/docs/installation). Written and validated against **Podman 4.9.3** (Buildah 1.33).
-- macOS and Windows: Podman runs in a VM there (`podman machine`), which the grader does not drive.
+- **Podman 4.4 or newer** on Linux (https://podman.io/docs/installation). Written and validated against
+  **Podman 4.9.3** (Buildah 1.33). Docker does not grade this course (the Docker course runs on both).
+- macOS and Windows: Podman runs in a VM there (`podman machine`), which the IDE does not drive.
+- The dxtutor IDE (the grader asks it to run the containers).
 
 ## Contribute
 
 ```sh
 dxt plugin validate courses/podman
-dxt plugin prepare courses/podman     # once: pulls the base images into the sandbox
+dxt plugin prepare courses/podman     # once: the devcontainer and the base images
 dxt plugin test courses/podman        # every solution passes, every starter fails
 ```

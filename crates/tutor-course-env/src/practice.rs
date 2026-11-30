@@ -56,7 +56,6 @@ pub struct Practice {
     build_timeout: Duration,
     built: BTreeSet<String>,
     counter: u32,
-    args_seen: bool,
 }
 
 impl Practice {
@@ -98,7 +97,6 @@ impl Practice {
             build_timeout,
             built: BTreeSet::new(),
             counter: 0,
-            args_seen: false,
         })
     }
 
@@ -147,9 +145,12 @@ impl Practice {
             return Ok(self.docker_healthcheck(name));
         }
         let (args, timeout, built) = self.translate(cmd, files)?;
-        let out = exec(&self.rt, &args, timeout);
+        let mut out = exec(&self.rt, &args, timeout);
         if let (Some(tag), true) = (built, out.ok) {
             self.built.insert(normal_tag(&tag));
+        }
+        if matches!(cmd.op, Op::ImageInspect { .. }) && out.ok {
+            out.stdout = both_healthchecks(&out.stdout);
         }
         Ok(out)
     }
@@ -306,14 +307,35 @@ impl Practice {
                 }
                 a.extend([s("--label"), self.label(), s("-t"), self.image_of_tag(tag)]);
                 a.extend([s("-f"), built_file.display().to_string()]);
+                // O Containerfile fixado está fora do contexto, por isso o ficheiro de exclusões do contexto vai
+                // explícito: o Buildah com `--ignorefile`, o BuildKit ao lado do Containerfile
+                // (`<ficheiro>.dockerignore`, que ele procura antes do do contexto; o `.containerignore` ele não lê).
+                // O `.containerignore` ganha, como no Podman.
+                if let Some(ignore) = [".containerignore", ".dockerignore"]
+                    .iter()
+                    .map(|n| ctx.join(n))
+                    .find(|p| p.is_file())
+                {
+                    if docker {
+                        let beside =
+                            PathBuf::from(format!("{}.dockerignore", built_file.display()));
+                        std::fs::copy(&ignore, &beside).map_err(|e| e.to_string())?;
+                    } else {
+                        a.extend([s("--ignorefile"), ignore.display().to_string()]);
+                    }
+                }
                 if let Some(t) = target {
                     a.extend([s("--target"), t.clone()]);
                 }
                 for (k, v) in build_args {
                     a.extend([s("--build-arg"), format!("{k}={v}")]);
                 }
-                self.args_seen |= !build_args.is_empty();
-                if *no_cache || (self.args_seen && !docker) {
+                // O Buildah 1.33 reutiliza da cache um `ENV`/`LABEL` que usa um `ARG` depois de o valor mudar: no
+                // Podman, um Containerfile com `ARG` (ou uma construção com `--build-arg`) constrói sem a cache. Sem
+                // estado: no `--check` a mesma corrida serve todos os passos, e um `ARG` de um passo não pode tirar a
+                // cache aos seguintes.
+                let uses_args = !build_args.is_empty() || instrs.iter().any(|i| i.keyword == "ARG");
+                if *no_cache || (uses_args && !docker) {
                     a.push(s("--no-cache"));
                 }
                 a.push(ctx.display().to_string());
@@ -348,6 +370,10 @@ impl Practice {
                 if !docker {
                     // O temporizador do Podman cria unidades systemd na sessão; o passo corre o teste quando o pede.
                     a.push(s("--health-interval=disable"));
+                } else if r.detach {
+                    // O Docker não tem `healthcheck run`: o estado (`State.Health`) só o muda o daemon, nas suas
+                    // sondas. De segundo a segundo, o estado acompanha o teste que a IDE corre quando o passo o pede.
+                    a.push(s("--health-interval=1s"));
                 }
                 a.push(match &r.network {
                     Network::None => s("--network=none"),
@@ -555,9 +581,29 @@ impl Practice {
                 }
             }
         };
-        let mut args = vec!["exec".to_string(), c];
+        let mut args = vec!["exec".to_string(), c.clone()];
         args.extend(argv);
         let out = exec(&self.rt, &args, COMMAND_TIMEOUT);
+        if out.ok {
+            // Como o Podman, que grava o resultado: espera que a sonda do daemon o veja (no máximo 15 s).
+            let until = Instant::now() + Duration::from_secs(15);
+            while Instant::now() < until {
+                let st = exec(
+                    &self.rt,
+                    &[
+                        "inspect".into(),
+                        "--format".into(),
+                        "{{if .State.Health}}{{.State.Health.Status}}{{end}}".into(),
+                        c.clone(),
+                    ],
+                    COMMAND_TIMEOUT,
+                );
+                if !st.ok || st.stdout.trim() == "healthy" {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(250));
+            }
+        }
         Output {
             ok: out.ok,
             stdout: if out.ok {
@@ -616,8 +662,55 @@ impl Drop for Practice {
     }
 }
 
+/// Puxa uma imagem de prática pelo digest (só na preparação, aprovada). Devolve se correu bem e a saída.
+pub(crate) fn pull(rt: &Runtime, img: &ImageRef, timeout: Duration) -> (bool, String) {
+    let out = exec(rt, &["pull".into(), img.pinned()], timeout);
+    let mut text = format!("{}{}", out.stdout, out.stderr);
+    if out.timed_out {
+        text.push_str(&format!(
+            "the pull took longer than {} s and was stopped\n",
+            timeout.as_secs()
+        ));
+    }
+    (out.ok && present(rt, img), text)
+}
+
+/// O `image inspect` com o health check nos dois sítios: o Docker põe-no em `Config.Healthcheck`, o Podman no topo
+/// (`Healthcheck`). Uma verificação escrita para um vale nos dois motores. Uma saída que não é JSON fica igual.
+fn both_healthchecks(stdout: &str) -> String {
+    let Ok(mut v) = serde_json::from_str::<serde_json::Value>(stdout) else {
+        return stdout.to_string();
+    };
+    let Some(items) = v.as_array_mut() else {
+        return stdout.to_string();
+    };
+    for item in items.iter_mut() {
+        let Some(obj) = item.as_object_mut() else {
+            continue;
+        };
+        let top = obj.get("Healthcheck").filter(|h| !h.is_null()).cloned();
+        let inner = obj
+            .get("Config")
+            .and_then(|c| c.get("Healthcheck"))
+            .filter(|h| !h.is_null())
+            .cloned();
+        match (top, inner) {
+            (None, Some(h)) => {
+                obj.insert("Healthcheck".into(), h);
+            }
+            (Some(h), None) => {
+                if let Some(cfg) = obj.get_mut("Config").and_then(|c| c.as_object_mut()) {
+                    cfg.insert("Healthcheck".into(), h);
+                }
+            }
+            _ => {}
+        }
+    }
+    serde_json::to_string_pretty(&v).unwrap_or_else(|_| stdout.to_string())
+}
+
 /// A imagem do curso está no motor com o digest fixado?
-fn present(rt: &Runtime, img: &ImageRef) -> bool {
+pub(crate) fn present(rt: &Runtime, img: &ImageRef) -> bool {
     let out = exec(
         rt,
         &[
@@ -755,7 +848,6 @@ mod tests {
             build_timeout: COMMAND_TIMEOUT,
             built: BTreeSet::new(),
             counter: 0,
-            args_seen: false,
         }
     }
 
@@ -812,6 +904,19 @@ mod tests {
             .refused
             .unwrap()
             .contains("not one of the course's images"));
+    }
+
+    #[test]
+    fn the_healthcheck_is_in_both_places_of_an_image_inspect() {
+        let hc = serde_json::json!({"Test": ["CMD-SHELL", "true"], "Interval": 30000000000u64});
+        let docker = serde_json::json!([{"Config": {"Healthcheck": hc}}]).to_string();
+        let podman = serde_json::json!([{"Config": {}, "Healthcheck": hc}]).to_string();
+        for raw in [docker, podman] {
+            let v: serde_json::Value = serde_json::from_str(&both_healthchecks(&raw)).unwrap();
+            assert_eq!(v[0]["Healthcheck"], hc);
+            assert_eq!(v[0]["Config"]["Healthcheck"], hc);
+        }
+        assert_eq!(both_healthchecks("not json"), "not json");
     }
 
     #[test]

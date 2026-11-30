@@ -1,0 +1,6 @@
+{
+  // The course's environment: dxtutor builds this image in "Prepare course" and grades your answers in it.
+  // The practice containers of each exercise run on your machine's Docker or Podman, through the IDE.
+  "name": "dxtutor course: Podman",
+  "build": { "dockerfile": "Containerfile" }
+}

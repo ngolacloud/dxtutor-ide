@@ -394,6 +394,10 @@ fn container_status(
 ) -> Result<CoursePrepareDto, String> {
     use crate::course_env as ce;
     let rt = ce::runtime()?;
+    // Um motor que não serve os contentores de prática deste curso di-lo já, antes de o humano aprovar um plano.
+    if let Some(why) = ce::practice_unsupported(&rt, env) {
+        return Err(why);
+    }
     let timeout_secs = study::all_courses()
         .iter()
         .find(|c| c.id == course_id)
@@ -409,7 +413,14 @@ fn container_status(
         .into(),
         command: ce::plan(&rt, env),
         kind: "container".into(),
-        packages: env.bases.iter().map(|b| ce::image_package(b)).collect(),
+        // As bases da imagem do curso e, num curso de contentores, as imagens de prática que se puxam para o motor.
+        packages: env
+            .bases
+            .iter()
+            .cloned()
+            .chain(env.practice.iter().map(|i| i.line()))
+            .map(|b| ce::image_package(&b))
+            .collect(),
         dir: env.plugin_dir.display().to_string(),
         timeout_secs,
         prepared_at: None,
