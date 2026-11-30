@@ -245,6 +245,14 @@ const renderAgentView = (_t: unknown, host: HTMLElement): void => { host.innerHT
 function assistantCenter() { bridge.openTab({ id: 'agent', title: 'Co-Dev', kind: 'agent' }); }
 function assistantDock() { bridge.closeTab('agent'); }
 function toggleAgent() { if (bridge.tabOf('agent')) { bridge.closeTab('agent'); return; } const show = bridge.getVar('--agent-w') === '0px'; bridge.setVar('--agent-w', show ? '380px' : '0px'); $('#tgl-agent')!.classList.toggle('on', show); }
+/** Ctrl+L: abre a conversa do Co-Dev (e põe o cursor no compositor) ou fecha-a se já estiver à vista; ao fechar, o
+ *  foco volta ao editor. Em separador, «à vista» é ser o separador actual. */
+export function toggleChat(): void {
+  const shown = bridge.tabOf('agent') ? bridge.monolith.currentTabId === 'agent' : bridge.getVar('--agent-w') !== '0px';
+  if (!shown) { focusAgent(); return; }
+  toggleAgent();
+  (document.getElementById('ed-ta') as HTMLTextAreaElement | null)?.focus();
+}
 function focusAgent(nofocus?: boolean) { if (bridge.tabOf('agent')) { if (bridge.monolith.currentTabId !== 'agent') bridge.show('agent'); } else if (bridge.getVar('--agent-w') === '0px') toggleAgent(); if (!nofocus) ($('#ag-input') as HTMLElement)!.focus(); }
 /* publica o ponto de entrada de conversa livre + posicionamento; VIEW.agent fica como shim em app.ts (VIEW nasce depois) */
 Object.assign(window, { handlePrompt, liveChat: codevEngine.liveChat, focusAgent });

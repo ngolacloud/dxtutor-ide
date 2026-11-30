@@ -19,6 +19,7 @@ import { installAgentTasks } from "./platform/desktop/agent-tasks";
 import { installInfra } from "./platform/desktop/infra";
 import { installExt } from "./platform/desktop/ext";
 import { installRemote } from "./platform/desktop/remote";
+import { installZoom } from "./platform/desktop/zoom";
 import { mountBuildBadge } from "./app/build-info";
 
 (() => {
@@ -35,6 +36,7 @@ installRemote(ctx);
 /* (installDemos saiu: o Sprint corre com o agente real também com pasta aberta — ADR-0006, R3a) */
 installExt();
 installFolderUi(ctx);
+installZoom();
 
 /* ───── start ───── */
 void (async () => {
