@@ -18,7 +18,7 @@ import * as B from "./infrastructure/legacy-bridge";
 import { sync, setRemoteSource } from "./extras";
 import { GRAPH_MESSAGES } from "./ui/graph.messages";
 import { GRAPH_SCREEN_MESSAGES } from "./ui/graph-screen-messages";
-import { renderGraphScreen, type GraphCommitVm, type GraphVm } from "./ui/graph-view";
+import { renderGraphDetail, renderGraphScreen, type GraphCommitVm, type GraphVm } from "./ui/graph-view";
 import { refLabelsAt, type RefLabel } from "./domain/refs";
 import { computeGraphLayout } from "./domain/graph";
 import { isEmptyQuery, matches, parseQuery } from "./domain/search";
@@ -45,6 +45,18 @@ function wipOf(): { files: number; staged: number } | null {
   return { files: changed.length, staged: changed.filter((p) => staged.has(p)).length };
 }
 
+/** the selected commit's files: the `git log --name-only` ones, else the `git show` read (undefined: not asked) */
+function selectedFiles(sel: string | null): string[] | null | undefined {
+  const G = B.git(), st = graphScreen.state();
+  return sel ? (G.c[sel]?.files?.length ? (G.c[sel].files as string[]) : st.files[sel]) : undefined;
+}
+
+/** the selected commit's lifecycle stages (null: not a desktop repository) */
+function selectedLifecycle(sel: string | null): GraphVm["lifecycle"] {
+  const G = B.git(), st = graphScreen.state();
+  return sel && B.gitRoot() && G.c[sel] ? lifecycleOf({ message: G.c[sel].m, ...(st.lifecycle[sel.slice(0, 7)] ?? { tests: undefined, runs: undefined, prs: undefined, ghMissing: null }) }) : null;
+}
+
 function model(): GraphVm {
   const G = B.git(), br = B.branch(), sel = graphSel(), st = graphScreen.state();
   const fallbackLabels = (h: string): RefLabel[] => [
@@ -65,7 +77,7 @@ function model(): GraphVm {
     commits[r.h] = { h: c.h, m: c.m, p: searching && st.mode === "filter" ? c.p.filter((p) => hit.has(p)) : c.p, author: { n: a.n, col: a.col }, time: B.rel(c.t),
       type: conventionalOf(c.m)?.type ?? null, issue: issueKeyIn(c.m), match: hit.has(r.h) };
   }
-  const selFiles = sel ? (G.c[sel]?.files?.length ? (G.c[sel].files as string[]) : st.files[sel]) : undefined;
+  const selFiles = selectedFiles(sel);
   return {
     repo: G.order.length > 0 || !!B.gitRoot(),
     layout: L, commits, lanes: LANE, branch: br,
@@ -77,7 +89,7 @@ function model(): GraphVm {
     when: (t) => new Date(t).toISOString().slice(0, 10),
     predictions: st.predictions,
     syncing: sync.busy(),
-    lifecycle: sel && B.gitRoot() && G.c[sel] ? lifecycleOf({ message: G.c[sel].m, ...(st.lifecycle[sel.slice(0, 7)] ?? { tests: undefined, runs: undefined, prs: undefined, ghMissing: null }) }) : null,
+    lifecycle: selectedLifecycle(sel),
   };
 }
 
@@ -90,7 +102,25 @@ function paint(): void {
   if (nb) nb.scrollTop = top;
   if (typing) { const nbox = host.querySelector<HTMLInputElement>(".gl-search"); if (nbox) { nbox.focus(); if (caret !== null) nbox.setSelectionRange(caret, caret); } }
 }
-graphScreen.subscribe(paint);
+/* Selecting a commit, or its files and lifecycle arriving, changes only the row's mark and the panel under the graph:
+   redraw just those. The whole screen (hundreds of rows and the SVG) cost 0.2–0.5 s of the UI thread per redraw in the
+   desktop app, and a click redrew it up to five times. Returns false when only a full redraw is right: no screen, a
+   search on (the files take part in it, and a filtered commit has no row), or the selected row is not drawn. */
+function paintDetail(): boolean {
+  if (!host || !host.isConnected) return false;
+  const main = host.querySelector(".gl-main"), sel = graphSel(), G = B.git();
+  if (!main || !isEmptyQuery(parseQuery(graphScreen.state().query))) return false;
+  const row = sel ? Array.from(host.querySelectorAll<HTMLElement>(".gl-row[data-on]")).find((r) => r.dataset.on === sel) : null;
+  if (sel && (!row || !G.c[sel])) return false;
+  host.querySelectorAll<HTMLElement>(".gl-row.sel").forEach((r) => { if (r !== row) r.classList.remove("sel"); });
+  row?.classList.add("sel");
+  const html = renderGraphDetail(t, { commit: sel ? G.c[sel] : undefined, files: selectedFiles(sel), lifecycle: selectedLifecycle(sel) });
+  const old = main.querySelector(":scope > .gl-det");
+  if (old) { if (html) old.outerHTML = html; else old.remove(); }
+  else if (html) main.insertAdjacentHTML("beforeend", html);
+  return true;
+}
+graphScreen.subscribe((what) => { if (what === "detail" && paintDetail()) return; paint(); });
 sync.subscribe(() => { paint(); if (!sync.busy()) graphScreen.invalidate(); });
 
 /** The graph tab's renderer (was `renderGraphView`; the desktop self-test and the tests call it). */
@@ -106,8 +136,9 @@ bus.on("workspace:changed", ({ fromEditor }) => { if (!fromEditor && host && hos
 
 const select = (h: string | null): void => {
   setGraphSel(h);
-  if (h) { void graphScreen.filesOf(h); void graphScreen.lifecycleOf(h); }
-  services.tabs!.rerender("graph");
+  /* the `git log --name-only` of the graph already has most commits' files: `git show` only for the others */
+  if (h) { if (!B.git().c[h]?.files?.length) void graphScreen.filesOf(h); void graphScreen.lifecycleOf(h); }
+  if (!paintDetail()) services.tabs!.rerender("graph");
 };
 
 registerActions({
