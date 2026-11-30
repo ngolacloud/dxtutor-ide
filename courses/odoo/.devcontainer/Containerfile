@@ -1,5 +1,5 @@
 # Every image is pinned by digest: dxtutor refuses the course otherwise.
-FROM ghcr.io/ngolacloud/dxtutor-grade:0.8.2@sha256:110f747e2997572f33b8316fd58ea574c249f93ad6c2e7fcedbf4bf1a4719829 AS grader
+FROM ghcr.io/ngolacloud/dxtutor-grade:0.9.1@sha256:a501e9ec64aabc44a31d885cd48574733dde0aee55be9372f970092acdc05648 AS grader
 
 FROM docker.io/library/odoo:18.0-20261124@sha256:364b17dfcf0019c9e5c7e1754a56b36c748f2907b38bc2209ce0d3d88e371c35 AS odoo18
 
