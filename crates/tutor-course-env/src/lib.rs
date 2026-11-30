@@ -28,18 +28,87 @@ pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(300);
 pub const NOT_PREPARED: &str = "COURSE_NOT_PREPARED";
 
 /// Os limites do contentor de uma avaliação.
-const MEMORY: &str = "1g";
+const MEMORY_MB: u32 = 1024;
+/// Até onde um curso a pode pedir (`hostRequirements.memory` do `devcontainer.json`): o de Odoo corre um PostgreSQL e um Odoo.
+const MAX_MEMORY_MB: u32 = 4096;
 const PIDS: &str = "512";
 const CPUS: &str = "2";
 /// O utilizador da avaliação, qualquer que seja o `USER` da imagem: nunca root.
 const USER: &str = "1000:1000";
 /// O `/tmp` em memória, executável (os cursos que compilam correm o binário lá): o do podman e do docker é `noexec` se não
 /// se pedir `exec`; o do delonix é sempre executável, `nosuid` e `nodev`, e o 0.2.0 recusa essas opções (`EINVAL`).
-fn tmpfs(runtime: &str) -> &'static str {
+fn tmpfs(runtime: &str, memory_mb: u32) -> String {
+    // O que está no `/tmp` conta na memória: um curso com mais memória usa até metade dela.
+    let size = match memory_mb {
+        MEMORY_MB => "1g".to_string(),
+        mb => format!("{}m", mb / 2),
+    };
     match runtime {
-        "delonix" => "/tmp:size=1g",
-        _ => "/tmp:rw,exec,nosuid,size=1g",
+        "delonix" => format!("/tmp:size={size}"),
+        _ => format!("/tmp:rw,exec,nosuid,size={size}"),
     }
+}
+
+/// A memória de uma avaliação, do `hostRequirements.memory` (`"4gb"`, `"2048mb"`): nunca menos do que [`MEMORY_MB`] nem mais
+/// do que [`MAX_MEMORY_MB`].
+fn memory_of(devcontainer: &serde_json::Value) -> Result<u32, EnvError> {
+    let Some(v) = devcontainer.pointer("/hostRequirements/memory") else {
+        return Ok(MEMORY_MB);
+    };
+    let bad = || {
+        EnvError::Config(format!(
+            "`hostRequirements.memory` is not a size such as \"4gb\" or \"2048mb\": {v}"
+        ))
+    };
+    let text = v.as_str().ok_or_else(bad)?.trim().to_ascii_lowercase();
+    let (n, unit) = match (text.strip_suffix("gb"), text.strip_suffix("mb")) {
+        (Some(n), _) => (n, 1024),
+        (_, Some(n)) => (n, 1),
+        _ => return Err(bad()),
+    };
+    let mb = n
+        .trim()
+        .parse::<u32>()
+        .ok()
+        .and_then(|n| n.checked_mul(unit))
+        .ok_or_else(bad)?;
+    if mb > MAX_MEMORY_MB {
+        return Err(EnvError::Config(format!(
+            "`hostRequirements.memory` asks for {mb} MB: a grading gets at most {MAX_MEMORY_MB} MB"
+        )));
+    }
+    Ok(mb.max(MEMORY_MB))
+}
+
+/// As séries do Odoo de que o aluno pode ter os addons Enterprise (`tutor_core::odootest::enterprise_env`).
+const ODOO_SERIES: [&str; 3] = ["18.0", "19.0", "20.0"];
+
+/// Os argumentos que montam, só de leitura, os addons Enterprise do aluno num curso de módulos Odoo (nunca vão na imagem
+/// nem no repositório), e dizem ao avaliador onde estão.
+fn enterprise_args(rt: &Runtime, env: &CourseEnv) -> Vec<String> {
+    let mut args = Vec::new();
+    if !env.odoo {
+        return args;
+    }
+    for series in ODOO_SERIES {
+        let var = tutor_core::odootest::enterprise_env(series);
+        let Some(dir) = rt.env.get(&var).map(Path::new) else {
+            continue;
+        };
+        let text = dir.to_string_lossy();
+        // Um `:` ou uma vírgula mudariam o sentido do `-v`.
+        if !dir.is_absolute() || !dir.is_dir() || text.contains([':', ',']) {
+            continue;
+        }
+        let at = format!("/mnt/odoo-enterprise/{series}");
+        args.extend([
+            "-v".into(),
+            format!("{text}:{at}:ro"),
+            "-e".into(),
+            format!("{var}={at}"),
+        ]);
+    }
+    args
 }
 
 /// Os runtimes que a IDE sabe conduzir, pela ordem em que os procura. Os três aceitam o mesmo `build`, `image inspect`,
@@ -150,6 +219,10 @@ pub struct CourseEnv {
     pub tag: String,
     /// As imagens base (`FROM`), para o diálogo de aprovação.
     pub bases: Vec<String>,
+    /// A memória de uma avaliação, em MB.
+    pub memory_mb: u32,
+    /// Um curso de módulos Odoo: os addons Enterprise do aluno, se os tem, montam-se só de leitura.
+    pub odoo: bool,
 }
 
 /// Erros do ambiente do curso, com a mensagem que a UI mostra.
@@ -264,7 +337,22 @@ pub fn of_dir(dir: &Path, course_id: &str) -> Result<CourseEnv, EnvError> {
         context,
         tag,
         bases,
+        memory_mb: memory_of(&v)?,
+        odoo: is_odoo(dir),
     })
+}
+
+/// O manifesto do plugin em `dir` é o de um curso de módulos Odoo?
+fn is_odoo(dir: &Path) -> bool {
+    std::fs::read_to_string(dir.join(tutor_plugins::MANIFEST_FILE))
+        .ok()
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+        .and_then(|m| {
+            m.pointer("/language/id")
+                .and_then(|l| l.as_str())
+                .map(tutor_core::toolcheck::odoo_language)
+        })
+        .unwrap_or(false)
 }
 
 /// Um caminho do `devcontainer.json`, resolvido e dentro da pasta do plugin.
@@ -678,16 +766,16 @@ fn container_args(
         "none".into(),
         "--read-only".into(),
         "--tmpfs".into(),
-        tmpfs(&rt.name).into(),
+        tmpfs(&rt.name, env.memory_mb),
         "--user".into(),
         USER.into(),
         "--cap-drop=ALL".into(),
         "--security-opt".into(),
         "no-new-privileges".into(),
         "--memory".into(),
-        MEMORY.into(),
+        format!("{}m", env.memory_mb),
         "--memory-swap".into(),
-        MEMORY.into(),
+        format!("{}m", env.memory_mb),
         "--pids-limit".into(),
         PIDS.into(),
         "--cpus".into(),
@@ -699,6 +787,7 @@ fn container_args(
     if rt.name != "delonix" {
         args.extend(["--security-opt".into(), "label=disable".into()]);
     }
+    args.extend(enterprise_args(rt, env));
     if let Some(grader) = grader {
         args.extend([
             "-v".into(),
@@ -813,7 +902,8 @@ pub fn check(
     done.ok_or_else(|| {
         EnvError::Runtime(match status.code() {
             Some(137) => format!(
-                "the test was killed: a program probably used more than the {MEMORY} of memory it is allowed"
+                "the test was killed: a program probably used more than the {} MB of memory it is allowed",
+                env.memory_mb
             ),
             code => format!(
                 "{} run exited with {} before the test ended (an image with a dxtutor-grade older than 0.8.0 cannot test):\n{}",
@@ -894,7 +984,7 @@ pub fn grade(
         // O grupo inteiro morre quando a memória se esgota (no delonix sempre: `memory.oom.group`), avaliador incluído.
         Err(_) if status.code() == Some(137) => {
             return Err(EnvError::Runtime(format!(
-                "the grading was killed: the program probably used more than the {MEMORY} of memory it is allowed"
+                "the grading was killed: the program probably used more than the {} MB of memory it is allowed", env.memory_mb
             )))
         }
         Err(e) => {
