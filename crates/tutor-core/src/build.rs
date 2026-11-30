@@ -135,10 +135,12 @@ impl crate::Course {
 
 /// As dependências de um curso avaliado em `language` podem instalar-se na imagem do seu devcontainer?
 pub fn deps_fit_in_image(language: &str) -> bool {
-    !matches!(
-        CacheKind::of(language),
-        Some(CacheKind::Images | CacheKind::Cluster)
-    )
+    // O Odoo e o PostgreSQL do curso de Odoo instalam-se na imagem dele.
+    crate::toolcheck::odoo_language(language)
+        || !matches!(
+            CacheKind::of(language),
+            Some(CacheKind::Images | CacheKind::Cluster)
+        )
 }
 
 impl CourseCache {
@@ -634,7 +636,8 @@ mod tests {
         for (id, fits) in [
             ("seiva-basics", true),
             ("django-basics", true),
-            ("odoo-basics", false),
+            ("odoo-basics", true),
+            ("podman-basics", false),
             ("kubernetes-basics", false),
         ] {
             let mut c = all.iter().find(|c| c.id == id).unwrap().clone();

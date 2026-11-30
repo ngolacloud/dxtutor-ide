@@ -179,7 +179,8 @@ das dependências, por isso a imagem prepara cada módulo como um passo o usa.
 - **Contentores de prática** (cursos de Docker, Podman e Kubernetes ao vivo) — decidido a 2026-11-28: correm no runtime
   da máquina do aluno (o delonix, se estiver instalado), conduzidos pela IDE; o código do aluno nunca recebe acesso ao
   motor, e o devcontainer nunca é privilegiado. Falta o ensaio, antes de migrar esses cursos.
-- **Odoo Enterprise:** a cópia do aluno entra numa segunda montagem só de leitura; nunca na imagem nem no repositório.
+- **Odoo Enterprise** (feito na F3e): a cópia do aluno entra numa segunda montagem só de leitura, só num curso de módulos
+  Odoo; nunca na imagem nem no repositório.
 
 ## Fases
 
@@ -188,9 +189,10 @@ das dependências, por isso a imagem prepara cada módulo como um passo o usa.
 | F1 | Este ADR; o contrato (`tutor_core::grade`); o avaliador `dxtutor-grade` (`crates/tutor-grade`); `tutor_plugins::load_dir` (ler um curso de uma pasta com erros explícitos) | feito |
 | F2 | A imagem do avaliador (`grader/`, `grader-image.yml`); na IDE, `src-tauri/src/course_env.rs`: um curso instalado com `.devcontainer/` prepara-se construindo a imagem (o «Prepare course» de sempre, tipo `container`, com o diálogo e a auditoria) e avalia-se no contentor (`submit_step`); os outros seguem o caminho antigo. O curso de Python 2.0.0 traz o seu `.devcontainer/` com a imagem publicada | feito |
 | F3a | O crate `tutor-course-env` (partilhado pela IDE e pelo `dxt`), o `dxtutor-grade --check` e o `dxt plugin prepare`/`test` no devcontainer; o CI que prova cada curso | feito |
-| F3b | TypeScript, SQL, C++, Java, C#, Kotlin e Swift no seu devcontainer (2.0.0), com o avaliador 0.8.0 publicado | feito, por republicar |
-| F3c | Go e Rust no seu devcontainer (2.0.0), com as dependências já compiladas na imagem (`tutor_eval::seed`, avaliador 0.8.1; o Rust 2.1.0 precisa do 0.9.0, que corre os programas das lições) | feito, por republicar |
-| F3d | Dxjs, Django, Seiva e Delonix (só ficheiros) no seu devcontainer (2.0.0); Django e Seiva precisam do avaliador 0.8.2 | feito, por republicar |
+| F3b | TypeScript, SQL, C++, Java, C#, Kotlin e Swift no seu devcontainer (2.0.0), com o avaliador 0.8.0 publicado | feito, republicado a 2026-11-29 |
+| F3c | Go e Rust no seu devcontainer (2.0.0), com as dependências já compiladas na imagem (`tutor_eval::seed`, avaliador 0.8.1; o Rust 2.1.0 precisa do 0.9.0, que corre os programas das lições) | feito, republicado a 2026-11-29 (o Rust 2.1.0 por republicar) |
+| F3d | Dxjs, Django, Seiva e Delonix (só ficheiros) no seu devcontainer (2.0.0); Django e Seiva precisam do avaliador 0.8.2 | feito, republicado a 2026-11-29 |
+| F3e | Odoo 18, 19 e 20 no seu devcontainer (2.0.0): PostgreSQL e Odoo como processos do contentor, com a memória que o curso pede (`hostRequirements.memory`, até 4 GB) e os addons Enterprise do aluno montados só de leitura (avaliador 0.9.1) | em PR |
 | F3 | Os outros cursos migrados (devcontainer + dependências na imagem) e republicados com versão major nova; o `dxt plugin test` a correr no devcontainer, o que serve de CI aos repositórios dos cursos | por fazer |
 | F4 | Remover da IDE: os `include_str!` dos cursos, os avaliadores por linguagem, `tool_runner`, `sandbox`, `kindbox`, `container_check`, `odoo_check`, `course_cache`, o JSON da UI, o `sync-ui-courses.py` e a avaliação no browser (antes, confirmar que nada fora dos cursos usa os runners de Rust, Go e JS) | por fazer |
 

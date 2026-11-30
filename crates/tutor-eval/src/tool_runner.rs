@@ -653,9 +653,18 @@ fn grade(
         None => None,
     };
 
+    // No contentor do curso (ADR-0008) o Odoo e o PostgreSQL são da imagem: não há Podman nem sandbox.
+    let odoo_home = checks
+        .odoo
+        .as_ref()
+        .and_then(|_| crate::odoo_check::local_home());
+
     // Uma ferramenta em falta: dizer o que instalar ANTES de correr o que quer que seja.
     let mut bins: BTreeMap<Tool, PathBuf> = BTreeMap::new();
     for tool in checks.tools() {
+        if tool == Tool::Podman && odoo_home.is_some() {
+            continue;
+        }
         match find(tool) {
             Some(b) => {
                 bins.insert(tool, b);
@@ -822,25 +831,43 @@ fn grade(
     // O curso de Odoo (Learn P3c): instalar os módulos do passo e correr os testes num PostgreSQL e
     // num Odoo do sandbox (`crate::odoo_check`).
     if let Some(spec) = &checks.odoo {
-        let (Some(s), Some((_, env))) = (session.as_ref(), sandbox.as_ref()) else {
-            bail!(
+        let own = spec.timeout_secs.map(Duration::from_secs);
+        let (run, timeout) = match (&odoo_home, session.as_ref(), sandbox.as_ref()) {
+            (Some(home), _, _) => {
+                let timeout = own.unwrap_or_else(|| {
+                    crate::course_cache::course_timeout(
+                        &phase.build,
+                        crate::course_cache::IMAGES_BUILD_TIMEOUT,
+                    )
+                });
+                let run = crate::odoo_check::run_local(
+                    home,
+                    spec,
+                    &base,
+                    &work,
+                    timeout,
+                    enterprise.as_deref(),
+                )?;
+                (run, timeout)
+            }
+            (None, Some(s), Some((_, env))) => {
+                let timeout = own.unwrap_or(env.timeout);
+                let run = crate::odoo_check::run(
+                    s,
+                    spec,
+                    &base,
+                    &work,
+                    &env.images,
+                    timeout,
+                    enterprise.as_deref(),
+                )?;
+                (run, timeout)
+            }
+            _ => bail!(
                 "no container sandbox for the [odoo] checks of step `{}`",
                 phase.id
-            );
+            ),
         };
-        let timeout = spec
-            .timeout_secs
-            .map(Duration::from_secs)
-            .unwrap_or(env.timeout);
-        let run = crate::odoo_check::run(
-            s,
-            spec,
-            &base,
-            &work,
-            &env.images,
-            timeout,
-            enterprise.as_deref(),
-        )?;
         report.push(format!(
             "Odoo {}: PostgreSQL ready in {:.1} s, Odoo ran for {:.1} s{}.\n",
             spec.version,

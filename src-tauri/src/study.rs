@@ -733,7 +733,7 @@ mod tests {
     #[test]
     fn a_course_with_a_prepared_cache_is_recognised() {
         let courses = tutor_core::builtin_courses();
-        assert!(declares_cache(&courses, "odoo-basics"));
+        assert!(declares_cache(&courses, "podman-basics"));
         // O cargo e o pip cabem na imagem do curso.
         assert!(!declares_cache(&courses, "seiva-basics"));
         assert!(!declares_cache(&courses, "django-basics"));
