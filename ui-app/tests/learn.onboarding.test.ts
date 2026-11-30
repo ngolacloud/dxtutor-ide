@@ -68,11 +68,11 @@ describe("leitura: apresentação do curso e conceitos do tópico", () => {
   });
 
   it("no 1.º passo do curso abrem a apresentação e os conceitos; o botão fecha/abre", () => {
-    LM.LTS.lang = "rust";
+    LM.LTS.lang = "go";
     LM.LTS.levels = ["basic"];
     const unit = LM.course().units[0];
-    const host = openStep(unit.steps[0].id, `${unit.steps[0].id}.rs`);
-    expect(card("__overview")!.textContent).toMatch(/About Rust/);
+    const host = openStep(unit.steps[0].id, `${unit.steps[0].id}.go`);
+    expect(card("__overview")!.textContent).toMatch(/About Go/);
     expect(card(unit.id)!.textContent).toMatch(/Concepts: /);
     expect(card(unit.id)!.querySelector(".lt-read-b")).not.toBeNull();
     card(unit.id)!.querySelector<HTMLButtonElement>("[data-action]")!.click();
@@ -81,10 +81,10 @@ describe("leitura: apresentação do curso e conceitos do tópico", () => {
   });
 
   it("o markup do passo fecha as etiquetas (regressão do codemod U6c: «UUnder the hood/button>»)", () => {
-    LM.LTS.lang = "rust";
+    LM.LTS.lang = "go";
     LM.LTS.levels = ["basic"];
     const unit = LM.course().units[0];
-    const host = openStep(unit.steps[0].id, `${unit.steps[0].id}.rs`);
+    const host = openStep(unit.steps[0].id, `${unit.steps[0].id}.go`);
     // A barra é do `host`; o painel do passo (#lt-res) é o primeiro do documento.
     expect(host.querySelector('[data-action="learn:hood"]')!.textContent).toBe("Under the hood");
     const res = document.getElementById("lt-res")!;
@@ -94,13 +94,27 @@ describe("leitura: apresentação do curso e conceitos do tópico", () => {
   });
 
   it("num passo seguinte a apresentação já não aparece e os conceitos ficam fechados", () => {
+    LM.LTS.lang = "go";
+    LM.LTS.levels = ["basic"];
+    const unit = LM.course().units[0];
+    LM.LTS.done[`go:${unit.steps[0].id}`] = 1;
+    const host = openStep(unit.steps[1].id, `${unit.steps[1].id}.go`);
+    expect(card("__overview")).toBeNull();
+    expect(card(unit.id)!.querySelector(".lt-read-b")).toBeNull();
+    host.remove();
+  });
+
+  it("num curso que abre com uma lição, a apresentação vem antes dela (e fecha-se)", () => {
+    LM.course(); // hidrata o LTS antes de o mudar (o que os testes anteriores gravaram)
     LM.LTS.lang = "rust";
     LM.LTS.levels = ["basic"];
     const unit = LM.course().units[0];
-    LM.LTS.done[`rust:${unit.steps[0].id}`] = 1;
-    const host = openStep(unit.steps[1].id, `${unit.steps[1].id}.rs`);
-    expect(card("__overview")).toBeNull();
-    expect(card(unit.id)!.querySelector(".lt-read-b")).toBeNull();
+    const host = openStep(unit.steps[0].id, `${unit.steps[0].id}.rs`);
+    expect(card("__overview")!.textContent).toMatch(/About Rust/);
+    expect(card(unit.id)).toBeNull();
+    expect(document.querySelector("#lt-res .lt-read + article.lb")).not.toBeNull();
+    card("__overview")!.querySelector<HTMLButtonElement>("[data-action]")!.click();
+    expect(card("__overview")!.querySelector(".lt-read-b")).toBeNull();
     host.remove();
   });
 });

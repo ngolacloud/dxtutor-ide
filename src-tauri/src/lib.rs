@@ -400,6 +400,9 @@ pub(crate) struct CourseDto {
     summary: String,
     /// Reading text that introduces the language (markdown). May be empty.
     overview: String,
+    /// The presentation in Angolan Portuguese. Absent when the course has none.
+    #[serde(skip_serializing_if = "is_default")]
+    pt: tutor_core::lesson::CoursePt,
     /// The course compiles against dependencies prepared once (`[build] prepare`): grade only
     /// after `course_prepare` (`course_prepare_status` says whether it is ready).
     prepare: bool,
@@ -638,6 +641,7 @@ pub(crate) fn course_dto(c: &tutor_core::Course) -> CourseDto {
         level: c.level.clone(),
         summary: c.summary.clone(),
         overview: c.overview.clone(),
+        pt: c.pt.clone(),
         prepare: c.build.prepare,
         units: c
             .units

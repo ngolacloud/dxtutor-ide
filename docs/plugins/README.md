@@ -255,7 +255,7 @@ of `body` (the unit then needs no `concepts`). Every block has a `kind` and an `
 | `table` | `head`, `rows` | A comparison, or the summary. |
 
 **Every text is `{ en = "…", pt = "…" }`** (a plain string is English only): the IDE shows its active language, English or
-Angolan Portuguese, and English where there is no translation. The unit and the steps are translated with `[unit.pt]`
+Angolan Portuguese, and English where there is no translation. The course is translated with `[pt]` (`title`, `summary`, `overview`), the unit and the steps with `[unit.pt]`
 (`title`, `intro`, `concepts`) and `[unit.step.pt]` (`title`, `intro`, `body`, `prompt`, `explanation`, `instructions`), and
 the reason of a reference solution with `justification_pt` next to `justification`. Code is not translated.
 
@@ -269,9 +269,8 @@ The programs are **proven**: `dxt plugin test` runs each one with the real toolc
 solution may not use what the challenge forbids. Programs run where the course is graded (its devcontainer, with
 `dxtutor-grade` 0.9.0 or later; an older image says that the course must be updated and prepared again).
 
-A good lesson starts from a problem the reader knows, shows the error before the rule, uses one running example (the Rust
-pilot units follow a shop in Luanda) and ends in a table. `courses/rust` (`u6-ownership`, `u6b-borrowing`,
-`u9-error-handling`) is the model.
+A good lesson starts from a problem the reader knows, shows the error before the rule, uses one running example (the first
+ten Rust units follow a shop in Luanda) and ends in a table. `courses/rust` (`u1-hello` to `u9-error-handling`) is the model.
 
 ### Project steps: several files
 

@@ -1,6 +1,6 @@
 /* Tipos do domínio do Learning Track. PURO: sem DOM, sem window, sem Tauri. */
 
-import type { Block, BlockIn, StepPt, Task, TextIn, UnitPt } from "./lesson";
+import type { Block, BlockIn, StepPt, Task, TextIn, CoursePt, UnitPt } from "./lesson";
 
 /** Uma linguagem que o Learning Track conhece (do catálogo oficial ou de um plugin). */
 export interface Language {
@@ -104,6 +104,7 @@ export interface Course {
   summary: string;
   /** Texto que apresenta a linguagem (markdown). Pode ser vazio. */
   overview: string;
+  pt?: CoursePt;
   units: Unit[];
   /** De onde veio: embutido na UI ou servido pelo backend (plugin/curso do binário). */
   origin: "embedded" | "backend";

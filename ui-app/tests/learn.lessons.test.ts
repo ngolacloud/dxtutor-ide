@@ -1,5 +1,5 @@
 // The interactive lessons of the Learning Track: the course's texts in the IDE's language, the reader's blocks, the programs
-// that run through `learn_run`, and the aids of a challenge. The pilot units of the real Rust course are the content.
+// that run through `learn_run`, and the aids of a challenge. The lessons of the real Rust course are the content.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bootApp } from "./harness";
 import rust from "../src/content/courses/rust.json";
@@ -11,7 +11,8 @@ import { LESSON_MESSAGES } from "../src/features/learn/ui/lesson-messages";
 import type { Course, Step } from "../src/features/learn/domain/types";
 
 const COURSE: Course = fromEmbedded(rust as never, "rust");
-const PILOT = ["u6-ownership", "u6b-borrowing", "u9-error-handling"];
+/** The units of the course that have a lesson. */
+const PILOT = localizeCourse(COURSE, "en").units.filter((u) => u.steps.some((s) => s.blocks?.length)).map((u) => u.id);
 const units = (lang: "en" | "ptAO") => localizeCourse(COURSE, lang).units.filter((u) => PILOT.includes(u.id));
 const lesson = (id: string, lang: "en" | "ptAO" = "en"): Step => units(lang).find((u) => u.id === id)!.steps[0];
 
@@ -26,6 +27,7 @@ describe("the texts in the IDE's language", () => {
   it("the unit, the step, every block, the hints and the solution's reason change language; the code does not", () => {
     const en = units("en");
     const pt = units("ptAO");
+    expect(PILOT).toEqual(expect.arrayContaining(["u1-hello", "u5-functions", "u6-ownership", "u9-error-handling"]));
     expect(en.map((u) => u.id)).toEqual(PILOT);
     en.forEach((u, i) => {
       expect(pt[i].title).not.toBe(u.title);
@@ -43,9 +45,16 @@ describe("the texts in the IDE's language", () => {
     });
   });
 
-  it("a course without lessons is the same in both languages", () => {
-    const u = localizeCourse(COURSE, "ptAO").units.find((x) => x.id === "u1-hello")!;
-    expect(u.title).toBe(COURSE.units.find((x) => x.id === "u1-hello")!.title);
+  it("the course's presentation changes language too", () => {
+    const pt = localizeCourse(COURSE, "ptAO");
+    expect(localizeCourse(COURSE, "en").overview).toBe(COURSE.overview);
+    for (const k of ["title", "summary", "overview"] as const) expect(pt[k], k).not.toBe(COURSE[k]);
+    expect(pt.overview).toContain("## O que é o Rust");
+  });
+
+  it("a unit without a lesson is the same in both languages", () => {
+    const u = localizeCourse(COURSE, "ptAO").units.find((x) => x.id === "u10-traits")!;
+    expect(u.title).toBe(COURSE.units.find((x) => x.id === "u10-traits")!.title);
     expect(u.steps[0].blocks).toBeUndefined();
   });
 });
@@ -55,6 +64,23 @@ describe("the lesson's shape", () => {
     expect(forbidden("let a = b.clone();", [".clone()"])).toBe(".clone()");
     expect(forbidden("let a = b; // no .clone()", [".clone()"])).toBeNull();
     expect(forbidden('let u = "http://x"; a.clone()', [".clone()"])).toBe(".clone()");
+    /* the same cases as tutor_core::lesson */
+    for (const fine of [
+      "let b = a; /* a.clone() /* nested */ .clone() */",
+      'println!("no .clone() here");',
+      'let t = r#"a "quoted" .clone()"#;',
+      "let q = '\"'; // .clone()",
+      "let e = '\\''; let u = '\\u{22}'; // .clone()",
+    ])
+      expect(forbidden(fine, [".clone()"]), fine).toBeNull();
+    for (const used of [
+      "let q = '\"'; let b = a.clone(); let r = '\"';",
+      "fn f<'a>(x: &'a str) -> String { x.clone() }",
+      'let t = r#"x"#; a.clone()',
+      'let t = br"x"; a.clone()',
+      "/* note */ a.clone()",
+    ])
+      expect(forbidden(used, [".clone()"]), used).toBe(".clone()");
   });
 
   it("has an index of its sections and a reading time", () => {
@@ -263,7 +289,7 @@ describe("the lesson in the Learning Track", () => {
     await vi.waitFor(() => expect(calls.some(([c]) => c === "get_course")).toBe(true));
     LM.LTS.lang = "rust";
     LM.LTS.levels = ["intermediate"];
-    await vi.waitFor(() => expect(LM.course().units.length).toBe(3));
+    await vi.waitFor(() => expect(LM.course().units.length).toBe(PILOT.length));
     document.getElementById("onb")!.classList.remove("show");
   });
   afterEach(() => {
