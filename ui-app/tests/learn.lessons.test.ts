@@ -53,8 +53,8 @@ describe("the texts in the IDE's language", () => {
   });
 
   it("a unit without a lesson is the same in both languages", () => {
-    const u = localizeCourse(COURSE, "ptAO").units.find((x) => x.id === "u10-traits")!;
-    expect(u.title).toBe(COURSE.units.find((x) => x.id === "u10-traits")!.title);
+    const u = localizeCourse(COURSE, "ptAO").units.find((x) => x.id === "u26-recursion-dp")!;
+    expect(u.title).toBe(COURSE.units.find((x) => x.id === "u26-recursion-dp")!.title);
     expect(u.steps[0].blocks).toBeUndefined();
   });
 });
