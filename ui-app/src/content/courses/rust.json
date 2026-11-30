@@ -5405,18 +5405,27 @@
        "kind": "text",
        "id": "pool",
        "md": {
-        "en": "## A pool: connections ready to use\n\nOpening a connection costs time (opening the file, reading the schema, the `PRAGMA`s). A **pool** opens a few at the start and\nlends them: `pool.get()` gives you one, and when it is dropped it goes **back to the pool**, still open. The `r2d2` crate is\nthe pool, and `r2d2_sqlite` teaches it to open SQLite connections; `with_init` runs your `PRAGMA`s on each one.\n",
-        "pt": "## Um pool: ligações prontas a usar\n\nAbrir uma ligação custa tempo (abrir o ficheiro, ler o esquema, os `PRAGMA`). Um **pool** abre algumas no início e\nempresta-as: o `pool.get()` dá-te uma, e quando é largada **volta para o pool**, ainda aberta. A crate `r2d2` é o pool, e a\n`r2d2_sqlite` ensina-o a abrir ligações SQLite; o `with_init` corre os teus `PRAGMA` em cada uma.\n"
+        "en": "## A pool: connections ready to use\n\nOpening a connection costs time (opening the file, reading the schema, the `PRAGMA`s). A **pool** opens a few at the start and\nlends them: `pool.get()` gives you one, and when it is dropped it goes **back to the pool**, still open. The `r2d2` crate is\nthe pool, and `r2d2_sqlite` teaches it to open SQLite connections; `with_init` runs the per-connection `PRAGMA`s (such as\n`busy_timeout`) on each one.\n",
+        "pt": "## Um pool: ligações prontas a usar\n\nAbrir uma ligação custa tempo (abrir o ficheiro, ler o esquema, os `PRAGMA`). Um **pool** abre algumas no início e\nempresta-as: o `pool.get()` dá-te uma, e quando é largada **volta para o pool**, ainda aberta. A crate `r2d2` é o pool, e a\n`r2d2_sqlite` ensina-o a abrir ligações SQLite; o `with_init` corre os `PRAGMA` de cada ligação (como o `busy_timeout`) em cada\numa.\n"
        }
       },
       {
        "kind": "run",
        "id": "pool-run",
-       "code": "use r2d2_sqlite::SqliteConnectionManager;\n\nfn temp_db(name: &str) -> std::path::PathBuf {\n    let path = std::env::temp_dir().join(format!(\"{name}-{}.db\", std::process::id()));\n    let _ = std::fs::remove_file(&path);\n    path\n}\n\nfn main() -> Result<(), Box<dyn std::error::Error>> {\n    let manager = SqliteConnectionManager::file(temp_db(\"pool\"))\n        .with_init(|c| c.execute_batch(\"PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;\"));\n    let pool = r2d2::Pool::builder().max_size(4).build(manager)?;\n    pool.get()?.execute(\"CREATE TABLE sale (amount INTEGER)\", [])?;\n\n    std::thread::scope(|s| {\n        for till in 1..=4 {\n            let pool = &pool;\n            s.spawn(move || {\n                let conn = pool.get().unwrap();\n                for _ in 0..25 {\n                    conn.execute(\"INSERT INTO sale VALUES (?1)\", [till * 100]).unwrap();\n                }\n            });\n        }\n    });\n\n    let (n, total): (i64, i64) =\n        pool.get()?.query_row(\"SELECT COUNT(*), SUM(amount) FROM sale\", [], |row| Ok((row.get(0)?, row.get(1)?)))?;\n    println!(\"{n} sales, {total} in total\");\n    Ok(())\n}\n",
+       "code": "use r2d2_sqlite::SqliteConnectionManager;\n\nfn temp_db(name: &str) -> std::path::PathBuf {\n    let path = std::env::temp_dir().join(format!(\"{name}-{}.db\", std::process::id()));\n    let _ = std::fs::remove_file(&path);\n    path\n}\n\nfn main() -> Result<(), Box<dyn std::error::Error>> {\n    let path = temp_db(\"pool\");\n    rusqlite::Connection::open(&path)?.execute_batch(\"PRAGMA journal_mode = WAL;\")?;\n    let manager = SqliteConnectionManager::file(&path)\n        .with_init(|c| c.execute_batch(\"PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL;\"));\n    let pool = r2d2::Pool::builder().max_size(4).build(manager)?;\n    pool.get()?.execute(\"CREATE TABLE sale (amount INTEGER)\", [])?;\n\n    std::thread::scope(|s| {\n        for till in 1..=4 {\n            let pool = &pool;\n            s.spawn(move || {\n                let conn = pool.get().unwrap();\n                for _ in 0..25 {\n                    conn.execute(\"INSERT INTO sale VALUES (?1)\", [till * 100]).unwrap();\n                }\n            });\n        }\n    });\n\n    let (n, total): (i64, i64) =\n        pool.get()?.query_row(\"SELECT COUNT(*), SUM(amount) FROM sale\", [], |row| Ok((row.get(0)?, row.get(1)?)))?;\n    println!(\"{n} sales, {total} in total\");\n    Ok(())\n}\n",
        "output": "100 sales, 25000 in total",
        "note": {
-        "en": "Four threads share `&pool` without a problem: the pool **is** made to be shared, and each thread gets a connection of its own.\nThe errors of the pool and of rusqlite are different types, so `main` returns `Box<dyn std::error::Error>`, which holds\neither.\n",
-        "pt": "Quatro threads partilham o `&pool` sem problema: o pool **é** feito para ser partilhado, e cada thread recebe uma ligação só\nsua. Os erros do pool e do rusqlite são tipos diferentes, por isso o `main` devolve `Box<dyn std::error::Error>`, que aceita\nqualquer um.\n"
+        "en": "Four threads share `&pool` without a problem: the pool **is** made to be shared, and each thread gets a connection of its own.\nWAL is switched on **once**, on one connection, before the pool exists: it is a property of the file. `busy_timeout` belongs to\neach connection, and so does `synchronous`, so they go in `with_init`. The errors of the pool and of rusqlite are different types, so `main` returns\n`Box<dyn std::error::Error>`, which holds either.\n",
+        "pt": "Quatro threads partilham o `&pool` sem problema: o pool **é** feito para ser partilhado, e cada thread recebe uma ligação só\nsua. O WAL liga-se **uma vez**, numa ligação, antes de o pool existir: é uma propriedade do ficheiro. O `busy_timeout` é de cada\nligação, tal como o `synchronous`, por isso vão no `with_init`. Os erros do pool e do rusqlite são tipos diferentes, por isso o `main` devolve\n`Box<dyn std::error::Error>`, que aceita qualquer um.\n"
+       }
+      },
+      {
+       "kind": "note",
+       "id": "synchronous",
+       "tone": "tip",
+       "md": {
+        "en": "By default every commit waits until the disk confirms the write (an `fsync`). On a busy machine that can take seconds, and the\nother writers wait the whole time: past the busy timeout they get `database is locked`. In WAL, `PRAGMA synchronous = NORMAL`\nis the usual setting: a commit no longer waits for the disk. A power cut may lose the last commits, but never corrupts the\ndatabase. It belongs to each connection, like `busy_timeout`.\n",
+        "pt": "Por omissão cada commit espera até o disco confirmar a escrita (um `fsync`). Numa máquina ocupada isso pode levar segundos, e os\noutros que escrevem esperam o tempo todo: passado o busy timeout recebem `database is locked`. Em WAL, o `PRAGMA synchronous =\nNORMAL` é a definição habitual: um commit deixa de esperar pelo disco. Uma falha de energia pode perder os últimos commits, mas\nnunca estraga a base. É de cada ligação, como o `busy_timeout`.\n"
        }
       },
       {
@@ -5488,6 +5497,16 @@
          {
           "en": "`PRAGMA busy_timeout = 5000` (on each connection)",
           "pt": "`PRAGMA busy_timeout = 5000` (em cada ligação)"
+         }
+        ],
+        [
+         {
+          "en": "Commits that do not wait for the disk, in WAL",
+          "pt": "Commits que não esperam pelo disco, em WAL"
+         },
+         {
+          "en": "`PRAGMA synchronous = NORMAL` (on each connection)",
+          "pt": "`PRAGMA synchronous = NORMAL` (em cada ligação)"
          }
         ],
         [
@@ -5593,7 +5612,7 @@
      "task": "write",
      "entry": "pooled_sum",
      "intro": "Several threads, one sum.",
-     "instructions": "Write `pooled_sum`: create a pool over a database **file** with WAL and a busy timeout on every connection. Split `1..=upto`\namong `workers` threads (worker `w` takes the numbers `w + 1`, `w + 1 + workers`, …), each inserting its numbers with a\nconnection from the pool. When all have finished, return `SELECT SUM(x)`.\n\n- `pooled_sum(100, 4)` → `5050`\n- `pooled_sum(1000, 8)` → `500500`\n- `pooled_sum(0, 4)` → `0`\n- `pooled_sum(10, 1)` → `55`\n",
+     "instructions": "Write `pooled_sum`: switch a database **file** to WAL, then create a pool over it with a busy timeout on every connection. Split `1..=upto`\namong `workers` threads (worker `w` takes the numbers `w + 1`, `w + 1 + workers`, …), each inserting its numbers with a\nconnection from the pool. When all have finished, return `SELECT SUM(x)`.\n\n- `pooled_sum(100, 4)` → `5050`\n- `pooled_sum(1000, 8)` → `500500`\n- `pooled_sum(0, 4)` → `0`\n- `pooled_sum(10, 1)` → `55`\n",
      "starter": "use r2d2_sqlite::SqliteConnectionManager;\n\npub fn pooled_sum(upto: i64, workers: usize) -> i64 {\n    todo!(\"a pool, one thread per worker, then SUM(x)\")\n}\n",
      "tests": "use student::pooled_sum;\n\n#[test]\nfn sum_100_four_workers() {\n    assert_eq!(pooled_sum(100, 4), 5050);\n}\n\n#[test]\nfn sum_1000_eight_workers() {\n    assert_eq!(pooled_sum(1000, 8), 500500);\n}\n\n#[test]\nfn zero_upto_is_zero() {\n    assert_eq!(pooled_sum(0, 4), 0);\n}\n\n#[test]\nfn more_workers_than_items() {\n    assert_eq!(pooled_sum(1, 4), 1);\n}\n\n#[test]\nfn single_worker() {\n    assert_eq!(pooled_sum(10, 1), 55);\n}\n\n#[test]\nfn deterministic_repeat() {\n    let a = pooled_sum(500, 7);\n    let b = pooled_sum(500, 7);\n    assert_eq!(a, b);\n    assert_eq!(a, 125250);\n}\n",
      "hints": [
@@ -5602,8 +5621,8 @@
        "pt": "Um ficheiro diferente em cada chamada (`std::process::id()` e um contador), para dois testes nunca partilharem um."
       },
       {
-       "en": "`SqliteConnectionManager::file(&path).with_init(|c| c.execute_batch(\"PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;\"))`.",
-       "pt": "`SqliteConnectionManager::file(&path).with_init(|c| c.execute_batch(\"PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;\"))`."
+       "en": "WAL once, on one connection, before the pool: `rusqlite::Connection::open(&path)` and `PRAGMA journal_mode = WAL`. Then `SqliteConnectionManager::file(&path).with_init(|c| c.execute_batch(\"PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL;\"))`.",
+       "pt": "O WAL uma vez, numa ligação, antes do pool: `rusqlite::Connection::open(&path)` e `PRAGMA journal_mode = WAL`. Depois `SqliteConnectionManager::file(&path).with_init(|c| c.execute_batch(\"PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL;\"))`."
       },
       {
        "en": "`std::thread::scope` with one `s.spawn(move || …)` per worker; `COALESCE(SUM(x), 0)` gives `0` for an empty table.",
@@ -5613,12 +5632,12 @@
      "pt": {
       "title": "Soma com o pool",
       "intro": "Várias threads, uma soma.",
-      "instructions": "Escreve `pooled_sum`: cria um pool sobre um **ficheiro** de base de dados com WAL e um busy timeout em cada ligação. Reparte\n`1..=upto` por `workers` threads (a thread `w` fica com os números `w + 1`, `w + 1 + workers`, …), e cada uma insere os seus com\numa ligação do pool. Quando todas acabarem, devolve `SELECT SUM(x)`.\n\n- `pooled_sum(100, 4)` → `5050`\n- `pooled_sum(1000, 8)` → `500500`\n- `pooled_sum(0, 4)` → `0`\n- `pooled_sum(10, 1)` → `55`\n"
+      "instructions": "Escreve `pooled_sum`: passa um **ficheiro** de base de dados a WAL, e depois cria um pool sobre ele com um busy timeout em cada\nligação. Reparte\n`1..=upto` por `workers` threads (a thread `w` fica com os números `w + 1`, `w + 1 + workers`, …), e cada uma insere os seus com\numa ligação do pool. Quando todas acabarem, devolve `SELECT SUM(x)`.\n\n- `pooled_sum(100, 4)` → `5050`\n- `pooled_sum(1000, 8)` → `500500`\n- `pooled_sum(0, 4)` → `0`\n- `pooled_sum(10, 1)` → `55`\n"
      },
      "gabarito": {
       "time": "O(n)",
       "space": "O(n)",
-      "solution": "use r2d2_sqlite::SqliteConnectionManager;\nuse std::sync::atomic::{AtomicU64, Ordering};\n\nstatic SEQ: AtomicU64 = AtomicU64::new(0);\n\npub fn pooled_sum(upto: i64, workers: usize) -> i64 {\n    let workers = workers.max(1);\n    let seq = SEQ.fetch_add(1, Ordering::SeqCst);\n    let path = std::env::temp_dir().join(format!(\"pooled-{}-{seq}.db\", std::process::id()));\n    let _ = std::fs::remove_file(&path);\n\n    let manager = SqliteConnectionManager::file(&path)\n        .with_init(|c| c.execute_batch(\"PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;\"));\n    let pool = r2d2::Pool::builder()\n        .max_size(workers as u32 + 1)\n        .build(manager)\n        .unwrap();\n    pool.get()\n        .unwrap()\n        .execute(\"CREATE TABLE nums (x INTEGER NOT NULL)\", [])\n        .unwrap();\n\n    std::thread::scope(|s| {\n        for w in 0..workers {\n            let pool = &pool;\n            s.spawn(move || {\n                let conn = pool.get().unwrap();\n                let mut n = w as i64 + 1;\n                while n <= upto {\n                    conn.execute(\"INSERT INTO nums (x) VALUES (?1)\", [n]).unwrap();\n                    n += workers as i64;\n                }\n            });\n        }\n    });\n\n    let sum: i64 = pool\n        .get()\n        .unwrap()\n        .query_row(\"SELECT COALESCE(SUM(x), 0) FROM nums\", [], |row| row.get(0))\n        .unwrap();\n    drop(pool);\n    let _ = std::fs::remove_file(&path);\n    sum\n}\n",
+      "solution": "use r2d2_sqlite::SqliteConnectionManager;\nuse std::sync::atomic::{AtomicU64, Ordering};\n\nstatic SEQ: AtomicU64 = AtomicU64::new(0);\n\npub fn pooled_sum(upto: i64, workers: usize) -> i64 {\n    let workers = workers.max(1);\n    let seq = SEQ.fetch_add(1, Ordering::SeqCst);\n    let path = std::env::temp_dir().join(format!(\"pooled-{}-{seq}.db\", std::process::id()));\n    let _ = std::fs::remove_file(&path);\n\n    rusqlite::Connection::open(&path)\n        .unwrap()\n        .execute_batch(\"PRAGMA journal_mode = WAL;\")\n        .unwrap();\n    let manager = SqliteConnectionManager::file(&path)\n        .with_init(|c| c.execute_batch(\"PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL;\"));\n    let pool = r2d2::Pool::builder()\n        .max_size(workers as u32 + 1)\n        .build(manager)\n        .unwrap();\n    pool.get()\n        .unwrap()\n        .execute(\"CREATE TABLE nums (x INTEGER NOT NULL)\", [])\n        .unwrap();\n\n    std::thread::scope(|s| {\n        for w in 0..workers {\n            let pool = &pool;\n            s.spawn(move || {\n                let conn = pool.get().unwrap();\n                let mut n = w as i64 + 1;\n                while n <= upto {\n                    conn.execute(\"INSERT INTO nums (x) VALUES (?1)\", [n]).unwrap();\n                    n += workers as i64;\n                }\n            });\n        }\n    });\n\n    let sum: i64 = pool\n        .get()\n        .unwrap()\n        .query_row(\"SELECT COALESCE(SUM(x), 0) FROM nums\", [], |row| row.get(0))\n        .unwrap();\n    drop(pool);\n    let _ = std::fs::remove_file(&path);\n    sum\n}\n",
       "justification": "Each of the `n` numbers is inserted once, whatever the number of threads (only one writes at a time): **O(n)**. They all live in the table: **O(n)**.",
       "justification_pt": "Cada um dos `n` números é inserido uma vez, seja qual for o número de threads (só uma escreve de cada vez): **O(n)**. Vivem todos na tabela: **O(n)**."
      }
