@@ -13,7 +13,7 @@ import { $ } from "../core";
 import { codevAsk } from "../app/codev-ask";
 import { closePal } from "./palette";
 import { closeMenus } from "./menus";
-import { openSettings } from "./codev";
+import { openSettings, toggleChat } from "./codev";
 import { nextProblem } from "./diagnostics";
 import { vizFromEditor } from "./visualizer";
 import { startDebug, dbgStop, dbgStep, dbgStepInto, toggleBp, dbgStepOut, dbgRunToCursor, dbgStepBack, dbgReverseContinue, dbgRestart } from "./debug";
@@ -74,12 +74,12 @@ const KW = window as unknown as {
   CMD: [string, string, () => unknown][];
   closePal: () => void; palette: (q: string) => void;
   goPane: (p: string) => void; setPanelTab: (pt: string) => void; toggleSide: () => void; togglePanel: () => void;
-  focusAgent: () => void; toast: (m: string) => void;
+  toast: (m: string) => void;
 };
 document.addEventListener('keydown',e=>{const k=e.key.toLowerCase(),c=e.ctrlKey||e.metaKey,go=(f: () => unknown)=>{e.preventDefault();f();};const cmd=(l: string)=>()=>KW.CMD.find(x=>x[0]===l)![2]();
   if(services.panel?.termOwnsKey(e))return;/* foco num terminal real (features/panel): a tecla é da shell */
   if(e.key==='Escape'){if($('#pal')!.classList.contains('show'))closePal();closeMenus();$('#notes')!.classList.remove('show');return;}
   if(e.key==='F1'||(c&&e.shiftKey&&k==='p'))go(()=>KW.palette('>'));else if(e.key==='F8')go(nextProblem);
   else if(c&&e.shiftKey){if(k==='e')go(()=>KW.goPane('explorer'));else if(k==='f')go(cmd('Ver: Pesquisa'));else if(k==='g')go(()=>KW.goPane('scm'));else if(k==='m')go(()=>KW.setPanelTab('problems'));else if(k==='a'&&!inFileEditor(e))go(()=>KW.goPane('codev'));}
-  else if(c){if(k==='p')go(()=>KW.palette(''));else if(k==='b')go(KW.toggleSide);else if(k==='j')go(KW.togglePanel);else if(k==='`')go(()=>KW.setPanelTab('terminal'));else if(k===',')go(openSettings);else if(k==='l')go(()=>KW.focusAgent());else if(k==='g')go(()=>KW.palette(':'));else if(k==='s')go(()=>KW.toast('Auto Save activo — já está guardado'));}
+  else if(c){if(k==='p')go(()=>KW.palette(''));else if(k==='b')go(KW.toggleSide);else if(k==='j')go(KW.togglePanel);else if(k==='`'||e.code==='Backquote')go(()=>KW.setPanelTab('terminal'));else if(k===',')go(openSettings);else if(k==='l')go(toggleChat);else if(k==='g')go(()=>KW.palette(':'));else if(k==='s')go(()=>KW.toast('Auto Save activo — já está guardado'));}
 },true);

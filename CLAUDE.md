@@ -774,6 +774,19 @@ publicada. Handlers inline novos não: a métrica U5 do `ui-metrics.sh` está em
 CSP da app (`script-src 'self'`, sem `'unsafe-inline'`) bloqueava-os de qualquer forma. O passo `csp`
 do auto-teste desktop prova-o na app real.
 
+## Atalhos e zoom (`features/shortcuts.ts`, `app/zoom.ts`, `platform/desktop/zoom.ts`)
+
+- **Cada tecla anunciada faz o que o seu comando faz.** O e2e `e2e/shortcuts.e2e.ts` lê as teclas da paleta (`CMD`) e
+  dos menus (`MENUS`), corre o comando numa página limpa (o `localStorage` também: os breakpoints ficam lá), abre-a
+  outra vez, carrega na tecla e compara o que se vê; uma tecla sem efeito também falha. Tecla nova num menu ou na paleta
+  = este e2e verde (`CI=1 npx playwright test -c ui-app/e2e/playwright.config.ts shortcuts`).
+- **Ctrl+L** abre ou fecha a conversa do Co-Dev (`toggleChat`, `features/codev.ts`); com o foco num terminal real a
+  tecla é da shell (limpa o ecrã), como no VS Code.
+- **Zoom da janela, só no desktop** (como o VS Code): Ctrl+= / Ctrl++ / Ctrl+- / Ctrl+0 (e o teclado numérico) e
+  Ctrl+roda do rato; níveis −5…+8, factor 1,2^nível, guardado em `dx-zoom`; `plugin:webview|set_webview_zoom` (permissão
+  `core:webview:allow-set-webview-zoom` na capability). Fora dos 100 %, o `#st-zoom` da barra de estado mostra a
+  percentagem e um clique repõe. Com Alt a tecla não conta (o AltGr chega como Ctrl+Alt).
+
 ## CSS por feature (`ui-app/src/app/styles.ts`, ADR-0004 U6a)
 
 Não há `public/styles.css` (partiu-se na U6a). Os tokens estão em `app/styles/theme.css`, a base partilhada
