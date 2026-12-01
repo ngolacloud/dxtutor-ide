@@ -13,6 +13,8 @@ import "./styles/theme.css";
 import "../features/codev/harness.css";
 import "./styles/base.css";
 import "../features/shell.css";
+/* a camada que modifica a moldura (visibilidades, lado da barra lateral, Zen): depois dela, de propósito */
+import "../features/layout/styles.css";
 import "../features/explorer.css";
 import "../features/editor.css";
 import "../features/lsp/styles.css";

@@ -95,6 +95,10 @@ import "./features/vault/index"; /* r23 F4c: o separador Vault e o #st-vault (s�
 import "./features/deploy/index"; /* r23 F4c2: o deploy guiado (services.deploy; a infra abre-o no Promote) */
 import "./features/lsp/index";
 import "./features/comments/index";
+/* a barra de título é nossa: minimizar/maximizar/fechar, arrastar e redimensionar sem a moldura do sistema */
+import "./features/titlebar/index";
+/* personalizar o layout: os controlos na barra de título e o diálogo «Customize Layout» */
+import "./features/layout/index";
 /* Multi Co-Dev fase 4: o painel «Rever e integrar» (services.integration; a faixa «Co-Devs» e o Project abrem-no) */
 import "./features/integration/index";
 /* o RUN (R2): correr o projecto como ele diz que corre (services.runner; as teclas em app/run-keys.ts) */

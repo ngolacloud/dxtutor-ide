@@ -107,6 +107,14 @@ export interface Services {
   };
   /** r23 F4c/F5a: the Vault the IDE is signed in to (features/vault, que avalia depois do Ops), null otherwise */
   vault: { signedIn: () => { addr: string; namespace: string | null } | null };
+  /** a disposição da janela (features/layout, que avalia depois da moldura): os atalhos globais (F11, Ctrl+K Z)
+   *  e os redimensionadores da moldura (que invertem o arrasto com a barra lateral à direita) perguntam-lhe */
+  layout: {
+    sidebarRight(): boolean;
+    toggleFullscreen(): void;
+    toggleZen(): void;
+    fullscreenAvailable(): boolean;
+  };
 }
 
 export const services: Partial<Services> = {};
