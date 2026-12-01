@@ -14,6 +14,7 @@
   .tb-ic{width:30px;height:24px;display:grid;place-items:center;color:var(--fg-muted);border-radius:6px}
   .tb-ic:hover{background:var(--bg-hover);color:var(--fg)}
   .tb-ic.on{color:var(--accent-hover)}
+  .tb-ic .ic-off,.tb-ic:not(.on) .ic-on{display:none}.tb-ic:not(.on) .ic-off{display:block}
   .update-btn{display:flex;align-items:center;gap:6px;background:var(--accent-soft);color:var(--accent-hover);border:1px solid rgba(224,108,59,.35);border-radius:7px;padding:3px 10px;font-size:11.5px;font-weight:500}
   .update-btn:hover{background:rgba(224,108,59,.2)}
   /* ── controlos da janela (feature `titlebar`; só na app, sem a moldura do sistema) ── */

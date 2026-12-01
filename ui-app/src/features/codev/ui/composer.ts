@@ -47,6 +47,7 @@ import { CODEV_CHAT_MESSAGES } from "./chat-messages";
 import { AGENT_MAP_MESSAGES } from "./agent-map-messages";
 import { CODEV_EFFORT_MESSAGES } from "./effort-messages";
 import { CODEV_IMAGE_MESSAGES } from "./image-messages";
+import { CODICONS } from "../../../app/icons/codicons";
 
 const tc = translator(CODEV_CHAT_MESSAGES);
 const tm = translator(AGENT_MAP_MESSAGES);
@@ -118,7 +119,7 @@ export interface ComposerHost {
   localModels(provider?: string): Promise<string[]>;
 }
 
-/* ───── ícones próprios do compositor (16×16, traço, como os do `svg()` do core) ───── */
+/* ───── ícones do compositor: os Codicons do VS Code e, sem um do mesmo sentido, estes (16×16, traço) ───── */
 
 const P: Record<string, string> = {
   plus: '<path d="M8 3v10M3 8h10"/>',
@@ -141,8 +142,14 @@ const P: Record<string, string> = {
   gear: '<circle cx="8" cy="8" r="2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/>',
   agents: '<circle cx="8" cy="4" r="1.8"/><circle cx="3.5" cy="12" r="1.8"/><circle cx="12.5" cy="12" r="1.8"/><path d="M8 5.8v2.4M8 8.2 4.4 10.5M8 8.2l3.6 2.3"/>',
 };
-const icon = (n: string, cls = ""): string =>
-  `<svg class="ico cc-ico${cls ? " " + cls : ""}" viewBox="0 0 16 16" aria-hidden="true">${P[n] ?? ""}</svg>`;
+/** Um Codicon (os `cc-` de `app/icons/manifest.json`) ganha ao desenho próprio, como no `svg()` do core. */
+const icon = (n: string, cls = ""): string => {
+  const c = CODICONS["cc-" + n];
+  const k = `ico cc-ico${c ? " ci" : ""}${cls ? " " + cls : ""}`;
+  return c
+    ? `<svg class="${k}" viewBox="${c.box}" aria-hidden="true">${c.body}</svg>`
+    : `<svg class="${k}" viewBox="0 0 16 16" aria-hidden="true">${P[n] ?? ""}</svg>`;
+};
 const MODE_ICON: Record<ComposerMode, string> = { manual: "hand", assist: "shield", plan: "plan", auto: "bolt" };
 
 /* ───── estado do compositor ───── */

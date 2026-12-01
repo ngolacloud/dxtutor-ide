@@ -21,6 +21,7 @@
    globais de base ($/$$/P/svg/toast), os dados iniciais (ACTS/OVERFLOW/MENUS/TREE), o
    painel de contentores de demonstração e dois listeners. */
 import { services } from "./app/services";
+import { CODICONS } from "./app/icons/codicons";
 import type { AppAct } from "./app/ide-globals";
 import { translator } from "./app/i18n";
 import { INFRA_DESKTOP_MESSAGES } from "./features/infra/ui/desktop-messages";
@@ -119,7 +120,9 @@ window.P={
   /* o «Customize Layout» (feature `layout`): a moldura repartida em barra lateral, editor e painel */
   'layout-all':'<rect x="2" y="2.6" width="12" height="10.8" rx="1.2"/><path d="M6.2 2.6v10.8M6.2 10.2H14"/>',
 };
-window.svg = function(name,cls){return `<svg class="ico${cls?' '+cls:''}" viewBox="0 0 16 16">${P[name]||P.file}</svg>`;}
+/* Os Codicons do VS Code (app/icons/manifest.json, L3 da barra de título) ganham ao desenho próprio; os ícones de
+   ficheiros e linguagens (no VS Code são do tema de ícones de ficheiros) e os que nenhum Codicon cobre continuam aqui. */
+window.svg = function(name,cls){const c=CODICONS[name];return c?`<svg class="ico ci${cls?' '+cls:''}" viewBox="${c.box}">${c.body}</svg>`:`<svg class="ico${cls?' '+cls:''}" viewBox="0 0 16 16">${P[name]||P.file}</svg>`;}
 
 /* ═════════ TOAST ═════════ */
 window.toast = function(m){const t=$('#toast')!;t.textContent=m;t.classList.add('show');clearTimeout(toTimer);toTimer=setTimeout(()=>{t.classList.remove('show');},1600);}

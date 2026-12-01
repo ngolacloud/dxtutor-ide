@@ -855,7 +855,7 @@ features/titlebar/
   feature na cadeia real com o IPC falso: botões, arrasto, pegas, e no browser nada).
 - Em fila, da mesma decisão do dono: os controlos de layout na barra («Customize Layout…», painéis, pesquisa), o
   diálogo «Customize Layout» (visibilidades, posição da barra lateral, alinhamento do painel, Full Screen/Zen/
-  Centered, repor) e os Codicons nas barras.
+  Centered, repor) e os Codicons nas barras — feitos, abaixo.
 
 ## Personalizar o layout (`ui-app/src/features/layout/`, 2026-12-01)
 
@@ -905,6 +905,29 @@ features/layout/
   menu). **Medido na app real** (passo temporário do auto-teste sob Xvfb, removido): os dois botões, o diálogo com
   as 11 linhas, uma visibilidade a aplicar-se (a barra de estado sai do ecrã), repor, e as permissões
   `set_fullscreen`/`is_fullscreen` aceites.
+
+## Os ícones são os Codicons do VS Code (`ui-app/src/app/icons/`, L3, 2026-12-01)
+
+A terceira fase da mesma decisão: as barras (título, actividade, cabeçalhos laterais, painel, estado) e o compositor do
+Co-Dev desenham os Codicons do VS Code, como o Antigravity.
+- **Fonte:** o pacote `@vscode/codicons` fixado pela `integrity` no `app/icons/manifest.json`, que também diz que nome
+  do dxtutor é que Codicon (`explorer` → `files`, `run` → `debug-alt`…; os do compositor com o prefixo `cc-`). O
+  `app/icons/codicons.ts` é GERADO por `scripts/vendor-codicons.mjs` (só aceita `<path>` com `d`/`fill-rule`/
+  `clip-rule` e guarda o `viewBox` de cada um, que varia entre 10 e 24): `npm run icons:verify` descarrega e compara,
+  `npm run icons:write` regenera. Nunca se edita à mão.
+- **Licença: CC-BY-4.0** (não MIT: o MIT do pacote é do código, que não se usa) — o crédito está em
+  `app/icons/THIRD-PARTY-NOTICES.md`. A marca e o logótipo do Antigravity nunca.
+- **Quem desenha:** o `svg(nome)` do `boot.ts` dá o Codicon quando o nome está no manifesto (classe `ci`, cheio em vez
+  de traço — `svg.ico.ci` no `base.css`) e o desenho próprio quando não está; o `icon()` do compositor faz o mesmo com
+  os `cc-`. Ficam com o desenho próprio, de propósito: os ícones de ficheiros e de linguagens (pasta, ficheiro, Rust,
+  Python — no VS Code são do tema de ícones de ficheiros) e os que nenhum Codicon diz o mesmo (no compositor: `/`, a mão
+  do modo manual, o plano, o raio do Auto, o stop cheio, o spinner). Um ícone novo numa barra: uma linha no manifesto e
+  `npm run icons:write`.
+- **Interruptores da barra:** o `#tgl-side` e o `#tgl-panel` têm `data-ic-off`; o `hydrate` da shell põe os dois ícones e
+  o CSS mostra o aceso (`layout-sidebar-left`) ou o apagado (`…-off`) pelo `.on` que a shell já mantém, como no VS Code.
+- **Goldens:** os 18 que mostram ícones (codereview, codev, debug, ext, infra, scm, visualizer) foram regenerados de
+  propósito nesta mudança, pedida pelo dono; tirando os `<svg>`, cada linha é igual à de antes. Testes:
+  `tests/icons.codicons.test.ts` (o gerado bate com o manifesto e só traz geometria; o `svg()` e o compositor usam-no).
 
 ## CSS por feature (`ui-app/src/app/styles.ts`, ADR-0004 U6a)
 

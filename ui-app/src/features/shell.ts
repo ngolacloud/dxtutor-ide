@@ -46,8 +46,9 @@ const G = window as unknown as LegacyGlobals;
 /* ───── variáveis CSS do layout, ícones por data-ic e o canal Output (ADR-0004, U4j3 — eram do app.ts) ───── */
 const setVar = (k: string, v: string): void => document.body.style.setProperty(k, v);
 const getVar = (k: string): string => getComputedStyle(document.body).getPropertyValue(k).trim();
-/** Insere o ícone de cada `[data-ic]` ainda por preencher (marca-o com `data-done`). */
-function hydrate(): void { $$('[data-ic]').forEach(el=>{if(el.dataset.done)return;el.insertAdjacentHTML('afterbegin',svg(el.dataset.ic as string));(el.dataset as unknown as Record<string, unknown>).done=1;}); }
+/** Insere o ícone de cada `[data-ic]` ainda por preencher (marca-o com `data-done`). Com `data-ic-off`, insere os
+ *  dois e o CSS mostra um conforme o `.on` do botão — o par aceso/apagado dos interruptores de layout do VS Code. */
+function hydrate(): void { $$('[data-ic]').forEach(el=>{if(el.dataset.done)return;const off=el.dataset.icOff;el.insertAdjacentHTML('afterbegin',off?svg(el.dataset.ic as string,'ic-on')+svg(off,'ic-off'):svg(el.dataset.ic as string));(el.dataset as unknown as Record<string, unknown>).done=1;}); }
 /** Uma linha no canal Output do painel inferior: `[hh:mm] origem mensagem`. */
 function log(src: string, msg: string): void { const o=$('#pc-output')!;o.insertAdjacentHTML('beforeend',`<div>[${hhmm()}] <span class="r">${esc(src)}</span> ${esc(msg)}</div>`);o.scrollTop=o.scrollHeight; }
 
