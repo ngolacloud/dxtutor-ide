@@ -1572,8 +1572,8 @@ O separador Ops lê as ferramentas reais do projecto: o pipeline de infraestrutu
 
 | Acção | Onde |
 |---|---|
-| [Abrir o Ops](#abrir-o-ops) | paleta: «Ops: IaC Plan, Kubernetes and Cloud» · pane Infra › «Ops — IaC · Kubernetes · Cloud» · pane Infra › Ambientes › «Ops ›» |
-| [Pipeline de IaC](#pipeline-de-iac) | Ops › Infraestrutura como código › Pipeline |
+| [Abrir o Ops](#abrir-o-ops) | paleta: «Ops: IaC Plan, Kubernetes and Cloud» · pane Infra › «Ops — IaC · Kubernetes · Cloud» · pane Infra › Ambientes › «Ops ›» · pane Infra › Entrega e operação › «Ops ›» |
+| [Pipeline de IaC](#pipeline-de-iac) | Ops › Infraestrutura como código › Pipeline · pane Infra › Entrega e operação › uma pasta de IaC (abre o Ops com ela escolhida) |
 | [Aplicar o plano revisto](#aplicar-o-plano-revisto) | Ops › Pipeline › «Apply in a terminal…» |
 | [Plano: o que muda, o raio de impacto e o custo](#plano-o-que-muda-o-raio-de-impacto-e-o-custo) | Ops › Infraestrutura como código › Plano |
 | [Segurança e política: achados e riscos aceites](#seguranca-e-politica-achados-e-riscos-aceites) | Ops › Infraestrutura como código › Segurança e política |
@@ -1581,13 +1581,13 @@ O separador Ops lê as ferramentas reais do projecto: o pipeline de infraestrutu
 | [Estado](#estado) | Ops › Infraestrutura como código › Estado |
 | [Kubernetes](#kubernetes) | Ops › Kubernetes |
 | [Cloud](#cloud) | Ops › Cloud |
-| [Runbooks como código](#runbooks-como-codigo) | Ops › Runbooks |
+| [Runbooks como código](#runbooks-como-codigo) | Ops › Runbooks · pane Infra › Entrega e operação › um runbook (abre o Ops com ele escolhido) |
 | [Fontes de dados](#fontes-de-dados) | Ops › Fontes de dados |
 | [Exportar evidências (ISO 27001)](#exportar-evidencias-iso-27001) | Ops › «Export evidence (ISO 27001)» |
 
 ### Abrir o Ops
 
-**Onde:** paleta: «Ops: IaC Plan, Kubernetes and Cloud» · pane Infra › «Ops — IaC · Kubernetes · Cloud» · pane Infra › Ambientes › «Ops ›»
+**Onde:** paleta: «Ops: IaC Plan, Kubernetes and Cloud» · pane Infra › «Ops — IaC · Kubernetes · Cloud» · pane Infra › Ambientes › «Ops ›» · pane Infra › Entrega e operação › «Ops ›»
 
 Abre o separador Ops com as secções Infraestrutura como código, Kubernetes, Cloud, Runbooks e Fontes de dados.
 
@@ -1608,7 +1608,7 @@ Abre o separador Ops com as secções Infraestrutura como código, Kubernetes, C
 
 ### Pipeline de IaC
 
-**Onde:** Ops › Infraestrutura como código › Pipeline
+**Onde:** Ops › Infraestrutura como código › Pipeline · pane Infra › Entrega e operação › uma pasta de IaC (abre o Ops com ela escolhida)
 
 Corre init, fmt, validate, as regras internas, tflint, checkov, trivy, os segredos guardados no estado, o plano, o drift, conftest e infracost sobre a pasta escolhida. Cada etapa diz ok, falhou, não instalado (com como instalar), não ligado ou saltado — uma ferramenta em falta nunca aparece a verde.
 
@@ -1777,7 +1777,7 @@ O estado das CLIs aws, gcloud e az (instalada, versão, conta) e um inventário 
 
 ### Runbooks como código
 
-**Onde:** Ops › Runbooks
+**Onde:** Ops › Runbooks · pane Infra › Entrega e operação › um runbook (abre o Ops com ele escolhido)
 
 Corre os runbooks do repositório (`runbooks/*.md`) passo a passo. As verificações correm sem perguntar mas só se forem só de leitura; as acções pedem aprovação e recebem as credenciais do Vault só para esse passo; as decisões registam as tuas palavras. Cada passo fica guardado como evidência.
 
@@ -1860,13 +1860,13 @@ A actividade Platform mostra só o que é teu, com a acção e a prova de que fu
 
 | Acção | Onde |
 |---|---|
-| [A minha fila](#a-minha-fila) | paleta: «Platform: My Queue» |
+| [A minha fila](#a-minha-fila) | paleta: «Platform: My Queue» · pane Infra › Entrega e operação › «A minha fila ›» |
 | [Revisão de PR de infra](#revisao-de-pr-de-infra) | paleta: «Platform: Review an Infrastructure PR…» · a fila › «Review the PR» |
-| [Incidentes](#incidentes) | paleta: «Platform: Incidents» |
+| [Incidentes](#incidentes) | paleta: «Platform: Incidents» · pane Infra › Entrega e operação › um incidente aberto, ou «Incidentes ›» |
 
 ### A minha fila
 
-**Onde:** paleta: «Platform: My Queue»
+**Onde:** paleta: «Platform: My Queue» · pane Infra › Entrega e operação › «A minha fila ›»
 
 Lista o que está à tua espera, calculado do estado real: PRs que pedem a tua revisão (com a regra do CODEOWNERS), achados de IaC bloqueantes em `.tf` que mudaste, runbooks recorrentes em atraso, incidentes que comandas e o teu último deploy falhado. Cada item diz porque é teu e tem uma acção.
 
@@ -1914,7 +1914,7 @@ Mostra o diff de um PR e «Antes do merge»: o CI, o plano, a política e o cust
 
 ### Incidentes
 
-**Onde:** paleta: «Platform: Incidents»
+**Onde:** paleta: «Platform: Incidents» · pane Infra › Entrega e operação › um incidente aberto, ou «Incidentes ›»
 
 Incidentes locais, abertos por uma pessoa: a cronologia (evidência, verificações feitas e não feitas, notas), o estado, a confiança e a pergunta «a causa principal estava certa?».
 
@@ -2025,13 +2025,13 @@ Staging e produção mudam-se só pelo deploy guiado: oito passos (destino, iden
 
 | Acção | Onde |
 |---|---|
-| [Planear um deploy](#planear-um-deploy) | paleta: «Deploy: Guided Deploy to Staging or Production» · pane Infra › Ambientes › «Deploy…» · Environments › «Promote…» e «Redeploy» |
+| [Planear um deploy](#planear-um-deploy) | paleta: «Deploy: Guided Deploy to Staging or Production» · pane Infra › Ambientes › «Deploy…» · pane Infra › Entrega e operação › o último deploy de um ambiente · Environments › «Promote…» e «Redeploy» |
 | [Excepções com motivo](#excepcoes-com-motivo) | Deploy › Verificações › «Waive…» |
 | [Fazer o deploy](#fazer-o-deploy) | Deploy › Aprovar › «Deploy…» |
 
 ### Planear um deploy
 
-**Onde:** paleta: «Deploy: Guided Deploy to Staging or Production» · pane Infra › Ambientes › «Deploy…» · Environments › «Promote…» e «Redeploy»
+**Onde:** paleta: «Deploy: Guided Deploy to Staging or Production» · pane Infra › Ambientes › «Deploy…» · pane Infra › Entrega e operação › o último deploy de um ambiente · Environments › «Promote…» e «Redeploy»
 
 Verifica tudo antes de mudar o que quer que seja: a versão (o commit em HEAD, sem alterações por commitar), SBOM, assinatura, vulnerabilidades, segredos, drift do IaC, a política de admissão do cluster, SLO, janela de mudança, migrações e, em produção, a saúde de staging e um segundo aprovador.
 

@@ -1837,6 +1837,11 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         "printf '{\"environments\": {\"production\": {\"vaultPath\": \"apps/shop/production\"}}}\\n' > .dxtutor/deploy.json",
       ].join(" && ");
       await sh("sh", ["-c", files], { cwd: tmp });
+      /* I3: uma pasta de IaC, um runbook e um SLO (sem fonte de métricas) */
+      const put = (rel: string, body: string) => sh("sh", ["-c", 'mkdir -p "$(dirname "$1")" && cat > "$1"', "sh", rel], { cwd: tmp, stdin: body });
+      await put("infra/prod/main.tf", "terraform {}\n");
+      await put("runbooks/restart.md", "# Restart the API\n\n## 1. Check [check]\n\n```sh\nkubectl get pods\n```\n");
+      await put(".dxtutor/slo.json", '{"services":[{"name":"api","objective":99.9,"errors":"e","total":"t"}]}\n');
       const cfg = "apiVersion: v1\nkind: Config\nclusters:\n- name: dx-selftest\n  cluster:\n    server: https://127.0.0.1:9\n    insecure-skip-tls-verify: true\ncontexts:\n- name: dx-selftest\n  context:\n    cluster: dx-selftest\n    user: dx-selftest\ncurrent-context: dx-selftest\nusers:\n- name: dx-selftest\n  user:\n    token: x\n";
       await sh("sh", ["-c", 'cat > "$1"', "sh", kc], { stdin: cfg });
       W.ENVS.kube = kc;
@@ -1847,7 +1852,13 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       out.text = text().slice(0, 600);
       const p = pane()!;
       out.removed = ["k8s-scale", "k8s-down", "rt-sock", "kube-conf", "dx-deploy", "ssh-add"].filter((a) => p.querySelector(`[data-action="${a}"]`));
-      out.deployButtons = p.querySelectorAll('[data-action="infra:deploy"]').length;
+      out.deployButtons = p.querySelectorAll('.ip-env [data-action="infra:deploy"]').length;
+      /* I3: a entrega e operação — os incidentes lêem-se do Project da pasta (nenhum), nada foi instalado */
+      out.delivery = await wait(() => /No open incidents|Nenhum incidente aberto/.test(text()), 20000);
+      const secs = pane()!.querySelectorAll(".ip-sec"), dl = secs[secs.length - 1];
+      out.deliveryText = dl?.textContent?.replace(/\s+/g, " ").slice(0, 400) ?? null;
+      out.iacRow = dl?.querySelector('[data-action="infra:iac"]')?.getAttribute("data-on") ?? null;
+      out.runbookRow = dl?.querySelector('[data-action="infra:runbook"]')?.getAttribute("data-on") ?? null;
       out.nsPlaceholder = (p.querySelector('[data-action="infra:ns"][data-on="staging"]') as HTMLInputElement | null)?.placeholder ?? null;
       const kubectl = text().includes("kubectl is not on the PATH") || text().includes("O kubectl não está no PATH") ? false : true;
       out.kubectl = kubectl;
@@ -1862,6 +1873,11 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         (pane()!.querySelector('[data-action="infra:ops"][data-on="staging"]') as HTMLElement | null)?.click();
         out.ops = W.ENVS.ctx === "dx-selftest" && W.ENVS.ns === "shop" && W.ENVS.k8sOn && await wait(() => (window as unknown as { cur?: string }).cur === "ops", 5000);
       }
+      /* I3: um runbook abre o Ops; «A minha fila» abre o Platform */
+      (pane()!.querySelector('[data-action="infra:runbook"]') as HTMLElement | null)?.click();
+      out.runbookOpens = await wait(() => (window as unknown as { cur?: string }).cur === "ops", 5000);
+      (pane()!.querySelector('[data-action="infra:platform"][data-on="home"]') as HTMLElement | null)?.click();
+      out.queueOpens = await wait(() => (window as unknown as { cur?: string }).cur === "platform", 5000);
       await R.open!(original);
       await wait(() => R.root === original, 20000);
       out.restored = ENVX.ctx.staging === prevStaging.ctx && ENVX.ns.staging === prevStaging.ns;
@@ -1873,6 +1889,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (!/8080/.test(String(out.text)) || !/Vault apps\/shop\/production/.test(String(out.text))) bad.push("compose ports or vault path");
       if (kubectl && (!out.contexts || !out.envx || !String(out.remembered).includes("dx-selftest") || !out.readFail)) bad.push("environments");
       if (kubectl && !out.ops) bad.push("Ops ›");
+      if (!out.delivery || out.iacRow !== "infra/prod" || out.runbookRow !== "runbooks/restart.md") bad.push("delivery rows");
+      if (!/Restart the API/.test(String(out.deliveryText)) || !/99\.9% \/ 30d/.test(String(out.deliveryText)) || !/never deployed|nunca instalado/.test(String(out.deliveryText))) bad.push("delivery text");
+      if (!out.runbookOpens || !out.queueOpens) bad.push("delivery links");
       if (!out.restored) bad.push("the previous folder's targets did not come back");
       if (bad.length) throw new Error(bad.join("; ") + " — " + JSON.stringify(out));
       return out;

@@ -48,7 +48,7 @@ import { makeProjectPanel } from "./infra/application/project-panel";
 import { ENV_NAMES, isEnvName, remember, type EnvName, type TargetMemory } from "./infra/domain/project-panel";
 import { projectPanelHtml, runBlockHtml } from "./infra/ui/project-view";
 import { INFRA_PROJECT_MESSAGES } from "./infra/ui/project-messages";
-import { tauriInfraOverview } from "./infra/infrastructure/tauri";
+import { tauriIncidents, tauriInfraOverview } from "./infra/infrastructure/tauri";
 import { INFRA_ENGINE_MESSAGES, type InfraEngineKey } from "./infra/application/messages";
 import { INFRA_DESKTOP_ENGINE_MESSAGES, type InfraDesktopKey } from "./infra/application/desktop-messages";
 
@@ -151,7 +151,7 @@ function renderInfraPane(): void {
   }
 }
 
-/* ═══════════ o painel do projecto aberto (I2, só na app desktop) ═══════════
+/* ═══════════ o painel do projecto aberto (I2 e I3, só na app desktop) ═══════════
    Local (o RUN, as ferramentas, o dev container, os Compose, os manifestos) e Ambientes (staging e production desta
    pasta: contexto, namespace e o que o cluster diz dos workloads do projecto). Lê, nunca muda um cluster; o deploy é o
    guiado. Os alvos guardam-se por pasta (`infra-targets`) e passam ao ENVX, que o deploy e a observabilidade lêem. */
@@ -161,6 +161,7 @@ const project = makeProjectPanel({
   overview: tauriInfraOverview(),
   contexts: () => { const d = desktopPorts.infra; return d?.contexts ? () => d.contexts!() : null; },
   cluster: () => desktopPorts.infra?.cluster ?? null,
+  incidents: tauriIncidents(),
   memory: { get: () => lsGet<TargetMemory>(TARGETS_KEY, {}) ?? {}, set: (v) => lsSet(TARGETS_KEY, v) },
   publish: (t, st) => {
     hydrateEnvx();
@@ -173,14 +174,20 @@ const runInfo = () => {
   const r = services.runner;
   return { run: r?.summary() ?? null, runAvailable: !!r?.available() };
 };
+/* os deploys recentes (I3) vêm do deploy guiado, que avalia depois: liga-se a ele no primeiro desenho */
+let deploysHooked = false;
 function renderProjectPane(): void {
   const el = $("#pane-infra");
   if (!el) return;
   hydrateEnvs();
   void project.ensure();
+  if (!deploysHooked && services.deploy) { deploysHooked = true; services.deploy.subscribe(() => { if (PANE === "infra") RP.infra(); }); }
   const d = devc();
   el.innerHTML = hd("Infra", `<button title="${esc(txp("refresh"))}" data-action="infra:refresh">⟳</button>`)
-    + projectPanelHtml(txp, project.state(), { ...runInfo(), devc: d ? { name: d.name, image: d.image } : null, engine: { name: ENVS.rt, on: ENVS.rtOn } });
+    + projectPanelHtml(txp, project.state(), {
+      ...runInfo(), devc: d ? { name: d.name, image: d.image } : null, engine: { name: ENVS.rt, on: ENVS.rtOn },
+      deploys: services.deploy?.recent() ?? [], now: Date.now(),
+    });
 }
 /** o bloco do RUN muda sozinho (o RUN avisa no máximo 3 vezes por segundo): só ele se redesenha */
 function infraRunChanged(): void {
@@ -209,6 +216,12 @@ registerActions({
     ENVS.ctx = tg.ctx; ENVS.ns = tg.ns; ENVS.k8sOn = true; setK8s(null); saveEnv();
     services.ops?.open();
   } },
+  /* Entrega e operação (I3): cada linha leva ao Ops (IaC, runbooks, fontes de dados) ou ao Platform (fila, incidentes) */
+  "infra:ops-open": { click: () => services.ops?.open() },
+  "infra:iac": { click: (c) => services.ops?.iac(c.on) },
+  "infra:runbook": { click: (c) => services.ops?.runbook(c.on) },
+  "infra:platform": { click: (c) => services.ops?.platform(c.on === "incidents" ? "incidents" : "home") },
+  "infra:incident": { click: (c) => { const id = Number(c.on); if (Number.isInteger(id) && id > 0) services.ops?.incident(id); } },
 });
 /* a pasta aberta mudou: os alvos dela (a primeira vez, os que a app tinha para todas passam a ser desta) e lê tudo */
 document.addEventListener("dx:workspace", () => {

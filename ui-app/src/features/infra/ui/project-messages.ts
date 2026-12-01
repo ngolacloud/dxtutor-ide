@@ -1,4 +1,4 @@
-/* Textos NOVOS do painel Infra do projecto aberto (I2): Local e Ambientes. Dados puros (o painel usa-os por `translator`). */
+/* Textos NOVOS do painel Infra do projecto aberto (I2, I3): Local, Ambientes e Entrega e operação. Dados puros (o painel usa-os por `translator`). */
 import type { Messages } from "../../../app/i18n";
 
 export const INFRA_PROJECT_MESSAGES = {
@@ -32,6 +32,20 @@ export const INFRA_PROJECT_MESSAGES = {
     readOnly: "Read only: the panel never changes a cluster. Deploys go through the guided deploy.",
     problems: "Not read: {list}",
     staging: "Staging", production: "Production",
+    delivery: "Delivery and operation",
+    deploys: "Deploys", neverDeployed: "never deployed", deployOk: "{version} · {ago} · {actor}", deployFailed: "{version} failed at {step} · {ago}",
+    deployOpen: "Open the guided deploy to {env} (the recent deploys are there)",
+    agoS: "{n} s ago", agoMin: "{n} min ago", agoH: "{n} h ago", agoD: "{n} d ago",
+    iacDirs: "IaC", noIac: "No Terraform/OpenTofu folders.", iacOpen: "Open {dir} in Ops (pipeline, plan, drift, state)",
+    runbooks: "Runbooks", noRunbooks: "No runbooks/*.md: the steps of an operation, written as code, run from Ops.",
+    steps: "{n} steps", runbookOpen: "Open the runbook in Ops",
+    slos: "SLOs", noSlo: "No .dxtutor/slo.json: without SLOs there is no error budget for the deploy or a review.",
+    slo: "{objective}% / {period}", metrics: "Metrics: {url}", noMetrics: "No metrics source (.dxtutor/metrics.json).",
+    metricsOpen: "The data sources in Ops",
+    incidents: "Open incidents", incidentsNone: "No open incidents.", incidentsReading: "Reading the incidents…",
+    incidentsFail: "Could not read the incidents: {error}", incidentOpen: "Open {key} in Platform",
+    allIncidents: "Incidents ›", queue: "My queue ›", queueTitle: "Platform: what is yours to do (reviews, IaC findings, runbooks, incidents)",
+    opsOpen: "Ops ›", opsOpenTitle: "The Ops tab: IaC, runbooks, data sources",
   },
   ptAO: {
     refresh: "Ler outra vez o projecto e os ambientes",
@@ -63,6 +77,20 @@ export const INFRA_PROJECT_MESSAGES = {
     readOnly: "Só leitura: o painel nunca muda um cluster. Os deploys passam pelo deploy guiado.",
     problems: "Não lidos: {list}",
     staging: "Staging", production: "Produção",
+    delivery: "Entrega e operação",
+    deploys: "Deploys", neverDeployed: "nunca instalado", deployOk: "{version} · {ago} · {actor}", deployFailed: "{version} falhou em {step} · {ago}",
+    deployOpen: "Abrir o deploy guiado para {env} (os deploys recentes estão lá)",
+    agoS: "há {n} s", agoMin: "há {n} min", agoH: "há {n} h", agoD: "há {n} d",
+    iacDirs: "IaC", noIac: "Nenhuma pasta de Terraform/OpenTofu.", iacOpen: "Abrir {dir} no Ops (pipeline, plano, drift, estado)",
+    runbooks: "Runbooks", noRunbooks: "Nenhum runbooks/*.md: os passos de uma operação, escritos como código, correm no Ops.",
+    steps: "{n} passos", runbookOpen: "Abrir o runbook no Ops",
+    slos: "SLOs", noSlo: "Nenhum .dxtutor/slo.json: sem SLOs não há orçamento de erros para o deploy nem para uma revisão.",
+    slo: "{objective}% / {period}", metrics: "Métricas: {url}", noMetrics: "Nenhuma fonte de métricas (.dxtutor/metrics.json).",
+    metricsOpen: "As fontes de dados no Ops",
+    incidents: "Incidentes abertos", incidentsNone: "Nenhum incidente aberto.", incidentsReading: "A ler os incidentes…",
+    incidentsFail: "Não consegui ler os incidentes: {error}", incidentOpen: "Abrir {key} no Platform",
+    allIncidents: "Incidentes ›", queue: "A minha fila ›", queueTitle: "Platform: o que é teu para fazer (revisões, achados de IaC, runbooks, incidentes)",
+    opsOpen: "Ops ›", opsOpenTitle: "O separador Ops: IaC, runbooks, fontes de dados",
   },
 } satisfies Messages<string>;
 

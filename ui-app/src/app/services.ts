@@ -86,9 +86,16 @@ export interface Services {
   /** propostas de ficheiro inteiro revistas no editor, bloco a bloco (features/codev/index.ts): o painel Explain / Code review */
   proposals: Pick<typeof CodevIndex, "proposeInEditor">;
   /** r23 F4c2: o deploy guiado (features/deploy, que avalia depois da infra): o «Promote»/«Redeploy» abrem-no */
-  deploy: { open: (env: string) => void; recent: () => DeployRecord[] };
-  /** o separador Ops (features/ops, que avalia depois da infra): o «Ops ›» de um ambiente no painel Infra (I2) */
-  ops: { open: () => void };
+  deploy: { open: (env: string) => void; recent: () => DeployRecord[]; subscribe: (f: () => void) => () => void };
+  /** o separador Ops e a actividade Platform (features/ops, que avalia depois da infra): o «Ops ›» de um ambiente no
+   *  painel Infra (I2) e, na «Entrega e operação» (I3), um runbook, uma pasta de IaC, a fila e um incidente */
+  ops: {
+    open: () => void;
+    runbook: (path: string) => void;
+    iac: (dir: string) => void;
+    platform: (tab: "home" | "incidents") => void;
+    incident: (id: number) => void;
+  };
   /** LSP P5: o Shift+Alt+F do editor é do formatador do servidor de linguagem (features/lsp, só desktop com pasta), que
    *  cai no «Format Document» do dxtutor quando não há servidor; os atalhos globais, que avaliam antes, perguntam-lhe */
   lspFormat: { handles: () => boolean };

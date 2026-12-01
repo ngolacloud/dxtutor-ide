@@ -6,7 +6,7 @@
 
 import type { EnvState } from "../domain/types";
 import { hasTool, type InfraOverview } from "../domain/overview";
-import { ENV_NAMES, remember, suggestNamespace, targetsOf, type EnvName, type Target, type TargetMemory, type Targets } from "../domain/project-panel";
+import { ENV_NAMES, remember, suggestNamespace, targetsOf, type EnvName, type IncidentInfo, type Target, type TargetMemory, type Targets } from "../domain/project-panel";
 import type { EnvTarget } from "./ports";
 
 export interface KubeContexts { list: string[]; current: string | null }
@@ -18,6 +18,8 @@ export interface ProjectPanelPorts {
   /** o estado de um ambiente no cluster (`kubectl get`, só leitura); null = não há como */
   cluster: () => { read(t: EnvTarget): Promise<EnvState | null> } | null;
   memory: { get(): TargetMemory; set(v: TargetMemory): void };
+  /** os incidentes locais do projecto (`incident_list`, só leitura; I3) */
+  incidents: { list(root: string): Promise<IncidentInfo[]> };
   /** passa os alvos e o estado lido ao estado dos ambientes (ENVX), que o deploy e a observabilidade lêem */
   publish(t: Targets, st: Partial<Record<EnvName, EnvState | null>>): void;
 }
@@ -33,6 +35,8 @@ export interface ProjectPanelState {
   targets: Targets;
   suggestedNs: string;
   envs: Record<EnvName, EnvRead>;
+  /** os incidentes (null = ainda não lidos) */
+  incidents: { list: IncidentInfo[]; error: string } | null;
 }
 
 const blankRead = (): EnvRead => ({ loading: false, done: false, st: null, error: "" });
@@ -40,7 +44,7 @@ const blankTargets = (): Targets => ({ staging: { ctx: "", ns: "" }, production:
 const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 export function makeProjectPanel(p: ProjectPanelPorts) {
-  let s: ProjectPanelState = { root: null, loading: false, overview: null, error: "", contexts: null, targets: blankTargets(), suggestedNs: "", envs: { staging: blankRead(), production: blankRead() } };
+  let s: ProjectPanelState = { root: null, loading: false, overview: null, error: "", contexts: null, targets: blankTargets(), suggestedNs: "", envs: { staging: blankRead(), production: blankRead() }, incidents: null };
   let gen = 0, requested = false;
   const subs = new Set<() => void>();
   const emit = (): void => { for (const f of subs) f(); };
@@ -74,6 +78,14 @@ export function makeProjectPanel(p: ProjectPanelPorts) {
     if (g === gen) emit();
   }
 
+  async function readIncidents(g: number, root: string): Promise<void> {
+    let r: { list: IncidentInfo[]; error: string };
+    try { r = { list: await p.incidents.list(root), error: "" }; } catch (e) { r = { list: [], error: msg(e) }; }
+    if (g !== gen) return;
+    s.incidents = r;
+    emit();
+  }
+
   async function load(g: number, root: string): Promise<void> {
     s.loading = true; s.error = "";
     emit();
@@ -82,7 +94,7 @@ export function makeProjectPanel(p: ProjectPanelPorts) {
     if (g !== gen) return;
     s.loading = false; s.overview = o; s.error = err; s.suggestedNs = suggestNamespace(o, root);
     emit();
-    await Promise.all([readContexts(g), ...ENV_NAMES.map((e) => readEnv(e, g))]);
+    await Promise.all([readContexts(g), readIncidents(g, root), ...ENV_NAMES.map((e) => readEnv(e, g))]);
   }
 
   return {
@@ -91,7 +103,7 @@ export function makeProjectPanel(p: ProjectPanelPorts) {
     /** a pasta aberta mudou (null = nenhuma): os alvos dela passam já ao ENVX; o resto lê-se quando o painel se mostra */
     open(root: string | null): void {
       ++gen; requested = false;
-      s = { root, loading: false, overview: null, error: "", contexts: null, targets: root ? targetsOf(p.memory.get(), root) : blankTargets(), suggestedNs: "", envs: { staging: blankRead(), production: blankRead() } };
+      s = { root, loading: false, overview: null, error: "", contexts: null, targets: root ? targetsOf(p.memory.get(), root) : blankTargets(), suggestedNs: "", envs: { staging: blankRead(), production: blankRead() }, incidents: null };
       publish();
       emit();
     },

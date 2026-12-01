@@ -1,8 +1,9 @@
-// Infra I2: o painel do projecto aberto — os alvos por pasta, o namespace sugerido, os workloads de cada ambiente, o
-// caso de uso (só lê; uma resposta de outra pasta nunca pinta a de agora) e a vista (sem −/+, «Delete», socket nem Studio).
+// Infra I2 e I3: o painel do projecto aberto — os alvos por pasta, o namespace sugerido, os workloads de cada ambiente, o
+// caso de uso (só lê; uma resposta de outra pasta nunca pinta a de agora) e a vista (sem −/+, «Delete», socket nem Studio);
+// a «Entrega e operação» (I3): o último deploy de cada ambiente, IaC, runbooks, SLO, incidentes abertos, a fila.
 import { describe, expect, it, vi } from "vitest";
 import { parseOverview, type InfraOverview } from "../src/features/infra/domain/overview";
-import { dnsLabel, healthOf, remember, suggestNamespace, targetsOf, workloadRows, type TargetMemory } from "../src/features/infra/domain/project-panel";
+import { ago, delivery, dnsLabel, healthOf, remember, suggestNamespace, targetsOf, workloadRows, type DeployInfo, type IncidentInfo, type TargetMemory } from "../src/features/infra/domain/project-panel";
 import { makeProjectPanel, type ProjectPanelPorts } from "../src/features/infra/application/project-panel";
 import { projectPanelHtml, runBlockHtml } from "../src/features/infra/ui/project-view";
 import { INFRA_PROJECT_MESSAGES, type InfraProjectKey } from "../src/features/infra/ui/project-messages";
@@ -65,6 +66,20 @@ describe("domínio", () => {
     expect(healthOf(tg, done(live([{ ready: 0 }])))).toBe("partial");
     expect(healthOf(tg, done(live([{ status: "crash", err: "CrashLoopBackOff" }])))).toBe("bad");
   });
+
+  it("a entrega: o último deploy de cada ambiente; os incidentes por resolver, SEV-1 primeiro e os mais recentes antes", () => {
+    const dep = (env: string, at: number, ok = true): DeployInfo => ({ env, version: `v${at}`, ok, at, actor: "ana", failedStep: ok ? null : "rollout" });
+    const inc = (id: number, severity: string, status = "investigating"): IncidentInfo => ({ id, key: `INC-${id}`, title: `t${id}`, severity, status });
+    const d = delivery([dep("staging", 1), dep("staging", 3, false), dep("staging", 2), dep("local", 9)], [inc(1, "SEV-3"), inc(2, "SEV-1", "resolved"), inc(3, "SEV-1", "mitigated"), inc(4, "SEV-3"), inc(5, "SEV-2")]);
+    expect(d.lastDeploy.staging).toMatchObject({ version: "v3", ok: false });
+    expect(d.lastDeploy.production).toBeNull();
+    expect(d.openIncidents.map((i) => i.key)).toEqual(["INC-3", "INC-5", "INC-4", "INC-1"]);
+    expect(delivery([], null).openIncidents).toEqual([]);
+    expect(ago(0, 59_000)).toEqual({ n: 59, unit: "s" });
+    expect(ago(0, 5 * 60_000)).toEqual({ n: 5, unit: "min" });
+    expect(ago(0, 3 * 3_600_000)).toEqual({ n: 3, unit: "h" });
+    expect(ago(1000, 0)).toEqual({ n: 0, unit: "s" });
+  });
 });
 
 function ports(o: Partial<ProjectPanelPorts> & { mem?: TargetMemory } = {}) {
@@ -76,6 +91,7 @@ function ports(o: Partial<ProjectPanelPorts> & { mem?: TargetMemory } = {}) {
     overview: { read: async () => overview() },
     contexts: () => contexts,
     cluster: () => ({ read }),
+    incidents: { list: async () => [] },
     memory: { get: () => mem, set: (v) => { mem = v; } },
     publish: (tg, st) => { published.push({ tg: JSON.parse(JSON.stringify(tg)), st }); },
     ...o,
@@ -103,6 +119,21 @@ describe("caso de uso", () => {
     expect(s.envs.production.st?.deps[0].n).toBe("api");
     expect(s.envs.staging.done).toBe(false);
     expect(f.published.at(-1)).toMatchObject({ tg: { production: { ctx: "prod", ns: "shop" }, staging: { ctx: "", ns: "" } } });
+  });
+
+  it("mostrar o painel lê também os incidentes da pasta; uma falha fica como erro deles e o resto continua", async () => {
+    const list = vi.fn(async (_r: string) => [{ id: 1, key: "INC-1", title: "api down", severity: "SEV-1", status: "investigating" }]);
+    const f = ports({ incidents: { list } });
+    const panel = makeProjectPanel(f.p);
+    panel.open("/w/shop");
+    expect(panel.state().incidents).toBeNull();
+    await panel.ensure();
+    expect(list).toHaveBeenCalledWith("/w/shop");
+    expect(panel.state().incidents).toEqual({ list: [expect.objectContaining({ key: "INC-1" })], error: "" });
+    const g = makeProjectPanel(ports({ incidents: { list: async () => { throw new Error("no project db"); } } }).p);
+    g.open("/w/shop"); await g.ensure();
+    expect(g.state().incidents).toEqual({ list: [], error: "no project db" });
+    expect(g.state().overview?.compose).toHaveLength(1);
   });
 
   it("sem kubectl no PATH não pergunta os contextos", async () => {
@@ -162,12 +193,12 @@ describe("caso de uso", () => {
 });
 
 describe("vista", () => {
-  const extras = { run: null, runAvailable: true, devc: null, engine: { name: "docker", on: false } };
-  const html = (over: Partial<ProjectPanelPorts> = {}) => async () => {
+  const extras = { run: null, runAvailable: true, devc: null, engine: { name: "docker", on: false }, deploys: [] as DeployInfo[], now: 10 * 60_000 };
+  const html = (over: Partial<ProjectPanelPorts> = {}, x = extras) => async () => {
     const panel = makeProjectPanel(ports({ mem: { "/w/shop": { production: { ctx: "prod", ns: "shop" } } }, ...over }).p);
     panel.open("/w/shop"); await panel.ensure();
     const div = document.createElement("div");
-    div.innerHTML = projectPanelHtml(t, panel.state(), extras);
+    div.innerHTML = projectPanelHtml(t, panel.state(), x);
     return div;
   };
 
@@ -177,7 +208,7 @@ describe("vista", () => {
     expect(actions).toEqual(expect.arrayContaining(["infra:run", "infra:engine", "dc-attach", "infra:open", "infra:ctx", "infra:ns", "infra:deploy", "infra:observe", "infra:envs", "infra:ops"]));
     expect(d.querySelector('[data-action="infra:ops"]')?.getAttribute("data-on")).toBe("production"); // só o ambiente com alvo
     for (const gone of ["k8s-scale", "k8s-down", "rt-sock", "rt-connect", "kube-conf", "k8s-connect", "dx-run", "dx-deploy", "ssh-add", "ssh-open"]) expect(actions).not.toContain(gone);
-    expect(d.querySelectorAll('[data-action="infra:deploy"]').length).toBe(2);
+    expect(d.querySelectorAll('.ip-env [data-action="infra:deploy"]').length).toBe(2);
     expect(d.textContent).toMatch(/compose\.yaml.*2 services · ports 8080/);
     expect(d.textContent).toMatch(/deploy\/k8s.*kubernetes.*deploy.*3 resources/);
     expect(d.textContent).toMatch(/Not on the PATH: helm/);
@@ -202,6 +233,45 @@ describe("vista", () => {
     expect(bad.textContent).toMatch(/Could not read the project: unreadable/);
   });
 
+  it("Entrega e operação: cada linha leva ao Deploy, ao Ops ou ao Platform; o que falta diz-se", async () => {
+    const d = await html({
+      overview: { read: async () => overview({
+        iac: ["infra/prod"],
+        runbooks: [{ path: "runbooks/restart.md", title: "Restart the API", steps: 3, schedule: "weekly" }],
+        slos: [{ name: "api", objective: 99.9, period: "30d" }], metrics: "https://prom.example",
+      }) },
+      incidents: { list: async () => [
+        { id: 7, key: "INC-7", title: "slow checkout", severity: "SEV-2", status: "mitigated" },
+        { id: 8, key: "INC-8", title: "api down", severity: "SEV-1", status: "investigating" },
+        { id: 2, key: "INC-2", title: "old", severity: "SEV-1", status: "resolved" },
+      ] },
+    }, { ...extras, deploys: [
+      { env: "production", version: "abcdef1234567", ok: false, at: 7 * 60_000, actor: "ana", failedStep: "rollout" },
+      { env: "staging", version: "1234567890ab", ok: true, at: 0, actor: "rui", failedStep: null },
+    ] })();
+    const sec = [...d.querySelectorAll(".ip-sec")].at(-1)!;
+    expect(sec.querySelector(".ip-h")?.textContent).toBe("Delivery and operation");
+    expect(sec.textContent).toMatch(/Staging.*1234567890 · 10 min ago · rui/);
+    expect(sec.textContent).toMatch(/Production.*abcdef1234 failed at rollout · 3 min ago/);
+    expect([...sec.querySelectorAll('[data-action="infra:deploy"]')].map((e) => e.getAttribute("data-on"))).toEqual(["staging", "production"]);
+    expect(sec.querySelector('[data-action="infra:iac"]')?.getAttribute("data-on")).toBe("infra/prod");
+    expect(sec.querySelector('[data-action="infra:runbook"]')?.getAttribute("data-on")).toBe("runbooks/restart.md");
+    expect(sec.textContent).toMatch(/Restart the API.*weekly.*3 steps/);
+    expect(sec.textContent).toMatch(/api.*99\.9% \/ 30d/);
+    expect(sec.textContent).toMatch(/Metrics: https:\/\/prom\.example/);
+    // os abertos, o SEV-1 primeiro; o resolvido não aparece
+    expect([...sec.querySelectorAll('[data-action="infra:incident"]')].map((e) => e.getAttribute("data-on"))).toEqual(["8", "7"]);
+    expect([...sec.querySelectorAll('[data-action="infra:platform"]')].map((e) => e.getAttribute("data-on"))).toEqual(["home", "incidents"]);
+    expect(sec.querySelector('[data-action="infra:ops-open"]')).not.toBeNull();
+
+    const bare = await html()();
+    const s2 = [...bare.querySelectorAll(".ip-sec")].at(-1)!;
+    expect(s2.textContent).toMatch(/Staging.*never deployed/);
+    for (const m of [/No Terraform\/OpenTofu folders/, /No runbooks\/\*\.md/, /No \.dxtutor\/slo\.json/, /No metrics source/, /No open incidents/]) expect(s2.textContent).toMatch(m);
+    const broken = await html({ incidents: { list: async () => { throw new Error("locked"); } } })();
+    expect(broken.textContent).toMatch(/Could not read the incidents: locked/);
+  });
+
   it("o bloco do RUN: por correr, a correr (Stop) e saído mal (com os erros, que abrem o Run log)", () => {
     expect(runBlockHtml(t, { run: null, runAvailable: false })).toMatch(/Nothing to run was detected/);
     expect(runBlockHtml(t, { run: null, runAvailable: true })).toMatch(/data-action="infra:run"/);
@@ -220,6 +290,7 @@ describe("na cadeia real (app desktop com IPC falso)", () => {
     w.__TAURI__ = { core: { invoke: async (cmd: string) => {
       calls.push(cmd);
       if (cmd === "infra_overview") return JSON.parse(JSON.stringify({ ...overview(), deployManifests: "deploy/k8s" }));
+      if (cmd === "incident_list") return [{ id: 4, key: "INC-4", title: "api down", severity: "SEV-1", status: "investigating", commander: "ana", openedAt: 1 }];
       return null;
     } } };
     try {
@@ -239,6 +310,18 @@ describe("na cadeia real (app desktop com IPC falso)", () => {
       expect(owned.length).toBeGreaterThan(5);
       for (const a of owned) expect(hasAction(a), a).toBe(true);
       expect(pane.querySelector('[data-action="ssh-add"], [data-action="k8s-scale"], [data-action="rt-sock"]')).toBeNull();
+      /* I3: um incidente aberto leva ao Platform; uma pasta de runbook ao Ops */
+      const { services } = await import("../src/app/services");
+      const prev = services.ops;
+      const ops = { open: vi.fn(), runbook: vi.fn(), iac: vi.fn(), platform: vi.fn(), incident: vi.fn() };
+      services.ops = ops;
+      try {
+        await vi.waitFor(() => { INF.renderInfraPane(); expect(document.querySelector('#pane-infra [data-action="infra:incident"]')).not.toBeNull(); });
+        (document.querySelector('#pane-infra [data-action="infra:incident"]') as HTMLElement).click();
+        expect(ops.incident).toHaveBeenCalledWith(4);
+        (document.querySelector('#pane-infra [data-action="infra:platform"][data-on="home"]') as HTMLElement).click();
+        expect(ops.platform).toHaveBeenCalledWith("home");
+      } finally { services.ops = prev; }
     } finally { delete w.__TAURI__; delete w.DXR; }
   });
 });

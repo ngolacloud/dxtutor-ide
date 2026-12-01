@@ -1,10 +1,11 @@
-/* ═════════ feature `infra` — vista: o painel do projecto aberto (I2) ═════════
+/* ═════════ feature `infra` — vista: o painel do projecto aberto (I2, I3) ═════════
    Local (o RUN, as ferramentas no PATH, o dev container, os Compose e os manifestos) e Ambientes (staging e production:
-   o contexto e o namespace desta pasta, os workloads que o projecto declara com o que o cluster diz deles, «Deploy…»).
+   o contexto e o namespace desta pasta, os workloads que o projecto declara com o que o cluster diz deles, «Deploy…») e
+   Entrega e operação (I3: deploys, IaC, runbooks, SLO, incidentes, a fila).
    Só desenha: as acções são `infra:*` no despachante partilhado. */
 
 import type { ProjectPanelState } from "../application/project-panel";
-import { ENV_NAMES, declared, healthOf, workloadRows, type EnvName, type Health } from "../domain/project-panel";
+import { ENV_NAMES, ago, declared, delivery, healthOf, workloadRows, type DeployInfo, type EnvName, type Health } from "../domain/project-panel";
 import type { InfraProjectKey } from "./project-messages";
 
 type T = (k: InfraProjectKey, p?: Record<string, string | number>) => string;
@@ -19,6 +20,9 @@ export interface LocalExtras {
   devc: { name: string; image: string } | null;
   /** o motor de contentores do terminal e se está ligado */
   engine: { name: string; on: boolean };
+  /** os deploys registados deste projecto (os do deploy guiado; I3) */
+  deploys: DeployInfo[];
+  now: number;
 }
 
 /** As ferramentas pela ordem em que interessam a quem trabalha neste painel. */
@@ -110,10 +114,55 @@ function envsHtml(t: T, s: ProjectPanelState): string {
     + `<div class="ip-sub">${esc(t("readOnly"))}</div></div>`;
 }
 
+const AGO_KEY = { s: "agoS", min: "agoMin", h: "agoH", d: "agoD" } as const;
+
+/** Entrega e operação (I3): o último deploy de cada ambiente, as pastas de IaC, os runbooks, os SLO e a fonte de métricas,
+ *  os incidentes abertos e a fila — cada linha leva ao Deploy, ao Ops ou ao Platform. */
+function deliveryHtml(t: T, s: ProjectPanelState, x: LocalExtras): string {
+  const o = s.overview!, d = delivery(x.deploys, s.incidents?.list ?? null);
+  const when = (at: number): string => { const a = ago(at, x.now); return t(AGO_KEY[a.unit], { n: a.n }); };
+
+  const deploys = ENV_NAMES.map((e) => {
+    const r = d.lastDeploy[e], label = t(e);
+    const info = !r ? t("neverDeployed")
+      : r.ok ? t("deployOk", { version: r.version.slice(0, 10), ago: when(r.at), actor: r.actor })
+      : t("deployFailed", { version: r.version.slice(0, 10), step: r.failedStep ?? "?", ago: when(r.at) });
+    return `<div class="scm-row" data-action="infra:deploy" data-on="${e}" title="${esc(t("deployOpen", { env: label }))}">${dot(!r ? "off" : r.ok ? "ok" : "bad")}<span class="nm">${esc(label)}</span><span class="pth notr">${esc(info)}</span></div>`;
+  }).join("");
+
+  const iac = o.iac.length
+    ? o.iac.map((dir) => `<div class="scm-row" data-action="infra:iac" data-on="${esc(dir)}" title="${esc(t("iacOpen", { dir }))}"><span class="nm notr">${esc(dir)}</span></div>`).join("")
+    : empty(t("noIac"));
+
+  const runbooks = o.runbooks.length
+    ? o.runbooks.map((r) => `<div class="scm-row" data-action="infra:runbook" data-on="${esc(r.path)}" title="${esc(t("runbookOpen"))} · ${esc(r.path)}"><span class="nm notr">${esc(r.title)}</span>${r.schedule ? `<span class="tag notr">${esc(r.schedule)}</span>` : ""}<span class="pth">${esc(t("steps", { n: r.steps }))}</span></div>`).join("")
+    : empty(t("noRunbooks"));
+
+  const slos = (o.slos.length
+    ? o.slos.map((v) => `<div class="scm-row" style="cursor:default"><span class="nm notr">${esc(v.name)}</span><span class="pth notr">${esc(t("slo", { objective: v.objective, period: v.period }))}</span></div>`).join("")
+    : empty(t("noSlo")))
+    + `<div class="ip-sub notr"><a data-action="infra:ops-open" title="${esc(t("metricsOpen"))}">${esc(o.metrics ? t("metrics", { url: o.metrics }) : t("noMetrics"))}</a></div>`;
+
+  const inc = s.incidents;
+  const incidents = !inc ? empty(t("incidentsReading"))
+    : inc.error ? `<div class="sec-empty ip-err notr">${esc(t("incidentsFail", { error: inc.error }))}</div>`
+    : d.openIncidents.length
+      ? d.openIncidents.map((i) => `<div class="scm-row" data-action="infra:incident" data-on="${i.id}" title="${esc(t("incidentOpen", { key: i.key }))}">${dot(/1$/.test(i.severity) ? "bad" : "partial")}<span class="nm notr">${esc(i.key)} ${esc(i.title)}</span><span class="tag notr">${esc(i.severity)}</span><span class="pth notr">${esc(i.status)}</span></div>`).join("")
+      : empty(t("incidentsNone"));
+
+  return `<div class="ip-sec"><div class="ip-h">${esc(t("delivery"))}</div>`
+    + grp(t("deploys")) + deploys
+    + grp(t("iacDirs"), o.iac.length) + iac
+    + grp(t("runbooks"), o.runbooks.length) + runbooks
+    + grp(t("slos"), o.slos.length) + slos
+    + grp(t("incidents"), inc && !inc.error ? d.openIncidents.length : undefined) + incidents
+    + `<div class="ip-acts"><button class="btn ghost" data-action="infra:platform" data-on="home" title="${esc(t("queueTitle"))}">${esc(t("queue"))}</button><button class="btn ghost" data-action="infra:platform" data-on="incidents">${esc(t("allIncidents"))}</button><button class="btn ghost" data-action="infra:ops-open" title="${esc(t("opsOpenTitle"))}">${esc(t("opsOpen"))}</button></div></div>`;
+}
+
 /** O corpo do painel (por baixo do cabeçalho). */
 export function projectPanelHtml(t: T, s: ProjectPanelState, x: LocalExtras): string {
   if (!s.root) return `<div class="sections">${empty(t("noFolder"))}</div>`;
   if (!s.overview) return `<div class="sections">${s.loading ? empty(t("loading")) : `<div class="sec-empty ip-err notr">${esc(t("unreadable", { error: s.error || "?" }))}</div>`}</div>`;
   const problems = s.overview.problems.length ? `<div class="ip-sub notr" title="${esc(s.overview.problems.join("\n"))}">${esc(t("problems", { list: s.overview.problems.slice(0, 3).join(", ") + (s.overview.problems.length > 3 ? "…" : "") }))}</div>` : "";
-  return `<div class="sections ip">${localHtml(t, s, x)}${envsHtml(t, s)}${problems}</div>`;
+  return `<div class="sections ip">${localHtml(t, s, x)}${envsHtml(t, s)}${deliveryHtml(t, s, x)}${problems}</div>`;
 }

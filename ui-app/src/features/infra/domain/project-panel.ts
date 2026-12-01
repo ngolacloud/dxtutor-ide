@@ -1,4 +1,4 @@
-/* ═════════ feature `infra` — domínio: o painel do projecto aberto (I2) ═════════
+/* ═════════ feature `infra` — domínio: o painel do projecto aberto (I2, I3) ═════════
    Local e Ambientes. Cada pasta lembra o contexto e o namespace de staging e de production (antes eram um só para a
    app: abrir outro projecto apontava para o cluster do anterior); o namespace sugere-se dos manifestos; cada ambiente
    mostra os workloads que o projecto declara, com o que o cluster diz deles. PURO. */
@@ -81,4 +81,38 @@ export function healthOf(t: Target, read: { st: EnvState | null; error: string; 
   if (!deps.length) return "empty";
   if (deps.some((d) => d.status === "crash")) return "bad";
   return deps.every((d) => d.ready >= d.rep) ? "ok" : "partial";
+}
+
+/* ───── Entrega e operação (I3) ───── */
+
+/** Um incidente local, como o painel o mostra (a lista do Platform). */
+export interface IncidentInfo { id: number; key: string; title: string; severity: string; status: string }
+/** Um deploy registado, nos campos que o painel mostra (o registo do deploy guiado). */
+export interface DeployInfo { env: string; version: string; ok: boolean; at: number; actor: string; failedStep: string | null }
+
+export interface Delivery {
+  /** o último deploy de cada ambiente (null = nenhum registado) */
+  lastDeploy: Record<EnvName, DeployInfo | null>;
+  /** os incidentes ainda abertos (por resolver), os mais graves e mais recentes primeiro */
+  openIncidents: IncidentInfo[];
+}
+
+/** SEV-1 (o mais grave) a SEV-4, como o Platform os grava */
+const sevRank = (s: string): number => { const m = /^sev-?([1-4])$/i.exec(s.trim()); return m ? +m[1] : 9; };
+
+/** O que a «Entrega e operação» mostra: o último deploy de cada ambiente e os incidentes por resolver. */
+export function delivery(deploys: DeployInfo[], incidents: IncidentInfo[] | null): Delivery {
+  const last = (env: EnvName): DeployInfo | null => deploys.filter((d) => d.env === env).sort((a, b) => b.at - a.at)[0] ?? null;
+  const open = (incidents ?? []).filter((i) => i.status !== "resolved")
+    .sort((a, b) => sevRank(a.severity) - sevRank(b.severity) || b.id - a.id);
+  return { lastDeploy: { staging: last("staging"), production: last("production") }, openIncidents: open };
+}
+
+/** «há 5 min», «há 3 h», «há 2 d» — a idade de um momento, para uma linha curta. */
+export function ago(at: number, now: number): { n: number; unit: "s" | "min" | "h" | "d" } {
+  const s = Math.max(0, Math.round((now - at) / 1000));
+  if (s < 60) return { n: s, unit: "s" };
+  if (s < 3600) return { n: Math.floor(s / 60), unit: "min" };
+  if (s < 86400) return { n: Math.floor(s / 3600), unit: "h" };
+  return { n: Math.floor(s / 86400), unit: "d" };
 }

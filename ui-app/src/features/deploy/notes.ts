@@ -11,7 +11,7 @@ export const DEPLOY_NOTES: FeatureNotes = {
   actions: [
     {
       title: "Planear um deploy",
-      where: ["paleta: «Deploy: Guided Deploy to Staging or Production»", "pane Infra › Ambientes › «Deploy…»", "Environments › «Promote…» e «Redeploy»"],
+      where: ["paleta: «Deploy: Guided Deploy to Staging or Production»", "pane Infra › Ambientes › «Deploy…»", "pane Infra › Entrega e operação › o último deploy de um ambiente", "Environments › «Promote…» e «Redeploy»"],
       what: "Verifica tudo antes de mudar o que quer que seja: a versão (o commit em HEAD, sem alterações por commitar), SBOM, assinatura, vulnerabilidades, segredos, drift do IaC, a política de admissão do cluster, SLO, janela de mudança, migrações e, em produção, a saúde de staging e um segundo aprovador.",
       howTo: [
         "Escolhe o cluster de cada ambiente em Environments.",

@@ -1022,6 +1022,16 @@ Fases: I1 o comando e o modelo · I2 Local e Ambientes · I3 Entrega e operaçã
   projecto, os contextos e os ambientes na primeira vez que se mostra (`ensure`), no «⟳» e ao mudar um alvo — abrir
   uma pasta sem abrir o Infra não toca em nenhum cluster. Testes: `tests/infra.project.test.ts`, `tests/remote.r6c.test.ts`
   e o passo `infraProject` do auto-teste (kubeconfig temporário com um contexto falso, nunca os clusters do utilizador).
+- **I3 — Entrega e operação** (só desktop, a mesma composição): o último deploy de cada ambiente (o registo do deploy
+  guiado, `services.deploy.recent()`; o painel ouve o `services.deploy.subscribe`, ligado no primeiro desenho porque o
+  deploy avalia depois), as pastas de IaC, os runbooks (título, passos, `schedule`), os SLO e a fonte de métricas (do
+  `infra_overview`) e os incidentes POR RESOLVER (`incident_list`, só leitura, lido com o resto no `ensure`/«⟳»; SEV-1
+  primeiro — `domain/project-panel.ts::delivery`). Cada linha leva a quem faz a coisa, pelo `services.ops` (que o
+  `features/ops` regista): um deploy ao deploy guiado desse ambiente, uma pasta de IaC ao Ops com ela escolhida
+  (`ops.selectDir`), um runbook ao Ops com ele escolhido (`selectRunbook`), um incidente ao Platform aberto nele, «A minha
+  fila» à fila do Platform. O que falta diz-se em cada grupo (sem pastas `.tf`, sem `runbooks/*.md`, sem `slo.json`, sem
+  fonte de métricas). A fila NÃO se conta no painel (o `queue_items` chama o `gh` e o `git log`): só se abre. Nada aqui
+  muda alguma coisa. Testes: `tests/infra.project.test.ts` e o passo `infraProject` do auto-teste.
 
 ## CSS por feature (`ui-app/src/app/styles.ts`, ADR-0004 U6a)
 
