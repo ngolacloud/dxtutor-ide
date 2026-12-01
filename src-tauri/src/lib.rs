@@ -146,7 +146,7 @@ use commands::protect::{
 };
 use commands::review::{list_review_analyzers, review_code, verify_review_fix};
 use commands::runbook::{
-    runbook_decide, runbook_list, runbook_parse, runbook_step, sources_status,
+    infra_overview, runbook_decide, runbook_list, runbook_parse, runbook_step, sources_status,
 };
 use commands::sandbox::{compose_ps, get_sandbox_engine, set_sandbox_engine};
 use commands::scaffold::{project_new, project_new_plan, project_templates};
@@ -1338,6 +1338,7 @@ pub fn run() {
             runbook_step,
             runbook_decide,
             sources_status,
+            infra_overview,
             queue_items,
             queue_verify,
             queue_handover,

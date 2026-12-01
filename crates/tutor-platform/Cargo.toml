@@ -14,6 +14,8 @@ sha2 = "0.10"
 # r23 F5a: the runbooks' read-only allowlist builds on the agent's shell classifier
 tutor-agent = { path = "../tutor-agent" }
 regex = "1"
+# I1: the Infra overview reads the project's Kubernetes/Delonix manifests (the same YAML crate as tutor-eval)
+serde_norway = "0.9"
 # r23 F5b: the queue reads the project base's records (deploys, runbook runs, incidents)
 tutor-board = { path = "../tutor-board" }
 serde.workspace = true

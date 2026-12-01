@@ -27,7 +27,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 358 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 359 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -937,6 +937,25 @@ features/layout/
   menu). **Medido na app real** (passo temporário do auto-teste sob Xvfb, removido): os dois botões, o diálogo com
   as 11 linhas, uma visibilidade a aplicar-se (a barra de estado sai do ecrã), repor, e as permissões
   `set_fullscreen`/`is_fullscreen` aceites.
+
+## O painel Infra do projecto aberto (`tutor_platform::infra`, `features/infra`, 2026-12-01)
+
+Decisões do dono depois da auditoria: o painel serve Platform/DevOps/SRE e fala do PROJECTO ABERTO, não de formulários
+globais (hoje o estado é um só para a app, no LS `env5`/`envx7`; «Connect socket» não liga nada; −/+ e «Delete from
+cluster» mexem nos contextos reais do utilizador com um clique). Secções: Local · Ambientes · Entrega e operação · Co-Dev.
+As partes do desenho do Studio (▶ da stack, ⎈ dos manifestos gerados, segredos por app do desenho) SAEM do painel (o
+RUN e o deploy guiado substituem-nas; o Studio fica com os geradores) e os «Remote hosts» passam para a vista Remote.
+Fases: I1 o comando e o modelo · I2 Local e Ambientes · I3 Entrega e operação · I4 Co-Dev.
+- **I1 — `infra_overview(root)`** (só leitura; `commands/runbook.rs`): as ferramentas no PATH da shell de login
+  (`TOOLS`), o devcontainer, os Compose (serviços e portas, `runplan::compose_services`), os manifestos por pasta
+  (Kubernetes — documentos com `apiVersion`+`kind` —, Kustomize, Helm — o `Chart.yaml` é uma unidade, os templates não se
+  lêem —, Delonix — só objectos `*delonix.io/*`, seja qual for o nome do ficheiro), a pasta que o deploy guiado aplica
+  (`manifests` do `.dxtutor/deploy.json`, `deploy/k8s` por omissão), as pastas de IaC (`ops::iac_dirs`), os ambientes do
+  `deploy.json`, os runbooks, os SLO (`period`: a feature não pode dizer a outra palavra, A8), a fonte de métricas, o que
+  falta (`missing`) e os ficheiros que não se lêem (`problems`). A procura não entra em pastas escondidas nem de build/
+  dependências, vai até 5 níveis e lê no máximo 400 YAML de ≤ 512 KB (medido: ~90 ms neste repositório). Na UI,
+  `infra/domain/overview.ts` (`parseOverview`, `workloads`) e `infra/infrastructure/tauri.ts`; o painel usa-o na I2.
+  Testes: `cargo test -p tutor-platform infra::`, `tests/infra.overview.test.ts`.
 
 ## CSS por feature (`ui-app/src/app/styles.ts`, ADR-0004 U6a)
 
