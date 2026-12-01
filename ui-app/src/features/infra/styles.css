@@ -31,3 +31,6 @@
   #pane-infra .ip-target{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:0 8px 2px}#pane-infra .ip-in{margin:0;width:100%}
   #pane-infra .ip-env .sec-empty{padding:4px 10px}#pane-infra .ip-err{color:var(--red)}
   #pane-infra .ip-dim .nm{color:var(--fg-muted)}
+  /* I4: os «✦» do Co-Dev (a cor da marca do Co-Dev; acesos onde há algo para perguntar) */
+  #pane-infra .ip-ask{color:var(--accent)}#pane-infra .ip-ask.hot{border-color:var(--accent)}
+  #pane-infra .scm-row .ip-ask{margin-left:4px;padding:0 5px;flex:none}

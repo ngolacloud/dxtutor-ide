@@ -1041,6 +1041,19 @@ Fases: I1 o comando e o modelo · I2 Local e Ambientes · I3 Entrega e operaçã
   fila» à fila do Platform. O que falta diz-se em cada grupo (sem pastas `.tf`, sem `runbooks/*.md`, sem `slo.json`, sem
   fonte de métricas). A fila NÃO se conta no painel (o `queue_items` chama o `gh` e o `git log`): só se abre. Nada aqui
   muda alguma coisa. Testes: `tests/infra.project.test.ts` e o passo `infraProject` do auto-teste.
+- **I4 — Co-Dev** (só desktop, com o Co-Dev carregado — `codevAsk.available()`): um «✦» onde há algo para perguntar —
+  o RUN que saiu mal (o comando, o código e o excerto do Run log: `services.runner.excerpt()`, `runner/domain/log.ts::
+  excerpt`), cada ambiente com alvo (aceso quando um workload caiu, não está pronto ou o cluster não respondeu), cada
+  workload que caiu (o botão vive dentro da linha que abre os logs: o handler faz `c.stop()`) — e «✦ Propose …» por
+  baixo do que falta (`infra/domain/codev.ts::proposals`: devcontainer, Compose, manifestos na pasta do deploy,
+  `.dxtutor/deploy.json`, runbooks, `slo.json`; a fonte de métricas não, precisa do URL), mais a secção «Co-Dev» com
+  «✦ Rever a infraestrutura». O contexto é texto de máquina do domínio (`overviewText`, `envText`, `workloadText`,
+  `runText`); o caso de uso `infra/application/codev-assist.ts` pede pelo `codev.ask` partilhado: perguntar é `explain`
+  e segue logo, propor é `change` e fica no compositor (o que o Co-Dev escrever é revisto no editor). Os pedidos dizem
+  sempre para não mudar o cluster (o Co-Dev lê-o pela ferramenta `ide`, `kube.state`). GOTCHA-A8: o catálogo dos
+  pedidos vive em `features/infra-codev-messages.ts`, FORA da subárvore, porque o do SLO nomeia o campo `window` do
+  `slo.json`. Testes: `tests/infra.codev.test.ts` e o passo `infraProject` do auto-teste (o pedido é apanhado: nenhum
+  modelo corre).
 
 ## CSS por feature (`ui-app/src/app/styles.ts`, ADR-0004 U6a)
 

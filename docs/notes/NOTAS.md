@@ -6,7 +6,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 
 ## Índice
 
-- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 7 acções
+- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 8 acções
 - [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 6 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 9 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
@@ -41,6 +41,7 @@ Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o fich
 | [Uma worktree por Co-Dev e os ficheiros reservados](#uma-worktree-por-co-dev-e-os-ficheiros-reservados) | Project › painel da issue › «Work on it with Co-Dev» (com outro Co-Dev aberto) · chat do Co-Dev › faixa «Co-Devs» › ☰ «Ficheiros», ✓ «Commit», ⌫ «Limpar» · chat do Co-Dev › barra da revisão de hunks (o ramo, «Ver no editor») |
 | [Usar o gateway de IA da organização](#usar-o-gateway-de-ia-da-organizacao) | Definições › «Gateway de IA da organização» e o cartão «Gateway» dos modelos e provedores · chat do Co-Dev › lista de modelos (com o Gateway activo, as rotas) |
 | [Servidores MCP remotos: entrar com OAuth e rever ferramentas que mudaram](#servidores-mcp-remotos-entrar-com-oauth-e-rever-ferramentas-que-mudaram) | separador «Co-Dev run» › «MCP and hooks» (as linhas de cada servidor remoto ou com ferramentas à espera) · chat do Co-Dev › «/comandos» (diz quais precisam de atenção) |
+| [Perguntar ao Co-Dev a partir do painel Infra](#perguntar-ao-co-dev-a-partir-do-painel-infra) | pane Infra › Local › Run › «✦ Perguntar ao Co-Dev» (quando o RUN correu mal) · pane Infra › Ambientes › o ✦ de um ambiente e o de um workload que caiu · pane Infra › «✦ Propor …» por baixo do que falta (dev container, Compose, manifestos, .dxtutor/deploy.json, runbooks, SLO) · pane Infra › Co-Dev › «✦ Rever a infraestrutura» |
 
 ### Gerar o backlog e criar o Project (/backlog e /project)
 
@@ -261,6 +262,34 @@ Um servidor MCP pode estar noutra máquina («url» no mcp.json, transporte Stre
 - Uma ferramenta que desaparece do servidor simplesmente sai; a aprovação vale para as conversas novas (uma conversa retomada continua sem a ferramenta retida).
 
 <sub>Cobre: `codev:hx-mcp-signin`, `codev:hx-mcp-signout`, `codev:hx-mcp-review`</sub>
+
+### Perguntar ao Co-Dev a partir do painel Infra
+
+**Onde:** pane Infra › Local › Run › «✦ Perguntar ao Co-Dev» (quando o RUN correu mal) · pane Infra › Ambientes › o ✦ de um ambiente e o de um workload que caiu · pane Infra › «✦ Propor …» por baixo do que falta (dev container, Compose, manifestos, .dxtutor/deploy.json, runbooks, SLO) · pane Infra › Co-Dev › «✦ Rever a infraestrutura»
+
+Cada ✦ leva ao Co-Dev o que o painel já sabe: o que o projecto declara, para onde aponta cada ambiente e o que o cluster disse de cada workload, ou o comando, o código de saída e os erros do Run log. As perguntas seguem logo e não mudam nada; o Co-Dev lê o cluster pela ferramenta `ide` (só leitura, com o teu kubeconfig). O que falta ao projecto ele propõe em ficheiros que revês no editor antes de entrarem.
+
+**Como usar**
+
+1. Abre uma pasta na app desktop e o pane Infra.
+2. Num ambiente com um workload que caiu (ou que não respondeu) o ✦ fica aceso: carrega e o Co-Dev explica a causa e a correcção nos ficheiros do projecto.
+3. Por baixo de um grupo vazio, «✦ Propor …» deixa o pedido no compositor do Co-Dev: completa-o se quiseres e envia; o que ele escrever chega como blocos para aceitar ou rejeitar no editor.
+
+**Fluxo (por dentro)**
+
+1. O painel monta o contexto no domínio da feature Infra (`infra/domain/codev.ts`: o resumo do `infra_overview`, o ambiente, o workload, o RUN com o excerto do Run log) e o caso de uso (`infra/application/codev-assist.ts`) pede pelo `codev.ask` partilhado: perguntar é `explain` e segue logo; propor é `change` e fica no compositor.
+2. Os pedidos dizem sempre para nunca mudar o cluster; o que muda é um ficheiro do projecto, revisto como qualquer escrita do Co-Dev.
+
+**Dicas**
+
+- O ✦ de um workload não abre os logs (a linha abre-os); os dois juntos dão a pergunta e a evidência lado a lado.
+
+**Limites**
+
+- Só na app desktop.
+- A fonte de métricas não se propõe: precisa do URL do teu Prometheus, que só tu sabes.
+
+<sub>Cobre: `infra:ask-run`, `infra:ask-env`, `infra:ask-workload`, `infra:propose`, `infra:ask-project`</sub>
 
 ---
 

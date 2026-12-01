@@ -14,7 +14,7 @@ import { makeRunLog } from "./application/run-log";
 import { mountRunLog } from "./ui/log-view";
 import { registerActions } from "../../app/actions";
 import { isDesktop } from "../../platform/tauri/core";
-import type { Level } from "./domain/log";
+import { excerpt, type Level } from "./domain/log";
 import { statusItem, summarize, type RunSummary } from "./domain/summary";
 import { RUN_MESSAGES } from "./ui/messages";
 import { tauriAudit, tauriDevcontainer, tauriPlan } from "./infrastructure/tauri";
@@ -142,6 +142,7 @@ services.runner = {
   running: () => runner.running(),
   summary,
   showLog,
+  excerpt: () => excerpt(runLog.state().buffer),
 };
 
 paletteCommand(t("cmdRun"), "Ctrl+R", runProject);

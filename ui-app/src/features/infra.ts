@@ -49,6 +49,10 @@ import { ENV_NAMES, isEnvName, remember, type EnvName, type TargetMemory } from 
 import { projectPanelHtml, runBlockHtml } from "./infra/ui/project-view";
 import { INFRA_PROJECT_MESSAGES } from "./infra/ui/project-messages";
 import { tauriIncidents, tauriInfraOverview } from "./infra/infrastructure/tauri";
+import { makeInfraAssist } from "./infra/application/codev-assist";
+import { INFRA_CODEV_MESSAGES } from "./infra-codev-messages";
+import { isProposal } from "./infra/domain/codev";
+import { codevAsk } from "../app/codev-ask";
 import { INFRA_ENGINE_MESSAGES, type InfraEngineKey } from "./infra/application/messages";
 import { INFRA_DESKTOP_ENGINE_MESSAGES, type InfraDesktopKey } from "./infra/application/desktop-messages";
 
@@ -172,8 +176,15 @@ const project = makeProjectPanel({
 export { project as infraProject };
 const runInfo = () => {
   const r = services.runner;
-  return { run: r?.summary() ?? null, runAvailable: !!r?.available() };
+  return { run: r?.summary() ?? null, runAvailable: !!r?.available(), codev: codevAsk.available() };
 };
+/* I4: os «✦» do painel perguntam ao Co-Dev pelo `codev.ask` partilhado (perguntas seguem logo; propostas ficam no
+   compositor e o que ele escrever revê-se no editor) */
+const assist = makeInfraAssist({
+  codev: { available: () => codevAsk.available(), ask: (r) => { void codevAsk.ask(r); } },
+  copy: translator(INFRA_CODEV_MESSAGES),
+  name: (root) => root.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || root,
+});
 /* os deploys recentes (I3) vêm do deploy guiado, que avalia depois: liga-se a ele no primeiro desenho */
 let deploysHooked = false;
 function renderProjectPane(): void {
@@ -222,6 +233,13 @@ registerActions({
   "infra:runbook": { click: (c) => services.ops?.runbook(c.on) },
   "infra:platform": { click: (c) => services.ops?.platform(c.on === "incidents" ? "incidents" : "home") },
   "infra:incident": { click: (c) => { const id = Number(c.on); if (Number.isInteger(id) && id > 0) services.ops?.incident(id); } },
+  /* Co-Dev (I4) */
+  "infra:ask-project": { click: () => { assist.askProject(project.state()); } },
+  "infra:ask-env": { click: (c) => { const e = envOf(c.on); if (e) assist.askEnv(project.state(), e); } },
+  /* o «✦» vive dentro da linha do workload (que abre os logs): pára aqui */
+  "infra:ask-workload": { click: (c) => { c.stop(); const i = c.on.indexOf("|"), e = envOf(c.on.slice(0, i)); if (e) assist.askWorkload(project.state(), e, c.on.slice(i + 1)); } },
+  "infra:ask-run": { click: () => { const r = services.runner; assist.askRun(r?.summary() ?? null, r?.excerpt() ?? ""); } },
+  "infra:propose": { click: (c) => { if (isProposal(c.on)) assist.propose(project.state(), c.on); } },
 });
 /* a pasta aberta mudou: os alvos dela (a primeira vez, os que a app tinha para todas passam a ser desta) e lê tudo */
 document.addEventListener("dx:workspace", () => {

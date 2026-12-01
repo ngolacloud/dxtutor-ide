@@ -171,5 +171,28 @@ export const CODEV_NOTES: FeatureNotes = {
       limits: ["Só na app desktop.", "Uma ferramenta que desaparece do servidor simplesmente sai; a aprovação vale para as conversas novas (uma conversa retomada continua sem a ferramenta retida)."],
       covers: ["codev:hx-mcp-signin", "codev:hx-mcp-signout", "codev:hx-mcp-review"],
     },
+    {
+      title: "Perguntar ao Co-Dev a partir do painel Infra",
+      where: [
+        "pane Infra › Local › Run › «✦ Perguntar ao Co-Dev» (quando o RUN correu mal)",
+        "pane Infra › Ambientes › o ✦ de um ambiente e o de um workload que caiu",
+        "pane Infra › «✦ Propor …» por baixo do que falta (dev container, Compose, manifestos, .dxtutor/deploy.json, runbooks, SLO)",
+        "pane Infra › Co-Dev › «✦ Rever a infraestrutura»",
+      ],
+      what:
+        "Cada ✦ leva ao Co-Dev o que o painel já sabe: o que o projecto declara, para onde aponta cada ambiente e o que o cluster disse de cada workload, ou o comando, o código de saída e os erros do Run log. As perguntas seguem logo e não mudam nada; o Co-Dev lê o cluster pela ferramenta `ide` (só leitura, com o teu kubeconfig). O que falta ao projecto ele propõe em ficheiros que revês no editor antes de entrarem.",
+      howTo: [
+        "Abre uma pasta na app desktop e o pane Infra.",
+        "Num ambiente com um workload que caiu (ou que não respondeu) o ✦ fica aceso: carrega e o Co-Dev explica a causa e a correcção nos ficheiros do projecto.",
+        "Por baixo de um grupo vazio, «✦ Propor …» deixa o pedido no compositor do Co-Dev: completa-o se quiseres e envia; o que ele escrever chega como blocos para aceitar ou rejeitar no editor.",
+      ],
+      flow: [
+        "O painel monta o contexto no domínio da feature Infra (`infra/domain/codev.ts`: o resumo do `infra_overview`, o ambiente, o workload, o RUN com o excerto do Run log) e o caso de uso (`infra/application/codev-assist.ts`) pede pelo `codev.ask` partilhado: perguntar é `explain` e segue logo; propor é `change` e fica no compositor.",
+        "Os pedidos dizem sempre para nunca mudar o cluster; o que muda é um ficheiro do projecto, revisto como qualquer escrita do Co-Dev.",
+      ],
+      tips: ["O ✦ de um workload não abre os logs (a linha abre-os); os dois juntos dão a pergunta e a evidência lado a lado."],
+      limits: ["Só na app desktop.", "A fonte de métricas não se propõe: precisa do URL do teu Prometheus, que só tu sabes."],
+      covers: ["infra:ask-run", "infra:ask-env", "infra:ask-workload", "infra:propose", "infra:ask-project"],
+    },
   ],
 };
