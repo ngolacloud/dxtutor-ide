@@ -20,6 +20,41 @@
   body.lay-side-right #rsz-side{left:auto;right:calc(var(--side-w) + var(--act-w,48px) - 2px)}
   body.lay-side-right #rsz-agent{right:auto;left:calc(var(--agent-w) - 2px)}
 
+  /* ── o alinhamento do painel inferior (como o «Panel Alignment» do VS Code) ──
+     No centro (o normal) nada muda: o painel é a última linha da grelha da `.edit`. Nos outros, a `.edit` passa a
+     `display:contents` — nenhum nó sai do sítio — e os filhos dela entram na grelha da `.mid`, que ganha as mesmas
+     quatro linhas (separadores, migalhas, editor, painel). O painel atravessa as colunas do alinhamento e a barra
+     lateral que ele cobre acaba por cima dele. Colunas: barra lateral à esquerda = actividade 1, lateral 2,
+     editor 3, Co-Dev 4; à direita = Co-Dev 1, editor 2, lateral 3, actividade 4. */
+  body.lay-panel-justify .mid,body.lay-panel-left .mid,body.lay-panel-right .mid{grid-template-rows:36px 24px 1fr var(--panel-h)}
+  body.lay-panel-justify .edit,body.lay-panel-left .edit,body.lay-panel-right .edit{display:contents}
+  body.lay-panel-justify .edit>*,body.lay-panel-left .edit>*,body.lay-panel-right .edit>*{min-width:0;min-height:0}
+  body.lay-panel-justify .ebody,body.lay-panel-left .ebody,body.lay-panel-right .ebody{background:var(--bg-editor)}
+  body.lay-panel-justify .tabs,body.lay-panel-left .tabs,body.lay-panel-right .tabs{grid-row:1;grid-column:3}
+  body.lay-panel-justify .breadcrumbs,body.lay-panel-left .breadcrumbs,body.lay-panel-right .breadcrumbs{grid-row:2;grid-column:3}
+  body.lay-panel-justify .ebody,body.lay-panel-left .ebody,body.lay-panel-right .ebody{grid-row:3;grid-column:3}
+  body.lay-panel-justify .activity,body.lay-panel-left .activity,body.lay-panel-right .activity{grid-column:1;grid-row:1/-1}
+  body.lay-panel-justify .side,body.lay-panel-left .side,body.lay-panel-right .side{grid-column:2;grid-row:1/-1}
+  body.lay-panel-justify .agent,body.lay-panel-left .agent,body.lay-panel-right .agent{grid-column:4;grid-row:1/-1}
+  body.lay-panel-justify .panel{grid-row:4;grid-column:2/5}
+  body.lay-panel-left .panel{grid-row:4;grid-column:2/4}
+  body.lay-panel-right .panel{grid-row:4;grid-column:3/5}
+  body.lay-panel-justify .side,body.lay-panel-left .side,body.lay-panel-justify .agent,body.lay-panel-right .agent{grid-row:1/4}
+  body.lay-panel-justify #rsz-side,body.lay-panel-left #rsz-side,body.lay-panel-justify #rsz-agent,body.lay-panel-right #rsz-agent{bottom:var(--panel-h)}
+  /* com a barra lateral à direita, as colunas trocam (e «esquerda» passa a cobrir o Co-Dev) */
+  body.lay-side-right.lay-panel-justify .tabs,body.lay-side-right.lay-panel-left .tabs,body.lay-side-right.lay-panel-right .tabs,
+  body.lay-side-right.lay-panel-justify .breadcrumbs,body.lay-side-right.lay-panel-left .breadcrumbs,body.lay-side-right.lay-panel-right .breadcrumbs,
+  body.lay-side-right.lay-panel-justify .ebody,body.lay-side-right.lay-panel-left .ebody,body.lay-side-right.lay-panel-right .ebody{grid-column:2}
+  body.lay-side-right.lay-panel-justify .agent,body.lay-side-right.lay-panel-left .agent,body.lay-side-right.lay-panel-right .agent{grid-column:1;grid-row:1/-1}
+  body.lay-side-right.lay-panel-justify .side,body.lay-side-right.lay-panel-left .side,body.lay-side-right.lay-panel-right .side{grid-column:3;grid-row:1/-1}
+  body.lay-side-right.lay-panel-justify .activity,body.lay-side-right.lay-panel-left .activity,body.lay-side-right.lay-panel-right .activity{grid-column:4}
+  body.lay-side-right.lay-panel-justify .panel{grid-column:1/4}
+  body.lay-side-right.lay-panel-left .panel{grid-column:1/3}
+  body.lay-side-right.lay-panel-right .panel{grid-column:2/4}
+  body.lay-side-right.lay-panel-justify .agent,body.lay-side-right.lay-panel-left .agent,body.lay-side-right.lay-panel-justify .side,body.lay-side-right.lay-panel-right .side{grid-row:1/4}
+  body.lay-side-right.lay-panel-justify #rsz-agent,body.lay-side-right.lay-panel-left #rsz-agent,body.lay-side-right.lay-panel-justify #rsz-side,body.lay-side-right.lay-panel-right #rsz-side{bottom:var(--panel-h)}
+  body.lay-side-right.lay-panel-left #rsz-side,body.lay-side-right.lay-panel-right #rsz-agent{bottom:0}
+
   /* ── a caixa de comandos ao centro ── */
   body.lay-quick-center .pal-box{top:min(22vh,200px)}
 
@@ -30,6 +65,9 @@
   body.lay-zen .titlebar,body.lay-zen .activity,body.lay-zen .side,body.lay-zen .agent,body.lay-zen .panel,body.lay-zen .status,body.lay-zen .rsz{display:none}
   body.lay-zen .app{grid-template-rows:0 1fr 0}
   body.lay-zen .mid{grid-template-columns:0 0 1fr 0}
+  /* com a barra lateral à direita o editor é a coluna 2 (a regra de cima deixava-o com 0 de largura) */
+  body.lay-zen.lay-side-right .mid{grid-template-columns:0 1fr 0 0}
+  body.lay-zen.lay-panel-justify .mid,body.lay-zen.lay-panel-left .mid,body.lay-zen.lay-panel-right .mid{grid-template-rows:36px 24px 1fr 0}
 
   /* ── o diálogo ── */
   #lay{position:fixed;inset:0;z-index:480;background:rgba(0,0,0,.6);display:none;place-items:center;padding:16px}

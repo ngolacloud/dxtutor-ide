@@ -3,8 +3,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bootApp } from "./harness";
 import {
-  ALL_CLASSES, classesFor, DEFAULTS, defaults, isDefault, parseLayout, sections, toggled, withQuick, withSide,
+  ALL_CLASSES, classesFor, DEFAULTS, defaults, isDefault, PANEL_ALIGNMENTS, parseLayout, sections, toggled, withPanel, withQuick,
+  withSide,
 } from "../src/features/layout/domain/layout";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { makeLayout } from "../src/features/layout/application/layout-service";
 import type { LayoutDeps } from "../src/features/layout/application/ports";
 
@@ -55,8 +58,51 @@ describe("domínio: a disposição", () => {
     const zen = sections(toggled(defaults(), "zen"), live, true);
     const zenRows = zen.flatMap((s) => s.rows);
     expect(zenRows.filter((r) => r.disabled).map((r) => r.id).sort())
-      .toEqual(["activity", "centered", "menubar", "panel", "secondary", "side", "sidebar", "status"]);
+      .toEqual(["activity", "centered", "menubar", "panel", "panelAlign", "secondary", "side", "sidebar", "status"]);
     expect(zenRows.find((r) => r.id === "zen")!.disabled).toBe(false);
+  });
+});
+
+describe("domínio: o alinhamento do painel", () => {
+  it("é o do VS Code — centro por omissão, sem classe — e um valor estranho volta ao centro", () => {
+    expect(PANEL_ALIGNMENTS).toEqual(["center", "justify", "left", "right"]);
+    expect(DEFAULTS.panel).toBe("center");
+    expect(parseLayout({ panel: "justify" }).panel).toBe("justify");
+    expect(parseLayout({ panel: "diagonal" }).panel).toBe("center");
+    for (const a of ["justify", "left", "right"] as const) {
+      const st = withPanel(defaults(), a);
+      expect(classesFor(st)).toEqual(["lay-panel-" + a]);
+      expect(ALL_CLASSES).toContain("lay-panel-" + a);
+      expect(isDefault(st)).toBe(false);
+    }
+    expect(classesFor(withPanel(defaults(), "center"))).toEqual([]);
+  });
+
+  it("o diálogo tem a linha na Posição, com as quatro escolhas", () => {
+    const live = { sidebar: true, secondary: true, panel: true, fullscreen: false };
+    const pos = sections(withPanel(defaults(), "left"), live, false).find((x) => x.id === "position")!;
+    expect(pos.rows.map((r) => r.id)).toEqual(["side", "panelAlign", "quick"]);
+    expect(pos.rows[1]).toMatchObject({ kind: "choice", value: "left", options: ["center", "justify", "left", "right"], disabled: false });
+  });
+
+  /* O jsdom não faz grelhas: a geometria mediu-se no browser (Chromium, 1280×760, as seis combinações). Aqui
+     fica a tabela que ela provou — as colunas que o painel atravessa e o que acaba por cima dele — lida do CSS. */
+  it("o CSS põe o painel nas colunas certas, dos dois lados da barra lateral", () => {
+    const css = readFileSync(resolve(__dirname, "../src/features/layout/styles.css"), "utf-8");
+    const span = (sel: string): string | undefined => {
+      const re = new RegExp(sel.replace(/[.]/g, "\\.") + "\\{[^}]*grid-column:([0-9/]+)");
+      return re.exec(css)?.[1];
+    };
+    expect(span("body.lay-panel-justify .panel")).toBe("2/5");
+    expect(span("body.lay-panel-left .panel")).toBe("2/4");
+    expect(span("body.lay-panel-right .panel")).toBe("3/5");
+    expect(span("body.lay-side-right.lay-panel-justify .panel")).toBe("1/4");
+    expect(span("body.lay-side-right.lay-panel-left .panel")).toBe("1/3");
+    expect(span("body.lay-side-right.lay-panel-right .panel")).toBe("2/4");
+    /* nenhum nó sai do sítio: a `.edit` só deixa de ter caixa */
+    expect(css).toMatch(/body\.lay-panel-justify \.edit,body\.lay-panel-left \.edit,body\.lay-panel-right \.edit\{display:contents\}/);
+    /* o Zen com a barra lateral à direita deixa o editor na coluna dele (antes ficava com 0 de largura) */
+    expect(css).toContain("body.lay-zen.lay-side-right .mid{grid-template-columns:0 1fr 0 0}");
   });
 });
 
@@ -89,6 +135,20 @@ describe("caso de uso: a disposição", () => {
     expect(applied[0].sort()).toEqual(["lay-no-status", "lay-side-right"]);
     expect(written).toEqual([]);
     expect(l.sidebarRight()).toBe(true);
+  });
+
+  it("o alinhamento do painel aplica e grava; o mesmo outra vez não faz nada", async () => {
+    const { d, applied, written } = deps();
+    const l = makeLayout(d);
+    await l.start();
+    l.setPanelAlign("justify");
+    expect(applied.at(-1)).toEqual(["lay-panel-justify"]);
+    expect(written.at(-1)).toMatchObject({ panel: "justify" });
+    const n = written.length;
+    l.setPanelAlign("justify");
+    expect(written.length).toBe(n);
+    l.reset();
+    expect(applied.at(-1)).toEqual([]);
   });
 
   it("um interruptor nosso aplica e grava; repor volta ao início", async () => {
@@ -162,7 +222,7 @@ describe("a feature ligada", () => {
     click(document.getElementById("tgl-layout"));
     const dlg = document.getElementById("lay")!;
     expect(dlg.classList.contains("show")).toBe(true);
-    expect(dlg.querySelectorAll(".lay-row").length).toBe(11);
+    expect(dlg.querySelectorAll(".lay-row").length).toBe(12);
 
     click(dlg.querySelector('[data-action="layout:toggle"][data-on="status"]'));
     expect(cls()).toEqual(["lay-no-status"]);
@@ -184,6 +244,23 @@ describe("a feature ligada", () => {
     expect(services.layout!.sidebarRight()).toBe(true);
     expect(M.sidebarRight()).toBe(true);
     M.layout.reset();
+  });
+
+  it("o alinhamento do painel escolhe-se no diálogo e na paleta, e põe a classe na página", async () => {
+    const M = await load();
+    click(document.getElementById("tgl-layout"));
+    const sel = document.querySelector('[data-action="layout:choose"][data-on="panelAlign"]') as HTMLSelectElement;
+    expect(Array.from(sel.options).map((o) => o.textContent)).toEqual(["Center", "Justify", "Left", "Right"]);
+    sel.value = "right";
+    sel.dispatchEvent(new window.Event("change", { bubbles: true }));
+    expect(cls()).toEqual(["lay-panel-right"]);
+    const cmd = (w.CMD as Array<[string, string, () => void]>).find((c) => c[0] === "View: Set Panel Alignment to Justify")!;
+    cmd[2]();
+    expect(cls()).toEqual(["lay-panel-justify"]);
+    /* o painel continua no mesmo sítio da árvore: dentro da `.edit` */
+    expect(document.getElementById("panel")!.parentElement!.classList.contains("edit")).toBe(true);
+    M.layout.reset();
+    expect(cls()).toEqual([]);
   });
 
   it("Ctrl+Alt+B alterna a barra lateral secundária", async () => {

@@ -925,17 +925,25 @@ features/layout/
   quando não há. O Ctrl+Alt+B (barra lateral secundária) é da feature. O F11 entrou no `ELSEWHERE` do
   `e2e/shortcuts.e2e.ts` (como o zoom: é da janela da app, e o headless não prova o ecrã inteiro do browser), e o
   `seen()` desse e2e passou a olhar para as classes `lay-*` — sem isso, o Ctrl+K Z parecia uma tecla sem efeito.
-- **O alinhamento do painel inferior (esquerda/direita/centro/justificado) NÃO entrou:** o painel vive dentro da
-  `.edit` e justificá-lo obriga a mexer na árvore da página (o nó sai da zona do editor). Fica para a fase
-  seguinte, com a sua medição. Barra de actividade secundária não existe no dxtutor (a lateral secundária é o
-  painel do Co-Dev): não se inventou uma opção que não faz nada.
+- **O alinhamento do painel inferior** (centro, justificado, esquerda, direita — o «Panel Alignment» do VS Code; linha na
+  Posição do diálogo e quatro comandos da paleta) é estado da feature (`panel` no `dx-layout`, classes
+  `lay-panel-justify`/`-left`/`-right`; o centro não tem classe e não muda nada). **Nenhum nó sai do sítio:** com uma
+  dessas classes a `.edit` passa a `display:contents` e os filhos dela (separadores, migalhas, `.ebody`, `#panel`)
+  entram na grelha da `.mid`, que ganha as mesmas quatro linhas; o painel atravessa as colunas do alinhamento e a barra
+  lateral que ele cobre (e o seu `#rsz-*`) acaba por cima dele. Com a barra lateral à direita as colunas trocam e
+  «esquerda» cobre o Co-Dev. O jsdom não faz grelhas: a geometria mediu-se no Chromium (as seis combinações) e o
+  `tests/layout.test.ts` fixa as colunas lidas do CSS. Nada no código mede a `.edit` (verificado antes de lhe tirar a
+  caixa). Barra de actividade secundária não existe no dxtutor (a lateral secundária é o painel do Co-Dev): não se
+  inventou uma opção que não faz nada.
+- **Corrigido com o alinhamento:** o Zen com a barra lateral à direita deixava o editor com 132 px (a regra do Zen,
+  `0 0 1fr 0`, punha a coluna 2 — a do editor desse lado — a zero); agora `0 1fr 0 0`.
 - As entradas da paleta e do menu View são da feature (o padrão do zoom: `CMD.push` + redefinir o `items` do View
   e redesenhar a menubar), não do `app/commands.ts`. O `tests/notes.docs.test.ts` passou a aceitar o rótulo de um
   comando vindo do catálogo da feature (antes só olhava para os literais do `commands.ts`/`boot-steps.ts`).
 - Nenhum golden mudou. Testes: `tests/layout.test.ts` (domínio, caso de uso com portas falsas, e a feature na
   cadeia real: os botões pela ordem, o diálogo, as classes, o lado da barra lateral, o Ctrl+Alt+B, a paleta e o
   menu). **Medido na app real** (passo temporário do auto-teste sob Xvfb, removido): os dois botões, o diálogo com
-  as 11 linhas, uma visibilidade a aplicar-se (a barra de estado sai do ecrã), repor, e as permissões
+  as 11 linhas (12 com o alinhamento do painel), uma visibilidade a aplicar-se (a barra de estado sai do ecrã), repor, e as permissões
   `set_fullscreen`/`is_fullscreen` aceites.
 
 ## Os ícones da interface, medidos (`ui-app/src/boot.ts`, `scripts/icon-audit.mjs`, 2026-12-01)
