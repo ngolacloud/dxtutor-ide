@@ -882,7 +882,7 @@ cpp, sql.
   secção «Frameworks & tools»; o percurso fica com a chave do subject (`LTS.lang = "django"`) e a
   linguagem do curso dá extensão, indentação e avaliador. Sem curso: «Coming soon», como uma
   linguagem sem plugin.
-- **Lições interactivas** (`tutor_core::lesson`; no Rust, as unidades `u1` a `u20` e as de bases de dados `udb1` a `udb6` — as outras ainda têm `concepts` e drills): um passo
+- **Lições interactivas** (`tutor_core::lesson`; no Rust, todas as unidades: `u1` a `u26` e as de bases de dados `udb1` a `udb6`): um passo
   `concept` com `[[unit.step.lesson]]` (text/note/run/fail/trace/ask/table) abre num leitor a toda a largura no lugar do
   `body`. Cada texto é `{en, pt}` e o curso segue a língua da IDE (`[unit.pt]`, `[unit.step.pt]`, `justification_pt`): o backend manda as
   duas e só o `learn/domain/lesson.ts` (`localizeCourse`) escolhe, ao ler (`course()`; o `LOCALE` ainda não existe no eval).
@@ -2010,6 +2010,15 @@ O IDE tem de ser leve e nunca travar a máquina. Regras medidas (amostragem da t
   falham sem diagnósticos (antes registavam `null` e passavam).
 - **Memória devolvida:** o glibc guarda o que uma thread liberta na arena dela; depois do `load_workspace` (dezenas de
   MB passageiros) o `crate::trim_soon()` chama o `malloc_trim(0)` 3 s depois (medido: 152 → 108 MB com este repositório).
+- **Não redesenhar o que não mudou (P4, 2026-12-01).** O que pesa na thread da UI é o DOM, não o cálculo: o editor
+  recriava a margem e o realce inteiros a cada tecla (0,3–1,1 s por tecla num ficheiro de 3366 linhas; o realce em si
+  50–100 ms). O `paintEd` leva ao DOM só as linhas que mudaram (`patchRows`; cada linha continua a ser o filho de índice
+  `n` da `#ed-gut`/`#ed-hl`), tira as marcas postas por cima (`clearMarks`: `bp`, `dbg-cur`, `.dv-inline`, `.el`,
+  `.bl-inline`) para o `paintEdFull`/`annotateLine` as voltarem a pôr, e guarda o realce de cada linha (`hlCached`):
+  49–82 ms por tecla. Uma marca nova posta numa linha depois da pintura entra no `clearMarks`. O mesmo no Commit Graph
+  (um clique muda só a linha e o painel). Mede-se na app real com um passo temporário do auto-teste sob Xvfb (o
+  `perf` dá os limites que ficam); prova-se com um teste que a vista parcial é igual a uma pintura de raiz
+  (`tests/editor.patch.test.ts`). Abrir um ficheiro grande ainda pinta todas as linhas (0,3–0,6 s).
 - Medidas e método em `docs/v2/NOTAS-desempenho.md`.
 
 ## Regras ao mexer aqui

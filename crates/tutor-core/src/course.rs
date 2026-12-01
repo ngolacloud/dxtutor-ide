@@ -769,22 +769,13 @@ mod tests {
             );
         }
 
-        // As unidades de base abrem com uma lição (bilingue), sem drills; os drills avançados são "on_demand".
-        for unit in course.units.iter().take(10) {
+        // Todas as unidades abrem com uma lição (bilingue) e nenhuma tem drills (L3b).
+        for unit in &course.units {
             assert!(!unit.steps[0].lesson.is_empty(), "{} sem lição", unit.id);
             assert!(!unit.pt.title.is_empty(), "{} só em inglês", unit.id);
             assert!(unit.steps.iter().all(|s| s.kind != StepKind::Drill));
         }
         assert!(!course.pt.overview.is_empty());
-        let last_drill = course
-            .units
-            .last()
-            .unwrap()
-            .steps
-            .iter()
-            .find(|s| s.kind == StepKind::Drill)
-            .expect("última unidade tem drill");
-        assert_eq!(last_drill.placeholder_policy, "on_demand");
 
         // Default da política é "shown" quando o TOML não a declara.
         assert_eq!(default_placeholder_policy(), "shown");

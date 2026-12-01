@@ -121,6 +121,42 @@ describe("na cadeia real (desktop com IPC falso)", () => {
     await vi.waitFor(() => expect(M.graphScreen.state().files["0000aaa"]).toEqual(["src/lib.rs"]));
     expect(calls.some(([c, a]) => c === "git_show" && a.hash === "0000aaa")).toBe(true);
   });
+
+  it("seleccionar um commit só muda a marca da linha e o painel de baixo (o ecrã fica igual a um desenho inteiro)", async () => {
+    const M = await import("../src/features/scm/graph-screen");
+    const { services } = await import("../src/app/services");
+    M.graphScreen.setQuery(""); M.graphScreen.setMode("highlight");
+    w.GIT.c.a1b2c3d.files = ["src/a.rs"]; // o `git log --name-only` já os trouxe
+    const h = document.createElement("div");
+    document.body.appendChild(h);
+    w.VIEW.graph({ id: "graph", kind: "graph" }, h);
+    await vi.waitFor(() => expect(h.querySelector(".gl-side .gl-sec")).not.toBeNull());
+    const rerender = vi.spyOn(services.tabs!, "rerender");
+    const body = h.querySelector(".gl-body");
+    click(h.querySelector('.gl-row[data-on="0000aaa"]'));
+    expect(h.querySelector('.gl-row[data-on="0000aaa"]')!.classList.contains("sel")).toBe(true);
+    expect(h.querySelector(".gl-det .gl-h")!.textContent).toBe("0000aaa");
+    await vi.waitFor(() => expect([...h.querySelectorAll('.gl-det [data-action="graph:file"]')].map((e) => e.textContent)).toEqual(["src/lib.rs"]));
+    expect(h.querySelector(".gl-body")).toBe(body); // as linhas e o SVG não foram desenhados outra vez
+    // outro commit: a marca passa para ele; os ficheiros do `git log` dispensam o `git show`
+    click(h.querySelector('.gl-row[data-on="a1b2c3d"]'));
+    expect([...h.querySelectorAll(".gl-row.sel")].map((r) => (r as HTMLElement).dataset.on)).toEqual(["a1b2c3d"]);
+    expect([...h.querySelectorAll('.gl-det [data-action="graph:file"]')].map((e) => e.textContent)).toEqual(["src/a.rs"]);
+    expect(calls.some(([c, a]) => c === "git_show" && a.hash === "a1b2c3d")).toBe(false);
+    await new Promise((r) => setTimeout(r, 20)); // o ciclo de vida (sem `gh` nem base aqui) acaba
+    expect(rerender).not.toHaveBeenCalled();
+    expect(h.querySelector(".gl-body")).toBe(body);
+    const partial = h.innerHTML;
+    M.renderGraphView(null, h);
+    expect(h.innerHTML).toBe(partial);
+    // desmarcar: o painel sai
+    click(h.querySelector('.gl-row[data-on="a1b2c3d"]'));
+    expect(h.querySelectorAll(".gl-row.sel, .gl-det")).toHaveLength(0);
+    const none = h.innerHTML;
+    M.renderGraphView(null, h);
+    expect(h.innerHTML).toBe(none);
+    rerender.mockRestore();
+  });
 });
 
 import { isEmptyQuery, matches, parseQuery, tokenFor } from "../src/features/scm/domain/search";

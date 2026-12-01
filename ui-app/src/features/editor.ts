@@ -74,7 +74,31 @@ function renderFileView(t:{path:string},host:HTMLElement){const f=FS[t.path];hos
 /** Ctrl+Shift+A ou Shift+Alt+A (Toggle Block Comment, LSP P5). */
 export function isBlockCommentKey(e:KeyboardEvent):boolean{const a=e.key.toLowerCase()==='a'||e.code==='KeyA';return a&&e.shiftKey&&(((e.ctrlKey||e.metaKey)&&!e.altKey)||(e.altKey&&!e.ctrlKey&&!e.metaKey));}
 
-/* ───── pintor do editor (gutter + realce + minimapa a partir dos diagnósticos) ───── */
+/* ───── pintor do editor (gutter + realce + minimapa a partir dos diagnósticos) ─────
+   P4 (2026-12-01): só as linhas que mudaram vão ao DOM. Recriar a margem e o realce inteiros a cada tecla custava
+   0,5–1,5 s da thread da UI num ficheiro de 3366 linhas, na app desktop (o realce em si: 50–100 ms). Cada linha é
+   um filho da `#ed-gut`/`#ed-hl` (quem marca uma linha procura-a pelo índice); `patchRows` compara com o que pôs
+   da última vez e troca só o meio que mudou. As marcas postas por cima da pintura (breakpoints, a linha do
+   depurador, os valores inline, os diagnósticos inline, o blame) tiram-se antes e voltam a pôr-se depois, como
+   quando tudo era recriado. */
+const ROWS=new WeakMap<Element,string[]>(),MM=new WeakMap<Element,string>();
+function patchRows(box:HTMLElement,next:string[]):void{
+  const prev=ROWS.get(box);ROWS.set(box,next);
+  if(!prev||box.children.length!==prev.length){box.innerHTML=next.join('');return;}
+  const max=Math.min(prev.length,next.length);let a=0;while(a<max&&prev[a]===next[a])a++;
+  let b=0;while(b<max-a&&prev[prev.length-1-b]===next[next.length-1-b])b++;
+  const gone=prev.length-b-a,mid=next.slice(a,next.length-b);
+  if(!gone&&!mid.length)return;
+  if(gone+mid.length>next.length/2){box.innerHTML=next.join('');return;}
+  const kids=box.children;for(let i=a+gone-1;i>=a;i--)kids[i].remove();
+  if(mid.length){const ref=kids[a];if(ref)ref.insertAdjacentHTML('beforebegin',mid.join(''));else box.insertAdjacentHTML('beforeend',mid.join(''));}}
+/** tira o que se pôs por cima da última pintura (o paintEdFull e o annotateLine voltam a pô-lo) */
+function clearMarks(gut:Element,hl:Element):void{
+  hl.querySelectorAll('.dv-inline,.el,.bl-inline').forEach(n=>n.remove());
+  [...gut.querySelectorAll('.bp,.dbg-cur'),...hl.querySelectorAll(':scope>.dbg-cur')].forEach(n=>{n.classList.remove('bp','dbg-cur');if(!n.classList.length)n.removeAttribute('class');});}
+/** o realce de sempre é por linha e puro: guarda-se o de cada linha (o mesmo texto não se volta a analisar) */
+const HL=new Map<string,string>();
+function hlCached(l:string,ext:string):string{const k=ext+'\0'+l;let h=HL.get(k);if(h===undefined){if(HL.size>=40000)HL.clear();h=hlLine(l,ext);HL.set(k,h);}return h;}
 /** o último ficheiro pintado: quando a gramática do dxtutor (ou o resto de um ficheiro grande) fica pronta, é ele que se repinta */
 let lastPainted:string|null=null;
 const repaintLater=(p:string)=>()=>{if(lastPainted===p&&FS[p]&&$('#ed-hl'))paintEdFull(p);};
@@ -83,15 +107,17 @@ function paintEd(p:string){lastPainted=p;const f=FS[p],v=VIEWS.get(p)??null,line
   const dg:Record<number,string>={};lines.forEach((_,i)=>{const r=v?v.lines[i]?.real:i+1;if(r&&dgReal[r])dg[i+1]=dgReal[r];});
   const num=(i:number)=>{if(!v)return String(i+1);const m=v.lines[i];return m&&m.kind==='new'?'+':m&&m.real?String(m.real):'';};
   const hk=(i:number)=>{const m=v&&v.lines[i];return m&&m.kind!=='ctx'?` hk-${m.kind}${m.writing?' hk-writing':''}`:'';};
-  $('#ed-gut')!.innerHTML=lines.map((_,i)=>{const c=((dg[i+1]?`g-${dg[i+1]}`:'')+hk(i)).trim();return `<div${c?` class="${c}"`:''}>${num(i)}</div>`;}).join('');
+  const gut=$('#ed-gut')!,hl=$('#ed-hl')!;clearMarks(gut,hl);
+  patchRows(gut,lines.map((_,i)=>{const c=((dg[i+1]?`g-${dg[i+1]}`:'')+hk(i)).trim();return `<div${c?` class="${c}"`:''}>${num(i)}</div>`;}));
   /* Fase 4: se uma extensão VS Code instalada traz a gramática TextMate da linguagem, o
      realce é do documento inteiro (com estado entre linhas); senão, a gramática que o dxtutor traz
      para a linguagem (LSP P5: incremental; uma linha ainda por fazer fica com o realce de sempre);
      senão, o realce de sempre. */
   const tm:Array<string|undefined>|null=(window.vsxHighlight?window.vsxHighlight(ext,lines,p):null)??fallbackHighlighter.highlight(p,lines,repaintLater(p));
-  $('#ed-hl')!.innerHTML=lines.map((l,i)=>`<div class="l${dg[i+1]?' d-'+dg[i+1]:''}${hk(i)}">${(tm?.[i]??hlLine(l,ext))||' '}</div>`).join('');
+  patchRows(hl,lines.map((l,i)=>`<div class="l${dg[i+1]?' d-'+dg[i+1]:''}${hk(i)}">${(tm?.[i]??hlCached(l,ext))||' '}</div>`));
   const mm=$('#minimap')!;mm.classList.remove('hidden');$('#ebody')!.classList.add('with-mm');
-  mm.innerHTML='<div class="mm-view"></div>'+lines.slice(0,120).map((l,i)=>`<div class="mm-line${dg[i+1]==='e'?' err':''}" style="width:${l.trim()?Math.max(6,Math.min(52,l.length*.9)):0}px"></div>`).join('');
+  const mmHtml='<div class="mm-view"></div>'+lines.slice(0,120).map((l,i)=>`<div class="mm-line${dg[i+1]==='e'?' err':''}" style="width:${l.trim()?Math.max(6,Math.min(52,l.length*.9)):0}px"></div>`).join('');
+  if(MM.get(mm)!==mmHtml){mm.innerHTML=mmHtml;MM.set(mm,mmHtml);}
   const ov=editorOverlay.get(),wrap=$('#ed-hl')!.parentElement;if(ov&&wrap)ov.decorate(p,{wrap,hl:$('#ed-hl')!,gut:$('#ed-gut')!},v??null);annotateLine();}
 
 /* ───── ajudantes da barra de estado ───── */
