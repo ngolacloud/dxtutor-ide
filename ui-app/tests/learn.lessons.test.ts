@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bootApp } from "./harness";
 import rust from "../src/content/courses/rust.json";
+import go from "../src/content/courses/go.json";
 import { fromEmbedded } from "../src/features/learn/domain/course-adapter";
 import { cleanError, codeText, forbidden, localizeBlock, localizeCourse, pick, readingMinutes, sections, type Block, type BlockIn } from "../src/features/learn/domain/lesson";
 import { makeLessons } from "../src/features/learn/application/lesson-session";
@@ -61,6 +62,21 @@ describe("the texts in the IDE's language", () => {
 
   it("every unit of the Rust course opens with a lesson", () => {
     expect(PILOT).toEqual(COURSE.units.map((u) => u.id));
+  });
+
+  it("the basic Go units open with a lesson, in both languages, and the rest keep their concepts", () => {
+    const course = fromEmbedded(go as never, "go");
+    const en = localizeCourse(course, "en");
+    const pt = localizeCourse(course, "ptAO");
+    const withLesson = en.units.filter((u) => u.steps[0].blocks?.length).map((u) => u.id);
+    expect(withLesson).toEqual(["u1-hello", "u2-variables", "u3-control-flow", "u4-loops", "u5-functions"]);
+    expect(pt.title).not.toBe(en.title);
+    for (const id of withLesson) {
+      const [u, p] = [en.units.find((x) => x.id === id)!, pt.units.find((x) => x.id === id)!];
+      expect(p.title, id).not.toBe(u.title);
+      expect(u.steps.filter((s) => s.kind === "challenge"), id).toHaveLength(3);
+      expect(u.steps.some((s) => s.kind === "drill"), id).toBe(false);
+    }
   });
 });
 

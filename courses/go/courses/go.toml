@@ -4,10 +4,11 @@ title = "Go: From Zero to Backend"
 level = "beginner"
 summary = """
 A guided, hands-on course in Go that takes you from your very first line of code
-to the ideas that power real backend services. You read a short concept, build
-muscle memory by typing small, complete programs with the tutor — every line
-explained — and then apply what you learned in a graded challenge whose hidden
-tests decide correctness. Twenty-six units of steadily rising difficulty: printing
+to the ideas that power real backend services. The first units are interactive
+lessons — programs to run and to break, in English and Portuguese — and the others
+have a short concept and small, complete programs to type with the tutor, every
+line explained; every unit ends in graded challenges whose hidden tests decide
+correctness. Twenty-six units of steadily rising difficulty: printing
 with fmt, variables and types, control flow, loops, functions with multiple
 returns, your own structs and methods, interfaces, slices and maps, error
 handling, and the Go module system (go get); an intermediate database track built
@@ -57,65 +58,57 @@ The **Basic** units cover printing with `fmt`, variables and types, `if`/`switch
 
 ## How each unit works
 
-Every unit has three kinds of step. A **concept** step explains one idea in a few paragraphs. A **drill** has you retype a short, complete program line by line, with each line explained, so the shape of the code goes into your fingers. A **challenge** asks you to implement a function on your own; hidden tests, run with `go test`, decide whether it is correct.
+The first five units open with an interactive **lesson**: programs you change and run, others that fail on purpose so that you learn to read the compiler, and variables drawn step by step. The other units have a **concept** step, which explains one idea, and **drills**, in which you type a complete, small program line by line, to build muscle memory. In every unit, a **challenge** asks you to write, fix or complete code on your own, and hidden tests, run with `go test`, decide whether it is correct.
+'''
+
+[pt]
+title = "Go: do zero ao backend"
+summary = '''
+Um curso guiado e prático de Go, da tua primeira linha de código às ideias que fazem correr serviços de backend a sério.
+As primeiras unidades são lições interactivas, com programas para correr e para avariar, em inglês e em português; as
+outras, por agora só em inglês, têm um conceito curto e pequenos programas completos para escrever com o tutor. Todas
+acabam em desafios que testes escondidos avaliam. Começa pelos fundamentos e segue por structs, interfaces, erros e
+módulos, as bases de dados com SQLite, a concorrência e as estruturas de dados e algoritmos. Não é preciso saber Go.
+'''
+overview = '''
+## O que é o Go
+
+O Go é uma linguagem de programação compilada e com tipos estáticos, criada na Google e aberta ao público em 2009. Foi pensada para equipas grandes que constroem software de rede: a sintaxe é pequena, o compilador é rápido, e um programa compila para um só binário nativo que se copia para um servidor e corre. A biblioteca padrão traz o que um backend precisa logo de início, de servidores HTTP a JSON.
+
+## Onde se usa
+
+O Go é uma peça central da infra-estrutura da cloud. O Docker, o Kubernetes, o Terraform e o Prometheus estão todos escritos em Go, e muitas empresas usam-no em serviços de backend e APIs, ferramentas de linha de comandos e ferramentas para programadores. Se trabalhas perto de contentores, DevOps ou backends web, vais encontrar código Go.
+
+## O modelo mental que o curso constrói
+
+- **Simplicidade.** O Go tem poucas palavras-chave e, em geral, uma maneira óbvia de fazer cada coisa: um só ciclo, sem classes, sem herança.
+- **Composição por interfaces.** Descreves comportamentos com interfaces pequenas, e qualquer tipo que tenha os métodos certos encaixa nelas sozinho.
+- **Os erros são valores.** Não há excepções. Uma função que pode falhar devolve um `error`, e verificas com `if err != nil`.
+- **Goroutines e canais.** A concorrência vem de série: lanças goroutines leves com `go` e deixa-las comunicar por canais.
+
+## Como o curso está organizado
+
+As unidades **básicas** tratam de imprimir com o `fmt`, variáveis e tipos, `if`/`switch`, o ciclo `for` e funções com vários resultados. As **intermédias** juntam structs e métodos, interfaces, slices e maps, erros, um primeiro olhar sobre goroutines e o sistema de módulos (`go get`), e depois as bases de dados com SQLite pelo `database/sql`: consultas, transacções, o pool de ligações e o modo WAL, o problema N+1, paginação e índices. As **avançadas** vão a fundo na concorrência (`sync.WaitGroup`, canais, `select` com tempos limite, mutexes e worker pools) e depois nas estruturas de dados e algoritmos: pilhas, filas, listas ligadas, conjuntos, árvores binárias de pesquisa, ordenação, pesquisa, recursão e programação dinâmica.
+
+## Como é cada unidade
+
+As primeiras cinco unidades abrem com uma **lição** interactiva: programas que mudas e corres, outros que falham de propósito para aprenderes a ler o compilador, e as variáveis desenhadas passo a passo. As outras, por agora só em inglês, têm um passo de **conceito**, que explica uma ideia, e **drills**, em que escreves um pequeno programa completo, linha a linha, para ganhar prática. Em todas, um **desafio** pede-te que escrevas, corrijas ou completes código sozinho, e testes escondidos, corridos com o `go test`, decidem se está certo.
 '''
 
 [[unit]]
 id = "u1-hello"
-concepts = '''
-## The idea
-
-A computer does not understand English; it executes machine instructions, one after another. A **programming language** is a precise notation that humans can read and that a tool can translate into those instructions. Go is a **compiled** language: the Go toolchain reads your source code, checks it, and produces a native program (a **binary**) that the operating system can run directly.
-
-Every program needs an agreed starting point, called the **entry point**. It also needs a way to talk to the outside world. The simplest channel is **standard output** (stdout): a stream of text that the terminal displays. Printing to stdout is how your first programs show their results.
-
-Programs are also built from reusable pieces. Code that someone else has already written and organised under a name is a **package**. Go comes with a large **standard library** of packages, and `fmt` (short for "format") is the one for printing text.
-
-## How Go does it
-
-A runnable program lives in `package main` and starts at `func main()`. You `import` the packages you use and call their functions with the `package.Function` notation.
-
-```go
-package main
-
-import "fmt"
-
-func main() {
-    fmt.Println("first line")
-    fmt.Println("second line", 42)
-}
-```
-
-`fmt.Println` prints its arguments separated by spaces and adds a newline. `fmt.Printf` gives you control: its first argument is a **format string** with **verbs** that are replaced, in order, by the remaining arguments. `%s` takes a string, `%d` an integer, and `%v` takes any value in its default form.
-
-```go
-city := "Luanda"
-fmt.Printf("%s has %d letters\n", city, 6)
-```
-
-Text in double quotes is a **string**. You can join two strings with `+`: `"Good " + "morning"` produces `"Good morning"`. A function can also take input (parameters) and hand a value back with `return`; you will write one in the challenge and study functions properly in unit 5.
-
-## What is special or tricky
-
-- **Go is strict about unused things.** Importing `fmt` and never using it is a compile error: `"fmt" imported and not used`. The same applies to local variables you declare but never read.
-- **Exported names start with a capital letter.** It is `fmt.Println`, never `fmt.println`; the lowercase spelling does not compile, because lowercase names are private to their package.
-- **`Printf` adds no newline.** Forget the `\n` and the next output continues on the same line.
-- **A missing argument is not a compile error.** `fmt.Printf("%d\n")` still builds, then prints `%!d(MISSING)`. Run `go vet` and it will catch this.
-- **The opening brace stays on the same line** as `func main()`. Go inserts semicolons automatically at line ends, so a `{` on its own line breaks the code.
-- **Use `gofmt`.** Go has one official layout, and editors apply it automatically, so all Go code looks alike.
-
-## What you will practise
-
-You will type the classic first program and a `Printf` line with `%s` and `%d`, then write your first function, one that builds a greeting string from a name it receives.
-'''
 title = "Hello & fmt"
+intro = '''
+Your first Go program: where it starts, how it prints with `fmt`, and how to read what the compiler says when something is wrong.
+'''
 difficulty = 1
 level = "basic"
-intro = """
-Your very first steps in Go: what a program is, how to print to the screen with
-the `fmt` package, and how the compiler turns your text into a running binary. By
-the end you will write a tiny greeting function and let the hidden tests check it.
-"""
+
+[unit.pt]
+title = "Olá e fmt"
+intro = '''
+O teu primeiro programa em Go: onde começa, como imprime com o `fmt` e como ler o que o compilador diz quando alguma coisa está mal.
+'''
 
 [[unit.step]]
 kind = "concept"
@@ -123,166 +116,505 @@ id = "c1-what-is-a-program"
 title = "What a Go program is"
 points = 5
 difficulty = 1
-run_command = ""
-intro = """
-Before you write anything, picture what a computer actually does: it loads a
-compiled program into memory and executes machine instructions one after another.
-A program needs one agreed place to begin — in Go that place is the function
-`main`, inside the special `package main`. The Go toolchain compiles your source
-into a native binary; when you run it, the operating system hands control to
-`main`, and anything you print travels to **standard output**, which the terminal
-shows on screen.
-"""
-body = """
-## A program starts at `main`
+intro = '''
+A program is a list of instructions that run in order. Here you write one, break it on purpose and repair it.
+'''
+[unit.step.pt]
+title = "O que é um programa em Go"
+intro = '''
+Um programa é uma lista de instruções que correm por ordem. Aqui escreves o teu primeiro, avarias o código de propósito e voltas a repará-lo.
+'''
 
-Every runnable Go program lives in **`package main`** and begins at a function
-called **`main`**. Think of `main` as the front door: when you run the program,
-Go walks in through `main` and does, top to bottom, whatever it finds there.
+[[unit.step.lesson]]
+kind = "text"
+id = "why"
+md.en = '''
+## The problem: a sign that writes itself
 
-```go
+A small shop in Luanda wants its till to print things: a greeting, a price, a receipt. A computer does none of that by
+itself. It carries out **instructions**, one after another, and someone has to write them down exactly.
+
+In Go you write them in a file that ends in `.go`. The **compiler** reads the file, checks it and turns it into a program
+the computer can run. If it finds a mistake it refuses, and says where and why. Go's compiler is strict and short-spoken:
+learning to read its one-line messages is the fastest way to learn the language.
+'''
+md.pt = '''
+## O problema: uma tabuleta que se escreve sozinha
+
+Uma pequena loja em Luanda quer que a caixa imprima coisas: uma saudação, um preço, um recibo. Um computador não faz nada
+disso sozinho. Executa **instruções**, umas a seguir às outras, e alguém tem de as escrever com exactidão.
+
+Em Go escrevem-se num ficheiro que acaba em `.go`. O **compilador** lê o ficheiro, verifica-o e transforma-o num programa
+que o computador corre. Se encontra um erro, recusa, e diz onde e porquê. O compilador do Go é rigoroso e de poucas
+palavras: aprender a ler as suas mensagens de uma linha é a maneira mais rápida de aprender a linguagem.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "first"
+code = '''
 package main
 
 import "fmt"
 
 func main() {
-    fmt.Println("Hello, Go!")
-}
-```
-
-Four things to notice:
-
-- **`package main`** marks this file as a buildable command (not a library).
-- **`import "fmt"`** pulls in the standard-library `fmt` package, which formats
-  and prints text.
-- **`func main() { ... }`** declares the entry point; the `{ }` hold its body.
-- **`fmt.Println(...)`** prints a line of text, then a newline, to standard output.
-
-You compile and run a single-file program with **`go run .`**. In the next steps
-you will type small, complete programs yourself; when your code matches the
-target, the tutor runs it so you can see the output.
-"""
-
-[[unit.step]]
-kind = "drill"
-id = "d1-hello"
-title = "Print your first line"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-run_command = "go run ."
-intro = """
-This drill cements the one skeleton every Go program shares. `fmt.Println` writes
-your text to standard output and adds a trailing newline. There is no loop and no
-branching here — just the entry point `main` and a single write to the screen.
-"""
-prompt = """
-Type the classic first program. It prints a single line and stops.
-
-**Why:** this cements the shape every Go program shares — `package main`, an
-`import`, and a `main` that writes one line. Reproduce it exactly.
-"""
-target = '''
-package main
-
-import "fmt"
-
-func main() {
-    fmt.Println("Hello, Go!")
+	fmt.Println("Open from 8 to 18")
 }
 '''
-line_comments = [
-    "Declares this file as part of `package main` — the special package that builds a runnable command.",
-    "",
-    "Imports the standard-library `fmt` package, which formats and prints text.",
-    "",
-    "Declares `main`, the function Go runs first; `{` opens its body.",
-    "Prints the text followed by a newline to standard output.",
-    "Closes the body of `main`; when execution reaches here the program ends.",
-]
-explanation = """
-That is a complete Go program. Go entered `main`, ran the one `fmt.Println`,
-printed `Hello, Go!`, and then `main` ended — so the program finished. Every
-program you write grows from exactly this skeleton.
-"""
+output = '''
+Open from 8 to 18
+'''
+note.en = '''
+Change the text between the quotes and run it again. Whatever is between them is printed, exactly as it is.
+'''
+note.pt = '''
+Muda o texto entre as aspas e corre outra vez. O que estiver entre elas imprime-se, tal e qual.
+'''
 
-[[unit.step]]
-kind = "drill"
-id = "d2-printf"
-title = "Format with Printf"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-run_command = "go run ."
-intro = """
-`fmt.Println` prints values as-is; `fmt.Printf` lets you build a formatted string
-with **verbs**: `%s` for a string, `%d` for an integer. Unlike `Println`, `Printf`
-does not add a newline for you, so you write `\\n` yourself where you want one.
-"""
-prompt = """
-Use `fmt.Printf` with the `%s` and `%d` verbs to interpolate a name and a number
-into one line. Note the explicit `\\n` at the end.
-"""
-target = '''
+[[unit.step.lesson]]
+kind = "table"
+id = "anatomy"
+head = [
+  { en = "Piece", pt = "Peça" },
+  { en = "What it does", pt = "O que faz" },
+]
+rows = [
+  [
+    { en = "`package main`", pt = "`package main`" },
+    { en = "This file makes a program you can run, not a library", pt = "Este ficheiro faz um programa que se corre, não uma biblioteca" },
+  ],
+  [
+    { en = "`import \"fmt\"`", pt = "`import \"fmt\"`" },
+    { en = "Brings in `fmt`, the standard package that formats and prints text", pt = "Traz o `fmt`, o pacote padrão que formata e imprime texto" },
+  ],
+  [
+    { en = "`func main()`", pt = "`func main()`" },
+    { en = "The function every program starts in", pt = "A função onde todos os programas começam" },
+  ],
+  [
+    { en = "`{` and `}`", pt = "`{` e `}`" },
+    { en = "Where its instructions begin and end. The `{` stays on the same line", pt = "Onde começam e acabam as instruções dela. A `{` fica na mesma linha" },
+  ],
+  [
+    { en = "`fmt.Println`", pt = "`fmt.Println`" },
+    { en = "Prints its arguments and ends the line", pt = "Imprime os argumentos e acaba a linha" },
+  ],
+  [
+    { en = "`\"…\"`", pt = "`\"…\"`" },
+    { en = "Text: the exact characters to print", pt = "Texto: os caracteres exactos a imprimir" },
+  ],
+]
+
+[[unit.step.lesson]]
+kind = "text"
+id = "order"
+md.en = '''
+## In order, from top to bottom
+
+The instructions run in the order they are written. Each `fmt.Println` ends its line, so the next one starts below it.
+Go needs no `;` at the end of a line: the compiler puts it there for you.
+'''
+md.pt = '''
+## Por ordem, de cima para baixo
+
+As instruções correm pela ordem em que estão escritas. Cada `fmt.Println` acaba a sua linha, por isso o seguinte começa por
+baixo. O Go não precisa de `;` no fim de uma linha: o compilador põe-no por ti.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "two-lines"
+code = '''
 package main
 
 import "fmt"
 
 func main() {
-    name := "Go"
-    fmt.Printf("Hello, %s! You are %d years young.\n", name, 15)
+	fmt.Println("2 x pao")
+	fmt.Println("1 x leite")
 }
 '''
-line_comments = [
-    "Declares the runnable `package main`.",
-    "",
-    "Imports `fmt` for formatted printing.",
-    "",
-    "Opens `main`, the entry point.",
-    "Declares `name` and infers its type (string) with the short form `:=`.",
-    "`Printf` fills `%s` with `name` and `%d` with `15`; `\\n` ends the line.",
-    "Closes `main`.",
+output = '''
+2 x pao
+1 x leite
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "print-without-ln"
+question.en = "`fmt.Print` is the same without the end of line. What does this program write?"
+question.pt = "O `fmt.Print` é igual, mas sem o fim de linha. O que escreve este programa?"
+code = '''
+package main
+
+import "fmt"
+
+func main() {
+	fmt.Print("pao ")
+	fmt.Print("e ")
+	fmt.Println("leite")
+}
+'''
+options = [
+  { en = "Three lines", pt = "Três linhas" },
+  { en = "One line: `pao e leite`", pt = "Uma linha: `pao e leite`" },
+  { en = "Only `leite`", pt = "Só `leite`" },
 ]
-explanation = """
-`Printf` is the workhorse of formatted output: each verb (`%s`, `%d`, ...) is
-replaced, left to right, by the matching argument. Because `Printf` prints exactly
-what you give it, you control the newline with `\\n`.
-"""
+answer = 1
+why.en = "Nothing ends the line until `fmt.Println`, so the three texts stay together."
+why.pt = "Nada acaba a linha até ao `fmt.Println`, por isso os três textos ficam juntos."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "errors"
+md.en = '''
+## Your first compile errors
+
+Everyone forgets something. Run these programs and read the line the compiler prints: the file, the line and the
+column, then what is wrong.
+'''
+md.pt = '''
+## Os teus primeiros erros de compilação
+
+Toda a gente se esquece de alguma coisa. Corre estes programas e lê a linha que o compilador imprime: o ficheiro, a linha
+e a coluna, e depois o que está mal.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "lowercase"
+code = '''
+package main
+
+import "fmt"
+
+func main() {
+	fmt.println("Open from 8 to 18")
+}
+'''
+error = "undefined: fmt.println (but have Println)"
+fixed = '''
+package main
+
+import "fmt"
+
+func main() {
+	fmt.Println("Open from 8 to 18")
+}
+'''
+note.en = '''
+In Go a name that starts with a **capital letter** is exported: other packages can use it. `Println` is; `println` is not,
+so for this file it does not exist. The compiler even points at the name you meant, and the fix is one letter.
+'''
+note.pt = '''
+Em Go, um nome que começa por **maiúscula** é exportado: outros pacotes podem usá-lo. O `Println` é; o `println` não é,
+por isso para este ficheiro não existe. O compilador até aponta o nome que querias, e a correcção é uma letra.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "unused-import"
+code = '''
+package main
+
+import (
+	"fmt"
+	"strings"
+)
+
+func main() {
+	fmt.Println("2 x pao")
+}
+'''
+error = "\"strings\" imported and not used"
+fixed = '''
+package main
+
+import (
+	"fmt"
+)
+
+func main() {
+	fmt.Println("2 x pao")
+}
+'''
+note.en = '''
+Go refuses to build a program that imports a package and never uses it. It feels harsh the first time; it means a Go
+file never drags in code it does not need. Delete the line, or use the package.
+'''
+note.pt = '''
+O Go recusa construir um programa que importa um pacote e nunca o usa. Parece duro da primeira vez; quer dizer que um
+ficheiro Go nunca arrasta código de que não precisa. Apaga a linha, ou usa o pacote.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "names"
+md.en = '''
+## Giving a value a name
+
+`:=` gives a value a name, and from there on you use the name. `fmt.Printf` prints a **format**: each **verb** in it is
+replaced, in order, by the values that follow. `%s` takes text and `%d` a whole number.
+'''
+md.pt = '''
+## Dar um nome a um valor
+
+O `:=` dá um nome a um valor, e daí em diante usas o nome. O `fmt.Printf` imprime um **formato**: cada **verbo** dentro
+dele é substituído, por ordem, pelos valores que vêm a seguir. O `%s` recebe texto e o `%d` um número inteiro.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "vars"
+code = '''
+package main
+
+import "fmt"
+
+func main() {
+	product := "pao"
+	price := 300
+	fmt.Printf("%s: %d Kz\n", product, price)
+}
+'''
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "product", value = "\"pao\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The name `product` now means the text `pao`."
+pt = "O nome `product` passa a querer dizer o texto `pao`."
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "product", value = "\"pao\"" },
+  { name = "price", value = "300" },
+]
+[unit.step.lesson.frames.note]
+en = "A second name, for a number. Numbers have no quotes."
+pt = "Um segundo nome, para um número. Os números não levam aspas."
+
+[[unit.step.lesson.frames]]
+line = 8
+stack = [
+  { name = "product", value = "\"pao\"" },
+  { name = "price", value = "300" },
+]
+[unit.step.lesson.frames.note]
+en = "`%s` takes `product`, `%d` takes `price`, and `\\n` ends the line: `pao: 300 Kz`."
+pt = "O `%s` recebe `product`, o `%d` recebe `price` e o `\\n` acaba a linha: `pao: 300 Kz`."
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "typo"
+code = '''
+package main
+
+import "fmt"
+
+func main() {
+	product := "pao"
+	fmt.Printf("%s: 300 Kz\n", prodct)
+}
+'''
+error = "undefined: prodct"
+fixed = '''
+package main
+
+import "fmt"
+
+func main() {
+	product := "pao"
+	fmt.Printf("%s: 300 Kz\n", product)
+}
+'''
+note.en = '''
+There is nothing called `prodct`. Notice that the compiler reports **two** problems: the name that does not exist, and
+`product`, which is now declared and never used. Go treats an unused variable as an error, like an unused import.
+'''
+note.pt = '''
+Não há nada chamado `prodct`. Repara que o compilador diz **dois** problemas: o nome que não existe e o `product`, que
+agora está declarado e nunca é usado. O Go trata uma variável por usar como um erro, tal como um import por usar.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "newline"
+tone = "warning"
+md.en = '''
+`Printf` prints exactly the format you give it, so the line only ends where you write `\n`. A verb without a value does
+not stop the build: `fmt.Printf("%d\n")` prints `%!d(MISSING)`. `go vet`, which the tests run, catches it.
+'''
+md.pt = '''
+O `Printf` imprime exactamente o formato que lhe dás, por isso a linha só acaba onde escreves `\n`. Um verbo sem valor não
+impede a compilação: `fmt.Printf("%d\n")` imprime `%!d(MISSING)`. O `go vet`, que os testes correm, apanha-o.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "sprintf"
+md.en = '''
+## Text to keep, not to print
+
+`fmt.Sprintf` follows the same rules as `Printf`, but instead of printing it **gives you the text**. That is how a
+function builds an answer. A function lists what it receives between parentheses, and after them the type it returns;
+`return` hands the value back.
+'''
+md.pt = '''
+## Texto para guardar, não para imprimir
+
+O `fmt.Sprintf` segue as mesmas regras do `Printf`, mas em vez de imprimir **dá-te o texto**. É assim que uma função
+constrói uma resposta. Uma função diz entre parênteses o que recebe e, a seguir, o tipo que devolve; o `return` entrega o
+valor.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "sprintf-run"
+code = '''
+package main
+
+import "fmt"
+
+func ShelfLabel(product string) string {
+	return fmt.Sprintf("Shelf of %s", product)
+}
+
+func main() {
+	fmt.Println(ShelfLabel("pao"))
+	fmt.Println(ShelfLabel("leite"))
+}
+'''
+output = '''
+Shelf of pao
+Shelf of leite
+'''
+note.en = '''
+`ShelfLabel` starts with a capital letter, like `Println`: in the challenges, that is what lets the hidden tests, which
+live in another file, call your function.
+'''
+note.pt = '''
+O `ShelfLabel` começa por maiúscula, como o `Println`: nos desafios, é isso que deixa os testes escondidos, que estão
+noutro ficheiro, chamar a tua função.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Print a line", pt = "Imprimir uma linha" },
+    { en = "`fmt.Println(\"text\")`", pt = "`fmt.Println(\"texto\")`" },
+  ],
+  [
+    { en = "Print without ending the line", pt = "Imprimir sem acabar a linha" },
+    { en = "`fmt.Print(\"text\")`", pt = "`fmt.Print(\"texto\")`" },
+  ],
+  [
+    { en = "Name a value", pt = "Dar nome a um valor" },
+    { en = "`price := 300`", pt = "`price := 300`" },
+  ],
+  [
+    { en = "Put values in a text", pt = "Pôr valores num texto" },
+    { en = "`fmt.Printf(\"%s: %d Kz\\n\", p, n)`", pt = "`fmt.Printf(\"%s: %d Kz\\n\", p, n)`" },
+  ],
+  [
+    { en = "Build a text", pt = "Construir um texto" },
+    { en = "`fmt.Sprintf(\"%d Kz\", n)`", pt = "`fmt.Sprintf(\"%d Kz\", n)`" },
+  ],
+  [
+    { en = "Print a `%` sign in a format", pt = "Imprimir um `%` num formato" },
+    { en = "`%%`", pt = "`%%`" },
+  ],
+  [
+    { en = "Leave a note for people", pt = "Deixar uma nota para as pessoas" },
+    { en = "`// until the end of the line`", pt = "`// até ao fim da linha`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "ch1-door"
+title = "The sign on the door"
+points = 15
+difficulty = 1
+task = "fix"
+entry = "Door"
+run_command = "go test ./..."
+intro = "One word is missing."
+instructions = '''
+This function should return the text of the sign, but it does not compile. **Fix it**, changing as little as you can.
+
+- `Door()` → `"Open from 8 to 18"`
+'''
+starter = '''
+package student
+
+func Door() string {
+	"Open from 8 to 18"
+}
+'''
+tests = '''
+package student
+
+import "testing"
+
+func TestTheSignIsExact(t *testing.T) {
+	if got := Door(); got != "Open from 8 to 18" {
+		t.Fatalf("Door() = %q, want %q", got, "Open from 8 to 18")
+	}
+}
+'''
+hints = [
+  { en = "Submit it as it is and read the error: the text is there, but nothing gives it back.", pt = "Submete-a como está e lê o erro: o texto está lá, mas nada o devolve." },
+  { en = "A function gives a value back with `return`.", pt = "Uma função devolve um valor com `return`." },
+]
+[unit.step.pt]
+title = "A tabuleta da porta"
+intro = "Falta uma palavra."
+instructions = '''
+Esta função devia devolver o texto da tabuleta, mas não compila. **Corrige-a**, mudando o mínimo possível.
+
+- `Door()` → `"Open from 8 to 18"`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+package student
+
+func Door() string {
+	return "Open from 8 to 18"
+}
+'''
+justification = "The text is fixed, so returning it always takes the same time and space: **O(1)**."
+justification_pt = "O texto é fixo, por isso devolvê-lo leva sempre o mesmo tempo e espaço: **O(1)**."
 
 [[unit.step]]
 kind = "challenge"
 id = "ch1-greet"
 title = "Implement Greet"
-points = 30
+points = 20
 difficulty = 2
+task = "write"
 entry = "Greet"
 run_command = "go test ./..."
-intro = """
-Now you apply what you learned. In Go, strings join with the `+` operator, and a
-function declares what it returns after its parameter list. Your function takes a
-`string` and returns a new `string`. Hidden tests, not the screen, decide
-correctness.
-"""
-instructions = """
-## Your turn
-
-Implement the function `Greet`:
-
-```go
-func Greet(name string) string { ... }
-```
-
-It takes a name and returns a string that reads `Hello, {name}!`.
-
-Examples:
+intro = "The first function you write yourself."
+instructions = '''
+Write `Greet`: it receives a name and returns the greeting the till prints when a customer signs in.
 
 - `Greet("World")` → `"Hello, World!"`
 - `Greet("Go")` → `"Hello, Go!"`
 
-**Hint:** build the result by joining strings with `+`.
-
-Hidden tests decide correctness. Implement it, then submit.
-"""
+Tests compare every character: mind the comma, the space and the `!`.
+'''
 starter = '''
 package student
 
@@ -308,8 +640,28 @@ func TestGreetGo(t *testing.T) {
 		t.Fatalf("Greet(\"Go\") = %q, want %q", got, "Hello, Go!")
 	}
 }
-'''
 
+func TestGreetShortName(t *testing.T) {
+	if got := Greet("Al"); got != "Hello, Al!" {
+		t.Fatalf("Greet(\"Al\") = %q, want %q", got, "Hello, Al!")
+	}
+}
+'''
+hints = [
+  { en = "The function must give the text back with `return`, not print it.", pt = "A função tem de devolver o texto com `return`, não imprimi-lo." },
+  { en = "Join texts with `+`: `\"Hello, \" + name + \"!\"`. `fmt.Sprintf(\"Hello, %s!\", name)` works too.", pt = "Junta textos com `+`: `\"Hello, \" + name + \"!\"`. O `fmt.Sprintf(\"Hello, %s!\", name)` também serve." },
+]
+[unit.step.pt]
+title = "Implementar Greet"
+intro = "A primeira função que escreves tu."
+instructions = '''
+Escreve `Greet`: recebe um nome e devolve a saudação que a caixa imprime quando um cliente se identifica.
+
+- `Greet("World")` → `"Hello, World!"`
+- `Greet("Go")` → `"Hello, Go!"`
+
+Os testes comparam todos os caracteres: atenção à vírgula, ao espaço e ao `!`.
+'''
 [unit.step.gabarito]
 time = "O(n)"
 space = "O(n)"
@@ -320,70 +672,102 @@ func Greet(name string) string {
 	return "Hello, " + name + "!"
 }
 '''
-justification = """
-Joining strings copies the fixed text `Hello, ` and `!` plus the `n` characters of
-`name` into a fresh string. Both the work and the memory grow in direct proportion
-to the length of `name`, so the time is **O(n)** and the space is **O(n)**, where
-`n` is the length of the name. There is no hidden loop — a single pass builds the
-result once.
-"""
+justification = "Joining the strings copies the fixed text and the `n` characters of `name` into a new string, once: time and space are **O(n)**."
+justification_pt = "Juntar os textos copia o texto fixo e os `n` caracteres de `name` para um texto novo, uma vez: tempo e espaço são **O(n)**."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch1-price-tag"
+title = "The price tag"
+points = 25
+difficulty = 3
+task = "complete"
+entry = "PriceTag"
+run_command = "go test ./..."
+intro = "Three values in one text, and a percent sign."
+instructions = '''
+**Complete** `PriceTag`: it receives a product, its price in kwanzas and a discount, and returns the text of the tag.
+
+- `PriceTag("pao", 300, 10)` → `"pao: 300 Kz (10% off)"`
+- `PriceTag("leite", 1200, 0)` → `"leite: 1200 Kz (0% off)"`
+'''
+starter = '''
+package student
+
+import "fmt"
+
+func PriceTag(product string, price int, discount int) string {
+	return fmt.Sprintf("%s: %d Kz", product, price)
+}
+'''
+tests = '''
+package student
+
+import "testing"
+
+func TestBread(t *testing.T) {
+	if got := PriceTag("pao", 300, 10); got != "pao: 300 Kz (10% off)" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestMilk(t *testing.T) {
+	if got := PriceTag("leite", 1200, 0); got != "leite: 1200 Kz (0% off)" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestHalfPrice(t *testing.T) {
+	if got := PriceTag("saco", 50, 50); got != "saco: 50 Kz (50% off)" {
+		t.Fatalf("got %q", got)
+	}
+}
+'''
+hints = [
+  { en = "Add ` (%d off)` to the format and pass `discount` after `price`, then read what the test says.", pt = "Junta ` (%d off)` ao formato e passa o `discount` depois do `price`, e lê o que o teste diz." },
+  { en = "In a format, `%` starts a verb. To print the sign itself, write it twice: `%%`.", pt = "Num formato, o `%` começa um verbo. Para imprimir o próprio sinal, escreve-o duas vezes: `%%`." },
+]
+[unit.step.pt]
+title = "A etiqueta do preço"
+intro = "Três valores num só texto, e um sinal de percentagem."
+instructions = '''
+**Completa** `PriceTag`: recebe um produto, o preço em kwanzas e um desconto, e devolve o texto da etiqueta.
+
+- `PriceTag("pao", 300, 10)` → `"pao: 300 Kz (10% off)"`
+- `PriceTag("leite", 1200, 0)` → `"leite: 1200 Kz (0% off)"`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+package student
+
+import "fmt"
+
+func PriceTag(product string, price int, discount int) string {
+	return fmt.Sprintf("%s: %d Kz (%d%% off)", product, price, discount)
+}
+'''
+justification = "One new text is built from the `n` characters of the product and a few fixed ones: **O(n)**."
+justification_pt = "Constrói-se um só texto com os `n` caracteres do produto e alguns fixos: **O(n)**."
 
 # ═════════════════════════════════════════════════════════════════════════════
 # UNIT 2 — Variables & types
 # ═════════════════════════════════════════════════════════════════════════════
 [[unit]]
 id = "u2-variables"
-concepts = '''
-## The idea
-
-A program works with **values**: numbers, pieces of text, true or false. To keep a value around and refer to it later, you give it a name. That named storage location is a **variable**. Each value also has a **type**, which says what kind of data it is and which operations make sense on it. You can add two numbers, but adding a number to the word "hello" means nothing.
-
-Languages differ in when they check types. Go is **statically typed**: every variable has one type that is fixed at **compile time**, before the program runs. If you misuse a type, the compiler refuses to build the program, so many bugs never reach your users. The trade-off is that you must sometimes say exactly what you mean, for example when mixing whole and fractional numbers.
-
-## How Go does it
-
-The basic types you will use most are `int` (whole numbers), `float64` (numbers with a fractional part), `string` (text) and `bool` (`true` or `false`). There are two ways to declare a variable:
-
-```go
-var score int = 90       // explicit type
-var name string          // no value: gets the zero value ""
-ratio := 0.75            // short form: type inferred as float64
-```
-
-The short form `:=` works only inside functions and infers the type from the value: `7` becomes an `int`, `2.5` a `float64`. You change an existing variable with plain `=`.
-
-Every type has a **zero value** that a variable gets when you don't initialise it: `0` for numbers, `""` for strings, `false` for booleans. Go never leaves memory uninitialised.
-
-Converting between numeric types is always explicit, written like a function call:
-
-```go
-km := 42
-miles := float64(km) * 0.621371
-whole := int(miles)      // drops the fraction: 26
-```
-
-## What is special or tricky
-
-- **No implicit conversion.** If `rate` is a `float64` variable, `km * rate` fails with `invalid operation: km * rate (mismatched types int and float64)`. Go makes you choose the conversion so the rounding behaviour is visible.
-- **Integer division truncates.** `7 / 2` is `3`, not `3.5`. This includes constants: `1 / 2` is `0`, while `1.0 / 2` is `0.5`. Watch the order of operations in a formula when integers are involved.
-- **Converting to `int` truncates toward zero**; it does not round. `int(2.9)` is `2`.
-- **`:=` declares, `=` assigns.** Using `:=` again for a name that already exists in the same scope gives `no new variables on left side of :=`. Assigning with `=` to a name never declared gives `undefined`.
-- **Unused variables are errors**: `declared and not used: x`.
-- **A variable's type never changes.** Assigning a string to an `int` variable is a compile error.
-
-## What you will practise
-
-You will declare variables with both `var` and `:=`, convert an `int` to `float64` before multiplying, and then write a function that applies a temperature formula entirely in `float64`.
-'''
 title = "Variables & types"
+intro = '''
+Every value in Go has a type, fixed when the program is compiled. Name values, change them, and convert between numbers on purpose.
+'''
 difficulty = 2
 level = "basic"
-intro = """
-Every value in Go has a **type** the compiler tracks for you: whole numbers
-(`int`), real numbers (`float64`), text (`string`), truth values (`bool`). You
-will meet the two ways to declare a variable (`var` and the short `:=`) and see
-why Go makes you convert between numeric types on purpose.
-"""
+
+[unit.pt]
+title = "Variáveis e tipos"
+intro = '''
+Todo o valor em Go tem um tipo, fixado quando o programa é compilado. Dá nomes aos valores, muda-os e converte entre números de propósito.
+'''
 
 [[unit.step]]
 kind = "concept"
@@ -391,157 +775,505 @@ id = "c2-variables"
 title = "Values, types and declarations"
 points = 5
 difficulty = 2
-run_command = ""
-intro = """
-A variable is a named box in memory holding a value of a fixed type. Go is
-statically typed: the type is known at compile time, which lets the compiler catch
-mistakes before the program ever runs.
-"""
-body = """
-## Two ways to declare
+intro = '''
+A variable is a name for a value of one type. Here you declare them, change them, and see what the compiler refuses.
+'''
+[unit.step.pt]
+title = "Valores, tipos e declarações"
+intro = '''
+Uma variável é um nome para um valor de um tipo. Aqui declaras variáveis, muda-las e vês o que o compilador recusa.
+'''
 
-```go
-var age int = 15   // explicit type
-city := "Luanda"   // short form: type inferred as string
-```
+[[unit.step.lesson]]
+kind = "text"
+id = "why"
+md.en = '''
+## The problem: the till adds up
 
-- **`var name type = value`** states the type explicitly.
-- **`name := value`** is the short form (only inside functions); Go **infers** the
-  type from the value.
+The till keeps a few numbers while a customer pays: how many items, the price of each, the total. Each number is a
+**variable**: a name for a value that the program can read and change.
 
-Go's basic types include `int`, `float64`, `bool`, and `string`. Unlike some
-languages, Go will **not** silently mix numeric types: to multiply an `int` by a
-`float64` you must convert, e.g. `float64(count) * price`. That explicitness
-prevents a whole class of rounding bugs.
-"""
+In Go every variable has a **type**, and the type never changes. `int` holds whole numbers, `float64` numbers with a
+decimal part, `string` text and `bool` `true` or `false`. The compiler knows every type before the program runs, so
+adding text to a number is caught at your desk, not at the till.
+'''
+md.pt = '''
+## O problema: a caixa faz contas
 
-[[unit.step]]
-kind = "drill"
-id = "d1-declare"
-title = "Declare with var and :="
-points = 10
-difficulty = 2
-placeholder_policy = "shown"
-run_command = "go run ."
-intro = """
-Both declaration forms store a typed value. `var age int = 15` is explicit; the
-short `city := "Luanda"` infers `string`. Printing several values with `Println`
-separates them with spaces.
-"""
-prompt = """
-Declare one variable with `var` and one with `:=`, then print them.
-"""
-target = '''
+A caixa guarda alguns números enquanto um cliente paga: quantos artigos, o preço de cada um, o total. Cada número é uma
+**variável**: um nome para um valor que o programa pode ler e mudar.
+
+Em Go cada variável tem um **tipo**, e o tipo nunca muda. O `int` guarda números inteiros, o `float64` números com parte
+decimal, o `string` texto e o `bool` `true` ou `false`. O compilador conhece todos os tipos antes de o programa correr,
+por isso somar texto a um número é apanhado na tua secretária, não na caixa.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "declare"
+code = '''
 package main
 
 import "fmt"
 
 func main() {
-    var age int = 15
-    city := "Luanda"
-    fmt.Println(age, city)
+	var items int = 3
+	price := 250.5
+	product := "pao"
+	paid := false
+	fmt.Printf("%T %T %T %T\n", items, price, product, paid)
+	fmt.Println(items, price, product, paid)
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Imports `fmt`.",
-    "",
-    "Opens `main`.",
-    "Declares `age` as an `int` with the explicit `var` form.",
-    "Declares `city` with the short `:=` form; its type is inferred as string.",
-    "Prints both values, separated by a space.",
-    "Closes `main`.",
-]
-explanation = """
-`var` and `:=` both create a typed variable — `:=` just lets the compiler infer
-the type. Inside functions the short form is the idiomatic choice.
-"""
+output = '''
+int float64 string bool
+3 250.5 pao false
+'''
+note.en = '''
+`var` names the type; `:=` lets Go take it from the value. `250.5` has a decimal point, so it is a `float64`. The verb
+`%T` prints a value's type.
+'''
+note.pt = '''
+O `var` diz o tipo; o `:=` deixa o Go tirá-lo do valor. O `250.5` tem ponto decimal, por isso é um `float64`. O verbo
+`%T` imprime o tipo de um valor.
+'''
 
-[[unit.step]]
-kind = "drill"
-id = "d2-convert"
-title = "Convert between number types"
-points = 10
-difficulty = 2
-placeholder_policy = "shown"
-run_command = "go run ."
-intro = """
-Go will not mix an `int` and a `float64` automatically. To multiply them you
-convert the `int` with `float64(...)` first. This drill shows that explicit
-conversion.
-"""
-prompt = """
-Multiply an integer count by a floating-point price. Convert the `int` to
-`float64` before the multiplication.
-"""
-target = '''
+[[unit.step.lesson]]
+kind = "table"
+id = "types"
+head = [
+  { en = "Type", pt = "Tipo" },
+  { en = "Holds", pt = "Guarda" },
+  { en = "Zero value", pt = "Valor zero" },
+]
+rows = [
+  [
+    { en = "`int`", pt = "`int`" },
+    { en = "Whole numbers: `3`, `-40`", pt = "Números inteiros: `3`, `-40`" },
+    { en = "`0`", pt = "`0`" },
+  ],
+  [
+    { en = "`float64`", pt = "`float64`" },
+    { en = "Numbers with a decimal part: `250.5`", pt = "Números com parte decimal: `250.5`" },
+    { en = "`0`", pt = "`0`" },
+  ],
+  [
+    { en = "`string`", pt = "`string`" },
+    { en = "Text: `\"pao\"`", pt = "Texto: `\"pao\"`" },
+    { en = "`\"\"`, the empty text", pt = "`\"\"`, o texto vazio" },
+  ],
+  [
+    { en = "`bool`", pt = "`bool`" },
+    { en = "`true` or `false`", pt = "`true` ou `false`" },
+    { en = "`false`", pt = "`false`" },
+  ],
+]
+
+[[unit.step.lesson]]
+kind = "text"
+id = "zero"
+md.en = '''
+## Nothing is ever uninitialised
+
+A variable declared with `var` and no value starts at the **zero value** of its type. There is no "garbage" and no
+"undefined" in Go: a fresh counter is `0`, a fresh name is `""`.
+'''
+md.pt = '''
+## Nada fica por inicializar
+
+Uma variável declarada com `var` e sem valor começa no **valor zero** do seu tipo. Em Go não há «lixo» nem
+«indefinido»: um contador novo é `0`, um nome novo é `""`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "zero-values"
+code = '''
 package main
 
 import "fmt"
 
 func main() {
-    count := 7
-    price := 2.5
-    total := float64(count) * price
-    fmt.Println("Total:", total)
+	var count int
+	var name string
+	var open bool
+	fmt.Printf("%d %q %t\n", count, name, open)
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Imports `fmt`.",
-    "",
-    "Opens `main`.",
-    "`count` is inferred as `int`.",
-    "`price` is inferred as `float64` because it has a decimal point.",
-    "Converts `count` to `float64` so the multiplication type-checks.",
-    "Prints a label and the computed total.",
-    "Closes `main`.",
+output = '''
+0 "" false
+'''
+note.en = '''
+`%q` prints text between quotes, so you can see that `name` is empty. `%t` prints a `bool`.
+'''
+note.pt = '''
+O `%q` imprime o texto entre aspas, para veres que o `name` está vazio. O `%t` imprime um `bool`.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "change"
+code = '''
+package main
+
+import "fmt"
+
+func main() {
+	total := 300
+	total = total + 1200
+	total++
+	fmt.Println(total)
+}
+'''
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "total", value = "300" },
 ]
-explanation = """
-The compiler rejects `count * price` because the types differ. `float64(count)`
-makes the conversion explicit and the intent obvious — Go never guesses for you.
-"""
+[unit.step.lesson.frames.note]
+en = "`:=` declares `total` and gives it its first value."
+pt = "O `:=` declara o `total` e dá-lhe o primeiro valor."
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "total", value = "1500" },
+]
+[unit.step.lesson.frames.note]
+en = "`=` changes an existing variable. The right side is read first, with the old value: `300 + 1200`."
+pt = "O `=` muda uma variável que já existe. O lado direito lê-se primeiro, com o valor antigo: `300 + 1200`."
+
+[[unit.step.lesson.frames]]
+line = 8
+stack = [
+  { name = "total", value = "1501" },
+]
+[unit.step.lesson.frames.note]
+en = "`total++` adds one. It is a statement on its own line, not a value you can use."
+pt = "O `total++` soma um. É uma instrução na sua linha, não um valor que se possa usar."
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "redeclare"
+code = '''
+package main
+
+import "fmt"
+
+func main() {
+	total := 300
+	total := 1500
+	fmt.Println(total)
+}
+'''
+error = "no new variables on left side of :="
+fixed = '''
+package main
+
+import "fmt"
+
+func main() {
+	total := 300
+	total = 1500
+	fmt.Println(total)
+}
+'''
+note.en = '''
+`:=` **declares**. `total` already exists, so there is nothing new to declare. To change it, use `=`.
+'''
+note.pt = '''
+O `:=` **declara**. O `total` já existe, por isso não há nada de novo para declarar. Para o mudar, usa `=`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "wrong-type"
+code = '''
+package main
+
+import "fmt"
+
+func main() {
+	price := 300
+	price = "300 Kz"
+	fmt.Println(price)
+}
+'''
+error = "cannot use \"300 Kz\" (untyped string constant) as int value in assignment"
+fixed = '''
+package main
+
+import "fmt"
+
+func main() {
+	price := 300
+	fmt.Printf("%d Kz\n", price)
+}
+'''
+note.en = '''
+`price` was born an `int` and stays one. A text does not fit in it. Keep the number and build the text when you print it.
+'''
+note.pt = '''
+O `price` nasceu `int` e continua `int`. Um texto não cabe lá. Guarda o número e constrói o texto quando o imprimes.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "numbers"
+md.en = '''
+## Two kinds of numbers that never mix by themselves
+
+`int` and `float64` are different types, and Go never converts between them silently. You convert on purpose, by
+writing the type as if it were a function: `float64(qty)`, `int(price)`.
+'''
+md.pt = '''
+## Dois tipos de números que não se misturam sozinhos
+
+O `int` e o `float64` são tipos diferentes, e o Go nunca converte entre eles às escondidas. Converte-se de propósito,
+escrevendo o tipo como se fosse uma função: `float64(qty)`, `int(price)`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "mismatched"
+code = '''
+package main
+
+import "fmt"
+
+func main() {
+	qty := 3
+	price := 2.5
+	fmt.Println(qty * price)
+}
+'''
+error = "invalid operation: qty * price (mismatched types int and float64)"
+fixed = '''
+package main
+
+import "fmt"
+
+func main() {
+	qty := 3
+	price := 2.5
+	fmt.Println(float64(qty) * price)
+}
+'''
+note.en = '''
+Three loaves at 2.5 each: the compiler will not guess whether you want `7` or `7.5`. Converting `qty` says it.
+'''
+note.pt = '''
+Três pães a 2.5 cada um: o compilador não adivinha se queres `7` ou `7.5`. Converter o `qty` diz isso.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "int-division"
+question.en = "What does this program print?"
+question.pt = "O que imprime este programa?"
+code = '''
+package main
+
+import "fmt"
+
+func main() {
+	loaves := 7
+	people := 2
+	fmt.Println(loaves / people)
+}
+'''
+options = [
+  { en = "`3.5`", pt = "`3.5`" },
+  { en = "`3`", pt = "`3`" },
+  { en = "`4`", pt = "`4`" },
+]
+answer = 1
+why.en = "Both sides are `int`, so `/` divides whole numbers and drops the rest. Nothing is rounded: `7 / 2` is `3`."
+why.pt = "Os dois lados são `int`, por isso o `/` divide números inteiros e deita fora o resto. Nada é arredondado: `7 / 2` é `3`."
+
+[[unit.step.lesson]]
+kind = "run"
+id = "convert"
+code = '''
+package main
+
+import "fmt"
+
+func main() {
+	loaves := 7
+	people := 2
+	fmt.Println(float64(loaves) / float64(people))
+	fmt.Println(float64(loaves / people))
+	kilos := 3.9
+	fmt.Println(int(kilos))
+	fmt.Println(loaves % people)
+}
+'''
+output = '''
+3.5
+3
+3
+1
+'''
+note.en = '''
+Where you convert matters: the second line divides **first**, as whole numbers, and only then converts the `3`.
+`int(kilos)` cuts the decimal part off; it does not round (and `int(3.9)` written as a constant does not even compile:
+the compiler will not throw away part of a value you typed). `%` gives what is left over.
+'''
+note.pt = '''
+Onde convertes conta: a segunda linha divide **primeiro**, como inteiros, e só depois converte o `3`. O `int(kilos)` corta
+a parte decimal; não arredonda (e o `int(3.9)` escrito como constante nem compila: o compilador não deita fora
+parte de um valor que escreveste). O `%` dá o que sobra.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "const"
+tone = "tip"
+md.en = '''
+A value that never changes is a **constant**: `const vat = 14`. A constant written without a type, like `14` or `2.5`,
+takes whatever type it is used with, which is why `float64(qty) * 2.5` and `qty * 2` both compile.
+'''
+md.pt = '''
+Um valor que nunca muda é uma **constante**: `const vat = 14`. Uma constante escrita sem tipo, como `14` ou `2.5`, toma o
+tipo de onde é usada, e é por isso que `float64(qty) * 2.5` e `qty * 2` compilam os dois.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Declare and set", pt = "Declarar e dar valor" },
+    { en = "`total := 300`", pt = "`total := 300`" },
+  ],
+  [
+    { en = "Declare with a type", pt = "Declarar com um tipo" },
+    { en = "`var total int`", pt = "`var total int`" },
+  ],
+  [
+    { en = "Change it", pt = "Mudar o valor" },
+    { en = "`total = 1500`", pt = "`total = 1500`" },
+  ],
+  [
+    { en = "Convert a number", pt = "Converter um número" },
+    { en = "`float64(qty)`, `int(x)`", pt = "`float64(qty)`, `int(x)`" },
+  ],
+  [
+    { en = "Divide with decimals", pt = "Dividir com decimais" },
+    { en = "`float64(a) / float64(b)`", pt = "`float64(a) / float64(b)`" },
+  ],
+  [
+    { en = "The rest of a division", pt = "O resto de uma divisão" },
+    { en = "`a % b`", pt = "`a % b`" },
+  ],
+  [
+    { en = "A value that never changes", pt = "Um valor que nunca muda" },
+    { en = "`const vat = 14`", pt = "`const vat = 14`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "ch2-average"
+title = "The average sale"
+points = 15
+difficulty = 2
+task = "fix"
+entry = "Average"
+run_command = "go test ./..."
+intro = "It compiles, and it is still wrong."
+instructions = '''
+`Average` should return the average of two sales, with its decimal part. It compiles, but the till shows `3` where it
+should show `3.5`. **Fix it.**
+
+- `Average(3, 4)` → `3.5`
+- `Average(10, 20)` → `15`
+'''
+starter = '''
+package student
+
+func Average(a int, b int) float64 {
+	return float64((a + b) / 2)
+}
+'''
+tests = '''
+package student
+
+import "testing"
+
+func TestHalf(t *testing.T) {
+	if got := Average(3, 4); got != 3.5 {
+		t.Fatalf("Average(3, 4) = %v, want 3.5", got)
+	}
+}
+
+func TestExact(t *testing.T) {
+	if got := Average(10, 20); got != 15 {
+		t.Fatalf("Average(10, 20) = %v, want 15", got)
+	}
+}
+
+func TestNegative(t *testing.T) {
+	if got := Average(-3, 0); got != -1.5 {
+		t.Fatalf("Average(-3, 0) = %v, want -1.5", got)
+	}
+}
+'''
+hints = [
+  { en = "Read the starter from the inside out: what type is `(a + b) / 2`, and what is it for `3` and `4`?", pt = "Lê o código de dentro para fora: de que tipo é `(a + b) / 2`, e quanto dá para `3` e `4`?" },
+  { en = "Convert before you divide: `float64(a+b) / 2`.", pt = "Converte antes de dividir: `float64(a+b) / 2`." },
+]
+[unit.step.pt]
+title = "A venda média"
+intro = "Compila, e mesmo assim está errada."
+instructions = '''
+O `Average` devia devolver a média de duas vendas, com a parte decimal. Compila, mas a caixa mostra `3` onde devia mostrar
+`3.5`. **Corrige-a.**
+
+- `Average(3, 4)` → `3.5`
+- `Average(10, 20)` → `15`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+package student
+
+func Average(a int, b int) float64 {
+	return float64(a+b) / 2
+}
+'''
+justification = "One addition and one division, whatever the numbers: **O(1)**."
+justification_pt = "Uma soma e uma divisão, sejam quais forem os números: **O(1)**."
 
 [[unit.step]]
 kind = "challenge"
 id = "ch2-celsius"
 title = "Implement CelsiusToFahrenheit"
-points = 30
-difficulty = 3
+points = 20
+difficulty = 2
+task = "write"
 entry = "CelsiusToFahrenheit"
 run_command = "go test ./..."
-intro = """
-Apply numeric types and arithmetic. The formula is `F = C * 9/5 + 32`. Because you
-work entirely in `float64`, no conversion is needed inside the function — the
-caller passes a `float64` and you return one.
-"""
-instructions = """
-## Your turn
-
-Implement the function `CelsiusToFahrenheit`:
-
-```go
-func CelsiusToFahrenheit(c float64) float64 { ... }
-```
-
-It converts a temperature in Celsius to Fahrenheit using `F = C * 9/5 + 32`.
-
-Examples:
+intro = "A formula with decimals."
+instructions = '''
+Write `CelsiusToFahrenheit`: it converts a temperature in Celsius to Fahrenheit with `F = C × 9/5 + 32`.
 
 - `CelsiusToFahrenheit(0)` → `32`
 - `CelsiusToFahrenheit(100)` → `212`
 - `CelsiusToFahrenheit(-40)` → `-40`
-
-Hidden tests decide correctness. Implement it, then submit.
-"""
+'''
 starter = '''
 package student
 
-// CelsiusToFahrenheit converts c degrees Celsius to Fahrenheit.
 func CelsiusToFahrenheit(c float64) float64 {
-	// TODO: return c*9/5 + 32
+	// TODO: F = C * 9/5 + 32
 	return 0
 }
 '''
@@ -567,8 +1299,27 @@ func TestMinus40(t *testing.T) {
 		t.Fatalf("CelsiusToFahrenheit(-40) = %v, want -40", got)
 	}
 }
-'''
 
+func TestLuandaAfternoon(t *testing.T) {
+	if got := CelsiusToFahrenheit(30); got != 86 {
+		t.Fatalf("CelsiusToFahrenheit(30) = %v, want 86", got)
+	}
+}
+'''
+hints = [
+  { en = "`c` is already a `float64`, so `c * 9 / 5` keeps the decimals.", pt = "O `c` já é `float64`, por isso `c * 9 / 5` guarda os decimais." },
+  { en = "Return the whole formula: `return c*9/5 + 32`.", pt = "Devolve a fórmula inteira: `return c*9/5 + 32`." },
+]
+[unit.step.pt]
+title = "Implementar CelsiusToFahrenheit"
+intro = "Uma fórmula com decimais."
+instructions = '''
+Escreve `CelsiusToFahrenheit`: converte uma temperatura em Celsius para Fahrenheit com `F = C × 9/5 + 32`.
+
+- `CelsiusToFahrenheit(0)` → `32`
+- `CelsiusToFahrenheit(100)` → `212`
+- `CelsiusToFahrenheit(-40)` → `-40`
+'''
 [unit.step.gabarito]
 time = "O(1)"
 space = "O(1)"
@@ -579,73 +1330,113 @@ func CelsiusToFahrenheit(c float64) float64 {
 	return c*9/5 + 32
 }
 '''
-justification = """
-The function performs a fixed number of arithmetic operations — one multiply, one
-divide, one add — regardless of the input value. There is no loop and no allocation
-that grows with the input, so both the time and the space are **O(1)** (constant).
-"""
+justification = "A fixed number of arithmetic operations: **O(1)**."
+justification_pt = "Um número fixo de operações aritméticas: **O(1)**."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch2-crates"
+title = "How many crates"
+points = 25
+difficulty = 3
+task = "complete"
+entry = "Crates"
+run_command = "go test ./..."
+intro = "Whole numbers, and nothing left behind."
+instructions = '''
+The shop packs bottles in crates of `perCrate`. **Complete** `Crates` so that it returns how many crates are needed to
+carry every bottle. A crate that is not full still counts.
+
+- `Crates(24, 12)` → `2`
+- `Crates(25, 12)` → `3`
+- `Crates(0, 12)` → `0`
+'''
+starter = '''
+package student
+
+func Crates(bottles int, perCrate int) int {
+	full := bottles / perCrate
+	return full
+}
+'''
+tests = '''
+package student
+
+import "testing"
+
+func TestExact(t *testing.T) {
+	if got := Crates(24, 12); got != 2 {
+		t.Fatalf("Crates(24, 12) = %d, want 2", got)
+	}
+}
+
+func TestOneLeftOver(t *testing.T) {
+	if got := Crates(25, 12); got != 3 {
+		t.Fatalf("Crates(25, 12) = %d, want 3", got)
+	}
+}
+
+func TestNone(t *testing.T) {
+	if got := Crates(0, 12); got != 0 {
+		t.Fatalf("Crates(0, 12) = %d, want 0", got)
+	}
+}
+
+func TestFewerThanACrate(t *testing.T) {
+	if got := Crates(5, 6); got != 1 {
+		t.Fatalf("Crates(5, 6) = %d, want 1", got)
+	}
+}
+'''
+hints = [
+  { en = "`bottles / perCrate` counts only the full crates. What tells you that some bottles are left over?", pt = "O `bottles / perCrate` só conta as grades cheias. O que te diz que sobram garrafas?" },
+  { en = "If `bottles % perCrate` is more than `0`, one more crate is needed. (`(bottles + perCrate - 1) / perCrate` does it in one line.)", pt = "Se `bottles % perCrate` for maior do que `0`, é precisa mais uma grade. (O `(bottles + perCrate - 1) / perCrate` fá-lo numa linha.)" },
+]
+[unit.step.pt]
+title = "Quantas grades"
+intro = "Números inteiros, e nada fica para trás."
+instructions = '''
+A loja arruma as garrafas em grades de `perCrate`. **Completa** `Crates` para devolver quantas grades são precisas para
+levar todas as garrafas. Uma grade que não vai cheia também conta.
+
+- `Crates(24, 12)` → `2`
+- `Crates(25, 12)` → `3`
+- `Crates(0, 12)` → `0`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+package student
+
+func Crates(bottles int, perCrate int) int {
+	full := bottles / perCrate
+	if bottles%perCrate > 0 {
+		full++
+	}
+	return full
+}
+'''
+justification = "One division and one remainder: **O(1)**."
+justification_pt = "Uma divisão e um resto: **O(1)**."
 
 # ═════════════════════════════════════════════════════════════════════════════
 # UNIT 3 — Control flow (if / switch)
 # ═════════════════════════════════════════════════════════════════════════════
 [[unit]]
 id = "u3-control-flow"
-concepts = '''
-## The idea
-
-So far, programs ran every line from top to bottom. Real programs must **decide**: grant access or refuse it, charge shipping or not. **Control flow** is the order in which statements execute, and a **branch** is a point where the program picks one path out of several based on a **condition**.
-
-A condition is a **boolean expression**: an expression whose result is either `true` or `false`. You build them with comparison operators (`==`, `!=`, `<`, `<=`, `>`, `>=`) and combine them with logical operators: `&&` (and), `||` (or), `!` (not). `&&` and `||` **short-circuit**: if the left side already decides the answer, the right side is not evaluated.
-
-## How Go does it
-
-`if` runs a block when its condition is `true`. An optional `else if` chain tests further conditions in order, and `else` catches everything left over. Exactly one block runs.
-
-```go
-if temp > 30 {
-    fmt.Println("hot")
-} else if temp > 15 {
-    fmt.Println("mild")
-} else {
-    fmt.Println("cold")
-}
-```
-
-`switch` compares one value against several `case` labels. A case can list several values, and `default` handles the rest. A `switch` with no value after the keyword tests a boolean expression in each case and takes the first one that is true, a tidy replacement for a long `else if` chain:
-
-```go
-switch {
-case score >= 90:
-    fmt.Println("A")
-case score >= 75:
-    fmt.Println("B")
-default:
-    fmt.Println("keep practising")
-}
-```
-
-An `if` can also start with a short statement whose variable lives only inside the `if`/`else`. For example, `if r := n % 3; r == 0 { ... }` computes `r` and tests it in one line.
-
-## What is special or tricky
-
-- **The condition must be a real `bool`.** Some languages treat `0` or an empty string as false; Go does not. `if n { }` with an `int` fails with `non-boolean condition in if statement`.
-- **No parentheses, but braces are mandatory.** Even a one-line body needs `{ }`, and `else` must sit on the same line as the closing `}` of the `if`. Otherwise the automatically inserted semicolon ends the `if` early and you get a syntax error.
-- **No fall-through in `switch`.** After the first matching case runs, the `switch` ends. You rarely need `break`; the `fallthrough` keyword exists but is seldom used.
-- **Case order matters** in a tagless `switch` and in `else if` chains: the first true condition wins, so test the narrowest condition first.
-- **`=` is not `==`.** Writing `if x = 5` is rejected by the compiler, which saves you from a classic bug.
-
-## What you will practise
-
-You will branch on whether a number is even with `if`/`else` and `%`, map numbers to day names with a `switch`, and then write a function that classifies an integer into one of three categories.
-'''
 title = "Control flow (if / switch)"
+intro = '''
+Programs choose: a discount or not, one delivery fee or another. Go decides with `if` and `switch`, and only on a `bool`.
+'''
 difficulty = 3
 level = "basic"
-intro = """
-Programs make decisions. You will use `if`/`else` to branch on a boolean condition
-and `switch` to pick cleanly among several cases. By the end you classify a number
-in a graded challenge.
-"""
+
+[unit.pt]
+title = "Decisões (if / switch)"
+intro = '''
+Os programas escolhem: desconto ou não, uma taxa de entrega ou outra. O Go decide com `if` e `switch`, e só com um `bool`.
+'''
 
 [[unit.step]]
 kind = "concept"
@@ -653,183 +1444,492 @@ id = "c3-branching"
 title = "Branching with if and switch"
 points = 5
 difficulty = 3
-run_command = ""
-intro = """
-A branch lets the program take one path or another depending on a condition
-evaluated at run time. Go's `if` needs no parentheses around the condition, and
-its `switch` does not fall through by default — each case stands alone.
-"""
-body = """
-## `if` / `else`
+intro = '''
+A program does not always run every line. Here it picks one path, and you see how the compiler keeps every path honest.
+'''
+[unit.step.pt]
+title = "Ramificar com if e switch"
+intro = '''
+Um programa nem sempre corre todas as linhas. Aqui escolhe um caminho, e vês como o compilador obriga todos os caminhos a estarem certos.
+'''
 
-```go
-if n%2 == 0 {
-    fmt.Println("even")
-} else {
-    fmt.Println("odd")
-}
-```
+[[unit.step.lesson]]
+kind = "text"
+id = "why"
+md.en = '''
+## The problem: the same till, different answers
 
-The condition must be a `bool`. No parentheses are required; the braces are.
+A purchase of 12 000 Kz gets a discount; one of 3 000 Kz does not. A delivery to Viana costs more than one to the
+centre. The program has to **compare** values and run one block of code or another.
 
-## `switch`
+A comparison gives a `bool`: `total >= 10000` is either `true` or `false`. `if` runs its block when the condition is
+`true`; `else` runs when it is not.
+'''
+md.pt = '''
+## O problema: a mesma caixa, respostas diferentes
 
-```go
-switch day {
-case 1:
-    fmt.Println("Monday")
-case 3:
-    fmt.Println("Wednesday")
-default:
-    fmt.Println("Other")
-}
-```
+Uma compra de 12 000 Kz tem desconto; uma de 3 000 Kz não tem. Uma entrega em Viana custa mais do que uma no centro. O
+programa tem de **comparar** valores e correr um bloco de código ou outro.
 
-Unlike C, Go does **not** fall through from one case to the next, so you rarely
-need `break`. A `switch` with many cases reads far more clearly than a long chain
-of `else if`.
-"""
+Uma comparação dá um `bool`: `total >= 10000` é `true` ou `false`. O `if` corre o seu bloco quando a condição é `true`; o
+`else` corre quando não é.
+'''
 
-[[unit.step]]
-kind = "drill"
-id = "d1-if"
-title = "Branch with if/else"
-points = 10
-difficulty = 3
-placeholder_policy = "shown"
-run_command = "go run ."
-intro = """
-`%` is the remainder operator. `n%2 == 0` is true exactly when `n` is even, so this
-`if`/`else` prints one word or the other.
-"""
-prompt = """
-Use `if`/`else` and the `%` operator to print whether a number is even or odd.
-"""
-target = '''
+[[unit.step.lesson]]
+kind = "run"
+id = "if-else"
+code = '''
 package main
 
 import "fmt"
 
 func main() {
-    n := 7
-    if n%2 == 0 {
-        fmt.Println("even")
-    } else {
-        fmt.Println("odd")
-    }
+	for _, total := range []int{12000, 3000, 0} {
+		if total >= 10000 {
+			fmt.Println(total, "gets 10% off")
+		} else if total > 0 {
+			fmt.Println(total, "pays full price")
+		} else {
+			fmt.Println(total, "is an empty basket")
+		}
+	}
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Imports `fmt`.",
-    "",
-    "Opens `main`.",
-    "`n` holds the value to classify.",
-    "If the remainder of `n` divided by 2 is zero, `n` is even.",
-    "Prints `even` on the true branch.",
-    "`else` begins the false branch.",
-    "Prints `odd` when `n` is not divisible by 2.",
-    "Closes the `if`/`else`.",
-    "Closes `main`.",
-]
-explanation = """
-The condition `n%2 == 0` is a `bool`; Go runs the matching block and skips the
-other. Change `n` and the branch taken changes with it.
-"""
+output = '''
+12000 gets 10% off
+3000 pays full price
+0 is an empty basket
+'''
+note.en = '''
+The `for` line runs the same decision for three totals (loops are the next unit). The conditions are tried from the top,
+and the first `true` one wins; the rest are skipped. No parentheses around the condition, and the braces are required.
+'''
+note.pt = '''
+A linha do `for` corre a mesma decisão para três totais (os ciclos são a próxima unidade). As condições tentam-se de cima
+para baixo e a primeira `true` ganha; as outras saltam-se. Não há parênteses à volta da condição, e as chavetas são
+obrigatórias.
+'''
 
-[[unit.step]]
-kind = "drill"
-id = "d2-switch"
-title = "Choose with switch"
-points = 10
-difficulty = 3
-placeholder_policy = "shown"
-run_command = "go run ."
-intro = """
-`switch` compares one value against several `case` labels and runs the first that
-matches, with no fall-through. `default` handles everything else.
-"""
-prompt = """
-Map a day number to a day name with a `switch`, including a `default`.
-"""
-target = '''
+[[unit.step.lesson]]
+kind = "table"
+id = "compare"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "It is `true` when", pt = "É `true` quando" },
+]
+rows = [
+  [
+    { en = "`a == b`", pt = "`a == b`" },
+    { en = "they are equal (two `=`)", pt = "são iguais (dois `=`)" },
+  ],
+  [
+    { en = "`a != b`", pt = "`a != b`" },
+    { en = "they differ", pt = "são diferentes" },
+  ],
+  [
+    { en = "`a < b`, `a <= b`", pt = "`a < b`, `a <= b`" },
+    { en = "`a` is smaller, or smaller or equal", pt = "o `a` é menor, ou menor ou igual" },
+  ],
+  [
+    { en = "`a > b`, `a >= b`", pt = "`a > b`, `a >= b`" },
+    { en = "`a` is bigger, or bigger or equal", pt = "o `a` é maior, ou maior ou igual" },
+  ],
+  [
+    { en = "`x && y`", pt = "`x && y`" },
+    { en = "both are true", pt = "as duas são verdadeiras" },
+  ],
+  [
+    { en = "`x || y`", pt = "`x || y`" },
+    { en = "at least one is true", pt = "pelo menos uma é verdadeira" },
+  ],
+  [
+    { en = "`!x`", pt = "`!x`" },
+    { en = "`x` is false", pt = "o `x` é falso" },
+  ],
+]
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "not-bool"
+code = '''
 package main
 
 import "fmt"
 
 func main() {
-    day := 3
-    switch day {
-    case 1:
-        fmt.Println("Monday")
-    case 3:
-        fmt.Println("Wednesday")
-    default:
-        fmt.Println("Other")
-    }
+	items := 3
+	if items {
+		fmt.Println("there is something in the basket")
+	}
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Imports `fmt`.",
-    "",
-    "Opens `main`.",
-    "`day` holds the value to match.",
-    "`switch` begins, comparing `day` against each case.",
-    "Case for the value 1.",
-    "Printed only when `day == 1`.",
-    "Case for the value 3.",
-    "Printed when `day == 3` — our value, so this runs.",
-    "`default` matches anything not listed.",
-    "Printed for any other value.",
-    "Closes the `switch`.",
-    "Closes `main`.",
+error = "non-boolean condition in if statement"
+fixed = '''
+package main
+
+import "fmt"
+
+func main() {
+	items := 3
+	if items > 0 {
+		fmt.Println("there is something in the basket")
+	}
+}
+'''
+note.en = '''
+In some languages a number counts as "true" when it is not zero. Not in Go: the condition must be a `bool`. Say what you
+mean, `items > 0`.
+'''
+note.pt = '''
+Nalgumas linguagens um número conta como «verdadeiro» quando não é zero. Em Go não: a condição tem de ser um `bool`. Diz o
+que queres dizer, `items > 0`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "short"
+md.en = '''
+## A variable that lives only inside the decision
+
+`if` can start with a short statement, separated by `;`. The variable it declares exists in the `if` and its `else`
+branches, and nowhere else, so it cannot be misused further down.
+'''
+md.pt = '''
+## Uma variável que só vive dentro da decisão
+
+O `if` pode começar com uma instrução curta, separada por `;`. A variável que ela declara existe no `if` e nos seus
+`else`, e em mais lado nenhum, por isso não pode ser mal usada mais abaixo.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "change"
+code = '''
+package main
+
+import "fmt"
+
+func main() {
+	paid := 5000
+	total := 3200
+	if change := paid - total; change > 0 {
+		fmt.Println("change:", change)
+	} else {
+		fmt.Println("no change")
+	}
+}
+'''
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "paid", value = "5000" },
 ]
-explanation = """
-Go runs exactly one matching case and then leaves the `switch` — no `break`
-needed. Because `day` is 3, only `Wednesday` prints.
-"""
+[unit.step.lesson.frames.note]
+en = "The customer hands over 5000 Kz."
+pt = "O cliente entrega 5000 Kz."
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "paid", value = "5000" },
+  { name = "total", value = "3200" },
+]
+[unit.step.lesson.frames.note]
+en = "The purchase costs 3200 Kz."
+pt = "A compra custa 3200 Kz."
+
+[[unit.step.lesson.frames]]
+line = 8
+stack = [
+  { name = "paid", value = "5000" },
+  { name = "total", value = "3200" },
+  { name = "change", value = "1800" },
+]
+[unit.step.lesson.frames.note]
+en = "The short statement runs first, then the condition: `1800 > 0` is `true`."
+pt = "A instrução curta corre primeiro, depois a condição: `1800 > 0` é `true`."
+
+[[unit.step.lesson.frames]]
+line = 9
+stack = [
+  { name = "paid", value = "5000" },
+  { name = "total", value = "3200" },
+  { name = "change", value = "1800" },
+]
+[unit.step.lesson.frames.note]
+en = "It prints `change: 1800`. After the closing `}` of the `else`, `change` no longer exists."
+pt = "Imprime `change: 1800`. Depois da `}` que fecha o `else`, o `change` deixa de existir."
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "missing-return"
+code = '''
+package main
+
+import "fmt"
+
+func Label(total int) string {
+	if total >= 10000 {
+		return "discount"
+	} else if total > 0 {
+		return "full price"
+	}
+}
+
+func main() {
+	fmt.Println(Label(3000))
+}
+'''
+error = "missing return"
+fixed = '''
+package main
+
+import "fmt"
+
+func Label(total int) string {
+	if total >= 10000 {
+		return "discount"
+	} else if total > 0 {
+		return "full price"
+	}
+	return "empty"
+}
+
+func main() {
+	fmt.Println(Label(3000))
+}
+'''
+note.en = '''
+You know that `total` is never negative, but the compiler does not: if both conditions are false, the function would end
+without a value. Every path through a function that returns something must reach a `return`. A last `else`, or a
+`return` after the `if`, closes the gap.
+'''
+note.pt = '''
+Tu sabes que o `total` nunca é negativo, mas o compilador não sabe: se as duas condições forem falsas, a função acabava
+sem valor. Todos os caminhos de uma função que devolve alguma coisa têm de chegar a um `return`. Um último `else`, ou um
+`return` depois do `if`, fecha a falha.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "switch"
+md.en = '''
+## `switch`: one value, many cases
+
+When the same value is compared against several possibilities, `switch` reads better than a chain of `if`. A case may
+list several values. Only the matching case runs, with no `break` needed, and `default` catches everything else.
+'''
+md.pt = '''
+## `switch`: um valor, muitos casos
+
+Quando o mesmo valor se compara com várias possibilidades, o `switch` lê-se melhor do que uma fila de `if`. Um caso pode
+ter vários valores. Só corre o caso que corresponde, sem precisar de `break`, e o `default` apanha o resto.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "switch-run"
+code = '''
+package main
+
+import "fmt"
+
+func Bag(size string) int {
+	switch size {
+	case "small":
+		return 50
+	case "medium", "large":
+		return 100
+	default:
+		return 0
+	}
+}
+
+func main() {
+	fmt.Println(Bag("small"), Bag("large"), Bag("box"))
+}
+'''
+output = '''
+50 100 0
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "switch-true"
+question.en = "A `switch` with no value tries each case as a condition, from the top. What does this print?"
+question.pt = "Um `switch` sem valor experimenta cada caso como uma condição, de cima para baixo. O que imprime isto?"
+code = '''
+package main
+
+import "fmt"
+
+func main() {
+	total := 15000
+	switch {
+	case total > 10000:
+		fmt.Println("big order")
+	case total > 0:
+		fmt.Println("small order")
+	}
+}
+'''
+options = [
+  { en = "`small order`", pt = "`small order`" },
+  { en = "`big order`", pt = "`big order`" },
+  { en = "Both lines", pt = "As duas linhas" },
+]
+answer = 1
+why.en = "`15000 > 10000` is the first true case, so it runs and the switch ends. Order the cases from the most specific down."
+why.pt = "O `15000 > 10000` é o primeiro caso verdadeiro, por isso corre e o switch acaba. Ordena os casos do mais específico para baixo."
+
+[[unit.step.lesson]]
+kind = "note"
+id = "short-circuit"
+tone = "tip"
+md.en = '''
+`&&` and `||` stop as soon as the answer is known. In `qty > 0 && total/qty > 500`, the division only happens when
+`qty > 0` is true, so it can never divide by zero.
+'''
+md.pt = '''
+O `&&` e o `||` param assim que a resposta se sabe. Em `qty > 0 && total/qty > 500`, a divisão só acontece quando
+`qty > 0` é verdadeiro, por isso nunca divide por zero.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Run code only sometimes", pt = "Correr código só às vezes" },
+    { en = "`if cond { … }`", pt = "`if cond { … }`" },
+  ],
+  [
+    { en = "Choose between paths", pt = "Escolher entre caminhos" },
+    { en = "`if … { } else if … { } else { }`", pt = "`if … { } else if … { } else { }`" },
+  ],
+  [
+    { en = "A variable only for the decision", pt = "Uma variável só para a decisão" },
+    { en = "`if c := f(); c > 0 { … }`", pt = "`if c := f(); c > 0 { … }`" },
+  ],
+  [
+    { en = "Compare one value with many", pt = "Comparar um valor com muitos" },
+    { en = "`switch v { case 1, 2: … default: … }`", pt = "`switch v { case 1, 2: … default: … }`" },
+  ],
+  [
+    { en = "A chain of conditions", pt = "Uma fila de condições" },
+    { en = "`switch { case a > 10: … }`", pt = "`switch { case a > 10: … }`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "ch3-discount"
+title = "The discount threshold"
+points = 15
+difficulty = 3
+task = "fix"
+entry = "Discount"
+run_command = "go test ./..."
+intro = "Off by one kwanza."
+instructions = '''
+Purchases of **10 000 Kz or more** get 1 000 Kz off. `Discount` returns the discount for a total, but a customer who spent
+exactly 10 000 Kz complained. **Fix it.**
+
+- `Discount(12000)` → `1000`
+- `Discount(10000)` → `1000`
+- `Discount(9999)` → `0`
+'''
+starter = '''
+package student
+
+func Discount(total int) int {
+	if total > 10000 {
+		return 1000
+	}
+	return 0
+}
+'''
+tests = '''
+package student
+
+import "testing"
+
+func TestAbove(t *testing.T) {
+	if got := Discount(12000); got != 1000 {
+		t.Fatalf("Discount(12000) = %d, want 1000", got)
+	}
+}
+
+func TestExactlyTheThreshold(t *testing.T) {
+	if got := Discount(10000); got != 1000 {
+		t.Fatalf("Discount(10000) = %d, want 1000", got)
+	}
+}
+
+func TestBelow(t *testing.T) {
+	if got := Discount(9999); got != 0 {
+		t.Fatalf("Discount(9999) = %d, want 0", got)
+	}
+}
+'''
+hints = [
+  { en = "Try the condition by hand with `total = 10000`. Is `10000 > 10000` true?", pt = "Experimenta a condição à mão com `total = 10000`. O `10000 > 10000` é verdadeiro?" },
+  { en = "«10 000 or more» is `>=`.", pt = "«10 000 ou mais» é `>=`." },
+]
+[unit.step.pt]
+title = "O limite do desconto"
+intro = "Falha por um kwanza."
+instructions = '''
+As compras de **10 000 Kz ou mais** têm 1 000 Kz de desconto. O `Discount` devolve o desconto de um total, mas um cliente
+que gastou exactamente 10 000 Kz queixou-se. **Corrige-o.**
+
+- `Discount(12000)` → `1000`
+- `Discount(10000)` → `1000`
+- `Discount(9999)` → `0`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+package student
+
+func Discount(total int) int {
+	if total >= 10000 {
+		return 1000
+	}
+	return 0
+}
+'''
+justification = "One comparison: **O(1)**."
+justification_pt = "Uma comparação: **O(1)**."
 
 [[unit.step]]
 kind = "challenge"
 id = "ch3-sign"
 title = "Implement Sign"
-points = 30
-difficulty = 4
+points = 20
+difficulty = 3
+task = "write"
 entry = "Sign"
 run_command = "go test ./..."
-intro = """
-Apply branching. You classify an integer as negative, zero, or positive and return
-the matching word. Either an `if`/`else if`/`else` chain or a `switch` works.
-"""
-instructions = """
-## Your turn
-
-Implement the function `Sign`:
-
-```go
-func Sign(n int) string { ... }
-```
-
-Return `"negative"` when `n < 0`, `"zero"` when `n == 0`, and `"positive"` when
-`n > 0`.
-
-Examples:
+intro = "Three cases, one answer each."
+instructions = '''
+Write `Sign`: return `"negative"` when `n < 0`, `"zero"` when `n == 0` and `"positive"` when `n > 0`.
 
 - `Sign(-5)` → `"negative"`
 - `Sign(0)` → `"zero"`
 - `Sign(42)` → `"positive"`
-
-Hidden tests decide correctness. Implement it, then submit.
-"""
+'''
 starter = '''
 package student
 
-// Sign classifies n as "negative", "zero", or "positive".
 func Sign(n int) string {
-	// TODO: branch on the value of n
+	// TODO: "negative", "zero" or "positive"
 	return ""
 }
 '''
@@ -855,8 +1955,27 @@ func TestPositive(t *testing.T) {
 		t.Fatalf("Sign(42) = %q, want \"positive\"", got)
 	}
 }
-'''
 
+func TestMinusOne(t *testing.T) {
+	if got := Sign(-1); got != "negative" {
+		t.Fatalf("Sign(-1) = %q, want \"negative\"", got)
+	}
+}
+'''
+hints = [
+  { en = "Three answers need two conditions and a last case for what is left.", pt = "Três respostas precisam de duas condições e de um último caso para o que sobra." },
+  { en = "`if n < 0 { … } else if n > 0 { … }` and then `return \"zero\"`; or a `switch` with no value.", pt = "`if n < 0 { … } else if n > 0 { … }` e depois `return \"zero\"`; ou um `switch` sem valor." },
+]
+[unit.step.pt]
+title = "Implementar Sign"
+intro = "Três casos, uma resposta cada."
+instructions = '''
+Escreve `Sign`: devolve `"negative"` quando `n < 0`, `"zero"` quando `n == 0` e `"positive"` quando `n > 0`.
+
+- `Sign(-5)` → `"negative"`
+- `Sign(0)` → `"zero"`
+- `Sign(42)` → `"positive"`
+'''
 [unit.step.gabarito]
 time = "O(1)"
 space = "O(1)"
@@ -874,78 +1993,124 @@ func Sign(n int) string {
 	}
 }
 '''
-justification = """
-The function checks at most two comparisons and returns — the number of operations
-does not depend on how large `n` is. No loop, no allocation that grows with input,
-so both time and space are **O(1)**.
-"""
+justification = "At most two comparisons: **O(1)**."
+justification_pt = "No máximo duas comparações: **O(1)**."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch3-delivery"
+title = "The delivery fee"
+points = 25
+difficulty = 4
+task = "complete"
+entry = "DeliveryFee"
+run_command = "go test ./..."
+intro = "One case per zone, and one for the rest."
+instructions = '''
+**Complete** `DeliveryFee`: it returns the fee in kwanzas for a delivery zone.
+
+| Zone | Fee |
+|---|---|
+| `"centro"` | `500` |
+| `"talatona"`, `"kilamba"` | `1000` |
+| `"viana"`, `"cacuaco"` | `1500` |
+| any other | `-1` (no delivery) |
+'''
+starter = '''
+package student
+
+func DeliveryFee(zone string) int {
+	switch zone {
+	case "centro":
+		return 500
+	}
+	return 0
+}
+'''
+tests = '''
+package student
+
+import "testing"
+
+func TestFees(t *testing.T) {
+	cases := map[string]int{
+		"centro":   500,
+		"talatona": 1000,
+		"kilamba":  1000,
+		"viana":    1500,
+		"cacuaco":  1500,
+	}
+	for zone, want := range cases {
+		if got := DeliveryFee(zone); got != want {
+			t.Errorf("DeliveryFee(%q) = %d, want %d", zone, got, want)
+		}
+	}
+}
+
+func TestNoDelivery(t *testing.T) {
+	for _, zone := range []string{"benguela", "", "Centro"} {
+		if got := DeliveryFee(zone); got != -1 {
+			t.Errorf("DeliveryFee(%q) = %d, want -1", zone, got)
+		}
+	}
+}
+'''
+hints = [
+  { en = "A `case` can list several values separated by commas: `case \"talatona\", \"kilamba\":`.", pt = "Um `case` pode ter vários valores separados por vírgulas: `case \"talatona\", \"kilamba\":`." },
+  { en = "Unknown zones go to `default`, which returns `-1`. Comparing strings is exact: `\"Centro\"` is not `\"centro\"`.", pt = "As zonas desconhecidas vão para o `default`, que devolve `-1`. Comparar textos é exacto: `\"Centro\"` não é `\"centro\"`." },
+]
+[unit.step.pt]
+title = "A taxa de entrega"
+intro = "Um caso por zona, e um para o resto."
+instructions = '''
+**Completa** `DeliveryFee`: devolve a taxa em kwanzas para uma zona de entrega.
+
+| Zona | Taxa |
+|---|---|
+| `"centro"` | `500` |
+| `"talatona"`, `"kilamba"` | `1000` |
+| `"viana"`, `"cacuaco"` | `1500` |
+| outra qualquer | `-1` (não entrega) |
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+package student
+
+func DeliveryFee(zone string) int {
+	switch zone {
+	case "centro":
+		return 500
+	case "talatona", "kilamba":
+		return 1000
+	case "viana", "cacuaco":
+		return 1500
+	default:
+		return -1
+	}
+}
+'''
+justification = "A fixed number of comparisons, however many zones are asked for: **O(1)**."
+justification_pt = "Um número fixo de comparações, sejam quantas forem as zonas pedidas: **O(1)**."
 
 # ═════════════════════════════════════════════════════════════════════════════
 # UNIT 4 — Loops (for)
 # ═════════════════════════════════════════════════════════════════════════════
 [[unit]]
 id = "u4-loops"
-concepts = '''
-## The idea
-
-**Iteration** means repeating a block of code: once per item in a list, until a condition changes, or a fixed number of times. A **loop** has a body, which is the code being repeated, and a rule for when to stop. Each pass through the body is one iteration.
-
-A common pattern inside a loop is the **accumulator**: a variable that starts with a neutral value (`0` for a sum, `1` for a product, an empty string for text) and is updated on every iteration. When the loop ends, the accumulator holds the answer.
-
-Loops also introduce **cost**. A loop that runs once per item does work proportional to the input size; in **Big-O** notation that is **O(n)**. A loop nested inside another loop over the same data is **O(n²)**. This tells you how a program slows down as the data grows.
-
-## How Go does it
-
-Go has a single loop keyword, `for`, used in several shapes:
-
-```go
-for i := 10; i > 0; i -= 2 {   // init; condition; post
-    fmt.Println(i)              // 10 8 6 4 2
-}
-
-n := 100
-for n > 1 {                     // while-style: condition only
-    n = n / 2
-}
-```
-
-With no condition at all, `for { ... }` loops forever until a `break` (leave the loop) or a `return`. `continue` skips the rest of the current iteration and moves on to the next one.
-
-`range` walks a collection and gives you the index and a copy of the element. Since Go 1.22 you can also range over an integer to repeat something a fixed number of times:
-
-```go
-names := []string{"Ana", "Bo"}
-for i, name := range names {
-    fmt.Println(i, name)
-}
-for i := range 3 {              // i = 0, 1, 2
-    fmt.Println("lap", i)
-}
-```
-
-Use the blank identifier `_` to ignore a value you don't need: `for _, name := range names`.
-
-## What is special or tricky
-
-- **There is no `while` keyword** and no `do`/`while`; `for` covers both.
-- **Off-by-one errors** are the classic loop bug. Decide whether the bound is inclusive (`<=`) or exclusive (`<`), and test the smallest inputs, such as zero and one.
-- **Edge cases:** if the condition is false at the start, the body runs zero times. That is often exactly what you want for empty or non-positive input.
-- **Infinite loops** happen when the condition never becomes false, for example when you forget to change the loop variable.
-- **`range` gives copies.** Assigning to `v` inside `for _, v := range nums` does not change the slice.
-- **Unused loop variables are errors.** If you don't need the index, write `_` instead of `i`, or the compiler reports `declared and not used`.
-
-## What you will practise
-
-You will add up a fixed range with a classic counting loop, walk a slice with `range`, and then write a function that accumulates a total over a range whose end comes from its argument, including what happens when that argument is zero or negative.
-'''
 title = "Loops (for)"
+intro = '''
+Go has one loop, `for`, in three shapes. Repeat work over a list of prices, stop early, and see what happens one step too far.
+'''
 difficulty = 4
 level = "basic"
-intro = """
-Repetition is where computers shine. Go has exactly one loop keyword — `for` — that
-plays every role: counting loop, while-style loop, and range loop over a collection.
-By the end you sum the numbers up to `n` in a graded challenge.
-"""
+
+[unit.pt]
+title = "Ciclos (for)"
+intro = '''
+O Go tem um só ciclo, o `for`, com três formas. Repete trabalho sobre uma lista de preços, pára mais cedo e vê o que acontece um passo longe demais.
+'''
 
 [[unit.step]]
 kind = "concept"
@@ -953,165 +2118,498 @@ id = "c4-for"
 title = "The one loop: for"
 points = 5
 difficulty = 4
-run_command = ""
-intro = """
-A loop repeats a block while a condition holds. Go unifies all looping into the
-single keyword `for`, so there is less to remember and one shape to master.
-"""
-body = """
-## Three shapes, one keyword
+intro = '''
+A loop runs the same code again and again. Here you count, walk a list, stop early, and step past the end on purpose.
+'''
+[unit.step.pt]
+title = "O único ciclo: for"
+intro = '''
+Um ciclo corre o mesmo código vezes sem conta. Aqui contas, percorres uma lista, paras mais cedo e passas do fim de propósito.
+'''
 
-```go
-for i := 1; i <= 5; i++ {   // classic counter: init; condition; post
-    sum += i
-}
+[[unit.step.lesson]]
+kind = "text"
+id = "why"
+md.en = '''
+## The problem: the receipt has many lines
 
-for condition {             // while-style
-    // ...
-}
+A basket can hold one item or forty. The till cannot have one line of code per item: it needs to say «for each item, add
+its price» once, and let the computer repeat it. That is a **loop**.
 
-for i, v := range nums {    // range over a slice/map/string
-    fmt.Println(i, v)
-}
-```
+Other languages have `while`, `do` and `foreach`. Go has only `for`, and writes all of them with it.
+'''
+md.pt = '''
+## O problema: o recibo tem muitas linhas
 
-- The **classic** form has three parts: an initializer, a condition, and a
-  post-statement (`i++`).
-- Drop the init and post to get a **while** loop.
-- **`range`** walks a collection, handing you the index and the value each turn.
+Um cesto pode ter um artigo ou quarenta. A caixa não pode ter uma linha de código por artigo: precisa de dizer «para cada
+artigo, soma o preço» uma vez, e deixar o computador repetir. Isso é um **ciclo**.
 
-Loop cost matters: a single `for` over `n` items is **O(n)**; a loop inside a loop
-is **O(n²)**. You will meet that idea again when complexity is graded.
-"""
+Outras linguagens têm `while`, `do` e `foreach`. O Go só tem `for`, e escreve-os todos com ele.
+'''
 
-[[unit.step]]
-kind = "drill"
-id = "d1-counter"
-title = "Count with a for loop"
-points = 10
-difficulty = 4
-placeholder_policy = "shown"
-run_command = "go run ."
-intro = """
-The classic three-part `for` runs its body once per value of `i`, from 1 through 5,
-accumulating the running total in `sum`.
-"""
-prompt = """
-Add the numbers 1 through 5 with a classic `for` loop and print the total.
-"""
-target = '''
+[[unit.step.lesson]]
+kind = "run"
+id = "count"
+code = '''
 package main
 
 import "fmt"
 
 func main() {
-    sum := 0
-    for i := 1; i <= 5; i++ {
-        sum += i
-    }
-    fmt.Println("Sum:", sum)
+	for i := 1; i <= 3; i++ {
+		fmt.Println("line", i)
+	}
+	fmt.Println("done")
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Imports `fmt`.",
-    "",
-    "Opens `main`.",
-    "Starts the running total at zero.",
-    "Loops `i` from 1 while `i <= 5`, adding 1 each turn (`i++`).",
-    "Adds the current `i` to `sum` (`+=` means `sum = sum + i`).",
-    "Closes the loop body.",
-    "Prints the final total, 15.",
-    "Closes `main`.",
-]
-explanation = """
-The loop body runs five times, once for each `i` in 1..5, and `sum` grows to 15.
-One pass over `n` items is linear — **O(n)** work.
-"""
+output = '''
+line 1
+line 2
+line 3
+done
+'''
+note.en = '''
+Three parts separated by `;`: what runs once at the start (`i := 1`), the condition checked **before** every round
+(`i <= 3`), and what runs **after** every round (`i++`). When the condition is false, the program continues after the `}`.
+'''
+note.pt = '''
+Três partes separadas por `;`: o que corre uma vez no início (`i := 1`), a condição verificada **antes** de cada volta
+(`i <= 3`), e o que corre **depois** de cada volta (`i++`). Quando a condição é falsa, o programa continua depois da `}`.
+'''
 
-[[unit.step]]
-kind = "drill"
-id = "d2-range"
-title = "Walk a slice with range"
-points = 10
-difficulty = 4
-placeholder_policy = "shown"
-run_command = "go run ."
-intro = """
-`range` over a slice yields the index and the value on each turn. It is the
-idiomatic way to visit every element without managing an index by hand.
-"""
-prompt = """
-Use `for ... range` to print the index and value of each item in a slice.
-"""
-target = '''
+[[unit.step.lesson]]
+kind = "table"
+id = "shapes"
+head = [
+  { en = "Shape", pt = "Forma" },
+  { en = "You write", pt = "Escreves" },
+  { en = "Use it to", pt = "Usa-a para" },
+]
+rows = [
+  [
+    { en = "Counter", pt = "Contador" },
+    { en = "`for i := 0; i < n; i++ { }`", pt = "`for i := 0; i < n; i++ { }`" },
+    { en = "repeat a known number of times", pt = "repetir um número conhecido de vezes" },
+  ],
+  [
+    { en = "Condition only", pt = "Só condição" },
+    { en = "`for stock < 100 { }`", pt = "`for stock < 100 { }`" },
+    { en = "repeat until something changes (the `while` of other languages)", pt = "repetir até alguma coisa mudar (o `while` de outras linguagens)" },
+  ],
+  [
+    { en = "Range", pt = "Range" },
+    { en = "`for i, p := range prices { }`", pt = "`for i, p := range prices { }`" },
+    { en = "visit every element of a list", pt = "visitar cada elemento de uma lista" },
+  ],
+  [
+    { en = "Forever", pt = "Para sempre" },
+    { en = "`for { … break }`", pt = "`for { … break }`" },
+    { en = "repeat until a `break` inside", pt = "repetir até um `break` lá dentro" },
+  ],
+]
+
+[[unit.step.lesson]]
+kind = "text"
+id = "range"
+md.en = '''
+## Walking a list with `range`
+
+`[]int{300, 1200, 250}` is a **slice**, a list of `int` (a whole unit comes later). `range` gives you, round after round,
+the **index** of each element and its **value**.
+'''
+md.pt = '''
+## Percorrer uma lista com `range`
+
+O `[]int{300, 1200, 250}` é uma **slice**, uma lista de `int` (tem uma unidade inteira mais à frente). O `range` dá-te,
+volta após volta, o **índice** de cada elemento e o seu **valor**.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "total"
+code = '''
 package main
 
 import "fmt"
 
 func main() {
-    nums := []int{10, 20, 30}
-    for i, v := range nums {
-        fmt.Println(i, v)
-    }
+	prices := []int{300, 1200, 250}
+	total := 0
+	for _, p := range prices {
+		total += p
+	}
+	fmt.Println(total)
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Imports `fmt`.",
-    "",
-    "Opens `main`.",
-    "Creates a slice of three integers.",
-    "`range` yields each index `i` and value `v` in turn.",
-    "Prints the index and the value side by side.",
-    "Closes the loop body.",
-    "Closes `main`.",
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "prices", value = "[300 1200 250]" },
+  { name = "total", value = "0" },
 ]
-explanation = """
-`range` is the cleanest way to visit every element. Each turn binds `i` to the
-position and `v` to a copy of the value at that position.
-"""
+[unit.step.lesson.frames.note]
+en = "The total starts at zero, before the loop."
+pt = "O total começa em zero, antes do ciclo."
+
+[[unit.step.lesson.frames]]
+line = 9
+stack = [
+  { name = "prices", value = "[300 1200 250]" },
+  { name = "total", value = "300" },
+  { name = "p", value = "300" },
+]
+[unit.step.lesson.frames.note]
+en = "First round: `p` is the first price. `total += p` is `total = total + p`."
+pt = "Primeira volta: o `p` é o primeiro preço. O `total += p` é `total = total + p`."
+
+[[unit.step.lesson.frames]]
+line = 9
+stack = [
+  { name = "prices", value = "[300 1200 250]" },
+  { name = "total", value = "1500" },
+  { name = "p", value = "1200" },
+]
+[unit.step.lesson.frames.note]
+en = "Second round: the next price is added."
+pt = "Segunda volta: soma-se o preço seguinte."
+
+[[unit.step.lesson.frames]]
+line = 9
+stack = [
+  { name = "prices", value = "[300 1200 250]" },
+  { name = "total", value = "1750" },
+  { name = "p", value = "250" },
+]
+[unit.step.lesson.frames.note]
+en = "Last round. There is nothing after `250`, so the loop ends."
+pt = "Última volta. Não há nada depois do `250`, por isso o ciclo acaba."
+
+[[unit.step.lesson.frames]]
+line = 11
+stack = [
+  { name = "prices", value = "[300 1200 250]" },
+  { name = "total", value = "1750" },
+]
+[unit.step.lesson.frames.note]
+en = "`p` existed only inside the loop. `total` survives and is printed: `1750`."
+pt = "O `p` só existia dentro do ciclo. O `total` sobrevive e é impresso: `1750`."
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "unused-index"
+code = '''
+package main
+
+import "fmt"
+
+func main() {
+	prices := []int{300, 1200, 250}
+	total := 0
+	for i, p := range prices {
+		total += p
+	}
+	fmt.Println(total)
+}
+'''
+error = "declared and not used: i"
+fixed = '''
+package main
+
+import "fmt"
+
+func main() {
+	prices := []int{300, 1200, 250}
+	total := 0
+	for _, p := range prices {
+		total += p
+	}
+	fmt.Println(total)
+}
+'''
+note.en = '''
+`range` gives two values, and this loop names both but only uses `p`. Go refuses an unused variable here too. The blank
+name `_` means «I know there is a value here and I do not want it».
+'''
+note.pt = '''
+O `range` dá dois valores, e este ciclo dá nome aos dois mas só usa o `p`. O Go também aqui recusa uma variável por usar.
+O nome vazio `_` quer dizer «sei que aqui há um valor e não o quero».
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "too-far"
+code = '''
+package main
+
+import "fmt"
+
+func main() {
+	prices := []int{300, 1200, 250}
+	total := 0
+	for i := 0; i <= len(prices); i++ {
+		total += prices[i]
+	}
+	fmt.Println(total)
+}
+'''
+error = "index out of range [3] with length 3"
+fixed = '''
+package main
+
+import "fmt"
+
+func main() {
+	prices := []int{300, 1200, 250}
+	total := 0
+	for i := 0; i < len(prices); i++ {
+		total += prices[i]
+	}
+	fmt.Println(total)
+}
+'''
+note.en = '''
+This one compiles, and stops while running: a **panic**. `len(prices)` is `3`, and the indexes are `0`, `1` and `2`; `<=`
+asks for a fourth. Go checks every index and stops the program rather than read memory that is not part of the list.
+With `range` you cannot make this mistake.
+'''
+note.pt = '''
+Este compila, e pára a correr: um **panic**. O `len(prices)` é `3`, e os índices são `0`, `1` e `2`; o `<=` pede um
+quarto. O Go verifica todos os índices e pára o programa em vez de ler memória que não faz parte da lista. Com o `range`
+não se pode cometer este erro.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "until"
+md.en = '''
+## Until something changes
+
+With only a condition, `for` repeats while it is true. Something inside the loop must change it, or the loop never ends.
+'''
+md.pt = '''
+## Até alguma coisa mudar
+
+Só com uma condição, o `for` repete enquanto ela for verdadeira. Alguma coisa dentro do ciclo tem de a mudar, ou o ciclo
+nunca acaba.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "doubling"
+code = '''
+package main
+
+import "fmt"
+
+func main() {
+	stock := 5
+	orders := 0
+	for stock < 100 {
+		stock *= 2
+		orders++
+	}
+	fmt.Println(stock, "units after", orders, "orders")
+}
+'''
+output = '''
+160 units after 5 orders
+'''
+note.en = '''
+5 → 10 → 20 → 40 → 80 → 160. At `160` the condition `stock < 100` is false and the loop stops.
+'''
+note.pt = '''
+5 → 10 → 20 → 40 → 80 → 160. Em `160` a condição `stock < 100` é falsa e o ciclo pára.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "break-continue"
+question.en = "`continue` skips to the next round; `break` leaves the loop. What does this print?"
+question.pt = "O `continue` salta para a volta seguinte; o `break` sai do ciclo. O que imprime isto?"
+code = '''
+package main
+
+import "fmt"
+
+func main() {
+	for _, p := range []int{300, 0, 1200, -1, 250} {
+		if p == 0 {
+			continue
+		}
+		if p < 0 {
+			break
+		}
+		fmt.Print(p, " ")
+	}
+	fmt.Println()
+}
+'''
+options = [
+  { en = "`300 0 1200 250`", pt = "`300 0 1200 250`" },
+  { en = "`300 1200`", pt = "`300 1200`" },
+  { en = "`300 1200 250`", pt = "`300 1200 250`" },
+]
+answer = 1
+why.en = "`0` is skipped by `continue`; at `-1` the `break` ends the loop, so `250` is never reached."
+why.pt = "O `0` é saltado pelo `continue`; no `-1` o `break` acaba o ciclo, por isso nunca se chega ao `250`."
+
+[[unit.step.lesson]]
+kind = "note"
+id = "forever"
+tone = "warning"
+md.en = '''
+A loop whose condition never becomes false runs forever, and the program never answers. In the challenges the tests are
+stopped after a time limit; in your own programs, `Ctrl+C` in the terminal stops one.
+'''
+md.pt = '''
+Um ciclo cuja condição nunca fica falsa corre para sempre, e o programa nunca responde. Nos desafios, os testes param ao
+fim de um tempo limite; nos teus programas, o `Ctrl+C` no terminal pára-o.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Repeat n times", pt = "Repetir n vezes" },
+    { en = "`for i := 0; i < n; i++ { }`", pt = "`for i := 0; i < n; i++ { }`" },
+  ],
+  [
+    { en = "Visit every element", pt = "Visitar cada elemento" },
+    { en = "`for i, v := range list { }`", pt = "`for i, v := range list { }`" },
+  ],
+  [
+    { en = "Only the values", pt = "Só os valores" },
+    { en = "`for _, v := range list { }`", pt = "`for _, v := range list { }`" },
+  ],
+  [
+    { en = "Repeat while a condition holds", pt = "Repetir enquanto uma condição se cumpre" },
+    { en = "`for cond { }`", pt = "`for cond { }`" },
+  ],
+  [
+    { en = "Leave the loop", pt = "Sair do ciclo" },
+    { en = "`break`", pt = "`break`" },
+  ],
+  [
+    { en = "Skip to the next round", pt = "Saltar para a volta seguinte" },
+    { en = "`continue`", pt = "`continue`" },
+  ],
+  [
+    { en = "How many elements", pt = "Quantos elementos" },
+    { en = "`len(list)`", pt = "`len(list)`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "ch4-total"
+title = "The receipt total"
+points = 15
+difficulty = 4
+task = "fix"
+entry = "Total"
+run_command = "go test ./..."
+intro = "The first item is free, by mistake."
+instructions = '''
+`Total` adds up the prices on a receipt, but the shop is losing money: the first item never gets charged. **Fix it.**
+
+- `Total([]int{300, 1200, 250})` → `1750`
+- `Total([]int{500})` → `500`
+- `Total([]int{})` → `0`
+'''
+starter = '''
+package student
+
+func Total(prices []int) int {
+	total := 0
+	for i := 1; i < len(prices); i++ {
+		total += prices[i]
+	}
+	return total
+}
+'''
+tests = '''
+package student
+
+import "testing"
+
+func TestThreeItems(t *testing.T) {
+	if got := Total([]int{300, 1200, 250}); got != 1750 {
+		t.Fatalf("Total([300 1200 250]) = %d, want 1750", got)
+	}
+}
+
+func TestOneItem(t *testing.T) {
+	if got := Total([]int{500}); got != 500 {
+		t.Fatalf("Total([500]) = %d, want 500", got)
+	}
+}
+
+func TestEmpty(t *testing.T) {
+	if got := Total([]int{}); got != 0 {
+		t.Fatalf("Total([]) = %d, want 0", got)
+	}
+}
+'''
+hints = [
+  { en = "What is the index of the first element of a slice?", pt = "Qual é o índice do primeiro elemento de uma slice?" },
+  { en = "Start at `i := 0`, or let `range` do the counting: `for _, p := range prices`.", pt = "Começa em `i := 0`, ou deixa o `range` contar: `for _, p := range prices`." },
+]
+[unit.step.pt]
+title = "O total do recibo"
+intro = "O primeiro artigo sai de graça, por engano."
+instructions = '''
+O `Total` soma os preços de um recibo, mas a loja está a perder dinheiro: o primeiro artigo nunca é cobrado.
+**Corrige-o.**
+
+- `Total([]int{300, 1200, 250})` → `1750`
+- `Total([]int{500})` → `500`
+- `Total([]int{})` → `0`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
+solution = '''
+package student
+
+func Total(prices []int) int {
+	total := 0
+	for _, p := range prices {
+		total += p
+	}
+	return total
+}
+'''
+justification = "Each of the `n` prices is added once, and only one number is kept: **O(n)** time, **O(1)** space."
+justification_pt = "Cada um dos `n` preços soma-se uma vez, e só se guarda um número: tempo **O(n)**, espaço **O(1)**."
 
 [[unit.step]]
 kind = "challenge"
 id = "ch4-sumto"
 title = "Implement SumTo"
-points = 30
-difficulty = 5
+points = 20
+difficulty = 4
+task = "write"
 entry = "SumTo"
 run_command = "go test ./..."
-intro = """
-Apply looping. You add every integer from 1 to `n`. A single `for` loop does it in
-one linear pass; the closed-form `n*(n+1)/2` would do it in constant time, but a
-loop is the point of this unit.
-"""
-instructions = """
-## Your turn
-
-Implement the function `SumTo`:
-
-```go
-func SumTo(n int) int { ... }
-```
-
-Return the sum `1 + 2 + ... + n`. For `n <= 0`, return `0`.
-
-Examples:
+intro = "Add every number from 1 to n."
+instructions = '''
+Write `SumTo`: return `1 + 2 + … + n`. For `n <= 0`, return `0`.
 
 - `SumTo(5)` → `15`
 - `SumTo(1)` → `1`
 - `SumTo(0)` → `0`
-
-Hidden tests decide correctness. Implement it, then submit.
-"""
+'''
 starter = '''
 package student
 
-// SumTo returns 1 + 2 + ... + n (0 when n <= 0).
 func SumTo(n int) int {
-	// TODO: loop from 1 to n, accumulating the total
+	// TODO: 1 + 2 + ... + n
 	return 0
 }
 '''
@@ -1138,13 +2636,32 @@ func TestSumToZero(t *testing.T) {
 	}
 }
 
+func TestSumToNegative(t *testing.T) {
+	if got := SumTo(-4); got != 0 {
+		t.Fatalf("SumTo(-4) = %d, want 0", got)
+	}
+}
+
 func TestSumToHundred(t *testing.T) {
 	if got := SumTo(100); got != 5050 {
 		t.Fatalf("SumTo(100) = %d, want 5050", got)
 	}
 }
 '''
+hints = [
+  { en = "Keep a `total := 0` and add each `i` from `1` to `n` to it.", pt = "Guarda um `total := 0` e soma-lhe cada `i` de `1` a `n`." },
+  { en = "`for i := 1; i <= n; i++ { total += i }`. With `n <= 0` the loop never runs, so `0` comes out by itself.", pt = "`for i := 1; i <= n; i++ { total += i }`. Com `n <= 0` o ciclo nunca corre, por isso o `0` sai sozinho." },
+]
+[unit.step.pt]
+title = "Implementar SumTo"
+intro = "Soma todos os números de 1 a n."
+instructions = '''
+Escreve `SumTo`: devolve `1 + 2 + … + n`. Para `n <= 0`, devolve `0`.
 
+- `SumTo(5)` → `15`
+- `SumTo(1)` → `1`
+- `SumTo(0)` → `0`
+'''
 [unit.step.gabarito]
 time = "O(n)"
 space = "O(1)"
@@ -1159,76 +2676,119 @@ func SumTo(n int) int {
 	return total
 }
 '''
-justification = """
-The loop runs `n` times, doing constant work per turn, so the running time grows
-linearly with `n` — **O(n)**. Only the single accumulator `total` is stored,
-regardless of `n`, so the extra space is **O(1)**.
-"""
+justification = "The loop runs `n` times and keeps one total: **O(n)** time, **O(1)** space. (The formula `n*(n+1)/2` would be O(1).)"
+justification_pt = "O ciclo corre `n` vezes e guarda um total: tempo **O(n)**, espaço **O(1)**. (A fórmula `n*(n+1)/2` seria O(1).)"
+
+[[unit.step]]
+kind = "challenge"
+id = "ch4-months"
+title = "Saving for a fridge"
+points = 25
+difficulty = 5
+task = "complete"
+entry = "MonthsToSave"
+run_command = "go test ./..."
+intro = "Repeat until the goal is reached."
+instructions = '''
+The shop puts aside `perMonth` kwanzas every month to buy a new fridge that costs `goal`. **Complete** `MonthsToSave` so
+it returns how many months it takes until the savings reach the goal. `perMonth` is always more than zero.
+
+- `MonthsToSave(100000, 30000)` → `4`
+- `MonthsToSave(90000, 30000)` → `3`
+- `MonthsToSave(0, 5000)` → `0`
+'''
+starter = '''
+package student
+
+func MonthsToSave(goal int, perMonth int) int {
+	saved := 0
+	months := 0
+	// TODO: every month, add perMonth to saved, until saved reaches goal
+	_ = saved
+	return months
+}
+'''
+tests = '''
+package student
+
+import "testing"
+
+func TestNotExact(t *testing.T) {
+	if got := MonthsToSave(100000, 30000); got != 4 {
+		t.Fatalf("MonthsToSave(100000, 30000) = %d, want 4", got)
+	}
+}
+
+func TestExact(t *testing.T) {
+	if got := MonthsToSave(90000, 30000); got != 3 {
+		t.Fatalf("MonthsToSave(90000, 30000) = %d, want 3", got)
+	}
+}
+
+func TestNothingToSave(t *testing.T) {
+	if got := MonthsToSave(0, 5000); got != 0 {
+		t.Fatalf("MonthsToSave(0, 5000) = %d, want 0", got)
+	}
+}
+
+func TestOneMonth(t *testing.T) {
+	if got := MonthsToSave(1, 5000); got != 1 {
+		t.Fatalf("MonthsToSave(1, 5000) = %d, want 1", got)
+	}
+}
+'''
+hints = [
+  { en = "You do not know how many rounds there will be, so use the shape with only a condition: `for saved < goal { … }`.", pt = "Não sabes quantas voltas vai haver, por isso usa a forma só com condição: `for saved < goal { … }`." },
+  { en = "Inside it, two things change: `saved += perMonth` and `months++`. Then the `_ = saved` line is no longer needed.", pt = "Lá dentro mudam duas coisas: `saved += perMonth` e `months++`. Depois a linha `_ = saved` deixa de ser precisa." },
+]
+[unit.step.pt]
+title = "Poupar para uma arca"
+intro = "Repete até chegar ao objectivo."
+instructions = '''
+A loja põe de lado `perMonth` kwanzas todos os meses para comprar uma arca nova que custa `goal`. **Completa**
+`MonthsToSave` para devolver quantos meses leva até a poupança chegar ao objectivo. O `perMonth` é sempre maior do que
+zero.
+
+- `MonthsToSave(100000, 30000)` → `4`
+- `MonthsToSave(90000, 30000)` → `3`
+- `MonthsToSave(0, 5000)` → `0`
+'''
+[unit.step.gabarito]
+time = "O(goal / perMonth)"
+space = "O(1)"
+solution = '''
+package student
+
+func MonthsToSave(goal int, perMonth int) int {
+	saved := 0
+	months := 0
+	for saved < goal {
+		saved += perMonth
+		months++
+	}
+	return months
+}
+'''
+justification = "The loop runs once per month, about `goal / perMonth` times, and keeps two numbers: **O(goal / perMonth)** time, **O(1)** space."
+justification_pt = "O ciclo corre uma vez por mês, cerca de `goal / perMonth` vezes, e guarda dois números: tempo **O(goal / perMonth)**, espaço **O(1)**."
 
 # ═════════════════════════════════════════════════════════════════════════════
 # UNIT 5 — Functions & multiple returns
 # ═════════════════════════════════════════════════════════════════════════════
 [[unit]]
 id = "u5-functions"
-concepts = '''
-## The idea
-
-A **function** is a named, reusable piece of work. It receives inputs through **parameters**, runs its body, and hands results back to the **caller** with `return`. Functions let you break a big problem into small pieces you can understand and test one at a time, a principle called **decomposition**. The function's **signature** (its name, parameter types and result types) is a contract: callers only need to know the signature, not how the body works.
-
-When you call a function, Go evaluates the **arguments** and copies them into the parameters. This is **pass by value**: the function works on its own copies, so changing a parameter inside the function does not change the caller's variable.
-
-Many languages let a function return only one value. Go lets a function return **several**, which removes the need for special wrapper objects and makes the result of an operation easy to read at the call site.
-
-## How Go does it
-
-Parameters are written `name type`, and adjacent parameters of the same type can share it: `(a, b int)`. Result types follow the parameter list; several results go in parentheses.
-
-```go
-func area(w, h float64) float64 {
-    return w * h
-}
-
-func sumAndProduct(a, b int) (int, int) {
-    return a + b, a * b
-}
-
-s, p := sumAndProduct(3, 4)   // s = 7, p = 12
-_, p2 := sumAndProduct(2, 5)  // ignore the first result
-```
-
-Results can also be **named**, which documents what each one means. Named results start at their zero values, and a bare `return` sends back their current values:
-
-```go
-func split(total int) (half, rest int) {
-    half = total / 2
-    rest = total - half
-    return
-}
-```
-
-Functions can be declared in any order in a file; `main` can call a helper defined below it.
-
-## What is special or tricky
-
-- **The caller must take every result.** `x := sumAndProduct(1, 2)` fails with `assignment mismatch: 1 variable but sumAndProduct returns 2 values`. Use `_` to discard a result you don't need.
-- **Every path must return.** If a function has results and some path can reach the closing brace without a `return`, the compiler reports `missing return`.
-- **Integer `/` and `%` truncate toward zero.** `7 / 2` is `3` and `7 % 2` is `1`; with negatives, `-7 / 2` is `-3` and `-7 % 2` is `-1`. Dividing an integer by zero causes a runtime **panic**: `integer divide by zero`.
-- **Bare returns hurt readability** in long functions. Use them only in very short ones.
-- **The `(value, error)` shape** you see across the standard library is simply a two-result function. You will build on it in the errors unit.
-
-## What you will practise
-
-You will write and call a one-result helper, unpack a function that returns two values in order, and then implement a function that returns two related results of integer arithmetic at once.
-'''
 title = "Functions & multiple returns"
+intro = '''
+Give a piece of work a name, call it with values, and get one or more results back. A Go function can return several values at once.
+'''
 difficulty = 5
 level = "basic"
-intro = """
-Functions package a piece of work behind a name so you can call it anywhere. Go
-functions can return **several values at once** — the idiom behind both `(result,
-error)` and small helpers like min/max. By the end you return a quotient and a
-remainder together.
-"""
+
+[unit.pt]
+title = "Funções e vários resultados"
+intro = '''
+Dá um nome a um bocado de trabalho, chama-o com valores e recebe um ou mais resultados. Uma função em Go pode devolver vários valores de uma vez.
+'''
 
 [[unit.step]]
 kind = "concept"
@@ -1236,178 +2796,474 @@ id = "c5-functions"
 title = "Declaring and returning"
 points = 5
 difficulty = 5
-run_command = ""
-intro = """
-A function has a name, a list of typed parameters, a list of result types, and a
-body. Go's ability to return more than one value is used everywhere in the
-standard library.
-"""
-body = """
-## One value, or several
+intro = '''
+A function takes values in and gives values back. Here you write some, see what a call copies, and return two results.
+'''
+[unit.step.pt]
+title = "Declarar e devolver"
+intro = '''
+Uma função recebe valores e devolve valores. Aqui escreves algumas, vês o que uma chamada copia e devolves dois resultados.
+'''
 
-```go
-func square(x int) int {
-    return x * x
-}
+[[unit.step.lesson]]
+kind = "text"
+id = "why"
+md.en = '''
+## The problem: the same sum in five places
 
-func minMax(a, b int) (int, int) {
-    if a < b {
-        return a, b
-    }
-    return b, a
-}
-```
+The till works out a line total — quantity times price — on the receipt, in the daily report and in the stock count.
+Written five times, it will one day be fixed in four of them. A **function** writes it once, with a name, and every
+place **calls** it.
+'''
+md.pt = '''
+## O problema: a mesma conta em cinco sítios
 
-- Parameters come first (`a, b int` groups two `int`s).
-- The result types come after the parameter list; wrap several in parentheses.
-- `return a, b` hands back both values; the caller receives them with
-  `lo, hi := minMax(8, 3)`.
+A caixa calcula o total de uma linha — quantidade vezes preço — no recibo, no relatório do dia e na contagem do stock.
+Escrita cinco vezes, um dia vai ser corrigida em quatro. Uma **função** escreve-a uma vez, com um nome, e todos os sítios
+**chamam-na**.
+'''
 
-Returning `(value, error)` is the Go convention for operations that can fail — you
-will use it in the errors unit.
-"""
-
-[[unit.step]]
-kind = "drill"
-id = "d1-func"
-title = "Write and call a function"
-points = 10
-difficulty = 5
-placeholder_policy = "shown"
-run_command = "go run ."
-intro = """
-`square` takes one `int` and returns one `int`. `main` calls it and prints the
-result. Declaring a helper above `main` keeps each piece small and named.
-"""
-prompt = """
-Define a `square` function and call it from `main`.
-"""
-target = '''
+[[unit.step.lesson]]
+kind = "run"
+id = "line-total"
+code = '''
 package main
 
 import "fmt"
 
-func square(x int) int {
-    return x * x
+func LineTotal(qty, price int) int {
+	return qty * price
 }
 
 func main() {
-    fmt.Println(square(6))
+	fmt.Println(LineTotal(2, 300))
+	fmt.Println(LineTotal(3, 1200) + LineTotal(1, 50))
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Imports `fmt`.",
-    "",
-    "Declares `square`, taking an `int` and returning an `int`.",
-    "Returns the parameter multiplied by itself.",
-    "Closes `square`.",
-    "",
-    "Opens `main`.",
-    "Calls `square(6)` and prints the returned value, 36.",
-    "Closes `main`.",
-]
-explanation = """
-A function is a reusable, named block. `square` hides the detail `x * x` behind a
-meaningful name you can call as often as you like.
-"""
+output = '''
+600
+3650
+'''
+note.en = '''
+`qty, price int` is short for `qty int, price int`: neighbours with the same type share it. A call is a value, so it can
+be printed or added like any number.
+'''
+note.pt = '''
+O `qty, price int` é a forma curta de `qty int, price int`: vizinhos do mesmo tipo partilham-no. Uma chamada é um valor,
+por isso pode imprimir-se ou somar-se como qualquer número.
+'''
 
-[[unit.step]]
-kind = "drill"
-id = "d2-multi-return"
-title = "Return two values"
-points = 10
-difficulty = 5
-placeholder_policy = "shown"
-run_command = "go run ."
-intro = """
-`minMax` returns two `int`s. The caller destructures them with `lo, hi := ...`.
-This two-value return is the shape Go uses for `(result, error)` throughout the
-standard library.
-"""
-prompt = """
-Write a `minMax` that returns the smaller then the larger of two numbers, and
-unpack both results in `main`.
-"""
-target = '''
+[[unit.step.lesson]]
+kind = "table"
+id = "anatomy"
+head = [
+  { en = "Piece", pt = "Peça" },
+  { en = "In `func LineTotal(qty, price int) int`", pt = "Em `func LineTotal(qty, price int) int`" },
+]
+rows = [
+  [
+    { en = "Name", pt = "Nome" },
+    { en = "`LineTotal`: a capital letter makes it visible to other packages", pt = "`LineTotal`: a maiúscula torna-o visível a outros pacotes" },
+  ],
+  [
+    { en = "Parameters", pt = "Parâmetros" },
+    { en = "`qty, price int`: the values it receives, each with a type", pt = "`qty, price int`: os valores que recebe, cada um com um tipo" },
+  ],
+  [
+    { en = "Result type", pt = "Tipo do resultado" },
+    { en = "`int`: what it gives back", pt = "`int`: o que devolve" },
+  ],
+  [
+    { en = "Body", pt = "Corpo" },
+    { en = "between `{` and `}`, ending in a `return`", pt = "entre `{` e `}`, a acabar num `return`" },
+  ],
+]
+
+[[unit.step.lesson]]
+kind = "text"
+id = "copies"
+md.en = '''
+## A call copies the values
+
+Each parameter is a new variable, filled with a **copy** of the value given in the call. Changing it inside the function
+does not touch the variable of whoever called.
+'''
+md.pt = '''
+## Uma chamada copia os valores
+
+Cada parâmetro é uma variável nova, com uma **cópia** do valor dado na chamada. Mudá-lo dentro da função não mexe na
+variável de quem chamou.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "copy"
+code = '''
 package main
 
 import "fmt"
 
-func minMax(a, b int) (int, int) {
-    if a < b {
-        return a, b
-    }
-    return b, a
+func WithTip(total int) int {
+	total += 100
+	return total
 }
 
 func main() {
-    lo, hi := minMax(8, 3)
-    fmt.Println(lo, hi)
+	bill := 1000
+	paid := WithTip(bill)
+	fmt.Println(bill, paid)
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Imports `fmt`.",
-    "",
-    "Declares `minMax` returning two `int`s (the result types in parentheses).",
-    "If `a` is already the smaller, return it first.",
-    "Returns `a` (small) then `b` (large).",
-    "Closes the `if`.",
-    "Otherwise `b` is smaller, so return `b` then `a`.",
-    "Closes `minMax`.",
-    "",
-    "Opens `main`.",
-    "Calls `minMax` and unpacks both results into `lo` and `hi`.",
-    "Prints the smaller then the larger: 3 8.",
-    "Closes `main`.",
+
+[[unit.step.lesson.frames]]
+line = 11
+stack = [
+  { name = "bill", value = "1000" },
 ]
-explanation = """
-Multiple return values let one call hand back everything the caller needs. This is
-exactly how `(value, error)` works later — two values from one function.
-"""
+[unit.step.lesson.frames.note]
+en = "`main` has one variable, `bill`."
+pt = "O `main` tem uma variável, o `bill`."
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "bill", value = "1000" },
+  { name = "total", value = "1000" },
+]
+[unit.step.lesson.frames.note]
+en = "The call starts `WithTip` with a new variable, `total`, holding a copy of `1000`."
+pt = "A chamada começa o `WithTip` com uma variável nova, o `total`, com uma cópia de `1000`."
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "bill", value = "1000" },
+  { name = "total", value = "1100" },
+]
+[unit.step.lesson.frames.note]
+en = "Only the copy changes. `bill` is still `1000`."
+pt = "Só a cópia muda. O `bill` continua a ser `1000`."
+
+[[unit.step.lesson.frames]]
+line = 12
+stack = [
+  { name = "bill", value = "1000" },
+  { name = "paid", value = "1100" },
+]
+[unit.step.lesson.frames.note]
+en = "`return` hands `1100` back and `total` is gone. `paid` receives the result."
+pt = "O `return` entrega `1100` e o `total` desaparece. O `paid` recebe o resultado."
+
+[[unit.step.lesson.frames]]
+line = 13
+stack = [
+  { name = "bill", value = "1000" },
+  { name = "paid", value = "1100" },
+]
+[unit.step.lesson.frames.note]
+en = "It prints `1000 1100`."
+pt = "Imprime `1000 1100`."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "multi"
+md.en = '''
+## More than one result
+
+A Go function can return several values: list their types between parentheses, and `return` them separated by commas.
+The caller receives them in the same order. It is how Go says «here is the answer, and here is whether it worked», with
+no special error value hidden inside the answer.
+'''
+md.pt = '''
+## Mais do que um resultado
+
+Uma função em Go pode devolver vários valores: põe os tipos entre parênteses, e devolve-os com o `return` separados por
+vírgulas. Quem chama recebe-os pela mesma ordem. É assim que o Go diz «aqui está a resposta, e aqui está se correu bem»,
+sem um valor especial de erro escondido dentro da resposta.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "change"
+code = '''
+package main
+
+import "fmt"
+
+func Change(paid, total int) (int, bool) {
+	if paid < total {
+		return 0, false
+	}
+	return paid - total, true
+}
+
+func main() {
+	c, ok := Change(5000, 3200)
+	fmt.Println(c, ok)
+	c, ok = Change(1000, 3200)
+	fmt.Println(c, ok)
+}
+'''
+output = '''
+1800 true
+0 false
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "mismatch"
+code = '''
+package main
+
+import "fmt"
+
+func Change(paid, total int) (int, bool) {
+	return paid - total, paid >= total
+}
+
+func main() {
+	c := Change(5000, 3200)
+	fmt.Println(c)
+}
+'''
+error = "assignment mismatch: 1 variable but Change returns 2 values"
+fixed = '''
+package main
+
+import "fmt"
+
+func Change(paid, total int) (int, bool) {
+	return paid - total, paid >= total
+}
+
+func main() {
+	c, _ := Change(5000, 3200)
+	fmt.Println(c)
+}
+'''
+note.en = '''
+Two results need two names. If you only want one, name the other `_`: `c, _ := Change(5000, 3200)`. Go makes you say it,
+so a result like «it did not work» is never dropped by accident.
+'''
+note.pt = '''
+Dois resultados precisam de dois nomes. Se só queres um, chama `_` ao outro: `c, _ := Change(5000, 3200)`. O Go obriga-te
+a dizê-lo, para que um resultado como «não correu bem» nunca se perca sem querer.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "arguments"
+code = '''
+package main
+
+import "fmt"
+
+func LineTotal(qty, price int) int {
+	return qty * price
+}
+
+func main() {
+	fmt.Println(LineTotal(300))
+}
+'''
+error = "not enough arguments in call to LineTotal"
+fixed = '''
+package main
+
+import "fmt"
+
+func LineTotal(qty, price int) int {
+	return qty * price
+}
+
+func main() {
+	fmt.Println(LineTotal(2, 300))
+}
+'''
+note.en = '''
+`LineTotal` takes two values and got one. The compiler lists what it has and what it wants. There are no default values
+for parameters in Go: every call gives every one.
+'''
+note.pt = '''
+O `LineTotal` recebe dois valores e recebeu um. O compilador mostra o que tem e o que quer. Em Go não há valores por
+omissão para os parâmetros: cada chamada dá-os todos.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "swap"
+question.en = "What does this program print?"
+question.pt = "O que imprime este programa?"
+code = '''
+package main
+
+import "fmt"
+
+func Swap(x, y int) (int, int) {
+	return y, x
+}
+
+func main() {
+	a, b := 300, 1200
+	a, b = Swap(a, b)
+	fmt.Println(a, b)
+}
+'''
+options = [
+  { en = "`300 1200`", pt = "`300 1200`" },
+  { en = "`1200 300`", pt = "`1200 300`" },
+  { en = "It does not compile", pt = "Não compila" },
+]
+answer = 1
+why.en = "`Swap` returns its two values in the opposite order, and `a, b = …` assigns both at once."
+why.pt = "O `Swap` devolve os dois valores pela ordem contrária, e o `a, b = …` atribui os dois de uma vez."
+
+[[unit.step.lesson]]
+kind = "note"
+id = "named"
+tone = "tip"
+md.en = '''
+Results can have names, `func Split(total, people int) (each, left int)`. They start at their zero value and a bare
+`return` returns them. The names document what each result means; use the bare `return` only in short functions.
+'''
+md.pt = '''
+Os resultados podem ter nome, `func Split(total, people int) (each, left int)`. Começam no valor zero e um `return`
+sozinho devolve-os. Os nomes documentam o que cada resultado quer dizer; usa o `return` sozinho só em funções curtas.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "A function", pt = "Uma função" },
+    { en = "`func Name(a, b int) int { return a + b }`", pt = "`func Name(a, b int) int { return a + b }`" },
+  ],
+  [
+    { en = "Two results", pt = "Dois resultados" },
+    { en = "`func F() (int, bool) { return 1, true }`", pt = "`func F() (int, bool) { return 1, true }`" },
+  ],
+  [
+    { en = "Receive both", pt = "Receber os dois" },
+    { en = "`n, ok := F()`", pt = "`n, ok := F()`" },
+  ],
+  [
+    { en = "Ignore one", pt = "Ignorar um" },
+    { en = "`n, _ := F()`", pt = "`n, _ := F()`" },
+  ],
+  [
+    { en = "Named results", pt = "Resultados com nome" },
+    { en = "`func F() (each, left int)`", pt = "`func F() (each, left int)`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "ch5-split"
+title = "Splitting the bill"
+points = 15
+difficulty = 5
+task = "fix"
+entry = "Split"
+run_command = "go test ./..."
+intro = "The right numbers in the wrong places."
+instructions = '''
+`Split` divides a bill among `people`: it returns what **each** person pays in whole kwanzas, then what is **left** over.
+The friends at the table got strange answers. **Fix it.**
+
+- `Split(10000, 3)` → `(3333, 1)`
+- `Split(9000, 3)` → `(3000, 0)`
+'''
+starter = '''
+package student
+
+func Split(total, people int) (int, int) {
+	each := total / people
+	left := total % people
+	return left, each
+}
+'''
+tests = '''
+package student
+
+import "testing"
+
+func TestUneven(t *testing.T) {
+	each, left := Split(10000, 3)
+	if each != 3333 || left != 1 {
+		t.Fatalf("Split(10000, 3) = (%d, %d), want (3333, 1)", each, left)
+	}
+}
+
+func TestEven(t *testing.T) {
+	each, left := Split(9000, 3)
+	if each != 3000 || left != 0 {
+		t.Fatalf("Split(9000, 3) = (%d, %d), want (3000, 0)", each, left)
+	}
+}
+
+func TestAlone(t *testing.T) {
+	each, left := Split(750, 1)
+	if each != 750 || left != 0 {
+		t.Fatalf("Split(750, 1) = (%d, %d), want (750, 0)", each, left)
+	}
+}
+'''
+hints = [
+  { en = "Both numbers are computed correctly. Look at the order in which they leave.", pt = "Os dois números são bem calculados. Olha para a ordem em que saem." },
+  { en = "The caller reads them in the order of the `return`: `each` first, then `left`.", pt = "Quem chama lê-os pela ordem do `return`: primeiro o `each`, depois o `left`." },
+]
+[unit.step.pt]
+title = "Dividir a conta"
+intro = "Os números certos nos sítios errados."
+instructions = '''
+O `Split` divide uma conta por `people`: devolve o que **cada** pessoa paga em kwanzas inteiros, e depois o que **sobra**.
+Os amigos à mesa receberam respostas estranhas. **Corrige-o.**
+
+- `Split(10000, 3)` → `(3333, 1)`
+- `Split(9000, 3)` → `(3000, 0)`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+package student
+
+func Split(total, people int) (int, int) {
+	each := total / people
+	left := total % people
+	return each, left
+}
+'''
+justification = "One division and one remainder: **O(1)**."
+justification_pt = "Uma divisão e um resto: **O(1)**."
 
 [[unit.step]]
 kind = "challenge"
 id = "ch5-divmod"
 title = "Implement DivMod"
-points = 30
-difficulty = 6
+points = 20
+difficulty = 5
+task = "write"
 entry = "DivMod"
 run_command = "go test ./..."
-intro = """
-Apply multiple returns. Integer division in Go uses `/` for the quotient and `%`
-for the remainder. You return both in one call — the quotient first, the remainder
-second.
-"""
-instructions = """
-## Your turn
-
-Implement the function `DivMod`:
-
-```go
-func DivMod(a, b int) (int, int) { ... }
-```
-
-Return the integer quotient `a / b` and the remainder `a % b`, in that order.
-
-Examples:
+intro = "Two results from one function."
+instructions = '''
+Write `DivMod`: return the whole quotient `a / b` and the remainder `a % b`, in that order. You may assume `b` is not
+zero (division by zero comes up in the errors unit).
 
 - `DivMod(17, 5)` → `(3, 2)`
 - `DivMod(10, 2)` → `(5, 0)`
-
-(You may assume `b` is not zero — division by zero comes up in the errors unit.)
-
-Hidden tests decide correctness. Implement it, then submit.
-"""
+'''
 starter = '''
 package student
 
-// DivMod returns the quotient a/b and the remainder a%b.
 func DivMod(a, b int) (int, int) {
-	// TODO: return both the quotient and the remainder
+	// TODO: the quotient and the remainder
 	return 0, 0
 }
 '''
@@ -1429,8 +3285,28 @@ func TestDivModExact(t *testing.T) {
 		t.Fatalf("DivMod(10, 2) = (%d, %d), want (5, 0)", q, r)
 	}
 }
-'''
 
+func TestDivModSmaller(t *testing.T) {
+	q, r := DivMod(3, 7)
+	if q != 0 || r != 3 {
+		t.Fatalf("DivMod(3, 7) = (%d, %d), want (0, 3)", q, r)
+	}
+}
+'''
+hints = [
+  { en = "`/` between two `int` gives the whole quotient and `%` the remainder.", pt = "O `/` entre dois `int` dá o quociente inteiro e o `%` o resto." },
+  { en = "Return both at once: `return a / b, a % b`.", pt = "Devolve os dois de uma vez: `return a / b, a % b`." },
+]
+[unit.step.pt]
+title = "Implementar DivMod"
+intro = "Dois resultados de uma função."
+instructions = '''
+Escreve `DivMod`: devolve o quociente inteiro `a / b` e o resto `a % b`, por esta ordem. Podes assumir que o `b` não é
+zero (a divisão por zero aparece na unidade dos erros).
+
+- `DivMod(17, 5)` → `(3, 2)`
+- `DivMod(10, 2)` → `(5, 0)`
+'''
 [unit.step.gabarito]
 time = "O(1)"
 space = "O(1)"
@@ -1441,11 +3317,101 @@ func DivMod(a, b int) (int, int) {
 	return a / b, a % b
 }
 '''
-justification = """
-The function performs two constant-time arithmetic operations — one division and
-one remainder — no matter how large the inputs are. No loops and no growing
-allocation, so both time and space are **O(1)**.
-"""
+justification = "One division and one remainder: **O(1)**."
+justification_pt = "Uma divisão e um resto: **O(1)**."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch5-minmax"
+title = "Cheapest and dearest"
+points = 25
+difficulty = 6
+task = "complete"
+entry = "MinMax"
+run_command = "go test ./..."
+intro = "Two answers from one pass over the list."
+instructions = '''
+**Complete** `MinMax`: it returns the lowest and the highest price of a list, in that order. An empty list gives
+`(0, 0)`.
+
+- `MinMax([]int{300, 1200, 250})` → `(250, 1200)`
+- `MinMax([]int{500})` → `(500, 500)`
+- `MinMax([]int{})` → `(0, 0)`
+'''
+starter = '''
+package student
+
+func MinMax(prices []int) (int, int) {
+	if len(prices) == 0 {
+		return 0, 0
+	}
+	low := prices[0]
+	for _, p := range prices {
+		if p < low {
+			low = p
+		}
+	}
+	return low, 0
+}
+'''
+tests = '''
+package student
+
+import "testing"
+
+func check(t *testing.T, prices []int, wantLow, wantHigh int) {
+	t.Helper()
+	low, high := MinMax(prices)
+	if low != wantLow || high != wantHigh {
+		t.Fatalf("MinMax(%v) = (%d, %d), want (%d, %d)", prices, low, high, wantLow, wantHigh)
+	}
+}
+
+func TestThree(t *testing.T)     { check(t, []int{300, 1200, 250}, 250, 1200) }
+func TestOne(t *testing.T)       { check(t, []int{500}, 500, 500) }
+func TestEmpty(t *testing.T)     { check(t, []int{}, 0, 0) }
+func TestNegative(t *testing.T)  { check(t, []int{-5, -20, -1}, -20, -1) }
+func TestFirstIsMax(t *testing.T) { check(t, []int{900, 100, 400}, 100, 900) }
+'''
+hints = [
+  { en = "Do for the highest what the code already does for the lowest, in the same loop.", pt = "Faz para o mais alto o que o código já faz para o mais baixo, no mesmo ciclo." },
+  { en = "Start `high` at `prices[0]` too, not at `0`: with only negative prices, `0` would win.", pt = "Começa também o `high` em `prices[0]`, não em `0`: só com preços negativos, o `0` ganhava." },
+]
+[unit.step.pt]
+title = "O mais barato e o mais caro"
+intro = "Duas respostas de uma só passagem pela lista."
+instructions = '''
+**Completa** `MinMax`: devolve o preço mais baixo e o mais alto de uma lista, por esta ordem. Uma lista vazia dá
+`(0, 0)`.
+
+- `MinMax([]int{300, 1200, 250})` → `(250, 1200)`
+- `MinMax([]int{500})` → `(500, 500)`
+- `MinMax([]int{})` → `(0, 0)`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
+solution = '''
+package student
+
+func MinMax(prices []int) (int, int) {
+	if len(prices) == 0 {
+		return 0, 0
+	}
+	low, high := prices[0], prices[0]
+	for _, p := range prices {
+		if p < low {
+			low = p
+		}
+		if p > high {
+			high = p
+		}
+	}
+	return low, high
+}
+'''
+justification = "One pass over the `n` prices, keeping two numbers: **O(n)** time, **O(1)** space."
+justification_pt = "Uma passagem pelos `n` preços, guardando dois números: tempo **O(n)**, espaço **O(1)**."
 
 # ═════════════════════════════════════════════════════════════════════════════
 # UNIT 6 — Structs & methods
