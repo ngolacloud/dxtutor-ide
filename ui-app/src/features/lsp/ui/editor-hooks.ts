@@ -152,12 +152,20 @@ export function bindEditorHooks(d: EditorHooksDeps): void {
       });
     }
   };
-  const onClick = (e: MouseEvent): void => {
-    if (!isEditor(e.target) || !(e.ctrlKey || e.metaKey) || !d.enabled()) return;
+  /* Ctrl+clique (Cmd no macOS): a posição vem do ponto clicado, não do cursor — no WebKitGTK (a app no Linux) um
+     Ctrl+clique não põe o cursor onde se clicou (ficava onde estava, e a definição pedida era a de outro sítio). O
+     mousedown não chega ao comportamento nativo (que começaria uma selecção); o cursor vai para o símbolo. */
+  const onDown = (e: MouseEvent): void => {
+    if (e.button !== 0 || !isEditor(e.target) || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || !d.enabled()) return;
+    const ta = e.target, r = ta.getBoundingClientRect();
+    const offset = offsetAtPoint(ta.value, e.clientX - r.left, e.clientY - r.top, metricsOf(ta));
+    if (offset == null) return;
+    e.preventDefault();
     cancel();
     hideCard();
-    // o clique já pôs o cursor no símbolo clicado
-    void d.definitionAt(e.target.selectionStart);
+    ta.focus({ preventScroll: true });
+    ta.setSelectionRange(offset, offset);
+    void d.definitionAt(offset);
   };
   const onScroll = (): void => {
     cancel();
@@ -167,7 +175,7 @@ export function bindEditorHooks(d: EditorHooksDeps): void {
   document.addEventListener("mousemove", onMove);
   document.addEventListener("mouseout", onLeave);
   document.addEventListener("keydown", onKey);
-  document.addEventListener("click", onClick);
+  document.addEventListener("mousedown", onDown);
   document.addEventListener("scroll", onScroll, true);
   doc[KEY] = () => {
     cancel();
@@ -177,7 +185,7 @@ export function bindEditorHooks(d: EditorHooksDeps): void {
     document.removeEventListener("mousemove", onMove);
     document.removeEventListener("mouseout", onLeave);
     document.removeEventListener("keydown", onKey);
-    document.removeEventListener("click", onClick);
+    document.removeEventListener("mousedown", onDown);
     document.removeEventListener("scroll", onScroll, true);
   };
 }

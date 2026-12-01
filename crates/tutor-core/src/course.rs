@@ -865,8 +865,8 @@ mod tests {
             .expect("curso para a linguagem go");
         assert_eq!(by_lang.id, "go-basics");
 
-        // As unidades básicas (u1–u5) abrem com uma lição; a apresentação também está em português.
-        for unit in course.units.iter().take(5) {
+        // As unidades u1–u10 e udb1–udb6 abrem com uma lição; a apresentação também está em português.
+        for unit in course.units.iter().take(16) {
             assert!(!unit.steps[0].lesson.is_empty(), "{} sem lição", unit.id);
         }
         assert!(!course.pt.overview.is_empty());
@@ -1085,20 +1085,37 @@ mod tests {
             "falta nível advanced (track de concorrência)"
         );
 
-        // Ensino do gestor de pacotes: >= 1 drill com install_commands `go get` e
-        // run_command `go run .`; os passos std-puros ficam sem install_commands.
-        let pkg_drills: Vec<&Step> = course
+        // Ensino do gestor de pacotes: a lição da u10 explica o `go get` e os passos
+        // que usam um módulo declaram-no em `dependencies` (lições e desafios). Um
+        // drill que ainda instale pacotes fá-lo com `go get` e corre com `go run .`.
+        let u10 = course
+            .units
+            .iter()
+            .find(|u| u.id == "u10-concurrency")
+            .expect("unidade u10-concurrency");
+        assert!(
+            u10.steps[0].lesson.iter().any(|b| matches!(
+                b,
+                Block::Text { md, .. } if md.en.contains("go get") && md.pt.contains("go get")
+            )),
+            "a lição da u10 devia ensinar o `go get`"
+        );
+        let with_modules = course
+            .units
+            .iter()
+            .flat_map(|u| u.steps.iter())
+            .filter(|s| !s.dependencies.is_empty())
+            .count();
+        assert!(
+            with_modules >= 1,
+            "devia haver passos que usam módulos (dependencies), vieram {with_modules}"
+        );
+        for drill in course
             .units
             .iter()
             .flat_map(|u| u.steps.iter())
             .filter(|s| s.kind == StepKind::Drill && !s.install_commands.is_empty())
-            .collect();
-        assert!(
-            pkg_drills.len() >= 1,
-            "devia haver >= 1 exercício que ensina `go get`, vieram {}",
-            pkg_drills.len()
-        );
-        for drill in &pkg_drills {
+        {
             assert!(
                 drill
                     .install_commands
