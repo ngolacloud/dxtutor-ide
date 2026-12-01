@@ -174,3 +174,15 @@ export const auditedCommand = (command: string, dev: boolean): string =>
 
 /** Um texto entre plicas para a shell. */
 export const shq = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`;
+
+/** O excerto que vai para o Co-Dev (I4 do painel Infra): as últimas linhas de erro e de aviso (com o serviço) e o fim
+ *  do registo, sem repetir uma linha; no máximo `max` caracteres, cortados no princípio. */
+export function excerpt(b: LogBuffer, o: { problems?: number; tail?: number; max?: number } = {}): string {
+  const problems = o.problems ?? 40, tail = o.tail ?? 20, max = o.max ?? 12_000;
+  const show = (l: LogLine): string => (l.service ? `${l.service} | ${l.text}` : l.text);
+  const bad = b.lines.filter((l) => l.level === "error" || l.level === "warn").slice(-problems);
+  const end = b.lines.slice(-tail).filter((l) => !bad.includes(l));
+  const parts = [bad.length ? `problems:\n${bad.map(show).join("\n")}` : "", end.length ? `last lines:\n${end.map(show).join("\n")}` : ""].filter(Boolean);
+  const text = parts.join("\n\n");
+  return text.length > max ? "…" + text.slice(text.length - max) : text;
+}

@@ -113,6 +113,8 @@ export interface Services {
     summary(): RunCard | null;
     /** abre o «Run log», só com um serviço e/ou um nível (null = todos) */
     showLog(o?: { service?: string | null; level?: "error" | "warn" | null }): void;
+    /** as linhas de erro e de aviso e o fim do registo, para o Co-Dev (o «✦» do RUN no painel Infra, I4) */
+    excerpt(): string;
   };
   /** r23 F4c/F5a: the Vault the IDE is signed in to (features/vault, que avalia depois do Ops), null otherwise */
   vault: { signedIn: () => { addr: string; namespace: string | null } | null };

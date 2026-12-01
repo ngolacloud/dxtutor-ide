@@ -193,7 +193,7 @@ describe("caso de uso", () => {
 });
 
 describe("vista", () => {
-  const extras = { run: null, runAvailable: true, devc: null, engine: { name: "docker", on: false }, deploys: [] as DeployInfo[], now: 10 * 60_000 };
+  const extras = { run: null, runAvailable: true, devc: null, engine: { name: "docker", on: false }, deploys: [] as DeployInfo[], now: 10 * 60_000, codev: false };
   const html = (over: Partial<ProjectPanelPorts> = {}, x = extras) => async () => {
     const panel = makeProjectPanel(ports({ mem: { "/w/shop": { production: { ctx: "prod", ns: "shop" } } }, ...over }).p);
     panel.open("/w/shop"); await panel.ensure();
@@ -273,11 +273,11 @@ describe("vista", () => {
   });
 
   it("o bloco do RUN: por correr, a correr (Stop) e saído mal (com os erros, que abrem o Run log)", () => {
-    expect(runBlockHtml(t, { run: null, runAvailable: false })).toMatch(/Nothing to run was detected/);
-    expect(runBlockHtml(t, { run: null, runAvailable: true })).toMatch(/data-action="infra:run"/);
-    const up = runBlockHtml(t, { run: { label: "compose up", status: "up", code: null, live: true, errors: 0, warnings: 0, ports: [8080] }, runAvailable: true });
+    expect(runBlockHtml(t, { run: null, runAvailable: false, codev: false })).toMatch(/Nothing to run was detected/);
+    expect(runBlockHtml(t, { run: null, runAvailable: true, codev: false })).toMatch(/data-action="infra:run"/);
+    const up = runBlockHtml(t, { run: { label: "compose up", status: "up", code: null, live: true, errors: 0, warnings: 0, ports: [8080] }, runAvailable: true, codev: false });
     expect(up).toMatch(/compose up/); expect(up).toMatch(/up · :8080/); expect(up).toMatch(/data-action="infra:stop"/);
-    const bad = runBlockHtml(t, { run: { label: "make dev", status: "exited", code: 2, live: false, errors: 3, warnings: 1, ports: [] }, runAvailable: true });
+    const bad = runBlockHtml(t, { run: { label: "make dev", status: "exited", code: 2, live: false, errors: 3, warnings: 1, ports: [] }, runAvailable: true, codev: false });
     expect(bad).toMatch(/exited \(2\)/); expect(bad).toMatch(/data-action="infra:log" data-on="error">3 errors/); expect(bad).toMatch(/Run again/);
   });
 });

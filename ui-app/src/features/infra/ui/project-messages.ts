@@ -1,4 +1,4 @@
-/* Textos NOVOS do painel Infra do projecto aberto (I2, I3): Local, Ambientes e Entrega e operação. Dados puros (o painel usa-os por `translator`). */
+/* Textos NOVOS do painel Infra do projecto aberto (I2, I3, I4): Local, Ambientes, Entrega e operação e Co-Dev. Dados puros (o painel usa-os por `translator`). */
 import type { Messages } from "../../../app/i18n";
 
 export const INFRA_PROJECT_MESSAGES = {
@@ -46,6 +46,14 @@ export const INFRA_PROJECT_MESSAGES = {
     incidentsFail: "Could not read the incidents: {error}", incidentOpen: "Open {key} in Platform",
     allIncidents: "Incidents ›", queue: "My queue ›", queueTitle: "Platform: what is yours to do (reviews, IaC findings, runbooks, incidents)",
     opsOpen: "Ops ›", opsOpenTitle: "The Ops tab: IaC, runbooks, data sources",
+    codev: "Co-Dev", askCodev: "✦ Ask Co-Dev",
+    askRunTitle: "Ask Co-Dev why the RUN went wrong (the Run log goes with it)",
+    askEnvTitle: "Ask Co-Dev what is wrong in {env} (it reads the cluster, read only)",
+    askWorkloadTitle: "Ask Co-Dev why {name} is not healthy",
+    propose: "✦ Propose {path}", proposeTitle: "Co-Dev writes it; you review it in the editor before it goes in",
+    askProject: "✦ Review the infrastructure",
+    askProjectTitle: "Ask Co-Dev what is missing or risky to run this project locally, in staging and in production",
+    codevHelp: "Ask Co-Dev with ✦ about the RUN, an environment or a workload: it reads the project and the cluster (read only). What the project lacks it proposes as files you review in the editor. It never changes a cluster.",
   },
   ptAO: {
     refresh: "Ler outra vez o projecto e os ambientes",
@@ -91,6 +99,14 @@ export const INFRA_PROJECT_MESSAGES = {
     incidentsFail: "Não consegui ler os incidentes: {error}", incidentOpen: "Abrir {key} no Platform",
     allIncidents: "Incidentes ›", queue: "A minha fila ›", queueTitle: "Platform: o que é teu para fazer (revisões, achados de IaC, runbooks, incidentes)",
     opsOpen: "Ops ›", opsOpenTitle: "O separador Ops: IaC, runbooks, fontes de dados",
+    codev: "Co-Dev", askCodev: "✦ Perguntar ao Co-Dev",
+    askRunTitle: "Perguntar ao Co-Dev porque é que o RUN correu mal (o Run log vai junto)",
+    askEnvTitle: "Perguntar ao Co-Dev o que está mal em {env} (lê o cluster, só leitura)",
+    askWorkloadTitle: "Perguntar ao Co-Dev porque é que o {name} não está saudável",
+    propose: "✦ Propor {path}", proposeTitle: "O Co-Dev escreve-o; revês no editor antes de entrar",
+    askProject: "✦ Rever a infraestrutura",
+    askProjectTitle: "Perguntar ao Co-Dev o que falta ou é arriscado para correr este projecto localmente, em staging e em produção",
+    codevHelp: "Pergunta ao Co-Dev com ✦ sobre o RUN, um ambiente ou um workload: ele lê o projecto e o cluster (só leitura). O que falta ao projecto, propõe-o em ficheiros que revês no editor. Nunca muda um cluster.",
   },
 } satisfies Messages<string>;
 

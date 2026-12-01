@@ -18,6 +18,7 @@ import { tauriGitExtras } from "../../features/scm/infrastructure/tauri";
 import { tauriHood } from "../../features/hood/infrastructure/tauri";
 import { tauriOps } from "../../features/ops/infrastructure/tauri";
 import { listen, invoke } from "../tauri/core";
+import { codevAsk } from "../../app/codev-ask";
 import { tauriLspConfig } from "../../features/lsp/infrastructure/tauri";
 import { tauriVault } from "../../features/vault/infrastructure/tauri";
 import { tauriRulesGateway } from "../../features/arch/infrastructure/tauri";
@@ -1855,7 +1856,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       out.deployButtons = p.querySelectorAll('.ip-env [data-action="infra:deploy"]').length;
       /* I3: a entrega e operação — os incidentes lêem-se do Project da pasta (nenhum), nada foi instalado */
       out.delivery = await wait(() => /No open incidents|Nenhum incidente aberto/.test(text()), 20000);
-      const secs = pane()!.querySelectorAll(".ip-sec"), dl = secs[secs.length - 1];
+      const dl = Array.from(pane()!.querySelectorAll(".ip-sec")).find((x) => x.querySelector('[data-action="infra:platform"]'));
       out.deliveryText = dl?.textContent?.replace(/\s+/g, " ").slice(0, 400) ?? null;
       out.iacRow = dl?.querySelector('[data-action="infra:iac"]')?.getAttribute("data-on") ?? null;
       out.runbookRow = dl?.querySelector('[data-action="infra:runbook"]')?.getAttribute("data-on") ?? null;
@@ -1869,6 +1870,20 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         out.envx = await wait(() => ENVX.ctx.staging === "dx-selftest" && ENVX.ns.staging === "shop", 5000);
         out.remembered = JSON.stringify(W.LS.get<Record<string, unknown>>("infra-targets", {})[tmp] ?? null);
         out.readFail = await wait(() => /did not answer|não respondeu/.test(text()), 30000);
+        /* I4: o ✦ do ambiente que não respondeu (aceso) e «Rever a infraestrutura» chegam ao Co-Dev com o contexto; o
+           pedido é apanhado aqui (nenhum modelo corre) */
+        const asks: { intent: string; send?: boolean; context: { label: string; text?: string }[] }[] = [];
+        const realAsk = codevAsk.ask;
+        codevAsk.ask = async (r) => { asks.push(r); };
+        try {
+          const envAsk = pane()!.querySelector('[data-action="infra:ask-env"][data-on="staging"]') as HTMLElement | null;
+          out.askEnvHot = !!envAsk?.classList.contains("hot");
+          envAsk?.click();
+          (pane()!.querySelector('[data-action="infra:ask-project"]') as HTMLElement | null)?.click();
+        } finally { codevAsk.ask = realAsk; }
+        out.asks = asks.map((r) => `${r.intent}:${r.send}:${r.context.map((c) => c.label).join("+")}`);
+        out.askEnvText = /did not answer/.test(asks[0]?.context[0]?.text ?? "");
+        out.proposeButtons = pane()!.querySelectorAll('[data-action="infra:propose"]').length;
         /* «Ops ›» aponta o Ops (Kubernetes) para este ambiente e abre-o */
         (pane()!.querySelector('[data-action="infra:ops"][data-on="staging"]') as HTMLElement | null)?.click();
         out.ops = W.ENVS.ctx === "dx-selftest" && W.ENVS.ns === "shop" && W.ENVS.k8sOn && await wait(() => (window as unknown as { cur?: string }).cur === "ops", 5000);
@@ -1889,6 +1904,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (!/8080/.test(String(out.text)) || !/Vault apps\/shop\/production/.test(String(out.text))) bad.push("compose ports or vault path");
       if (kubectl && (!out.contexts || !out.envx || !String(out.remembered).includes("dx-selftest") || !out.readFail)) bad.push("environments");
       if (kubectl && !out.ops) bad.push("Ops ›");
+      const tmpName = tmp.split("/").pop();
+      if (kubectl && (!out.askEnvHot || !out.askEnvText || JSON.stringify(out.asks) !== JSON.stringify([`explain:true:staging · dx-selftest/shop+infra · ${tmpName}`, `explain:true:infra · ${tmpName}`]))) bad.push("Co-Dev asks");
+      if (kubectl && out.proposeButtons !== 0) bad.push("propose buttons for what the project has");
       if (!out.delivery || out.iacRow !== "infra/prod" || out.runbookRow !== "runbooks/restart.md") bad.push("delivery rows");
       if (!/Restart the API/.test(String(out.deliveryText)) || !/99\.9% \/ 30d/.test(String(out.deliveryText)) || !/never deployed|nunca instalado/.test(String(out.deliveryText))) bad.push("delivery text");
       if (!out.runbookOpens || !out.queueOpens) bad.push("delivery links");
