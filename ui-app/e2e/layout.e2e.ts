@@ -81,6 +81,9 @@ test("em qualquer disposição o editor ocupa o espaço que sobra", async ({ pag
   const view = page.viewportSize()!;
   expect(zen.editor.w).toBe(view.width);
   expect(zen.editor.h).toBe(view.height);
+  /* e sem faixa morta: a do painel escondido deixava 230 px vazios no fundo (medido na app real) */
+  expect(zen.body.w).toBe(view.width);
+  expect(view.height - zen.body.h).toBeLessThanOrEqual(70);
 
   /* a barra lateral à direita é a imagem no espelho: as mesmas medidas do editor */
   const right = await frame(page, ["lay-side-right"]);
