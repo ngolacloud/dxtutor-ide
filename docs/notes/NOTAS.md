@@ -21,6 +21,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Learning Track](#learning-track) — 9 acções
 - [Novo projecto: um projecto completo a partir dos templates do Delonix](#novo-projecto-um-projecto-completo-a-partir-dos-templates-do-delonix) — 1 acção
 - [RUN: correr o projecto como ele diz que corre](#run-correr-o-projecto-como-ele-diz-que-corre) — 4 acções
+- [A barra de título: minimizar, maximizar, fechar, arrastar e redimensionar](#a-barra-de-titulo-minimizar-maximizar-fechar-arrastar-e-redimensionar) — 2 acções
 
 ---
 
@@ -2545,6 +2546,75 @@ Pára a depuração, se houver uma; senão pára o que o RUN pôs a correr: Ctrl
 1. O comando de paragem também corre num terminal de tarefa, com o rótulo «RUN · … · stop».
 
 <sub>Cobre: `cmd:Debug: Stop`, `runner:stop`, `runlog:stop`</sub>
+
+---
+
+## A barra de título: minimizar, maximizar, fechar, arrastar e redimensionar
+
+A app corre sem a moldura do sistema: a barra de título é da própria IDE, como no Antigravity e no VS Code. Os três botões finos à direita minimizam, maximizam (ou restauram) e fecham a janela; arrastar a barra move a janela; um clique duplo nela maximiza; e as arestas da janela continuam a agarrar-se para redimensionar.
+
+<sub>Código: `ui-app/src/features/titlebar/`, `ui-app/src/platform/tauri/frame.ts`, `src-tauri/tauri.conf.json`, `src-tauri/capabilities/default.json` · revisto em 2026-12-01</sub>
+
+| Acção | Onde |
+|---|---|
+| [Minimizar, maximizar/restaurar e fechar a janela](#minimizar-maximizarrestaurar-e-fechar-a-janela) | barra de título › os três botões à direita |
+| [Mover e redimensionar a janela](#mover-e-redimensionar-a-janela) | barra de título (arrastar) · arestas e cantos da janela |
+
+### Minimizar, maximizar/restaurar e fechar a janela
+
+**Onde:** barra de título › os três botões à direita
+
+Os controlos da janela da própria IDE. O botão do meio troca de ícone conforme o estado: um quadrado para maximizar, dois quadrados sobrepostos para restaurar.
+
+**Como usar**
+
+1. Carrega no traço para minimizar.
+2. Carrega no quadrado para maximizar; com a janela maximizada, o mesmo botão restaura-a.
+3. Carrega no X para fechar a janela (o vermelho só aparece com o ponteiro em cima, para não se fechar por engano).
+
+**Fluxo (por dentro)**
+
+1. Cada botão chama o comando correspondente do plugin de janela do Tauri (minimizar, maximizar/restaurar, fechar), pelas permissões declaradas em `src-tauri/capabilities/default.json`.
+2. O estado «maximizada» pergunta-se SEMPRE à janela — ao arrancar, depois de maximizar e quando a janela muda de tamanho (com uma pausa de 150 ms, para arrastar não fazer um pedido por fotograma). O ícone nunca adivinha o estado.
+3. Se a janela recusar (por exemplo, uma permissão em falta), aparece um aviso com o erro — nunca um botão que não faz nada em silêncio.
+
+**Dicas**
+
+- No browser não há janela para controlar: os botões nem aparecem.
+
+**Limites**
+
+- Só na app desktop.
+
+<sub>Cobre: `win:minimize`, `win:maximize`, `win:close`</sub>
+
+### Mover e redimensionar a janela
+
+**Onde:** barra de título (arrastar) · arestas e cantos da janela
+
+Arrastar a barra de título move a janela; um clique duplo nela maximiza ou restaura. As quatro arestas e os quatro cantos agarram-se para redimensionar, como numa janela com moldura.
+
+**Como usar**
+
+1. Agarra um sítio vazio da barra de título e arrasta para mover a janela.
+2. Clique duplo na barra para maximizar; outro clique duplo restaura.
+3. Leva o ponteiro a uma aresta ou canto (o cursor muda) e arrasta para redimensionar.
+
+**Fluxo (por dentro)**
+
+1. Um `mousedown` na barra que não caia num botão nem num campo de texto chama o comando de arrastar do plugin: a partir daí é o gestor de janelas que manda, por isso não há arrasto a saltar.
+2. Um `mousedown` numa das oito pegas (`.rz-grip`, 3 px nas arestas e 8 px nos cantos) chama o comando de redimensionar com a direcção dessa pega.
+3. Com a janela maximizada as pegas desaparecem: não há o que redimensionar.
+
+**Dicas**
+
+- Os menus, a caixa de comandos e os interruptores de layout da barra nunca arrastam a janela — são botões, e o clique é deles.
+
+**Limites**
+
+- Só na app desktop. Mover e redimensionar são do gestor de janelas do sistema: num ambiente sem gestor de janelas (um servidor X de teste, por exemplo) o pedido chega mas nada se move.
+
+<sub>Cobre: `titlebar:drag`, `titlebar:resize`</sub>
 
 ---
 

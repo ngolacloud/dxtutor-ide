@@ -16,8 +16,23 @@
   .tb-ic.on{color:var(--accent-hover)}
   .update-btn{display:flex;align-items:center;gap:6px;background:var(--accent-soft);color:var(--accent-hover);border:1px solid rgba(224,108,59,.35);border-radius:7px;padding:3px 10px;font-size:11.5px;font-weight:500}
   .update-btn:hover{background:rgba(224,108,59,.2)}
-  .win-dot{width:11px;height:11px;border-radius:50%;margin-left:3px}
-  .win-dot.r{background:#f1707a}.win-dot.y{background:#e0b64a}.win-dot.g{background:#5fcf8e}
+  /* ── controlos da janela (feature `titlebar`; só na app, sem a moldura do sistema) ── */
+  .win-ctl{display:flex;align-items:center;margin-left:6px}
+  .win-b{width:34px;height:26px;display:grid;place-items:center;color:var(--fg-muted);border-radius:5px}
+  .win-b svg.ico{width:14px;height:14px;stroke-width:1.1}
+  .win-b:hover{background:var(--bg-hover);color:var(--fg)}
+  .win-close:hover{background:#d93b3b;color:#fff}
+  /* as pegas de redimensionar: finas, invisíveis, por cima de tudo menos dos diálogos */
+  .rz-grip{position:fixed;z-index:90}
+  body.win-is-max .rz-grip{display:none}
+  .rz-n{top:0;left:6px;right:6px;height:3px;cursor:ns-resize}
+  .rz-s{bottom:0;left:6px;right:6px;height:3px;cursor:ns-resize}
+  .rz-w{left:0;top:6px;bottom:6px;width:3px;cursor:ew-resize}
+  .rz-e{right:0;top:6px;bottom:6px;width:3px;cursor:ew-resize}
+  .rz-nw{top:0;left:0;width:8px;height:8px;cursor:nwse-resize}
+  .rz-ne{top:0;right:0;width:8px;height:8px;cursor:nesw-resize}
+  .rz-sw{bottom:0;left:0;width:8px;height:8px;cursor:nesw-resize}
+  .rz-se{bottom:0;right:0;width:8px;height:8px;cursor:nwse-resize}
 
   .menu-pop{position:fixed;min-width:240px;background:var(--bg-menu);border:1px solid var(--border-strong);border-radius:9px;box-shadow:var(--sh-pop);padding:5px;z-index:200;display:none}
   .menu-pop.show{display:block}
