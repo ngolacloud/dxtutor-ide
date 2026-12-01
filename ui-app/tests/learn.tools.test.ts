@@ -1,12 +1,12 @@
-// Learning Track — os cursos de ferramentas (Learn P2b: Kubernetes e Delonix). Escrevem-se em YAML,
-// avaliam-se no backend por verificações, e aparecem como «Available» na secção «Frameworks & tools».
+// Learning Track — os cursos de ferramentas (Kubernetes, Delonix, Docker, Podman). Escrevem-se em YAML ou Dockerfile,
+// avaliam-se no contentor do curso (ADR-0008), e aparecem como «Available» na secção «Frameworks & tools» quando instalados.
 import { describe, test, expect } from "vitest";
 import { EVALUATION_LANGUAGES, FRAMEWORK_CATALOG, LANGUAGE_CATALOG, MAX_OFFICIAL_LANGUAGES, findLanguage, findSubject, languageCards, subjectCards } from "../src/features/learn/domain/catalog";
 import type { Course } from "../src/features/learn/domain/types";
 import type { CourseGateway, CourseSummary } from "../src/features/learn/application/ports";
 import { loadCatalog } from "../src/features/learn/application/catalog-service";
 
-const toolCourse = (subject: string): Course => ({ id: `${subject}-basics`, language: "yaml", category: "tool", subject, title: subject, summary: `${subject} course`, overview: "", units: [], origin: "backend" });
+const toolCourse = (subject: string): Course => ({ id: `${subject}-basics`, language: "yaml", category: "tool", subject, title: subject, summary: `${subject} course`, overview: "", units: [] });
 
 const gateway = (list: CourseSummary[]): CourseGateway => ({
   available: () => true,
@@ -40,20 +40,20 @@ describe("cursos de ferramentas", () => {
       { id: "kubernetes-basics", language: "yaml", category: "tool", subject: "kubernetes" },
       { id: "delonix-basics", language: "yaml", category: "tool", subject: "delonix" },
     ];
-    const st = await loadCatalog(gateway(list), {});
+    const st = await loadCatalog(gateway(list));
     expect(st.problems).toEqual([]);
     expect(Object.keys(st.courses).sort()).toEqual(["delonix", "kubernetes"]);
-    const cards = subjectCards(st.courses, st.plugins);
+    const cards = subjectCards(st.courses, st.plugins, true);
     for (const id of ["kubernetes", "delonix"]) {
       expect(cards.find(c => c.subject.id === id)).toMatchObject({ state: "available", community: false, summary: `${id} course` });
     }
-    // Os outros continuam «Coming soon» (sem conteúdo inventado).
-    expect(cards.find(c => c.subject.id === "docker")!.state).toBe("soon");
+    // Os outros oficiais instalam-se (sem conteúdo inventado).
+    expect(cards.find(c => c.subject.id === "docker")!.state).toBe("install");
   });
 
-  test("o que instalar: kubectl para o Kubernetes, o delonix 0.2.1 para o Delonix, e nenhum cluster", () => {
-    expect(findSubject("kubernetes", [])!.install).toMatch(/kubectl v1\.36 \(https:\/\/kubernetes\.io\/docs\/tasks\/tools\/\).*No cluster for units 1–11.*Delonix 0\.2\+/);
-    expect(findSubject("delonix", [])!.install).toMatch(/delonix 0\.2\.1.*never touch the engine/);
+  test("o que instalar: um runtime de contentores; o contentor traz o kubectl e o delonix; nenhum cluster offline", () => {
+    expect(findSubject("kubernetes", [])!.install).toMatch(/container runtime.*kubectl v1\.36.*No cluster for units 1–11.*Delonix 0\.2\+/);
+    expect(findSubject("delonix", [])!.install).toMatch(/container runtime.*delonix 0\.2\.1.*never touch an engine/);
     expect(FRAMEWORK_CATALOG.filter(f => f.id === "kubernetes" || f.id === "delonix").every(f => f.category === "tool")).toBe(true);
   });
 });
@@ -74,14 +74,14 @@ describe("cursos de contentores (Learn P3a)", () => {
   test("Docker e Podman escrevem-se em Dockerfile e ficam «Available»", async () => {
     expect(findLanguage("dockerfile", [])).toMatchObject({ extension: "dockerfile", indent: "    " });
     expect(LANGUAGE_CATALOG.some(l => l.id === "dockerfile")).toBe(false);
-    const st = await loadCatalog(gw, {});
+    const st = await loadCatalog(gw);
     expect(st.problems).toEqual([]);
-    const cards = subjectCards(st.courses, st.plugins);
+    const cards = subjectCards(st.courses, st.plugins, true);
     for (const id of ["docker", "podman"]) expect(cards.find(c => c.subject.id === id)!.state).toBe("available");
   });
 
-  test("o que instalar diz a verdade: Podman rootless, nunca o daemon do Docker", () => {
-    expect(findSubject("docker", [])!.install).toMatch(/Podman 4\.4.*never through the Docker daemon/);
-    expect(findSubject("podman", [])!.install).toMatch(/rootless.*your own images and containers are not touched/);
+  test("o que instalar diz a verdade: o motor da máquina, contentores de prática com limites, nada do utilizador tocado", () => {
+    expect(findSubject("docker", [])!.install).toMatch(/Docker or Podman.*without network.*practice containers.*removed after each check/);
+    expect(findSubject("podman", [])!.install).toMatch(/Podman 4\.4.*your own images and containers are not touched/);
   });
 });

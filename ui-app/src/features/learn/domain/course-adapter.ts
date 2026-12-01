@@ -1,6 +1,6 @@
 /* Conversão dos DTOs do backend para a forma que o motor do Learning Track lê. PURO.
-   O backend fala camelCase (`lineComments`, `placeholderPolicy`); os JSON embutidos, que o
-   motor sempre leu, usam snake_case. Converter aqui mantém o motor intocado. Os tipos de
+   O backend fala camelCase (`lineComments`, `placeholderPolicy`); o motor lê snake_case (a forma dos antigos cursos
+   embutidos, que saíram na F4 do ADR-0008). Converter aqui mantém o motor intocado. Os tipos de
    entrada são estruturais (não importam o cliente IPC), para o domínio não conhecer a borda. */
 
 import type { Category, Course, Language, PluginRow, Step, StepProject, Subject, Unit } from "./types";
@@ -48,19 +48,9 @@ export function fromCourseDto(c: CourseIn): Course {
   const category = c.category ?? "language";
   return {
     id: c.id, language: c.language ?? "", category, subject: category === "language" ? "" : c.subject ?? "",
-    title: c.title, summary: c.summary, overview: c.overview || "", units: c.units.map(unit), origin: "backend",
+    title: c.title, summary: c.summary, overview: c.overview || "", units: c.units.map(unit),
     ...(c.pt ? { pt: c.pt } : {}),
     ...(c.prepare ? { prepare: true } : {}),
-  };
-}
-
-/** Um curso embutido (JSON antigo, sem `overview`/`concepts`) na forma do domínio. `language`
- *  é a chave com que o protótipo o embute (o JSON não a traz). */
-export function fromEmbedded(raw: { id: string; title: string; summary: string; overview?: string; pt?: CoursePt; units: Array<Omit<Unit, "concepts"> & { concepts?: string }> }, language: string): Course {
-  return {
-    id: raw.id, language, category: "language", subject: "", title: raw.title, summary: raw.summary, overview: raw.overview || "",
-    ...(raw.pt ? { pt: raw.pt } : {}),
-    units: raw.units.map(u => ({ ...u, concepts: u.concepts || "" })), origin: "embedded",
   };
 }
 

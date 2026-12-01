@@ -31,9 +31,6 @@ dxt=target/debug/dxt
 echo "== validar $dir (estrito)"
 "$dxt" plugin validate "$dir" --strict
 
-echo "== UI JSON em dia?"
-python3 scripts/sync-ui-courses.py --check
-
 if [ -n "$(git status --porcelain -- "$dir")" ]; then
   echo "$dir tem alterações por commitar" >&2; exit 1
 fi

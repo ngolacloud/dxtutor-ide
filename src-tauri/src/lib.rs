@@ -5,10 +5,10 @@
 //! PTY. Every command serializes with serde_json and handles errors without
 //! panicking (results come back as `Result<_, String>`).
 //!
-//! Honesty principle: `submit` reports correctness strictly from the hidden
-//! tests (`tutor_eval::assess`), exposes the empirical complexity estimate with
-//! its R²/confidence, and only ships the curated gabarito. `request_hint` uses
-//! the offline-safe provider when no API key is present.
+//! Honesty principle: `submit_step` reports correctness strictly from the hidden
+//! tests, run by the grader in the course's container (ADR-0008), and only ships
+//! the curated gabarito when they passed. `request_hint` uses the offline-safe
+//! provider when no API key is present.
 
 pub mod agent;
 pub mod arch_rules;
@@ -156,7 +156,7 @@ use commands::search::{
 use commands::study::{
     course_prepare, course_prepare_status, get_course, get_glossary, get_study_guide,
     learn_cluster_delete, learn_cluster_start, learn_cluster_status, learn_run, list_courses,
-    list_phases, request_fix, request_hint, request_plan, study_policy, submit, submit_step,
+    list_phases, request_fix, request_hint, request_plan, study_policy, submit_step,
 };
 use commands::tests::{
     list_tests, run_all_tests, run_path, run_test, run_tests, test_history, test_run, test_runners,
@@ -168,9 +168,7 @@ use commands::vault::{
 
 use serde::Serialize;
 use tutor_core::{Level, Phase, StepKind};
-use tutor_eval::{
-    Assessment, Confidence, Estimate, ExecutionTrace, MemSample, Pipeline, Telemetry,
-};
+use tutor_eval::{ExecutionTrace, MemSample, Pipeline, Telemetry};
 
 // `PROJECT_ID` e as regras de estudo/missões migraram para os casos de uso Tauri-free
 // `crate::study` / `crate::missions` (Etapa 3, 13º grupo). `lib.rs` guarda só os DTOs
@@ -531,14 +529,6 @@ fn level_str(level: Level) -> &'static str {
     }
 }
 
-fn confidence_str(c: Confidence) -> &'static str {
-    match c {
-        Confidence::Low => "low",
-        Confidence::Medium => "medium",
-        Confidence::High => "high",
-    }
-}
-
 /// `serde_json` turns non-finite floats (`NaN`, `±∞`) into JSON `null`, which then
 /// crashes `.toFixed()` in the webview. Some complexity classes (e.g. exponential
 /// at these sizes) legitimately fit to a non-finite R², so sanitize before sending.
@@ -547,20 +537,6 @@ fn finite(x: f64) -> f64 {
         x
     } else {
         0.0
-    }
-}
-
-fn complexity_dto(est: &Estimate) -> ComplexityDto {
-    ComplexityDto {
-        big_o: est.big_o().to_string(),
-        r_squared: finite(est.r_squared),
-        exponent: finite(est.loglog_exponent),
-        confidence: confidence_str(est.confidence).to_string(),
-        ranking: est
-            .ranking
-            .iter()
-            .map(|(class, r2)| (class.big_o().to_string(), finite(*r2)))
-            .collect(),
     }
 }
 
@@ -718,30 +694,9 @@ fn reveal_gabarito(passed: bool, g: &tutor_core::Gabarito) -> Option<GabaritoDto
     })
 }
 
-/// Build the assessment DTO from an evaluation plus the phase that was graded
-/// (the gabarito travels with the phase). Shared by `submit` and `submit_step`.
-pub(crate) fn assessment_dto(a: &Assessment, phase: &Phase) -> AssessmentDto {
-    AssessmentDto {
-        correctness: CorrectnessDto {
-            passed: a.correctness.passed,
-            summary: a.correctness.summary.clone(),
-            raw: a.correctness.raw.clone(),
-        },
-        complexity: a.complexity.as_ref().map(complexity_dto),
-        expected: a.expected.as_ref().map(|c| c.big_o().to_string()),
-        // Honesty contract: no solution in the payload unless the tests passed.
-        gabarito: reveal_gabarito(a.correctness.passed, &phase.gabarito).map(|mut g| {
-            // A project step's solution is its files; they follow the same gate.
-            if let Some(p) = &phase.project {
-                g.files = p.solution.clone();
-            }
-            g
-        }),
-    }
-}
-
-/// The same payload as [`assessment_dto`], from the report of the grader that ran in the course's container
-/// (ADR-0008). The solution follows the same gate: only when the report says the tests passed.
+/// The assessment DTO from the report of the grader that ran in the course's container (ADR-0008), plus the phase
+/// that was graded (the gabarito travels with the phase). Honesty contract: no solution in the payload unless the
+/// report says the tests passed; a project step's solution is its files, behind the same gate.
 pub(crate) fn report_dto(r: &tutor_core::grade::GradeReport, phase: &Phase) -> AssessmentDto {
     let passed = r.outcome == tutor_core::grade::Outcome::Passed
         && r.correctness.as_ref().is_some_and(|c| c.passed);
@@ -840,13 +795,13 @@ pub(crate) fn execution_trace_dto(t: ExecutionTrace) -> ExecutionTraceDto {
 }
 
 // ── Grupo `estudo`/`missões` (secção 3): o 13º e ÚLTIMO grupo extraído de `lib.rs` ──
-// Os onze comandos de estudo (`list_phases`, `submit`, `submit_step`, `request_hint`,
+// Os comandos de estudo (`list_phases`, `submit_step`, `request_hint`,
 // `request_plan`, `request_fix`, `get_course`, `list_courses`, `study_policy`, `get_glossary`,
 // `get_study_guide`) saíram para `commands::study` (adaptadores finos) sobre o caso de uso
 // Tauri-free `crate::study`: classificação de passos
 // (`course_step`/`step_language`/`step_is_autonomous`, partilhadas com `commands::assistant`),
 // política de estudo, carregamento de conteúdo com erro tipado `StudyError`, e avaliação
-// honesta (`grade_phase`/`grade_step`, que reusam `tutor_eval::assess`, a fonte de verdade).
+// no contentor do curso (`grade_step`, ADR-0008; o `submit`, que avaliava no anfitrião, saiu na F4).
 // Os provedores LLM de `request_hint`/`plan`/`fix` ficam no adaptador; a regra offline curada
 // (`study::curated_hint`) e o `PROJECT_ID` migraram para o caso de uso.
 //
@@ -1067,7 +1022,6 @@ pub fn run() {
             bridge::selftest_report,
             // ── rich dxtutor backend (unchanged) ──
             list_phases,
-            submit,
             request_hint,
             get_diagnostics,
             review_code,
@@ -1437,14 +1391,44 @@ mod tests {
         }
     }
 
+    /// The course the Learning Track's tests in the UI read (`ui-app/tests/fixtures/learn/rust-course.json`) is
+    /// exactly what `get_course` sends for two units of the Rust course of the repository: no course is embedded in the
+    /// UI (ADR-0008), so the fixture comes from the backend's own DTO. `DXTUTOR_WRITE_UI_FIXTURE=1` rewrites it.
+    #[test]
+    fn the_ui_learn_fixture_is_the_backends_course_dto() {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
+        let raw =
+            std::fs::read_to_string(format!("{root}/courses/rust/courses/rust.toml")).unwrap();
+        let mut course = tutor_core::Course::parse(&raw, tutor_core::CourseFormat::Toml).unwrap();
+        course
+            .units
+            .retain(|u| ["u1-hello", "u6-ownership"].contains(&u.id.as_str()));
+        assert_eq!(course.units.len(), 2, "the units the UI's tests use");
+        let json = serde_json::to_string_pretty(&course_dto(&course)).unwrap() + "\n";
+        let path = format!("{root}/ui-app/tests/fixtures/learn/rust-course.json");
+        if std::env::var_os("DXTUTOR_WRITE_UI_FIXTURE").is_some() {
+            std::fs::create_dir_all(std::path::Path::new(&path).parent().unwrap()).unwrap();
+            std::fs::write(&path, &json).unwrap();
+        }
+        let have = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            have == json,
+            "{path} is not the backend's DTO of the Rust course: run DXTUTOR_WRITE_UI_FIXTURE=1 cargo test -p \
+             dxtutor-ide --lib the_ui_learn_fixture"
+        );
+    }
+
     /// ADR-0008: a solução só sai da IDE quando o relatório do contentor diz que os testes passaram.
     #[test]
     fn a_container_report_reveals_the_solution_only_when_the_tests_passed() {
         use tutor_core::grade::{Correctness, GradeError, GradeReport, Outcome};
-        let course = tutor_core::builtin_courses()
-            .into_iter()
-            .find(|c| c.id == "python-basics")
-            .expect("the python course");
+        // The course of the repository, read from disk in the test (no course is embedded in the app).
+        let raw = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../courses/python/courses/python.toml"
+        ))
+        .expect("the python course");
+        let course = tutor_core::Course::parse(&raw, tutor_core::CourseFormat::Toml).unwrap();
         let step = course
             .units
             .iter()
@@ -1594,18 +1578,29 @@ mod tests {
 
         let step = course.step("msf-p1-cart").unwrap();
         let phase = step.as_phase("python", tutor_core::Level::Basico).unwrap();
-        let outcome = |passed: bool| Assessment {
-            correctness: tutor_eval::Correctness {
+        let outcome = |passed: bool| {
+            use tutor_core::grade::{Correctness, GradeError, GradeReport, Outcome};
+            let mut r = GradeReport::failure(
+                "msf-p1-cart",
+                GradeError::new(tutor_core::grade::codes::EVAL, "x"),
+                "g",
+            );
+            r.error = None;
+            r.outcome = if passed {
+                Outcome::Passed
+            } else {
+                Outcome::Failed
+            };
+            r.correctness = Some(Correctness {
                 passed,
                 summary: String::new(),
                 raw: String::new(),
-            },
-            complexity: None,
-            expected: None,
+            });
+            r
         };
-        let failed = serde_json::to_string(&assessment_dto(&outcome(false), &phase)).unwrap();
+        let failed = serde_json::to_string(&report_dto(&outcome(false), &phase)).unwrap();
         assert!(failed.contains("\"gabarito\":null") && !failed.contains("sum(quantity"));
-        let passed = serde_json::to_string(&assessment_dto(&outcome(true), &phase)).unwrap();
+        let passed = serde_json::to_string(&report_dto(&outcome(true), &phase)).unwrap();
         assert!(
             passed.contains("sum(quantity * price") && passed.contains("shop/prices.py"),
             "{passed}"

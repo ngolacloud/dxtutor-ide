@@ -231,7 +231,8 @@ describe("as outras gramáticas num excerto real", () => {
 });
 
 describe("o realce incremental", () => {
-  const PY = readFileSync(resolve(__dirname, "../../scripts/sync-ui-courses.py"), "utf8").split("\n");
+  /** Um ficheiro Python real do repositório, do tamanho do que se usava antes (o `sync-ui-courses.py`, que saiu). */
+  const PY = readFileSync(resolve(__dirname, "../../scripts/build-odoo-course.py"), "utf8").split("\n").slice(0, 70);
   const full = (lines: readonly string[]) => highlightLines(loadGrammar(raw("python.tmLanguage.json")), [...lines]);
   /** Um realçador com a gramática do Python e um `defer` à mão (os pedaços correm quando se pede). */
   function setup(o: { budget?: number; chunk?: number; maxDocs?: number } = {}) {

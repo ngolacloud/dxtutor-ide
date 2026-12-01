@@ -1,17 +1,17 @@
 // The interactive lessons of the Learning Track: the course's texts in the IDE's language, the reader's blocks, the programs
-// that run through `learn_run`, and the aids of a challenge. The lessons of the real Rust course are the content.
+// that run through `learn_run`, and the aids of a challenge. The content is the backend's DTO of two units of the real Rust
+// course (`tests/fixtures/learn/rust-course.json`); what every unit of a course must have is checked on the Rust side.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bootApp } from "./harness";
-import rust from "../src/content/courses/rust.json";
-import go from "../src/content/courses/go.json";
-import { fromEmbedded } from "../src/features/learn/domain/course-adapter";
-import { cleanError, codeText, forbidden, localizeBlock, localizeCourse, pick, readingMinutes, sections, type Block, type BlockIn } from "../src/features/learn/domain/lesson";
+import { fromCourseDto } from "../src/features/learn/domain/course-adapter";
+import { plugin, rustCourse, serve } from "./learn-backend";
+import { cleanError, codeText, localizeBlock, localizeCourse, pick, readingMinutes, sections, type Block, type BlockIn } from "../src/features/learn/domain/lesson";
 import { makeLessons } from "../src/features/learn/application/lesson-session";
 import { lessonHtml, memoryHtml, type LessonView } from "../src/features/learn/ui/lesson-view";
 import { LESSON_MESSAGES } from "../src/features/learn/ui/lesson-messages";
 import type { Course, Step } from "../src/features/learn/domain/types";
 
-const COURSE: Course = fromEmbedded(rust as never, "rust");
+const COURSE: Course = fromCourseDto(rustCourse());
 /** The units of the course that have a lesson. */
 const PILOT = localizeCourse(COURSE, "en").units.filter((u) => u.steps.some((s) => s.blocks?.length)).map((u) => u.id);
 const units = (lang: "en" | "ptAO") => localizeCourse(COURSE, lang).units.filter((u) => PILOT.includes(u.id));
@@ -25,10 +25,10 @@ describe("the texts in the IDE's language", () => {
     expect(pick({ en: "a", pt: "b" }, "en")).toBe("a");
   });
 
-  it("the unit, the step, every block, the hints and the solution's reason change language; the code does not", () => {
+  it("the unit, the step, every block and the hints change language; the code does not", () => {
     const en = units("en");
     const pt = units("ptAO");
-    expect(PILOT).toEqual(expect.arrayContaining(["u1-hello", "u5-functions", "u6-ownership", "u9-error-handling"]));
+    expect(PILOT).toEqual(["u1-hello", "u6-ownership"]);
     expect(en.map((u) => u.id)).toEqual(PILOT);
     en.forEach((u, i) => {
       expect(pt[i].title).not.toBe(u.title);
@@ -38,9 +38,8 @@ describe("the texts in the IDE's language", () => {
         expect(p.title).not.toBe(s.title);
         if (s.kind === "challenge") {
           expect(p.instructions).not.toBe(s.instructions);
-          expect(p.gabarito!.justification).not.toBe(s.gabarito!.justification);
           expect(p.hintTexts!.length).toBe(s.hintTexts!.length);
-          expect([p.starter, p.gabarito!.solution]).toEqual([s.starter, s.gabarito!.solution]);
+          expect(p.starter).toBe(s.starter);
         } else s.blocks!.forEach((b, j) => "code" in b && expect((p.blocks![j] as { code: string }).code).toBe(b.code));
       });
     });
@@ -60,53 +59,9 @@ describe("the texts in the IDE's language", () => {
     expect([u.title, u.intro]).toEqual([en.title, en.intro]);
   });
 
-  it("every unit of the Rust course opens with a lesson", () => {
-    expect(PILOT).toEqual(COURSE.units.map((u) => u.id));
-  });
-
-  it("the Go units u1–u14 and udb1–udb6 open with a lesson, in both languages, and the rest keep their concepts", () => {
-    const course = fromEmbedded(go as never, "go");
-    const en = localizeCourse(course, "en");
-    const pt = localizeCourse(course, "ptAO");
-    const withLesson = en.units.filter((u) => u.steps[0].blocks?.length).map((u) => u.id);
-    expect(withLesson).toEqual(["u1-hello", "u2-variables", "u3-control-flow", "u4-loops", "u5-functions",
-      "u6-structs", "u7-interfaces", "u8-slices-maps", "u9-errors", "u10-concurrency",
-      "udb1-connect-query", "udb2-transactions", "udb3-wal-pool", "udb4-n-plus-one", "udb5-pagination", "udb6-indexes",
-      "u11-goroutines-waitgroup", "u12-channels", "u13-select-timeouts", "u14-shared-state"]);
-    expect(pt.title).not.toBe(en.title);
-    for (const id of withLesson) {
-      const [u, p] = [en.units.find((x) => x.id === id)!, pt.units.find((x) => x.id === id)!];
-      expect(p.title, id).not.toBe(u.title);
-      expect(u.steps.filter((s) => s.kind === "challenge"), id).toHaveLength(3);
-      expect(u.steps.some((s) => s.kind === "drill"), id).toBe(false);
-    }
-  });
 });
 
 describe("the lesson's shape", () => {
-  it("what a challenge forbids counts in the code, not in a comment", () => {
-    expect(forbidden("let a = b.clone();", [".clone()"])).toBe(".clone()");
-    expect(forbidden("let a = b; // no .clone()", [".clone()"])).toBeNull();
-    expect(forbidden('let u = "http://x"; a.clone()', [".clone()"])).toBe(".clone()");
-    /* the same cases as tutor_core::lesson */
-    for (const fine of [
-      "let b = a; /* a.clone() /* nested */ .clone() */",
-      'println!("no .clone() here");',
-      'let t = r#"a "quoted" .clone()"#;',
-      "let q = '\"'; // .clone()",
-      "let e = '\\''; let u = '\\u{22}'; // .clone()",
-    ])
-      expect(forbidden(fine, [".clone()"]), fine).toBeNull();
-    for (const used of [
-      "let q = '\"'; let b = a.clone(); let r = '\"';",
-      "fn f<'a>(x: &'a str) -> String { x.clone() }",
-      'let t = r#"x"#; a.clone()',
-      'let t = br"x"; a.clone()',
-      "/* note */ a.clone()",
-    ])
-      expect(forbidden(used, [".clone()"]), used).toBe(".clone()");
-  });
-
   it("has an index of its sections and a reading time", () => {
     const s = lesson("u6-ownership", "ptAO");
     expect(sections(s.blocks!).map((x) => x.title)).toContain("Porque é que o nome antigo deixa de servir");
@@ -283,36 +238,22 @@ describe("makeLessons (the use case)", () => {
 let w: any;
 let LM: any;
 let calls: Array<[string, any]>;
-const dtoStep = (s: any) => ({ ...s, lineComments: s.line_comments ?? [], placeholderPolicy: "shown", body: s.body ?? "", prompt: "", target: "", explanation: "", instructions: s.instructions ?? "", entry: s.entry ?? "", starter: s.starter ?? "", gabarito: undefined, tests: undefined });
-const DTO = () => {
-  const c = rust as any;
-  return { id: "rust-beginner", language: "rust", category: "language", subject: "", title: c.title, level: "", summary: c.summary, overview: "", units: c.units.filter((u: any) => PILOT.includes(u.id)).map((u: any) => ({ ...u, concepts: "", steps: u.steps.map(dtoStep) })) };
-};
-const PLUGIN = [{ entry: { id: "rust", name: "Rust", version: "2.1.0", source: "x" }, manifest: { language: { id: "rust", name: "Rust", icon: "", extension: "rs", indent: "4" } }, error: null }];
 let answer: (cmd: string, a: any) => unknown;
 
 describe("the lesson in the Learning Track", () => {
   beforeEach(async () => {
     w = await bootApp();
-    calls = [];
     answer = (cmd) => (cmd === "learn_run" ? { ok: true, stdout: "1500 1500\n", stderr: "" } : undefined);
-    w.__TAURI__ = { core: { invoke: async (cmd: string, args: any) => {
-      calls.push([cmd, args]);
-      if (cmd === "plugin_list") return PLUGIN;
-      if (cmd === "list_courses") return [{ id: "rust-beginner", language: "rust", category: "language", subject: "", title: "Rust", level: "", summary: "s" }];
-      if (cmd === "get_course") return DTO();
-      const r = answer(cmd, args);
-      if (r === undefined) throw new Error("unexpected " + cmd);
-      if (r instanceof Error) throw r;
-      return r;
-    } } };
+    const b = serve(w, [rustCourse()], [plugin("rust", "Rust", "2.1.0")]);
+    calls = b.calls;
+    b.answer = (cmd, a) => answer(cmd, a);
     LM = await import("../src/features/learn");
     LM.course();
     Object.assign(LM.LTS, { lang: null, levels: [], cur: null, done: {} });
     LM.ltOnboard(1);
     await vi.waitFor(() => expect(calls.some(([c]) => c === "get_course")).toBe(true));
     LM.LTS.lang = "rust";
-    LM.LTS.levels = ["intermediate"];
+    LM.LTS.levels = ["basic", "intermediate"];
     await vi.waitFor(() => expect(LM.course().units.length).toBe(PILOT.length));
     document.getElementById("onb")!.classList.remove("show");
   });
@@ -337,6 +278,9 @@ describe("the lesson in the Learning Track", () => {
 
   it("runs the learner's version of a program and redraws only its block", async () => {
     LM.ltOpen("c6-ownership");
+    // the course's preparation is asked once, and its answer redraws the step: what the learner does comes after
+    await vi.waitFor(() => expect(calls.some(([c]) => c === "course_prepare_status")).toBe(true));
+    await new Promise((r) => setTimeout(r, 0));
     const other = at("#lb-move").firstElementChild;
     const ta = at("#lb-copy-run textarea") as HTMLTextAreaElement;
     ta.value = "fn main() {}";
