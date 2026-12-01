@@ -25,9 +25,10 @@
 //! `Cargo.toml`) e dá a cada passo o seu [`BuildEnv`]. Assim o avaliador, o `dxt plugin test` e
 //! a app vêem exactamente o mesmo.
 //!
-//! `prepare = true` diz que a avaliação NUNCA vai à rede: as dependências descarregam-se numa
-//! acção explícita («preparar o curso», aprovada pelo humano) para uma cache do curso, e daí em
-//! diante cada compilação corre offline contra essa cache (`tutor_eval::course_cache`).
+//! `prepare = true` diz que a avaliação NUNCA vai à rede: as dependências instalam-se uma vez, numa acção explícita
+//! («preparar o curso», aprovada pelo humano). Desde o ADR-0008 é o build da imagem do devcontainer do curso que as traz
+//! (o avaliador tira-as do curso: [`crate::Course::dependencies_in_image`]); as imagens de prática dos cursos de
+//! contentores e de cluster ficam declaradas, para a IDE as puxar e confirmar pelo digest.
 //!
 //! **O que é uma linha de dependência depende da linguagem que avalia** ([`CacheKind`]):
 //!
@@ -630,7 +631,7 @@ mod tests {
 
     #[test]
     fn dependencies_in_the_image_drop_the_prepared_cache() {
-        let all = crate::builtin_courses();
+        let all = crate::course::repo_courses();
         for (id, fits) in [
             ("seiva-basics", true),
             ("django-basics", true),
@@ -987,7 +988,7 @@ justification = ""
 
     #[test]
     fn a_course_without_build_is_unchanged() {
-        let c = crate::load_course("python-basics").unwrap();
+        let c = crate::course::repo_course("python-basics").unwrap();
         assert_eq!(c.build, CourseBuild::default());
         for s in c.units.iter().flat_map(|u| &u.steps) {
             assert_eq!(s.build, BuildEnv::default());

@@ -22,9 +22,7 @@ pub use build::{
     CourseCache, ImageRef, NormalizedImage, PipRequirement,
 };
 pub use content::{builtin_projects, find_phase, load_project};
-pub use course::{
-    builtin_courses, load_course, Course, CourseCategory, CourseFormat, Step, StepKind, Unit,
-};
+pub use course::{Course, CourseCategory, CourseFormat, Step, StepKind, Unit};
 // `curriculum::Unit` keeps its own name (course::Unit already occupies `Unit`).
 pub use curriculum::{Competency, Curriculum, EvidenceKind, Program};
 pub use glossary::{builtin_glossaries, load_glossary, Glossary, GlossaryEntry};

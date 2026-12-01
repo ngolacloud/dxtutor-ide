@@ -24,6 +24,42 @@
   body.lay-side-right #rsz-side{left:auto;right:calc(var(--side-w) + var(--act-w,48px) - 2px)}
   body.lay-side-right #rsz-agent{right:auto;left:calc(var(--agent-w) - 2px)}
 
+  /* ── o alinhamento do painel inferior (como o «Panel Alignment» do VS Code) ──
+     No centro (o normal) nada muda: o painel é a última linha da grelha da `.edit`. Nos outros, a `.edit` passa a
+     `display:contents` — nenhum nó sai do sítio — e os filhos dela entram na grelha da `.mid`, que ganha as mesmas
+     quatro linhas (separadores, migalhas, editor, painel). O painel atravessa as colunas do alinhamento e a barra
+     lateral que ele cobre acaba por cima dele. Colunas: barra lateral à esquerda = actividade 1, lateral 2,
+     editor 3, Co-Dev 4; à direita = Co-Dev 1, editor 2, lateral 3, actividade 4. Em Zen o alinhamento não
+     conta (`:not(.lay-zen)`): a `.edit` fica com a caixa dela e o Zen põe-na na única faixa da `.mid`. */
+  body:not(.lay-zen).lay-panel-justify .mid,body:not(.lay-zen).lay-panel-left .mid,body:not(.lay-zen).lay-panel-right .mid{grid-template-rows:36px 24px 1fr var(--panel-h)}
+  body:not(.lay-zen).lay-panel-justify .edit,body:not(.lay-zen).lay-panel-left .edit,body:not(.lay-zen).lay-panel-right .edit{display:contents}
+  body:not(.lay-zen).lay-panel-justify .edit>*,body:not(.lay-zen).lay-panel-left .edit>*,body:not(.lay-zen).lay-panel-right .edit>*{min-width:0;min-height:0}
+  body:not(.lay-zen).lay-panel-justify .ebody,body:not(.lay-zen).lay-panel-left .ebody,body:not(.lay-zen).lay-panel-right .ebody{background:var(--bg-editor)}
+  body:not(.lay-zen).lay-panel-justify .tabs,body:not(.lay-zen).lay-panel-left .tabs,body:not(.lay-zen).lay-panel-right .tabs{grid-row:1;grid-column:3}
+  body:not(.lay-zen).lay-panel-justify .breadcrumbs,body:not(.lay-zen).lay-panel-left .breadcrumbs,body:not(.lay-zen).lay-panel-right .breadcrumbs{grid-row:2;grid-column:3}
+  body:not(.lay-zen).lay-panel-justify .ebody,body:not(.lay-zen).lay-panel-left .ebody,body:not(.lay-zen).lay-panel-right .ebody{grid-row:3;grid-column:3}
+  body:not(.lay-zen).lay-panel-justify .activity,body:not(.lay-zen).lay-panel-left .activity,body:not(.lay-zen).lay-panel-right .activity{grid-column:1;grid-row:1/-1}
+  body:not(.lay-zen).lay-panel-justify .side,body:not(.lay-zen).lay-panel-left .side,body:not(.lay-zen).lay-panel-right .side{grid-column:2;grid-row:1/-1}
+  body:not(.lay-zen).lay-panel-justify .agent,body:not(.lay-zen).lay-panel-left .agent,body:not(.lay-zen).lay-panel-right .agent{grid-column:4;grid-row:1/-1}
+  body:not(.lay-zen).lay-panel-justify .panel{grid-row:4;grid-column:2/5}
+  body:not(.lay-zen).lay-panel-left .panel{grid-row:4;grid-column:2/4}
+  body:not(.lay-zen).lay-panel-right .panel{grid-row:4;grid-column:3/5}
+  body:not(.lay-zen).lay-panel-justify .side,body:not(.lay-zen).lay-panel-left .side,body:not(.lay-zen).lay-panel-justify .agent,body:not(.lay-zen).lay-panel-right .agent{grid-row:1/4}
+  body:not(.lay-zen).lay-panel-justify #rsz-side,body:not(.lay-zen).lay-panel-left #rsz-side,body:not(.lay-zen).lay-panel-justify #rsz-agent,body:not(.lay-zen).lay-panel-right #rsz-agent{bottom:var(--panel-h)}
+  /* com a barra lateral à direita, as colunas trocam (e «esquerda» passa a cobrir o Co-Dev) */
+  body:not(.lay-zen).lay-side-right.lay-panel-justify .tabs,body:not(.lay-zen).lay-side-right.lay-panel-left .tabs,body:not(.lay-zen).lay-side-right.lay-panel-right .tabs,
+  body:not(.lay-zen).lay-side-right.lay-panel-justify .breadcrumbs,body:not(.lay-zen).lay-side-right.lay-panel-left .breadcrumbs,body:not(.lay-zen).lay-side-right.lay-panel-right .breadcrumbs,
+  body:not(.lay-zen).lay-side-right.lay-panel-justify .ebody,body:not(.lay-zen).lay-side-right.lay-panel-left .ebody,body:not(.lay-zen).lay-side-right.lay-panel-right .ebody{grid-column:2}
+  body:not(.lay-zen).lay-side-right.lay-panel-justify .agent,body:not(.lay-zen).lay-side-right.lay-panel-left .agent,body:not(.lay-zen).lay-side-right.lay-panel-right .agent{grid-column:1;grid-row:1/-1}
+  body:not(.lay-zen).lay-side-right.lay-panel-justify .side,body:not(.lay-zen).lay-side-right.lay-panel-left .side,body:not(.lay-zen).lay-side-right.lay-panel-right .side{grid-column:3;grid-row:1/-1}
+  body:not(.lay-zen).lay-side-right.lay-panel-justify .activity,body:not(.lay-zen).lay-side-right.lay-panel-left .activity,body:not(.lay-zen).lay-side-right.lay-panel-right .activity{grid-column:4}
+  body:not(.lay-zen).lay-side-right.lay-panel-justify .panel{grid-column:1/4}
+  body:not(.lay-zen).lay-side-right.lay-panel-left .panel{grid-column:1/3}
+  body:not(.lay-zen).lay-side-right.lay-panel-right .panel{grid-column:2/4}
+  body:not(.lay-zen).lay-side-right.lay-panel-justify .agent,body:not(.lay-zen).lay-side-right.lay-panel-left .agent,body:not(.lay-zen).lay-side-right.lay-panel-justify .side,body:not(.lay-zen).lay-side-right.lay-panel-right .side{grid-row:1/4}
+  body:not(.lay-zen).lay-side-right.lay-panel-justify #rsz-agent,body:not(.lay-zen).lay-side-right.lay-panel-left #rsz-agent,body:not(.lay-zen).lay-side-right.lay-panel-justify #rsz-side,body:not(.lay-zen).lay-side-right.lay-panel-right #rsz-side{bottom:var(--panel-h)}
+  body:not(.lay-zen).lay-side-right.lay-panel-left #rsz-side,body:not(.lay-zen).lay-side-right.lay-panel-right #rsz-agent{bottom:0}
+
   /* ── a caixa de comandos ao centro ── */
   body.lay-quick-center .pal-box{top:min(22vh,200px)}
 

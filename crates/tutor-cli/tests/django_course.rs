@@ -1,5 +1,5 @@
-//! The official Django course with the real `dxt`: it validates strictly, and grading on the host never downloads.
-//! Every step is proven in the course's own container in CI (`course-images.yml`).
+//! The official Django course with the real `dxt`: it validates strictly. Every step is proven in the course's own
+//! container in CI (`course-images.yml`).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -8,10 +8,9 @@ fn course() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../courses/django")
 }
 
-fn dxt(args: &[&str], cache: &Path) -> (bool, String) {
+fn dxt(args: &[&str]) -> (bool, String) {
     let out = Command::new(env!("CARGO_BIN_EXE_dxt"))
         .args(args)
-        .env("DXTUTOR_COURSE_CACHE", cache)
         .output()
         .expect("run dxt");
     let text = format!(
@@ -23,23 +22,11 @@ fn dxt(args: &[&str], cache: &Path) -> (bool, String) {
 }
 
 #[test]
-fn the_django_course_validates_strictly_and_refuses_to_grade_unprepared() {
-    let cache = tempfile::tempdir().unwrap();
+fn the_django_course_validates_strictly() {
     let dir = course();
-    let (ok, out) = dxt(
-        &["plugin", "validate", dir.to_str().unwrap(), "--strict"],
-        cache.path(),
-    );
+    let (ok, out) = dxt(&["plugin", "validate", dir.to_str().unwrap(), "--strict"]);
     assert!(ok, "{out}");
     assert!(out.contains("9 units, 36 steps, 0 warning(s)"), "{out}");
-    // Grading never downloads: an unprepared course says what to do, and nothing runs.
-    let (ok, out) = dxt(
-        &["plugin", "test", dir.to_str().unwrap(), "--host"],
-        cache.path(),
-    );
-    assert!(!ok);
-    assert!(out.contains("has not been prepared"), "{out}");
-    assert!(out.contains("dxt plugin prepare"), "{out}");
 }
 
 /// The image of a course brings what `[build] dependencies` names: the same lines in both places.

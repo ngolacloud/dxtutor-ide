@@ -37,10 +37,7 @@ fn with_support(table: &str, file: Option<(&str, &str)>) -> tempfile::TempDir {
 }
 
 fn errors_of(dir: &Path) -> String {
-    let builtin = tutor_core::builtin_courses();
-    validate_dir(dir, HOST, &Taken::builtin(&builtin))
-        .errors
-        .join("\n")
+    validate_dir(dir, HOST, &Taken::default()).errors.join("\n")
 }
 
 #[test]
@@ -72,8 +69,7 @@ fn valid_support_files_are_loaded_by_validation_and_by_the_installed_store() {
         "\"lib/helpers.py\" = \"support/helpers.py\"",
         Some(("support/helpers.py", "def helper():\n    return 1\n")),
     );
-    let builtin = tutor_core::builtin_courses();
-    let r = validate_dir(d.path(), HOST, &Taken::builtin(&builtin));
+    let r = validate_dir(d.path(), HOST, &Taken::default());
     assert!(r.errors.is_empty(), "{:?}", r.errors);
     assert_eq!(
         r.courses[0]
@@ -85,7 +81,7 @@ fn valid_support_files_are_loaded_by_validation_and_by_the_installed_store() {
     let store_dir = tempfile::tempdir().unwrap();
     let store = Store::at(store_dir.path());
     store
-        .install(&Source::LocalDir(d.path().to_path_buf()), HOST, &builtin)
+        .install(&Source::LocalDir(d.path().to_path_buf()), HOST)
         .expect("install");
     let courses = store.courses();
     assert_eq!(courses.len(), 1);
@@ -94,21 +90,17 @@ fn valid_support_files_are_loaded_by_validation_and_by_the_installed_store() {
 
 #[test]
 fn the_official_dxjs_plugin_validates_strictly_and_installs_with_its_support_files() {
-    let builtin = tutor_core::builtin_courses();
-    let r = validate_dir(&dxjs(), HOST, &Taken::builtin(&builtin));
+    let r = validate_dir(&dxjs(), HOST, &Taken::default());
     assert!(r.errors.is_empty(), "{:?}", r.errors);
     assert!(r.warnings.is_empty(), "{:?}", r.warnings);
     let c = &r.courses[0];
     assert_eq!((c.id.as_str(), c.subject.as_str()), ("dxjs-basics", "dxjs"));
-    let embedded = tutor_core::load_course("dxjs-basics").unwrap();
-    assert_eq!(
-        c.support_files, embedded.support_files,
-        "the plugin on disk and the built-in course carry the same support files"
-    );
+    // O bundle é o cdn/dxjs.js do dxjs 1.3.0 (o sha256 está em courses/dxjs/support/README.md).
+    assert_eq!(c.support_files["node_modules/.dxjs/dxjs.js"].len(), 68_888);
     let store_dir = tempfile::tempdir().unwrap();
     let store = Store::at(store_dir.path());
     store
-        .install(&Source::LocalDir(dxjs()), HOST, &builtin)
+        .install(&Source::LocalDir(dxjs()), HOST)
         .expect("install");
     let installed = store.courses();
     assert_eq!(installed[0].1.support_files.len(), 15);
