@@ -270,8 +270,8 @@ solution may not use what the challenge forbids. Programs run where the course i
 `dxtutor-grade` 0.9.0 or later; an older image says that the course must be updated and prepared again).
 
 A good lesson starts from a problem the reader knows, shows the error before the rule, uses one running example (the Rust
-lessons follow a shop in Luanda) and ends in a table. `courses/rust` (`u1-hello` to `u20-parallelism`, and the database
-units `udb1` to `udb6`) is the model. A lesson whose programs need a crate declares it in the concept step's `dependencies`,
+lessons follow a shop in Luanda) and ends in a table. `courses/rust` (every unit, `u1-hello` to `u26-recursion-dp`
+and the database units `udb1` to `udb6`) is the model. A lesson whose programs need a crate declares it in the concept step's `dependencies`,
 as a challenge does (the database lessons use `rusqlite` and `r2d2`).
 
 ### Project steps: several files

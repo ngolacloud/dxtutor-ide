@@ -52,10 +52,15 @@ describe("the texts in the IDE's language", () => {
     expect(pt.overview).toContain("## O que é o Rust");
   });
 
-  it("a unit without a lesson is the same in both languages", () => {
-    const u = localizeCourse(COURSE, "ptAO").units.find((x) => x.id === "u26-recursion-dp")!;
-    expect(u.title).toBe(COURSE.units.find((x) => x.id === "u26-recursion-dp")!.title);
-    expect(u.steps[0].blocks).toBeUndefined();
+  it("a unit without Portuguese is the same in both languages", () => {
+    /* every unit of the Rust course has its Portuguese now: this one is made without it */
+    const en = { ...COURSE.units[0], pt: undefined, steps: [] };
+    const u = localizeCourse({ ...COURSE, units: [en] }, "ptAO").units[0];
+    expect([u.title, u.intro]).toEqual([en.title, en.intro]);
+  });
+
+  it("every unit of the Rust course opens with a lesson", () => {
+    expect(PILOT).toEqual(COURSE.units.map((u) => u.id));
   });
 });
 

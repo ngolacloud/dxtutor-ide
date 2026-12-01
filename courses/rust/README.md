@@ -1,14 +1,14 @@
 # Rust: From Zero to Confident
 
 The official Rust course for the [dxtutor IDE](https://github.com/ngolacloud/dxtutor-ide)
-Learning Track. It has 32 units and 159 steps, from your first `println!` to ownership,
+Learning Track. It has 33 units and 132 steps, from your first `println!` to ownership,
 traits and generics, lifetimes, threads and channels, SQLite with `rusqlite`, and classic
 data structures and algorithms.
 
-Every unit opens with a **concepts** reading text, then alternates:
-- **concept**: a short focused explanation;
-- **drill**: retype a complete program line by line, with a comment for every line;
-- **challenge**: implement a function, judged by hidden tests (`cargo test`).
+Every unit opens with an interactive **lesson**, in English and Angolan Portuguese (the course follows the
+IDE's language): programs you change and run, others that fail on purpose so that you learn to read the
+compiler, and memory drawn step by step. Then three **challenges** — write, fix and complete — are judged
+by hidden tests (`cargo test`).
 
 | Level | Units |
 |---|---|
