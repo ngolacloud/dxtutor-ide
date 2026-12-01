@@ -365,4 +365,6 @@ export const dbgOrigin = (expression: string): Promise<void> => engine.originOf(
 export const dbgChanges = (expression: string): Promise<void> => engine.changesOf(expression);
 export const dbgTravel = (index: number): Promise<void> => engine.travelTo(index);
 export const dbgReplayState = (): { replay: NonNullable<Session["replay"]>; stop: Session["stop"] } | null => (SESSION && SESSION.replay ? { replay: SESSION.replay, stop: SESSION.stop } : null);
+/* há sessão de depuração a correr? o F11 dos atalhos globais é o «step into» dela; sem sessão é o ecrã inteiro */
+export const dbgActive = (): boolean => !!SESSION;
 export { dbgRunToCursor };

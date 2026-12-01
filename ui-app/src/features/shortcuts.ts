@@ -16,7 +16,7 @@ import { closeMenus } from "./menus";
 import { openSettings, toggleChat } from "./codev";
 import { nextProblem } from "./diagnostics";
 import { vizFromEditor } from "./visualizer";
-import { startDebug, dbgStop, dbgStep, dbgStepInto, toggleBp, dbgStepOut, dbgRunToCursor, dbgStepBack, dbgReverseContinue, dbgRestart } from "./debug";
+import { startDebug, dbgStop, dbgStep, dbgStepInto, toggleBp, dbgStepOut, dbgRunToCursor, dbgStepBack, dbgReverseContinue, dbgRestart, dbgActive } from "./debug";
 import { explainCmd, reviewCmd } from "./codereview";
 import { services } from "../app/services";
 import { dxRun } from "./stack";
@@ -53,6 +53,8 @@ document.addEventListener("keydown", (e) => {
     CHORD = 0; chordLabel("");
     if (k === "e") return go(() => explainCmd()); if (k === "r") return go(reviewCmd); if (k === "u") return go(G.hoodCmd);
     if (k === "d") return go(() => startDebug()); if (k === "v") return go(() => vizFromEditor());
+    /* Ctrl+K Z: o modo Zen (features/layout) */
+    if (k === "z") return go(() => services.layout?.toggleZen());
   }
   /* anular e refazer nos campos de texto da app (o editor de ficheiros tem o seu histórico): o WebKitGTK da app no Linux
      não liga Ctrl+Z/Ctrl+Shift+Z/Ctrl+Y ao anular dos campos — deixa-o à aplicação */
@@ -64,7 +66,9 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "F5" && c && e.shiftKey) return go(() => { void dbgRestart(); }); if (e.key === "F11" && e.shiftKey) return go(() => { void dbgStepOut(); });
   if (e.key === "F10" && c) return go(() => { void dbgRunToCursor(); }); if (e.key === "F10" && e.shiftKey) return go(() => { void dbgStepBack(); }); if (e.key === "F9" && e.shiftKey) return go(() => { void dbgReverseContinue(); });
   if (e.key === "F5" && c) return go(dxRun); if (e.key === "F5" && e.shiftKey) return go(dbgStop);
-  if (e.key === "F5") return go(() => startDebug()); if (e.key === "F10") return go(dbgStep); if (e.key === "F11") return go(dbgStepInto);
+  if (e.key === "F5") return go(() => startDebug()); if (e.key === "F10") return go(dbgStep);
+  /* F11: a depurar é o «step into»; sem sessão é o ecrã inteiro, como no VS Code (features/layout) */
+  if (e.key === "F11") return go(() => { if (dbgActive() || !services.layout?.fullscreenAvailable()) dbgStepInto(); else services.layout.toggleFullscreen(); });
   if (e.key === "F9") { const t = G.tabOf(G.cur), ta = $("#ed-ta") as HTMLTextAreaElement | null; if (t && t.path && ta) go(() => toggleBp(t.path as string, ta.value.slice(0, ta.selectionStart).split("\n").length)); return; }
   if (c && e.shiftKey && k === "d") return go(() => G.goPane("debug")); if (c && e.shiftKey && k === "x") return go(() => G.goPane("ext")); if (c && e.shiftKey && k === "t") return go(() => G.goPane("tasks"));
   /* Format Document do dxtutor, sempre (era só com o «Prettier» instalado — ADR-0006, R6b). No editor de um ficheiro, com o
