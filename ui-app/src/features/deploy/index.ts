@@ -49,6 +49,6 @@ export function openDeploy(env?: string): void {
 }
 
 if (isDesktop()) {
-  services.deploy = { open: (env) => deploy.open(env), recent: () => deploy.recent() };
+  services.deploy = { open: (env) => deploy.open(env), recent: () => deploy.recent(), subscribe: (f) => deploy.subscribe(f) };
   document.addEventListener("dx:workspace", () => { void deploy.loadRecent(); });
 }

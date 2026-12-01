@@ -86,7 +86,7 @@ describe("no desktop (porta do cluster, falsa)", () => {
   it("r23 F4c2: promover e voltar a fazer deploy abrem o deploy guiado; nada é aplicado daqui, nenhum segredo passa pela UI", async () => {
     const services = (await import("../src/app/services")).services as Record<string, unknown>;
     const open = vi.fn();
-    services.deploy = { open, recent: () => [] };
+    services.deploy = { open, recent: () => [], subscribe: () => () => undefined };
     try {
       deployLocal();
       INF.ENVX.ctx.staging = "kind-staging";

@@ -50,8 +50,6 @@ export function openOps(): void {
   B.openTab("ops", t("tab"));
 }
 
-services.ops = { open: openOps };
-
 /* no desktop, o pane Infra ganha a entrada para o Ops */
 const prevInfra = RP.infra;
 if (prevInfra) {
@@ -138,6 +136,14 @@ export function openPlatform(tab: PfTab = "home"): void {
   B.openTab("platform", tp("tab"));
   platform.setTab(tab);
 }
+
+services.ops = {
+  open: openOps,
+  runbook: (path) => { ops.selectRunbook(path); openOps(); },
+  iac: (dir) => { ops.selectDir(dir); openOps(); },
+  platform: (tab) => openPlatform(tab),
+  incident: (id) => { openPlatform("incidents"); void platform.openIncident(id); },
+};
 
 registerActions({
   "pf:tab": { click: (c) => platform.setTab(c.on as PfTab) },
