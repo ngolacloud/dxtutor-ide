@@ -6,6 +6,7 @@
    paragem do plano. Sem DOM, sem window. */
 
 import { absCwd, chooseConfig, excerptLines, isTrusted, ordered, parsePlan, taskLabel, trust, type RunConfig, type RunPlan } from "../domain/plan";
+import { auditedCommand, runEnv, shq } from "../domain/log";
 import type { Running, RunnerDeps } from "./ports";
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : typeof e === "string" ? e : String(e));
@@ -40,7 +41,7 @@ export function makeRunner(deps: RunnerDeps) {
   }
 
   /** A aprovação (só da 1.ª vez para esta impressão digital) e a linha de auditoria; false = não corre. */
-  async function authorize(root: string, c: RunConfig): Promise<boolean> {
+  async function authorize(root: string, c: RunConfig, dev: boolean): Promise<boolean> {
     const scope = copy("scope", { dir: absCwd(root, c.cwd) });
     const trusted = deps.memory.trusted(root);
     let decision = { approved: true, reason: "", decidedAt: Date.now() };
@@ -53,7 +54,7 @@ export function makeRunner(deps: RunnerDeps) {
       });
     }
     try {
-      await deps.audit.record(root, { action: "run.start", command: c.command, scope, approved: decision.approved, reason: decision.reason || undefined, outcome: decision.approved ? "sent" : undefined, decidedAt: decision.decidedAt });
+      await deps.audit.record(root, { action: "run.start", command: auditedCommand(c.command, dev), scope, approved: decision.approved, reason: decision.reason || undefined, outcome: decision.approved ? "sent" : undefined, decidedAt: decision.decidedAt });
     } catch (e: unknown) {
       notifier.toast(copy("auditFailed", { error: message(e) }));
       return false;
@@ -74,9 +75,11 @@ export function makeRunner(deps: RunnerDeps) {
       // O mesmo a correr: mostra-o (outro por cima era um segundo servidor na mesma porta). Um destacado corre outra
       // vez (`up` é idempotente e reconstrói o que mudou); outro qualquer pára primeiro.
       if (current.label !== label) await stop();
-      else if (!c.detached && terminal.focusTask(label)) { notifier.toast(copy("alreadyRunning", { label: c.label })); return; }
+      else if (!c.detached && terminal.focusTask(label)) { deps.reveal(); notifier.toast(copy("alreadyRunning", { label: c.label })); return; }
     }
-    if (!(await authorize(root, c))) return;
+    const dev = deps.memory.dev(root);
+    if (!(await authorize(root, c, dev))) return;
+    if (current) { stopLogs(current); current = null; }
     await deps.workspace.flush();
     if (c.needsDevcontainer) {
       notifier.toast(copy("devcontainerUp"));
@@ -89,11 +92,31 @@ export function makeRunner(deps: RunnerDeps) {
       }
     }
     terminal.log(copy("starting", { label: c.label, command: c.command }));
-    const run: Running = { root, config: c, label, exit: null, since: Date.now() };
+    const run: Running = { root, config: c, label, exit: null, since: Date.now(), dev, procs: [] };
+    const cwd = absCwd(root, c.cwd);
     current = run;
     emit();
+    deps.log.begin({ label: c.label, cwd, dev, prefixed: c.kind === "compose" || c.kind === "delonix" });
     // Não espera pelo fim (um servidor corre até alguém o parar): o fim chega quando chegar.
-    void terminal.runTask(c.command, { label, cwd: absCwd(root, c.cwd), env: c.env }).then((code) => finished(run, code));
+    void terminal.runTask(c.command, { label, cwd, env: runEnv(c.env, dev), onData: (d) => { if (current === run) deps.log.chunk(d); } })
+      .then((code) => finished(run, code));
+    deps.reveal();
+  }
+
+  /** Um destacado de pé: segue os registos de cada serviço (`logs -f`), cada linha com o serviço. */
+  function followLogs(run: Running): void {
+    const cwd = absCwd(run.root, run.config.cwd);
+    for (const src of run.config.logs) {
+      void deps.procs.stream(`cd ${shq(cwd)} && ${src.command}`, {
+        line: (text, err) => { if (current === run) deps.log.line(text, { service: src.service, err }); },
+        onId: (id) => { if (current === run) run.procs.push(id); else void deps.procs.kill(id); },
+      }).then((code) => {
+        if (current === run) deps.log.line(copy("logsEnded", { service: src.service, code }), { service: src.service, err: code !== 0 });
+      }).catch((e: unknown) => { if (current === run) deps.log.line(message(e), { service: src.service, err: true }); });
+    }
+  }
+  function stopLogs(run: Running): void {
+    for (const id of run.procs.splice(0)) void deps.procs.kill(id);
   }
 
   function finished(run: Running, code: number): void {
@@ -102,11 +125,14 @@ export function makeRunner(deps: RunnerDeps) {
     // Destacado (`compose up -d`, `stack apply`): o comando volta quando os serviços estão de pé, e ficam de pé.
     if (c.detached && code === 0) {
       notifier.toast(copy("up", { label: c.label }));
+      deps.log.status("up", 0);
+      followLogs(run);
       return;
     }
     run.exit = code;
     current = null;
     emit();
+    deps.log.status("exited", code);
     if (code !== 0 && code !== 130) notifier.toast(copy("exited", { label: c.label, code }));
   }
 
@@ -115,11 +141,15 @@ export function makeRunner(deps: RunnerDeps) {
     if (!run) return false;
     current = null;
     emit();
+    stopLogs(run);
     await terminal.stopTask(run.label);
+    deps.log.status("stopped");
     const s = run.config.stop;
     if (s) {
       terminal.log(copy("stopping", { command: s }));
-      const code = await terminal.runTask(s, { label: `${run.label} · stop`, cwd: absCwd(run.root, run.config.cwd), env: run.config.env });
+      deps.log.line(copy("stopping", { command: s }));
+      const code = await terminal.runTask(s, { label: `${run.label} · stop`, cwd: absCwd(run.root, run.config.cwd), env: runEnv(run.config.env, run.dev), onData: (d) => deps.log.chunk(d) });
+      deps.log.status("stopped", code);
       if (code !== 0) notifier.toast(copy("stopFailed", { command: s, code }));
     }
     return true;
@@ -163,6 +193,27 @@ export function makeRunner(deps: RunnerDeps) {
       await start(root, c);
     }),
     stop,
+    /** o modo dev/debug desta pasta (as variáveis do `DEV_ENV`); o que corre volta a arrancar com ele */
+    dev: (): boolean => { const r = deps.workspace.root(); return !!r && deps.memory.dev(r); },
+    toggleDev: (): Promise<void> => guarded(async (root) => {
+      const on = !deps.memory.dev(root);
+      deps.memory.setDev(root, on);
+      deps.log.setDev(on);
+      notifier.toast(copy(on ? "devOn" : "devOff"));
+      const run = current;
+      if (run && run.root === root) { await stop(); await start(root, run.config); }
+    }),
+    /** corre outra vez o que correu por último nesta pasta (o «↻» do Run log) */
+    rerun: (): Promise<void> => guarded(async (root) => {
+      const plan = await load(root);
+      const id = current?.config.id ?? deps.memory.choice(root);
+      const c = plan?.configs.find((x) => x.id === id);
+      if (!c) { if (plan) notifier.toast(copy("nothing")); return; }
+      if (current) await stop();
+      await start(root, c);
+    }),
+    /** mostra o terminal da corrida (é interactivo) */
+    focusTerminal: (): boolean => (current ? terminal.focusTask(current.label) : false),
     /** a pasta mudou: o que corria era da outra (o terminal continua; o RUN esquece-o) */
     folderChanged(): void {
       if (current && current.root !== deps.workspace.root()) { current = null; emit(); }

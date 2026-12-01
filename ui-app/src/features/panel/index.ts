@@ -396,7 +396,7 @@ function boot(): void {
       runTask: (line, o) => {
         L.setPanelTab("terminal");
         view.showShared(false);
-        return terminals.runTask(line, { label: o?.label, cwd: o?.cwd ?? null, env: o?.env ?? null, vault: o?.vault ?? null });
+        return terminals.runTask(line, { label: o?.label, cwd: o?.cwd ?? null, env: o?.env ?? null, vault: o?.vault ?? null, onData: o?.onData ?? null });
       },
       log: (ch, text, err) => output.append(ch, text, err ? "error" : "info"),
       stopTask: async (label, graceMs = 8000) => {

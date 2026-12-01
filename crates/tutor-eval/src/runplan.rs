@@ -675,6 +675,11 @@ fn compose_configs(dir: &Path, project: &str, host: &dyn Host) -> Vec<RunConfig>
                 .collect();
             c.services = services.clone();
             c.ports = ports.clone();
+            if e != "delonix" {
+                // In a terminal, Compose redraws its progress (cursor up, erase line): every frame would be a line
+                // of the Run log. Plain progress reads the same in the terminal and line by line.
+                c.env.insert("COMPOSE_PROGRESS".into(), "plain".into());
+            }
             c.missing = missing(
                 host,
                 e,
@@ -1161,6 +1166,8 @@ mod tests {
         let p = plan(d.path(), &[], &only_podman);
         assert_eq!(ids(&p), ["compose:podman:docker-compose.yml"]);
         assert_eq!(p.configs[0].ports, [8081, 9000]);
+        // plain progress: the Run log reads the output line by line
+        assert_eq!(p.configs[0].env["COMPOSE_PROGRESS"], "plain");
         // no engine at all: the first, saying what is missing
         let p = plan(d.path(), &[], &|_: &str| false);
         assert_eq!(ids(&p), ["compose:docker:docker-compose.yml"]);

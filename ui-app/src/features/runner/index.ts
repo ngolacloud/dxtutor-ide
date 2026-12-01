@@ -10,11 +10,54 @@ import { services } from "../../app/services";
 import { runProject, stopRunOrDebug } from "../../app/run-keys";
 import { toast } from "../../core";
 import { makeRunner } from "./application/runner";
+import { makeRunLog } from "./application/run-log";
+import { mountRunLog } from "./ui/log-view";
+import { registerActions } from "../../app/actions";
+import { isDesktop } from "../../platform/tauri/core";
+import type { Level } from "./domain/log";
 import { RUN_MESSAGES } from "./ui/messages";
 import { tauriAudit, tauriDevcontainer, tauriPlan } from "./infrastructure/tauri";
-import { memoryPort, paletteCommand, palettePicker, terminalPort, workspacePort } from "./infrastructure/legacy-bridge";
+import { memoryPort, openLogLink, paletteCommand, palettePicker, procPort, setPanelTab, terminalPort, workspacePort } from "./infrastructure/legacy-bridge";
 
 const t = translator(RUN_MESSAGES);
+export const runLog = makeRunLog();
+
+/* ───── o separador «Run log» do painel (R3): nasce no primeiro RUN (só no desktop; os goldens não o vêem) ───── */
+let view: ReturnType<typeof mountRunLog> | null = null;
+function ensureTab(): boolean {
+  if (view) return true;
+  const tools = document.querySelector(".panel-tabs .panel-tools"), body = document.querySelector(".panel-body");
+  if (!tools || !body) return false;
+  const b = document.createElement("button");
+  b.className = "ptab";
+  b.dataset.pt = "runlog";
+  b.innerHTML = `${t("tab")} <span class="pb rl-badge" id="pb-runlog"></span>`;
+  b.addEventListener("click", () => setPanelTab("runlog"));
+  tools.insertAdjacentElement("beforebegin", b);
+  const pc = document.createElement("div");
+  pc.className = "pcontent";
+  pc.id = "pc-runlog";
+  body.appendChild(pc);
+  view = mountRunLog(pc, t);
+  return true;
+}
+let raf = 0;
+function schedule(): void {
+  if (raf || !view) return;
+  const run = (): void => {
+    raf = 0;
+    const s = runLog.state();
+    view?.draw(s);
+    const badge = document.getElementById("pb-runlog");
+    if (badge) {
+      const live = s.status === "starting" || s.status === "running" || s.status === "up", errs = s.buffer.counts.error;
+      badge.textContent = errs ? String(errs) : live ? "●" : "";
+      badge.className = `pb rl-badge${errs ? " bad" : live ? " live" : ""}`;
+    }
+  };
+  raf = typeof requestAnimationFrame === "function" ? requestAnimationFrame(run) : (setTimeout(run, 16) as unknown as number);
+}
+runLog.subscribe(schedule);
 
 export const runner = makeRunner({
   plan: tauriPlan(),
@@ -27,6 +70,22 @@ export const runner = makeRunner({
   memory: memoryPort,
   notifier: { toast },
   copy: (k, p) => t(k as keyof typeof RUN_MESSAGES.en, p),
+  log: runLog,
+  procs: procPort,
+  reveal: () => { if (ensureTab()) { schedule(); setPanelTab("runlog"); } },
+});
+
+registerActions({
+  "runlog:level": { click: (c) => runLog.toggleLevel(c.on as Level) },
+  "runlog:levels-all": { click: () => runLog.resetFilter() },
+  "runlog:service": { click: (c) => runLog.toggleService(c.on) },
+  "runlog:query": { input: (c) => runLog.setQuery(c.value) },
+  "runlog:dev": { click: () => { void runner.toggleDev(); } },
+  "runlog:terminal": { click: () => { runner.focusTerminal(); } },
+  "runlog:clear": { click: () => runLog.clear() },
+  "runlog:stop": { click: () => { void runner.stop(); } },
+  "runlog:rerun": { click: () => { void runner.rerun(); } },
+  "runlog:open": { click: (c) => { const [p, l] = c.on.split("|"); openLogLink(p, l ? +l : undefined, runLog.state().cwd); } },
 });
 
 services.runner = {
@@ -40,4 +99,7 @@ services.runner = {
 paletteCommand(t("cmdRun"), "Ctrl+R", runProject);
 paletteCommand(t("cmdSelect"), "", () => { void runner.select(); });
 paletteCommand(t("cmdStop"), "Shift+F5", stopRunOrDebug);
+paletteCommand(t("cmdDev"), "", () => { void runner.toggleDev(); });
+if (isDesktop()) paletteCommand(`View: ${t("tab")}`, "", () => { if (ensureTab()) { schedule(); setPanelTab("runlog"); } });
+document.addEventListener("dx:workspace", () => { const r = workspacePort.root(); runLog.setDev(!!r && memoryPort.dev(r)); });
 document.addEventListener("dx:workspace", () => runner.folderChanged());

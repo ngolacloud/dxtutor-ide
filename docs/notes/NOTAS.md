@@ -20,7 +20,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Deploy guiado — staging e produção](#deploy-guiado-staging-e-producao) — 3 acções
 - [Learning Track](#learning-track) — 9 acções
 - [Novo projecto: um projecto completo a partir dos templates do Delonix](#novo-projecto-um-projecto-completo-a-partir-dos-templates-do-delonix) — 1 acção
-- [RUN: correr o projecto como ele diz que corre](#run-correr-o-projecto-como-ele-diz-que-corre) — 2 acções
+- [RUN: correr o projecto como ele diz que corre](#run-correr-o-projecto-como-ele-diz-que-corre) — 4 acções
 
 ---
 
@@ -2440,6 +2440,8 @@ Ctrl+R (ou Ctrl+F5) lê a pasta — devcontainer, docker-compose/compose, Deloni
 | Acção | Onde |
 |---|---|
 | [Correr o projecto](#correr-o-projecto) | Ctrl+R ou Ctrl+F5 · F5, quando não há nada para depurar · barra do editor › RUN · menu Run › ▶ RUN the whole stack · paleta › Run: Run Project |
+| [Ver o registo da corrida («Run log»)](#ver-o-registo-da-corrida-run-log) | painel inferior › separador Run log (nasce no primeiro RUN) · paleta › View: Run log |
+| [Registos de debug (modo dev/debug)](#registos-de-debug-modo-devdebug) | Run log › 🐞 Debug logs · paleta › Run: Toggle Debug Logs |
 | [Parar o que está a correr](#parar-o-que-esta-a-correr) | Shift+F5 · paleta › Run: Stop |
 
 ### Correr o projecto
@@ -2475,6 +2477,59 @@ Corre o projecto pela configuração escolhida para esta pasta. Da primeira vez 
 
 <sub>Cobre: `tabs:dxRun`, `cmd:Project: RUN the whole stack`, `runner:run`, `runner:select`</sub>
 
+### Ver o registo da corrida («Run log»)
+
+**Onde:** painel inferior › separador Run log (nasce no primeiro RUN) · paleta › View: Run log
+
+Mostra ao vivo a saída do que o RUN pôs a correr: a do terminal da tarefa e, num Compose destacado, os registos de cada serviço (`logs -f`), cada linha com o serviço e a cor do nível que ela própria diz. Filtra por nível, por serviço e por texto; um `ficheiro:linha` abre o ficheiro nessa linha.
+
+**Como usar**
+
+1. Carrega em Ctrl+R: o separador Run log abre-se com a saída a chegar.
+2. Carrega em «Errors» (ou «Warnings») para ver só esses; as contagens dizem quantos há.
+3. Num Compose, carrega no nome de um serviço para ver só os registos dele.
+4. Clica num `src/main.rs:4:5` para abrir o ficheiro nessa linha.
+5. «Terminal» mostra o terminal da tarefa, que é interactivo (Ctrl+C, responder a uma pergunta).
+
+**Fluxo (por dentro)**
+
+1. O terminal de tarefa entrega a saída, pedaço a pedaço, ao registo (`runTask` com `onData`); as sequências de controlo do terminal saem e uma barra de progresso que se reescreve fica só com o último estado.
+2. Num Compose ou Delonix destacado, quando o `up` acaba bem, o RUN corre os `logs -f` de cada serviço que o plano dá (`run_plan`), sem terminal (`streamCmd`), e pára-os no Stop.
+3. O nível lê-se da linha: JSON (`level`, os números do pino), logfmt (`level=`), `[INFO]`, `ERROR:` do Python, o pânico do Rust, um traceback, `error[E…]:` do compilador; uma linha de continuação (a pilha) herda o nível da anterior do mesmo serviço.
+4. O registo guarda as últimas 10 000 linhas; o separador mostra as últimas 2 000 que passam nos filtros, acrescentando só as novas.
+
+**Dicas**
+
+- O número no separador é o de erros desta corrida.
+
+**Limites**
+
+- Uma linha sem nível conta como «Info».
+- Os registos por serviço só existem num Compose; numa aplicação do Delonix o RUN ainda não sabe o nome dos pods.
+
+<sub>Cobre: `runlog:level`, `runlog:levels-all`, `runlog:service`, `runlog:query`, `runlog:open`, `runlog:terminal`, `runlog:clear`, `runlog:rerun`</sub>
+
+### Registos de debug (modo dev/debug)
+
+**Onde:** Run log › 🐞 Debug logs · paleta › Run: Toggle Debug Logs
+
+Liga ou desliga, para esta pasta, as variáveis que as ferramentas mais comuns lêem para falar mais: RUST_LOG=debug, RUST_BACKTRACE=1, NODE_ENV=development, LOG_LEVEL=debug, DEBUG=* e PYTHONUNBUFFERED=1. O que está a correr volta a arrancar com elas.
+
+**Como usar**
+
+1. No Run log, carrega em «🐞 Debug logs».
+2. Carrega outra vez para voltar ao normal.
+
+**Fluxo (por dentro)**
+
+1. As variáveis juntam-se às do plano (ganham elas) e a linha do registo de auditoria mostra-as antes do comando.
+
+**Limites**
+
+- Num Compose, só chegam aos contentores se o ficheiro as passar (`RUST_LOG: ${RUST_LOG}` no `environment`).
+
+<sub>Cobre: `runlog:dev`</sub>
+
 ### Parar o que está a correr
 
 **Onde:** Shift+F5 · paleta › Run: Stop
@@ -2489,7 +2544,7 @@ Pára a depuração, se houver uma; senão pára o que o RUN pôs a correr: Ctrl
 
 1. O comando de paragem também corre num terminal de tarefa, com o rótulo «RUN · … · stop».
 
-<sub>Cobre: `cmd:Debug: Stop`, `runner:stop`</sub>
+<sub>Cobre: `cmd:Debug: Stop`, `runner:stop`, `runlog:stop`</sub>
 
 ---
 

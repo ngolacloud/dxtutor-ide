@@ -6,6 +6,7 @@ import { makeRunner } from "../src/features/runner/application/runner";
 import type { RunnerDeps } from "../src/features/runner/application/ports";
 import { translator } from "../src/app/i18n";
 import { RUN_MESSAGES } from "../src/features/runner/ui/messages";
+import { makeRunLog } from "../src/features/runner/application/run-log";
 
 const cfg = (id: string, extra: Record<string, unknown> = {}) => ({
   id, kind: "make", label: `make ${id}`, detail: null, cwd: ".", command: `make ${id}`, stop: null, detached: false, engine: null,
@@ -51,10 +52,14 @@ test("paths, labels, excerpts and trust", () => {
   expect(trust(["x", "fp-dev"], c)).toEqual(["fp-dev", "x"]);
 });
 
-interface Task { line: string; label: string; cwd: string; env: Record<string, string>; finish: (code: number) => void }
+interface Task { line: string; label: string; cwd: string; env: Record<string, string>; onData?: (d: string) => void; finish: (code: number) => void }
+interface Proc { line: string; id: string; emit: (text: string, err?: boolean) => void; finish: (code: number) => void }
 function rig(plan: unknown, o: { approve?: boolean; auditFails?: boolean; upOk?: boolean; pick?: string | null } = {}) {
   const tasks: Task[] = [], toasts: string[] = [], logs: string[] = [], audits: unknown[] = [], approvals: unknown[] = [], picks: string[][] = [], stopped: string[] = [], focused: string[] = [];
-  const mem = { choice: null as string | null, trusted: [] as string[] };
+  const mem = { choice: null as string | null, trusted: [] as string[], dev: false };
+  const procs: Proc[] = [], killed: string[] = [];
+  let reveals = 0;
+  const log = makeRunLog();
   let ups = 0;
   const t = translator(RUN_MESSAGES);
   const deps: RunnerDeps = {
@@ -73,11 +78,18 @@ function rig(plan: unknown, o: { approve?: boolean; auditFails?: boolean; upOk?:
     memory: {
       choice: () => mem.choice, setChoice: (_r, id) => { mem.choice = id; },
       trusted: () => mem.trusted, setTrusted: (_r, f) => { mem.trusted = f; },
+      dev: () => mem.dev, setDev: (_r, on) => { mem.dev = on; },
     },
+    log,
+    procs: {
+      stream: (line, o) => new Promise<number>((finish) => { const id = `p${procs.length + 1}`; o.onId?.(id); procs.push({ line, id, emit: o.line, finish }); }),
+      kill: async (id) => { killed.push(id); procs.find((x) => x.id === id)?.finish(143); return true; },
+    },
+    reveal: () => { reveals++; },
     notifier: { toast: (m) => toasts.push(m) },
     copy: (k, p) => t(k as keyof typeof RUN_MESSAGES.en, p),
   };
-  return { runner: makeRunner(deps), tasks, toasts, logs, audits, approvals, picks, stopped, focused, mem, ups: () => ups };
+  return { runner: makeRunner(deps), tasks, toasts, logs, audits, approvals, picks, stopped, focused, mem, ups: () => ups, log, procs, killed, reveals: () => reveals };
 }
 const tick = () => new Promise((r) => setTimeout(r, 0));
 

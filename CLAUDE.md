@@ -825,6 +825,17 @@ R4 integração.
   fica «de pé» até ao Stop. Parar = `DXR.term.stopTask(rótulo)` (Ctrl+C no PTY, 8 s, depois mata) + o `stop` do plano
   num terminal `… · stop`. Testes: `tests/runner.test.ts`, `cargo test -p tutor-eval runplan forwarded`,
   `cargo test -p dxtutor-ide devcontainer`.
+- **R3 — o «Run log»** (`domain/log.ts`, `application/run-log.ts`, `ui/log-view.ts`, `styles.css`): o separador do
+  painel nasce no primeiro RUN (só desktop: nenhum golden muda). Entra a saída do terminal da tarefa (`runTask` com
+  `onData`: o PTY entrega os pedaços ao xterm E ao registo) e, num destacado de pé, os `logs -f` de cada serviço do
+  plano (`DXR.streamCmd`, `cd '<pasta>' && …`, mortos no Stop). Linhas limpas (CSI/OSC fora; o `\r` de uma barra de
+  progresso fica com o último estado), o prefixo `serviço | ` só na saída de um Compose/Delonix, o nível pela linha
+  (JSON/pino, logfmt, `[INFO]`, `ERROR:`, pânico, traceback, `error[E…]`), continuações herdam-no. 10 000 linhas no
+  registo, 2 000 no documento; a vista ACRESCENTA nós e só redesenha tudo quando a corrida ou os filtros mudam; o
+  campo do filtro nunca é redesenhado. Modo debug por pasta (`run-dev:<raiz>`): `DEV_ENV` por cima das variáveis do
+  plano, reinicia o que corre e vai na linha da auditoria. O Compose corre em primeiro plano (`up --build`): os serviços
+  chegam prefixados na saída da tarefa; o plano dá-lhe `COMPOSE_PROGRESS=plain` (no terminal, o progresso redesenha o
+  ecrã e cada quadro seria uma linha). Testes: `tests/runner.log.test.ts`, `cargo test -p tutor-eval runplan`.
 
 ## CSS por feature (`ui-app/src/app/styles.ts`, ADR-0004 U6a)
 
