@@ -69,3 +69,27 @@ pub async fn read_folder_sources(
     .await
     .map_err(|e| format!("read_folder_sources task failed: {e}"))
 }
+
+/// RUN (R1): every way to run the workspace `root` — devcontainer, Compose (Docker/Podman/Delonix), the
+/// Delonix manifest, Makefile targets, `package.json` scripts, the language runner and the entries of
+/// `.dxtutor/run.json` — each with its exact command (`tutor_eval::runplan`). Read-only: nothing runs.
+/// The tools are looked up on the login shell's PATH (the one the task terminal gets).
+#[tauri::command]
+pub async fn run_plan(root: String) -> Result<tutor_eval::runplan::RunPlan, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = Path::new(&root);
+        let projects: Vec<String> = tutor_agent::workspace::detect(root)
+            .projects
+            .into_iter()
+            .map(|p| p.path)
+            .collect();
+        let path = crate::shellenv::get()
+            .get("PATH")
+            .cloned()
+            .unwrap_or_default();
+        let has = |tool: &str| std::env::split_paths(&path).any(|d| d.join(tool).is_file());
+        tutor_eval::runplan::plan(root, &projects, &has)
+    })
+    .await
+    .map_err(|e| format!("run_plan task failed: {e}"))
+}
