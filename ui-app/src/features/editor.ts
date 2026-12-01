@@ -89,6 +89,12 @@ function patchRows(box:HTMLElement,next:string[]):void{
   let b=0;while(b<max-a&&prev[prev.length-1-b]===next[next.length-1-b])b++;
   const gone=prev.length-b-a,mid=next.slice(a,next.length-b);
   if(!gone&&!mid.length)return;
+  /* o mesmo número de linhas no meio (o scroll de um ficheiro grande, uma linha editada): troca-se só cada uma que mudou */
+  if(gone===mid.length){const kids=box.children;let changed=0;for(let i=0;i<gone;i++)if(prev[a+i]!==mid[i])changed++;
+    if(changed<=next.length/2){for(let i=0;i<gone;i++){const was=prev[a+i],now=mid[i];if(was===now)continue;
+      /* a mesma etiqueta (só o conteúdo muda: uma linha que entra ou sai da vista, uma tecla): o elemento fica */
+      const t=now.indexOf('>')+1;if(t>0&&was.startsWith(now.slice(0,t))&&now.endsWith('</div>')&&was.endsWith('</div>')){const inner=now.slice(t,-6);kids[a+i].innerHTML=inner;}
+      else kids[a+i].outerHTML=now;}return;}}
   if(gone+mid.length>next.length/2){box.innerHTML=next.join('');return;}
   const kids=box.children;for(let i=a+gone-1;i>=a;i--)kids[i].remove();
   if(mid.length){const ref=kids[a];if(ref)ref.insertAdjacentHTML('beforebegin',mid.join(''));else box.insertAdjacentHTML('beforeend',mid.join(''));}}
@@ -99,6 +105,48 @@ function clearMarks(gut:Element,hl:Element):void{
 /** o realce de sempre é por linha e puro: guarda-se o de cada linha (o mesmo texto não se volta a analisar) */
 const HL=new Map<string,string>();
 function hlCached(l:string,ext:string):string{const k=ext+'\0'+l;let h=HL.get(k);if(h===undefined){if(HL.size>=40000)HL.clear();h=hlLine(l,ext);HL.set(k,h);}return h;}
+/* P4b (2026-12-01): num ficheiro grande só as linhas à vista (e uma margem) levam o realce. Abrir um ficheiro de 3366
+   linhas custava 0,2–0,3 s só no realce (as mesmas linhas vazias: 35–45 ms). As outras continuam lá — vazias, com as
+   mesmas classes e a mesma altura —, por isso cada linha é ainda o filho de índice n e o scroll não muda. A linha mais
+   larga desenha-se sempre (a largura da `.ed-wrap` é a da linha mais larga: a textarea tem de continuar a cobrir o
+   texto). Sem layout (jsdom, separador escondido) desenha-se tudo. O scroll só ACRESCENTA: as linhas que entram ganham o
+   conteúdo (sem refazer as outras nem tirar as marcas); as que saem ficam desenhadas até à pintura seguinte. Uma pintura
+   completa no scroll custava ~100 ms num salto. */
+const LINE_PX=22,BUF=80,SCROLL_BUF=30,SMALL=400;
+/** por realce: que linhas têm conteúdo e como se faz o de uma linha (o texto e o realce da última pintura) */
+const DRAWN=new WeakMap<Element,{path:string;lines:string[];drawn:Uint8Array;gRow:(i:number)=>string;hRow:(i:number)=>string}>();
+/** as linhas [from,to) a desenhar com conteúdo, para um ficheiro de `n` linhas */
+function drawRange(hl:HTMLElement,n:number,buf=BUF):{from:number;to:number}{
+  const sc=$('#ebody') as HTMLElement|null;
+  if(n<=SMALL||!sc||!sc.clientHeight||!hl.isConnected)return{from:0,to:n};
+  /* onde o realce começa dentro do que faz scroll (a soma dos offsetTop até ao #ebody) */
+  let off=0;for(let el:HTMLElement|null=hl;el&&el!==sc;el=el.offsetParent as HTMLElement|null)off+=el.offsetTop;
+  const top=sc.scrollTop-off;
+  return{from:Math.max(0,Math.floor(top/LINE_PX)-buf),to:Math.min(n,Math.ceil((top+sc.clientHeight)/LINE_PX)+buf)};}
+/** a linha que ocupa mais colunas (os tabs contam até ao múltiplo de 8 seguinte, como o `tab-size` do realce) */
+function widestLine(lines:string[]):number{let best=0,w=-1;
+  for(let i=0;i<lines.length;i++){const l=lines[i];let c=l.length;if(l.includes('\t')){c=0;for(const ch of l)c=ch==='\t'?c+8-(c%8):c+1;}if(c>w){w=c;best=i;}}return best;}
+/** as linhas que já tinham conteúdo continuam a tê-lo na pintura seguinte do mesmo ficheiro (esvaziá-las a cada tecla
+ *  custava tanto como desenhá-las); com linhas a mais ou a menos, as que vêm depois da mudança seguem-na */
+function keptRows(prev:{path:string;lines:string[];drawn:Uint8Array}|undefined,p:string,lines:string[]):Uint8Array{
+  const drawn=new Uint8Array(lines.length);if(!prev||prev.path!==p)return drawn;
+  const old=prev.lines,max=Math.min(old.length,lines.length);let a=0;while(a<max&&old[a]===lines[a])a++;
+  const delta=lines.length-old.length;for(let i=0;i<lines.length;i++){const j=i<a?i:i-delta;if(j>=0&&j<old.length&&prev.drawn[j])drawn[i]=1;}
+  return drawn;}
+/* o scroll do editor: quando uma linha à vista ainda está vazia, as da janela nova que faltam ganham o conteúdo */
+document.addEventListener('scroll',e=>{const sc=e.target as HTMLElement|null;if(!sc||sc.id!=='ebody')return;const hl=$('#ed-hl') as HTMLElement|null,gut=$('#ed-gut') as HTMLElement|null,ta=$('#ed-ta') as HTMLTextAreaElement|null;
+  const p=ta?.dataset.path,d=hl&&DRAWN.get(hl);if(!hl||!gut||!p||!d||!FS[p]||p!==lastPainted||d.drawn.length!==hl.children.length)return;
+  const seen=drawRange(hl,d.drawn.length,0);let miss=false;for(let i=seen.from;i<seen.to;i++)if(!d.drawn[i]){miss=true;break;}
+  /* uma margem mais curta do que a da pintura: um salto para longe desenha ~70 linhas, não ~180 */
+  const{from,to}=drawRange(hl,d.drawn.length,SCROLL_BUF);
+  if(!miss)return;const gr=ROWS.get(gut),hr=ROWS.get(hl);if(!gr||!hr||gut.children.length!==gr.length)return;
+  const add:number[]=[];for(let i=from;i<to;i++)if(!d.drawn[i]){d.drawn[i]=1;add.push(i);}
+  /* um só parse para as linhas que entram (não um por linha); o conteúdo vai antes das
+     marcas que a linha já tenha (o Error Lens, os valores inline), que ficam onde estavam */
+  const fill=(box:HTMLElement,rows:string[],row:(i:number)=>string)=>{const tpl=document.createElement('template');
+    tpl.innerHTML=add.map(i=>(rows[i]=row(i))).join('');const made=tpl.content.children,kids=box.children;
+    for(let k=0;k<add.length;k++){const src=made[k];if(src?.firstChild)kids[add[k]].prepend(...src.childNodes);}};
+  fill(gut,gr,d.gRow);fill(hl,hr,d.hRow);},{capture:true,passive:true});
 /** o último ficheiro pintado: quando a gramática do dxtutor (ou o resto de um ficheiro grande) fica pronta, é ele que se repinta */
 let lastPainted:string|null=null;
 const repaintLater=(p:string)=>()=>{if(lastPainted===p&&FS[p]&&$('#ed-hl'))paintEdFull(p);};
@@ -107,14 +155,19 @@ function paintEd(p:string){lastPainted=p;const f=FS[p],v=VIEWS.get(p)??null,line
   const dg:Record<number,string>={};lines.forEach((_,i)=>{const r=v?v.lines[i]?.real:i+1;if(r&&dgReal[r])dg[i+1]=dgReal[r];});
   const num=(i:number)=>{if(!v)return String(i+1);const m=v.lines[i];return m&&m.kind==='new'?'+':m&&m.real?String(m.real):'';};
   const hk=(i:number)=>{const m=v&&v.lines[i];return m&&m.kind!=='ctx'?` hk-${m.kind}${m.writing?' hk-writing':''}`:'';};
-  const gut=$('#ed-gut')!,hl=$('#ed-hl')!;clearMarks(gut,hl);
-  patchRows(gut,lines.map((_,i)=>{const c=((dg[i+1]?`g-${dg[i+1]}`:'')+hk(i)).trim();return `<div${c?` class="${c}"`:''}>${num(i)}</div>`;}));
+  /* o que se vê lê-se antes de qualquer escrita no DOM (senão força um layout a meio) */
+  const gut=$('#ed-gut')!,hl=$('#ed-hl')!,{from,to}=drawRange(hl,lines.length),wide=to-from<lines.length?widestLine(lines):-1;
+  const drawn=keptRows(DRAWN.get(hl),p,lines);drawn.fill(1,from,to);if(wide>=0)drawn[wide]=1;
+  clearMarks(gut,hl);
+  const gRow=(i:number)=>{const c=((dg[i+1]?`g-${dg[i+1]}`:'')+hk(i)).trim();return `<div${c?` class="${c}"`:''}>${drawn[i]?num(i):''}</div>`;};
+  patchRows(gut,lines.map((_,i)=>gRow(i)));
   /* Fase 4: se uma extensão VS Code instalada traz a gramática TextMate da linguagem, o
      realce é do documento inteiro (com estado entre linhas); senão, a gramática que o dxtutor traz
      para a linguagem (LSP P5: incremental; uma linha ainda por fazer fica com o realce de sempre);
      senão, o realce de sempre. */
   const tm:Array<string|undefined>|null=(window.vsxHighlight?window.vsxHighlight(ext,lines,p):null)??fallbackHighlighter.highlight(p,lines,repaintLater(p));
-  patchRows(hl,lines.map((l,i)=>`<div class="l${dg[i+1]?' d-'+dg[i+1]:''}${hk(i)}">${(tm?.[i]??hlCached(l,ext))||' '}</div>`));
+  const hRow=(i:number)=>`<div class="l${dg[i+1]?' d-'+dg[i+1]:''}${hk(i)}">${drawn[i]?(tm?.[i]??hlCached(lines[i],ext))||' ':''}</div>`;
+  patchRows(hl,lines.map((_,i)=>hRow(i)));DRAWN.set(hl,{path:p,lines,drawn,gRow,hRow});
   const mm=$('#minimap')!;mm.classList.remove('hidden');$('#ebody')!.classList.add('with-mm');
   const mmHtml='<div class="mm-view"></div>'+lines.slice(0,120).map((l,i)=>`<div class="mm-line${dg[i+1]==='e'?' err':''}" style="width:${l.trim()?Math.max(6,Math.min(52,l.length*.9)):0}px"></div>`).join('');
   if(MM.get(mm)!==mmHtml){mm.innerHTML=mmHtml;MM.set(mm,mmHtml);}

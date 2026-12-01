@@ -2015,7 +2015,16 @@ O IDE tem de ser leve e nunca travar a máquina. Regras medidas (amostragem da t
   49–82 ms por tecla. Uma marca nova posta numa linha depois da pintura entra no `clearMarks`. O mesmo no Commit Graph
   (um clique muda só a linha e o painel). Mede-se na app real com um passo temporário do auto-teste sob Xvfb (o
   `perf` dá os limites que ficam); prova-se com um teste que a vista parcial é igual a uma pintura de raiz
-  (`tests/editor.patch.test.ts`). Abrir um ficheiro grande ainda pinta todas as linhas (0,3–0,6 s).
+  (`tests/editor.patch.test.ts`).
+- **Só as linhas à vista levam o realce (P4b, 2026-12-01).** Num ficheiro com mais de 400 linhas o `paintEd` desenha
+  com conteúdo só as linhas à vista e 80 de cada lado (`drawRange`, pelo `scrollTop` do `#ebody`) e a mais larga (a
+  largura da `.ed-wrap` é a dela); as outras existem, vazias, com as mesmas classes — cada linha continua a ser o filho
+  de índice `n`, por isso quem marca linhas (breakpoints, depurador, Error Lens, blame, comentários) não mudou. O
+  scroll só ACRESCENTA: as linhas que entram (30 de margem) ganham o conteúdo num só parse, antes das marcas que já lá
+  estejam; a pintura seguinte do mesmo ficheiro mantém as que já tinham conteúdo (`keptRows`; esvaziá-las a cada tecla
+  custava tanto como desenhá-las). Sem layout (jsdom, separador escondido) desenha tudo. Medido na app (debug, sob
+  carga, A/B intercalado, medianas): abrir o `editor.ts` (3366 linhas) 1022→585, 1558→740 e 630→516 ms em três
+  sessões; teclar igual; um salto para uma zona ainda por desenhar custa 60–110 ms uma vez (era ~15 ms).
 - Medidas e método em `docs/v2/NOTAS-desempenho.md`.
 
 ## Regras ao mexer aqui
