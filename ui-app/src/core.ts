@@ -118,7 +118,7 @@ declare global {
     /* feature `syntax` (migrada de app.ts): realce de uma linha. O editor (paintEd),
        o diff, o `cat` do terminal e o outline — em app.ts e em v5.ts/v6.ts —
        resolvem-no por nome livre. */
-    hlLine: (s: string, ext: string) => string;
+    hlLine: (s: string, ext: string, inBlock?: boolean) => string;
     /* feature `ext`, Fase 4 (ADR-0005): contribuições declarativas de extensões VS Code.
        O editor pede o realce TextMate do documento, a expansão de snippets (Tab) e o
        toggle de comentário (Ctrl+/); ausentes no harness, por isso opcionais. */
