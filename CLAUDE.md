@@ -848,6 +848,9 @@ cpp, sql.
   ADR): trabalho novo de cursos vai para o devcontainer, nunca para runners novos nem `include_str!`. Testes:
   `cargo test -p tutor-grade` (o binário com o curso de Python do repositório), `-p tutor-core grade` e
   `cargo test -p tutor-course-env` (um runtime falso: plano, build aprovado, opções do `run`, relatórios);
+  os passos ao vivo do Kubernetes correm no cluster de prática que a IDE mantém com o delonix da máquina
+  (`tutor_course_env::cluster`, estado só dela em `<dados>/dxtutor/practice-cluster`): o avaliador pede cada `kubectl`
+  à IDE (`EngineCall.namespace`) e ela decide-o pelo `livecheck::cluster_call` e volta a verificar o manifesto;
   com um runtime a sério, `DXTUTOR_REAL_COURSE_ENV=<curso com .devcontainer/> cargo test -p tutor-course-env -- --ignored` (usa o
   armazenamento de imagens do utilizador: só a pedido; ≈7 min na primeira vez).
 - **Fonte única dos cursos Rust/Go: `courses/<id>/`** (plugin oficial completo, publicado em

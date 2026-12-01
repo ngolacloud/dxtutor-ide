@@ -236,8 +236,19 @@ O avaliador continua no devcontainer, sem motor e sem rede. Os comandos de conte
   motor, a IDE recusa com o motivo antes de construir. O de Docker corre nos dois.
 - **Publicado** (2026-12-01): o avaliador 0.10.0 (`ghcr.io/ngolacloud/dxtutor-grade:0.10.0@sha256:ed8b691f…`, atestado),
   fixado nos dois `.devcontainer/`; os cursos de Docker e de Podman republicados em 2.0.0.
-- **Por fazer:** o Kubernetes ao vivo no cluster do `delonix cluster create` (decisão do dono, 2026-11-30), depois de
-  as issues do delonix estarem fechadas.
+- **Kubernetes ao vivo** (2026-12-01): o curso de Kubernetes 2.0.0 tem o seu `.devcontainer/` (kubectl v1.36.4
+  conferido pelo SHA-256 da release, para o `kubectl kustomize` das unidades 1–11) e os passos ao vivo (12–18) correm
+  no cluster de prática que a IDE mantém com o delonix da máquina (`tutor_course_env::cluster`). O avaliador
+  (≥ 0.11.0) pede cada `kubectl` à IDE pelo mesmo canal (`EngineCall.namespace`; `tutor_eval::engine_proxy::
+  ProxyCluster`); a IDE decide-o (`livecheck::cluster_call`: só a arrumação dos namespaces que a corrida criou e a
+  gramática dos `[[live]]`), volta a verificar o manifesto de um `apply` com as imagens do curso INSTALADO, e corre-o
+  com o seu kubeconfig e contexto. O estado do cluster é da IDE (`<dados>/dxtutor/practice-cluster`: o
+  `DELONIX_ROOT`, o kubeconfig, a `HOME` do kubectl): o `~/.kube/config` nunca é tocado. «Prepare course» puxa o nó e
+  as imagens dos passos pela tag para esse armazenamento e confere o digest (o delonix 0.2 não carrega uma imagem
+  puxada pelo digest: ngolacloud/delonix#1081); a avaliação nunca puxa. O cluster nasce na primeira avaliação ao vivo
+  (≈4 min), pára ao fim de 20 min sem uso (recomeça com o `cluster start` em ≈10 s, mas a API só responde depois: 1–3 min com a máquina carregada; a IDE espera pelo `/readyz`) e só sai com «Delete cluster». Sem delonix ou kubectl,
+  os passos ao vivo respondem `LIVE_UNAVAILABLE` (saltados no `--check`) e os outros avaliam-se. O curso embutido (sem
+  devcontainer) continua no kind até à F4.
 
 ## Fases
 

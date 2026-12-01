@@ -489,11 +489,14 @@ message = "The overlay pins the image to nginx:1.27.3."   # what the learner rea
 #### Live checks on the practice cluster (`[[live]]`)
 
 A Kubernetes step can also be checked **live** (the official course's units 12–18): the learner's
-manifests are applied to a fresh namespace of the course's **practice cluster** — kind on rootless
-Podman, created by dxtutor in the course cache, never the learner's contexts — and verified with
-read-only queries. The course declares the images its live steps use, each pinned by digest; «Prepare
-course» (`dxt plugin prepare`) downloads them once with the kind release and node image that dxtutor
-pins (a course never chooses those):
+manifests are applied to a fresh namespace of the **practice cluster** — a one-node Kubernetes that
+dxtutor creates on the learner's machine with Delonix (`delonix cluster create`, kind mode), with its
+own Delonix storage and kubeconfig, never the learner's contexts — and verified with read-only
+queries. A course with a `.devcontainer/` grades in its container, which has no cluster: the grader
+sends each `kubectl` to the IDE, which checks the command, the namespace and the manifest again and
+runs it. The course declares the images its live steps use, each pinned by digest; «Prepare course»
+(`dxt plugin prepare`) downloads them once, with the node image that dxtutor pins (a course never
+chooses it), and checks each digest:
 
 ```toml
 [build]
@@ -531,15 +534,14 @@ message = "The Service must have 2 endpoints."
   PersistentVolumeClaim, LimitRange, ResourceQuota, PodDisruptionBudget, NetworkPolicy,
   HorizontalPodAutoscaler), without `metadata.namespace`, host namespaces, `hostPath`, `hostPort`,
   privileged containers or added capabilities, and only the course's prepared images (`:latest` and
-  `imagePullPolicy: Always` are refused: the cluster runs on an internal network and never pulls).
+  `imagePullPolicy: Always` are refused: the cluster never pulls while grading).
 - `[[check]]`s that read a live `save` run after the live entries; the others run first, and if one
   fails the cluster is not touched. A `[[run]]` output (a hidden kustomization that changes the
   learner's Deployment) can be applied by a later `[[live]]`.
-- A step with `[[live]]` needs `[build] prepare = true`. Without Podman (or on cgroup v1, without the
-  delegated controllers, user namespaces or a D-Bus session), the step says what is missing; `dxt
-  plugin test` skips live steps with that reason and still tests the offline ones, then deletes the
-  cluster it created and prints the kind/node/Podman versions, the create and delete times and the
-  node's memory.
+- A step with `[[live]]` needs `[build] prepare = true`. Without Delonix or kubectl on the machine,
+  the step says what is missing; `dxt plugin test` skips live steps with that reason and still tests
+  the offline ones. The cluster stays after the test (it stops after 20 minutes without use);
+  `DXTUTOR_PRACTICE_CLUSTER_DIR` puts its state elsewhere.
 - `dxt plugin validate` checks every `checks.toml` (form, paths, assertions, allowed commands, files
   that exist); `dxt plugin test` prints the version of each tool the course uses.
 

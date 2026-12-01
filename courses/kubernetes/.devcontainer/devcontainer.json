@@ -1,0 +1,6 @@
+{
+  // The course's environment: dxtutor builds this image in "Prepare course" and grades your answers in it.
+  // The live units (12–18) run on a practice Kubernetes cluster that dxtutor keeps on your machine with Delonix.
+  "name": "dxtutor course: Kubernetes",
+  "build": { "dockerfile": "Containerfile" }
+}
