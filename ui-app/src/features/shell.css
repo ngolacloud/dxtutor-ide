@@ -19,7 +19,7 @@
   /* ── controlos da janela (feature `titlebar`; só na app, sem a moldura do sistema) ── */
   .win-ctl{display:flex;align-items:center;margin-left:6px}
   .win-b{width:34px;height:26px;display:grid;place-items:center;color:var(--fg-muted);border-radius:5px}
-  .win-b svg.ico{width:14px;height:14px;stroke-width:1.1}
+  .win-b svg.ico{width:14px;height:14px;stroke-width:1.31}
   .win-b:hover{background:var(--bg-hover);color:var(--fg)}
   .win-close:hover{background:#d93b3b;color:#fff}
   /* as pegas de redimensionar: finas, invisíveis, por cima de tudo menos dos diálogos */
@@ -52,7 +52,7 @@
   /* Activity bar */
   .activity{background:var(--bg-activity);border-right:1px solid var(--seam);display:flex;flex-direction:column;align-items:center;padding:4px 0;overflow:hidden}
   .act{position:relative;width:48px;height:42px;display:grid;place-items:center;color:var(--fg-muted)}
-  .act svg.ico{width:22px;height:22px;stroke-width:1.05}
+  .act svg.ico{width:22px;height:22px;stroke-width:.84}
   .act:hover{color:var(--fg)}
   .act.on{color:var(--fg-bright)}
   .act.on::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:2.5px;border-radius:0 3px 3px 0;background:var(--accent-grad)}
@@ -68,7 +68,7 @@
   .side-hd .acts{display:flex;gap:1px}
   .side-hd .acts button,.sec-hd .acts button{width:22px;height:22px;display:grid;place-items:center;color:var(--fg-muted);border-radius:5px}
   .side-hd .acts button:hover,.sec-hd .acts button:hover{background:var(--bg-hover);color:var(--fg)}
-  .side-hd .acts svg.ico{width:15px;height:15px}
+  .side-hd .acts svg.ico{width:15px;height:15px;stroke-width:1.23}
 
   /* collapsible sections */
   .sections{flex:1;overflow:auto;display:flex;flex-direction:column}
@@ -96,7 +96,7 @@
   .panel-tools{margin-left:auto;display:flex;gap:1px}
   .panel-tools button{width:26px;height:26px;display:grid;place-items:center;color:var(--fg-muted);border-radius:5px}
   .panel-tools button:hover{background:var(--bg-hover);color:var(--fg)}
-  .panel-tools svg.ico{width:15px;height:15px}
+  .panel-tools svg.ico{width:15px;height:15px;stroke-width:1.23}
   .panel-body{flex:1;min-height:0;overflow:hidden;position:relative}
   .pcontent{display:none;position:absolute;inset:0;overflow:auto}.pcontent.show{display:block}
 
@@ -104,7 +104,7 @@
   .status{display:flex;align-items:center;background:var(--bg-status);border-top:1px solid var(--seam);font-size:11.5px;color:var(--fg-dim);position:relative;font-family:var(--font-mono)}
   .status::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:linear-gradient(90deg,transparent,rgba(224,108,59,.45),transparent)}
   .si{display:flex;align-items:center;gap:5px;padding:0 9px;height:100%}
-  .si svg.ico{width:13px;height:13px}
+  .si svg.ico{width:13px;height:13px;stroke-width:1.42}
   .si:hover{background:var(--bg-hover);color:var(--fg)}
   .si.brand{background:var(--accent-grad);color:#fff;font-weight:600}
   .si.remote{background:var(--blue);color:#fff;padding:0 8px}.si.remote:hover{filter:brightness(1.1);background:var(--blue)}
@@ -123,7 +123,7 @@
   .hidden{display:none!important}
   .cmd-center{position:absolute;left:50%;transform:translateX(-50%);width:min(400px,30vw);height:24px;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--bg-input);border:1px solid var(--border);border-radius:7px;color:var(--fg-muted);font-size:12px;white-space:nowrap;overflow:hidden}
   .cmd-center:hover{border-color:var(--border-strong);color:var(--fg)}
-  .cmd-center svg.ico{width:13px;height:13px}
+  .cmd-center svg.ico{width:13px;height:13px;stroke-width:1.42}
   @media(max-width:1180px){.cmd-center{display:none}}
   .act .badge{pointer-events:none}
   .si.mode{color:var(--accent-hover);font-weight:600}
