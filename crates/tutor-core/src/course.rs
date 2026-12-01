@@ -479,6 +479,8 @@ mod tests {
             "u12-trait-bounds",
             "u13-associated-types",
             "u14-dispatch",
+            "u14b-closures",
+            "u14c-iterators",
             "u15-lifetimes",
             "u16-send-sync",
             "u17-threads",
