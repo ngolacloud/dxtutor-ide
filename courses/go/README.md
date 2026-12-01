@@ -1,11 +1,11 @@
 # Go: From Zero to Backend
 
 The official Go course for the [dxtutor IDE](https://github.com/ngolacloud/dxtutor-ide)
-Learning Track. It has 26 units and 122 steps, from your first `fmt.Println` to structs,
+Learning Track. It has 26 units and 120 steps, from your first `fmt.Println` to structs,
 interfaces, errors, SQLite with `database/sql`, goroutines and channels, and classic data
 structures and algorithms.
 
-The basic units (1–5) open with an interactive **lesson**, in English and Angolan Portuguese:
+The basic and intermediate units 1–10 open with an interactive **lesson**, in English and Angolan Portuguese:
 programs to run, programs that fail on purpose so that you learn to read the compiler, and
 variables drawn step by step. Then three **challenges** ask you to write, fix and complete a
 function, judged by hidden tests (`go test`).

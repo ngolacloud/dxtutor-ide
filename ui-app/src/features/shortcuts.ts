@@ -34,6 +34,14 @@ const G = window as unknown as ShortcutGlobals;
  *  Shift+Alt+F é do formatador do servidor de linguagem quando ele está ligado. */
 const inFileEditor = (e: KeyboardEvent): boolean => e.target instanceof HTMLTextAreaElement && e.target.id === "ed-ta" && !!e.target.dataset.path;
 
+/** Um campo de texto da app que não é o editor de ficheiros (esse trata o Ctrl+Z com o seu histórico). */
+function editableField(t: EventTarget | null): boolean {
+  if (!(t instanceof HTMLElement) || t.id === "ed-ta") return false;
+  if (t instanceof HTMLTextAreaElement) return !t.readOnly && !t.disabled;
+  if (t instanceof HTMLInputElement) return !t.readOnly && !t.disabled && /^(text|search|url|email|password|tel|number|)$/.test(t.type);
+  return t.isContentEditable;
+}
+
 /** Instante em que se carregou Ctrl+K (0 = sem acorde pendente). */
 let CHORD = 0;
 const chordLabel = (t: string): void => { ($("#st-chord") as HTMLElement).textContent = t; };
@@ -46,6 +54,9 @@ document.addEventListener("keydown", (e) => {
     if (k === "e") return go(() => explainCmd()); if (k === "r") return go(reviewCmd); if (k === "u") return go(G.hoodCmd);
     if (k === "d") return go(() => startDebug()); if (k === "v") return go(() => vizFromEditor());
   }
+  /* anular e refazer nos campos de texto da app (o editor de ficheiros tem o seu histórico): o WebKitGTK da app no Linux
+     não liga Ctrl+Z/Ctrl+Shift+Z/Ctrl+Y ao anular dos campos — deixa-o à aplicação */
+  if (c && !e.altKey && (k === "z" || k === "y") && editableField(e.target)) return go(() => { document.execCommand(k === "y" || e.shiftKey ? "redo" : "undo"); });
   if (c && !e.shiftKey && !e.altKey && k === "i" && codevAsk.available()) return go(() => codevAsk.fromEditor());
   if (c && !e.shiftKey && !e.altKey && k === "k") { go(() => { CHORD = Date.now(); chordLabel("(Ctrl+K) waiting for second key…"); }); return; }
   /* r23 F2 (UI-DBG-07): Ctrl+Shift+F5 restart, Shift+F11 step out, Ctrl+F10 run to cursor, Shift+F10 step back,

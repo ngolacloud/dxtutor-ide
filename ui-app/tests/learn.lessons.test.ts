@@ -64,12 +64,13 @@ describe("the texts in the IDE's language", () => {
     expect(PILOT).toEqual(COURSE.units.map((u) => u.id));
   });
 
-  it("the basic Go units open with a lesson, in both languages, and the rest keep their concepts", () => {
+  it("the Go units u1–u10 open with a lesson, in both languages, and the rest keep their concepts", () => {
     const course = fromEmbedded(go as never, "go");
     const en = localizeCourse(course, "en");
     const pt = localizeCourse(course, "ptAO");
     const withLesson = en.units.filter((u) => u.steps[0].blocks?.length).map((u) => u.id);
-    expect(withLesson).toEqual(["u1-hello", "u2-variables", "u3-control-flow", "u4-loops", "u5-functions"]);
+    expect(withLesson).toEqual(["u1-hello", "u2-variables", "u3-control-flow", "u4-loops", "u5-functions",
+      "u6-structs", "u7-interfaces", "u8-slices-maps", "u9-errors", "u10-concurrency"]);
     expect(pt.title).not.toBe(en.title);
     for (const id of withLesson) {
       const [u, p] = [en.units.find((x) => x.id === id)!, pt.units.find((x) => x.id === id)!];

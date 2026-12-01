@@ -1,5 +1,5 @@
-// feature `lsp` — os ganchos no editor com eventos reais (jsdom): F12 e Ctrl+clique vão para
-// a definição no cursor; o hover aparece no cartão e fecha com Escape.
+// feature `lsp` — os ganchos no editor com eventos reais (jsdom): F12 vai para a definição no cursor e o Ctrl+clique
+// para a do ponto clicado; o hover aparece no cartão e fecha com Escape.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bindEditorHooks, showHover, type EditorHooksDeps } from "../src/features/lsp/ui/editor-hooks";
 import type { Reference } from "../src/features/lsp/application/lsp-client";
@@ -44,10 +44,18 @@ describe("ganchos LSP no editor", () => {
     expect(defs).toEqual([17]);
   });
 
-  it("Ctrl+clique pede a definição; um clique simples não", () => {
-    ta.setSelectionRange(6, 6);
-    ta.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    ta.dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
+  it("Ctrl+clique pede a definição no PONTO clicado (não no cursor); um clique simples não", () => {
+    // o WebKitGTK não move o cursor num Ctrl+clique: o cursor fica no fim e a definição tem de vir do ponto
+    ta.setSelectionRange(17, 17);
+    const at = { bubbles: true, cancelable: true, button: 0, clientX: 6.5 * 7.8, clientY: 5 }; // linha 1, coluna 7 (sem layout: 7,8 px por carácter)
+    ta.dispatchEvent(new MouseEvent("mousedown", at));
+    expect(defs).toEqual([]);
+    const down = new MouseEvent("mousedown", { ...at, ctrlKey: true });
+    ta.dispatchEvent(down);
+    expect(defs).toEqual([6]);
+    expect(ta.selectionStart).toBe(6);
+    expect(down.defaultPrevented).toBe(true);
+    ta.dispatchEvent(new MouseEvent("mousedown", { ...at, ctrlKey: true, shiftKey: true }));
     expect(defs).toEqual([6]);
   });
 

@@ -58,7 +58,7 @@ The **Basic** units cover printing with `fmt`, variables and types, `if`/`switch
 
 ## How each unit works
 
-The first five units open with an interactive **lesson**: programs you change and run, others that fail on purpose so that you learn to read the compiler, and variables drawn step by step. The other units have a **concept** step, which explains one idea, and **drills**, in which you type a complete, small program line by line, to build muscle memory. In every unit, a **challenge** asks you to write, fix or complete code on your own, and hidden tests, run with `go test`, decide whether it is correct.
+The basic and intermediate units, up to goroutines and packages, open with an interactive **lesson**: programs you change and run, others that fail on purpose so that you learn to read the compiler, and variables drawn step by step. The other units have a **concept** step, which explains one idea, and **drills**, in which you type a complete, small program line by line, to build muscle memory. In every unit, a **challenge** asks you to write, fix or complete code on your own, and hidden tests, run with `go test`, decide whether it is correct.
 '''
 
 [pt]
@@ -92,7 +92,7 @@ As unidades **básicas** tratam de imprimir com o `fmt`, variáveis e tipos, `if
 
 ## Como é cada unidade
 
-As primeiras cinco unidades abrem com uma **lição** interactiva: programas que mudas e corres, outros que falham de propósito para aprenderes a ler o compilador, e as variáveis desenhadas passo a passo. As outras, por agora só em inglês, têm um passo de **conceito**, que explica uma ideia, e **drills**, em que escreves um pequeno programa completo, linha a linha, para ganhar prática. Em todas, um **desafio** pede-te que escrevas, corrijas ou completes código sozinho, e testes escondidos, corridos com o `go test`, decidem se está certo.
+As unidades básicas e intermédias, até às goroutines e aos pacotes, abrem com uma **lição** interactiva: programas que mudas e corres, outros que falham de propósito para aprenderes a ler o compilador, e as variáveis desenhadas passo a passo. As outras, por agora só em inglês, têm um passo de **conceito**, que explica uma ideia, e **drills**, em que escreves um pequeno programa completo, linha a linha, para ganhar prática. Em todas, um **desafio** pede-te que escrevas, corrijas ou completes código sozinho, e testes escondidos, corridos com o `go test`, decidem se está certo.
 '''
 
 [[unit]]
@@ -3418,66 +3418,18 @@ justification_pt = "Uma passagem pelos `n` preços, guardando dois números: tem
 # ═════════════════════════════════════════════════════════════════════════════
 [[unit]]
 id = "u6-structs"
-concepts = '''
-## The idea
-
-Real programs model things: a user, an order, a rectangle. Each thing has several pieces of data that belong together. A **composite type** bundles those pieces into one value. In Go that type is the **struct**: a fixed set of named, typed **fields**.
-
-Data is only half of the model; the other half is **behaviour**, the operations that make sense for that data. A **method** is a function attached to a type. It receives the value it operates on as a special parameter called the **receiver**. Keeping data and its behaviour together is the core idea of **encapsulation**, and Go gets it without classes or inheritance.
-
-## How Go does it
-
-You declare a struct with `type Name struct { ... }`, build values with a **composite literal**, and read or change fields with the dot operator. A method is declared with the receiver in parentheses before its name.
-
-```go
-type Book struct {
-    Title string
-    Pages int
-}
-
-func (b Book) IsLong() bool {
-    return b.Pages > 400
-}
-
-b := Book{Title: "Dune", Pages: 612}
-fmt.Println(b.Title, b.IsLong())   // Dune true
-```
-
-Fields you leave out of a literal get their zero values, so `Book{}` has an empty title and zero pages. You can also define a named type over a basic type (`type Celsius float64`) and give it methods.
-
-A receiver can be a **value** (`b Book`), in which case the method gets a copy, or a **pointer** (`c *Counter`), in which case the method can modify the original:
-
-```go
-type Counter struct{ n int }
-
-func (c *Counter) Inc() { c.n++ }
-
-var c Counter
-c.Inc()          // Go takes &c for you
-fmt.Println(c.n) // 1
-```
-
-## What is special or tricky
-
-- **Capital letters control visibility.** `Title` and `IsLong` are **exported** and visible from other packages; a lowercase `n` is private to its package. There are no `public` or `private` keywords.
-- **Value receivers work on a copy.** A method with a value receiver that assigns to a field changes only the copy, and the caller sees no change. That is a silent bug, not a compile error. Use a pointer receiver when a method must modify the value.
-- **Structs are copied on assignment.** `b2 := b` creates an independent copy; changing `b2.Pages` leaves `b` alone.
-- **Mistyped fields are caught.** A typo such as `b.Pagez` gives `b.Pagez undefined (type Book has no field or method Pagez)`. In a literal, an unknown field name gives `unknown field`.
-- **Positional literals** like `Book{"Dune", 612}` must list every field in order. Prefer named fields: they survive field reordering and are self-documenting.
-- **Methods must be declared in the same package as the type.** You cannot add methods to `int` or to types from another package.
-
-## What you will practise
-
-You will define a struct and read its fields, attach a method to a named numeric type, and then define a struct of your own with a method that computes a value from its fields.
-'''
 title = "Structs & methods"
+intro = '''
+Group the values that belong together into a type of your own, and give it methods. See when a method changes the value and when it only changes a copy.
+'''
 difficulty = 6
 level = "intermediate"
-intro = """
-Real programs model things — a user, a rectangle, a request. A **struct** groups
-related fields into one named type, and a **method** attaches behaviour to that
-type. By the end you give a `Rectangle` an `Area` method.
-"""
+
+[unit.pt]
+title = "Structs e métodos"
+intro = '''
+Junta num tipo teu os valores que andam juntos, e dá-lhe métodos. Vê quando um método muda o valor e quando só muda uma cópia.
+'''
 
 [[unit.step]]
 kind = "concept"
@@ -3485,189 +3437,530 @@ id = "c6-structs"
 title = "Your own types"
 points = 5
 difficulty = 6
-run_command = ""
-intro = """
-A struct is a composite type: several typed fields bundled under one name. A method
-is a function with a **receiver** — the value it acts on — written just before the
-name. Together they are how Go models data and the behaviour that belongs with it.
-"""
-body = """
-## Struct + method
+intro = '''
+A struct is a type made of named fields. Here you build one for the shop's products, give it methods, and see what a pointer receiver changes.
+'''
+[unit.step.pt]
+title = "Os teus próprios tipos"
+intro = '''
+Uma struct é um tipo feito de campos com nome. Aqui constróis uma para os produtos da loja, dás-lhe métodos e vês o que um receptor ponteiro muda.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "why"
+md.en = '''
+## The problem: three variables per product
+
+The shop sells bread, milk and rice. Each product has a name, a price and a quantity in stock. With plain variables that
+is `breadName`, `breadPrice`, `breadStock`, `milkName`… and a function that sells something needs all three, in the right
+order, every time.
+
+A **struct** puts the values that belong together under one type. `Product` becomes a word of your program, like `int`
+or `string`, and a product travels as one value.
+'''
+md.pt = '''
+## O problema: três variáveis por produto
+
+A loja vende pão, leite e arroz. Cada produto tem um nome, um preço e uma quantidade em stock. Com variáveis soltas, isso
+é `breadName`, `breadPrice`, `breadStock`, `milkName`… e uma função que vende alguma coisa precisa das três, pela ordem
+certa, de cada vez.
+
+Uma **struct** junta num tipo os valores que andam juntos. O `Product` passa a ser uma palavra do teu programa, como o
+`int` ou o `string`, e um produto viaja como um só valor.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "product"
+code = '''
+package main
+
+import "fmt"
+
+type Product struct {
+	Name  string
+	Price int
+	Stock int
+}
+
+func main() {
+	bread := Product{Name: "pao", Price: 300, Stock: 40}
+	fmt.Println(bread.Name, bread.Price)
+	bread.Stock -= 5
+	fmt.Printf("%+v\n", bread)
+
+	var empty Product
+	fmt.Printf("%+v\n", empty)
+}
+'''
+output = '''
+pao 300
+{Name:pao Price:300 Stock:35}
+{Name: Price:0 Stock:0}
+'''
+note.en = '''
+`type Product struct { … }` declares the type; `Product{Name: …}` builds a value; `.` reads or changes a field. `%+v`
+prints a struct with the names of its fields. A struct declared without values has every field at its zero value.
+'''
+note.pt = '''
+O `type Product struct { … }` declara o tipo; o `Product{Name: …}` constrói um valor; o `.` lê ou muda um campo. O `%+v`
+imprime uma struct com os nomes dos campos. Uma struct declarada sem valores tem todos os campos no valor zero.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "no-field"
+code = '''
+package main
+
+import "fmt"
+
+type Product struct {
+	Name  string
+	Price int
+}
+
+func main() {
+	bread := Product{Name: "pao", Price: 300}
+	fmt.Println(bread.Cost)
+}
+'''
+error = "bread.Cost undefined (type Product has no field or method Cost)"
+fixed = '''
+package main
+
+import "fmt"
+
+type Product struct {
+	Name  string
+	Price int
+}
+
+func main() {
+	bread := Product{Name: "pao", Price: 300}
+	fmt.Println(bread.Price)
+}
+'''
+note.en = '''
+The compiler knows every field of `Product`, so a wrong name is caught before the program runs, not when a customer pays.
+'''
+note.pt = '''
+O compilador conhece todos os campos do `Product`, por isso um nome errado é apanhado antes de o programa correr, não
+quando um cliente paga.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "positional"
+code = '''
+package main
+
+import "fmt"
+
+type Product struct {
+	Name  string
+	Price int
+	Stock int
+}
+
+func main() {
+	bread := Product{"pao", 300}
+	fmt.Println(bread)
+}
+'''
+error = "too few values in struct literal of type Product"
+fixed = '''
+package main
+
+import "fmt"
+
+type Product struct {
+	Name  string
+	Price int
+	Stock int
+}
+
+func main() {
+	bread := Product{Name: "pao", Price: 300}
+	fmt.Println(bread)
+}
+'''
+note.en = '''
+Without names, a literal must give **every** field, in order. With names, you give the fields you want and the others
+start at zero, and adding a field to the type later does not break this line. Prefer the names.
+'''
+note.pt = '''
+Sem nomes, um literal tem de dar **todos** os campos, por ordem. Com nomes, dás os campos que queres e os outros começam
+em zero, e acrescentar mais tarde um campo ao tipo não parte esta linha. Prefere os nomes.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "methods"
+md.en = '''
+## Methods: functions that belong to a type
+
+A **method** is a function with a **receiver** written before its name: `func (p Product) Value() int`. It is called with
+a dot, `bread.Value()`, and inside it `p` is the product it was called on.
+'''
+md.pt = '''
+## Métodos: funções que pertencem a um tipo
+
+Um **método** é uma função com um **receptor** escrito antes do nome: `func (p Product) Value() int`. Chama-se com um
+ponto, `bread.Value()`, e lá dentro o `p` é o produto em que foi chamado.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "value"
+code = '''
+package main
+
+import "fmt"
+
+type Product struct {
+	Name  string
+	Price int
+	Stock int
+}
+
+func (p Product) Value() int {
+	return p.Price * p.Stock
+}
+
+func main() {
+	bread := Product{Name: "pao", Price: 300, Stock: 40}
+	fmt.Println(bread.Value(), "Kz on the shelf")
+}
+'''
+output = '''
+12000 Kz on the shelf
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "copy"
+code = '''
+package main
+
+import "fmt"
+
+type Product struct {
+	Name  string
+	Stock int
+}
+
+func (p Product) Sell(n int) {
+	p.Stock -= n
+}
+
+func main() {
+	bread := Product{Name: "pao", Stock: 40}
+	bread.Sell(5)
+	fmt.Println(bread.Stock)
+}
+'''
+
+[[unit.step.lesson.frames]]
+line = 15
+stack = [
+  { name = "bread", value = "{pao 40}" },
+]
+[unit.step.lesson.frames.note]
+en = "`bread` holds a product with 40 loaves."
+pt = "O `bread` guarda um produto com 40 pães."
+
+[[unit.step.lesson.frames]]
+line = 10
+stack = [
+  { name = "bread", value = "{pao 40}" },
+  { name = "p", value = "{pao 40}" },
+]
+[unit.step.lesson.frames.note]
+en = "The receiver is a parameter like any other: `p` is a **copy** of `bread`."
+pt = "O receptor é um parâmetro como outro qualquer: o `p` é uma **cópia** do `bread`."
+
+[[unit.step.lesson.frames]]
+line = 11
+stack = [
+  { name = "bread", value = "{pao 40}" },
+  { name = "p", value = "{pao 35}" },
+]
+[unit.step.lesson.frames.note]
+en = "Only the copy loses 5 loaves."
+pt = "Só a cópia perde 5 pães."
+
+[[unit.step.lesson.frames]]
+line = 17
+stack = [
+  { name = "bread", value = "{pao 40}" },
+]
+[unit.step.lesson.frames.note]
+en = "The copy is gone when `Sell` returns. It prints `40`: the sale was lost."
+pt = "A cópia desaparece quando o `Sell` acaba. Imprime `40`: a venda perdeu-se."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "pointer"
+md.en = '''
+## A pointer receiver changes the original
+
+`func (p *Product) Sell(n int)` receives a **pointer**: the address of the product, not a copy of it. Changing `p.Stock`
+changes the product the method was called on. Go takes the address for you, so the call stays `bread.Sell(5)`.
+'''
+md.pt = '''
+## Um receptor ponteiro muda o original
+
+O `func (p *Product) Sell(n int)` recebe um **ponteiro**: o endereço do produto, não uma cópia dele. Mudar o `p.Stock`
+muda o produto em que o método foi chamado. O Go tira o endereço por ti, por isso a chamada continua a ser
+`bread.Sell(5)`.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "pointer-trace"
+code = '''
+package main
+
+import "fmt"
+
+type Product struct {
+	Name  string
+	Stock int
+}
+
+func (p *Product) Sell(n int) {
+	p.Stock -= n
+}
+
+func main() {
+	bread := Product{Name: "pao", Stock: 40}
+	bread.Sell(5)
+	fmt.Println(bread.Stock)
+}
+'''
+
+[[unit.step.lesson.frames]]
+line = 15
+stack = [
+  { name = "bread", value = "{pao 40}" },
+]
+[unit.step.lesson.frames.note]
+en = "The same program, with one `*` added to the receiver."
+pt = "O mesmo programa, com um `*` a mais no receptor."
+
+[[unit.step.lesson.frames]]
+line = 10
+stack = [
+  { name = "bread", value = "{pao 40}" },
+  { name = "p", value = "&bread", to = "bread" },
+]
+[unit.step.lesson.frames.note]
+en = "Now `p` points at `bread`: there is only one product."
+pt = "Agora o `p` aponta para o `bread`: só há um produto."
+
+[[unit.step.lesson.frames]]
+line = 11
+stack = [
+  { name = "bread", value = "{pao 35}" },
+  { name = "p", value = "&bread", to = "bread" },
+]
+[unit.step.lesson.frames.note]
+en = "`p.Stock` is `bread.Stock`, so the original changes."
+pt = "O `p.Stock` é o `bread.Stock`, por isso o original muda."
+
+[[unit.step.lesson.frames]]
+line = 17
+stack = [
+  { name = "bread", value = "{pao 35}" },
+]
+[unit.step.lesson.frames.note]
+en = "It prints `35`."
+pt = "Imprime `35`."
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "which-receiver"
+question.en = "A method `Rename(name string)` should change a product's name. Which receiver does it need?"
+question.pt = "Um método `Rename(name string)` deve mudar o nome de um produto. Que receptor precisa?"
+options = [
+  { en = "`(p Product)`", pt = "`(p Product)`" },
+  { en = "`(p *Product)`", pt = "`(p *Product)`" },
+  { en = "Either: Go decides", pt = "Qualquer um: o Go decide" },
+]
+answer = 1
+why.en = "Only a pointer receiver reaches the original. With `(p Product)` the new name would go to a copy and disappear."
+why.pt = "Só um receptor ponteiro chega ao original. Com `(p Product)` o nome novo ia para uma cópia e desaparecia."
+
+[[unit.step.lesson]]
+kind = "note"
+id = "rule"
+tone = "tip"
+md.en = '''
+A rule that keeps you out of trouble: if **one** method of a type needs a pointer receiver, give all of them a pointer
+receiver. Methods that only read can stay with a value receiver in small types.
+'''
+md.pt = '''
+Uma regra que evita problemas: se **um** método de um tipo precisa de receptor ponteiro, dá receptor ponteiro a todos.
+Os métodos que só lêem podem ficar com receptor valor nos tipos pequenos.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "exported"
+tone = "key"
+md.en = '''
+Fields and methods follow the same rule as functions: `Name` and `Value` start with a capital letter, so other packages,
+and the hidden tests, can use them. A field called `stock` would be visible only inside its own package.
+'''
+md.pt = '''
+Os campos e os métodos seguem a mesma regra das funções: o `Name` e o `Value` começam por maiúscula, por isso outros
+pacotes, e os testes escondidos, podem usá-los. Um campo chamado `stock` só seria visível dentro do seu pacote.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Declare a type", pt = "Declarar um tipo" },
+    { en = "`type Product struct { Name string; Price int }`", pt = "`type Product struct { Name string; Price int }`" },
+  ],
+  [
+    { en = "Build a value", pt = "Construir um valor" },
+    { en = "`Product{Name: \"pao\", Price: 300}`", pt = "`Product{Name: \"pao\", Price: 300}`" },
+  ],
+  [
+    { en = "Read or change a field", pt = "Ler ou mudar um campo" },
+    { en = "`p.Price`, `p.Stock -= 5`", pt = "`p.Price`, `p.Stock -= 5`" },
+  ],
+  [
+    { en = "A method that reads", pt = "Um método que lê" },
+    { en = "`func (p Product) Value() int`", pt = "`func (p Product) Value() int`" },
+  ],
+  [
+    { en = "A method that changes", pt = "Um método que muda" },
+    { en = "`func (p *Product) Sell(n int)`", pt = "`func (p *Product) Sell(n int)`" },
+  ],
+  [
+    { en = "Print with field names", pt = "Imprimir com os nomes dos campos" },
+    { en = "`fmt.Printf(\"%+v\\n\", p)`", pt = "`fmt.Printf(\"%+v\\n\", p)`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "ch6-restock"
+title = "The restock that does nothing"
+points = 15
+difficulty = 6
+task = "fix"
+entry = "Restock"
+run_command = "go test ./..."
+intro = "It runs, and the shelf stays empty."
+instructions = '''
+`Restock` should add `n` items to a shelf, but after a delivery the count never changes. **Fix it.**
 
 ```go
-type Rectangle struct {
-    Width  float64
-    Height float64
-}
-
-func (r Rectangle) Area() float64 {
-    return r.Width * r.Height
-}
+s := Shelf{Item: "arroz", Count: 10}
+s.Restock(5)
+// s.Count should be 15
 ```
+'''
+starter = '''
+package student
 
-- **`type Name struct { ... }`** declares a new type with named fields.
-- Create a value with `Rectangle{Width: 3, Height: 4}` and read a field with
-  `r.Width`.
-- **`func (r Rectangle) Area() float64`** adds a method; `r` is the receiver, the
-  specific rectangle the method runs on. Call it with `r.Area()`.
-
-Capitalised names (`Width`, `Area`) are **exported** — visible from other packages;
-lowercase names are private to the package. That single rule is Go's whole access
-model.
-"""
-
-[[unit.step]]
-kind = "drill"
-id = "d1-struct"
-title = "Define and use a struct"
-points = 10
-difficulty = 6
-placeholder_policy = "on_demand"
-run_command = "go run ."
-intro = """
-`Point` groups two `int` fields. You build one with a composite literal and read
-its fields with the dot operator.
-"""
-prompt = """
-Define a `Point` struct with `X` and `Y`, create one, and print its fields.
-"""
-target = '''
-package main
-
-import "fmt"
-
-type Point struct {
-    X int
-    Y int
+type Shelf struct {
+	Item  string
+	Count int
 }
 
-func main() {
-    p := Point{X: 3, Y: 4}
-    fmt.Println(p.X, p.Y)
+func (s Shelf) Restock(n int) {
+	s.Count += n
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Imports `fmt`.",
-    "",
-    "Declares a new struct type `Point`.",
-    "Field `X`, an integer.",
-    "Field `Y`, an integer.",
-    "Closes the struct definition.",
-    "",
-    "Opens `main`.",
-    "Builds a `Point` with named fields.",
-    "Reads the fields with the dot operator and prints them.",
-    "Closes `main`.",
-]
-explanation = """
-A struct bundles related values under one name. Building with named fields
-(`X: 3, Y: 4`) makes the code self-documenting.
-"""
+tests = '''
+package student
 
-[[unit.step]]
-kind = "drill"
-id = "d2-method"
-title = "Attach a method"
-points = 10
-difficulty = 6
-placeholder_policy = "on_demand"
-run_command = "go run ."
-intro = """
-A method is a function with a receiver. `Celsius` is a named type over `float64`,
-and `ToFahrenheit` is a method on it — behaviour that travels with the value.
-"""
-prompt = """
-Give a `Celsius` type a `ToFahrenheit` method and call it.
-"""
-target = '''
-package main
+import "testing"
 
-import "fmt"
-
-type Celsius float64
-
-func (c Celsius) ToFahrenheit() float64 {
-    return float64(c)*9/5 + 32
+func TestRestock(t *testing.T) {
+	s := Shelf{Item: "arroz", Count: 10}
+	s.Restock(5)
+	if s.Count != 15 {
+		t.Fatalf("after Restock(5), Count = %d, want 15", s.Count)
+	}
 }
 
-func main() {
-    t := Celsius(100)
-    fmt.Println(t.ToFahrenheit())
+func TestTwoDeliveries(t *testing.T) {
+	s := Shelf{Item: "leite"}
+	s.Restock(12)
+	s.Restock(12)
+	if s.Count != 24 || s.Item != "leite" {
+		t.Fatalf("got %+v, want {Item:leite Count:24}", s)
+	}
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Imports `fmt`.",
-    "",
-    "Declares `Celsius` as a named type over `float64`.",
-    "",
-    "Defines a method with receiver `c Celsius` returning a `float64`.",
-    "Converts the receiver and applies the conversion formula.",
-    "Closes the method.",
-    "",
-    "Opens `main`.",
-    "Creates a `Celsius` value of 100.",
-    "Calls the method on it and prints 212.",
-    "Closes `main`.",
+hints = [
+  { en = "Inside `Restock`, is `s` the shelf you called it on, or a copy of it?", pt = "Dentro do `Restock`, o `s` é a prateleira em que o chamaste, ou uma cópia dela?" },
+  { en = "A method that must change its value needs a pointer receiver: `func (s *Shelf) Restock(n int)`.", pt = "Um método que tem de mudar o seu valor precisa de um receptor ponteiro: `func (s *Shelf) Restock(n int)`." },
 ]
-explanation = """
-A method ties behaviour to a type. `t.ToFahrenheit()` reads as "ask this
-temperature for its Fahrenheit value" — the receiver `c` is `t`.
-"""
+[unit.step.pt]
+title = "A reposição que não faz nada"
+intro = "Corre, e a prateleira fica vazia."
+instructions = '''
+O `Restock` devia juntar `n` artigos a uma prateleira, mas depois de uma entrega a contagem nunca muda. **Corrige-o.**
+
+```go
+s := Shelf{Item: "arroz", Count: 10}
+s.Restock(5)
+// s.Count devia ser 15
+```
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+package student
+
+type Shelf struct {
+	Item  string
+	Count int
+}
+
+func (s *Shelf) Restock(n int) {
+	s.Count += n
+}
+'''
+justification = "One addition through the pointer: **O(1)**."
+justification_pt = "Uma soma pelo ponteiro: **O(1)**."
 
 [[unit.step]]
 kind = "challenge"
 id = "ch6-rectangle"
 title = "Implement Rectangle.Area"
-points = 30
-difficulty = 7
+points = 20
+difficulty = 6
+task = "write"
 entry = "Rectangle"
 run_command = "go test ./..."
-intro = """
-Apply structs and methods. Define a `Rectangle` type with `Width` and `Height`,
-and an `Area` method that returns their product. The hidden tests build rectangles
-and call `Area`.
-"""
-instructions = """
-## Your turn
-
-Define a `Rectangle` struct and an `Area` method:
-
-```go
-type Rectangle struct {
-    Width  float64
-    Height float64
-}
-
-func (r Rectangle) Area() float64 { ... }
-```
-
-`Area` returns `Width * Height`.
-
-Examples:
+intro = "A type and its first method."
+instructions = '''
+Define a `Rectangle` struct with the fields `Width` and `Height` (`float64`) and a method `Area` that returns
+`Width * Height`. The shop uses it to measure its shelves.
 
 - `Rectangle{Width: 3, Height: 4}.Area()` → `12`
 - `Rectangle{Width: 2.5, Height: 2}.Area()` → `5`
-
-Hidden tests decide correctness. Implement it, then submit.
-"""
+'''
 starter = '''
 package student
 
-// Rectangle has a width and a height.
-type Rectangle struct {
-	Width  float64
-	Height float64
-}
-
-// Area returns the rectangle's area.
-func (r Rectangle) Area() float64 {
-	// TODO: return Width * Height
-	return 0
-}
+// TODO: type Rectangle struct { … } and func (r Rectangle) Area() float64
 '''
 tests = '''
 package student
@@ -3687,8 +3980,28 @@ func TestAreaFraction(t *testing.T) {
 		t.Fatalf("Area() = %v, want 5", got)
 	}
 }
-'''
 
+func TestAreaZero(t *testing.T) {
+	var r Rectangle
+	if got := r.Area(); got != 0 {
+		t.Fatalf("zero Rectangle Area() = %v, want 0", got)
+	}
+}
+'''
+hints = [
+  { en = "Start with the type: `type Rectangle struct { Width float64; Height float64 }`.", pt = "Começa pelo tipo: `type Rectangle struct { Width float64; Height float64 }`." },
+  { en = "`Area` only reads, so a value receiver is enough: `func (r Rectangle) Area() float64 { return r.Width * r.Height }`.", pt = "O `Area` só lê, por isso um receptor valor chega: `func (r Rectangle) Area() float64 { return r.Width * r.Height }`." },
+]
+[unit.step.pt]
+title = "Implementar Rectangle.Area"
+intro = "Um tipo e o seu primeiro método."
+instructions = '''
+Define uma struct `Rectangle` com os campos `Width` e `Height` (`float64`) e um método `Area` que devolve
+`Width * Height`. A loja usa-o para medir as prateleiras.
+
+- `Rectangle{Width: 3, Height: 4}.Area()` → `12`
+- `Rectangle{Width: 2.5, Height: 2}.Area()` → `5`
+'''
 [unit.step.gabarito]
 time = "O(1)"
 space = "O(1)"
@@ -3704,76 +4017,133 @@ func (r Rectangle) Area() float64 {
 	return r.Width * r.Height
 }
 '''
-justification = """
-`Area` multiplies two fields once — a single constant-time operation regardless of
-the values. No loops and no allocation that grows with input, so both time and
-space are **O(1)**.
-"""
+justification = "One multiplication: **O(1)**."
+justification_pt = "Uma multiplicação: **O(1)**."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch6-account"
+title = "The customer account"
+points = 25
+difficulty = 7
+task = "complete"
+entry = "Account"
+run_command = "go test ./..."
+intro = "A method that may refuse."
+instructions = '''
+Regular customers have an account at the shop. `Deposit` is done. **Complete** `Withdraw`: it takes `amount` from the
+balance and returns `true`; if the balance is not enough, it changes nothing and returns `false`.
+
+- balance `1000`, `Withdraw(300)` → `true`, balance `700`
+- balance `700`, `Withdraw(800)` → `false`, balance still `700`
+'''
+starter = '''
+package student
+
+type Account struct {
+	Owner   string
+	Balance int
+}
+
+func (a *Account) Deposit(amount int) {
+	a.Balance += amount
+}
+
+func (a *Account) Withdraw(amount int) bool {
+	// TODO
+	return false
+}
+'''
+tests = '''
+package student
+
+import "testing"
+
+func TestWithdrawEnough(t *testing.T) {
+	a := Account{Owner: "Ana", Balance: 1000}
+	if !a.Withdraw(300) {
+		t.Fatalf("Withdraw(300) with 1000 = false, want true")
+	}
+	if a.Balance != 700 {
+		t.Fatalf("Balance = %d, want 700", a.Balance)
+	}
+}
+
+func TestWithdrawTooMuch(t *testing.T) {
+	a := Account{Owner: "Ana", Balance: 700}
+	if a.Withdraw(800) {
+		t.Fatalf("Withdraw(800) with 700 = true, want false")
+	}
+	if a.Balance != 700 {
+		t.Fatalf("Balance = %d, want 700 (unchanged)", a.Balance)
+	}
+}
+
+func TestWithdrawAll(t *testing.T) {
+	a := Account{}
+	a.Deposit(500)
+	if !a.Withdraw(500) || a.Balance != 0 {
+		t.Fatalf("got %+v, want the whole 500 withdrawn", a)
+	}
+}
+'''
+hints = [
+  { en = "Check first, change after: if `amount > a.Balance`, return `false` before touching anything.", pt = "Verifica primeiro, muda depois: se `amount > a.Balance`, devolve `false` antes de mexer em nada." },
+  { en = "The receiver is already a pointer, like `Deposit`'s, so `a.Balance -= amount` changes the account.", pt = "O receptor já é um ponteiro, como o do `Deposit`, por isso o `a.Balance -= amount` muda a conta." },
+]
+[unit.step.pt]
+title = "A conta do cliente"
+intro = "Um método que pode recusar."
+instructions = '''
+Os clientes habituais têm uma conta na loja. O `Deposit` está feito. **Completa** o `Withdraw`: tira o `amount` do saldo e
+devolve `true`; se o saldo não chegar, não muda nada e devolve `false`.
+
+- saldo `1000`, `Withdraw(300)` → `true`, saldo `700`
+- saldo `700`, `Withdraw(800)` → `false`, o saldo continua `700`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+package student
+
+type Account struct {
+	Owner   string
+	Balance int
+}
+
+func (a *Account) Deposit(amount int) {
+	a.Balance += amount
+}
+
+func (a *Account) Withdraw(amount int) bool {
+	if amount > a.Balance {
+		return false
+	}
+	a.Balance -= amount
+	return true
+}
+'''
+justification = "One comparison and one subtraction: **O(1)**."
+justification_pt = "Uma comparação e uma subtracção: **O(1)**."
 
 # ═════════════════════════════════════════════════════════════════════════════
 # UNIT 7 — Interfaces
 # ═════════════════════════════════════════════════════════════════════════════
 [[unit]]
 id = "u7-interfaces"
-concepts = '''
-## The idea
-
-Often you want one piece of code to work with many different types: a function that can save to a file or to the network, or that can draw any shape. This is **polymorphism**: one interface, many implementations. The key insight is to depend on **behaviour** (what a value can do) rather than on its concrete type (what it is).
-
-An **interface** is a type that names a set of method signatures. Any value whose type has all of those methods can be used wherever the interface is expected. Code that uses an interface is **decoupled** from the concrete types, so you can add new types later without touching it.
-
-## How Go does it
-
-You declare an interface with `type Name interface { ... }`. Go uses **implicit satisfaction**: a type satisfies an interface simply by having the methods. There is no `implements` keyword.
-
-```go
-type Notifier interface {
-    Notify(msg string) string
-}
-
-type Email struct{ To string }
-type SMS struct{ Phone string }
-
-func (e Email) Notify(msg string) string { return "mail " + e.To + ": " + msg }
-func (s SMS) Notify(msg string) string   { return "sms " + s.Phone + ": " + msg }
-
-func alert(n Notifier) {
-    fmt.Println(n.Notify("server down"))
-}
-```
-
-Both `alert(Email{To: "ops@example.com"})` and `alert(SMS{Phone: "555"})` work. At run time, an interface value holds two things: the **concrete value** and its **dynamic type**. A method call is **dynamically dispatched** to the right implementation. A slice of an interface type can hold values of different concrete types side by side.
-
-Small interfaces are idiomatic in Go. The standard library is full of one-method interfaces such as `fmt.Stringer` (`String() string`), `io.Reader` and `error`. The empty interface `any` (an alias for `interface{}`) is satisfied by every type. A **type assertion** gets the concrete value back out:
-
-```go
-var n Notifier = SMS{Phone: "555"}
-if s, ok := n.(SMS); ok {
-    fmt.Println(s.Phone)
-}
-```
-
-## What is special or tricky
-
-- **Signatures must match exactly.** A method `Area() int` does not satisfy an interface asking for `Area() float64`. The compiler explains, for example: `Square does not implement Shape (missing method Area)` or `(wrong type for method Area)`.
-- **Pointer receivers change the method set.** If a method is declared on `*T`, only a `*T` satisfies the interface, not a plain `T`. The error says `(method X has pointer receiver)`.
-- **A missing method is reported where the value is used** as the interface, not at the type declaration, because satisfaction is never written down.
-- **The zero value of an interface is `nil`.** Calling a method on a nil interface panics at run time.
-- **Don't reach for `any` by default.** You lose type checking; prefer a small interface that names the behaviour you need.
-
-## What you will practise
-
-You will declare an interface and satisfy it implicitly, loop over a slice that mixes two concrete types behind one interface, and then define an interface with two shapes that satisfy it and a function that works over any of them.
-'''
 title = "Interfaces"
+intro = '''
+Describe what a value can do, not what it is. A Go type fits an interface just by having its methods, with no declaration.
+'''
 difficulty = 7
 level = "intermediate"
-intro = """
-An **interface** names a set of methods. Any type that has those methods satisfies
-the interface automatically — no `implements` keyword. This is how Go writes code
-that works with many types at once. By the end you total the area of a mixed list
-of shapes.
-"""
+
+[unit.pt]
+title = "Interfaces em Go"
+intro = '''
+Descreve o que um valor sabe fazer, não o que ele é. Um tipo em Go encaixa numa interface só por ter os seus métodos, sem declarar nada.
+'''
 
 [[unit.step]]
 kind = "concept"
@@ -3781,227 +4151,509 @@ id = "c7-interfaces"
 title = "Behaviour, not data"
 points = 5
 difficulty = 7
-run_command = ""
-intro = """
-An interface describes what a value can **do**, not what it **is**. If a type has
-the right methods, it fits the interface implicitly — this decoupling is the heart
-of Go's approach to polymorphism.
-"""
-body = """
-## Implicit satisfaction
+intro = '''
+An interface is a list of methods. Here the till charges in cash, by card and by Multicaixa Express without knowing which.
+'''
+[unit.step.pt]
+title = "Comportamento, não dados"
+intro = '''
+Uma interface é uma lista de métodos. Aqui a caixa cobra em dinheiro, com cartão e por Multicaixa Express sem saber qual é.
+'''
 
-```go
-type Shape interface {
-    Area() float64
-}
+[[unit.step.lesson]]
+kind = "text"
+id = "why"
+md.en = '''
+## The problem: the till should not care how you pay
 
-type Square struct{ Side float64 }
+A customer pays in cash, another by card, a third by Multicaixa Express. Each one works differently, but the till only
+needs to ask «charge this amount» and print a receipt. If the checkout code had an `if` for each way of paying, every new
+one would mean changing it.
 
-func (s Square) Area() float64 { return s.Side * s.Side }
-```
+An **interface** names the behaviour the till needs: a method `Pay`. Any type that has that method **is** a payment, and
+the checkout works with all of them.
+'''
+md.pt = '''
+## O problema: a caixa não devia querer saber como pagas
 
-Because `Square` has an `Area() float64` method, it **is** a `Shape` — you never
-write it down. Now a function can accept any `Shape`:
+Um cliente paga em dinheiro, outro com cartão, um terceiro por Multicaixa Express. Cada um funciona de maneira diferente,
+mas a caixa só precisa de pedir «cobra este valor» e imprimir o recibo. Se o código da caixa tivesse um `if` para cada
+maneira de pagar, cada maneira nova obrigava a mudá-lo.
 
-```go
-func TotalArea(shapes []Shape) float64 {
-    total := 0.0
-    for _, s := range shapes {
-        total += s.Area()
-    }
-    return total
-}
-```
+Uma **interface** dá nome ao comportamento de que a caixa precisa: um método `Pay`. Qualquer tipo que tenha esse método
+**é** um pagamento, e a caixa funciona com todos.
+'''
 
-The same loop handles squares, rectangles, circles — anything with an `Area`.
-Interfaces let you program to behaviour, so new types slot in without touching the
-code that uses them.
-"""
-
-[[unit.step]]
-kind = "drill"
-id = "d1-interface"
-title = "Define and satisfy an interface"
-points = 10
-difficulty = 7
-placeholder_policy = "on_demand"
-run_command = "go run ."
-intro = """
-`Greeter` requires one method, `Greet`. `Robot` has it, so a `Robot` value can be
-stored in a `Greeter` variable — satisfaction is implicit.
-"""
-prompt = """
-Declare a `Greeter` interface, implement it with a `Robot`, and call it through
-the interface.
-"""
-target = '''
+[[unit.step.lesson]]
+kind = "run"
+id = "payments"
+code = '''
 package main
 
 import "fmt"
 
-type Greeter interface {
-    Greet() string
+type Payment interface {
+	Pay(amount int) string
 }
 
-type Robot struct{}
+type Cash struct{}
 
-func (Robot) Greet() string {
-    return "beep boop"
+func (Cash) Pay(amount int) string {
+	return fmt.Sprintf("%d Kz in cash", amount)
+}
+
+type Card struct{ Last4 string }
+
+func (c Card) Pay(amount int) string {
+	return fmt.Sprintf("%d Kz on card ...%s", amount, c.Last4)
+}
+
+func Checkout(p Payment, amount int) {
+	fmt.Println("paid:", p.Pay(amount))
 }
 
 func main() {
-    var g Greeter = Robot{}
-    fmt.Println(g.Greet())
+	Checkout(Cash{}, 1500)
+	Checkout(Card{Last4: "4021"}, 3200)
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Imports `fmt`.",
-    "",
-    "Declares the `Greeter` interface...",
-    "...which requires one method: `Greet` returning a string.",
-    "Closes the interface.",
-    "",
-    "Declares an empty struct type `Robot`.",
-    "",
-    "Gives `Robot` a `Greet` method, so it satisfies `Greeter`.",
-    "Returns the robot's greeting.",
-    "Closes the method.",
-    "",
-    "Opens `main`.",
-    "Stores a `Robot` in a `Greeter` variable — allowed because it has `Greet`.",
-    "Calls the method through the interface.",
-    "Closes `main`.",
-]
-explanation = """
-`Robot` never declares that it implements `Greeter`; having the `Greet` method is
-enough. That implicit satisfaction is what makes Go interfaces so flexible.
-"""
+output = '''
+paid: 1500 Kz in cash
+paid: 3200 Kz on card ...4021
+'''
+note.en = '''
+Nowhere does `Cash` say «I am a `Payment`». It has a method `Pay(int) string`, so it fits. `Checkout` only knows the
+interface; it would work, unchanged, with a type written next year.
+'''
+note.pt = '''
+Em lado nenhum o `Cash` diz «sou um `Payment`». Tem um método `Pay(int) string`, por isso encaixa. O `Checkout` só
+conhece a interface; funcionava sem mudanças com um tipo escrito para o ano.
+'''
 
-[[unit.step]]
-kind = "drill"
-id = "d2-polymorphism"
-title = "One loop, many types"
-points = 10
-difficulty = 7
-placeholder_policy = "on_demand"
-run_command = "go run ."
-intro = """
-Two different types, `Dog` and `Cat`, each implement `Stringer`. A slice of
-`Stringer` holds both, and one loop calls `String` on every element regardless of
-its concrete type.
-"""
-prompt = """
-Put two different types that share a method into one interface slice, then loop
-over them.
-"""
-target = '''
+[[unit.step.lesson]]
+kind = "table"
+id = "terms"
+head = [
+  { en = "Term", pt = "Termo" },
+  { en = "What it means", pt = "O que quer dizer" },
+]
+rows = [
+  [
+    { en = "Interface type", pt = "Tipo interface" },
+    { en = "A list of method signatures: `interface { Pay(int) string }`", pt = "Uma lista de assinaturas de métodos: `interface { Pay(int) string }`" },
+  ],
+  [
+    { en = "Satisfies", pt = "Satisfaz" },
+    { en = "A type has every method of the interface; nothing else to declare", pt = "Um tipo tem todos os métodos da interface; não há mais nada a declarar" },
+  ],
+  [
+    { en = "Interface value", pt = "Valor de interface" },
+    { en = "Holds any value that satisfies it, and remembers its real type", pt = "Guarda qualquer valor que a satisfaça, e lembra-se do tipo real dele" },
+  ],
+  [
+    { en = "Zero value", pt = "Valor zero" },
+    { en = "`nil`: no value inside. Calling a method on it panics", pt = "`nil`: sem valor lá dentro. Chamar um método nele dá panic" },
+  ],
+]
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "missing-method"
+code = '''
 package main
 
 import "fmt"
 
-type Stringer interface {
-    String() string
+type Payment interface {
+	Pay(amount int) string
 }
 
-type Dog struct{}
-type Cat struct{}
+type Express struct{ Phone string }
 
-func (Dog) String() string { return "woof" }
-func (Cat) String() string { return "meow" }
+func (e Express) Send(amount int) string {
+	return fmt.Sprintf("%d Kz to %s", amount, e.Phone)
+}
+
+func Checkout(p Payment, amount int) {
+	fmt.Println("paid:", p.Pay(amount))
+}
 
 func main() {
-    animals := []Stringer{Dog{}, Cat{}}
-    for _, a := range animals {
-        fmt.Println(a.String())
-    }
+	Checkout(Express{Phone: "923000000"}, 900)
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Imports `fmt`.",
-    "",
-    "Declares a `Stringer` interface...",
-    "...requiring a `String` method.",
-    "Closes the interface.",
-    "",
-    "Declares an empty `Dog` type.",
-    "Declares an empty `Cat` type.",
-    "",
-    "`Dog` implements `String`.",
-    "`Cat` implements `String`.",
-    "",
-    "Opens `main`.",
-    "Builds a slice holding both a `Dog` and a `Cat` as `Stringer`s.",
-    "Loops over each element, ignoring the index with `_`.",
-    "Calls `String` through the interface — the right method runs for each type.",
-    "Closes the loop body.",
-    "Closes `main`.",
+error = "Express does not implement Payment (missing method Pay)"
+fixed = '''
+package main
+
+import "fmt"
+
+type Payment interface {
+	Pay(amount int) string
+}
+
+type Express struct{ Phone string }
+
+func (e Express) Pay(amount int) string {
+	return fmt.Sprintf("%d Kz to %s", amount, e.Phone)
+}
+
+func Checkout(p Payment, amount int) {
+	fmt.Println("paid:", p.Pay(amount))
+}
+
+func main() {
+	Checkout(Express{Phone: "923000000"}, 900)
+}
+'''
+note.en = '''
+`Express` has a method, but with another name. The compiler says which method is missing; the check happens where the
+value is used as a `Payment`, here in the call.
+'''
+note.pt = '''
+O `Express` tem um método, mas com outro nome. O compilador diz que método falta; a verificação acontece onde o valor é
+usado como `Payment`, aqui na chamada.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "pointer-receiver"
+code = '''
+package main
+
+import "fmt"
+
+type Payment interface {
+	Pay(amount int) string
+}
+
+type Card struct{ Spent int }
+
+func (c *Card) Pay(amount int) string {
+	c.Spent += amount
+	return fmt.Sprintf("%d Kz on card", amount)
+}
+
+func main() {
+	var p Payment = Card{}
+	fmt.Println(p.Pay(500))
+}
+'''
+error = "Card does not implement Payment (method Pay has pointer receiver)"
+fixed = '''
+package main
+
+import "fmt"
+
+type Payment interface {
+	Pay(amount int) string
+}
+
+type Card struct{ Spent int }
+
+func (c *Card) Pay(amount int) string {
+	c.Spent += amount
+	return fmt.Sprintf("%d Kz on card", amount)
+}
+
+func main() {
+	var p Payment = &Card{}
+	fmt.Println(p.Pay(500))
+}
+'''
+note.en = '''
+`Pay` belongs to `*Card`, not to `Card`. A `Card` value copied into the interface could not be changed by it, so Go
+refuses. Put a pointer in the interface: `&Card{}`.
+'''
+note.pt = '''
+O `Pay` pertence ao `*Card`, não ao `Card`. Um valor `Card` copiado para a interface não poderia ser mudado por ele, por
+isso o Go recusa. Põe um ponteiro na interface: `&Card{}`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "stringer"
+md.en = '''
+## Interfaces you already use
+
+The standard library is full of small interfaces. `fmt` checks whether a value has a method `String() string` (the
+interface `fmt.Stringer`) and, if it has, prints what that method returns.
+'''
+md.pt = '''
+## Interfaces que já usas
+
+A biblioteca padrão está cheia de interfaces pequenas. O `fmt` verifica se um valor tem um método `String() string` (a
+interface `fmt.Stringer`) e, se tiver, imprime o que esse método devolve.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "stringer-run"
+code = '''
+package main
+
+import "fmt"
+
+type Product struct {
+	Name  string
+	Price int
+}
+
+func (p Product) String() string {
+	return fmt.Sprintf("%s (%d Kz)", p.Name, p.Price)
+}
+
+func main() {
+	bread := Product{Name: "pao", Price: 300}
+	fmt.Println(bread)
+	fmt.Printf("on the shelf: %v\n", bread)
+}
+'''
+output = '''
+pao (300 Kz)
+on the shelf: pao (300 Kz)
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "assert"
+md.en = '''
+## Getting the real type back
+
+An interface value remembers what is inside. A **type assertion** asks for it: `c, ok := p.(Card)` gives the `Card` and
+`true`, or the zero value and `false`. A **type switch** asks for several types at once.
+'''
+md.pt = '''
+## Recuperar o tipo real
+
+Um valor de interface lembra-se do que tem lá dentro. Uma **afirmação de tipo** pede-o: `c, ok := p.(Card)` dá o `Card` e
+`true`, ou o valor zero e `false`. Um **switch de tipos** pergunta por vários tipos de uma vez.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "type-switch"
+code = '''
+package main
+
+import "fmt"
+
+type Payment interface{ Pay(amount int) string }
+
+type Cash struct{}
+type Card struct{ Last4 string }
+
+func (Cash) Pay(a int) string { return "cash" }
+func (Card) Pay(a int) string { return "card" }
+
+func Receipt(p Payment) string {
+	switch v := p.(type) {
+	case Cash:
+		return "no fee"
+	case Card:
+		return "card ..." + v.Last4 + ", 2% fee"
+	default:
+		return "unknown"
+	}
+}
+
+func main() {
+	fmt.Println(Receipt(Cash{}))
+	fmt.Println(Receipt(Card{Last4: "4021"}))
+	_, isCard := Payment(Cash{}).(Card)
+	fmt.Println(isCard)
+}
+'''
+output = '''
+no fee
+card ...4021, 2% fee
+false
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "nil-interface"
+question.en = "What happens when this program runs?"
+question.pt = "O que acontece quando este programa corre?"
+code = '''
+package main
+
+import "fmt"
+
+type Payment interface{ Pay(amount int) string }
+
+func main() {
+	var p Payment
+	fmt.Println(p.Pay(100))
+}
+'''
+options = [
+  { en = "It prints an empty line", pt = "Imprime uma linha vazia" },
+  { en = "It panics: the interface holds nothing to call `Pay` on", pt = "Dá panic: a interface não tem nada em que chamar o `Pay`" },
+  { en = "It does not compile", pt = "Não compila" },
 ]
-explanation = """
-The slice stores different concrete types behind one interface. The loop does not
-care which is which — it just asks each for its `String`, and Go dispatches to the
-correct method.
-"""
+answer = 1
+why.en = "A `var p Payment` with nothing assigned is `nil`. It compiles, and calling a method on it stops the program with a nil pointer dereference."
+why.pt = "Um `var p Payment` sem nada atribuído é `nil`. Compila, e chamar um método nele pára o programa com um nil pointer dereference."
+
+[[unit.step.lesson]]
+kind = "note"
+id = "small"
+tone = "tip"
+md.en = '''
+Keep interfaces small: one or two methods. `io.Reader` and `io.Writer` have one each, and half the standard library is
+built on them. Declare the interface where it is **used** (in `Checkout`'s package), not next to the types that satisfy
+it.
+'''
+md.pt = '''
+Mantém as interfaces pequenas: um ou dois métodos. O `io.Reader` e o `io.Writer` têm um cada, e metade da biblioteca
+padrão assenta neles. Declara a interface onde ela é **usada** (no pacote do `Checkout`), não ao lado dos tipos que a
+satisfazem.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Name a behaviour", pt = "Dar nome a um comportamento" },
+    { en = "`type Payment interface { Pay(int) string }`", pt = "`type Payment interface { Pay(int) string }`" },
+  ],
+  [
+    { en = "Satisfy it", pt = "Satisfazê-la" },
+    { en = "Give the type the methods; nothing else", pt = "Dá ao tipo os métodos; mais nada" },
+  ],
+  [
+    { en = "Accept any of them", pt = "Aceitar qualquer um" },
+    { en = "`func Checkout(p Payment, amount int)`", pt = "`func Checkout(p Payment, amount int)`" },
+  ],
+  [
+    { en = "Control how it prints", pt = "Controlar como se imprime" },
+    { en = "`func (p Product) String() string`", pt = "`func (p Product) String() string`" },
+  ],
+  [
+    { en = "Ask for the real type", pt = "Pedir o tipo real" },
+    { en = "`c, ok := p.(Card)` or `switch v := p.(type)`", pt = "`c, ok := p.(Card)` ou `switch v := p.(type)`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "ch7-label"
+title = "The label that prints braces"
+points = 15
+difficulty = 7
+task = "fix"
+entry = "Product"
+run_command = "go test ./..."
+intro = "The method is there, and fmt does not use it."
+instructions = '''
+Shelf labels are printed with `fmt.Sprint(product)` and should read `pao (300 Kz)`, but they come out as `{pao 300}`.
+**Fix it.**
+
+- `fmt.Sprint(Product{Name: "pao", Price: 300})` → `"pao (300 Kz)"`
+'''
+starter = '''
+package student
+
+import "fmt"
+
+type Product struct {
+	Name  string
+	Price int
+}
+
+func (p *Product) String() string {
+	return fmt.Sprintf("%s (%d Kz)", p.Name, p.Price)
+}
+'''
+tests = '''
+package student
+
+import (
+	"fmt"
+	"testing"
+)
+
+func TestValueLabel(t *testing.T) {
+	if got := fmt.Sprint(Product{Name: "pao", Price: 300}); got != "pao (300 Kz)" {
+		t.Fatalf("fmt.Sprint(Product) = %q, want %q", got, "pao (300 Kz)")
+	}
+}
+
+func TestLabelsInAList(t *testing.T) {
+	items := []Product{{Name: "leite", Price: 1200}, {Name: "arroz", Price: 2500}}
+	want := "[leite (1200 Kz) arroz (2500 Kz)]"
+	if got := fmt.Sprint(items); got != want {
+		t.Fatalf("fmt.Sprint(items) = %q, want %q", got, want)
+	}
+}
+'''
+hints = [
+  { en = "`fmt` looks for the interface `fmt.Stringer` on the value it receives. Does a `Product` value have a `String` method, or only a `*Product`?", pt = "O `fmt` procura a interface `fmt.Stringer` no valor que recebe. Um valor `Product` tem um método `String`, ou só um `*Product`?" },
+  { en = "`String` only reads the product, so it can have a value receiver: `func (p Product) String() string`.", pt = "O `String` só lê o produto, por isso pode ter um receptor valor: `func (p Product) String() string`." },
+]
+[unit.step.pt]
+title = "A etiqueta que imprime chavetas"
+intro = "O método está lá, e o fmt não o usa."
+instructions = '''
+As etiquetas das prateleiras imprimem-se com `fmt.Sprint(product)` e deviam dizer `pao (300 Kz)`, mas saem `{pao 300}`.
+**Corrige-o.**
+
+- `fmt.Sprint(Product{Name: "pao", Price: 300})` → `"pao (300 Kz)"`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+package student
+
+import "fmt"
+
+type Product struct {
+	Name  string
+	Price int
+}
+
+func (p Product) String() string {
+	return fmt.Sprintf("%s (%d Kz)", p.Name, p.Price)
+}
+'''
+justification = "The label is built once from the `n` characters of the name: **O(n)**."
+justification_pt = "A etiqueta constrói-se uma vez com os `n` caracteres do nome: **O(n)**."
 
 [[unit.step]]
 kind = "challenge"
 id = "ch7-totalarea"
 title = "Implement TotalArea"
-points = 30
-difficulty = 8
+points = 20
+difficulty = 7
+task = "write"
 entry = "TotalArea"
 run_command = "go test ./..."
-intro = """
-Apply interfaces. Define a `Shape` interface with an `Area` method, two concrete
-shapes that satisfy it, and a `TotalArea` function that sums the areas of any
-slice of shapes — one loop over the interface, whatever the concrete types.
-"""
-instructions = """
-## Your turn
+intro = "One loop over many types."
+instructions = '''
+The shop measures its floor space. Define a `Shape` interface with `Area() float64`, two shapes that satisfy it, and
+`TotalArea`, which adds up the areas of a slice of shapes.
 
-Define a `Shape` interface and a function that totals areas:
-
-```go
-type Shape interface {
-    Area() float64
-}
-
-func TotalArea(shapes []Shape) float64 { ... }
-```
-
-Also define two shapes that satisfy `Shape`:
-
-- `Square{Side float64}` with `Area() = Side * Side`
-- `Rect{Width, Height float64}` with `Area() = Width * Height`
-
-`TotalArea` returns the sum of `Area()` over every shape in the slice.
-
-Example:
-
+- `Square{Side float64}`: `Side * Side`
+- `Rect{Width, Height float64}`: `Width * Height`
 - `TotalArea([]Shape{Square{Side: 2}, Rect{Width: 3, Height: 4}})` → `16`
-
-Hidden tests decide correctness. Implement it, then submit.
-"""
+- `TotalArea(nil)` → `0`
+'''
 starter = '''
 package student
 
-// Shape is anything with an area.
 type Shape interface {
 	Area() float64
 }
 
-type Square struct{ Side float64 }
-type Rect struct{ Width, Height float64 }
-
-// TODO: give Square and Rect an Area method, then sum them.
-
-// TotalArea sums the area of every shape.
-func TotalArea(shapes []Shape) float64 {
-	return 0
-}
+// TODO: type Square, type Rect, their Area methods, and:
+// func TotalArea(shapes []Shape) float64
 '''
 tests = '''
 package student
@@ -4020,8 +4672,30 @@ func TestTotalAreaEmpty(t *testing.T) {
 		t.Fatalf("TotalArea(nil) = %v, want 0", got)
 	}
 }
-'''
 
+func TestTotalAreaMany(t *testing.T) {
+	shapes := []Shape{Square{Side: 1}, Square{Side: 3}, Rect{Width: 0.5, Height: 4}}
+	if got := TotalArea(shapes); got != 12 {
+		t.Fatalf("TotalArea = %v, want 12", got)
+	}
+}
+'''
+hints = [
+  { en = "Each shape is a struct with a method `Area() float64`; that is all `Shape` asks.", pt = "Cada forma é uma struct com um método `Area() float64`; é tudo o que o `Shape` pede." },
+  { en = "`TotalArea` ranges over the slice and adds `s.Area()`, without asking which shape `s` is. A `nil` slice simply has no rounds.", pt = "O `TotalArea` percorre a slice e soma `s.Area()`, sem perguntar que forma é o `s`. Uma slice `nil` simplesmente não tem voltas." },
+]
+[unit.step.pt]
+title = "Implementar TotalArea"
+intro = "Um ciclo sobre muitos tipos."
+instructions = '''
+A loja mede a área do chão. Define uma interface `Shape` com `Area() float64`, duas formas que a satisfaçam, e o
+`TotalArea`, que soma as áreas de uma slice de formas.
+
+- `Square{Side float64}`: `Side * Side`
+- `Rect{Width, Height float64}`: `Width * Height`
+- `TotalArea([]Shape{Square{Side: 2}, Rect{Width: 3, Height: 4}})` → `16`
+- `TotalArea(nil)` → `0`
+'''
 [unit.step.gabarito]
 time = "O(n)"
 space = "O(1)"
@@ -4046,71 +4720,137 @@ func TotalArea(shapes []Shape) float64 {
 	return total
 }
 '''
-justification = """
-`TotalArea` visits each of the `n` shapes once, calling a constant-time `Area` and
-adding it to a running total, so the time is **O(n)**. Only the single accumulator
-is stored, independent of `n`, so the extra space is **O(1)**.
-"""
+justification = "One call to `Area` per shape, keeping a running total: **O(n)** time, **O(1)** space."
+justification_pt = "Uma chamada ao `Area` por forma, guardando um total: tempo **O(n)**, espaço **O(1)**."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch7-fees"
+title = "A new way to pay"
+points = 25
+difficulty = 8
+task = "complete"
+entry = "Express"
+run_command = "go test ./..."
+intro = "Add a type; change nothing else."
+instructions = '''
+Each way of paying has a fee. `Cash` and `Card` are done, and `Charge` adds the fee of any `Payment` to an amount.
+**Complete** the file with `Express`, the Multicaixa Express payment: a fixed fee of `100` Kz, whatever the amount.
+
+- `Charge(Express{}, 1000)` → `1100`
+- `Charge(Card{}, 1000)` → `1020`
+'''
+starter = '''
+package student
+
+type Payment interface {
+	Fee(amount int) int
+}
+
+type Cash struct{}
+
+func (Cash) Fee(amount int) int { return 0 }
+
+type Card struct{}
+
+func (Card) Fee(amount int) int { return amount * 2 / 100 }
+
+// TODO: type Express, a fixed fee of 100 Kz
+
+func Charge(p Payment, amount int) int {
+	return amount + p.Fee(amount)
+}
+'''
+tests = '''
+package student
+
+import "testing"
+
+func TestExpressFee(t *testing.T) {
+	for _, amount := range []int{0, 1000, 250000} {
+		if got := Charge(Express{}, amount); got != amount+100 {
+			t.Errorf("Charge(Express{}, %d) = %d, want %d", amount, got, amount+100)
+		}
+	}
+}
+
+func TestOthersUnchanged(t *testing.T) {
+	if got := Charge(Card{}, 1000); got != 1020 {
+		t.Errorf("Charge(Card{}, 1000) = %d, want 1020", got)
+	}
+	if got := Charge(Cash{}, 1000); got != 1000 {
+		t.Errorf("Charge(Cash{}, 1000) = %d, want 1000", got)
+	}
+}
+
+func TestExpressIsAPayment(t *testing.T) {
+	var p Payment = Express{}
+	if p.Fee(5) != 100 {
+		t.Fatalf("Express{}.Fee(5) = %d, want 100", p.Fee(5))
+	}
+}
+'''
+hints = [
+  { en = "Copy the shape of `Cash`: an empty struct and one method.", pt = "Copia a forma do `Cash`: uma struct vazia e um método." },
+  { en = "`type Express struct{}` and `func (Express) Fee(amount int) int { return 100 }`. `Charge` works with it without a single change.", pt = "`type Express struct{}` e `func (Express) Fee(amount int) int { return 100 }`. O `Charge` funciona com ele sem mudar uma linha." },
+]
+[unit.step.pt]
+title = "Uma nova maneira de pagar"
+intro = "Acrescenta um tipo; não mudes mais nada."
+instructions = '''
+Cada maneira de pagar tem uma taxa. O `Cash` e o `Card` estão feitos, e o `Charge` junta a taxa de qualquer `Payment` a
+um valor. **Completa** o ficheiro com o `Express`, o pagamento por Multicaixa Express: uma taxa fixa de `100` Kz, seja
+qual for o valor.
+
+- `Charge(Express{}, 1000)` → `1100`
+- `Charge(Card{}, 1000)` → `1020`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+package student
+
+type Payment interface {
+	Fee(amount int) int
+}
+
+type Cash struct{}
+
+func (Cash) Fee(amount int) int { return 0 }
+
+type Card struct{}
+
+func (Card) Fee(amount int) int { return amount * 2 / 100 }
+
+type Express struct{}
+
+func (Express) Fee(amount int) int { return 100 }
+
+func Charge(p Payment, amount int) int {
+	return amount + p.Fee(amount)
+}
+'''
+justification = "Each fee is one or two arithmetic operations: **O(1)**."
+justification_pt = "Cada taxa são uma ou duas operações aritméticas: **O(1)**."
 
 # ═════════════════════════════════════════════════════════════════════════════
 # UNIT 8 — Slices & maps
 # ═════════════════════════════════════════════════════════════════════════════
 [[unit]]
 id = "u8-slices-maps"
-concepts = '''
-## The idea
-
-Most programs handle collections of data. Two **data structures** cover the vast majority of cases.
-
-A **dynamic array** stores elements of one type in a **contiguous** block of memory, in order. Reading element `i` is **O(1)** because its address can be computed directly. When the array is full, a bigger block is allocated and the elements are copied over. Because the capacity grows geometrically, adding at the end is **amortised O(1)**.
-
-A **hash table** stores **key→value** pairs. A **hash function** turns each key into a bucket position, so looking up, inserting or deleting a key takes **O(1) on average**, no matter how many entries there are. Hash tables are the standard tool for counting, grouping, caching and removing duplicates.
-
-## How Go does it
-
-Go's dynamic array is the **slice**. A slice is a small header that points to an underlying **backing array** and records a length (`len`) and a capacity (`cap`). You grow a slice with `append` and take sub-slices with `s[low:high]`, where `high` is exclusive:
-
-```go
-fruits := []string{"apple", "pear"}
-fruits = append(fruits, "fig", "kiwi")
-fmt.Println(len(fruits), fruits[1:3])   // 4 [pear fig]
-```
-
-Go's hash table is the **map**, written `map[KeyType]ValueType`. Reading a missing key returns the value type's zero value. The **comma-ok** form tells you whether the key was really present, and `delete` removes a key:
-
-```go
-capitals := make(map[string]string)
-capitals["Angola"] = "Luanda"
-city, ok := capitals["Peru"]          // city == "", ok == false
-delete(capitals, "Angola")
-for country, c := range capitals {   // order is not specified
-    fmt.Println(country, c)
-}
-```
-
-`make(map[K]V)` creates an empty, ready-to-use map; a literal like `map[string]int{"a": 1}` creates and fills one.
-
-## What is special or tricky
-
-- **Always assign `append` back.** `append` may allocate a new backing array and return a new header. Calling `append(s, x)` as a bare statement is a compile error (`is not used`), and dropping the result loses the element.
-- **Sub-slices share memory.** `t := s[0:2]` points into the same backing array, so writing `t[0]` changes `s[0]` too.
-- **Out-of-range indexes panic** at run time: `index out of range [5] with length 3`.
-- **A nil map can be read but not written.** `var m map[string]int` declares a nil map; `m["x"] = 1` panics with `assignment to entry in nil map`. Create maps with `make` or a literal.
-- **Map iteration order is randomised** and differs between runs. Never rely on it; sort the keys if you need a stable order.
-- **A missing key is not an error.** `m[k]` quietly returns the zero value, which is handy for counters but can hide typos. Use comma-ok when you need to tell absent from zero.
-
-## What you will practise
-
-You will grow a slice with `append` and check its `len`, build and query a map, and then combine the two: walk a slice once and build a map that summarises it.
-'''
 title = "Slices & maps"
+intro = '''
+The two collections every Go program uses: slices, lists that grow, and maps, which find a value by its key. And the two surprises each of them keeps.
+'''
 difficulty = 8
 level = "intermediate"
-intro = """
-Two collections power almost every Go program: the **slice** (a growable, ordered
-list) and the **map** (a key→value lookup table). By the end you count how many
-times each word appears — a tiny search index.
-"""
+
+[unit.pt]
+title = "Slices e maps"
+intro = '''
+As duas colecções que todos os programas Go usam: as slices, listas que crescem, e os maps, que encontram um valor pela chave. E as duas surpresas que cada uma guarda.
+'''
 
 [[unit.step]]
 kind = "concept"
@@ -4118,163 +4858,496 @@ id = "c8-collections"
 title = "Slices and maps"
 points = 5
 difficulty = 8
-run_command = ""
-intro = """
-A slice is a view over a contiguous, growable array of elements of one type. A map
-stores key→value pairs with average constant-time lookup via hashing. Between them
-they cover ordered lists and keyed lookups.
-"""
-body = """
-## Slice
+intro = '''
+A slice is a window onto an array; a map is a table of keys and values. Here the shop keeps its sales in one and its stock in the other.
+'''
+[unit.step.pt]
+title = "Slices e maps"
+intro = '''
+Uma slice é uma janela sobre um array; um map é uma tabela de chaves e valores. Aqui a loja guarda as vendas numa e o stock na outra.
+'''
 
-```go
-nums := []int{1, 2, 3}
-nums = append(nums, 4)   // grows the slice
-fmt.Println(len(nums))   // 4
-```
+[[unit.step.lesson]]
+kind = "text"
+id = "why"
+md.en = '''
+## The problem: a day of sales
 
-`append` returns a (possibly new) slice, so you assign it back. `len` reports the
-length.
+During the day the till records every sale, and nobody knows in the morning how many there will be. At night the owner
+wants to know how many loaves were sold, and how many are left of each product.
 
-## Map
+A **slice** holds a list that grows: `[]string` for the sales. A **map** holds a value for each key: `map[string]int`
+from a product to how many are left.
+'''
+md.pt = '''
+## O problema: um dia de vendas
 
-```go
-ages := map[string]int{"Ana": 30}
-ages["Bo"] = 25             // insert
-fmt.Println(ages["Ana"])    // 30
+Durante o dia a caixa regista cada venda, e de manhã ninguém sabe quantas vão ser. À noite o dono quer saber quantos pães
+se venderam, e quantos sobram de cada produto.
 
-n, ok := ages["Zed"]        // ok is false when the key is absent
-```
+Uma **slice** guarda uma lista que cresce: `[]string` para as vendas. Um **map** guarda um valor por chave:
+`map[string]int` de um produto para quantos sobram.
+'''
 
-A map lookup is **O(1)** on average — that is why maps are the go-to tool for
-counting, grouping, and de-duplicating. The comma-ok form (`n, ok := m[k]`) tells
-you whether the key existed.
-"""
-
-[[unit.step]]
-kind = "drill"
-id = "d1-slice"
-title = "Grow a slice with append"
-points = 10
-difficulty = 8
-placeholder_policy = "on_demand"
-run_command = "go run ."
-intro = """
-`append` adds an element and returns the resulting slice, which you store back into
-`nums`. `len` reports how many elements it now holds.
-"""
-prompt = """
-Create a slice, append to it, and print the slice and its length.
-"""
-target = '''
+[[unit.step.lesson]]
+kind = "run"
+id = "append"
+code = '''
 package main
 
 import "fmt"
 
 func main() {
-    nums := []int{1, 2, 3}
-    nums = append(nums, 4)
-    fmt.Println(nums, len(nums))
+	var sales []string
+	fmt.Println(len(sales), sales == nil)
+	sales = append(sales, "pao")
+	sales = append(sales, "leite", "pao")
+	fmt.Println(len(sales), sales)
+	fmt.Println(sales[0], sales[1:3])
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Imports `fmt`.",
-    "",
-    "Opens `main`.",
-    "Creates a slice of three integers.",
-    "Appends a 4; `append` returns the new slice, assigned back to `nums`.",
-    "Prints the slice and its length (4).",
-    "Closes `main`.",
-]
-explanation = """
-Slices grow with `append`, which may allocate a bigger backing array and return a
-new slice header — so you always assign the result back.
-"""
+output = '''
+0 true
+3 [pao leite pao]
+pao [leite pao]
+'''
+note.en = '''
+A slice declared with `var` is `nil` and has length `0`, and `append` works on it. `append` **returns** the new slice:
+always assign it back. `s[1:3]` is the part from index `1` up to, but not including, `3`.
+'''
+note.pt = '''
+Uma slice declarada com `var` é `nil` e tem comprimento `0`, e o `append` funciona com ela. O `append` **devolve** a slice
+nova: atribui-a sempre de volta. O `s[1:3]` é a parte do índice `1` até ao `3`, sem o incluir.
+'''
 
-[[unit.step]]
-kind = "drill"
-id = "d2-map"
-title = "Look things up with a map"
-points = 10
-difficulty = 8
-placeholder_policy = "on_demand"
-run_command = "go run ."
-intro = """
-A map associates keys with values. You create one with a literal, insert with
-`m[key] = value`, and read with `m[key]`.
-"""
-prompt = """
-Create a map from names to ages, insert a new pair, and print two values.
-"""
-target = '''
+[[unit.step.lesson]]
+kind = "fail"
+id = "append-unused"
+code = '''
 package main
 
 import "fmt"
 
 func main() {
-    ages := map[string]int{"Ana": 30}
-    ages["Bo"] = 25
-    fmt.Println(ages["Ana"], ages["Bo"])
+	var sales []string
+	append(sales, "pao")
+	fmt.Println(sales)
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Imports `fmt`.",
-    "",
-    "Opens `main`.",
-    "Creates a map from string keys to int values, with one pair.",
-    "Inserts a second pair by assigning to a new key.",
-    "Looks up both keys and prints their values.",
-    "Closes `main`.",
+error = "append(sales, \"pao\") (value of type []string) is not used"
+fixed = '''
+package main
+
+import "fmt"
+
+func main() {
+	var sales []string
+	sales = append(sales, "pao")
+	fmt.Println(sales)
+}
+'''
+note.en = '''
+`append` does not change `sales` in place: it gives back a slice, which may even live somewhere new in memory. Go refuses
+to throw that result away.
+'''
+note.pt = '''
+O `append` não muda a `sales` no sítio: devolve uma slice, que pode até viver noutro sítio da memória. O Go recusa deitar
+esse resultado fora.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "window"
+md.en = '''
+## A slice is a window, not a copy
+
+Under every slice there is an **array** in memory. `a[:2]` makes a new slice that looks at the **same** array. Change an
+element through one, and the other sees it.
+'''
+md.pt = '''
+## Uma slice é uma janela, não uma cópia
+
+Por baixo de cada slice há um **array** na memória. O `a[:2]` faz uma slice nova que olha para o **mesmo** array. Muda um
+elemento por uma, e a outra vê a mudança.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "shared"
+code = '''
+package main
+
+import "fmt"
+
+func main() {
+	prices := []int{300, 1200, 250}
+	firstTwo := prices[:2]
+	firstTwo[0] = 350
+	fmt.Println(prices)
+}
+'''
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "prices", value = "len 3", to = "arr" },
 ]
-explanation = """
-Maps give you average constant-time lookup by key — the right tool whenever you
-need to find a value by name rather than by position.
-"""
+heap = [
+  { id = "arr", value = "[300 1200 250]" },
+]
+[unit.step.lesson.frames.note]
+en = "`prices` is a window of 3 onto an array."
+pt = "O `prices` é uma janela de 3 sobre um array."
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "prices", value = "len 3", to = "arr" },
+  { name = "firstTwo", value = "len 2", to = "arr" },
+]
+heap = [
+  { id = "arr", value = "[300 1200 250]" },
+]
+[unit.step.lesson.frames.note]
+en = "`firstTwo` is a second window, of 2, onto the **same** array. Nothing was copied."
+pt = "O `firstTwo` é uma segunda janela, de 2, sobre o **mesmo** array. Nada foi copiado."
+
+[[unit.step.lesson.frames]]
+line = 8
+stack = [
+  { name = "prices", value = "len 3", to = "arr" },
+  { name = "firstTwo", value = "len 2", to = "arr" },
+]
+heap = [
+  { id = "arr", value = "[350 1200 250]" },
+]
+[unit.step.lesson.frames.note]
+en = "Writing through `firstTwo` writes into the array."
+pt = "Escrever pelo `firstTwo` escreve no array."
+
+[[unit.step.lesson.frames]]
+line = 9
+stack = [
+  { name = "prices", value = "len 3", to = "arr" },
+  { name = "firstTwo", value = "len 2", to = "arr" },
+]
+heap = [
+  { id = "arr", value = "[350 1200 250]" },
+]
+[unit.step.lesson.frames.note]
+en = "So `prices` prints `[350 1200 250]`. To get an independent list, copy it: `slices.Clone(prices)`."
+pt = "Por isso o `prices` imprime `[350 1200 250]`. Para ter uma lista independente, copia-a: `slices.Clone(prices)`."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "maps"
+md.en = '''
+## Maps: a value for each key
+
+`make(map[string]int)` creates an empty map. `m[k] = v` sets a value, `m[k]` reads it, `delete(m, k)` removes it. A key
+that is not there reads as the **zero value**; the second result, `v, ok := m[k]`, tells «missing» from «zero».
+'''
+md.pt = '''
+## Maps: um valor para cada chave
+
+O `make(map[string]int)` cria um map vazio. O `m[k] = v` dá um valor, o `m[k]` lê-o, o `delete(m, k)` tira-o. Uma chave
+que não está lá lê-se como o **valor zero**; o segundo resultado, `v, ok := m[k]`, distingue «falta» de «zero».
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "stock"
+code = '''
+package main
+
+import "fmt"
+
+func main() {
+	stock := make(map[string]int)
+	stock["pao"] = 40
+	stock["leite"] = 0
+	stock["pao"] -= 3
+
+	fmt.Println(stock["pao"], stock["arroz"])
+	_, ok := stock["leite"]
+	_, found := stock["arroz"]
+	fmt.Println(ok, found, len(stock))
+
+	delete(stock, "leite")
+	fmt.Println(len(stock))
+}
+'''
+output = '''
+37 0
+true false 2
+1
+'''
+note.en = '''
+`stock["arroz"]` is `0` though there is no rice at all: only `ok` says whether the key exists. Milk is in the map with `0`.
+'''
+note.pt = '''
+O `stock["arroz"]` é `0` apesar de não haver arroz nenhum: só o `ok` diz se a chave existe. O leite está no map com `0`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "nil-map"
+code = '''
+package main
+
+import "fmt"
+
+func main() {
+	var stock map[string]int
+	fmt.Println(stock["pao"])
+	stock["pao"] = 40
+}
+'''
+error = "panic: assignment to entry in nil map"
+fixed = '''
+package main
+
+import "fmt"
+
+func main() {
+	stock := make(map[string]int)
+	fmt.Println(stock["pao"])
+	stock["pao"] = 40
+}
+'''
+note.en = '''
+A map declared with `var` is `nil`. Reading from it is allowed (it is empty), but writing panics: there is no table to
+write into yet. Create it with `make` or with a literal, `map[string]int{}`.
+'''
+note.pt = '''
+Um map declarado com `var` é `nil`. Ler dele é permitido (está vazio), mas escrever dá panic: ainda não há tabela onde
+escrever. Cria-o com `make` ou com um literal, `map[string]int{}`.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "order"
+question.en = "The shop prints its stock with `for name, n := range stock`. In what order do the products come out?"
+question.pt = "A loja imprime o stock com `for name, n := range stock`. Por que ordem saem os produtos?"
+options = [
+  { en = "In the order they were added", pt = "Pela ordem em que foram acrescentados" },
+  { en = "In alphabetical order", pt = "Por ordem alfabética" },
+  { en = "In no fixed order: it may change from run to run", pt = "Sem ordem fixa: pode mudar de uma corrida para outra" },
+]
+answer = 2
+why.en = "Go deliberately varies the order of a map's range. When the order matters, collect the keys, sort them, and range over the sorted keys."
+why.pt = "O Go varia de propósito a ordem do range de um map. Quando a ordem importa, junta as chaves, ordena-as e percorre as chaves ordenadas."
+
+[[unit.step.lesson]]
+kind = "run"
+id = "sorted"
+code = '''
+package main
+
+import (
+	"fmt"
+	"sort"
+)
+
+func main() {
+	stock := map[string]int{"pao": 37, "arroz": 12, "leite": 20}
+	names := make([]string, 0, len(stock))
+	for name := range stock {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		fmt.Println(name, stock[name])
+	}
+}
+'''
+output = '''
+arroz 12
+leite 20
+pao 37
+'''
+note.en = '''
+`make([]string, 0, len(stock))` makes an empty slice with room for every key, so `append` never has to move it.
+'''
+note.pt = '''
+O `make([]string, 0, len(stock))` faz uma slice vazia com espaço para todas as chaves, por isso o `append` nunca a tem de
+mudar de sítio.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "capacity"
+tone = "tip"
+md.en = '''
+A slice has a length, `len(s)`, and a capacity, `cap(s)`: how much its array can hold. While there is room, `append`
+writes into the same array; when it is full, `append` allocates a bigger one and copies. That is why the result of
+`append` must always be assigned, and why two slices that shared an array may stop sharing it after an `append`.
+'''
+md.pt = '''
+Uma slice tem um comprimento, `len(s)`, e uma capacidade, `cap(s)`: quanto o array dela consegue guardar. Enquanto há
+espaço, o `append` escreve no mesmo array; quando está cheio, o `append` reserva um maior e copia. É por isso que o
+resultado do `append` tem sempre de ser atribuído, e que duas slices que partilhavam um array podem deixar de o partilhar
+depois de um `append`.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "An empty list", pt = "Uma lista vazia" },
+    { en = "`var s []string` or `s := []string{}`", pt = "`var s []string` ou `s := []string{}`" },
+  ],
+  [
+    { en = "Add to it", pt = "Acrescentar-lhe" },
+    { en = "`s = append(s, x)`", pt = "`s = append(s, x)`" },
+  ],
+  [
+    { en = "Part of it (shared)", pt = "Uma parte (partilhada)" },
+    { en = "`s[1:3]`", pt = "`s[1:3]`" },
+  ],
+  [
+    { en = "An empty map", pt = "Um map vazio" },
+    { en = "`m := make(map[string]int)`", pt = "`m := make(map[string]int)`" },
+  ],
+  [
+    { en = "Set, read, remove", pt = "Pôr, ler, tirar" },
+    { en = "`m[k] = v`, `m[k]`, `delete(m, k)`", pt = "`m[k] = v`, `m[k]`, `delete(m, k)`" },
+  ],
+  [
+    { en = "Is the key there?", pt = "A chave está lá?" },
+    { en = "`v, ok := m[k]`", pt = "`v, ok := m[k]`" },
+  ],
+  [
+    { en = "Range in a fixed order", pt = "Percorrer por uma ordem fixa" },
+    { en = "collect the keys, `sort.Strings(keys)`", pt = "junta as chaves, `sort.Strings(keys)`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "ch8-instock"
+title = "What is on the shelves"
+points = 20
+difficulty = 8
+task = "fix"
+entry = "InStock"
+run_command = "go test ./..."
+intro = "The list never gets anything."
+instructions = '''
+`InStock` should return, in alphabetical order, the names of the products with stock left. It does not compile. **Fix
+it.**
+
+- `InStock(map[string]int{"pao": 37, "leite": 0, "arroz": 12})` → `["arroz", "pao"]`
+- `InStock(map[string]int{})` → `[]` (empty, not `nil`)
+'''
+starter = '''
+package student
+
+import "sort"
+
+func InStock(stock map[string]int) []string {
+	names := []string{}
+	for name, n := range stock {
+		if n > 0 {
+			append(names, name)
+		}
+	}
+	sort.Strings(names)
+	return names
+}
+'''
+tests = '''
+package student
+
+import (
+	"reflect"
+	"testing"
+)
+
+func TestSomeLeft(t *testing.T) {
+	got := InStock(map[string]int{"pao": 37, "leite": 0, "arroz": 12})
+	if want := []string{"arroz", "pao"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("InStock = %q, want %q", got, want)
+	}
+}
+
+func TestNothing(t *testing.T) {
+	got := InStock(map[string]int{})
+	if got == nil || len(got) != 0 {
+		t.Fatalf("InStock(empty) = %#v, want an empty, non-nil slice", got)
+	}
+}
+
+func TestManyAreSorted(t *testing.T) {
+	stock := map[string]int{"sal": 1, "agua": 5, "oleo": 2, "feijao": 0, "massa": 9}
+	got := InStock(stock)
+	if want := []string{"agua", "massa", "oleo", "sal"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("InStock = %q, want %q", got, want)
+	}
+}
+'''
+hints = [
+  { en = "Read the compiler's message: what does `append` give back, and where does it go?", pt = "Lê a mensagem do compilador: o que devolve o `append`, e para onde vai?" },
+  { en = "`names = append(names, name)`.", pt = "`names = append(names, name)`." },
+]
+[unit.step.pt]
+title = "O que está nas prateleiras"
+intro = "A lista nunca recebe nada."
+instructions = '''
+O `InStock` devia devolver, por ordem alfabética, os nomes dos produtos que ainda têm stock. Não compila. **Corrige-o.**
+
+- `InStock(map[string]int{"pao": 37, "leite": 0, "arroz": 12})` → `["arroz", "pao"]`
+- `InStock(map[string]int{})` → `[]` (vazia, não `nil`)
+'''
+[unit.step.gabarito]
+time = "O(n log n)"
+space = "O(n)"
+solution = '''
+package student
+
+import "sort"
+
+func InStock(stock map[string]int) []string {
+	names := []string{}
+	for name, n := range stock {
+		if n > 0 {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	return names
+}
+'''
+justification = "One pass over the `n` products, then sorting the names: **O(n log n)** time, **O(n)** space for the list."
+justification_pt = "Uma passagem pelos `n` produtos, e depois ordenar os nomes: tempo **O(n log n)**, espaço **O(n)** para a lista."
 
 [[unit.step]]
 kind = "challenge"
 id = "ch8-wordcount"
 title = "Implement WordCount"
-points = 30
-difficulty = 9
+points = 25
+difficulty = 8
+task = "write"
 entry = "WordCount"
 run_command = "go test ./..."
-intro = """
-Apply slices and maps together. You walk a slice of words once and tally each word
-in a map — the core of every search index and histogram. One linear pass does it.
-"""
-instructions = """
-## Your turn
+intro = "Count with a map."
+instructions = '''
+Write `WordCount`: it returns a map from each distinct word of the slice to how many times it appears. The shop uses it
+on the day's list of sales.
 
-Implement the function `WordCount`:
-
-```go
-func WordCount(words []string) map[string]int { ... }
-```
-
-Return a map from each distinct word to the number of times it appears in the
-slice.
-
-Examples:
-
-- `WordCount([]string{"a", "b", "a"})` → `{"a": 2, "b": 1}`
-- `WordCount(nil)` → `{}` (an empty, non-nil map)
-
-**Hint:** start with `counts := make(map[string]int)` and do `counts[w]++` for
-each word.
-
-Hidden tests decide correctness. Implement it, then submit.
-"""
+- `WordCount([]string{"pao", "leite", "pao"})` → `{"pao": 2, "leite": 1}`
+- `WordCount(nil)` → `{}` (an empty, non-`nil` map)
+'''
 starter = '''
 package student
 
-// WordCount tallies how many times each word appears.
 func WordCount(words []string) map[string]int {
-	// TODO: count each word into a map
+	// TODO
 	return nil
 }
 '''
@@ -4285,22 +5358,42 @@ import "testing"
 
 func TestWordCountBasic(t *testing.T) {
 	got := WordCount([]string{"a", "b", "a"})
-	if got["a"] != 2 || got["b"] != 1 {
+	if got["a"] != 2 || got["b"] != 1 || len(got) != 2 {
 		t.Fatalf("WordCount = %v, want a:2 b:1", got)
+	}
+}
+
+func TestWordCountSales(t *testing.T) {
+	got := WordCount([]string{"pao", "leite", "pao", "pao", "arroz"})
+	if got["pao"] != 3 || got["leite"] != 1 || got["arroz"] != 1 || len(got) != 3 {
+		t.Fatalf("WordCount = %v, want pao:3 leite:1 arroz:1", got)
 	}
 }
 
 func TestWordCountEmpty(t *testing.T) {
 	got := WordCount(nil)
 	if got == nil {
-		t.Fatalf("WordCount(nil) returned a nil map, want empty map")
+		t.Fatalf("WordCount(nil) returned a nil map, want an empty map")
 	}
 	if len(got) != 0 {
 		t.Fatalf("WordCount(nil) = %v, want empty", got)
 	}
 }
 '''
+hints = [
+  { en = "Start with `counts := make(map[string]int)`, so it is never `nil`.", pt = "Começa com `counts := make(map[string]int)`, para nunca ser `nil`." },
+  { en = "A missing key reads as `0`, so `counts[w]++` works the first time too.", pt = "Uma chave que falta lê-se como `0`, por isso o `counts[w]++` também funciona da primeira vez." },
+]
+[unit.step.pt]
+title = "Implementar WordCount"
+intro = "Contar com um map."
+instructions = '''
+Escreve `WordCount`: devolve um map de cada palavra diferente da slice para quantas vezes aparece. A loja usa-o na lista
+das vendas do dia.
 
+- `WordCount([]string{"pao", "leite", "pao"})` → `{"pao": 2, "leite": 1}`
+- `WordCount(nil)` → `{}` (um map vazio, não `nil`)
+'''
 [unit.step.gabarito]
 time = "O(n)"
 space = "O(k)"
@@ -4315,78 +5408,117 @@ func WordCount(words []string) map[string]int {
 	return counts
 }
 '''
-justification = """
-The function makes one pass over the `n` words, doing an average constant-time map
-update per word, so the time is **O(n)**. The map stores one entry per distinct
-word, so the space is **O(k)** where `k` is the number of distinct words
-(`k <= n`).
-"""
+justification = "One map update per word, each **O(1)** on average: **O(n)** time; the map holds the `k` distinct words: **O(k)** space."
+justification_pt = "Uma actualização do map por palavra, cada uma **O(1)** em média: tempo **O(n)**; o map guarda as `k` palavras diferentes: espaço **O(k)**."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch8-bestseller"
+title = "The best seller"
+points = 30
+difficulty = 9
+task = "complete"
+entry = "BestSeller"
+run_command = "go test ./..."
+intro = "Count, then choose, the same way every time."
+instructions = '''
+**Complete** `BestSeller`: it returns the product that appears most often in the day's sales, and how many times. The
+counting is done. On a tie, the name that comes first alphabetically wins, so the answer never depends on the map's
+order. No sales gives `("", 0)`.
+
+- `BestSeller([]string{"pao", "leite", "pao"})` → `("pao", 2)`
+- `BestSeller([]string{"leite", "arroz"})` → `("arroz", 1)`
+'''
+starter = '''
+package student
+
+func BestSeller(sales []string) (string, int) {
+	counts := make(map[string]int)
+	for _, s := range sales {
+		counts[s]++
+	}
+	best, most := "", 0
+	// TODO: choose from counts
+	return best, most
+}
+'''
+tests = '''
+package student
+
+import "testing"
+
+func check(t *testing.T, sales []string, wantName string, wantN int) {
+	t.Helper()
+	for i := 0; i < 20; i++ { // a map's order changes between runs
+		name, n := BestSeller(sales)
+		if name != wantName || n != wantN {
+			t.Fatalf("BestSeller(%q) = (%q, %d), want (%q, %d)", sales, name, n, wantName, wantN)
+		}
+	}
+}
+
+func TestClearWinner(t *testing.T) { check(t, []string{"pao", "leite", "pao"}, "pao", 2) }
+func TestTie(t *testing.T)         { check(t, []string{"leite", "arroz"}, "arroz", 1) }
+func TestTieOfThree(t *testing.T) {
+	check(t, []string{"sal", "oleo", "agua", "sal", "oleo", "agua"}, "agua", 2)
+}
+func TestNoSales(t *testing.T) { check(t, nil, "", 0) }
+'''
+hints = [
+  { en = "Range over `counts` and keep the best so far in `best` and `most`.", pt = "Percorre o `counts` e guarda o melhor até agora em `best` e `most`." },
+  { en = "Replace the best when `n > most`, **or** when `n == most && name < best`: then the order of the range no longer matters.", pt = "Troca o melhor quando `n > most`, **ou** quando `n == most && name < best`: assim a ordem do range deixa de contar." },
+]
+[unit.step.pt]
+title = "O mais vendido"
+intro = "Conta, e depois escolhe, sempre da mesma maneira."
+instructions = '''
+**Completa** o `BestSeller`: devolve o produto que aparece mais vezes nas vendas do dia, e quantas vezes. A contagem está
+feita. Num empate ganha o nome que vem primeiro por ordem alfabética, para a resposta nunca depender da ordem do map. Sem
+vendas, dá `("", 0)`.
+
+- `BestSeller([]string{"pao", "leite", "pao"})` → `("pao", 2)`
+- `BestSeller([]string{"leite", "arroz"})` → `("arroz", 1)`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(k)"
+solution = '''
+package student
+
+func BestSeller(sales []string) (string, int) {
+	counts := make(map[string]int)
+	for _, s := range sales {
+		counts[s]++
+	}
+	best, most := "", 0
+	for name, n := range counts {
+		if n > most || (n == most && name < best) {
+			best, most = name, n
+		}
+	}
+	return best, most
+}
+'''
+justification = "One pass to count the `n` sales and one over the `k` products: **O(n)** time, **O(k)** space for the counts."
+justification_pt = "Uma passagem para contar as `n` vendas e outra pelos `k` produtos: tempo **O(n)**, espaço **O(k)** para as contagens."
 
 # ═════════════════════════════════════════════════════════════════════════════
 # UNIT 9 — Errors
 # ═════════════════════════════════════════════════════════════════════════════
 [[unit]]
 id = "u9-errors"
-concepts = '''
-## The idea
-
-Things go wrong: a file is missing, the input is invalid, the network is down. A language needs a way to signal **failure** and let the caller decide what to do. Many languages use **exceptions**, which jump out of the current function and unwind the call stack until some handler catches them. That is convenient, but the failure path is invisible at the call site.
-
-Go takes another approach: **errors are values**. A function that can fail returns an extra result of type `error`, and the caller checks it right away. Every failure path is visible in the code, and handling an error is ordinary control flow with `if`, nothing magical.
-
-## How Go does it
-
-`error` is a built-in interface with a single method, `Error() string`. By convention it is the **last** result, and `nil` means success. When there is an error, the other results are usually zero values that the caller should ignore.
-
-```go
-var ErrInsufficient = errors.New("insufficient funds")
-
-func withdraw(balance, amount int) (int, error) {
-    if amount > balance {
-        return balance, ErrInsufficient
-    }
-    return balance - amount, nil
-}
-
-left, err := withdraw(50, 80)
-if err != nil {
-    fmt.Println("cannot withdraw:", err)
-    return
-}
-fmt.Println("left:", left)
-```
-
-`errors.New` builds a simple error. A package-level error variable like `ErrInsufficient` is called a **sentinel error**: a known value that callers can compare against.
-
-As an error travels up the call stack, each layer can add context by **wrapping** it with `fmt.Errorf` and the `%w` verb. `errors.Is` then searches the whole chain:
-
-```go
-err := fmt.Errorf("pay invoice 42: %w", ErrInsufficient)
-fmt.Println(err)                             // pay invoice 42: insufficient funds
-fmt.Println(errors.Is(err, ErrInsufficient)) // true
-```
-
-## What is special or tricky
-
-- **Check the error first, then use the value.** Using a result before testing `err` is a common bug; when `err != nil`, the other results are not meaningful.
-- **Don't ignore errors.** Writing `v, _ := f()` throws the error away. The compiler allows it, but it hides failures. If you assign `err` and never read it, the compiler reports `declared and not used`.
-- **`%w` versus `%v`.** `%v` only copies the message text; `%w` keeps the original error inside, so `errors.Is` can still find it. Compare with `==` only when you know the error was not wrapped.
-- **Error strings are lowercase with no final punctuation**, because they are often embedded in longer messages: `"open config: file not found"`.
-- **`panic` is not for ordinary failures.** It is reserved for truly unexpected states, such as a program bug. Dividing an integer by zero triggers a runtime panic, which is why code that divides by user input should check the divisor first and return an error instead.
-
-## What you will practise
-
-You will return an error or `nil` from a validation function, wrap a sentinel error with `%w` and detect it with `errors.Is`, and then write a function with the canonical `(result, error)` signature that refuses a bad input instead of crashing.
-'''
 title = "Errors"
+intro = '''
+In Go a function that can fail says so in its results: it returns an `error`, and the caller checks it. Build errors, wrap them, and recognise them.
+'''
 difficulty = 9
 level = "intermediate"
-intro = """
-Go has no exceptions. Instead, a function that can fail returns an `error` as its
-last result, and the caller checks it. You will use `errors.New`, `fmt.Errorf` with
-`%w`, and the `err != nil` pattern. By the end you divide safely, returning an error
-on divide-by-zero.
-"""
+
+[unit.pt]
+title = "Erros"
+intro = '''
+Em Go uma função que pode falhar di-lo nos resultados: devolve um `error`, e quem chama verifica-o. Constrói erros, embrulha-os e reconhece-os.
+'''
 
 [[unit.step]]
 kind = "concept"
@@ -4394,216 +5526,566 @@ id = "c9-errors"
 title = "Errors are values"
 points = 5
 difficulty = 9
-run_command = ""
-intro = """
-In Go an error is just a value that implements the `error` interface (one method,
-`Error() string`). Returning errors instead of throwing them makes every failure
-path explicit and visible in the code.
-"""
-body = """
-## Return and check
+intro = '''
+There are no exceptions in Go. Here a sale that cannot happen returns an error, the caller decides what to do, and you see the difference from a panic.
+'''
+[unit.step.pt]
+title = "Os erros são valores"
+intro = '''
+Em Go não há excepções. Aqui uma venda que não pode acontecer devolve um erro, quem chama decide o que fazer, e vês a diferença para um panic.
+'''
 
-```go
-import (
-    "errors"
-    "fmt"
-)
+[[unit.step.lesson]]
+kind = "text"
+id = "why"
+md.en = '''
+## The problem: not every sale can happen
 
-func check(age int) error {
-    if age < 0 {
-        return errors.New("age cannot be negative")
-    }
-    return nil
-}
+A customer asks for 8 loaves and there are 5. A cashier types `doze` where a number should be. These are not bugs in the
+program; they are things that happen at a till, and the code has to answer them.
 
-err := check(-1)
-if err != nil {
-    fmt.Println("failed:", err)
-}
-```
+Go does not throw exceptions. A function that can fail returns, as its **last result**, a value of type `error`: `nil`
+when all went well, and something that describes the problem when not. The caller reads it right there, with
+`if err != nil`.
+'''
+md.pt = '''
+## O problema: nem todas as vendas podem acontecer
 
-- **`errors.New("...")`** builds a simple error value.
-- A successful call returns **`nil`** for the error.
-- The caller checks **`if err != nil`** — the single most common line in Go.
+Um cliente pede 8 pães e há 5. Um caixa escreve `doze` onde devia estar um número. Isto não são erros do programa; são
+coisas que acontecem numa caixa, e o código tem de lhes responder.
 
-To add context while keeping the original error, wrap it:
+O Go não lança excepções. Uma função que pode falhar devolve, como **último resultado**, um valor do tipo `error`: `nil`
+quando tudo correu bem, e alguma coisa que descreve o problema quando não. Quem chama lê-o logo ali, com
+`if err != nil`.
+'''
 
-```go
-return fmt.Errorf("validate user: %w", ErrEmpty)
-```
-
-The `%w` verb wraps `ErrEmpty` so `errors.Is(err, ErrEmpty)` still recognises it
-further up the stack.
-"""
-
-[[unit.step]]
-kind = "drill"
-id = "d1-errors-new"
-title = "Return an error"
-points = 10
-difficulty = 9
-placeholder_policy = "on_demand"
-run_command = "go run ."
-intro = """
-`check` returns an `error`: a real error value on bad input, or `nil` on success.
-`main` prints whatever came back.
-"""
-prompt = """
-Write a function that returns an error for a negative age, and `nil` otherwise.
-"""
-target = '''
+[[unit.step.lesson]]
+kind = "run"
+id = "atoi"
+code = '''
 package main
 
 import (
-    "errors"
-    "fmt"
+	"fmt"
+	"strconv"
 )
 
-func check(age int) error {
-    if age < 0 {
-        return errors.New("age cannot be negative")
-    }
-    return nil
-}
-
 func main() {
-    err := check(-1)
-    fmt.Println(err)
+	n, err := strconv.Atoi("12")
+	fmt.Println(n, err)
+
+	n, err = strconv.Atoi("doze")
+	fmt.Println(n, err)
+	if err != nil {
+		fmt.Println("please type a number")
+	}
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Begins a grouped import...",
-    "...of `errors`, for building error values...",
-    "...and `fmt`, for printing.",
-    "Closes the import group.",
-    "",
-    "Declares `check`, returning an `error`.",
-    "If the age is negative...",
-    "...return a new error describing the problem.",
-    "Closes the `if`.",
-    "Otherwise return `nil` — no error.",
-    "Closes `check`.",
-    "",
-    "Opens `main`.",
-    "Calls `check` with a bad value and keeps the returned error.",
-    "Prints the error (nil would print `<nil>`).",
-    "Closes `main`.",
-]
-explanation = """
-An error is an ordinary return value. `errors.New` makes one; `nil` means success.
-The caller decides what to do by checking the value.
-"""
+output = '''
+12 <nil>
+0 strconv.Atoi: parsing "doze": invalid syntax
+please type a number
+'''
+note.en = '''
+`strconv.Atoi` turns text into an `int`. When it cannot, the number is `0` and the error says why. An `error` prints as
+its message.
+'''
+note.pt = '''
+O `strconv.Atoi` transforma texto num `int`. Quando não consegue, o número é `0` e o erro diz porquê. Um `error`
+imprime-se como a sua mensagem.
+'''
 
-[[unit.step]]
-kind = "drill"
-id = "d2-errorf-wrap"
-title = "Wrap an error with %w"
-points = 10
-difficulty = 9
-placeholder_policy = "on_demand"
-run_command = "go run ."
-intro = """
-`fmt.Errorf` with `%w` adds context while keeping the original error inside, so
-`errors.Is` can still match it. A package-level sentinel error (`ErrEmpty`) is the
-value you compare against.
-"""
-prompt = """
-Wrap a sentinel error with `fmt.Errorf("...: %w", ...)` and check it with
-`errors.Is`.
-"""
-target = '''
+[[unit.step.lesson]]
+kind = "fail"
+id = "ignored"
+code = '''
 package main
 
 import (
-    "errors"
-    "fmt"
+	"fmt"
+	"strconv"
 )
 
-var ErrEmpty = errors.New("empty name")
+func main() {
+	n := strconv.Atoi("12")
+	fmt.Println(n)
+}
+'''
+error = "assignment mismatch: 1 variable but strconv.Atoi returns 2 values"
+fixed = '''
+package main
 
-func validate(name string) error {
-    if name == "" {
-        return fmt.Errorf("validate: %w", ErrEmpty)
-    }
-    return nil
+import (
+	"fmt"
+	"strconv"
+)
+
+func main() {
+	n, err := strconv.Atoi("12")
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Println(n)
+}
+'''
+note.en = '''
+You cannot take the number and forget the error by accident: two results need two names. To ignore it on purpose you
+must write `n, _ :=`, and anyone reading the code sees that you did.
+'''
+note.pt = '''
+Não se pode ficar com o número e esquecer o erro sem querer: dois resultados precisam de dois nomes. Para o ignorar de
+propósito tens de escrever `n, _ :=`, e quem lê o código vê que o fizeste.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "own"
+md.en = '''
+## Returning your own errors
+
+`errors.New("…")` makes an error with a message. The function returns it next to whatever its other results are; by
+convention, when the error is not `nil` the other results should not be trusted.
+'''
+md.pt = '''
+## Devolver os teus próprios erros
+
+O `errors.New("…")` faz um erro com uma mensagem. A função devolve-o ao lado dos outros resultados; por convenção, quando
+o erro não é `nil` não se deve confiar nos outros resultados.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "sell"
+code = '''
+package main
+
+import (
+	"errors"
+	"fmt"
+)
+
+func Sell(stock, qty int) (int, error) {
+	if qty > stock {
+		return stock, errors.New("not enough stock")
+	}
+	return stock - qty, nil
 }
 
 func main() {
-    err := validate("")
-    fmt.Println(err, errors.Is(err, ErrEmpty))
+	left, err := Sell(5, 8)
+	if err != nil {
+		fmt.Println("refused:", err)
+		return
+	}
+	fmt.Println("left:", left)
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Begins a grouped import...",
-    "...of `errors`...",
-    "...and `fmt`.",
-    "Closes the import group.",
-    "",
-    "Declares a package-level sentinel error to compare against.",
-    "",
-    "Declares `validate`, returning an `error`.",
-    "If the name is empty...",
-    "...wrap the sentinel with extra context using `%w`.",
-    "Closes the `if`.",
-    "Otherwise return `nil`.",
-    "Closes `validate`.",
-    "",
-    "Opens `main`.",
-    "Calls `validate` with an empty name.",
-    "Prints the wrapped error and whether `errors.Is` still matches the sentinel.",
-    "Closes `main`.",
+
+[[unit.step.lesson.frames]]
+line = 9
+stack = [
+  { name = "stock", value = "5" },
+  { name = "qty", value = "8" },
 ]
-explanation = """
-`%w` wraps an error so context piles up without losing the original. `errors.Is`
-unwraps the chain and reports `true` because `ErrEmpty` is still in there.
-"""
+[unit.step.lesson.frames.note]
+en = "The customer wants 8 and there are 5: `8 > 5` is true."
+pt = "O cliente quer 8 e há 5: o `8 > 5` é verdadeiro."
+
+[[unit.step.lesson.frames]]
+line = 10
+stack = [
+  { name = "stock", value = "5" },
+  { name = "qty", value = "8" },
+]
+[unit.step.lesson.frames.note]
+en = "`Sell` returns the stock unchanged and an error value."
+pt = "O `Sell` devolve o stock sem mudanças e um valor de erro."
+
+[[unit.step.lesson.frames]]
+line = 16
+stack = [
+  { name = "left", value = "5" },
+  { name = "err", value = "not enough stock" },
+]
+[unit.step.lesson.frames.note]
+en = "Back in `main`, `err` is not `nil`."
+pt = "De volta ao `main`, o `err` não é `nil`."
+
+[[unit.step.lesson.frames]]
+line = 18
+stack = [
+  { name = "left", value = "5" },
+  { name = "err", value = "not enough stock" },
+]
+[unit.step.lesson.frames.note]
+en = "It prints `refused: not enough stock` and `return` ends `main`; the last line never runs."
+pt = "Imprime `refused: not enough stock` e o `return` acaba o `main`; a última linha nunca corre."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "wrap"
+md.en = '''
+## Adding context without losing the cause
+
+An error travels up through several functions. Each one can add what it was doing with `fmt.Errorf` and the verb `%w`,
+which **wraps** the original. `errors.Is(err, target)` then looks through every layer for a known error.
+'''
+md.pt = '''
+## Juntar contexto sem perder a causa
+
+Um erro sobe por várias funções. Cada uma pode juntar o que estava a fazer com o `fmt.Errorf` e o verbo `%w`, que
+**embrulha** o original. O `errors.Is(err, alvo)` procura depois em todas as camadas um erro conhecido.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "wrap-run"
+code = '''
+package main
+
+import (
+	"errors"
+	"fmt"
+)
+
+var ErrNoStock = errors.New("not enough stock")
+
+func Sell(name string, stock, qty int) error {
+	if qty > stock {
+		return fmt.Errorf("sell %d %s: %w", qty, name, ErrNoStock)
+	}
+	return nil
+}
+
+func main() {
+	err := Sell("pao", 5, 8)
+	fmt.Println(err)
+	fmt.Println(errors.Is(err, ErrNoStock))
+}
+'''
+output = '''
+sell 8 pao: not enough stock
+true
+'''
+note.en = '''
+`ErrNoStock` is a **sentinel**: a package-level error that callers compare against. Its name starts with `Err`, by
+convention.
+'''
+note.pt = '''
+O `ErrNoStock` é uma **sentinela**: um erro ao nível do pacote com que quem chama compara. O nome começa por `Err`, por
+convenção.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "v-or-w"
+question.en = "This line wraps with `%v` instead of `%w`. What does `errors.Is(err, ErrNoStock)` give?"
+question.pt = "Esta linha embrulha com `%v` em vez de `%w`. O que dá o `errors.Is(err, ErrNoStock)`?"
+code = '''
+package main
+
+import (
+	"errors"
+	"fmt"
+)
+
+var ErrNoStock = errors.New("not enough stock")
+
+func main() {
+	err := fmt.Errorf("sell 8 pao: %v", ErrNoStock)
+	fmt.Println(errors.Is(err, ErrNoStock))
+}
+'''
+options = [
+  { en = "`true`: the message is the same", pt = "`true`: a mensagem é a mesma" },
+  { en = "`false`: `%v` copies only the text", pt = "`false`: o `%v` só copia o texto" },
+  { en = "It does not compile", pt = "Não compila" },
+]
+answer = 1
+why.en = "With `%v` the new error has the same words but no link to `ErrNoStock`. Only `%w` keeps the original inside, where `errors.Is` can find it."
+why.pt = "Com `%v` o erro novo tem as mesmas palavras mas nenhuma ligação ao `ErrNoStock`. Só o `%w` guarda o original lá dentro, onde o `errors.Is` o encontra."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "types"
+md.en = '''
+## Errors that carry data
+
+`error` is an interface with one method, `Error() string`. Any type with that method is an error, so an error can carry
+fields. `errors.As` finds an error of a given type in the chain and gives it to you.
+'''
+md.pt = '''
+## Erros que trazem dados
+
+O `error` é uma interface com um método, `Error() string`. Qualquer tipo com esse método é um erro, por isso um erro pode
+trazer campos. O `errors.As` encontra na cadeia um erro de um dado tipo e entrega-to.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "as"
+code = '''
+package main
+
+import (
+	"errors"
+	"fmt"
+)
+
+type StockError struct {
+	Product    string
+	Have, Want int
+}
+
+func (e *StockError) Error() string {
+	return fmt.Sprintf("%s: have %d, want %d", e.Product, e.Have, e.Want)
+}
+
+func main() {
+	err := fmt.Errorf("order 17: %w", &StockError{Product: "pao", Have: 5, Want: 8})
+	fmt.Println(err)
+
+	var se *StockError
+	if errors.As(err, &se) {
+		fmt.Println("missing", se.Want-se.Have, se.Product)
+	}
+}
+'''
+output = '''
+order 17: pao: have 5, want 8
+missing 3 pao
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "panic"
+code = '''
+package main
+
+import "fmt"
+
+func Each(total, people int) int {
+	return total / people
+}
+
+func main() {
+	fmt.Println(Each(9000, 3))
+	fmt.Println(Each(9000, 0))
+}
+'''
+error = "panic: runtime error: integer divide by zero"
+fixed = '''
+package main
+
+import (
+	"errors"
+	"fmt"
+)
+
+func Each(total, people int) (int, error) {
+	if people == 0 {
+		return 0, errors.New("nobody to split with")
+	}
+	return total / people, nil
+}
+
+func main() {
+	fmt.Println(Each(9000, 3))
+	fmt.Println(Each(9000, 0))
+}
+'''
+note.en = '''
+Dividing an `int` by zero is not an error value: it is a **panic**, and the program stops. Panics are for bugs, for
+things that should never happen. When zero people is something your function can be given, check it first and return an
+`error`.
+'''
+note.pt = '''
+Dividir um `int` por zero não é um valor de erro: é um **panic**, e o programa pára. Os panics são para bugs, para coisas
+que nunca deviam acontecer. Quando zero pessoas é uma coisa que a tua função pode receber, verifica primeiro e devolve um
+`error`.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "handle-once"
+tone = "tip"
+md.en = '''
+Handle an error **once**: either deal with it (print it, try again, use a default) or return it, wrapped with what you
+were doing. Printing it and also returning it shows the same problem twice in the logs.
+'''
+md.pt = '''
+Trata um erro **uma vez**: ou resolves (imprimes, tentas outra vez, usas um valor por omissão) ou devolve-lo, embrulhado
+com o que estavas a fazer. Imprimi-lo e também devolvê-lo mostra o mesmo problema duas vezes nos registos.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Say a function can fail", pt = "Dizer que uma função pode falhar" },
+    { en = "`func F() (int, error)`", pt = "`func F() (int, error)`" },
+  ],
+  [
+    { en = "Check the result", pt = "Verificar o resultado" },
+    { en = "`if err != nil { … }`", pt = "`if err != nil { … }`" },
+  ],
+  [
+    { en = "Make an error", pt = "Fazer um erro" },
+    { en = "`errors.New(\"not enough stock\")`", pt = "`errors.New(\"not enough stock\")`" },
+  ],
+  [
+    { en = "Add context, keep the cause", pt = "Juntar contexto, guardar a causa" },
+    { en = "`fmt.Errorf(\"sell %s: %w\", name, err)`", pt = "`fmt.Errorf(\"sell %s: %w\", name, err)`" },
+  ],
+  [
+    { en = "Recognise a known error", pt = "Reconhecer um erro conhecido" },
+    { en = "`errors.Is(err, ErrNoStock)`", pt = "`errors.Is(err, ErrNoStock)`" },
+  ],
+  [
+    { en = "Get an error's data", pt = "Tirar os dados de um erro" },
+    { en = "`var se *StockError; errors.As(err, &se)`", pt = "`var se *StockError; errors.As(err, &se)`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "ch9-parseqty"
+title = "The quantity the cashier types"
+points = 20
+difficulty = 9
+task = "fix"
+entry = "ParseQty"
+run_command = "go test ./..."
+intro = "The real cause gets lost."
+instructions = '''
+`ParseQty` reads a quantity typed at the till. It must be a whole number greater than zero. When the text is not a
+number, the error must **wrap** the one from `strconv`, so the till can tell «not a number» from «zero». Today it says
+«must be positive» for both. **Fix it.**
+
+- `ParseQty("3")` → `(3, nil)`
+- `ParseQty("0")` → an error
+- `ParseQty("tres")` → an error that wraps a `*strconv.NumError`
+'''
+starter = '''
+package student
+
+import (
+	"errors"
+	"strconv"
+)
+
+func ParseQty(s string) (int, error) {
+	n, _ := strconv.Atoi(s)
+	if n <= 0 {
+		return 0, errors.New("quantity must be positive")
+	}
+	return n, nil
+}
+'''
+tests = '''
+package student
+
+import (
+	"errors"
+	"strconv"
+	"testing"
+)
+
+func TestGood(t *testing.T) {
+	n, err := ParseQty("3")
+	if err != nil || n != 3 {
+		t.Fatalf("ParseQty(\"3\") = (%d, %v), want (3, nil)", n, err)
+	}
+}
+
+func TestZero(t *testing.T) {
+	if _, err := ParseQty("0"); err == nil {
+		t.Fatalf("ParseQty(\"0\") returned no error")
+	}
+	if _, err := ParseQty("-2"); err == nil {
+		t.Fatalf("ParseQty(\"-2\") returned no error")
+	}
+}
+
+func TestNotANumber(t *testing.T) {
+	_, err := ParseQty("tres")
+	var ne *strconv.NumError
+	if !errors.As(err, &ne) {
+		t.Fatalf("ParseQty(\"tres\") error = %v, want one that wraps a *strconv.NumError", err)
+	}
+}
+'''
+hints = [
+  { en = "`n, _ :=` throws away the only thing that knows the text was not a number.", pt = "O `n, _ :=` deita fora a única coisa que sabe que o texto não era um número." },
+  { en = "Keep `err`, and when it is not `nil` return `fmt.Errorf(\"quantity %q: %w\", s, err)` before checking `n`.", pt = "Guarda o `err` e, quando não for `nil`, devolve `fmt.Errorf(\"quantity %q: %w\", s, err)` antes de verificar o `n`." },
+]
+[unit.step.pt]
+title = "A quantidade que o caixa escreve"
+intro = "A causa verdadeira perde-se."
+instructions = '''
+O `ParseQty` lê uma quantidade escrita na caixa. Tem de ser um número inteiro maior do que zero. Quando o texto não é um
+número, o erro tem de **embrulhar** o do `strconv`, para a caixa distinguir «não é um número» de «zero». Hoje diz «must be
+positive» para os dois. **Corrige-o.**
+
+- `ParseQty("3")` → `(3, nil)`
+- `ParseQty("0")` → um erro
+- `ParseQty("tres")` → um erro que embrulha um `*strconv.NumError`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
+solution = '''
+package student
+
+import (
+	"errors"
+	"fmt"
+	"strconv"
+)
+
+func ParseQty(s string) (int, error) {
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return 0, fmt.Errorf("quantity %q: %w", s, err)
+	}
+	if n <= 0 {
+		return 0, errors.New("quantity must be positive")
+	}
+	return n, nil
+}
+'''
+justification = "`Atoi` reads the `n` characters once: **O(n)** time; a few values: **O(1)** space."
+justification_pt = "O `Atoi` lê os `n` caracteres uma vez: tempo **O(n)**; alguns valores: espaço **O(1)**."
 
 [[unit.step]]
 kind = "challenge"
 id = "ch9-safedivide"
 title = "Implement SafeDivide"
-points = 30
-difficulty = 10
+points = 25
+difficulty = 9
+task = "write"
 entry = "SafeDivide"
 run_command = "go test ./..."
-intro = """
-Apply the error pattern. You return `(quotient, error)`: the real quotient and a
-`nil` error on success, or a zero quotient and a non-nil error when the divisor is
-zero. This is the canonical Go signature for an operation that can fail.
-"""
-instructions = """
-## Your turn
-
-Implement the function `SafeDivide`:
-
-```go
-func SafeDivide(a, b int) (int, error) { ... }
-```
-
-Return `(a/b, nil)` normally. When `b == 0`, return `(0, <some error>)` — build the
-error with `errors.New`.
-
-Examples:
+intro = "A division that answers instead of panicking."
+instructions = '''
+Write `SafeDivide`: it returns `(a / b, nil)`, and when `b == 0` it returns `(0, err)` with an error made by
+`errors.New`.
 
 - `SafeDivide(10, 2)` → `(5, nil)`
-- `SafeDivide(1, 0)` → `(0, <non-nil error>)`
-
-Hidden tests decide correctness. Implement it, then submit.
-"""
+- `SafeDivide(1, 0)` → `(0, <an error>)`
+'''
 starter = '''
 package student
 
-import "errors"
-
-// SafeDivide returns a/b, or an error when b is zero.
 func SafeDivide(a, b int) (int, error) {
-	// TODO: guard against b == 0, then divide
-	_ = errors.New
-	return 0, nil
+	// TODO
+	return a / b, nil
 }
 '''
 tests = '''
@@ -4622,13 +6104,40 @@ func TestSafeDivideOk(t *testing.T) {
 }
 
 func TestSafeDivideByZero(t *testing.T) {
-	_, err := SafeDivide(1, 0)
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("SafeDivide(1, 0) panicked: %v", r)
+		}
+	}()
+	q, err := SafeDivide(1, 0)
 	if err == nil {
 		t.Fatalf("SafeDivide(1, 0) returned nil error, want a non-nil error")
 	}
+	if q != 0 {
+		t.Fatalf("SafeDivide(1, 0) = %d, want 0 with the error", q)
+	}
+}
+
+func TestSafeDivideNegative(t *testing.T) {
+	q, err := SafeDivide(-9, 3)
+	if err != nil || q != -3 {
+		t.Fatalf("SafeDivide(-9, 3) = (%d, %v), want (-3, nil)", q, err)
+	}
 }
 '''
+hints = [
+  { en = "Check `b == 0` **before** dividing; the division itself is what panics.", pt = "Verifica o `b == 0` **antes** de dividir; é a própria divisão que dá panic." },
+  { en = "`return 0, errors.New(\"division by zero\")`, and import `errors`.", pt = "`return 0, errors.New(\"division by zero\")`, e importa o `errors`." },
+]
+[unit.step.pt]
+title = "Implementar SafeDivide"
+intro = "Uma divisão que responde em vez de dar panic."
+instructions = '''
+Escreve `SafeDivide`: devolve `(a / b, nil)` e, quando `b == 0`, devolve `(0, err)` com um erro feito pelo `errors.New`.
 
+- `SafeDivide(10, 2)` → `(5, nil)`
+- `SafeDivide(1, 0)` → `(0, <um erro>)`
+'''
 [unit.step.gabarito]
 time = "O(1)"
 space = "O(1)"
@@ -4644,64 +6153,158 @@ func SafeDivide(a, b int) (int, error) {
 	return a / b, nil
 }
 '''
-justification = """
-The function does one comparison and at most one division — a fixed amount of work
-regardless of the operands. No loops and no allocation that grows with input, so
-both time and space are **O(1)**.
-"""
+justification = "One comparison and one division: **O(1)**."
+justification_pt = "Uma comparação e uma divisão: **O(1)**."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch9-sell"
+title = "Selling from the stock"
+points = 30
+difficulty = 10
+task = "complete"
+entry = "Sell"
+run_command = "go test ./..."
+intro = "Two known errors, and nothing changes when one happens."
+instructions = '''
+**Complete** `Sell`: it takes `qty` of `name` out of `stock`.
+
+- An unknown product returns an error that `errors.Is` recognises as `ErrUnknown` (done).
+- Not enough stock returns an error recognised as `ErrNoStock`, and the stock does **not** change.
+- Otherwise it takes the quantity out and returns `nil`.
+
+You may wrap the errors with more context (`%w`), but `errors.Is` must still find them.
+'''
+starter = '''
+package student
+
+import (
+	"errors"
+	"fmt"
+)
+
+var (
+	ErrUnknown = errors.New("unknown product")
+	ErrNoStock = errors.New("not enough stock")
+)
+
+func Sell(stock map[string]int, name string, qty int) error {
+	have, ok := stock[name]
+	if !ok {
+		return fmt.Errorf("sell %s: %w", name, ErrUnknown)
+	}
+	// TODO: not enough stock, then take the quantity out
+	_ = have
+	return nil
+}
+'''
+tests = '''
+package student
+
+import (
+	"errors"
+	"testing"
+)
+
+func TestSells(t *testing.T) {
+	stock := map[string]int{"pao": 40}
+	if err := Sell(stock, "pao", 5); err != nil {
+		t.Fatalf("Sell(pao, 5) = %v, want nil", err)
+	}
+	if stock["pao"] != 35 {
+		t.Fatalf("stock[pao] = %d, want 35", stock["pao"])
+	}
+}
+
+func TestNotEnough(t *testing.T) {
+	stock := map[string]int{"pao": 5}
+	err := Sell(stock, "pao", 8)
+	if !errors.Is(err, ErrNoStock) {
+		t.Fatalf("Sell(pao, 8) with 5 = %v, want ErrNoStock", err)
+	}
+	if stock["pao"] != 5 {
+		t.Fatalf("stock[pao] = %d after a refused sale, want 5", stock["pao"])
+	}
+}
+
+func TestUnknown(t *testing.T) {
+	err := Sell(map[string]int{"pao": 5}, "arroz", 1)
+	if !errors.Is(err, ErrUnknown) {
+		t.Fatalf("Sell(arroz) = %v, want ErrUnknown", err)
+	}
+}
+
+func TestSellsEverything(t *testing.T) {
+	stock := map[string]int{"leite": 3}
+	if err := Sell(stock, "leite", 3); err != nil || stock["leite"] != 0 {
+		t.Fatalf("Sell(leite, 3) with 3 = %v, stock %d; want nil and 0", err, stock["leite"])
+	}
+}
+'''
+hints = [
+  { en = "Check `qty > have` and return before changing the map, so a refused sale leaves the stock as it was.", pt = "Verifica o `qty > have` e sai antes de mudar o map, para uma venda recusada deixar o stock como estava." },
+  { en = "`return fmt.Errorf(\"sell %s: %w\", name, ErrNoStock)`; then `stock[name] = have - qty` and `return nil`. A map passed to a function is the same map, not a copy.", pt = "`return fmt.Errorf(\"sell %s: %w\", name, ErrNoStock)`; depois `stock[name] = have - qty` e `return nil`. Um map passado a uma função é o mesmo map, não uma cópia." },
+]
+[unit.step.pt]
+title = "Vender do stock"
+intro = "Dois erros conhecidos, e nada muda quando acontece um."
+instructions = '''
+**Completa** o `Sell`: tira `qty` de `name` do `stock`.
+
+- Um produto desconhecido devolve um erro que o `errors.Is` reconhece como `ErrUnknown` (feito).
+- Stock insuficiente devolve um erro reconhecido como `ErrNoStock`, e o stock **não** muda.
+- Senão, tira a quantidade e devolve `nil`.
+
+Podes embrulhar os erros com mais contexto (`%w`), mas o `errors.Is` tem de os continuar a encontrar.
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+package student
+
+import (
+	"errors"
+	"fmt"
+)
+
+var (
+	ErrUnknown = errors.New("unknown product")
+	ErrNoStock = errors.New("not enough stock")
+)
+
+func Sell(stock map[string]int, name string, qty int) error {
+	have, ok := stock[name]
+	if !ok {
+		return fmt.Errorf("sell %s: %w", name, ErrUnknown)
+	}
+	if qty > have {
+		return fmt.Errorf("sell %d %s, have %d: %w", qty, name, have, ErrNoStock)
+	}
+	stock[name] = have - qty
+	return nil
+}
+'''
+justification = "One lookup and one update in the map, each **O(1)** on average."
+justification_pt = "Uma consulta e uma actualização no map, cada uma **O(1)** em média."
 
 # ═════════════════════════════════════════════════════════════════════════════
 # UNIT 10 — Goroutines, channels & packages
 # ═════════════════════════════════════════════════════════════════════════════
 [[unit]]
 id = "u10-concurrency"
-concepts = '''
-## The idea
-
-**Concurrency** means structuring a program as several tasks that make progress independently, such as serving many requests at once or downloading files while the interface stays responsive. **Parallelism** is running tasks at literally the same instant on several CPU cores. Concurrency is about structure; parallelism is one possible outcome of it.
-
-Concurrent tasks need to **communicate** and **synchronise**, which means waiting for one another at the right moment. Go follows the idea of **communicating sequential processes**: rather than many tasks poking at the same memory, they pass values to one another through channels. A Go proverb puts it this way: do not communicate by sharing memory; share memory by communicating.
-
-Programs also build on code written by others. A **dependency manager** records which external **modules** a project uses and at which exact versions, so builds are reproducible.
-
-## How Go does it
-
-A **goroutine** is a function running concurrently, started with the `go` keyword. Goroutines are scheduled by the Go runtime onto OS threads and are cheap enough to start by the thousands. A **channel**, made with `make(chan T)`, is a typed pipe: `ch <- v` sends, `<-ch` receives. On an unbuffered channel the sender blocks until a receiver is ready, and the receiver blocks until a value is sent.
-
-```go
-results := make(chan string)
-for _, name := range []string{"db", "cache"} {
-    go func() { results <- name + " ok" }()
-}
-fmt.Println(<-results)
-fmt.Println(<-results)  // two sends, two receives
-```
-
-A `sync.WaitGroup` waits for a group of goroutines: `Add(1)` before starting each one, `defer wg.Done()` inside it, and `Wait()` to block until all are done. A sender can `close(ch)` to signal that no more values are coming; then `for v := range ch` receives until the channel is closed and empty.
-
-Modules: `go get github.com/google/uuid` adds a dependency to `go.mod` and records checksums in `go.sum`; then you `import` it and `go run .` as usual. `go mod tidy` adds missing requirements and removes unused ones.
-
-## What is special or tricky
-
-- **When `main` returns, the program exits**, even if goroutines are still running. You must wait for them with a channel receive or a `WaitGroup`.
-- **Deadlock.** Receiving from a channel that no one will ever send on, or sending with no receiver, blocks forever. If every goroutine is stuck, the runtime stops with `fatal error: all goroutines are asleep - deadlock!`.
-- **Scheduling order is not deterministic.** Output from several goroutines can appear in any order. Design results that do not depend on order.
-- **Data races.** Several goroutines writing the same variable without synchronisation corrupt it; concurrent map writes crash with `fatal error: concurrent map writes`. `go run -race` detects races. Prefer channels here; mutexes come in a later unit.
-- **Loop variables.** Since Go 1.22 each iteration gets its own copy, so closures capture the right value. Passing it as an argument, as older code does, is still correct.
-
-## What you will practise
-
-You will hand a value from a goroutine to `main` over a channel, wait for several workers with a `WaitGroup`, install and use two external packages with `go get`, and then compute a result using goroutines whose answer must not depend on scheduling.
-'''
 title = "Goroutines, channels & packages"
+intro = '''
+Two things that make real Go programs: work that runs at the same time, with goroutines and channels, and code written by other people, with modules and `go get`.
+'''
 difficulty = 10
 level = "intermediate"
-intro = """
-The two things real Go backends lean on most: lightweight **concurrency**
-(goroutines, channels, `sync.WaitGroup`) and the **module system** that pulls in
-other people's code with `go get`. You will run concurrent work, coordinate it, use
-two popular external packages, and finish by summing a slice concurrently.
-"""
+
+[unit.pt]
+title = "Goroutines, canais e pacotes"
+intro = '''
+Duas coisas que fazem os programas Go a sério: trabalho que corre ao mesmo tempo, com goroutines e canais, e código escrito por outras pessoas, com módulos e o `go get`.
+'''
 
 [[unit.step]]
 kind = "concept"
@@ -4709,316 +6312,496 @@ id = "c10-concurrency"
 title = "Goroutines, channels, and go get"
 points = 5
 difficulty = 10
-run_command = ""
-intro = """
-A goroutine is a function running concurrently, scheduled by the Go runtime on top
-of OS threads — cheap enough to launch thousands. Channels pass values safely
-between goroutines. And when your program needs code it did not write, the module
-system fetches it with `go get`.
-"""
-body = """
-## Goroutines & channels
+dependencies = ["rsc.io/quote v1.5.2"]
+intro = '''
+A first look at running work at the same time, and at using a package from the internet. The advanced units go deeper into concurrency.
+'''
+[unit.step.pt]
+title = "Goroutines, canais e go get"
+intro = '''
+Um primeiro olhar sobre correr trabalho ao mesmo tempo, e sobre usar um pacote da internet. As unidades avançadas vão mais fundo na concorrência.
+'''
 
-```go
-done := make(chan string)   // a channel of strings
-go func() {                 // launch a goroutine
-    done <- "finished"      // send on the channel
-}()
-msg := <-done               // receive (blocks until a value arrives)
-```
+[[unit.step.lesson]]
+kind = "text"
+id = "why"
+md.en = '''
+## The problem: the till waits
 
-- **`go f()`** runs `f` concurrently and returns immediately.
-- A **channel** (`make(chan T)`) is a typed pipe; `ch <- v` sends, `<-ch` receives.
-- Receiving **blocks** until a value is ready, which is how goroutines synchronise.
+At closing time the till sends the day's totals of three branches to the head office. Each request takes a second, and
+one after the other they take three. They do not depend on each other: they could all be waiting **at the same time**.
 
-## Waiting for many: sync.WaitGroup
+`go f()` starts `f` in a **goroutine**: a function that runs at the same time as the rest of the program. Goroutines are
+cheap; a program can have thousands. They talk through **channels**: `ch <- v` sends a value, `<-ch` waits for one.
+'''
+md.pt = '''
+## O problema: a caixa fica à espera
 
-```go
-var wg sync.WaitGroup
-for i := 0; i < 3; i++ {
-    wg.Add(1)
-    go func() { defer wg.Done(); work() }()
-}
-wg.Wait()   // blocks until all three call Done
-```
+Ao fecho, a caixa manda os totais do dia de três filiais para a sede. Cada pedido leva um segundo, e um a seguir ao outro
+levam três. Não dependem uns dos outros: podiam estar todos à espera **ao mesmo tempo**.
 
-## Pulling in packages with go get
+O `go f()` arranca o `f` numa **goroutine**: uma função que corre ao mesmo tempo que o resto do programa. As goroutines
+são baratas; um programa pode ter milhares. Falam por **canais**: o `ch <- v` envia um valor, o `<-ch` espera por um.
+'''
 
-Real services use libraries. You add one to your module and download it with:
-
-```sh
-go get github.com/google/uuid
-```
-
-Then `import "github.com/google/uuid"` and run with `go run .`. The toolchain
-records the dependency in `go.mod` and its exact version in `go.sum`. The next two
-drills do exactly this with two well-known packages — watch the tutor show you the
-install command.
-"""
-
-[[unit.step]]
-kind = "drill"
-id = "d1-goroutine"
-title = "Launch a goroutine, use a channel"
-points = 10
-difficulty = 10
-placeholder_policy = "on_demand"
-run_command = "go run ."
-intro = """
-A goroutine runs the anonymous function concurrently; it sends a message on the
-channel, and `main` blocks on the receive until that value arrives — a clean
-hand-off between concurrent work and the main flow.
-"""
-prompt = """
-Start a goroutine that sends a string on a channel, and receive it in `main`.
-"""
-target = '''
+[[unit.step.lesson]]
+kind = "run"
+id = "channel"
+code = '''
 package main
 
 import "fmt"
 
 func main() {
-    done := make(chan string)
-    go func() {
-        done <- "work finished"
-    }()
-    msg := <-done
-    fmt.Println(msg)
+	totals := make(chan int)
+	go func() {
+		totals <- 300 + 1200
+	}()
+	fmt.Println("waiting...")
+	fmt.Println(<-totals)
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Imports `fmt`.",
-    "",
-    "Opens `main`.",
-    "Creates a channel that carries strings.",
-    "Launches a goroutine running an anonymous function.",
-    "Sends a value into the channel (blocks until someone receives).",
-    "Closes and immediately calls the anonymous function.",
-    "Receives from the channel — blocks until the goroutine sends.",
-    "Prints the received message.",
-    "Closes `main`.",
-]
-explanation = """
-The `go` keyword starts concurrent work; the channel both passes the value and
-synchronises the two goroutines — `main` waits at `<-done` until the value is sent.
-"""
+output = '''
+waiting...
+1500
+'''
+note.en = '''
+`main` goes on after `go`, prints `waiting...` and then stops at `<-totals` until the goroutine sends. A send on a
+channel made with `make(chan int)` waits, in turn, until someone receives: the two meet.
+'''
+note.pt = '''
+O `main` continua depois do `go`, imprime `waiting...` e pára no `<-totals` até a goroutine enviar. Um envio num canal
+feito com `make(chan int)` espera, por sua vez, até alguém receber: os dois encontram-se.
+'''
 
-[[unit.step]]
-kind = "drill"
-id = "d2-waitgroup"
-title = "Coordinate with sync.WaitGroup"
-points = 10
-difficulty = 10
-placeholder_policy = "on_demand"
-run_command = "go run ."
-intro = """
-A `sync.WaitGroup` counts outstanding goroutines. Each `Add(1)` before launching,
-each `Done()` as it finishes, and `Wait()` blocks until the count returns to zero —
-so `main` does not exit before the workers do.
-"""
-prompt = """
-Launch three goroutines and wait for all of them with a `sync.WaitGroup`.
-"""
-target = '''
+[[unit.step.lesson]]
+kind = "fail"
+id = "deadlock"
+code = '''
+package main
+
+import "fmt"
+
+func main() {
+	totals := make(chan int)
+	totals <- 1500
+	fmt.Println(<-totals)
+}
+'''
+error = "fatal error: all goroutines are asleep - deadlock!"
+fixed = '''
+package main
+
+import "fmt"
+
+func main() {
+	totals := make(chan int, 1)
+	totals <- 1500
+	fmt.Println(<-totals)
+}
+'''
+note.en = '''
+The send waits for a receiver, and the only one who could receive is `main` itself, stuck on the send. Nothing can ever
+move, and Go stops the program. Send from another goroutine, or give the channel room: `make(chan int, 1)`.
+'''
+note.pt = '''
+O envio espera por quem receba, e o único que podia receber é o próprio `main`, preso no envio. Nada se pode mexer, e o
+Go pára o programa. Envia a partir de outra goroutine, ou dá espaço ao canal: `make(chan int, 1)`.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "no-wait"
+question.en = "What does this program print?"
+question.pt = "O que imprime este programa?"
+code = '''
+package main
+
+import "fmt"
+
+func main() {
+	go fmt.Println("branch done")
+	fmt.Println("closed")
+}
+'''
+options = [
+  { en = "`branch done` and then `closed`", pt = "`branch done` e depois `closed`" },
+  { en = "Most likely only `closed`: `main` does not wait for the goroutine", pt = "O mais provável é só `closed`: o `main` não espera pela goroutine" },
+  { en = "It does not compile", pt = "Não compila" },
+]
+answer = 1
+why.en = "When `main` returns, the program ends, whatever goroutines are still running. Waiting is your job: a channel, or a `sync.WaitGroup`."
+why.pt = "Quando o `main` acaba, o programa acaba, sejam quais forem as goroutines ainda a correr. Esperar é trabalho teu: um canal, ou um `sync.WaitGroup`."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "waitgroup"
+md.en = '''
+## Waiting for many: `sync.WaitGroup`
+
+A `WaitGroup` counts the goroutines still working: `Add(1)` before starting one, `Done()` when it ends, `Wait()` until the
+count is zero. Each goroutine below writes to its **own** index of the slice, so they never touch the same element.
+'''
+md.pt = '''
+## Esperar por muitas: `sync.WaitGroup`
+
+Um `WaitGroup` conta as goroutines ainda a trabalhar: `Add(1)` antes de arrancar uma, `Done()` quando acaba, `Wait()` até
+a contagem ser zero. Cada goroutine abaixo escreve no seu **próprio** índice da slice, por isso nunca mexem no mesmo
+elemento.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "waitgroup-run"
+code = '''
 package main
 
 import (
-    "fmt"
-    "sync"
+	"fmt"
+	"sync"
 )
 
 func main() {
-    var wg sync.WaitGroup
-    for i := 1; i <= 3; i++ {
-        wg.Add(1)
-        go func(n int) {
-            defer wg.Done()
-            fmt.Println("worker", n)
-        }(i)
-    }
-    wg.Wait()
-    fmt.Println("all done")
+	branches := []string{"Viana", "Talatona", "Cacuaco"}
+	sales := []int{120000, 340000, 95000}
+	withVAT := make([]int, len(sales))
+
+	var wg sync.WaitGroup
+	for i, s := range sales {
+		wg.Add(1)
+		go func(i, s int) {
+			defer wg.Done()
+			withVAT[i] = s * 114 / 100
+		}(i, s)
+	}
+	wg.Wait()
+
+	for i, b := range branches {
+		fmt.Println(b, withVAT[i])
+	}
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Begins a grouped import...",
-    "...of `fmt`...",
-    "...and `sync`, for the WaitGroup.",
-    "Closes the import group.",
-    "",
-    "Opens `main`.",
-    "Declares a WaitGroup to track running goroutines.",
-    "Loops to launch three workers.",
-    "Registers one more goroutine with the group.",
-    "Launches a goroutine, passing the loop value as `n`.",
-    "`defer` guarantees `Done` runs when the goroutine returns.",
-    "The worker prints its number.",
-    "Closes and calls the goroutine with the current `i`.",
-    "Closes the loop body.",
-    "Blocks until all three workers have called `Done`.",
-    "Prints a final line after everyone finished.",
-    "Closes `main`.",
+output = '''
+Viana 136800
+Talatona 387600
+Cacuaco 108300
+'''
+note.en = '''
+The goroutines finish in any order, but every one has finished after `wg.Wait()`, and the results come out in the order
+of the slice. `i` and `s` are passed as arguments, so each goroutine has its own copy.
+'''
+note.pt = '''
+As goroutines acabam por qualquer ordem, mas todas acabaram depois do `wg.Wait()`, e os resultados saem pela ordem da
+slice. O `i` e o `s` passam-se como argumentos, por isso cada goroutine tem a sua cópia.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "range-close"
+code = '''
+package main
+
+import "fmt"
+
+func main() {
+	sales := make(chan int, 3)
+	sales <- 300
+	sales <- 1200
+	sales <- 250
+	close(sales)
+
+	total := 0
+	for s := range sales {
+		total += s
+	}
+	fmt.Println(total)
+}
+'''
+output = '''
+1750
+'''
+note.en = '''
+A channel with room (here 3) takes sends without a receiver until it is full. `close` says «no more values», and
+`range` over the channel ends when the last value has been received.
+'''
+note.pt = '''
+Um canal com espaço (aqui 3) aceita envios sem quem receba até estar cheio. O `close` diz «não há mais valores», e o
+`range` sobre o canal acaba quando o último valor foi recebido.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "channels"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "It means", pt = "Quer dizer" },
 ]
-explanation = """
-`Add`/`Done`/`Wait` are the counter that lets `main` wait for concurrent work.
-Passing `i` as an argument gives each goroutine its own copy. Worker lines may print
-in any order — that is concurrency.
-"""
+rows = [
+  [
+    { en = "`make(chan int)`", pt = "`make(chan int)`" },
+    { en = "A channel with no room: every send waits for a receive", pt = "Um canal sem espaço: cada envio espera por uma recepção" },
+  ],
+  [
+    { en = "`make(chan int, 3)`", pt = "`make(chan int, 3)`" },
+    { en = "Room for 3 values before a send has to wait", pt = "Espaço para 3 valores antes de um envio ter de esperar" },
+  ],
+  [
+    { en = "`ch <- v`, `v := <-ch`", pt = "`ch <- v`, `v := <-ch`" },
+    { en = "Send a value, receive one", pt = "Enviar um valor, receber um" },
+  ],
+  [
+    { en = "`close(ch)`; `for v := range ch`", pt = "`close(ch)`; `for v := range ch`" },
+    { en = "No more values; receive until the end", pt = "Não há mais valores; receber até ao fim" },
+  ],
+  [
+    { en = "`chan<- int`", pt = "`chan<- int`" },
+    { en = "A parameter that may only **send**", pt = "Um parâmetro que só pode **enviar**" },
+  ],
+  [
+    { en = "`<-chan int`", pt = "`<-chan int`" },
+    { en = "A parameter that may only **receive**", pt = "Um parâmetro que só pode **receber**" },
+  ],
+]
 
-[[unit.step]]
-kind = "drill"
-id = "d3-uuid-package"
-title = "Use a package: google/uuid"
-points = 12
-difficulty = 10
-placeholder_policy = "on_demand"
-install_commands = ["go get github.com/google/uuid"]
-run_command = "go run ."
-dependencies = ["github.com/google/uuid v1.6.0"]
-intro = """
-Time to use code you did not write. `github.com/google/uuid` generates universally
-unique identifiers — the kind every backend stamps on a new record or request.
-First install it with `go get`, then import and call it. The tutor shows the exact
-install command above; the evaluator resolves the module for you with `go mod tidy`.
-"""
-prompt = """
-Install `github.com/google/uuid` with `go get`, then generate and print a new UUID.
+[[unit.step.lesson]]
+kind = "text"
+id = "modules"
+md.en = '''
+## Code written by other people
 
-Run it with `go run .` after installing.
-"""
-target = '''
+A Go project is a **module**: a folder with a `go.mod` that names it and lists the modules it uses, each at a fixed
+version. `go get rsc.io/quote` adds one to `go.mod` and downloads it; `import "rsc.io/quote"` uses it. The import path
+is where the code lives.
+'''
+md.pt = '''
+## Código escrito por outras pessoas
+
+Um projecto Go é um **módulo**: uma pasta com um `go.mod` que lhe dá nome e lista os módulos que usa, cada um numa versão
+fixa. O `go get rsc.io/quote` junta um ao `go.mod` e descarrega-o; o `import "rsc.io/quote"` usa-o. O caminho do import é
+onde o código vive.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "quote"
+code = '''
 package main
 
 import (
-    "fmt"
+	"fmt"
 
-    "github.com/google/uuid"
+	"rsc.io/quote"
 )
 
 func main() {
-    id := uuid.New()
-    fmt.Println("generated id:", id.String())
+	fmt.Println(quote.Go())
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Begins a grouped import...",
-    "...of the standard-library `fmt`...",
-    "",
-    "...and the external package `github.com/google/uuid` (installed with go get).",
-    "Closes the import group.",
-    "",
-    "Opens `main`.",
-    "Calls `uuid.New()` to generate a fresh random UUID.",
-    "Prints the UUID as a string.",
-    "Closes `main`.",
+output = '''
+Don't communicate by sharing memory, share memory by communicating.
+'''
+note.en = '''
+The course has this module ready in its container, so the program runs without the network. In your own projects,
+`go get` fetches it the first time.
+'''
+note.pt = '''
+O curso tem este módulo pronto no seu contentor, por isso o programa corre sem rede. Nos teus projectos, o `go get`
+vai buscá-lo da primeira vez.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "go-mod"
+head = [
+  { en = "Command", pt = "Comando" },
+  { en = "What it does", pt = "O que faz" },
 ]
-explanation = """
-This is the everyday Go workflow: `go get` records the dependency in `go.mod`, the
-import names it, and `go run .` builds and runs. You just used third-party code the
-same way every production service does.
-"""
+rows = [
+  [
+    { en = "`go mod init example.com/shop`", pt = "`go mod init example.com/shop`" },
+    { en = "Starts a module: writes `go.mod`", pt = "Começa um módulo: escreve o `go.mod`" },
+  ],
+  [
+    { en = "`go get rsc.io/quote@v1.5.2`", pt = "`go get rsc.io/quote@v1.5.2`" },
+    { en = "Adds a module at a version to `go.mod`", pt = "Junta um módulo numa versão ao `go.mod`" },
+  ],
+  [
+    { en = "`go mod tidy`", pt = "`go mod tidy`" },
+    { en = "Adds what the imports need, removes what they do not", pt = "Junta o que os imports precisam, tira o que não precisam" },
+  ],
+  [
+    { en = "`go.sum`", pt = "`go.sum`" },
+    { en = "The checksums of every module, so a download can never change silently", pt = "Os checksums de cada módulo, para um download nunca mudar às escondidas" },
+  ],
+]
+
+[[unit.step.lesson]]
+kind = "note"
+id = "race"
+tone = "warning"
+md.en = '''
+Two goroutines that change the same variable without coordination are a **data race**: the result changes from run to
+run. `go test -race` finds them. The advanced units cover mutexes, `select` and worker pools.
+'''
+md.pt = '''
+Duas goroutines que mudam a mesma variável sem coordenação são uma **data race**: o resultado muda de uma corrida para
+outra. O `go test -race` encontra-as. As unidades avançadas tratam de mutexes, `select` e worker pools.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Run something at the same time", pt = "Correr uma coisa ao mesmo tempo" },
+    { en = "`go f(x)`", pt = "`go f(x)`" },
+  ],
+  [
+    { en = "Pass a value between goroutines", pt = "Passar um valor entre goroutines" },
+    { en = "`ch := make(chan int)`; `ch <- v`; `<-ch`", pt = "`ch := make(chan int)`; `ch <- v`; `<-ch`" },
+  ],
+  [
+    { en = "Wait for many goroutines", pt = "Esperar por muitas goroutines" },
+    { en = "`wg.Add(1)`, `defer wg.Done()`, `wg.Wait()`", pt = "`wg.Add(1)`, `defer wg.Done()`, `wg.Wait()`" },
+  ],
+  [
+    { en = "Say a channel only sends", pt = "Dizer que um canal só envia" },
+    { en = "`out chan<- int`", pt = "`out chan<- int`" },
+  ],
+  [
+    { en = "Use someone's package", pt = "Usar o pacote de alguém" },
+    { en = "`go get path@version`, then `import \"path\"`", pt = "`go get caminho@versão`, depois `import \"caminho\"`" },
+  ],
+]
 
 [[unit.step]]
-kind = "drill"
-id = "d4-quote-package"
-title = "Use a package: rsc.io/quote"
-points = 12
+kind = "challenge"
+id = "ch10-vat"
+title = "VAT from every branch"
+points = 20
 difficulty = 10
-placeholder_policy = "on_demand"
-install_commands = ["go get rsc.io/quote"]
-run_command = "go run ."
-dependencies = ["rsc.io/quote v1.5.2"]
-intro = """
-A second, tiny package to drive the module workflow home. `rsc.io/quote` (by a Go
-team member) just returns famous sayings — ideal for practising `go get` without
-any setup. Install it, import it, and print one of Go's own proverbs.
-"""
-prompt = """
-Install `rsc.io/quote` with `go get`, then print the Go proverb it returns.
+task = "fix"
+entry = "TotalWithVAT"
+run_command = "go test ./..."
+intro = "The channel points the wrong way."
+instructions = '''
+`TotalWithVAT` adds 14% VAT to every price, one goroutine per price, and sums the results. It does not compile. **Fix
+it.**
 
-Run it with `go run .` after installing.
-"""
-target = '''
-package main
+- `TotalWithVAT([]int{1000, 2000})` → `3420`
+- `TotalWithVAT(nil)` → `0`
+'''
+starter = '''
+package student
 
-import (
-    "fmt"
+func addVAT(price int, out <-chan int) {
+	out <- price * 114 / 100
+}
 
-    "rsc.io/quote"
-)
-
-func main() {
-    fmt.Println(quote.Go())
+func TotalWithVAT(prices []int) int {
+	out := make(chan int, len(prices))
+	for _, p := range prices {
+		go addVAT(p, out)
+	}
+	total := 0
+	for range prices {
+		total += <-out
+	}
+	return total
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Begins a grouped import...",
-    "...of the standard-library `fmt`...",
-    "",
-    "...and the external package `rsc.io/quote` (installed with go get).",
-    "Closes the import group.",
-    "",
-    "Opens `main`.",
-    "Calls `quote.Go()`, which returns a well-known Go proverb.",
-    "Closes `main`.",
+tests = '''
+package student
+
+import "testing"
+
+func TestTwo(t *testing.T) {
+	if got := TotalWithVAT([]int{1000, 2000}); got != 3420 {
+		t.Fatalf("TotalWithVAT([1000 2000]) = %d, want 3420", got)
+	}
+}
+
+func TestNone(t *testing.T) {
+	if got := TotalWithVAT(nil); got != 0 {
+		t.Fatalf("TotalWithVAT(nil) = %d, want 0", got)
+	}
+}
+
+func TestMany(t *testing.T) {
+	prices := make([]int, 500)
+	for i := range prices {
+		prices[i] = 100
+	}
+	if got := TotalWithVAT(prices); got != 57000 {
+		t.Fatalf("TotalWithVAT(500 x 100) = %d, want 57000", got)
+	}
+}
+'''
+hints = [
+  { en = "Read the compiler: what may a `<-chan int` parameter do, and what does `addVAT` try to do with it?", pt = "Lê o compilador: o que pode fazer um parâmetro `<-chan int`, e o que tenta o `addVAT` fazer com ele?" },
+  { en = "`addVAT` only sends, so its parameter is `out chan<- int`. A two-way channel can be passed to either kind.", pt = "O `addVAT` só envia, por isso o parâmetro é `out chan<- int`. Um canal nos dois sentidos pode passar-se a qualquer um dos dois." },
 ]
-explanation = """
-Two `go get` commands, two external packages, the same three steps each time:
-install, import, run. The module system makes reusing code routine — which is why
-Go backends are so quick to assemble.
-"""
+[unit.step.pt]
+title = "O IVA de todas as filiais"
+intro = "O canal aponta para o lado errado."
+instructions = '''
+O `TotalWithVAT` junta 14% de IVA a cada preço, uma goroutine por preço, e soma os resultados. Não compila.
+**Corrige-o.**
+
+- `TotalWithVAT([]int{1000, 2000})` → `3420`
+- `TotalWithVAT(nil)` → `0`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+package student
+
+func addVAT(price int, out chan<- int) {
+	out <- price * 114 / 100
+}
+
+func TotalWithVAT(prices []int) int {
+	out := make(chan int, len(prices))
+	for _, p := range prices {
+		go addVAT(p, out)
+	}
+	total := 0
+	for range prices {
+		total += <-out
+	}
+	return total
+}
+'''
+justification = "One goroutine and one channel value per price: **O(n)** work and **O(n)** room in the channel."
+justification_pt = "Uma goroutine e um valor no canal por preço: trabalho **O(n)** e espaço **O(n)** no canal."
 
 [[unit.step]]
 kind = "challenge"
 id = "ch10-sumconcurrent"
 title = "Implement SumConcurrent"
-points = 40
+points = 25
 difficulty = 10
+task = "write"
 entry = "SumConcurrent"
 run_command = "go test ./..."
-intro = """
-Tie it together. You sum a slice of integers using concurrency: launch goroutines
-that each report a partial result over a channel, then combine them. The answer must
-be deterministic even though the work runs concurrently — the sum of a set does not
-depend on the order you add it.
-"""
-instructions = """
-## Your turn
-
-Implement the function `SumConcurrent`:
-
-```go
-func SumConcurrent(nums []int) int { ... }
-```
-
-Return the sum of all the integers in `nums`, computed with the help of goroutines
-and a channel (or a `sync.WaitGroup`). The result must be correct and deterministic
-regardless of goroutine scheduling.
-
-Examples:
+intro = "Goroutines that add up."
+instructions = '''
+Write `SumConcurrent`: return the sum of `nums`, computed with goroutines and a channel (or a `sync.WaitGroup`). The
+result must be right whatever order the goroutines run in.
 
 - `SumConcurrent([]int{1, 2, 3, 4, 5})` → `15`
 - `SumConcurrent(nil)` → `0`
-
-**Hint:** send each number (or a partial sum) on a channel and add up everything
-you receive. Addition is commutative, so order does not matter.
-
-Hidden tests decide correctness. Implement it, then submit.
-"""
+'''
 starter = '''
 package student
 
-// SumConcurrent sums nums with the help of goroutines.
 func SumConcurrent(nums []int) int {
-	// TODO: fan out over a channel, then combine the partial results
+	// TODO: send each number (or a partial sum) on a channel and add up what you receive
 	return 0
 }
 '''
@@ -5044,8 +6827,31 @@ func TestSumConcurrentNegatives(t *testing.T) {
 		t.Fatalf("SumConcurrent = %d, want 0", got)
 	}
 }
-'''
 
+func TestSumConcurrentMany(t *testing.T) {
+	nums := make([]int, 10000)
+	for i := range nums {
+		nums[i] = i + 1
+	}
+	if got := SumConcurrent(nums); got != 50005000 {
+		t.Fatalf("SumConcurrent(1..10000) = %d, want 50005000", got)
+	}
+}
+'''
+hints = [
+  { en = "Make a channel with room for every number, start one goroutine per number that sends it, then receive `len(nums)` times.", pt = "Faz um canal com espaço para todos os números, arranca uma goroutine por número que o envia, e recebe `len(nums)` vezes." },
+  { en = "Pass the number to the goroutine as an argument, `go func(v int) { ch <- v }(n)`, so each one has its own copy. Addition does not care about order.", pt = "Passa o número à goroutine como argumento, `go func(v int) { ch <- v }(n)`, para cada uma ter a sua cópia. A soma não quer saber da ordem." },
+]
+[unit.step.pt]
+title = "Implementar SumConcurrent"
+intro = "Goroutines que somam."
+instructions = '''
+Escreve `SumConcurrent`: devolve a soma de `nums`, calculada com goroutines e um canal (ou um `sync.WaitGroup`). O
+resultado tem de estar certo seja qual for a ordem em que as goroutines correm.
+
+- `SumConcurrent([]int{1, 2, 3, 4, 5})` → `15`
+- `SumConcurrent(nil)` → `0`
+'''
 [unit.step.gabarito]
 time = "O(n)"
 space = "O(n)"
@@ -5066,13 +6872,101 @@ func SumConcurrent(nums []int) int {
 	return total
 }
 '''
-justification = """
-Each of the `n` numbers is handled by one goroutine that sends on the channel, and
-the collector receives `n` values, so the work is **O(n)**. The buffered channel
-holds up to `n` pending values, so the extra space is **O(n)**. Because addition is
-commutative, the total is the same no matter which goroutine is scheduled first,
-which keeps the result deterministic.
-"""
+justification = "One goroutine and one channel value per number: **O(n)** time and **O(n)** space."
+justification_pt = "Uma goroutine e um valor no canal por número: tempo **O(n)** e espaço **O(n)**."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch10-orderid"
+title = "Order numbers from a package"
+points = 30
+difficulty = 11
+task = "complete"
+entry = "NewOrderID"
+run_command = "go test ./..."
+dependencies = ["github.com/google/uuid v1.6.0"]
+intro = "Use a module from the internet."
+instructions = '''
+Every online order needs a number that never repeats. **Complete** `NewOrderID` with the `github.com/google/uuid` module
+(already in the course's container): it returns `"ORD-"` followed by a new random UUID. Today it always returns the same
+all-zero UUID.
+
+- `NewOrderID()` → something like `"ORD-5f0c2d3e-8b1a-4c6f-9d7e-2a4b6c8d0e1f"`, different on every call
+'''
+starter = '''
+package student
+
+import "github.com/google/uuid"
+
+// NewOrderID returns "ORD-" followed by a new random UUID.
+func NewOrderID() string {
+	return "ORD-" + uuid.Nil.String()
+}
+'''
+tests = '''
+package student
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+)
+
+func TestShape(t *testing.T) {
+	id := NewOrderID()
+	if !strings.HasPrefix(id, "ORD-") {
+		t.Fatalf("NewOrderID() = %q, want the prefix ORD-", id)
+	}
+	u, err := uuid.Parse(strings.TrimPrefix(id, "ORD-"))
+	if err != nil {
+		t.Fatalf("NewOrderID() = %q: not a UUID after ORD-: %v", id, err)
+	}
+	if u.Version() != 4 {
+		t.Fatalf("NewOrderID() = %q: UUID version %d, want a random one (4)", id, u.Version())
+	}
+}
+
+func TestNeverRepeats(t *testing.T) {
+	seen := make(map[string]bool)
+	for i := 0; i < 1000; i++ {
+		id := NewOrderID()
+		if seen[id] {
+			t.Fatalf("NewOrderID() repeated %q after %d calls", id, i)
+		}
+		seen[id] = true
+	}
+}
+'''
+hints = [
+  { en = "`uuid.Nil` is the all-zero UUID. Look for the function in the package that makes a new random one.", pt = "O `uuid.Nil` é o UUID só com zeros. Procura a função do pacote que faz um aleatório novo." },
+  { en = "`uuid.NewString()` (or `uuid.New().String()`) gives a new random UUID as text.", pt = "O `uuid.NewString()` (ou `uuid.New().String()`) dá um UUID aleatório novo como texto." },
+]
+[unit.step.pt]
+title = "Números de encomenda com um pacote"
+intro = "Usa um módulo da internet."
+instructions = '''
+Cada encomenda online precisa de um número que nunca se repete. **Completa** o `NewOrderID` com o módulo
+`github.com/google/uuid` (já está no contentor do curso): devolve `"ORD-"` seguido de um UUID aleatório novo. Hoje
+devolve sempre o mesmo UUID só com zeros.
+
+- `NewOrderID()` → qualquer coisa como `"ORD-5f0c2d3e-8b1a-4c6f-9d7e-2a4b6c8d0e1f"`, diferente em cada chamada
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+package student
+
+import "github.com/google/uuid"
+
+// NewOrderID returns "ORD-" followed by a new random UUID.
+func NewOrderID() string {
+	return "ORD-" + uuid.NewString()
+}
+'''
+justification = "One UUID of fixed size per call: **O(1)**."
+justification_pt = "Um UUID de tamanho fixo por chamada: **O(1)**."
 
 # =============================================================================
 # DATABASE TRACK — UNIT DB1: Connect & query (SQLite via database/sql)
