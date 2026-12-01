@@ -964,11 +964,18 @@ fn grade(
                     written.insert(name.clone(), out.clone());
                 }
             }
-            let kubectl = bins
-                .get(&Tool::Kubectl)
-                .cloned()
-                .context("kubectl was not found")?;
-            let cluster = open_cluster(phase, &kubectl)?;
+            // Com a IDE a servir o cluster (no devcontainer do curso, ADR-0008), os `kubectl` vão por ela.
+            let cluster: Box<dyn LiveCluster> = if crate::engine_proxy::installed() {
+                Box::new(crate::engine_proxy::ProxyCluster::new(prepared_images(
+                    phase,
+                )))
+            } else {
+                let kubectl = bins
+                    .get(&Tool::Kubectl)
+                    .cloned()
+                    .context("kubectl was not found")?;
+                open_cluster(phase, &kubectl)?
+            };
             header.push(cluster.describe());
             let live = live::run(cluster.as_ref(), phase, &checks, &work, &written)?;
             header.push(format!(
@@ -1205,7 +1212,7 @@ mod live {
                 s("delete"),
                 s("namespace"),
                 s("-l"),
-                s(crate::kindbox::GRADING_LABEL),
+                s(livecheck::GRADING_LABEL),
                 s("--wait=false"),
                 s("--ignore-not-found"),
             ],
@@ -1254,7 +1261,7 @@ mod live {
                 s("label"),
                 s("namespace"),
                 ns.to_string(),
-                format!("{}=true", crate::kindbox::GRADING_LABEL),
+                format!("{}=true", livecheck::GRADING_LABEL),
             ],
             work,
             QUICK,

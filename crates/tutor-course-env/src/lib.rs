@@ -232,6 +232,9 @@ pub struct CourseEnv {
     /// só o Podman faz (o formato OCI deita fora o `HEALTHCHECK`; o BuildKit guarda-o sempre) e só corre no Podman; um
     /// que escreve `docker …` corre nos dois ([`PRACTICE_RUNTIMES`]).
     pub practice_runtimes: Vec<&'static str>,
+    /// As imagens dos passos ao vivo (o curso de Kubernetes: o `[build] dependencies`), carregadas no cluster de
+    /// prática que a IDE serve com o delonix desta máquina ([`cluster`]). Vazio nos outros cursos.
+    pub cluster: Vec<tutor_core::ImageRef>,
 }
 
 /// Erros do ambiente do curso, com a mensagem que a UI mostra.
@@ -334,7 +337,7 @@ pub fn of_dir(dir: &Path, course_id: &str) -> Result<CourseEnv, EnvError> {
              write `FROM {image} AS grader` first, then use `grader`"
         )));
     }
-    let (practice, practice_build, practice_runtimes) = practice_of(dir, course_id)?;
+    let (practice, practice_build, practice_runtimes, cluster) = practice_of(dir, course_id)?;
     let tag = format!(
         "localhost/dxtutor-course-{}:{}",
         sanitize(course_id),
@@ -352,23 +355,30 @@ pub fn of_dir(dir: &Path, course_id: &str) -> Result<CourseEnv, EnvError> {
         practice,
         practice_build,
         practice_runtimes,
+        cluster,
     })
 }
 
 /// O tempo omisso de cada construção de prática.
 pub const PRACTICE_BUILD_TIMEOUT: Duration = Duration::from_secs(300);
 
-/// As imagens de prática do curso `course_id` da pasta `dir`, o tempo de cada construção e os motores que as servem.
-/// Um curso que não se lê não tem imagens de prática (o avaliador di-lo ao avaliar).
-fn practice_of(
-    dir: &Path,
-    course_id: &str,
-) -> Result<(Vec<tutor_core::ImageRef>, Duration, Vec<&'static str>), EnvError> {
+/// O que [`practice_of`] lê: as imagens de prática, o tempo de cada construção, os motores e as imagens do cluster.
+type PracticeOf = (
+    Vec<tutor_core::ImageRef>,
+    Duration,
+    Vec<&'static str>,
+    Vec<tutor_core::ImageRef>,
+);
+
+/// As imagens de prática do curso `course_id` da pasta `dir`, o tempo de cada construção, os motores que as servem e
+/// as imagens do cluster de prática. Um curso que não se lê não tem nenhumas (o avaliador di-lo ao avaliar).
+fn practice_of(dir: &Path, course_id: &str) -> Result<PracticeOf, EnvError> {
     let none = || {
         Ok((
             Vec::new(),
             PRACTICE_BUILD_TIMEOUT,
             PRACTICE_RUNTIMES.to_vec(),
+            Vec::new(),
         ))
     };
     let Ok((_, courses)) = tutor_plugins::load_dir(dir) else {
@@ -382,10 +392,13 @@ fn practice_of(
         s => Duration::from_secs(s),
     };
     // O curso de Odoo também declara imagens, mas corre os seus contentores dentro do devcontainer.
-    if tutor_core::CacheKind::of(&course.language) != Some(tutor_core::CacheKind::Images)
-        || tutor_core::toolcheck::odoo_language(&course.language)
+    let kind = tutor_core::CacheKind::of(&course.language);
+    if !matches!(
+        kind,
+        Some(tutor_core::CacheKind::Images | tutor_core::CacheKind::Cluster)
+    ) || tutor_core::toolcheck::odoo_language(&course.language)
     {
-        return Ok((Vec::new(), build, PRACTICE_RUNTIMES.to_vec()));
+        return Ok((Vec::new(), build, PRACTICE_RUNTIMES.to_vec(), Vec::new()));
     }
     let images = course
         .build
@@ -397,7 +410,10 @@ fn practice_of(
         })
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| EnvError::Config(format!("[build] dependencies: {e}")))?;
-    Ok((images, build, practice_runtimes_of(course)))
+    if kind == Some(tutor_core::CacheKind::Cluster) {
+        return Ok((Vec::new(), build, PRACTICE_RUNTIMES.to_vec(), images));
+    }
+    Ok((images, build, practice_runtimes_of(course), Vec::new()))
 }
 
 /// `["podman"]` se alguma verificação do curso escreve `podman …`, senão [`PRACTICE_RUNTIMES`].
@@ -695,15 +711,48 @@ pub fn plan(rt: &Runtime, env: &CourseEnv) -> String {
         .chain(build_args(env).iter().map(|a| quote(a)))
         .collect::<Vec<_>>()
         .join(" ");
-    // As imagens de prática puxam-se pelo digest para o motor da máquina (a avaliação nunca puxa).
+    // As imagens de prática puxam-se pelo digest para o motor da máquina (a avaliação nunca puxa); as do cluster de
+    // prática, e o nó, para o armazenamento do delonix do cluster — só com o delonix instalado (sem ele, os passos ao
+    // vivo dizem o que instalar e os outros avaliam-se na mesma).
+    let cluster = cluster_host(rt, env)
+        .map(|h| h.plan(&env.cluster))
+        .unwrap_or_default();
     std::iter::once(build)
         .chain(
             env.practice
                 .iter()
                 .map(|i| format!("{} pull {}", rt.name, quote(&i.pinned()))),
         )
+        .chain(cluster)
         .collect::<Vec<_>>()
         .join(" && ")
+}
+
+/// As imagens do cluster de prática estão preparadas (ou o curso não tem cluster, ou a máquina não tem o delonix: os
+/// passos ao vivo dizem-no ao avaliar e os outros não precisam delas).
+pub fn cluster_ready(rt: &Runtime, env: &CourseEnv) -> bool {
+    cluster_host(rt, env).is_none_or(|h| h.prepared(&env.cluster))
+}
+
+/// As imagens que a preparação puxa para o cluster de prática (o nó primeiro), para o diálogo de aprovação.
+pub fn cluster_images(rt: &Runtime, env: &CourseEnv) -> Vec<tutor_core::ImageRef> {
+    match cluster_host(rt, env) {
+        Some(_) => std::iter::once(
+            tutor_core::image_reference(cluster::NODE_IMAGE).expect("a pinned node image"),
+        )
+        .chain(env.cluster.iter().cloned())
+        .collect(),
+        None => Vec::new(),
+    }
+}
+
+/// O delonix e o kubectl do cluster de prática, num curso com passos ao vivo (`None`: o curso não os tem, ou a máquina
+/// não tem o que eles pedem — os passos ao vivo dizem-no ao avaliar).
+fn cluster_host(rt: &Runtime, env: &CourseEnv) -> Option<cluster::Host> {
+    if env.cluster.is_empty() {
+        return None;
+    }
+    cluster::Host::detect(&rt.env, None).ok()
 }
 
 /// Os motores onde correm os contentores de prática (o delonix espera por ngolacloud/delonix#1082–#1084).
@@ -791,6 +840,26 @@ pub fn build(
         if !pulled.0 {
             return Ok(Built { ok: false, output });
         }
+    }
+    match cluster_host(rt, env) {
+        Some(host) => {
+            let node =
+                tutor_core::image_reference(cluster::NODE_IMAGE).expect("a pinned node image");
+            for img in std::iter::once(&node).chain(&env.cluster) {
+                let (ok, out) = host.pull(img);
+                output.push_str(&format!("\n$ delonix image pull {}\n{out}", img.name()));
+                if !ok {
+                    return Ok(Built { ok: false, output });
+                }
+            }
+        }
+        None if !env.cluster.is_empty() => {
+            let why = cluster::Host::detect(&rt.env, None)
+                .err()
+                .unwrap_or_default();
+            output.push_str(&format!("\nThe live steps cannot run yet: {why}\n"));
+        }
+        None => {}
     }
     Ok(Built { ok: true, output })
 }
@@ -977,20 +1046,11 @@ pub fn check(
     if opts.verbose {
         extra.push("--verbose".into());
     }
-    // Um curso com contentores de prática: o avaliador pede-os à IDE, que os corre no motor da máquina.
-    let mut practice = if env.practice.is_empty() {
-        None
-    } else {
-        if let Some(why) = practice_unsupported(rt, env) {
-            return Err(EnvError::Runtime(why));
-        }
-        extra.extend(["--engine".into(), rt.name.clone()]);
-        Some(practice::Practice::start(
-            rt,
-            env.practice.clone(),
-            env.practice_build,
-        )?)
-    };
+    // Um curso com contentores ou um cluster de prática: o avaliador pede-os à IDE, que os corre nesta máquina.
+    let mut practice = Engine::start(rt, env)?;
+    if let Some(e) = &practice {
+        extra.extend(["--engine".into(), e.name.clone()]);
+    }
     let mut child = rt
         .command()
         .args(container_args(
@@ -1103,7 +1163,7 @@ pub fn grade(
     req: &GradeRequest,
     timeout: Duration,
 ) -> Result<GradeReport, EnvError> {
-    if !env.practice.is_empty() {
+    if !env.practice.is_empty() || !env.cluster.is_empty() {
         return grade_with_engine(rt, env, req, timeout);
     }
     if !image_ready(rt, env) {
@@ -1210,6 +1270,83 @@ fn report_of(
     }
 }
 
+/// Quem responde aos pedidos do avaliador: os contentores de prática ([`practice`]) e o cluster de prática
+/// ([`cluster`], aberto — e trancado — só no primeiro `kubectl`: um passo sem cluster não espera por outro que o tenha).
+struct Engine {
+    /// O que o pedido diz ao avaliador (`engine`): o motor dos contentores, ou `delonix` num curso só com o cluster.
+    name: String,
+    practice: Option<practice::Practice>,
+    cluster: Option<cluster::PracticeCluster>,
+    cluster_images: Vec<tutor_core::ImageRef>,
+    host_env: HashMap<String, String>,
+}
+
+impl Engine {
+    /// `None` num curso sem contentores nem cluster de prática.
+    fn start(rt: &Runtime, env: &CourseEnv) -> Result<Option<Engine>, EnvError> {
+        if env.practice.is_empty() && env.cluster.is_empty() {
+            return Ok(None);
+        }
+        let practice = if env.practice.is_empty() {
+            None
+        } else {
+            if let Some(why) = practice_unsupported(rt, env) {
+                return Err(EnvError::Runtime(why));
+            }
+            Some(practice::Practice::start(
+                rt,
+                env.practice.clone(),
+                env.practice_build,
+            )?)
+        };
+        Ok(Some(Engine {
+            name: if practice.is_some() {
+                rt.name.clone()
+            } else {
+                "delonix".into()
+            },
+            practice,
+            cluster: None,
+            cluster_images: env.cluster.clone(),
+            host_env: rt.env.clone(),
+        }))
+    }
+
+    fn answer(&mut self, call: &tutor_core::grade::EngineCall) -> tutor_core::grade::EngineReply {
+        let refused = |why: String| tutor_core::grade::EngineReply {
+            id: call.id,
+            ok: false,
+            stdout: String::new(),
+            stderr: String::new(),
+            refused: Some(why),
+            timed_out: false,
+        };
+        if call.argv.first().is_some_and(|p| p == "kubectl") {
+            if self.cluster_images.is_empty() {
+                return refused("this course has no practice cluster".into());
+            }
+            if self.cluster.is_none() {
+                let opened = cluster::Host::detect(&self.host_env, None)
+                    .and_then(|h| cluster::PracticeCluster::open(h, self.cluster_images.clone()));
+                match opened {
+                    Ok(c) => self.cluster = Some(c),
+                    Err(why) => {
+                        return refused(format!(
+                            "{}: {why}",
+                            tutor_core::grade::codes::LIVE_UNAVAILABLE
+                        ))
+                    }
+                }
+            }
+            return self.cluster.as_mut().expect("opened").answer(call);
+        }
+        match &mut self.practice {
+            Some(p) => p.answer(call),
+            None => refused("this course has no practice containers".into()),
+        }
+    }
+}
+
 /// Avalia `req` como [`grade`], com os contentores de prática no motor da máquina ([`practice`]): o pedido diz ao
 /// avaliador que a IDE oferece o motor (`engine`), o stdin fica aberto, e cada linha `engineCall` que ele escreve é
 /// decidida e corrida por [`practice::Practice`] e respondida numa linha, com as imagens do curso INSTALADO
@@ -1220,15 +1357,14 @@ pub fn grade_with_engine(
     req: &GradeRequest,
     timeout: Duration,
 ) -> Result<GradeReport, EnvError> {
-    if let Some(why) = practice_unsupported(rt, env) {
-        return Err(EnvError::Runtime(why));
-    }
     if !image_ready(rt, env) {
         return Err(EnvError::NotPrepared(env.course_id.clone()));
     }
-    let mut practice = practice::Practice::start(rt, env.practice.clone(), env.practice_build)?;
+    let Some(mut practice) = Engine::start(rt, env)? else {
+        return grade(rt, env, req, timeout);
+    };
     let mut req = req.clone();
-    req.engine = Some(rt.name.clone());
+    req.engine = Some(practice.name.clone());
     let name = unique_name();
     let body = serde_json::to_string(&req).map_err(|e| EnvError::Runtime(e.to_string()))?;
     let mut child = rt
@@ -1365,6 +1501,7 @@ fn tail(s: &str, lines: usize) -> String {
     v[v.len().saturating_sub(lines)..].join("\n")
 }
 
+pub mod cluster;
 pub mod practice;
 
 #[cfg(all(test, unix))]

@@ -405,7 +405,7 @@ fn container_status(
         .unwrap_or(0);
     Ok(CoursePrepareDto {
         needed: true,
-        state: if ce::image_ready(&rt, env) {
+        state: if ce::image_ready(&rt, env) && ce::cluster_ready(&rt, env) {
             "ready"
         } else {
             "missing"
@@ -419,6 +419,7 @@ fn container_status(
             .iter()
             .cloned()
             .chain(env.practice.iter().map(|i| i.line()))
+            .chain(ce::cluster_images(&rt, env).iter().map(|i| i.line()))
             .map(|b| ce::image_package(&b))
             .collect(),
         dir: env.plugin_dir.display().to_string(),
@@ -539,7 +540,85 @@ pub struct ClusterDto {
     pub idle_minutes: u64,
 }
 
+/// O cluster de prática de um curso com devcontainer (ADR-0008): o delonix desta máquina, servido pela IDE. `None`:
+/// o curso não tem `.devcontainer/` (segue o cluster kind de antes) ou não tem passos ao vivo.
+/// O ambiente de um curso com cluster de prática e o delonix desta máquina (ou o que lhe falta).
+type DelonixCluster = (
+    crate::course_env::CourseEnv,
+    Result<crate::course_env::cluster::Host, String>,
+);
+
+fn delonix_cluster(course_id: &str) -> Result<Option<DelonixCluster>, String> {
+    let Some(env) = study::course_env_of(course_id).map_err(|e| e.to_string())? else {
+        return Ok(None);
+    };
+    if env.cluster.is_empty() {
+        return Ok(None);
+    }
+    let host = crate::course_env::cluster::Host::detect(crate::shellenv::get(), None);
+    Ok(Some((env, host)))
+}
+
+fn delonix_dto(
+    env: &crate::course_env::CourseEnv,
+    host: &Result<crate::course_env::cluster::Host, String>,
+) -> Result<ClusterDto, String> {
+    use crate::course_env::cluster::{self, State};
+    let idle_minutes = cluster::IDLE.as_secs() / 60;
+    let host = match host {
+        Ok(h) => h,
+        Err(why) => {
+            return Ok(ClusterDto {
+                live: true,
+                prepared: false,
+                support: tutor_eval::kindbox::Support {
+                    ok: false,
+                    podman: None,
+                    reason: Some(why.clone()),
+                    fix: None,
+                },
+                status: None,
+                start_command: String::new(),
+                delete_command: String::new(),
+                dir: String::new(),
+                idle_minutes,
+            })
+        }
+    };
+    let prepared = host.prepared(&env.cluster);
+    let state = host.state()?;
+    let running = state == State::Up;
+    Ok(ClusterDto {
+        live: true,
+        prepared,
+        support: tutor_eval::kindbox::Support {
+            ok: true,
+            podman: None,
+            reason: None,
+            fix: None,
+        },
+        status: Some(tutor_eval::kindbox::ClusterStatus {
+            name: cluster::NAME.into(),
+            prepared,
+            exists: state != State::Missing,
+            running,
+            created_at: None,
+            last_used: None,
+            create_secs: None,
+            memory_bytes: None,
+            idle_deadline: if running { host.idle_deadline() } else { None },
+        }),
+        start_command: host.start_command(&env.cluster),
+        delete_command: host.delete_command(),
+        dir: host.dir.display().to_string(),
+        idle_minutes,
+    })
+}
+
 fn cluster_dto(course_id: &str) -> Result<ClusterDto, String> {
+    if let Some((env, host)) = delonix_cluster(course_id)? {
+        return delonix_dto(&env, &host);
+    }
     let root = cache_root()?;
     let found =
         study::cluster_of(&study::all_courses(), course_id, &root).map_err(|e| e.to_string())?;
@@ -595,6 +674,9 @@ fn cluster_blocking(
     decision: &PrepareDecision,
     action: ClusterAction,
 ) -> Result<ClusterDto, String> {
+    if let Some((env, host)) = delonix_cluster(course_id)? {
+        return delonix_blocking(app, course_id, decision, action, &env, host?);
+    }
     let root = cache_root()?;
     let (sb, prepared) = study::cluster_of(&study::all_courses(), course_id, &root)
         .map_err(|e| e.to_string())?
@@ -651,6 +733,64 @@ fn cluster_blocking(
     );
     result?;
     cluster_dto(course_id)
+}
+
+/// [`cluster_blocking`] for the delonix cluster of a course with a devcontainer.
+fn delonix_blocking(
+    app: &tauri::AppHandle,
+    course_id: &str,
+    decision: &PrepareDecision,
+    action: ClusterAction,
+    env: &crate::course_env::CourseEnv,
+    host: crate::course_env::cluster::Host,
+) -> Result<ClusterDto, String> {
+    use crate::course_env::cluster;
+    let command = match action {
+        ClusterAction::Start => host.start_command(&env.cluster),
+        ClusterAction::Delete => host.delete_command(),
+    };
+    if command != decision.command {
+        return Err("the approved command is not this cluster's current one; ask again".into());
+    }
+    if action == ClusterAction::Start && !host.prepared(&env.cluster) {
+        return Err(format!(
+            "{}: the practice cluster's images are not prepared: use «Prepare course» first",
+            tutor_core::grade::codes::COURSE_NOT_PREPARED
+        ));
+    }
+    let dir = host.dir.display().to_string();
+    std::fs::create_dir_all(&host.dir).map_err(|e| format!("{dir}: {e}"))?;
+    let row = |outcome: &str| crate::board::IdeAudit {
+        feature: "learn".into(),
+        action: match action {
+            ClusterAction::Start => "cluster.start",
+            ClusterAction::Delete => "cluster.delete",
+        }
+        .into(),
+        command: command.clone(),
+        scope: Some(format!(
+            "course {course_id} · cluster {} · {dir}",
+            cluster::NAME
+        )),
+        approved: true,
+        reason: decision.reason.clone().filter(|r| !r.trim().is_empty()),
+        outcome: Some(outcome.into()),
+        decided_at: decision.decided_at,
+    };
+    crate::board::record_ide_audit(app, &dir, &row("sent"))
+        .map_err(|e| format!("not audited, nothing ran: {}", e.message))?;
+    let result = match action {
+        ClusterAction::Start => cluster::PracticeCluster::open(host.clone(), env.cluster.clone())
+            .and_then(|mut c| c.start()),
+        ClusterAction::Delete => host.delete().map(|_| ()),
+    };
+    let _ = crate::board::record_ide_audit(
+        app,
+        &dir,
+        &row(if result.is_ok() { "ok" } else { "failed" }),
+    );
+    result?;
+    delonix_dto(env, &Ok(host))
 }
 
 /// «Start practice cluster»: creates (or reuses) the course's kind cluster and loads the step

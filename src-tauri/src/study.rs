@@ -412,21 +412,7 @@ pub fn course_env_of(course_id: &str) -> Result<Option<crate::course_env::Course
     };
     let env =
         crate::course_env::find(&store, course_id).map_err(|e| StudyError::Eval(e.to_string()))?;
-    if env.is_some() && declares_cache(&all_courses(), course_id) {
-        return Err(StudyError::Eval(format!(
-            "the course {course_id} has a .devcontainer and also `[build] prepare` of images or a practice \
-             cluster, which its container cannot use"
-        )));
-    }
     Ok(env)
-}
-
-/// O curso pede uma preparação que a imagem dele não pode trazer (imagens, cluster)? No contentor dele não há nenhuma:
-/// avaliar daria sempre `COURSE_NOT_PREPARED` e o «Prepare course» diria que está pronto.
-fn declares_cache(courses: &[tutor_core::Course], course_id: &str) -> bool {
-    courses.iter().any(|c| {
-        c.id == course_id && c.build.prepare && !tutor_core::build::deps_fit_in_image(&c.language)
-    })
 }
 
 /// Avalia o passo no contentor do curso quando o curso o tem (`None`: o curso não tem `.devcontainer/` e segue
@@ -684,13 +670,19 @@ pub fn cluster_of(
     Ok(Some((sb, ready)))
 }
 
-/// Uma vez por processo: de minuto a minuto, apaga os clusters de prática parados há 20 minutos e
-/// os que uma execução anterior deixou (só os `dxtutor-*` das caixas do dxtutor). A preparação do
-/// curso, aprovada, diz que é assim.
+/// Uma vez por processo: de minuto a minuto, pára o cluster de prática do delonix sem uso há 20 minutos e apaga os
+/// clusters kind parados há 20 minutos e os que uma execução anterior deixou (só os `dxtutor-*` das caixas do dxtutor).
+/// A preparação do curso, aprovada, diz que é assim.
 pub fn start_cluster_reaper() {
     static STARTED: std::sync::Once = std::sync::Once::new();
     STARTED.call_once(|| {
         std::thread::spawn(|| loop {
+            // O cluster de prática do delonix (cursos com devcontainer) pára; o estado fica.
+            if let Ok(host) = crate::course_env::cluster::Host::detect(crate::shellenv::get(), None) {
+                if host.root().is_dir() && host.stop_if_idle() {
+                    eprintln!("dxtutor: stopped the practice cluster (unused for 20 min)");
+                }
+            }
             if let Some(root) = tutor_eval::course_cache::root() {
                 let idle = std::time::Duration::from_secs(tutor_eval::kindbox::IDLE_SECS);
                 for gone in tutor_eval::kindbox::cleanup(&root, idle) {
@@ -729,20 +721,6 @@ pub fn hint_context(phase_id: &str) -> (String, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_course_with_a_prepared_cache_is_recognised() {
-        let courses = tutor_core::builtin_courses();
-        assert!(declares_cache(&courses, "kubernetes-basics"));
-        // As imagens de prática puxam-se para o motor da máquina (ADR-0008).
-        assert!(!declares_cache(&courses, "podman-basics"));
-        assert!(!declares_cache(&courses, "docker-basics"));
-        // O cargo e o pip cabem na imagem do curso.
-        assert!(!declares_cache(&courses, "seiva-basics"));
-        assert!(!declares_cache(&courses, "django-basics"));
-        assert!(!declares_cache(&courses, "python-basics"));
-        assert!(!declares_cache(&courses, "no-such-course"));
-    }
 
     #[test]
     fn project_loads_and_unknown_language_errors_are_typed() {

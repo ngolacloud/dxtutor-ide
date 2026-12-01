@@ -866,6 +866,97 @@ pub fn manifest_problems(file: &str, docs: &[Value], images: &[crate::ImageRef])
     out
 }
 
+// ── O cluster de prática servido pela IDE (ADR-0008) ─────────────────────────────────────────
+
+/// A etiqueta dos namespaces de uma avaliação: o que uma avaliação interrompida deixou apaga-se por ela.
+pub const GRADING_LABEL: &str = "dxtutor.io/grading";
+
+/// Um nome de namespace de avaliação (`dxt-<passo>-<aleatório>`, um rótulo DNS até 63).
+pub fn grading_namespace_ok(ns: &str) -> bool {
+    ns.starts_with("dxt-") && ns.len() <= 63 && !ns.contains('.') && object_name_ok(ns)
+}
+
+/// Um `kubectl` que o avaliador, dentro do devcontainer, pede à IDE, já reconhecido.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ClusterCall {
+    /// `delete namespace -l <GRADING_LABEL> --wait=false --ignore-not-found`: o que avaliações interrompidas deixaram.
+    Cleanup,
+    /// `create namespace <ns>`.
+    CreateNamespace(String),
+    /// `label namespace <ns> <GRADING_LABEL>=true`.
+    LabelNamespace(String),
+    /// `delete namespace <ns> --wait=false`.
+    DeleteNamespace(String),
+    /// `get serviceaccount default -o name`, no namespace da avaliação (esperar que exista).
+    DefaultServiceAccount,
+    /// Um comando do passo ([`parse_live_command`]), no namespace da avaliação.
+    Step(LiveCommand),
+}
+
+impl ClusterCall {
+    /// O tempo que a IDE lhe dá: o que o comando espera, mais margem; os outros um minuto.
+    pub fn timeout_secs(&self) -> u64 {
+        match self {
+            ClusterCall::Step(c) => c
+                .wait_secs()
+                .map(|w| w.min(MAX_WAIT_SECS) + 30)
+                .unwrap_or(60),
+            _ => 60,
+        }
+    }
+}
+
+/// O que a IDE aceita correr no cluster de prática a pedido do avaliador. `namespace` é o pedido pelo avaliador
+/// (nenhum para a arrumação); `known` são os namespaces criados nesta corrida — só neles se trabalha e só eles se
+/// etiquetam ou apagam pelo nome. Tudo o resto é recusado, com o motivo: o avaliador corre o curso, a IDE decide.
+pub fn cluster_call(
+    namespace: Option<&str>,
+    args: &[String],
+    known: &BTreeSet<String>,
+) -> Result<ClusterCall, String> {
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let label = format!("{GRADING_LABEL}=true");
+    let mine = |ns: &str| -> Result<String, String> {
+        if known.contains(ns) {
+            Ok(ns.to_string())
+        } else {
+            Err(format!("namespace `{ns}` was not created by this grading"))
+        }
+    };
+    match (namespace, words.as_slice()) {
+        (None, ["delete", "namespace", "-l", l, "--wait=false", "--ignore-not-found"])
+            if *l == GRADING_LABEL =>
+        {
+            Ok(ClusterCall::Cleanup)
+        }
+        (None, ["create", "namespace", ns]) if grading_namespace_ok(ns) => {
+            Ok(ClusterCall::CreateNamespace(ns.to_string()))
+        }
+        (None, ["create", "namespace", ns]) => Err(format!(
+            "`{ns}` is not a grading namespace name (dxt-<step>-<random>)"
+        )),
+        (None, ["label", "namespace", ns, l]) if *l == label => {
+            mine(ns).map(ClusterCall::LabelNamespace)
+        }
+        (None, ["delete", "namespace", ns, "--wait=false"]) => {
+            mine(ns).map(ClusterCall::DeleteNamespace)
+        }
+        (None, _) => Err(format!(
+            "`kubectl {}` outside the grading namespace is not allowed",
+            words.join(" ")
+        )),
+        (Some(ns), rest) => {
+            mine(ns)?;
+            if rest == ["get", "serviceaccount", "default", "-o", "name"] {
+                return Ok(ClusterCall::DefaultServiceAccount);
+            }
+            let mut argv = vec!["kubectl".to_string()];
+            argv.extend(args.iter().cloned());
+            parse_live_command(&argv).map(ClusterCall::Step)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1095,5 +1186,113 @@ mod tests {
             assert!(all.contains(want), "missing {want:?} in:\n{all}");
         }
         assert!(manifest_problems("e.yaml", &[], &images)[0].contains("no document"));
+    }
+
+    #[test]
+    fn the_ide_runs_only_the_graders_cluster_calls_in_its_own_namespaces() {
+        let a = |w: &[&str]| w.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let mut known = BTreeSet::new();
+        assert_eq!(
+            cluster_call(
+                None,
+                &a(&[
+                    "delete",
+                    "namespace",
+                    "-l",
+                    GRADING_LABEL,
+                    "--wait=false",
+                    "--ignore-not-found"
+                ]),
+                &known
+            ),
+            Ok(ClusterCall::Cleanup)
+        );
+        assert_eq!(
+            cluster_call(
+                None,
+                &a(&["create", "namespace", "dxt-k8s-p12-web-a1b2c3"]),
+                &known
+            ),
+            Ok(ClusterCall::CreateNamespace(
+                "dxt-k8s-p12-web-a1b2c3".into()
+            ))
+        );
+        // Nada fora dos namespaces da avaliação.
+        for bad in ["kube-system", "default", "dxt-UPPER", "dxt-a.b"] {
+            assert!(
+                cluster_call(None, &a(&["create", "namespace", bad]), &known).is_err(),
+                "{bad}"
+            );
+        }
+        assert!(cluster_call(
+            None,
+            &a(&["delete", "namespace", "kube-system", "--wait=false"]),
+            &known
+        )
+        .is_err());
+        assert!(cluster_call(None, &a(&["get", "nodes", "-o", "json"]), &known).is_err());
+        assert!(cluster_call(Some("default"), &a(&["get", "pods", "-o", "json"]), &known).is_err());
+
+        known.insert("dxt-k8s-p12-web-a1b2c3".to_string());
+        let ns = Some("dxt-k8s-p12-web-a1b2c3");
+        assert_eq!(
+            cluster_call(
+                None,
+                &a(&[
+                    "label",
+                    "namespace",
+                    "dxt-k8s-p12-web-a1b2c3",
+                    "dxtutor.io/grading=true"
+                ]),
+                &known
+            ),
+            Ok(ClusterCall::LabelNamespace("dxt-k8s-p12-web-a1b2c3".into()))
+        );
+        assert_eq!(
+            cluster_call(
+                ns,
+                &a(&["get", "serviceaccount", "default", "-o", "name"]),
+                &known
+            ),
+            Ok(ClusterCall::DefaultServiceAccount)
+        );
+        let apply = cluster_call(ns, &a(&["apply", "-f", "deployment.yaml"]), &known).unwrap();
+        assert_eq!(
+            apply,
+            ClusterCall::Step(LiveCommand::Apply {
+                file: "deployment.yaml".into()
+            })
+        );
+        assert_eq!(apply.timeout_secs(), 60);
+        let wait = cluster_call(
+            ns,
+            &a(&["rollout", "status", "deployment/web", "--timeout=90s"]),
+            &known,
+        )
+        .unwrap();
+        assert_eq!(wait.timeout_secs(), 120);
+        // A gramática do passo continua a valer, e as opções do cluster são da IDE.
+        for bad in [
+            &["exec", "web", "--", "sh"][..],
+            &["get", "pods", "-o", "json", "--kubeconfig", "/etc/x"][..],
+            &["delete", "pod", "web"][..],
+        ] {
+            assert!(cluster_call(ns, &a(bad), &known).is_err(), "{bad:?}");
+        }
+        assert_eq!(
+            cluster_call(
+                None,
+                &a(&[
+                    "delete",
+                    "namespace",
+                    "dxt-k8s-p12-web-a1b2c3",
+                    "--wait=false"
+                ]),
+                &known
+            ),
+            Ok(ClusterCall::DeleteNamespace(
+                "dxt-k8s-p12-web-a1b2c3".into()
+            ))
+        );
     }
 }

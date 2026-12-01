@@ -587,13 +587,6 @@ fn course_runtime() -> Result<course_env::Runtime> {
 }
 
 fn env_of(dir: &Path, course: &tutor_core::Course) -> Result<course_env::CourseEnv> {
-    if course.build.prepare && !tutor_core::build::deps_fit_in_image(&course.language) {
-        bail!(
-            "course `{}` has a .devcontainer and also `[build] prepare` of images or a practice cluster, which its \
-             container cannot use",
-            course.id
-        );
-    }
     let dir = dir.canonicalize()?;
     course_env::of_dir(&dir, &course.id).map_err(|e| anyhow!("{e}"))
 }

@@ -88,6 +88,10 @@ pub struct EngineCall {
     /// podem usar, para além das construídas na avaliação.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<String>,
+    /// Num `kubectl` do cluster de prática, o namespace da avaliação em que corre (nenhum = a arrumação dos
+    /// namespaces; ver `livecheck::cluster_call`). Num comando de contentores, nenhum.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub namespace: Option<String>,
 }
 
 /// A resposta da IDE a um [`EngineCall`].
@@ -414,6 +418,7 @@ mod tests {
             ],
             files: [("Dockerfile".to_string(), "FROM alpine:3.24.4\n".to_string())].into(),
             images: vec![],
+            namespace: None,
         };
         let line = serde_json::to_string(&serde_json::json!({ "engineCall": call })).unwrap();
         assert!(!line.contains('\n'));
