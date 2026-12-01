@@ -857,6 +857,55 @@ features/titlebar/
   diálogo «Customize Layout» (visibilidades, posição da barra lateral, alinhamento do painel, Full Screen/Zen/
   Centered, repor) e os Codicons nas barras.
 
+## Personalizar o layout (`ui-app/src/features/layout/`, 2026-12-01)
+
+A fase seguinte da mesma decisão: os controlos de layout na barra de título e o diálogo «Customize Layout».
+Feature nova e tipada (A7/A8, está em `FEATURES`), a correr no browser e na app:
+
+```
+features/layout/
+  domain/layout.ts        o estado (visibilidades da moldura, lado da barra lateral, caixa de comandos,
+                          centrado, Zen), os valores por omissão, a leitura do que estava guardado, as
+                          classes `lay-*` e as linhas do diálogo. PURO.
+  application/            ports.ts (ShellPort/FullscreenPort/StorePort/LayoutViewPort) + layout-service.ts.
+  ui/                     controls.ts (os dois botões da barra), dialog.ts (o `#lay`), actions.ts
+                          (`layout:*` + Escape + Ctrl+Alt+B), messages.ts (en/ptAO).
+  infrastructure/shell.ts a shell, o armazenamento local e o ecrã inteiro (janela da app, ou a API da página).
+  index.ts                composição, `services.layout`, as entradas da paleta e do menu View.
+  styles.css              as regras das classes e o diálogo (entra DEPOIS do shell.css — é a camada que
+                          modifica a moldura; a ordem está em `app/styles.ts`).
+```
+
+- **Duas verdades, não:** a barra lateral primária, a secundária (o painel do Co-Dev) e o painel inferior
+  continuam a ser as larguras que a `features/shell` guarda (`--side-w`/`--agent-w`/`--panel-h`), com os seus
+  interruptores e atalhos; o diálogo LÊ-AS no acto e alterna-as onde vivem. O ecrã inteiro pergunta-se à janela.
+  Só o que é novo (barra de menus, barra de actividade, barra de estado, lado da barra lateral, posição da caixa
+  de comandos, centrado, Zen) é estado desta feature, guardado em `dx-layout` — **menos o Zen**, que nunca volta
+  guardado (uma app a abrir em Zen esconderia tudo sem explicação).
+- **A moldura passou a ter medidas variáveis:** `--act-w` (barra de actividade), `--status-h` (barra de estado) e
+  `--title-h` no `shell.css`; esconder uma barra é pôr a variável a `0px` e `display:none`. O `#rsz-side` lê o
+  `--act-w`.
+- **Barra lateral à direita:** ela e a secundária trocam de lado (como no VS Code) por `grid-column` explícito, e o
+  arrasto dos separadores inverte-se — o `mkRz` da shell aceita o `inv` como FUNÇÃO e pergunta
+  `services.layout?.sidebarRight()` no momento em que se agarra.
+- **F11 e Ctrl+K Z** ficam nos atalhos globais (`features/shortcuts.ts`), que perguntam por nós no acto: o F11 é o
+  «step into» quando há sessão de depuração (`dbgActive()`, novo export da `features/debug`) e o ecrã inteiro
+  quando não há. O Ctrl+Alt+B (barra lateral secundária) é da feature. O F11 entrou no `ELSEWHERE` do
+  `e2e/shortcuts.e2e.ts` (como o zoom: é da janela da app, e o headless não prova o ecrã inteiro do browser), e o
+  `seen()` desse e2e passou a olhar para as classes `lay-*` — sem isso, o Ctrl+K Z parecia uma tecla sem efeito.
+- **O alinhamento do painel inferior (esquerda/direita/centro/justificado) NÃO entrou:** o painel vive dentro da
+  `.edit` e justificá-lo obriga a mexer na árvore da página (o nó sai da zona do editor). Fica para a fase
+  seguinte, com a sua medição. Barra de actividade secundária não existe no dxtutor (a lateral secundária é o
+  painel do Co-Dev): não se inventou uma opção que não faz nada.
+- As entradas da paleta e do menu View são da feature (o padrão do zoom: `CMD.push` + redefinir o `items` do View
+  e redesenhar a menubar), não do `app/commands.ts`. O `tests/notes.docs.test.ts` passou a aceitar o rótulo de um
+  comando vindo do catálogo da feature (antes só olhava para os literais do `commands.ts`/`boot-steps.ts`).
+- Nenhum golden mudou. Testes: `tests/layout.test.ts` (domínio, caso de uso com portas falsas, e a feature na
+  cadeia real: os botões pela ordem, o diálogo, as classes, o lado da barra lateral, o Ctrl+Alt+B, a paleta e o
+  menu). **Medido na app real** (passo temporário do auto-teste sob Xvfb, removido): os dois botões, o diálogo com
+  as 11 linhas, uma visibilidade a aplicar-se (a barra de estado sai do ecrã), repor, e as permissões
+  `set_fullscreen`/`is_fullscreen` aceites.
+
 ## CSS por feature (`ui-app/src/app/styles.ts`, ADR-0004 U6a)
 
 Não há `public/styles.css` (partiu-se na U6a). Os tokens estão em `app/styles/theme.css`, a base partilhada
