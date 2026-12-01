@@ -5,7 +5,7 @@
 
 import { hasAction, registerActions } from "../../../app/actions";
 import { translator } from "../../../app/i18n";
-import type { RowId, SideBarSide, QuickInputPosition, ToggleKey } from "../domain/layout";
+import { PANEL_ALIGNMENTS, type PanelAlignment, type QuickInputPosition, type RowId, type SideBarSide, type ToggleKey } from "../domain/layout";
 import type { Layout } from "../application/layout-service";
 import { layoutHost, renderLayoutDialog } from "./dialog";
 import { markLayoutButton, mountLayoutControls } from "./controls";
@@ -64,6 +64,10 @@ export function bindLayout(layout: Layout): LayoutUi {
           const id = c.on as RowId;
           if (id === "side") layout.setSide(c.value as SideBarSide);
           else if (id === "quick") layout.setQuick(c.value as QuickInputPosition);
+          else if (id === "panelAlign") {
+            const align = PANEL_ALIGNMENTS.find((x) => x === c.value);
+            if (align) layout.setPanelAlign(align as PanelAlignment);
+          }
         },
       },
     });

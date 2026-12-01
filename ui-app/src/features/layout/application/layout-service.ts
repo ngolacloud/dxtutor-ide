@@ -5,8 +5,9 @@
    diferente do que se vê. Entrar em Zen pede ecrã inteiro (e sair devolve-o), como no VS Code. Sem DOM. */
 
 import {
-  classesFor, defaults, isDefault, parseLayout, sections, toggled, withQuick, withSide,
-  type LayoutState, type LiveParts, type QuickInputPosition, type Section, type SideBarSide, type ToggleKey,
+  classesFor, defaults, isDefault, panelInFrame, parseLayout, sections, toggled, withPanelAlign, withQuick, withSide,
+  type LayoutState, type LiveParts, type PanelAlignment, type QuickInputPosition, type Section, type SideBarSide,
+  type ToggleKey,
 } from "../domain/layout";
 import type { LayoutDeps } from "./ports";
 
@@ -18,6 +19,8 @@ export function makeLayout(deps: LayoutDeps) {
   const emit = (): void => listeners.forEach((f) => f());
 
   function paint(persist: boolean): void {
+    /* a árvore primeiro: justificado, o painel é uma faixa da moldura, e as classes contam com ele lá */
+    view.placePanel(panelInFrame(state.panelAlign));
     view.apply(classesFor(state));
     if (persist) store.write(state);
     emit();
@@ -102,6 +105,13 @@ export function makeLayout(deps: LayoutDeps) {
       state = withQuick(state, quick);
       paint(true);
     },
+    /** Onde fica o painel inferior (centro · justificado · esquerda · direita). */
+    setPanelAlign(align: PanelAlignment): void {
+      if (state.panelAlign === align) return;
+      state = withPanelAlign(state, align);
+      paint(true);
+    },
+    panelAlign: (): PanelAlignment => state.panelAlign,
 
     fullscreenAvailable: (): boolean => fullscreen.available(),
     fullscreenOn: (): boolean => full,

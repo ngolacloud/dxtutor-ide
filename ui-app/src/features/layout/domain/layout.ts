@@ -11,6 +11,9 @@
 
 export type SideBarSide = "left" | "right";
 export type QuickInputPosition = "top" | "center";
+/** Onde fica o painel inferior, como no VS Code: debaixo do editor (centro), a toda a largura da janela
+ *  (justificado) ou numa coluna à esquerda/direita do editor. */
+export type PanelAlignment = "center" | "justify" | "left" | "right";
 
 /** O que é nosso e fica guardado (por máquina, no armazenamento local). */
 export interface LayoutState {
@@ -19,6 +22,7 @@ export interface LayoutState {
   status: boolean;
   side: SideBarSide;
   quick: QuickInputPosition;
+  panelAlign: PanelAlignment;
   centered: boolean;
   zen: boolean;
 }
@@ -37,6 +41,7 @@ export const DEFAULTS: LayoutState = {
   status: true,
   side: "left",
   quick: "top",
+  panelAlign: "center",
   centered: false,
   zen: false,
 };
@@ -59,6 +64,7 @@ export function parseLayout(v: unknown): LayoutState {
     status: bool(v.status, DEFAULTS.status),
     side: v.side === "right" ? "right" : "left",
     quick: v.quick === "center" ? "center" : "top",
+    panelAlign: PANEL_ALIGNMENTS.find((a) => a === v.panelAlign) ?? DEFAULTS.panelAlign,
     centered: bool(v.centered, DEFAULTS.centered),
     /* o Zen não se guarda: uma app que abre em Zen esconde tudo e ninguém sabe porquê */
     zen: false,
@@ -68,12 +74,21 @@ export function parseLayout(v: unknown): LayoutState {
 /** Já está tudo como nasceu? (o botão de repor diz-se desligado quando não há nada para repor) */
 export const isDefault = (s: LayoutState): boolean =>
   s.menubar === DEFAULTS.menubar && s.activity === DEFAULTS.activity && s.status === DEFAULTS.status &&
-  s.side === DEFAULTS.side && s.quick === DEFAULTS.quick && s.centered === DEFAULTS.centered && !s.zen;
+  s.side === DEFAULTS.side && s.quick === DEFAULTS.quick && s.panelAlign === DEFAULTS.panelAlign &&
+  s.centered === DEFAULTS.centered && !s.zen;
 
 /** Todas as classes que este domínio pode pôr na página — para as limpar antes de aplicar. */
 export const ALL_CLASSES: readonly string[] = [
   "lay-no-menubar", "lay-no-activity", "lay-no-status", "lay-side-right", "lay-quick-center", "lay-centered", "lay-zen",
+  "lay-panel-justify", "lay-panel-left", "lay-panel-right",
 ];
+
+/** As quatro posições, pela ordem em que aparecem no diálogo. */
+export const PANEL_ALIGNMENTS: readonly PanelAlignment[] = ["center", "justify", "left", "right"];
+
+/** Justificado, o painel sai da zona do editor e passa a uma faixa da moldura (é o ÚNICO que mexe na
+ *  árvore da página: as outras três são o mesmo nó, posto pelo CSS). */
+export const panelInFrame = (align: PanelAlignment): boolean => align === "justify";
 
 /** As classes do estado (a vista põe-nas na página; o CSS da feature faz o resto). */
 export function classesFor(s: LayoutState): string[] {
@@ -83,6 +98,7 @@ export function classesFor(s: LayoutState): string[] {
   if (!s.status) out.push("lay-no-status");
   if (s.side === "right") out.push("lay-side-right");
   if (s.quick === "center") out.push("lay-quick-center");
+  if (s.panelAlign !== "center") out.push(`lay-panel-${s.panelAlign}`);
   if (s.centered) out.push("lay-centered");
   if (s.zen) out.push("lay-zen");
   return out;
@@ -95,6 +111,7 @@ export function toggled(s: LayoutState, key: ToggleKey): LayoutState {
 
 export const withSide = (s: LayoutState, side: SideBarSide): LayoutState => ({ ...s, side });
 export const withQuick = (s: LayoutState, quick: QuickInputPosition): LayoutState => ({ ...s, quick });
+export const withPanelAlign = (s: LayoutState, panelAlign: PanelAlignment): LayoutState => ({ ...s, panelAlign });
 
 /** Em Zen, as barras somem pelo CSS sem perder o que estava escolhido — por isso os interruptores
  *  delas ficam desligados no diálogo enquanto o Zen durar. */
@@ -104,7 +121,7 @@ export const hiddenByZen = (s: LayoutState): boolean => s.zen;
 
 export type RowId =
   | "menubar" | "activity" | "sidebar" | "secondary" | "panel" | "status"
-  | "side" | "quick" | "fullscreen" | "zen" | "centered";
+  | "side" | "quick" | "panelAlign" | "fullscreen" | "zen" | "centered";
 
 export interface SwitchRow { id: RowId; kind: "switch"; on: boolean; disabled: boolean; key?: string }
 export interface ChoiceRow { id: RowId; kind: "choice"; value: string; options: string[]; disabled: boolean }
@@ -131,6 +148,7 @@ export function sections(s: LayoutState, live: LiveParts, canFullscreen: boolean
       rows: [
         { id: "side", kind: "choice", value: s.side, options: ["left", "right"], disabled: zen },
         { id: "quick", kind: "choice", value: s.quick, options: ["top", "center"], disabled: false },
+        { id: "panelAlign", kind: "choice", value: s.panelAlign, options: [...PANEL_ALIGNMENTS], disabled: zen },
       ],
     },
     {

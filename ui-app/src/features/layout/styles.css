@@ -20,6 +20,30 @@
   body.lay-side-right #rsz-side{left:auto;right:calc(var(--side-w) + var(--act-w,48px) - 2px)}
   body.lay-side-right #rsz-agent{right:auto;left:calc(var(--agent-w) - 2px)}
 
+  /* ── onde fica o painel inferior (como o «Align Panel» do VS Code) ──
+     A MEDIDA do painel é sempre a `--panel-h`: ao centro e justificado é a altura, à esquerda e à direita é a
+     largura da coluna. De propósito — assim o Ctrl+J, o «✕» do painel e tudo o que põe a `--panel-h` a `0px`
+     continuam a fechá-lo em qualquer posição, sem a feature ter de os ouvir. */
+  /* justificado: o painel saiu para a moldura (ver `placePanel`) e é uma faixa a toda a largura */
+  body.lay-panel-justify .app{grid-template-rows:var(--title-h,34px) 1fr var(--panel-h) var(--status-h,24px)}
+  body.lay-panel-justify .edit{grid-template-rows:36px 24px 1fr}
+  body.lay-panel-justify .panel{border-top:1px solid var(--border);min-height:0}
+  /* à esquerda / à direita: o painel é uma coluna a toda a altura da zona do editor */
+  body.lay-panel-left .edit,body.lay-panel-right .edit{grid-template-rows:36px 24px 1fr}
+  body.lay-panel-left .edit{grid-template-columns:var(--panel-h) minmax(0,1fr)}
+  body.lay-panel-right .edit{grid-template-columns:minmax(0,1fr) var(--panel-h)}
+  body.lay-panel-left .tabs{grid-area:1/2}
+  body.lay-panel-left .breadcrumbs{grid-area:2/2}
+  body.lay-panel-left .ebody{grid-area:3/2}
+  body.lay-panel-left .panel{grid-area:1/1/4/2;border-top:0;border-right:1px solid var(--border)}
+  body.lay-panel-right .tabs{grid-area:1/1}
+  body.lay-panel-right .breadcrumbs{grid-area:2/1}
+  body.lay-panel-right .ebody{grid-area:3/1}
+  body.lay-panel-right .panel{grid-area:1/2/4/3;border-top:0;border-left:1px solid var(--border)}
+  /* numa coluna estreita, os separadores do painel passam a caber (o nome encurta antes de a barra crescer) */
+  body.lay-panel-left .panel-tabs,body.lay-panel-right .panel-tabs{overflow:hidden}
+  body.lay-panel-left .ptab,body.lay-panel-right .ptab{padding:0 7px;min-width:0}
+
   /* ── a caixa de comandos ao centro ── */
   body.lay-quick-center .pal-box{top:min(22vh,200px)}
 

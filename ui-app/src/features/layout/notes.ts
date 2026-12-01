@@ -22,7 +22,7 @@ export const LAYOUT_NOTES: FeatureNotes = {
       howTo: [
         "Carrega no ícone da moldura, na barra de título (ou «Ver: Personalizar o layout…» na paleta).",
         "Liga e desliga o que queres ver: barra de menus, barra de actividade, barra lateral primária, barra lateral secundária (o Co-Dev), painel inferior e barra de estado.",
-        "Escolhe o lado da barra lateral (esquerda ou direita) e onde abre a caixa de comandos (topo ou centro).",
+        "Escolhe o lado da barra lateral (esquerda ou direita), onde abre a caixa de comandos (topo ou centro) e onde fica o painel inferior (debaixo do editor, a toda a largura, à esquerda ou à direita).",
         "Em «Modos», liga o ecrã inteiro, o modo Zen ou o layout centrado.",
         "«Repor o layout por omissão» devolve tudo ao início (fica desligado quando já está tudo como nasceu).",
       ],
@@ -30,6 +30,7 @@ export const LAYOUT_NOTES: FeatureNotes = {
         "O que é nosso (visibilidades da moldura, lado da barra lateral, caixa de comandos, centrado, Zen) é um estado puro que se transforma em classes na página (`lay-*`); o CSS da feature faz o resto. Fica guardado em `dx-layout`, no armazenamento local, e volta ao arrancar — menos o Zen, que nunca volta guardado (uma app que abrisse em Zen esconderia tudo sem explicação).",
         "A barra lateral primária, a secundária e o painel inferior NÃO têm estado aqui: continuam a ser as larguras que a moldura guarda, com os seus interruptores e atalhos (Ctrl+B, Ctrl+Alt+B, Ctrl+J). O diálogo lê-as no momento em que abre, para nunca mostrar um estado diferente do que se vê.",
         "Com a barra lateral à direita, ela e a secundária trocam de lado (como no VS Code) e o arrasto dos separadores inverte-se: os redimensionadores perguntam o lado no momento em que se agarra.",
+        "O painel inferior: «debaixo do editor» (como sempre), «à esquerda»/«à direita» (uma coluna a toda a altura da zona do editor, pelo CSS, sem mexer na árvore da página) e «a toda a largura» — a única que move o nó do painel, da zona do editor para uma faixa da moldura por baixo do meio, para atravessar também as barras laterais. A medida do painel é sempre a mesma variável (`--panel-h`: altura ao centro, largura em coluna), por isso o Ctrl+J e o «✕» do painel fecham-no em qualquer posição.",
         "O ecrã inteiro é da janela da app (ou do ecrã do browser, quando a página o pode pedir). O modo Zen esconde as barras pelo CSS e pede ecrã inteiro; ao sair, volta exactamente o que estava.",
       ],
       tips: [
@@ -37,7 +38,7 @@ export const LAYOUT_NOTES: FeatureNotes = {
         "Ctrl+K Z entra e sai do Zen; F11 é o ecrã inteiro (a depurar, F11 continua a ser o «step into» da sessão).",
       ],
       limits: [
-        "O alinhamento do painel inferior (esquerda/direita/centro/justificado) ainda não existe: o painel vive dentro da zona do editor e mudá-lo pede mexer na árvore da página — fica para a fase seguinte.",
+        "O painel não se redimensiona com o rato em nenhuma posição (nunca se redimensionou): a medida vem da variável do layout.",
         "Não há barra de actividade secundária no dxtutor: a barra lateral secundária é o painel do Co-Dev.",
         "O ecrã inteiro aparece desligado, com o motivo, quando a plataforma não o oferece.",
       ],
@@ -46,6 +47,8 @@ export const LAYOUT_NOTES: FeatureNotes = {
         "cmd:View: Customize Layout…", "cmd:View: Toggle Menu Bar", "cmd:View: Toggle Activity Bar",
         "cmd:View: Toggle Status Bar", "cmd:View: Move Primary Side Bar to the Other Side",
         "cmd:View: Toggle Centered Layout", "cmd:View: Toggle Zen Mode", "cmd:View: Toggle Full Screen",
+        "cmd:View: Align Panel Below the Editor", "cmd:View: Align Panel to the Full Width",
+        "cmd:View: Align Panel Left", "cmd:View: Align Panel Right",
       ],
     },
     {

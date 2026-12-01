@@ -30,6 +30,8 @@ export interface StorePort {
 export interface LayoutViewPort {
   /** põe na página exactamente estas classes (e tira as outras do domínio) */
   apply(classes: readonly string[]): void;
+  /** o painel inferior justificado sai da zona do editor para uma faixa da moldura (e volta) */
+  placePanel(inFrame: boolean): void;
 }
 
 export interface LayoutDeps {

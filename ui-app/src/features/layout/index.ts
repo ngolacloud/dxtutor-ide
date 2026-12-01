@@ -14,6 +14,7 @@ import { translator } from "../../app/i18n";
 import { services } from "../../app/services";
 import { CMD } from "../../app/commands";
 import { buildMenubar } from "../menus";
+import { ALL_CLASSES, PANEL_ALIGNMENTS } from "./domain/layout";
 import { makeLayout } from "./application/layout-service";
 import { fullscreenPort, localStore, shellPort } from "./infrastructure/shell";
 import { bindLayout } from "./ui/actions";
@@ -31,8 +32,23 @@ export const layout = makeLayout({
   view: {
     apply: (classes) => {
       const b = document.body.classList;
-      for (const c of ["lay-no-menubar", "lay-no-activity", "lay-no-status", "lay-side-right", "lay-quick-center", "lay-centered", "lay-zen"]) {
-        b.toggle(c, classes.includes(c));
+      for (const c of ALL_CLASSES) b.toggle(c, classes.includes(c));
+    },
+    /* o painel justificado atravessa a janela inteira: para isso tem de SAIR da zona do editor e passar a
+       uma faixa da moldura, por baixo do meio. É a única mudança na árvore da página — as outras três
+       posições são o mesmo nó, posto pelo CSS. O terminal real observa o seu tamanho (ResizeObserver), por
+       isso ajusta-se sozinho; os ids não mudam, logo quem procura `#panel` continua a encontrá-lo. */
+    placePanel: (inFrame) => {
+      const panel = document.getElementById("panel");
+      const app = document.querySelector(".app");
+      const edit = document.querySelector(".edit");
+      const status = document.querySelector(".status");
+      if (!panel || !app || !edit) return;
+      if (inFrame) {
+        if (panel.parentElement !== app) app.insertBefore(panel, status ?? null);
+      } else if (panel.parentElement !== edit) {
+        /* volta como ÚLTIMO filho: a grelha do editor coloca os filhos por ordem (tabs, migalhas, corpo, painel) */
+        edit.appendChild(panel);
       }
     },
   },
@@ -62,6 +78,11 @@ const entries: Array<[string, string, () => void]> = [
   [t("cmdCentered"), "", () => layout.toggle("centered")],
   [t("cmdZen"), "Ctrl+K Z", () => layout.toggle("zen")],
   [t("cmdFullscreen"), "F11", () => void layout.toggleFullscreen()],
+  ...PANEL_ALIGNMENTS.map((a): [string, string, () => void] => [
+    t(`cmdPanel${a[0].toUpperCase()}${a.slice(1)}` as never),
+    "",
+    () => layout.setPanelAlign(a),
+  ]),
 ];
 CMD.push(...entries);
 

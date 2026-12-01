@@ -925,18 +925,25 @@ features/layout/
   quando não há. O Ctrl+Alt+B (barra lateral secundária) é da feature. O F11 entrou no `ELSEWHERE` do
   `e2e/shortcuts.e2e.ts` (como o zoom: é da janela da app, e o headless não prova o ecrã inteiro do browser), e o
   `seen()` desse e2e passou a olhar para as classes `lay-*` — sem isso, o Ctrl+K Z parecia uma tecla sem efeito.
-- **O alinhamento do painel inferior (esquerda/direita/centro/justificado) NÃO entrou:** o painel vive dentro da
-  `.edit` e justificá-lo obriga a mexer na árvore da página (o nó sai da zona do editor). Fica para a fase
-  seguinte, com a sua medição. Barra de actividade secundária não existe no dxtutor (a lateral secundária é o
-  painel do Co-Dev): não se inventou uma opção que não faz nada.
+- **Onde fica o painel inferior** (`panelAlign`, as quatro posições do «Align Panel» do VS Code): «debaixo do
+  editor» (como sempre), «à esquerda»/«à direita» (uma coluna a toda a altura da zona do editor — a `.edit` já é
+  uma grelha, por isso é só `grid-template-columns` + `grid-area`, sem tocar na árvore) e «a toda a largura», a
+  ÚNICA que move o nó: o `#panel` sai da `.edit` para a `.app`, antes da `.status`, e volta como ÚLTIMO filho da
+  `.edit` (a grelha coloca por ordem). O terminal real observa o seu tamanho (`ResizeObserver` no
+  `panel/ui/terminal-view.ts`), por isso reajusta-se sozinho na mudança; os ids não mudam. **A medida é SEMPRE a
+  `--panel-h`** (altura ao centro e justificado, largura em coluna): assim o Ctrl+J, o «✕» do painel e tudo o que
+  a põe a `0px` continuam a fechá-lo em qualquer posição, sem esta feature ter de os ouvir. O painel nunca se
+  redimensionou com o rato, e continua a não se redimensionar. Barra de actividade secundária não existe no
+  dxtutor (a lateral secundária é o painel do Co-Dev): não se inventou uma opção que não faz nada.
 - As entradas da paleta e do menu View são da feature (o padrão do zoom: `CMD.push` + redefinir o `items` do View
   e redesenhar a menubar), não do `app/commands.ts`. O `tests/notes.docs.test.ts` passou a aceitar o rótulo de um
   comando vindo do catálogo da feature (antes só olhava para os literais do `commands.ts`/`boot-steps.ts`).
 - Nenhum golden mudou. Testes: `tests/layout.test.ts` (domínio, caso de uso com portas falsas, e a feature na
   cadeia real: os botões pela ordem, o diálogo, as classes, o lado da barra lateral, o Ctrl+Alt+B, a paleta e o
-  menu). **Medido na app real** (passo temporário do auto-teste sob Xvfb, removido): os dois botões, o diálogo com
-  as 11 linhas, uma visibilidade a aplicar-se (a barra de estado sai do ecrã), repor, e as permissões
-  `set_fullscreen`/`is_fullscreen` aceites.
+  menu). **Medido na app real** (passos temporários do auto-teste sob Xvfb, removidos): os dois botões, o diálogo
+  com as suas linhas, uma visibilidade a aplicar-se (a barra de estado sai do ecrã), repor, e as permissões
+  `set_fullscreen`/`is_fullscreen` aceites; e, no alinhamento do painel, o nó a passar à moldura e a voltar COM um
+  terminal real vivo lá dentro (sobrevive às quatro posições) e a caixa do painel a mudar de forma em cada uma.
 
 ## Os ícones da interface, medidos (`ui-app/src/boot.ts`, `scripts/icon-audit.mjs`, 2026-12-01)
 
