@@ -1771,6 +1771,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       (document.querySelector("#approval #appr-ok") as HTMLElement | null)?.click();
       out.output = await wait(() => has("RUST_LOG="), 20000);
       out.levels = ["error", "warn", "info"].filter((l) => !!document.querySelector(`#pc-runlog .rl-l.lv-${l}`));
+      await wait(() => st().startsWith("●"), 3000); // a barra acompanha a saída com até 300 ms de atraso
       out.statusLive = st();
       (document.querySelector('#pc-runlog [data-action="runlog:level"][data-on="error"]') as HTMLElement | null)?.click();
       await wait(() => rows().length > 0 && rows().every((r) => r.classList.contains("lv-error")), 3000);
