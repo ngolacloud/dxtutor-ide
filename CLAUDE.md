@@ -787,6 +787,13 @@ do auto-teste desktop prova-o na app real.
   `core:webview:allow-set-webview-zoom` na capability). Fora dos 100 %, o `#st-zoom` da barra de estado mostra a
   percentagem e um clique repõe. Com Alt a tecla não conta (o AltGr chega como Ctrl+Alt).
 
+- **Anular e refazer** (`app/edit-history.ts`, 2026-12-01): o WebKitGTK da app no Linux NÃO liga Ctrl+Z/Ctrl+Shift+Z/
+  Ctrl+Y ao anular nativo (medido com teclas X reais: nada acontecia). O editor guarda o histórico de cada ficheiro (o
+  texto do FICHEIRO, em diferenças; escrever seguido sem pausa de 1 s nem Enter é um passo) e trata as três teclas e o
+  menu Edit; sobrevive à troca de separador, e uma mudança feita por outro caminho (disco, Co-Dev, rename) apanha-se na
+  pintura seguinte e também se anula. O Ctrl+Z do último bloco do Co-Dev continua primeiro. Nos outros campos de texto,
+  o `shortcuts.ts` manda as teclas ao `execCommand('undo'|'redo')`. Testes: `tests/edit-history.test.ts`.
+
 ## CSS por feature (`ui-app/src/app/styles.ts`, ADR-0004 U6a)
 
 Não há `public/styles.css` (partiu-se na U6a). Os tokens estão em `app/styles/theme.css`, a base partilhada
@@ -1206,7 +1213,8 @@ chamava os comandos `lsp_*` (quem os usava era a `ui-next`, apagada em `e2a89b3`
 - **`application/lsp-client.ts`:** `lsp_start` uma vez por pasta, `didOpen` uma vez por
   ficheiro (bus `editor:tab`), `didChange` com versões (bus `workspace:changed`), hover,
   definição, e repinta o editor quando chegam diagnósticos do ficheiro aberto.
-- **`ui/editor-hooks.ts`:** rato parado → cartão `#lsp-hover`; F12 ou Ctrl+clique → definição;
+- **`ui/editor-hooks.ts`:** rato parado → cartão `#lsp-hover`; F12 ou Ctrl+clique → definição (o Ctrl+clique usa o
+  PONTO clicado, no `mousedown`: o WebKitGTK não põe o cursor onde se clicou com o Ctrl);
   Shift+F12 → lista de referências; F2 → caixa de rename (`ui/popups.ts`: `#lsp-refs`,
   `#lsp-rename`). Listeners delegados no `document`, sem mexer no `editor.ts`; não publica globais.
 - **Completion** (`domain/completion.ts`, `ui/completion-hooks.ts` + `ui/completion-view.ts`, comando

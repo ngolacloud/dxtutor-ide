@@ -29,6 +29,7 @@ import { editorOverlay, type OverlayView } from "../app/editor-overlay";
 import { lineAnnotation } from "../app/line-annotation";
 import { inlineValues } from "../app/inline-values";
 import { codevUndo } from "../app/codev-undo";
+import { makeEditHistory, type Sel } from "../app/edit-history";
 import { authorOf } from "./scm";
 import { dbgBreaks, dbgCurrent } from "./debug";
 import { services } from "../app/services";
@@ -49,19 +50,48 @@ function setKeepingCaret(ta: HTMLTextAreaElement, next: string): void {
 }
 editorOverlay.onRepaint((p) => { const ta = $('#ed-ta') as HTMLTextAreaElement | null; if (!ta || ta.dataset.path !== p || !FS[p]) return; setKeepingCaret(ta, syncView(p)); paintEdFull(p); });
 
+/* ───── anular e refazer (2026-12-01): o histórico de cada ficheiro (app/edit-history.ts) ─────
+   O texto do FICHEIRO é o que se guarda (com uma proposta do Co-Dev à vista, a textarea mostra outro). Cada `input`
+   guarda a escrita com a selecção de antes e de depois; cada pintura apanha o que mudou por outro caminho. */
+export const editHistory = makeEditHistory();
+/** a selecção antes da tecla que vai mudar o texto (o `input` só chega depois) */
+let selBefore: Sel | null = null;
+/** anula (ou refaz) o último passo do ficheiro aberto; false se não havia nada */
+function undoRedo(redo: boolean): boolean {
+  const ta = $('#ed-ta') as (HTMLTextAreaElement & { _t?: ReturnType<typeof setTimeout> }) | null, p = ta?.dataset.path;
+  if (!ta || !p || !FS[p]) return false;
+  const f = FS[p], r = redo ? editHistory.redo(p, f.content) : editHistory.undo(p, f.content);
+  if (!r) { toast(redo ? 'Nada para refazer' : 'Nada para anular'); return false; }
+  f.content = r.text; ta.value = syncView(p);
+  /* com uma proposta à vista as posições do ficheiro não são as da textarea: o cursor fica onde estava */
+  if (!VIEWS.get(p)) { ta.setSelectionRange(Math.min(r.sel[0], ta.value.length), Math.min(r.sel[1], ta.value.length)); revealCaret(ta); }
+  paintEdFull(p); clearTimeout(ta._t); ta._t = setTimeout(() => refresh(true), 180); stPos();
+  return true;
+}
+/** põe a linha do cursor à vista (o scroll é o do #ebody: a textarea tem a altura do texto) */
+function revealCaret(ta: HTMLTextAreaElement): void {
+  const sc = $('#ebody') as HTMLElement | null; if (!sc || !sc.clientHeight) return;
+  const y = (ta.value.slice(0, ta.selectionStart).split('\n').length - 1) * LINE_PX;
+  if (y < sc.scrollTop) sc.scrollTop = Math.max(0, y - 90); else if (y + LINE_PX > sc.scrollTop + sc.clientHeight) sc.scrollTop = y - sc.clientHeight + 90;
+}
+
 /* ───── corpo do renderer da tab `file` (era VIEW.file no monólito) ───── */
 function renderFileView(t:{path:string},host:HTMLElement){const f=FS[t.path];host.innerHTML=`<div class="ed"><div class="ed-gut" id="ed-gut"></div><div class="ed-wrap"><div class="ed-hl" id="ed-hl"></div><textarea id="ed-ta" class="ed-ta" spellcheck="false" wrap="off" autocomplete="off" autocapitalize="off"></textarea></div></div>`;
-  const ta=$('#ed-ta') as (HTMLTextAreaElement & { _t?: any })|null;if(!ta)return;ta.dataset.path=t.path;ta.value=syncView(t.path);paintEd(t.path);
+  const ta=$('#ed-ta') as (HTMLTextAreaElement & { _t?: any })|null;if(!ta)return;ta.dataset.path=t.path;ta.value=syncView(t.path);editHistory.observe(t.path,f.content);paintEd(t.path);
+  ta.addEventListener('beforeinput',()=>{selBefore=[ta.selectionStart,ta.selectionEnd];});
   ta.oninput=()=>{codevUndo.forget(t.path);const v=VIEWS.get(t.path),ov=editorOverlay.get();
     if(v&&ov){const real=ov.edit(t.path,v,ta.value,f.content);
       if(real===null){const pos=Math.max(0,ta.selectionStart-1);ta.value=v.text;ta.setSelectionRange(Math.min(pos,v.text.length),Math.min(pos,v.text.length));toast('Estas linhas são uma proposta do Co-Dev: aceita ou rejeita primeiro');return;}
       f.content=real;setKeepingCaret(ta,syncView(t.path));}
     else f.content=ta.value;
+    editHistory.observe(t.path,f.content,v?{typing:true}:{before:selBefore??undefined,after:[ta.selectionStart,ta.selectionEnd],typing:true});selBefore=null;
     /* bug 8 (RF-S03): the full painter — the base one left out breakpoints, the debugger line, the inline values and diagnostics */
     paintEdFull(t.path);clearTimeout(ta._t);ta._t=setTimeout(()=>refresh(true),180);};
   ta.onkeydown=e=>{
     /* RF-E07: Ctrl+Z right after a Co-Dev block (nothing typed since) puts back the text from before it */
-    if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&e.key.toLowerCase()==='z'){const prev=codevUndo.take(t.path);if(prev!==null){e.preventDefault();f.content=prev;ta.value=syncView(t.path);paintEd(t.path);refresh(true);toast('Desfeito o último bloco do Co-Dev');return;}}
+    if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='z'){e.preventDefault();const prev=codevUndo.take(t.path);if(prev!==null){f.content=prev;ta.value=syncView(t.path);editHistory.observe(t.path,f.content);paintEd(t.path);refresh(true);toast('Desfeito o último bloco do Co-Dev');return;}undoRedo(false);return;}
+    /* refazer: Ctrl+Shift+Z ou Ctrl+Y (o WebKitGTK não os liga sozinho) */
+    if((e.ctrlKey||e.metaKey)&&!e.altKey&&((e.shiftKey&&e.key.toLowerCase()==='z')||(!e.shiftKey&&e.key.toLowerCase()==='y'))){e.preventDefault();undoRedo(true);return;}
     /* Fase 4: snippets e toggle de comentário das extensões VS Code instaladas (feature `ext`). */
     if(e.key==='Tab'&&!e.shiftKey&&window.vsxSnippet&&window.vsxSnippet(ta,t.path)){e.preventDefault();(ta.oninput as any)();return;}
     if((e.ctrlKey||e.metaKey)&&e.key==='/'&&window.vsxToggleComment&&window.vsxToggleComment(ta,t.path)){e.preventDefault();(ta.oninput as any)();return;}
@@ -150,7 +180,7 @@ document.addEventListener('scroll',e=>{const sc=e.target as HTMLElement|null;if(
 /** o último ficheiro pintado: quando a gramática do dxtutor (ou o resto de um ficheiro grande) fica pronta, é ele que se repinta */
 let lastPainted:string|null=null;
 const repaintLater=(p:string)=>()=>{if(lastPainted===p&&FS[p]&&$('#ed-hl'))paintEdFull(p);};
-function paintEd(p:string){lastPainted=p;const f=FS[p],v=VIEWS.get(p)??null,lines=(v?v.text:f.content).split('\n'),dgReal:Record<number,string>={},ext=extOf(p);services.diagnostics!.diagnostics().forEach(d=>{if(d.p===p&&dgReal[d.line]!=='e')dgReal[d.line]=d.sev;});
+function paintEd(p:string){lastPainted=p;editHistory.observe(p,FS[p].content);const f=FS[p],v=VIEWS.get(p)??null,lines=(v?v.text:f.content).split('\n'),dgReal:Record<number,string>={},ext=extOf(p);services.diagnostics!.diagnostics().forEach(d=>{if(d.p===p&&dgReal[d.line]!=='e')dgReal[d.line]=d.sev;});
   /* with an overlay, diagnostics follow the real line numbers; proposed lines have none */
   const dg:Record<number,string>={};lines.forEach((_,i)=>{const r=v?v.lines[i]?.real:i+1;if(r&&dgReal[r])dg[i+1]=dgReal[r];});
   const num=(i:number)=>{if(!v)return String(i+1);const m=v.lines[i];return m&&m.kind==='new'?'+':m&&m.real?String(m.real):'';};
@@ -178,7 +208,7 @@ function gotoLine(n:number){const ta=$('#ed-ta') as HTMLTextAreaElement|null;if(
 function stPos(){const ta=$('#ed-ta') as HTMLTextAreaElement|null,el=$('#st-pos');if(!el)return;if(!ta){el.textContent='';return;}const b=ta.value.slice(0,ta.selectionStart).split('\n');el.textContent=`Ln ${b.length}, Col ${b[b.length-1].length+1}`;annotateLine();}
 /* o nome da linguagem vem do registo de linguagens (pelo nome do ficheiro, a extensão ou o shebang) */
 function stLang(){const t=tabOf(cur);$('#st-lang')!.textContent=t&&t.path?(languageFor(t.path,FS[t.path]?.content)?.name||'Texto'):'';stPos();}
-export function edCmd(c:string){const ta=$('#ed-ta') as HTMLTextAreaElement|null;if(!ta){toast('Abre um ficheiro primeiro');return;}ta.focus();if(c==='selectAll')ta.select();else if(c==='line'){const b=ta.value.slice(0,ta.selectionStart).split('\n').length;gotoLine(b);}else{document.execCommand(c);(ta.oninput as any)();}}
+export function edCmd(c:string){const ta=$('#ed-ta') as HTMLTextAreaElement|null;if(!ta){toast('Abre um ficheiro primeiro');return;}ta.focus();if(c==='selectAll')ta.select();else if(c==='line'){const b=ta.value.slice(0,ta.selectionStart).split('\n').length;gotoLine(b);}else if(c==='undo'||c==='redo')undoRedo(c==='redo');else{document.execCommand(c);(ta.oninput as any)();}}
 function selText(){const ta=$('#ed-ta') as HTMLTextAreaElement|null;return ta?ta.value.slice(ta.selectionStart,ta.selectionEnd):'';}
 
 /* ── publicação no window: nomes que o resíduo (app.ts refresh/show, v6.ts error-lens,
