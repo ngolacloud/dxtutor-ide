@@ -20,7 +20,8 @@ export interface ServicesModel {
   stackLoading: boolean;
 }
 
-export function renderServices(el: HTMLElement, m: ServicesModel): void {
+/** `run` = o cartão do RUN (R4, já desenhado), no topo. */
+export function renderServices(el: HTMLElement, m: ServicesModel, run = ""): void {
   const ws = (m.ports ?? []).filter((p) => p.inWorkspace);
   const shown = m.showAll ? m.ports ?? [] : ws;
   const others = (m.ports?.length ?? 0) - ws.length;
@@ -45,5 +46,5 @@ export function renderServices(el: HTMLElement, m: ServicesModel): void {
     const rows = m.stack ?? [];
     compose = `<div class="svc-h"><b>Compose</b><span class="c">${esc(m.compose)}</span>${m.stackLoading ? '<span class="pb-spin"></span>' : rows.length ? `<span class="tag live">${rows.length} running</span>` : '<span class="c">· not running</span>'}<span class="sp"></span><button class="mini pri" data-action="sv-up">▶ Up</button> <button class="mini" data-action="sv-down"${rows.length ? "" : " disabled"}>■ Down</button></div>${rows.length ? `<table class="tbl sv-tbl">${rows.map((s) => `<tr><td><span class="pdot" style="background:var(--green)"></span> ${esc(s.name)}</td><td class="c">${esc(s.src)}</td><td>${s.url === "internal" ? '<span class="c">internal</span>' : `<a data-action="sv-open" data-on="${esc(s.url)}">${esc(s.url)}</a>`}</td><td class="c">${esc(s.state)}</td></tr>`).join("")}</table>` : ""}`;
   }
-  el.innerHTML = head + portsBody + compose;
+  el.innerHTML = run + head + portsBody + compose;
 }
