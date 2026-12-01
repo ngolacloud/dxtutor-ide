@@ -27,7 +27,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 358 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 357 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -920,6 +920,16 @@ features/layout/
 - **Barra lateral à direita:** ela e a secundária trocam de lado (como no VS Code) por `grid-column` explícito, e o
   arrasto dos separadores inverte-se — o `mkRz` da shell aceita o `inv` como FUNÇÃO e pergunta
   `services.layout?.sidebarRight()` no momento em que se agarra.
+- **GOTCHA-grelha (corrigido a 2026-12-01, bug do #148): um painel escondido deixa de ser item da grelha.** A
+  moldura é uma grelha CSS e o layout esconde partes com `display:none` — com colocação AUTOMÁTICA, cada parte
+  escondida empurra as outras uma coluna. Medido no Chromium sobre a UI construída (1440×900): o Zen deixava o
+  editor a **0 px** (faixas `0 0 1fr 0`, o editor caía na primeira; o corpo a 132 px), esconder a barra de
+  actividade punha o editor a **250 px** (a largura da barra lateral), e a barra lateral à direita empilhava os
+  quatro painéis em quatro linhas (editor 762×**290**, corpo a 0) porque a colocação esparsa salta de linha quando
+  a coluna vem antes do cursor. Por isso **cada painel tem coluna E linha explícitas** (`.mid>.activity|.side|
+  .edit|.agent` no `shell.css`; o layout troca-as com a barra à direita e o Zen dá a faixa toda ao editor). Nenhum
+  teste sem motor de desenho vê isto — o jsdom não faz layout: a rede é o `e2e/layout.e2e.ts`, que mede a caixa do
+  editor em cada combinação de classes `lay-*` e reprova um editor colapsado.
 - **F11 e Ctrl+K Z** ficam nos atalhos globais (`features/shortcuts.ts`), que perguntam por nós no acto: o F11 é o
   «step into» quando há sessão de depuração (`dbgActive()`, novo export da `features/debug`) e o ecrã inteiro
   quando não há. O Ctrl+Alt+B (barra lateral secundária) é da feature. O F11 entrou no `ELSEWHERE` do
@@ -935,8 +945,9 @@ features/layout/
   `tests/layout.test.ts` fixa as colunas lidas do CSS. Nada no código mede a `.edit` (verificado antes de lhe tirar a
   caixa). Barra de actividade secundária não existe no dxtutor (a lateral secundária é o painel do Co-Dev): não se
   inventou uma opção que não faz nada.
-- **Corrigido com o alinhamento:** o Zen com a barra lateral à direita deixava o editor com 132 px (a regra do Zen,
-  `0 0 1fr 0`, punha a coluna 2 — a do editor desse lado — a zero); agora `0 1fr 0 0`.
+  Em Zen o alinhamento não conta (as regras levam `body:not(.lay-zen)`): a `.edit` fica com a caixa dela e o Zen
+  dá-lhe a faixa toda, como sem alinhamento. O `e2e/layout.e2e.ts` mede também as seis combinações e o Zen com cada
+  alinhamento.
 - As entradas da paleta e do menu View são da feature (o padrão do zoom: `CMD.push` + redefinir o `items` do View
   e redesenhar a menubar), não do `app/commands.ts`. O `tests/notes.docs.test.ts` passou a aceitar o rótulo de um
   comando vindo do catálogo da feature (antes só olhava para os literais do `commands.ts`/`boot-steps.ts`).
@@ -1036,13 +1047,20 @@ cpp, sql.
   que entra na imagem do curso por uma fase com nome (`FROM …@sha256:… AS grader`) e corre com `run --rm -i --network none`, o curso
   só de leitura em `/dxtutor/course`. `tutor_plugins::load_dir` lê um curso de uma pasta com erros explícitos. Na IDE (F2, crate `tutor-course-env`), um
   curso instalado com `.devcontainer/` prepara-se construindo a imagem (o «Prepare course» de sempre, tipo `container`) e o
-  `submit_step` avalia-o no contentor; os outros seguem o caminho antigo. A imagem do avaliador (`grader/`) publica-se
+  `submit_step` avalia-o no contentor. **Desde a F4a a IDE só avalia no contentor:** `study::all_courses` são só os
+  plugins instalados, `submit_step`/`learn_run` correm só no contentor (um curso sem `.devcontainer/` dá
+  `COURSE_NEEDS_UPDATE` e a UI oferece «Update the course»), o «Prepare course» é só o build da imagem, o cluster de
+  prática só o Delonix, e um cartão oficial por instalar diz «Install» (`lt-get`, instala o plugin oficial pelo id). A imagem do avaliador (`grader/`) publica-se
   numa tag `grader-v<versão>` (`.github/workflows/grader-image.yml`, que a prova em cada PR numa imagem de curso). O primeiro curso assim é o `courses/python` 2.0.0. O conteúdo prova-se com
-  `dxt plugin prepare` + `dxt plugin test` (F3a: `dxtutor-grade --check` no contentor do curso; `--host` é o caminho
-  antigo) e no CI (`course-images.yml`, Docker e Podman). As dependências de um curso compilam-se na imagem
-  (`DXTUTOR_CARGO_SEED`/`DXTUTOR_GO_SEED`, `tutor_eval::seed`: ligações só de leitura para a pasta da avaliação). O que
-  está abaixo sobre avaliadores, caches preparadas, sandbox e kind é o caminho ANTIGO, a remover por fases (F2–F4 no
-  ADR): trabalho novo de cursos vai para o devcontainer, nunca para runners novos nem `include_str!`. Testes:
+  `dxt plugin prepare` + `dxt plugin test` (F3a: `dxtutor-grade --check` no contentor do curso; um curso sem
+  `.devcontainer/` é recusado pelos dois) e no CI (`course-images.yml`, Docker e Podman). As dependências de um curso
+  compilam-se na imagem (`DXTUTOR_CARGO_SEED`/`DXTUTOR_GO_SEED`, `tutor_eval::seed`: ligações só de leitura para a pasta
+  da avaliação). **A F4c apagou o caminho antigo:** nenhum curso dentro do binário (o `tutor-core` não tem
+  `builtin_courses`; os testes lêem `courses/` do disco por `course::repo_courses`), a cache preparada na máquina
+  (`course_cache`; fica o `tutor_eval::course_build`: tempo limite e sementes da imagem), o sandbox Podman, o cluster
+  kind, o `odoo_check::run` e o `dxt plugin test --host`. Os runners por linguagem ficam: são o motor do `dxtutor-grade`.
+  No avaliador, um passo de contentores ou ao vivo sem a IDE do outro lado responde `LIVE_UNAVAILABLE`. Trabalho novo de
+  cursos vai para o devcontainer, nunca para runners novos nem `include_str!`. Testes:
   `cargo test -p tutor-grade` (o binário com o curso de Python do repositório), `-p tutor-core grade` e
   `cargo test -p tutor-course-env` (um runtime falso: plano, build aprovado, opções do `run`, relatórios);
   os passos ao vivo do Kubernetes correm no cluster de prática que a IDE mantém com o delonix da máquina
@@ -1050,26 +1068,25 @@ cpp, sql.
   à IDE (`EngineCall.namespace`) e ela decide-o pelo `livecheck::cluster_call` e volta a verificar o manifesto;
   com um runtime a sério, `DXTUTOR_REAL_COURSE_ENV=<curso com .devcontainer/> cargo test -p tutor-course-env -- --ignored` (usa o
   armazenamento de imagens do utilizador: só a pedido; ≈7 min na primeira vez).
-- **Fonte única dos cursos Rust/Go: `courses/<id>/`** (plugin oficial completo, publicado em
-  `ngolacloud/dxtutor-course-<id>` com `scripts/publish-course.sh`). O `tutor-core` embute o TOML. O JSON
-  da UI (`ui-app/src/content/courses/*.json`) é **gerado**: editar só o TOML e correr
-  `python3 scripts/sync-ui-courses.py`. O teste `crates/tutor-core/tests/ui_json.rs` falha se
-  divergirem.
+- **Fonte única dos cursos: `courses/<id>/`** (plugin oficial completo, publicado em
+  `ngolacloud/dxtutor-course-<id>` com `scripts/publish-course.sh`). A UI não traz nenhum curso (o JSON e o
+  `sync-ui-courses.py` saíram na F4a); os testes da UI usam `ui-app/tests/fixtures/learn/rust-course.json`, o DTO do
+  backend de duas unidades do Rust (`get_course`), que o teste `the_ui_learn_fixture_is_the_backends_course_dto` compara
+  (`DXTUTOR_WRITE_UI_FIXTURE=1` reescreve-o), servido por um backend falso (`tests/learn-backend.ts`).
 - A avaliação procura o passo por **(linguagem, id)** (`submit_step` com `language`), porque Rust e
-  Go repetem ids de passo. Um plugin com o mesmo id de curso de um embutido substitui-o.
-- As 8 linguagens novas (**Python**, **C++**, **TypeScript**, **SQL**, **Java**, **Kotlin**, **C#** e **Swift**, em `courses/<id>/`) estão embutidas só no backend: o browser não traz o JSON. São avaliados
-  pelos descritores embutidos em `crates/tutor-eval/src/plugin.rs` (Python com `unittest`; C++ com um mini-framework `TEST`/`CHECK`; TypeScript no Node com `dxt.test`; SQL no SQLite do Python com `query`/`script`; Java no source launcher do JDK 21 com `test(...)`; Kotlin com `kotlinc` e coroutines; C# com o Roslyn do SDK do .NET 8; Swift com `swiftc` em modo Swift 6). As linguagens novas
+  Go repetem ids de passo.
+- As 8 linguagens novas (**Python**, **C++**, **TypeScript**, **SQL**, **Java**, **Kotlin**, **C#** e **Swift**, em `courses/<id>/`) são avaliadas
+  no contentor do curso pelos descritores em `crates/tutor-eval/src/plugin.rs` (Python com `unittest`; C++ com um mini-framework `TEST`/`CHECK`; TypeScript no Node com `dxt.test`; SQL no SQLite do Python com `query`/`script`; Java no source launcher do JDK 21 com `test(...)`; Kotlin com `kotlinc` e coroutines; C# com o Roslyn do SDK do .NET 8; Swift com `swiftc` em modo Swift 6). As linguagens novas
   seguem a mesma receita: um descritor ou runner, um curso, e `dxt plugin test courses/<id>`
   com 0 falhas antes de commitar.
 - `crates/tutor-plugins` — manifesto, validação, origem, instalação e registo. É partilhado
   pelos comandos Tauri `plugin_*` (`commands/plugins.rs`) e pelo `dxt plugin …` (tutor-cli).
-- `src-tauri/src/study.rs::all_courses()` — fonte única de cursos (embutidos + plugins, em
-  cache pelo mtime do registo). Nunca chamar `tutor_core::builtin_courses()` directamente no
-  backend.
+- `src-tauri/src/study.rs::all_courses()` — fonte única de cursos (os plugins instalados, em
+  cache pelo mtime do registo). O `tutor-core` não traz cursos (F4c).
 - `features/learn/` (governada por A7/A8, tipada): `domain/` (catalog, course-adapter), `application/`
   (CourseGateway + catalog-service), `ui/actions.ts`, `infrastructure/legacy-bridge.ts`. O
-  resíduo `features/learn.ts` é dono do DOM e do motor. Rust/Go embutidos continuam com
-  avaliação simulada no browser; os cursos do backend usam `submit_step` real.
+  resíduo `features/learn.ts` é dono do DOM e do motor. No browser não há cursos (os cartões dizem «In the desktop
+  app»); no desktop todos usam o `submit_step` real.
 - **Frameworks e ferramentas** (emenda de 2026-11-26 ao ADR-0005): categoria À PARTE das
   linguagens (o tecto de 10 é só delas). `Course.category` (`language` omisso, `framework`, `tool`)
   + `Course.subject` (`django`); o `language` continua a ser o que AVALIA (`python`) e a chave da
@@ -1101,13 +1118,11 @@ cpp, sql.
   (`lt-file`). Testes e solução nunca vão para o webview.
 - **Ficheiros de apoio** (`tutor_core::support`, Learn P1): um curso declara uma vez `[support]`
   (caminho na pasta de trabalho → ficheiro do plugin), só de leitura e partilhados por TODOS os passos.
-  Quem lê o curso carrega-os (`tutor_plugins::support::load_support` do disco, sem ligações simbólicas;
-  os embutidos por `include_str!`, uma tabela por curso em `course.rs` que um teste compara com a
-  declaração); `Course::phase(step)` junta-os ao `Phase.support` e o descritor escreve-os depois dos do
+  Quem lê o curso carrega-os (`tutor_plugins::support::load_support` do disco, sem ligações simbólicas);
+  `Course::phase(step)` junta-os ao `Phase.support` e o descritor escreve-os depois dos do
   passo, sem nunca substituir nada (`create_new`). Os runners nativos (Rust/Go) recusam-nos. Nunca vão
   para o webview. Use SEMPRE `course.phase(step, …)` (não `step.as_phase`) onde se avalia.
-- **Curso Dxjs** (`courses/dxjs/`, o 1.º framework oficial, embutido só no backend, avaliado pelo
-  descritor TypeScript): o dxjs não está no npm, por isso o `support/` traz o `cdn/dxjs.js` 1.3.0
+- **Curso Dxjs** (`courses/dxjs/`, o 1.º framework oficial, avaliado pelo descritor TypeScript): o dxjs não está no npm, por isso o `support/` traz o `cdn/dxjs.js` 1.3.0
   (reconstruído dos tarballs da release e do `cdn/dxjs.entry.ts` da tag, sha256 fixo, igual byte a byte
   ao do `npm run build` na tag), um shim por pacote `@dxjs/*` (os nomes do `src/index.ts`, seguindo os
   `export * from "./…"`: o `asyncView`/`awaitBlock`/`asyncList` do `@dxjs/dom`), o happy-dom 15.11.7
@@ -1119,132 +1134,62 @@ cpp, sql.
   mudança da lista); a unidade 11 chaveia pelo `id` e liga o que muda, e um teste dela falha com o 1.2.0.
   O `@dxjs/stream` não está no bundle cdn nem tem shim. O `dxt plugin test` diz a versão da ferramenta
   (`version_cmd` dos descritores).
-- **Curso Seiva e cache preparada (Learn P1):** `courses/seiva/` (framework, avaliado em `rust`,
-  embutido só no backend como o Python e o Dxjs; sem ficheiros de apoio). As dependências vivem UMA vez na `[build]` do curso
-  (`tutor_core::build`): `[build.vars]` tem a origem do Seiva (`git … tag = "v0.2.0"`; passar ao
-  crates.io é mudar essa linha), `resolve` junta-as às de cada passo no parse. Com `prepare = true` a
-  avaliação NUNCA vai à rede: `tutor_eval::course_cache` (raiz `DXTUTOR_COURSE_CACHE` ou
-  `<data>/dxtutor/course-cache/<id>`, partilhada com o `dxt`) tem o `CARGO_HOME`, o `target`, o
-  `Cargo.lock` e o marcador com a impressão digital das dependências; sem ele (ou desactualizado) a
-  avaliação recusa com `COURSE_NOT_PREPARED`. A única ida à rede é «Prepare course»: o backend
-  constrói os comandos (`course_prepare_status`), o diálogo partilhado mostra-os, e `course_prepare`
-  só corre o comando aprovado se for o plano actual, auditado antes e com o resultado (a recusa
-  audita-a a UI). Na linha de comandos, `dxt plugin prepare courses/seiva` antes do `dxt plugin test`.
-  `timeout_secs` do curso dá o tempo limite de cada compilação. Testes: `cargo test -p tutor-core
-  build`, `-p tutor-eval course_cache` e `--test course_cache_real` (git `file://`, sem rede),
-  `tests/learn.prepare.test.ts`.
-- **Curso Django e cache pip (Learn P2a):** `courses/django/` (framework, avaliado em `python`, só no
-  backend; 9 unidades, um projecto Django com `manage.py` por unidade). A cache preparada tem um gestor
-  por linguagem (`tutor_core::CacheKind`: `cargo` para Rust, `pip` para Python). Num curso Python cada
-  linha de `[build] dependencies` é `nome==versão --hash=sha256:…` (`tutor_core::pip_requirement`, no
-  parse: sem intervalos, URLs, índices nem opções; todas as transitivas fixadas; sem `prepare` é erro).
-  Preparar = `python3 -m venv --clear <cache>/venv`, `pip install --require-hashes --only-binary=:all:
-  --no-cache-dir --index-url https://pypi.org/simple -r requirements.txt` com `PIP_CONFIG_FILE=/dev/null`
-  (a única ida à rede) e `pip check`; a avaliação põe o venv à frente do `PATH` com `PIP_NO_INDEX=1` e o
-  tempo limite do curso. Um projecto Python com `manage.py` na raiz corre com `manage.py test` (o
-  descritor Python; «no tests ran» também falha). O plano lista os pacotes (`Plan::packages`, nome,
-  versão, origem) e o diálogo de aprovação mostra-os antes do comando (`ApprovalRequest.list`), no Seiva
-  e no Django. O Django 5.2 LTS: actualizar = as três linhas fixadas (hash da roda no PyPI),
-  `dxt plugin prepare` e `dxt plugin test courses/django`. Testes: `cargo test -p tutor-core build`,
-  `-p tutor-eval course_cache` e `--test course_cache_pip_real` (índice `file://`, sem rede),
-  `tests/learn.prepare.test.ts`, `tests/approval.test.ts`.
-- **Cursos de ferramentas (Learn P2b, parte offline):** `courses/kubernetes/` (11 unidades offline e 7 ao vivo, abaixo; kubectl
-  v1.36) e `courses/delonix/` (9 unidades, Delonix 0.2.1; o README do delonix ainda diz «0.1.x»),
-  categoria `tool`, linguagem `yaml`, embutidos só no backend. Avaliam-se por verificações
-  (`tutor_core::toolcheck` = forma, lista permitida e avaliação; `tutor_eval::tool_runner` = YAML e
-  comandos): cada desafio é um passo de projecto com um `checks.toml` oculto — `[[check]]` (caminho num
-  documento + uma afirmação: `equals`, `matches`, `only_keys`, `selects`, `among`, `doc_count`…) e
-  `[[run]]` SÓ de `kubectl kustomize <dir>`, `delonix manifest render -f` e `delonix compose config -f
-  -p` (provados sem rede nem motor no código do delonix em `edba10a1c` e medidos com `strace`, outra vez com o binário 0.2.1;
-  `kubectl apply|create --dry-run=client -f` liga à API e `delonix manifest validate` lê os stores e
-  varre cgroups do anfitrião: recusados). Sem shell, ambiente limpo, `HOME`/`XDG_*`/`DELONIX_ROOT` e
-  um `KUBECONFIG` vazio temporários; guardas no Rust: kustomization sem rede nem Helm, compose com a
-  porta do anfitrião e sem `$`, `depends_on` desconhecido (o delonix 0.2.0 entra em pânico; a 0.2.1 recusa-o com outras palavras).
-  Ferramenta em falta = erro com o que instalar; um drill YAML só se lê. `dxt plugin validate` valida
-  os `checks.toml` e `dxt plugin test` diz a versão de cada ferramenta. Na UI, `EVALUATION_LANGUAGES`
-  (o `yaml`: extensão e indentação, fora do tecto de 10). Testes: `cargo test -p tutor-core
-  toolcheck tool_course`, `-p tutor-eval tool_runner`, `-p tutor-plugins --test tool_courses`,
-  `tests/learn.tools.test.ts`; guia em `docs/plugins/README.md`.
-- **Sandbox de contentores e cursos de Docker e de Podman (Learn P3a):** `courses/podman/` e
-  `courses/docker/` (10 unidades cada, categoria `tool`, linguagem `dockerfile`, só no backend; o de Docker
-  ensina a sintaxe e o CLI do Docker — as verificações escrevem `docker …` — mas avalia no MESMO sandbox,
-  nunca no daemon do Docker, e diz onde difere). O motor é `tutor_eval::sandbox` (reutilizável; o kind do
-  Learn P3b tem a sua caixa, `kindbox`): Podman rootless com armazenamento, volumes, redes e configuração próprios em
-  `<cache dos cursos>/.sandbox/podman` (ou `DXTUTOR_SANDBOX_ROOT`), runroot em `$XDG_RUNTIME_DIR/dxtutor-sbx-<hash>`
-  (o Podman recusa > 50 caracteres), ambiente limpo e flags globais (o `~/.local/share/containers` do
-  utilizador nunca é lido); etiquetas `io.dxtutor.sandbox=<propósito>` + `io.dxtutor.run=<id>`; limpeza
-  por etiqueta no fim de cada corrida e dos restos (`grade`) no início, com uma tranca `flock`; os limites
-  (`ContainerLimits`: memória, pids, CPU, `--cap-drop=ALL`, `no-new-privileges`, `--pull=never`) confirmam-se
-  num contentor de prova antes de avaliar (precisa da sessão systemd; sem ela, recusa). A sonda pergunta a versão
-  SEM as flags globais e recusa abaixo do Podman 4.4 com o que instalar (o 3.4.4 do Ubuntu 22.04, o do CI, não conhece
-  `--volumepath` nem `--network-config-dir`); os testes reais saltam com o motivo. As imagens base são o
-  `[build] dependencies` (`registo/repo:tag@sha256`, `CacheKind::Images`): «Prepare course» faz `podman pull`
-  pelo digest + `podman tag` no sandbox; a avaliação confirma o digest e nunca puxa. Os comandos vêm da
-  gramática de `tutor_core::podcmd` (build/run/volume create/exec/healthcheck run/inspect/history/logs/stop
-  + `append`), o Containerfile passa antes pela guarda `tutor_core::containerfile`, e `container_check` gera
-  o comando real (nomes prefixados pela corrida, `--health-interval=disable`, `--network none|container:`,
-  construções `--isolation=oci` com memória/CPU/`nproc` e numa fatia systemd própria, que mata um `RUN` fora
-  de tempo). GOTCHAs medidos (Podman 4.9.3): com o `XDG_RUNTIME_DIR` da sessão (o desta caixa), as redes rootless partilham
-  o `rootless-netns` do utilizador (por isso nada de `network create` nem `-p`); o temporizador de healthcheck chamaria `podman` sem as flags
-  do sandbox; o OCI deita fora o `HEALTHCHECK` (`--format docker`); o Buildah 1.33 reutiliza `ENV`/`LABEL`
-  da cache depois de mudar um `--build-arg` (a corrida passa a `--no-cache`); o `storage/overlay` fica
-  montado no espaço do processo de pausa (`destroy` desmonta e apaga no mesmo `podman unshare`).
-  `dxt plugin test --verbose` mostra o relatório de cada solução e de cada início. Testes: `cargo test
-  -p tutor-core build podcmd containerfile toolcheck tool_course`, `-p tutor-eval sandbox container_check`,
-  `--test sandbox_real` e `--test container_grade_real` (sandbox real, sem rede: imagem do `busybox`
-  estático), `tests/learn.tools.test.ts`; guia em `docs/plugins/README.md`.
-- **Kubernetes ao vivo (Learn P3b):** as unidades 12–18 de `courses/kubernetes/` aplicam os manifestos num
-  **cluster de prática** — kind v0.33.0 sobre Podman sem root, Kubernetes v1.36.4 — e lêem o resultado. As regras
-  vivem no Rust: `tutor_core::livecheck` (os `[[live]]` do `checks.toml`, a lista permitida — `apply`, `get -o
-  json|yaml`, `rollout status|undo|history`, `wait --for=condition`, `logs`; kubeconfig, contexto e namespace são
-  do avaliador — e o `manifest_problems` antes de cada `apply`: só tipos com namespace, sem `hostPath`/`hostPort`/
-  privilegiados, só as imagens preparadas), `tutor_eval::kindbox` (kind e imagem do nó FIXADOS no código, sha256 e
-  digest; um Podman só do curso — `rootless_storage_path`, `XDG_RUNTIME_DIR` próprio em `/run/user/<uid>`,
-  `CONTAINERS_*` e registos bloqueados —; rede `--internal` na sub-rede fixa `198.18.250.0/24` (fora dos pools do Podman,
-  do Docker e do kind; `subnet_conflicts` recusa-a se as redes do Podman do utilizador ou as rotas do anfitrião a usarem —
-  medido: com o `XDG_RUNTIME_DIR` próprio, o userns e o rootless-netns da caixa não são os do utilizador); o processo de pausa e a pasta de execução saem com o
-  cluster) e o `CacheKind::Cluster` (`yaml`: linhas `registo/repo:tag@sha256:…`). Num namespace novo por avaliação
-  (`dxt-<passo>-…`, apagado no fim); as `[[check]]` que não lêem saídas ao vivo correm antes e, falhando, o cluster
-  nem é tocado. Só os passos ao vivo precisam da cache (`livecheck::phase_needs_cache`). O cluster nasce na
-  primeira avaliação (≈1 min, ≈900 MB) ou por «Start practice cluster», sai por «Delete cluster» (os dois aprovados e
-  auditados: `learn_cluster_start`/`_delete`; `learn_cluster_status` só lê) e ao fim de 20 min sem uso
-  (`study::start_cluster_reaper`, que também limpa os `dxtutor-*` deixados por outra execução) — a aprovação do
-  «Prepare course» diz que é assim. Sem Podman/cgroup v2/delegação/user namespaces/D-Bus: `kindbox::probe` diz o
-  quê, a avaliação recusa com `LIVE_UNAVAILABLE` e o `dxt plugin test` salta os passos ao vivo. GOTCHA-podman: um
-  Podman sem root ignora o `graphroot` e o `runroot` do `storage.conf` (usa `rootless_storage_path` e
-  `$XDG_RUNTIME_DIR/containers`) e a base do libpod guarda-os da 1.ª vez: a caixa define tudo desde a 1.ª
-  chamada. Testes: `cargo test -p tutor-core livecheck build toolcheck`, `-p tutor-eval kindbox tool_runner`,
-  `tests/learn.cluster.test.ts`; `dxt plugin prepare courses/kubernetes` + `dxt plugin test courses/kubernetes`
-  (cria, mede e apaga o cluster). O Podman do kind fica em `kindbox/podman.rs`, à parte da caixa do Learn P3a:
-  o kind chama o `podman` sem as flags por comando dessa caixa e precisa de uma rede interna e de um nó privilegiado
-  (rootless), que ela proíbe; o `ImageRef`/`normalize_image` do `tutor_core::build` é o mesmo texto do P3a.
-- **Curso de Odoo (Learn P3c):** `courses/odoo/` (framework `odoo`, linguagem de avaliação `odoo-module`,
-  só no backend) constrói o `l10n_ao` (PGC, impostos, posições fiscais, NIF, províncias) e o `l10n_ao_hr`
+- **`[build]` de um curso** (`tutor_core::build`): as dependências declaram-se UMA vez (`[build.vars]`, p.ex. a origem
+  do Seiva, `git … tag = "v0.2.0"`; `resolve` junta-as às de cada passo no parse) e `prepare = true` diz que a avaliação
+  nunca vai à rede. Desde o ADR-0008 quem as instala é a imagem do `.devcontainer/` do curso (o Seiva compila-as numa
+  semente, o Django faz `pip install --require-hashes` das mesmas linhas — `tutor-cli/tests/django_course.rs` confere
+  que batem certo —) e o avaliador tira-as do curso (`Course::dependencies_in_image`). Num curso Python cada linha é
+  `nome==versão --hash=sha256:…` (`tutor_core::pip_requirement`: sem intervalos, URLs, índices nem opções). O
+  «Prepare course» é o build da imagem: o backend constrói o comando (`course_prepare_status`), o diálogo partilhado
+  mostra-o com as imagens base (`ApprovalRequest.list`), `course_prepare` só corre o aprovado, auditado antes e com o
+  resultado. `timeout_secs` dá o tempo limite de cada compilação (`tutor_eval::course_build`). Testes: `cargo test
+  -p tutor-core build`, `tests/learn.prepare.test.ts`, `tests/approval.test.ts`.
+- **Cursos de ferramentas** (`courses/kubernetes/`, `courses/delonix/`, linguagem `yaml`; `courses/podman/` e
+  `courses/docker/`, linguagem `dockerfile`; categoria `tool`). Avaliam-se por verificações (`tutor_core::toolcheck` =
+  forma, lista permitida e avaliação; `tutor_eval::tool_runner` = YAML e comandos): cada desafio é um passo de projecto
+  com um `checks.toml` oculto — `[[check]]` (caminho num documento + uma afirmação: `equals`, `matches`, `only_keys`,
+  `selects`, `among`, `doc_count`…) e `[[run]]` SÓ de `kubectl kustomize <dir>`, `delonix manifest render -f`, `delonix
+  compose config -f -p` (provados sem rede nem motor; `kubectl apply|create --dry-run=client` liga à API e `delonix
+  manifest validate` lê os stores: recusados) e, nos cursos de contentores, a gramática de `tutor_core::podcmd`
+  (build/run/volume create/exec/healthcheck run/inspect/history/logs/stop + `append`; o de Docker escreve `docker …`).
+  Sem shell, ambiente limpo, `HOME`/`XDG_*`/`DELONIX_ROOT` e um `KUBECONFIG` vazio temporários; guardas no Rust:
+  kustomization sem rede nem Helm, compose com a porta do anfitrião e sem `$`. **Contentores e cluster são da IDE:** o
+  avaliador no contentor do curso não tem motor; cada comando de contentores vai à IDE (`tutor_eval::engine_proxy` →
+  `tutor_course_env::practice`, que relê o comando, guarda o Containerfile com `tutor_core::containerfile` contra as
+  imagens do curso INSTALADO e corre-o no Docker ou no Podman da máquina com `--pull=never`, `--network=none`,
+  `--cap-drop=ALL`, limites, nomes da corrida e a etiqueta `io.dxtutor.practice`, apagando tudo no fim). As unidades
+  12–18 do Kubernetes são **ao vivo** (`tutor_core::livecheck`: `apply`, `get -o json|yaml`, `rollout status|undo|history`,
+  `wait --for=condition`, `logs`; `manifest_problems` antes de cada `apply`: só tipos com namespace, sem `hostPath`/
+  `hostPort`/privilegiados, só as imagens do curso) no cluster de prática da IDE no Delonix (acima), num namespace novo
+  por avaliação (`dxt-<passo>-…`, apagado no fim); as `[[check]]` que não lêem saídas ao vivo correm antes e, falhando,
+  o cluster nem é tocado. As imagens de prática são o `[build] dependencies` (`registo/repo:tag@sha256`,
+  `CacheKind::Images`/`Cluster`), puxadas pelo digest no «Prepare course»; a avaliação nunca puxa. Ferramenta em falta
+  = erro com o que instalar. Testes: `cargo test -p tutor-core toolcheck tool_course podcmd containerfile livecheck`,
+  `-p tutor-eval tool_runner engine_proxy`, `-p tutor-course-env`, `-p tutor-plugins --test tool_courses`,
+  `tests/learn.tools.test.ts`, `tests/learn.cluster.test.ts`; guia em `docs/plugins/README.md`.
+- **Curso de Odoo (Learn P3c):** `courses/odoo/` (framework `odoo`, linguagem de avaliação `odoo-module`)
+  constrói o `l10n_ao` (PGC, impostos, posições fiscais, NIF, províncias) e o `l10n_ao_hr`
   (INSS, IRT, feriados) para o **Odoo 18, 19 e 20**, um desafio por série (ids `odoo<série>-sNN-…`). O TOML
   é **GERADO** por `scripts/build-odoo-course.py` a partir de `courses/odoo/src/` (texto, estágios e
   módulos reais por camada `common`/`18.0`/`19.0`/`20.0`; `--check`, `--tree série estágio pasta`):
   nunca se edita à mão. Cada desafio declara no `checks.toml` uma tabela `[odoo]` (`tutor_core::odootest`:
-  série, módulos, etiquetas, `min_tests`, `enterprise`) e o `tutor_eval::odoo_check` corre-a no sandbox do
-  P3a: PostgreSQL 17.12 `--network none` com os dados num tmpfs, Odoo da série no espaço de rede dele
-  (`--network container:`), a pasta do passo só de leitura em `/mnt/extra-addons`, `-i … --test-tags …
+  série, módulos, etiquetas, `min_tests`, `enterprise`) e o `tutor_eval::odoo_check::run_local` corre-a no contentor
+  do curso, cuja imagem traz o PostgreSQL e os Odoo (`DXTUTOR_PG_BIN`, `DXTUTOR_ODOO_HOME`): `-i … --test-tags …
   --stop-after-init` (`--without-demo=all` só no 18), e lê o registo: módulos carregados, a linha
   `odoo.tests.result` e NENHUM aviso ou erro (a lista `BENIGN_WARNINGS` só tem o que se mediu numa
-  instalação limpa). As imagens (Odoo 18/19/20 e PostgreSQL, ~7 GB) são o `[build]`, puxadas pelo
-  digest no «Prepare course». Os passos Enterprise (o `l10n_ao_hr_payroll`, só 18 e 19) só correm com
-  `DXTUTOR_ODOO_ENTERPRISE_<major>` (montado `:ro`); sem ele o `dxt plugin test` salta-os
+  instalação limpa). Os passos Enterprise (o `l10n_ao_hr_payroll`, só 18 e 19) só correm com
+  `DXTUTOR_ODOO_ENTERPRISE_<major>` (montado `:ro`); sem ele o `--check` salta-os
   (`ODOO_ENTERPRISE_MISSING`); o dxtutor nunca descarrega nem copia código Enterprise. Regra do módulo
   (decisão do dono): todo o valor legal é um registo editável na UI, semeado com a fonte e
   `noupdate="1"`; um valor não confirmado vai vazio e a conta recusa nomeando-o. Os factos legais e o que
   ficou de fora estão em `courses/odoo/README.md`; as diferenças entre séries em `courses/odoo/VERSIONS.md`.
-  GOTCHA-podman: com a máquina carregada, um `rm -f -t 0` de um contentor a correr pode prender-se contra
-  o `container cleanup` do conmon; o avaliador pára o PostgreSQL antes da limpeza. Testes: `cargo test
-  -p tutor-core odoo`, `-p tutor-eval odoo_check`; `dxt plugin prepare courses/odoo` + `dxt plugin test
-  courses/odoo`.
+  Testes: `cargo test -p tutor-core odoo`, `-p tutor-eval odoo_check`; `dxt plugin prepare courses/odoo` +
+  `dxt plugin test courses/odoo`.
 - Testes: `cargo test -p tutor-plugins`, `ui-app/tests/learn.domain.test.ts`,
   `learn.onboarding.test.ts`, `learn.frameworks.test.ts`; o plugin-fixture só de testes
-  `crates/tutor-plugins/tests/fixtures/framework-project` passa por `dxt plugin test`
-  (`tutor-cli/tests/plugin_test_project.rs`), pelo `study` (`src-tauri/tests/learn_project_step.rs`)
-  e pela UI. Guia de autoria: `docs/plugins/README.md`.
+  `crates/tutor-plugins/tests/fixtures/framework-project` passa pelo `dxtutor-grade --check`
+  (`tutor-grade/tests/project_fixture.rs`; o `dxt plugin test` recusa-o, não tem `.devcontainer/`), pelo `study`
+  (`src-tauri/tests/learn_project_step.rs`) e pela UI. Guia de autoria: `docs/plugins/README.md`.
 
 ## Extensões VS Code — contribuições declarativas (ADR-0005, Fase 4)
 

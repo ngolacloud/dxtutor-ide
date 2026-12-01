@@ -106,8 +106,6 @@ export interface Course {
   overview: string;
   pt?: CoursePt;
   units: Unit[];
-  /** De onde veio: embutido na UI ou servido pelo backend (plugin/curso do binário). */
-  origin: "embedded" | "backend";
   /** O curso compila contra dependências preparadas uma vez (só no backend): antes de avaliar,
    *  «Prepare course». Falso/ausente nos outros. */
   prepare?: boolean;
@@ -129,10 +127,8 @@ export interface PrepareStatus {
   state: "not-needed" | "missing" | "stale" | "ready";
   /** Os comandos exactos a aprovar (vêm do backend). */
   command: string;
-  /** O gestor da cache: `cargo` (compila), `pip` (venv do curso), `images` (imagens base no sandbox
-   *  de contentores, Learn P3a), `cluster` (o kind, a imagem do nó e as imagens dos passos ao vivo,
-   *  Learn P3b) ou `container` (a imagem do devcontainer do curso, onde ele é avaliado; ADR-0008). */
-  kind: "cargo" | "pip" | "images" | "cluster" | "container" | "";
+  /** `container`: a imagem do devcontainer do curso, onde ele é avaliado (ADR-0008); vazio quando não há nada a preparar. */
+  kind: "container" | "";
   /** Os pacotes que a preparação descarrega, para o diálogo de aprovação. */
   packages: CoursePackage[];
   /** A pasta da cache do curso. */
@@ -154,7 +150,7 @@ export interface ClusterSupport {
 export interface ClusterState {
   /** O curso tem passos ao vivo. */
   live: boolean;
-  /** O curso está preparado (kind, imagem do nó e imagens descarregados). */
+  /** O curso está preparado (a imagem do nó e as imagens dos passos no armazenamento do cluster). */
   prepared: boolean;
   support: ClusterSupport;
   /** O cluster agora (só preparado e suportado). */
@@ -176,8 +172,9 @@ export interface ClusterState {
   idleMinutes: number;
 }
 
-/** Estado de um cartão no selector de linguagens. */
-export type CardState = "available" | "soon";
+/** Estado de um cartão no selector: com curso; um oficial por instalar (desktop); um oficial no browser, que não
+ *  instala cursos (ADR-0008). */
+export type CardState = "available" | "install" | "desktop";
 
 export interface LanguageCard {
   language: Language;

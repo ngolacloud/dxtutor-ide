@@ -14,12 +14,9 @@
 
 import { $, esc, svg, mdFull } from "../core";
 import { VIEW } from "../app/store/registry";
-import rustCourse from "../content/courses/rust.json";
-import goCourse from "../content/courses/go.json";
 import { EVALUATION_LANGUAGES, LANGUAGE_CATALOG, findLanguage, findSubject, languageCards, subjectCards } from "./learn/domain/catalog";
 import { baseName, isReadonly, projectPaths, projectSubmission } from "./learn/domain/project";
-import { fromEmbedded } from "./learn/domain/course-adapter";
-import type { ClusterState, Course, PluginRow, PrepareStatus, Step } from "./learn/domain/types";
+import type { CardState, ClusterState, Course, PluginRow, PrepareStatus, Step } from "./learn/domain/types";
 import type { Grade } from "./learn/application/ports";
 import { gradeStep, installPlugin, loadCatalog, msg, removePlugin } from "./learn/application/catalog-service";
 import { isNotPrepared, needsPreparing, prepareCourse } from "./learn/application/prepare-service";
@@ -34,7 +31,7 @@ import { LEARN_TRACK_MESSAGES } from "./learn/ui/track-messages";
 import { LESSON_MESSAGES } from "./learn/ui/lesson-messages";
 import { blockHtml, challengeAids, codeLines, lessonHtml, programTail, type LessonView } from "./learn/ui/lesson-view";
 import { makeLessons } from "./learn/application/lesson-session";
-import { forbidden, localizeCourse, type Block } from "./learn/domain/lesson";
+import { localizeCourse, type Block } from "./learn/domain/lesson";
 import { codevAsk } from "../app/codev-ask";
 import { services } from "../app/services";
 import { agentStore } from "../app/store";
@@ -45,19 +42,18 @@ const tt = translator(LEARN_TRACK_MESSAGES);
 const tl = translator(LESSON_MESSAGES);
 
 /* ───── conteúdo dos cursos ───── */
-/* Conteúdo dos cursos: dados, não código. Rust e Go vêm embutidos (src/content/courses/*.json,
-   o protótipo de browser só tem estes); as outras linguagens chegam como PLUGINS
+/* Conteúdo dos cursos: dados, não código. Nenhum vem com a app (ADR-0008): chegam como PLUGINS
    (github.com/ngolacloud/dxtutor-course-<id>, ver docs/plugins/README.md), servidos pelo backend no
-   desktop. COURSES é mutado em sítio por `refreshCatalog` (nunca reatribuído). */
-const EMBEDDED: Record<string, Course> = { rust: fromEmbedded(rustCourse as any, "rust"), go: fromEmbedded(goCourse as any, "go") };
-const COURSES: Record<string, any> = { ...EMBEDDED };
+   desktop, e avaliam-se no contentor do curso. No browser não há cursos (o selector diz onde se instalam).
+   COURSES é mutado em sítio por `refreshCatalog` (nunca reatribuído). */
+const COURSES: Record<string, any> = {};
 /** Plugins instalados (desktop). */
 let PLUGINS: PluginRow[] = [];
 /** Estado do catálogo: carregado do backend uma vez por sessão (ou após instalar/remover). */
 let CATALOG: 'idle'|'loading'|'ready' = 'idle';
 let CATALOG_P: Promise<void>|null = null;
 /** Mensagem da caixa «Install a course plugin» no selector. */
-let LT_PLUG: {busy:boolean; text:string; bad:boolean} = {busy:false,text:'',bad:false};
+let LT_PLUG: {busy:boolean; text:string; bad:boolean; id?:string} = {busy:false,text:'',bad:false};
 /** Resultado da última avaliação real (backend) do desafio aberto. */
 let LT_GRADE: (Grade & {step:string})|null = null;
 let LT_GRADING = false;
@@ -67,7 +63,8 @@ const LT_READ: Record<string, boolean> = {};
 const LT_FILE: Record<string, string> = {};
 /** Cursos que se preparam uma vez (`prepare`): o estado de cada um (id do curso → estado), pedido
  *  ao backend na primeira vez que um passo do curso abre; e o que a última preparação disse. */
-const LT_PREP: Record<string, PrepareStatus | "loading"> = {};
+/* `null`: a pergunta falhou (o erro está no LT_PREP_MSG); não se repete até à próxima instalação do curso. */
+const LT_PREP: Record<string, PrepareStatus | "loading" | null> = {};
 let LT_PREPARING = false;
 let LT_PREP_MSG: {text:string;bad:boolean;output?:string}|null = null;
 /** O cluster de prática dos cursos de Kubernetes (Learn P3b): o estado por curso (pedido ao
@@ -92,7 +89,7 @@ const LT_LEVELS=[['basic','Basic','Start from the ground up — syntax and first
 const LT_EXT:Record<string,string>=Object.fromEntries(LANGUAGE_CATALOG.concat(EVALUATION_LANGUAGES).map(l=>[l.id,l.extension])),LT_BADGE:Record<string,string>={concept:'LEARN',drill:'DRILL',challenge:'APPLY'};
 /* a escolha do onboarding (língua e níveis): com dono aqui (U7j — era window.ONB) */
 export let ONB:{lang:string|null;levels:string[]}={lang:null,levels:[]};
-let LT_SUB:{ok:boolean;why:string;forbidden?:boolean}|null=null;let LT_HOOD=false;
+let LT_SUB:{ok:boolean;why:string;forbidden?:boolean;update?:boolean}|null=null;let LT_HOOD=false;
 /* Os textos do curso na língua da IDE (que só se conhece depois do eval: localiza-se ao ler, uma vez por curso e língua). */
 const LOCALIZED=new WeakMap<object,Record<string,any>>();
 function localized(c:any):any{if(!c)return c;const lang=currentLocale();let by=LOCALIZED.get(c);if(!by)LOCALIZED.set(c,by={});return by[lang]??=localizeCourse(c,lang);}
@@ -114,20 +111,28 @@ function stars(d:number,kind?:string){if(kind==='concept'||!d)return'';const n=d
 function ltOnboard(step:any){hydrateLT();let o=$('#onb');if(!o){document.body.insertAdjacentHTML('beforeend','<div id="onb"></div>');o=$('#onb')!;o.onclick=e=>{if(e.target===o&&LTS.lang)o!.classList.remove('show');};}
   ONB_STEP=step===2?2:1;
   if(step===1||!step){ONB={lang:LTS.lang,levels:LTS.levels.slice()};if(CATALOG==='idle')refreshCatalog();
-    const cards=languageCards(COURSES,PLUGINS).map(cd=>{const l=cd.language,ok=cd.state==='available';return `<button class="onb-lang${ok?'':' soon'}" ${ok?`data-action="lt-pick" data-on="${esc(l.id)}"`:'disabled'}><span class="g">${l.icon}</span><b>${esc(l.name)}</b>${ok?`<small class="notr">${esc(cd.summary.slice(0,58))}${cd.summary.length>58?'…':''}</small>`:''}<span class="tag ${ok?'live':''}">${ok?(cd.community?'Community':'Available'):'Coming soon'}</span></button>`;}).join('');
-    /* Frameworks e ferramentas: categoria à parte, com o mesmo cartão das linguagens (um oficial
-       sem curso fica «Coming soon», desactivado — sem progresso nem conteúdo inventado). */
-    const fw=subjectCards(COURSES,PLUGINS).map(cd=>{const f=cd.subject,ok=cd.state==='available';return `<button class="onb-lang${ok?'':' soon'}" ${ok?`data-action="lt-pick" data-on="${esc(f.id)}"`:'disabled'}><span class="g">${f.icon}</span><b>${esc(f.name)}</b>${ok?`<small class="notr">${esc(cd.summary.slice(0,58))}${cd.summary.length>58?'…':''}</small>`:''}<span class="tag ${ok?'live':''}">${ok?(cd.community?'Community':'Available'):'Coming soon'}</span></button>`;}).join('');
+    const canInstall=tauriCourseGateway.available();
+    const cards=languageCards(COURSES,PLUGINS,canInstall).map(cd=>onbCard(cd.language.id,cd.language.icon,cd.language.name,cd)).join('');
+    /* Frameworks e ferramentas: categoria à parte, com o mesmo cartão das linguagens. */
+    const fw=subjectCards(COURSES,PLUGINS,canInstall).map(cd=>onbCard(cd.subject.id,cd.subject.icon,cd.subject.name,cd)).join('');
     o.innerHTML=`<div class="onb-box"><div class="onb-brand">${svg('sparkle')} Delonix Tutor</div><h2>${txt("whatDoYouWant")}</h2><p>${txt("pickALanguageAnd")}</p><div class="onb-langs">${cards}</div><h3 class="onb-sec">${tt("frameworksAndTools")}</h3><p class="onb-hint onb-sec-hint">${tt("frameworksHint")}</p><div class="onb-langs onb-fw">${fw}</div>${ltPluginPanel()}</div>`;}
   else o.innerHTML=`<div class="onb-box"><div class="onb-brand">${svg('sparkle')} Delonix Tutor</div><h2>${txt("whatSYourLevel")}</h2><p>${txt("pickOneOrMore")}</p>${LT_LEVELS.map(l=>`<button class="onb-lvl${ONB.levels.includes(l[0])?' on':''}" data-action="learn:level" data-on="${esc(l[0])}"><span><b>${l[1]}</b><small>${l[2]}</small></span><i>${ONB.levels.includes(l[0])?'✓':''}</i></button>`).join('')}<div class="onb-foot"><button class="lnk" data-action="learn:back">${txt("back")}</button><button class="mini pri" ${ONB.levels.length?'':'disabled'} data-action="learn:start">${txt("start")}</button></div></div>`;
   o.classList.add('show');}
+/** Um cartão do selector: com curso, escolhe-o; um oficial por instalar instala-o do seu repositório (desktop); no
+ *  browser, diz que os cursos se instalam na app (ADR-0008: nenhum vem com ela, e o browser não avalia). */
+function onbCard(id:string,icon:string,name:string,cd:{state:CardState;summary:string;community:boolean}):string{
+  const head=`<span class="g">${icon}</span><b>${esc(name)}</b>`;
+  if(cd.state==='available')return `<button class="onb-lang" data-action="lt-pick" data-on="${esc(id)}">${head}<small class="notr">${esc(cd.summary.slice(0,58))}${cd.summary.length>58?'…':''}</small><span class="tag live">${cd.community?'Community':'Available'}</span></button>`;
+  if(cd.state==='install'){const busy=LT_PLUG.busy;return `<button class="onb-lang get" data-action="lt-get" data-on="${esc(id)}" ${busy?'disabled':''}>${head}<small>${tt("installHint")}</small><span class="tag">${busy&&LT_PLUG.id===id?tt("installing"):tt("install")}</span></button>`;}
+  return `<button class="onb-lang soon" disabled>${head}<span class="tag">${tt("desktopOnly")}</span></button>`;
+}
 /* ───── plugins de curso: carregar, instalar, remover (casos de uso em learn/application) ───── */
 let ONB_STEP=0;
 const onbOpenAt1=()=>{const o=$('#onb');return !!o&&o.classList.contains('show')&&ONB_STEP===1;};
 function refreshCatalog(force=false):Promise<void>{
   if(CATALOG_P&&!force)return CATALOG_P;
   CATALOG='loading';
-  CATALOG_P=loadCatalog(tauriCourseGateway,EMBEDDED).then(st=>{
+  CATALOG_P=loadCatalog(tauriCourseGateway).then(st=>{
     for(const k of Object.keys(COURSES))if(!(k in st.courses))delete COURSES[k];
     Object.assign(COURSES,st.courses);PLUGINS=st.plugins;
     for(const p of PLUGINS)if(p.language&&!LT_EXT[p.language.id])LT_EXT[p.language.id]=p.language.extension;
@@ -141,12 +146,16 @@ function ltPluginPanel():string{
   return `<div class="onb-plug"><h3>Course plugins</h3><div class="onb-pin"><input id="onb-src" class="notr" placeholder="python · owner/repo · https://github.com/owner/repo · ./folder" spellcheck="false" ${LT_PLUG.busy?'disabled':''}><button class="mini pri" data-action="lt-install" ${LT_PLUG.busy?'disabled':''}>${LT_PLUG.busy?'Working…':'Install'}</button></div>${LT_PLUG.text?`<p class="onb-msg${LT_PLUG.bad?' bad':''}">${esc(LT_PLUG.text)}</p>`:''}${CATALOG==='loading'?'<p class="onb-hint">Loading installed courses…</p>':''}${rows?`<div class="onb-plist">${rows}</div>`:''}<p class="onb-hint">Anyone can publish a course: create one with <code>dxt plugin new</code> and push it to GitHub.</p></div>`;
 }
 async function ltInstall(source:string){
-  LT_PLUG={busy:true,text:`Installing ${source.trim()}…`,bad:false};if(onbOpenAt1())ltOnboard(1);
+  LT_PLUG={busy:true,text:`Installing ${source.trim()}…`,bad:false,id:source.trim()};if(onbOpenAt1())ltOnboard(1);
   try{const r=await installPlugin(tauriCourseGateway,source);
     LT_PLUG={busy:false,bad:false,text:`${r.replaced?`Updated ${r.languageName} ${r.replaced} → ${r.version}`:`Installed ${r.languageName} ${r.version}`}${r.warnings.length?` · ${r.warnings.length} content warning(s)`:''}`};
+    /* Uma versão nova do curso é outra imagem: o estado da preparação e o erro da última avaliação já não valem. */
+    for(const k of Object.keys(LT_PREP))delete LT_PREP[k];
+    LT_SUB=null;
     await refreshCatalog(true);
   }catch(e){LT_PLUG={busy:false,bad:true,text:msg(e)};}
   if(onbOpenAt1())ltOnboard(1);
+  if(LTS.lang&&COURSES[LTS.lang])ltRes();
 }
 async function ltRemove(id:string){
   LT_PLUG={busy:true,text:`Removing ${id}…`,bad:false};if(onbOpenAt1())ltOnboard(1);
@@ -158,6 +167,8 @@ bindActions({
   'lt-onboard':{on:'click',run:()=>{ltOnboard(1);}},
   'lt-pick':{on:'click',run:e=>{ONB.lang=e.on;ltOnboard(2);}},
   'lt-install':{on:'click',run:()=>{const i=$('#onb-src') as HTMLInputElement|null;if(i)ltInstall(i.value);}},
+  /* Um curso oficial por instalar: o id do catálogo é a fonte (`python` → ngolacloud/dxtutor-course-python). */
+  'lt-get':{on:'click',run:e=>{void ltInstall(e.on);}},
   'lt-remove':{on:'click',run:e=>{ltRemove(e.on);}},
   'lt-read':{on:'click',run:e=>{const f=ltFind(LTS.cur);LT_READ[e.on]=!ltReadOpen(e.on,f);ltRes();}},
   'lt-file':{on:'click',run:e=>{ltPickFile(e.on);}},
@@ -205,51 +216,40 @@ function lbExplain(s:Step,b:Block):void{
     context:[{kind:'lesson',label:title,text:'```'+ltLang()+'\n'+LESSONS.codeOf(s.id,b)+'\n```'+(said?'\n\n```text\n'+said+'\n```':b.kind==='fail'&&bad?'\n\n'+b.error:'')}]});
 }
 
-/* ───── preparar um curso (Learn P1): a única ida à rede, aprovada e auditada ───── */
-/** O estado da preparação do curso aberto (pede-o ao backend uma vez); `null` quando o curso não
- *  se prepara. */
+/* ───── preparar um curso: construir o seu contentor (ADR-0008), a única ida à rede, aprovada e auditada ───── */
+/** O estado da preparação do curso aberto (pede-o ao backend uma vez): todo o curso com `.devcontainer/` se prepara,
+ *  com ou sem `[build] prepare` no TOML. */
 function ltPrepState(c:Course):PrepareStatus|"loading"|null{
-  if(!c||c.origin!=='backend'||!c.prepare)return null;
+  if(!c)return null;
   if(!(c.id in LT_PREP)){LT_PREP[c.id]='loading';
     tauriCourseGateway.prepareStatus(c.id).then(st=>{LT_PREP[c.id]=st;})
-      .catch(e=>{delete LT_PREP[c.id];LT_PREP_MSG={text:tt("prepareError",{e:msg(e)}),bad:true};}).finally(()=>ltRes());}
+      .catch(e=>{LT_PREP[c.id]=null;LT_PREP_MSG={text:tt("prepareError",{e:msg(e)}),bad:true};}).finally(()=>ltRes());}
   return LT_PREP[c.id];
 }
 /** O cartão «Prepare this course» enquanto o curso não está pronto (e o resultado da última vez). */
-function ltPrepareCard(c:Course,s?:Step):string{
+function ltPrepareCard(c:Course):string{
   const st=ltPrepState(c);
-  /* Num curso de cluster só os passos ao vivo precisam da preparação (os outros são offline). */
-  if(st&&st!=='loading'&&st.kind==='cluster'&&!s?.project?.live)return '';
   const note=LT_PREP_MSG?`<p class="lt-note${LT_PREP_MSG.bad?' bad':''}">${esc(LT_PREP_MSG.text)}</p>${LT_PREP_MSG.output?`<pre class="notr">${esc(LT_PREP_MSG.output.slice(-4000))}</pre>`:''}`:'';
   if(!st||st==='loading'||!needsPreparing(st))return note?`<div class="lt-card">${note}</div>`:'';
-  return `<div class="lt-card lt-prep"><h3>${esc(tt("prepareHeading"))}</h3><p>${esc(st.state==='stale'?tt("prepareStale"):tt(LT_PREP_TEXT[st.kind||'cargo'].body))}</p>${note}<button class="mini pri" data-action="lt-prepare" ${LT_PREPARING?'disabled':''}>${esc(LT_PREPARING?tt(LT_PREP_TEXT[st.kind||'cargo'].preparing):tt("prepareButton"))}</button></div>`;
+  return `<div class="lt-card lt-prep"><h3>${esc(tt("prepareHeading"))}</h3><p>${esc(tt("prepareBodyContainer"))}</p>${note}<button class="mini pri" data-action="lt-prepare" ${LT_PREPARING?'disabled':''}>${esc(LT_PREPARING?tt("preparingContainer"):tt("prepareButton"))}</button></div>`;
 }
-/** Os textos da preparação por gestor da cache: cargo (compila), pip (venv), images (o sandbox de contentores). */
-const LT_PREP_TEXT={
-  cargo:{body:"prepareBody",preparing:"preparing",title:"prepareTitle",done:"prepareDone",packages:"preparePackagesCargo"},
-  pip:{body:"prepareBodyPip",preparing:"preparingPip",title:"prepareTitlePip",done:"prepareDonePip",packages:"preparePackagesPip"},
-  images:{body:"prepareBodyImages",preparing:"preparingImages",title:"prepareTitleImages",done:"prepareDoneImages",packages:"preparePackagesImages"},
-  cluster:{body:"prepareBodyCluster",preparing:"preparingCluster",title:"prepareTitleCluster",done:"prepareDoneCluster",packages:"preparePackagesCluster"},
-  container:{body:"prepareBodyContainer",preparing:"preparingContainer",title:"prepareTitleContainer",done:"prepareDoneContainer",packages:"preparePackagesContainer"},
-} as const;
 async function ltPrepare(){
   const c=course();if(!c||LT_PREPARING)return;
   LT_PREPARING=true;LT_PREP_MSG=null;ltRes();
   try{
-    const ps=ltPrepState(c);const kind=ps&&ps!=='loading'&&ps.kind?ps.kind:'cargo';
-    const r=await prepareCourse({gw:tauriCourseGateway,human:{approve:req=>requestApproval(req)},audit:tauriLearnAudit,title:tt(LT_PREP_TEXT[kind].title,{course:c.title}),
-      packagesText:k=>({heading:tt("preparePackages"),note:tt(LT_PREP_TEXT[k||'cargo'].packages)})},c.id);
+    const r=await prepareCourse({gw:tauriCourseGateway,human:{approve:req=>requestApproval(req)},audit:tauriLearnAudit,title:tt("prepareTitleContainer",{course:c.title}),
+      packagesText:()=>({heading:tt("preparePackages"),note:tt("preparePackagesContainer")})},c.id);
     if(r.kind==='refused')LT_PREP_MSG={text:tt("prepareRefused"),bad:true};
     else{LT_PREP[c.id]=r.status;
       if(r.kind==='failed')LT_PREP_MSG={text:tt("prepareFailed"),bad:true,output:r.output};
-      else if(r.kind==='prepared'){LT_PREP_MSG={text:tt(LT_PREP_TEXT[r.status.kind||'cargo'].done,{fetch:Math.round(r.status.fetchSecs??0),warm:Math.round(r.status.warmSecs??0)}),bad:false};delete LT_CLUSTER[c.id];}}
+      else if(r.kind==='prepared'){LT_PREP_MSG={text:tt("prepareDoneContainer"),bad:false};delete LT_CLUSTER[c.id];}}
   }catch(e){LT_PREP_MSG={text:`${tt("prepareFailed")} ${msg(e)}`,bad:true};}
   finally{LT_PREPARING=false;ltRes();}
 }
-/* ───── o cluster de prática (Learn P3b): kind sobre Podman sem root, só do curso ───── */
+/* ───── o cluster de prática dos cursos de Kubernetes: o delonix da máquina, servido pela IDE ───── */
 /** O estado do cluster do curso aberto (pede-o ao backend uma vez por abertura). */
 function ltClusterState(c:Course):ClusterState|"loading"|null{
-  if(!c||c.origin!=='backend')return null;
+  if(!c)return null;
   if(!(c.id in LT_CLUSTER)){LT_CLUSTER[c.id]='loading';
     tauriCourseGateway.clusterStatus(c.id).then(st=>{LT_CLUSTER[c.id]=st;})
       .catch(e=>{delete LT_CLUSTER[c.id];LT_CLUSTER_MSG={text:tt("clusterError",{e:msg(e)}),bad:true};}).finally(()=>ltRes());}
@@ -280,6 +280,15 @@ async function ltCluster(action:ClusterAction){
     else{LT_CLUSTER[c.id]=r.state;if(r.kind==='done')LT_CLUSTER_MSG={text:tt(action==='start'?"clusterStarted":"clusterDeleted"),bad:false};}
   }catch(e){LT_CLUSTER_MSG={text:tt("clusterError",{e:msg(e)}),bad:true};}
   finally{LT_CLUSTER_BUSY="";ltRes();}
+}
+
+/** Um curso instalado antes do seu `.devcontainer/` não se avalia (`COURSE_NEEDS_UPDATE`): instalá-lo outra vez, da
+ *  mesma fonte, traz a versão que se avalia no contentor. */
+const needsUpdate=(m:string):boolean=>m.includes('COURSE_NEEDS_UPDATE');
+function ltUpdateButton():string{
+  const p=PLUGINS.find(x=>!x.error&&(x.subject?.id??x.language?.id)===LTS.lang);
+  if(!p)return '';
+  return `<button class="mini pri" data-action="lt-get" data-on="${esc(p.source)}" ${LT_PLUG.busy?'disabled':''}>${esc(LT_PLUG.busy?tt("installing"):tt("updateCourse"))}</button>${LT_PLUG.text?`<p class="lt-note${LT_PLUG.bad?' bad':''}">${esc(LT_PLUG.text)}</p>`:''}`;
 }
 
 /** A leitura (visão geral da linguagem / conceitos do tópico) abre sozinha no 1.º passo. */
@@ -350,7 +359,7 @@ const tgt=(s:any)=>s.target.replace(/^\n/,'').replace(/\n+$/,'').split('\n');
 function drillState(s:any){const T=tgt(s),typed=(FS[ltPath(s)]?FS[ltPath(s)].content:'').replace(/\s+$/,'').split('\n'),ok=T.map((l:any,i:number)=>typed[i]!==undefined&&typed[i].trimEnd()===l.trimEnd());return{T,ok,n:ok.filter(Boolean).length,all:ok.every(Boolean)&&typed.length===T.length};}
 function ltRes(){hydrateLT();const f=ltFind(LTS.cur),el=$('#lt-res'),go=$('#lt-go');if(!f||!el||!go)return;const{s}=f,done=ltDone(s.id);let h=`<div class="lt-kind"><span>${s.kind==='concept'?'Concept':s.kind==='drill'?'Drill':s.hintTexts?.length?`<span class="notr">${esc(tl(s.task||'write'))}</span>`:'Challenge'}</span><b>${done?'✓ ':''}+${s.points} pts</b></div>`;
   h+=ltReading(f);
-  h+=ltPrepareCard(course(),s);
+  h+=ltPrepareCard(course());
   h+=ltClusterCard(course(),s);
   if(LT_HOOD)h+=`<div class="lt-card hood"><h3>${txt("underTheHood")}</h3><div class="notr">${mdFull(s.intro)}</div><p class="lt-note">In the desktop app this view also compiles your code and shows measured CPU, memory and I/O. The browser prototype shows the explanation only.</p></div>`;
   if(ltIsLesson(s)){h+=lessonHtml(lbView(s),s.title,s.intro,s.blocks)+`<div><button class="mini pri" data-action="learn:go">Continue →</button></div>`;go.textContent='Continue →';}
@@ -359,13 +368,12 @@ function ltRes(){hydrateLT();const f=ltFind(LTS.cur),el=$('#lt-res'),go=$('#lt-g
     h+=`<div class="lt-card"><h2 class="notr">${esc(s.title)}</h2><div class="notr">${mdFull(s.prompt)}</div><div class="lt-prog"><span class="lp-bar" style="flex:1;margin:0"><i style="width:${d.n/d.T.length*100}%"></i></span><span>${d.n}/${d.T.length} lines</span>${hide?`<button class="mini" data-action="learn:showTarget" data-on="${esc(dk(s.id))}">Show target</button>`:''}</div>
       <div class="lt-target notr">${d.T.map((l:any,i:number)=>{const cur=!d.ok[i]&&d.ok.slice(0,i).every(Boolean);return `<div class="tl${d.ok[i]?' ok':cur?' cur':''}"><span class="n">${d.ok[i]?'✓':i+1}</span><div><code>${hide&&!d.ok[i]?'· · ·':hlLine(l,ltExt())||'&nbsp;'}</code>${(d.ok[i]||cur)&&s.line_comments&&s.line_comments[i]?`<small>${mdFull(s.line_comments[i]).replace(/^<p>|<\/p>$/g,'')}</small>`:''}</div></div>`;}).join('')}</div></div>`;
     if(fin)h+=`<div class="lt-card ok"><h3>✓ It matches</h3><div class="notr">${mdFull(s.explanation)}</div><p class="lt-note">The desktop app now runs the program and shows its real output.</p></div>`;go.textContent=fin?'Continue →':'Check ▷';}
-  else if(course().origin==='backend'){
-    /* Curso servido pelo backend (plugin): os testes ocultos ficam no backend e a avaliação
-       é real (`submit_step`). Sem simulação: se a linguagem ainda não tiver avaliador, o
-       erro do backend aparece tal como vem. */
+  else{
+    /* Os testes ocultos ficam no backend e a avaliação é real, no contentor do curso (`submit_step`, ADR-0008).
+       Sem simulação: o erro do backend aparece tal como vem. */
     const g=LT_GRADE&&LT_GRADE.step===s.id?LT_GRADE:null;
     h+=`<div class="lt-card"><h2 class="notr">${esc(s.title)}</h2><div class="notr">${mdFull(s.instructions)}</div>${ltAids(s)}${s.project?`<p class="lt-note">${tt(s.project.live?"liveNote":"projectNote")}</p>`:''}</div>`;
-    if(LT_SUB&&!LT_SUB.ok)h+=`<div class="lt-card bad"><h3>${LT_SUB.forbidden?txt("notYet"):'✗ Could not grade'}</h3><p class="notr">${LT_SUB.why}</p></div>`;
+    if(LT_SUB&&!LT_SUB.ok)h+=`<div class="lt-card bad"><h3>${LT_SUB.forbidden?txt("notYet"):'✗ Could not grade'}</h3><p class="notr">${LT_SUB.why}</p>${LT_SUB.update?ltUpdateButton():''}</div>`;
     /* O resumo do avaliador vem em português (`testes falharam`, de todos os runners); a UI do
        Learning Track é em inglês, por isso o título é nosso e a saída crua mostra o detalhe. */
     if(g&&!g.passed)h+=`<div class="lt-card bad"><h3>✗ Not yet — the hidden tests did not pass</h3><pre class="notr">${esc(g.raw.slice(0,4000))}</pre></div>`;
@@ -374,24 +382,18 @@ function ltRes(){hydrateLT();const f=ltFind(LTS.cur),el=$('#lt-res'),go=$('#lt-g
         /* Num projecto a solução são ficheiros e não há complexidade a mostrar. */
         h+=`<div class="lt-card"><h3>${txt("referenceSolution")}</h3>${gb.time||gb.space?`<div class="lt-cx"><span>time <b>${esc(gb.time)}</b></span><span>space <b>${esc(gb.space)}</b></span></div>`:''}${gb.solution?`<pre class="notr">${esc(gb.solution.replace(/\n$/,''))}</pre>`:''}${Object.keys(gf).map(rel=>`<div class="lt-gfile notr">${esc(rel)}</div><pre class="notr">${esc(gf[rel].replace(/^\n/,'').replace(/\n$/,''))}</pre>`).join('')}<div class="notr">${mdFull((currentLocale()==='ptAO'&&gb.justification_pt)||gb.justification)}</div></div>`;}}
     go.textContent=done?'Continue →':LT_GRADING?'Grading…':'Submit ▷';}
-  else{const tests=[...s.tests.matchAll(LTS.lang==='go'?/func (Test\w+)/g:/fn (\w+)\s*\(\)/g)].map(m=>m[1]);
-    h+=`<div class="lt-card"><h2 class="notr">${esc(s.title)}</h2><div class="notr">${mdFull(s.instructions)}</div>${ltAids(s)}</div>`;
-    if(LT_SUB&&!LT_SUB.ok)h+=`<div class="lt-card bad"><h3>${txt("notYet")}</h3><p>${LT_SUB.why}</p></div>`;
-    if(done){h+=`<div class="lt-card ok"><h3>${txt("submitted")}</h3>${tests.map(n=>`<div class="chk ok"><span class="g">✓</span><span class="notr">${esc(n)}</span><span class="w">${txt("simulated")}</span></div>`).join('')}<p class="lt-note">${txt("hiddenTestsDecideCorrectness")}<code>${LTS.lang==='go'?'go test':'cargo test'}</code>)${txt("theBrowserCannotCompile")}</p></div>`;
-      if(s.gabarito)h+=`<div class="lt-card"><h3>${txt("referenceSolution")}</h3><div class="lt-cx"><span>time <b>${esc(s.gabarito.time)}</b></span><span>space <b>${esc(s.gabarito.space)}</b></span></div><pre class="notr">${esc(s.gabarito.solution.replace(/\n$/,''))}</pre><div class="notr">${mdFull(s.gabarito.justification)}</div></div>`;}
-    go.textContent=done?'Continue →':'Submit ▷';}
   h+=`<div class="lt-help"><button class="mini" data-action="learn:ask">${txt("askTheTutor")}</button><span>${txt("theTutorExplainsAnd")}</span></div>`;const top=el.scrollTop;el.innerHTML=h;el.scrollTop=top;}
 function ltGo(){const{s}=ltFind(LTS.cur)!,seq=ltSeq(),nx=seq[seq.findIndex((x:any)=>x.id===s.id)+1];
   if(s.kind==='concept'&&!ltDone(s.id)){LTS.done[dk(s.id)]=1;saveLT();}
   else if(s.kind==='drill'&&!ltDone(s.id)){const d=drillState(s);toast(`${d.n} of ${d.T.length} lines match — keep typing`);ltRes();return;}
-  else if(s.kind==='challenge'&&!ltDone(s.id)&&course().origin==='backend'){if(LT_GRADING)return;
+  else if(s.kind==='challenge'&&!ltDone(s.id)){if(LT_GRADING)return;
     /* Projecto: vão os ficheiros editáveis (os só de leitura nunca); `code` é o principal. */
     const files=s.project?projectSubmission(s.project,rel=>FS[ltFilePath(s,rel)]?.content):undefined;
     const code=files?files[s.project.main]:FS[ltPath(s)].content;
     LT_GRADING=true;LT_SUB=null;LT_GRADE=null;ltRes();
     gradeStep(tauriCourseGateway,s.id,code,ltLang(),files).then(g=>{LT_GRADE={...g,step:s.id};if(g.passed){LTS.done[dk(s.id)]=1;saveLT();if(PANE==='tutor')RP.tutor();}})
       .catch(e=>{const ban=/ANSWER_FORBIDDEN: (.+)/.exec(msg(e));
-        LT_SUB=ban?{ok:false,forbidden:true,why:mdFull(tl("forbidden",{what:ban[1]})).replace(/^<p>|<\/p>$/g,'')}:{ok:false,why:esc(msg(e))};
+        LT_SUB=ban?{ok:false,forbidden:true,why:mdFull(tl("forbidden",{what:ban[1]})).replace(/^<p>|<\/p>$/g,'')}:{ok:false,why:esc(msg(e)),update:needsUpdate(msg(e))};
         /* O cluster de prática não pode correr aqui: o cartão diz porquê e o que fazer. */
         if(isLiveUnavailable(msg(e)))delete LT_CLUSTER[course().id];
         /* Um curso por preparar: o backend recusa antes de compilar; volta a perguntar o estado
@@ -400,8 +402,6 @@ function ltGo(){const{s}=ltFind(LTS.cur)!,seq=ltSeq(),nx=seq[seq.findIndex((x:an
         /* Um passo ao vivo pode ter criado o cluster: o cartão volta a perguntar o estado. */
         if(s.project?.live)delete LT_CLUSTER[course().id];
         LT_GRADING=false;ltRes();});return;}
-  else if(s.kind==='challenge'&&!ltDone(s.id)){const c=FS[ltPath(s)].content,same=c.trim()===s.starter.trim(),todo=/todo!\(|unimplemented!\(|panic\("(TODO|todo|not implemented)|\/\/\s*TODO/.test(c),has=!s.entry||c.includes(s.entry),ban=forbidden(c,s.forbid||[]);
-    LT_SUB={ok:!same&&!todo&&has&&!ban,why:ban&&!same&&!todo?mdFull(tl('forbidden',{what:ban})).replace(/^<p>|<\/p>$/g,''):same?'The file still equals the starter. Write your implementation first.':todo?'The implementation still has a TODO placeholder.':`The function <code>${esc(s.entry||'')}</code> is missing.`};if(LT_SUB.ok){LTS.done[dk(s.id)]=1;saveLT();if(PANE==='tutor')RP.tutor();}ltRes();return;}
   if(nx)ltOpen(nx.id);else{toast('Track complete');if(PANE==='tutor')RP.tutor();}}
 function ltAsk(){const{s}=ltFind(LTS.cur)!;agentStore.persona='tutor';agentPill();focusAgent(true);
   if(SAMPLE&&PROV.claude.on){ACTIVE='claude';updateAgentUI();liveChat(`I am on the ${s.kind} step "${s.title}" of the course "${course().title}". Help me move forward without giving me the solution.\nMy current code:\n${FS[ltPath(s)].content||'(empty)'}`);}

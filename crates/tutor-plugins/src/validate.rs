@@ -36,52 +36,33 @@ impl Report {
 pub struct Existing {
     pub id: String,
     pub language: String,
-    /// `language`/`framework`/`tool` e o `subject` (vazio numa linguagem).
-    pub category: tutor_core::CourseCategory,
-    pub subject: String,
     pub step_ids: HashSet<String>,
-    /// Embutido na app (pode ser SUBSTITUÍDO por um plugin com o mesmo id de curso) ou de
-    /// outro plugin instalado (nunca).
-    pub builtin: bool,
 }
 
 /// Os cursos que já existem fora do plugin a validar.
 ///
-/// Regras: (1) um curso de plugin com o id de um curso EMBUTIDO substitui-o (é como um plugin
-/// oficial actualiza o conteúdo que veio com a app), desde que seja da mesma linguagem;
-/// (2) o id de um curso de OUTRO plugin não pode ser reutilizado; (3) os ids de passo têm de
-/// ser únicos entre cursos da MESMA linguagem, porque a avaliação procura o passo por
-/// (linguagem, id). Linguagens diferentes podem repetir ids (Rust e Go já o fazem).
+/// Regras: (1) o id de um curso de OUTRO plugin não pode ser reutilizado; (2) os ids de passo têm de ser únicos entre
+/// cursos da MESMA linguagem, porque a avaliação procura o passo por (linguagem, id). Linguagens diferentes podem
+/// repetir ids (Rust e Go já o fazem). Desde a F4c do ADR-0008 a app não traz cursos: só os plugins instalados contam.
 #[derive(Debug, Clone, Default)]
 pub struct Taken {
     pub courses: Vec<Existing>,
 }
 
 impl Taken {
-    pub fn new<'a>(
-        builtin: impl IntoIterator<Item = &'a Course>,
-        others: impl IntoIterator<Item = &'a Course>,
-    ) -> Taken {
-        let summary = |c: &Course, builtin: bool| Existing {
+    pub fn new<'a>(others: impl IntoIterator<Item = &'a Course>) -> Taken {
+        let summary = |c: &Course| Existing {
             id: c.id.clone(),
             language: c.language.clone(),
-            category: c.category,
-            subject: c.subject.clone(),
             step_ids: c
                 .units
                 .iter()
                 .flat_map(|u| u.steps.iter().map(|s| s.id.clone()))
                 .collect(),
-            builtin,
         };
-        let mut courses: Vec<Existing> = builtin.into_iter().map(|c| summary(c, true)).collect();
-        courses.extend(others.into_iter().map(|c| summary(c, false)));
-        Taken { courses }
-    }
-
-    /// Só cursos embutidos (o caso do `dxt plugin validate` num repositório de cursos).
-    pub fn builtin<'a>(courses: impl IntoIterator<Item = &'a Course>) -> Taken {
-        Taken::new(courses, [])
+        Taken {
+            courses: others.into_iter().map(summary).collect(),
+        }
     }
 }
 
@@ -89,32 +70,11 @@ impl Taken {
 fn check_taken(courses: &[Course], taken: &Taken, r: &mut Report) {
     let mine: HashSet<&str> = courses.iter().map(|c| c.id.as_str()).collect();
     for c in courses {
-        for ex in taken.courses.iter().filter(|ex| ex.id == c.id) {
-            if !ex.builtin {
-                r.errors.push(format!(
-                    "course `{}`: id is already used by another installed plugin",
-                    c.id
-                ));
-            } else if ex.language != c.language {
-                r.errors.push(format!(
-                    "course `{}`: a built-in course with this id teaches `{}`, not `{}`",
-                    c.id, ex.language, c.language
-                ));
-            } else if ex.category != c.category || ex.subject != c.subject {
-                r.errors.push(format!(
-                    "course `{}`: a built-in course with this id is a `{}` course{}, not `{}`{}",
-                    c.id,
-                    ex.category.as_str(),
-                    subject_note(&ex.subject),
-                    c.category.as_str(),
-                    subject_note(&c.subject)
-                ));
-            } else {
-                r.notes.push(format!(
-                    "course `{}` replaces the built-in course with the same id",
-                    c.id
-                ));
-            }
+        if taken.courses.iter().any(|ex| ex.id == c.id) {
+            r.errors.push(format!(
+                "course `{}`: id is already used by another installed plugin",
+                c.id
+            ));
         }
         let steps = c.units.iter().flat_map(|u| &u.steps);
         for ex in taken
@@ -137,14 +97,6 @@ fn check_taken(courses: &[Course], taken: &Taken, r: &mut Report) {
                 ));
             }
         }
-    }
-}
-
-fn subject_note(subject: &str) -> String {
-    if subject.is_empty() {
-        String::new()
-    } else {
-        format!(" (`{subject}`)")
     }
 }
 

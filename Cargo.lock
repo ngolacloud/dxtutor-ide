@@ -5457,7 +5457,6 @@ dependencies = [
  "tutor-core",
  "tutor-course-env",
  "tutor-eval",
- "tutor-grade",
  "tutor-plugins",
  "tutor-protect",
  "tutor-tui",
@@ -5478,6 +5477,7 @@ name = "tutor-course-env"
 version = "0.7.0"
 dependencies = [
  "libc",
+ "serde",
  "serde_json",
  "sha2",
  "tempfile",

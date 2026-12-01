@@ -2,8 +2,8 @@
 //! `crate::study`.
 //!
 //! Nenhuma regra vive aqui. A classificação de passos, a política de estudo, o carregamento
-//! de conteúdo (com o erro tipado [`study::StudyError`]) e a avaliação honesta
-//! (`grade_phase`/`grade_step`, que reusam `tutor_eval::assess`) estão no caso de uso. Os
+//! de conteúdo (com o erro tipado [`study::StudyError`]) e a avaliação no contentor do curso
+//! (`study::grade_step`, ADR-0008) estão no caso de uso. Os
 //! adaptadores só fazem a fronteira IPC: `spawn_blocking` onde o trabalho compila/corre
 //! código (nunca na thread da janela), mapeamento do erro → `String` só na fronteira (o
 //! `Display` de `StudyError` reproduz as mensagens históricas; o `join` da tarefa pelo seu
@@ -20,9 +20,8 @@
 
 use crate::study;
 use crate::{
-    assessment_dto, course_dto, course_summary_dto, glossary_dto, project_dto, study_guide_dto,
-    AssessmentDto, CourseDto, CourseSummaryDto, GlossaryDto, HintDto, PlanDto, ProjectDto,
-    StudyGuideDto,
+    course_dto, course_summary_dto, glossary_dto, project_dto, study_guide_dto, AssessmentDto,
+    CourseDto, CourseSummaryDto, GlossaryDto, HintDto, PlanDto, ProjectDto, StudyGuideDto,
 };
 use tutor_llm::policy::StudyPolicy;
 use tutor_llm::{
@@ -36,19 +35,6 @@ pub async fn list_phases() -> Result<ProjectDto, String> {
     study::load_project()
         .map(|p| project_dto(&p))
         .map_err(|e| e.to_string())
-}
-
-/// Evaluate the student's code for a phase: run the hidden tests (source of
-/// truth) and, on pass, measure complexity. Reveal the curated gabarito.
-#[tauri::command]
-pub async fn submit(phase_id: String, code: String) -> Result<AssessmentDto, String> {
-    tauri::async_runtime::spawn_blocking(move || -> Result<AssessmentDto, String> {
-        let (assessment, phase) =
-            study::grade_phase(&phase_id, &code).map_err(|e| e.to_string())?;
-        Ok(assessment_dto(&assessment, &phase))
-    })
-    .await
-    .map_err(|e| e.to_string())?
 }
 
 /// Whether the study helpers may call Anthropic directly: not when the model-call policy
@@ -192,11 +178,11 @@ pub fn study_policy(mode: String, step_id: Option<String>) -> StudyPolicy {
     study::study_policy(&mode, step_id.as_deref())
 }
 
-/// Grade a `challenge` step: find it across the courses' units, build a `Phase`
-/// from it and reuse the honest evaluator (`tutor_eval::assess`). `language` (optional,
-/// backwards compatible) narrows the search to that language's courses: step ids repeat
-/// across languages. `files` (optional) grades a project step with the learner's editable
-/// files (path → content); without it, `code` is the single file (the main file of a project).
+/// Grade a `challenge` step in the course's container (ADR-0008): the grader in the course's image runs the hidden
+/// tests; the IDE reveals the solution only when they passed. `language` (optional, backwards compatible) narrows the
+/// search to that language's courses: step ids repeat across languages. `files` (optional) grades a project step with
+/// the learner's editable files (path → content); without it, `code` is the single file (the main file of a project).
+/// A course installed without `.devcontainer/` is refused (`COURSE_NEEDS_UPDATE`).
 #[tauri::command]
 pub async fn submit_step(
     step_id: String,
@@ -205,30 +191,20 @@ pub async fn submit_step(
     files: Option<std::collections::BTreeMap<String, String>>,
 ) -> Result<AssessmentDto, String> {
     tauri::async_runtime::spawn_blocking(move || -> Result<AssessmentDto, String> {
-        // A course installed with a devcontainer is graded in its container (ADR-0008); the rest, as before.
         let submission = match &files {
             Some(files) => study::Submission::Files(files),
             None => study::Submission::Code(&code),
         };
-        if let Some((report, phase)) =
-            study::grade_in_container(&step_id, language.as_deref(), submission)
-                .map_err(|e| e.to_string())?
-        {
-            return Ok(crate::report_dto(&report, &phase));
-        }
-        let (assessment, phase) = match &files {
-            Some(files) => study::grade_step_files(&step_id, language.as_deref(), files),
-            None => study::grade_step_in(&step_id, language.as_deref(), &code),
-        }
-        .map_err(|e| e.to_string())?;
-        Ok(assessment_dto(&assessment, &phase))
+        let (report, phase) = study::grade_step(&step_id, language.as_deref(), submission)
+            .map_err(|e| e.to_string())?;
+        Ok(crate::report_dto(&report, &phase))
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
 /// Run a program of a lesson (the course's, or what the learner made of it) and return what it wrote: in the course's
-/// container when it has one, like grading. Only steps with a lesson.
+/// container, like grading. Only steps with a lesson.
 #[tauri::command]
 pub async fn learn_run(
     step_id: String,
@@ -266,84 +242,54 @@ pub async fn get_study_guide(language: String, unit_id: String) -> Result<StudyG
         .map_err(|e| e.to_string())
 }
 
-// ── Preparar um curso (Learn P1): a única porta para a rede, aprovada pelo humano ────────
+// ── Preparar um curso: construir a imagem do devcontainer, a única porta para a rede, aprovada pelo humano ────────
 
-/// What the Learning Track shows about preparing a course whose grading runs offline against a
-/// course cache (`[build] prepare = true`).
+/// What the Learning Track shows about preparing a course: building the image of its devcontainer (ADR-0008) and, in
+/// a course of containers or with a practice cluster, pulling the practice images.
 #[derive(serde::Serialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct CoursePrepareDto {
-    /// The course needs a one-time preparation.
+    /// The course needs a one-time preparation (every course with a devcontainer does).
     pub needed: bool,
-    /// `not-needed`, `missing`, `stale` or `ready`.
+    /// `not-needed`, `missing` or `ready`.
     pub state: String,
     /// The exact commands to approve (empty when nothing to prepare).
     pub command: String,
-    /// The package manager of the course cache: `cargo` or `pip` (empty when nothing to
-    /// prepare).
+    /// `container` (empty when nothing to prepare).
     pub kind: String,
-    /// The packages the preparation downloads (name, version, source, exact or not), listed in
-    /// the approval dialog: a third-party course can declare any dependency.
-    pub packages: Vec<tutor_eval::course_cache::Package>,
-    /// The course cache folder (the approval's scope and the audit row's root).
+    /// The images the preparation downloads, listed in the approval dialog.
+    pub packages: Vec<crate::course_env::Package>,
+    /// The course's folder (the approval's scope and the audit row's root).
     pub dir: String,
-    /// Wall-clock limit (s) of each build of this course (0 = the evaluator's default).
+    /// Wall-clock limit (s) of each grading of this course (0 = the grader's default).
     pub timeout_secs: u64,
-    /// When it was prepared (s since the epoch), and the measured times.
+    /// When it was prepared (s since the epoch), and the measured times (not recorded for a container).
     pub prepared_at: Option<u64>,
     pub fetch_secs: Option<f64>,
     pub warm_secs: Option<f64>,
 }
 
-fn prepare_dto(st: &study::PrepareStatus) -> CoursePrepareDto {
-    CoursePrepareDto {
-        needed: st.needed,
-        state: st.state.to_string(),
-        command: st
-            .plan
-            .as_ref()
-            .map(|p| p.command.clone())
-            .unwrap_or_default(),
-        kind: st
-            .plan
-            .as_ref()
-            .map(|p| p.kind.as_str().to_string())
-            .unwrap_or_default(),
-        packages: st
-            .plan
-            .as_ref()
-            .map(|p| p.packages.clone())
-            .unwrap_or_default(),
-        dir: st
-            .plan
-            .as_ref()
-            .map(|p| p.layout.dir.display().to_string())
-            .unwrap_or_default(),
-        timeout_secs: st.timeout_secs,
-        prepared_at: st.marker.as_ref().map(|m| m.prepared_at),
-        fetch_secs: st.marker.as_ref().map(|m| m.fetch_secs),
-        warm_secs: st.marker.as_ref().map(|m| m.warm_secs),
-    }
-}
-
-fn cache_root() -> Result<std::path::PathBuf, String> {
-    tutor_eval::course_cache::root()
-        .ok_or_else(|| "cannot find the user data folder for the course cache".to_string())
-}
-
 /// Whether a course must be prepared before grading, its state, and the exact commands that
-/// preparing it runs (built here; the UI shows them in the approval dialog).
+/// preparing it runs (built here; the UI shows them in the approval dialog). A course without a devcontainer has
+/// nothing to prepare (and is not graded: `COURSE_NEEDS_UPDATE`).
 #[tauri::command]
 pub async fn course_prepare_status(course_id: String) -> Result<CoursePrepareDto, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        // A course with a devcontainer is prepared by building its image (ADR-0008).
-        if let Some(env) = study::course_env_of(&course_id).map_err(|e| e.to_string())? {
-            return container_status(&course_id, &env);
+        match study::course_env_of(&course_id).map_err(|e| e.to_string())? {
+            Some(env) => container_status(&course_id, &env),
+            None => Ok(CoursePrepareDto {
+                needed: false,
+                state: "not-needed".into(),
+                command: String::new(),
+                kind: String::new(),
+                packages: Vec::new(),
+                dir: String::new(),
+                timeout_secs: 0,
+                prepared_at: None,
+                fetch_secs: None,
+                warm_secs: None,
+            }),
         }
-        let root = cache_root()?;
-        study::prepare_status_in(&study::all_courses(), &course_id, &root)
-            .map(|st| prepare_dto(&st))
-            .map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -370,21 +316,25 @@ pub struct CoursePreparedDto {
     pub status: CoursePrepareDto,
 }
 
-/// Prepares a course: downloads its dependencies (the ONLY network step of the Learning Track)
-/// into the course cache and builds them once, running exactly the commands of
-/// `course_prepare_status` — refused when the approved command is not the current one. The run
-/// goes to the audit log first (an approval that cannot be audited does not run) and again with
-/// the result. A refusal in the dialog is recorded by the UI (`audit_record`).
+/// Prepares a course: builds the image of its devcontainer (the ONLY network step of the Learning Track), running
+/// exactly the commands of `course_prepare_status` — refused when the approved command is not the current one. The
+/// run goes to the audit log first (an approval that cannot be audited does not run) and again with the result. A
+/// refusal in the dialog is recorded by the UI (`audit_record`).
 #[tauri::command]
 pub async fn course_prepare(
     app: tauri::AppHandle,
     course_id: String,
     decision: PrepareDecision,
 ) -> Result<CoursePreparedDto, String> {
-    // Everything here blocks (the course list, the audit log, cargo): off the async runtime.
-    tauri::async_runtime::spawn_blocking(move || prepare_blocking(&app, &course_id, &decision))
-        .await
-        .map_err(|e| e.to_string())?
+    // Everything here blocks (the course list, the audit log, the build): off the async runtime.
+    tauri::async_runtime::spawn_blocking(move || {
+        let env = study::course_env_of(&course_id)
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| study::StudyError::NeedsUpdate(course_id.clone()).to_string())?;
+        container_prepare(&app, &course_id, &env, &decision)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// The preparation of a course graded in its container: building its image (ADR-0008).
@@ -472,82 +422,66 @@ fn container_prepare(
     })
 }
 
-fn prepare_blocking(
-    app: &tauri::AppHandle,
-    course_id: &str,
-    decision: &PrepareDecision,
-) -> Result<CoursePreparedDto, String> {
-    if let Some(env) = study::course_env_of(course_id).map_err(|e| e.to_string())? {
-        return container_prepare(app, course_id, &env, decision);
-    }
-    let root = cache_root()?;
-    let plan = study::approved_plan_in(&study::all_courses(), course_id, &root, &decision.command)
-        .map_err(|e| e.to_string())?;
-    let dir = plan.layout.dir.display().to_string();
-    std::fs::create_dir_all(&plan.layout.dir).map_err(|e| format!("{dir}: {e}"))?;
-    let row = |outcome: &str| crate::board::IdeAudit {
-        feature: "learn".into(),
-        action: "course.prepare".into(),
-        command: plan.command.clone(),
-        scope: Some(format!("course {course_id} · {dir}")),
-        approved: true,
-        reason: decision.reason.clone().filter(|r| !r.trim().is_empty()),
-        outcome: Some(outcome.into()),
-        decided_at: decision.decided_at,
-    };
-    crate::board::record_ide_audit(app, &dir, &row("sent"))
-        .map_err(|e| format!("not audited, nothing ran: {}", e.message))?;
-    let done = match tutor_eval::course_cache::prepare(&plan) {
-        Ok(d) => d,
-        Err(e) => {
-            let _ = crate::board::record_ide_audit(app, &dir, &row("failed"));
-            return Err(e.to_string());
-        }
-    };
-    let _ = crate::board::record_ide_audit(app, &dir, &row(if done.ok { "ok" } else { "failed" }));
-    let status = study::prepare_status_in(&study::all_courses(), course_id, &root)
-        .map(|st| prepare_dto(&st))
-        .map_err(|e| e.to_string())?;
-    let tail: Vec<&str> = done.output.lines().rev().take(40).collect();
-    Ok(CoursePreparedDto {
-        ok: done.ok,
-        output: tail.into_iter().rev().collect::<Vec<_>>().join("\n"),
-        status,
-    })
+// ── O cluster de prática dos cursos de Kubernetes: o delonix desta máquina, servido pela IDE ────────────────────
+
+/// Whether this machine can run the practice cluster, and why not.
+#[derive(serde::Serialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ClusterSupport {
+    pub ok: bool,
+    /// The container engine's version, when it is known (kept for the UI; the delonix cluster does not report it).
+    pub podman: Option<String>,
+    /// Why not (one sentence), when it cannot.
+    pub reason: Option<String>,
+    /// What to install or change.
+    pub fix: Option<String>,
 }
 
-// ── O cluster de prática dos cursos de Kubernetes (Learn P3b) ────────────────────────────
+/// The practice cluster now.
+#[derive(serde::Serialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ClusterStatus {
+    pub name: String,
+    pub prepared: bool,
+    pub exists: bool,
+    pub running: bool,
+    pub created_at: Option<u64>,
+    pub last_used: Option<u64>,
+    pub create_secs: Option<f64>,
+    pub memory_bytes: Option<u64>,
+    /// When it stops if nobody uses it (s since the epoch).
+    pub idle_deadline: Option<u64>,
+}
 
-/// What the Learning Track shows about a course's practice cluster (kind on rootless Podman).
+/// What the Learning Track shows about a course's practice cluster.
 #[derive(serde::Serialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct ClusterDto {
     /// The course has steps checked live in the practice cluster.
     pub live: bool,
-    /// The course is prepared (kind, the node image and the step images are downloaded).
+    /// The course is prepared (the node image and the step images are in the cluster's storage).
     pub prepared: bool,
-    /// Whether this machine can run the cluster (Podman, cgroup v2, delegation, user
-    /// namespaces, D-Bus), and why not.
-    pub support: tutor_eval::kindbox::Support,
-    /// The cluster now (only when prepared and supported).
-    pub status: Option<tutor_eval::kindbox::ClusterStatus>,
+    /// Whether this machine can run the cluster (delonix and kubectl), and why not.
+    pub support: ClusterSupport,
+    /// The cluster now (only when supported).
+    pub status: Option<ClusterStatus>,
     /// The exact commands the approval dialog shows for «Start practice cluster» and «Delete
     /// cluster».
     pub start_command: String,
     pub delete_command: String,
-    /// The sandbox folder (the approval's scope and the audit row's root).
+    /// The cluster's state folder (the approval's scope and the audit row's root).
     pub dir: String,
     pub idle_minutes: u64,
 }
 
-/// O cluster de prática de um curso com devcontainer (ADR-0008): o delonix desta máquina, servido pela IDE. `None`:
-/// o curso não tem `.devcontainer/` (segue o cluster kind de antes) ou não tem passos ao vivo.
 /// O ambiente de um curso com cluster de prática e o delonix desta máquina (ou o que lhe falta).
 type DelonixCluster = (
     crate::course_env::CourseEnv,
     Result<crate::course_env::cluster::Host, String>,
 );
 
+/// O cluster de prática de um curso (ADR-0008): o delonix desta máquina, servido pela IDE. `None`: o curso não tem
+/// `.devcontainer/` ou não tem passos ao vivo.
 fn delonix_cluster(course_id: &str) -> Result<Option<DelonixCluster>, String> {
     let Some(env) = study::course_env_of(course_id).map_err(|e| e.to_string())? else {
         return Ok(None);
@@ -571,7 +505,7 @@ fn delonix_dto(
             return Ok(ClusterDto {
                 live: true,
                 prepared: false,
-                support: tutor_eval::kindbox::Support {
+                support: ClusterSupport {
                     ok: false,
                     podman: None,
                     reason: Some(why.clone()),
@@ -591,13 +525,13 @@ fn delonix_dto(
     Ok(ClusterDto {
         live: true,
         prepared,
-        support: tutor_eval::kindbox::Support {
+        support: ClusterSupport {
             ok: true,
             podman: None,
             reason: None,
             fix: None,
         },
-        status: Some(tutor_eval::kindbox::ClusterStatus {
+        status: Some(ClusterStatus {
             name: cluster::NAME.into(),
             prepared,
             exists: state != State::Missing,
@@ -619,36 +553,20 @@ fn cluster_dto(course_id: &str) -> Result<ClusterDto, String> {
     if let Some((env, host)) = delonix_cluster(course_id)? {
         return delonix_dto(&env, &host);
     }
-    let root = cache_root()?;
-    let found =
-        study::cluster_of(&study::all_courses(), course_id, &root).map_err(|e| e.to_string())?;
-    let support = tutor_eval::kindbox::probe();
-    let Some((sb, prepared)) = found else {
-        return Ok(ClusterDto {
-            live: false,
-            prepared: false,
-            support,
-            status: None,
-            start_command: String::new(),
-            delete_command: String::new(),
-            dir: String::new(),
-            idle_minutes: tutor_eval::kindbox::IDLE_SECS / 60,
-        });
-    };
-    let status = if prepared && support.ok {
-        Some(tutor_eval::kindbox::status(&sb).map_err(|e| e.to_string())?)
-    } else {
-        None
-    };
     Ok(ClusterDto {
-        live: true,
-        prepared,
-        support,
-        status,
-        start_command: tutor_eval::kindbox::start_command_text(&sb),
-        delete_command: tutor_eval::kindbox::delete_command_text(&sb),
-        dir: sb.dir.display().to_string(),
-        idle_minutes: tutor_eval::kindbox::IDLE_SECS / 60,
+        live: false,
+        prepared: false,
+        support: ClusterSupport {
+            ok: true,
+            podman: None,
+            reason: None,
+            fix: None,
+        },
+        status: None,
+        start_command: String::new(),
+        delete_command: String::new(),
+        dir: String::new(),
+        idle_minutes: crate::course_env::cluster::IDLE.as_secs() / 60,
     })
 }
 
@@ -674,77 +592,10 @@ fn cluster_blocking(
     decision: &PrepareDecision,
     action: ClusterAction,
 ) -> Result<ClusterDto, String> {
-    if let Some((env, host)) = delonix_cluster(course_id)? {
-        return delonix_blocking(app, course_id, decision, action, &env, host?);
-    }
-    let root = cache_root()?;
-    let (sb, prepared) = study::cluster_of(&study::all_courses(), course_id, &root)
-        .map_err(|e| e.to_string())?
-        .ok_or_else(|| format!("course {course_id} has no live steps"))?;
-    let command = match action {
-        ClusterAction::Start => tutor_eval::kindbox::start_command_text(&sb),
-        ClusterAction::Delete => tutor_eval::kindbox::delete_command_text(&sb),
-    };
-    if command != decision.command {
-        return Err("the approved command is not this cluster's current one; ask again".into());
-    }
-    if action == ClusterAction::Start && !prepared {
-        return Err(tutor_eval::course_cache::not_prepared_message(
-            &sb.key, false,
-        ));
-    }
-    let dir = sb.dir.display().to_string();
-    std::fs::create_dir_all(&sb.dir).map_err(|e| format!("{dir}: {e}"))?;
-    let row = |outcome: &str| crate::board::IdeAudit {
-        feature: "learn".into(),
-        action: match action {
-            ClusterAction::Start => "cluster.start",
-            ClusterAction::Delete => "cluster.delete",
-        }
-        .into(),
-        command: command.clone(),
-        scope: Some(format!("course {course_id} · cluster {} · {dir}", sb.name)),
-        approved: true,
-        reason: decision.reason.clone().filter(|r| !r.trim().is_empty()),
-        outcome: Some(outcome.into()),
-        decided_at: decision.decided_at,
-    };
-    crate::board::record_ide_audit(app, &dir, &row("sent"))
-        .map_err(|e| format!("not audited, nothing ran: {}", e.message))?;
-    let result = (|| -> Result<(), String> {
-        let _lock = tutor_eval::kindbox::lock(&sb).map_err(|e| e.to_string())?;
-        match action {
-            ClusterAction::Start => {
-                let kubectl =
-                    tutor_eval::tool_runner::find_tool(tutor_core::toolcheck::Tool::Kubectl)
-                        .ok_or("kubectl is not installed")?;
-                tutor_eval::kindbox::ensure(&sb, &kubectl).map_err(|e| e.to_string())?;
-            }
-            ClusterAction::Delete => {
-                tutor_eval::kindbox::delete_cluster(&sb).map_err(|e| e.to_string())?;
-            }
-        }
-        Ok(())
-    })();
-    let _ = crate::board::record_ide_audit(
-        app,
-        &dir,
-        &row(if result.is_ok() { "ok" } else { "failed" }),
-    );
-    result?;
-    cluster_dto(course_id)
-}
-
-/// [`cluster_blocking`] for the delonix cluster of a course with a devcontainer.
-fn delonix_blocking(
-    app: &tauri::AppHandle,
-    course_id: &str,
-    decision: &PrepareDecision,
-    action: ClusterAction,
-    env: &crate::course_env::CourseEnv,
-    host: crate::course_env::cluster::Host,
-) -> Result<ClusterDto, String> {
     use crate::course_env::cluster;
+    let (env, host) = delonix_cluster(course_id)?
+        .ok_or_else(|| format!("course {course_id} has no live steps"))?;
+    let host = host?;
     let command = match action {
         ClusterAction::Start => host.start_command(&env.cluster),
         ClusterAction::Delete => host.delete_command(),
@@ -790,11 +641,11 @@ fn delonix_blocking(
         &row(if result.is_ok() { "ok" } else { "failed" }),
     );
     result?;
-    delonix_dto(env, &Ok(host))
+    delonix_dto(&env, &Ok(host))
 }
 
-/// «Start practice cluster»: creates (or reuses) the course's kind cluster and loads the step
-/// images, running exactly the approved commands; audited before and with the result.
+/// «Start practice cluster»: creates (or restarts) the course's delonix practice cluster with the step images, running
+/// exactly the approved commands; audited before and with the result.
 #[tauri::command]
 pub async fn learn_cluster_start(
     app: tauri::AppHandle,
@@ -808,8 +659,7 @@ pub async fn learn_cluster_start(
     .map_err(|e| e.to_string())?
 }
 
-/// «Delete cluster»: deletes the course's kind cluster, its kubeconfig and network (the prepared
-/// images stay); audited before and with the result.
+/// «Delete cluster»: deletes the practice cluster (the prepared images stay); audited before and with the result.
 #[tauri::command]
 pub async fn learn_cluster_delete(
     app: tauri::AppHandle,

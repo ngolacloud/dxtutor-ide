@@ -90,19 +90,19 @@ describe("domínio: o alinhamento do painel", () => {
   it("o CSS põe o painel nas colunas certas, dos dois lados da barra lateral", () => {
     const css = readFileSync(resolve(__dirname, "../src/features/layout/styles.css"), "utf-8");
     const span = (sel: string): string | undefined => {
-      const re = new RegExp(sel.replace(/[.]/g, "\\.") + "\\{[^}]*grid-column:([0-9/]+)");
+      const re = new RegExp(sel.replace(/[.()]/g, "\\$&") + "\\{[^}]*grid-column:([0-9/]+)");
       return re.exec(css)?.[1];
     };
-    expect(span("body.lay-panel-justify .panel")).toBe("2/5");
-    expect(span("body.lay-panel-left .panel")).toBe("2/4");
-    expect(span("body.lay-panel-right .panel")).toBe("3/5");
-    expect(span("body.lay-side-right.lay-panel-justify .panel")).toBe("1/4");
-    expect(span("body.lay-side-right.lay-panel-left .panel")).toBe("1/3");
-    expect(span("body.lay-side-right.lay-panel-right .panel")).toBe("2/4");
+    expect(span("body:not(.lay-zen).lay-panel-justify .panel")).toBe("2/5");
+    expect(span("body:not(.lay-zen).lay-panel-left .panel")).toBe("2/4");
+    expect(span("body:not(.lay-zen).lay-panel-right .panel")).toBe("3/5");
+    expect(span("body:not(.lay-zen).lay-side-right.lay-panel-justify .panel")).toBe("1/4");
+    expect(span("body:not(.lay-zen).lay-side-right.lay-panel-left .panel")).toBe("1/3");
+    expect(span("body:not(.lay-zen).lay-side-right.lay-panel-right .panel")).toBe("2/4");
     /* nenhum nó sai do sítio: a `.edit` só deixa de ter caixa */
-    expect(css).toMatch(/body\.lay-panel-justify \.edit,body\.lay-panel-left \.edit,body\.lay-panel-right \.edit\{display:contents\}/);
-    /* o Zen com a barra lateral à direita deixa o editor na coluna dele (antes ficava com 0 de largura) */
-    expect(css).toContain("body.lay-zen.lay-side-right .mid{grid-template-columns:0 1fr 0 0}");
+    expect(css).toContain("body:not(.lay-zen).lay-panel-justify .edit,body:not(.lay-zen).lay-panel-left .edit,body:not(.lay-zen).lay-panel-right .edit{display:contents}");
+    /* em Zen o alinhamento não conta: nenhuma regra dele vale sem o `:not(.lay-zen)` (o e2e mede-o) */
+    expect(css.match(/body\.lay-(?:side-right\.lay-)?panel-/g)).toBeNull();
   });
 });
 
