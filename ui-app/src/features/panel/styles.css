@@ -16,15 +16,15 @@
   .xt-item:hover{background:var(--bg-hover);color:var(--fg)}
   .xt-item.on{background:var(--bg-sel);color:var(--fg)}
   .xt-item.on::before{content:"";position:absolute;left:0;top:4px;bottom:4px;width:2px;background:var(--accent-grad)}
-  .xt-item .xt-ic{display:grid;place-items:center;flex:none}.xt-item .xt-ic svg.ico{width:14px;height:14px}
+  .xt-item .xt-ic{display:grid;place-items:center;flex:none}.xt-item .xt-ic svg.ico{width:14px;height:14px;stroke-width:1.31}
   .xt-item .xt-nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .xt-item .xt-cwd{color:var(--fg-muted);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
   .xt-item .xt-tree{color:var(--fg-muted);font-family:var(--font-mono);width:8px;flex:none}
   .xt-item .xt-ex{margin-left:auto;font-family:var(--font-mono);font-size:10px}.xt-ex.er{color:var(--red)}.xt-ex.ok{color:var(--fg-muted)}
   .xt-item .xt-acts{display:none;margin-left:auto;gap:1px}.xt-item:hover .xt-acts{display:flex}.xt-item:hover .xt-ex{display:none}
   .xt-item .xt-acts button{width:20px;height:20px;display:grid;place-items:center;border-radius:4px;color:var(--fg-muted)}
-  .xt-item .xt-acts button:hover{background:var(--bg-sel);color:var(--fg)}.xt-item .xt-acts svg.ico{width:13px;height:13px}
-  .xt-menu{min-width:280px}.xt-menu .mi svg.ico{width:14px;height:14px}
+  .xt-item .xt-acts button:hover{background:var(--bg-sel);color:var(--fg)}.xt-item .xt-acts svg.ico{width:13px;height:13px;stroke-width:1.42}
+  .xt-menu{min-width:280px}.xt-menu .mi svg.ico{width:14px;height:14px;stroke-width:1.31}
   .pb-status{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 14px;font-size:11.5px;color:var(--fg-muted);border-bottom:1px solid var(--seam)}
   .pb-chk{display:inline-flex;gap:4px;align-items:center}.pb-chk i{font-style:normal;opacity:.7}.pb-chk.er{color:var(--red)}
   .pb-at{margin-left:auto}.pb-err{color:var(--red)}
