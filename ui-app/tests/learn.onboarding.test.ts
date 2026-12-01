@@ -67,12 +67,16 @@ describe("leitura: apresentação do curso e conceitos do tópico", () => {
     }
   });
 
-  it("no 1.º passo do curso abrem a apresentação e os conceitos; o botão fecha/abre", () => {
+  /** The first Go unit that still teaches with a «Concepts» text (the first ones open with a lesson). */
+  function conceptUnit() {
     LM.LTS.lang = "go";
-    LM.LTS.levels = ["basic"];
-    const unit = LM.course().units[0];
+    LM.LTS.levels = ["basic", "intermediate"];
+    return LM.course().units.find((x: any) => !x.steps[0].blocks);
+  }
+
+  it("no 1.º passo de uma unidade com conceitos abrem os conceitos; o botão fecha/abre", () => {
+    const unit = conceptUnit();
     const host = openStep(unit.steps[0].id, `${unit.steps[0].id}.go`);
-    expect(card("__overview")!.textContent).toMatch(/About Go/);
     expect(card(unit.id)!.textContent).toMatch(/Concepts: /);
     expect(card(unit.id)!.querySelector(".lt-read-b")).not.toBeNull();
     card(unit.id)!.querySelector<HTMLButtonElement>("[data-action]")!.click();
@@ -81,9 +85,7 @@ describe("leitura: apresentação do curso e conceitos do tópico", () => {
   });
 
   it("o markup do passo fecha as etiquetas (regressão do codemod U6c: «UUnder the hood/button>»)", () => {
-    LM.LTS.lang = "go";
-    LM.LTS.levels = ["basic"];
-    const unit = LM.course().units[0];
+    const unit = conceptUnit();
     const host = openStep(unit.steps[0].id, `${unit.steps[0].id}.go`);
     // A barra é do `host`; o painel do passo (#lt-res) é o primeiro do documento.
     expect(host.querySelector('[data-action="learn:hood"]')!.textContent).toBe("Under the hood");
@@ -94,9 +96,7 @@ describe("leitura: apresentação do curso e conceitos do tópico", () => {
   });
 
   it("num passo seguinte a apresentação já não aparece e os conceitos ficam fechados", () => {
-    LM.LTS.lang = "go";
-    LM.LTS.levels = ["basic"];
-    const unit = LM.course().units[0];
+    const unit = conceptUnit();
     LM.LTS.done[`go:${unit.steps[0].id}`] = 1;
     const host = openStep(unit.steps[1].id, `${unit.steps[1].id}.go`);
     expect(card("__overview")).toBeNull();

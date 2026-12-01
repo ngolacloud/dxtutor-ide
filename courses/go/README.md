@@ -5,10 +5,17 @@ Learning Track. It has 26 units and 122 steps, from your first `fmt.Println` to 
 interfaces, errors, SQLite with `database/sql`, goroutines and channels, and classic data
 structures and algorithms.
 
-Every unit opens with a **concepts** reading text, then alternates:
+The basic units (1–5) open with an interactive **lesson**, in English and Angolan Portuguese:
+programs to run, programs that fail on purpose so that you learn to read the compiler, and
+variables drawn step by step. Then three **challenges** ask you to write, fix and complete a
+function, judged by hidden tests (`go test`).
+
+The other units, for now in English only, open with a **concepts** reading text, then alternate:
 - **concept**: a short focused explanation;
 - **drill**: retype a complete program line by line, with a comment for every line;
 - **challenge**: implement a function, judged by hidden tests (`go test`).
+
+Lessons run in the course container with `dxtutor-grade` 0.9.0 or later (the image pins 0.10.0).
 
 | Level | Units |
 |---|---|

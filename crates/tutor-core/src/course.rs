@@ -865,6 +865,12 @@ mod tests {
             .expect("curso para a linguagem go");
         assert_eq!(by_lang.id, "go-basics");
 
+        // As unidades básicas (u1–u5) abrem com uma lição; a apresentação também está em português.
+        for unit in course.units.iter().take(5) {
+            assert!(!unit.steps[0].lesson.is_empty(), "{} sem lição", unit.id);
+        }
+        assert!(!course.pt.overview.is_empty());
+
         // Curso basic→intermediate→advanced: 10 unidades de fundação + o track
         // avançado de concorrência (4 unidades) + o track de estruturas de dados e
         // algoritmos (6 unidades), de dificuldade crescente.
@@ -924,8 +930,15 @@ mod tests {
                 .filter(|s| s.kind == StepKind::Challenge)
                 .count();
             assert_eq!(concepts, 1, "unidade {} devia ter 1 concept", unit.id);
-            assert!(drills >= 2, "unidade {} devia ter >= 2 drills", unit.id);
-            assert_eq!(challenges, 1, "unidade {} devia ter 1 challenge", unit.id);
+            if unit.steps[0].lesson.is_empty() {
+                assert!(drills >= 2, "unidade {} devia ter >= 2 drills", unit.id);
+                assert_eq!(challenges, 1, "unidade {} devia ter 1 challenge", unit.id);
+            } else {
+                // Uma unidade com lição (bilingue): a lição e três desafios, sem drills.
+                assert!(!unit.pt.title.is_empty(), "{} só em inglês", unit.id);
+                assert_eq!(drills, 0, "unidade {} com lição ainda tem drills", unit.id);
+                assert_eq!(challenges, 3, "unidade {} devia ter 3 challenges", unit.id);
+            }
             assert_eq!(unit.steps.first().map(|s| s.kind), Some(StepKind::Concept));
             assert_eq!(unit.steps.last().map(|s| s.kind), Some(StepKind::Challenge));
 
@@ -988,53 +1001,50 @@ mod tests {
                 );
             }
 
-            // O challenge vira um Phase utilizável, com testes Go (`package student`
+            // Cada challenge vira um Phase utilizável, com testes Go (`package student`
             // + `testing`) e gabarito.
-            let challenge = unit
-                .steps
-                .iter()
-                .find(|s| s.kind == StepKind::Challenge)
-                .expect("passo challenge");
-            assert!(
-                !challenge.entry.trim().is_empty(),
-                "challenge {} sem entry",
-                challenge.id
-            );
-            assert_eq!(
-                challenge.run_command, "go test ./...",
-                "challenge {} devia correr com `go test ./...`",
-                challenge.id
-            );
-            assert!(
-                challenge.tests.contains("package student"),
-                "challenge {}: testes sem `package student`",
-                challenge.id
-            );
-            assert!(
-                challenge.tests.contains("testing"),
-                "challenge {}: testes sem `import \"testing\"`",
-                challenge.id
-            );
-            assert!(
-                challenge.tests.contains("func Test"),
-                "challenge {}: testes sem `func TestXxx`",
-                challenge.id
-            );
-            let phase = challenge
-                .as_phase(&course.language, Level::Basico)
-                .unwrap_or_else(|| panic!("challenge {} devia virar Phase", challenge.id));
-            assert_eq!(phase.entry, challenge.entry);
-            assert_eq!(phase.language, "go");
-            assert!(
-                !phase.gabarito.solution.trim().is_empty(),
-                "challenge {} sem gabarito",
-                challenge.id
-            );
-            assert!(
-                phase.gabarito.solution.contains("package student"),
-                "challenge {}: gabarito sem `package student`",
-                challenge.id
-            );
+            for challenge in unit.steps.iter().filter(|s| s.kind == StepKind::Challenge) {
+                assert!(
+                    !challenge.entry.trim().is_empty(),
+                    "challenge {} sem entry",
+                    challenge.id
+                );
+                assert_eq!(
+                    challenge.run_command, "go test ./...",
+                    "challenge {} devia correr com `go test ./...`",
+                    challenge.id
+                );
+                assert!(
+                    challenge.tests.contains("package student"),
+                    "challenge {}: testes sem `package student`",
+                    challenge.id
+                );
+                assert!(
+                    challenge.tests.contains("testing"),
+                    "challenge {}: testes sem `import \"testing\"`",
+                    challenge.id
+                );
+                assert!(
+                    challenge.tests.contains("func Test"),
+                    "challenge {}: testes sem `func TestXxx`",
+                    challenge.id
+                );
+                let phase = challenge
+                    .as_phase(&course.language, Level::Basico)
+                    .unwrap_or_else(|| panic!("challenge {} devia virar Phase", challenge.id));
+                assert_eq!(phase.entry, challenge.entry);
+                assert_eq!(phase.language, "go");
+                assert!(
+                    !phase.gabarito.solution.trim().is_empty(),
+                    "challenge {} sem gabarito",
+                    challenge.id
+                );
+                assert!(
+                    phase.gabarito.solution.contains("package student"),
+                    "challenge {}: gabarito sem `package student`",
+                    challenge.id
+                );
+            }
         }
 
         // Dificuldade e nível não-decrescentes (ramp basic → intermediate).
