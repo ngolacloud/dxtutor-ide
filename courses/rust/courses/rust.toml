@@ -58,7 +58,7 @@ Three ideas run through the whole course. **Ownership**: every value has exactly
 
 ## How each unit works
 
-The first ten units, the six database units and the seven units on the type system open with an interactive **lesson**: programs you change and run, others that fail on purpose so that you learn to read the compiler, and memory drawn step by step. The other units have a **concept** step, which explains one idea, and **drills**, in which you type a complete, small program line by line, to build muscle memory. In every unit, a **challenge** asks you to write, fix or complete code on your own, and hidden tests — not the screen — decide whether it is correct.
+The first ten units, the six database units, the seven units on the type system and the four on concurrency open with an interactive **lesson**: programs you change and run, others that fail on purpose so that you learn to read the compiler, and memory drawn step by step. The other units have a **concept** step, which explains one idea, and **drills**, in which you type a complete, small program line by line, to build muscle memory. In every unit, a **challenge** asks you to write, fix or complete code on your own, and hidden tests — not the screen — decide whether it is correct.
 '''
 
 [pt]
@@ -95,7 +95,7 @@ Três ideias atravessam o curso. **Posse:** cada valor tem um só dono, e a mem�
 
 ## Como é cada unidade
 
-As primeiras dez unidades, as seis de bases de dados e as sete do sistema de tipos abrem com uma **lição** interactiva: programas que mudas e corres, outros que falham de propósito para aprenderes a ler o compilador, e a memória desenhada passo a passo. As outras, por agora só em inglês, têm um passo de **conceito**, que explica uma ideia, e **drills**, em que escreves um pequeno programa completo, linha a linha, para ganhar prática. Em todas, um **desafio** pede-te que escrevas, corrijas ou completes código sozinho, e testes escondidos, e não o ecrã, decidem se está certo.
+As primeiras dez unidades, as seis de bases de dados, as sete do sistema de tipos e as quatro de concorrência abrem com uma **lição** interactiva: programas que mudas e corres, outros que falham de propósito para aprenderes a ler o compilador, e a memória desenhada passo a passo. As outras, por agora só em inglês, têm um passo de **conceito**, que explica uma ideia, e **drills**, em que escreves um pequeno programa completo, linha a linha, para ganhar prática. Em todas, um **desafio** pede-te que escrevas, corrijas ou completes código sozinho, e testes escondidos, e não o ecrã, decidem se está certo.
 '''
 
 [[unit]]
@@ -15085,295 +15085,447 @@ justification_pt = "Cada elemento é somado uma vez, por uma thread: **O(n)** de
 # ═════════════════════════════════════════════════════════════════════════════
 [[unit]]
 id = "u17-threads"
-concepts = '''
-## The idea
-
-A **process** is a running program with its own memory. Inside it, a **thread** is one line of execution: a program counter, a stack of function calls, and its local variables. Every program starts with one thread, the one running `main`. Starting more lets one program make progress on several tasks at once. On a multi-core machine they truly run in parallel; on one core the operating system's **scheduler** switches between them.
-
-Threads in one process share the heap. That makes cooperation cheap, but it brings two hazards. A **data race** happens when two threads touch the same memory at once and at least one writes. **Nondeterminism** means the order in which threads run changes from one run to the next. A correct concurrent program gives the same answer whatever the scheduler does.
-
-## How Rust does it
-
-`std::thread::spawn` takes a closure, starts it on a new thread and returns a `JoinHandle<T>`, where `T` is what the closure returns. Calling `join` blocks until that thread ends and hands back its result inside a `Result`:
-
-```rust
-use std::thread;
-
-fn main() {
-    let words = vec!["alpha", "beta", "gamma"];
-    let handle = thread::spawn(move || words.len());
-    let n = handle.join().unwrap();
-    println!("{n} words");
-}
-```
-
-The `move` keyword makes the closure take ownership of everything it captures. Here `words` now belongs to the new thread, and the thread passes back a plain `usize`. Returning a value through `join` is the simplest way to get a result out of a thread, because no memory is shared at all.
-
-## What is special or tricky
-
-The rules come from the type system. `spawn` requires the closure to be `'static` and `Send`:
-
-- **`'static`** means the closure may not borrow short-lived locals, because the new thread might outlive the function that spawned it. Forget `move` and you get `error[E0373]: closure may outlive the current function, but it borrows ...`. The compiler even suggests adding `move`.
-- **`Send`** marks types that are safe to move to another thread. `String`, `Vec<T>` and numbers are `Send`. `Rc<T>` is not, so moving one into a thread fails with ``error[E0277]: `Rc<...>` cannot be sent between threads safely``.
-- After a `move`, the original variable is gone. Using it again on the spawning thread gives `error[E0382]: borrow of moved value`. Clone first if both sides need a copy.
-
-Some runtime behaviour to know:
-
-- When `main` returns, the whole process exits and any unjoined threads are killed mid-work. Keep every `JoinHandle` and join it.
-- `join` returns `Err` if the thread panicked. That is why we call `unwrap`: it passes the panic on to the joining thread.
-- Output from several threads can interleave in any order. Never rely on which thread "goes first". Combine results after joining instead.
-
-## What you will practise
-
-You will spawn and join a thread, move an owned `String` into one, and combine values returned by two threads. The challenge asks you to split some owned data so that each of two threads gets its own part. Think about how each half can become an owned value the thread can take with `move`.
-'''
 title = "Threads"
+intro = '''
+Start work on another thread, wait for it, get its answer back, and find out when it failed.
+'''
 difficulty = 17
 level = "advanced"
-intro = """
-A single program can do several things at once by running them on separate
-threads of execution. This unit is the start of an advanced concurrency track:
-you learn what a thread is, how to start one with `std::thread::spawn`, how to
-wait for it with `join`, and how to hand owned data to a thread with `move`.
-Everything is standard library, and every result is deterministic.
-"""
+
+[unit.pt]
+title = "Fios de execução (threads)"
+intro = '''
+Começar trabalho noutra thread, esperar por ela, receber a resposta e saber quando falhou.
+'''
 
 [[unit.step]]
 kind = "concept"
 id = "c17-threads"
-title = "What a thread is"
+title = "Work that runs at the same time"
 points = 5
 difficulty = 17
-intro = """
-Until now your programs ran one instruction after another on a single line of
-execution. A thread lets a program run more than one such line at the same time.
-That power comes with a hazard — shared memory — which the rest of this track
-teaches you to tame.
-"""
-body = """
-## Threads: doing several things at once
+intro = '''
+`thread::spawn` starts a closure on a new operating-system thread and gives back a `JoinHandle`. `join` waits for the thread and returns what the closure returned, or an `Err` if it panicked.
+'''
+[unit.step.pt]
+title = "Trabalho que corre ao mesmo tempo"
+intro = '''
+O `thread::spawn` começa uma closure numa thread nova do sistema operativo e devolve um `JoinHandle`. O `join` espera pela thread e devolve o que a closure devolveu, ou um `Err` se ela entrou em pânico.
+'''
 
-A **thread** is an independent sequence of instructions that the operating system
-can run at the same time as other threads. Every program starts with one thread,
-the one that runs `main`. You can start more.
+[[unit.step.lesson]]
+kind = "text"
+id = "spawn"
+md.en = '''
+## A second line of work
 
-Threads of the same program **share the same memory**. That is what makes them
-fast to create and able to cooperate — but it is also the source of danger: if two
-threads touch the same data at the same time and at least one writes, you have a
-**data race**, a bug that is undefined behaviour in most languages.
+A program starts with one thread, the one running `main`. `thread::spawn` starts another one, running the closure you give it,
+and returns at once with a **`JoinHandle<T>`**, where `T` is what the closure returns. From then on the two run at the same
+time, and the operating system decides who runs when.
 
-Rust's job is to make that danger visible at compile time. For now, the mechanics:
+`handle.join()` blocks until that thread ends, and gives back a `Result<T, …>`: `Ok` with the closure's value, or `Err` if the
+thread panicked.
+'''
+md.pt = '''
+## Uma segunda linha de trabalho
+
+Um programa começa com uma thread, a que corre o `main`. O `thread::spawn` começa outra, a correr a closure que lhe dás, e volta
+logo com um **`JoinHandle<T>`**, em que `T` é o que a closure devolve. A partir daí as duas correm ao mesmo tempo, e é o sistema
+operativo que decide quem corre quando.
+
+O `handle.join()` fica parado até essa thread acabar, e devolve um `Result<T, …>`: `Ok` com o valor da closure, ou `Err` se a
+thread entrou em pânico.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "join"
+code = '''
+use std::thread;
+
+fn main() {
+    let prices = vec![120, 80, 300];
+    let handle = thread::spawn(move || {
+        let total: u32 = prices.iter().sum();
+        total
+    });
+    println!("main keeps working");
+    let total = handle.join().unwrap();
+    println!("total from the thread: {total}");
+}
+'''
+output = '''
+main keeps working
+total from the thread: 500
+'''
+note.en = '''
+`move` hands `prices` to the thread (the last unit showed why it must). `main` prints its line while the thread sums; then
+`join` waits for the thread and returns its `total`. The value travels back through the handle: no shared variable is needed.
+'''
+note.pt = '''
+O `move` entrega o `prices` à thread (a unidade anterior mostrou porque tem de ser). O `main` escreve a sua linha enquanto a
+thread soma; depois o `join` espera pela thread e devolve o `total` dela. O valor volta pelo handle: não é preciso nenhuma
+variável partilhada.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "order"
+tone = "warning"
+md.en = '''
+Threads run in **no fixed order**. Two threads that each `println!` may print in a different order on every run, and if `main`
+returns before joining, the other threads are stopped wherever they are. That is why every program in this unit joins before
+it prints the results: the order of the output must not depend on luck.
+'''
+md.pt = '''
+As threads correm **sem ordem fixa**. Duas threads que fazem `println!` podem escrever por outra ordem em cada execução, e se o
+`main` acaba antes do `join`, as outras threads são paradas onde estiverem. É por isso que todos os programas desta unidade
+fazem `join` antes de escrever os resultados: a ordem da saída não pode depender da sorte.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "moved"
+code = '''
+use std::thread;
+
+fn main() {
+    let shop = String::from("Kitanda");
+    let handle = thread::spawn(move || shop.len());
+    println!("{} has {} letters", shop, handle.join().unwrap());
+}
+'''
+error = "E0382"
+fixed = '''
+use std::thread;
+
+fn main() {
+    let shop = String::from("Kitanda");
+    let name = shop.clone();
+    let handle = thread::spawn(move || name.len());
+    println!("{} has {} letters", shop, handle.join().unwrap());
+}
+'''
+note.en = '''
+*borrow of moved value: `shop`*. `move` gave `shop` to the thread, so `main` no longer has it. When both need the value, give
+the thread its own copy (`clone`) and move the copy. For a big value that only needs reading, the `Arc` of the last unit avoids
+the copy.
+'''
+note.pt = '''
+*borrow of moved value: `shop`*. O `move` deu o `shop` à thread, por isso o `main` já não o tem. Quando os dois precisam do
+valor, dá à thread uma cópia dela (`clone`) e move a cópia. Para um valor grande que só se lê, o `Arc` da unidade anterior evita
+a cópia.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "panics"
+md.en = '''
+## When a thread panics
+
+A panic in another thread does not stop the program: it ends **that** thread, and its `join` returns `Err`. What you do with
+the `Err` is your choice: `unwrap()` passes the panic on to the thread that joins, `ok()` turns it into a `None`, and a `match`
+can report it.
+'''
+md.pt = '''
+## Quando uma thread entra em pânico
+
+Um pânico noutra thread não pára o programa: acaba **essa** thread, e o `join` dela devolve `Err`. O que fazes com o `Err` é
+escolha tua: o `unwrap()` passa o pânico para a thread que faz o `join`, o `ok()` transforma-o num `None`, e um `match` pode
+contá-lo.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "failed"
+code = '''
+use std::thread;
+
+fn main() {
+    let stock: i32 = 3;
+    let handle = thread::spawn(move || {
+        if stock < 5 {
+            panic!("not enough stock");
+        }
+        stock - 5
+    });
+    match handle.join() {
+        Ok(left) => println!("left: {left}"),
+        Err(_) => println!("the thread failed; main carries on"),
+    }
+}
+'''
+output = "the thread failed; main carries on"
+note.en = '''
+The thread's panic message goes to the error output (stderr); `main` gets an `Err` from `join` and keeps going. With
+`handle.join().unwrap()` instead, `main` would panic too.
+'''
+note.pt = '''
+A mensagem do pânico da thread vai para a saída de erros (stderr); o `main` recebe um `Err` do `join` e continua. Com
+`handle.join().unwrap()` em vez disso, o `main` também entraria em pânico.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "join-err"
+question.en = "A thread panics. What does `handle.join()` give `main`?"
+question.pt = "Uma thread entra em pânico. O que é que o `handle.join()` dá ao `main`?"
+options = [
+  { en = "Nothing: the whole program stops at once", pt = "Nada: o programa inteiro pára logo" },
+  { en = "An `Err`, and `main` decides what to do", pt = "Um `Err`, e o `main` decide o que fazer" },
+  { en = "The value `0`", pt = "O valor `0`" },
+]
+answer = 1
+why.en = "A panic ends only its own thread. `join` reports it as `Err`; only `unwrap()` on that `Err` would make `main` panic too."
+why.pt = "Um pânico só acaba a sua thread. O `join` di-lo com um `Err`; só um `unwrap()` desse `Err` faria o `main` entrar em pânico também."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Run a closure on a new thread", pt = "Correr uma closure numa thread nova" },
+    { en = "`let h = thread::spawn(move || …);`", pt = "`let h = thread::spawn(move || …);`" },
+  ],
+  [
+    { en = "Wait for it and get its value", pt = "Esperar por ela e receber o valor" },
+    { en = "`h.join().unwrap()`", pt = "`h.join().unwrap()`" },
+  ],
+  [
+    { en = "Keep going if it panicked", pt = "Continuar se ela entrou em pânico" },
+    { en = "`h.join().ok()` or a `match`", pt = "`h.join().ok()` ou um `match`" },
+  ],
+  [
+    { en = "Use a value in `main` and in the thread", pt = "Usar um valor no `main` e na thread" },
+    { en = "move a `clone` (or an `Arc`)", pt = "mover um `clone` (ou um `Arc`)" },
+  ],
+  [
+    { en = "A predictable output", pt = "Uma saída previsível" },
+    { en = "`join` first, print after", pt = "primeiro `join`, depois escrever" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "ch17-both"
+title = "Two jobs at once"
+points = 25
+difficulty = 17
+task = "write"
+entry = "both"
+intro = "One job on a new thread, the other right here."
+instructions = '''
+Write `both`: run `fa` on a **new** thread and `fb` on the **current** one, at the same time, and return both answers as a pair.
+If `fa` panics, `both` panics too.
 
 ```rust
-use std::thread;
-
-let handle = thread::spawn(|| {
-    // work that runs on a new thread
-});
-handle.join().unwrap(); // wait for it to finish
+pub fn both<A, B, FA, FB>(fa: FA, fb: FB) -> (A, B)
+where
+    FA: FnOnce() -> A + Send + 'static,
+    A: Send + 'static,
+    FB: FnOnce() -> B,
 ```
 
-- **`thread::spawn`** starts a new thread running the given closure and returns a
-  **`JoinHandle`**.
-- **`join`** blocks the current thread until that thread finishes, and returns
-  whatever the closure produced (inside a `Result`, so you `unwrap`).
-- A thread outlives the local variables of the function that spawned it, so a
-  closure that captures data must usually take ownership with **`move`**. Moving
-  owned data into a thread is allowed because the type is `Send`.
+- `both(|| 2 + 2, || "pao")` → `(4, "pao")`
+'''
+starter = '''
+use std::thread;
 
-Start a thread, give it work, `join` it to collect the answer: that is the whole
-shape of the simplest concurrency.
-"""
+pub fn both<A, B, FA, FB>(fa: FA, fb: FB) -> (A, B)
+where
+    FA: FnOnce() -> A + Send + 'static,
+    A: Send + 'static,
+    FB: FnOnce() -> B,
+{
+    todo!("fa on a new thread, fb here, then the pair")
+}
+'''
+tests = '''
+use student::both;
+use std::thread;
+
+#[test]
+fn the_pair() {
+    assert_eq!(both(|| 2 + 2, || "pao"), (4, "pao"));
+}
+
+#[test]
+fn fa_runs_on_another_thread() {
+    let here = thread::current().id();
+    let (there, also_here) = both(|| thread::current().id(), || thread::current().id());
+    assert_ne!(there, here);
+    assert_eq!(also_here, here);
+}
+
+#[test]
+fn owned_values_go_in() {
+    let name = String::from("Kitanda");
+    let (n, m) = both(move || name.len(), || 3);
+    assert_eq!((n, m), (7, 3));
+}
+
+#[test]
+#[should_panic]
+fn a_panic_in_fa_reaches_the_caller() {
+    both(|| -> u32 { panic!("no stock") }, || 1);
+}
+'''
+hints = [
+  { en = "`thread::spawn(fa)` takes the closure as it is: the bounds already say it can go to another thread.", pt = "O `thread::spawn(fa)` aceita a closure tal como está: os limites já dizem que pode ir para outra thread." },
+  { en = "Call `fb()` **after** the spawn and **before** the `join`, so the two run at the same time.", pt = "Chama o `fb()` **depois** do spawn e **antes** do `join`, para os dois correrem ao mesmo tempo." },
+  { en = "`handle.join().unwrap()` gives `fa`'s answer and passes on its panic.", pt = "O `handle.join().unwrap()` dá a resposta do `fa` e passa o pânico dele." },
+]
+[unit.step.pt]
+title = "Dois trabalhos ao mesmo tempo"
+intro = "Um trabalho numa thread nova, o outro aqui mesmo."
+instructions = '''
+Escreve `both`: corre o `fa` numa thread **nova** e o `fb` na thread **actual**, ao mesmo tempo, e devolve as duas respostas num
+par. Se o `fa` entrar em pânico, o `both` também entra.
+
+```rust
+pub fn both<A, B, FA, FB>(fa: FA, fb: FB) -> (A, B)
+where
+    FA: FnOnce() -> A + Send + 'static,
+    A: Send + 'static,
+    FB: FnOnce() -> B,
+```
+
+- `both(|| 2 + 2, || "pao")` → `(4, "pao")`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+use std::thread;
+
+pub fn both<A, B, FA, FB>(fa: FA, fb: FB) -> (A, B)
+where
+    FA: FnOnce() -> A + Send + 'static,
+    A: Send + 'static,
+    FB: FnOnce() -> B,
+{
+    let handle = thread::spawn(fa);
+    let b = fb();
+    let a = handle.join().unwrap();
+    (a, b)
+}
+'''
+justification = "One thread started and one joined, whatever the jobs are: **O(1)** besides the jobs themselves."
+justification_pt = "Uma thread começada e uma esperada, sejam quais forem os trabalhos: **O(1)** além dos próprios trabalhos."
 
 [[unit.step]]
-kind = "drill"
-id = "d48-spawn-join"
-title = "Spawn a thread and join it"
-points = 10
+kind = "challenge"
+id = "ch17-divide-all"
+title = "Divisions that may fail"
+points = 30
 difficulty = 17
-placeholder_policy = "on_demand"
-intro = """
-The two basic moves: `thread::spawn` starts a thread running a closure, and
-`join` waits for it to finish. Without `join`, `main` could end — and tear the
-whole program down — before the thread ran.
-"""
-prompt = """
-Spawn a thread that prints a line, then wait for it with `join`.
+task = "fix"
+entry = "divide_all"
+intro = "One failed thread must not sink the others."
+instructions = '''
+`divide_all` does each division `a / b` on its own thread and returns the answers in order, with `None` where the thread
+panicked (a division by zero). It has **two** bugs: it does not compile, and once it does, one division by zero makes the whole
+call panic. **Fix both.**
 
-**Why:** a spawned thread runs concurrently with `main`. Joining it guarantees the
-thread has finished before the program continues.
-"""
-target = """
+- `divide_all(vec![(10, 2), (1, 0), (9, 3)])` → `[Some(5), None, Some(3)]`
+'''
+starter = '''
 use std::thread;
 
-fn main() {
-    let handle = thread::spawn(|| {
-        println!("hello from a thread");
-    });
-    handle.join().unwrap();
-    println!("main is done");
+pub fn divide_all(pairs: Vec<(i32, i32)>) -> Vec<Option<i32>> {
+    let mut handles = Vec::new();
+    for (a, b) in pairs {
+        handles.push(thread::spawn(|| a / b));
+    }
+    handles.into_iter().map(|h| Some(h.join().unwrap())).collect()
 }
-"""
-line_comments = [
-    "Brings `std::thread` into scope.",
-    "",
-    "`main` opens.",
-    "Spawns a new OS thread running this closure; returns a join handle.",
-    "The thread prints its own line.",
-    "Closes the closure and the spawn call; the thread is now running.",
-    "`join` blocks until the thread finishes; `unwrap` surfaces a panic if any.",
-    "Back on the main thread, print that we are done.",
-    "Closes `main`.",
+'''
+tests = '''
+use student::divide_all;
+
+#[test]
+fn one_fails_the_others_answer() {
+    assert_eq!(divide_all(vec![(10, 2), (1, 0), (9, 3)]), [Some(5), None, Some(3)]);
+}
+
+#[test]
+fn all_fine() {
+    assert_eq!(divide_all(vec![(8, 4), (-6, 3)]), [Some(2), Some(-2)]);
+}
+
+#[test]
+fn all_fail() {
+    assert_eq!(divide_all(vec![(1, 0), (2, 0)]), [None, None]);
+}
+
+#[test]
+fn nothing_to_do() {
+    assert!(divide_all(Vec::new()).is_empty());
+}
+'''
+hints = [
+  { en = "The compiler's first complaint: the closure borrows `a` and `b`, but the thread may outlive them.", pt = "A primeira queixa do compilador: a closure pede emprestados o `a` e o `b`, mas a thread pode viver mais do que eles." },
+  { en = "Then the panic: `join()` already gives a `Result`, and `unwrap()` turns its `Err` into a panic here.", pt = "Depois o pânico: o `join()` já dá um `Result`, e o `unwrap()` transforma o `Err` dele num pânico aqui." },
+  { en = "`h.join().ok()` is exactly `Some(value)` or `None`.", pt = "O `h.join().ok()` é exactamente `Some(valor)` ou `None`." },
 ]
-explanation = """
-`spawn` launched the closure on a new thread while `main` kept going; `join` paused
-`main` until that thread finished. Because we joined, the program never ended
-before the thread's line was printed.
-"""
+[unit.step.pt]
+title = "Divisões que podem falhar"
+intro = "Uma thread que falha não pode afundar as outras."
+instructions = '''
+O `divide_all` faz cada divisão `a / b` na sua thread e devolve as respostas por ordem, com `None` onde a thread entrou em
+pânico (uma divisão por zero). Tem **dois** erros: não compila, e quando compilar, uma divisão por zero faz a chamada inteira
+entrar em pânico. **Corrige os dois.**
 
-[[unit.step]]
-kind = "drill"
-id = "d49-move-into-thread"
-title = "Move owned data into a thread"
-points = 10
-difficulty = 18
-placeholder_policy = "on_demand"
-intro = """
-A thread may run after the spawning function's locals would normally end, so a
-closure that uses local data must *own* it. `move` transfers ownership of the
-captured values into the thread — allowed because the data is `Send`.
-"""
-prompt = """
-Build a `String` on the main thread and `move` it into a spawned thread that uses
-it.
-
-**Why:** without `move`, the closure would only borrow `name`, and the borrow could
-outlive the owner. `move` gives the thread its own copy of the ownership.
-"""
-target = """
+- `divide_all(vec![(10, 2), (1, 0), (9, 3)])` → `[Some(5), None, Some(3)]`
+'''
+[unit.step.gabarito]
+time = "O(k)"
+space = "O(k)"
+solution = '''
 use std::thread;
 
-fn main() {
-    let name = String::from("Rust");
-    let handle = thread::spawn(move || {
-        println!("hello, {name}");
-    });
-    handle.join().unwrap();
+pub fn divide_all(pairs: Vec<(i32, i32)>) -> Vec<Option<i32>> {
+    let mut handles = Vec::new();
+    for (a, b) in pairs {
+        handles.push(thread::spawn(move || a / b));
+    }
+    handles.into_iter().map(|h| h.join().ok()).collect()
 }
-"""
-line_comments = [
-    "Brings `std::thread` into scope.",
-    "",
-    "`main` opens.",
-    "Owns a `String` on the main thread.",
-    "`move` transfers ownership of `name` into the new thread.",
-    "The thread uses the value it now owns.",
-    "Closes the closure and spawn call.",
-    "Wait for the thread to finish.",
-    "Closes `main`.",
-]
-explanation = """
-`move` handed ownership of `name` to the thread, so the closure could safely use it
-no matter when the thread actually ran. Moving a `String` across threads is sound
-because `String` is `Send`.
-"""
-
-[[unit.step]]
-kind = "drill"
-id = "d50-two-threads-values"
-title = "Two threads, two results, combined"
-points = 10
-difficulty = 18
-placeholder_policy = "on_demand"
-intro = """
-A thread's closure can *return* a value; `join` hands it back. Spawn two threads
-that each compute a partial answer, then join both and combine — a tiny taste of
-the parallel-sum pattern.
-"""
-prompt = """
-Sum two halves of the work on two separate threads and add the results.
-
-**Why:** each thread owns its own data and returns its own sum; joining both and
-adding them gives a result that does not depend on which thread finished first.
-"""
-target = """
-use std::thread;
-
-fn main() {
-    let left = vec![1, 2, 3];
-    let right = vec![4, 5, 6];
-    let h1 = thread::spawn(move || left.iter().sum::<i32>());
-    let h2 = thread::spawn(move || right.iter().sum::<i32>());
-    let total = h1.join().unwrap() + h2.join().unwrap();
-    println!("{total}");
-}
-"""
-line_comments = [
-    "Brings `std::thread` into scope.",
-    "",
-    "`main` opens.",
-    "The first half of the work, owned here.",
-    "The second half of the work.",
-    "Thread 1 takes `left` (move) and returns its sum.",
-    "Thread 2 takes `right` and returns its sum.",
-    "Join both threads and add the two partial sums.",
-    "Prints the combined total: `21`.",
-    "Closes `main`.",
-]
-explanation = """
-Each thread owned a disjoint half and returned its partial sum; `join` delivered
-both numbers and we added them. The answer, `21`, is the same no matter which
-thread finished first — the hallmark of a correct parallel computation.
-"""
+'''
+justification = "One thread and one handle per pair, `k` pairs: **O(k)** time and **O(k)** space."
+justification_pt = "Uma thread e um handle por par, `k` pares: **O(k)** de tempo e **O(k)** de espaço."
 
 [[unit.step]]
 kind = "challenge"
 id = "ch17-sum-two-threads"
-title = "Sum a vector in two threads"
-points = 40
+title = "Sum in two threads"
+points = 35
 difficulty = 18
+task = "complete"
 entry = "sum_in_two_threads"
-intro = """
-Apply the unit. Implement `sum_in_two_threads`: split the data down the middle,
-sum each half on its own thread, and add the two partial sums. The result must
-equal a plain sequential sum — threading changes the *how*, never the *what*.
-"""
-instructions = """
-## Your turn
-
-Sum a vector using exactly two threads:
-
-```rust
-pub fn sum_in_two_threads(data: Vec<i64>) -> i64 { ... }
-```
-
-Split `data` into two halves, sum each half on its own spawned thread, join both,
-and return the sum of the partials. The result must equal `data.iter().sum()`.
-
-Rules:
-
-- An empty vector sums to `0`.
-- An odd length is fine — the two halves need not be equal.
-- Use only `std::thread` — no external crates.
-
-Examples:
+intro = "Two halves, two threads, one answer."
+instructions = '''
+`sum_in_two_threads` splits `data` in two halves and must sum each half on its own thread. The split is done. **Complete** it:
+start the two threads, wait for both and return the sum of their answers. It must equal `data.iter().sum()`, also for an empty
+or odd-length vector.
 
 - `sum_in_two_threads((1..=100).collect())` → `5050`
-- `sum_in_two_threads(vec![1, 2, 3, 4])` → `10`
-
-**Hint:** `Vec::split_off(mid)` gives you the second half as an owned `Vec` and
-leaves the first half behind. `move` each half into its own thread.
-
-Hidden tests decide correctness.
-"""
-starter = """
+- `sum_in_two_threads(vec![1, 2, 3, 4, 5])` → `15`
+'''
+starter = '''
 use std::thread;
 
 pub fn sum_in_two_threads(data: Vec<i64>) -> i64 {
-    todo!("split data in two, sum each half on its own thread, then add them")
+    let mut left = data;
+    let right = left.split_off(left.len() / 2);
+    todo!("one thread per half, then add what the two joins return")
 }
-"""
-tests = """
+'''
+tests = '''
 use student::sum_in_two_threads;
 
 #[test]
@@ -15401,351 +15553,537 @@ fn single_element() {
 fn empty_is_zero() {
     assert_eq!(sum_in_two_threads(Vec::new()), 0);
 }
-"""
+'''
+hints = [
+  { en = "`left` and `right` are two owned vectors: each can be moved into its own thread.", pt = "O `left` e o `right` são dois vectores com dono: cada um pode ir para a sua thread." },
+  { en = "`thread::spawn(move || left.iter().sum::<i64>())`, and the same for `right`.", pt = "`thread::spawn(move || left.iter().sum::<i64>())`, e o mesmo para o `right`." },
+  { en = "Start **both** before joining either, then add the two `join().unwrap()`.", pt = "Começa **as duas** antes de esperar por qualquer uma, depois soma os dois `join().unwrap()`." },
+]
+[unit.step.pt]
+title = "Soma em duas threads"
+intro = "Duas metades, duas threads, uma resposta."
+instructions = '''
+O `sum_in_two_threads` divide `data` em duas metades e tem de somar cada metade na sua thread. A divisão está feita.
+**Completa-o**: começa as duas threads, espera pelas duas e devolve a soma das respostas delas. Tem de ser igual a
+`data.iter().sum()`, também para um vector vazio ou de tamanho ímpar.
 
+- `sum_in_two_threads((1..=100).collect())` → `5050`
+- `sum_in_two_threads(vec![1, 2, 3, 4, 5])` → `15`
+'''
 [unit.step.gabarito]
 time = "O(n)"
 space = "O(n)"
-solution = """
+solution = '''
 use std::thread;
 
 pub fn sum_in_two_threads(data: Vec<i64>) -> i64 {
-    let mut data = data;
-    let mid = data.len() / 2;
-    let right = data.split_off(mid);
-    let left = data;
+    let mut left = data;
+    let right = left.split_off(left.len() / 2);
     let h_left = thread::spawn(move || left.iter().sum::<i64>());
     let h_right = thread::spawn(move || right.iter().sum::<i64>());
     h_left.join().unwrap() + h_right.join().unwrap()
 }
-"""
-justification = """
-Every element is summed exactly once across the two threads, so the work is
-**O(n)**; the two owned halves together hold `n` elements, so space is **O(n)**.
-`split_off` behaves for every length — an empty input leaves both halves empty and
-the sum is `0`. Correctness is independent of scheduling because the halves are
-disjoint: no element is counted twice and no two threads touch the same memory, so
-there is no data race.
-"""
+'''
+justification = "Each element is added once, by one of the two threads: **O(n)**. `split_off` moves the second half into a new vector: **O(n)**."
+justification_pt = "Cada elemento é somado uma vez, por uma das duas threads: **O(n)**. O `split_off` passa a segunda metade para um vector novo: **O(n)**."
 
 # ═════════════════════════════════════════════════════════════════════════════
 # UNIT 18 — Channels
 # ═════════════════════════════════════════════════════════════════════════════
 [[unit]]
 id = "u18-channels"
-concepts = '''
-## The idea
-
-Threads can cooperate in two ways: they can share memory and coordinate access to it, or they can **pass messages**. A **channel** is a thread-safe queue with two ends. Producers put values in at one end and a consumer takes them out at the other, in the order they were sent (FIFO).
-
-This is the **producer–consumer** pattern. It splits a job into stages that talk only through the queue, so no stage needs to know how the others work. Because each message changes hands rather than being shared, there is nothing for two threads to fight over.
-
-## How Rust does it
-
-`std::sync::mpsc` gives a *multi-producer, single-consumer* channel. `mpsc::channel()` returns a `(Sender<T>, Receiver<T>)` pair, and the element type `T` is usually inferred from the first `send`.
-
-```rust
-use std::sync::mpsc;
-use std::thread;
-
-fn main() {
-    let (tx, rx) = mpsc::channel();
-    thread::spawn(move || {
-        for word in ["red", "green", "blue"] {
-            tx.send(word.to_uppercase()).unwrap();
-        }
-    });
-    let all: Vec<String> = rx.iter().collect();
-    println!("{all:?}");
-}
-```
-
-- `send` **moves** the value into the channel. Once sent, the producer no longer owns it.
-- `recv` blocks until a message arrives. It returns `Err` once the channel is empty and every `Sender` has been dropped.
-- `rx.iter()`, or `for msg in rx`, keeps receiving until that same point. That is why the loop above ends by itself when the producer thread finishes and drops `tx`.
-- `try_recv` checks for a message without blocking.
-
-For several producers, clone the sender: each `tx.clone()` is another handle feeding the same receiver.
-
-## What is special or tricky
-
-Ownership is what makes channels safe in Rust. After `tx.send(s)`, using `s` again is a compile error, `error[E0382]: borrow of moved value`. You simply cannot keep a reference to data another thread now owns. The value type must be `Send`, so an `Rc` cannot go down a channel either.
-
-The classic runtime bug is a **hang**. The receiving loop only ends when *all* senders are gone. If `main` creates `tx`, moves only clones into worker threads, and keeps the original, then `for msg in rx` waits forever, because `main` still holds a live sender. Fix it by moving the original into a thread too, or by calling `drop(tx)` before the loop.
-
-Other points to remember:
-
-- `send` returns `Err` if the receiver has already been dropped. `unwrap` turns that into a panic, which is fine in small programs.
-- `mpsc::channel()` is unbounded: `send` never blocks, so a fast producer can pile up memory. `mpsc::sync_channel(n)` gives a bounded queue that makes the producer wait once it is full.
-- With several producers, the order *between* producers is not fixed. Only messages from the same sender keep their relative order.
-
-## What you will practise
-
-The drills send a single value, iterate a receiver until it closes, and merge two producers into one consumer. In the challenge you build a full producer–consumer pipeline. Pay attention to who owns the `Sender`, so that the consumer's loop really does end.
-'''
 title = "Channels"
+intro = '''
+Threads that hand values to each other instead of sharing them: a channel with one or many senders and one receiver.
+'''
 difficulty = 18
 level = "advanced"
-intro = """
-Sharing memory between threads is dangerous; passing *messages* is safe. A channel
-is a one-way pipe: threads send values down it and another thread receives them.
-This unit covers `std::sync::mpsc` — create a channel, `send`, `recv`, iterate the
-receiver until it closes, and clone the sender for several producers.
-"""
+
+[unit.pt]
+title = "Canais"
+intro = '''
+Threads que passam valores umas às outras em vez de os partilharem: um canal com um ou vários emissores e um receptor.
+'''
 
 [[unit.step]]
 kind = "concept"
 id = "c18-channels"
-title = "Communicate by passing messages"
+title = "Send the value, not a reference to it"
 points = 5
 difficulty = 18
-intro = """
-There are two ways for threads to cooperate: share memory and guard it, or send
-each other messages and share nothing. Message passing sidesteps a whole class of
-bugs, and Rust's standard library gives you a channel to do it.
-"""
-body = """
-## Channels: `std::sync::mpsc`
+intro = '''
+`mpsc::channel()` gives a sender (`Sender<T>`) and a receiver (`Receiver<T>`). `send` moves a value into the channel, `recv` takes the next one out, and the receiver's loop ends when every sender is gone.
+'''
+[unit.step.pt]
+title = "Envia o valor, não uma referência para ele"
+intro = '''
+O `mpsc::channel()` dá um emissor (`Sender<T>`) e um receptor (`Receiver<T>`). O `send` move um valor para dentro do canal, o `recv` tira o seguinte, e o ciclo do receptor acaba quando todos os emissores desapareceram.
+'''
 
-A popular slogan captures the idea: *do not communicate by sharing memory; share
-memory by communicating.* A **channel** is a queue with two ends:
+[[unit.step.lesson]]
+kind = "text"
+id = "idea"
+md.en = '''
+## A pipe between threads
 
-```rust
-use std::sync::mpsc;
+Instead of several threads touching one value, one thread can **send** values to another. `std::sync::mpsc` (*multiple
+producer, single consumer*) gives a channel in two halves:
 
-let (tx, rx) = mpsc::channel();
-tx.send(42).unwrap();        // producer end
-let got = rx.recv().unwrap(); // consumer end, blocks until a value arrives
-```
+- `tx: Sender<T>`: `tx.send(value)` moves the value into the channel;
+- `rx: Receiver<T>`: `rx.recv()` waits for the next value; `for v in rx` (or `rx.iter()`) takes them one by one.
 
-- **`mpsc::channel()`** returns a pair: a **transmitter** `tx` and a **receiver**
-  `rx`. The name `mpsc` means *multi-producer, single-consumer*.
-- **`tx.send(value)`** pushes a value into the channel. It returns a `Result`
-  because sending fails if the receiver is gone.
-- **`rx.recv()`** blocks until a value is available and returns it.
-- You can loop over the receiver directly — `for value in rx { ... }` — and the
-  loop ends automatically when **every** sender has been dropped and the channel
-  is empty.
-- `tx` is `Clone`: clone it so several producer threads can send into the same
-  channel. The receiver only stops iterating once *all* clones are gone.
+A value that was sent belongs to the receiver now: ownership travels with it, so no two threads can touch it at once.
+'''
+md.pt = '''
+## Um cano entre threads
 
-Because a value is *moved* into the channel on `send` and *moved* out on `recv`,
-only one thread ever owns it at a time. There is no shared mutable state, so there
-is nothing to race.
-"""
+Em vez de várias threads mexerem num só valor, uma thread pode **enviar** valores a outra. O `std::sync::mpsc` (*multiple
+producer, single consumer*: vários produtores, um consumidor) dá um canal em duas metades:
 
-[[unit.step]]
-kind = "drill"
-id = "d51-channel-basic"
-title = "Send one value, receive it"
-points = 10
-difficulty = 18
-placeholder_policy = "on_demand"
-intro = """
-The smallest channel program: a thread sends one value, the main thread receives
-it. `recv` blocks until the value arrives, so the order is never in doubt.
-"""
-prompt = """
-Create a channel, send a value from a spawned thread, and receive it in `main`.
+- `tx: Sender<T>`: o `tx.send(valor)` move o valor para dentro do canal;
+- `rx: Receiver<T>`: o `rx.recv()` espera pelo valor seguinte; o `for v in rx` (ou o `rx.iter()`) tira-os um a um.
 
-**Why:** `send` moves the value into the channel; `recv` moves it out. Ownership
-passes cleanly from one thread to the other — no sharing, no race.
-"""
-target = """
+Um valor que foi enviado passa a ser do receptor: a posse viaja com ele, por isso nunca há duas threads a mexer nele ao mesmo
+tempo.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "one-producer"
+code = '''
 use std::sync::mpsc;
 use std::thread;
 
 fn main() {
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
-        tx.send(42).unwrap();
-    });
-    let received = rx.recv().unwrap();
-    println!("{received}");
-}
-"""
-line_comments = [
-    "Brings the multi-producer, single-consumer channel into scope.",
-    "Brings `std::thread` into scope.",
-    "",
-    "`main` opens.",
-    "Creates a channel: `tx` sends, `rx` receives.",
-    "Spawn a thread; `move` gives it the sender `tx`.",
-    "The thread sends one value down the channel.",
-    "Closes the thread closure.",
-    "`recv` blocks until a value arrives, then returns it.",
-    "Prints the received value: `42`.",
-    "Closes `main`.",
-]
-explanation = """
-The value `42` was *moved* into the channel by `send` and *moved* out by `recv`, so
-exactly one thread owned it at any moment. `recv` blocked until the value was
-there, making the result deterministic.
-"""
-
-[[unit.step]]
-kind = "drill"
-id = "d52-channel-iterate"
-title = "Iterate the receiver until it closes"
-points = 10
-difficulty = 19
-placeholder_policy = "on_demand"
-intro = """
-A producer can send many values; the consumer loops over the receiver to take them
-one by one. The loop ends on its own when the sender is dropped and the channel
-drains — no sentinel value needed.
-"""
-prompt = """
-Send three numbers from a thread and iterate the receiver to print each.
-
-**Why:** `for value in rx` yields every sent value in order and stops cleanly once
-the sender is gone. That is the idiomatic consumer loop.
-"""
-target = """
-use std::sync::mpsc;
-use std::thread;
-
-fn main() {
-    let (tx, rx) = mpsc::channel();
-    thread::spawn(move || {
-        for i in 1..=3 {
-            tx.send(i).unwrap();
+        for item in ["pao", "leite", "cafe"] {
+            tx.send(String::from(item)).unwrap();
         }
     });
-    for value in rx {
-        println!("got {value}");
+    for item in rx {
+        println!("received {item}");
     }
+    println!("the sender is gone");
 }
-"""
-line_comments = [
-    "Brings the channel into scope.",
-    "Brings `std::thread` into scope.",
-    "",
-    "`main` opens.",
-    "Create the channel.",
-    "Spawn a producer thread; it owns `tx`.",
-    "Send the numbers 1, 2, 3...",
-    "...one at a time down the channel.",
-    "Closes the inner loop.",
-    "Closes the thread; dropping `tx` will close the channel.",
-    "Iterating `rx` yields each value until the channel closes.",
-    "Print each value received.",
-    "Closes the consumer loop.",
-    "Closes `main`.",
-]
-explanation = """
-The producer sent `1, 2, 3` and then ended, which dropped `tx` and closed the
-channel; the `for value in rx` loop yielded each value in order and stopped by
-itself. No sentinel or counter was needed to know when to stop.
-"""
+'''
+output = '''
+received pao
+received leite
+received cafe
+the sender is gone
+'''
+note.en = '''
+One sender, so the values arrive in the order they were sent. The `for` waits for each one. When the thread ends, `tx` is
+dropped, and with no sender left the `for` ends too: that is how the receiver knows there is nothing more to come.
+'''
+note.pt = '''
+Um emissor, por isso os valores chegam pela ordem em que foram enviados. O `for` espera por cada um. Quando a thread acaba, o
+`tx` é largado, e sem nenhum emissor o `for` acaba também: é assim que o receptor sabe que não vem mais nada.
+'''
 
-[[unit.step]]
-kind = "drill"
-id = "d53-multiple-producers"
-title = "Many producers, one consumer"
-points = 10
-difficulty = 19
-placeholder_policy = "on_demand"
-intro = """
-The `mp` in `mpsc` is multi-producer: clone the sender and each clone can feed the
-same channel from its own thread. The receiver keeps going until *every* sender is
-dropped, so summing what arrives is deterministic even if the order is not.
-"""
-prompt = """
-Clone the sender so two threads each send a value, then sum everything received.
-
-**Why:** cloning `tx` lets several threads produce into one channel. The total of
-the received values does not depend on which producer sent first.
-"""
-target = """
+[[unit.step.lesson]]
+kind = "fail"
+id = "sent"
+code = '''
 use std::sync::mpsc;
 use std::thread;
 
 fn main() {
     let (tx, rx) = mpsc::channel();
-    let tx2 = tx.clone();
-    thread::spawn(move || tx.send(10).unwrap());
-    thread::spawn(move || tx2.send(20).unwrap());
-    let mut total = 0;
-    for value in rx {
-        total += value;
+    thread::spawn(move || {
+        let order = String::from("3 x pao");
+        tx.send(order).unwrap();
+        println!("sent {order}");
+    });
+    println!("{}", rx.recv().unwrap());
+}
+'''
+error = "E0382"
+fixed = '''
+use std::sync::mpsc;
+use std::thread;
+
+fn main() {
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let order = String::from("3 x pao");
+        println!("sending {order}");
+        tx.send(order).unwrap();
+    });
+    println!("{}", rx.recv().unwrap());
+}
+'''
+note.en = '''
+*borrow of moved value: `order`*. `send` takes the value, exactly like passing it to a function: after it, the sending thread
+has nothing left to print. Use the value before you send it (or send a copy).
+'''
+note.pt = '''
+*borrow of moved value: `order`*. O `send` fica com o valor, tal como passá-lo a uma função: depois dele, a thread que envia já
+não tem nada para escrever. Usa o valor antes de o enviar (ou envia uma cópia).
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "many"
+md.en = '''
+## Many producers
+
+The *multiple producer* part: `tx.clone()` gives another sender into the **same** channel. Give each thread its own clone. The
+values of different senders arrive in whatever order the threads ran, so sort them (or tag them) when the order matters.
+'''
+md.pt = '''
+## Vários produtores
+
+A parte *multiple producer*: o `tx.clone()` dá outro emissor para o **mesmo** canal. Dá a cada thread o seu clone. Os valores
+de emissores diferentes chegam pela ordem em que as threads correram, por isso ordena-os (ou marca-os) quando a ordem importa.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "moved-tx"
+code = '''
+use std::sync::mpsc;
+use std::thread;
+
+fn main() {
+    let (tx, rx) = mpsc::channel();
+    for shop in ["Viana", "Cazenga", "Kilamba"] {
+        thread::spawn(move || {
+            tx.send(shop.len()).unwrap();
+        });
     }
+    let total: usize = rx.iter().sum();
     println!("{total}");
 }
-"""
-line_comments = [
-    "Brings the channel into scope.",
-    "Brings `std::thread` into scope.",
-    "",
-    "`main` opens.",
-    "Create the channel (multi-producer, single-consumer).",
-    "Clone the sender so a second thread can also send.",
-    "Producer 1 owns `tx` and sends `10`.",
-    "Producer 2 owns the clone `tx2` and sends `20`.",
-    "A running total on the consumer side.",
-    "Iterate until both senders are dropped and the channel closes.",
-    "Add each received value.",
-    "Closes the consumer loop.",
-    "Prints the total: `30`.",
-    "Closes `main`.",
+'''
+error = "E0382"
+fixed = '''
+use std::sync::mpsc;
+use std::thread;
+
+fn main() {
+    let (tx, rx) = mpsc::channel();
+    for shop in ["Viana", "Cazenga", "Kilamba"] {
+        let tx = tx.clone();
+        thread::spawn(move || {
+            tx.send(shop.len()).unwrap();
+        });
+    }
+    drop(tx);
+    let total: usize = rx.iter().sum();
+    println!("{total}");
+}
+'''
+note.en = '''
+*use of moved value: `tx`*, *value moved into closure here, in previous iteration of loop*. The first thread took the only
+sender. `let tx = tx.clone();` inside the loop gives each thread its own. And see the `drop(tx)`: without it `main` still holds
+the original sender, so the channel never runs out of senders and `rx.iter()` would wait forever.
+'''
+note.pt = '''
+*use of moved value: `tx`*, *value moved into closure here, in previous iteration of loop*. A primeira thread levou o único
+emissor. O `let tx = tx.clone();` dentro do ciclo dá a cada thread o seu. E repara no `drop(tx)`: sem ele o `main` continua com o
+emissor original, por isso o canal nunca fica sem emissores e o `rx.iter()` esperaria para sempre.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "forever"
+tone = "warning"
+md.en = '''
+A receiver loop ends only when **every** sender has been dropped, including the one you created and then only cloned. A program
+that hangs at `for v in rx` almost always has a sender still alive somewhere: `drop` it once the producers have their clones.
+'''
+md.pt = '''
+Um ciclo do receptor só acaba quando **todos** os emissores foram largados, incluindo o que criaste e depois só clonaste. Um
+programa que fica parado no `for v in rx` quase sempre tem um emissor ainda vivo algures: faz `drop` dele assim que os produtores
+têm os seus clones.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "tagged"
+code = '''
+use std::sync::mpsc;
+use std::thread;
+
+fn main() {
+    let (tx, rx) = mpsc::channel();
+    let shops = [("Viana", vec![120, 80]), ("Cazenga", vec![300]), ("Kilamba", vec![50, 50, 50])];
+    for (name, sales) in shops {
+        let tx = tx.clone();
+        thread::spawn(move || {
+            let total: u32 = sales.iter().sum();
+            tx.send((name, total)).unwrap();
+        });
+    }
+    drop(tx);
+    let mut report: Vec<(&str, u32)> = rx.iter().collect();
+    report.sort();
+    for (name, total) in report {
+        println!("{name}: {total}");
+    }
+}
+'''
+output = '''
+Cazenga: 300
+Kilamba: 150
+Viana: 200
+'''
+note.en = '''
+Each value carries the name of the shop that sent it, so the arrival order no longer matters: `main` sorts the report and prints
+it the same way on every run.
+'''
+note.pt = '''
+Cada valor leva o nome da loja que o enviou, por isso a ordem de chegada já não importa: o `main` ordena o relatório e escreve-o
+da mesma maneira em todas as execuções.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "ends"
+question.en = "When does `for v in rx { … }` end?"
+question.pt = "Quando é que o `for v in rx { … }` acaba?"
+options = [
+  { en = "When the channel is empty for a moment", pt = "Quando o canal fica vazio por um momento" },
+  { en = "When every `Sender` of the channel has been dropped and the values already sent are taken", pt = "Quando todos os `Sender` do canal foram largados e os valores já enviados foram tirados" },
+  { en = "After the first value", pt = "Depois do primeiro valor" },
 ]
-explanation = """
-Both the original `tx` and its clone `tx2` fed the same channel from different
-threads; the receiver only stopped once both were dropped. Summing the arrivals
-gave `30` regardless of which producer sent first — order did not affect the total.
-"""
+answer = 1
+why.en = "An empty channel only makes the loop wait: a sender might still send. With no sender left, nothing more can arrive."
+why.pt = "Um canal vazio só faz o ciclo esperar: um emissor ainda pode enviar. Sem nenhum emissor, já não pode chegar mais nada."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "A channel", pt = "Um canal" },
+    { en = "`let (tx, rx) = mpsc::channel();`", pt = "`let (tx, rx) = mpsc::channel();`" },
+  ],
+  [
+    { en = "Send a value (it moves)", pt = "Enviar um valor (ele é movido)" },
+    { en = "`tx.send(v).unwrap()`", pt = "`tx.send(v).unwrap()`" },
+  ],
+  [
+    { en = "Wait for one value", pt = "Esperar por um valor" },
+    { en = "`rx.recv()` → `Ok(v)`, or `Err` with no sender left", pt = "`rx.recv()` → `Ok(v)`, ou `Err` sem emissores" },
+  ],
+  [
+    { en = "Take them all until the senders are gone", pt = "Tirá-los todos até os emissores desaparecerem" },
+    { en = "`for v in rx` / `rx.iter()`", pt = "`for v in rx` / `rx.iter()`" },
+  ],
+  [
+    { en = "Several producers", pt = "Vários produtores" },
+    { en = "`let tx = tx.clone();` per thread, then `drop(tx)`", pt = "`let tx = tx.clone();` por thread, depois `drop(tx)`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "ch18-producer"
+title = "A producer thread"
+points = 25
+difficulty = 18
+task = "write"
+entry = "produce"
+intro = "Hand back the receiving end; the thread does the sending."
+instructions = '''
+Write `produce`: start a thread that sends each item of `items`, in order, into a channel, and return the channel's
+**receiver** straight away. The caller reads the items from it; the loop ends after the last one.
+
+- `produce(vec!["pao".into(), "leite".into()]).iter().collect::<Vec<_>>()` → `["pao", "leite"]`
+'''
+starter = '''
+use std::sync::mpsc::{self, Receiver};
+use std::thread;
+
+pub fn produce(items: Vec<String>) -> Receiver<String> {
+    todo!("a channel, a thread that sends every item, and the receiver back")
+}
+'''
+tests = '''
+use student::produce;
+
+#[test]
+fn in_order() {
+    let got: Vec<String> = produce(vec!["pao".into(), "leite".into(), "cafe".into()]).iter().collect();
+    assert_eq!(got, ["pao", "leite", "cafe"]);
+}
+
+#[test]
+fn nothing_to_send() {
+    assert_eq!(produce(Vec::new()).iter().count(), 0);
+}
+
+#[test]
+fn one_by_one() {
+    let rx = produce(vec!["a".into(), "b".into()]);
+    assert_eq!(rx.recv().unwrap(), "a");
+    assert_eq!(rx.recv().unwrap(), "b");
+    assert!(rx.recv().is_err());
+}
+'''
+hints = [
+  { en = "`let (tx, rx) = mpsc::channel();` and return `rx` at the end.", pt = "`let (tx, rx) = mpsc::channel();` e devolve o `rx` no fim." },
+  { en = "The thread takes `tx` and `items` with `move` and sends each item.", pt = "A thread leva o `tx` e o `items` com `move` e envia cada item." },
+  { en = "When the thread ends, `tx` is dropped: that is what ends the caller's loop.", pt = "Quando a thread acaba, o `tx` é largado: é isso que acaba o ciclo de quem chama." },
+]
+[unit.step.pt]
+title = "Uma thread produtora"
+intro = "Devolve a ponta que recebe; a thread faz o envio."
+instructions = '''
+Escreve `produce`: começa uma thread que envia cada item de `items`, por ordem, para um canal, e devolve logo o **receptor** do
+canal. Quem chama lê os itens dele; o ciclo acaba depois do último.
+
+- `produce(vec!["pao".into(), "leite".into()]).iter().collect::<Vec<_>>()` → `["pao", "leite"]`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+use std::sync::mpsc::{self, Receiver};
+use std::thread;
+
+pub fn produce(items: Vec<String>) -> Receiver<String> {
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        for item in items {
+            tx.send(item).unwrap();
+        }
+    });
+    rx
+}
+'''
+justification = "Each of the `n` items is sent once: **O(n)**. Items not read yet wait in the channel: up to **O(n)**."
+justification_pt = "Cada um dos `n` itens é enviado uma vez: **O(n)**. Os itens ainda não lidos esperam no canal: até **O(n)**."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch18-gather"
+title = "Gather from every shop"
+points = 30
+difficulty = 18
+task = "fix"
+entry = "gather"
+intro = "Several producers, one channel."
+instructions = '''
+`gather` starts one thread per shop; each sends every sale of its shop into one channel, and `gather` returns all the sales,
+sorted. It does not compile. **Fix it**, and make sure it returns (it must not wait forever).
+
+- `gather(vec![vec![300, 80], vec![], vec![120]])` → `[80, 120, 300]`
+'''
+starter = '''
+use std::sync::mpsc;
+use std::thread;
+
+pub fn gather(shops: Vec<Vec<u32>>) -> Vec<u32> {
+    let (tx, rx) = mpsc::channel();
+    for sales in shops {
+        thread::spawn(move || {
+            for sale in sales {
+                tx.send(sale).unwrap();
+            }
+        });
+    }
+    let mut all: Vec<u32> = rx.iter().collect();
+    all.sort();
+    all
+}
+'''
+tests = '''
+use student::gather;
+
+#[test]
+fn three_shops() {
+    assert_eq!(gather(vec![vec![300, 80], vec![], vec![120]]), [80, 120, 300]);
+}
+
+#[test]
+fn no_shops() {
+    assert!(gather(Vec::new()).is_empty());
+}
+
+#[test]
+fn many_sales() {
+    let shops: Vec<Vec<u32>> = (0..8).map(|s| (0..100).map(|i| s * 100 + i).collect()).collect();
+    let all = gather(shops);
+    assert_eq!(all, (0..800).collect::<Vec<u32>>());
+}
+'''
+hints = [
+  { en = "The error: the first thread took the only `tx`. Each thread needs its own: `let tx = tx.clone();` inside the loop.", pt = "O erro: a primeira thread levou o único `tx`. Cada thread precisa do seu: `let tx = tx.clone();` dentro do ciclo." },
+  { en = "Now it compiles but never returns: `gather` still holds the original `tx`, so `rx.iter()` keeps waiting.", pt = "Agora compila mas nunca termina: o `gather` continua com o `tx` original, por isso o `rx.iter()` continua à espera." },
+  { en = "`drop(tx);` after the loop.", pt = "`drop(tx);` depois do ciclo." },
+]
+[unit.step.pt]
+title = "Juntar de todas as lojas"
+intro = "Vários produtores, um canal."
+instructions = '''
+O `gather` começa uma thread por loja; cada uma envia todas as vendas da sua loja para um só canal, e o `gather` devolve todas as
+vendas, ordenadas. Não compila. **Corrige-o**, e garante que ele termina (não pode esperar para sempre).
+
+- `gather(vec![vec![300, 80], vec![], vec![120]])` → `[80, 120, 300]`
+'''
+[unit.step.gabarito]
+time = "O(n log n)"
+space = "O(n)"
+solution = '''
+use std::sync::mpsc;
+use std::thread;
+
+pub fn gather(shops: Vec<Vec<u32>>) -> Vec<u32> {
+    let (tx, rx) = mpsc::channel();
+    for sales in shops {
+        let tx = tx.clone();
+        thread::spawn(move || {
+            for sale in sales {
+                tx.send(sale).unwrap();
+            }
+        });
+    }
+    drop(tx);
+    let mut all: Vec<u32> = rx.iter().collect();
+    all.sort();
+    all
+}
+'''
+justification = "Sending the `n` sales is **O(n)**; sorting them is **O(n log n)**. They are all kept: **O(n)**."
+justification_pt = "Enviar as `n` vendas é **O(n)**; ordená-las é **O(n log n)**. Ficam todas guardadas: **O(n)**."
 
 [[unit.step]]
 kind = "challenge"
 id = "ch18-sum-via-channel"
-title = "Producer/consumer sum"
-points = 40
+title = "Sum through a channel"
+points = 35
 difficulty = 19
+task = "complete"
 entry = "sum_via_channel"
-intro = """
-Apply the unit. Implement `sum_via_channel`: a producer thread sends every element
-of the vector down a channel, and the consumer sums what it receives. The total
-must equal a sequential sum — message passing moves the data safely, one owner at a
-time.
-"""
-instructions = """
-## Your turn
-
-Sum a vector by passing its elements through a channel:
-
-```rust
-pub fn sum_via_channel(data: Vec<i64>) -> i64 { ... }
-```
-
-Spawn a producer thread that sends each element of `data` down an `mpsc` channel.
-On the consumer side, receive the values and add them up. The result must equal
-`data.iter().sum()`.
-
-Rules:
-
-- An empty vector sums to `0`.
-- Use only `std::sync::mpsc` and `std::thread` — no external crates.
-
-Examples:
+intro = "A producer sends, the caller adds."
+instructions = '''
+`sum_via_channel` sums `data` by passing its elements through a channel. The channel and the consumer are written. **Complete**
+the producer thread so that it sends every element. The answer must equal `data.iter().sum()`.
 
 - `sum_via_channel((1..=100).collect())` → `5050`
-- `sum_via_channel(vec![1, 2, 3, 4])` → `10`
-
-**Hint:** move `data` into the producer thread and `send` each element. On the main
-thread, sum the receiver with `rx.iter().sum()` — the iterator ends when the
-producer drops its sender.
-
-Hidden tests decide correctness.
-"""
-starter = """
+- `sum_via_channel(vec![-5, 5])` → `0`
+'''
+starter = '''
 use std::sync::mpsc;
 use std::thread;
 
 pub fn sum_via_channel(data: Vec<i64>) -> i64 {
-    todo!("spawn a producer that sends each item; sum what the receiver yields")
+    let (tx, rx) = mpsc::channel::<i64>();
+    thread::spawn(move || {
+        todo!("send every element of data through tx")
+    });
+    rx.iter().sum()
 }
-"""
-tests = """
+'''
+tests = '''
 use student::sum_via_channel;
 
 #[test]
@@ -15773,17 +16111,31 @@ fn negatives_cancel() {
 fn empty_is_zero() {
     assert_eq!(sum_via_channel(Vec::new()), 0);
 }
-"""
+'''
+hints = [
+  { en = "Inside the closure: `for x in data { … }`. The `move` already takes `data` and `tx`.", pt = "Dentro da closure: `for x in data { … }`. O `move` já leva o `data` e o `tx`." },
+  { en = "`tx.send(x).unwrap();` for each one.", pt = "`tx.send(x).unwrap();` para cada um." },
+  { en = "Nothing to drop: when the thread ends, `tx` goes with it and `rx.iter()` ends.", pt = "Nada para largar: quando a thread acaba, o `tx` vai com ela e o `rx.iter()` acaba." },
+]
+[unit.step.pt]
+title = "Soma por um canal"
+intro = "Um produtor envia, quem chama soma."
+instructions = '''
+O `sum_via_channel` soma `data` passando os elementos por um canal. O canal e o consumidor estão escritos. **Completa** a thread
+produtora para ela enviar todos os elementos. A resposta tem de ser igual a `data.iter().sum()`.
 
+- `sum_via_channel((1..=100).collect())` → `5050`
+- `sum_via_channel(vec![-5, 5])` → `0`
+'''
 [unit.step.gabarito]
 time = "O(n)"
 space = "O(n)"
-solution = """
+solution = '''
 use std::sync::mpsc;
 use std::thread;
 
 pub fn sum_via_channel(data: Vec<i64>) -> i64 {
-    let (tx, rx) = mpsc::channel();
+    let (tx, rx) = mpsc::channel::<i64>();
     thread::spawn(move || {
         for x in data {
             tx.send(x).unwrap();
@@ -15791,353 +16143,530 @@ pub fn sum_via_channel(data: Vec<i64>) -> i64 {
     });
     rx.iter().sum()
 }
-"""
-justification = """
-Each element is sent once and received once, so the work is **O(n)**; the channel
-buffers values in flight, bounded by `n`, so space is **O(n)**. The result is
-deterministic because a channel moves one value at a time — there is no shared
-mutable state to race — and `rx.iter()` ends exactly when the producer drops `tx`,
-so every element is accounted for, including zero elements for an empty input.
-"""
+'''
+justification = "Each element is sent and added once: **O(n)**. If the producer is faster than the consumer, up to `n` values wait in the channel: **O(n)**."
+justification_pt = "Cada elemento é enviado e somado uma vez: **O(n)**. Se o produtor for mais rápido do que o consumidor, até `n` valores esperam no canal: **O(n)**."
 
 # ═════════════════════════════════════════════════════════════════════════════
 # UNIT 19 — Shared state
 # ═════════════════════════════════════════════════════════════════════════════
 [[unit]]
 id = "u19-shared-state"
-concepts = '''
-## The idea
-
-Sometimes several threads really do need the same piece of data: a counter, a log, a cache. Two problems have to be solved together. One is **ownership**: who keeps the value alive while several threads use it? The other is **synchronisation**: how do we stop two threads from writing it at the same moment?
-
-The classic answer to the second is a **mutex** (mutual exclusion lock). The code that touches the shared data is the **critical section**. A thread must acquire the lock before entering it, and only one thread can hold the lock at a time, so updates happen one after another instead of colliding. The price is **contention**: threads queue for the lock, so a lock held for a long time throws away parallelism.
-
-## How Rust does it
-
-Rust has one type for each problem:
-
-- `Arc<T>` (atomically reference-counted) gives shared ownership across threads. `Arc::clone` makes a new handle and bumps a counter, and the value is freed when the last handle drops. On its own it gives only shared, read-only access.
-- `Mutex<T>` **contains** the data it protects. The only way to reach the value is `lock()`, which returns a `MutexGuard`. The guard derefs to the value, and dropping it releases the lock.
-
-```rust
-use std::sync::{Arc, Mutex};
-use std::thread;
-
-fn main() {
-    let log = Arc::new(Mutex::new(Vec::new()));
-    let handles: Vec<_> = ["load", "save"].into_iter().map(|job| {
-        let log = Arc::clone(&log);
-        thread::spawn(move || {
-            log.lock().unwrap().push(format!("{job} done"));
-        })
-    }).collect();
-    for h in handles { h.join().unwrap(); }
-    println!("{} entries", log.lock().unwrap().len());
-}
-```
-
-Because the data lives *inside* the mutex, you cannot forget to lock it. That is a design choice: in many languages the lock and the data are separate, and nothing checks that you use them together.
-
-## What is special or tricky
-
-The compiler enforces most of this. Using `Rc` instead of `Arc` is rejected with an `E0277` error saying the type cannot be sent between threads safely. Mutating through a bare `Arc`, with no `Mutex` inside, is rejected too, because an `Arc` only hands out shared references. The marker traits behind it are `Send`, which means safe to move to another thread, and `Sync`, which means safe to share by reference. Wrapping a `Send` type in a `Mutex` makes it `Sync`.
-
-What the compiler cannot catch:
-
-- **Deadlock.** Locking the same `Mutex` twice in one thread, while the first guard is still alive, never returns (or panics). Two threads that each hold one lock and wait for the other also freeze.
-- **Guard lifetime.** The lock is held until the guard drops. A guard stored in a `let` lives until the end of its block, so wrap short updates in their own `{ }` scope. A temporary guard, as in `*m.lock().unwrap() += 1;`, drops at the end of that statement.
-- **Poisoning.** If a thread panics while holding the lock, the mutex becomes poisoned and later `lock()` calls return `Err`. That is the reason for the `unwrap`.
-- Join every thread **before** reading the final value, or you will see a partial result.
-
-## What you will practise
-
-The drills lock a `Mutex` inside a scope, share a counter with `Arc<Mutex<_>>`, and fill a shared vector from several threads. The challenge scales the counter pattern up. Decide where each `Arc::clone` happens and how long each lock is held.
-'''
 title = "Shared state"
+intro = '''
+When several threads must change the same value: a lock that lets one in at a time, and atomics for a single number.
+'''
 difficulty = 19
 level = "advanced"
-intro = """
-Sometimes threads really must share one piece of mutable state. The safe tool is
-`Arc<Mutex<T>>`: an `Arc` shares ownership across threads and a `Mutex` guarantees
-only one thread touches the value at a time. This unit builds a counter incremented
-by many threads and a vector filled in parallel — always with a correct total.
-"""
+
+[unit.pt]
+title = "Estado partilhado"
+intro = '''
+Quando várias threads têm de mudar o mesmo valor: um cadeado que deixa entrar uma de cada vez, e os atómicos para um só número.
+'''
 
 [[unit.step]]
 kind = "concept"
 id = "c19-shared-state"
-title = "One value, many threads, no races"
+title = "One at a time"
 points = 5
 difficulty = 19
-intro = """
-When several threads must read and write the *same* value, you need two things at
-once: shared ownership so every thread may hold the value, and mutual exclusion so
-only one writes at a time. `Arc` and `Mutex` provide exactly those two guarantees.
-"""
-body = """
-## `Arc<Mutex<T>>`: shared, synchronised state
+intro = '''
+`Mutex<T>` guards a value: `lock()` waits until no other thread holds it and gives a guard that acts like `&mut T`; the lock opens again when the guard is dropped. Shared between threads it lives in an `Arc<Mutex<T>>`.
+'''
+[unit.step.pt]
+title = "Uma de cada vez"
+intro = '''
+O `Mutex<T>` guarda um valor: o `lock()` espera até nenhuma outra thread o ter e dá um guarda que funciona como um `&mut T`; o cadeado abre outra vez quando o guarda é largado. Partilhado entre threads, vive num `Arc<Mutex<T>>`.
+'''
 
-Two separate problems, two tools, combined:
+[[unit.step.lesson]]
+kind = "text"
+id = "idea"
+md.en = '''
+## Changing what is shared
 
-- **`Arc<T>`** — *atomically reference-counted* — lets many threads **share
-  ownership** of one value. Clone it (cheaply) and each thread holds a handle; the
-  value is freed when the last handle is dropped. `Arc` alone only grants shared
-  *read* access.
-- **`Mutex<T>`** — *mutual exclusion* — guards a value so only one thread can
-  access it at a time. Calling **`lock()`** blocks until the lock is free and
-  returns a **guard**; while you hold the guard you have exclusive access, and the
-  lock releases automatically when the guard is dropped.
+The `Arc` of unit 16 shares a value, but read-only. To **change** a shared value, the threads must take turns, and a **mutex**
+(*mutual exclusion*) is the turn-taking:
 
-Put them together — `Arc<Mutex<T>>` — to share one mutable value safely:
+- `Mutex::new(value)` puts the value inside;
+- `m.lock()` waits until no one else holds the lock and returns a **guard** (`MutexGuard<T>`), which you use like `&mut T`;
+- when the guard is **dropped** (end of its block, or of the statement), the lock opens for the next thread.
 
-```rust
-use std::sync::{Arc, Mutex};
+There is no `unlock()` to forget: the borrow rules decide when the guard ends.
+'''
+md.pt = '''
+## Mudar o que é partilhado
 
-let counter = Arc::new(Mutex::new(0));
-let c = Arc::clone(&counter);        // a handle for another thread
-let mut n = c.lock().unwrap();       // exclusive access
-*n += 1;                             // safe mutation
-```
+O `Arc` da unidade 16 partilha um valor, mas só para leitura. Para **mudar** um valor partilhado, as threads têm de esperar a sua
+vez, e um **mutex** (*mutual exclusion*, exclusão mútua) é essa vez:
 
-- `lock()` returns a `Result` (it fails only if another thread panicked while
-  holding the lock), so you `unwrap`.
-- Keep the critical section — the time you hold the guard — as short as possible;
-  the lock serialises threads, so long holds throw away parallelism.
+- o `Mutex::new(valor)` põe o valor lá dentro;
+- o `m.lock()` espera até mais ninguém ter o cadeado e devolve um **guarda** (`MutexGuard<T>`), que usas como um `&mut T`;
+- quando o guarda é **largado** (fim do bloco, ou da instrução), o cadeado abre para a thread seguinte.
 
-With the mutex in place, the final count is exact no matter how the threads
-interleave: every increment happens under the lock, so none is ever lost.
-"""
+Não há nenhum `unlock()` para esquecer: são as regras dos empréstimos que decidem quando o guarda acaba.
+'''
 
-[[unit.step]]
-kind = "drill"
-id = "d54-mutex-basic"
-title = "Lock a Mutex to change a value"
-points = 10
-difficulty = 19
-placeholder_policy = "on_demand"
-intro = """
-Before adding threads, see the `Mutex` alone: `lock()` hands you a guard with
-exclusive access, and dropping the guard releases the lock. An inner scope makes
-the release point obvious.
-"""
-prompt = """
-Guard an integer with a `Mutex`, increment it under the lock, then read it back.
-
-**Why:** `lock()` returns a guard that gives exclusive access; the lock is held
-only while the guard lives. Scoping the guard controls exactly when it releases.
-"""
-target = """
+[[unit.step.lesson]]
+kind = "run"
+id = "lock"
+code = '''
 use std::sync::Mutex;
 
 fn main() {
-    let counter = Mutex::new(0);
+    let stock = Mutex::new(vec![10, 4]);
     {
-        let mut guard = counter.lock().unwrap();
-        *guard += 1;
+        let mut items = stock.lock().unwrap();
+        items.push(7);
+        items[0] -= 3;
     }
-    println!("{}", *counter.lock().unwrap());
+    println!("{:?}", stock.lock().unwrap());
 }
-"""
-line_comments = [
-    "Brings `Mutex` into scope.",
-    "",
-    "`main` opens.",
-    "A `Mutex` guarding an integer, starting at 0.",
-    "Open an inner scope so the lock releases at its end.",
-    "`lock` returns a guard giving exclusive access to the value.",
-    "Change the value through the guard.",
-    "Leaving the scope drops the guard and unlocks the mutex.",
-    "Lock again to read, and print `1`.",
-    "Closes `main`.",
-]
-explanation = """
-`lock()` gave exclusive access through a guard; mutating `*guard` changed the
-protected value, and leaving the inner scope released the lock so the final `lock`
-could read it. Holding the guard for the shortest span keeps other threads waiting
-as little as possible.
-"""
+'''
+output = "[7, 4, 7]"
+note.en = '''
+`stock` is not `mut`, and still the vector changes: the mutex hands out the `&mut` access one holder at a time. The guard
+`items` ends at the `}`, which opens the lock for the `lock()` in the `println!`. `lock()` returns a `Result` (more on that
+below), hence the `unwrap()`.
+'''
+note.pt = '''
+O `stock` não é `mut`, e mesmo assim o vector muda: o mutex dá o acesso `&mut` a um dono de cada vez. O guarda `items` acaba no
+`}`, e isso abre o cadeado para o `lock()` do `println!`. O `lock()` devolve um `Result` (mais sobre isso abaixo), daí o
+`unwrap()`.
+'''
 
-[[unit.step]]
-kind = "drill"
-id = "d55-arc-mutex-counter"
-title = "A counter shared by many threads"
-points = 10
-difficulty = 20
-placeholder_policy = "on_demand"
-intro = """
-Now the real thing: wrap the counter in `Arc<Mutex<i32>>`, clone a handle for each
-thread, and have every thread lock and increment. The mutex serialises the writes,
-so no increment is lost and the final total is exact.
-"""
-prompt = """
-Share a counter across four threads with `Arc<Mutex<_>>`; each thread adds one.
+[[unit.step.lesson]]
+kind = "fail"
+id = "arc-mut"
+code = '''
+use std::sync::Arc;
+use std::thread;
 
-**Why:** `Arc` lets every thread own a handle to the same counter; the `Mutex`
-ensures their increments never collide. The result is deterministic: exactly four.
-"""
-target = """
+fn main() {
+    let orders = Arc::new(Vec::new());
+    let mut handles = Vec::new();
+    for shop in ["Viana", "Cazenga"] {
+        let orders = Arc::clone(&orders);
+        handles.push(thread::spawn(move || orders.push(shop)));
+    }
+    for handle in handles {
+        handle.join().unwrap();
+    }
+    println!("{}", orders.len());
+}
+'''
+error = "E0596"
+fixed = '''
 use std::sync::{Arc, Mutex};
 use std::thread;
 
 fn main() {
-    let counter = Arc::new(Mutex::new(0));
+    let orders = Arc::new(Mutex::new(Vec::new()));
+    let mut handles = Vec::new();
+    for shop in ["Viana", "Cazenga"] {
+        let orders = Arc::clone(&orders);
+        handles.push(thread::spawn(move || orders.lock().unwrap().push(shop)));
+    }
+    for handle in handles {
+        handle.join().unwrap();
+    }
+    let mut orders = orders.lock().unwrap();
+    orders.sort();
+    println!("{orders:?}");
+}
+'''
+note.en = '''
+*cannot borrow data in an `Arc` as mutable*. Two threads pushing into one vector at the same time is exactly a data race, and an
+`Arc` only gives `&`. With `Arc<Mutex<Vec<_>>>` each thread locks, pushes, and the guard ends with the statement. The two pushes
+happen in either order, so `main` sorts before printing: `["Cazenga", "Viana"]`.
+'''
+note.pt = '''
+*cannot borrow data in an `Arc` as mutable*. Duas threads a acrescentar ao mesmo vector ao mesmo tempo é exactamente uma corrida
+de dados, e um `Arc` só dá `&`. Com `Arc<Mutex<Vec<_>>>` cada thread fecha o cadeado, acrescenta, e o guarda acaba com a
+instrução. Os dois `push` acontecem por qualquer ordem, por isso o `main` ordena antes de escrever: `["Cazenga", "Viana"]`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "counter"
+code = '''
+use std::sync::{Arc, Mutex};
+use std::thread;
+
+fn main() {
+    let sold = Arc::new(Mutex::new(0u32));
     let mut handles = Vec::new();
     for _ in 0..4 {
-        let c = Arc::clone(&counter);
+        let sold = Arc::clone(&sold);
         handles.push(thread::spawn(move || {
-            let mut n = c.lock().unwrap();
-            *n += 1;
+            for _ in 0..1000 {
+                *sold.lock().unwrap() += 1;
+            }
         }));
     }
-    for h in handles {
-        h.join().unwrap();
+    for handle in handles {
+        handle.join().unwrap();
     }
-    println!("{}", *counter.lock().unwrap());
+    println!("sold: {}", *sold.lock().unwrap());
 }
-"""
-line_comments = [
-    "Brings `Arc` and `Mutex` into scope.",
-    "Brings `std::thread` into scope.",
-    "",
-    "`main` opens.",
-    "`Arc` shares the `Mutex` across threads; the `Mutex` guards the count.",
-    "Keep the thread handles here.",
-    "Spawn four worker threads.",
-    "Each worker gets its own `Arc` handle to the same mutex.",
-    "Spawn a thread capturing that handle...",
-    "...lock the mutex for exclusive access...",
-    "...and increment the shared count.",
-    "The lock releases here; store the handle.",
-    "Closes the spawning loop.",
-    "For each handle...",
-    "...wait for the thread to finish.",
-    "Closes the join loop.",
-    "Lock once more to read and print `4`.",
-    "Closes `main`.",
-]
-explanation = """
-Four threads each locked the shared mutex and added one; because the lock
-serialised them, not a single increment was lost and the total was exactly `4`.
-Without the mutex the compiler would have rejected the shared mutable access.
-"""
+'''
+output = "sold: 4000"
+note.en = '''
+Four threads, a thousand additions each, and never a lost one: `+= 1` reads and writes the number while holding the lock, so no
+other thread can slip in between the read and the write. The answer is `4000` on every run.
+'''
+note.pt = '''
+Quatro threads, mil somas cada uma, e nunca se perde nenhuma: o `+= 1` lê e escreve o número com o cadeado fechado, por isso
+nenhuma outra thread se mete entre a leitura e a escrita. A resposta é `4000` em todas as execuções.
+'''
 
-[[unit.step]]
-kind = "drill"
-id = "d56-mutex-vec"
-title = "Fill a shared vector in parallel"
-points = 10
-difficulty = 20
-placeholder_policy = "on_demand"
-intro = """
-A mutex can guard any type, not just a number. Here threads push into a shared
-`Vec`. The order they push is unpredictable, so we sort the result to get a stable,
-deterministic output.
-"""
-prompt = """
-Have three threads push their index into a shared vector, then sort and print it.
+[[unit.step.lesson]]
+kind = "note"
+id = "deadlock"
+tone = "warning"
+md.en = '''
+A lock that is still held cannot be taken again, **not even by the same thread**: `let a = m.lock().unwrap();` followed by
+`m.lock()` while `a` is alive waits forever (a *deadlock*). Keep guards short: lock, do the change, let the guard go. Two
+mutexes taken in different orders by two threads can also wait for each other forever; always take them in the same order.
+'''
+md.pt = '''
+Um cadeado que ainda está fechado não pode ser fechado outra vez, **nem pela mesma thread**: um `let a = m.lock().unwrap();`
+seguido de `m.lock()` com o `a` ainda vivo espera para sempre (um *deadlock*). Mantém os guardas curtos: fecha, muda, larga o
+guarda. Dois mutexes fechados por ordens diferentes por duas threads também podem esperar um pelo outro para sempre; fecha-os
+sempre pela mesma ordem.
+'''
 
-**Why:** the mutex makes concurrent `push` calls safe; sorting afterwards removes
-the only non-determinism — the arrival order — leaving a stable result.
-"""
-target = """
-use std::sync::{Arc, Mutex};
+[[unit.step.lesson]]
+kind = "text"
+id = "more"
+md.en = '''
+## Poisoning, and atomics
+
+`lock()` returns a `Result` because of **poisoning**: if a thread panics while holding the guard, the value may be half-changed,
+so later `lock()`s return `Err`. `unwrap()` says "if that happened, panic here too", which is the usual choice.
+
+For a single number, a lock is more than you need. The **atomic** types (`AtomicU32`, `AtomicUsize`, `AtomicBool`…) change a
+number in one indivisible step, without any lock: `fetch_add(1, Ordering::Relaxed)` adds one and returns the old value. The
+`Ordering` says what *other* memory the operation orders; for a plain counter, `Relaxed` is enough.
+'''
+md.pt = '''
+## Envenenamento, e atómicos
+
+O `lock()` devolve um `Result` por causa do **envenenamento** (*poisoning*): se uma thread entrar em pânico com o guarda na mão,
+o valor pode ter ficado a meio, por isso os `lock()` seguintes devolvem `Err`. O `unwrap()` diz "se isso aconteceu, entra em
+pânico aqui também", que é a escolha habitual.
+
+Para um só número, um cadeado é mais do que precisas. Os tipos **atómicos** (`AtomicU32`, `AtomicUsize`, `AtomicBool`…) mudam um
+número num só passo indivisível, sem cadeado nenhum: o `fetch_add(1, Ordering::Relaxed)` soma um e devolve o valor antigo. O
+`Ordering` diz que *outra* memória a operação ordena; para um simples contador, o `Relaxed` chega.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "atomic"
+code = '''
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Arc;
 use std::thread;
 
 fn main() {
-    let items = Arc::new(Mutex::new(Vec::new()));
+    let visits = Arc::new(AtomicU32::new(0));
     let mut handles = Vec::new();
-    for i in 0..3 {
-        let shared = Arc::clone(&items);
+    for _ in 0..4 {
+        let visits = Arc::clone(&visits);
         handles.push(thread::spawn(move || {
-            shared.lock().unwrap().push(i);
+            for _ in 0..1000 {
+                visits.fetch_add(1, Ordering::Relaxed);
+            }
         }));
     }
-    for h in handles {
-        h.join().unwrap();
+    for handle in handles {
+        handle.join().unwrap();
     }
-    let mut result = items.lock().unwrap().clone();
-    result.sort();
-    println!("{result:?}");
+    println!("visits: {}", visits.load(Ordering::Relaxed));
 }
-"""
-line_comments = [
-    "Brings `Arc` and `Mutex` into scope.",
-    "Brings `std::thread` into scope.",
-    "",
-    "`main` opens.",
-    "A shared, mutex-guarded vector, shared via `Arc`.",
-    "Keep the thread handles.",
-    "For three worker indices...",
-    "...clone the `Arc` handle to the shared vector.",
-    "Spawn a thread that...",
-    "...locks the vector and pushes its index.",
-    "Store the handle.",
-    "Closes the spawning loop.",
-    "For each handle...",
-    "...wait for it to finish.",
-    "Closes the join loop.",
-    "Copy the shared vector out under the lock.",
-    "Sort so the output is deterministic regardless of thread order.",
-    "Prints `[0, 1, 2]`.",
-    "Closes `main`.",
+'''
+output = "visits: 4000"
+note.en = '''
+The same count as the mutex, with no guard and no `unwrap()`: `fetch_add` works through `&self`, so an `Arc<AtomicU32>` is
+enough. Atomics fit one number or one flag; a vector or a map still needs a `Mutex`.
+'''
+note.pt = '''
+A mesma contagem do mutex, sem guarda nem `unwrap()`: o `fetch_add` funciona através do `&self`, por isso um `Arc<AtomicU32>`
+chega. Os atómicos servem para um número ou uma bandeira; um vector ou um mapa continuam a precisar de um `Mutex`.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "unlock"
+question.en = "What opens a `Mutex` again after `lock()`?"
+question.pt = "O que é que abre um `Mutex` outra vez depois do `lock()`?"
+options = [
+  { en = "Calling `unlock()` on it", pt = "Chamar o `unlock()` dele" },
+  { en = "Dropping the guard that `lock()` returned", pt = "Largar o guarda que o `lock()` devolveu" },
+  { en = "The end of the thread, and only that", pt = "O fim da thread, e só isso" },
 ]
-explanation = """
-Each thread locked the vector to push its index safely; because threads can finish
-in any order, we sorted the copy before printing. The result `[0, 1, 2]` is stable
-across runs even though the push order is not.
-"""
+answer = 1
+why.en = "The guard owns the turn: when it is dropped (end of its block or statement, or `drop(guard)`), the lock opens. There is no `unlock()`."
+why.pt = "O guarda é dono da vez: quando é largado (fim do bloco ou da instrução, ou `drop(guarda)`), o cadeado abre. Não há `unlock()`."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Share a value that threads change", pt = "Partilhar um valor que as threads mudam" },
+    { en = "`Arc::new(Mutex::new(v))`, one `Arc::clone` per thread", pt = "`Arc::new(Mutex::new(v))`, um `Arc::clone` por thread" },
+  ],
+  [
+    { en = "Change it", pt = "Mudá-lo" },
+    { en = "`*m.lock().unwrap() += 1;` or `let mut g = m.lock().unwrap();`", pt = "`*m.lock().unwrap() += 1;` ou `let mut g = m.lock().unwrap();`" },
+  ],
+  [
+    { en = "Open the lock early", pt = "Abrir o cadeado mais cedo" },
+    { en = "`drop(g)`, or a smaller block", pt = "`drop(g)`, ou um bloco mais pequeno" },
+  ],
+  [
+    { en = "Take the value out at the end", pt = "Tirar o valor no fim" },
+    { en = "`Arc::try_unwrap(a).unwrap().into_inner().unwrap()`", pt = "`Arc::try_unwrap(a).unwrap().into_inner().unwrap()`" },
+  ],
+  [
+    { en = "Count with no lock", pt = "Contar sem cadeado" },
+    { en = "`AtomicU32` + `fetch_add(1, Ordering::Relaxed)`", pt = "`AtomicU32` + `fetch_add(1, Ordering::Relaxed)`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "ch19-guestbook"
+title = "The guest book"
+points = 25
+difficulty = 19
+task = "write"
+entry = "sign_all"
+intro = "Every thread signs the same book."
+instructions = '''
+Write `sign_all`: start one thread per name; each thread adds its name to **one shared** book (a `Vec<String>`). When all have
+signed, return the book sorted.
+
+- `sign_all(vec!["Zola".into(), "Ana".into(), "Rui".into()])` → `["Ana", "Rui", "Zola"]`
+'''
+starter = '''
+use std::sync::{Arc, Mutex};
+use std::thread;
+
+pub fn sign_all(names: Vec<String>) -> Vec<String> {
+    todo!("one shared book, one thread per name, then the book sorted")
+}
+'''
+tests = '''
+use student::sign_all;
+
+#[test]
+fn three_guests() {
+    let book = sign_all(vec!["Zola".into(), "Ana".into(), "Rui".into()]);
+    assert_eq!(book, ["Ana", "Rui", "Zola"]);
+}
+
+#[test]
+fn nobody() {
+    assert!(sign_all(Vec::new()).is_empty());
+}
+
+#[test]
+fn many_guests() {
+    let names: Vec<String> = (0..50).map(|i| format!("guest{i:02}")).collect();
+    let book = sign_all(names.clone());
+    assert_eq!(book, names);
+}
+'''
+hints = [
+  { en = "The book: `Arc::new(Mutex::new(Vec::new()))`, and an `Arc::clone` for each thread.", pt = "O livro: `Arc::new(Mutex::new(Vec::new()))`, e um `Arc::clone` para cada thread." },
+  { en = "In the thread: `book.lock().unwrap().push(name)`.", pt = "Na thread: `book.lock().unwrap().push(name)`." },
+  { en = "Join them all **before** reading the book; then `lock()` once more, `clone()` the vector and sort it.", pt = "Espera por todas **antes** de ler o livro; depois `lock()` mais uma vez, `clone()` do vector e ordena-o." },
+]
+[unit.step.pt]
+title = "O livro de visitas"
+intro = "Todas as threads assinam o mesmo livro."
+instructions = '''
+Escreve `sign_all`: começa uma thread por nome; cada thread acrescenta o seu nome a **um só** livro partilhado (um
+`Vec<String>`). Quando todos tiverem assinado, devolve o livro ordenado.
+
+- `sign_all(vec!["Zola".into(), "Ana".into(), "Rui".into()])` → `["Ana", "Rui", "Zola"]`
+'''
+[unit.step.gabarito]
+time = "O(n log n)"
+space = "O(n)"
+solution = '''
+use std::sync::{Arc, Mutex};
+use std::thread;
+
+pub fn sign_all(names: Vec<String>) -> Vec<String> {
+    let book = Arc::new(Mutex::new(Vec::new()));
+    let mut handles = Vec::new();
+    for name in names {
+        let book = Arc::clone(&book);
+        handles.push(thread::spawn(move || book.lock().unwrap().push(name)));
+    }
+    for handle in handles {
+        handle.join().unwrap();
+    }
+    let mut book = book.lock().unwrap().clone();
+    book.sort();
+    book
+}
+'''
+justification = "One thread and one push per name, then a sort of the `n` names: **O(n log n)**. The book holds them all: **O(n)**."
+justification_pt = "Uma thread e um `push` por nome, depois a ordenação dos `n` nomes: **O(n log n)**. O livro guarda-os todos: **O(n)**."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch19-shared-stock"
+title = "Selling from one stock"
+points = 30
+difficulty = 19
+task = "fix"
+entry = "sell_all"
+intro = "Many orders, one stock, no lost sale."
+instructions = '''
+`sell_all` handles each order on its own thread: it takes `qty` from the stock of `item` (never below zero; an unknown item is
+ignored), and in the end returns the stock. It does not compile. **Fix it** so that the threads can change the stock safely.
+
+- stock `{"pao": 10, "leite": 4}`, orders `[("pao", 3), ("leite", 5), ("pao", 2)]` → `{"pao": 5, "leite": 0}`
+'''
+starter = '''
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::thread;
+
+pub fn sell_all(stock: HashMap<String, u32>, orders: Vec<(String, u32)>) -> HashMap<String, u32> {
+    let stock = Arc::new(stock);
+    let mut handles = Vec::new();
+    for (item, qty) in orders {
+        let stock = Arc::clone(&stock);
+        handles.push(thread::spawn(move || {
+            if let Some(left) = stock.get_mut(&item) {
+                *left = left.saturating_sub(qty);
+            }
+        }));
+    }
+    for handle in handles {
+        handle.join().unwrap();
+    }
+    Arc::try_unwrap(stock).unwrap()
+}
+'''
+tests = '''
+use student::sell_all;
+use std::collections::HashMap;
+
+fn stock(items: &[(&str, u32)]) -> HashMap<String, u32> {
+    items.iter().map(|(k, v)| (k.to_string(), *v)).collect()
+}
+
+#[test]
+fn the_example() {
+    let orders = vec![("pao".into(), 3), ("leite".into(), 5), ("pao".into(), 2)];
+    assert_eq!(sell_all(stock(&[("pao", 10), ("leite", 4)]), orders), stock(&[("pao", 5), ("leite", 0)]));
+}
+
+#[test]
+fn unknown_items_are_ignored() {
+    let orders = vec![("cafe".into(), 1)];
+    assert_eq!(sell_all(stock(&[("pao", 2)]), orders), stock(&[("pao", 2)]));
+}
+
+#[test]
+fn no_sale_is_lost() {
+    let orders: Vec<(String, u32)> = (0..200).map(|_| ("pao".to_string(), 1)).collect();
+    assert_eq!(sell_all(stock(&[("pao", 1000)]), orders), stock(&[("pao", 800)]));
+}
+'''
+hints = [
+  { en = "The error says it: an `Arc` gives no `&mut`. Wrap the map: `Arc::new(Mutex::new(stock))`.", pt = "O erro di-lo: um `Arc` não dá `&mut`. Embrulha o mapa: `Arc::new(Mutex::new(stock))`." },
+  { en = "In the thread, `stock.lock().unwrap().get_mut(&item)`: the guard lives until the end of the `if let`.", pt = "Na thread, `stock.lock().unwrap().get_mut(&item)`: o guarda vive até ao fim do `if let`." },
+  { en = "At the end, `Arc::try_unwrap(stock).unwrap()` gives the `Mutex`, and `.into_inner().unwrap()` the map inside it.", pt = "No fim, o `Arc::try_unwrap(stock).unwrap()` dá o `Mutex`, e o `.into_inner().unwrap()` o mapa que está lá dentro." },
+]
+[unit.step.pt]
+title = "Vender do mesmo stock"
+intro = "Muitas encomendas, um stock, nenhuma venda perdida."
+instructions = '''
+O `sell_all` trata cada encomenda na sua thread: tira `qty` do stock do `item` (nunca abaixo de zero; um item desconhecido é
+ignorado), e no fim devolve o stock. Não compila. **Corrige-o** para as threads poderem mudar o stock com segurança.
+
+- stock `{"pao": 10, "leite": 4}`, encomendas `[("pao", 3), ("leite", 5), ("pao", 2)]` → `{"pao": 5, "leite": 0}`
+'''
+[unit.step.gabarito]
+time = "O(k)"
+space = "O(k + s)"
+solution = '''
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::thread;
+
+pub fn sell_all(stock: HashMap<String, u32>, orders: Vec<(String, u32)>) -> HashMap<String, u32> {
+    let stock = Arc::new(Mutex::new(stock));
+    let mut handles = Vec::new();
+    for (item, qty) in orders {
+        let stock = Arc::clone(&stock);
+        handles.push(thread::spawn(move || {
+            if let Some(left) = stock.lock().unwrap().get_mut(&item) {
+                *left = left.saturating_sub(qty);
+            }
+        }));
+    }
+    for handle in handles {
+        handle.join().unwrap();
+    }
+    Arc::try_unwrap(stock).unwrap().into_inner().unwrap()
+}
+'''
+justification = "One thread and one lookup per order, `k` orders: **O(k)**. The handles and the `s` items of stock: **O(k + s)**."
+justification_pt = "Uma thread e uma procura por encomenda, `k` encomendas: **O(k)**. Os handles e os `s` itens do stock: **O(k + s)**."
 
 [[unit.step]]
 kind = "challenge"
 id = "ch19-parallel-counter"
-title = "Parallel counter"
-points = 40
+title = "A counter shared by many threads"
+points = 35
 difficulty = 20
+task = "complete"
 entry = "parallel_counter"
-intro = """
-Apply the unit. Implement `parallel_counter(n_threads, per_thread)`: start
-`n_threads` threads that each add `1` to a shared counter `per_thread` times, then
-return the final total. With `Arc<Mutex<_>>` guarding the count, the answer is
-always exactly `n_threads * per_thread`.
-"""
-instructions = """
-## Your turn
-
-Count in parallel with a shared, locked counter:
-
-```rust
-pub fn parallel_counter(n_threads: usize, per_thread: usize) -> i64 { ... }
-```
-
-Create a counter shared by `n_threads` threads. Each thread increments it
-`per_thread` times. After all threads finish, return the counter's value. It must
-equal `n_threads * per_thread`.
-
-Rules:
-
-- `n_threads` or `per_thread` of `0` yields a total of `0`.
-- Use only `std::sync::{Arc, Mutex}` and `std::thread` — no external crates.
-
-Examples:
+intro = "Every increment counts."
+instructions = '''
+`parallel_counter` starts `n_threads` threads around one shared counter, waits for all of them and returns the counter. The
+sharing and the waiting are written. **Complete** the thread's body: add one to the counter `per_thread` times. The answer must
+be exactly `n_threads * per_thread`.
 
 - `parallel_counter(4, 1000)` → `4000`
-- `parallel_counter(3, 7)` → `21`
-
-**Hint:** wrap the count in `Arc::new(Mutex::new(0i64))`, give each thread an
-`Arc::clone`, and inside each thread loop `per_thread` times, locking and adding
-one. Join every thread before reading the total.
-
-Hidden tests decide correctness.
-"""
-starter = """
+- `parallel_counter(0, 10)` → `0`
+'''
+starter = '''
 use std::sync::{Arc, Mutex};
 use std::thread;
 
 pub fn parallel_counter(n_threads: usize, per_thread: usize) -> i64 {
-    todo!("share a counter across n_threads; each adds per_thread; return the total")
+    let counter = Arc::new(Mutex::new(0i64));
+    let mut handles = Vec::new();
+    for _ in 0..n_threads {
+        let c = Arc::clone(&counter);
+        handles.push(thread::spawn(move || {
+            todo!("per_thread times: lock c and add one")
+        }));
+    }
+    for h in handles {
+        h.join().unwrap();
+    }
+    let total = *counter.lock().unwrap();
+    total
 }
-"""
-tests = """
+'''
+tests = '''
 use student::parallel_counter;
 
 #[test]
@@ -16164,12 +16693,27 @@ fn zero_per_thread() {
 fn zero_threads() {
     assert_eq!(parallel_counter(0, 10), 0);
 }
-"""
+'''
+hints = [
+  { en = "A `for _ in 0..per_thread` loop inside the closure.", pt = "Um ciclo `for _ in 0..per_thread` dentro da closure." },
+  { en = "`*c.lock().unwrap() += 1;`: lock, add, and the guard ends with the statement.", pt = "`*c.lock().unwrap() += 1;`: fecha, soma, e o guarda acaba com a instrução." },
+  { en = "Read then write in **one** guard: `let n = *c.lock().unwrap(); *c.lock().unwrap() = n + 1;` would lose additions.", pt = "Lê e escreve num **só** guarda: `let n = *c.lock().unwrap(); *c.lock().unwrap() = n + 1;` perderia somas." },
+]
+[unit.step.pt]
+title = "Um contador partilhado por muitas threads"
+intro = "Cada soma conta."
+instructions = '''
+O `parallel_counter` começa `n_threads` threads à volta de um só contador partilhado, espera por todas e devolve o contador. A
+partilha e a espera estão escritas. **Completa** o corpo da thread: soma um ao contador `per_thread` vezes. A resposta tem de ser
+exactamente `n_threads * per_thread`.
 
+- `parallel_counter(4, 1000)` → `4000`
+- `parallel_counter(0, 10)` → `0`
+'''
 [unit.step.gabarito]
 time = "O(n_threads * per_thread)"
 space = "O(n_threads)"
-solution = """
+solution = '''
 use std::sync::{Arc, Mutex};
 use std::thread;
 
@@ -16180,8 +16724,7 @@ pub fn parallel_counter(n_threads: usize, per_thread: usize) -> i64 {
         let c = Arc::clone(&counter);
         handles.push(thread::spawn(move || {
             for _ in 0..per_thread {
-                let mut n = c.lock().unwrap();
-                *n += 1;
+                *c.lock().unwrap() += 1;
             }
         }));
     }
@@ -16191,355 +16734,505 @@ pub fn parallel_counter(n_threads: usize, per_thread: usize) -> i64 {
     let total = *counter.lock().unwrap();
     total
 }
-"""
-justification = """
-There are exactly `n_threads * per_thread` increments, each done once under the
-lock, so the work is **O(n_threads * per_thread)**; the only extra storage is one
-join handle per thread, so space is **O(n_threads)**. Correctness is independent of
-scheduling: every increment happens inside the mutex's critical section, so no two
-overlap and none is lost — the total is always the product, including `0` when
-either factor is `0`.
-"""
+'''
+justification = "Every one of the `n_threads * per_thread` additions takes the lock once: **O(n_threads * per_thread)**. One handle per thread: **O(n_threads)**."
+justification_pt = "Cada uma das `n_threads * per_thread` somas fecha o cadeado uma vez: **O(n_threads * per_thread)**. Um handle por thread: **O(n_threads)**."
 
 # ═════════════════════════════════════════════════════════════════════════════
 # UNIT 20 — Parallelism
 # ═════════════════════════════════════════════════════════════════════════════
 [[unit]]
 id = "u20-parallelism"
-concepts = '''
-## The idea
-
-**Concurrency** means structuring a program as tasks that can make progress independently. **Parallelism** means actually running them at the same time on several cores to finish sooner. This unit is about **data parallelism**: apply the same work to different pieces of the data.
-
-The recipe is **split, compute, combine**. Cut the input into disjoint **chunks**, process each on its own thread, then **reduce** the partial results into one answer. Because the chunks do not overlap, threads never write the same memory, so you need no locks and there are no races. For this to work, the combining step must be **associative**: summing or counting chunk by chunk gives the same total as one long pass.
-
-Speed-up has limits. Starting threads costs time, and any part that stays sequential caps the gain (this is *Amdahl's law*). Tiny inputs are often faster on one thread.
-
-## How Rust does it
-
-With plain `thread::spawn`, every thread must own its data, which pushes you towards cloning or `Arc`. The standard library has a lighter tool for borrowed data: `std::thread::scope`. Threads started with `s.spawn` inside the scope may borrow local variables, because `scope` does not return until all of them have finished. No external crate is involved.
-
-```rust
-use std::thread;
-
-fn main() {
-    let temps = [12, 31, 7, 25, 19, 28, 3];
-    let maxima: Vec<i32> = thread::scope(|s| {
-        let handles: Vec<_> = temps
-            .chunks(3)
-            .map(|part| s.spawn(move || *part.iter().max().unwrap()))
-            .collect();
-        handles.into_iter().map(|h| h.join().unwrap()).collect()
-    });
-    println!("{:?}", maxima.iter().max());
-}
-```
-
-`slice.chunks(n)` yields consecutive sub-slices of length `n`, and the last one may be shorter. Joining the handles in the order they were created keeps the reduction **deterministic**, whatever order the threads actually finish in.
-
-## What is special or tricky
-
-- **`move` with borrowed slices.** In the example, `part` is a reference that lives only for one step of `map`. The closure needs `move` so that it *copies the reference* into the thread instead of borrowing a short-lived local. The data itself is still borrowed from `temps`.
-- **Remainders.** Giving each worker exactly `len / k` elements silently drops the leftover items when `len` is not a multiple of `k`. Either give the last chunk the rest, or use a rounded-up chunk size.
-- **Zero.** `chunks(0)` panics, and so does dividing by zero workers. Handle zero and empty inputs before you split.
-- **Panics.** If a scoped thread panics and you did not join it yourself, `scope` panics too, after all its threads have finished.
-- **How many threads?** `std::thread::available_parallelism()` reports how many threads can usefully run at once. Spawning far more than that adds overhead without speed.
-
-## What you will practise
-
-The drills borrow data in a scoped thread, sum chunks and reduce them by index, and count matches across two halves. The challenge asks you to spread an expensive test across several workers. Make sure every candidate lands in exactly one chunk and that the edge cases are handled before splitting.
-'''
 title = "Parallelism"
+intro = '''
+Split one big job across the processor's cores: scoped threads that borrow the data, chunks that never overlap, and when it is not worth it.
+'''
 difficulty = 20
 level = "advanced"
-intro = """
-The payoff of the whole track: split a large job across threads, let them work on
-disjoint pieces, and combine the pieces into one answer. This unit uses
-`thread::scope` to borrow local data without `Arc`, divides a vector into chunks,
-and finishes by counting primes in parallel — always with a deterministic result.
-"""
+
+[unit.pt]
+title = "Paralelismo"
+intro = '''
+Dividir um trabalho grande pelos núcleos do processador: threads com âmbito que pedem os dados emprestados, pedaços que nunca se sobrepõem, e quando não vale a pena.
+'''
 
 [[unit.step]]
 kind = "concept"
 id = "c20-parallelism"
-title = "Divide the work, combine the answers"
+title = "Many cores, one answer"
 points = 5
 difficulty = 20
-intro = """
-Concurrency is about *dealing with* many things at once; parallelism is about
-*doing* many things at once to go faster. The recipe is always the same: split the
-input into independent parts, process the parts on different threads, and reduce
-their results into one.
-"""
-body = """
-## Data parallelism: split, compute, combine
+intro = '''
+`thread::scope` starts threads that may borrow local data, because the scope waits for all of them before it returns. With `chunks` (to read) and `chunks_mut` (to write) each thread gets its own part of a slice.
+'''
+[unit.step.pt]
+title = "Muitos núcleos, uma resposta"
+intro = '''
+O `thread::scope` começa threads que podem pedir emprestados dados locais, porque o âmbito espera por todas antes de voltar. Com o `chunks` (para ler) e o `chunks_mut` (para escrever) cada thread recebe a sua parte de uma fatia.
+'''
 
-To make a big computation faster with threads, give each thread a **disjoint**
-slice of the data. Because the slices do not overlap, the threads never touch the
-same memory — no locks, no races — and the partial results combine into the whole:
+[[unit.step.lesson]]
+kind = "text"
+id = "scope"
+md.en = '''
+## Threads that may borrow
 
-1. **Split** the data into `k` roughly equal chunks.
-2. **Compute** a partial result for each chunk on its own thread.
-3. **Combine** (reduce) the partials into the final answer.
+A thread from `thread::spawn` may outlive the function that started it, so it must own everything it uses (`move`, `Arc`).
+For *split this work and wait for the answer* that is more than needed. **`thread::scope`** gives a scope `s`, and
+`s.spawn(…)` starts threads inside it; the scope **joins every one of them before it returns**. Since none can outlive the
+scope, they may borrow anything that lives longer than it.
+'''
+md.pt = '''
+## Threads que podem pedir emprestado
 
-Because a thread must not outlive the data it borrows, sharing owned data usually
-needs `Arc`. But the standard library offers a lighter tool for the common case
-where the data outlives the threads: **`thread::scope`**.
+Uma thread do `thread::spawn` pode viver mais do que a função que a começou, por isso tem de ser dona de tudo o que usa (`move`,
+`Arc`). Para *divide este trabalho e espera pela resposta* isso é mais do que o necessário. O **`thread::scope`** dá um âmbito
+`s`, e o `s.spawn(…)` começa threads dentro dele; o âmbito **espera por todas antes de voltar**. Como nenhuma pode viver mais do
+que o âmbito, podem pedir emprestado tudo o que vive mais do que ele.
+'''
 
-```rust
+[[unit.step.lesson]]
+kind = "fail"
+id = "escapes"
+code = '''
 use std::thread;
 
-let data = vec![1, 2, 3, 4];
-let total: i32 = thread::scope(|s| {
-    let h = s.spawn(|| data.iter().sum::<i32>());
-    h.join().unwrap()
-});
-```
-
-- Inside `thread::scope`, scoped threads created with **`s.spawn`** may **borrow**
-  local variables directly — no `move`, no `Arc` — because the scope guarantees
-  every scoped thread finishes before `scope` returns.
-- Gathering the partials in a fixed order (for example, by chunk index) makes the
-  combined result **deterministic**: the final answer never depends on which thread
-  happened to finish first.
-
-Split into disjoint chunks, compute in parallel, reduce in order: that is the
-engine of data parallelism.
-"""
-
-[[unit.step]]
-kind = "drill"
-id = "d57-scoped-threads"
-title = "Borrow local data with thread::scope"
-points = 10
-difficulty = 20
-placeholder_policy = "on_demand"
-intro = """
-`thread::scope` lets a scoped thread borrow a local value directly, because the
-scope guarantees the thread finishes before the borrowed data can go away. No
-`move`, no `Arc` — just a borrow.
-"""
-prompt = """
-Sum a local vector inside a scoped thread and read the result out.
-
-**Why:** scoped threads may borrow the surrounding function's locals, because
-`thread::scope` joins them before returning. It is the lightest way to fan out over
-borrowed data.
-"""
-target = """
-use std::thread;
-
-fn main() {
-    let data = vec![1, 2, 3, 4];
-    let mut total = 0;
-    thread::scope(|s| {
-        let handle = s.spawn(|| data.iter().sum::<i32>());
-        total = handle.join().unwrap();
-    });
-    println!("{total}");
+fn total(prices: &[u32]) -> u32 {
+    let (left, right) = prices.split_at(prices.len() / 2);
+    let h = thread::spawn(move || left.iter().sum::<u32>());
+    let r: u32 = right.iter().sum();
+    h.join().unwrap() + r
 }
-"""
-line_comments = [
-    "Brings `std::thread` into scope.",
-    "",
-    "`main` opens.",
-    "Some data owned on the main thread.",
-    "Where the result will go.",
-    "`thread::scope` lets scoped threads borrow local data safely.",
-    "A scoped thread borrows `data` (no `move`, no `Arc`) and sums it.",
-    "Join it and store the result.",
-    "The scope ends; all scoped threads are guaranteed finished here.",
-    "Prints `10`.",
-    "Closes `main`.",
-]
-explanation = """
-The scoped thread borrowed `data` directly — allowed because `thread::scope`
-guarantees it finishes before the scope returns, so the borrow can never dangle.
-That removed the need for `move` or `Arc` entirely.
-"""
 
-[[unit.step]]
-kind = "drill"
-id = "d58-split-chunks"
-title = "Split into chunks and reduce in order"
-points = 10
-difficulty = 20
-placeholder_policy = "on_demand"
-intro = """
-The core data-parallel pattern: cut the data into disjoint chunks, sum each on its
-own scoped thread, then gather the partials by index. Gathering in index order is
-what makes the final sum deterministic.
-"""
-prompt = """
-Divide ten numbers into two chunks, sum each on a thread, and reduce the partials.
+fn main() {
+    println!("{}", total(&[120, 80, 300, 50]));
+}
+'''
+error = "E0521"
+fixed = '''
+use std::thread;
 
-**Why:** disjoint chunks mean no shared memory and no races; collecting the
-partials by index gives the same total every run, independent of thread timing.
-"""
-target = """
+fn total(prices: &[u32]) -> u32 {
+    let (left, right) = prices.split_at(prices.len() / 2);
+    thread::scope(|s| {
+        let h = s.spawn(|| left.iter().sum::<u32>());
+        let r: u32 = right.iter().sum();
+        h.join().unwrap() + r
+    })
+}
+
+fn main() {
+    println!("{}", total(&[120, 80, 300, 50]));
+}
+'''
+note.en = '''
+*borrowed data escapes outside of function*: `thread::spawn` needs `'static`, and `left` is a borrow of `prices`. Inside
+`thread::scope`, `s.spawn` accepts it: the scope's closure ends with every thread joined, so `left` is never used after `total`
+returns. No `move`, no `Arc`, no copy. The value of the scope's closure (`h.join().unwrap() + r`) is the value of
+`thread::scope`.
+'''
+note.pt = '''
+*borrowed data escapes outside of function*: o `thread::spawn` precisa de `'static`, e o `left` é um empréstimo do `prices`.
+Dentro do `thread::scope`, o `s.spawn` aceita-o: a closure do âmbito acaba com todas as threads esperadas, por isso o `left` nunca
+é usado depois de o `total` voltar. Sem `move`, sem `Arc`, sem cópia. O valor da closure do âmbito (`h.join().unwrap() + r`) é o
+valor do `thread::scope`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "chunks"
+md.en = '''
+## Splitting the work
+
+To use `w` threads, cut the slice into `w` pieces: `len.div_ceil(w)` items per piece (rounded up, so nothing is left over), and
+`data.chunks(size)` gives the pieces one by one. Each thread sums, counts or searches its own piece, and the answers are
+combined at the end.
+
+To **change** the data in parallel, `chunks_mut(size)` gives pieces of `&mut [T]` that never overlap, and the compiler knows
+it: each thread may write to its own piece.
+'''
+md.pt = '''
+## Dividir o trabalho
+
+Para usar `w` threads, corta a fatia em `w` pedaços: `len.div_ceil(w)` itens por pedaço (arredondado para cima, para não sobrar
+nada), e o `data.chunks(tamanho)` dá os pedaços um a um. Cada thread soma, conta ou procura no seu pedaço, e as respostas
+juntam-se no fim.
+
+Para **mudar** os dados em paralelo, o `chunks_mut(tamanho)` dá pedaços de `&mut [T]` que nunca se sobrepõem, e o compilador sabe
+disso: cada thread pode escrever no seu pedaço.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "chunks-sum"
+code = '''
 use std::thread;
 
 fn main() {
-    let data: Vec<i64> = (1..=10).collect();
-    let workers = 2;
-    let chunk = data.len() / workers;
-    let mut partials = vec![0i64; workers];
+    let sales: Vec<u64> = (1..=1000).collect();
+    let workers = 4;
+    let size = sales.len().div_ceil(workers);
+    let total: u64 = thread::scope(|s| {
+        let handles: Vec<_> = sales
+            .chunks(size)
+            .map(|part| s.spawn(move || part.iter().sum::<u64>()))
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).sum()
+    });
+    println!("{} pieces of {size}, total {total}", sales.len().div_ceil(size));
+}
+'''
+output = "4 pieces of 250, total 500500"
+note.en = '''
+`collect` first, `join` after: if the `map` joined each thread right after starting it, they would run one after the other. The
+`move` in `s.spawn(move || …)` moves `part` (a `&[u64]`, a borrow that is cheap to copy) into the thread: `part` itself belongs
+to the `map`'s closure and ends with it.
+'''
+note.pt = '''
+Primeiro o `collect`, depois o `join`: se o `map` esperasse por cada thread logo depois de a começar, elas correriam uma depois
+da outra. O `move` em `s.spawn(move || …)` passa o `part` (um `&[u64]`, um empréstimo barato de copiar) para a thread: o próprio
+`part` pertence à closure do `map` e acaba com ela.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "two-writers"
+code = '''
+use std::thread;
+
+fn main() {
+    let mut prices = vec![100, 200, 300, 400];
+    thread::scope(|s| {
+        s.spawn(|| prices[0] *= 2);
+        s.spawn(|| prices[3] *= 2);
+    });
+    println!("{prices:?}");
+}
+'''
+error = "E0499"
+fixed = '''
+use std::thread;
+
+fn main() {
+    let mut prices = vec![100, 200, 300, 400];
+    thread::scope(|s| {
+        for part in prices.chunks_mut(2) {
+            s.spawn(move || {
+                for p in part.iter_mut() {
+                    *p *= 2;
+                }
+            });
+        }
+    });
+    println!("{prices:?}");
+}
+'''
+note.en = '''
+*cannot borrow `prices` as mutable more than once at a time*. The two threads write to different places, but each closure
+borrows the **whole** vector mutably, and two `&mut` to one value are never allowed. `chunks_mut` hands out pieces that cannot
+overlap, so each thread gets its own `&mut` and the result is `[200, 400, 600, 800]`.
+'''
+note.pt = '''
+*cannot borrow `prices` as mutable more than once at a time*. As duas threads escrevem em sítios diferentes, mas cada closure
+pede emprestado o vector **inteiro** como mutável, e nunca se permitem dois `&mut` para o mesmo valor. O `chunks_mut` dá pedaços
+que não se podem sobrepor, por isso cada thread recebe o seu `&mut` e o resultado é `[200, 400, 600, 800]`.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "cost"
+tone = "tip"
+md.en = '''
+A thread is not free: starting one costs tens of microseconds and its own stack. Parallelism pays when each piece has real
+work; summing ten numbers on four threads is **slower** than a plain loop. Use about as many threads as cores
+(`thread::available_parallelism()` tells how many) and never one per item. Outside the standard library, the `rayon` crate
+does this splitting for you (`par_iter()`).
+'''
+md.pt = '''
+Uma thread não é de graça: começar uma custa dezenas de microssegundos e uma pilha própria. O paralelismo compensa quando cada
+pedaço tem trabalho a sério; somar dez números em quatro threads é **mais lento** do que um ciclo simples. Usa mais ou menos
+tantas threads como núcleos (o `thread::available_parallelism()` diz quantos) e nunca uma por item. Fora da biblioteca padrão, o
+crate `rayon` faz esta divisão por ti (`par_iter()`).
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "why-borrow"
+question.en = "Why may a thread from `s.spawn` borrow a local variable, when one from `thread::spawn` may not?"
+question.pt = "Porque é que uma thread do `s.spawn` pode pedir emprestada uma variável local, e uma do `thread::spawn` não?"
+options = [
+  { en = "Scoped threads copy the variable first", pt = "As threads com âmbito copiam a variável primeiro" },
+  { en = "`thread::scope` joins all its threads before it returns, so none outlives the variable", pt = "O `thread::scope` espera por todas as suas threads antes de voltar, por isso nenhuma vive mais do que a variável" },
+  { en = "Scoped threads run one at a time", pt = "As threads com âmbito correm uma de cada vez" },
+]
+answer = 1
+why.en = "They run at the same time and use the real data; what changes is the guarantee that every one of them is joined inside the scope."
+why.pt = "Correm ao mesmo tempo e usam os dados verdadeiros; o que muda é a garantia de que todas são esperadas dentro do âmbito."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Threads that borrow local data", pt = "Threads que pedem dados locais emprestados" },
+    { en = "`thread::scope(|s| { s.spawn(|| …); })`", pt = "`thread::scope(|s| { s.spawn(|| …); })`" },
+  ],
+  [
+    { en = "`w` pieces of a slice, to read", pt = "`w` pedaços de uma fatia, para ler" },
+    { en = "`data.chunks(data.len().div_ceil(w))`", pt = "`data.chunks(data.len().div_ceil(w))`" },
+  ],
+  [
+    { en = "Pieces to write to", pt = "Pedaços para escrever" },
+    { en = "`data.chunks_mut(size)` (or `split_at_mut`)", pt = "`data.chunks_mut(size)` (ou `split_at_mut`)" },
+  ],
+  [
+    { en = "Run the pieces at the same time", pt = "Correr os pedaços ao mesmo tempo" },
+    { en = "`collect` the handles, then `join` them", pt = "`collect` dos handles, depois `join` deles" },
+  ],
+  [
+    { en = "Know how many threads", pt = "Saber quantas threads" },
+    { en = "`thread::available_parallelism()`", pt = "`thread::available_parallelism()`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "ch20-max-parallel"
+title = "The highest sale, in parallel"
+points = 25
+difficulty = 20
+task = "write"
+entry = "max_parallel"
+intro = "Each thread looks at its own piece."
+instructions = '''
+Write `max_parallel`: split `data` into `workers` pieces (`0` counts as `1`), find the largest value of each piece on its own
+thread, and return the largest of those. An empty slice gives `None`. `data` is borrowed: use scoped threads.
+
+- `max_parallel(&[3, 9, -2, 7, 9, 1], 4)` → `Some(9)`
+- `max_parallel(&[], 4)` → `None`
+'''
+starter = '''
+use std::thread;
+
+pub fn max_parallel(data: &[i64], workers: usize) -> Option<i64> {
+    todo!("one scoped thread per piece, then the largest of their answers")
+}
+'''
+tests = '''
+use student::max_parallel;
+
+#[test]
+fn the_example() {
+    assert_eq!(max_parallel(&[3, 9, -2, 7, 9, 1], 4), Some(9));
+}
+
+#[test]
+fn empty() {
+    assert_eq!(max_parallel(&[], 4), None);
+}
+
+#[test]
+fn all_negative() {
+    assert_eq!(max_parallel(&[-8, -3, -5], 2), Some(-3));
+}
+
+#[test]
+fn zero_workers_and_many_workers() {
+    let data: Vec<i64> = (0..1000).map(|i| (i * 7919) % 1009).collect();
+    let expected = data.iter().copied().max();
+    assert_eq!(max_parallel(&data, 0), expected);
+    assert_eq!(max_parallel(&data, 3), expected);
+    assert_eq!(max_parallel(&data, 5000), expected);
+}
+'''
+hints = [
+  { en = "Return `None` for an empty slice first: `chunks(0)` would panic.", pt = "Devolve `None` para uma fatia vazia primeiro: o `chunks(0)` entraria em pânico." },
+  { en = "`let size = data.len().div_ceil(workers.max(1));` then `thread::scope(|s| { … })`.", pt = "`let size = data.len().div_ceil(workers.max(1));` e depois `thread::scope(|s| { … })`." },
+  { en = "`data.chunks(size).map(|part| s.spawn(move || part.iter().copied().max()))`, `collect` the handles, and the `max` of their answers.", pt = "`data.chunks(size).map(|part| s.spawn(move || part.iter().copied().max()))`, `collect` dos handles, e o `max` das respostas deles." },
+]
+[unit.step.pt]
+title = "A venda mais alta, em paralelo"
+intro = "Cada thread olha para o seu pedaço."
+instructions = '''
+Escreve `max_parallel`: divide `data` em `workers` pedaços (`0` vale como `1`), encontra o maior valor de cada pedaço na sua
+thread, e devolve o maior deles. Uma fatia vazia dá `None`. O `data` é emprestado: usa threads com âmbito.
+
+- `max_parallel(&[3, 9, -2, 7, 9, 1], 4)` → `Some(9)`
+- `max_parallel(&[], 4)` → `None`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(w)"
+solution = '''
+use std::thread;
+
+pub fn max_parallel(data: &[i64], workers: usize) -> Option<i64> {
+    if data.is_empty() {
+        return None;
+    }
+    let size = data.len().div_ceil(workers.max(1));
+    thread::scope(|s| {
+        let handles: Vec<_> = data
+            .chunks(size)
+            .map(|part| s.spawn(move || part.iter().copied().max()))
+            .collect();
+        handles.into_iter().filter_map(|h| h.join().unwrap()).max()
+    })
+}
+'''
+justification = "Each of the `n` values is compared once, by one thread: **O(n)**. One handle and one answer per piece, `w` pieces: **O(w)**."
+justification_pt = "Cada um dos `n` valores é comparado uma vez, por uma thread: **O(n)**. Um handle e uma resposta por pedaço, `w` pedaços: **O(w)**."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch20-count-long"
+title = "Long words, in parallel"
+points = 30
+difficulty = 20
+task = "fix"
+entry = "count_long"
+intro = "Borrowed words, threads that must not outlive them."
+instructions = '''
+`count_long` counts the words with at least `min_len` characters, splitting `words` into pieces that run on `workers` threads
+(`0` counts as `1`). It does not compile. **Fix it** without copying the words.
+
+- `count_long(&["pao", "manteiga", "leite", "chocolate"], 6, 2)` (as `String`s) → `2`
+'''
+starter = '''
+use std::thread;
+
+pub fn count_long(words: &[String], min_len: usize, workers: usize) -> usize {
+    let size = words.len().div_ceil(workers.max(1)).max(1);
+    let mut handles = Vec::new();
+    for part in words.chunks(size) {
+        handles.push(thread::spawn(move || {
+            part.iter().filter(|w| w.chars().count() >= min_len).count()
+        }));
+    }
+    handles.into_iter().map(|h| h.join().unwrap()).sum()
+}
+'''
+tests = '''
+use student::count_long;
+
+fn words(list: &[&str]) -> Vec<String> {
+    list.iter().map(|w| w.to_string()).collect()
+}
+
+#[test]
+fn the_example() {
+    assert_eq!(count_long(&words(&["pao", "manteiga", "leite", "chocolate"]), 6, 2), 2);
+}
+
+#[test]
+fn characters_not_bytes() {
+    assert_eq!(count_long(&words(&["pão", "maçã", "açúcar"]), 4, 3), 2);
+}
+
+#[test]
+fn no_words() {
+    assert_eq!(count_long(&[], 1, 4), 0);
+}
+
+#[test]
+fn any_number_of_workers() {
+    let list: Vec<String> = (0..300).map(|i| "x".repeat(i % 10)).collect();
+    for workers in [0, 1, 7, 1000] {
+        assert_eq!(count_long(&list, 5, workers), 150);
+    }
+}
+'''
+hints = [
+  { en = "*borrowed data escapes outside of function*: `part` borrows from `words`, and `thread::spawn` needs `'static`.", pt = "*borrowed data escapes outside of function*: o `part` pede emprestado ao `words`, e o `thread::spawn` precisa de `'static`." },
+  { en = "Put the loop and the joins inside `thread::scope(|s| { … })` and use `s.spawn` instead of `thread::spawn`.", pt = "Põe o ciclo e os `join` dentro de `thread::scope(|s| { … })` e usa o `s.spawn` em vez do `thread::spawn`." },
+  { en = "The value of the scope's closure (the sum) becomes the value of `thread::scope`.", pt = "O valor da closure do âmbito (a soma) passa a ser o valor do `thread::scope`." },
+]
+[unit.step.pt]
+title = "Palavras compridas, em paralelo"
+intro = "Palavras emprestadas, threads que não podem viver mais do que elas."
+instructions = '''
+O `count_long` conta as palavras com pelo menos `min_len` caracteres, dividindo `words` em pedaços que correm em `workers`
+threads (`0` vale como `1`). Não compila. **Corrige-o** sem copiar as palavras.
+
+- `count_long(&["pao", "manteiga", "leite", "chocolate"], 6, 2)` (como `String`) → `2`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(w)"
+solution = '''
+use std::thread;
+
+pub fn count_long(words: &[String], min_len: usize, workers: usize) -> usize {
+    let size = words.len().div_ceil(workers.max(1)).max(1);
     thread::scope(|s| {
         let mut handles = Vec::new();
-        for w in 0..workers {
-            let slice = &data[w * chunk..(w + 1) * chunk];
-            handles.push(s.spawn(move || slice.iter().sum::<i64>()));
+        for part in words.chunks(size) {
+            handles.push(s.spawn(move || {
+                part.iter().filter(|w| w.chars().count() >= min_len).count()
+            }));
         }
-        for (i, h) in handles.into_iter().enumerate() {
-            partials[i] = h.join().unwrap();
-        }
-    });
-    let total: i64 = partials.iter().sum();
-    println!("{total}");
+        handles.into_iter().map(|h| h.join().unwrap()).sum()
+    })
 }
-"""
-line_comments = [
-    "Brings `std::thread` into scope.",
-    "",
-    "`main` opens.",
-    "Ten numbers to add in parallel.",
-    "Use two worker threads.",
-    "Each worker handles an equal chunk of the data.",
-    "A slot per worker for its partial sum.",
-    "Open a scope so threads may borrow `data`.",
-    "Collect the scoped-thread handles.",
-    "For each worker index...",
-    "...take a disjoint slice of the data (no overlap, so no races).",
-    "Spawn a scoped thread that sums its slice; `move` captures the slice reference.",
-    "Closes the spawning loop.",
-    "Join handles in index order...",
-    "...storing each partial in its slot (deterministic order).",
-    "Closes the gather loop.",
-    "The scope ends; all workers have finished.",
-    "Reduce the partials into the final total.",
-    "Prints `55`.",
-    "Closes `main`.",
-]
-explanation = """
-Each thread summed a disjoint slice, so there was no shared memory to race over;
-gathering the partials by index and adding them produced `55`. The result is
-identical on every run because the reduce order is fixed, not tied to thread timing.
-"""
-
-[[unit.step]]
-kind = "drill"
-id = "d59-count-parallel"
-title = "Count matches in parallel"
-points = 10
-difficulty = 20
-placeholder_policy = "on_demand"
-intro = """
-Parallelism is not only for sums: any per-element test that is combined by addition
-works. Here two threads count the even numbers in two halves, and the counts add up
-to the whole — a direct rehearsal for the prime-counting challenge.
-"""
-prompt = """
-Count the even numbers in `1..=100` using two threads over two halves.
-
-**Why:** counting matches is an associative reduction, so splitting the range and
-adding the per-half counts gives the same answer as scanning it all at once.
-"""
-target = """
-use std::thread;
-
-fn is_even(n: i64) -> bool {
-    n % 2 == 0
-}
-
-fn main() {
-    let data: Vec<i64> = (1..=100).collect();
-    let mid = data.len() / 2;
-    let (left, right) = data.split_at(mid);
-    let (a, b) = thread::scope(|s| {
-        let h1 = s.spawn(|| left.iter().filter(|&&n| is_even(n)).count());
-        let h2 = s.spawn(|| right.iter().filter(|&&n| is_even(n)).count());
-        (h1.join().unwrap(), h2.join().unwrap())
-    });
-    println!("{}", a + b);
-}
-"""
-line_comments = [
-    "Brings `std::thread` into scope.",
-    "",
-    "A helper: is this number even?",
-    "True when the remainder on division by two is zero.",
-    "Closes `is_even`.",
-    "",
-    "`main` opens.",
-    "The numbers 1 to 100.",
-    "The midpoint index.",
-    "Split into two non-overlapping halves.",
-    "Open a scope and capture its two results.",
-    "Thread 1 counts evens in the left half.",
-    "Thread 2 counts evens in the right half.",
-    "The scope block yields the pair of partial counts.",
-    "The scope ends; both threads have finished.",
-    "Prints the total count of evens: `50`.",
-    "Closes `main`.",
-]
-explanation = """
-Each thread counted evens in its own half, and the two counts added to `50` — the
-same as counting the whole range. Because counting is an associative reduction,
-splitting the work left the answer unchanged.
-"""
+'''
+justification = "Each of the `n` characters of all the words is counted once: **O(n)**. One handle per piece: **O(w)**."
+justification_pt = "Cada um dos `n` caracteres de todas as palavras é contado uma vez: **O(n)**. Um handle por pedaço: **O(w)**."
 
 [[unit.step]]
 kind = "challenge"
 id = "ch20-count-primes"
 title = "Count primes in parallel"
-points = 40
-difficulty = 20
+points = 35
+difficulty = 21
+task = "complete"
 entry = "count_primes_parallel"
-intro = """
-The capstone of the concurrency track. Implement `count_primes_parallel(upto,
-workers)`: count the prime numbers in `2..=upto` by splitting the range across
-`workers` threads and summing the per-chunk counts. The answer must match a
-sequential count exactly — parallelism must change only the speed, never the result.
-"""
-instructions = """
-## Your turn
-
-Count primes using several threads:
-
-```rust
-pub fn count_primes_parallel(upto: u64, workers: usize) -> usize { ... }
-```
-
-Count how many primes are in `2..=upto`. Split the candidates across `workers`
-threads, count the primes in each chunk, and sum the counts. The result must equal
-a single-threaded count.
-
-Rules:
-
-- `upto < 2` yields `0`.
-- `workers` of `0` behaves like `1`.
-- Use only `std::thread` (and `std::sync::Arc` if you like) — no external crates.
-
-Examples:
+intro = "Every thread counts the primes of its own piece."
+instructions = '''
+`count_primes_parallel` counts the primes in `2..=upto`, splitting the candidates across `workers` threads (`0` counts as `1`).
+The prime test, the candidates and the pieces are written. **Complete** the `map`: start a scoped thread for each piece that
+counts the primes in it.
 
 - `count_primes_parallel(10, 4)` → `4` (2, 3, 5, 7)
 - `count_primes_parallel(100, 7)` → `25`
+- `count_primes_parallel(1, 4)` → `0`
+'''
+starter = '''
+use std::thread::{self, ScopedJoinHandle};
 
-**Hint:** build the candidates `2..=upto`, split them into chunks, and give each
-thread a chunk to count with a simple `is_prime` test. Sum what the threads return.
-A trial-division `is_prime` (test divisors up to `sqrt(n)`) is plenty.
-
-Hidden tests decide correctness.
-"""
-starter = """
-use std::sync::Arc;
-use std::thread;
+fn is_prime(n: u64) -> bool {
+    if n < 2 {
+        return false;
+    }
+    let mut d = 2;
+    while d * d <= n {
+        if n % d == 0 {
+            return false;
+        }
+        d += 1;
+    }
+    true
+}
 
 pub fn count_primes_parallel(upto: u64, workers: usize) -> usize {
-    todo!("split 2..=upto across workers, count primes in each, then sum the counts")
+    if upto < 2 {
+        return 0;
+    }
+    let candidates: Vec<u64> = (2..=upto).collect();
+    let size = candidates.len().div_ceil(workers.max(1));
+    thread::scope(|s| {
+        let handles: Vec<ScopedJoinHandle<usize>> = candidates
+            .chunks(size)
+            .map(|part| todo!("a scoped thread that counts the primes in part"))
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).sum()
+    })
 }
-"""
-tests = """
+'''
+tests = '''
 use student::count_primes_parallel;
 
 #[test]
@@ -16571,14 +17264,34 @@ fn two_is_one_prime() {
 fn zero_workers_defaults_to_one() {
     assert_eq!(count_primes_parallel(30, 0), 10);
 }
-"""
 
+#[test]
+fn many_workers() {
+    assert_eq!(count_primes_parallel(10_000, 16), 1229);
+}
+'''
+hints = [
+  { en = "`s.spawn(…)` returns a `ScopedJoinHandle<usize>`: that is what the `map` must give back for each piece.", pt = "O `s.spawn(…)` devolve um `ScopedJoinHandle<usize>`: é isso que o `map` tem de dar para cada pedaço." },
+  { en = "`move ||` takes `part` into the thread (it is only a borrow of the candidates, cheap to copy).", pt = "O `move ||` leva o `part` para a thread (é só um empréstimo dos candidatos, barato de copiar)." },
+  { en = "Inside: `part.iter().filter(|&&n| is_prime(n)).count()`.", pt = "Lá dentro: `part.iter().filter(|&&n| is_prime(n)).count()`." },
+]
+[unit.step.pt]
+title = "Contar primos em paralelo"
+intro = "Cada thread conta os primos do seu pedaço."
+instructions = '''
+O `count_primes_parallel` conta os primos em `2..=upto`, dividindo os candidatos por `workers` threads (`0` vale como `1`). O
+teste de primo, os candidatos e os pedaços estão escritos. **Completa** o `map`: começa uma thread com âmbito para cada pedaço,
+que conta os primos dele.
+
+- `count_primes_parallel(10, 4)` → `4` (2, 3, 5, 7)
+- `count_primes_parallel(100, 7)` → `25`
+- `count_primes_parallel(1, 4)` → `0`
+'''
 [unit.step.gabarito]
 time = "O(n * sqrt(n))"
 space = "O(n)"
-solution = """
-use std::sync::Arc;
-use std::thread;
+solution = '''
+use std::thread::{self, ScopedJoinHandle};
 
 fn is_prime(n: u64) -> bool {
     if n < 2 {
@@ -16598,33 +17311,19 @@ pub fn count_primes_parallel(upto: u64, workers: usize) -> usize {
     if upto < 2 {
         return 0;
     }
-    let workers = workers.max(1);
-    let candidates: Arc<Vec<u64>> = Arc::new((2..=upto).collect());
-    let len = candidates.len();
-    let chunk = len.div_ceil(workers);
-    let mut handles = Vec::new();
-    for w in 0..workers {
-        let start = w * chunk;
-        if start >= len {
-            break;
-        }
-        let end = (start + chunk).min(len);
-        let nums = Arc::clone(&candidates);
-        handles.push(thread::spawn(move || {
-            nums[start..end].iter().filter(|&&n| is_prime(n)).count()
-        }));
-    }
-    handles.into_iter().map(|h| h.join().unwrap()).sum()
+    let candidates: Vec<u64> = (2..=upto).collect();
+    let size = candidates.len().div_ceil(workers.max(1));
+    thread::scope(|s| {
+        let handles: Vec<ScopedJoinHandle<usize>> = candidates
+            .chunks(size)
+            .map(|part| s.spawn(move || part.iter().filter(|&&n| is_prime(n)).count()))
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).sum()
+    })
 }
-"""
-justification = """
-Each of the `n = upto - 1` candidates is tested once with trial division up to its
-square root, so the work is **O(n * sqrt(n))**; the shared `Arc<Vec<u64>>` holds the
-`n` candidates, so space is **O(n)**. The count is deterministic because the chunks
-are disjoint — every candidate is tested exactly once, on exactly one thread — so no
-primality test is duplicated or lost, and summing the per-chunk counts yields the
-same total as a single-threaded scan, for any number of workers.
-"""
+'''
+justification = "Each of the `n` candidates is tested by trial division up to its square root: **O(n * sqrt(n))** in all. The candidates are kept in one vector: **O(n)**."
+justification_pt = "Cada um dos `n` candidatos é testado por divisão até à sua raiz quadrada: **O(n * sqrt(n))** ao todo. Os candidatos ficam num vector: **O(n)**."
 
 [[unit]]
 id = "u21-stacks-queues"
