@@ -18,6 +18,7 @@
     "arch:check": "bash scripts/arch-check.sh && bash scripts/ui-metrics.sh",
     "ui:e2e": "playwright test --config ui-app/e2e/playwright.config.ts",
     "grammars:verify": "node scripts/fetch-grammars.mjs",
+    "icons:check": "node scripts/icon-audit.mjs",
     "grammars:check": "node scripts/fetch-grammars.mjs --offline"
   },
   "dependencies": {

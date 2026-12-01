@@ -20,6 +20,9 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Deploy guiado — staging e produção](#deploy-guiado-staging-e-producao) — 3 acções
 - [Learning Track](#learning-track) — 9 acções
 - [Novo projecto: um projecto completo a partir dos templates do Delonix](#novo-projecto-um-projecto-completo-a-partir-dos-templates-do-delonix) — 1 acção
+- [RUN: correr o projecto como ele diz que corre](#run-correr-o-projecto-como-ele-diz-que-corre) — 5 acções
+- [A barra de título: minimizar, maximizar, fechar, arrastar e redimensionar](#a-barra-de-titulo-minimizar-maximizar-fechar-arrastar-e-redimensionar) — 2 acções
+- [Personalizar o layout: o que a moldura mostra e onde fica cada parte](#personalizar-o-layout-o-que-a-moldura-mostra-e-onde-fica-cada-parte) — 2 acções
 
 ---
 
@@ -2428,9 +2431,287 @@ Abre um diálogo com um cartão por template, agrupados em Linguagens, Framework
 
 ---
 
+## RUN: correr o projecto como ele diz que corre
+
+Ctrl+R (ou Ctrl+F5) lê a pasta — devcontainer, docker-compose/compose, Delonix (Delonixfile e manifesto), Makefile, package.json, Cargo, Go, Django/FastAPI ou o `.dxtutor/run.json` da equipa — e corre o projecto da maneira que ele próprio define, num terminal de tarefa do painel. O dxtutor não inventa comandos: usa os do projecto.
+
+<sub>Código: `crates/tutor-eval/src/runplan.rs`, `src-tauri/src/commands/search.rs`, `ui-app/src/features/runner/`, `ui-app/src/app/run-keys.ts` · revisto em 2026-12-01</sub>
+
+| Acção | Onde |
+|---|---|
+| [Correr o projecto](#correr-o-projecto) | Ctrl+R ou Ctrl+F5 · F5, quando não há nada para depurar · barra do editor › RUN · menu Run › ▶ RUN the whole stack · paleta › Run: Run Project |
+| [Ver o registo da corrida («Run log»)](#ver-o-registo-da-corrida-run-log) | painel inferior › separador Run log (nasce no primeiro RUN) · paleta › View: Run log |
+| [Registos de debug (modo dev/debug)](#registos-de-debug-modo-devdebug) | Run log › 🐞 Debug logs · paleta › Run: Toggle Debug Logs |
+| [O RUN na barra de estado e no Services](#o-run-na-barra-de-estado-e-no-services) | barra de estado › ▶ Run · painel › Services › Run |
+| [Parar o que está a correr](#parar-o-que-esta-a-correr) | Shift+F5 · paleta › Run: Stop |
+
+### Correr o projecto
+
+**Onde:** Ctrl+R ou Ctrl+F5 · F5, quando não há nada para depurar · barra do editor › RUN · menu Run › ▶ RUN the whole stack · paleta › Run: Run Project
+
+Corre o projecto pela configuração escolhida para esta pasta. Da primeira vez mostra as maneiras que encontrou (a recomendada primeiro) e lembra a que escolheres. Cada comando pede aprovação da primeira vez, e outra vez só se o comando ou o texto que o define mudar.
+
+**Como usar**
+
+1. Abre a pasta do projecto e carrega em Ctrl+R.
+2. Escolhe como corre (por exemplo, «Docker Compose» ou «make dev»); fica lembrado para esta pasta.
+3. Confirma no diálogo, que mostra o comando exacto, a pasta e o pedaço do ficheiro do projecto que o define.
+4. O projecto corre num terminal de tarefa «RUN · …»: é interactivo, por isso Ctrl+C lá dentro também o pára.
+
+**Fluxo (por dentro)**
+
+1. `run_plan(root)` (no Rust, `tutor_eval::runplan::plan`) detecta as configurações pela ordem: `.dxtutor/run.json` › devcontainer › Compose (Delonix primeiro quando o projecto tem Delonixfile ou manifesto; só motores instalados) › manifesto Delonix › Makefile (`dev`, `run`, `start`, `serve`, `up`, `watch`) › package.json (`dev`, `start:dev`, `start`, `serve`, `preview`) › nativo (`cargo run`, `go run`, Django, FastAPI, `python3 main.py`). Cada uma traz o comando, a pasta, como parar, a ferramenta em falta e uma impressão digital.
+2. A escolha: a tua (lembrada por pasta) › a `default` do `.dxtutor/run.json` › a única › pergunta.
+3. A aprovação usa o diálogo partilhado e cada arranque vai para o registo de auditoria (`run.start`); sem auditoria não corre.
+4. Numa configuração do devcontainer, a sessão do devcontainer arranca primeiro (com as `forwardPorts` publicadas) e o comando corre lá dentro (`exec -it`).
+5. Um Compose ou Delonix destacado (`up -d`, `stack apply`) fica de pé depois de o comando acabar, até o parares.
+
+**Dicas**
+
+- Para fixar a configuração para a equipa, escreve-a no `.dxtutor/run.json` (`default` e `configs`).
+- «Run: Select Configuration…» (paleta, ou menu Run) troca a configuração desta pasta e corre-a.
+
+**Limites**
+
+- Só na app desktop com uma pasta aberta; no browser, o RUN continua a ser o do Studio.
+- Sem a ferramenta (make, docker, delonix, node…) não corre: o aviso diz o que instalar.
+
+<sub>Cobre: `tabs:dxRun`, `cmd:Project: RUN the whole stack`, `runner:run`, `runner:select`</sub>
+
+### Ver o registo da corrida («Run log»)
+
+**Onde:** painel inferior › separador Run log (nasce no primeiro RUN) · paleta › View: Run log
+
+Mostra ao vivo a saída do que o RUN pôs a correr: a do terminal da tarefa e, num Compose destacado, os registos de cada serviço (`logs -f`), cada linha com o serviço e a cor do nível que ela própria diz. Filtra por nível, por serviço e por texto; um `ficheiro:linha` abre o ficheiro nessa linha.
+
+**Como usar**
+
+1. Carrega em Ctrl+R: o separador Run log abre-se com a saída a chegar.
+2. Carrega em «Errors» (ou «Warnings») para ver só esses; as contagens dizem quantos há.
+3. Num Compose, carrega no nome de um serviço para ver só os registos dele.
+4. Clica num `src/main.rs:4:5` para abrir o ficheiro nessa linha.
+5. «Terminal» mostra o terminal da tarefa, que é interactivo (Ctrl+C, responder a uma pergunta).
+
+**Fluxo (por dentro)**
+
+1. O terminal de tarefa entrega a saída, pedaço a pedaço, ao registo (`runTask` com `onData`); as sequências de controlo do terminal saem e uma barra de progresso que se reescreve fica só com o último estado.
+2. Num Compose ou Delonix destacado, quando o `up` acaba bem, o RUN corre os `logs -f` de cada serviço que o plano dá (`run_plan`), sem terminal (`streamCmd`), e pára-os no Stop.
+3. O nível lê-se da linha: JSON (`level`, os números do pino), logfmt (`level=`), `[INFO]`, `ERROR:` do Python, o pânico do Rust, um traceback, `error[E…]:` do compilador; uma linha de continuação (a pilha) herda o nível da anterior do mesmo serviço.
+4. O registo guarda as últimas 10 000 linhas; o separador mostra as últimas 2 000 que passam nos filtros, acrescentando só as novas.
+
+**Dicas**
+
+- O número no separador é o de erros desta corrida.
+
+**Limites**
+
+- Uma linha sem nível conta como «Info».
+- Os registos por serviço só existem num Compose; numa aplicação do Delonix o RUN ainda não sabe o nome dos pods.
+
+<sub>Cobre: `runlog:level`, `runlog:levels-all`, `runlog:service`, `runlog:query`, `runlog:open`, `runlog:terminal`, `runlog:clear`, `runlog:rerun`</sub>
+
+### Registos de debug (modo dev/debug)
+
+**Onde:** Run log › 🐞 Debug logs · paleta › Run: Toggle Debug Logs
+
+Liga ou desliga, para esta pasta, as variáveis que as ferramentas mais comuns lêem para falar mais: RUST_LOG=debug, RUST_BACKTRACE=1, NODE_ENV=development, LOG_LEVEL=debug, DEBUG=* e PYTHONUNBUFFERED=1. O que está a correr volta a arrancar com elas.
+
+**Como usar**
+
+1. No Run log, carrega em «🐞 Debug logs».
+2. Carrega outra vez para voltar ao normal.
+
+**Fluxo (por dentro)**
+
+1. As variáveis juntam-se às do plano (ganham elas) e a linha do registo de auditoria mostra-as antes do comando.
+
+**Limites**
+
+- Num Compose, só chegam aos contentores se o ficheiro as passar (`RUST_LOG: ${RUST_LOG}` no `environment`).
+
+<sub>Cobre: `runlog:dev`</sub>
+
+### O RUN na barra de estado e no Services
+
+**Onde:** barra de estado › ▶ Run · painel › Services › Run
+
+A barra de estado diz o que o RUN está a fazer nesta pasta: «▶ Run» parado, «● nome» a correr, «✖ nome (código)» quando acabou mal. No painel Services, o cartão Run mostra a última corrida: o estado, o comando e a pasta, cada serviço com os erros e avisos que o Run log contou, e as portas do projecto em escuta ou não.
+
+**Como usar**
+
+1. Clica em «▶ Run» na barra de estado para correr o projecto (o mesmo que Ctrl+R).
+2. A correr, ou depois de falhar, clica nele para abrir o Run log.
+3. No Services, clica no nome de um serviço para ver só os registos dele, ou no número de erros para ver só os erros dele.
+4. «Open» abre no browser uma porta que está em escuta; «■ Stop» e «▶ Run» param e correm.
+
+**Fluxo (por dentro)**
+
+1. O runner guarda a última corrida da pasta (mesmo depois de acabar) e resume-a com as contagens do Run log; o painel lê esse resumo no acto e junta-lhe as portas em escuta do `/proc/net/tcp`.
+2. A barra e o cartão acompanham a saída no máximo 3 vezes por segundo; o cartão só se redesenha com o Services à vista.
+
+**Dicas**
+
+- Ctrl+C (código 130) não conta como falha.
+
+**Limites**
+
+- As contagens são das linhas que o Run log ainda guarda (as últimas 10 000).
+- Uma porta só aparece se o plano a declarar (Compose, devcontainer, `run.json`).
+
+<sub>Cobre: `runlog:status`, `sv-run-log`, `sv-run-stop`, `sv-run-start`</sub>
+
+### Parar o que está a correr
+
+**Onde:** Shift+F5 · paleta › Run: Stop
+
+Pára a depuração, se houver uma; senão pára o que o RUN pôs a correr: Ctrl+C no terminal da tarefa (e, se não sair em 8 segundos, mata-o) e, num Compose ou Delonix, o comando de paragem do projecto (`docker compose down`, `delonix stack destroy`, `make down`).
+
+**Como usar**
+
+1. Carrega em Shift+F5.
+
+**Fluxo (por dentro)**
+
+1. O comando de paragem também corre num terminal de tarefa, com o rótulo «RUN · … · stop».
+
+<sub>Cobre: `cmd:Debug: Stop`, `runner:stop`, `runlog:stop`</sub>
+
+---
+
+## A barra de título: minimizar, maximizar, fechar, arrastar e redimensionar
+
+A app corre sem a moldura do sistema: a barra de título é da própria IDE, como no Antigravity e no VS Code. Os três botões finos à direita minimizam, maximizam (ou restauram) e fecham a janela; arrastar a barra move a janela; um clique duplo nela maximiza; e as arestas da janela continuam a agarrar-se para redimensionar.
+
+<sub>Código: `ui-app/src/features/titlebar/`, `ui-app/src/platform/tauri/frame.ts`, `src-tauri/tauri.conf.json`, `src-tauri/capabilities/default.json` · revisto em 2026-12-01</sub>
+
+| Acção | Onde |
+|---|---|
+| [Minimizar, maximizar/restaurar e fechar a janela](#minimizar-maximizarrestaurar-e-fechar-a-janela) | barra de título › os três botões à direita |
+| [Mover e redimensionar a janela](#mover-e-redimensionar-a-janela) | barra de título (arrastar) · arestas e cantos da janela |
+
+### Minimizar, maximizar/restaurar e fechar a janela
+
+**Onde:** barra de título › os três botões à direita
+
+Os controlos da janela da própria IDE. O botão do meio troca de ícone conforme o estado: um quadrado para maximizar, dois quadrados sobrepostos para restaurar.
+
+**Como usar**
+
+1. Carrega no traço para minimizar.
+2. Carrega no quadrado para maximizar; com a janela maximizada, o mesmo botão restaura-a.
+3. Carrega no X para fechar a janela (o vermelho só aparece com o ponteiro em cima, para não se fechar por engano).
+
+**Fluxo (por dentro)**
+
+1. Cada botão chama o comando correspondente do plugin de janela do Tauri (minimizar, maximizar/restaurar, fechar), pelas permissões declaradas em `src-tauri/capabilities/default.json`.
+2. O estado «maximizada» pergunta-se SEMPRE à janela — ao arrancar, depois de maximizar e quando a janela muda de tamanho (com uma pausa de 150 ms, para arrastar não fazer um pedido por fotograma). O ícone nunca adivinha o estado.
+3. Se a janela recusar (por exemplo, uma permissão em falta), aparece um aviso com o erro — nunca um botão que não faz nada em silêncio.
+
+**Dicas**
+
+- No browser não há janela para controlar: os botões nem aparecem.
+
+**Limites**
+
+- Só na app desktop.
+
+<sub>Cobre: `win:minimize`, `win:maximize`, `win:close`</sub>
+
+### Mover e redimensionar a janela
+
+**Onde:** barra de título (arrastar) · arestas e cantos da janela
+
+Arrastar a barra de título move a janela; um clique duplo nela maximiza ou restaura. As quatro arestas e os quatro cantos agarram-se para redimensionar, como numa janela com moldura.
+
+**Como usar**
+
+1. Agarra um sítio vazio da barra de título e arrasta para mover a janela.
+2. Clique duplo na barra para maximizar; outro clique duplo restaura.
+3. Leva o ponteiro a uma aresta ou canto (o cursor muda) e arrasta para redimensionar.
+
+**Fluxo (por dentro)**
+
+1. Um `mousedown` na barra que não caia num botão nem num campo de texto chama o comando de arrastar do plugin: a partir daí é o gestor de janelas que manda, por isso não há arrasto a saltar.
+2. Um `mousedown` numa das oito pegas (`.rz-grip`, 3 px nas arestas e 8 px nos cantos) chama o comando de redimensionar com a direcção dessa pega.
+3. Com a janela maximizada as pegas desaparecem: não há o que redimensionar.
+
+**Dicas**
+
+- Os menus, a caixa de comandos e os interruptores de layout da barra nunca arrastam a janela — são botões, e o clique é deles.
+
+**Limites**
+
+- Só na app desktop. Mover e redimensionar são do gestor de janelas do sistema: num ambiente sem gestor de janelas (um servidor X de teste, por exemplo) o pedido chega mas nada se move.
+
+<sub>Cobre: `titlebar:drag`, `titlebar:resize`</sub>
+
+---
+
+## Personalizar o layout: o que a moldura mostra e onde fica cada parte
+
+A barra de título tem a pesquisa, os interruptores das três zonas (barra lateral, painel inferior, Co-Dev) e o «Personalizar o layout…», que abre um diálogo com tudo o resto: esconder a barra de menus, a barra de actividade ou a barra de estado, pôr a barra lateral à direita, abrir a caixa de comandos ao centro, centrar o editor, e os modos Zen e ecrã inteiro. O que escolhes fica guardado nesta máquina.
+
+<sub>Código: `ui-app/src/features/layout/`, `ui-app/src/features/shell.css`, `ui-app/src/app/styles.ts` · revisto em 2026-12-01</sub>
+
+| Acção | Onde |
+|---|---|
+| [Personalizar o layout](#personalizar-o-layout) | barra de título › «Personalizar o layout…» · paleta › Ver: Personalizar o layout… · menu View › Personalizar o layout… |
+| [Pesquisar a partir da barra de título](#pesquisar-a-partir-da-barra-de-titulo) | barra de título › ícone da lupa |
+
+### Personalizar o layout
+
+**Onde:** barra de título › «Personalizar o layout…» · paleta › Ver: Personalizar o layout… · menu View › Personalizar o layout…
+
+Abre o diálogo com três secções: o que está visível, onde fica cada parte e os modos de ecrã. Cada linha diz o atalho que já existe, quando tem.
+
+**Como usar**
+
+1. Carrega no ícone da moldura, na barra de título (ou «Ver: Personalizar o layout…» na paleta).
+2. Liga e desliga o que queres ver: barra de menus, barra de actividade, barra lateral primária, barra lateral secundária (o Co-Dev), painel inferior e barra de estado.
+3. Escolhe o lado da barra lateral (esquerda ou direita) e onde abre a caixa de comandos (topo ou centro).
+4. Em «Modos», liga o ecrã inteiro, o modo Zen ou o layout centrado.
+5. «Repor o layout por omissão» devolve tudo ao início (fica desligado quando já está tudo como nasceu).
+
+**Fluxo (por dentro)**
+
+1. O que é nosso (visibilidades da moldura, lado da barra lateral, caixa de comandos, centrado, Zen) é um estado puro que se transforma em classes na página (`lay-*`); o CSS da feature faz o resto. Fica guardado em `dx-layout`, no armazenamento local, e volta ao arrancar — menos o Zen, que nunca volta guardado (uma app que abrisse em Zen esconderia tudo sem explicação).
+2. A barra lateral primária, a secundária e o painel inferior NÃO têm estado aqui: continuam a ser as larguras que a moldura guarda, com os seus interruptores e atalhos (Ctrl+B, Ctrl+Alt+B, Ctrl+J). O diálogo lê-as no momento em que abre, para nunca mostrar um estado diferente do que se vê.
+3. Com a barra lateral à direita, ela e a secundária trocam de lado (como no VS Code) e o arrasto dos separadores inverte-se: os redimensionadores perguntam o lado no momento em que se agarra.
+4. O ecrã inteiro é da janela da app (ou do ecrã do browser, quando a página o pode pedir). O modo Zen esconde as barras pelo CSS e pede ecrã inteiro; ao sair, volta exactamente o que estava.
+
+**Dicas**
+
+- O modo Zen não perde nada: as larguras ficam onde estavam e voltam quando sais.
+- Ctrl+K Z entra e sai do Zen; F11 é o ecrã inteiro (a depurar, F11 continua a ser o «step into» da sessão).
+
+**Limites**
+
+- O alinhamento do painel inferior (esquerda/direita/centro/justificado) ainda não existe: o painel vive dentro da zona do editor e mudá-lo pede mexer na árvore da página — fica para a fase seguinte.
+- Não há barra de actividade secundária no dxtutor: a barra lateral secundária é o painel do Co-Dev.
+- O ecrã inteiro aparece desligado, com o motivo, quando a plataforma não o oferece.
+
+<sub>Cobre: `layout:open`, `layout:close`, `layout:toggle`, `layout:choose`, `layout:reset`, `cmd:View: Customize Layout…`, `cmd:View: Toggle Menu Bar`, `cmd:View: Toggle Activity Bar`, `cmd:View: Toggle Status Bar`, `cmd:View: Move Primary Side Bar to the Other Side`, `cmd:View: Toggle Centered Layout`, `cmd:View: Toggle Zen Mode`, `cmd:View: Toggle Full Screen`</sub>
+
+### Pesquisar a partir da barra de título
+
+**Onde:** barra de título › ícone da lupa
+
+Abre o painel de pesquisa do workspace, o mesmo do Ctrl+Shift+F.
+
+**Como usar**
+
+1. Carrega na lupa, à esquerda dos interruptores de zonas.
+
+**Fluxo (por dentro)**
+
+1. Abre o pane Search da barra lateral (`goPane('search')`), sem nada de novo por baixo.
+
+<sub>Cobre: `layout:search`</sub>
+
+---
+
 ## Ainda sem notas
 
 Acções da barra do editor que ainda não têm nota (a lista só encolhe):
 
 - `tabs:startDebug`
-- `tabs:dxRun`

@@ -813,6 +813,168 @@ R4 integração.
   Django/FastAPI/`python3 main.py`. As ferramentas procuram-se no PATH da shell de login. Medido com os 13 templates e
   com `delonix init`: `docker compose config`, `delonix compose config`, `delonix stack validate` e `make -n` aceitam
   os comandos. Testes: `cargo test -p tutor-eval runplan`.
+- **R2 — o RUN e as teclas (`features/runner/`, A7/A8; `app/run-keys.ts`):** as teclas, os menus, a barra do editor e
+  a paleta chamam as MESMAS funções (`runProject`, `runOrDebug`, `stopRunOrDebug`), que lêem `services.runner` no acto;
+  sem ele (browser, ou sem pasta) fica o de antes (o `dxRun` do Studio, o depurador). O F5 depura quando há sessão,
+  binário Cargo na raiz ou `CMakeLists.txt` (`dbgHasTarget`). O Ctrl+R era o «recarregar» do webview (a página
+  perdia o estado). Escolha: a da pessoa (`run-choice:<raiz>`) › a `default` do `run.json` › a única › pergunta na
+  paleta. A aprovação partilhada mostra o comando, a pasta e o texto que o define, e só volta quando a impressão
+  digital muda (`run-trust:<raiz>`, LS); CADA arranque vai à auditoria (`run.start`), e sem auditoria não corre. Uma
+  configuração do devcontainer levanta a sessão primeiro, com as `forwardPorts` publicadas (`session_up_with_ports`).
+  Corre num terminal de tarefa `RUN · <rótulo>` (interactivo) sem esperar pelo fim; um destacado (Compose/Delonix)
+  fica «de pé» até ao Stop. Parar = `DXR.term.stopTask(rótulo)` (Ctrl+C no PTY, 8 s, depois mata) + o `stop` do plano
+  num terminal `… · stop`. Testes: `tests/runner.test.ts`, `cargo test -p tutor-eval runplan forwarded`,
+  `cargo test -p dxtutor-ide devcontainer`.
+- **R3 — o «Run log»** (`domain/log.ts`, `application/run-log.ts`, `ui/log-view.ts`, `styles.css`): o separador do
+  painel nasce no primeiro RUN (só desktop: nenhum golden muda). Entra a saída do terminal da tarefa (`runTask` com
+  `onData`: o PTY entrega os pedaços ao xterm E ao registo) e, num destacado de pé, os `logs -f` de cada serviço do
+  plano (`DXR.streamCmd`, `cd '<pasta>' && …`, mortos no Stop). Linhas limpas (CSI/OSC fora; o `\r` de uma barra de
+  progresso fica com o último estado), o prefixo `serviço | ` só na saída de um Compose/Delonix, o nível pela linha
+  (JSON/pino, logfmt, `[INFO]`, `ERROR:`, pânico, traceback, `error[E…]`), continuações herdam-no. 10 000 linhas no
+  registo, 2 000 no documento; a vista ACRESCENTA nós e só redesenha tudo quando a corrida ou os filtros mudam; o
+  campo do filtro nunca é redesenhado. Modo debug por pasta (`run-dev:<raiz>`): `DEV_ENV` por cima das variáveis do
+  plano, reinicia o que corre e vai na linha da auditoria. O Compose corre em primeiro plano (`up --build`): os serviços
+  chegam prefixados na saída da tarefa; o plano dá-lhe `COMPOSE_PROGRESS=plain` (no terminal, o progresso redesenha o
+  ecrã e cada quadro seria uma linha). Testes: `tests/runner.log.test.ts`, `cargo test -p tutor-eval runplan`.
+- **R4 — integração** (`domain/summary.ts`; no painel `domain/run-card.ts`, `ui/run-card-view.ts`): o runner guarda a
+  última corrida da pasta (`last()`, esquecida ao trocar de pasta) e resume-a com as contagens do registo (`byService`:
+  erros e avisos por serviço, que saem com as linhas que caem da cabeça) em `services.runner.summary()`; o painel lê-o
+  no acto e põe o cartão «Run» no topo do Services (estado, comando, pasta, serviços → `showLog({service, level})` abre
+  o Run log filtrado, as portas do plano em escuta ou não, Stop/Run). O `#st-run` (só desktop, antes do `#st-tests`):
+  «▶ Run» parado (corre), «● rótulo» a correr, «✖ rótulo (código)» quando saiu mal (130 não conta) — os dois abrem o
+  Run log. Barra e cartão acompanham no máximo 3×/s; o painel só redesenha com o Services à vista
+  (`services.panel.redrawServices`). O passo `run` do auto-teste corre um Makefile real numa pasta temporária: Ctrl+R,
+  aprovação, níveis, filtro, ligação, barra, cartão, modo debug e Shift+F5. Testes: `tests/runner.card.test.ts`.
+
+## A barra de título é nossa (`ui-app/src/features/titlebar/`, 2026-12-01)
+
+A app corre **sem a moldura do sistema** (`decorations: false` no `tauri.conf.json`), como o Antigravity e o
+VS Code: os controlos da janela são da IDE. Feature nova e tipada (A7/A8, está em `FEATURES`):
+
+```
+features/titlebar/
+  domain/controls.ts       os três controlos e a sua ordem, o ícone/título de cada um (o do meio troca com o
+                           estado), que parte da barra arrasta, o clique duplo, as 8 arestas e as classes das
+                           pegas. PURO.
+  application/             ports.ts (FramePort/FrameView) + frame-controls.ts (minimizar, maximizar, fechar,
+                           arrastar, redimensionar; o estado «maximizada» pergunta-se SEMPRE à janela).
+  ui/                      view.ts (o grupo nasce na `.tb-right` e as pegas na `.app`), actions.ts
+                           (`win:*` no despachante partilhado + o rato), messages.ts (en/ptAO).
+  infrastructure/frame.ts  a porta sobre o cliente IPC.
+  index.ts                 composição; no browser `mount()` não faz nada e nenhum botão aparece.
+```
+
+- **O cliente IPC é `platform/tauri/frame.ts`** e é o ÚNICO sítio que nomeia os comandos do plugin de janela do
+  Tauri (`minimize`, `toggle_maximize`, `is_maximized`, `close`, `start_dragging`, `start_resize_dragging`, com
+  `label: null`). Tem de ser fora da subárvore: o A8 reprova a palavra `window` em qualquer ficheiro da feature
+  que não seja o bridge — nos nomes dos comandos E no texto das mensagens (o `close` em inglês é «Close», não
+  «Close window»). Não são comandos nossos: não entram na matriz de IPC (ficam 357).
+- **Permissões** em `src-tauri/capabilities/default.json` (o `core:window:allow-start-resize-dragging` é novo; as
+  outras já lá estavam, sem ninguém as usar). O `src-tauri/gen/schemas/capabilities.json` é gerado pelo build.
+- **Redimensionar não depende do gestor de janelas dar arestas:** oito pegas finas (`.rz-grip`, 3 px nas arestas e
+  8 px nos cantos) chamam o comando de redimensionar com a direcção; maximizada, as pegas saem.
+- Um `mousedown` na barra arrasta a janela, menos onde o alvo (ou um antepassado até à barra) é um botão ou um
+  campo — os menus, a caixa de comandos e os interruptores de layout continuam a ser cliques. `detail >= 2`
+  (clique duplo) maximiza/restaura, como o `data-tauri-drag-region` do Tauri faz.
+- Um erro da janela (uma permissão em falta) vai para um aviso: nunca um botão que não faz nada em silêncio.
+- **Medido na app real** (2026-12-01, passo temporário do auto-teste sob Xvfb, depois removido): `frameless`, os
+  três botões pela ordem, 8 pegas, os ícones desenhados, e as cinco chamadas à janela aceites (`is_maximized`,
+  `toggle_maximize`, `start_dragging`, `start_resize_dragging`) sem erro de permissão. GOTCHA-Xvfb: sem gestor de
+  janelas o `is_maximized` responde sempre `true` e o maximizar/mover/redimensionar não acontecem — o pedido chega,
+  não há quem o execute; essa parte vê-se na máquina do dono, não no auto-teste.
+- Os três `win-dot` decorativos (os pontos à macOS do protótipo) saíram do `index.html`. Nenhum golden mudou (a
+  moldura não entra neles). Testes: `tests/titlebar.test.ts` (domínio, caso de uso com uma janela falsa, e a
+  feature na cadeia real com o IPC falso: botões, arrasto, pegas, e no browser nada).
+- Em fila, da mesma decisão do dono: os controlos de layout na barra («Customize Layout…», painéis, pesquisa), o
+  diálogo «Customize Layout» (visibilidades, posição da barra lateral, alinhamento do painel, Full Screen/Zen/
+  Centered, repor) e os Codicons nas barras.
+
+## Personalizar o layout (`ui-app/src/features/layout/`, 2026-12-01)
+
+A fase seguinte da mesma decisão: os controlos de layout na barra de título e o diálogo «Customize Layout».
+Feature nova e tipada (A7/A8, está em `FEATURES`), a correr no browser e na app:
+
+```
+features/layout/
+  domain/layout.ts        o estado (visibilidades da moldura, lado da barra lateral, caixa de comandos,
+                          centrado, Zen), os valores por omissão, a leitura do que estava guardado, as
+                          classes `lay-*` e as linhas do diálogo. PURO.
+  application/            ports.ts (ShellPort/FullscreenPort/StorePort/LayoutViewPort) + layout-service.ts.
+  ui/                     controls.ts (os dois botões da barra), dialog.ts (o `#lay`), actions.ts
+                          (`layout:*` + Escape + Ctrl+Alt+B), messages.ts (en/ptAO).
+  infrastructure/shell.ts a shell, o armazenamento local e o ecrã inteiro (janela da app, ou a API da página).
+  index.ts                composição, `services.layout`, as entradas da paleta e do menu View.
+  styles.css              as regras das classes e o diálogo (entra DEPOIS do shell.css — é a camada que
+                          modifica a moldura; a ordem está em `app/styles.ts`).
+```
+
+- **Duas verdades, não:** a barra lateral primária, a secundária (o painel do Co-Dev) e o painel inferior
+  continuam a ser as larguras que a `features/shell` guarda (`--side-w`/`--agent-w`/`--panel-h`), com os seus
+  interruptores e atalhos; o diálogo LÊ-AS no acto e alterna-as onde vivem. O ecrã inteiro pergunta-se à janela.
+  Só o que é novo (barra de menus, barra de actividade, barra de estado, lado da barra lateral, posição da caixa
+  de comandos, centrado, Zen) é estado desta feature, guardado em `dx-layout` — **menos o Zen**, que nunca volta
+  guardado (uma app a abrir em Zen esconderia tudo sem explicação).
+- **A moldura passou a ter medidas variáveis:** `--act-w` (barra de actividade), `--status-h` (barra de estado) e
+  `--title-h` no `shell.css`; esconder uma barra é pôr a variável a `0px` e `display:none`. O `#rsz-side` lê o
+  `--act-w`.
+- **Barra lateral à direita:** ela e a secundária trocam de lado (como no VS Code) por `grid-column` explícito, e o
+  arrasto dos separadores inverte-se — o `mkRz` da shell aceita o `inv` como FUNÇÃO e pergunta
+  `services.layout?.sidebarRight()` no momento em que se agarra.
+- **F11 e Ctrl+K Z** ficam nos atalhos globais (`features/shortcuts.ts`), que perguntam por nós no acto: o F11 é o
+  «step into» quando há sessão de depuração (`dbgActive()`, novo export da `features/debug`) e o ecrã inteiro
+  quando não há. O Ctrl+Alt+B (barra lateral secundária) é da feature. O F11 entrou no `ELSEWHERE` do
+  `e2e/shortcuts.e2e.ts` (como o zoom: é da janela da app, e o headless não prova o ecrã inteiro do browser), e o
+  `seen()` desse e2e passou a olhar para as classes `lay-*` — sem isso, o Ctrl+K Z parecia uma tecla sem efeito.
+- **O alinhamento do painel inferior (esquerda/direita/centro/justificado) NÃO entrou:** o painel vive dentro da
+  `.edit` e justificá-lo obriga a mexer na árvore da página (o nó sai da zona do editor). Fica para a fase
+  seguinte, com a sua medição. Barra de actividade secundária não existe no dxtutor (a lateral secundária é o
+  painel do Co-Dev): não se inventou uma opção que não faz nada.
+- As entradas da paleta e do menu View são da feature (o padrão do zoom: `CMD.push` + redefinir o `items` do View
+  e redesenhar a menubar), não do `app/commands.ts`. O `tests/notes.docs.test.ts` passou a aceitar o rótulo de um
+  comando vindo do catálogo da feature (antes só olhava para os literais do `commands.ts`/`boot-steps.ts`).
+- Nenhum golden mudou. Testes: `tests/layout.test.ts` (domínio, caso de uso com portas falsas, e a feature na
+  cadeia real: os botões pela ordem, o diálogo, as classes, o lado da barra lateral, o Ctrl+Alt+B, a paleta e o
+  menu). **Medido na app real** (passo temporário do auto-teste sob Xvfb, removido): os dois botões, o diálogo com
+  as 11 linhas, uma visibilidade a aplicar-se (a barra de estado sai do ecrã), repor, e as permissões
+  `set_fullscreen`/`is_fullscreen` aceites.
+
+## Os ícones da interface, medidos (`ui-app/src/boot.ts`, `scripts/icon-audit.mjs`, 2026-12-01)
+
+Decisão do dono (a terceira parte do pedido do Antigravity): **os 63 ícones ficam os nossos** — os Codicons do
+VS Code são **CC BY 4.0**, não MIT como se pensava (no `microsoft/vscode-codicons` o `LICENSE` é CC BY 4.0 e só o
+`LICENSE-CODE` é MIT), e trocar o conjunto por uma licença com obrigação de atribuição não se justificava. Em vez
+da troca, afinaram-se os que estavam medidos fora de tom. **Nada de gosto: tudo medido no motor de desenho**
+(`npm run icons:check` → `scripts/icon-audit.mjs`, Chromium pelo Playwright; o `getBBox` do próprio `<svg>`, que
+conta os `transform` dos filhos).
+
+O que a medição encontrou e ficou corrigido:
+- **`class="fill"` não preenchia nada.** O `base.css` só tinha `svg.ico.fill` (a classe no `<svg>`), e a tabela de
+  ícones põe `class="fill"` no CAMINHO: as 9 formas marcadas herdavam o `fill:none` do svg e desenhavam-se em
+  CONTORNO (`sparkle`, `folder`, `folderOpen`, `dots`, `python`, `rust`, `broadcast`). Regra nova:
+  `svg.ico .fill{fill:currentColor;stroke:none}`.
+- **O buraco do `rust` era pintado com `--bg-side`** (`.ic-hole`): certo na barra lateral, errado em todo o resto.
+  Agora é um buraco a sério — subcaminho com `fill-rule="evenodd"` — e o `.ic-hole` deixou de existir.
+- **O `folder` desenhava fora do viewBox** (a aresta de baixo ia a x = −0,6, 15 de largura): `h-13` → `h-11.8`, e
+  fica 1,6..14,4 como o `folderOpen`.
+- **Descentrados**: `collapse` (6,75 / 6,5), `sparkle` (cy 7), `python` (cx 4,8 — só estava desenhada METADE da
+  marca; a outra é a mesma forma rodada 180°), `rust` e `cloud`. Centrados por `translate` (ou pelos y absolutos,
+  no `sparkle`).
+- **O traço desenhado ia de 0,93 px (barra de estado, 13 px) a 1,58 px (cartão do Code review, 22 px)** — 70% de
+  diferença no mesmo conjunto, porque só dois contextos ajustavam o `stroke-width`. Agora cada contexto que muda o
+  tamanho ajusta-o para o traço VISÍVEL ficar nos ~1,15 px da base: 22 px → 0,84 · 15 px → 1,23 · 14 px → 1,31 ·
+  13 px → 1,42.
+
+Regras que ficam:
+- **`npm run icons:check`** reprova um ícone cortado pelo viewBox, descentrado (centro a mais de 0,8 de (8,8)) ou
+  fora do tamanho de tom (±28% da mediana, 11,6). `chev`, `close`, `win-close`, `win-min` e `dots` estão na lista
+  `THIN`: são estreitos por natureza, como no VS Code.
+- `tests/icons.test.ts` guarda o que se prova sem motor de desenho: a regra do `fill`, nenhum `.ic-hole`, nenhuma
+  coordenada absoluta fora de [−0,5; 16,5] e o traço por tamanho.
+- **Nenhum golden mudou**: os 7 snapshots que mostram ícones não contêm nenhum dos corrigidos (medido antes de
+  mexer — `folder`, `collapse`, `python`, `rust`, `cloud` e `sparkle` não aparecem em nenhum), e o resto da
+  afinação é CSS, que não entra nos snapshots.
+- O conjunto `.cc-ico` do compositor (17/18 px, pesos 1,2–1,7) é outro e ficou como estava: foi afinado à mão para
+  dar ênfase ao botão de enviar.
 
 ## CSS por feature (`ui-app/src/app/styles.ts`, ADR-0004 U6a)
 
@@ -915,7 +1077,7 @@ cpp, sql.
   secção «Frameworks & tools»; o percurso fica com a chave do subject (`LTS.lang = "django"`) e a
   linguagem do curso dá extensão, indentação e avaliador. Sem curso: «Coming soon», como uma
   linguagem sem plugin.
-- **Lições interactivas** (`tutor_core::lesson`; no Rust, todas as unidades: `u1` a `u26` e as de bases de dados `udb1` a `udb6`; no Go, `u1` a `u10` e `udb1` a `udb6`, as outras
+- **Lições interactivas** (`tutor_core::lesson`; no Rust, todas as unidades: `u1` a `u26` e as de bases de dados `udb1` a `udb6`; no Go, `u1` a `u14` e `udb1` a `udb6`, as outras
   ainda com `concepts` e drills): um passo
   `concept` com `[[unit.step.lesson]]` (text/note/run/fail/trace/ask/table) abre num leitor a toda a largura no lugar do
   `body`. Cada texto é `{en, pt}` e o curso segue a língua da IDE (`[unit.pt]`, `[unit.step.pt]`, `justification_pt`): o backend manda as

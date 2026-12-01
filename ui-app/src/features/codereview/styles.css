@@ -97,7 +97,7 @@
   .cr-imp-b{padding:10px 12px 2px}
   .cr-imp-b .cr-code{margin-bottom:10px}
   .cr-side .btn,.cr-page .btn{display:inline-flex;align-items:center;gap:5px;width:auto;margin:0;padding:4px 10px;font-size:11.5px;border-radius:6px}
-  .cr-side .btn .ico,.cr-page .btn .ico{width:13px;height:13px}
+  .cr-side .btn .ico,.cr-page .btn .ico{width:13px;height:13px;stroke-width:1.42}
   .cr-side .btn:disabled,.cr-page .btn:disabled{opacity:.45;cursor:default}
   .cr-test{margin:0 12px 12px;padding:9px 11px;border-radius:8px;border:1px solid var(--border);font-size:12px;display:flex;flex-direction:column;gap:8px}
   .cr-test.run{flex-direction:row;align-items:center;gap:9px;color:var(--fg-dim)}
@@ -107,7 +107,7 @@
   .cr-out{font-family:var(--font-mono);font-size:11px;max-height:240px;overflow:auto;white-space:pre-wrap;background:var(--bg-base);border:1px solid var(--border);border-radius:6px;padding:8px;margin:6px 0 0}
   .cr-acts{display:flex;gap:8px;flex-wrap:wrap}
   .cr-cta{text-align:center;padding:26px 18px;border:1px dashed var(--border-strong);border-radius:12px;color:var(--fg-dim)}
-  .cr-cta>.ico{width:22px;height:22px;color:var(--accent-hover)}
+  .cr-cta>.ico{width:22px;height:22px;stroke-width:.84;color:var(--accent-hover)}
   .cr-cta h3{margin:8px 0 6px;color:var(--fg);font-size:14px}
   .cr-cta p{font-size:12.5px;line-height:1.6;margin:0 0 14px}
   .cr-cta .btn{margin:0 auto}

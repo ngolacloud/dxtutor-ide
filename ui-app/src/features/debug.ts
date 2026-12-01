@@ -28,7 +28,7 @@
 import { $, hd, svg, esc, toast } from "../core";
 import { RP } from "../app/store/registry";
 import { bpLine, bpPath } from "./debug/domain/breakpoints";
-import { fsKeyFor, type Session } from "./debug/domain/session";
+import { cargoTargets, fsKeyFor, type Session } from "./debug/domain/session";
 import { makeDebugEngine } from "./debug/application/debug-engine";
 import { tauriDebug, tauriProjectDebug } from "./debug/infrastructure/tauri";
 import { bindActions, type ActionTable } from "./debug/ui/actions";
@@ -354,6 +354,20 @@ RP.debug = renderDebugPane;
 const dbgStepOver = (): Promise<void> => dbgStep(false);
 export { renderDebugPane, BPS as dbgBreaks, dbgCurrent, startDebug, dbgContinue, dbgStepOver as dbgStep, dbgStepInto, dbgStop, toggleBp, drawDbg, saveBps };
 /* r23 F2: os atalhos novos (features/shortcuts.ts) e a paleta (app/commands.ts) */
+/* O RUN (R2): o F5 depura quando há o que depurar e, senão, corre o projecto. */
+/** Há uma sessão de depuração (a correr ou parada)? O F5/Shift+F5 do RUN e o F11 (step into a depurar, ecrã inteiro sem sessão). */
+export const dbgActive = (): boolean => !!SESSION;
+/** Há um programa para o F5 depurar na pasta? Um projecto Cargo com binários na raiz (o que o F5 constrói e lança),
+ *  ou um CMake (o F5 pergunta pelo executável). */
+export function dbgHasTarget(): boolean {
+  if (!root()) return false;
+  const pre = fsRoot();
+  if (content(pre + "CMakeLists.txt") != null) return true;
+  if (content(pre + "Cargo.toml") == null) return false;
+  const tomls: Record<string, string> = {};
+  for (const k of fsKeys()) if (k.startsWith(pre) && /(^|\/)Cargo\.toml$/.test(k) && !/\/target\//.test(k)) tomls[k.slice(pre.length)] = content(k) || "";
+  return cargoTargets(tomls, (rel) => content(pre + rel) != null).length > 0;
+}
 export const dbgStepOut = (): Promise<void> => engine.dbgStepOut();
 export const dbgRestart = (): Promise<void> => engine.restart();
 export const dbgStepBack = (): Promise<void> => engine.stepBack();

@@ -58,7 +58,7 @@ The **Basic** units cover printing with `fmt`, variables and types, `if`/`switch
 
 ## How each unit works
 
-All the basic and intermediate units, the database track included, open with an interactive **lesson**: programs you change and run, others that fail on purpose so that you learn to read the compiler, and variables drawn step by step. The advanced units, for now, have a **concept** step, which explains one idea, and **drills**, in which you type a complete, small program line by line, to build muscle memory. In every unit, a **challenge** asks you to write, fix or complete code on your own, and hidden tests, run with `go test`, decide whether it is correct.
+All the basic and intermediate units, the database track included, and the advanced concurrency units open with an interactive **lesson**: programs you change and run, others that fail on purpose so that you learn to read the compiler, and variables drawn step by step. The data-structure units, for now, have a **concept** step, which explains one idea, and **drills**, in which you type a complete, small program line by line, to build muscle memory. In every unit, a **challenge** asks you to write, fix or complete code on your own, and hidden tests, run with `go test`, decide whether it is correct.
 '''
 
 [pt]
@@ -92,7 +92,7 @@ As unidades **básicas** tratam de imprimir com o `fmt`, variáveis e tipos, `if
 
 ## Como é cada unidade
 
-Todas as unidades básicas e intermédias, com as bases de dados incluídas, abrem com uma **lição** interactiva: programas que mudas e corres, outros que falham de propósito para aprenderes a ler o compilador, e as variáveis desenhadas passo a passo. As avançadas, por agora só em inglês, têm um passo de **conceito**, que explica uma ideia, e **drills**, em que escreves um pequeno programa completo, linha a linha, para ganhar prática. Em todas, um **desafio** pede-te que escrevas, corrijas ou completes código sozinho, e testes escondidos, corridos com o `go test`, decidem se está certo.
+Todas as unidades básicas e intermédias, com as bases de dados incluídas, e as avançadas de concorrência abrem com uma **lição** interactiva: programas que mudas e corres, outros que falham de propósito para aprenderes a ler o compilador, e as variáveis desenhadas passo a passo. As de estruturas de dados, por agora só em inglês, têm um passo de **conceito**, que explica uma ideia, e **drills**, em que escreves um pequeno programa completo, linha a linha, para ganhar prática. Em todas, um **desafio** pede-te que escrevas, corrijas ou completes código sozinho, e testes escondidos, corridos com o `go test`, decidem se está certo.
 '''
 
 [[unit]]
@@ -13479,72 +13479,18 @@ justification_pt = "Construir um índice ordena as `n` linhas da tabela, **O(n l
 # ═════════════════════════════════════════════════════════════════════════════
 [[unit]]
 id = "u11-goroutines-waitgroup"
-concepts = '''
-## The idea
-
-**Concurrency** means structuring a program as several independent activities whose lifetimes overlap. **Parallelism** means those activities really execute at the same instant on different CPU cores. Concurrency is about *structure*; parallelism is about *execution*. A well-structured concurrent program runs in parallel whenever the hardware allows it.
-
-Most systems express concurrency with **threads**: flows of control scheduled by the operating system, each with its own large stack. Threads are costly to create and to switch between, because every switch goes through the kernel. Go uses **goroutines** instead: tasks with tiny stacks (a few kilobytes that grow on demand), scheduled by the Go runtime onto a small pool of OS threads. This is called **M:N scheduling**: many goroutines, few threads.
-
-Starting work concurrently is a **fork**. Sooner or later you must **join**: wait until the forked work has finished before you use its results or exit. A `sync.WaitGroup` is a counting join: a counter of outstanding tasks plus a way to block until it reaches zero.
-
-## How Go does it
-
-Prefix any function call with `go`. The arguments are evaluated immediately, in the calling goroutine; the function body runs later, concurrently.
-
-```go
-package main
-
-import (
-	"fmt"
-	"sync"
-)
-
-func greet(name string, wg *sync.WaitGroup) {
-	defer wg.Done()
-	fmt.Println("hello,", name)
-}
-
-func main() {
-	var wg sync.WaitGroup
-	for _, name := range []string{"ana", "rui", "eva"} {
-		wg.Add(1)
-		go greet(name, &wg)
-	}
-	wg.Wait()
-}
-```
-
-Notice that `greet` receives a **pointer** to the WaitGroup. The zero value of `sync.WaitGroup` is ready to use; you never call a constructor.
-
-Since Go 1.22, each iteration of a `for` loop gets a fresh loop variable, so a closure that captures `name` sees its own value. Before 1.22 all closures shared one variable and often saw only the last value, which is why passing the value as an argument, as the drills do, is a common and explicit habit.
-
-## What is special or tricky
-
-- **`main` does not wait.** When `main` returns, the program exits and running goroutines are simply dropped. `time.Sleep` is not synchronisation; it only makes the bug rarer.
-- **Call `Add` before the `go` statement**, not inside the goroutine. Otherwise `Wait` may run first, see zero, and return early.
-- **Never copy a WaitGroup.** Passing it by value gives the goroutine its own counter, so `Wait` never sees the `Done`. `go vet` reports this as passing a lock by value.
-- More `Done` calls than `Add` panics with `sync: negative WaitGroup counter`. A `Wait` that nobody will ever release ends with `fatal error: all goroutines are asleep - deadlock!`.
-- **Output order is not deterministic.** Prints from goroutines interleave differently each run. If you need a reproducible *result*, design for it: let each goroutine write to its own slot, then combine the slots after `Wait`.
-- Two goroutines writing the same variable without synchronisation is a **data race**. Run `go run -race .` to have the race detector look for it.
-
-## What you will practise
-
-You will launch goroutines with a WaitGroup, collect results into disjoint slots, and split a slice across a fixed number of workers. The challenge asks you to combine those ideas into a parallel computation whose answer is the same on every run.
-'''
 title = "Goroutines & WaitGroup"
+intro = '''
+Goroutines are cheap enough to start one per task, and `sync.WaitGroup` waits for all of them. This unit goes past the first look of unit 10: how many you can start, why they are not threads, and the mistakes that make a program hang or crash.
+'''
 difficulty = 11
 level = "advanced"
-intro = """
-The foundation of Go concurrency. A **goroutine** is a function that runs
-concurrently, multiplexed by the Go runtime onto a small pool of OS threads — so
-cheap you can launch thousands, where native threads would cost you megabytes
-each. Launching one is just `go f()`. But a goroutine runs *independently*: if
-`main` returns, the program ends and in-flight goroutines are dropped. A
-`sync.WaitGroup` is the counter that lets `main` wait for a batch of goroutines to
-finish. You will launch goroutines, coordinate them, and finish by summing a slice
-across several of them — with a deterministic result.
-"""
+
+[unit.pt]
+title = "Goroutines e WaitGroup"
+intro = '''
+As goroutines são baratas ao ponto de se arrancar uma por tarefa, e o `sync.WaitGroup` espera por todas. Esta unidade vai além do primeiro olhar da unidade 10: quantas podes arrancar, porque é que não são threads, e os erros que põem um programa pendurado ou a rebentar.
+'''
 
 [[unit.step]]
 kind = "concept"
@@ -13552,322 +13498,670 @@ id = "c11-goroutines"
 title = "Goroutines vs threads, and WaitGroup"
 points = 5
 difficulty = 11
-run_command = ""
-intro = """
-Goroutines are not OS threads: the runtime schedules many goroutines onto few
-threads, so they are cheap to create and switch. Because they run independently of
-`main`, you need an explicit way to wait for them — that is what a WaitGroup does.
-"""
-body = """
-## Goroutines
+intro = '''
+Thousands of goroutines, work that really runs at the same time, and the two WaitGroup mistakes everyone makes once.
+'''
+[unit.step.pt]
+title = "Goroutines contra threads, e o WaitGroup"
+intro = '''
+Milhares de goroutines, trabalho que corre mesmo ao mesmo tempo, e os dois erros com o WaitGroup que toda a gente comete uma vez.
+'''
 
-```go
-go doWork()        // runs doWork concurrently, returns immediately
-go func() { ... }() // or an anonymous function, launched at once
-```
+[[unit.step.lesson]]
+kind = "text"
+id = "why"
+md.en = '''
+## The problem: five branches, five seconds
 
-A goroutine is a lightweight thread managed by the Go runtime, not the OS. Starting
-one with `go` returns instantly; the work happens alongside the rest of your
-program. The catch: when `main` returns, the whole program exits — any goroutine
-still running is abandoned.
+Each night the head office asks the five branches for their totals. Each answer takes a second, and asked one after the
+other they take five. With a goroutine per branch they take about one.
 
-## WaitGroup: wait for a batch
+A goroutine is not an operating-system thread. A thread reserves a stack of about a megabyte and costs a system call to
+start. A goroutine starts with a few kilobytes of stack that grows when needed, and the Go **runtime** runs all of them on
+a few threads, about one per CPU core (`runtime.GOMAXPROCS`). When a goroutine waits (for the network, a channel, a
+`time.Sleep`), the runtime puts another one on the thread. That is why ten thousand of them are nothing special.
+'''
+md.pt = '''
+## O problema: cinco filiais, cinco segundos
 
-```go
-var wg sync.WaitGroup
-for i := 0; i < 3; i++ {
-    wg.Add(1)              // one more goroutine to wait for
-    go func() {
-        defer wg.Done()    // mark this one done on return
-        work()
-    }()
-}
-wg.Wait()                  // block until the counter reaches zero
-```
+Todas as noites a sede pede às cinco filiais os seus totais. Cada resposta leva um segundo, e pedidas uma a seguir à
+outra levam cinco. Com uma goroutine por filial levam cerca de um.
 
-Three calls do all the work: **`Add(n)`** raises the counter, **`Done()`** lowers
-it by one (put it in a `defer` so it always runs), and **`Wait()`** blocks until
-the counter hits zero. This is how `main` holds on until every goroutine finishes.
+Uma goroutine não é uma thread do sistema operativo. Uma thread reserva uma pilha de cerca de um megabyte e custa uma
+chamada ao sistema para arrancar. Uma goroutine começa com uns poucos kilobytes de pilha que crescem quando é preciso, e o
+**runtime** do Go corre-as todas em poucas threads, mais ou menos uma por núcleo do CPU (`runtime.GOMAXPROCS`). Quando uma
+goroutine espera (pela rede, por um canal, por um `time.Sleep`), o runtime põe outra na thread. É por isso que dez mil
+delas não são nada de especial.
+'''
 
-## Passing the loop value
-
-When you launch a goroutine inside a loop, pass the loop value as an **argument**
-so each goroutine gets its own copy:
-
-```go
-go func(n int) { use(n) }(i)
-```
-
-## A trick for lock-free results
-
-If each goroutine writes to a **different slot** of a shared slice
-(`results[i] = ...`), no two goroutines ever touch the same memory, so you need no
-lock at all. You will use this to collect partial sums.
-"""
-
-[[unit.step]]
-kind = "drill"
-id = "d1-goroutines-wg"
-title = "Launch goroutines, wait with a WaitGroup"
-points = 10
-difficulty = 11
-placeholder_policy = "on_demand"
-run_command = "go run ."
-intro = """
-Each iteration registers one goroutine with `Add(1)` and launches it; `defer
-wg.Done()` marks it finished on return; `wg.Wait()` holds `main` until all three
-are done, so the final line is guaranteed to print last.
-"""
-prompt = """
-Launch three goroutines and use a `sync.WaitGroup` so `main` waits for all of them.
-"""
-target = '''
+[[unit.step.lesson]]
+kind = "run"
+id = "many"
+code = '''
 package main
 
 import (
-    "fmt"
-    "sync"
+	"fmt"
+	"sync"
 )
 
 func main() {
-    var wg sync.WaitGroup
-    for i := 1; i <= 3; i++ {
-        wg.Add(1)
-        go func(n int) {
-            defer wg.Done()
-            fmt.Println("goroutine", n, "ran")
-        }(i)
-    }
-    wg.Wait()
-    fmt.Println("all goroutines finished")
+	const n = 10000
+	results := make([]int, n)
+
+	var wg sync.WaitGroup
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			results[i] = i + 1
+		}(i)
+	}
+	wg.Wait()
+
+	total := 0
+	for _, r := range results {
+		total += r
+	}
+	fmt.Println(n, "goroutines, total", total)
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Begins a grouped import...",
-    "...of `fmt` for printing...",
-    "...and `sync` for the WaitGroup.",
-    "Closes the import group.",
-    "",
-    "Opens `main`.",
-    "Declares a WaitGroup: a counter of outstanding goroutines.",
-    "Loops to launch three goroutines.",
-    "Registers one more goroutine before starting it.",
-    "Starts a goroutine running an anonymous function; `n` is its own copy of `i`.",
-    "`defer` guarantees `Done` runs on return, decrementing the counter.",
-    "The goroutine's work: print its number.",
-    "Closes and calls the anonymous function with the current `i`.",
-    "Closes the loop body.",
-    "Blocks until the counter hits zero — all three goroutines finished.",
-    "Prints a final line, guaranteed after every goroutine.",
-    "Closes `main`.",
-]
-explanation = """
-`Add`/`Done`/`Wait` are the whole protocol. The three worker lines may print in any
-order — that is concurrency — but the final line always prints last, because
-`Wait` blocks until the count returns to zero.
-"""
+output = '''
+10000 goroutines, total 50005000
+'''
+note.en = '''
+Ten thousand goroutines start, write and finish in a few milliseconds. Each one writes only to **its own** index of the
+slice, so no two touch the same memory and no lock is needed.
+'''
+note.pt = '''
+Dez mil goroutines arrancam, escrevem e acabam em poucos milissegundos. Cada uma escreve só no **seu** índice da slice,
+por isso nenhumas duas mexem na mesma memória e não é preciso lock.
+'''
 
-[[unit.step]]
-kind = "drill"
-id = "d2-wg-index"
-title = "Collect results without a lock"
-points = 10
-difficulty = 11
-placeholder_policy = "on_demand"
-run_command = "go run ."
-intro = """
-Each goroutine writes to its own slot of the `results` slice, so no two goroutines
-ever touch the same memory — disjoint writes need no mutex. `main` reads the slice
-only after `Wait` returns.
-"""
-prompt = """
-Square four numbers concurrently, each goroutine writing into its own slice slot.
-"""
-target = '''
+[[unit.step.lesson]]
+kind = "run"
+id = "parallel"
+code = '''
 package main
 
 import (
-    "fmt"
-    "sync"
+	"fmt"
+	"sync"
+	"time"
 )
 
+// fetch pretends to ask a branch for its total over the network.
+func fetch(branch string) int {
+	time.Sleep(200 * time.Millisecond)
+	return len(branch) * 1000
+}
+
 func main() {
-    nums := []int{10, 20, 30, 40}
-    results := make([]int, len(nums))
-    var wg sync.WaitGroup
-    for i, n := range nums {
-        wg.Add(1)
-        go func(idx, val int) {
-            defer wg.Done()
-            results[idx] = val * val
-        }(i, n)
-    }
-    wg.Wait()
-    fmt.Println(results)
+	branches := []string{"Viana", "Talatona", "Cacuaco", "Kilamba", "Benfica"}
+	totals := make([]int, len(branches))
+
+	start := time.Now()
+	var wg sync.WaitGroup
+	for i, b := range branches {
+		wg.Add(1)
+		go func(i int, b string) {
+			defer wg.Done()
+			totals[i] = fetch(b)
+		}(i, b)
+	}
+	wg.Wait()
+
+	fmt.Println(totals)
+	fmt.Println("faster than one after the other:", time.Since(start) < 5*200*time.Millisecond)
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Begins a grouped import...",
-    "...of `fmt`...",
-    "...and `sync`.",
-    "Closes the import group.",
-    "",
-    "Opens `main`.",
-    "The input: a slice of four numbers.",
-    "A results slice of the same length — each goroutine owns one slot.",
-    "A WaitGroup to wait for every goroutine.",
-    "Loops over the slice with index and value.",
-    "Registers one more goroutine.",
-    "Launches a goroutine; `idx` and `val` are its own copies.",
-    "`Done` runs on return.",
-    "Writes only to slot `idx` — no two goroutines share a slot, so no lock is needed.",
-    "Closes and calls the goroutine with this index and value.",
-    "Closes the loop body.",
-    "Waits for all goroutines to finish.",
-    "Prints the fully-populated results slice.",
-    "Closes `main`.",
-]
-explanation = """
-Writing to disjoint indices is the simplest safe way to gather concurrent results:
-no shared mutable cell, so no data race. The output `[100 400 900 1600]` is always
-in order, because slot `i` is always written by the goroutine that owns index `i`.
-"""
+output = '''
+[5000 8000 7000 7000 7000]
+faster than one after the other: true
+'''
+note.en = '''
+One after the other, five waits of 200 ms take a second. At the same time, they take a little over 200 ms. The
+results come back in the order of the branches, because each goroutine knows its index.
+'''
+note.pt = '''
+Uma a seguir à outra, cinco esperas de 200 ms levam um segundo. Ao mesmo tempo, levam pouco mais de 200 ms. Os
+resultados voltam pela ordem das filiais, porque cada goroutine sabe o seu índice.
+'''
 
-[[unit.step]]
-kind = "drill"
-id = "d3-wg-partials"
-title = "Sum a slice with a fixed worker count"
-points = 10
-difficulty = 11
-placeholder_policy = "on_demand"
-run_command = "go run ."
-intro = """
-A preview of the challenge. Three workers split the slice by striding — worker
-`id` handles indices id, id+3, id+6, ... — each keeping a private running sum, then
-`main` combines the partials after `Wait`.
-"""
-prompt = """
-Add up a slice using three workers, each summing every third element.
-"""
-target = '''
+[[unit.step.lesson]]
+kind = "trace"
+id = "counter"
+code = '''
 package main
 
 import (
-    "fmt"
-    "sync"
+	"fmt"
+	"sync"
 )
 
 func main() {
-    nums := []int{1, 2, 3, 4, 5, 6}
-    const workers = 3
-    partials := make([]int, workers)
-    var wg sync.WaitGroup
-    wg.Add(workers)
-    for w := 0; w < workers; w++ {
-        go func(id int) {
-            defer wg.Done()
-            sum := 0
-            for i := id; i < len(nums); i += workers {
-                sum += nums[i]
-            }
-            partials[id] = sum
-        }(w)
-    }
-    wg.Wait()
-    total := 0
-    for _, p := range partials {
-        total += p
-    }
-    fmt.Println("total =", total)
+	totals := make([]int, 3)
+	var wg sync.WaitGroup
+	wg.Add(3)
+	for i := range totals {
+		go func(i int) {
+			defer wg.Done()
+			totals[i] = (i + 1) * 100
+		}(i)
+	}
+	wg.Wait()
+	fmt.Println(totals)
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Begins a grouped import...",
-    "...of `fmt`...",
-    "...and `sync`.",
-    "Closes the import group.",
-    "",
-    "Opens `main`.",
-    "The numbers to add up.",
-    "A fixed number of workers to divide the work among.",
-    "One result slot per worker — again, disjoint slots mean no lock.",
-    "A WaitGroup for the workers.",
-    "`Add` the whole count once, instead of one at a time.",
-    "Launches one goroutine per worker.",
-    "Each worker gets its own id.",
-    "`Done` on return.",
-    "A private running sum for this worker.",
-    "Strided loop: worker `id` handles indices id, id+workers, id+2*workers, ...",
-    "Adds each number it owns.",
-    "Closes the inner loop.",
-    "Stores this worker's partial sum in its own slot.",
-    "Closes and calls the worker goroutine.",
-    "Closes the launch loop.",
-    "Waits for every worker to finish.",
-    "Now combine the partials on the main goroutine.",
-    "Loops over the partial sums.",
-    "Adds each partial into the total.",
-    "Closes the combine loop.",
-    "Prints the final total.",
-    "Closes `main`.",
+
+[[unit.step.lesson.frames]]
+line = 9
+stack = [
+  { name = "totals", value = "len 3", to = "arr" },
 ]
-explanation = """
-Striding splits the work evenly without any shared counter: each worker reads its
-own indices and writes its own slot. Summing the partials afterwards is sequential
-and tiny. The total `21` is deterministic because addition does not care which
-worker finished first.
-"""
+heap = [
+  { id = "arr", value = "[0 0 0]" },
+]
+[unit.step.lesson.frames.note]
+en = "Three empty slots, one per goroutine to come."
+pt = "Três lugares vazios, um para cada goroutine que vem aí."
+
+[[unit.step.lesson.frames]]
+line = 11
+stack = [
+  { name = "totals", value = "len 3", to = "arr" },
+  { name = "wg", value = "counter 3" },
+]
+heap = [
+  { id = "arr", value = "[0 0 0]" },
+]
+[unit.step.lesson.frames.note]
+en = "`Add(3)`: three goroutines still to finish, counted before any of them starts."
+pt = "`Add(3)`: três goroutines ainda por acabar, contadas antes de qualquer uma arrancar."
+
+[[unit.step.lesson.frames]]
+line = 17
+stack = [
+  { name = "totals", value = "len 3", to = "arr" },
+  { name = "wg", value = "counter 3 → 0" },
+]
+heap = [
+  { id = "arr", value = "[0 200 0] … filling up" },
+]
+[unit.step.lesson.frames.note]
+en = "The loop has started all three. They run in any order; each `Done` takes one from the counter."
+pt = "O ciclo arrancou as três. Correm por qualquer ordem; cada `Done` tira um ao contador."
+
+[[unit.step.lesson.frames]]
+line = 18
+stack = [
+  { name = "totals", value = "len 3", to = "arr" },
+  { name = "wg", value = "counter 0" },
+]
+heap = [
+  { id = "arr", value = "[100 200 300]" },
+]
+[unit.step.lesson.frames.note]
+en = "`Wait` returns only when the counter is 0: every slot has been written."
+pt = "O `Wait` só volta quando o contador é 0: todos os lugares foram escritos."
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "negative"
+code = '''
+package main
+
+import (
+	"fmt"
+	"sync"
+)
+
+func printReceipts(wg *sync.WaitGroup, items []string) {
+	for _, item := range items {
+		fmt.Println("receipt:", item)
+		wg.Done()
+	}
+}
+
+func main() {
+	items := []string{"pao", "leite"}
+	var wg sync.WaitGroup
+	wg.Add(1)
+	printReceipts(&wg, items)
+	wg.Wait()
+}
+'''
+error = "panic: sync: negative WaitGroup counter"
+fixed = '''
+package main
+
+import (
+	"fmt"
+	"sync"
+)
+
+func printReceipts(wg *sync.WaitGroup, items []string) {
+	for _, item := range items {
+		fmt.Println("receipt:", item)
+		wg.Done()
+	}
+}
+
+func main() {
+	items := []string{"pao", "leite"}
+	var wg sync.WaitGroup
+	wg.Add(len(items))
+	printReceipts(&wg, items)
+	wg.Wait()
+}
+'''
+note.en = '''
+`Add(1)` promised one `Done`, and two came. The counter cannot go below zero, so the program stops. Count the work
+**before** it starts, with the same number: `wg.Add(len(items))`, or `Add(1)` just before each `go`.
+'''
+note.pt = '''
+O `Add(1)` prometeu um `Done`, e vieram dois. O contador não pode ficar abaixo de zero, por isso o programa pára. Conta o
+trabalho **antes** de ele começar, com o mesmo número: `wg.Add(len(items))`, ou `Add(1)` mesmo antes de cada `go`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "copied"
+code = '''
+package main
+
+import (
+	"fmt"
+	"sync"
+)
+
+func worker(id int, wg sync.WaitGroup, out []int) {
+	defer wg.Done()
+	out[id] = (id + 1) * 100
+}
+
+func main() {
+	out := make([]int, 3)
+	var wg sync.WaitGroup
+	for i := 0; i < 3; i++ {
+		wg.Add(1)
+		go worker(i, wg, out)
+	}
+	wg.Wait()
+	fmt.Println(out)
+}
+'''
+error = "fatal error: all goroutines are asleep - deadlock!"
+fixed = '''
+package main
+
+import (
+	"fmt"
+	"sync"
+)
+
+func worker(id int, wg *sync.WaitGroup, out []int) {
+	defer wg.Done()
+	out[id] = (id + 1) * 100
+}
+
+func main() {
+	out := make([]int, 3)
+	var wg sync.WaitGroup
+	for i := 0; i < 3; i++ {
+		wg.Add(1)
+		go worker(i, &wg, out)
+	}
+	wg.Wait()
+	fmt.Println(out)
+}
+'''
+note.en = '''
+`worker` receives a **copy** of the WaitGroup, as any struct passed by value (unit 6). Its `Done` lowers the copy's
+counter, and the one `main` waits on stays at 3 forever. When the workers end, nothing else can run and Go stops the
+program. Pass `*sync.WaitGroup`; `go vet`, which the tests run, also says «passes lock by value».
+'''
+note.pt = '''
+O `worker` recebe uma **cópia** do WaitGroup, como qualquer struct passada por valor (unidade 6). O seu `Done` baixa o
+contador da cópia, e aquele por que o `main` espera fica em 3 para sempre. Quando os workers acabam, mais nada pode correr
+e o Go pára o programa. Passa um `*sync.WaitGroup`; o `go vet`, que os testes correm, também diz «passes lock by value».
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "threads"
+question.en = "A program has 10 000 goroutines waiting on the network, on a machine with 4 cores. About how many operating-system threads run them?"
+question.pt = "Um programa tem 10 000 goroutines à espera da rede, numa máquina com 4 núcleos. Mais ou menos quantas threads do sistema operativo as correm?"
+options = [
+  { en = "10 000, one per goroutine", pt = "10 000, uma por goroutine" },
+  { en = "A handful, around the number of cores", pt = "Um punhado, à volta do número de núcleos" },
+  { en = "Exactly one", pt = "Exactamente uma" },
+]
+answer = 1
+why.en = "The runtime multiplexes goroutines onto about `GOMAXPROCS` threads (the number of cores), plus a few for blocking system calls. A goroutine that waits gives its thread to another."
+why.pt = "O runtime distribui as goroutines por cerca de `GOMAXPROCS` threads (o número de núcleos), mais algumas para chamadas ao sistema que bloqueiam. Uma goroutine que espera dá a sua thread a outra."
+
+[[unit.step.lesson]]
+kind = "note"
+id = "loopvar"
+tone = "warning"
+md.en = '''
+In this course `go.mod` says `go 1.21`. Up to that version a loop variable is **one** variable shared by every
+iteration, so a goroutine that reads `i` later may see a value of another iteration. That is why these programs pass it
+as an argument: `go func(i int) { … }(i)`. From `go 1.22` on, each iteration has its own variable, and both ways are right.
+'''
+md.pt = '''
+Neste curso o `go.mod` diz `go 1.21`. Até essa versão uma variável do ciclo é **uma só** variável partilhada por todas as
+iterações, por isso uma goroutine que lê o `i` mais tarde pode ver um valor de outra iteração. É por isso que estes
+programas a passam como argumento: `go func(i int) { … }(i)`. A partir do `go 1.22`, cada iteração tem a sua variável, e
+as duas maneiras estão certas.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "One goroutine per task", pt = "Uma goroutine por tarefa" },
+    { en = "`wg.Add(1)` before `go`, `defer wg.Done()` inside", pt = "`wg.Add(1)` antes do `go`, `defer wg.Done()` lá dentro" },
+  ],
+  [
+    { en = "Wait for all of them", pt = "Esperar por todas" },
+    { en = "`wg.Wait()`", pt = "`wg.Wait()`" },
+  ],
+  [
+    { en = "Results without a lock", pt = "Resultados sem lock" },
+    { en = "Each goroutine writes its own index of a slice made beforehand", pt = "Cada goroutine escreve o seu índice de uma slice feita antes" },
+  ],
+  [
+    { en = "Give a WaitGroup to a function", pt = "Dar um WaitGroup a uma função" },
+    { en = "`*sync.WaitGroup`, never a copy", pt = "`*sync.WaitGroup`, nunca uma cópia" },
+  ],
+  [
+    { en = "Use the loop variable in a goroutine", pt = "Usar a variável do ciclo numa goroutine" },
+    { en = "Pass it as an argument (needed before `go 1.22`)", pt = "Passa-a como argumento (preciso antes do `go 1.22`)" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
-id = "ch11-sumparallel"
-title = "Implement SumParallel"
-points = 40
+id = "ch11-fetchall"
+title = "Ask every branch at once"
+points = 20
 difficulty = 11
-entry = "SumParallel"
+task = "fix"
+entry = "FetchAll"
 run_command = "go test ./..."
-intro = """
-Put it together: sum a slice of integers using several goroutines, coordinated by a
-WaitGroup, with a result that is correct and deterministic no matter how the
-runtime schedules the work.
-"""
-instructions = """
-## Your turn
+intro = "Right answers, but no faster than one at a time."
+instructions = '''
+`FetchAll` should call every `fetch` at the same time and return their results in the same order. The results are
+right, but five fetches of 200 ms take a whole second, as if asked one after the other. **Fix it.**
 
-Implement the function `SumParallel`:
-
-```go
-func SumParallel(nums []int) int { ... }
-```
-
-Return the sum of all integers in `nums`, computed with the help of several
-goroutines coordinated by a `sync.WaitGroup`. The result must be correct and
-deterministic regardless of goroutine scheduling.
-
-Examples:
-
-- `SumParallel([]int{1, 2, 3, 4, 5})` → `15`
-- `SumParallel(nil)` → `0`
-
-**Hint:** give each worker a disjoint share of the slice (for example by striding),
-let it compute a private partial sum into its own slot, `Wait` for all of them, then
-add the partials. Addition is commutative, so order never matters.
-
-Hidden tests decide correctness. Implement it, then submit.
-"""
+- `FetchAll(three fetches of 200 ms that return 5000, 8000, 7000)` → `[5000 8000 7000]`, in about 200 ms
+- `FetchAll(nil)` → no results
+'''
 starter = '''
 package student
 
-// SumParallel sums nums using several goroutines coordinated by a WaitGroup.
-func SumParallel(nums []int) int {
-	// TODO: split the work across workers, sum each share, then combine
-	return 0
+import "sync"
+
+// FetchAll calls every fetch at the same time and returns their results in order.
+func FetchAll(fetch []func() int) []int {
+	results := make([]int, len(fetch))
+	var wg sync.WaitGroup
+	for i, f := range fetch {
+		wg.Add(1)
+		go func(i int, f func() int) {
+			defer wg.Done()
+			results[i] = f()
+		}(i, f)
+		wg.Wait()
+	}
+	return results
+}
+'''
+tests = '''
+package student
+
+import (
+	"reflect"
+	"testing"
+	"time"
+)
+
+func slow(v int) func() int {
+	return func() int {
+		time.Sleep(200 * time.Millisecond)
+		return v
+	}
+}
+
+func TestResults(t *testing.T) {
+	got := FetchAll([]func() int{slow(5000), slow(8000), slow(7000)})
+	if want := []int{5000, 8000, 7000}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("FetchAll = %v, want %v", got, want)
+	}
+}
+
+func TestAtTheSameTime(t *testing.T) {
+	start := time.Now()
+	got := FetchAll([]func() int{slow(1), slow(2), slow(3), slow(4), slow(5)})
+	if took := time.Since(start); took > 800*time.Millisecond {
+		t.Fatalf("five fetches of 200 ms took %v; at the same time they take about 200 ms", took)
+	}
+	if want := []int{1, 2, 3, 4, 5}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("FetchAll = %v, want %v", got, want)
+	}
+}
+
+func TestNone(t *testing.T) {
+	if got := FetchAll(nil); len(got) != 0 {
+		t.Fatalf("FetchAll(nil) = %v, want no results", got)
+	}
+}
+'''
+hints = [
+  { en = "How many goroutines are running each time `wg.Wait()` is called?", pt = "Quantas goroutines estão a correr de cada vez que se chama o `wg.Wait()`?" },
+  { en = "Start them all first, then wait once: move `wg.Wait()` after the loop.", pt = "Arranca-as todas primeiro, depois espera uma vez: passa o `wg.Wait()` para depois do ciclo." },
+]
+[unit.step.pt]
+title = "Perguntar a todas as filiais de uma vez"
+intro = "Respostas certas, mas não mais rápido do que uma de cada vez."
+instructions = '''
+O `FetchAll` devia chamar cada `fetch` ao mesmo tempo e devolver os seus resultados pela mesma ordem. Os resultados
+estão certos, mas cinco fetches de 200 ms levam um segundo inteiro, como se fossem perguntados um a seguir ao outro.
+**Corrige-o.**
+
+- `FetchAll(três fetches de 200 ms que devolvem 5000, 8000, 7000)` → `[5000 8000 7000]`, em cerca de 200 ms
+- `FetchAll(nil)` → nenhum resultado
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+package student
+
+import "sync"
+
+// FetchAll calls every fetch at the same time and returns their results in order.
+func FetchAll(fetch []func() int) []int {
+	results := make([]int, len(fetch))
+	var wg sync.WaitGroup
+	for i, f := range fetch {
+		wg.Add(1)
+		go func(i int, f func() int) {
+			defer wg.Done()
+			results[i] = f()
+		}(i, f)
+	}
+	wg.Wait()
+	return results
+}
+'''
+justification = "`n` goroutines and `n` results: **O(n)** work and memory; the time waited is that of the slowest fetch, not the sum."
+justification_pt = "`n` goroutines e `n` resultados: trabalho e memória **O(n)**; o tempo de espera é o do fetch mais lento, não a soma."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch11-mapparallel"
+title = "Apply in parallel"
+points = 25
+difficulty = 11
+task = "write"
+entry = "MapParallel"
+run_command = "go test ./..."
+intro = "One goroutine per item, results in order."
+instructions = '''
+Write `MapParallel`: call `f` on every item, **all at the same time** (one goroutine per item), and return the results in
+the order of `items`.
+
+- `MapParallel([]int{1, 2, 3}, double)` → `[2 4 6]`
+- ten items with an `f` that takes 100 ms → done in well under a second
+- `MapParallel(nil, f)` → no results, `f` never called
+'''
+starter = '''
+package student
+
+// MapParallel calls f on every item at the same time and returns the results in order.
+func MapParallel(items []int, f func(int) int) []int {
+	// TODO: a slice for the results, one goroutine per item, a WaitGroup
+	return nil
+}
+'''
+tests = '''
+package student
+
+import (
+	"reflect"
+	"testing"
+	"time"
+)
+
+func TestDouble(t *testing.T) {
+	got := MapParallel([]int{1, 2, 3}, func(v int) int { return v * 2 })
+	if want := []int{2, 4, 6}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("MapParallel(double) = %v, want %v", got, want)
+	}
+}
+
+func TestOrderWithDifferentSpeeds(t *testing.T) {
+	// The first item is the slowest: its result must still come first.
+	got := MapParallel([]int{3, 2, 1}, func(v int) int {
+		time.Sleep(time.Duration(v) * 30 * time.Millisecond)
+		return v * 100
+	})
+	if want := []int{300, 200, 100}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("MapParallel = %v, want %v", got, want)
+	}
+}
+
+func TestAtTheSameTime(t *testing.T) {
+	items := make([]int, 10)
+	start := time.Now()
+	MapParallel(items, func(v int) int { time.Sleep(100 * time.Millisecond); return v })
+	if took := time.Since(start); took > 800*time.Millisecond {
+		t.Fatalf("ten calls of 100 ms took %v; at the same time they take about 100 ms", took)
+	}
+}
+
+func TestNone(t *testing.T) {
+	called := false
+	got := MapParallel(nil, func(v int) int { called = true; return v })
+	if len(got) != 0 || called {
+		t.Fatalf("MapParallel(nil) = %v (f called: %v), want no results and no call", got, called)
+	}
+}
+'''
+hints = [
+  { en = "Make `results := make([]int, len(items))` first; each goroutine writes only `results[i]`, so the order is kept without a lock.", pt = "Faz `results := make([]int, len(items))` primeiro; cada goroutine escreve só `results[i]`, por isso a ordem fica sem lock." },
+  { en = "`wg.Add(1)` and `go func(i, v int) { defer wg.Done(); results[i] = f(v) }(i, v)` in the loop, `wg.Wait()` after it.", pt = "`wg.Add(1)` e `go func(i, v int) { defer wg.Done(); results[i] = f(v) }(i, v)` no ciclo, `wg.Wait()` depois dele." },
+]
+[unit.step.pt]
+title = "Aplicar em paralelo"
+intro = "Uma goroutine por item, resultados pela ordem."
+instructions = '''
+Escreve `MapParallel`: chama o `f` em cada item, **todos ao mesmo tempo** (uma goroutine por item), e devolve os
+resultados pela ordem de `items`.
+
+- `MapParallel([]int{1, 2, 3}, double)` → `[2 4 6]`
+- dez itens com um `f` que leva 100 ms → acaba bem antes de um segundo
+- `MapParallel(nil, f)` → nenhum resultado, o `f` nunca é chamado
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+package student
+
+import "sync"
+
+// MapParallel calls f on every item at the same time and returns the results in order.
+func MapParallel(items []int, f func(int) int) []int {
+	results := make([]int, len(items))
+	var wg sync.WaitGroup
+	for i, v := range items {
+		wg.Add(1)
+		go func(i, v int) {
+			defer wg.Done()
+			results[i] = f(v)
+		}(i, v)
+	}
+	wg.Wait()
+	return results
+}
+'''
+justification = "`n` goroutines and a slice of `n` results: **O(n)**; the time waited is that of the slowest call."
+justification_pt = "`n` goroutines e uma slice de `n` resultados: **O(n)**; o tempo de espera é o da chamada mais lenta."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch11-checkall"
+title = "The first error, always the same"
+points = 30
+difficulty = 12
+task = "complete"
+entry = "CheckAll"
+run_command = "go test ./..."
+intro = "Errors from goroutines, reported in a fixed order."
+instructions = '''
+`CheckAll` adds up the parts of a delivery, one goroutine per part. A part with a negative number is wrong. **Complete
+it**:
+
+- a negative `v` in part `i` is the error `fmt.Errorf("part %d: negative %d", i, v)`, and that part stops there;
+- after every part has finished: if any part failed, return `0` and the error of the part with the **lowest index**
+  (whatever goroutine finished first); otherwise return the total.
+
+- `CheckAll([][]int{{1, 2}, {3}, {4, 5, 6}})` → `21, nil`
+- `CheckAll([][]int{{1}, {2, -1}, {-5}})` → `0`, `part 1: negative -1`
+'''
+starter = '''
+package student
+
+import "sync"
+
+// CheckAll adds up every part, one goroutine per part. A negative number is an
+// error; it returns the error of the lowest part that failed.
+func CheckAll(parts [][]int) (int, error) {
+	sums := make([]int, len(parts))
+	errs := make([]error, len(parts))
+	var wg sync.WaitGroup
+	for i, part := range parts {
+		wg.Add(1)
+		go func(i int, part []int) {
+			defer wg.Done()
+			for _, v := range part {
+				// TODO: a negative v is errs[i] = fmt.Errorf("part %d: negative %d", i, v); stop this part
+				sums[i] += v
+			}
+		}(i, part)
+	}
+	_ = errs
+	// TODO: wait; return 0 and the first error by index, or the total
+	return 0, nil
 }
 '''
 tests = '''
@@ -13875,430 +14169,879 @@ package student
 
 import "testing"
 
-func TestSumParallelBasic(t *testing.T) {
-	if got := SumParallel([]int{1, 2, 3, 4, 5}); got != 15 {
-		t.Fatalf("SumParallel(1..5) = %d, want 15", got)
+func TestTotal(t *testing.T) {
+	got, err := CheckAll([][]int{{1, 2}, {3}, {4, 5, 6}})
+	if err != nil || got != 21 {
+		t.Fatalf("CheckAll = %d, %v; want 21, nil", got, err)
 	}
 }
 
-func TestSumParallelEmpty(t *testing.T) {
-	if got := SumParallel(nil); got != 0 {
-		t.Fatalf("SumParallel(nil) = %d, want 0", got)
+func TestLowestError(t *testing.T) {
+	for run := 0; run < 20; run++ {
+		got, err := CheckAll([][]int{{1}, {2, -1, 3}, {-5}, {-7}})
+		if got != 0 || err == nil || err.Error() != "part 1: negative -1" {
+			t.Fatalf("run %d: CheckAll = %d, %v; want 0, \"part 1: negative -1\"", run, got, err)
+		}
 	}
 }
 
-func TestSumParallelNegatives(t *testing.T) {
-	if got := SumParallel([]int{-3, 3, -7, 7, 100}); got != 100 {
-		t.Fatalf("SumParallel = %d, want 100", got)
+func TestLastPartFails(t *testing.T) {
+	got, err := CheckAll([][]int{{10}, {20}, {30, -2}})
+	if got != 0 || err == nil || err.Error() != "part 2: negative -2" {
+		t.Fatalf("CheckAll = %d, %v; want 0, \"part 2: negative -2\"", got, err)
 	}
 }
 
-func TestSumParallelLarge(t *testing.T) {
-	nums := make([]int, 1000)
-	want := 0
-	for i := range nums {
-		nums[i] = i
-		want += i
-	}
-	if got := SumParallel(nums); got != want {
-		t.Fatalf("SumParallel(0..999) = %d, want %d", got, want)
+func TestEmpty(t *testing.T) {
+	if got, err := CheckAll(nil); got != 0 || err != nil {
+		t.Fatalf("CheckAll(nil) = %d, %v; want 0, nil", got, err)
 	}
 }
 '''
+hints = [
+  { en = "Each goroutine writes only its own `errs[i]` and `sums[i]`: no lock. Inside the loop, on a negative `v`, set `errs[i]` and `return`.", pt = "Cada goroutine escreve só o seu `errs[i]` e `sums[i]`: sem lock. Dentro do ciclo, com um `v` negativo, preenche o `errs[i]` e faz `return`." },
+  { en = "After `wg.Wait()`, walk the parts **by index**: the first `errs[i] != nil` is the answer, `0, errs[i]`; otherwise add up `sums`. Import `fmt` and delete the `_ = errs` line.", pt = "Depois do `wg.Wait()`, percorre as partes **pelo índice**: o primeiro `errs[i] != nil` é a resposta, `0, errs[i]`; senão soma os `sums`. Importa o `fmt` e apaga a linha `_ = errs`." },
+]
+[unit.step.pt]
+title = "O primeiro erro, sempre o mesmo"
+intro = "Erros vindos de goroutines, contados por uma ordem fixa."
+instructions = '''
+O `CheckAll` soma as partes de uma entrega, uma goroutine por parte. Uma parte com um número negativo está errada.
+**Completa-o**:
 
+- um `v` negativo na parte `i` é o erro `fmt.Errorf("part %d: negative %d", i, v)`, e essa parte pára aí;
+- depois de todas as partes acabarem: se alguma falhou, devolve `0` e o erro da parte com o **índice mais baixo** (seja
+  qual for a goroutine que acabou primeiro); senão devolve o total.
+
+- `CheckAll([][]int{{1, 2}, {3}, {4, 5, 6}})` → `21, nil`
+- `CheckAll([][]int{{1}, {2, -1}, {-5}})` → `0`, `part 1: negative -1`
+'''
 [unit.step.gabarito]
 time = "O(n)"
-space = "O(1)"
+space = "O(p)"
 solution = '''
 package student
 
-import "sync"
+import (
+	"fmt"
+	"sync"
+)
 
-func SumParallel(nums []int) int {
-	const workers = 4
-	if len(nums) == 0 {
-		return 0
-	}
-	partials := make([]int, workers)
+// CheckAll adds up every part, one goroutine per part. A negative number is an
+// error; it returns the error of the lowest part that failed.
+func CheckAll(parts [][]int) (int, error) {
+	sums := make([]int, len(parts))
+	errs := make([]error, len(parts))
 	var wg sync.WaitGroup
-	wg.Add(workers)
-	for w := 0; w < workers; w++ {
-		go func(id int) {
+	for i, part := range parts {
+		wg.Add(1)
+		go func(i int, part []int) {
 			defer wg.Done()
-			sum := 0
-			for i := id; i < len(nums); i += workers {
-				sum += nums[i]
+			for _, v := range part {
+				if v < 0 {
+					errs[i] = fmt.Errorf("part %d: negative %d", i, v)
+					return
+				}
+				sums[i] += v
 			}
-			partials[id] = sum
-		}(w)
+		}(i, part)
 	}
 	wg.Wait()
 	total := 0
-	for _, p := range partials {
-		total += p
+	for i := range parts {
+		if errs[i] != nil {
+			return 0, errs[i]
+		}
+		total += sums[i]
 	}
-	return total
+	return total, nil
 }
 '''
-justification = """
-Every element is visited exactly once across the workers, so the work is **O(n)**;
-the only extra memory is one partial-sum slot per worker, a fixed count, so the
-extra space is **O(1)**. Each worker owns a disjoint stride of indices and its own
-output slot, so there is no shared mutable state and no lock — and because addition
-is commutative, the total is identical no matter which goroutine the runtime runs
-first. That is what makes the result deterministic.
-"""
+justification = "Every one of the `n` numbers is read once, spread over `p` goroutines; `sums` and `errs` keep one slot per part, **O(p)**."
+justification_pt = "Cada um dos `n` números é lido uma vez, repartido por `p` goroutines; o `sums` e o `errs` guardam um lugar por parte, **O(p)**."
+
+
 
 # ═════════════════════════════════════════════════════════════════════════════
 # UNIT 12 — Channels
 # ═════════════════════════════════════════════════════════════════════════════
 [[unit]]
 id = "u12-channels"
-concepts = '''
-## The idea
-
-Goroutines need a way to exchange data. One option is shared memory guarded by locks. Go favours another model, **CSP** (Communicating Sequential Processes, Tony Hoare, 1978): independent processes share nothing and talk by passing messages over **channels**. The Go proverb sums it up: *do not communicate by sharing memory; share memory by communicating.*
-
-A channel is a typed, goroutine-safe **FIFO queue** with blocking behaviour. Sending a value hands it from one goroutine to another, so only one side works on it at a time. Two shapes matter:
-
-- **Unbuffered**: a synchronous handoff. Sender and receiver must meet (a *rendezvous*), so the exchange also synchronises them.
-- **Buffered**: a bounded queue. A fast producer can run ahead by up to the capacity, then it is slowed down. That automatic slowing is called **back-pressure**.
-
-The classic pattern built on this is **producer/consumer**, and chaining several stages gives a **pipeline**.
-
-## How Go does it
-
-The type is `chan T`. You create a channel with `make`, send with `ch <- v` and receive with `<-ch`. The zero value of a channel type is `nil`, which is not usable.
-
-A channel is a natural way to return a result from a goroutine:
-
-```go
-package main
-
-import (
-	"fmt"
-	"strings"
-)
-
-func main() {
-	done := make(chan string)
-	go func() {
-		done <- strings.ToUpper("finished")
-	}()
-	fmt.Println(<-done) // waits for the goroutine, no WaitGroup needed
-}
-```
-
-`close(ch)` means "no more values". Values already in the buffer survive the close:
-
-```go
-ch := make(chan int, 1)
-ch <- 5
-close(ch)
-v, ok := <-ch // 5 true: a buffered value is still delivered
-v, ok = <-ch  // 0 false: closed and drained
-```
-
-`for v := range ch` keeps receiving until the channel is closed and drained. `len(ch)` and `cap(ch)` report how full the buffer is.
-
-Directional types restrict a channel's use: `chan<- T` can only send, `<-chan T` can only receive. A bidirectional channel converts to either one implicitly when you pass it to a function.
-
-## What is special or tricky
-
-- **Deadlock.** An unbuffered send with no receiver blocks forever. If every goroutine is blocked, the runtime stops with `fatal error: all goroutines are asleep - deadlock!`. The classic case is sending and receiving in the same goroutine.
-- **Close from the sending side only.** Sending on a closed channel panics with `send on closed channel`, and closing twice panics with `close of closed channel`.
-- **Receiving from a closed channel never blocks.** It returns the zero value at once. Use `v, ok` when a real zero must be told apart from "closed".
-- **A `range` over a channel that is never closed never ends.** Forgetting `close` turns into a deadlock or a goroutine stuck forever.
-- A `nil` channel blocks forever on both send and receive, so always `make` your channels.
-- Using a channel against its direction is a compile error, for example "cannot send to receive-only channel".
-- Closing is a signal, not cleanup. Unreachable channels are garbage collected whether or not they were closed.
-
-## What you will practise
-
-You will meet the rendezvous, fill and drain a buffered channel, and wire a producer to a consumer with directional types. The challenge asks you to build that same producer/consumer shape yourself.
-'''
 title = "Channels"
+intro = '''
+Unit 10 sent values down a channel. Here channels become the plumbing of a program: stages joined into a pipeline, the rule of who closes, the receive that tells a closed channel apart, and work spread over several goroutines and gathered again.
+'''
 difficulty = 12
 level = "advanced"
-intro = """
-Channels are how goroutines **communicate** — Go's motto is *"don't communicate by
-sharing memory; share memory by communicating."* A channel is a typed pipe: one
-goroutine sends values in, another receives them out, and the channel handles the
-synchronisation. You will learn unbuffered channels (a send and a receive meet, a
-rendezvous), buffered channels (a small queue), how `close` signals "no more
-values", and how `range` drains a channel until it closes. The unit ends with a
-producer/consumer pipeline that sums a stream of numbers.
-"""
+
+[unit.pt]
+title = "Canais em Go"
+intro = '''
+A unidade 10 mandou valores por um canal. Aqui os canais passam a ser a canalização de um programa: etapas ligadas num pipeline, a regra de quem fecha, a recepção que distingue um canal fechado, e trabalho espalhado por várias goroutines e juntado outra vez.
+'''
 
 [[unit.step]]
 kind = "concept"
 id = "c12-channels"
-title = "Sending, receiving, closing, ranging"
+title = "Pipelines, closing and fan-in"
 points = 5
 difficulty = 12
-run_command = ""
-intro = """
-A channel carries values of one type between goroutines and synchronises them while
-doing it. Unbuffered channels pair a send with a receive; buffered channels hold a
-few values; closing a channel tells receivers the stream has ended.
-"""
-body = """
-## Make, send, receive
+intro = '''
+Stages that return a channel, the sender closes, `v, ok`, and many workers feeding one channel.
+'''
+[unit.step.pt]
+title = "Pipelines, fechar e fan-in"
+intro = '''
+Etapas que devolvem um canal, quem envia fecha, `v, ok`, e muitos workers a alimentar um só canal.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "why"
+md.en = '''
+## The problem: a till that never stops
+
+The shop's till produces sales all day. One part of the program reads them, another converts prices, another adds them
+up. Written as one loop, every part waits for the others. Written as **stages joined by channels**, each part runs in
+its own goroutine and hands its result to the next as soon as it has it.
+
+A stage is a function that receives a channel, starts a goroutine, and **returns** the channel it writes to:
 
 ```go
-ch := make(chan int)   // unbuffered channel of ints
-ch <- 7                // send 7 (blocks until a receiver is ready)
-v := <-ch              // receive (blocks until a value is ready)
+func double(in <-chan int) <-chan int {
+	out := make(chan int)
+	go func() {
+		defer close(out)
+		for v := range in {
+			out <- v * 2
+		}
+	}()
+	return out
+}
 ```
 
-On an **unbuffered** channel a send blocks until some goroutine receives, and a
-receive blocks until some goroutine sends — the two meet at a single point, a
-*rendezvous*. That rendezvous is itself the synchronisation.
+The arrows in the types say who does what: the stage only reads `in` (`<-chan int`) and gives back a channel the caller
+can only read. The goroutine that **writes** to `out` is the one that closes it, when it has nothing more to send.
+'''
+md.pt = '''
+## O problema: uma caixa que nunca pára
 
-## Buffered channels
+A caixa da loja produz vendas o dia todo. Uma parte do programa lê-as, outra converte os preços, outra soma-os. Escrito
+como um só ciclo, cada parte espera pelas outras. Escrito como **etapas ligadas por canais**, cada parte corre na sua
+goroutine e passa o resultado à seguinte logo que o tem.
+
+Uma etapa é uma função que recebe um canal, arranca uma goroutine, e **devolve** o canal em que escreve:
 
 ```go
-ch := make(chan int, 3)  // room for three values
-ch <- 1; ch <- 2; ch <- 3 // these do not block: there is room
+func double(in <-chan int) <-chan int {
+	out := make(chan int)
+	go func() {
+		defer close(out)
+		for v := range in {
+			out <- v * 2
+		}
+	}()
+	return out
+}
 ```
 
-A **buffered** channel holds up to its capacity without a waiting receiver. Sends
-block only when the buffer is full; receives block only when it is empty.
+As setas nos tipos dizem quem faz o quê: a etapa só lê o `in` (`<-chan int`) e devolve um canal que quem chama só pode
+ler. A goroutine que **escreve** no `out` é a que o fecha, quando já não tem mais nada para enviar.
+'''
 
-## Close and range
+[[unit.step.lesson]]
+kind = "run"
+id = "pipeline"
+code = '''
+package main
 
-```go
-close(ch)             // no more values will be sent
-for v := range ch {   // yields buffered values, then stops at close
-    use(v)
+import "fmt"
+
+func sales(prices ...int) <-chan int {
+	out := make(chan int)
+	go func() {
+		defer close(out)
+		for _, p := range prices {
+			out <- p
+		}
+	}()
+	return out
 }
 
-v, ok := <-ch         // ok == false once the channel is closed and drained
-```
+func withVAT(in <-chan int) <-chan int {
+	out := make(chan int)
+	go func() {
+		defer close(out)
+		for p := range in {
+			out <- p + p*14/100
+		}
+	}()
+	return out
+}
 
-**`close`** marks a channel finished. A `range` over a channel reads values until it
-is closed and drained, then ends the loop. The two-value receive `v, ok := <-ch`
-reports whether a real value came (`ok` true) or the channel is closed (`ok` false).
-Only the **sender** should close a channel, and never send on a closed one.
+func main() {
+	total := 0
+	for p := range withVAT(sales(100, 250, 1000)) {
+		fmt.Println("sale with VAT:", p)
+		total += p
+	}
+	fmt.Println("total:", total)
+}
+'''
+output = '''
+sale with VAT: 114
+sale with VAT: 285
+sale with VAT: 1140
+total: 1539
+'''
+note.en = '''
+Three goroutines work at once: `sales` produces, `withVAT` converts, `main` adds up. Each `range` ends because the stage
+before it closed its channel; the close passes down the pipeline like the last car of a train.
+'''
+note.pt = '''
+Três goroutines trabalham ao mesmo tempo: `sales` produz, `withVAT` converte, `main` soma. Cada `range` acaba porque a
+etapa anterior fechou o seu canal; o fecho desce pelo pipeline como a última carruagem de um comboio.
+'''
 
-## Directional channels
-
-A parameter typed `chan<- int` may only **send**; `<-chan int` may only **receive**.
-It documents and enforces a goroutine's role.
-"""
-
-[[unit.step]]
-kind = "drill"
-id = "d1-unbuffered"
-title = "An unbuffered channel is a rendezvous"
-points = 10
-difficulty = 12
-placeholder_policy = "on_demand"
-run_command = "go run ."
-intro = """
-The goroutine's send blocks until `main` receives; `main`'s receive blocks until the
-goroutine sends. They meet at one point — that handshake both moves the value and
-synchronises the two goroutines.
-"""
-prompt = """
-Send a value from a goroutine and receive it in `main` over an unbuffered channel.
-"""
-target = '''
+[[unit.step.lesson]]
+kind = "run"
+id = "ok"
+code = '''
 package main
 
 import "fmt"
 
 func main() {
-    ch := make(chan int)
-    go func() {
-        ch <- 42
-    }()
-    v := <-ch
-    fmt.Println("received", v)
+	stock := make(chan int, 2)
+	stock <- 12
+	close(stock)
+
+	v, ok := <-stock
+	fmt.Println(v, ok)
+	v, ok = <-stock
+	fmt.Println(v, ok)
+	v, ok = <-stock
+	fmt.Println(v, ok)
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Imports `fmt`.",
-    "",
-    "Opens `main`.",
-    "Makes an unbuffered channel of ints — a send waits for a matching receive.",
-    "Launches a goroutine, so the send has someone to pair with.",
-    "Sends 42; it blocks here until `main` receives.",
-    "Closes and calls the anonymous goroutine.",
-    "Receives from the channel — the moment the send completes, a rendezvous.",
-    "Prints the received value.",
-    "Closes `main`.",
-]
-explanation = """
-If you sent on an unbuffered channel from the only goroutine, the program would
-deadlock — nobody to receive. Launching a goroutine gives the send a partner; the
-two block until they meet, which is exactly how channels synchronise work.
-"""
+output = '''
+12 true
+0 false
+0 false
+'''
+note.en = '''
+Closing does not throw away what is already in the buffer: the `12` still comes out. After that, a closed channel answers
+at once, forever, with the zero value and `ok == false`. That `ok` is the only way to tell a real `0` from «closed».
+'''
+note.pt = '''
+Fechar não deita fora o que já está no buffer: o `12` ainda sai. Depois disso, um canal fechado responde logo, para
+sempre, com o valor zero e `ok == false`. Esse `ok` é a única maneira de distinguir um `0` verdadeiro de «fechado».
+'''
 
-[[unit.step]]
-kind = "drill"
-id = "d2-buffered-range"
-title = "Buffer, close, and range"
-points = 10
-difficulty = 12
-placeholder_policy = "on_demand"
-run_command = "go run ."
-intro = """
-A buffered channel takes three values without a receiver; `close` marks the end;
-`range` then yields them in first-in-first-out order and stops cleanly at the close.
-"""
-prompt = """
-Fill a buffered channel, close it, and drain it with `range` — in FIFO order.
-"""
-target = '''
+[[unit.step.lesson]]
+kind = "trace"
+id = "buffer"
+code = '''
 package main
 
 import "fmt"
 
 func main() {
-    ch := make(chan int, 3)
-    ch <- 1
-    ch <- 2
-    ch <- 3
-    close(ch)
-    for v := range ch {
-        fmt.Println("got", v)
-    }
+	queue := make(chan string, 2)
+	queue <- "pao"
+	queue <- "leite"
+	first := <-queue
+	queue <- "arroz"
+	close(queue)
+	for item := range queue {
+		fmt.Println(first, item)
+	}
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Imports `fmt`.",
-    "",
-    "Opens `main`.",
-    "A buffered channel holding up to 3 ints — sends do not block while there is room.",
-    "Sends 1 into the buffer (no receiver needed yet).",
-    "Sends 2.",
-    "Sends 3 — the buffer is now full.",
-    "`close` says no more values will be sent.",
-    "`range` over a channel yields buffered values in FIFO order, then stops at close.",
-    "Prints each value: 1, 2, 3 — always in that order.",
-    "Closes the loop (it ends when the channel is drained and closed).",
-    "Closes `main`.",
-]
-explanation = """
-Buffering lets a sender run ahead of a receiver by up to the capacity. Closing is
-what lets `range` terminate — without it, the loop would block forever waiting for a
-fourth value. The output order is deterministic: a channel is a FIFO queue.
-"""
 
-[[unit.step]]
-kind = "drill"
-id = "d3-directional"
-title = "Directional channels in a pipeline"
-points = 10
-difficulty = 12
-placeholder_policy = "on_demand"
-run_command = "go run ."
-intro = """
-The `produce` function is typed `chan<- int`, so it may only send — the compiler
-enforces its role. It closes the channel when done, letting the consumer's `range`
-end on its own.
-"""
-prompt = """
-Write a producer that only sends, and sum its output in `main` with `range`.
-"""
-target = '''
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "queue", value = "chan, cap 2", to = "q" },
+]
+heap = [
+  { id = "q", value = "[] len 0" },
+]
+[unit.step.lesson.frames.note]
+en = "A buffered channel is a queue with room for two. Nothing in it yet."
+pt = "Um canal com buffer é uma fila com lugar para dois. Ainda nada lá dentro."
+
+[[unit.step.lesson.frames]]
+line = 8
+stack = [
+  { name = "queue", value = "chan, cap 2", to = "q" },
+]
+heap = [
+  { id = "q", value = "[pao leite] len 2" },
+]
+[unit.step.lesson.frames.note]
+en = "Two sends without a receiver: they fit, so neither blocks. A third send here would wait."
+pt = "Dois envios sem ninguém a receber: cabem, por isso nenhum bloqueia. Um terceiro envio aqui ficaria à espera."
+
+[[unit.step.lesson.frames]]
+line = 9
+stack = [
+  { name = "queue", value = "chan, cap 2", to = "q" },
+  { name = "first", value = "\"pao\"" },
+]
+heap = [
+  { id = "q", value = "[leite] len 1" },
+]
+[unit.step.lesson.frames.note]
+en = "A receive takes the oldest value: first in, first out."
+pt = "Uma recepção tira o valor mais antigo: o primeiro a entrar é o primeiro a sair."
+
+[[unit.step.lesson.frames]]
+line = 11
+stack = [
+  { name = "queue", value = "chan, cap 2, closed", to = "q" },
+  { name = "first", value = "\"pao\"" },
+]
+heap = [
+  { id = "q", value = "[leite arroz] len 2" },
+]
+[unit.step.lesson.frames.note]
+en = "There was room again for `arroz`. Then `close`: no more sends, but the two values are still there to read."
+pt = "Voltou a haver lugar para o `arroz`. Depois o `close`: mais nenhum envio, mas os dois valores continuam lá para ler."
+
+[[unit.step.lesson.frames]]
+line = 14
+stack = [
+  { name = "queue", value = "chan, closed, empty", to = "q" },
+  { name = "first", value = "\"pao\"" },
+]
+heap = [
+  { id = "q", value = "[] len 0" },
+]
+[unit.step.lesson.frames.note]
+en = "The `range` printed `pao leite` and `pao arroz`, and ended because the channel is closed and empty."
+pt = "O `range` imprimiu `pao leite` e `pao arroz`, e acabou porque o canal está fechado e vazio."
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "closed"
+code = '''
+package main
+
+import (
+	"fmt"
+	"sync"
+)
+
+func main() {
+	prices := make(chan int)
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for _, p := range []int{100, 250, 1000} {
+			prices <- p
+		}
+	}()
+
+	first := <-prices
+	close(prices) // the receiver has had enough
+	fmt.Println("first sale:", first)
+	wg.Wait()
+}
+'''
+error = "panic: send on closed channel"
+fixed = '''
 package main
 
 import "fmt"
 
-func produce(out chan<- int, n int) {
-    for i := 1; i <= n; i++ {
-        out <- i
-    }
-    close(out)
+func main() {
+	prices := make(chan int)
+	go func() {
+		defer close(prices)
+		for _, p := range []int{100, 250, 1000} {
+			prices <- p
+		}
+	}()
+
+	first := <-prices
+	for range prices {
+	}
+	fmt.Println("first sale:", first)
+}
+'''
+note.en = '''
+`main` only wanted the first sale, so it closed the channel. But the sender still had `250` to send, and a send on a
+closed channel panics. The receiver cannot know whether the sender has more: **only the sender closes**. Here the sender
+closes when its list ends and the receiver reads to the end; a receiver that wants to stop early has to tell the sender,
+which is unit 13.
+'''
+note.pt = '''
+O `main` só queria a primeira venda, por isso fechou o canal. Mas quem envia ainda tinha o `250` para enviar, e um envio
+num canal fechado entra em pânico. Quem recebe não pode saber se quem envia tem mais: **só quem envia fecha**. Aqui quem
+envia fecha quando a sua lista acaba e quem recebe lê até ao fim; quem recebe e quer parar mais cedo tem de o dizer a
+quem envia, que é a unidade 13.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "fanin"
+code = '''
+package main
+
+import (
+	"fmt"
+	"sync"
+)
+
+// weigh pretends each order takes some work to weigh.
+func weigh(order []int) int {
+	kg := 0
+	for _, w := range order {
+		kg += w
+	}
+	return kg
 }
 
 func main() {
-    ch := make(chan int)
-    go produce(ch, 4)
-    sum := 0
-    for v := range ch {
-        sum += v
-    }
-    fmt.Println("sum =", sum)
+	orders := [][]int{{2, 3}, {10}, {1, 1, 1}, {5, 5}, {7}}
+
+	jobs := make(chan []int)
+	go func() {
+		defer close(jobs)
+		for _, o := range orders {
+			jobs <- o
+		}
+	}()
+
+	results := make(chan int)
+	var wg sync.WaitGroup
+	for w := 0; w < 3; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for o := range jobs {
+				results <- weigh(o)
+			}
+		}()
+	}
+	go func() {
+		wg.Wait()
+		close(results)
+	}()
+
+	total, count := 0, 0
+	for kg := range results {
+		total += kg
+		count++
+	}
+	fmt.Println(count, "orders,", total, "kg")
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Imports `fmt`.",
-    "",
-    "A producer function; `chan<- int` means it may only SEND on this channel.",
-    "Loops from 1 to n.",
-    "Sends each number out.",
-    "Closes the loop.",
-    "Closes the channel so the consumer's range can stop.",
-    "Closes `produce`.",
-    "",
-    "Opens `main`.",
-    "Makes the channel the producer and consumer share.",
-    "Runs the producer concurrently.",
-    "A running sum on the main goroutine (the consumer).",
-    "Ranges over the channel until the producer closes it.",
-    "Adds each received value.",
-    "Closes the loop.",
-    "Prints the total: 1+2+3+4 = 10.",
-    "Closes `main`.",
+output = '''
+5 orders, 35 kg
+'''
+note.en = '''
+**Fan-out**: three workers read from the same `jobs` channel; each order goes to exactly one of them, whichever is free.
+**Fan-in**: they all write to `results`, which a separate goroutine closes after `wg.Wait()`. The order in which the
+results arrive changes from run to run, which is why the program only adds them up.
+'''
+note.pt = '''
+**Fan-out**: três workers lêem do mesmo canal `jobs`; cada encomenda vai para exactamente um deles, o que estiver livre.
+**Fan-in**: todos escrevem em `results`, que uma goroutine à parte fecha depois do `wg.Wait()`. A ordem em que os
+resultados chegam muda de corrida para corrida, e é por isso que o programa só os soma.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "forget"
+question.en = "In the fan-in program, what happens if the goroutine that runs `wg.Wait(); close(results)` is deleted?"
+question.pt = "No programa do fan-in, o que acontece se se apagar a goroutine que faz `wg.Wait(); close(results)`?"
+options = [
+  { en = "The `range results` ends when the workers end", pt = "O `range results` acaba quando os workers acabam" },
+  { en = "The `range results` waits forever: Go stops with «all goroutines are asleep - deadlock!»", pt = "O `range results` espera para sempre: o Go pára com «all goroutines are asleep - deadlock!»" },
+  { en = "`results` is closed by the garbage collector", pt = "O `results` é fechado pelo garbage collector" },
 ]
-explanation = """
-This is the shape of every Go pipeline: a producer sends and closes, a consumer
-ranges and sums. Directional types make the roles explicit and let the compiler
-catch mistakes (a producer that accidentally receives will not compile). The total
-`10` is deterministic — the consumer sees every value exactly once.
-"""
+answer = 1
+why.en = "A `range` over a channel ends only when the channel is closed. The workers end, nobody closes `results`, and `main` waits for a value that will never come."
+why.pt = "Um `range` sobre um canal só acaba quando o canal é fechado. Os workers acabam, ninguém fecha o `results`, e o `main` fica à espera de um valor que nunca vem."
+
+[[unit.step.lesson]]
+kind = "note"
+id = "rules"
+tone = "key"
+md.en = '''
+Three rules keep channels out of trouble:
+
+1. **The sender closes**, never the receiver, and only when nothing more will be sent. With several senders, the closer is
+   whoever waits for all of them.
+2. **Closing is a signal, not a cleanup**: a channel nobody closes is freed like any other value. Close it only when a
+   receiver needs to know the end (a `range`, a `v, ok`).
+3. **Every goroutine needs a way to end.** A goroutine stuck forever on a send nobody receives is a *leak*: it keeps its
+   memory for the rest of the program. Unit 13 shows how to tell it to stop.
+'''
+md.pt = '''
+Três regras mantêm os canais longe de sarilhos:
+
+1. **Quem envia fecha**, nunca quem recebe, e só quando nada mais vai ser enviado. Com vários a enviar, quem fecha é quem
+   espera por todos.
+2. **Fechar é um sinal, não uma limpeza**: um canal que ninguém fecha é libertado como qualquer outro valor. Fecha-o só
+   quando quem recebe precisa de saber o fim (um `range`, um `v, ok`).
+3. **Cada goroutine precisa de uma maneira de acabar.** Uma goroutine presa para sempre num envio que ninguém recebe é uma
+   *fuga* (leak): guarda a sua memória até ao fim do programa. A unidade 13 mostra como lhe dizer que pare.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "Operation", pt = "Operação" },
+  { en = "Open channel", pt = "Canal aberto" },
+  { en = "Closed channel", pt = "Canal fechado" },
+]
+rows = [
+  [
+    { en = "`ch <- v`", pt = "`ch <- v`" },
+    { en = "Waits for room or a receiver", pt = "Espera por lugar ou por quem receba" },
+    { en = "Panic", pt = "Pânico" },
+  ],
+  [
+    { en = "`v, ok := <-ch`", pt = "`v, ok := <-ch`" },
+    { en = "Waits for a value; `ok` is true", pt = "Espera por um valor; o `ok` é true" },
+    { en = "Buffered values first, then the zero value with `ok` false", pt = "Primeiro os valores do buffer, depois o valor zero com `ok` false" },
+  ],
+  [
+    { en = "`for v := range ch`", pt = "`for v := range ch`" },
+    { en = "Keeps waiting", pt = "Continua à espera" },
+    { en = "Ends after the last value", pt = "Acaba depois do último valor" },
+  ],
+  [
+    { en = "`close(ch)`", pt = "`close(ch)`" },
+    { en = "Marks the end", pt = "Marca o fim" },
+    { en = "Panic", pt = "Pânico" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
-id = "ch12-sumpipeline"
-title = "Implement SumPipeline"
-points = 40
+id = "ch12-squares"
+title = "A stage that closes too soon"
+points = 20
 difficulty = 12
-entry = "SumPipeline"
+task = "fix"
+entry = "Squares"
 run_command = "go test ./..."
-intro = """
-Build a producer/consumer pipeline: one goroutine produces the numbers on a channel
-and closes it; the main goroutine consumes with `range` and returns the sum. The
-result is deterministic because the consumer sees every value exactly once.
-"""
-instructions = """
-## Your turn
+intro = "The pipeline stage panics."
+instructions = '''
+`Squares` is a pipeline stage: it reads every number from `in` and sends its square on the channel it returns, which it
+closes when `in` ends. As written, it crashes with `send on closed channel`. **Fix it.**
 
-Implement the function `SumPipeline`:
-
-```go
-func SumPipeline(nums []int) int { ... }
-```
-
-Start a goroutine that **sends** every element of `nums` on a channel and then
-**closes** it. In the calling goroutine, **`range`** over the channel and return the
-sum of everything you receive.
-
-Examples:
-
-- `SumPipeline([]int{1, 2, 3, 4, 5})` → `15`
-- `SumPipeline(nil)` → `0` (an empty producer closes immediately)
-
-**Hint:** the producer goroutine must `close` the channel when it is done, or the
-consumer's `range` will block forever.
-
-Hidden tests decide correctness. Implement it, then submit.
-"""
+- `Squares(1, 2, 3)` → `1`, `4`, `9`, then closed
+- `Squares(nothing)` → closed with no values
+'''
 starter = '''
 package student
 
-// SumPipeline sums nums through a producer/consumer channel pipeline.
-func SumPipeline(nums []int) int {
-	// TODO: a goroutine sends nums and closes; range here and sum
+// Squares sends the square of every number from in, and closes its channel when in ends.
+func Squares(in <-chan int) <-chan int {
+	out := make(chan int)
+	defer close(out)
+	go func() {
+		for v := range in {
+			out <- v * v
+		}
+	}()
+	return out
+}
+'''
+tests = '''
+package student
+
+import (
+	"reflect"
+	"testing"
+)
+
+func collect(ch <-chan int) []int {
+	var got []int
+	for v := range ch {
+		got = append(got, v)
+	}
+	return got
+}
+
+func feed(values ...int) <-chan int {
+	ch := make(chan int)
+	go func() {
+		for _, v := range values {
+			ch <- v
+		}
+		close(ch)
+	}()
+	return ch
+}
+
+func TestSquares(t *testing.T) {
+	if got, want := collect(Squares(feed(1, 2, 3))), []int{1, 4, 9}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("Squares(1, 2, 3) = %v, want %v", got, want)
+	}
+}
+
+func TestChained(t *testing.T) {
+	if got, want := collect(Squares(Squares(feed(2, 3)))), []int{16, 81}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("Squares(Squares(2, 3)) = %v, want %v", got, want)
+	}
+}
+
+func TestEmpty(t *testing.T) {
+	if got := collect(Squares(feed())); len(got) != 0 {
+		t.Fatalf("Squares(nothing) = %v, want no values", got)
+	}
+}
+'''
+hints = [
+  { en = "`defer` runs when the function it is in returns. Which function returns first: `Squares`, or the goroutine?", pt = "O `defer` corre quando a função onde está volta. Qual volta primeiro: o `Squares`, ou a goroutine?" },
+  { en = "Only the goroutine that sends knows when it has finished: put `defer close(out)` inside it.", pt = "Só a goroutine que envia sabe quando acabou: põe o `defer close(out)` dentro dela." },
+]
+[unit.step.pt]
+title = "Uma etapa que fecha cedo demais"
+intro = "A etapa do pipeline entra em pânico."
+instructions = '''
+O `Squares` é uma etapa de um pipeline: lê cada número de `in` e envia o seu quadrado no canal que devolve, que fecha
+quando o `in` acaba. Tal como está, rebenta com `send on closed channel`. **Corrige-o.**
+
+- `Squares(1, 2, 3)` → `1`, `4`, `9`, depois fechado
+- `Squares(nada)` → fechado sem valores
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
+solution = '''
+package student
+
+// Squares sends the square of every number from in, and closes its channel when in ends.
+func Squares(in <-chan int) <-chan int {
+	out := make(chan int)
+	go func() {
+		defer close(out)
+		for v := range in {
+			out <- v * v
+		}
+	}()
+	return out
+}
+'''
+justification = "Each of the `n` numbers passes through once; the unbuffered channel holds nothing, **O(1)** memory."
+justification_pt = "Cada um dos `n` números passa uma vez; o canal sem buffer não guarda nada, memória **O(1)**."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch12-fanin"
+title = "Many channels into one"
+points = 25
+difficulty = 12
+task = "write"
+entry = "FanIn"
+run_command = "go test ./..."
+intro = "Merge several channels and close when all have ended."
+instructions = '''
+Write `FanIn`: it returns one channel that receives **every** value from every input channel, and is closed once all the
+inputs are closed. Values from different inputs may come in any order. It must return at once, without waiting for the
+values.
+
+- `FanIn(1 2 3, 10 20)` → the five values in some order, then closed
+- `FanIn()` (no inputs) → a channel that is already closed
+'''
+starter = '''
+package student
+
+// FanIn merges every input into one channel, closed when all the inputs are closed.
+func FanIn(inputs ...<-chan int) <-chan int {
+	// TODO: one goroutine per input copies its values; close the output after all of them end
+	return nil
+}
+'''
+tests = '''
+package student
+
+import (
+	"reflect"
+	"sort"
+	"testing"
+	"time"
+)
+
+func collect(ch <-chan int) []int {
+	var got []int
+	for v := range ch {
+		got = append(got, v)
+	}
+	return got
+}
+
+func feed(values ...int) <-chan int {
+	ch := make(chan int)
+	go func() {
+		for _, v := range values {
+			ch <- v
+		}
+		close(ch)
+	}()
+	return ch
+}
+
+func TestMerges(t *testing.T) {
+	got := collect(FanIn(feed(1, 2, 3), feed(10, 20)))
+	sort.Ints(got)
+	if want := []int{1, 2, 3, 10, 20}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("FanIn = %v (sorted), want %v", got, want)
+	}
+}
+
+func TestMany(t *testing.T) {
+	var ins []<-chan int
+	want := 0
+	for i := 0; i < 20; i++ {
+		ins = append(ins, feed(i, i*100))
+		want += i + i*100
+	}
+	sum, n := 0, 0
+	for v := range FanIn(ins...) {
+		sum += v
+		n++
+	}
+	if n != 40 || sum != want {
+		t.Fatalf("FanIn of 20 inputs gave %d values summing %d, want 40 summing %d", n, sum, want)
+	}
+}
+
+func TestReturnsAtOnce(t *testing.T) {
+	slow := make(chan int)
+	start := time.Now()
+	out := FanIn(slow)
+	if time.Since(start) > 500*time.Millisecond {
+		t.Fatal("FanIn waited for the values; it must return at once")
+	}
+	go func() { slow <- 7; close(slow) }()
+	if got := collect(out); !reflect.DeepEqual(got, []int{7}) {
+		t.Fatalf("FanIn(slow) = %v, want [7]", got)
+	}
+}
+
+func TestNoInputs(t *testing.T) {
+	out := FanIn()
+	if out == nil {
+		t.Fatal("FanIn() returned nil, want a closed channel")
+	}
+	select {
+	case v, ok := <-out:
+		if ok {
+			t.Fatalf("FanIn() gave %d, want a closed channel", v)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("FanIn() is not closed")
+	}
+}
+'''
+hints = [
+  { en = "Make `out`, and for each input start a goroutine that does `for v := range in { out <- v }`. Count them with a WaitGroup.", pt = "Faz o `out`, e para cada entrada arranca uma goroutine que faz `for v := range in { out <- v }`. Conta-as com um WaitGroup." },
+  { en = "Several goroutines write to `out`, so none of them closes it: one more goroutine does `wg.Wait(); close(out)`. Return `out` without waiting.", pt = "Várias goroutines escrevem no `out`, por isso nenhuma o fecha: mais uma goroutine faz `wg.Wait(); close(out)`. Devolve o `out` sem esperar." },
+]
+[unit.step.pt]
+title = "Muitos canais num só"
+intro = "Juntar vários canais e fechar quando todos acabaram."
+instructions = '''
+Escreve `FanIn`: devolve um canal que recebe **todos** os valores de todos os canais de entrada, e que é fechado logo que
+todas as entradas estejam fechadas. Os valores de entradas diferentes podem vir por qualquer ordem. Tem de voltar logo,
+sem esperar pelos valores.
+
+- `FanIn(1 2 3, 10 20)` → os cinco valores por alguma ordem, depois fechado
+- `FanIn()` (sem entradas) → um canal já fechado
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(k)"
+solution = '''
+package student
+
+import "sync"
+
+// FanIn merges every input into one channel, closed when all the inputs are closed.
+func FanIn(inputs ...<-chan int) <-chan int {
+	out := make(chan int)
+	var wg sync.WaitGroup
+	for _, in := range inputs {
+		wg.Add(1)
+		go func(in <-chan int) {
+			defer wg.Done()
+			for v := range in {
+				out <- v
+			}
+		}(in)
+	}
+	go func() {
+		wg.Wait()
+		close(out)
+	}()
+	return out
+}
+'''
+justification = "Every one of the `n` values is copied once; one goroutine per input, **O(k)** for `k` inputs."
+justification_pt = "Cada um dos `n` valores é copiado uma vez; uma goroutine por entrada, **O(k)** para `k` entradas."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch12-totalweight"
+title = "Weigh the orders with a team"
+points = 30
+difficulty = 13
+task = "complete"
+entry = "TotalWeight"
+run_command = "go test ./..."
+intro = "Fan-out to workers, fan-in the results."
+instructions = '''
+`TotalWeight` gives the orders to `workers` goroutines through the `jobs` channel; each worker adds up the weights of an
+order and sends the result on `results`. **Complete it**: close `results` once every worker has finished, and add up
+every result.
+
+- `TotalWeight({{2, 3}, {10}, {1, 1, 1}}, 2)` → `18`
+- the same total with 1 worker or with 8
+- `TotalWeight(nil, 3)` → `0`
+'''
+starter = '''
+package student
+
+import "sync"
+
+// TotalWeight weighs the orders with the given number of workers and returns the total.
+func TotalWeight(orders [][]int, workers int) int {
+	jobs := make(chan []int)
+	go func() {
+		defer close(jobs)
+		for _, o := range orders {
+			jobs <- o
+		}
+	}()
+
+	results := make(chan int)
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for o := range jobs {
+				kg := 0
+				for _, v := range o {
+					kg += v
+				}
+				results <- kg
+			}
+		}()
+	}
+
+	// TODO: a goroutine that waits for every worker, then closes results
+	// TODO: add up every value from results
 	return 0
 }
 '''
@@ -14307,75 +15050,206 @@ package student
 
 import "testing"
 
-func TestSumPipelineBasic(t *testing.T) {
-	if got := SumPipeline([]int{1, 2, 3, 4, 5}); got != 15 {
-		t.Fatalf("SumPipeline(1..5) = %d, want 15", got)
+func TestTotal(t *testing.T) {
+	if got := TotalWeight([][]int{{2, 3}, {10}, {1, 1, 1}}, 2); got != 18 {
+		t.Fatalf("TotalWeight = %d, want 18", got)
 	}
 }
 
-func TestSumPipelineEmpty(t *testing.T) {
-	if got := SumPipeline(nil); got != 0 {
-		t.Fatalf("SumPipeline(nil) = %d, want 0", got)
+func TestAnyNumberOfWorkers(t *testing.T) {
+	var orders [][]int
+	want := 0
+	for i := 1; i <= 100; i++ {
+		orders = append(orders, []int{i, 2 * i})
+		want += 3 * i
+	}
+	for _, w := range []int{1, 3, 8} {
+		if got := TotalWeight(orders, w); got != want {
+			t.Fatalf("TotalWeight(100 orders, %d workers) = %d, want %d", w, got, want)
+		}
 	}
 }
 
-func TestSumPipelineNegatives(t *testing.T) {
-	if got := SumPipeline([]int{-10, 10, -5, 5}); got != 0 {
-		t.Fatalf("SumPipeline = %d, want 0", got)
+func TestNoOrders(t *testing.T) {
+	if got := TotalWeight(nil, 3); got != 0 {
+		t.Fatalf("TotalWeight(nil) = %d, want 0", got)
 	}
 }
 '''
+hints = [
+  { en = "Many workers write to `results`, so none of them may close it. Who knows when they have all finished?", pt = "Muitos workers escrevem em `results`, por isso nenhum o pode fechar. Quem sabe quando todos acabaram?" },
+  { en = "`go func() { wg.Wait(); close(results) }()`, then `for kg := range results { total += kg }` and `return total`.", pt = "`go func() { wg.Wait(); close(results) }()`, depois `for kg := range results { total += kg }` e `return total`." },
+]
+[unit.step.pt]
+title = "Pesar as encomendas em equipa"
+intro = "Fan-out para workers, fan-in dos resultados."
+instructions = '''
+O `TotalWeight` dá as encomendas a `workers` goroutines pelo canal `jobs`; cada worker soma os pesos de uma encomenda e
+envia o resultado em `results`. **Completa-o**: fecha o `results` logo que todos os workers tenham acabado, e soma todos
+os resultados.
 
+- `TotalWeight({{2, 3}, {10}, {1, 1, 1}}, 2)` → `18`
+- o mesmo total com 1 worker ou com 8
+- `TotalWeight(nil, 3)` → `0`
+'''
 [unit.step.gabarito]
 time = "O(n)"
-space = "O(1)"
+space = "O(w)"
 solution = '''
 package student
 
-func SumPipeline(nums []int) int {
-	ch := make(chan int)
+import "sync"
+
+// TotalWeight weighs the orders with the given number of workers and returns the total.
+func TotalWeight(orders [][]int, workers int) int {
+	jobs := make(chan []int)
 	go func() {
-		for _, n := range nums {
-			ch <- n
+		defer close(jobs)
+		for _, o := range orders {
+			jobs <- o
 		}
-		close(ch)
+	}()
+
+	results := make(chan int)
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for o := range jobs {
+				kg := 0
+				for _, v := range o {
+					kg += v
+				}
+				results <- kg
+			}
+		}()
+	}
+
+	go func() {
+		wg.Wait()
+		close(results)
 	}()
 	total := 0
-	for v := range ch {
-		total += v
+	for kg := range results {
+		total += kg
 	}
 	return total
 }
 '''
-justification = """
-The producer sends `n` values and the consumer receives `n` values, so the work is
-**O(n)**; the unbuffered channel holds at most one in-flight value, so the extra
-space is **O(1)**. Closing the channel is what lets the consumer's `range` finish.
-There is exactly one sender and one receiver, so no value is seen twice — the sum is
-deterministic.
-"""
+justification = "Every weight is added once, whatever the number of workers; the program keeps `w` goroutines, **O(w)**."
+justification_pt = "Cada peso é somado uma vez, seja qual for o número de workers; o programa mantém `w` goroutines, **O(w)**."
+
 
 # ═════════════════════════════════════════════════════════════════════════════
 # UNIT 13 — Select & timeouts
 # ═════════════════════════════════════════════════════════════════════════════
 [[unit]]
 id = "u13-select-timeouts"
-concepts = '''
-## The idea
+title = "Select & Timeouts"
+intro = '''
+A program that waits on one channel is at the mercy of whoever writes to it. `select` waits on several at once, a timer turns «forever» into «at most this long», and `context` carries the order to stop to every goroutine that is working for a request.
+'''
+difficulty = 13
+level = "advanced"
 
-A goroutine often has several possible events to wait for: a result on one channel, a message on another, a deadline passing. Waiting on just one of them in sequence can hang the program while the other is ready. **Multiplexing** means waiting on all of them at once and reacting to whichever is ready first, much like the Unix `select`/`poll` calls for files and sockets.
+[unit.pt]
+title = "Select e prazos"
+intro = '''
+Um programa que espera por um canal está à mercê de quem lá escreve. O `select` espera por vários de uma vez, um temporizador transforma «para sempre» em «no máximo isto», e o `context` leva a ordem de parar a todas as goroutines que trabalham para um pedido.
+'''
 
-A **timeout** is one of those events: "stop waiting after *d*". Timeouts keep a slow or dead partner from blocking you forever.
+[[unit.step]]
+kind = "concept"
+id = "c13-select"
+title = "select, time.After and context"
+points = 5
+difficulty = 13
+intro = '''
+Waiting on several channels, deadlines, closed channels set to nil, and cancelling work that is no longer needed.
+'''
+[unit.step.pt]
+title = "select, time.After e context"
+intro = '''
+Esperar por vários canais, prazos, canais fechados postos a nil, e cancelar trabalho que já não é preciso.
+'''
 
-When several events are ready at the same moment, the choice between them is **non-deterministic**. A correct concurrent program does not depend on the order of arrivals. Instead it maintains an **invariant**, a fact that stays true for any interleaving, such as "the total equals the sum of everything received".
+[[unit.step.lesson]]
+kind = "text"
+id = "why"
+md.en = '''
+## The problem: the branch that never answers
 
-## How Go does it
+The head office asks each branch for its stock. Viana answers in a moment; Cacuaco's line is down and never does. A
+program that waits on Cacuaco's channel waits forever, and the shop sees a frozen screen.
 
-`select` looks like a `switch`, but each `case` is a channel send or receive. It blocks until one case can proceed and runs exactly that case. If several are ready, it picks one at random. A `default` case makes the `select` non-blocking.
-
-`time.After(d)` returns a channel that delivers one value after `d`, so a deadline becomes just another case:
+`select` is a `switch` whose cases are channel operations. It waits until **one** of them can go ahead and runs that one;
+if several are ready at the same time, it picks one at random:
 
 ```go
+select {
+case v := <-viana:
+	fmt.Println("Viana:", v)
+case v := <-cacuaco:
+	fmt.Println("Cacuaco:", v)
+case <-time.After(2 * time.Second):
+	fmt.Println("nobody answered in 2 s")
+}
+```
+
+`time.After(d)` returns a channel that receives one value when `d` has passed. As one more case of a `select`, it is a
+**deadline**: whatever happens, the wait ends.
+'''
+md.pt = '''
+## O problema: a filial que nunca responde
+
+A sede pergunta a cada filial o seu stock. Viana responde num instante; a linha de Cacuaco está em baixo e nunca
+responde. Um programa que espera pelo canal de Cacuaco espera para sempre, e a loja vê um ecrã congelado.
+
+O `select` é um `switch` cujos casos são operações em canais. Espera até que **uma** delas possa avançar e corre essa; se
+várias estão prontas ao mesmo tempo, escolhe uma ao acaso:
+
+```go
+select {
+case v := <-viana:
+	fmt.Println("Viana:", v)
+case v := <-cacuaco:
+	fmt.Println("Cacuaco:", v)
+case <-time.After(2 * time.Second):
+	fmt.Println("nobody answered in 2 s")
+}
+```
+
+O `time.After(d)` devolve um canal que recebe um valor quando passou `d`. Como mais um caso de um `select`, é um
+**prazo**: aconteça o que acontecer, a espera acaba.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "forever"
+code = '''
+package main
+
+import "fmt"
+
+func ask(branch string, reply chan<- string) {
+	if branch == "Cacuaco" {
+		return // the line is down: it never answers
+	}
+	reply <- branch + ": 40 bags of rice"
+}
+
+func main() {
+	reply := make(chan string)
+	go ask("Viana", reply)
+	go ask("Cacuaco", reply)
+	for i := 0; i < 2; i++ {
+		fmt.Println(<-reply)
+	}
+}
+'''
+error = "fatal error: all goroutines are asleep - deadlock!"
+fixed = '''
 package main
 
 import (
@@ -14383,968 +15257,1627 @@ import (
 	"time"
 )
 
+func ask(branch string, reply chan<- string) {
+	if branch == "Cacuaco" {
+		return // the line is down: it never answers
+	}
+	reply <- branch + ": 40 bags of rice"
+}
+
 func main() {
-	slow := make(chan string, 1) // buffered: the late sender can still finish
-	go func() {
-		time.Sleep(50 * time.Millisecond)
-		slow <- "done"
-	}()
-	select {
-	case msg := <-slow:
-		fmt.Println(msg)
-	case <-time.After(10 * time.Millisecond):
-		fmt.Println("gave up waiting")
+	reply := make(chan string)
+	go ask("Viana", reply)
+	go ask("Cacuaco", reply)
+	deadline := time.After(200 * time.Millisecond)
+	for i := 0; i < 2; i++ {
+		select {
+		case r := <-reply:
+			fmt.Println(r)
+		case <-deadline:
+			fmt.Println("no more answers")
+			return
+		}
 	}
 }
-```
-
-With `default`, you can try an operation without blocking:
-
-```go
-select {
-case jobs <- task:
-	fmt.Println("queued")
-default:
-	fmt.Println("queue full, dropping task")
-}
-```
-
-## What is special or tricky
-
-- **A closed channel is always ready.** Its receive case fires again and again with zero values, so a `select` loop over a closed channel spins and miscounts. Use the two-value receive to notice the close and retire that case.
-- **A `nil` channel is never ready.** Its case is effectively switched off. That is why setting a variable to `nil` disables a case. A `select` where every channel is `nil` and there is no `default` blocks forever. So does an empty `select {}`.
-- **`break` inside a `select` leaves only the `select`**, not the surrounding `for`. To exit the loop, use a labelled `break`, `return`, or a loop condition.
-- **`time.After` in a loop creates a new timer on every iteration.** That gives you a per-iteration idle timeout. For one overall deadline, call it once before the loop and keep the channel.
-- **Goroutine leaks.** In the timeout example, an unbuffered `slow` would leave the sleeping goroutine blocked on its send forever, because nobody receives any more. A buffer of one lets it finish.
-- If your output depends on which ready case runs first, your program is flaky. Make the result depend only on the invariant.
-
-## What you will practise
-
-You will use `select` over two ready channels, add a `time.After` timeout, and merge two channels until both close. The challenge asks you to merge two producers with a `select` loop and compute a total that does not depend on arrival order.
 '''
-title = "Select & timeouts"
-difficulty = 13
-level = "advanced"
-intro = """
-A goroutine often has to wait on **several** channels at once, or give up after a
-deadline. `select` is the tool: it blocks until one of its cases can proceed, then
-runs that one. Pair it with `time.After` — a channel from the standard library that
-fires after a duration — and you have timeouts. You will drain multiple channels,
-add a timeout branch, and merge two closing channels into one deterministic total
-using the nil-channel idiom.
-"""
+note.en = '''
+Viana's answer arrives; then `main` waits for a second answer that nobody will ever send. Here Go notices because no
+goroutine is left, but in a server, with other goroutines alive, the request would simply hang. A deadline turns «wait
+forever» into «wait at most 200 ms».
+'''
+note.pt = '''
+A resposta de Viana chega; depois o `main` espera por uma segunda resposta que ninguém vai enviar. Aqui o Go dá por isso
+porque não sobra nenhuma goroutine, mas num servidor, com outras goroutines vivas, o pedido ficaria simplesmente
+pendurado. Um prazo transforma «esperar para sempre» em «esperar no máximo 200 ms».
+'''
 
-[[unit.step]]
-kind = "concept"
-id = "c13-select"
-title = "select, multiple channels, time.After"
-points = 5
-difficulty = 13
-run_command = ""
-intro = """
-`select` waits on many channel operations and proceeds with whichever is ready
-first. With `time.After` you add a timeout case; with the two-value receive and a
-nil channel you can drain several channels until each one closes.
-"""
-body = """
-## select
-
-```go
-select {
-case v := <-a:
-    useA(v)
-case v := <-b:
-    useB(v)
-}
-```
-
-`select` blocks until **one** of its cases can run, then runs exactly that case. If
-several are ready, it picks one at random — so never rely on *which* case fires,
-only on the invariant you maintain (for example, a running total).
-
-## Timeouts with time.After
-
-```go
-select {
-case v := <-work:
-    use(v)
-case <-time.After(2 * time.Second):
-    fmt.Println("timed out")
-}
-```
-
-`time.After(d)` returns a `<-chan Time` that receives a value after `d` elapses.
-Put it in a `select` and whichever happens first — the work or the deadline — wins.
-
-## Draining until closed: the nil-channel idiom
-
-A receive on a **nil** channel blocks forever, so a nil case in a `select` is simply
-never chosen. That gives a clean way to merge channels until each closes:
-
-```go
-for a != nil || b != nil {
-    select {
-    case v, ok := <-a:
-        if !ok { a = nil; continue } // closed: disable this case
-        use(v)
-    case v, ok := <-b:
-        if !ok { b = nil; continue }
-        use(v)
-    }
-}
-```
-
-When a channel closes, set its variable to `nil` so its case stops being selected;
-the loop ends once both are nil. The *order* of arrivals varies, but a total you
-accumulate does not.
-"""
-
-[[unit.step]]
-kind = "drill"
-id = "d1-select-drain"
-title = "select picks whichever is ready"
-points = 10
-difficulty = 13
-placeholder_policy = "on_demand"
-run_command = "go run ."
-intro = """
-Both channels are pre-loaded, so each `select` takes whichever one it happens to
-pick first. You receive exactly two values and add them: the order select chooses
-varies, but the total is fixed.
-"""
-prompt = """
-Pre-load two channels and drain both with `select`, summing what you receive.
-"""
-target = '''
+[[unit.step.lesson]]
+kind = "run"
+id = "default"
+code = '''
 package main
 
 import "fmt"
 
 func main() {
-    a := make(chan int, 1)
-    b := make(chan int, 1)
-    a <- 10
-    b <- 20
-    sum := 0
-    for i := 0; i < 2; i++ {
-        select {
-        case v := <-a:
-            sum += v
-        case v := <-b:
-            sum += v
-        }
-    }
-    fmt.Println("sum =", sum)
+	printer := make(chan string, 2)
+	for _, receipt := range []string{"#1", "#2", "#3"} {
+		select {
+		case printer <- receipt:
+			fmt.Println("queued", receipt)
+		default:
+			fmt.Println("printer busy, kept", receipt, "for later")
+		}
+	}
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Imports `fmt`.",
-    "",
-    "Opens `main`.",
-    "Buffered channel a, pre-loaded below.",
-    "Buffered channel b.",
-    "Puts 10 in a.",
-    "Puts 20 in b.",
-    "A running total.",
-    "We will receive exactly two values.",
-    "`select` waits until one of its cases is ready.",
-    "If a has a value, receive it...",
-    "...and add it.",
-    "If instead b is ready, receive it...",
-    "...and add it.",
-    "Closes the select.",
-    "Closes the loop.",
-    "Prints 30 — the order select chooses varies, but the total does not.",
-    "Closes `main`.",
-]
-explanation = """
-`select` is the multi-way wait: it proceeds with whatever is ready. Here both cases
-are ready, so Go may take either first — your code must not depend on the order,
-only on the invariant (the running sum). The result `30` is deterministic.
-"""
+output = '''
+queued #1
+queued #2
+printer busy, kept #3 for later
+'''
+note.en = '''
+With a `default` case, `select` never waits: if no channel is ready right now, it runs `default`. Here the printer's
+queue has room for two, so the third receipt is not lost and the till is not blocked.
+'''
+note.pt = '''
+Com um caso `default`, o `select` nunca espera: se nenhum canal está pronto agora mesmo, corre o `default`. Aqui a fila da
+impressora tem lugar para dois, por isso o terceiro recibo não se perde e a caixa não fica bloqueada.
+'''
 
-[[unit.step]]
-kind = "drill"
-id = "d2-timeout"
-title = "Add a timeout with time.After"
-points = 10
-difficulty = 13
-placeholder_policy = "on_demand"
-run_command = "go run ."
-intro = """
-The channel is pre-loaded, so its receive is ready immediately and always wins the
-`select`; the `time.After` branch is the deadline that would fire only if the value
-had not arrived in time.
-"""
-prompt = """
-Race a channel receive against a one-second timeout — the ready value wins.
-"""
-target = '''
+[[unit.step.lesson]]
+kind = "run"
+id = "nil"
+code = '''
+package main
+
+import "fmt"
+
+func send(values ...int) <-chan int {
+	ch := make(chan int)
+	go func() {
+		defer close(ch)
+		for _, v := range values {
+			ch <- v
+		}
+	}()
+	return ch
+}
+
+func main() {
+	viana, talatona := send(100, 200), send(5, 5, 5)
+	total := 0
+	for viana != nil || talatona != nil {
+		select {
+		case v, ok := <-viana:
+			if !ok {
+				viana = nil
+				continue
+			}
+			total += v
+		case v, ok := <-talatona:
+			if !ok {
+				talatona = nil
+				continue
+			}
+			total += v
+		}
+	}
+	fmt.Println("total:", total)
+}
+'''
+output = '''
+total: 315
+'''
+note.en = '''
+A closed channel is always ready (it answers `0, false` at once), so a `select` would keep picking it and spin. A **nil**
+channel is never ready: its case is as good as deleted. Setting a channel to `nil` when it closes switches its case off,
+and the loop ends when both are `nil`.
+'''
+note.pt = '''
+Um canal fechado está sempre pronto (responde `0, false` logo), por isso um `select` continuaria a escolhê-lo, às voltas.
+Um canal **nil** nunca está pronto: o seu caso é como se estivesse apagado. Pôr um canal a `nil` quando fecha desliga o
+seu caso, e o ciclo acaba quando os dois são `nil`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "ctx"
+code = '''
 package main
 
 import (
-    "fmt"
-    "time"
+	"context"
+	"fmt"
+	"time"
 )
 
-func main() {
-    ch := make(chan string, 1)
-    ch <- "ready"
-    select {
-    case msg := <-ch:
-        fmt.Println("got:", msg)
-    case <-time.After(time.Second):
-        fmt.Println("timed out")
-    }
+// count stocks shelf after shelf until it is told to stop.
+func count(ctx context.Context, shelves chan<- int) error {
+	for shelf := 1; ; shelf++ {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(30 * time.Millisecond):
+			shelves <- shelf
+		}
+	}
 }
-'''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Begins a grouped import...",
-    "...of `fmt`...",
-    "...and `time`, for the timeout.",
-    "Closes the import group.",
-    "",
-    "Opens `main`.",
-    "A buffered channel with room for one value.",
-    "Pre-load it, so the receive below is already ready.",
-    "`select` races the two cases.",
-    "The channel case: ready now, because we pre-loaded it.",
-    "Prints the message — this branch always wins here.",
-    "`time.After` returns a channel that fires after one second.",
-    "The timeout branch — not taken, since the value is already waiting.",
-    "Closes the select.",
-    "Closes `main`.",
-]
-explanation = """
-`time.After` turns a deadline into just another channel, so a timeout is one more
-`select` case. Because the value is already in the buffer, its case is ready at once
-and always wins — a timeout only fires when the real work is too slow. No race, no
-flakiness.
-"""
-
-[[unit.step]]
-kind = "drill"
-id = "d3-select-merge"
-title = "Merge two channels until both close"
-points = 10
-difficulty = 13
-placeholder_policy = "on_demand"
-run_command = "go run ."
-intro = """
-A preview of the challenge. Two goroutines feed two channels and close them. The
-`select` loop drains both; when a channel closes, setting its variable to `nil`
-disables that case, and the loop ends once both are nil.
-"""
-prompt = """
-Merge two closing channels into one deterministic sum with the nil-channel idiom.
-"""
-target = '''
-package main
-
-import "fmt"
 
 func main() {
-    a := make(chan int)
-    b := make(chan int)
-    go func() {
-        a <- 1
-        a <- 2
-        close(a)
-    }()
-    go func() {
-        b <- 10
-        b <- 20
-        close(b)
-    }()
-    sum := 0
-    for a != nil || b != nil {
-        select {
-        case v, ok := <-a:
-            if !ok {
-                a = nil
-                continue
-            }
-            sum += v
-        case v, ok := <-b:
-            if !ok {
-                b = nil
-                continue
-            }
-            sum += v
-        }
-    }
-    fmt.Println("merged sum =", sum)
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+
+	shelves := make(chan int, 100)
+	err := count(ctx, shelves)
+	fmt.Println("stopped:", err)
+	fmt.Println("counted some shelves:", len(shelves) > 0)
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Imports `fmt`.",
-    "",
-    "Opens `main`.",
-    "Unbuffered channel a.",
-    "Unbuffered channel b.",
-    "A goroutine feeding a...",
-    "...sends 1...",
-    "...sends 2...",
-    "...then closes a to signal it is done.",
-    "Closes and starts the goroutine.",
-    "A second goroutine feeding b...",
-    "...sends 10...",
-    "...sends 20...",
-    "...then closes b.",
-    "Closes and starts it.",
-    "The running total.",
-    "Keep looping while either channel is still open.",
-    "`select` takes whichever channel has a value next.",
-    "Receive from a, with the two-value form to detect close.",
-    "If `ok` is false the channel is closed and drained...",
-    "...set a to nil so this case is never ready again (a nil channel blocks forever)...",
-    "...and skip to the next iteration.",
-    "Closes the if.",
-    "Otherwise add the value.",
-    "Same for b: receive and detect close.",
-    "If b is closed...",
-    "...disable this case by nil-ing b...",
-    "...and continue.",
-    "Closes the if.",
-    "Otherwise add b's value.",
-    "Closes the select.",
-    "Closes the loop — both channels are now nil.",
-    "Prints the merged total: 1+2+10+20 = 33.",
-    "Closes `main`.",
+output = '''
+stopped: context deadline exceeded
+counted some shelves: true
+'''
+note.en = '''
+A `context.Context` carries a deadline (or a cancel) to every function that receives it. `ctx.Done()` is a channel that is
+closed when the time is up or `cancel()` is called, so any `select` can listen to it; `ctx.Err()` says why. By
+convention the context is the **first** parameter, and whoever creates it calls `cancel` (here with `defer`) to free it.
+'''
+note.pt = '''
+Um `context.Context` leva um prazo (ou um cancelamento) a todas as funções que o recebem. O `ctx.Done()` é um canal que é
+fechado quando o tempo acaba ou quando se chama `cancel()`, por isso qualquer `select` o pode ouvir; o `ctx.Err()` diz
+porquê. Por convenção o context é o **primeiro** parâmetro, e quem o cria chama o `cancel` (aqui com `defer`) para o
+libertar.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "loop"
+question.en = "A loop runs `select { case v := <-in: use(v); case <-time.After(time.Second): return }`, and `in` receives a value every 500 ms, forever. When does the loop return?"
+question.pt = "Um ciclo corre `select { case v := <-in: use(v); case <-time.After(time.Second): return }`, e o `in` recebe um valor a cada 500 ms, para sempre. Quando é que o ciclo volta?"
+code = '''
+for {
+	select {
+	case v := <-in:
+		use(v)
+	case <-time.After(time.Second):
+		return
+	}
+}
+'''
+options = [
+  { en = "After about one second", pt = "Depois de cerca de um segundo" },
+  { en = "Never", pt = "Nunca" },
+  { en = "After the first value", pt = "Depois do primeiro valor" },
 ]
-explanation = """
-Setting a closed channel's variable to `nil` is the idiomatic way to retire a
-`select` case, because a receive on nil blocks forever and so is never chosen. The
-loop ends exactly when both channels have closed. Interleaving order varies; the
-total `33` does not.
-"""
+answer = 1
+why.en = "Each turn of the loop calls `time.After` again and starts a new one-second timer; a value comes every 500 ms, so no timer ever fires. For one deadline for the whole loop, create the timer once, before it."
+why.pt = "Cada volta do ciclo chama outra vez o `time.After` e arranca um novo temporizador de um segundo; chega um valor a cada 500 ms, por isso nenhum temporizador dispara. Para um prazo único para o ciclo todo, cria o temporizador uma vez, antes dele."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Wait on several channels", pt = "Esperar por vários canais" },
+    { en = "`select` with one `case` per channel", pt = "`select` com um `case` por canal" },
+  ],
+  [
+    { en = "Never wait", pt = "Nunca esperar" },
+    { en = "A `default` case", pt = "Um caso `default`" },
+  ],
+  [
+    { en = "Wait at most `d` for one answer", pt = "Esperar no máximo `d` por uma resposta" },
+    { en = "`case <-time.After(d):`", pt = "`case <-time.After(d):`" },
+  ],
+  [
+    { en = "One deadline for a whole loop", pt = "Um prazo para um ciclo inteiro" },
+    { en = "`deadline := time.After(d)` before the loop", pt = "`deadline := time.After(d)` antes do ciclo" },
+  ],
+  [
+    { en = "Switch off a closed channel's case", pt = "Desligar o caso de um canal fechado" },
+    { en = "Set the channel to `nil`", pt = "Pôr o canal a `nil`" },
+  ],
+  [
+    { en = "Tell goroutines to stop", pt = "Dizer às goroutines que parem" },
+    { en = "`context.WithTimeout`/`WithCancel`, `case <-ctx.Done():`", pt = "`context.WithTimeout`/`WithCancel`, `case <-ctx.Done():`" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
-id = "ch13-mergesum"
-title = "Implement MergeSum"
-points = 40
+id = "ch13-timeout"
+title = "A deadline that leaks"
+points = 20
 difficulty = 13
-entry = "MergeSum"
+task = "fix"
+entry = "WithTimeout"
 run_command = "go test ./..."
-intro = """
-Merge two streams with `select`: feed each slice on its own channel, then drain both
-until each closes, summing everything. The total is deterministic even though the
-interleaving of the two streams is not.
-"""
-instructions = """
-## Your turn
+intro = "The answer works, but the goroutines pile up."
+instructions = '''
+`WithTimeout` runs `f` and returns its result and `true`, or `0` and `false` if `f` takes longer than `d`. The answers
+are right, but every call that times out leaves a goroutine stuck forever: in a server that answers all day, they pile up
+until the memory runs out. **Fix it** so the goroutine can always finish.
 
-Implement the function `MergeSum`:
-
-```go
-func MergeSum(a, b []int) int { ... }
-```
-
-Start one goroutine that sends every element of `a` on a channel and closes it, and
-another that does the same for `b`. In the calling goroutine, use a **`select`** loop
-to receive from whichever channel is ready, and return the sum of all values from
-both.
-
-Examples:
-
-- `MergeSum([]int{1, 2, 3}, []int{10, 20})` → `36`
-- `MergeSum(nil, nil)` → `0`
-- `MergeSum([]int{5, 5, 5}, nil)` → `15`
-
-**Hint:** use the two-value receive `v, ok := <-ch` to detect a closed channel, and
-set that channel's variable to `nil` so its `select` case is never chosen again. Loop
-while either channel is still non-nil.
-
-Hidden tests decide correctness. Implement it, then submit.
-"""
+- `WithTimeout(fast f returning 42, 1s)` → `42, true`
+- `WithTimeout(f that takes 300 ms, 50ms)` → `0, false`
+- after 20 calls that timed out, once their `f` have ended, no goroutine is left behind
+'''
 starter = '''
 package student
 
-// MergeSum merges two channels with select and returns the total.
-func MergeSum(a, b []int) int {
-	// TODO: feed a and b on two channels, drain both with select, sum
-	return 0
+import "time"
+
+// WithTimeout runs f and returns its result, or 0 and false if it takes longer than d.
+func WithTimeout(f func() int, d time.Duration) (int, bool) {
+	result := make(chan int)
+	go func() {
+		result <- f()
+	}()
+	select {
+	case v := <-result:
+		return v, true
+	case <-time.After(d):
+		return 0, false
+	}
 }
 '''
 tests = '''
 package student
 
-import "testing"
+import (
+	"runtime"
+	"testing"
+	"time"
+)
 
-func TestMergeSumBasic(t *testing.T) {
-	if got := MergeSum([]int{1, 2, 3}, []int{10, 20}); got != 36 {
-		t.Fatalf("MergeSum = %d, want 36", got)
+func TestFast(t *testing.T) {
+	if v, ok := WithTimeout(func() int { return 42 }, time.Second); v != 42 || !ok {
+		t.Fatalf("WithTimeout(fast) = %d, %v; want 42, true", v, ok)
 	}
 }
 
-func TestMergeSumEmpty(t *testing.T) {
-	if got := MergeSum(nil, nil); got != 0 {
-		t.Fatalf("MergeSum(nil,nil) = %d, want 0", got)
+func TestSlow(t *testing.T) {
+	slow := func() int { time.Sleep(300 * time.Millisecond); return 1 }
+	if v, ok := WithTimeout(slow, 50*time.Millisecond); v != 0 || ok {
+		t.Fatalf("WithTimeout(slow) = %d, %v; want 0, false", v, ok)
 	}
 }
 
-func TestMergeSumOneSide(t *testing.T) {
-	if got := MergeSum([]int{5, 5, 5}, nil); got != 15 {
-		t.Fatalf("MergeSum one-side = %d, want 15", got)
+func TestNoLeak(t *testing.T) {
+	before := runtime.NumGoroutine()
+	for i := 0; i < 20; i++ {
+		WithTimeout(func() int { time.Sleep(100 * time.Millisecond); return i }, time.Millisecond)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for runtime.NumGoroutine() > before {
+		if time.Now().After(deadline) {
+			t.Fatalf("%d goroutines are still stuck after their f ended", runtime.NumGoroutine()-before)
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 }
 '''
+hints = [
+  { en = "After the timeout, who is left to receive from `result`? What does the goroutine's send do then?", pt = "Depois do prazo, quem fica para receber do `result`? O que faz então o envio da goroutine?" },
+  { en = "Give the channel room for the one answer: `make(chan int, 1)`. The send then never waits, even when nobody reads it.", pt = "Dá ao canal lugar para a única resposta: `make(chan int, 1)`. O envio deixa então de esperar, mesmo quando ninguém o lê." },
+]
+[unit.step.pt]
+title = "Um prazo que deixa fugas"
+intro = "A resposta funciona, mas as goroutines acumulam-se."
+instructions = '''
+O `WithTimeout` corre o `f` e devolve o seu resultado e `true`, ou `0` e `false` se o `f` levar mais do que `d`. As
+respostas estão certas, mas cada chamada que passa do prazo deixa uma goroutine presa para sempre: num servidor que
+responde o dia todo, acumulam-se até a memória acabar. **Corrige-o** para que a goroutine possa sempre acabar.
 
+- `WithTimeout(f rápido que devolve 42, 1s)` → `42, true`
+- `WithTimeout(f que leva 300 ms, 50ms)` → `0, false`
+- depois de 20 chamadas que passaram do prazo, quando os seus `f` acabaram, não fica nenhuma goroutine para trás
+'''
 [unit.step.gabarito]
-time = "O(n)"
+time = "O(1)"
 space = "O(1)"
 solution = '''
 package student
 
-func MergeSum(a, b []int) int {
-	ca := make(chan int)
-	cb := make(chan int)
+import "time"
+
+// WithTimeout runs f and returns its result, or 0 and false if it takes longer than d.
+func WithTimeout(f func() int, d time.Duration) (int, bool) {
+	result := make(chan int, 1)
 	go func() {
-		for _, n := range a {
-			ca <- n
-		}
-		close(ca)
+		result <- f()
 	}()
-	go func() {
-		for _, n := range b {
-			cb <- n
-		}
-		close(cb)
-	}()
-	total := 0
-	for ca != nil || cb != nil {
-		select {
-		case v, ok := <-ca:
-			if !ok {
-				ca = nil
-				continue
-			}
-			total += v
-		case v, ok := <-cb:
-			if !ok {
-				cb = nil
-				continue
-			}
-			total += v
-		}
+	select {
+	case v := <-result:
+		return v, true
+	case <-time.After(d):
+		return 0, false
 	}
-	return total
 }
 '''
-justification = """
-Every element of both slices is received exactly once, so the work is **O(n)** in the
-combined length; the two unbuffered channels hold at most one in-flight value each,
-so the extra space is **O(1)**. The nil-channel idiom retires each case as its
-channel closes, and the loop ends when both are nil. `select` may interleave the two
-streams in any order, but summation is commutative, so the total is deterministic.
-"""
+justification = "One goroutine and a channel with room for one value per call: **O(1)**, and the goroutine always ends."
+justification_pt = "Uma goroutine e um canal com lugar para um valor por chamada: **O(1)**, e a goroutine acaba sempre."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch13-collect"
+title = "Collect until the deadline"
+points = 25
+difficulty = 13
+task = "write"
+entry = "Collect"
+run_command = "go test ./..."
+intro = "Read a channel until it closes or time is up."
+instructions = '''
+Write `Collect`: return every value received from `in`, in order, until `in` is closed **or** `d` has passed since the
+call, whichever comes first. The deadline is for the whole collection, not for each value.
+
+- `in` sends `1 2 3` and closes → `[1 2 3]`
+- `in` sends `7` and `8`, then nothing for a long time, `d` = 200 ms → `[7 8]`, after about 200 ms
+- `in` sends a value every 50 ms forever, `d` = 300 ms → returns after about 300 ms with the values so far
+'''
+starter = '''
+package student
+
+import "time"
+
+// Collect returns the values from in until it is closed or d has passed.
+func Collect(in <-chan int, d time.Duration) []int {
+	// TODO: one deadline for the whole loop, then select on in and the deadline
+	return nil
+}
+'''
+tests = '''
+package student
+
+import (
+	"reflect"
+	"testing"
+	"time"
+)
+
+func TestUntilClosed(t *testing.T) {
+	in := make(chan int)
+	go func() {
+		for _, v := range []int{1, 2, 3} {
+			in <- v
+		}
+		close(in)
+	}()
+	if got := Collect(in, 5*time.Second); !reflect.DeepEqual(got, []int{1, 2, 3}) {
+		t.Fatalf("Collect = %v, want [1 2 3]", got)
+	}
+}
+
+func TestUntilDeadline(t *testing.T) {
+	in := make(chan int, 2)
+	in <- 7
+	in <- 8
+	start := time.Now()
+	got := Collect(in, 200*time.Millisecond)
+	took := time.Since(start)
+	if !reflect.DeepEqual(got, []int{7, 8}) {
+		t.Fatalf("Collect = %v, want [7 8]", got)
+	}
+	if took < 150*time.Millisecond || took > 2*time.Second {
+		t.Fatalf("Collect returned after %v, want about 200 ms", took)
+	}
+}
+
+func TestOneDeadlineForTheWholeLoop(t *testing.T) {
+	in := make(chan int)
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		for i := 0; ; i++ {
+			select {
+			case in <- i:
+			case <-stop:
+				return
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}()
+	done := make(chan []int, 1)
+	go func() { done <- Collect(in, 300*time.Millisecond) }()
+	select {
+	case got := <-done:
+		if len(got) == 0 || got[0] != 0 {
+			t.Fatalf("Collect = %v, want the first values 0, 1, 2…", got)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Collect did not return: is the deadline started again for each value?")
+	}
+}
+'''
+hints = [
+  { en = "Create the timer once, before the loop: `deadline := time.After(d)`. Inside, `select` on `in` and on `deadline`.", pt = "Cria o temporizador uma vez, antes do ciclo: `deadline := time.After(d)`. Lá dentro, `select` no `in` e no `deadline`." },
+  { en = "Receive with `v, ok := <-in`: `!ok` means closed, return what you have; the `deadline` case returns too.", pt = "Recebe com `v, ok := <-in`: `!ok` quer dizer fechado, devolve o que tens; o caso do `deadline` também volta." },
+]
+[unit.step.pt]
+title = "Recolher até ao prazo"
+intro = "Ler um canal até fechar ou o tempo acabar."
+instructions = '''
+Escreve `Collect`: devolve todos os valores recebidos de `in`, pela ordem, até o `in` ser fechado **ou** passar `d` desde
+a chamada, o que vier primeiro. O prazo é para a recolha inteira, não para cada valor.
+
+- o `in` envia `1 2 3` e fecha → `[1 2 3]`
+- o `in` envia `7` e `8`, depois nada durante muito tempo, `d` = 200 ms → `[7 8]`, ao fim de cerca de 200 ms
+- o `in` envia um valor a cada 50 ms para sempre, `d` = 300 ms → volta ao fim de cerca de 300 ms com os valores até aí
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+package student
+
+import "time"
+
+// Collect returns the values from in until it is closed or d has passed.
+func Collect(in <-chan int, d time.Duration) []int {
+	var got []int
+	deadline := time.After(d)
+	for {
+		select {
+		case v, ok := <-in:
+			if !ok {
+				return got
+			}
+			got = append(got, v)
+		case <-deadline:
+			return got
+		}
+	}
+}
+'''
+justification = "Each of the `n` values that arrive in time is appended once and kept: **O(n)**."
+justification_pt = "Cada um dos `n` valores que chegam a tempo é acrescentado uma vez e guardado: **O(n)**."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch13-firststock"
+title = "The first branch with stock"
+points = 30
+difficulty = 14
+task = "complete"
+entry = "FirstWithStock"
+run_command = "go test ./..."
+intro = "Ask every branch at once; the first yes wins and the others stop."
+instructions = '''
+`FirstWithStock` asks every branch at the same time whether it has the product. **Complete it**: wait for the answers
+and return the name of the **first** branch that says yes. If all of them say no, return `ErrNoStock`; if `ctx` ends
+first, return `""` and `ctx.Err()`. When it returns, the branches still asking must be told to stop (that is what the
+`cancel` is for).
+
+- Viana says yes after 300 ms, Talatona after 10 ms → `"Talatona"`, at once
+- every branch says no → `""`, `ErrNoStock`
+- `ctx` with a 100 ms deadline and slow branches → `""`, `context.DeadlineExceeded`
+'''
+starter = '''
+package student
+
+import (
+	"context"
+	"errors"
+)
+
+// ErrNoStock is returned when no branch has the product.
+var ErrNoStock = errors.New("no branch has it")
+
+// Branch is a shop branch; HasStock asks it, and gives up when ctx ends.
+type Branch struct {
+	Name     string
+	HasStock func(ctx context.Context) bool
+}
+
+// FirstWithStock asks every branch at once and returns the first that has the product.
+func FirstWithStock(ctx context.Context, branches []Branch) (string, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel() // tells the branches still asking to stop
+
+	answers := make(chan string, len(branches)) // a name, or "" for no
+	for _, b := range branches {
+		go func(b Branch) {
+			if b.HasStock(ctx) {
+				answers <- b.Name
+			} else {
+				answers <- ""
+			}
+		}(b)
+	}
+
+	// TODO: wait for one answer per branch: the first name that is not "" wins;
+	// if ctx ends first, return "" and ctx.Err()
+	return "", ErrNoStock
+}
+'''
+tests = '''
+package student
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+)
+
+// answers says has after d, or false as soon as ctx ends; it reports a stop on stopped.
+func answers(d time.Duration, has bool, stopped chan<- string, name string) Branch {
+	return Branch{Name: name, HasStock: func(ctx context.Context) bool {
+		select {
+		case <-time.After(d):
+			return has
+		case <-ctx.Done():
+			if stopped != nil {
+				stopped <- name
+			}
+			return false
+		}
+	}}
+}
+
+func TestFirstYesWins(t *testing.T) {
+	start := time.Now()
+	got, err := FirstWithStock(context.Background(), []Branch{
+		answers(300*time.Millisecond, true, nil, "Viana"),
+		answers(10*time.Millisecond, true, nil, "Talatona"),
+	})
+	if got != "Talatona" || err != nil {
+		t.Fatalf("FirstWithStock = %q, %v; want \"Talatona\", nil", got, err)
+	}
+	if took := time.Since(start); took > 250*time.Millisecond {
+		t.Fatalf("FirstWithStock took %v; it must return as soon as one says yes", took)
+	}
+}
+
+func TestNoOneHasIt(t *testing.T) {
+	got, err := FirstWithStock(context.Background(), []Branch{
+		answers(10*time.Millisecond, false, nil, "Viana"),
+		answers(20*time.Millisecond, false, nil, "Cacuaco"),
+	})
+	if got != "" || !errors.Is(err, ErrNoStock) {
+		t.Fatalf("FirstWithStock = %q, %v; want \"\", ErrNoStock", got, err)
+	}
+}
+
+func TestDeadline(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	slow := func(ctx context.Context) bool { time.Sleep(3 * time.Second); return true }
+	start := time.Now()
+	got, err := FirstWithStock(ctx, []Branch{{Name: "Cacuaco", HasStock: slow}})
+	if got != "" || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("FirstWithStock = %q, %v; want \"\", context.DeadlineExceeded", got, err)
+	}
+	if took := time.Since(start); took > 2*time.Second {
+		t.Fatalf("FirstWithStock took %v; it must stop at the deadline", took)
+	}
+}
+
+func TestOthersAreStopped(t *testing.T) {
+	stopped := make(chan string, 1)
+	got, _ := FirstWithStock(context.Background(), []Branch{
+		answers(10*time.Millisecond, true, nil, "Talatona"),
+		answers(10*time.Second, true, stopped, "Kilamba"),
+	})
+	if got != "Talatona" {
+		t.Fatalf("FirstWithStock = %q, want \"Talatona\"", got)
+	}
+	select {
+	case name := <-stopped:
+		if name != "Kilamba" {
+			t.Fatalf("stopped %q, want Kilamba", name)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Kilamba was never told to stop")
+	}
+}
+'''
+hints = [
+  { en = "Loop once per branch (`for range branches`) and `select` on `answers` and on `ctx.Done()`.", pt = "Faz uma volta por filial (`for range branches`) e `select` no `answers` e no `ctx.Done()`." },
+  { en = "A name that is not `\"\"` returns `name, nil` (the deferred `cancel` stops the others); `<-ctx.Done()` returns `\"\", ctx.Err()`; after the loop, `ErrNoStock`.", pt = "Um nome que não é `\"\"` devolve `name, nil` (o `cancel` adiado pára as outras); o `<-ctx.Done()` devolve `\"\", ctx.Err()`; depois do ciclo, `ErrNoStock`." },
+]
+[unit.step.pt]
+title = "A primeira filial com stock"
+intro = "Perguntar a todas as filiais de uma vez; o primeiro sim ganha e as outras param."
+instructions = '''
+O `FirstWithStock` pergunta a todas as filiais ao mesmo tempo se têm o produto. **Completa-o**: espera pelas respostas e
+devolve o nome da **primeira** filial que diz que sim. Se todas disserem que não, devolve `ErrNoStock`; se o `ctx` acabar
+primeiro, devolve `""` e `ctx.Err()`. Quando volta, as filiais que ainda estão a perguntar têm de receber ordem para
+parar (é para isso que serve o `cancel`).
+
+- Viana diz que sim ao fim de 300 ms, Talatona ao fim de 10 ms → `"Talatona"`, logo
+- todas as filiais dizem que não → `""`, `ErrNoStock`
+- `ctx` com um prazo de 100 ms e filiais lentas → `""`, `context.DeadlineExceeded`
+'''
+[unit.step.gabarito]
+time = "O(b)"
+space = "O(b)"
+solution = '''
+package student
+
+import (
+	"context"
+	"errors"
+)
+
+// ErrNoStock is returned when no branch has the product.
+var ErrNoStock = errors.New("no branch has it")
+
+// Branch is a shop branch; HasStock asks it, and gives up when ctx ends.
+type Branch struct {
+	Name     string
+	HasStock func(ctx context.Context) bool
+}
+
+// FirstWithStock asks every branch at once and returns the first that has the product.
+func FirstWithStock(ctx context.Context, branches []Branch) (string, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel() // tells the branches still asking to stop
+
+	answers := make(chan string, len(branches)) // a name, or "" for no
+	for _, b := range branches {
+		go func(b Branch) {
+			if b.HasStock(ctx) {
+				answers <- b.Name
+			} else {
+				answers <- ""
+			}
+		}(b)
+	}
+
+	for range branches {
+		select {
+		case name := <-answers:
+			if name != "" {
+				return name, nil
+			}
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	}
+	return "", ErrNoStock
+}
+'''
+justification = "One goroutine per branch and a buffer with room for every answer, **O(b)**; the buffer lets the late answers end their goroutines."
+justification_pt = "Uma goroutine por filial e um buffer com lugar para todas as respostas, **O(b)**; o buffer deixa as respostas atrasadas acabar as suas goroutines."
+
 
 # ═════════════════════════════════════════════════════════════════════════════
 # UNIT 14 — Shared state: Mutex & worker pools
 # ═════════════════════════════════════════════════════════════════════════════
 [[unit]]
 id = "u14-shared-state"
-concepts = '''
-## The idea
-
-When goroutines share memory, a **race condition** can appear: the result depends on how their steps interleave. The most dangerous form is a **data race**: two goroutines access the same memory location at the same time, at least one of them writes, and nothing orders the accesses. `counter++` looks atomic but is really three steps (read, add, write), so two goroutines can both read the same old value and one increment is lost.
-
-The fix is **mutual exclusion**. You protect a **critical section** so that only one goroutine runs it at a time. Locks also establish a **happens-before** order: everything done before an `Unlock` is visible to the goroutine that takes the lock next. Without such synchronisation, one goroutine may not see another's writes at all.
-
-**Atomic operations** are the smallest tool: single read-modify-write steps that the hardware makes indivisible. **Worker pools** add *bounded concurrency*: a fixed number N of workers drain a shared job queue, so a million jobs never means a million simultaneous goroutines. Spreading jobs out is called *fan-out*, and gathering results back into one stream is *fan-in*.
-
-## How Go does it
-
-`sync.Mutex` has `Lock` and `Unlock`, and its zero value is an unlocked mutex. The idiom is to keep the mutex next to the data it guards and to unlock with `defer`:
-
-```go
-type Inventory struct {
-	mu    sync.Mutex
-	stock map[string]int
-}
-
-func (inv *Inventory) Add(item string, n int) {
-	inv.mu.Lock()
-	defer inv.mu.Unlock()
-	inv.stock[item] += n
-}
-```
-
-`sync.RWMutex` lets many readers in at once (`RLock`/`RUnlock`) but only one writer. For a lone counter, `sync/atomic` offers `atomic.AddInt64(&n, 1)` and `atomic.LoadInt64(&n)`, and since Go 1.19 the typed `atomic.Int64`, with `Add` and `Load` methods.
-
-A worker pool in Go has four parts:
-
-- a jobs channel that every worker ranges over;
-- a results channel that every worker sends to;
-- a `sync.WaitGroup` that counts the workers;
-- a small extra goroutine that waits on the group and then closes the results channel.
-
-That extra goroutine matters. If the collecting goroutine itself called `Wait` before reading results, the workers would block on their sends and the program would deadlock.
-
-## What is special or tricky
-
-- **Maps are not safe for concurrent writes.** The runtime often catches it and crashes with `fatal error: concurrent map writes`.
-- **Go mutexes are not reentrant.** Calling `Lock` twice in the same goroutine deadlocks it.
-- **Do not copy a mutex.** A struct holding a `sync.Mutex` must be used through a pointer, with pointer receivers. `go vet` flags copies.
-- **Forgetting `Unlock` on an early return** freezes every other goroutine. `defer` prevents it.
-- **Mixing atomic and plain access is still a race.** If you write with `atomic.AddInt64`, read with `atomic.LoadInt64`.
-- The race detector (`go run -race .`) reports `WARNING: DATA RACE`, but only for races that actually occur during that run. A silent run is evidence, not proof.
-- Choose N on purpose. For CPU-bound work, `runtime.NumCPU()` is a sensible start.
-
-## What you will practise
-
-You will guard a counter with a `Mutex`, build a three-worker pool, and replace the lock with `sync/atomic`. The challenge asks you to answer a counting question with a worker pool, deterministically.
+title = "Shared State"
+intro = '''
+Channels pass values from one goroutine to another. Sometimes, though, many goroutines need the same piece of memory: the stock, a cache, a counter. This unit shows why that breaks without care, and the tools of the `sync` package that make it safe.
 '''
-title = "Shared state: Mutex & worker pools"
 difficulty = 14
 level = "advanced"
-intro = """
-Sometimes goroutines really must share one piece of memory — a counter, a map, an
-accumulator. Then you need **mutual exclusion**: a `sync.Mutex` whose `Lock`/`Unlock`
-lets only one goroutine into the critical section at a time, so updates are not
-lost. For simple counters, `sync/atomic` does the same lock-free. And the canonical
-way to bound concurrency is a **worker pool**: a fixed set of goroutines pulling
-jobs from one channel and pushing results to another. You will guard a shared
-counter, build a pool, and finish with a deterministic parallel count.
-"""
+
+[unit.pt]
+title = "Estado partilhado"
+intro = '''
+Os canais passam valores de uma goroutine para outra. Às vezes, porém, muitas goroutines precisam do mesmo pedaço de memória: o stock, uma cache, um contador. Esta unidade mostra porque é que isso se estraga sem cuidado, e as ferramentas do pacote `sync` que o tornam seguro.
+'''
 
 [[unit.step]]
 kind = "concept"
-id = "c14-shared-state"
-title = "Mutex, atomic, and the worker-pool pattern"
+id = "c14-sync"
+title = "Mutex, atomic and Once"
 points = 5
 difficulty = 14
-run_command = ""
-intro = """
-When goroutines share mutable memory, concurrent writes race and updates get lost. A
-`sync.Mutex` serialises access to a critical section; `sync/atomic` does it lock-free
-for single integers. A worker pool bounds how many goroutines run at once.
-"""
-body = """
-## The problem: a data race
+intro = '''
+Lost updates, locking with `defer`, the lock that is not reentrant, atomic counters and work done exactly once.
+'''
+[unit.step.pt]
+title = "Mutex, atomic e Once"
+intro = '''
+Actualizações perdidas, trancar com `defer`, o lock que não é reentrante, contadores atómicos e trabalho feito exactamente uma vez.
+'''
 
-Two goroutines running `counter++` can read the same old value and both write back
-`old+1`, losing one increment. The `-race` detector flags exactly this.
+[[unit.step.lesson]]
+kind = "text"
+id = "why"
+md.en = '''
+## The problem: two tills, one stock
 
-## sync.Mutex
+The Viana branch has two tills, and both sell from the same stock. Each sale does `stock[item]--`, which looks like one
+step and is three: **read** the value, **subtract** one, **write** it back. If both tills read `40` at the same time,
+both write `39`, and one sale vanished from the books. That is a **data race**: two goroutines touch the same memory at
+the same time and at least one of them writes.
 
-```go
-var mu sync.Mutex
-mu.Lock()
-counter++        // critical section: exactly one goroutine at a time
-mu.Unlock()
-```
-
-`Lock` blocks until the mutex is free, then this goroutine owns it; `Unlock` releases
-it. Only one goroutine holds the lock at once, so the increment is safe. Keep the
-critical section small, and never forget to `Unlock` (a `defer mu.Unlock()` is common).
-
-## sync/atomic
+The fix is to let only one goroutine at a time into the code that touches that memory. A `sync.Mutex` (mutual exclusion)
+does exactly that: `Lock` waits until nobody else holds it, `Unlock` lets the next one in. The usual shape is a struct
+that keeps the mutex next to the data it protects, and methods that lock on the way in:
 
 ```go
-var n int64
-atomic.AddInt64(&n, 1)      // safe increment, no lock
-total := atomic.LoadInt64(&n)
-```
+type Stock struct {
+	mu  sync.Mutex
+	qty map[string]int
+}
 
-For a single counter, an atomic operation is simpler and faster than a mutex: the
-hardware guarantees the read-modify-write happens as one indivisible step.
-
-## Worker pool
-
-Launch a fixed number of workers, each ranging over a shared **jobs** channel and
-sending to a **results** channel:
-
-```go
-jobs := make(chan int)
-results := make(chan int)
-for w := 0; w < N; w++ {
-    go func() {
-        for j := range jobs { results <- process(j) }
-    }()
+func (s *Stock) Sell(item string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.qty[item]--
 }
 ```
+'''
+md.pt = '''
+## O problema: duas caixas, um stock
 
-Feed jobs, `close(jobs)` when done, and in a separate goroutine `wg.Wait()` then
-`close(results)` so the collector's `range` can finish. A pool bounds concurrency to
-`N` no matter how many jobs arrive — the standard shape for parallel work in Go.
-"""
+A filial de Viana tem duas caixas, e ambas vendem do mesmo stock. Cada venda faz `stock[item]--`, que parece um passo e
+são três: **ler** o valor, **subtrair** um, **escrevê-lo** de volta. Se as duas caixas lêem `40` ao mesmo tempo, ambas
+escrevem `39`, e uma venda desapareceu das contas. Isso é uma **data race** (corrida aos dados): duas goroutines mexem na
+mesma memória ao mesmo tempo e pelo menos uma delas escreve.
 
-[[unit.step]]
-kind = "drill"
-id = "d1-mutex"
-title = "Guard a shared counter with a Mutex"
-points = 10
-difficulty = 14
-placeholder_policy = "on_demand"
-run_command = "go run ."
-intro = """
-A hundred goroutines increment one shared counter. The mutex makes each increment a
-critical section entered by one goroutine at a time, so no update is lost — the
-result is exactly 100.
-"""
-prompt = """
-Increment a shared counter from 100 goroutines, protected by a `sync.Mutex`.
-"""
-target = '''
+A solução é deixar entrar só uma goroutine de cada vez no código que mexe nessa memória. Um `sync.Mutex` (exclusão mútua)
+faz exactamente isso: o `Lock` espera até ninguém mais o ter, o `Unlock` deixa entrar o seguinte. A forma habitual é uma
+struct que guarda o mutex ao lado dos dados que protege, e métodos que trancam à entrada:
+
+```go
+type Stock struct {
+	mu  sync.Mutex
+	qty map[string]int
+}
+
+func (s *Stock) Sell(item string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.qty[item]--
+}
+```
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "lost"
+question.en = "Two goroutines each run `count++` 1000 times on the same `int`, with no lock. What does the program print at the end?"
+question.pt = "Duas goroutines correm cada uma `count++` 1000 vezes no mesmo `int`, sem lock. O que imprime o programa no fim?"
+code = '''
+count := 0
+var wg sync.WaitGroup
+for g := 0; g < 2; g++ {
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 1000; i++ {
+			count++
+		}
+	}()
+}
+wg.Wait()
+fmt.Println(count)
+'''
+options = [
+  { en = "Always 2000", pt = "Sempre 2000" },
+  { en = "Any number up to 2000, often less, and different from run to run", pt = "Qualquer número até 2000, muitas vezes menos, e diferente de corrida para corrida" },
+  { en = "A compile error", pt = "Um erro de compilação" },
+]
+answer = 1
+why.en = "The compiler accepts it, and each `count++` is read, add, write. When the two goroutines interleave, updates are lost, and how many depends on timing. `go test -race` finds such races while the program runs."
+why.pt = "O compilador aceita-o, e cada `count++` é ler, somar, escrever. Quando as duas goroutines se intercalam, perdem-se actualizações, e quantas depende do tempo. O `go test -race` encontra estas corridas enquanto o programa corre."
+
+[[unit.step.lesson]]
+kind = "run"
+id = "mutex"
+code = '''
 package main
 
 import (
-    "fmt"
-    "sync"
+	"fmt"
+	"sync"
 )
 
+type Stock struct {
+	mu  sync.Mutex
+	qty map[string]int
+}
+
+func (s *Stock) Sell(item string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.qty[item]--
+}
+
+func (s *Stock) Left(item string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.qty[item]
+}
+
 func main() {
-    var mu sync.Mutex
-    counter := 0
-    var wg sync.WaitGroup
-    for i := 0; i < 100; i++ {
-        wg.Add(1)
-        go func() {
-            defer wg.Done()
-            mu.Lock()
-            counter++
-            mu.Unlock()
-        }()
-    }
-    wg.Wait()
-    fmt.Println("counter =", counter)
+	s := &Stock{qty: map[string]int{"pao": 5000}}
+
+	var wg sync.WaitGroup
+	for till := 0; till < 4; till++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 1000; i++ {
+				s.Sell("pao")
+			}
+		}()
+	}
+	wg.Wait()
+	fmt.Println("pao left:", s.Left("pao"))
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Begins a grouped import...",
-    "...of `fmt`...",
-    "...and `sync`, for Mutex and WaitGroup.",
-    "Closes the import group.",
-    "",
-    "Opens `main`.",
-    "A mutex: only one goroutine may hold its lock at a time.",
-    "The shared counter every goroutine will increment.",
-    "A WaitGroup to wait for all 100 goroutines.",
-    "Launches one hundred goroutines.",
-    "Registers each one.",
-    "Starts a goroutine.",
-    "`Done` on return.",
-    "Takes the lock — any other goroutine must wait here.",
-    "The critical section: increment the shared counter safely.",
-    "Releases the lock so the next goroutine can proceed.",
-    "Closes and calls the goroutine.",
-    "Closes the loop.",
-    "Waits for all of them.",
-    "Prints 100 — the lock makes the result deterministic (no lost updates).",
-    "Closes `main`.",
-]
-explanation = """
-Without the lock, concurrent `counter++` would race and you would usually see fewer
-than 100. The mutex serialises the critical section, so every increment lands. Run
-it under `go run -race .` and the detector stays silent — the lock removed the race.
-"""
+output = '''
+pao left: 1000
+'''
+note.en = '''
+Four tills sell a thousand loaves each, and every one of the 4000 sales counts, run after run. Even `Left`, which only
+reads, locks: a read at the same time as a write is a race too (and a map read during a write can crash the program).
+'''
+note.pt = '''
+Quatro caixas vendem mil pães cada uma, e cada uma das 4000 vendas conta, corrida após corrida. Até o `Left`, que só lê,
+tranca: uma leitura ao mesmo tempo que uma escrita também é uma corrida (e ler um map durante uma escrita pode rebentar
+o programa).
+'''
 
-[[unit.step]]
-kind = "drill"
-id = "d2-worker-pool"
-title = "Build a worker pool"
-points = 10
-difficulty = 14
-placeholder_policy = "on_demand"
-run_command = "go run ."
-intro = """
-Three workers pull jobs from one channel and push squares to another. A separate
-goroutine waits for the workers and closes the results channel, so the collector's
-`range` ends cleanly. The total is the same no matter which worker handled which job.
-"""
-prompt = """
-Square five numbers with a three-worker pool and sum the results.
-"""
-target = '''
+[[unit.step.lesson]]
+kind = "fail"
+id = "relock"
+code = '''
 package main
 
 import (
-    "fmt"
-    "sync"
+	"fmt"
+	"sync"
 )
 
+type Stock struct {
+	mu  sync.Mutex
+	qty map[string]int
+}
+
+func (s *Stock) Left(item string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.qty[item]
+}
+
+func (s *Stock) Total() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	total := 0
+	for item := range s.qty {
+		total += s.Left(item)
+	}
+	return total
+}
+
 func main() {
-    jobs := make(chan int, 5)
-    results := make(chan int, 5)
-    var wg sync.WaitGroup
-    for w := 0; w < 3; w++ {
-        wg.Add(1)
-        go func() {
-            defer wg.Done()
-            for j := range jobs {
-                results <- j * j
-            }
-        }()
-    }
-    for i := 1; i <= 5; i++ {
-        jobs <- i
-    }
-    close(jobs)
-    go func() {
-        wg.Wait()
-        close(results)
-    }()
-    total := 0
-    for r := range results {
-        total += r
-    }
-    fmt.Println("sum of squares =", total)
+	s := &Stock{qty: map[string]int{"pao": 40, "leite": 12}}
+	fmt.Println(s.Total())
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Begins a grouped import...",
-    "...of `fmt`...",
-    "...and `sync`.",
-    "Closes the import group.",
-    "",
-    "Opens `main`.",
-    "The jobs channel: work waiting to be done.",
-    "The results channel: finished work coming back.",
-    "A WaitGroup to know when all workers are done.",
-    "Starts three worker goroutines — the pool.",
-    "Registers each worker.",
-    "Each worker is a goroutine.",
-    "`Done` when the worker returns.",
-    "A worker pulls jobs until the channel is closed and drained.",
-    "Does the work (square it) and sends the result.",
-    "Closes the worker's range loop.",
-    "Closes and starts the worker.",
-    "Closes the pool-launch loop.",
-    "The main goroutine feeds five jobs...",
-    "...one at a time into the jobs channel.",
-    "Closes the feed loop.",
-    "`close(jobs)` tells the workers no more jobs are coming.",
-    "A closer goroutine...",
-    "...waits for all workers to finish...",
-    "...then closes results so the collector below can stop.",
-    "Closes and starts the closer.",
-    "The collected total.",
-    "Ranges over results until it is closed.",
-    "Adds each result.",
-    "Closes the collect loop.",
-    "Prints 55 = 1+4+9+16+25 — deterministic regardless of which worker did which job.",
-    "Closes `main`.",
-]
-explanation = """
-The pool bounds concurrency to three workers however many jobs arrive. Closing
-`jobs` ends each worker's `range`; a separate goroutine waits for them all, then
-closes `results` so the collector can finish. The total `55` is deterministic: every
-job is processed exactly once and addition does not care about order.
-"""
-
-[[unit.step]]
-kind = "drill"
-id = "d3-atomic"
-title = "A lock-free counter with sync/atomic"
-points = 10
-difficulty = 14
-placeholder_policy = "on_demand"
-run_command = "go run ."
-intro = """
-For a single integer counter, `sync/atomic` is simpler than a mutex: the add is one
-indivisible hardware operation, so fifty goroutines produce exactly 50 with no lock
-and no race.
-"""
-prompt = """
-Count to 50 across goroutines using `atomic.AddInt64` instead of a mutex.
-"""
-target = '''
+error = "fatal error: all goroutines are asleep - deadlock!"
+fixed = '''
 package main
 
 import (
-    "fmt"
-    "sync"
-    "sync/atomic"
+	"fmt"
+	"sync"
+)
+
+type Stock struct {
+	mu  sync.Mutex
+	qty map[string]int
+}
+
+// left needs s.mu to be held by the caller.
+func (s *Stock) left(item string) int {
+	return s.qty[item]
+}
+
+func (s *Stock) Left(item string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.left(item)
+}
+
+func (s *Stock) Total() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	total := 0
+	for item := range s.qty {
+		total += s.left(item)
+	}
+	return total
+}
+
+func main() {
+	s := &Stock{qty: map[string]int{"pao": 40, "leite": 12}}
+	fmt.Println(s.Total())
+}
+'''
+note.en = '''
+`Total` holds the lock and calls `Left`, which asks for the same lock and waits for it to be free, which it never will
+be, because `Total` is waiting for `Left`. A Go mutex is **not reentrant**: not even the goroutine that holds it can lock
+it again. The usual way out is an unexported helper that assumes the lock is already held, used by the public methods.
+'''
+note.pt = '''
+O `Total` tem o lock e chama o `Left`, que pede o mesmo lock e espera que fique livre, o que nunca vai acontecer, porque o
+`Total` está à espera do `Left`. Um mutex do Go **não é reentrante**: nem a goroutine que o tem o pode trancar outra vez. A
+saída habitual é uma função auxiliar não exportada que assume que o lock já está tomado, usada pelos métodos públicos.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "atomic"
+code = '''
+package main
+
+import (
+	"fmt"
+	"sync"
+	"sync/atomic"
 )
 
 func main() {
-    var counter int64
-    var wg sync.WaitGroup
-    for i := 0; i < 50; i++ {
-        wg.Add(1)
-        go func() {
-            defer wg.Done()
-            atomic.AddInt64(&counter, 1)
-        }()
-    }
-    wg.Wait()
-    fmt.Println("counter =", atomic.LoadInt64(&counter))
+	var receipts atomic.Int64
+
+	var wg sync.WaitGroup
+	for till := 0; till < 8; till++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 500; i++ {
+				receipts.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	fmt.Println("receipts printed:", receipts.Load())
 }
 '''
-line_comments = [
-    "Runnable `package main`.",
-    "",
-    "Begins a grouped import...",
-    "...of `fmt`...",
-    "...of `sync` for the WaitGroup...",
-    "...and `sync/atomic` for lock-free counting.",
-    "Closes the import group.",
-    "",
-    "Opens `main`.",
-    "An int64 counter — `atomic` operates on sized integers.",
-    "A WaitGroup for the goroutines.",
-    "Launches fifty goroutines.",
-    "Registers each.",
-    "Starts a goroutine.",
-    "`Done` on return.",
-    "`atomic.AddInt64` increments safely without a mutex — one indivisible operation.",
-    "Closes and calls the goroutine.",
-    "Closes the loop.",
-    "Waits for all fifty.",
-    "Reads the counter atomically and prints 50.",
-    "Closes `main`.",
+output = '''
+receipts printed: 4000
+'''
+note.en = '''
+For a single number, `sync/atomic` does read-add-write as **one** step the processor cannot interrupt, without a lock.
+`atomic.Int64` (and `Int32`, `Bool`, `Pointer`…) only lets you touch the value through its methods, so you cannot forget.
+For anything bigger than one value (a map, two fields that must agree), use a mutex.
+'''
+note.pt = '''
+Para um só número, o `sync/atomic` faz ler-somar-escrever como **um** passo que o processador não interrompe, sem lock. O
+`atomic.Int64` (e o `Int32`, o `Bool`, o `Pointer`…) só deixa mexer no valor pelos seus métodos, por isso não te podes
+esquecer. Para qualquer coisa maior do que um valor (um map, dois campos que têm de bater certo), usa um mutex.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "once"
+code = '''
+package main
+
+import (
+	"fmt"
+	"sync"
+)
+
+var (
+	loadOnce sync.Once
+	prices   map[string]int
+)
+
+func loadPrices() {
+	fmt.Println("reading the price list…")
+	prices = map[string]int{"pao": 150, "leite": 900}
+}
+
+func priceOf(item string) int {
+	loadOnce.Do(loadPrices)
+	return prices[item]
+}
+
+func main() {
+	var wg sync.WaitGroup
+	for _, item := range []string{"pao", "leite", "pao"} {
+		wg.Add(1)
+		go func(item string) {
+			defer wg.Done()
+			priceOf(item)
+		}(item)
+	}
+	wg.Wait()
+	fmt.Println("leite:", priceOf("leite"), "Kz")
+}
+'''
+output = '''
+reading the price list…
+leite: 900 Kz
+'''
+note.en = '''
+Four calls, three of them at the same time, and the list is read once. `sync.Once.Do(f)` runs `f` the first time and
+makes every other caller **wait until it has finished**, so nobody sees the map half-built. It is the safe way to set
+something up lazily.
+'''
+note.pt = '''
+Quatro chamadas, três delas ao mesmo tempo, e a lista é lida uma vez. O `sync.Once.Do(f)` corre o `f` da primeira vez e
+faz todos os outros esperar **até ele acabar**, por isso ninguém vê o map meio construído. É a maneira segura de preparar
+alguma coisa só quando é precisa.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "choose"
+tone = "tip"
+md.en = '''
+**Mutex or channel?** A channel moves data from one owner to the next; a mutex guards data that stays where it is.
+Counting, caches and the stock of a shop are state: a mutex is simpler. A pipeline of work is flow: channels. When many
+goroutines read and few write, `sync.RWMutex` lets readers in together (`RLock`/`RUnlock`) and writers alone
+(`Lock`/`Unlock`). And run the tests with **`go test -race`**: the race detector reports every race it sees happen, with
+the two lines that collided.
+'''
+md.pt = '''
+**Mutex ou canal?** Um canal passa dados de um dono para o seguinte; um mutex guarda dados que ficam onde estão. Contagens,
+caches e o stock de uma loja são estado: um mutex é mais simples. Um pipeline de trabalho é fluxo: canais. Quando muitas
+goroutines lêem e poucas escrevem, o `sync.RWMutex` deixa os leitores entrar juntos (`RLock`/`RUnlock`) e os escritores
+sozinhos (`Lock`/`Unlock`). E corre os testes com **`go test -race`**: o detector de corridas aponta cada corrida que vê
+acontecer, com as duas linhas que chocaram.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You need", pt = "Precisas de" },
+  { en = "Use", pt = "Usa" },
 ]
-explanation = """
-Atomics are the lightest tool for a single shared counter: no lock to acquire, just a
-hardware-level read-modify-write. For anything more than one value (a map, several
-fields updated together) reach back for a `sync.Mutex`. Either way the result here is
-a deterministic 50, and `-race` stays silent.
-"""
+rows = [
+  [
+    { en = "Many goroutines change a map or a struct", pt = "Muitas goroutines mudam um map ou uma struct" },
+    { en = "`sync.Mutex` next to the data; `Lock` + `defer Unlock` in each method", pt = "`sync.Mutex` ao lado dos dados; `Lock` + `defer Unlock` em cada método" },
+  ],
+  [
+    { en = "Many readers, few writers", pt = "Muitos leitores, poucos escritores" },
+    { en = "`sync.RWMutex`: `RLock` to read, `Lock` to write", pt = "`sync.RWMutex`: `RLock` para ler, `Lock` para escrever" },
+  ],
+  [
+    { en = "A method that needs another locked method", pt = "Um método que precisa de outro método trancado" },
+    { en = "An unexported helper that assumes the lock is held", pt = "Uma função auxiliar não exportada que assume o lock tomado" },
+  ],
+  [
+    { en = "One counter or flag", pt = "Um contador ou uma bandeira" },
+    { en = "`atomic.Int64`, `atomic.Bool`", pt = "`atomic.Int64`, `atomic.Bool`" },
+  ],
+  [
+    { en = "Set something up once, lazily", pt = "Preparar algo uma vez, quando for preciso" },
+    { en = "`sync.Once`", pt = "`sync.Once`" },
+  ],
+  [
+    { en = "To find races", pt = "Encontrar corridas" },
+    { en = "`go test -race`", pt = "`go test -race`" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
-id = "ch14-parallelcount"
-title = "Implement ParallelCount"
-points = 40
+id = "ch14-reserve"
+title = "A lock released twice"
+points = 20
 difficulty = 14
-entry = "ParallelCount"
+task = "fix"
+entry = "Reserve"
 run_command = "go test ./..."
-intro = """
-Finish the track with the worker-pool pattern: dispatch the numbers to a fixed set
-of workers over a jobs channel, have them report over a results channel, and return
-how many are even. Bounded concurrency, deterministic total.
-"""
-instructions = """
-## Your turn
+intro = "Reserving works until an order is too big."
+instructions = '''
+`Stock.Reserve` takes `n` units of an item out of the stock, or returns an error and changes nothing if there are not
+enough. Reserving works, but the first order that is too big crashes the whole program. **Fix it.**
 
-Implement the function `ParallelCount`:
-
-```go
-func ParallelCount(nums []int) int { ... }
-```
-
-Using a **worker pool** (a fixed number of goroutines reading from a shared jobs
-channel and writing to a results channel), return how many values in `nums` are
-**even**. The answer must be deterministic regardless of scheduling.
-
-Examples:
-
-- `ParallelCount([]int{1, 2, 3, 4, 5, 6})` → `3`
-- `ParallelCount(nil)` → `0`
-- `ParallelCount([]int{1, 3, 5, 7})` → `0`
-
-**Hint:** start N workers that `range` over the jobs channel; feed the numbers and
-`close(jobs)`; in a separate goroutine `wg.Wait()` then `close(results)`; sum the
-results (1 for even, 0 for odd) on the calling goroutine.
-
-Hidden tests decide correctness. Implement it, then submit.
-"""
+- stock `{"arroz": 10}`, `Reserve("arroz", 4)` → `nil`, 6 left
+- then `Reserve("arroz", 7)` → the error `not enough arroz: 6 left`, still 6 left
+- 100 goroutines reserving 1 each from 50 → 50 succeed, 50 get an error, 0 left
+'''
 starter = '''
 package student
 
-// ParallelCount returns how many values in nums are even, using a worker pool.
-func ParallelCount(nums []int) int {
-	// TODO: N workers over a jobs channel, results channel, sum the evens
+import (
+	"fmt"
+	"sync"
+)
+
+// Stock is safe to use from many goroutines.
+type Stock struct {
+	mu  sync.Mutex
+	qty map[string]int
+}
+
+// NewStock makes a stock with the given quantities.
+func NewStock(qty map[string]int) *Stock {
+	return &Stock{qty: qty}
+}
+
+// Reserve takes n units of item, or returns an error and changes nothing.
+func (s *Stock) Reserve(item string, n int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.qty[item] < n {
+		s.mu.Unlock()
+		return fmt.Errorf("not enough %s: %d left", item, s.qty[item])
+	}
+	s.qty[item] -= n
+	return nil
+}
+
+// Left returns how many units of item are left.
+func (s *Stock) Left(item string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.qty[item]
+}
+'''
+tests = '''
+package student
+
+import (
+	"sync"
+	"testing"
+)
+
+func TestReserve(t *testing.T) {
+	s := NewStock(map[string]int{"arroz": 10})
+	if err := s.Reserve("arroz", 4); err != nil {
+		t.Fatalf("Reserve(arroz, 4) = %v, want nil", err)
+	}
+	if got := s.Left("arroz"); got != 6 {
+		t.Fatalf("Left = %d, want 6", got)
+	}
+}
+
+func TestNotEnough(t *testing.T) {
+	s := NewStock(map[string]int{"arroz": 6})
+	err := s.Reserve("arroz", 7)
+	if err == nil || err.Error() != "not enough arroz: 6 left" {
+		t.Fatalf("Reserve(arroz, 7) = %v, want \"not enough arroz: 6 left\"", err)
+	}
+	if got := s.Left("arroz"); got != 6 {
+		t.Fatalf("Left = %d after a refused order, want 6", got)
+	}
+}
+
+func TestManyTills(t *testing.T) {
+	s := NewStock(map[string]int{"pao": 50})
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	ok, refused := 0, 0
+	for i := 0; i < 100; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			err := s.Reserve("pao", 1)
+			mu.Lock()
+			defer mu.Unlock()
+			if err == nil {
+				ok++
+			} else {
+				refused++
+			}
+		}()
+	}
+	wg.Wait()
+	if ok != 50 || refused != 50 || s.Left("pao") != 0 {
+		t.Fatalf("got %d reserved, %d refused, %d left; want 50, 50, 0", ok, refused, s.Left("pao"))
+	}
+}
+'''
+hints = [
+  { en = "Count the `Unlock` calls on the path of a refused order. How many `Lock` calls were there?", pt = "Conta as chamadas ao `Unlock` no caminho de uma encomenda recusada. Quantas chamadas ao `Lock` houve?" },
+  { en = "The `defer` already unlocks on every return: delete the `s.mu.Unlock()` inside the `if`.", pt = "O `defer` já destranca em cada `return`: apaga o `s.mu.Unlock()` dentro do `if`." },
+]
+[unit.step.pt]
+title = "Um lock libertado duas vezes"
+intro = "Reservar funciona até uma encomenda ser grande demais."
+instructions = '''
+O `Stock.Reserve` tira `n` unidades de um item do stock, ou devolve um erro e não muda nada se não houver que chegue.
+Reservar funciona, mas a primeira encomenda grande demais rebenta o programa todo. **Corrige-o.**
+
+- stock `{"arroz": 10}`, `Reserve("arroz", 4)` → `nil`, ficam 6
+- depois `Reserve("arroz", 7)` → o erro `not enough arroz: 6 left`, continuam 6
+- 100 goroutines a reservar 1 cada de 50 → 50 conseguem, 50 recebem um erro, ficam 0
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+package student
+
+import (
+	"fmt"
+	"sync"
+)
+
+// Stock is safe to use from many goroutines.
+type Stock struct {
+	mu  sync.Mutex
+	qty map[string]int
+}
+
+// NewStock makes a stock with the given quantities.
+func NewStock(qty map[string]int) *Stock {
+	return &Stock{qty: qty}
+}
+
+// Reserve takes n units of item, or returns an error and changes nothing.
+func (s *Stock) Reserve(item string, n int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.qty[item] < n {
+		return fmt.Errorf("not enough %s: %d left", item, s.qty[item])
+	}
+	s.qty[item] -= n
+	return nil
+}
+
+// Left returns how many units of item are left.
+func (s *Stock) Left(item string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.qty[item]
+}
+'''
+justification = "One map lookup and one write under the lock per reservation: **O(1)** time and no extra memory."
+justification_pt = "Uma consulta e uma escrita no map debaixo do lock por reserva: tempo **O(1)** e nenhuma memória a mais."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch14-tally"
+title = "A tally for every till"
+points = 25
+difficulty = 14
+task = "write"
+entry = "Tally"
+run_command = "go test ./..."
+intro = "A map of counts that many goroutines can use."
+instructions = '''
+Write the `Tally` type: counts per item that many goroutines can update and read at the same time.
+
+- `NewTally()` returns an empty tally
+- `Add(item, n)` adds `n` to the count of `item`
+- `Get(item)` returns the count (`0` for an item never added)
+- `Snapshot()` returns a **copy** of all the counts: changing the copy does not change the tally
+
+50 goroutines doing `Add("pao", 1)` 100 times each → `Get("pao")` is `5000`, every time.
+'''
+starter = '''
+package student
+
+// Tally counts items; it is safe to use from many goroutines.
+type Tally struct {
+	// TODO: a mutex and the counts
+}
+
+// NewTally returns an empty tally.
+func NewTally() *Tally {
+	return &Tally{}
+}
+
+// Add adds n to the count of item.
+func (t *Tally) Add(item string, n int) {
+	// TODO
+}
+
+// Get returns the count of item.
+func (t *Tally) Get(item string) int {
+	// TODO
+	return 0
+}
+
+// Snapshot returns a copy of every count.
+func (t *Tally) Snapshot() map[string]int {
+	// TODO
+	return nil
+}
+'''
+tests = '''
+package student
+
+import (
+	"reflect"
+	"sync"
+	"testing"
+)
+
+func TestAddGet(t *testing.T) {
+	tl := NewTally()
+	tl.Add("pao", 3)
+	tl.Add("pao", 2)
+	tl.Add("leite", 1)
+	if tl.Get("pao") != 5 || tl.Get("leite") != 1 || tl.Get("arroz") != 0 {
+		t.Fatalf("Get = pao %d, leite %d, arroz %d; want 5, 1, 0", tl.Get("pao"), tl.Get("leite"), tl.Get("arroz"))
+	}
+}
+
+func TestManyGoroutines(t *testing.T) {
+	tl := NewTally()
+	var wg sync.WaitGroup
+	for g := 0; g < 50; g++ {
+		wg.Add(1)
+		go func(g int) {
+			defer wg.Done()
+			for i := 0; i < 100; i++ {
+				tl.Add("pao", 1)
+				if i%10 == 0 {
+					tl.Get("pao")
+					tl.Snapshot()
+				}
+			}
+			tl.Add("leite", g)
+		}(g)
+	}
+	wg.Wait()
+	if got := tl.Get("pao"); got != 5000 {
+		t.Fatalf("Get(pao) = %d after 5000 adds, want 5000", got)
+	}
+	if got := tl.Get("leite"); got != 49*50/2 {
+		t.Fatalf("Get(leite) = %d, want %d", got, 49*50/2)
+	}
+}
+
+func TestSnapshotIsACopy(t *testing.T) {
+	tl := NewTally()
+	tl.Add("pao", 2)
+	snap := tl.Snapshot()
+	if !reflect.DeepEqual(snap, map[string]int{"pao": 2}) {
+		t.Fatalf("Snapshot = %v, want map[pao:2]", snap)
+	}
+	snap["pao"] = 99
+	snap["arroz"] = 1
+	if tl.Get("pao") != 2 || tl.Get("arroz") != 0 {
+		t.Fatal("changing the snapshot changed the tally; Snapshot must return a copy")
+	}
+}
+'''
+hints = [
+  { en = "The struct holds `mu sync.Mutex` and `counts map[string]int`; `NewTally` must make the map.", pt = "A struct guarda `mu sync.Mutex` e `counts map[string]int`; o `NewTally` tem de criar o map." },
+  { en = "Every method starts with `t.mu.Lock(); defer t.mu.Unlock()`. `Snapshot` builds a new map and copies each entry into it, under the lock.", pt = "Cada método começa com `t.mu.Lock(); defer t.mu.Unlock()`. O `Snapshot` cria um map novo e copia cada entrada para lá, debaixo do lock." },
+]
+[unit.step.pt]
+title = "Uma contagem para todas as caixas"
+intro = "Um map de contagens que muitas goroutines podem usar."
+instructions = '''
+Escreve o tipo `Tally`: contagens por item que muitas goroutines podem actualizar e ler ao mesmo tempo.
+
+- `NewTally()` devolve uma contagem vazia
+- `Add(item, n)` soma `n` à contagem de `item`
+- `Get(item)` devolve a contagem (`0` para um item nunca somado)
+- `Snapshot()` devolve uma **cópia** de todas as contagens: mudar a cópia não muda a contagem
+
+50 goroutines a fazer `Add("pao", 1)` 100 vezes cada → `Get("pao")` é `5000`, sempre.
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(k)"
+solution = '''
+package student
+
+import "sync"
+
+// Tally counts items; it is safe to use from many goroutines.
+type Tally struct {
+	mu     sync.Mutex
+	counts map[string]int
+}
+
+// NewTally returns an empty tally.
+func NewTally() *Tally {
+	return &Tally{counts: map[string]int{}}
+}
+
+// Add adds n to the count of item.
+func (t *Tally) Add(item string, n int) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.counts[item] += n
+}
+
+// Get returns the count of item.
+func (t *Tally) Get(item string) int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.counts[item]
+}
+
+// Snapshot returns a copy of every count.
+func (t *Tally) Snapshot() map[string]int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	cp := make(map[string]int, len(t.counts))
+	for k, v := range t.counts {
+		cp[k] = v
+	}
+	return cp
+}
+'''
+justification = "`Add` and `Get` are one map operation under the lock, **O(1)**; `Snapshot` copies the `k` items, **O(k)**."
+justification_pt = "O `Add` e o `Get` são uma operação no map debaixo do lock, **O(1)**; o `Snapshot` copia os `k` itens, **O(k)**."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch14-prices"
+title = "Load each price once"
+points = 30
+difficulty = 15
+task = "complete"
+entry = "Prices"
+run_command = "go test ./..."
+intro = "A cache that never loads the same item twice."
+instructions = '''
+`Prices` is a cache in front of a slow `load` function. **Complete `Get`** so that:
+
+- each item is loaded **exactly once**, even when 100 goroutines ask for it at the same moment; all of them get the
+  loaded price;
+- loading one item does not hold up a different item: two items that take 200 ms each, asked at the same time, are
+  ready in about 200 ms, not 400.
+
+The map is protected by `mu`; each entry has its own `sync.Once`. Hold `mu` only to find or create the entry, never
+while loading.
+'''
+starter = '''
+package student
+
+import "sync"
+
+type entry struct {
+	once  sync.Once
+	price int
+}
+
+// Prices caches the price of each item, loading it once.
+type Prices struct {
+	mu      sync.Mutex
+	entries map[string]*entry
+	load    func(item string) int
+}
+
+// NewPrices returns a cache in front of load.
+func NewPrices(load func(item string) int) *Prices {
+	return &Prices{entries: map[string]*entry{}, load: load}
+}
+
+// Get returns the price of item, loading it the first time.
+func (p *Prices) Get(item string) int {
+	p.mu.Lock()
+	e := p.entries[item]
+	// TODO: no entry yet? create one and keep it in the map
+	p.mu.Unlock()
+
+	// TODO: load the price once for this entry (e.once.Do), outside the lock
+	_ = e
 	return 0
 }
 '''
 tests = '''
 package student
 
-import "testing"
+import (
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
 
-func TestParallelCountBasic(t *testing.T) {
-	if got := ParallelCount([]int{1, 2, 3, 4, 5, 6}); got != 3 {
-		t.Fatalf("ParallelCount(1..6) = %d, want 3", got)
+func TestOncePerItem(t *testing.T) {
+	var calls atomic.Int64
+	p := NewPrices(func(item string) int {
+		calls.Add(1)
+		time.Sleep(50 * time.Millisecond)
+		return len(item) * 50
+	})
+	var wg sync.WaitGroup
+	var wrong atomic.Int64
+	for i := 0; i < 100; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if p.Get("pao") != 150 {
+				wrong.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if wrong.Load() != 0 {
+		t.Fatalf("%d callers did not get the price 150", wrong.Load())
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("load was called %d times for one item, want 1", calls.Load())
+	}
+	if p.Get("leite") != 250 || calls.Load() != 2 {
+		t.Fatalf("a second item: price %d after %d loads, want 250 after 2", p.Get("leite"), calls.Load())
 	}
 }
 
-func TestParallelCountEmpty(t *testing.T) {
-	if got := ParallelCount(nil); got != 0 {
-		t.Fatalf("ParallelCount(nil) = %d, want 0", got)
+func TestItemsLoadInParallel(t *testing.T) {
+	p := NewPrices(func(item string) int {
+		time.Sleep(200 * time.Millisecond)
+		return 1
+	})
+	start := time.Now()
+	var wg sync.WaitGroup
+	for _, item := range []string{"pao", "leite", "arroz"} {
+		wg.Add(1)
+		go func(item string) {
+			defer wg.Done()
+			p.Get(item)
+		}(item)
 	}
-}
-
-func TestParallelCountAllOdd(t *testing.T) {
-	if got := ParallelCount([]int{1, 3, 5, 7}); got != 0 {
-		t.Fatalf("ParallelCount(all odd) = %d, want 0", got)
-	}
-}
-
-func TestParallelCountLarge(t *testing.T) {
-	nums := make([]int, 1000)
-	for i := range nums {
-		nums[i] = i
-	}
-	if got := ParallelCount(nums); got != 500 {
-		t.Fatalf("ParallelCount(0..999) = %d, want 500", got)
+	wg.Wait()
+	if took := time.Since(start); took > 500*time.Millisecond {
+		t.Fatalf("three items of 200 ms took %v; one item must not wait for another", took)
 	}
 }
 '''
+hints = [
+  { en = "Under the lock: `if e == nil { e = &entry{}; p.entries[item] = e }`. Every caller of the same item now shares the same `*entry`.", pt = "Debaixo do lock: `if e == nil { e = &entry{}; p.entries[item] = e }`. Todos os que pedem o mesmo item partilham agora o mesmo `*entry`." },
+  { en = "After `Unlock`: `e.once.Do(func() { e.price = p.load(item) })` and `return e.price`. The others wait inside `Do` until the load ends. Delete the `_ = e` line.", pt = "Depois do `Unlock`: `e.once.Do(func() { e.price = p.load(item) })` e `return e.price`. Os outros esperam dentro do `Do` até o carregamento acabar. Apaga a linha `_ = e`." },
+]
+[unit.step.pt]
+title = "Carregar cada preço uma vez"
+intro = "Uma cache que nunca carrega o mesmo item duas vezes."
+instructions = '''
+O `Prices` é uma cache à frente de uma função `load` lenta. **Completa o `Get`** para que:
 
+- cada item seja carregado **exactamente uma vez**, mesmo quando 100 goroutines o pedem no mesmo instante; todas recebem
+  o preço carregado;
+- carregar um item não atrase um item diferente: dois itens que levam 200 ms cada, pedidos ao mesmo tempo, ficam prontos
+  em cerca de 200 ms, não 400.
+
+O map é protegido pelo `mu`; cada entrada tem o seu próprio `sync.Once`. Segura o `mu` só para encontrar ou criar a
+entrada, nunca durante o carregamento.
+'''
 [unit.step.gabarito]
-time = "O(n)"
-space = "O(1)"
+time = "O(1)"
+space = "O(k)"
 solution = '''
 package student
 
 import "sync"
 
-func ParallelCount(nums []int) int {
-	const workers = 4
-	jobs := make(chan int)
-	results := make(chan int)
-	var wg sync.WaitGroup
-	wg.Add(workers)
-	for w := 0; w < workers; w++ {
-		go func() {
-			defer wg.Done()
-			for n := range jobs {
-				if n%2 == 0 {
-					results <- 1
-				} else {
-					results <- 0
-				}
-			}
-		}()
+type entry struct {
+	once  sync.Once
+	price int
+}
+
+// Prices caches the price of each item, loading it once.
+type Prices struct {
+	mu      sync.Mutex
+	entries map[string]*entry
+	load    func(item string) int
+}
+
+// NewPrices returns a cache in front of load.
+func NewPrices(load func(item string) int) *Prices {
+	return &Prices{entries: map[string]*entry{}, load: load}
+}
+
+// Get returns the price of item, loading it the first time.
+func (p *Prices) Get(item string) int {
+	p.mu.Lock()
+	e := p.entries[item]
+	if e == nil {
+		e = &entry{}
+		p.entries[item] = e
 	}
-	go func() {
-		for _, n := range nums {
-			jobs <- n
-		}
-		close(jobs)
-	}()
-	go func() {
-		wg.Wait()
-		close(results)
-	}()
-	total := 0
-	for r := range results {
-		total += r
-	}
-	return total
+	p.mu.Unlock()
+
+	e.once.Do(func() {
+		e.price = p.load(item)
+	})
+	return e.price
 }
 '''
-justification = """
-Each of the `n` numbers is processed once by some worker and produces one result, so
-the work is **O(n)**; the pool is a fixed number of workers with unbuffered channels,
-so the extra space is **O(1)** (independent of `n`). The pool bounds concurrency, the
-closer goroutine ends the results stream after every worker finishes, and because the
-count is a sum of 0/1 flags, it is identical no matter which worker handled which
-number — deterministic.
-"""
+justification = "After the first load, a `Get` is one map lookup under the lock and a finished `Once`, **O(1)**; the cache keeps one entry per item, **O(k)**."
+justification_pt = "Depois do primeiro carregamento, um `Get` é uma consulta ao map debaixo do lock e um `Once` já feito, **O(1)**; a cache guarda uma entrada por item, **O(k)**."
+
 
 [[unit]]
 id = "u15-stacks-queues"

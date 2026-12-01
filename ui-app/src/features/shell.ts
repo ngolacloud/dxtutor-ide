@@ -179,7 +179,7 @@ function openOverflow(btn: HTMLElement): void {
 }
 
 /** Torna `el` um separador arrastável que ajusta a variável CSS `v` entre `min` e `max`. */
-function mkRz(el: HTMLElement, v: string, base: number, min: number, max: number, inv?: boolean): void {
+function mkRz(el: HTMLElement, v: string, base: number, min: number, max: number, inv?: boolean | (() => boolean)): void {
   el.onmousedown = (e) => {
     e.preventDefault();
     el.classList.add("drag");
@@ -187,7 +187,8 @@ function mkRz(el: HTMLElement, v: string, base: number, min: number, max: number
       start = parseInt(getComputedStyle(document.body).getPropertyValue(v)) || base;
     const mv = (ev: MouseEvent): void => {
       let d = ev.clientX - sx;
-      if (inv) d = -d;
+      /* lido NO ACTO: com a barra lateral primária à direita (features/layout) o arrasto inverte-se */
+      if (typeof inv === "function" ? inv() : inv) d = -d;
       document.body.style.setProperty(v, Math.min(max, Math.max(min, start + d)) + "px");
     };
     const up = (): void => {

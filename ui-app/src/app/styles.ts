@@ -13,6 +13,8 @@ import "./styles/theme.css";
 import "../features/codev/harness.css";
 import "./styles/base.css";
 import "../features/shell.css";
+/* a camada que modifica a moldura (visibilidades, lado da barra lateral, Zen): depois dela, de propósito */
+import "../features/layout/styles.css";
 import "../features/explorer.css";
 import "../features/editor.css";
 import "../features/lsp/styles.css";
@@ -53,3 +55,5 @@ import "../features/comments/styles.css";
 import "../features/codebase/styles.css";
 /* Multi Co-Dev fase 4: o painel «Rever e integrar» (prefixo ig-, por cima de tudo menos o #approval); a posição não decide nada */
 import "../features/integration/styles.css";
+/* o RUN (R3): o separador «Run log» (prefixo rl-); a posição não decide nada */
+import "../features/runner/styles.css";
