@@ -1748,10 +1748,12 @@ mod tool_course_tests {
     }
 
     #[test]
-    fn docker_is_taught_in_docker_syntax_and_graded_in_the_podman_sandbox() {
+    fn docker_is_taught_in_docker_syntax_and_graded_on_the_machines_engine() {
         container_course("docker-basics", "docker", "dk-");
         let c = load_course("docker-basics").unwrap();
-        assert!(c.overview.contains("does not use Docker"));
+        assert!(
+            c.overview.contains("sent to the dxtutor IDE") && c.overview.contains("--pull=never")
+        );
         // Every command of the checks is written as `docker …`.
         for u in &c.units {
             let p = u.steps.last().unwrap().project.as_ref().unwrap();

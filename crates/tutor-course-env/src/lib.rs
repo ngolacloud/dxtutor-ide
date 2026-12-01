@@ -223,6 +223,15 @@ pub struct CourseEnv {
     pub memory_mb: u32,
     /// Um curso de módulos Odoo: os addons Enterprise do aluno, se os tem, montam-se só de leitura.
     pub odoo: bool,
+    /// As imagens dos contentores de prática (cursos de Docker e de Podman: o `[build] dependencies`), que correm no
+    /// motor da máquina pela IDE ([`practice`]). Vazio nos outros cursos.
+    pub practice: Vec<tutor_core::ImageRef>,
+    /// O tempo limite de cada construção de prática (o `[build] timeout_secs` do curso).
+    pub practice_build: Duration,
+    /// Os motores que servem os contentores de prática: um curso cujas verificações escrevem `podman …` ensina o que
+    /// só o Podman faz (o formato OCI deita fora o `HEALTHCHECK`; o BuildKit guarda-o sempre) e só corre no Podman; um
+    /// que escreve `docker …` corre nos dois ([`PRACTICE_RUNTIMES`]).
+    pub practice_runtimes: Vec<&'static str>,
 }
 
 /// Erros do ambiente do curso, com a mensagem que a UI mostra.
@@ -325,6 +334,7 @@ pub fn of_dir(dir: &Path, course_id: &str) -> Result<CourseEnv, EnvError> {
              write `FROM {image} AS grader` first, then use `grader`"
         )));
     }
+    let (practice, practice_build, practice_runtimes) = practice_of(dir, course_id)?;
     let tag = format!(
         "localhost/dxtutor-course-{}:{}",
         sanitize(course_id),
@@ -339,7 +349,75 @@ pub fn of_dir(dir: &Path, course_id: &str) -> Result<CourseEnv, EnvError> {
         bases,
         memory_mb: memory_of(&v)?,
         odoo: is_odoo(dir),
+        practice,
+        practice_build,
+        practice_runtimes,
     })
+}
+
+/// O tempo omisso de cada construção de prática.
+pub const PRACTICE_BUILD_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// As imagens de prática do curso `course_id` da pasta `dir`, o tempo de cada construção e os motores que as servem.
+/// Um curso que não se lê não tem imagens de prática (o avaliador di-lo ao avaliar).
+fn practice_of(
+    dir: &Path,
+    course_id: &str,
+) -> Result<(Vec<tutor_core::ImageRef>, Duration, Vec<&'static str>), EnvError> {
+    let none = || {
+        Ok((
+            Vec::new(),
+            PRACTICE_BUILD_TIMEOUT,
+            PRACTICE_RUNTIMES.to_vec(),
+        ))
+    };
+    let Ok((_, courses)) = tutor_plugins::load_dir(dir) else {
+        return none();
+    };
+    let Some(course) = courses.iter().find(|c| c.id == course_id) else {
+        return none();
+    };
+    let build = match course.build.timeout_secs {
+        0 => PRACTICE_BUILD_TIMEOUT,
+        s => Duration::from_secs(s),
+    };
+    // O curso de Odoo também declara imagens, mas corre os seus contentores dentro do devcontainer.
+    if tutor_core::CacheKind::of(&course.language) != Some(tutor_core::CacheKind::Images)
+        || tutor_core::toolcheck::odoo_language(&course.language)
+    {
+        return Ok((Vec::new(), build, PRACTICE_RUNTIMES.to_vec()));
+    }
+    let images = course
+        .build
+        .dependencies
+        .iter()
+        .map(|d| {
+            tutor_core::build::expand(d, &course.build.vars)
+                .and_then(|d| tutor_core::image_reference(&d))
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| EnvError::Config(format!("[build] dependencies: {e}")))?;
+    Ok((images, build, practice_runtimes_of(course)))
+}
+
+/// `["podman"]` se alguma verificação do curso escreve `podman …`, senão [`PRACTICE_RUNTIMES`].
+fn practice_runtimes_of(course: &tutor_core::Course) -> Vec<&'static str> {
+    let podman = course
+        .units
+        .iter()
+        .flat_map(|u| &u.steps)
+        .filter_map(|s| s.project.as_ref()?.tests.get("checks.toml"))
+        .filter_map(|t| tutor_core::toolcheck::Checks::parse(t).ok())
+        .any(|c| {
+            c.runs
+                .iter()
+                .any(|r| r.cmd.first().is_some_and(|p| p == "podman"))
+        });
+    if podman {
+        vec!["podman"]
+    } else {
+        PRACTICE_RUNTIMES.to_vec()
+    }
 }
 
 /// O manifesto do plugin em `dir` é o de um curso de módulos Odoo?
@@ -613,10 +691,40 @@ pub fn build_args(env: &CourseEnv) -> Vec<String> {
 
 /// O comando exacto que «Prepare course» corre (o diálogo mostra-o; o build só corre se for este).
 pub fn plan(rt: &Runtime, env: &CourseEnv) -> String {
-    std::iter::once(rt.name.clone())
+    let build = std::iter::once(rt.name.clone())
         .chain(build_args(env).iter().map(|a| quote(a)))
         .collect::<Vec<_>>()
-        .join(" ")
+        .join(" ");
+    // As imagens de prática puxam-se pelo digest para o motor da máquina (a avaliação nunca puxa).
+    std::iter::once(build)
+        .chain(
+            env.practice
+                .iter()
+                .map(|i| format!("{} pull {}", rt.name, quote(&i.pinned()))),
+        )
+        .collect::<Vec<_>>()
+        .join(" && ")
+}
+
+/// Os motores onde correm os contentores de prática (o delonix espera por ngolacloud/delonix#1082–#1084).
+pub const PRACTICE_RUNTIMES: [&str; 2] = ["docker", "podman"];
+
+/// Porque é que este runtime não serve um curso com contentores de prática, se não serve.
+pub fn practice_unsupported(rt: &Runtime, env: &CourseEnv) -> Option<String> {
+    if env.practice.is_empty() || env.practice_runtimes.contains(&rt.name.as_str()) {
+        return None;
+    }
+    Some(if env.practice_runtimes == ["podman"] {
+        format!(
+            "this course is graded on Podman (it teaches what only Podman does), not {}: install Podman 4.4 or newer (https://podman.io/docs/installation), or choose it with {RUNTIME_ENV}",
+            rt.name
+        )
+    } else {
+        format!(
+            "this course's practice containers run on Docker or Podman, not {} yet: choose one with {RUNTIME_ENV}",
+            rt.name
+        )
+    })
 }
 
 fn quote(s: &str) -> String {
@@ -638,6 +746,7 @@ pub fn image_ready(rt: &Runtime, env: &CourseEnv) -> bool {
         .stderr(Stdio::null())
         .status()
         .is_ok_and(|s| s.success())
+        && env.practice.iter().all(|i| practice::present(rt, i))
 }
 
 /// O resultado de um build.
@@ -661,6 +770,33 @@ pub fn build(
     if approved != plan(rt, env) {
         return Err(EnvError::StalePlan);
     }
+    if let Some(why) = practice_unsupported(rt, env) {
+        return Err(EnvError::Runtime(why));
+    }
+    let started = Instant::now();
+    let built = build_image(rt, env, timeout)?;
+    if !built.ok {
+        return Ok(built);
+    }
+    let mut output = built.output;
+    for img in &env.practice {
+        let left = timeout.saturating_sub(started.elapsed());
+        let pulled = practice::pull(rt, img, left);
+        output.push_str(&format!(
+            "\n$ {} pull {}\n{pulled_out}",
+            rt.name,
+            img.pinned(),
+            pulled_out = pulled.1
+        ));
+        if !pulled.0 {
+            return Ok(Built { ok: false, output });
+        }
+    }
+    Ok(Built { ok: true, output })
+}
+
+/// O build da imagem do curso, morto passado o `timeout`.
+fn build_image(rt: &Runtime, env: &CourseEnv, timeout: Duration) -> Result<Built, EnvError> {
     let mut cmd = rt.command();
     cmd.args(build_args(env))
         .stdout(Stdio::piped())
@@ -841,6 +977,20 @@ pub fn check(
     if opts.verbose {
         extra.push("--verbose".into());
     }
+    // Um curso com contentores de prática: o avaliador pede-os à IDE, que os corre no motor da máquina.
+    let mut practice = if env.practice.is_empty() {
+        None
+    } else {
+        if let Some(why) = practice_unsupported(rt, env) {
+            return Err(EnvError::Runtime(why));
+        }
+        extra.extend(["--engine".into(), rt.name.clone()]);
+        Some(practice::Practice::start(
+            rt,
+            env.practice.clone(),
+            env.practice_build,
+        )?)
+    };
     let mut child = rt
         .command()
         .args(container_args(
@@ -850,10 +1000,16 @@ pub fn check(
             opts.grader.as_deref(),
             &extra,
         ))
+        .stdin(if practice.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| EnvError::Runtime(format!("cannot start {}: {e}", rt.name)))?;
+    let mut stdin = child.stdin.take();
     let stdout = child.stdout.take().expect("piped stdout");
     let mut stderr = child.stderr.take().expect("piped stderr");
     let (tx, rx) = std::sync::mpsc::channel::<String>();
@@ -874,6 +1030,26 @@ pub fn check(
     loop {
         match rx.recv_timeout(opts.idle) {
             Ok(raw) if done.is_some() => noise = format!("{noise}{raw}\n"),
+            Ok(raw) if practice.is_some() && raw.starts_with("{\"engineCall\"") => {
+                let reply = match serde_json::from_str::<tutor_core::grade::EngineLine>(&raw) {
+                    Ok(tutor_core::grade::EngineLine::Call { engine_call }) => {
+                        practice.as_mut().map(|p| p.answer(&engine_call))
+                    }
+                    _ => None,
+                };
+                let sent = reply
+                    .and_then(|r| serde_json::to_string(&r).ok())
+                    .zip(stdin.as_mut())
+                    .is_some_and(|(r, i)| {
+                        i.write_all(format!("{r}\n").as_bytes())
+                            .and_then(|_| i.flush())
+                            .is_ok()
+                    });
+                if !sent {
+                    // Sem resposta, o avaliador ficaria à espera: fecha-se o stdin e ele acaba com um erro.
+                    stdin = None;
+                }
+            }
             Ok(raw) => match CheckLine::parse(&raw) {
                 Ok(line) => {
                     match &line {
@@ -897,8 +1073,10 @@ pub fn check(
             }
         }
     }
+    drop(stdin);
     let status = child.wait().map_err(|e| EnvError::Runtime(e.to_string()))?;
     let err = err_reader.join().unwrap_or_default();
+    drop(practice.take());
     done.ok_or_else(|| {
         EnvError::Runtime(match status.code() {
             Some(137) => format!(
@@ -925,6 +1103,9 @@ pub fn grade(
     req: &GradeRequest,
     timeout: Duration,
 ) -> Result<GradeReport, EnvError> {
+    if !env.practice.is_empty() {
+        return grade_with_engine(rt, env, req, timeout);
+    }
     if !image_ready(rt, env) {
         return Err(EnvError::NotPrepared(env.course_id.clone()));
     }
@@ -1031,20 +1212,21 @@ fn report_of(
 
 /// Avalia `req` como [`grade`], com os contentores de prática no motor da máquina ([`practice`]): o pedido diz ao
 /// avaliador que a IDE oferece o motor (`engine`), o stdin fica aberto, e cada linha `engineCall` que ele escreve é
-/// decidida e corrida por [`practice::Practice`] e respondida numa linha. `images` são as imagens do curso INSTALADO
-/// (o `[build] dependencies`); `build_timeout` é o de cada construção. Tudo o que a corrida criou sai no fim.
+/// decidida e corrida por [`practice::Practice`] e respondida numa linha, com as imagens do curso INSTALADO
+/// ([`CourseEnv::practice`]). Tudo o que a corrida criou sai no fim. [`grade`] vem aqui num curso com imagens de prática.
 pub fn grade_with_engine(
     rt: &Runtime,
     env: &CourseEnv,
     req: &GradeRequest,
     timeout: Duration,
-    images: Vec<tutor_core::ImageRef>,
-    build_timeout: Duration,
 ) -> Result<GradeReport, EnvError> {
+    if let Some(why) = practice_unsupported(rt, env) {
+        return Err(EnvError::Runtime(why));
+    }
     if !image_ready(rt, env) {
         return Err(EnvError::NotPrepared(env.course_id.clone()));
     }
-    let mut practice = practice::Practice::start(rt, images, build_timeout)?;
+    let mut practice = practice::Practice::start(rt, env.practice.clone(), env.practice_build)?;
     let mut req = req.clone();
     req.engine = Some(rt.name.clone());
     let name = unique_name();

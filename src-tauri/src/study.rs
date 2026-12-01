@@ -733,7 +733,10 @@ mod tests {
     #[test]
     fn a_course_with_a_prepared_cache_is_recognised() {
         let courses = tutor_core::builtin_courses();
-        assert!(declares_cache(&courses, "podman-basics"));
+        assert!(declares_cache(&courses, "kubernetes-basics"));
+        // As imagens de prática puxam-se para o motor da máquina (ADR-0008).
+        assert!(!declares_cache(&courses, "podman-basics"));
+        assert!(!declares_cache(&courses, "docker-basics"));
         // O cargo e o pip cabem na imagem do curso.
         assert!(!declares_cache(&courses, "seiva-basics"));
         assert!(!declares_cache(&courses, "django-basics"));

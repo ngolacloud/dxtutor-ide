@@ -78,7 +78,22 @@ fn a_docker_course_step_is_graded_on_the_machine_engine() {
         let mut env: HashMap<String, String> = std::env::vars().collect();
         env.insert(tutor_course_env::RUNTIME_ENV.into(), name.clone());
         let rt = tutor_course_env::runtime(&env).unwrap();
-        let ce = tutor_course_env::of_dir(tmp.path(), "docker").unwrap();
+        let mut ce = tutor_course_env::of_dir(tmp.path(), "docker-basics").unwrap();
+        // O curso declara três imagens; a prova usa só a Alpine (já no motor) e não puxa nada: a imagem do curso
+        // constrói-se sem as de prática, que voltam depois.
+        assert_eq!(
+            ce.practice.len(),
+            3,
+            "the Docker course's [build] dependencies"
+        );
+        let practice: Vec<_> = ce
+            .practice
+            .iter()
+            .filter(|i| i.repository == "library/alpine")
+            .cloned()
+            .collect();
+        assert_eq!(practice, images);
+        ce.practice.clear();
         let t0 = std::time::Instant::now();
         let built = tutor_course_env::build(
             &rt,
@@ -92,6 +107,9 @@ fn a_docker_course_step_is_graded_on_the_machine_engine() {
             "[{name}] course image built in {:.1}s",
             t0.elapsed().as_secs_f32()
         );
+        ce.practice = practice;
+        assert!(tutor_course_env::plan(&rt, &ce)
+            .ends_with(&format!("{name} pull {}", images[0].pinned())));
 
         let solution = "FROM alpine:3.24.4\nLABEL org.opencontainers.image.description=\"A banner\"\nCOPY banner.txt /usr/share/banner.txt\nCMD [\"cat\", \"/usr/share/banner.txt\"]\n";
         let cases = [
@@ -124,14 +142,8 @@ fn a_docker_course_step_is_graded_on_the_machine_engine() {
         for (what, sub, want) in cases {
             let req = GradeRequest::new("dk-p1-banner", Some("dockerfile".into()), sub);
             let t = std::time::Instant::now();
-            let r = tutor_course_env::grade_with_engine(
-                &rt,
-                &ce,
-                &req,
-                Duration::from_secs(300),
-                images.clone(),
-                Duration::from_secs(300),
-            );
+            // `grade` vai pelo motor sozinho: o curso tem imagens de prática.
+            let r = tutor_course_env::grade(&rt, &ce, &req, Duration::from_secs(300));
             match r {
                 Ok(rep) => {
                     eprintln!(
@@ -149,6 +161,19 @@ fn a_docker_course_step_is_graded_on_the_machine_engine() {
                 }
                 Err(e) => failures.push(format!("{name} {what}: {e}")),
             }
+        }
+        // O `dxt plugin test` (o `--check` do avaliador): a solução passa e o início falha, com o motor da IDE.
+        let opts = tutor_course_env::CheckOptions {
+            only: Some("dk-u1-".into()),
+            verbose: false,
+            grader: None,
+            idle: Duration::from_secs(300),
+        };
+        let mut lines = Vec::new();
+        match tutor_course_env::check(&rt, &ce, &opts, &mut |l| lines.push(format!("{l:?}"))) {
+            Ok(0) => eprintln!("[{name}] --check: {}", lines.join("\n")),
+            Ok(n) => failures.push(format!("{name} --check: {n} failed\n{}", lines.join("\n"))),
+            Err(e) => failures.push(format!("{name} --check: {e}")),
         }
         // Nada da corrida fica no motor.
         let left = std::process::Command::new(&rt.program)

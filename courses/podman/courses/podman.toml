@@ -1,11 +1,13 @@
 # Podman — the official dxtutor course for Podman (Learn P3a).
 #
 # A TOOL course graded LIVE. The learner writes Containerfiles (and a compose file); every
-# challenge is a project step whose hidden `checks.toml` builds and runs the learner's image in a
-# private rootless Podman sandbox (tutor_core::podcmd has the allow-list; tutor_eval::sandbox the
-# sandbox): its own storage and configuration, limits, no capabilities, no network, labels on
-# everything and nothing left behind. Grading never pulls: «Prepare course» pulls the three base
-# images below, by digest, once. Written against Podman 4.9.3 (Buildah 1.33).
+# challenge is a project step whose hidden `checks.toml` builds and runs the learner's image. Since
+# 2.0.0 the grader runs in the course's devcontainer with no engine, and the IDE runs those commands on
+# the machine's Podman — ADR-0008: tutor_course_env::practice; the allow-list is tutor_core::podcmd:
+# limits, no capabilities, no network, labels on everything and nothing left behind. Only Podman: the
+# checks write `podman …` and unit 9 grades what only Podman does (OCI drops HEALTHCHECK). Grading
+# never pulls: «Prepare course» pulls the three base images below, by digest, once. Written against
+# Podman 4.9.3 (Buildah 1.33).
 
 id = "podman-basics"
 language = "dockerfile"
@@ -13,7 +15,7 @@ category = "tool"
 subject = "podman"
 title = "Podman: Images and Containers, Rootless"
 level = "beginner"
-summary = "Build images and run containers with Podman, rootless: layers, Containerfile instructions, ENTRYPOINT and CMD, multi-stage builds, least privilege, volumes, networks, compose, health checks, size and caching — graded live in a private sandbox."
+summary = "Build images and run containers with Podman, rootless: layers, Containerfile instructions, ENTRYPOINT and CMD, multi-stage builds, least privilege, volumes, networks, compose, health checks, size and caching — graded live on your machine's Podman."
 
 overview = '''
 **Podman** builds and runs OCI containers without a daemon and, by default, without root: every
@@ -42,24 +44,26 @@ What you will learn, in order:
 9. **health checks** — `HEALTHCHECK`, and why Podman needs `--format docker` for it;
 10. **image size and caching** — layer order, `.containerignore`, clean up in the same layer.
 
-**How grading works — honestly.** Grading runs in a **private rootless Podman sandbox** that
-dxtutor creates for the Learning Track: its own image storage and configuration (your own Podman
-images and containers are never read or touched, and the Docker daemon is never used), resource
-limits (memory, processes, CPU), no Linux capabilities, `--network none`, and every container,
-volume and image it creates is labelled and removed afterwards. Grading **never pulls an image**:
-the base images below are downloaded once, pinned by digest, when you choose **Prepare course**
-(you approve the exact commands first). After that, everything is offline.
+**How grading works — honestly.** The grader runs in the course's own container, with no container
+engine and no network. Each `podman …` command of a check is sent to the dxtutor IDE, which reads it
+again, refuses anything outside the course's commands and images, and runs it on **your machine's
+Podman**: `--pull=never`, `--network none`, no Linux capabilities, `no-new-privileges`, memory,
+process and CPU limits, and every container, volume and image it creates is labelled and removed
+afterwards. Your own images and containers are never changed: the course's base images are used by
+digest. Grading **never pulls an image**: the base images below are downloaded once, pinned by digest,
+when you choose **Prepare course** (you approve the exact commands first). After that, everything is
+offline.
 
-The sandbox cannot do everything your own Podman can: it publishes no ports on your machine (a check
+The grader does not do everything your own Podman can: it publishes no ports on your machine (a check
 reaches a service from a second container that shares its network namespace), and it creates no
-user-defined networks (in rootless Podman they share one network namespace per user, so they would
-collide with yours). Compose files are checked by reading them, not by `podman compose up`. Each unit
-says where this matters.
+user-defined networks (they would mix with yours). Compose files are checked by reading them, not by
+`podman compose up`. Each unit says where this matters.
 
-**What you need.** **Podman 4.4 or newer**, rootless, on **Linux** with a systemd user session
-(https://podman.io/docs/installation). The course was written and validated against **Podman 4.9.3**.
-On macOS and Windows Podman runs inside a virtual machine (`podman machine`), which this grader does
-not drive: the lessons still apply, grading does not run there.
+**What you need.** **Podman 4.4 or newer** on **Linux** (https://podman.io/docs/installation). The
+course was written and validated against **Podman 4.9.3**. Grading needs Podman itself, not Docker: some
+checks grade what only Podman does (Docker's builder always keeps a `HEALTHCHECK`, for instance). On
+macOS and Windows Podman runs inside a virtual machine (`podman machine`), which the IDE does not drive:
+the lessons still apply, grading does not run there.
 
 The prepared base images: `docker.io/library/alpine:3.24.4`, `docker.io/library/python:3.15.2-alpine3.24`
 and `docker.io/library/golang:1.27.4-alpine3.24`.
@@ -1553,8 +1557,8 @@ containers on the default network go out through a user-mode network stack (`sli
 and every rootless user-defined network of a user lives inside one shared "rootless network namespace".
 Ports below 1024 cannot be published without changing a system setting.
 
-**In this sandbox.** The grader creates no user-defined networks — inside the shared rootless
-namespace they would collide with your own — and publishes no ports. It uses `--network none` and
+**In the grader.** The checks create no user-defined networks — they run on your own Podman, where they
+would mix with yours — and publish no ports. It uses `--network none` and
 `--network container:<name>`, which is enough to test the pod pattern: two containers that talk over
 `localhost`. On your machine, try the network variant too: create a network, run the API with
 `--name api`, and point the client at `http://api:8080`.
@@ -2719,7 +2723,8 @@ message = "The grader changes app.py."
 
 [[run]]
 cmd = ["podman", "build", "-t", "words:2", "."]
-output_matches = ['STEP \d+/\d+: RUN [^\n]*venv[^\n]*\n--> Using cache']
+# Buildah (Podman) writes `--> Using cache` under the step; BuildKit (Docker) writes `#N CACHED`.
+output_matches = ['STEP \d+/\d+: RUN [^\n]*venv[^\n]*\n--> Using cache|#\d+ \[[^\n]*\] RUN [^\n]*venv[^\n]*\n#\d+ CACHED']
 message = "After a change to app.py, the venv step comes from the cache: copy only words.txt and build_index.py before it, and the rest of the code after."
 '''
 

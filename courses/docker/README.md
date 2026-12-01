@@ -19,30 +19,33 @@ exercises are Dockerfiles (and one compose file), written in Docker's syntax and
 
 10 units, 40 steps: each unit has a concepts text, a concept step, two drills and a project challenge.
 
-## How it is graded — and why not with Docker
+## How it is graded
 
-The checks write their commands as `docker …`, but grading **never uses a Docker daemon**: the daemon
-runs as root, and grading through it would be root-equivalent. They run in dxtutor's **private
-rootless Podman sandbox** (the same as the Podman course), through Podman's Docker-compatible `build`
-and `run`: own storage and configuration (your Docker and Podman images are never touched), limits,
-no capabilities, `--network none`, `--pull=never`, labels on everything, all removed afterwards.
-`docker build` builds Docker-format images, as Docker does.
+The grader (`dxtutor-grade`) runs in the course's devcontainer (`.devcontainer/`), with **no container
+engine and no network**. Each `docker …` command of a check is sent to the dxtutor IDE, which parses it
+again against the course's allow-list (`tutor_core::podcmd`: `build`, `run`, `volume create`, `exec`,
+`healthcheck run`, `inspect`, `history`, `logs`, `stop`), refuses any image the course did not prepare,
+and runs it on **the machine's Docker or Podman**: `--pull=never`, `--network none` (or `container:` of
+a container of the same run), `--cap-drop=ALL` plus only the capabilities the grammar allows,
+`no-new-privileges`, memory/process/CPU limits, builds without network, labels on everything, all
+removed afterwards. The base images are used by digest: the learner's own images and tags are never
+changed.
 
-The course says where Docker and the grader differ: BuildKit (Docker) versus Buildah (the grader) —
-BuildKit-only features such as build secrets and heredocs are not graded, and Buildah 1.33 can reuse a
-cached `ENV`/`LABEL` after a `--build-arg` changes (the grader then builds without the cache); a few
-`inspect` fields are laid out differently (`Healthcheck` at the top level instead of
-`Config.Healthcheck`); the sandbox publishes no ports and creates no user-defined networks; Compose
-files are read, not run with `docker compose up`.
+Where Docker and Podman differ, the course says so, and the checks pass on both: BuildKit versus
+Buildah (build secrets and heredocs are not graded; Buildah 1.33 can reuse a cached `ENV`/`LABEL` after a
+`--build-arg` changes, so the grader then builds without the cache); `healthcheck run` is a Podman
+command, which the IDE emulates on Docker; `inspect` lays the health check out differently, and the IDE
+fills both places. No ports are published and no user-defined networks created; Compose files are read,
+not run with `docker compose up`.
 
-**Prepare course** pulls the base images once, by digest: `alpine:3.24.4`, `python:3.15.2-alpine3.24`,
-`golang:1.27.4-alpine3.24` (Docker Hub).
+**Prepare course** builds the devcontainer and pulls the base images once, by digest, on the machine's
+engine: `alpine:3.24.4`, `python:3.15.2-alpine3.24`, `golang:1.27.4-alpine3.24` (Docker Hub).
 
 ## Requirements
 
-- To grade: **Podman 4.4 or newer**, rootless, Linux with a systemd user session
-  (https://podman.io/docs/installation); validated against **Podman 4.9.3**.
-- To practise with Docker itself: Docker Engine (https://docs.docker.com/engine/install/).
+- **Docker Engine** (https://docs.docker.com/engine/install/) or **Podman 4.4 or newer**
+  (https://podman.io/docs/installation), on Linux. Proven with Docker 29.10 and Podman 4.9.3.
+- The dxtutor IDE (the grader asks it to run the containers).
 
 ## Contribute
 

@@ -592,6 +592,9 @@ fn a_container_created_after_the_timeout_is_still_removed() {
         bases: vec![],
         memory_mb: MEMORY_MB,
         odoo: false,
+        practice: Vec::new(),
+        practice_build: PRACTICE_BUILD_TIMEOUT,
+        practice_runtimes: PRACTICE_RUNTIMES.to_vec(),
     };
     let req = GradeRequest::new("s", None, Submission::Code { code: "".into() });
     let e = grade(&rt, &env, &req, Duration::from_secs(1)).unwrap_err();
@@ -783,6 +786,9 @@ fn the_learners_enterprise_addons_are_mounted_read_only_in_an_odoo_course() {
         bases: vec![],
         memory_mb: 4096,
         odoo: true,
+        practice: Vec::new(),
+        practice_build: PRACTICE_BUILD_TIMEOUT,
+        practice_runtimes: PRACTICE_RUNTIMES.to_vec(),
     };
     let args = run_args(&rt, &env, "n").join(" ");
     assert!(
@@ -833,6 +839,9 @@ fn an_older_grader_that_does_not_know_the_request_says_so() {
         bases: vec![],
         memory_mb: MEMORY_MB,
         odoo: false,
+        practice: Vec::new(),
+        practice_build: PRACTICE_BUILD_TIMEOUT,
+        practice_runtimes: PRACTICE_RUNTIMES.to_vec(),
     };
     let req = GradeRequest::new("s", None, Submission::Run { code: "".into() });
     let e = grade(&rt, &env, &req, DEFAULT_TIMEOUT).unwrap_err();
@@ -840,4 +849,48 @@ fn an_older_grader_that_does_not_know_the_request_says_so() {
         e,
         EnvError::Grade("BAD_REQUEST: unknown variant `run`".into())
     );
+}
+
+/// O curso de Podman ensina o que só o Podman faz (o OCI deita fora o `HEALTHCHECK`): as suas verificações escrevem
+/// `podman …` e os contentores de prática só correm no Podman; o de Docker corre nos dois. Um motor que não serve é
+/// recusado com o motivo, antes de construir ou avaliar.
+#[test]
+fn the_podman_course_practises_only_on_podman() {
+    let courses = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../courses");
+    let (images, _, podman) = practice_of(&courses.join("podman"), "podman-basics").unwrap();
+    assert_eq!(images.len(), 3);
+    assert_eq!(podman, ["podman"]);
+    let (_, _, docker) = practice_of(&courses.join("docker"), "docker-basics").unwrap();
+    assert_eq!(docker, PRACTICE_RUNTIMES);
+
+    let rt = |name: &str| Runtime {
+        name: name.into(),
+        program: PathBuf::from(format!("/usr/bin/{name}")),
+        env: HashMap::new(),
+    };
+    let mut env = CourseEnv {
+        course_id: "podman-basics".into(),
+        plugin_dir: courses.join("podman"),
+        dockerfile: courses.join("podman/.devcontainer/Containerfile"),
+        context: courses.join("podman/.devcontainer"),
+        tag: "localhost/c:1".into(),
+        bases: vec![],
+        memory_mb: MEMORY_MB,
+        odoo: false,
+        practice: images,
+        practice_build: PRACTICE_BUILD_TIMEOUT,
+        practice_runtimes: podman,
+    };
+    assert_eq!(practice_unsupported(&rt("podman"), &env), None);
+    let why = practice_unsupported(&rt("docker"), &env).unwrap();
+    assert!(
+        why.contains("graded on Podman") && why.contains(RUNTIME_ENV),
+        "{why}"
+    );
+    assert!(practice_unsupported(&rt("delonix"), &env).is_some());
+    env.practice_runtimes = docker;
+    assert_eq!(practice_unsupported(&rt("docker"), &env), None);
+    assert!(practice_unsupported(&rt("delonix"), &env)
+        .unwrap()
+        .contains("Docker or Podman"));
 }

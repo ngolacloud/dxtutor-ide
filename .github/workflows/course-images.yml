@@ -78,6 +78,9 @@ jobs:
       matrix:
         course: ${{ fromJSON(needs.tools.outputs.courses) }}
         runtime: [docker, podman]
+        # O curso de Podman avalia o que só o Podman faz: noutro motor a IDE recusa-o (`practice_unsupported`).
+        exclude:
+          - { course: podman, runtime: docker }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
