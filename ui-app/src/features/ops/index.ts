@@ -50,6 +50,8 @@ export function openOps(): void {
   B.openTab("ops", t("tab"));
 }
 
+services.ops = { open: openOps };
+
 /* no desktop, o pane Infra ganha a entrada para o Ops */
 const prevInfra = RP.infra;
 if (prevInfra) {

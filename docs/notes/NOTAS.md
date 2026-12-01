@@ -1572,7 +1572,7 @@ O separador Ops lê as ferramentas reais do projecto: o pipeline de infraestrutu
 
 | Acção | Onde |
 |---|---|
-| [Abrir o Ops](#abrir-o-ops) | paleta: «Ops: IaC Plan, Kubernetes and Cloud» · pane Infra › «Ops — IaC · Kubernetes · Cloud» |
+| [Abrir o Ops](#abrir-o-ops) | paleta: «Ops: IaC Plan, Kubernetes and Cloud» · pane Infra › «Ops — IaC · Kubernetes · Cloud» · pane Infra › Ambientes › «Ops ›» |
 | [Pipeline de IaC](#pipeline-de-iac) | Ops › Infraestrutura como código › Pipeline |
 | [Aplicar o plano revisto](#aplicar-o-plano-revisto) | Ops › Pipeline › «Apply in a terminal…» |
 | [Plano: o que muda, o raio de impacto e o custo](#plano-o-que-muda-o-raio-de-impacto-e-o-custo) | Ops › Infraestrutura como código › Plano |
@@ -1587,7 +1587,7 @@ O separador Ops lê as ferramentas reais do projecto: o pipeline de infraestrutu
 
 ### Abrir o Ops
 
-**Onde:** paleta: «Ops: IaC Plan, Kubernetes and Cloud» · pane Infra › «Ops — IaC · Kubernetes · Cloud»
+**Onde:** paleta: «Ops: IaC Plan, Kubernetes and Cloud» · pane Infra › «Ops — IaC · Kubernetes · Cloud» · pane Infra › Ambientes › «Ops ›»
 
 Abre o separador Ops com as secções Infraestrutura como código, Kubernetes, Cloud, Runbooks e Fontes de dados.
 
@@ -1748,7 +1748,7 @@ O namespace para onde o pane Infra aponta: pods (com o problema de cada um), dep
 
 **Como usar**
 
-1. Liga o cluster no pane Infra (kubeconfig, contexto, namespace).
+1. No pane Infra, escolhe o contexto e o namespace de um ambiente e carrega em «Ops ›» desse ambiente.
 2. «Logs» abre logo num terminal; «Shell», «Restart», «Scale…», «Port-forward…», «Roll back to this…» e «Delete» pedem aprovação com o comando exacto.
 3. «✦ Why?» num pod com problemas pede ao Co-Dev a causa provável.
 
@@ -2025,13 +2025,13 @@ Staging e produção mudam-se só pelo deploy guiado: oito passos (destino, iden
 
 | Acção | Onde |
 |---|---|
-| [Planear um deploy](#planear-um-deploy) | paleta: «Deploy: Guided Deploy to Staging or Production» · pane Infra / Environments › «Promote…» e «Redeploy» |
+| [Planear um deploy](#planear-um-deploy) | paleta: «Deploy: Guided Deploy to Staging or Production» · pane Infra › Ambientes › «Deploy…» · Environments › «Promote…» e «Redeploy» |
 | [Excepções com motivo](#excepcoes-com-motivo) | Deploy › Verificações › «Waive…» |
 | [Fazer o deploy](#fazer-o-deploy) | Deploy › Aprovar › «Deploy…» |
 
 ### Planear um deploy
 
-**Onde:** paleta: «Deploy: Guided Deploy to Staging or Production» · pane Infra / Environments › «Promote…» e «Redeploy»
+**Onde:** paleta: «Deploy: Guided Deploy to Staging or Production» · pane Infra › Ambientes › «Deploy…» · Environments › «Promote…» e «Redeploy»
 
 Verifica tudo antes de mudar o que quer que seja: a versão (o commit em HEAD, sem alterações por commitar), SBOM, assinatura, vulnerabilidades, segredos, drift do IaC, a política de admissão do cluster, SLO, janela de mudança, migrações e, em produção, a saúde de staging e um segundo aprovador.
 
