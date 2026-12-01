@@ -25,6 +25,9 @@ export interface GraphScreenState {
   lifecycle: Record<string, Omit<LifecycleInput, "message">>;
 }
 
+/** `all`: the refs, the search or the loading state changed · `detail`: only a commit's files or lifecycle */
+export type GraphChange = "all" | "detail";
+
 const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 export function makeGraphScreen(deps: { git: GitRefsPort; root: () => string | null; life?: LifecyclePort }) {
@@ -32,8 +35,9 @@ export function makeGraphScreen(deps: { git: GitRefsPort; root: () => string | n
   let gh: Promise<"ok" | "not-installed" | "error"> | null = null;
   const st: GraphScreenState = { refs: null, loading: false, error: null, files: {}, query: "", mode: "highlight", predictions: {}, lifecycle: {} };
   let forRoot: string | null = null, inFlight: Promise<void> | null = null, again = false;
-  const subs = new Set<() => void>();
-  const emit = (): void => { subs.forEach((f) => f()); };
+  /* what changed: `detail` = only the selected commit's files or lifecycle (the view can redraw just that panel) */
+  const subs = new Set<(what: GraphChange) => void>();
+  const emit = (what: GraphChange = "all"): void => { subs.forEach((f) => f(what)); };
 
   async function load(): Promise<void> {
     const r = root();
@@ -58,10 +62,10 @@ export function makeGraphScreen(deps: { git: GitRefsPort; root: () => string | n
   async function filesOf(hash: string): Promise<void> {
     const r = root();
     if (!r || hash in st.files) return;
-    st.files[hash] = null; emit();
+    st.files[hash] = null; emit("detail");
     try { st.files[hash] = filesOfShow(await git.show(r, hash)); }
     catch { st.files[hash] = []; }
-    emit();
+    emit("detail");
   }
 
   /** Reads a commit's lifecycle sources (once per commit; `gh` is checked once). */
@@ -69,7 +73,7 @@ export function makeGraphScreen(deps: { git: GitRefsPort; root: () => string | n
     const r = root(), key = full.slice(0, 7);
     if (!r || !life || key in st.lifecycle) return;
     const e: Omit<LifecycleInput, "message"> = { tests: undefined, runs: undefined, prs: undefined, ghMissing: null };
-    st.lifecycle[key] = e; emit();
+    st.lifecycle[key] = e; emit("detail");
     const tests = life.testsFor(r, [full]).then((t) => { e.tests = t; }, () => { e.tests = []; });
     const deploys = life.deploysFor ? (e.deploys = undefined, life.deploysFor(r, [full]).then((d) => { e.deploys = d; }, () => { e.deploys = null; })) : Promise.resolve();
     gh ??= life.ghStatus().then((s) => (s.installed && s.signedIn ? "ok" : s.installed ? "error" : "not-installed"), () => "not-installed");
@@ -80,13 +84,13 @@ export function makeGraphScreen(deps: { git: GitRefsPort; root: () => string | n
       life.prsFor(r, full).then((x) => { e.prs = x; }, (x) => { e.ghMissing = "error"; e.ghError = msg(x); }),
     ]);
     await Promise.all([tests, deploys]);
-    emit();
+    emit("detail");
   }
 
   return {
     state: (): GraphScreenState => st,
     lifecycleOf,
-    subscribe: (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; },
+    subscribe: (f: (what: GraphChange) => void) => { subs.add(f); return () => { subs.delete(f); }; },
     load,
     filesOf,
     setQuery: (q: string): void => { if (q !== st.query) { st.query = q; emit(); } },
