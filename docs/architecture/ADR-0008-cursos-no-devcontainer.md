@@ -249,6 +249,8 @@ O avaliador continua no devcontainer, sem motor e sem rede. Os comandos de conte
   (≈4 min), pára ao fim de 20 min sem uso (recomeça com o `cluster start` em ≈10 s, mas a API só responde depois: 1–3 min com a máquina carregada; a IDE espera pelo `/readyz`) e só sai com «Delete cluster». Sem delonix ou kubectl,
   os passos ao vivo respondem `LIVE_UNAVAILABLE` (saltados no `--check`) e os outros avaliam-se. O curso embutido (sem
   devcontainer) continua no kind até à F4.
+- **Publicado** (2026-12-01): o avaliador 0.11.0 (`ghcr.io/ngolacloud/dxtutor-grade:0.11.0@sha256:cdd5ef23…`, atestado),
+  fixado no `.devcontainer/` do curso de Kubernetes; o curso republicado em 2.0.0.
 
 ## Fases
 
