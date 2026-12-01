@@ -100,18 +100,16 @@ pub fn grade(courses: &[Course], req: &GradeRequest) -> GradeReport {
             format!("{GRADER} cannot grade {} yet", course.language),
         ));
     }
-    if let Some(cache) = &phase.build.cache {
-        // Com o motor da IDE, as imagens de um curso de contentores, e as do cluster de prática, confirmam-se lá, pelo
-        // digest (não há cache aqui).
-        let on_the_ide = matches!(
-            cache.kind(),
-            Some(tutor_core::CacheKind::Images | tutor_core::CacheKind::Cluster)
-        ) && tutor_eval::engine_proxy::installed();
-        if tutor_core::livecheck::phase_needs_cache(&phase) && !on_the_ide {
-            if let Err(e) = prepared(cache) {
-                return fail(e);
-            }
-        }
+    // Os contentores de um curso de Docker ou de Podman e o cluster de prática são da IDE (ADR-0008): sem ela, o passo
+    // que os usa não se avalia aqui.
+    if tutor_core::livecheck::phase_needs_cache(&phase) && !tutor_eval::engine_proxy::installed() {
+        return fail(GradeError::new(
+            codes::LIVE_UNAVAILABLE,
+            format!(
+                "step `{}` runs on your machine's container engine or practice cluster, which the IDE serves: grade it from the dxtutor IDE (or `dxt plugin test`)",
+                req.step
+            ),
+        ));
     }
     let assessed = match &req.submission {
         Submission::Code { code } => tutor_eval::assess(&phase, code),
@@ -194,24 +192,6 @@ fn run(course: &Course, step: &tutor_core::Step, code: &str) -> GradeReport {
         expected: None,
         error: None,
         grader: GRADER.to_string(),
-    }
-}
-
-/// Recusa um curso cuja cache de dependências não está pronta neste contentor.
-fn prepared(cache: &tutor_core::CourseCache) -> Result<(), GradeError> {
-    use tutor_eval::course_cache::{not_prepared_message, root, status, Status};
-    let not = |stale| {
-        GradeError::new(
-            codes::COURSE_NOT_PREPARED,
-            not_prepared_message(&cache.key, stale),
-        )
-    };
-    let root = root().ok_or_else(|| not(false))?;
-    match status(&root, cache) {
-        Ok(Status::Ready(_)) => Ok(()),
-        Ok(Status::Missing) => Err(not(false)),
-        Ok(Status::Stale(_)) => Err(not(true)),
-        Err(e) => Err(GradeError::new(codes::EVAL, e.to_string())),
     }
 }
 

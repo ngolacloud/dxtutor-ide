@@ -88,3 +88,27 @@ test("em qualquer disposição o editor ocupa o espaço que sobra", async ({ pag
   expect(right.body).toEqual(base.body);
   await frame(page, []);
 });
+
+/* O alinhamento do painel tira a caixa à `.edit` (`display:contents`): mede-se o corpo do editor e o painel. */
+test("o painel alinhado atravessa as colunas certas e o editor não colapsa", async ({ page }) => {
+  await boot(page);
+  const view = page.viewportSize()!;
+  const base = await frame(page, []);
+  const bad: string[] = [];
+  for (const side of [[], ["lay-side-right"]]) {
+    for (const a of ["justify", "left", "right"]) {
+      const cs = [...side, "lay-panel-" + a];
+      const m = await frame(page, cs);
+      const name = cs.join(" ");
+      if (m.body.w < 400 || m.body.h < 300) bad.push(`${name}: corpo do editor ${m.body.w}×${m.body.h}`);
+      /* o painel fica com a altura de sempre e é mais largo do que no centro */
+      if (m.panel.h !== base.panel.h) bad.push(`${name}: painel com ${m.panel.h} px de altura (era ${base.panel.h})`);
+      if (m.panel.w <= base.panel.w) bad.push(`${name}: painel com ${m.panel.w} px de largura (no centro ${base.panel.w})`);
+      /* em Zen o alinhamento não conta: o editor é a janela toda */
+      const z = await frame(page, [...cs, "lay-zen"]);
+      if (z.editor.w !== view.width || z.editor.h !== view.height) bad.push(`${name} lay-zen: editor ${z.editor.w}×${z.editor.h}`);
+    }
+  }
+  expect(bad, "alinhamento que estraga a moldura").toEqual([]);
+  await frame(page, []);
+});

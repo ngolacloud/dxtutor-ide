@@ -1,6 +1,6 @@
 //! **Verificações ao vivo** dos cursos de Kubernetes (Learn P3b): os manifestos do aluno aplicam-se
-//! num cluster de prática (kind sobre Podman sem root, `tutor_eval::kindbox`), num namespace novo,
-//! e verificam-se com consultas de leitura.
+//! num cluster de prática (o da IDE, no Delonix: `tutor_course_env::cluster`; o avaliador no contentor do curso pede-lhe
+//! cada `kubectl` pelo `tutor_eval::engine_proxy`), num namespace novo, e verificam-se com consultas de leitura.
 //!
 //! Um passo declara-as no seu `checks.toml` oculto, como `[[live]]`, pela ordem em que correm:
 //!
@@ -33,7 +33,7 @@
 //! apply -f <ficheiro do passo>`, `get` (só `-o json|yaml`), `rollout status|undo|history`, `wait
 //! --for=condition=…` e `logs`. Nada de `exec`, `port-forward`, `proxy`, `cp`, `run`, `create`,
 //! `delete`, `patch`, `scale`, `config`… nem de `--kubeconfig`, `--context`, `--namespace`/`-n`,
-//! `-A`, `--server`, `--token` ou `--as`: quem corre ([`tutor_eval::kindbox`]) junta sempre o
+//! `-A`, `--server`, `--token` ou `--as`: quem corre (a IDE, [`cluster_call`]) junta sempre o
 //! kubeconfig do cluster de prática, o seu contexto e o namespace da avaliação. A única escrita
 //! fora do namespace — criá-lo e apagá-lo — é do avaliador, não do curso.
 //!
@@ -723,9 +723,10 @@ pub fn step_is_live(project: &crate::ProjectFiles) -> bool {
         .is_some_and(|c| c.needs_cluster())
 }
 
-/// `true` quando avaliar `phase` precisa da cache preparada do curso. Num curso de cluster só os
-/// passos ao vivo a usam: os outros (manifestos lidos, `kubectl kustomize`) continuam offline e
-/// avaliam-se sem preparar nada, nem Podman.
+/// `true` quando avaliar `phase` precisa das imagens que o curso declara no `[build]` — o motor de contentores ou o
+/// cluster de prática da IDE (ADR-0008). Num curso de cluster só os passos ao vivo: os outros (manifestos lidos,
+/// `kubectl kustomize`) avaliam-se no contentor do curso sem nada da IDE. As caches de pacotes já saíram do curso no
+/// avaliador (`Course::dependencies_in_image`).
 pub fn phase_needs_cache(phase: &crate::Phase) -> bool {
     match phase.build.cache.as_ref().and_then(|c| c.kind()) {
         None => false,

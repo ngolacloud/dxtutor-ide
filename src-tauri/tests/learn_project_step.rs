@@ -23,7 +23,6 @@ fn a_framework_plugin_is_listed_loaded_and_not_graded_without_a_devcontainer() {
         .install(
             &tutor_plugins::Source::LocalDir(fixture),
             env!("CARGO_PKG_VERSION"),
-            &[],
         )
         .expect("install the fixture");
 

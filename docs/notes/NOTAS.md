@@ -22,7 +22,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Novo projecto: um projecto completo a partir dos templates do Delonix](#novo-projecto-um-projecto-completo-a-partir-dos-templates-do-delonix) — 1 acção
 - [RUN: correr o projecto como ele diz que corre](#run-correr-o-projecto-como-ele-diz-que-corre) — 5 acções
 - [A barra de título: minimizar, maximizar, fechar, arrastar e redimensionar](#a-barra-de-titulo-minimizar-maximizar-fechar-arrastar-e-redimensionar) — 2 acções
-- [Personalizar o layout: o que a moldura mostra e onde fica cada parte](#personalizar-o-layout-o-que-a-moldura-mostra-e-onde-fica-cada-parte) — 2 acções
+- [Personalizar o layout: o que a moldura mostra e onde fica cada parte](#personalizar-o-layout-o-que-a-moldura-mostra-e-onde-fica-cada-parte) — 3 acções
 
 ---
 
@@ -2678,13 +2678,14 @@ Arrastar a barra de título move a janela; um clique duplo nela maximiza ou rest
 
 ## Personalizar o layout: o que a moldura mostra e onde fica cada parte
 
-A barra de título tem a pesquisa, os interruptores das três zonas (barra lateral, painel inferior, Co-Dev) e o «Personalizar o layout…», que abre um diálogo com tudo o resto: esconder a barra de menus, a barra de actividade ou a barra de estado, pôr a barra lateral à direita, abrir a caixa de comandos ao centro, centrar o editor, e os modos Zen e ecrã inteiro. O que escolhes fica guardado nesta máquina.
+A barra de título tem a pesquisa, os interruptores das três zonas (barra lateral, painel inferior, Co-Dev) e o «Personalizar o layout…», que abre um diálogo com tudo o resto: esconder a barra de menus, a barra de actividade ou a barra de estado, pôr a barra lateral à direita, alinhar o painel inferior, abrir a caixa de comandos ao centro, centrar o editor, e os modos Zen e ecrã inteiro. O que escolhes fica guardado nesta máquina.
 
 <sub>Código: `ui-app/src/features/layout/`, `ui-app/src/features/shell.css`, `ui-app/src/app/styles.ts` · revisto em 2026-12-01</sub>
 
 | Acção | Onde |
 |---|---|
 | [Personalizar o layout](#personalizar-o-layout) | barra de título › «Personalizar o layout…» · paleta › Ver: Personalizar o layout… · menu View › Personalizar o layout… |
+| [Alinhar o painel inferior](#alinhar-o-painel-inferior) | «Personalizar o layout…» › Posição › Alinhamento do painel · paleta › Ver: Alinhar o painel ao centro / Justificar o painel / Alinhar o painel à esquerda / à direita |
 | [Pesquisar a partir da barra de título](#pesquisar-a-partir-da-barra-de-titulo) | barra de título › ícone da lupa |
 
 ### Personalizar o layout
@@ -2697,7 +2698,7 @@ Abre o diálogo com três secções: o que está visível, onde fica cada parte 
 
 1. Carrega no ícone da moldura, na barra de título (ou «Ver: Personalizar o layout…» na paleta).
 2. Liga e desliga o que queres ver: barra de menus, barra de actividade, barra lateral primária, barra lateral secundária (o Co-Dev), painel inferior e barra de estado.
-3. Escolhe o lado da barra lateral (esquerda ou direita) e onde abre a caixa de comandos (topo ou centro).
+3. Escolhe o lado da barra lateral (esquerda ou direita), o alinhamento do painel inferior e onde abre a caixa de comandos (topo ou centro).
 4. Em «Modos», liga o ecrã inteiro, o modo Zen ou o layout centrado.
 5. «Repor o layout por omissão» devolve tudo ao início (fica desligado quando já está tudo como nasceu).
 
@@ -2715,11 +2716,37 @@ Abre o diálogo com três secções: o que está visível, onde fica cada parte 
 
 **Limites**
 
-- O alinhamento do painel inferior (esquerda/direita/centro/justificado) ainda não existe: o painel vive dentro da zona do editor e mudá-lo pede mexer na árvore da página — fica para a fase seguinte.
 - Não há barra de actividade secundária no dxtutor: a barra lateral secundária é o painel do Co-Dev.
 - O ecrã inteiro aparece desligado, com o motivo, quando a plataforma não o oferece.
 
 <sub>Cobre: `layout:open`, `layout:close`, `layout:toggle`, `layout:choose`, `layout:reset`, `cmd:View: Customize Layout…`, `cmd:View: Toggle Menu Bar`, `cmd:View: Toggle Activity Bar`, `cmd:View: Toggle Status Bar`, `cmd:View: Move Primary Side Bar to the Other Side`, `cmd:View: Toggle Centered Layout`, `cmd:View: Toggle Zen Mode`, `cmd:View: Toggle Full Screen`</sub>
+
+### Alinhar o painel inferior
+
+**Onde:** «Personalizar o layout…» › Posição › Alinhamento do painel · paleta › Ver: Alinhar o painel ao centro / Justificar o painel / Alinhar o painel à esquerda / à direita
+
+Decide até onde o painel inferior (terminal, problemas, saída) se estende, como no VS Code: só por baixo do editor (centro, o normal), de ponta a ponta (justificado), ou até à borda esquerda ou direita, por baixo da barra lateral que lá estiver.
+
+**Como usar**
+
+1. Abre «Personalizar o layout…» e escolhe o alinhamento em «Posição».
+2. Ou, na paleta, procura «painel» e escolhe um dos quatro.
+
+**Fluxo (por dentro)**
+
+1. O alinhamento é estado da feature (`panel` no `dx-layout`) e vira a classe `lay-panel-justify`/`-left`/`-right` (o centro não tem classe).
+2. Nenhum nó muda de sítio: com uma dessas classes, a zona do editor deixa de ter caixa própria (`display:contents`) e os seus filhos — separadores, migalhas, editor e painel — entram na grelha da moldura; o painel atravessa as colunas do alinhamento e a barra lateral que ele cobre acaba por cima dele.
+3. Com a barra lateral à direita as colunas trocam, e «esquerda» passa a cobrir o Co-Dev.
+
+**Dicas**
+
+- O justificado dá o terminal mais largo possível, útil para saídas longas.
+
+**Limites**
+
+- O painel continua a ter a altura de sempre; não há painel vertical (à esquerda ou à direita do editor).
+
+<sub>Cobre: `cmd:View: Set Panel Alignment to Center`, `cmd:View: Set Panel Alignment to Justify`, `cmd:View: Set Panel Alignment to Left`, `cmd:View: Set Panel Alignment to Right`</sub>
 
 ### Pesquisar a partir da barra de título
 

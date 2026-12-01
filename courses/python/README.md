@@ -47,5 +47,5 @@ dxt plugin validate . --strict
 dxt plugin test .                # runs every drill and grades every challenge for real
 ```
 
-`dxt plugin prepare .` builds the course image first; `dxt plugin test . --host` uses the `python3` on
-your machine instead.
+`dxt plugin prepare .` builds the course image first: the course is tested, like it is graded, in its
+container.
