@@ -1013,6 +1013,24 @@ Fases: I1 o comando e o modelo · I2 Local e Ambientes · I3 Entrega e operaçã
   dependências, vai até 5 níveis e lê no máximo 400 YAML de ≤ 512 KB (medido: ~90 ms neste repositório). Na UI,
   `infra/domain/overview.ts` (`parseOverview`, `workloads`) e `infra/infrastructure/tauri.ts`; o painel usa-o na I2.
   Testes: `cargo test -p tutor-platform infra::`, `tests/infra.overview.test.ts`.
+- **I2 — Local e Ambientes** (só na app desktop; no browser fica o pane antigo e os goldens não mudam). Composição no
+  resíduo `features/infra.ts` (`renderProjectPane`), domínio `infra/domain/project-panel.ts`, caso de uso
+  `infra/application/project-panel.ts`, vista `infra/ui/project-view.ts` (catálogo `project-messages.ts`), acções
+  `infra:*` no despachante partilhado. **Local:** o RUN (`services.runner`: estado, Correr/Parar, Run log — o bloco
+  `#ip-run` redesenha-se sozinho pelo `services.infra.infraRunChanged`), as ferramentas no PATH (docker/podman ligam o
+  motor do terminal, como antes), o dev container (Ligar/Desligar reais), os Compose e os manifestos (abrem o ficheiro).
+  **Ambientes:** staging e production (os que o deploy guiado conhece), com o que o `deploy.json` diz (Vault, IaC); o
+  contexto (de `kubectl config get-contexts`, porta `desktopPorts.infra.contexts`, com o kubeconfig do deploy — o
+  `ENVS.kube`) e o namespace são POR PASTA (LS `infra-targets`; a primeira vez, os que a app tinha passam para a pasta
+  aberta) e passam ao `ENVX`, que o deploy e a observabilidade lêem; escolher o contexto sem namespace usa o sugerido
+  (o mais usado nos manifestos do deploy, senão o nome da pasta). Cada ambiente mostra os workloads que o projecto
+  declara com o que o cluster diz (`EnvCluster.read`, só leitura; um clique abre os logs e as métricas) e «Deploy…»
+  (o deploy guiado). Sem −/+, «Delete from cluster», socket, KUBECONFIG, ▶/⎈ do Studio nem hosts SSH (passaram para a
+  vista Remote, que os acrescenta e tira: `features/remote.ts`, guardados no mesmo `ENVS.ssh`). GOTCHA-ordem: abrir uma
+  pasta só passa os alvos ao `ENVX` (o `board_load` tem de ser a primeira chamada: `board.persist.test`); o painel lê o
+  projecto, os contextos e os ambientes na primeira vez que se mostra (`ensure`), no «⟳» e ao mudar um alvo — abrir
+  uma pasta sem abrir o Infra não toca em nenhum cluster. Testes: `tests/infra.project.test.ts`, `tests/remote.r6c.test.ts`
+  e o passo `infraProject` do auto-teste (kubeconfig temporário com um contexto falso, nunca os clusters do utilizador).
 
 ## CSS por feature (`ui-app/src/app/styles.ts`, ADR-0004 U6a)
 

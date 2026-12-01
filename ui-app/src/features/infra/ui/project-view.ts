@@ -1,0 +1,119 @@
+/* ═════════ feature `infra` — vista: o painel do projecto aberto (I2) ═════════
+   Local (o RUN, as ferramentas no PATH, o dev container, os Compose e os manifestos) e Ambientes (staging e production:
+   o contexto e o namespace desta pasta, os workloads que o projecto declara com o que o cluster diz deles, «Deploy…»).
+   Só desenha: as acções são `infra:*` no despachante partilhado. */
+
+import type { ProjectPanelState } from "../application/project-panel";
+import { ENV_NAMES, declared, healthOf, workloadRows, type EnvName, type Health } from "../domain/project-panel";
+import type { InfraProjectKey } from "./project-messages";
+
+type T = (k: InfraProjectKey, p?: Record<string, string | number>) => string;
+const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
+
+/** O que o painel lê do RUN (o resumo de `services.runner`). */
+export interface RunInfo { label: string; status: string; code: number | null; live: boolean; errors: number; warnings: number; ports: number[] }
+export interface LocalExtras {
+  run: RunInfo | null;
+  runAvailable: boolean;
+  /** o dev container ligado (null = nenhum) */
+  devc: { name: string; image: string } | null;
+  /** o motor de contentores do terminal e se está ligado */
+  engine: { name: string; on: boolean };
+}
+
+/** As ferramentas pela ordem em que interessam a quem trabalha neste painel. */
+const TOOL_ORDER = ["docker", "podman", "delonix", "kubectl", "helm", "tofu", "terraform", "gh", "vault"];
+const ENGINES = ["docker", "podman"];
+
+const dot = (h: Health | "on" | "off"): string => {
+  const c = h === "ok" || h === "on" ? "var(--green)" : h === "bad" ? "var(--red)" : h === "partial" ? "var(--yellow, #d7ba7d)" : "";
+  return `<span class="pdot${c ? "" : " off"}"${c ? ` style="background:${c}"` : ""}></span>`;
+};
+const grp = (title: string, n?: number): string => `<div class="scm-grp">${esc(title)}${n === undefined ? "" : `<span class="cnt">${n}</span>`}</div>`;
+const empty = (text: string): string => `<div class="sec-empty">${esc(text)}</div>`;
+
+/** O bloco do RUN (redesenha-se sozinho, 3 vezes por segundo no máximo, enquanto corre). */
+export function runBlockHtml(t: T, x: Pick<LocalExtras, "run" | "runAvailable">): string {
+  const r = x.run;
+  if (!r) return `<div id="ip-run">${x.runAvailable ? `<div class="sec-empty">${esc(t("runIdle"))}</div><div class="ip-acts"><button class="btn" data-action="infra:run">${esc(t("runStart"))}</button></div>` : empty(t("runNone"))}</div>`;
+  const failed = r.status === "exited" && r.code !== null && r.code !== 0 && r.code !== 130;
+  const state = r.status === "exited" ? t("exited", { code: r.code ?? "?" }) : t(r.status as InfraProjectKey);
+  const counts = [r.errors ? `<a class="ip-e" data-action="infra:log" data-on="error">${esc(t("errors", { n: r.errors }))}</a>` : "", r.warnings ? `<a class="ip-w" data-action="infra:log" data-on="warn">${esc(t("warnings", { n: r.warnings }))}</a>` : ""].filter(Boolean).join(" · ");
+  return `<div id="ip-run"><div class="scm-row" data-action="infra:log" data-on="" title="${esc(t("runLog"))}">${dot(r.live ? "on" : failed ? "bad" : "off")}<span class="nm notr">${esc(r.label)}</span><span class="pth">${esc(state)}${r.ports.length ? ` · :${r.ports.join(" :")}` : ""}</span></div>`
+    + (counts ? `<div class="ip-sub">${counts}</div>` : "")
+    + `<div class="ip-acts">${r.live ? `<button class="btn ghost" data-action="infra:stop">${esc(t("runStop"))}</button>` : `<button class="btn" data-action="infra:run">${esc(t("runAgain"))}</button>`}<button class="btn ghost" data-action="infra:log" data-on="">${esc(t("runLog"))}</button></div></div>`;
+}
+
+function localHtml(t: T, s: ProjectPanelState, x: LocalExtras): string {
+  const o = s.overview!;
+  const tools = [...o.tools].sort((a, b) => TOOL_ORDER.indexOf(a.name) - TOOL_ORDER.indexOf(b.name));
+  const found = tools.filter((k) => k.path), missing = tools.filter((k) => !k.path).map((k) => k.name);
+  const chip = (name: string, path: string): string => {
+    if (!ENGINES.includes(name)) return `<span class="ip-chip notr" title="${esc(path)}">${esc(name)}</span>`;
+    const on = x.engine.on && x.engine.name === name;
+    return `<button class="ip-chip notr${on ? " on" : ""}" data-action="infra:engine" data-on="${esc(name)}" title="${esc(on ? t("engineOn", { name }) : t("engineConnect", { name }))} · ${esc(path)}">${dot(on ? "on" : "off")}${esc(name)}</button>`;
+  };
+  const toolsHtml = grp(t("tools")) + (found.length ? `<div class="ip-chips">${found.map((k) => chip(k.name, k.path!)).join("")}</div>` : empty(t("toolsNone")))
+    + (missing.length ? `<div class="ip-sub">${esc(t("notFound", { list: missing.join(", ") }))}</div>` : "");
+
+  const dc = o.devcontainer
+    ? `<div class="scm-row" data-action="infra:open" data-on="${esc(o.devcontainer)}">${dot(x.devc ? "on" : "off")}<span class="nm notr">${esc(o.devcontainer)}</span><span class="pth notr">${x.devc ? esc(`${t("attached")} · ${x.devc.image}`) : ""}</span></div>`
+      + `<div class="ip-acts">${x.devc ? `<button class="btn ghost" data-action="dc-detach">${esc(t("detach"))}</button>` : `<button class="btn ghost" data-action="dc-attach">${esc(t("attach"))}</button>`}</div>`
+    : empty(t("noDevcontainer"));
+
+  const compose = o.compose.length
+    ? o.compose.map((c) => `<div class="scm-row" data-action="infra:open" data-on="${esc(c.path)}" title="${esc(c.services.join(", "))}"><span class="nm notr">${esc(c.path)}</span><span class="pth notr">${esc(t("services", { n: c.services.length }))}${c.ports.length ? " · " + esc(t("ports", { list: c.ports.join(", ") })) : ""}</span></div>`).join("")
+    : empty(t("noCompose"));
+
+  const manifests = o.manifests.length
+    ? o.manifests.map((m) => `<div class="scm-row" data-action="infra:open" data-on="${esc(m.files[0] ?? "")}" title="${esc(m.files.join("\n"))}"><span class="nm notr">${esc(m.dir)}</span><span class="tag">${esc(m.kind)}</span>${m.deploy ? `<span class="tag acc" title="${esc(t("deployTitle", { dir: o.deployManifests }))}">${esc(t("deployTag"))}</span>` : ""}<span class="pth">${esc(t("resources", { n: m.resources.length }))}</span></div>`).join("")
+    : empty(t("noManifests"));
+
+  return `<div class="ip-sec"><div class="ip-h">${esc(t("local"))}</div>`
+    + grp(t("run")) + runBlockHtml(t, x) + toolsHtml
+    + grp(t("devcontainer")) + dc
+    + grp(t("compose"), o.compose.length) + compose
+    + grp(t("manifests"), o.manifests.length) + manifests + `</div>`;
+}
+
+function envHtml(t: T, s: ProjectPanelState, env: EnvName): string {
+  const tg = s.targets[env], rd = s.envs[env], label = t(env), h = healthOf(tg, rd), d = declared(s.overview, env);
+  const target = `${tg.ctx}/${tg.ns}`;
+  const ctxs = s.contexts?.list ?? [];
+  const opts = [...new Set([...ctxs, ...(tg.ctx ? [tg.ctx] : [])])];
+  const select = `<select class="inp notr ip-in" data-action="infra:ctx" data-on="${env}" title="${esc(t("context"))}"><option value=""${tg.ctx ? "" : " selected"}>${esc(t("none"))}</option>${opts.map((c) => `<option value="${esc(c)}"${c === tg.ctx ? " selected" : ""}>${esc(c)}${c === s.contexts?.current ? ` (${esc(t("current"))})` : ""}</option>`).join("")}</select>`;
+  const ns = `<input class="inp notr ip-in" value="${esc(tg.ns)}" placeholder="${esc(s.suggestedNs)}" title="${esc(t("namespace"))}" data-action="infra:ns" data-on="${env}">`;
+  const tags = d ? [d.vaultPath ? t("vault", { path: d.vaultPath }) : "", d.iac ? t(d.iacFound ? "iac" : "iacMissing", { dir: d.iac }) : ""].filter(Boolean) : [];
+  const head = `<div class="ip-env-h">${dot(h)}<b>${esc(label)}</b>${tags.map((x) => `<span class="tag notr">${esc(x)}</span>`).join("")}<span class="sp"></span>${tg.ctx && tg.ns ? `<button class="mini" data-action="infra:env-refresh" data-on="${env}" title="${esc(t("envRefresh", { env: label }))}">⟳</button><button class="mini" data-action="infra:ops" data-on="${env}" title="${esc(t("opsTitle", { target }))}">${esc(t("ops"))}</button>` : ""}<button class="mini pri" data-action="infra:deploy" data-on="${env}" title="${esc(t("deployTitleEnv", { env: label }))}">${esc(t("deploy"))}</button></div>`;
+  let body: string;
+  if (h === "unset") body = empty(t("unset", { env: label }));
+  else if (rd.loading || !rd.done) body = empty(t("reading", { target }));
+  else if (rd.error) body = `<div class="sec-empty ip-err notr">${esc(t("readFail", { target, error: rd.error }))}</div>`;
+  else {
+    const rows = workloadRows(s.overview, rd.st);
+    body = (rd.st?.deps.length ? "" : empty(t("empty", { target })))
+      + rows.map((w) => w.live
+        ? `<div class="scm-row" data-action="infra:observe" data-on="${env}|${esc(w.name)}" title="${esc(t("observe"))}">${dot(w.live.status === "crash" ? "bad" : w.live.ready >= w.live.rep ? "ok" : "partial")}<span class="nm notr">${esc(w.name)}</span><span class="pth notr">${w.live.ready}/${w.live.rep}${w.live.status === "crash" ? " · " + esc(String(w.live.err || "").split(/[\s:(]/)[0]) : ""}${w.declared ? "" : " · " + esc(t("notDeclared"))}</span></div>`
+        : `<div class="scm-row ip-dim" style="cursor:default">${dot("off")}<span class="nm notr">${esc(w.name)}</span><span class="pth">${esc(t("notDeployed"))}</span></div>`).join("");
+  }
+  return `<div class="ip-env">${head}<div class="ip-target">${select}${ns}</div>${body}</div>`;
+}
+
+function envsHtml(t: T, s: ProjectPanelState): string {
+  const o = s.overview!;
+  const kubectl = o.tools.some((k) => k.name === "kubectl" && k.path);
+  return `<div class="ip-sec"><div class="ip-h">${esc(t("envs"))}</div>`
+    + (kubectl ? "" : empty(t("noKubectl")))
+    + (s.contexts?.error ? `<div class="sec-empty ip-err notr">${esc(t("contextsFail", { error: s.contexts.error }))}</div>` : "")
+    + ENV_NAMES.map((e) => envHtml(t, s, e)).join("")
+    + `<div class="ip-acts"><button class="btn ghost" data-action="infra:envs">${esc(t("envsTab"))}</button></div>`
+    + `<div class="ip-sub">${esc(t("readOnly"))}</div></div>`;
+}
+
+/** O corpo do painel (por baixo do cabeçalho). */
+export function projectPanelHtml(t: T, s: ProjectPanelState, x: LocalExtras): string {
+  if (!s.root) return `<div class="sections">${empty(t("noFolder"))}</div>`;
+  if (!s.overview) return `<div class="sections">${s.loading ? empty(t("loading")) : `<div class="sec-empty ip-err notr">${esc(t("unreadable", { error: s.error || "?" }))}</div>`}</div>`;
+  const problems = s.overview.problems.length ? `<div class="ip-sub notr" title="${esc(s.overview.problems.join("\n"))}">${esc(t("problems", { list: s.overview.problems.slice(0, 3).join(", ") + (s.overview.problems.length > 3 ? "…" : "") }))}</div>` : "";
+  return `<div class="sections ip">${localHtml(t, s, x)}${envsHtml(t, s)}${problems}</div>`;
+}

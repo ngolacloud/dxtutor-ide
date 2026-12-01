@@ -39,9 +39,16 @@ import {
   design, files, root, tech, kind, isApp, nodeSlug, composeServices,
   gitRefs, gitCommits, lsGet, lsSet,
   goPane, openPath, openTab, dlg, echo, echoCmd, newInput, setPanelTab, getVar,
-  drawStack, note, rel, toast, log, rerender, writeFile, setEnvxRef,
+  drawStack, note, rel, toast, log, rerender, writeFile, setEnvxRef, projectRoot, openRel,
 } from "./infra/infrastructure/legacy-bridge";
 import { translator } from "../app/i18n";
+import { registerActions } from "../app/actions";
+import { isDesktop } from "../platform/tauri/core";
+import { makeProjectPanel } from "./infra/application/project-panel";
+import { ENV_NAMES, isEnvName, remember, type EnvName, type TargetMemory } from "./infra/domain/project-panel";
+import { projectPanelHtml, runBlockHtml } from "./infra/ui/project-view";
+import { INFRA_PROJECT_MESSAGES } from "./infra/ui/project-messages";
+import { tauriInfraOverview } from "./infra/infrastructure/tauri";
 import { INFRA_ENGINE_MESSAGES, type InfraEngineKey } from "./infra/application/messages";
 import { INFRA_DESKTOP_ENGINE_MESSAGES, type InfraDesktopKey } from "./infra/application/desktop-messages";
 
@@ -110,6 +117,8 @@ function infraDraw() { if (PANE === 'infra') RP.infra(); drawRemote(); }
 /** Renderiza o pane «Infra»: base (runtime/dev-container/containers/K8s/remote) e, por
  *  cima, a camada v6 (environments, workloads do ambiente seleccionado). */
 function renderInfraPane(): void {
+  /* na app desktop, o painel do projecto aberto (I2); o de baixo fica só para o browser (os goldens) */
+  if (isDesktop()) { renderProjectPane(); return; }
   hydrateEnvs(); hydrateEnvx();
   const DEVC = devc(), K8S = k8s(), STACK = stackState();
   // ── base v5 ──
@@ -142,12 +151,83 @@ function renderInfraPane(): void {
   }
 }
 
+/* ═══════════ o painel do projecto aberto (I2, só na app desktop) ═══════════
+   Local (o RUN, as ferramentas, o dev container, os Compose, os manifestos) e Ambientes (staging e production desta
+   pasta: contexto, namespace e o que o cluster diz dos workloads do projecto). Lê, nunca muda um cluster; o deploy é o
+   guiado. Os alvos guardam-se por pasta (`infra-targets`) e passam ao ENVX, que o deploy e a observabilidade lêem. */
+const txp = translator(INFRA_PROJECT_MESSAGES);
+const TARGETS_KEY = "infra-targets";
+const project = makeProjectPanel({
+  overview: tauriInfraOverview(),
+  contexts: () => { const d = desktopPorts.infra; return d?.contexts ? () => d.contexts!() : null; },
+  cluster: () => desktopPorts.infra?.cluster ?? null,
+  memory: { get: () => lsGet<TargetMemory>(TARGETS_KEY, {}) ?? {}, set: (v) => lsSet(TARGETS_KEY, v) },
+  publish: (t, st) => {
+    hydrateEnvx();
+    for (const e of ENV_NAMES) { ENVX.ctx[e] = t[e].ctx; ENVX.ns[e] = t[e].ns; ENVX.st[e] = st[e] ?? null; }
+    saveEnvx();
+  },
+});
+export { project as infraProject };
+const runInfo = () => {
+  const r = services.runner;
+  return { run: r?.summary() ?? null, runAvailable: !!r?.available() };
+};
+function renderProjectPane(): void {
+  const el = $("#pane-infra");
+  if (!el) return;
+  hydrateEnvs();
+  void project.ensure();
+  const d = devc();
+  el.innerHTML = hd("Infra", `<button title="${esc(txp("refresh"))}" data-action="infra:refresh">⟳</button>`)
+    + projectPanelHtml(txp, project.state(), { ...runInfo(), devc: d ? { name: d.name, image: d.image } : null, engine: { name: ENVS.rt, on: ENVS.rtOn } });
+}
+/** o bloco do RUN muda sozinho (o RUN avisa no máximo 3 vezes por segundo): só ele se redesenha */
+function infraRunChanged(): void {
+  const el = document.getElementById("ip-run");
+  if (el && PANE === "infra") el.outerHTML = runBlockHtml(txp, runInfo());
+}
+project.subscribe(() => { infraDraw(); services.tabs?.rerender("envs"); });
+const envOf = (v: string): EnvName | null => (isEnvName(v) ? v : null);
+registerActions({
+  "infra:refresh": { click: () => { void project.refresh(); } },
+  "infra:run": { click: () => { void services.runner?.run(); } },
+  "infra:stop": { click: () => { void services.runner?.stop(); } },
+  "infra:log": { click: (c) => services.runner?.showLog({ level: c.on === "error" || c.on === "warn" ? c.on : null }) },
+  "infra:open": { click: (c) => openRel(c.on) },
+  "infra:engine": { click: (c) => { if (ENVS.rtOn && ENVS.rt === c.on) return; ENVS.rt = c.on; ENVS.rtOn = false; saveEnv(); void rtConnectPublished(); } },
+  "infra:ctx": { change: (c) => { const e = envOf(c.on); if (e) void project.setTarget(e, "ctx", c.value); } },
+  "infra:ns": { change: (c) => { const e = envOf(c.on); if (e) void project.setTarget(e, "ns", c.value); } },
+  "infra:env-refresh": { click: (c) => { const e = envOf(c.on); if (e) void project.refreshEnv(e); } },
+  "infra:observe": { click: (c) => { const i = c.on.indexOf("|"); openObserve(c.on.slice(0, i), c.on.slice(i + 1)); } },
+  "infra:deploy": { click: (c) => services.deploy?.open(c.on) },
+  "infra:envs": { click: () => openEnvs() },
+  /* o Ops (Kubernetes) lê o cluster para onde o pane aponta (ENVS): «Ops ›» aponta-o para este ambiente */
+  "infra:ops": { click: (c) => {
+    const e = envOf(c.on), tg = e ? project.state().targets[e] : null;
+    if (!tg || !tg.ctx || !tg.ns) return;
+    ENVS.ctx = tg.ctx; ENVS.ns = tg.ns; ENVS.k8sOn = true; setK8s(null); saveEnv();
+    services.ops?.open();
+  } },
+});
+/* a pasta aberta mudou: os alvos dela (a primeira vez, os que a app tinha para todas passam a ser desta) e lê tudo */
+document.addEventListener("dx:workspace", () => {
+  if (!isDesktop()) return;
+  const r = projectRoot();
+  if (r && lsGet<TargetMemory | null>(TARGETS_KEY, null) === null) {
+    hydrateEnvx();
+    const one = (e: EnvName) => ({ ctx: ENVX.ctx[e] || "", ns: ENVX.ns[e] || "" });
+    lsSet(TARGETS_KEY, remember({}, r, { staging: one("staging"), production: one("production") }));
+  }
+  project.open(r);
+});
+
 /** Corpo de VIEW.envs — exportado; v6.ts importa e delega (porta tipada, ADR passo 6). */
 export function renderEnvsView(_t: unknown, host: HTMLElement) { initSecrets(); const L = localSecrets(), mask = (v: string) => v === '' ? '<span class="sec-empty-v">empty</span>' : SHOWSEC ? esc(v) : '••••••' + esc(String(v).slice(-4));
   /* o cluster de staging/production escolhe-se entre os contextos reais do kubeconfig (ADR-0006, R5c1) */
   const where = (e: string) => e === 'local'
     ? `<div class="st-kv"><span>cluster</span><code class="notr">${esc(ENVS.ctx)} / ${esc(ENVS.ns)}</code></div>`
-    : `<div class="st-kv"><span>cluster</span><select class="inp notr" style="margin:0" data-action="env-ctx" data-on="${esc(e)}"><option value=""${ENVX.ctx[e] ? '' : ' selected'}>—</option>${[...new Set([...KCTX, ...(ENVX.ctx[e] ? [ENVX.ctx[e]] : [])])].map(c => `<option${c === ENVX.ctx[e] ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></div><div class="st-kv"><span>namespace</span><input class="inp notr" style="margin:0" value="${esc(ENVX.ns[e] || '')}" data-action="env-ns" data-on="${esc(e)}"></div>`;
+    : `<div class="st-kv"><span>cluster</span><select class="inp notr" style="margin:0" data-action="env-ctx" data-on="${esc(e)}"><option value=""${ENVX.ctx[e] ? '' : ' selected'}>—</option>${[...new Set([...KCTX, ...(project.state().contexts?.list ?? []), ...(ENVX.ctx[e] ? [ENVX.ctx[e]] : [])])].map(c => `<option${c === ENVX.ctx[e] ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></div><div class="st-kv"><span>namespace</span><input class="inp notr" style="margin:0" value="${esc(ENVX.ns[e] || '')}" data-action="env-ns" data-on="${esc(e)}"></div>`;
   const card = (e: string) => { const s = envState(e), h = envHealth(e); return `<div class="pcard env-c"><div class="ph"><span class="pdot${h === 'off' ? ' off' : ''}" style="background:${h === 'bad' ? 'var(--red)' : 'var(--green)'}"></span>${ENVL[e]}${ENVX.cur === e ? '<span class="tag acc">selected</span>' : ''}</div>
     ${where(e)}<div class="st-kv"><span>version</span><code class="notr">${s ? esc(s.ver || 'unknown') + (s.at ? ' · ' + rel(s.at) : '') : 'not deployed'}</code></div>
     ${s ? `<div class="st-kv"><span>workloads</span><code>${s.deps.filter(d => d.status === 'ok' && d.ready >= d.rep).length}/${s.deps.length} ready</code></div>${s.deps.filter(d => d.status === 'crash').map(d => `<div class="env-bad notr">✖ ${esc(d.n)} · ${esc(d.err)}</div>`).join('')}` : ''}
@@ -240,8 +320,9 @@ const ACTIONS: ActionTable = {
   "ssh-del": { on: "click", run: e => { ENVS.ssh.splice(+e.on, 1); saveEnv(); infraDraw(); } },
   "ssh-add": { on: "change", run: e => { if (e.value.trim()) { ENVS.ssh.push(e.value.trim()); saveEnv(); infraDraw(); } } },
   "env-chip": { on: "click", run: e => { ENVX.cur = e.on; saveEnvx(); infraDraw(); void refreshEnvs(); } },
-  "env-ctx": { on: "change", run: e => setEnvTarget(e.on, "ctx", e.value) },
-  "env-ns": { on: "change", run: e => setEnvTarget(e.on, "ns", e.value) },
+  /* na app desktop, o contexto e o namespace são desta pasta (o painel do projecto, I2) */
+  "env-ctx": { on: "change", run: e => { const v = envOf(e.on); if (isDesktop() && project.state().root && v) void project.setTarget(v, "ctx", e.value); else setEnvTarget(e.on, "ctx", e.value); } },
+  "env-ns": { on: "change", run: e => { const v = envOf(e.on); if (isDesktop() && project.state().root && v) void project.setTarget(v, "ns", e.value); else setEnvTarget(e.on, "ns", e.value); } },
   "open-envs": { on: "click", run: () => openEnvs() },
   "observe": { on: "click", run: e => { const [env, n] = e.on.split("|"); openObserve(env, n); } },
   "promote": { on: "click", run: e => promote(e.on) },
@@ -290,10 +371,10 @@ export {
   dcDetachPublished as dcDetach, k8sScalePublished as k8sScale, k8sDownPublished as k8sDown,
   needRt, projectContext, devcontainerJson, drawRemote, infraDraw, appEnv, k8sInfra, k8sDocs, runTaskQuiet, ctlLogs, saveEnv, cli, hydrateEnvs,
   ENVX, saveEnvx, designApps, localSecrets, urlHosts, envDeps, envState, envHealth, secretCheck, commitsBetween, promote, redeployEnv,
-  refreshEnvs, setEnvTarget, openEnvs, OBS, spark, openObserve, renderInfraPane, RTN, KCTX,
+  refreshEnvs, setEnvTarget, openEnvs, OBS, spark, openObserve, renderInfraPane, RTN, KCTX, infraRunChanged,
 };
 export { k8s, setK8s, devc, setDevc, pDc } from "./infra/infrastructure/legacy-bridge";
-services.infra = { needRt, infraDraw, projectContext };
+services.infra = { needRt, infraDraw, projectContext, infraRunChanged };
 
 /* ── comandos do terminal (ADR-0004, U4g2 — viviam no v5) ──
    Registados no XC de features/terminal.ts, que por isso avalia antes deste módulo:

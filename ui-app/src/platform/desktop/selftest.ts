@@ -1656,6 +1656,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // novo, «Restart» troca o processo, e com `idleMinutes: 1` no lsp.json do utilizador o reaper pára-o sozinho.
     await step("lspResources", () => lspResourcesProbe());
     await step("run", () => runProbe());
+    await step("infraProject", () => infraProjectProbe());
   }
   /* P3 (NOTAS-desempenho): o IDE não trava a máquina — limites medidos no fim do auto-teste (binário debug, Xvfb) */
   await step("perf", () => perfProbe());
@@ -1809,6 +1810,78 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       await R.open!(original);
       await wait(() => R.root === original, 20000);
       await sh("rm", ["-rf", tmp], { cwd: R.info.home });
+    }
+  }
+
+  /* Infra I2: o painel do projecto aberto numa pasta temporária com Compose, manifestos, dev container e deploy.json; o
+     kubeconfig é um temporário com um contexto falso (127.0.0.1:9) — nunca os clusters do utilizador. Escolher o contexto
+     de staging guarda-o para ESTA pasta (com o namespace dos manifestos) e passa-o ao ENVX; o cluster que não responde
+     diz-se; voltar à pasta de antes devolve os alvos dela. Nada de −/+, «Delete», socket, Studio nem hosts SSH. */
+  async function infraProjectProbe(): Promise<unknown> {
+    const original = R.root as string;
+    const W = window as unknown as { goPane: (p: string) => void; ENVS: { kube: string; ctx: string; ns: string; k8sOn: boolean }; LS: { get: <T>(k: string, d: T) => T; set: (k: string, v: unknown) => void } };
+    const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) { RP.infra?.(); await sleep(150); } return f(); };
+    const pane = () => document.getElementById("pane-infra");
+    const text = () => pane()?.textContent?.replace(/\s+/g, " ") ?? "";
+    const tmp = (await sh("mktemp", ["-d"], { cwd: R.info.home })).stdout.trim();
+    const kc = (await sh("mktemp", [], { cwd: R.info.home })).stdout.trim();
+    const prevKube = W.ENVS.kube, prevRKube = R.kube, prevPoint = { ctx: W.ENVS.ctx, ns: W.ENVS.ns, on: W.ENVS.k8sOn }, prevStaging = { ctx: ENVX.ctx.staging ?? "", ns: ENVX.ns.staging ?? "" };
+    const out: Record<string, unknown> = {};
+    try {
+      const files = [
+        "mkdir -p deploy/k8s .devcontainer .dxtutor",
+        "printf 'services:\\n  api:\\n    image: nginx\\n    ports:\\n      - \"8080:80\"\\n  db:\\n    image: postgres\\n' > compose.yaml",
+        "printf 'apiVersion: apps/v1\\nkind: Deployment\\nmetadata:\\n  name: api\\n  namespace: shop\\n' > deploy/k8s/app.yaml",
+        "printf '{\"image\": \"mcr.microsoft.com/devcontainers/base:ubuntu\"}\\n' > .devcontainer/devcontainer.json",
+        "printf '{\"environments\": {\"production\": {\"vaultPath\": \"apps/shop/production\"}}}\\n' > .dxtutor/deploy.json",
+      ].join(" && ");
+      await sh("sh", ["-c", files], { cwd: tmp });
+      const cfg = "apiVersion: v1\nkind: Config\nclusters:\n- name: dx-selftest\n  cluster:\n    server: https://127.0.0.1:9\n    insecure-skip-tls-verify: true\ncontexts:\n- name: dx-selftest\n  context:\n    cluster: dx-selftest\n    user: dx-selftest\ncurrent-context: dx-selftest\nusers:\n- name: dx-selftest\n  user:\n    token: x\n";
+      await sh("sh", ["-c", 'cat > "$1"', "sh", kc], { stdin: cfg });
+      W.ENVS.kube = kc;
+      await R.open!(tmp);
+      if (!(await wait(() => R.root === tmp, 20000))) throw new Error("the temporary folder did not open");
+      W.goPane("infra");
+      out.read = await wait(() => text().includes("compose.yaml"), 20000);
+      out.text = text().slice(0, 600);
+      const p = pane()!;
+      out.removed = ["k8s-scale", "k8s-down", "rt-sock", "kube-conf", "dx-deploy", "ssh-add"].filter((a) => p.querySelector(`[data-action="${a}"]`));
+      out.deployButtons = p.querySelectorAll('[data-action="infra:deploy"]').length;
+      out.nsPlaceholder = (p.querySelector('[data-action="infra:ns"][data-on="staging"]') as HTMLInputElement | null)?.placeholder ?? null;
+      const kubectl = text().includes("kubectl is not on the PATH") || text().includes("O kubectl não está no PATH") ? false : true;
+      out.kubectl = kubectl;
+      if (kubectl) {
+        out.contexts = await wait(() => !!p.isConnected && !!pane()!.querySelector('[data-action="infra:ctx"][data-on="staging"] option[value="dx-selftest"]'), 15000);
+        const sel = pane()!.querySelector('[data-action="infra:ctx"][data-on="staging"]') as HTMLSelectElement | null;
+        if (sel) { sel.value = "dx-selftest"; sel.dispatchEvent(new Event("change", { bubbles: true })); }
+        out.envx = await wait(() => ENVX.ctx.staging === "dx-selftest" && ENVX.ns.staging === "shop", 5000);
+        out.remembered = JSON.stringify(W.LS.get<Record<string, unknown>>("infra-targets", {})[tmp] ?? null);
+        out.readFail = await wait(() => /did not answer|não respondeu/.test(text()), 30000);
+        /* «Ops ›» aponta o Ops (Kubernetes) para este ambiente e abre-o */
+        (pane()!.querySelector('[data-action="infra:ops"][data-on="staging"]') as HTMLElement | null)?.click();
+        out.ops = W.ENVS.ctx === "dx-selftest" && W.ENVS.ns === "shop" && W.ENVS.k8sOn && await wait(() => (window as unknown as { cur?: string }).cur === "ops", 5000);
+      }
+      await R.open!(original);
+      await wait(() => R.root === original, 20000);
+      out.restored = ENVX.ctx.staging === prevStaging.ctx && ENVX.ns.staging === prevStaging.ns;
+      const bad: string[] = [];
+      if (!out.read) bad.push("the panel did not read the project");
+      if ((out.removed as string[]).length) bad.push("old controls: " + (out.removed as string[]).join(","));
+      if (out.deployButtons !== 2) bad.push("deploy buttons");
+      if (out.nsPlaceholder !== "shop") bad.push("namespace suggestion");
+      if (!/8080/.test(String(out.text)) || !/Vault apps\/shop\/production/.test(String(out.text))) bad.push("compose ports or vault path");
+      if (kubectl && (!out.contexts || !out.envx || !String(out.remembered).includes("dx-selftest") || !out.readFail)) bad.push("environments");
+      if (kubectl && !out.ops) bad.push("Ops ›");
+      if (!out.restored) bad.push("the previous folder's targets did not come back");
+      if (bad.length) throw new Error(bad.join("; ") + " — " + JSON.stringify(out));
+      return out;
+    } finally {
+      W.ENVS.kube = prevKube; R.kube = prevRKube; W.ENVS.ctx = prevPoint.ctx; W.ENVS.ns = prevPoint.ns; W.ENVS.k8sOn = prevPoint.on;
+      const mem = W.LS.get<Record<string, unknown>>("infra-targets", {});
+      if (mem && tmp in mem) { delete mem[tmp]; W.LS.set("infra-targets", mem); }
+      if (R.root !== original) { await R.open!(original); await wait(() => R.root === original, 20000); }
+      await sh("rm", ["-rf", tmp, kc], { cwd: R.info.home });
     }
   }
 
