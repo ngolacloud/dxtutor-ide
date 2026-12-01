@@ -6,7 +6,7 @@ export const LAYOUT_NOTES: FeatureNotes = {
   id: "layout",
   title: "Personalizar o layout: o que a moldura mostra e onde fica cada parte",
   summary:
-    "A barra de título tem a pesquisa, os interruptores das três zonas (barra lateral, painel inferior, Co-Dev) e o «Personalizar o layout…», que abre um diálogo com tudo o resto: esconder a barra de menus, a barra de actividade ou a barra de estado, pôr a barra lateral à direita, abrir a caixa de comandos ao centro, centrar o editor, e os modos Zen e ecrã inteiro. O que escolhes fica guardado nesta máquina.",
+    "A barra de título tem a pesquisa, os interruptores das três zonas (barra lateral, painel inferior, Co-Dev) e o «Personalizar o layout…», que abre um diálogo com tudo o resto: esconder a barra de menus, a barra de actividade ou a barra de estado, pôr a barra lateral à direita, alinhar o painel inferior, abrir a caixa de comandos ao centro, centrar o editor, e os modos Zen e ecrã inteiro. O que escolhes fica guardado nesta máquina.",
   code: ["ui-app/src/features/layout/", "ui-app/src/features/shell.css", "ui-app/src/app/styles.ts"],
   updated: "2026-12-01",
   actions: [
@@ -22,7 +22,7 @@ export const LAYOUT_NOTES: FeatureNotes = {
       howTo: [
         "Carrega no ícone da moldura, na barra de título (ou «Ver: Personalizar o layout…» na paleta).",
         "Liga e desliga o que queres ver: barra de menus, barra de actividade, barra lateral primária, barra lateral secundária (o Co-Dev), painel inferior e barra de estado.",
-        "Escolhe o lado da barra lateral (esquerda ou direita) e onde abre a caixa de comandos (topo ou centro).",
+        "Escolhe o lado da barra lateral (esquerda ou direita), o alinhamento do painel inferior e onde abre a caixa de comandos (topo ou centro).",
         "Em «Modos», liga o ecrã inteiro, o modo Zen ou o layout centrado.",
         "«Repor o layout por omissão» devolve tudo ao início (fica desligado quando já está tudo como nasceu).",
       ],
@@ -37,7 +37,6 @@ export const LAYOUT_NOTES: FeatureNotes = {
         "Ctrl+K Z entra e sai do Zen; F11 é o ecrã inteiro (a depurar, F11 continua a ser o «step into» da sessão).",
       ],
       limits: [
-        "O alinhamento do painel inferior (esquerda/direita/centro/justificado) ainda não existe: o painel vive dentro da zona do editor e mudá-lo pede mexer na árvore da página — fica para a fase seguinte.",
         "Não há barra de actividade secundária no dxtutor: a barra lateral secundária é o painel do Co-Dev.",
         "O ecrã inteiro aparece desligado, com o motivo, quando a plataforma não o oferece.",
       ],
@@ -46,6 +45,30 @@ export const LAYOUT_NOTES: FeatureNotes = {
         "cmd:View: Customize Layout…", "cmd:View: Toggle Menu Bar", "cmd:View: Toggle Activity Bar",
         "cmd:View: Toggle Status Bar", "cmd:View: Move Primary Side Bar to the Other Side",
         "cmd:View: Toggle Centered Layout", "cmd:View: Toggle Zen Mode", "cmd:View: Toggle Full Screen",
+      ],
+    },
+    {
+      title: "Alinhar o painel inferior",
+      where: [
+        "«Personalizar o layout…» › Posição › Alinhamento do painel",
+        "paleta › Ver: Alinhar o painel ao centro / Justificar o painel / Alinhar o painel à esquerda / à direita",
+      ],
+      what:
+        "Decide até onde o painel inferior (terminal, problemas, saída) se estende, como no VS Code: só por baixo do editor (centro, o normal), de ponta a ponta (justificado), ou até à borda esquerda ou direita, por baixo da barra lateral que lá estiver.",
+      howTo: [
+        "Abre «Personalizar o layout…» e escolhe o alinhamento em «Posição».",
+        "Ou, na paleta, procura «painel» e escolhe um dos quatro.",
+      ],
+      flow: [
+        "O alinhamento é estado da feature (`panel` no `dx-layout`) e vira a classe `lay-panel-justify`/`-left`/`-right` (o centro não tem classe).",
+        "Nenhum nó muda de sítio: com uma dessas classes, a zona do editor deixa de ter caixa própria (`display:contents`) e os seus filhos — separadores, migalhas, editor e painel — entram na grelha da moldura; o painel atravessa as colunas do alinhamento e a barra lateral que ele cobre acaba por cima dele.",
+        "Com a barra lateral à direita as colunas trocam, e «esquerda» passa a cobrir o Co-Dev.",
+      ],
+      tips: ["O justificado dá o terminal mais largo possível, útil para saídas longas."],
+      limits: ["O painel continua a ter a altura de sempre; não há painel vertical (à esquerda ou à direita do editor)."],
+      covers: [
+        "cmd:View: Set Panel Alignment to Center", "cmd:View: Set Panel Alignment to Justify",
+        "cmd:View: Set Panel Alignment to Left", "cmd:View: Set Panel Alignment to Right",
       ],
     },
     {
