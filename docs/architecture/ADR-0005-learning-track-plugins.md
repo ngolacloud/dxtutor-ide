@@ -85,6 +85,10 @@ Rust e Go embutidos mantêm o comportamento actual do protótipo (avaliação si
 browser). Os cursos servidos pelo backend usam `submit_step`. Sem simulação: se a linguagem
 ainda não tiver avaliador, a UI mostra o erro do backend.
 
+> **Substituído pelo ADR-0008 (F4a, 2026-12-01):** a IDE já não traz cursos. O JSON da UI, o
+> `sync-ui-courses.py` e a avaliação simulada no browser saíram; todos os cursos são plugins instalados e
+> avaliam-se no contentor do curso. Um cartão oficial por instalar diz «Install».
+
 ## Fases
 
 1. **Formato + loader + CLI + docs.** Feito: tutor-core, tutor-plugins, `dxt plugin`, 3

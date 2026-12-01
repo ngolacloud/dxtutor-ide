@@ -1,4 +1,4 @@
-/* Casos de uso do catálogo de cursos: carregar os cursos (embutidos + backend), instalar e
+/* Casos de uso do catálogo de cursos: carregar os cursos (do backend), instalar e
    remover plugins, avaliar um desafio. Deps injectadas por argumento; sem DOM, sem window. */
 
 import type { Course, PluginRow } from "../domain/types";
@@ -14,22 +14,18 @@ export interface CatalogState {
 }
 
 /**
- * Junta os cursos embutidos aos do backend. Para uma linguagem com os dois, o embutido ganha
- * (o comportamento de sempre de Rust/Go: o protótipo traz os testes e simula a avaliação),
- * EXCEPTO quando um plugin instalado traz essa linguagem: aí o plugin é conteúdo mais recente
- * (ex. `ngolacloud/dxtutor-course-rust` substitui o curso Rust embutido) e o backend serve-o.
- * Os cursos de framework/ferramenta indexam-se pelo `subject` (nunca há embutido); um subject
- * que coincida com uma linguagem é recusado (seria o mesmo cartão) e fica nos problemas.
+ * Os cursos do backend (os plugins instalados; nenhum vem com a app, ADR-0008), indexados pela chave do percurso: a
+ * linguagem, ou o `subject` de um framework/ferramenta. Um subject que coincida com uma linguagem é recusado (seria o
+ * mesmo cartão) e fica nos problemas. Sem backend (browser), nenhum curso.
  */
-export async function loadCatalog(gw: CourseGateway, embedded: Readonly<Record<string, Course>>): Promise<CatalogState> {
-  const courses: Record<string, Course> = { ...embedded };
+export async function loadCatalog(gw: CourseGateway): Promise<CatalogState> {
+  const courses: Record<string, Course> = {};
   if (!gw.available()) return { plugins: [], courses, problems: [] };
   const problems: string[] = [];
   const [plugins, list] = await Promise.all([
     gw.listPlugins().catch((e: unknown) => { problems.push(`plugins: ${msg(e)}`); return [] as PluginRow[]; }),
     gw.listCourses().catch((e: unknown) => { problems.push(`courses: ${msg(e)}`); return [] as CourseSummary[]; }),
   ]);
-  const fromPlugin = new Set(plugins.flatMap(p => (p.language && !p.subject && !p.error ? [p.language.id] : [])));
   /* Uma entrada por percurso (o backend pode ter mais de um curso por chave: vale o 1.º, o
      mesmo que o `get_course` devolve). As linguagens primeiro, para um subject que choque
      com uma linguagem perder. */
@@ -43,7 +39,6 @@ export async function loadCatalog(gw: CourseGateway, embedded: Readonly<Record<s
   }
   for (const [key, c] of tracks) {
     const isLang = c.category === "language";
-    if (isLang && courses[key] && !fromPlugin.has(key)) continue;
     if (!isLang && courses[key]) { problems.push(`${c.id}: \`${key}\` is already a language track`); continue; }
     try {
       courses[key] = isLang ? await gw.getCourse(c.language) : await gw.getCourse(c.language, c.subject);

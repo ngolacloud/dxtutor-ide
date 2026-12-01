@@ -27,7 +27,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 357 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 356 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -839,13 +839,16 @@ cpp, sql.
   que entra na imagem do curso por uma fase com nome (`FROM …@sha256:… AS grader`) e corre com `run --rm -i --network none`, o curso
   só de leitura em `/dxtutor/course`. `tutor_plugins::load_dir` lê um curso de uma pasta com erros explícitos. Na IDE (F2, crate `tutor-course-env`), um
   curso instalado com `.devcontainer/` prepara-se construindo a imagem (o «Prepare course» de sempre, tipo `container`) e o
-  `submit_step` avalia-o no contentor; os outros seguem o caminho antigo. A imagem do avaliador (`grader/`) publica-se
+  `submit_step` avalia-o no contentor. **Desde a F4a a IDE só avalia no contentor:** `study::all_courses` são só os
+  plugins instalados, `submit_step`/`learn_run` correm só no contentor (um curso sem `.devcontainer/` dá
+  `COURSE_NEEDS_UPDATE` e a UI oferece «Update the course»), o «Prepare course» é só o build da imagem, o cluster de
+  prática só o Delonix, e um cartão oficial por instalar diz «Install» (`lt-get`, instala o plugin oficial pelo id). A imagem do avaliador (`grader/`) publica-se
   numa tag `grader-v<versão>` (`.github/workflows/grader-image.yml`, que a prova em cada PR numa imagem de curso). O primeiro curso assim é o `courses/python` 2.0.0. O conteúdo prova-se com
   `dxt plugin prepare` + `dxt plugin test` (F3a: `dxtutor-grade --check` no contentor do curso; `--host` é o caminho
   antigo) e no CI (`course-images.yml`, Docker e Podman). As dependências de um curso compilam-se na imagem
   (`DXTUTOR_CARGO_SEED`/`DXTUTOR_GO_SEED`, `tutor_eval::seed`: ligações só de leitura para a pasta da avaliação). O que
-  está abaixo sobre avaliadores, caches preparadas, sandbox e kind é o caminho ANTIGO, a remover por fases (F2–F4 no
-  ADR): trabalho novo de cursos vai para o devcontainer, nunca para runners novos nem `include_str!`. Testes:
+  está abaixo sobre avaliadores, caches preparadas, sandbox e kind é o caminho ANTIGO: a IDE já não o usa (F4a) e a F4c
+  apaga o que sobra fora do avaliador (os runners por linguagem ficam: são o motor do `dxtutor-grade`). Trabalho novo de cursos vai para o devcontainer, nunca para runners novos nem `include_str!`. Testes:
   `cargo test -p tutor-grade` (o binário com o curso de Python do repositório), `-p tutor-core grade` e
   `cargo test -p tutor-course-env` (um runtime falso: plano, build aprovado, opções do `run`, relatórios);
   os passos ao vivo do Kubernetes correm no cluster de prática que a IDE mantém com o delonix da máquina
@@ -853,26 +856,25 @@ cpp, sql.
   à IDE (`EngineCall.namespace`) e ela decide-o pelo `livecheck::cluster_call` e volta a verificar o manifesto;
   com um runtime a sério, `DXTUTOR_REAL_COURSE_ENV=<curso com .devcontainer/> cargo test -p tutor-course-env -- --ignored` (usa o
   armazenamento de imagens do utilizador: só a pedido; ≈7 min na primeira vez).
-- **Fonte única dos cursos Rust/Go: `courses/<id>/`** (plugin oficial completo, publicado em
-  `ngolacloud/dxtutor-course-<id>` com `scripts/publish-course.sh`). O `tutor-core` embute o TOML. O JSON
-  da UI (`ui-app/src/content/courses/*.json`) é **gerado**: editar só o TOML e correr
-  `python3 scripts/sync-ui-courses.py`. O teste `crates/tutor-core/tests/ui_json.rs` falha se
-  divergirem.
+- **Fonte única dos cursos: `courses/<id>/`** (plugin oficial completo, publicado em
+  `ngolacloud/dxtutor-course-<id>` com `scripts/publish-course.sh`). A UI não traz nenhum curso (o JSON e o
+  `sync-ui-courses.py` saíram na F4a); os testes da UI usam `ui-app/tests/fixtures/learn/rust-course.json`, o DTO do
+  backend de duas unidades do Rust (`get_course`), que o teste `the_ui_learn_fixture_is_the_backends_course_dto` compara
+  (`DXTUTOR_WRITE_UI_FIXTURE=1` reescreve-o), servido por um backend falso (`tests/learn-backend.ts`).
 - A avaliação procura o passo por **(linguagem, id)** (`submit_step` com `language`), porque Rust e
-  Go repetem ids de passo. Um plugin com o mesmo id de curso de um embutido substitui-o.
+  Go repetem ids de passo.
 - As 8 linguagens novas (**Python**, **C++**, **TypeScript**, **SQL**, **Java**, **Kotlin**, **C#** e **Swift**, em `courses/<id>/`) estão embutidas só no backend: o browser não traz o JSON. São avaliados
   pelos descritores embutidos em `crates/tutor-eval/src/plugin.rs` (Python com `unittest`; C++ com um mini-framework `TEST`/`CHECK`; TypeScript no Node com `dxt.test`; SQL no SQLite do Python com `query`/`script`; Java no source launcher do JDK 21 com `test(...)`; Kotlin com `kotlinc` e coroutines; C# com o Roslyn do SDK do .NET 8; Swift com `swiftc` em modo Swift 6). As linguagens novas
   seguem a mesma receita: um descritor ou runner, um curso, e `dxt plugin test courses/<id>`
   com 0 falhas antes de commitar.
 - `crates/tutor-plugins` — manifesto, validação, origem, instalação e registo. É partilhado
   pelos comandos Tauri `plugin_*` (`commands/plugins.rs`) e pelo `dxt plugin …` (tutor-cli).
-- `src-tauri/src/study.rs::all_courses()` — fonte única de cursos (embutidos + plugins, em
-  cache pelo mtime do registo). Nunca chamar `tutor_core::builtin_courses()` directamente no
-  backend.
+- `src-tauri/src/study.rs::all_courses()` — fonte única de cursos (os plugins instalados, em
+  cache pelo mtime do registo). Nunca chamar `tutor_core::builtin_courses()` no backend (sai na F4c).
 - `features/learn/` (governada por A7/A8, tipada): `domain/` (catalog, course-adapter), `application/`
   (CourseGateway + catalog-service), `ui/actions.ts`, `infrastructure/legacy-bridge.ts`. O
-  resíduo `features/learn.ts` é dono do DOM e do motor. Rust/Go embutidos continuam com
-  avaliação simulada no browser; os cursos do backend usam `submit_step` real.
+  resíduo `features/learn.ts` é dono do DOM e do motor. No browser não há cursos (os cartões dizem «In the desktop
+  app»); no desktop todos usam o `submit_step` real.
 - **Frameworks e ferramentas** (emenda de 2026-11-26 ao ADR-0005): categoria À PARTE das
   linguagens (o tecto de 10 é só delas). `Course.category` (`language` omisso, `framework`, `tool`)
   + `Course.subject` (`django`); o `language` continua a ser o que AVALIA (`python`) e a chave da

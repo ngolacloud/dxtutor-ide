@@ -1,5 +1,5 @@
-// Learning Track: the practice cluster of the Kubernetes course (Learn P3b) — kind on rootless
-// Podman, only for the live units. The use case with fakes, then the real chain with a fake Tauri
+// Learning Track: the practice cluster of the Kubernetes course — a Delonix cluster on this machine, only for the live
+// units (the course is graded in its container; ADR-0008). The use case with fakes, then the real chain with a fake Tauri
 // IPC: an offline step shows neither the preparation nor the cluster; a live step shows what the
 // machine lacks, or the cluster's state with «Start practice cluster» / «Delete cluster», each run
 // with the EXACT command the backend built, approved in the shared dialog (a refusal is audited).
@@ -10,14 +10,15 @@ import type { CourseGateway } from "../src/features/learn/application/ports";
 import type { ClusterState } from "../src/features/learn/domain/types";
 import { fromCourseDto } from "../src/features/learn/domain/course-adapter";
 
-const START = "podman network create --internal --subnet 198.18.250.0/24 --label io.dxtutor.sandbox=kind dxtutor-kind\nkind create cluster --name dxtutor-kubernetes-basics --image docker.io/kindest/node:v1.36.4@sha256:" + "0".repeat(64) + " --kubeconfig /data/cc/kubernetes-basics/cluster/kubeconfig --wait 180s\nkind load image-archive /data/cc/kubernetes-basics/cluster/images.tar --name dxtutor-kubernetes-basics";
-const DELETE = "kind delete cluster --name dxtutor-kubernetes-basics --kubeconfig /data/cc/kubernetes-basics/cluster/kubeconfig\npodman network rm --force dxtutor-kind";
+const ENV = "KUBECONFIG=/data/cc/kubernetes-basics/cluster/kubeconfig";
+const START = `${ENV} delonix cluster create --name dxtutor-kubernetes-basics --image docker.io/kindest/node:v1.36.4  # or \`cluster start dxtutor-kubernetes-basics\` when it is stopped && ${ENV} delonix cluster load docker.io/library/nginx:1.29 --name dxtutor-kubernetes-basics`;
+const DELETE = `${ENV} delonix cluster destroy dxtutor-kubernetes-basics --force`;
 const DIR = "/data/cc/kubernetes-basics/cluster";
 
 const cluster = (over: Partial<ClusterState> = {}, running = false): ClusterState => ({
   live: true,
   prepared: true,
-  support: { ok: true, podman: "podman version 4.9.3", reason: null, fix: null },
+  support: { ok: true, podman: null, reason: null, fix: null },
   status: {
     name: "dxtutor-kubernetes-basics", exists: running, running, createdAt: running ? 1_800_000_000 : null, lastUsed: running ? 1_800_000_000 : null,
     createSecs: running ? 44.3 : null, memoryBytes: running ? 642 * 1024 * 1024 : null, idleDeadline: running ? 1_800_001_200 : null,
@@ -25,7 +26,7 @@ const cluster = (over: Partial<ClusterState> = {}, running = false): ClusterStat
   startCommand: START, deleteCommand: DELETE, dir: DIR, idleMinutes: 20,
   ...over,
 });
-const NO_PODMAN: ClusterState = cluster({ support: { ok: false, podman: null, reason: "Podman is not installed.", fix: "Install Podman 4.9 or newer, rootless (https://podman.io/docs/installation)." }, status: null });
+const NO_DELONIX: ClusterState = cluster({ support: { ok: false, podman: null, reason: "delonix is not installed.", fix: "Install Delonix 0.2 or newer (https://ngolacloud.github.io/delonix/)." }, status: null });
 
 function fakeGateway(st: ClusterState, after: ClusterState) {
   const runs: Array<{ action: string; command: string; reason: string }> = [];
@@ -38,12 +39,12 @@ function fakeGateway(st: ClusterState, after: ClusterState) {
 
 describe("runClusterAction (the use case)", () => {
   it("a machine that cannot run the cluster asks nothing and says why", async () => {
-    const { gw } = fakeGateway(NO_PODMAN, NO_PODMAN);
+    const { gw } = fakeGateway(NO_DELONIX, NO_DELONIX);
     const approve = vi.fn();
     const r = await runClusterAction({ gw, human: { approve }, audit: { record: vi.fn() }, title: a => a }, "kubernetes-basics", "start");
-    expect(r).toEqual({ kind: "unavailable", state: NO_PODMAN });
+    expect(r).toEqual({ kind: "unavailable", state: NO_DELONIX });
     expect(approve).not.toHaveBeenCalled();
-    expect(canRunCluster(NO_PODMAN)).toBe(false);
+    expect(canRunCluster(NO_DELONIX)).toBe(false);
     expect(canRunCluster(cluster({ prepared: false }))).toBe(false);
     expect(canRunCluster(cluster())).toBe(true);
   });
@@ -70,7 +71,7 @@ describe("runClusterAction (the use case)", () => {
   });
 
   it("recognises the backend's «cannot run here» and shows memory in MiB", () => {
-    expect(isLiveUnavailable("LIVE_UNAVAILABLE: Podman is not installed.")).toBe(true);
+    expect(isLiveUnavailable("LIVE_UNAVAILABLE: delonix is not installed.")).toBe(true);
     expect(isLiveUnavailable("COURSE_NOT_PREPARED: …")).toBe(false);
     expect(memoryMiB(642 * 1024 * 1024)).toBe("642 MiB");
     expect(memoryMiB(null)).toBe("");
@@ -105,7 +106,7 @@ const step = (over: Record<string, unknown>) => ({
 });
 const K8S = {
   id: "kubernetes-basics", language: "yaml", category: "tool", subject: "kubernetes", title: "Kubernetes", level: "beginner",
-  summary: "Manifests.", overview: "Kubernetes runs containers.", prepare: true,
+  summary: "Manifests.", overview: "Kubernetes runs containers.",
   units: [
     { id: "k8s-u1", title: "Objects", intro: "", concepts: "Objects.", difficulty: 1, level: "basic", steps: [
       step({ id: "k8s-p1-pod", title: "Fix the Pod", project: { main: "pod.yaml", files: { "pod.yaml": "kind: pod\n" }, readonly: [] } }),
@@ -116,8 +117,8 @@ const K8S = {
   ],
 };
 const prepDto = () => ({
-  needed: true, state: prepState, command: "# Practice cluster of the course\ndownload https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64", kind: "cluster",
-  packages: [{ name: "kind", version: "v0.33.0", source: "GitHub release (sha256-checked)", pinned: true }], dir: "/data/cc/kubernetes-basics", timeoutSecs: 0,
+  needed: true, state: prepState, command: "podman build --pull=missing -t localhost/dxtutor-course-kubernetes-basics:2.0.0-0123456789ab /data/plugins/kubernetes", kind: "container",
+  packages: [{ name: "docker.io/kindest/node", version: "v1.36.4@sha256:" + "0".repeat(64), source: "docker.io", pinned: true }], dir: "/data/cc/kubernetes-basics", timeoutSecs: 0,
   preparedAt: null, fetchSecs: null, warmSecs: null,
 });
 
@@ -161,7 +162,7 @@ const click = (el: Element) => el.dispatchEvent(new window.MouseEvent("click", {
 
 async function open(stepId: string) {
   LM.ltOnboard(1);
-  await vi.waitFor(() => expect(document.querySelector('#onb .onb-fw [data-on="kubernetes"]')).toBeTruthy());
+  await vi.waitFor(() => expect(document.querySelector('#onb .onb-fw [data-action="lt-pick"][data-on="kubernetes"]')).toBeTruthy());
   document.getElementById("onb")!.classList.remove("show");
   LM.LTS.lang = "kubernetes"; LM.LTS.levels = ["basic", "advanced"];
   LM.ltOpen(stepId);
@@ -178,22 +179,22 @@ describe("the practice cluster in the Learning Track", () => {
     expect(calls.some(([c]) => c === "learn_cluster_status")).toBe(false);
   });
 
-  it("a live step of an unprepared course asks to prepare it, with the cluster's text", async () => {
+  it("a live step of an unprepared course asks to prepare it, and says what a live step does", async () => {
     prepState = "missing";
     clusterNow = cluster({ prepared: false, status: null });
     fakeTauri();
     await open("k8s-p12-rollout");
     await vi.waitFor(() => expect(res().textContent).toMatch(/Prepare this course/));
-    expect(res().textContent).toMatch(/kind on rootless Podman/);
+    expect(res().textContent).toMatch(/graded in its own container/);
     expect(res().textContent).toMatch(/applies your files to a fresh namespace/);
   });
 
-  it("without Podman, the live step says why and what to install; the offline units still grade", async () => {
-    clusterNow = NO_PODMAN;
+  it("without Delonix, the live step says why and what to install; the offline units still grade", async () => {
+    clusterNow = NO_DELONIX;
     fakeTauri();
     await open("k8s-p12-rollout");
-    await vi.waitFor(() => expect(res().textContent).toMatch(/Podman is not installed/));
-    expect(res().textContent).toMatch(/podman\.io\/docs\/installation/);
+    await vi.waitFor(() => expect(res().textContent).toMatch(/delonix is not installed/));
+    expect(res().textContent).toMatch(/ngolacloud\.github\.io\/delonix/);
     expect(res().textContent).toMatch(/offline units of the course still grade/);
     expect(document.querySelector('[data-action="lt-cluster-start"]')).toBeNull();
   });
