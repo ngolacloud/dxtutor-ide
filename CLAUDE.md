@@ -814,6 +814,98 @@ R4 integração.
   com `delonix init`: `docker compose config`, `delonix compose config`, `delonix stack validate` e `make -n` aceitam
   os comandos. Testes: `cargo test -p tutor-eval runplan`.
 
+## A barra de título é nossa (`ui-app/src/features/titlebar/`, 2026-12-01)
+
+A app corre **sem a moldura do sistema** (`decorations: false` no `tauri.conf.json`), como o Antigravity e o
+VS Code: os controlos da janela são da IDE. Feature nova e tipada (A7/A8, está em `FEATURES`):
+
+```
+features/titlebar/
+  domain/controls.ts       os três controlos e a sua ordem, o ícone/título de cada um (o do meio troca com o
+                           estado), que parte da barra arrasta, o clique duplo, as 8 arestas e as classes das
+                           pegas. PURO.
+  application/             ports.ts (FramePort/FrameView) + frame-controls.ts (minimizar, maximizar, fechar,
+                           arrastar, redimensionar; o estado «maximizada» pergunta-se SEMPRE à janela).
+  ui/                      view.ts (o grupo nasce na `.tb-right` e as pegas na `.app`), actions.ts
+                           (`win:*` no despachante partilhado + o rato), messages.ts (en/ptAO).
+  infrastructure/frame.ts  a porta sobre o cliente IPC.
+  index.ts                 composição; no browser `mount()` não faz nada e nenhum botão aparece.
+```
+
+- **O cliente IPC é `platform/tauri/frame.ts`** e é o ÚNICO sítio que nomeia os comandos do plugin de janela do
+  Tauri (`minimize`, `toggle_maximize`, `is_maximized`, `close`, `start_dragging`, `start_resize_dragging`, com
+  `label: null`). Tem de ser fora da subárvore: o A8 reprova a palavra `window` em qualquer ficheiro da feature
+  que não seja o bridge — nos nomes dos comandos E no texto das mensagens (o `close` em inglês é «Close», não
+  «Close window»). Não são comandos nossos: não entram na matriz de IPC (ficam 357).
+- **Permissões** em `src-tauri/capabilities/default.json` (o `core:window:allow-start-resize-dragging` é novo; as
+  outras já lá estavam, sem ninguém as usar). O `src-tauri/gen/schemas/capabilities.json` é gerado pelo build.
+- **Redimensionar não depende do gestor de janelas dar arestas:** oito pegas finas (`.rz-grip`, 3 px nas arestas e
+  8 px nos cantos) chamam o comando de redimensionar com a direcção; maximizada, as pegas saem.
+- Um `mousedown` na barra arrasta a janela, menos onde o alvo (ou um antepassado até à barra) é um botão ou um
+  campo — os menus, a caixa de comandos e os interruptores de layout continuam a ser cliques. `detail >= 2`
+  (clique duplo) maximiza/restaura, como o `data-tauri-drag-region` do Tauri faz.
+- Um erro da janela (uma permissão em falta) vai para um aviso: nunca um botão que não faz nada em silêncio.
+- **Medido na app real** (2026-12-01, passo temporário do auto-teste sob Xvfb, depois removido): `frameless`, os
+  três botões pela ordem, 8 pegas, os ícones desenhados, e as cinco chamadas à janela aceites (`is_maximized`,
+  `toggle_maximize`, `start_dragging`, `start_resize_dragging`) sem erro de permissão. GOTCHA-Xvfb: sem gestor de
+  janelas o `is_maximized` responde sempre `true` e o maximizar/mover/redimensionar não acontecem — o pedido chega,
+  não há quem o execute; essa parte vê-se na máquina do dono, não no auto-teste.
+- Os três `win-dot` decorativos (os pontos à macOS do protótipo) saíram do `index.html`. Nenhum golden mudou (a
+  moldura não entra neles). Testes: `tests/titlebar.test.ts` (domínio, caso de uso com uma janela falsa, e a
+  feature na cadeia real com o IPC falso: botões, arrasto, pegas, e no browser nada).
+- Em fila, da mesma decisão do dono: os controlos de layout na barra («Customize Layout…», painéis, pesquisa), o
+  diálogo «Customize Layout» (visibilidades, posição da barra lateral, alinhamento do painel, Full Screen/Zen/
+  Centered, repor) e os Codicons nas barras.
+
+## Personalizar o layout (`ui-app/src/features/layout/`, 2026-12-01)
+
+A fase seguinte da mesma decisão: os controlos de layout na barra de título e o diálogo «Customize Layout».
+Feature nova e tipada (A7/A8, está em `FEATURES`), a correr no browser e na app:
+
+```
+features/layout/
+  domain/layout.ts        o estado (visibilidades da moldura, lado da barra lateral, caixa de comandos,
+                          centrado, Zen), os valores por omissão, a leitura do que estava guardado, as
+                          classes `lay-*` e as linhas do diálogo. PURO.
+  application/            ports.ts (ShellPort/FullscreenPort/StorePort/LayoutViewPort) + layout-service.ts.
+  ui/                     controls.ts (os dois botões da barra), dialog.ts (o `#lay`), actions.ts
+                          (`layout:*` + Escape + Ctrl+Alt+B), messages.ts (en/ptAO).
+  infrastructure/shell.ts a shell, o armazenamento local e o ecrã inteiro (janela da app, ou a API da página).
+  index.ts                composição, `services.layout`, as entradas da paleta e do menu View.
+  styles.css              as regras das classes e o diálogo (entra DEPOIS do shell.css — é a camada que
+                          modifica a moldura; a ordem está em `app/styles.ts`).
+```
+
+- **Duas verdades, não:** a barra lateral primária, a secundária (o painel do Co-Dev) e o painel inferior
+  continuam a ser as larguras que a `features/shell` guarda (`--side-w`/`--agent-w`/`--panel-h`), com os seus
+  interruptores e atalhos; o diálogo LÊ-AS no acto e alterna-as onde vivem. O ecrã inteiro pergunta-se à janela.
+  Só o que é novo (barra de menus, barra de actividade, barra de estado, lado da barra lateral, posição da caixa
+  de comandos, centrado, Zen) é estado desta feature, guardado em `dx-layout` — **menos o Zen**, que nunca volta
+  guardado (uma app a abrir em Zen esconderia tudo sem explicação).
+- **A moldura passou a ter medidas variáveis:** `--act-w` (barra de actividade), `--status-h` (barra de estado) e
+  `--title-h` no `shell.css`; esconder uma barra é pôr a variável a `0px` e `display:none`. O `#rsz-side` lê o
+  `--act-w`.
+- **Barra lateral à direita:** ela e a secundária trocam de lado (como no VS Code) por `grid-column` explícito, e o
+  arrasto dos separadores inverte-se — o `mkRz` da shell aceita o `inv` como FUNÇÃO e pergunta
+  `services.layout?.sidebarRight()` no momento em que se agarra.
+- **F11 e Ctrl+K Z** ficam nos atalhos globais (`features/shortcuts.ts`), que perguntam por nós no acto: o F11 é o
+  «step into» quando há sessão de depuração (`dbgActive()`, novo export da `features/debug`) e o ecrã inteiro
+  quando não há. O Ctrl+Alt+B (barra lateral secundária) é da feature. O F11 entrou no `ELSEWHERE` do
+  `e2e/shortcuts.e2e.ts` (como o zoom: é da janela da app, e o headless não prova o ecrã inteiro do browser), e o
+  `seen()` desse e2e passou a olhar para as classes `lay-*` — sem isso, o Ctrl+K Z parecia uma tecla sem efeito.
+- **O alinhamento do painel inferior (esquerda/direita/centro/justificado) NÃO entrou:** o painel vive dentro da
+  `.edit` e justificá-lo obriga a mexer na árvore da página (o nó sai da zona do editor). Fica para a fase
+  seguinte, com a sua medição. Barra de actividade secundária não existe no dxtutor (a lateral secundária é o
+  painel do Co-Dev): não se inventou uma opção que não faz nada.
+- As entradas da paleta e do menu View são da feature (o padrão do zoom: `CMD.push` + redefinir o `items` do View
+  e redesenhar a menubar), não do `app/commands.ts`. O `tests/notes.docs.test.ts` passou a aceitar o rótulo de um
+  comando vindo do catálogo da feature (antes só olhava para os literais do `commands.ts`/`boot-steps.ts`).
+- Nenhum golden mudou. Testes: `tests/layout.test.ts` (domínio, caso de uso com portas falsas, e a feature na
+  cadeia real: os botões pela ordem, o diálogo, as classes, o lado da barra lateral, o Ctrl+Alt+B, a paleta e o
+  menu). **Medido na app real** (passo temporário do auto-teste sob Xvfb, removido): os dois botões, o diálogo com
+  as 11 linhas, uma visibilidade a aplicar-se (a barra de estado sai do ecrã), repor, e as permissões
+  `set_fullscreen`/`is_fullscreen` aceites.
+
 ## CSS por feature (`ui-app/src/app/styles.ts`, ADR-0004 U6a)
 
 Não há `public/styles.css` (partiu-se na U6a). Os tokens estão em `app/styles/theme.css`, a base partilhada
@@ -911,7 +1003,7 @@ cpp, sql.
   secção «Frameworks & tools»; o percurso fica com a chave do subject (`LTS.lang = "django"`) e a
   linguagem do curso dá extensão, indentação e avaliador. Sem curso: «Coming soon», como uma
   linguagem sem plugin.
-- **Lições interactivas** (`tutor_core::lesson`; no Rust, todas as unidades: `u1` a `u26` e as de bases de dados `udb1` a `udb6`; no Go, `u1` a `u10` e `udb1` a `udb6`, as outras
+- **Lições interactivas** (`tutor_core::lesson`; no Rust, todas as unidades: `u1` a `u26` e as de bases de dados `udb1` a `udb6`; no Go, `u1` a `u14` e `udb1` a `udb6`, as outras
   ainda com `concepts` e drills): um passo
   `concept` com `[[unit.step.lesson]]` (text/note/run/fail/trace/ask/table) abre num leitor a toda a largura no lugar do
   `body`. Cada texto é `{en, pt}` e o curso segue a língua da IDE (`[unit.pt]`, `[unit.step.pt]`, `justification_pt`): o backend manda as

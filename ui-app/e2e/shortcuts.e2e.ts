@@ -55,6 +55,8 @@ async function seen(page: Page): Promise<Record<string, unknown>> {
       docPanel: !!document.querySelector("#cr-side") && (document.querySelector("#cr-side") as HTMLElement).offsetWidth > 0,
       gutter: document.querySelector("#ed-gut")?.innerHTML ?? "",
       overlays: Array.from(document.querySelectorAll("body > [id]")).filter((e) => e.classList.contains("show") || e.classList.contains("open")).map((e) => e.id).sort(),
+      // a disposição escolhida (features/layout): as classes `lay-*` que a moldura leva
+      layout: Array.from(document.body.classList).filter((c) => c.startsWith("lay-")).sort(),
     };
   });
 }
@@ -70,8 +72,9 @@ function presses(label: string): string[] {
   );
 }
 
-/** Teclas do editor (provadas à parte) e do desktop (não existem no browser). */
-const ELSEWHERE = new Set(["Ctrl+Z", "Ctrl+Y", "Ctrl+A", "Ctrl+O", "Ctrl+=", "Ctrl+-", "Ctrl+0"]);
+/** Teclas do editor (provadas à parte) e do desktop (não existem no browser): o zoom e o ecrã inteiro
+ *  são da janela da app — o F11 no browser é do próprio browser e o headless não o prova. */
+const ELSEWHERE = new Set(["Ctrl+Z", "Ctrl+Y", "Ctrl+A", "Ctrl+O", "Ctrl+=", "Ctrl+-", "Ctrl+0", "F11"]);
 
 interface Advertised {
   label: string;

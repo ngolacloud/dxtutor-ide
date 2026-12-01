@@ -19,6 +19,8 @@ import { PROTECT_NOTES } from "../../features/protect/notes";
 import { LEARN_NOTES } from "../../features/learn/notes";
 import { INTEGRATION_NOTES } from "../../features/integration/notes";
 import { NEWPROJECT_NOTES } from "../../features/newproject/notes";
+import { TITLEBAR_NOTES } from "../../features/titlebar/notes";
+import { LAYOUT_NOTES } from "../../features/layout/notes";
 
 export const NOTES: FeatureNotes[] = [
   CODEV_NOTES, INTEGRATION_NOTES, CODEREVIEW_NOTES, BOARD_NOTES, PROJECT_NOTES, TESTING_NOTES, LSP_NOTES,
@@ -26,6 +28,8 @@ export const NOTES: FeatureNotes[] = [
   PROTECT_NOTES, OPS_NOTES, PLATFORM_NOTES, VAULT_NOTES, DEPLOY_NOTES,
   LEARN_NOTES,
   NEWPROJECT_NOTES,
+  TITLEBAR_NOTES,
+  LAYOUT_NOTES,
 ];
 
 export const PENDING: string[] = ["tabs:startDebug", "tabs:dxRun"];

@@ -20,6 +20,8 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Deploy guiado — staging e produção](#deploy-guiado-staging-e-producao) — 3 acções
 - [Learning Track](#learning-track) — 9 acções
 - [Novo projecto: um projecto completo a partir dos templates do Delonix](#novo-projecto-um-projecto-completo-a-partir-dos-templates-do-delonix) — 1 acção
+- [A barra de título: minimizar, maximizar, fechar, arrastar e redimensionar](#a-barra-de-titulo-minimizar-maximizar-fechar-arrastar-e-redimensionar) — 2 acções
+- [Personalizar o layout: o que a moldura mostra e onde fica cada parte](#personalizar-o-layout-o-que-a-moldura-mostra-e-onde-fica-cada-parte) — 2 acções
 
 ---
 
@@ -2425,6 +2427,138 @@ Abre um diálogo com um cartão por template, agrupados em Linguagens, Framework
 - Sem o gestor de pacotes (uv, pnpm, cargo, composer) instalado, o lockfile não é gerado e o resumo diz que comando correr.
 
 <sub>Cobre: `welcome:newProject`, `newproject:pick`, `newproject:create`, `newproject:parent`</sub>
+
+---
+
+## A barra de título: minimizar, maximizar, fechar, arrastar e redimensionar
+
+A app corre sem a moldura do sistema: a barra de título é da própria IDE, como no Antigravity e no VS Code. Os três botões finos à direita minimizam, maximizam (ou restauram) e fecham a janela; arrastar a barra move a janela; um clique duplo nela maximiza; e as arestas da janela continuam a agarrar-se para redimensionar.
+
+<sub>Código: `ui-app/src/features/titlebar/`, `ui-app/src/platform/tauri/frame.ts`, `src-tauri/tauri.conf.json`, `src-tauri/capabilities/default.json` · revisto em 2026-12-01</sub>
+
+| Acção | Onde |
+|---|---|
+| [Minimizar, maximizar/restaurar e fechar a janela](#minimizar-maximizarrestaurar-e-fechar-a-janela) | barra de título › os três botões à direita |
+| [Mover e redimensionar a janela](#mover-e-redimensionar-a-janela) | barra de título (arrastar) · arestas e cantos da janela |
+
+### Minimizar, maximizar/restaurar e fechar a janela
+
+**Onde:** barra de título › os três botões à direita
+
+Os controlos da janela da própria IDE. O botão do meio troca de ícone conforme o estado: um quadrado para maximizar, dois quadrados sobrepostos para restaurar.
+
+**Como usar**
+
+1. Carrega no traço para minimizar.
+2. Carrega no quadrado para maximizar; com a janela maximizada, o mesmo botão restaura-a.
+3. Carrega no X para fechar a janela (o vermelho só aparece com o ponteiro em cima, para não se fechar por engano).
+
+**Fluxo (por dentro)**
+
+1. Cada botão chama o comando correspondente do plugin de janela do Tauri (minimizar, maximizar/restaurar, fechar), pelas permissões declaradas em `src-tauri/capabilities/default.json`.
+2. O estado «maximizada» pergunta-se SEMPRE à janela — ao arrancar, depois de maximizar e quando a janela muda de tamanho (com uma pausa de 150 ms, para arrastar não fazer um pedido por fotograma). O ícone nunca adivinha o estado.
+3. Se a janela recusar (por exemplo, uma permissão em falta), aparece um aviso com o erro — nunca um botão que não faz nada em silêncio.
+
+**Dicas**
+
+- No browser não há janela para controlar: os botões nem aparecem.
+
+**Limites**
+
+- Só na app desktop.
+
+<sub>Cobre: `win:minimize`, `win:maximize`, `win:close`</sub>
+
+### Mover e redimensionar a janela
+
+**Onde:** barra de título (arrastar) · arestas e cantos da janela
+
+Arrastar a barra de título move a janela; um clique duplo nela maximiza ou restaura. As quatro arestas e os quatro cantos agarram-se para redimensionar, como numa janela com moldura.
+
+**Como usar**
+
+1. Agarra um sítio vazio da barra de título e arrasta para mover a janela.
+2. Clique duplo na barra para maximizar; outro clique duplo restaura.
+3. Leva o ponteiro a uma aresta ou canto (o cursor muda) e arrasta para redimensionar.
+
+**Fluxo (por dentro)**
+
+1. Um `mousedown` na barra que não caia num botão nem num campo de texto chama o comando de arrastar do plugin: a partir daí é o gestor de janelas que manda, por isso não há arrasto a saltar.
+2. Um `mousedown` numa das oito pegas (`.rz-grip`, 3 px nas arestas e 8 px nos cantos) chama o comando de redimensionar com a direcção dessa pega.
+3. Com a janela maximizada as pegas desaparecem: não há o que redimensionar.
+
+**Dicas**
+
+- Os menus, a caixa de comandos e os interruptores de layout da barra nunca arrastam a janela — são botões, e o clique é deles.
+
+**Limites**
+
+- Só na app desktop. Mover e redimensionar são do gestor de janelas do sistema: num ambiente sem gestor de janelas (um servidor X de teste, por exemplo) o pedido chega mas nada se move.
+
+<sub>Cobre: `titlebar:drag`, `titlebar:resize`</sub>
+
+---
+
+## Personalizar o layout: o que a moldura mostra e onde fica cada parte
+
+A barra de título tem a pesquisa, os interruptores das três zonas (barra lateral, painel inferior, Co-Dev) e o «Personalizar o layout…», que abre um diálogo com tudo o resto: esconder a barra de menus, a barra de actividade ou a barra de estado, pôr a barra lateral à direita, abrir a caixa de comandos ao centro, centrar o editor, e os modos Zen e ecrã inteiro. O que escolhes fica guardado nesta máquina.
+
+<sub>Código: `ui-app/src/features/layout/`, `ui-app/src/features/shell.css`, `ui-app/src/app/styles.ts` · revisto em 2026-12-01</sub>
+
+| Acção | Onde |
+|---|---|
+| [Personalizar o layout](#personalizar-o-layout) | barra de título › «Personalizar o layout…» · paleta › Ver: Personalizar o layout… · menu View › Personalizar o layout… |
+| [Pesquisar a partir da barra de título](#pesquisar-a-partir-da-barra-de-titulo) | barra de título › ícone da lupa |
+
+### Personalizar o layout
+
+**Onde:** barra de título › «Personalizar o layout…» · paleta › Ver: Personalizar o layout… · menu View › Personalizar o layout…
+
+Abre o diálogo com três secções: o que está visível, onde fica cada parte e os modos de ecrã. Cada linha diz o atalho que já existe, quando tem.
+
+**Como usar**
+
+1. Carrega no ícone da moldura, na barra de título (ou «Ver: Personalizar o layout…» na paleta).
+2. Liga e desliga o que queres ver: barra de menus, barra de actividade, barra lateral primária, barra lateral secundária (o Co-Dev), painel inferior e barra de estado.
+3. Escolhe o lado da barra lateral (esquerda ou direita) e onde abre a caixa de comandos (topo ou centro).
+4. Em «Modos», liga o ecrã inteiro, o modo Zen ou o layout centrado.
+5. «Repor o layout por omissão» devolve tudo ao início (fica desligado quando já está tudo como nasceu).
+
+**Fluxo (por dentro)**
+
+1. O que é nosso (visibilidades da moldura, lado da barra lateral, caixa de comandos, centrado, Zen) é um estado puro que se transforma em classes na página (`lay-*`); o CSS da feature faz o resto. Fica guardado em `dx-layout`, no armazenamento local, e volta ao arrancar — menos o Zen, que nunca volta guardado (uma app que abrisse em Zen esconderia tudo sem explicação).
+2. A barra lateral primária, a secundária e o painel inferior NÃO têm estado aqui: continuam a ser as larguras que a moldura guarda, com os seus interruptores e atalhos (Ctrl+B, Ctrl+Alt+B, Ctrl+J). O diálogo lê-as no momento em que abre, para nunca mostrar um estado diferente do que se vê.
+3. Com a barra lateral à direita, ela e a secundária trocam de lado (como no VS Code) e o arrasto dos separadores inverte-se: os redimensionadores perguntam o lado no momento em que se agarra.
+4. O ecrã inteiro é da janela da app (ou do ecrã do browser, quando a página o pode pedir). O modo Zen esconde as barras pelo CSS e pede ecrã inteiro; ao sair, volta exactamente o que estava.
+
+**Dicas**
+
+- O modo Zen não perde nada: as larguras ficam onde estavam e voltam quando sais.
+- Ctrl+K Z entra e sai do Zen; F11 é o ecrã inteiro (a depurar, F11 continua a ser o «step into» da sessão).
+
+**Limites**
+
+- O alinhamento do painel inferior (esquerda/direita/centro/justificado) ainda não existe: o painel vive dentro da zona do editor e mudá-lo pede mexer na árvore da página — fica para a fase seguinte.
+- Não há barra de actividade secundária no dxtutor: a barra lateral secundária é o painel do Co-Dev.
+- O ecrã inteiro aparece desligado, com o motivo, quando a plataforma não o oferece.
+
+<sub>Cobre: `layout:open`, `layout:close`, `layout:toggle`, `layout:choose`, `layout:reset`, `cmd:View: Customize Layout…`, `cmd:View: Toggle Menu Bar`, `cmd:View: Toggle Activity Bar`, `cmd:View: Toggle Status Bar`, `cmd:View: Move Primary Side Bar to the Other Side`, `cmd:View: Toggle Centered Layout`, `cmd:View: Toggle Zen Mode`, `cmd:View: Toggle Full Screen`</sub>
+
+### Pesquisar a partir da barra de título
+
+**Onde:** barra de título › ícone da lupa
+
+Abre o painel de pesquisa do workspace, o mesmo do Ctrl+Shift+F.
+
+**Como usar**
+
+1. Carrega na lupa, à esquerda dos interruptores de zonas.
+
+**Fluxo (por dentro)**
+
+1. Abre o pane Search da barra lateral (`goPane('search')`), sem nada de novo por baixo.
+
+<sub>Cobre: `layout:search`</sub>
 
 ---
 
