@@ -110,6 +110,12 @@ window.P={
   bug:'<path d="M5.5 5.5a2.5 2.5 0 0 1 5 0"/><rect x="4.5" y="5.5" width="7" height="8" rx="3.5"/><path d="M8 8v5M2 8.5h2.5M11.5 8.5H14M2.5 12l2-1M13.5 12l-2-1M2.5 5l2 1.2M13.5 5l-2 1.2"/>',
   pulse:'<path d="M1.5 8.5h3l1.5-4 3 8 1.8-5.5 1 1.5h2.7"/>',
   layers:'<path d="M8 2l6 3.2-6 3.2-6-3.2z"/><path d="M2 8.4l6 3.2 6-3.2M2 11.4l6 3.2 6-3.2"/>',
+  /* os controlos da janela (feature `titlebar`): as mesmas formas geométricas dos «chrome-*» do
+     VS Code — um traço, um quadrado, dois quadrados sobrepostos e um X */
+  'win-min':'<path d="M3 8h10"/>',
+  'win-max':'<rect x="3.2" y="3.2" width="9.6" height="9.6" rx=".6"/>',
+  'win-restore':'<path d="M5.4 5.4V4a.8.8 0 0 1 .8-.8h6.6a.8.8 0 0 1 .8.8v6.6a.8.8 0 0 1-.8.8h-1.4"/><rect x="2.8" y="5.4" width="7.8" height="7.8" rx=".7"/>',
+  'win-close':'<path d="M4 4l8 8M12 4l-8 8"/>',
 };
 window.svg = function(name,cls){return `<svg class="ico${cls?' '+cls:''}" viewBox="0 0 16 16">${P[name]||P.file}</svg>`;}
 
