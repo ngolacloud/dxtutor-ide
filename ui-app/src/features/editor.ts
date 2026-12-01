@@ -23,6 +23,7 @@
    em runtime. Do core importa-se só o que é dono de lá (`$`, `toast`). */
 
 import { $, esc, toast, rel } from "../core";
+import { blockStarts, hlLine } from "./syntax";
 import { bus } from "../app/bus";
 import { VIEW } from "../app/store/registry";
 import { editorOverlay, type OverlayView } from "../app/editor-overlay";
@@ -104,7 +105,10 @@ function clearMarks(gut:Element,hl:Element):void{
   [...gut.querySelectorAll('.bp,.dbg-cur'),...hl.querySelectorAll(':scope>.dbg-cur')].forEach(n=>{n.classList.remove('bp','dbg-cur');if(!n.classList.length)n.removeAttribute('class');});}
 /** o realce de sempre é por linha e puro: guarda-se o de cada linha (o mesmo texto não se volta a analisar) */
 const HL=new Map<string,string>();
-function hlCached(l:string,ext:string):string{const k=ext+'\0'+l;let h=HL.get(k);if(h===undefined){if(HL.size>=40000)HL.clear();h=hlLine(l,ext);HL.set(k,h);}return h;}
+function hlCached(l:string,ext:string,inBlock:boolean):string{const k=ext+(inBlock?'\x01':'\0')+l;let h=HL.get(k);if(h===undefined){if(HL.size>=40000)HL.clear();h=hlLine(l,ext,inBlock);HL.set(k,h);}return h;}
+/** que linhas começam dentro de um comentário de bloco (o realce de sempre é por linha): o do último texto pintado */
+let BS:{text:string;ext:string;starts:Uint8Array}|null=null;
+function blockStartsOf(text:string,lines:string[],ext:string):Uint8Array{if(BS&&BS.ext===ext&&BS.text===text)return BS.starts;const starts=blockStarts(lines,ext);BS={text,ext,starts};return starts;}
 /* P4b (2026-12-01): num ficheiro grande só as linhas à vista (e uma margem) levam o realce. Abrir um ficheiro de 3366
    linhas custava 0,2–0,3 s só no realce (as mesmas linhas vazias: 35–45 ms). As outras continuam lá — vazias, com as
    mesmas classes e a mesma altura —, por isso cada linha é ainda o filho de índice n e o scroll não muda. A linha mais
@@ -150,7 +154,7 @@ document.addEventListener('scroll',e=>{const sc=e.target as HTMLElement|null;if(
 /** o último ficheiro pintado: quando a gramática do dxtutor (ou o resto de um ficheiro grande) fica pronta, é ele que se repinta */
 let lastPainted:string|null=null;
 const repaintLater=(p:string)=>()=>{if(lastPainted===p&&FS[p]&&$('#ed-hl'))paintEdFull(p);};
-function paintEd(p:string){lastPainted=p;const f=FS[p],v=VIEWS.get(p)??null,lines=(v?v.text:f.content).split('\n'),dgReal:Record<number,string>={},ext=extOf(p);services.diagnostics!.diagnostics().forEach(d=>{if(d.p===p&&dgReal[d.line]!=='e')dgReal[d.line]=d.sev;});
+function paintEd(p:string){lastPainted=p;const f=FS[p],v=VIEWS.get(p)??null,text=v?v.text:f.content,lines=text.split('\n'),dgReal:Record<number,string>={},ext=extOf(p);services.diagnostics!.diagnostics().forEach(d=>{if(d.p===p&&dgReal[d.line]!=='e')dgReal[d.line]=d.sev;});
   /* with an overlay, diagnostics follow the real line numbers; proposed lines have none */
   const dg:Record<number,string>={};lines.forEach((_,i)=>{const r=v?v.lines[i]?.real:i+1;if(r&&dgReal[r])dg[i+1]=dgReal[r];});
   const num=(i:number)=>{if(!v)return String(i+1);const m=v.lines[i];return m&&m.kind==='new'?'+':m&&m.real?String(m.real):'';};
@@ -166,7 +170,9 @@ function paintEd(p:string){lastPainted=p;const f=FS[p],v=VIEWS.get(p)??null,line
      para a linguagem (LSP P5: incremental; uma linha ainda por fazer fica com o realce de sempre);
      senão, o realce de sempre. */
   const tm:Array<string|undefined>|null=(window.vsxHighlight?window.vsxHighlight(ext,lines,p):null)??fallbackHighlighter.highlight(p,lines,repaintLater(p));
-  const hRow=(i:number)=>`<div class="l${dg[i+1]?' d-'+dg[i+1]:''}${hk(i)}">${drawn[i]?(tm?.[i]??hlCached(lines[i],ext))||' ':''}</div>`;
+  /* só se pergunta quando uma linha fica com o realce de sempre (com uma gramática, nunca) */
+  let bsv:Uint8Array|null=null;const bs=()=>bsv??=blockStartsOf(text,lines,ext);
+  const hRow=(i:number)=>`<div class="l${dg[i+1]?' d-'+dg[i+1]:''}${hk(i)}">${drawn[i]?(tm?.[i]??hlCached(lines[i],ext,bs()[i]===1))||' ':''}</div>`;
   patchRows(hl,lines.map((_,i)=>hRow(i)));DRAWN.set(hl,{path:p,lines,drawn,gRow,hRow});
   const mm=$('#minimap')!;mm.classList.remove('hidden');$('#ebody')!.classList.add('with-mm');
   const mmHtml='<div class="mm-view"></div>'+lines.slice(0,120).map((l,i)=>`<div class="mm-line${dg[i+1]==='e'?' err':''}" style="width:${l.trim()?Math.max(6,Math.min(52,l.length*.9)):0}px"></div>`).join('');
