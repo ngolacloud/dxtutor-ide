@@ -76,6 +76,9 @@
   body.lay-zen .app{grid-template-rows:1fr}
   body.lay-zen .mid{grid-template-columns:1fr;grid-row:1}
   body.lay-zen .mid>.edit{grid-column:1;grid-row:1}
+  /* O painel está escondido em Zen, mas a faixa dele continuava a ocupar `--panel-h`: medido na app real
+     (WebKitGTK, 1440×900) o corpo do editor ficava 1440×610 — 230 px de ecrã vazio no fundo. */
+  body.lay-zen .edit{grid-template-rows:36px 24px 1fr 0}
 
   /* ── o diálogo ── */
   #lay{position:fixed;inset:0;z-index:480;background:rgba(0,0,0,.6);display:none;place-items:center;padding:16px}
