@@ -100,7 +100,7 @@ fn fixture(containerfile: &str) -> Fixture {
     std::fs::write(src.join(".devcontainer/Containerfile"), containerfile).unwrap();
     let store = tutor_plugins::Store::at(tmp.path().join("store"));
     store
-        .install(&tutor_plugins::Source::LocalDir(src), "0.7.0", &[])
+        .install(&tutor_plugins::Source::LocalDir(src), "0.7.0")
         .unwrap();
     let bin = tmp.path().join("bin");
     std::fs::create_dir_all(&bin).unwrap();

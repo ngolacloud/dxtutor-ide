@@ -1,6 +1,6 @@
 # ADR-0008 — Os cursos correm no devcontainer do curso, não na IDE
 
-- **Estado:** aceite (2026-11-28). F1 e F2 implementadas (o curso de Python 2.0.0 é o primeiro com `.devcontainer/`); F3 em curso (F3a, F3b e F3c feitas); F4a feita (a IDE só avalia no contentor do curso), F4c por fazer.
+- **Estado:** aceite (2026-11-28). F1 e F2 implementadas (o curso de Python 2.0.0 é o primeiro com `.devcontainer/`); F3 em curso (F3a, F3b e F3c feitas); F4a feita (a IDE só avalia no contentor do curso) e F4c feita (saiu o caminho antigo).
 - **Substitui em parte:** o ADR-0005 (onde e como se avalia um curso). Os plugins de curso continuam a
   ser dados num repositório `ngolacloud/dxtutor-course-<id>`; muda quem os corre.
 
@@ -147,8 +147,9 @@ o `tutor-eval` usa-o sem ela, e o avaliador nunca guarda um segredo.
   as de `RUN --mount=…,from=`, e um `Containerfile` com `# syntax=`, `# escape=`, `ONBUILD`, um heredoc, aspas ou `\` numa opção `--…`, um espaço que
   não é ASCII ou um `FROM` a meio de uma continuação, ou uma continuação sem espaço antes do `\`, é recusado. O que um `RUN` descarrega com a rede do build não se vê.
 - Num curso com `.devcontainer/`, as dependências do `cargo` e do `pip` vêm na imagem: o avaliador não pede a cache preparada
-  (`Course::dependencies_in_image`). O `[build] prepare` fica no curso até à F4c (o `--host` do `dxt` ainda o lê). Com `prepare` de imagens
-  ou do cluster de prática é recusado.
+  (`Course::dependencies_in_image`). O `[build]` continua no curso como declaração (o `.devcontainer/` instala as mesmas
+  linhas, e um teste confere-o); as imagens de prática dos cursos de contentores e de cluster ficam lá, para a IDE as puxar
+  e confirmar. Sem a IDE do outro lado, um passo que as usa responde `LIVE_UNAVAILABLE` (F4c).
 - No tempo limite mata-se primeiro o cliente e só depois se remove o contentor, com novas tentativas: um daemon lento
   acabava de o criar depois do `rm` e deixava-o órfão (medido com o Docker e o disco ocupado).
 
@@ -157,8 +158,9 @@ o `tutor-eval` usa-o sem ela, e o avaliador nunca guarda um segredo.
 `dxt plugin prepare <curso>` constrói a imagem (o mesmo comando que a IDE mostra) e `dxt plugin test <curso>` prova lá
 cada passo: corre `dxtutor-grade --check` com as opções de uma avaliação e lê uma linha JSON por passo
 (`tutor_core::grade::CheckLine`: o curso, cada passo, o fim). Um drill tem de correr; um desafio tem de passar com a
-solução e falhar com o início. Sem a linha do fim a prova é um erro, nunca verde. `--host` usa as ferramentas da máquina
-(até à F4c; a IDE já não) e `--grader <ficheiro>` monta outro avaliador por cima do da imagem (para quem o desenvolve). Precisa do
+solução e falhar com o início. Sem a linha do fim a prova é um erro, nunca verde. `--grader <ficheiro>` monta outro
+avaliador por cima do da imagem (para quem o desenvolve); o `--host`, que usava as ferramentas da máquina, saiu na F4c, e um
+curso sem `.devcontainer/` é recusado pelos dois comandos. Precisa do
 avaliador 0.8.0: o crate `tutor-grade` passou a ter versão própria.
 
 O `.github/workflows/course-images.yml` faz isto em cada PR que toca num curso com `.devcontainer/` (ou no que o avalia),
@@ -265,7 +267,7 @@ O avaliador continua no devcontainer, sem motor e sem rede. Os comandos de conte
 | F3e | Odoo 18, 19 e 20 no seu devcontainer (2.0.0): PostgreSQL e Odoo como processos do contentor, com a memória que o curso pede (`hostRequirements.memory`, até 4 GB) e os addons Enterprise do aluno montados só de leitura (avaliador 0.9.1) | feito; republicar a 2.0.0 depois deste avaliador |
 | F3 | Os outros cursos migrados (devcontainer + dependências na imagem) e republicados com versão major nova; o `dxt plugin test` a correr no devcontainer, o que serve de CI aos repositórios dos cursos | por fazer |
 | F4a | A IDE deixa de avaliar fora do contentor: `study.rs` só conhece cursos instalados (`all_courses` = plugins), `submit_step` e `learn_run` só correm no contentor do curso (um curso sem `.devcontainer/` dá `COURSE_NEEDS_UPDATE` e a UI oferece «Update the course»), o «Prepare course» é só o build da imagem e o cluster de prática só o Delonix. Saem o comando `submit` (356 comandos), o JSON da UI (`ui-app/src/content/courses/`), o `sync-ui-courses.py` e a avaliação simulada no browser; um cartão oficial por instalar diz «Install» (instala o plugin oficial pelo id). Os testes da UI usam o DTO real de duas unidades do Rust (`ui-app/tests/fixtures/learn/rust-course.json`, verificado contra o backend) | feito |
-| F4c | Apagar o que já nenhum caminho da IDE usa: os `include_str!` e o `builtin_courses` do `tutor-core` (os testes lêem `courses/` do disco), o `builtin` do `Store::install`, o caminho antigo do `sandbox`/`kindbox`/`course_cache`/`container_check` e o `odoo_check::run` (fica o `run_local` do avaliador), e o `dxt plugin test --host`. Os runners por linguagem (`runner`, `go_runner`, `js_runner`, `tool_runner`, os descritores do `plugin.rs`) ficam no `tutor-eval`: são o motor do `dxtutor-grade` dentro da imagem | por fazer |
+| F4c | Apagar o que já nenhum caminho usa: os `include_str!` e o `builtin_courses`/`load_course` do `tutor-core` (os testes lêem `courses/` do disco: `course::repo_courses`), o `builtin` do `Store::install` e do `Taken` (só os plugins instalados ocupam ids), o sandbox Podman (`sandbox`, `container_check`), o cluster kind (`kindbox`), a cache preparada na máquina (`course_cache`; fica o `course_build`: o tempo limite e as dependências compiladas na imagem) e o `odoo_check::run` (fica o `run_local`), o `dxt plugin test --host`/`--keep-cluster` e o `dxt plugin prepare` sem `.devcontainer/`. O avaliador sem a IDE responde `LIVE_UNAVAILABLE` num passo de contentores ou ao vivo (antes `COURSE_NOT_PREPARED`). A fixture de projecto prova-se pelo `dxtutor-grade --check` (`tutor-grade/tests/project_fixture.rs`). Os runners por linguagem (`runner`, `go_runner`, `js_runner`, `tool_runner`, os descritores do `plugin.rs`) ficam no `tutor-eval`: são o motor do `dxtutor-grade` dentro da imagem | feito |
 
 Até à F4a, as regras de procura do passo viviam em dois sítios: `tutor_grade::grade` e o `study::grade_in` da IDE. A F4a
 apagou o segundo: a IDE só localiza o passo (`study::located`) e o avaliador da imagem decide o resto.

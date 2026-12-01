@@ -19,8 +19,17 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use tutor_core::grade::{CheckLine, GradeReport, GradeRequest};
-/// Uma imagem que a preparação descarrega, para o diálogo de aprovação.
-pub use tutor_eval::course_cache::Package;
+/// Uma imagem que a preparação descarrega, para o diálogo de aprovação (nome, tag e o início do digest).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Package {
+    pub name: String,
+    pub version: String,
+    /// De onde vem: o digest (`sha256:44cf1793efa7`).
+    pub source: String,
+    /// A imagem está fixada pelo digest.
+    pub pinned: bool,
+}
 
 /// Onde o avaliador vê o curso, no contentor (o `tutor_grade::DEFAULT_COURSE_DIR`).
 pub const COURSE_MOUNT: &str = "/dxtutor/course";
