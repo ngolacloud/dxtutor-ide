@@ -56,7 +56,7 @@ export interface Services {
   /** os temas (features/theme.ts), lidos pelo config ao restaurar (U7m) */
   theme: Pick<typeof Theme, "THEMES">;
   /** o runtime, o desenho do pane e o contexto do projecto (features/infra.ts): o stack, a equipa e a ponte da ext (U7p2) */
-  infra: Pick<typeof Infra, "needRt" | "infraDraw" | "projectContext">;
+  infra: Pick<typeof Infra, "needRt" | "infraDraw" | "projectContext" | "infraRunChanged">;
   /** o merge publicado (a porta desktop), o discard e as cores das faixas (features/scm.ts): a ponte do scm, que avalia antes (U7p3) */
   scm: Pick<typeof Scm, "gitMerge" | "discard" | "LANE">;
   /** os problemas (features/diagnostics.ts, com o painel real por cima no desktop): o editor, o workspace e os geradores (U7p6) */
@@ -87,6 +87,8 @@ export interface Services {
   proposals: Pick<typeof CodevIndex, "proposeInEditor">;
   /** r23 F4c2: o deploy guiado (features/deploy, que avalia depois da infra): o «Promote»/«Redeploy» abrem-no */
   deploy: { open: (env: string) => void; recent: () => DeployRecord[] };
+  /** o separador Ops (features/ops, que avalia depois da infra): o «Ops ›» de um ambiente no painel Infra (I2) */
+  ops: { open: () => void };
   /** LSP P5: o Shift+Alt+F do editor é do formatador do servidor de linguagem (features/lsp, só desktop com pasta), que
    *  cai no «Format Document» do dxtutor quando não há servidor; os atalhos globais, que avaliam antes, perguntam-lhe */
   lspFormat: { handles: () => boolean };

@@ -4,7 +4,7 @@ import { parseSshConfig, sshTarget } from "../src/features/remote-config";
 
 /* ADR-0006, R6c: o Remote Explorer deixa os hosts fixos («delonix», kaeso-preprod,
  * ngolacloud-cp-01). Os hosts vêm do ~/.ssh/config real (porta `desktopPorts.remote`, falsa
- * aqui) mais os acrescentados no pane Infra; cada um abre um terminal SSH ou testa a ligação. */
+ * aqui) mais os acrescentados à mão (eram do pane Infra até à I2); cada um abre um terminal SSH ou testa a ligação. */
 
 describe("parseSshConfig", () => {
   const cfg = `# comentário
@@ -75,13 +75,30 @@ describe("Remote Explorer", () => {
     (await import("../src/features/remote")).renderRemotePane();
     await vi.waitFor(() => expect(pane().textContent).toMatch(/deploy@10\.0\.0\.5/));
     expect(pane().textContent).toMatch(/me@box/);
-    expect(pane().textContent).toMatch(/dev@edge-01.*added in Infra/);
+    expect(pane().textContent).toMatch(/dev@edge-01.*added by hand/);
     (pane().querySelector('[data-remote="connect"][data-host="prod"]') as HTMLElement).click();
     expect(connect).toHaveBeenCalledWith("prod");
     (pane().querySelector('[data-remote="test"][data-host="prod"]') as HTMLElement).click();
     expect(pane().textContent).toMatch(/a testar/);
     await vi.waitFor(() => expect(pane().textContent).toMatch(/✖ Connection refused/));
     expect(test).toHaveBeenCalledWith("prod");
+  });
+
+  it("I2: os hosts à mão acrescentam-se e tiram-se aqui (o Infra do desktop já não os tem)", async () => {
+    desktopPorts.remote = { config: async () => ({ text: "" }), connect: vi.fn(), test: vi.fn(), local: () => "me@box" };
+    w.ENVS.ssh = [];
+    const saveEnv = vi.spyOn(w.LS, "set").mockImplementation(() => undefined); // o localStorage do jsdom fica entre testes
+    (await import("../src/features/remote")).renderRemotePane();
+    await vi.waitFor(() => expect(pane().textContent).toMatch(/No hosts in ~\/\.ssh\/config\. Add one below/));
+    const add = pane().querySelector("#remote-add") as HTMLInputElement;
+    add.value = " ops@edge-02 ";
+    add.dispatchEvent(new Event("change"));
+    expect(w.ENVS.ssh).toEqual(["ops@edge-02"]);
+    expect(saveEnv).toHaveBeenCalledWith("env5", expect.objectContaining({ ssh: ["ops@edge-02"] }));
+    expect(pane().textContent).toMatch(/ops@edge-02.*added by hand/);
+    (pane().querySelector('[data-remote="del"][data-host="ops@edge-02"]') as HTMLElement).click();
+    expect(w.ENVS.ssh).toEqual([]);
+    expect(pane().querySelector('[data-remote="del"]')).toBeNull();
   });
 
   it("sem ~/.ssh/config, diz que não há hosts; um erro de leitura diz-se", async () => {

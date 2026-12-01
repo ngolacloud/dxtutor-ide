@@ -94,3 +94,9 @@ export const drawStack = (): void => { drawStackImpl(); };
 export const note = (m: string): void => { noteImpl(m); };
 export const rel = (at: number): string => G.rel(at);
 
+
+/* ───── o painel do projecto aberto (I2) ───── */
+/** A pasta aberta no disco (null no browser ou sem pasta). */
+export const projectRoot = (): string | null => (G.DXR?.root as string | undefined) || null;
+/** Abre um ficheiro do projecto pelo caminho relativo à pasta. */
+export const openRel = (p: string): void => { if (p) G.openPath((G.ROOT ?? "") + p); };

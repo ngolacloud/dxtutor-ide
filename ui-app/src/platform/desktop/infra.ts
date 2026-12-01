@@ -226,6 +226,17 @@ k8sDown(_k8sDown) {
 /* ───── staging e production no cluster real (ADR-0006, R5c1) ─────
    O manifesto (com os segredos do ambiente) entra pela entrada padrão do `kubectl apply -f -`:
    nunca toca no disco nem na linha de comandos. */
+/* os contextos do kubeconfig que o deploy guiado usa (o `ENVS.kube`), para o painel do projecto (I2): só leitura, e a
+   leitura dos ambientes passa a usar o mesmo ficheiro */
+async contexts() {
+  hydrateEnvs();
+  R.kube = await fsx.expandPath(ENVS.kube);
+  const env = { KUBECONFIG: R.kube };
+  const r = await sh("kubectl", ["config", "get-contexts", "-o", "name"], { env, timeout: 15000 });
+  if (r.code !== 0) throw new Error(String(r.stderr || "kubectl").trim().split("\n").pop());
+  const cur = await sh("kubectl", ["config", "current-context"], { env, timeout: 15000 }).catch((): ExecResult => ({ code: -1, stdout: "", stderr: "" }));
+  return { list: r.stdout.trim().split("\n").filter(Boolean), current: cur.code === 0 ? cur.stdout.trim() || null : null };
+},
 cluster: {
   async apply(t, manifest, ver) {
     setPanelTab("terminal", true);

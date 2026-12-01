@@ -128,6 +128,7 @@ function notifyOutside(): void {
     outside = null;
     drawStatus();
     services.panel?.redrawServices?.();
+    services.infra?.infraRunChanged?.();
   }, 300);
 }
 runLog.subscribe(notifyOutside);
