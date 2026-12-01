@@ -234,9 +234,10 @@ O avaliador continua no devcontainer, sem motor e sem rede. Os comandos de conte
   todos os passos. **O curso de Podman só corre no Podman** (`CourseEnv.practice_runtimes`: as verificações escrevem
   `podman …`): a unidade 9 avalia que o formato OCI deita fora o `HEALTHCHECK`, e o BuildKit guarda-o sempre; noutro
   motor, a IDE recusa com o motivo antes de construir. O de Docker corre nos dois.
-- **Por fazer:** publicar o avaliador 0.10.0 e fixá-lo nos dois `.devcontainer/` (estão no 0.9.1, que não fala com o
-  motor), republicar os dois cursos; o Kubernetes ao vivo no cluster do `delonix cluster create` (decisão do dono,
-  2026-11-30), depois de as issues do delonix estarem fechadas.
+- **Publicado** (2026-12-01): o avaliador 0.10.0 (`ghcr.io/ngolacloud/dxtutor-grade:0.10.0@sha256:ed8b691f…`, atestado),
+  fixado nos dois `.devcontainer/`; os cursos de Docker e de Podman republicados em 2.0.0.
+- **Por fazer:** o Kubernetes ao vivo no cluster do `delonix cluster create` (decisão do dono, 2026-11-30), depois de
+  as issues do delonix estarem fechadas.
 
 ## Fases
 
