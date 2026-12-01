@@ -115,10 +115,17 @@ fn write_line(out: &mut dyn Write, line: &CheckLine) -> Result<(), GradeError> {
         .map_err(|e| GradeError::new(codes::EVAL, e.to_string()))
 }
 
-/// Um passo que não pode correr aqui, por uma razão que não é do curso (a cópia do Odoo Enterprise é do aluno).
+/// Um passo que não pode correr aqui, por uma razão que não é do curso: a cópia do Odoo Enterprise é do aluno, e os
+/// passos ao vivo precisam do cluster de prática que a IDE cria (no CI não há IDE nem Delonix).
 fn cannot_run_here(why: &str) -> Option<String> {
-    why.find(tutor_core::odootest::ENTERPRISE_MISSING)
-        .map(|at| why[at..].to_string())
+    [
+        tutor_core::odootest::ENTERPRISE_MISSING,
+        tutor_core::grade::codes::LIVE_UNAVAILABLE,
+    ]
+    .iter()
+    .filter_map(|code| why.find(code))
+    .min()
+    .map(|at| why[at..].to_string())
 }
 
 /// Como se avalia o curso e com que versão das ferramentas.
@@ -337,5 +344,25 @@ fn verdict(course: &Course, step: &Step, detail: &mut String) -> Result<String, 
             }
             Ok(String::new())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cannot_run_here;
+
+    #[test]
+    fn a_step_that_needs_what_is_not_here_is_skipped_not_failed() {
+        assert_eq!(
+            cannot_run_here("evaluator error: LIVE_UNAVAILABLE: install Delonix").as_deref(),
+            Some("LIVE_UNAVAILABLE: install Delonix")
+        );
+        assert!(cannot_run_here(&format!(
+            "x {}: set it",
+            tutor_core::odootest::ENTERPRISE_MISSING
+        ))
+        .is_some());
+        assert_eq!(cannot_run_here("expected 3 replicas, found 2"), None);
+        assert_eq!(cannot_run_here("COURSE_NOT_PREPARED: prepare it"), None);
     }
 }
