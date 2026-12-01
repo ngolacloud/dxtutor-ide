@@ -12,6 +12,7 @@
 import { codevAsk } from "../../../app/codev-ask";
 import { esc, svg, toast } from "../../../core";
 import type { Problem } from "../domain/types";
+import type { RunCard } from "../domain/run-card";
 import { services } from "../../../app/services";
 import { setProblemsOverride } from "../../diagnostics";
 import { setDrawStackOverride, stackState, dxRun, dxStop } from "../../stack";
@@ -131,6 +132,12 @@ export const reportError = (where: string, e: unknown): void => {
   console.error(msg);
 };
 
+/* ───── o RUN (features/runner, que avalia depois; lido no acto) ───── */
+export const runCard = (): RunCard | null => services.runner?.summary() ?? null;
+export const runShowLog = (service: string | null, level: "error" | "warn" | null): void => services.runner?.showLog({ service, level });
+export const runStart = (): void => { void services.runner?.run(); };
+export const runStop = (): void => { void services.runner?.stop(); };
+
 export const pairLive = (): boolean => (G.PAIR as { state?: string } | undefined)?.state === "connected";
 
 /* ───── publicação ───── */
@@ -144,6 +151,8 @@ export interface Published {
   drawServices: () => void;
   /** Mostra o canal «Language servers» do Output (a lista de servidores de linguagem, LSP P6). */
   showLspLog: () => void;
+  /** O Services volta a desenhar-se se estiver à vista (o cartão do RUN mudou, R4). */
+  redrawServices: () => void;
 }
 
 /** Instala as fachadas reais. As versões do monólito continuam a servir quando não há
@@ -153,7 +162,7 @@ export function publish(p: Published): void {
   if (R) R.term = p.term;
   /* desde a U7p6 do ADR-0004 nada disto vai ao window: o atalho do terminal pelo registo, os problemas e o desenho dos
      serviços pelos ganchos dos donos (features/diagnostics.ts e features/stack.ts) */
-  services.panel = { termOwnsKey: p.ownsKey, showLspLog: p.showLspLog };
+  services.panel = { termOwnsKey: p.ownsKey, showLspLog: p.showLspLog, redrawServices: p.redrawServices };
   setProblemsOverride({
     diagnostics: (base) => (root() ? p.problems().map((x) => ({ p: fsKey(x.file), line: x.line, sev: x.severity === "error" ? "e" : "w", msg: x.message })) : base()),
     drawProblems: (base) => { if (!root()) base(); else p.drawProblems(); },

@@ -14,6 +14,8 @@ const message = (e: unknown): string => (e instanceof Error ? e.message : typeof
 export function makeRunner(deps: RunnerDeps) {
   const { copy, notifier, terminal } = deps;
   let current: Running | null = null;
+  /** a última corrida desta pasta, a correr ou já acabada (o cartão do Services e a barra de estado, R4) */
+  let last: Running | null = null;
   let busy = false;
   const listeners = new Set<() => void>();
   const emit = (): void => listeners.forEach((f) => f());
@@ -95,6 +97,7 @@ export function makeRunner(deps: RunnerDeps) {
     const run: Running = { root, config: c, label, exit: null, since: Date.now(), dev, procs: [] };
     const cwd = absCwd(root, c.cwd);
     current = run;
+    last = run;
     emit();
     deps.log.begin({ label: c.label, cwd, dev, prefixed: c.kind === "compose" || c.kind === "delonix" });
     // Não espera pelo fim (um servidor corre até alguém o parar): o fim chega quando chegar.
@@ -167,6 +170,7 @@ export function makeRunner(deps: RunnerDeps) {
     /** há RUN aqui (app desktop com pasta)? */
     available: (): boolean => deps.plan.available() && !!deps.workspace.root(),
     running: (): Running | null => current,
+    last: (): Running | null => last,
     onChange(f: () => void): () => void { listeners.add(f); return () => listeners.delete(f); },
     /** RUN: a escolha lembrada (ou a fixada, ou a única) corre logo; senão pergunta e lembra. */
     run: (): Promise<void> => guarded(async (root) => {
@@ -216,7 +220,10 @@ export function makeRunner(deps: RunnerDeps) {
     focusTerminal: (): boolean => (current ? terminal.focusTask(current.label) : false),
     /** a pasta mudou: o que corria era da outra (o terminal continua; o RUN esquece-o) */
     folderChanged(): void {
-      if (current && current.root !== deps.workspace.root()) { current = null; emit(); }
+      const root = deps.workspace.root();
+      if (last && last.root !== root) last = null;
+      if (current && current.root !== root) current = null;
+      emit();
     },
   };
 }

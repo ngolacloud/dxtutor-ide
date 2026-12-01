@@ -34,6 +34,8 @@ import { mountTerminalView, isAppKey, type TerminalView } from "./ui/terminal-vi
 import { renderProblems, problemCounts } from "./ui/problems-view";
 import { renderOutput } from "./ui/output-view";
 import { renderServices, type ServicesModel } from "./ui/services-view";
+import { runCardHtml } from "./ui/run-card-view";
+import { PANEL_RUN_CARD_MESSAGES } from "./ui/run-card-messages";
 import { renderAssistant, promptForCommand, promptForProblem, ASSISTANT_MARK } from "./ui/assistant-view";
 import { bindActions, type ActionTable } from "./ui/actions";
 
@@ -192,9 +194,10 @@ function boot(): void {
     svc.stackLoading = false;
     drawServices();
   }
+  const tRun = translator(PANEL_RUN_CARD_MESSAGES);
   function drawServices(): void {
     const el = $("#pc-services");
-    if (el) renderServices(el, svc);
+    if (el) renderServices(el, svc, runCardHtml(L.runCard(), svc.ports, tRun));
   }
 
   const dbgEl = (): HTMLElement | null => $("#pc-dbg");
@@ -292,6 +295,9 @@ function boot(): void {
     "sv-open": { on: "click", run: (e) => workspace.openUrl(e.on) },
     "sv-copy": { on: "click", run: (e) => { void copyText(e.on).then((ok) => L.toast(ok ? `Copied ${e.on}` : e.on)); } },
     "sv-up": { on: "click", run: () => { L.composeUp(); } },
+    "sv-run-log": { on: "click", run: (e) => { const [service, level] = e.on.split("|"); L.runShowLog(service || null, level === "error" || level === "warn" ? level : null); } },
+    "sv-run-stop": { on: "click", run: () => L.runStop() },
+    "sv-run-start": { on: "click", run: () => L.runStart() },
     "sv-down": { on: "click", run: () => { L.composeDown(); } },
     "dx-ask-cmd": { on: "click", run: (e) => {
       const f = terminals.failures()[parseInt(e.on, 10)];
@@ -438,6 +444,7 @@ function boot(): void {
       drawToolbar();
       drawOutput();
     },
+    redrawServices: () => { if (visible("services")) drawServices(); },
     drawServices: () => {
       svc.stack = L.stack();
       svc.compose = L.root() ? L.composeFile() : null;

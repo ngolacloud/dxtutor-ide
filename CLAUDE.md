@@ -836,6 +836,15 @@ R4 integração.
   plano, reinicia o que corre e vai na linha da auditoria. O Compose corre em primeiro plano (`up --build`): os serviços
   chegam prefixados na saída da tarefa; o plano dá-lhe `COMPOSE_PROGRESS=plain` (no terminal, o progresso redesenha o
   ecrã e cada quadro seria uma linha). Testes: `tests/runner.log.test.ts`, `cargo test -p tutor-eval runplan`.
+- **R4 — integração** (`domain/summary.ts`; no painel `domain/run-card.ts`, `ui/run-card-view.ts`): o runner guarda a
+  última corrida da pasta (`last()`, esquecida ao trocar de pasta) e resume-a com as contagens do registo (`byService`:
+  erros e avisos por serviço, que saem com as linhas que caem da cabeça) em `services.runner.summary()`; o painel lê-o
+  no acto e põe o cartão «Run» no topo do Services (estado, comando, pasta, serviços → `showLog({service, level})` abre
+  o Run log filtrado, as portas do plano em escuta ou não, Stop/Run). O `#st-run` (só desktop, antes do `#st-tests`):
+  «▶ Run» parado (corre), «● rótulo» a correr, «✖ rótulo (código)» quando saiu mal (130 não conta) — os dois abrem o
+  Run log. Barra e cartão acompanham no máximo 3×/s; o painel só redesenha com o Services à vista
+  (`services.panel.redrawServices`). O passo `run` do auto-teste corre um Makefile real numa pasta temporária: Ctrl+R,
+  aprovação, níveis, filtro, ligação, barra, cartão, modo debug e Shift+F5. Testes: `tests/runner.card.test.ts`.
 
 ## A barra de título é nossa (`ui-app/src/features/titlebar/`, 2026-12-01)
 

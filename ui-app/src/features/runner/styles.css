@@ -40,3 +40,7 @@
 .rl-ft{padding:3px 12px;font-size:11px;color:var(--fg-muted);border-top:1px solid var(--seam)}
 .rl-ft:empty{display:none}
 .rl-badge.bad{background:var(--red);color:#fff}.rl-badge.live{color:var(--green)}
+
+/* o `#st-run` da barra de estado (R4) */
+.status .st-run.live{color:var(--green)}
+.status .st-run.failed{color:var(--red)}

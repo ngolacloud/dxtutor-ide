@@ -26,6 +26,7 @@ import type * as Testing from "../features/testing/index";
 import type * as CodevIndex from "../features/codev/index";
 import type { DeployRecord } from "../features/deploy/domain/types";
 import type { BacklogCreated } from "../features/project/domain/backlog";
+import type { RunCard } from "../features/panel/domain/run-card";
 
 export interface Services {
   /** o Learning Track (features/learn.ts), lido pelo pane do tutor, que avalia antes */
@@ -65,6 +66,8 @@ export interface Services {
     termOwnsKey: (e: KeyboardEvent) => boolean;
     /** mostra o canal «Language servers» do Output (o registo dos servidores de linguagem, LSP P6) */
     showLspLog?: () => void;
+    /** o Services volta a desenhar-se (o cartão do RUN mudou, R4); só quando está à vista */
+    redrawServices?: () => void;
   };
   /** abrir o Project (features/project/index.ts, que avalia depois das boas-vindas — r23 F6) */
   project: Pick<typeof Project, "openProject"> & {
@@ -95,7 +98,13 @@ export interface Services {
    *  «Co-Devs» e do Project, que o abrem no acto) */
   integration: { open(key: string, project?: string): void };
   /** o RUN (features/runner, que avalia depois dos atalhos): correr o projecto como ele diz que corre */
-  runner: { available(): boolean; run(): Promise<void>; select(): Promise<void>; stop(): Promise<boolean>; running(): unknown };
+  runner: {
+    available(): boolean; run(): Promise<void>; select(): Promise<void>; stop(): Promise<boolean>; running(): unknown;
+    /** o cartão do Services (R4): a última corrida desta pasta; null = nada correu */
+    summary(): RunCard | null;
+    /** abre o «Run log», só com um serviço e/ou um nível (null = todos) */
+    showLog(o?: { service?: string | null; level?: "error" | "warn" | null }): void;
+  };
   /** r23 F4c/F5a: the Vault the IDE is signed in to (features/vault, que avalia depois do Ops), null otherwise */
   vault: { signedIn: () => { addr: string; namespace: string | null } | null };
   /** a disposição da janela (features/layout, que avalia depois da moldura): os atalhos globais (F11, Ctrl+K Z)

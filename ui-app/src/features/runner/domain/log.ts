@@ -99,10 +99,12 @@ export interface LogBuffer {
   last: Record<string, Level | null>;
   services: string[];
   counts: Record<Level, number>;
+  /** erros e avisos de cada serviço, nas linhas que o registo ainda tem (o cartão do Services, R4) */
+  byService: Record<string, { error: number; warn: number }>;
 }
 export const MAX_LINES = 10000;
 
-export const emptyBuffer = (): LogBuffer => ({ lines: [], dropped: 0, seq: 0, last: {}, services: [], counts: { error: 0, warn: 0, info: 0, debug: 0 } });
+export const emptyBuffer = (): LogBuffer => ({ lines: [], dropped: 0, seq: 0, last: {}, services: [], counts: { error: 0, warn: 0, info: 0, debug: 0 }, byService: {} });
 
 /** Junta uma linha (já limpa) ao registo. `service` vem de fora (um `logs -f` por serviço); `prefixed` (a saída de um
  *  Compose ou Delonix) tira o `serviço | ` da frente e, sem `service`, usa-o (noutra saída, um `a | b` é texto). */
@@ -119,12 +121,19 @@ export function append(b: LogBuffer, raw: string, o: { service?: string | null; 
   const line: LogLine = { seq: ++b.seq, service, level, err: !!o.err, text };
   b.lines.push(line);
   b.counts[level ?? "info"]++;
+  serviceCount(b, line, 1);
   if (b.lines.length > MAX_LINES) {
     const out = b.lines.splice(0, b.lines.length - MAX_LINES);
     b.dropped += out.length;
-    for (const l of out) b.counts[l.level ?? "info"]--;
+    for (const l of out) { b.counts[l.level ?? "info"]--; serviceCount(b, l, -1); }
   }
   return line;
+}
+
+function serviceCount(b: LogBuffer, l: LogLine, d: 1 | -1): void {
+  if (!l.service || (l.level !== "error" && l.level !== "warn")) return;
+  const c = (b.byService[l.service] ??= { error: 0, warn: 0 });
+  c[l.level] += d;
 }
 
 export interface LogFilter {

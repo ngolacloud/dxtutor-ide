@@ -15,6 +15,7 @@ import { mountRunLog } from "./ui/log-view";
 import { registerActions } from "../../app/actions";
 import { isDesktop } from "../../platform/tauri/core";
 import type { Level } from "./domain/log";
+import { statusItem, summarize, type RunSummary } from "./domain/summary";
 import { RUN_MESSAGES } from "./ui/messages";
 import { tauriAudit, tauriDevcontainer, tauriPlan } from "./infrastructure/tauri";
 import { memoryPort, openLogLink, paletteCommand, palettePicker, procPort, setPanelTab, terminalPort, workspacePort } from "./infrastructure/legacy-bridge";
@@ -85,8 +86,52 @@ registerActions({
   "runlog:clear": { click: () => runLog.clear() },
   "runlog:stop": { click: () => { void runner.stop(); } },
   "runlog:rerun": { click: () => { void runner.rerun(); } },
+  "runlog:status": { click: () => { if (statusItem(summary()).kind === "idle") runProject(); else showLog(); } },
   "runlog:open": { click: (c) => { const [p, l] = c.on.split("|"); openLogLink(p, l ? +l : undefined, runLog.state().cwd); } },
 });
+
+/** a última corrida desta pasta e o que o Run log contou dela (o cartão do Services e o `#st-run`, R4) */
+function summary(): RunSummary | null {
+  const last = runner.last();
+  return last ? summarize(last.config, runLog.state()) : null;
+}
+function showLog(o: { service?: string | null; level?: "error" | "warn" | null } = {}): void {
+  if (!ensureTab()) return;
+  runLog.focus(o);
+  schedule();
+  setPanelTab("runlog");
+}
+
+/* ───── o `#st-run` da barra de estado (só no desktop): ▶ Run · ● a correr · ✖ saiu mal ───── */
+function drawStatus(): void {
+  const el = document.getElementById("st-run");
+  if (!el) return;
+  const it = statusItem(summary());
+  const text = it.kind === "live" ? `● ${it.label}` : it.kind === "failed" ? `✖ ${it.label} (${it.code})` : `▶ ${t("stRun")}`;
+  if (el.textContent !== text) el.textContent = text;
+  el.title = it.kind === "live" ? t("stLive", { label: it.label }) : it.kind === "failed" ? t("stFailed", { label: it.label, code: it.code ?? "" }) : t("stIdle");
+  el.className = `si opt st-run ${it.kind}`;
+  el.style.display = runner.available() ? "" : "none";
+}
+if (isDesktop()) {
+  const b = document.createElement("button");
+  b.id = "st-run";
+  b.dataset.action = "runlog:status";
+  b.style.display = "none";
+  document.getElementById("st-tests")?.insertAdjacentElement("beforebegin", b);
+}
+/* o cartão do Services e a barra de estado acompanham o RUN, no máximo 3 vezes por segundo (a saída pode ser muita) */
+let outside: ReturnType<typeof setTimeout> | null = null;
+function notifyOutside(): void {
+  if (outside) return;
+  outside = setTimeout(() => {
+    outside = null;
+    drawStatus();
+    services.panel?.redrawServices?.();
+  }, 300);
+}
+runLog.subscribe(notifyOutside);
+runner.onChange(notifyOutside);
 
 services.runner = {
   available: () => runner.available(),
@@ -94,6 +139,8 @@ services.runner = {
   select: () => runner.select(),
   stop: () => runner.stop(),
   running: () => runner.running(),
+  summary,
+  showLog,
 };
 
 paletteCommand(t("cmdRun"), "Ctrl+R", runProject);
@@ -102,4 +149,4 @@ paletteCommand(t("cmdStop"), "Shift+F5", stopRunOrDebug);
 paletteCommand(t("cmdDev"), "", () => { void runner.toggleDev(); });
 if (isDesktop()) paletteCommand(`View: ${t("tab")}`, "", () => { if (ensureTab()) { schedule(); setPanelTab("runlog"); } });
 document.addEventListener("dx:workspace", () => { const r = workspacePort.root(); runLog.setDev(!!r && memoryPort.dev(r)); });
-document.addEventListener("dx:workspace", () => runner.folderChanged());
+document.addEventListener("dx:workspace", () => { runner.folderChanged(); drawStatus(); });

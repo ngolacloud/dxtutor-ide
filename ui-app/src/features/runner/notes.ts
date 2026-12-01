@@ -69,6 +69,24 @@ export const RUNNER_NOTES: FeatureNotes = {
       covers: ["runlog:dev"],
     },
     {
+      title: "O RUN na barra de estado e no Services",
+      where: ["barra de estado › ▶ Run", "painel › Services › Run"],
+      what: "A barra de estado diz o que o RUN está a fazer nesta pasta: «▶ Run» parado, «● nome» a correr, «✖ nome (código)» quando acabou mal. No painel Services, o cartão Run mostra a última corrida: o estado, o comando e a pasta, cada serviço com os erros e avisos que o Run log contou, e as portas do projecto em escuta ou não.",
+      howTo: [
+        "Clica em «▶ Run» na barra de estado para correr o projecto (o mesmo que Ctrl+R).",
+        "A correr, ou depois de falhar, clica nele para abrir o Run log.",
+        "No Services, clica no nome de um serviço para ver só os registos dele, ou no número de erros para ver só os erros dele.",
+        "«Open» abre no browser uma porta que está em escuta; «■ Stop» e «▶ Run» param e correm.",
+      ],
+      flow: [
+        "O runner guarda a última corrida da pasta (mesmo depois de acabar) e resume-a com as contagens do Run log; o painel lê esse resumo no acto e junta-lhe as portas em escuta do `/proc/net/tcp`.",
+        "A barra e o cartão acompanham a saída no máximo 3 vezes por segundo; o cartão só se redesenha com o Services à vista.",
+      ],
+      tips: ["Ctrl+C (código 130) não conta como falha."],
+      limits: ["As contagens são das linhas que o Run log ainda guarda (as últimas 10 000).", "Uma porta só aparece se o plano a declarar (Compose, devcontainer, `run.json`)."],
+      covers: ["runlog:status", "sv-run-log", "sv-run-stop", "sv-run-start"],
+    },
+    {
       title: "Parar o que está a correr",
       where: ["Shift+F5", "paleta › Run: Stop"],
       what: "Pára a depuração, se houver uma; senão pára o que o RUN pôs a correr: Ctrl+C no terminal da tarefa (e, se não sair em 8 segundos, mata-o) e, num Compose ou Delonix, o comando de paragem do projecto (`docker compose down`, `delonix stack destroy`, `make down`).",
