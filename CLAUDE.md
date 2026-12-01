@@ -906,6 +906,44 @@ features/layout/
   as 11 linhas, uma visibilidade a aplicar-se (a barra de estado sai do ecrã), repor, e as permissões
   `set_fullscreen`/`is_fullscreen` aceites.
 
+## Os ícones da interface, medidos (`ui-app/src/boot.ts`, `scripts/icon-audit.mjs`, 2026-12-01)
+
+Decisão do dono (a terceira parte do pedido do Antigravity): **os 63 ícones ficam os nossos** — os Codicons do
+VS Code são **CC BY 4.0**, não MIT como se pensava (no `microsoft/vscode-codicons` o `LICENSE` é CC BY 4.0 e só o
+`LICENSE-CODE` é MIT), e trocar o conjunto por uma licença com obrigação de atribuição não se justificava. Em vez
+da troca, afinaram-se os que estavam medidos fora de tom. **Nada de gosto: tudo medido no motor de desenho**
+(`npm run icons:check` → `scripts/icon-audit.mjs`, Chromium pelo Playwright; o `getBBox` do próprio `<svg>`, que
+conta os `transform` dos filhos).
+
+O que a medição encontrou e ficou corrigido:
+- **`class="fill"` não preenchia nada.** O `base.css` só tinha `svg.ico.fill` (a classe no `<svg>`), e a tabela de
+  ícones põe `class="fill"` no CAMINHO: as 9 formas marcadas herdavam o `fill:none` do svg e desenhavam-se em
+  CONTORNO (`sparkle`, `folder`, `folderOpen`, `dots`, `python`, `rust`, `broadcast`). Regra nova:
+  `svg.ico .fill{fill:currentColor;stroke:none}`.
+- **O buraco do `rust` era pintado com `--bg-side`** (`.ic-hole`): certo na barra lateral, errado em todo o resto.
+  Agora é um buraco a sério — subcaminho com `fill-rule="evenodd"` — e o `.ic-hole` deixou de existir.
+- **O `folder` desenhava fora do viewBox** (a aresta de baixo ia a x = −0,6, 15 de largura): `h-13` → `h-11.8`, e
+  fica 1,6..14,4 como o `folderOpen`.
+- **Descentrados**: `collapse` (6,75 / 6,5), `sparkle` (cy 7), `python` (cx 4,8 — só estava desenhada METADE da
+  marca; a outra é a mesma forma rodada 180°), `rust` e `cloud`. Centrados por `translate` (ou pelos y absolutos,
+  no `sparkle`).
+- **O traço desenhado ia de 0,93 px (barra de estado, 13 px) a 1,58 px (cartão do Code review, 22 px)** — 70% de
+  diferença no mesmo conjunto, porque só dois contextos ajustavam o `stroke-width`. Agora cada contexto que muda o
+  tamanho ajusta-o para o traço VISÍVEL ficar nos ~1,15 px da base: 22 px → 0,84 · 15 px → 1,23 · 14 px → 1,31 ·
+  13 px → 1,42.
+
+Regras que ficam:
+- **`npm run icons:check`** reprova um ícone cortado pelo viewBox, descentrado (centro a mais de 0,8 de (8,8)) ou
+  fora do tamanho de tom (±28% da mediana, 11,6). `chev`, `close`, `win-close`, `win-min` e `dots` estão na lista
+  `THIN`: são estreitos por natureza, como no VS Code.
+- `tests/icons.test.ts` guarda o que se prova sem motor de desenho: a regra do `fill`, nenhum `.ic-hole`, nenhuma
+  coordenada absoluta fora de [−0,5; 16,5] e o traço por tamanho.
+- **Nenhum golden mudou**: os 7 snapshots que mostram ícones não contêm nenhum dos corrigidos (medido antes de
+  mexer — `folder`, `collapse`, `python`, `rust`, `cloud` e `sparkle` não aparecem em nenhum), e o resto da
+  afinação é CSS, que não entra nos snapshots.
+- O conjunto `.cc-ico` do compositor (17/18 px, pesos 1,2–1,7) é outro e ficou como estava: foi afinado à mão para
+  dar ênfase ao botão de enviar.
+
 ## CSS por feature (`ui-app/src/app/styles.ts`, ADR-0004 U6a)
 
 Não há `public/styles.css` (partiu-se na U6a). Os tokens estão em `app/styles/theme.css`, a base partilhada
