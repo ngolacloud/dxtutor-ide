@@ -20,6 +20,9 @@ export interface FrameClient {
   startDragging(): Promise<void>;
   startResizeDragging(edge: FrameEdge): Promise<void>;
   isMaximized(): Promise<boolean>;
+  /** Ecrã inteiro (o modo «Full Screen» do layout). */
+  isFullscreen(): Promise<boolean>;
+  setFullscreen(on: boolean): Promise<void>;
   /** O `tauri://resize` da janela (mover e redimensionar); devolve quem cancela a subscrição. */
   onResize(handler: () => void): Promise<() => void>;
 }
@@ -37,6 +40,8 @@ export function frameClient(inv: Invoker = invoke): FrameClient {
     /* o `setter!` do plugin recebe o valor em `value` (PascalCase, como o enum do Rust) */
     startResizeDragging: (edge) => call("start_resize_dragging", { value: edge }),
     isMaximized: () => inv<boolean>(cmd("is_maximized"), { label: null }),
+    isFullscreen: () => inv<boolean>(cmd("is_fullscreen"), { label: null }),
+    setFullscreen: (on) => call("set_fullscreen", { value: on }),
     onResize: (handler) => listen("tauri://resize", () => handler()),
   };
 }

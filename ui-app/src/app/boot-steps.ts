@@ -9,6 +9,7 @@ import { openArch } from "../features/arch/index";
 import { openProject } from "../features/project/index";
 import { showOnStartup as showWelcomeOnStartup, STORAGE_KEY as WELCOME_STORAGE_KEY } from "../features/welcome/domain/progress";
 import { LS } from "./store/storage";
+import { services } from "./services";
 import { openCodevRun } from "../features/codev/index";
 import { CMD, buildMenus, LCUR } from "./commands";
 import { buildDocker, ACTS, OVERFLOW } from "../boot";
@@ -34,7 +35,6 @@ import { dbgStep, dbgStepInto, toggleBp, drawDbg } from "../features/debug";
 import { explainCmd, reviewCmd } from "../features/codereview";
 import { dxStop, drawStack } from "../features/stack";
 import { runProject, runOrDebug, stopRunOrDebug } from "./run-keys";
-import { services } from "./services";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(BOOT_MESSAGES);
 
@@ -47,7 +47,7 @@ function boot(){loadCfg();resetWorkspace();syncTree();
   OVERFLOW.length=0;OVERFLOW.push({l:'Remote Explorer',pane:'remote'},{l:'Containers',pane:'containers'});
   $('#brand')!.innerHTML=svg('sparkle');buildMenus();buildMenubar();buildActivity();buildDocker();$('.act')!.classList.add('on');
   $$('.ptab').forEach(b=>b.onclick=()=>setPanelTab(b.dataset.pt!));
-  mkRz($('#rsz-side')!,'--side-w',250,170,460);mkRz($('#rsz-agent')!,'--agent-w',380,300,640,true);
+  mkRz($('#rsz-side')!,'--side-w',250,170,460,()=>services.layout?.sidebarRight()===true);mkRz($('#rsz-agent')!,'--agent-w',380,300,640,()=>services.layout?.sidebarRight()!==true);
   const pi=$('#pal-in');pi!.oninput=()=>{palState.idx=0;palDraw();};pi!.onkeydown=e=>{if(e.key==='ArrowDown'){e.preventDefault();palState.idx=Math.min(PITEMS.length-1,palState.idx+1);palDraw();}else if(e.key==='ArrowUp'){e.preventDefault();palState.idx=Math.max(0,palState.idx-1);palDraw();}else if(e.key==='Enter'){e.preventDefault();palRun(palState.idx);}};
   $('#pal')!.onclick=e=>{const it=(e.target as Element).closest<HTMLElement>('.pi');if(it)palRun(+it.dataset.i!);else if(!(e.target as Element).closest('.pal-box'))closePal();};
   /* teclado do #ag-input: dono agora o compositor (features/codev/ui/composer.ts) */

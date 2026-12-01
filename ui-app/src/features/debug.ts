@@ -355,7 +355,7 @@ const dbgStepOver = (): Promise<void> => dbgStep(false);
 export { renderDebugPane, BPS as dbgBreaks, dbgCurrent, startDebug, dbgContinue, dbgStepOver as dbgStep, dbgStepInto, dbgStop, toggleBp, drawDbg, saveBps };
 /* r23 F2: os atalhos novos (features/shortcuts.ts) e a paleta (app/commands.ts) */
 /* O RUN (R2): o F5 depura quando há o que depurar e, senão, corre o projecto. */
-/** Há uma sessão de depuração (a correr ou parada)? */
+/** Há uma sessão de depuração (a correr ou parada)? O F5/Shift+F5 do RUN e o F11 (step into a depurar, ecrã inteiro sem sessão). */
 export const dbgActive = (): boolean => !!SESSION;
 /** Há um programa para o F5 depurar na pasta? Um projecto Cargo com binários na raiz (o que o F5 constrói e lança),
  *  ou um CMake (o F5 pergunta pelo executável). */

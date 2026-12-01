@@ -116,6 +116,8 @@ window.P={
   'win-max':'<rect x="3.2" y="3.2" width="9.6" height="9.6" rx=".6"/>',
   'win-restore':'<path d="M5.4 5.4V4a.8.8 0 0 1 .8-.8h6.6a.8.8 0 0 1 .8.8v6.6a.8.8 0 0 1-.8.8h-1.4"/><rect x="2.8" y="5.4" width="7.8" height="7.8" rx=".7"/>',
   'win-close':'<path d="M4 4l8 8M12 4l-8 8"/>',
+  /* o «Customize Layout» (feature `layout`): a moldura repartida em barra lateral, editor e painel */
+  'layout-all':'<rect x="2" y="2.6" width="12" height="10.8" rx="1.2"/><path d="M6.2 2.6v10.8M6.2 10.2H14"/>',
 };
 window.svg = function(name,cls){return `<svg class="ico${cls?' '+cls:''}" viewBox="0 0 16 16">${P[name]||P.file}</svg>`;}
 
