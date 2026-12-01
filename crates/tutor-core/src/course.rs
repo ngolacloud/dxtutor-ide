@@ -738,8 +738,8 @@ mod tests {
             .expect("curso para a linguagem go");
         assert_eq!(by_lang.id, "go-basics");
 
-        // As unidades u1–u10, udb1–udb6 e u11–u14 abrem com uma lição; a apresentação também está em português.
-        for unit in course.units.iter().take(20) {
+        // Todas as unidades abrem com uma lição; a apresentação também está em português.
+        for unit in &course.units {
             assert!(!unit.steps[0].lesson.is_empty(), "{} sem lição", unit.id);
         }
         assert!(!course.pt.overview.is_empty());

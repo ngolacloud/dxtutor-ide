@@ -273,7 +273,7 @@ A good lesson starts from a problem the reader knows, shows the error before the
 lessons follow a shop in Luanda) and ends in a table. `courses/rust` (every unit, `u1-hello` to `u26-recursion-dp`
 and the database units `udb1` to `udb6`) is the model. A lesson whose programs need a crate declares it in the concept step's `dependencies`,
 as a challenge does (the database lessons use `rusqlite` and `r2d2`).
-`courses/go` (`u1-hello` to `u14-shared-state` and `udb1` to `udb6`) is the same format in Go: the lesson programs are `package main`, the
+`courses/go` (every unit) is the same format in Go: the lesson programs are `package main`, the
 challenges `package student` with `go test`.
 
 ### Project steps: several files
