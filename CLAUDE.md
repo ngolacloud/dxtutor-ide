@@ -920,6 +920,16 @@ features/layout/
 - **Barra lateral à direita:** ela e a secundária trocam de lado (como no VS Code) por `grid-column` explícito, e o
   arrasto dos separadores inverte-se — o `mkRz` da shell aceita o `inv` como FUNÇÃO e pergunta
   `services.layout?.sidebarRight()` no momento em que se agarra.
+- **GOTCHA-grelha (corrigido a 2026-12-01, bug do #148): um painel escondido deixa de ser item da grelha.** A
+  moldura é uma grelha CSS e o layout esconde partes com `display:none` — com colocação AUTOMÁTICA, cada parte
+  escondida empurra as outras uma coluna. Medido no Chromium sobre a UI construída (1440×900): o Zen deixava o
+  editor a **0 px** (faixas `0 0 1fr 0`, o editor caía na primeira; o corpo a 132 px), esconder a barra de
+  actividade punha o editor a **250 px** (a largura da barra lateral), e a barra lateral à direita empilhava os
+  quatro painéis em quatro linhas (editor 762×**290**, corpo a 0) porque a colocação esparsa salta de linha quando
+  a coluna vem antes do cursor. Por isso **cada painel tem coluna E linha explícitas** (`.mid>.activity|.side|
+  .edit|.agent` no `shell.css`; o layout troca-as com a barra à direita e o Zen dá a faixa toda ao editor). Nenhum
+  teste sem motor de desenho vê isto — o jsdom não faz layout: a rede é o `e2e/layout.e2e.ts`, que mede a caixa do
+  editor em cada combinação de classes `lay-*` e reprova um editor colapsado.
 - **F11 e Ctrl+K Z** ficam nos atalhos globais (`features/shortcuts.ts`), que perguntam por nós no acto: o F11 é o
   «step into» quando há sessão de depuração (`dbgActive()`, novo export da `features/debug`) e o ecrã inteiro
   quando não há. O Ctrl+Alt+B (barra lateral secundária) é da feature. O F11 entrou no `ELSEWHERE` do
