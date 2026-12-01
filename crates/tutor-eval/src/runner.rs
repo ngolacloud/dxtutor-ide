@@ -38,7 +38,7 @@ use anyhow::{Context, Result};
 use tutor_core::{BuildEnv, Phase, Probe};
 
 use crate::complexity::{self, Estimate, Sample};
-use crate::course_cache::{cargo_env, CargoEnv};
+use crate::course_build::{cargo_env, CargoEnv};
 use crate::lang::{Diagnostic, LanguageRunner, Severity};
 
 // ── Limites do sandbox (configuráveis por constante) ────────────────────────
@@ -118,9 +118,8 @@ impl LanguageRunner for RustRunner {
             .tempdir()
             .context("criar directório temporário da submissão")?;
         let root = dir.path();
-        // Num curso preparado, a cache do curso e o seu tempo limite (ou a recusa clara de um
-        // curso por preparar, antes de escrever o que quer que seja).
-        let env = cargo_env(&phase.build)?;
+        // O tempo limite do curso e, no contentor dele, as dependências que a imagem compilou.
+        let env = cargo_env(&phase.build);
         // Sem sonda aqui: a correcção não precisa do binário da sonda.
         scaffold_package(root, student_code, &phase.tests, None, &phase.dependencies)?;
         env.seed_lock(root)?;
@@ -170,7 +169,7 @@ impl LanguageRunner for RustRunner {
             .project
             .as_ref()
             .with_context(|| format!("step `{}` is not a project step", phase.id))?;
-        let env = cargo_env(&phase.build)?;
+        let env = cargo_env(&phase.build);
         let dir = tempfile::Builder::new()
             .prefix("dxtutor-project-")
             .tempdir()
@@ -261,17 +260,13 @@ pub fn run_rust_snippet_with_deps(code: &str, deps: &[String]) -> Result<RunOutp
     run_rust_snippet_in(code, deps, &BuildEnv::default())
 }
 
-/// Like [`run_rust_snippet_with_deps`] for a drill of a course with a `[build]`: a prepared
-/// course compiles offline against its course cache with its own timeout (and is refused with
-/// [`crate::course_cache::NOT_PREPARED`] before it is prepared).
+/// Like [`run_rust_snippet_with_deps`] for a drill of a course with a `[build]`: its own timeout and, in the course's
+/// container, the dependencies its image compiled.
 pub fn run_rust_snippet_in(code: &str, deps: &[String], build: &BuildEnv) -> Result<RunOutput> {
-    let env = cargo_env(build)?;
+    let env = cargo_env(build);
     // Motor != Host ⇒ compila+corre dentro do container `rust:1-slim` (com cache de
-    // cargo e rede), deixando o caminho host intacto a seguir. Um curso preparado usa a sua
-    // cache no host (é lá que ela vive).
-    if env.cache.is_none()
-        && crate::container::current_engine() != crate::container::SandboxEngine::Host
-    {
+    // cargo e rede), deixando o caminho host intacto a seguir.
+    if crate::container::current_engine() != crate::container::SandboxEngine::Host {
         return crate::container::run_rust_snippet_in_container_deps(code, deps);
     }
 
@@ -286,7 +281,6 @@ pub fn run_rust_snippet_in(code: &str, deps: &[String], build: &BuildEnv) -> Res
     let mut cmd = Command::new("cargo");
     cmd.args(["run", "--quiet"]).current_dir(root);
     configure_cargo_env(&mut cmd);
-    env.apply(&mut cmd);
 
     let outcome =
         run_guarded(cmd, root, "run", env.timeout, None).context("executar `cargo run`")?;
@@ -448,7 +442,6 @@ fn run_tests(root: &Path, env: &CargoEnv, args: &[&str]) -> Result<Correctness> 
     let mut cmd = Command::new("cargo");
     cmd.args(args).current_dir(root);
     configure_cargo_env(&mut cmd);
-    env.apply(&mut cmd);
 
     // Sem rlimits estritos: o compilador precisa de folga de memória e de escrever
     // artefactos. A guarda aqui é o timeout de parede + grupo de processos próprio.

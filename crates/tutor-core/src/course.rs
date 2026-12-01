@@ -409,172 +409,45 @@ fn default_placeholder_policy() -> String {
     "shown".to_string()
 }
 
-// Os cursos embutidos são os plugins oficiais (courses/<id>/), a mesma fonte publicada em
-// github.com/ngolacloud/dxtutor-course-<id> — ver courses/README.md.
-const RUST_BEGINNER: &str = include_str!("../../../courses/rust/courses/rust.toml");
-const GO_BASICS: &str = include_str!("../../../courses/go/courses/go.toml");
-/// Python: embutido só no BACKEND (o protótipo de browser não traz o JSON, para manter o
-/// bundle pequeno) — no desktop aparece pelo `get_course`, avaliado pelo descritor Python.
-const PYTHON_BASICS: &str = include_str!("../../../courses/python/courses/python.toml");
-/// C++: também só no backend; avaliado pelo descritor C++ (g++ C++20 + mini-harness TEST/CHECK).
-const CPP_BASICS: &str = include_str!("../../../courses/cpp/courses/cpp.toml");
-/// TypeScript: também só no backend; avaliado pelo descritor TypeScript (Node com type stripping).
-const TYPESCRIPT_BASICS: &str = include_str!("../../../courses/typescript/courses/typescript.toml");
-/// SQL: também só no backend; avaliado pelo descritor SQL (o SQLite do Python + unittest).
-const SQL_BASICS: &str = include_str!("../../../courses/sql/courses/sql.toml");
-/// Java: também só no backend; avaliado pelo descritor Java (source launcher do JDK 21).
-const JAVA_BASICS: &str = include_str!("../../../courses/java/courses/java.toml");
-/// Kotlin: também só no backend; avaliado pelo descritor Kotlin (kotlinc + java, coroutines).
-const KOTLIN_BASICS: &str = include_str!("../../../courses/kotlin/courses/kotlin.toml");
-/// C#: também só no backend; avaliado pelo descritor C# (Roslyn do SDK do .NET 8).
-const CSHARP_BASICS: &str = include_str!("../../../courses/csharp/courses/csharp.toml");
-/// Swift: também só no backend; avaliado pelo descritor Swift (swiftc em modo Swift 6).
-const SWIFT_BASICS: &str = include_str!("../../../courses/swift/courses/swift.toml");
-/// Dxjs: o primeiro curso de FRAMEWORK embutido (só no backend), avaliado pelo descritor
-/// TypeScript. A biblioteca não está no npm: o curso traz o bundle de uma versão fixa e um DOM
-/// para o Node como ficheiros de apoio ([`DXJS_SUPPORT`]), e a avaliação corre sem rede.
-const DXJS_BASICS: &str = include_str!("../../../courses/dxjs/courses/dxjs.toml");
-
-/// Os ficheiros de apoio do curso Dxjs, embutidos como o TOML: fonte no plugin → conteúdo.
-/// Cada fonte que o `[support]` do curso declara tem de estar aqui, e só essas (um teste
-/// verifica as duas coisas).
-const DXJS_SUPPORT: &[(&str, &str)] = &[
-    (
-        "support/dxjs-1.3.0.js",
-        include_str!("../../../courses/dxjs/support/dxjs-1.3.0.js"),
-    ),
-    (
-        "support/core/package.json",
-        include_str!("../../../courses/dxjs/support/core/package.json"),
-    ),
-    (
-        "support/core/index.js",
-        include_str!("../../../courses/dxjs/support/core/index.js"),
-    ),
-    (
-        "support/dom/package.json",
-        include_str!("../../../courses/dxjs/support/dom/package.json"),
-    ),
-    (
-        "support/dom/index.js",
-        include_str!("../../../courses/dxjs/support/dom/index.js"),
-    ),
-    (
-        "support/component/package.json",
-        include_str!("../../../courses/dxjs/support/component/package.json"),
-    ),
-    (
-        "support/component/index.js",
-        include_str!("../../../courses/dxjs/support/component/index.js"),
-    ),
-    (
-        "support/query/package.json",
-        include_str!("../../../courses/dxjs/support/query/package.json"),
-    ),
-    (
-        "support/query/index.js",
-        include_str!("../../../courses/dxjs/support/query/index.js"),
-    ),
-    (
-        "support/forms/package.json",
-        include_str!("../../../courses/dxjs/support/forms/package.json"),
-    ),
-    (
-        "support/forms/index.js",
-        include_str!("../../../courses/dxjs/support/forms/index.js"),
-    ),
-    (
-        "support/happy-dom/package.json",
-        include_str!("../../../courses/dxjs/support/happy-dom/package.json"),
-    ),
-    (
-        "support/happy-dom-15.11.7.js",
-        include_str!("../../../courses/dxjs/support/happy-dom-15.11.7.js"),
-    ),
-    (
-        "support/dxtutor-dom/package.json",
-        include_str!("../../../courses/dxjs/support/dxtutor-dom/package.json"),
-    ),
-    (
-        "support/dxtutor-dom/index.js",
-        include_str!("../../../courses/dxjs/support/dxtutor-dom/index.js"),
-    ),
-];
-/// Seiva (framework, avaliado em Rust): também só no backend; compila contra o Seiva 0.2.0 do
-/// repositório (`[build]` do curso), preparado uma vez e avaliado offline.
-const SEIVA_BASICS: &str = include_str!("../../../courses/seiva/courses/seiva.toml");
-/// Django (framework, avaliado em Python): também só no backend; corre contra o Django 5.2 LTS
-/// fixado (versão e sha256) no `[build]` do curso, instalado uma vez num venv do curso e avaliado
-/// offline com o `manage.py test` do próprio Django.
-const DJANGO_BASICS: &str = include_str!("../../../courses/django/courses/django.toml");
-/// Kubernetes (ferramenta, avaliada por verificações — `crate::toolcheck`): só no backend. A parte
-/// offline: os manifestos lêem-se e o `kubectl kustomize` constrói-os sem cluster.
-const KUBERNETES_BASICS: &str = include_str!("../../../courses/kubernetes/courses/kubernetes.toml");
-/// Delonix Engine 0.2.1 (ferramenta, avaliada por verificações): só no backend, com os comandos
-/// do delonix que não tocam no motor (`manifest render`, `compose config`).
-const DELONIX_BASICS: &str = include_str!("../../../courses/delonix/courses/delonix.toml");
-/// Podman 4.9 (ferramenta, avaliada por verificações VIVAS no sandbox Podman rootless — Learn P3a):
-/// só no backend; as imagens base, fixadas pelo digest no `[build]`, puxam-se uma vez («Prepare
-/// course») e a avaliação nunca puxa.
-const PODMAN_BASICS: &str = include_str!("../../../courses/podman/courses/podman.toml");
-/// Docker (ferramenta): a sintaxe e o CLI do Docker, avaliados no MESMO sandbox Podman rootless
-/// (nunca no daemon do Docker); as mesmas três imagens base.
-const DOCKER_BASICS: &str = include_str!("../../../courses/docker/courses/docker.toml");
-/// Odoo 18, 19 e 20 (framework, linguagem de avaliação `odoo-module` — Learn P3c): só no backend;
-/// cada desafio instala os módulos num Odoo e num PostgreSQL do sandbox Podman rootless
-/// (`tutor_eval::odoo_check`), das imagens fixadas pelo digest no `[build]`. O TOML é GERADO por
-/// `scripts/build-odoo-course.py` a partir de `courses/odoo/src/`.
-const ODOO_BASICS: &str = include_str!("../../../courses/odoo/courses/odoo.toml");
-
-/// Todos os cursos guiados embebidos no binário.
-pub fn builtin_courses() -> Vec<Course> {
-    vec![
-        parse("rust-beginner", RUST_BEGINNER),
-        parse("go-basics", GO_BASICS),
-        parse("python-basics", PYTHON_BASICS),
-        parse("cpp-basics", CPP_BASICS),
-        parse("typescript-basics", TYPESCRIPT_BASICS),
-        parse("sql-basics", SQL_BASICS),
-        parse("java-basics", JAVA_BASICS),
-        parse("kotlin-basics", KOTLIN_BASICS),
-        parse("csharp-basics", CSHARP_BASICS),
-        parse("swift-basics", SWIFT_BASICS),
-        with_support(parse("dxjs-basics", DXJS_BASICS), DXJS_SUPPORT),
-        parse("seiva-basics", SEIVA_BASICS),
-        parse("django-basics", DJANGO_BASICS),
-        parse("kubernetes-basics", KUBERNETES_BASICS),
-        parse("delonix-basics", DELONIX_BASICS),
-        parse("podman-basics", PODMAN_BASICS),
-        parse("docker-basics", DOCKER_BASICS),
-        parse("odoo-basics", ODOO_BASICS),
-    ]
+/// Os cursos oficiais do repositório (`courses/<id>/`), lidos do disco: só nos testes. Desde a F4c do ADR-0008 nenhum
+/// curso vem dentro do binário — a IDE só conhece os plugins instalados e o avaliador o curso da imagem.
+#[cfg(test)]
+pub(crate) fn repo_courses() -> Vec<Course> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../courses");
+    let mut dirs: Vec<_> = std::fs::read_dir(&root)
+        .expect("courses/")
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.join("courses").is_dir())
+        .collect();
+    dirs.sort();
+    let mut out = Vec::new();
+    for dir in dirs {
+        let mut files: Vec<_> = std::fs::read_dir(dir.join("courses"))
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "toml"))
+            .collect();
+        files.sort();
+        for f in files {
+            let raw = std::fs::read_to_string(&f).unwrap();
+            let mut c = Course::parse(&raw, CourseFormat::Toml)
+                .unwrap_or_else(|e| panic!("curso inválido em {}: {e}", f.display()));
+            c.load_support(|src| {
+                std::fs::read_to_string(dir.join(src)).map_err(|e| format!("{src}: {e}"))
+            })
+            .unwrap_or_else(|e| panic!("apoio de {}: {}", c.id, e.join("; ")));
+            out.push(c);
+        }
+    }
+    out
 }
 
-/// Liga a um curso embutido os seus ficheiros de apoio embutidos. Uma fonte declarada que não
-/// está embutida é um erro de construção (como um TOML inválido): o teste
-/// `embedded_support_matches_the_declaration` apanha-o no CI.
-fn with_support(mut course: Course, embedded: &[(&str, &str)]) -> Course {
-    let id = course.id.clone();
-    course
-        .load_support(|src| {
-            embedded
-                .iter()
-                .find(|(path, _)| *path == src)
-                .map(|(_, content)| content.to_string())
-                .ok_or_else(|| "not embedded in the binary".to_string())
-        })
-        .unwrap_or_else(|e| panic!("ficheiros de apoio inválidos em {id}: {}", e.join("; ")));
-    course
-}
-
-/// Carrega um curso guiado pelo seu `id`.
-pub fn load_course(id: &str) -> Option<Course> {
-    builtin_courses().into_iter().find(|c| c.id == id)
-}
-
-fn parse(name: &str, raw: &str) -> Course {
-    Course::parse(raw, CourseFormat::Toml)
-        .unwrap_or_else(|e| panic!("curso inválido em {name}.toml: {e}"))
+/// Um curso oficial do repositório pelo seu `id` (só nos testes).
+#[cfg(test)]
+pub(crate) fn repo_course(id: &str) -> Option<Course> {
+    repo_courses().into_iter().find(|c| c.id == id)
 }
 
 #[cfg(test)]
@@ -583,7 +456,7 @@ mod tests {
 
     #[test]
     fn rust_beginner_parseia_com_a_forma_esperada() {
-        let course = load_course("rust-beginner").expect("curso rust-beginner");
+        let course = repo_course("rust-beginner").expect("curso rust-beginner");
         assert_eq!(course.id, "rust-beginner");
         assert_eq!(course.language, "rust");
         assert_eq!(course.level, "beginner");
@@ -816,7 +689,7 @@ mod tests {
     #[test]
     fn a_lesson_unit_is_bilingual_and_practises_by_thinking() {
         let mut seen = 0;
-        for course in builtin_courses() {
+        for course in repo_courses() {
             for unit in &course.units {
                 if unit.steps.iter().all(|s| s.lesson.is_empty()) {
                     continue;
@@ -853,13 +726,13 @@ mod tests {
 
     #[test]
     fn go_basics_parseia_com_a_forma_esperada() {
-        let course = load_course("go-basics").expect("curso go-basics");
+        let course = repo_course("go-basics").expect("curso go-basics");
         assert_eq!(course.id, "go-basics");
         assert_eq!(course.language, "go");
         assert!(!course.title.trim().is_empty());
 
         // get_course("go") (via linguagem) encontra o curso Go.
-        let by_lang = builtin_courses()
+        let by_lang = repo_courses()
             .into_iter()
             .find(|c| c.language.eq_ignore_ascii_case("go"))
             .expect("curso para a linguagem go");
@@ -1204,7 +1077,7 @@ mod python_tests {
     /// intermédias incl. 6 de bases de dados, 13 avançadas), cada uma conceito + 3 drills +
     /// desafio, com texto de conceitos e gabarito.
     fn forma_oficial(id: &str, language: &str) {
-        let c = load_course(id).unwrap_or_else(|| panic!("curso {id}"));
+        let c = repo_course(id).unwrap_or_else(|| panic!("curso {id}"));
         assert_eq!(c.language, language);
         assert!(c.overview.len() > 500, "overview");
         assert_eq!(c.units.len(), 34);
@@ -1260,7 +1133,7 @@ mod parse_tests {
 
     #[test]
     fn categoria_por_omissao_e_curso_de_framework() {
-        let lang = load_course("python-basics").unwrap();
+        let lang = repo_course("python-basics").unwrap();
         assert_eq!(lang.category, CourseCategory::Language);
         assert_eq!(lang.track(), "python");
         let raw = r#"
@@ -1346,7 +1219,7 @@ mod django_tests {
     /// as dependências fixadas com hash numa cache pip preparada.
     #[test]
     fn django_is_a_framework_course_graded_by_python_with_a_pip_cache() {
-        let c = load_course("django-basics").expect("curso django-basics");
+        let c = repo_course("django-basics").expect("curso django-basics");
         assert_eq!(
             (
                 c.language.as_str(),
@@ -1435,14 +1308,8 @@ mod dxjs_tests {
     use std::collections::BTreeSet;
 
     #[test]
-    fn embedded_support_matches_the_declaration() {
-        let c = load_course("dxjs-basics").expect("curso dxjs-basics");
-        let declared: BTreeSet<&str> = c.support.values().map(String::as_str).collect();
-        let embedded: BTreeSet<&str> = DXJS_SUPPORT.iter().map(|(p, _)| *p).collect();
-        assert_eq!(
-            declared, embedded,
-            "cada fonte do [support] tem de estar embutida, e só essas"
-        );
+    fn the_dxjs_support_files_are_the_vendored_bundle() {
+        let c = repo_course("dxjs-basics").expect("curso dxjs-basics");
         assert_eq!(c.support_files.len(), c.support.len());
         // O bundle é o cdn/dxjs.js do dxjs 1.3.0 (68 888 bytes; o sha256 está em
         // courses/dxjs/support/README.md e é verificado por scripts/vendor-dxjs.mjs --check).
@@ -1458,7 +1325,7 @@ mod dxjs_tests {
 
     #[test]
     fn dxjs_is_a_framework_course_graded_by_typescript() {
-        let c = load_course("dxjs-basics").unwrap();
+        let c = repo_course("dxjs-basics").unwrap();
         assert_eq!(
             (
                 c.language.as_str(),
@@ -1592,7 +1459,7 @@ mod tool_course_tests {
         units: usize,
         tools: &[crate::toolcheck::Tool],
     ) {
-        let c = load_course(id).unwrap_or_else(|| panic!("curso {id}"));
+        let c = repo_course(id).unwrap_or_else(|| panic!("curso {id}"));
         assert_eq!(
             (
                 c.language.as_str(),
@@ -1686,7 +1553,7 @@ mod tool_course_tests {
             18,
             &[crate::toolcheck::Tool::Kubectl],
         );
-        let c = load_course("kubernetes-basics").unwrap();
+        let c = repo_course("kubernetes-basics").unwrap();
         assert!(c.overview.contains("kubectl v1.36"));
         // Learn P3b: units 12–18 run live in the practice cluster, from a prepared cache of
         // images pinned by digest; units 1–11 stay offline and need no preparation.
@@ -1729,7 +1596,7 @@ mod tool_course_tests {
             9,
             &[crate::toolcheck::Tool::Delonix],
         );
-        let c = load_course("delonix-basics").unwrap();
+        let c = repo_course("delonix-basics").unwrap();
         assert!(c.overview.contains("Delonix 0.2.1") && c.overview.contains("0.1.x"));
     }
 
@@ -1744,7 +1611,7 @@ mod tool_course_tests {
             10,
             &[crate::toolcheck::Tool::Podman],
         );
-        let c = load_course(id).unwrap();
+        let c = repo_course(id).unwrap();
         assert!(c.build.prepare);
         let images = crate::toolcheck::course_images(&c);
         assert_eq!(images.len(), 3, "alpine, python and golang");
@@ -1768,7 +1635,7 @@ mod tool_course_tests {
     #[test]
     fn docker_is_taught_in_docker_syntax_and_graded_on_the_machines_engine() {
         container_course("docker-basics", "docker", "dk-");
-        let c = load_course("docker-basics").unwrap();
+        let c = repo_course("docker-basics").unwrap();
         assert!(
             c.overview.contains("sent to the dxtutor IDE") && c.overview.contains("--pull=never")
         );
@@ -1795,7 +1662,7 @@ mod odoo_tests {
     /// Odoo 18/19/20 e do PostgreSQL fixadas pelo digest, e cada desafio com a tabela `[odoo]`.
     #[test]
     fn odoo_is_a_framework_course_graded_in_odoo_by_series() {
-        let c = load_course("odoo-basics").expect("odoo course");
+        let c = repo_course("odoo-basics").expect("odoo course");
         assert_eq!(c.category, CourseCategory::Framework);
         assert_eq!(c.subject, "odoo");
         assert_eq!(c.language, "odoo-module");

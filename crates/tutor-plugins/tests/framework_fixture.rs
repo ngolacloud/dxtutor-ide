@@ -28,16 +28,12 @@ fn variant(
 }
 
 fn errors_of(dir: &Path) -> String {
-    let builtin = tutor_core::builtin_courses();
-    validate_dir(dir, HOST, &Taken::builtin(&builtin))
-        .errors
-        .join("\n")
+    validate_dir(dir, HOST, &Taken::default()).errors.join("\n")
 }
 
 #[test]
 fn the_fixture_is_valid_without_warnings() {
-    let builtin = tutor_core::builtin_courses();
-    let r = validate_dir(&fixture(), HOST, &Taken::builtin(&builtin));
+    let r = validate_dir(&fixture(), HOST, &Taken::default());
     assert!(r.errors.is_empty(), "{:?}", r.errors);
     assert!(r.warnings.is_empty(), "{:?}", r.warnings);
     let m = r.manifest.unwrap();
@@ -57,9 +53,8 @@ fn the_fixture_is_valid_without_warnings() {
 fn it_installs_like_any_plugin_and_reports_its_subject() {
     let store_dir = tempfile::tempdir().unwrap();
     let store = Store::at(store_dir.path());
-    let builtin = tutor_core::builtin_courses();
     let out = store
-        .install(&Source::LocalDir(fixture()), HOST, &builtin)
+        .install(&Source::LocalDir(fixture()), HOST)
         .expect("install");
     assert_eq!(out.category, CourseCategory::Framework);
     assert_eq!(out.subject.as_ref().unwrap().name, "MiniShop");
