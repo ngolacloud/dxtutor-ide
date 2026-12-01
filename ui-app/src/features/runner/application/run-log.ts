@@ -57,6 +57,11 @@ export function makeRunLog() {
     toggleLevel(l: Level): void { st = { ...st, filter: { ...st.filter, levels: toggle(st.filter.levels, l) } }; emit(); },
     toggleService(s: string): void { st = { ...st, filter: { ...st.filter, services: toggle(st.filter.services, s) } }; emit(); },
     setQuery(q: string): void { st = { ...st, filter: { ...st.filter, query: q } }; emit(); },
+    /** só um serviço (e só um nível): o que o cartão do Services pede (R4); null = todos */
+    focus(o: { service?: string | null; level?: Level | null }): void {
+      st = { ...st, filter: { levels: o.level ? [o.level] : [], services: o.service ? [o.service] : [], query: "" } };
+      emit();
+    },
     resetFilter(): void { st = { ...st, filter: allLines() }; emit(); },
     clear(): void { st = { ...st, buffer: emptyBuffer(), run: st.run + 1 }; emit(); },
   };

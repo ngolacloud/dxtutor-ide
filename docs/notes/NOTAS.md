@@ -20,7 +20,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Deploy guiado — staging e produção](#deploy-guiado-staging-e-producao) — 3 acções
 - [Learning Track](#learning-track) — 9 acções
 - [Novo projecto: um projecto completo a partir dos templates do Delonix](#novo-projecto-um-projecto-completo-a-partir-dos-templates-do-delonix) — 1 acção
-- [RUN: correr o projecto como ele diz que corre](#run-correr-o-projecto-como-ele-diz-que-corre) — 4 acções
+- [RUN: correr o projecto como ele diz que corre](#run-correr-o-projecto-como-ele-diz-que-corre) — 5 acções
 
 ---
 
@@ -2442,6 +2442,7 @@ Ctrl+R (ou Ctrl+F5) lê a pasta — devcontainer, docker-compose/compose, Deloni
 | [Correr o projecto](#correr-o-projecto) | Ctrl+R ou Ctrl+F5 · F5, quando não há nada para depurar · barra do editor › RUN · menu Run › ▶ RUN the whole stack · paleta › Run: Run Project |
 | [Ver o registo da corrida («Run log»)](#ver-o-registo-da-corrida-run-log) | painel inferior › separador Run log (nasce no primeiro RUN) · paleta › View: Run log |
 | [Registos de debug (modo dev/debug)](#registos-de-debug-modo-devdebug) | Run log › 🐞 Debug logs · paleta › Run: Toggle Debug Logs |
+| [O RUN na barra de estado e no Services](#o-run-na-barra-de-estado-e-no-services) | barra de estado › ▶ Run · painel › Services › Run |
 | [Parar o que está a correr](#parar-o-que-esta-a-correr) | Shift+F5 · paleta › Run: Stop |
 
 ### Correr o projecto
@@ -2529,6 +2530,35 @@ Liga ou desliga, para esta pasta, as variáveis que as ferramentas mais comuns l
 - Num Compose, só chegam aos contentores se o ficheiro as passar (`RUST_LOG: ${RUST_LOG}` no `environment`).
 
 <sub>Cobre: `runlog:dev`</sub>
+
+### O RUN na barra de estado e no Services
+
+**Onde:** barra de estado › ▶ Run · painel › Services › Run
+
+A barra de estado diz o que o RUN está a fazer nesta pasta: «▶ Run» parado, «● nome» a correr, «✖ nome (código)» quando acabou mal. No painel Services, o cartão Run mostra a última corrida: o estado, o comando e a pasta, cada serviço com os erros e avisos que o Run log contou, e as portas do projecto em escuta ou não.
+
+**Como usar**
+
+1. Clica em «▶ Run» na barra de estado para correr o projecto (o mesmo que Ctrl+R).
+2. A correr, ou depois de falhar, clica nele para abrir o Run log.
+3. No Services, clica no nome de um serviço para ver só os registos dele, ou no número de erros para ver só os erros dele.
+4. «Open» abre no browser uma porta que está em escuta; «■ Stop» e «▶ Run» param e correm.
+
+**Fluxo (por dentro)**
+
+1. O runner guarda a última corrida da pasta (mesmo depois de acabar) e resume-a com as contagens do Run log; o painel lê esse resumo no acto e junta-lhe as portas em escuta do `/proc/net/tcp`.
+2. A barra e o cartão acompanham a saída no máximo 3 vezes por segundo; o cartão só se redesenha com o Services à vista.
+
+**Dicas**
+
+- Ctrl+C (código 130) não conta como falha.
+
+**Limites**
+
+- As contagens são das linhas que o Run log ainda guarda (as últimas 10 000).
+- Uma porta só aparece se o plano a declarar (Compose, devcontainer, `run.json`).
+
+<sub>Cobre: `runlog:status`, `sv-run-log`, `sv-run-stop`, `sv-run-start`</sub>
 
 ### Parar o que está a correr
 

@@ -3,6 +3,8 @@ import type { Messages } from "../../../app/i18n";
 
 export const RUN_MESSAGES = {
   en: {
+    stRun: "Run", stIdle: "Run the project (Ctrl+R)", stLive: "{label} is running — show the Run log",
+    stFailed: "{label} exited with code {code} — show the Run log",
     cmdRun: "Run: Run Project", cmdSelect: "Run: Select Configuration…", cmdStop: "Run: Stop",
     pickFirst: "How does this project run? (remembered for this folder — change it with «Run: Select Configuration…»)",
     pick: "Run configuration for this folder", recommended: "recommended",
@@ -28,6 +30,8 @@ export const RUN_MESSAGES = {
     openHint: "Open {file}",
   },
   ptAO: {
+    stRun: "Run", stIdle: "Correr o projecto (Ctrl+R)", stLive: "{label} está a correr — mostrar o Run log",
+    stFailed: "{label} saiu com o código {code} — mostrar o Run log",
     cmdRun: "Run: Run Project", cmdSelect: "Run: Select Configuration…", cmdStop: "Run: Stop",
     pickFirst: "Como corre este projecto? (fica lembrado para esta pasta — muda-se em «Run: Select Configuration…»)",
     pick: "Configuração do RUN para esta pasta", recommended: "recomendada",

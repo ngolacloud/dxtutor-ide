@@ -1655,6 +1655,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // separador dá didClose, «Stop» pára-o (shutdown/exit, processo recolhido), o pedido seguinte arranca-o de
     // novo, «Restart» troca o processo, e com `idleMinutes: 1` no lsp.json do utilizador o reaper pára-o sozinho.
     await step("lspResources", () => lspResourcesProbe());
+    await step("run", () => runProbe());
   }
   /* P3 (NOTAS-desempenho): o IDE não trava a máquina — limites medidos no fim do auto-teste (binário debug, Xvfb) */
   await step("perf", () => perfProbe());
@@ -1740,6 +1741,74 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (!r.privateMB.app || !r.privateMB.web) over.push("could not read the app or the page in /proc");
     if (over.length) throw new Error(over.join("; ") + " — " + JSON.stringify(r));
     return r;
+  }
+
+  /* RUN (R4): um Makefile real numa pasta temporária, conduzido como uma pessoa — Ctrl+R, a aprovação da 1.ª vez, o
+     «Run log» (níveis, o filtro de erros, a ligação `ficheiro:linha`), o `#st-run`, o cartão do Services, o modo debug
+     (reinicia com RUST_LOG=debug) e Shift+F5. No fim volta à pasta do auto-teste e apaga a temporária. */
+  async function runProbe(): Promise<unknown> {
+    const original = R.root as string;
+    const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await sleep(100); return f(); };
+    const key = (k: string, o: KeyboardEventInit = {}) => {
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...o }));
+    };
+    const rows = () => [...document.querySelectorAll<HTMLElement>("#pc-runlog .rl-l")];
+    const has = (text: string) => rows().some((r) => r.textContent?.includes(text));
+    const st = () => document.getElementById("st-run")?.textContent ?? "";
+    const tmp = (await sh("mktemp", ["-d"], { cwd: R.info.home })).stdout.trim();
+    const out: Record<string, unknown> = {};
+    try {
+      const make = 'dev: ## run it\n\t@echo "INFO starting"; echo "WARN careful"; echo "error: bad thing at src/app.rs:2:5"; echo "RUST_LOG=$$RUST_LOG"; sleep 300\n';
+      await sh("sh", ["-c", "mkdir -p src && cat > Makefile && printf 'fn main() {\\n    println!(\"hello\");\\n}\\n' > src/app.rs"], { cwd: tmp, stdin: make });
+      await R.open!(tmp);
+      if (!(await wait(() => R.root === tmp && !!services.runner?.available(), 20000))) throw new Error("the temporary folder did not open");
+      out.statusIdle = st();
+      key("r", { ctrlKey: true });
+      out.dialog = await wait(() => !!document.querySelector("#approval .appr-cmd"), 15000);
+      out.approved = document.querySelector("#approval .appr-cmd")?.textContent ?? "";
+      (document.querySelector("#approval #appr-ok") as HTMLElement | null)?.click();
+      out.output = await wait(() => has("RUST_LOG="), 20000);
+      out.levels = ["error", "warn", "info"].filter((l) => !!document.querySelector(`#pc-runlog .rl-l.lv-${l}`));
+      out.statusLive = st();
+      (document.querySelector('#pc-runlog [data-action="runlog:level"][data-on="error"]') as HTMLElement | null)?.click();
+      await wait(() => rows().length > 0 && rows().every((r) => r.classList.contains("lv-error")), 3000);
+      out.errorFilter = rows().length > 0 && rows().every((r) => r.classList.contains("lv-error"));
+      (document.querySelector('#pc-runlog [data-action="runlog:levels-all"]') as HTMLElement | null)?.click();
+      const link = document.querySelector<HTMLElement>('#pc-runlog [data-action="runlog:open"]');
+      out.link = link?.dataset.on ?? null;
+      link?.click();
+      out.linkOpened = await wait(() => ((document.getElementById("ed-ta") as HTMLTextAreaElement | null)?.value ?? "").includes("hello"), 5000);
+      (document.querySelector('.ptab[data-pt="services"]') as HTMLElement | null)?.click();
+      out.card = await wait(() => !!document.querySelector("#sv-run .sv-run-l"), 5000) ? document.querySelector("#sv-run .sv-run-h")?.textContent?.replace(/\s+/g, " ").trim() : null;
+      out.cardStop = !!document.querySelector('#sv-run [data-action="sv-run-stop"]');
+      const sum = services.runner?.summary();
+      out.summary = sum ? { status: sum.status, errors: sum.errors, warnings: sum.warnings, live: sum.live } : null;
+      (document.querySelector('.ptab[data-pt="runlog"]') as HTMLElement | null)?.click();
+      (document.querySelector('#pc-runlog [data-action="runlog:dev"]') as HTMLElement | null)?.click();
+      out.devRestart = await wait(() => has("RUST_LOG=debug"), 25000);
+      key("F5", { shiftKey: true });
+      out.stopped = await wait(() => st().startsWith("▶") && services.runner?.summary()?.live === false, 20000);
+      out.statusAfter = st();
+      const bad: string[] = [];
+      if (!out.dialog || !String(out.approved).includes("make dev")) bad.push("no approval for make dev");
+      if (!out.output) bad.push("no output in the Run log");
+      if ((out.levels as string[]).length !== 3) bad.push("levels");
+      if (!out.errorFilter) bad.push("error filter");
+      if (!String(out.link).startsWith("src/app.rs|2") || !out.linkOpened) bad.push("link");
+      if (!String(out.statusLive).startsWith("●")) bad.push("status bar while running");
+      if (!out.card || !out.cardStop) bad.push("Services card");
+      if (!out.devRestart) bad.push("debug logs restart");
+      if (!out.stopped) bad.push("Shift+F5");
+      if (bad.length) throw new Error(bad.join("; ") + " — " + JSON.stringify(out));
+      return out;
+    } finally {
+      await services.runner?.stop();
+      await R.open!(original);
+      await wait(() => R.root === original, 20000);
+      await sh("rm", ["-rf", tmp], { cwd: R.info.home });
+    }
   }
 
   async function lspResourcesProbe(): Promise<unknown> {

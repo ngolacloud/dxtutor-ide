@@ -194,3 +194,25 @@ test("Select Configuration always asks, remembers and runs; an empty folder says
   await e.runner.run();
   expect(e.toasts[0]).toMatch(/\.dxtutor\/run\.json/);
 });
+
+test("R4: the last run of the folder stays for the Services card and the status bar, even after it exits", async () => {
+  const { summarize, statusItem } = await import("../src/features/runner/domain/summary");
+  const r = rig({ configs: [compose] });
+  expect(r.runner.last()).toBeNull();
+  await r.runner.run();
+  r.tasks[0].onData?.("api  | ERROR boom at src/main.rs:4:5\ndb   | WARN slow query\napi  | INFO tick\n");
+  const last = r.runner.last()!;
+  const s = summarize(last.config, r.log.state());
+  expect(s).toMatchObject({ label: "Docker Compose", status: "running", live: true, errors: 1, warnings: 1, ports: [8080], cwd: "." });
+  expect(s.services).toEqual([{ name: "api", errors: 1, warnings: 0 }, { name: "db", errors: 0, warnings: 1 }]);
+  expect(statusItem(s)).toEqual({ kind: "live", label: "Docker Compose", code: null });
+
+  r.tasks[0].finish(1);
+  await tick();
+  expect(r.runner.running()).toBeNull();
+  const after = summarize(r.runner.last()!.config, r.log.state());
+  expect(after).toMatchObject({ status: "exited", code: 1, live: false });
+  expect(statusItem(after)).toEqual({ kind: "failed", label: "Docker Compose", code: 1 });
+  expect(statusItem({ ...after, code: 130 }).kind).toBe("idle");
+  expect(statusItem(null).kind).toBe("idle");
+});
