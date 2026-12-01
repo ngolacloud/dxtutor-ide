@@ -814,6 +814,49 @@ R4 integração.
   com `delonix init`: `docker compose config`, `delonix compose config`, `delonix stack validate` e `make -n` aceitam
   os comandos. Testes: `cargo test -p tutor-eval runplan`.
 
+## A barra de título é nossa (`ui-app/src/features/titlebar/`, 2026-12-01)
+
+A app corre **sem a moldura do sistema** (`decorations: false` no `tauri.conf.json`), como o Antigravity e o
+VS Code: os controlos da janela são da IDE. Feature nova e tipada (A7/A8, está em `FEATURES`):
+
+```
+features/titlebar/
+  domain/controls.ts       os três controlos e a sua ordem, o ícone/título de cada um (o do meio troca com o
+                           estado), que parte da barra arrasta, o clique duplo, as 8 arestas e as classes das
+                           pegas. PURO.
+  application/             ports.ts (FramePort/FrameView) + frame-controls.ts (minimizar, maximizar, fechar,
+                           arrastar, redimensionar; o estado «maximizada» pergunta-se SEMPRE à janela).
+  ui/                      view.ts (o grupo nasce na `.tb-right` e as pegas na `.app`), actions.ts
+                           (`win:*` no despachante partilhado + o rato), messages.ts (en/ptAO).
+  infrastructure/frame.ts  a porta sobre o cliente IPC.
+  index.ts                 composição; no browser `mount()` não faz nada e nenhum botão aparece.
+```
+
+- **O cliente IPC é `platform/tauri/frame.ts`** e é o ÚNICO sítio que nomeia os comandos do plugin de janela do
+  Tauri (`minimize`, `toggle_maximize`, `is_maximized`, `close`, `start_dragging`, `start_resize_dragging`, com
+  `label: null`). Tem de ser fora da subárvore: o A8 reprova a palavra `window` em qualquer ficheiro da feature
+  que não seja o bridge — nos nomes dos comandos E no texto das mensagens (o `close` em inglês é «Close», não
+  «Close window»). Não são comandos nossos: não entram na matriz de IPC (ficam 357).
+- **Permissões** em `src-tauri/capabilities/default.json` (o `core:window:allow-start-resize-dragging` é novo; as
+  outras já lá estavam, sem ninguém as usar). O `src-tauri/gen/schemas/capabilities.json` é gerado pelo build.
+- **Redimensionar não depende do gestor de janelas dar arestas:** oito pegas finas (`.rz-grip`, 3 px nas arestas e
+  8 px nos cantos) chamam o comando de redimensionar com a direcção; maximizada, as pegas saem.
+- Um `mousedown` na barra arrasta a janela, menos onde o alvo (ou um antepassado até à barra) é um botão ou um
+  campo — os menus, a caixa de comandos e os interruptores de layout continuam a ser cliques. `detail >= 2`
+  (clique duplo) maximiza/restaura, como o `data-tauri-drag-region` do Tauri faz.
+- Um erro da janela (uma permissão em falta) vai para um aviso: nunca um botão que não faz nada em silêncio.
+- **Medido na app real** (2026-12-01, passo temporário do auto-teste sob Xvfb, depois removido): `frameless`, os
+  três botões pela ordem, 8 pegas, os ícones desenhados, e as cinco chamadas à janela aceites (`is_maximized`,
+  `toggle_maximize`, `start_dragging`, `start_resize_dragging`) sem erro de permissão. GOTCHA-Xvfb: sem gestor de
+  janelas o `is_maximized` responde sempre `true` e o maximizar/mover/redimensionar não acontecem — o pedido chega,
+  não há quem o execute; essa parte vê-se na máquina do dono, não no auto-teste.
+- Os três `win-dot` decorativos (os pontos à macOS do protótipo) saíram do `index.html`. Nenhum golden mudou (a
+  moldura não entra neles). Testes: `tests/titlebar.test.ts` (domínio, caso de uso com uma janela falsa, e a
+  feature na cadeia real com o IPC falso: botões, arrasto, pegas, e no browser nada).
+- Em fila, da mesma decisão do dono: os controlos de layout na barra («Customize Layout…», painéis, pesquisa), o
+  diálogo «Customize Layout» (visibilidades, posição da barra lateral, alinhamento do painel, Full Screen/Zen/
+  Centered, repor) e os Codicons nas barras.
+
 ## CSS por feature (`ui-app/src/app/styles.ts`, ADR-0004 U6a)
 
 Não há `public/styles.css` (partiu-se na U6a). Os tokens estão em `app/styles/theme.css`, a base partilhada
