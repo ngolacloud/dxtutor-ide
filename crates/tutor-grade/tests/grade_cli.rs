@@ -246,9 +246,22 @@ fn a_lesson_program_runs_and_a_wrong_lesson_fails_the_check() {
             "",
         )
     };
+    // The first step may already be a lesson: its own programs run too, then the two added here.
+    let own = step
+        .lesson
+        .iter()
+        .filter(|b| {
+            matches!(
+                b,
+                tutor_core::lesson::Block::Run { .. }
+                    | tutor_core::lesson::Block::Trace { .. }
+                    | tutor_core::lesson::Block::Fail { .. }
+            )
+        })
+        .count();
     let (code, out) = lesson("2", "NameError");
     assert_eq!(code, 0, "{out}");
-    assert!(out.contains("(2 programs)"), "{out}");
+    assert!(out.contains(&format!("({} programs)", own + 2)), "{out}");
     let (code, out) = lesson("3", "NameError");
     assert_eq!(code, 1);
     assert!(out.contains("block `r`"), "{out}");

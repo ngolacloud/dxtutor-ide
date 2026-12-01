@@ -1036,6 +1036,12 @@ mod python_tests {
     #[test]
     fn python_basics_tem_a_forma_do_curso_oficial() {
         forma_oficial("python-basics", "python");
+        // As unidades básicas (u01–u06) abrem com uma lição; a apresentação também está em português.
+        let c = repo_course("python-basics").unwrap();
+        for u in &c.units[..6] {
+            assert!(!u.steps[0].lesson.is_empty(), "{} sem lição", u.id);
+        }
+        assert!(!c.pt.title.is_empty() && !c.pt.overview.is_empty());
     }
 
     #[test]
@@ -1075,7 +1081,8 @@ mod python_tests {
 
     /// A forma comum dos cursos oficiais escritos na Fase 3: 34 unidades (6 básicas, 15
     /// intermédias incl. 6 de bases de dados, 13 avançadas), cada uma conceito + 3 drills +
-    /// desafio, com texto de conceitos e gabarito.
+    /// desafio, com texto de conceitos e gabarito — ou, já no formato do L4, uma lição bilingue
+    /// e três desafios.
     fn forma_oficial(id: &str, language: &str) {
         let c = repo_course(id).unwrap_or_else(|| panic!("curso {id}"));
         assert_eq!(c.language, language);
@@ -1083,20 +1090,35 @@ mod python_tests {
         assert_eq!(c.units.len(), 34);
         for (n, u) in c.units.iter().enumerate() {
             assert_eq!(u.difficulty as usize, n + 1, "{}", u.id);
-            assert!(u.concepts.len() > 1000, "{}: concepts", u.id);
             let kinds: Vec<StepKind> = u.steps.iter().map(|s| s.kind).collect();
-            assert_eq!(
-                kinds,
-                [
-                    StepKind::Concept,
-                    StepKind::Drill,
-                    StepKind::Drill,
-                    StepKind::Drill,
-                    StepKind::Challenge
-                ],
-                "{}",
-                u.id
-            );
+            if u.steps[0].lesson.is_empty() {
+                assert!(u.concepts.len() > 1000, "{}: concepts", u.id);
+                assert_eq!(
+                    kinds,
+                    [
+                        StepKind::Concept,
+                        StepKind::Drill,
+                        StepKind::Drill,
+                        StepKind::Drill,
+                        StepKind::Challenge
+                    ],
+                    "{}",
+                    u.id
+                );
+            } else {
+                assert!(!u.pt.title.is_empty(), "{}: pt", u.id);
+                assert_eq!(
+                    kinds,
+                    [
+                        StepKind::Concept,
+                        StepKind::Challenge,
+                        StepKind::Challenge,
+                        StepKind::Challenge
+                    ],
+                    "{}",
+                    u.id
+                );
+            }
             let ch = u.steps.last().unwrap();
             let phase = ch
                 .as_phase("python", Level::Basico)
