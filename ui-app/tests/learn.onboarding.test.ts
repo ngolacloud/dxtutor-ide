@@ -70,7 +70,7 @@ describe("leitura: apresentação do curso e conceitos do tópico", () => {
   /** The first Go unit that still teaches with a «Concepts» text (the first ones open with a lesson). */
   function conceptUnit() {
     LM.LTS.lang = "go";
-    LM.LTS.levels = ["basic", "intermediate"];
+    LM.LTS.levels = ["basic", "intermediate", "advanced"];
     return LM.course().units.find((x: any) => !x.steps[0].blocks);
   }
 

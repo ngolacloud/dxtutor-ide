@@ -563,6 +563,21 @@ pub fn session_shell_command(root: &Path) -> (String, Vec<String>) {
     )
 }
 
+/// A linha de shell que corre `cmd` dentro da sessão de `root`, COM TTY e na pasta `workdir`
+/// do contentor (`<motor> exec -it -w <workdir> <nome> sh -lc '<cmd>'`), para um terminal de
+/// tarefa (o RUN, `runplan`). O chamador põe a sessão a correr antes ([`session_up`]).
+pub fn session_run_line(root: &Path, workdir: &str, cmd: &str) -> String {
+    let bin = engine_bin(container_engine());
+    let q = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
+    format!(
+        "{} exec -it -w {} {} sh -lc {}",
+        q(&bin.to_string_lossy()),
+        q(workdir),
+        session_name(root),
+        q(cmd)
+    )
+}
+
 /// Programa + argumentos para correr `program` dentro da sessão SEM TTY
 /// (`exec -i <name> program`), próprio para pontes stdio como o LSP (JSON-RPC). O chamador
 /// deve confirmar [`session_running`] primeiro.

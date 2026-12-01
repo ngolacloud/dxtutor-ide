@@ -53,6 +53,7 @@ pub mod plugin;
 pub mod review;
 pub mod rr;
 pub mod runner;
+pub mod runplan;
 pub mod rust_tracer;
 pub mod sandbox;
 pub mod search;
