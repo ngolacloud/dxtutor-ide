@@ -11,10 +11,14 @@
 
   /* ── a barra lateral primária à direita (como no VS Code, troca com a secundária) ── */
   body.lay-side-right .mid{grid-template-columns:var(--agent-w) 1fr var(--side-w) var(--act-w,48px)}
-  body.lay-side-right .agent{grid-column:1}
-  body.lay-side-right .edit{grid-column:2}
-  body.lay-side-right .side{grid-column:3}
-  body.lay-side-right .activity{grid-column:4}
+  /* A LINHA tem de ser explícita: com a coluna dada e a linha automática, a colocação esparsa da grelha manda o
+     item para a linha seguinte sempre que a coluna dele vem ANTES do cursor — e aqui a ordem na página (actividade,
+     lateral, editor, Co-Dev) é a inversa das colunas. Sem isto os quatro painéis empilhavam-se em quatro linhas:
+     medido no Chromium, o editor ficava 762×290 e o corpo dele a 0. */
+  body.lay-side-right .mid>.agent{grid-column:1;grid-row:1}
+  body.lay-side-right .mid>.edit{grid-column:2;grid-row:1}
+  body.lay-side-right .mid>.side{grid-column:3;grid-row:1}
+  body.lay-side-right .mid>.activity{grid-column:4;grid-row:1}
   body.lay-side-right .activity,body.lay-side-right .side{border-right:0;border-left:1px solid var(--seam)}
   body.lay-side-right .agent{border-left:0;border-right:1px solid var(--seam)}
   body.lay-side-right #rsz-side{left:auto;right:calc(var(--side-w) + var(--act-w,48px) - 2px)}
@@ -28,8 +32,14 @@
 
   /* ── Zen: só o editor; nada se perde (as larguras ficam onde estavam) ── */
   body.lay-zen .titlebar,body.lay-zen .activity,body.lay-zen .side,body.lay-zen .agent,body.lay-zen .panel,body.lay-zen .status,body.lay-zen .rsz{display:none}
-  body.lay-zen .app{grid-template-rows:0 1fr 0}
-  body.lay-zen .mid{grid-template-columns:0 0 1fr 0}
+  /* As faixas passam a UMA, e o editor ocupa-a. Porquê: um filho com `display:none` DEIXA de ser item da
+     grelha, por isso com faixas de zero (`0 0 1fr 0`) o editor — o único filho que fica — era colocado na
+     PRIMEIRA, que vale 0. Medido no Chromium sobre a UI construída (1440×900): o editor ficava 0×290 e o corpo
+     132 px. O mesmo valia para as linhas da `.app` (sem barra de título nem de estado, a `.mid` caía na linha
+     de 0). A colocação explícita vale em qualquer combinação — barra lateral à esquerda ou à direita. */
+  body.lay-zen .app{grid-template-rows:1fr}
+  body.lay-zen .mid{grid-template-columns:1fr;grid-row:1}
+  body.lay-zen .mid>.edit{grid-column:1;grid-row:1}
 
   /* ── o diálogo ── */
   #lay{position:fixed;inset:0;z-index:480;background:rgba(0,0,0,.6);display:none;place-items:center;padding:16px}
