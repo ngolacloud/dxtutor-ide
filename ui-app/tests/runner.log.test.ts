@@ -35,6 +35,7 @@ test("the level each line states", () => {
     ["error[E0308]: mismatched types", "error"],
     ["warning: unused variable: `x`", "warn"],
     ["npm WARN deprecated x", "warn"],
+    [' Container cmp-api-1 Error response from daemon: Conflict. The container name "/cmp-api-1" is already in use', "error"],
     ["[nodemon] watching path(s): *.*", null],
     ["GET /health 200 3ms", null],
     ["the information desk", null],

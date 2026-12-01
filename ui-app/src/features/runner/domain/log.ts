@@ -75,7 +75,7 @@ export function levelOf(text: string): Level | null {
   }
   let m = /\b(?:level|lvl|severity)=["']?(\w+)/i.exec(t);
   if (m) return word(m[1]);
-  if (/panicked at|^Traceback \(most recent call last\)|^(?:Uncaught )?\w*(?:Error|Exception)(?:\[\w+\])?: |^error(?:\[E\d+\])?:|^FAILED\b|^fatal: |^npm ERR!/.test(t)) return "error";
+  if (/panicked at|^Traceback \(most recent call last\)|^(?:Uncaught )?\w*(?:Error|Exception)(?:\[\w+\])?: |^error(?:\[E\d+\])?:|^FAILED\b|^fatal: |^npm ERR!|\bError response from daemon\b/.test(t)) return "error";
   if (/^warning(?:\[\w+\])?:|^npm WARN\b|^\(node:\d+\) \w*Warning:/.test(t)) return "warn";
   m = /^(DEBUG|INFO|WARNING|ERROR|CRITICAL)(?::|\s)/.exec(t); // logging do Python, Django
   if (m) return word(m[1]);
