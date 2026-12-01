@@ -94,6 +94,8 @@ export interface Services {
   /** Multi Co-Dev (fase 4): o painel «Rever e integrar» de uma issue (features/integration, que avalia depois da faixa
    *  «Co-Devs» e do Project, que o abrem no acto) */
   integration: { open(key: string, project?: string): void };
+  /** o RUN (features/runner, que avalia depois dos atalhos): correr o projecto como ele diz que corre */
+  runner: { available(): boolean; run(): Promise<void>; select(): Promise<void>; stop(): Promise<boolean>; running(): unknown };
   /** r23 F4c/F5a: the Vault the IDE is signed in to (features/vault, que avalia depois do Ops), null otherwise */
   vault: { signedIn: () => { addr: string; namespace: string | null } | null };
 }

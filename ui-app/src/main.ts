@@ -97,3 +97,5 @@ import "./features/lsp/index";
 import "./features/comments/index";
 /* Multi Co-Dev fase 4: o painel «Rever e integrar» (services.integration; a faixa «Co-Devs» e o Project abrem-no) */
 import "./features/integration/index";
+/* o RUN (R2): correr o projecto como ele diz que corre (services.runner; as teclas em app/run-keys.ts) */
+import "./features/runner/index";

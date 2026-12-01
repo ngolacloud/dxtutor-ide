@@ -813,6 +813,18 @@ R4 integração.
   Django/FastAPI/`python3 main.py`. As ferramentas procuram-se no PATH da shell de login. Medido com os 13 templates e
   com `delonix init`: `docker compose config`, `delonix compose config`, `delonix stack validate` e `make -n` aceitam
   os comandos. Testes: `cargo test -p tutor-eval runplan`.
+- **R2 — o RUN e as teclas (`features/runner/`, A7/A8; `app/run-keys.ts`):** as teclas, os menus, a barra do editor e
+  a paleta chamam as MESMAS funções (`runProject`, `runOrDebug`, `stopRunOrDebug`), que lêem `services.runner` no acto;
+  sem ele (browser, ou sem pasta) fica o de antes (o `dxRun` do Studio, o depurador). O F5 depura quando há sessão,
+  binário Cargo na raiz ou `CMakeLists.txt` (`dbgHasTarget`). O Ctrl+R era o «recarregar» do webview (a página
+  perdia o estado). Escolha: a da pessoa (`run-choice:<raiz>`) › a `default` do `run.json` › a única › pergunta na
+  paleta. A aprovação partilhada mostra o comando, a pasta e o texto que o define, e só volta quando a impressão
+  digital muda (`run-trust:<raiz>`, LS); CADA arranque vai à auditoria (`run.start`), e sem auditoria não corre. Uma
+  configuração do devcontainer levanta a sessão primeiro, com as `forwardPorts` publicadas (`session_up_with_ports`).
+  Corre num terminal de tarefa `RUN · <rótulo>` (interactivo) sem esperar pelo fim; um destacado (Compose/Delonix)
+  fica «de pé» até ao Stop. Parar = `DXR.term.stopTask(rótulo)` (Ctrl+C no PTY, 8 s, depois mata) + o `stop` do plano
+  num terminal `… · stop`. Testes: `tests/runner.test.ts`, `cargo test -p tutor-eval runplan forwarded`,
+  `cargo test -p dxtutor-ide devcontainer`.
 
 ## CSS por feature (`ui-app/src/app/styles.ts`, ADR-0004 U6a)
 

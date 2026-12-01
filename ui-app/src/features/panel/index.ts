@@ -399,6 +399,23 @@ function boot(): void {
         return terminals.runTask(line, { label: o?.label, cwd: o?.cwd ?? null, env: o?.env ?? null, vault: o?.vault ?? null });
       },
       log: (ch, text, err) => output.append(ch, text, err ? "error" : "info"),
+      stopTask: async (label, graceMs = 8000) => {
+        const live = () => terminals.list().find((t) => t.kind === "task" && t.label === label && t.exited === null);
+        const t = live();
+        if (!t) return false;
+        terminals.write(t.id, "\x03"); // Ctrl+C: o compose pára os contentores, um servidor de dev sai limpo
+        for (let waited = 0; waited < graceMs && live(); waited += 200) await new Promise((r) => setTimeout(r, 200));
+        if (live()) await terminals.kill(t.id);
+        return true;
+      },
+      focusTask: (label) => {
+        const t = terminals.list().filter((x) => x.kind === "task" && x.label === label).pop();
+        if (!t) return false;
+        L.setPanelTab("terminal");
+        view.showShared(false);
+        terminals.focus(t.id);
+        return true;
+      },
       inspect: () => ({
         terminals: terminals.list().map((t) => ({ id: t.id, kind: t.kind, label: t.label, shell: t.shell, process: t.process, cwd: t.cwd, exited: t.exited })),
         failures: terminals.failures().map((f) => ({ command: f.command, exitCode: f.exitCode, output: f.output })),

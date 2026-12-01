@@ -256,10 +256,11 @@ fn make_configs(dir: &Path, project: &str, host: &dyn Host) -> Vec<RunConfig> {
     };
     let text = read(dir, file).unwrap_or_default();
     let targets = make_targets(&text);
+    // the stop target and its recipe (the fingerprint of `make up` covers what Stop runs too)
     let stop = MAKE_STOP
         .iter()
-        .find(|s| targets.iter().any(|(n, _, _)| n == *s))
-        .map(|s| format!("make {s}"));
+        .find_map(|s| targets.iter().find(|(n, _, _)| n == s))
+        .map(|(n, _, block)| (format!("make {n}"), block.clone()));
     let mut out = vec![];
     for t in MAKE_RUN {
         let Some((name, desc, block)) = targets.iter().find(|(n, _, _)| n == t) else {
@@ -274,8 +275,12 @@ fn make_configs(dir: &Path, project: &str, host: &dyn Host) -> Vec<RunConfig> {
         );
         c.detail = desc.clone();
         // `up` usually starts a stack in the background; `down` is what stops it
+        let mut excerpt = block.clone();
         if *t == "up" {
-            c.stop = stop.clone();
+            if let Some((cmd, recipe)) = &stop {
+                c.stop = Some(cmd.clone());
+                excerpt = format!("{excerpt}\n\n{recipe}");
+            }
         }
         c.missing = missing(
             host,
@@ -284,7 +289,7 @@ fn make_configs(dir: &Path, project: &str, host: &dyn Host) -> Vec<RunConfig> {
         );
         c.defined_by = Some(DefinedBy {
             file: join(project, file),
-            excerpt: block.clone(),
+            excerpt,
         });
         out.push(c);
     }
@@ -864,7 +869,11 @@ fn devcontainer_config(root: &Path, inner: &RunConfig, host: &dyn Host) -> Optio
         .as_array()
         .map(|a| {
             a.iter()
-                .filter_map(|p| p.as_u64().and_then(|n| u16::try_from(n).ok()))
+                .filter_map(|p| {
+                    p.as_u64()
+                        .or_else(|| p.as_str().and_then(|s| s.parse().ok()))
+                        .and_then(|n| u16::try_from(n).ok())
+                })
                 .collect()
         })
         .unwrap_or_default();
@@ -1138,7 +1147,7 @@ mod tests {
         assert_eq!(up.stop.as_deref(), Some("make down"));
         assert_eq!(
             up.defined_by.as_ref().unwrap().excerpt,
-            "up: ## Bring the whole stack up\n\tdocker compose up -d --build"
+            "up: ## Bring the whole stack up\n\tdocker compose up -d --build\n\ndown: ## Stop the stack\n\tdocker compose down"
         );
         assert_eq!(get(&p, "make:dev").stop, None);
         assert_eq!(get(&p, "cargo").command, "cargo run");
@@ -1268,7 +1277,7 @@ mod tests {
     fn the_devcontainer_runs_the_roots_best_way_inside_the_session() {
         let d = tempfile::tempdir().unwrap();
         let r = d.path();
-        write(r, ".devcontainer/devcontainer.json", "// jsonc\n{ \"name\": \"Rust dev\", \"image\": \"rust:1\", \"forwardPorts\": [8080, \"db:5432\"] }\n");
+        write(r, ".devcontainer/devcontainer.json", "// jsonc\n{ \"name\": \"Rust dev\", \"image\": \"rust:1\", \"forwardPorts\": [8080, \"3000\", \"db:5432\"] }\n");
         write(r, "Makefile", "dev: ## Run it\n\tcargo run\n");
         write(r, "Cargo.toml", "[package]\nname = \"a\"\n");
         write(r, "src/main.rs", "fn main() {}");
@@ -1276,7 +1285,7 @@ mod tests {
         assert_eq!(ids(&p), ["devcontainer:make:dev", "make:dev", "cargo"]);
         let c = &p.configs[0];
         assert!(c.needs_devcontainer);
-        assert_eq!(c.ports, [8080]);
+        assert_eq!(c.ports, [8080, 3000]);
         assert_eq!(c.detail.as_deref(), Some("Rust dev"));
         assert!(
             c.command.contains(" exec -it -w '/work' dxtutor-sess-"),

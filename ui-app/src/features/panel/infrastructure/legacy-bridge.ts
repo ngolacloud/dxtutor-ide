@@ -34,6 +34,11 @@ interface Dxr {
 export interface TermApi {
   runTask(line: string, o?: { env?: Record<string, string>; cwd?: string; label?: string; vault?: { addr: string; namespace?: string | null; lease?: string | null } }): Promise<number>;
   log(channel: string, text: string, err?: boolean): void;
+  /** Pára a tarefa a correr com este rótulo (o RUN, R2): Ctrl+C, como quem carrega nas teclas, e, se não sair
+   *  em `graceMs`, mata-a. `false` quando não há nenhuma a correr. */
+  stopTask(label: string, graceMs?: number): Promise<boolean>;
+  /** Mostra o terminal da tarefa com este rótulo (`false` se já não existe). */
+  focusTask(label: string): boolean;
   /** Inspecção para o selftest do bridge (estado real, sem DOM). */
   inspect(): TermInspect;
 }
