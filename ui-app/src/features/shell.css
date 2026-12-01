@@ -48,6 +48,14 @@
 
   /* ── Middle grid ── */
   .mid{display:grid;grid-template-columns:var(--act-w,48px) var(--side-w) 1fr var(--agent-w);min-height:0;position:relative}
+  /* Cada painel na SUA coluna, sempre. Com a colocação automática, um painel escondido (`display:none` —
+     a barra de actividade, o Zen do features/layout) deixa de ser item da grelha e empurra os outros uma
+     coluna: medido no Chromium, esconder a barra de actividade punha o editor em 250 px (a largura da barra
+     lateral). O `features/layout` troca estas colunas quando a barra lateral vai para a direita. */
+  .mid>.activity{grid-column:1;grid-row:1}
+  .mid>.side{grid-column:2;grid-row:1}
+  .mid>.edit{grid-column:3;grid-row:1}
+  .mid>.agent{grid-column:4;grid-row:1}
 
   /* Activity bar */
   .activity{background:var(--bg-activity);border-right:1px solid var(--seam);display:flex;flex-direction:column;align-items:center;padding:4px 0;overflow:hidden}

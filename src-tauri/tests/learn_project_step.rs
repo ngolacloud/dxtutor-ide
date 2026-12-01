@@ -4,16 +4,15 @@
 //! `list_courses`/`get_course`/`submit_step` atravessam, com o registo de plugins REAL: o
 //! plugin-fixture (`crates/tutor-plugins/tests/fixtures/framework-project`, nunca publicado) é
 //! instalado numa pasta temporária (`DXTUTOR_PLUGINS_DIR`, posta antes de qualquer chamada —
-//! cada ficheiro de `tests/` é um processo próprio) e avaliado pelo descritor Python real.
+//! cada ficheiro de `tests/` é um processo próprio). Sem `.devcontainer/`, não se avalia (ADR-0008).
 
-use std::collections::BTreeMap;
 use std::path::Path;
 
 use dxtutor_ide_lib::study;
 use tutor_core::CourseCategory;
 
 #[test]
-fn a_framework_plugin_with_a_project_step_is_listed_loaded_and_graded() {
+fn a_framework_plugin_is_listed_loaded_and_not_graded_without_a_devcontainer() {
     let plugins = tempfile::tempdir().unwrap();
     std::env::set_var("DXTUTOR_PLUGINS_DIR", plugins.path());
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -24,7 +23,7 @@ fn a_framework_plugin_with_a_project_step_is_listed_loaded_and_graded() {
         .install(
             &tutor_plugins::Source::LocalDir(fixture),
             env!("CARGO_PKG_VERSION"),
-            study::builtin_courses(),
+            &[],
         )
         .expect("install the fixture");
 
@@ -39,42 +38,28 @@ fn a_framework_plugin_with_a_project_step_is_listed_loaded_and_graded() {
         (fw.category, fw.subject.as_str()),
         (CourseCategory::Framework, "minishop")
     );
-    assert_eq!(study::course("python").unwrap().id, "python-basics");
+    // Só o curso de framework está instalado: não há «curso de Python» (nenhum vem com a app, ADR-0008).
+    assert!(study::course("python").is_err());
     assert_eq!(
         study::course_for("python", Some("minishop")).unwrap().id,
         "minishop-fixture"
     );
 
-    // submit_step com ficheiros: só de leitura recusado; sem python3 pára aqui.
-    let files = |pairs: &[(&str, &str)]| -> BTreeMap<String, String> {
-        pairs
-            .iter()
-            .map(|(k, v)| (k.to_string(), v.to_string()))
-            .collect()
-    };
-    let err = study::grade_step_files(
+    // submit_step: o plugin-fixture não tem `.devcontainer/`, por isso não se avalia na IDE — o erro diz o que
+    // fazer, antes de lançar o que quer que seja.
+    let project = fw.step("msf-p1-cart").unwrap().project.clone().unwrap();
+    let err = study::grade_step(
         "msf-p1-cart",
         Some("python"),
-        &files(&[("shop/config.py", "VAT = 0\n")]),
+        study::Submission::Files(&project.solution),
     )
     .unwrap_err();
-    assert!(err.to_string().contains("read-only"), "{err}");
-    if !tutor_eval::find_plugin("python").is_some_and(|p| p.host_available()) {
-        return;
-    }
-    let project = fw.step("msf-p1-cart").unwrap().project.clone().unwrap();
-    let (good, phase) =
-        study::grade_step_files("msf-p1-cart", Some("python"), &project.solution).unwrap();
-    assert!(good.correctness.passed, "{}", good.correctness.raw);
-    assert_eq!(phase.project.as_ref().unwrap().main, "shop/cart.py");
-    let (starter, _) = study::grade_step_files("msf-p1-cart", Some("python"), &files(&[])).unwrap();
-    assert!(!starter.correctness.passed);
-    // A forma antiga, só `code`: o ficheiro principal sobre o starter.
-    let (main_only, _) = study::grade_step_in(
-        "msf-p1-cart",
-        Some("python"),
-        &project.solution["shop/cart.py"],
-    )
-    .unwrap();
-    assert!(!main_only.correctness.passed);
+    assert_eq!(
+        err,
+        study::StudyError::NeedsUpdate("minishop-fixture".into())
+    );
+    assert!(
+        err.to_string().starts_with(study::COURSE_NEEDS_UPDATE),
+        "{err}"
+    );
 }
