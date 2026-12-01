@@ -4,10 +4,9 @@ title = "Go: From Zero to Backend"
 level = "beginner"
 summary = """
 A guided, hands-on course in Go that takes you from your very first line of code
-to the ideas that power real backend services. The first units are interactive
-lessons — programs to run and to break, in English and Portuguese — and the others
-have a short concept and small, complete programs to type with the tutor, every
-line explained; every unit ends in graded challenges whose hidden tests decide
+to the ideas that power real backend services. Every unit is an interactive
+lesson — programs to run and to break, in English and Portuguese — followed by
+three challenges, to fix, write and complete code, whose hidden tests decide
 correctness. Twenty-six units of steadily rising difficulty: printing
 with fmt, variables and types, control flow, loops, functions with multiple
 returns, your own structs and methods, interfaces, slices and maps, error
@@ -20,18 +19,10 @@ goroutines and WaitGroups, channels, select with timeouts, and shared state with
 mutexes and worker pools; and a data structures & algorithms track: stacks and
 queues, linked lists, maps and sets, binary search trees, sorting and searching,
 and recursion with dynamic programming. Almost everything runs on the standard
-library; two exercises teach you how to pull in and run an external package the
-way every real Go project does. No prior Go needed.
+library; the lesson on modules shows how to pull in an external package with
+go get, the way every real Go project does, and the database units use a pure-Go
+SQLite driver. No prior Go needed.
 """
-
-# NOTE on `line_comments`: for every drill, `line_comments[i]` explains line `i`
-# of `target`, split by newline. Blank in-between lines carry "" so the alignment
-# never drifts; the final empty line (from the trailing newline) needs no entry.
-# Basic units set `placeholder_policy = "shown"` (the target appears at once); the
-# intermediate units (6..10) use "on_demand" (hidden until the student asks). The
-# `install_commands`/`run_command` fields teach the Go package manager: most steps
-# only need the standard library (`run_command = "go run ."`, no installs), while
-# two drills in Unit 10 pull an external module with `go get`.
 
 # ═════════════════════════════════════════════════════════════════════════════
 # UNIT 1 — Hello & fmt
@@ -65,9 +56,8 @@ Every unit opens with an interactive **lesson**: programs you change and run, ot
 title = "Go: do zero ao backend"
 summary = '''
 Um curso guiado e prático de Go, da tua primeira linha de código às ideias que fazem correr serviços de backend a sério.
-As primeiras unidades são lições interactivas, com programas para correr e para avariar, em inglês e em português; as
-outras, por agora só em inglês, têm um conceito curto e pequenos programas completos para escrever com o tutor. Todas
-acabam em desafios que testes escondidos avaliam. Começa pelos fundamentos e segue por structs, interfaces, erros e
+Cada unidade é uma lição interactiva, com programas para correr e para avariar, em inglês e em português, seguida de
+três desafios, para corrigir, escrever e completar código, que testes escondidos avaliam. Começa pelos fundamentos e segue por structs, interfaces, erros e
 módulos, as bases de dados com SQLite, a concorrência e as estruturas de dados e algoritmos. Não é preciso saber Go.
 '''
 overview = '''
