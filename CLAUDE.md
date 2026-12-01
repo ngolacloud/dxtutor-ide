@@ -27,7 +27,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 357 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 358 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -793,6 +793,26 @@ do auto-teste desktop prova-o na app real.
   menu Edit; sobrevive à troca de separador, e uma mudança feita por outro caminho (disco, Co-Dev, rename) apanha-se na
   pintura seguinte e também se anula. O Ctrl+Z do último bloco do Co-Dev continua primeiro. Nos outros campos de texto,
   o `shortcuts.ts` manda as teclas ao `execCommand('undo'|'redo')`. Testes: `tests/edit-history.test.ts`.
+
+## RUN: correr o projecto como ele diz que corre (`tutor_eval::runplan`, 2026-12-01)
+
+Decisões do dono: Ctrl+R e Ctrl+F5 = RUN; F5 = depurador quando há um alvo depurável, senão o RUN; Shift+F5 pára.
+Na primeira vez o RUN mostra as maneiras detectadas (a recomendada à frente) e lembra a escolha por pasta; o
+`.dxtutor/run.json` do projecto pode fixá-la para a equipa. Os logs vão ao vivo para o terminal de tarefa e para um
+separador «Run log» (níveis, serviços, modo dev/debug). Fases: R1 detecção · R2 o RUN e as teclas · R3 o «Run log» ·
+R4 integração.
+- **R1 — o que corre (só leitura, regras no Rust):** `run_plan(root)` devolve cada maneira, com o comando EXACTO, a
+  paragem, os comandos de logs por serviço, as portas, a ferramenta em falta e uma impressão digital
+  (`fingerprint`: o comando + o texto do projecto que decide o que faz — a receita do Makefile, o script, a entrada do
+  `run.json`; o R2 pede aprovação na 1.ª vez e quando ela muda). Ordem: `run.json` › devcontainer (a melhor maneira da
+  raiz dentro da sessão, `container::session_run_line`) › Compose (Delonix primeiro num projecto Delonix, senão
+  Docker e Podman; só os motores instalados) › manifesto Delonix (`delonix build -t <img> -f Delonixfile .` só das
+  imagens com o nome de um contentor/aplicação/stack, + `delonix stack apply -f delonix-manifest.yaml`; `kind:
+  Container`, `Stack` e `Application`) › Makefile (`dev`/`run`/`start`/`serve`/`up`/`watch`, com o `##`) ›
+  `package.json` (`dev`/`start:dev`/`start`/`serve`/`preview`, gestor pelo lockfile) › `cargo run [-p]`, `go run`,
+  Django/FastAPI/`python3 main.py`. As ferramentas procuram-se no PATH da shell de login. Medido com os 13 templates e
+  com `delonix init`: `docker compose config`, `delonix compose config`, `delonix stack validate` e `make -n` aceitam
+  os comandos. Testes: `cargo test -p tutor-eval runplan`.
 
 ## CSS por feature (`ui-app/src/app/styles.ts`, ADR-0004 U6a)
 
