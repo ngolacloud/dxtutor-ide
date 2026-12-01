@@ -184,6 +184,23 @@ fn post_create_command(v: &serde_json::Value) -> String {
     }
 }
 
+/// The `forwardPorts` of a `devcontainer.json` that are this machine's (numbers; `"db:5432"` names
+/// another container's port and is skipped).
+fn forward_ports(v: &serde_json::Value) -> Vec<u16> {
+    v.get("forwardPorts")
+        .and_then(|p| p.as_array())
+        .map(|a| {
+            a.iter()
+                .filter_map(|p| {
+                    p.as_u64()
+                        .or_else(|| p.as_str().and_then(|s| s.parse().ok()))
+                        .and_then(|n| u16::try_from(n).ok())
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// Dev Container presence + name/image/path for the Remote view. Best-effort: a missing or
 /// malformed `devcontainer.json` just yields absent fields (never an error), as the command
 /// always did.
@@ -284,7 +301,9 @@ pub fn session_up(base: &Path) -> Result<DevcontainerUp, DevcontainerError> {
     let v = read_config(base)?;
     let mut log = String::new();
     let (image, built) = resolve_image(base, &v, &mut log)?;
-    let name = tutor_eval::session_up(base, &image)
+    // RUN (R2): a server the RUN starts inside answers on localhost:<port>
+    let ports = forward_ports(&v);
+    let name = tutor_eval::session_up_with_ports(base, &image, &ports)
         .map_err(|e| DevcontainerError::Engine(e.to_string()))?;
     log.push_str(&format!("▸ session started: {name}\n"));
     Ok(DevcontainerUp {
@@ -516,6 +535,13 @@ mod tests {
             post_create_command(&serde_json::json!({})),
             "echo \"container ready: $(pwd)\"; uname -s; ls -a"
         );
+    }
+
+    #[test]
+    fn the_forwarded_ports_are_the_numbers_of_this_machine() {
+        let v = serde_json::json!({"forwardPorts": [8080, "3000", "db:5432", 70000]});
+        assert_eq!(forward_ports(&v), [8080, 3000]);
+        assert!(forward_ports(&serde_json::json!({})).is_empty());
     }
 
     #[test]

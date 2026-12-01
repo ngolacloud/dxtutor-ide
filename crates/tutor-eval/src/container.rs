@@ -449,26 +449,26 @@ pub fn session_name(root: &Path) -> String {
 /// novo em segundo plano (`run -d`) com o workspace montado em `/work` e um processo de
 /// vida longa. Devolve o nome do container.
 pub fn session_up(root: &Path, image: &str) -> Result<String> {
+    session_up_with_ports(root, image, &[])
+}
+
+/// Como [`session_up`], publicando cada porta em `ports` no mesmo número desta máquina
+/// (`-p <p>:<p>`): os `forwardPorts` do `devcontainer.json`, para um servidor que o RUN corre
+/// lá dentro responder em `localhost:<p>`.
+pub fn session_up_with_ports(root: &Path, image: &str, ports: &[u16]) -> Result<String> {
     let bin = engine_bin(container_engine());
     let name = session_name(root);
     let _ = Command::new(&bin).args(["rm", "-f", &name]).output(); // best-effort cleanup
     let workdir = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
     let mount = format!("{}:/work", workdir.display());
+    let mut args: Vec<String> = ["run", "-d", "--name", &name, "-v", &mount, "-w", "/work"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    args.extend(session_port_args(ports));
+    args.extend([image, "sh", "-c", "sleep infinity"].map(String::from));
     let out = Command::new(&bin)
-        .args([
-            "run",
-            "-d",
-            "--name",
-            &name,
-            "-v",
-            &mount,
-            "-w",
-            "/work",
-            image,
-            "sh",
-            "-c",
-            "sleep infinity",
-        ])
+        .args(&args)
         .output()
         .with_context(|| format!("falha a lançar `{} run`", bin.display()))?;
     if out.status.success() {
@@ -479,6 +479,19 @@ pub fn session_up(root: &Path, image: &str) -> Result<String> {
             String::from_utf8_lossy(&out.stderr)
         );
     }
+}
+
+/// `-p <p>:<p>` por porta (sem repetidas nem 0).
+fn session_port_args(ports: &[u16]) -> Vec<String> {
+    let mut seen = vec![];
+    let mut out = vec![];
+    for &p in ports {
+        if p != 0 && !seen.contains(&p) {
+            seen.push(p);
+            out.extend(["-p".to_string(), format!("{p}:{p}")]);
+        }
+    }
+    out
 }
 
 /// Corre um comando dentro da sessão em curso (`exec`), preservando o estado do container.
@@ -951,6 +964,15 @@ pub(crate) fn rust_snippet_spec_deps(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_forwarded_ports_are_published_once_each() {
+        assert_eq!(
+            session_port_args(&[8080, 0, 5432, 8080]),
+            ["-p", "8080:8080", "-p", "5432:5432"]
+        );
+        assert!(session_port_args(&[]).is_empty());
+    }
 
     #[test]
     fn motor_por_omissao_e_host() {

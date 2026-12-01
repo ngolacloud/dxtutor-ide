@@ -37,7 +37,8 @@ export interface Terminals {
   group(id: string): TerminalMeta[];
   create(o?: { shell?: string | null; cwd?: string | null; group?: string }): TerminalMeta;
   start(id: string, rows: number, cols: number): Promise<void>;
-  runTask(command: string, o?: { label?: string; cwd?: string | null; env?: Record<string, string> | null; vault?: TaskVault | null }): Promise<number>;
+  /** `onData`: a saída da tarefa, pedaço a pedaço (a mesma que o xterm recebe), para quem a lê ao vivo (o «Run log») */
+  runTask(command: string, o?: { label?: string; cwd?: string | null; env?: Record<string, string> | null; vault?: TaskVault | null; onData?: ((data: string) => void) | null }): Promise<number>;
   split(id?: string | null): TerminalMeta | null;
   focus(id: string): void;
   kill(id: string): Promise<void>;
@@ -57,6 +58,7 @@ export function makeTerminals(deps: { pty: PtyPort; workspace: WorkspacePort; ou
   const list: TerminalMeta[] = [];
   const pending = new Map<string, Pending>();
   const waiters = new Map<string, (code: number) => void>();
+  const taps = new Map<string, (data: string) => void>();
   const closing = new Set<string>();
   const lastCommand = new Map<string, string>();
   const history: CommandRecord[] = [];
@@ -74,17 +76,22 @@ export function makeTerminals(deps: { pty: PtyPort; workspace: WorkspacePort; ou
     list.splice(i, 1);
     pending.delete(id);
     closing.delete(id);
+    taps.delete(id);
     if (active === id) active = (list[i] ?? list[i - 1] ?? null)?.id ?? null;
     emit();
   }
 
   void pty.onData((id, data) => {
-    if (get(id)) sink.data(id, data);
+    if (!get(id)) return;
+    sink.data(id, data);
+    const tap = taps.get(id);
+    if (tap) try { tap(data); } catch { /* quem lê não pára o terminal */ }
   });
   void pty.onExit((id, code) => {
     const t = get(id);
     if (!t) return;
     t.exited = code;
+    taps.delete(id);
     const w = waiters.get(id);
     if (w) {
       waiters.delete(id);
@@ -168,6 +175,7 @@ export function makeTerminals(deps: { pty: PtyPort; workspace: WorkspacePort; ou
         command,
       };
       pending.set(id, { command, cwd: t.cwd, env: { ...workspace.env(), ...(o.env ?? {}) }, vault: o.vault ?? null });
+      if (o.onData) taps.set(id, o.onData);
       list.push(t);
       active = id;
       output.append(TASKS_CHANNEL, `▶ ${label}${label !== command ? `\n    ${command.split("\n").join("\n    ")}` : ""}`);
