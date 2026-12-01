@@ -211,7 +211,7 @@ describe("the practice cluster in the Learning Track", () => {
     const [, args] = calls.find(([c]) => c === "learn_cluster_start")!;
     expect(args.courseId).toBe("kubernetes-basics");
     expect((args.decision as { command: string }).command).toBe(START);
-    await vi.waitFor(() => expect(res().textContent).toMatch(/is running \(642 MiB\)/));
+    await vi.waitFor(() => expect(res().textContent).toMatch(/is running; unused, it stops at/));
 
     document.getElementById("approval")?.remove();
     click(document.querySelector('[data-action="lt-cluster-delete"]')!);

@@ -884,6 +884,7 @@ mod tests {
             ],
             files: BTreeMap::new(),
             images: vec![],
+            namespace: None,
         };
         let r = p.answer(&call);
         assert_eq!(r.id, 7);
@@ -898,6 +899,7 @@ mod tests {
             ],
             files: BTreeMap::new(),
             images: vec![],
+            namespace: None,
         };
         assert!(p
             .answer(&call)

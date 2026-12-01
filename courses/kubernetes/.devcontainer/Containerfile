@@ -1,0 +1,21 @@
+# Every image is pinned by digest: dxtutor refuses the course otherwise.
+FROM ghcr.io/ngolacloud/dxtutor-grade:0.10.0@sha256:ed8b691fdbb5b8a7540eab30829a6fff8bbc79b8fb455aa4029e5dfc65b2cc72 AS grader
+
+FROM docker.io/library/buildpack-deps:trixie-curl@sha256:7b0be211f92be19e2698686857d77f3e2aaab4e61c5a7ad1b2c38d99032e4be0 AS kubectl
+# kubectl v1.36.4 from the official release, checked before it is installed (the .sha256 published beside it). Units
+# 1–11 run only `kubectl kustomize`, which reads files and never talks to a cluster.
+RUN case "$(uname -m)" in \
+      x86_64) a=amd64; sum=8b8f088da2dab964f853b38464033b1be15ede2839eca751482357c45abdd05a ;; \
+      aarch64) a=arm64; sum=0ecf44450ee6063bf19dd166a103ee6df4a9034455c2abce626e6eea657d73fb ;; \
+      *) echo "no kubectl binary for $(uname -m)" >&2; exit 1 ;; \
+    esac \
+ && curl -fsSL -o /tmp/kubectl "https://dl.k8s.io/release/v1.36.4/bin/linux/$a/kubectl" \
+ && echo "$sum  /tmp/kubectl" | sha256sum -c - \
+ && install -m 755 /tmp/kubectl /usr/local/bin/kubectl
+
+# The grader has no cluster and no network here: each `kubectl` of a live step (units 12–18) is sent to the IDE, which
+# checks it and runs it on the practice cluster it keeps on your machine with Delonix.
+FROM docker.io/library/alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+COPY --from=kubectl /usr/local/bin/kubectl /usr/local/bin/kubectl
+COPY --from=grader /dxtutor-grade /usr/local/bin/dxtutor-grade
+USER 1000:1000

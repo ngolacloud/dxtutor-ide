@@ -3,7 +3,8 @@
 The official [Kubernetes](https://kubernetes.io/docs/) course for the
 [dxtutor IDE](https://github.com/ngolacloud/dxtutor-ide) Learning Track — a **tool** course whose
 exercises are YAML manifests. Units 1–11 are graded **offline**; units 12–18 run your manifests
-**live** on the course's own practice cluster (kind on rootless Podman).
+**live** on a practice cluster on your machine (Delonix). Every step is graded in the course's own
+container (`.devcontainer/`, with `dxtutor-grade`).
 
 | Unit | Level | What you write |
 |---|---|---|
@@ -52,38 +53,37 @@ while the course was written.
 ## Live units: the practice cluster
 
 Units 12–18 add `[[live]]` checks (`tutor_core::livecheck` in dxtutor): the learner's files are
-applied to a **fresh namespace** of a one-node Kubernetes **v1.36.4** made with **kind v0.33.0** on
-**rootless Podman**, the grader waits for what the step asks (a rollout, a condition, or a query
-repeated until a value matches) and reads the result with `kubectl get -o json`; the namespace is
-deleted afterwards. Only allow-listed `kubectl` commands run, always with the cluster's own
-kubeconfig, context and the grading namespace (no `exec`, no `port-forward`, no writes outside the
-namespace), and each `apply` is checked first: namespaced kinds only, no host access, and only the
-three images the course pins by digest — `nginx:1.27.5-alpine`, `nginx:1.28.0-alpine` and
-`busybox:1.37.0`.
+applied to a **fresh namespace** of a one-node Kubernetes **v1.36.4** that the IDE creates on the
+learner's machine with **Delonix** (`delonix cluster create`, kind mode, the pinned `kindest/node`
+image), the grader waits for what the step asks (a rollout, a condition, or a query repeated until a
+value matches) and reads the result with `kubectl get -o json`; the namespace is deleted afterwards.
 
-The cluster lives in the course cache with its own Podman storage, runtime folder, registries
-configuration and kubeconfig, on an **internal** network (`198.18.250.0/24`, outside the Podman, Docker and
-kind address pools; dxtutor refuses to create it if your networks or routes already use that range): it never reads `~/.kube/config`, never
-touches the learner's containers or images, and cannot download anything while grading. «Prepare
-course» (or `dxt plugin prepare courses/kubernetes`) downloads, once and with approval, the kind
-release (checked by its SHA-256), the node image and the three images (by digest), about 1 GB. The
-cluster is created when a live step is first graded (about a minute; about 900 MB of memory), and deleted
-after 20 minutes without use, with «Delete cluster», or at the end of `dxt plugin test`.
+The grader runs in the course's container, which has no cluster: it sends each `kubectl` to the IDE,
+which checks it again before running it — only the allow-listed commands, only in the namespaces this
+grading created (no `exec`, no `port-forward`, no writes outside the namespace), always with the
+cluster's own kubeconfig and context — and checks each manifest again before `apply`: namespaced
+kinds only, no host access, and only the three images the course pins by digest —
+`nginx:1.27.5-alpine`, `nginx:1.28.0-alpine` and `busybox:1.37.0`.
+
+The cluster has its own Delonix storage (`DELONIX_ROOT`) and kubeconfig in the IDE's data folder
+(`~/.local/share/dxtutor/practice-cluster`): it never reads or changes `~/.kube/config` or the
+learner's own containers and images, and nothing is downloaded while grading. «Prepare course»
+downloads, once and with approval, the node image and the three images into that storage, about
+1 GB, each checked by its digest. The cluster is created when a live step is first graded (about four
+minutes), stops after 20 minutes without use (starting it again takes a minute or two), and is deleted with
+«Delete cluster».
 
 ## Requirements
 
-- **kubectl** (https://kubernetes.io/docs/tasks/tools/), for the Kustomize units and the capstone.
-  Written against kubectl **v1.36.6** with Kustomize **v5.8.1**. Without kubectl, those steps say
-  what to install instead of failing.
-- Units 1–11: no cluster.
-- Units 12–18: **Podman 4.9+**, rootless (cgroup v2 with the `cpu`, `memory` and `pids` controllers
-  delegated to the user, user namespaces and `/etc/subuid`, and the user's D-Bus session). Without
-  them the live steps say what is missing; the offline units still grade.
+- Units 1–11: a container runtime (Podman, Docker or Delonix) for the course's container; no cluster.
+- Units 12–18: **Delonix 0.2+** (https://ngolacloud.github.io/delonix/) and **kubectl v1.36**
+  (https://kubernetes.io/docs/tasks/tools/) on the machine. Without them the live steps say what is
+  missing; the offline units still grade.
 
 ## Contribute
 
 ```sh
 dxt plugin validate courses/kubernetes
-dxt plugin prepare courses/kubernetes  # once: kind, the node image and the three images
+dxt plugin prepare courses/kubernetes  # once: the course image, the node image and the three images
 dxt plugin test courses/kubernetes     # every solution passes, every starter fails
 ```

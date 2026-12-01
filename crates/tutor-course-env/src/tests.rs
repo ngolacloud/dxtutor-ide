@@ -595,6 +595,7 @@ fn a_container_created_after_the_timeout_is_still_removed() {
         practice: Vec::new(),
         practice_build: PRACTICE_BUILD_TIMEOUT,
         practice_runtimes: PRACTICE_RUNTIMES.to_vec(),
+        cluster: vec![],
     };
     let req = GradeRequest::new("s", None, Submission::Code { code: "".into() });
     let e = grade(&rt, &env, &req, Duration::from_secs(1)).unwrap_err();
@@ -789,6 +790,7 @@ fn the_learners_enterprise_addons_are_mounted_read_only_in_an_odoo_course() {
         practice: Vec::new(),
         practice_build: PRACTICE_BUILD_TIMEOUT,
         practice_runtimes: PRACTICE_RUNTIMES.to_vec(),
+        cluster: vec![],
     };
     let args = run_args(&rt, &env, "n").join(" ");
     assert!(
@@ -842,6 +844,7 @@ fn an_older_grader_that_does_not_know_the_request_says_so() {
         practice: Vec::new(),
         practice_build: PRACTICE_BUILD_TIMEOUT,
         practice_runtimes: PRACTICE_RUNTIMES.to_vec(),
+        cluster: vec![],
     };
     let req = GradeRequest::new("s", None, Submission::Run { code: "".into() });
     let e = grade(&rt, &env, &req, DEFAULT_TIMEOUT).unwrap_err();
@@ -857,11 +860,18 @@ fn an_older_grader_that_does_not_know_the_request_says_so() {
 #[test]
 fn the_podman_course_practises_only_on_podman() {
     let courses = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../courses");
-    let (images, _, podman) = practice_of(&courses.join("podman"), "podman-basics").unwrap();
+    let (images, _, podman, cluster) =
+        practice_of(&courses.join("podman"), "podman-basics").unwrap();
     assert_eq!(images.len(), 3);
     assert_eq!(podman, ["podman"]);
-    let (_, _, docker) = practice_of(&courses.join("docker"), "docker-basics").unwrap();
+    assert!(cluster.is_empty());
+    let (_, _, docker, _) = practice_of(&courses.join("docker"), "docker-basics").unwrap();
     assert_eq!(docker, PRACTICE_RUNTIMES);
+    // As imagens do curso de Kubernetes vão para o cluster de prática, não para o motor.
+    let (practice, _, _, cluster) =
+        practice_of(&courses.join("kubernetes"), "kubernetes-basics").unwrap();
+    assert!(practice.is_empty());
+    assert_eq!(cluster.len(), 3);
 
     let rt = |name: &str| Runtime {
         name: name.into(),
@@ -880,6 +890,7 @@ fn the_podman_course_practises_only_on_podman() {
         practice: images,
         practice_build: PRACTICE_BUILD_TIMEOUT,
         practice_runtimes: podman,
+        cluster: vec![],
     };
     assert_eq!(practice_unsupported(&rt("podman"), &env), None);
     let why = practice_unsupported(&rt("docker"), &env).unwrap();

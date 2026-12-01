@@ -133,13 +133,6 @@ impl crate::Course {
     }
 }
 
-/// As dependências de um curso avaliado em `language` servem um curso com devcontainer? As de pacotes instalam-se na
-/// imagem dele; as imagens de um curso de contentores puxam-se para o motor da máquina, onde a IDE corre os
-/// contentores de prática (ADR-0008). Um cluster de prática ainda não.
-pub fn deps_fit_in_image(language: &str) -> bool {
-    !matches!(CacheKind::of(language), Some(CacheKind::Cluster))
-}
-
 /// As dependências de um curso avaliado em `language` instalam-se na imagem do devcontainer (pacotes; o Odoo e o
 /// PostgreSQL do curso de Odoo)? As imagens de prática não: ficam declaradas, para a IDE as puxar e confirmar.
 fn packages_in_image(language: &str) -> bool {
@@ -634,22 +627,6 @@ pub fn resolve(course: &mut crate::Course) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// No devcontainer do curso (ADR-0008) o cargo e o pip já estão na imagem: a cache sai, as linhas e o tempo ficam. As
-    /// imagens e o cluster de prática não cabem lá e continuam a pedir a preparação.
-    #[test]
-    fn a_devcontainer_serves_every_course_but_a_practice_cluster() {
-        assert!(deps_fit_in_image("python"));
-        assert!(deps_fit_in_image("dockerfile"));
-        assert!(deps_fit_in_image("odoo-module"));
-        assert!(!deps_fit_in_image(
-            &crate::builtin_courses()
-                .iter()
-                .find(|c| c.id == "kubernetes-basics")
-                .unwrap()
-                .language
-        ));
-    }
 
     #[test]
     fn dependencies_in_the_image_drop_the_prepared_cache() {

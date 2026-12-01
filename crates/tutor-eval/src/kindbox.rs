@@ -216,7 +216,7 @@ pub const CLUSTER_PREFIX: &str = "dxtutor-";
 /// A cluster unused for this long is deleted.
 pub const IDLE_SECS: u64 = 20 * 60;
 /// The label of the namespaces grading creates.
-pub const GRADING_LABEL: &str = "dxtutor.io/grading";
+pub const GRADING_LABEL: &str = tutor_core::livecheck::GRADING_LABEL;
 
 /// How long `kind create cluster` may take (it waits for the control plane).
 const CREATE_TIMEOUT: Duration = Duration::from_secs(300);
