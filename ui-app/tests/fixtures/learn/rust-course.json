@@ -1,0 +1,1061 @@
+{
+  "id": "rust-beginner",
+  "language": "rust",
+  "category": "language",
+  "subject": "",
+  "title": "Rust: From Zero to Confident",
+  "level": "beginner",
+  "summary": "A serious, guided course in Rust that takes you from your very first line of\ncode to the ideas that make Rust special. Every unit is an interactive lesson —\nprograms to run and to break, in English and Portuguese — and ends in graded\nchallenges whose hidden tests decide correctness.\nTen foundation units of steadily rising\ndifficulty — from printing a line to ownership, collections, your own types, and\nerror handling. Then an intermediate Database track using SQLite via the `rusqlite`\ncrate: connecting and querying, transactions and atomicity, WAL mode with connection\npools, the N+1 query problem, pagination, and indexes with query plans — followed by\nan advanced track on Rust's type system: traits,\ngenerics, trait bounds, associated types, static vs dynamic dispatch, lifetimes,\nand Send/Sync with object safety. Then an advanced concurrency track — threads,\nchannels, shared state with Arc/Mutex, and data parallelism — and a data\nstructures & algorithms track: stacks and queues, linked lists, maps and sets,\nbinary search trees, sorting and searching, and recursion with dynamic\nprogramming. Almost everything runs on the standard library alone — only the\nDatabase track pulls in the `rusqlite` crate. No prior Rust needed.\n",
+  "overview": "## What Rust is\n\nRust is a compiled, statically typed systems programming language. It gives you the speed and low-level control of C and C++ — no garbage collector, no heavy runtime, direct control over memory layout — while the compiler rules out whole classes of bugs, such as use-after-free, dangling pointers and data races, before your program ever runs.\n\n## Where it is used\n\nRust started at Mozilla, and parts of Firefox are written in it. Today it runs in places where both performance and reliability matter:\n\n- **Operating systems and platforms:** the Linux kernel accepts Rust code, and Android uses Rust for new low-level components.\n- **Infrastructure and cloud:** AWS built Firecracker, the microVM technology behind Lambda, in Rust; many network proxies, databases and storage engines use it too.\n- **Command-line tools:** popular tools such as `ripgrep` are written in Rust, because it produces a single fast binary.\n- **The web:** Rust compiles to WebAssembly, so the same code can run in a browser.\n\n## The mental model you will build\n\nThree ideas run through the whole course. **Ownership**: every value has exactly one owner, and memory is freed when that owner goes away; other code can *borrow* a value under strict rules. **Types**: the compiler knows the type of every value and checks every operation, so many mistakes become compile errors instead of crashes. **Errors as values**: there is no `null` and there are no exceptions — \"might be missing\" is an `Option`, \"might fail\" is a `Result`, and the compiler makes you handle both cases.\n\n## How the course is organised\n\n- **Basic:** printing, variables and types, decisions, loops and functions.\n- **Intermediate:** ownership and borrowing, `Vec` and `HashMap`, structs and enums, error handling, then a Database track with SQLite through the `rusqlite` crate: queries, transactions, WAL mode and connection pools, the N+1 problem, pagination and indexes.\n- **Advanced:** the type system (traits, generics, bounds, associated types, dispatch, lifetimes, `Send`/`Sync`), concurrency (threads, channels, shared state, parallelism) and data structures and algorithms.\n\n## How each unit works\n\nEvery unit opens with an interactive **lesson**: programs you change and run, others that fail on purpose so that you learn to read the compiler, and memory drawn step by step. Then three **challenges** ask you to write, fix and complete code on your own, and hidden tests — not the screen — decide whether it is correct.\n",
+  "pt": {
+    "title": "Rust: do zero à confiança",
+    "summary": "Um curso sério e guiado de Rust, da tua primeira linha de código às ideias que fazem o Rust especial. Cada unidade é uma\nlição interactiva, com programas para correr e para avariar, em inglês e em português, e acaba em desafios que testes escondidos\navaliam. Começa pelos fundamentos e segue pelas bases de dados com SQLite, o sistema de tipos, a concorrência e as estruturas de\ndados e algoritmos. Não é preciso saber Rust.\n",
+    "overview": "## O que é o Rust\n\nO Rust é uma linguagem de programação de sistemas, compilada e com tipos estáticos. Dá-te a velocidade e o controlo do C e do C++, sem colector de lixo e sem um runtime pesado, enquanto o compilador elimina classes inteiras de erros, como usar memória já devolvida ou duas threads a mudar o mesmo valor, antes de o programa correr.\n\n## Onde se usa\n\nO Rust nasceu na Mozilla, e há partes do Firefox escritas nele. Hoje corre onde contam tanto o desempenho como a fiabilidade:\n\n- **Sistemas operativos e plataformas:** o kernel do Linux aceita código Rust, e o Android usa-o em componentes novos de baixo nível.\n- **Infra-estrutura e cloud:** a AWS construiu em Rust o Firecracker, a tecnologia de microVM por trás do Lambda; muitos proxies de rede, bases de dados e motores de armazenamento também o usam.\n- **Ferramentas de linha de comandos:** ferramentas populares como o `ripgrep` são escritas em Rust, porque dá um só binário rápido.\n- **A web:** o Rust compila para WebAssembly, por isso o mesmo código corre num browser.\n\n## O modelo mental que vais construir\n\nTrês ideias atravessam o curso. **Posse:** cada valor tem um só dono, e a memória é devolvida quando o dono acaba; outro código pode *pedir emprestado* um valor, com regras. **Tipos:** o compilador conhece o tipo de cada valor e verifica cada operação, por isso muitos enganos são erros de compilação em vez de falhas. **Os erros são valores:** não há `null` nem excepções; «pode faltar» é uma `Option`, «pode falhar» é um `Result`, e o compilador obriga-te a tratar dos dois casos.\n\n## Como o curso está organizado\n\n- **Básico:** imprimir, variáveis e tipos, decisões, ciclos e funções.\n- **Intermédio:** posse e empréstimos, `Vec` e `HashMap`, structs e enums, erros, e depois as bases de dados com SQLite pela crate `rusqlite`: consultas, transacções, modo WAL e pools de ligações, o problema N+1, paginação e índices.\n- **Avançado:** o sistema de tipos (traits, genéricos, limites, tipos associados, despacho, lifetimes, `Send`/`Sync`), a concorrência (threads, canais, estado partilhado, paralelismo) e as estruturas de dados e algoritmos.\n\n## Como é cada unidade\n\nTodas as unidades abrem com uma **lição** interactiva: programas que mudas e corres, outros que falham de propósito para aprenderes a ler o compilador, e a memória desenhada passo a passo. Depois, três **desafios** pedem-te que escrevas, corrijas e completes código sozinho, e testes escondidos, e não o ecrã, decidem se está certo.\n"
+  },
+  "prepare": false,
+  "units": [
+    {
+      "id": "u1-hello",
+      "title": "Hello & printing",
+      "intro": "Your first Rust program: where it starts, how it prints, and how to read what the compiler says when something is missing.\n",
+      "concepts": "",
+      "difficulty": 1,
+      "level": "basic",
+      "pt": {
+        "title": "Olá e imprimir",
+        "intro": "O teu primeiro programa em Rust: onde começa, como imprime e como ler o que o compilador diz quando falta alguma coisa.\n"
+      },
+      "steps": [
+        {
+          "kind": "concept",
+          "id": "c1-what-is-a-program",
+          "title": "What a Rust program is",
+          "points": 5,
+          "intro": "A program is a list of instructions that run in order. Here you write one, break it on purpose and repair it.\n",
+          "difficulty": 1,
+          "body": "",
+          "prompt": "",
+          "target": "",
+          "explanation": "",
+          "lineComments": [],
+          "placeholderPolicy": "shown",
+          "installCommands": [],
+          "runCommand": "",
+          "dependencies": [],
+          "instructions": "",
+          "entry": "",
+          "starter": "",
+          "lesson": [
+            {
+              "kind": "text",
+              "id": "why",
+              "md": {
+                "en": "## The problem: a sign that writes itself\n\nA small shop in Luanda wants its till to print things: a greeting, a price, a receipt. A computer does none of that by\nitself. It carries out **instructions**, one after another, and someone has to write them down exactly.\n\nYou write them in a file that ends in `.rs`. A program called the **compiler** reads the file, checks it and turns it into\nsomething the computer can run. If it finds a mistake it refuses, and says where and why. You will read many of those\nmessages in this course: they are the part of Rust that teaches you the most.\n",
+                "pt": "## O problema: uma tabuleta que se escreve sozinha\n\nUma pequena loja em Luanda quer que a caixa imprima coisas: uma saudação, um preço, um recibo. Um computador não faz nada\ndisso sozinho. Executa **instruções**, umas a seguir às outras, e alguém tem de as escrever com exactidão.\n\nEscrevem-se num ficheiro que acaba em `.rs`. Um programa chamado **compilador** lê o ficheiro, verifica-o e transforma-o\nem algo que o computador corre. Se encontra um erro, recusa, e diz onde e porquê. Vais ler muitas dessas mensagens neste\ncurso: são a parte do Rust que mais te ensina.\n"
+              }
+            },
+            {
+              "kind": "run",
+              "id": "first",
+              "code": "fn main() {\n    println!(\"Open from 8 to 18\");\n}\n",
+              "output": "Open from 8 to 18",
+              "note": {
+                "en": "Change the text between the quotes and run it again. Whatever is between them is printed, exactly as it is.\n",
+                "pt": "Muda o texto entre as aspas e corre outra vez. O que estiver entre elas imprime-se, tal e qual.\n"
+              }
+            },
+            {
+              "kind": "table",
+              "id": "anatomy",
+              "head": [
+                {
+                  "en": "Piece",
+                  "pt": "Peça"
+                },
+                {
+                  "en": "What it does",
+                  "pt": "O que faz"
+                }
+              ],
+              "rows": [
+                [
+                  {
+                    "en": "`fn main()`",
+                    "pt": "`fn main()`"
+                  },
+                  {
+                    "en": "Declares the function called `main`. Every program starts there",
+                    "pt": "Declara a função chamada `main`. Todos os programas começam aí"
+                  }
+                ],
+                [
+                  {
+                    "en": "`{` and `}`",
+                    "pt": "`{` e `}`"
+                  },
+                  {
+                    "en": "Where its instructions begin and end",
+                    "pt": "Onde começam e acabam as instruções dela"
+                  }
+                ],
+                [
+                  {
+                    "en": "`println!`",
+                    "pt": "`println!`"
+                  },
+                  {
+                    "en": "Prints a line. The `!` says it is a **macro**, code that writes code",
+                    "pt": "Imprime uma linha. O `!` diz que é uma **macro**, código que escreve código"
+                  }
+                ],
+                [
+                  {
+                    "en": "`\"…\"`",
+                    "pt": "`\"…\"`"
+                  },
+                  {
+                    "en": "Text: the exact characters to print",
+                    "pt": "Texto: os caracteres exactos a imprimir"
+                  }
+                ],
+                [
+                  {
+                    "en": "`;`",
+                    "pt": "`;`"
+                  },
+                  {
+                    "en": "The end of an instruction",
+                    "pt": "O fim de uma instrução"
+                  }
+                ]
+              ]
+            },
+            {
+              "kind": "text",
+              "id": "order",
+              "md": {
+                "en": "## In order, from top to bottom\n\nThe instructions run in the order they are written. Each `println!` ends its line, so the next one starts below it.\n",
+                "pt": "## Por ordem, de cima para baixo\n\nAs instruções correm pela ordem em que estão escritas. Cada `println!` acaba a sua linha, por isso o seguinte começa por\nbaixo.\n"
+              }
+            },
+            {
+              "kind": "run",
+              "id": "two-lines",
+              "code": "fn main() {\n    println!(\"2 x pao\");\n    println!(\"1 x leite\");\n}\n",
+              "output": "2 x pao\n1 x leite\n",
+              "note": {
+                "en": "",
+                "pt": ""
+              }
+            },
+            {
+              "kind": "ask",
+              "id": "print-without-ln",
+              "question": {
+                "en": "`print!` is the same without the end of line. What does this program write?",
+                "pt": "O `print!` é igual, mas sem o fim de linha. O que escreve este programa?"
+              },
+              "code": "fn main() {\n    print!(\"pao \");\n    print!(\"e \");\n    println!(\"leite\");\n}\n",
+              "options": [
+                {
+                  "en": "Three lines",
+                  "pt": "Três linhas"
+                },
+                {
+                  "en": "One line: `pao e leite`",
+                  "pt": "Uma linha: `pao e leite`"
+                },
+                {
+                  "en": "Only `leite`",
+                  "pt": "Só `leite`"
+                }
+              ],
+              "answer": 1,
+              "why": {
+                "en": "Nothing ends the line until `println!`, so the three texts stay together.",
+                "pt": "Nada acaba a linha até ao `println!`, por isso os três textos ficam juntos."
+              }
+            },
+            {
+              "kind": "text",
+              "id": "errors",
+              "md": {
+                "en": "## Your first compile errors\n\nEveryone forgets something. Run this program and read the first line that starts with `error`.\n",
+                "pt": "## Os teus primeiros erros de compilação\n\nToda a gente se esquece de alguma coisa. Corre este programa e lê a primeira linha que começa por `error`.\n"
+              }
+            },
+            {
+              "kind": "fail",
+              "id": "no-bang",
+              "code": "fn main() {\n    println(\"Open from 8 to 18\");\n}\n",
+              "error": "E0423",
+              "note": {
+                "en": "*cannot find function `println`* says what happened: without the `!` Rust looks for a **function** with that name, and\n`println` is a macro. Under it, `help` shows the line corrected. Read the help: it is often right.\n",
+                "pt": "*cannot find function `println`* diz o que se passou: sem o `!`, o Rust procura uma **função** com esse nome, e `println` é\numa macro. Por baixo, `help` mostra a linha corrigida. Lê a ajuda: muitas vezes acerta.\n"
+              },
+              "fixed": "fn main() {\n    println!(\"Open from 8 to 18\");\n}\n"
+            },
+            {
+              "kind": "fail",
+              "id": "no-semicolon",
+              "code": "fn main() {\n    println!(\"2 x pao\")\n    println!(\"1 x leite\");\n}\n",
+              "error": "expected `;`",
+              "note": {
+                "en": "The arrow points to the **end of the line where something is missing**, not to the line that came next. When an error\nlooks absurd, look just before the place it points to.\n",
+                "pt": "A seta aponta para o **fim da linha onde falta alguma coisa**, não para a linha seguinte. Quando um erro parecer absurdo,\nolha para o que está mesmo antes do sítio que ele mostra.\n"
+              },
+              "fixed": "fn main() {\n    println!(\"2 x pao\");\n    println!(\"1 x leite\");\n}\n"
+            },
+            {
+              "kind": "text",
+              "id": "names",
+              "md": {
+                "en": "## Giving a value a name\n\n`let` gives a value a name, and from there on you use the name. A name between braces inside the text is replaced by its\nvalue.\n",
+                "pt": "## Dar um nome a um valor\n\nO `let` dá um nome a um valor, e daí em diante usas o nome. Um nome entre chavetas dentro do texto é substituído pelo seu\nvalor.\n"
+              }
+            },
+            {
+              "kind": "trace",
+              "id": "let",
+              "code": "fn main() {\n    let product = \"pao\";\n    let price = 300;\n    println!(\"{product}: {price} Kz\");\n}\n",
+              "frames": [
+                {
+                  "line": 2,
+                  "note": {
+                    "en": "The name `product` now means the text `pao`.",
+                    "pt": "O nome `product` passa a querer dizer o texto `pao`."
+                  },
+                  "stack": [
+                    {
+                      "name": "product",
+                      "value": "\"pao\"",
+                      "to": "",
+                      "state": "live"
+                    }
+                  ],
+                  "heap": []
+                },
+                {
+                  "line": 3,
+                  "note": {
+                    "en": "A second name, for a number. Numbers have no quotes.",
+                    "pt": "Um segundo nome, para um número. Os números não levam aspas."
+                  },
+                  "stack": [
+                    {
+                      "name": "product",
+                      "value": "\"pao\"",
+                      "to": "",
+                      "state": "live"
+                    },
+                    {
+                      "name": "price",
+                      "value": "300",
+                      "to": "",
+                      "state": "live"
+                    }
+                  ],
+                  "heap": []
+                },
+                {
+                  "line": 4,
+                  "note": {
+                    "en": "`{product}` and `{price}` are replaced by their values: `pao: 300 Kz`.",
+                    "pt": "`{product}` e `{price}` são substituídos pelos seus valores: `pao: 300 Kz`."
+                  },
+                  "stack": [
+                    {
+                      "name": "product",
+                      "value": "\"pao\"",
+                      "to": "",
+                      "state": "live"
+                    },
+                    {
+                      "name": "price",
+                      "value": "300",
+                      "to": "",
+                      "state": "live"
+                    }
+                  ],
+                  "heap": []
+                }
+              ]
+            },
+            {
+              "kind": "fail",
+              "id": "typo",
+              "code": "fn main() {\n    let product = \"pao\";\n    println!(\"{prodct}: 300 Kz\");\n}\n",
+              "error": "E0425",
+              "note": {
+                "en": "*cannot find value `prodct` in this scope*: there is nothing with that name. Names inside the text are checked while\ncompiling, so a typo never reaches the customer's receipt.\n",
+                "pt": "*cannot find value `prodct` in this scope*: não há nada com esse nome. Os nomes dentro do texto verificam-se ao compilar,\npor isso um engano nunca chega ao recibo do cliente.\n"
+              },
+              "fixed": "fn main() {\n    let product = \"pao\";\n    println!(\"{product}: 300 Kz\");\n}\n"
+            },
+            {
+              "kind": "note",
+              "id": "braces",
+              "tone": "tip",
+              "md": {
+                "en": "An empty pair of braces, `{}`, takes the next value written after the text: `println!(\"{} Kz\", 2 * 300)`. To print a brace itself, write it twice: `{{`.\n",
+                "pt": "Um par de chavetas vazio, `{}`, recebe o valor seguinte escrito depois do texto: `println!(\"{} Kz\", 2 * 300)`. Para imprimir uma chaveta, escreve-a duas vezes: `{{`.\n"
+              }
+            },
+            {
+              "kind": "text",
+              "id": "format",
+              "md": {
+                "en": "## Text to keep, not to print\n\n`format!` follows the same rules as `println!`, but instead of printing it **gives you the text**. That is how a function\nbuilds an answer. A function receives values between parentheses, and what comes after `->` is the kind of value it\nreturns:\n",
+                "pt": "## Texto para guardar, não para imprimir\n\nO `format!` segue as mesmas regras do `println!`, mas em vez de imprimir **dá-te o texto**. É assim que uma função constrói\numa resposta. Uma função recebe valores entre parênteses, e o que vem depois de `->` é o tipo de valor que devolve:\n"
+              }
+            },
+            {
+              "kind": "run",
+              "id": "format-run",
+              "code": "fn shelf_label(product: &str) -> String {\n    format!(\"Shelf of {product}\")\n}\n\nfn main() {\n    println!(\"{}\", shelf_label(\"pao\"));\n    println!(\"{}\", shelf_label(\"leite\"));\n}\n",
+              "output": "Shelf of pao\nShelf of leite\n",
+              "note": {
+                "en": "`&str` is text that the function only reads; `String` is text it built and gives to whoever called. The last line has no\n`;`: it is the answer. You will see why in the lesson on functions. In the challenges, `pub` before `fn` lets the tests use\nyour function.\n",
+                "pt": "`&str` é texto que a função só lê; `String` é texto que ela construiu e dá a quem a chamou. A última linha não leva `;`: é a\nresposta. Vais ver porquê na lição sobre funções. Nos desafios, o `pub` antes do `fn` deixa os testes usar a tua função.\n"
+              }
+            },
+            {
+              "kind": "table",
+              "id": "summary",
+              "head": [
+                {
+                  "en": "You want to",
+                  "pt": "Queres"
+                },
+                {
+                  "en": "You write",
+                  "pt": "Escreves"
+                }
+              ],
+              "rows": [
+                [
+                  {
+                    "en": "Print a line",
+                    "pt": "Imprimir uma linha"
+                  },
+                  {
+                    "en": "`println!(\"text\");`",
+                    "pt": "`println!(\"texto\");`"
+                  }
+                ],
+                [
+                  {
+                    "en": "Print without ending the line",
+                    "pt": "Imprimir sem acabar a linha"
+                  },
+                  {
+                    "en": "`print!(\"text\");`",
+                    "pt": "`print!(\"texto\");`"
+                  }
+                ],
+                [
+                  {
+                    "en": "Name a value",
+                    "pt": "Dar nome a um valor"
+                  },
+                  {
+                    "en": "`let price = 300;`",
+                    "pt": "`let price = 300;`"
+                  }
+                ],
+                [
+                  {
+                    "en": "Put a value in the text",
+                    "pt": "Pôr um valor no texto"
+                  },
+                  {
+                    "en": "`\"{price} Kz\"`",
+                    "pt": "`\"{price} Kz\"`"
+                  }
+                ],
+                [
+                  {
+                    "en": "Build a text",
+                    "pt": "Construir um texto"
+                  },
+                  {
+                    "en": "`format!(\"{price} Kz\")`",
+                    "pt": "`format!(\"{price} Kz\")`"
+                  }
+                ],
+                [
+                  {
+                    "en": "Leave a note for people",
+                    "pt": "Deixar uma nota para as pessoas"
+                  },
+                  {
+                    "en": "`// until the end of the line`",
+                    "pt": "`// até ao fim da linha`"
+                  }
+                ]
+              ]
+            }
+          ],
+          "pt": {
+            "title": "O que é um programa em Rust",
+            "intro": "Um programa é uma lista de instruções que correm por ordem. Aqui escreves o teu primeiro, avarias o código de propósito e voltas a repará-lo.\n"
+          }
+        },
+        {
+          "kind": "challenge",
+          "id": "ch1-door",
+          "title": "The sign on the door",
+          "points": 15,
+          "intro": "One character is missing.",
+          "difficulty": 1,
+          "body": "",
+          "prompt": "",
+          "target": "",
+          "explanation": "",
+          "lineComments": [],
+          "placeholderPolicy": "shown",
+          "installCommands": [],
+          "runCommand": "",
+          "dependencies": [],
+          "instructions": "This function should return the text of the sign, but it does not compile. **Fix it**, changing as little as you can.\n\n- `door()` → `\"Open from 8 to 18\"`\n",
+          "entry": "door",
+          "starter": "pub fn door() -> String {\n    format(\"Open from 8 to 18\")\n}\n",
+          "pt": {
+            "title": "A tabuleta da porta",
+            "intro": "Falta um carácter.",
+            "instructions": "Esta função devia devolver o texto da tabuleta, mas não compila. **Corrige-a**, mudando o mínimo possível.\n\n- `door()` → `\"Open from 8 to 18\"`\n"
+          },
+          "task": "fix",
+          "hints": [
+            {
+              "en": "Submit it as it is and read the error: what does Rust say `format` is?",
+              "pt": "Submete-a como está e lê o erro: o que diz o Rust que o `format` é?"
+            },
+            {
+              "en": "`format` is a macro, like `println`. Macros are called with `!`.",
+              "pt": "O `format` é uma macro, como o `println`. As macros chamam-se com `!`."
+            }
+          ]
+        },
+        {
+          "kind": "challenge",
+          "id": "ch1-greet",
+          "title": "Implement greet",
+          "points": 20,
+          "intro": "The first function you write yourself.",
+          "difficulty": 2,
+          "body": "",
+          "prompt": "",
+          "target": "",
+          "explanation": "",
+          "lineComments": [],
+          "placeholderPolicy": "shown",
+          "installCommands": [],
+          "runCommand": "",
+          "dependencies": [],
+          "instructions": "Write `greet`: it receives a name and returns the greeting the till prints when a customer signs in.\n\n- `greet(\"World\")` → `\"Hello, World!\"`\n- `greet(\"Rust\")` → `\"Hello, Rust!\"`\n\nTests compare every character: mind the comma, the space and the `!`.\n",
+          "entry": "greet",
+          "starter": "pub fn greet(name: &str) -> String {\n    todo!(\"return a greeting like \\\"Hello, World!\\\"\")\n}\n",
+          "pt": {
+            "title": "Implementar greet",
+            "intro": "A primeira função que escreves tu.",
+            "instructions": "Escreve `greet`: recebe um nome e devolve a saudação que a caixa imprime quando um cliente se identifica.\n\n- `greet(\"World\")` → `\"Hello, World!\"`\n- `greet(\"Rust\")` → `\"Hello, Rust!\"`\n\nOs testes comparam todos os caracteres: atenção à vírgula, ao espaço e ao `!`.\n"
+          },
+          "hints": [
+            {
+              "en": "The function must give the text back, not print it. Which macro does that?",
+              "pt": "A função tem de devolver o texto, não imprimi-lo. Que macro faz isso?"
+            },
+            {
+              "en": "`format!(\"Hello, {name}!\")`, as the last line and without `;`.",
+              "pt": "`format!(\"Hello, {name}!\")`, como última linha e sem `;`."
+            }
+          ]
+        },
+        {
+          "kind": "challenge",
+          "id": "ch1-price-tag",
+          "title": "The price tag",
+          "points": 25,
+          "intro": "Two values in one text.",
+          "difficulty": 3,
+          "body": "",
+          "prompt": "",
+          "target": "",
+          "explanation": "",
+          "lineComments": [],
+          "placeholderPolicy": "shown",
+          "installCommands": [],
+          "runCommand": "",
+          "dependencies": [],
+          "instructions": "**Complete** `price_tag`: it receives a product and its price in kwanzas and returns the text of the tag, between braces.\n\n- `price_tag(\"pao\", 300)` → `\"{pao: 300 Kz}\"`\n- `price_tag(\"leite\", 1200)` → `\"{leite: 1200 Kz}\"`\n\n`u32` is a number that is never negative.\n",
+          "entry": "price_tag",
+          "starter": "pub fn price_tag(product: &str, price: u32) -> String {\n    format!(\"{product}\")\n}\n",
+          "pt": {
+            "title": "A etiqueta do preço",
+            "intro": "Dois valores num só texto.",
+            "instructions": "**Completa** `price_tag`: recebe um produto e o preço em kwanzas e devolve o texto da etiqueta, entre chavetas.\n\n- `price_tag(\"pao\", 300)` → `\"{pao: 300 Kz}\"`\n- `price_tag(\"leite\", 1200)` → `\"{leite: 1200 Kz}\"`\n\n`u32` é um número que nunca é negativo.\n"
+          },
+          "task": "complete",
+          "hints": [
+            {
+              "en": "First without the braces around: `format!(\"{product}: {price} Kz\")`.",
+              "pt": "Primeiro sem as chavetas à volta: `format!(\"{product}: {price} Kz\")`."
+            },
+            {
+              "en": "A brace in the text is written twice: `{{` prints one `{` and `}}` prints one `}`.",
+              "pt": "Uma chaveta no texto escreve-se duas vezes: `{{` imprime um `{` e `}}` imprime um `}`."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "u6-ownership",
+      "title": "Ownership: who owns each value",
+      "intro": "Every value in Rust has one owner. Follow a piece of text from variable to variable, see what the compiler says\nwhen you use it after it left, and learn when to move and when to copy.\n",
+      "concepts": "",
+      "difficulty": 6,
+      "level": "intermediate",
+      "pt": {
+        "title": "Ownership: quem é dono de cada valor",
+        "intro": "Em Rust, cada valor tem um dono. Segue um texto de variável em variável, vê o que o compilador diz quando o usas\ndepois de ele ter partido, e aprende quando mover e quando copiar.\n"
+      },
+      "steps": [
+        {
+          "kind": "concept",
+          "id": "c6-ownership",
+          "title": "One value, one owner",
+          "points": 5,
+          "intro": "Memory has to be given back when a program no longer needs it. Rust decides when at compile time, by following who\nowns each value: nothing runs in the background, and nothing is freed twice.\n",
+          "difficulty": 6,
+          "body": "",
+          "prompt": "",
+          "target": "",
+          "explanation": "",
+          "lineComments": [],
+          "placeholderPolicy": "shown",
+          "installCommands": [],
+          "runCommand": "",
+          "dependencies": [],
+          "instructions": "",
+          "entry": "",
+          "starter": "",
+          "lesson": [
+            {
+              "kind": "text",
+              "id": "why",
+              "md": {
+                "en": "## The problem: who tidies up?\n\nA small shop in Luanda prints a receipt for every sale. Each receipt is a piece of text, and nobody knows how long\nit will be before the sale ends. Text like that cannot have a place reserved in advance: the program asks for\nmemory while it runs and has to give it back later.\n\nWhen is *later*? Give it back too soon and another part of the program reads rubbish. Never give it back and, after\na busy month, the till has no memory left. Languages answer in three ways:\n",
+                "pt": "## O problema: quem arruma?\n\nUma loja em Luanda imprime um recibo por cada venda. Cada recibo é um texto, e ninguém sabe o tamanho dele antes de\na venda acabar. Um texto assim não pode ter um lugar reservado de antemão: o programa pede memória enquanto corre e\ntem de a devolver mais tarde.\n\nQuando é *mais tarde*? Se a devolve cedo demais, outra parte do programa lê lixo. Se nunca a devolve, ao fim de um\nmês de muitas vendas a caixa fica sem memória. As linguagens respondem de três maneiras:\n"
+              }
+            },
+            {
+              "kind": "table",
+              "id": "strategies",
+              "head": [
+                {
+                  "en": "Who tidies up",
+                  "pt": "Quem arruma"
+                },
+                {
+                  "en": "Where",
+                  "pt": "Onde"
+                },
+                {
+                  "en": "The price",
+                  "pt": "O preço"
+                }
+              ],
+              "rows": [
+                [
+                  {
+                    "en": "You, by hand",
+                    "pt": "Tu, à mão"
+                  },
+                  {
+                    "en": "C",
+                    "pt": "C"
+                  },
+                  {
+                    "en": "One mistake is a crash or a security hole",
+                    "pt": "Um engano é uma falha ou um buraco de segurança"
+                  }
+                ],
+                [
+                  {
+                    "en": "A collector, while the program runs",
+                    "pt": "Um colector, enquanto o programa corre"
+                  },
+                  {
+                    "en": "Go, Java, Python, JavaScript",
+                    "pt": "Go, Java, Python, JavaScript"
+                  },
+                  {
+                    "en": "More memory, and pauses you do not choose",
+                    "pt": "Mais memória, e pausas que não escolhes"
+                  }
+                ],
+                [
+                  {
+                    "en": "The compiler, before the program runs",
+                    "pt": "O compilador, antes de o programa correr"
+                  },
+                  {
+                    "en": "Rust",
+                    "pt": "Rust"
+                  },
+                  {
+                    "en": "You learn three rules (now)",
+                    "pt": "Aprendes três regras (agora)"
+                  }
+                ]
+              ]
+            },
+            {
+              "kind": "text",
+              "id": "stack-heap",
+              "md": {
+                "en": "## Two places for data\n\nThe **stack** holds values whose size is known while compiling: a number, a `bool`, a `char`. They are stacked when\na function starts and disappear by themselves when it ends.\n\nThe **heap** holds data that can grow. The program asks for space and gets an address back. A `String` is split\nbetween the two: on the stack, the address of the text, its length and its capacity; on the heap, the letters.\n\nSo cleaning the stack is free. What needs an answer is the heap: which variable is responsible for giving that\nspace back?\n",
+                "pt": "## Dois sítios para os dados\n\nA **pilha** (stack) guarda valores cujo tamanho se conhece ao compilar: um número, um `bool`, um `char`. Empilham-se\nquando uma função começa e desaparecem sozinhos quando ela acaba.\n\nO **heap** guarda dados que podem crescer. O programa pede espaço e recebe um endereço. Uma `String` divide-se pelos\ndois: na pilha, o endereço do texto, o comprimento e a capacidade; no heap, as letras.\n\nLimpar a pilha não custa nada. O que precisa de resposta é o heap: que variável é responsável por devolver aquele\nespaço?\n"
+              }
+            },
+            {
+              "kind": "note",
+              "id": "rules",
+              "tone": "key",
+              "md": {
+                "en": "**The three rules.** Each value has one owner (a variable). There is only one owner at a time. When the owner goes\nout of scope, at the `}` that closes its block, the value is given back.\n",
+                "pt": "**As três regras.** Cada valor tem um dono (uma variável). Só há um dono de cada vez. Quando o dono sai do âmbito, na\n`}` que fecha o seu bloco, o valor é devolvido.\n"
+              }
+            },
+            {
+              "kind": "trace",
+              "id": "move",
+              "code": "fn main() {\n    let shelf = String::from(\"milho\");\n    let bag = shelf;\n    println!(\"{bag}\");\n}\n",
+              "frames": [
+                {
+                  "line": 2,
+                  "note": {
+                    "en": "`shelf` owns the text: its address is on the stack, the letters are on the heap.",
+                    "pt": "`shelf` é a dona do texto: o endereço está na pilha, as letras estão no heap."
+                  },
+                  "stack": [
+                    {
+                      "name": "shelf",
+                      "value": "len 5 · cap 5",
+                      "to": "text",
+                      "state": "live"
+                    }
+                  ],
+                  "heap": [
+                    {
+                      "id": "text",
+                      "value": "milho"
+                    }
+                  ]
+                },
+                {
+                  "line": 3,
+                  "note": {
+                    "en": "The value **moves** to `bag`. The letters stay where they were; only the owner changed, and `shelf` is no longer valid.",
+                    "pt": "O valor **move-se** para `bag`. As letras ficam onde estavam; só mudou o dono, e `shelf` deixa de ser válida."
+                  },
+                  "stack": [
+                    {
+                      "name": "shelf",
+                      "value": "",
+                      "to": "",
+                      "state": "moved"
+                    },
+                    {
+                      "name": "bag",
+                      "value": "len 5 · cap 5",
+                      "to": "text",
+                      "state": "live"
+                    }
+                  ],
+                  "heap": [
+                    {
+                      "id": "text",
+                      "value": "milho"
+                    }
+                  ]
+                },
+                {
+                  "line": 4,
+                  "note": {
+                    "en": "`println!` only looks at the text. `bag` is still the owner.",
+                    "pt": "O `println!` só olha para o texto. `bag` continua a ser a dona."
+                  },
+                  "stack": [
+                    {
+                      "name": "shelf",
+                      "value": "",
+                      "to": "",
+                      "state": "moved"
+                    },
+                    {
+                      "name": "bag",
+                      "value": "len 5 · cap 5",
+                      "to": "text",
+                      "state": "live"
+                    }
+                  ],
+                  "heap": [
+                    {
+                      "id": "text",
+                      "value": "milho"
+                    }
+                  ]
+                },
+                {
+                  "line": 5,
+                  "note": {
+                    "en": "The block ends: `bag` goes out of scope and gives the space back, once. `shelf` owns nothing, so it gives nothing back.",
+                    "pt": "O bloco acaba: `bag` sai do âmbito e devolve o espaço, uma vez. `shelf` não é dona de nada, por isso não devolve nada."
+                  },
+                  "stack": [
+                    {
+                      "name": "shelf",
+                      "value": "",
+                      "to": "",
+                      "state": "moved"
+                    },
+                    {
+                      "name": "bag",
+                      "value": "",
+                      "to": "",
+                      "state": "dropped"
+                    }
+                  ],
+                  "heap": []
+                }
+              ]
+            },
+            {
+              "kind": "text",
+              "id": "why-move",
+              "md": {
+                "en": "## Why the old name stops working\n\nIf both variables stayed valid, both would give the same space back at the end. That is a *double free*, a classic\nsecurity hole. Rust removes the possibility: after the move, using `shelf` is a compile error. Run it and read what\nthe compiler says.\n",
+                "pt": "## Porque é que o nome antigo deixa de servir\n\nSe as duas variáveis continuassem válidas, as duas devolviam o mesmo espaço no fim. É um *double free*, um buraco de\nsegurança clássico. O Rust elimina a possibilidade: depois do move, usar `shelf` é um erro de compilação. Corre e lê\no que o compilador diz.\n"
+              }
+            },
+            {
+              "kind": "fail",
+              "id": "use-after-move",
+              "code": "fn main() {\n    let shelf = String::from(\"milho\");\n    let bag = shelf;\n    println!(\"{shelf} and {bag}\");\n}\n",
+              "error": "E0382",
+              "note": {
+                "en": "Read it in three parts: *move occurs because `shelf` has type `String`* (why it could move), *value moved here* (the\nline where it left) and *value borrowed here after move* (the line that came too late). The first line to look at is\nalways the one that says **moved here**.\n",
+                "pt": "Lê-o em três partes: *move occurs because `shelf` has type `String`* (porque é que podia mover-se), *value moved here*\n(a linha em que partiu) e *value borrowed here after move* (a linha que chegou tarde). A primeira linha a ver é sempre\na que diz **moved here**.\n"
+              },
+              "fixed": "fn main() {\n    let shelf = String::from(\"milho\");\n    let bag = shelf.clone();\n    println!(\"{shelf} and {bag}\");\n}\n"
+            },
+            {
+              "kind": "text",
+              "id": "clone",
+              "md": {
+                "en": "## Two texts, on purpose\n\nWhen you really need two independent texts, ask for it with `.clone()`. It copies the letters on the heap too, so each\nvariable owns its own. Rust never does this by itself: a `.clone()` in the code is a sign that says *here memory is\nduplicated, because someone decided so*.\n",
+                "pt": "## Dois textos, de propósito\n\nQuando precisas mesmo de dois textos independentes, pede-o com `.clone()`. Copia também as letras no heap, por isso\ncada variável é dona do seu. O Rust nunca o faz sozinho: um `.clone()` no código é um aviso que diz *aqui duplica-se\nmemória, porque alguém o decidiu*.\n"
+              }
+            },
+            {
+              "kind": "text",
+              "id": "copy",
+              "md": {
+                "en": "## Values that copy themselves\n\nWith a number, the same assignment does not move anything:\n",
+                "pt": "## Valores que se copiam\n\nCom um número, a mesma atribuição não move nada:\n"
+              }
+            },
+            {
+              "kind": "run",
+              "id": "copy-run",
+              "code": "fn main() {\n    let price = 1500;\n    let offer = price;\n    println!(\"{price} {offer}\");\n}\n",
+              "output": "1500 1500",
+              "note": {
+                "en": "A number lives whole on the stack, so copying it costs nothing and there is nothing to give back. These types are\n**`Copy`**: integers, floats, `bool`, `char`, and tuples or arrays made only of them. A type that owns something on the\nheap, like `String`, is not `Copy`: it moves.\n",
+                "pt": "Um número vive inteiro na pilha, por isso copiá-lo não custa nada e não há nada para devolver. Estes tipos são\n**`Copy`**: inteiros, decimais, `bool`, `char`, e tuplos ou arrays feitos só deles. Um tipo que é dono de algo no heap,\ncomo a `String`, não é `Copy`: move-se.\n"
+              }
+            },
+            {
+              "kind": "ask",
+              "id": "which-moves",
+              "question": {
+                "en": "After these four lines, which variable can no longer be used?",
+                "pt": "Depois destas quatro linhas, que variável já não se pode usar?"
+              },
+              "code": "let a = (10, true);\nlet b = a;\nlet c = (10, String::from(\"ten\"));\nlet d = c;\n",
+              "options": [
+                {
+                  "en": "`a`",
+                  "pt": "`a`"
+                },
+                {
+                  "en": "`c`",
+                  "pt": "`c`"
+                },
+                {
+                  "en": "Both",
+                  "pt": "As duas"
+                },
+                {
+                  "en": "None",
+                  "pt": "Nenhuma"
+                }
+              ],
+              "answer": 1,
+              "why": {
+                "en": "`(10, true)` is made only of `Copy` values, so it is copied. `c` contains a `String`, so the whole tuple moves to `d`.",
+                "pt": "`(10, true)` é feito só de valores `Copy`, por isso copia-se. `c` contém uma `String`, por isso o tuplo inteiro move-se para `d`."
+              }
+            },
+            {
+              "kind": "text",
+              "id": "functions",
+              "md": {
+                "en": "## Passing is assigning\n\nGiving a value to a function follows the same rules as `let`. A `Copy` value is copied; a `String` moves into the\nparameter, and the function becomes responsible for it:\n",
+                "pt": "## Passar é atribuir\n\nDar um valor a uma função segue as mesmas regras do `let`. Um valor `Copy` copia-se; uma `String` move-se para o\nparâmetro, e a função passa a ser responsável por ela:\n"
+              }
+            },
+            {
+              "kind": "fail",
+              "id": "moved-into-function",
+              "code": "fn main() {\n    let receipt = String::from(\"2 x pao\");\n    print_receipt(receipt);\n    print_receipt(receipt);\n}\n\nfn print_receipt(text: String) {\n    println!(\"{text}\");\n}\n",
+              "error": "E0382",
+              "note": {
+                "en": "The first call took `receipt` away. The compiler offers two ways out: clone it, or let the function *borrow* it. A\nfunction that only reads should borrow, and that is the next lesson.\n",
+                "pt": "A primeira chamada levou `receipt`. O compilador propõe duas saídas: cloná-la, ou deixar a função *pedi-la emprestada*.\nUma função que só lê deve pedir emprestado, e é essa a próxima lição.\n"
+              },
+              "fixed": "fn main() {\n    let receipt = String::from(\"2 x pao\");\n    print_receipt(receipt.clone());\n    print_receipt(receipt);\n}\n\nfn print_receipt(text: String) {\n    println!(\"{text}\");\n}\n"
+            },
+            {
+              "kind": "note",
+              "id": "loops",
+              "tone": "warning",
+              "md": {
+                "en": "A move inside a loop happens on the first turn. On the second there is nothing left to move, and the error says `value moved here, in previous iteration of loop`.",
+                "pt": "Um move dentro de um ciclo acontece na primeira volta. Na segunda já não há nada para mover, e o erro diz `value moved here, in previous iteration of loop`."
+              }
+            },
+            {
+              "kind": "text",
+              "id": "give-back",
+              "md": {
+                "en": "## Giving it back\n\nA function can return what it received: the value moves out to whoever called.\n",
+                "pt": "## Devolver\n\nUma função pode devolver o que recebeu: o valor move-se para quem chamou.\n"
+              }
+            },
+            {
+              "kind": "run",
+              "id": "give-back-run",
+              "code": "fn main() {\n    let receipt = String::from(\"2 x pao\");\n    let receipt = close(receipt);\n    println!(\"{receipt}\");\n}\n\nfn close(mut text: String) -> String {\n    text.push_str(\" | total 600 Kz\");\n    text\n}\n",
+              "output": "2 x pao | total 600 Kz",
+              "note": {
+                "en": "It works, but imagine you only want to know how long the receipt is: you would have to take it and return it together\nwith the answer. It is too much ceremony for a look, and the way out is called a reference.\n",
+                "pt": "Funciona, mas imagina que só queres saber o comprimento do recibo: terias de o receber e de o devolver junto com a\nresposta. É cerimónia a mais para uma olhadela, e a saída chama-se referência.\n"
+              }
+            },
+            {
+              "kind": "table",
+              "id": "summary",
+              "head": [
+                {
+                  "en": "You write",
+                  "pt": "Escreves"
+                },
+                {
+                  "en": "Number, `bool`, `char`",
+                  "pt": "Número, `bool`, `char`"
+                },
+                {
+                  "en": "`String` (owns heap)",
+                  "pt": "`String` (dona de heap)"
+                }
+              ],
+              "rows": [
+                [
+                  {
+                    "en": "`let b = a;`",
+                    "pt": "`let b = a;`"
+                  },
+                  {
+                    "en": "Copies: both valid",
+                    "pt": "Copia: as duas valem"
+                  },
+                  {
+                    "en": "Moves: `a` is gone",
+                    "pt": "Move: `a` acabou"
+                  }
+                ],
+                [
+                  {
+                    "en": "`f(a)`",
+                    "pt": "`f(a)`"
+                  },
+                  {
+                    "en": "The function gets a copy",
+                    "pt": "A função recebe uma cópia"
+                  },
+                  {
+                    "en": "The function becomes the owner",
+                    "pt": "A função passa a ser a dona"
+                  }
+                ],
+                [
+                  {
+                    "en": "`a.clone()`",
+                    "pt": "`a.clone()`"
+                  },
+                  {
+                    "en": "Not needed",
+                    "pt": "Não é preciso"
+                  },
+                  {
+                    "en": "A second text, heap included",
+                    "pt": "Um segundo texto, heap incluído"
+                  }
+                ],
+                [
+                  {
+                    "en": "End of scope `}`",
+                    "pt": "Fim do âmbito `}`"
+                  },
+                  {
+                    "en": "Leaves the stack",
+                    "pt": "Sai da pilha"
+                  },
+                  {
+                    "en": "The owner gives the space back",
+                    "pt": "O dono devolve o espaço"
+                  }
+                ]
+              ]
+            }
+          ],
+          "pt": {
+            "title": "Um valor, um dono",
+            "intro": "A memória tem de ser devolvida quando o programa já não precisa dela. O Rust decide quando ao compilar, seguindo\nquem é dono de cada valor: nada corre em segundo plano e nada é libertado duas vezes.\n"
+          }
+        },
+        {
+          "kind": "challenge",
+          "id": "ch6-two-copies",
+          "title": "Two receipts",
+          "points": 15,
+          "intro": "A move you did not want, and the one-word fix you do want.",
+          "difficulty": 6,
+          "body": "",
+          "prompt": "",
+          "target": "",
+          "explanation": "",
+          "lineComments": [],
+          "placeholderPolicy": "shown",
+          "installCommands": [],
+          "runCommand": "",
+          "dependencies": [],
+          "instructions": "The shop gives one receipt to the customer and keeps the other. This function does not compile, because the first line\ntakes the text away from the second. **Fix it** so that it returns two independent texts.\n\n- `two_copies(\"pao\")` → `(\"pao\", \"pao\")`\n\nChange as little as you can.\n",
+          "entry": "two_copies",
+          "starter": "pub fn two_copies(receipt: String) -> (String, String) {\n    let customer = receipt;\n    let shop = receipt;\n    (customer, shop)\n}\n",
+          "pt": {
+            "title": "Dois recibos",
+            "intro": "Um move que não querias, e a correcção de uma palavra que queres.",
+            "instructions": "A loja dá um recibo ao cliente e guarda o outro. Esta função não compila, porque a primeira linha leva o texto à\nsegunda. **Corrige-a** para que devolva dois textos independentes.\n\n- `two_copies(\"pao\")` → `(\"pao\", \"pao\")`\n\nMuda o mínimo possível.\n"
+          },
+          "task": "fix",
+          "hints": [
+            {
+              "en": "Which line of the error says *value moved here*? That line must not take `receipt` away.",
+              "pt": "Que linha do erro diz *value moved here*? Essa linha não pode levar `receipt`."
+            },
+            {
+              "en": "Ask for a second text on purpose: `receipt.clone()`.",
+              "pt": "Pede um segundo texto de propósito: `receipt.clone()`."
+            }
+          ]
+        },
+        {
+          "kind": "challenge",
+          "id": "ch6-stamp",
+          "title": "Stamp the receipt",
+          "points": 20,
+          "intro": "Take ownership, change the value, give it back.",
+          "difficulty": 7,
+          "body": "",
+          "prompt": "",
+          "target": "",
+          "explanation": "",
+          "lineComments": [],
+          "placeholderPolicy": "shown",
+          "installCommands": [],
+          "runCommand": "",
+          "dependencies": [],
+          "instructions": "**Complete** `stamp`: it takes ownership of the receipt, adds one `*` for each copy already printed and returns the same\ntext.\n\n- `stamp(\"Recibo 7\", 2)` → `\"Recibo 7**\"`\n- `stamp(\"Recibo 7\", 0)` → `\"Recibo 7\"`\n\nDo not clone: the text is already yours.\n",
+          "entry": "stamp",
+          "starter": "pub fn stamp(receipt: String, copies: u32) -> String {\n    todo!(\"add one * for each copy and return the text\")\n}\n",
+          "pt": {
+            "title": "Carimbar o recibo",
+            "intro": "Ficar dono, mudar o valor, devolver.",
+            "instructions": "**Completa** `stamp`: fica dona do recibo, junta um `*` por cada cópia já impressa e devolve o mesmo texto.\n\n- `stamp(\"Recibo 7\", 2)` → `\"Recibo 7**\"`\n- `stamp(\"Recibo 7\", 0)` → `\"Recibo 7\"`\n\nNão clones: o texto já é teu.\n"
+          },
+          "task": "complete",
+          "hints": [
+            {
+              "en": "A parameter is a variable like any other: to change the text it has to be `mut`.",
+              "pt": "Um parâmetro é uma variável como as outras: para mudar o texto tem de ser `mut`."
+            },
+            {
+              "en": "Write `mut receipt: String` in the signature, and `receipt.push('*')` inside a `for _ in 0..copies`.",
+              "pt": "Escreve `mut receipt: String` na assinatura, e `receipt.push('*')` dentro de um `for _ in 0..copies`."
+            }
+          ],
+          "forbid": [
+            "clone",
+            "to_owned",
+            "to_string"
+          ]
+        },
+        {
+          "kind": "challenge",
+          "id": "ch6-measure",
+          "title": "Measure and give back",
+          "points": 25,
+          "intro": "The ceremony that references will remove. Do it once by hand, to know what you are being spared.",
+          "difficulty": 7,
+          "body": "",
+          "prompt": "",
+          "target": "",
+          "explanation": "",
+          "lineComments": [],
+          "placeholderPolicy": "shown",
+          "installCommands": [],
+          "runCommand": "",
+          "dependencies": [],
+          "instructions": "`measure` keeps the text it receives, so the caller loses it. **Fix it** without cloning and without references: return\nthe text *together with* its length in bytes.\n\n- `measure(\"pao\")` → `(\"pao\", 3)`\n- `measure(\"pão\")` → `(\"pão\", 4)` (`ã` takes two bytes)\n",
+          "entry": "measure",
+          "starter": "pub fn measure(text: String) -> usize {\n    text.len()\n}\n",
+          "pt": {
+            "title": "Medir e devolver",
+            "intro": "A cerimónia que as referências vão tirar. Fá-la uma vez à mão, para saberes do que te poupam.",
+            "instructions": "`measure` fica com o texto que recebe, por isso quem chama perde-o. **Corrige-a** sem clonar e sem referências: devolve\no texto *junto com* o comprimento em bytes.\n\n- `measure(\"pao\")` → `(\"pao\", 3)`\n- `measure(\"pão\")` → `(\"pão\", 4)` (o `ã` ocupa dois bytes)\n"
+          },
+          "task": "fix",
+          "hints": [
+            {
+              "en": "A function can return two values in a tuple: `-> (String, usize)`.",
+              "pt": "Uma função pode devolver dois valores num tuplo: `-> (String, usize)`."
+            },
+            {
+              "en": "Measure **before** returning: `let bytes = text.len();` and then `(text, bytes)`.",
+              "pt": "Mede **antes** de devolver: `let bytes = text.len();` e depois `(text, bytes)`."
+            }
+          ],
+          "forbid": [
+            ".clone()",
+            "&"
+          ]
+        }
+      ]
+    }
+  ]
+}

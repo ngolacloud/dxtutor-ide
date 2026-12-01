@@ -182,16 +182,15 @@ export interface CoursePackageDto {
   pinned: boolean;
 }
 
-/** Estado da preparação de um curso que se avalia offline contra uma cache (`course_prepare_status`). */
+/** Estado da preparação de um curso: a imagem do seu contentor de avaliação (`course_prepare_status`, ADR-0008). */
 export interface CoursePrepareDto {
   needed: boolean;
   state: "not-needed" | "missing" | "stale" | "ready";
   /** Os comandos exactos a aprovar (construídos no backend). */
   command: string;
-  /** O que a preparação faz: `cargo`, `pip`, `images`, `cluster`, ou `container` (construir a imagem do
-   *  devcontainer do curso, ADR-0008); vazio sem nada a preparar. */
-  kind: "cargo" | "pip" | "images" | "cluster" | "container" | "";
-  /** Os pacotes que a preparação descarrega (o diálogo de aprovação lista-os). */
+  /** `container`: construir a imagem do devcontainer do curso; vazio sem nada a preparar. */
+  kind: "container" | "";
+  /** As imagens base que a construção usa (o diálogo de aprovação lista-as). */
   packages: CoursePackageDto[];
   /** A pasta da cache do curso. */
   dir: string;

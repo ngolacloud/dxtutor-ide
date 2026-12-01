@@ -12,14 +12,8 @@ fn course_dir(id: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../courses/{id}"))
 }
 
-/// Valida contra um registo SEM os embutidos de ferramentas (os próprios cursos oficiais estão
-/// embutidos, e um plugin com o mesmo id de curso substitui-o — o que é permitido).
 fn report(dir: &Path) -> tutor_plugins::Report {
-    let builtin: Vec<_> = tutor_core::builtin_courses()
-        .into_iter()
-        .filter(|c| !tutor_core::toolcheck::graded_by_checks(&c.language))
-        .collect();
-    validate_dir(dir, HOST, &Taken::builtin(&builtin))
+    validate_dir(dir, HOST, &Taken::default())
 }
 
 #[test]

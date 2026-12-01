@@ -15,6 +15,7 @@ import { services } from "../../app/services";
 import { CMD } from "../../app/commands";
 import { buildMenubar } from "../menus";
 import { makeLayout } from "./application/layout-service";
+import { ALL_CLASSES, PANEL_ALIGNMENTS } from "./domain/layout";
 import { fullscreenPort, localStore, shellPort } from "./infrastructure/shell";
 import { bindLayout } from "./ui/actions";
 import { LAYOUT_MESSAGES } from "./ui/messages";
@@ -31,9 +32,7 @@ export const layout = makeLayout({
   view: {
     apply: (classes) => {
       const b = document.body.classList;
-      for (const c of ["lay-no-menubar", "lay-no-activity", "lay-no-status", "lay-side-right", "lay-quick-center", "lay-centered", "lay-zen"]) {
-        b.toggle(c, classes.includes(c));
-      }
+      for (const c of ALL_CLASSES) b.toggle(c, classes.includes(c));
     },
   },
   notifier: { toast },
@@ -59,6 +58,7 @@ const entries: Array<[string, string, () => void]> = [
   [t("cmdActivity"), "", () => layout.toggle("activity")],
   [t("cmdStatus"), "", () => layout.toggle("status")],
   [t("cmdSide"), "", () => layout.setSide(layout.state().side === "left" ? "right" : "left")],
+  ...PANEL_ALIGNMENTS.map((a): [string, string, () => void] => [t(`cmdPanel.${a}`), "", () => layout.setPanelAlign(a)]),
   [t("cmdCentered"), "", () => layout.toggle("centered")],
   [t("cmdZen"), "Ctrl+K Z", () => layout.toggle("zen")],
   [t("cmdFullscreen"), "F11", () => void layout.toggleFullscreen()],

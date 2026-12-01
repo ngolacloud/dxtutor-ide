@@ -1,12 +1,13 @@
 /* ═════════ feature `layout` — caso de uso: a disposição da janela ═════════
-   Guarda o que é nosso (visibilidades da moldura, lado da barra lateral, caixa de comandos, centrado, Zen),
+   Guarda o que é nosso (visibilidades da moldura, lado da barra lateral, alinhamento do painel, caixa de comandos,
+   centrado, Zen),
    aplica-o à página por classes e grava-o. O que já tem dono — barra lateral, painel do Co-Dev, painel
    inferior e ecrã inteiro — alterna-se pelas portas e LÊ-SE no acto, para o diálogo nunca mostrar um estado
    diferente do que se vê. Entrar em Zen pede ecrã inteiro (e sair devolve-o), como no VS Code. Sem DOM. */
 
 import {
-  classesFor, defaults, isDefault, parseLayout, sections, toggled, withQuick, withSide,
-  type LayoutState, type LiveParts, type QuickInputPosition, type Section, type SideBarSide, type ToggleKey,
+  classesFor, defaults, isDefault, parseLayout, sections, toggled, withPanel, withQuick, withSide,
+  type LayoutState, type LiveParts, type PanelAlignment, type QuickInputPosition, type Section, type SideBarSide, type ToggleKey,
 } from "../domain/layout";
 import type { LayoutDeps } from "./ports";
 
@@ -100,6 +101,11 @@ export function makeLayout(deps: LayoutDeps) {
     setQuick(quick: QuickInputPosition): void {
       if (state.quick === quick) return;
       state = withQuick(state, quick);
+      paint(true);
+    },
+    setPanelAlign(panel: PanelAlignment): void {
+      if (state.panel === panel) return;
+      state = withPanel(state, panel);
       paint(true);
     },
 

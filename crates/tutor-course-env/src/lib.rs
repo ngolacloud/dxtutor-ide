@@ -9,7 +9,7 @@
 //!    e nada da pasta do aluno (os ficheiros vão dentro do pedido);
 //!  - **provar** o conteúdo (`dxt plugin test`) é correr lá o `dxtutor-grade --check` ([`check`]), com as mesmas opções.
 //!
-//! Um curso sem `.devcontainer/` continua no caminho antigo (`study::grade_in`) até à F4.
+//! Um curso sem `.devcontainer/` já não se avalia na IDE (F4a): pede para ser instalado outra vez.
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -19,6 +19,17 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use tutor_core::grade::{CheckLine, GradeReport, GradeRequest};
+/// Uma imagem que a preparação descarrega, para o diálogo de aprovação (nome, tag e o início do digest).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Package {
+    pub name: String,
+    pub version: String,
+    /// De onde vem: o digest (`sha256:44cf1793efa7`).
+    pub source: String,
+    /// A imagem está fixada pelo digest.
+    pub pinned: bool,
+}
 
 /// Onde o avaliador vê o curso, no contentor (o `tutor_grade::DEFAULT_COURSE_DIR`).
 pub const COURSE_MOUNT: &str = "/dxtutor/course";
@@ -623,7 +634,7 @@ fn unreadable(containerfile: &str) -> Option<String> {
 
 /// Uma imagem base como linha da lista do diálogo de aprovação: `docker.io/library/python` · `3.12-slim` ·
 /// `sha256:44cf1793efa7` (sempre fixada: o [`of_dir`] recusa as outras).
-pub fn image_package(image: &str) -> tutor_eval::course_cache::Package {
+pub fn image_package(image: &str) -> Package {
     let (name_tag, digest) = image.split_once('@').unwrap_or((image, ""));
     let slash = name_tag.rfind('/').map(|i| i + 1).unwrap_or(0);
     let (name, version) = match name_tag[slash..].rfind(':') {
@@ -631,7 +642,7 @@ pub fn image_package(image: &str) -> tutor_eval::course_cache::Package {
         None => (name_tag, ""),
     };
     let short = digest.get(..19).unwrap_or(digest);
-    tutor_eval::course_cache::Package {
+    Package {
         name: name.to_string(),
         version: version.to_string(),
         source: short.to_string(),

@@ -2,14 +2,13 @@
 // plugins de curso (com um gateway falso — sem Tauri).
 import { describe, test, expect } from "vitest";
 import { FRAMEWORK_CATALOG, LANGUAGE_CATALOG, MAX_OFFICIAL_LANGUAGES, findLanguage, findSubject, indentText, languageCards, subjectCards, trackKey } from "../src/features/learn/domain/catalog";
-import { fromCourseDto, fromEmbedded, toPluginRow } from "../src/features/learn/domain/course-adapter";
+import { fromCourseDto, toPluginRow } from "../src/features/learn/domain/course-adapter";
 import { baseName, editablePaths, projectPaths, projectSubmission } from "../src/features/learn/domain/project";
 import type { Course, PluginRow } from "../src/features/learn/domain/types";
 import type { CourseGateway, CourseSummary } from "../src/features/learn/application/ports";
 import { gradeStep, installPlugin, loadCatalog } from "../src/features/learn/application/catalog-service";
-import rust from "../src/content/courses/rust.json";
 
-const course = (id: string, summary = "s"): Course => ({ id, language: id, category: "language", subject: "", title: id, summary, overview: "", units: [], origin: "backend" });
+const course = (id: string, summary = "s"): Course => ({ id, language: id, category: "language", subject: "", title: id, summary, overview: "", units: [] });
 const fwCourse = (subject: string, language = "python", summary = "fw"): Course => ({ ...course(`${subject}-course`, summary), language, category: "framework", subject });
 const python = { id: "python", name: "Python", icon: "🐍", extension: "py", indent: "    " };
 const kotlinPlugin: PluginRow = { id: "kotlin", name: "Kotlin", version: "1.0.0", source: "github:ngolacloud/dxtutor-course-kotlin", error: null, subject: null, language: { id: "kotlin", name: "Kotlin", icon: "🟣", extension: "kt", indent: "    " } };
@@ -31,11 +30,12 @@ describe("catálogo", () => {
     expect(indentText("99")).toBe("    ");
   });
 
-  test("cartões: oficial disponível só com curso; comunidade só via plugin com curso", () => {
-    const cards = languageCards({ rust: course("rust", "Rust course"), kotlin: course("kotlin"), elixir: course("elixir") }, [kotlinPlugin, elixirPlugin]);
+  test("cartões: oficial disponível só com curso, senão instala-se (desktop) ou diz que é na app (browser); comunidade só via plugin com curso", () => {
+    const cards = languageCards({ rust: course("rust", "Rust course"), kotlin: course("kotlin"), elixir: course("elixir") }, [kotlinPlugin, elixirPlugin], true);
     expect(cards).toHaveLength(11);
     expect(cards[0]).toMatchObject({ state: "available", summary: "Rust course", community: false });
-    expect(cards.find(c => c.language.id === "python")!.state).toBe("soon");
+    expect(cards.find(c => c.language.id === "python")!.state).toBe("install");
+    expect(languageCards({}, []).every(c => c.state === "desktop")).toBe(true);
     expect(cards.find(c => c.language.id === "kotlin")!).toMatchObject({ state: "available", community: false });
     expect(cards[10]).toMatchObject({ language: { id: "elixir" }, community: true, state: "available" });
     // Plugin da comunidade sem curso carregado não aparece.
@@ -54,21 +54,22 @@ describe("catálogo", () => {
       expect(["framework", "tool"]).toContain(f.category);
     }
     expect(FRAMEWORK_CATALOG.find(f => f.id === "dxjs")!.docs).toBe("https://ngolacloud.github.io/dxjs/");
-    expect(FRAMEWORK_CATALOG.find(f => f.id === "odoo")!.install).toMatch(/18 to 20.*Community.*Enterprise only with an Odoo licence/);
+    expect(FRAMEWORK_CATALOG.find(f => f.id === "odoo")!.install).toMatch(/container runtime.*Odoo 18 to 20 \(Community\).*Enterprise steps only with your own licensed/);
     expect(LANGUAGE_CATALOG).toHaveLength(MAX_OFFICIAL_LANGUAGES);
   });
 
-  test("cartões de frameworks: «soon» sem curso, como uma linguagem sem plugin; comunidade só com curso", () => {
+  test("cartões de frameworks: sem curso, «install» (desktop) ou «desktop» (browser), como uma linguagem; comunidade só com curso", () => {
     const none = subjectCards({}, []);
-    expect(none.map(c => c.state)).toEqual(Array(8).fill("soon"));
+    expect(none.map(c => c.state)).toEqual(Array(8).fill("desktop"));
+    expect(subjectCards({}, [], true).map(c => c.state)).toEqual(Array(8).fill("install"));
     expect(none.every(c => c.summary === "" && !c.community)).toBe(true);
     const cards = subjectCards({ django: fwCourse("django", "python", "Django course"), flask: fwCourse("flask") }, [flaskPlugin]);
     expect(cards.find(c => c.subject.id === "django")).toMatchObject({ state: "available", summary: "Django course", community: false });
     expect(cards[8]).toMatchObject({ subject: { id: "flask" }, state: "available", community: true });
     expect(subjectCards({}, [flaskPlugin])).toHaveLength(8);
     // Um curso de LINGUAGEM com a mesma chave não acende um cartão de framework (nem o contrário).
-    expect(subjectCards({ django: course("django") }, []).find(c => c.subject.id === "django")!.state).toBe("soon");
-    expect(languageCards({ python: fwCourse("python") }, []).find(c => c.language.id === "python")!.state).toBe("soon");
+    expect(subjectCards({ django: course("django") }, []).find(c => c.subject.id === "django")!.state).toBe("desktop");
+    expect(languageCards({ python: fwCourse("python") }, []).find(c => c.language.id === "python")!.state).toBe("desktop");
     // O plugin de framework não vira cartão «Community» de linguagem.
     expect(languageCards({ python: course("python") }, [flaskPlugin])).toHaveLength(10);
   });
@@ -98,7 +99,6 @@ describe("conversão de DTOs", () => {
         instructions: "", entry: "", starter: "",
       }] }],
     });
-    expect(c.origin).toBe("backend");
     expect(c.overview).toBe("Kotlin is…");
     expect(c.units[0].concepts).toBe("Values");
     expect(c.units[0].steps[0]).toMatchObject({ line_comments: ["entry point"], placeholder_policy: "on_demand" });
@@ -118,14 +118,6 @@ describe("conversão de DTOs", () => {
     });
     expect(c).toMatchObject({ language: "python", category: "framework", subject: "django" });
     expect(c.units[0].steps[0].project).toEqual({ main: "app/views.py", files: { "app/__init__.py": "", "app/views.py": "x" }, readonly: ["app/__init__.py"] });
-  });
-
-  test("cursos embutidos ganham overview/concepts vazios e origem embedded", () => {
-    const c = fromEmbedded(rust as never, "rust");
-    expect(c.origin).toBe("embedded");
-    expect(c).toMatchObject({ language: "rust", category: "language", subject: "" });
-    expect(c.units.length).toBe(rust.units.length);
-    expect(c.units.every(u => typeof u.concepts === "string")).toBe(true);
   });
 
   test("plugin estragado vira linha com erro e sem linguagem", () => {
@@ -174,18 +166,16 @@ function fakeGateway(over: Partial<CourseGateway> = {}): CourseGateway & { insta
 }
 
 describe("casos de uso", () => {
-  test("loadCatalog: embutidos ganham, backend acrescenta, falhas viram problemas", async () => {
-    const embedded = { rust: { ...course("rust"), origin: "embedded" as const } };
-    const st = await loadCatalog(fakeGateway(), embedded);
-    expect(st.courses.rust.origin).toBe("embedded");
+  test("loadCatalog: os cursos são os do backend (nenhum vem com a app), falhas viram problemas", async () => {
+    const st = await loadCatalog(fakeGateway());
     expect(Object.keys(st.courses).sort()).toEqual(["go", "kotlin", "rust"]);
     expect(st.plugins).toEqual([kotlinPlugin]);
     expect(st.problems).toEqual(["broken: parse error"]);
   });
 
-  test("loadCatalog no browser: só os embutidos, sem chamar o backend", async () => {
-    const st = await loadCatalog(fakeGateway({ available: () => false, listPlugins: async () => { throw new Error("não devia"); } }), { rust: course("rust") });
-    expect(Object.keys(st.courses)).toEqual(["rust"]);
+  test("loadCatalog no browser: nenhum curso, sem chamar o backend", async () => {
+    const st = await loadCatalog(fakeGateway({ available: () => false, listPlugins: async () => { throw new Error("não devia"); } }));
+    expect(Object.keys(st.courses)).toEqual([]);
     expect(st.problems).toEqual([]);
   });
 
@@ -197,13 +187,6 @@ describe("casos de uso", () => {
     expect(gw.installed).toEqual(["ngolacloud/dxtutor-course-kotlin@v1"]);
   });
 
-  test("loadCatalog: um plugin da linguagem substitui o curso embutido", async () => {
-    const rustPlugin: PluginRow = { ...kotlinPlugin, id: "rust", language: { id: "rust", name: "Rust", icon: "🦀", extension: "rs", indent: "    " } };
-    const embedded = { rust: { ...course("rust"), origin: "embedded" as const } };
-    const st = await loadCatalog(fakeGateway({ listPlugins: async () => [rustPlugin] }), embedded);
-    expect(st.courses.rust.origin).toBe("backend");
-  });
-
   test("loadCatalog: frameworks pelo subject, pedidos com a linguagem do runtime; choque com uma linguagem recusado", async () => {
     const asked: string[] = [];
     const gw = fakeGateway({
@@ -211,19 +194,12 @@ describe("casos de uso", () => {
       listCourses: async () => [summary("python", "django"), summary("python"), summary("python", "python"), summary("python", "flask")],
       getCourse: async (lang, subject) => { asked.push(`${lang}/${subject ?? ""}`); return subject ? fwCourse(subject, lang) : course(lang); },
     });
-    const st = await loadCatalog(gw, {});
+    const st = await loadCatalog(gw);
     expect(Object.keys(st.courses).sort()).toEqual(["django", "flask", "python"]);
     expect(st.courses.django).toMatchObject({ category: "framework", language: "python" });
     expect(st.courses.python.category).toBe("language");
     expect(asked.sort()).toEqual(["python/", "python/django", "python/flask"]);
     expect(st.problems).toEqual(["python-c: `python` is already a language track"]);
-  });
-
-  test("loadCatalog: um plugin de FRAMEWORK em python não troca o curso embutido da linguagem", async () => {
-    const embedded = { rust: { ...course("rust"), origin: "embedded" as const } };
-    const rustFw: PluginRow = { ...flaskPlugin, language: { ...python, id: "rust", extension: "rs" } };
-    const st = await loadCatalog(fakeGateway({ listPlugins: async () => [rustFw] }), embedded);
-    expect(st.courses.rust.origin).toBe("embedded");
   });
 
   test("gradeStep entrega os ficheiros de um projecto", async () => {

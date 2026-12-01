@@ -4,8 +4,8 @@
 //! `pub mod study` / `pub mod missions`): o crate de teste só vê `dxtutor_ide_lib`, não
 //! `tutor_core`/`tutor_eval`/`tutor_llm`. Exercita a parte testável headless — as regras
 //! puras (classificação de passos, política, despacho de drill) e os erros de contrato
-//! tipados — SEM compilar/correr código do aluno (os caminhos pesados de `tutor_eval::assess`
-//! e dos runners validam-se na máquina do utilizador / nos e2e `#[ignore]` do `tutor-eval`).
+//! tipados — SEM correr código do aluno (a avaliação corre no contentor do curso, ADR-0008, e prova-se no
+//! `tutor-course-env` e no CI dos cursos).
 
 use dxtutor_ide_lib::missions::{drill_language, DrillLang};
 use dxtutor_ide_lib::study::{self, StudyError};
@@ -19,9 +19,8 @@ fn the_editor_project_loads_through_the_public_facade() {
 
 #[test]
 fn content_loaders_type_their_contract_errors() {
-    // Pelo menos o curso/glossário de Rust existe; uma linguagem inventada dá o erro tipado
-    // com a mensagem histórica EXACTA (o adaptador IPC mapeia-a crua para `String`).
-    assert!(study::course("rust").is_ok());
+    // Uma linguagem inventada dá o erro tipado com a mensagem histórica EXACTA (o adaptador IPC mapeia-a crua para
+    // `String`). Os cursos são os plugins instalados: nenhum vem com a app (ADR-0008).
     assert_eq!(
         study::course("klingon").unwrap_err(),
         StudyError::NoCourse("klingon".to_string())
@@ -34,94 +33,25 @@ fn content_loaders_type_their_contract_errors() {
         study::study_guide("klingon", "u1").unwrap_err().to_string(),
         "no study guide for language `klingon` unit `u1`"
     );
-    assert!(!study::courses().is_empty());
 }
 
 #[test]
-fn grading_an_unknown_target_errors_before_compiling() {
-    // Alvos inexistentes falham ANTES de qualquer compilação → o teste é rápido e não precisa
-    // de toolchain. As mensagens são as que `submit`/`submit_step` emitiam.
+fn grading_an_unknown_target_errors_before_anything_runs() {
+    // Alvos inexistentes falham ANTES de lançar o contentor do curso → o teste é rápido e não precisa de runtime.
     assert_eq!(
-        study::grade_step("no-such-step", "fn main() {}").unwrap_err(),
+        study::grade_step(
+            "no-such-step",
+            None,
+            study::Submission::Code("fn main() {}")
+        )
+        .unwrap_err(),
         StudyError::StepNotFound("no-such-step".to_string())
     );
     assert_eq!(
-        study::grade_step("no-such-step", "")
+        study::grade_step("no-such-step", Some("klingon"), study::Submission::Code(""))
             .unwrap_err()
             .to_string(),
         "step `no-such-step` not found"
-    );
-    assert_eq!(
-        study::grade_phase("no-such-phase", "fn main() {}").unwrap_err(),
-        StudyError::PhaseNotFound("no-such-phase".to_string())
-    );
-}
-
-/// Os cursos embutidos das linguagens novas são avaliados de verdade pelos seus descritores:
-/// o gabarito do 1.º desafio passa, o starter falha. Salta a linguagem cujo toolchain falte.
-#[test]
-fn new_language_challenges_are_graded_for_real() {
-    for (language, tool) in [
-        ("python", "python3"),
-        ("cpp", "g++"),
-        ("typescript", "node"),
-        ("sql", "python3"),
-        ("java", "java"),
-        ("kotlin", "kotlinc"),
-        ("csharp", "dotnet"),
-        ("swift", "swiftc"),
-    ] {
-        if std::process::Command::new(tool)
-            .arg("--version")
-            .output()
-            .is_err()
-        {
-            continue;
-        }
-        let course = study::course(language).expect("curso embutido");
-        let step = course
-            .units
-            .iter()
-            .flat_map(|u| u.steps.iter())
-            .find(|s| s.gabarito.is_some())
-            .expect("um desafio");
-        let solution = &step.gabarito.as_ref().unwrap().solution;
-        let (good, _) = study::grade_step_in(&step.id, Some(language), solution).unwrap();
-        assert!(
-            good.correctness.passed,
-            "{language}: {}",
-            good.correctness.raw
-        );
-        let (bad, _) = study::grade_step_in(&step.id, Some(language), &step.starter).unwrap();
-        assert!(
-            !bad.correctness.passed,
-            "{language}: o starter não pode passar"
-        );
-    }
-}
-
-#[test]
-fn grading_an_unsupported_language_is_an_honest_error() {
-    // Nenhum curso embutido é de uma linguagem sem avaliador; a regra prova-se pela fachada:
-    // passos desconhecidos continuam StepNotFound (não compila nada como Rust).
-    assert!(matches!(
-        study::grade_step_in("py-u01-x1-nope", Some("kotlin"), ""),
-        Err(StudyError::StepNotFound(_))
-    ));
-}
-
-#[test]
-fn grading_with_a_language_only_looks_at_that_languages_courses() {
-    // `ch1-greet` existe em Rust E em Go (ids repetidos entre linguagens). Com a linguagem,
-    // a procura fica restrita: numa linguagem sem esse passo, não é encontrado.
-    assert_eq!(
-        study::grade_step_in("ch1-greet", Some("klingon"), "").unwrap_err(),
-        StudyError::StepNotFound("ch1-greet".to_string())
-    );
-    // Um passo conceito do curso Go resolve-se no curso Go (e não é avaliável), sem compilar.
-    assert_eq!(
-        study::grade_step_in("c1-what-is-a-program", Some("go"), "").unwrap_err(),
-        StudyError::NotAChallenge("c1-what-is-a-program".to_string())
     );
 }
 

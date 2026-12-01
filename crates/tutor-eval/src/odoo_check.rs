@@ -1,43 +1,27 @@
-//! A avaliação de módulos Odoo (Learn P3c): a tabela `[odoo]` de um passo
-//! ([`tutor_core::odootest`]) a correr no sandbox Podman rootless do Learn P3a (`crate::sandbox`).
+//! A avaliação de módulos Odoo (Learn P3c): a tabela `[odoo]` de um passo ([`tutor_core::odootest`]) a correr no
+//! contentor do curso (ADR-0008), onde a imagem traz os Odoo de cada série e o PostgreSQL ([`run_local`]):
 //!
-//! Uma avaliação, dentro da corrida do sandbox (tranca, etiquetas e limpeza ao cair, de
-//! `crate::container_check::PodSession`):
+//! 1. **PostgreSQL** da imagem, como processo, sem rede além de `127.0.0.1`, os dados na pasta da avaliação e sem
+//!    `fsync` (a base morre com a avaliação);
+//! 2. espera pelo `pg_isready`;
+//! 3. **Odoo** da série do passo com a pasta do passo no `addons_path`, `-i <módulos> --test-tags <etiquetas>
+//!    --stop-after-init`;
+//! 4. lê o registo: os módulos carregados, a linha final do `odoo.tests.result` (`F failed, E error(s) of N tests when
+//!    loading database …`, igual no 18, no 19 e no 20) e QUALQUER aviso ou erro — um módulo nativo instala-se sem
+//!    avisos.
 //!
-//! 1. **PostgreSQL** da imagem preparada, `--network none`, como o utilizador `postgres` (sem
-//!    capacidades: o `docker-entrypoint.sh` só muda de dono quando corre como root), os dados num
-//!    `tmpfs` (nada fica no disco) e sem `fsync` (a base morre com a corrida);
-//! 2. espera pelo `pg_isready` por TCP em `127.0.0.1` (o servidor temporário da iniciação só ouve
-//!    no socket Unix);
-//! 3. **Odoo** da imagem preparada da série do passo, no espaço de rede do PostgreSQL
-//!    (`--network container:<pg>` — nunca uma rede criada: no rootless chocaria com as do
-//!    utilizador), com a pasta do passo só de leitura em `/mnt/extra-addons` (o `addons_path` do
-//!    `odoo.conf` da imagem), `-i <módulos> --test-tags <etiquetas> --stop-after-init`;
-//! 4. lê o registo: os módulos carregados, a linha final do `odoo.tests.result` (`F failed, E
-//!    error(s) of N tests when loading database …`, igual no 18, no 19 e no 20) e QUALQUER aviso ou
-//!    erro — um módulo nativo instala-se sem avisos.
-//!
-//! As diferenças de linha de comandos entre séries que contam aqui foram lidas no código de cada
-//! uma (`odoo/tools/config.py`): no 18 os dados de demonstração carregam-se por omissão
-//! (`--without-demo=all`); no 19 e no 20 não (`--with-demo` liga-os, e `--without-demo` está
-//! obsoleto). O `--test-tags` liga os testes nas três.
+//! As diferenças de linha de comandos entre séries que contam aqui foram lidas no código de cada uma
+//! (`odoo/tools/config.py`): no 18 os dados de demonstração carregam-se por omissão (`--without-demo=all`); no 19 e no
+//! 20 não (`--with-demo` liga-os, e `--without-demo` está obsoleto). O `--test-tags` liga os testes nas três. Até à F4c
+//! do ADR-0008 havia também um caminho no sandbox Podman da máquina; saiu.
 
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
 use tutor_core::odootest::{self, OdooTest, ENTERPRISE_MISSING};
 use tutor_core::toolcheck::Outcome;
-use tutor_core::ImageRef;
 
-use crate::container::ContainerLimits;
-use crate::container_check::PodSession;
-
-/// Onde a pasta do passo aparece no contentor do Odoo (o `addons_path` do `odoo.conf` da imagem).
-const ADDONS_MOUNT: &str = "/mnt/extra-addons";
-/// Onde os addons Enterprise do utilizador aparecem (só de leitura).
-const ENTERPRISE_MOUNT: &str = "/mnt/enterprise";
 /// A base de dados de cada avaliação (nasce e morre com a corrida).
 const DB_NAME: &str = "dxt";
 /// Quanto esperar pelo PostgreSQL.
@@ -115,30 +99,6 @@ pub(crate) struct OdooRun {
     pub odoo_secs: f64,
 }
 
-/// Abre a pasta do passo à leitura de todos (o Odoo corre como `odoo` num subuid do utilizador,
-/// que não lê uma pasta 0700): pastas 0755, ficheiros 0644. Só código do aluno e do curso.
-fn open_for_reading(base: &Path, work: &Path) -> Result<()> {
-    let set = |p: &Path, mode: u32| {
-        std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode))
-            .with_context(|| format!("chmod {}", p.display()))
-    };
-    set(base, 0o755)?;
-    let mut stack = vec![work.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        set(&dir, 0o755)?;
-        for e in std::fs::read_dir(&dir).with_context(|| format!("read {}", dir.display()))? {
-            let e = e?;
-            let ft = e.file_type()?;
-            if ft.is_dir() {
-                stack.push(e.path());
-            } else if ft.is_file() {
-                set(&e.path(), 0o644)?;
-            }
-        }
-    }
-    Ok(())
-}
-
 /// Os argumentos do `odoo` de um passo (sem as flags do `podman`).
 pub(crate) fn odoo_args(
     spec: &OdooTest,
@@ -171,138 +131,6 @@ pub(crate) fn odoo_args(
         a.push("--without-demo=all".to_string());
     }
     a
-}
-
-/// Corre o PostgreSQL e o Odoo de um passo na corrida de `session` e devolve o registo.
-pub(crate) fn run(
-    session: &PodSession,
-    spec: &OdooTest,
-    base: &Path,
-    work: &Path,
-    images: &[ImageRef],
-    timeout: Duration,
-    enterprise: Option<&Path>,
-) -> Result<OdooRun> {
-    let odoo = odootest::odoo_image(images, &spec.version).with_context(|| {
-        format!(
-            "the course prepares no Odoo {} image (docker.io/library/odoo:{}…)",
-            spec.version, spec.version
-        )
-    })?;
-    let pg = odootest::postgres_image(images)
-        .context("the course prepares no PostgreSQL image (docker.io/library/postgres)")?;
-    open_for_reading(base, work)?;
-    let sb = session.sandbox();
-    let s = |x: &str| x.to_string();
-    let password = format!("dxt{}", session.run_id());
-    let pg_name = session.container("pg");
-    let labels = session.labels();
-
-    // 1. PostgreSQL.
-    let t0 = Instant::now();
-    let mut limits = ContainerLimits::grading();
-    limits.memory_mb = Some(1024);
-    limits.pids = Some(256);
-    limits.millicpus = Some(2000);
-    limits.labels = labels.clone();
-    let mut a = vec![s("run"), s("-d"), s("--name"), pg_name.clone()];
-    a.extend(limits.run_args());
-    a.extend([
-        s("--network=none"),
-        s("--user=postgres"),
-        s("--tmpfs"),
-        s("/var/lib/postgresql/data:rw,size=768m,mode=1777"),
-        s("-e"),
-        s("POSTGRES_USER=odoo"),
-        s("-e"),
-        format!("POSTGRES_PASSWORD={password}"),
-        s("-e"),
-        s("PGDATA=/var/lib/postgresql/data/pg"),
-        pg.name(),
-        s("postgres"),
-        s("-c"),
-        s("fsync=off"),
-        s("-c"),
-        s("full_page_writes=off"),
-        s("-c"),
-        s("synchronous_commit=off"),
-    ]);
-    let out = sb.exec(&a, Duration::from_secs(60))?;
-    if !out.ok() {
-        bail!(
-            "the PostgreSQL container did not start: {}",
-            session.tidy(&out.stderr).trim()
-        );
-    }
-    let ready = [
-        s("exec"),
-        pg_name.clone(),
-        s("pg_isready"),
-        s("-q"),
-        s("-h"),
-        s("127.0.0.1"),
-        s("-U"),
-        s("odoo"),
-    ];
-    let mut up = false;
-    for _ in 0..PG_READY_TRIES {
-        if sb.exec(&ready, Duration::from_secs(10))?.ok() {
-            up = true;
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(250));
-    }
-    if !up {
-        let logs = sb.exec(&[s("logs"), pg_name.clone()], Duration::from_secs(20))?;
-        bail!(
-            "PostgreSQL did not become ready in the sandbox: {}",
-            session
-                .tidy(&format!("{}{}", logs.stdout, logs.stderr))
-                .trim()
-        );
-    }
-    let pg_secs = t0.elapsed().as_secs_f64();
-
-    // 2. Odoo.
-    let t1 = Instant::now();
-    let mut limits = ContainerLimits::grading();
-    limits.memory_mb = Some(2560);
-    limits.pids = Some(512);
-    limits.millicpus = Some(2000);
-    limits.labels = labels;
-    let mut a = vec![s("run"), s("--rm"), s("--name"), session.container("odoo")];
-    a.extend(limits.run_args());
-    a.push(format!("--network=container:{pg_name}"));
-    a.extend([s("-v"), format!("{}:{ADDONS_MOUNT}:ro", work.display())]);
-    if let Some(ee) = enterprise {
-        a.extend([s("-v"), format!("{}:{ENTERPRISE_MOUNT}:ro", ee.display())]);
-    }
-    a.push(s("--entrypoint=/usr/bin/odoo"));
-    a.push(odoo.name());
-    a.extend(odoo_args(
-        spec,
-        &password,
-        Path::new(ADDONS_MOUNT),
-        enterprise.map(|_| Path::new(ENTERPRISE_MOUNT)),
-    ));
-    let out = sb.exec(&a, timeout)?;
-    // Parar o PostgreSQL já (o `conmon` corre o `container cleanup` dele agora), antes da limpeza
-    // por etiqueta: medido no Podman 4.9.3 com a máquina carregada, um `rm -f -t 0` de um
-    // contentor ainda a correr pode ficar preso contra o `container cleanup` que o próprio `rm`
-    // provoca. Melhor esforço: a limpeza da corrida remove-o de qualquer forma.
-    let _ = sb.exec(
-        &[s("stop"), s("-t"), s("10"), pg_name.clone()],
-        Duration::from_secs(60),
-    );
-    let mut log = session.tidy(&format!("{}{}", out.stdout, out.stderr));
-    log = log.replace(&password, "***");
-    Ok(OdooRun {
-        log,
-        code: out.code,
-        timed_out: out.timed_out,
-        pg_secs,
-        odoo_secs: t1.elapsed().as_secs_f64(),
-    })
 }
 
 // ── No contentor do curso (ADR-0008) ─────────────────────────────────────────────────────
@@ -808,6 +636,9 @@ pub(crate) fn drill_kind(code: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const ADDONS_MOUNT: &str = "/mnt/extra-addons";
+    const ENTERPRISE_MOUNT: &str = "/mnt/enterprise";
 
     /// No contentor do curso: o PostgreSQL só ouve em 127.0.0.1 e o Odoo lê a pasta do passo e os addons do aluno.
     #[test]

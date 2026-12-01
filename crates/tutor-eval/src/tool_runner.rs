@@ -23,16 +23,15 @@
 //! Uma ferramenta em falta é um ERRO com o que instalar ([`tutor_core::toolcheck::Tool::install_hint`]),
 //! nunca um «falhou» obscuro nem um «passou».
 //!
-//! A avaliação destes comandos corre no anfitrião (mesmo com o sandbox de contentores ligado): só
-//! lêem ficheiros.
+//! Estes comandos correm onde o avaliador corre (o contentor do curso, ADR-0008): só lêem ficheiros.
 //!
-//! # Contentores (Learn P3a)
+//! # Contentores e cluster (Learn P3a, P3b)
 //!
 //! Os cursos de Docker e de Podman (linguagem `dockerfile`) juntam os comandos de contentores de
-//! [`tutor_core::podcmd`]: correm no sandbox Podman rootless (`crate::sandbox`,
-//! `crate::container_check`) contra as imagens que «Prepare course» puxou — nunca no daemon do
-//! Docker nem no armazenamento do Podman do utilizador, e nunca puxam nada. Um curso que não foi
-//! preparado recusa com `COURSE_NOT_PREPARED`; sem `podman`, diz o que instalar.
+//! [`tutor_core::podcmd`], e os passos ao vivo do Kubernetes os `kubectl` do cluster de prática. No contentor do curso
+//! não há motor nem cluster: os dois vão à IDE pelo [`crate::engine_proxy`], que os corre no motor da máquina contra as
+//! imagens fixadas e nunca puxa nada. Sem a IDE do outro lado, o passo recusa com `LIVE_UNAVAILABLE`. Até à F4c do
+//! ADR-0008 havia também um sandbox Podman e um cluster kind próprios na máquina; saíram.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
@@ -113,13 +112,7 @@ impl LanguageRunner for ToolRunner {
     }
 
     fn check_project(&self, phase: &Phase, tree: &BTreeMap<String, String>) -> Result<Correctness> {
-        grade(
-            phase,
-            tree,
-            &find_tool,
-            crate::course_cache::root().as_deref(),
-            &open_kind_cluster,
-        )
+        grade(phase, tree, &find_tool, &no_practice_cluster)
     }
 
     fn grades_support_files(&self) -> bool {
@@ -291,9 +284,6 @@ pub fn run_containerfile_program(code: &str) -> RunOutput {
 /// Onde está o executável de `tool`: no `PATH` de quem avalia, senão nas pastas habituais (a app
 /// desktop pode arrancar com um `PATH` curto).
 pub fn find_tool(tool: Tool) -> Option<PathBuf> {
-    if tool == Tool::Podman {
-        return crate::sandbox::find_podman();
-    }
     let bin = tool.binary();
     let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
         .map(|p| std::env::split_paths(&p).collect())
@@ -591,7 +581,8 @@ fn guard(cmd: &ToolCommand, work: &Path) -> std::result::Result<(), String> {
         ToolCommand::KubectlKustomize { .. } => kustomize_guard(work),
         ToolCommand::DelonixComposeConfig { file, .. } => compose_guard(work, file),
         ToolCommand::DelonixManifestRender { .. } => Ok(()),
-        // Os comandos de contentores têm a sua guarda (`container_check`); o `append` não corre nada.
+        // Os comandos de contentores guarda-os a IDE, que os corre (`tutor_course_env::practice`); o `append` não corre
+        // nada.
         ToolCommand::Pod { .. } | ToolCommand::Append { .. } => Ok(()),
     }
 }
@@ -623,7 +614,6 @@ fn grade(
     phase: &Phase,
     tree: &BTreeMap<String, String>,
     find: &dyn Fn(Tool) -> Option<PathBuf>,
-    cache_root: Option<&Path>,
     open_cluster: OpenCluster,
 ) -> Result<Correctness> {
     let project = phase
@@ -647,13 +637,13 @@ fn grade(
     }
     let checks = Checks::parse(&project.tests[CHECKS_FILE]).map_err(anyhow::Error::msg)?;
     // Um passo do Odoo Enterprise sem os addons Enterprise do utilizador: dizê-lo ANTES de
-    // arrancar o sandbox (o `dxt plugin test` salta-o com o motivo).
+    // arrancar o Odoo (o `--check` salta-o com o motivo).
     let enterprise = match &checks.odoo {
         Some(o) => crate::odoo_check::enterprise_addons(o)?,
         None => None,
     };
 
-    // No contentor do curso (ADR-0008) o Odoo e o PostgreSQL são da imagem: não há Podman nem sandbox.
+    // No contentor do curso (ADR-0008) o Odoo e o PostgreSQL são da imagem.
     let odoo_home = checks
         .odoo
         .as_ref()
@@ -662,9 +652,16 @@ fn grade(
     // Uma ferramenta em falta: dizer o que instalar ANTES de correr o que quer que seja.
     let mut bins: BTreeMap<Tool, PathBuf> = BTreeMap::new();
     for tool in checks.tools() {
-        // Com o Odoo da imagem, ou com o motor da IDE, o avaliador não precisa de um Podman seu.
-        if tool == Tool::Podman && (odoo_home.is_some() || crate::engine_proxy::installed()) {
-            continue;
+        // Os contentores são do Odoo da imagem ou do motor da máquina, pela IDE: o avaliador nunca corre um Podman seu.
+        if tool == Tool::Podman {
+            if odoo_home.is_some() || crate::engine_proxy::installed() {
+                continue;
+            }
+            bail!(
+                "{}: step `{}` runs container commands, which the IDE runs on your machine's container engine; grade it from the dxtutor IDE (or `dxt plugin test`)",
+                tutor_core::grade::codes::LIVE_UNAVAILABLE,
+                phase.id
+            );
         }
         match find(tool) {
             Some(b) => {
@@ -708,34 +705,6 @@ fn grade(
     let mut saved: BTreeMap<String, std::result::Result<Vec<Value>, String>> = BTreeMap::new();
     let mut raw_saved: BTreeMap<String, String> = BTreeMap::new();
 
-    // O sandbox de contentores, se algum comando o usa: o curso tem de estar preparado (as imagens
-    // no sandbox), e a sessão limpa tudo o que criar ao cair.
-    let sandbox = match bins.get(&Tool::Podman) {
-        None => None,
-        Some(bin) => {
-            let env = crate::course_cache::images_env_in(cache_root, &phase.build)?
-                .with_context(|| {
-                    format!(
-                        "step `{}` runs container commands, but its course declares no base images: list them in [build] dependencies (with prepare = true)",
-                        phase.id
-                    )
-                })?;
-            Some((
-                crate::sandbox::Sandbox::with_bin(&env.layout.images_sandbox, bin)?,
-                env,
-            ))
-        }
-    };
-    let mut session = match &sandbox {
-        None => None,
-        Some((sb, env)) => Some(crate::container_check::PodSession::start(
-            sb,
-            &work,
-            env.images.clone(),
-            &env.key,
-            env.timeout,
-        )?),
-    };
     // No devcontainer, os comandos de contentores vão à IDE, que os corre no motor da máquina.
     let mut proxy = (crate::engine_proxy::installed()
         && checks.uses_sandbox()
@@ -756,13 +725,6 @@ fn grade(
                 .to_string(),
         );
     }
-    if let Some(s) = &session {
-        report.push(format!(
-            "Graded in the private rootless Podman sandbox ({}); nothing is pulled and everything it creates is removed afterwards.\n",
-            s.version
-        ));
-    }
-
     for run in &checks.runs {
         let cmd = toolcheck::parse_command(&run.cmd).map_err(anyhow::Error::msg)?;
         let shown = cmd.display();
@@ -796,8 +758,8 @@ fn grade(
         }
         let mut attempt = 0;
         let (out, verdict) = loop {
-            let out = match (&cmd, session.as_mut()) {
-                (ToolCommand::Pod { cmd: pod, .. }, _) if proxy.is_some() => {
+            let out = match &cmd {
+                ToolCommand::Pod { cmd: pod, .. } if proxy.is_some() => {
                     match proxy
                         .as_mut()
                         .expect("checked")
@@ -816,20 +778,7 @@ fn grade(
                         }
                     }
                 }
-                (ToolCommand::Pod { cmd: pod, .. }, Some(s)) => match s.exec(pod)? {
-                    Ok(o) => o,
-                    Err(why) => {
-                        break (
-                            RunOutput {
-                                ok: false,
-                                stdout: String::new(),
-                                stderr: String::new(),
-                            },
-                            Err(format!("not run: {why}")),
-                        )
-                    }
-                },
-                (ToolCommand::Pod { .. }, None) => bail!("no container sandbox for `{shown}`"),
+                ToolCommand::Pod { .. } => bail!("no container engine for `{shown}`"),
                 _ => {
                     let tool = cmd.tool().context("a command without a tool")?;
                     tool_sandbox.run(&bins[&tool], &cmd.args(), &work)?
@@ -868,46 +817,23 @@ fn grade(
         }
     }
 
-    // O curso de Odoo (Learn P3c): instalar os módulos do passo e correr os testes num PostgreSQL e
-    // num Odoo do sandbox (`crate::odoo_check`).
+    // O curso de Odoo (Learn P3c): instalar os módulos do passo e correr os testes no PostgreSQL e no Odoo da imagem do
+    // curso (`crate::odoo_check`).
     if let Some(spec) = &checks.odoo {
-        let own = spec.timeout_secs.map(Duration::from_secs);
-        let (run, timeout) = match (&odoo_home, session.as_ref(), sandbox.as_ref()) {
-            (Some(home), _, _) => {
-                let timeout = own.unwrap_or_else(|| {
-                    crate::course_cache::course_timeout(
-                        &phase.build,
-                        crate::course_cache::IMAGES_BUILD_TIMEOUT,
-                    )
-                });
-                let run = crate::odoo_check::run_local(
-                    home,
-                    spec,
-                    &base,
-                    &work,
-                    timeout,
-                    enterprise.as_deref(),
-                )?;
-                (run, timeout)
-            }
-            (None, Some(s), Some((_, env))) => {
-                let timeout = own.unwrap_or(env.timeout);
-                let run = crate::odoo_check::run(
-                    s,
-                    spec,
-                    &base,
-                    &work,
-                    &env.images,
-                    timeout,
-                    enterprise.as_deref(),
-                )?;
-                (run, timeout)
-            }
-            _ => bail!(
-                "no container sandbox for the [odoo] checks of step `{}`",
+        let Some(home) = &odoo_home else {
+            bail!(
+                "the [odoo] checks of step `{}` run in the course's container, whose image brings Odoo and PostgreSQL",
                 phase.id
-            ),
+            );
         };
+        let timeout = spec
+            .timeout_secs
+            .map(Duration::from_secs)
+            .unwrap_or_else(|| {
+                crate::course_build::course_timeout(&phase.build, crate::course_build::ODOO_TIMEOUT)
+            });
+        let run =
+            crate::odoo_check::run_local(home, spec, &base, &work, timeout, enterprise.as_deref())?;
         report.push(format!(
             "Odoo {}: PostgreSQL ready in {:.1} s, Odoo ran for {:.1} s{}.\n",
             spec.version,
@@ -1056,8 +982,8 @@ fn judge(run: &toolcheck::Run, out: &RunOutput) -> std::result::Result<(), Strin
 
 // ── Ao vivo (Learn P3b) ──────────────────────────────────────────────────────────────────
 
-/// The practice cluster a live step runs against (the real one is [`KindCluster`]; the tests use
-/// a scripted one).
+/// The practice cluster a live step runs against (the IDE's, through [`crate::engine_proxy::ProxyCluster`]; the tests
+/// use a scripted one).
 pub(crate) trait LiveCluster {
     /// One line for the report (the cluster, whether it was created now, the versions).
     fn describe(&self) -> String;
@@ -1076,76 +1002,6 @@ pub(crate) trait LiveCluster {
 /// Opens the practice cluster of a phase (creating it when needed).
 pub(crate) type OpenCluster<'a> = &'a dyn Fn(&Phase, &Path) -> Result<Box<dyn LiveCluster>>;
 
-/// The course's kind cluster, locked for this grading (another process waits).
-struct KindCluster {
-    sb: crate::kindbox::Sandbox,
-    kubectl: PathBuf,
-    images: Vec<tutor_core::ImageRef>,
-    ensured: crate::kindbox::Ensured,
-    _lock: crate::kindbox::Lock,
-}
-
-impl LiveCluster for KindCluster {
-    fn describe(&self) -> String {
-        let how = if self.ensured.created {
-            format!(
-                "created now in {:.0} s (images loaded in {:.0} s)",
-                self.ensured.create_secs, self.ensured.load_secs
-            )
-        } else {
-            "reused".to_string()
-        };
-        format!(
-            "practice cluster {} (kind {} on rootless Podman, Kubernetes {}): {how}",
-            self.sb.name,
-            crate::kindbox::KIND_VERSION,
-            node_version()
-        )
-    }
-
-    fn images(&self) -> Vec<tutor_core::ImageRef> {
-        self.images.clone()
-    }
-
-    fn kubectl(
-        &self,
-        namespace: Option<&str>,
-        args: &[String],
-        cwd: &Path,
-        timeout: Duration,
-    ) -> Result<RunOutput> {
-        let mut cmd = crate::kindbox::kubectl(&self.sb, &self.kubectl, namespace, args);
-        cmd.current_dir(cwd);
-        let r = crate::kindbox::run(cmd, timeout)?;
-        Ok(RunOutput {
-            ok: r.ok,
-            stdout: r.stdout,
-            stderr: if r.timed_out {
-                format!(
-                    "{}\nexceeded the {} s time limit",
-                    r.stderr,
-                    timeout.as_secs()
-                )
-            } else {
-                r.stderr
-            },
-        })
-    }
-}
-
-impl Drop for KindCluster {
-    fn drop(&mut self) {
-        crate::kindbox::touch(&self.sb);
-    }
-}
-
-/// `v1.36.4` from the pinned node image.
-fn node_version() -> String {
-    tutor_core::image_reference(crate::kindbox::NODE_IMAGE)
-        .map(|r| r.tag)
-        .unwrap_or_default()
-}
-
 /// The images a phase's course prepared.
 fn prepared_images(phase: &Phase) -> Vec<tutor_core::ImageRef> {
     phase
@@ -1157,24 +1013,13 @@ fn prepared_images(phase: &Phase) -> Vec<tutor_core::ImageRef> {
         .collect()
 }
 
-/// The real [`OpenCluster`]: the course's prepared sandbox (or `COURSE_NOT_PREPARED`), locked,
-/// with its cluster running (or `LIVE_UNAVAILABLE` when this machine cannot run it).
-fn open_kind_cluster(phase: &Phase, kubectl: &Path) -> Result<Box<dyn LiveCluster>> {
-    let Some(sb) = crate::course_cache::cluster_sandbox(&phase.build)? else {
-        bail!(
-            "step `{}` has live checks, but its course prepares no practice cluster (add `[build] prepare = true` with the images it uses)",
-            phase.id
-        );
-    };
-    let lock = crate::kindbox::lock(&sb)?;
-    let ensured = crate::kindbox::ensure(&sb, kubectl)?;
-    Ok(Box::new(KindCluster {
-        images: prepared_images(phase),
-        sb,
-        kubectl: kubectl.to_path_buf(),
-        ensured,
-        _lock: lock,
-    }))
+/// The [`OpenCluster`] of a grader without the IDE: there is no practice cluster here (it is the IDE's, ADR-0008).
+fn no_practice_cluster(phase: &Phase, _kubectl: &Path) -> Result<Box<dyn LiveCluster>> {
+    bail!(
+        "{}: step `{}` has live checks, which run in the practice cluster the IDE serves; grade it from the dxtutor IDE (or `dxt plugin test`)",
+        tutor_core::grade::codes::LIVE_UNAVAILABLE,
+        phase.id
+    )
 }
 
 mod live {
@@ -1195,6 +1040,24 @@ mod live {
         x.to_string()
     }
 
+    /// A grading namespace name: `dxt-<step>-<random>` (DNS label, ≤ 63).
+    pub(super) fn namespace_for(step: &str) -> String {
+        use sha2::{Digest, Sha256};
+        let slug: String = step
+            .to_ascii_lowercase()
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+            .collect();
+        let slug: String = slug.trim_matches('-').chars().take(40).collect();
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let h = Sha256::digest(format!("{nanos}-{}-{step}", std::process::id()).as_bytes());
+        let hex: String = h[..3].iter().map(|b| format!("{b:02x}")).collect();
+        format!("dxt-{}-{hex}", slug.trim_end_matches('-'))
+    }
+
     /// Creates the grading namespace, runs the `[[live]]` entries in order (stopping at the first
     /// that fails: the rest would only fail for the same reason) and deletes the namespace.
     pub(super) fn run(
@@ -1204,7 +1067,7 @@ mod live {
         work: &Path,
         written: &BTreeMap<String, String>,
     ) -> Result<LiveResult> {
-        let ns = crate::kindbox::namespace_for(&phase.id);
+        let ns = namespace_for(&phase.id);
         // Namespaces an interrupted grading left behind go first (this cluster is locked for us).
         let _ = cluster.kubectl(
             None,
@@ -1665,7 +1528,6 @@ mod tests {
             &p,
             &p.project.as_ref().unwrap().starter,
             &|_| None,
-            None,
             &no_cluster,
         )
         .unwrap_err()
@@ -1821,14 +1683,7 @@ message = "Two replicas."
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect();
-        let r = grade(
-            &p,
-            &tree,
-            &|_| Some(PathBuf::from("/usr/bin/true")),
-            None,
-            &open,
-        )
-        .unwrap();
+        let r = grade(&p, &tree, &|_| Some(PathBuf::from("/usr/bin/true")), &open).unwrap();
         (r, calls)
     }
 
@@ -1927,6 +1782,41 @@ message = "Two replicas."
         );
     }
 
+    /// Sem a IDE do outro lado (o motor e o cluster de prática são dela, ADR-0008), um passo ao vivo e um de contentores
+    /// recusam com `LIVE_UNAVAILABLE`: o avaliador nunca corre um Podman nem um cluster seus.
+    #[test]
+    fn without_the_ide_live_and_container_steps_are_unavailable() {
+        let deploy = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\n";
+        let p = phase(&[("web.yaml", deploy)], LIVE_CHECKS);
+        let e = grade(
+            &p,
+            &p.project.as_ref().unwrap().starter,
+            &|_| Some(PathBuf::from("/usr/bin/true")),
+            &no_practice_cluster,
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(
+            e.starts_with("LIVE_UNAVAILABLE: step `t` has live checks"),
+            "{e}"
+        );
+        let pod =
+            "[[run]]\ncmd = [\"podman\", \"build\", \"-t\", \"web\", \".\"]\nmessage = \"m\"\n";
+        let p = phase(&[("Containerfile", "FROM scratch\n")], pod);
+        let e = grade(
+            &p,
+            &p.project.as_ref().unwrap().starter,
+            &|_| Some(PathBuf::from("/usr/bin/true")),
+            &no_cluster,
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(
+            e.starts_with("LIVE_UNAVAILABLE: step `t` runs container commands"),
+            "{e}"
+        );
+    }
+
     #[test]
     fn a_failed_check_without_cluster_keeps_the_cluster_closed() {
         let p = phase(&[("web.yaml", "kind: Pod\n")], LIVE_CHECKS);
@@ -1934,7 +1824,6 @@ message = "Two replicas."
             &p,
             &p.project.as_ref().unwrap().starter,
             &|_| Some(PathBuf::from("/usr/bin/true")),
-            None,
             &no_cluster,
         )
         .unwrap();
