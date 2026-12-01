@@ -193,20 +193,15 @@ impl Store {
         Ok(entry)
     }
 
-    /// Instala (ou actualiza) um plugin. `builtin` são os cursos embutidos na app, para
-    /// detectar ids de passo repetidos.
-    pub fn install(
-        &self,
-        source: &Source,
-        host_version: &str,
-        builtin: &[Course],
-    ) -> Result<Outcome, String> {
+    /// Instala (ou actualiza) um plugin. Os cursos dos OUTROS plugins instalados ocupam ids (de curso e, na mesma
+    /// linguagem, de passo).
+    pub fn install(&self, source: &Source, host_version: &str) -> Result<Outcome, String> {
         std::fs::create_dir_all(&self.root)
             .map_err(|e| format!("cannot create {}: {e}", self.root.display()))?;
         let staging = self
             .root
             .join(format!(".staging-{}-{}", std::process::id(), now_nanos()));
-        let result = self.install_into(source, host_version, builtin, &staging);
+        let result = self.install_into(source, host_version, &staging);
         if staging.exists() {
             let _ = std::fs::remove_dir_all(&staging);
         }
@@ -217,7 +212,6 @@ impl Store {
         &self,
         source: &Source,
         host_version: &str,
-        builtin: &[Course],
         staging: &Path,
     ) -> Result<Outcome, String> {
         let sha256 = match source {
@@ -240,8 +234,8 @@ impl Store {
             }
         };
 
-        // O id só se sabe depois de ler o manifesto: os cursos de OUTROS plugins (e os
-        // embutidos) ocupam ids; o próprio plugin, numa actualização, não.
+        // O id só se sabe depois de ler o manifesto: os cursos de OUTROS plugins ocupam ids; o próprio plugin, numa
+        // actualização, não.
         let incoming_id = std::fs::read_to_string(staging.join(MANIFEST_FILE))
             .ok()
             .and_then(|s| Manifest::parse(&s).ok())
@@ -252,7 +246,7 @@ impl Store {
             .filter(|(m, _)| Some(&m.id) != incoming_id.as_ref())
             .map(|(_, c)| c)
             .collect();
-        let taken = Taken::new(builtin, &others);
+        let taken = Taken::new(&others);
 
         let report = validate_dir(staging, host_version, &taken);
         if !report.ok() {
@@ -527,14 +521,14 @@ body = "Hi"
         let tmp = tempfile::tempdir().unwrap();
         let store = Store::at(tmp.path().join("plugins"));
         let v1 = plugin_dir(tmp.path(), "0.1.0");
-        let out = store.install(&Source::LocalDir(v1), "0.7.0", &[]).unwrap();
+        let out = store.install(&Source::LocalDir(v1), "0.7.0").unwrap();
         assert_eq!(out.course_ids, vec!["py-basics"]);
         assert!(out.replaced.is_none());
         assert!(out.warnings.is_empty(), "{:?}", out.warnings);
         assert_eq!(store.courses().len(), 1);
 
         let v2 = plugin_dir(tmp.path(), "0.2.0");
-        let out = store.install(&Source::LocalDir(v2), "0.7.0", &[]).unwrap();
+        let out = store.install(&Source::LocalDir(v2), "0.7.0").unwrap();
         assert_eq!(out.replaced.as_deref(), Some("0.1.0"));
         let list = store.list();
         assert_eq!(list.len(), 1);
@@ -560,61 +554,66 @@ body = "Hi"
         let zip_path = tmp.path().join("p.zip");
         std::fs::write(&zip_path, &bytes).unwrap();
         let store = Store::at(tmp.path().join("plugins"));
-        let out = store
-            .install(&Source::LocalZip(zip_path), "0.7.0", &[])
-            .unwrap();
+        let out = store.install(&Source::LocalZip(zip_path), "0.7.0").unwrap();
         assert_eq!(out.entry.sha256.as_deref().map(str::len), Some(64));
         assert!(store.root().join("python/courses/python.toml").is_file());
         assert!(!store.root().join("python/.git").exists());
+    }
+
+    /// Um plugin `id` com um curso de `language` (o `COURSE` com outro id de curso).
+    fn other_plugin(root: &Path, id: &str, course: &str, language: &str) -> PathBuf {
+        let d = root.join(format!("src-{id}"));
+        std::fs::create_dir_all(d.join("courses")).unwrap();
+        std::fs::write(
+            d.join(MANIFEST_FILE),
+            manifest("1.0.0")
+                .replacen("\"id\":\"python\"", &format!("\"id\":\"{id}\""), 1)
+                .replace(
+                    "\"language\":{\"id\":\"python\"",
+                    &format!("\"language\":{{\"id\":\"{language}\""),
+                ),
+        )
+        .unwrap();
+        std::fs::write(
+            d.join("courses/python.toml"),
+            COURSE
+                .replace("id = \"py-basics\"", &format!("id = \"{course}\""))
+                .replace(
+                    "language = \"python\"",
+                    &format!("language = \"{language}\""),
+                ),
+        )
+        .unwrap();
+        d
     }
 
     #[test]
     fn recusa_plugin_invalido_e_ids_repetidos_sem_deixar_lixo() {
         let tmp = tempfile::tempdir().unwrap();
         let store = Store::at(tmp.path().join("plugins"));
-        // Outro curso embutido da MESMA linguagem com um passo de id igual: recusado.
-        let other = COURSE.replace("id = \"py-basics\"", "id = \"py-other\"");
-        let builtin = Course::parse(&other, CourseFormat::Toml).unwrap();
+        // Outro plugin instalado com um curso da MESMA linguagem e um passo de id igual: recusado.
+        let other = other_plugin(tmp.path(), "python-other", "py-other", "python");
+        store.install(&Source::LocalDir(other), "0.7.0").unwrap();
+        let installed = std::fs::read_dir(store.root()).unwrap().count();
         let src = plugin_dir(tmp.path(), "0.1.0");
         let err = store
-            .install(&Source::LocalDir(src.clone()), "0.7.0", &[builtin])
+            .install(&Source::LocalDir(src.clone()), "0.7.0")
             .unwrap_err();
         assert!(err.contains("step ids already used"), "{err}");
-        let err = store
-            .install(&Source::LocalDir(src), "0.0.1", &[])
-            .unwrap_err();
+        let err = store.install(&Source::LocalDir(src), "0.0.1").unwrap_err();
         assert!(err.contains("requires dxtutor"), "{err}");
-        let leftovers: Vec<_> = std::fs::read_dir(store.root())
-            .unwrap()
-            .flatten()
-            .map(|e| e.file_name())
-            .collect();
-        assert!(leftovers.is_empty(), "sobrou {leftovers:?}");
+        let after = std::fs::read_dir(store.root()).unwrap().count();
+        assert_eq!(after, installed, "sobrou lixo da instalação recusada");
     }
 
     #[test]
-    fn substitui_o_embutido_com_o_mesmo_id_e_aceita_ids_de_outra_linguagem() {
+    fn aceita_ids_de_passo_de_outra_linguagem_e_recusa_um_id_de_curso_repetido() {
         let tmp = tempfile::tempdir().unwrap();
         let store = Store::at(tmp.path().join("plugins"));
-        let same = Course::parse(COURSE, CourseFormat::Toml).unwrap();
-        let go = Course::parse(
-            &COURSE
-                .replace("id = \"py-basics\"", "id = \"go-basics\"")
-                .replace("language = \"python\"", "language = \"go\""),
-            CourseFormat::Toml,
-        )
-        .unwrap();
+        let go = other_plugin(tmp.path(), "go", "go-basics", "go");
+        store.install(&Source::LocalDir(go), "0.7.0").unwrap();
         let src = plugin_dir(tmp.path(), "1.0.0");
-        let out = store
-            .install(&Source::LocalDir(src), "0.7.0", &[same, go])
-            .unwrap();
-        assert!(
-            out.notes
-                .iter()
-                .any(|w| w.contains("replaces the built-in")),
-            "{:?}",
-            out.warnings
-        );
+        store.install(&Source::LocalDir(src), "0.7.0").unwrap();
         // Outro plugin não pode reutilizar o id de curso de um plugin instalado.
         let dup = tmp.path().join("dup");
         std::fs::create_dir_all(dup.join("courses")).unwrap();
@@ -624,9 +623,7 @@ body = "Hi"
         )
         .unwrap();
         std::fs::write(dup.join("courses/python.toml"), COURSE).unwrap();
-        let err = store
-            .install(&Source::LocalDir(dup), "0.7.0", &[])
-            .unwrap_err();
+        let err = store.install(&Source::LocalDir(dup), "0.7.0").unwrap_err();
         assert!(err.contains("another installed plugin"), "{err}");
     }
 

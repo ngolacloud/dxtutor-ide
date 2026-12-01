@@ -27,7 +27,7 @@ pub async fn plugin_list() -> Result<Vec<Installed>, String> {
 pub async fn plugin_install(source: String) -> Result<Outcome, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let src = Source::parse(&source)?;
-        store()?.install(&src, HOST_VERSION, &[])
+        store()?.install(&src, HOST_VERSION)
     })
     .await
     .map_err(|e| e.to_string())?
