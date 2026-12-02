@@ -1,11 +1,11 @@
 # Python: From Zero to Confident
 
 The official Python course for the [dxtutor IDE](https://github.com/ngolacloud/dxtutor-ide)
-Learning Track. It has 34 units and 155 steps, from your first `print` to classes,
+Learning Track. It has 34 units and 149 steps, from your first `print` to classes,
 dataclasses and generators, SQLite with the standard-library `sqlite3`, decorators,
 threads, asyncio and multiprocessing, and classic data structures and algorithms.
 
-Units 1 to 15 open with an interactive **lesson**, in English and Angolan Portuguese: programs to
+Units 1 to 15 and the six database units open with an interactive **lesson**, in English and Angolan Portuguese: programs to
 run, programs that fail on purpose so that you learn to read a traceback, and names and values drawn step by step.
 Then three **challenges** ask you to fix, write and complete a function, judged by hidden `unittest` tests.
 
