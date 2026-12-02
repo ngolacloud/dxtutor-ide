@@ -1,9 +1,9 @@
 # Rust: From Zero to Confident
 
 The official Rust course for the [dxtutor IDE](https://github.com/ngolacloud/dxtutor-ide)
-Learning Track. It has 37 units and 148 steps, from your first `println!` to ownership,
-traits and generics, closures and iterators, lifetimes, threads and channels, SQLite with
-`rusqlite`, and classic data structures and algorithms.
+Learning Track. It has 38 units and 152 steps, from your first `println!` to ownership,
+traits and generics, closures and iterators, lifetimes, smart pointers, threads and channels,
+SQLite with `rusqlite`, and classic data structures and algorithms.
 
 Every unit opens with an interactive **lesson**, in English and Angolan Portuguese (the course follows the
 IDE's language): programs you change and run, others that fail on purpose so that you learn to read the
@@ -14,7 +14,7 @@ by hidden tests (`cargo test`).
 |---|---|
 | Basic | hello & printing, variables & types, control flow, loops, functions |
 | Intermediate | ownership & borrowing, collections, structs & enums, error handling, modules, testing, databases (6 units) |
-| Advanced | traits, generics, trait bounds, associated types, dispatch, closures, iterators, lifetimes, Send/Sync, threads, channels, shared state, parallelism, data structures & algorithms (6 units) |
+| Advanced | traits, generics, trait bounds, associated types, dispatch, closures, iterators, lifetimes, smart pointers, Send/Sync, threads, channels, shared state, parallelism, data structures & algorithms (6 units) |
 
 ## Grading
 

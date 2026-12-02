@@ -14,7 +14,7 @@ crate: connecting and querying, transactions and atomicity, WAL mode with connec
 pools, the N+1 query problem, pagination, and indexes with query plans — followed by
 an advanced track on Rust's type system: traits,
 generics, trait bounds, associated types, static vs dynamic dispatch, closures,
-iterators, lifetimes,
+iterators, lifetimes, smart pointers (Box, Rc, RefCell),
 and Send/Sync with object safety. Then an advanced concurrency track — threads,
 channels, shared state with Arc/Mutex, and data parallelism — and a data
 structures & algorithms track: stacks and queues, linked lists, maps and sets,
@@ -48,7 +48,7 @@ Three ideas run through the whole course. **Ownership**: every value has exactly
 
 - **Basic:** printing, variables and types, decisions, loops and functions.
 - **Intermediate:** ownership and borrowing, `Vec` and `HashMap`, structs and enums, error handling, modules and visibility, writing tests, then a Database track with SQLite through the `rusqlite` crate: queries, transactions, WAL mode and connection pools, the N+1 problem, pagination and indexes.
-- **Advanced:** the type system (traits, generics, bounds, associated types, dispatch, closures, iterators, lifetimes, `Send`/`Sync`), concurrency (threads, channels, shared state, parallelism) and data structures and algorithms.
+- **Advanced:** the type system (traits, generics, bounds, associated types, dispatch, closures, iterators, lifetimes, smart pointers, `Send`/`Sync`), concurrency (threads, channels, shared state, parallelism) and data structures and algorithms.
 
 ## How each unit works
 
@@ -85,7 +85,7 @@ Três ideias atravessam o curso. **Posse:** cada valor tem um só dono, e a mem�
 
 - **Básico:** imprimir, variáveis e tipos, decisões, ciclos e funções.
 - **Intermédio:** posse e empréstimos, `Vec` e `HashMap`, structs e enums, erros, módulos e visibilidade, escrever testes, e depois as bases de dados com SQLite pela crate `rusqlite`: consultas, transacções, modo WAL e pools de ligações, o problema N+1, paginação e índices.
-- **Avançado:** o sistema de tipos (traits, genéricos, limites, tipos associados, despacho, closures, iteradores, lifetimes, `Send`/`Sync`), a concorrência (threads, canais, estado partilhado, paralelismo) e as estruturas de dados e algoritmos.
+- **Avançado:** o sistema de tipos (traits, genéricos, limites, tipos associados, despacho, closures, iteradores, lifetimes, ponteiros inteligentes, `Send`/`Sync`), a concorrência (threads, canais, estado partilhado, paralelismo) e as estruturas de dados e algoritmos.
 
 ## Como é cada unidade
 
@@ -17368,6 +17368,761 @@ impl<'a> Iterator for Words<'a> {
 '''
 justification = "Over the whole walk each character is looked at once or twice: **O(n)**. Only the remaining slice is kept: **O(1)**."
 justification_pt = "Na volta toda cada carácter é visto uma ou duas vezes: **O(n)**. Só se guarda a fatia que falta: **O(1)**."
+
+[[unit]]
+id = "u15b-smart-pointers"
+title = "Smart pointers: Box, Rc and RefCell"
+intro = '''
+A type that contains itself, a price list with many owners, a cart that two tills fill: three cases the plain ownership rules cannot express, and the three pointers that can.
+'''
+difficulty = 15
+level = "advanced"
+
+[unit.pt]
+title = "Ponteiros inteligentes: Box, Rc e RefCell"
+intro = '''
+Um tipo que se contém a si próprio, uma tabela de preços com vários donos, um carrinho que duas caixas enchem: três casos que as regras simples de posse não conseguem dizer, e os três ponteiros que conseguem.
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "c15b-smart-pointers"
+title = "Pointers that own"
+points = 5
+difficulty = 15
+intro = '''
+A smart pointer is a struct that owns a value on the heap and adds a rule. `Box<T>` has one owner and gives a type a known size. `Rc<T>` lets many owners share a value and frees it when the last one goes. `RefCell<T>` moves the borrowing rules from compile time to run time, so a shared value can still be changed.
+'''
+[unit.step.pt]
+title = "Ponteiros que são donos"
+intro = '''
+Um ponteiro inteligente é uma struct que é dona de um valor no heap e lhe junta uma regra. A `Box<T>` tem um só dono e dá a um tipo um tamanho conhecido. O `Rc<T>` deixa vários donos partilharem um valor e devolve-o quando o último sai. O `RefCell<T>` passa as regras dos empréstimos da compilação para a execução, para um valor partilhado poder ser mudado.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "why"
+md.en = '''
+## The problem: three things ownership cannot say
+
+The ownership rules — one owner, borrows checked by the compiler, sizes known when compiling — cover most programs. Three
+shapes of the shop do not fit:
+
+- a **bundle** that contains another bundle: a type inside itself has no size the compiler can compute;
+- a **price list** read by every till: no single till is *the* owner;
+- a **cart** that two tills fill: shared, and changed.
+
+For each there is a smart pointer from the standard library.
+'''
+md.pt = '''
+## O problema: três coisas que a posse não consegue dizer
+
+As regras de posse — um dono, empréstimos verificados pelo compilador, tamanhos conhecidos ao compilar — chegam para a maior
+parte dos programas. Três formas da loja não cabem:
+
+- um **pacote** que contém outro pacote: um tipo dentro de si próprio não tem um tamanho que o compilador consiga calcular;
+- uma **tabela de preços** lida por todas as caixas: nenhuma caixa é *a* dona;
+- um **carrinho** que duas caixas enchem: partilhado, e mudado.
+
+Para cada um há um ponteiro inteligente da biblioteca padrão.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "infinite"
+code = '''
+enum Bundle {
+    Item(u32),
+    Pack(u32, Bundle),
+}
+
+fn main() {
+    let gift = Bundle::Pack(100, Bundle::Item(300));
+}
+'''
+error = "E0072"
+fixed = '''
+enum Bundle {
+    Item(u32),
+    Pack(u32, Box<Bundle>),
+}
+
+fn main() {
+    let gift = Bundle::Pack(100, Box::new(Bundle::Item(300)));
+    if let Bundle::Pack(wrap, _) = gift {
+        println!("{wrap}");
+    }
+}
+'''
+note.en = '''
+*recursive type `Bundle` has infinite size*: a `Pack` holds a `Bundle`, which may be a `Pack` holding a `Bundle`… The fix is
+the one the compiler suggests: **`Box<Bundle>`**. A `Box` is a pointer, always the same size, and the inner bundle lives on the
+heap.
+'''
+note.pt = '''
+*recursive type `Bundle` has infinite size*: um `Pack` guarda um `Bundle`, que pode ser um `Pack` que guarda um `Bundle`… A
+correcção é a que o compilador sugere: **`Box<Bundle>`**. Uma `Box` é um ponteiro, sempre do mesmo tamanho, e o pacote de dentro
+vive no heap.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "box"
+code = '''
+fn main() {
+    let price = Box::new(300);
+    let doubled = *price * 2;
+    println!("{doubled}");
+}
+'''
+
+[[unit.step.lesson.frames]]
+line = 2
+stack = [{ name = "price", value = "Box", to = "n" }]
+heap = [{ id = "n", value = "300" }]
+[unit.step.lesson.frames.note]
+en = "`Box::new` puts the `300` on the heap; `price`, on the stack, is a pointer to it and its only owner."
+pt = "O `Box::new` põe o `300` no heap; o `price`, na pilha, é um ponteiro para ele e o seu único dono."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "price", value = "Box", to = "n" },
+  { name = "doubled", value = "600" },
+]
+heap = [{ id = "n", value = "300" }]
+[unit.step.lesson.frames.note]
+en = "`*price` follows the pointer to the value. A `Box` behaves like the value it holds."
+pt = "O `*price` segue o ponteiro até ao valor. Uma `Box` comporta-se como o valor que guarda."
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "price", state = "dropped" },
+  { name = "doubled", state = "dropped" },
+]
+[unit.step.lesson.frames.note]
+en = "At the end of `main` the owner goes, and the `Box` gives its heap memory back with it."
+pt = "No fim do `main` o dono sai, e a `Box` devolve com ele a memória do heap."
+
+[[unit.step.lesson]]
+kind = "run"
+id = "bundle"
+code = '''
+enum Bundle {
+    Item(u32),
+    Pack(u32, Box<Bundle>),
+}
+
+fn total(b: &Bundle) -> u32 {
+    match b {
+        Bundle::Item(price) => *price,
+        Bundle::Pack(wrap, inside) => wrap + total(inside),
+    }
+}
+
+fn main() {
+    let gift = Bundle::Pack(100, Box::new(Bundle::Pack(50, Box::new(Bundle::Item(300)))));
+    println!("{}", total(&gift));
+}
+'''
+output = "450"
+note.en = '''
+`total(inside)` receives a `&Box<Bundle>` where it wants a `&Bundle`, and it works: a `Box` lends the value inside it
+automatically (*deref coercion*).
+'''
+note.pt = '''
+O `total(inside)` recebe uma `&Box<Bundle>` onde quer uma `&Bundle`, e funciona: uma `Box` empresta automaticamente o valor que
+tem dentro (*deref coercion*).
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "rc"
+md.en = '''
+## `Rc`: many owners, one value
+
+`Rc<T>` (*reference counted*) keeps the value and a counter. `Rc::clone(&list)` does **not** copy the list: it gives one more
+owner and adds 1. Each owner that goes subtracts 1, and the value is given back when the counter reaches 0.
+'''
+md.pt = '''
+## `Rc`: vários donos, um valor
+
+O `Rc<T>` (*reference counted*, contado por referências) guarda o valor e um contador. O `Rc::clone(&list)` **não** copia a
+tabela: dá mais um dono e soma 1. Cada dono que sai subtrai 1, e o valor é devolvido quando o contador chega a 0.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "rc-count"
+code = '''
+use std::rc::Rc;
+
+struct Till {
+    prices: Rc<Vec<u32>>,
+}
+
+fn main() {
+    let prices = Rc::new(vec![300, 1200]);
+    let first = Till { prices: Rc::clone(&prices) };
+    println!("owners: {}", Rc::strong_count(&prices));
+    {
+        let second = Till { prices: Rc::clone(&prices) };
+        println!("owners: {} first item: {}", Rc::strong_count(&prices), second.prices[0]);
+    }
+    println!("owners: {} items: {}", Rc::strong_count(&prices), first.prices.len());
+}
+'''
+output = '''
+owners: 2
+owners: 3 first item: 300
+owners: 2 items: 2
+'''
+note.en = '''
+Three names, one `Vec`. When `second` goes, at the `}`, the count drops back to 2; the list stays, because others still own it.
+'''
+note.pt = '''
+Três nomes, um só `Vec`. Quando o `second` sai, na `}`, o contador volta a 2; a tabela fica, porque outros ainda são donos dela.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "rc-read-only"
+code = '''
+use std::rc::Rc;
+
+fn main() {
+    let cart = Rc::new(Vec::new());
+    let till = Rc::clone(&cart);
+    till.push(300);
+    println!("{}", cart.len());
+}
+'''
+error = "E0596"
+fixed = '''
+use std::cell::RefCell;
+use std::rc::Rc;
+
+fn main() {
+    let cart = Rc::new(RefCell::new(Vec::new()));
+    let till = Rc::clone(&cart);
+    till.borrow_mut().push(300);
+    println!("{}", cart.borrow().len());
+}
+'''
+note.en = '''
+*cannot borrow data in an `Rc` as mutable*: with many owners, a `&mut` to the value could exist while another owner reads
+it. So `Rc` only lends `&`. To change a shared value, put a `RefCell` inside: `Rc<RefCell<T>>`.
+'''
+note.pt = '''
+*cannot borrow data in an `Rc` as mutable*: com vários donos, podia existir um `&mut` para o valor enquanto outro dono o lê.
+Por isso o `Rc` só empresta `&`. Para mudar um valor partilhado, põe um `RefCell` lá dentro: `Rc<RefCell<T>>`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "refcell"
+md.en = '''
+## `RefCell`: the same rules, checked while running
+
+`RefCell<T>` keeps the borrowing rules — many readers **or** one writer — but checks them when the program runs.
+`.borrow()` gives a reader, `.borrow_mut()` a writer, and each ends at the end of the expression or of its variable's block. A
+second writer while the first is alive does not fail to compile: it **stops the program**.
+'''
+md.pt = '''
+## `RefCell`: as mesmas regras, verificadas ao correr
+
+O `RefCell<T>` mantém as regras dos empréstimos — muitos leitores **ou** um escritor — mas verifica-as quando o programa corre.
+O `.borrow()` dá um leitor, o `.borrow_mut()` um escritor, e cada um acaba no fim da expressão ou do bloco da sua variável. Um
+segundo escritor enquanto o primeiro está vivo não falha ao compilar: **pára o programa**.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "already-borrowed"
+code = '''
+use std::cell::RefCell;
+
+fn main() {
+    let cart = RefCell::new(vec![300]);
+    let items = cart.borrow();
+    cart.borrow_mut().push(1200);
+    println!("{}", items.len());
+}
+'''
+error = "already borrowed"
+fixed = '''
+use std::cell::RefCell;
+
+fn main() {
+    let cart = RefCell::new(vec![300]);
+    let count = cart.borrow().len();
+    cart.borrow_mut().push(1200);
+    println!("{count} {}", cart.borrow().len());
+}
+'''
+note.en = '''
+It compiles, then panics: *RefCell already borrowed*. `items` is a reader that lives until the end of `main`, so the writer
+in the next line breaks the rule. Keep readers short: take what you need (`len()`) and let the borrow end.
+'''
+note.pt = '''
+Compila, e depois entra em pânico: *RefCell already borrowed*. O `items` é um leitor que vive até ao fim do `main`, por isso o
+escritor da linha seguinte quebra a regra. Mantém os leitores curtos: tira o que precisas (`len()`) e deixa o empréstimo acabar.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "shared-cart"
+code = '''
+use std::cell::RefCell;
+use std::rc::Rc;
+
+struct Till {
+    cart: Rc<RefCell<Vec<u32>>>,
+}
+
+impl Till {
+    fn scan(&self, price: u32) {
+        self.cart.borrow_mut().push(price);
+    }
+}
+
+fn main() {
+    let cart = Rc::new(RefCell::new(Vec::new()));
+    let a = Till { cart: Rc::clone(&cart) };
+    let b = Till { cart: Rc::clone(&cart) };
+    a.scan(300);
+    b.scan(1200);
+    a.scan(450);
+    let total: u32 = cart.borrow().iter().sum();
+    println!("{:?} {total}", cart.borrow());
+}
+'''
+output = "[300, 1200, 450] 1950"
+note.en = '''
+`scan` takes `&self`, not `&mut self`, and still changes the cart: the change goes through the `RefCell`. This is called
+*interior mutability*.
+'''
+note.pt = '''
+O `scan` recebe `&self`, não `&mut self`, e mesmo assim muda o carrinho: a mudança passa pelo `RefCell`. Chama-se
+*mutabilidade interior*.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "threads"
+tone = "warning"
+md.en = '''
+`Rc` and `RefCell` are for **one thread**: their counter and their checks are plain numbers, so the compiler will not let them
+cross into another thread (the next unit, `Send` and `Sync`). Their thread-safe twins are `Arc` and `Mutex`. And two `Rc` that
+point at each other never reach 0 and are never freed: when a link only needs to *look*, use `Weak`.
+'''
+md.pt = '''
+O `Rc` e o `RefCell` são para **uma thread**: o contador e as verificações são números simples, por isso o compilador não os
+deixa passar para outra thread (a próxima unidade, `Send` e `Sync`). Os gémeos seguros entre threads são o `Arc` e o `Mutex`. E
+dois `Rc` que apontam um para o outro nunca chegam a 0 e nunca são devolvidos: quando uma ligação só precisa de *olhar*, usa
+`Weak`.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "which"
+question.en = "Every till must read the same price list, and the manager changes a price during the day. One thread. What do the tills hold?"
+question.pt = "Todas as caixas lêem a mesma tabela de preços, e o gerente muda um preço durante o dia. Uma só thread. O que é que as caixas guardam?"
+options = [
+  { en = "`Box<Vec<u32>>`", pt = "`Box<Vec<u32>>`" },
+  { en = "`Rc<Vec<u32>>`", pt = "`Rc<Vec<u32>>`" },
+  { en = "`Rc<RefCell<Vec<u32>>>`", pt = "`Rc<RefCell<Vec<u32>>>`" },
+]
+answer = 2
+why.en = "Many owners need `Rc`; changing what they share needs `RefCell` inside it. A `Box` has a single owner, and a bare `Rc` only lends to read."
+why.pt = "Vários donos pedem um `Rc`; mudar o que partilham pede um `RefCell` lá dentro. Uma `Box` tem um só dono, e um `Rc` sozinho só empresta para ler."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You need", pt = "Precisas de" },
+  { en = "You use", pt = "Usas" },
+  { en = "The rule it adds", pt = "A regra que junta" },
+]
+rows = [
+  [
+    { en = "A type inside itself, or a value on the heap", pt = "Um tipo dentro de si próprio, ou um valor no heap" },
+    { en = "`Box<T>`", pt = "`Box<T>`" },
+    { en = "one owner; the size of a pointer", pt = "um dono; o tamanho de um ponteiro" },
+  ],
+  [
+    { en = "Many owners that read", pt = "Vários donos que lêem" },
+    { en = "`Rc<T>` + `Rc::clone`", pt = "`Rc<T>` + `Rc::clone`" },
+    { en = "freed when the count reaches 0", pt = "devolvido quando o contador chega a 0" },
+  ],
+  [
+    { en = "To change through `&`", pt = "Mudar através de `&`" },
+    { en = "`RefCell<T>`: `borrow` / `borrow_mut`", pt = "`RefCell<T>`: `borrow` / `borrow_mut`" },
+    { en = "borrowing rules checked while running (panic)", pt = "regras dos empréstimos verificadas ao correr (pânico)" },
+  ],
+  [
+    { en = "Many owners that change", pt = "Vários donos que mudam" },
+    { en = "`Rc<RefCell<T>>`", pt = "`Rc<RefCell<T>>`" },
+    { en = "both", pt = "as duas" },
+  ],
+  [
+    { en = "The same across threads", pt = "O mesmo entre threads" },
+    { en = "`Arc<Mutex<T>>`", pt = "`Arc<Mutex<T>>`" },
+    { en = "the concurrency units", pt = "as unidades de concorrência" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "ch15b-shared-cart"
+title = "One cart, two tills"
+points = 25
+difficulty = 15
+task = "write"
+entry = "Till"
+intro = "Share a cart and change it through `&self`."
+instructions = '''
+Two tills fill the same cart. Write `new_cart`, `Till::new`, `Till::add` and `Till::total`. A till **shares** the cart it
+receives (it does not copy it), and `add` takes `&self`.
+
+- `let cart = new_cart(); let a = Till::new(&cart); let b = Till::new(&cart);`
+- `a.add("pao", 300); b.add("leite", 1200);` → `a.total()` and `b.total()` are both `1500`, and the cart has 2 items
+'''
+starter = '''
+use std::cell::RefCell;
+use std::rc::Rc;
+
+pub type Cart = Rc<RefCell<Vec<(String, u32)>>>;
+
+pub fn new_cart() -> Cart {
+    todo!("an empty, shareable cart")
+}
+
+pub struct Till {
+    cart: Cart,
+}
+
+impl Till {
+    pub fn new(cart: &Cart) -> Till {
+        todo!("one more owner of the same cart")
+    }
+
+    pub fn add(&self, name: &str, price: u32) {
+        todo!("push into the shared cart")
+    }
+
+    pub fn total(&self) -> u32 {
+        todo!("the sum of the prices in the cart")
+    }
+}
+'''
+tests = '''
+use std::rc::Rc;
+use student::{new_cart, Till};
+
+#[test]
+fn both_tills_see_everything() {
+    let cart = new_cart();
+    let a = Till::new(&cart);
+    let b = Till::new(&cart);
+    a.add("pao", 300);
+    b.add("leite", 1200);
+    assert_eq!(a.total(), 1500);
+    assert_eq!(b.total(), 1500);
+    assert_eq!(cart.borrow().len(), 2);
+    assert_eq!(cart.borrow()[1], (String::from("leite"), 1200));
+}
+
+#[test]
+fn the_cart_is_shared_not_copied() {
+    let cart = new_cart();
+    let a = Till::new(&cart);
+    assert_eq!(Rc::strong_count(&cart), 2);
+    {
+        let b = Till::new(&cart);
+        b.add("arroz", 1500);
+        assert_eq!(Rc::strong_count(&cart), 3);
+    }
+    assert_eq!(Rc::strong_count(&cart), 2);
+    assert_eq!(a.total(), 1500);
+}
+
+#[test]
+fn an_empty_cart() {
+    let cart = new_cart();
+    assert_eq!(Till::new(&cart).total(), 0);
+}
+
+#[test]
+fn add_and_total_take_shared_references() {
+    let cart = new_cart();
+    let till = Till::new(&cart);
+    let r1 = &till;
+    let r2 = &till;
+    r1.add("pao", 300);
+    r2.add("pao", 300);
+    assert_eq!(r1.total(), 600);
+}
+'''
+hints = [
+  { en = "`new_cart` is `Rc::new(RefCell::new(Vec::new()))`, and `Till::new` keeps `Rc::clone(cart)`.", pt = "O `new_cart` é `Rc::new(RefCell::new(Vec::new()))`, e o `Till::new` guarda `Rc::clone(cart)`." },
+  { en = "`add`: `self.cart.borrow_mut().push((name.to_string(), price))`. `total`: `self.cart.borrow().iter().map(|(_, p)| p).sum()`.", pt = "`add`: `self.cart.borrow_mut().push((name.to_string(), price))`. `total`: `self.cart.borrow().iter().map(|(_, p)| p).sum()`." },
+]
+[unit.step.pt]
+title = "Um carrinho, duas caixas"
+intro = "Partilhar um carrinho e mudá-lo através de `&self`."
+instructions = '''
+Duas caixas enchem o mesmo carrinho. Escreve `new_cart`, `Till::new`, `Till::add` e `Till::total`. Uma caixa **partilha** o
+carrinho que recebe (não o copia), e o `add` recebe `&self`.
+
+- `let cart = new_cart(); let a = Till::new(&cart); let b = Till::new(&cart);`
+- `a.add("pao", 300); b.add("leite", 1200);` → `a.total()` e `b.total()` dão os dois `1500`, e o carrinho tem 2 itens
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
+solution = '''
+use std::cell::RefCell;
+use std::rc::Rc;
+
+pub type Cart = Rc<RefCell<Vec<(String, u32)>>>;
+
+pub fn new_cart() -> Cart {
+    Rc::new(RefCell::new(Vec::new()))
+}
+
+pub struct Till {
+    cart: Cart,
+}
+
+impl Till {
+    pub fn new(cart: &Cart) -> Till {
+        Till { cart: Rc::clone(cart) }
+    }
+
+    pub fn add(&self, name: &str, price: u32) {
+        self.cart.borrow_mut().push((name.to_string(), price));
+    }
+
+    pub fn total(&self) -> u32 {
+        self.cart.borrow().iter().map(|(_, price)| price).sum()
+    }
+}
+'''
+justification = "`add` pushes one item (amortised **O(1)**) and `total` reads the `n` items once: **O(n)**. Sharing adds only a counter: **O(1)** extra space."
+justification_pt = "O `add` junta um item (**O(1)** amortizado) e o `total` lê os `n` itens uma vez: **O(n)**. Partilhar só junta um contador: espaço extra **O(1)**."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch15b-price-expr"
+title = "A price made of prices"
+points = 30
+difficulty = 15
+task = "complete"
+entry = "Expr"
+intro = "Recursion through `Box`."
+instructions = '''
+A promotion's price is an expression: a price, the sum of two expressions, or an expression times a quantity. **Complete**
+`total`, which does not handle `Times` yet, and `depth`: how many levels the expression has (a `Price` has 1).
+
+- `Times(Box::new(Sum(Box::new(Price(300)), Box::new(Price(150)))), 2)` → `total` `900`, `depth` `3`
+- `Price(300)` → `total` `300`, `depth` `1`
+'''
+starter = '''
+pub enum Expr {
+    Price(u32),
+    Sum(Box<Expr>, Box<Expr>),
+    Times(Box<Expr>, u32),
+}
+
+impl Expr {
+    pub fn total(&self) -> u32 {
+        match self {
+            Expr::Price(p) => *p,
+            Expr::Sum(a, b) => a.total() + b.total(),
+            Expr::Times(_, _) => 0,
+        }
+    }
+
+    pub fn depth(&self) -> u32 {
+        1
+    }
+}
+'''
+tests = '''
+use student::Expr::{self, Price, Sum, Times};
+
+fn promo() -> Expr {
+    Times(Box::new(Sum(Box::new(Price(300)), Box::new(Price(150)))), 2)
+}
+
+#[test]
+fn one_price() {
+    assert_eq!(Price(300).total(), 300);
+    assert_eq!(Price(300).depth(), 1);
+}
+
+#[test]
+fn a_sum() {
+    let e = Sum(Box::new(Price(300)), Box::new(Price(1200)));
+    assert_eq!((e.total(), e.depth()), (1500, 2));
+}
+
+#[test]
+fn times_a_sum() {
+    assert_eq!(promo().total(), 900);
+    assert_eq!(promo().depth(), 3);
+}
+
+#[test]
+fn the_deeper_side_counts() {
+    let e = Sum(Box::new(Price(10)), Box::new(Times(Box::new(Times(Box::new(Price(5)), 2)), 3)));
+    assert_eq!((e.total(), e.depth()), (40, 4));
+}
+'''
+hints = [
+  { en = "`Times(e, qty)` is `e.total() * qty`: the `Box` lends the expression inside it.", pt = "O `Times(e, qty)` é `e.total() * qty`: a `Box` empresta a expressão que tem dentro." },
+  { en = "`depth` is a `match` too: `Price` → 1, `Sum(a, b)` → `1 + a.depth().max(b.depth())`, `Times(e, _)` → `1 + e.depth()`.", pt = "O `depth` também é um `match`: `Price` → 1, `Sum(a, b)` → `1 + a.depth().max(b.depth())`, `Times(e, _)` → `1 + e.depth()`." },
+]
+[unit.step.pt]
+title = "Um preço feito de preços"
+intro = "Recursão através da `Box`."
+instructions = '''
+O preço de uma promoção é uma expressão: um preço, a soma de duas expressões, ou uma expressão vezes uma quantidade.
+**Completa** o `total`, que ainda não trata o `Times`, e o `depth`: quantos níveis tem a expressão (um `Price` tem 1).
+
+- `Times(Box::new(Sum(Box::new(Price(300)), Box::new(Price(150)))), 2)` → `total` `900`, `depth` `3`
+- `Price(300)` → `total` `300`, `depth` `1`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(d)"
+solution = '''
+pub enum Expr {
+    Price(u32),
+    Sum(Box<Expr>, Box<Expr>),
+    Times(Box<Expr>, u32),
+}
+
+impl Expr {
+    pub fn total(&self) -> u32 {
+        match self {
+            Expr::Price(p) => *p,
+            Expr::Sum(a, b) => a.total() + b.total(),
+            Expr::Times(e, qty) => e.total() * qty,
+        }
+    }
+
+    pub fn depth(&self) -> u32 {
+        match self {
+            Expr::Price(_) => 1,
+            Expr::Sum(a, b) => 1 + a.depth().max(b.depth()),
+            Expr::Times(e, _) => 1 + e.depth(),
+        }
+    }
+}
+'''
+justification = "Each of the `n` nodes is visited once: **O(n)**. The recursion goes as deep as the expression: **O(d)** of stack."
+justification_pt = "Cada um dos `n` nós é visitado uma vez: **O(n)**. A recursão desce tanto quanto a expressão: **O(d)** de pilha."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch15b-restock"
+title = "Restock without a panic"
+points = 35
+difficulty = 16
+task = "fix"
+entry = "restock"
+intro = "It compiles, and it stops the program."
+instructions = '''
+`restock` adds a quantity to a product of the stock, or adds the product if it is not there. It compiles, but every call stops
+with *RefCell already borrowed*. **Fix it** so that it works, keeping the `RefCell`.
+
+- stock `[("pao", 10)]`, `restock(&stock, "pao", 5)` → `[("pao", 15)]`
+- stock `[("pao", 10)]`, `restock(&stock, "leite", 3)` → `[("pao", 10), ("leite", 3)]`
+'''
+starter = '''
+use std::cell::RefCell;
+
+pub fn restock(stock: &RefCell<Vec<(String, u32)>>, name: &str, qty: u32) {
+    let items = stock.borrow();
+    match items.iter().position(|(n, _)| n == name) {
+        Some(i) => stock.borrow_mut()[i].1 += qty,
+        None => stock.borrow_mut().push((name.to_string(), qty)),
+    }
+}
+'''
+tests = '''
+use std::cell::RefCell;
+use student::restock;
+
+fn stock() -> RefCell<Vec<(String, u32)>> {
+    RefCell::new(vec![(String::from("pao"), 10), (String::from("leite"), 4)])
+}
+
+#[test]
+fn more_of_what_is_there() {
+    let s = stock();
+    restock(&s, "pao", 5);
+    assert_eq!(s.borrow()[0], (String::from("pao"), 15));
+    assert_eq!(s.borrow().len(), 2);
+}
+
+#[test]
+fn a_new_product() {
+    let s = stock();
+    restock(&s, "arroz", 3);
+    assert_eq!(s.borrow().len(), 3);
+    assert_eq!(s.borrow()[2], (String::from("arroz"), 3));
+}
+
+#[test]
+fn twice() {
+    let s = stock();
+    restock(&s, "leite", 1);
+    restock(&s, "leite", 1);
+    assert_eq!(s.borrow()[1].1, 6);
+}
+
+#[test]
+fn an_empty_stock() {
+    let s = RefCell::new(Vec::new());
+    restock(&s, "pao", 2);
+    assert_eq!(*s.borrow(), vec![(String::from("pao"), 2)]);
+}
+'''
+hints = [
+  { en = "`items` is a reader that lives until the end of the function, so each `borrow_mut` inside the `match` breaks the rule.", pt = "O `items` é um leitor que vive até ao fim da função, por isso cada `borrow_mut` dentro do `match` quebra a regra." },
+  { en = "Take one writer from the start: `let mut items = stock.borrow_mut();`, then change `items[i].1` or `items.push(…)` through it. Or find the position first and let the reader end before writing.", pt = "Pede um escritor logo no início: `let mut items = stock.borrow_mut();`, e muda o `items[i].1` ou faz `items.push(…)` através dele. Ou encontra primeiro a posição e deixa o leitor acabar antes de escrever." },
+]
+[unit.step.pt]
+title = "Repor o stock sem pânico"
+intro = "Compila, e pára o programa."
+instructions = '''
+O `restock` soma uma quantidade a um produto do stock, ou junta o produto se ele lá não estiver. Compila, mas cada chamada pára
+com *RefCell already borrowed*. **Corrige-o** para funcionar, mantendo o `RefCell`.
+
+- stock `[("pao", 10)]`, `restock(&stock, "pao", 5)` → `[("pao", 15)]`
+- stock `[("pao", 10)]`, `restock(&stock, "leite", 3)` → `[("pao", 10), ("leite", 3)]`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
+solution = '''
+use std::cell::RefCell;
+
+pub fn restock(stock: &RefCell<Vec<(String, u32)>>, name: &str, qty: u32) {
+    let mut items = stock.borrow_mut();
+    match items.iter().position(|(n, _)| n == name) {
+        Some(i) => items[i].1 += qty,
+        None => items.push((name.to_string(), qty)),
+    }
+}
+'''
+justification = "Finding the product looks at up to `n` items: **O(n)**. One borrow, nothing copied: **O(1)** extra space."
+justification_pt = "Encontrar o produto olha para até `n` itens: **O(n)**. Um só empréstimo, nada copiado: espaço extra **O(1)**."
 
 [[unit]]
 id = "u16-send-sync"

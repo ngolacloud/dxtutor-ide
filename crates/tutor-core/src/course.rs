@@ -482,6 +482,7 @@ mod tests {
             "u14b-closures",
             "u14c-iterators",
             "u15-lifetimes",
+            "u15b-smart-pointers",
             "u16-send-sync",
             "u17-threads",
             "u18-channels",
