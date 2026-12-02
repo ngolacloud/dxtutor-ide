@@ -14,6 +14,35 @@ export interface DeployRecord {
   id: number; env: string; context: string; namespace: string; version: string; issue: string | null; actor: string; approver: string | null;
   at: number; ok: boolean; failedStep: string | null; waivers: string; gates: string; reason: string | null;
 }
+/* ── the canary (NOTAS-r23 point 4): by replicas, the only split plain Kubernetes offers ── */
+export interface CanaryWorkload {
+  deployment: string; canary: string; stableReplicas: number; canaryReplicas: number;
+  /** the share of the pods it really gets, not the one that was asked for */
+  share: number;
+  /** the Service that already fronts the workload and will send the canary its share */
+  service: string;
+  /** the canary manifest, as it will be applied */
+  doc: string;
+}
+export interface CanaryRefusal { deployment: string; code: "no-stable" | "no-service" | "share-too-big" | "other-namespace" | "name-taken" | "bad-manifest" | string; why: string }
+export interface CanaryPlan {
+  planId: string; env: string; context: string; namespace: string; version: string;
+  askedShare: number; analysisPeriod: string;
+  workloads: CanaryWorkload[]; refusals: CanaryRefusal[];
+  /** what the manifests hold besides Deployments: it only goes out on promote */
+  notCanaried: string[]; commands: string[]; blocked: string | null;
+}
+export interface CanaryFound { canary: string; deployment: string; version: string; desired: number; ready: number; restarts: number; podStates: string[] }
+export interface CanaryPoint { id: "pods" | "errors" | string; status: GateStatus; summary: string; detail: string }
+export interface CanaryAnalysis {
+  env: string; namespace: string; version: string; analysisPeriod: string;
+  found: CanaryFound[]; points: CanaryPoint[];
+  verdict: "healthy" | "degraded" | "unknown" | "none" | string;
+  blockers: string[]; waivable: string[];
+  /** the exact command an abort would run (from the backend, never written here) */
+  abortCommands: string[]; notes: string;
+}
+
 /** Where a deploy goes, as the backend takes it. */
 export interface TargetArg {
   env: string; context: string; namespace: string; kubeconfig?: string | null;

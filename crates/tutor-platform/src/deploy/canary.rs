@@ -121,6 +121,9 @@ pub struct Analysis {
     pub blockers: Vec<String>,
     /// of those, the ones a reason can open (never in production for a failed one)
     pub waivable: Vec<String>,
+    /// the exact command an abort would run — the UI shows it in the approval dialog and never writes a
+    /// command of its own
+    pub abort_commands: Vec<String>,
     pub notes: String,
 }
 
@@ -678,6 +681,7 @@ pub fn analyse(
         verdict: "none".into(),
         blockers: vec![],
         waivable: vec![],
+        abort_commands: remove_commands(target, version),
         notes: String::new(),
     };
     match found(t, root, target, version) {

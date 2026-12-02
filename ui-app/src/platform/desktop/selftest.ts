@@ -1123,18 +1123,40 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const rec = await inv("deploy_rollout", { root, planId: plan.id, confirm: null, reason: "self-test", waivers: [] }) as { ok: boolean; failedStep: string | null; version: string; issue: string | null; env: string };
         off();
         const recs = await inv("deploy_records", { root, shas: [plan.version.slice(0, 12)] }) as Array<{ env: string; ok: boolean }>;
+        /* NOTAS-r23 ponto 4: o canary, contra o MESMO kubeconfig vazio. Sem cluster não há canary: o plano vem
+           bloqueado, começá-lo é recusado ANTES de qualquer auditoria (nada corre), a análise diz que o cluster não
+           respondeu, promover é recusado porque não há canary nenhum, e o abort audita a decisão ANTES de tentar. */
+        // o rollout acima gastou o plano (um plano serve uma vez): o canary pede o seu
+        const cp0 = await inv("deploy_plan", { root, target: target("staging") }) as { id: string };
+        const cPlan = await inv("deploy_canary_plan", { planId: cp0.id, share: 25, period: "15m" }) as { blocked: string | null; workloads: unknown[]; askedShare: number };
+        const cStart = await inv("deploy_canary_start", { root, planId: cp0.id, share: 25, period: "15m", reason: "self-test" }).then(() => "started", (e) => String(e));
+        const cBad = await inv("deploy_canary_plan", { planId: cp0.id, share: 90, period: "15m" }).then(() => "planned", (e) => String(e));
+        const cStatus = await inv("deploy_canary_status", { root, target: target("staging"), version: plan.version, period: "15m", deployments: ["web"] }) as { verdict: string; found: unknown[]; points: Array<{ id: string; status: string; summary: string }>; abortCommands: string[] };
+        const cProm = await inv("deploy_canary_promote", { root, planId: cp0.id, period: "15m", confirm: null, reason: "self-test", waivers: [], canaryWaivers: [] }).then(() => "promoted", (e) => String(e));
+        const cAbort = await inv("deploy_canary_abort", { root, target: target("staging"), version: plan.version, reason: "self-test" }).then((g) => `gone:${(g as string[]).join(",")}`, (e) => String(e));
         const rows = await projectClient().audit(root, null) as Array<{ origin: string; tool: string | null; call: string | null }>;
         const audited = ["rollout", "rollout-failed"].every((c) => rows.some((r) => r.origin === "ide" && r.tool === "deploy" && r.call === c));
+        const deployCalls = rows.filter((r) => r.origin === "ide" && r.tool === "deploy").map((r) => r.call ?? "");
+        const canary = {
+          blocked: (cPlan.blocked ?? "").slice(0, 60), workloads: cPlan.workloads.length, start: cStart.slice(0, 90), badShare: cBad.slice(0, 60),
+          verdict: cStatus.verdict, found: cStatus.found.length, point: cStatus.points.map((x) => `${x.id}:${x.status}`).join(","),
+          abortCommands: cStatus.abortCommands.length, promote: cProm.slice(0, 60), abort: cAbort.slice(0, 60),
+          /* começar um canary bloqueado nunca é auditado (nada correu); abortar é auditado ANTES de tentar */
+          startAudited: deployCalls.includes("canary-start"), abortAudited: deployCalls.includes("canary-abort"),
+        };
         const out = {
           version: plan.version.slice(0, 10), issue: plan.issue, secretsFromVault: plan.secretsFromVault, gates: st, hints: plan.gates.filter((g) => g.status === "not_installed").every((g) => !!g.hint),
           stagingBlockers: plan.blockers, prodBlockers: prod.blockers, prodWaivable: prod.waivable, noConfirm: noConfirm.slice(0, 90), unconfirmed: unconfirmed.slice(0, 90), forced: forced.slice(0, 90),
           rec: { ok: rec.ok, failedStep: rec.failedStep, env: rec.env, issue: rec.issue }, records: recs.map((r) => `${r.env}:${r.ok}`), lines: lines.length, audited,
-          leaked: lines.some((l) => /DB_PASSWORD/.test(l)),
+          leaked: lines.some((l) => /DB_PASSWORD/.test(l)), canary,
         };
         if (st.version !== "ok" || plan.issue !== "SELF-9" || plan.secretsFromVault.join() !== "web-env" || st.admission !== "not_connected" || st["secret-check"] !== "not_connected" || !out.hints
           || plan.blockers.length || !prod.blockers.includes("approver") || prod.waivable.includes("approver") || prod.waivable.includes("staging") || !/blocked by/.test(noConfirm)
           || !/^.*blocked by: [a-z, -]*approver/.test(unconfirmed) || !/approver cannot be waived/.test(forced) || rec.ok || rec.failedStep !== "namespace"
-          || !recs.some((r) => r.env === "staging" && !r.ok) || !audited || out.leaked) throw new Error("deploy: " + JSON.stringify(out));
+          || !recs.some((r) => r.env === "staging" && !r.ok) || !audited || out.leaked
+          || !canary.blocked || canary.workloads || canary.start === "started" || !/share/.test(canary.badShare)
+          || canary.verdict !== "unknown" || canary.found || canary.point !== "pods:not_connected" || canary.abortCommands !== 1
+          || !/there is no canary of/.test(canary.promote) || canary.abort === "gone:" || canary.startAudited || !canary.abortAudited) throw new Error("deploy: " + JSON.stringify(out));
         return out;
       } finally {
         delete FS[kc]; delete FS[man]; flushSave(); await idle();

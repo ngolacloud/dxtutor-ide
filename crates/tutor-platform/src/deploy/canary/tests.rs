@@ -73,6 +73,32 @@ impl Default for Fake<'_> {
     }
 }
 
+/// Writes an executable fake and does not hand it over until it really runs.
+///
+/// GOTCHA-ETXTBSY (medido: 1 corrida em ~10 de `cargo test -p tutor-platform`): num binário de teste com
+/// várias threads, enquanto uma escreve o seu `kubectl` falso o `fork` de outra herda esse descritor aberto
+/// para escrita, e o `execve` do ficheiro recusa com «Text file busy» — o teste do abort via um erro que não
+/// era o dele. O descritor morre com o processo filho, por isso basta tentar o `version` do falso até ele
+/// correr; a janela fecha-se antes do primeiro comando a sério.
+fn write_exec(p: &Path, body: &str) {
+    std::fs::write(p, body).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    for _ in 0..200 {
+        match Command::new(p).arg("version").output() {
+            Ok(_) => return,
+            Err(e) if e.raw_os_error() == Some(26) => {
+                std::thread::sleep(std::time::Duration::from_millis(10))
+            }
+            Err(e) => panic!("the fake {} does not run: {e}", p.display()),
+        }
+    }
+    panic!("the fake {} stayed busy", p.display());
+}
+
 fn cluster(f: &Fake) -> Cluster {
     let dir = tempfile::tempdir().unwrap();
     let bin = dir.path().join("bin");
@@ -143,13 +169,7 @@ esac
             "echo 'deployment.apps \"web-dxt-canary\" deleted'"
         }
     );
-    let p = bin.join("kubectl");
-    std::fs::write(&p, script).unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    write_exec(&bin.join("kubectl"), &script);
     Cluster { dir, bin }
 }
 
@@ -802,17 +822,17 @@ fn aborting_deletes_only_the_canary() {
         "",
         "",
     );
-    assert!(hf
+    let e = hf
         .with(|t| remove(t, hf.root(), &target, &ver, &mut |_| {}))
-        .unwrap_err()
-        .contains("was not deleted"));
+        .unwrap_err();
+    assert!(e.contains("was not deleted"), "{e}");
 }
 
 /// A cluster that does not answer plans no canary — and says so instead of planning an empty one.
 #[test]
 fn a_cluster_that_does_not_answer_plans_no_canary() {
     let h = Harness::new(&Fake::default(), "", "");
-    std::fs::write(h.cluster.bin.join("kubectl"), "#!/bin/sh\nexit 1\n").unwrap();
+    write_exec(&h.cluster.bin.join("kubectl"), "#!/bin/sh\nexit 1\n");
     let p = h.plan("staging");
     let cp = h
         .with(|t| {
