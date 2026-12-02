@@ -122,8 +122,9 @@ function drawOutline(){const o=$('#outline');if(!o)return;const t=tabOf(cur),sy=
   o.innerHTML=sy===null?`<div class="sec-empty">${txd('readingSymbols')}</div>`:sy.length?sy.map(s=>`<div class="s-hit" style="padding-left:${16+(s.d??0)*12}px" data-on="${s.line}"><span style="color:var(--accent-hover)">${esc(s.k.startsWith('#')?'§':s.k)}</span><span>${esc(s.n)}</span></div>`).join(''):t&&t.path?'<div class="sec-empty">Sem símbolos neste ficheiro.</div>':`<div class="sec-empty">${txt("openAFileTo")}</div>`;}
 /* clicar num símbolo vai para a linha (sem onclick inline; o #outline é recriado pelo buildExplorer) */
 document.addEventListener('click',(e)=>{const h=(e.target as HTMLElement|null)?.closest<HTMLElement>('#outline .s-hit[data-on]');if(h)gotoLine(+(h.dataset.on as string));});
-export function newFile(){palette('',{ph:'Caminho do novo ficheiro (relativo a dxtutor/) — ex.: desktop/src/novo.ts',verb:'Criar',text:(q:string)=>{q=q.trim();if(!q)return;const p=norm(q);if(FS[p]){toast('Já existe');openPath(p);return;}writeFile(p,'');openPath(p);}});}
-export function newFolder(){palette('',{ph:'Nome da nova pasta (relativo a dxtutor/)',verb:'Criar pasta',text:(q:string)=>{q=q.trim().replace(/\/$/,'');if(!q)return;writeFile(norm(q+'/.gitkeep'),'');workspaceStore.openDirs.add('dxtutor/'+q);refresh(true,true);toast('Pasta criada: '+q);}});}
+/** `prefix`: a pasta onde fica (relativa à raiz, com `/` no fim) — o «New File…» do botão direito de uma pasta. */
+export function newFile(prefix?:unknown){palette(typeof prefix==='string'?prefix:'',{ph:'Caminho do novo ficheiro (relativo a dxtutor/) — ex.: desktop/src/novo.ts',verb:'Criar',text:(q:string)=>{q=q.trim();if(!q)return;const p=norm(q);if(FS[p]){toast('Já existe');openPath(p);return;}writeFile(p,'');openPath(p);}});}
+export function newFolder(prefix?:unknown){palette(typeof prefix==='string'?prefix:'',{ph:'Nome da nova pasta (relativo a dxtutor/)',verb:'Criar pasta',text:(q:string)=>{q=q.trim().replace(/\/$/,'');if(!q)return;writeFile(norm(q+'/.gitkeep'),'');workspaceStore.openDirs.add(norm(q));refresh(true,true);toast('Pasta criada: '+q);}});}
 
 /* ── publicação no window: nomes que o resíduo (app.ts: refresh/show + Object.assign),
    o boot.ts (buildExplorer/renderLevel/collapseAll), o v6.ts (symbols) e as entradas

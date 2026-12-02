@@ -422,6 +422,11 @@ function boot(): void {
         terminals.focus(t.id);
         return true;
       },
+      open: (cwd) => {
+        L.setPanelTab("terminal");
+        view.showShared(false);
+        terminals.focus(terminals.create({ cwd }).id);
+      },
       inspect: () => ({
         terminals: terminals.list().map((t) => ({ id: t.id, kind: t.kind, label: t.label, shell: t.shell, process: t.process, cwd: t.cwd, exited: t.exited })),
         failures: terminals.failures().map((f) => ({ command: f.command, exitCode: f.exitCode, output: f.output })),
