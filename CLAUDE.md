@@ -295,6 +295,24 @@ Regras:
   `tests/debug.r23.test.ts` e o passo `debugR23` do auto-teste (o teste da cache LRU do brief falha no depurador, a
   correcção `pop_front`, run to cursor, e passa).
 
+### O F5 encontra o depurador e o programa (D1, `tutor_eval::dbgtools`/`dbgtargets`)
+
+- **O depurador** procura-se no PATH da shell de login (o `setup` dá-o: `dbgtools::set_search_path(lsp::login_path)`;
+  a app aberta pelo lançador não via o `lldb-dap` do swiftly nem o de `~/.local/bin`), em nomes com versão
+  (`lldb-dap-18`, o do Ubuntu) e em `/usr/lib/llvm-*/bin`, `~/.local/share/swiftly/bin` e no LLVM do Homebrew; o gdb e o
+  rr pelo mesmo PATH. O `debug_capabilities` diz onde os encontrou (`adapterPath`, `gdbPath`) e o que instala os que
+  faltam neste sistema (`install`, pelo `/etc/os-release`: apt/dnf/pacman/zypper, `xcode-select` no macOS). O painel
+  mostra-o (`ui/tools-view.ts`: os comandos com «Copiar» — o dxtutor nunca corre um `sudo` — e «Verificar de novo», que
+  pergunta outra vez ao host); só com o gdb diz o que o lldb-dap acrescenta.
+- **O programa:** `debug_targets(root)` lista o que se pode depurar — os binários e exemplos de cada pacote Cargo da pasta
+  (`cargo metadata --no-deps`, até 2 níveis: workspaces, subpastas, `CARGO_TARGET_DIR`), os pacotes `main` de cada
+  módulo Go (`go list`, construídos com `-gcflags=all=-N -l` para `app_local_data_dir/debug-bin/<hash>`) ou, sem nada
+  disso, os executáveis ELF/Mach-O da pasta. Um só = esse; vários = a pessoa escolhe; nenhum = pergunta o caminho a dizer
+  que não encontrou nada. `debug_build(root, id)` constrói pelo id com o comando do backend (a UI nunca manda um), no
+  ambiente da shell de login. Python e o `dlv` do Go ficam para uma fase seguinte.
+- Testes: `cargo test -p tutor-eval dbgtools dbgtargets` (um workspace Cargo real), `tests/debug.find.test.ts`,
+  `tests/debug.golden.test.ts` (a sessão real agora lista e constrói pelo backend).
+
 ### Gravar e reproduzir da r23 F2b (`tutor_eval::rr`, `dapc::DapSession::replay`)
 
 O rr grava (`rr record --bind-to-cpu=<primeiro núcleo P>`: num Intel híbrido o contador de saltos que o rr usa só

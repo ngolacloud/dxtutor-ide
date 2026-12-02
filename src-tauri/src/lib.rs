@@ -99,12 +99,12 @@ use commands::codev_worktree::{
 };
 use commands::debug_cmds::{
     breakpoints_load, breakpoints_save, debug_attach, debug_attach_targets, debug_available,
-    debug_break, debug_capabilities, debug_continue, debug_data_breakpoints, debug_evaluate,
-    debug_exception_filters, debug_last_write, debug_launch, debug_locals, debug_pause,
-    debug_position, debug_read_memory, debug_record, debug_replay, debug_restart_frame,
-    debug_reverse, debug_run, debug_run_to, debug_set_breakpoints, debug_snapshot, debug_stack,
-    debug_step, debug_stop, debug_stop_on_panic, debug_test_targets, debug_threads, debug_travel,
-    debug_variables, debug_writes,
+    debug_break, debug_build, debug_capabilities, debug_continue, debug_data_breakpoints,
+    debug_evaluate, debug_exception_filters, debug_last_write, debug_launch, debug_locals,
+    debug_pause, debug_position, debug_read_memory, debug_record, debug_replay,
+    debug_restart_frame, debug_reverse, debug_run, debug_run_to, debug_set_breakpoints,
+    debug_snapshot, debug_stack, debug_step, debug_stop, debug_stop_on_panic, debug_targets,
+    debug_test_targets, debug_threads, debug_travel, debug_variables, debug_writes,
 };
 use commands::deploy::{deploy_plan, deploy_rollout};
 use commands::devcontainer::{
@@ -977,6 +977,8 @@ pub fn run() {
             std::thread::spawn(|| {
                 let _ = shellenv::get();
             });
+            // the debuggers are looked up in the login shell's PATH (an lldb-dap from swiftly, ~/.local/bin…)
+            tutor_eval::dbgtools::set_search_path(lsp::login_path);
             // LSP P2: where the user's override file and the approvals live; reload on change
             lsp::init(_app.handle());
             // Learn P3b: practice clusters idle for 20 min (or left by an earlier run) are deleted
@@ -1156,6 +1158,8 @@ pub fn run() {
             dictation_stop,
             dictation_cancel,
             debug_capabilities,
+            debug_targets,
+            debug_build,
             assistant_models,
             assistant_chat,
             assistant_chat_stream,

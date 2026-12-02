@@ -11,7 +11,7 @@
    `debug_exception_filters` e `debug_test_targets`. */
 
 import { invoke, isDesktop, listen, type Invoker } from "../../../platform/tauri/core";
-import type { DebugPort, ProjectDebugPort } from "../application/ports";
+import type { DebugPort, DebugTarget, ProjectDebugPort } from "../application/ports";
 import type { Frame, Stop, Var } from "../domain/session";
 import type { BpMeta, DapThread, DataBp, LaunchInfo, VarNode } from "../domain/dap";
 import type { HostCaps } from "../domain/caps";
@@ -22,6 +22,9 @@ export const tauriDebug = (inv: Invoker = invoke, desktop: () => boolean = isDes
   available: async () => (desktop() ? inv<boolean>("debug_available") : false),
   launch: (id, program, cwd, args) => inv<LaunchInfo | null>("debug_launch", args && args.length ? { id, program, cwd, args } : { id, program, cwd }).then((r) => r ?? undefined),
   capabilities: () => inv<HostCaps>("debug_capabilities"),
+  /* D1: what F5 can debug in the folder, and building it (by id: the command is the backend's) */
+  targets: (root) => (desktop() ? inv<DebugTarget[]>("debug_targets", { root }) : Promise.resolve([])),
+  build: (root, id) => inv<{ ok: boolean; out: string }>("debug_build", { root, id }),
   breakAt: (id, file, line) => inv<number>("debug_break", { id, file, line }),
   run: (id) => inv<Stop>("debug_run", { id }),
   cont: (id) => inv<Stop>("debug_continue", { id }),

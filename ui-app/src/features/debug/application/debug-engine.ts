@@ -18,7 +18,7 @@ import { firstUserFrame, isUserFrame } from "../domain/frames";
 import { isPanicStop, panicText, parsePanic } from "../domain/exception";
 import { historyStep, remember, testArgs, testPicks, type ConsoleLine, type TestPick } from "../domain/console";
 import { addMark, expressionOf, writeMarks } from "../domain/replay";
-import type { AttachTarget, DebugDeps, DebugEngine, DebugSettings } from "./ports";
+import type { AttachTarget, DebugDeps, DebugEngine, DebugSettings, DebugTarget } from "./ports";
 import { ptCopy } from "./messages";
 
 /** O que dizer quando não há motor de depuração no sistema. */
@@ -71,7 +71,8 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
   const isDap = (s: Session | null): boolean => !!s && s.engine === "dap" && !!dbg.variables;
 
   /** The host's capabilities: asked once, kept (null without the command or on failure). */
-  function host(): Promise<HostCaps | null> {
+  function host(fresh = false): Promise<HostCaps | null> {
+    if (fresh) hostP = null;
     if (!hostP) hostP = (dbg.capabilities ? Promise.resolve().then(() => dbg.capabilities!()).catch(() => null) : Promise.resolve(null)).then((h) => { hostCaps = h; return h; });
     return hostP;
   }
@@ -101,6 +102,9 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
   /** O programa a depurar: num projecto (ou workspace) Cargo, constrói-o e usa o binário em
    *  target/debug/; noutro, pergunta pelo executável. */
   async function chooseProgram(root: string): Promise<string | null> {
+    /* D1: the backend lists what can be debugged (Cargo workspaces and subfolders, Go, executables) and builds it */
+    const listed = dbg.targets ? await dbg.targets(root).catch(() => null) : null;
+    if (listed) return chooseTarget(root, listed);
     const pre = workspace.fsRoot(), tomls: Record<string, string> = {};
     for (const k of workspace.keys()) if (k.startsWith(pre) && /(^|\/)Cargo\.toml$/.test(k) && !/\/target\//.test(k)) tomls[k.slice(pre.length)] = workspace.content(k) || "";
     if (workspace.content(pre + "Cargo.toml") != null) {
@@ -116,6 +120,27 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
     const p = await picker.ask(copy("exePath"));
     if (!p || !p.trim()) return null;
     return p.trim().startsWith("/") ? p.trim() : root.replace(/\/$/, "") + "/" + p.trim();
+  }
+
+  async function chooseTarget(root: string, ts: DebugTarget[]): Promise<string | null> {
+    if (!ts.length) {
+      const p = await picker.ask(copy("exePathNone"));
+      if (!p || !p.trim()) return null;
+      return p.trim().startsWith("/") ? p.trim() : root.replace(/\/$/, "") + "/" + p.trim();
+    }
+    let t: DebugTarget | undefined = ts[0];
+    if (ts.length > 1) {
+      const label = await picker.choose(copy("whichProgram"), ts.map((x) => x.label));
+      t = ts.find((x) => x.label === label);
+    }
+    if (!t) return null;
+    if (t.build && dbg.build) {
+      const cmd = t.build.join(" ");
+      store.setMessage(copy("building", { cmd })); view.refresh();
+      const b = await dbg.build(root, t.id);
+      if (!b.ok) { store.setMessage(copy("buildFailedCmd", { cmd, out: b.out.slice(-2000) })); return null; }
+    }
+    return t.program;
   }
 
   /** Depois de cada paragem: o programa saiu, ou mostra onde parou com as variáveis e a pilha. */
@@ -196,7 +221,11 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
     const root = workspace.root();
     if (!root) { store.setMessage(copy("openFolder")); view.refresh(); return; }
     await guarded(async () => {
-      if (!(await dbg.available())) { store.setMessage(copy("noGdb")); view.refresh(); return; }
+      if (!(await dbg.available())) {
+        /* D1: ask the host again (it may have been installed since) — the pane shows what to install */
+        const h = dbg.capabilities ? await host(true) : null;
+        store.setMessage(copy(h ? "noDebugger" : "noGdb")); view.refresh(); return;
+      }
       const program = await chooseProgram(root);
       if (!program) { view.refresh(); return; }
       await launchSession(program, [], root);
