@@ -1,23 +1,36 @@
 //! «New Project»: a new project from one of the Delonix templates (`delonix init -t`), the rules of
 //! `tutor_scaffold`. Three commands, all off the UI thread:
-//! - `project_templates` — the catalog (languages, frameworks, servers and apps);
+//! - `project_templates` — the catalog (languages, frameworks, servers and apps), each with the command
+//!   that installs its dependencies;
 //! - `project_new_plan` — where the project goes and what will happen, for the approval dialog;
 //!   nothing is written;
-//! - `project_new` — writes it (in a folder that must be new or empty), produces the lock file when
-//!   the package manager is installed, `git init` on `main` and the commit `chore: scaffold`; recorded
+//! - `project_new` — writes it (in a folder that must be new or empty), installs the dependencies with
+//!   the template's package manager (which also writes the lock file) — or, when the person turned that
+//!   off, only produces the lock file —, `git init` on `main` and the commit `chore: scaffold`; recorded
 //!   in the audit log of the new project before and with the result.
+//!
+//! Each phase is reported as it happens (`scaffold://progress`: files, secrets, install, git), and the
+//! install's output line by line (`scaffold://output`), so the dialog shows what is going on during a
+//! `pnpm install` that takes a minute. The backend chooses every command; the UI never sends one.
 
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter};
 use tutor_scaffold::{self as sc, GitOutcome, Rendered, Request, TemplateInfo};
 
 use crate::board::{record_ide_audit, IdeAudit};
 
 /// How long producing a lock file may take (it resolves dependencies over the network).
 const LOCK_TIMEOUT: Duration = Duration::from_secs(180);
+/// How long installing the dependencies may take (a `pnpm install` of Next.js, a `cargo fetch`).
+const INSTALL_TIMEOUT: Duration = Duration::from_secs(900);
+/// The lines of the install's output kept for the result (the end of a failure).
+const TAIL: usize = 30;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -30,13 +43,17 @@ pub struct NewProjectPlan {
     pub tls_port: Option<String>,
     /// What runs, in words: the approval dialog shows it and the audit log keeps it.
     pub command: String,
+    /// The exact install command, when the dependencies will be installed.
+    pub install: Option<String>,
+    /// Its program is not on the login shell's `PATH`: the phase will be skipped, with the command.
+    pub install_missing: bool,
 }
 
-/// The lock file of the template's package manager.
+/// The lock file of the template's package manager (when the dependencies are not installed).
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LockOutcome {
-    /// The template has none.
+    /// The template has none, or the install wrote it.
     None,
     Generated {
         file: String,
@@ -53,6 +70,29 @@ pub enum LockOutcome {
     },
 }
 
+/// The dependencies.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum DepsOutcome {
+    /// Nothing to install (a web server, an application image).
+    None,
+    Installed {
+        command: String,
+    },
+    /// The person chose not to install them now.
+    Skipped {
+        command: String,
+    },
+    /// The package manager is not installed: run the command in the project.
+    Missing {
+        command: String,
+    },
+    Failed {
+        command: String,
+        detail: String,
+    },
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewProject {
@@ -64,8 +104,27 @@ pub struct NewProject {
     pub health: String,
     /// The template serves TLS: its certificate (`tls/`, git-ignored) is not generated here.
     pub tls_port: Option<String>,
+    pub deps: DepsOutcome,
     pub lock: LockOutcome,
     pub git: GitOutcome,
+}
+
+/// One phase, as it starts and ends (`scaffold://progress`).
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Progress {
+    pub dir: String,
+    /// `files`, `secrets`, `install`, `git`
+    pub phase: &'static str,
+    /// `running`, `ok`, `skipped`, `failed`
+    pub state: &'static str,
+    pub detail: Option<String>,
+}
+
+/// What `create` reports while it works.
+pub enum Event {
+    Phase(&'static str, &'static str, Option<String>),
+    Line(String),
 }
 
 fn plan_of(
@@ -82,21 +141,28 @@ fn plan_of(
     Ok((dir, r))
 }
 
-fn describe(dir: &Path, r: &Rendered) -> String {
-    let lock = r
-        .lock
-        .as_deref()
-        .and_then(|l| {
-            sc::lock_command(l).map(|(bin, args)| format!(", `{bin} {}` for {l}", args.join(" ")))
-        })
-        .unwrap_or_default();
+fn describe(dir: &Path, r: &Rendered, install: bool) -> String {
+    let deps = match (install, sc::install_command(r)) {
+        (true, Some((bin, args))) => format!(
+            ", installs the dependencies with `{}` (over the network)",
+            sc::command_line(bin, args)
+        ),
+        _ => r
+            .lock
+            .as_deref()
+            .and_then(|l| {
+                sc::lock_command(l)
+                    .map(|(bin, args)| format!(", `{}` for {l}", sc::command_line(bin, args)))
+            })
+            .unwrap_or_default(),
+    };
     format!(
         "create {} from the Delonix template {}{}: {} files{}, then git init (main) and commit «{}»",
         dir.display(),
         r.template,
         if r.version.is_empty() { String::new() } else { format!(" {}", r.version) },
         r.files.len() + usize::from(r.env.is_some()),
-        lock,
+        deps,
         sc::SCAFFOLD_COMMIT
     )
 }
@@ -115,20 +181,29 @@ pub async fn project_new_plan(
     name: String,
     template: String,
     version: Option<String>,
+    install: Option<bool>,
 ) -> Result<NewProjectPlan, String> {
-    let (dir, r) = plan_of(&parent, &name, &template, version.as_deref())?;
-    Ok(NewProjectPlan {
-        command: describe(&dir, &r),
-        dir: dir.display().to_string(),
-        template: r.template.clone(),
-        version: r.version.clone(),
-        files: r.files.len() + usize::from(r.env.is_some()),
-        port: r.port.clone(),
-        tls_port: r.tls_port.clone(),
+    tauri::async_runtime::spawn_blocking(move || {
+        let install = install.unwrap_or(true);
+        let (dir, r) = plan_of(&parent, &name, &template, version.as_deref())?;
+        let cmd = sc::install_command(&r).filter(|_| install);
+        Ok(NewProjectPlan {
+            command: describe(&dir, &r, install),
+            dir: dir.display().to_string(),
+            template: r.template.clone(),
+            version: r.version.clone(),
+            files: r.files.len() + usize::from(r.env.is_some()),
+            port: r.port.clone(),
+            tls_port: r.tls_port.clone(),
+            install: cmd.map(|(bin, args)| sc::command_line(bin, args)),
+            install_missing: cmd.is_some_and(|(bin, _)| !on_path(bin)),
+        })
     })
+    .await
+    .map_err(|e| format!("plan task failed: {e}"))?
 }
 
-/// Creates the project (after the person approved the plan in the UI).
+/// Creates the project (after the person approved the plan in the UI), reporting each phase.
 #[tauri::command]
 pub async fn project_new(
     app: AppHandle,
@@ -136,11 +211,13 @@ pub async fn project_new(
     name: String,
     template: String,
     version: Option<String>,
+    install: Option<bool>,
 ) -> Result<NewProject, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        let install = install.unwrap_or(true);
         let (dir, plan) = plan_of(&parent, &name, &template, version.as_deref())?;
         let root = dir.display().to_string();
-        let label = describe(&dir, &plan);
+        let label = describe(&dir, &plan, install);
         let entry = |outcome: Option<&str>, reason: Option<String>| IdeAudit {
             feature: "project".into(),
             action: "new".into(),
@@ -153,13 +230,32 @@ pub async fn project_new(
         };
         // an operation that cannot be recorded does not run
         record_ide_audit(&app, &root, &entry(None, None)).map_err(|e| e.message)?;
-        let result = create(&dir, &name, &template, version.as_deref());
+        let emit = |e: Event| match e {
+            Event::Phase(phase, state, detail) => {
+                let _ = app.emit(
+                    "scaffold://progress",
+                    Progress {
+                        dir: root.clone(),
+                        phase,
+                        state,
+                        detail,
+                    },
+                );
+            }
+            Event::Line(line) => {
+                let _ = app.emit(
+                    "scaffold://output",
+                    serde_json::json!({ "dir": root, "line": line }),
+                );
+            }
+        };
+        let result = create(&dir, &name, &template, version.as_deref(), install, &emit);
         let after = match &result {
             Ok(p) => entry(
                 Some("ok"),
                 Some(format!(
-                    "{} files; git: {:?}; lock: {:?}",
-                    p.files, p.git, p.lock
+                    "{} files; deps: {:?}; git: {:?}; lock: {:?}",
+                    p.files, p.deps, p.git, p.lock
                 )),
             ),
             Err(e) => entry(Some("failed"), Some(e.clone())),
@@ -176,15 +272,81 @@ fn create(
     name: &str,
     template: &str,
     version: Option<&str>,
+    install: bool,
+    emit: &dyn Fn(Event),
 ) -> Result<NewProject, String> {
+    let fail = |phase: &'static str, e: String| {
+        emit(Event::Phase(phase, "failed", Some(e.clone())));
+        e
+    };
+    emit(Event::Phase("files", "running", None));
     let r = sc::render(
         &Request::new(template, name.trim(), version),
         &mut sc::os_random,
-    )?;
-    let files = sc::write(dir, &r)?;
+    )
+    .map_err(|e| fail("files", e))?;
+    let files = sc::write(dir, &r).map_err(|e| fail("files", e))?;
+    emit(Event::Phase("files", "ok", Some(files.to_string())));
+    // `write` wrote the `.env` with the secrets drawn above (0600, git-ignored)
+    emit(match r.env {
+        Some(_) => Event::Phase("secrets", "ok", Some(".env".into())),
+        None => Event::Phase("secrets", "skipped", None),
+    });
+
     // the lock goes into the first commit, produced against the version just written (as Delonix)
-    let lock = make_lock(dir, r.lock.as_deref());
+    let (deps, lock) = match sc::install_command(&r) {
+        None => {
+            emit(Event::Phase("install", "skipped", None));
+            (DepsOutcome::None, make_lock(dir, r.lock.as_deref()))
+        }
+        Some((bin, args)) if !install => {
+            emit(Event::Phase(
+                "install",
+                "skipped",
+                Some(sc::command_line(bin, args)),
+            ));
+            let command = sc::command_line(bin, args);
+            (
+                DepsOutcome::Skipped { command },
+                make_lock(dir, r.lock.as_deref()),
+            )
+        }
+        Some((bin, args)) => {
+            let command = sc::command_line(bin, args);
+            if !on_path(bin) {
+                emit(Event::Phase("install", "skipped", Some(command.clone())));
+                (DepsOutcome::Missing { command }, LockOutcome::None)
+            } else {
+                emit(Event::Phase("install", "running", Some(command.clone())));
+                let mut cmd = crate::shellenv::command(bin);
+                cmd.args(args).current_dir(dir);
+                let run = run_streaming(cmd, INSTALL_TIMEOUT, &|l| emit(Event::Line(l)));
+                match run {
+                    Ok(end) if end.ok => {
+                        emit(Event::Phase("install", "ok", Some(command.clone())));
+                        (DepsOutcome::Installed { command }, LockOutcome::None)
+                    }
+                    Ok(end) => {
+                        let detail = end.detail(INSTALL_TIMEOUT);
+                        emit(Event::Phase("install", "failed", Some(detail.clone())));
+                        (DepsOutcome::Failed { command, detail }, LockOutcome::None)
+                    }
+                    Err(detail) => {
+                        emit(Event::Phase("install", "failed", Some(detail.clone())));
+                        (DepsOutcome::Failed { command, detail }, LockOutcome::None)
+                    }
+                }
+            }
+        }
+    };
+
+    emit(Event::Phase("git", "running", None));
     let git = sc::git_init(dir, &|| crate::shellenv::command("git"));
+    emit(match &git {
+        GitOutcome::Committed => Event::Phase("git", "ok", None),
+        GitOutcome::Failed { detail } => Event::Phase("git", "failed", Some(detail.clone())),
+        other => Event::Phase("git", "skipped", Some(format!("{other:?}"))),
+    });
     Ok(NewProject {
         dir: dir.display().to_string(),
         template: r.template,
@@ -193,6 +355,7 @@ fn create(
         port: r.port,
         health: r.health,
         tls_port: r.tls_port,
+        deps,
         lock,
         git,
     })
@@ -204,6 +367,106 @@ fn on_path(bin: &str) -> bool {
         .is_some_and(|p| std::env::split_paths(p).any(|d| d.join(bin).is_file()))
 }
 
+/// How a streamed command ended.
+pub struct RunEnd {
+    /// exited 0
+    pub ok: bool,
+    /// killed at the time limit
+    pub timed_out: bool,
+    pub code: Option<i32>,
+    /// the last lines of its output (stdout and stderr together)
+    pub tail: Vec<String>,
+}
+
+impl RunEnd {
+    fn detail(&self, limit: Duration) -> String {
+        if self.timed_out {
+            return format!("took more than {} s", limit.as_secs());
+        }
+        let last = self
+            .tail
+            .iter()
+            .rev()
+            .find(|l| !l.trim().is_empty())
+            .map(|l| l.trim().chars().take(300).collect::<String>())
+            .unwrap_or_default();
+        match self.code {
+            Some(c) if last.is_empty() => format!("exit code {c}"),
+            Some(c) => format!("exit code {c}: {last}"),
+            None => last,
+        }
+    }
+}
+
+/// Runs `cmd` with no stdin, hands each line of its stdout and stderr to `on_line` as it comes, and
+/// kills it at `limit`.
+pub fn run_streaming(
+    mut cmd: Command,
+    limit: Duration,
+    on_line: &dyn Fn(String),
+) -> Result<RunEnd, String> {
+    // its own process group: at the limit the package manager's children go with it (they hold the
+    // pipes open, and would keep a timed-out install running)
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+    let mut child = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    let (tx, rx) = mpsc::channel::<String>();
+    let pump = |r: Box<dyn Read + Send>, tx: mpsc::Sender<String>| {
+        std::thread::spawn(move || {
+            for line in BufReader::new(r).lines() {
+                let Ok(l) = line else { break };
+                // a progress bar redraws with `\r`: its last state is the line
+                let l = l.rsplit('\r').next().unwrap_or("").to_string();
+                if tx.send(l).is_err() {
+                    break;
+                }
+            }
+        })
+    };
+    let a = pump(Box::new(child.stdout.take().expect("piped")), tx.clone());
+    let b = pump(Box::new(child.stderr.take().expect("piped")), tx);
+    let start = Instant::now();
+    let mut tail: Vec<String> = Vec::new();
+    let mut timed_out = false;
+    loop {
+        match rx.recv_timeout(Duration::from_millis(200)) {
+            Ok(l) => {
+                tail.push(l.clone());
+                if tail.len() > TAIL {
+                    tail.remove(0);
+                }
+                on_line(l);
+            }
+            // both pipes closed: the program is done with its output
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+        }
+        if start.elapsed() > limit {
+            timed_out = true;
+            #[cfg(unix)]
+            // SAFETY: a signal to the process group this function created (`process_group(0)`)
+            unsafe {
+                libc::killpg(child.id() as libc::pid_t, libc::SIGKILL);
+            }
+            let _ = child.kill();
+            break;
+        }
+    }
+    let status = child.wait().map_err(|e| e.to_string())?;
+    let _ = (a.join(), b.join());
+    Ok(RunEnd {
+        ok: !timed_out && status.success(),
+        timed_out,
+        code: status.code(),
+        tail,
+    })
+}
+
 fn make_lock(dir: &Path, lock: Option<&str>) -> LockOutcome {
     let Some(file) = lock else {
         return LockOutcome::None;
@@ -211,74 +474,24 @@ fn make_lock(dir: &Path, lock: Option<&str>) -> LockOutcome {
     let Some((bin, args)) = sc::lock_command(file) else {
         return LockOutcome::None;
     };
-    let command = format!("{bin} {}", args.join(" "));
+    let command = sc::command_line(bin, args);
     let file = file.to_string();
     if !on_path(bin) {
         return LockOutcome::Missing { file, command };
     }
-    let log = std::env::temp_dir().join(format!(
-        "dxtutor-lock-{}-{}.log",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    let spawned = std::fs::File::create(&log).and_then(|err| {
-        crate::shellenv::command(bin)
-            .args(args)
-            .current_dir(dir)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(err)
-            .spawn()
-    });
-    let mut child = match spawned {
-        Ok(c) => c,
-        Err(e) => {
-            let _ = std::fs::remove_file(&log);
-            return LockOutcome::Failed {
-                file,
-                command,
-                detail: e.to_string(),
-            };
-        }
-    };
-    let start = Instant::now();
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(s)) => break Some(s),
-            Ok(None) if start.elapsed() < LOCK_TIMEOUT => {
-                std::thread::sleep(Duration::from_millis(200))
-            }
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                break None;
-            }
-        }
-    };
-    let stderr = std::fs::read_to_string(&log).unwrap_or_default();
-    let _ = std::fs::remove_file(&log);
-    match status {
-        Some(s) if s.success() && dir.join(&file).exists() => LockOutcome::Generated { file },
-        Some(_) => LockOutcome::Failed {
+    let mut cmd = crate::shellenv::command(bin);
+    cmd.args(args).current_dir(dir);
+    match run_streaming(cmd, LOCK_TIMEOUT, &|_| {}) {
+        Ok(end) if end.ok && dir.join(&file).exists() => LockOutcome::Generated { file },
+        Ok(end) => LockOutcome::Failed {
             file,
             command,
-            detail: stderr
-                .lines()
-                .rev()
-                .find(|l| !l.trim().is_empty())
-                .unwrap_or("")
-                .trim()
-                .chars()
-                .take(300)
-                .collect(),
+            detail: end.detail(LOCK_TIMEOUT),
         },
-        None => LockOutcome::Failed {
+        Err(detail) => LockOutcome::Failed {
             file,
             command,
-            detail: format!("took more than {} s", LOCK_TIMEOUT.as_secs()),
+            detail,
         },
     }
 }
@@ -286,6 +499,7 @@ fn make_lock(dir: &Path, lock: Option<&str>) -> LockOutcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
 
     #[test]
     fn the_plan_says_where_and_what_and_refuses_what_cannot_be() {
@@ -293,13 +507,19 @@ mod tests {
         let p = parent.path().display().to_string();
         let (dir, r) = plan_of(&p, "shop", "rust", None).unwrap();
         assert_eq!(dir, parent.path().join("shop"));
-        let d = describe(&dir, &r);
+        let d = describe(&dir, &r, true);
         assert!(d.contains("from the Delonix template rust 1.90"), "{d}");
+        assert!(
+            d.contains("installs the dependencies with `cargo fetch` (over the network)"),
+            "{d}"
+        );
+        assert!(d.ends_with("commit «chore: scaffold»"), "{d}");
+        // without the install, only the lock file, as before
+        let d = describe(&dir, &r, false);
         assert!(
             d.contains("`cargo generate-lockfile` for Cargo.lock"),
             "{d}"
         );
-        assert!(d.ends_with("commit «chore: scaffold»"), "{d}");
         assert!(plan_of(&p, "Shop", "rust", None).is_err());
         assert!(plan_of(&p, "shop", "rust", Some("2.0")).is_err());
         assert!(plan_of("relative", "shop", "rust", None).is_err());
@@ -323,5 +543,88 @@ mod tests {
                 }
             );
         }
+    }
+
+    #[test]
+    fn a_streamed_command_hands_each_line_and_says_how_it_ended() {
+        let seen = Mutex::new(Vec::new());
+        let mut c = Command::new("sh");
+        c.args([
+            "-c",
+            "echo one; echo two >&2; printf '10%%\\r50%%\\r100%%\\n'; exit 3",
+        ]);
+        let end = run_streaming(c, Duration::from_secs(10), &|l| {
+            seen.lock().unwrap().push(l)
+        })
+        .unwrap();
+        let mut got = seen.into_inner().unwrap();
+        got.sort();
+        assert_eq!(got, vec!["100%", "one", "two"]);
+        assert!(!end.ok && !end.timed_out);
+        assert_eq!(end.code, Some(3));
+        assert!(end
+            .detail(Duration::from_secs(10))
+            .starts_with("exit code 3: "));
+
+        let mut slow = Command::new("sh");
+        slow.args(["-c", "echo start; sleep 5"]);
+        let t = Instant::now();
+        let end = run_streaming(slow, Duration::from_millis(300), &|_| {}).unwrap();
+        assert!(end.timed_out && !end.ok && t.elapsed() < Duration::from_secs(3));
+        assert_eq!(end.detail(Duration::from_secs(1)), "took more than 1 s");
+    }
+
+    #[test]
+    fn each_phase_is_reported_in_order() {
+        // nginx: files and no dependencies; the folder is not inside a repository, so git commits
+        let parent = tempfile::tempdir().unwrap();
+        let dir = parent.path().join("edge");
+        let events = Mutex::new(Vec::new());
+        let p = create(&dir, "edge", "nginx", None, true, &|e| {
+            if let Event::Phase(phase, state, _) = e {
+                events.lock().unwrap().push(format!("{phase}:{state}"));
+            }
+        })
+        .unwrap();
+        assert_eq!(p.deps, DepsOutcome::None);
+        let ev = events.into_inner().unwrap();
+        assert_eq!(
+            &ev[..4],
+            [
+                "files:running",
+                "files:ok",
+                "secrets:skipped",
+                "install:skipped"
+            ]
+        );
+        assert_eq!(ev[4], "git:running");
+        assert!(ev[5].starts_with("git:"), "{ev:?}");
+        assert!(
+            std::fs::read_dir(&dir).unwrap().count() > 3,
+            "the files are written"
+        );
+
+        // a project with dependencies, installing turned off: the phase says the command for later
+        let dir = parent.path().join("svc");
+        let events = Mutex::new(Vec::new());
+        let p = create(&dir, "svc", "go", None, false, &|e| {
+            if let Event::Phase(phase, state, d) = e {
+                events
+                    .lock()
+                    .unwrap()
+                    .push(format!("{phase}:{state}:{}", d.unwrap_or_default()));
+            }
+        })
+        .unwrap();
+        assert_eq!(
+            p.deps,
+            DepsOutcome::Skipped {
+                command: "go mod download".into()
+            }
+        );
+        assert!(events
+            .into_inner()
+            .unwrap()
+            .contains(&"install:skipped:go mod download".to_string()));
     }
 }

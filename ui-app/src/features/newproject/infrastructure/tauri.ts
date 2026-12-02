@@ -3,7 +3,7 @@
 
 import { scaffoldClient } from "../../../platform/tauri/scaffold";
 import { fsClient } from "../../../platform/tauri/fs";
-import { isDesktop, invoke, type Invoker } from "../../../platform/tauri/core";
+import { isDesktop, invoke, listen, type Invoker } from "../../../platform/tauri/core";
 import type { ScaffoldPort } from "../application/ports";
 import { desktopApp } from "./legacy-bridge";
 
@@ -12,8 +12,14 @@ export const tauriScaffold = (inv: Invoker = invoke): ScaffoldPort => {
   return {
     available: () => isDesktop() && desktopApp(),
     templates: () => c.templates(),
-    plan: (parent, name, template, version) => c.plan(parent, name, template, version),
-    create: (parent, name, template, version) => c.create(parent, name, template, version),
+    plan: (parent, name, template, version, install) => c.plan(parent, name, template, version, install),
+    create: (parent, name, template, version, install) => c.create(parent, name, template, version, install),
+    onEvent(f) {
+      if (!isDesktop()) return () => undefined;
+      const offs = [listen("scaffold://progress", (p) => f("progress", p)), listen("scaffold://output", (p) => f("output", p))];
+      offs.forEach((o) => o.catch(() => undefined));
+      return () => offs.forEach((o) => void o.then((u) => u()).catch(() => undefined));
+    },
   };
 };
 

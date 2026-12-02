@@ -1925,7 +1925,13 @@ Dockerfile, compose, CI, ADRs, runbooks, dotfiles).
   `git init` em `main` e commit `chore: scaffold`. O `build.rs` embute os ficheiros (com o bit de execução). Um template
   novo vindo do Delonix precisa de uma linha no `CATALOG` (o teste `every_template_has_a_catalog_row…` reprova-o).
 - **Comandos** (`commands/scaffold.rs`): `project_templates`, `project_new_plan` (o que vai acontecer; não escreve) e
-  `project_new` (cria, auditado no projecto novo antes e com o resultado). O certificado local (`tls/`) dos templates
+  `project_new` (cria, auditado no projecto novo antes e com o resultado).
+- **Fases e dependências (2026-12-02):** `project_new` instala as dependências com o comando do backend
+  (`tutor_scaffold::install_command`: `cargo fetch`, `go mod download`, `uv sync`, `pnpm install`, `composer install …`;
+  escreve o lockfile, que entra no primeiro commit), mostrado no diálogo de aprovação; com `install: false` só gera o
+  lockfile, como antes. Cada fase (`files`, `secrets`, `install`, `git`; a UI junta `open`) vai por `scaffold://progress`
+  e a saída da instalação por `scaffold://output`; corre no seu grupo de processos (o `killpg` aos 15 min leva os filhos,
+  que seguravam os pipes). Passo `newproject` do auto-teste (o último: abre o projecto novo como workspace). O certificado local (`tls/`) dos templates
   com HTTPS não é gerado: o resumo diz como.
 - **UI** (`features/newproject`, governada por A7/A8): um modal como o do Learning Track (Linguagens, Frameworks,
   Servidores web, Aplicações), o formulário (nome, pasta, versão), o diálogo de aprovação partilhado e a pasta aberta

@@ -182,6 +182,8 @@ pub struct TemplateInfo {
     /// The path that answers when the service is up.
     pub health: String,
     pub files: usize,
+    /// The command that installs the dependencies (`pnpm install`), when the template has any.
+    pub install: Option<String>,
 }
 
 /// A `template.meta`, read (`key=value` lines, `#` comments).
@@ -284,6 +286,11 @@ pub fn catalog() -> Vec<TemplateInfo> {
                     .iter()
                     .filter(|(r, _, _)| *r != "template.meta")
                     .count(),
+                install: install_command_for(
+                    |p| files.iter().any(|(r, _, _)| *r == p),
+                    meta.get("lock"),
+                )
+                .map(|(bin, args)| command_line(bin, args)),
             }
         })
         .collect();
@@ -693,6 +700,45 @@ pub fn git_init(dir: &Path, git: &dyn Fn() -> Command) -> GitOutcome {
     GitOutcome::Failed { detail }
 }
 
+/// The command that installs a project's dependencies, from its manifest: `(program, args)`, or
+/// `None` when there is nothing to install (a web server, an application image). It also writes the
+/// lock file (`Cargo.lock`, `uv.lock`, `pnpm-lock.yaml`, `composer.lock`), which goes into the first
+/// commit; Go's `go.sum` ships with the template. Never `--force`, never a global install.
+pub fn install_command_for(
+    has: impl Fn(&str) -> bool,
+    lock: Option<&str>,
+) -> Option<(&'static str, &'static [&'static str])> {
+    if has("Cargo.toml") {
+        Some(("cargo", &["fetch"]))
+    } else if has("go.mod") {
+        Some(("go", &["mod", "download"]))
+    } else if has("pyproject.toml") && lock == Some("uv.lock") {
+        Some(("uv", &["sync"]))
+    } else if has("package.json") && lock == Some("pnpm-lock.yaml") {
+        Some(("pnpm", &["install"]))
+    } else if has("composer.json") {
+        Some((
+            "composer",
+            &["install", "--no-interaction", "--no-progress"],
+        ))
+    } else {
+        None
+    }
+}
+
+/// The install command of a rendered project.
+pub fn install_command(r: &Rendered) -> Option<(&'static str, &'static [&'static str])> {
+    install_command_for(|p| r.files.iter().any(|f| f.rel == p), r.lock.as_deref())
+}
+
+/// `program args…` as one line (what the approval dialog shows).
+pub fn command_line(bin: &str, args: &[&str]) -> String {
+    std::iter::once(bin)
+        .chain(args.iter().copied())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// The command that produces a template's lock file against the version just written (Delonix's
 /// `generate_lockfile`): `(program, args)`, or `None` for a lock the generator does not know.
 pub fn lock_command(lock: &str) -> Option<(&'static str, &'static [&'static str])> {
@@ -727,6 +773,30 @@ mod tests {
             k = k.wrapping_add(1);
             Ok(vec![k; n])
         }
+    }
+
+    #[test]
+    fn each_template_says_what_installs_its_dependencies() {
+        let by: std::collections::HashMap<String, Option<String>> =
+            catalog().into_iter().map(|t| (t.id, t.install)).collect();
+        let is = |id: &str| by.get(id).cloned().flatten();
+        assert_eq!(is("rust").as_deref(), Some("cargo fetch"));
+        assert_eq!(is("go").as_deref(), Some("go mod download"));
+        assert_eq!(is("fastapi").as_deref(), Some("uv sync"));
+        assert_eq!(is("django").as_deref(), Some("uv sync"));
+        assert_eq!(is("nestjs").as_deref(), Some("pnpm install"));
+        assert_eq!(is("nextjs").as_deref(), Some("pnpm install"));
+        assert_eq!(is("node").as_deref(), Some("pnpm install"));
+        assert_eq!(
+            is("laravel").as_deref(),
+            Some("composer install --no-interaction --no-progress")
+        );
+        for none in ["nginx", "httpd", "haproxy", "odoo", "wordpress"] {
+            assert_eq!(is(none), None, "{none}");
+        }
+        // the rendered project says the same
+        let r = render(&Request::new("rust", "demo", None), &mut zeros).unwrap();
+        assert_eq!(install_command(&r), Some(("cargo", &["fetch"][..])));
     }
 
     #[test]

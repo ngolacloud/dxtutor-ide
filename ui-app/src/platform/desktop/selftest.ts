@@ -1730,6 +1730,35 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const ran = b.dataset.ran === "1"; b.remove();
     return { inlineHandlers, violations, inlineBlocked: !ran };
   });
+  /* New Project (2026-12-02): cada fase chega à UI enquanto o backend cria (`scaffold://progress`), na app real — um
+     nginx (sem dependências) numa pasta temporária. É o último passo: no fim o projecto novo abre-se como workspace. */
+  await step("newproject", async () => {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    const { newProject: np } = await import("../../features/newproject/index");
+    const parent = (await sh("mktemp", ["-d"])).stdout.trim();
+    np.open();
+    if (!(await wait(() => !!np.state().templates, 10000))) throw new Error("newproject: no templates");
+    np.pick("nginx");
+    np.setParent(parent);
+    np.setName("selftest-edge");
+    // as fases vistas ENQUANTO cria (prova de que os eventos chegam antes do fim)
+    const seen = new Set<string>();
+    const off = np.onChange(() => { if (np.state().step === "busy") np.state().phases.forEach(p => seen.add(`${p.id}:${p.state}`)); });
+    const made = np.create();
+    const dialog = await wait(() => !!document.querySelector("#approval .appr-cmd"), 10000);
+    const cmd = document.querySelector("#approval .appr-cmd")?.textContent ?? "";
+    (document.querySelector("#approval #appr-ok") as HTMLElement | null)?.click();
+    const ok = await made;
+    off();
+    const s = np.state();
+    const phases = s.phases.map(p => `${p.id}:${p.state}`);
+    const onDisk = (await sh("sh", ["-c", `git -C '${parent}/selftest-edge' log --oneline | head -1`])).stdout.trim();
+    np.close();
+    const out = { dialog, cmd: cmd.slice(0, 160), ok, phases, seenWhileBusy: [...seen].sort(), error: s.error, onDisk };
+    if (!dialog || !ok || !seen.has("files:ok") || phases[0] !== "files:ok" || phases[2] !== "install:skipped" || phases[4] !== "open:ok" || !/chore: scaffold/.test(onDisk))
+      throw new Error("newproject: " + JSON.stringify(out));
+    return out;
+  });
   rep.errors = R.errors;
   await app.selftestReport(rep);
 
