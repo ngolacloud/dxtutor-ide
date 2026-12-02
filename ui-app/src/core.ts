@@ -216,10 +216,16 @@ export const nfmt = (n: number): string => (n >= 1e6 ? (n / 1e6).toFixed(1) + "M
 /** Tempo relativo em português («agora», «há 5 min», «há 2 h», «há 3 d»). Era do app.ts (ADR-0004, U4j3). */
 export const rel=(t: number): string=>{const m=Math.round((Date.now()-t)/60000);return m<1?'agora':m<60?`há ${m} min`:m<1440?`há ${Math.round(m/60)} h`:`há ${Math.round(m/1440)} d`;};
 
+/** Realce de um bloco de código: o código (sem a linha da cerca) e a língua da cerca (`rust`, `go`; vazia sem ela) → HTML. */
+export type CodeHl = (code: string, lang: string) => string;
+
 /** Markdown completo (títulos, listas, código em bloco, negrito/itálico/código em linha) para HTML,
- *  com o texto escapado. Era o `mdFull` do app.ts (ADR-0004, U4j3). */
-export function mdFull(s: unknown): string {const out: string[]=[],inl=(x: string)=>esc(x).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/(^|[\s(])\*([^*\s][^*]*)\*/g,'$1<i>$2</i>');
-  String(s||'').split(/```/).forEach((p: string,i: number)=>{if(i%2){out.push(`<pre>${esc(p.replace(/^[a-z]*\n/,'').replace(/\n$/,''))}</pre>`);return;}
+ *  com o texto escapado. Era o `mdFull` do app.ts (ADR-0004, U4j3). Com `hl`, cada bloco de código passa por ele
+ *  (`<pre class="md-code">`); sem ele, o HTML é o de sempre. */
+export function mdFull(s: unknown, hl?: CodeHl): string {const out: string[]=[],inl=(x: string)=>esc(x).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/(^|[\s(])\*([^*\s][^*]*)\*/g,'$1<i>$2</i>');
+  String(s||'').split(/```/).forEach((p: string,i: number)=>{if(i%2){
+    if(hl){const m=/^([\w+#.-]*)[^\n]*\n/.exec(p),lang=m?m[1].toLowerCase():'';out.push(`<pre class="md-code">${hl((m?p.slice(m[0].length):p).replace(/\n$/,''),lang)}</pre>`);return;}
+    out.push(`<pre>${esc(p.replace(/^[a-z]*\n/,'').replace(/\n$/,''))}</pre>`);return;}
     p.split(/\n{2,}/).forEach((b: string)=>{b=b.trim();if(!b)return;
       if(/^#{1,4}\s/.test(b)){const[h,...r]=b.split('\n');out.push(`<h3>${inl(h.replace(/^#+\s*/,''))}</h3>`);if(r.length)out.push(`<p>${inl(r.join(' '))}</p>`);}
       else if(/^\s*[-*]\s/.test(b))out.push('<ul>'+b.split(/\n(?=\s*[-*]\s)/).map((l: string)=>`<li>${inl(l.replace(/^\s*[-*]\s+/,'').replace(/\n\s*/g,' '))}</li>`).join('')+'</ul>');

@@ -265,6 +265,18 @@ describe("the lesson in the Learning Track", () => {
   const at = (sel: string) => document.querySelector<HTMLElement>(sel)!;
   const click = (el: Element) => el.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
 
+  it("the statement shows code with the editor's highlight; a fence without a language stays plain", () => {
+    const step = LM.course().units.flatMap((u: { steps: Step[] }) => u.steps).find((x: Step) => x.id === "ch6-two-copies") as Step & { instructions: string };
+    LM.LTS.done["rust:c6-ownership"] = 1;
+    step.instructions += "\n\n```rust\nlet shop = receipt.clone(); // a copy\n```\n\nIt prints:\n\n```\nok\n```";
+    LM.ltOpen("ch6-two-copies");
+    const pres = [...document.querySelectorAll<HTMLElement>(".lt-card pre.md-code")];
+    expect(pres.map((p) => p.textContent)).toEqual(["let shop = receipt.clone(); // a copy", "ok"]);
+    expect([...pres[0].querySelectorAll(".kw")].map((e) => e.textContent)).toEqual(["let"]);
+    expect([...pres[0].querySelectorAll(".cm")].map((e) => e.textContent)).toEqual(["// a copy"]);
+    expect(pres[1].querySelector("span")).toBeNull();
+  });
+
   it("opens in a full-width reader, with its index, and «Continue» finishes it", () => {
     LM.ltOpen("c6-ownership");
     expect(at(".lt-read-only")).toBeTruthy();

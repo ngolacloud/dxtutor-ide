@@ -55,6 +55,9 @@
   .lt-card h2{font-size:15.5px;font-weight:600;margin-bottom:8px}.lt-card h3{font-size:13.5px;font-weight:600;margin:10px 0 6px}.lt-card h3:first-child{margin-top:0}
   .lt-card p{margin:0 0 8px}.lt-card ul{margin:4px 0 8px 18px}.lt-card li{margin:3px 0}
   .lt-card pre{font-family:var(--font-mono);font-size:12px;background:var(--bg-base);border:1px solid var(--border);border-radius:7px;padding:9px 11px;overflow:auto;margin:6px 0 10px;line-height:1.5;white-space:pre}
+  /* blocos de código dos textos do curso (`mdFull` com `fenceHl`) e das lições interactivas: o realce do editor */
+  .lb pre.md-code{font-family:var(--font-mono);font-size:12.5px;line-height:20px;background:var(--bg-base);border:1px solid var(--border);border-radius:8px;padding:9px 12px;overflow:auto;margin:6px 0 12px;white-space:pre}
+  pre.md-code{color:var(--fg)}
   .lt-card code,.lt-help code{font-family:var(--font-mono);font-size:12px;background:var(--bg-base);border:1px solid var(--border);border-radius:5px;padding:1px 5px}
   .lt-note{color:var(--fg-muted);font-size:11.5px;line-height:1.5;margin-top:8px!important}
   .lt-read{padding:0}.lt-read-h{display:flex;align-items:center;justify-content:space-between;width:100%;padding:11px 16px;text-align:left;font-weight:600;font-size:13px}.lt-read-h small{color:var(--accent-hover);font-weight:500;font-size:12px}
