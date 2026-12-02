@@ -40,6 +40,8 @@ export interface TermApi {
   stopTask(label: string, graceMs?: number): Promise<boolean>;
   /** Mostra o terminal da tarefa com este rótulo (`false` se já não existe). */
   focusTask(label: string): boolean;
+  /** Abre um terminal novo nesta pasta e mostra-o (o «Open in Terminal» do explorador). */
+  open(cwd: string): void;
   /** Inspecção para o selftest do bridge (estado real, sem DOM). */
   inspect(): TermInspect;
 }

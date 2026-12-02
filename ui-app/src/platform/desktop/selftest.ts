@@ -1716,6 +1716,28 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     await step("run", () => runProbe());
     await step("infraProject", () => infraProjectProbe());
   }
+  /* o botão direito numa pasta do explorador (features/explorer-menu): na raiz, um projecto do workspace, as entradas do
+     fluxo do projecto; «Abrir no terminal» abre uma shell nessa pasta */
+  if (R.root && R.term) await step("explorerMenu", async () => {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    const key = ROOT.replace(/\/$/, "");
+    await wait(() => !!document.querySelector(`#exp-sections .row[data-dpath="${CSS.escape(key)}"]`), 5000);
+    const row = document.querySelector<HTMLElement>(`#exp-sections .row[data-dpath="${CSS.escape(key)}"]`);
+    if (!row) throw new Error("no tree row for the workspace's folder");
+    const r = row.getBoundingClientRect();
+    row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left + 10, clientY: r.top + 5 }));
+    const menu = document.getElementById("exp-menu");
+    const entries = menu ? [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((e) => e.dataset.on) : [];
+    const title = menu?.querySelector(".ov-title")?.textContent ?? null;
+    const before = R.term!.inspect().terminals.map((t) => t.id);
+    menu?.querySelector<HTMLElement>('[data-on="terminal"]')?.click();
+    const fresh = () => R.term!.inspect().terminals.find((t) => !before.includes(t.id));
+    const inFolder = await wait(() => fresh()?.cwd === R.root, 10000);
+    const t = fresh();
+    if (t) R.term!.inspect().kill(t.id);
+    if (!entries.includes("backlog") || !entries.includes("board") || !inFolder || document.getElementById("exp-menu")) throw new Error(`menu ${JSON.stringify(entries)}, terminal cwd ${t?.cwd}`);
+    return { title, entries, terminalCwd: t?.cwd };
+  });
   /* P3 (NOTAS-desempenho): o IDE não trava a máquina — limites medidos no fim do auto-teste (binário debug, Xvfb) */
   await step("perf", () => perfProbe());
   /* sem handlers inline em lado nenhum do DOM vivo (depois de o auto-teste ter aberto as vistas) e sem violações do CSP */

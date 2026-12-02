@@ -24,6 +24,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [RUN: correr o projecto como ele diz que corre](#run-correr-o-projecto-como-ele-diz-que-corre) — 5 acções
 - [A barra de título: minimizar, maximizar, fechar, arrastar e redimensionar](#a-barra-de-titulo-minimizar-maximizar-fechar-arrastar-e-redimensionar) — 2 acções
 - [Personalizar o layout: o que a moldura mostra e onde fica cada parte](#personalizar-o-layout-o-que-a-moldura-mostra-e-onde-fica-cada-parte) — 3 acções
+- [Botão direito numa pasta do explorador: o fluxo do projecto à mão](#botao-direito-numa-pasta-do-explorador-o-fluxo-do-projecto-a-mao) — 2 acções
 
 ---
 
@@ -2819,6 +2820,70 @@ Abre o painel de pesquisa do workspace, o mesmo do Ctrl+Shift+F.
 1. Abre o pane Search da barra lateral (`goPane('search')`), sem nada de novo por baixo.
 
 <sub>Cobre: `layout:search`</sub>
+
+---
+
+## Botão direito numa pasta do explorador: o fluxo do projecto à mão
+
+Uma pasta que é um projecto do workspace traz no botão direito o fluxo de desenvolvimento dele — o backlog feito pelo Co-Dev a partir do código, o quadro do Project, uma conversa do Co-Dev nesse projecto, os testes e o linter, o RUN e um terminal na pasta. Qualquer pasta tem Novo ficheiro, Nova pasta, Abrir no terminal e Copiar o caminho.
+
+<sub>Código: `ui-app/src/features/explorer-menu/`, `ui-app/src/app/workspace-projects.ts` · revisto em 2026-12-02</sub>
+
+| Acção | Onde |
+|---|---|
+| [Criar o backlog de um projecto com o Co-Dev](#criar-o-backlog-de-um-projecto-com-o-co-dev) | explorador › botão direito na pasta de um projecto › Criar o backlog com o Co-Dev… |
+| [O resto do fluxo de um projecto pelo botão direito](#o-resto-do-fluxo-de-um-projecto-pelo-botao-direito) | explorador › botão direito na pasta de um projecto |
+
+### Criar o backlog de um projecto com o Co-Dev
+
+**Onde:** explorador › botão direito na pasta de um projecto › Criar o backlog com o Co-Dev…
+
+Delega ao Co-Dev a leitura do projecto inteiro (código, testes, README, documentação e configuração): ele identifica as funcionalidades que já existem e o que falta ou está partido (funcionalidades e correcções) e propõe o backlog completo, que aparece no chat para criares o Project.
+
+**Como usar**
+
+1. No explorador, clica com o botão direito na pasta do projecto (a raiz do workspace ou um projecto lá dentro, como `apps/web`).
+2. Escolhe «Criar o backlog com o Co-Dev…». O projecto passa a ser o projecto actual e a conversa abre-se com o pedido.
+3. Quando o Co-Dev acabar, o cartão do rascunho no chat oferece «Create the Project» (e «Create and approve Ready»).
+
+**Fluxo (por dentro)**
+
+1. O menu selecciona o projecto (`workspaceProjects.select`) e manda `/backlog …` ao chat (`handlePrompt`), como se fosse escrito: abre uma sessão de backlog (conjunto 11) no projecto actual (H2).
+2. O pedido é `domain/menu.ts::backlogRequest`; as regras do rascunho (critérios, âmbito com ficheiros reais, dependências) são as do `/backlog` (`tutor_board::project::backlog::validate`).
+
+**Limites**
+
+- Só na app desktop, com uma pasta aberta e um provedor com agente.
+- Só as pastas que são projectos do workspace (as de `workspace_projects`) têm as entradas do projecto.
+
+<sub>Cobre: `explorer-menu:run`</sub>
+
+### O resto do fluxo de um projecto pelo botão direito
+
+**Onde:** explorador › botão direito na pasta de um projecto
+
+Abre o quadro do Project desse projecto, começa uma conversa nova do Co-Dev nele, corre os testes ou o linter declarados (num terminal de tarefa, na pasta do projecto), corre o RUN (na raiz do workspace) ou abre um terminal na pasta. Com vários projectos, «Trabalhar neste projecto» torna-o o projecto actual.
+
+**Como usar**
+
+1. Botão direito na pasta do projecto; escolhe a entrada (as setas e o Enter também servem; Esc fecha).
+2. Os testes e o linter mostram o comando à direita: são os do projecto (`package.json`, `Cargo.toml`… ou o `.dxtutor/workspace.json`).
+
+**Fluxo (por dentro)**
+
+1. Cada entrada do projecto selecciona-o primeiro: o quadro do Project, a conversa nova e a sessão de backlog trabalham no projecto actual.
+2. Os testes e o linter correm pelo `DXR.term.runTask` com o `cwd` do projecto; «Abrir no terminal» pelo `DXR.term.open(cwd)` do painel.
+
+**Dicas**
+
+- Numa pasta que não é um projecto ficam Novo ficheiro, Nova pasta (já com a pasta no caminho), Abrir no terminal e Copiar o caminho (absoluto ou relativo).
+
+**Limites**
+
+- Com o PairCode a anfitrião, o botão direito continua a marcar ficheiros e pastas como privados.
+- Num ficheiro, o botão direito não tem menu próprio.
+
+<sub>Cobre: `explorer-menu:run`</sub>
 
 ---
 
