@@ -13,6 +13,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Project](#project) — 11 acções
 - [Testes](#testes) — 1 acção
 - [Servidor de linguagem (LSP)](#servidor-de-linguagem-lsp) — 13 acções
+- [Escrever código: pares, aspas e indentação automáticos](#escrever-codigo-pares-aspas-e-indentacao-automaticos) — 1 acção
 - [Protecção de dados — nenhum segredo sai da máquina](#proteccao-de-dados-nenhum-segredo-sai-da-maquina) — 4 acções
 - [Ops — infraestrutura, Kubernetes, runbooks e evidências](#ops-infraestrutura-kubernetes-runbooks-e-evidencias) — 12 acções
 - [Platform — a minha fila, revisão de PR de infra e incidentes](#platform-a-minha-fila-revisao-de-pr-de-infra-e-incidentes) — 3 acções
@@ -1419,7 +1420,7 @@ Um ficheiro Python, Go, Java, Shell, Makefile ou Dockerfile tem realce de sintax
 
 **Onde:** editor: ao escrever 2 letras de um nome · Ctrl+Espaço
 
-Quando nenhum servidor de linguagem sugere nada (não está instalado, não há pasta aberta, ou respondeu sem sugestões), a lista do completion mostra as palavras que já estão escritas: as do ficheiro (as mais perto do cursor primeiro) e as dos outros separadores abertos da mesma linguagem. A lista diz por cima que são palavras dos ficheiros abertos, e cada palavra diz de onde vem. Nunca se juntam às sugestões do servidor.
+Quando nenhum servidor de linguagem sugere nada (não está instalado, não há pasta aberta, ou respondeu sem sugestões), a lista do completion mostra as palavras que já estão escritas: as do ficheiro (as mais perto do cursor primeiro) e as dos outros separadores abertos da mesma linguagem; depois, as palavras-chave e os nomes de sempre da linguagem (`func`, `println!`, `fmt.Println`), para um ficheiro novo — um exercício do Learning Track — também ter sugestões. A lista diz por cima que são palavras dos ficheiros abertos, e cada palavra diz de onde vem. Nunca se juntam às sugestões do servidor.
 
 **Como usar**
 
@@ -1430,6 +1431,7 @@ Quando nenhum servidor de linguagem sugere nada (não está instalado, não há 
 
 1. Os ganchos do completion (`lsp/ui/completion-hooks.ts`) perguntam primeiro ao servidor; sem sugestões, perguntam à `lsp/application/word-completion.ts`, que junta as palavras (`lsp/domain/words.ts`: letras, dígitos, `_` e `$`, com pelo menos 3 caracteres; a que estás a escrever não conta).
 2. Os outros separadores lêem-se pelos stores (`app/store`), no máximo 8, só os da mesma linguagem do registo.
+3. As palavras-chave vêm de `lsp/domain/keywords.ts`, pelo `id` do registo de linguagens, e aparecem marcadas como palavra-chave.
 
 **Dicas**
 
@@ -1489,6 +1491,48 @@ Sem um servidor que formate o ficheiro, o Shift+Alt+F tira os espaços no fim da
 - Um ficheiro sem estilo dominante (tantas linhas com tabs como com espaços) não é re-indentado.
 
 <sub>Cobre: `lsp:format-fallback`</sub>
+
+---
+
+## Escrever código: pares, aspas e indentação automáticos
+
+O editor fecha os parênteses, os colchetes, as chavetas e as aspas, mantém a indentação quando carregas em Enter (e sobe um nível depois de um `{` ou do `:` do Python), põe o `}` no nível do `{` dele e indenta com a unidade do ficheiro. Vale no editor de ficheiros e no do Learning Track.
+
+<sub>Código: `ui-app/src/features/editing/` · revisto em 2026-12-02</sub>
+
+| Acção | Onde |
+|---|---|
+| [Pares, aspas e indentação ao escrever](#pares-aspas-e-indentacao-ao-escrever) | editor: ao escrever `(` `[` `{` `"` `'` `` ` `` · editor: Enter, Tab, Shift+Tab, Backspace · Learning Track: o editor do exercício |
+
+### Pares, aspas e indentação ao escrever
+
+**Onde:** editor: ao escrever `(` `[` `{` `"` `'` `` ` `` · editor: Enter, Tab, Shift+Tab, Backspace · Learning Track: o editor do exercício
+
+Escrever `(` dá `()` com o cursor no meio; com texto seleccionado, envolve-o. Escrever o fecho que já lá está passa por cima dele. O Enter entre `{` e `}` abre o bloco com o fecho na linha de baixo. O Backspace num par vazio apaga os dois, e nos espaços à cabeça da linha apaga um nível. O Tab com várias linhas seleccionadas indenta-as todas; o Shift+Tab tira um nível.
+
+**Como usar**
+
+1. Escreve normalmente: `func main() {` e Enter dá a linha de dentro já indentada e o `}` por baixo.
+2. Para envolver uma palavra em aspas ou parênteses, selecciona-a e escreve a aspa ou o parêntese.
+3. Selecciona várias linhas e carrega em Tab (ou Shift+Tab) para mudar a indentação de todas.
+
+**Fluxo (por dentro)**
+
+1. As regras são puras (`editing/domain/auto-edit.ts`): recebem o texto e a selecção e devolvem a edição; a linguagem vem do registo de linguagens pelo nome do ficheiro. `editing/ui/keys.ts` aplica-a pelo `insertText` do browser, por isso o Ctrl+Z desfaz cada passo e o ficheiro grava-se como quando escreves.
+2. A unidade de indentação é a que o ficheiro já usa (tabs ou N espaços, a mesma detecção do «Format Document» sem servidor); num ficheiro sem indentação, tabs no Go e no Makefile, a do curso no Learning Track e 4 espaços no resto.
+3. Uma aspa não se fecha depois de uma letra (`don't`), depois de `\` nem quando está a fechar uma string já aberta na linha; o `'` nunca se fecha no Rust (os lifetimes). Um parêntese só se fecha antes de espaço, do fim da linha, de outro fecho ou de `,` `;` `:`.
+4. Com a lista de sugestões aberta, o Enter e o Tab são dela (aceitam a sugestão).
+
+**Dicas**
+
+- O `{` e o `[` de um teclado português (AltGr) também contam: o AltGr chega ao editor como Ctrl+Alt.
+
+**Limites**
+
+- Num ficheiro sem linguagem conhecida (um `.txt`) nada se fecha sozinho; o Enter só mantém a indentação.
+- O fecho passa por cima do que já está escrito à frente do cursor, mesmo que não tenha sido o editor a pô-lo.
+
+<sub>Cobre: `editing:keys`</sub>
 
 ---
 
