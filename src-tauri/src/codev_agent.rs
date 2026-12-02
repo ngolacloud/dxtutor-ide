@@ -124,6 +124,7 @@ fn session_sandbox(
     work_root: &Path,
     spec: &StartSpec,
     notes: &mut Vec<String>,
+    web_domains: &mut Vec<String>,
 ) -> (
     Option<Arc<tutor_agent::os_sandbox::OsSandbox>>,
     Option<tutor_agent::net_proxy::Proxy>,
@@ -160,6 +161,10 @@ fn session_sandbox(
                 ..Default::default()
             };
         }
+    }
+    // H5a: the trusted list is also what `web_fetch` reads without asking (an untrusted file was reset above)
+    if cfg.network.as_deref() == Some("allowlist") {
+        *web_domains = cfg.allow_domains.clone();
     }
     if cfg.enabled == Some(false) {
         notes.push(format!("sandbox desligada pelo {CONFIG_FILE} do projecto (confiado): os comandos correm sem ela"));
@@ -217,7 +222,7 @@ fn session_sandbox(
 pub const NO_TOOLS_MARK: &str = "[sem-ferramentas] ";
 
 /// Os provedores que o agente v2 conhece.
-pub const PROVIDERS: [&str; 4] = ["claude", "codex", "gemini", "ollama"];
+pub const PROVIDERS: [&str; 5] = ["claude", "codex", "gemini", "ollama", "gateway"];
 
 /// O que cada provedor suporta no agente v2 (a matriz da F8). As ferramentas, permissões,
 /// checkpoints, hooks, MCP, skills e sessões são do harness — iguais para todos; o resto
@@ -234,6 +239,8 @@ pub struct ProviderFeatures {
 
 pub fn provider_features(provider: &str) -> ProviderFeatures {
     let claude = provider == "claude";
+    // The organisation's gateway gets none of the provider-specific extras (betas, server
+    // compaction, fallbacks, thinking): a gateway may refuse fields it does not know.
     ProviderFeatures {
         tools: true,
         thinking: claude,
@@ -241,6 +248,16 @@ pub fn provider_features(provider: &str) -> ProviderFeatures {
         compaction: claude,
         server_fallbacks: claude,
         effort: claude,
+    }
+}
+
+/// H5b: when a provider without server compaction compacts on the client (prompt tokens of the last request): a
+/// bit over half of Ollama's largest `num_ctx`, and well before the large contexts of the hosted models fill up.
+pub fn client_compaction_at(provider: &str) -> Option<u64> {
+    match provider {
+        "claude" => None,
+        "ollama" => Some(80_000),
+        _ => Some(150_000),
     }
 }
 
@@ -253,9 +270,6 @@ pub fn features_notice(provider: &str, model: &str) -> Option<String> {
     let mut missing = vec![];
     if !f.thinking {
         missing.push("raciocínio visível");
-    }
-    if !f.compaction {
-        missing.push("compactação automática do contexto");
     }
     if !f.server_fallbacks {
         missing.push("fallback do servidor");
@@ -279,6 +293,7 @@ fn provider_label(p: &str) -> &str {
         "codex" => "Codex/OpenAI",
         "gemini" => "Gemini",
         "ollama" => "Ollama (local)",
+        "gateway" => "Gateway da organização",
         _ => "Claude",
     }
 }
@@ -290,6 +305,8 @@ pub fn default_model(provider: &str) -> &'static str {
         "codex" => "gpt-4.1",
         "gemini" => "gemini-2.5-flash",
         "ollama" => "qwen2.5-coder:14b",
+        // the gateway has routes, not models: the person picks one (no default)
+        "gateway" => "",
         _ => anthropic::DEFAULT_MODEL,
     }
 }
@@ -303,12 +320,14 @@ pub fn resolve_model(provider: &str, model: Option<&str>) -> String {
     }
 }
 
-/// Constrói o provedor. `key` é a chave desse provedor (o Ollama não precisa).
+/// Constrói o provedor. `key` é a chave desse provedor (o Ollama não precisa). `gateway` é o
+/// gateway da organização que a política resolveu (só para o provedor `gateway`).
 pub fn make_provider(
     provider: &str,
     key: Option<String>,
     ollama_host: Option<&str>,
     workspace_id: Option<String>,
+    gateway: Option<&tutor_llm::gateway::GatewaySpec>,
 ) -> Result<Arc<dyn Provider>, String> {
     let key = key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty());
     let need = |what: &str, env: &str| {
@@ -331,8 +350,33 @@ pub fn make_provider(
         "ollama" => Arc::new(OpenAiCompat::new(openai::Config::ollama(
             ollama_host.unwrap_or(""),
         ))),
+        "gateway" => {
+            let gw = gateway.ok_or("sem gateway da organização configurado")?;
+            let key = key.ok_or_else(|| need("chave do gateway", "DXTUTOR_GATEWAY_KEY"))?;
+            gateway_provider(gw, key)
+        }
         other => return Err(format!("provedor desconhecido para o agente: {other}")),
     })
+}
+
+/// The organisation's gateway as an agent provider, in the API it speaks. The gateway key
+/// goes where a provider key would (`x-api-key` / `Authorization: Bearer`); no Anthropic
+/// workspace id, no betas.
+pub fn gateway_provider(gw: &tutor_llm::gateway::GatewaySpec, key: String) -> Arc<dyn Provider> {
+    match gw.api {
+        tutor_llm::gateway::GatewayApi::Anthropic => {
+            let mut cfg = Config::new(key);
+            cfg.endpoint = gw.chat_endpoint();
+            Arc::new(Anthropic::new(cfg))
+        }
+        tutor_llm::gateway::GatewayApi::Openai => {
+            let mut cfg = openai::Config::openai(key);
+            cfg.endpoint = gw.chat_endpoint();
+            // gateways (and the models behind them) read `max_tokens`
+            cfg.max_tokens_field = "max_tokens";
+            Arc::new(OpenAiCompat::new(cfg))
+        }
+    }
 }
 
 /// Os servidores MCP desta sessão: os do utilizador e os do projecto, se confiado.
@@ -385,10 +429,14 @@ pub struct ApprovalRequest {
 struct Session {
     /// The session's id (claims and the Agent map name it).
     id: String,
-    /// The project folder: the Project database, the audit log, roles, permissions and the claims
-    /// are keyed by it. The tools work in `agent.ctx.root` — the same folder, or the session's
+    /// The folder that is open (the workspace): roles, permissions, the architect's rules and the
+    /// claims are keyed by it. The tools work in `agent.ctx.root` — the same folder, or the session's
     /// worktree (Multi Co-Dev, phase 3).
     project_root: PathBuf,
+    /// The folder whose Project (board, issues, budgets) and audit log are this session's: the
+    /// workspace's current project (H2, [`board_root`]), or `project_root` without one. File paths
+    /// (scopes, change sets, claims) stay relative to `project_root`.
+    board_root: PathBuf,
     /// The worktree's project folder when the session works in one (= `agent.ctx.root`).
     worktree: Option<PathBuf>,
     /// H2: the project of the workspace (relative), from the session's meta.
@@ -454,6 +502,8 @@ struct Session {
 pub struct LiveSession {
     pub id: String,
     pub root: String,
+    /// The folder of the Project its issue is in (H2: a project of the workspace; else `root`).
+    pub board: String,
     pub model: String,
     pub issue: Option<String>,
     pub busy: bool,
@@ -472,6 +522,7 @@ pub fn live_sessions() -> Vec<LiveSession> {
         .map(|(id, s)| LiveSession {
             id: id.clone(),
             root: s.project_root.display().to_string(),
+            board: s.board_root.display().to_string(),
             model: s.agent.cfg.model.clone(),
             issue: s.issue_key.lock().unwrap().clone(),
             busy: s.busy.load(Ordering::Relaxed),
@@ -517,7 +568,7 @@ fn budget_for(s: &Session, key: &str) -> Option<Budget> {
     let db = s.change_log.as_ref()?;
     let st = tutor_board::project::ProjectStore::open(db).ok()?;
     let p = st
-        .load(&s.project_root.display().to_string(), now_ms())
+        .load(&s.board_root.display().to_string(), now_ms())
         .ok()?;
     let i = p.issues.iter().find(|i| i.key == key)?;
     let mut options = vec![];
@@ -608,7 +659,7 @@ fn record_change_sets(
         return;
     }
     let issue = s.issue_key.lock().unwrap().clone();
-    let root = s.project_root.display().to_string();
+    let root = s.board_root.display().to_string();
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
@@ -857,11 +908,19 @@ pub fn start(
         None => root.clone(),
     };
 
+    // The model-call policy (organisation's file, the person's gateway, this project): a
+    // refused provider never starts — a resumed session included.
+    let policy = crate::llm_policy::current(Some(&root));
+    policy.check(&meta.provider, spec.ollama_host.as_deref())?;
+    if meta.provider == "gateway" && meta.model.trim().is_empty() {
+        return Err("escolhe a rota do gateway (o «modelo» de uma conversa pelo gateway)".into());
+    }
     let provider = make_provider(
         &meta.provider,
         key_for(&meta.provider),
         spec.ollama_host.as_deref(),
         workspace_id,
+        policy.gateway.as_ref(),
     )?;
 
     // servidores MCP: ligam-se sempre; numa sessão nova as definições anunciadas ficam
@@ -869,15 +928,22 @@ pub fn start(
     let mut notes = vec![];
     // H1: what the agent runs (bash, run_tests/lint, hooks, MCP servers) runs in the OS sandbox of the
     // folder it works in; H1b: with the project's domain allowlist, through a proxy kept by the session
-    let (sandbox, net_proxy) = session_sandbox(&root, &work_root, &spec, &mut notes);
+    let mut web_domains = vec![];
+    let (sandbox, net_proxy) =
+        session_sandbox(&root, &work_root, &spec, &mut notes, &mut web_domains);
     let mut meta = meta;
     let new_session = log.is_none();
     let connected = if meta.toolset >= 3 {
-        let (tools, mut n) = mcp::connect_all_in(
-            &mcp_servers(&root, &spec, &mut notes),
-            &work_root,
-            sandbox.as_deref(),
-        );
+        // a remote server signs in with the OAuth tokens in the keychain; a tool whose definition is
+        // not the pinned one (next to the trust store) stays out until the human approves it
+        let pin_file = spec.trust_store.as_deref().map(mcp::pins::beside);
+        let opts = mcp::ConnectOptions {
+            sandbox: sandbox.as_deref(),
+            pins: pin_file.as_deref(),
+            tokens: Some(crate::codev_mcp::os_tokens()),
+        };
+        let (tools, mut n, _) =
+            mcp::connect_all_with(&mcp_servers(&root, &spec, &mut notes), &work_root, &opts);
         notes.append(&mut n);
         tools
     } else {
@@ -909,6 +975,7 @@ pub fn start(
     let mut acfg = AgentConfig::new(meta.model.clone());
     acfg.effort = parse_effort(Some(&meta.effort));
     acfg.compaction = meta.compaction;
+    acfg.client_compaction_at = client_compaction_at(&meta.provider);
     // the human's review pauses often pass 5 minutes: the prefix (tools + system) lives an hour
     if meta.provider == "claude" {
         acfg.cache_ttl = CacheTtl::OneHour;
@@ -929,6 +996,7 @@ pub fn start(
         work_root.clone(),
     );
     policy.plan = flow.plan_mode.clone();
+    policy.web_domains = web_domains;
     // RF-G01: in the IDE every action answers a human request (the UI sends its origin)
     policy.require_origin = true;
     // toolset 6: plan before changing files in Manual/Assist, and a question stops changes
@@ -939,7 +1007,14 @@ pub fn start(
             finished: flow.finished.clone(),
         });
     }
-    let redactor = Redactor::for_root(&root);
+    let place = crate::place::Place {
+        root: root_s.clone(),
+        board: board_root(&root, meta.project.as_deref())?
+            .display()
+            .to_string(),
+    };
+    place.learn();
+    let redactor = place.redactor();
     let mut log = log;
     if let Some(l) = log.as_mut() {
         l.set_redactor(redactor.clone());
@@ -1014,10 +1089,20 @@ pub fn start(
     if let Some(n) = features_notice(&meta.provider, &meta.model) {
         notes.insert(0, n);
     }
+    // H5d: the project's session_start hooks — their output goes to the model with the first request
+    let mut first_notes = vec![];
+    if let Some(h) = &agent.hooks {
+        let (context, failed) = h.session_start(if new_session { "new" } else { "resume" });
+        notes.extend(failed);
+        if let Some(c) = context {
+            first_notes.push(format!("[hook session_start do projecto]\n{c}"));
+        }
+    }
     let id = meta.id.clone();
     let s = Session {
         id: id.clone(),
         project_root: root.clone(),
+        board_root: board_root(&root, meta.project.as_deref())?,
         worktree: meta.worktree.as_ref().map(PathBuf::from),
         project: meta.project.clone(),
         agent,
@@ -1028,7 +1113,7 @@ pub fn start(
         log: Mutex::new(log),
         announced: Mutex::new(None),
         flow,
-        notes: Mutex::new(vec![]),
+        notes: Mutex::new(first_notes),
         startup_notices: notes,
         _net_proxy: net_proxy,
         review_edits: spec.review_edits,
@@ -1139,9 +1224,46 @@ pub fn send(
     on_event: &mut dyn FnMut(AgentEvent),
     on_approval: &mut dyn FnMut(&ApprovalRequest),
 ) -> Result<TurnOutcome, String> {
+    send_with_images(id, text, vec![], origin, on_event, on_approval)
+}
+
+/// H5c: [`send`] with the images the person attached to the message (already sized: `Image::from_bytes`).
+pub fn send_with_images(
+    id: &str,
+    text: Option<String>,
+    images: Vec<tutor_agent::types::Image>,
+    origin: Option<Origin>,
+    on_event: &mut dyn FnMut(AgentEvent),
+    on_approval: &mut dyn FnMut(&ApprovalRequest),
+) -> Result<TurnOutcome, String> {
     let s = get(id)?;
     if s.busy.swap(true, Ordering::SeqCst) {
         return Err("a sessão já está a correr um turno".into());
+    }
+    // H5d: the project's prompt_submit hooks see the request before anything else (an issue is not started, the
+    // model is not asked): exit 2 refuses it; their output goes with it as an operator note
+    let mut hook_note = None;
+    if let (Some(q), Some(h)) = (text.as_deref(), s.agent.hooks.as_ref()) {
+        if q.trim() != extensions::COMPACT_COMMAND_LINE {
+            let (outcome, failed) = h.prompt_submit(q);
+            for text in failed {
+                (*on_event)(AgentEvent::Notice { text });
+            }
+            match outcome {
+                tutor_agent::hooks::PromptOutcome::Block(why) => {
+                    (*on_event)(AgentEvent::Notice {
+                        text: format!("um hook do projecto recusou este pedido: {why}"),
+                    });
+                    let outcome = TurnOutcome::Done { truncated: false };
+                    (*on_event)(AgentEvent::Done {
+                        outcome: outcome.clone(),
+                    });
+                    s.busy.store(false, Ordering::SeqCst);
+                    return Ok(outcome);
+                }
+                tutor_agent::hooks::PromptOutcome::Allow(note) => hook_note = note,
+            }
+        }
     }
     // RF-G01: the turn's human request. A new message brings its own (none → its actions are
     // blocked); «try again» (`text: None`) answers the same request as before.
@@ -1570,6 +1692,10 @@ pub fn send(
         now_ms() as u64,
     ));
     let r = match text {
+        // H5b: `/compact` summarizes the conversation now (no request to answer)
+        Some(q) if q.trim() == extensions::COMPACT_COMMAND_LINE => {
+            s.agent.compact_now(&mut t, &mut on_loop_event)
+        }
         Some(q) => {
             // slash commands do projecto (.dxtutor/commands): o modelo recebe o prompt expandido
             let q = match extensions::expand(&s.project_root, &q) {
@@ -1581,7 +1707,15 @@ pub fn send(
                     emit(AgentEvent::Notice { text: text.clone() });
                 }
             }
-            t.push(Message::user_text(q));
+            // H5c: the person's images go with the message, after its text
+            let mut m = Message::user_text(q);
+            m.content.extend(images.iter().map(|i| i.block()));
+            t.push(m);
+            if let Some(n) = hook_note.take() {
+                t.push(Message::system(format!(
+                    "[hook prompt_submit do projecto]\n{n}"
+                )));
+            }
             // anuncia o modo no primeiro turno e quando muda (mensagem system a meio)
             let mode = s.policy.lock().unwrap().mode;
             let mut announced = s.announced.lock().unwrap();
@@ -1667,7 +1801,7 @@ fn audit(s: &Session, mut e: tutor_board::project::AuditEntry) {
     mask(&mut e.command);
     mask(&mut e.path);
     mask(&mut e.reason);
-    let root = s.project_root.display().to_string();
+    let root = s.board_root.display().to_string();
     if let Ok(mut st) = tutor_board::project::ProjectStore::open(db) {
         let _ = st.record_audit(&root, &e);
     }
@@ -1693,11 +1827,21 @@ fn role_gate(verdict: Verdict, call: &PendingCall, root: &Path, work: &Path) -> 
         return verdict;
     };
     let rel = project_rel(path, root, work);
-    let Some(need) = crate::roles::approvers_of(rel) else {
+    let Some((folder, need)) = crate::roles::approvers_in(root, rel) else {
         return verdict;
     };
+    let at = crate::place::Place {
+        root: root.display().to_string(),
+        board: if folder.is_empty() {
+            root.to_path_buf()
+        } else {
+            root.join(folder)
+        }
+        .display()
+        .to_string(),
+    };
     if let Err(reason) =
-        crate::roles::require(root, need, &format!("aprovar uma alteração a {rel}"))
+        crate::roles::require_on_issue(&at, need, &format!("aprovar uma alteração a {rel}"))
     {
         return Verdict::Deny { reason };
     }
@@ -1965,6 +2109,22 @@ fn held_text(path: &str, c: &tutor_board::project::claims::Claim) -> String {
     )
 }
 
+/// Where the claims of a session of `root` are kept, and what its paths start with there: the top of its
+/// repository, so that a project opened on its own and the workspace see each other's.
+pub(crate) fn claim_scope(root: &Path) -> (String, String) {
+    let top = crate::place::git_top(root).unwrap_or_else(|| root.to_path_buf());
+    let sub = root
+        .strip_prefix(&top)
+        .map(|p| p.display().to_string())
+        .unwrap_or_default();
+    let pre = if sub.is_empty() {
+        sub
+    } else {
+        format!("{sub}/")
+    };
+    (top.display().to_string(), pre)
+}
+
 /// Claims `path` (project-relative) for the session.
 fn claim_path(s: &Session, path: &str) -> Result<tutor_board::project::claims::Outcome, String> {
     let db = s.change_log.as_ref().ok_or("sem base do Project")?;
@@ -1974,10 +2134,11 @@ fn claim_path(s: &Session, path: &str) -> Result<tutor_board::project::claims::O
         issue: issue.as_deref(),
         pid: std::process::id(),
     };
+    let (top, pre) = claim_scope(&s.project_root);
     tutor_board::project::ProjectStore::open(db)?
         .claim(
-            &s.project_root.display().to_string(),
-            path,
+            &top,
+            &format!("{pre}{path}"),
             &who,
             now_ms(),
             &claim_abandoned,
@@ -1989,7 +2150,8 @@ fn claim_path(s: &Session, path: &str) -> Result<tutor_board::project::claims::O
 fn release_claim(s: &Session, path: &str) {
     if let Some(db) = &s.change_log {
         if let Ok(mut st) = tutor_board::project::ProjectStore::open(db) {
-            let _ = st.release_claim(&s.project_root.display().to_string(), &s.id, path);
+            let (top, pre) = claim_scope(&s.project_root);
+            let _ = st.release_claim(&top, &s.id, &format!("{pre}{path}"));
         }
     }
 }
@@ -2179,8 +2341,7 @@ fn stop_review(s: &Session, checkpoint: Option<u32>, emit: &dyn Fn(AgentEvent)) 
 fn project_of(s: &Session) -> Option<tutor_board::project::Project> {
     let db = s.change_log.as_ref()?;
     let st = tutor_board::project::ProjectStore::open(db).ok()?;
-    st.load(&s.project_root.display().to_string(), now_ms())
-        .ok()
+    st.load(&s.board_root.display().to_string(), now_ms()).ok()
 }
 
 /// Board B: why `key` did not go to Review after `finish_issue` (the store's `held` note), or
@@ -2209,7 +2370,7 @@ fn start_work(s: &Session, key: &str, origin: Option<&Origin>) -> Result<(), Str
     let Some(db) = s.change_log.as_ref() else {
         return Ok(());
     };
-    let root = s.project_root.display().to_string();
+    let root = s.board_root.display().to_string();
     let actor = origin
         .map(|o| o.by.clone())
         .filter(|b| !b.is_empty())
@@ -2287,7 +2448,7 @@ fn tdd_observe(s: &Session, e: &AgentEvent, path_text: Option<(&str, &str)>) -> 
 /// After a turn: the question the agent asked goes to the human (and blocks the turn's issue,
 /// RF-G06); the suggestions go to the Project inbox (RF-G02/B05). Both are in the audit log.
 fn settle_flow(s: &Session, emit: &dyn Fn(AgentEvent)) {
-    let root = s.project_root.display().to_string();
+    let root = s.board_root.display().to_string();
     let store = || {
         s.change_log
             .as_ref()
@@ -2385,7 +2546,11 @@ fn settle_flow(s: &Session, emit: &dyn Fn(AgentEvent)) {
         // Multi Co-Dev, phase 5: with `review` delegated, the backend requests the review of the
         // issue now in Review (nothing happens without a delegation)
         if held.is_none() && s.change_log.is_some() {
-            crate::codev_autonomy::session_finished(&root, k);
+            let at = crate::place::Place {
+                root: s.project_root.display().to_string(),
+                board: root.clone(),
+            };
+            crate::codev_autonomy::session_finished(&at, k);
         }
     }
     let suggestions = std::mem::take(&mut *s.flow.suggestions.lock().unwrap());
@@ -2478,7 +2643,7 @@ fn report_turn(s: &Session, log: tutor_agent::report::TurnLog, emit: &dyn Fn(Age
     });
     if let Some(db) = &s.change_log {
         let issue = s.issue_key.lock().unwrap().clone();
-        let root = s.project_root.display().to_string();
+        let root = s.board_root.display().to_string();
         let r = tutor_board::project::ProjectStore::open(db).and_then(|mut st| {
             let id = s
                 .log
@@ -2585,6 +2750,15 @@ pub const REVIEW_EDITS_NOTE: &str = "No IDE, as tuas alterações aparecem no ed
 /// [`REVIEW_EDITS_NOTE`]. It is saved with the session, so a resume keeps it byte for byte.
 /// H2: the project a new session works in — a folder inside the workspace, or `None` for the whole of it.
 fn session_project(base: &Path, p: Option<&str>) -> Result<Option<String>, String> {
+    let p = project_path(p)?;
+    if let Some(p) = p.as_deref().filter(|p| !base.join(p).is_dir()) {
+        return Err(format!("o projecto «{p}» não existe no workspace"));
+    }
+    Ok(p)
+}
+
+/// A project's path relative to the workspace (`None`: the workspace itself); never outside it.
+fn project_path(p: Option<&str>) -> Result<Option<String>, String> {
     let Some(p) = p
         .map(|p| p.trim().trim_start_matches("./").trim_end_matches('/'))
         .filter(|p| !p.is_empty() && *p != ".")
@@ -2594,10 +2768,26 @@ fn session_project(base: &Path, p: Option<&str>) -> Result<Option<String>, Strin
     if p.starts_with('/') || p.contains('\\') || p.split('/').any(|s| s == ".." || s.is_empty()) {
         return Err(format!("o projecto «{p}» não é uma pasta do workspace"));
     }
-    if !base.join(p).is_dir() {
-        return Err(format!("o projecto «{p}» não existe no workspace"));
-    }
     Ok(Some(p.to_string()))
+}
+
+/// H2: the folder whose Project (board, issues) work in `project` belongs to: that project's folder of
+/// the workspace `root`, or `root` itself without one.
+pub fn board_root(root: &Path, project: Option<&str>) -> Result<PathBuf, String> {
+    Ok(match project_path(project)? {
+        Some(p) => root.join(p),
+        None => root.to_path_buf(),
+    })
+}
+
+/// [`board_root`] of a project that exists: a name that is no folder would get a Project of its own.
+pub fn board_folder(root: &Path, project: Option<&str>) -> Result<PathBuf, String> {
+    board_root(root, session_project(root, project)?.as_deref())
+}
+
+/// [`board_root`] of an open session.
+pub fn session_board(id: &str) -> Option<PathBuf> {
+    get(id).ok().map(|s| s.board_root.clone())
 }
 
 /// A path for `sh`: single-quoted.
@@ -3009,14 +3199,28 @@ pub struct ExtensionsStatus {
     pub mcp: FileTrust,
     /// H1: `.dxtutor/sandbox.json` (only what loosens the sandbox needs trust).
     pub sandbox: FileTrust,
+    /// `.dxtutor/llm.json`: requiring the gateway needs no trust; the gateway URL in it does.
+    pub llm: FileTrust,
     /// Nomes dos servidores MCP configurados (utilizador + projecto).
     pub mcp_servers: Vec<String>,
+    /// Each MCP server with its transport, sign-in state and the tools waiting for approval.
+    pub mcp_details: Vec<crate::codev_mcp::McpServerInfo>,
 }
 
 pub fn extensions_status(
     root: &str,
     store: Option<&Path>,
     user_mcp: Option<&Path>,
+) -> ExtensionsStatus {
+    extensions_status_with(root, store, user_mcp, crate::codev_mcp::os_tokens())
+}
+
+/// [`extensions_status`] with the keychain the MCP servers' OAuth tokens are read from.
+pub fn extensions_status_with(
+    root: &str,
+    store: Option<&Path>,
+    user_mcp: Option<&Path>,
+    tokens: Arc<dyn tutor_protect::keychain::Store>,
 ) -> ExtensionsStatus {
     let root = PathBuf::from(root.trim());
     let store = store.map(Path::to_path_buf);
@@ -3043,7 +3247,16 @@ pub fn extensions_status(
         hooks: file(HOOKS_FILE),
         mcp: file(mcp::PROJECT_FILE),
         sandbox: file(tutor_agent::os_sandbox::CONFIG_FILE),
+        llm: file(tutor_llm::gateway::PROJECT_FILE),
         mcp_servers: servers,
+        mcp_details: crate::codev_mcp::servers(
+            &root,
+            &crate::codev_mcp::McpEnv {
+                user_mcp: user_mcp.map(Path::to_path_buf),
+                trust_store: store.clone(),
+                tokens,
+            },
+        ),
     }
 }
 
@@ -3054,6 +3267,7 @@ pub fn trust_project_file(root: &str, kind: &str, store: Option<&Path>) -> Resul
         "hooks" => HOOKS_FILE,
         "mcp" => mcp::PROJECT_FILE,
         "sandbox" => tutor_agent::os_sandbox::CONFIG_FILE,
+        "llm" => tutor_llm::gateway::PROJECT_FILE,
         other => return Err(format!("tipo desconhecido: {other}")),
     };
     let store = store.ok_or("sem HOME para guardar a confiança")?;
@@ -3103,7 +3317,7 @@ pub fn close_keeping(id: &str, keep_worktree: bool) -> bool {
     };
     if let Some(db) = &s.change_log {
         if let Ok(mut st) = tutor_board::project::ProjectStore::open(db) {
-            let _ = st.release_session_claims(&s.project_root.display().to_string(), &s.id);
+            let _ = st.release_session_claims(&claim_scope(&s.project_root).0, &s.id);
         }
     }
     if let Some(wt) = s.worktree.as_ref().filter(|_| !keep_worktree) {
@@ -3122,6 +3336,12 @@ fn worktree_lock() -> &'static Mutex<()> {
 /// How long `close` waits for a cancelled turn to stop before it leaves the worktree alone.
 const CLOSE_WAIT: Duration = Duration::from_secs(10);
 
+/// The worktree a folder is in: two sessions of it may work in different folders (a project's, the whole).
+pub(crate) fn worktree_top(dir: &Path) -> PathBuf {
+    let dir = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    crate::place::git_top(&dir).unwrap_or(dir)
+}
+
 /// The worktree of a closing session: removed when clean (the branch stays), kept otherwise; both
 /// go to the audit log. A turn still running after [`CLOSE_WAIT`] keeps it (a write in flight
 /// could otherwise recreate files under a removed folder).
@@ -3136,11 +3356,11 @@ fn close_worktree(s: &Session, wt: &Path) {
     e.decided_by = Some("policy".into());
     e.decided_at = Some(now_ms());
     let _guard = worktree_lock().lock().unwrap_or_else(|p| p.into_inner());
-    let shared = sessions()
-        .lock()
-        .unwrap()
-        .values()
-        .any(|o| o.worktree.as_deref() == Some(wt));
+    let shared = sessions().lock().unwrap().values().any(|o| {
+        o.worktree
+            .as_deref()
+            .is_some_and(|w| worktree_top(w) == worktree_top(wt))
+    });
     if shared {
         e.outcome = Some("kept".into());
         e.reason = Some("outra sessão aberta trabalha nesta worktree".into());
@@ -3148,7 +3368,10 @@ fn close_worktree(s: &Session, wt: &Path) {
         e.outcome = Some("kept".into());
         e.reason = Some("um turno ainda corria ao fechar".into());
     } else {
-        match tutor_eval::gitwork::codev::remove_at(&s.project_root, wt) {
+        match tutor_eval::gitwork::codev::remove_at(
+            &crate::place::git_top(&s.project_root).unwrap_or_else(|| s.project_root.clone()),
+            wt,
+        ) {
             Ok(r) => {
                 e.command = Some(r.command.clone());
                 e.outcome = Some(if r.removed { "removed" } else { "kept" }.into());
@@ -3165,6 +3388,8 @@ fn close_worktree(s: &Session, wt: &Path) {
     audit(s, e);
 }
 
+#[cfg(test)]
+mod gateway_tests;
 #[cfg(test)]
 mod worktree_tests;
 
@@ -3197,15 +3422,20 @@ mod tests {
         assert!(g.tools && !g.thinking && !g.compaction && !g.server_fallbacks);
         assert!(features_notice("claude", "x").is_none());
         let n = features_notice("ollama", "qwen").unwrap();
-        assert!(n.contains("Ollama") && n.contains("compactação") && n.contains("cache de prompt"));
+        assert!(n.contains("Ollama") && n.contains("cache de prompt"));
+        // H5b: the context is compacted on the client for every provider but Claude (which does it on the server)
+        assert!(!n.contains("compactação"));
+        assert_eq!(client_compaction_at("claude"), None);
+        assert_eq!(client_compaction_at("ollama"), Some(80_000));
+        assert_eq!(client_compaction_at("gemini"), Some(150_000));
         // sem chave: Claude/OpenAI/Gemini recusam; o Ollama não precisa
-        assert!(make_provider("codex", None, None, None)
+        assert!(make_provider("codex", None, None, None, None)
             .err()
             .unwrap()
             .contains("OPENAI_API_KEY"));
-        assert!(make_provider("gemini", Some(" ".into()), None, None).is_err());
-        assert!(make_provider("ollama", None, Some("http://box:11434"), None).is_ok());
-        assert!(make_provider("mistral", Some("k".into()), None, None).is_err());
+        assert!(make_provider("gemini", Some(" ".into()), None, None, None).is_err());
+        assert!(make_provider("ollama", None, Some("http://box:11434"), None, None).is_ok());
+        assert!(make_provider("mistral", Some("k".into()), None, None, None).is_err());
     }
 
     #[test]
@@ -3403,6 +3633,7 @@ mod tests {
             read_only: false,
             command: Some(cmd.into()),
             hunks: vec![],
+            hook: None,
         };
         assert!(matches!(
             s.policy.lock().unwrap().decide(&bash("cargo build")),
@@ -3879,6 +4110,7 @@ mod tests {
             read_only: false,
             command: None,
             hunks: vec![],
+            hook: None,
         };
         assert_eq!(s.policy.lock().unwrap().decide(&edit), Verdict::Allow);
         set_plan(&id, true).unwrap();
@@ -3913,13 +4145,18 @@ mod tests {
         let r = root.display().to_string();
 
         let st = extensions_status(&r, Some(&store), None);
-        // the project's command, then the IDE's (/backlog, /project)
+        // the project's command, then the IDE's (/backlog, /project, /compact)
         assert_eq!(
             st.commands
                 .iter()
                 .map(|c| (c.name.as_str(), c.builtin))
                 .collect::<Vec<_>>(),
-            [("rever", false), ("backlog", true), ("project", true)]
+            [
+                ("rever", false),
+                ("backlog", true),
+                ("project", true),
+                ("compact", true)
+            ]
         );
         assert_eq!(
             st.hooks,
@@ -3947,6 +4184,56 @@ mod tests {
             .startup_notices
             .iter()
             .any(|n| n.contains("servidores MCP")));
+        close(&id);
+    }
+
+    /// H5d: the trusted project's session_start output reaches the first request as an operator note, and a
+    /// prompt_submit hook refuses a request before anything runs (no request to the model, no issue started).
+    #[cfg(unix)]
+    #[test]
+    fn session_start_and_prompt_submit_hooks() {
+        let proj = tempfile::tempdir().unwrap();
+        let cfg = tempfile::tempdir().unwrap();
+        let store = cfg.path().join("trusted.json");
+        let root = proj.path();
+        std::fs::create_dir_all(root.join(".dxtutor")).unwrap();
+        std::fs::write(
+            root.join(".dxtutor/hooks.json"),
+            r#"{"session_start":[{"command":"echo 'deploy congelado até sexta'"}],
+                "prompt_submit":[{"command":"grep -q 'produção' && { echo 'pedidos sobre produção vão pelo deploy guiado' >&2; exit 2; } || exit 0"}]}"#,
+        )
+        .unwrap();
+        let r = root.display().to_string();
+        trust_project_file(&r, "hooks", Some(&store)).unwrap();
+        let spec = StartSpec {
+            root: r.clone(),
+            sessions_base: Some(cfg.path().join("s")),
+            trust_store: Some(store.clone()),
+            sandbox: Some(false),
+            ..Default::default()
+        };
+        let id = start(spec, &key("sk"), None).unwrap();
+        let s = get(&id).unwrap();
+        assert_eq!(
+            *s.notes.lock().unwrap(),
+            ["[hook session_start do projecto]\ndeploy congelado até sexta"]
+        );
+        let mut events = vec![];
+        let r = send(
+            &id,
+            Some("muda a produção".into()),
+            None,
+            &mut |e| events.push(e),
+            &mut |_| panic!("nothing is asked"),
+        );
+        assert_eq!(r.unwrap(), TurnOutcome::Done { truncated: false });
+        assert!(events.iter().any(|e| matches!(e, AgentEvent::Notice { text }
+            if text == "um hook do projecto recusou este pedido: pedidos sobre produção vão pelo deploy guiado")));
+        assert!(
+            s.transcript.lock().unwrap().is_empty(),
+            "nothing reached the conversation"
+        );
+        assert!(!s.busy.load(Ordering::SeqCst));
         close(&id);
     }
 
@@ -4681,12 +4968,98 @@ mod tests {
         let p = st.load(&root, 3).unwrap();
         assert_eq!(p.issues[0].state, "progress");
         // the prompt «Ver prompt» shows is the one the issue goes with
-        let r = crate::board::issue_prompt_from(&st, &root, "DX-1", None).unwrap();
+        let r =
+            crate::board::issue_prompt_from(&st, &root, Path::new(&root), "DX-1", None).unwrap();
         assert_eq!(r.lang, "pt");
         assert!(
             r.text.contains("# Issue DX-1 — Paginar")
                 && r.text.contains("Ficheiros/pastas: src/**.")
         );
+    }
+
+    #[test]
+    fn a_session_in_a_project_works_on_that_projects_issue_not_the_roots_of_the_same_key() {
+        let d = tempfile::tempdir().unwrap();
+        let web = d.path().join("apps/web");
+        std::fs::create_dir_all(&web).unwrap();
+        std::fs::write(web.join("package.json"), "{}").unwrap();
+        let db = d.path().join("board.sqlite3");
+        let (root, web) = (d.path().display().to_string(), web.display().to_string());
+        let op = |v: serde_json::Value| serde_json::from_value(v).unwrap();
+        let mut st = tutor_board::project::ProjectStore::open(&db).unwrap();
+        for (board, title, budget) in [(&root, "Raiz", 1.0), (&web, "Web", 9.0)] {
+            for o in [
+                serde_json::json!({"op": "settings", "key_prefix": "DX", "method": "kanban", "dor": []}),
+                serde_json::json!({"op": "create_issue", "title": title, "kind": "task", "acceptance": ["Given x, when y, then z"]}),
+                serde_json::json!({"op": "update_issue", "key": "DX-1", "scope": ["apps/web/**"], "points": 1, "budget_usd": budget}),
+                serde_json::json!({"op": "update_issue", "key": "DX-1", "ready": true}),
+            ] {
+                st.apply(board, "ana", 1, op(o)).unwrap();
+            }
+        }
+        let spec = StartSpec {
+            root: root.clone(),
+            sessions_base: Some(d.path().join(".sessions")),
+            mode: Some("manual".into()),
+            issue_key: Some("DX-1".into()),
+            project: Some("apps/web".into()),
+            change_log: Some(db.clone()),
+            sandbox: Some(false),
+            ..Default::default()
+        };
+        let id = start(spec, &key("sk-test"), None).unwrap();
+        let s = get(&id).unwrap();
+        assert_eq!(s.project_root, d.path(), "files stay the workspace's");
+        assert_eq!(session_board(&id).unwrap(), Path::new(&web));
+        assert_eq!(budget_for(&s, "DX-1").unwrap().limit, 9.0);
+        // started, asked and audited on the project's board; the root's DX-1 is untouched
+        start_work(&s, "DX-1", None).unwrap();
+        *s.flow.question.lock().unwrap() = Some("Qual?".into());
+        settle_flow(&s, &|_| {});
+        let one = |board: &str| st.load(board, 2).unwrap().issues[0].clone();
+        assert_eq!(one(&web).state, "progress");
+        assert_eq!(one(&web).blocked.as_deref(), Some("dúvida: Qual?"));
+        assert_eq!(one(&root).state, "todo");
+        assert_eq!(one(&root).blocked, None);
+        assert_eq!(st.audit(&web, Some("DX-1")).unwrap().len(), 1);
+        // a hunk it accepted is in Source Control with the workspace open, with the issue's project
+        let hunk = HunkMeta {
+            text: String::new(),
+            call: "c1".into(),
+            path: "apps/web/a.ts".into(),
+            start: 1,
+            end: 1,
+            added: 1,
+            removed: 0,
+        };
+        record_change_sets(&s, &[("h1".into(), hunk)], "human", &|_| {});
+        let roots = crate::board::workspace_roots(&st, &root).unwrap();
+        let sets = st.change_sets_of(&root, &roots, 0).unwrap();
+        assert_eq!(sets.len(), 1);
+        assert_eq!(sets[0].issue_key.as_deref(), Some("DX-1"));
+        assert_eq!(sets[0].project.as_deref(), Some("apps/web"));
+        assert_eq!(sets[0].title, "Web");
+        assert_eq!(sets[0].rows[0].path, "apps/web/a.ts");
+        assert!(st.audit(&root, Some("DX-1")).unwrap().is_empty());
+        let live = live_sessions().into_iter().find(|l| l.id == id).unwrap();
+        assert_eq!(
+            (live.root.as_str(), live.board.as_str()),
+            (root.as_str(), web.as_str())
+        );
+        // the review panel closes the session of that board's issue, never another's
+        assert_eq!(
+            crate::codev_review::session_of(&web, "DX-1"),
+            Some(id.clone())
+        );
+        assert_eq!(crate::codev_review::session_of(&root, "DX-1"), None);
+        close(&id);
+        assert!(board_root(d.path(), Some("../x")).is_err());
+        assert!(board_folder(d.path(), Some("apps/wbe")).is_err());
+        assert_eq!(
+            board_folder(d.path(), Some("apps/web")).unwrap(),
+            Path::new(&web)
+        );
+        assert_eq!(board_root(d.path(), Some(".")).unwrap(), d.path());
     }
 
     #[test]
@@ -4866,6 +5239,7 @@ mod tests {
             read_only: false,
             command: None,
             hunks: hunks.iter().map(|h| h.to_string()).collect(),
+            hook: None,
         };
         let meta = |removed: u32| HunkMeta {
             removed,
@@ -4923,6 +5297,7 @@ mod tests {
             read_only: false,
             command: None,
             hunks: vec!["e:1".into()],
+            hook: None,
         };
         let metas: HashMap<String, HunkMeta> = [(
             "e:1".to_string(),
@@ -5095,6 +5470,7 @@ mod tests {
             read_only: false,
             command: None,
             hunks: vec![],
+            hook: None,
         };
         // no people defined: an ADR change still asks (never accepted by Auto alone)
         assert!(matches!(
@@ -5158,6 +5534,42 @@ mod tests {
             ),
             ask
         );
+        // a project's rules are its own folder's, with the teams above it asked too; its ADRs count
+        // where there are rules they can excuse
+        let gate = |p: &str| role_gate(ask.clone(), &call(p), d.path(), d.path());
+        let email = |e: &str| {
+            let ok = std::process::Command::new("git")
+                .args(["config", "user.email", e])
+                .current_dir(d.path())
+                .status();
+            assert!(ok.unwrap().success());
+        };
+        email("rui@x.pt");
+        for p in [
+            "apps/web/.dxtutor/architecture.toml",
+            "apps/web/.dxtutor/prompts/issue.md",
+        ] {
+            assert!(matches!(gate(p), Verdict::Deny { .. }), "{p}");
+        }
+        assert_eq!(gate("apps/web/docs/adr/ADR-0001.md"), ask);
+        let rules = d.path().join("apps/web/.dxtutor");
+        std::fs::create_dir_all(&rules).unwrap();
+        std::fs::write(rules.join("architecture.toml"), "").unwrap();
+        assert!(matches!(
+            gate("apps/web/docs/adr/ADR-0001.md"),
+            Verdict::Deny { .. }
+        ));
+        email("ana@x.pt");
+        assert_eq!(gate("apps/web/docs/adr/ADR-0001.md"), ask);
+        std::fs::write(
+            rules.join("team.json"),
+            r#"{"people": [{"email": "ana@x.pt", "roles": ["developer"]}]}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            gate("apps/web/.dxtutor/architecture.toml"),
+            Verdict::Deny { .. }
+        ));
     }
 
     #[test]

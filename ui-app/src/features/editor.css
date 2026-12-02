@@ -20,8 +20,9 @@
   .cl{display:flex}
   .cl .ln{width:46px;flex:none;text-align:right;padding-right:16px;color:var(--fg-muted);opacity:.5;user-select:none}
   .cl .tx{white-space:pre}
-  .kw{color:var(--purple)}.fn{color:var(--blue)}.str{color:var(--git-u)}.ty{color:var(--cyan)}
-  .cm{color:var(--fg-muted);font-style:italic}.mac{color:var(--accent-hover)}.num{color:var(--accent-hover)}
+  .kw{color:var(--syn-kw)}.fn{color:var(--syn-fn)}.str{color:var(--syn-str)}.ty{color:var(--syn-ty)}
+  .cm{color:var(--syn-cm);font-style:italic}.mac{color:var(--syn-mac)}.num{color:var(--syn-num)}
+  .code,.ed{color:var(--syn-fg)}
   .err{background:rgba(241,112,122,.08);box-shadow:inset 2px 0 0 var(--red)}
   .ct-dot{width:9px;height:9px;border:1.3px solid var(--red);border-radius:2px;flex:none}
   .dk-row{padding-left:8px}.dk-row.sub{padding-left:30px}

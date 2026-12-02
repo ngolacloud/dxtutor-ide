@@ -27,7 +27,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 351 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 358 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -119,7 +119,8 @@ O primeiro pedido de uma conversa neste repositório desceu de ~17k para ~7k tok
   passam dos 5 min); o custo conta as escritas de 1 h à parte (`cost.rs`, `pricing.ts`). O `ctx` da
   barra de estado mostra a percentagem lida da cache e o título o custo da conversa.
 - **Ollama**: o agente usa a API nativa (`/api/chat`) com `num_ctx` por degraus (16k→128k); o
-  endpoint OpenAI-compatível ignora o `num_ctx` e o contexto por omissão cortava o prompt.
+  endpoint OpenAI-compatível ignora o `num_ctx` e o contexto por omissão cortava o prompt. Com o esforço «Baixo» manda `think: false`;
+  os outros não mandam nada (decide o modelo: um que só sabe raciocinar, como o qwen3:4b, escrevia o raciocínio na resposta).
 
 ### Mapa de agentes (`domain/agent-map.ts`, `application/agent-map.ts`, `ui/agent-map-view.ts`)
 
@@ -773,6 +774,287 @@ publicada. Handlers inline novos não: a métrica U5 do `ui-metrics.sh` está em
 CSP da app (`script-src 'self'`, sem `'unsafe-inline'`) bloqueava-os de qualquer forma. O passo `csp`
 do auto-teste desktop prova-o na app real.
 
+## Atalhos e zoom (`features/shortcuts.ts`, `app/zoom.ts`, `platform/desktop/zoom.ts`)
+
+- **Cada tecla anunciada faz o que o seu comando faz.** O e2e `e2e/shortcuts.e2e.ts` lê as teclas da paleta (`CMD`) e
+  dos menus (`MENUS`), corre o comando numa página limpa (o `localStorage` também: os breakpoints ficam lá), abre-a
+  outra vez, carrega na tecla e compara o que se vê; uma tecla sem efeito também falha. Tecla nova num menu ou na paleta
+  = este e2e verde (`CI=1 npx playwright test -c ui-app/e2e/playwright.config.ts shortcuts`).
+- **Ctrl+L** abre ou fecha a conversa do Co-Dev (`toggleChat`, `features/codev.ts`); com o foco num terminal real a
+  tecla é da shell (limpa o ecrã), como no VS Code.
+- **Zoom da janela, só no desktop** (como o VS Code): Ctrl+= / Ctrl++ / Ctrl+- / Ctrl+0 (e o teclado numérico) e
+  Ctrl+roda do rato; níveis −5…+8, factor 1,2^nível, guardado em `dx-zoom`; `plugin:webview|set_webview_zoom` (permissão
+  `core:webview:allow-set-webview-zoom` na capability). Fora dos 100 %, o `#st-zoom` da barra de estado mostra a
+  percentagem e um clique repõe. Com Alt a tecla não conta (o AltGr chega como Ctrl+Alt).
+
+- **Anular e refazer** (`app/edit-history.ts`, 2026-12-01): o WebKitGTK da app no Linux NÃO liga Ctrl+Z/Ctrl+Shift+Z/
+  Ctrl+Y ao anular nativo (medido com teclas X reais: nada acontecia). O editor guarda o histórico de cada ficheiro (o
+  texto do FICHEIRO, em diferenças; escrever seguido sem pausa de 1 s nem Enter é um passo) e trata as três teclas e o
+  menu Edit; sobrevive à troca de separador, e uma mudança feita por outro caminho (disco, Co-Dev, rename) apanha-se na
+  pintura seguinte e também se anula. O Ctrl+Z do último bloco do Co-Dev continua primeiro. Nos outros campos de texto,
+  o `shortcuts.ts` manda as teclas ao `execCommand('undo'|'redo')`. Testes: `tests/edit-history.test.ts`.
+
+## RUN: correr o projecto como ele diz que corre (`tutor_eval::runplan`, 2026-12-01)
+
+Decisões do dono: Ctrl+R e Ctrl+F5 = RUN; F5 = depurador quando há um alvo depurável, senão o RUN; Shift+F5 pára.
+Na primeira vez o RUN mostra as maneiras detectadas (a recomendada à frente) e lembra a escolha por pasta; o
+`.dxtutor/run.json` do projecto pode fixá-la para a equipa. Os logs vão ao vivo para o terminal de tarefa e para um
+separador «Run log» (níveis, serviços, modo dev/debug). Fases: R1 detecção · R2 o RUN e as teclas · R3 o «Run log» ·
+R4 integração.
+- **R1 — o que corre (só leitura, regras no Rust):** `run_plan(root)` devolve cada maneira, com o comando EXACTO, a
+  paragem, os comandos de logs por serviço, as portas, a ferramenta em falta e uma impressão digital
+  (`fingerprint`: o comando + o texto do projecto que decide o que faz — a receita do Makefile, o script, a entrada do
+  `run.json`; o R2 pede aprovação na 1.ª vez e quando ela muda). Ordem: `run.json` › devcontainer (a melhor maneira da
+  raiz dentro da sessão, `container::session_run_line`) › Compose (Delonix primeiro num projecto Delonix, senão
+  Docker e Podman; só os motores instalados) › manifesto Delonix (`delonix build -t <img> -f Delonixfile .` só das
+  imagens com o nome de um contentor/aplicação/stack, + `delonix stack apply -f delonix-manifest.yaml`; `kind:
+  Container`, `Stack` e `Application`) › Makefile (`dev`/`run`/`start`/`serve`/`up`/`watch`, com o `##`) ›
+  `package.json` (`dev`/`start:dev`/`start`/`serve`/`preview`, gestor pelo lockfile) › `cargo run [-p]`, `go run`,
+  Django/FastAPI/`python3 main.py`. As ferramentas procuram-se no PATH da shell de login. Medido com os 13 templates e
+  com `delonix init`: `docker compose config`, `delonix compose config`, `delonix stack validate` e `make -n` aceitam
+  os comandos. Testes: `cargo test -p tutor-eval runplan`.
+- **R2 — o RUN e as teclas (`features/runner/`, A7/A8; `app/run-keys.ts`):** as teclas, os menus, a barra do editor e
+  a paleta chamam as MESMAS funções (`runProject`, `runOrDebug`, `stopRunOrDebug`), que lêem `services.runner` no acto;
+  sem ele (browser, ou sem pasta) fica o de antes (o `dxRun` do Studio, o depurador). O F5 depura quando há sessão,
+  binário Cargo na raiz ou `CMakeLists.txt` (`dbgHasTarget`). O Ctrl+R era o «recarregar» do webview (a página
+  perdia o estado). Escolha: a da pessoa (`run-choice:<raiz>`) › a `default` do `run.json` › a única › pergunta na
+  paleta. A aprovação partilhada mostra o comando, a pasta e o texto que o define, e só volta quando a impressão
+  digital muda (`run-trust:<raiz>`, LS); CADA arranque vai à auditoria (`run.start`), e sem auditoria não corre. Uma
+  configuração do devcontainer levanta a sessão primeiro, com as `forwardPorts` publicadas (`session_up_with_ports`).
+  Corre num terminal de tarefa `RUN · <rótulo>` (interactivo) sem esperar pelo fim; um destacado (Compose/Delonix)
+  fica «de pé» até ao Stop. Parar = `DXR.term.stopTask(rótulo)` (Ctrl+C no PTY, 8 s, depois mata) + o `stop` do plano
+  num terminal `… · stop`. Testes: `tests/runner.test.ts`, `cargo test -p tutor-eval runplan forwarded`,
+  `cargo test -p dxtutor-ide devcontainer`.
+- **R3 — o «Run log»** (`domain/log.ts`, `application/run-log.ts`, `ui/log-view.ts`, `styles.css`): o separador do
+  painel nasce no primeiro RUN (só desktop: nenhum golden muda). Entra a saída do terminal da tarefa (`runTask` com
+  `onData`: o PTY entrega os pedaços ao xterm E ao registo) e, num destacado de pé, os `logs -f` de cada serviço do
+  plano (`DXR.streamCmd`, `cd '<pasta>' && …`, mortos no Stop). Linhas limpas (CSI/OSC fora; o `\r` de uma barra de
+  progresso fica com o último estado), o prefixo `serviço | ` só na saída de um Compose/Delonix, o nível pela linha
+  (JSON/pino, logfmt, `[INFO]`, `ERROR:`, pânico, traceback, `error[E…]`), continuações herdam-no. 10 000 linhas no
+  registo, 2 000 no documento; a vista ACRESCENTA nós e só redesenha tudo quando a corrida ou os filtros mudam; o
+  campo do filtro nunca é redesenhado. Modo debug por pasta (`run-dev:<raiz>`): `DEV_ENV` por cima das variáveis do
+  plano, reinicia o que corre e vai na linha da auditoria. O Compose corre em primeiro plano (`up --build`): os serviços
+  chegam prefixados na saída da tarefa; o plano dá-lhe `COMPOSE_PROGRESS=plain` (no terminal, o progresso redesenha o
+  ecrã e cada quadro seria uma linha). Testes: `tests/runner.log.test.ts`, `cargo test -p tutor-eval runplan`.
+- **R4 — integração** (`domain/summary.ts`; no painel `domain/run-card.ts`, `ui/run-card-view.ts`): o runner guarda a
+  última corrida da pasta (`last()`, esquecida ao trocar de pasta) e resume-a com as contagens do registo (`byService`:
+  erros e avisos por serviço, que saem com as linhas que caem da cabeça) em `services.runner.summary()`; o painel lê-o
+  no acto e põe o cartão «Run» no topo do Services (estado, comando, pasta, serviços → `showLog({service, level})` abre
+  o Run log filtrado, as portas do plano em escuta ou não, Stop/Run). O `#st-run` (só desktop, antes do `#st-tests`):
+  «▶ Run» parado (corre), «● rótulo» a correr, «✖ rótulo (código)» quando saiu mal (130 não conta) — os dois abrem o
+  Run log. Barra e cartão acompanham no máximo 3×/s; o painel só redesenha com o Services à vista
+  (`services.panel.redrawServices`). O passo `run` do auto-teste corre um Makefile real numa pasta temporária: Ctrl+R,
+  aprovação, níveis, filtro, ligação, barra, cartão, modo debug e Shift+F5. Testes: `tests/runner.card.test.ts`.
+
+## A barra de título é nossa (`ui-app/src/features/titlebar/`, 2026-12-01)
+
+A app corre **sem a moldura do sistema** (`decorations: false` no `tauri.conf.json`), como o Antigravity e o
+VS Code: os controlos da janela são da IDE. Feature nova e tipada (A7/A8, está em `FEATURES`):
+
+```
+features/titlebar/
+  domain/controls.ts       os três controlos e a sua ordem, o ícone/título de cada um (o do meio troca com o
+                           estado), que parte da barra arrasta, o clique duplo, as 8 arestas e as classes das
+                           pegas. PURO.
+  application/             ports.ts (FramePort/FrameView) + frame-controls.ts (minimizar, maximizar, fechar,
+                           arrastar, redimensionar; o estado «maximizada» pergunta-se SEMPRE à janela).
+  ui/                      view.ts (o grupo nasce na `.tb-right` e as pegas na `.app`), actions.ts
+                           (`win:*` no despachante partilhado + o rato), messages.ts (en/ptAO).
+  infrastructure/frame.ts  a porta sobre o cliente IPC.
+  index.ts                 composição; no browser `mount()` não faz nada e nenhum botão aparece.
+```
+
+- **O cliente IPC é `platform/tauri/frame.ts`** e é o ÚNICO sítio que nomeia os comandos do plugin de janela do
+  Tauri (`minimize`, `toggle_maximize`, `is_maximized`, `close`, `start_dragging`, `start_resize_dragging`, com
+  `label: null`). Tem de ser fora da subárvore: o A8 reprova a palavra `window` em qualquer ficheiro da feature
+  que não seja o bridge — nos nomes dos comandos E no texto das mensagens (o `close` em inglês é «Close», não
+  «Close window»). Não são comandos nossos: não entram na matriz de IPC (ficam 357).
+- **Permissões** em `src-tauri/capabilities/default.json` (o `core:window:allow-start-resize-dragging` é novo; as
+  outras já lá estavam, sem ninguém as usar). O `src-tauri/gen/schemas/capabilities.json` é gerado pelo build.
+- **Redimensionar não depende do gestor de janelas dar arestas:** oito pegas finas (`.rz-grip`, 3 px nas arestas e
+  8 px nos cantos) chamam o comando de redimensionar com a direcção; maximizada, as pegas saem.
+- Um `mousedown` na barra arrasta a janela, menos onde o alvo (ou um antepassado até à barra) é um botão ou um
+  campo — os menus, a caixa de comandos e os interruptores de layout continuam a ser cliques. `detail >= 2`
+  (clique duplo) maximiza/restaura, como o `data-tauri-drag-region` do Tauri faz.
+- Um erro da janela (uma permissão em falta) vai para um aviso: nunca um botão que não faz nada em silêncio.
+- **Medido na app real** (2026-12-01, passo temporário do auto-teste sob Xvfb, depois removido): `frameless`, os
+  três botões pela ordem, 8 pegas, os ícones desenhados, e as cinco chamadas à janela aceites (`is_maximized`,
+  `toggle_maximize`, `start_dragging`, `start_resize_dragging`) sem erro de permissão. GOTCHA-Xvfb: sem gestor de
+  janelas o `is_maximized` responde sempre `true` e o maximizar/mover/redimensionar não acontecem — o pedido chega,
+  não há quem o execute; essa parte vê-se na máquina do dono, não no auto-teste.
+- Os três `win-dot` decorativos (os pontos à macOS do protótipo) saíram do `index.html`. Nenhum golden mudou (a
+  moldura não entra neles). Testes: `tests/titlebar.test.ts` (domínio, caso de uso com uma janela falsa, e a
+  feature na cadeia real com o IPC falso: botões, arrasto, pegas, e no browser nada).
+- Em fila, da mesma decisão do dono: os controlos de layout na barra («Customize Layout…», painéis, pesquisa), o
+  diálogo «Customize Layout» (visibilidades, posição da barra lateral, alinhamento do painel, Full Screen/Zen/
+  Centered, repor) e os Codicons nas barras.
+
+## Personalizar o layout (`ui-app/src/features/layout/`, 2026-12-01)
+
+A fase seguinte da mesma decisão: os controlos de layout na barra de título e o diálogo «Customize Layout».
+Feature nova e tipada (A7/A8, está em `FEATURES`), a correr no browser e na app:
+
+```
+features/layout/
+  domain/layout.ts        o estado (visibilidades da moldura, lado da barra lateral, caixa de comandos,
+                          centrado, Zen), os valores por omissão, a leitura do que estava guardado, as
+                          classes `lay-*` e as linhas do diálogo. PURO.
+  application/            ports.ts (ShellPort/FullscreenPort/StorePort/LayoutViewPort) + layout-service.ts.
+  ui/                     controls.ts (os dois botões da barra), dialog.ts (o `#lay`), actions.ts
+                          (`layout:*` + Escape + Ctrl+Alt+B), messages.ts (en/ptAO).
+  infrastructure/shell.ts a shell, o armazenamento local e o ecrã inteiro (janela da app, ou a API da página).
+  index.ts                composição, `services.layout`, as entradas da paleta e do menu View.
+  styles.css              as regras das classes e o diálogo (entra DEPOIS do shell.css — é a camada que
+                          modifica a moldura; a ordem está em `app/styles.ts`).
+```
+
+- **Duas verdades, não:** a barra lateral primária, a secundária (o painel do Co-Dev) e o painel inferior
+  continuam a ser as larguras que a `features/shell` guarda (`--side-w`/`--agent-w`/`--panel-h`), com os seus
+  interruptores e atalhos; o diálogo LÊ-AS no acto e alterna-as onde vivem. O ecrã inteiro pergunta-se à janela.
+  Só o que é novo (barra de menus, barra de actividade, barra de estado, lado da barra lateral, posição da caixa
+  de comandos, centrado, Zen) é estado desta feature, guardado em `dx-layout` — **menos o Zen**, que nunca volta
+  guardado (uma app a abrir em Zen esconderia tudo sem explicação).
+- **A moldura passou a ter medidas variáveis:** `--act-w` (barra de actividade), `--status-h` (barra de estado) e
+  `--title-h` no `shell.css`; esconder uma barra é pôr a variável a `0px` e `display:none`. O `#rsz-side` lê o
+  `--act-w`.
+- **Barra lateral à direita:** ela e a secundária trocam de lado (como no VS Code) por `grid-column` explícito, e o
+  arrasto dos separadores inverte-se — o `mkRz` da shell aceita o `inv` como FUNÇÃO e pergunta
+  `services.layout?.sidebarRight()` no momento em que se agarra.
+- **GOTCHA-grelha (corrigido a 2026-12-01, bug do #148): um painel escondido deixa de ser item da grelha.** A
+  moldura é uma grelha CSS e o layout esconde partes com `display:none` — com colocação AUTOMÁTICA, cada parte
+  escondida empurra as outras uma coluna. Medido no Chromium sobre a UI construída (1440×900): o Zen deixava o
+  editor a **0 px** (faixas `0 0 1fr 0`, o editor caía na primeira; o corpo a 132 px), esconder a barra de
+  actividade punha o editor a **250 px** (a largura da barra lateral), e a barra lateral à direita empilhava os
+  quatro painéis em quatro linhas (editor 762×**290**, corpo a 0) porque a colocação esparsa salta de linha quando
+  a coluna vem antes do cursor. Por isso **cada painel tem coluna E linha explícitas** (`.mid>.activity|.side|
+  .edit|.agent` no `shell.css`; o layout troca-as com a barra à direita e o Zen dá a faixa toda ao editor). Nenhum
+  teste sem motor de desenho vê isto — o jsdom não faz layout: a rede é o `e2e/layout.e2e.ts`, que mede a caixa do
+  editor em cada combinação de classes `lay-*` e reprova um editor colapsado.
+- **F11 e Ctrl+K Z** ficam nos atalhos globais (`features/shortcuts.ts`), que perguntam por nós no acto: o F11 é o
+  «step into» quando há sessão de depuração (`dbgActive()`, novo export da `features/debug`) e o ecrã inteiro
+  quando não há. O Ctrl+Alt+B (barra lateral secundária) é da feature. O F11 entrou no `ELSEWHERE` do
+  `e2e/shortcuts.e2e.ts` (como o zoom: é da janela da app, e o headless não prova o ecrã inteiro do browser), e o
+  `seen()` desse e2e passou a olhar para as classes `lay-*` — sem isso, o Ctrl+K Z parecia uma tecla sem efeito.
+- **O alinhamento do painel inferior** (centro, justificado, esquerda, direita — o «Panel Alignment» do VS Code; linha na
+  Posição do diálogo e quatro comandos da paleta) é estado da feature (`panel` no `dx-layout`, classes
+  `lay-panel-justify`/`-left`/`-right`; o centro não tem classe e não muda nada). **Nenhum nó sai do sítio:** com uma
+  dessas classes a `.edit` passa a `display:contents` e os filhos dela (separadores, migalhas, `.ebody`, `#panel`)
+  entram na grelha da `.mid`, que ganha as mesmas quatro linhas; o painel atravessa as colunas do alinhamento e a barra
+  lateral que ele cobre (e o seu `#rsz-*`) acaba por cima dele. Com a barra lateral à direita as colunas trocam e
+  «esquerda» cobre o Co-Dev. O jsdom não faz grelhas: a geometria mediu-se no Chromium (as seis combinações) e o
+  `tests/layout.test.ts` fixa as colunas lidas do CSS. Nada no código mede a `.edit` (verificado antes de lhe tirar a
+  caixa). Barra de actividade secundária não existe no dxtutor (a lateral secundária é o painel do Co-Dev): não se
+  inventou uma opção que não faz nada.
+  Em Zen o alinhamento não conta (as regras levam `body:not(.lay-zen)`): a `.edit` fica com a caixa dela e o Zen
+  dá-lhe a faixa toda, como sem alinhamento. O `e2e/layout.e2e.ts` mede também as seis combinações e o Zen com cada
+  alinhamento.
+- As entradas da paleta e do menu View são da feature (o padrão do zoom: `CMD.push` + redefinir o `items` do View
+  e redesenhar a menubar), não do `app/commands.ts`. O `tests/notes.docs.test.ts` passou a aceitar o rótulo de um
+  comando vindo do catálogo da feature (antes só olhava para os literais do `commands.ts`/`boot-steps.ts`).
+- Nenhum golden mudou. Testes: `tests/layout.test.ts` (domínio, caso de uso com portas falsas, e a feature na
+  cadeia real: os botões pela ordem, o diálogo, as classes, o lado da barra lateral, o Ctrl+Alt+B, a paleta e o
+  menu). **Medido na app real** (passo temporário do auto-teste sob Xvfb, removido): os dois botões, o diálogo com
+  as 11 linhas (12 com o alinhamento do painel), uma visibilidade a aplicar-se (a barra de estado sai do ecrã), repor, e as permissões
+  `set_fullscreen`/`is_fullscreen` aceites.
+
+## Os ícones da interface, medidos (`ui-app/src/boot.ts`, `scripts/icon-audit.mjs`, 2026-12-01)
+
+Decisão do dono (a terceira parte do pedido do Antigravity): **os 63 ícones ficam os nossos** — os Codicons do
+VS Code são **CC BY 4.0**, não MIT como se pensava (no `microsoft/vscode-codicons` o `LICENSE` é CC BY 4.0 e só o
+`LICENSE-CODE` é MIT), e trocar o conjunto por uma licença com obrigação de atribuição não se justificava. Em vez
+da troca, afinaram-se os que estavam medidos fora de tom. **Nada de gosto: tudo medido no motor de desenho**
+(`npm run icons:check` → `scripts/icon-audit.mjs`, Chromium pelo Playwright; o `getBBox` do próprio `<svg>`, que
+conta os `transform` dos filhos).
+
+O que a medição encontrou e ficou corrigido:
+- **`class="fill"` não preenchia nada.** O `base.css` só tinha `svg.ico.fill` (a classe no `<svg>`), e a tabela de
+  ícones põe `class="fill"` no CAMINHO: as 9 formas marcadas herdavam o `fill:none` do svg e desenhavam-se em
+  CONTORNO (`sparkle`, `folder`, `folderOpen`, `dots`, `python`, `rust`, `broadcast`). Regra nova:
+  `svg.ico .fill{fill:currentColor;stroke:none}`.
+- **O buraco do `rust` era pintado com `--bg-side`** (`.ic-hole`): certo na barra lateral, errado em todo o resto.
+  Agora é um buraco a sério — subcaminho com `fill-rule="evenodd"` — e o `.ic-hole` deixou de existir.
+- **O `folder` desenhava fora do viewBox** (a aresta de baixo ia a x = −0,6, 15 de largura): `h-13` → `h-11.8`, e
+  fica 1,6..14,4 como o `folderOpen`.
+- **Descentrados**: `collapse` (6,75 / 6,5), `sparkle` (cy 7), `python` (cx 4,8 — só estava desenhada METADE da
+  marca; a outra é a mesma forma rodada 180°), `rust` e `cloud`. Centrados por `translate` (ou pelos y absolutos,
+  no `sparkle`).
+- **O traço desenhado ia de 0,93 px (barra de estado, 13 px) a 1,58 px (cartão do Code review, 22 px)** — 70% de
+  diferença no mesmo conjunto, porque só dois contextos ajustavam o `stroke-width`. Agora cada contexto que muda o
+  tamanho ajusta-o para o traço VISÍVEL ficar nos ~1,15 px da base: 22 px → 0,84 · 15 px → 1,23 · 14 px → 1,31 ·
+  13 px → 1,42.
+
+Regras que ficam:
+- **`npm run icons:check`** reprova um ícone cortado pelo viewBox, descentrado (centro a mais de 0,8 de (8,8)) ou
+  fora do tamanho de tom (±28% da mediana, 11,6). `chev`, `close`, `win-close`, `win-min` e `dots` estão na lista
+  `THIN`: são estreitos por natureza, como no VS Code.
+- `tests/icons.test.ts` guarda o que se prova sem motor de desenho: a regra do `fill`, nenhum `.ic-hole`, nenhuma
+  coordenada absoluta fora de [−0,5; 16,5] e o traço por tamanho.
+- **Nenhum golden mudou**: os 7 snapshots que mostram ícones não contêm nenhum dos corrigidos (medido antes de
+  mexer — `folder`, `collapse`, `python`, `rust`, `cloud` e `sparkle` não aparecem em nenhum), e o resto da
+  afinação é CSS, que não entra nos snapshots.
+- O conjunto `.cc-ico` do compositor (17/18 px, pesos 1,2–1,7) é outro e ficou como estava: foi afinado à mão para
+  dar ênfase ao botão de enviar.
+
+## O painel Infra do projecto aberto (`tutor_platform::infra`, `features/infra`, 2026-12-01)
+
+Decisões do dono depois da auditoria: o painel serve Platform/DevOps/SRE e fala do PROJECTO ABERTO, não de formulários
+globais (hoje o estado é um só para a app, no LS `env5`/`envx7`; «Connect socket» não liga nada; −/+ e «Delete from
+cluster» mexem nos contextos reais do utilizador com um clique). Secções: Local · Ambientes · Entrega e operação · Co-Dev.
+As partes do desenho do Studio (▶ da stack, ⎈ dos manifestos gerados, segredos por app do desenho) SAEM do painel (o
+RUN e o deploy guiado substituem-nas; o Studio fica com os geradores) e os «Remote hosts» passam para a vista Remote.
+Fases: I1 o comando e o modelo · I2 Local e Ambientes · I3 Entrega e operação · I4 Co-Dev.
+- **I1 — `infra_overview(root)`** (só leitura; `commands/runbook.rs`): as ferramentas no PATH da shell de login
+  (`TOOLS`), o devcontainer, os Compose (serviços e portas, `runplan::compose_services`), os manifestos por pasta
+  (Kubernetes — documentos com `apiVersion`+`kind` —, Kustomize, Helm — o `Chart.yaml` é uma unidade, os templates não se
+  lêem —, Delonix — só objectos `*delonix.io/*`, seja qual for o nome do ficheiro), a pasta que o deploy guiado aplica
+  (`manifests` do `.dxtutor/deploy.json`, `deploy/k8s` por omissão), as pastas de IaC (`ops::iac_dirs`), os ambientes do
+  `deploy.json`, os runbooks, os SLO (`period`: a feature não pode dizer a outra palavra, A8), a fonte de métricas, o que
+  falta (`missing`) e os ficheiros que não se lêem (`problems`). A procura não entra em pastas escondidas nem de build/
+  dependências, vai até 5 níveis e lê no máximo 400 YAML de ≤ 512 KB (medido: ~90 ms neste repositório). Na UI,
+  `infra/domain/overview.ts` (`parseOverview`, `workloads`) e `infra/infrastructure/tauri.ts`; o painel usa-o na I2.
+  Testes: `cargo test -p tutor-platform infra::`, `tests/infra.overview.test.ts`.
+- **I2 — Local e Ambientes** (só na app desktop; no browser fica o pane antigo e os goldens não mudam). Composição no
+  resíduo `features/infra.ts` (`renderProjectPane`), domínio `infra/domain/project-panel.ts`, caso de uso
+  `infra/application/project-panel.ts`, vista `infra/ui/project-view.ts` (catálogo `project-messages.ts`), acções
+  `infra:*` no despachante partilhado. **Local:** o RUN (`services.runner`: estado, Correr/Parar, Run log — o bloco
+  `#ip-run` redesenha-se sozinho pelo `services.infra.infraRunChanged`), as ferramentas no PATH (docker/podman ligam o
+  motor do terminal, como antes), o dev container (Ligar/Desligar reais), os Compose e os manifestos (abrem o ficheiro).
+  **Ambientes:** staging e production (os que o deploy guiado conhece), com o que o `deploy.json` diz (Vault, IaC); o
+  contexto (de `kubectl config get-contexts`, porta `desktopPorts.infra.contexts`, com o kubeconfig do deploy — o
+  `ENVS.kube`) e o namespace são POR PASTA (LS `infra-targets`; a primeira vez, os que a app tinha passam para a pasta
+  aberta) e passam ao `ENVX`, que o deploy e a observabilidade lêem; escolher o contexto sem namespace usa o sugerido
+  (o mais usado nos manifestos do deploy, senão o nome da pasta). Cada ambiente mostra os workloads que o projecto
+  declara com o que o cluster diz (`EnvCluster.read`, só leitura; um clique abre os logs e as métricas) e «Deploy…»
+  (o deploy guiado). Sem −/+, «Delete from cluster», socket, KUBECONFIG, ▶/⎈ do Studio nem hosts SSH (passaram para a
+  vista Remote, que os acrescenta e tira: `features/remote.ts`, guardados no mesmo `ENVS.ssh`). GOTCHA-ordem: abrir uma
+  pasta só passa os alvos ao `ENVX` (o `board_load` tem de ser a primeira chamada: `board.persist.test`); o painel lê o
+  projecto, os contextos e os ambientes na primeira vez que se mostra (`ensure`), no «⟳» e ao mudar um alvo — abrir
+  uma pasta sem abrir o Infra não toca em nenhum cluster. Testes: `tests/infra.project.test.ts`, `tests/remote.r6c.test.ts`
+  e o passo `infraProject` do auto-teste (kubeconfig temporário com um contexto falso, nunca os clusters do utilizador).
+- **I3 — Entrega e operação** (só desktop, a mesma composição): o último deploy de cada ambiente (o registo do deploy
+  guiado, `services.deploy.recent()`; o painel ouve o `services.deploy.subscribe`, ligado no primeiro desenho porque o
+  deploy avalia depois), as pastas de IaC, os runbooks (título, passos, `schedule`), os SLO e a fonte de métricas (do
+  `infra_overview`) e os incidentes POR RESOLVER (`incident_list`, só leitura, lido com o resto no `ensure`/«⟳»; SEV-1
+  primeiro — `domain/project-panel.ts::delivery`). Cada linha leva a quem faz a coisa, pelo `services.ops` (que o
+  `features/ops` regista): um deploy ao deploy guiado desse ambiente, uma pasta de IaC ao Ops com ela escolhida
+  (`ops.selectDir`), um runbook ao Ops com ele escolhido (`selectRunbook`), um incidente ao Platform aberto nele, «A minha
+  fila» à fila do Platform. O que falta diz-se em cada grupo (sem pastas `.tf`, sem `runbooks/*.md`, sem `slo.json`, sem
+  fonte de métricas). A fila NÃO se conta no painel (o `queue_items` chama o `gh` e o `git log`): só se abre. Nada aqui
+  muda alguma coisa. Testes: `tests/infra.project.test.ts` e o passo `infraProject` do auto-teste.
+- **I4 — Co-Dev** (só desktop, com o Co-Dev carregado — `codevAsk.available()`): um «✦» onde há algo para perguntar —
+  o RUN que saiu mal (o comando, o código e o excerto do Run log: `services.runner.excerpt()`, `runner/domain/log.ts::
+  excerpt`), cada ambiente com alvo (aceso quando um workload caiu, não está pronto ou o cluster não respondeu), cada
+  workload que caiu (o botão vive dentro da linha que abre os logs: o handler faz `c.stop()`) — e «✦ Propose …» por
+  baixo do que falta (`infra/domain/codev.ts::proposals`: devcontainer, Compose, manifestos na pasta do deploy,
+  `.dxtutor/deploy.json`, runbooks, `slo.json`; a fonte de métricas não, precisa do URL), mais a secção «Co-Dev» com
+  «✦ Rever a infraestrutura». O contexto é texto de máquina do domínio (`overviewText`, `envText`, `workloadText`,
+  `runText`); o caso de uso `infra/application/codev-assist.ts` pede pelo `codev.ask` partilhado: perguntar é `explain`
+  e segue logo, propor é `change` e fica no compositor (o que o Co-Dev escrever é revisto no editor). Os pedidos dizem
+  sempre para não mudar o cluster (o Co-Dev lê-o pela ferramenta `ide`, `kube.state`). GOTCHA-A8: o catálogo dos
+  pedidos vive em `features/infra-codev-messages.ts`, FORA da subárvore, porque o do SLO nomeia o campo `window` do
+  `slo.json`. Testes: `tests/infra.codev.test.ts` e o passo `infraProject` do auto-teste (o pedido é apanhado: nenhum
+  modelo corre).
+
 ## CSS por feature (`ui-app/src/app/styles.ts`, ADR-0004 U6a)
 
 Não há `public/styles.css` (partiu-se na U6a). Os tokens estão em `app/styles/theme.css`, a base partilhada
@@ -818,26 +1100,53 @@ ADR-0005. Os cursos de linguagem são **plugins** (dados, não código): um repo
 (`learn/domain/catalog.ts`): rust, go, python, typescript, java, kotlin, swift, csharp,
 cpp, sql.
 
-- **Fonte única dos cursos Rust/Go: `courses/<id>/`** (plugin oficial completo, publicado em
-  `ngolacloud/dxtutor-course-<id>` com `scripts/publish-course.sh`). O `tutor-core` embute o TOML. O JSON
-  da UI (`ui-app/src/content/courses/*.json`) é **gerado**: editar só o TOML e correr
-  `python3 scripts/sync-ui-courses.py`. O teste `crates/tutor-core/tests/ui_json.rs` falha se
-  divergirem.
+- **A avaliação sai da IDE (ADR-0008, decisão do dono de 2026-11-28).** O executor é o devcontainer do curso e só
+  ele; nenhum curso fica embutido; a sandbox Podman própria, o kind e a avaliação no browser saem; a IDE fica com a UI,
+  a instalação dos cursos e o LSP. O contrato é o `tutor_core::grade` (protocolo 1: `GradeRequest` no stdin,
+  `GradeReport` no stdout, sem a solução, códigos estáveis) e o avaliador é o `dxtutor-grade` (`crates/tutor-grade`),
+  que entra na imagem do curso por uma fase com nome (`FROM …@sha256:… AS grader`) e corre com `run --rm -i --network none`, o curso
+  só de leitura em `/dxtutor/course`. `tutor_plugins::load_dir` lê um curso de uma pasta com erros explícitos. Na IDE (F2, crate `tutor-course-env`), um
+  curso instalado com `.devcontainer/` prepara-se construindo a imagem (o «Prepare course» de sempre, tipo `container`) e o
+  `submit_step` avalia-o no contentor. **Desde a F4a a IDE só avalia no contentor:** `study::all_courses` são só os
+  plugins instalados, `submit_step`/`learn_run` correm só no contentor (um curso sem `.devcontainer/` dá
+  `COURSE_NEEDS_UPDATE` e a UI oferece «Update the course»), o «Prepare course» é só o build da imagem, o cluster de
+  prática só o Delonix, e um cartão oficial por instalar diz «Install» (`lt-get`, instala o plugin oficial pelo id). A imagem do avaliador (`grader/`) publica-se
+  numa tag `grader-v<versão>` (`.github/workflows/grader-image.yml`, que a prova em cada PR numa imagem de curso). O primeiro curso assim é o `courses/python` 2.0.0. O conteúdo prova-se com
+  `dxt plugin prepare` + `dxt plugin test` (F3a: `dxtutor-grade --check` no contentor do curso; um curso sem
+  `.devcontainer/` é recusado pelos dois) e no CI (`course-images.yml`, Docker e Podman). As dependências de um curso
+  compilam-se na imagem (`DXTUTOR_CARGO_SEED`/`DXTUTOR_GO_SEED`, `tutor_eval::seed`: ligações só de leitura para a pasta
+  da avaliação). **A F4c apagou o caminho antigo:** nenhum curso dentro do binário (o `tutor-core` não tem
+  `builtin_courses`; os testes lêem `courses/` do disco por `course::repo_courses`), a cache preparada na máquina
+  (`course_cache`; fica o `tutor_eval::course_build`: tempo limite e sementes da imagem), o sandbox Podman, o cluster
+  kind, o `odoo_check::run` e o `dxt plugin test --host`. Os runners por linguagem ficam: são o motor do `dxtutor-grade`.
+  No avaliador, um passo de contentores ou ao vivo sem a IDE do outro lado responde `LIVE_UNAVAILABLE`. Trabalho novo de
+  cursos vai para o devcontainer, nunca para runners novos nem `include_str!`. Testes:
+  `cargo test -p tutor-grade` (o binário com o curso de Python do repositório), `-p tutor-core grade` e
+  `cargo test -p tutor-course-env` (um runtime falso: plano, build aprovado, opções do `run`, relatórios);
+  os passos ao vivo do Kubernetes correm no cluster de prática que a IDE mantém com o delonix da máquina
+  (`tutor_course_env::cluster`, estado só dela em `<dados>/dxtutor/practice-cluster`): o avaliador pede cada `kubectl`
+  à IDE (`EngineCall.namespace`) e ela decide-o pelo `livecheck::cluster_call` e volta a verificar o manifesto;
+  com um runtime a sério, `DXTUTOR_REAL_COURSE_ENV=<curso com .devcontainer/> cargo test -p tutor-course-env -- --ignored` (usa o
+  armazenamento de imagens do utilizador: só a pedido; ≈7 min na primeira vez).
+- **Fonte única dos cursos: `courses/<id>/`** (plugin oficial completo, publicado em
+  `ngolacloud/dxtutor-course-<id>` com `scripts/publish-course.sh`). A UI não traz nenhum curso (o JSON e o
+  `sync-ui-courses.py` saíram na F4a); os testes da UI usam `ui-app/tests/fixtures/learn/rust-course.json`, o DTO do
+  backend de duas unidades do Rust (`get_course`), que o teste `the_ui_learn_fixture_is_the_backends_course_dto` compara
+  (`DXTUTOR_WRITE_UI_FIXTURE=1` reescreve-o), servido por um backend falso (`tests/learn-backend.ts`).
 - A avaliação procura o passo por **(linguagem, id)** (`submit_step` com `language`), porque Rust e
-  Go repetem ids de passo. Um plugin com o mesmo id de curso de um embutido substitui-o.
-- As 8 linguagens novas (**Python**, **C++**, **TypeScript**, **SQL**, **Java**, **Kotlin**, **C#** e **Swift**, em `courses/<id>/`) estão embutidas só no backend: o browser não traz o JSON. São avaliados
-  pelos descritores embutidos em `crates/tutor-eval/src/plugin.rs` (Python com `unittest`; C++ com um mini-framework `TEST`/`CHECK`; TypeScript no Node com `dxt.test`; SQL no SQLite do Python com `query`/`script`; Java no source launcher do JDK 21 com `test(...)`; Kotlin com `kotlinc` e coroutines; C# com o Roslyn do SDK do .NET 8; Swift com `swiftc` em modo Swift 6). As linguagens novas
+  Go repetem ids de passo.
+- As 8 linguagens novas (**Python**, **C++**, **TypeScript**, **SQL**, **Java**, **Kotlin**, **C#** e **Swift**, em `courses/<id>/`) são avaliadas
+  no contentor do curso pelos descritores em `crates/tutor-eval/src/plugin.rs` (Python com `unittest`; C++ com um mini-framework `TEST`/`CHECK`; TypeScript no Node com `dxt.test`; SQL no SQLite do Python com `query`/`script`; Java no source launcher do JDK 21 com `test(...)`; Kotlin com `kotlinc` e coroutines; C# com o Roslyn do SDK do .NET 8; Swift com `swiftc` em modo Swift 6). As linguagens novas
   seguem a mesma receita: um descritor ou runner, um curso, e `dxt plugin test courses/<id>`
   com 0 falhas antes de commitar.
 - `crates/tutor-plugins` — manifesto, validação, origem, instalação e registo. É partilhado
   pelos comandos Tauri `plugin_*` (`commands/plugins.rs`) e pelo `dxt plugin …` (tutor-cli).
-- `src-tauri/src/study.rs::all_courses()` — fonte única de cursos (embutidos + plugins, em
-  cache pelo mtime do registo). Nunca chamar `tutor_core::builtin_courses()` directamente no
-  backend.
+- `src-tauri/src/study.rs::all_courses()` — fonte única de cursos (os plugins instalados, em
+  cache pelo mtime do registo). O `tutor-core` não traz cursos (F4c).
 - `features/learn/` (governada por A7/A8, tipada): `domain/` (catalog, course-adapter), `application/`
   (CourseGateway + catalog-service), `ui/actions.ts`, `infrastructure/legacy-bridge.ts`. O
-  resíduo `features/learn.ts` é dono do DOM e do motor. Rust/Go embutidos continuam com
-  avaliação simulada no browser; os cursos do backend usam `submit_step` real.
+  resíduo `features/learn.ts` é dono do DOM e do motor. No browser não há cursos (os cartões dizem «In the desktop
+  app»); no desktop todos usam o `submit_step` real.
 - **Frameworks e ferramentas** (emenda de 2026-11-26 ao ADR-0005): categoria À PARTE das
   linguagens (o tecto de 10 é só delas). `Course.category` (`language` omisso, `framework`, `tool`)
   + `Course.subject` (`django`); o `language` continua a ser o que AVALIA (`python`) e a chave da
@@ -847,6 +1156,18 @@ cpp, sql.
   secção «Frameworks & tools»; o percurso fica com a chave do subject (`LTS.lang = "django"`) e a
   linguagem do curso dá extensão, indentação e avaliador. Sem curso: «Coming soon», como uma
   linguagem sem plugin.
+- **Lições interactivas** (`tutor_core::lesson`; no Rust, todas as unidades: `u1` a `u26` e as de bases de dados `udb1` a `udb6`; no Go, todas as unidades: `u1` a `u20` e
+  `udb1` a `udb6`; no Python, por agora `py-u01` a `py-u11`, as outras ainda com `concepts` e drills): um passo
+  `concept` com `[[unit.step.lesson]]` (text/note/run/fail/trace/ask/table) abre num leitor a toda a largura no lugar do
+  `body`. Cada texto é `{en, pt}` e o curso segue a língua da IDE (`[unit.pt]`, `[unit.step.pt]`, `justification_pt`): o backend manda as
+  duas e só o `learn/domain/lesson.ts` (`localizeCourse`) escolhe, ao ler (`course()`; o `LOCALE` ainda não existe no eval).
+  Nos desafios: `task`, `hints` (uma a uma) e `forbid` (recusado no Rust antes de compilar: `ANSWER_FORBIDDEN`). Os programas são
+  PROVADOS pelo `dxtutor-grade --check` e correm pelo `learn_run` (só passos com lição; no contentor do curso se o tem —
+  `Submission::Run`, avaliador ≥ 0.9.0, um mais antigo dá `GRADER_TOO_OLD` —, senão como um drill; no browser mostra-se a saída
+  provada). UI: `application/lesson-session.ts` (estado por passo, uma corrida por bloco), `ui/lesson-view.ts`; um bloco redesenha-se
+  sozinho. GOTCHA-markdown: o `mdFull` não aguenta um `*` de código dentro de itálico/negrito (o teste `draws …` apanha-o).
+  Testes: `cargo test -p tutor-core lesson`, `-p tutor-grade`, `-p dxtutor-ide a_forbidden_answer`, `tests/learn.lessons.test.ts`,
+  `e2e/learn-lesson.e2e.ts`.
 - **Passos de projecto** (`tutor_core::ProjectFiles`, `crates/tutor-core/src/project.rs`): um
   desafio com `project` (starter/tests/solution em ficheiros, `main`, `readonly`) no lugar de
   `starter`/`tests`/`gabarito`. As regras (caminhos seguros, só editáveis na entrega, só de leitura
@@ -857,97 +1178,78 @@ cpp, sql.
   (`lt-file`). Testes e solução nunca vão para o webview.
 - **Ficheiros de apoio** (`tutor_core::support`, Learn P1): um curso declara uma vez `[support]`
   (caminho na pasta de trabalho → ficheiro do plugin), só de leitura e partilhados por TODOS os passos.
-  Quem lê o curso carrega-os (`tutor_plugins::support::load_support` do disco, sem ligações simbólicas;
-  os embutidos por `include_str!`, uma tabela por curso em `course.rs` que um teste compara com a
-  declaração); `Course::phase(step)` junta-os ao `Phase.support` e o descritor escreve-os depois dos do
+  Quem lê o curso carrega-os (`tutor_plugins::support::load_support` do disco, sem ligações simbólicas);
+  `Course::phase(step)` junta-os ao `Phase.support` e o descritor escreve-os depois dos do
   passo, sem nunca substituir nada (`create_new`). Os runners nativos (Rust/Go) recusam-nos. Nunca vão
   para o webview. Use SEMPRE `course.phase(step, …)` (não `step.as_phase`) onde se avalia.
-- **Curso Dxjs** (`courses/dxjs/`, o 1.º framework oficial, embutido só no backend, avaliado pelo
-  descritor TypeScript): o dxjs não está no npm, por isso o `support/` traz o `cdn/dxjs.js` 1.2.0
-  (reconstruído dos tarballs da release, sha256 fixo), um shim por pacote `@dxjs/*`, o happy-dom 15.11.7
+- **Curso Dxjs** (`courses/dxjs/`, o 1.º framework oficial, avaliado pelo descritor TypeScript): o dxjs não está no npm, por isso o `support/` traz o `cdn/dxjs.js` 1.3.0
+  (reconstruído dos tarballs da release e do `cdn/dxjs.entry.ts` da tag, sha256 fixo, igual byte a byte
+  ao do `npm run build` na tag), um shim por pacote `@dxjs/*` (os nomes do `src/index.ts`, seguindo os
+  `export * from "./…"`: o `asyncView`/`awaitBlock`/`asyncList` do `@dxjs/dom`), o happy-dom 15.11.7
   num só ficheiro e o `@dxtutor/dom` (DOM no `globalThis`, como os testes do dxjs). Regenerar/verificar
   com `node scripts/vendor-dxjs.mjs <checkout dxjs> <tarballs> --check`. Os passos de projecto TS correm
   `node --test` sobre os `*.test.ts` ocultos; os desafios de um ficheiro importam por alias
-  (`effect as effectForTest`) para não chocar com os nomes do aluno. GOTCHA (dxjs 1.2.0): uma ligação
-  reactiva dentro de uma linha de `list` morre na 1.ª mudança da lista (os efeitos da linha pertencem
-  ao efeito da lista): o curso põe na chave o que muda (`t.id + ":" + t.done`). O `dxt plugin test`
-  diz a versão da ferramenta (`version_cmd` dos descritores).
-- **Curso Seiva e cache preparada (Learn P1):** `courses/seiva/` (framework, avaliado em `rust`,
-  embutido só no backend como o Python e o Dxjs; sem ficheiros de apoio). As dependências vivem UMA vez na `[build]` do curso
-  (`tutor_core::build`): `[build.vars]` tem a origem do Seiva (`git … tag = "v0.2.0"`; passar ao
-  crates.io é mudar essa linha), `resolve` junta-as às de cada passo no parse. Com `prepare = true` a
-  avaliação NUNCA vai à rede: `tutor_eval::course_cache` (raiz `DXTUTOR_COURSE_CACHE` ou
-  `<data>/dxtutor/course-cache/<id>`, partilhada com o `dxt`) tem o `CARGO_HOME`, o `target`, o
-  `Cargo.lock` e o marcador com a impressão digital das dependências; sem ele (ou desactualizado) a
-  avaliação recusa com `COURSE_NOT_PREPARED`. A única ida à rede é «Prepare course»: o backend
-  constrói os comandos (`course_prepare_status`), o diálogo partilhado mostra-os, e `course_prepare`
-  só corre o comando aprovado se for o plano actual, auditado antes e com o resultado (a recusa
-  audita-a a UI). Na linha de comandos, `dxt plugin prepare courses/seiva` antes do `dxt plugin test`.
-  `timeout_secs` do curso dá o tempo limite de cada compilação. Testes: `cargo test -p tutor-core
-  build`, `-p tutor-eval course_cache` e `--test course_cache_real` (git `file://`, sem rede),
-  `tests/learn.prepare.test.ts`.
-- **Curso Django e cache pip (Learn P2a):** `courses/django/` (framework, avaliado em `python`, só no
-  backend; 9 unidades, um projecto Django com `manage.py` por unidade). A cache preparada tem um gestor
-  por linguagem (`tutor_core::CacheKind`: `cargo` para Rust, `pip` para Python). Num curso Python cada
-  linha de `[build] dependencies` é `nome==versão --hash=sha256:…` (`tutor_core::pip_requirement`, no
-  parse: sem intervalos, URLs, índices nem opções; todas as transitivas fixadas; sem `prepare` é erro).
-  Preparar = `python3 -m venv --clear <cache>/venv`, `pip install --require-hashes --only-binary=:all:
-  --no-cache-dir --index-url https://pypi.org/simple -r requirements.txt` com `PIP_CONFIG_FILE=/dev/null`
-  (a única ida à rede) e `pip check`; a avaliação põe o venv à frente do `PATH` com `PIP_NO_INDEX=1` e o
-  tempo limite do curso. Um projecto Python com `manage.py` na raiz corre com `manage.py test` (o
-  descritor Python; «no tests ran» também falha). O plano lista os pacotes (`Plan::packages`, nome,
-  versão, origem) e o diálogo de aprovação mostra-os antes do comando (`ApprovalRequest.list`), no Seiva
-  e no Django. O Django 5.2 LTS: actualizar = as três linhas fixadas (hash da roda no PyPI),
-  `dxt plugin prepare` e `dxt plugin test courses/django`. Testes: `cargo test -p tutor-core build`,
-  `-p tutor-eval course_cache` e `--test course_cache_pip_real` (índice `file://`, sem rede),
-  `tests/learn.prepare.test.ts`, `tests/approval.test.ts`.
-- **Cursos de ferramentas (Learn P2b, parte offline):** `courses/kubernetes/` (11 unidades offline e 7 ao vivo, abaixo; kubectl
-  v1.36) e `courses/delonix/` (9 unidades, Delonix 0.2.0; o README do delonix ainda diz «0.1.x»),
-  categoria `tool`, linguagem `yaml`, embutidos só no backend. Avaliam-se por verificações
-  (`tutor_core::toolcheck` = forma, lista permitida e avaliação; `tutor_eval::tool_runner` = YAML e
-  comandos): cada desafio é um passo de projecto com um `checks.toml` oculto — `[[check]]` (caminho num
-  documento + uma afirmação: `equals`, `matches`, `only_keys`, `selects`, `among`, `doc_count`…) e
-  `[[run]]` SÓ de `kubectl kustomize <dir>`, `delonix manifest render -f` e `delonix compose config -f
-  -p` (provados sem rede nem motor no código do delonix em `edba10a1c` e medidos com `strace`;
-  `kubectl apply|create --dry-run=client -f` liga à API e `delonix manifest validate` lê os stores e
-  varre cgroups do anfitrião: recusados). Sem shell, ambiente limpo, `HOME`/`XDG_*`/`DELONIX_ROOT` e
-  um `KUBECONFIG` vazio temporários; guardas no Rust: kustomization sem rede nem Helm, compose com a
-  porta do anfitrião e sem `$`, `depends_on` desconhecido (o delonix 0.2.0 entra em pânico).
-  Ferramenta em falta = erro com o que instalar; um drill YAML só se lê. `dxt plugin validate` valida
-  os `checks.toml` e `dxt plugin test` diz a versão de cada ferramenta. Na UI, `EVALUATION_LANGUAGES`
-  (o `yaml`: extensão e indentação, fora do tecto de 10). Testes: `cargo test -p tutor-core
-  toolcheck tool_course`, `-p tutor-eval tool_runner`, `-p tutor-plugins --test tool_courses`,
-  `tests/learn.tools.test.ts`; guia em `docs/plugins/README.md`.
-- **Kubernetes ao vivo (Learn P3b):** as unidades 12–18 de `courses/kubernetes/` aplicam os manifestos num
-  **cluster de prática** — kind v0.33.0 sobre Podman sem root, Kubernetes v1.36.4 — e lêem o resultado. As regras
-  vivem no Rust: `tutor_core::livecheck` (os `[[live]]` do `checks.toml`, a lista permitida — `apply`, `get -o
-  json|yaml`, `rollout status|undo|history`, `wait --for=condition`, `logs`; kubeconfig, contexto e namespace são
-  do avaliador — e o `manifest_problems` antes de cada `apply`: só tipos com namespace, sem `hostPath`/`hostPort`/
-  privilegiados, só as imagens preparadas), `tutor_eval::kindbox` (kind e imagem do nó FIXADOS no código, sha256 e
-  digest; um Podman só do curso — `rootless_storage_path`, `XDG_RUNTIME_DIR` próprio em `/run/user/<uid>`,
-  `CONTAINERS_*` e registos bloqueados —; rede `--internal` na sub-rede fixa `198.18.250.0/24` (fora dos pools do Podman,
-  do Docker e do kind; `subnet_conflicts` recusa-a se as redes do Podman do utilizador ou as rotas do anfitrião a usarem —
-  medido: com o `XDG_RUNTIME_DIR` próprio, o userns e o rootless-netns da caixa não são os do utilizador); o processo de pausa e a pasta de execução saem com o
-  cluster) e o `CacheKind::Cluster` (`yaml`: linhas `registo/repo:tag@sha256:…`). Num namespace novo por avaliação
-  (`dxt-<passo>-…`, apagado no fim); as `[[check]]` que não lêem saídas ao vivo correm antes e, falhando, o cluster
-  nem é tocado. Só os passos ao vivo precisam da cache (`livecheck::phase_needs_cache`). O cluster nasce na
-  primeira avaliação (≈1 min, ≈900 MB) ou por «Start practice cluster», sai por «Delete cluster» (os dois aprovados e
-  auditados: `learn_cluster_start`/`_delete`; `learn_cluster_status` só lê) e ao fim de 20 min sem uso
-  (`study::start_cluster_reaper`, que também limpa os `dxtutor-*` deixados por outra execução) — a aprovação do
-  «Prepare course» diz que é assim. Sem Podman/cgroup v2/delegação/user namespaces/D-Bus: `kindbox::probe` diz o
-  quê, a avaliação recusa com `LIVE_UNAVAILABLE` e o `dxt plugin test` salta os passos ao vivo. GOTCHA-podman: um
-  Podman sem root ignora o `graphroot` e o `runroot` do `storage.conf` (usa `rootless_storage_path` e
-  `$XDG_RUNTIME_DIR/containers`) e a base do libpod guarda-os da 1.ª vez: a caixa define tudo desde a 1.ª
-  chamada. Testes: `cargo test -p tutor-core livecheck build toolcheck`, `-p tutor-eval kindbox tool_runner`,
-  `tests/learn.cluster.test.ts`; `dxt plugin prepare courses/kubernetes` + `dxt plugin test courses/kubernetes`
-  (cria, mede e apaga o cluster). O Podman do kind fica em `kindbox/podman.rs`, à parte da caixa do Learn P3a:
-  o kind chama o `podman` sem as flags por comando dessa caixa e precisa de uma rede interna e de um nó privilegiado
-  (rootless), que ela proíbe; o `ImageRef`/`normalize_image` do `tutor_core::build` é o mesmo texto do P3a.
+  (`effect as effectForTest`) para não chocar com os nomes do aluno. O 1.3.0 corrigiu as linhas de
+  `list`: cada uma tem a sua raiz e as ligações vivem enquanto a linha existe (no 1.2.0 morriam na 1.ª
+  mudança da lista); a unidade 11 chaveia pelo `id` e liga o que muda, e um teste dela falha com o 1.2.0.
+  O `@dxjs/stream` não está no bundle cdn nem tem shim. O `dxt plugin test` diz a versão da ferramenta
+  (`version_cmd` dos descritores).
+- **`[build]` de um curso** (`tutor_core::build`): as dependências declaram-se UMA vez (`[build.vars]`, p.ex. a origem
+  do Seiva, `git … tag = "v0.2.0"`; `resolve` junta-as às de cada passo no parse) e `prepare = true` diz que a avaliação
+  nunca vai à rede. Desde o ADR-0008 quem as instala é a imagem do `.devcontainer/` do curso (o Seiva compila-as numa
+  semente, o Django faz `pip install --require-hashes` das mesmas linhas — `tutor-cli/tests/django_course.rs` confere
+  que batem certo —) e o avaliador tira-as do curso (`Course::dependencies_in_image`). Num curso Python cada linha é
+  `nome==versão --hash=sha256:…` (`tutor_core::pip_requirement`: sem intervalos, URLs, índices nem opções). O
+  «Prepare course» é o build da imagem: o backend constrói o comando (`course_prepare_status`), o diálogo partilhado
+  mostra-o com as imagens base (`ApprovalRequest.list`), `course_prepare` só corre o aprovado, auditado antes e com o
+  resultado. `timeout_secs` dá o tempo limite de cada compilação (`tutor_eval::course_build`). Testes: `cargo test
+  -p tutor-core build`, `tests/learn.prepare.test.ts`, `tests/approval.test.ts`.
+- **Cursos de ferramentas** (`courses/kubernetes/`, `courses/delonix/`, linguagem `yaml`; `courses/podman/` e
+  `courses/docker/`, linguagem `dockerfile`; categoria `tool`). Avaliam-se por verificações (`tutor_core::toolcheck` =
+  forma, lista permitida e avaliação; `tutor_eval::tool_runner` = YAML e comandos): cada desafio é um passo de projecto
+  com um `checks.toml` oculto — `[[check]]` (caminho num documento + uma afirmação: `equals`, `matches`, `only_keys`,
+  `selects`, `among`, `doc_count`…) e `[[run]]` SÓ de `kubectl kustomize <dir>`, `delonix manifest render -f`, `delonix
+  compose config -f -p` (provados sem rede nem motor; `kubectl apply|create --dry-run=client` liga à API e `delonix
+  manifest validate` lê os stores: recusados) e, nos cursos de contentores, a gramática de `tutor_core::podcmd`
+  (build/run/volume create/exec/healthcheck run/inspect/history/logs/stop + `append`; o de Docker escreve `docker …`).
+  Sem shell, ambiente limpo, `HOME`/`XDG_*`/`DELONIX_ROOT` e um `KUBECONFIG` vazio temporários; guardas no Rust:
+  kustomization sem rede nem Helm, compose com a porta do anfitrião e sem `$`. **Contentores e cluster são da IDE:** o
+  avaliador no contentor do curso não tem motor; cada comando de contentores vai à IDE (`tutor_eval::engine_proxy` →
+  `tutor_course_env::practice`, que relê o comando, guarda o Containerfile com `tutor_core::containerfile` contra as
+  imagens do curso INSTALADO e corre-o no Docker ou no Podman da máquina com `--pull=never`, `--network=none`,
+  `--cap-drop=ALL`, limites, nomes da corrida e a etiqueta `io.dxtutor.practice`, apagando tudo no fim). As unidades
+  12–18 do Kubernetes são **ao vivo** (`tutor_core::livecheck`: `apply`, `get -o json|yaml`, `rollout status|undo|history`,
+  `wait --for=condition`, `logs`; `manifest_problems` antes de cada `apply`: só tipos com namespace, sem `hostPath`/
+  `hostPort`/privilegiados, só as imagens do curso) no cluster de prática da IDE no Delonix (acima), num namespace novo
+  por avaliação (`dxt-<passo>-…`, apagado no fim); as `[[check]]` que não lêem saídas ao vivo correm antes e, falhando,
+  o cluster nem é tocado. As imagens de prática são o `[build] dependencies` (`registo/repo:tag@sha256`,
+  `CacheKind::Images`/`Cluster`), puxadas pelo digest no «Prepare course»; a avaliação nunca puxa. Ferramenta em falta
+  = erro com o que instalar. Testes: `cargo test -p tutor-core toolcheck tool_course podcmd containerfile livecheck`,
+  `-p tutor-eval tool_runner engine_proxy`, `-p tutor-course-env`, `-p tutor-plugins --test tool_courses`,
+  `tests/learn.tools.test.ts`, `tests/learn.cluster.test.ts`; guia em `docs/plugins/README.md`.
+- **Curso de Odoo (Learn P3c):** `courses/odoo/` (framework `odoo`, linguagem de avaliação `odoo-module`)
+  constrói o `l10n_ao` (PGC, impostos, posições fiscais, NIF, províncias) e o `l10n_ao_hr`
+  (INSS, IRT, feriados) para o **Odoo 18, 19 e 20**, um desafio por série (ids `odoo<série>-sNN-…`). O TOML
+  é **GERADO** por `scripts/build-odoo-course.py` a partir de `courses/odoo/src/` (texto, estágios e
+  módulos reais por camada `common`/`18.0`/`19.0`/`20.0`; `--check`, `--tree série estágio pasta`):
+  nunca se edita à mão. Cada desafio declara no `checks.toml` uma tabela `[odoo]` (`tutor_core::odootest`:
+  série, módulos, etiquetas, `min_tests`, `enterprise`) e o `tutor_eval::odoo_check::run_local` corre-a no contentor
+  do curso, cuja imagem traz o PostgreSQL e os Odoo (`DXTUTOR_PG_BIN`, `DXTUTOR_ODOO_HOME`): `-i … --test-tags …
+  --stop-after-init` (`--without-demo=all` só no 18), e lê o registo: módulos carregados, a linha
+  `odoo.tests.result` e NENHUM aviso ou erro (a lista `BENIGN_WARNINGS` só tem o que se mediu numa
+  instalação limpa). Os passos Enterprise (o `l10n_ao_hr_payroll`, só 18 e 19) só correm com
+  `DXTUTOR_ODOO_ENTERPRISE_<major>` (montado `:ro`); sem ele o `--check` salta-os
+  (`ODOO_ENTERPRISE_MISSING`); o dxtutor nunca descarrega nem copia código Enterprise. Regra do módulo
+  (decisão do dono): todo o valor legal é um registo editável na UI, semeado com a fonte e
+  `noupdate="1"`; um valor não confirmado vai vazio e a conta recusa nomeando-o. Os factos legais e o que
+  ficou de fora estão em `courses/odoo/README.md`; as diferenças entre séries em `courses/odoo/VERSIONS.md`.
+  Testes: `cargo test -p tutor-core odoo`, `-p tutor-eval odoo_check`; `dxt plugin prepare courses/odoo` +
+  `dxt plugin test courses/odoo`.
 - Testes: `cargo test -p tutor-plugins`, `ui-app/tests/learn.domain.test.ts`,
   `learn.onboarding.test.ts`, `learn.frameworks.test.ts`; o plugin-fixture só de testes
-  `crates/tutor-plugins/tests/fixtures/framework-project` passa por `dxt plugin test`
-  (`tutor-cli/tests/plugin_test_project.rs`), pelo `study` (`src-tauri/tests/learn_project_step.rs`)
-  e pela UI. Guia de autoria: `docs/plugins/README.md`.
+  `crates/tutor-plugins/tests/fixtures/framework-project` passa pelo `dxtutor-grade --check`
+  (`tutor-grade/tests/project_fixture.rs`; o `dxt plugin test` recusa-o, não tem `.devcontainer/`), pelo `study`
+  (`src-tauri/tests/learn_project_step.rs`) e pela UI. Guia de autoria: `docs/plugins/README.md`.
 
 ## Extensões VS Code — contribuições declarativas (ADR-0005, Fase 4)
 
@@ -1106,7 +1408,8 @@ chamava os comandos `lsp_*` (quem os usava era a `ui-next`, apagada em `e2a89b3`
 - **`application/lsp-client.ts`:** `lsp_start` uma vez por pasta, `didOpen` uma vez por
   ficheiro (bus `editor:tab`), `didChange` com versões (bus `workspace:changed`), hover,
   definição, e repinta o editor quando chegam diagnósticos do ficheiro aberto.
-- **`ui/editor-hooks.ts`:** rato parado → cartão `#lsp-hover`; F12 ou Ctrl+clique → definição;
+- **`ui/editor-hooks.ts`:** rato parado → cartão `#lsp-hover`; F12 ou Ctrl+clique → definição (o Ctrl+clique usa o
+  PONTO clicado, no `mousedown`: o WebKitGTK não põe o cursor onde se clicou com o Ctrl);
   Shift+F12 → lista de referências; F2 → caixa de rename (`ui/popups.ts`: `#lsp-refs`,
   `#lsp-rename`). Listeners delegados no `document`, sem mexer no `editor.ts`; não publica globais.
 - **Completion** (`domain/completion.ts`, `ui/completion-hooks.ts` + `ui/completion-view.ts`, comando
@@ -1387,6 +1690,37 @@ O separador IaC do Ops tem Pipeline · Plano · Segurança e política · Drift 
   apply do ficheiro revisto, bloqueio, aceitação, segredo no estado), `cargo test -p tutor-board accepted_risks`,
   `tests/ops.test.ts` e o passo `iac` do auto-teste.
 
+## O gateway de IA da organização (`tutor_llm::gateway`, `src-tauri/src/llm_policy.rs`, `platform/desktop/gateway.ts`)
+
+O dxtutor pode ser cliente do gateway de IA da organização (a ideia do LiteLLM, sem ele: um serviço na rede, como o
+`seiva-ai-gateway`). A política decide-se e aplica-se no Rust, em CADA caminho que chama um modelo — o Co-Dev e o seu
+revisor (`codev_agent::make_provider`, `codev_review::reviewer_for`, a autonomia), o `llm_chat`, o
+`assistant_chat_stream` e o estudo (`request_hint`/`plan`/`fix` caem no `OfflineProvider`). Uma chamada recusada nunca
+chega à rede. Regras (`Policy::load`/`check`, com testes):
+- **O ficheiro da organização manda:** `/etc/dxtutor/llm.json` (macOS `/Library/Application Support/dxtutor/`, Windows
+  `%ProgramData%\dxtutor\`), `{require_gateway, allow_local, gateway: {url, api}}`. Um ficheiro estragado recusa tudo
+  (gateway exigido, sem gateway, sem locais).
+- **O `.dxtutor/llm.json` do projecto só aperta;** o URL dele só vale depois de confiado (`/comandos`, tipo `llm`) — um
+  repositório não pode desviar o código para um gateway seu. Gateway: sistema > projecto confiado > o da pessoa
+  (`gatewayUrl`/`gatewayApi` do `providers.json`).
+- **Com o gateway exigido**, só passa o fornecedor `gateway` e, se `allow_local` (omissão: sim), o Ollama num
+  endereço desta máquina. URL: `https`, ou `http` só para loopback; sem credenciais, query nem fragmento.
+- **O fornecedor `gateway`** fala a API Anthropic (`/v1/messages`, `x-api-key`) ou OpenAI (`/v1/chat/completions`,
+  Bearer, `max_tokens`); o modelo é a ROTA do gateway (obrigatória, nunca adivinhada); sem betas, sem fallbacks do
+  servidor, sem o workspace da Anthropic. A chave é `llm:gateway` no keychain, ou `DXTUTOR_GATEWAY_KEY`.
+- `llm_policy_status(root)` (só leitura) devolve a política e lembra a pasta aberta para os caminhos que não recebem
+  uma; a UI chama-o no arranque e no `dx:workspace` (`platform/desktop/llm.ts`).
+- **UI (fase B, só desktop):** o `PROV.gateway` só existe quando a política tem um gateway (nunca no browser: nenhum
+  golden muda); o `loadCfg` corre antes dele, por isso a rota, o ligado e o activo guardados repõem-se no
+  `syncGatewayProv`. Com o gateway exigido, o activo passa a um fornecedor permitido e os outros dizem «bloqueado
+  pela política». As Definições ganham a secção do gateway (`platform/desktop/gateway.ts`, puro: o aviso, o URL/API
+  da pessoa — fechados quando vêm da organização ou do projecto — e as rotas); o cartão «Gateway» guarda a chave como
+  os outros. As rotas vêm de `llm_gateway_routes` (o `GET /v1/models` do gateway, no backend; a chave nunca chega à
+  página) e aparecem também na lista de modelos do compositor (`localModels("gateway")`).
+- Testes: `cargo test -p tutor-llm gateway`, `cargo test -p dxtutor-ide llm_policy gateway keys::` (servidores locais
+  verificam o caminho, os cabeçalhos e a rota em cada API), `tests/desktop.gateway.test.ts` e o caso do gateway em
+  `tests/codev.composer.test.ts`.
+
 ## Keychain e Vault (r23 F4c1, `crates/tutor-platform`, `ui-app/src/features/vault/`)
 
 O token do Vault e as chaves de API dos modelos vivem no keychain do sistema (`tutor_protect::keychain`, reexportado
@@ -1577,8 +1911,198 @@ pastas de build saltam), ou o que o `.dxtutor/workspace.json` diz (`projects: [{
   instruções do projecto (AGENTS.md/CLAUDE.md da pasta) juntam-se às da raiz; o system prompt lista os projectos do
   workspace (só com mais de um, no máximo 15); um pedido do chat só muda ficheiros do projecto sem perguntar (âmbito
   `<p>/**`; fora dele a política pergunta sempre — RF-G03). Uma issue usa o âmbito dela.
+- **Duas raízes por sessão:** os caminhos (âmbito, change sets, reservas, git, papéis, regras) são do workspace
+  (`Session.project_root`); a base do Project e o registo de auditoria são os do projecto (`Session.board_root`,
+  `codev_agent::board_root`). O prompt da issue, o plano da sprint, a verificação de âmbito e as worktrees recebem as duas;
+  a issue diz o seu projecto (`IssueRun.project`) e a mesma chave noutro projecto é outra issue (o ramo de uma nunca serve
+  a outra). O painel «Rever e integrar», a autonomia e os pull requests recebem as duas no `Place {root, board}`
+  (`src-tauri/src/place.rs`; os comandos levam `project`, a pasta relativa, e os eventos também): git, regras do
+  arquitecto, secret scan e a evidência do revisor são do repositório inteiro; Project, auditoria, delegações e PR são do
+  projecto; as verificações obrigatórias correm na pasta do projecto dentro da worktree do candidato, e a ref e a
+  worktree do candidato e a worktree do Co-Dev (fase 3) chamam-se `Place::git_name` (a chave, com um hash do projecto
+  quando não é o do topo do repositório; uma worktree antiga só com a chave continua a ser do seu projecto —
+  `codev_worktree::worktree_name`; dois ramos derivados iguais distinguem-se pela pasta). Delegar, aprovar funcionalmente,
+  Ready e Done pedem o sim de cada `team.json` que defina pessoas (`roles::each_team`/`require_on_issue`: o do projecto
+  nunca afrouxa o do workspace; o `project_apply` recebe a pasta aberta em `workspace`). **A issue é a mesma seja qual for
+  a pasta aberta** (o workspace ou o projecto sozinho): o nome, o candidato (`Place::git_dir`, o topo do repositório), as
+  equipas, as regras do arquitecto (as de CADA pasta, do topo até ao projecto — `place::governing`), a máscara dos `.env` e as
+  reservas de ficheiros (`codev_agent::claim_scope`) vêm do repositório, nunca da pasta aberta. As regras e
+  ADRs do projecto são protegidas como as do workspace (`roles::approvers_in`, a sandbox), e os `.env` dessas pastas entram
+  no filtro de segredos (`Place::learn`). Quem guarda uma worktree (sessão aberta em qualquer pasta dela, trabalho por
+  commitar em qualquer sítio dela) também não depende da pasta aberta. Fora de um repositório git manda a pasta aberta; um
+  repositório dentro de outro (submódulo, mesmo declarado no `.dxtutor/workspace.json`) aberto sozinho é OUTRO repositório:
+  nome, candidato, equipas, regras e reservas são os dele. Uma pasta só conta como repositório se o git a aceitar
+  (`place::is_repo`). Na UI a issue é uma referência
+  (`integration/domain/issue-ref.ts`: `DX-1` ou `DX-1@apps/web`, lida como «DX-1 (apps/web)»);
+  na faixa, `key` é o nome da worktree e `issue` a chave.
+  O registo exportado e as evidências da raiz juntam os dos projectos do workspace (`board::workspace_roots`:
+  nunca os de outro repositório que esteja dentro, salvo declarado) e cada linha diz o seu (`AuditEntry.project`); o Source Control junta
+  da mesma forma os change sets (`DX-1 (apps/web)`).
 - Testes: `cargo test -p tutor-agent workspace::`, `cargo test -p dxtutor-ide a_session_in_a_project`,
-  `tests/workspace-projects.test.ts` (inclui o adaptador do Co-Dev a mandar `backlog` e `project` ao backend).
+  `tests/workspace-projects.test.ts` (inclui o adaptador do Co-Dev a mandar `backlog` e `project` ao backend),
+  `cargo test -p dxtutor-ide place:: codev_review codev_autonomy roles::` e `tests/integration.ipc.test.ts`.
+
+## Ler a web (H5a, `tutor_agent::tools::web`, conjunto 15)
+
+`web_fetch` (`url`, `offset`) lê uma página do próprio IDE (não da sandbox dos comandos) e devolve texto: o HTML sem
+scripts nem estilos, com títulos, listas, ligações e código; 20 000 caracteres por chamada; só tipos de texto. Quem
+pode ser lido decide-o a política (`Policy::web_verdict`), antes do modo plano e sem pedido do humano (é investigação):
+- um domínio da lista CONFIADA do projecto (`.dxtutor/sandbox.json`, `network: "allowlist"` + `allowDomains`, a mesma
+  da H1b; passa pelo `session_sandbox` para `Policy.web_domains`) ou de uma regra `web_fetch:<domínio>` (ou `web_fetch`
+  sozinho) lê-se logo; outro pergunta, com «permitir sempre» para esse domínio; `web_fetch:<domínio>` em `deny` recusa;
+- esta máquina e a rede interna (`localhost`, privados, link-local — o serviço de metadados de uma cloud —, `.local`,
+  `.internal`, um nome sem ponto) pergunta SEMPRE, como perigoso e sem «sempre».
+Na ferramenta, o que a política não vê: um URL com um segredo que a redacção conhece é recusado; um nome público que
+resolve para um endereço interno é recusado e a ligação só vai aos endereços verificados (o `resolver` do ureq); um
+redireccionamento não é seguido (o URL novo é outra chamada, decidida de novo); credenciais no URL nunca. Não é «só
+leitura» para o loop, para que os sub-agentes (só ferramentas de leitura e sem política) nunca cheguem à rede. Testes:
+`cargo test -p tutor-agent tools::web permissions::`.
+
+## Compactação para todos os fornecedores (H5b, `tutor_agent::agent`, `/compact`)
+
+O Claude compacta no servidor (beta `compact-2026-01-12`); os outros (Codex, Gemini, Ollama) compactam no CLIENTE:
+quando o último pedido passou de `AgentConfig.client_compaction_at` tokens (`codev_agent::client_compaction_at`: Ollama
+80k, os outros 150k; Claude `None`), antes do pedido seguinte o próprio modelo resume o início da conversa (um pedido
+sem stream para a UI) e o aviso «contexto compactado» aparece. O histórico continua só a crescer: o resumo vai no bloco
+`dxtutor_compaction` (`{summary, keep_from}`), o primeiro da resposta que respondeu ao pedido compactado, e cada pedido
+seguinte envia o resumo como mensagem da pessoa e o histórico a partir de `keep_from` (`request_view`); o bloco nunca
+chega a um fornecedor. O corte (`compaction_cut`) mantém a última mensagem da pessoa, ou a última chamada com os seus
+resultados (um resultado segue a sua chamada); um resumo novo é feito sobre a vista do anterior (cumulativo). O
+`/compact` (comando do IDE, tratado no `send`, nunca expandido) resume tudo já; no Claude diz que o servidor o faz.
+Testes: `cargo test -p tutor-agent --test agent_loop` (`…compacted_on_the_client…`, `compact_now_…`).
+
+## Imagens na conversa (H5c, `tutor_agent::types::Image`, conjunto 16)
+
+Uma imagem (PNG, JPEG, GIF, WebP — o tipo lê-se dos bytes, `Image::sniff`) entra MEDIDA (≤ 3,75 MB: `MAX_IMAGE_BYTES`;
+sem redimensionar) e o histórico nunca a muda depois. Chega por dois caminhos:
+- **O `read`** (conjunto 16, a descrição di-lo; o 15 continua a dizer «binário») devolve-a dentro do `tool_result` da
+  chamada (`ToolOutput.images` → `ToolResult.images` → conteúdo em blocos: o texto e cada `image` base64).
+- **O compositor**: colar uma captura ou anexar um ficheiro de imagem dá um chip; as imagens seguem À PARTE do texto
+  (`host.send(q, images)` → `handlePrompt` → `codevEngine.chat` → `agentChat.send` → `gateway.send(…, images)` →
+  `codev_agent_send` com `images`), no máximo 8 por mensagem; o backend volta a verificar cada uma (`images_in`). Com o
+  Co-Dev a trabalhar esperam (a fila só guarda texto); um `/comando` não as leva; sem o agente v2 a mensagem segue sem
+  elas e um aviso di-lo. Textos em `ui/image-messages.ts`.
+- **Fornecedores:** o Claude recebe os blocos tal como estão; no Chat Completions (Codex, Gemini) uma mensagem `tool` só
+  leva texto, por isso as imagens dos resultados seguem numa mensagem `user` logo a seguir (`image_url` com data URL); o
+  Ollama nativo recebe-as em `images` (fora da estimativa do `num_ctx`).
+- **A redacção nunca toca nos bytes de uma imagem** (`mask_json_count` salta o `data` de uma fonte base64, os data URLs
+  e o `images` do Ollama): mudá-los estragava a imagem. O que uma captura MOSTRA não é redigido.
+Testes: `cargo test -p tutor-agent types:: openai:: --test flow`, `cargo test -p tutor-protect redact`,
+`tests/codev.composer.test.ts`, `tests/codev.agent-chat.test.ts`.
+
+## Hooks completos (H5d, `tutor_agent::hooks`, `.dxtutor/hooks.json`, só com confiança)
+
+- **`pre_tool` corre ANTES de o humano ser perguntado** (antes corria depois da aprovação), para cada chamada válida.
+  Exit 2 ou `{"decision":"deny"}` no stdout bloqueia (o humano nem é perguntado; uma escrita em hunks é rejeitada);
+  `{"decision":"ask","reason"}` obriga a perguntar, em qualquer modo; `{"decision":"allow"}` dispensa uma pergunta
+  vulgar. O conselho segue no `PendingCall.hook` (`HookAdvice`) e o `Policy::decide` aplica-o DEPOIS das regras:
+  nunca dispensa uma pergunta perigosa nem desfaz uma recusa (deny, modo plano, sem pedido, issue terminada).
+- **`session_start`** (`{event, source: "new"|"resume"}`): o stdout entra como nota do operador no primeiro pedido
+  (`Session.notes`); falhas são avisos de arranque.
+- **`prompt_submit`** (`{event, prompt}`): exit 2 recusa o pedido antes de tudo (nem a issue começa, nem o modelo é
+  chamado: um aviso e o fim do turno); com exit 0, o stdout segue como nota do operador logo a seguir ao pedido. O
+  `/compact` não passa por ele.
+Testes: `cargo test -p tutor-agent hooks:: permissions:: --test agent_loop`, `cargo test -p dxtutor-ide
+session_start_and_prompt_submit_hooks`.
+
+## MCP por HTTP (H5e, `tutor_agent::mcp`)
+
+Um servidor do `mcp.json` (do utilizador, ou do projecto com confiança) é local (`command`, stdio, dentro da sandbox)
+ou remoto (`url` + `headers`, o transporte «Streamable HTTP»), nunca os dois (`load_config` recusa). Remoto: cada
+mensagem é um `POST` (`Accept: application/json, text/event-stream`, `MCP-Protocol-Version`); a resposta vem em JSON
+ou SSE (`sse_messages` lê até à resposta, um pedido do servidor pelo meio é recusado); a sessão segue no
+`Mcp-Session-Id` e fecha-se com um `DELETE` quando o cliente sai. Só `https`, ou `http` para esta máquina
+(`url_allowed`). `${env:NOME}` nos cabeçalhos lê-se do ambiente do IDE; uma variável em falta é erro, nunca um
+cabeçalho vazio. A ligação é do IDE, fora da sandbox dos comandos. Sem OAuth por agora. Testes: `cargo test -p
+tutor-agent mcp::` (um servidor HTTP falso: sessão, SSE, cabeçalhos, `DELETE`).
+
+## Sub-agentes que escrevem (H5f, `tutor_agent::tools::subwork`, conjunto 17)
+
+O `task` ganha o papel `implementer`: o sub-agente trabalha numa worktree git temporária feita de uma FOTOGRAFIA do
+projecto como está (HEAD + mudanças por commitar + ficheiros novos que o git não ignora, com um índice privado: o
+índice e o stash do humano não mudam), só com `read`/`glob`/`grep`/`edit`/`write`/`git_status`/`git_diff` — nada corre
+comandos sem um humano. No fim, o que mudou volta como patch (`git diff --binary` contra a fotografia), guardado em
+`<git dir>/dxtutor/patches/task-<ms>.patch` (o `.git` lê-se de dentro da sandbox), e a worktree sai. O projecto NÃO
+muda: o Co-Dev aplica o patch com `git apply` (pede aprovação) ou refaz com `edit`. Os outros papéis continuam só de
+leitura. Testes: `cargo test -p tutor-agent subwork --test flow`.
+
+## O Co-Dev sem janela (H6a, `src-tauri/src/headless.rs`)
+
+`dxtutor-ide agent -p "<pedido>"` (ou o pedido no stdin) corre o Co-Dev sem abrir a janela — para scripts e CI — com o
+MESMO harness (`codev_agent::start`/`send`: ferramentas, política e regras do projecto, sandbox, hooks e MCP confiados, a
+base do Project e a auditoria do IDE, as sessões gravadas — `--resume <id>` continua uma, e o IDE abre-a). O `main.rs`
+decide antes do `run()`. Ninguém está ao teclado: um plano aprovado segue; o resto que a política pergunte é recusado com
+o motivo (o turno continua sem isso) e uma `ask_human` é respondida uma vez com «decide tu». Modo `auto` por omissão (uma
+pergunta perigosa continua a perguntar — e é recusada). `--cwd`, `--provider`, `--model`, `--effort`, `--mode`,
+`--output text|json|stream-json` (`stream-json`: cada `AgentEvent` numa linha e no fim `{type: "result"}`). Saída: 0
+terminou; 1 não correu (sem chave, sem pasta, erro do fornecedor); 2 uso; 3 parou antes (limite, recusa, cancelado).
+Chaves e base como a app: `DXTUTOR_CONFIG_DIR`/`DXTUTOR_DATA_DIR` ou as pastas XDG de `ao.ngolacloud.dxtutor-ide`.
+Os comandos de teste e lint são os do projecto da raiz do workspace. `--plan` = só leitura (o modo plano, e aqui nem um
+plano é aprovado).
+- **Limites:** `--max-cost USD` e `--max-requests N` param a corrida (`cost_limit`/`request_limit`, código 3). O custo
+  (`tutor_agent::cost::Meter`) conta os sub-agentes (o `task` dá o total do seu turno) e é sempre dito no stderr.
+- **H6b — `dxtutor-ide agent review [--base REF] [--post N]` (`src-tauri/src/headless/review.rs`):** revê as mudanças do
+  ramo desde a base (`base...HEAD`; por omissão `origin/HEAD`, `origin/develop`, `origin/main` ou `main`) e responde com
+  `## Summary` / `## Findings` (`**high|medium|low** path:line — …`) / `## Verdict`; `--post N` comenta-a no PR N pelo `gh`.
+  Um revisor ENXUTO, não uma sessão Co-Dev: só `read`/`glob`/`grep` (sem shell, MCP nem sub-agentes), as instruções do
+  projecto, as regras do arquitecto já verificadas, o diff (60 KB, o código antes da documentação, sem lock files nem
+  snapshots) e effort `low`. Por omissão US$ 0,50 e 12 pedidos: a 60% do custo, ou a 2 pedidos do limite, deixa de ler e
+  responde com o que tem (o comentário diz «Incomplete»), em vez de falhar; o comentário diz sempre o que gastou. O
+  workflow `.github/workflows/codev-review.yml` SÓ corre a pedido (a label `codev-review` no PR, que ele tira no fim, ou à
+  mão), nunca num push; modelo, effort e limites são variáveis do repositório (`CODEV_REVIEW_*`). ACONSELHADORA (nunca
+  bloqueia), só com o segredo `ANTHROPIC_API_KEY`.
+- **H6c — agentes agendados (`src-tauri/src/schedule.rs`): `dxtutor-ide agent schedule add --name N --when
+  hourly|daily@HH:MM|weekly@Mon@HH:MM --cwd DIR -p "…" [--write]` / `list` / `run <id>` / `remove <id>`.** O agendamento é
+  da PESSOA (no `schedules.json` da config da app), nunca de um ficheiro do projecto — um repositório nunca põe um agente
+  a correr sozinho. Instala-se como um timer do `systemd --user` (`dxtutor-agent-<id>.timer`, `Persistent=true`) que chama
+  `agent schedule run <id>` deste binário; só as formas de `when` acima chegam ao `OnCalendar=` (`on_calendar`). Só de
+  leitura por omissão (modo plano); `--write` = modo `auto`, com o que a política perguntar recusado. Cada execução fica
+  em `<data>/schedules/<id>/<hora>.json`, vai para a auditoria como qualquer sessão, e um `notify-send` (se existir) diz
+  como acabou. `DXTUTOR_SYSTEMCTL` aponta outro `systemctl` (os testes).
+Testes: `cargo test -p dxtutor-ide headless schedule` e `--test headless_agent` (o binário real contra um Ollama falso:
+escreve, recusa o `rm -rf`, responde, código 0; a revisão não muda nada e é comentada no PR por um `gh` falso; um agendamento
+instala o timer num `systemctl` falso, corre só de leitura, guarda a execução, notifica e sai).
+
+## MCP remoto com OAuth e descrições fixadas (`tutor_agent::mcp`, `src-tauri/src/codev_mcp.rs`)
+
+O cliente MCP fala stdio (servidor local, na sandbox H1) e Streamable HTTP (`{"url": "https://…/mcp", "headers"?,
+"oauth"?: {"clientId"?, "scopes"?}}`): POST com `Accept: application/json, text/event-stream`, resposta JSON ou SSE,
+`Mcp-Session-Id` e `MCP-Protocol-Version` em cada pedido, DELETE ao fechar. As regras são do Rust, com testes:
+- **URL** (`mcp::url_allowed`): `https`, ou `http` só para esta máquina (`localhost`, qualquer IP de loopback); nunca
+  credenciais no URL (vão em `headers` com `${env:NOME}`). Um servidor remoto liga-se a partir do IDE, fora da sandbox
+  dos comandos; o de um `.dxtutor/mcp.json` só conta com o ficheiro confiado (a regra de sempre).
+- **OAuth** (`mcp::oauth`, a especificação de autorização do MCP 2025-06-18): um 401 com `WWW-Authenticate: Bearer
+  resource_metadata=…` → RFC 9728 → RFC 8414 (com a descoberta OIDC como alternativa, nas duas posições do caminho) →
+  RFC 7591 quando não há `clientId` (cliente público, um registo por entrada: a porta do redireccionamento muda) →
+  código de autorização com PKCE S256, `state` verificado, `resource` (RFC 8707) e o browser a voltar a
+  `http://127.0.0.1:<porta>/callback`. Cada endereço descoberto passa pelo `url_allowed`; um servidor de autorização
+  que anuncia métodos PKCE sem S256, um `issuer` diferente ou metadados de recurso doutra origem são recusados. Os
+  tokens (acesso e renovação, com o `token_endpoint`/`client_id` de que a renovação precisa) vão para o keychain
+  (`tutor_protect::keychain`, conta `mcp:<url canónico>`), nunca para um ficheiro nem para a UI; renovam-se antes de
+  expirar e num 401 (uma vez). Falhando, o servidor «precisa de entrar» (`mcp::NEEDS_SIGN_IN` no erro,
+  `AuthState::NeedsSignIn`) e as ferramentas dele ficam de fora — o browser NUNCA abre a meio de um turno. Um servidor
+  com o seu próprio `Authorization` nos `headers` não usa OAuth. Um erro só leva o `error`/`error_description` do
+  servidor, nunca um token.
+- **Entrar é do humano:** `codev_mcp_sign_in` (abre o browser pelo `open_browser` do Vault, espera 3 min),
+  `codev_mcp_sign_out` — os dois no registo de auditoria (`record_ide_audit`, feature `mcp`) antes e com o resultado;
+  sem auditoria não correm. Uma sessão em que o servidor estava ligado apanha o token novo no 401 seguinte (relê o
+  keychain); um servidor que não ligou entra na próxima conversa.
+- **Descrições fixadas** (`mcp::pins`, a defesa contra o «rug pull»): na primeira ligação de um servidor fixa-se o
+  SHA-256 do nome, da descrição e do `inputSchema` (JSON canónico) de cada ferramenta; depois, uma ferramenta mudada
+  ou nova NÃO chega ao modelo (`connect_all_with` com `pins`) e fica em `pending` com a definição nova; uma que
+  desaparece sai. O servidor conhece-se pelo nome e por onde corre (URL ou linha de comando). O ficheiro é
+  `~/.config/dxtutor/mcp-pins.json`, ao lado do `trusted.json` (`pins::beside`), nunca no projecto.
+  `codev_mcp_approve_tool` só aprova a definição que o humano viu (o hash; se mudou outra vez, recusa) e é auditado.
+  Vale para as sessões novas: uma retoma usa as definições gravadas e uma ferramenta retida fica sem ligação.
+- **UI** (só desktop; nenhum golden mudou): o `ExtensionsStatus` traz `mcpDetails` (transporte, URL, estado da
+  entrada, ferramentas à espera com a definição antiga e a nova); o separador «Co-Dev run» desenha uma linha só para
+  os servidores remotos ou com ferramentas à espera (`ui/harness-view.ts::mcpRows`, catálogo `ui/mcp-messages.ts`),
+  com «Sign in»/«Sign out» e «Review changes», que abre o diálogo de aprovação partilhado com o antes e o depois
+  (`application/harness.ts::mcpApproval`); o `/comandos` diz quais precisam de atenção.
+- Testes: `cargo test -p tutor-agent mcp::` (um servidor MCP HTTP falso e um servidor de autorização falso: 401 →
+  descoberta → registo → PKCE verificado → renovação → «precisa de entrar»; uma descrição mudada retida até ser
+  aprovada, em HTTP e em stdio; as regras do URL), `cargo test -p dxtutor-ide codev_mcp`, `tests/codev.harness.test.ts`
+  e o caso MCP de `tests/codev.agent-chat.test.ts`.
 
 ## A ferramenta `ide` e as skills do IDE (H3/H4, `src-tauri/src/ide_tool.rs`, `ide_tool/ops.rs`, `tutor_agent::extensions`)
 
@@ -1690,6 +2214,24 @@ O IDE tem de ser leve e nunca travar a máquina. Regras medidas (amostragem da t
   falham sem diagnósticos (antes registavam `null` e passavam).
 - **Memória devolvida:** o glibc guarda o que uma thread liberta na arena dela; depois do `load_workspace` (dezenas de
   MB passageiros) o `crate::trim_soon()` chama o `malloc_trim(0)` 3 s depois (medido: 152 → 108 MB com este repositório).
+- **Não redesenhar o que não mudou (P4, 2026-12-01).** O que pesa na thread da UI é o DOM, não o cálculo: o editor
+  recriava a margem e o realce inteiros a cada tecla (0,3–1,1 s por tecla num ficheiro de 3366 linhas; o realce em si
+  50–100 ms). O `paintEd` leva ao DOM só as linhas que mudaram (`patchRows`; cada linha continua a ser o filho de índice
+  `n` da `#ed-gut`/`#ed-hl`), tira as marcas postas por cima (`clearMarks`: `bp`, `dbg-cur`, `.dv-inline`, `.el`,
+  `.bl-inline`) para o `paintEdFull`/`annotateLine` as voltarem a pôr, e guarda o realce de cada linha (`hlCached`):
+  49–82 ms por tecla. Uma marca nova posta numa linha depois da pintura entra no `clearMarks`. O mesmo no Commit Graph
+  (um clique muda só a linha e o painel). Mede-se na app real com um passo temporário do auto-teste sob Xvfb (o
+  `perf` dá os limites que ficam); prova-se com um teste que a vista parcial é igual a uma pintura de raiz
+  (`tests/editor.patch.test.ts`).
+- **Só as linhas à vista levam o realce (P4b, 2026-12-01).** Num ficheiro com mais de 400 linhas o `paintEd` desenha
+  com conteúdo só as linhas à vista e 80 de cada lado (`drawRange`, pelo `scrollTop` do `#ebody`) e a mais larga (a
+  largura da `.ed-wrap` é a dela); as outras existem, vazias, com as mesmas classes — cada linha continua a ser o filho
+  de índice `n`, por isso quem marca linhas (breakpoints, depurador, Error Lens, blame, comentários) não mudou. O
+  scroll só ACRESCENTA: as linhas que entram (30 de margem) ganham o conteúdo num só parse, antes das marcas que já lá
+  estejam; a pintura seguinte do mesmo ficheiro mantém as que já tinham conteúdo (`keptRows`; esvaziá-las a cada tecla
+  custava tanto como desenhá-las). Sem layout (jsdom, separador escondido) desenha tudo. Medido na app (debug, sob
+  carga, A/B intercalado, medianas): abrir o `editor.ts` (3366 linhas) 1022→585, 1558→740 e 630→516 ms em três
+  sessões; teclar igual; um salto para uma zona ainda por desenhar custa 60–110 ms uma vez (era ~15 ms).
 - Medidas e método em `docs/v2/NOTAS-desempenho.md`.
 
 ## Regras ao mexer aqui
@@ -1708,6 +2250,7 @@ O IDE tem de ser leve e nunca travar a máquina. Regras medidas (amostragem da t
 - `docs/architecture/ADR-0005-learning-track-plugins.md` — plugins de curso, 10 linguagens, VS Code.
 - `docs/architecture/ADR-0006-ide-real.md` — o fim dos dados de demonstração e cada feature no backend real (R0–R6).
 - `docs/architecture/ADR-0007-studio-arquitectura-sistema.md` — o Studio de arquitectura de sistema (painéis, grupos, setas, Mermaid, o agente propõe).
+- `docs/architecture/ADR-0008-cursos-no-devcontainer.md` — a avaliação dos cursos no devcontainer do curso (`dxtutor-grade`), nada embutido na IDE.
 - `docs/plugins/README.md` — guia para quem escreve cursos (em inglês, para contribuidores).
 - `docs/architecture/ARCHITECTURE.md` — visão geral; §6 (CSP) liga a migração dos
   `onclick` inline ao endurecimento de `script-src 'unsafe-inline'`.

@@ -8,7 +8,8 @@ export interface ProjectGateway {
   /** Desktop with the store available. */
   available(): boolean;
   load(root: string): Promise<unknown>;
-  apply(root: string, op: Record<string, unknown>): Promise<unknown>;
+  /** `workspace` (H2): the open folder, when the Project is the one of a project inside it. */
+  apply(root: string, op: Record<string, unknown>, workspace?: string): Promise<unknown>;
   issue(root: string, key: string): Promise<unknown>;
   reports(root: string): Promise<unknown>;
   /** The exact prompt the issue goes to Co-Dev with (RF-B03): `{text, lang, source, version, tokens}`. */
@@ -56,8 +57,9 @@ export interface Git {
 export interface CodevPort {
   available(): boolean;
   work(issue: Issue, project: Project): void;
-  /** F4: sends the issue with its exact prompt (template rendered by the backend). */
-  workWith?(issue: Issue, prompt: IssuePrompt): void;
+  /** F4: sends the issue with its exact prompt (template rendered by the backend). H2: `project` — the project
+   *  of the workspace the issue is in (unset: the workspace's own). */
+  workWith?(issue: Issue, prompt: IssuePrompt, project?: string): void;
 }
 
 /** The prompt an issue goes to Co-Dev with (`project_issue_prompt`, RF-B03/B04). */

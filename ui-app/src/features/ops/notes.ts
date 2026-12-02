@@ -16,7 +16,7 @@ export const OPS_NOTES: FeatureNotes = {
   actions: [
     {
       title: "Abrir o Ops",
-      where: ["paleta: «Ops: IaC Plan, Kubernetes and Cloud»", "pane Infra › «Ops — IaC · Kubernetes · Cloud»"],
+      where: ["paleta: «Ops: IaC Plan, Kubernetes and Cloud»", "pane Infra › «Ops — IaC · Kubernetes · Cloud»", "pane Infra › Ambientes › «Ops ›»", "pane Infra › Entrega e operação › «Ops ›»"],
       what: "Abre o separador Ops com as secções Infraestrutura como código, Kubernetes, Cloud, Runbooks e Fontes de dados.",
       howTo: ["Abre uma pasta na app desktop.", "Abre o Ops pela paleta ou pelo botão no topo do pane Infra."],
       flow: ["O separador lê as pastas com `.tf`, o cluster do pane Infra, o estado das CLIs de cloud, os runbooks e as fontes, cada um pelo seu comando do backend."],
@@ -25,7 +25,7 @@ export const OPS_NOTES: FeatureNotes = {
     },
     {
       title: "Pipeline de IaC",
-      where: ["Ops › Infraestrutura como código › Pipeline"],
+      where: ["Ops › Infraestrutura como código › Pipeline", "pane Infra › Entrega e operação › uma pasta de IaC (abre o Ops com ela escolhida)"],
       what: "Corre init, fmt, validate, as regras internas, tflint, checkov, trivy, os segredos guardados no estado, o plano, o drift, conftest e infracost sobre a pasta escolhida. Cada etapa diz ok, falhou, não instalado (com como instalar), não ligado ou saltado — uma ferramenta em falta nunca aparece a verde.",
       howTo: ["Escolhe a pasta de IaC na lista.", "Carrega em «Run the pipeline» e vê as etapas a chegar.", "Clica numa etapa para ver o comando, a dica e a saída."],
       flow: [
@@ -85,7 +85,7 @@ export const OPS_NOTES: FeatureNotes = {
       where: ["Ops › Kubernetes"],
       what: "O namespace para onde o pane Infra aponta: pods (com o problema de cada um), deployments com o histórico, serviços e eventos.",
       howTo: [
-        "Liga o cluster no pane Infra (kubeconfig, contexto, namespace).",
+        "No pane Infra, escolhe o contexto e o namespace de um ambiente e carrega em «Ops ›» desse ambiente.",
         "«Logs» abre logo num terminal; «Shell», «Restart», «Scale…», «Port-forward…», «Roll back to this…» e «Delete» pedem aprovação com o comando exacto.",
         "«✦ Why?» num pod com problemas pede ao Co-Dev a causa provável.",
       ],
@@ -102,7 +102,7 @@ export const OPS_NOTES: FeatureNotes = {
     },
     {
       title: "Runbooks como código",
-      where: ["Ops › Runbooks"],
+      where: ["Ops › Runbooks", "pane Infra › Entrega e operação › um runbook (abre o Ops com ele escolhido)"],
       what: "Corre os runbooks do repositório (`runbooks/*.md`) passo a passo. As verificações correm sem perguntar mas só se forem só de leitura; as acções pedem aprovação e recebem as credenciais do Vault só para esse passo; as decisões registam as tuas palavras. Cada passo fica guardado como evidência.",
       howTo: [
         "Escreve o runbook: passos `## 1. título [check|action|decision]`, um bloco de comando e `expect:` (entre crases ou `/regex/` verifica-se sozinho).",
@@ -158,7 +158,7 @@ export const PLATFORM_NOTES: FeatureNotes = {
   actions: [
     {
       title: "A minha fila",
-      where: ["paleta: «Platform: My Queue»"],
+      where: ["paleta: «Platform: My Queue»", "pane Infra › Entrega e operação › «A minha fila ›»"],
       what: "Lista o que está à tua espera, calculado do estado real: PRs que pedem a tua revisão (com a regra do CODEOWNERS), achados de IaC bloqueantes em `.tf` que mudaste, runbooks recorrentes em atraso, incidentes que comandas e o teu último deploy falhado. Cada item diz porque é teu e tem uma acção.",
       howTo: [
         "Abre a fila pela paleta.",
@@ -184,7 +184,7 @@ export const PLATFORM_NOTES: FeatureNotes = {
     },
     {
       title: "Incidentes",
-      where: ["paleta: «Platform: Incidents»"],
+      where: ["paleta: «Platform: Incidents»", "pane Infra › Entrega e operação › um incidente aberto, ou «Incidentes ›»"],
       what: "Incidentes locais, abertos por uma pessoa: a cronologia (evidência, verificações feitas e não feitas, notas), o estado, a confiança e a pergunta «a causa principal estava certa?».",
       howTo: [
         "«Open an incident…» pede o que está a acontecer e a gravidade (SEV-1 a SEV-4).",

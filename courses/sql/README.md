@@ -18,8 +18,16 @@ Every unit opens with a **concepts** reading text, then alternates:
 | Intermediate | GROUP BY, joins, outer joins, subqueries, set operations, modifying data, constraints, normalization, NULL logic, transactions, indexes, N+1, pagination, views, upserts |
 | Advanced | CTEs, recursive CTEs, window ranking, window aggregates, JSON, dates, triggers, query optimization, hierarchies, gaps & islands, pivoting, data cleaning, analytics |
 
-Grading needs only **Python 3** (`python3`): its standard library ships SQLite, so the
-`sqlite3` CLI isn't required.
+## Grading
+
+Since 2.0.0 the course is graded in its own container (`.devcontainer/`), not on your machine: you
+need Podman, Docker or delonix, and nothing else. The image has Python 3.12, whose standard
+library ships SQLite. **Prepare course** in the app builds it once (the only step that uses the
+network); every grading then runs offline, as a normal user, with the course read-only. Every
+image is pinned by digest.
+
+The app picks the first runtime it finds (Podman, Docker, delonix); set
+`DXTUTOR_COURSE_RUNTIME` to choose another.
 
 ## Hidden tests
 

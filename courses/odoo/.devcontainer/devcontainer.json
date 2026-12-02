@@ -1,0 +1,7 @@
+{
+  // The course's environment: dxtutor builds this image in "Prepare course" and grades your answers in it.
+  "name": "dxtutor course: Odoo",
+  "build": { "dockerfile": "Containerfile" },
+  // A grading runs a PostgreSQL and an Odoo.
+  "hostRequirements": { "memory": "4gb" }
+}

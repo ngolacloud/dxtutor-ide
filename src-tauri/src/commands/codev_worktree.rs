@@ -23,6 +23,12 @@ fn db(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     crate::board::db_path(app)
 }
 
+/// A pasta do Project da issue: a do projecto do workspace (H2), ou a própria pasta aberta.
+fn board(root: &str, project: Option<&str>) -> Result<String, String> {
+    crate::codev_agent::board_folder(std::path::Path::new(root.trim()), project)
+        .map(|b| b.display().to_string())
+}
+
 async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
@@ -38,9 +44,11 @@ pub async fn codev_worktree_plan(
     app: tauri::AppHandle,
     root: String,
     key: String,
+    project: Option<String>,
 ) -> Result<tutor_eval::gitwork::codev::WorktreePlan, String> {
     let (db, base) = (db(&app)?, base(&app)?);
-    blocking(move || uc::plan(&db, &base, root.trim(), key.trim())).await
+    let board = board(&root, project.as_deref())?;
+    blocking(move || uc::plan(&db, &base, root.trim(), &board, key.trim())).await
 }
 
 /// Cria a worktree da issue com o comando aprovado (`command`, tal como o plano o mostrou); auditado
@@ -52,9 +60,22 @@ pub async fn codev_worktree_create(
     key: String,
     command: String,
     decided_at: Option<i64>,
+    project: Option<String>,
 ) -> Result<tutor_eval::gitwork::codev::WorktreeInfo, String> {
     let (db, base) = (db(&app)?, base(&app)?);
-    blocking(move || uc::create(&db, &base, root.trim(), key.trim(), &command, decided_at)).await
+    let board = board(&root, project.as_deref())?;
+    blocking(move || {
+        uc::create(
+            &db,
+            &base,
+            root.trim(),
+            &board,
+            key.trim(),
+            &command,
+            decided_at,
+        )
+    })
+    .await
 }
 
 /// As worktrees do Co-Dev do repositório, cada uma com a sessão aberta que lá trabalha (nenhuma:
@@ -64,8 +85,8 @@ pub async fn codev_worktrees(
     app: tauri::AppHandle,
     root: String,
 ) -> Result<Vec<uc::Listed>, String> {
-    let base = base(&app)?;
-    blocking(move || uc::list(&base, root.trim())).await
+    let (db, base) = (db(&app)?, base(&app)?);
+    blocking(move || uc::list(&db, &base, root.trim())).await
 }
 
 /// Limpa a worktree de uma issue sem sessão aberta, com o comando aprovado: sai se não tiver
@@ -104,10 +125,13 @@ pub async fn codev_worktree_commit(
     message: String,
 ) -> Result<String, String> {
     let (db, base) = (db(&app)?, base(&app)?);
-    let (r, k) = (root.trim().to_string(), key.trim().to_string());
-    let sha = blocking(move || uc::commit(&db, &base, root.trim(), key.trim(), &message)).await?;
+    let r = root.trim().to_string();
+    let (sha, board, issue) =
+        blocking(move || uc::commit(&db, &base, root.trim(), key.trim(), &message)).await?;
     // Multi Co-Dev, phase 5: the autonomy that stopped only for uncommitted work asks again (once)
-    crate::codev_autonomy::committed(&r, &k);
+    if let Ok(at) = crate::place::Place::within(&r, &board) {
+        crate::codev_autonomy::committed(&at, &issue);
+    }
     Ok(sha)
 }
 

@@ -34,6 +34,8 @@ import { mountTerminalView, isAppKey, type TerminalView } from "./ui/terminal-vi
 import { renderProblems, problemCounts } from "./ui/problems-view";
 import { renderOutput } from "./ui/output-view";
 import { renderServices, type ServicesModel } from "./ui/services-view";
+import { runCardHtml } from "./ui/run-card-view";
+import { PANEL_RUN_CARD_MESSAGES } from "./ui/run-card-messages";
 import { renderAssistant, promptForCommand, promptForProblem, ASSISTANT_MARK } from "./ui/assistant-view";
 import { bindActions, type ActionTable } from "./ui/actions";
 
@@ -192,9 +194,10 @@ function boot(): void {
     svc.stackLoading = false;
     drawServices();
   }
+  const tRun = translator(PANEL_RUN_CARD_MESSAGES);
   function drawServices(): void {
     const el = $("#pc-services");
-    if (el) renderServices(el, svc);
+    if (el) renderServices(el, svc, runCardHtml(L.runCard(), svc.ports, tRun));
   }
 
   const dbgEl = (): HTMLElement | null => $("#pc-dbg");
@@ -292,6 +295,9 @@ function boot(): void {
     "sv-open": { on: "click", run: (e) => workspace.openUrl(e.on) },
     "sv-copy": { on: "click", run: (e) => { void copyText(e.on).then((ok) => L.toast(ok ? `Copied ${e.on}` : e.on)); } },
     "sv-up": { on: "click", run: () => { L.composeUp(); } },
+    "sv-run-log": { on: "click", run: (e) => { const [service, level] = e.on.split("|"); L.runShowLog(service || null, level === "error" || level === "warn" ? level : null); } },
+    "sv-run-stop": { on: "click", run: () => L.runStop() },
+    "sv-run-start": { on: "click", run: () => L.runStart() },
     "sv-down": { on: "click", run: () => { L.composeDown(); } },
     "dx-ask-cmd": { on: "click", run: (e) => {
       const f = terminals.failures()[parseInt(e.on, 10)];
@@ -396,9 +402,26 @@ function boot(): void {
       runTask: (line, o) => {
         L.setPanelTab("terminal");
         view.showShared(false);
-        return terminals.runTask(line, { label: o?.label, cwd: o?.cwd ?? null, env: o?.env ?? null, vault: o?.vault ?? null });
+        return terminals.runTask(line, { label: o?.label, cwd: o?.cwd ?? null, env: o?.env ?? null, vault: o?.vault ?? null, onData: o?.onData ?? null });
       },
       log: (ch, text, err) => output.append(ch, text, err ? "error" : "info"),
+      stopTask: async (label, graceMs = 8000) => {
+        const live = () => terminals.list().find((t) => t.kind === "task" && t.label === label && t.exited === null);
+        const t = live();
+        if (!t) return false;
+        terminals.write(t.id, "\x03"); // Ctrl+C: o compose pára os contentores, um servidor de dev sai limpo
+        for (let waited = 0; waited < graceMs && live(); waited += 200) await new Promise((r) => setTimeout(r, 200));
+        if (live()) await terminals.kill(t.id);
+        return true;
+      },
+      focusTask: (label) => {
+        const t = terminals.list().filter((x) => x.kind === "task" && x.label === label).pop();
+        if (!t) return false;
+        L.setPanelTab("terminal");
+        view.showShared(false);
+        terminals.focus(t.id);
+        return true;
+      },
       inspect: () => ({
         terminals: terminals.list().map((t) => ({ id: t.id, kind: t.kind, label: t.label, shell: t.shell, process: t.process, cwd: t.cwd, exited: t.exited })),
         failures: terminals.failures().map((f) => ({ command: f.command, exitCode: f.exitCode, output: f.output })),
@@ -421,6 +444,7 @@ function boot(): void {
       drawToolbar();
       drawOutput();
     },
+    redrawServices: () => { if (visible("services")) drawServices(); },
     drawServices: () => {
       svc.stack = L.stack();
       svc.compose = L.root() ? L.composeFile() : null;

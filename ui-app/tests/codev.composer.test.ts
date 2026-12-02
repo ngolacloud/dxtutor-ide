@@ -83,6 +83,7 @@ test("anexos: menções e ficheiros entram no pedido; comandos «/» vão sozinh
 function setup() {
   document.body.innerHTML = '<div id="ag-compose"><textarea id="ag-input"></textarea></div>';
   const sent: string[] = [];
+  const sentImages: Array<Array<{ name: string; data: string }>> = [];
   const toasts: string[] = [];
   const dictLang = { v: "pt" };
   const dict = { ready: true, recording: false, text: "olá mundo", calls: [] as string[] };
@@ -105,7 +106,10 @@ function setup() {
   };
   const state = { running: false, mode: "assist", provider: "claude", model: "claude-opus-5-5", effort: "high" as Effort, ctx: true };
   const host: ComposerHost = {
-    send: (q) => sent.push(q),
+    send: (q, images) => {
+      sent.push(q);
+      sentImages.push(images ?? []);
+    },
     stop: () => sent.push("<stop>"),
     running: () => state.running,
     mode: () => state.mode,
@@ -116,6 +120,7 @@ function setup() {
       { key: "claude", name: "Claude", model: state.provider === "claude" ? state.model : "claude-opus-5-5", on: true },
       { key: "gemini", name: "Gemini", model: "gemini-pro", on: true },
       { key: "ollama", name: "Ollama", model: state.provider === "ollama" ? state.model : "qwen2.5-coder:14b", on: true },
+      ...(state.provider === "gateway" ? [{ key: "gateway", name: "Gateway", model: state.model, on: true }] : []),
     ],
     selectModel: (p, m) => {
       state.provider = p;
@@ -138,7 +143,7 @@ function setup() {
     dictation: () => dictation,
     dictationLang: () => dictLang.v,
     setDictationLang: (l) => (dictLang.v = l),
-    localModels: async () => ["llama3.1:8b", "qwen2.5-coder:14b"],
+    localModels: async (p?: string) => (p === "gateway" ? ["support-chat", "code-review"] : ["llama3.1:8b", "qwen2.5-coder:14b"]),
   };
   resetComposer();
   mountComposer(host);
@@ -152,7 +157,7 @@ function setup() {
   const enter = (shiftKey = false) =>
     $("#ag-input").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", shiftKey, bubbles: true }));
   const click = (s: string) => $(s).dispatchEvent(new MouseEvent("click", { bubbles: true }));
-  return { host, state, sent, toasts, dict, dictLang, $, type, enter, click };
+  return { host, state, sent, sentImages, toasts, dict, dictLang, $, type, enter, click };
 }
 
 beforeEach(() => {
@@ -316,8 +321,27 @@ test("Ollama: a lista são os modelos instalados no servidor local", async () =>
   const pop = t.$("#cc-pop").textContent!;
   expect(pop).toContain("llama3.1:8b");
   expect(pop).toContain("Instalado no Ollama");
+  // the effort reaches Ollama too: the lowest one turns the model's thinking off
+  expect(pop).toContain("Esforço");
+  expect(t.$("#cc-pop").querySelectorAll('[data-action="cc-effort"]')).toHaveLength(5);
   t.click('[data-action="cc-model"][data-on="ollama|llama3.1:8b"]');
   expect(t.state.model).toBe("llama3.1:8b");
+});
+
+test("gateway da organização: a lista são as rotas que a chave pode usar; sem rotas, diz onde ver", async () => {
+  const t = setup();
+  t.state.provider = "gateway";
+  t.state.model = "";
+  refreshComposer();
+  t.click("#cc-model");
+  await flush();
+  const pop = t.$("#cc-pop").textContent!;
+  expect(pop).toContain("support-chat");
+  expect(pop).toContain("Rota do gateway");
+  expect(pop).not.toContain("llama3.1:8b");
+  t.click('[data-action="cc-model"][data-on="gateway|code-review"]');
+  expect(t.state.provider).toBe("gateway");
+  expect(t.state.model).toBe("code-review");
 });
 
 test("microfone (whisper.cpp): grava, pára, transcreve para o cursor; Esc cancela; por configurar avisa", async () => {
@@ -415,4 +439,51 @@ test("RF-S02: o menu «/» muda a velocidade de escrita", () => {
   expect(t.$("#cc-pop .cc-list").textContent).toContain("Velocidade de escrita no editor");
   f.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   expect(pace).toBe("slow"); // the palette in the test harness runs the first item
+});
+
+/* ───── H5c: images ───── */
+
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 1]);
+
+function paste(t: ReturnType<typeof setup>, files: File[]): void {
+  const ev = new Event("paste", { bubbles: true, cancelable: true });
+  Object.defineProperty(ev, "clipboardData", { value: { files } });
+  t.$("#ag-input").dispatchEvent(ev);
+}
+const settle = () => new Promise((r) => setTimeout(r, 30));
+
+test("imagens: colar uma captura anexa-a; segue com a mensagem, à parte do texto", async () => {
+  const t = setup();
+  paste(t, [new File([PNG], "ecra.png", { type: "image/png" })]);
+  await settle();
+  expect(_composerState().attachments.map((a) => [a.kind, a.name])).toEqual([["image", "ecra.png"]]);
+  expect(t.$("#cc-atts").textContent).toContain("ecra.png");
+  t.type("o que falha aqui?");
+  t.enter();
+  expect(t.sent).toEqual(["o que falha aqui?"]); // the text does not carry the bytes
+  expect(t.sentImages[0]).toEqual([{ name: "ecra.png", data: "iVBORw0KGgoAAQ==" }]);
+  expect(_composerState().attachments).toHaveLength(0);
+});
+
+test("imagens: só PNG/JPEG/GIF/WebP até 3,75 MB; com o Co-Dev a trabalhar esperam; um /comando não as leva", async () => {
+  const t = setup();
+  paste(t, [new File([new Uint8Array(10)], "x.bmp", { type: "image/bmp" })]);
+  paste(t, [new File([new Uint8Array(3_750_001)], "big.png", { type: "image/png" })]);
+  await settle();
+  expect(_composerState().attachments).toHaveLength(0);
+  expect(t.toasts.join(" | ")).toMatch(/x\.bmp.*PNG.*\| big\.png/);
+  paste(t, [new File([PNG], "a.png", { type: "image/png" })]);
+  await settle();
+  t.state.running = true;
+  t.type("vê isto");
+  t.enter();
+  expect(t.sent).toEqual([]); // nothing queued: the images wait for a turn of their own
+  expect(_composerState().attachments).toHaveLength(1);
+  expect(t.$<HTMLTextAreaElement>("#ag-input").value).toBe("vê isto");
+  t.state.running = false;
+  t.type("/test");
+  t.enter();
+  expect(t.sent).toEqual(["/test"]);
+  expect(t.sentImages[0]).toEqual([]);
+  expect(_composerState().attachments).toHaveLength(1); // still attached for the next message
 });

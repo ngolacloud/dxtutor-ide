@@ -12,8 +12,8 @@ function must<T>(v: T | null, what: string): T {
 }
 
 export const worktreeGateway: WorktreeGateway = {
-  plan: async (root, key) => must(parsePlan(await ipc.worktreePlan(root, key)), "codev_worktree_plan"),
-  create: async (root, key, command, decidedAt) => must(parseInfo(await ipc.worktreeCreate(root, key, command, decidedAt)), "codev_worktree_create"),
+  plan: async (root, key, project) => must(parsePlan(await ipc.worktreePlan(root, key, project ?? null)), "codev_worktree_plan"),
+  create: async (root, key, command, decidedAt, project) => must(parseInfo(await ipc.worktreeCreate(root, key, command, decidedAt, project ?? null)), "codev_worktree_create"),
   list: async (root) => must(parseListed(await ipc.worktreeList(root)), "codev_worktrees"),
   remove: async (root, key, command, decidedAt) => {
     const r = (await ipc.worktreeRemove(root, key, command, decidedAt)) as { removed?: unknown; dirty?: unknown } | null;

@@ -168,8 +168,9 @@ export function parseApproval(payload: unknown): { session: string; request: App
 }
 
 /** Provedores com agente v2 (F8): o backend escolhe o adaptador — Anthropic para o Claude,
- *  Chat Completions OpenAI-compatível para Codex/OpenAI, Gemini e Ollama. */
-export const AGENT_PROVIDERS: readonly string[] = ["claude", "codex", "gemini", "ollama"];
+ *  Chat Completions OpenAI-compatível para Codex/OpenAI, Gemini e Ollama; o gateway da organização na API
+ *  que ele fala (o modelo é uma rota dele; só existe no desktop, quando a política tem um gateway). */
+export const AGENT_PROVIDERS: readonly string[] = ["claude", "codex", "gemini", "ollama", "gateway"];
 
 export const isAgentProvider = (p: string): boolean => AGENT_PROVIDERS.includes(p);
 
@@ -209,6 +210,8 @@ export function describeCall(name: string, input: Record<string, unknown>, comma
       const detail = keys.map((k) => (typeof a[k] === "string" || typeof a[k] === "number" ? String(a[k]) : "")).filter(Boolean).join(" ");
       return s("action") + (detail ? ` ${detail}` : "");
     }
+    case "web_fetch":
+      return s("url") + (typeof input.offset === "number" && input.offset > 0 ? ` @${input.offset}` : "");
     case "project_propose":
       return `${s("method") || "—"} · ${Array.isArray(input.sprints) ? input.sprints.length : 0} sprints`;
     default:
@@ -373,8 +376,76 @@ export interface ExtensionsStatus {
   mcp: { present: boolean; trusted: boolean };
   /** H1: `.dxtutor/sandbox.json` (what loosens the OS sandbox counts only when trusted). */
   sandbox: { present: boolean; trusted: boolean };
+  /** `.dxtutor/llm.json`: the project's model-call policy (it may only tighten; its gateway URL counts only when
+   *  trusted). Optional: an older backend does not send it. */
+  llm?: { present: boolean; trusted: boolean };
   mcpServers: string[];
+  /** Each MCP server with its transport, its sign-in state and the tools waiting for approval (an older
+   *  backend does not send it: empty). */
+  mcpDetails?: McpServerInfo[];
 }
+
+/** How a server is signed in to (mirror of `tutor_agent::mcp::AuthState`). */
+export type McpAuth = "none" | "header" | "signed_in" | "signed_out" | "needs_sign_in";
+
+/** A tool's definition, as pinned or as the server now announces it. */
+export interface McpToolDefinition {
+  hash: string;
+  description: string;
+  inputSchema: unknown;
+}
+
+/** A tool whose definition changed (or that appeared) since it was pinned: held until the human approves. */
+export interface McpPendingChange {
+  tool: string;
+  old: McpToolDefinition | null;
+  new: McpToolDefinition;
+}
+
+/** One MCP server (mirror of `codev_mcp::McpServerInfo`). */
+export interface McpServerInfo {
+  name: string;
+  transport: "stdio" | "http";
+  url: string | null;
+  auth: McpAuth;
+  project: boolean;
+  active: boolean;
+  pending: McpPendingChange[];
+}
+
+const AUTHS: McpAuth[] = ["none", "header", "signed_in", "signed_out", "needs_sign_in"];
+
+function parseToolDefinition(v: unknown): McpToolDefinition | null {
+  if (!isObj(v) || !str(v.hash)) return null;
+  return { hash: v.hash as string, description: str(v.description) ? (v.description as string) : "", inputSchema: v.inputSchema ?? null };
+}
+
+export function parseMcpServers(v: unknown): McpServerInfo[] {
+  if (!Array.isArray(v)) return [];
+  return v.filter((s) => isObj(s) && str(s.name)).map((s) => {
+    const o = s as Record<string, unknown>;
+    const pending = Array.isArray(o.pending)
+      ? o.pending.flatMap((c) => {
+          if (!isObj(c) || !str(c.tool)) return [];
+          const now = parseToolDefinition(c.new);
+          return now ? [{ tool: c.tool as string, old: parseToolDefinition(c.old), new: now }] : [];
+        })
+      : [];
+    return {
+      name: o.name as string,
+      transport: o.transport === "http" ? "http" : "stdio",
+      url: str(o.url) ? (o.url as string) : null,
+      auth: AUTHS.includes(o.auth as McpAuth) ? (o.auth as McpAuth) : "none",
+      project: o.project === true,
+      active: o.active !== false,
+      pending,
+    };
+  });
+}
+
+/** Whether a server has something for the human: a sign-in to do, or tool changes to review. */
+export const mcpNeedsAttention = (s: McpServerInfo): boolean =>
+  s.active && (s.pending.length > 0 || (s.transport === "http" && (s.auth === "needs_sign_in" || s.auth === "signed_out")));
 
 export function parseExtensions(v: unknown): ExtensionsStatus {
   const o = isObj(v) ? v : {};
@@ -389,7 +460,9 @@ export function parseExtensions(v: unknown): ExtensionsStatus {
     hooks: ft(o.hooks),
     mcp: ft(o.mcp),
     sandbox: ft(o.sandbox),
+    ...(isObj(o.llm) ? { llm: ft(o.llm) } : {}),
     mcpServers: Array.isArray(o.mcpServers) ? (o.mcpServers.filter(str) as string[]) : [],
+    mcpDetails: parseMcpServers(o.mcpDetails),
   };
 }
 

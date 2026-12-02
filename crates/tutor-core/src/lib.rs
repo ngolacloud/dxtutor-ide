@@ -1,12 +1,17 @@
 //! `tutor-core` — modelo de domínio e conteúdo curado do dxtutor.
 
 pub mod build;
+pub mod containerfile;
 pub mod content;
 pub mod course;
 pub mod curriculum;
 pub mod glossary;
+pub mod grade;
+pub mod lesson;
 pub mod livecheck;
 pub mod model;
+pub mod odootest;
+pub mod podcmd;
 pub mod project;
 pub mod study;
 pub mod support;
@@ -17,9 +22,7 @@ pub use build::{
     CourseCache, ImageRef, NormalizedImage, PipRequirement,
 };
 pub use content::{builtin_projects, find_phase, load_project};
-pub use course::{
-    builtin_courses, load_course, Course, CourseCategory, CourseFormat, Step, StepKind, Unit,
-};
+pub use course::{Course, CourseCategory, CourseFormat, Step, StepKind, Unit};
 // `curriculum::Unit` keeps its own name (course::Unit already occupies `Unit`).
 pub use curriculum::{Competency, Curriculum, EvidenceKind, Program};
 pub use glossary::{builtin_glossaries, load_glossary, Glossary, GlossaryEntry};

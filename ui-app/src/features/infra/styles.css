@@ -15,3 +15,22 @@
   .ll{display:flex;gap:10px;white-space:pre}.ll .ts{color:var(--fg-muted)}.ll .lv{width:44px;flex:none;color:var(--green)}.ll.WARN .lv{color:var(--yellow)}.ll.ERROR .lv,.ll.ERROR{color:var(--red)}.ll.LOG .lv{color:var(--blue)}
   @media(max-width:900px){.obs-m{grid-template-columns:repeat(2,1fr)}}
   .ll>span:last-child{white-space:pre-wrap;word-break:break-word}
+  /* o painel do projecto aberto (I2, só na app desktop) */
+  #pane-infra .ip-sec{padding-bottom:6px}
+  #pane-infra .ip-h{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.6px;color:var(--fg-dim);padding:10px 16px 2px;border-top:1px solid var(--seam)}
+  #pane-infra .ip-sec:first-child .ip-h{border-top:0}
+  #pane-infra .ip-sub{color:var(--fg-muted);font-size:11.5px;padding:2px 16px 4px;line-height:1.45}
+  #pane-infra .ip-sub a{cursor:pointer}#pane-infra .ip-e{color:var(--red)}#pane-infra .ip-w{color:var(--yellow)}
+  #pane-infra .ip-acts{display:flex;gap:6px;flex-wrap:wrap;padding:2px 10px 4px}#pane-infra .ip-acts .btn{margin:0;width:auto;flex:1}
+  #pane-infra .ip-chips{display:flex;flex-wrap:wrap;gap:4px;padding:2px 12px 4px}
+  #pane-infra .ip-chip{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;padding:2px 8px;border-radius:10px;border:1px solid var(--border);color:var(--fg-dim);font-family:var(--font-mono)}
+  #pane-infra button.ip-chip{cursor:pointer}#pane-infra .ip-chip.on{border-color:var(--accent);color:var(--fg);background:var(--accent-soft)}
+  #pane-infra .ip-env{margin:6px 10px;border:1px solid var(--border);border-radius:8px;padding:4px 0 6px;background:var(--bg-elevated)}
+  #pane-infra .ip-env-h{display:flex;align-items:center;gap:6px;padding:2px 8px 4px}#pane-infra .ip-env-h .sp{flex:1}
+  #pane-infra .ip-env-h .tag{font-size:10.5px}
+  #pane-infra .ip-target{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:0 8px 2px}#pane-infra .ip-in{margin:0;width:100%}
+  #pane-infra .ip-env .sec-empty{padding:4px 10px}#pane-infra .ip-err{color:var(--red)}
+  #pane-infra .ip-dim .nm{color:var(--fg-muted)}
+  /* I4: os «✦» do Co-Dev (a cor da marca do Co-Dev; acesos onde há algo para perguntar) */
+  #pane-infra .ip-ask{color:var(--accent)}#pane-infra .ip-ask.hot{border-color:var(--accent)}
+  #pane-infra .scm-row .ip-ask{margin-left:4px;padding:0 5px;flex:none}

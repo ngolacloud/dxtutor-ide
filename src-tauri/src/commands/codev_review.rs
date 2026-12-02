@@ -4,7 +4,8 @@
 //! pontas de AGORA (verificações obrigatórias no candidato actual, o revisor Co-Dev com os critérios
 //! actuais, a aprovação funcional dada para eles). Pedir a revisão e integrar correm só o comando
 //! aprovado e vão ao registo de auditoria antes e com o resultado (no Rust).
-//! - `codev-review://event` `{root, key, review, stage, …}` — um passo de uma revisão a correr
+//! `project`: o projecto do workspace `root` em que a issue está (H2; sem ele, o da raiz).
+//! - `codev-review://event` `{root, project, key, review, stage, …}` — um passo de uma revisão a correr
 //!   (`check`/`checked`/`rules`/`reviewer`/`reviewer-tool`/`done`).
 
 use std::path::PathBuf;
@@ -12,6 +13,7 @@ use std::path::PathBuf;
 use tauri::{Emitter, Manager};
 
 use crate::codev_review as uc;
+use crate::place::Place;
 
 /// A pasta das worktrees temporárias de integração (`app_local_data_dir/integration/<repo>/<issue>`).
 pub(crate) fn ibase(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -41,9 +43,14 @@ pub async fn codev_review_state(
     app: tauri::AppHandle,
     root: String,
     key: String,
+    project: Option<String>,
 ) -> Result<uc::ReviewState, String> {
     let (db, ib, wb) = (db(&app)?, ibase(&app)?, super::codev_worktree::base(&app)?);
-    blocking(move || uc::state(&db, &ib, &wb, root.trim(), key.trim())).await
+    blocking(move || {
+        let at = Place::of(&root, project.as_deref())?;
+        uc::state(&db, &ib, &wb, &at, key.trim())
+    })
+    .await
 }
 
 /// «Request review»: com o comando aprovado (`command`, tal como o painel o mostrou) faz o candidato
@@ -61,22 +68,24 @@ pub async fn codev_review_request(
     provider: Option<String>,
     model: Option<String>,
     language: Option<String>,
+    project: Option<String>,
 ) -> Result<i64, String> {
+    let at = Place::of(&root, project.as_deref())?;
     let (db, ib) = (db(&app)?, ibase(&app)?);
     let config = app.path().app_config_dir().map_err(|e| e.to_string())?;
     let provider = provider
         .map(|p| p.trim().to_string())
         .filter(|p| !p.is_empty())
         .unwrap_or_else(|| "claude".into());
-    let reviewer = reviewer_for(config, provider, model);
+    let reviewer = reviewer_for(config, Some(PathBuf::from(root.trim())), provider, model);
     let lang = tutor_agent::context::ReplyLang::from_ui(language.as_deref());
     let env = Some(crate::shellenv::get().clone());
-    let root_key = (root.trim().to_string(), key.trim().to_string());
+    let done = (at.clone(), key.trim().to_string());
     let started = blocking(move || {
         uc::request(
             &db,
             &ib,
-            root.trim(),
+            &at,
             key.trim(),
             &command,
             decided_at,
@@ -94,7 +103,7 @@ pub async fn codev_review_request(
             }));
             // Multi Co-Dev, phase 5: with `integrate` (or `pr`) delegated, a review that met every
             // criterion goes on through the gate (nothing happens without a delegation)
-            crate::codev_autonomy::review_done(&root_key.0, &root_key.1);
+            crate::codev_autonomy::review_done(&done.0, &done.1);
         });
     }
     Ok(started.id)
@@ -104,6 +113,7 @@ pub async fn codev_review_request(
 /// checks passed). Also the autonomy's (phase 5), with the delegation's provider and model.
 pub(crate) fn reviewer_for(
     config: PathBuf,
+    root: Option<PathBuf>,
     provider: String,
     model: Option<String>,
 ) -> uc::MakeReviewer {
@@ -111,11 +121,15 @@ pub(crate) fn reviewer_for(
         let model = crate::codev_agent::resolve_model(&provider, model.as_deref());
         let key = crate::keys::resolve(&config, &provider);
         let host = tutor_llm::chat::ollama_host();
+        // the reviewer obeys the model-call policy like the Co-Dev it reviews
+        let policy = crate::llm_policy::current(root.as_deref());
+        policy.check(&provider, Some(&host))?;
         let p = crate::codev_agent::make_provider(
             &provider,
             key,
             Some(&host),
             crate::keys::anthropic_workspace_id(),
+            policy.gateway.as_ref(),
         )?;
         Ok((p, model))
     })
@@ -123,8 +137,8 @@ pub(crate) fn reviewer_for(
 
 /// Pára a revisão a correr da issue (a verificação em curso é morta, o revisor pára).
 #[tauri::command]
-pub async fn codev_review_cancel(root: String, key: String) -> bool {
-    uc::cancel(root.trim(), key.trim())
+pub async fn codev_review_cancel(root: String, key: String, project: Option<String>) -> bool {
+    Place::of(&root, project.as_deref()).is_ok_and(|at| uc::cancel(&at, key.trim()))
 }
 
 /// «Integrate»: com o comando aprovado, pergunta outra vez a porta com os factos de agora e só
@@ -137,7 +151,12 @@ pub async fn codev_review_integrate(
     key: String,
     command: String,
     decided_at: Option<i64>,
+    project: Option<String>,
 ) -> Result<uc::Integrated, String> {
     let (db, wb) = (db(&app)?, super::codev_worktree::base(&app)?);
-    blocking(move || uc::integrate(&db, &wb, root.trim(), key.trim(), &command, decided_at)).await
+    blocking(move || {
+        let at = Place::of(&root, project.as_deref())?;
+        uc::integrate(&db, &wb, &at, key.trim(), &command, decided_at)
+    })
+    .await
 }

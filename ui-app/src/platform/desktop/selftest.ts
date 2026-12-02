@@ -18,6 +18,7 @@ import { tauriGitExtras } from "../../features/scm/infrastructure/tauri";
 import { tauriHood } from "../../features/hood/infrastructure/tauri";
 import { tauriOps } from "../../features/ops/infrastructure/tauri";
 import { listen, invoke } from "../tauri/core";
+import { codevAsk } from "../../app/codev-ask";
 import { tauriLspConfig } from "../../features/lsp/infrastructure/tauri";
 import { tauriVault } from "../../features/vault/infrastructure/tauri";
 import { tauriRulesGateway } from "../../features/arch/infrastructure/tauri";
@@ -1655,6 +1656,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // separador dá didClose, «Stop» pára-o (shutdown/exit, processo recolhido), o pedido seguinte arranca-o de
     // novo, «Restart» troca o processo, e com `idleMinutes: 1` no lsp.json do utilizador o reaper pára-o sozinho.
     await step("lspResources", () => lspResourcesProbe());
+    await step("run", () => runProbe());
+    await step("infraProject", () => infraProjectProbe());
   }
   /* P3 (NOTAS-desempenho): o IDE não trava a máquina — limites medidos no fim do auto-teste (binário debug, Xvfb) */
   await step("perf", () => perfProbe());
@@ -1740,6 +1743,183 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (!r.privateMB.app || !r.privateMB.web) over.push("could not read the app or the page in /proc");
     if (over.length) throw new Error(over.join("; ") + " — " + JSON.stringify(r));
     return r;
+  }
+
+  /* RUN (R4): um Makefile real numa pasta temporária, conduzido como uma pessoa — Ctrl+R, a aprovação da 1.ª vez, o
+     «Run log» (níveis, o filtro de erros, a ligação `ficheiro:linha`), o `#st-run`, o cartão do Services, o modo debug
+     (reinicia com RUST_LOG=debug) e Shift+F5. No fim volta à pasta do auto-teste e apaga a temporária. */
+  async function runProbe(): Promise<unknown> {
+    const original = R.root as string;
+    const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await sleep(100); return f(); };
+    const key = (k: string, o: KeyboardEventInit = {}) => {
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...o }));
+    };
+    const rows = () => [...document.querySelectorAll<HTMLElement>("#pc-runlog .rl-l")];
+    const has = (text: string) => rows().some((r) => r.textContent?.includes(text));
+    const st = () => document.getElementById("st-run")?.textContent ?? "";
+    const tmp = (await sh("mktemp", ["-d"], { cwd: R.info.home })).stdout.trim();
+    const out: Record<string, unknown> = {};
+    try {
+      const make = 'dev: ## run it\n\t@echo "INFO starting"; echo "WARN careful"; echo "error: bad thing at src/app.rs:2:5"; echo "RUST_LOG=$$RUST_LOG"; sleep 300\n';
+      await sh("sh", ["-c", "mkdir -p src && cat > Makefile && printf 'fn main() {\\n    println!(\"hello\");\\n}\\n' > src/app.rs"], { cwd: tmp, stdin: make });
+      await R.open!(tmp);
+      if (!(await wait(() => R.root === tmp && !!services.runner?.available(), 20000))) throw new Error("the temporary folder did not open");
+      out.statusIdle = st();
+      key("r", { ctrlKey: true });
+      out.dialog = await wait(() => !!document.querySelector("#approval .appr-cmd"), 15000);
+      out.approved = document.querySelector("#approval .appr-cmd")?.textContent ?? "";
+      (document.querySelector("#approval #appr-ok") as HTMLElement | null)?.click();
+      out.output = await wait(() => has("RUST_LOG="), 20000);
+      out.levels = ["error", "warn", "info"].filter((l) => !!document.querySelector(`#pc-runlog .rl-l.lv-${l}`));
+      await wait(() => st().startsWith("●"), 3000); // a barra acompanha a saída com até 300 ms de atraso
+      out.statusLive = st();
+      (document.querySelector('#pc-runlog [data-action="runlog:level"][data-on="error"]') as HTMLElement | null)?.click();
+      await wait(() => rows().length > 0 && rows().every((r) => r.classList.contains("lv-error")), 3000);
+      out.errorFilter = rows().length > 0 && rows().every((r) => r.classList.contains("lv-error"));
+      (document.querySelector('#pc-runlog [data-action="runlog:levels-all"]') as HTMLElement | null)?.click();
+      const link = document.querySelector<HTMLElement>('#pc-runlog [data-action="runlog:open"]');
+      out.link = link?.dataset.on ?? null;
+      link?.click();
+      out.linkOpened = await wait(() => ((document.getElementById("ed-ta") as HTMLTextAreaElement | null)?.value ?? "").includes("hello"), 5000);
+      (document.querySelector('.ptab[data-pt="services"]') as HTMLElement | null)?.click();
+      out.card = await wait(() => !!document.querySelector("#sv-run .sv-run-l"), 5000) ? document.querySelector("#sv-run .sv-run-h")?.textContent?.replace(/\s+/g, " ").trim() : null;
+      out.cardStop = !!document.querySelector('#sv-run [data-action="sv-run-stop"]');
+      const sum = services.runner?.summary();
+      out.summary = sum ? { status: sum.status, errors: sum.errors, warnings: sum.warnings, live: sum.live } : null;
+      (document.querySelector('.ptab[data-pt="runlog"]') as HTMLElement | null)?.click();
+      (document.querySelector('#pc-runlog [data-action="runlog:dev"]') as HTMLElement | null)?.click();
+      out.devRestart = await wait(() => has("RUST_LOG=debug"), 25000);
+      key("F5", { shiftKey: true });
+      out.stopped = await wait(() => st().startsWith("▶") && services.runner?.summary()?.live === false, 20000);
+      out.statusAfter = st();
+      const bad: string[] = [];
+      if (!out.dialog || !String(out.approved).includes("make dev")) bad.push("no approval for make dev");
+      if (!out.output) bad.push("no output in the Run log");
+      if ((out.levels as string[]).length !== 3) bad.push("levels");
+      if (!out.errorFilter) bad.push("error filter");
+      if (!String(out.link).startsWith("src/app.rs|2") || !out.linkOpened) bad.push("link");
+      if (!String(out.statusLive).startsWith("●")) bad.push("status bar while running");
+      if (!out.card || !out.cardStop) bad.push("Services card");
+      if (!out.devRestart) bad.push("debug logs restart");
+      if (!out.stopped) bad.push("Shift+F5");
+      if (bad.length) throw new Error(bad.join("; ") + " — " + JSON.stringify(out));
+      return out;
+    } finally {
+      await services.runner?.stop();
+      await R.open!(original);
+      await wait(() => R.root === original, 20000);
+      await sh("rm", ["-rf", tmp], { cwd: R.info.home });
+    }
+  }
+
+  /* Infra I2: o painel do projecto aberto numa pasta temporária com Compose, manifestos, dev container e deploy.json; o
+     kubeconfig é um temporário com um contexto falso (127.0.0.1:9) — nunca os clusters do utilizador. Escolher o contexto
+     de staging guarda-o para ESTA pasta (com o namespace dos manifestos) e passa-o ao ENVX; o cluster que não responde
+     diz-se; voltar à pasta de antes devolve os alvos dela. Nada de −/+, «Delete», socket, Studio nem hosts SSH. */
+  async function infraProjectProbe(): Promise<unknown> {
+    const original = R.root as string;
+    const W = window as unknown as { goPane: (p: string) => void; ENVS: { kube: string; ctx: string; ns: string; k8sOn: boolean }; LS: { get: <T>(k: string, d: T) => T; set: (k: string, v: unknown) => void } };
+    const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) { RP.infra?.(); await sleep(150); } return f(); };
+    const pane = () => document.getElementById("pane-infra");
+    const text = () => pane()?.textContent?.replace(/\s+/g, " ") ?? "";
+    const tmp = (await sh("mktemp", ["-d"], { cwd: R.info.home })).stdout.trim();
+    const kc = (await sh("mktemp", [], { cwd: R.info.home })).stdout.trim();
+    const prevKube = W.ENVS.kube, prevRKube = R.kube, prevPoint = { ctx: W.ENVS.ctx, ns: W.ENVS.ns, on: W.ENVS.k8sOn }, prevStaging = { ctx: ENVX.ctx.staging ?? "", ns: ENVX.ns.staging ?? "" };
+    const out: Record<string, unknown> = {};
+    try {
+      const files = [
+        "mkdir -p deploy/k8s .devcontainer .dxtutor",
+        "printf 'services:\\n  api:\\n    image: nginx\\n    ports:\\n      - \"8080:80\"\\n  db:\\n    image: postgres\\n' > compose.yaml",
+        "printf 'apiVersion: apps/v1\\nkind: Deployment\\nmetadata:\\n  name: api\\n  namespace: shop\\n' > deploy/k8s/app.yaml",
+        "printf '{\"image\": \"mcr.microsoft.com/devcontainers/base:ubuntu\"}\\n' > .devcontainer/devcontainer.json",
+        "printf '{\"environments\": {\"production\": {\"vaultPath\": \"apps/shop/production\"}}}\\n' > .dxtutor/deploy.json",
+      ].join(" && ");
+      await sh("sh", ["-c", files], { cwd: tmp });
+      /* I3: uma pasta de IaC, um runbook e um SLO (sem fonte de métricas) */
+      const put = (rel: string, body: string) => sh("sh", ["-c", 'mkdir -p "$(dirname "$1")" && cat > "$1"', "sh", rel], { cwd: tmp, stdin: body });
+      await put("infra/prod/main.tf", "terraform {}\n");
+      await put("runbooks/restart.md", "# Restart the API\n\n## 1. Check [check]\n\n```sh\nkubectl get pods\n```\n");
+      await put(".dxtutor/slo.json", '{"services":[{"name":"api","objective":99.9,"errors":"e","total":"t"}]}\n');
+      const cfg = "apiVersion: v1\nkind: Config\nclusters:\n- name: dx-selftest\n  cluster:\n    server: https://127.0.0.1:9\n    insecure-skip-tls-verify: true\ncontexts:\n- name: dx-selftest\n  context:\n    cluster: dx-selftest\n    user: dx-selftest\ncurrent-context: dx-selftest\nusers:\n- name: dx-selftest\n  user:\n    token: x\n";
+      await sh("sh", ["-c", 'cat > "$1"', "sh", kc], { stdin: cfg });
+      W.ENVS.kube = kc;
+      await R.open!(tmp);
+      if (!(await wait(() => R.root === tmp, 20000))) throw new Error("the temporary folder did not open");
+      W.goPane("infra");
+      out.read = await wait(() => text().includes("compose.yaml"), 20000);
+      out.text = text().slice(0, 600);
+      const p = pane()!;
+      out.removed = ["k8s-scale", "k8s-down", "rt-sock", "kube-conf", "dx-deploy", "ssh-add"].filter((a) => p.querySelector(`[data-action="${a}"]`));
+      out.deployButtons = p.querySelectorAll('.ip-env [data-action="infra:deploy"]').length;
+      /* I3: a entrega e operação — os incidentes lêem-se do Project da pasta (nenhum), nada foi instalado */
+      out.delivery = await wait(() => /No open incidents|Nenhum incidente aberto/.test(text()), 20000);
+      const dl = Array.from(pane()!.querySelectorAll(".ip-sec")).find((x) => x.querySelector('[data-action="infra:platform"]'));
+      out.deliveryText = dl?.textContent?.replace(/\s+/g, " ").slice(0, 400) ?? null;
+      out.iacRow = dl?.querySelector('[data-action="infra:iac"]')?.getAttribute("data-on") ?? null;
+      out.runbookRow = dl?.querySelector('[data-action="infra:runbook"]')?.getAttribute("data-on") ?? null;
+      out.nsPlaceholder = (p.querySelector('[data-action="infra:ns"][data-on="staging"]') as HTMLInputElement | null)?.placeholder ?? null;
+      const kubectl = text().includes("kubectl is not on the PATH") || text().includes("O kubectl não está no PATH") ? false : true;
+      out.kubectl = kubectl;
+      if (kubectl) {
+        out.contexts = await wait(() => !!p.isConnected && !!pane()!.querySelector('[data-action="infra:ctx"][data-on="staging"] option[value="dx-selftest"]'), 15000);
+        const sel = pane()!.querySelector('[data-action="infra:ctx"][data-on="staging"]') as HTMLSelectElement | null;
+        if (sel) { sel.value = "dx-selftest"; sel.dispatchEvent(new Event("change", { bubbles: true })); }
+        out.envx = await wait(() => ENVX.ctx.staging === "dx-selftest" && ENVX.ns.staging === "shop", 5000);
+        out.remembered = JSON.stringify(W.LS.get<Record<string, unknown>>("infra-targets", {})[tmp] ?? null);
+        out.readFail = await wait(() => /did not answer|não respondeu/.test(text()), 30000);
+        /* I4: o ✦ do ambiente que não respondeu (aceso) e «Rever a infraestrutura» chegam ao Co-Dev com o contexto; o
+           pedido é apanhado aqui (nenhum modelo corre) */
+        const asks: { intent: string; send?: boolean; context: { label: string; text?: string }[] }[] = [];
+        const realAsk = codevAsk.ask;
+        codevAsk.ask = async (r) => { asks.push(r); };
+        try {
+          const envAsk = pane()!.querySelector('[data-action="infra:ask-env"][data-on="staging"]') as HTMLElement | null;
+          out.askEnvHot = !!envAsk?.classList.contains("hot");
+          envAsk?.click();
+          (pane()!.querySelector('[data-action="infra:ask-project"]') as HTMLElement | null)?.click();
+        } finally { codevAsk.ask = realAsk; }
+        out.asks = asks.map((r) => `${r.intent}:${r.send}:${r.context.map((c) => c.label).join("+")}`);
+        out.askEnvText = /did not answer/.test(asks[0]?.context[0]?.text ?? "");
+        out.proposeButtons = pane()!.querySelectorAll('[data-action="infra:propose"]').length;
+        /* «Ops ›» aponta o Ops (Kubernetes) para este ambiente e abre-o */
+        (pane()!.querySelector('[data-action="infra:ops"][data-on="staging"]') as HTMLElement | null)?.click();
+        out.ops = W.ENVS.ctx === "dx-selftest" && W.ENVS.ns === "shop" && W.ENVS.k8sOn && await wait(() => (window as unknown as { cur?: string }).cur === "ops", 5000);
+      }
+      /* I3: um runbook abre o Ops; «A minha fila» abre o Platform */
+      (pane()!.querySelector('[data-action="infra:runbook"]') as HTMLElement | null)?.click();
+      out.runbookOpens = await wait(() => (window as unknown as { cur?: string }).cur === "ops", 5000);
+      (pane()!.querySelector('[data-action="infra:platform"][data-on="home"]') as HTMLElement | null)?.click();
+      out.queueOpens = await wait(() => (window as unknown as { cur?: string }).cur === "platform", 5000);
+      await R.open!(original);
+      await wait(() => R.root === original, 20000);
+      out.restored = ENVX.ctx.staging === prevStaging.ctx && ENVX.ns.staging === prevStaging.ns;
+      const bad: string[] = [];
+      if (!out.read) bad.push("the panel did not read the project");
+      if ((out.removed as string[]).length) bad.push("old controls: " + (out.removed as string[]).join(","));
+      if (out.deployButtons !== 2) bad.push("deploy buttons");
+      if (out.nsPlaceholder !== "shop") bad.push("namespace suggestion");
+      if (!/8080/.test(String(out.text)) || !/Vault apps\/shop\/production/.test(String(out.text))) bad.push("compose ports or vault path");
+      if (kubectl && (!out.contexts || !out.envx || !String(out.remembered).includes("dx-selftest") || !out.readFail)) bad.push("environments");
+      if (kubectl && !out.ops) bad.push("Ops ›");
+      const tmpName = tmp.split("/").pop();
+      if (kubectl && (!out.askEnvHot || !out.askEnvText || JSON.stringify(out.asks) !== JSON.stringify([`explain:true:staging · dx-selftest/shop+infra · ${tmpName}`, `explain:true:infra · ${tmpName}`]))) bad.push("Co-Dev asks");
+      if (kubectl && out.proposeButtons !== 0) bad.push("propose buttons for what the project has");
+      if (!out.delivery || out.iacRow !== "infra/prod" || out.runbookRow !== "runbooks/restart.md") bad.push("delivery rows");
+      if (!/Restart the API/.test(String(out.deliveryText)) || !/99\.9% \/ 30d/.test(String(out.deliveryText)) || !/never deployed|nunca instalado/.test(String(out.deliveryText))) bad.push("delivery text");
+      if (!out.runbookOpens || !out.queueOpens) bad.push("delivery links");
+      if (!out.restored) bad.push("the previous folder's targets did not come back");
+      if (bad.length) throw new Error(bad.join("; ") + " — " + JSON.stringify(out));
+      return out;
+    } finally {
+      W.ENVS.kube = prevKube; R.kube = prevRKube; W.ENVS.ctx = prevPoint.ctx; W.ENVS.ns = prevPoint.ns; W.ENVS.k8sOn = prevPoint.on;
+      const mem = W.LS.get<Record<string, unknown>>("infra-targets", {});
+      if (mem && tmp in mem) { delete mem[tmp]; W.LS.set("infra-targets", mem); }
+      if (R.root !== original) { await R.open!(original); await wait(() => R.root === original, 20000); }
+      await sh("rm", ["-rf", tmp, kc], { cwd: R.info.home });
+    }
   }
 
   async function lspResourcesProbe(): Promise<unknown> {

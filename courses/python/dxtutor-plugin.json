@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "python",
   "name": "Python",
-  "version": "1.0.0",
+  "version": "2.2.0",
   "description": "Python: From Zero to Confident — from your first print to classes, generators, databases, concurrency and data structures.",
   "authors": ["dxtutor"],
   "license": "MIT OR Apache-2.0",

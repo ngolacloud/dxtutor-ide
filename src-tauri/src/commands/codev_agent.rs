@@ -35,6 +35,7 @@ pub async fn codev_agent_start(
     language: Option<String>,
     architecture: Option<bool>,
     backlog: Option<bool>,
+    project: Option<String>,
     worktree: Option<bool>,
 ) -> Result<String, String> {
     let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
@@ -47,9 +48,11 @@ pub async fn codev_agent_start(
         }
         (true, Some(key)) => {
             let base = super::codev_worktree::base(&app)?;
-            let (r, k) = (root.clone(), key.to_string());
+            let at = crate::place::Place::of(&root, project.as_deref())?;
+            let (db, k) = (crate::board::db_path(&app)?, key.to_string());
             let found = tauri::async_runtime::spawn_blocking(move || {
-                tutor_eval::gitwork::codev::find(std::path::Path::new(r.trim()), &base, &k)
+                let name = crate::codev_worktree::worktree_name(&db, &base, &at, &k);
+                tutor_eval::gitwork::codev::find(at.dir(), &base, &name)
             })
             .await
             .map_err(|e| format!("worktree task failed: {e}"))??;
@@ -80,6 +83,8 @@ pub async fn codev_agent_start(
             serde_json::json!({ "session": sid.get(), "proposal": p }),
         );
     });
+    // H2: the Project the `ide` tool reads is the session's (known once it starts: a resume keeps its own)
+    let board: std::sync::Arc<std::sync::OnceLock<std::path::PathBuf>> = Default::default();
     let project_root = std::path::PathBuf::from(root.trim());
     let spec = StartSpec {
         root,
@@ -96,15 +101,17 @@ pub async fn codev_agent_start(
             std::sync::Arc::new(crate::backlog::BacklogProposeTool { emit: emit.clone() }),
             std::sync::Arc::new(crate::backlog::ProjectProposeTool { emit }),
         ],
-        // H3: `ide` — what the IDE knows, read by action (the Project's folder is `root`)
+        // H3: `ide` — what the IDE knows, read by action (the Project of `board`)
         host_tools_v13: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
             root: project_root.clone(),
+            board: board.clone(),
             db: crate::board::db_path(&app).ok(),
             ops: false,
         })],
         // H4: the same, with the Platform/SRE/DevOps actions (each with its level)
         host_tools_v14: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
             root: project_root,
+            board: board.clone(),
             db: crate::board::db_path(&app).ok(),
             ops: true,
         })],
@@ -118,6 +125,8 @@ pub async fn codev_agent_start(
         lang: language,
         architecture: architecture.unwrap_or(false),
         backlog: backlog.unwrap_or(false),
+        // H2: the workspace's current project (its commands, instructions and boundaries)
+        project,
         worktree,
         ..Default::default()
     };
@@ -128,25 +137,64 @@ pub async fn codev_agent_start(
     .await
     .map_err(|e| format!("agent start task failed: {e}"))??;
     let _ = session_id.set(id.clone());
+    if let Some(b) = codev_agent::session_board(&id) {
+        let _ = board.set(b);
+    }
     Ok(id)
+}
+
+/// H5c: an image the person attached in the composer — the bytes in base64 (the type is read from them).
+#[derive(serde::Deserialize, Debug, Clone)]
+pub struct ImageIn {
+    pub name: Option<String>,
+    pub data: String,
+}
+
+/// At most 8 images per message, each a PNG/JPEG/GIF/WebP of at most `MAX_IMAGE_BYTES`.
+fn images_in(v: Vec<ImageIn>) -> Result<Vec<tutor_agent::types::Image>, String> {
+    if v.len() > 8 {
+        return Err("at most 8 images per message".into());
+    }
+    v.iter()
+        .map(|i| {
+            let name = i.name.as_deref().unwrap_or("image");
+            let bytes = tutor_agent::types::base64_decode(i.data.trim())
+                .ok_or_else(|| format!("{name}: not base64"))?;
+            tutor_agent::types::Image::from_bytes(&bytes).map_err(|e| format!("{name}: {e}"))
+        })
+        .collect()
 }
 
 /// Envia uma mensagem (ou, com `text: null`, repete a partir do histórico). Devolve logo;
 /// o turno corre numa thread e responde por eventos. `origin`: o pedido humano a que o turno
 /// responde (`{kind: "chat"|"editor"|"issue", issue?, scope?}`, RF-G01); sem ele, as acções
 /// do turno são bloqueadas («bloqueada: sem pedido»). Quem pediu vem do git do projecto.
+/// `images` (H5c): the images attached to the message.
 #[tauri::command]
 pub fn codev_agent_send(
     app: tauri::AppHandle,
     session_id: String,
     text: Option<String>,
     origin: Option<tutor_agent::permissions::Origin>,
+    images: Option<Vec<ImageIn>>,
 ) {
     std::thread::spawn(move || {
         let (a1, a2, sid) = (app.clone(), app.clone(), session_id.clone());
-        let r = codev_agent::send(
+        // H5c: each image checked here (a known type, decoded, at most MAX_IMAGE_BYTES) — none is sent otherwise
+        let images = match images_in(images.unwrap_or_default()) {
+            Ok(v) => v,
+            Err(e) => {
+                let _ = app.emit(
+                    "codev-agent://error",
+                    serde_json::json!({ "session": session_id, "error": e }),
+                );
+                return;
+            }
+        };
+        let r = codev_agent::send_with_images(
             &session_id,
             text,
+            images,
             origin,
             &mut |event| {
                 let _ = a1.emit(
@@ -318,4 +366,94 @@ pub async fn codev_agent_extensions(root: String) -> codev_agent::ExtensionsStat
 #[tauri::command]
 pub async fn codev_agent_trust(root: String, kind: String) -> Result<(), String> {
     codev_agent::trust_project_file(&root, &kind, tutor_agent::trust::default_store().as_deref())
+}
+
+fn mcp_env() -> crate::codev_mcp::McpEnv {
+    crate::codev_mcp::McpEnv {
+        user_mcp: tutor_agent::mcp::user_config(),
+        trust_store: tutor_agent::trust::default_store(),
+        tokens: crate::codev_mcp::os_tokens(),
+    }
+}
+
+fn mcp_audit(
+    app: &tauri::AppHandle,
+    root: &str,
+) -> impl Fn(&crate::board::IdeAudit) -> Result<(), String> {
+    let (app, root) = (app.clone(), root.to_string());
+    move |row| crate::board::record_ide_audit(&app, &root, row).map_err(|e| e.message)
+}
+
+async fn mcp_blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| format!("MCP task failed: {e}"))?
+}
+
+/// Signs in to a remote MCP server (OAuth): the browser opens at its authorization server and comes
+/// back to a loopback address; the tokens go to the OS keychain (never to the UI). A human action:
+/// audited before and with the result. Waits up to 3 minutes.
+#[tauri::command]
+pub async fn codev_mcp_sign_in(
+    app: tauri::AppHandle,
+    root: String,
+    server: String,
+) -> Result<tutor_agent::mcp::oauth::SignedIn, String> {
+    mcp_blocking(move || {
+        let audit = mcp_audit(&app, &root);
+        crate::codev_mcp::sign_in(
+            std::path::Path::new(root.trim()),
+            &mcp_env(),
+            &server,
+            &crate::commands::vault::open_browser,
+            tutor_agent::mcp::oauth::SIGN_IN_WAIT,
+            &audit,
+        )
+    })
+    .await
+}
+
+/// Signs out of a remote MCP server: its tokens leave the keychain (audited).
+#[tauri::command]
+pub async fn codev_mcp_sign_out(
+    app: tauri::AppHandle,
+    root: String,
+    server: String,
+) -> Result<(), String> {
+    mcp_blocking(move || {
+        let audit = mcp_audit(&app, &root);
+        crate::codev_mcp::sign_out(
+            std::path::Path::new(root.trim()),
+            &mcp_env(),
+            &server,
+            &audit,
+        )
+    })
+    .await
+}
+
+/// Approves the changed definition of an MCP tool — only the one the human reviewed (`hash`); it is
+/// offered to the model from the next conversation. Audited before and with the result.
+#[tauri::command]
+pub async fn codev_mcp_approve_tool(
+    app: tauri::AppHandle,
+    root: String,
+    server: String,
+    tool: String,
+    hash: String,
+) -> Result<(), String> {
+    mcp_blocking(move || {
+        let audit = mcp_audit(&app, &root);
+        crate::codev_mcp::approve_tool(
+            std::path::Path::new(root.trim()),
+            &mcp_env(),
+            &server,
+            &tool,
+            &hash,
+            &audit,
+        )
+    })
+    .await
 }

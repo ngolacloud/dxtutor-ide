@@ -33,10 +33,12 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("slo.status", "the project's SLOs and error budgets from its Prometheus (.dxtutor/slo.json, metrics.json)"),
 ];
 
-/// `ide`, for one session: `root` is the project's folder (the Project's key), `db` the Project store, `ops` the
-/// actions of toolset 14 (false: exactly the tool of toolset 13).
+/// `ide`, for one session: `root` is the folder that is open (the workspace), `board` the folder of the session's
+/// Project (H2: a project of the workspace; known once the session starts — unset: `root`), `db` the Project
+/// store, `ops` the actions of toolset 14 (false: exactly the tool of toolset 13).
 pub struct IdeTool {
     pub root: PathBuf,
+    pub board: std::sync::Arc<std::sync::OnceLock<PathBuf>>,
     pub db: Option<PathBuf>,
     pub ops: bool,
 }
@@ -81,6 +83,14 @@ fn project_dir(root: &Path, args: &Value) -> Result<PathBuf, String> {
 }
 
 impl IdeTool {
+    /// The folder whose Project the call is about: the `project` it names, or the session's own.
+    fn board_dir(&self, args: &Value) -> Result<PathBuf, String> {
+        match args["project"].as_str().map(str::trim) {
+            None | Some("") => Ok(self.board.get().unwrap_or(&self.root).clone()),
+            Some(_) => project_dir(&self.root, args),
+        }
+    }
+
     /// The actions of this session's toolset, with their arguments.
     fn actions(&self) -> Vec<(&'static str, &'static str)> {
         let mut v = ACTIONS.to_vec();
@@ -111,7 +121,7 @@ impl IdeTool {
     }
 
     fn board(&self, args: &Value) -> Result<String, String> {
-        let p = self.project(&project_dir(&self.root, args)?)?;
+        let p = self.project(&self.board_dir(args)?)?;
         let issues: Vec<Value> = p
             .issues
             .iter()
@@ -141,7 +151,7 @@ impl IdeTool {
             .map(str::trim)
             .filter(|k| !k.is_empty())
             .ok_or("project.issue needs `key`")?;
-        let dir = project_dir(&self.root, args)?;
+        let dir = self.board_dir(args)?;
         let p = self.project(&dir)?;
         let i = p
             .issues
@@ -328,10 +338,29 @@ mod tests {
         .unwrap();
         let tool = IdeTool {
             root: root.clone(),
+            board: Default::default(),
             db: Some(db.clone()),
             ops: false,
         };
         assert!(tool.read_only());
+        // H2: in a project of the workspace, the Project is that one's; `.` names the workspace's
+        let in_web = IdeTool {
+            root: root.clone(),
+            board: std::sync::Arc::new(std::sync::OnceLock::from(root.join("apps/web"))),
+            db: Some(db.clone()),
+            ops: false,
+        };
+        let out = in_web.run(&json!({"action": "project.board"}), &ctx(&root));
+        assert!(
+            out.is_error && out.content.contains("apps/web has no Project"),
+            "{}",
+            out.content
+        );
+        let out = in_web.run(
+            &json!({"action": "project.board", "args": {"project": "."}}),
+            &ctx(&root),
+        );
+        assert!(!out.is_error, "{}", out.content);
         let out = tool.run(&json!({"action": "project.board"}), &ctx(&root));
         assert!(!out.is_error, "{}", out.content);
         let v: Value = serde_json::from_str(&out.content).unwrap();
@@ -392,6 +421,7 @@ mod tests {
         git(&["commit", "-q", "-m", "first commit"]);
         let tool = IdeTool {
             root: r.to_path_buf(),
+            board: Default::default(),
             db: None,
             ops: false,
         };

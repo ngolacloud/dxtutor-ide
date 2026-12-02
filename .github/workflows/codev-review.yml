@@ -1,0 +1,78 @@
+name: codev-review
+# H6b (docs/v2/AUDIT-harness.md §6): the Co-Dev reviews a pull request against this project's rules and comments its
+# findings — `dxtutor-ide agent review`, read-only. Advisory: it never blocks a merge.
+#
+# It spends model credit, so it runs ONLY when someone asks: add the label `codev-review` to the pull request (the job
+# takes it off again; a new review = add it again) or run this workflow by hand. Never on a push.
+# The spend is limited and the comment says it. Repository variables (all optional): CODEV_REVIEW_MODEL,
+# CODEV_REVIEW_EFFORT (low), CODEV_REVIEW_MAX_COST (dollars, 0.50), CODEV_REVIEW_MAX_REQUESTS (12).
+# It needs the secret ANTHROPIC_API_KEY; pull requests from forks never get it and are refused.
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "pull request number"
+        required: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  # by label too: another label must not touch a review that is running
+  group: codev-review-${{ github.event.pull_request.number || github.event.inputs.pr }}-${{ github.event.label.name || 'codev-review' }}
+  cancel-in-progress: false
+
+jobs:
+  review:
+    name: Co-Dev review (advisory)
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.label.name == 'codev-review' && github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-22.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+      PR: ${{ github.event.pull_request.number || github.event.inputs.pr }}
+    steps:
+      - name: Without a model key, skip
+        if: env.HAS_KEY != 'true'
+        run: echo "::notice::No ANTHROPIC_API_KEY secret in this repository — the Co-Dev review is skipped"
+      - if: env.HAS_KEY == 'true'
+        uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: The pull request
+        if: env.HAS_KEY == 'true'
+        run: |
+          if [ "$(gh pr view "$PR" --json isCrossRepository --jq .isCrossRepository)" != false ]; then
+            echo "::error::PR $PR comes from a fork: it is not built with the model key"
+            exit 1
+          fi
+          echo "BASE=$(gh pr view "$PR" --json baseRefName --jq .baseRefName)" >> "$GITHUB_ENV"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then gh pr checkout "$PR"; fi
+      - if: env.HAS_KEY == 'true'
+        uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - if: env.HAS_KEY == 'true'
+        uses: dtolnay/rust-toolchain@stable
+      - if: env.HAS_KEY == 'true'
+        uses: Swatinem/rust-cache@v2
+      - if: env.HAS_KEY == 'true'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev libssl-dev patchelf bubblewrap
+      # the IDE's binary embeds ui-app/dist at compile time
+      - if: env.HAS_KEY == 'true'
+        run: npm ci && npm run ui:build && cargo build -p dxtutor-ide
+      - name: Review and comment
+        if: env.HAS_KEY == 'true'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MODEL: ${{ vars.CODEV_REVIEW_MODEL }}
+          EFFORT: ${{ vars.CODEV_REVIEW_EFFORT || 'low' }}
+          MAX_COST: ${{ vars.CODEV_REVIEW_MAX_COST || '0.50' }}
+          MAX_REQUESTS: ${{ vars.CODEV_REVIEW_MAX_REQUESTS || '12' }}
+        run: |
+          ./target/debug/dxtutor-ide agent review --base "origin/$BASE" --post "$PR" ${MODEL:+--model "$MODEL"} \
+            --effort "$EFFORT" --max-cost "$MAX_COST" --max-requests "$MAX_REQUESTS"
+      - name: Take the label off
+        if: always() && github.event_name == 'pull_request'
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$PR/labels/codev-review" > /dev/null || true

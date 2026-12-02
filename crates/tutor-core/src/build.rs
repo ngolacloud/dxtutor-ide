@@ -25,9 +25,10 @@
 //! `Cargo.toml`) e dá a cada passo o seu [`BuildEnv`]. Assim o avaliador, o `dxt plugin test` e
 //! a app vêem exactamente o mesmo.
 //!
-//! `prepare = true` diz que a avaliação NUNCA vai à rede: as dependências descarregam-se numa
-//! acção explícita («preparar o curso», aprovada pelo humano) para uma cache do curso, e daí em
-//! diante cada compilação corre offline contra essa cache (`tutor_eval::course_cache`).
+//! `prepare = true` diz que a avaliação NUNCA vai à rede: as dependências instalam-se uma vez, numa acção explícita
+//! («preparar o curso», aprovada pelo humano). Desde o ADR-0008 é o build da imagem do devcontainer do curso que as traz
+//! (o avaliador tira-as do curso: [`crate::Course::dependencies_in_image`]); as imagens de prática dos cursos de
+//! contentores e de cluster ficam declaradas, para a IDE as puxar e confirmar pelo digest.
 //!
 //! **O que é uma linha de dependência depende da linguagem que avalia** ([`CacheKind`]):
 //!
@@ -38,6 +39,11 @@
 //!   URLs, de `-e`, de índices nem de outras opções: o curso escolhe pacotes e versões, nunca
 //!   de onde vêm ([`pip_requirement`]). Num curso Python as dependências só existem numa cache
 //!   preparada, por isso `dependencies` sem `prepare = true` é um erro.
+//! - `dockerfile` (imagens, Learn P3a): uma imagem base, com o nome COMPLETO, a tag e o digest —
+//!   `docker.io/library/alpine:3.24.4@sha256:<64 hex>` ([`image_reference`]). A preparação puxa-a
+//!   pelo digest para o armazenamento do sandbox de contentores e dá-lhe a tag (para um `FROM
+//!   alpine:3.24.4` a encontrar); a avaliação nunca puxa (`--pull=never`). Como no pip, sem
+//!   `prepare = true` é um erro.
 //! - `yaml` (cluster, Learn P3b): uma IMAGEM de contentor que os passos ao vivo usam, com o
 //!   registo, a etiqueta e o digest — `docker.io/library/nginx:1.27.5-alpine@sha256:<64 hex>`
 //!   ([`image_reference`]). A preparação descarrega o kind fixado e a imagem do nó (fixados no
@@ -111,6 +117,33 @@ pub struct CourseCache {
     pub dependencies: Vec<String>,
 }
 
+impl crate::Course {
+    /// As dependências do curso já estão na imagem do seu devcontainer (ADR-0008): os passos deixam de pedir a cache
+    /// preparada do `cargo`/`pip`. As linhas de dependência e o tempo limite ficam. As imagens e o cluster de prática não
+    /// cabem numa imagem de curso e ficam como estão. (Transição: a F4 apaga a cache preparada.)
+    pub fn dependencies_in_image(&mut self) {
+        if !packages_in_image(&self.language) {
+            return;
+        }
+        self.build.prepare = false;
+        for unit in &mut self.units {
+            for step in &mut unit.steps {
+                step.build.cache = None;
+            }
+        }
+    }
+}
+
+/// As dependências de um curso avaliado em `language` instalam-se na imagem do devcontainer (pacotes; o Odoo e o
+/// PostgreSQL do curso de Odoo)? As imagens de prática não: ficam declaradas, para a IDE as puxar e confirmar.
+fn packages_in_image(language: &str) -> bool {
+    crate::toolcheck::odoo_language(language)
+        || !matches!(
+            CacheKind::of(language),
+            Some(CacheKind::Images | CacheKind::Cluster)
+        )
+}
+
 impl CourseCache {
     /// O gestor de pacotes desta cache (`None` numa linguagem sem cache preparada).
     pub fn kind(&self) -> Option<CacheKind> {
@@ -126,6 +159,8 @@ pub enum CacheKind {
     Cargo,
     /// Um venv do curso com `pip install --require-hashes --only-binary=:all:`.
     Pip,
+    /// Imagens base fixadas pelo digest, puxadas para o sandbox de contentores (Learn P3a).
+    Images,
     /// O cluster de prática dos cursos de Kubernetes (Learn P3b): o kind fixado, a imagem do nó
     /// e as imagens dos passos ao vivo, num armazenamento do Podman só do curso.
     Cluster,
@@ -138,6 +173,8 @@ impl CacheKind {
         match language.trim().to_ascii_lowercase().as_str() {
             "rust" | "rs" => Some(CacheKind::Cargo),
             "python" | "py" | "python3" => Some(CacheKind::Pip),
+            // O curso de Odoo (Learn P3c): as imagens do Odoo e do PostgreSQL, no mesmo sandbox.
+            "dockerfile" | "containerfile" | "odoo-module" => Some(CacheKind::Images),
             "yaml" | "yml" => Some(CacheKind::Cluster),
             _ => None,
         }
@@ -147,6 +184,7 @@ impl CacheKind {
         match self {
             CacheKind::Cargo => "cargo",
             CacheKind::Pip => "pip",
+            CacheKind::Images => "images",
             CacheKind::Cluster => "cluster",
         }
     }
@@ -505,6 +543,25 @@ pub fn resolve(course: &mut crate::Course) -> Result<(), String> {
             }
         }
     }
+    if CacheKind::of(&course.language) == Some(CacheKind::Images) && !all.is_empty() {
+        if !course.build.prepare {
+            return Err(format!(
+                "build.dependencies of a course graded in `{}` are images pulled only into the prepared container sandbox: set build.prepare = true",
+                course.language
+            ));
+        }
+        let mut names = Vec::new();
+        for line in &all {
+            let img = image_reference(line).map_err(|e| format!("build.dependencies: {e}"))?;
+            if names.contains(&img.name()) {
+                return Err(format!(
+                    "build.dependencies: `{}` is listed more than once",
+                    img.name()
+                ));
+            }
+            names.push(img.name());
+        }
+    }
     if CacheKind::of(&course.language) == Some(CacheKind::Pip) && !all.is_empty() {
         if !course.build.prepare {
             return Err(format!(
@@ -571,7 +628,111 @@ pub fn resolve(course: &mut crate::Course) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dependencies_in_the_image_drop_the_prepared_cache() {
+        let all = crate::course::repo_courses();
+        for (id, fits) in [
+            ("seiva-basics", true),
+            ("django-basics", true),
+            ("odoo-basics", true),
+            ("podman-basics", false),
+            ("kubernetes-basics", false),
+        ] {
+            let mut c = all.iter().find(|c| c.id == id).unwrap().clone();
+            let before: Vec<_> = c.units.iter().flat_map(|u| u.steps.clone()).collect();
+            c.dependencies_in_image();
+            assert_eq!(packages_in_image(&c.language), fits, "{id}");
+            assert_eq!(c.build.prepare, !fits, "{id}");
+            for (old, new) in before.iter().zip(c.units.iter().flat_map(|u| &u.steps)) {
+                assert_eq!(new.dependencies, old.dependencies, "{id}");
+                assert_eq!(new.build.timeout_secs, old.build.timeout_secs, "{id}");
+                assert_eq!(new.build.cache.is_none(), fits, "{id}");
+            }
+        }
+    }
     use crate::{Course, CourseFormat, Level};
+
+    const ALPINE: &str = "sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf";
+
+    #[test]
+    fn image_references_are_normalised_like_docker_does() {
+        let n = |s: &str| normalize_image(s).map(|n| (n.repo, n.tag, n.digest));
+        assert_eq!(
+            n("alpine:3.24.4"),
+            Some((
+                "docker.io/library/alpine".into(),
+                Some("3.24.4".into()),
+                None
+            ))
+        );
+        assert_eq!(
+            n("user/app"),
+            Some(("docker.io/user/app".into(), None, None))
+        );
+        assert_eq!(
+            n("localhost:5000/team/app:v1"),
+            Some(("localhost:5000/team/app".into(), Some("v1".into()), None))
+        );
+        assert_eq!(
+            n(&format!("index.docker.io/library/alpine@{ALPINE}")).map(|x| x.0),
+            Some("docker.io/library/alpine".into())
+        );
+        for bad in [
+            "",
+            "Alpine:3",
+            "a b",
+            "$BASE",
+            "alpine:",
+            "x@sha256:12",
+            "a//b",
+            "-x",
+        ] {
+            assert_eq!(normalize_image(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn course_images_need_the_registry_the_tag_and_the_digest() {
+        let img = image_reference(&format!("docker.io/library/alpine:3.24.4@{ALPINE}")).unwrap();
+        assert_eq!(img.name(), "docker.io/library/alpine:3.24.4");
+        assert_eq!(img.pinned(), format!("docker.io/library/alpine@{ALPINE}"));
+        assert_eq!(img.short(), "alpine:3.24.4");
+        assert!(img.matches("alpine:3.24.4"));
+        assert!(img.matches("docker.io/library/alpine:3.24.4"));
+        assert!(img.matches(&format!("alpine@{ALPINE}")));
+        assert!(!img.matches("alpine:3.24"));
+        assert!(!img.matches("alpine"));
+        assert!(!img.matches("evil/alpine:3.24.4"));
+        for (bad, frag) in [
+            (format!("alpine:3.24.4@{ALPINE}"), "registry in full"),
+            ("docker.io/library/alpine:3.24.4".to_string(), "digest"),
+            (format!("docker.io/library/alpine@{ALPINE}"), "tag"),
+        ] {
+            let e = image_reference(&bad).unwrap_err();
+            assert!(e.contains(frag), "{bad}: {e}");
+        }
+    }
+
+    #[test]
+    fn a_container_course_pins_its_images_and_prepares_them() {
+        let course = |deps: &str, prepare: bool| {
+            format!(
+                "id = \"c\"\nlanguage = \"dockerfile\"\ncategory = \"tool\"\nsubject = \"podman\"\ntitle = \"T\"\nlevel = \"beginner\"\nsummary = \"s\"\n[build]\nprepare = {prepare}\ndependencies = [{deps}]\n[[unit]]\nid = \"u\"\ntitle = \"U\"\n[[unit.step]]\nkind = \"concept\"\nid = \"c1\"\ntitle = \"C\"\nbody = \"b\"\n"
+            )
+        };
+        let ok = format!("\"docker.io/library/alpine:3.24.4@{ALPINE}\"");
+        let c = Course::parse(&course(&ok, true), CourseFormat::Toml).expect("valid");
+        assert_eq!(CacheKind::of(&c.language), Some(CacheKind::Images));
+        let e = Course::parse(&course(&ok, false), CourseFormat::Toml).unwrap_err();
+        assert!(e.to_string().contains("build.prepare"), "{e}");
+        let other = ok.replace("f59a", "0000");
+        let twice = format!("{ok}, {other}");
+        let e = Course::parse(&course(&twice, true), CourseFormat::Toml).unwrap_err();
+        assert!(e.to_string().contains("more than once"), "{e}");
+        let e = Course::parse(&course("\"alpine:3.24\"", true), CourseFormat::Toml).unwrap_err();
+        assert!(e.to_string().contains("registry"), "{e}");
+    }
 
     const COURSE: &str = r##"
 id = "fw-basics"
@@ -827,7 +988,7 @@ justification = ""
 
     #[test]
     fn a_course_without_build_is_unchanged() {
-        let c = crate::load_course("python-basics").unwrap();
+        let c = crate::course::repo_course("python-basics").unwrap();
         assert_eq!(c.build, CourseBuild::default());
         for s in c.units.iter().flat_map(|u| &u.steps) {
             assert_eq!(s.build, BuildEnv::default());

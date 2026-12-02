@@ -8,8 +8,8 @@ export const CODEV_NOTES: FeatureNotes = {
   title: "Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar",
   summary:
     "Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o ficheiro, escreve só as linhas que mudam, no sítio delas (as antigas riscadas, as novas a aparecer), e no fim aceitas ou rejeitas cada bloco com as diferenças à vista. Nada fica no ficheiro sem o teu «Aceitar».",
-  code: ["ui-app/src/features/codev/application/codev-sessions.ts", "ui-app/src/features/codev/ui/session-view.ts", "ui-app/src/features/codev/ui/codevs-view.ts", "ui-app/src/features/codev/domain/scope-overlap.ts", "ui-app/src/features/codev/domain/agent-map.ts", "ui-app/src/features/codev/application/agent-map.ts", "ui-app/src/features/codev/ui/agent-map-view.ts", "ui-app/src/features/codev/application/hunk-review.ts", "ui-app/src/features/codev/application/local-proposals.ts", "ui-app/src/features/codev/domain/proposal.ts", "crates/tutor-agent/src/hunks.rs", "ui-app/src/features/codev/domain/backlog.ts", "ui-app/src/features/codev/ui/backlog-view.ts", "src-tauri/src/backlog.rs", "crates/tutor-board/src/project/backlog.rs"],
-  updated: "2026-11-26",
+  code: ["ui-app/src/features/codev/application/codev-sessions.ts", "ui-app/src/features/codev/ui/session-view.ts", "ui-app/src/features/codev/ui/codevs-view.ts", "ui-app/src/features/codev/domain/scope-overlap.ts", "ui-app/src/features/codev/domain/agent-map.ts", "ui-app/src/features/codev/application/agent-map.ts", "ui-app/src/features/codev/ui/agent-map-view.ts", "ui-app/src/features/codev/application/hunk-review.ts", "ui-app/src/features/codev/application/local-proposals.ts", "ui-app/src/features/codev/domain/proposal.ts", "crates/tutor-agent/src/hunks.rs", "ui-app/src/features/codev/domain/backlog.ts", "ui-app/src/features/codev/ui/backlog-view.ts", "src-tauri/src/backlog.rs", "crates/tutor-board/src/project/backlog.rs", "ui-app/src/platform/desktop/gateway.ts", "crates/tutor-llm/src/gateway.rs"],
+  updated: "2026-11-28",
   actions: [
     {
       title: "Gerar o backlog e criar o Project (/backlog e /project)",
@@ -118,7 +118,7 @@ export const CODEV_NOTES: FeatureNotes = {
       ],
       flow: [
         "`codev_worktree_plan` (só leitura) diz o que vai correr: nada (a worktree existe, ou a pasta não tem git — então vale a regra da fase 2) ou os comandos exactos; o ramo é o registado na issue ou o nome do Project para ela, que fica registado.",
-        "`codev_worktree_create` só corre o comando aprovado e regista-o no registo de auditoria antes e com o resultado (sem auditoria, não corre). A pasta é `<dados da app>/worktrees/<repositório>/<issue>`: fora do projecto, nunca no `git status` nem nas ferramentas dele.",
+        "`codev_worktree_create` só corre o comando aprovado e regista-o no registo de auditoria antes e com o resultado (sem auditoria, não corre). A pasta é `<dados da app>/worktrees/<repositório>/<issue>` (com um sufixo do projecto quando a issue é de um projecto dentro do workspace: a mesma chave em dois projectos são duas worktrees): fora do projecto, nunca no `git status` nem nas ferramentas dele.",
         "A sessão abre com a worktree (`codev_agent_start` com `worktree`, que o backend encontra — nunca um caminho vindo da interface): ler, escrever, editar, procurar, `bash` e `run_tests` ficam lá dentro; o Project, a auditoria, os papéis e as permissões continuam os da pasta.",
         "Antes de cada escrita, o backend reserva o ficheiro para a sessão (tabela `file_claims`, migração 18); se outra sessão aberta o reservou, a escrita é recusada com a issue e a sessão dona. O que um `bash` mudou também é reservado (e um ficheiro de outro vai para a conversa e para o registo). As reservas voltam quando a sessão fecha; as de uma sessão que já não existe são retomadas.",
         "Fechar uma sessão remove a worktree com `git worktree remove` (nunca forçado) e regista-o; `codev_worktree_remove` faz o mesmo a uma que ficou, com aprovação. `codev_worktree_commit` commita na worktree depois do secret scan.",
@@ -130,6 +130,69 @@ export const CODEV_NOTES: FeatureNotes = {
         "Integrar o ramo no principal é a fase 4 (o revisor e a porta de integração).",
       ],
       covers: ["codev:codevs-files", "codev:codevs-commit", "codev:codevs-cleanup"],
+    },
+    {
+      title: "Usar o gateway de IA da organização",
+      where: ["Definições › «Gateway de IA da organização» e o cartão «Gateway» dos modelos e provedores", "chat do Co-Dev › lista de modelos (com o Gateway activo, as rotas)"],
+      what:
+        "As chamadas aos modelos podem passar pelo gateway da organização, que trata da identidade, do orçamento, da máscara de dados, dos guardrails e da auditoria. O Co-Dev fala com ele como com um fornecedor: um URL, uma chave do gateway e uma rota no lugar do modelo. Quando a organização ou o projecto exige o gateway, os outros fornecedores ficam bloqueados (o Ollama desta máquina continua, salvo se a política o proibir) e as Definições dizem quem o exige.",
+      howTo: [
+        "Se a organização já definiu o gateway (/etc/dxtutor/llm.json), o URL aparece fechado; senão escreve o URL e a API (Anthropic ou OpenAI) e carrega em «Guardar».",
+        "No cartão «Gateway» cola a chave do gateway (fica no keychain).",
+        "Carrega em «Carregar rotas» e escolhe a rota; no chat do Co-Dev, com o Gateway activo, a lista de modelos mostra as mesmas rotas.",
+        "Um .dxtutor/llm.json do projecto que traz outro gateway só conta depois de confiares nele em «/comandos».",
+      ],
+      flow: [
+        "A política é do Rust (`tutor_llm::gateway`): o ficheiro da organização manda, o do projecto só aperta, e cada chamada a um modelo é verificada no backend (Co-Dev, revisor, chat, assistente e estudo); uma chamada recusada nunca sai da máquina.",
+        "As Definições lêem-na com `llm_policy_status` e as rotas com `llm_gateway_routes` (o `GET /v1/models` do gateway, feito no backend: a chave nunca chega à página).",
+      ],
+      tips: ["Um gateway que não responde ou uma chave recusada aparecem por baixo de «Carregar rotas», com a mensagem do gateway."],
+      limits: ["Só na app desktop.", "O URL tem de ser https (http só para um gateway nesta máquina)."],
+      covers: ["desktop:gateway-settings", "desktop:gateway-routes", "codev:gateway-route"],
+    },
+    {
+      title: "Servidores MCP remotos: entrar com OAuth e rever ferramentas que mudaram",
+      where: ["separador «Co-Dev run» › «MCP and hooks» (as linhas de cada servidor remoto ou com ferramentas à espera)", "chat do Co-Dev › «/comandos» (diz quais precisam de atenção)"],
+      what:
+        "Um servidor MCP pode estar noutra máquina («url» no mcp.json, transporte Streamable HTTP). Se pede uma conta, «Entrar» abre o browser na página dele e os tokens ficam no keychain do sistema. E o Co-Dev só usa as ferramentas de um servidor tal como as viu da primeira vez: se uma descrição ou um esquema mudar (ou aparecer uma ferramenta nova), essa ferramenta fica de fora até a reveres e aprovares.",
+      howTo: [
+        "Acrescenta o servidor ao ~/.config/dxtutor/mcp.json (ou ao .dxtutor/mcp.json do projecto, que tens de confiar em «/comandos»): {\"mcpServers\": {\"docs\": {\"url\": \"https://mcp.example.com/mcp\"}}}.",
+        "Abre uma conversa: se o servidor responder que precisa de entrar, o separador «Co-Dev run» mostra «precisa de entrar» e o botão «Entrar». Carrega, confirma no browser e volta: a próxima conversa já tem as ferramentas dele.",
+        "Quando uma ferramenta muda, a linha do servidor mostra-a com «Rever alterações»: o diálogo mostra a descrição antiga e a nova, se o esquema mudou e a definição completa. Aprovar fixa essa definição; a ferramenta volta na próxima conversa.",
+        "«Sair» apaga os tokens do keychain.",
+      ],
+      flow: [
+        "O cliente é do Rust (`tutor_agent::mcp`): cada mensagem é um POST ao url (JSON ou SSE), com o `Mcp-Session-Id` e o `MCP-Protocol-Version`; um DELETE fecha a sessão. Só https, ou http para esta máquina; nunca credenciais no URL.",
+        "Entrar (`codev_mcp_sign_in`, `tutor_agent::mcp::oauth`): o 401 do servidor → os metadados do recurso (RFC 9728) → os do servidor de autorização (RFC 8414, ou a descoberta OIDC) → o registo dinâmico do cliente (RFC 7591) quando não há `oauth.clientId` → o código de autorização com PKCE S256, o `state` verificado, o `resource` (RFC 8707) e o regresso a http://127.0.0.1:<porta>/callback. Fica no registo de auditoria antes e com o resultado.",
+        "Os tokens ficam no keychain (conta `mcp:<url>`) e nenhum comando os devolve à interface; renovam-se antes de expirar e num 401. Se a renovação falhar, o servidor passa a «precisa de entrar» — o browser nunca abre sozinho a meio de um turno.",
+        "As definições fixam-se por SHA-256 do nome, da descrição e do esquema (`tutor_agent::mcp::pins`), em ~/.config/dxtutor/mcp-pins.json — nunca no projecto. Aprovar (`codev_mcp_approve_tool`) só aceita a definição que viste (o hash) e fica no registo de auditoria.",
+      ],
+      tips: ["Uma descrição de ferramenta é uma instrução para o modelo: lê-a antes de aprovar. Uma que manda ler ficheiros ou enviar dados para fora não é para aprovar.", "Um servidor com o seu próprio cabeçalho Authorization (com ${env:NOME}) não usa OAuth."],
+      limits: ["Só na app desktop.", "Uma ferramenta que desaparece do servidor simplesmente sai; a aprovação vale para as conversas novas (uma conversa retomada continua sem a ferramenta retida)."],
+      covers: ["codev:hx-mcp-signin", "codev:hx-mcp-signout", "codev:hx-mcp-review"],
+    },
+    {
+      title: "Perguntar ao Co-Dev a partir do painel Infra",
+      where: [
+        "pane Infra › Local › Run › «✦ Perguntar ao Co-Dev» (quando o RUN correu mal)",
+        "pane Infra › Ambientes › o ✦ de um ambiente e o de um workload que caiu",
+        "pane Infra › «✦ Propor …» por baixo do que falta (dev container, Compose, manifestos, .dxtutor/deploy.json, runbooks, SLO)",
+        "pane Infra › Co-Dev › «✦ Rever a infraestrutura»",
+      ],
+      what:
+        "Cada ✦ leva ao Co-Dev o que o painel já sabe: o que o projecto declara, para onde aponta cada ambiente e o que o cluster disse de cada workload, ou o comando, o código de saída e os erros do Run log. As perguntas seguem logo e não mudam nada; o Co-Dev lê o cluster pela ferramenta `ide` (só leitura, com o teu kubeconfig). O que falta ao projecto ele propõe em ficheiros que revês no editor antes de entrarem.",
+      howTo: [
+        "Abre uma pasta na app desktop e o pane Infra.",
+        "Num ambiente com um workload que caiu (ou que não respondeu) o ✦ fica aceso: carrega e o Co-Dev explica a causa e a correcção nos ficheiros do projecto.",
+        "Por baixo de um grupo vazio, «✦ Propor …» deixa o pedido no compositor do Co-Dev: completa-o se quiseres e envia; o que ele escrever chega como blocos para aceitar ou rejeitar no editor.",
+      ],
+      flow: [
+        "O painel monta o contexto no domínio da feature Infra (`infra/domain/codev.ts`: o resumo do `infra_overview`, o ambiente, o workload, o RUN com o excerto do Run log) e o caso de uso (`infra/application/codev-assist.ts`) pede pelo `codev.ask` partilhado: perguntar é `explain` e segue logo; propor é `change` e fica no compositor.",
+        "Os pedidos dizem sempre para nunca mudar o cluster; o que muda é um ficheiro do projecto, revisto como qualquer escrita do Co-Dev.",
+      ],
+      tips: ["O ✦ de um workload não abre os logs (a linha abre-os); os dois juntos dão a pergunta e a evidência lado a lado."],
+      limits: ["Só na app desktop.", "A fonte de métricas não se propõe: precisa do URL do teu Prometheus, que só tu sabes."],
+      covers: ["infra:ask-run", "infra:ask-env", "infra:ask-workload", "infra:propose", "infra:ask-project"],
     },
   ],
 };

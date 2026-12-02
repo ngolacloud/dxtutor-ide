@@ -21,10 +21,15 @@ Where the other official courses have a SQLite database track, Kotlin has the pr
 block instead, because the JVM ships no SQLite driver and the course uses only the Kotlin
 stdlib, `kotlinx.coroutines` and the JDK.
 
-Grading needs `kotlinc` (Kotlin 2.x: snap, SDKMAN or on the PATH) and a JDK. The
-`kotlinx-coroutines` jar that ships with the compiler is put on the classpath
-automatically. Each compile starts a fresh compiler JVM, so grading a step takes a few
-seconds.
+## Grading
+
+Since 2.0.0 the course is graded in its own container (`.devcontainer/`), not on your machine: you
+need Podman, Docker or delonix, and nothing else. The image has Kotlin 2.4.21 and JDK 21.
+**Prepare course** in the app builds it once (the only step that uses the network); every grading
+then runs offline, as a normal user, with the course read-only. Every image is pinned by digest.
+
+The app picks the first runtime it finds (Podman, Docker, delonix); set
+`DXTUTOR_COURSE_RUNTIME` to choose another.
 
 ## Hidden tests
 

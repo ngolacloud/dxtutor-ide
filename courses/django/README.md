@@ -28,16 +28,16 @@ Every step runs against **Django 5.2.19** (5.2 is the long-term support release,
 April 2028) with **asgiref 3.12.1** and **sqlparse 0.6.1**, declared once in the `[build]` table of
 `courses/django.toml`, each with its exact version and the sha256 of its wheel on PyPI.
 
-Grading never uses the network. The packages are installed **once** into a Python environment
-(venv) of this course — not into your Python — in an explicit step the learner approves:
+The same pins are in `.devcontainer/requirements.txt`.
 
-- in the app: Learning Track → Django → **Prepare course** (lists the packages and shows the exact
-  commands; audited);
-- on the command line: `dxt plugin prepare courses/django`.
+Since 2.0.0 the course is graded in its own container (`.devcontainer/`), not on your machine: you
+need Podman, Docker or delonix, and nothing else. The image has Python 3.12 and those
+three packages, installed with `pip install --require-hashes --only-binary=:all:` from PyPI. **Prepare course** in the app builds it once
+(the only step that uses the network); every grading then runs offline, as a normal user, with the
+course read-only. Every image is pinned by digest.
 
-Preparing runs `python3 -m venv`, then `pip install --require-hashes --only-binary=:all:` from
-PyPI and `pip check`. You need Python 3.10 or newer with its `venv` module (`python3-venv` on
-Debian and Ubuntu).
+The app picks the first runtime it finds (Podman, Docker, delonix); set
+`DXTUTOR_COURSE_RUNTIME` to choose another.
 
 ## Contribute
 
@@ -50,5 +50,5 @@ dxt plugin prepare courses/django     # once (network)
 dxt plugin test courses/django        # every drill runs, every solution passes, every starter fails
 ```
 
-To move to a newer Django, change the three pinned lines (versions and wheel hashes from
+To move to a newer Django, change the three pinned lines in both files (versions and wheel hashes from
 `https://pypi.org/pypi/<name>/<version>/json`), then prepare and test again.

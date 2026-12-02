@@ -32,6 +32,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::build::{BuildEnv, CourseBuild};
+use crate::lesson::{Block, CoursePt, StepPt, Task, Text, UnitPt};
 use crate::model::{Gabarito, Level, Phase};
 use crate::project::ProjectFiles;
 
@@ -89,6 +90,9 @@ pub struct Course {
     /// curso vai construir. Lida antes da primeira unidade. Vazia no conteúdo antigo.
     #[serde(default)]
     pub overview: String,
+    /// A apresentação em português de Angola (`[pt]`); o inglês é o próprio campo.
+    #[serde(default)]
+    pub pt: CoursePt,
     /// Construção partilhada (`[build]`): as dependências de todos os passos, a origem num só
     /// sítio (`[build.vars]`) e se a avaliação corre offline contra uma cache preparada uma vez
     /// (ver [`crate::build`]). Vazia no conteúdo antigo.
@@ -209,6 +213,9 @@ pub struct Unit {
     /// devolve `"basic"` para o conteúdo que ainda não o declara.
     #[serde(default = "default_unit_level")]
     pub level: String,
+    /// A unidade em português de Angola (ver [`crate::lesson`]); vazia = só inglês.
+    #[serde(default)]
+    pub pt: UnitPt,
     /// `step` no TOML (`[[unit.step]]`); `steps` também é aceite (JSON dos plugins).
     #[serde(rename = "step", alias = "steps")]
     pub steps: Vec<Step>,
@@ -258,6 +265,12 @@ pub struct Step {
     /// Explicação em markdown (passos `concept`).
     #[serde(default)]
     pub body: String,
+    /// A lição interactiva (passos `concept`), no lugar do `body` (ver [`crate::lesson`]).
+    #[serde(default)]
+    pub lesson: Vec<Block>,
+    /// O passo em português de Angola; vazio = só inglês.
+    #[serde(default)]
+    pub pt: StepPt,
 
     // ── drill ────────────────────────────────────────────────────────────────
     /// O quê/porquê do drill, em markdown (passos `drill`).
@@ -299,6 +312,15 @@ pub struct Step {
     /// Instruções em markdown (passos `challenge`).
     #[serde(default)]
     pub instructions: String,
+    /// O que se pede: escrever, corrigir ou completar (passos `challenge`).
+    #[serde(default)]
+    pub task: Task,
+    /// Pistas por ordem, reveladas uma a uma (passos `challenge`).
+    #[serde(default)]
+    pub hints: Vec<Text>,
+    /// O que a resposta não pode usar (`.clone()`), verificado antes de avaliar.
+    #[serde(default)]
+    pub forbid: Vec<String>,
     /// Nome da função a implementar (passos `challenge`).
     #[serde(default)]
     pub entry: String,
@@ -351,6 +373,7 @@ impl Step {
         }
         let gabarito = match &self.project {
             Some(p) => Gabarito {
+                justification_pt: String::new(),
                 solution: String::new(),
                 time: String::new(),
                 space: String::new(),
@@ -386,157 +409,45 @@ fn default_placeholder_policy() -> String {
     "shown".to_string()
 }
 
-// Os cursos embutidos são os plugins oficiais (courses/<id>/), a mesma fonte publicada em
-// github.com/ngolacloud/dxtutor-course-<id> — ver courses/README.md.
-const RUST_BEGINNER: &str = include_str!("../../../courses/rust/courses/rust.toml");
-const GO_BASICS: &str = include_str!("../../../courses/go/courses/go.toml");
-/// Python: embutido só no BACKEND (o protótipo de browser não traz o JSON, para manter o
-/// bundle pequeno) — no desktop aparece pelo `get_course`, avaliado pelo descritor Python.
-const PYTHON_BASICS: &str = include_str!("../../../courses/python/courses/python.toml");
-/// C++: também só no backend; avaliado pelo descritor C++ (g++ C++20 + mini-harness TEST/CHECK).
-const CPP_BASICS: &str = include_str!("../../../courses/cpp/courses/cpp.toml");
-/// TypeScript: também só no backend; avaliado pelo descritor TypeScript (Node com type stripping).
-const TYPESCRIPT_BASICS: &str = include_str!("../../../courses/typescript/courses/typescript.toml");
-/// SQL: também só no backend; avaliado pelo descritor SQL (o SQLite do Python + unittest).
-const SQL_BASICS: &str = include_str!("../../../courses/sql/courses/sql.toml");
-/// Java: também só no backend; avaliado pelo descritor Java (source launcher do JDK 21).
-const JAVA_BASICS: &str = include_str!("../../../courses/java/courses/java.toml");
-/// Kotlin: também só no backend; avaliado pelo descritor Kotlin (kotlinc + java, coroutines).
-const KOTLIN_BASICS: &str = include_str!("../../../courses/kotlin/courses/kotlin.toml");
-/// C#: também só no backend; avaliado pelo descritor C# (Roslyn do SDK do .NET 8).
-const CSHARP_BASICS: &str = include_str!("../../../courses/csharp/courses/csharp.toml");
-/// Swift: também só no backend; avaliado pelo descritor Swift (swiftc em modo Swift 6).
-const SWIFT_BASICS: &str = include_str!("../../../courses/swift/courses/swift.toml");
-/// Dxjs: o primeiro curso de FRAMEWORK embutido (só no backend), avaliado pelo descritor
-/// TypeScript. A biblioteca não está no npm: o curso traz o bundle de uma versão fixa e um DOM
-/// para o Node como ficheiros de apoio ([`DXJS_SUPPORT`]), e a avaliação corre sem rede.
-const DXJS_BASICS: &str = include_str!("../../../courses/dxjs/courses/dxjs.toml");
-
-/// Os ficheiros de apoio do curso Dxjs, embutidos como o TOML: fonte no plugin → conteúdo.
-/// Cada fonte que o `[support]` do curso declara tem de estar aqui, e só essas (um teste
-/// verifica as duas coisas).
-const DXJS_SUPPORT: &[(&str, &str)] = &[
-    (
-        "support/dxjs-1.2.0.js",
-        include_str!("../../../courses/dxjs/support/dxjs-1.2.0.js"),
-    ),
-    (
-        "support/core/package.json",
-        include_str!("../../../courses/dxjs/support/core/package.json"),
-    ),
-    (
-        "support/core/index.js",
-        include_str!("../../../courses/dxjs/support/core/index.js"),
-    ),
-    (
-        "support/dom/package.json",
-        include_str!("../../../courses/dxjs/support/dom/package.json"),
-    ),
-    (
-        "support/dom/index.js",
-        include_str!("../../../courses/dxjs/support/dom/index.js"),
-    ),
-    (
-        "support/component/package.json",
-        include_str!("../../../courses/dxjs/support/component/package.json"),
-    ),
-    (
-        "support/component/index.js",
-        include_str!("../../../courses/dxjs/support/component/index.js"),
-    ),
-    (
-        "support/query/package.json",
-        include_str!("../../../courses/dxjs/support/query/package.json"),
-    ),
-    (
-        "support/query/index.js",
-        include_str!("../../../courses/dxjs/support/query/index.js"),
-    ),
-    (
-        "support/forms/package.json",
-        include_str!("../../../courses/dxjs/support/forms/package.json"),
-    ),
-    (
-        "support/forms/index.js",
-        include_str!("../../../courses/dxjs/support/forms/index.js"),
-    ),
-    (
-        "support/happy-dom/package.json",
-        include_str!("../../../courses/dxjs/support/happy-dom/package.json"),
-    ),
-    (
-        "support/happy-dom-15.11.7.js",
-        include_str!("../../../courses/dxjs/support/happy-dom-15.11.7.js"),
-    ),
-    (
-        "support/dxtutor-dom/package.json",
-        include_str!("../../../courses/dxjs/support/dxtutor-dom/package.json"),
-    ),
-    (
-        "support/dxtutor-dom/index.js",
-        include_str!("../../../courses/dxjs/support/dxtutor-dom/index.js"),
-    ),
-];
-/// Seiva (framework, avaliado em Rust): também só no backend; compila contra o Seiva 0.2.0 do
-/// repositório (`[build]` do curso), preparado uma vez e avaliado offline.
-const SEIVA_BASICS: &str = include_str!("../../../courses/seiva/courses/seiva.toml");
-/// Django (framework, avaliado em Python): também só no backend; corre contra o Django 5.2 LTS
-/// fixado (versão e sha256) no `[build]` do curso, instalado uma vez num venv do curso e avaliado
-/// offline com o `manage.py test` do próprio Django.
-const DJANGO_BASICS: &str = include_str!("../../../courses/django/courses/django.toml");
-/// Kubernetes (ferramenta, avaliada por verificações — `crate::toolcheck`): só no backend. A parte
-/// offline: os manifestos lêem-se e o `kubectl kustomize` constrói-os sem cluster.
-const KUBERNETES_BASICS: &str = include_str!("../../../courses/kubernetes/courses/kubernetes.toml");
-/// Delonix Engine 0.2.0 (ferramenta, avaliada por verificações): só no backend, com os comandos
-/// do delonix que não tocam no motor (`manifest render`, `compose config`).
-const DELONIX_BASICS: &str = include_str!("../../../courses/delonix/courses/delonix.toml");
-
-/// Todos os cursos guiados embebidos no binário.
-pub fn builtin_courses() -> Vec<Course> {
-    vec![
-        parse("rust-beginner", RUST_BEGINNER),
-        parse("go-basics", GO_BASICS),
-        parse("python-basics", PYTHON_BASICS),
-        parse("cpp-basics", CPP_BASICS),
-        parse("typescript-basics", TYPESCRIPT_BASICS),
-        parse("sql-basics", SQL_BASICS),
-        parse("java-basics", JAVA_BASICS),
-        parse("kotlin-basics", KOTLIN_BASICS),
-        parse("csharp-basics", CSHARP_BASICS),
-        parse("swift-basics", SWIFT_BASICS),
-        with_support(parse("dxjs-basics", DXJS_BASICS), DXJS_SUPPORT),
-        parse("seiva-basics", SEIVA_BASICS),
-        parse("django-basics", DJANGO_BASICS),
-        parse("kubernetes-basics", KUBERNETES_BASICS),
-        parse("delonix-basics", DELONIX_BASICS),
-    ]
+/// Os cursos oficiais do repositório (`courses/<id>/`), lidos do disco: só nos testes. Desde a F4c do ADR-0008 nenhum
+/// curso vem dentro do binário — a IDE só conhece os plugins instalados e o avaliador o curso da imagem.
+#[cfg(test)]
+pub(crate) fn repo_courses() -> Vec<Course> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../courses");
+    let mut dirs: Vec<_> = std::fs::read_dir(&root)
+        .expect("courses/")
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.join("courses").is_dir())
+        .collect();
+    dirs.sort();
+    let mut out = Vec::new();
+    for dir in dirs {
+        let mut files: Vec<_> = std::fs::read_dir(dir.join("courses"))
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "toml"))
+            .collect();
+        files.sort();
+        for f in files {
+            let raw = std::fs::read_to_string(&f).unwrap();
+            let mut c = Course::parse(&raw, CourseFormat::Toml)
+                .unwrap_or_else(|e| panic!("curso inválido em {}: {e}", f.display()));
+            c.load_support(|src| {
+                std::fs::read_to_string(dir.join(src)).map_err(|e| format!("{src}: {e}"))
+            })
+            .unwrap_or_else(|e| panic!("apoio de {}: {}", c.id, e.join("; ")));
+            out.push(c);
+        }
+    }
+    out
 }
 
-/// Liga a um curso embutido os seus ficheiros de apoio embutidos. Uma fonte declarada que não
-/// está embutida é um erro de construção (como um TOML inválido): o teste
-/// `embedded_support_matches_the_declaration` apanha-o no CI.
-fn with_support(mut course: Course, embedded: &[(&str, &str)]) -> Course {
-    let id = course.id.clone();
-    course
-        .load_support(|src| {
-            embedded
-                .iter()
-                .find(|(path, _)| *path == src)
-                .map(|(_, content)| content.to_string())
-                .ok_or_else(|| "not embedded in the binary".to_string())
-        })
-        .unwrap_or_else(|e| panic!("ficheiros de apoio inválidos em {id}: {}", e.join("; ")));
-    course
-}
-
-/// Carrega um curso guiado pelo seu `id`.
-pub fn load_course(id: &str) -> Option<Course> {
-    builtin_courses().into_iter().find(|c| c.id == id)
-}
-
-fn parse(name: &str, raw: &str) -> Course {
-    Course::parse(raw, CourseFormat::Toml)
-        .unwrap_or_else(|e| panic!("curso inválido em {name}.toml: {e}"))
+/// Um curso oficial do repositório pelo seu `id` (só nos testes).
+#[cfg(test)]
+pub(crate) fn repo_course(id: &str) -> Option<Course> {
+    repo_courses().into_iter().find(|c| c.id == id)
 }
 
 #[cfg(test)]
@@ -545,7 +456,7 @@ mod tests {
 
     #[test]
     fn rust_beginner_parseia_com_a_forma_esperada() {
-        let course = load_course("rust-beginner").expect("curso rust-beginner");
+        let course = repo_course("rust-beginner").expect("curso rust-beginner");
         assert_eq!(course.id, "rust-beginner");
         assert_eq!(course.language, "rust");
         assert_eq!(course.level, "beginner");
@@ -568,6 +479,8 @@ mod tests {
             "u12-trait-bounds",
             "u13-associated-types",
             "u14-dispatch",
+            "u14b-closures",
+            "u14c-iterators",
             "u15-lifetimes",
             "u16-send-sync",
             "u17-threads",
@@ -598,6 +511,10 @@ mod tests {
         }
 
         for unit in &course.units {
+            if unit.steps.iter().any(|s| !s.lesson.is_empty()) {
+                // Uma unidade de lições interactivas: a sua forma é a de `a_lesson_unit_…`.
+                continue;
+            }
             // Cada unidade começa num concept, tem >= 2 drills e termina num challenge.
             let concepts = unit
                 .steps
@@ -727,22 +644,13 @@ mod tests {
             );
         }
 
-        // Política de placeholder: a 1ª unidade é "shown"; a última é "on_demand".
-        let first_drill = course.units[0]
-            .steps
-            .iter()
-            .find(|s| s.kind == StepKind::Drill)
-            .expect("1ª unidade tem drill");
-        assert_eq!(first_drill.placeholder_policy, "shown");
-        let last_drill = course
-            .units
-            .last()
-            .unwrap()
-            .steps
-            .iter()
-            .find(|s| s.kind == StepKind::Drill)
-            .expect("última unidade tem drill");
-        assert_eq!(last_drill.placeholder_policy, "on_demand");
+        // Todas as unidades abrem com uma lição (bilingue) e nenhuma tem drills (L3b).
+        for unit in &course.units {
+            assert!(!unit.steps[0].lesson.is_empty(), "{} sem lição", unit.id);
+            assert!(!unit.pt.title.is_empty(), "{} só em inglês", unit.id);
+            assert!(unit.steps.iter().all(|s| s.kind != StepKind::Drill));
+        }
+        assert!(!course.pt.overview.is_empty());
 
         // Default da política é "shown" quando o TOML não a declara.
         assert_eq!(default_placeholder_policy(), "shown");
@@ -778,19 +686,65 @@ mod tests {
             .is_none());
     }
 
+    /// Uma unidade de lições interactivas: abre com uma, pratica a pensar (corrigir, completar, escrever) em vez de
+    /// copiar, e existe toda nas duas línguas da IDE.
+    #[test]
+    fn a_lesson_unit_is_bilingual_and_practises_by_thinking() {
+        let mut seen = 0;
+        for course in repo_courses() {
+            for unit in &course.units {
+                if unit.steps.iter().all(|s| s.lesson.is_empty()) {
+                    continue;
+                }
+                seen += 1;
+                assert_eq!(unit.steps[0].kind, StepKind::Concept, "{}", unit.id);
+                let challenges: Vec<&Step> = unit
+                    .steps
+                    .iter()
+                    .filter(|s| s.kind == StepKind::Challenge)
+                    .collect();
+                assert!(challenges.len() >= 3, "{}", unit.id);
+                assert!(!unit.pt.title.is_empty() && !unit.pt.intro.is_empty());
+                for s in &unit.steps {
+                    let at = &s.id;
+                    assert!(!s.pt.title.is_empty(), "{at}: pt title");
+                    assert_eq!(crate::lesson::problems(&s.lesson), Vec::<String>::new());
+                    assert!(
+                        s.lesson.iter().all(Block::is_translated),
+                        "{at}: a block has no Portuguese"
+                    );
+                    if s.kind == StepKind::Challenge {
+                        assert!(!s.pt.instructions.is_empty(), "{at}: pt instructions");
+                        assert!(s.hints.len() >= 2, "{at}: hints");
+                        assert!(s.hints.iter().all(|h| !h.en.is_empty() && !h.pt.is_empty()));
+                        let g = s.gabarito.as_ref().expect("gabarito");
+                        assert_eq!(crate::lesson::forbidden(&g.solution, &s.forbid), None);
+                    }
+                }
+            }
+        }
+        assert!(seen >= 3, "the pilot units");
+    }
+
     #[test]
     fn go_basics_parseia_com_a_forma_esperada() {
-        let course = load_course("go-basics").expect("curso go-basics");
+        let course = repo_course("go-basics").expect("curso go-basics");
         assert_eq!(course.id, "go-basics");
         assert_eq!(course.language, "go");
         assert!(!course.title.trim().is_empty());
 
         // get_course("go") (via linguagem) encontra o curso Go.
-        let by_lang = builtin_courses()
+        let by_lang = repo_courses()
             .into_iter()
             .find(|c| c.language.eq_ignore_ascii_case("go"))
             .expect("curso para a linguagem go");
         assert_eq!(by_lang.id, "go-basics");
+
+        // Todas as unidades abrem com uma lição; a apresentação também está em português.
+        for unit in &course.units {
+            assert!(!unit.steps[0].lesson.is_empty(), "{} sem lição", unit.id);
+        }
+        assert!(!course.pt.overview.is_empty());
 
         // Curso basic→intermediate→advanced: 10 unidades de fundação + o track
         // avançado de concorrência (4 unidades) + o track de estruturas de dados e
@@ -851,8 +805,15 @@ mod tests {
                 .filter(|s| s.kind == StepKind::Challenge)
                 .count();
             assert_eq!(concepts, 1, "unidade {} devia ter 1 concept", unit.id);
-            assert!(drills >= 2, "unidade {} devia ter >= 2 drills", unit.id);
-            assert_eq!(challenges, 1, "unidade {} devia ter 1 challenge", unit.id);
+            if unit.steps[0].lesson.is_empty() {
+                assert!(drills >= 2, "unidade {} devia ter >= 2 drills", unit.id);
+                assert_eq!(challenges, 1, "unidade {} devia ter 1 challenge", unit.id);
+            } else {
+                // Uma unidade com lição (bilingue): a lição e três desafios, sem drills.
+                assert!(!unit.pt.title.is_empty(), "{} só em inglês", unit.id);
+                assert_eq!(drills, 0, "unidade {} com lição ainda tem drills", unit.id);
+                assert_eq!(challenges, 3, "unidade {} devia ter 3 challenges", unit.id);
+            }
             assert_eq!(unit.steps.first().map(|s| s.kind), Some(StepKind::Concept));
             assert_eq!(unit.steps.last().map(|s| s.kind), Some(StepKind::Challenge));
 
@@ -915,53 +876,50 @@ mod tests {
                 );
             }
 
-            // O challenge vira um Phase utilizável, com testes Go (`package student`
+            // Cada challenge vira um Phase utilizável, com testes Go (`package student`
             // + `testing`) e gabarito.
-            let challenge = unit
-                .steps
-                .iter()
-                .find(|s| s.kind == StepKind::Challenge)
-                .expect("passo challenge");
-            assert!(
-                !challenge.entry.trim().is_empty(),
-                "challenge {} sem entry",
-                challenge.id
-            );
-            assert_eq!(
-                challenge.run_command, "go test ./...",
-                "challenge {} devia correr com `go test ./...`",
-                challenge.id
-            );
-            assert!(
-                challenge.tests.contains("package student"),
-                "challenge {}: testes sem `package student`",
-                challenge.id
-            );
-            assert!(
-                challenge.tests.contains("testing"),
-                "challenge {}: testes sem `import \"testing\"`",
-                challenge.id
-            );
-            assert!(
-                challenge.tests.contains("func Test"),
-                "challenge {}: testes sem `func TestXxx`",
-                challenge.id
-            );
-            let phase = challenge
-                .as_phase(&course.language, Level::Basico)
-                .unwrap_or_else(|| panic!("challenge {} devia virar Phase", challenge.id));
-            assert_eq!(phase.entry, challenge.entry);
-            assert_eq!(phase.language, "go");
-            assert!(
-                !phase.gabarito.solution.trim().is_empty(),
-                "challenge {} sem gabarito",
-                challenge.id
-            );
-            assert!(
-                phase.gabarito.solution.contains("package student"),
-                "challenge {}: gabarito sem `package student`",
-                challenge.id
-            );
+            for challenge in unit.steps.iter().filter(|s| s.kind == StepKind::Challenge) {
+                assert!(
+                    !challenge.entry.trim().is_empty(),
+                    "challenge {} sem entry",
+                    challenge.id
+                );
+                assert_eq!(
+                    challenge.run_command, "go test ./...",
+                    "challenge {} devia correr com `go test ./...`",
+                    challenge.id
+                );
+                assert!(
+                    challenge.tests.contains("package student"),
+                    "challenge {}: testes sem `package student`",
+                    challenge.id
+                );
+                assert!(
+                    challenge.tests.contains("testing"),
+                    "challenge {}: testes sem `import \"testing\"`",
+                    challenge.id
+                );
+                assert!(
+                    challenge.tests.contains("func Test"),
+                    "challenge {}: testes sem `func TestXxx`",
+                    challenge.id
+                );
+                let phase = challenge
+                    .as_phase(&course.language, Level::Basico)
+                    .unwrap_or_else(|| panic!("challenge {} devia virar Phase", challenge.id));
+                assert_eq!(phase.entry, challenge.entry);
+                assert_eq!(phase.language, "go");
+                assert!(
+                    !phase.gabarito.solution.trim().is_empty(),
+                    "challenge {} sem gabarito",
+                    challenge.id
+                );
+                assert!(
+                    phase.gabarito.solution.contains("package student"),
+                    "challenge {}: gabarito sem `package student`",
+                    challenge.id
+                );
+            }
         }
 
         // Dificuldade e nível não-decrescentes (ramp basic → intermediate).
@@ -1002,20 +960,37 @@ mod tests {
             "falta nível advanced (track de concorrência)"
         );
 
-        // Ensino do gestor de pacotes: >= 1 drill com install_commands `go get` e
-        // run_command `go run .`; os passos std-puros ficam sem install_commands.
-        let pkg_drills: Vec<&Step> = course
+        // Ensino do gestor de pacotes: a lição da u10 explica o `go get` e os passos
+        // que usam um módulo declaram-no em `dependencies` (lições e desafios). Um
+        // drill que ainda instale pacotes fá-lo com `go get` e corre com `go run .`.
+        let u10 = course
+            .units
+            .iter()
+            .find(|u| u.id == "u10-concurrency")
+            .expect("unidade u10-concurrency");
+        assert!(
+            u10.steps[0].lesson.iter().any(|b| matches!(
+                b,
+                Block::Text { md, .. } if md.en.contains("go get") && md.pt.contains("go get")
+            )),
+            "a lição da u10 devia ensinar o `go get`"
+        );
+        let with_modules = course
+            .units
+            .iter()
+            .flat_map(|u| u.steps.iter())
+            .filter(|s| !s.dependencies.is_empty())
+            .count();
+        assert!(
+            with_modules >= 1,
+            "devia haver passos que usam módulos (dependencies), vieram {with_modules}"
+        );
+        for drill in course
             .units
             .iter()
             .flat_map(|u| u.steps.iter())
             .filter(|s| s.kind == StepKind::Drill && !s.install_commands.is_empty())
-            .collect();
-        assert!(
-            pkg_drills.len() >= 1,
-            "devia haver >= 1 exercício que ensina `go get`, vieram {}",
-            pkg_drills.len()
-        );
-        for drill in &pkg_drills {
+        {
             assert!(
                 drill
                     .install_commands
@@ -1063,6 +1038,12 @@ mod python_tests {
     #[test]
     fn python_basics_tem_a_forma_do_curso_oficial() {
         forma_oficial("python-basics", "python");
+        // As unidades u01–u11 abrem com uma lição; a apresentação também está em português.
+        let c = repo_course("python-basics").unwrap();
+        for u in &c.units[..11] {
+            assert!(!u.steps[0].lesson.is_empty(), "{} sem lição", u.id);
+        }
+        assert!(!c.pt.title.is_empty() && !c.pt.overview.is_empty());
     }
 
     #[test]
@@ -1102,28 +1083,44 @@ mod python_tests {
 
     /// A forma comum dos cursos oficiais escritos na Fase 3: 34 unidades (6 básicas, 15
     /// intermédias incl. 6 de bases de dados, 13 avançadas), cada uma conceito + 3 drills +
-    /// desafio, com texto de conceitos e gabarito.
+    /// desafio, com texto de conceitos e gabarito — ou, já no formato do L4, uma lição bilingue
+    /// e três desafios.
     fn forma_oficial(id: &str, language: &str) {
-        let c = load_course(id).unwrap_or_else(|| panic!("curso {id}"));
+        let c = repo_course(id).unwrap_or_else(|| panic!("curso {id}"));
         assert_eq!(c.language, language);
         assert!(c.overview.len() > 500, "overview");
         assert_eq!(c.units.len(), 34);
         for (n, u) in c.units.iter().enumerate() {
             assert_eq!(u.difficulty as usize, n + 1, "{}", u.id);
-            assert!(u.concepts.len() > 1000, "{}: concepts", u.id);
             let kinds: Vec<StepKind> = u.steps.iter().map(|s| s.kind).collect();
-            assert_eq!(
-                kinds,
-                [
-                    StepKind::Concept,
-                    StepKind::Drill,
-                    StepKind::Drill,
-                    StepKind::Drill,
-                    StepKind::Challenge
-                ],
-                "{}",
-                u.id
-            );
+            if u.steps[0].lesson.is_empty() {
+                assert!(u.concepts.len() > 1000, "{}: concepts", u.id);
+                assert_eq!(
+                    kinds,
+                    [
+                        StepKind::Concept,
+                        StepKind::Drill,
+                        StepKind::Drill,
+                        StepKind::Drill,
+                        StepKind::Challenge
+                    ],
+                    "{}",
+                    u.id
+                );
+            } else {
+                assert!(!u.pt.title.is_empty(), "{}: pt", u.id);
+                assert_eq!(
+                    kinds,
+                    [
+                        StepKind::Concept,
+                        StepKind::Challenge,
+                        StepKind::Challenge,
+                        StepKind::Challenge
+                    ],
+                    "{}",
+                    u.id
+                );
+            }
             let ch = u.steps.last().unwrap();
             let phase = ch
                 .as_phase("python", Level::Basico)
@@ -1160,7 +1157,7 @@ mod parse_tests {
 
     #[test]
     fn categoria_por_omissao_e_curso_de_framework() {
-        let lang = load_course("python-basics").unwrap();
+        let lang = repo_course("python-basics").unwrap();
         assert_eq!(lang.category, CourseCategory::Language);
         assert_eq!(lang.track(), "python");
         let raw = r#"
@@ -1246,7 +1243,7 @@ mod django_tests {
     /// as dependências fixadas com hash numa cache pip preparada.
     #[test]
     fn django_is_a_framework_course_graded_by_python_with_a_pip_cache() {
-        let c = load_course("django-basics").expect("curso django-basics");
+        let c = repo_course("django-basics").expect("curso django-basics");
         assert_eq!(
             (
                 c.language.as_str(),
@@ -1335,19 +1332,13 @@ mod dxjs_tests {
     use std::collections::BTreeSet;
 
     #[test]
-    fn embedded_support_matches_the_declaration() {
-        let c = load_course("dxjs-basics").expect("curso dxjs-basics");
-        let declared: BTreeSet<&str> = c.support.values().map(String::as_str).collect();
-        let embedded: BTreeSet<&str> = DXJS_SUPPORT.iter().map(|(p, _)| *p).collect();
-        assert_eq!(
-            declared, embedded,
-            "cada fonte do [support] tem de estar embutida, e só essas"
-        );
+    fn the_dxjs_support_files_are_the_vendored_bundle() {
+        let c = repo_course("dxjs-basics").expect("curso dxjs-basics");
         assert_eq!(c.support_files.len(), c.support.len());
-        // O bundle é o cdn/dxjs.js do dxjs 1.2.0 (67 125 bytes; o sha256 está em
+        // O bundle é o cdn/dxjs.js do dxjs 1.3.0 (68 888 bytes; o sha256 está em
         // courses/dxjs/support/README.md e é verificado por scripts/vendor-dxjs.mjs --check).
         let bundle = &c.support_files["node_modules/.dxjs/dxjs.js"];
-        assert_eq!(bundle.len(), 67_125);
+        assert_eq!(bundle.len(), 68_888);
         assert!(bundle.contains("export{"));
         // Cada shim reexporta do bundle pelo caminho relativo que o [support] cria.
         for pkg in ["core", "dom", "component", "query", "forms"] {
@@ -1358,7 +1349,7 @@ mod dxjs_tests {
 
     #[test]
     fn dxjs_is_a_framework_course_graded_by_typescript() {
-        let c = load_course("dxjs-basics").unwrap();
+        let c = repo_course("dxjs-basics").unwrap();
         assert_eq!(
             (
                 c.language.as_str(),
@@ -1481,7 +1472,18 @@ mod tool_course_tests {
         units: usize,
         tools: &[crate::toolcheck::Tool],
     ) {
-        let c = load_course(id).unwrap_or_else(|| panic!("curso {id}"));
+        tool_course_in(id, "yaml", subject, prefix, units, tools)
+    }
+
+    fn tool_course_in(
+        id: &str,
+        language: &str,
+        subject: &str,
+        prefix: &str,
+        units: usize,
+        tools: &[crate::toolcheck::Tool],
+    ) {
+        let c = repo_course(id).unwrap_or_else(|| panic!("curso {id}"));
         assert_eq!(
             (
                 c.language.as_str(),
@@ -1489,7 +1491,7 @@ mod tool_course_tests {
                 c.subject.as_str(),
                 c.track()
             ),
-            ("yaml", CourseCategory::Tool, subject, subject)
+            (language, CourseCategory::Tool, subject, subject)
         );
         assert!(crate::toolcheck::graded_by_checks(&c.language));
         assert!(c.overview.len() > 1500, "overview");
@@ -1554,7 +1556,10 @@ mod tool_course_tests {
             let ch = u.steps.last().unwrap();
             let p = ch.project.as_ref().expect("desafio de projecto");
             assert!(p.check().is_empty(), "{}: {:?}", ch.id, p.check());
-            let errs = crate::toolcheck::check_step(p);
+            let images = crate::toolcheck::course_images(&c);
+            let prepared =
+                crate::toolcheck::containerfile_language(&c.language).then_some(images.as_slice());
+            let errs = crate::toolcheck::check_step_with(p, prepared);
             assert!(errs.is_empty(), "{}: {errs:?}", ch.id);
             assert!(c.phase(ch, Level::Basico).is_some());
         }
@@ -1572,7 +1577,7 @@ mod tool_course_tests {
             18,
             &[crate::toolcheck::Tool::Kubectl],
         );
-        let c = load_course("kubernetes-basics").unwrap();
+        let c = repo_course("kubernetes-basics").unwrap();
         assert!(c.overview.contains("kubectl v1.36"));
         // Learn P3b: units 12–18 run live in the practice cluster, from a prepared cache of
         // images pinned by digest; units 1–11 stay offline and need no preparation.
@@ -1615,7 +1620,111 @@ mod tool_course_tests {
             9,
             &[crate::toolcheck::Tool::Delonix],
         );
-        let c = load_course("delonix-basics").unwrap();
-        assert!(c.overview.contains("Delonix 0.2.0") && c.overview.contains("0.1.x"));
+        let c = repo_course("delonix-basics").unwrap();
+        assert!(c.overview.contains("Delonix 0.2.1") && c.overview.contains("0.1.x"));
+    }
+
+    /// Os cursos de contentores (Learn P3a): `dockerfile`, comandos no sandbox Podman, imagens
+    /// fixadas pelo digest e preparadas uma vez.
+    fn container_course(id: &str, subject: &str, prefix: &str) {
+        tool_course_in(
+            id,
+            "dockerfile",
+            subject,
+            prefix,
+            10,
+            &[crate::toolcheck::Tool::Podman],
+        );
+        let c = repo_course(id).unwrap();
+        assert!(c.build.prepare);
+        let images = crate::toolcheck::course_images(&c);
+        assert_eq!(images.len(), 3, "alpine, python and golang");
+        assert!(images.iter().all(|i| i.digest.starts_with("sha256:")));
+        assert!(c.overview.contains("Podman 4.9.3"));
+        for u in &c.units {
+            for d in u.steps.iter().filter(|s| s.kind == StepKind::Drill) {
+                let p = crate::containerfile::parse(&d.target)
+                    .unwrap_or_else(|e| panic!("{}: {e}", d.id));
+                crate::containerfile::guard(&p, &images)
+                    .unwrap_or_else(|e| panic!("{}: {e}", d.id));
+            }
+        }
+    }
+
+    #[test]
+    fn podman_is_a_container_course_graded_live() {
+        container_course("podman-basics", "podman", "pm-");
+    }
+
+    #[test]
+    fn docker_is_taught_in_docker_syntax_and_graded_on_the_machines_engine() {
+        container_course("docker-basics", "docker", "dk-");
+        let c = repo_course("docker-basics").unwrap();
+        assert!(
+            c.overview.contains("sent to the dxtutor IDE") && c.overview.contains("--pull=never")
+        );
+        // Every command of the checks is written as `docker …`.
+        for u in &c.units {
+            let p = u.steps.last().unwrap().project.as_ref().unwrap();
+            let checks = crate::toolcheck::Checks::parse(&p.tests["checks.toml"]).unwrap();
+            for r in &checks.runs {
+                assert!(
+                    matches!(r.cmd[0].as_str(), "docker" | "append"),
+                    "{:?}",
+                    r.cmd
+                );
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod odoo_tests {
+    use super::*;
+
+    /// O curso de Odoo (Learn P3c): framework, linguagem de avaliação `odoo-module`, as imagens do
+    /// Odoo 18/19/20 e do PostgreSQL fixadas pelo digest, e cada desafio com a tabela `[odoo]`.
+    #[test]
+    fn odoo_is_a_framework_course_graded_in_odoo_by_series() {
+        let c = repo_course("odoo-basics").expect("odoo course");
+        assert_eq!(c.category, CourseCategory::Framework);
+        assert_eq!(c.subject, "odoo");
+        assert_eq!(c.language, "odoo-module");
+        assert!(crate::toolcheck::graded_by_checks(&c.language));
+        assert!(c.build.prepare);
+        let images = crate::toolcheck::course_images(&c);
+        assert_eq!(images.len(), 4, "odoo 18, 19, 20 and postgres");
+        for series in ["18.0", "19.0", "20.0"] {
+            assert!(
+                crate::odootest::odoo_image(&images, series).is_some(),
+                "{series}"
+            );
+        }
+        assert!(crate::odootest::postgres_image(&images).is_some());
+        let mut by_series: std::collections::BTreeMap<String, usize> = Default::default();
+        let mut enterprise = 0;
+        for u in &c.units {
+            for s in u.steps.iter().filter(|s| s.kind == StepKind::Challenge) {
+                let p = s.project.as_ref().expect("project step");
+                assert!(p.check().is_empty(), "{}: {:?}", s.id, p.check());
+                let errs = crate::toolcheck::check_step_with(p, Some(&images));
+                assert!(errs.is_empty(), "{}: {errs:?}", s.id);
+                let checks = crate::toolcheck::Checks::parse(&p.tests["checks.toml"]).unwrap();
+                let odoo = checks.odoo.expect("[odoo] table");
+                assert!(
+                    s.id.starts_with(&format!("odoo{}-", &odoo.version[..2])),
+                    "{}",
+                    s.id
+                );
+                *by_series.entry(odoo.version.clone()).or_default() += 1;
+                enterprise += usize::from(odoo.enterprise);
+                assert!(c.phase(s, Level::Basico).is_some());
+            }
+        }
+        // The same stages for every series, except the Enterprise payroll (18 and 19 only).
+        assert_eq!(by_series["18.0"], by_series["19.0"]);
+        assert_eq!(by_series["20.0"] + 1, by_series["18.0"]);
+        assert_eq!(enterprise, 2);
+        assert!(c.overview.contains("noupdate=\"1\""));
     }
 }

@@ -26,6 +26,7 @@ import type * as Testing from "../features/testing/index";
 import type * as CodevIndex from "../features/codev/index";
 import type { DeployRecord } from "../features/deploy/domain/types";
 import type { BacklogCreated } from "../features/project/domain/backlog";
+import type { RunCard } from "../features/panel/domain/run-card";
 
 export interface Services {
   /** o Learning Track (features/learn.ts), lido pelo pane do tutor, que avalia antes */
@@ -55,7 +56,7 @@ export interface Services {
   /** os temas (features/theme.ts), lidos pelo config ao restaurar (U7m) */
   theme: Pick<typeof Theme, "THEMES">;
   /** o runtime, o desenho do pane e o contexto do projecto (features/infra.ts): o stack, a equipa e a ponte da ext (U7p2) */
-  infra: Pick<typeof Infra, "needRt" | "infraDraw" | "projectContext">;
+  infra: Pick<typeof Infra, "needRt" | "infraDraw" | "projectContext" | "infraRunChanged">;
   /** o merge publicado (a porta desktop), o discard e as cores das faixas (features/scm.ts): a ponte do scm, que avalia antes (U7p3) */
   scm: Pick<typeof Scm, "gitMerge" | "discard" | "LANE">;
   /** os problemas (features/diagnostics.ts, com o painel real por cima no desktop): o editor, o workspace e os geradores (U7p6) */
@@ -65,6 +66,8 @@ export interface Services {
     termOwnsKey: (e: KeyboardEvent) => boolean;
     /** mostra o canal «Language servers» do Output (o registo dos servidores de linguagem, LSP P6) */
     showLspLog?: () => void;
+    /** o Services volta a desenhar-se (o cartão do RUN mudou, R4); só quando está à vista */
+    redrawServices?: () => void;
   };
   /** abrir o Project (features/project/index.ts, que avalia depois das boas-vindas — r23 F6) */
   project: Pick<typeof Project, "openProject"> & {
@@ -83,7 +86,16 @@ export interface Services {
   /** propostas de ficheiro inteiro revistas no editor, bloco a bloco (features/codev/index.ts): o painel Explain / Code review */
   proposals: Pick<typeof CodevIndex, "proposeInEditor">;
   /** r23 F4c2: o deploy guiado (features/deploy, que avalia depois da infra): o «Promote»/«Redeploy» abrem-no */
-  deploy: { open: (env: string) => void; recent: () => DeployRecord[] };
+  deploy: { open: (env: string) => void; recent: () => DeployRecord[]; subscribe: (f: () => void) => () => void };
+  /** o separador Ops e a actividade Platform (features/ops, que avalia depois da infra): o «Ops ›» de um ambiente no
+   *  painel Infra (I2) e, na «Entrega e operação» (I3), um runbook, uma pasta de IaC, a fila e um incidente */
+  ops: {
+    open: () => void;
+    runbook: (path: string) => void;
+    iac: (dir: string) => void;
+    platform: (tab: "home" | "incidents") => void;
+    incident: (id: number) => void;
+  };
   /** LSP P5: o Shift+Alt+F do editor é do formatador do servidor de linguagem (features/lsp, só desktop com pasta), que
    *  cai no «Format Document» do dxtutor quando não há servidor; os atalhos globais, que avaliam antes, perguntam-lhe */
   lspFormat: { handles: () => boolean };
@@ -93,9 +105,27 @@ export interface Services {
   codevReview: { reviewer(): { provider: string; model: string }; closeSession(session: string): boolean };
   /** Multi Co-Dev (fase 4): o painel «Rever e integrar» de uma issue (features/integration, que avalia depois da faixa
    *  «Co-Devs» e do Project, que o abrem no acto) */
-  integration: { open(key: string): void };
+  integration: { open(key: string, project?: string): void };
+  /** o RUN (features/runner, que avalia depois dos atalhos): correr o projecto como ele diz que corre */
+  runner: {
+    available(): boolean; run(): Promise<void>; select(): Promise<void>; stop(): Promise<boolean>; running(): unknown;
+    /** o cartão do Services (R4): a última corrida desta pasta; null = nada correu */
+    summary(): RunCard | null;
+    /** abre o «Run log», só com um serviço e/ou um nível (null = todos) */
+    showLog(o?: { service?: string | null; level?: "error" | "warn" | null }): void;
+    /** as linhas de erro e de aviso e o fim do registo, para o Co-Dev (o «✦» do RUN no painel Infra, I4) */
+    excerpt(): string;
+  };
   /** r23 F4c/F5a: the Vault the IDE is signed in to (features/vault, que avalia depois do Ops), null otherwise */
   vault: { signedIn: () => { addr: string; namespace: string | null } | null };
+  /** a disposição da janela (features/layout, que avalia depois da moldura): os atalhos globais (F11, Ctrl+K Z)
+   *  e os redimensionadores da moldura (que invertem o arrasto com a barra lateral à direita) perguntam-lhe */
+  layout: {
+    sidebarRight(): boolean;
+    toggleFullscreen(): void;
+    toggleZen(): void;
+    fullscreenAvailable(): boolean;
+  };
 }
 
 export const services: Partial<Services> = {};

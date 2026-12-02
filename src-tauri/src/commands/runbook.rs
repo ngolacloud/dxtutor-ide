@@ -180,3 +180,26 @@ pub async fn sources_status(root: String) -> Result<Vec<tutor_platform::sources:
     .await
     .map_err(|e| format!("sources task failed: {e}"))
 }
+
+/// The Infra panel (I1): what the OPEN project declares for running, shipping and operating it — tools on the
+/// login shell's PATH, the dev container, Compose, Kubernetes/Kustomize/Helm/Delonix manifests, IaC folders, the
+/// environments of `.dxtutor/deploy.json`, runbooks, SLOs, the metrics source — and what it lacks. Read-only:
+/// reads files, runs nothing, asks no cluster.
+#[tauri::command]
+pub async fn infra_overview(root: String) -> Result<tutor_platform::infra::Infra, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = crate::shellenv::get()
+            .get("PATH")
+            .cloned()
+            .unwrap_or_default();
+        let which = |tool: &str| {
+            std::env::split_paths(&path)
+                .map(|d| d.join(tool))
+                .find(|c| c.is_file())
+                .map(|c| c.to_string_lossy().into_owned())
+        };
+        tutor_platform::infra::overview(&PathBuf::from(root.trim()), &which)
+    })
+    .await
+    .map_err(|e| format!("infra task failed: {e}"))
+}

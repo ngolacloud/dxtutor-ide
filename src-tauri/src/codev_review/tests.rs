@@ -131,19 +131,46 @@ impl World {
     /// worktree and commits `src/pay.rs` (with a test named `pays`) on its branch. The mandatory
     /// check: `tests: test -f src/pay.rs`.
     pub(crate) fn new() -> Self {
+        Self::build("")
+    }
+
+    /// The same, with the issue in the Project of `apps/web`, a folder of the workspace: its code and its
+    /// check's folder are there, and the workspace's own Project has an issue of the same key.
+    pub(crate) fn in_project() -> Self {
+        let w = Self::build("apps/web");
+        let top = w.p().display().to_string();
+        let mut st = ProjectStore::open(&w.db).unwrap();
+        for op in [
+            json!({"op": "settings", "key_prefix": w.key.rsplit_once('-').unwrap().0, "checks": [{"name": "root", "command": "false"}]}),
+            json!({"op": "create_issue", "title": "Do topo", "kind": "story"}),
+        ] {
+            let p = st
+                .apply(&top, "Ana", 5, serde_json::from_value(op).unwrap())
+                .unwrap();
+            assert!(p.issues.iter().all(|i| i.key == w.key));
+        }
+        w
+    }
+
+    fn build(sub: &str) -> Self {
         let repo = tempfile::tempdir().unwrap();
         let p = repo.path();
         g(p, &["init", "-q", "-b", "main"]);
         g(p, &["config", "user.name", "Ana"]);
         g(p, &["config", "user.email", "ana@example.com"]);
         g(p, &["config", "commit.gpgsign", "false"]);
-        std::fs::create_dir_all(p.join("src")).unwrap();
-        std::fs::write(p.join("src/cart.rs"), "pub fn cart() {}\n").unwrap();
+        let home = if sub.is_empty() {
+            p.to_path_buf()
+        } else {
+            p.join(sub)
+        };
+        std::fs::create_dir_all(home.join("src")).unwrap();
+        std::fs::write(home.join("src/cart.rs"), "pub fn cart() {}\n").unwrap();
         g(p, &["add", "."]);
         g(p, &["commit", "-q", "-m", "init"]);
         let data = tempfile::tempdir().unwrap();
         let db = data.path().join("board.sqlite3");
-        let root = p.display().to_string();
+        let root = home.display().to_string();
         let mut st = ProjectStore::open(&db).unwrap();
         let pr = st
             .apply(
@@ -192,7 +219,7 @@ impl World {
         )
         .unwrap();
         std::fs::write(
-            Path::new(&w.dir).join("src/pay.rs"),
+            Path::new(&w.dir).join(sub).join("src/pay.rs"),
             "pub fn pay() -> bool { true }\n#[cfg(test)]\nmod tests { #[test] fn pays() { assert!(super::pay()); } }\n",
         )
         .unwrap();
@@ -213,17 +240,29 @@ impl World {
         self.repo.path()
     }
 
+    pub(crate) fn at(&self) -> Place {
+        Place {
+            root: self.p().display().to_string(),
+            board: self.root.clone(),
+        }
+    }
+
     pub(crate) fn state(&self) -> ReviewState {
-        state(&self.db, &self.ibase, &self.wbase, &self.root, &self.key).unwrap()
+        state(&self.db, &self.ibase, &self.wbase, &self.at(), &self.key).unwrap()
     }
 
     /// «Request review» with the command the panel shows, run to the end.
     pub(crate) fn review(&self, rv: MakeReviewer) -> Review {
+        self.review_at(&self.at(), rv)
+    }
+
+    /// [`World::review`] with another folder open.
+    pub(crate) fn review_at(&self, at: &Place, rv: MakeReviewer) -> Review {
         let cmd = self.state().request.expect("a review can be requested");
         let s = request(
             &self.db,
             &self.ibase,
-            &self.root,
+            at,
             &self.key,
             &cmd,
             Some(7),
@@ -256,7 +295,7 @@ impl World {
         integrate(
             &self.db,
             &self.wbase,
-            &self.root,
+            &self.at(),
             &self.key,
             command,
             Some(8),
@@ -648,7 +687,7 @@ fn a_request_runs_only_the_approved_plan_and_needs_checks_and_criteria() {
     let e = request(
         &w.db,
         &w.ibase,
-        &w.root,
+        &w.at(),
         &w.key,
         &cmd,
         None,
@@ -729,4 +768,245 @@ fn a_broken_architecture_rule_stops_the_review_before_the_reviewer() {
     let s = w.state();
     assert_eq!(s.gate.checks.code, "arch");
     assert!(!s.gate.ok);
+}
+
+#[test]
+fn integrating_never_takes_a_worktree_of_another_branch_or_one_a_session_works_in() {
+    let w = World::new();
+    let (branch, found) = {
+        let f = wt::find(w.p(), &w.wbase, &w.key).unwrap().unwrap();
+        (f.branch.clone().unwrap(), f)
+    };
+    let removal = |b: &str| worktree_removal(&w.db, &w.wbase, &w.at(), &w.key, b, &None);
+    assert!(removal(&branch).is_some());
+    // another Project's issue of the same key: not the reviewed branch
+    assert!(removal("feature/other").is_none());
+    // an open session works in it, whatever Project its issue is in
+    let sub = w.p().join("apps/web");
+    std::fs::create_dir_all(&sub).unwrap();
+    std::fs::create_dir_all(Path::new(&found.dir).join("apps/web")).unwrap();
+    let id = crate::codev_agent::start(
+        crate::codev_agent::StartSpec {
+            root: w.root.clone(),
+            sessions_base: Some(w._data.path().join("sessions")),
+            issue_key: Some(w.key.clone()),
+            project: Some("apps/web".into()),
+            worktree: Some(PathBuf::from(&found.dir)),
+            sandbox: Some(false),
+            ..Default::default()
+        },
+        &|_| Some("sk-test".into()),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        session_of(&w.root, &w.key),
+        None,
+        "not the workspace's issue"
+    );
+    assert!(removal(&branch).is_none());
+    crate::codev_agent::close_keeping(&id, true);
+    assert!(removal(&branch).is_some());
+}
+
+#[test]
+fn another_branch_on_the_issue_after_the_review_closes_the_gate_and_its_worktree_stays() {
+    let w = World::new();
+    w.approve();
+    w.review(reviewer(scripted(vec![
+        verdict_call("v", all_met()),
+        say("ok"),
+    ])));
+    let cmd = w.state().integrate.unwrap();
+    // the issue's recorded branch changes after the review, at the same commit
+    let old = wt::find(w.p(), &w.wbase, &w.key).unwrap().unwrap();
+    g(
+        w.p(),
+        &["branch", "feature/renamed", old.branch.as_deref().unwrap()],
+    );
+    let op = json!({"op": "update_issue", "key": w.key, "branch": "feature/renamed"});
+    ProjectStore::open(&w.db)
+        .unwrap()
+        .apply(&w.root, "Rita", 20, serde_json::from_value(op).unwrap())
+        .unwrap();
+    let s = w.state();
+    assert_eq!(s.gate.checks.code, "stale_branch");
+    assert!(!s.gate.ok && s.integrate.is_none());
+    assert!(w.integrate(&cmd).unwrap_err().contains("stale_branch"));
+    assert!(wt::find(w.p(), &w.wbase, &w.key).unwrap().is_some());
+}
+
+/* ───── H2: an issue of a project inside the workspace ───── */
+
+/// [`all_met`], with the paths of a project: from the top of the workspace.
+pub(crate) fn all_met_in_project() -> Value {
+    let mut v = all_met();
+    v["criteria"][0]["evidence"][0]["ref"] = json!("apps/web/src/pay.rs");
+    v
+}
+
+#[test]
+fn an_issue_of_a_project_is_reviewed_in_its_folder_and_integrated_into_the_workspace() {
+    let w = World::in_project();
+    let top = Place::workspace(&w.p().display().to_string());
+    let before = g(w.p(), &["rev-parse", "main"]);
+    // the project's issue, its checks (run in its folder) — not the workspace's issue of the same key
+    let s = w.state();
+    assert_eq!(s.title, "Pagar com cartão");
+    assert_eq!(s.checks[0].name, "tests");
+    let cmd = s.request.clone().unwrap();
+    assert!(
+        cmd.contains("/apps/web' && test -f src/pay.rs")
+            || cmd.contains("/apps/web && test -f src/pay.rs"),
+        "{cmd}"
+    );
+    assert!(
+        !cmd.contains(&format!("refs/dxtutor/review/{} ", w.key)),
+        "{cmd}"
+    );
+    let model = scripted(vec![
+        // evidence as if the project were the top: refused, then given from the workspace
+        verdict_call("v1", all_met()),
+        verdict_call("v2", all_met_in_project()),
+        say("ok"),
+    ]);
+    let r = w.review(reviewer(model.clone()));
+    assert_eq!(r.state, "reviewed", "{:?}", r.error);
+    assert!(r.checks[0].passed, "{:?}", r.checks);
+    assert!(model.seen.lock().unwrap()[0].messages[0]
+        .text()
+        .contains("project `apps/web/`"));
+    // the workspace's issue of the same key has no review, no approval and nothing to integrate
+    let root_state = || {
+        let p = ProjectStore::open(&w.db).unwrap().load(&top.board, 30);
+        p.unwrap().issues[0].state.clone()
+    };
+    let untouched = root_state();
+    let other = || state(&w.db, &w.ibase, &w.wbase, &top, &w.key).unwrap();
+    assert!(other().review.is_none() && !other().gate.ok);
+    assert_eq!(w.state().gate.functional.code, "not_recorded");
+    w.approve();
+    assert!(w.state().gate.ok);
+    let cmd = w.state().integrate.unwrap();
+    assert!(
+        integrate(&w.db, &w.wbase, &top, &w.key, &cmd, None).is_err(),
+        "the workspace's issue does not open with the project's gate"
+    );
+    assert_eq!(g(w.p(), &["rev-parse", "main"]), before);
+    let done = w.integrate(&cmd).unwrap();
+    assert_eq!(g(w.p(), &["rev-parse", "main"]), r.candidate);
+    assert!(w.p().join("apps/web/src/pay.rs").is_file());
+    assert!(done.worktree_removed, "its own clean worktree goes");
+    assert_eq!(w.state().review.unwrap().state, "integrated");
+    // audited in the project's log only, and the workspace's issue did not move
+    let st = ProjectStore::open(&w.db).unwrap();
+    assert!(w
+        .audit()
+        .contains(&("review.integrate".to_string(), "ok".to_string())));
+    assert!(st.audit(&top.board, None).unwrap().is_empty());
+    assert_eq!(root_state(), untouched);
+}
+
+#[test]
+fn the_workspaces_rules_and_secret_scan_hold_for_an_issue_of_a_project() {
+    let w = World::in_project();
+    // the branch also changes a file outside the project, which breaks the workspace's rule
+    let wtree = wt::find(w.p(), &w.wbase, &w.key).unwrap().unwrap();
+    std::fs::create_dir_all(Path::new(&wtree.dir).join("libs")).unwrap();
+    std::fs::write(Path::new(&wtree.dir).join("libs/bad.rs"), "\n").unwrap();
+    wt::commit(w.p(), &w.wbase, &w.key, "libs").unwrap();
+    std::fs::create_dir_all(w.p().join(".dxtutor")).unwrap();
+    std::fs::write(
+        w.p().join(".dxtutor/architecture.toml"),
+        "[[naming]]\npaths = [\"libs/**/*.rs\"]\npattern = \"^cart\\\\.rs$\"\n",
+    )
+    .unwrap();
+    w.approve();
+    let r = w.review(never());
+    assert_eq!(r.state, "checked", "{:?}", r.error);
+    assert_eq!(r.arch[0].path, "libs/bad.rs");
+    assert!(!w.state().gate.ok);
+    // and a secret outside the project is seen too
+    std::fs::remove_file(w.p().join(".dxtutor/architecture.toml")).unwrap();
+    std::fs::write(
+        Path::new(&wtree.dir).join("libs/bad.rs"),
+        "const URL: &str = \"postgres://u:p@h/app\";\n",
+    )
+    .unwrap();
+    g(Path::new(&wtree.dir), &["commit", "-qam", "db"]);
+    let r = w.review(reviewer(scripted(vec![
+        verdict_call("v", all_met_in_project()),
+        say("ok"),
+    ])));
+    assert_eq!(r.state, "reviewed", "{:?}", r.error);
+    let cmd = w.state().integrate.unwrap();
+    let e = w.integrate(&cmd).unwrap_err();
+    assert!(e.starts_with(tutor_protect::scan::BLOCKED), "{e}");
+}
+
+#[test]
+fn a_project_opened_on_its_own_is_reviewed_and_ruled_as_from_the_workspace() {
+    let w = World::in_project();
+    let alone = Place::workspace(&w.root);
+    let state_of = |at: &Place| state(&w.db, &w.ibase, &w.wbase, at, &w.key).unwrap();
+    // the same candidate, checks and worktree: the same command to approve
+    assert_eq!(state_of(&alone).request, w.state().request);
+    // the workspace's rules, on what the branch changes outside the project
+    let wtree = wt::find(w.p(), &w.wbase, &w.key).unwrap().unwrap();
+    // uncommitted work outside the project keeps it too
+    let stray = Path::new(&wtree.dir).join("stray.txt");
+    std::fs::write(&stray, "x").unwrap();
+    for at in [&alone, &w.at()] {
+        assert_eq!(state_of(at).uncommitted, ["stray.txt"]);
+    }
+    std::fs::remove_file(&stray).unwrap();
+    // uncommitted work outside the project keeps it too
+    let stray = Path::new(&wtree.dir).join("stray.txt");
+    std::fs::write(&stray, "x").unwrap();
+    for at in [&alone, &w.at()] {
+        assert_eq!(state_of(at).uncommitted, ["stray.txt"]);
+    }
+    std::fs::remove_file(&stray).unwrap();
+    std::fs::create_dir_all(Path::new(&wtree.dir).join("libs")).unwrap();
+    std::fs::write(Path::new(&wtree.dir).join("libs/bad.rs"), "\n").unwrap();
+    wt::commit(w.p(), &w.wbase, &w.key, "libs").unwrap();
+    let rules = |dir: &Path, paths: &str| {
+        std::fs::create_dir_all(dir.join(".dxtutor")).unwrap();
+        std::fs::write(
+            dir.join(".dxtutor/architecture.toml"),
+            format!("[[naming]]\npaths = [\"{paths}\"]\npattern = \"^cart\\\\.rs$\"\n"),
+        )
+        .unwrap();
+    };
+    rules(w.p(), "libs/**/*.rs");
+    w.approve();
+    let r = w.review_at(&alone, never());
+    assert_eq!(r.state, "checked", "{:?}", r.error);
+    assert_eq!(r.arch[0].path, "libs/bad.rs");
+    // and the project's own, next to them, from the workspace too
+    rules(w.p(), "none/*.rs");
+    rules(Path::new(&w.root), "src/**/*.rs");
+    let r = w.review(never());
+    assert_eq!(r.arch[0].path, "apps/web/src/pay.rs");
+    std::fs::remove_dir_all(w.p().join(".dxtutor")).unwrap();
+    std::fs::remove_dir_all(Path::new(&w.root).join(".dxtutor")).unwrap();
+    // reviewed from one, integrated from the other
+    let r = w.review_at(
+        &alone,
+        reviewer(scripted(vec![
+            verdict_call("v", all_met_in_project()),
+            say("ok"),
+        ])),
+    );
+    assert_eq!(r.state, "reviewed", "{:?}", r.error);
+    assert!(w.state().gate.ok && state_of(&alone).gate.ok);
+    // a review kept under another name (one of before, of the open folder only) opens nothing
+    let kept = format!("{}{}", gi::REVIEW_NS, alone.git_name(&w.key));
+    g(w.p(), &["update-ref", "-d", &kept]);
+    assert!(!w.state().gate.ok && !state_of(&alone).gate.ok);
+    g(w.p(), &["update-ref", &kept, &r.candidate]);
+    let cmd = state_of(&alone).integrate.unwrap();
+    let done = integrate(&w.db, &w.wbase, &alone, &w.key, &cmd, None).unwrap();
+    assert_eq!(done.commit, r.candidate);
+    assert!(done.worktree_removed && w.p().join("libs/bad.rs").is_file());
 }

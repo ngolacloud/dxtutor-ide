@@ -9,7 +9,7 @@
 import { esc } from "../../../core";
 import { heat, planIsNoop, planProblem, rebaseCommand, REBASE_ACTIONS } from "../domain/git-extras";
 import type { Blame, BlameLine, HistCommit } from "../domain/git-extras";
-import { rangesText, type ScmChangeSet } from "../domain/changesets";
+import { rangesText, setLabel, type ScmChangeSet } from "../domain/changesets";
 import type { CompareState, ExtrasState, HistoryState, RebaseState, ReviewState } from "../application/git-extras";
 import type { GitKey } from "./git-messages";
 
@@ -42,8 +42,8 @@ export function renderChangeSets(t: T, sets: ScmChangeSet[], dis: boolean): stri
   const d = dis ? " disabled" : "";
   return `<div class="scm-grp">${t("csTitle")}<span class="cnt">${sets.length}</span></div>` + sets
     .map((s) => {
-      const on = esc(s.issueKey ?? "");
-      const head = `<div class="scm-row gx-row gx-cs-head" title="${esc(s.title)}"><span class="tag acc notr">${esc(s.issueKey ?? t("csNoIssue"))}</span><span class="nm notr" style="max-width:none">${esc(s.title)}</span><span class="pth"><span class="gx-da">+${s.added}</span> <span class="gx-dd">−${s.removed}</span></span><span class="ra"><button title="${t("csDiscard")}" data-action="gx-cs-discard" data-on="${on}"${d}>↶</button><button title="${t("csStage")}" data-action="gx-cs-stage" data-on="${on}"${d}>+</button></span></div>`;
+      const on = esc(setLabel(s));
+      const head = `<div class="scm-row gx-row gx-cs-head" title="${esc(s.title)}"><span class="tag acc notr">${esc(setLabel(s) || t("csNoIssue"))}</span><span class="nm notr" style="max-width:none">${esc(s.title)}</span><span class="pth"><span class="gx-da">+${s.added}</span> <span class="gx-dd">−${s.removed}</span></span><span class="ra"><button title="${t("csDiscard")}" data-action="gx-cs-discard" data-on="${on}"${d}>↶</button><button title="${t("csStage")}" data-action="gx-cs-stage" data-on="${on}"${d}>+</button></span></div>`;
       const files = s.files
         .map((f) => `<div class="scm-row gx-row gx-cs-file" title="${t("csOpen")}" data-action="gx-cs-open" data-on="${esc(f.path)}"><span class="nm notr">${esc(f.path.split("/").pop() ?? f.path)}</span><span class="pth notr">${esc(rangesText(f))}</span>${f.shared ? `<span class="tag" title="${t("csShared")}">⇄</span>` : ""}</div>`)
         .join("");

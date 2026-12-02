@@ -1,0 +1,21 @@
+[package]
+name = "tutor-course-env"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "O ambiente de contentor de um curso (ADR-0008): construir a imagem do devcontainer e correr lá o dxtutor-grade, para a IDE e para o dxt."
+
+[dependencies]
+tutor-core = { path = "../tutor-core" }
+tutor-eval = { path = "../tutor-eval" }
+tutor-plugins = { path = "../tutor-plugins" }
+serde.workspace = true
+serde_json = "1"
+sha2 = "0.10"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+tempfile = { workspace = true }

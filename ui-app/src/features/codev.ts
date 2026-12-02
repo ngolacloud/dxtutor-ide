@@ -38,6 +38,7 @@ import { codevIssue } from "../app/codev-issue";
 import { exportMarkdown, parseDictationLang, parseEffort } from "./codev/domain/composer";
 import { dictationGateway } from "./codev/infrastructure/dictation-gateway";
 import { ollamaModels } from "../platform/tauri/assistant";
+import { providersClient } from "../platform/tauri/providers";
 import { isDesktop } from "../platform/tauri/core";
 import { currentLocale, translator } from "../app/i18n";
 import { CODEV_ENGINE_MESSAGES } from "./codev/application/messages";
@@ -192,7 +193,7 @@ export { ctxPill, scrollMsgs, beat, runState, runLabel, tl, md, agSend };
 export { cycleMode, pickModel, newChatWithCtx as newChat, agCtl, assistantCenter, toggleAgent, openManager };
 
 /* ───── conversa livre: ponto de entrada (o motor liveChat vive em application/) ───── */
-function handlePrompt(q: string) {
+function handlePrompt(q: string, images?: Array<{ name: string; data: string }>) {
   if (bridge.run().active) { bridge.toast(tc('runActive')); return; } focusAgent(true);
   if (/^\/plano(\s|$)/.test(q)) {
     const pedido = q.replace(/^\/plano\s*/, '');
@@ -234,7 +235,7 @@ function handlePrompt(q: string) {
     card('co-dev', tc('openFolderToRun', { what: tc(k === 'test' ? 'whatTests' : 'whatLint') }));
     return;
   }
-  void codevEngine.chat(q);
+  void codevEngine.chat(q, images);
 }
 /* Enter/enviar: o compositor junta anexos, modo Plano e fila, e chama handlePrompt */
 function agSend() { submit(); }
@@ -244,6 +245,14 @@ const renderAgentView = (_t: unknown, host: HTMLElement): void => { host.innerHT
 function assistantCenter() { bridge.openTab({ id: 'agent', title: 'Co-Dev', kind: 'agent' }); }
 function assistantDock() { bridge.closeTab('agent'); }
 function toggleAgent() { if (bridge.tabOf('agent')) { bridge.closeTab('agent'); return; } const show = bridge.getVar('--agent-w') === '0px'; bridge.setVar('--agent-w', show ? '380px' : '0px'); $('#tgl-agent')!.classList.toggle('on', show); }
+/** Ctrl+L: abre a conversa do Co-Dev (e põe o cursor no compositor) ou fecha-a se já estiver à vista; ao fechar, o
+ *  foco volta ao editor. Em separador, «à vista» é ser o separador actual. */
+export function toggleChat(): void {
+  const shown = bridge.tabOf('agent') ? bridge.monolith.currentTabId === 'agent' : bridge.getVar('--agent-w') !== '0px';
+  if (!shown) { focusAgent(); return; }
+  toggleAgent();
+  (document.getElementById('ed-ta') as HTMLTextAreaElement | null)?.focus();
+}
 function focusAgent(nofocus?: boolean) { if (bridge.tabOf('agent')) { if (bridge.monolith.currentTabId !== 'agent') bridge.show('agent'); } else if (bridge.getVar('--agent-w') === '0px') toggleAgent(); if (!nofocus) ($('#ag-input') as HTMLElement)!.focus(); }
 /* publica o ponto de entrada de conversa livre + posicionamento; VIEW.agent fica como shim em app.ts (VIEW nasce depois) */
 Object.assign(window, { handlePrompt, liveChat: codevEngine.liveChat, focusAgent });
@@ -380,6 +389,10 @@ const ACTIONS: ActionTable = {
   },
   "hx-trust": { on: "click", run: (e) => void codevRun.trust(e.on as 'hooks' | 'mcp' | 'sandbox') },
   "hx-refresh": { on: "click", run: () => void codevRun.refresh() },
+  /* MCP: sign in to a remote server, sign out, review a tool's changed definition (data-on = server|tool) */
+  "hx-mcp-signin": { on: "click", run: (e) => void codevRun.mcpSignIn(e.on) },
+  "hx-mcp-signout": { on: "click", run: (e) => void codevRun.mcpSignOut(e.on) },
+  "hx-mcp-review": { on: "click", run: (e) => { const i = e.on.indexOf('|'); if (i > 0) void codevRun.mcpReview(e.on.slice(0, i), e.on.slice(i + 1)); } },
   "hunk-explain": {
     on: "click",
     run: (e) => {
@@ -416,7 +429,7 @@ function exportConversation() {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 const composerHost: ComposerHost = {
-  send: (q) => handlePrompt(q),
+  send: (q, images) => handlePrompt(q, images),
   stop: () => agCtl('stop'),
   // o compositor monta antes de o app.ts criar RUN/PROV: tolera-os ainda por definir
   running: () => !!bridge.run()?.active,
@@ -445,7 +458,8 @@ const composerHost: ComposerHost = {
   writePace: () => bridge.writePace() ?? "normal",
   setWritePace: (id) => bridge.setWritePace(id),
   setDictationLang: (l) => bridge.setDictationLang(l),
-  localModels: () => (isDesktop() ? ollamaModels() : Promise.resolve([])),
+  // o gateway: as rotas da chave dele (o backend usa a pasta aberta que o desktop lhe deu)
+  localModels: (p) => (!isDesktop() ? Promise.resolve([]) : p === "gateway" ? providersClient().gatewayRoutes(null) : ollamaModels()),
 };
 mountComposer(composerHost);
 

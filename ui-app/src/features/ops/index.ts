@@ -137,6 +137,14 @@ export function openPlatform(tab: PfTab = "home"): void {
   platform.setTab(tab);
 }
 
+services.ops = {
+  open: openOps,
+  runbook: (path) => { ops.selectRunbook(path); openOps(); },
+  iac: (dir) => { ops.selectDir(dir); openOps(); },
+  platform: (tab) => openPlatform(tab),
+  incident: (id) => { openPlatform("incidents"); void platform.openIncident(id); },
+};
+
 registerActions({
   "pf:tab": { click: (c) => platform.setTab(c.on as PfTab) },
   "pf:reload": { click: () => { void platform.loadQueue(); } },

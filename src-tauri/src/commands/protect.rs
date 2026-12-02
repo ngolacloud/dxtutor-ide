@@ -1,11 +1,21 @@
 //! Data protection (r23 F4a, docs/v2/AUDIT-r23.md §4.4 — X02, X03): thin adapters over
 //! `tutor_protect`. The rules live in that crate (Tauri-free, tested); here only the IPC.
 
-/// The open folder's `.env` secret values join what every LLM request is filtered for (X02).
+/// The open folder's `.env` secret values join what every LLM request is filtered for (X02), with those of
+/// the folders above it in its repository and of the workspace's projects in it.
 #[tauri::command]
 pub async fn protect_learn(root: String) -> Result<usize, String> {
-    tutor_protect::redact::learn_root(std::path::Path::new(root.trim()));
-    Ok(tutor_protect::redact::total())
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = root.trim();
+        crate::place::Place::workspace(root).learn();
+        let dir = std::path::Path::new(root);
+        for p in tutor_agent::workspace::detect(dir).projects {
+            tutor_protect::redact::learn_root(&dir.join(&p.path));
+        }
+        tutor_protect::redact::total()
+    })
+    .await
+    .map_err(|e| format!("learn task failed: {e}"))
 }
 
 /// The secret scan of what a commit would take (X03): `scope` is `staged` (default), `tracked`

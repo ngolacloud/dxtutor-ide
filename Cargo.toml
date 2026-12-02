@@ -17,6 +17,8 @@ members = [
     "crates/tutor-protect",
     "crates/tutor-platform",
     "crates/tutor-scaffold",
+    "crates/tutor-grade",
+    "crates/tutor-course-env",
     "src-tauri",
 ]
 

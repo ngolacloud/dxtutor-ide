@@ -5,7 +5,7 @@
    pedidos de aprovação (com razão e «permitir sempre» quando a política o oferece) e o
    custo. Sem DOM, sem window, sem Tauri — tudo pelas portas (`AgentChatDeps`). */
 
-import type { AgentChatDeps, CardRef, ToolRef } from "./ports";
+import type { AgentChatDeps, AgentImage, CardRef, ToolRef } from "./ports";
 import { ptCopy, type CodevCopy } from "./messages";
 import type { AgentEvent, ApprovalRequest } from "../domain/agent-events";
 import { ago, callDiff, describeCall, describeSession, isNoToolsError, originFor, outcomeNotice, parseTodos, summarizeResult } from "../domain/agent-events";
@@ -67,8 +67,11 @@ export function makeAgentChat(deps: AgentChatDeps) {
   let planTouched: string[] = [];
   /** The Project issue the session works on (set when the conversation starts from one). */
   let issueKey: string | null = null;
+  /** H2: the project of the workspace the issue is in (the issue says it: the current one may be another). */
+  let issueProject: string | null = null;
   /** F4: the issue's scope and prompt template version, sent with its origin (RF-G03/B04). */
   let issueExtra: { scope?: string[]; template?: string } = {};
+  let inIssue = false;
   /** Toolset 11: this conversation is a backlog session (`/backlog`, `/project`): it carries their tools. */
   let backlogScope = false;
   /** Multi Co-Dev (fase 3): a sessão desta issue trabalha na worktree dela (o backend resolve-a). */
@@ -306,7 +309,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
         reviewEdits: !!deps.hunks,
         issue: issueKey,
         architecture: deps.architecture?.(firstRequest) ?? false,
-        project: deps.project?.() ?? null,
+        project: inIssue ? issueProject : (deps.project?.() ?? null),
         backlog: backlogScope,
         ...(inWorktree ? { worktree: true } : {}),
       });
@@ -316,9 +319,9 @@ export function makeAgentChat(deps: AgentChatDeps) {
 
   /** Envia uma mensagem do utilizador e espera pelo fim do turno. `false` se o modelo não
    *  tem tool calling nativo — quem chama reenvia pelo harness antigo. */
-  async function send(q: string): Promise<boolean> {
+  async function send(q: string, images?: AgentImage[]): Promise<boolean> {
     let fallback = false;
-    presenter.userMessage(q);
+    presenter.userMessage(images?.length ? `${q}\n\n🖼 ${images.map((i) => i.name).join(", ")}` : q);
     const card = presenter.thinking(deps.speaker());
     presenter.beginRun("Agente Co-Dev");
     deps.run?.turnStarted();
@@ -344,7 +347,10 @@ export function makeAgentChat(deps: AgentChatDeps) {
         // the backend reads the disk: save what the editor shows first
         (deps.flush ? deps.flush() : Promise.resolve())
           .catch(() => undefined)
-          .then(() => gateway.send(id, q, issueKey ? { ...originFor(issueKey), ...issueExtra } : originFor(null)))
+          .then(() => {
+            const origin = issueKey ? { ...originFor(issueKey), ...issueExtra } : originFor(null);
+            return images?.length ? gateway.send(id, q, origin, images) : gateway.send(id, q, origin);
+          })
           .catch((e: unknown) => {
           presenter.liveError(card, false, undefined, e instanceof Error ? e.message : String(e));
           resolve();
@@ -465,20 +471,30 @@ export function makeAgentChat(deps: AgentChatDeps) {
       const state = (f: { present: boolean; trusted: boolean }) => (!f.present ? copy("notDefined") : f.trusted ? copy("trusted") : copy("toTrust"));
       lines.push(`**Hooks** (\`.dxtutor/hooks.json\`): ${state(x.hooks)}`);
       lines.push(copy("mcpLine", { servers: x.mcpServers.length ? x.mcpServers.join(", ") : copy("none"), state: state(x.mcp) }));
+      // a remote server that asked for a sign-in, or tools held until their new definition is approved
+      for (const s of x.mcpDetails ?? []) {
+        const what = [
+          ...(s.active && s.auth === "needs_sign_in" ? [copy("mcpNeedsSignIn")] : []),
+          ...(s.active && s.pending.length ? [copy("mcpPending", { n: s.pending.length, list: s.pending.map((c) => c.tool).join(", ") })] : []),
+        ];
+        if (what.length) lines.push(copy("mcpAttention", { server: s.name, what: what.join("; ") }));
+      }
       if (x.sandbox?.present) lines.push(copy("sandboxLine", { state: state(x.sandbox) }));
+      if (x.llm?.present) lines.push(copy("llmLine", { state: state(x.llm) }));
       lines.push("`/plano <pedido>` · `/reverter` · `/retomar` · `/comandos`");
       presenter.assistantText(card, lines.join("\n\n"));
-      const pending: Array<{ l: string; v: "hooks" | "mcp" | "sandbox" | "" }> = [];
+      const pending: Array<{ l: string; v: "hooks" | "mcp" | "sandbox" | "llm" | "" }> = [];
       if (x.hooks.present && !x.hooks.trusted) pending.push({ l: copy("trustHooks"), v: "hooks" });
       if (x.mcp.present && !x.mcp.trusted) pending.push({ l: copy("trustMcp"), v: "mcp" });
       if (x.sandbox?.present && !x.sandbox.trusted) pending.push({ l: copy("trustSandbox"), v: "sandbox" });
+      if (x.llm?.present && !x.llm.trusted) pending.push({ l: copy("trustLlm"), v: "llm" });
       if (!pending.length) return;
       presenter.agentNote?.(card, "trust", copy("trustWarn"));
-      const pick = await gate.ask<"hooks" | "mcp" | "sandbox" | "">(card.tools, [...pending, { l: copy("notNow"), v: "" }]).catch(() => "" as const);
+      const pick = await gate.ask<"hooks" | "mcp" | "sandbox" | "llm" | "">(card.tools, [...pending, { l: copy("notNow"), v: "" }]).catch(() => "" as const);
       if (!pick) return;
       await gateway.trust(root, pick);
       reset(); // a próxima mensagem abre uma sessão nova, já com eles ligados
-      presenter.agentNote?.(card, "trusted", copy(pick === "hooks" ? "trustedHooks" : pick === "mcp" ? "trustedMcp" : "trustedSandbox"));
+      presenter.agentNote?.(card, "trusted", copy(pick === "hooks" ? "trustedHooks" : pick === "mcp" ? "trustedMcp" : pick === "llm" ? "trustedLlm" : "trustedSandbox"));
     } catch (e: unknown) {
       presenter.liveError(card, false, undefined, e instanceof Error ? e.message : String(e));
     } finally {
@@ -496,9 +512,11 @@ export function makeAgentChat(deps: AgentChatDeps) {
 
   /** F4 (RF-B03): an issue goes to the agent with the exact prompt the IDE assembled from the
    *  project's template, its scope and the template version — in a new session that knows it. */
-  function issue(r: { key: string; text: string; scope: string[]; template: string }, where?: { worktree?: boolean; keepWorktree?: boolean }): Promise<boolean> {
+  function issue(r: { key: string; text: string; scope: string[]; template: string; project?: string }, where?: { worktree?: boolean; keepWorktree?: boolean }): Promise<boolean> {
     reset({ keepWorktree: !!where?.keepWorktree });
     issueKey = r.key;
+    inIssue = true;
+    issueProject = r.project ?? null;
     issueExtra = { scope: r.scope, template: r.template };
     inWorktree = !!where?.worktree;
     return send(r.text);
@@ -535,6 +553,8 @@ export function makeAgentChat(deps: AgentChatDeps) {
     planSteps = [];
     planTouched = [];
     issueKey = null;
+    inIssue = false;
+    issueProject = null;
     issueExtra = {};
     backlogScope = false;
     inWorktree = false;

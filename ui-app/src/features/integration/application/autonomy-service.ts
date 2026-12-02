@@ -4,12 +4,16 @@
    aprovação partilhado mostra o que fica delegado; o Rust verifica o papel e audita), revogar, pausar (já, sem
    diálogo: é o travão), retomar (com diálogo), e abrir o pull request com o texto que o Rust deu (o Rust pergunta
    a porta outra vez; o secret scan pode pedir um motivo). Ouve os passos da autonomia: avisa, relê, e fecha a
-   sessão de uma issue integrada. Aqui nada decide: o backend recusa. Sem DOM, sem window. */
+   sessão de uma issue integrada. Aqui nada decide: o backend recusa. Uma issue é a sua referência
+   (`domain/issue-ref.ts`). Sem DOM, sem window. */
 
 import { canOpenPr, grantProblem, type Action, type Overview, type PrState } from "../domain/autonomy";
+import { boardOf, issueRef, parseRef, refLabel, withProject } from "../domain/issue-ref";
 import type { AuditRow, AutonomyDeps } from "./ports";
 import { AUTONOMY_MESSAGES, type AutonomyKey } from "./autonomy-messages";
 
+/** O projecto, para o fim de um pedido ao backend: nada quando é o da raiz. */
+const tail = (project: string): [] | [string] => (project ? [project] : []);
 const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 const ACTION_KEY: Record<Action, AutonomyKey> = { review: "act_review", integrate: "act_integrate", pr: "act_pr" };
@@ -29,7 +33,8 @@ export function makeAutonomyService(deps: AutonomyDeps) {
   async function refresh(key: string): Promise<void> {
     const root = deps.root();
     if (!root) return;
-    const [o, p] = await Promise.allSettled([deps.gateway.overview(root, key), deps.gateway.prState(root, key)]);
+    const at = parseRef(key);
+    const [o, p] = await Promise.allSettled([deps.gateway.overview(root, at.key, ...tail(at.project)), deps.gateway.prState(root, at.key, ...tail(at.project))]);
     if (o.status === "fulfilled") overviews.set(key, o.value);
     else overviews.delete(key);
     if (p.status === "fulfilled") prs.set(key, p.value);
@@ -51,13 +56,14 @@ export function makeAutonomyService(deps: AutonomyDeps) {
     listening = deps.gateway
       .onNotice((n) => {
         if (n.root !== deps.root()) return;
-        deps.notify(deps.copy("notice", { key: n.event.key, text: eventText(n.event.code) }));
+        const ref = issueRef(n.event.key, n.project);
+        deps.notify(deps.copy("notice", { key: refLabel(ref), text: eventText(n.event.code) }));
         if (n.integrated) {
           if (n.session) deps.closeSession(n.session);
           deps.projectChanged();
         }
-        deps.reviewChanged(n.event.key);
-        if (overviews.has(n.event.key)) void refresh(n.event.key);
+        deps.reviewChanged(ref);
+        if (overviews.has(ref)) void refresh(ref);
       })
       .catch(() => (listening = null));
   }
@@ -85,27 +91,29 @@ export function makeAutonomyService(deps: AutonomyDeps) {
         deps.notify(deps.copy(problem === "none" ? "pickOne" : "pickNotBoth"));
         return;
       }
-      const target = scope === "issue" ? key : (overviews.get(key)?.sprint ?? "");
+      const at = parseRef(key);
+      const target = scope === "issue" ? at.key : (overviews.get(key)?.sprint ?? "");
       if (!target) {
         deps.notify(deps.copy("noSprint"));
         return;
       }
-      const where = deps.copy(scope === "issue" ? "scope_issue" : "scope_sprint", { target });
+      const where = deps.copy(scope === "issue" ? "scope_issue" : "scope_sprint", { target: withProject(target, at.project) });
       const command = `delegate ${actions.join(", ")} on ${scope} ${target} for ${hours} h`;
+      const what = withProject(`autonomy · ${scope} ${target}`, at.project);
       const d = await deps.approve({
         title: deps.copy("grantApprovalTitle", { scope: where }),
         command,
-        scope: `autonomy · ${scope} ${target}`,
+        scope: what,
         list: { heading: deps.copy("grantHeading"), items: actions.map((a) => deps.copy(ACTION_KEY[a])), note: deps.copy("grantNote") },
       });
       if (!d.approved) {
-        await deps.audit(root, { feature: "codev", action: "autonomy.grant", command, scope: `autonomy · ${scope} ${target}`, approved: false, decidedAt: d.decidedAt }).catch(() => undefined);
+        await deps.audit(boardOf(root, at.project), { feature: "codev", action: "autonomy.grant", command, scope: what, approved: false, decidedAt: d.decidedAt }).catch(() => undefined);
         deps.notify(deps.copy("refused"));
         return;
       }
       try {
         const r = deps.reviewer();
-        await deps.gateway.grant(root, { scope, target, actions, hours, provider: r.provider, model: r.model, language: r.language });
+        await deps.gateway.grant(root, { scope, target, actions, hours, provider: r.provider, model: r.model, language: r.language }, ...tail(at.project));
         deps.notify(deps.copy("granted", { scope: where, actions: actions.map((a) => deps.copy(ACTION_KEY[a])).join("; ") }));
       } catch (e: unknown) {
         deps.notify(deps.copy("failed", { error: msg(e) }));
@@ -120,7 +128,7 @@ export function makeAutonomyService(deps: AutonomyDeps) {
       const root = deps.root();
       if (!root) return;
       try {
-        await deps.gateway.revoke(root, id);
+        await deps.gateway.revoke(root, id, ...tail(parseRef(key).project));
         deps.notify(deps.copy("revoked", { id }));
       } catch (e: unknown) {
         deps.notify(deps.copy("failed", { error: msg(e) }));
@@ -174,6 +182,7 @@ export function makeAutonomyService(deps: AutonomyDeps) {
       const p = prs.get(key) ?? null;
       if (!p || !canOpenPr(p) || !p.plan) return;
       const command = p.plan;
+      const at = parseRef(key);
       // the push line names the branch, the target, the remote and the commit — the dialog says them
       const m = /push --porcelain -- (\S+) ([0-9a-f]{40}):refs\/heads\/(\S+)/.exec(command);
       const target = /--base '([^']*)'/.exec(command)?.[1] ?? "?";
@@ -185,12 +194,12 @@ export function makeAutonomyService(deps: AutonomyDeps) {
       };
       const d = await deps.approve(req);
       if (!d.approved) {
-        await deps.audit(root, { feature: "codev", action: "review.pr", command, scope: req.scope, approved: false, decidedAt: d.decidedAt }).catch(() => undefined);
+        await deps.audit(boardOf(root, at.project), { feature: "codev", action: "review.pr", command, scope: req.scope, approved: false, decidedAt: d.decidedAt }).catch(() => undefined);
         deps.notify(deps.copy("refused"));
         return;
       }
       try {
-        const o = await deps.guard(() => deps.gateway.prOpen(root, key, command, d.decidedAt));
+        const o = await deps.guard(() => deps.gateway.prOpen(root, at.key, command, d.decidedAt, ...tail(at.project)));
         deps.notify(deps.copy("prOpened", { n: o.number, url: o.url }));
       } catch (e: unknown) {
         deps.notify(deps.copy("failed", { error: msg(e) }));
@@ -211,7 +220,8 @@ export function makeAutonomyService(deps: AutonomyDeps) {
     if (!root) return;
     if (!audits.has(id)) {
       try {
-        for (const r of await deps.gateway.auditRows(root, key)) audits.set(r.id, r);
+        const at = parseRef(key);
+        for (const r of await deps.gateway.auditRows(boardOf(root, at.project), at.key)) audits.set(r.id, r);
       } catch (e: unknown) {
         deps.notify(deps.copy("failed", { error: msg(e) }));
         return;

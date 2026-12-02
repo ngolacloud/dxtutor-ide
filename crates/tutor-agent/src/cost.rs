@@ -4,6 +4,8 @@
 //! writes cost 1.25× the input with the 5 min TTL and 2× with the 1 hour TTL (the system
 //! prompt breakpoint of the IDE's Co-Dev). Unknown model → no cost (tokens only).
 
+use std::collections::HashMap;
+
 use crate::provider::Usage;
 
 /// `(model, input, output, cache read)` in dollars per million tokens.
@@ -35,9 +37,107 @@ pub fn cost_usd(model: &str, u: &Usage) -> Option<f64> {
     )
 }
 
+/// What a run has spent so far: its own requests and the ones of its sub-agents (`task`), which report the running
+/// total of their turn. A run without a window (CI, timers) counts with it and stops at its limit.
+#[derive(Debug, Clone, Default)]
+pub struct Meter {
+    model: String,
+    /// requests of the run itself
+    pub requests: u32,
+    /// every token, sub-agents included
+    pub usage: Usage,
+    spent: f64,
+    unpriced: bool,
+    subagents: HashMap<String, Usage>,
+}
+
+impl Meter {
+    pub fn new(model: impl Into<String>) -> Self {
+        Meter {
+            model: model.into(),
+            ..Default::default()
+        }
+    }
+
+    /// One request of the run.
+    pub fn request(&mut self, u: &Usage) {
+        self.requests += 1;
+        self.add(u);
+    }
+
+    /// The running total of the sub-agent of the call `call` (it uses the run's model).
+    pub fn subagent(&mut self, call: &str, turn: &Usage) {
+        let before = self
+            .subagents
+            .insert(call.to_string(), *turn)
+            .unwrap_or_default();
+        self.add(&Usage {
+            input_tokens: turn.input_tokens.saturating_sub(before.input_tokens),
+            output_tokens: turn.output_tokens.saturating_sub(before.output_tokens),
+            cache_read_input_tokens: turn
+                .cache_read_input_tokens
+                .saturating_sub(before.cache_read_input_tokens),
+            cache_creation_input_tokens: turn
+                .cache_creation_input_tokens
+                .saturating_sub(before.cache_creation_input_tokens),
+            cache_creation_1h_input_tokens: turn
+                .cache_creation_1h_input_tokens
+                .saturating_sub(before.cache_creation_1h_input_tokens),
+        });
+    }
+
+    fn add(&mut self, u: &Usage) {
+        let t = &mut self.usage;
+        t.input_tokens += u.input_tokens;
+        t.output_tokens += u.output_tokens;
+        t.cache_read_input_tokens += u.cache_read_input_tokens;
+        t.cache_creation_input_tokens += u.cache_creation_input_tokens;
+        t.cache_creation_1h_input_tokens += u.cache_creation_1h_input_tokens;
+        match cost_usd(&self.model, u) {
+            Some(c) => self.spent += c,
+            None => self.unpriced = true,
+        }
+    }
+
+    /// Dollars so far; `None` when the model has no price here.
+    pub fn cost_usd(&self) -> Option<f64> {
+        (!self.unpriced).then_some(self.spent)
+    }
+
+    /// Passed `limit` dollars (a model without a price never does).
+    pub fn over(&self, limit: Option<f64>) -> bool {
+        limit.is_some_and(|l| self.cost_usd().is_some_and(|c| c >= l))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_meter_counts_the_subagents_running_total_once() {
+        let u = |i, o| Usage {
+            input_tokens: i,
+            output_tokens: o,
+            ..Default::default()
+        };
+        let mut m = Meter::new("claude-opus-5-5");
+        m.request(&u(10_000, 1_000)); // 40k + 20k = $0.06
+        m.subagent("t1", &u(10_000, 0)); // $0.04
+        m.subagent("t1", &u(25_000, 0)); // the same sub-agent, 15k more: $0.06
+        m.subagent("t2", &u(10_000, 0)); // another: $0.04
+        assert_eq!(m.requests, 1);
+        assert_eq!(
+            (m.usage.input_tokens, m.usage.output_tokens),
+            (45_000, 1_000)
+        );
+        let c = m.cost_usd().unwrap();
+        assert!((c - 0.20).abs() < 1e-9, "{c}");
+        assert!(m.over(Some(0.19)) && !m.over(Some(0.21)) && !m.over(None));
+        let mut x = Meter::new("qwen3");
+        x.request(&u(1, 1));
+        assert!(x.cost_usd().is_none() && !x.over(Some(0.0)));
+    }
 
     #[test]
     fn real_tokens_give_the_cost_and_unknown_models_none() {

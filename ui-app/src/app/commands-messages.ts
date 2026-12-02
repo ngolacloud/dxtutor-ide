@@ -6,10 +6,12 @@ export const COMMANDS_MESSAGES = {
   en: {
     theme: "Preferences: Theme — {name}", themeGrafite: "Graphite orange", themeSlate: "Slate indigo", themePapel: "Light paper", about: "dxtutor IDE · prototype v2",
     hookDesktopOnly: "The pre-commit hook is installed by the desktop app, in an open folder.",
+    toggleChat: "Co-Dev: Open or close the conversation", toggleChatMenu: "Open or close the conversation",
   },
   ptAO: {
     theme: "Preferências: Tema — {name}", themeGrafite: "Grafite laranja", themeSlate: "Slate índigo", themePapel: "Papel claro", about: "dxtutor IDE · protótipo v2",
     hookDesktopOnly: "O hook de pre-commit instala-se na app desktop, numa pasta aberta.",
+    toggleChat: "Co-Dev: Abrir ou fechar a conversa", toggleChatMenu: "Abrir ou fechar a conversa",
   },
 } satisfies Messages<string>;
 

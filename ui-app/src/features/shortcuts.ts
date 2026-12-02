@@ -13,13 +13,13 @@ import { $ } from "../core";
 import { codevAsk } from "../app/codev-ask";
 import { closePal } from "./palette";
 import { closeMenus } from "./menus";
-import { openSettings } from "./codev";
+import { openSettings, toggleChat } from "./codev";
 import { nextProblem } from "./diagnostics";
 import { vizFromEditor } from "./visualizer";
-import { startDebug, dbgStop, dbgStep, dbgStepInto, toggleBp, dbgStepOut, dbgRunToCursor, dbgStepBack, dbgReverseContinue, dbgRestart } from "./debug";
+import { startDebug, dbgStep, dbgStepInto, toggleBp, dbgStepOut, dbgRunToCursor, dbgStepBack, dbgReverseContinue, dbgRestart, dbgActive } from "./debug";
 import { explainCmd, reviewCmd } from "./codereview";
 import { services } from "../app/services";
-import { dxRun } from "./stack";
+import { runProject, runOrDebug, stopRunOrDebug } from "../app/run-keys";
 
 interface ShortcutGlobals {
   hoodCmd: () => void;
@@ -34,6 +34,14 @@ const G = window as unknown as ShortcutGlobals;
  *  Shift+Alt+F é do formatador do servidor de linguagem quando ele está ligado. */
 const inFileEditor = (e: KeyboardEvent): boolean => e.target instanceof HTMLTextAreaElement && e.target.id === "ed-ta" && !!e.target.dataset.path;
 
+/** Um campo de texto da app que não é o editor de ficheiros (esse trata o Ctrl+Z com o seu histórico). */
+function editableField(t: EventTarget | null): boolean {
+  if (!(t instanceof HTMLElement) || t.id === "ed-ta") return false;
+  if (t instanceof HTMLTextAreaElement) return !t.readOnly && !t.disabled;
+  if (t instanceof HTMLInputElement) return !t.readOnly && !t.disabled && /^(text|search|url|email|password|tel|number|)$/.test(t.type);
+  return t.isContentEditable;
+}
+
 /** Instante em que se carregou Ctrl+K (0 = sem acorde pendente). */
 let CHORD = 0;
 const chordLabel = (t: string): void => { ($("#st-chord") as HTMLElement).textContent = t; };
@@ -45,15 +53,25 @@ document.addEventListener("keydown", (e) => {
     CHORD = 0; chordLabel("");
     if (k === "e") return go(() => explainCmd()); if (k === "r") return go(reviewCmd); if (k === "u") return go(G.hoodCmd);
     if (k === "d") return go(() => startDebug()); if (k === "v") return go(() => vizFromEditor());
+    /* Ctrl+K Z: o modo Zen (features/layout) */
+    if (k === "z") return go(() => services.layout?.toggleZen());
   }
+  /* anular e refazer nos campos de texto da app (o editor de ficheiros tem o seu histórico): o WebKitGTK da app no Linux
+     não liga Ctrl+Z/Ctrl+Shift+Z/Ctrl+Y ao anular dos campos — deixa-o à aplicação */
+  if (c && !e.altKey && (k === "z" || k === "y") && editableField(e.target)) return go(() => { document.execCommand(k === "y" || e.shiftKey ? "redo" : "undo"); });
   if (c && !e.shiftKey && !e.altKey && k === "i" && codevAsk.available()) return go(() => codevAsk.fromEditor());
   if (c && !e.shiftKey && !e.altKey && k === "k") { go(() => { CHORD = Date.now(); chordLabel("(Ctrl+K) waiting for second key…"); }); return; }
   /* r23 F2 (UI-DBG-07): Ctrl+Shift+F5 restart, Shift+F11 step out, Ctrl+F10 run to cursor, Shift+F10 step back,
      Shift+F9 reverse continue — antes dos F5/F9/F10 simples, que não olham para os modificadores */
   if (e.key === "F5" && c && e.shiftKey) return go(() => { void dbgRestart(); }); if (e.key === "F11" && e.shiftKey) return go(() => { void dbgStepOut(); });
   if (e.key === "F10" && c) return go(() => { void dbgRunToCursor(); }); if (e.key === "F10" && e.shiftKey) return go(() => { void dbgStepBack(); }); if (e.key === "F9" && e.shiftKey) return go(() => { void dbgReverseContinue(); });
-  if (e.key === "F5" && c) return go(dxRun); if (e.key === "F5" && e.shiftKey) return go(dbgStop);
-  if (e.key === "F5") return go(() => startDebug()); if (e.key === "F10") return go(dbgStep); if (e.key === "F11") return go(dbgStepInto);
+  /* o RUN (R2): Ctrl+F5 e Ctrl+R correm o projecto; o F5 depura se houver o que depurar, senão corre; o Shift+F5 pára
+     (app/run-keys.ts). O Ctrl+R era o «recarregar» do webview: a página recarregava e perdia o estado */
+  if (e.key === "F5" && c) return go(runProject); if (e.key === "F5" && e.shiftKey) return go(stopRunOrDebug);
+  if (c && !e.shiftKey && !e.altKey && k === "r") return go(runProject);
+  if (e.key === "F5") return go(runOrDebug); if (e.key === "F10") return go(dbgStep);
+  /* F11: a depurar é o «step into»; sem sessão é o ecrã inteiro, como no VS Code (features/layout) */
+  if (e.key === "F11") return go(() => { if (dbgActive() || !services.layout?.fullscreenAvailable()) dbgStepInto(); else services.layout.toggleFullscreen(); });
   if (e.key === "F9") { const t = G.tabOf(G.cur), ta = $("#ed-ta") as HTMLTextAreaElement | null; if (t && t.path && ta) go(() => toggleBp(t.path as string, ta.value.slice(0, ta.selectionStart).split("\n").length)); return; }
   if (c && e.shiftKey && k === "d") return go(() => G.goPane("debug")); if (c && e.shiftKey && k === "x") return go(() => G.goPane("ext")); if (c && e.shiftKey && k === "t") return go(() => G.goPane("tasks"));
   /* Format Document do dxtutor, sempre (era só com o «Prettier» instalado — ADR-0006, R6b). No editor de um ficheiro, com o
@@ -74,12 +92,12 @@ const KW = window as unknown as {
   CMD: [string, string, () => unknown][];
   closePal: () => void; palette: (q: string) => void;
   goPane: (p: string) => void; setPanelTab: (pt: string) => void; toggleSide: () => void; togglePanel: () => void;
-  focusAgent: () => void; toast: (m: string) => void;
+  toast: (m: string) => void;
 };
 document.addEventListener('keydown',e=>{const k=e.key.toLowerCase(),c=e.ctrlKey||e.metaKey,go=(f: () => unknown)=>{e.preventDefault();f();};const cmd=(l: string)=>()=>KW.CMD.find(x=>x[0]===l)![2]();
   if(services.panel?.termOwnsKey(e))return;/* foco num terminal real (features/panel): a tecla é da shell */
   if(e.key==='Escape'){if($('#pal')!.classList.contains('show'))closePal();closeMenus();$('#notes')!.classList.remove('show');return;}
   if(e.key==='F1'||(c&&e.shiftKey&&k==='p'))go(()=>KW.palette('>'));else if(e.key==='F8')go(nextProblem);
   else if(c&&e.shiftKey){if(k==='e')go(()=>KW.goPane('explorer'));else if(k==='f')go(cmd('Ver: Pesquisa'));else if(k==='g')go(()=>KW.goPane('scm'));else if(k==='m')go(()=>KW.setPanelTab('problems'));else if(k==='a'&&!inFileEditor(e))go(()=>KW.goPane('codev'));}
-  else if(c){if(k==='p')go(()=>KW.palette(''));else if(k==='b')go(KW.toggleSide);else if(k==='j')go(KW.togglePanel);else if(k==='`')go(()=>KW.setPanelTab('terminal'));else if(k===',')go(openSettings);else if(k==='l')go(()=>KW.focusAgent());else if(k==='g')go(()=>KW.palette(':'));else if(k==='s')go(()=>KW.toast('Auto Save activo — já está guardado'));}
+  else if(c){if(k==='p')go(()=>KW.palette(''));else if(k==='b')go(KW.toggleSide);else if(k==='j')go(KW.togglePanel);else if(k==='`'||e.code==='Backquote')go(()=>KW.setPanelTab('terminal'));else if(k===',')go(openSettings);else if(k==='l')go(toggleChat);else if(k==='g')go(()=>KW.palette(':'));else if(k==='s')go(()=>KW.toast('Auto Save activo — já está guardado'));}
 },true);

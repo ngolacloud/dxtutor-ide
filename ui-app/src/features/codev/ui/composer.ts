@@ -26,6 +26,11 @@ import {
   filterActions,
   formatSize,
   isTextFile,
+  isImageFile,
+  imagesOf,
+  base64OfDataUrl,
+  MAX_IMAGE_BYTES,
+  MAX_IMAGES,
   modelLabel,
   effectiveModel,
   nextMode,
@@ -40,9 +45,13 @@ import { bus } from "../../../app/bus";
 import { translator } from "../../../app/i18n";
 import { CODEV_CHAT_MESSAGES } from "./chat-messages";
 import { AGENT_MAP_MESSAGES } from "./agent-map-messages";
+import { CODEV_EFFORT_MESSAGES } from "./effort-messages";
+import { CODEV_IMAGE_MESSAGES } from "./image-messages";
 
 const tc = translator(CODEV_CHAT_MESSAGES);
 const tm = translator(AGENT_MAP_MESSAGES);
+const ti = translator(CODEV_IMAGE_MESSAGES);
+const te = translator(CODEV_EFFORT_MESSAGES);
 
 /* ───── o que o compositor precisa do resto da app ───── */
 
@@ -65,8 +74,9 @@ export interface SpeechLike {
 }
 
 export interface ComposerHost {
-  /** Envia um pedido (o `handlePrompt` da feature: slash commands, missões, agente). */
-  send(q: string): void;
+  /** Envia um pedido (o `handlePrompt` da feature: slash commands, missões, agente); `images` (H5c): as imagens
+   *  anexadas, em base64. */
+  send(q: string, images?: Array<{ name: string; data: string }>): void;
   /** Pára a execução em curso (o botão enviar vira parar). */
   stop(): void;
   running(): boolean;
@@ -103,8 +113,9 @@ export interface ComposerHost {
   /** RF-S02: the editor's writing pace (`slow`/`normal`/`fast`/`instant`). */
   writePace?(): string;
   setWritePace?(id: string): void;
-  /** Os modelos instalados no Ollama local. */
-  localModels(): Promise<string[]>;
+  /** Os modelos que um fornecedor lista ao vivo: os instalados no Ollama local (`provider` omisso ou
+   *  `ollama`) ou as rotas do gateway da organização (`gateway`). */
+  localModels(provider?: string): Promise<string[]>;
 }
 
 /* ───── ícones próprios do compositor (16×16, traço, como os do `svg()` do core) ───── */
@@ -119,6 +130,7 @@ const P: Record<string, string> = {
   upload: '<path d="M8 11V3M5 6l3-3 3 3M3 11v2h10v-2"/>',
   at: '<circle cx="8" cy="8" r="2.4"/><path d="M10.4 8v1a1.8 1.8 0 0 0 3.6 0V8A6 6 0 1 0 11 13.2"/>',
   file: '<path d="M4 2h5l3 3v9H4z"/><path d="M9 2v3h3"/>',
+  image: '<rect x="2.5" y="3" width="11" height="10" rx="1.5"/><circle cx="6" cy="6.5" r="1.2"/><path d="m3 12 3.5-3.5 2.5 2.5 2-2 2.5 2.5"/>',
   close: '<path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/>',
   check: '<path d="m3.5 8.5 3 3 6-7"/>',
   hand: '<path d="M5.5 8V4a1 1 0 0 1 2 0v3.5M7.5 7V3a1 1 0 0 1 2 0v4M9.5 7V4a1 1 0 0 1 2 0v5c0 3-1.6 5-4.2 5-1.8 0-2.8-1-3.8-2.6L2.2 9a1 1 0 0 1 1.7-1l1.6 1.6"/>',
@@ -143,8 +155,10 @@ let planNext = false;
 let open: "" | "plus" | "slash" | "model" | "mode" = "";
 /** Microfone: parado, a gravar (whisper ou motor web) ou a transcrever. */
 let mic: "idle" | "rec" | "busy" = "idle";
-/** Os modelos do Ollama (carregados ao abrir a lista com o Ollama activo). */
-let ollamaList: string[] | null = null;
+/** Os fornecedores cujos modelos se listam ao vivo, ao abrir a lista com ele activo. */
+const LISTED: Record<string, string> = { ollama: "Instalado no Ollama", gateway: "Rota do gateway" };
+/** Os modelos listados ao vivo (do Ollama ou as rotas do gateway), por fornecedor. */
+let listed: { provider: string; ids: string[] } | null = null;
 let slashFilter = "";
 let slashSel = 0;
 /** Quantos agentes trabalham agora (o mapa de agentes conta-os: `setAgentCount`). */
@@ -252,7 +266,7 @@ function renderAttachments(): void {
   list.innerHTML = attachments
     .map(
       (a) =>
-        `<span class="cc-att" title="${esc(a.path ?? a.name)}">${icon(a.kind === "mention" ? "at" : "file")}<b>${esc(a.name)}</b>${
+        `<span class="cc-att" title="${esc(a.path ?? a.name)}">${icon(a.kind === "mention" ? "at" : a.kind === "image" ? "image" : "file")}<b>${esc(a.name)}</b>${
           a.size !== undefined ? `<small>${formatSize(a.size)}</small>` : ""
         }<button class="cc-x" title="Remover" data-action="cc-unattach" data-on="${esc(a.id)}">${icon("close")}</button></span>`,
     )
@@ -288,8 +302,8 @@ function effortRow(): string {
 
 function catalogOf(p: ProviderChoice): Array<{ id: string; label: string; desc: string; recommended?: boolean }> {
   const cat =
-    p.key === "ollama" && ollamaList?.length
-      ? ollamaList.map((id) => ({ id, label: id, desc: "Instalado no Ollama" }))
+    LISTED[p.key] && listed?.provider === p.key && listed.ids.length
+      ? listed.ids.map((id) => ({ id, label: id, desc: LISTED[p.key] }))
       : (MODEL_CATALOG[p.key] ?? []);
   const m = effectiveModel(p.model);
   return cat.some((x) => x.id === m) || !m ? cat : [{ id: m, label: modelLabel(p.key, m), desc: "Configurado nas Definições" }, ...cat];
@@ -307,9 +321,9 @@ function modelCards(): string {
         popItem("cc-model", `${prov}|${m.id}`, m.label, m.recommended ? `${m.desc} · recomendado` : m.desc, { check: m.id === cur, sel: m.id === cur }),
       )
     : [];
-  const effort = supportsEffort(prov) ? `${effortRow()}<div class="cc-foot">O esforço vale para novas conversas.</div>` : "";
+  const effort = supportsEffort(prov) ? `${effortRow()}<div class="cc-foot">O esforço vale para novas conversas.${prov === "ollama" ? ` ${esc(te("ollamaEffort"))}` : ""}</div>` : "";
   const title = me ? `Modelos ${me.name}` : "Escolhe um modelo";
-  const empty = !rows.length ? `<div class="cc-empty">${prov === "ollama" ? "Sem modelos instalados no Ollama (ex.: <code>ollama pull qwen2.5-coder</code>)." : "Sem modelos."}</div>` : "";
+  const empty = !rows.length ? `<div class="cc-empty">${prov === "ollama" ? "Sem modelos instalados no Ollama (ex.: <code>ollama pull qwen2.5-coder</code>)." : prov === "gateway" ? "Sem rotas — confirma o URL e a chave do gateway nas Definições." : "Sem modelos."}</div>` : "";
   return `<div class="cc-menu"><div class="cc-gh cc-title">${esc(title)}</div><div class="cc-list">${rows.join("")}${empty}</div>${effort}<div class="cc-sep"></div>${popItem(
     "cc-do",
     "providers",
@@ -384,12 +398,13 @@ function toggle(kind: typeof open): void {
   open = open === kind ? "" : kind;
   if (open === "slash") slashSel = 0;
   renderPop();
-  // Ollama: a lista são os modelos instalados no servidor local
-  if (open === "model" && host?.provider() === "ollama") {
+  // Ollama: a lista são os modelos instalados no servidor local; gateway: as rotas que a chave pode usar
+  const prov = host?.provider() ?? "";
+  if (open === "model" && host && LISTED[prov]) {
     void host
-      .localModels()
+      .localModels(prov)
       .then((list) => {
-        ollamaList = list;
+        listed = { provider: prov, ids: list };
         if (open === "model") renderPop();
       })
       .catch(() => undefined);
@@ -419,6 +434,13 @@ export function submit(): void {
   const text = i.value.trim();
   if (!text) return;
   let q = buildPrompt(text, attachments);
+  const images = imagesOf(attachments);
+  // H5c: images wait for a turn of their own (the queue keeps text); a /command takes none
+  if (images.length && host.running()) {
+    host.toast(ti("imagesWait"));
+    return;
+  }
+  if (images.length && q.startsWith("/")) host.toast(ti("imagesNotWithCommand"));
   if (planNext && !q.startsWith("/")) q = "/plano " + q;
   i.value = "";
   autosize();
@@ -432,7 +454,8 @@ export function submit(): void {
     refreshComposer();
     return;
   }
-  host.send(q);
+  if (images.length && !q.startsWith("/")) host.send(q, images);
+  else host.send(q);
   refreshComposer();
 }
 
@@ -476,9 +499,50 @@ function addMention(path: string): void {
   renderAttachments();
 }
 
+/** H5c: an image file becomes an image attachment (PNG/JPEG/GIF/WebP, ≤ 3.75 MB, ≤ 8 per message). */
+function addImage(f: File): void {
+  if (!host) return;
+  const h = host;
+  if (!isImageFile(f.type)) {
+    h.toast(ti("imageKind", { name: f.name }));
+    return;
+  }
+  if (f.size > MAX_IMAGE_BYTES) {
+    h.toast(ti("imageTooBig", { name: f.name, size: formatSize(f.size) }));
+    return;
+  }
+  if (attachments.filter((a) => a.kind === "image").length >= MAX_IMAGES) {
+    h.toast(ti("imageLimit"));
+    return;
+  }
+  const r = new FileReader();
+  r.onload = () => {
+    const data = base64OfDataUrl(String(r.result ?? ""));
+    if (!data) return h.toast(ti("imageKind", { name: f.name }));
+    attachments.push({ id: "a" + ++attSeq, kind: "image", name: f.name || "image.png", data, size: f.size });
+    renderAttachments();
+  };
+  r.readAsDataURL(f);
+}
+
+/** H5c: an image pasted into the box (a screenshot in the clipboard) is attached; text pastes as before. */
+function onPaste(ev: ClipboardEvent): void {
+  const files = Array.from(ev.clipboardData?.files ?? []).filter((f) => f.type.startsWith("image/"));
+  if (files.length) {
+    ev.preventDefault();
+    files.forEach(addImage);
+    return;
+  }
+  setTimeout(autosize, 0);
+}
+
 function readFiles(list: FileList | null): void {
   if (!list || !host) return;
   for (const f of Array.from(list)) {
+    if (f.type.startsWith("image/")) {
+      addImage(f);
+      continue;
+    }
     if (!isTextFile(f.name, f.type)) {
       host.toast(tc("textOnly", { name: f.name }));
       continue;
@@ -888,7 +952,7 @@ function remount(): void {
   i.value = keep;
   i.addEventListener("keydown", onKey);
   i.addEventListener("input", onInput);
-  i.addEventListener("paste", () => setTimeout(autosize, 0));
+  i.addEventListener("paste", onPaste);
   const pop = el("cc-pop")!;
   pop.addEventListener("keydown", onFilterKey);
   pop.addEventListener("input", onFilterInput);

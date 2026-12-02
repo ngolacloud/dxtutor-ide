@@ -123,7 +123,8 @@ export function makeProjectService(deps: ProjectDeps) {
     const r = root();
     if (!r) return false;
     try {
-      const p = parseProject(await deps.gateway.apply(r, op));
+      const ws = deps.workspace.workspaceRoot?.() ?? r;
+      const p = parseProject(await (ws === r ? deps.gateway.apply(r, op) : deps.gateway.apply(r, op, ws)));
       if (p) set({ project: p, error: null });
       if (st.selected) void loadDetail(st.selected);
       // the open parallel plan follows the project (a new issue in the sprint, a scope, a dependency…)
@@ -401,7 +402,9 @@ export function makeProjectService(deps: ProjectDeps) {
         try {
           const p = parsePrompt(await deps.gateway.issuePrompt(r, key));
           if (!p) throw new Error("o prompt da issue veio vazio");
-          deps.codev.workWith(i, p);
+          // the project is the one the prompt was read from: another may have been picked meanwhile
+          const ws = deps.workspace.workspaceRoot?.()?.replace(/\/+$/, "");
+          deps.codev.workWith(i, p, ...(ws && r.startsWith(`${ws}/`) ? [r.slice(ws.length + 1)] : []));
         } catch (e: unknown) {
           deps.notify.toast(parseError(e).message);
         }

@@ -43,15 +43,16 @@ pub struct Adr {
 const ARCHITECT: &[&str] = &["architect"];
 
 fn who_may(root: &Path) -> (bool, String) {
-    match crate::roles::my_roles(root) {
-        None => (
+    let may = crate::roles::require(root, ARCHITECT, "").is_ok();
+    match crate::roles::has_people(root) {
+        false => (
             true,
             "No people in .dxtutor/team.json: anyone here may change the rules (advisory — the \
              real guard is CODEOWNERS on the git server)."
                 .into(),
         ),
-        Some(r) if r.iter().any(|x| x == "architect") => (true, String::new()),
-        Some(_) => (
+        true if may => (true, String::new()),
+        true => (
             false,
             "Only the architect changes the rules and accepts ADRs (.dxtutor/team.json).".into(),
         ),

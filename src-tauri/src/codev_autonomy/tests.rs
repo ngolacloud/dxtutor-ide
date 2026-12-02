@@ -6,7 +6,9 @@
 //! remote branch it did not create.
 
 use super::*;
-use crate::codev_review::tests::{all_met, g, reviewer, say, scripted, verdict_call, World};
+use crate::codev_review::tests::{
+    all_met, all_met_in_project, g, reviewer, say, scripted, verdict_call, World,
+};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tutor_eval::gitwork::codev as wt;
 
@@ -89,7 +91,7 @@ fn ana() -> Identity {
 fn delegate(w: &World, actions: &[&str]) -> Delegation {
     grant(
         &w.db,
-        &w.root,
+        &w.at(),
         &Grant {
             scope: "issue".into(),
             target: w.key.clone(),
@@ -152,9 +154,9 @@ fn without_a_delegation_nothing_happens_and_nothing_is_recorded() {
     let w = World::new();
     let r = rig(&w, None);
     let before = head(&w);
-    assert!(review_now(&r.rt, &w.root, &w.key, Trigger::SessionFinished).is_none());
+    assert!(review_now(&r.rt, &w.at(), &w.key, Trigger::SessionFinished).is_none());
     w.approve();
-    assert!(integrate_now(&r.rt, &w.root, &w.key, Trigger::FunctionalApproved).is_none());
+    assert!(integrate_now(&r.rt, &w.at(), &w.key, Trigger::FunctionalApproved).is_none());
     assert!(w.state().review.is_none(), "no review was requested");
     assert!(!r.asked_reviewer.load(Ordering::SeqCst));
     assert!(events(&w).is_empty() && r.told.lock().unwrap().is_empty());
@@ -169,7 +171,7 @@ fn a_delegated_issue_is_reviewed_and_integrated_through_the_gate() {
     w.approve(); // the functional approval stays the human's
     let d = delegate(&w, &["review", "integrate"]);
     let r = rig(&w, Some(vec![verdict_call("v1", all_met()), say("done")]));
-    let step = review_now(&r.rt, &w.root, &w.key, Trigger::SessionFinished).unwrap();
+    let step = review_now(&r.rt, &w.at(), &w.key, Trigger::SessionFinished).unwrap();
     assert_eq!(
         (step.outcome.as_str(), step.code.as_str()),
         ("ok", "reviewed")
@@ -225,14 +227,14 @@ fn without_the_functional_approval_it_waits_and_the_approval_lets_it_integrate()
     delegate(&w, &["review", "integrate"]);
     let r = rig(&w, Some(vec![verdict_call("v1", all_met()), say("done")]));
     let before = head(&w);
-    review_now(&r.rt, &w.root, &w.key, Trigger::SessionFinished);
+    review_now(&r.rt, &w.at(), &w.key, Trigger::SessionFinished);
     assert_eq!(
         events(&w).last().unwrap(),
         &ev("integrate", "stopped", "awaiting_functional")
     );
     assert_eq!(head(&w), before, "autonomy never approves functionally");
     w.approve();
-    let s = integrate_now(&r.rt, &w.root, &w.key, Trigger::FunctionalApproved).unwrap();
+    let s = integrate_now(&r.rt, &w.at(), &w.key, Trigger::FunctionalApproved).unwrap();
     assert_eq!(s.code, "integrated");
     assert_ne!(head(&w), before);
 }
@@ -246,7 +248,7 @@ fn paused_it_never_acts() {
     delegate(&w, &["review", "integrate"]);
     let r = rig(&w, None);
     set_paused(&w.db, &w.root, true, "incident", &ana()).unwrap();
-    let s = review_now(&r.rt, &w.root, &w.key, Trigger::SessionFinished).unwrap();
+    let s = review_now(&r.rt, &w.at(), &w.key, Trigger::SessionFinished).unwrap();
     assert_eq!((s.outcome.as_str(), s.code.as_str()), ("stopped", "paused"));
     assert!(w.state().review.is_none());
     assert!(!r.asked_reviewer.load(Ordering::SeqCst));
@@ -260,7 +262,7 @@ fn paused_it_never_acts() {
         .collect();
     assert!(calls.contains(&"autonomy.pause".to_string()));
     set_paused(&w.db, &w.root, false, "", &ana()).unwrap();
-    assert!(!overview(&w.db, &w.root, None).unwrap().switch.paused);
+    assert!(!overview(&w.db, &w.at(), None).unwrap().switch.paused);
 }
 
 #[test]
@@ -268,8 +270,8 @@ fn an_expired_or_revoked_delegation_is_no_delegation() {
     let w = World::new();
     let d = delegate(&w, &["review"]);
     let r = rig(&w, None);
-    revoke(&w.db, &w.root, d.id, "done with it", &ana()).unwrap();
-    assert!(review_now(&r.rt, &w.root, &w.key, Trigger::SessionFinished).is_none());
+    revoke(&w.db, &w.at(), d.id, "done with it", &ana()).unwrap();
+    assert!(review_now(&r.rt, &w.at(), &w.key, Trigger::SessionFinished).is_none());
     // expired: written as if it had been granted long ago
     let d2 = delegate(&w, &["review"]);
     ProjectStore::open(&w.db)
@@ -280,7 +282,7 @@ fn an_expired_or_revoked_delegation_is_no_delegation() {
             [d2.id],
         )
         .unwrap();
-    assert!(review_now(&r.rt, &w.root, &w.key, Trigger::SessionFinished).is_none());
+    assert!(review_now(&r.rt, &w.at(), &w.key, Trigger::SessionFinished).is_none());
     assert!(w.state().review.is_none());
     assert!(events(&w).is_empty());
 }
@@ -302,7 +304,7 @@ fn the_grantor_must_still_have_the_role_when_it_acts() {
     )
     .unwrap();
     let r = rig(&w, None);
-    let s = review_now(&r.rt, &w.root, &w.key, Trigger::SessionFinished).unwrap();
+    let s = review_now(&r.rt, &w.at(), &w.key, Trigger::SessionFinished).unwrap();
     assert_eq!(
         (s.code.as_str(), s.delegation),
         ("grantor_role", Some(d.id))
@@ -311,7 +313,7 @@ fn the_grantor_must_still_have_the_role_when_it_acts() {
     // a developer cannot grant one either
     let e = grant(
         &w.db,
-        &w.root,
+        &w.at(),
         &Grant {
             scope: "issue".into(),
             target: w.key.clone(),
@@ -355,7 +357,7 @@ fn the_rate_limit_stops_it() {
         }
     }
     let r = rig(&w, None);
-    let s = review_now(&r.rt, &w.root, &w.key, Trigger::SessionFinished).unwrap();
+    let s = review_now(&r.rt, &w.at(), &w.key, Trigger::SessionFinished).unwrap();
     assert_eq!(s.code, "rate_limited");
     assert!(w.state().review.is_none());
 }
@@ -370,7 +372,7 @@ fn a_criterion_not_met_stops_before_the_integration() {
     v["criteria"][1] = json!({"index": 2, "status": "not_met", "evidence": [], "note": "no test"});
     let r = rig(&w, Some(vec![verdict_call("v1", v), say("done")]));
     let before = head(&w);
-    review_now(&r.rt, &w.root, &w.key, Trigger::SessionFinished);
+    review_now(&r.rt, &w.at(), &w.key, Trigger::SessionFinished);
     assert_eq!(
         events(&w),
         vec![
@@ -379,7 +381,7 @@ fn a_criterion_not_met_stops_before_the_integration() {
         ]
     );
     // even asked directly, the gate refuses
-    let s = integrate_now(&r.rt, &w.root, &w.key, Trigger::FunctionalApproved).unwrap();
+    let s = integrate_now(&r.rt, &w.at(), &w.key, Trigger::FunctionalApproved).unwrap();
     assert_eq!(s.code, "not_met");
     assert_eq!(head(&w), before);
 }
@@ -400,13 +402,13 @@ fn failing_checks_stop_it_and_the_reviewer_never_runs() {
     )
     .unwrap();
     let r = rig(&w, None);
-    review_now(&r.rt, &w.root, &w.key, Trigger::SessionFinished);
+    review_now(&r.rt, &w.at(), &w.key, Trigger::SessionFinished);
     assert_eq!(
         events(&w).last().unwrap(),
         &ev("review", "stopped", "checks")
     );
     // the same tips are not reviewed again by the autonomy (no loop)
-    let s = review_now(&r.rt, &w.root, &w.key, Trigger::SessionFinished).unwrap();
+    let s = review_now(&r.rt, &w.at(), &w.key, Trigger::SessionFinished).unwrap();
     assert_eq!(s.code, "already_reviewed");
     assert_eq!(
         events(&w).iter().filter(|e| e.1 == "started").count(),
@@ -428,12 +430,12 @@ fn a_stale_tip_stops_the_integration() {
     ])));
     w.main_moves();
     let before = head(&w);
-    let s = integrate_now(&rig(&w, None).rt, &w.root, &w.key, Trigger::ReviewDone).unwrap();
+    let s = integrate_now(&rig(&w, None).rt, &w.at(), &w.key, Trigger::ReviewDone).unwrap();
     assert_eq!((s.outcome.as_str(), s.code.as_str()), ("stopped", "stale"));
     assert_eq!(head(&w), before);
     // the issue branch moving is stale too
     w.branch_moves();
-    let s = integrate_now(&rig(&w, None).rt, &w.root, &w.key, Trigger::ReviewDone).unwrap();
+    let s = integrate_now(&rig(&w, None).rt, &w.at(), &w.key, Trigger::ReviewDone).unwrap();
     assert_eq!(s.code, "stale");
 }
 
@@ -458,7 +460,7 @@ fn a_secret_scan_finding_stops_it_and_never_takes_a_humans_override() {
     // a human allowed their own next commit: the autonomy must not use it
     tutor_protect::scan::allow_once(w.p(), "a human's commit").unwrap();
     let before = head(&w);
-    let s = integrate_now(&rig(&w, None).rt, &w.root, &w.key, Trigger::ReviewDone).unwrap();
+    let s = integrate_now(&rig(&w, None).rt, &w.at(), &w.key, Trigger::ReviewDone).unwrap();
     assert_eq!(
         (s.outcome.as_str(), s.code.as_str()),
         ("stopped", "secret_scan")
@@ -487,9 +489,9 @@ fn uncommitted_work_stops_it_and_the_humans_commit_lets_it_go() {
     let wt = wt::find(w.p(), &w.wbase, &w.key).unwrap().unwrap();
     std::fs::write(Path::new(&wt.dir).join("src/more.rs"), "\n").unwrap();
     let r = rig(&w, None);
-    let s = review_now(&r.rt, &w.root, &w.key, Trigger::SessionFinished).unwrap();
+    let s = review_now(&r.rt, &w.at(), &w.key, Trigger::SessionFinished).unwrap();
     assert_eq!(s.code, "uncommitted");
-    assert!(waiting_for_commit(&w.db, &w.root, &w.key));
+    assert!(waiting_for_commit(&w.db, &w.at(), &w.key));
     wt::commit(w.p(), &w.wbase, &w.key, "more").unwrap();
     // the commit trigger asks again (the reviewer is not asked here: the checks of this rig fail)
     let mut st = ProjectStore::open(&w.db).unwrap();
@@ -503,14 +505,14 @@ fn uncommitted_work_stops_it_and_the_humans_commit_lets_it_go() {
         .unwrap(),
     )
     .unwrap();
-    let s = review_now(&r.rt, &w.root, &w.key, Trigger::Committed).unwrap();
+    let s = review_now(&r.rt, &w.at(), &w.key, Trigger::Committed).unwrap();
     assert_eq!(s.code, "checks");
     let st = ProjectStore::open(&w.db).unwrap();
     let started = st.autonomy_events(&w.root, Some(&w.key), 10).unwrap();
     assert!(started
         .iter()
         .any(|e| e.code == "requested" && e.trigger == "committed"));
-    assert!(!waiting_for_commit(&w.db, &w.root, &w.key));
+    assert!(!waiting_for_commit(&w.db, &w.at(), &w.key));
 }
 
 #[test]
@@ -525,7 +527,7 @@ fn an_issue_out_of_review_is_not_reviewed() {
             [w.root.as_str(), w.key.as_str()],
         )
         .unwrap();
-    let s = review_now(&rig(&w, None).rt, &w.root, &w.key, Trigger::SessionFinished).unwrap();
+    let s = review_now(&rig(&w, None).rt, &w.at(), &w.key, Trigger::SessionFinished).unwrap();
     assert_eq!(s.code, "not_in_review");
 }
 
@@ -536,7 +538,7 @@ fn integrate_and_pr_both_delegated_does_neither() {
     delegate(&w, &["integrate"]);
     grant(
         &w.db,
-        &w.root,
+        &w.at(),
         &Grant {
             scope: "issue".into(),
             target: w.key.clone(),
@@ -555,7 +557,7 @@ fn integrate_and_pr_both_delegated_does_neither() {
         say("done"),
     ])));
     let before = head(&w);
-    let s = integrate_now(&rig(&w, None).rt, &w.root, &w.key, Trigger::ReviewDone).unwrap();
+    let s = integrate_now(&rig(&w, None).rt, &w.at(), &w.key, Trigger::ReviewDone).unwrap();
     assert_eq!(s.code, "ambiguous");
     assert_eq!(head(&w), before);
 }
@@ -597,7 +599,7 @@ fn a_delegated_pr_pushes_the_issue_branch_and_carries_the_gates_evidence() {
     let d = delegate(&w, &["review", "pr"]);
     let r = rig(&w, Some(vec![verdict_call("v1", all_met()), say("done")]));
     let local_before = head(&w);
-    review_now(&r.rt, &w.root, &w.key, Trigger::SessionFinished);
+    review_now(&r.rt, &w.at(), &w.key, Trigger::SessionFinished);
     assert_eq!(events(&w).last().unwrap(), &ev("pr", "ok", "pr_opened"));
     let review = w.state().review.unwrap();
     // the remote has the issue branch at exactly the reviewed tip; main moved nowhere, here or there
@@ -644,11 +646,11 @@ fn a_delegated_pr_pushes_the_issue_branch_and_carries_the_gates_evidence() {
     let rows = autonomous_rows(&w, &d);
     assert!(rows.contains(&("review.pr".into(), "sent".into())));
     assert!(rows.contains(&("review.pr".into(), "ok".into())));
-    let again = integrate_now(&r.rt, &w.root, &w.key, Trigger::FunctionalApproved).unwrap();
+    let again = integrate_now(&r.rt, &w.at(), &w.key, Trigger::FunctionalApproved).unwrap();
     assert_eq!(again.code, "pr_blocked");
     assert!(again.detail.contains("already open"), "{}", again.detail);
     // the panel reads the pull request back, read-only
-    let ps = crate::codev_pr::state(&w.db, &w.root, &w.key, &r.rt.gh).unwrap();
+    let ps = crate::codev_pr::state(&w.db, &w.at(), &w.key, &r.rt.gh).unwrap();
     assert_eq!(ps.live.unwrap().state, "OPEN");
 }
 
@@ -666,7 +668,7 @@ fn gh_signed_out_stops_it_before_anything_is_pushed() {
     ])));
     let r = rig(&w, None);
     std::fs::write(r.gh_dir.path().join("signed-out"), "").unwrap();
-    let s = integrate_now(&r.rt, &w.root, &w.key, Trigger::ReviewDone).unwrap();
+    let s = integrate_now(&r.rt, &w.at(), &w.key, Trigger::ReviewDone).unwrap();
     assert_eq!(s.code, "gh_signed_out");
     assert!(s.detail.contains("gh auth login"), "{}", s.detail);
     assert_eq!(remote_ref(&remote, &w.branch), "", "nothing was pushed");
@@ -699,7 +701,7 @@ fn a_remote_branch_it_did_not_create_is_never_pushed() {
         say("done"),
     ])));
     let r = rig(&w, None);
-    let s = integrate_now(&r.rt, &w.root, &w.key, Trigger::ReviewDone).unwrap();
+    let s = integrate_now(&r.rt, &w.at(), &w.key, Trigger::ReviewDone).unwrap();
     assert_eq!(s.code, "pr_blocked");
     assert!(s.detail.contains("did not create it"), "{}", s.detail);
     assert_eq!(remote_ref(&remote, &w.branch), theirs);
@@ -715,7 +717,7 @@ fn a_human_opens_the_pull_request_with_the_approved_text_only() {
         say("done"),
     ])));
     let r = rig(&w, None);
-    let ps = crate::codev_pr::state(&w.db, &w.root, &w.key, &r.rt.gh).unwrap();
+    let ps = crate::codev_pr::state(&w.db, &w.at(), &w.key, &r.rt.gh).unwrap();
     let plan = ps
         .plan
         .clone()
@@ -727,7 +729,7 @@ fn a_human_opens_the_pull_request_with_the_approved_text_only() {
     // another text: refused, nothing pushed
     let e = crate::codev_pr::open_as(
         &w.db,
-        &w.root,
+        &w.at(),
         &w.key,
         "git push --force",
         By::human(Some(1)),
@@ -736,7 +738,7 @@ fn a_human_opens_the_pull_request_with_the_approved_text_only() {
     .unwrap_err();
     assert!(e.contains("changed since the approval"), "{e}");
     assert_eq!(remote_ref(&remote, &w.branch), "");
-    let o = crate::codev_pr::open_as(&w.db, &w.root, &w.key, &plan, By::human(Some(1)), &r.rt.gh)
+    let o = crate::codev_pr::open_as(&w.db, &w.at(), &w.key, &plan, By::human(Some(1)), &r.rt.gh)
         .unwrap();
     assert_eq!((o.number, o.created_branch), (42, true));
     let body = std::fs::read_to_string(r.gh_dir.path().join("body")).unwrap();
@@ -765,7 +767,7 @@ fn a_functional_approval_before_any_review_stops_at_the_gate() {
     let before = head(&w);
     let s = integrate_now(
         &rig(&w, None).rt,
-        &w.root,
+        &w.at(),
         &w.key,
         Trigger::FunctionalApproved,
     )
@@ -782,4 +784,97 @@ fn a_functional_approval_before_any_review_stops_at_the_gate() {
     // a stop changes nothing and does not count for the rate
     let st = ProjectStore::open(&w.db).unwrap();
     assert_eq!(st.autonomy_actions_since(&w.root, 0).unwrap(), 0);
+}
+
+/* ───── H2: an issue of a project inside the workspace ───── */
+
+#[test]
+fn a_delegation_on_a_projects_issue_acts_on_that_issue_only() {
+    let w = World::in_project();
+    let top = Place::workspace(&w.p().display().to_string());
+    w.approve();
+    let d = delegate(&w, &["review", "integrate"]);
+    let r = rig(
+        &w,
+        Some(vec![verdict_call("v1", all_met_in_project()), say("ok")]),
+    );
+    // the workspace's issue of the same key has no delegation
+    assert!(review_now(&r.rt, &top, &w.key, Trigger::SessionFinished).is_none());
+    assert!(integrate_now(&r.rt, &top, &w.key, Trigger::FunctionalApproved).is_none());
+    assert!(overview(&w.db, &top, Some(&w.key))
+        .unwrap()
+        .delegations
+        .is_empty());
+    review_now(&r.rt, &w.at(), &w.key, Trigger::SessionFinished).unwrap();
+    assert_eq!(
+        events(&w).last().unwrap(),
+        &ev("integrate", "ok", "integrated")
+    );
+    assert_eq!(head(&w), w.state().review.unwrap().candidate);
+    assert!(autonomous_rows(&w, &d).contains(&("review.integrate".into(), "ok".into())));
+    // the interface is told which project the issue is of, in the workspace it has open
+    let told = r.told.lock().unwrap();
+    assert!(told
+        .iter()
+        .all(|v| v["root"] == json!(top.root) && v["project"] == json!("apps/web")));
+    // nothing of it in the workspace's own Project
+    let st = ProjectStore::open(&w.db).unwrap();
+    assert!(st.autonomy_events(&top.board, None, 10).unwrap().is_empty());
+    assert!(st.audit(&top.board, None).unwrap().is_empty());
+}
+
+#[test]
+fn the_workspaces_team_also_decides_for_a_projects_issue() {
+    let team = |dir: &Path, role: &str| {
+        std::fs::create_dir_all(dir.join(".dxtutor")).unwrap();
+        std::fs::write(
+            dir.join(".dxtutor/team.json"),
+            format!(r#"{{"people": [{{"name": "Ana", "email": "ana@example.com", "roles": ["{role}"]}}]}}"#),
+        )
+        .unwrap();
+    };
+    let w = World::in_project();
+    let (top, web) = (w.p().to_path_buf(), w.p().join("apps/web"));
+    let may = || may_delegate(&w.at(), "issue", "Rita", "Ana", "ana@example.com");
+    team(&web, "tech_lead");
+    assert!(may().is_ok());
+    // the project's file never loosens the workspace's
+    team(&top, "developer");
+    assert!(may().is_err());
+    team(&top, "tech_lead");
+    assert!(may().is_ok());
+    team(&web, "developer");
+    assert!(may().is_err());
+    // the assignee always may
+    assert!(may_delegate(&w.at(), "issue", "Ana", "Ana", "ana@example.com").is_ok());
+    // asked again before each use: the workspace takes the role away after the grant
+    team(&web, "tech_lead");
+    let d = delegate(&w, &["review"]);
+    team(&top, "developer");
+    let r = rig(&w, None);
+    let s = review_now(&r.rt, &w.at(), &w.key, Trigger::SessionFinished).unwrap();
+    assert_eq!(
+        (s.code.as_str(), s.delegation),
+        ("grantor_role", Some(d.id))
+    );
+}
+
+#[test]
+fn a_projects_pull_request_is_recorded_in_its_project() {
+    let w = World::in_project();
+    let remote = with_remote(&w);
+    w.approve();
+    delegate(&w, &["review", "pr"]);
+    let r = rig(
+        &w,
+        Some(vec![verdict_call("v1", all_met_in_project()), say("ok")]),
+    );
+    review_now(&r.rt, &w.at(), &w.key, Trigger::SessionFinished);
+    assert_eq!(events(&w).last().unwrap(), &ev("pr", "ok", "pr_opened"));
+    let review = w.state().review.unwrap();
+    assert_eq!(remote_ref(&remote, &w.branch), review.tips.head);
+    let st = ProjectStore::open(&w.db).unwrap();
+    let top = w.p().display().to_string();
+    assert_eq!(st.pr_latest(&w.root, &w.key).unwrap().unwrap().number, 42);
+    assert!(st.pr_latest(&top, &w.key).unwrap().is_none());
 }

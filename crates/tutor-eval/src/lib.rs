@@ -22,10 +22,11 @@ pub mod attach;
 pub mod codemap;
 pub mod complexity;
 pub mod container;
-pub mod course_cache;
+mod course_build;
 pub mod dap;
 pub mod dapc;
 pub mod deps;
+pub mod engine_proxy;
 pub mod entrypoint;
 pub mod gh;
 pub mod git;
@@ -36,7 +37,6 @@ pub mod hood;
 pub mod iac;
 pub mod iacfind;
 pub mod js_runner;
-pub mod kindbox;
 pub mod lang;
 pub mod langcontrib;
 pub mod langreg;
@@ -44,14 +44,17 @@ pub mod lsp;
 pub mod lspconf;
 pub mod lspinstall;
 pub mod measured;
+mod odoo_check;
 pub mod onboard;
 pub mod ops;
 pub mod plugin;
 pub mod review;
 pub mod rr;
 pub mod runner;
+pub mod runplan;
 pub mod rust_tracer;
 pub mod search;
+pub mod seed;
 pub mod testbins;
 pub mod testnav;
 pub mod testrun;
@@ -66,7 +69,7 @@ pub use container::{
     parse_engine, project_test_command, run_file_command, run_in_container, run_python_in_sandbox,
     run_rust_snippet_in_container, run_rust_snippet_in_container_deps, sandbox_engine,
     session_down, session_exec, session_name, session_running, session_shell_command, session_up,
-    set_engine, ContainerSpec, SandboxEngine,
+    session_up_with_ports, set_engine, ContainerLimits, ContainerSpec, SandboxEngine,
 };
 pub use go_runner::{run_go_program, run_go_program_with_deps};
 pub use lang::{

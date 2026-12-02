@@ -17,8 +17,15 @@ Every unit opens with a **concepts** reading text, then alternates:
 | Intermediate | arrays & tuples, objects & interfaces, unions & narrowing, classes, generics, maps & sets, errors, utility types, promises & async/await, databases (6 units) |
 | Advanced | advanced generics, type-level programming, iterators & generators, functional programming, the event loop, async control, async iterators & events, data structures & algorithms (6 units) |
 
-Grading needs **Node.js 22.18 or newer**, which runs TypeScript by stripping its types. No
-`tsc` is required. dxtutor also finds a Node installed with nvm, Volta or fnm.
+## Grading
+
+Since 2.0.0 the course is graded in its own container (`.devcontainer/`), not on your machine: you
+need Podman, Docker or delonix, and nothing else. The image has Node.js 22. **Prepare course** in
+the app builds it once (the only step that uses the network); every grading then runs offline, as
+a normal user, with the course read-only. Every image is pinned by digest.
+
+The app picks the first runtime it finds (Podman, Docker, delonix); set
+`DXTUTOR_COURSE_RUNTIME` to choose another.
 
 ## Hidden tests
 

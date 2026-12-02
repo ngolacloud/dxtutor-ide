@@ -6,7 +6,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 
 ## Índice
 
-- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 5 acções
+- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 8 acções
 - [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 6 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 9 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
@@ -18,8 +18,11 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Platform — a minha fila, revisão de PR de infra e incidentes](#platform-a-minha-fila-revisao-de-pr-de-infra-e-incidentes) — 3 acções
 - [Vault — segredos, sessão e credenciais dinâmicas](#vault-segredos-sessao-e-credenciais-dinamicas) — 3 acções
 - [Deploy guiado — staging e produção](#deploy-guiado-staging-e-producao) — 3 acções
-- [Learning Track](#learning-track) — 7 acções
+- [Learning Track](#learning-track) — 9 acções
 - [Novo projecto: um projecto completo a partir dos templates do Delonix](#novo-projecto-um-projecto-completo-a-partir-dos-templates-do-delonix) — 1 acção
+- [RUN: correr o projecto como ele diz que corre](#run-correr-o-projecto-como-ele-diz-que-corre) — 5 acções
+- [A barra de título: minimizar, maximizar, fechar, arrastar e redimensionar](#a-barra-de-titulo-minimizar-maximizar-fechar-arrastar-e-redimensionar) — 2 acções
+- [Personalizar o layout: o que a moldura mostra e onde fica cada parte](#personalizar-o-layout-o-que-a-moldura-mostra-e-onde-fica-cada-parte) — 3 acções
 
 ---
 
@@ -27,7 +30,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 
 Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o ficheiro, escreve só as linhas que mudam, no sítio delas (as antigas riscadas, as novas a aparecer), e no fim aceitas ou rejeitas cada bloco com as diferenças à vista. Nada fica no ficheiro sem o teu «Aceitar».
 
-<sub>Código: `ui-app/src/features/codev/application/codev-sessions.ts`, `ui-app/src/features/codev/ui/session-view.ts`, `ui-app/src/features/codev/ui/codevs-view.ts`, `ui-app/src/features/codev/domain/scope-overlap.ts`, `ui-app/src/features/codev/domain/agent-map.ts`, `ui-app/src/features/codev/application/agent-map.ts`, `ui-app/src/features/codev/ui/agent-map-view.ts`, `ui-app/src/features/codev/application/hunk-review.ts`, `ui-app/src/features/codev/application/local-proposals.ts`, `ui-app/src/features/codev/domain/proposal.ts`, `crates/tutor-agent/src/hunks.rs`, `ui-app/src/features/codev/domain/backlog.ts`, `ui-app/src/features/codev/ui/backlog-view.ts`, `src-tauri/src/backlog.rs`, `crates/tutor-board/src/project/backlog.rs` · revisto em 2026-11-26</sub>
+<sub>Código: `ui-app/src/features/codev/application/codev-sessions.ts`, `ui-app/src/features/codev/ui/session-view.ts`, `ui-app/src/features/codev/ui/codevs-view.ts`, `ui-app/src/features/codev/domain/scope-overlap.ts`, `ui-app/src/features/codev/domain/agent-map.ts`, `ui-app/src/features/codev/application/agent-map.ts`, `ui-app/src/features/codev/ui/agent-map-view.ts`, `ui-app/src/features/codev/application/hunk-review.ts`, `ui-app/src/features/codev/application/local-proposals.ts`, `ui-app/src/features/codev/domain/proposal.ts`, `crates/tutor-agent/src/hunks.rs`, `ui-app/src/features/codev/domain/backlog.ts`, `ui-app/src/features/codev/ui/backlog-view.ts`, `src-tauri/src/backlog.rs`, `crates/tutor-board/src/project/backlog.rs`, `ui-app/src/platform/desktop/gateway.ts`, `crates/tutor-llm/src/gateway.rs` · revisto em 2026-11-28</sub>
 
 | Acção | Onde |
 |---|---|
@@ -36,6 +39,9 @@ Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o fich
 | [Mapa de agentes](#mapa-de-agentes) | chat do Co-Dev › barra do compositor › chip «● N agentes» |
 | [Vários Co-Devs ao mesmo tempo (a faixa «Co-Devs»)](#varios-co-devs-ao-mesmo-tempo-a-faixa-co-devs) | Project › painel da issue › «Work on it with Co-Dev» · chat do Co-Dev › faixa «Co-Devs» por cima da conversa · mapa de agentes › detalhe de uma sessão › «Ver no chat» |
 | [Uma worktree por Co-Dev e os ficheiros reservados](#uma-worktree-por-co-dev-e-os-ficheiros-reservados) | Project › painel da issue › «Work on it with Co-Dev» (com outro Co-Dev aberto) · chat do Co-Dev › faixa «Co-Devs» › ☰ «Ficheiros», ✓ «Commit», ⌫ «Limpar» · chat do Co-Dev › barra da revisão de hunks (o ramo, «Ver no editor») |
+| [Usar o gateway de IA da organização](#usar-o-gateway-de-ia-da-organizacao) | Definições › «Gateway de IA da organização» e o cartão «Gateway» dos modelos e provedores · chat do Co-Dev › lista de modelos (com o Gateway activo, as rotas) |
+| [Servidores MCP remotos: entrar com OAuth e rever ferramentas que mudaram](#servidores-mcp-remotos-entrar-com-oauth-e-rever-ferramentas-que-mudaram) | separador «Co-Dev run» › «MCP and hooks» (as linhas de cada servidor remoto ou com ferramentas à espera) · chat do Co-Dev › «/comandos» (diz quais precisam de atenção) |
+| [Perguntar ao Co-Dev a partir do painel Infra](#perguntar-ao-co-dev-a-partir-do-painel-infra) | pane Infra › Local › Run › «✦ Perguntar ao Co-Dev» (quando o RUN correu mal) · pane Infra › Ambientes › o ✦ de um ambiente e o de um workload que caiu · pane Infra › «✦ Propor …» por baixo do que falta (dev container, Compose, manifestos, .dxtutor/deploy.json, runbooks, SLO) · pane Infra › Co-Dev › «✦ Rever a infraestrutura» |
 
 ### Gerar o backlog e criar o Project (/backlog e /project)
 
@@ -178,7 +184,7 @@ Quando já há um Co-Dev aberto, a issue seguinte trabalha numa worktree git pr�
 **Fluxo (por dentro)**
 
 1. `codev_worktree_plan` (só leitura) diz o que vai correr: nada (a worktree existe, ou a pasta não tem git — então vale a regra da fase 2) ou os comandos exactos; o ramo é o registado na issue ou o nome do Project para ela, que fica registado.
-2. `codev_worktree_create` só corre o comando aprovado e regista-o no registo de auditoria antes e com o resultado (sem auditoria, não corre). A pasta é `<dados da app>/worktrees/<repositório>/<issue>`: fora do projecto, nunca no `git status` nem nas ferramentas dele.
+2. `codev_worktree_create` só corre o comando aprovado e regista-o no registo de auditoria antes e com o resultado (sem auditoria, não corre). A pasta é `<dados da app>/worktrees/<repositório>/<issue>` (com um sufixo do projecto quando a issue é de um projecto dentro do workspace: a mesma chave em dois projectos são duas worktrees): fora do projecto, nunca no `git status` nem nas ferramentas dele.
 3. A sessão abre com a worktree (`codev_agent_start` com `worktree`, que o backend encontra — nunca um caminho vindo da interface): ler, escrever, editar, procurar, `bash` e `run_tests` ficam lá dentro; o Project, a auditoria, os papéis e as permissões continuam os da pasta.
 4. Antes de cada escrita, o backend reserva o ficheiro para a sessão (tabela `file_claims`, migração 18); se outra sessão aberta o reservou, a escrita é recusada com a issue e a sessão dona. O que um `bash` mudou também é reservado (e um ficheiro de outro vai para a conversa e para o registo). As reservas voltam quando a sessão fecha; as de uma sessão que já não existe são retomadas.
 5. Fechar uma sessão remove a worktree com `git worktree remove` (nunca forçado) e regista-o; `codev_worktree_remove` faz o mesmo a uma que ficou, com aprovação. `codev_worktree_commit` commita na worktree depois do secret scan.
@@ -195,6 +201,95 @@ Quando já há um Co-Dev aberto, a issue seguinte trabalha numa worktree git pr�
 - Integrar o ramo no principal é a fase 4 (o revisor e a porta de integração).
 
 <sub>Cobre: `codev:codevs-files`, `codev:codevs-commit`, `codev:codevs-cleanup`</sub>
+
+### Usar o gateway de IA da organização
+
+**Onde:** Definições › «Gateway de IA da organização» e o cartão «Gateway» dos modelos e provedores · chat do Co-Dev › lista de modelos (com o Gateway activo, as rotas)
+
+As chamadas aos modelos podem passar pelo gateway da organização, que trata da identidade, do orçamento, da máscara de dados, dos guardrails e da auditoria. O Co-Dev fala com ele como com um fornecedor: um URL, uma chave do gateway e uma rota no lugar do modelo. Quando a organização ou o projecto exige o gateway, os outros fornecedores ficam bloqueados (o Ollama desta máquina continua, salvo se a política o proibir) e as Definições dizem quem o exige.
+
+**Como usar**
+
+1. Se a organização já definiu o gateway (/etc/dxtutor/llm.json), o URL aparece fechado; senão escreve o URL e a API (Anthropic ou OpenAI) e carrega em «Guardar».
+2. No cartão «Gateway» cola a chave do gateway (fica no keychain).
+3. Carrega em «Carregar rotas» e escolhe a rota; no chat do Co-Dev, com o Gateway activo, a lista de modelos mostra as mesmas rotas.
+4. Um .dxtutor/llm.json do projecto que traz outro gateway só conta depois de confiares nele em «/comandos».
+
+**Fluxo (por dentro)**
+
+1. A política é do Rust (`tutor_llm::gateway`): o ficheiro da organização manda, o do projecto só aperta, e cada chamada a um modelo é verificada no backend (Co-Dev, revisor, chat, assistente e estudo); uma chamada recusada nunca sai da máquina.
+2. As Definições lêem-na com `llm_policy_status` e as rotas com `llm_gateway_routes` (o `GET /v1/models` do gateway, feito no backend: a chave nunca chega à página).
+
+**Dicas**
+
+- Um gateway que não responde ou uma chave recusada aparecem por baixo de «Carregar rotas», com a mensagem do gateway.
+
+**Limites**
+
+- Só na app desktop.
+- O URL tem de ser https (http só para um gateway nesta máquina).
+
+<sub>Cobre: `desktop:gateway-settings`, `desktop:gateway-routes`, `codev:gateway-route`</sub>
+
+### Servidores MCP remotos: entrar com OAuth e rever ferramentas que mudaram
+
+**Onde:** separador «Co-Dev run» › «MCP and hooks» (as linhas de cada servidor remoto ou com ferramentas à espera) · chat do Co-Dev › «/comandos» (diz quais precisam de atenção)
+
+Um servidor MCP pode estar noutra máquina («url» no mcp.json, transporte Streamable HTTP). Se pede uma conta, «Entrar» abre o browser na página dele e os tokens ficam no keychain do sistema. E o Co-Dev só usa as ferramentas de um servidor tal como as viu da primeira vez: se uma descrição ou um esquema mudar (ou aparecer uma ferramenta nova), essa ferramenta fica de fora até a reveres e aprovares.
+
+**Como usar**
+
+1. Acrescenta o servidor ao ~/.config/dxtutor/mcp.json (ou ao .dxtutor/mcp.json do projecto, que tens de confiar em «/comandos»): {"mcpServers": {"docs": {"url": "https://mcp.example.com/mcp"}}}.
+2. Abre uma conversa: se o servidor responder que precisa de entrar, o separador «Co-Dev run» mostra «precisa de entrar» e o botão «Entrar». Carrega, confirma no browser e volta: a próxima conversa já tem as ferramentas dele.
+3. Quando uma ferramenta muda, a linha do servidor mostra-a com «Rever alterações»: o diálogo mostra a descrição antiga e a nova, se o esquema mudou e a definição completa. Aprovar fixa essa definição; a ferramenta volta na próxima conversa.
+4. «Sair» apaga os tokens do keychain.
+
+**Fluxo (por dentro)**
+
+1. O cliente é do Rust (`tutor_agent::mcp`): cada mensagem é um POST ao url (JSON ou SSE), com o `Mcp-Session-Id` e o `MCP-Protocol-Version`; um DELETE fecha a sessão. Só https, ou http para esta máquina; nunca credenciais no URL.
+2. Entrar (`codev_mcp_sign_in`, `tutor_agent::mcp::oauth`): o 401 do servidor → os metadados do recurso (RFC 9728) → os do servidor de autorização (RFC 8414, ou a descoberta OIDC) → o registo dinâmico do cliente (RFC 7591) quando não há `oauth.clientId` → o código de autorização com PKCE S256, o `state` verificado, o `resource` (RFC 8707) e o regresso a http://127.0.0.1:<porta>/callback. Fica no registo de auditoria antes e com o resultado.
+3. Os tokens ficam no keychain (conta `mcp:<url>`) e nenhum comando os devolve à interface; renovam-se antes de expirar e num 401. Se a renovação falhar, o servidor passa a «precisa de entrar» — o browser nunca abre sozinho a meio de um turno.
+4. As definições fixam-se por SHA-256 do nome, da descrição e do esquema (`tutor_agent::mcp::pins`), em ~/.config/dxtutor/mcp-pins.json — nunca no projecto. Aprovar (`codev_mcp_approve_tool`) só aceita a definição que viste (o hash) e fica no registo de auditoria.
+
+**Dicas**
+
+- Uma descrição de ferramenta é uma instrução para o modelo: lê-a antes de aprovar. Uma que manda ler ficheiros ou enviar dados para fora não é para aprovar.
+- Um servidor com o seu próprio cabeçalho Authorization (com ${env:NOME}) não usa OAuth.
+
+**Limites**
+
+- Só na app desktop.
+- Uma ferramenta que desaparece do servidor simplesmente sai; a aprovação vale para as conversas novas (uma conversa retomada continua sem a ferramenta retida).
+
+<sub>Cobre: `codev:hx-mcp-signin`, `codev:hx-mcp-signout`, `codev:hx-mcp-review`</sub>
+
+### Perguntar ao Co-Dev a partir do painel Infra
+
+**Onde:** pane Infra › Local › Run › «✦ Perguntar ao Co-Dev» (quando o RUN correu mal) · pane Infra › Ambientes › o ✦ de um ambiente e o de um workload que caiu · pane Infra › «✦ Propor …» por baixo do que falta (dev container, Compose, manifestos, .dxtutor/deploy.json, runbooks, SLO) · pane Infra › Co-Dev › «✦ Rever a infraestrutura»
+
+Cada ✦ leva ao Co-Dev o que o painel já sabe: o que o projecto declara, para onde aponta cada ambiente e o que o cluster disse de cada workload, ou o comando, o código de saída e os erros do Run log. As perguntas seguem logo e não mudam nada; o Co-Dev lê o cluster pela ferramenta `ide` (só leitura, com o teu kubeconfig). O que falta ao projecto ele propõe em ficheiros que revês no editor antes de entrarem.
+
+**Como usar**
+
+1. Abre uma pasta na app desktop e o pane Infra.
+2. Num ambiente com um workload que caiu (ou que não respondeu) o ✦ fica aceso: carrega e o Co-Dev explica a causa e a correcção nos ficheiros do projecto.
+3. Por baixo de um grupo vazio, «✦ Propor …» deixa o pedido no compositor do Co-Dev: completa-o se quiseres e envia; o que ele escrever chega como blocos para aceitar ou rejeitar no editor.
+
+**Fluxo (por dentro)**
+
+1. O painel monta o contexto no domínio da feature Infra (`infra/domain/codev.ts`: o resumo do `infra_overview`, o ambiente, o workload, o RUN com o excerto do Run log) e o caso de uso (`infra/application/codev-assist.ts`) pede pelo `codev.ask` partilhado: perguntar é `explain` e segue logo; propor é `change` e fica no compositor.
+2. Os pedidos dizem sempre para nunca mudar o cluster; o que muda é um ficheiro do projecto, revisto como qualquer escrita do Co-Dev.
+
+**Dicas**
+
+- O ✦ de um workload não abre os logs (a linha abre-os); os dois juntos dão a pergunta e a evidência lado a lado.
+
+**Limites**
+
+- Só na app desktop.
+- A fonte de métricas não se propõe: precisa do URL do teu Prometheus, que só tu sabes.
+
+<sub>Cobre: `infra:ask-run`, `infra:ask-env`, `infra:ask-workload`, `infra:propose`, `infra:ask-project`</sub>
 
 ---
 
@@ -233,6 +328,7 @@ Mostra a porta de integração da issue: o ramo e quantos commits tem que o ramo
 **Dicas**
 
 - Alterações por commitar na worktree do Co-Dev não entram em nenhuma revisão: o painel avisa. Faz «Commit» na faixa antes de pedir a revisão.
+- Num workspace com vários projectos, o título diz o projecto da issue («DX-2 (apps/web)»): a mesma chave noutro projecto é outra issue. As verificações obrigatórias são as do projecto e correm na pasta dele; o merge é no repositório do workspace.
 
 <sub>Cobre: `codev:codevs-integrate`, `pj-integration`, `integration:close`, `integration:refresh`</sub>
 
@@ -1505,8 +1601,8 @@ O separador Ops lê as ferramentas reais do projecto: o pipeline de infraestrutu
 
 | Acção | Onde |
 |---|---|
-| [Abrir o Ops](#abrir-o-ops) | paleta: «Ops: IaC Plan, Kubernetes and Cloud» · pane Infra › «Ops — IaC · Kubernetes · Cloud» |
-| [Pipeline de IaC](#pipeline-de-iac) | Ops › Infraestrutura como código › Pipeline |
+| [Abrir o Ops](#abrir-o-ops) | paleta: «Ops: IaC Plan, Kubernetes and Cloud» · pane Infra › «Ops — IaC · Kubernetes · Cloud» · pane Infra › Ambientes › «Ops ›» · pane Infra › Entrega e operação › «Ops ›» |
+| [Pipeline de IaC](#pipeline-de-iac) | Ops › Infraestrutura como código › Pipeline · pane Infra › Entrega e operação › uma pasta de IaC (abre o Ops com ela escolhida) |
 | [Aplicar o plano revisto](#aplicar-o-plano-revisto) | Ops › Pipeline › «Apply in a terminal…» |
 | [Plano: o que muda, o raio de impacto e o custo](#plano-o-que-muda-o-raio-de-impacto-e-o-custo) | Ops › Infraestrutura como código › Plano |
 | [Segurança e política: achados e riscos aceites](#seguranca-e-politica-achados-e-riscos-aceites) | Ops › Infraestrutura como código › Segurança e política |
@@ -1514,13 +1610,13 @@ O separador Ops lê as ferramentas reais do projecto: o pipeline de infraestrutu
 | [Estado](#estado) | Ops › Infraestrutura como código › Estado |
 | [Kubernetes](#kubernetes) | Ops › Kubernetes |
 | [Cloud](#cloud) | Ops › Cloud |
-| [Runbooks como código](#runbooks-como-codigo) | Ops › Runbooks |
+| [Runbooks como código](#runbooks-como-codigo) | Ops › Runbooks · pane Infra › Entrega e operação › um runbook (abre o Ops com ele escolhido) |
 | [Fontes de dados](#fontes-de-dados) | Ops › Fontes de dados |
 | [Exportar evidências (ISO 27001)](#exportar-evidencias-iso-27001) | Ops › «Export evidence (ISO 27001)» |
 
 ### Abrir o Ops
 
-**Onde:** paleta: «Ops: IaC Plan, Kubernetes and Cloud» · pane Infra › «Ops — IaC · Kubernetes · Cloud»
+**Onde:** paleta: «Ops: IaC Plan, Kubernetes and Cloud» · pane Infra › «Ops — IaC · Kubernetes · Cloud» · pane Infra › Ambientes › «Ops ›» · pane Infra › Entrega e operação › «Ops ›»
 
 Abre o separador Ops com as secções Infraestrutura como código, Kubernetes, Cloud, Runbooks e Fontes de dados.
 
@@ -1541,7 +1637,7 @@ Abre o separador Ops com as secções Infraestrutura como código, Kubernetes, C
 
 ### Pipeline de IaC
 
-**Onde:** Ops › Infraestrutura como código › Pipeline
+**Onde:** Ops › Infraestrutura como código › Pipeline · pane Infra › Entrega e operação › uma pasta de IaC (abre o Ops com ela escolhida)
 
 Corre init, fmt, validate, as regras internas, tflint, checkov, trivy, os segredos guardados no estado, o plano, o drift, conftest e infracost sobre a pasta escolhida. Cada etapa diz ok, falhou, não instalado (com como instalar), não ligado ou saltado — uma ferramenta em falta nunca aparece a verde.
 
@@ -1681,7 +1777,7 @@ O namespace para onde o pane Infra aponta: pods (com o problema de cada um), dep
 
 **Como usar**
 
-1. Liga o cluster no pane Infra (kubeconfig, contexto, namespace).
+1. No pane Infra, escolhe o contexto e o namespace de um ambiente e carrega em «Ops ›» desse ambiente.
 2. «Logs» abre logo num terminal; «Shell», «Restart», «Scale…», «Port-forward…», «Roll back to this…» e «Delete» pedem aprovação com o comando exacto.
 3. «✦ Why?» num pod com problemas pede ao Co-Dev a causa provável.
 
@@ -1710,7 +1806,7 @@ O estado das CLIs aws, gcloud e az (instalada, versão, conta) e um inventário 
 
 ### Runbooks como código
 
-**Onde:** Ops › Runbooks
+**Onde:** Ops › Runbooks · pane Infra › Entrega e operação › um runbook (abre o Ops com ele escolhido)
 
 Corre os runbooks do repositório (`runbooks/*.md`) passo a passo. As verificações correm sem perguntar mas só se forem só de leitura; as acções pedem aprovação e recebem as credenciais do Vault só para esse passo; as decisões registam as tuas palavras. Cada passo fica guardado como evidência.
 
@@ -1793,13 +1889,13 @@ A actividade Platform mostra só o que é teu, com a acção e a prova de que fu
 
 | Acção | Onde |
 |---|---|
-| [A minha fila](#a-minha-fila) | paleta: «Platform: My Queue» |
+| [A minha fila](#a-minha-fila) | paleta: «Platform: My Queue» · pane Infra › Entrega e operação › «A minha fila ›» |
 | [Revisão de PR de infra](#revisao-de-pr-de-infra) | paleta: «Platform: Review an Infrastructure PR…» · a fila › «Review the PR» |
-| [Incidentes](#incidentes) | paleta: «Platform: Incidents» |
+| [Incidentes](#incidentes) | paleta: «Platform: Incidents» · pane Infra › Entrega e operação › um incidente aberto, ou «Incidentes ›» |
 
 ### A minha fila
 
-**Onde:** paleta: «Platform: My Queue»
+**Onde:** paleta: «Platform: My Queue» · pane Infra › Entrega e operação › «A minha fila ›»
 
 Lista o que está à tua espera, calculado do estado real: PRs que pedem a tua revisão (com a regra do CODEOWNERS), achados de IaC bloqueantes em `.tf` que mudaste, runbooks recorrentes em atraso, incidentes que comandas e o teu último deploy falhado. Cada item diz porque é teu e tem uma acção.
 
@@ -1847,7 +1943,7 @@ Mostra o diff de um PR e «Antes do merge»: o CI, o plano, a política e o cust
 
 ### Incidentes
 
-**Onde:** paleta: «Platform: Incidents»
+**Onde:** paleta: «Platform: Incidents» · pane Infra › Entrega e operação › um incidente aberto, ou «Incidentes ›»
 
 Incidentes locais, abertos por uma pessoa: a cronologia (evidência, verificações feitas e não feitas, notas), o estado, a confiança e a pergunta «a causa principal estava certa?».
 
@@ -1958,13 +2054,13 @@ Staging e produção mudam-se só pelo deploy guiado: oito passos (destino, iden
 
 | Acção | Onde |
 |---|---|
-| [Planear um deploy](#planear-um-deploy) | paleta: «Deploy: Guided Deploy to Staging or Production» · pane Infra / Environments › «Promote…» e «Redeploy» |
+| [Planear um deploy](#planear-um-deploy) | paleta: «Deploy: Guided Deploy to Staging or Production» · pane Infra › Ambientes › «Deploy…» · pane Infra › Entrega e operação › o último deploy de um ambiente · Environments › «Promote…» e «Redeploy» |
 | [Excepções com motivo](#excepcoes-com-motivo) | Deploy › Verificações › «Waive…» |
 | [Fazer o deploy](#fazer-o-deploy) | Deploy › Aprovar › «Deploy…» |
 
 ### Planear um deploy
 
-**Onde:** paleta: «Deploy: Guided Deploy to Staging or Production» · pane Infra / Environments › «Promote…» e «Redeploy»
+**Onde:** paleta: «Deploy: Guided Deploy to Staging or Production» · pane Infra › Ambientes › «Deploy…» · pane Infra › Entrega e operação › o último deploy de um ambiente · Environments › «Promote…» e «Redeploy»
 
 Verifica tudo antes de mudar o que quer que seja: a versão (o commit em HEAD, sem alterações por commitar), SBOM, assinatura, vulnerabilidades, segredos, drift do IaC, a política de admissão do cluster, SLO, janela de mudança, migrações e, em produção, a saúde de staging e um segundo aprovador.
 
@@ -2029,7 +2125,7 @@ Aplica os manifestos (sem os `Secret`), anota a versão nos Deployments desses m
 
 Percursos guiados para aprender uma linguagem, um framework ou uma ferramenta: ler o conceito, escrever o programa linha a linha e aplicar num desafio que os testes ocultos avaliam. Os cursos chegam como plugins (`ngolacloud/dxtutor-course-<id>`).
 
-<sub>Código: `ui-app/src/features/learn/domain/catalog.ts`, `ui-app/src/features/learn/domain/project.ts`, `ui-app/src/features/learn/application/catalog-service.ts`, `ui-app/src/features/learn.ts`, `crates/tutor-core/src/project.rs`, `crates/tutor-core/src/support.rs`, `crates/tutor-core/src/build.rs`, `crates/tutor-eval/src/course_cache.rs`, `ui-app/src/features/learn/application/prepare-service.ts`, `src-tauri/src/study.rs` · revisto em 2026-11-26</sub>
+<sub>Código: `ui-app/src/features/learn/domain/catalog.ts`, `ui-app/src/features/learn/domain/project.ts`, `ui-app/src/features/learn/application/catalog-service.ts`, `ui-app/src/features/learn.ts`, `crates/tutor-core/src/project.rs`, `crates/tutor-core/src/support.rs`, `crates/tutor-core/src/build.rs`, `crates/tutor-course-env/src/lib.rs`, `ui-app/src/features/learn/application/prepare-service.ts`, `src-tauri/src/study.rs`, `crates/tutor-core/src/lesson.rs`, `ui-app/src/features/learn/domain/lesson.ts`, `ui-app/src/features/learn/application/lesson-session.ts`, `ui-app/src/features/learn/ui/lesson-view.ts` · revisto em 2026-12-01</sub>
 
 | Acção | Onde |
 |---|---|
@@ -2038,14 +2134,16 @@ Percursos guiados para aprender uma linguagem, um framework ou uma ferramenta: l
 | [O curso Dxjs: da primeira signal a uma pequena app](#o-curso-dxjs-da-primeira-signal-a-uma-pequena-app) | Learning Track › «Choose what to learn» › «Frameworks & tools» › Dxjs |
 | [O curso Django: de uma vista a uma pequena app de leituras](#o-curso-django-de-uma-vista-a-uma-pequena-app-de-leituras) | Learning Track › «Choose what to learn» › «Frameworks & tools» › Django |
 | [Os cursos de Kubernetes e do Delonix: manifestos avaliados sem cluster](#os-cursos-de-kubernetes-e-do-delonix-manifestos-avaliados-sem-cluster) | Learning Track › «Choose what to learn» › «Frameworks & tools» › Kubernetes ou Delonix Engine |
-| [Preparar um curso (Seiva, Django): descarregar as dependências uma vez](#preparar-um-curso-seiva-django-descarregar-as-dependencias-uma-vez) | Learning Track › um passo do curso Seiva ou Django › cartão «Prepare this course» |
+| [Preparar um curso: construir o seu contentor uma vez](#preparar-um-curso-construir-o-seu-contentor-uma-vez) | Learning Track › um passo de um curso instalado › cartão «Prepare this course» |
 | [O cluster de prática do Kubernetes: arrancar, apagar, e avaliar ao vivo](#o-cluster-de-pratica-do-kubernetes-arrancar-apagar-e-avaliar-ao-vivo) | Learning Track › Kubernetes › um passo das unidades 12 a 18 › cartões «Prepare this course» e «Practice cluster» |
+| [Ler uma lição interactiva: correr, ver o erro, seguir a memória](#ler-uma-licao-interactiva-correr-ver-o-erro-seguir-a-memoria) | Learning Track › um curso com lições (o Rust, as primeiras unidades do Go) › o primeiro passo da unidade |
+| [Desafios com pistas e com o que não se pode usar](#desafios-com-pistas-e-com-o-que-nao-se-pode-usar) | Learning Track › um desafio de uma unidade com lição |
 
 ### Escolher o que aprender: linguagens e «Frameworks & tools»
 
 **Onde:** Learning Track › «Choose what to learn» · o selector que abre quando não há percurso
 
-Mostra as 10 linguagens oficiais e, numa secção à parte, os frameworks e as ferramentas oficiais (Dxjs, Seiva, Django, Delonix Engine, Docker, Podman, Kubernetes, Odoo). Um cartão com curso instalado diz «Available» e abre a escolha do nível; sem curso diz «Coming soon» e fica desactivado.
+Mostra as 10 linguagens oficiais e, numa secção à parte, os frameworks e as ferramentas oficiais (Dxjs, Seiva, Django, Delonix Engine, Docker, Podman, Kubernetes, Odoo). Um cartão com curso instalado diz «Available» e abre a escolha do nível; um oficial por instalar diz «Install» e instala o plugin oficial (`ngolacloud/dxtutor-course-<id>`) com um clique.
 
 **Como usar**
 
@@ -2058,7 +2156,8 @@ Mostra as 10 linguagens oficiais e, numa secção à parte, os frameworks e as f
 1. No desktop, o catálogo pergunta ao backend os plugins instalados (`plugin_list`) e os cursos (`list_courses`, com a categoria e o `subject` de cada um).
 2. Um curso de linguagem carrega-se com `get_course(language)`; um de framework/ferramenta com `get_course(language, subject)`, e o percurso fica com a chave do `subject` (por exemplo `django`).
 3. A linguagem do curso (por exemplo `python` num curso de Django) é a que escreve e avalia os exercícios: dá a extensão dos ficheiros, a indentação e o avaliador.
-4. Os cartões oficiais sem curso não têm progresso nem conteúdo de demonstração; os frameworks de plugins da comunidade com curso entram no fim, como «Community».
+4. «Install» chama `plugin_install` com o id do cartão (o backend descarrega o repositório oficial); no fim o catálogo recarrega-se e o cartão passa a «Available».
+5. A IDE não traz nenhum curso: todos são plugins instalados (ADR-0008). Os cartões oficiais sem curso não têm progresso nem conteúdo de demonstração; os frameworks de plugins da comunidade com curso entram no fim, como «Community».
 
 **Dicas**
 
@@ -2067,10 +2166,10 @@ Mostra as 10 linguagens oficiais e, numa secção à parte, os frameworks e as f
 
 **Limites**
 
-- No browser só há os cursos embutidos de Rust e Go: os frameworks ficam todos «Coming soon».
-- Dos frameworks e ferramentas oficiais, o Dxjs, o Seiva, o Kubernetes e o Delonix Engine têm curso (embutidos na app); os outros chegam em fases próximas.
+- No browser não há cursos: os cartões ficam desactivados, «In the desktop app».
+- Instalar precisa de rede (o GitHub); depois, o curso prepara-se uma vez (ver «Preparar um curso»).
 
-<sub>Cobre: `lt-pick`, `lt-onboard`, `lt-install`, `lt-remove`</sub>
+<sub>Cobre: `lt-pick`, `lt-onboard`, `lt-install`, `lt-get`, `lt-remove`</sub>
 
 ### Passo de projecto: vários ficheiros
 
@@ -2108,7 +2207,7 @@ Um desafio pode ser um pequeno projecto: vários ficheiros (um aberto primeiro, 
 
 **Onde:** Learning Track › «Choose what to learn» › «Frameworks & tools» › Dxjs
 
-O curso oficial do dxjs, o motor de interfaces reactivas da NgolaCloud: 12 unidades, das signals, computeds e effects ao `@dxjs/query`, ao `@dxjs/forms`, aos templates `html`, aos componentes e a uma app de tarefas. Os exercícios escrevem-se em TypeScript e correm contra o dxjs 1.2.0 verdadeiro.
+O curso oficial do dxjs, o motor de interfaces reactivas da NgolaCloud: 12 unidades, das signals, computeds e effects ao `@dxjs/query`, ao `@dxjs/forms`, aos templates `html`, aos componentes e a uma app de tarefas. Os exercícios escrevem-se em TypeScript e correm contra o dxjs 1.3.0 verdadeiro.
 
 **Como usar**
 
@@ -2118,19 +2217,19 @@ O curso oficial do dxjs, o motor de interfaces reactivas da NgolaCloud: 12 unida
 
 **Fluxo (por dentro)**
 
-1. O curso vem embutido no backend (`courses/dxjs/`, `include_str!`), na categoria `framework`, avaliado pelo descritor de TypeScript (Node com remoção de tipos).
-2. O dxjs não está no npm: o curso declara ficheiros de apoio (`[support]`), só de leitura — o bundle `cdn/dxjs.js` da versão 1.2.0, um módulo por pacote `@dxjs/*` e um DOM para o Node (happy-dom) — que o avaliador escreve ao lado dos ficheiros de cada passo. A avaliação corre sem rede.
+1. O curso é o plugin oficial `ngolacloud/dxtutor-course-dxjs`, na categoria `framework`, avaliado no seu contentor pelo descritor de TypeScript (Node com remoção de tipos).
+2. O dxjs não está no npm: o curso declara ficheiros de apoio (`[support]`), só de leitura — o bundle `cdn/dxjs.js` da versão 1.3.0, um módulo por pacote `@dxjs/*` e um DOM para o Node (happy-dom) — que o avaliador escreve ao lado dos ficheiros de cada passo. A avaliação corre sem rede.
 3. Um ficheiro de apoio nunca substitui um ficheiro do passo, nem o contrário; os ficheiros de apoio nunca vão para a interface.
 
 **Dicas**
 
-- Precisa do Node.js 22.18 ou mais recente (também o encontrado pelo nvm, Volta ou fnm).
+- O contentor do curso traz o Node.js e o dxjs: na máquina basta um runtime de contentores (Podman, Docker ou Delonix).
 - No primeiro passo, «About» leva à documentação oficial, em ngolacloud.github.io/dxjs.
+- Numa lista com chave (`list`), cada linha é desenhada uma vez por chave e as suas ligações reactivas continuam vivas enquanto a linha existir: a unidade 11 ensina a chavear pelo `id` e a ligar o que muda na linha (corrigido no dxjs 1.3.0; no 1.2.0 essas ligações paravam na primeira mudança da lista).
 
 **Limites**
 
-- Só na app desktop; no browser o cartão fica «Coming soon».
-- No dxjs 1.2.0, uma ligação reactiva dentro de uma linha de `list` deixa de actualizar depois da primeira mudança da lista: o curso ensina a pôr na chave o que muda na linha.
+- Só na app desktop; no browser o cartão fica desactivado.
 
 <sub>Cobre: `lt-pick`, `submit_step`</sub>
 
@@ -2143,23 +2242,23 @@ O curso oficial de Django 5.2 LTS: 9 unidades — vistas e URLs, modelos e migra
 **Como usar**
 
 1. Escolhe o cartão Django na secção «Frameworks & tools» e os níveis que queres.
-2. Na primeira vez, prepara o curso (cartão «Prepare this course»): instala o Django num ambiente Python só deste curso.
+2. Na primeira vez, prepara o curso (cartão «Prepare this course»): constrói o contentor do curso, com o Python e o Django.
 3. Lê os conceitos de cada unidade, escreve os drills linha a linha e resolve os projectos: cada um é um projecto Django com `manage.py`, onde só os ficheiros da tarefa são editáveis.
 
 **Fluxo (por dentro)**
 
-1. O curso vem embutido no backend (`courses/django/`, `include_str!`), na categoria `framework`, avaliado pelo descritor de Python.
-2. As dependências (Django, asgiref e sqlparse) estão fixadas no `[build]` do curso, cada uma com a versão exacta e o hash sha256; a avaliação usa o venv do curso, sem rede e só com SQLite.
+1. O curso é o plugin oficial `ngolacloud/dxtutor-course-django`, na categoria `framework`, avaliado no seu contentor pelo descritor de Python.
+2. O Django e as suas dependências são instalados na imagem do curso, com as versões exactas; a avaliação corre nessa imagem, sem rede e só com SQLite.
 3. Num passo de projecto, o descritor vê o `manage.py` na raiz e corre `manage.py test`: a base de dados de teste é criada em memória, as migrações correm e os testes ocultos decidem; um teste que não corre nunca conta como aprovado.
 
 **Dicas**
 
-- Precisa do Python 3.10 ou mais recente com o módulo `venv` (no Debian/Ubuntu, o pacote `python3-venv`).
+- O teu Python não é usado nem tocado: o contentor do curso traz o seu.
 - No primeiro passo, «About» leva à documentação oficial do Django 5.2, em docs.djangoproject.com/en/5.2.
 
 **Limites**
 
-- Só na app desktop; no browser o cartão fica «Coming soon».
+- Só na app desktop; no browser o cartão fica desactivado.
 - Não se criam ficheiros novos: uma migração a escrever já vem no passo, vazia.
 
 <sub>Cobre: `lt-pick`, `submit_step`</sub>
@@ -2168,7 +2267,7 @@ O curso oficial de Django 5.2 LTS: 9 unidades — vistas e URLs, modelos e migra
 
 **Onde:** Learning Track › «Choose what to learn» › «Frameworks & tools» › Kubernetes ou Delonix Engine
 
-Dois cursos de ferramentas em que se escreve YAML: o de Kubernetes (11 unidades, dos objectos e Pods ao Kustomize) e o do Delonix Engine 0.2.0 (9 unidades, dos manifestos e Pods aos ficheiros compose e a um projecto inteiro num Stack). Cada desafio é avaliado na tua máquina, sem cluster e sem tocar no motor de contentores.
+Dois cursos de ferramentas em que se escreve YAML: o de Kubernetes (11 unidades, dos objectos e Pods ao Kustomize) e o do Delonix Engine 0.2.1 (9 unidades, dos manifestos e Pods aos ficheiros compose e a um projecto inteiro num Stack). Cada desafio é avaliado na tua máquina, sem cluster e sem tocar no motor de contentores.
 
 **Como usar**
 
@@ -2178,55 +2277,55 @@ Dois cursos de ferramentas em que se escreve YAML: o de Kubernetes (11 unidades,
 
 **Fluxo (por dentro)**
 
-1. Os cursos vêm embutidos no backend (`courses/kubernetes/`, `courses/delonix/`), na categoria `tool`, e escrevem-se e avaliam-se em `yaml`.
+1. Os cursos são os plugins oficiais `ngolacloud/dxtutor-course-kubernetes` e `-delonix`, na categoria `tool`; escrevem-se e avaliam-se em `yaml`, no contentor do curso (que traz o kubectl e o delonix).
 2. Cada desafio traz, nos ficheiros ocultos, um `checks.toml`: verificações sobre o YAML (um caminho e uma afirmação — igual, corresponde a, só estas chaves, um selector que escolhe as etiquetas de outro documento, um nome que existe noutro ficheiro) e, às vezes, um comando de uma ferramenta.
 3. Os comandos só podem ser os da lista do backend (`tutor_core::toolcheck`): `kubectl kustomize <pasta>`, `delonix manifest render -f <ficheiro>` e `delonix compose config -f <ficheiro> -p <projecto>`. Nenhum vai à rede, a um cluster ou ao motor de contentores.
 4. Correm sem shell, com o ambiente limpo, um `HOME` e um `KUBECONFIG` vazios numa pasta temporária (os teus contextos do kubectl nunca são lidos) e um tempo limite. Um kustomization que aponte para a rede ou use o Helm, ou uma porta de compose sem a porta do anfitrião, é recusado antes de correr.
 
 **Dicas**
 
-- Precisas do kubectl para as unidades de Kustomize e do delonix 0.2.0 para o curso do Delonix; sem eles, o desafio diz o que instalar em vez de falhar.
+- O kubectl e o delonix 0.2.1 vêm no contentor do curso: na máquina basta um runtime de contentores para o construir.
 - O relatório da avaliação mostra a saída do comando que falhou: é a mesma mensagem que verias no terminal.
 
 **Limites**
 
-- Só na app desktop; no browser os cartões ficam «Coming soon».
+- Só na app desktop; no browser os cartões ficam desactivados.
 - As unidades 1 a 11 do Kubernetes são offline; as unidades 12 a 18 correm os manifestos no cluster de prática do curso (ver «O cluster de prática do Kubernetes»).
 - O `delonix manifest validate` não é usado na avaliação: lê o estado do motor (e mexe nos cgroups do anfitrião); as referências entre documentos são verificadas pelo curso, a partir dos teus ficheiros.
 
 <sub>Cobre: `lt-pick`, `submit_step`</sub>
 
-### Preparar um curso (Seiva, Django): descarregar as dependências uma vez
+### Preparar um curso: construir o seu contentor uma vez
 
-**Onde:** Learning Track › um passo do curso Seiva ou Django › cartão «Prepare this course»
+**Onde:** Learning Track › um passo de um curso instalado › cartão «Prepare this course»
 
-Um curso que usa bibliotecas de fora (o Seiva 0.2.0, o tokio e o axum; o Django 5.2) avalia-se sempre sem rede. Antes da primeira avaliação, «Prepare course» descarrega essas bibliotecas uma vez para uma cache deste curso; depois, cada passo corre offline em poucos segundos.
+Cada curso avalia-se no seu próprio contentor: uma imagem com as ferramentas do curso e o avaliador (`dxtutor-grade`), construída uma vez a partir do devcontainer do curso com o teu runtime de contentores. Depois, cada passo corre nessa imagem, sem rede.
 
 **Como usar**
 
-1. Abre um passo do curso: enquanto o curso não está preparado, aparece o cartão «Prepare this course».
-2. Carrega em «Prepare course» e lê, no diálogo, os pacotes que vão ser descarregados (nome, versão e origem), os comandos exactos e a pasta onde correm.
-3. Aprova: o Seiva demora cerca de um minuto, o Django uns segundos; no fim o cartão desaparece e «Submit» já avalia.
+1. Abre um passo do curso: enquanto o contentor não está construído, aparece o cartão «Prepare this course».
+2. Carrega em «Prepare course» e lê, no diálogo, as imagens base (cada uma fixada pelo digest sha256) e o comando exacto.
+3. Aprova: a construção demora de um a vários minutos, conforme o curso; no fim o cartão desaparece e «Submit» já avalia.
 
 **Fluxo (por dentro)**
 
-1. O backend constrói os comandos e a lista de pacotes (`course_prepare_status`). Num curso Rust: `cargo fetch` (a única ida à rede) e `cargo test --offline --no-run`, com um `CARGO_HOME` e um `target` só do curso — o `~/.cargo` não é tocado.
-2. Num curso Python: `python3 -m venv` cria um venv só do curso, `pip install --require-hashes --only-binary=:all:` instala do PyPI as versões exactas (a única ida à rede; um pacote sem hash ou não fixado faz o pip recusar; nenhum `setup.py` corre; a configuração e a cache do pip do utilizador ficam de fora) e `pip check` confirma o resultado sem rede. O Python do utilizador não ganha pacotes.
-3. O diálogo de aprovação partilhado mostra os pacotes e os comandos. Uma recusa vai para o registo de auditoria e nada corre.
-4. Aprovado, `course_prepare` só corre se o comando aprovado for o plano actual; regista a operação na auditoria antes de correr e outra vez com o resultado.
-5. No fim fica um marcador com a impressão digital das dependências; cada avaliação corre contra essa cache (`--offline` no Rust, o Python do venv com `PIP_NO_INDEX` no Python) e com o tempo limite do curso.
-6. Sem preparação (ou se o curso mudou as dependências), a avaliação recusa com `COURSE_NOT_PREPARED` e o cartão volta a aparecer.
+1. O backend constrói o plano (`course_prepare_status`): o build da imagem do devcontainer com o runtime da máquina (`podman build` ou `docker build`, etiqueta `localhost/dxtutor-course-<curso>:<versão>-<hash>`) e a lista das imagens base.
+2. O diálogo de aprovação partilhado mostra as imagens e o comando. Uma recusa vai para o registo de auditoria e nada corre.
+3. Aprovado, `course_prepare` só corre se o comando aprovado for o plano actual; regista a operação na auditoria antes de correr e outra vez com o resultado.
+4. Daí em diante cada «Submit» corre o `dxtutor-grade` dessa imagem (`run --rm -i --network none --read-only`, sem capacidades, com limites), com o curso montado só de leitura e o trabalho do aluno enviado no pedido; nada da pasta do aluno é montado.
+5. Sem a imagem (ou com um curso actualizado, que é outra imagem), a avaliação recusa com `COURSE_NOT_PREPARED` e o cartão volta a aparecer.
+6. Um curso instalado sem `.devcontainer/` (de antes do ADR-0008) não se avalia: o passo diz `COURSE_NEEDS_UPDATE` e oferece «Update the course», que o instala outra vez da sua origem.
 
 **Dicas**
 
-- Na linha de comandos, `dxt plugin prepare courses/seiva` (ou `courses/django`) faz o mesmo para a mesma cache.
-- A cache fica em `<dados do utilizador>/dxtutor/course-cache/<id do curso>` (o Seiva uns 650 MB, o Django uns 60 MB); apagá-la só obriga a preparar outra vez.
-- Um curso de terceiros pode declarar as dependências que quiser: confere a lista do diálogo antes de aprovar.
+- Na linha de comandos, `dxt plugin prepare courses/<id>` constrói a mesma imagem e `dxt plugin test courses/<id>` prova cada passo nela.
+- A imagem aparece nas tuas imagens como `localhost/dxtutor-course-…`; apagá-la só obriga a preparar outra vez.
+- Um curso de terceiros pode declarar as imagens base que quiser: confere a lista do diálogo antes de aprovar.
 
 **Limites**
 
-- Só na app desktop, e só para cursos avaliados em Rust (cargo), Python (pip) ou — o Kubernetes — YAML (o cluster de prática).
-- Precisa de rede na preparação (crates.io e GitHub; o PyPI; o GitHub e o Docker Hub no Kubernetes).
+- Só na app desktop, com um runtime de contentores (Podman, Docker ou Delonix).
+- Precisa de rede na preparação (as imagens base e o que o devcontainer instala).
 
 <sub>Cobre: `lt-prepare`</sub>
 
@@ -2234,35 +2333,87 @@ Um curso que usa bibliotecas de fora (o Seiva 0.2.0, o tokio e o axum; o Django 
 
 **Onde:** Learning Track › Kubernetes › um passo das unidades 12 a 18 › cartões «Prepare this course» e «Practice cluster»
 
-As sete últimas unidades do curso de Kubernetes aplicam os teus manifestos num Kubernetes a sério — um cluster de um nó (Kubernetes v1.36.4) feito com o kind sobre o Podman sem root, só deste curso — e verificam o que o Kubernetes fez: um rollout, Pods prontos, um Job completo, um Service com endpoints, um contentor morto por passar o limite de memória.
+As sete últimas unidades do curso de Kubernetes aplicam os teus manifestos num Kubernetes a sério — um cluster de um nó (Kubernetes v1.36.4) que o dxtutor cria na tua máquina com o Delonix (`delonix cluster create`, modo kind) — e verificam o que o Kubernetes fez: um rollout, Pods prontos, um Job completo, um Service com endpoints, um contentor morto por passar o limite de memória.
 
 **Como usar**
 
-1. Num passo ao vivo, prepara o curso uma vez («Prepare course»): o diálogo mostra o kind, a imagem do nó e as três imagens que as unidades usam, cada uma fixada pelo digest (cerca de 1 GB).
-2. Carrega em «Submit»: na primeira vez o cluster é criado (cerca de um minuto); depois é reutilizado.
-3. O cartão «Practice cluster» diz se o cluster está a correr, a memória que usa e a que horas é apagado se ninguém o usar. «Start practice cluster» arranca-o antes de submeteres; «Delete cluster» apaga-o já.
+1. Prepara o curso uma vez («Prepare course»): o diálogo mostra a imagem do curso, a imagem do nó e as três imagens que as unidades usam, cada uma conferida pelo digest (cerca de 1 GB).
+2. Carrega em «Submit» num passo ao vivo: na primeira vez o cluster é criado (cerca de quatro minutos); depois é reutilizado e, se estava parado, volta a arrancar (um a três minutos até o Kubernetes responder).
+3. O cartão «Practice cluster» diz se o cluster está a correr e a que horas pára se ninguém o usar. «Start practice cluster» arranca-o antes de submeteres; «Delete cluster» apaga-o.
 
 **Fluxo (por dentro)**
 
-1. Cada avaliação cria um namespace novo (`dxt-<passo>-<aleatório>`), aplica os teus ficheiros com `kubectl apply`, espera pelo que o passo pede (`rollout status`, `wait --for=condition`, ou uma consulta repetida até um valor bater) e lê o resultado com `kubectl get -o json`; no fim apaga o namespace.
-2. Antes de tocar no cluster correm as verificações que não precisam dele; se falharem, a parte ao vivo nem começa.
-3. Os comandos vêm do curso, mas só correm os da lista permitida no backend (`apply`, `get`, `rollout status|undo|history`, `wait`, `logs`): nada de `exec`, `port-forward` nem escritas fora do namespace. O kubeconfig, o contexto e o namespace são sempre os do avaliador.
-4. Antes de cada `apply`, o backend recusa o que sairia do namespace ou do cluster: tipos fora da lista (Namespace, RBAC, CRDs…), `metadata.namespace`, `hostNetwork`, `hostPath`, `hostPort`, contentores privilegiados, e imagens que não sejam as preparadas (`:latest` e `imagePullPolicy: Always` incluídos).
-5. O Podman do cluster usa o armazenamento, a pasta de execução e a configuração deste curso, e o cluster corre numa rede interna: não descarrega nada durante a avaliação. O teu `~/.kube/config`, os teus contentores e as tuas imagens nunca são lidos nem mudados.
-6. «Start practice cluster» e «Delete cluster» mostram o comando exacto no diálogo partilhado; `learn_cluster_start`/`learn_cluster_delete` só correm esse, e registam na auditoria antes e com o resultado. Uma recusa também fica registada.
-7. Um cluster sem uso há 20 minutos é apagado, e um que uma execução anterior deixou também (só os `dxtutor-*` das caixas do dxtutor); as imagens preparadas ficam.
+1. O avaliador corre no contentor do curso, que não tem cluster: cada `kubectl` de um passo ao vivo vai à IDE (`engineCall` com o namespace), que o volta a decidir (`livecheck::cluster_call`) e o corre no cluster com o kubeconfig e o contexto dela.
+2. Cada avaliação cria um namespace novo (`dxt-<passo>-<aleatório>`), aplica os teus ficheiros com `kubectl apply`, espera pelo que o passo pede (`rollout status`, `wait --for=condition`, ou uma consulta repetida até um valor bater) e lê o resultado com `kubectl get -o json`; no fim apaga o namespace.
+3. Antes de tocar no cluster correm as verificações que não precisam dele; se falharem, a parte ao vivo nem começa.
+4. A IDE só corre os comandos da lista permitida (`apply`, `get`, `rollout status|undo|history`, `wait`, `logs`) e só nos namespaces que a avaliação criou: nada de `exec`, `port-forward` nem escritas fora do namespace.
+5. Antes de cada `apply`, a IDE volta a ler o manifesto e recusa o que sairia do namespace ou do cluster: tipos fora da lista (Namespace, RBAC, CRDs…), `metadata.namespace`, `hostNetwork`, `hostPath`, `hostPort`, contentores privilegiados, e imagens que não sejam as do curso instalado (`:latest` e `imagePullPolicy: Always` incluídos).
+6. O cluster tem o seu armazenamento do Delonix (`DELONIX_ROOT`) e o seu kubeconfig na pasta de dados do dxtutor (`practice-cluster`): não descarrega nada durante a avaliação, e o teu `~/.kube/config`, os teus contentores e as tuas imagens nunca são lidos nem mudados.
+7. «Start practice cluster» e «Delete cluster» mostram o comando exacto no diálogo partilhado; `learn_cluster_start`/`learn_cluster_delete` só correm esse, e registam na auditoria antes e com o resultado. Uma recusa também fica registada.
+8. Um cluster sem uso há 20 minutos pára (o estado fica); só «Delete cluster» o apaga, e as imagens preparadas ficam.
 
 **Dicas**
 
-- Na linha de comandos: `dxt plugin prepare courses/kubernetes` e `dxt plugin test courses/kubernetes` (cria o cluster, mede os tempos e a memória e apaga-o no fim).
-- O cluster ocupa uns 900 MB de memória enquanto corre; apaga-o quando acabares.
+- Na linha de comandos: `dxt plugin prepare courses/kubernetes` e `dxt plugin test courses/kubernetes` (cria o cluster se for preciso e prova cada passo).
+- Quando acabares o curso, «Delete cluster» liberta o disco do nó (cerca de 3 GB com as imagens).
 
 **Limites**
 
-- Só na app desktop, com o Podman 4.9 ou mais recente sem root, cgroup v2 com os controladores cpu, memory e pids delegados, user namespaces e a sessão D-Bus do utilizador. Sem isso, o cartão diz o que falta e as unidades offline continuam a ser avaliadas.
-- Só linux-x64 e linux-arm64 (as releases do kind).
+- Só na app desktop, com o Delonix 0.2 ou mais recente e o kubectl na máquina. Sem eles, o cartão diz o que falta e as unidades offline continuam a ser avaliadas.
 
 <sub>Cobre: `lt-cluster-start`, `lt-cluster-delete`, `learn_cluster_status`</sub>
+
+### Ler uma lição interactiva: correr, ver o erro, seguir a memória
+
+**Onde:** Learning Track › um curso com lições (o Rust, as primeiras unidades do Go) › o primeiro passo da unidade
+
+A lição ocupa o editor inteiro, na língua da IDE (português de Angola ou inglês): texto com índice e tempo de leitura, programas que corres e mudas ali mesmo, programas que não compilam com o erro a sério e como o ler, a pilha e o heap passo a passo, perguntas e tabelas.
+
+**Como usar**
+
+1. Usa o índice «Nesta lição» para saltar para uma secção.
+2. Num programa, muda o código e carrega em «Correr»; «Repor» volta ao original. Num que falha, «Ver corrigido» mostra uma solução.
+3. Na memória, «Seguinte» e «Anterior» andam linha a linha.
+4. «Explica isto» manda o programa (e o erro, se o correste) ao Co-Dev.
+5. No fim, «Continue» marca a lição como lida e abre o primeiro desafio.
+
+**Fluxo (por dentro)**
+
+1. «Correr» chama `learn_run`, que só aceita passos com lição: o programa corre no contentor do curso.
+2. Uma resposta que chega depois de mudares o programa é deitada fora.
+3. Os textos vêm nas duas línguas e a interface mostra a activa; o código é o mesmo.
+
+**Dicas**
+
+- Tenta ler o erro antes de ver a explicação: ela só aparece depois de correres o programa.
+
+**Limites**
+
+- Só na app desktop, com o curso preparado; sem backend, mostra-se a saída do curso, provada com o compilador quando o curso foi verificado.
+- Um curso com um avaliador anterior ao 0.9.0 na imagem pede que o actualizes e o prepares outra vez.
+
+<sub>Cobre: `lb-run`, `lb-code`, `lb-reset`, `lb-fixed`, `lb-answer`, `lb-frame`, `lb-explain`, `lb-goto`, `learn_run`</sub>
+
+### Desafios com pistas e com o que não se pode usar
+
+**Onde:** Learning Track › um desafio de uma unidade com lição
+
+O desafio diz o que se pede (escrever, corrigir ou completar), o que a resposta não pode usar e dá pistas, uma de cada vez.
+
+**Como usar**
+
+1. Carrega em «Ver uma pista» quando precisares; a seguinte só aparece se a pedires.
+2. Submete como num desafio normal.
+
+**Fluxo (por dentro)**
+
+1. Uma resposta que usa o proibido (por exemplo `.clone()`) é recusada antes de se compilar; os comentários não contam.
+
+**Limites**
+
+- Só na app desktop: a avaliação corre no contentor do curso.
+
+<sub>Cobre: `lb-hint`</sub>
 
 ---
 
@@ -2309,9 +2460,314 @@ Abre um diálogo com um cartão por template, agrupados em Linguagens, Framework
 
 ---
 
+## RUN: correr o projecto como ele diz que corre
+
+Ctrl+R (ou Ctrl+F5) lê a pasta — devcontainer, docker-compose/compose, Delonix (Delonixfile e manifesto), Makefile, package.json, Cargo, Go, Django/FastAPI ou o `.dxtutor/run.json` da equipa — e corre o projecto da maneira que ele próprio define, num terminal de tarefa do painel. O dxtutor não inventa comandos: usa os do projecto.
+
+<sub>Código: `crates/tutor-eval/src/runplan.rs`, `src-tauri/src/commands/search.rs`, `ui-app/src/features/runner/`, `ui-app/src/app/run-keys.ts` · revisto em 2026-12-01</sub>
+
+| Acção | Onde |
+|---|---|
+| [Correr o projecto](#correr-o-projecto) | Ctrl+R ou Ctrl+F5 · F5, quando não há nada para depurar · barra do editor › RUN · menu Run › ▶ RUN the whole stack · paleta › Run: Run Project |
+| [Ver o registo da corrida («Run log»)](#ver-o-registo-da-corrida-run-log) | painel inferior › separador Run log (nasce no primeiro RUN) · paleta › View: Run log |
+| [Registos de debug (modo dev/debug)](#registos-de-debug-modo-devdebug) | Run log › 🐞 Debug logs · paleta › Run: Toggle Debug Logs |
+| [O RUN na barra de estado e no Services](#o-run-na-barra-de-estado-e-no-services) | barra de estado › ▶ Run · painel › Services › Run |
+| [Parar o que está a correr](#parar-o-que-esta-a-correr) | Shift+F5 · paleta › Run: Stop |
+
+### Correr o projecto
+
+**Onde:** Ctrl+R ou Ctrl+F5 · F5, quando não há nada para depurar · barra do editor › RUN · menu Run › ▶ RUN the whole stack · paleta › Run: Run Project
+
+Corre o projecto pela configuração escolhida para esta pasta. Da primeira vez mostra as maneiras que encontrou (a recomendada primeiro) e lembra a que escolheres. Cada comando pede aprovação da primeira vez, e outra vez só se o comando ou o texto que o define mudar.
+
+**Como usar**
+
+1. Abre a pasta do projecto e carrega em Ctrl+R.
+2. Escolhe como corre (por exemplo, «Docker Compose» ou «make dev»); fica lembrado para esta pasta.
+3. Confirma no diálogo, que mostra o comando exacto, a pasta e o pedaço do ficheiro do projecto que o define.
+4. O projecto corre num terminal de tarefa «RUN · …»: é interactivo, por isso Ctrl+C lá dentro também o pára.
+
+**Fluxo (por dentro)**
+
+1. `run_plan(root)` (no Rust, `tutor_eval::runplan::plan`) detecta as configurações pela ordem: `.dxtutor/run.json` › devcontainer › Compose (Delonix primeiro quando o projecto tem Delonixfile ou manifesto; só motores instalados) › manifesto Delonix › Makefile (`dev`, `run`, `start`, `serve`, `up`, `watch`) › package.json (`dev`, `start:dev`, `start`, `serve`, `preview`) › nativo (`cargo run`, `go run`, Django, FastAPI, `python3 main.py`). Cada uma traz o comando, a pasta, como parar, a ferramenta em falta e uma impressão digital.
+2. A escolha: a tua (lembrada por pasta) › a `default` do `.dxtutor/run.json` › a única › pergunta.
+3. A aprovação usa o diálogo partilhado e cada arranque vai para o registo de auditoria (`run.start`); sem auditoria não corre.
+4. Numa configuração do devcontainer, a sessão do devcontainer arranca primeiro (com as `forwardPorts` publicadas) e o comando corre lá dentro (`exec -it`).
+5. Um Compose ou Delonix destacado (`up -d`, `stack apply`) fica de pé depois de o comando acabar, até o parares.
+
+**Dicas**
+
+- Para fixar a configuração para a equipa, escreve-a no `.dxtutor/run.json` (`default` e `configs`).
+- «Run: Select Configuration…» (paleta, ou menu Run) troca a configuração desta pasta e corre-a.
+
+**Limites**
+
+- Só na app desktop com uma pasta aberta; no browser, o RUN continua a ser o do Studio.
+- Sem a ferramenta (make, docker, delonix, node…) não corre: o aviso diz o que instalar.
+
+<sub>Cobre: `tabs:dxRun`, `cmd:Project: RUN the whole stack`, `runner:run`, `runner:select`</sub>
+
+### Ver o registo da corrida («Run log»)
+
+**Onde:** painel inferior › separador Run log (nasce no primeiro RUN) · paleta › View: Run log
+
+Mostra ao vivo a saída do que o RUN pôs a correr: a do terminal da tarefa e, num Compose destacado, os registos de cada serviço (`logs -f`), cada linha com o serviço e a cor do nível que ela própria diz. Filtra por nível, por serviço e por texto; um `ficheiro:linha` abre o ficheiro nessa linha.
+
+**Como usar**
+
+1. Carrega em Ctrl+R: o separador Run log abre-se com a saída a chegar.
+2. Carrega em «Errors» (ou «Warnings») para ver só esses; as contagens dizem quantos há.
+3. Num Compose, carrega no nome de um serviço para ver só os registos dele.
+4. Clica num `src/main.rs:4:5` para abrir o ficheiro nessa linha.
+5. «Terminal» mostra o terminal da tarefa, que é interactivo (Ctrl+C, responder a uma pergunta).
+
+**Fluxo (por dentro)**
+
+1. O terminal de tarefa entrega a saída, pedaço a pedaço, ao registo (`runTask` com `onData`); as sequências de controlo do terminal saem e uma barra de progresso que se reescreve fica só com o último estado.
+2. Num Compose ou Delonix destacado, quando o `up` acaba bem, o RUN corre os `logs -f` de cada serviço que o plano dá (`run_plan`), sem terminal (`streamCmd`), e pára-os no Stop.
+3. O nível lê-se da linha: JSON (`level`, os números do pino), logfmt (`level=`), `[INFO]`, `ERROR:` do Python, o pânico do Rust, um traceback, `error[E…]:` do compilador; uma linha de continuação (a pilha) herda o nível da anterior do mesmo serviço.
+4. O registo guarda as últimas 10 000 linhas; o separador mostra as últimas 2 000 que passam nos filtros, acrescentando só as novas.
+
+**Dicas**
+
+- O número no separador é o de erros desta corrida.
+
+**Limites**
+
+- Uma linha sem nível conta como «Info».
+- Os registos por serviço só existem num Compose; numa aplicação do Delonix o RUN ainda não sabe o nome dos pods.
+
+<sub>Cobre: `runlog:level`, `runlog:levels-all`, `runlog:service`, `runlog:query`, `runlog:open`, `runlog:terminal`, `runlog:clear`, `runlog:rerun`</sub>
+
+### Registos de debug (modo dev/debug)
+
+**Onde:** Run log › 🐞 Debug logs · paleta › Run: Toggle Debug Logs
+
+Liga ou desliga, para esta pasta, as variáveis que as ferramentas mais comuns lêem para falar mais: RUST_LOG=debug, RUST_BACKTRACE=1, NODE_ENV=development, LOG_LEVEL=debug, DEBUG=* e PYTHONUNBUFFERED=1. O que está a correr volta a arrancar com elas.
+
+**Como usar**
+
+1. No Run log, carrega em «🐞 Debug logs».
+2. Carrega outra vez para voltar ao normal.
+
+**Fluxo (por dentro)**
+
+1. As variáveis juntam-se às do plano (ganham elas) e a linha do registo de auditoria mostra-as antes do comando.
+
+**Limites**
+
+- Num Compose, só chegam aos contentores se o ficheiro as passar (`RUST_LOG: ${RUST_LOG}` no `environment`).
+
+<sub>Cobre: `runlog:dev`</sub>
+
+### O RUN na barra de estado e no Services
+
+**Onde:** barra de estado › ▶ Run · painel › Services › Run
+
+A barra de estado diz o que o RUN está a fazer nesta pasta: «▶ Run» parado, «● nome» a correr, «✖ nome (código)» quando acabou mal. No painel Services, o cartão Run mostra a última corrida: o estado, o comando e a pasta, cada serviço com os erros e avisos que o Run log contou, e as portas do projecto em escuta ou não.
+
+**Como usar**
+
+1. Clica em «▶ Run» na barra de estado para correr o projecto (o mesmo que Ctrl+R).
+2. A correr, ou depois de falhar, clica nele para abrir o Run log.
+3. No Services, clica no nome de um serviço para ver só os registos dele, ou no número de erros para ver só os erros dele.
+4. «Open» abre no browser uma porta que está em escuta; «■ Stop» e «▶ Run» param e correm.
+
+**Fluxo (por dentro)**
+
+1. O runner guarda a última corrida da pasta (mesmo depois de acabar) e resume-a com as contagens do Run log; o painel lê esse resumo no acto e junta-lhe as portas em escuta do `/proc/net/tcp`.
+2. A barra e o cartão acompanham a saída no máximo 3 vezes por segundo; o cartão só se redesenha com o Services à vista.
+
+**Dicas**
+
+- Ctrl+C (código 130) não conta como falha.
+
+**Limites**
+
+- As contagens são das linhas que o Run log ainda guarda (as últimas 10 000).
+- Uma porta só aparece se o plano a declarar (Compose, devcontainer, `run.json`).
+
+<sub>Cobre: `runlog:status`, `sv-run-log`, `sv-run-stop`, `sv-run-start`</sub>
+
+### Parar o que está a correr
+
+**Onde:** Shift+F5 · paleta › Run: Stop
+
+Pára a depuração, se houver uma; senão pára o que o RUN pôs a correr: Ctrl+C no terminal da tarefa (e, se não sair em 8 segundos, mata-o) e, num Compose ou Delonix, o comando de paragem do projecto (`docker compose down`, `delonix stack destroy`, `make down`).
+
+**Como usar**
+
+1. Carrega em Shift+F5.
+
+**Fluxo (por dentro)**
+
+1. O comando de paragem também corre num terminal de tarefa, com o rótulo «RUN · … · stop».
+
+<sub>Cobre: `cmd:Debug: Stop`, `runner:stop`, `runlog:stop`</sub>
+
+---
+
+## A barra de título: minimizar, maximizar, fechar, arrastar e redimensionar
+
+A app corre sem a moldura do sistema: a barra de título é da própria IDE, como no Antigravity e no VS Code. Os três botões finos à direita minimizam, maximizam (ou restauram) e fecham a janela; arrastar a barra move a janela; um clique duplo nela maximiza; e as arestas da janela continuam a agarrar-se para redimensionar.
+
+<sub>Código: `ui-app/src/features/titlebar/`, `ui-app/src/platform/tauri/frame.ts`, `src-tauri/tauri.conf.json`, `src-tauri/capabilities/default.json` · revisto em 2026-12-01</sub>
+
+| Acção | Onde |
+|---|---|
+| [Minimizar, maximizar/restaurar e fechar a janela](#minimizar-maximizarrestaurar-e-fechar-a-janela) | barra de título › os três botões à direita |
+| [Mover e redimensionar a janela](#mover-e-redimensionar-a-janela) | barra de título (arrastar) · arestas e cantos da janela |
+
+### Minimizar, maximizar/restaurar e fechar a janela
+
+**Onde:** barra de título › os três botões à direita
+
+Os controlos da janela da própria IDE. O botão do meio troca de ícone conforme o estado: um quadrado para maximizar, dois quadrados sobrepostos para restaurar.
+
+**Como usar**
+
+1. Carrega no traço para minimizar.
+2. Carrega no quadrado para maximizar; com a janela maximizada, o mesmo botão restaura-a.
+3. Carrega no X para fechar a janela (o vermelho só aparece com o ponteiro em cima, para não se fechar por engano).
+
+**Fluxo (por dentro)**
+
+1. Cada botão chama o comando correspondente do plugin de janela do Tauri (minimizar, maximizar/restaurar, fechar), pelas permissões declaradas em `src-tauri/capabilities/default.json`.
+2. O estado «maximizada» pergunta-se SEMPRE à janela — ao arrancar, depois de maximizar e quando a janela muda de tamanho (com uma pausa de 150 ms, para arrastar não fazer um pedido por fotograma). O ícone nunca adivinha o estado.
+3. Se a janela recusar (por exemplo, uma permissão em falta), aparece um aviso com o erro — nunca um botão que não faz nada em silêncio.
+
+**Dicas**
+
+- No browser não há janela para controlar: os botões nem aparecem.
+
+**Limites**
+
+- Só na app desktop.
+
+<sub>Cobre: `win:minimize`, `win:maximize`, `win:close`</sub>
+
+### Mover e redimensionar a janela
+
+**Onde:** barra de título (arrastar) · arestas e cantos da janela
+
+Arrastar a barra de título move a janela; um clique duplo nela maximiza ou restaura. As quatro arestas e os quatro cantos agarram-se para redimensionar, como numa janela com moldura.
+
+**Como usar**
+
+1. Agarra um sítio vazio da barra de título e arrasta para mover a janela.
+2. Clique duplo na barra para maximizar; outro clique duplo restaura.
+3. Leva o ponteiro a uma aresta ou canto (o cursor muda) e arrasta para redimensionar.
+
+**Fluxo (por dentro)**
+
+1. Um `mousedown` na barra que não caia num botão nem num campo de texto chama o comando de arrastar do plugin: a partir daí é o gestor de janelas que manda, por isso não há arrasto a saltar.
+2. Um `mousedown` numa das oito pegas (`.rz-grip`, 3 px nas arestas e 8 px nos cantos) chama o comando de redimensionar com a direcção dessa pega.
+3. Com a janela maximizada as pegas desaparecem: não há o que redimensionar.
+
+**Dicas**
+
+- Os menus, a caixa de comandos e os interruptores de layout da barra nunca arrastam a janela — são botões, e o clique é deles.
+
+**Limites**
+
+- Só na app desktop. Mover e redimensionar são do gestor de janelas do sistema: num ambiente sem gestor de janelas (um servidor X de teste, por exemplo) o pedido chega mas nada se move.
+
+<sub>Cobre: `titlebar:drag`, `titlebar:resize`</sub>
+
+---
+
+## Personalizar o layout: o que a moldura mostra e onde fica cada parte
+
+A barra de título tem a pesquisa, os interruptores das três zonas (barra lateral, painel inferior, Co-Dev) e o «Personalizar o layout…», que abre um diálogo com tudo o resto: esconder a barra de menus, a barra de actividade ou a barra de estado, pôr a barra lateral à direita, alinhar o painel inferior, abrir a caixa de comandos ao centro, centrar o editor, e os modos Zen e ecrã inteiro. O que escolhes fica guardado nesta máquina.
+
+<sub>Código: `ui-app/src/features/layout/`, `ui-app/src/features/shell.css`, `ui-app/src/app/styles.ts` · revisto em 2026-12-01</sub>
+
+| Acção | Onde |
+|---|---|
+| [Personalizar o layout](#personalizar-o-layout) | barra de título › «Personalizar o layout…» · paleta › Ver: Personalizar o layout… · menu View › Personalizar o layout… |
+| [Alinhar o painel inferior](#alinhar-o-painel-inferior) | «Personalizar o layout…» › Posição › Alinhamento do painel · paleta › Ver: Alinhar o painel ao centro / Justificar o painel / Alinhar o painel à esquerda / à direita |
+| [Pesquisar a partir da barra de título](#pesquisar-a-partir-da-barra-de-titulo) | barra de título › ícone da lupa |
+
+### Personalizar o layout
+
+**Onde:** barra de título › «Personalizar o layout…» · paleta › Ver: Personalizar o layout… · menu View › Personalizar o layout…
+
+Abre o diálogo com três secções: o que está visível, onde fica cada parte e os modos de ecrã. Cada linha diz o atalho que já existe, quando tem.
+
+**Como usar**
+
+1. Carrega no ícone da moldura, na barra de título (ou «Ver: Personalizar o layout…» na paleta).
+2. Liga e desliga o que queres ver: barra de menus, barra de actividade, barra lateral primária, barra lateral secundária (o Co-Dev), painel inferior e barra de estado.
+3. Escolhe o lado da barra lateral (esquerda ou direita), o alinhamento do painel inferior e onde abre a caixa de comandos (topo ou centro).
+4. Em «Modos», liga o ecrã inteiro, o modo Zen ou o layout centrado.
+5. «Repor o layout por omissão» devolve tudo ao início (fica desligado quando já está tudo como nasceu).
+
+**Fluxo (por dentro)**
+
+1. O que é nosso (visibilidades da moldura, lado da barra lateral, caixa de comandos, centrado, Zen) é um estado puro que se transforma em classes na página (`lay-*`); o CSS da feature faz o resto. Fica guardado em `dx-layout`, no armazenamento local, e volta ao arrancar — menos o Zen, que nunca volta guardado (uma app que abrisse em Zen esconderia tudo sem explicação).
+2. A barra lateral primária, a secundária e o painel inferior NÃO têm estado aqui: continuam a ser as larguras que a moldura guarda, com os seus interruptores e atalhos (Ctrl+B, Ctrl+Alt+B, Ctrl+J). O diálogo lê-as no momento em que abre, para nunca mostrar um estado diferente do que se vê.
+3. Com a barra lateral à direita, ela e a secundária trocam de lado (como no VS Code) e o arrasto dos separadores inverte-se: os redimensionadores perguntam o lado no momento em que se agarra.
+4. O ecrã inteiro é da janela da app (ou do ecrã do browser, quando a página o pode pedir). O modo Zen esconde as barras pelo CSS e pede ecrã inteiro; ao sair, volta exactamente o que estava.
+
+**Dicas**
+
+- O modo Zen não perde nada: as larguras ficam onde estavam e voltam quando sais.
+- Ctrl+K Z entra e sai do Zen; F11 é o ecrã inteiro (a depurar, F11 continua a ser o «step into» da sessão).
+
+**Limites**
+
+- Não há barra de actividade secundária no dxtutor: a barra lateral secundária é o painel do Co-Dev.
+- O ecrã inteiro aparece desligado, com o motivo, quando a plataforma não o oferece.
+
+<sub>Cobre: `layout:open`, `layout:close`, `layout:toggle`, `layout:choose`, `layout:reset`, `cmd:View: Customize Layout…`, `cmd:View: Toggle Menu Bar`, `cmd:View: Toggle Activity Bar`, `cmd:View: Toggle Status Bar`, `cmd:View: Move Primary Side Bar to the Other Side`, `cmd:View: Toggle Centered Layout`, `cmd:View: Toggle Zen Mode`, `cmd:View: Toggle Full Screen`</sub>
+
+### Alinhar o painel inferior
+
+**Onde:** «Personalizar o layout…» › Posição › Alinhamento do painel · paleta › Ver: Alinhar o painel ao centro / Justificar o painel / Alinhar o painel à esquerda / à direita
+
+Decide até onde o painel inferior (terminal, problemas, saída) se estende, como no VS Code: só por baixo do editor (centro, o normal), de ponta a ponta (justificado), ou até à borda esquerda ou direita, por baixo da barra lateral que lá estiver.
+
+**Como usar**
+
+1. Abre «Personalizar o layout…» e escolhe o alinhamento em «Posição».
+2. Ou, na paleta, procura «painel» e escolhe um dos quatro.
+
+**Fluxo (por dentro)**
+
+1. O alinhamento é estado da feature (`panel` no `dx-layout`) e vira a classe `lay-panel-justify`/`-left`/`-right` (o centro não tem classe).
+2. Nenhum nó muda de sítio: com uma dessas classes, a zona do editor deixa de ter caixa própria (`display:contents`) e os seus filhos — separadores, migalhas, editor e painel — entram na grelha da moldura; o painel atravessa as colunas do alinhamento e a barra lateral que ele cobre acaba por cima dele.
+3. Com a barra lateral à direita as colunas trocam, e «esquerda» passa a cobrir o Co-Dev.
+
+**Dicas**
+
+- O justificado dá o terminal mais largo possível, útil para saídas longas.
+
+**Limites**
+
+- O painel continua a ter a altura de sempre; não há painel vertical (à esquerda ou à direita do editor).
+
+<sub>Cobre: `cmd:View: Set Panel Alignment to Center`, `cmd:View: Set Panel Alignment to Justify`, `cmd:View: Set Panel Alignment to Left`, `cmd:View: Set Panel Alignment to Right`</sub>
+
+### Pesquisar a partir da barra de título
+
+**Onde:** barra de título › ícone da lupa
+
+Abre o painel de pesquisa do workspace, o mesmo do Ctrl+Shift+F.
+
+**Como usar**
+
+1. Carrega na lupa, à esquerda dos interruptores de zonas.
+
+**Fluxo (por dentro)**
+
+1. Abre o pane Search da barra lateral (`goPane('search')`), sem nada de novo por baixo.
+
+<sub>Cobre: `layout:search`</sub>
+
+---
+
 ## Ainda sem notas
 
 Acções da barra do editor que ainda não têm nota (a lista só encolhe):
 
 - `tabs:startDebug`
-- `tabs:dxRun`

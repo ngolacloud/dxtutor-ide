@@ -21,6 +21,7 @@ git init && git add . && git commit -m "Kotlin course" && git push
 
 `dxt` is dxtutor's command-line tool (the `tutor-cli` crate). Install it with
 `cargo install --git https://github.com/ngolacloud/dxtutor-ide tutor-cli --locked`.
+On Linux this needs `libdbus-1-dev` and `pkg-config` first.
 
 ## Repository layout
 
@@ -238,6 +239,44 @@ Optional step fields: `difficulty`, `install_commands` (package-manager commands
 learner), `run_command` (the CLI command to run the exercise, shown to the learner) and
 `dependencies` (extra Cargo dependency lines, Rust only).
 
+### Interactive lessons and both languages of the IDE
+
+A `concept` step can carry a lesson: a list of `[[unit.step.lesson]]` blocks, shown in order in a full-width reader in place
+of `body` (the unit then needs no `concepts`). Every block has a `kind` and an `id`, unique in the lesson:
+
+| `kind` | Fields | What it is |
+|---|---|---|
+| `text` | `md` | Markdown. A `## heading` opens a section of the lesson's index. |
+| `note` | `tone` (`key`, `tip`, `warning`), `md` | A highlight. |
+| `run` | `code`, `output`, `note` | A whole program that runs and writes exactly `output`. The learner can change it and run it. |
+| `fail` | `code`, `error`, `note`, `fixed` | A program that does **not** compile (or stops), and text its error contains (`E0382`). `note` says how to read it, shown after running it; `fixed` is the same program, corrected. |
+| `trace` | `code`, `frames` | The program step by step: each frame has the `line`, a `note`, the `stack` (`name`, `value`, `to`, `state` = `live`, `moved` or `dropped`) and the `heap` (`id`, `value`). `to` names a heap cell or another variable. |
+| `ask` | `question`, `code`, `options`, `answer` (from 0), `why` | A question to think about; `why` shows once it is answered right. |
+| `table` | `head`, `rows` | A comparison, or the summary. |
+
+**Every text is `{ en = "…", pt = "…" }`** (a plain string is English only): the IDE shows its active language, English or
+Angolan Portuguese, and English where there is no translation. The course is translated with `[pt]` (`title`, `summary`, `overview`), the unit and the steps with `[unit.pt]`
+(`title`, `intro`, `concepts`) and `[unit.step.pt]` (`title`, `intro`, `body`, `prompt`, `explanation`, `instructions`), and
+the reason of a reference solution with `justification_pt` next to `justification`. Code is not translated.
+
+A challenge of a lesson unit asks for thinking rather than copying. It can say its `task` (`write`, the default, `fix` or
+`complete`), give `hints` (a list of texts, revealed one at a time) and `forbid` what the answer may not use
+(`forbid = ["clone"]`). It is a text match outside comments and string literals, so list the spellings you mean; it is
+a reminder of what the challenge asks, not a guarantee. An answer that uses one is refused before anything is compiled.
+
+The programs are **proven**: `dxt plugin test` runs each one with the real toolchain. A `run` that writes something else, a
+`fail` that works or fails with another error, a `fixed` or a `trace` that does not run, all fail the course. The reference
+solution may not use what the challenge forbids. Programs run where the course is graded (its devcontainer, with
+`dxtutor-grade` 0.9.0 or later; an older image says that the course must be updated and prepared again).
+
+A good lesson starts from a problem the reader knows, shows the error before the rule, uses one running example (the Rust
+lessons follow a shop in Luanda) and ends in a table. `courses/rust` (every unit, `u1-hello` to `u26-recursion-dp`
+and the database units `udb1` to `udb6`) is the model. A lesson whose programs need a crate declares it in the concept step's `dependencies`,
+as a challenge does (the database lessons use `rusqlite` and `r2d2`).
+`courses/go` (every unit) is the same format in Go: the lesson programs are `package main`, the
+challenges `package student` with `go test`. `courses/python` (`py-u01-hello` to `py-u11-files`, for now) is the
+same in Python: the lesson programs run with `python3`, the challenges are graded by hidden `unittest` cases.
+
 ### Project steps: several files
 
 A challenge can be a small project instead of one function: a `project` table replaces
@@ -328,7 +367,7 @@ evaluator writes the file → the file in your plugin.
 
 ```toml
 [support]
-"node_modules/.dxjs/dxjs.js" = "support/dxjs-1.2.0.js"
+"node_modules/.dxjs/dxjs.js" = "support/dxjs-1.3.0.js"
 "node_modules/@dxjs/core/package.json" = "support/core/package.json"
 "node_modules/@dxjs/core/index.js" = "support/core/index.js"
 ```
@@ -343,17 +382,17 @@ evaluator writes the file → the file in your plugin.
 - They are never sent to the app. Only languages graded by a descriptor write them; the native
   Rust and Go runners refuse a course that has them.
 
-The official Dxjs course uses them to grade offline against the real dxjs 1.2.0
+The official Dxjs course uses them to grade offline against the real dxjs 1.3.0
 ([`courses/dxjs/support/`](../../courses/dxjs/support/README.md)).
 
-### Shared dependencies and a prepared course cache: `[build]`
+### Shared dependencies: `[build]`
 
 A framework course compiles every step against the same libraries. Declare them once, at the top
 of the course, instead of repeating `dependencies` in every step:
 
 ```toml
 [build]
-prepare = true        # grading runs offline against a course cache prepared once
+prepare = true        # the dependencies are installed once, in the course's image; grading is offline
 timeout_secs = 240    # wall-clock limit of each build/test of this course (10–1800; 0 = default)
 dependencies = [
   'seiva = { ${seiva}, default-features = false }',
@@ -369,15 +408,15 @@ seiva = 'git = "https://github.com/ngolacloud/seiva", tag = "v0.2.0"'
 - `${name}` in any dependency line (the course's or a step's) is replaced by `[build.vars]`; an
   undefined name makes the course invalid.
 - Every drill and challenge compiles with the course's lines plus its own `dependencies`.
-- `prepare = true` (Rust and Python courses): grading **never** uses the network. The dependencies are
-  downloaded once, in an explicit step the learner approves — «Prepare course» in the app, or
-  `dxt plugin prepare <folder>` — into a cache of the course (its own `CARGO_HOME` and a shared
-  `target`, under `$DXTUTOR_COURSE_CACHE` or the user data folder, `dxtutor/course-cache/<course
-  id>`), and built once. Each grading then runs `--offline` with that cache, its `Cargo.lock` and
-  `timeout_secs`. Until then, grading answers `COURSE_NOT_PREPARED` and says what to do. When the
-  course's dependency set changes, the cache is stale and has to be prepared again.
-- The dialog that asks to prepare a course lists every package it downloads (name, version and
-  source) before the commands: learners see what a course pulls in.
+- `prepare = true` (Rust and Python courses): grading **never** uses the network. The dependencies live in the
+  course's image: its `.devcontainer/` installs exactly these lines (a Rust course compiles them once and sets
+  `DXTUTOR_CARGO_SEED`, see «Testing the content with the real evaluator»). Building that image is the one step
+  that downloads, and the learner approves it — «Prepare course» in the app, or `dxt plugin prepare <folder>`.
+  The grader takes these lines out of the course it reads (they are already in the image), so each grading only
+  compiles, offline, within `timeout_secs`. Until the image is built, grading answers `COURSE_NOT_PREPARED` and
+  says what to do.
+- The dialog that asks to prepare a course lists the base images of its container (name, tag and digest) before
+  the command: learners see what a course pulls in.
 
 **Python courses (pip).** A dependency line is a `requirements.txt` line, **pinned and hashed**,
 and every package the course needs must be listed, its dependencies included:
@@ -396,13 +435,12 @@ dependencies = [
 - Only `name==version --hash=sha256:<64 hex>` (one or more hashes) is accepted: no ranges, extras,
   markers, URLs, paths, `-e`, `-r` or index options. Take the hash of the wheel from PyPI
   (`https://pypi.org/pypi/<name>/<version>/json`, the `digests` of the `py3-none-any` file).
-- Preparing creates a venv for the course (`python3 -m venv`) and runs `pip install
-  --require-hashes --only-binary=:all:` from PyPI (wheels only: no `setup.py` runs), without the
-  learner's pip configuration or cache, then `pip check`. A package that is not pinned, or whose
-  file does not match its hash, makes pip refuse, and the course stays unprepared.
-- Grading runs the descriptor's commands with the venv first on the `PATH` and `PIP_NO_INDEX=1`.
-  A project step with a `manage.py` at its root is graded with Django's runner,
-  `python manage.py test` (the official Django course, `courses/django/`).
+- The course's image installs the same lines with `pip install --require-hashes --only-binary=:all:` (wheels
+  only: no `setup.py` runs); a package that is not pinned, or whose file does not match its hash, makes pip
+  refuse and the image does not build. `courses/django/.devcontainer/requirements.txt` is checked against the
+  course's lines by a test.
+- A project step with a `manage.py` at its root is graded with Django's runner, `python manage.py test` (the
+  official Django course, `courses/django/`).
 - Without `prepare = true`, a Python course cannot declare `dependencies` (nothing would install
   them).
 
@@ -453,11 +491,14 @@ message = "The overlay pins the image to nginx:1.27.3."   # what the learner rea
 #### Live checks on the practice cluster (`[[live]]`)
 
 A Kubernetes step can also be checked **live** (the official course's units 12–18): the learner's
-manifests are applied to a fresh namespace of the course's **practice cluster** — kind on rootless
-Podman, created by dxtutor in the course cache, never the learner's contexts — and verified with
-read-only queries. The course declares the images its live steps use, each pinned by digest; «Prepare
-course» (`dxt plugin prepare`) downloads them once with the kind release and node image that dxtutor
-pins (a course never chooses those):
+manifests are applied to a fresh namespace of the **practice cluster** — a one-node Kubernetes that
+dxtutor creates on the learner's machine with Delonix (`delonix cluster create`, kind mode), with its
+own Delonix storage and kubeconfig, never the learner's contexts — and verified with read-only
+queries. A course with a `.devcontainer/` grades in its container, which has no cluster: the grader
+sends each `kubectl` to the IDE, which checks the command, the namespace and the manifest again and
+runs it. The course declares the images its live steps use, each pinned by digest; «Prepare course»
+(`dxt plugin prepare`) downloads them once, with the node image that dxtutor pins (a course never
+chooses it), and checks each digest:
 
 ```toml
 [build]
@@ -495,22 +536,99 @@ message = "The Service must have 2 endpoints."
   PersistentVolumeClaim, LimitRange, ResourceQuota, PodDisruptionBudget, NetworkPolicy,
   HorizontalPodAutoscaler), without `metadata.namespace`, host namespaces, `hostPath`, `hostPort`,
   privileged containers or added capabilities, and only the course's prepared images (`:latest` and
-  `imagePullPolicy: Always` are refused: the cluster runs on an internal network and never pulls).
+  `imagePullPolicy: Always` are refused: the cluster never pulls while grading).
 - `[[check]]`s that read a live `save` run after the live entries; the others run first, and if one
   fails the cluster is not touched. A `[[run]]` output (a hidden kustomization that changes the
   learner's Deployment) can be applied by a later `[[live]]`.
-- A step with `[[live]]` needs `[build] prepare = true`. Without Podman (or on cgroup v1, without the
-  delegated controllers, user namespaces or a D-Bus session), the step says what is missing; `dxt
-  plugin test` skips live steps with that reason and still tests the offline ones, then deletes the
-  cluster it created and prints the kind/node/Podman versions, the create and delete times and the
-  node's memory.
+- A step with `[[live]]` needs `[build] prepare = true`. Without Delonix or kubectl on the machine,
+  the step says what is missing; `dxt plugin test` skips live steps with that reason and still tests
+  the offline ones. The cluster stays after the test (it stops after 20 minutes without use);
+  `DXTUTOR_PRACTICE_CLUSTER_DIR` puts its state elsewhere.
 - `dxt plugin validate` checks every `checks.toml` (form, paths, assertions, allowed commands, files
   that exist); `dxt plugin test` prints the version of each tool the course uses.
 
+### Container courses: `language = "dockerfile"`
+
+The Docker and Podman courses are tool courses written in **`dockerfile`**: drills are Containerfiles
+(running one parses it and lists its instructions and stages), challenges are project steps whose
+`checks.toml` builds and runs the learner's image **live**, on the container engine of the learner's
+machine (Docker or Podman). The grader in the course's container has no engine: it sends each command to
+the IDE (`tutor_course_env::practice`), which parses it again, checks the Containerfile against the
+images of the course as installed, and runs it with `--pull=never`, `--network=none`, `--cap-drop=ALL`,
+`no-new-privileges`, memory, process and CPU limits, names private to the run and a label. Everything a
+run creates is removed afterwards; what it did not create is never touched.
+
+The base images are the course's `[build] dependencies`, each **fully qualified, with a tag and a
+digest**, and `prepare = true` is required:
+
+```toml
+[build]
+prepare = true
+timeout_secs = 300            # each build
+dependencies = ["docker.io/library/alpine:3.24.4@sha256:<64 hex>"]
+```
+
+«Prepare course» (or `dxt plugin prepare`) pulls each image by digest into the machine's engine; a build
+reads it by digest (`FROM alpine:3.24.4` becomes the pinned name), so it resolves offline and nothing is
+ever tagged, pulled or removed while grading. Before every build, a guard refuses a `FROM`
+or `COPY --from` that is not a prepared image, a stage or `scratch`, `--platform`, `ADD <url>`,
+`RUN --network` (other than `none`), `ssh`/`secret` mounts and heredocs.
+
+Commands (`podman …` or `docker …`, the same grammar; `docker build` always builds Docker-format
+images): `build -t <name> [-f <file>] [--target <stage>] [--build-arg K=V]… [--no-cache] [--format
+docker|oci] <dir>`, `run [-d] [--rm] [--name n] [-e K=V] [-v <volume>:/path[:ro]] [--mount
+type=image,source=<image>,target=/path] [--network none|container:<name>] [-u u] [-w /dir]
+[--entrypoint e] [--read-only] [--tmpfs /path] [--cap-add CHOWN|DAC_OVERRIDE|FOWNER|SETGID|SETUID|NET_BIND_SERVICE|KILL]
+<image> [args…]`, `volume create <name>`, `exec [-u] [-w] [-e] <container> <cmd…>`, `healthcheck run
+<container>`, `image inspect <image>`, `inspect <container>`, `history <image>`, `logs <container>`,
+`stop [-t N] <container>`, and the built-in `append <file> <text>` (changes a file between two
+builds, to check the build cache). Names you give (images, containers, volumes) are private to the run;
+a `run` may only use images built earlier in the step or prepared by the course, and volumes created
+earlier. Anything else — host folders, `-p`, host network, `--privileged`, devices, `network create`,
+`pull` — is refused when the plugin is validated.
+
+`[[run]]` also takes `retries` (up to 30, one second apart: a server that takes a moment to start),
+`output_matches` (regexes) and `output_lacks`; `[[check]]` adds `at_most`/`at_least` for numbers. Save
+`image inspect`/`inspect` output (`save = "image.json"`) and check it: `[0].Config.User`,
+`[0].Config.Cmd`, `[0].RootFS.Layers` (`len`), `[0].Size` (`at_most`), `[0].Healthcheck` (Podman puts it
+at the top level; build with `--format docker` to keep it), `[0].State.Health.Status`.
+
+Two things a run does not do, by design: it publishes no ports (check a service from a second container
+with `--network container:<name>`) and creates no user-defined networks. Healthcheck timers are
+disabled; run `healthcheck run` yourself (Docker has no such command: the IDE runs the container's test
+with `exec`). Graded anywhere but in the IDE, these steps answer `LIVE_UNAVAILABLE`.
+
+### Odoo modules (`odoo-module`)
+
+A course in the evaluation language `odoo-module` grades Odoo modules: each challenge's hidden
+`checks.toml` has an `[odoo]` table instead of commands, and the evaluator builds the commands itself
+— a PostgreSQL and an Odoo of the chosen series, both brought by the course's image
+(`DXTUTOR_ODOO_HOME`, `DXTUTOR_PG_BIN`), the step's files on Odoo's addons path:
+
+```toml
+[odoo]
+version = "19.0"                         # a series the course's image brings
+install = ["l10n_ao", "dxt_check"]       # folders of the step with a __manifest__.py
+test_tags = ["/dxt_check", "/l10n_ao"]   # default: /<module> of each installed module
+min_tests = 3                            # "no tests ran" fails too
+timeout_secs = 900                       # optional; default: the course's [build] timeout_secs
+enterprise = false                       # true: needs the user's Enterprise addons
+enterprise_modules = []                  # with enterprise = true: e.g. ["hr_payroll"]
+message = "What the learner must fix."
+```
+
+The step passes when every module loads, Odoo's `odoo.tests.result` line reports at least
+`min_tests` tests with no failure or error, and the Odoo log has **no warning or error** at all (a
+native module installs cleanly). Put the checks in a hidden test-only module (`dxt_check`, depending
+on the learner's) so the learner's own `tests/` stays theirs. An Enterprise step runs only when
+`DXTUTOR_ODOO_ENTERPRISE_<major>` points at the user's Enterprise addons for that series (mounted
+read-only); otherwise it is skipped with the reason. The official course (`courses/odoo/`) is
+generated from real module files by `scripts/build-odoo-course.py`.
+
 ### Ids
 
-Step ids must be unique across **all** installed courses, including the ones built into
-the app, because grading finds a step by its id. Prefix every id with your course or
+Step ids must be unique across **all** installed courses of the same language, because grading
+finds a step by its language and id. Prefix every id with your course or
 language id (`kotlin-d1-hello`). Installing a plugin whose ids clash with an installed
 course is refused.
 
@@ -538,7 +656,11 @@ dxt plugin test .                       # every unit
 dxt plugin test . --only py-u05         # only units whose id starts with py-u05
 ```
 
-`dxt plugin test` uses the same evaluator as the app:
+`dxt plugin test` uses the same evaluator as the app, where the app uses it: in the course's own container
+(ADR-0008), offline and with the limits of a real grading. Build the image once with
+`dxt plugin prepare <dir>`, then run `dxt plugin test <dir>`. A course without a `.devcontainer/` is not
+graded anywhere, so both refuse it. The image needs `dxtutor-grade` 0.8.0 or later to be tested. For every
+course:
 
 - every **drill** `target` must run and exit 0;
 - every **challenge** is graded twice. Its `gabarito.solution` must pass the hidden `tests`,
@@ -546,9 +668,13 @@ dxt plugin test . --only py-u05         # only units whose id starts with py-u05
 - every **project step** is graded the same way with file sets: the `project.solution` files
   must pass and the `project.starter` files must fail.
 
-It needs the language toolchain on your machine (for example `python3`, `go`, `cargo`), and it
-prints the version it graded with (`graded as typescript with v22.18.0`). Run it before every
-release.
+A Rust or Go course with dependencies compiles them once, in its image, because a grading is offline and
+has a small `/tmp`. The image then says where they are: `DXTUTOR_CARGO_SEED` is a folder with `Cargo.lock`
+and `target/`, and `DXTUTOR_GO_SEED` is a `GOCACHE` (`dxtutor-grade` 0.8.1 or later). `courses/rust` and
+`courses/go` show how.
+
+It prints the version of the toolchain it graded with (`graded as typescript with v22.18.0`). Run it before
+every release.
 
 ## Publishing and versions
 
@@ -584,8 +710,8 @@ Other commands: `dxt plugin list` and `dxt plugin remove <id>`. Plugins are stor
 - Plugins are **data**. Installing one never runs anything from it.
 - Zip entries that escape the plugin folder (`../`, absolute paths) and symlinks are
   rejected or skipped, and size limits apply.
-- Challenge tests run later, in dxtutor's evaluator, the same way as the built-in courses'
-  tests. Only install courses you trust, as you would with any code you run.
+- Challenge tests run later, in dxtutor's evaluator inside the course's container, offline. Only install
+  courses you trust, as you would with any code you run.
 
 ## Grading support per language
 

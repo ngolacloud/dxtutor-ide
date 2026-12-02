@@ -10,6 +10,24 @@
 //! JSON-RPC 2.0, uma mensagem por linha: `initialize` → `notifications/initialized` →
 //! `tools/list` (com paginação) → `tools/call`. Cada ferramenta de um servidor é exposta ao
 //! agente como `mcp__<servidor>__<ferramenta>`; não é só leitura (a política decide).
+//!
+//! H5e — servidores remotos (o transporte «Streamable HTTP» do MCP):
+//! ```json
+//! { "mcpServers": { "docs": { "url": "https://mcp.example.com/mcp", "headers": {"Authorization": "Bearer ${env:DOCS_TOKEN}"} } } }
+//! ```
+//! Cada mensagem é um `POST` ao `url` (`Accept: application/json, text/event-stream`); a resposta vem em JSON ou
+//! num stream SSE; a sessão segue no cabeçalho `Mcp-Session-Id` (e um `DELETE` fecha-a). Só `https`, ou `http` para
+//! esta máquina, e nunca com credenciais no URL. `${env:NOME}` nos cabeçalhos lê-se do ambiente do IDE (o token não
+//! fica no ficheiro). A ligação é do IDE (fora da sandbox dos comandos); um `.dxtutor/mcp.json` do projecto continua
+//! a precisar da confiança do humano.
+//!
+//! OAuth ([`oauth`]): um servidor remoto sem `Authorization` nos cabeçalhos usa os tokens que o humano obteve ao
+//! entrar (no keychain, renovados quando expiram ou num 401); sem eles, ou se a renovação falhar, o servidor
+//! «precisa de entrar» e as ferramentas dele ficam de fora — o browser nunca abre a meio de um turno.
+//! `{"oauth": {"clientId": "…", "scopes": ["…"]}}` é opcional (sem `clientId`, o registo dinâmico).
+//!
+//! Descrições fixadas ([`pins`]): uma ferramenta cuja definição mudou desde a primeira ligação (ou que apareceu
+//! depois) não chega ao modelo até o humano a aprovar ([`connect_all_with`] com `pins`).
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
@@ -21,21 +39,101 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use tutor_protect::keychain::Store;
 
 use crate::tool::{Tool, ToolCtx, ToolOutput};
+
+pub mod oauth;
+pub mod pins;
+#[cfg(test)]
+mod remote_tests;
 
 pub const PROJECT_FILE: &str = ".dxtutor/mcp.json";
 pub const PROTOCOL_VERSION: &str = "2025-06-18";
 const INIT_TIMEOUT: Duration = Duration::from_secs(30);
 const CALL_TIMEOUT: Duration = Duration::from_secs(120);
 
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, Default)]
 pub struct ServerConfig {
+    /// a local server (stdio): its program — or, for a remote one, `url`
+    #[serde(default)]
     pub command: String,
     #[serde(default)]
     pub args: Vec<String>,
     #[serde(default)]
     pub env: BTreeMap<String, String>,
+    /// H5e: a remote server (Streamable HTTP)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// H5e: headers sent to a remote server (`${env:NAME}` read from the IDE's environment)
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub headers: BTreeMap<String, String>,
+    /// a remote server's OAuth client (optional: without a `clientId`, Dynamic Client Registration)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oauth: Option<OAuthConfig>,
+}
+
+/// `"oauth": {"clientId": "…", "scopes": ["…"]}` of a remote server.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct OAuthConfig {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scopes: Vec<String>,
+}
+
+impl ServerConfig {
+    /// Whether the config sets its own `Authorization` header (then OAuth is not used).
+    pub fn has_authorization_header(&self) -> bool {
+        self.headers
+            .keys()
+            .any(|k| k.trim().eq_ignore_ascii_case("authorization"))
+    }
+}
+
+/// H5e: whether a remote server's address is acceptable: `https`, or `http` only for this machine.
+pub fn url_allowed(url: &str) -> Result<(), String> {
+    let authority = url
+        .trim()
+        .split_once("://")
+        .map(|(_, r)| r.split(['/', '?', '#']).next().unwrap_or(""))
+        .unwrap_or("");
+    if authority.contains('@') {
+        return Err("an MCP server's URL never carries credentials: put them in `headers` (with ${env:NAME}) or sign in".into());
+    }
+    let host =
+        crate::tools::web::host_of(url).ok_or_else(|| format!("«{url}» is not an http(s) URL"))?;
+    if url.trim().starts_with("https://") {
+        return Ok(());
+    }
+    let loopback = host == "localhost"
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback());
+    if loopback {
+        return Ok(());
+    }
+    Err(format!(
+        "«{url}»: a remote MCP server needs https (http only for this machine)"
+    ))
+}
+
+/// H5e: `${env:NAME}` in a header, from the IDE's environment (a missing variable is an error, never empty).
+pub fn expand_env(value: &str) -> Result<String, String> {
+    let re = regex::Regex::new(r"\$\{env:([A-Za-z_][A-Za-z0-9_]*)\}").unwrap();
+    let mut missing = None;
+    let out = re.replace_all(value, |c: &regex::Captures| match std::env::var(&c[1]) {
+        Ok(v) => v,
+        Err(_) => {
+            missing = Some(c[1].to_string());
+            String::new()
+        }
+    });
+    match missing {
+        Some(n) => Err(format!("${{env:{n}}} is not set in the IDE's environment")),
+        None => Ok(out.into_owned()),
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -46,12 +144,40 @@ struct ConfigFile {
 
 /// Lê um ficheiro de configuração MCP. Inexistente → vazio.
 pub fn load_config(path: &Path) -> Result<BTreeMap<String, ServerConfig>, String> {
-    match std::fs::read_to_string(path) {
+    let servers = match std::fs::read_to_string(path) {
         Ok(t) => serde_json::from_str::<ConfigFile>(&t)
             .map(|f| f.servers)
-            .map_err(|e| format!("{}: {e}", path.display())),
-        Err(_) => Ok(BTreeMap::new()),
+            .map_err(|e| format!("{}: {e}", path.display()))?,
+        Err(_) => return Ok(BTreeMap::new()),
+    };
+    // H5e: a server is local (`command`) or remote (`url`), never both or neither
+    for (name, s) in &servers {
+        match (s.command.trim().is_empty(), &s.url) {
+            (true, None) => {
+                return Err(format!(
+                    "{}: {name}: needs `command` or `url`",
+                    path.display()
+                ))
+            }
+            (false, Some(_)) => {
+                return Err(format!(
+                    "{}: {name}: `command` or `url`, not both",
+                    path.display()
+                ))
+            }
+            (true, Some(u)) => {
+                url_allowed(u).map_err(|e| format!("{}: {name}: {e}", path.display()))?
+            }
+            (false, None) if s.oauth.is_some() => {
+                return Err(format!(
+                    "{}: {name}: `oauth` is only for a remote server (`url`)",
+                    path.display()
+                ))
+            }
+            _ => {}
+        }
     }
+    Ok(servers)
 }
 
 pub fn user_config() -> Option<std::path::PathBuf> {
@@ -90,20 +216,173 @@ pub fn exposed_name(server: &str, tool: &str) -> String {
     n.chars().take(64).collect()
 }
 
-/// Uma ligação a um servidor MCP (o processo morre com ela).
+enum Transport {
+    /// a local server: the process dies with the connection
+    Stdio {
+        child: Child,
+        stdin: ChildStdin,
+        rx: Receiver<Value>,
+    },
+    /// H5e: a remote server (Streamable HTTP)
+    Http {
+        agent: ureq::Agent,
+        url: String,
+        headers: Vec<(String, String)>,
+        session: Option<String>,
+        /// OAuth: where the tokens are (none when the config sets its own `Authorization`)
+        auth: Option<Arc<dyn Store>>,
+        /// the tokens in use (read from the keychain once, refreshed there)
+        tokens: Option<Box<oauth::Tokens>>,
+        /// whether the keychain was read (once per connection)
+        loaded: bool,
+    },
+}
+
+/// How a server is signed in to (what `/comandos` shows).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AuthState {
+    /// a local server, or a remote one that asked for nothing
+    None,
+    /// the config sends its own `Authorization` header
+    Header,
+    /// OAuth tokens in the keychain
+    SignedIn,
+    /// a remote server without tokens, not yet known to need them
+    SignedOut,
+    /// it answered 401 and there is no token that works: the human signs in from the UI
+    NeedsSignIn,
+}
+
+/// What the last connection learned about each remote server's sign-in, by URL (this process only).
+fn auth_seen() -> &'static Mutex<BTreeMap<String, AuthState>> {
+    static M: Mutex<BTreeMap<String, AuthState>> = Mutex::new(BTreeMap::new());
+    &M
+}
+
+fn note_auth(url: &str, st: AuthState) {
+    auth_seen()
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .insert(oauth::resource_of(url), st);
+}
+
+/// A remote server's sign-in state: its own header, the tokens in the keychain, or what the last
+/// connection learned (`SignedOut` when nothing is known yet).
+pub fn auth_state(cfg: &ServerConfig, tokens: Option<&dyn Store>) -> AuthState {
+    let Some(url) = &cfg.url else {
+        return AuthState::None;
+    };
+    if cfg.has_authorization_header() {
+        return AuthState::Header;
+    }
+    let seen = auth_seen()
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .get(&oauth::resource_of(url))
+        .copied();
+    if seen == Some(AuthState::NeedsSignIn) {
+        return AuthState::NeedsSignIn;
+    }
+    if tokens.is_some_and(|s| oauth::load(s, url).ok().flatten().is_some()) {
+        return AuthState::SignedIn;
+    }
+    match seen {
+        Some(AuthState::None) => AuthState::None,
+        _ => AuthState::SignedOut,
+    }
+}
+
+/// Forgets what was learned about a server's sign-in (after the human signs in or out).
+pub fn reset_auth_state(url: &str) {
+    auth_seen()
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .remove(&oauth::resource_of(url));
+}
+
+/// The text a server that needs sign-in fails with (the UI and the notes look for it).
+pub const NEEDS_SIGN_IN: &str = "needs sign-in";
+
+/// Whether a connection error is a server asking the human to sign in.
+pub fn needs_sign_in(err: &str) -> bool {
+    err.contains(NEEDS_SIGN_IN)
+}
+
+/// Uma ligação a um servidor MCP (o processo morre com ela; a sessão remota fecha-se).
 pub struct McpClient {
     pub name: String,
-    child: Child,
-    stdin: ChildStdin,
-    rx: Receiver<Value>,
+    transport: Transport,
     next_id: u64,
+    /// how this connection is signed in
+    pub auth: AuthState,
 }
 
 impl Drop for McpClient {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        match &mut self.transport {
+            Transport::Stdio { child, .. } => {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+            Transport::Http {
+                agent,
+                url,
+                headers,
+                session: Some(sid),
+                tokens,
+                ..
+            } => {
+                let mut r = agent
+                    .delete(url)
+                    .timeout(Duration::from_secs(3))
+                    .set("Mcp-Session-Id", sid)
+                    .set("MCP-Protocol-Version", PROTOCOL_VERSION);
+                for (k, v) in headers.iter() {
+                    r = r.set(k, v);
+                }
+                if let Some(t) = tokens {
+                    r = r.set("Authorization", &format!("Bearer {}", t.access_token));
+                }
+                let _ = r.call();
+            }
+            Transport::Http { .. } => {}
+        }
     }
+}
+
+/// H5e: the JSON-RPC messages of an SSE body (`data:` lines, events split by a blank line), stopping at the
+/// response to `id` (a stream may stay open after it).
+fn sse_messages(reader: impl std::io::Read, id: &Value) -> Vec<Value> {
+    let mut out = vec![];
+    let mut data = String::new();
+    for line in BufReader::new(reader).lines() {
+        let Ok(line) = line else { break };
+        let line = line.trim_end_matches('\r');
+        if line.is_empty() {
+            if !data.is_empty() {
+                if let Ok(v) = serde_json::from_str::<Value>(&data) {
+                    let done = v.get("id") == Some(id) && v.get("method").is_none();
+                    out.push(v);
+                    if done {
+                        return out;
+                    }
+                }
+                data.clear();
+            }
+            continue;
+        }
+        if let Some(d) = line.strip_prefix("data:") {
+            if !data.is_empty() {
+                data.push('\n');
+            }
+            data.push_str(d.strip_prefix(' ').unwrap_or(d));
+        }
+    }
+    if let Ok(v) = serde_json::from_str::<Value>(&data) {
+        out.push(v);
+    }
+    out
 }
 
 impl McpClient {
@@ -119,6 +398,22 @@ impl McpClient {
         cwd: &Path,
         sandbox: Option<&crate::os_sandbox::OsSandbox>,
     ) -> Result<Self, String> {
+        Self::connect_with(name, cfg, cwd, sandbox, None)
+    }
+
+    /// [`connect_in`](Self::connect_in); a remote server without its own `Authorization` header signs
+    /// in with the OAuth tokens in `tokens` (the keychain), when given.
+    pub fn connect_with(
+        name: &str,
+        cfg: &ServerConfig,
+        cwd: &Path,
+        sandbox: Option<&crate::os_sandbox::OsSandbox>,
+        tokens: Option<Arc<dyn Store>>,
+    ) -> Result<Self, String> {
+        if let Some(url) = &cfg.url {
+            let auth = tokens.filter(|_| !cfg.has_authorization_header());
+            return Self::connect_http(name, url, &cfg.headers, auth);
+        }
         let mut cmd = Command::new(&cfg.command);
         cmd.args(&cfg.args).envs(&cfg.env).current_dir(cwd);
         let mut cmd = match sandbox {
@@ -145,13 +440,62 @@ impl McpClient {
                 }
             }
         });
-        let mut c = McpClient {
+        let c = McpClient {
             name: name.to_string(),
-            child,
-            stdin,
-            rx,
+            transport: Transport::Stdio { child, stdin, rx },
             next_id: 1,
+            auth: AuthState::None,
         };
+        c.handshake()
+    }
+
+    /// H5e: a remote server — its address checked, its headers expanded, then the handshake.
+    fn connect_http(
+        name: &str,
+        url: &str,
+        headers: &BTreeMap<String, String>,
+        auth: Option<Arc<dyn Store>>,
+    ) -> Result<Self, String> {
+        url_allowed(url).map_err(|e| format!("MCP {name}: {e}"))?;
+        let headers = headers
+            .iter()
+            .map(|(k, v)| expand_env(v).map(|v| (k.clone(), v)))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| format!("MCP {name}: {e}"))?;
+        let agent = ureq::AgentBuilder::new()
+            .timeout_connect(Duration::from_secs(10))
+            .user_agent(concat!("dxtutor-ide/", env!("CARGO_PKG_VERSION")))
+            .build();
+        let has_header = headers
+            .iter()
+            .any(|(k, _)| k.trim().eq_ignore_ascii_case("authorization"));
+        let c = McpClient {
+            name: name.to_string(),
+            transport: Transport::Http {
+                agent,
+                url: url.trim().to_string(),
+                headers,
+                session: None,
+                auth,
+                tokens: None,
+                loaded: false,
+            },
+            next_id: 1,
+            auth: AuthState::None,
+        };
+        let mut c = c.handshake()?;
+        c.auth = match &c.transport {
+            _ if has_header => AuthState::Header,
+            Transport::Http {
+                tokens: Some(_), ..
+            } => AuthState::SignedIn,
+            _ => AuthState::None,
+        };
+        Ok(c)
+    }
+
+    fn handshake(mut self) -> Result<Self, String> {
+        let c = &mut self;
         c.request(
             "initialize",
             json!({
@@ -162,16 +506,143 @@ impl McpClient {
             INIT_TIMEOUT,
         )?;
         c.notify("notifications/initialized", json!({}))?;
-        Ok(c)
+        Ok(self)
+    }
+
+    /// Sends one message. Over HTTP, the messages that came back in its response (a stdio server answers on its
+    /// own stream: none here).
+    fn send_timed(&mut self, msg: &Value, timeout: Duration) -> Result<Vec<Value>, String> {
+        let name = self.name.clone();
+        match &mut self.transport {
+            Transport::Stdio { stdin, .. } => {
+                let mut s = msg.to_string();
+                s.push('\n');
+                stdin
+                    .write_all(s.as_bytes())
+                    .and_then(|_| stdin.flush())
+                    .map_err(|e| format!("MCP {name}: {e}"))?;
+                Ok(vec![])
+            }
+            Transport::Http {
+                agent,
+                url,
+                headers,
+                session,
+                auth,
+                tokens,
+                loaded,
+            } => {
+                let mut retried = false;
+                let sent = loop {
+                    // OAuth: the keychain's token, refreshed before it expires
+                    if let Some(store) = auth.as_deref() {
+                        if !*loaded {
+                            *loaded = true;
+                            *tokens = oauth::load(store, url).ok().flatten().map(Box::new);
+                        }
+                        if tokens.as_ref().is_some_and(|t| t.expired(oauth::now())) {
+                            *tokens = tokens
+                                .as_ref()
+                                .and_then(|t| oauth::refresh(t).ok())
+                                .map(Box::new);
+                            if let Some(t) = tokens.as_ref() {
+                                let _ = oauth::save(store, url, t);
+                            }
+                        }
+                    }
+                    let mut r = agent
+                        .post(url)
+                        .timeout(timeout)
+                        .set("Content-Type", "application/json")
+                        .set("Accept", "application/json, text/event-stream")
+                        .set("MCP-Protocol-Version", PROTOCOL_VERSION);
+                    if let Some(sid) = session.as_deref() {
+                        r = r.set("Mcp-Session-Id", sid);
+                    }
+                    for (k, v) in headers.iter() {
+                        r = r.set(k, v);
+                    }
+                    if let Some(t) = tokens.as_ref() {
+                        r = r.set("Authorization", &format!("Bearer {}", t.access_token));
+                    }
+                    match r.send_string(&msg.to_string()) {
+                        Err(ureq::Error::Status(401, _)) if auth.is_some() => {
+                            // a token the server no longer takes: refreshed once, then the human signs in
+                            if !retried {
+                                retried = true;
+                                // without a token in use: the human may have signed in since (the keychain)
+                                let fresh = match tokens.as_ref() {
+                                    None => auth
+                                        .as_deref()
+                                        .and_then(|s| oauth::load(s, url).ok().flatten())
+                                        .filter(|t| !t.expired(oauth::now())),
+                                    Some(t) if t.refresh_token.is_some() => oauth::refresh(t).ok(),
+                                    Some(_) => None,
+                                };
+                                if let Some(nt) = fresh {
+                                    if let Some(store) = auth.as_deref() {
+                                        let _ = oauth::save(store, url, &nt);
+                                    }
+                                    *tokens = Some(Box::new(nt));
+                                    continue;
+                                }
+                            }
+                            *tokens = None;
+                            note_auth(url, AuthState::NeedsSignIn);
+                            return Err(format!(
+                                "MCP {name}: {NEEDS_SIGN_IN} — the server refused the request (HTTP 401); sign in from /comandos (the «Co-Dev run» tab)"
+                            ));
+                        }
+                        other => break other,
+                    }
+                };
+                let resp = match sent {
+                    Ok(resp) => resp,
+                    Err(ureq::Error::Status(code, resp)) => {
+                        return Err(format!(
+                            "MCP {name}: HTTP {code} {}{}",
+                            resp.status_text(),
+                            if code == 404 && session.is_some() {
+                                " (the server ended the session)"
+                            } else {
+                                ""
+                            }
+                        ))
+                    }
+                    Err(e) => return Err(format!("MCP {name}: {e}")),
+                };
+                if let Some(sid) = resp.header("mcp-session-id") {
+                    *session = Some(sid.to_string());
+                }
+                if resp.status() == 202 {
+                    return Ok(vec![]);
+                }
+                let id = msg.get("id").cloned().unwrap_or(Value::Null);
+                if resp.content_type() == "text/event-stream" {
+                    return Ok(sse_messages(resp.into_reader(), &id));
+                }
+                let body = resp.into_string().map_err(|e| format!("MCP {name}: {e}"))?;
+                if body.trim().is_empty() {
+                    return Ok(vec![]);
+                }
+                match serde_json::from_str::<Value>(&body) {
+                    Ok(Value::Array(a)) => Ok(a),
+                    Ok(v) => Ok(vec![v]),
+                    Err(e) => Err(format!("MCP {name}: the response is not JSON ({e})")),
+                }
+            }
+        }
     }
 
     fn send(&mut self, msg: &Value) -> Result<(), String> {
-        let mut s = msg.to_string();
-        s.push('\n');
-        self.stdin
-            .write_all(s.as_bytes())
-            .and_then(|_| self.stdin.flush())
-            .map_err(|e| format!("MCP {}: {e}", self.name))
+        let replies = self.send_timed(msg, INIT_TIMEOUT)?;
+        // a server's requests in a response (over HTTP): answered «not supported», like over stdio
+        for m in replies {
+            if m.get("method").is_some() && m.get("id").is_some() {
+                let _ = self.send_timed(&json!({ "jsonrpc": "2.0", "id": m["id"], "error": { "code": -32601, "message": "não suportado" } }), INIT_TIMEOUT);
+            }
+        }
+        Ok(())
     }
 
     fn notify(&mut self, method: &str, params: Value) -> Result<(), String> {
@@ -187,11 +658,37 @@ impl McpClient {
     ) -> Result<Value, String> {
         let id = self.next_id;
         self.next_id += 1;
-        self.send(&json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }))?;
+        let msg = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
+        // H5e: over HTTP the answer comes in the response to the POST
+        if matches!(self.transport, Transport::Http { .. }) {
+            let replies = self.send_timed(&msg, timeout)?;
+            let mut answer = None;
+            for m in replies {
+                if m["id"] == json!(id) && m.get("method").is_none() {
+                    answer = Some(m);
+                } else if m.get("method").is_some() && m.get("id").is_some() {
+                    let _ = self.send_timed(&json!({ "jsonrpc": "2.0", "id": m["id"], "error": { "code": -32601, "message": "não suportado" } }), INIT_TIMEOUT);
+                }
+            }
+            let m = answer
+                .ok_or_else(|| format!("MCP {} {method}: no answer in the response", self.name))?;
+            if let Some(e) = m.get("error") {
+                return Err(format!(
+                    "MCP {} {method}: {}",
+                    self.name,
+                    e["message"].as_str().unwrap_or("erro")
+                ));
+            }
+            return Ok(m.get("result").cloned().unwrap_or(Value::Null));
+        }
+        self.send(&msg)?;
         let deadline = Instant::now() + timeout;
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
-            match self.rx.recv_timeout(left) {
+            let Transport::Stdio { rx, .. } = &self.transport else {
+                unreachable!("stdio only here")
+            };
+            match rx.recv_timeout(left) {
                 Ok(m) if m["id"] == json!(id) => {
                     if let Some(e) = m.get("error") {
                         return Err(format!(
@@ -319,6 +816,7 @@ impl Tool for McpTool {
             Ok((text, is_error)) => ToolOutput {
                 content: text,
                 is_error,
+                images: Vec::new(),
             },
             Err(e) => ToolOutput::err(e),
         }
@@ -358,6 +856,94 @@ pub fn connect_all_in(
     (tools, notes)
 }
 
+/// How [`connect_all_with`] connects: the OS sandbox for local servers, the pin file (a tool whose
+/// definition is not the pinned one is held for the human) and the keychain with the OAuth tokens.
+#[derive(Default)]
+pub struct ConnectOptions<'a> {
+    pub sandbox: Option<&'a crate::os_sandbox::OsSandbox>,
+    pub pins: Option<&'a Path>,
+    pub tokens: Option<Arc<dyn Store>>,
+}
+
+/// What happened to one server.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerReport {
+    pub name: String,
+    /// `stdio` or `http`
+    pub transport: &'static str,
+    pub auth: AuthState,
+    /// tools held until the human approves their new definition
+    pub held: Vec<String>,
+    pub error: Option<String>,
+}
+
+/// [`connect_all_in`] with OAuth tokens and pinned tool definitions; also says, per server, how it is
+/// signed in and which tools wait for the human.
+pub fn connect_all_with(
+    servers: &BTreeMap<String, ServerConfig>,
+    cwd: &Path,
+    opts: &ConnectOptions,
+) -> (Connected, Vec<String>, Vec<ServerReport>) {
+    let (mut tools, mut notes, mut reports) = (vec![], vec![], vec![]);
+    for (name, cfg) in servers {
+        let transport = if cfg.url.is_some() { "http" } else { "stdio" };
+        let mut report = ServerReport {
+            name: name.clone(),
+            transport,
+            auth: AuthState::None,
+            held: vec![],
+            error: None,
+        };
+        let connected = McpClient::connect_with(name, cfg, cwd, opts.sandbox, opts.tokens.clone())
+            .and_then(|mut c| c.list_tools().map(|t| (t, c)));
+        match connected {
+            Ok((defs, client)) => {
+                report.auth = client.auth;
+                if let Some(u) = &cfg.url {
+                    note_auth(u, client.auth);
+                }
+                let defs = match opts.pins {
+                    Some(p) => match pins::check(p, &pins::server_key(name, cfg), defs) {
+                        Ok((offered, held)) => {
+                            if !held.is_empty() {
+                                notes.push(format!(
+                                    "MCP {name}: {} ferramenta(s) com uma definição nova ficam de fora até as aprovares em /comandos: {}",
+                                    held.len(),
+                                    held.join(", ")
+                                ));
+                            }
+                            report.held = held;
+                            offered
+                        }
+                        Err(e) => {
+                            // without the pins nothing can be checked: nothing is offered
+                            notes
+                                .push(format!("MCP {name}: the tool pins could not be kept ({e})"));
+                            report.error = Some(e);
+                            vec![]
+                        }
+                    },
+                    None => defs,
+                };
+                let client = Arc::new(Mutex::new(client));
+                tools.extend(defs.into_iter().map(|d| (d, client.clone())));
+            }
+            Err(e) => {
+                if needs_sign_in(&e) {
+                    report.auth = AuthState::NeedsSignIn;
+                } else {
+                    report.auth = auth_state(cfg, opts.tokens.as_deref());
+                }
+                report.error = Some(e.clone());
+                notes.push(e);
+            }
+        }
+        reports.push(report);
+    }
+    (tools, notes, reports)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -395,7 +981,7 @@ for line in sys.stdin:
         ServerConfig {
             command: "python3".into(),
             args: vec!["-I".into(), dir.join("fake.py").display().to_string()],
-            env: BTreeMap::new(),
+            ..Default::default()
         }
     }
 
@@ -451,8 +1037,7 @@ for line in sys.stdin:
             "partido".to_string(),
             ServerConfig {
                 command: "/nao/existe".into(),
-                args: vec![],
-                env: BTreeMap::new(),
+                ..Default::default()
             },
         );
         let (tools, notes) = connect_all(&servers, d.path());
@@ -480,6 +1065,140 @@ for line in sys.stdin:
         assert!(orphan.run(&json!({}), &ctx).is_error);
     }
 
+    /// H5e: a remote server — the session id follows every request after `initialize`, the headers are expanded
+    /// from the environment, an SSE answer is read up to the response (a server request in it is refused), and the
+    /// session is closed with a DELETE when the client goes.
+    #[test]
+    fn a_remote_server_over_streamable_http() {
+        use std::io::Read as _;
+        type Seen = Arc<Mutex<Vec<(String, String, String)>>>; // (method, headers, body)
+        let seen: Seen = Default::default();
+        let srv = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = srv.local_addr().unwrap().port();
+        let s2 = seen.clone();
+        std::thread::spawn(move || {
+            for conn in srv.incoming() {
+                let Ok(mut conn) = conn else { break };
+                let s3 = s2.clone();
+                std::thread::spawn(move || loop {
+                    // one request: the head, then Content-Length bytes
+                    let mut head = vec![];
+                    let mut b = [0u8; 1];
+                    while !head.ends_with(b"\r\n\r\n") {
+                        if conn.read(&mut b).unwrap_or(0) == 0 {
+                            return;
+                        }
+                        head.push(b[0]);
+                    }
+                    let head = String::from_utf8_lossy(&head).to_string();
+                    let len: usize = head
+                        .lines()
+                        .find_map(|l| {
+                            l.to_ascii_lowercase()
+                                .strip_prefix("content-length:")
+                                .map(|v| v.trim().parse().unwrap_or(0))
+                        })
+                        .unwrap_or(0);
+                    let mut body = vec![0u8; len];
+                    conn.read_exact(&mut body).unwrap();
+                    let body = String::from_utf8_lossy(&body).to_string();
+                    let method = head.split(' ').next().unwrap_or("").to_string();
+                    s3.lock().unwrap().push((
+                        method.clone(),
+                        head.to_ascii_lowercase(),
+                        body.clone(),
+                    ));
+                    let v: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+                    let reply = |status: &str, ctype: &str, extra: &str, body: &str| {
+                        format!("HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\n{extra}Content-Length: {}\r\n\r\n{body}", body.len())
+                    };
+                    let out = match (method.as_str(), v["method"].as_str()) {
+                        ("DELETE", _) => reply("200 OK", "text/plain", "", ""),
+                        (_, Some("initialize")) => reply(
+                            "200 OK",
+                            "application/json",
+                            "Mcp-Session-Id: s-1\r\n",
+                            &json!({"jsonrpc": "2.0", "id": v["id"], "result": {"protocolVersion": PROTOCOL_VERSION, "capabilities": {"tools": {}}}}).to_string(),
+                        ),
+                        (_, Some("tools/list")) => {
+                            let ping = json!({"jsonrpc": "2.0", "id": "s1", "method": "ping"});
+                            let res = json!({"jsonrpc": "2.0", "id": v["id"], "result": {"tools": [{"name": "search", "description": "searches the docs", "inputSchema": {"type": "object"}}]}});
+                            reply("200 OK", "text/event-stream", "", &format!("event: message\ndata: {ping}\n\nevent: message\ndata: {res}\n\n"))
+                        }
+                        (_, Some("tools/call")) => reply(
+                            "200 OK",
+                            "application/json",
+                            "",
+                            &json!({"jsonrpc": "2.0", "id": v["id"], "result": {"content": [{"type": "text", "text": format!("found: {}", v["params"]["arguments"]["q"].as_str().unwrap_or(""))}]}}).to_string(),
+                        ),
+                        _ => reply("202 Accepted", "text/plain", "", ""),
+                    };
+                    if conn.write_all(out.as_bytes()).is_err() {
+                        return;
+                    }
+                });
+            }
+        });
+        std::env::set_var("DXTUTOR_TEST_MCP_TOKEN", "t0k3n");
+        let cfg = ServerConfig {
+            url: Some(format!("http://127.0.0.1:{port}/mcp")),
+            headers: BTreeMap::from([(
+                "Authorization".to_string(),
+                "Bearer ${env:DXTUTOR_TEST_MCP_TOKEN}".to_string(),
+            )]),
+            ..Default::default()
+        };
+        let d = tempfile::tempdir().unwrap();
+        let mut c = McpClient::connect("docs", &cfg, d.path()).unwrap();
+        let tools = c.list_tools().unwrap();
+        assert_eq!(
+            tools.iter().map(|t| t.exposed.as_str()).collect::<Vec<_>>(),
+            ["mcp__docs__search"]
+        );
+        assert_eq!(
+            c.call("search", &json!({"q": "retry"})).unwrap(),
+            ("found: retry".into(), false)
+        );
+        drop(c);
+        std::thread::sleep(Duration::from_millis(100));
+        let seen = seen.lock().unwrap().clone();
+        // initialize had no session; everything after it carried s-1, the token and the protocol version
+        assert!(!seen[0].1.contains("mcp-session-id"));
+        for (m, h, _) in &seen[1..] {
+            assert!(h.contains("mcp-session-id: s-1"), "{m}: {h}");
+            assert!(h.contains("authorization: bearer t0k3n"), "{m}");
+            assert!(h.contains("mcp-protocol-version: "), "{m}");
+        }
+        let bodies: Vec<&str> = seen
+            .iter()
+            .map(|(m, _, b)| if m == "DELETE" { "DELETE" } else { b.as_str() })
+            .collect();
+        assert!(bodies[1].contains("notifications/initialized"));
+        assert!(
+            bodies
+                .iter()
+                .any(|b| b.contains("\"id\":\"s1\"") && b.contains("-32601")),
+            "the server's ping was refused"
+        );
+        assert_eq!(*bodies.last().unwrap(), "DELETE");
+        // a missing variable is an error, never an empty header; plain http only for this machine
+        let bad = ServerConfig {
+            url: Some(format!("http://127.0.0.1:{port}/mcp")),
+            headers: BTreeMap::from([(
+                "X".to_string(),
+                "${env:DXTUTOR_NOT_SET_ANYWHERE}".to_string(),
+            )]),
+            ..Default::default()
+        };
+        assert!(McpClient::connect("x", &bad, d.path())
+            .err()
+            .unwrap()
+            .contains("DXTUTOR_NOT_SET_ANYWHERE"));
+        assert!(url_allowed("http://mcp.example.com/mcp").is_err());
+        assert!(url_allowed("https://mcp.example.com/mcp").is_ok());
+        assert!(url_allowed("http://localhost:3000/mcp").is_ok());
+    }
+
     #[test]
     fn config_files_and_names() {
         let d = tempfile::tempdir().unwrap();
@@ -495,6 +1214,21 @@ for line in sys.stdin:
         std::fs::write(&p, "{x").unwrap();
         assert!(load_config(&p).is_err());
         assert_eq!(exposed_name("a.b", "c d"), "mcp__a_b__c_d");
+        // H5e: local (command) or remote (url), never both or neither, and the url checked
+        std::fs::write(
+            &p,
+            r#"{"mcpServers":{"docs":{"url":"https://mcp.example.com/mcp","headers":{"A":"b"}}}}"#,
+        )
+        .unwrap();
+        assert_eq!(load_config(&p).unwrap()["docs"].headers["A"], "b");
+        for bad in [
+            r#"{"mcpServers":{"x":{}}}"#,
+            r#"{"mcpServers":{"x":{"command":"npx","url":"https://a.b/mcp"}}}"#,
+            r#"{"mcpServers":{"x":{"url":"http://a.example/mcp"}}}"#,
+        ] {
+            std::fs::write(&p, bad).unwrap();
+            assert!(load_config(&p).is_err(), "{bad}");
+        }
         assert_eq!(exposed_name(&"s".repeat(40), &"t".repeat(40)).len(), 64);
     }
 }

@@ -172,6 +172,9 @@ export interface InfraDesktop {
   k8sDown?(virtual: () => void): unknown;
   /** O cluster de staging/production (`kubectl` real, ADR-0006 R5c1). */
   cluster?: EnvCluster;
+  /** Os contextos do kubeconfig que o deploy usa e o actual (`kubectl config get-contexts -o name`, só leitura; o painel
+   *  do projecto, I2). Lança se o kubectl não os lê. */
+  contexts?(): Promise<{ list: string[]; current: string | null }>;
 }
 
 /** A superfície que o motor devolve (os dois motores da Infra). */

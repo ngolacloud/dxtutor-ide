@@ -128,6 +128,19 @@ describe("the use case", () => {
     expect(s.state().project!.issues[0].functional).toBeNull();
   });
 
+  it("H2: an operation on a project of the workspace says the open folder (its team.json counts too)", async () => {
+    const t = deps([""]);
+    t.d.workspace = { ...t.d.workspace, root: () => "/shop/apps/web", workspaceRoot: () => "/shop" };
+    const s = makeProjectService(t.d);
+    await s.open();
+    await s.approveFunctional("SH-1");
+    expect(t.d.gateway.apply).toHaveBeenLastCalledWith("/shop/apps/web", { op: "approve_functional", key: "SH-1", note: null }, "/shop");
+    // the folder's own Project: nothing more is said
+    t.d.workspace.root = () => "/shop";
+    await s.apply({ op: "settings" });
+    expect(t.d.gateway.apply).toHaveBeenLastCalledWith("/shop", { op: "settings" });
+  });
+
   it("a refusal from the store (not the responsible) is shown", async () => {
     const t = deps([""]);
     (t.d.gateway.apply as ReturnType<typeof vi.fn>).mockRejectedValueOnce({ code: "role", message: "a aprovação funcional é do responsável da issue (Ana): és Rui", overridable: false });

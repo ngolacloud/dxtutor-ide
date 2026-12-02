@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "swift",
   "name": "Swift",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Swift: From Zero to Confident — Swift 6 from your first program to optionals, value types, protocols, Codable, async/await, actors and data structures.",
   "authors": ["dxtutor"],
   "license": "MIT OR Apache-2.0",

@@ -63,6 +63,7 @@ import type {
   Sampler,
   ToolHost,
   RuntimeTool,
+  AgentImage,
 } from "./application/ports";
 import type { CommandRules } from "./domain/policy";
 import { currentLocale, translator } from "../../app/i18n";
@@ -70,9 +71,11 @@ import { makeLocalProposals, type ProposalResult } from "./application/local-pro
 import { services } from "../../app/services";
 import { workspaceProjects } from "../../app/workspace-projects";
 import { CODEV_ENGINE_MESSAGES } from "./application/messages";
+import { CODEV_IMAGE_MESSAGES } from "./ui/image-messages";
 
 /* os textos dos casos de uso na língua da interface, e a língua em que o modelo responde (i18n dos motores) */
 const copy = translator(CODEV_ENGINE_MESSAGES);
+const imageCopy = translator(CODEV_IMAGE_MESSAGES);
 const replyLanguage = currentLocale;
 import type { Decision, Mode } from "./domain/types";
 
@@ -279,6 +282,7 @@ export const codevRun = makeHarness({
   open: (rel, line) => bridge.openPath(bridge.root() + rel, line),
   confirm: (m) => bridge.confirm(m),
   notify: (m) => bridge.toast(m),
+  approve: (r) => requestApproval(r),
 });
 const harnessView = makeHarnessView(codevRun.state, (f) => void codevRun.onChange(f), activeModel, () => Date.now());
 VIEW["codev-run"] = (_t, host) => {
@@ -323,7 +327,7 @@ export const worktrees = makeWorktrees({
   gateway: worktreeGateway,
   root: () => bridge.diskRoot(),
   approve: (r) => requestApproval(r),
-  audit: (root, entry) => audits.record(root, entry),
+  audit: (root, entry, project) => audits.record(root, entry, project),
   guard: (f) => (services.protect ? services.protect.guard(f) : f()),
   openReadOnly: (abs, before, after, label) => bridge.openDiff(abs, before, after, label),
   ask: async (q, initial) => bridge.prompt(q, initial),
@@ -414,13 +418,13 @@ export const codevSessions = makeCodevSessions({
     });
     return { chat, view };
   },
-  overlap: async (key, running) => {
+  overlap: async (key, running, where) => {
     const root = bridge.diskRoot();
-    return root ? scopeOverlap(root, key, running) : [];
+    return root ? scopeOverlap(root, key, running, where) : [];
   },
   wtCopy,
   // fase 3: só a app desktop tem worktrees (no browser não há agente v2)
-  ...(bridge.isDesktop() ? { worktree: { prepare: (key: string, needed: boolean) => worktrees.prepare(key, needed), sessionClosed: (ref: WorktreeRef) => void worktrees.sessionClosed(ref) } } : {}),
+  ...(bridge.isDesktop() ? { worktree: { prepare: (key: string, needed: boolean, project?: string) => worktrees.prepare(key, needed, project), sessionClosed: (ref: WorktreeRef) => void worktrees.sessionClosed(ref) } } : {}),
   hunks: hunkReview,
   confirm: (m) => bridge.confirm(m),
   notify: (m) => bridge.toast(m),
@@ -433,7 +437,7 @@ stopTurn = () => agentChat().cancel();
 export const codevsView = makeCodevsView(codevSessions, agentMapStore, {
   worktrees,
   // fase 4: o painel «Rever e integrar» (features/integration avalia depois: lê-se no acto)
-  ...(bridge.isDesktop() ? { integrate: (key: string) => services.integration?.open(key) } : {}),
+  ...(bridge.isDesktop() ? { integrate: (key: string, project?: string) => services.integration?.open(key, project) } : {}),
   pick: (ph, items) => bridge.palette("", { ph, items: items.map((i) => ({ l: i.label, d: i.detail, run: i.run })) }),
   now: () => Date.now(),
   every: (ms, f) => {
@@ -461,10 +465,14 @@ services.codevReview = {
 /** Conversa livre: o agente v2 quando disponível (desktop + pasta real + Claude/Codex/
  *  Gemini/Ollama), senão o harness antigo (protótipo, a flag `dx2.codevLegacy`, ou um modelo
  *  sem tool calling nativo — descoberto no 1.º pedido, a mensagem é reenviada por aqui). */
-const chat = async (q: string): Promise<void> => {
+const chat = async (q: string, images?: AgentImage[]): Promise<void> => {
   const c = agentChat();
-  if (!c.available()) return liveChat(q);
-  if (await c.send(q)) return;
+  // H5c: images go only to the agent v2 (the old harness is text): said, and the text goes on
+  if (!c.available()) {
+    if (images?.length) bridge.toast(imageCopy("imagesNeedAgent"));
+    return liveChat(q);
+  }
+  if (await c.send(q, images)) return;
   return liveChat(q, { echoed: true }); // o agente já mostrou a mensagem
 };
 
@@ -488,7 +496,7 @@ export const codevEngine = {
   agentAvailable: (): boolean => agentChat().available(),
   /** F4: «Work on it with Co-Dev» sends the issue's exact prompt (from `project_issue_prompt`). Multi Co-Dev
    *  (phase 2): another issue opens another session — only when its scope overlaps no running issue's. */
-  agentIssue: (r: { key: string; text: string; scope: string[]; template: string }): Promise<boolean> | null =>
+  agentIssue: (r: { key: string; text: string; scope: string[]; template: string; project?: string }): Promise<boolean> | null =>
     agentChat().available() ? codevSessions.issue(r) : null,
   /** `/backlog <contexto>` and `/project <contexto>` (toolset 11): a backlog session. `null` without the agent v2. */
   agentBacklog: (q: string): Promise<boolean> | null => (agentChat().available() ? codevSessions.backlog(q) : null),

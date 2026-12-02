@@ -77,13 +77,13 @@ const res = () => document.getElementById("lt-res")!;
 const click = (el: Element) => el.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
 
 describe("selector: «Frameworks & tools» à parte das linguagens", () => {
-  it("no browser, os 8 oficiais aparecem «Coming soon», desactivados, sem resumo (como uma linguagem sem plugin)", () => {
+  it("no browser, os 8 oficiais aparecem desactivados, «In the desktop app», sem resumo (como uma linguagem)", () => {
     LM.ltOnboard(1);
     expect(document.querySelector("#onb .onb-sec")!.textContent).toBe("Frameworks & tools");
     const cards = fwCards();
     expect(cards.map(c => c.querySelector("b")!.textContent)).toEqual(["Dxjs", "Seiva", "Django", "Delonix Engine", "Docker", "Podman", "Kubernetes", "Odoo"]);
     expect(cards.every(c => c.disabled && c.classList.contains("soon") && !c.dataset.action)).toBe(true);
-    expect(cards.every(c => c.querySelector(".tag")!.textContent === "Coming soon" && !c.querySelector("small"))).toBe(true);
+    expect(cards.every(c => c.querySelector(".tag")!.textContent === "In the desktop app" && !c.querySelector("small"))).toBe(true);
     // As linguagens continuam a ser 10.
     expect(document.querySelectorAll("#onb .onb-langs:not(.onb-fw) .onb-lang")).toHaveLength(10);
   });
@@ -106,7 +106,7 @@ describe("selector: «Frameworks & tools» à parte das linguagens", () => {
   });
 });
 
-describe("o curso Dxjs embutido (Learn P1)", () => {
+describe("o curso Dxjs (um plugin servido pelo backend)", () => {
   const DXJS = {
     id: "dxjs-basics", language: "typescript", category: "framework", subject: "dxjs", title: "Dxjs: Reactive UIs from Signals Up",
     level: "intermediate", summary: "Learn dxjs from signals up.", overview: "dxjs is a fine-grained reactive UI engine.",
@@ -127,12 +127,12 @@ describe("o curso Dxjs embutido (Learn P1)", () => {
       return handlers[cmd](args);
     } } };
     LM.ltOnboard(1);
-    await vi.waitFor(() => expect(fwCards().find(c => c.dataset.on === "dxjs")?.disabled).toBe(false));
+    await vi.waitFor(() => expect(fwCards().find(c => c.dataset.on === "dxjs")?.dataset.action).toBe("lt-pick"));
     const dxjs = fwCards().find(c => c.dataset.on === "dxjs")!;
     expect(dxjs.querySelector(".tag")!.textContent).toBe("Available");
     expect(dxjs.querySelector("small")!.textContent).toBe("Learn dxjs from signals up.");
-    // Os outros sete continuam «Coming soon», e as linguagens não ganham um cartão TypeScript a mais.
-    expect(fwCards().filter(c => c.disabled)).toHaveLength(7);
+    // Os outros sete oferecem «Install», e as linguagens não ganham um cartão TypeScript a mais.
+    expect(fwCards().filter(c => c.dataset.action === "lt-get" && !c.disabled)).toHaveLength(7);
     expect(document.querySelectorAll("#onb .onb-langs:not(.onb-fw) .onb-lang")).toHaveLength(10);
     expect(calls).toContainEqual(["get_course", { language: "typescript", subject: "dxjs" }]);
     document.getElementById("onb")!.classList.remove("show");
@@ -140,7 +140,7 @@ describe("o curso Dxjs embutido (Learn P1)", () => {
     LM.ltOpen("dxjs-u01-c1-signal");
     await vi.waitFor(() => expect(res().textContent).toMatch(/About Dxjs/));
     expect(res().querySelector<HTMLAnchorElement>(".lt-sub a")!.getAttribute("href")).toBe("https://ngolacloud.github.io/dxjs/");
-    expect(res().textContent).toContain("Node.js 22.18 or newer. dxjs 1.2.0 itself comes with the course");
+    expect(res().textContent).toContain("it brings Node.js and dxjs 1.3.0 (dxjs is not on npm)");
   });
 });
 

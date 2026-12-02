@@ -102,6 +102,18 @@ function setup(choice: unknown = "allow", extra: Partial<AgentChatDeps> = {}) {
 const stream = (event: unknown): AgentEvent => ({ kind: "stream", event }) as AgentEvent;
 const done = (outcome: unknown = { type: "done", truncated: false }): AgentEvent => ({ kind: "done", outcome }) as AgentEvent;
 
+test("H2: the session of an issue opens in the issue's project, a chat in the current one", async () => {
+  const t = setup("allow", { project: () => "services/orders" });
+  t.setScript(() => t.emit(done()));
+  await t.chat.issue({ key: "DX-1", text: "do it", scope: [], template: "v1", project: "apps/web" });
+  expect(t.gateway.start).toHaveBeenLastCalledWith(expect.objectContaining({ issue: "DX-1", project: "apps/web" }));
+  await t.chat.issue({ key: "DX-2", text: "do it", scope: [], template: "v1" });
+  expect(t.gateway.start).toHaveBeenLastCalledWith(expect.objectContaining({ issue: "DX-2", project: null }));
+  t.chat.reset();
+  await t.chat.send("olá");
+  expect(t.gateway.start).toHaveBeenLastCalledWith(expect.objectContaining({ issue: null, project: "services/orders" }));
+});
+
 test("abre a sessão com os comandos detectados e o modo, faz streaming do texto e mostra o custo", async () => {
   const t = setup();
   t.setScript(() => {
@@ -250,6 +262,9 @@ test("rótulos, resumos e custo", () => {
   expect(describeCall("edit", { path: "src/a.rs" })).toBe("src/a.rs");
   expect(describeCall("grep", { pattern: "TODO", glob: "*.ts" })).toBe("/TODO/ *.ts");
   expect(describeCall("bash", {}, "cargo test")).toBe("$ cargo test");
+  // H5a: a page read names its URL (and where it continues)
+  expect(describeCall("web_fetch", { url: "https://docs.rs/serde" })).toBe("https://docs.rs/serde");
+  expect(describeCall("web_fetch", { url: "https://docs.rs/serde", offset: 20000 })).toBe("https://docs.rs/serde @20000");
   // H3/H4: an `ide` call names its action and what it is about
   expect(describeCall("ide", { action: "project.issue", args: { key: "SHOP-3" } })).toBe("project.issue SHOP-3");
   expect(describeCall("ide", { action: "runbook.check", args: { path: "runbooks/checkout.md", step: 2 } })).toBe("runbook.check runbooks/checkout.md 2");
@@ -433,6 +448,9 @@ test("F7: parse do estado das extensões e pedido de uma correcção", () => {
   expect(x.mcp).toEqual({ present: false, trusted: false });
   expect(x.mcpServers).toEqual(["s"]);
   expect(parseExtensions(null).commands).toEqual([]);
+  // o .dxtutor/llm.json do projecto (gateway da organização): só com um backend que o manda
+  expect(x.llm).toBeUndefined();
+  expect(parseExtensions({ llm: { present: true, trusted: false } }).llm).toEqual({ present: true, trusted: false });
 });
 
 test("i18n: com a porta copy (a interface em inglês), o pedido da issue e as notas saem em inglês", async () => {
@@ -521,6 +539,25 @@ test("H1: /comandos mostra a sandbox do projecto e deixa confiá-la", async () =
   await t.chat.commandsMenu();
   expect(t.calls.some((c) => c.startsWith("text ") && c.includes("**Sandbox** (`.dxtutor/sandbox.json`)"))).toBe(true);
   expect(t.gateway.trust).toHaveBeenCalledWith("/proj", "sandbox");
+});
+
+test("MCP: /comandos says which server needs sign-in and which tools wait for review (only those)", async () => {
+  const t = setup();
+  (t.gateway.extensions as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+    parseExtensions({
+      commands: [], skills: [], hooks: { present: false, trusted: false }, mcp: { present: false, trusted: false }, mcpServers: ["docs", "fs", "wiki"],
+      mcpDetails: [
+        { name: "docs", transport: "http", url: "https://mcp.example.com/mcp", auth: "needs_sign_in", active: true, pending: [] },
+        { name: "fs", transport: "stdio", auth: "none", active: true, pending: [{ tool: "read", old: { hash: "a", description: "x" }, new: { hash: "b", description: "y" } }] },
+        { name: "wiki", transport: "http", auth: "signed_in", active: true, pending: [] },
+      ],
+    }),
+  );
+  await t.chat.commandsMenu();
+  const listing = t.calls.find((c) => c.startsWith("text ") && c.includes("**Servidores MCP**"))!;
+  expect(listing).toContain("**MCP «docs»**: precisa de entrar");
+  expect(listing).toContain("**MCP «fs»**: 1 ferramenta(s) com uma definição nova à espera da tua revisão (read)");
+  expect(listing).not.toContain("«wiki»");
 });
 
 test("conjunto 11: /backlog abre uma sessão de backlog; o /project continua nela; a conversa normal não a tem", async () => {
@@ -773,4 +810,14 @@ test("RF-G07: depois do Stop, a barra mantém ou descarta (volta ao checkpoint d
   await vi.waitFor(() => expect(bars[1].settled).toEqual(["Descartado — os ficheiros voltaram ao checkpoint 4."]));
   expect(t.gateway.rewind).toHaveBeenCalledWith("S1", 4, false);
   expect((t.deps.reloadFromDisk as ReturnType<typeof vi.fn>).mock.calls.length).toBe(reloads + 1);
+});
+
+test("H5c: as imagens anexadas seguem com a mensagem para o gateway, e a conversa mostra-as", async () => {
+  const t = setup();
+  const shown: string[] = [];
+  (t.deps.presenter as unknown as Record<string, unknown>).userMessage = (q: string) => shown.push(q);
+  t.setScript(() => t.emit(done()));
+  await t.chat.send("o que vês?", [{ name: "ecra.png", data: "iVBORw0KGgo=" }]);
+  expect(t.gateway.send).toHaveBeenCalledWith("S1", "o que vês?", { kind: "chat" }, [{ name: "ecra.png", data: "iVBORw0KGgo=" }]);
+  expect(shown).toEqual(["o que vês?\n\n🖼 ecra.png"]);
 });

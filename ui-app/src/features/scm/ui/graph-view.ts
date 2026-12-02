@@ -113,6 +113,25 @@ function minimap(t: T, vm: GraphVm): string {
   return `<div class="gl-mini" aria-label="${esc(t("activity"))}">${bars}</div>`;
 }
 
+export interface GraphDetailVm { commit: Pick<GraphCommitVm, "h" | "m" | "p"> | undefined; files: GraphVm["files"]; lifecycle: GraphVm["lifecycle"] }
+
+/** The selected commit's panel under the graph (files and lifecycle; "" without a selection). Its own function so
+ *  the composition can replace just this panel when a commit is selected or its files arrive — redrawing the whole
+ *  screen (hundreds of rows and the SVG) for that took 0.2–0.5 s of the UI thread each time. */
+export function renderGraphDetail(t: T, d: GraphDetailVm): string {
+  const sc = d.commit;
+  /* a panel under the graph (inline, it pushed the rows away from the SVG's dots) */
+  const life = d.lifecycle && sc ? `<ol class="gl-life">${d.lifecycle.map((st) => {
+    const label = t(`life-${st.key}` as GraphScreenKey), val = st.state === "pending" ? t("lifeReading") : st.state === "none" ? t(`lifeNone-${st.key}` as GraphScreenKey)
+      : st.state === "not-installed" ? t("lifeGhMissing") : st.state === "not-connected" ? t("lifeNotConnected") : st.state === "error" ? t("lifeError", { e: st.detail ?? "" })
+      : st.key === "tests" ? t("lifeTests", { p: st.text.split("/")[0], f: st.text.split("/")[1], i: st.text.split("/")[2] }) : st.key === "ci" ? t("lifeCi", { n: st.text, name: st.detail ?? "" }) : st.text + (st.detail && st.key === "pr" ? ` · ${st.detail}` : "");
+    const link = st.url ? ` <button class="gl-life-link" data-action="graph:open-url" data-on="${esc(st.url)}">↗</button>` : "";
+    return `<li class="gl-st s-${st.state}"><span class="gl-dot"></span><b>${esc(label)}</b> <span class="gl-dim" title="${esc(st.key === "tests" ? st.detail ?? "" : "")}">${esc(val)}</span>${link}</li>`;
+  }).join("")}</ol>` : "";
+  return !sc ? "" : `<div class="gl-det gl-det-panel"><b class="gl-h">${esc(sc.h)}</b> <span class="gl-msg">${esc(sc.m)}</span><div class="gl-files">${d.files === null || d.files === undefined ? `<span class="gl-dim">${esc(t("readingFiles"))}</span>`
+    : d.files.length ? d.files.map((p) => `<button class="mini" data-action="graph:file" data-on="${esc(p)}">${esc(p)}</button>`).join("") : `<span class="gl-dim">${esc(t("noFiles"))}</span>`}${sc.p.length > 1 ? `<span class="tag">${esc(t("mergeOf", { n: sc.p.length }))}</span>` : ""}</div>${life}</div>`;
+}
+
 export function renderGraphScreen(t: T, vm: GraphVm): string {
   if (!vm.repo) return `<div class="gl"><div class="gl-empty">${esc(t("noRepo"))}</div></div>`;
   const { paths, dots, gw, H } = dag(vm), L = vm.layout;
@@ -131,17 +150,7 @@ export function renderGraphScreen(t: T, vm: GraphVm): string {
     const chips = `${c.type ? `<button class="gl-chip t-${esc(c.type)}" data-action="graph:token" data-on="${esc(tokenFor("type", c.type))}">${esc(c.type)}</button>` : ""}${c.issue ? `<button class="gl-chip gl-issue" data-action="graph:token" data-on="${esc(tokenFor("issue", c.issue))}">${esc(c.issue)}</button>` : ""}`;
     return `<div class="gl-row${sel ? " sel" : ""}${c.match ? "" : " dim"}" data-action="graph:select" data-on="${esc(r.h)}"><span class="gl-refs">${refsHtml}</span><span class="gl-msg">${chips}${esc(c.m)}</span><span class="gl-au"><i style="background:${c.author.col}">${esc(c.author.n.charAt(0))}</i>${esc(c.author.n)}</span><span class="gl-h">${esc(r.h)}</span><span class="gl-t">${esc(c.time)}</span></div>`;
   }).join("");
-  /* the selected commit's files: a panel under the graph (inline, it pushed the rows away from the SVG's dots) */
-  const sc = vm.selected ? vm.commits[vm.selected] : undefined;
-  const life = vm.lifecycle && sc ? `<ol class="gl-life">${vm.lifecycle.map((st) => {
-    const label = t(`life-${st.key}` as GraphScreenKey), val = st.state === "pending" ? t("lifeReading") : st.state === "none" ? t(`lifeNone-${st.key}` as GraphScreenKey)
-      : st.state === "not-installed" ? t("lifeGhMissing") : st.state === "not-connected" ? t("lifeNotConnected") : st.state === "error" ? t("lifeError", { e: st.detail ?? "" })
-      : st.key === "tests" ? t("lifeTests", { p: st.text.split("/")[0], f: st.text.split("/")[1], i: st.text.split("/")[2] }) : st.key === "ci" ? t("lifeCi", { n: st.text, name: st.detail ?? "" }) : st.text + (st.detail && st.key === "pr" ? ` · ${st.detail}` : "");
-    const link = st.url ? ` <button class="gl-life-link" data-action="graph:open-url" data-on="${esc(st.url)}">↗</button>` : "";
-    return `<li class="gl-st s-${st.state}"><span class="gl-dot"></span><b>${esc(label)}</b> <span class="gl-dim" title="${esc(st.key === "tests" ? st.detail ?? "" : "")}">${esc(val)}</span>${link}</li>`;
-  }).join("")}</ol>` : "";
-  const det = !sc ? "" : `<div class="gl-det gl-det-panel"><b class="gl-h">${esc(sc.h)}</b> <span class="gl-msg">${esc(sc.m)}</span><div class="gl-files">${vm.files === null || vm.files === undefined ? `<span class="gl-dim">${esc(t("readingFiles"))}</span>`
-    : vm.files.length ? vm.files.map((p) => `<button class="mini" data-action="graph:file" data-on="${esc(p)}">${esc(p)}</button>`).join("") : `<span class="gl-dim">${esc(t("noFiles"))}</span>`}${sc.p.length > 1 ? `<span class="tag">${esc(t("mergeOf", { n: sc.p.length }))}</span>` : ""}</div>${life}</div>`;
+  const det = renderGraphDetail(t, { commit: vm.selected ? vm.commits[vm.selected] : undefined, files: vm.files, lifecycle: vm.lifecycle });
   const headRow = vm.layout.rows.find((r) => vm.refs ? r.h.slice(0, 7) === (vm.refs.headSha ?? "").slice(0, 7) : vm.fallbackLabels(r.h).some((l) => l.kind === "head"));
   const wipX = 14 + (headRow ? headRow.col : 0) * 18, wipCol = vm.lanes[(headRow ? headRow.col : 0) % vm.lanes.length];
   const wip = vm.wip ? `<div class="gl-row gl-wip" data-action="graph:wip" style="--gw:${gw}px"><svg class="gl-wipdot" width="${gw}" height="32"><circle cx="${wipX}" cy="16" r="5" fill="none" stroke="${wipCol}" stroke-width="2" stroke-dasharray="3 2"/>${headRow ? `<line x1="${wipX}" y1="21" x2="${wipX}" y2="32" stroke="${wipCol}" stroke-width="2" stroke-dasharray="3 2"/>` : ""}</svg><span class="gl-refs"></span><span class="gl-msg">${esc(t("wip", { n: vm.wip.files }))}${vm.wip.staged ? ` <span class="gl-dim">· ${esc(t("wipStaged", { n: vm.wip.staged }))}</span>` : ""}</span><span></span><span class="gl-h">WIP</span><span></span></div>` : "";

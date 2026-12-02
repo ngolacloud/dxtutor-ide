@@ -8,7 +8,9 @@
   button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
   svg.ico{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.15;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
   svg.ico.fill{fill:currentColor;stroke:none}
-  .ic-hole{fill:var(--bg-side)}
+  /* uma FORMA marcada dentro do ícone (a tabela do boot.ts põe `class="fill"` no caminho): sem esta regra
+     ela herdava o `fill:none` do svg e desenhava-se em contorno — medido no motor de desenho, 2026-12-01 */
+  svg.ico .fill{fill:currentColor;stroke:none}
 
   /* search / scm panes */
   .field{margin:8px 10px;background:var(--bg-input);border:1px solid var(--border);border-radius:6px;padding:6px 9px;color:var(--fg-muted);font-size:12.5px;display:flex;align-items:center;gap:7px}

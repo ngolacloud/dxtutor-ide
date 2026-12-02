@@ -4,11 +4,13 @@
 # `checks.toml` declares structural checks and, for Kustomize, the offline command
 # `kubectl kustomize <dir>` (tutor_core::toolcheck has the allow-list). Units 1–11 are graded
 # OFFLINE: commands run with an empty, temporary KUBECONFIG and HOME and never talk to a cluster.
-# Units 12–18 are LIVE (Learn P3b, tutor_core::livecheck): the learner's manifests are applied to a
-# fresh namespace of the course's practice cluster — kind v0.33.0 on rootless Podman, Kubernetes
-# v1.36.4, its own storage and kubeconfig, on an internal network (tutor_eval::kindbox) — and
-# verified with read-only kubectl queries. The images below are the only ones a live step may use:
-# «Prepare course» downloads them once, by digest, with kind and the node image.
+# Units 12–18 are LIVE (tutor_core::livecheck): the learner's manifests are applied to a fresh
+# namespace of the practice cluster — a one-node Kubernetes v1.36.4 that the IDE creates on the
+# learner's machine with `delonix cluster create`, with its own Delonix storage and kubeconfig
+# (tutor_course_env::cluster) — and verified with read-only kubectl queries. The grader runs in the
+# course's devcontainer and sends each kubectl to the IDE, which checks it again (ADR-0008). The
+# images below are the only ones a live step may use: «Prepare course» downloads them once, checked
+# by digest, with the node image.
 # Written against kubectl v1.36 (Kustomize v5.8).
 
 id = "kubernetes-basics"
@@ -17,7 +19,7 @@ category = "tool"
 subject = "kubernetes"
 title = "Kubernetes: Manifests That Mean What They Say"
 level = "beginner"
-summary = "Write Kubernetes manifests that the API server accepts and that do what you meant: Pods, Deployments, Services, configuration, probes, resources, namespaces, Ingress and Kustomize — graded offline, then run for real in a practice cluster (kind on rootless Podman)."
+summary = "Write Kubernetes manifests that the API server accepts and that do what you meant: Pods, Deployments, Services, configuration, probes, resources, namespaces, Ingress and Kustomize — graded offline, then run for real in a practice cluster on your machine (Delonix)."
 
 overview = '''
 **Kubernetes** runs containers on a cluster of machines and keeps them running. You do not start
@@ -55,21 +57,23 @@ What you will learn, in order:
 
 **What you need.** kubectl (https://kubernetes.io/docs/tasks/tools/) for the Kustomize units and the
 live units — the course was written against **kubectl v1.36**, whose built-in Kustomize is v5.8. The
-offline units need nothing but the editor; the live units also need Podman (below).
+offline units need nothing but the editor; the live units also need Delonix (below).
 
 Official documentation: https://kubernetes.io/docs/ — the concepts pages linked in each unit match
 the API versions used here (`v1`, `apps/v1`, `networking.k8s.io/v1`).
 
-**On a real cluster (units 12–18).** The last seven units run your manifests for real, in the
-course's own **practice cluster**: a one-node Kubernetes v1.36.4 made with **kind** on **rootless
-Podman**. Each check applies your files to a fresh namespace, waits for what you asked for — a
-rollout, Pods ready, a Job complete, a Service with endpoints, a container killed for using too much
-memory — and reads the result with `kubectl get`. Prepare the course once («Prepare course»: it
-downloads kind, the node image and the three images the units use, about 1 GB); the cluster is then
-created when you first check a live step (about a minute), uses about 900 MB of memory, and is
-deleted after 20 minutes without use or with «Delete cluster». It never uses your kubeconfig or your
-containers, and it cannot download anything while grading. Live units need **Podman 4.9+** (rootless,
-cgroup v2); without it, units 1–11 still work.
+**On a real cluster (units 12–18).** The last seven units run your manifests for real, in a
+**practice cluster** on your machine: a one-node Kubernetes v1.36.4 that dxtutor creates with
+**Delonix** (`delonix cluster create`, kind mode, no Docker needed). Each check applies your files to
+a fresh namespace, waits for what you asked for — a rollout, Pods ready, a Job complete, a Service
+with endpoints, a container killed for using too much memory — and reads the result with
+`kubectl get`. Prepare the course once («Prepare course»: it downloads the node image and the three
+images the units use, about 1 GB, and checks each one by digest); the cluster is then created when
+you first check a live step (about four minutes), stops after 20 minutes without use (it starts
+again in a minute or two) and is deleted only with «Delete cluster». It has its own Delonix storage and its
+own kubeconfig — yours is never read or changed — and nothing is downloaded while grading. Live units
+need **Delonix 0.2+** (https://ngolacloud.github.io/delonix/) and kubectl; without them, units 1–11
+still work.
 '''
 
 [build]
@@ -3676,12 +3680,15 @@ concepts = '''
 Until now every manifest was checked by reading it. From this unit on, your files are **applied to a
 real cluster** and the checks look at what Kubernetes actually did.
 
-**The practice cluster.** It is a one-node Kubernetes v1.36.4 made with **kind** ("Kubernetes in
-Docker", here on rootless **Podman**): the node is a container that runs the control plane — API
-server, scheduler, controller manager, etcd — and a kubelet with containerd. dxtutor keeps it apart
-from everything else on your machine: its own Podman storage, its own kubeconfig (yours is never
-read), and an internal network, so it cannot download images while grading — the images the units
-use were downloaded once, by digest, when you prepared the course, and loaded into the node.
+**The practice cluster.** It is a one-node Kubernetes v1.36.4 that dxtutor creates on your machine
+with **Delonix** in kind mode (the same node image as kind, "Kubernetes in Docker", without Docker):
+the node is a container that runs the control plane — API server, scheduler, controller manager,
+etcd — and a kubelet with containerd. dxtutor keeps it apart from everything else on your machine:
+its own Delonix storage and its own kubeconfig (yours is never read or changed). Nothing is
+downloaded while grading — the images the units use were downloaded once when you prepared the
+course, checked by digest, and loaded into the node. The grader itself runs in the course's
+container and asks dxtutor for each `kubectl`; dxtutor checks the command and the manifest again
+before running it.
 
 **A fresh namespace per check.** Every time you check a live step, the grader creates a namespace
 (`dxt-<step>-<random>`), applies your files there with `kubectl apply -f`, waits for what the step
@@ -3707,7 +3714,7 @@ is removed. A readiness probe is what tells Kubernetes "ready": without one, a P
 as soon as its container starts, even if the program inside needs seconds to listen.
 
 Official docs: https://kubernetes.io/docs/concepts/workloads/controllers/deployment/ and
-https://kind.sigs.k8s.io/
+https://ngolacloud.github.io/delonix/
 '''
 
 [[unit.step]]
@@ -3866,7 +3873,7 @@ Write `deployment.yaml`: a Deployment named `web` (`apps/v1`, no namespace) that
 rollout. Then it upgrades the image to `nginx:1.28.0-alpine` — a hidden `kustomization.yaml` changes
 only the tag of your Deployment, so your strategy and probe stay — applies that, and waits again. It
 reads the Deployment and its ReplicaSets: 3 ready Pods on the new image, revision 2, and the old
-ReplicaSet kept at 0 replicas. (Prepare the course once; this needs Podman.)
+ReplicaSet kept at 0 replicas. (Prepare the course once; this needs Delonix.)
 '''
 
 [unit.step.project]
@@ -4241,7 +4248,7 @@ Complete `app.yaml` (two documents):
 **Live.** The check first applies a hidden Pod `stranger`, labelled `app: web` and `tier: backend`
 (it runs nginx too, so it is Ready). Then it applies your file, waits for the rollout, and reads the
 Service's EndpointSlice: it must list exactly your 2 Pods — Ready, on port 80 — and not the stranger.
-(Prepare the course once; this needs Podman.)
+(Prepare the course once; this needs Delonix.)
 '''
 
 [unit.step.project]
@@ -4587,7 +4594,7 @@ again. `/tmp/healthy` stays as long as the program runs. Keep its `command`; add
 
 **Live.** The check applies the Pod and waits for it to become Ready, then not Ready (the busy
 moment), then Ready again, and reads it: no restart at all. (Prepare the course once; this needs
-Podman.)
+Delonix.)
 '''
 
 [unit.step.project]
@@ -4905,7 +4912,7 @@ Write `job.yaml`: a Job `sum` (`batch/v1`) that
   the command `["sh", "-c", "echo total=$((20+22))"]`.
 
 **Live.** The check applies the Job, waits for its `Complete` condition, reads it (3 succeeded, no
-failure) and reads its logs, which must say `total=42`. (Prepare the course once; this needs Podman.)
+failure) and reads its logs, which must say `total=42`. (Prepare the course once; this needs Delonix.)
 '''
 
 [unit.step.project]
@@ -5217,7 +5224,7 @@ variable `MODE`, then exits. Make it work:
 
 **Live.** The check applies `config.yaml`, then `show.yaml`, waits for the Job to complete and reads
 its logs: they must show both lines of the file and `MODE=production`. (Prepare the course once;
-this needs Podman.)
+this needs Delonix.)
 '''
 
 [unit.step.project]
@@ -5497,7 +5504,7 @@ Together: 2 × 96Mi + 64Mi = 256Mi of limits, within the quota.
 **Live.** The check applies the quota, your Deployment (it must roll out: every Pod admitted by the
 quota) and the hog, then waits until the hog is terminated, and reads the Pods: the `api` Pods are
 `Guaranteed`, and the hog was `OOMKilled` without a restart. (Prepare the course once; this needs
-Podman.)
+Delonix.)
 '''
 
 [unit.step.project]
@@ -5874,7 +5881,7 @@ makes the "bad release" from your file — the image `nginx:1.28.0-alpine` and a
 `/healthz`, a page nginx does not have (404) — and applies it. `kubectl rollout status` must fail with
 "exceeded its progress deadline" while all 3 old Pods stay available. Then the check runs
 `kubectl rollout undo deployment/web` and waits: the Deployment must be back on
-`nginx:1.27.5-alpine` with 3 Ready Pods. (Prepare the course once; this needs Podman.)
+`nginx:1.27.5-alpine` with 3 Ready Pods. (Prepare the course once; this needs Delonix.)
 '''
 
 [unit.step.project]

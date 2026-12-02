@@ -13,13 +13,18 @@
 //! cargo test -p tutor-eval --test db_deps_e2e -- --ignored
 //! ```
 
-use tutor_core::{load_course, Level, StepKind};
+use tutor_core::{Course, CourseFormat, Level, StepKind};
 
-/// Loads `course_id`, finds the challenge step of `unit_id`, and asserts its
-/// curated reference solution passes the hidden tests through the full evaluator
+/// Loads the official course in `courses/<dir>/`, finds the challenge step of `unit_id`, and asserts
+/// its curated reference solution passes the hidden tests through the full evaluator
 /// (which must provision the step's declared external dependency to compile).
-fn assert_db_challenge_passes(course_id: &str, unit_id: &str) {
-    let course = load_course(course_id).unwrap_or_else(|| panic!("curso {course_id}"));
+fn assert_db_challenge_passes(dir: &str, unit_id: &str) {
+    let path = format!(
+        "{}/../../courses/{dir}/courses/{dir}.toml",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let raw = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let course = Course::parse(&raw, CourseFormat::Toml).unwrap_or_else(|e| panic!("{path}: {e}"));
     let unit = course
         .units
         .iter()
@@ -53,11 +58,11 @@ fn assert_db_challenge_passes(course_id: &str, unit_id: &str) {
 #[test]
 #[ignore = "compiles rusqlite bundled SQLite; run with --ignored"]
 fn rust_db_challenge_passes_via_assess() {
-    assert_db_challenge_passes("rust-beginner", "udb1-connect-query");
+    assert_db_challenge_passes("rust", "udb1-connect-query");
 }
 
 #[test]
 #[ignore = "downloads+compiles modernc.org/sqlite; run with --ignored"]
 fn go_db_challenge_passes_via_assess() {
-    assert_db_challenge_passes("go-basics", "udb1-connect-query");
+    assert_db_challenge_passes("go", "udb1-connect-query");
 }

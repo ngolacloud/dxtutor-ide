@@ -1175,6 +1175,7 @@ dependencies = [
  "reqwest 0.12.28",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
@@ -1184,6 +1185,7 @@ dependencies = [
  "tutor-agent",
  "tutor-board",
  "tutor-core",
+ "tutor-course-env",
  "tutor-eval",
  "tutor-llm",
  "tutor-platform",
@@ -5420,11 +5422,14 @@ dependencies = [
 name = "tutor-agent"
 version = "0.7.0"
 dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.2.17",
  "ignore",
  "libc",
  "regex",
  "serde",
  "serde_json",
+ "sha2",
  "similar",
  "tempfile",
  "toml 0.8.2",
@@ -5450,6 +5455,7 @@ dependencies = [
  "anyhow",
  "tempfile",
  "tutor-core",
+ "tutor-course-env",
  "tutor-eval",
  "tutor-plugins",
  "tutor-protect",
@@ -5464,6 +5470,20 @@ dependencies = [
  "serde",
  "serde_json",
  "toml 0.8.2",
+]
+
+[[package]]
+name = "tutor-course-env"
+version = "0.7.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tutor-core",
+ "tutor-eval",
+ "tutor-plugins",
 ]
 
 [[package]]
@@ -5492,6 +5512,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "tutor-grade"
+version = "0.11.0"
+dependencies = [
+ "anyhow",
+ "serde_json",
+ "tempfile",
+ "tutor-core",
+ "tutor-eval",
+ "tutor-plugins",
+]
+
+[[package]]
 name = "tutor-llm"
 version = "0.7.0"
 dependencies = [
@@ -5510,6 +5542,7 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
+ "serde_norway",
  "sha2",
  "tempfile",
  "tutor-agent",

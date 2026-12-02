@@ -66,8 +66,13 @@ export const agentHistory = (sessionId: string): Promise<unknown> => invoke<unkn
 
 /** Envia uma mensagem (`text: null` repete a partir do histórico). Responde por eventos. */
 /** `origin`: the human request the turn answers (`{kind, issue?, scope?}`, RF-G01). */
-export const sendAgent = (sessionId: string, text: string | null, origin?: { kind: string; issue?: string; scope?: string[] }): Promise<void> =>
-  invoke<void>("codev_agent_send", { sessionId, text, origin: origin ?? null });
+/** `images` (H5c): the images attached to the message, in base64 (the backend checks each). */
+export const sendAgent = (
+  sessionId: string,
+  text: string | null,
+  origin?: { kind: string; issue?: string; scope?: string[] },
+  images?: Array<{ name: string; data: string }>,
+): Promise<void> => invoke<void>("codev_agent_send", { sessionId, text, origin: origin ?? null, images: images?.length ? images : null });
 
 /** `driver`: who drives a PairCode session when the human decides (RF-P04; `null` outside one). */
 export const approveAgent = (sessionId: string, toolUseId: string, allow: boolean, reason?: string, remember?: boolean, driver?: string | null): Promise<boolean> =>
@@ -125,5 +130,15 @@ export const saveAgentPermissions = (root: string, rules: { allow: string[]; den
 export const agentExtensions = (root: string): Promise<unknown> => invoke<unknown>("codev_agent_extensions", { root });
 
 /** Confia nos hooks (`"hooks"`) ou nos servidores MCP (`"mcp"`) do projecto, tal como estão. */
-export const trustAgentFile = (root: string, kind: "hooks" | "mcp" | "sandbox"): Promise<void> =>
+export const trustAgentFile = (root: string, kind: "hooks" | "mcp" | "sandbox" | "llm"): Promise<void> =>
   invoke<void>("codev_agent_trust", { root, kind });
+
+/** Signs in to a remote MCP server (OAuth through the browser; the tokens stay in the OS keychain). */
+export const mcpSignIn = (root: string, server: string): Promise<unknown> => invoke<unknown>("codev_mcp_sign_in", { root, server });
+
+/** Signs out of a remote MCP server (its tokens leave the keychain). */
+export const mcpSignOut = (root: string, server: string): Promise<void> => invoke<void>("codev_mcp_sign_out", { root, server });
+
+/** Approves the changed definition of an MCP tool — the one reviewed (`hash`). */
+export const mcpApproveTool = (root: string, server: string, tool: string, hash: string): Promise<void> =>
+  invoke<void>("codev_mcp_approve_tool", { root, server, tool, hash });

@@ -335,6 +335,10 @@ pub struct IssueUsage {
 #[serde(rename_all = "camelCase")]
 pub struct ChangeSetGroup {
     pub issue_key: Option<String>,
+    /// In the sets of a whole workspace ([`ProjectStore::change_sets_of`]): the project its issue is in, relative
+    /// to the workspace (the same key in another project is another issue). `None`: the workspace's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
     /// The issue's title (empty without an issue, or when the issue was deleted).
     pub title: String,
     pub rows: Vec<ChangeSetRow>,
@@ -392,6 +396,11 @@ pub struct AuditEntry {
     /// priced, or not a turn).
     #[serde(default)]
     pub cost_usd: Option<f64>,
+    /// In a log that joins several Projects ([`ProjectStore::audit_of`]): the folder of the row's Project,
+    /// relative to the exported one (the same key in another Project is another issue). `None`: the
+    /// exported folder's own. Never stored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
 }
 
 /// One test run on a commit (r23 F3, UI-SCM-09).
@@ -1215,11 +1224,41 @@ impl ProjectStore {
                 Some(g) => g.rows.push(row),
                 None => groups.push(ChangeSetGroup {
                     issue_key: key,
+                    project: None,
                     title,
                     rows: vec![row],
                 }),
             }
         }
+        Ok(groups)
+    }
+
+    /// [`Self::change_sets_since`] of `roots` (the workspace `dir` and its projects) in one, the most recent
+    /// first: a session in a project records under that project, and the group of its issue says which one.
+    pub fn change_sets_of(
+        &self,
+        dir: &str,
+        roots: &[String],
+        since: i64,
+    ) -> Result<Vec<ChangeSetGroup>, ProjectError> {
+        let mut groups: Vec<ChangeSetGroup> = Vec::new();
+        for r in roots {
+            let project = project_in(dir, r);
+            for mut g in self.change_sets_since(r, since)? {
+                g.project = project.clone().filter(|_| g.issue_key.is_some());
+                let same = |x: &&mut ChangeSetGroup| {
+                    (&x.issue_key, &x.project) == (&g.issue_key, &g.project)
+                };
+                match groups.iter_mut().find(same) {
+                    Some(x) => x.rows.append(&mut g.rows),
+                    None => groups.push(g),
+                }
+            }
+        }
+        for g in &mut groups {
+            g.rows.sort_by_key(|r| std::cmp::Reverse(r.decided_at));
+        }
+        groups.sort_by_key(|g| std::cmp::Reverse(g.rows.first().map(|r| r.decided_at)));
         Ok(groups)
     }
 
@@ -1326,6 +1365,60 @@ impl ProjectStore {
         Ok(out)
     }
 
+    /// The folders at or under `dir` that have a Project or an audit log. Which of them are the workspace's
+    /// projects is the caller's to say (it may have another repository's folder inside).
+    pub fn roots_under(&self, dir: &str) -> Result<Vec<String>, ProjectError> {
+        let mut st = self.conn.prepare(
+            "SELECT root FROM projects UNION SELECT DISTINCT root FROM audit ORDER BY root",
+        )?;
+        let rows = st.query_map([], |r| r.get::<_, String>(0))?;
+        let mut v = vec![];
+        for r in rows {
+            let r = r?;
+            if std::path::Path::new(&r).starts_with(dir) {
+                v.push(r);
+            }
+        }
+        Ok(v)
+    }
+
+    /// The Project of `root` if it has one; unlike [`Self::load`], never creates it.
+    pub fn read(&self, root: &str) -> Result<Option<Project>, ProjectError> {
+        let has: bool = self.conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM projects WHERE root = ?1)",
+            params![root],
+            |r| r.get(0),
+        )?;
+        has.then(|| read_project(&self.conn, root)).transpose()
+    }
+
+    /// The folders whose log has the row of a Co-Dev worktree made at `path` (`worktree.create`, done), the
+    /// most recent first: the first is the Project whose issue it was made for.
+    pub fn worktree_owners(&self, path: &str) -> Result<Vec<String>, ProjectError> {
+        let scope = format!("worktree {path} · branch ");
+        let mut st = self.conn.prepare(
+            "SELECT root FROM audit WHERE tool = 'codev' AND call = 'worktree.create' AND outcome = 'ok'
+               AND substr(path, 1, length(?1)) = ?1 ORDER BY at DESC, id DESC",
+        )?;
+        let rows = st.query_map(params![scope], |r| r.get(0))?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    /// The audit logs of `roots` (the workspace `dir` and its projects) in one, oldest first: a Co-Dev
+    /// session in a project records in that project's log. Each row of a project says which one.
+    pub fn audit_of(&self, dir: &str, roots: &[String]) -> Result<Vec<AuditEntry>, ProjectError> {
+        let mut v = vec![];
+        for r in roots {
+            let project = project_in(dir, r);
+            v.extend(self.audit(r, None)?.into_iter().map(|e| AuditEntry {
+                project: project.clone(),
+                ..e
+            }));
+        }
+        v.sort_by_key(|e| (e.at, e.id));
+        Ok(v)
+    }
+
     /// The audit log of a folder, oldest first: of one issue (`Some`) or all of it.
     pub fn audit(
         &self,
@@ -1363,6 +1456,7 @@ impl ProjectStore {
                     tokens_out: r.get(20)?,
                     driver: r.get(21)?,
                     cost_usd: r.get(22)?,
+                    project: None,
                 })
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -3128,6 +3222,15 @@ fn move_issue(
         "override"
     };
     do_move(c, root, actor, now, key, &m.from, to, kind, &note)
+}
+
+/// The project folder `root` relative to the workspace `dir` (`None`: `dir` itself).
+fn project_in(dir: &str, root: &str) -> Option<String> {
+    let p = std::path::Path::new(root)
+        .strip_prefix(dir)
+        .map(|p| p.display().to_string())
+        .unwrap_or_else(|_| root.to_string());
+    (!p.is_empty()).then_some(p)
 }
 
 fn read_project(c: &Connection, root: &str) -> Result<Project, ProjectError> {
