@@ -47,7 +47,7 @@ dependências — só `bash`/`awk`/`grep`). Verifica:
   terminal, mensagens a um agente/par/assistente em curso, ditado, gravações com debounce) e os puros e baratos.
 - **A7–A8** — fronteiras da Clean Architecture das features extraídas (abaixo).
   A var `FEATURES` do `arch-check.sh` lista quais governam (hoje `codev`, `ext`,
-  `codereview`, `scm`, `debug`, `board`, `visualizer`, `infra`, `panel`, `learn`, `arch`, `testing`, `lsp`, `project`, `hood` — o «Under the hood» e o traço reais da A8 — `ops` — o separador Ops da A9 —, `codebase` — Dependencies e Onboarding da A10 —, `comments`, `welcome` — a página de boas-vindas da r23 F6 — `protect` — a protecção de dados da r23 F4a — `vault` — o Vault da r23 F4c — `deploy` — o deploy guiado da r23 F4c2 — e `integration` — o painel «Rever e integrar» da fase 4 do Multi Co-Dev); cada nova
+  `codereview`, `scm`, `debug`, `board`, `visualizer`, `infra`, `panel`, `learn`, `arch`, `testing`, `lsp`, `project`, `hood` — o «Under the hood» e o traço reais da A8 — `ops` — o separador Ops da A9 —, `codebase` — Dependencies e Onboarding da A10 —, `comments`, `welcome` — a página de boas-vindas da r23 F6 — `protect` — a protecção de dados da r23 F4a — `vault` — o Vault da r23 F4c — `deploy` — o deploy guiado da r23 F4c2 — e `integration` — o painel «Rever e integrar» da fase 4 do Multi Co-Dev — e `editing` — pares, aspas e indentação ao escrever); cada nova
   extracção acrescenta-se lá. A `arch` (Studio de arquitectura de sistema, separador «Architecture»)
   é uma feature nova e tipada, separada do Studio do catálogo cloud (`features/studio.ts`). Nota: desde a U4i do ADR-0004 nenhuma
   feature tem `@ts-nocheck` (os resíduos `infra.ts`/`visualizer.ts` e o interpretador `vzRun`
@@ -1595,6 +1595,22 @@ features/arch/
   a referência só pela UI e verifica que nenhuma seta atravessa um cartão). GOTCHA-e2e:
   várias sessões partilham `ui-app/dist` e a porta 4179 — para verificar, construir para
   uma pasta própria e servir noutra porta (ou `CI=1`).
+
+## Escrever código: pares, aspas e indentação (`ui-app/src/features/editing/`, 2026-12-02)
+
+Feature tipada (A7/A8). `domain/auto-edit.ts` (puro: texto + selecção → a edição, ou `null` e a tecla segue) fecha
+`()`/`[]`/`{}` e as aspas da linguagem (nunca o `'` no Rust; nunca depois de uma letra, de `\` ou a fechar uma string
+aberta na linha), passa por cima do fecho que está à frente, envolve a selecção, indenta no Enter (um nível depois de
+um opener ou do `:` do Python/YAML; `{|}` abre o bloco), põe o `}` no nível do `{` dele, indenta várias linhas com
+Tab/Shift+Tab e apaga um par vazio ou um nível com o Backspace. A unidade é a do ficheiro (`detectIndent` do
+`lsp/domain/safe-format.ts`); sem indentação, tabs no Go/Makefile, a do curso no Learning Track, senão 4 espaços.
+`ui/keys.ts::autoEditKey` é chamado no `keydown` da vista do ficheiro (`editor.ts`) e do Learning Track (`learn.ts`),
+depois dos atalhos deles; aplica pelo `insertText` (o Ctrl+Z e o `input` de sempre). GOTCHA: o AltGr chega como
+Ctrl+Alt no WebKitGTK (o `{` de um teclado português) — só Ctrl ou só Alt é atalho. A textarea do Learning Track tem
+o `data-path` do ficheiro do exercício (sem ele o completion por palavras não sabia a linguagem e só abria com
+Ctrl+Espaço); sem servidor, as sugestões juntam às palavras dos ficheiros as palavras-chave da linguagem
+(`lsp/domain/keywords.ts`, kind 14). Testes: `tests/editing.test.ts`, `tests/learn.frameworks.test.ts`, os de
+`lsp.fallback-*` e o passo `editing` do auto-teste (o `insertText` real, o cursor, a gravação e o Ctrl+Z).
 
 ## Comentários de linha para o Co-Dev (`ui-app/src/features/comments/`)
 

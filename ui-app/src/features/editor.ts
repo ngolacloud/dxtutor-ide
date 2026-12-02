@@ -36,6 +36,7 @@ import { dbgBreaks, dbgCurrent } from "./debug";
 import { services } from "../app/services";
 import { languageFor } from "./lsp/domain/registry";
 import { fallbackHighlighter, fallbackCopy } from "./lsp/fallback";
+import { autoEditKey } from "./editing/ui/keys";
 
 /* ───── overlay (RF-CODEV-STREAM §8): live Co-Dev hunks drawn over the file ─────
    With an overlay view, the textarea shows the view's text (the file plus the proposed
@@ -98,6 +99,8 @@ function renderFileView(t:{path:string},host:HTMLElement){const f=FS[t.path];hos
     if((e.ctrlKey||e.metaKey)&&e.key==='/'&&window.vsxToggleComment&&window.vsxToggleComment(ta,t.path)){e.preventDefault();(ta.oninput as any)();return;}
     /* LSP P5: Toggle Block Comment — Ctrl+Shift+A (o do VS Code no Linux; fora do editor continua a abrir o assistente) ou Shift+Alt+A */
     if(isBlockCommentKey(e)){e.preventDefault();if(window.vsxToggleComment&&window.vsxToggleComment(ta,t.path,true))ta.oninput?.(new Event('input'));else toast(fallbackCopy('noBlockComment',{lang:languageFor(t.path,ta.value)?.name||fallbackCopy('plainText')}));return;}
+    /* pares e aspas, a indentação do Enter, o `}` no nível do `{`, o Tab com a unidade do ficheiro (feature `editing`) */
+    if(autoEditKey(ta,e,{path:t.path}))return;
     if(e.key==='Tab'){e.preventDefault();if(!document.execCommand('insertText',false,'    '))ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end');(ta.oninput as any)();}};
   ta.onkeyup=ta.onclick=ta.onfocus=()=>stPos();
   bus.emit('editor:file-view',{path:t.path});/* quem decora a vista do ficheiro (p.ex. o aviso de servidor de linguagem em falta) repõe-se aqui */}

@@ -36,8 +36,8 @@ test("Python sem extensão: a gramática do dxtutor pinta; duas letras abrem as 
   await page.keyboard.type("co");
   const box = page.locator("#lsp-complete");
   await expect(box).toBeVisible();
-  await expect(box.locator(".lsp-c-note")).toHaveText("Words from your open files — no suggestions from a language server");
-  await expect(box.locator(".lsp-c-row .lsp-c-label")).toHaveText(["compute_total"]);
+  await expect(box.locator(".lsp-c-note")).toHaveText("Words from your open files and the language's keywords — no suggestions from a language server");
+  await expect(box.locator(".lsp-c-row .lsp-c-label")).toHaveText(["compute_total", "continue"]);
   await page.keyboard.press("Enter");
   await expect(box).toHaveCount(0);
   await expect(ta).toHaveValue(/\ncompute_total$/);

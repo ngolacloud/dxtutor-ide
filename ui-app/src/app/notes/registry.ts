@@ -9,6 +9,7 @@ import type { FeatureNotes } from "./types";
 import { CODEREVIEW_NOTES } from "../../features/codereview/notes";
 import { BOARD_NOTES } from "../../features/board/notes";
 import { LSP_NOTES } from "../../features/lsp/notes";
+import { EDITING_NOTES } from "../../features/editing/notes";
 import { TESTING_NOTES } from "../../features/testing/notes";
 import { CODEV_NOTES } from "../../features/codev/notes";
 import { PROJECT_NOTES } from "../../features/project/notes";
@@ -24,7 +25,7 @@ import { TITLEBAR_NOTES } from "../../features/titlebar/notes";
 import { LAYOUT_NOTES } from "../../features/layout/notes";
 
 export const NOTES: FeatureNotes[] = [
-  CODEV_NOTES, INTEGRATION_NOTES, CODEREVIEW_NOTES, BOARD_NOTES, PROJECT_NOTES, TESTING_NOTES, LSP_NOTES,
+  CODEV_NOTES, INTEGRATION_NOTES, CODEREVIEW_NOTES, BOARD_NOTES, PROJECT_NOTES, TESTING_NOTES, LSP_NOTES, EDITING_NOTES,
   /* r23 F4–F5 */
   PROTECT_NOTES, OPS_NOTES, PLATFORM_NOTES, VAULT_NOTES, DEPLOY_NOTES,
   LEARN_NOTES,

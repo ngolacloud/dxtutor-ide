@@ -171,6 +171,27 @@ describe("passo de projecto (vários ficheiros)", () => {
     expect(document.querySelector(".lt-fbtn.on")!.getAttribute("data-on")).toBe("shop/config.py");
   });
 
+  it("o editor do curso sabe o ficheiro (as sugestões e a linguagem): fecha o `(` e indenta depois do `:`; o só de leitura fica", async () => {
+    await openProject();
+    const ta = ed();
+    expect(ta.dataset.path).toMatch(/shop\/cart\.py$/);
+    const key = (k: string) => { const e = new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }); ta.dispatchEvent(e); return e.defaultPrevented; };
+    ta.value = ""; ta.dispatchEvent(new Event("input", { bubbles: true }));
+    ta.setRangeText("def f", 0, 0, "end");
+    expect(key("(")).toBe(true);
+    expect(ta.value).toBe("def f()");
+    ta.setSelectionRange(7, 7);
+    ta.setRangeText(":", 7, 7, "end");
+    expect(key("Enter")).toBe(true);
+    expect(ta.value).toBe("def f():\n    ");
+    click(document.querySelectorAll<HTMLButtonElement>(".lt-files .lt-fbtn")[2]); // shop/config.py, só de leitura (a vista é outra)
+    const ro = ed(), e = new KeyboardEvent("keydown", { key: "(", bubbles: true, cancelable: true });
+    expect(ro.readOnly).toBe(true);
+    ro.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(false);
+    expect(ro.value).toBe("VAT = 0.14\n");
+  });
+
   it("«Submit» entrega só os editáveis, com o que o aluno escreveu, na linguagem do runtime; a solução em ficheiros aparece ao passar", async () => {
     const passed = { correctness: { passed: true, summary: "testes passaram", raw: "" }, gabarito: { solution: "", time: "", space: "", justification: "Sum first, VAT once.", files: { "shop/cart.py": SOLVED_CART } } };
     await openProject();

@@ -76,7 +76,10 @@ describe("palavras do completion", () => {
     const r = wc.at(text, text.length, false)!;
     expect(r.wordStart).toBe(text.length - 2);
     // as do ficheiro aberto pela distância ao cursor, depois as do outro .py (o README não é Python)
-    expect(r.items.map((i) => [i.label, i.detail])).toEqual([["pass", "word"], ["compute", "word"], ["def", "word"], ["compute_total", "word · b.py"]]);
+    expect(r.items.filter((i) => i.detail !== "keyword").map((i) => [i.label, i.detail])).toEqual([["pass", "word"], ["compute", "word"], ["def", "word"], ["compute_total", "word · b.py"]]);
+    // depois delas, as palavras-chave do Python (uma que já está no ficheiro, como o `def`, aparece uma vez, como palavra)
+    expect(r.items.slice(4).every((i) => i.detail === "keyword" && i.kind === 14)).toBe(true);
+    expect(r.items.filter((i) => i.label === "def")).toHaveLength(1);
     expect(wc.at("def x\nc", 7, false)).toBeNull(); // 1 letra
     expect(wc.at("def x\nc", 7, true)).not.toBeNull(); // Ctrl+Espaço
     expect(wc.at("x = 3", 5, true)).toBeNull(); // a escrever um número

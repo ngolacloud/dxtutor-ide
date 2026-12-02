@@ -65,10 +65,13 @@ export function collectWords(text: string, skip: { start: number; end: number } 
   return [...hits.values()];
 }
 
+/** As palavras-chave como sugestões (pela ordem da lista). */
+export const keywordHits = (words: readonly string[]): WordHit[] => words.map((word, i) => ({ word, distance: i, count: 0 }));
+
 /** As palavras de vários ficheiros como sugestões: primeiro as do ficheiro aberto (as mais perto do
  *  cursor primeiro), depois as dos outros (pela ordem dos ficheiros e do texto). Uma palavra aparece
  *  uma vez, com o `detail` do primeiro sítio onde aparece. */
-export function wordItems(sources: ReadonlyArray<{ hits: WordHit[]; detail: string }>): CompletionItem[] {
+export function wordItems(sources: ReadonlyArray<{ hits: WordHit[]; detail: string; kind?: number }>): CompletionItem[] {
   const seen = new Set<string>();
   const out: CompletionItem[] = [];
   for (const s of sources) {
@@ -78,7 +81,7 @@ export function wordItems(sources: ReadonlyArray<{ hits: WordHit[]; detail: stri
       seen.add(h.word);
       out.push({
         label: h.word,
-        kind: 1, // Text: como as sugestões por palavras do VS Code
+        kind: s.kind ?? 1, // Text: como as sugestões por palavras do VS Code (14 = Keyword)
         detail: s.detail,
         documentation: "",
         sortText: String(out.length).padStart(6, "0"),
