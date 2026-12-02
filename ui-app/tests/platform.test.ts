@@ -49,6 +49,7 @@ function fakes(opts: { approve?: boolean } = {}) {
   let verifyDone = true;
   let inc = INC;
   let metricsFail: string | null = null;
+  let logsFail: string | null = null;
   const port: PlatformPort = {
     queue: async () => { calls.push("queue"); return QUEUE; },
     verify: async (_r, id, title) => { calls.push(`verify ${id} ${title}`); return verifyDone ? { done: true, proof: "ana reviewed: APPROVED" } : { done: false, proof: null }; },
@@ -62,6 +63,7 @@ function fakes(opts: { approve?: boolean } = {}) {
     status: async (_r, id, status, note) => { calls.push(`status ${id} ${status} ${note}`); inc = { ...inc, incident: { ...inc.incident, status: status as never } }; return inc.incident; },
     feedback: async (_r, id, right) => { calls.push(`feedback ${id} ${right}`); },
     metricsCheck: async (_r, id) => { calls.push(`metrics ${id}`); if (metricsFail) throw new Error(metricsFail); return ["metrics · web: errors 0.01% in the hour before, 4.20% since 15 min before it opened"]; },
+    logsCheck: async (_r, id) => { calls.push(`logs ${id}`); if (logsFail) throw new Error(logsFail); return ["logs · web: 12 error lines in the hour before, 340 since 15 min before it opened (Loki http://loki:3100)", "logs · web · level=error db timeout"]; },
   };
   const p = makePlatform({
     port,
@@ -70,7 +72,7 @@ function fakes(opts: { approve?: boolean } = {}) {
     codev: { available: () => true, ask: (r) => asked.push(r as never) },
     say: (k, prm) => (prm ? `${k} ${JSON.stringify(prm)}` : k),
   });
-  return { p, calls, confirms, texts, toasts, asked, world, notDone: () => { verifyDone = false; }, metricsFails: (m: string) => { metricsFail = m; } };
+  return { p, calls, confirms, texts, toasts, asked, world, notDone: () => { verifyDone = false; }, metricsFails: (m: string) => { metricsFail = m; }, logsFails: (m: string) => { logsFail = m; } };
 }
 
 describe("a fila", () => {
@@ -165,6 +167,31 @@ describe("NOTAS-r23 ponto 3: as métricas no incidente", () => {
   });
 });
 
+describe("NOTAS-r23 ponto 3(b): os logs no incidente", () => {
+  it("«Verificar os logs» pede ao backend e relê o incidente; sem fonte, o erro diz porquê", async () => {
+    const f = fakes();
+    await f.p.openIncident(INC.incident.id);
+    await f.p.logsCheck();
+    expect(f.calls).toContain(`logs ${INC.incident.id}`);
+    expect(f.p.state().error).toBeNull();
+    f.logsFails("no logs source: .dxtutor/metrics.json has no loki");
+    await f.p.logsCheck();
+    expect(f.p.state().error).toBe("no logs source: .dxtutor/metrics.json has no loki");
+  });
+  it("o botão está no painel do incidente, logo depois do das métricas", async () => {
+    const f = fakes();
+    const t = (k: string) => k;
+    f.p.setTab("incidents");
+    await f.p.openIncident(INC.incident.id);
+    const host = document.createElement("div");
+    host.innerHTML = renderPlatform(t as never, f.p.state(), true, true);
+    const acts = [...host.querySelectorAll("[data-action]")].map((e) => e.getAttribute("data-action"));
+    expect(acts).toContain("pf:logs");
+    expect(acts.indexOf("pf:logs")).toBe(acts.indexOf("pf:metrics") + 1);
+    expect(host.textContent).toContain("logsCheck");
+  });
+});
+
 describe("a vista", () => {
   it("a fila com porquê, acção, verificar e passar; feito, equipa, medido e o que não foi lido; a revisão com as fontes; o incidente com a confiança", async () => {
     const f = fakes();
@@ -201,11 +228,13 @@ describe("o adaptador Tauri", () => {
     await port.submit("/p", 49, "approve", "", "why");
     await port.add("/p", 3, "not-checked", "db", "no source");
     await port.metricsCheck("/p", 3);
+    await port.logsCheck("/p", 3);
     expect(seen).toEqual([
       ["queue_verify", { root: "/p", id: "review:49", title: "t" }],
       ["pr_review_submit", { root: "/p", pr: 49, decision: "approve", body: "", reason: "why" }],
       ["incident_add", { root: "/p", id: 3, kind: "not-checked", text: "db", reason: "no source" }],
       ["incident_metrics_check", { root: "/p", id: 3 }],
+      ["incident_logs_check", { root: "/p", id: 3 }],
     ]);
   });
 });

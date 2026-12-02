@@ -43,7 +43,7 @@ export interface StepRun {
   id: number; runId: string; path: string; runbook: string; n: number; title: string; kind: StepKind; command: string;
   exitCode: number | null; output: string; expect: string; matched: boolean | null; note: string | null; actor: string; at: number; ms: number;
 }
-export interface DataSource { kind: "cicd" | "cost" | "obs" | "cloud"; connected: boolean; via: string | null; notes: string; hint: string | null }
+export interface DataSource { kind: "cicd" | "cost" | "obs" | "logs" | "cloud"; connected: boolean; via: string | null; notes: string; hint: string | null }
 export interface EvidenceFile { path: string; content: string }
 export interface AcceptedRisk { id: number; key: string; kind: "finding" | "drift"; label: string; reason: string; actor: string; at: number; expires: number }
 

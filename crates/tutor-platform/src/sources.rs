@@ -1,8 +1,8 @@
 //! The data sources of the Platform activity (r23 F5a, docs/v2/AUDIT-r23.md §4.5 — RF-BK-Q03): CI/CD,
-//! cloud cost, metrics and logs, cloud inventory. Always read-only, connected explicitly; without one the
+//! cloud cost, metrics, logs, cloud inventory. Always read-only, connected explicitly; without one the
 //! state is «not connected», never an estimated number. Here, CI/CD is GitHub through `gh` (signed in,
-//! read verbs only) and metrics are Prometheus (`crate::metrics`, `.dxtutor/metrics.json`); the others have no
-//! connector yet and say how one would be connected.
+//! read verbs only), metrics are Prometheus (`crate::metrics`) and logs are Loki (`crate::logs`), both from
+//! `.dxtutor/metrics.json`; the others have no connector yet and say how one would be connected.
 
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Source {
-    /// `cicd` | `cost` | `obs` | `cloud`
+    /// `cicd` | `cost` | `obs` | `logs` | `cloud`
     pub kind: String,
     pub connected: bool,
     /// how it is read when connected (`gh, read-only`)
@@ -91,6 +91,7 @@ pub fn status(
         cicd,
         none("cost", "A read-only cost source (AWS Cost Explorer, GCP Billing export, Azure Cost Management, or Kubecost) with credentials from Vault — no connector yet"),
         crate::metrics::source(store, root),
+        crate::logs::source(store, root),
         none("cloud", "A read-only cloud inventory with short-lived credentials from Vault (e.g. vault read aws/creds/inventory-readonly) — no connector yet"),
     ]
 }
@@ -117,6 +118,7 @@ mod tests {
                 ("cicd", false),
                 ("cost", false),
                 ("obs", false),
+                ("logs", false),
                 ("cloud", false)
             ]
         );

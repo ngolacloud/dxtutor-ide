@@ -108,6 +108,9 @@ const ACTIONS: ActionTable = {
   "ops-metrics-token": { on: "click", run: () => { void ops.setMetricsToken(); } },
   "ops-metrics-clear": { on: "click", run: () => { void ops.clearMetricsToken(); } },
   "ops-metrics-reload": { on: "click", run: () => { void ops.loadSources(); } },
+  "ops-logs-token": { on: "click", run: () => { void ops.setLogsToken(); } },
+  "ops-logs-clear": { on: "click", run: () => { void ops.clearLogsToken(); } },
+  "ops-logs-reload": { on: "click", run: () => { void ops.loadSources(); } },
 };
 bindActions(ACTIONS);
 
@@ -163,5 +166,6 @@ registerActions({
   "pf:postmortem": { click: () => platform.postmortem() },
   "pf:ask-cause": { click: () => platform.askCause() },
   "pf:metrics": { click: () => { void platform.metricsCheck(); } },
+  "pf:logs": { click: () => { void platform.logsCheck(); } },
 });
 

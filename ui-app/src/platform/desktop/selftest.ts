@@ -1249,6 +1249,41 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         await v.revoke(w).catch(() => undefined);
       }
     });
+    // NOTAS-r23 ponto 3(b): a fonte de logs (Loki) na app real. Com um Loki do runner (DXTUTOR_SELFTEST_LOKI) prova-se
+    // a leitura; sem ele prova-se o caminho HONESTO, que é o que mais interessa: a fonte aparece na lista de fontes, um
+    // endereço que não serve `/loki/api/v1` NUNCA é dado como ligado, e a verificação de um incidente é recusada no
+    // Rust («no logs source») em vez de devolver números inventados.
+    await step("logs", async () => {
+      const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
+      const env = async (k: string) => ((await sh("printenv", [k])) as { stdout: string }).stdout.trim();
+      const loki = await env("DXTUTOR_SELFTEST_LOKI"), prom = await env("DXTUTOR_SELFTEST_PROM");
+      const url = loki || prom || "http://127.0.0.1:1";
+      const root = R.root as string;
+      writeFile(ROOT + ".dxtutor/metrics.json", JSON.stringify({ loki: { url, auth: { kind: "none" } } }, null, 2));
+      writeFile(ROOT + ".dxtutor/slo.json", JSON.stringify({ services: [{ name: "web", objective: 99, window: "5m", errors: "e[$window]", total: "t[$window]", logs: '{job="web"}' }] }, null, 2));
+      flushSave(); await idle();
+      try {
+        const sources = await inv("sources_status", { root }) as Array<{ kind: string; connected: boolean; notes: string }>;
+        const row = sources.find((s) => s.kind === "logs");
+        type O = { configured: boolean; connected: boolean; url: string | null; version: string | null; notes: string; services: Array<{ service: string; selector: string | null; lastHour: number | null; notes: string }> };
+        const o = await inv("logs_status", { root }) as O;
+        const inc = await inv("incident_open", { root, title: "selftest log check", severity: "SEV-4" }) as { id: number };
+        let lines: string[] = [];
+        let refusal = "";
+        try { lines = await inv("incident_logs_check", { root, id: inc.id }) as string[]; } catch (e) { refusal = String(e); }
+        const res = { real: !!loki, url: o.url, configured: o.configured, connected: o.connected, version: o.version, notes: o.notes, row: row ? { connected: row.connected, notes: row.notes } : null, services: o.services, lines, refusal };
+        if (!row) throw new Error("logs: the source is missing from sources_status — " + JSON.stringify(res));
+        if (!o.configured || o.url !== url) throw new Error("logs: " + JSON.stringify(res));
+        if (loki) {
+          if (!o.connected || !row.connected || !lines.length || !/^logs · web: /.test(lines[0])) throw new Error("logs (real Loki): " + JSON.stringify(res));
+        } else if (o.connected || row.connected || !refusal.includes("no logs source") || lines.length) {
+          throw new Error("logs (the honest path): " + JSON.stringify(res));
+        }
+        return res;
+      } finally {
+        delete FS[ROOT + ".dxtutor/metrics.json"]; delete FS[ROOT + ".dxtutor/slo.json"]; flushSave(); await idle();
+      }
+    });
     // A8: «Under the hood» real com a toolchain desta máquina — as instruções de uma linha em debug e
     // em release, o bytecode Python, os estágios do compilador, uma execução medida, o crescimento com N
     // e o traço real (Rust e Python).
