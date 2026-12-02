@@ -57,10 +57,10 @@ struct Session {
 
 impl Session {
     fn launch(program: &str, args: &[String], cwd: Option<&str>) -> Result<Session, String> {
-        if crate::debug::gdb_path().is_none() {
+        let Some(gdb) = crate::debug::gdb_path() else {
             return Err("gdb not found on PATH — install gdb (or lldb) for step-debugging".into());
-        }
-        let mut cmd = Command::new("gdb");
+        };
+        let mut cmd = Command::new(gdb);
         cmd.args(["--interpreter=mi3", "-q", "--args", program])
             .args(args)
             .stdin(Stdio::piped())
@@ -298,10 +298,7 @@ fn parse_stack(lines: &[String]) -> Vec<Frame> {
 }
 
 fn gdb_path() -> Option<std::path::PathBuf> {
-    let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path)
-        .map(|d| d.join("gdb"))
-        .find(|p| p.is_file())
+    tutor_eval::dbgtools::gdb()
 }
 
 // ── Session registry (managed by Tauri) ─────────────────────────────────────────────
