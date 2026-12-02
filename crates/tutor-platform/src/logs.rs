@@ -92,11 +92,7 @@ pub fn live(store: &dyn Store, root: &Path) -> Result<Live, Unconnected> {
     let api = metrics::connect(store, &ep, "loki")?;
     let version = version(&api).map_err(|e| off(e, None))?;
     let slos = metrics::load_slos(root).map_err(|e| off(e, None))?;
-    Ok(Live {
-        api,
-        version,
-        slos,
-    })
+    Ok(Live { api, version, slos })
 }
 
 /// Loki's version. Older builds answer the buildinfo path without the envelope, so a missing version is `?`
@@ -160,10 +156,7 @@ pub fn count(
     window: &str,
     at: Option<f64>,
 ) -> Result<Option<f64>, String> {
-    let q = format!(
-        "sum(count_over_time({}[{window}]))",
-        stream(sel, filter)
-    );
+    let q = format!("sum(count_over_time({}[{window}]))", stream(sel, filter));
     api.scalar_on(QUERY, &q, at)
 }
 
@@ -206,7 +199,7 @@ pub fn sample(
             }
         }
     }
-    xs.sort_by(|a, b| b.0.cmp(&a.0));
+    xs.sort_by_key(|a| std::cmp::Reverse(a.0));
     xs.truncate(limit);
     Ok(xs.into_iter().map(|(_, l)| show(&l)).collect())
 }
@@ -279,7 +272,10 @@ pub fn incident_lines(l: &Live, opened_ms: i64, now_ms: i64) -> Vec<String> {
                     .into_iter()
                     .map(|x| format!("logs · {} · {x}", s.name)),
             ),
-            Err(e) => out.push(format!("logs · {}: the lines could not be read: {e}", s.name)),
+            Err(e) => out.push(format!(
+                "logs · {}: the lines could not be read: {e}",
+                s.name
+            )),
         }
     }
     let without: Vec<&str> = l

@@ -12,7 +12,8 @@ fn vector(n: f64) -> String {
     format!("{{\"status\":\"success\",\"data\":{{\"resultType\":\"vector\",\"result\":[{{\"metric\":{{}},\"value\":[1,\"{n}\"]}}]}}}}")
 }
 
-const NO_STREAMS: &str = "{\"status\":\"success\",\"data\":{\"resultType\":\"streams\",\"result\":[]}}";
+const NO_STREAMS: &str =
+    "{\"status\":\"success\",\"data\":{\"resultType\":\"streams\",\"result\":[]}}";
 
 fn streams(lines: &[(&str, &str)]) -> String {
     let vs: Vec<String> = lines
@@ -259,7 +260,11 @@ fn without_an_error_filter_every_line_is_counted_and_the_line_says_so() {
     let l = live(&MemStore::default(), d.path()).unwrap();
     let lines = incident_lines(&l, 1_700_000_000_000, 1_700_000_600_000);
     assert_eq!(lines.len(), 1, "no streams: no sample lines — {lines:?}");
-    assert!(lines[0].contains("7 lines in the hour before"), "{}", lines[0]);
+    assert!(
+        lines[0].contains("7 lines in the hour before"),
+        "{}",
+        lines[0]
+    );
     assert!(
         lines[0].contains("counting every line — no logErrors filter in .dxtutor/slo.json"),
         "{}",
