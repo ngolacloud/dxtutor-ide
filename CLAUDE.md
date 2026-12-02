@@ -47,7 +47,7 @@ dependências — só `bash`/`awk`/`grep`). Verifica:
   terminal, mensagens a um agente/par/assistente em curso, ditado, gravações com debounce) e os puros e baratos.
 - **A7–A8** — fronteiras da Clean Architecture das features extraídas (abaixo).
   A var `FEATURES` do `arch-check.sh` lista quais governam (hoje `codev`, `ext`,
-  `codereview`, `scm`, `debug`, `board`, `visualizer`, `infra`, `panel`, `learn`, `arch`, `testing`, `lsp`, `project`, `hood` — o «Under the hood» e o traço reais da A8 — `ops` — o separador Ops da A9 —, `codebase` — Dependencies e Onboarding da A10 —, `comments`, `welcome` — a página de boas-vindas da r23 F6 — `protect` — a protecção de dados da r23 F4a — `vault` — o Vault da r23 F4c — `deploy` — o deploy guiado da r23 F4c2 — e `integration` — o painel «Rever e integrar» da fase 4 do Multi Co-Dev); cada nova
+  `codereview`, `scm`, `debug`, `board`, `visualizer`, `infra`, `panel`, `learn`, `arch`, `testing`, `lsp`, `project`, `hood` — o «Under the hood» e o traço reais da A8 — `ops` — o separador Ops da A9 —, `codebase` — Dependencies e Onboarding da A10 —, `comments`, `welcome` — a página de boas-vindas da r23 F6 — `protect` — a protecção de dados da r23 F4a — `vault` — o Vault da r23 F4c — `deploy` — o deploy guiado da r23 F4c2 — e `integration` — o painel «Rever e integrar» da fase 4 do Multi Co-Dev — e `editing` — pares, aspas e indentação ao escrever); cada nova
   extracção acrescenta-se lá. A `arch` (Studio de arquitectura de sistema, separador «Architecture»)
   é uma feature nova e tipada, separada do Studio do catálogo cloud (`features/studio.ts`). Nota: desde a U4i do ADR-0004 nenhuma
   feature tem `@ts-nocheck` (os resíduos `infra.ts`/`visualizer.ts` e o interpretador `vzRun`
@@ -1175,7 +1175,7 @@ cpp, sql.
   linguagem do curso dá extensão, indentação e avaliador. Sem curso: «Coming soon», como uma
   linguagem sem plugin.
 - **Lições interactivas** (`tutor_core::lesson`; no Rust, todas as unidades: `u1` a `u26` e as de bases de dados `udb1` a `udb6`; no Go, todas as unidades: `u1` a `u20` e
-  `udb1` a `udb6`; no Python, por agora `py-u01` a `py-u11`, as outras ainda com `concepts` e drills): um passo
+  `udb1` a `udb6`; no Python, por agora `py-u01` a `py-u15`, as outras ainda com `concepts` e drills): um passo
   `concept` com `[[unit.step.lesson]]` (text/note/run/fail/trace/ask/table) abre num leitor a toda a largura no lugar do
   `body`. Cada texto é `{en, pt}` e o curso segue a língua da IDE (`[unit.pt]`, `[unit.step.pt]`, `justification_pt`): o backend manda as
   duas e só o `learn/domain/lesson.ts` (`localizeCourse`) escolhe, ao ler (`course()`; o `LOCALE` ainda não existe no eval).
@@ -1186,6 +1186,16 @@ cpp, sql.
   sozinho. GOTCHA-markdown: o `mdFull` não aguenta um `*` de código dentro de itálico/negrito (o teste `draws …` apanha-o).
   Testes: `cargo test -p tutor-core lesson`, `-p tutor-grade`, `-p dxtutor-ide a_forbidden_answer`, `tests/learn.lessons.test.ts`,
   `e2e/learn-lesson.e2e.ts`.
+- **Código com realce nos textos do curso** (2026-12-02): o markdown do Learning Track (enunciado, leitura, conceitos,
+  dicas, justificações, os blocos de texto das lições) passa por `mdFull(s, fenceHl)` — cada bloco de código é realçado
+  pela língua da cerca (```go, ```rust, ```sql; `syntax.ts::extOfLang`) com o `hlLines` do editor; uma cerca sem língua
+  (saídas, diagramas) fica texto. A solução de referência é realçada pela extensão. Sem o segundo argumento o `mdFull` dá o
+  HTML de sempre (os outros ecrãs e os goldens). O realce conhece as palavras-chave de cada linguagem dos cursos
+  (`LANG_KW`: `func` no Go, `def` no Python…), também no editor. Testes: `tests/syntax.test.ts`, `tests/learn.lessons.test.ts`.
+- **O treino de escrita compara só as linhas com código** (`learn/domain/drill.ts::drillState`, 2026-12-02): as linhas
+  vazias do alvo não contam (nem no «n/N linhas»), uma linha vazia a mais no que se escreveu não desalinha nada, e a
+  indentação não conta (tabs ou espaços). O alvo mostra-se com o ✓ ao lado da linha (o `.tl` global do Testing era
+  coluna: `.lt-target .tl` repõe a linha). Testes: `tests/learn.drill.test.ts`.
 - **Passos de projecto** (`tutor_core::ProjectFiles`, `crates/tutor-core/src/project.rs`): um
   desafio com `project` (starter/tests/solution em ficheiros, `main`, `readonly`) no lugar de
   `starter`/`tests`/`gabarito`. As regras (caminhos seguros, só editáveis na entrega, só de leitura
@@ -1604,6 +1614,22 @@ features/arch/
   várias sessões partilham `ui-app/dist` e a porta 4179 — para verificar, construir para
   uma pasta própria e servir noutra porta (ou `CI=1`).
 
+## Escrever código: pares, aspas e indentação (`ui-app/src/features/editing/`, 2026-12-02)
+
+Feature tipada (A7/A8). `domain/auto-edit.ts` (puro: texto + selecção → a edição, ou `null` e a tecla segue) fecha
+`()`/`[]`/`{}` e as aspas da linguagem (nunca o `'` no Rust; nunca depois de uma letra, de `\` ou a fechar uma string
+aberta na linha), passa por cima do fecho que está à frente, envolve a selecção, indenta no Enter (um nível depois de
+um opener ou do `:` do Python/YAML; `{|}` abre o bloco), põe o `}` no nível do `{` dele, indenta várias linhas com
+Tab/Shift+Tab e apaga um par vazio ou um nível com o Backspace. A unidade é a do ficheiro (`detectIndent` do
+`lsp/domain/safe-format.ts`); sem indentação, tabs no Go/Makefile, a do curso no Learning Track, senão 4 espaços.
+`ui/keys.ts::autoEditKey` é chamado no `keydown` da vista do ficheiro (`editor.ts`) e do Learning Track (`learn.ts`),
+depois dos atalhos deles; aplica pelo `insertText` (o Ctrl+Z e o `input` de sempre). GOTCHA: o AltGr chega como
+Ctrl+Alt no WebKitGTK (o `{` de um teclado português) — só Ctrl ou só Alt é atalho. A textarea do Learning Track tem
+o `data-path` do ficheiro do exercício (sem ele o completion por palavras não sabia a linguagem e só abria com
+Ctrl+Espaço); sem servidor, as sugestões juntam às palavras dos ficheiros as palavras-chave da linguagem
+(`lsp/domain/keywords.ts`, kind 14). Testes: `tests/editing.test.ts`, `tests/learn.frameworks.test.ts`, os de
+`lsp.fallback-*` e o passo `editing` do auto-teste (o `insertText` real, o cursor, a gravação e o Ctrl+Z).
+
 ## Comentários de linha para o Co-Dev (`ui-app/src/features/comments/`)
 
 Feature nova e tipada (governada por A7/A8), ao estilo do «Start discussion» do Antigravity: com o
@@ -1862,6 +1888,27 @@ O Prometheus do projecto, só lido (`GET /api/v1/…`). Desbloqueia o portão `s
 - Testes: `cargo test -p tutor-platform metrics` (um Prometheus real quando está no PATH: as consultas inválidas à própria
   API são os erros), `deploy::tests::the_slo_gate_and_its_waiver`, `review::…capacity_and_error_budget_from_metrics`,
   `tests/ops.test.ts`, `tests/platform.test.ts` e o passo `metrics` do auto-teste (Prometheus e Vault dev do runner).
+
+## Fonte de logs (NOTAS-r23 ponto 3(b), `tutor_platform::logs`)
+
+O Loki do projecto, só lido (`GET /loki/api/v1/…`), para a cronologia de um incidente e para o Ops:
+- **Configuração:** o campo `loki` do MESMO `.dxtutor/metrics.json` (URL + `auth` `none`/`keychain`/`vault`, o cliente e
+  o token da fonte de métricas; a conta do keychain é o URL, por isso o `metrics_token_set` serve os dois).
+- **Que streams são de um serviço di-lo o projecto:** no `.dxtutor/slo.json`, ao lado do SLO, `logs` (selector LogQL,
+  p.ex. `{app="web"}`; o `load_slos` recusa um que não comece por `{`) e, opcional, `logErrors` (o filtro de linha de um
+  erro). **Nada é adivinhado:** um serviço sem selector é reportado como não verificado, com o porquê; sem `logErrors`
+  conta-se TODA a linha e a frase di-lo.
+- **Incidente:** `incident_logs_check` põe na cronologia, como verificações feitas, quantas linhas cada serviço registou
+  na hora antes da abertura e desde 15 min antes dela, as últimas 3 linhas e quais os serviços sem selector.
+- **Segredos:** cada linha de log passa pela redacção (`tutor_protect`) e é cortada aos 200 caracteres, numa linha só —
+  um log é o sítio mais provável para um segredo aparecer. O token nunca chega à UI.
+- **UI:** a fonte `logs` nas Fontes de dados (o `obs` passou a ser só «Métricas») e a secção «Loki» do Ops
+  (`features/ops`: `domain/logs.ts`, `logs_status`), com «Check logs» no painel do incidente.
+- GOTCHA-A8: o código da subárvore da feature não pode dizer `window` — a janela de contagem é «a última hora»/`period`.
+- Testes: `cargo test -p tutor-platform logs::` (Loki falso: as consultas enviadas, a ordem das linhas, o segredo que
+  não sai, o selector recusado, o Loki que não responde), `tests/ops.test.ts`, `tests/platform.test.ts` e o passo `logs`
+  do auto-teste (com `DXTUTOR_SELFTEST_LOKI` lê a sério; sem ele prova que um endereço que não serve `/loki/api/v1`
+  nunca é dado como ligado).
 
 ## Novo projecto: os templates do Delonix (`crates/tutor-scaffold`, `ui-app/src/features/newproject/`)
 

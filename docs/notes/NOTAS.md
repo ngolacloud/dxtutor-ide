@@ -13,6 +13,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Project](#project) — 11 acções
 - [Testes](#testes) — 1 acção
 - [Servidor de linguagem (LSP)](#servidor-de-linguagem-lsp) — 13 acções
+- [Escrever código: pares, aspas e indentação automáticos](#escrever-codigo-pares-aspas-e-indentacao-automaticos) — 1 acção
 - [Protecção de dados — nenhum segredo sai da máquina](#proteccao-de-dados-nenhum-segredo-sai-da-maquina) — 4 acções
 - [Ops — infraestrutura, Kubernetes, runbooks e evidências](#ops-infraestrutura-kubernetes-runbooks-e-evidencias) — 12 acções
 - [Platform — a minha fila, revisão de PR de infra e incidentes](#platform-a-minha-fila-revisao-de-pr-de-infra-e-incidentes) — 3 acções
@@ -1419,7 +1420,7 @@ Um ficheiro Python, Go, Java, Shell, Makefile ou Dockerfile tem realce de sintax
 
 **Onde:** editor: ao escrever 2 letras de um nome · Ctrl+Espaço
 
-Quando nenhum servidor de linguagem sugere nada (não está instalado, não há pasta aberta, ou respondeu sem sugestões), a lista do completion mostra as palavras que já estão escritas: as do ficheiro (as mais perto do cursor primeiro) e as dos outros separadores abertos da mesma linguagem. A lista diz por cima que são palavras dos ficheiros abertos, e cada palavra diz de onde vem. Nunca se juntam às sugestões do servidor.
+Quando nenhum servidor de linguagem sugere nada (não está instalado, não há pasta aberta, ou respondeu sem sugestões), a lista do completion mostra as palavras que já estão escritas: as do ficheiro (as mais perto do cursor primeiro) e as dos outros separadores abertos da mesma linguagem; depois, as palavras-chave e os nomes de sempre da linguagem (`func`, `println!`, `fmt.Println`), para um ficheiro novo — um exercício do Learning Track — também ter sugestões. A lista diz por cima que são palavras dos ficheiros abertos, e cada palavra diz de onde vem. Nunca se juntam às sugestões do servidor.
 
 **Como usar**
 
@@ -1430,6 +1431,7 @@ Quando nenhum servidor de linguagem sugere nada (não está instalado, não há 
 
 1. Os ganchos do completion (`lsp/ui/completion-hooks.ts`) perguntam primeiro ao servidor; sem sugestões, perguntam à `lsp/application/word-completion.ts`, que junta as palavras (`lsp/domain/words.ts`: letras, dígitos, `_` e `$`, com pelo menos 3 caracteres; a que estás a escrever não conta).
 2. Os outros separadores lêem-se pelos stores (`app/store`), no máximo 8, só os da mesma linguagem do registo.
+3. As palavras-chave vêm de `lsp/domain/keywords.ts`, pelo `id` do registo de linguagens, e aparecem marcadas como palavra-chave.
 
 **Dicas**
 
@@ -1489,6 +1491,48 @@ Sem um servidor que formate o ficheiro, o Shift+Alt+F tira os espaços no fim da
 - Um ficheiro sem estilo dominante (tantas linhas com tabs como com espaços) não é re-indentado.
 
 <sub>Cobre: `lsp:format-fallback`</sub>
+
+---
+
+## Escrever código: pares, aspas e indentação automáticos
+
+O editor fecha os parênteses, os colchetes, as chavetas e as aspas, mantém a indentação quando carregas em Enter (e sobe um nível depois de um `{` ou do `:` do Python), põe o `}` no nível do `{` dele e indenta com a unidade do ficheiro. Vale no editor de ficheiros e no do Learning Track.
+
+<sub>Código: `ui-app/src/features/editing/` · revisto em 2026-12-02</sub>
+
+| Acção | Onde |
+|---|---|
+| [Pares, aspas e indentação ao escrever](#pares-aspas-e-indentacao-ao-escrever) | editor: ao escrever `(` `[` `{` `"` `'` `` ` `` · editor: Enter, Tab, Shift+Tab, Backspace · Learning Track: o editor do exercício |
+
+### Pares, aspas e indentação ao escrever
+
+**Onde:** editor: ao escrever `(` `[` `{` `"` `'` `` ` `` · editor: Enter, Tab, Shift+Tab, Backspace · Learning Track: o editor do exercício
+
+Escrever `(` dá `()` com o cursor no meio; com texto seleccionado, envolve-o. Escrever o fecho que já lá está passa por cima dele. O Enter entre `{` e `}` abre o bloco com o fecho na linha de baixo. O Backspace num par vazio apaga os dois, e nos espaços à cabeça da linha apaga um nível. O Tab com várias linhas seleccionadas indenta-as todas; o Shift+Tab tira um nível.
+
+**Como usar**
+
+1. Escreve normalmente: `func main() {` e Enter dá a linha de dentro já indentada e o `}` por baixo.
+2. Para envolver uma palavra em aspas ou parênteses, selecciona-a e escreve a aspa ou o parêntese.
+3. Selecciona várias linhas e carrega em Tab (ou Shift+Tab) para mudar a indentação de todas.
+
+**Fluxo (por dentro)**
+
+1. As regras são puras (`editing/domain/auto-edit.ts`): recebem o texto e a selecção e devolvem a edição; a linguagem vem do registo de linguagens pelo nome do ficheiro. `editing/ui/keys.ts` aplica-a pelo `insertText` do browser, por isso o Ctrl+Z desfaz cada passo e o ficheiro grava-se como quando escreves.
+2. A unidade de indentação é a que o ficheiro já usa (tabs ou N espaços, a mesma detecção do «Format Document» sem servidor); num ficheiro sem indentação, tabs no Go e no Makefile, a do curso no Learning Track e 4 espaços no resto.
+3. Uma aspa não se fecha depois de uma letra (`don't`), depois de `\` nem quando está a fechar uma string já aberta na linha; o `'` nunca se fecha no Rust (os lifetimes). Um parêntese só se fecha antes de espaço, do fim da linha, de outro fecho ou de `,` `;` `:`.
+4. Com a lista de sugestões aberta, o Enter e o Tab são dela (aceitam a sugestão).
+
+**Dicas**
+
+- O `{` e o `[` de um teclado português (AltGr) também contam: o AltGr chega ao editor como Ctrl+Alt.
+
+**Limites**
+
+- Num ficheiro sem linguagem conhecida (um `.txt`) nada se fecha sozinho; o Enter só mantém a indentação.
+- O fecho passa por cima do que já está escrito à frente do cursor, mesmo que não tenha sido o editor a pô-lo.
+
+<sub>Cobre: `editing:keys`</sub>
 
 ---
 
@@ -1832,31 +1876,36 @@ Corre os runbooks do repositório (`runbooks/*.md`) passo a passo. As verificaç
 
 **Onde:** Ops › Fontes de dados
 
-Diz que fontes estão ligadas: o CI/CD pelo `gh` (só leitura) e as métricas pelo Prometheus do projecto, com o orçamento de erro de cada SLO e a capacidade do cluster; custo e inventário da cloud aparecem «não ligada», com como ligar — nunca um número estimado.
+Diz que fontes estão ligadas: o CI/CD pelo `gh` (só leitura), as métricas pelo Prometheus do projecto — com o orçamento de erro de cada SLO e a capacidade do cluster — e os logs pelo Loki, com o selector de cada serviço e quantas linhas registou na última hora; custo e inventário da cloud aparecem «não ligada», com como ligar — nunca um número estimado.
 
 **Como usar**
 
 1. Para o CI/CD, instala o GitHub CLI e corre `gh auth login`.
 2. Para as métricas, cria `.dxtutor/metrics.json` com o URL do Prometheus e a autenticação: `none`, `keychain` (depois «Set token…», que guarda o token no keychain do sistema) ou `vault` (o token lido de um caminho KV no Vault).
 3. Os SLOs ficam em `.dxtutor/slo.json`, revistos em PR como o código: por serviço, o objectivo (p. ex. 99,9), a janela (`30d`) e as consultas PromQL de erros e de total, com `$window` onde vai o intervalo; `deployments` diz que Deployments o SLO cobre.
-4. «Measure again» volta a perguntar ao Prometheus.
+4. Para os logs, acrescenta o `loki` ao mesmo `.dxtutor/metrics.json` (URL e autenticação, como no Prometheus; o token fica no keychain na conta do URL do Loki).
+5. Que streams são de um serviço di-lo o `.dxtutor/slo.json`, ao lado do SLO: o `logs` é o selector LogQL (p. ex. `{app="web"}`) e o `logErrors`, opcional, o filtro de linha de um erro (p. ex. `|= "level=error"`).
+6. «Measure again» volta a perguntar ao Prometheus e ao Loki.
 
 **Fluxo (por dentro)**
 
 1. `sources_status` vê se o `gh` tem sessão e se a origin do projecto está no GitHub, e se o Prometheus responde.
 2. `metrics_status` mede cada SLO: orçamento restante = 1 − taxa de erro ÷ (1 − objectivo) na janela, e a taxa de queima da última hora; a capacidade são os pedidos de CPU e memória sobre o alocável (kube-state-metrics).
-3. O token nunca sai do backend: vai para o keychain ou vem do Vault, e entra na redacção.
+3. `logs_status` pergunta a versão ao Loki e, por serviço com selector, quantas linhas há na última hora (`sum(count_over_time(<selector>[1h]))`), em GETs de `/loki/api/v1/…`.
+4. O token nunca sai do backend: vai para o keychain ou vem do Vault, e entra na redacção.
 
 **Dicas**
 
 - Sem pedidos na janela, o orçamento diz «no requests» em vez de um número.
+- Um serviço sem `logs` no `slo.json` aparece como não verificado, com o porquê: o dxtutor não adivinha que streams são dele.
 
 **Limites**
 
 - Ainda não há ligadores de custo nem de inventário.
 - Sem o kube-state-metrics no Prometheus, a capacidade diz que não o encontra.
+- Sem `logErrors`, a contagem dos logs é de TODAS as linhas do serviço, e a frase di-lo — o que é um erro nos logs declara-o o projecto.
 
-<sub>Cobre: `sources_status`, `ops-metrics-token`, `ops-metrics-clear`, `ops-metrics-reload`</sub>
+<sub>Cobre: `sources_status`, `ops-metrics-token`, `ops-metrics-clear`, `ops-metrics-reload`, `logs_status`, `ops-logs-token`, `ops-logs-clear`, `ops-logs-reload`</sub>
 
 ### Exportar evidências (ISO 27001)
 
@@ -1952,19 +2001,22 @@ Incidentes locais, abertos por uma pessoa: a cronologia (evidência, verificaç�
 1. «Open an incident…» pede o que está a acontecer e a gravidade (SEV-1 a SEV-4).
 2. Junta evidência e verificações; uma verificação não feita pede o porquê.
 3. «Mitigated…» e «Resolve…» (com o resumo do que aconteceu); depois de mitigado, responde se a causa principal estava certa.
-4. «✦ Likely causes» pede ao Co-Dev as causas pela evidência; «✦ Draft the postmortem» escreve o rascunho em `docs/postmortems/INC-n.md` como proposta.
+4. «Check metrics» e «Check logs» medem o que as fontes dizem sobre a janela do incidente e põem cada linha na cronologia.
+5. «✦ Likely causes» pede ao Co-Dev as causas pela evidência; «✦ Draft the postmortem» escreve o rascunho em `docs/postmortems/INC-n.md` como proposta.
 
 **Fluxo (por dentro)**
 
 1. Os incidentes vivem na base do Project; abrir e mudar de estado vão ao registo de auditoria.
 2. A confiança nunca passa de «baixa» sem uma fonte de métricas.
 3. «Check metrics» pergunta ao Prometheus a taxa de erro de cada SLO na hora antes da abertura e desde 15 minutos antes dela, e regista cada linha na cronologia como uma verificação feita.
+4. «Check logs» pergunta ao Loki quantas linhas cada serviço registou nessas duas janelas e traz as últimas três (mascaradas pela redacção e cortadas), mais uma linha a dizer que serviços não têm selector — o que não foi verificado também fica escrito.
 
 **Limites**
 
 - Não há fonte de incidentes (PagerDuty, Opsgenie…): cada incidente é aberto à mão.
+- «Check logs» só mede os serviços com `logs` no `.dxtutor/slo.json`.
 
-<sub>Cobre: `pf:new-incident`, `pf:reload-incidents`, `pf:incident`, `pf:add`, `pf:status`, `pf:feedback`, `pf:postmortem`, `pf:ask-cause`, `pf:metrics`, `cmd:Platform: Incidents`</sub>
+<sub>Cobre: `pf:new-incident`, `pf:reload-incidents`, `pf:incident`, `pf:add`, `pf:status`, `pf:feedback`, `pf:postmortem`, `pf:ask-cause`, `pf:metrics`, `pf:logs`, `cmd:Platform: Incidents`</sub>
 
 ---
 

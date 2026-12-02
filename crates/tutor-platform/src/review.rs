@@ -874,6 +874,8 @@ esac
                 errors: "sum(errs[$window])".into(),
                 total: "sum(reqs[$window])".into(),
                 deployments: vec![],
+                logs: None,
+                log_errors: None,
             }],
         };
         let [cap, budget] = metric_checks(&Ok(&l));

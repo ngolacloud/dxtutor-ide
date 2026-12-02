@@ -482,6 +482,7 @@ mod tests {
             "u14b-closures",
             "u14c-iterators",
             "u15-lifetimes",
+            "u15b-smart-pointers",
             "u16-send-sync",
             "u17-threads",
             "u18-channels",
@@ -1038,9 +1039,9 @@ mod python_tests {
     #[test]
     fn python_basics_tem_a_forma_do_curso_oficial() {
         forma_oficial("python-basics", "python");
-        // As unidades u01–u11 abrem com uma lição; a apresentação também está em português.
+        // As unidades u01–u15 abrem com uma lição; a apresentação também está em português.
         let c = repo_course("python-basics").unwrap();
-        for u in &c.units[..11] {
+        for u in &c.units[..15] {
             assert!(!u.steps[0].lesson.is_empty(), "{} sem lição", u.id);
         }
         assert!(!c.pt.title.is_empty() && !c.pt.overview.is_empty());

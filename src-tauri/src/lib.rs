@@ -127,7 +127,8 @@ use commands::iac::{iac_apply_command, iac_pipeline_run, iac_state};
 use commands::llm_policy::{llm_gateway_routes, llm_policy_status};
 use commands::lsp_install::{lsp_install_download, lsp_install_plan};
 use commands::metrics::{
-    incident_metrics_check, metrics_status, metrics_token_clear, metrics_token_set,
+    incident_logs_check, incident_metrics_check, logs_status, metrics_status, metrics_token_clear,
+    metrics_token_set,
 };
 use commands::missions::{compile_pipeline, run_drill, run_measured, trace_execution};
 use commands::ops::{
@@ -1272,6 +1273,8 @@ pub fn run() {
             metrics_token_set,
             metrics_token_clear,
             incident_metrics_check,
+            logs_status,
+            incident_logs_check,
             protect_hook_plan,
             protect_hook_install,
             secret_scan,

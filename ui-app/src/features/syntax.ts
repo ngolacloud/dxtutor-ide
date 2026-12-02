@@ -12,11 +12,30 @@
    também do `Object.assign(window,…)` do `app.ts` (senão ReferenceError travava
    o chunk). */
 
-import { esc } from "../core";
+import { esc, type CodeHl } from "../core";
 
 /** Palavras-chave (Rust/TS/SQL) realçadas como `kw`; usado só por `hlLine`. */
 const KW =
   /^(?:pub|fn|let|mut|for|in|if|else|while|loop|match|return|use|mod|impl|trait|struct|enum|type|const|static|self|Self|crate|async|await|export|import|from|function|class|interface|extends|new|var|void|null|true|false|as|CREATE|TABLE|INDEX|ON|NOT|NULL|PRIMARY|KEY|REFERENCES|DELETE|CASCADE|SELECT|FROM|WHERE|ORDER|BY|DESC|ASC|LIMIT|INSERT|INTO|VALUES|TEXT|INTEGER|UNIQUE|DEFAULT|AND|OR)$/;
+
+/** As palavras-chave de cada linguagem dos cursos que o `KW` comum não tem (`func` no Go, `def` no Python). */
+const LANG_KW: Record<string, ReadonlySet<string>> = Object.fromEntries(
+  Object.entries({
+    go: "package func var type struct interface map chan go defer select case switch default range break continue fallthrough goto nil",
+    py: "def class None True False elif pass lambda with yield try except finally raise not and or is del global nonlocal assert while break continue",
+    java: "package class interface extends implements public private protected static final abstract void int long double float boolean char byte short this super new throw throws try catch finally switch case default break continue record var instanceof null",
+    kt: "package fun val var class object interface data sealed open override private public internal companion when is in null this super try catch finally throw break continue suspend",
+    cs: "namespace using class struct interface record public private protected internal static readonly void int long double float bool string char var new this base null try catch finally throw switch case default break continue async await foreach",
+    cpp: "include namespace using class struct public private protected template typename virtual override void int long double float bool char auto const constexpr static nullptr this new delete try catch throw switch case default break continue std",
+    swift: "import func var let class struct enum protocol extension init self Self guard switch case default break continue nil throws throw try catch do public private internal static some any async await",
+    sh: "if then else elif fi for while do done case esac function in return local export echo",
+  }).flatMap(([ext, words]) => {
+    const set = new Set(words.split(" "));
+    const exts = ext === "cpp" ? ["cpp", "cc", "cxx", "hpp", "hh", "h", "c"] : ext === "kt" ? ["kt", "kts"] : ext === "py" ? ["py", "pyi"] : ext === "sh" ? ["sh", "bash", "zsh"] : [ext];
+    return exts.map((e) => [e, set] as const);
+  }),
+);
+const isKw = (w: string, ext: string): boolean => KW.test(w) || !!LANG_KW[ext]?.has(w);
 
 /* Que comentários e strings cada linguagem tem. O realce é por linha, mas um comentário de bloco atravessa linhas:
    quem desenha um ficheiro pergunta `blockStarts` e passa a cada linha se ela começa dentro de um (2026-12-01: o
@@ -92,9 +111,9 @@ function hlCode(s: string, ext: string): string {
     else if (m[2]) out += `<span class="str">${x}</span>`;
     else if (m[3]) out += `<span class="num">${x}</span>`;
     else if (m[4]) out += `<span class="mac">${x}</span>`;
-    else if (m[5]) out += `<span class="${KW.test(m[5]) ? "kw" : "fn"}">${x}</span>`;
+    else if (m[5]) out += `<span class="${isKw(m[5], ext) ? "kw" : "fn"}">${x}</span>`;
     else
-      out += KW.test(m[6])
+      out += isKw(m[6], ext)
         ? `<span class="kw">${x}</span>`
         : /^\p{Lu}\p{Ll}/u.test(m[6])
           ? `<span class="ty">${x}</span>`
@@ -181,6 +200,17 @@ export function hlLines(lines: readonly string[], ext: string): string[] {
 }
 
 export { hlLine };
+
+/** A extensão de uma língua de cerca de markdown (```rust → rs); uma desconhecida é ela própria (```go, ```sql). */
+const LANG_EXT: Record<string, string> = { rust: "rs", typescript: "ts", javascript: "js", python: "py", golang: "go", kotlin: "kt", csharp: "cs", "c#": "cs", "c++": "cpp", shell: "sh", bash: "sh", zsh: "sh", yaml: "yml", markdown: "md", docker: "dockerfile" };
+export const extOfLang = (lang: string): string => LANG_EXT[lang] || lang;
+/** Cercas sem língua ou de texto (saídas, diagramas, moradas): ficam como estão. */
+const PLAIN = new Set(["", "text", "txt", "plain", "plaintext", "output", "console", "diff"]);
+
+/** O realce dos blocos de código de um texto em markdown (`mdFull(s, fenceHl)`): a língua da cerca escolhe as regras,
+ *  e os comentários de bloco seguem de linha em linha. */
+export const fenceHl: CodeHl = (code, lang) =>
+  PLAIN.has(lang) ? esc(code) : hlLines(code.split("\n"), extOfLang(lang)).join("\n");
 
 /* ── publicação transitória no window (shim para o residual) ──
    paintEd/diff/cat/outline (app.ts) e v5.ts/v6.ts resolvem hlLine por nome livre. */

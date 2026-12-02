@@ -14,6 +14,7 @@ import type { IacTab, OpsState } from "../application/ops-service";
 import type { IacFinding, ResourceChange, Stage, StageStatus } from "../domain/types";
 import type { OpsKey } from "./messages";
 import { budgetLine, capacityLine } from "../domain/metrics";
+import { serviceLine } from "../domain/logs";
 
 export type T = (k: OpsKey, p?: Record<string, string | number>) => string;
 
@@ -190,7 +191,7 @@ function runbookSection(t: T, st: OpsState, canAsk: boolean): string {
   return head + about + problems + steps + hist;
 }
 
-const SRC_KEY: Record<string, OpsKey> = { cicd: "srcCicd", cost: "srcCost", obs: "srcObs", cloud: "srcCloud" };
+const SRC_KEY: Record<string, OpsKey> = { cicd: "srcCicd", cost: "srcCost", obs: "srcObs", logs: "srcLogs", cloud: "srcCloud" };
 function sourcesSection(t: T, st: OpsState): string {
   if (!st.sources) return `<div class="sec-empty">${t("loading")}</div>`;
   return st.sources.map((s) => `<div class="ops-row"><b>${t(SRC_KEY[s.kind])}</b>${s.connected ? `<span class="ops-ok">${t("srcConnected")}</span><span class="ops-dim notr">${esc(s.via ?? "")}</span>` : `<span class="ops-why">${t("srcNotConnected")}</span><span class="ops-dim notr">${esc(s.notes === "not connected" ? "" : s.notes)}</span>`}${!s.connected && s.hint ? `<span class="ops-msg notr">${esc(s.hint)}</span>` : ""}</div>`).join("");
@@ -211,6 +212,19 @@ function metricsSection(t: T, st: OpsState): string {
   return head + budgets + cap;
 }
 
+/* NOTAS-r23 point 3(b): the logs source — the Loki endpoint and, per service, the selector the project declares */
+function logsSection(t: T, st: OpsState): string {
+  const g = st.logs;
+  if (!g || !g.configured) return "";
+  const tok = g.auth === "keychain" ? btn("ops-logs-token", t("metricsSetToken")) + btn("ops-logs-clear", t("metricsClearToken")) : "";
+  const head = `<div class="ops-bar"><b>${t("logsTitle")}</b><span class="ops-dim notr">${esc(g.url ?? "")}${g.version ? ` · ${esc(g.version)}` : ""} · ${esc(t("metricsAuth", { a: g.auth ?? "none" }))}</span><span class="ops-sp"></span>${tok}${btn("ops-logs-reload", t("metricsReload"))}</div>`;
+  if (!g.connected) return head + `<div class="ops-why notr">${esc(g.notes)}</div>` + (g.hint ? `<div class="ops-msg notr">${esc(g.hint)}</div>` : "");
+  const withSel = g.services.filter((s) => s.selector !== null);
+  if (!withSel.length) return head + `<div class="sec-empty">${t("logsNoSelectors")}</div>`;
+  return head + `<div class="ops-dim">${esc(t("logsSelectors", { f: ".dxtutor/slo.json" }))}</div>`
+    + g.services.map((s) => `<div class="ops-row"><span class="${s.selector === null || s.lastHour === null ? "ops-dim" : "ops-ok"} notr">${esc(serviceLine(s))}</span>${s.selector !== null && !s.errorFilter ? `<span class="ops-dim">${t("logsEveryLine")}</span>` : ""}</div>`).join("");
+}
+
 export function renderOps(t: T, st: OpsState, canAsk: boolean, desktop: boolean): string {
   if (!desktop) return `<div class="ops"><div class="sec-empty">${t("needDesktop")}</div></div>`;
   return `<div class="ops"><div class="ops-top"><b>${t("title")}</b><span class="ops-dim">${t("sub")}</span><span class="ops-sp"></span>${btn("ops-evidence", st.evidence.busy ? t("running") : t("evidence"), "", "btn ghost", st.evidence.busy)}</div>${st.ran ? `<div class="ops-ran notr">${esc(t("ran", { c: st.ran }))}</div>` : ""}
@@ -218,5 +232,5 @@ export function renderOps(t: T, st: OpsState, canAsk: boolean, desktop: boolean)
     <section class="ops-sec"><h3>${t("kube")}</h3>${kubeSection(t, st, canAsk)}</section>
     <section class="ops-sec"><h3>${t("cloud")}</h3>${cloudSection(t, st)}</section>
     <section class="ops-sec ops-rb"><h3>${t("runbooks")}</h3>${runbookSection(t, st, canAsk)}</section>
-    <section class="ops-sec"><h3>${t("sources")}</h3>${sourcesSection(t, st)}${metricsSection(t, st)}</section></div>`;
+    <section class="ops-sec"><h3>${t("sources")}</h3>${sourcesSection(t, st)}${metricsSection(t, st)}${logsSection(t, st)}</section></div>`;
 }
