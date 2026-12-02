@@ -14,7 +14,7 @@ crate: connecting and querying, transactions and atomicity, WAL mode with connec
 pools, the N+1 query problem, pagination, and indexes with query plans — followed by
 an advanced track on Rust's type system: traits,
 generics, trait bounds, associated types, static vs dynamic dispatch, closures,
-iterators, lifetimes,
+iterators, lifetimes, smart pointers (Box, Rc, RefCell),
 and Send/Sync with object safety. Then an advanced concurrency track — threads,
 channels, shared state with Arc/Mutex, and data parallelism — and a data
 structures & algorithms track: stacks and queues, linked lists, maps and sets,
@@ -48,7 +48,7 @@ Three ideas run through the whole course. **Ownership**: every value has exactly
 
 - **Basic:** printing, variables and types, decisions, loops and functions.
 - **Intermediate:** ownership and borrowing, `Vec` and `HashMap`, structs and enums, error handling, then a Database track with SQLite through the `rusqlite` crate: queries, transactions, WAL mode and connection pools, the N+1 problem, pagination and indexes.
-- **Advanced:** the type system (traits, generics, bounds, associated types, dispatch, closures, iterators, lifetimes, `Send`/`Sync`), concurrency (threads, channels, shared state, parallelism) and data structures and algorithms.
+- **Advanced:** the type system (traits, generics, bounds, associated types, dispatch, closures, iterators, lifetimes, smart pointers, `Send`/`Sync`), concurrency (threads, channels, shared state, parallelism) and data structures and algorithms.
 
 ## How each unit works
 
@@ -85,7 +85,7 @@ Três ideias atravessam o curso. **Posse:** cada valor tem um só dono, e a mem�
 
 - **Básico:** imprimir, variáveis e tipos, decisões, ciclos e funções.
 - **Intermédio:** posse e empréstimos, `Vec` e `HashMap`, structs e enums, erros, e depois as bases de dados com SQLite pela crate `rusqlite`: consultas, transacções, modo WAL e pools de ligações, o problema N+1, paginação e índices.
-- **Avançado:** o sistema de tipos (traits, genéricos, limites, tipos associados, despacho, closures, iteradores, lifetimes, `Send`/`Sync`), a concorrência (threads, canais, estado partilhado, paralelismo) e as estruturas de dados e algoritmos.
+- **Avançado:** o sistema de tipos (traits, genéricos, limites, tipos associados, despacho, closures, iteradores, lifetimes, ponteiros inteligentes, `Send`/`Sync`), a concorrência (threads, canais, estado partilhado, paralelismo) e as estruturas de dados e algoritmos.
 
 ## Como é cada unidade
 
