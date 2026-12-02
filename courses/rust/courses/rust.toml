@@ -13,7 +13,8 @@ error handling. Then an intermediate Database track using SQLite via the `rusqli
 crate: connecting and querying, transactions and atomicity, WAL mode with connection
 pools, the N+1 query problem, pagination, and indexes with query plans — followed by
 an advanced track on Rust's type system: traits,
-generics, trait bounds, associated types, static vs dynamic dispatch, lifetimes,
+generics, trait bounds, associated types, static vs dynamic dispatch, closures,
+iterators, lifetimes,
 and Send/Sync with object safety. Then an advanced concurrency track — threads,
 channels, shared state with Arc/Mutex, and data parallelism — and a data
 structures & algorithms track: stacks and queues, linked lists, maps and sets,
@@ -47,7 +48,7 @@ Three ideas run through the whole course. **Ownership**: every value has exactly
 
 - **Basic:** printing, variables and types, decisions, loops and functions.
 - **Intermediate:** ownership and borrowing, `Vec` and `HashMap`, structs and enums, error handling, then a Database track with SQLite through the `rusqlite` crate: queries, transactions, WAL mode and connection pools, the N+1 problem, pagination and indexes.
-- **Advanced:** the type system (traits, generics, bounds, associated types, dispatch, lifetimes, `Send`/`Sync`), concurrency (threads, channels, shared state, parallelism) and data structures and algorithms.
+- **Advanced:** the type system (traits, generics, bounds, associated types, dispatch, closures, iterators, lifetimes, `Send`/`Sync`), concurrency (threads, channels, shared state, parallelism) and data structures and algorithms.
 
 ## How each unit works
 
@@ -84,7 +85,7 @@ Três ideias atravessam o curso. **Posse:** cada valor tem um só dono, e a mem�
 
 - **Básico:** imprimir, variáveis e tipos, decisões, ciclos e funções.
 - **Intermédio:** posse e empréstimos, `Vec` e `HashMap`, structs e enums, erros, e depois as bases de dados com SQLite pela crate `rusqlite`: consultas, transacções, modo WAL e pools de ligações, o problema N+1, paginação e índices.
-- **Avançado:** o sistema de tipos (traits, genéricos, limites, tipos associados, despacho, lifetimes, `Send`/`Sync`), a concorrência (threads, canais, estado partilhado, paralelismo) e as estruturas de dados e algoritmos.
+- **Avançado:** o sistema de tipos (traits, genéricos, limites, tipos associados, despacho, closures, iteradores, lifetimes, `Send`/`Sync`), a concorrência (threads, canais, estado partilhado, paralelismo) e as estruturas de dados e algoritmos.
 
 ## Como é cada unidade
 
@@ -13832,6 +13833,1320 @@ pub fn receipt(items: &[Box<dyn Priced>]) -> Vec<String> {
 '''
 justification = "One line per item and one sum: **O(n)** time, and the `n + 1` lines: **O(n)** space."
 justification_pt = "Uma linha por item e uma soma: tempo **O(n)**, e as `n + 1` linhas: espaço **O(n)**."
+
+[[unit]]
+id = "u14b-closures"
+title = "Closures: functions that remember"
+intro = '''
+A discount rule chosen while the program runs, a counter of what was sold: a closure is a function written in place that can use the variables around it.
+'''
+difficulty = 14
+level = "advanced"
+
+[unit.pt]
+title = "Closures: funções que se lembram"
+intro = '''
+Uma regra de desconto escolhida enquanto o programa corre, um contador do que se vendeu: uma closure é uma função escrita no sítio que pode usar as variáveis à volta dela.
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "c14b-closures"
+title = "Functions written in place"
+points = 5
+difficulty = 14
+intro = '''
+`|price| price * 2` is a closure: a function with no name, written where it is used. It can read, change or take the variables of the code around it, and the compiler records which with one of three traits: `Fn`, `FnMut` or `FnOnce`.
+'''
+[unit.step.pt]
+title = "Funções escritas no sítio"
+intro = '''
+`|price| price * 2` é uma closure: uma função sem nome, escrita onde é usada. Pode ler, mudar ou levar as variáveis do código à volta dela, e o compilador regista qual com um de três traits: `Fn`, `FnMut` ou `FnOnce`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "why"
+md.en = '''
+## The problem: a rule that is not known yet
+
+The shop changes its discount every week: 10% this week, 5% the next, a fixed 100 Kz on Fridays. Writing one function per rule
+and choosing among them with an `if` gets old fast. What the code needs is to **receive the rule** as a value, the way it
+receives a price.
+
+A **closure** is that value: `|price| price - price / 10` is a function with no name. The parameters go between bars, then the
+body.
+'''
+md.pt = '''
+## O problema: uma regra que ainda não se conhece
+
+A loja muda o desconto todas as semanas: 10% nesta, 5% na seguinte, 100 Kz fixos às sextas. Escrever uma função por regra e
+escolher entre elas com um `if` cansa depressa. O que o código precisa é de **receber a regra** como um valor, tal como recebe um
+preço.
+
+Uma **closure** é esse valor: `|price| price - price / 10` é uma função sem nome. Os parâmetros vão entre barras, depois o corpo.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "first"
+code = '''
+fn main() {
+    let ten_off = |price: u32| price - price / 10;
+    let percent = 5;
+    let some_off = |price: u32| price - price * percent / 100;
+
+    println!("{} {}", ten_off(1200), some_off(1200));
+}
+'''
+output = "1080 1140"
+note.en = '''
+`ten_off` is called like a function. `some_off` does something a function cannot: it uses `percent`, a variable of `main`.
+The closure **captures** it, and keeps seeing it for as long as it lives.
+'''
+note.pt = '''
+O `ten_off` chama-se como uma função. O `some_off` faz uma coisa que uma função não consegue: usa o `percent`, uma variável do
+`main`. A closure **captura**-a, e continua a vê-la enquanto existir.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "fn-cannot"
+code = '''
+fn main() {
+    let percent = 5;
+    fn some_off(price: u32) -> u32 {
+        price - price * percent / 100
+    }
+    println!("{}", some_off(1200));
+}
+'''
+error = "E0434"
+fixed = '''
+fn main() {
+    let percent = 5;
+    let some_off = |price: u32| price - price * percent / 100;
+    println!("{}", some_off(1200));
+}
+'''
+note.en = '''
+*can't capture dynamic environment in a fn item*: a `fn` only sees its parameters and what is global. To use `percent`, the
+rule has to be a closure.
+'''
+note.pt = '''
+*can't capture dynamic environment in a fn item*: uma `fn` só vê os parâmetros e o que é global. Para usar o `percent`, a regra
+tem de ser uma closure.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "capture"
+md.en = '''
+## Three ways to capture
+
+A closure takes from its surroundings only what its body needs, in the gentlest way that works:
+
+- it **reads** a variable: it borrows it (`&`);
+- it **changes** a variable: it borrows it mutably (`&mut`), so the closure itself must be `mut`;
+- it **gives away** a value it captured: it takes it (moves it in).
+
+The rules of borrowing from the ownership units still hold. While a closure keeps `&mut` to `sold`, nobody else may look at
+`sold`:
+'''
+md.pt = '''
+## Três maneiras de capturar
+
+Uma closure só leva do que está à volta o que o corpo precisa, da maneira mais suave que funcione:
+
+- **lê** uma variável: pede-a emprestada (`&`);
+- **muda** uma variável: pede-a emprestada para mudar (`&mut`), e então a própria closure tem de ser `mut`;
+- **entrega** um valor que capturou: leva-o (move-o para dentro).
+
+As regras dos empréstimos das unidades de posse continuam a valer. Enquanto uma closure tem um `&mut` ao `sold`, mais ninguém
+pode olhar para o `sold`:
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "counter"
+code = '''
+fn main() {
+    let mut sold = 0;
+    let mut sell = |qty: u32| sold += qty;
+    sell(2);
+    sell(3);
+    println!("sold: {sold}");
+}
+'''
+output = "sold: 5"
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "still-borrowed"
+code = '''
+fn main() {
+    let mut sold = 0;
+    let mut sell = |qty: u32| sold += qty;
+    sell(2);
+    println!("sold: {sold}");
+    sell(3);
+}
+'''
+error = "E0502"
+fixed = '''
+fn main() {
+    let mut sold = 0;
+    let mut sell = |qty: u32| sold += qty;
+    sell(2);
+    sell(3);
+    println!("sold: {sold}");
+}
+'''
+note.en = '''
+*cannot borrow `sold` as immutable because it is also borrowed as mutable*: `sell` holds `&mut sold` from its creation to its
+last use, `sell(3)`. Reading `sold` in between breaks the rule. Once the closure is used for the last time, the borrow ends.
+'''
+note.pt = '''
+*cannot borrow `sold` as immutable because it is also borrowed as mutable*: o `sell` tem `&mut sold` desde que nasce até ao
+último uso, o `sell(3)`. Ler o `sold` pelo meio quebra a regra. Depois do último uso da closure, o empréstimo acaba.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "move"
+code = '''
+fn main() {
+    let product = String::from("pao");
+    let tag = move |price: u32| format!("{product}: {price} Kz");
+    println!("{}", tag(300));
+}
+'''
+
+[[unit.step.lesson.frames]]
+line = 2
+stack = [{ name = "product", value = "len 3 · cap 3", to = "text" }]
+heap = [{ id = "text", value = "pao" }]
+[unit.step.lesson.frames.note]
+en = "`product` owns a `String`: the letters are on the heap."
+pt = "O `product` é dono de uma `String`: as letras estão no heap."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "product", state = "moved" },
+  { name = "tag", value = "closure · product", to = "text" },
+]
+heap = [{ id = "text", value = "pao" }]
+[unit.step.lesson.frames.note]
+en = "`move` makes the closure take everything it captures: the `String` now belongs to `tag`, and `product` can no longer be used."
+pt = "O `move` faz a closure levar tudo o que captura: a `String` passa a ser do `tag`, e o `product` já não se pode usar."
+
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "product", state = "moved" },
+  { name = "tag", value = "closure · product", to = "text" },
+]
+heap = [{ id = "text", value = "pao" }]
+[unit.step.lesson.frames.note]
+en = "Calling `tag` only reads its own copy of the name: `pao: 300 Kz`. It can be called again."
+pt = "Chamar o `tag` só lê o nome que agora é dele: `pao: 300 Kz`. Pode ser chamado outra vez."
+
+[[unit.step.lesson]]
+kind = "note"
+id = "why-move"
+tone = "tip"
+md.en = '''
+`move` is what a closure needs when it must outlive the variables it uses: a closure sent to another thread, or returned from
+a function. Without `move` it would hold references to variables that are about to disappear.
+'''
+md.pt = '''
+O `move` é o que uma closure precisa quando tem de viver mais do que as variáveis que usa: uma closure enviada para outra thread,
+ou devolvida por uma função. Sem `move` ficaria com referências para variáveis que estão prestes a desaparecer.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "traits"
+md.en = '''
+## `Fn`, `FnMut`, `FnOnce`: what a closure can be asked
+
+A function that **receives** a closure says what it will do with it, with a trait bound:
+
+| Bound | The function may | The closure may |
+|---|---|---|
+| `F: Fn(u32) -> u32` | call it any number of times, even at once | only read what it captured |
+| `F: FnMut(u32)` | call it many times, one at a time | also change what it captured |
+| `F: FnOnce() -> String` | call it **once** | also give away what it captured |
+
+Every closure is `FnOnce`; one that does not give anything away is also `FnMut`; one that does not change anything is also `Fn`.
+'''
+md.pt = '''
+## `Fn`, `FnMut`, `FnOnce`: o que se pode pedir a uma closure
+
+Uma função que **recebe** uma closure diz o que vai fazer com ela, com um limite de trait:
+
+| Limite | A função pode | A closure pode |
+|---|---|---|
+| `F: Fn(u32) -> u32` | chamá-la quantas vezes quiser, até ao mesmo tempo | só ler o que capturou |
+| `F: FnMut(u32)` | chamá-la muitas vezes, uma de cada vez | também mudar o que capturou |
+| `F: FnOnce() -> String` | chamá-la **uma** vez | também entregar o que capturou |
+
+Todas as closures são `FnOnce`; uma que não entrega nada também é `FnMut`; uma que não muda nada também é `Fn`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "receive"
+code = '''
+fn apply<F: Fn(u32) -> u32>(prices: &[u32], rule: F) -> Vec<u32> {
+    let mut out = Vec::new();
+    for &price in prices {
+        out.push(rule(price));
+    }
+    out
+}
+
+fn main() {
+    let prices = [300, 1200];
+    let friday = 100;
+    println!("{:?}", apply(&prices, |p| p - p / 10));
+    println!("{:?}", apply(&prices, |p| p.saturating_sub(friday)));
+}
+'''
+output = '''
+[270, 1080]
+[200, 1100]
+'''
+note.en = '''
+`apply` is generic over the rule: each closure has its own type, and the compiler makes one `apply` for each, as with any
+generic. It costs no more than writing the rule inside the loop.
+'''
+note.pt = '''
+O `apply` é genérico na regra: cada closure tem o seu tipo, e o compilador faz um `apply` para cada uma, como com qualquer
+genérico. Não custa mais do que escrever a regra dentro do ciclo.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "fn-not-fnmut"
+code = '''
+fn twice<F: Fn()>(f: F) {
+    f();
+    f();
+}
+
+fn main() {
+    let mut visits = 0;
+    twice(|| visits += 1);
+    println!("{visits}");
+}
+'''
+error = "E0594"
+fixed = '''
+fn twice<F: FnMut()>(mut f: F) {
+    f();
+    f();
+}
+
+fn main() {
+    let mut visits = 0;
+    twice(|| visits += 1);
+    println!("{visits}");
+}
+'''
+note.en = '''
+*cannot assign to `visits`, as it is a captured variable in a `Fn` closure*: `twice` promised to only call closures that read.
+This one changes `visits`, so `twice` must ask for `FnMut` (and hold `f` as `mut`).
+'''
+note.pt = '''
+*cannot assign to `visits`, as it is a captured variable in a `Fn` closure*: o `twice` prometeu só chamar closures que lêem.
+Esta muda o `visits`, por isso o `twice` tem de pedir `FnMut` (e guardar o `f` como `mut`).
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "once"
+code = '''
+fn main() {
+    let receipt = String::from("pao 300");
+    let hand_over = move || receipt;
+    let first = hand_over();
+    let second = hand_over();
+    println!("{first} {second}");
+}
+'''
+error = "E0382"
+fixed = '''
+fn main() {
+    let receipt = String::from("pao 300");
+    let hand_over = move || receipt;
+    let first = hand_over();
+    println!("{first}");
+}
+'''
+note.en = '''
+*use of moved value: `hand_over`*: the closure gives its `String` away, so after the first call it has nothing left. It is only
+`FnOnce`, and the first call consumes it.
+'''
+note.pt = '''
+*use of moved value: `hand_over`*: a closure entrega a sua `String`, por isso depois da primeira chamada não lhe resta nada. Só é
+`FnOnce`, e a primeira chamada gasta-a.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "return"
+md.en = '''
+## Making rules: returning a closure
+
+A function can also **build** a rule and return it. Each closure has a type with no name, so the return type says only what
+it can do: `impl Fn(u32) -> u32`. To keep different rules in one list, they go in a `Box`, as in the dispatch unit:
+`Vec<Box<dyn Fn(u32) -> u32>>`.
+'''
+md.pt = '''
+## Fazer regras: devolver uma closure
+
+Uma função também pode **construir** uma regra e devolvê-la. Cada closure tem um tipo sem nome, por isso o tipo de retorno só
+diz o que ela sabe fazer: `impl Fn(u32) -> u32`. Para guardar regras diferentes numa lista, vão numa `Box`, como na unidade de
+despacho: `Vec<Box<dyn Fn(u32) -> u32>>`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "make"
+code = '''
+fn percent_off(percent: u32) -> impl Fn(u32) -> u32 {
+    move |price| price - price * percent / 100
+}
+
+fn main() {
+    let rules: Vec<Box<dyn Fn(u32) -> u32>> = vec![
+        Box::new(percent_off(10)),
+        Box::new(percent_off(5)),
+        Box::new(|price: u32| price.saturating_sub(100)),
+    ];
+    let mut after = Vec::new();
+    for rule in &rules {
+        after.push(rule(1200));
+    }
+    println!("{after:?}");
+}
+'''
+output = "[1080, 1140, 1100]"
+note.en = '''
+`percent_off` needs `move`: `percent` is its parameter and ends with it, so the closure takes its own copy. Without `move`
+the compiler says the closure *may outlive* `percent` (E0373).
+'''
+note.pt = '''
+O `percent_off` precisa do `move`: o `percent` é um parâmetro e acaba com a função, por isso a closure leva uma cópia dele. Sem
+`move` o compilador diz que a closure *pode viver mais* do que o `percent` (E0373).
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "which-trait"
+question.en = "`let mut add = |qty: u32| total += qty;` Which is the most a function can ask of `add`?"
+question.pt = "`let mut add = |qty: u32| total += qty;` Qual é o máximo que uma função pode pedir ao `add`?"
+options = [
+  { en = "`Fn(u32)`", pt = "`Fn(u32)`" },
+  { en = "`FnMut(u32)`", pt = "`FnMut(u32)`" },
+  { en = "`FnOnce(u32)`", pt = "`FnOnce(u32)`" },
+]
+answer = 1
+why.en = "It changes `total`, so it is not `Fn`; it gives nothing away, so it is more than `FnOnce`: it can be called many times, one at a time."
+why.pt = "Muda o `total`, por isso não é `Fn`; não entrega nada, por isso é mais do que `FnOnce`: pode ser chamada muitas vezes, uma de cada vez."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "A function in place", pt = "Uma função no sítio" },
+    { en = "`|price| price * 2`", pt = "`|price| price * 2`" },
+  ],
+  [
+    { en = "One that changes a variable", pt = "Uma que muda uma variável" },
+    { en = "`let mut sell = |q| sold += q;`", pt = "`let mut sell = |q| sold += q;`" },
+  ],
+  [
+    { en = "It takes what it uses", pt = "Que leve o que usa" },
+    { en = "`move |p| …`", pt = "`move |p| …`" },
+  ],
+  [
+    { en = "Receive a rule", pt = "Receber uma regra" },
+    { en = "`fn apply<F: Fn(u32) -> u32>(…, rule: F)`", pt = "`fn apply<F: Fn(u32) -> u32>(…, rule: F)`" },
+  ],
+  [
+    { en = "Return a rule", pt = "Devolver uma regra" },
+    { en = "`fn percent_off(p: u32) -> impl Fn(u32) -> u32`", pt = "`fn percent_off(p: u32) -> impl Fn(u32) -> u32`" },
+  ],
+  [
+    { en = "A list of different rules", pt = "Uma lista de regras diferentes" },
+    { en = "`Vec<Box<dyn Fn(u32) -> u32>>`", pt = "`Vec<Box<dyn Fn(u32) -> u32>>`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "ch14b-each-price"
+title = "Look at every price"
+points = 25
+difficulty = 14
+task = "fix"
+entry = "each_price"
+intro = "A bound that asks too much of the closure."
+instructions = '''
+`each_price` calls a closure once for every price. The tests pass it closures that **write down** what they see, and they do not
+compile. **Fix** `each_price` so that it accepts them, without breaking the closures that only read.
+
+- `each_price(&[300, 1200], |p| seen.push(p))` leaves `seen` with `[300, 1200]`
+- `each_price(&[300, 1200], |p| total += p)` leaves `total` at `1500`
+'''
+starter = '''
+pub fn each_price<F: Fn(u32)>(prices: &[u32], f: F) {
+    for &price in prices {
+        f(price);
+    }
+}
+'''
+tests = '''
+use student::each_price;
+
+#[test]
+fn writes_down_what_it_sees() {
+    let mut seen = Vec::new();
+    each_price(&[300, 1200], |p| seen.push(p));
+    assert_eq!(seen, vec![300, 1200]);
+}
+
+#[test]
+fn adds_up() {
+    let mut total = 0;
+    each_price(&[300, 1200, 450], |p| total += p);
+    assert_eq!(total, 1950);
+}
+
+#[test]
+fn a_closure_that_only_reads_still_works() {
+    let limit = 1000;
+    each_price(&[300, 1200], |p| assert!(p < limit || p == 1200));
+}
+
+#[test]
+fn no_prices_no_calls() {
+    let mut calls = 0;
+    each_price(&[], |_| calls += 1);
+    assert_eq!(calls, 0);
+}
+'''
+hints = [
+  { en = "Read the error: the closures change what they captured. Which of `Fn`, `FnMut`, `FnOnce` allows that, and still allows many calls?", pt = "Lê o erro: as closures mudam o que capturaram. Qual de `Fn`, `FnMut`, `FnOnce` deixa fazer isso e ainda deixa chamar muitas vezes?" },
+  { en = "`F: FnMut(u32)`, and the parameter must be `mut f: F`, because calling it changes it.", pt = "`F: FnMut(u32)`, e o parâmetro tem de ser `mut f: F`, porque chamá-la muda-a." },
+]
+[unit.step.pt]
+title = "Ver cada preço"
+intro = "Um limite que pede de mais à closure."
+instructions = '''
+O `each_price` chama uma closure uma vez por cada preço. Os testes passam-lhe closures que **apontam** o que vêem, e não
+compilam. **Corrige** o `each_price` para as aceitar, sem estragar as closures que só lêem.
+
+- `each_price(&[300, 1200], |p| seen.push(p))` deixa o `seen` com `[300, 1200]`
+- `each_price(&[300, 1200], |p| total += p)` deixa o `total` em `1500`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
+solution = '''
+pub fn each_price<F: FnMut(u32)>(prices: &[u32], mut f: F) {
+    for &price in prices {
+        f(price);
+    }
+}
+'''
+justification = "One call per price: **O(n)** time, and nothing kept: **O(1)** space."
+justification_pt = "Uma chamada por preço: tempo **O(n)**, e nada guardado: espaço **O(1)**."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch14b-percent-off"
+title = "A discount made to order"
+points = 30
+difficulty = 14
+task = "write"
+entry = "percent_off"
+intro = "Return a closure that remembers its percentage."
+instructions = '''
+Write `percent_off`: it receives a percentage and returns a **rule**, a closure that takes a price in kwanzas and gives the
+price with that discount, rounding the discount down (integer division). The rule can be used any number of times.
+
+- `percent_off(10)(1200)` → `1080`
+- `percent_off(15)(999)` → `850` (the discount is 149)
+- `percent_off(100)(300)` → `0`
+'''
+starter = '''
+pub fn percent_off(percent: u32) -> impl Fn(u32) -> u32 {
+    todo!("a closure that takes a price and keeps `percent`");
+    |price| price
+}
+'''
+tests = '''
+use student::percent_off;
+
+#[test]
+fn ten_percent() {
+    assert_eq!(percent_off(10)(1200), 1080);
+}
+
+#[test]
+fn rounds_the_discount_down() {
+    assert_eq!(percent_off(15)(999), 850);
+}
+
+#[test]
+fn everything_off() {
+    assert_eq!(percent_off(100)(300), 0);
+}
+
+#[test]
+fn nothing_off() {
+    assert_eq!(percent_off(0)(450), 450);
+}
+
+#[test]
+fn one_rule_many_prices() {
+    let rule = percent_off(20);
+    let prices: Vec<u32> = [100, 250, 1000].iter().map(|&p| rule(p)).collect();
+    assert_eq!(prices, vec![80, 200, 800]);
+}
+
+#[test]
+fn two_rules_do_not_mix() {
+    let a = percent_off(10);
+    let b = percent_off(50);
+    assert_eq!((a(1000), b(1000), a(1000)), (900, 500, 900));
+}
+'''
+hints = [
+  { en = "The body is one closure: `move |price| …`. Why `move`? `percent` ends when `percent_off` returns.", pt = "O corpo é uma closure: `move |price| …`. Porquê `move`? O `percent` acaba quando o `percent_off` termina." },
+  { en = "The discount is `price * percent / 100`; the result is `price` minus that.", pt = "O desconto é `price * percent / 100`; o resultado é o `price` menos isso." },
+]
+[unit.step.pt]
+title = "Um desconto por medida"
+intro = "Devolver uma closure que se lembra da percentagem."
+instructions = '''
+Escreve `percent_off`: recebe uma percentagem e devolve uma **regra**, uma closure que recebe um preço em kwanzas e dá o preço com
+esse desconto, arredondando o desconto para baixo (divisão inteira). A regra pode ser usada quantas vezes se quiser.
+
+- `percent_off(10)(1200)` → `1080`
+- `percent_off(15)(999)` → `850` (o desconto é 149)
+- `percent_off(100)(300)` → `0`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+pub fn percent_off(percent: u32) -> impl Fn(u32) -> u32 {
+    move |price| price - price * percent / 100
+}
+'''
+justification = "Building the rule keeps one number, and each call is one multiplication and one division: **O(1)** time and space."
+justification_pt = "Construir a regra guarda um número, e cada chamada é uma multiplicação e uma divisão: tempo e espaço **O(1)**."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch14b-compose"
+title = "All the rules, in order"
+points = 35
+difficulty = 15
+task = "complete"
+entry = "compose"
+intro = "One closure made of a list of closures."
+instructions = '''
+**Complete** `compose`: it receives a list of rules and returns **one** rule that applies them all, in order, each to the price
+the previous one gave. With no rules, the price stays the same.
+
+- `compose(vec![double, plus_100])(300)` → `700` (`300 → 600 → 700`)
+- `compose(vec![plus_100, double])(300)` → `800`
+- `compose(vec![])(450)` → `450`
+'''
+starter = '''
+pub fn compose(rules: Vec<Box<dyn Fn(u32) -> u32>>) -> impl Fn(u32) -> u32 {
+    move |price| {
+        let current = price;
+        // each rule takes the price the previous one gave
+        current
+    }
+}
+'''
+tests = '''
+use student::compose;
+
+fn double() -> Box<dyn Fn(u32) -> u32> {
+    Box::new(|p| p * 2)
+}
+
+fn plus_100() -> Box<dyn Fn(u32) -> u32> {
+    Box::new(|p| p + 100)
+}
+
+#[test]
+fn in_order() {
+    assert_eq!(compose(vec![double(), plus_100()])(300), 700);
+}
+
+#[test]
+fn the_order_matters() {
+    assert_eq!(compose(vec![plus_100(), double()])(300), 800);
+}
+
+#[test]
+fn no_rules() {
+    assert_eq!(compose(vec![])(450), 450);
+}
+
+#[test]
+fn one_rule() {
+    assert_eq!(compose(vec![double()])(21), 42);
+}
+
+#[test]
+fn reusable() {
+    let friday = compose(vec![Box::new(|p| p - p / 10), Box::new(|p: u32| p.saturating_sub(100))]);
+    assert_eq!((friday(1200), friday(100)), (980, 0));
+}
+'''
+hints = [
+  { en = "`current` must change: make it `let mut current = price;`.", pt = "O `current` tem de mudar: passa a `let mut current = price;`." },
+  { en = "Go through the rules by reference, `for rule in &rules`, and set `current = rule(current);`. `move` already put `rules` inside the closure.", pt = "Percorre as regras por referência, `for rule in &rules`, e faz `current = rule(current);`. O `move` já pôs o `rules` dentro da closure." },
+]
+[unit.step.pt]
+title = "Todas as regras, por ordem"
+intro = "Uma closure feita de uma lista de closures."
+instructions = '''
+**Completa** o `compose`: recebe uma lista de regras e devolve **uma** regra que as aplica todas, por ordem, cada uma ao preço que
+a anterior deu. Sem regras, o preço fica igual.
+
+- `compose(vec![double, plus_100])(300)` → `700` (`300 → 600 → 700`)
+- `compose(vec![plus_100, double])(300)` → `800`
+- `compose(vec![])(450)` → `450`
+'''
+[unit.step.gabarito]
+time = "O(k)"
+space = "O(1)"
+solution = '''
+pub fn compose(rules: Vec<Box<dyn Fn(u32) -> u32>>) -> impl Fn(u32) -> u32 {
+    move |price| {
+        let mut current = price;
+        for rule in &rules {
+            current = rule(current);
+        }
+        current
+    }
+}
+'''
+justification = "Each call runs the `k` rules once: **O(k)** time. It keeps only the current price: **O(1)** extra space."
+justification_pt = "Cada chamada corre as `k` regras uma vez: tempo **O(k)**. Só guarda o preço actual: espaço extra **O(1)**."
+
+[[unit]]
+id = "u14c-iterators"
+title = "Iterators: say what, not how"
+intro = '''
+The total of the day, the first big sale, the receipt with numbered lines: a chain of iterator adapters says what you want, and compiles to the loop you would have written.
+'''
+difficulty = 14
+level = "advanced"
+
+[unit.pt]
+title = "Iteradores: dizer o quê, não como"
+intro = '''
+O total do dia, a primeira venda grande, o recibo com as linhas numeradas: uma cadeia de adaptadores de iteradores diz o que queres, e compila para o ciclo que terias escrito.
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "c14c-iterators"
+title = "Chains of iterators"
+points = 5
+difficulty = 14
+intro = '''
+`.iter()` gives the elements one by one; adapters such as `map` and `filter` transform that flow, and a consumer such as `sum` or `collect` runs it. Nothing happens until a consumer asks. `iter`, `iter_mut` and `into_iter` decide whether you borrow, change or take the elements.
+'''
+[unit.step.pt]
+title = "Cadeias de iteradores"
+intro = '''
+O `.iter()` dá os elementos um a um; adaptadores como o `map` e o `filter` transformam esse fluxo, e um consumidor como o `sum` ou o `collect` corre-o. Nada acontece até um consumidor pedir. O `iter`, o `iter_mut` e o `into_iter` decidem se pedes os elementos emprestados, se os mudas ou se os levas.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "why"
+md.en = '''
+## The problem: the same loop, every day
+
+At closing time the shop wants the day's total, without the returns (a quantity of 0). With a loop: a `mut` total, a `for`,
+an `if`, a `+=`. Four moving parts to say one thing. An **iterator chain** says it in the order you think it: *the sales → those
+with a quantity → quantity times price → added up*.
+'''
+md.pt = '''
+## O problema: o mesmo ciclo, todos os dias
+
+Ao fechar, a loja quer o total do dia, sem as devoluções (quantidade 0). Com um ciclo: um total `mut`, um `for`, um `if`, um
+`+=`. Quatro peças para dizer uma coisa. Uma **cadeia de iteradores** di-lo pela ordem em que pensas: *as vendas → as que têm
+quantidade → quantidade vezes preço → somadas*.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "chain"
+code = '''
+fn main() {
+    let sales = [("pao", 3, 300), ("leite", 0, 1200), ("arroz", 2, 1500)];
+
+    let mut by_hand = 0;
+    for &(_, qty, price) in &sales {
+        if qty > 0 {
+            by_hand += qty * price;
+        }
+    }
+
+    let chained: u32 = sales
+        .iter()
+        .filter(|&&(_, qty, _)| qty > 0)
+        .map(|&(_, qty, price)| qty * price)
+        .sum();
+
+    println!("{by_hand} {chained}");
+}
+'''
+output = "3900 3900"
+note.en = '''
+Same answer. `filter` keeps the elements whose closure says `true`; `map` turns each one into something else; `sum` adds what
+reaches it. The patterns in the closures, `&(_, qty, price)`, take the tuple apart, as in a `for`.
+'''
+note.pt = '''
+A mesma resposta. O `filter` fica com os elementos cuja closure diz `true`; o `map` transforma cada um noutra coisa; o `sum`
+soma o que lá chega. Os padrões nas closures, `&(_, qty, price)`, desmontam o tuplo, como num `for`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "lazy"
+md.en = '''
+## Lazy: nothing happens until someone asks
+
+`map` and `filter` do not run anything. They build a new iterator that will do the work when asked for the next element. The
+one who asks is a **consumer**: `sum`, `count`, `collect`, `for`, `find`… Watch the order of the lines:
+'''
+md.pt = '''
+## Preguiçosos: nada acontece até alguém pedir
+
+O `map` e o `filter` não correm nada. Constroem um iterador novo que fará o trabalho quando lhe pedirem o elemento seguinte.
+Quem pede é um **consumidor**: `sum`, `count`, `collect`, `for`, `find`… Repara na ordem das linhas:
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "lazy-run"
+code = '''
+fn main() {
+    let prices = [300, 1200];
+    let doubled = prices.iter().map(|p| {
+        println!("doubling {p}");
+        p * 2
+    });
+    println!("not yet");
+    let all: Vec<i32> = doubled.collect();
+    println!("{all:?}");
+}
+'''
+output = '''
+not yet
+doubling 300
+doubling 1200
+[600, 2400]
+'''
+note.en = '''
+`doubled` is only a plan. The `collect` runs it, one element at a time. That is why a long chain costs nothing extra: no
+intermediate `Vec` is built between `filter` and `map`.
+'''
+note.pt = '''
+O `doubled` é só um plano. O `collect` é que o corre, um elemento de cada vez. Por isso uma cadeia longa não custa nada a mais:
+não se constrói nenhum `Vec` intermédio entre o `filter` e o `map`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "collect-into"
+code = '''
+fn main() {
+    let prices = [300, 1200, 450];
+    let big = prices.iter().filter(|&&p| p > 400).collect();
+    println!("{big:?}");
+}
+'''
+error = "E0283"
+fixed = '''
+fn main() {
+    let prices = [300, 1200, 450];
+    let big: Vec<&i32> = prices.iter().filter(|&&p| p > 400).collect();
+    println!("{big:?}");
+}
+'''
+note.en = '''
+*type annotations needed*: `collect` can build a `Vec`, a `String`, a `HashMap`… and must be told which. Say it on the
+variable (`let big: Vec<&i32>`) or on the call (`.collect::<Vec<_>>()`). The elements are `&i32`: `iter()` lends them.
+'''
+note.pt = '''
+*type annotations needed*: o `collect` sabe construir um `Vec`, uma `String`, um `HashMap`… e tem de lhe ser dito qual. Diz-se
+na variável (`let big: Vec<&i32>`) ou na chamada (`.collect::<Vec<_>>()`). Os elementos são `&i32`: o `iter()` empresta-os.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "three"
+md.en = '''
+## Borrow, change or take: three ways in
+
+The ownership rules decide which way into a collection you use:
+
+| You write | Each element is | The collection afterwards |
+|---|---|---|
+| `v.iter()` (or `for x in &v`) | `&T`, borrowed | unchanged, still yours |
+| `v.iter_mut()` (or `for x in &mut v`) | `&mut T`, to change in place | changed, still yours |
+| `v.into_iter()` (or `for x in v`) | `T`, taken | gone: it was moved |
+'''
+md.pt = '''
+## Pedir emprestado, mudar ou levar: três entradas
+
+As regras de posse decidem por que entrada passas numa colecção:
+
+| Escreves | Cada elemento é | A colecção depois |
+|---|---|---|
+| `v.iter()` (ou `for x in &v`) | `&T`, emprestado | igual, continua tua |
+| `v.iter_mut()` (ou `for x in &mut v`) | `&mut T`, para mudar no sítio | mudada, continua tua |
+| `v.into_iter()` (ou `for x in v`) | `T`, levado | desaparece: foi movida |
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "into-iter"
+code = '''
+fn main() {
+    let names = vec![String::from("pao"), String::from("leite")];
+    let lengths: Vec<usize> = names.into_iter().map(|n| n.len()).collect();
+    println!("{names:?} {lengths:?}");
+}
+'''
+error = "E0382"
+fixed = '''
+fn main() {
+    let names = vec![String::from("pao"), String::from("leite")];
+    let lengths: Vec<usize> = names.iter().map(|n| n.len()).collect();
+    println!("{names:?} {lengths:?}");
+}
+'''
+note.en = '''
+*borrow of moved value: `names`*: `into_iter` takes the `Vec` and gives each `String` away. To only measure the names, borrow
+them with `iter`.
+'''
+note.pt = '''
+*borrow of moved value: `names`*: o `into_iter` leva o `Vec` e entrega cada `String`. Para só medir os nomes, pede-os
+emprestados com o `iter`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "iter-mut"
+code = '''
+fn main() {
+    let mut prices: Vec<u32> = vec![300, 1200, 450];
+    for price in prices.iter_mut() {
+        *price += *price * 14 / 100;
+    }
+    println!("{prices:?}");
+}
+'''
+output = "[342, 1368, 513]"
+note.en = '''
+`iter_mut` lends each price as `&mut u32`; `*price` is the price itself, changed in place with the 14% VAT. No new `Vec`.
+'''
+note.pt = '''
+O `iter_mut` empresta cada preço como `&mut u32`; o `*price` é o próprio preço, mudado no sítio com os 14% de IVA. Nenhum `Vec`
+novo.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "toolbox"
+md.en = '''
+## The toolbox
+
+A few adapters and consumers do most of the work:
+
+- `enumerate()` pairs each element with its position: `(0, x)`, `(1, y)`…
+- `zip(other)` walks two sequences side by side and stops at the shorter;
+- `take(n)` / `skip(n)` keep the first `n` or jump over them; `rev()` goes backwards;
+- `find(|x| …)` gives the first that matches, as an `Option`; `position` gives its index;
+- `any` / `all` answer yes or no; `count`, `min`, `max`, `sum` give one value;
+- `fold(start, |acc, x| …)` carries a value through the whole sequence: the general form of `sum`.
+'''
+md.pt = '''
+## A caixa de ferramentas
+
+Alguns adaptadores e consumidores fazem a maior parte do trabalho:
+
+- `enumerate()` junta a cada elemento a sua posição: `(0, x)`, `(1, y)`…
+- `zip(outra)` percorre duas sequências lado a lado e pára na mais curta;
+- `take(n)` / `skip(n)` ficam com os primeiros `n` ou saltam-nos; `rev()` anda para trás;
+- `find(|x| …)` dá o primeiro que serve, numa `Option`; o `position` dá o seu índice;
+- `any` / `all` respondem sim ou não; `count`, `min`, `max`, `sum` dão um valor;
+- `fold(início, |acc, x| …)` leva um valor pela sequência toda: a forma geral do `sum`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "toolbox-run"
+code = '''
+fn main() {
+    let items = ["pao", "leite", "arroz"];
+    let prices = [300, 1200, 1500];
+
+    for (i, (item, price)) in items.iter().zip(prices).enumerate() {
+        println!("{}. {item} {price} Kz", i + 1);
+    }
+
+    let first_big = prices.iter().position(|&p| p > 1000);
+    let all_paid = prices.iter().all(|&p| p > 0);
+    let longest = items.iter().fold(0, |best, item| best.max(item.len()));
+    println!("{first_big:?} {all_paid} {longest}");
+}
+'''
+output = '''
+1. pao 300 Kz
+2. leite 1200 Kz
+3. arroz 1500 Kz
+Some(1) true 5
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "order"
+question.en = "What does this give? `[300, 0, 1200].iter().enumerate().filter(|&(_, &p)| p > 0).map(|(i, _)| i).collect::<Vec<_>>()`"
+question.pt = "O que é que isto dá? `[300, 0, 1200].iter().enumerate().filter(|&(_, &p)| p > 0).map(|(i, _)| i).collect::<Vec<_>>()`"
+options = [
+  { en = "`[0, 1]`", pt = "`[0, 1]`" },
+  { en = "`[0, 2]`", pt = "`[0, 2]`" },
+  { en = "`[300, 1200]`", pt = "`[300, 1200]`" },
+]
+answer = 1
+why.en = "`enumerate` comes first, so the positions are those of the original list: 0, 1 and 2. `filter` drops the 0 at position 1, and `map` keeps the positions: `[0, 2]`. With `filter` before `enumerate` it would be `[0, 1]`: the order of adapters matters."
+why.pt = "O `enumerate` vem primeiro, por isso as posições são as da lista original: 0, 1 e 2. O `filter` tira o 0 da posição 1, e o `map` fica com as posições: `[0, 2]`. Com o `filter` antes do `enumerate` seria `[0, 1]`: a ordem dos adaptadores conta."
+
+[[unit.step.lesson]]
+kind = "note"
+id = "zero-cost"
+tone = "key"
+md.en = '''
+Iterator chains are as fast as the hand-written loop: the closures are generics, so the compiler inlines them and removes the
+adapters. Choose the chain when it reads better, and the loop when the steps depend on each other in ways a chain hides.
+'''
+md.pt = '''
+As cadeias de iteradores são tão rápidas como o ciclo escrito à mão: as closures são genéricos, por isso o compilador
+mete-as no sítio e tira os adaptadores. Escolhe a cadeia quando se lê melhor, e o ciclo quando os passos dependem uns dos outros
+de maneiras que uma cadeia esconde.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Keep some elements", pt = "Ficar com alguns elementos" },
+    { en = "`.filter(|x| …)`", pt = "`.filter(|x| …)`" },
+  ],
+  [
+    { en = "Turn each into something else", pt = "Transformar cada um noutra coisa" },
+    { en = "`.map(|x| …)`", pt = "`.map(|x| …)`" },
+  ],
+  [
+    { en = "Know the position", pt = "Saber a posição" },
+    { en = "`.enumerate()`", pt = "`.enumerate()`" },
+  ],
+  [
+    { en = "One value at the end", pt = "Um valor no fim" },
+    { en = "`.sum()`, `.count()`, `.fold(0, |a, x| …)`", pt = "`.sum()`, `.count()`, `.fold(0, |a, x| …)`" },
+  ],
+  [
+    { en = "A collection at the end", pt = "Uma colecção no fim" },
+    { en = "`.collect::<Vec<_>>()`", pt = "`.collect::<Vec<_>>()`" },
+  ],
+  [
+    { en = "The first that matches", pt = "O primeiro que serve" },
+    { en = "`.find(|x| …)`, `.position(|x| …)`", pt = "`.find(|x| …)`, `.position(|x| …)`" },
+  ],
+  [
+    { en = "Change the elements in place", pt = "Mudar os elementos no sítio" },
+    { en = "`.iter_mut()`", pt = "`.iter_mut()`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "ch14c-with-vat"
+title = "VAT on every price"
+points = 25
+difficulty = 14
+task = "fix"
+entry = "add_vat"
+intro = "Changing elements through a borrow that only reads."
+instructions = '''
+`add_vat` should add the VAT percentage to every price **in place** (rounding the VAT down). It does not compile. **Fix it**,
+keeping the iterator.
+
+- prices `[300, 1200]`, `add_vat(&mut prices, 14)` → `[342, 1368]`
+- prices `[]` stay `[]`
+'''
+starter = '''
+pub fn add_vat(prices: &mut Vec<u32>, percent: u32) {
+    for price in prices.iter() {
+        *price += *price * percent / 100;
+    }
+}
+'''
+tests = '''
+use student::add_vat;
+
+#[test]
+fn fourteen_percent() {
+    let mut prices = vec![300, 1200];
+    add_vat(&mut prices, 14);
+    assert_eq!(prices, vec![342, 1368]);
+}
+
+#[test]
+fn rounds_the_vat_down() {
+    let mut prices = vec![450, 99];
+    add_vat(&mut prices, 14);
+    assert_eq!(prices, vec![513, 112]);
+}
+
+#[test]
+fn nothing_to_do() {
+    let mut prices: Vec<u32> = Vec::new();
+    add_vat(&mut prices, 14);
+    assert!(prices.is_empty());
+}
+
+#[test]
+fn zero_vat() {
+    let mut prices = vec![300];
+    add_vat(&mut prices, 0);
+    assert_eq!(prices, vec![300]);
+}
+'''
+forbid = ["clone", "collect", "[i]"]
+hints = [
+  { en = "`iter()` lends each price as `&u32`: you can read it, not change it. Look at the table of the three ways in.", pt = "O `iter()` empresta cada preço como `&u32`: podes lê-lo, não mudá-lo. Vê a tabela das três entradas." },
+  { en = "`prices.iter_mut()` gives `&mut u32`, and then `*price += …` changes the price itself.", pt = "O `prices.iter_mut()` dá `&mut u32`, e aí o `*price += …` muda o próprio preço." },
+]
+[unit.step.pt]
+title = "IVA em todos os preços"
+intro = "Mudar elementos através de um empréstimo que só lê."
+instructions = '''
+O `add_vat` devia somar a percentagem de IVA a cada preço **no sítio** (arredondando o IVA para baixo). Não compila.
+**Corrige-o**, mantendo o iterador.
+
+- preços `[300, 1200]`, `add_vat(&mut prices, 14)` → `[342, 1368]`
+- preços `[]` ficam `[]`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
+solution = '''
+pub fn add_vat(prices: &mut Vec<u32>, percent: u32) {
+    for price in prices.iter_mut() {
+        *price += *price * percent / 100;
+    }
+}
+'''
+justification = "Each of the `n` prices is changed once, where it is: **O(n)** time and **O(1)** extra space."
+justification_pt = "Cada um dos `n` preços muda uma vez, onde está: tempo **O(n)** e espaço extra **O(1)**."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch14c-receipt"
+title = "The numbered receipt"
+points = 30
+difficulty = 14
+task = "write"
+entry = "receipt"
+intro = "Filter, number and format, in the right order, without a loop."
+instructions = '''
+Write `receipt`: from the items of a sale (name, price in kwanzas) make the lines of the receipt, `"1. pao 300 Kz"`, numbered from
+1. The offers (price 0) do not go on the receipt, and the numbering has no holes. Use an iterator chain: `for`, `while` and
+`loop` are not allowed.
+
+- `receipt(&[("pao", 300), ("saco", 0), ("leite", 1200)])` → `["1. pao 300 Kz", "2. leite 1200 Kz"]`
+- `receipt(&[])` → `[]`
+'''
+starter = '''
+pub fn receipt(items: &[(&str, u32)]) -> Vec<String> {
+    todo!("filter, then number, then format")
+}
+'''
+tests = '''
+use student::receipt;
+
+#[test]
+fn numbered_from_one() {
+    assert_eq!(receipt(&[("pao", 300), ("leite", 1200)]), vec!["1. pao 300 Kz", "2. leite 1200 Kz"]);
+}
+
+#[test]
+fn offers_leave_no_hole() {
+    assert_eq!(
+        receipt(&[("pao", 300), ("saco", 0), ("leite", 1200)]),
+        vec!["1. pao 300 Kz", "2. leite 1200 Kz"]
+    );
+}
+
+#[test]
+fn an_offer_first() {
+    assert_eq!(receipt(&[("saco", 0), ("arroz", 1500)]), vec!["1. arroz 1500 Kz"]);
+}
+
+#[test]
+fn empty() {
+    assert!(receipt(&[]).is_empty());
+}
+
+#[test]
+fn only_offers() {
+    assert!(receipt(&[("saco", 0), ("agua", 0)]).is_empty());
+}
+'''
+forbid = ["for ", "while ", "loop "]
+hints = [
+  { en = "Order matters: `filter` the offers out **before** `enumerate`, so the positions are those of the lines that stay.", pt = "A ordem conta: tira as ofertas com o `filter` **antes** do `enumerate`, para as posições serem as das linhas que ficam." },
+  { en = "`items.iter().filter(|&&(_, price)| price > 0).enumerate().map(|(i, &(name, price))| format!(…)).collect()`; the number is `i + 1`.", pt = "`items.iter().filter(|&&(_, price)| price > 0).enumerate().map(|(i, &(name, price))| format!(…)).collect()`; o número é `i + 1`." },
+]
+[unit.step.pt]
+title = "O recibo numerado"
+intro = "Filtrar, numerar e formatar, pela ordem certa, sem um ciclo."
+instructions = '''
+Escreve `receipt`: com os itens de uma venda (nome, preço em kwanzas) faz as linhas do recibo, `"1. pao 300 Kz"`, numeradas a
+partir de 1. As ofertas (preço 0) não vão para o recibo, e a numeração não tem buracos. Usa uma cadeia de iteradores: `for`,
+`while` e `loop` não são permitidos.
+
+- `receipt(&[("pao", 300), ("saco", 0), ("leite", 1200)])` → `["1. pao 300 Kz", "2. leite 1200 Kz"]`
+- `receipt(&[])` → `[]`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+pub fn receipt(items: &[(&str, u32)]) -> Vec<String> {
+    items
+        .iter()
+        .filter(|&&(_, price)| price > 0)
+        .enumerate()
+        .map(|(i, &(name, price))| format!("{}. {name} {price} Kz", i + 1))
+        .collect()
+}
+'''
+justification = "One pass over the `n` items: **O(n)** time. The lines are the result: **O(n)** space."
+justification_pt = "Uma passagem pelos `n` itens: tempo **O(n)**. As linhas são o resultado: espaço **O(n)**."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch14c-first-big"
+title = "The first big sale"
+points = 35
+difficulty = 15
+task = "complete"
+entry = "first_big_sale"
+intro = "Stop at the first one that matches, and know where it was."
+instructions = '''
+**Complete** `first_big_sale`: the position and the amount (quantity × price) of the **first** sale whose amount passes the
+limit, or `None` if none does. The chain is started for you; it must stop at the first match, not look at the rest.
+
+- `first_big_sale(&[(3, 300), (2, 1500), (10, 1200)], 2000)` → `Some((1, 3000))`
+- `first_big_sale(&[(3, 300)], 2000)` → `None`
+'''
+starter = '''
+pub fn first_big_sale(sales: &[(u32, u32)], limit: u32) -> Option<(usize, u32)> {
+    sales
+        .iter()
+        .map(|&(qty, price)| qty * price)
+        .enumerate()
+        .next()
+}
+'''
+tests = '''
+use student::first_big_sale;
+
+#[test]
+fn the_second() {
+    assert_eq!(first_big_sale(&[(3, 300), (2, 1500), (10, 1200)], 2000), Some((1, 3000)));
+}
+
+#[test]
+fn none_passes() {
+    assert_eq!(first_big_sale(&[(3, 300), (1, 1200)], 2000), None);
+}
+
+#[test]
+fn the_limit_itself_does_not_pass() {
+    assert_eq!(first_big_sale(&[(2, 1000), (3, 1000)], 2000), Some((1, 3000)));
+}
+
+#[test]
+fn empty() {
+    assert_eq!(first_big_sale(&[], 0), None);
+}
+
+#[test]
+fn the_very_first() {
+    assert_eq!(first_big_sale(&[(5, 1000), (9, 9000)], 100), Some((0, 5000)));
+}
+'''
+hints = [
+  { en = "`next()` takes the first element, whatever it is. Which consumer takes the first that **matches**?", pt = "O `next()` fica com o primeiro elemento, seja ele qual for. Que consumidor fica com o primeiro que **serve**?" },
+  { en = "`.find(|&(_, amount)| amount > limit)`: the elements are `(position, amount)` pairs, and `find` returns the first one as an `Option`.", pt = "`.find(|&(_, amount)| amount > limit)`: os elementos são pares `(posição, valor)`, e o `find` devolve o primeiro numa `Option`." },
+]
+[unit.step.pt]
+title = "A primeira venda grande"
+intro = "Parar no primeiro que serve, e saber onde estava."
+instructions = '''
+**Completa** o `first_big_sale`: a posição e o valor (quantidade × preço) da **primeira** venda cujo valor passa o limite, ou
+`None` se nenhuma passa. A cadeia já está começada; tem de parar no primeiro que serve, sem olhar para o resto.
+
+- `first_big_sale(&[(3, 300), (2, 1500), (10, 1200)], 2000)` → `Some((1, 3000))`
+- `first_big_sale(&[(3, 300)], 2000)` → `None`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
+solution = '''
+pub fn first_big_sale(sales: &[(u32, u32)], limit: u32) -> Option<(usize, u32)> {
+    sales
+        .iter()
+        .map(|&(qty, price)| qty * price)
+        .enumerate()
+        .find(|&(_, amount)| amount > limit)
+}
+'''
+justification = "`find` stops at the first match: at most the `n` sales, **O(n)** time, and nothing kept: **O(1)** space."
+justification_pt = "O `find` pára no primeiro que serve: no máximo as `n` vendas, tempo **O(n)**, e nada guardado: espaço **O(1)**."
 
 [[unit]]
 id = "u15-lifetimes"
