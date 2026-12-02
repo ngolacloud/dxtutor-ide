@@ -21,6 +21,8 @@ export interface Template {
   tlsPort: string | null;
   health: string;
   files: number;
+  /** o comando que instala as dependências (`pnpm install`), quando o template as tem */
+  install: string | null;
 }
 
 export interface Plan {
@@ -32,7 +34,32 @@ export interface Plan {
   tlsPort: string | null;
   /** o que acontece, em palavras (o diálogo de aprovação mostra-o e o registo guarda-o) */
   command: string;
+  /** o comando exacto que instala as dependências, quando se instalam */
+  install: string | null;
+  /** o programa dele não está no PATH: a fase salta, com o comando */
+  installMissing: boolean;
 }
+
+export type DepsOutcome =
+  | { kind: "none" }
+  | { kind: "installed"; command: string }
+  | { kind: "skipped"; command: string }
+  | { kind: "missing"; command: string }
+  | { kind: "failed"; command: string; detail: string };
+
+/** As fases da criação, pela ordem (`open` é da UI: abrir a pasta como workspace). */
+export type PhaseId = "files" | "secrets" | "install" | "git" | "open";
+export const PHASES: PhaseId[] = ["files", "secrets", "install", "git", "open"];
+export type PhaseState = "pending" | "running" | "ok" | "skipped" | "failed";
+export interface Phase {
+  id: PhaseId;
+  state: PhaseState;
+  detail: string | null;
+}
+export const freshPhases = (): Phase[] => PHASES.map((id) => ({ id, state: "pending", detail: null }));
+
+/** Um evento do backend: uma fase (`scaffold://progress`) ou uma linha da instalação (`scaffold://output`). */
+export type ScaffoldEvent = { kind: "phase"; dir: string; phase: PhaseId; state: PhaseState; detail: string | null } | { kind: "line"; dir: string; line: string };
 
 export type LockOutcome =
   | { kind: "none" }
@@ -50,6 +77,7 @@ export interface Created {
   port: string;
   health: string;
   tlsPort: string | null;
+  deps: DepsOutcome;
   lock: LockOutcome;
   git: GitOutcome;
 }
@@ -75,6 +103,7 @@ export function parseTemplates(v: unknown): Template[] {
     tlsPort: optStr(t.tlsPort),
     health: str(t.health),
     files: num(t.files),
+    install: optStr(t.install),
   }));
 }
 
@@ -106,8 +135,30 @@ export const joinPath = (parent: string, name: string): string => `${parent.repl
 
 export function parsePlan(v: unknown): Plan | null {
   if (!obj(v) || !str(v.dir) || !str(v.command)) return null;
-  return { dir: str(v.dir), template: str(v.template), version: str(v.version), files: num(v.files), port: str(v.port), tlsPort: optStr(v.tlsPort), command: str(v.command) };
+  return { dir: str(v.dir), template: str(v.template), version: str(v.version), files: num(v.files), port: str(v.port), tlsPort: optStr(v.tlsPort), command: str(v.command), install: optStr(v.install), installMissing: v.installMissing === true };
 }
+
+function parseDeps(v: unknown): DepsOutcome {
+  if (!obj(v)) return { kind: "none" };
+  if (v.kind === "installed" || v.kind === "skipped" || v.kind === "missing") return { kind: v.kind, command: str(v.command) };
+  if (v.kind === "failed") return { kind: "failed", command: str(v.command), detail: str(v.detail) };
+  return { kind: "none" };
+}
+
+const PHASE_STATES: PhaseState[] = ["running", "ok", "skipped", "failed"];
+
+/** Um evento do backend, estreitado (`null`: não é um). */
+export function parseEvent(name: "progress" | "output", v: unknown): ScaffoldEvent | null {
+  if (!obj(v) || !str(v.dir)) return null;
+  if (name === "output") return typeof v.line === "string" ? { kind: "line", dir: str(v.dir), line: v.line } : null;
+  const phase = str(v.phase) as PhaseId, state = str(v.state) as PhaseState;
+  if (!PHASES.includes(phase) || !PHASE_STATES.includes(state)) return null;
+  return { kind: "phase", dir: str(v.dir), phase, state, detail: optStr(v.detail) };
+}
+
+/** As fases com um evento aplicado. */
+export const applyPhase = (ps: Phase[], id: PhaseId, state: PhaseState, detail: string | null): Phase[] =>
+  ps.map((p) => (p.id === id ? { id, state, detail: detail ?? (state === "running" ? null : p.detail) } : p));
 
 function parseLock(v: unknown): LockOutcome {
   if (!obj(v)) return { kind: "none" };
@@ -125,5 +176,5 @@ function parseGit(v: unknown): GitOutcome {
 
 export function parseCreated(v: unknown): Created | null {
   if (!obj(v) || !str(v.dir)) return null;
-  return { dir: str(v.dir), template: str(v.template), version: str(v.version), files: num(v.files), port: str(v.port), health: str(v.health), tlsPort: optStr(v.tlsPort), lock: parseLock(v.lock), git: parseGit(v.git) };
+  return { dir: str(v.dir), template: str(v.template), version: str(v.version), files: num(v.files), port: str(v.port), health: str(v.health), tlsPort: optStr(v.tlsPort), deps: parseDeps(v.deps), lock: parseLock(v.lock), git: parseGit(v.git) };
 }

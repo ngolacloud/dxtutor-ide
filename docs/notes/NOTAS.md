@@ -2421,7 +2421,7 @@ O desafio diz o que se pede (escrever, corrigir ou completar), o que a resposta 
 
 Cria um projecto novo já completo — código, testes, Dockerfile, compose, CI, ADRs, runbooks e dotfiles — a partir dos mesmos templates do `delonix init -t` (Rust, Go, Node.js, FastAPI, Django, NestJS, Next.js, Laravel, nginx, Apache httpd, HAProxy, Odoo e WordPress), e abre-o logo como o teu workspace.
 
-<sub>Código: `crates/tutor-scaffold/src/lib.rs`, `src-tauri/src/commands/scaffold.rs`, `templates/projects/`, `scripts/sync-delonix-templates.sh`, `ui-app/src/features/newproject/` · revisto em 2026-11-27</sub>
+<sub>Código: `crates/tutor-scaffold/src/lib.rs`, `src-tauri/src/commands/scaffold.rs`, `templates/projects/`, `scripts/sync-delonix-templates.sh`, `ui-app/src/features/newproject/` · revisto em 2026-12-02</sub>
 
 | Acção | Onde |
 |---|---|
@@ -2437,14 +2437,17 @@ Abre um diálogo com um cartão por template, agrupados em Linguagens, Framework
 
 1. Abre o Novo projecto e escolhe o cartão (por exemplo, FastAPI).
 2. Escreve o nome (letras minúsculas, dígitos e hífenes), confirma a pasta onde fica e a versão.
-3. Carrega em «Criar projecto» e confirma no diálogo, que mostra exactamente o que vai acontecer.
-4. O projecto abre-se como o teu workspace; o resumo diz como ficou o git e o lockfile.
+3. Num template com dependências, a caixa «Instalar as dependências» vem ligada, com o comando (`pnpm install`, `uv sync`, `cargo fetch`, `go mod download`, `composer install`). Desliga-a para criar sem ir à rede: fica só o lockfile.
+4. Carrega em «Criar projecto» e confirma no diálogo, que mostra exactamente o que vai acontecer e o comando da instalação.
+5. Enquanto cria, o diálogo mostra cada fase — escrever os ficheiros, gerar os segredos, instalar as dependências (com a saída), git init e o primeiro commit, abrir como workspace — com o seu estado.
+6. O projecto abre-se como o teu workspace; as fases ficam à vista com o resumo do git e das dependências.
 
 **Fluxo (por dentro)**
 
 1. Os templates são os do Delonix (`bins/delonix/templates`), copiados por `scripts/sync-delonix-templates.sh` para `templates/projects/` (o commit de origem fica em `SOURCE`) e embutidos no binário pelo crate `tutor-scaffold`.
 2. `project_new_plan` valida o nome (uma etiqueta DNS), a versão (as do `template.meta`) e a pasta (nova ou vazia), e diz o que vai acontecer; não escreve nada.
-3. `project_new` substitui os tokens (`__NAME__`, `__MODULE__`, `__PORT__`, `__TLS_PORT__`, `__TEMPLATE_VERSION__`, `__DISTROLESS_REGISTRY__`) nos conteúdos e nos caminhos, escreve o `.env` (0600) com segredos aleatórios a partir do `.env.tmpl`, gera o lockfile se o gestor de pacotes estiver instalado, faz `git init` em `main` e o commit `chore: scaffold`. Fica no registo de auditoria do projecto novo, antes e com o resultado.
+3. `project_new` substitui os tokens (`__NAME__`, `__MODULE__`, `__PORT__`, `__TLS_PORT__`, `__TEMPLATE_VERSION__`, `__DISTROLESS_REGISTRY__`) nos conteúdos e nos caminhos, escreve o `.env` (0600) com segredos aleatórios a partir do `.env.tmpl`, instala as dependências com o gestor do template (o comando é do backend, `tutor_scaffold::install_command`, que escreve também o lockfile — ou, com a instalação desligada, só gera o lockfile), faz `git init` em `main` e o commit `chore: scaffold`. Fica no registo de auditoria do projecto novo, antes e com o resultado.
+4. Cada fase chega à UI enquanto acontece (`scaffold://progress`) e a saída da instalação linha a linha (`scaffold://output`, as últimas 400 linhas); a instalação corre no seu grupo de processos e pára aos 15 minutos.
 
 **Dicas**
 
@@ -2454,9 +2457,10 @@ Abre um diálogo com um cartão por template, agrupados em Linguagens, Framework
 
 - Só na app desktop.
 - O certificado local dos templates com HTTPS (pasta `tls/`) não é gerado: cria-o com `scripts/tls.sh` ou com o `delonix init`.
-- Sem o gestor de pacotes (uv, pnpm, cargo, composer) instalado, o lockfile não é gerado e o resumo diz que comando correr.
+- Sem o gestor de pacotes (uv, pnpm, cargo, go, composer) instalado, a fase de instalação salta e o resumo diz que comando correr.
+- A instalação não se cancela a meio: pára sozinha aos 15 minutos.
 
-<sub>Cobre: `welcome:newProject`, `newproject:pick`, `newproject:create`, `newproject:parent`</sub>
+<sub>Cobre: `welcome:newProject`, `newproject:pick`, `newproject:create`, `newproject:parent`, `newproject:install`</sub>
 
 ---
 

@@ -5,7 +5,7 @@
 
 import { esc } from "../../../core";
 import { registerActions } from "../../../app/actions";
-import { byGroup, joinPath, slug, type Created, type Template } from "../domain/catalog";
+import { byGroup, joinPath, slug, type Created, type Phase, type Template } from "../domain/catalog";
 import type { NewProject, NewProjectState } from "../application/new-project";
 import type { NewProjectKey } from "./messages";
 
@@ -22,12 +22,35 @@ function nameError(t: T, s: NewProjectState, problem: "empty" | "shape" | null):
 
 function resultLines(t: T, r: Created): string[] {
   const out: string[] = [];
+  if (r.deps.kind === "installed") out.push(t("depsInstalled", { command: r.deps.command }));
+  if (r.deps.kind === "skipped") out.push(t("depsSkipped", { command: r.deps.command }));
+  if (r.deps.kind === "missing") out.push(t("depsMissing", { command: r.deps.command }));
+  if (r.deps.kind === "failed") out.push(t("depsFailed", { command: r.deps.command, detail: r.deps.detail }));
   out.push(r.git.kind === "committed" ? t("gitCommitted") : r.git.kind === "inside_repository" ? t("gitInside") : r.git.kind === "needs_author" ? t("gitAuthor") : t("gitFailed", { detail: r.git.detail }));
   if (r.lock.kind === "generated") out.push(t("lockGenerated", { file: r.lock.file }));
   if (r.lock.kind === "missing") out.push(t("lockMissing", { file: r.lock.file, command: r.lock.command }));
   if (r.lock.kind === "failed") out.push(t("lockFailed", { file: r.lock.file, command: r.lock.command, detail: r.lock.detail }));
   if (r.tlsPort) out.push(t("tlsNote", { port: r.tlsPort }));
   return out;
+}
+
+const PHASE_KEY = { files: "phaseFiles", secrets: "phaseSecrets", install: "phaseInstall", git: "phaseGit", open: "phaseOpen" } as const;
+const MARK = { pending: "○", running: "◌", ok: "✓", skipped: "–", failed: "✗" } as const;
+
+/** As fases da criação, cada uma com o seu estado e o pormenor (o comando, o número de ficheiros, o erro). */
+export function phasesHtml(t: T, ps: Phase[]): string {
+  return `<ol class="np-phases">${ps
+    .map((p) => {
+      const detail = p.detail ? (p.id === "files" && p.state === "ok" ? t("files", { n: p.detail }) : p.detail) : "";
+      return `<li class="np-ph ${p.state}"><span class="np-mk" aria-hidden="true">${MARK[p.state]}</span><span>${esc(t(PHASE_KEY[p.id]))}</span>${detail ? `<code>${esc(detail)}</code>` : ""}${p.state === "running" ? `<span class="np-dim">${esc(t("running"))}</span>` : ""}</li>`;
+    })
+    .join("")}</ol>`;
+}
+
+/** A saída da instalação: aberta enquanto corre, fechada no fim. */
+function logHtml(t: T, log: string[], open: boolean): string {
+  if (!log.length) return "";
+  return `<details class="np-log"${open ? " open" : ""}><summary>${esc(t("output", { n: log.length }))}</summary><pre id="np-log-pre">${esc(log.join("\n"))}</pre></details>`;
 }
 
 export function renderNewProject(t: T, s: NewProjectState, problem: "empty" | "shape" | null): string {
@@ -40,19 +63,23 @@ export function renderNewProject(t: T, s: NewProjectState, problem: "empty" | "s
     return `<div class="np-box">${head}<p class="np-dim">${esc(t("intro"))}</p>${err}${groups}</div>`;
   }
   const x = s.selected!;
-  if (s.step === "done" && s.result) {
-    const r = s.result;
-    return `<div class="np-box">${head}<p class="np-ok">${esc(t("done", { name: s.name, files: r.files }))}</p><ul class="np-notes">${resultLines(t, r).map((l) => `<li>${esc(l)}</li>`).join("")}</ul><div class="np-foot"><button class="mini pri" data-action="newproject:close">${esc(t("close"))}</button></div></div>`;
+  if (s.step === "busy") {
+    return `<div class="np-box">${head}<p class="np-dim">${esc(t("creatingIn", { dir: joinPath(s.parent, s.name) }))}</p>${phasesHtml(t, s.phases)}${logHtml(t, s.log, true)}</div>`;
   }
-  const busy = s.step === "busy";
+  if (s.step === "done") {
+    const r = s.result;
+    const top = r ? `<p class="np-ok">${esc(t("done", { name: s.name, files: r.files }))}</p>` : "";
+    const notes = r ? `<ul class="np-notes">${resultLines(t, r).map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : "";
+    return `<div class="np-box">${head}${top}${err}${phasesHtml(t, s.phases)}${notes}${logHtml(t, s.log, !!s.error)}<div class="np-foot"><button class="mini pri" data-action="newproject:close">${esc(t("close"))}</button></div></div>`;
+  }
   const versions = x.version
-    ? `<label class="np-f"><span>${esc(t("version"))}</span><select data-action="newproject:version"${busy ? " disabled" : ""}>${(x.versions.length ? x.versions : [x.version]).map((v) => `<option value="${esc(v)}"${v === s.version ? " selected" : ""}>${esc(v)}</option>`).join("")}</select></label>`
+    ? `<label class="np-f"><span>${esc(t("version"))}</span><select data-action="newproject:version">${(x.versions.length ? x.versions : [x.version]).map((v) => `<option value="${esc(v)}"${v === s.version ? " selected" : ""}>${esc(v)}</option>`).join("")}</select></label>`
     : "";
   const ports = [t("port", { port: x.port }), x.tlsPort ? t("tls", { port: x.tlsPort }) : ""].filter(Boolean).join(" · ");
   return `<div class="np-box">${head}<div class="np-chosen"><span class="g">${esc(x.icon)}</span><div><b>${esc(x.name)}</b><small>${esc(x.summary)}</small><small class="np-dim">${esc(ports)}</small></div></div>
-<label class="np-f"><span>${esc(t("name"))}</span><input id="np-name" data-action="newproject:name" value="${esc(s.name)}" spellcheck="false" autocomplete="off"${busy ? " disabled" : ""}><small id="np-name-err" class="np-err">${esc(nameError(t, s, problem))}</small><small class="np-dim">${esc(t("nameHint"))}</small></label>
-<label class="np-f"><span>${esc(t("parent"))}</span><div class="np-row"><input id="np-parent" data-action="newproject:parentText" value="${esc(s.parent)}" spellcheck="false"${busy ? " disabled" : ""}><button class="mini" data-action="newproject:parent"${busy ? " disabled" : ""}>${esc(t("choose"))}</button></div><small id="np-where" class="np-dim">${esc(s.parent && s.name ? t("where", { dir: joinPath(s.parent, s.name) }) : "")}</small></label>
-${versions}${err}<div class="np-foot"><button class="lnk" data-action="newproject:back"${busy ? " disabled" : ""}>${esc(t("back"))}</button><button class="mini pri" data-action="newproject:create"${busy || problem || !s.parent ? " disabled" : ""}>${esc(busy ? t("creating") : t("create"))}</button></div></div>`;
+<label class="np-f"><span>${esc(t("name"))}</span><input id="np-name" data-action="newproject:name" value="${esc(s.name)}" spellcheck="false" autocomplete="off"><small id="np-name-err" class="np-err">${esc(nameError(t, s, problem))}</small><small class="np-dim">${esc(t("nameHint"))}</small></label>
+<label class="np-f"><span>${esc(t("parent"))}</span><div class="np-row"><input id="np-parent" data-action="newproject:parentText" value="${esc(s.parent)}" spellcheck="false"><button class="mini" data-action="newproject:parent">${esc(t("choose"))}</button></div><small id="np-where" class="np-dim">${esc(s.parent && s.name ? t("where", { dir: joinPath(s.parent, s.name) }) : "")}</small></label>
+${versions}${x.install ? `<label class="np-chk"><input type="checkbox" data-action="newproject:install"${s.install ? " checked" : ""}><span>${esc(t("installDeps"))} <code>${esc(x.install)}</code></span><small class="np-dim">${esc(t("installHint"))}</small></label>` : ""}${err}<div class="np-foot"><button class="lnk" data-action="newproject:back">${esc(t("back"))}</button><button class="mini pri" data-action="newproject:create"${problem || !s.parent ? " disabled" : ""}>${esc(t("create"))}</button></div></div>`;
 }
 
 /** Monta o modal (`#np`, no body) e liga os botões. */
@@ -68,11 +95,23 @@ export function mountNewProject(np: NewProject, t: T): void {
     }
     return o;
   };
-  const paint = (): void => {
+  let queued = false;
+  const paintNow = (): void => {
+    queued = false;
     const s = np.state();
     const o = host();
     o.classList.toggle("show", s.open);
-    if (s.open) o.innerHTML = renderNewProject(t, s, problem);
+    if (!s.open) return;
+    o.innerHTML = renderNewProject(t, s, problem);
+    const pre = document.getElementById("np-log-pre");
+    if (pre) pre.scrollTop = pre.scrollHeight;
+  };
+  /* a instalação manda centenas de linhas: no máximo uma pintura por frame enquanto cria */
+  const paint = (): void => {
+    if (np.state().step !== "busy" || typeof requestAnimationFrame !== "function") return paintNow();
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(paintNow);
   };
   np.onChange(() => {
     problem = np.state().step === "form" ? np.setName(np.state().name) : null;
@@ -95,6 +134,7 @@ export function mountNewProject(np: NewProject, t: T): void {
     "newproject:parentText": { input: (c) => { np.setParent(c.value); live(); } },
     "newproject:parent": { click: () => { void np.chooseParent(); } },
     "newproject:version": { change: (c) => np.setVersion(c.value) },
+    "newproject:install": { change: (c) => np.setInstall((c.el as HTMLInputElement).checked) },
     "newproject:create": { click: () => { void np.create(); } },
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && np.state().open) np.close(); });

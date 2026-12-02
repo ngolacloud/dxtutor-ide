@@ -5,8 +5,10 @@ export interface ScaffoldPort {
   /** a app desktop (pastas no disco, git) */
   available(): boolean;
   templates(): Promise<unknown>;
-  plan(parent: string, name: string, template: string, version: string | null): Promise<unknown>;
-  create(parent: string, name: string, template: string, version: string | null): Promise<unknown>;
+  plan(parent: string, name: string, template: string, version: string | null, install: boolean): Promise<unknown>;
+  create(parent: string, name: string, template: string, version: string | null, install: boolean): Promise<unknown>;
+  /** os eventos da criação (`scaffold://progress` e `scaffold://output`), por nome; devolve o que pára de ouvir */
+  onEvent(f: (name: "progress" | "output", payload: unknown) => void): () => void;
 }
 
 export interface WorkspacePort {
@@ -20,7 +22,7 @@ export interface WorkspacePort {
 
 /** O diálogo de aprovação partilhado (`app/approval.ts`), pela forma. */
 export interface HumanPort {
-  approve(r: { title: string; command: string; scope?: string }): Promise<{ approved: boolean }>;
+  approve(r: { title: string; command: string; scope?: string; list?: { heading: string; items: string[] } }): Promise<{ approved: boolean }>;
 }
 
-export type NewProjectCopy = (key: "approveTitle" | "badResponse" | "needsDesktop", params?: Record<string, string | number>) => string;
+export type NewProjectCopy = (key: "approveTitle" | "approveInstall" | "approveInstallMissing" | "badResponse" | "needsDesktop", params?: Record<string, string | number>) => string;

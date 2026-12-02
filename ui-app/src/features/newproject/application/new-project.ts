@@ -1,9 +1,10 @@
 /* ═════════ feature `newproject` — caso de uso: o diálogo New Project ═════════
    Escolher um template (linguagem, framework, servidor ou aplicação), dar-lhe um nome, a pasta-mãe e a versão,
    e criar: o backend diz onde fica e o que acontece (`project_new_plan`), o humano aprova no diálogo partilhado,
-   o backend cria (auditado) e a pasta abre-se logo como workspace. Sem DOM, sem window. */
+   o backend cria (auditado) e a pasta abre-se logo como workspace. Enquanto cria, cada fase (ficheiros, segredos,
+   dependências, git, abrir) e a saída da instalação chegam por eventos e a vista mostra-as. Sem DOM, sem window. */
 
-import { nameProblem, parseCreated, parsePlan, parseTemplates, slug, type Created, type Template } from "../domain/catalog";
+import { applyPhase, freshPhases, nameProblem, parseCreated, parseEvent, parsePlan, parseTemplates, slug, type Created, type Phase, type Template } from "../domain/catalog";
 import type { HumanPort, NewProjectCopy, ScaffoldPort, WorkspacePort } from "./ports";
 
 export interface NewProjectState {
@@ -16,8 +17,17 @@ export interface NewProjectState {
   name: string;
   parent: string;
   version: string;
+  /** instalar as dependências (o template tem um comando para isso) */
+  install: boolean;
+  /** as fases da criação em curso (ou da última) */
+  phases: Phase[];
+  /** a saída da instalação (as últimas linhas) */
+  log: string[];
   result: Created | null;
 }
+
+/** Quantas linhas da instalação se guardam. */
+export const LOG_LINES = 400;
 
 export interface NewProjectDeps {
   scaffold: ScaffoldPort;
@@ -29,7 +39,7 @@ export interface NewProjectDeps {
 const message = (e: unknown): string => (e instanceof Error ? e.message : typeof e === "string" ? e : String(e));
 
 export function makeNewProject(deps: NewProjectDeps) {
-  let st: NewProjectState = { open: false, step: "pick", templates: null, loading: false, error: null, selected: null, name: "", parent: "", version: "", result: null };
+  let st: NewProjectState = { open: false, step: "pick", templates: null, loading: false, error: null, selected: null, name: "", parent: "", version: "", install: true, phases: freshPhases(), log: [], result: null };
   const listeners = new Set<() => void>();
   const set = (patch: Partial<NewProjectState>): void => {
     st = { ...st, ...patch };
@@ -66,7 +76,7 @@ export function makeNewProject(deps: NewProjectDeps) {
     pick(id: string): void {
       const t = st.templates?.find((x) => x.id === id);
       if (!t) return;
-      set({ selected: t, step: "form", version: t.version, name: st.name || slug(`${t.id}-app`), error: null });
+      set({ selected: t, step: "form", version: t.version, name: st.name || slug(`${t.id}-app`), install: true, error: null });
     },
     back(): void {
       if (st.step === "form") set({ step: "pick", error: null });
@@ -82,11 +92,14 @@ export function makeNewProject(deps: NewProjectDeps) {
     setVersion(v: string): void {
       st = { ...st, version: v };
     },
+    setInstall(on: boolean): void {
+      set({ install: on });
+    },
     async chooseParent(): Promise<void> {
       const p = await deps.workspace.pickFolder();
       if (p) set({ parent: p });
     },
-    /** Plano → aprovação → criação → a pasta abre-se como workspace. */
+    /** Plano → aprovação → criação (as fases e a saída chegam por eventos) → a pasta abre-se como workspace. */
     async create(): Promise<boolean> {
       const t = st.selected;
       if (!t || st.step !== "form") return false;
@@ -95,20 +108,38 @@ export function makeNewProject(deps: NewProjectDeps) {
         return false;
       }
       const version = t.version ? st.version || t.version : null;
+      const install = st.install && !!t.install;
+      let off: (() => void) | null = null;
+      let started = false;
       try {
-        const plan = parsePlan(await deps.scaffold.plan(st.parent, st.name, t.id, version));
+        const plan = parsePlan(await deps.scaffold.plan(st.parent, st.name, t.id, version, install));
         if (!plan) throw new Error(deps.copy("badResponse"));
-        const d = await deps.human.approve({ title: deps.copy("approveTitle", { name: st.name, template: t.name }), command: plan.command, scope: plan.dir });
+        const list = plan.install ? { heading: deps.copy(plan.installMissing ? "approveInstallMissing" : "approveInstall"), items: [plan.install] } : undefined;
+        const d = await deps.human.approve({ title: deps.copy("approveTitle", { name: st.name, template: t.name }), command: plan.command, scope: plan.dir, list });
         if (!d.approved) return false;
-        set({ step: "busy", error: null });
-        const made = parseCreated(await deps.scaffold.create(st.parent, st.name, t.id, version));
+        set({ step: "busy", error: null, phases: freshPhases(), log: [], result: null });
+        started = true;
+        // só os eventos DESTA criação (pela pasta)
+        off = deps.scaffold.onEvent((name, payload) => {
+          const ev = parseEvent(name, payload);
+          if (!ev || ev.dir !== plan.dir) return;
+          if (ev.kind === "line") {
+            const log = st.log.length >= LOG_LINES ? [...st.log.slice(1 - LOG_LINES), ev.line] : [...st.log, ev.line];
+            set({ log });
+          } else set({ phases: applyPhase(st.phases, ev.phase, ev.state, ev.detail) });
+        });
+        const made = parseCreated(await deps.scaffold.create(st.parent, st.name, t.id, version, install));
         if (!made) throw new Error(deps.copy("badResponse"));
-        set({ step: "done", result: made });
+        set({ result: made, phases: applyPhase(st.phases, "open", "running", null) });
         await deps.workspace.open(made.dir);
+        set({ step: "done", phases: applyPhase(st.phases, "open", "ok", null) });
         return true;
       } catch (e: unknown) {
-        set({ step: "form", error: message(e) });
+        // um erro a meio da criação deixa à vista as fases e a saída; antes dela, volta ao formulário
+        set({ step: started ? "done" : "form", error: message(e) });
         return false;
+      } finally {
+        off?.();
       }
     },
   };
