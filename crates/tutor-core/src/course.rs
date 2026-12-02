@@ -480,6 +480,7 @@ mod tests {
             "u13-associated-types",
             "u14-dispatch",
             "u15-lifetimes",
+            "u15b-smart-pointers",
             "u16-send-sync",
             "u17-threads",
             "u18-channels",
