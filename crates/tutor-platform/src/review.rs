@@ -876,6 +876,8 @@ esac
                 deployments: vec![],
                 logs: None,
                 log_errors: None,
+                canary_errors: None,
+                canary_total: None,
             }],
         };
         let [cap, budget] = metric_checks(&Ok(&l));

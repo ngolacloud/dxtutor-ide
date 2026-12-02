@@ -33,6 +33,9 @@ use sha2::{Digest, Sha256};
 use crate::keychain::Store;
 use crate::vault;
 
+// NOTAS-r23 point 4: the canary rollout (its rules, by replicas, live there)
+pub mod canary;
+
 /// How long a plan can be rolled out.
 pub const PLAN_TTL: Duration = Duration::from_secs(30 * 60);
 pub const ANN_VER: &str = "dxtutor.io/version";
