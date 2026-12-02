@@ -1832,31 +1832,36 @@ Corre os runbooks do repositório (`runbooks/*.md`) passo a passo. As verificaç
 
 **Onde:** Ops › Fontes de dados
 
-Diz que fontes estão ligadas: o CI/CD pelo `gh` (só leitura) e as métricas pelo Prometheus do projecto, com o orçamento de erro de cada SLO e a capacidade do cluster; custo e inventário da cloud aparecem «não ligada», com como ligar — nunca um número estimado.
+Diz que fontes estão ligadas: o CI/CD pelo `gh` (só leitura), as métricas pelo Prometheus do projecto — com o orçamento de erro de cada SLO e a capacidade do cluster — e os logs pelo Loki, com o selector de cada serviço e quantas linhas registou na última hora; custo e inventário da cloud aparecem «não ligada», com como ligar — nunca um número estimado.
 
 **Como usar**
 
 1. Para o CI/CD, instala o GitHub CLI e corre `gh auth login`.
 2. Para as métricas, cria `.dxtutor/metrics.json` com o URL do Prometheus e a autenticação: `none`, `keychain` (depois «Set token…», que guarda o token no keychain do sistema) ou `vault` (o token lido de um caminho KV no Vault).
 3. Os SLOs ficam em `.dxtutor/slo.json`, revistos em PR como o código: por serviço, o objectivo (p. ex. 99,9), a janela (`30d`) e as consultas PromQL de erros e de total, com `$window` onde vai o intervalo; `deployments` diz que Deployments o SLO cobre.
-4. «Measure again» volta a perguntar ao Prometheus.
+4. Para os logs, acrescenta o `loki` ao mesmo `.dxtutor/metrics.json` (URL e autenticação, como no Prometheus; o token fica no keychain na conta do URL do Loki).
+5. Que streams são de um serviço di-lo o `.dxtutor/slo.json`, ao lado do SLO: o `logs` é o selector LogQL (p. ex. `{app="web"}`) e o `logErrors`, opcional, o filtro de linha de um erro (p. ex. `|= "level=error"`).
+6. «Measure again» volta a perguntar ao Prometheus e ao Loki.
 
 **Fluxo (por dentro)**
 
 1. `sources_status` vê se o `gh` tem sessão e se a origin do projecto está no GitHub, e se o Prometheus responde.
 2. `metrics_status` mede cada SLO: orçamento restante = 1 − taxa de erro ÷ (1 − objectivo) na janela, e a taxa de queima da última hora; a capacidade são os pedidos de CPU e memória sobre o alocável (kube-state-metrics).
-3. O token nunca sai do backend: vai para o keychain ou vem do Vault, e entra na redacção.
+3. `logs_status` pergunta a versão ao Loki e, por serviço com selector, quantas linhas há na última hora (`sum(count_over_time(<selector>[1h]))`), em GETs de `/loki/api/v1/…`.
+4. O token nunca sai do backend: vai para o keychain ou vem do Vault, e entra na redacção.
 
 **Dicas**
 
 - Sem pedidos na janela, o orçamento diz «no requests» em vez de um número.
+- Um serviço sem `logs` no `slo.json` aparece como não verificado, com o porquê: o dxtutor não adivinha que streams são dele.
 
 **Limites**
 
 - Ainda não há ligadores de custo nem de inventário.
 - Sem o kube-state-metrics no Prometheus, a capacidade diz que não o encontra.
+- Sem `logErrors`, a contagem dos logs é de TODAS as linhas do serviço, e a frase di-lo — o que é um erro nos logs declara-o o projecto.
 
-<sub>Cobre: `sources_status`, `ops-metrics-token`, `ops-metrics-clear`, `ops-metrics-reload`</sub>
+<sub>Cobre: `sources_status`, `ops-metrics-token`, `ops-metrics-clear`, `ops-metrics-reload`, `logs_status`, `ops-logs-token`, `ops-logs-clear`, `ops-logs-reload`</sub>
 
 ### Exportar evidências (ISO 27001)
 
@@ -1952,19 +1957,22 @@ Incidentes locais, abertos por uma pessoa: a cronologia (evidência, verificaç�
 1. «Open an incident…» pede o que está a acontecer e a gravidade (SEV-1 a SEV-4).
 2. Junta evidência e verificações; uma verificação não feita pede o porquê.
 3. «Mitigated…» e «Resolve…» (com o resumo do que aconteceu); depois de mitigado, responde se a causa principal estava certa.
-4. «✦ Likely causes» pede ao Co-Dev as causas pela evidência; «✦ Draft the postmortem» escreve o rascunho em `docs/postmortems/INC-n.md` como proposta.
+4. «Check metrics» e «Check logs» medem o que as fontes dizem sobre a janela do incidente e põem cada linha na cronologia.
+5. «✦ Likely causes» pede ao Co-Dev as causas pela evidência; «✦ Draft the postmortem» escreve o rascunho em `docs/postmortems/INC-n.md` como proposta.
 
 **Fluxo (por dentro)**
 
 1. Os incidentes vivem na base do Project; abrir e mudar de estado vão ao registo de auditoria.
 2. A confiança nunca passa de «baixa» sem uma fonte de métricas.
 3. «Check metrics» pergunta ao Prometheus a taxa de erro de cada SLO na hora antes da abertura e desde 15 minutos antes dela, e regista cada linha na cronologia como uma verificação feita.
+4. «Check logs» pergunta ao Loki quantas linhas cada serviço registou nessas duas janelas e traz as últimas três (mascaradas pela redacção e cortadas), mais uma linha a dizer que serviços não têm selector — o que não foi verificado também fica escrito.
 
 **Limites**
 
 - Não há fonte de incidentes (PagerDuty, Opsgenie…): cada incidente é aberto à mão.
+- «Check logs» só mede os serviços com `logs` no `.dxtutor/slo.json`.
 
-<sub>Cobre: `pf:new-incident`, `pf:reload-incidents`, `pf:incident`, `pf:add`, `pf:status`, `pf:feedback`, `pf:postmortem`, `pf:ask-cause`, `pf:metrics`, `cmd:Platform: Incidents`</sub>
+<sub>Cobre: `pf:new-incident`, `pf:reload-incidents`, `pf:incident`, `pf:add`, `pf:status`, `pf:feedback`, `pf:postmortem`, `pf:ask-cause`, `pf:metrics`, `pf:logs`, `cmd:Platform: Incidents`</sub>
 
 ---
 
