@@ -7,9 +7,9 @@ A serious, guided course in Rust that takes you from your very first line of
 code to the ideas that make Rust special. Every unit is an interactive lesson —
 programs to run and to break, in English and Portuguese — and ends in graded
 challenges whose hidden tests decide correctness.
-Ten foundation units of steadily rising
-difficulty — from printing a line to ownership, collections, your own types, and
-error handling. Then an intermediate Database track using SQLite via the `rusqlite`
+Twelve foundation units of steadily rising
+difficulty — from printing a line to ownership, collections, your own types,
+error handling, modules and tests. Then an intermediate Database track using SQLite via the `rusqlite`
 crate: connecting and querying, transactions and atomicity, WAL mode with connection
 pools, the N+1 query problem, pagination, and indexes with query plans — followed by
 an advanced track on Rust's type system: traits,
@@ -47,7 +47,7 @@ Three ideas run through the whole course. **Ownership**: every value has exactly
 ## How the course is organised
 
 - **Basic:** printing, variables and types, decisions, loops and functions.
-- **Intermediate:** ownership and borrowing, `Vec` and `HashMap`, structs and enums, error handling, then a Database track with SQLite through the `rusqlite` crate: queries, transactions, WAL mode and connection pools, the N+1 problem, pagination and indexes.
+- **Intermediate:** ownership and borrowing, `Vec` and `HashMap`, structs and enums, error handling, modules and visibility, writing tests, then a Database track with SQLite through the `rusqlite` crate: queries, transactions, WAL mode and connection pools, the N+1 problem, pagination and indexes.
 - **Advanced:** the type system (traits, generics, bounds, associated types, dispatch, closures, iterators, lifetimes, `Send`/`Sync`), concurrency (threads, channels, shared state, parallelism) and data structures and algorithms.
 
 ## How each unit works
@@ -84,7 +84,7 @@ Três ideias atravessam o curso. **Posse:** cada valor tem um só dono, e a mem�
 ## Como o curso está organizado
 
 - **Básico:** imprimir, variáveis e tipos, decisões, ciclos e funções.
-- **Intermédio:** posse e empréstimos, `Vec` e `HashMap`, structs e enums, erros, e depois as bases de dados com SQLite pela crate `rusqlite`: consultas, transacções, modo WAL e pools de ligações, o problema N+1, paginação e índices.
+- **Intermédio:** posse e empréstimos, `Vec` e `HashMap`, structs e enums, erros, módulos e visibilidade, escrever testes, e depois as bases de dados com SQLite pela crate `rusqlite`: consultas, transacções, modo WAL e pools de ligações, o problema N+1, paginação e índices.
 - **Avançado:** o sistema de tipos (traits, genéricos, limites, tipos associados, despacho, closures, iteradores, lifetimes, `Send`/`Sync`), a concorrência (threads, canais, estado partilhado, paralelismo) e as estruturas de dados e algoritmos.
 
 ## Como é cada unidade
@@ -6373,6 +6373,1650 @@ pub fn pay(balance: i64, amount: i64) -> Result<i64, PayError> {
 '''
 justification = "Two comparisons and one sum: **O(1)**. The errors are an `enum`, so the caller can treat each reason in a `match`, and the compiler warns if one is missing."
 justification_pt = "Duas comparações e uma conta: **O(1)**. Os erros são um `enum`, por isso quem chama pode tratar cada motivo num `match`, e o compilador avisa se faltar um."
+
+[[unit]]
+id = "u9b-modules"
+title = "Modules: names and walls"
+intro = '''
+The till program grows: prices, a cart, a checkout, a cash drawer. Modules give each part a name and a wall, so the rest of the program uses only what a part opens with `pub`.
+'''
+difficulty = 9
+level = "intermediate"
+
+[unit.pt]
+title = "Módulos: nomes e muros"
+intro = '''
+O programa da caixa cresce: preços, um carrinho, o pagamento, uma gaveta de dinheiro. Os módulos dão a cada parte um nome e um muro, para o resto do programa usar só o que essa parte abre com `pub`.
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "c9b-modules"
+title = "A name and a wall"
+points = 5
+difficulty = 9
+intro = '''
+A module is a named block of code: `mod prices { … }`. What is inside is reached by a path, `prices::with_vat`, and is private unless it is marked `pub`. A crate is the tree of modules that `cargo` compiles, and its users see only the `pub` paths from the root.
+'''
+[unit.step.pt]
+title = "Um nome e um muro"
+intro = '''
+Um módulo é um bloco de código com nome: `mod prices { … }`. O que está lá dentro alcança-se por um caminho, `prices::with_vat`, e é privado se não estiver marcado `pub`. Uma crate é a árvore de módulos que o `cargo` compila, e quem a usa só vê os caminhos `pub` a partir da raiz.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "why"
+md.en = '''
+## One file that grows
+
+The till started as a few functions in `main.rs`. Now it has prices, a cart, a checkout and a cash drawer: hundreds of lines,
+three functions called `total`, and every function can call every other one — including the ones that were never meant to be
+called from outside.
+
+A **module** solves both problems. It gives its code a **name**: `prices::total` and `cart::total` are two different
+functions. And it builds a **wall**: what is inside is private, and only what is marked `pub` can be used from outside.
+'''
+md.pt = '''
+## Um ficheiro que cresce
+
+A caixa começou com umas poucas funções no `main.rs`. Agora tem preços, um carrinho, o pagamento e uma gaveta de dinheiro:
+centenas de linhas, três funções chamadas `total`, e qualquer função pode chamar qualquer outra — incluindo as que nunca
+foram feitas para serem chamadas de fora.
+
+Um **módulo** resolve os dois problemas. Dá ao seu código um **nome**: `prices::total` e `cart::total` são duas funções
+diferentes. E levanta um **muro**: o que está lá dentro é privado, e só o que está marcado `pub` pode ser usado de fora.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "first"
+code = '''
+mod prices {
+    pub fn with_vat(cents: u32) -> u32 {
+        cents + vat(cents)
+    }
+
+    fn vat(cents: u32) -> u32 {
+        cents * 14 / 100
+    }
+}
+
+fn main() {
+    println!("{}", prices::with_vat(1000));
+}
+'''
+output = "1140"
+note.en = "`main` reaches `with_vat` by its path. `vat` has no `pub`, but `with_vat` is in the same module, so it can call it."
+note.pt = "O `main` chega ao `with_vat` pelo seu caminho. O `vat` não tem `pub`, mas o `with_vat` está no mesmo módulo, por isso pode chamá-lo."
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "private"
+code = '''
+mod prices {
+    pub fn with_vat(cents: u32) -> u32 {
+        cents + vat(cents)
+    }
+
+    fn vat(cents: u32) -> u32 {
+        cents * 14 / 100
+    }
+}
+
+fn main() {
+    println!("{}", prices::vat(1000));
+}
+'''
+error = "E0603"
+note.en = "*function `vat` is private*: private is the default. Opening it is one word, `pub fn vat`, but every `pub` is a promise to the code outside: keep private what only the module needs."
+note.pt = "*function `vat` is private*: privado é o que vale por omissão. Abri-lo é uma palavra, `pub fn vat`, mas cada `pub` é uma promessa ao código de fora: guarda privado o que só o módulo precisa."
+fixed = '''
+mod prices {
+    pub fn with_vat(cents: u32) -> u32 {
+        cents + vat(cents)
+    }
+
+    pub fn vat(cents: u32) -> u32 {
+        cents * 14 / 100
+    }
+}
+
+fn main() {
+    println!("{}", prices::vat(1000));
+}
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "rule"
+md.en = '''
+## Who sees what
+
+- An item (a function, a struct, a module…) is **private** by default: it is seen by its own module and by the modules
+  **inside** it.
+- `pub` opens it to the module around it — and further out, if every module on the way is `pub` too.
+- A path is checked step by step: `shop::cart::Cart` needs `shop`, `cart` and `Cart` all to be visible from where you
+  write it.
+
+So a module sees the private items of the modules around it, but never the private items of the modules inside it.
+'''
+md.pt = '''
+## Quem vê o quê
+
+- Um item (uma função, uma struct, um módulo…) é **privado** por omissão: vê-o o seu próprio módulo e os módulos
+  **dentro** dele.
+- O `pub` abre-o ao módulo à sua volta — e mais para fora, se cada módulo no caminho também for `pub`.
+- Um caminho é verificado passo a passo: `shop::cart::Cart` precisa de que `shop`, `cart` e `Cart` sejam todos visíveis
+  de onde o escreves.
+
+Por isso um módulo vê os itens privados dos módulos à sua volta, mas nunca os itens privados dos módulos dentro dele.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "nested"
+code = '''
+mod shop {
+    pub mod cart {
+        pub struct Cart {
+            items: Vec<u32>,
+        }
+
+        impl Cart {
+            pub fn new() -> Cart {
+                Cart { items: Vec::new() }
+            }
+
+            pub fn add(&mut self, cents: u32) {
+                self.items.push(cents);
+            }
+
+            pub fn total(&self) -> u32 {
+                self.items.iter().sum()
+            }
+        }
+    }
+}
+
+use shop::cart::Cart;
+
+fn main() {
+    let mut cart = Cart::new();
+    cart.add(300);
+    cart.add(1200);
+    println!("{}", cart.total());
+}
+'''
+output = "1500"
+note.en = "`use` gives the path a short name, so `main` writes `Cart` instead of `shop::cart::Cart`. The struct is `pub`; its field `items` is not."
+note.pt = "O `use` dá ao caminho um nome curto, por isso o `main` escreve `Cart` em vez de `shop::cart::Cart`. A struct é `pub`; o seu campo `items` não é."
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "field"
+code = '''
+mod shop {
+    pub mod cart {
+        pub struct Cart {
+            items: Vec<u32>,
+        }
+
+        impl Cart {
+            pub fn new() -> Cart {
+                Cart { items: Vec::new() }
+            }
+
+            pub fn add(&mut self, cents: u32) {
+                self.items.push(cents);
+            }
+
+            pub fn total(&self) -> u32 {
+                self.items.iter().sum()
+            }
+        }
+    }
+}
+
+use shop::cart::Cart;
+
+fn main() {
+    let cart = Cart { items: vec![300, 1200] };
+    println!("{}", cart.total());
+}
+'''
+error = "E0451"
+note.en = "*field `items` of struct `Cart` is private*: a field is private even when its struct is `pub`. Outside the module, `Cart::new` is the only way to build a cart, so the module alone decides what a valid cart is. (The variants of a `pub enum`, on the other hand, are all public.)"
+note.pt = "*field `items` of struct `Cart` is private*: um campo é privado mesmo quando a sua struct é `pub`. Fora do módulo, o `Cart::new` é a única maneira de construir um carrinho, por isso só o módulo decide o que é um carrinho válido. (Já as variantes de um `pub enum` são todas públicas.)"
+fixed = '''
+mod shop {
+    pub mod cart {
+        pub struct Cart {
+            items: Vec<u32>,
+        }
+
+        impl Cart {
+            pub fn new() -> Cart {
+                Cart { items: Vec::new() }
+            }
+
+            pub fn add(&mut self, cents: u32) {
+                self.items.push(cents);
+            }
+
+            pub fn total(&self) -> u32 {
+                self.items.iter().sum()
+            }
+        }
+    }
+}
+
+use shop::cart::Cart;
+
+fn main() {
+    let mut cart = Cart::new();
+    cart.add(300);
+    cart.add(1200);
+    println!("{}", cart.total());
+}
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "super"
+code = '''
+mod shop {
+    fn price_of(name: &str) -> Option<u32> {
+        match name {
+            "pao" => Some(300),
+            "leite" => Some(1200),
+            _ => None,
+        }
+    }
+
+    pub mod checkout {
+        pub fn total(names: &[&str]) -> u32 {
+            let mut sum = 0;
+            for name in names {
+                if let Some(cents) = super::price_of(name) {
+                    sum += cents;
+                }
+            }
+            sum
+        }
+    }
+}
+
+fn main() {
+    println!("{}", shop::checkout::total(&["pao", "leite", "pao"]));
+}
+'''
+output = "1800"
+note.en = "`price_of` is private to `shop`, and `checkout` is inside `shop`, so it may call it. `super::` is the module around this one; `crate::shop::price_of` is the same function by its full path from the root."
+note.pt = "O `price_of` é privado do `shop`, e o `checkout` está dentro do `shop`, por isso pode chamá-lo. O `super::` é o módulo à volta deste; `crate::shop::price_of` é a mesma função pelo caminho completo a partir da raiz."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "paths"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "It means", pt = "Quer dizer" },
+  { en = "Example", pt = "Exemplo" },
+]
+rows = [
+  [
+    { en = "`crate::`", pt = "`crate::`" },
+    { en = "start at the root of the crate", pt = "começar na raiz da crate" },
+    { en = "`crate::shop::cart::Cart`", pt = "`crate::shop::cart::Cart`" },
+  ],
+  [
+    { en = "`self::`", pt = "`self::`" },
+    { en = "start at this module", pt = "começar neste módulo" },
+    { en = "`self::vat(cents)`", pt = "`self::vat(cents)`" },
+  ],
+  [
+    { en = "`super::`", pt = "`super::`" },
+    { en = "start at the module around this one", pt = "começar no módulo à volta deste" },
+    { en = "`super::price_of(name)`", pt = "`super::price_of(name)`" },
+  ],
+  [
+    { en = "`use a::b::C;`", pt = "`use a::b::C;`" },
+    { en = "a short name in this module", pt = "um nome curto neste módulo" },
+    { en = "`use shop::cart::Cart;`", pt = "`use shop::cart::Cart;`" },
+  ],
+  [
+    { en = "`use a::b as c;`", pt = "`use a::b as c;`" },
+    { en = "a short name of your choice", pt = "um nome curto à tua escolha" },
+    { en = "`use std::fmt::Result as FmtResult;`", pt = "`use std::fmt::Result as FmtResult;`" },
+  ],
+  [
+    { en = "`pub use a::b::C;`", pt = "`pub use a::b::C;`" },
+    { en = "a second, public path to `C`", pt = "um segundo caminho, público, para `C`" },
+    { en = "`pub use shop::cart::Cart;`", pt = "`pub use shop::cart::Cart;`" },
+  ],
+]
+
+[[unit.step.lesson]]
+kind = "run"
+id = "reexport"
+code = '''
+mod shop {
+    pub mod cart {
+        pub fn total(prices: &[u32]) -> u32 {
+            prices.iter().sum()
+        }
+    }
+}
+
+pub use shop::cart::total;
+
+fn main() {
+    println!("{}", total(&[300, 1200]));
+    println!("{}", shop::cart::total(&[450]));
+}
+'''
+output = '''
+1500
+450
+'''
+note.en = "`pub use` gives `total` a second path, at the root. In a library its users write `my_crate::total`, and the module can move later without breaking them."
+note.pt = "O `pub use` dá ao `total` um segundo caminho, na raiz. Numa biblioteca, quem a usa escreve `my_crate::total`, e o módulo pode mudar de sítio mais tarde sem os partir."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "files"
+md.en = '''
+## One module, one file
+
+`mod cart { … }` and `mod cart;` declare the same module: the second takes its body from a file.
+
+```text
+src/
+├── lib.rs        mod shop;
+├── shop.rs       pub mod cart;
+└── shop/
+    └── cart.rs   pub struct Cart { … }
+```
+
+`mod shop;` in `lib.rs` (or `main.rs`) reads `src/shop.rs` — or `src/shop/mod.rs`, the older layout. `pub mod cart;` inside
+it reads `src/shop/cart.rs`. A file never says its own name: the `mod` line in its parent does. Moving `mod cart { … }` into a
+file changes no path and no `pub`.
+
+A **crate** is what `cargo` compiles: a library (`src/lib.rs`) or a program (`src/main.rs`). Its users see only the `pub`
+paths from the root — the hidden tests of this course too: they are a separate crate that writes `use student::…`. That is
+why the challenges below are about `pub`. They write the modules inline, in one file; the rules are the same.
+'''
+md.pt = '''
+## Um módulo, um ficheiro
+
+`mod cart { … }` e `mod cart;` declaram o mesmo módulo: o segundo vai buscar o corpo a um ficheiro.
+
+```text
+src/
+├── lib.rs        mod shop;
+├── shop.rs       pub mod cart;
+└── shop/
+    └── cart.rs   pub struct Cart { … }
+```
+
+O `mod shop;` no `lib.rs` (ou no `main.rs`) lê o `src/shop.rs` — ou o `src/shop/mod.rs`, a arrumação antiga. O
+`pub mod cart;` lá dentro lê o `src/shop/cart.rs`. Um ficheiro nunca diz o seu próprio nome: quem o diz é a linha `mod` do
+módulo pai. Passar um `mod cart { … }` para um ficheiro não muda nenhum caminho nem nenhum `pub`.
+
+Uma **crate** é o que o `cargo` compila: uma biblioteca (`src/lib.rs`) ou um programa (`src/main.rs`). Quem a usa só vê os
+caminhos `pub` a partir da raiz — também os testes escondidos deste curso: são uma crate à parte que escreve `use student::…`.
+É por isso que os desafios a seguir são sobre `pub`. Escrevem os módulos no próprio ficheiro, num só ficheiro; as regras são
+as mesmas.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "pub-crate"
+tone = "tip"
+md.en = '''
+Between private and `pub` there are two more doors. `pub(crate)` opens an item to the whole crate but not to its users: a
+helper that two of your modules share. `pub(super)` opens it only to the module around it.
+'''
+md.pt = '''
+Entre o privado e o `pub` há mais duas portas. O `pub(crate)` abre um item à crate inteira, mas não a quem a usa: uma função
+de apoio que dois dos teus módulos partilham. O `pub(super)` abre-o só ao módulo à sua volta.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "which"
+question.en = "This `main` is outside `bank`. Which line compiles in it?"
+question.pt = "Este `main` está fora do `bank`. Que linha compila nele?"
+code = '''
+mod bank {
+    pub struct Account {
+        balance: u32,
+    }
+
+    impl Account {
+        pub fn open() -> Account {
+            Account { balance: 0 }
+        }
+
+        fn audit(&self) -> bool {
+            self.balance < 1_000_000
+        }
+    }
+}
+
+fn main() {
+    let a = bank::Account::open();
+    // ?
+}
+'''
+options = [
+  { en = "`let b = a.balance;`", pt = "`let b = a.balance;`" },
+  { en = "`a.audit();`", pt = "`a.audit();`" },
+  { en = "`let c = bank::Account::open();`", pt = "`let c = bank::Account::open();`" },
+]
+answer = 2
+why.en = "`balance` and `audit` have no `pub`, so only `bank` sees them. `Account` and `open` are `pub`, and `bank` is in the same module as `main`."
+why.pt = "O `balance` e o `audit` não têm `pub`, por isso só o `bank` os vê. O `Account` e o `open` são `pub`, e o `bank` está no mesmo módulo que o `main`."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Code under a name", pt = "Código debaixo de um nome" },
+    { en = "`mod name { … }`, or `mod name;` and a file `name.rs`", pt = "`mod name { … }`, ou `mod name;` e um ficheiro `name.rs`" },
+  ],
+  [
+    { en = "Others to use an item", pt = "Que outros usem um item" },
+    { en = "`pub fn`, `pub struct`, `pub mod` — on every step of the path", pt = "`pub fn`, `pub struct`, `pub mod` — em cada passo do caminho" },
+  ],
+  [
+    { en = "Data that stays valid", pt = "Dados que ficam válidos" },
+    { en = "a `pub struct` with private fields and a `pub fn new`", pt = "uma `pub struct` com campos privados e um `pub fn new`" },
+  ],
+  [
+    { en = "The module around this one", pt = "O módulo à volta deste" },
+    { en = "`super::item`", pt = "`super::item`" },
+  ],
+  [
+    { en = "A short name here", pt = "Um nome curto aqui" },
+    { en = "`use path::Item;`", pt = "`use path::Item;`" },
+  ],
+  [
+    { en = "A short public path for users", pt = "Um caminho público curto para quem usa" },
+    { en = "`pub use path::Item;`", pt = "`pub use path::Item;`" },
+  ],
+  [
+    { en = "Open only inside the crate", pt = "Aberto só dentro da crate" },
+    { en = "`pub(crate)`", pt = "`pub(crate)`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "ch9b-open-cart"
+title = "Open the cart, not its items"
+points = 20
+difficulty = 9
+task = "fix"
+entry = "Cart"
+intro = "Make the cart usable from outside the crate."
+instructions = '''
+The hidden tests use the cart as a user of the crate does: `use student::shop::cart::Cart;`, then `Cart::new()`, `add`,
+`total` and `len`. Today none of that compiles from outside. **Fix the visibility** so it does — and keep the field `items`
+private: `add` refuses a price of 0, and it must stay the only way to put a price in the cart.
+
+- `Cart::new()` → `total()` `0`, `len()` `0`
+- `add(300)` and `add(1200)` → both `true`, `total()` `1500`; `add(0)` → `false`, nothing added
+'''
+starter = '''
+mod shop {
+    mod cart {
+        pub struct Cart {
+            items: Vec<u32>,
+        }
+
+        impl Cart {
+            fn new() -> Cart {
+                Cart { items: Vec::new() }
+            }
+
+            pub fn add(&mut self, cents: u32) -> bool {
+                if cents == 0 {
+                    return false;
+                }
+                self.items.push(cents);
+                true
+            }
+
+            fn total(&self) -> u32 {
+                self.items.iter().sum()
+            }
+
+            pub fn len(&self) -> usize {
+                self.items.len()
+            }
+        }
+    }
+}
+'''
+tests = '''
+use student::shop::cart::Cart;
+
+#[test]
+fn a_new_cart_is_empty() {
+    let cart = Cart::new();
+    assert_eq!(cart.total(), 0);
+    assert_eq!(cart.len(), 0);
+}
+
+#[test]
+fn add_and_total() {
+    let mut cart = Cart::new();
+    assert!(cart.add(300));
+    assert!(cart.add(1200));
+    assert_eq!(cart.total(), 1500);
+    assert_eq!(cart.len(), 2);
+}
+
+#[test]
+fn a_price_of_zero_is_refused() {
+    let mut cart = Cart::new();
+    assert!(!cart.add(0));
+    assert_eq!(cart.len(), 0);
+    assert_eq!(cart.total(), 0);
+}
+'''
+forbid = ["pub items", "pub(crate) items"]
+hints = [
+  { en = "Read the first error: *module `cart` is private*. A path is open only if every step of it is `pub`: `shop`, `cart`, and then the item.", pt = "Lê o primeiro erro: *module `cart` is private*. Um caminho só está aberto se cada passo dele for `pub`: o `shop`, o `cart`, e depois o item." },
+  { en = "`pub mod shop`, `pub mod cart`, `pub fn new` and `pub fn total`. Leave `items` alone: `add` is the door.", pt = "`pub mod shop`, `pub mod cart`, `pub fn new` e `pub fn total`. Deixa o `items` como está: o `add` é a porta." },
+]
+[unit.step.pt]
+title = "Abre o carrinho, não os itens"
+intro = "Tornar o carrinho utilizável de fora da crate."
+instructions = '''
+Os testes escondidos usam o carrinho como quem usa a crate: `use student::shop::cart::Cart;`, e depois `Cart::new()`, `add`,
+`total` e `len`. Hoje nada disso compila de fora. **Corrige a visibilidade** para que compile — e mantém o campo `items`
+privado: o `add` recusa um preço 0, e tem de continuar a ser a única maneira de pôr um preço no carrinho.
+
+- `Cart::new()` → `total()` `0`, `len()` `0`
+- `add(300)` e `add(1200)` → os dois `true`, `total()` `1500`; `add(0)` → `false`, nada é juntado
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
+solution = '''
+pub mod shop {
+    pub mod cart {
+        pub struct Cart {
+            items: Vec<u32>,
+        }
+
+        impl Cart {
+            pub fn new() -> Cart {
+                Cart { items: Vec::new() }
+            }
+
+            pub fn add(&mut self, cents: u32) -> bool {
+                if cents == 0 {
+                    return false;
+                }
+                self.items.push(cents);
+                true
+            }
+
+            pub fn total(&self) -> u32 {
+                self.items.iter().sum()
+            }
+
+            pub fn len(&self) -> usize {
+                self.items.len()
+            }
+        }
+    }
+}
+'''
+justification = "Four words of `pub` open the path `shop::cart::Cart` and its methods; the field stays private, so a price of 0 can never get in. `total` reads the `n` prices once: **O(n)**, with **O(1)** extra space."
+justification_pt = "Quatro palavras `pub` abrem o caminho `shop::cart::Cart` e os seus métodos; o campo continua privado, por isso um preço 0 nunca entra. O `total` lê os `n` preços uma vez: **O(n)**, com espaço extra **O(1)**."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch9b-checkout"
+title = "The checkout and the catalogue"
+points = 25
+difficulty = 9
+task = "complete"
+entry = "total"
+intro = "Reach a private sibling, and re-export."
+instructions = '''
+The catalogue is private to the crate; the checkout is its public face. **Complete** `checkout::total`: the sum of the prices
+of the names, taken from the catalogue's `price_of`, or `Err("unknown item: <name>")` for the **first** name the catalogue
+does not know. Then let users also write `student::total(…)`, without the module's name.
+
+- `total(&["pao", "leite", "pao"])` → `Ok(1800)`; `total(&[])` → `Ok(0)`
+- `total(&["pao", "queijo", "vinho"])` → `Err("unknown item: queijo")`
+'''
+starter = '''
+mod catalog {
+    pub fn price_of(name: &str) -> Option<u32> {
+        match name {
+            "pao" => Some(300),
+            "leite" => Some(1200),
+            "arroz" => Some(1500),
+            _ => None,
+        }
+    }
+}
+
+pub mod checkout {
+    pub fn total(names: &[&str]) -> Result<u32, String> {
+        todo!("the prices come from the catalogue")
+    }
+}
+
+// Users should also be able to write `student::total`.
+'''
+tests = '''
+use student::checkout;
+
+#[test]
+fn sums_the_prices() {
+    assert_eq!(checkout::total(&["pao", "leite", "pao"]), Ok(1800));
+}
+
+#[test]
+fn an_empty_list() {
+    assert_eq!(checkout::total(&[]), Ok(0));
+}
+
+#[test]
+fn the_first_unknown_name() {
+    assert_eq!(
+        checkout::total(&["pao", "queijo", "vinho"]),
+        Err(String::from("unknown item: queijo"))
+    );
+}
+
+#[test]
+fn the_short_path() {
+    assert_eq!(student::total(&["arroz", "pao"]), Ok(1800));
+}
+'''
+hints = [
+  { en = "`catalog` is private, but it is private to the root, and `checkout` is inside the root: `super::catalog::price_of(name)` (or `crate::catalog::price_of`) works there.", pt = "O `catalog` é privado, mas é privado da raiz, e o `checkout` está dentro da raiz: o `super::catalog::price_of(name)` (ou `crate::catalog::price_of`) funciona lá." },
+  { en = "Loop over the names with a `match` on `price_of`: `Some(cents)` adds, `None` returns `Err(format!(\"unknown item: {name}\"))`. At the root, `pub use checkout::total;`.", pt = "Percorre os nomes com um `match` sobre o `price_of`: o `Some(cents)` soma, o `None` devolve `Err(format!(\"unknown item: {name}\"))`. Na raiz, `pub use checkout::total;`." },
+]
+[unit.step.pt]
+title = "O pagamento e o catálogo"
+intro = "Chegar a um irmão privado, e reexportar."
+instructions = '''
+O catálogo é privado da crate; o pagamento é a sua cara pública. **Completa** o `checkout::total`: a soma dos preços dos
+nomes, tirados do `price_of` do catálogo, ou `Err("unknown item: <nome>")` para o **primeiro** nome que o catálogo não
+conhece. Depois deixa quem usa a crate escrever também `student::total(…)`, sem o nome do módulo.
+
+- `total(&["pao", "leite", "pao"])` → `Ok(1800)`; `total(&[])` → `Ok(0)`
+- `total(&["pao", "queijo", "vinho"])` → `Err("unknown item: queijo")`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
+solution = '''
+mod catalog {
+    pub fn price_of(name: &str) -> Option<u32> {
+        match name {
+            "pao" => Some(300),
+            "leite" => Some(1200),
+            "arroz" => Some(1500),
+            _ => None,
+        }
+    }
+}
+
+pub mod checkout {
+    use super::catalog::price_of;
+
+    pub fn total(names: &[&str]) -> Result<u32, String> {
+        let mut sum = 0;
+        for name in names {
+            match price_of(name) {
+                Some(cents) => sum += cents,
+                None => return Err(format!("unknown item: {name}")),
+            }
+        }
+        Ok(sum)
+    }
+}
+
+pub use checkout::total;
+'''
+justification = "A module sees the private items of the modules around it, so `checkout` reaches `catalog` through `super::`, while users outside the crate never see it. `pub use` adds the short path. One pass over the `n` names: **O(n)**, **O(1)** extra space."
+justification_pt = "Um módulo vê os itens privados dos módulos à sua volta, por isso o `checkout` chega ao `catalog` pelo `super::`, enquanto quem está fora da crate nunca o vê. O `pub use` junta o caminho curto. Uma passagem pelos `n` nomes: **O(n)**, espaço extra **O(1)**."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch9b-till"
+title = "A drawer that never goes below zero"
+points = 30
+difficulty = 10
+task = "write"
+entry = "Till"
+intro = "A public module whose data stays valid."
+instructions = '''
+**Write** a public module `till` with a public struct `Till`: the cash drawer. Its amount must never go below zero, so its
+field stays **private** and only these methods change it:
+
+- `Till::open(float)` → a drawer with `float` cents
+- `take(&mut self, cents)` → adds `cents`
+- `pay_out(&mut self, cents) -> Result<(), String>` → removes `cents`, or `Err("not enough cash")` and changes nothing
+- `cash(&self) -> u32` → the amount in the drawer
+
+`Till::open(5000)`, `take(1500)`, `pay_out(6000)` → `Ok(())`, `cash()` `500`; then `pay_out(600)` → `Err("not enough cash")`.
+'''
+starter = '''
+// Write `pub mod till` here, with `pub struct Till` and its four methods.
+'''
+tests = '''
+use student::till::Till;
+
+#[test]
+fn open_and_read() {
+    assert_eq!(Till::open(5000).cash(), 5000);
+}
+
+#[test]
+fn take_and_pay_out() {
+    let mut till = Till::open(5000);
+    till.take(1500);
+    assert_eq!(till.pay_out(6000), Ok(()));
+    assert_eq!(till.cash(), 500);
+}
+
+#[test]
+fn not_enough_cash_changes_nothing() {
+    let mut till = Till::open(500);
+    assert_eq!(till.pay_out(600), Err(String::from("not enough cash")));
+    assert_eq!(till.cash(), 500);
+}
+
+#[test]
+fn paying_out_everything_is_allowed() {
+    let mut till = Till::open(0);
+    till.take(700);
+    assert_eq!(till.pay_out(700), Ok(()));
+    assert_eq!(till.cash(), 0);
+}
+'''
+forbid = ["pub cash", "pub(crate) cash"]
+hints = [
+  { en = "`pub mod till { pub struct Till { cash: u32 } impl Till { … } }`: the module, the struct and the four methods are `pub`; the field is not.", pt = "`pub mod till { pub struct Till { cash: u32 } impl Till { … } }`: o módulo, a struct e os quatro métodos são `pub`; o campo não." },
+  { en = "In `pay_out`, check first: `if cents > self.cash { return Err(String::from(\"not enough cash\")); }`, then subtract and return `Ok(())`.", pt = "No `pay_out`, verifica primeiro: `if cents > self.cash { return Err(String::from(\"not enough cash\")); }`, depois subtrai e devolve `Ok(())`." },
+]
+[unit.step.pt]
+title = "Uma gaveta que nunca fica abaixo de zero"
+intro = "Um módulo público cujos dados ficam válidos."
+instructions = '''
+**Escreve** um módulo público `till` com uma struct pública `Till`: a gaveta do dinheiro. O seu valor nunca pode ficar abaixo
+de zero, por isso o campo fica **privado** e só estes métodos o mudam:
+
+- `Till::open(float)` → uma gaveta com `float` cêntimos
+- `take(&mut self, cents)` → junta `cents`
+- `pay_out(&mut self, cents) -> Result<(), String>` → tira `cents`, ou `Err("not enough cash")` e não muda nada
+- `cash(&self) -> u32` → o valor que está na gaveta
+
+`Till::open(5000)`, `take(1500)`, `pay_out(6000)` → `Ok(())`, `cash()` `500`; depois `pay_out(600)` → `Err("not enough cash")`.
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+pub mod till {
+    pub struct Till {
+        cash: u32,
+    }
+
+    impl Till {
+        pub fn open(float: u32) -> Till {
+            Till { cash: float }
+        }
+
+        pub fn take(&mut self, cents: u32) {
+            self.cash += cents;
+        }
+
+        pub fn pay_out(&mut self, cents: u32) -> Result<(), String> {
+            if cents > self.cash {
+                return Err(String::from("not enough cash"));
+            }
+            self.cash -= cents;
+            Ok(())
+        }
+
+        pub fn cash(&self) -> u32 {
+            self.cash
+        }
+    }
+}
+'''
+justification = "The field is private, so no code outside `till` can set it: `pay_out` checks before it subtracts, and the amount can never go below zero. Each method is one comparison or one sum: **O(1)**."
+justification_pt = "O campo é privado, por isso nenhum código fora do `till` o pode mudar: o `pay_out` verifica antes de subtrair, e o valor nunca fica abaixo de zero. Cada método é uma comparação ou uma soma: **O(1)**."
+
+[[unit]]
+id = "u9c-testing"
+title = "Tests: code that checks code"
+intro = '''
+Every challenge so far was checked by tests you did not see. Now you write them: assertions, `#[test]` functions, and the question that matters — would your tests notice if the code broke?
+'''
+difficulty = 9
+level = "intermediate"
+
+[unit.pt]
+title = "Testes: código que verifica código"
+intro = '''
+Cada desafio até aqui foi verificado por testes que não viste. Agora escreves tu: asserções, funções `#[test]`, e a pergunta que importa — os teus testes davam conta se o código se partisse?
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "c9c-testing"
+title = "Assert what must be true"
+points = 5
+difficulty = 9
+intro = '''
+A test is a function that calls your code and asserts what must be true. `assert_eq!` stops the test with both values when they differ; `#[test]` marks the functions that `cargo test` runs. A test is worth the bugs it catches: run your checks against a broken version, and they must fail.
+'''
+[unit.step.pt]
+title = "Afirma o que tem de ser verdade"
+intro = '''
+Um teste é uma função que chama o teu código e afirma o que tem de ser verdade. O `assert_eq!` pára o teste com os dois valores quando são diferentes; o `#[test]` marca as funções que o `cargo test` corre. Um teste vale os erros que apanha: corre as tuas verificações contra uma versão partida, e elas têm de falhar.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "why"
+md.en = '''
+## Every challenge had tests
+
+Each challenge you solved was checked by code you did not see: a file `tests/hidden.rs` next to yours, run by `cargo test`.
+It called your functions and **asserted** what had to be true. When an assertion failed, the test stopped, and the report
+said which one.
+
+Tests are how a program stays correct while it changes. The VAT rate changes, someone makes `total` faster, a new kind of
+discount arrives: the tests run again in a second and say whether something that worked yesterday is broken today.
+'''
+md.pt = '''
+## Todos os desafios tinham testes
+
+Cada desafio que resolveste foi verificado por código que não viste: um ficheiro `tests/hidden.rs` ao lado do teu, corrido
+pelo `cargo test`. Chamava as tuas funções e **afirmava** o que tinha de ser verdade. Quando uma asserção falhava, o teste
+parava, e o relatório dizia qual.
+
+Os testes são a maneira de um programa continuar certo enquanto muda. A taxa do IVA muda, alguém torna o `total` mais rápido,
+chega um novo tipo de desconto: os testes correm outra vez num segundo e dizem se alguma coisa que funcionava ontem está
+partida hoje.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "asserts"
+code = '''
+fn with_vat(cents: u32) -> u32 {
+    cents + cents * 14 / 100
+}
+
+fn main() {
+    assert_eq!(with_vat(1000), 1140);
+    assert_eq!(with_vat(0), 0);
+    assert_ne!(with_vat(100), 100);
+    assert!(with_vat(50) > 50, "VAT must add something to {}", 50);
+    println!("all checks passed");
+}
+'''
+output = "all checks passed"
+note.en = "When an assertion holds, nothing happens. `assert_eq!` wants two equal values, `assert_ne!` two different ones, and `assert!` a `true`; after the condition you may add a message, written like a `println!`."
+note.pt = "Quando uma asserção se verifica, nada acontece. O `assert_eq!` quer dois valores iguais, o `assert_ne!` dois diferentes, e o `assert!` um `true`; depois da condição podes juntar uma mensagem, escrita como num `println!`."
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "assert-fails"
+code = '''
+fn with_vat(cents: u32) -> u32 {
+    cents * 14 / 100
+}
+
+fn main() {
+    assert_eq!(with_vat(1000), 1140);
+    println!("all checks passed");
+}
+'''
+error = "left: 140"
+note.en = "*assertion `left == right` failed*, then **left** — what the code gave, `140` — and **right** — what you expected, `1140`. The line of the assertion comes first. The code forgot to add the price itself: the VAT alone is `140`."
+note.pt = "*assertion `left == right` failed*, depois o **left** — o que o código deu, `140` — e o **right** — o que esperavas, `1140`. A linha da asserção vem primeiro. O código esqueceu-se de somar o próprio preço: só o IVA dá `140`."
+fixed = '''
+fn with_vat(cents: u32) -> u32 {
+    cents + cents * 14 / 100
+}
+
+fn main() {
+    assert_eq!(with_vat(1000), 1140);
+    println!("all checks passed");
+}
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "test-fn"
+md.en = '''
+## A test is a function marked `#[test]`
+
+```rust
+pub fn with_vat(cents: u32) -> u32 {
+    cents + cents * 14 / 100
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adds_fourteen_percent() {
+        assert_eq!(with_vat(1000), 1140);
+    }
+
+    #[test]
+    fn zero_stays_zero() {
+        assert_eq!(with_vat(0), 0);
+    }
+}
+```
+
+- `#[test]` marks a function that `cargo test` runs. Each one runs on its own: a panic fails that test, and the others go on.
+- `#[cfg(test)]` compiles the module only for `cargo test`, so the program you ship does not carry it.
+- `mod tests` is a module **inside** the file's module, so `use super::*;` brings everything in — private functions too,
+  by the rule of the previous unit.
+
+`cargo test` prints one line per test, and a total:
+
+```text
+running 2 tests
+test tests::adds_fourteen_percent ... ok
+test tests::zero_stays_zero ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+```
+'''
+md.pt = '''
+## Um teste é uma função marcada com `#[test]`
+
+```rust
+pub fn with_vat(cents: u32) -> u32 {
+    cents + cents * 14 / 100
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adds_fourteen_percent() {
+        assert_eq!(with_vat(1000), 1140);
+    }
+
+    #[test]
+    fn zero_stays_zero() {
+        assert_eq!(with_vat(0), 0);
+    }
+}
+```
+
+- O `#[test]` marca uma função que o `cargo test` corre. Cada uma corre por si: um pânico faz falhar esse teste, e os
+  outros continuam.
+- O `#[cfg(test)]` só compila o módulo para o `cargo test`, por isso o programa que entregas não o leva.
+- O `mod tests` é um módulo **dentro** do módulo do ficheiro, por isso o `use super::*;` traz tudo — também as funções
+  privadas, pela regra da unidade anterior.
+
+O `cargo test` escreve uma linha por teste, e um total:
+
+```text
+running 2 tests
+test tests::adds_fourteen_percent ... ok
+test tests::zero_stays_zero ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+```
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "in-challenges"
+tone = "tip"
+md.en = '''
+In the challenges your code is `src/lib.rs`. A `mod tests` that you write there runs **together** with the hidden tests: a test
+of yours that fails makes the submission fail too.
+'''
+md.pt = '''
+Nos desafios, o teu código é o `src/lib.rs`. Um `mod tests` que escrevas lá corre **junto** com os testes escondidos: um teste
+teu que falhe faz falhar a entrega também.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "tools"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "The test passes when", pt = "O teste passa quando" },
+]
+rows = [
+  [
+    { en = "`assert!(cond)`", pt = "`assert!(cond)`" },
+    { en = "`cond` is `true`", pt = "o `cond` é `true`" },
+  ],
+  [
+    { en = "`assert_eq!(got, expected)`", pt = "`assert_eq!(got, expected)`" },
+    { en = "the two are equal (if not, both are printed)", pt = "os dois são iguais (se não, escreve os dois)" },
+  ],
+  [
+    { en = "`assert_ne!(a, b)`", pt = "`assert_ne!(a, b)`" },
+    { en = "the two are different", pt = "os dois são diferentes" },
+  ],
+  [
+    { en = "`#[should_panic(expected = \"no people\")]`", pt = "`#[should_panic(expected = \"no people\")]`" },
+    { en = "the code panics, with that text in the message", pt = "o código entra em pânico, com esse texto na mensagem" },
+  ],
+  [
+    { en = "`fn t() -> Result<(), String>`", pt = "`fn t() -> Result<(), String>`" },
+    { en = "it returns `Ok(())`; inside it you can use `?`", pt = "devolve `Ok(())`; lá dentro podes usar o `?`" },
+  ],
+  [
+    { en = "`#[ignore]`", pt = "`#[ignore]`" },
+    { en = "(skipped, unless `cargo test -- --ignored`)", pt = "(saltado, a não ser com `cargo test -- --ignored`)" },
+  ],
+  [
+    { en = "`cargo test vat`", pt = "`cargo test vat`" },
+    { en = "(runs only the tests with `vat` in their name)", pt = "(corre só os testes com `vat` no nome)" },
+  ],
+]
+
+[[unit.step.lesson]]
+kind = "text"
+id = "outside"
+md.en = '''
+## Tests from the outside: `tests/`
+
+A file in the folder `tests/` is a **separate crate**. It sees your library the way a user does — only through the `pub`
+paths, with `use my_crate::…` — and `cargo test` runs it too. That is where the hidden tests of this course live, and why
+the previous unit was about `pub`.
+
+The two kinds work together. **Unit tests** (`mod tests`, in the file) check the inside, private functions included.
+**Integration tests** (`tests/`) check the promise the crate makes to its users.
+'''
+md.pt = '''
+## Testes de fora: `tests/`
+
+Um ficheiro na pasta `tests/` é uma **crate à parte**. Vê a tua biblioteca como quem a usa — só pelos caminhos `pub`, com
+`use my_crate::…` — e o `cargo test` também o corre. É lá que vivem os testes escondidos deste curso, e é por isso que a
+unidade anterior era sobre `pub`.
+
+Os dois tipos trabalham juntos. Os **testes unitários** (`mod tests`, no ficheiro) verificam o interior, incluindo as funções
+privadas. Os **testes de integração** (`tests/`) verificam a promessa que a crate faz a quem a usa.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "proves-nothing"
+md.en = '''
+## A test that never fails proves nothing
+
+A test is worth the bugs it catches. `assert_eq!(total(&[]), 0)` passes for a correct `total` — and also for a `total` that
+forgets the first price, or one that returns the largest price instead of the sum.
+
+To know whether your checks are good, run them against **broken** versions of the code: each broken version must make them
+fail. (Done by a tool, over many small changes to the code, this is called *mutation testing*.)
+
+A function can be passed like a value, so the checks can be written once and run on several versions. The type
+`fn(&[u32]) -> u32` means *any function that takes a slice of `u32` and returns a `u32`*.
+'''
+md.pt = '''
+## Um teste que nunca falha não prova nada
+
+Um teste vale os erros que apanha. O `assert_eq!(total(&[]), 0)` passa para um `total` certo — e também para um `total` que
+se esquece do primeiro preço, ou para um que devolve o preço mais alto em vez da soma.
+
+Para saberes se as tuas verificações são boas, corre-as contra versões **partidas** do código: cada versão partida tem de as
+fazer falhar. (Feito por uma ferramenta, sobre muitas pequenas mudanças ao código, chama-se *mutation testing*.)
+
+Uma função pode ser passada como um valor, por isso as verificações podem ser escritas uma vez e corridas sobre várias
+versões. O tipo `fn(&[u32]) -> u32` quer dizer *qualquer função que recebe uma fatia de `u32` e devolve um `u32`*.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "weak-check"
+code = '''
+fn total(prices: &[u32]) -> u32 {
+    let mut sum = 0;
+    for p in prices {
+        sum += p;
+    }
+    sum
+}
+
+fn forgets_the_first(prices: &[u32]) -> u32 {
+    let mut sum = 0;
+    for p in prices.iter().skip(1) {
+        sum += p;
+    }
+    sum
+}
+
+fn check(total: fn(&[u32]) -> u32) {
+    assert_eq!(total(&[]), 0);
+}
+
+fn main() {
+    check(total);
+    check(forgets_the_first);
+    println!("both passed: this check cannot tell them apart");
+}
+'''
+output = "both passed: this check cannot tell them apart"
+note.en = "`check` receives a function and asserts on it. With no prices, forgetting the first one changes nothing: the broken version passes."
+note.pt = "O `check` recebe uma função e faz asserções sobre ela. Sem preços, esquecer o primeiro não muda nada: a versão partida passa."
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "strong-check"
+code = '''
+fn total(prices: &[u32]) -> u32 {
+    let mut sum = 0;
+    for p in prices {
+        sum += p;
+    }
+    sum
+}
+
+fn forgets_the_first(prices: &[u32]) -> u32 {
+    let mut sum = 0;
+    for p in prices.iter().skip(1) {
+        sum += p;
+    }
+    sum
+}
+
+fn check(total: fn(&[u32]) -> u32) {
+    assert_eq!(total(&[]), 0);
+    assert_eq!(total(&[300, 1200]), 1500);
+}
+
+fn main() {
+    check(total);
+    check(forgets_the_first);
+    println!("both passed");
+}
+'''
+error = "left: 1200"
+note.en = "The correct `total` passes, and the broken one stops at the second assertion: **left** `1200`, **right** `1500`. That is the check doing its job. Keep it, and run it only on the code you ship."
+note.pt = "O `total` certo passa, e o partido pára na segunda asserção: **left** `1200`, **right** `1500`. É a verificação a fazer o seu trabalho. Guarda-a, e corre-a só sobre o código que entregas."
+fixed = '''
+fn total(prices: &[u32]) -> u32 {
+    let mut sum = 0;
+    for p in prices {
+        sum += p;
+    }
+    sum
+}
+
+fn check(total: fn(&[u32]) -> u32) {
+    assert_eq!(total(&[]), 0);
+    assert_eq!(total(&[300, 1200]), 1500);
+}
+
+fn main() {
+    check(total);
+    println!("the correct total passes");
+}
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "which-catches"
+question.en = "This `total` returns the largest price instead of the sum. Which assertion catches it?"
+question.pt = "Este `total` devolve o preço mais alto em vez da soma. Que asserção o apanha?"
+code = '''
+fn total(prices: &[u32]) -> u32 {
+    let mut largest = 0;
+    for &p in prices {
+        if p > largest {
+            largest = p;
+        }
+    }
+    largest
+}
+'''
+options = [
+  { en = "`assert_eq!(total(&[]), 0);`", pt = "`assert_eq!(total(&[]), 0);`" },
+  { en = "`assert_eq!(total(&[500]), 500);`", pt = "`assert_eq!(total(&[500]), 500);`" },
+  { en = "`assert_eq!(total(&[300, 1200]), 1500);`", pt = "`assert_eq!(total(&[300, 1200]), 1500);`" },
+]
+answer = 2
+why.en = "With no price or with one, the largest price *is* the sum, so the first two pass. Only two prices that are not 0 tell a sum from a maximum."
+why.pt = "Sem nenhum preço ou com um só, o preço mais alto *é* a soma, por isso as duas primeiras passam. Só dois preços que não são 0 distinguem uma soma de um máximo."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "To check a value", pt = "Verificar um valor" },
+    { en = "`assert_eq!(got, expected)`", pt = "`assert_eq!(got, expected)`" },
+  ],
+  [
+    { en = "A test", pt = "Um teste" },
+    { en = "`#[test] fn name() { … }` in `#[cfg(test)] mod tests { use super::*; … }`", pt = "`#[test] fn name() { … }` num `#[cfg(test)] mod tests { use super::*; … }`" },
+  ],
+  [
+    { en = "To test what users see", pt = "Testar o que quem usa vê" },
+    { en = "a file in `tests/` with `use my_crate::…`", pt = "um ficheiro em `tests/` com `use my_crate::…`" },
+  ],
+  [
+    { en = "To expect a panic", pt = "Esperar um pânico" },
+    { en = "`#[should_panic(expected = \"…\")]`", pt = "`#[should_panic(expected = \"…\")]`" },
+  ],
+  [
+    { en = "To know your tests catch bugs", pt = "Saber se os teus testes apanham erros" },
+    { en = "run them on broken versions: each must fail", pt = "corre-os sobre versões partidas: cada uma tem de falhar" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "ch9c-red-test"
+title = "A red test"
+points = 20
+difficulty = 9
+task = "fix"
+entry = "line_total"
+intro = "Read the failing test, and fix the code — not the test."
+instructions = '''
+A line of the receipt costs `unit_cents × quantity`, and from **3 units up** the line is 10% cheaper (the discount is rounded
+down). The file has three tests, and one of them fails. **Read what it says and fix the code**; the tests are right, and they
+run in the grader together with the hidden ones.
+
+- `line_total(500, 1)` → `500`; `line_total(500, 2)` → `1000`
+- `line_total(500, 3)` → `1350`; `line_total(500, 10)` → `4500`
+'''
+starter = '''
+/// The price of a line of the receipt: from 3 units up, the line is 10% cheaper.
+pub fn line_total(unit_cents: u32, quantity: u32) -> u32 {
+    let total = unit_cents * quantity;
+    if quantity > 3 {
+        total - total / 10
+    } else {
+        total
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_unit() {
+        assert_eq!(line_total(500, 1), 500);
+    }
+
+    #[test]
+    fn three_units_get_the_discount() {
+        assert_eq!(line_total(500, 3), 1350);
+    }
+
+    #[test]
+    fn ten_units() {
+        assert_eq!(line_total(500, 10), 4500);
+    }
+}
+'''
+tests = '''
+use student::line_total;
+
+#[test]
+fn below_three_there_is_no_discount() {
+    assert_eq!(line_total(500, 1), 500);
+    assert_eq!(line_total(500, 2), 1000);
+    assert_eq!(line_total(500, 0), 0);
+}
+
+#[test]
+fn three_is_the_first_with_the_discount() {
+    assert_eq!(line_total(500, 3), 1350);
+}
+
+#[test]
+fn more_than_three() {
+    assert_eq!(line_total(500, 10), 4500);
+    assert_eq!(line_total(333, 3), 900);
+}
+'''
+hints = [
+  { en = "Run the tests and read the one that fails: `three_units_get_the_discount`, **left** `1500`, **right** `1350`. With 3 units the code gave no discount.", pt = "Corre os testes e lê o que falha: `three_units_get_the_discount`, **left** `1500`, **right** `1350`. Com 3 unidades o código não deu desconto." },
+  { en = "*From 3 units up* includes 3: the comparison is `quantity >= 3`.", pt = "*A partir de 3 unidades* inclui o 3: a comparação é `quantity >= 3`." },
+]
+[unit.step.pt]
+title = "Um teste vermelho"
+intro = "Ler o teste que falha, e corrigir o código — não o teste."
+instructions = '''
+Uma linha do recibo custa `unit_cents × quantity`, e **a partir de 3 unidades** a linha fica 10% mais barata (o desconto é
+arredondado para baixo). O ficheiro tem três testes, e um deles falha. **Lê o que diz e corrige o código**; os testes estão
+certos, e correm no avaliador junto com os escondidos.
+
+- `line_total(500, 1)` → `500`; `line_total(500, 2)` → `1000`
+- `line_total(500, 3)` → `1350`; `line_total(500, 10)` → `4500`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+/// The price of a line of the receipt: from 3 units up, the line is 10% cheaper.
+pub fn line_total(unit_cents: u32, quantity: u32) -> u32 {
+    let total = unit_cents * quantity;
+    if quantity >= 3 {
+        total - total / 10
+    } else {
+        total
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_unit() {
+        assert_eq!(line_total(500, 1), 500);
+    }
+
+    #[test]
+    fn three_units_get_the_discount() {
+        assert_eq!(line_total(500, 3), 1350);
+    }
+
+    #[test]
+    fn ten_units() {
+        assert_eq!(line_total(500, 10), 4500);
+    }
+}
+'''
+justification = "The failing test named the case (3 units) and both values: the code compared with `>` where the rule says *from 3 up*. Boundaries are where bugs live, so a good test sits right on them. One product and one comparison: **O(1)**."
+justification_pt = "O teste que falhava dizia o caso (3 unidades) e os dois valores: o código comparava com `>` onde a regra diz *a partir de 3*. Os erros vivem nas fronteiras, por isso um bom teste fica mesmo em cima delas. Um produto e uma comparação: **O(1)**."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch9c-check-total"
+title = "Checks that catch five bugs"
+points = 25
+difficulty = 9
+task = "complete"
+entry = "check_total"
+intro = "Your checks pass the right total and fail every broken one."
+instructions = '''
+`check_total(total)` must **panic** when `total` is not the sum of the prices, and do nothing when it is. It has one
+assertion, and it lets almost everything through. **Complete it.** The hidden tests run it on a correct total — which must
+pass — and on five broken ones, which must each make it panic:
+
+1. returns `1` when there are no prices;
+2. forgets the first price;
+3. forgets the last price;
+4. returns the largest price instead of the sum;
+5. returns the first price times the number of prices.
+'''
+starter = '''
+/// Panics if `total` is not the sum of the prices.
+pub fn check_total(total: fn(&[u32]) -> u32) {
+    assert_eq!(total(&[500]), 500);
+}
+'''
+tests = '''
+use std::panic;
+use student::check_total;
+
+fn correct(p: &[u32]) -> u32 {
+    p.iter().sum()
+}
+
+fn one_for_nothing(p: &[u32]) -> u32 {
+    if p.is_empty() {
+        1
+    } else {
+        p.iter().sum()
+    }
+}
+
+fn forgets_the_first(p: &[u32]) -> u32 {
+    p.iter().skip(1).sum()
+}
+
+fn forgets_the_last(p: &[u32]) -> u32 {
+    if p.is_empty() {
+        0
+    } else {
+        p[..p.len() - 1].iter().sum()
+    }
+}
+
+fn the_largest(p: &[u32]) -> u32 {
+    p.iter().copied().max().unwrap_or(0)
+}
+
+fn first_times_count(p: &[u32]) -> u32 {
+    p.first().map_or(0, |first| first * p.len() as u32)
+}
+
+fn catches(broken: fn(&[u32]) -> u32) -> bool {
+    panic::catch_unwind(|| check_total(broken)).is_err()
+}
+
+#[test]
+fn a_correct_total_passes() {
+    check_total(correct);
+}
+
+#[test]
+fn catches_one_for_no_prices() {
+    assert!(catches(one_for_nothing), "your checks pass a total that returns 1 when there are no prices");
+}
+
+#[test]
+fn catches_forgetting_the_first() {
+    assert!(catches(forgets_the_first), "your checks pass a total that forgets the first price");
+}
+
+#[test]
+fn catches_forgetting_the_last() {
+    assert!(catches(forgets_the_last), "your checks pass a total that forgets the last price");
+}
+
+#[test]
+fn catches_the_largest() {
+    assert!(catches(the_largest), "your checks pass a total that returns the largest price");
+}
+
+#[test]
+fn catches_first_times_count() {
+    assert!(catches(first_times_count), "your checks pass a total that returns the first price times the count");
+}
+'''
+hints = [
+  { en = "For each broken total, ask: on which prices does it give a different answer? Bug 1 shows only with no prices; bugs 2–4 need two or more prices.", pt = "Para cada total partido, pergunta: com que preços dá uma resposta diferente? O erro 1 só se vê sem preços; os erros 2–4 precisam de dois ou mais preços." },
+  { en = "Prices that are all equal hide bug 5. Three **different** prices, `&[300, 1200, 450]` → `1950`, and the empty list → `0` catch all five.", pt = "Preços todos iguais escondem o erro 5. Três preços **diferentes**, `&[300, 1200, 450]` → `1950`, e a lista vazia → `0` apanham os cinco." },
+]
+[unit.step.pt]
+title = "Verificações que apanham cinco erros"
+intro = "As tuas verificações deixam passar o total certo e falham com cada um dos partidos."
+instructions = '''
+O `check_total(total)` tem de **entrar em pânico** quando o `total` não é a soma dos preços, e não fazer nada quando é. Tem
+uma asserção, e deixa passar quase tudo. **Completa-o.** Os testes escondidos correm-no com um total certo — que tem de
+passar — e com cinco partidos, e cada um tem de o fazer entrar em pânico:
+
+1. devolve `1` quando não há preços;
+2. esquece-se do primeiro preço;
+3. esquece-se do último preço;
+4. devolve o preço mais alto em vez da soma;
+5. devolve o primeiro preço vezes o número de preços.
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+/// Panics if `total` is not the sum of the prices.
+pub fn check_total(total: fn(&[u32]) -> u32) {
+    assert_eq!(total(&[500]), 500, "one price");
+    assert_eq!(total(&[]), 0, "no prices");
+    assert_eq!(total(&[300, 1200, 450]), 1950, "three different prices");
+}
+'''
+justification = "Each input is chosen for a bug: the empty list catches the `1`; three different prices give a different answer for a missing first or last price, for the maximum, and for the first times the count. A fixed number of calls: **O(1)**."
+justification_pt = "Cada entrada é escolhida para um erro: a lista vazia apanha o `1`; três preços diferentes dão uma resposta diferente quando falta o primeiro ou o último, para o máximo, e para o primeiro vezes a contagem. Um número fixo de chamadas: **O(1)**."
+
+[[unit.step]]
+kind = "challenge"
+id = "ch9c-check-split"
+title = "A fair split, checked"
+points = 30
+difficulty = 10
+task = "write"
+entry = "check_split"
+intro = "Write the checks from the rules."
+instructions = '''
+`split(cents, people)` divides a bill among `people` (at least 1). Its rules:
+
+- one share per person;
+- the shares add up to the bill;
+- two shares never differ by more than 1 cent;
+- the larger shares come first.
+
+`split(900, 3)` is `[300, 300, 300]`. **Write** `check_split(split)`: it panics when `split` breaks a rule and does nothing
+when it keeps them all. The hidden tests run it on a correct split and on five broken ones: one drops the cents that do not
+divide, one gives them all to the first person, one gives them to the last people, one leaves the last person out, and one
+rounds every share up.
+'''
+starter = '''
+/// Panics if `split` breaks one of the rules of a fair split.
+pub fn check_split(split: fn(u32, u32) -> Vec<u32>) {
+    todo!("assert the rules")
+}
+'''
+tests = '''
+use std::panic;
+use student::check_split;
+
+fn correct(cents: u32, people: u32) -> Vec<u32> {
+    let base = cents / people;
+    let extra = cents % people;
+    (0..people).map(|i| if i < extra { base + 1 } else { base }).collect()
+}
+
+fn drops_the_rest(cents: u32, people: u32) -> Vec<u32> {
+    vec![cents / people; people as usize]
+}
+
+fn rest_to_the_first(cents: u32, people: u32) -> Vec<u32> {
+    let mut shares = vec![cents / people; people as usize];
+    shares[0] += cents % people;
+    shares
+}
+
+fn rest_to_the_last(cents: u32, people: u32) -> Vec<u32> {
+    let mut shares = correct(cents, people);
+    shares.reverse();
+    shares
+}
+
+fn one_short(cents: u32, people: u32) -> Vec<u32> {
+    let mut shares = correct(cents, people);
+    shares.pop();
+    shares
+}
+
+fn rounds_up(cents: u32, people: u32) -> Vec<u32> {
+    let up = if cents % people == 0 { 0 } else { 1 };
+    vec![cents / people + up; people as usize]
+}
+
+fn catches(broken: fn(u32, u32) -> Vec<u32>) -> bool {
+    panic::catch_unwind(|| check_split(broken)).is_err()
+}
+
+#[test]
+fn a_correct_split_passes() {
+    check_split(correct);
+}
+
+#[test]
+fn catches_dropping_the_rest() {
+    assert!(catches(drops_the_rest), "your checks pass a split that drops the cents that do not divide");
+}
+
+#[test]
+fn catches_the_rest_to_the_first() {
+    assert!(catches(rest_to_the_first), "your checks pass a split that gives all the extra cents to the first person");
+}
+
+#[test]
+fn catches_the_rest_to_the_last() {
+    assert!(catches(rest_to_the_last), "your checks pass a split whose larger shares come last");
+}
+
+#[test]
+fn catches_one_short() {
+    assert!(catches(one_short), "your checks pass a split that leaves the last person out");
+}
+
+#[test]
+fn catches_rounding_up() {
+    assert!(catches(rounds_up), "your checks pass a split that rounds every share up");
+}
+'''
+hints = [
+  { en = "`split(900, 3)` divides exactly, so every broken version except *one short* gets it right. Pick a bill that does **not** divide, with **2** extra cents: `1001` among `3` is `[334, 334, 333]`.", pt = "O `split(900, 3)` divide certinho, por isso todas as versões partidas menos a *uma a menos* acertam. Escolhe uma conta que **não** divide, com **2** cêntimos a mais: `1001` por `3` dá `[334, 334, 333]`." },
+  { en = "`assert_eq!(split(900, 3), vec![300, 300, 300]);` and `assert_eq!(split(1001, 3), vec![334, 334, 333]);` — with one extra cent, giving the rest to the first person would look right.", pt = "`assert_eq!(split(900, 3), vec![300, 300, 300]);` e `assert_eq!(split(1001, 3), vec![334, 334, 333]);` — com um só cêntimo a mais, dar o resto à primeira pessoa parecia certo." },
+]
+[unit.step.pt]
+title = "Uma divisão justa, verificada"
+intro = "Escrever as verificações a partir das regras."
+instructions = '''
+O `split(cents, people)` divide uma conta por `people` pessoas (pelo menos 1). As suas regras:
+
+- uma parte por pessoa;
+- as partes somam a conta;
+- duas partes nunca diferem mais de 1 cêntimo;
+- as partes maiores vêm primeiro.
+
+O `split(900, 3)` dá `[300, 300, 300]`. **Escreve** o `check_split(split)`: entra em pânico quando o `split` quebra uma regra e
+não faz nada quando as cumpre todas. Os testes escondidos correm-no com um `split` certo e com cinco partidos: um deita fora os
+cêntimos que não dividem, um dá-os todos à primeira pessoa, um dá-os às últimas pessoas, um deixa a última pessoa de fora, e um
+arredonda todas as partes para cima.
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+/// Panics if `split` breaks one of the rules of a fair split.
+pub fn check_split(split: fn(u32, u32) -> Vec<u32>) {
+    assert_eq!(split(900, 3), vec![300, 300, 300], "a bill that divides");
+    assert_eq!(split(1001, 3), vec![334, 334, 333], "two extra cents");
+    assert_eq!(split(500, 1), vec![500], "one person");
+}
+'''
+justification = "An example that divides catches only the missing person; the bugs live in the rest. With **two** extra cents, each broken version gives a different list: dropped, piled on the first, at the end, or rounded up. A fixed number of calls: **O(1)**."
+justification_pt = "Um exemplo que divide só apanha a pessoa em falta; os erros vivem no resto. Com **dois** cêntimos a mais, cada versão partida dá uma lista diferente: deitados fora, amontoados na primeira, no fim, ou arredondados para cima. Um número fixo de chamadas: **O(1)**."
 
 [[unit]]
 id = "udb1-connect-query"
