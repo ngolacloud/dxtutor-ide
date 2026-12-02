@@ -14,6 +14,8 @@ fn slo(name: &str) -> Slo {
         errors: "sum(increase(errs[$window]))".into(),
         total: "sum(increase(reqs[$window]))".into(),
         deployments: vec![],
+        logs: None,
+        log_errors: None,
     }
 }
 
@@ -256,6 +258,8 @@ fn a_real_prometheus() {
         errors: "sum(increase(prometheus_http_requests_total{handler=\"/api/v1/query\",code=~\"4..|5..\"}[$window]))".into(),
         total: "sum(increase(prometheus_http_requests_total{handler=\"/api/v1/query\"}[$window]))".into(),
         deployments: vec![],
+        logs: None,
+        log_errors: None,
     };
     let b = budget(&p, &s).unwrap();
     let _ = child.kill();

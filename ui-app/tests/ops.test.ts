@@ -1,5 +1,7 @@
 import type { MetricsOverview } from "../src/features/ops/domain/metrics";
 import { budgetLine, capacityLine } from "../src/features/ops/domain/metrics";
+import type { LogsOverview } from "../src/features/ops/domain/logs";
+import { serviceLine } from "../src/features/ops/domain/logs";
 import { describe, expect, it, vi } from "vitest";
 import { driftDue, driftKey, eventsFor, findingLabel, forceUnlock, importDraft, isAddress, kubeCmd, movedDraft, planText, podTrouble, q, securityFindings, servicePort, DRIFT_EVERY_MS } from "../src/features/ops/domain/commands";
 import { makeOps } from "../src/features/ops/application/ops-service";
@@ -106,6 +108,7 @@ function fakes(target: KubeTarget | null = T) {
   const tokens: string[] = [];
   const secrets: Array<string | null> = [];
   let metricsNow: MetricsOverview = { configured: false, url: null, auth: null, connected: false, version: null, notes: "not connected", hint: null, budgets: [], budgetErrors: [], capacity: null, capacityNotes: "" };
+  let logsNow: LogsOverview = { configured: false, url: null, auth: null, connected: false, version: null, notes: "not connected", hint: null, services: [] };
   let evidenceFails = false;
   const port: OpsPort = {
     iacDirs: async () => [".", "infra"],
@@ -139,11 +142,12 @@ function fakes(target: KubeTarget | null = T) {
     decide: async (_r, path, n, runId, note) => ({ id: 200 + n, runId, path, runbook: RUNBOOK.title, n, title: "page?", kind: "decision", command: "", exitCode: null, output: "", expect: "", matched: null, note, actor: "ana", at: 1, ms: 0 }),
     judge: async (_r, id, matched, note) => { judged.push({ id, matched, note }); return true; },
     runs: async () => [],
-    sources: async () => [{ kind: "cicd", connected: true, via: "gh as ana, read-only (runs, pull requests)", notes: "", hint: null }, { kind: "cost", connected: false, via: null, notes: "not connected", hint: "A read-only cost source…" }],
+    sources: async () => [{ kind: "cicd", connected: true, via: "gh as ana, read-only (runs, pull requests)", notes: "", hint: null }, { kind: "cost", connected: false, via: null, notes: "not connected", hint: "A read-only cost source…" }, { kind: "logs", connected: false, via: null, notes: "not connected", hint: "Add loki to .dxtutor/metrics.json…" }],
     exportEvidence: async () => { if (evidenceFails) throw new Error("db locked"); return { path: "docs/audit/evidence-2026-11.md", content: "# Evidence export — proj\n" }; },
     metrics: async () => metricsNow,
     metricsTokenSet: async (_r, url, token) => { tokens.push(`set ${url} ${token}`); },
     metricsTokenClear: async (_r, url) => { tokens.push(`clear ${url}`); },
+    logs: async () => logsNow,
   };
   const o = makeOps({
     ops: port,
@@ -161,6 +165,7 @@ function fakes(target: KubeTarget | null = T) {
   return {
     o, ran, confirms, texts, asked, toasts, port, audited, opened, ticks, pipelines, accepted, stepCalls, judged, shown, tokens, secrets, breakEvidence: () => { evidenceFails = true; },
     metricsAre: (m: MetricsOverview) => { metricsNow = m; },
+    logsAre: (g: LogsOverview) => { logsNow = g; },
     refuse: () => { answer = false; }, breakAudit: () => { auditFails = true; }, exitWith: (c: number) => { exit = c; },
     runs: (f: (dir: string, target: string | null) => PipelineRun) => { nextRun = f; }, refuseApply: (m: string) => { applyRefusal = m; },
   };
@@ -527,5 +532,71 @@ describe("NOTAS-r23 ponto 3: a fonte de métricas no Ops", () => {
     await f.o.loadSources();
     host.innerHTML = renderOps(t as never, f.o.state(), true, true);
     expect(host.querySelector('[data-action="ops-metrics-reload"]')).toBeNull();
+  });
+});
+
+/* NOTAS-r23 ponto 3(b): a fonte de logs (Loki) — o que o Ops mostra, e o que ela RECUSA adivinhar */
+describe("NOTAS-r23 ponto 3(b): a fonte de logs no Ops", () => {
+  const LIVE: LogsOverview = {
+    configured: true, url: "http://loki:3100", auth: "keychain", connected: true, version: "3.5.1", notes: "", hint: null,
+    services: [
+      { service: "web", selector: '{app="web"}', errorFilter: '|= "level=error"', lastHour: 12, notes: "" },
+      { service: "api", selector: '{app="api"}', errorFilter: null, lastHour: 4310, notes: "" },
+      { service: "quiet", selector: '{app="quiet"}', errorFilter: null, lastHour: null, notes: "no lines in the last hour" },
+      { service: "batch", selector: null, errorFilter: null, lastHour: null, notes: "no log selector in .dxtutor/slo.json" },
+    ],
+  };
+  it("a linha de cada serviço diz o mesmo que o backend, e o que não sabe não o inventa", () => {
+    expect(serviceLine(LIVE.services[0])).toBe('web: 12 error lines in the last hour · {app="web"} |= "level=error"');
+    expect(serviceLine(LIVE.services[1])).toBe('api: 4310 lines in the last hour · {app="api"}');
+    expect(serviceLine(LIVE.services[2])).toBe('quiet: no lines in the last hour · {app="quiet"}');
+    expect(serviceLine(LIVE.services[3])).toBe("batch: no log selector in .dxtutor/slo.json");
+  });
+  const draw = (st: unknown): string => {
+    const host = document.createElement("div");
+    const t = (k: string, p?: Record<string, unknown>) => (p ? `${k} ${JSON.stringify(p)}` : k);
+    host.innerHTML = renderOps(t as never, st as never, true, true);
+    return host.textContent ?? "";
+  };
+  it("o Ops mostra o Loki, a versão, cada selector — e a fonte `logs` na lista", async () => {
+    const f = fakes();
+    f.logsAre(LIVE);
+    await f.o.refresh();
+    const text = draw(f.o.state());
+    expect(text).toContain("http://loki:3100");
+    expect(text).toContain("3.5.1");
+    expect(text).toContain('web: 12 error lines in the last hour · {app="web"} |= "level=error"');
+    expect(text).toContain("logsEveryLine");
+    expect(text).toContain("batch: no log selector in .dxtutor/slo.json");
+    expect(text).toContain("srcLogs");
+  });
+  it("o token do Loki vai para o keychain na conta do URL dele (o mesmo comando das métricas)", async () => {
+    const f = fakes();
+    f.logsAre(LIVE);
+    await f.o.refresh();
+    f.secrets.push("loki-read-token");
+    await f.o.setLogsToken();
+    await f.o.clearLogsToken();
+    expect(f.tokens).toEqual(["set http://loki:3100 loki-read-token", "clear http://loki:3100"]);
+    expect(JSON.stringify(f.o.state())).not.toContain("loki-read-token");
+  });
+  it("sem selectores diz o que acrescentar ao slo.json; sem Loki não desenha a secção", async () => {
+    const f = fakes();
+    f.logsAre({ ...LIVE, services: [LIVE.services[3]] });
+    await f.o.refresh();
+    expect(draw(f.o.state())).toContain("logsNoSelectors");
+    const g = fakes();
+    g.logsAre({ configured: false, url: null, auth: null, connected: false, version: null, notes: "not connected", hint: null, services: [] });
+    await g.o.refresh();
+    expect(draw(g.o.state())).not.toContain("logsTitle");
+  });
+  it("Loki configurado mas sem responder: diz porque não, e não finge números", async () => {
+    const f = fakes();
+    f.logsAre({ ...LIVE, connected: false, version: null, notes: "http://loki:3100 is not reachable", hint: "check the URL", services: [] });
+    await f.o.refresh();
+    const text = draw(f.o.state());
+    expect(text).toContain("http://loki:3100 is not reachable");
+    expect(text).toContain("check the URL");
+    expect(text).not.toContain("error lines in the last hour");
   });
 });

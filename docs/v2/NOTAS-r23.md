@@ -207,7 +207,7 @@ porque o motivo diz o que o desbloqueia. Nada disto foi esquecido: cada item est
 | Item | Fase | Porquê | O que desbloqueia |
 |---|---|---|---|
 | On-call, alertas e o drift «onde estás de on-call» na fila | F5b | Não há fonte de pager (PagerDuty, Opsgenie, Grafana OnCall); tu decidiste incidentes locais (Q9) | Escolher e ligar uma fonte de pager |
-| Capacidade, orçamento de erro (SLO) na revisão de PR e no deploy; confiança dos incidentes acima de «baixa» | F4c2, F5b | Não há fonte de métricas | **Feito para as métricas** (Prometheus, ver «Fonte de métricas», abaixo); os logs (Loki) são a parte (b) |
+| Capacidade, orçamento de erro (SLO) na revisão de PR e no deploy; confiança dos incidentes acima de «baixa» | F4c2, F5b | Não há fonte de métricas | **Feito**: métricas (Prometheus) e logs (Loki) — ver «Fonte de métricas» e «Fonte de logs», abaixo |
 | Custo da cloud e inventário (e a cobertura de IaC / «codify») | F5a | Não há ligadores; credenciais de leitura teriam de vir do Vault | Um ligador por fornecedor (AWS Cost Explorer, inventário com `aws/creds/…-readonly`) |
 | Quem mudou um recurso com drift | F4b | Precisa do registo de auditoria da cloud | Ligar o CloudTrail (ou equivalente) |
 | `dx-secret-check` (validar os segredos montados dentro do cluster) | F4c2 | A imagem do Job ainda não existe | Construir e publicar a imagem; o passo já está previsto e diz «não disponível» |
@@ -267,8 +267,9 @@ porque o motivo diz o que o desbloqueia. Nada disto foi esquecido: cada item est
 2. ~~**Provar o que só foi testado com falsos:** instalar tflint/checkov/trivy/conftest/infracost/gitleaks, e fazer um
    deploy num cluster de staging (kind serve) — sem código novo, só verificação.~~ **Feito**; a prova encontrou dois
    defeitos, corrigidos (ver «Ferramentas reais»).
-3. **Uma fonte de métricas** (Prometheus): desbloqueia de uma vez o SLO, a capacidade e a confiança dos incidentes.
-   Parte (a), métricas: **feita**. Parte (b), logs (Loki): a seguir.
+3. ~~**Uma fonte de métricas** (Prometheus): desbloqueia de uma vez o SLO, a capacidade e a confiança dos incidentes.
+   Parte (a), métricas; parte (b), logs (Loki).~~ **Feito**: parte (a) em «Fonte de métricas», parte (b) em «Fonte de
+   logs» (abaixo).
 4. **Funcionalidades sem bloqueio:** canary, credenciais dinâmicas no rollout, Terragrunt/Helm.
 5. O resto (catálogo, GitOps, custo, inventário, pager) espera pelas tuas decisões sobre as fontes.
 
@@ -324,6 +325,36 @@ logs, em duas partes.
   medido está gasto, a capacidade diz que falta o kube-state-metrics e a confiança do incidente sobe de «low».
 - **Limites:** a capacidade é do cluster inteiro (não o delta do PR); o on-call continua «não ligado» (não há pager);
   um Prometheus com autenticação básica (em vez de bearer) não é suportado.
+
+## Fonte de logs (ponto 3, parte b — 2026-12-02)
+
+A parte que faltava do ponto 3: o Loki do projecto, só lido. Mesmas decisões da parte (a), e uma nova, pela regra de
+nunca adivinhar: **que streams são de um serviço declara-o o projecto**, não o dxtutor.
+
+- **Backend** (`tutor_platform::logs`): o endpoint é o campo `loki` do MESMO `.dxtutor/metrics.json` (o espaço já estava
+  declarado lá desde a parte (a)), com o mesmo cliente, as mesmas três autenticações e o mesmo token no keychain — a
+  conta é o URL, por isso o `metrics_token_set` serve os dois. No `.dxtutor/slo.json`, ao lado do SLO que já nomeia o
+  serviço: `logs` é o selector LogQL (`{app="web"}`, verificado ao carregar o ficheiro) e `logErrors`, opcional, o
+  filtro de linha de um erro.
+- **O que não se adivinha:** um serviço sem `logs` aparece como **não verificado, com o porquê** (na cronologia do
+  incidente e no Ops) — nunca com um selector inventado; sem `logErrors` conta-se **toda** a linha do serviço e a frase
+  di-lo, em vez de supor o que é um erro nos logs daquele projecto. Sem linhas na hora, não há número.
+- **Ligado a:** a fonte `logs` das Fontes de dados (o `obs` passou a ser só as métricas: o rótulo dizia «Métricas e
+  logs» para uma fonte que só media métricas), a secção «Loki» do Ops (endpoint, versão, selector e linhas da última
+  hora por serviço, token) e o botão «Check logs» de um incidente. Comandos novos: `logs_status` e
+  `incident_logs_check` (**360** comandos).
+- **Segredos:** um log é o sítio mais provável para um segredo aparecer, por isso **cada linha** que sai do backend
+  passa pela redacção do projecto e é cortada aos 200 caracteres, numa linha só. O token nunca chega à UI.
+- **Prova:** 9 testes contra um Loki falso (`cargo test -p tutor-platform logs::`) — o que se envia (`sum(count_over_time(
+  {app="web"} |= "level=error"[1h]))`, o `time` de 15 minutos antes da abertura, o `direction=backward` e o `limit` da
+  amostra), a ordem das linhas (a mais recente primeiro), um segredo numa linha de log que não sai, um serviço sem
+  selector, um `logs` que não é um selector recusado ao carregar, e um Loki que não responde; 7 na UI
+  (`ops.test.ts`, `platform.test.ts`); e o passo `logs` do auto-teste, na app real.
+- **Limites:** o Loki não está instalado nesta máquina, por isso a leitura contra um Loki **a sério** está por provar — o
+  passo do auto-teste usa `DXTUTOR_SELFTEST_LOKI` quando existe e, sem ele, prova o caminho honesto (um endereço que não
+  serve `/loki/api/v1` nunca é dado como ligado e a verificação é recusada no Rust). Sem suporte para autenticação básica
+  (como na parte (a)), e os logs ainda não entram em nenhum portão do deploy nem da revisão de PR: para já, servem o
+  incidente e o Ops.
 
 ## A seguir
 

@@ -27,7 +27,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 358 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 360 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -1157,7 +1157,7 @@ cpp, sql.
   linguagem do curso dá extensão, indentação e avaliador. Sem curso: «Coming soon», como uma
   linguagem sem plugin.
 - **Lições interactivas** (`tutor_core::lesson`; no Rust, todas as unidades: `u1` a `u26` e as de bases de dados `udb1` a `udb6`; no Go, todas as unidades: `u1` a `u20` e
-  `udb1` a `udb6`; no Python, por agora `py-u01` a `py-u11`, as outras ainda com `concepts` e drills): um passo
+  `udb1` a `udb6`; no Python, por agora `py-u01` a `py-u15`, as outras ainda com `concepts` e drills): um passo
   `concept` com `[[unit.step.lesson]]` (text/note/run/fail/trace/ask/table) abre num leitor a toda a largura no lugar do
   `body`. Cada texto é `{en, pt}` e o curso segue a língua da IDE (`[unit.pt]`, `[unit.step.pt]`, `justification_pt`): o backend manda as
   duas e só o `learn/domain/lesson.ts` (`localizeCourse`) escolhe, ao ler (`course()`; o `LOCALE` ainda não existe no eval).
@@ -1844,6 +1844,27 @@ O Prometheus do projecto, só lido (`GET /api/v1/…`). Desbloqueia o portão `s
 - Testes: `cargo test -p tutor-platform metrics` (um Prometheus real quando está no PATH: as consultas inválidas à própria
   API são os erros), `deploy::tests::the_slo_gate_and_its_waiver`, `review::…capacity_and_error_budget_from_metrics`,
   `tests/ops.test.ts`, `tests/platform.test.ts` e o passo `metrics` do auto-teste (Prometheus e Vault dev do runner).
+
+## Fonte de logs (NOTAS-r23 ponto 3(b), `tutor_platform::logs`)
+
+O Loki do projecto, só lido (`GET /loki/api/v1/…`), para a cronologia de um incidente e para o Ops:
+- **Configuração:** o campo `loki` do MESMO `.dxtutor/metrics.json` (URL + `auth` `none`/`keychain`/`vault`, o cliente e
+  o token da fonte de métricas; a conta do keychain é o URL, por isso o `metrics_token_set` serve os dois).
+- **Que streams são de um serviço di-lo o projecto:** no `.dxtutor/slo.json`, ao lado do SLO, `logs` (selector LogQL,
+  p.ex. `{app="web"}`; o `load_slos` recusa um que não comece por `{`) e, opcional, `logErrors` (o filtro de linha de um
+  erro). **Nada é adivinhado:** um serviço sem selector é reportado como não verificado, com o porquê; sem `logErrors`
+  conta-se TODA a linha e a frase di-lo.
+- **Incidente:** `incident_logs_check` põe na cronologia, como verificações feitas, quantas linhas cada serviço registou
+  na hora antes da abertura e desde 15 min antes dela, as últimas 3 linhas e quais os serviços sem selector.
+- **Segredos:** cada linha de log passa pela redacção (`tutor_protect`) e é cortada aos 200 caracteres, numa linha só —
+  um log é o sítio mais provável para um segredo aparecer. O token nunca chega à UI.
+- **UI:** a fonte `logs` nas Fontes de dados (o `obs` passou a ser só «Métricas») e a secção «Loki» do Ops
+  (`features/ops`: `domain/logs.ts`, `logs_status`), com «Check logs» no painel do incidente.
+- GOTCHA-A8: o código da subárvore da feature não pode dizer `window` — a janela de contagem é «a última hora»/`period`.
+- Testes: `cargo test -p tutor-platform logs::` (Loki falso: as consultas enviadas, a ordem das linhas, o segredo que
+  não sai, o selector recusado, o Loki que não responde), `tests/ops.test.ts`, `tests/platform.test.ts` e o passo `logs`
+  do auto-teste (com `DXTUTOR_SELFTEST_LOKI` lê a sério; sem ele prova que um endereço que não serve `/loki/api/v1`
+  nunca é dado como ligado).
 
 ## Novo projecto: os templates do Delonix (`crates/tutor-scaffold`, `ui-app/src/features/newproject/`)
 

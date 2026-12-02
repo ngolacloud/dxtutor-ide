@@ -115,6 +115,14 @@ pub struct Slo {
     /// the Deployments this SLO covers (none: the Deployment named like the service)
     #[serde(default)]
     pub deployments: Vec<String>,
+    /// LogQL: this service's stream selector (`{app="web"}`), read by [`crate::logs`]. Without it, the logs
+    /// source counts nothing for this service — it never guesses which streams are its.
+    #[serde(default)]
+    pub logs: Option<String>,
+    /// LogQL: the line filter that tells an error apart (`|= "level=error"`). Without it the log check counts
+    /// EVERY line and says so — what an error is, is the project's to declare, never ours to guess.
+    #[serde(default)]
+    pub log_errors: Option<String>,
 }
 
 fn default_window() -> String {
@@ -164,6 +172,14 @@ pub fn load_slos(root: &Path) -> Result<Vec<Slo>, String> {
                 "{SLO_FILE}: {}: both queries (errors and total) are needed",
                 s.name
             ));
+        }
+        if let Some(q) = s.logs.as_deref().map(str::trim).filter(|q| !q.is_empty()) {
+            if !q.starts_with('{') {
+                return Err(format!(
+                    "{SLO_FILE}: {}: logs is a LogQL stream selector and starts with {{ (e.g. {{app=\"{}\"}}), not {:?}",
+                    s.name, s.name, q
+                ));
+            }
         }
     }
     Ok(f.services)
@@ -346,12 +362,17 @@ impl Api {
 
     /// An instant query, the series added up (`None`: no series, or not a number). `at`: unix seconds.
     pub fn scalar(&self, q: &str, at: Option<f64>) -> Result<Option<f64>, String> {
+        self.scalar_on("/api/v1/query", q, at)
+    }
+
+    /// [`Api::scalar`] on another API's instant-query path (Loki serves it at `/loki/api/v1/query`).
+    pub fn scalar_on(&self, path: &str, q: &str, at: Option<f64>) -> Result<Option<f64>, String> {
         let time = at.map(|t| format!("{t:.3}"));
         let mut p = vec![("query", q)];
         if let Some(t) = &time {
             p.push(("time", t));
         }
-        let d = self.get("/api/v1/query", &p)?;
+        let d = self.get(path, &p)?;
         let num = |v: &Value| v[1].as_str().and_then(|s| s.parse::<f64>().ok());
         let total = match d["resultType"].as_str() {
             Some("scalar") => num(&d["result"]),

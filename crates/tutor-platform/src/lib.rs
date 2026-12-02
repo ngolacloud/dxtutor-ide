@@ -3,6 +3,7 @@
 pub mod deploy;
 pub mod infra;
 pub mod keychain;
+pub mod logs;
 pub mod metrics;
 pub mod policy;
 pub mod queue;

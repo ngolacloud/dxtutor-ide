@@ -24,6 +24,8 @@ export interface PlatformPort {
   feedback(root: string, id: number, right: boolean): Promise<void>;
   /** each SLO's error ratio before the incident opened and since (Prometheus), recorded as checks run */
   metricsCheck(root: string, id: number): Promise<string[]>;
+  /** how many lines each service logged before it opened and since, and the last few (Loki), as checks run */
+  logsCheck(root: string, id: number): Promise<string[]>;
 }
 
 export interface PlatformWorld {
@@ -199,6 +201,12 @@ export function makePlatform(deps: {
     if (!r || !v) return;
     if ((await busy("metrics", () => port.metricsCheck(r, v.incident.id))) !== null) await openIncident(v.incident.id);
   }
+  /** The log check (NOTAS-r23 point 3(b)): the backend queries Loki and records each line as a check run. */
+  async function logsCheck(): Promise<void> {
+    const r = root(), v = st.incident;
+    if (!r || !v) return;
+    if ((await busy("logs", () => port.logsCheck(r, v.incident.id))) !== null) await openIncident(v.incident.id);
+  }
   /** Co-Dev drafts the postmortem as a proposal in the editor (docs/postmortems/INC-n.md). */
   function postmortem(): void {
     const v = st.incident;
@@ -217,7 +225,7 @@ export function makePlatform(deps: {
     setTab: (t: PfTab) => { st.tab = t; emit(); if (t === "home" && !st.queue) void loadQueue(); if (t === "incidents" && !st.incidents) void loadIncidents(); },
     refresh: async (): Promise<void> => { await loadQueue(); },
     loadQueue, verify, handover, act, openReview, askPr, submit, askCodevPr,
-    loadIncidents, openIncident, newIncident, addEvent, setStatus, feedback, postmortem, askCause, metricsCheck,
+    loadIncidents, openIncident, newIncident, addEvent, setStatus, feedback, postmortem, askCause, metricsCheck, logsCheck,
     workspaceChanged: (): void => { Object.assign(st, { queue: null, review: null, prNumber: null, incidents: null, incident: null, error: null }); emit(); },
   };
 }
