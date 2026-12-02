@@ -57,12 +57,14 @@ O «/backlog» pede ao Co-Dev o backlog da pasta aberta: ele lê o código, o RE
 2. Revê o backlog no cartão (ou em .dxtutor/backlog.json, que podes editar).
 3. Escreve «/project» com o método e a capacidade, p.ex. «/project scrum, sprints de 2 semanas, 20 pontos», e revê o plano.
 4. Carrega em «Criar o Project» (ou «Criar e aprovar Ready») e confirma no diálogo. As issues prontas ficam com «Trabalhar … com o Co-Dev», que implementa cada uma nos ficheiros do seu âmbito.
+5. Num projecto que já tem código, o Co-Dev separa o que já está construído (com a evidência: os ficheiros e os testes) do que falta. Deixa marcada a caixa «Criar as N já construídas directamente em Done» para as levar para Done; desmarcada, ficam em To do com a evidência na descrição.
 
 **Fluxo (por dentro)**
 
 1. O «/backlog» abre uma sessão de backlog do agente v2 (conjunto de ferramentas 11): só estas sessões têm `backlog_propose` e `project_propose`; o pedido é a skill embutida `backlog` (um `.dxtutor/commands/backlog.md` substitui-a).
 2. `backlog_propose` valida o backlog com as regras do Project (no Rust): o que falta volta ao modelo, que corrige; o bom grava-se em `.dxtutor/backlog.json` e chega ao chat pelo evento `backlog://proposal`.
 3. `project_propose` só lê o ficheiro e valida o plano; criar é o comando `project_create_from_backlog`, que confere que o ficheiro não mudou, regista no registo de auditoria e cria tudo numa só transacção.
+4. Desde o conjunto 18, uma issue do rascunho pode trazer `done` (ficheiros, testes, nota): o `backlog_propose` confere na pasta que os ficheiros existem e que os testes são ficheiros de teste; ao criar com `done`, o store volta a conferir, marca os critérios e a DoD e move a issue para Done como «importada» (não conta no tempo de ciclo).
 
 **Dicas**
 
@@ -73,6 +75,7 @@ O «/backlog» pede ao Co-Dev o backlog da pasta aberta: ele lê o código, o RE
 
 - Só na app desktop, com uma pasta aberta e um provedor com agente.
 - «Criar e aprovar Ready» é do Product Owner ou do Tech Lead (quando a equipa está definida) e só aprova as issues a que não falta mais nada; as que esperam por uma dependência ficam por aprovar.
+- Levar as já construídas para Done também é do Product Owner ou do Tech Lead (quando a equipa está definida). Uma issue já construída nunca vai para uma sprint e só depende de outras já construídas.
 
 <sub>Cobre: `codev-backlog:open`, `codev-backlog:next`, `codev-backlog:create`, `codev-backlog:create-ready`, `codev-backlog:project`, `codev-backlog:work`</sub>
 

@@ -855,7 +855,9 @@ fn toolset_9_offers_finish_issue_only_to_issue_sessions_and_keeps_8_as_it_was() 
     assert!(o15.is_error && o15.images.is_empty());
     // toolset 17 (H5f): the same tools; only `task` gains the implementer (its test is above)
     assert_eq!(names(&tools(17, true)), n15);
-    assert_eq!(tutor_agent::tools::TOOLSET_VERSION, 17);
+    // toolset 18: the agent's own tools do not change (the backlog sessions' host tool does)
+    assert_eq!(names(&tools(18, true)), n15);
+    assert_eq!(tutor_agent::tools::TOOLSET_VERSION, 18);
 }
 
 #[test]

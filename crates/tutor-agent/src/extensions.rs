@@ -47,6 +47,7 @@ Context from the human: $ARGUMENTS
    - `acceptance`: 1 to 5 criteria, each in Given/When/Then (Dado/Quando/Então in Portuguese).
    - a story has `storyAs`, `storyWant` and `storySo`; a bug, a task or a spike says what and why in `description`.
    - `deps`: the refs of the issues that must be done first (no cycles). When the context names a Studio component, put it in `component`.
+   - What the code ALREADY implements is in the backlog too, as an issue with `done`: `files` (the files that implement it — real paths, no globs), `tests` (the test files that exercise it; none when there are none) and a one-line `note` on how you checked it. Read the code and its tests before calling a feature built; when it is only partly there, the missing part is an issue to do (a fix is a `bug`). An issue already built depends only on issues already built.
 3. Write the titles, stories and criteria in the language the human writes in; keep paths and code identifiers as they are.
 4. Call `backlog_propose` once with the whole backlog. If it returns problems, fix them and call it again. Change no other file.
 5. End with a short summary and the next step: `/project <context>` (method, sprint length, capacity, team) creates the Project from it.";
@@ -56,7 +57,7 @@ const PROJECT_BODY: &str = "Create this folder's Project (the IDE's board) from 
 Context from the human: $ARGUMENTS
 
 1. Read `.dxtutor/backlog.json`. If it does not exist, tell the human to run `/backlog <context>` first, and stop.
-2. From the context, choose the method (`kanban`, `scrum`, `xp` or `scrumxp`; Kanban when nothing is said) and the iteration length in days. Except for Kanban, plan the sprints in order: each with a name, a goal and the refs of its issues — dependencies first, then by priority. When the human gives a capacity or a velocity, no sprint goes over it. Issues in no sprint stay in the product backlog.
+2. From the context, choose the method (`kanban`, `scrum`, `xp` or `scrumxp`; Kanban when nothing is said) and the iteration length in days. Except for Kanban, plan the sprints in order: each with a name, a goal and the refs of its issues — dependencies first, then by priority. An issue already built (`done`) goes in no sprint: the human confirms it straight into Done. When the human gives a capacity or a velocity, no sprint goes over it. Issues in no sprint stay in the product backlog.
 3. Add a Definition of Ready or of Done only when the context asks for one.
 4. Call `project_propose` once; if it returns problems, fix them and call it again. Nothing is created until the human confirms it in the chat.
 5. Summarise the plan in a few lines.";

@@ -32,10 +32,11 @@ export const projectClient = (inv: Invoker = invoke) => ({
   /** Board B: what choosing `method` changes in the settings, and what stays (the user's); writes nothing. */
   methodPreview: (root: string, method: string, lang: string): Promise<unknown> => inv<unknown>("project_method_preview", { root, method, lang }),
   /** `/project`: creates the Project from `.dxtutor/backlog.json` and the plan Co-Dev proposed, if the file is still
-   *  the one the plan was made from (`hash`); `ready` approves as Ready the issues that lack nothing else (audited).
-   *  `{project, created, existing, sprints, ready, notReady}`. */
-  createFromBacklog: (root: string, hash: string, plan: unknown, ready: boolean, lang: string, draftRoot: string | null = null): Promise<unknown> =>
-    inv<unknown>("project_create_from_backlog", { root, hash, plan, ready, lang, draftRoot }),
+   *  the one the plan was made from (`hash`); `ready` approves as Ready the issues that lack nothing else (audited);
+   *  `done` creates the issues the draft says are already built (evidence checked in Rust) straight in Done.
+   *  `{project, created, existing, sprints, ready, done, notReady}`. */
+  createFromBacklog: (root: string, hash: string, plan: unknown, ready: boolean, lang: string, draftRoot: string | null = null, done = false): Promise<unknown> =>
+    inv<unknown>("project_create_from_backlog", { root, hash, plan, ready, lang, draftRoot, done }),
 });
 
 /** `backlog://proposal` — a backlog session's tool (`backlog_propose`/`project_propose`) proposed something:

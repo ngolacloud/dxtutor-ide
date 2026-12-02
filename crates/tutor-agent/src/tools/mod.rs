@@ -142,7 +142,9 @@ pub fn coding_tools(opts: &ToolsetOptions) -> Vec<Arc<dyn Tool>> {
 /// 15 = + `web_fetch` (H5a: ler uma página; o domínio decide-se na política de permissões).
 /// 16 = o `read` devolve imagens (H5c: PNG, JPEG, GIF, WebP como imagem; a descrição di-lo).
 /// 17 = o `task` ganha o papel `implementer` (H5f: altera numa worktree só dele e devolve um patch).
-pub const TOOLSET_VERSION: u32 = 17;
+/// 18 = o `backlog_propose` das sessões de backlog aceita o que já está construído (`done`: os ficheiros
+///      e os testes que o provam); as outras sessões ficam iguais.
+pub const TOOLSET_VERSION: u32 = 18;
 
 /// O estado partilhado entre as ferramentas de fluxo e a sessão.
 #[derive(Clone, Default)]
