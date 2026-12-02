@@ -1174,6 +1174,10 @@ cpp, sql.
   (saídas, diagramas) fica texto. A solução de referência é realçada pela extensão. Sem o segundo argumento o `mdFull` dá o
   HTML de sempre (os outros ecrãs e os goldens). O realce conhece as palavras-chave de cada linguagem dos cursos
   (`LANG_KW`: `func` no Go, `def` no Python…), também no editor. Testes: `tests/syntax.test.ts`, `tests/learn.lessons.test.ts`.
+- **O treino de escrita compara só as linhas com código** (`learn/domain/drill.ts::drillState`, 2026-12-02): as linhas
+  vazias do alvo não contam (nem no «n/N linhas»), uma linha vazia a mais no que se escreveu não desalinha nada, e a
+  indentação não conta (tabs ou espaços). O alvo mostra-se com o ✓ ao lado da linha (o `.tl` global do Testing era
+  coluna: `.lt-target .tl` repõe a linha). Testes: `tests/learn.drill.test.ts`.
 - **Passos de projecto** (`tutor_core::ProjectFiles`, `crates/tutor-core/src/project.rs`): um
   desafio com `project` (starter/tests/solution em ficheiros, `main`, `readonly`) no lugar de
   `starter`/`tests`/`gabarito`. As regras (caminhos seguros, só editáveis na entrega, só de leitura
