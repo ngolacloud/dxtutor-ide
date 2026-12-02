@@ -95,11 +95,17 @@ pub fn live(store: &dyn Store, root: &Path) -> Result<Live, Unconnected> {
     Ok(Live { api, version, slos })
 }
 
-/// Loki's version. Older builds answer the buildinfo path without the envelope, so a missing version is `?`
-/// rather than a failure — what matters is that the endpoint answered at all.
+/// Loki's version. GOTCHA measured against Loki 3.7.11: unlike Prometheus, which wraps the same path, Loki
+/// answers `buildinfo` with the BARE object (`{"version": "3.7.11", …}`) — no `{status, data}` envelope, the
+/// one its query API does use. Reading it through [`Api::get`] called every real Loki «not connected», so it
+/// is read as a body and both shapes are accepted (a gateway in front of it may wrap the answer). A missing
+/// version is `?` rather than a failure — what matters is that the endpoint answered at all.
 pub fn version(api: &Api) -> Result<String, String> {
-    let d = api.get(BUILDINFO, &[])?;
-    Ok(d["version"].as_str().unwrap_or("?").to_string())
+    let d = api.get_body(BUILDINFO, &[])?;
+    let v = d["version"]
+        .as_str()
+        .or_else(|| d["data"]["version"].as_str());
+    Ok(v.unwrap_or("?").to_string())
 }
 
 /// The `logs` data source as Ops shows it.
