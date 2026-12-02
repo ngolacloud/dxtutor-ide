@@ -2,7 +2,7 @@ id = "python-basics"
 language = "python"
 title = "Python: From Zero to Confident"
 level = "beginner"
-summary = "A serious, guided course in Python that takes you from your very first line of code to the ideas professionals use every day. The first eleven units are interactive lessons — programs to run and to break, in English and Portuguese — and the others, for now in English only, have a short concept and small, complete programs to type. Every unit ends in challenges whose hidden tests decide whether your code is correct."
+summary = "A serious, guided course in Python that takes you from your very first line of code to the ideas professionals use every day. The first fifteen units are interactive lessons — programs to run and to break, in English and Portuguese — and the others, for now in English only, have a short concept and small, complete programs to type. Every unit ends in challenges whose hidden tests decide whether your code is correct."
 overview = '''
 ## What Python is
 
@@ -42,7 +42,7 @@ operation costs, how objects are shared, and when code can truly run in parallel
 
 ## How the steps work
 
-Units 1 to 11 open with an interactive **lesson**: programs you change and run, others
+Units 1 to 15 open with an interactive **lesson**: programs you change and run, others
 that fail on purpose so that you learn to read a traceback, and names and values drawn step
 by step. Then three **challenges** ask you to fix, write and complete code on your own.
 
@@ -59,7 +59,7 @@ a reference solution with its time and space complexity.
 title = "Python: do zero à confiança"
 summary = '''
 Um curso de Python sério e guiado, da tua primeira linha de código às ideias que os profissionais usam todos os dias.
-As onze primeiras unidades são lições interactivas, com programas para correr e para avariar, em inglês e em português; as
+As quinze primeiras unidades são lições interactivas, com programas para correr e para avariar, em inglês e em português; as
 outras, por agora só em inglês, têm um conceito curto e pequenos programas completos para escrever. Todas acabam em
 desafios que testes escondidos avaliam.
 '''
@@ -98,7 +98,7 @@ quando é que o código corre mesmo em paralelo.
 
 ## Como funcionam os passos
 
-As unidades 1 a 11 abrem com uma **lição** interactiva: programas que mudas e corres, outros que falham de propósito
+As unidades 1 a 15 abrem com uma **lição** interactiva: programas que mudas e corres, outros que falham de propósito
 para aprenderes a ler um traceback, e os nomes e valores desenhados passo a passo. Depois, três **desafios** pedem-te
 que corrijas, escrevas e completes código sozinho.
 
@@ -6480,2239 +6480,2691 @@ justification_pt = "Ler as `n` filas é uma actualização do dicionário cada; 
 [[unit]]
 id = "py-u12-classes"
 title = "Classes & objects"
-level = "intermediate"
-difficulty = 12
 intro = '''
-So far your data and the functions that work on it have lived apart. A **class** bundles
-them: it describes a kind of object, its state (attributes) and its behaviour (methods).
-You will write `__init__`, use `self`, tell class attributes from instance attributes, and
-reuse code through inheritance and `super()`. The unit ends with a small bank account that
-protects its own balance.
+So far your data and the functions that work on it have lived apart. A class bundles them: it describes a kind of object, what each one remembers (its attributes) and what it can do (its methods). This unit shows `__init__` and `self`, how each object keeps its own state, a readable `__repr__`, class attributes and their trap, and how a subclass reuses and changes a class with inheritance and `super()`.
 '''
-concepts = '''
-## The idea
+difficulty = 12
+level = "intermediate"
 
-Real programs model things: accounts, players, invoices, sensors. Each thing has **state**
-(a balance, a score) and **behaviour** (deposit, move, pay). Keeping the two together is the
-core of **object-oriented programming**. A **class** is the blueprint; an **object** (an
-**instance**) is one concrete thing built from it. Ten `Player` objects share one class but
-each has its own score.
-
-Bundling state with behaviour gives you **encapsulation**: the object is responsible for
-keeping its own data valid, so the rest of the program goes through its methods instead of
-poking at raw values. **Inheritance** lets a new class start from an existing one and change
-or extend only what differs.
-
-## How Python does it
-
-You define a class with `class`, and its methods with `def` inside it. The special method
-`__init__` runs right after a new object is created; its job is to set the starting
-attributes.
-
-```python
-class Thermostat:
-    unit = "C"                      # class attribute: shared by every instance
-
-    def __init__(self, target):
-        self.target = target        # instance attribute: one per object
-
-    def warmer(self, degrees=1):
-        self.target += degrees
-        return self.target
-
-home = Thermostat(20)
-home.warmer(2)                      # same as Thermostat.warmer(home, 2)
-print(home.target, home.unit)       # 22 C
-```
-
-`self` is simply the object the method was called on. Python passes it automatically:
-`home.warmer(2)` becomes `Thermostat.warmer(home, 2)`. Attributes are created by assigning
-to `self.name`, normally inside `__init__`.
-
-A subclass names its parent in parentheses. It inherits every method, can **override** some,
-and calls the parent's version with `super()`:
-
-```python
-class Animal:
-    def __init__(self, name):
-        self.name = name
-
-    def speak(self):
-        return f"{self.name} makes a sound"
-
-class Cat(Animal):
-    def speak(self):
-        return super().speak() + ": meow"
-
-print(Cat("Tom").speak())           # Tom makes a sound: meow
-```
-
-`isinstance(obj, Animal)` is true for a `Cat`, and `issubclass(Cat, Animal)` is true too.
-
-## What is special or tricky
-
-- **Forgetting `self`.** Every method needs `self` as its first parameter, and attributes are
-  always reached through it. Writing `target += 1` instead of `self.target += 1` creates or
-  touches a local variable, not the object.
-- **Mutable class attributes are shared.** A list written at class level (`items = []`) is
-  one list for all instances. Create per-object containers in `__init__`.
-- **Nothing is truly private.** A leading underscore (`self._cache`) is a convention that says
-  "internal, don't touch". Python trusts you rather than enforcing it.
-- **Call `super().__init__(...)`** when a subclass defines its own `__init__`, or the
-  parent's attributes are never set.
-- **Methods can raise.** Rejecting bad input with `ValueError` inside a method keeps an
-  object from ever entering an invalid state.
-
-## What you will practise
-
-You will write a first class with `__init__` and a method, watch class and instance
-attributes behave differently, and build a small inheritance chain with `super()`. The
-challenge asks you to design a class that guards its own state and a subclass that extends
-it.
+[unit.pt]
+title = "Classes e objectos"
+intro = '''
+Até agora os teus dados e as funções que trabalham com eles viveram à parte. Uma classe junta-os: descreve um tipo de objecto, o que cada um guarda (os seus atributos) e o que sabe fazer (os seus métodos). Esta unidade mostra o `__init__` e o `self`, como cada objecto guarda o seu próprio estado, um `__repr__` legível, os atributos de classe e a sua armadilha, e como uma subclasse reaproveita e muda uma classe com a herança e o `super()`.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "py-u12-c1-classes"
+id = "py-u12-lesson"
 title = "Classes, instances and self"
 points = 5
 difficulty = 12
 intro = '''
-A class is a user-defined type. Calling it like a function allocates a new object in memory
-and runs `__init__` on it, so every instance starts life in a known state. Methods are plain
-functions stored on the class; Python binds them to the instance, which is why `self`
-appears as their first parameter.
+`class`, `__init__` and `self`, attributes and methods, `__repr__`, class attributes, and inheritance with `super()`.
 '''
-body = '''
-## Defining and using a class
-
-```python
-class Lamp:
-    def __init__(self, room):
-        self.room = room
-        self.on = False
-
-    def toggle(self):
-        self.on = not self.on
-        return self.on
-
-kitchen = Lamp("kitchen")
-kitchen.toggle()
-print(kitchen.room, kitchen.on)    # kitchen True
-```
-
-- **`class Lamp:`** creates a new type. By convention class names use `CapWords`.
-- **`Lamp("kitchen")`** builds a fresh object and calls `__init__(new_object, "kitchen")`.
-- **`self.room = room`** stores an **instance attribute** on that object.
-- **`kitchen.toggle()`** is shorthand for `Lamp.toggle(kitchen)`: the object becomes `self`.
-
-## Class attributes vs instance attributes
-
-A name assigned directly in the class body is a **class attribute**, stored once on the class
-and visible from every instance. A name assigned through `self` belongs to one object.
-Attribute lookup checks the instance first, then the class, then its parents.
-
-## Inheritance
-
-```python
-class SmartLamp(Lamp):
-    def toggle(self):
-        state = super().toggle()
-        print("logged:", state)
-        return state
-```
-
-`SmartLamp` inherits `__init__` from `Lamp` and **overrides** `toggle`, reusing the parent's
-logic through `super()`. Python searches for a method along the **method resolution order**
-(`SmartLamp.__mro__`): the class itself, then its parents, ending at `object`.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "py-u12-d1-first-class"
-title = "A first class"
-points = 10
-difficulty = 12
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
+[unit.step.pt]
+title = "Classes, instâncias e o self"
 intro = '''
-An object is a little bundle of memory holding its attributes, plus a pointer to its class,
-where the methods live. `__init__` initialises that bundle; each method call receives the
-object as `self` and can read or change its state.
+O `class`, o `__init__` e o `self`, os atributos e os métodos, o `__repr__`, os atributos de classe, e a herança com o `super()`.
 '''
-prompt = '''
-Write a `Counter` class whose objects remember a name and a count, and a method that
-increments the count. Then create one counter and use it.
 
-**Why:** this is the smallest useful class: an initialiser, state stored on `self`, and a
-method that changes that state and reports the result.
+[[unit.step.lesson]]
+kind = "text"
+id = "class-why"
+md.en = '''
+## A class describes a kind of object
+
+`class Account:` starts a **class**. Calling it, `Account("Ana", 500)`, builds a new **instance** — an object of that
+kind — and runs its `__init__` method to set it up. Every method receives the instance it was called on as its first
+parameter, by convention named **`self`**: `self.balance = balance` stores an **attribute** on that object, and
+`self.balance` reads it back later.
+
+`ana.deposit(200)` is a method call: Python turns it into `Account.deposit(ana, 200)`, so inside `deposit`, `self` is
+`ana`.
 '''
-target = '''
-class Counter:
-    """Counts how many times something happened."""
+md.pt = '''
+## Uma classe descreve um tipo de objecto
 
-    def __init__(self, name):
-        self.name = name
-        self.count = 0
+O `class Account:` começa uma **classe**. Chamá-la, `Account("Ana", 500)`, constrói uma nova **instância** — um
+objecto desse tipo — e corre o seu método `__init__` para a preparar. Cada método recebe a instância em que foi
+chamado como primeiro parâmetro, por convenção chamado **`self`**: o `self.balance = balance` guarda um **atributo**
+nesse objecto, e o `self.balance` volta a lê-lo mais tarde.
 
-    def increment(self, step=1):
-        self.count += step
-        return self.count
-
-
-clicks = Counter("clicks")
-clicks.increment()
-clicks.increment(5)
-print(clicks.name, clicks.count)
-print(isinstance(clicks, Counter))
+O `ana.deposit(200)` é uma chamada de método: o Python transforma-a em `Account.deposit(ana, 200)`, por isso dentro do
+`deposit` o `self` é a `ana`.
 '''
-line_comments = [
-  "Starts the definition of a new type named `Counter`.",
-  "A class docstring documents what the class is for.",
-  "",
-  "`__init__` runs on every new object; `self` is that object and `name` comes from the call.",
-  "Stores the name as an instance attribute of this particular object.",
-  "Every counter starts at zero.",
-  "",
-  "A method: a function on the class that receives the object as `self`; `step` defaults to 1.",
-  "Updates this object's own count in place.",
-  "Returns the new count so callers can use it straight away.",
-  "",
-  "",
-  'Calling the class creates an object and runs `__init__` with `name="clicks"`.',
-  "Same as `Counter.increment(clicks)`: the count becomes 1.",
-  "Passes `step=5`: the count becomes 6.",
-  "Reads both attributes back: prints `clicks 6`.",
-  "`isinstance` confirms the object's type: prints `True`.",
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "objects"
+code = '''
+class Account:
+    def __init__(self, owner, balance=0):
+        self.owner = owner
+        self.balance = balance
+
+    def deposit(self, amount):
+        self.balance += amount
+        return self.balance
+
+
+ana = Account("Ana", 500)
+bento = Account("Bento")
+ana.deposit(200)
+print(ana.balance, bento.balance)
+'''
+
+[[unit.step.lesson.frames]]
+line = 11
+stack = [
+  { name = "ana", value = "Account", to = "a1" },
 ]
-explanation = '''
-The program printed `clicks 6` and `True`. `Counter("clicks")` created an object and ran
-`__init__`, which set `name` and `count`. Each `increment` call received that object as
-`self` and changed its own `count`, so the state lives inside the object between calls.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "py-u12-d2-class-attrs"
-title = "Class vs instance attributes"
-points = 10
-difficulty = 12
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
-intro = '''
-Attribute lookup is a chain: Python checks the instance's own dictionary first, then the
-class's. A class attribute is therefore stored once and shared, while anything assigned
-through `self` is private to one object. This is why per-object lists belong in `__init__`.
-'''
-prompt = '''
-Give `Dog` a class attribute shared by all dogs and an instance list created in `__init__`.
-Teach one dog a trick and check that the other dog is unaffected, then change the class
-attribute and watch every instance see the change.
-'''
-target = '''
-class Dog:
-    species = "Canis familiaris"
-
-    def __init__(self, name):
-        self.name = name
-        self.tricks = []
-
-    def teach(self, trick):
-        self.tricks.append(trick)
-
-
-rex = Dog("Rex")
-fido = Dog("Fido")
-rex.teach("sit")
-print(rex.name, rex.tricks)
-print(fido.name, fido.tricks)
-print(rex.species == fido.species == Dog.species)
-Dog.species = "wolf"
-print(fido.species)
-'''
-line_comments = [
-  "Defines the `Dog` class.",
-  "A class attribute: stored once on the class and shared by every dog.",
-  "",
-  "The initialiser runs for each new dog.",
-  "Each dog gets its own `name`.",
-  "Each dog gets its own, brand-new list of tricks.",
-  "",
-  "A method that changes only the dog it is called on.",
-  "Appends to this dog's list, never to another dog's.",
-  "",
-  "",
-  "Creates the first dog.",
-  "Creates a second, independent dog.",
-  "Teaches a trick to `rex` only.",
-  "Prints `Rex ['sit']`.",
-  "Prints `Fido []`: fido's list is a different object.",
-  "Instances find `species` on the class, so all three are equal: prints `True`.",
-  "Rebinds the class attribute on the class itself.",
-  "fido has no `species` of its own, so lookup reaches the class: prints `wolf`.",
+heap = [
+  { id = "a1", value = "Account(owner='Ana', balance=500)" },
 ]
-explanation = '''
-It printed `Rex ['sit']`, `Fido []`, `True` and `wolf`. Because `tricks` is created in
-`__init__`, each dog owns a separate list. `species` lives on the class, so changing
-`Dog.species` is visible through every instance that has not shadowed it with its own
-attribute. Had `tricks = []` been written at class level, both dogs would share one list.
-'''
+[unit.step.lesson.frames.note]
+en = "`Account(\"Ana\", 500)` built an object and `__init__` stored two attributes on it. `ana` points at it."
+pt = "O `Account(\"Ana\", 500)` construiu um objecto e o `__init__` guardou-lhe dois atributos. O `ana` aponta para ele."
 
-[[unit.step]]
-kind = "drill"
-id = "py-u12-d3-inheritance"
-title = "Inheritance and super()"
-points = 10
-difficulty = 12
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
-intro = '''
-Inheritance builds a hierarchy of types: a subclass is a more specific version of its
-parent. Method calls are resolved dynamically along the method resolution order, so a parent
-method like `describe` can call `self.area()` and get the subclass's version. This is
-**polymorphism**: one interface, many implementations.
-'''
-prompt = '''
-Build a small `Shape` → `Rectangle` → `Square` hierarchy. The base class defines `describe`,
-which relies on an `area` method that subclasses provide. Each subclass reuses its parent's
-initialiser through `super().__init__`.
-'''
-target = '''
-class Shape:
-    def __init__(self, name):
-        self.name = name
-
-    def area(self):
-        raise NotImplementedError
-
-    def describe(self):
-        return f"{self.name} with area {self.area():.2f}"
-
-
-class Rectangle(Shape):
-    def __init__(self, width, height):
-        super().__init__("rectangle")
-        self.width = width
-        self.height = height
-
-    def area(self):
-        return self.width * self.height
-
-
-class Square(Rectangle):
-    def __init__(self, side):
-        super().__init__(side, side)
-        self.name = "square"
-
-
-for shape in [Rectangle(3, 4), Square(2.5)]:
-    print(shape.describe())
-print(issubclass(Square, Shape), Square.__mro__[1].__name__)
-'''
-line_comments = [
-  "The base class for every shape.",
-  "Every shape is created with a name.",
-  "Stores the name on the instance.",
-  "",
-  "Declares `area` without implementing it: each subclass must provide its own.",
-  "Raising `NotImplementedError` makes a missing override fail loudly.",
-  "",
-  "A shared method written once in the base class.",
-  "Calls `self.area()`, which runs the subclass's version; `:.2f` shows two decimals.",
-  "",
-  "",
-  "`Rectangle` inherits from `Shape`.",
-  "Its own initialiser takes width and height.",
-  "`super().__init__` runs `Shape.__init__`, which sets `name`.",
-  "Stores the width.",
-  "Stores the height.",
-  "",
-  "Overrides `area` with the real formula.",
-  "Width times height.",
-  "",
-  "",
-  "`Square` is a more specific `Rectangle`.",
-  "A square only needs one side length.",
-  "Reuses `Rectangle.__init__`, passing the side twice.",
-  "Overrides the name that `Rectangle` set.",
-  "",
-  "",
-  "Loops over two different kinds of shape through the same interface.",
-  "Prints `rectangle with area 12.00`, then `square with area 6.25`.",
-  "Prints `True Rectangle`: Square's MRO is Square, Rectangle, Shape, object.",
+[[unit.step.lesson.frames]]
+line = 12
+stack = [
+  { name = "ana", value = "Account", to = "a1" },
+  { name = "bento", value = "Account", to = "a2" },
 ]
-explanation = '''
-It printed `rectangle with area 12.00`, `square with area 6.25` and `True Rectangle`.
-`describe` is written once in `Shape`, yet each call used the right `area`, because Python
-looks the method up on the actual object's class first. `Square` reused all of
-`Rectangle`'s code and only changed what differs.
+heap = [
+  { id = "a1", value = "Account(owner='Ana', balance=500)" },
+  { id = "a2", value = "Account(owner='Bento', balance=0)" },
+]
+[unit.step.lesson.frames.note]
+en = "A second call builds a second object, with its own attributes; `balance` took its default."
+pt = "Uma segunda chamada constrói um segundo objecto, com os seus próprios atributos; o `balance` ficou com o valor por omissão."
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "self", value = "Account", to = "a1" },
+  { name = "amount", value = "200" },
+]
+heap = [
+  { id = "a1", value = "Account(owner='Ana', balance=700)" },
+  { id = "a2", value = "Account(owner='Bento', balance=0)" },
+]
+[unit.step.lesson.frames.note]
+en = "Inside `ana.deposit(200)`, `self` is Ana's object, so only her balance changes."
+pt = "Dentro do `ana.deposit(200)`, o `self` é o objecto da Ana, por isso só o saldo dela muda."
+
+[[unit.step.lesson.frames]]
+line = 14
+stack = [
+  { name = "ana", value = "Account", to = "a1" },
+  { name = "bento", value = "Account", to = "a2" },
+]
+heap = [
+  { id = "a1", value = "Account(owner='Ana', balance=700)" },
+  { id = "a2", value = "Account(owner='Bento', balance=0)" },
+]
+[unit.step.lesson.frames.note]
+en = "Each object kept its own state: `700 0`."
+pt = "Cada objecto guardou o seu próprio estado: `700 0`."
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "self"
+code = '''
+class Account:
+    def __init__(self, balance):
+        self.balance = balance
+
+    def show():
+        return f"saldo: {self.balance}"
+
+
+print(Account(500).show())
 '''
+error = "takes 0 positional arguments but 1 was given"
+fixed = '''
+class Account:
+    def __init__(self, balance):
+        self.balance = balance
+
+    def show(self):
+        return f"saldo: {self.balance}"
+
+
+print(Account(500).show())
+'''
+note.en = '''
+`Account(500).show()` passes the object as the first argument, but `show` has no parameter to receive it. Every method
+needs `self` first — it is how the method knows which object it is working on.
+'''
+note.pt = '''
+O `Account(500).show()` passa o objecto como primeiro argumento, mas o `show` não tem nenhum parâmetro para o receber.
+Todos os métodos precisam do `self` em primeiro — é assim que o método sabe com que objecto está a trabalhar.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "attr"
+code = '''
+class Account:
+    def __init__(self, balance):
+        self.balance = balance
+
+
+acc = Account(500)
+print(acc.balanse)
+'''
+error = "'Account' object has no attribute 'balanse'"
+fixed = '''
+class Account:
+    def __init__(self, balance):
+        self.balance = balance
+
+
+acc = Account(500)
+print(acc.balance)
+'''
+note.en = '''
+An attribute that was never set does not exist: here it is a typo. Python suggests the name it has ("Did you mean:
+'balance'?"). Set every attribute in `__init__`, so all objects of a class have the same ones.
+'''
+note.pt = '''
+Um atributo que nunca foi definido não existe: aqui é um erro de escrita. O Python sugere o nome que tem ("Did you
+mean: 'balance'?"). Define todos os atributos no `__init__`, para todos os objectos de uma classe terem os mesmos.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "repr-why"
+md.en = '''
+## A readable object: `__repr__`
+
+`print(ana)` on a plain class shows something like `<__main__.Account object at 0x7f…>`. Methods with double
+underscores on both sides are **special methods** that Python calls for you; `__repr__(self)` returns the text that
+represents the object — in the console, in a list, in `print` and in a test failure. Make it look like the call that
+builds the object.
+'''
+md.pt = '''
+## Um objecto legível: o `__repr__`
+
+O `print(ana)` numa classe simples mostra algo como `<__main__.Account object at 0x7f…>`. Os métodos com dois
+sublinhados de cada lado são **métodos especiais** que o Python chama por ti; o `__repr__(self)` devolve o texto que
+representa o objecto — na consola, numa lista, no `print` e numa falha de teste. Fá-lo parecer a chamada que constrói o
+objecto.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "classattr-why"
+md.en = '''
+## Class attributes
+
+A name assigned in the class body, outside any method, is a **class attribute**: one value shared by all instances.
+`self.rate` finds it when the instance has no attribute of that name. That is good for constants — a tax rate, a
+limit — and a trap for a list: every instance would append to the **same** list. Lists and dictionaries that belong to
+each object are created in `__init__`.
+'''
+md.pt = '''
+## Atributos de classe
+
+Um nome atribuído no corpo da classe, fora de qualquer método, é um **atributo de classe**: um só valor partilhado por
+todas as instâncias. O `self.rate` encontra-o quando a instância não tem um atributo com esse nome. Isso é bom para
+constantes — uma taxa, um limite — e uma armadilha para uma lista: todas as instâncias acrescentariam à **mesma** lista.
+As listas e os dicionários que pertencem a cada objecto criam-se no `__init__`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "repr"
+code = '''
+class Account:
+    fee = 50
+
+    def __init__(self, owner, balance=0):
+        self.owner = owner
+        self.balance = balance
+
+    def __repr__(self):
+        return f"Account({self.owner!r}, {self.balance})"
+
+    def charge_fee(self):
+        self.balance -= self.fee
+
+
+accounts = [Account("Ana", 500), Account("Bento")]
+print(accounts)
+accounts[0].charge_fee()
+print(accounts[0], Account.fee)
+'''
+output = '''
+[Account('Ana', 500), Account('Bento', 0)]
+Account('Ana', 450) 50
+'''
+note.en = '''
+`!r` in the f-string uses the `repr` of the owner, so the name keeps its quotes. `self.fee` found the class attribute,
+shared by every account.
+'''
+note.pt = '''
+O `!r` na f-string usa o `repr` do dono, por isso o nome fica com as aspas. O `self.fee` encontrou o atributo de
+classe, partilhado por todas as contas.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "shared"
+question.en = "What does this program print?"
+question.pt = "O que imprime este programa?"
+code = '''
+class Cart:
+    items = []
+
+    def add(self, item):
+        self.items.append(item)
+
+
+a, b = Cart(), Cart()
+a.add("pao")
+b.add("leite")
+print(a.items, b.items)
+'''
+options = [
+  { en = "`['pao'] ['leite']`", pt = "`['pao'] ['leite']`" },
+  { en = "`['pao', 'leite'] ['pao', 'leite']`", pt = "`['pao', 'leite'] ['pao', 'leite']`" },
+  { en = "An error", pt = "Um erro" },
+]
+answer = 1
+why.en = "`items` is a class attribute: one list for every `Cart`. Both appends went into it, and both carts show it."
+why.pt = "O `items` é um atributo de classe: uma só lista para todos os `Cart`. Os dois `append` foram para ela, e os dois carrinhos mostram-na."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "inherit-why"
+md.en = '''
+## Inheritance and `super()`
+
+`class Savings(Account):` makes `Savings` a **subclass** of `Account`: it has all of `Account`'s methods and can add
+new ones or **override** some, by defining a method with the same name. Inside an override, `super().method(...)` calls
+the parent's version, so you extend it instead of copying it — most often in `__init__`, to let the parent set up its
+attributes before the subclass adds its own. `isinstance(x, Account)` is true for a `Savings` too.
+'''
+md.pt = '''
+## A herança e o `super()`
+
+O `class Savings(Account):` faz do `Savings` uma **subclasse** do `Account`: tem todos os métodos do `Account` e pode
+acrescentar novos ou **sobrepor** alguns, definindo um método com o mesmo nome. Dentro de uma sobreposição, o
+`super().method(...)` chama a versão do pai, por isso estendes em vez de copiar — quase sempre no `__init__`, para
+deixar o pai preparar os seus atributos antes de a subclasse acrescentar os dela. O `isinstance(x, Account)` também é
+verdadeiro para um `Savings`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "inherit"
+code = '''
+class Account:
+    def __init__(self, owner, balance=0):
+        self.owner = owner
+        self.balance = balance
+
+    def withdraw(self, amount):
+        if amount > self.balance:
+            raise ValueError("not enough money")
+        self.balance -= amount
+        return self.balance
+
+
+class Savings(Account):
+    def __init__(self, owner, balance=0, rate=0.05):
+        super().__init__(owner, balance)
+        self.rate = rate
+
+    def add_interest(self):
+        self.balance += round(self.balance * self.rate)
+        return self.balance
+
+
+poupanca = Savings("Carla", 10000)
+print(poupanca.add_interest())
+print(poupanca.withdraw(500))
+print(isinstance(poupanca, Account), isinstance(Account("Dina"), Savings))
+'''
+output = '''
+10500
+10000
+True False
+'''
+note.en = '''
+`Savings` did not write `withdraw`: it inherited it. Its `__init__` let `Account.__init__` set `owner` and `balance`,
+then added `rate`.
+'''
+note.pt = '''
+O `Savings` não escreveu o `withdraw`: herdou-o. O seu `__init__` deixou o `Account.__init__` definir o `owner` e o
+`balance`, e depois acrescentou o `rate`.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "simple"
+tone = "tip"
+md.en = '''
+**Reach for a class when data and behaviour belong together** and you will have several objects of the kind. A single
+function over a dictionary is often enough; a class with only `__init__` and no methods is a record — unit 13 shows a
+shorter way to write those.
+'''
+md.pt = '''
+**Recorre a uma classe quando os dados e o comportamento andam juntos** e vais ter vários objectos desse tipo. Uma só
+função sobre um dicionário muitas vezes chega; uma classe só com o `__init__` e sem métodos é um registo — a unidade 13
+mostra uma maneira mais curta de os escrever.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "It means", pt = "Quer dizer" },
+]
+rows = [
+  [
+    { en = "`class Account:`", pt = "`class Account:`" },
+    { en = "A new kind of object", pt = "Um novo tipo de objecto" },
+  ],
+  [
+    { en = "`def __init__(self, owner):`", pt = "`def __init__(self, owner):`" },
+    { en = "Runs when `Account(...)` builds an instance", pt = "Corre quando o `Account(...)` constrói uma instância" },
+  ],
+  [
+    { en = "`self.owner = owner`", pt = "`self.owner = owner`" },
+    { en = "An attribute of this object", pt = "Um atributo deste objecto" },
+  ],
+  [
+    { en = "`acc.deposit(200)`", pt = "`acc.deposit(200)`" },
+    { en = "`Account.deposit(acc, 200)`", pt = "`Account.deposit(acc, 200)`" },
+  ],
+  [
+    { en = "`def __repr__(self):`", pt = "`def __repr__(self):`" },
+    { en = "How the object is shown", pt = "Como o objecto é mostrado" },
+  ],
+  [
+    { en = "`fee = 50` in the class body", pt = "`fee = 50` no corpo da classe" },
+    { en = "One value shared by every instance", pt = "Um só valor partilhado por todas as instâncias" },
+  ],
+  [
+    { en = "`class Savings(Account):` / `super().__init__(…)`", pt = "`class Savings(Account):` / `super().__init__(…)`" },
+    { en = "A subclass / the parent's version", pt = "Uma subclasse / a versão do pai" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
-id = "py-u12-x1-bank-account"
-title = "Implement BankAccount"
-points = 30
+id = "py-u12-x1-orders"
+title = "Tables that share an order"
+points = 20
 difficulty = 12
+task = "fix"
+entry = "Table"
+run_command = "python3 -m unittest"
+intro = "Every table writes on the same order."
+instructions = '''
+In a restaurant, each `Table` keeps its own order. `Table(number)` starts with an empty order, `add(dish)` adds a dish
+and `count()` says how many dishes the table ordered. As written, a dish ordered at one table shows up at every table.
+**Fix it.**
+
+- `t1, t2 = Table(1), Table(2)`; `t1.add("muamba")` → `t1.count()` is `1` and `t2.count()` is `0`
+'''
+starter = '''
+class Table:
+    """A restaurant table with its own list of ordered dishes."""
+
+    dishes = []
+
+    def __init__(self, number):
+        self.number = number
+
+    def add(self, dish):
+        self.dishes.append(dish)
+
+    def count(self):
+        return len(self.dishes)
+'''
+tests = '''
+class TestTable(unittest.TestCase):
+    def test_tables_are_separate(self):
+        t1, t2 = Table(1), Table(2)
+        t1.add("muamba")
+        t1.add("funge")
+        self.assertEqual(t1.count(), 2)
+        self.assertEqual(t2.count(), 0)
+
+    def test_new_table_is_empty(self):
+        Table(3).add("calulu")
+        self.assertEqual(Table(4).count(), 0)
+
+    def test_keeps_number(self):
+        self.assertEqual(Table(7).number, 7)
+'''
+hints = [
+  { en = "`dishes = []` in the class body is one list for all tables. Each table needs its own.", pt = "O `dishes = []` no corpo da classe é uma só lista para todas as mesas. Cada mesa precisa da sua." },
+  { en = "Remove it from the class body and write `self.dishes = []` in `__init__`.", pt = "Tira-o do corpo da classe e escreve `self.dishes = []` no `__init__`." },
+]
+[unit.step.pt]
+title = "Mesas que partilham um pedido"
+intro = "Todas as mesas escrevem no mesmo pedido."
+instructions = '''
+Num restaurante, cada `Table` guarda o seu próprio pedido. O `Table(number)` começa com um pedido vazio, o `add(dish)`
+acrescenta um prato e o `count()` diz quantos pratos a mesa pediu. Tal como está, um prato pedido numa mesa aparece em
+todas. **Corrige-o.**
+
+- `t1, t2 = Table(1), Table(2)`; `t1.add("muamba")` → o `t1.count()` é `1` e o `t2.count()` é `0`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(n)"
+solution = '''
+class Table:
+    """A restaurant table with its own list of ordered dishes."""
+
+    def __init__(self, number):
+        self.number = number
+        self.dishes = []
+
+    def add(self, dish):
+        self.dishes.append(dish)
+
+    def count(self):
+        return len(self.dishes)
+'''
+justification = "`append` and `len` are O(1); each table's list holds its `n` dishes."
+justification_pt = "O `append` e o `len` são O(1); a lista de cada mesa guarda os seus `n` pratos."
+
+[[unit.step]]
+kind = "challenge"
+id = "py-u12-x2-account"
+title = "A bank account"
+points = 25
+difficulty = 12
+task = "write"
 entry = "BankAccount"
 run_command = "python3 -m unittest"
-intro = '''
-A class earns its keep when it protects an **invariant**: a rule that must hold for the
-object's whole life. Here the rule is that the balance never goes negative and every change
-is recorded. Methods validate before they mutate, so a rejected operation leaves the object
-exactly as it was.
-'''
+intro = "A balance that can never go negative."
 instructions = '''
-## Your turn
+Write the class `BankAccount`:
 
-Implement two classes.
-
-```python
-class BankAccount:
-    def __init__(self, owner: str, balance: int = 0) -> None: ...
-    def deposit(self, amount: int) -> int: ...
-    def withdraw(self, amount: int) -> int: ...
-    def history(self) -> list[tuple[str, int]]: ...
-
-class SavingsAccount(BankAccount):
-    def __init__(self, owner: str, balance: int = 0, rate_percent: int = 0) -> None: ...
-    def add_interest(self) -> int: ...
-```
-
-**BankAccount**
-
-- Stores `owner` and `balance` as attributes. A negative starting `balance` raises `ValueError`.
-- `deposit(amount)` adds money and returns the new balance.
-- `withdraw(amount)` removes money and returns the new balance. Withdrawing more than the
-  balance raises `ValueError`. Withdrawing the whole balance is fine.
-- Any `amount` that is zero or negative raises `ValueError`.
-- A rejected operation changes nothing: not the balance, not the history.
-- `history()` returns a **new list** of `(kind, amount)` tuples in order, where `kind` is
-  `"deposit"` or `"withdraw"`. The starting balance is not a history entry.
-- Every account has its own history.
-
-**SavingsAccount** is a `BankAccount` with a `rate_percent` attribute. `add_interest()`
-deposits `balance * rate_percent // 100` and returns the new balance. When that interest is
-`0`, nothing is recorded and the balance is returned unchanged.
-
-Examples:
-
-- `a = BankAccount("Ana", 50)`, then `a.deposit(25)` → `75`, then `a.withdraw(70)` → `5`
-- `a.history()` → `[("deposit", 25), ("withdraw", 70)]`
-- `a.withdraw(6)` → raises `ValueError`, and `a.balance` stays `5`
-- `SavingsAccount("Rui", 1000, 5).add_interest()` → `1050`
-
-**Hint:** reuse `deposit` inside `add_interest` instead of repeating its logic.
-
-Hidden tests decide correctness. Implement it, then submit.
+- `BankAccount(owner, balance=0)` stores both;
+- `deposit(amount)` adds and returns the new balance; `withdraw(amount)` takes out and returns the new balance;
+- both raise `ValueError` for an amount that is zero or negative, and `withdraw` also when the amount is more than the
+  balance — leaving the balance as it was;
+- `repr(account)` is `BankAccount('Ana', 500)`.
 '''
 starter = '''
 class BankAccount:
     """An account whose balance can never go negative."""
 
-    def __init__(self, owner: str, balance: int = 0) -> None:
-        raise NotImplementedError
-
-    def deposit(self, amount: int) -> int:
-        """Add a positive amount and return the new balance."""
-        raise NotImplementedError
-
-    def withdraw(self, amount: int) -> int:
-        """Remove a positive amount no larger than the balance; return the new balance."""
-        raise NotImplementedError
-
-    def history(self) -> list[tuple[str, int]]:
-        """Return a copy of the (kind, amount) operations, oldest first."""
-        raise NotImplementedError
-
-
-class SavingsAccount(BankAccount):
-    """A BankAccount that can earn interest."""
-
-    def __init__(self, owner: str, balance: int = 0, rate_percent: int = 0) -> None:
-        raise NotImplementedError
-
-    def add_interest(self) -> int:
-        """Deposit balance * rate_percent // 100 and return the new balance."""
+    def __init__(self, owner, balance=0):
         raise NotImplementedError
 '''
 tests = '''
-class BankAccountTests(unittest.TestCase):
-    def test_starts_with_owner_and_zero_balance(self):
-        acc = BankAccount("Ana")
-        self.assertEqual(acc.owner, "Ana")
-        self.assertEqual(acc.balance, 0)
-        self.assertEqual(acc.history(), [])
+class TestBankAccount(unittest.TestCase):
+    def test_start(self):
+        acc = BankAccount("Ana", 500)
+        self.assertEqual((acc.owner, acc.balance), ("Ana", 500))
+        self.assertEqual(BankAccount("Bento").balance, 0)
 
-    def test_initial_balance_is_not_history(self):
-        acc = BankAccount("Rui", 100)
-        self.assertEqual(acc.balance, 100)
-        self.assertEqual(acc.history(), [])
+    def test_deposit_and_withdraw(self):
+        acc = BankAccount("Ana", 500)
+        self.assertEqual(acc.deposit(200), 700)
+        self.assertEqual(acc.withdraw(700), 0)
 
-    def test_negative_initial_balance_rejected(self):
-        with self.assertRaises(ValueError):
-            BankAccount("Eve", -1)
-
-    def test_deposit_and_withdraw_return_new_balance(self):
-        acc = BankAccount("Ana", 50)
-        self.assertEqual(acc.deposit(25), 75)
-        self.assertEqual(acc.withdraw(70), 5)
-        self.assertEqual(acc.balance, 5)
-
-    def test_withdraw_entire_balance(self):
-        acc = BankAccount("Ana", 40)
-        self.assertEqual(acc.withdraw(40), 0)
-        self.assertEqual(acc.balance, 0)
-
-    def test_overdraft_rejected_and_nothing_changes(self):
-        acc = BankAccount("Ana", 30)
-        with self.assertRaises(ValueError):
-            acc.withdraw(31)
-        self.assertEqual(acc.balance, 30)
-        self.assertEqual(acc.history(), [])
-
-    def test_non_positive_amounts_rejected(self):
-        acc = BankAccount("Ana", 10)
-        for bad in (0, -5):
+    def test_bad_amounts(self):
+        acc = BankAccount("Ana", 500)
+        for amount in (0, -10):
             with self.assertRaises(ValueError):
-                acc.deposit(bad)
+                acc.deposit(amount)
             with self.assertRaises(ValueError):
-                acc.withdraw(bad)
-        self.assertEqual(acc.balance, 10)
-        self.assertEqual(acc.history(), [])
+                acc.withdraw(amount)
+        self.assertEqual(acc.balance, 500)
 
-    def test_history_in_order(self):
-        acc = BankAccount("Ana")
-        acc.deposit(10)
-        acc.withdraw(4)
-        acc.deposit(1)
-        self.assertEqual(acc.history(), [("deposit", 10), ("withdraw", 4), ("deposit", 1)])
-        self.assertEqual(acc.balance, 7)
+    def test_overdraw(self):
+        acc = BankAccount("Ana", 500)
+        with self.assertRaises(ValueError):
+            acc.withdraw(501)
+        self.assertEqual(acc.balance, 500)
 
-    def test_history_returns_a_copy(self):
-        acc = BankAccount("Ana")
-        acc.deposit(3)
-        leaked = acc.history()
-        leaked.append(("deposit", 999))
-        leaked.clear()
-        self.assertEqual(acc.history(), [("deposit", 3)])
+    def test_repr(self):
+        self.assertEqual(repr(BankAccount("Ana", 500)), "BankAccount('Ana', 500)")
 
-    def test_accounts_do_not_share_state(self):
-        a = BankAccount("A")
-        b = BankAccount("B")
-        a.deposit(5)
-        self.assertEqual(b.history(), [])
+    def test_accounts_are_separate(self):
+        a, b = BankAccount("A"), BankAccount("B")
+        a.deposit(100)
         self.assertEqual(b.balance, 0)
-        self.assertEqual(a.history(), [("deposit", 5)])
-
-
-class SavingsAccountTests(unittest.TestCase):
-    def test_is_a_bank_account(self):
-        s = SavingsAccount("Ana", 200, 3)
-        self.assertIsInstance(s, BankAccount)
-        self.assertEqual(s.owner, "Ana")
-        self.assertEqual(s.balance, 200)
-        self.assertEqual(s.rate_percent, 3)
-
-    def test_add_interest_deposits(self):
-        s = SavingsAccount("Rui", 1000, 5)
-        self.assertEqual(s.add_interest(), 1050)
-        self.assertEqual(s.history(), [("deposit", 50)])
-        self.assertEqual(s.add_interest(), 1102)
-
-    def test_zero_interest_records_nothing(self):
-        s = SavingsAccount("Rui", 10, 5)
-        self.assertEqual(s.add_interest(), 10)
-        self.assertEqual(s.history(), [])
-        self.assertEqual(SavingsAccount("Zé").add_interest(), 0)
-
-    def test_inherited_rules_still_apply(self):
-        s = SavingsAccount("Ana", 20, 10)
-        with self.assertRaises(ValueError):
-            s.withdraw(21)
-        with self.assertRaises(ValueError):
-            SavingsAccount("Eve", -5, 1)
-        self.assertEqual(s.withdraw(20), 0)
 '''
+hints = [
+  { en = "`__init__` stores `self.owner` and `self.balance`; each method checks the bad cases with `raise` before changing anything.", pt = "O `__init__` guarda o `self.owner` e o `self.balance`; cada método verifica os casos errados com `raise` antes de mudar seja o que for." },
+  { en = "`def __repr__(self): return f\"BankAccount({self.owner!r}, {self.balance})\"` — `!r` adds the quotes.", pt = "`def __repr__(self): return f\"BankAccount({self.owner!r}, {self.balance})\"` — o `!r` põe as aspas." },
+]
+[unit.step.pt]
+title = "Uma conta bancária"
+intro = "Um saldo que nunca pode ficar negativo."
+instructions = '''
+Escreve a classe `BankAccount`:
 
+- o `BankAccount(owner, balance=0)` guarda os dois;
+- o `deposit(amount)` soma e devolve o saldo novo; o `withdraw(amount)` tira e devolve o saldo novo;
+- os dois levantam um `ValueError` para um montante zero ou negativo, e o `withdraw` também quando o montante é maior
+  do que o saldo — deixando o saldo como estava;
+- o `repr(account)` é `BankAccount('Ana', 500)`.
+'''
 [unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
 solution = '''
 class BankAccount:
     """An account whose balance can never go negative."""
 
-    def __init__(self, owner: str, balance: int = 0) -> None:
-        if balance < 0:
-            raise ValueError("starting balance cannot be negative")
+    def __init__(self, owner, balance=0):
         self.owner = owner
         self.balance = balance
-        self._history: list[tuple[str, int]] = []
 
-    def deposit(self, amount: int) -> int:
-        """Add a positive amount and return the new balance."""
+    def deposit(self, amount):
         if amount <= 0:
-            raise ValueError("deposit must be positive")
+            raise ValueError(f"amount must be positive, got {amount}")
         self.balance += amount
-        self._history.append(("deposit", amount))
         return self.balance
 
-    def withdraw(self, amount: int) -> int:
-        """Remove a positive amount no larger than the balance; return the new balance."""
+    def withdraw(self, amount):
         if amount <= 0:
-            raise ValueError("withdrawal must be positive")
+            raise ValueError(f"amount must be positive, got {amount}")
         if amount > self.balance:
-            raise ValueError("insufficient funds")
+            raise ValueError(f"balance is {self.balance}, cannot withdraw {amount}")
         self.balance -= amount
-        self._history.append(("withdraw", amount))
         return self.balance
 
-    def history(self) -> list[tuple[str, int]]:
-        """Return a copy of the (kind, amount) operations, oldest first."""
-        return list(self._history)
-
-
-class SavingsAccount(BankAccount):
-    """A BankAccount that can earn interest."""
-
-    def __init__(self, owner: str, balance: int = 0, rate_percent: int = 0) -> None:
-        super().__init__(owner, balance)
-        self.rate_percent = rate_percent
-
-    def add_interest(self) -> int:
-        """Deposit balance * rate_percent // 100 and return the new balance."""
-        interest = self.balance * self.rate_percent // 100
-        if interest <= 0:
-            return self.balance
-        return self.deposit(interest)
+    def __repr__(self):
+        return f"BankAccount({self.owner!r}, {self.balance})"
 '''
-time = "O(1) per operation; O(h) for history()"
-space = "O(h)"
-justification = '''
-`deposit`, `withdraw` and `add_interest` each do a constant number of comparisons, one
-addition or subtraction and one `list.append`, which is amortised **O(1)**. `history()`
-copies the list, so it costs **O(h)**, where `h` is the number of recorded operations.
+justification = "Each method does a fixed number of comparisons and one update."
+justification_pt = "Cada método faz um número fixo de comparações e uma actualização."
 
-The object keeps one tuple per successful operation, so its memory is **O(h)**. Returning a
-copy instead of the internal list is a deliberate trade: it spends `O(h)` time and memory
-per call to keep callers from editing the record behind the account's back. Validating
-**before** mutating is what makes every rejected operation leave the state untouched.
+[[unit.step]]
+kind = "challenge"
+id = "py-u12-x3-food"
+title = "Food has its own rate"
+points = 30
+difficulty = 13
+task = "complete"
+entry = "FoodProduct"
+run_command = "python3 -m unittest"
+intro = "A subclass with another rate and one more attribute."
+instructions = '''
+`Product(name, price)` is done: its `vat_rate` is a class attribute (14 %), `total()` is the price with VAT rounded to
+whole kwanzas, and `label()` is `"name: total Kz"`. **Complete** the subclass `FoodProduct(name, price, expires)`:
+
+- it is a `Product` and its `__init__` lets `Product.__init__` store `name` and `price`, then stores `expires`;
+- its `vat_rate` is `0.05`, so `total()` — inherited, not rewritten — uses it;
+- its `label()` is the parent's label followed by `" (validade expires)"`.
+
+- `FoodProduct("leite", 1000, "2027-01-31").label()` → `"leite: 1050 Kz (validade 2027-01-31)"`
+- `Product("caneta", 1000).label()` → `"caneta: 1140 Kz"`
 '''
+starter = '''
+class Product:
+    vat_rate = 0.14
+
+    def __init__(self, name, price):
+        self.name = name
+        self.price = price
+
+    def total(self):
+        return round(self.price * (1 + self.vat_rate))
+
+    def label(self):
+        return f"{self.name}: {self.total()} Kz"
+
+
+class FoodProduct(Product):
+    """A product with a reduced VAT rate and an expiry date."""
+
+    # TODO: the reduced vat_rate, an __init__ that uses super(), and label() that extends the parent's
+'''
+tests = '''
+class TestFoodProduct(unittest.TestCase):
+    def test_label(self):
+        self.assertEqual(FoodProduct("leite", 1000, "2027-01-31").label(), "leite: 1050 Kz (validade 2027-01-31)")
+
+    def test_parent_unchanged(self):
+        self.assertEqual(Product("caneta", 1000).label(), "caneta: 1140 Kz")
+        self.assertEqual(Product.vat_rate, 0.14)
+
+    def test_is_a_product(self):
+        food = FoodProduct("arroz", 2000, "2027-06-30")
+        self.assertIsInstance(food, Product)
+        self.assertEqual((food.name, food.price, food.expires), ("arroz", 2000, "2027-06-30"))
+        self.assertEqual(food.total(), 2100)
+
+    def test_total_is_inherited(self):
+        self.assertNotIn("total", vars(FoodProduct))
+'''
+hints = [
+  { en = "`vat_rate = 0.05` in the class body overrides the parent's; `total()` reads `self.vat_rate`, so it finds the new one.", pt = "O `vat_rate = 0.05` no corpo da classe sobrepõe o do pai; o `total()` lê o `self.vat_rate`, por isso encontra o novo." },
+  { en = "`super().__init__(name, price)` then `self.expires = expires`; in `label`, `return f\"{super().label()} (validade {self.expires})\"`.", pt = "`super().__init__(name, price)` e depois `self.expires = expires`; no `label`, `return f\"{super().label()} (validade {self.expires})\"`." },
+]
+[unit.step.pt]
+title = "A comida tem a sua taxa"
+intro = "Uma subclasse com outra taxa e mais um atributo."
+instructions = '''
+O `Product(name, price)` está feito: o seu `vat_rate` é um atributo de classe (14 %), o `total()` é o preço com IVA
+arredondado a kwanzas inteiros, e o `label()` é `"name: total Kz"`. **Completa** a subclasse
+`FoodProduct(name, price, expires)`:
+
+- é um `Product` e o seu `__init__` deixa o `Product.__init__` guardar o `name` e o `price`, e depois guarda o `expires`;
+- o seu `vat_rate` é `0.05`, por isso o `total()` — herdado, não reescrito — usa-o;
+- o seu `label()` é o rótulo do pai seguido de `" (validade expires)"`.
+
+- `FoodProduct("leite", 1000, "2027-01-31").label()` → `"leite: 1050 Kz (validade 2027-01-31)"`
+- `Product("caneta", 1000).label()` → `"caneta: 1140 Kz"`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+class Product:
+    vat_rate = 0.14
+
+    def __init__(self, name, price):
+        self.name = name
+        self.price = price
+
+    def total(self):
+        return round(self.price * (1 + self.vat_rate))
+
+    def label(self):
+        return f"{self.name}: {self.total()} Kz"
+
+
+class FoodProduct(Product):
+    """A product with a reduced VAT rate and an expiry date."""
+
+    vat_rate = 0.05
+
+    def __init__(self, name, price, expires):
+        super().__init__(name, price)
+        self.expires = expires
+
+    def label(self):
+        return f"{super().label()} (validade {self.expires})"
+'''
+justification = "Building a product and its label take a fixed number of steps."
+justification_pt = "Construir um produto e o seu rótulo levam um número fixo de passos."
 
 [[unit]]
 id = "py-u13-dataclasses"
 title = "Dataclasses & type hints"
-level = "intermediate"
-difficulty = 13
 intro = '''
-Many classes exist only to hold a few named fields, and writing their `__init__`,
-`__repr__` and `__eq__` by hand is tedious and error-prone. The `@dataclass` decorator
-generates them from **type hints**. You will annotate code with `typing` and `Optional`,
-make dataclasses comparable, sortable and immutable, and finish with a semantic version type.
+Many classes exist only to hold a few named fields, and writing their `__init__`, `__repr__` and `__eq__` by hand is tedious. The `@dataclass` decorator writes them for you from type hints. This unit shows how to annotate code with types, what Python does (and does not do) with them, how to build records with `@dataclass`, defaults and `default_factory`, and how to make records ordered, immutable and checked when they are built.
 '''
-concepts = '''
-## The idea
+difficulty = 13
+level = "intermediate"
 
-A lot of data in a program is a **record**: a fixed set of named fields, such as a point
-`(x, y)`, a user `(id, name, email)` or a card `(rank, suit)`. Records should be easy to
-create, print, compare and sort. Writing that machinery by hand for every record repeats the
-same code and invites bugs, for example adding a field and forgetting to compare it.
-
-**Type hints** are the other half of the story. They state what kind of value a variable,
-parameter or field is meant to hold. They document intent, power editor completion and let a
-**static type checker** such as `mypy` find mistakes before you run anything.
-
-## How Python does it
-
-Annotations use a colon for variables and parameters and an arrow for return values.
-Built-in collections take their element type in square brackets.
-
-```python
-def average(scores: list[float]) -> float:
-    return sum(scores) / len(scores)
-
-nickname: str | None = None        # same as Optional[str]
-```
-
-`Optional[X]` from `typing` (or `X | None`, Python 3.10+) means "an `X`, or `None`". It is
-the honest signature for a lookup that may find nothing.
-
-The `@dataclass` decorator reads the annotated class attributes and writes `__init__`,
-`__repr__` and `__eq__` for you:
-
-```python
-from dataclasses import dataclass, field
-
-@dataclass
-class Point:
-    x: float
-    y: float = 0.0
-    labels: list[str] = field(default_factory=list)
-
-p = Point(1.5)
-print(p)                     # Point(x=1.5, y=0.0, labels=[])
-print(p == Point(1.5, 0.0))  # True: fields are compared, not identity
-```
-
-Options on the decorator add more behaviour. `order=True` generates `<`, `<=`, `>` and `>=`,
-comparing the fields as a tuple in declaration order. `frozen=True` forbids assignment after
-creation and, together with the generated `__eq__`, makes instances hashable, so they can be
-dictionary keys or set members. A `@classmethod` receives the class as `cls` and is the
-usual way to write an alternative constructor, such as one that parses text.
-
-## What is special or tricky
-
-- **Hints are not enforced at runtime.** `Point("a", "b")` runs without complaint. Only a type
-  checker (or your own validation) catches it.
-- **Mutable defaults need `field(default_factory=...)`.** Writing `labels: list[str] = []`
-  raises `ValueError` when the class is defined, because one list would be shared by every
-  instance.
-- **Fields with defaults come last.** A field without a default after one with a default is a
-  `TypeError`.
-- **Field order is the sort order.** With `order=True`, the first field decides, then the
-  second breaks ties, and so on. Declare fields in the order you want them compared.
-- **Frozen means immutable fields, not deep immutability.** A frozen dataclass holding a list
-  still lets you append to that list.
-- **Check `None` with `is None`**, not `== None`.
-
-## What you will practise
-
-You will create dataclasses with defaults, write a function that honestly returns
-`Optional`, and sort and hash frozen, ordered records. The challenge asks you to build a
-small value type with parsing, formatting and validation on top of a dataclass.
+[unit.pt]
+title = "Dataclasses e anotações de tipo"
+intro = '''
+Muitas classes só existem para guardar uns quantos campos com nome, e escrever-lhes à mão o `__init__`, o `__repr__` e o `__eq__` é cansativo. O decorador `@dataclass` escreve-os por ti a partir das anotações de tipo. Esta unidade mostra como anotar código com tipos, o que o Python faz (e não faz) com eles, como construir registos com o `@dataclass`, os valores por omissão e o `default_factory`, e como tornar os registos ordenáveis, imutáveis e verificados quando são construídos.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "py-u13-c1-dataclasses"
+id = "py-u13-lesson"
 title = "Records with @dataclass"
 points = 5
 difficulty = 13
 intro = '''
-A decorator is a function that receives a class (or function) and returns an improved one.
-`@dataclass` inspects the class's annotations at definition time and generates the
-boilerplate methods. Type hints themselves are metadata: Python stores them in
-`__annotations__` but does not check them when the code runs.
+Type hints and `X | None`, `@dataclass` and the methods it writes, defaults and `field(default_factory=…)`, `order=True`, `frozen=True` and `__post_init__`.
 '''
-body = '''
-## From boilerplate to one decorator
-
-Without help, a simple record needs three methods written by hand:
-
-```python
-class Item:
-    def __init__(self, name, price):
-        self.name = name
-        self.price = price
-    def __repr__(self):
-        return f"Item(name={self.name!r}, price={self.price!r})"
-    def __eq__(self, other):
-        return (self.name, self.price) == (other.name, other.price)
-```
-
-With `@dataclass`, the field list **is** the definition:
-
-```python
-from dataclasses import dataclass
-
-@dataclass
-class Item:
-    name: str
-    price: float = 0.0
-```
-
-The generated `__init__` takes the fields in order, with their defaults. `__repr__` prints
-every field, and `__eq__` compares all fields.
-
-## Decorator options
-
-| Option | Adds |
-|---|---|
-| `order=True` | `<`, `<=`, `>`, `>=`, comparing fields as a tuple |
-| `frozen=True` | assignment raises `FrozenInstanceError`; instances become hashable |
-
-Use `field(default_factory=list)` for a mutable default, so each instance gets its own list.
-
-## Hints worth knowing
-
-- `list[int]`, `dict[str, int]`, `tuple[int, int]` describe containers.
-- `Optional[int]` (or `int | None`) means the value may be missing.
-- A return hint such as `-> "Item"` in quotes refers to a class that is still being defined.
-
-Hints describe intent. Validation, when you need it, is still your code's job.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "py-u13-d1-dataclass"
-title = "A first dataclass"
-points = 10
-difficulty = 13
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
+[unit.step.pt]
+title = "Registos com o @dataclass"
 intro = '''
-Equality and identity are different questions: `==` asks whether two objects hold the same
-values, while `is` asks whether they are the same object in memory. A dataclass generates a
-field-by-field `__eq__`, so two separately built records with equal fields compare equal.
+As anotações de tipo e o `X | None`, o `@dataclass` e os métodos que escreve, os valores por omissão e o `field(default_factory=…)`, o `order=True`, o `frozen=True` e o `__post_init__`.
 '''
-prompt = '''
-Declare a `Book` dataclass with a default and a `default_factory`, create two equal books,
-then change one and compare again.
 
-**Why:** you will see the generated `__repr__` and `__eq__`, and why a mutable default needs
-`field(default_factory=list)`.
+[[unit.step.lesson]]
+kind = "text"
+id = "hints-why"
+md.en = '''
+## Type hints
+
+`def total(prices: list[int], discount: float = 0) -> int:` says what each parameter should be and what the function
+returns. These **type hints** are documentation that tools read: your editor uses them to complete and to warn, and a
+checker such as mypy finds wrong calls before the program runs. `str | None` means "a string or `None`"
+(`Optional[str]` in older code); `dict[str, int]` a dictionary from strings to integers.
+
+Python itself **does not check them** when the program runs: a hint is a promise, not a guard.
 '''
-target = '''
+md.pt = '''
+## As anotações de tipo
+
+O `def total(prices: list[int], discount: float = 0) -> int:` diz o que cada parâmetro deve ser e o que a função
+devolve. Estas **anotações de tipo** são documentação que as ferramentas lêem: o teu editor usa-as para completar e para
+avisar, e um verificador como o mypy encontra chamadas erradas antes de o programa correr. O `str | None` quer dizer
+"uma string ou `None`" (o `Optional[str]` em código mais antigo); o `dict[str, int]` um dicionário de strings para
+inteiros.
+
+O próprio Python **não as verifica** quando o programa corre: uma anotação é uma promessa, não uma guarda.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "hints"
+code = '''
+def find_price(prices: dict[str, int], item: str) -> int | None:
+    return prices.get(item)
+
+
+prices = {"pao": 150}
+print(find_price(prices, "pao"), find_price(prices, "sal"))
+
+
+def double(n: int) -> int:
+    return n * 2
+
+
+print(double("ab"))
+'''
+output = '''
+150 None
+abab
+'''
+note.en = '''
+`double("ab")` breaks the promise of the hint, and Python runs it anyway: `"ab" * 2` is `"abab"`. A checker would
+have flagged that call; the interpreter does not.
+'''
+note.pt = '''
+O `double("ab")` quebra a promessa da anotação, e o Python corre-o na mesma: o `"ab" * 2` é `"abab"`. Um verificador
+teria assinalado essa chamada; o interpretador não.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "dataclass-why"
+md.en = '''
+## `@dataclass` writes the boring methods
+
+Put `@dataclass` (from the `dataclasses` module) above a class, list its **fields** as annotated names, and Python
+writes `__init__` (taking the fields in order), `__repr__` (showing them) and `__eq__` (two records are equal when all
+their fields are). A field with a value has a default — and, as in a function, fields with defaults must come after
+the ones without.
+
+A default must not be a list or a dictionary: one would be shared by every record, like the default of a function
+(unit 6). `field(default_factory=list)` gives each record a new one.
+'''
+md.pt = '''
+## O `@dataclass` escreve os métodos aborrecidos
+
+Põe `@dataclass` (do módulo `dataclasses`) por cima de uma classe, lista os seus **campos** como nomes anotados, e o
+Python escreve o `__init__` (que recebe os campos por ordem), o `__repr__` (que os mostra) e o `__eq__` (dois registos
+são iguais quando todos os seus campos o são). Um campo com um valor tem um valor por omissão — e, como numa função, os
+campos com valor por omissão têm de vir depois dos que não o têm.
+
+Um valor por omissão não pode ser uma lista nem um dicionário: seria partilhado por todos os registos, como o valor por
+omissão de uma função (unidade 6). O `field(default_factory=list)` dá a cada registo uma nova.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "dataclass"
+code = '''
 from dataclasses import dataclass, field
 
 
 @dataclass
-class Book:
-    title: str
-    author: str
-    pages: int = 0
-    tags: list[str] = field(default_factory=list)
+class Item:
+    name: str
+    price: int
+    qty: int = 1
 
-
-a = Book("Dune", "Frank Herbert", 412)
-b = Book("Dune", "Frank Herbert", 412)
-a.tags.append("sci-fi")
-print(a)
-print(b)
-print(a == b, a is b)
-b.tags.append("sci-fi")
-print(a == b)
-'''
-line_comments = [
-  "Imports the decorator and `field`, which configures individual fields.",
-  "",
-  "",
-  "The decorator generates `__init__`, `__repr__` and `__eq__` from the annotations below.",
-  "Declares the record type `Book`.",
-  "A required field annotated as `str`.",
-  "Another required field.",
-  "A field with a default value, so it may be omitted.",
-  "A mutable default: `default_factory` builds a new list for every book.",
-  "",
-  "",
-  "Builds a book with the generated `__init__`; `tags` gets its own empty list.",
-  "Builds a second, separate book with the same values.",
-  "Changes only `a`'s list.",
-  "The generated `__repr__` shows every field, including `tags=['sci-fi']`.",
-  "`b` still has `tags=[]`, proving the lists are not shared.",
-  "Fields differ and they are different objects: prints `False False`.",
-  "Gives `b` the same tag.",
-  "Now every field matches, so `==` is `True` even though `a is b` is still false.",
-]
-explanation = '''
-The first two lines show the generated `__repr__`: `a` has `tags=['sci-fi']` and `b` has
-`tags=[]`. Then `False False`, because the fields differed and the objects are distinct. After
-`b` received the same tag, `a == b` printed `True`: dataclass equality compares fields, not
-identity.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "py-u13-d2-optional"
-title = "Optional and type hints"
-points = 10
-difficulty = 13
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
-intro = '''
-A search can fail, and a good signature says so. `Optional[User]` tells every reader, and
-every type checker, that the caller must handle `None`. Hints remain metadata, though: the
-last lines show that Python happily stores a value of the wrong type.
-'''
-prompt = '''
-Write a `User` dataclass with an optional email, and a `find_user` function that returns
-`Optional[User]`. Handle both the found and the missing case, then build a user with the
-wrong types to see that hints are not enforced.
-'''
-target = '''
-from dataclasses import dataclass
-from typing import Optional
+    def total(self) -> int:
+        return self.price * self.qty
 
 
 @dataclass
-class User:
-    id: int
+class Order:
+    customer: str
+    items: list[Item] = field(default_factory=list)
+
+
+pao = Item("pao", 150, 4)
+print(pao)
+print(pao.total(), pao == Item("pao", 150, 4), pao is Item("pao", 150, 4))
+
+a, b = Order("Ana"), Order("Bento")
+a.items.append(pao)
+print(len(a.items), len(b.items))
+'''
+output = '''
+Item(name='pao', price=150, qty=4)
+600 True False
+1 0
+'''
+note.en = '''
+`==` compares the fields, so two separate records with the same values are equal; `is` still says they are two
+objects. Each `Order` got its own list from `default_factory`.
+'''
+note.pt = '''
+O `==` compara os campos, por isso dois registos à parte com os mesmos valores são iguais; o `is` continua a dizer que
+são dois objectos. Cada `Order` recebeu a sua própria lista do `default_factory`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "mutable"
+code = '''
+from dataclasses import dataclass
+
+
+@dataclass
+class Order:
+    customer: str
+    items: list = []
+'''
+error = "mutable default <class 'list'> for field items is not allowed"
+fixed = '''
+from dataclasses import dataclass, field
+
+
+@dataclass
+class Order:
+    customer: str
+    items: list = field(default_factory=list)
+
+
+print(Order("Ana"))
+'''
+note.en = '''
+`@dataclass` refuses a list as a default, at the moment the class is defined — it knows every `Order` would share it.
+The error even says what to use instead.
+'''
+note.pt = '''
+O `@dataclass` recusa uma lista como valor por omissão, no momento em que a classe é definida — sabe que todos os
+`Order` a partilhariam. O erro diz até o que usar em vez disso.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "order"
+code = '''
+from dataclasses import dataclass
+
+
+@dataclass
+class Item:
     name: str
-    email: Optional[str] = None
-
-
-def find_user(users: list[User], user_id: int) -> Optional[User]:
-    for user in users:
-        if user.id == user_id:
-            return user
-    return None
-
-
-users = [User(1, "Ana", "ana@example.com"), User(2, "Bruno")]
-for wanted in (2, 3):
-    found = find_user(users, wanted)
-    if found is None:
-        print(f"user {wanted}: not found")
-    else:
-        print(f"user {wanted}: {found.name}, email={found.email or 'n/a'}")
-odd = User("7", 42)
-print(odd, type(odd.id).__name__)
+    qty: int = 1
+    price: int
 '''
-line_comments = [
-  "Imports the dataclass decorator.",
-  "`Optional[X]` means a value of type `X` or `None`.",
-  "",
-  "",
-  "Generates the boilerplate for `User`.",
-  "Declares the record type.",
-  "The id is meant to be an `int`.",
-  "The name is meant to be a `str`.",
-  "The email may be missing, so it is `Optional` with a default of `None`.",
-  "",
-  "",
-  "The signature promises a `User` or `None`: callers must check.",
-  "Scans the list one user at a time.",
-  "Compares each id with the one we want.",
-  "Found it: return the matching user immediately.",
-  "No match after the whole loop: say so explicitly with `None`.",
-  "",
-  "",
-  "Two users; Bruno omits the email, so it defaults to `None`.",
-  "Looks up one existing id and one missing id.",
-  "Calls the search.",
-  "Tests for the missing case with `is None`.",
-  "Prints `user 3: not found`.",
-  "Otherwise the value is a real `User`.",
-  "Prints `user 2: Bruno, email=n/a`; `or` substitutes text for `None`.",
-  "Hints are not checked at runtime: a `str` id and an `int` name are accepted.",
-  "Prints `User(id='7', name=42, email=None) str`.",
-]
-explanation = '''
-It printed `user 2: Bruno, email=n/a`, `user 3: not found`, and finally
-`User(id='7', name=42, email=None) str`. The `Optional` return type forced the `is None`
-check that keeps the program from crashing on a missing user. The last line proves that type
-hints are documentation and tooling input: a checker like `mypy` would flag `User("7", 42)`,
-but Python itself does not.
+error = "non-default argument 'price' follows default argument"
+fixed = '''
+from dataclasses import dataclass
+
+
+@dataclass
+class Item:
+    name: str
+    price: int
+    qty: int = 1
+
+
+print(Item("pao", 150))
+'''
+note.en = '''
+`__init__` takes the fields in the order they are written, so a field without a default cannot come after one with a
+default — `Item("pao", 150)` would be ambiguous. Move the fields with defaults to the end.
+'''
+note.pt = '''
+O `__init__` recebe os campos pela ordem em que estão escritos, por isso um campo sem valor por omissão não pode vir
+depois de um que o tem — o `Item("pao", 150)` seria ambíguo. Passa os campos com valor por omissão para o fim.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "py-u13-d3-order-frozen"
-title = "Ordering and frozen records"
-points = 10
-difficulty = 13
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
-intro = '''
-`order=True` turns a record into a tuple for comparison, so sorting follows the
-**lexicographic order** of its fields: the first field decides, later fields break ties.
-`frozen=True` makes instances immutable, and immutable values with a consistent `__eq__` can
-safely provide a `__hash__`, which sets and dict keys require.
+[[unit.step.lesson]]
+kind = "text"
+id = "frozen-why"
+md.en = '''
+## Ordered, frozen and checked
+
+Options of the decorator write more methods. `@dataclass(order=True)` adds `<`, `<=`, `>` and `>=`, comparing the
+fields in order like tuples, so records can be sorted. `@dataclass(frozen=True)` makes every field read-only after
+`__init__` — assigning raises `FrozenInstanceError` — and, because a frozen record can never change, gives it a hash:
+it can go in a set or be a dictionary key.
+
+A method called `__post_init__(self)` runs right after the generated `__init__`: the place to **check** the values and
+`raise ValueError` when a record would be invalid.
 '''
-prompt = '''
-Declare a `Card` dataclass that is both ordered and frozen. Sort a hand, take its maximum,
-look a card up in a set, and try to modify a card.
+md.pt = '''
+## Ordenados, congelados e verificados
+
+As opções do decorador escrevem mais métodos. O `@dataclass(order=True)` acrescenta o `<`, o `<=`, o `>` e o `>=`,
+comparando os campos por ordem como os tuplos, por isso os registos podem ser ordenados. O `@dataclass(frozen=True)`
+torna todos os campos só de leitura depois do `__init__` — atribuir levanta um `FrozenInstanceError` — e, como um
+registo congelado nunca pode mudar, dá-lhe um hash: pode entrar num conjunto ou ser chave de um dicionário.
+
+Um método chamado `__post_init__(self)` corre logo a seguir ao `__init__` gerado: o sítio para **verificar** os valores
+e fazer `raise ValueError` quando um registo seria inválido.
 '''
-target = '''
-from dataclasses import FrozenInstanceError, dataclass
+
+[[unit.step.lesson]]
+kind = "run"
+id = "frozen"
+code = '''
+from dataclasses import dataclass, FrozenInstanceError
 
 
 @dataclass(order=True, frozen=True)
-class Card:
-    rank: int
-    suit: str
+class Date:
+    year: int
+    month: int
+    day: int
+
+    def __post_init__(self):
+        if not 1 <= self.month <= 12:
+            raise ValueError(f"no month {self.month}")
 
 
-hand = [Card(12, "hearts"), Card(3, "spades"), Card(12, "clubs")]
-print(sorted(hand))
-print(max(hand).suit)
-print(Card(3, "spades") in set(hand))
+dates = [Date(2026, 12, 1), Date(2026, 3, 15), Date(2025, 12, 31)]
+print(sorted(dates)[0])
+print(len({Date(2026, 1, 1), Date(2026, 1, 1)}))
+
 try:
-    hand[0].rank = 1
+    dates[0].day = 2
 except FrozenInstanceError as err:
     print("frozen:", err)
+
+try:
+    Date(2026, 13, 1)
+except ValueError as err:
+    print("invalid:", err)
 '''
-line_comments = [
-  "Imports the decorator and the exception a frozen dataclass raises on assignment.",
-  "",
-  "",
-  "Asks for comparison operators and immutability.",
-  "Declares the `Card` record.",
-  "Compared first, because it is declared first.",
-  "Compared only when the ranks are equal.",
-  "",
-  "",
-  "A hand of three cards, two of them with the same rank.",
-  "Sorts by rank, then suit: `clubs` comes before `hearts` for the two 12s.",
-  "`max` uses the same ordering: the largest card is the 12 of hearts.",
-  "Frozen cards are hashable, so a set can hold them: prints `True`.",
-  "Starts a block that may raise.",
-  "Tries to change a field of a frozen card.",
-  "The assignment is refused with `FrozenInstanceError`.",
-  "Prints `frozen: cannot assign to field 'rank'`.",
+output = '''
+Date(year=2025, month=12, day=31)
+1
+frozen: cannot assign to field 'day'
+invalid: no month 13
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "eq"
+question.en = "What does this program print?"
+question.pt = "O que imprime este programa?"
+code = '''
+class Point:
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+
+
+print(Point(1, 2) == Point(1, 2))
+'''
+options = [
+  { en = "`True`", pt = "`True`" },
+  { en = "`False`", pt = "`False`" },
+  { en = "An error", pt = "Um erro" },
 ]
-explanation = '''
-The hand sorted to `3 spades`, `12 clubs`, `12 hearts`: rank first, suit as the tie-breaker.
-`max` printed `hearts`, the set lookup printed `True`, and the assignment printed
-`frozen: cannot assign to field 'rank'`. Ordered, frozen dataclasses behave like small
-immutable values, just as tuples do, but with field names.
+answer = 1
+why.en = "Without `@dataclass` there is no generated `__eq__`: `==` falls back to `is`, and these are two different objects."
+why.pt = "Sem o `@dataclass` não há um `__eq__` gerado: o `==` passa a ser o `is`, e estes são dois objectos diferentes."
+
+[[unit.step.lesson]]
+kind = "note"
+id = "when"
+tone = "tip"
+md.en = '''
+**Use a dataclass for data with a name**: a row from a file, an order line, a version, a coordinate. Make it
+`frozen=True` unless something really has to change it — a value that cannot change can be shared freely and used as a
+key. Put rules that make a record valid in `__post_init__`, so an invalid one can never exist.
 '''
+md.pt = '''
+**Usa uma dataclass para dados com nome**: uma linha de um ficheiro, uma linha de encomenda, uma versão, uma
+coordenada. Torna-a `frozen=True` a não ser que algo precise mesmo de a mudar — um valor que não pode mudar pode ser
+partilhado à vontade e usado como chave. Põe no `__post_init__` as regras que tornam um registo válido, para que um
+inválido nunca possa existir.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "You get", pt = "Recebes" },
+]
+rows = [
+  [
+    { en = "`def f(x: int) -> str:`", pt = "`def f(x: int) -> str:`" },
+    { en = "Hints for the editor and checkers; not checked at run time", pt = "Anotações para o editor e os verificadores; não verificadas ao correr" },
+  ],
+  [
+    { en = "`@dataclass` + `name: str`", pt = "`@dataclass` + `name: str`" },
+    { en = "`__init__`, `__repr__` and `__eq__`", pt = "O `__init__`, o `__repr__` e o `__eq__`" },
+  ],
+  [
+    { en = "`qty: int = 1`", pt = "`qty: int = 1`" },
+    { en = "A default; after the fields without one", pt = "Um valor por omissão; depois dos campos sem ele" },
+  ],
+  [
+    { en = "`items: list = field(default_factory=list)`", pt = "`items: list = field(default_factory=list)`" },
+    { en = "A new list for each record", pt = "Uma lista nova para cada registo" },
+  ],
+  [
+    { en = "`@dataclass(order=True)`", pt = "`@dataclass(order=True)`" },
+    { en = "`<` and friends, field by field: `sorted` works", pt = "O `<` e companhia, campo a campo: o `sorted` funciona" },
+  ],
+  [
+    { en = "`@dataclass(frozen=True)`", pt = "`@dataclass(frozen=True)`" },
+    { en = "Read-only fields and a hash", pt = "Campos só de leitura e um hash" },
+  ],
+  [
+    { en = "`def __post_init__(self):`", pt = "`def __post_init__(self):`" },
+    { en = "Checks after the generated `__init__`", pt = "Verificações depois do `__init__` gerado" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
-id = "py-u13-x1-version"
-title = "Implement Version"
-points = 30
+id = "py-u13-x1-basket"
+title = "A basket that will not build"
+points = 20
 difficulty = 13
-entry = "Version"
+task = "fix"
+entry = "Basket"
 run_command = "python3 -m unittest"
-intro = '''
-A **value object** is defined entirely by its fields: two versions `1.2.3` are the same
-version. It should be immutable, comparable and hashable. Parsing at the boundary, turning
-untrusted text into a validated object once, means the rest of the program only ever handles
-well-formed values.
-'''
+intro = "The class is refused before any basket exists."
 instructions = '''
-## Your turn
+`Basket` is a dataclass with an `owner` and a list of `items`, empty by default; `add(item)` appends and `size()` counts.
+As written, Python refuses the class as soon as the file is loaded. **Fix it**, keeping `items` optional and separate
+for each basket.
 
-Implement the dataclass `Version`, a [semantic version](https://semver.org)
-`MAJOR.MINOR.PATCH`:
-
-```python
-@dataclass(...)
-class Version:
-    major: int
-    minor: int
-    patch: int
-
-    @classmethod
-    def parse(cls, text: str) -> "Version": ...
-    def bump(self, part: str) -> "Version": ...
-    def __str__(self) -> str: ...
-```
-
-Requirements:
-
-- `Version(1, 2, 3)` builds a version. Versions are **equal** when their fields are equal.
-- Versions are **ordered numerically**: `1.10.0` is greater than `1.9.9`.
-- Versions are **immutable** (assigning a field raises `FrozenInstanceError`) and
-  **hashable** (they can go in a set).
-- `Version.parse(text)` accepts exactly three dot-separated groups of digits, ignoring
-  whitespace around the whole text. Anything else raises `ValueError`, for example `"1.2"`,
-  `"1.2.3.4"`, `"a.b.c"`, `"1.-2.3"`, `"+1.2.3"` or `""`.
-- `str(v)` gives back the `MAJOR.MINOR.PATCH` text.
-- `bump(part)` returns a **new** version: `"major"` increments major and resets minor and
-  patch to 0, `"minor"` increments minor and resets patch, `"patch"` increments patch. Any
-  other `part` raises `ValueError`.
-
-Examples:
-
-- `Version.parse(" 1.2.3 ")` → `Version(major=1, minor=2, patch=3)`
-- `str(Version(1, 2, 3).bump("minor"))` → `"1.3.0"`
-- `sorted([Version.parse("1.10.0"), Version.parse("1.9.9")])` → `[1.9.9, 1.10.0]`
-
-**Hint:** `int("-2")` and `int(" 2")` both succeed, so check the groups with `str.isdigit`
-before converting.
-
-Hidden tests decide correctness. Implement it, then submit.
+- `Basket("Ana").size()` → `0`
+- `Basket("Ana", ["pao"]).items` → `["pao"]`
 '''
 starter = '''
 from dataclasses import dataclass
 
 
-@dataclass  # TODO: make versions ordered, immutable and hashable
-class Version:
-    """A semantic version MAJOR.MINOR.PATCH."""
+@dataclass
+class Basket:
+    owner: str
+    items: list[str] = []
 
+    def add(self, item: str) -> None:
+        self.items.append(item)
+
+    def size(self) -> int:
+        return len(self.items)
+'''
+tests = '''
+class TestBasket(unittest.TestCase):
+    def test_empty_by_default(self):
+        self.assertEqual(Basket("Ana").size(), 0)
+
+    def test_given_items(self):
+        self.assertEqual(Basket("Ana", ["pao"]).items, ["pao"])
+
+    def test_baskets_are_separate(self):
+        a, b = Basket("Ana"), Basket("Bento")
+        a.add("leite")
+        self.assertEqual((a.size(), b.size()), (1, 0))
+
+    def test_repr_and_eq(self):
+        self.assertEqual(Basket("Ana", ["sal"]), Basket("Ana", ["sal"]))
+        self.assertEqual(repr(Basket("Eva")), "Basket(owner='Eva', items=[])")
+'''
+hints = [
+  { en = "Read the error: a list cannot be a dataclass default, and it says what to use.", pt = "Lê o erro: uma lista não pode ser um valor por omissão de uma dataclass, e ele diz o que usar." },
+  { en = "`from dataclasses import dataclass, field` and `items: list[str] = field(default_factory=list)`.", pt = "`from dataclasses import dataclass, field` e `items: list[str] = field(default_factory=list)`." },
+]
+[unit.step.pt]
+title = "Um cesto que não se constrói"
+intro = "A classe é recusada antes de existir qualquer cesto."
+instructions = '''
+O `Basket` é uma dataclass com um `owner` e uma lista de `items`, vazia por omissão; o `add(item)` acrescenta e o
+`size()` conta. Tal como está, o Python recusa a classe mal o ficheiro é carregado. **Corrige-o**, mantendo o `items`
+opcional e à parte para cada cesto.
+
+- `Basket("Ana").size()` → `0`
+- `Basket("Ana", ["pao"]).items` → `["pao"]`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(n)"
+solution = '''
+from dataclasses import dataclass, field
+
+
+@dataclass
+class Basket:
+    owner: str
+    items: list[str] = field(default_factory=list)
+
+    def add(self, item: str) -> None:
+        self.items.append(item)
+
+    def size(self) -> int:
+        return len(self.items)
+'''
+justification = "`append` and `len` are O(1); each basket's list holds its `n` items."
+justification_pt = "O `append` e o `len` são O(1); a lista de cada cesto guarda os seus `n` artigos."
+
+[[unit.step]]
+kind = "challenge"
+id = "py-u13-x2-money"
+title = "Kwanzas that cannot change"
+points = 25
+difficulty = 13
+task = "write"
+entry = "Money"
+run_command = "python3 -m unittest"
+intro = "A frozen record that checks itself and adds safely."
+instructions = '''
+Write `Money`, a **frozen** dataclass with `amount: int` and `currency: str`, which defaults to `"AOA"`:
+
+- building one with a negative `amount` raises `ValueError`;
+- `add(other)` returns a **new** `Money` with the sum; adding two different currencies raises `ValueError`;
+- being frozen, it cannot be changed, and equal values can share a set.
+
+- `Money(500).add(Money(250))` → `Money(amount=750, currency='AOA')`
+- `Money(10, "USD").add(Money(10))` → `ValueError`
+'''
+starter = '''
+from dataclasses import dataclass
+
+
+# TODO: Money, a frozen dataclass with amount and currency ("AOA" by default),
+# a check in __post_init__, and add(other)
+'''
+tests = '''
+import dataclasses
+
+
+class TestMoney(unittest.TestCase):
+    def test_default_currency(self):
+        self.assertEqual(Money(500), Money(500, "AOA"))
+
+    def test_add(self):
+        a = Money(500)
+        total = a.add(Money(250))
+        self.assertEqual(total, Money(750, "AOA"))
+        self.assertEqual(a, Money(500))
+
+    def test_different_currencies(self):
+        with self.assertRaises(ValueError):
+            Money(10, "USD").add(Money(10))
+
+    def test_negative(self):
+        with self.assertRaises(ValueError):
+            Money(-1)
+        self.assertEqual(Money(0).amount, 0)
+
+    def test_frozen_and_hashable(self):
+        m = Money(100)
+        with self.assertRaises(dataclasses.FrozenInstanceError):
+            m.amount = 200
+        self.assertEqual(len({Money(100), Money(100), Money(100, "USD")}), 2)
+
+    def test_repr(self):
+        self.assertEqual(repr(Money(750)), "Money(amount=750, currency='AOA')")
+'''
+hints = [
+  { en = "`@dataclass(frozen=True)` above `class Money:` with `amount: int` and `currency: str = \"AOA\"`.", pt = "`@dataclass(frozen=True)` por cima de `class Money:` com `amount: int` e `currency: str = \"AOA\"`." },
+  { en = "A frozen record is never changed: `add` returns `Money(self.amount + other.amount, self.currency)` after checking the currencies.", pt = "Um registo congelado nunca é mudado: o `add` devolve `Money(self.amount + other.amount, self.currency)` depois de verificar as moedas." },
+]
+[unit.step.pt]
+title = "Kwanzas que não mudam"
+intro = "Um registo congelado que se verifica e soma sem riscos."
+instructions = '''
+Escreve o `Money`, uma dataclass **congelada** com `amount: int` e `currency: str`, que por omissão é `"AOA"`:
+
+- construir um com um `amount` negativo levanta um `ValueError`;
+- o `add(other)` devolve um `Money` **novo** com a soma; somar duas moedas diferentes levanta um `ValueError`;
+- por ser congelado, não pode ser mudado, e valores iguais podem partilhar um conjunto.
+
+- `Money(500).add(Money(250))` → `Money(amount=750, currency='AOA')`
+- `Money(10, "USD").add(Money(10))` → `ValueError`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Money:
+    amount: int
+    currency: str = "AOA"
+
+    def __post_init__(self):
+        if self.amount < 0:
+            raise ValueError(f"amount cannot be negative: {self.amount}")
+
+    def add(self, other: "Money") -> "Money":
+        if other.currency != self.currency:
+            raise ValueError(f"cannot add {other.currency} to {self.currency}")
+        return Money(self.amount + other.amount, self.currency)
+'''
+justification = "Each operation compares and adds two numbers and builds one small record."
+justification_pt = "Cada operação compara e soma dois números e constrói um registo pequeno."
+
+[[unit.step]]
+kind = "challenge"
+id = "py-u13-x3-version"
+title = "The newest version"
+points = 30
+difficulty = 14
+task = "complete"
+entry = "latest"
+run_command = "python3 -m unittest"
+intro = "Versions that sort as numbers, not as text."
+instructions = '''
+Version numbers like `"1.10.0"` must be compared as numbers: as text, `"1.10.0" < "1.9.0"`. `Version` holds the three
+parts and `parse_version(text)` builds one. **Complete it**:
+
+- make `Version` **ordered** and **frozen** (so versions sort, and can go in a set);
+- write `latest(texts)`: the newest version among the texts, as a `Version`, or `None` for an empty list.
+
+- `latest(["1.9.0", "1.10.0", "1.2.3"])` → `Version(major=1, minor=10, patch=0)`
+- `latest([])` → `None`
+'''
+starter = '''
+from dataclasses import dataclass
+
+
+@dataclass  # TODO: ordered and frozen
+class Version:
     major: int
     minor: int
     patch: int
 
-    @classmethod
-    def parse(cls, text: str) -> "Version":
-        """Parse 'MAJOR.MINOR.PATCH'; raise ValueError on anything else."""
-        raise NotImplementedError
 
-    def bump(self, part: str) -> "Version":
-        """Return a new Version with 'major', 'minor' or 'patch' incremented."""
-        raise NotImplementedError
+def parse_version(text: str) -> Version:
+    """Build a Version from 'MAJOR.MINOR.PATCH'."""
+    major, minor, patch = (int(part) for part in text.split("."))
+    return Version(major, minor, patch)
 
-    def __str__(self) -> str:
-        """Return the 'MAJOR.MINOR.PATCH' text."""
-        raise NotImplementedError
+
+def latest(texts: list[str]) -> Version | None:
+    """Return the newest version among texts, or None when there are none."""
+    # TODO
+    return None
 '''
 tests = '''
-from dataclasses import FrozenInstanceError, is_dataclass
+import dataclasses
 
 
-class VersionTests(unittest.TestCase):
-    def test_dataclass_fields_and_equality(self):
-        v = Version(1, 2, 3)
-        self.assertTrue(is_dataclass(v))
-        self.assertEqual((v.major, v.minor, v.patch), (1, 2, 3))
-        self.assertEqual(v, Version(1, 2, 3))
-        self.assertNotEqual(v, Version(1, 2, 4))
+class TestLatest(unittest.TestCase):
+    def test_numbers_not_text(self):
+        self.assertEqual(latest(["1.9.0", "1.10.0", "1.2.3"]), Version(1, 10, 0))
 
-    def test_parse_valid(self):
-        self.assertEqual(Version.parse("1.2.3"), Version(1, 2, 3))
-        self.assertEqual(Version.parse("  10.0.7\n"), Version(10, 0, 7))
-        self.assertEqual(Version.parse("0.0.0"), Version(0, 0, 0))
-        self.assertIsInstance(Version.parse("4.5.6").major, int)
+    def test_major_wins(self):
+        self.assertEqual(latest(["0.99.99", "2.0.0", "1.50.0"]), Version(2, 0, 0))
 
-    def test_parse_rejects_bad_text(self):
-        bad = ["", "1.2", "1.2.3.4", "a.b.c", "1.-2.3", "+1.2.3", "1..3",
-               "v1.2.3", "1.2.3-beta", "1. 2.3", "1.2.x", "..."]
-        for text in bad:
-            with self.subTest(text=text):
-                with self.assertRaises(ValueError):
-                    Version.parse(text)
+    def test_empty(self):
+        self.assertIsNone(latest([]))
 
-    def test_str_round_trip(self):
-        self.assertEqual(str(Version(1, 2, 3)), "1.2.3")
-        self.assertEqual(str(Version.parse("40.0.12")), "40.0.12")
-
-    def test_ordering_is_numeric(self):
-        self.assertGreater(Version(1, 10, 0), Version(1, 9, 9))
-        self.assertLess(Version(0, 9, 0), Version(1, 0, 0))
-        texts = ["1.10.0", "1.2.0", "0.9.12", "1.2.10", "1.2.9"]
-        ordered = [str(v) for v in sorted(Version.parse(t) for t in texts)]
-        self.assertEqual(ordered, ["0.9.12", "1.2.0", "1.2.9", "1.2.10", "1.10.0"])
-        self.assertEqual(max(Version.parse(t) for t in texts), Version(1, 10, 0))
+    def test_versions_sort(self):
+        versions = [parse_version(t) for t in ["1.0.10", "1.0.2", "0.9.0"]]
+        self.assertEqual(sorted(versions), [Version(0, 9, 0), Version(1, 0, 2), Version(1, 0, 10)])
 
     def test_frozen_and_hashable(self):
-        v = Version(1, 0, 0)
-        with self.assertRaises(FrozenInstanceError):
-            v.major = 2
-        self.assertEqual(len({Version(1, 0, 0), Version(1, 0, 0), Version(1, 0, 1)}), 2)
-
-    def test_bump_each_part(self):
         v = Version(1, 2, 3)
-        self.assertEqual(v.bump("patch"), Version(1, 2, 4))
-        self.assertEqual(v.bump("minor"), Version(1, 3, 0))
-        self.assertEqual(v.bump("major"), Version(2, 0, 0))
-        self.assertEqual(v, Version(1, 2, 3))
-
-    def test_bump_rejects_unknown_part(self):
-        for part in ("build", "", "MAJOR"):
-            with self.subTest(part=part):
-                with self.assertRaises(ValueError):
-                    Version(1, 2, 3).bump(part)
+        with self.assertRaises(dataclasses.FrozenInstanceError):
+            v.major = 2
+        self.assertEqual(len({Version(1, 2, 3), parse_version("1.2.3")}), 1)
 '''
+hints = [
+  { en = "`@dataclass(order=True, frozen=True)` compares `(major, minor, patch)` like a tuple of numbers.", pt = "O `@dataclass(order=True, frozen=True)` compara o `(major, minor, patch)` como um tuplo de números." },
+  { en = "Return `None` for an empty list, else `max(parse_version(t) for t in texts)`.", pt = "Devolve `None` para uma lista vazia, senão `max(parse_version(t) for t in texts)`." },
+]
+[unit.step.pt]
+title = "A versão mais recente"
+intro = "Versões que se ordenam como números, não como texto."
+instructions = '''
+Números de versão como `"1.10.0"` têm de ser comparados como números: como texto, `"1.10.0" < "1.9.0"`. O `Version`
+guarda as três partes e o `parse_version(text)` constrói um. **Completa-o**:
 
+- torna o `Version` **ordenável** e **congelado** (para as versões se ordenarem, e poderem entrar num conjunto);
+- escreve o `latest(texts)`: a versão mais recente entre os textos, como um `Version`, ou `None` para uma lista vazia.
+
+- `latest(["1.9.0", "1.10.0", "1.2.3"])` → `Version(major=1, minor=10, patch=0)`
+- `latest([])` → `None`
+'''
 [unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
 solution = '''
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 
 @dataclass(order=True, frozen=True)
 class Version:
-    """A semantic version MAJOR.MINOR.PATCH."""
-
     major: int
     minor: int
     patch: int
 
-    @classmethod
-    def parse(cls, text: str) -> "Version":
-        """Parse 'MAJOR.MINOR.PATCH'; raise ValueError on anything else."""
-        parts = text.strip().split(".")
-        if len(parts) != 3 or not all(p.isascii() and p.isdigit() for p in parts):
-            raise ValueError(f"not a MAJOR.MINOR.PATCH version: {text!r}")
-        major, minor, patch = (int(p) for p in parts)
-        return cls(major, minor, patch)
 
-    def bump(self, part: str) -> "Version":
-        """Return a new Version with 'major', 'minor' or 'patch' incremented."""
-        if part == "major":
-            return Version(self.major + 1, 0, 0)
-        if part == "minor":
-            return Version(self.major, self.minor + 1, 0)
-        if part == "patch":
-            return replace(self, patch=self.patch + 1)
-        raise ValueError(f"unknown part: {part!r}")
+def parse_version(text: str) -> Version:
+    """Build a Version from 'MAJOR.MINOR.PATCH'."""
+    major, minor, patch = (int(part) for part in text.split("."))
+    return Version(major, minor, patch)
 
-    def __str__(self) -> str:
-        """Return the 'MAJOR.MINOR.PATCH' text."""
-        return f"{self.major}.{self.minor}.{self.patch}"
+
+def latest(texts: list[str]) -> Version | None:
+    """Return the newest version among texts, or None when there are none."""
+    if not texts:
+        return None
+    return max(parse_version(t) for t in texts)
 '''
-time = "O(n) to parse; O(1) to compare, hash or bump"
-space = "O(n) to parse; O(1) per Version"
-justification = '''
-`parse` strips and splits the text and checks each character once, so it is **O(n)** in
-the length `n` of the input, and the temporary list of parts takes **O(n)** memory. The
-numbers themselves are small, so converting them with `int` is linear in their digits too.
-
-Every other operation works on exactly three integers. The generated `__eq__`, `__lt__` and
-`__hash__` compare or hash the tuple `(major, minor, patch)`, and `bump` builds one new
-three-field object, so each is **O(1)** in time and space. Comparing **integers** rather than
-strings is what makes `1.10.0 > 1.9.9`: as strings, `"10" < "9"`. Being frozen is what makes
-hashing safe, because a value that cannot change can never move to a different hash bucket.
-'''
+justification = "Each of the `n` texts is parsed once and compared with the best so far; `max` over a generator keeps only that one."
+justification_pt = "Cada um dos `n` textos é lido uma vez e comparado com o melhor até aí; o `max` sobre um gerador só guarda esse."
 
 [[unit]]
 id = "py-u14-generators"
 title = "Iterators & generators"
-level = "intermediate"
-difficulty = 14
 intro = '''
-Every `for` loop in Python runs on one small protocol: `iter()` and `next()`. Generators let
-you write your own iterators with a plain function and `yield`, producing values **lazily**,
-one at a time, only when asked. You will look inside the protocol, watch a generator pause and
-resume, chain lazy pipelines with `itertools`, and build a streaming moving average.
+Every `for` loop in Python runs on one small protocol: `iter()` and `next()`. A generator is a function that uses it to produce values lazily, one at a time, only when asked — so it can read a huge file or an endless sequence without holding it in memory. This unit opens the protocol, watches a generator pause and resume, chains generators into pipelines with `itertools`, and shows the one trap: a generator can be walked only once.
 '''
-concepts = '''
-## The idea
+difficulty = 14
+level = "intermediate"
 
-Many computations produce a **sequence** of values: lines of a log file, rows from a
-database, numbers from a sensor. The eager approach builds the whole list first and then
-uses it. That costs memory proportional to the data and makes you wait for the last item
-before seeing the first. It is impossible when the sequence is endless.
-
-The lazy approach produces each value **on demand**. A consumer asks for the next item, the
-producer computes just that one, and nothing else is held in memory. Chaining lazy stages
-gives a **pipeline** where each item flows through every step before the next item is even
-produced, and memory stays constant however long the stream is.
-
-## How Python does it
-
-An **iterable** is anything you can loop over (a list, a string, a file). Calling `iter()` on
-it returns an **iterator**: an object with a `__next__` method that returns the next value
-and raises `StopIteration` when there are no more. A `for` loop is exactly that: call
-`iter()` once, then `next()` until `StopIteration`.
-
-```python
-it = iter("ok")
-print(next(it), next(it))   # o k
-print(next(it, "end"))      # end: the default instead of StopIteration
-```
-
-A **generator function** is a function containing `yield`. Calling it does **not** run the
-body; it returns a generator object. Each `next()` runs the body until the next `yield`,
-hands that value out and **pauses**, keeping every local variable intact.
-
-```python
-def evens(limit):
-    n = 0
-    while n < limit:
-        yield n
-        n += 2
-
-print(list(evens(7)))       # [0, 2, 4, 6]
-```
-
-A **generator expression** is the lazy cousin of a list comprehension: `(x * x for x in data)`
-computes nothing until you iterate it. The `itertools` module adds lazy building blocks:
-`count()` (an endless counter), `islice()` (take a slice of any iterator),
-`takewhile()`, `chain()` and many more.
-
-## What is special or tricky
-
-- **Iterators are single-use.** Once exhausted, a generator stays empty. Looping over it a
-  second time silently does nothing. A list, by contrast, can be iterated again and again.
-- **Generators have no `len()` and no indexing.** If your code calls `len(data)` or
-  `data[i]`, it only works with sequences, not with streams. Code that only iterates works
-  with both.
-- **Nothing runs until you ask.** Errors inside a generator body appear at the first `next()`,
-  not when the generator is created.
-- **Never call `list()` on an infinite iterator.** Use `islice` or `takewhile` to take a
-  bounded piece.
-- **`return` inside a generator ends it**: the loop that consumes it simply stops.
-
-## What you will practise
-
-You will drive an iterator by hand and write a class-based one, trace exactly when a
-generator's body runs, and compose a lazy pipeline with generator expressions and
-`itertools`. The challenge asks for a generator that keeps a small amount of state while
-consuming a stream that may never end.
+[unit.pt]
+title = "Iteradores e geradores"
+intro = '''
+Todos os ciclos `for` do Python correm sobre um pequeno protocolo: o `iter()` e o `next()`. Um gerador é uma função que o usa para produzir valores de forma preguiçosa, um de cada vez, só quando lhos pedem — por isso pode ler um ficheiro enorme ou uma sequência sem fim sem a guardar em memória. Esta unidade abre o protocolo, vê um gerador a parar e a continuar, encadeia geradores em pipelines com o `itertools`, e mostra a única armadilha: um gerador só pode ser percorrido uma vez.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "py-u14-c1-generators"
+id = "py-u14-lesson"
 title = "The iterator protocol and yield"
 points = 5
 difficulty = 14
 intro = '''
-The iterator protocol is a contract of two methods: `__iter__` returns the iterator and
-`__next__` returns the next value or raises `StopIteration`. A generator is the compiler
-writing that object for you: its stack frame is saved at each `yield` and restored at the
-next `next()`, which is why its locals survive between values.
+Iterables and iterators, `iter`, `next` and `StopIteration`, generator functions and `yield`, `yield from`, lazy pipelines with `itertools`, and single use.
 '''
-body = '''
-## What a for loop really does
-
-```python
-for word in ["a", "b"]:
-    print(word)
-```
-
-is roughly:
-
-```python
-it = iter(["a", "b"])
-while True:
-    try:
-        word = next(it)
-    except StopIteration:
-        break
-    print(word)
-```
-
-Any object that supports this protocol can be used in a `for`, in `list()`, `sum()`,
-`max()`, unpacking and comprehensions.
-
-## Generators: iterators from a function
-
-```python
-def countdown(n):
-    while n > 0:
-        yield n
-        n -= 1
-
-gen = countdown(3)      # nothing has run yet
-print(next(gen))        # 3: runs until the first yield, then pauses
-print(list(gen))        # [2, 1]: resumes and runs to the end
-```
-
-`yield` hands out a value and **suspends** the function. The next `next()` resumes right
-after the `yield`, with `n` exactly as it was. When the function returns, the generator
-raises `StopIteration` for you.
-
-## Lazy versus eager
-
-| Eager | Lazy |
-|---|---|
-| `[x * 2 for x in data]` | `(x * 2 for x in data)` |
-| builds every item now | builds each item when asked |
-| memory grows with the data | constant memory |
-| reusable | single use |
-
-Prefer lazy when the data is large, slow to produce or endless, and when you only need one
-pass. Prefer a list when you need `len()`, indexing or several passes.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "py-u14-d1-iter-protocol"
-title = "Driving an iterator by hand"
-points = 10
-difficulty = 14
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
+[unit.step.pt]
+title = "O protocolo dos iteradores e o yield"
 intro = '''
-An iterator is a **cursor** over a sequence: it remembers its position and moves forward one
-step per `next()`. Writing one as a class shows that the protocol is nothing magical: two
-methods and an exception that signals the end.
+Os iteráveis e os iteradores, o `iter`, o `next` e o `StopIteration`, as funções geradoras e o `yield`, o `yield from`, as pipelines preguiçosas com o `itertools`, e o uso único.
 '''
-prompt = '''
-Pull values from a list's iterator with `next()`, see what remains, and use `next`'s default
-argument at the end. Then write a `Countdown` class that implements `__iter__` and
-`__next__` itself.
+
+[[unit.step.lesson]]
+kind = "text"
+id = "protocol-why"
+md.en = '''
+## What a `for` loop really does
+
+A list, a string, a dictionary and a file are **iterables**: things you can walk. `iter(x)` asks one for an
+**iterator** — an object that remembers where it is — and `next(it)` asks the iterator for the following value. When
+there is none left, `next` raises `StopIteration`. A `for` loop is exactly that: `iter` once, then `next` until
+`StopIteration`, which it catches silently.
+
+An iterator is used up as it goes: once it has given every value, it has nothing more to give.
 '''
-target = '''
-colors = ["red", "green", "blue"]
-it = iter(colors)
+md.pt = '''
+## O que um ciclo `for` faz de verdade
+
+Uma lista, uma string, um dicionário e um ficheiro são **iteráveis**: coisas que podes percorrer. O `iter(x)` pede a
+um deles um **iterador** — um objecto que se lembra de onde está — e o `next(it)` pede ao iterador o valor seguinte.
+Quando já não há nenhum, o `next` levanta um `StopIteration`. Um ciclo `for` é exactamente isso: o `iter` uma vez,
+depois o `next` até ao `StopIteration`, que apanha em silêncio.
+
+Um iterador gasta-se à medida que anda: depois de ter dado todos os valores, não tem mais nada para dar.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "protocol"
+code = '''
+queue = ["Ana", "Bento"]
+it = iter(queue)
 print(next(it))
 print(next(it))
-print(list(it))
-print(next(it, "exhausted"))
+try:
+    next(it)
+except StopIteration:
+    print("no more")
 
-
-class Countdown:
-    def __init__(self, start):
-        self.current = start
-
-    def __iter__(self):
-        return self
-
-    def __next__(self):
-        if self.current <= 0:
-            raise StopIteration
-        self.current -= 1
-        return self.current + 1
-
-
-print(list(Countdown(3)))
+it = iter(queue)
+for name in it:
+    print("first pass:", name)
+for name in it:
+    print("second pass:", name)
+print(list(it), queue)
 '''
-line_comments = [
-  "A list is an iterable: it can hand out iterators.",
-  "`iter` returns a fresh iterator positioned before the first item.",
-  "The first `next` returns `red` and moves the cursor forward.",
-  "The second `next` returns `green`.",
-  "`list` drains whatever is left: prints `['blue']`.",
-  "The iterator is exhausted; the default avoids `StopIteration`: prints `exhausted`.",
-  "",
-  "",
-  "A class that implements the iterator protocol itself.",
-  "The initialiser stores the starting point.",
-  "The cursor's current position.",
-  "",
-  "`__iter__` makes the object usable in a `for` loop.",
-  "An iterator returns itself from `__iter__`.",
-  "",
-  "`__next__` produces one value per call.",
-  "When the count reaches zero there is nothing left.",
-  "Raising `StopIteration` is how an iterator says it has finished.",
-  "Moves the cursor one step.",
-  "Returns the value before the decrement: 3, then 2, then 1.",
-  "",
-  "",
-  "`list` calls `next` until `StopIteration`: prints `[3, 2, 1]`.",
-]
-explanation = '''
-It printed `red`, `green`, `['blue']`, `exhausted` and `[3, 2, 1]`. The list iterator kept
-its position between calls, so `list(it)` only saw what was left, and afterwards the
-iterator was empty for good. `Countdown` works with `list()` because it follows the same two
-method contract that every built-in iterator follows.
+output = '''
+Ana
+Bento
+no more
+first pass: Ana
+first pass: Bento
+[] ['Ana', 'Bento']
+'''
+note.en = '''
+The second loop printed nothing: it got the same iterator, already at the end. The list itself is fine — `iter(queue)`
+would give a fresh iterator.
+'''
+note.pt = '''
+O segundo ciclo não imprimiu nada: recebeu o mesmo iterador, já no fim. A lista em si está bem — o `iter(queue)` daria
+um iterador novo.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "py-u14-d2-yield"
-title = "When does a generator run?"
-points = 10
-difficulty = 14
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
-intro = '''
-A generator is a **coroutine-like** function: it runs in slices between the caller's
-requests. Printing from inside the body makes the interleaving visible, showing that
-creating the generator runs nothing and each `next()` runs exactly up to the following
-`yield`.
+[[unit.step.lesson]]
+kind = "fail"
+id = "stop"
+code = '''
+it = iter([1])
+print(next(it))
+print(next(it))
 '''
-prompt = '''
-Write a generator that announces what it is doing, then consume it partly with `next()` and
-partly with a `for` loop. Watch the order of the lines in the output.
+error = "StopIteration"
+fixed = '''
+it = iter([1])
+print(next(it))
+print(next(it, None))
+'''
+note.en = '''
+`next` on an empty iterator raises `StopIteration`. Outside a `for`, nobody catches it. Give `next` a default when
+running out is normal: `next(it, None)`.
+'''
+note.pt = '''
+O `next` num iterador vazio levanta um `StopIteration`. Fora de um `for`, ninguém o apanha. Dá ao `next` um valor por
+omissão quando acabar é normal: `next(it, None)`.
+'''
 
-**Why:** seeing the body pause and resume is the clearest way to understand laziness.
+[[unit.step.lesson]]
+kind = "text"
+id = "yield-why"
+md.en = '''
+## Generators: functions that pause
+
+A function with `yield` in its body is a **generator function**. Calling it runs **nothing**: it returns a generator
+(an iterator). Each `next` runs the body until the next `yield`, hands out that value and **pauses there**, with all
+its local names intact; the following `next` resumes right after it. When the body ends, the generator raises
+`StopIteration` — so a `for` loop just works.
+
+That is what **lazy** means: a value is computed only when someone asks for it. `yield from other` hands out every
+value of another iterable, one by one.
 '''
-target = '''
-def numbers(limit):
-    print("  start")
-    n = 1
-    while n <= limit:
-        print(f"  yielding {n}")
-        yield n
+md.pt = '''
+## Geradores: funções que param
+
+Uma função com `yield` no corpo é uma **função geradora**. Chamá-la **não corre nada**: devolve um gerador (um
+iterador). Cada `next` corre o corpo até ao `yield` seguinte, entrega esse valor e **pára ali**, com todos os seus nomes
+locais intactos; o `next` seguinte continua logo a seguir. Quando o corpo acaba, o gerador levanta um `StopIteration` —
+por isso um ciclo `for` funciona sem mais nada.
+
+É isso que quer dizer **preguiçoso**: um valor só é calculado quando alguém o pede. O `yield from other` entrega todos
+os valores de outro iterável, um a um.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "pause"
+code = '''
+def tickets(first):
+    n = first
+    while True:
+        yield f"A{n:03}"
         n += 1
-    print("  done")
 
 
-gen = numbers(3)
-print("created", type(gen).__name__)
-print("first:", next(gen))
-for value in gen:
-    print("loop got", value)
-print(sum(numbers(2)))
+gen = tickets(7)
+print(next(gen))
+print(next(gen))
 '''
-line_comments = [
-  "A generator function: the `yield` inside makes it one.",
-  "Runs only when the first value is requested, not at creation.",
-  "A local variable that survives between values.",
-  "Loops until the limit.",
-  "Announces each value just before handing it out.",
-  "Hands `n` to the caller and pauses right here.",
-  "Runs only when the next value is requested.",
-  "Runs once the loop ends, just before `StopIteration`.",
-  "",
-  "",
-  "Creates the generator object; no line of the body has run yet.",
-  "Prints `created generator` before anything from the body.",
-  "The first `next` prints `start` and `yielding 1`, then this line prints `first: 1`.",
-  "The loop resumes the same generator from where it paused.",
-  "Prints `loop got 2` and `loop got 3`, each after its `yielding` line; then `done`.",
-  "A fresh generator consumed by `sum`: its lines appear, then `3` is printed.",
+
+[[unit.step.lesson.frames]]
+line = 8
+stack = [
+  { name = "gen", value = "generator", to = "g1" },
 ]
-explanation = '''
-`created generator` appeared before `start`: calling `numbers(3)` ran nothing. Each `next()`
-ran the body up to one `yield`, so every `yielding n` line comes just before the value is
-used, and `done` appears only when the loop asks for a fourth value. The second generator
-was independent and fresh, so `sum` saw `1 + 2` and printed `3`.
-'''
+heap = [
+  { id = "g1", value = "tickets(7), not started" },
+]
+[unit.step.lesson.frames.note]
+en = "Calling `tickets(7)` ran no line of its body: it only built the generator."
+pt = "Chamar o `tickets(7)` não correu nenhuma linha do corpo: só construiu o gerador."
 
-[[unit.step]]
-kind = "drill"
-id = "py-u14-d3-pipeline"
-title = "A lazy pipeline with itertools"
-points = 10
-difficulty = 14
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
-intro = '''
-Stacking generators forms a **stream-processing pipeline**: each stage pulls one item from
-the stage before it, transforms or filters it, and passes it on. Because no stage builds a
-list, the pipeline uses constant memory and can even run over an infinite source such as
-`itertools.count()`.
-'''
-prompt = '''
-Build a two-stage pipeline (read lines, then parse them) and filter it with a generator
-expression. Then take bounded pieces of infinite streams with `islice` and `takewhile`, and
-join two iterables with `chain`.
-'''
-target = '''
-import itertools
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "first", value = "7" },
+  { name = "n", value = "7" },
+]
+[unit.step.lesson.frames.note]
+en = "The first `next` runs the body up to the `yield`, which hands out `A007` and pauses the generator there."
+pt = "O primeiro `next` corre o corpo até ao `yield`, que entrega o `A007` e pára o gerador ali."
 
+[[unit.step.lesson.frames]]
+line = 9
+stack = [
+  { name = "gen", value = "generator", to = "g1" },
+]
+heap = [
+  { id = "g1", value = "tickets(7), paused at yield, n = 7" },
+]
+[unit.step.lesson.frames.note]
+en = "The program prints `A007`. The generator waits, remembering `n`."
+pt = "O programa imprime o `A007`. O gerador espera, lembrando-se do `n`."
 
-def read_lines():
-    yield "10 apples"
-    yield "# comment"
-    yield "4 pears"
-    yield ""
-    yield "7 plums"
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "first", value = "7" },
+  { name = "n", value = "8" },
+]
+[unit.step.lesson.frames.note]
+en = "The second `next` resumes after the `yield`: `n += 1`, round the loop, and the next `yield` hands out `A008`."
+pt = "O segundo `next` continua depois do `yield`: `n += 1`, volta do ciclo, e o `yield` seguinte entrega o `A008`."
 
-
-def parse(lines):
+[[unit.step.lesson]]
+kind = "run"
+id = "lazy"
+code = '''
+def read_amounts(lines):
     for line in lines:
-        if line and not line.startswith("#"):
-            qty, name = line.split()
-            yield name, int(qty)
+        print("  reading", line)
+        yield int(line)
 
 
-big = (name for name, qty in parse(read_lines()) if qty > 5)
-print(list(big))
-squares = (n * n for n in itertools.count(1))
-print(list(itertools.islice(squares, 5)))
-small = itertools.takewhile(lambda sq: sq < 20, (n * n for n in itertools.count(1)))
+amounts = read_amounts(["150", "900", "1250"])
+print("nothing read yet")
+for amount in amounts:
+    print("got", amount)
+    if amount > 500:
+        break
+
+
+def everything(*groups):
+    for group in groups:
+        yield from group
+
+
+print(list(everything([1, 2], "ab", range(3))))
+'''
+output = '''
+nothing read yet
+  reading 150
+got 150
+  reading 900
+got 900
+[1, 2, 'a', 'b', 0, 1, 2]
+'''
+note.en = '''
+The reading and the using take turns, and `1250` was never read: the loop stopped asking. A list would have read all
+three lines first.
+'''
+note.pt = '''
+A leitura e o uso alternam, e o `1250` nunca foi lido: o ciclo deixou de pedir. Uma lista teria lido as três linhas
+primeiro.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "pipe-why"
+md.en = '''
+## Pipelines
+
+Generators chain: each step takes an iterable and yields values for the next, and nothing runs until the end of the
+chain asks. The `itertools` module has the common steps ready: `count(start)` counts for ever, `islice(it, n)` takes
+the first `n`, `takewhile(test, it)` stops at the first value that fails, `chain(a, b)` walks one after the other. An
+endless generator is fine, as long as something downstream stops asking.
+'''
+md.pt = '''
+## Pipelines
+
+Os geradores encadeiam-se: cada passo recebe um iterável e entrega valores ao seguinte, e nada corre até o fim da
+cadeia pedir. O módulo `itertools` tem os passos comuns prontos: o `count(start)` conta para sempre, o `islice(it, n)`
+tira os primeiros `n`, o `takewhile(test, it)` pára no primeiro valor que não passa, o `chain(a, b)` percorre um a
+seguir ao outro. Um gerador sem fim não faz mal, desde que alguma coisa mais à frente deixe de pedir.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "pipe"
+code = '''
+from itertools import count, islice, takewhile
+
+squares = (n * n for n in count(1))
+print(list(islice(squares, 5)))
+
+small = takewhile(lambda n: n < 50, (n * n for n in count(1)))
 print(list(small))
-print(list(itertools.chain("ab", [1, 2])))
+
+
+def even(values):
+    for v in values:
+        if v % 2 == 0:
+            yield v
+
+
+print(sum(islice(even(count(1)), 4)))
 '''
-line_comments = [
-  "`itertools` provides lazy building blocks for iterators.",
-  "",
-  "",
-  "Stage 1: a source that yields raw lines, standing in for a file.",
-  "First line: a quantity and a fruit.",
-  "A comment line that the parser must skip.",
-  "Another data line.",
-  "A blank line, also skipped.",
-  "The last data line.",
-  "",
-  "",
-  "Stage 2: consumes any iterable of lines and yields parsed pairs.",
-  "Pulls one line at a time from the previous stage.",
-  "Skips blank lines (falsy) and comments.",
-  "Unpacks the two words of the line.",
-  "Yields a `(name, quantity)` pair with the quantity as an `int`.",
-  "",
-  "",
-  "Stage 3: a generator expression keeping names whose quantity is above 5.",
-  "Only now does data flow through all stages: prints `['apples', 'plums']`.",
-  "An infinite stream of squares; nothing is computed yet.",
-  "`islice` takes just the first five: prints `[1, 4, 9, 16, 25]`.",
-  "`takewhile` stops at the first square that is not below 20.",
-  "Prints `[1, 4, 9, 16]`.",
-  "`chain` walks one iterable after another: prints `['a', 'b', 1, 2]`.",
+output = '''
+[1, 4, 9, 16, 25]
+[1, 4, 9, 16, 25, 36, 49]
+20
+'''
+note.en = '''
+`count(1)` never ends, but `islice` and `takewhile` stop asking, so each line finishes. The last one is
+`2 + 4 + 6 + 8`.
+'''
+note.pt = '''
+O `count(1)` nunca acaba, mas o `islice` e o `takewhile` deixam de pedir, por isso cada linha termina. A última é
+`2 + 4 + 6 + 8`.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "once"
+question.en = "What does this program print?"
+question.pt = "O que imprime este programa?"
+code = '''
+squares = (x * x for x in range(3))
+print(sum(squares), sum(squares))
+'''
+options = [
+  { en = "`5 5`", pt = "`5 5`" },
+  { en = "`5 0`", pt = "`5 0`" },
+  { en = "An error", pt = "Um erro" },
 ]
-explanation = '''
-It printed `['apples', 'plums']`, `[1, 4, 9, 16, 25]`, `[1, 4, 9, 16]` and
-`['a', 'b', 1, 2]`. The pipeline processed one line at a time from source to filter, and the
-two infinite streams were safe because `islice` and `takewhile` stopped asking for values.
-Calling `list()` directly on `itertools.count(1)` would never finish.
+answer = 1
+why.en = "The first `sum` walks the generator to the end (`0 + 1 + 4`). The second gets the same, already empty generator, so its sum is `0`."
+why.pt = "O primeiro `sum` percorre o gerador até ao fim (`0 + 1 + 4`). O segundo recebe o mesmo gerador, já vazio, por isso a soma dele é `0`."
+
+[[unit.step.lesson]]
+kind = "note"
+id = "once-note"
+tone = "warning"
+md.en = '''
+**A generator can be walked only once — and it fails silently.** A second pass is simply empty, with no error. When a
+function needs the values twice, either do everything in one pass or keep them with `list(values)` first.
 '''
+md.pt = '''
+**Um gerador só pode ser percorrido uma vez — e falha em silêncio.** Uma segunda passagem fica simplesmente vazia, sem
+erro. Quando uma função precisa dos valores duas vezes, ou faz tudo numa só passagem ou guarda-os primeiro com o
+`list(values)`.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "It means", pt = "Quer dizer" },
+]
+rows = [
+  [
+    { en = "`it = iter(xs)` / `next(it)`", pt = "`it = iter(xs)` / `next(it)`" },
+    { en = "An iterator / its next value", pt = "Um iterador / o seu valor seguinte" },
+  ],
+  [
+    { en = "`next(it, None)`", pt = "`next(it, None)`" },
+    { en = "`None` instead of `StopIteration` at the end", pt = "O `None` em vez do `StopIteration` no fim" },
+  ],
+  [
+    { en = "`def f(): … yield x`", pt = "`def f(): … yield x`" },
+    { en = "A generator function: calling it runs nothing", pt = "Uma função geradora: chamá-la não corre nada" },
+  ],
+  [
+    { en = "`yield from xs`", pt = "`yield from xs`" },
+    { en = "Every value of `xs`, one by one", pt = "Cada valor do `xs`, um a um" },
+  ],
+  [
+    { en = "`(f(x) for x in xs)`", pt = "`(f(x) for x in xs)`" },
+    { en = "A generator expression", pt = "Uma expressão geradora" },
+  ],
+  [
+    { en = "`islice(it, n)`, `takewhile(ok, it)`", pt = "`islice(it, n)`, `takewhile(ok, it)`" },
+    { en = "Stop asking after `n` / at the first failure", pt = "Deixar de pedir depois de `n` / na primeira falha" },
+  ],
+  [
+    { en = "`list(gen)`", pt = "`list(gen)`" },
+    { en = "All the values, kept — needed to walk them twice", pt = "Todos os valores, guardados — preciso para os percorrer duas vezes" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
-id = "py-u14-x1-moving-average"
-title = "Implement moving_average"
-points = 30
+id = "py-u14-x1-stats"
+title = "The total that came out zero"
+points = 20
 difficulty = 14
-entry = "moving_average"
+task = "fix"
+entry = "count_and_total"
 run_command = "python3 -m unittest"
-intro = '''
-A **sliding window** keeps only the last `k` items of a stream. Updating a running total as
-one value enters and one leaves makes each step O(1) instead of re-summing the whole window.
-Written as a generator, the computation works on streams of any length, including endless
-ones, using memory proportional to the window, not to the data.
-'''
+intro = "The second pass over a generator finds nothing."
 instructions = '''
-## Your turn
+`count_and_total(amounts)` returns `(how many, their sum)`. `amounts` can be any iterable — a list, or a generator
+that reads a file. With a list it works; with a generator the total is always `0`. **Fix it**, in one pass over
+`amounts`.
 
-Implement the generator function `moving_average`:
-
-```python
-def moving_average(values: Iterable[float], window: int) -> Iterator[float]: ...
-```
-
-It yields the average of each run of `window` consecutive values, as a `float`, starting as
-soon as the first `window` values have been seen.
-
-- It must be **lazy**: it returns an iterator and reads `values` one item at a time, so it
-  works on generators and on infinite iterators such as `itertools.count()`.
-- If there are fewer than `window` values, it yields nothing.
-- If `window` is less than 1, it raises `ValueError` (it is fine if the error appears when
-  iteration starts).
-
-Examples:
-
-- `list(moving_average([1, 2, 3, 4, 5], 2))` → `[1.5, 2.5, 3.5, 4.5]`
-- `list(moving_average([2, 4, 6, 8], 3))` → `[4.0, 6.0]`
-- `list(moving_average([1, 2], 5))` → `[]`
-- `list(islice(moving_average(count(1), 3), 2))` → `[2.0, 3.0]`
-
-**Hint:** you cannot call `len()` or slice a generator. Keep the current window and its sum
-as you go; `collections.deque` is handy for dropping the oldest value.
-
-Hidden tests decide correctness. Implement it, then submit.
+- `count_and_total([150, 900])` → `(2, 1050)`
+- `count_and_total(int(t) for t in ["150", "900"])` → `(2, 1050)`
 '''
 starter = '''
-from collections.abc import Iterable, Iterator
-
-
-def moving_average(values: Iterable[float], window: int) -> Iterator[float]:
-    """Lazily yield the average of every `window` consecutive values."""
-    raise NotImplementedError
+def count_and_total(amounts):
+    """Return (count, sum) of amounts, any iterable, in one pass."""
+    count = sum(1 for _ in amounts)
+    total = sum(amounts)
+    return count, total
 '''
 tests = '''
-import itertools
+class TestCountAndTotal(unittest.TestCase):
+    def test_list(self):
+        self.assertEqual(count_and_total([150, 900]), (2, 1050))
 
+    def test_generator(self):
+        self.assertEqual(count_and_total(int(t) for t in ["150", "900"]), (2, 1050))
 
-class MovingAverageTests(unittest.TestCase):
-    def test_window_of_two(self):
-        self.assertEqual(list(moving_average([1, 2, 3, 4, 5], 2)), [1.5, 2.5, 3.5, 4.5])
+    def test_empty(self):
+        self.assertEqual(count_and_total(iter([])), (0, 0))
 
-    def test_window_of_three(self):
-        self.assertEqual(list(moving_average([2, 4, 6, 8], 3)), [4.0, 6.0])
+    def test_one_pass(self):
+        asked = []
 
-    def test_window_one_yields_floats(self):
-        result = list(moving_average([3, -1, 0], 1))
-        self.assertEqual(result, [3.0, -1.0, 0.0])
-        self.assertTrue(all(isinstance(x, float) for x in result))
+        def amounts():
+            for a in (10, 20, 30):
+                asked.append(a)
+                yield a
 
-    def test_too_few_values_and_empty(self):
-        self.assertEqual(list(moving_average([1, 2], 5)), [])
-        self.assertEqual(list(moving_average([], 1)), [])
-        self.assertEqual(list(moving_average([7, 7, 7], 3)), [7.0])
-
-    def test_negative_numbers(self):
-        self.assertEqual(list(moving_average([-4, -2, 0, 2], 2)), [-3.0, -1.0, 1.0])
-
-    def test_returns_an_iterator(self):
-        result = moving_average([1, 2, 3], 2)
-        self.assertIs(iter(result), result)
-        self.assertEqual(next(result), 1.5)
-
-    def test_accepts_a_generator(self):
-        gen = (x for x in range(1, 6))
-        self.assertEqual(list(moving_average(gen, 5)), [3.0])
-
-    def test_works_on_an_endless_stream(self):
-        def endless():
-            for x in itertools.count(1):
-                if x > 1000:
-                    raise AssertionError("read far more values than needed: is it lazy?")
-                yield x
-
-        stream = moving_average(endless(), 3)
-        self.assertEqual(list(itertools.islice(stream, 4)), [2.0, 3.0, 4.0, 5.0])
-
-    def test_reads_lazily(self):
-        pulled = []
-
-        def source():
-            for x in [10, 20, 30, 40]:
-                pulled.append(x)
-                yield x
-
-        stream = moving_average(source(), 2)
-        self.assertEqual(next(stream), 15.0)
-        self.assertEqual(pulled, [10, 20])
-
-    def test_floats(self):
-        result = list(moving_average([0.1, 0.2, 0.3, 0.4], 2))
-        self.assertEqual(len(result), 3)
-        for got, want in zip(result, [0.15, 0.25, 0.35]):
-            self.assertAlmostEqual(got, want)
-
-    def test_large_input(self):
-        n, k = 20000, 100
-        result = list(moving_average(range(n), k))
-        self.assertEqual(len(result), n - k + 1)
-        self.assertEqual(result[0], (k - 1) / 2)
-        self.assertEqual(result[-1], (n - k + n - 1) / 2)
-
-    def test_invalid_window(self):
-        for bad in (0, -3):
-            with self.subTest(window=bad):
-                with self.assertRaises(ValueError):
-                    list(moving_average([1, 2, 3], bad))
+        self.assertEqual(count_and_total(amounts()), (3, 60))
+        self.assertEqual(asked, [10, 20, 30])
 '''
+hints = [
+  { en = "`sum(1 for _ in amounts)` already used the generator up, so `sum(amounts)` sees nothing.", pt = "O `sum(1 for _ in amounts)` já gastou o gerador, por isso o `sum(amounts)` não vê nada." },
+  { en = "One `for amount in amounts:` loop that adds `1` to `count` and `amount` to `total`.", pt = "Um só ciclo `for amount in amounts:` que soma `1` ao `count` e o `amount` ao `total`." },
+]
+[unit.step.pt]
+title = "O total que deu zero"
+intro = "A segunda passagem por um gerador não encontra nada."
+instructions = '''
+O `count_and_total(amounts)` devolve `(quantos, a sua soma)`. O `amounts` pode ser qualquer iterável — uma lista, ou um
+gerador que lê um ficheiro. Com uma lista funciona; com um gerador o total é sempre `0`. **Corrige-o**, numa só
+passagem pelo `amounts`.
 
+- `count_and_total([150, 900])` → `(2, 1050)`
+- `count_and_total(int(t) for t in ["150", "900"])` → `(2, 1050)`
+'''
 [unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
 solution = '''
-from collections import deque
-from collections.abc import Iterable, Iterator
+def count_and_total(amounts):
+    """Return (count, sum) of amounts, any iterable, in one pass."""
+    count = 0
+    total = 0
+    for amount in amounts:
+        count += 1
+        total += amount
+    return count, total
+'''
+justification = "One pass over the `n` amounts, keeping only two numbers."
+justification_pt = "Uma passagem pelos `n` montantes, guardando só dois números."
+
+[[unit.step]]
+kind = "challenge"
+id = "py-u14-x2-batches"
+title = "Boxes of six"
+points = 25
+difficulty = 14
+task = "write"
+entry = "batches"
+run_command = "python3 -m unittest"
+intro = "Lazily cut any iterable into lists of a given size."
+instructions = '''
+Write the generator `batches(items, size)`: it yields lists of `size` consecutive items, the last one shorter if
+there are not enough. It must be **lazy** — it works on an endless iterable, reading only what it needs — and a `size`
+below 1 raises `ValueError`.
+
+- `list(batches(["a", "b", "c", "d", "e"], 2))` → `[["a", "b"], ["c", "d"], ["e"]]`
+- `list(batches([], 3))` → `[]`
+'''
+starter = '''
+def batches(items, size):
+    """Yield lists of size consecutive items (the last may be shorter); ValueError when size < 1."""
+    raise NotImplementedError
+    yield
+'''
+tests = '''
+from itertools import count, islice
 
 
-def moving_average(values: Iterable[float], window: int) -> Iterator[float]:
-    """Lazily yield the average of every `window` consecutive values."""
+class TestBatches(unittest.TestCase):
+    def test_example(self):
+        self.assertEqual(list(batches(["a", "b", "c", "d", "e"], 2)), [["a", "b"], ["c", "d"], ["e"]])
+
+    def test_exact(self):
+        self.assertEqual(list(batches(range(6), 3)), [[0, 1, 2], [3, 4, 5]])
+
+    def test_empty(self):
+        self.assertEqual(list(batches([], 3)), [])
+
+    def test_lazy_on_endless(self):
+        self.assertEqual(list(islice(batches(count(1), 6), 2)), [[1, 2, 3, 4, 5, 6], [7, 8, 9, 10, 11, 12]])
+
+    def test_bad_size(self):
+        with self.assertRaises(ValueError):
+            list(batches([1, 2], 0))
+'''
+hints = [
+  { en = "Fill a `batch` list; when it reaches `size`, `yield` it and start a new one. After the loop, yield what is left, if anything.", pt = "Enche uma lista `batch`; quando chegar ao `size`, faz `yield` dela e começa uma nova. Depois do ciclo, entrega o que sobrar, se sobrar." },
+  { en = "Start a **new** list after each `yield` (`batch = []`), not `batch.clear()` — the caller still holds the one you gave.", pt = "Começa uma lista **nova** depois de cada `yield` (`batch = []`), não `batch.clear()` — quem chamou ainda tem a que lhe deste." },
+]
+[unit.step.pt]
+title = "Caixas de seis"
+intro = "Cortar qualquer iterável em listas de um tamanho, de forma preguiçosa."
+instructions = '''
+Escreve o gerador `batches(items, size)`: entrega listas de `size` artigos seguidos, a última mais curta se não houver
+que chegue. Tem de ser **preguiçoso** — funciona num iterável sem fim, lendo só o que precisa — e um `size` abaixo de 1
+levanta um `ValueError`.
+
+- `list(batches(["a", "b", "c", "d", "e"], 2))` → `[["a", "b"], ["c", "d"], ["e"]]`
+- `list(batches([], 3))` → `[]`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(size)"
+solution = '''
+def batches(items, size):
+    """Yield lists of size consecutive items (the last may be shorter); ValueError when size < 1."""
+    if size < 1:
+        raise ValueError(f"size must be at least 1, got {size}")
+    batch = []
+    for item in items:
+        batch.append(item)
+        if len(batch) == size:
+            yield batch
+            batch = []
+    if batch:
+        yield batch
+'''
+justification = "Each of the `n` items is appended once; only the current batch, at most `size` items, is held."
+justification_pt = "Cada um dos `n` artigos é acrescentado uma vez; só a caixa actual, no máximo `size` artigos, é guardada."
+
+[[unit.step]]
+kind = "challenge"
+id = "py-u14-x3-average"
+title = "A moving average"
+points = 30
+difficulty = 15
+task = "complete"
+entry = "moving_average"
+run_command = "python3 -m unittest"
+intro = "The average of the last few values, as they arrive."
+instructions = '''
+A shop watches its sales with a **moving average**: for each new day, the average of the last `window` days.
+`moving_average(values, window)` yields one average — rounded to 2 places — for each position where a full window
+ends, lazily, so it works on an endless stream. The checks and the loop are done. **Complete the body of the loop.**
+
+- `list(moving_average([10, 20, 30, 40], 2))` → `[15.0, 25.0, 35.0]`
+- `list(moving_average([10, 20], 3))` → `[]`
+'''
+starter = '''
+def moving_average(values, window):
+    """Lazily yield the average (2 places) of every window of consecutive values."""
     if window < 1:
-        raise ValueError("window must be at least 1")
-    recent: deque[float] = deque()
-    total = 0.0
+        raise ValueError(f"window must be at least 1, got {window}")
+    recent = []
+    total = 0
+    for value in values:
+        # TODO: add value to recent and total, drop the oldest when there are more than window,
+        # and yield the rounded average only when recent holds a full window
+        yield 0.0
+'''
+tests = '''
+from itertools import count, islice
+
+
+class TestMovingAverage(unittest.TestCase):
+    def test_example(self):
+        self.assertEqual(list(moving_average([10, 20, 30, 40], 2)), [15.0, 25.0, 35.0])
+
+    def test_not_enough(self):
+        self.assertEqual(list(moving_average([10, 20], 3)), [])
+
+    def test_window_one(self):
+        self.assertEqual(list(moving_average([5, 7], 1)), [5.0, 7.0])
+
+    def test_rounding(self):
+        self.assertEqual(list(moving_average([1, 1, 2], 3)), [1.33])
+
+    def test_lazy_on_endless(self):
+        self.assertEqual(list(islice(moving_average(count(1), 2), 3)), [1.5, 2.5, 3.5])
+
+    def test_bad_window(self):
+        with self.assertRaises(ValueError):
+            list(moving_average([1], 0))
+'''
+hints = [
+  { en = "Keep a running `total`: add the new value, and when the window is too long subtract the one you `pop(0)`.", pt = "Guarda um `total` corrido: soma o valor novo, e quando a janela fica comprida demais subtrai o que tiras com o `pop(0)`." },
+  { en = "`yield round(total / window, 2)` only `if len(recent) == window` — not on every value.", pt = "`yield round(total / window, 2)` só `if len(recent) == window` — não em todos os valores." },
+]
+[unit.step.pt]
+title = "Uma média móvel"
+intro = "A média dos últimos valores, à medida que chegam."
+instructions = '''
+Uma loja acompanha as vendas com uma **média móvel**: para cada dia novo, a média dos últimos `window` dias. O
+`moving_average(values, window)` entrega uma média — arredondada a 2 casas — para cada posição em que acaba uma janela
+completa, de forma preguiçosa, por isso funciona num fluxo sem fim. As verificações e o ciclo estão feitos.
+**Completa o corpo do ciclo.**
+
+- `list(moving_average([10, 20, 30, 40], 2))` → `[15.0, 25.0, 35.0]`
+- `list(moving_average([10, 20], 3))` → `[]`
+'''
+[unit.step.gabarito]
+time = "O(n · w)"
+space = "O(w)"
+solution = '''
+def moving_average(values, window):
+    """Lazily yield the average (2 places) of every window of consecutive values."""
+    if window < 1:
+        raise ValueError(f"window must be at least 1, got {window}")
+    recent = []
+    total = 0
     for value in values:
         recent.append(value)
         total += value
         if len(recent) > window:
-            total -= recent.popleft()
+            total -= recent.pop(0)
         if len(recent) == window:
-            yield total / window
+            yield round(total / window, 2)
 '''
-time = "O(n)"
-space = "O(k)"
-justification = '''
-The generator reads each of the `n` input values exactly once. For every value it does a
-constant amount of work: one `append`, one addition, at most one `popleft` and subtraction
-(both **O(1)** on a `deque`), and one division. The total time is therefore **O(n)**,
-independent of the window size `k`. Re-summing the window for every output would cost
-**O(n·k)** instead.
-
-The only state kept between values is the deque, which never holds more than `k + 1` items,
-and the running total, so the extra memory is **O(k)**. Because the function is a generator,
-the input is never materialised as a list, which is why it also works on an infinite stream.
-'''
+justification = "Each of the `n` values is added once; `recent.pop(0)` shifts the `w` values of the window, so each step costs O(w). A `collections.deque` with `popleft()` would make it O(n)."
+justification_pt = "Cada um dos `n` valores é somado uma vez; o `recent.pop(0)` desloca os `w` valores da janela, por isso cada passo custa O(w). Um `collections.deque` com o `popleft()` torná-lo-ia O(n)."
 
 [[unit]]
 id = "py-u15-modules-testing"
 title = "Modules, packages & unittest"
-level = "intermediate"
-difficulty = 15
 intro = '''
-Real programs are split across files, and real code is checked by tests rather than by eye.
-This unit shows how Python finds and runs **modules** and **packages**, what the
-`if __name__ == "__main__":` guard is for, and how to write automated tests with the built-in
-`unittest` framework. You will finish by writing a small module with a clean public interface.
+Real programs are split across files, and real code is checked by tests rather than by eye. This unit shows how Python finds and imports modules and packages, what the `if __name__ == "__main__":` guard is for, how a module says what it exports, and how to write automated tests with the built-in `unittest` — good enough to catch the bugs that matter.
 '''
-concepts = '''
-## The idea
+difficulty = 15
+level = "intermediate"
 
-As a program grows, one file stops being manageable. Splitting code into **modules** gives
-each part a name, a clear job and its own **namespace**, so two files can both define
-`load()` without clashing. A module exposes a small **public interface** and keeps its helpers
-private, which is the same encapsulation idea you met with classes, one level up.
-
-Splitting code only pays off if you can change one part without breaking another. That is
-the job of **automated tests**: small programs that call your code with known inputs and
-check the outputs. A suite that runs in a second lets you refactor with confidence, and it
-documents, in executable form, what the code promises to do.
-
-## How Python does it
-
-Every `.py` file is a module; its name is the file name without `.py`. A folder of modules
-with an `__init__.py` file is a **package**, and dots name the path: `shop.billing` is
-`shop/billing.py`.
-
-```python
-import math                        # the whole module, used as math.sqrt
-import statistics as stats         # an alias
-from collections import Counter    # one name copied into this namespace
-from shop.billing import total     # a name from a module inside a package
-```
-
-The first `import` of a module **runs the whole file once** and caches the result in
-`sys.modules`, so later imports are free. Inside every module, `__name__` holds its name,
-except in the file you launched, where it is `"__main__"`. That gives the classic guard:
-
-```python
-def main() -> None:
-    print("running as a script")
-
-if __name__ == "__main__":
-    main()
-```
-
-The guarded code runs with `python3 tool.py` but not on `import tool`. A module can also list
-its public names in `__all__`; `from module import *` then imports exactly those names.
-Without `__all__`, it imports every name that does not start with an underscore.
-
-`unittest` organises tests as methods on a `unittest.TestCase` subclass. Every method whose
-name starts with `test` is one test, and assertion methods report precisely what went wrong:
-
-```python
-import unittest
-
-class MathTests(unittest.TestCase):
-    def test_floor_division(self):
-        self.assertEqual(7 // 2, 3)
-
-    def test_bad_conversion(self):
-        with self.assertRaises(ValueError):
-            int("seven")
-```
-
-Run a test file with `python3 -m unittest test_math`, or discover every `test_*.py` file with
-`python3 -m unittest`.
-
-## What is special or tricky
-
-- **Top-level code runs on import.** A stray `print` or a slow computation at module level
-  happens every time someone imports the file. Put it under the `__main__` guard.
-- **Don't name your file after a library module.** A local `random.py` or `json.py` hides the
-  real one from every `import` in that folder.
-- **Circular imports** (`a` imports `b`, which imports `a`) fail with half-initialised
-  modules. Move the shared code into a third module.
-- **A leading underscore means private.** `_helper` is still importable by name, but
-  `import *` skips it and readers know not to depend on it.
-- **Test names must start with `test`**, or the runner silently skips them.
-
-## What you will practise
-
-You will import standard modules in several forms, write a file that is both a module and a
-script, and run a `unittest` suite from code. The challenge asks you to write a module with
-a declared public interface, private helpers and no side effects on import.
+[unit.pt]
+title = "Módulos, pacotes e unittest"
+intro = '''
+Os programas a sério estão divididos por ficheiros, e o código a sério é verificado por testes em vez de a olho. Esta unidade mostra como o Python encontra e importa módulos e pacotes, para que serve a guarda `if __name__ == "__main__":`, como um módulo diz o que exporta, e como escrever testes automáticos com o `unittest` que vem com o Python — bons o suficiente para apanhar os bugs que importam.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "py-u15-c1-modules"
+id = "py-u15-lesson"
 title = "Modules, __name__ and tests"
 points = 5
 difficulty = 15
 intro = '''
-A module is a namespace backed by a file. Python's import system finds the file on
-`sys.path`, executes it once, and caches the resulting module object in `sys.modules`. The
-special variable `__name__` tells a file whether it is being imported or run directly, which
-is how one file can be both a library and a program.
+`import` in its forms, `ModuleNotFoundError` and `ImportError`, the `__main__` guard, packages and `__all__`, and `unittest.TestCase` with `assertEqual`, `assertRaises` and `setUp`.
 '''
-body = '''
-## One file, two roles
-
-Suppose `temperature.py` contains:
-
-```python
-def to_fahrenheit(celsius: float) -> float:
-    return celsius * 9 / 5 + 32
-
-if __name__ == "__main__":
-    print(to_fahrenheit(100))
-```
-
-- `python3 temperature.py` runs the file as the **main program**: `__name__` is `"__main__"`,
-  so it prints `212.0`.
-- `import temperature` in another file runs it as a **module**: `__name__` is
-  `"temperature"`, so nothing is printed and the caller just gets the function.
-
-## Packages
-
-```text
-shop/
-    __init__.py      runs when the package is first imported
-    billing.py       import shop.billing
-    stock.py         from shop import stock
-```
-
-Inside a package, `from . import stock` imports a sibling module (a **relative import**).
-`python3 -m shop.billing` runs a module of a package as a script.
-
-## Public and private
-
-Names starting with `_` are internal by convention. `__all__ = ["to_fahrenheit"]` declares the
-public interface and controls what `from temperature import *` brings in.
-
-## A test, end to end
-
-```python
-import unittest
-from temperature import to_fahrenheit
-
-class ConversionTests(unittest.TestCase):
-    def test_boiling_point(self):
-        self.assertEqual(to_fahrenheit(100), 212.0)
-```
-
-`python3 -m unittest` discovers files named `test_*.py`, runs every `test*` method, and
-reports dots for passes, `F` for failed assertions and `E` for unexpected exceptions.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "py-u15-d1-imports"
-title = "Importing in every form"
-points = 10
-difficulty = 15
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
+[unit.step.pt]
+title = "Módulos, o __name__ e os testes"
 intro = '''
-`import` binds a name in the current namespace: either the module object itself or a name
-copied out of it. Qualified access (`math.sqrt`) keeps it obvious where a name comes from;
-`from ... import` is shorter but puts the name directly into your namespace, where it can
-shadow your own.
+O `import` nas suas formas, o `ModuleNotFoundError` e o `ImportError`, a guarda do `__main__`, os pacotes e o `__all__`, e o `unittest.TestCase` com o `assertEqual`, o `assertRaises` e o `setUp`.
 '''
-prompt = '''
-Import four standard-library modules in four different ways and use each one. Finish by
-printing module names, including the name of the file you are running.
+
+[[unit.step.lesson]]
+kind = "text"
+id = "import-why"
+md.en = '''
+## Modules and `import`
+
+Every `.py` file is a **module**, and its name is the file name without `.py`. `import math` runs the module once and
+gives you its names behind a prefix, `math.sqrt`; `from math import sqrt` brings one name in directly; `import
+statistics as st` gives a short alias. Python looks for modules in the folder of the program first, then in the
+standard library and the installed packages.
+
+Prefer the prefix form: `math.floor(x)` says where `floor` comes from. Avoid `from module import *` in your own code —
+nobody can tell where a name came from.
 '''
-target = '''
+md.pt = '''
+## Os módulos e o `import`
+
+Cada ficheiro `.py` é um **módulo**, e o seu nome é o nome do ficheiro sem o `.py`. O `import math` corre o módulo uma
+vez e dá-te os seus nomes atrás de um prefixo, `math.sqrt`; o `from math import sqrt` traz um nome directamente; o
+`import statistics as st` dá um nome curto. O Python procura os módulos primeiro na pasta do programa, depois na
+biblioteca padrão e nos pacotes instalados.
+
+Prefere a forma com prefixo: o `math.floor(x)` diz de onde vem o `floor`. Evita o `from module import *` no teu código
+— ninguém consegue saber de onde veio um nome.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "import"
+code = '''
 import math
-import statistics as stats
+import statistics as st
 from collections import Counter
+
+prices = [150, 900, 1250, 400]
+print(math.floor(st.mean(prices)), st.median(prices))
+print(math.ceil(1250 / 400))
+print(Counter("banana").most_common(1))
+'''
+output = '''
+675 650.0
+4
+[('a', 3)]
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "notfound"
+code = '''
+import maths
+
+print(maths.sqrt(16))
+'''
+error = "No module named 'maths'"
+fixed = '''
+import math
+
+print(math.sqrt(16))
+'''
+note.en = '''
+There is no module called `maths` in the program's folder nor in the library: the name is `math`. The same error
+appears when a package was not installed.
+'''
+note.pt = '''
+Não há nenhum módulo chamado `maths` na pasta do programa nem na biblioteca: o nome é `math`. O mesmo erro aparece
+quando um pacote não foi instalado.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "noname"
+code = '''
+from math import squareroot
+
+print(squareroot(16))
+'''
+error = "cannot import name 'squareroot' from 'math'"
+fixed = '''
+from math import sqrt
+
+print(sqrt(16))
+'''
+note.en = '''
+The module exists, but it has no such name. `dir(math)` lists what it has; the documentation says what each does.
+'''
+note.pt = '''
+O módulo existe, mas não tem esse nome. O `dir(math)` lista o que ele tem; a documentação diz o que cada um faz.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "main-why"
+md.en = '''
+## `__name__` and the main guard
+
+Python gives each module a name in `__name__`. The file you **run** is called `"__main__"`; a file that is
+**imported** gets its module name. So code under `if __name__ == "__main__":` runs when the file is a program and not
+when another file imports it — which is how one file can be both a tool you run and a library you test. Without the
+guard, importing the module would run the program: read input, print, maybe write files.
+'''
+md.pt = '''
+## O `__name__` e a guarda do main
+
+O Python dá a cada módulo um nome no `__name__`. O ficheiro que **corres** chama-se `"__main__"`; um ficheiro que é
+**importado** recebe o seu nome de módulo. Por isso o código debaixo do `if __name__ == "__main__":` corre quando o
+ficheiro é um programa e não quando outro ficheiro o importa — é assim que um ficheiro pode ser ao mesmo tempo uma
+ferramenta que corres e uma biblioteca que testas. Sem a guarda, importar o módulo correria o programa: ler dados,
+imprimir, talvez escrever ficheiros.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "main"
+code = '''
+import importlib
+import subprocess
+import sys
 from pathlib import Path
 
-print(math.sqrt(16), math.pi > 3)
-print(stats.mean([2, 4, 9]))
-print(Counter("banana").most_common(1))
-print(Path("src/app/main.py").suffix)
-print(math.__name__, stats.__name__)
-print(__name__)
-'''
-line_comments = [
-  "Imports the whole `math` module; its names are reached as `math.<name>`.",
-  "Imports `statistics` under the shorter alias `stats`.",
-  "Copies just the `Counter` class into this file's namespace.",
-  "Copies just the `Path` class from `pathlib`.",
-  "",
-  "Qualified calls to the module: prints `4.0 True`.",
-  "The alias refers to the same module: the mean of 2, 4 and 9 prints `5`.",
-  "`Counter` is used without a prefix: prints `[('a', 3)]`.",
-  "`suffix` is the file extension: prints `.py`.",
-  "A module knows its real name, even behind an alias: prints `math statistics`.",
-  "The file you run directly is named `__main__`: prints `__main__`.",
-]
-explanation = '''
-It printed `4.0 True`, `5`, `[('a', 3)]`, `.py`, `math statistics` and `__main__`. The alias
-`stats` changed only the local name; the module still calls itself `statistics`. The last
-line shows the value that the `__main__` guard tests: the program you launch is always named
-`"__main__"`.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "py-u15-d2-main-guard"
-title = "A module that is also a script"
-points = 10
-difficulty = 15
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
-intro = '''
-Importing a module executes its top level, so a file that does work at import time imposes
-that work on every importer. The `__main__` guard separates **definitions** (safe to import)
-from **actions** (run only when the file is the program), which is what makes a file both
-reusable and runnable.
-'''
-prompt = '''
-Write a small module with a constant, a function and a `main` function, and call `main`
-only from inside the `if __name__ == "__main__":` guard.
-
-**Why:** this is the standard layout of a Python script. Another file could `import` it and
-reuse `greet` without triggering the prints.
-'''
-target = '''
-"""greet.py: a tiny module that is also a script."""
-
-DEFAULT_NAME = "world"
+Path("vat.py").write_text("""
+def with_vat(price):
+    return round(price * 1.14)
 
 
-def greet(name: str = DEFAULT_NAME) -> str:
-    return f"Hello, {name}!"
-
-
-def main() -> None:
-    print(greet())
-    print(greet("Python"))
-    print("running as", __name__)
-
+print("vat.py is", __name__)
 
 if __name__ == "__main__":
-    main()
+    print("demo:", with_vat(1000))
+""", encoding="utf-8")
+importlib.invalidate_caches()  # vat.py was written after Python started
+
+import vat
+
+print(vat.with_vat(150))
+print(subprocess.run([sys.executable, "vat.py"], capture_output=True, text=True).stdout, end="")
 '''
-line_comments = [
-  "A module docstring: the first string in the file documents the module.",
-  "",
-  "A module-level constant, written in capitals by convention.",
-  "",
-  "",
-  "A reusable function; its default argument is the constant.",
-  "Builds and returns the greeting.",
-  "",
-  "",
-  "`main` gathers everything the script does when it runs.",
-  "Prints `Hello, world!` using the default.",
-  "Prints `Hello, Python!`.",
-  "Prints `running as __main__`, because this file was launched directly.",
-  "",
-  "",
-  "True only when the file is run, not when it is imported.",
-  "So the actions happen only for `python3 main.py`.",
-]
-explanation = '''
-It printed `Hello, world!`, `Hello, Python!` and `running as __main__`. Because the file was
-run directly, `__name__` was `"__main__"` and the guard called `main()`. If another file did
-`import greet`, Python would define `DEFAULT_NAME`, `greet` and `main` and print nothing.
+output = '''
+vat.py is vat
+171
+vat.py is __main__
+demo: 1140
+'''
+note.en = '''
+This program writes a module, `vat.py`, then uses it in both ways. Imported, its `__name__` is `"vat"` and the demo
+does not run; run as a program, it is `"__main__"` and the demo runs. The `print` outside the guard runs both times. (`invalidate_caches()` is only needed because the module was written while the program runs.)
+'''
+note.pt = '''
+Este programa escreve um módulo, o `vat.py`, e depois usa-o das duas maneiras. Importado, o seu `__name__` é `"vat"` e
+a demonstração não corre; corrido como programa, é `"__main__"` e a demonstração corre. O `print` fora da guarda corre
+das duas vezes. (O `invalidate_caches()` só é preciso porque o módulo foi escrito enquanto o programa corre.)
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "py-u15-d3-unittest"
-title = "A unittest suite"
-points = 10
-difficulty = 15
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
-intro = '''
-A unit test fixes an input and asserts an expected output, turning a specification into code
-that a machine can check on every change. `unittest` follows the **xUnit** design: test cases
-are classes, tests are methods, and a runner collects the results. Running it from code here
-keeps the output short and identical on every run.
+[[unit.step.lesson]]
+kind = "text"
+id = "package-why"
+md.en = '''
+## Packages and `__all__`
+
+A **package** is a folder of modules with an `__init__.py` file (it may be empty). `from shop.tax import with_vat`
+imports the module `tax.py` inside the folder `shop`. Names starting with `_` are **private by convention**: helpers
+the module does not promise to keep. A module can list its public names in `__all__ = ["with_vat"]`, which is what
+`from module import *` takes and what readers and tools treat as its interface.
 '''
-prompt = '''
-Write a function and a `TestCase` with four tests for it, including an edge case. Load the
-tests, run them with a runner that writes its report to an in-memory stream, and print a
-summary of the result.
+md.pt = '''
+## Os pacotes e o `__all__`
+
+Um **pacote** é uma pasta de módulos com um ficheiro `__init__.py` (pode estar vazio). O `from shop.tax import
+with_vat` importa o módulo `tax.py` dentro da pasta `shop`. Os nomes que começam com `_` são **privados por
+convenção**: ajudantes que o módulo não promete manter. Um módulo pode listar os seus nomes públicos no
+`__all__ = ["with_vat"]`, que é o que o `from module import *` leva e o que os leitores e as ferramentas tratam como a
+sua interface.
 '''
-target = '''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "package"
+code = '''
+import importlib
+from pathlib import Path
+
+Path("shop").mkdir(exist_ok=True)
+Path("shop/__init__.py").write_text("", encoding="utf-8")
+Path("shop/tax.py").write_text("""
+__all__ = ["with_vat"]
+
+RATE = 0.14
+
+
+def _round_kz(value):
+    return round(value)
+
+
+def with_vat(price):
+    return _round_kz(price * (1 + RATE))
+""", encoding="utf-8")
+importlib.invalidate_caches()
+
+from shop.tax import with_vat
+from shop import tax
+
+print(with_vat(1000), tax.RATE)
+print(tax.__all__)
+'''
+output = '''
+1140 0.14
+['with_vat']
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "unittest-why"
+md.en = '''
+## Tests with `unittest`
+
+A **test** is code that calls your code with known inputs and checks the answer. With `unittest`, tests are methods
+whose names start with `test` in a class that extends `unittest.TestCase`. Inside, `self.assertEqual(got, expected)`
+checks a value, `self.assertTrue(x)` a condition, and `with self.assertRaises(ValueError):` that a block raises. A
+method `setUp(self)` runs before **each** test, so every test starts from the same state.
+
+`python3 -m unittest` finds the files named `test*.py` and runs every test; a failure shows the expected value next to
+the one you got. A test is only as good as the bugs it catches: test the edges — empty, zero, the boundary — not just
+the easy case.
+'''
+md.pt = '''
+## Os testes com o `unittest`
+
+Um **teste** é código que chama o teu código com entradas conhecidas e verifica a resposta. Com o `unittest`, os
+testes são métodos cujo nome começa por `test` numa classe que estende o `unittest.TestCase`. Lá dentro, o
+`self.assertEqual(got, expected)` verifica um valor, o `self.assertTrue(x)` uma condição, e o
+`with self.assertRaises(ValueError):` que um bloco levanta um erro. Um método `setUp(self)` corre antes de **cada**
+teste, por isso todos os testes começam do mesmo estado.
+
+O `python3 -m unittest` encontra os ficheiros chamados `test*.py` e corre todos os testes; uma falha mostra o valor
+esperado ao lado do que recebeste. Um teste só vale os bugs que apanha: testa as pontas — o vazio, o zero, a fronteira
+— e não só o caso fácil.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "unittest"
+code = '''
 import io
 import unittest
 
 
-def is_palindrome(text: str) -> bool:
-    cleaned = [c.lower() for c in text if c.isalnum()]
-    return cleaned == cleaned[::-1]
+def discount(price, pct):
+    if not 0 <= pct <= 100:
+        raise ValueError("pct must be between 0 and 100")
+    return round(price * (100 - pct) / 100)
 
 
-class PalindromeTests(unittest.TestCase):
-    def test_simple_word(self):
-        self.assertTrue(is_palindrome("level"))
+class TestDiscount(unittest.TestCase):
+    def setUp(self):
+        self.price = 1000
 
-    def test_ignores_case_and_spaces(self):
-        self.assertTrue(is_palindrome("Never odd or even"))
+    def test_ten_percent(self):
+        self.assertEqual(discount(self.price, 10), 900)
 
-    def test_rejects_non_palindrome(self):
-        self.assertFalse(is_palindrome("python"))
+    def test_edges(self):
+        self.assertEqual(discount(self.price, 0), 1000)
+        self.assertEqual(discount(self.price, 100), 0)
 
-    def test_empty_string(self):
-        self.assertEqual(is_palindrome(""), True)
+    def test_bad_percent(self):
+        with self.assertRaises(ValueError):
+            discount(self.price, 101)
+
+    def test_wrong_on_purpose(self):
+        self.assertEqual(discount(self.price, 50), 400)
 
 
-if __name__ == "__main__":
-    suite = unittest.TestLoader().loadTestsFromTestCase(PalindromeTests)
-    result = unittest.TextTestRunner(stream=io.StringIO()).run(suite)
-    print("ran:", result.testsRun)
-    print("failures:", len(result.failures), "errors:", len(result.errors))
-    print("ok:", result.wasSuccessful())
+suite = unittest.defaultTestLoader.loadTestsFromTestCase(TestDiscount)
+result = unittest.TextTestRunner(stream=io.StringIO()).run(suite)
+print("ran", result.testsRun, "failed", len(result.failures))
+for test, report in result.failures:
+    print(test.id().split(".")[-1], "->", report.strip().splitlines()[-1])
 '''
-line_comments = [
-  "`io.StringIO` is an in-memory text stream, used to capture the runner's report.",
-  "The built-in testing framework.",
-  "",
-  "",
-  "The code under test.",
-  "Keeps only letters and digits, lower-cased.",
-  "A palindrome reads the same reversed.",
-  "",
-  "",
-  "A test case groups related tests; it must subclass `unittest.TestCase`.",
-  "A method whose name starts with `test` is collected as one test.",
-  "`assertTrue` fails the test if the value is falsy.",
-  "",
-  "An edge case: mixed case and spaces.",
-  "Checks that normalisation works.",
-  "",
-  "A negative case: the function must also say no.",
-  "`assertFalse` expects a falsy result.",
-  "",
-  "The empty string is the smallest edge case.",
-  "`assertEqual` reports both values when it fails.",
-  "",
-  "",
-  "The tests run only when this file is the program.",
-  "Collects every `test*` method of the class into a suite.",
-  "Runs the suite; the report goes to memory, keeping the output deterministic.",
-  "Prints `ran: 4`.",
-  "Prints `failures: 0 errors: 0`.",
-  "Prints `ok: True` because every assertion held.",
+output = '''
+ran 4 failed 1
+test_wrong_on_purpose -> AssertionError: 500 != 400
+'''
+note.en = '''
+The program runs the suite itself, to print a summary; normally you run `python3 -m unittest`. The failing test shows
+what a failure looks like: the value the code gave, `!=`, the value the test expected. Here the test is wrong, not the
+code — it happens, and the message makes it easy to see which.
+'''
+note.pt = '''
+O programa corre ele próprio a suite, para imprimir um resumo; normalmente corres o `python3 -m unittest`. O teste que
+falha mostra o aspecto de uma falha: o valor que o código deu, `!=`, o valor que o teste esperava. Aqui o teste é que
+está errado, não o código — acontece, e a mensagem torna fácil ver qual.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "name"
+question.en = "`report.py` contains `print(__name__)`. Another file runs `import report`. What does that line print?"
+question.pt = "O `report.py` tem `print(__name__)`. Outro ficheiro faz `import report`. O que imprime essa linha?"
+options = [
+  { en = "`__main__`", pt = "`__main__`" },
+  { en = "`report`", pt = "`report`" },
+  { en = "Nothing: imported code does not run", pt = "Nada: o código importado não corre" },
 ]
-explanation = '''
-It printed `ran: 4`, `failures: 0 errors: 0` and `ok: True`. The loader found the four
-`test*` methods and the runner executed each in a fresh `PalindromeTests` instance. A
-**failure** means an assertion did not hold; an **error** means the test raised an
-unexpected exception. In everyday use you would simply run `python3 -m unittest`.
+answer = 1
+why.en = "Importing runs the module's top-level code once, and an imported module's `__name__` is its own name, `report`. Only the file started with `python3` is `__main__`."
+why.pt = "Importar corre uma vez o código do topo do módulo, e o `__name__` de um módulo importado é o seu próprio nome, `report`. Só o ficheiro arrancado com o `python3` é o `__main__`."
+
+[[unit.step.lesson]]
+kind = "note"
+id = "good-tests"
+tone = "tip"
+md.en = '''
+**One test, one fact, and a name that says it**: `test_empty_list_gives_zero` tells you what broke before you read a
+line. Before you trust a test, make it fail once — change the code or the expected value — and see it go red.
 '''
+md.pt = '''
+**Um teste, um facto, e um nome que o diga**: o `test_empty_list_gives_zero` diz-te o que se partiu antes de leres uma
+linha. Antes de confiares num teste, fá-lo falhar uma vez — muda o código ou o valor esperado — e vê-o ficar vermelho.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "It means", pt = "Quer dizer" },
+]
+rows = [
+  [
+    { en = "`import math` / `from math import sqrt`", pt = "`import math` / `from math import sqrt`" },
+    { en = "The module behind a prefix / one name directly", pt = "O módulo atrás de um prefixo / um nome directamente" },
+  ],
+  [
+    { en = "`import statistics as st`", pt = "`import statistics as st`" },
+    { en = "A short alias", pt = "Um nome curto" },
+  ],
+  [
+    { en = "`if __name__ == \"__main__\":`", pt = "`if __name__ == \"__main__\":`" },
+    { en = "Only when the file is run, not imported", pt = "Só quando o ficheiro é corrido, não importado" },
+  ],
+  [
+    { en = "`shop/__init__.py` + `from shop.tax import f`", pt = "`shop/__init__.py` + `from shop.tax import f`" },
+    { en = "A package and a module in it", pt = "Um pacote e um módulo dentro dele" },
+  ],
+  [
+    { en = "`__all__ = [...]`, `_helper`", pt = "`__all__ = [...]`, `_helper`" },
+    { en = "The public names; a private one", pt = "Os nomes públicos; um privado" },
+  ],
+  [
+    { en = "`class T(unittest.TestCase): def test_x(self):`", pt = "`class T(unittest.TestCase): def test_x(self):`" },
+    { en = "A test", pt = "Um teste" },
+  ],
+  [
+    { en = "`assertEqual`, `assertRaises`, `setUp`", pt = "`assertEqual`, `assertRaises`, `setUp`" },
+    { en = "Check a value; check an error; prepare each test", pt = "Verificar um valor; verificar um erro; preparar cada teste" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
-id = "py-u15-x1-word-stats"
-title = "Implement a word_stats module"
-points = 30
+id = "py-u15-x1-guard"
+title = "The module that ran on import"
+points = 20
 difficulty = 15
+task = "fix"
+entry = "word_count"
+run_command = "python3 -m unittest"
+intro = "Importing the module runs its demo — and the demo needs a file."
+instructions = '''
+This module has a useful function, `word_count(text)`, and at the bottom a small demo that reads `notes.txt` and prints
+the counts. Run as a program next to that file, it works. But **importing** it — which is what the tests do — runs the
+demo too and crashes. **Fix it** so the demo runs only when the file is run as a program.
+
+- `word_count("o pao e o leite")` → `{"o": 2, "pao": 1, "e": 1, "leite": 1}`
+'''
+starter = '''
+def word_count(text):
+    """Return a dict: each lower-case word of text -> how many times it appears."""
+    counts = {}
+    for word in text.lower().split():
+        counts[word] = counts.get(word, 0) + 1
+    return counts
+
+
+with open("notes.txt", encoding="utf-8") as f:
+    print(word_count(f.read()))
+'''
+tests = '''
+class TestWordCount(unittest.TestCase):
+    def test_counts(self):
+        self.assertEqual(word_count("o pao e o leite"), {"o": 2, "pao": 1, "e": 1, "leite": 1})
+
+    def test_case(self):
+        self.assertEqual(word_count("Pao pao"), {"pao": 2})
+
+    def test_demo_is_guarded(self):
+        import student
+        with open(student.__file__, encoding="utf-8") as f:
+            self.assertIn("__main__", f.read())
+'''
+hints = [
+  { en = "Code at the top level of a module runs on every import. When the file is imported, `__name__` is not `\"__main__\"`.", pt = "O código no topo de um módulo corre em cada import. Quando o ficheiro é importado, o `__name__` não é `\"__main__\"`." },
+  { en = "Indent the demo under `if __name__ == \"__main__\":`.", pt = "Põe a demonstração indentada debaixo do `if __name__ == \"__main__\":`." },
+]
+[unit.step.pt]
+title = "O módulo que corria ao ser importado"
+intro = "Importar o módulo corre a demonstração — e a demonstração precisa de um ficheiro."
+instructions = '''
+Este módulo tem uma função útil, o `word_count(text)`, e no fim uma pequena demonstração que lê o `notes.txt` e
+imprime as contagens. Corrido como programa ao lado desse ficheiro, funciona. Mas **importá-lo** — que é o que os
+testes fazem — também corre a demonstração e rebenta. **Corrige-o** para a demonstração só correr quando o ficheiro é
+corrido como programa.
+
+- `word_count("o pao e o leite")` → `{"o": 2, "pao": 1, "e": 1, "leite": 1}`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(k)"
+solution = '''
+def word_count(text):
+    """Return a dict: each lower-case word of text -> how many times it appears."""
+    counts = {}
+    for word in text.lower().split():
+        counts[word] = counts.get(word, 0) + 1
+    return counts
+
+
+if __name__ == "__main__":
+    with open("notes.txt", encoding="utf-8") as f:
+        print(word_count(f.read()))
+'''
+justification = "`lower` and `split` read the `n` characters once, and each word is one dictionary update; the dictionary holds the `k` different words."
+justification_pt = "O `lower` e o `split` lêem os `n` caracteres uma vez, e cada palavra é uma actualização do dicionário; o dicionário guarda as `k` palavras diferentes."
+
+[[unit.step]]
+kind = "challenge"
+id = "py-u15-x2-tests"
+title = "Tests that catch the bugs"
+points = 25
+difficulty = 15
+task = "write"
+entry = "TestIsLeap"
+run_command = "python3 -m unittest"
+intro = "Your tests must pass on the right code and fail on three wrong versions."
+instructions = '''
+`is_leap(year)` is done and correct: a year is a leap year if it divides by 4, except centuries, which must divide by
+400 (2024 and 2000 are; 1900 and 2023 are not). **Write the tests**: complete the class `TestIsLeap` with `test_…`
+methods.
+
+The hidden tests run your class twice: against the real `is_leap`, where every one of your tests must **pass**, and
+against three wrong versions — "every multiple of 4", "multiples of 4 but never a century", and "never" — where at least
+one of your tests must **fail** for each.
+'''
+starter = '''
+import unittest
+
+
+def is_leap(year):
+    """True for leap years: divisible by 4, but centuries only when divisible by 400."""
+    return year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+
+
+class TestIsLeap(unittest.TestCase):
+    # TODO: test_... methods that check is_leap
+    pass
+'''
+tests = '''
+import io
+from unittest import mock
+
+import student
+
+
+def run_student_tests(implementation):
+    suite = unittest.defaultTestLoader.loadTestsFromTestCase(student.TestIsLeap)
+    with mock.patch.object(student, "is_leap", implementation):
+        result = unittest.TextTestRunner(stream=io.StringIO()).run(suite)
+    return result
+
+
+class TestTheTests(unittest.TestCase):
+    def test_there_are_tests(self):
+        self.assertGreaterEqual(unittest.defaultTestLoader.loadTestsFromTestCase(student.TestIsLeap).countTestCases(), 1)
+
+    def test_pass_on_the_real_code(self):
+        result = run_student_tests(student.is_leap)
+        self.assertTrue(result.wasSuccessful(), result.failures + result.errors)
+
+    def test_catch_every_multiple_of_4(self):
+        self.assertFalse(run_student_tests(lambda y: y % 4 == 0).wasSuccessful())
+
+    def test_catch_no_century_at_all(self):
+        self.assertFalse(run_student_tests(lambda y: y % 4 == 0 and y % 100 != 0).wasSuccessful())
+
+    def test_catch_never(self):
+        self.assertFalse(run_student_tests(lambda y: False).wasSuccessful())
+'''
+hints = [
+  { en = "Each wrong version gets one kind of year wrong. Which year does \"every multiple of 4\" get wrong? And \"never a century\"?", pt = "Cada versão errada engana-se num tipo de ano. Em que ano se engana o \"todos os múltiplos de 4\"? E o \"nunca um século\"?" },
+  { en = "Four facts are enough: 2024 is leap, 2023 is not, 1900 is not, 2000 is — one `test_` method with `assertTrue`/`assertFalse` for each.", pt = "Quatro factos chegam: o 2024 é bissexto, o 2023 não, o 1900 não, o 2000 é — um método `test_` com `assertTrue`/`assertFalse` para cada." },
+]
+[unit.step.pt]
+title = "Testes que apanham os bugs"
+intro = "Os teus testes têm de passar no código certo e falhar em três versões erradas."
+instructions = '''
+O `is_leap(year)` está feito e certo: um ano é bissexto se for divisível por 4, menos os séculos, que têm de ser
+divisíveis por 400 (o 2024 e o 2000 são; o 1900 e o 2023 não). **Escreve os testes**: completa a classe `TestIsLeap`
+com métodos `test_…`.
+
+Os testes escondidos correm a tua classe duas vezes: contra o `is_leap` verdadeiro, onde todos os teus testes têm de
+**passar**, e contra três versões erradas — "todos os múltiplos de 4", "múltiplos de 4 mas nunca um século" e "nunca" —
+onde pelo menos um dos teus testes tem de **falhar** em cada uma.
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+import unittest
+
+
+def is_leap(year):
+    """True for leap years: divisible by 4, but centuries only when divisible by 400."""
+    return year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+
+
+class TestIsLeap(unittest.TestCase):
+    def test_ordinary_leap_year(self):
+        self.assertTrue(is_leap(2024))
+
+    def test_ordinary_year(self):
+        self.assertFalse(is_leap(2023))
+
+    def test_century_is_not_leap(self):
+        self.assertFalse(is_leap(1900))
+
+    def test_century_divisible_by_400_is_leap(self):
+        self.assertTrue(is_leap(2000))
+'''
+justification = "Each test makes one call to `is_leap`, a few arithmetic operations."
+justification_pt = "Cada teste faz uma chamada ao `is_leap`, umas poucas operações aritméticas."
+
+[[unit.step]]
+kind = "challenge"
+id = "py-u15-x3-stats"
+title = "A word statistics module"
+points = 30
+difficulty = 16
+task = "complete"
 entry = "top_words"
 run_command = "python3 -m unittest"
-intro = '''
-A good module has a small, explicit **interface** and hides its implementation details.
-Here you will declare that interface with `__all__`, keep helpers private with a leading
-underscore, and make importing free of side effects. Counting with a hash map and ranking
-with a sort key are the algorithms underneath.
-'''
+intro = "A public interface, a private helper and the ranking."
 instructions = '''
-## Your turn
+This module counts words. `_normalise(text)` (private) gives the lower-case words without punctuation and
+`word_count(text)` counts them. **Complete it**:
 
-Your file is a module named `student`. The hidden tests import it with
-`from student import *` and also inspect the module itself. Write two public functions:
+- declare the public interface: `__all__` lists `word_count` and `top_words`, in that order, and not the helper;
+- write `top_words(text, n)`: the `n` most frequent `(word, count)` pairs, highest count first, ties in alphabetical
+  order.
 
-```python
-def word_count(text: str) -> dict[str, int]: ...
-def top_words(text: str, n: int) -> list[tuple[str, int]]: ...
-```
-
-**Words.** Split `text` on whitespace. Strip punctuation (`string.punctuation`) from both
-ends of each piece, lower-case it, and ignore pieces that end up empty. Punctuation inside a
-word stays: `"don't"` is one word.
-
-**word_count** returns a dict mapping each word to how many times it appears.
-
-**top_words** returns the `n` most frequent `(word, count)` pairs, most frequent first. Ties
-are broken alphabetically. If there are fewer than `n` distinct words, return them all. A
-negative `n` raises `ValueError`.
-
-**The module itself:**
-
-- Declare `__all__ = ["word_count", "top_words"]`, listing exactly the public functions.
-- Name any helper with a leading underscore.
-- Importing the module must print nothing. If you want a demo, put it under
-  `if __name__ == "__main__":`.
-
-Examples:
-
-- `word_count("Hello, hello! HELLO?")` → `{"hello": 3}`
-- `top_words("b a c b a b", 2)` → `[("b", 3), ("a", 2)]`
-- `top_words("the cat and the hat", 3)` → `[("the", 2), ("and", 1), ("cat", 1)]`
-
-Hidden tests decide correctness. Implement it, then submit.
+- `top_words("o pao, o leite e o pao", 2)` → `[("o", 3), ("pao", 2)]`
+- `top_words("b a c", 2)` → `[("a", 1), ("b", 1)]`
 '''
 starter = '''
 """Word statistics: count words and rank the most frequent ones."""
 
-# TODO: declare the public interface with __all__.
+import string
+
+# TODO: declare the public interface with __all__
 
 
-def word_count(text: str) -> dict[str, int]:
+def _normalise(text):
+    """The lower-case words of text, without punctuation."""
+    return text.lower().translate(str.maketrans("", "", string.punctuation)).split()
+
+
+def word_count(text):
     """Map each normalised word in text to its number of occurrences."""
-    raise NotImplementedError
+    counts = {}
+    for word in _normalise(text):
+        counts[word] = counts.get(word, 0) + 1
+    return counts
 
 
-def top_words(text: str, n: int) -> list[tuple[str, int]]:
-    """Return the n most frequent (word, count) pairs; ties alphabetical."""
-    raise NotImplementedError
-
-
-# TODO: any demo code goes under an `if __name__ == "__main__":` guard.
+def top_words(text, n):
+    """Return the n most frequent (word, count) pairs; ties alphabetically."""
+    # TODO
+    return []
 '''
 tests = '''
-import contextlib
-import importlib
-import io
-import sys
+import student
 
 
-class WordCountTests(unittest.TestCase):
-    def test_counts_words(self):
-        self.assertEqual(word_count("a b a c a b"), {"a": 3, "b": 2, "c": 1})
+class TestWordStats(unittest.TestCase):
+    def test_interface(self):
+        self.assertEqual(student.__all__, ["word_count", "top_words"])
 
-    def test_case_and_edge_punctuation(self):
-        self.assertEqual(word_count("Hello, hello! HELLO?"), {"hello": 3})
-        self.assertEqual(word_count("(yes) 'yes' yes..."), {"yes": 3})
+    def test_top(self):
+        self.assertEqual(top_words("o pao, o leite e o pao", 2), [("o", 3), ("pao", 2)])
 
-    def test_inner_punctuation_is_kept(self):
-        self.assertEqual(word_count("Don't stop, don't!"), {"don't": 2, "stop": 1})
-        self.assertEqual(word_count("e-mail email"), {"e-mail": 1, "email": 1})
+    def test_ties_alphabetical(self):
+        self.assertEqual(top_words("b a c", 2), [("a", 1), ("b", 1)])
 
-    def test_empty_and_punctuation_only(self):
-        self.assertEqual(word_count(""), {})
-        self.assertEqual(word_count("   \n\t  "), {})
-        self.assertEqual(word_count("... !!! -- ?"), {})
-
-    def test_any_whitespace_separates(self):
-        self.assertEqual(word_count("one\ttwo\nthree  one"), {"one": 2, "two": 1, "three": 1})
-
-
-class TopWordsTests(unittest.TestCase):
-    def test_most_frequent_first(self):
-        self.assertEqual(top_words("b a c b a b", 2), [("b", 3), ("a", 2)])
-
-    def test_ties_are_alphabetical(self):
-        self.assertEqual(top_words("the cat and the hat", 3),
-                         [("the", 2), ("and", 1), ("cat", 1)])
-        self.assertEqual(top_words("z y x w", 4), [("w", 1), ("x", 1), ("y", 1), ("z", 1)])
-
-    def test_n_larger_than_vocabulary_and_zero(self):
-        self.assertEqual(top_words("Go go GO stop", 10), [("go", 3), ("stop", 1)])
-        self.assertEqual(top_words("a b c", 0), [])
+    def test_more_than_there_are(self):
+        self.assertEqual(top_words("Sim, sim!", 5), [("sim", 2)])
         self.assertEqual(top_words("", 3), [])
 
-    def test_negative_n_rejected(self):
-        with self.assertRaises(ValueError):
-            top_words("a b", -1)
-
-    def test_large_text(self):
-        text = " ".join(["alpha"] * 3000 + ["beta"] * 2000 + ["gamma"] * 2000 + ["delta"])
-        self.assertEqual(top_words(text, 3), [("alpha", 3000), ("beta", 2000), ("gamma", 2000)])
-
-
-class ModuleInterfaceTests(unittest.TestCase):
-    def test_all_lists_exactly_the_public_functions(self):
-        module = sys.modules["student"]
-        self.assertEqual(sorted(getattr(module, "__all__", [])), ["top_words", "word_count"])
-
-    def test_public_callables_are_only_the_interface(self):
-        module = sys.modules["student"]
-        own = [name for name, value in vars(module).items()
-               if callable(value) and not name.startswith("_")
-               and getattr(value, "__module__", None) == "student"]
-        self.assertEqual(sorted(own), ["top_words", "word_count"])
-
-    def test_import_prints_nothing(self):
-        module = sys.modules["student"]
-        buffer = io.StringIO()
-        with contextlib.redirect_stdout(buffer):
-            importlib.reload(module)
-        self.assertEqual(buffer.getvalue(), "")
+    def test_word_count_still_works(self):
+        self.assertEqual(word_count("A a."), {"a": 2})
 '''
+hints = [
+  { en = "`__all__ = [\"word_count\", \"top_words\"]` near the top of the module.", pt = "`__all__ = [\"word_count\", \"top_words\"]` perto do topo do módulo." },
+  { en = "Sort `word_count(text).items()` with `key=lambda pair: (-pair[1], pair[0])` and keep `[:n]`.", pt = "Ordena o `word_count(text).items()` com `key=lambda pair: (-pair[1], pair[0])` e fica com o `[:n]`." },
+]
+[unit.step.pt]
+title = "Um módulo de estatísticas de palavras"
+intro = "Uma interface pública, um ajudante privado e a classificação."
+instructions = '''
+Este módulo conta palavras. O `_normalise(text)` (privado) dá as palavras em minúsculas sem pontuação e o
+`word_count(text)` conta-as. **Completa-o**:
 
+- declara a interface pública: o `__all__` lista o `word_count` e o `top_words`, por esta ordem, e não o ajudante;
+- escreve o `top_words(text, n)`: os `n` pares `(word, count)` mais frequentes, a contagem mais alta primeiro, os
+  empates por ordem alfabética.
+
+- `top_words("o pao, o leite e o pao", 2)` → `[("o", 3), ("pao", 2)]`
+- `top_words("b a c", 2)` → `[("a", 1), ("b", 1)]`
+'''
 [unit.step.gabarito]
+time = "O(n + k log k)"
+space = "O(k)"
 solution = '''
 """Word statistics: count words and rank the most frequent ones."""
 
 import string
-from collections import Counter
 
 __all__ = ["word_count", "top_words"]
 
 
-def _words(text: str) -> list[str]:
-    """Split text into normalised words, dropping empty pieces."""
-    words = []
-    for piece in text.split():
-        word = piece.strip(string.punctuation).lower()
-        if word:
-            words.append(word)
-    return words
+def _normalise(text):
+    """The lower-case words of text, without punctuation."""
+    return text.lower().translate(str.maketrans("", "", string.punctuation)).split()
 
 
-def word_count(text: str) -> dict[str, int]:
+def word_count(text):
     """Map each normalised word in text to its number of occurrences."""
-    return dict(Counter(_words(text)))
+    counts = {}
+    for word in _normalise(text):
+        counts[word] = counts.get(word, 0) + 1
+    return counts
 
 
-def top_words(text: str, n: int) -> list[tuple[str, int]]:
-    """Return the n most frequent (word, count) pairs; ties alphabetical."""
-    if n < 0:
-        raise ValueError("n must not be negative")
+def top_words(text, n):
+    """Return the n most frequent (word, count) pairs; ties alphabetically."""
     ranked = sorted(word_count(text).items(), key=lambda pair: (-pair[1], pair[0]))
     return ranked[:n]
-
-
-if __name__ == "__main__":
-    print(top_words("the cat and the hat and the bat", 2))
 '''
-time = "O(L + u log u)"
-space = "O(L)"
-justification = '''
-Let `L` be the length of the text and `u` the number of distinct words. Splitting,
-stripping and lower-casing touch every character a constant number of times, and counting
-with a `Counter` (a hash map) costs **O(1)** on average per word, so building the counts is
-**O(L)**. Ranking sorts the `u` distinct pairs with the key `(-count, word)`, which costs
-**O(u log u)** comparisons. The total is **O(L + u log u)**.
-
-The list of normalised words and the strings in it take **O(L)** memory, and the counts and
-the sorted list take **O(u)**, which is at most `O(L)`. When `n` is much smaller than `u`,
-`heapq.nsmallest(n, ...)` with the same key would cut the ranking to **O(u log n)**. Sorting
-by a tuple key is what makes ties deterministic: equal counts fall back to alphabetical order.
-'''
+justification = "Counting reads the `n` characters once; sorting the `k` different words is O(k log k); the counts hold `k` entries."
+justification_pt = "Contar lê os `n` caracteres uma vez; ordenar as `k` palavras diferentes é O(k log k); as contagens guardam `k` entradas."
 
 # ── g4-db ────────────────────────────────────────────────────────────
 
