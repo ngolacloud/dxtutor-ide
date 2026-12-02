@@ -1,7 +1,7 @@
 // `/backlog` e `/project` (conjunto 11): o domínio da proposta, o cartão no chat (criar o Project e entregar uma
 // issue Ready ao Co-Dev) e o pedido do «Generate backlog» do Studio. Sem Tauri: os efeitos são fakes.
 import { beforeAll, expect, test, vi } from "vitest";
-import { backlogCommand, byEpic, parseBacklogProposal, pointsOf, unplanned } from "../src/features/codev/domain/backlog";
+import { backlogCommand, built, byEpic, parseBacklogProposal, pointsOf, unplanned } from "../src/features/codev/domain/backlog";
 import { bindBacklogActions, createdHtml, proposalHtml, type BacklogActionDeps } from "../src/features/codev/ui/backlog-view";
 import { studioBacklogRequest, studioComponents } from "../src/features/board/domain/backlog-context";
 import { parseBacklogCreated } from "../src/features/project/domain/backlog";
@@ -45,7 +45,7 @@ test("a proposta estreita-se; o plano vai tal como veio para o backend", () => {
 });
 
 let deps: BacklogActionDeps;
-const created = { created: [["B1", "SHOP-1"], ["B2", "SHOP-2"], ["B3", "SHOP-3"]] as Array<[string, string]>, existing: [], sprints: ["S1"], ready: ["SHOP-1", "SHOP-3"], notReady: [{ key: "SHOP-2", missing: ["dependência SHOP-1 em Done"] }] };
+const created = { created: [["B1", "SHOP-1"], ["B2", "SHOP-2"], ["B3", "SHOP-3"]] as Array<[string, string]>, existing: [], sprints: ["S1"], ready: ["SHOP-1", "SHOP-3"], done: [] as string[], notReady: [{ key: "SHOP-2", missing: ["dependência SHOP-1 em Done"] }] };
 beforeAll(() => {
   deps = { openFile: vi.fn(), prefill: vi.fn(), create: vi.fn(async () => created), openProject: vi.fn(), workOn: vi.fn() };
   bindBacklogActions(deps);
@@ -78,7 +78,7 @@ test("o cartão do plano: criar com Ready mostra as issues prontas, cada uma com
   expect(card.textContent).toContain("Product backlog — 1 issues");
   click(card.querySelector('[data-action="codev-backlog:create-ready"]'));
   await vi.waitFor(() => expect(card.querySelector(".bl-ok")).not.toBeNull());
-  expect(deps.create).toHaveBeenCalledWith({ hash: "abc", plan, ready: true, issues: 3, sprints: 1 });
+  expect(deps.create).toHaveBeenCalledWith({ hash: "abc", plan, ready: true, issues: 3, sprints: 1, built: [], done: false });
   expect(card.querySelector(".bl-ok")!.textContent).toBe("Project created: 3 issues, 1 sprints.");
   expect(card.textContent).toContain("SHOP-2 waits for: dependência SHOP-1 em Done");
   const work = Array.from(card.querySelectorAll('[data-action="codev-backlog:work"]')).map((b) => b.getAttribute("data-on"));
@@ -99,7 +99,7 @@ test("recusado (ou falhou): diz que não foi criado e os botões voltam", async 
 });
 
 test("sem nenhuma Ready, o resultado di-lo", () => {
-  const el = mount(`<div>${createdHtml({ created: [["B1", "S-1"]], existing: [["B2", "S-2"]], sprints: [], ready: [], notReady: [] })}</div>`);
+  const el = mount(`<div>${createdHtml({ created: [["B1", "S-1"]], existing: [["B2", "S-2"]], sprints: [], ready: [], done: [], notReady: [] })}</div>`);
   expect(el.textContent).toContain("Project created: 1 issues, 1 already there.");
   expect(el.textContent).toContain("None is Ready yet");
 });
@@ -110,6 +110,8 @@ test("o que o Project devolveu estreita-se", () => {
   expect(c).not.toBeNull();
   expect(c!.created).toEqual([["B1", "S-1"]]);
   expect(c!.notReady).toEqual([{ key: "S-2", missing: ["x"] }]);
+  expect(c!.done).toEqual([]);
+  expect(parseBacklogCreated({ project, created: [], existing: [], sprints: [], ready: [], done: ["S-4", 7], notReady: [] })!.done).toEqual(["S-4"]);
   expect(parseBacklogCreated({ created: [] })).toBeNull();
 });
 
@@ -131,4 +133,42 @@ test("o Studio pede o /backlog com o desenho: um componente por linha, com a pas
   expect(backlogCommand(q)).toBe("backlog");
   expect(q).toContain("- orders-api (Rust (axum), folder apps/orders-api/, planned) → db");
   expect(studioBacklogRequest([])).toBe("/backlog from the code of this folder");
+});
+
+/* Conjunto 18: o rascunho diz o que já está construído, com a evidência; o humano escolhe se vai para Done. */
+const builtIssue = { ref: "B4", title: "Login", kind: "story", priority: "high", points: 3, epic: "E1", storyAs: "", storyWant: "", storySo: "", description: "", acceptance: ["Given a user, when they sign in, then they see the home"], scope: [], deps: [], component: "", done: { files: ["src/auth/login.rs"], tests: ["tests/login.rs"], note: "cargo test login passes" } };
+const withBuilt = { ...draft, issues: [...draft.issues, builtIssue] };
+const builtEvent = { session: "S1", proposal: { kind: "project", path: ".dxtutor/backlog.json", hash: "abc", draft: withBuilt, plan } };
+
+test("o que já está construído: com a evidência, fora das sprints e do product backlog", () => {
+  const p = parseBacklogProposal(builtEvent)!;
+  expect(built(p.draft).map((i) => i.ref)).toEqual(["B4"]);
+  expect(p.draft.issues[0].done).toBeNull();
+  expect(p.draft.issues[3].done).toEqual({ files: ["src/auth/login.rs"], tests: ["tests/login.rs"], note: "cargo test login passes" });
+  expect(unplanned(p.draft, p.plan!).map((i) => i.ref)).toEqual(["B3"]);
+  const card = mount(proposalHtml(p));
+  expect(card.textContent).toContain("4 issues · 8 points · 1 already built");
+  expect(card.textContent).toContain("Product backlog — 1 issues");
+  expect(card.textContent).toContain("Already built — 1 issues");
+  expect(card.textContent).toContain("built in: src/auth/login.rs · tests: tests/login.rs · cargo test login passes");
+  expect(card.querySelector<HTMLInputElement>(".bl-done-cb")!.checked).toBe(true);
+});
+
+test("criar com as construídas em Done: a escolha e as linhas para o diálogo vão no pedido", async () => {
+  (deps.create as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ ...created, done: ["SHOP-4"] });
+  let card = mount(proposalHtml(parseBacklogProposal(builtEvent)!));
+  click(card.querySelector('[data-action="codev-backlog:create"]'));
+  await vi.waitFor(() => expect(card.querySelector(".bl-ok")).not.toBeNull());
+  expect(deps.create).toHaveBeenLastCalledWith(
+    expect.objectContaining({ issues: 4, built: ["B4 Login — files: src/auth/login.rs; tests: tests/login.rs"], done: true }),
+  );
+  expect(card.textContent).toContain("1 already built, in Done: SHOP-4");
+  // a caixa desmarcada: criadas como trabalho a fazer
+  (deps.create as ReturnType<typeof vi.fn>).mockResolvedValueOnce(null);
+  card = mount(proposalHtml(parseBacklogProposal(builtEvent)!));
+  card.querySelector<HTMLInputElement>(".bl-done-cb")!.checked = false;
+  click(card.querySelector('[data-action="codev-backlog:create"]'));
+  await vi.waitFor(() => expect(card.querySelector(".bl-res")!.textContent).toBe("The Project was not created."));
+  expect(deps.create).toHaveBeenLastCalledWith(expect.objectContaining({ done: false }));
+  expect(card.querySelector<HTMLInputElement>(".bl-done-cb")!.disabled).toBe(false);
 });

@@ -450,6 +450,7 @@ pub async fn project_create_from_backlog(
     ready: bool,
     lang: Option<String>,
     draft_root: Option<String>,
+    done: Option<bool>,
 ) -> Result<tutor_board::project::backlog::Created, ProjectError> {
     use tutor_board::project::backlog::{Plan, DRAFT_PATH};
     let root = root_of(&root)?;
@@ -478,25 +479,37 @@ pub async fn project_create_from_backlog(
     }
     let plan: Plan =
         serde_json::from_value(plan).map_err(|e| invalid(format!("o plano não é válido: {e}")))?;
-    if ready {
+    // what is already built goes to Done only when the person confirmed it (the evidence was checked
+    // again in the folder by `read_draft`); Done, like Ready, is a PO's or a Tech Lead's (RF-A06)
+    let import_done = done.unwrap_or(false) && draft.issues.iter().any(|i| i.done.is_some());
+    for (needed, what) in [
+        (ready, "aprovar o Ready (a Definition of Ready)"),
+        (import_done, "marcar uma issue como Done"),
+    ] {
+        if !needed {
+            continue;
+        }
         let at = crate::place::Place::within(&draft_dir, &root).map_err(invalid)?;
-        crate::roles::require_on_issue(
-            &at,
-            &["product_owner", "tech_lead"],
-            "aprovar o Ready (a Definition of Ready)",
-        )
-        .map_err(|message| ProjectError {
-            code: "role".into(),
-            message,
-            overridable: false,
-        })?;
+        crate::roles::require_on_issue(&at, &["product_owner", "tech_lead"], what).map_err(
+            |message| ProjectError {
+                code: "role".into(),
+                message,
+                overridable: false,
+            },
+        )?;
     }
+    let built = draft.issues.iter().filter(|i| i.done.is_some()).count();
     let label = format!(
-        "create the Project from {DRAFT_PATH}: {} issues, {} sprints, method {}{}",
+        "create the Project from {DRAFT_PATH}: {} issues, {} sprints, method {}{}{}",
         draft.issues.len(),
         plan.sprints.len(),
         plan.method.as_deref().unwrap_or("(unchanged)"),
-        if ready { ", approve Ready" } else { "" }
+        if ready { ", approve Ready" } else { "" },
+        if import_done && built > 0 {
+            format!(", {built} already built straight to Done")
+        } else {
+            String::new()
+        }
     );
     let entry = |outcome: &str, reason: Option<String>| IdeAudit {
         feature: "project".into(),
@@ -515,16 +528,25 @@ pub async fn project_create_from_backlog(
     } else {
         "en"
     };
-    let r =
-        open(&app)?.create_from_backlog(&root, &actor(&root), now_ms(), &draft, &plan, lang, ready);
+    let r = open(&app)?.create_from_backlog(
+        &root,
+        &actor(&root),
+        now_ms(),
+        &draft,
+        &plan,
+        lang,
+        ready,
+        import_done,
+    );
     let result = match &r {
         Ok(c) => entry(
             "ok",
             Some(format!(
-                "{} created, {} already there, {} Ready",
+                "{} created, {} already there, {} Ready, {} already built in Done",
                 c.created.len(),
                 c.existing.len(),
-                c.ready.len()
+                c.ready.len(),
+                c.done.len()
             )),
         ),
         Err(e) => entry("failed", Some(e.message.clone())),

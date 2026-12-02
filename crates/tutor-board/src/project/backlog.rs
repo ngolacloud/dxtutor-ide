@@ -13,6 +13,11 @@
 //!   issues, stories, scopes, dependencies and — when the person asks — the Ready approval of the
 //!   issues that meet the rest of the DoR). An issue whose title the project already has is not
 //!   created again: its ref points to the existing issue.
+//! - **What is already built** (toolset 18): an issue with `done` names the files that implement it
+//!   and the tests that exercise it ([`Evidence`]). [`validate`] checks its shape, [`check_evidence`]
+//!   that each file exists in the folder and that each test is a test; with the person's confirmation
+//!   it is created straight in Done (activity `imported`, which the cycle time ignores), never planned
+//!   in a sprint, and what depends on it is free to start.
 
 use std::collections::{HashMap, HashSet};
 
@@ -103,7 +108,25 @@ pub struct DraftIssue {
     /// The Studio component it implements, when it came from a design.
     #[serde(default)]
     pub component: String,
+    /// Already built (toolset 18): what implements it. `None`: still to do.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done: Option<Evidence>,
 }
+
+/// Why an issue of the draft is already built: the files that implement it and the tests that
+/// exercise it, relative to the folder (no globs), and how it was checked.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Evidence {
+    pub files: Vec<String>,
+    #[serde(default)]
+    pub tests: Vec<String>,
+    #[serde(default)]
+    pub note: String,
+}
+
+/// At most this many files and tests in one issue's evidence.
+pub const MAX_EVIDENCE: usize = 20;
 
 /// How the Project is set up from the draft (`project_propose`).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -149,6 +172,9 @@ pub struct Created {
     pub sprints: Vec<String>,
     /// The keys approved as Ready (only when asked for).
     pub ready: Vec<String>,
+    /// The keys created straight in Done, already built (only when the person confirmed it).
+    #[serde(default)]
+    pub done: Vec<String>,
     /// The keys that could not be made Ready, with what they still lack.
     pub not_ready: Vec<NotReady>,
 }
@@ -289,10 +315,14 @@ pub fn validate(d: &Draft) -> Vec<String> {
                 ));
             }
         }
-        if i.scope.iter().all(|s| s.trim().is_empty()) {
+        // an issue already built may leave its scope to the evidence (the files that implement it)
+        if i.done.is_none() && i.scope.iter().all(|s| s.trim().is_empty()) {
             p.push(format!(
                 "{at}: the `scope` names the files or folders it changes or creates"
             ));
+        }
+        if let Some(e) = &i.done {
+            p.extend(evidence_shape(&at, e));
         }
         for s in i.scope.iter().filter(|s| !s.trim().is_empty()) {
             if let Err(e) = safe_scope(s) {
@@ -313,11 +343,99 @@ pub fn validate(d: &Draft) -> Vec<String> {
             }
         }
     }
+    // what is already built only depends on what is already built
+    let done: HashSet<&str> = d
+        .issues
+        .iter()
+        .filter(|i| i.done.is_some())
+        .map(|i| i.reference.trim())
+        .collect();
+    for i in d.issues.iter().filter(|i| i.done.is_some()) {
+        for dep in i.deps.iter().map(|x| x.trim()) {
+            if refs.contains(dep) && !done.contains(dep) {
+                p.push(format!(
+                    "«{}» is already built (`done`) but depends on «{dep}», which is not: either both are built or neither",
+                    i.reference.trim()
+                ));
+            }
+        }
+    }
     if let Some(cycle) = cycle(d) {
         p.push(format!(
             "the dependencies go round in a circle: {}",
             cycle.join(" → ")
         ));
+    }
+    p
+}
+
+fn is_glob(s: &str) -> bool {
+    s.contains(['*', '?', '[', '{'])
+}
+
+/// The shape of an issue's evidence: files that implement it (at least one), tests, all relative
+/// paths inside the folder and none a glob.
+fn evidence_shape(at: &str, e: &Evidence) -> Vec<String> {
+    let mut p = vec![];
+    let files = clean(&e.files);
+    if files.is_empty() {
+        p.push(format!(
+            "{at}: `done.files` names the files that implement it (it is already built)"
+        ));
+    }
+    if files.len() + clean(&e.tests).len() > MAX_EVIDENCE {
+        p.push(format!(
+            "{at}: at most {MAX_EVIDENCE} files and tests in `done`: name the main ones"
+        ));
+    }
+    for (what, v) in [("files", &e.files), ("tests", &e.tests)] {
+        for f in v.iter().filter(|f| !f.trim().is_empty()) {
+            if let Err(why) = safe_scope(f) {
+                p.push(format!("{at}: done.{what} {why}"));
+            } else if is_glob(f) {
+                p.push(format!(
+                    "{at}: done.{what} «{}» is a glob: name the files themselves",
+                    f.trim()
+                ));
+            }
+        }
+    }
+    p
+}
+
+/// What is wrong with the evidence of the issues already built, against the folder: every file and
+/// test has to exist (`read` gives a file's text, `None` when it is not there) and every test has to
+/// be a test (its path or its text: [`super::methods::is_test_change`]). The draft's shape is
+/// [`validate`]'s.
+pub fn check_evidence(d: &Draft, read: impl Fn(&str) -> Option<String>) -> Vec<String> {
+    let mut p = vec![];
+    for (n, i) in d.issues.iter().enumerate() {
+        let Some(e) = &i.done else { continue };
+        let at = format!("issues[{n}] ({})", i.reference.trim());
+        for f in clean(&e.files)
+            .iter()
+            .filter(|f| safe_scope(f).is_ok() && !is_glob(f))
+        {
+            if read(f).is_none() {
+                p.push(format!(
+                    "{at}: done.files «{f}» does not exist in the folder"
+                ));
+            }
+        }
+        for f in clean(&e.tests)
+            .iter()
+            .filter(|f| safe_scope(f).is_ok() && !is_glob(f))
+        {
+            match read(f) {
+                None => p.push(format!(
+                    "{at}: done.tests «{f}» does not exist in the folder"
+                )),
+                Some(text) if !super::methods::is_test_change(f, &text) => p.push(format!(
+                    "{at}: done.tests «{f}» is not a test (neither its path nor its text says so)"
+                )),
+                Some(_) => {}
+            }
+        }
     }
     p
 }
@@ -415,6 +533,9 @@ pub fn validate_plan(d: &Draft, plan: &Plan) -> Vec<String> {
             let r = r.trim();
             match issues.get(r) {
                 None => p.push(format!("{here}: «{r}» is not an issue of the backlog")),
+                Some(i) if i.done.is_some() => p.push(format!(
+                    "{here}: «{r}» is already built (`done`): it goes in no sprint"
+                )),
                 Some(i) => {
                     if let Some(prev) = at.insert(r, n) {
                         p.push(format!(
@@ -439,7 +560,7 @@ pub fn validate_plan(d: &Draft, plan: &Plan) -> Vec<String> {
         for dep in &i.deps {
             let dep = dep.trim();
             match at.get(dep) {
-                None if issues.contains_key(dep) => p.push(format!(
+                None if issues.get(dep).is_some_and(|d| d.done.is_none()) => p.push(format!(
                     "«{r}» is in sprints[{n}] but its dependency «{dep}» is in no sprint"
                 )),
                 Some(m) if m > n => p.push(format!(
@@ -456,20 +577,42 @@ pub fn validate_plan(d: &Draft, plan: &Plan) -> Vec<String> {
 /// The description an issue is created with: the draft's, and the Studio component it implements.
 fn description_of(i: &DraftIssue, lang: &str) -> String {
     let c = i.component.trim();
-    let d = i.description.trim();
-    if c.is_empty() {
-        return d.to_string();
+    let mut parts: Vec<String> = vec![i.description.trim().to_string()];
+    if !c.is_empty() {
+        parts.push(if lang == "pt" {
+            format!("Componente do Studio: {c}")
+        } else {
+            format!("Studio component: {c}")
+        });
     }
-    let line = if lang == "pt" {
-        format!("Componente do Studio: {c}")
+    if let Some(e) = &i.done {
+        parts.push(evidence_text(e, lang));
+    }
+    parts.retain(|p| !p.is_empty());
+    parts.join("\n\n")
+}
+
+/// The evidence in words: in the description of an issue already built and in its `imported` activity.
+fn evidence_text(e: &Evidence, lang: &str) -> String {
+    let (head, files, tests, none) = if lang == "pt" {
+        ("Já construída", "ficheiros", "testes", "nenhum")
     } else {
-        format!("Studio component: {c}")
+        ("Already built", "files", "tests", "none")
     };
-    if d.is_empty() {
-        line
-    } else {
-        format!("{d}\n\n{line}")
+    let tests_list = clean(&e.tests);
+    let mut t = format!(
+        "{head} — {files}: {}; {tests}: {}",
+        clean(&e.files).join(", "),
+        if tests_list.is_empty() {
+            none.to_string()
+        } else {
+            tests_list.join(", ")
+        }
+    );
+    if !e.note.trim().is_empty() {
+        t.push_str(&format!(". {}", e.note.trim()));
     }
+    t
 }
 
 fn clean(v: &[String]) -> Vec<String> {
@@ -483,8 +626,11 @@ impl ProjectStore {
     /// Creates the Project of `root` from a draft and a plan, in one transaction: the settings
     /// (method, iteration, key prefix, DoR, DoD), the sprints after the last existing one, the
     /// issues (story, criteria, scope, dependencies, epic, sprint) and, with `ready`, the Ready
-    /// approval of each issue that lacks nothing else (its project DoR items ticked). Who acts
-    /// and when are the caller's. A draft or plan with problems creates nothing.
+    /// approval of each issue that lacks nothing else (its project DoR items ticked). With
+    /// `import_done` (the person confirmed it), the issues already built (`done`, their evidence
+    /// checked by the caller with [`check_evidence`]) go straight to Done: criteria and DoD ticked,
+    /// an `imported` move with the evidence. Without it they are created to do, the evidence in the
+    /// description. Who acts and when are the caller's. A draft or plan with problems creates nothing.
     #[allow(clippy::too_many_arguments)]
     pub fn create_from_backlog(
         &mut self,
@@ -495,6 +641,7 @@ impl ProjectStore {
         plan: &Plan,
         lang: &str,
         ready: bool,
+        import_done: bool,
     ) -> Result<Created, ProjectError> {
         let mut problems = validate(draft);
         problems.extend(validate_plan(draft, plan));
@@ -588,6 +735,11 @@ impl ProjectStore {
                 continue;
             }
             let deps: Vec<&String> = i.deps.iter().filter_map(|d| keys.get(d.trim())).collect();
+            // an issue already built covers the files that implement it, when it names no scope
+            let scope = match (&i.done, clean(&i.scope)) {
+                (Some(e), s) if s.is_empty() => clean(&e.files),
+                (_, s) => s,
+            };
             tx.execute(
                 "UPDATE issues SET story_as = ?3, story_want = ?4, story_so = ?5, scope = ?6, deps = ?7, updated = ?8 WHERE root = ?1 AND key = ?2",
                 params![
@@ -596,11 +748,40 @@ impl ProjectStore {
                     i.story_as.trim(),
                     i.story_want.trim(),
                     i.story_so.trim(),
-                    json(&clean(&i.scope)),
+                    json(&scope),
                     json(&deps),
                     now
                 ],
             )?;
+        }
+        // what is already built: straight to Done, with its evidence (the person confirmed it)
+        let mut imported = vec![];
+        if import_done {
+            let dod_items = read_project(&tx, root)?.dod.len();
+            for i in draft.issues.iter() {
+                let Some(e) = &i.done else { continue };
+                let r = i.reference.trim();
+                if !created.iter().any(|(c, _)| c == r) {
+                    continue;
+                }
+                let key = &keys[r];
+                tx.execute(
+                    "UPDATE acceptance SET done = 1 WHERE root = ?1 AND key = ?2",
+                    params![root, key],
+                )?;
+                tx.execute(
+                    "UPDATE issues SET dod_done = ?3 WHERE root = ?1 AND key = ?2",
+                    params![root, key, json(&vec![true; dod_items])],
+                )?;
+                let note = format!(
+                    "importada como já feita, a partir do backlog — {}",
+                    evidence_text(e, "pt")
+                );
+                super::do_move(
+                    &tx, root, actor, now, key, "todo", "done", "imported", &note,
+                )?;
+                imported.push(key.clone());
+            }
         }
         let (mut made_ready, mut not_ready) = (vec![], vec![]);
         if ready {
@@ -610,7 +791,7 @@ impl ProjectStore {
                 .iter()
                 .map(|i| (i.key.clone(), i.state.clone()))
                 .collect();
-            for (_, key) in &created {
+            for (_, key) in created.iter().filter(|(_, k)| !imported.contains(k)) {
                 let Some(i) = p.issues.iter().find(|i| &i.key == key) else {
                     continue;
                 };
@@ -637,6 +818,7 @@ impl ProjectStore {
             existing: kept,
             sprints,
             ready: made_ready,
+            done: imported,
             not_ready,
         })
     }
@@ -733,6 +915,7 @@ mod tests {
             scope: vec!["src/orders/**".into()],
             deps: vec![],
             component: String::new(),
+            done: None,
         }
     }
 
@@ -904,7 +1087,7 @@ mod tests {
         };
         let now = 1_700_000_000_000;
         let c = s
-            .create_from_backlog("/w", "ana", now, &draft(), &plan, "en", true)
+            .create_from_backlog("/w", "ana", now, &draft(), &plan, "en", true, false)
             .unwrap();
         assert_eq!(
             c.created,
@@ -946,7 +1129,7 @@ mod tests {
             ..Default::default()
         };
         let c2 = s
-            .create_from_backlog("/w", "ana", now + 1, &draft(), &again, "en", false)
+            .create_from_backlog("/w", "ana", now + 1, &draft(), &again, "en", false, false)
             .unwrap();
         assert!(c2.created.is_empty());
         assert_eq!(c2.existing.len(), 2);
@@ -966,7 +1149,7 @@ mod tests {
             ..Default::default()
         };
         let e = s
-            .create_from_backlog("/w", "ana", 1, &draft(), &plan, "en", false)
+            .create_from_backlog("/w", "ana", 1, &draft(), &plan, "en", false, false)
             .unwrap_err();
         assert_eq!(e.code, "invalid");
         assert!(s.load("/w", 2).unwrap().issues.is_empty());
@@ -983,5 +1166,198 @@ mod tests {
         );
         i.description.clear();
         assert_eq!(description_of(&i, "en"), "Studio component: orders-api");
+    }
+
+    fn built(r: &str, title: &str, files: &[&str], tests: &[&str]) -> DraftIssue {
+        let mut i = issue(r, title);
+        i.scope = vec![];
+        i.done = Some(Evidence {
+            files: files.iter().map(|f| f.to_string()).collect(),
+            tests: tests.iter().map(|f| f.to_string()).collect(),
+            note: "the cart pays through Stripe".into(),
+        });
+        i
+    }
+
+    #[test]
+    fn what_is_already_built_names_its_files_and_tests_and_depends_only_on_what_is_built() {
+        let mut d = draft();
+        d.issues[0] = built(
+            "B1",
+            "Place an order",
+            &["src/orders/place.rs"],
+            &["tests/orders.rs"],
+        );
+        assert_eq!(validate(&d), Vec::<String>::new());
+        // the evidence comes from the tool's JSON
+        let parsed: Draft = serde_json::from_value(json!({
+            "title": "Shop",
+            "issues": [{"ref": "B1", "title": "x", "storyAs": "a", "storyWant": "b", "storySo": "c",
+                "acceptance": ["Given a, when b, then c"],
+                "done": {"files": ["src/a.rs"], "tests": ["tests/a.rs"], "note": "n"}}]
+        }))
+        .unwrap();
+        assert_eq!(
+            parsed.issues[0].done.as_ref().unwrap().files,
+            vec!["src/a.rs"]
+        );
+        assert_eq!(validate(&parsed), Vec::<String>::new());
+        // no files, a glob, a path outside the folder
+        let mut bad = draft();
+        bad.issues[0] = built(
+            "B1",
+            "Place an order",
+            &[],
+            &["tests/**/*.rs", "../x_test.rs"],
+        );
+        let p = validate(&bad).join("\n");
+        assert!(
+            p.contains("`done.files` names the files that implement it"),
+            "{p}"
+        );
+        assert!(p.contains("done.tests «tests/**/*.rs» is a glob"), "{p}");
+        assert!(
+            p.contains("done.tests «../x_test.rs» leaves the project folder"),
+            "{p}"
+        );
+        // built, but on top of something still to do
+        let mut on_top = draft();
+        on_top.issues[1] = built("B2", "List orders", &["src/orders/list.rs"], &[]);
+        on_top.issues[1].deps = vec!["B1".into()];
+        assert!(validate(&on_top).iter().any(
+            |e| e.contains("«B2» is already built (`done`) but depends on «B1», which is not")
+        ));
+        // and it is never planned in a sprint; what depends on it needs no sprint for it
+        let plan = Plan {
+            sprints: vec![PlanSprint {
+                name: "S".into(),
+                issues: vec!["B1".into(), "B2".into()],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        assert_eq!(
+            validate_plan(&d, &plan),
+            vec!["sprints[0] (S): «B1» is already built (`done`): it goes in no sprint"]
+        );
+        let later = Plan {
+            sprints: vec![PlanSprint {
+                name: "S".into(),
+                issues: vec!["B2".into()],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        assert_eq!(validate_plan(&d, &later), Vec::<String>::new());
+    }
+
+    #[test]
+    fn the_evidence_is_checked_against_the_folder() {
+        let mut d = draft();
+        d.issues[0] = built(
+            "B1",
+            "Place an order",
+            &["src/orders/place.rs", "src/gone.rs"],
+            &[
+                "tests/orders.rs",
+                "src/orders/notes.md",
+                "src/orders/place_test.go",
+                "missing_test.py",
+            ],
+        );
+        let files: HashMap<&str, &str> = [
+            ("src/orders/place.rs", "pub fn place() {}"),
+            ("tests/orders.rs", "fn it_places() {}"),
+            ("src/orders/notes.md", "some notes"),
+            ("src/orders/place_test.go", "package orders"),
+        ]
+        .into_iter()
+        .collect();
+        let p = check_evidence(&d, |f| files.get(f).map(|t| t.to_string()));
+        assert_eq!(
+            p,
+            vec![
+                "issues[0] (B1): done.files «src/gone.rs» does not exist in the folder",
+                "issues[0] (B1): done.tests «src/orders/notes.md» is not a test (neither its path nor its text says so)",
+                "issues[0] (B1): done.tests «missing_test.py» does not exist in the folder",
+            ]
+        );
+        // a test file is a test by its path or by its text
+        let mut ok = draft();
+        ok.issues[0] = built("B1", "Place an order", &["src/lib.rs"], &["src/lib.rs"]);
+        assert_eq!(
+            check_evidence(&ok, |_| Some("#[cfg(test)]\nmod tests {}".into())),
+            Vec::<String>::new()
+        );
+        assert_eq!(check_evidence(&draft(), |_| None), Vec::<String>::new());
+    }
+
+    #[test]
+    fn what_is_built_goes_straight_to_done_with_its_evidence_and_no_cycle_time() {
+        let mut d = draft();
+        d.issues[0] = built(
+            "B1",
+            "Place an order",
+            &["src/orders/place.rs"],
+            &["tests/orders.rs"],
+        );
+        let now = 1_700_000_000_000;
+        let plan = Plan {
+            method: Some("scrum".into()),
+            sprints: vec![PlanSprint {
+                name: "Sprint 1".into(),
+                issues: vec!["B2".into()],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let mut s = ProjectStore::in_memory().unwrap();
+        let c = s
+            .create_from_backlog("/w", "ana", now, &d, &plan, "pt", true, true)
+            .unwrap();
+        assert_eq!(c.done, vec!["DX-1"]);
+        let b1 = c.project.issues.iter().find(|i| i.key == "DX-1").unwrap();
+        assert_eq!(b1.state, "done");
+        assert!(b1.acceptance.iter().all(|a| a.done));
+        assert!(b1.dod_done.iter().all(|x| *x) && b1.dod_done.len() == c.project.dod.len());
+        assert_eq!(
+            b1.scope,
+            vec!["src/orders/place.rs"],
+            "the evidence is its scope"
+        );
+        assert!(b1
+            .description
+            .contains("Já construída — ficheiros: src/orders/place.rs; testes: tests/orders.rs"));
+        // what depends on it is free to start (and is Ready); it is not approved as Ready itself
+        let b2 = c.project.issues.iter().find(|i| i.key == "DX-2").unwrap();
+        assert!(b2.ready && b2.missing.is_empty(), "{:?}", b2.missing);
+        assert_eq!(c.ready, vec!["DX-2"]);
+        let moved: (String, String, String) = s
+            .conn
+            .query_row(
+                "SELECT kind, from_state, note FROM activity WHERE root = '/w' AND key = 'DX-1' AND to_state = 'done'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(moved.0, "imported");
+        assert_eq!(moved.1, "todo");
+        assert!(moved
+            .2
+            .starts_with("importada como já feita, a partir do backlog — Já construída"));
+        // the cycle time measures only what was worked here
+        let r = s.reports("/w", now + DAY).unwrap();
+        assert!(r.cycle.is_empty(), "{:?}", r.cycle);
+        // without the person's confirmation: created to do, the evidence in the description
+        let mut s2 = ProjectStore::in_memory().unwrap();
+        let c2 = s2
+            .create_from_backlog("/w", "ana", now, &d, &Plan::default(), "en", false, false)
+            .unwrap();
+        assert!(c2.done.is_empty());
+        let b1 = &c2.project.issues[0];
+        assert_eq!(b1.state, "todo");
+        assert!(b1
+            .description
+            .contains("Already built — files: src/orders/place.rs"));
     }
 }

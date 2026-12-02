@@ -561,12 +561,21 @@ o mesmo nome substitui-as) e duas ferramentas do anfitrião (`src-tauri/src/back
   e só às issues a que não falta mais nada (a aprovação cobre os itens da DoR do projecto). Depois, cada issue Ready
   tem «Work on it with Co-Dev» (o prompt da issue, `project_issue_prompt`, com o âmbito e o código; um ficheiro do
   âmbito que ainda não existe diz «cria-o»).
+- **O que já está construído (conjunto 18, `TOOLSET_VERSION` 18):** o `backlog_propose` das sessões novas aceita
+  `done: {files, tests, note}` numa issue (o do 11 recusa-o; uma sessão do 11 retoma com a ferramenta de antes). As
+  regras são do Rust: `validate` (pelo menos um ficheiro, sem globs, uma construída só depende de construídas, nunca
+  numa sprint do plano) e `check_evidence` contra a pasta (os ficheiros existem; os testes existem e são ficheiros de
+  teste, `methods::is_test_change`). O cartão mostra-as à parte com a evidência e uma caixa (marcada) para as criar em
+  Done; o diálogo de aprovação lista-as. Com `done`, o `project_create_from_backlog` pede o papel (PO/Tech Lead, como
+  um Done), volta a conferir a evidência, marca os critérios e a DoD e move-as `todo → done` com a actividade
+  `imported`; os relatórios não as contam no tempo de ciclo (`reports::Hist.imported`). Sem `done`, ficam em To do
+  com a evidência na descrição.
 - **O Studio**: o «Generate backlog & delegate» (e a paleta, e o quadro vazio) com o agente manda `/backlog` com o
   desenho (`board/domain/backlog-context.ts`: componente, tecnologia, pasta, estado, ligações); sem agente (browser)
   fica o gerador antigo do quadro Tasks.
 - Testes: `cargo test -p tutor-board backlog`, `cargo test -p dxtutor-ide backlog`, `cargo test -p tutor-agent`
-  (`the_ide_commands_expand…`, `a_scope_file_that_does_not_exist_yet…`), `tests/codev.backlog.test.ts` e o caso do
-  conjunto 11 em `tests/codev.agent-chat.test.ts`.
+  (`the_ide_commands_expand…`, `a_scope_file_that_does_not_exist_yet…`), `tests/codev.backlog.test.ts`,
+  `tests/project.backlog.test.ts` e o caso do conjunto 11 em `tests/codev.agent-chat.test.ts`.
 
 ## Cada método muda as regras, e o Co-Dev segue-as (Project, Board B)
 

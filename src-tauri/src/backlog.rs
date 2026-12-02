@@ -54,7 +54,7 @@ pub fn read_draft(root: &Path) -> Result<(Draft, String), String> {
     })?;
     let draft: Draft = serde_json::from_slice(&bytes)
         .map_err(|e| format!("{DRAFT_PATH} is not a backlog draft: {e}"))?;
-    let problems = backlog::validate(&draft);
+    let problems = draft_problems(&draft, root);
     if !problems.is_empty() {
         return Err(format!(
             "{DRAFT_PATH} has problems; fix them (or run /backlog again):\n- {}",
@@ -68,7 +68,26 @@ fn points(d: &Draft) -> u32 {
     d.issues.iter().filter_map(|i| i.points).sum()
 }
 
-fn issue_schema() -> Value {
+/// The schema of one issue; from toolset 18 (`built`) it may carry `done` with its evidence.
+fn issue_schema(built: bool) -> Value {
+    let mut v = issue_schema_11();
+    if built {
+        v["properties"]["done"] = json!({
+            "type": "object",
+            "description": "only for what the code ALREADY implements: the human may create it straight in Done",
+            "properties": {
+                "files": {"type": "array", "items": {"type": "string"}, "description": "the files that implement it, relative to the project (no globs)"},
+                "tests": {"type": "array", "items": {"type": "string"}, "description": "the test files that exercise it (none when there are none)"},
+                "note": {"type": "string", "description": "how you checked that it is built"}
+            },
+            "required": ["files"],
+            "additionalProperties": false
+        });
+    }
+    v
+}
+
+fn issue_schema_11() -> Value {
     json!({
         "type": "object",
         "properties": {
@@ -92,21 +111,39 @@ fn issue_schema() -> Value {
     })
 }
 
-/// `backlog_propose`.
+/// `backlog_propose`. `built` (toolset 18): the issues may say what is already built (`done`); a
+/// session of an older toolset keeps the tool it started with, byte for byte.
 pub struct BacklogProposeTool {
     pub emit: Emit,
+    pub built: bool,
 }
+
+const BACKLOG_DESCRIPTION_11: &str =
+    "Propose the product backlog of this project: epics and issues, each issue with its \
+         story, Given/When/Then criteria, the files it changes or creates (`scope`) and its \
+         dependencies. It is checked with the Project's rules; problems come back to you — fix \
+         them and call it again. A good backlog is saved to .dxtutor/backlog.json and shown to \
+         the human; `/project` then creates the Project from it.";
+
+const BACKLOG_DESCRIPTION_18: &str =
+    "Propose the product backlog of this project: epics and issues, each issue with its \
+         story, Given/When/Then criteria, the files it changes or creates (`scope`) and its \
+         dependencies. What the code already implements is an issue with `done` (the files that \
+         implement it and the tests that exercise it; they are checked in the folder). It is \
+         checked with the Project's rules; problems come back to you — fix them and call it \
+         again. A good backlog is saved to .dxtutor/backlog.json and shown to the human; \
+         `/project` then creates the Project from it.";
 
 impl Tool for BacklogProposeTool {
     fn name(&self) -> &str {
         BACKLOG_PROPOSE
     }
     fn description(&self) -> &str {
-        "Propose the product backlog of this project: epics and issues, each issue with its \
-         story, Given/When/Then criteria, the files it changes or creates (`scope`) and its \
-         dependencies. It is checked with the Project's rules; problems come back to you — fix \
-         them and call it again. A good backlog is saved to .dxtutor/backlog.json and shown to \
-         the human; `/project` then creates the Project from it."
+        if self.built {
+            BACKLOG_DESCRIPTION_18
+        } else {
+            BACKLOG_DESCRIPTION_11
+        }
     }
     fn input_schema(&self) -> Value {
         json!({
@@ -124,7 +161,7 @@ impl Tool for BacklogProposeTool {
                     "required": ["id", "title"],
                     "additionalProperties": false
                 }},
-                "issues": {"type": "array", "items": issue_schema()}
+                "issues": {"type": "array", "items": issue_schema(self.built)}
             },
             "required": ["title", "issues"],
             "additionalProperties": false
@@ -134,17 +171,23 @@ impl Tool for BacklogProposeTool {
         false
     }
     fn run(&self, input: &Value, ctx: &ToolCtx) -> ToolOutput {
-        match propose_backlog(input, &ctx.root) {
+        match propose_backlog(input, &ctx.root, self.built) {
             Ok(p) => {
                 (self.emit)(&p);
                 let d = &p.draft;
+                let built = d.issues.iter().filter(|i| i.done.is_some()).count();
                 ToolOutput::ok(format!(
-                    "Backlog «{}» saved to {DRAFT_PATH}: {} epics, {} issues, {} points. The human \
+                    "Backlog «{}» saved to {DRAFT_PATH}: {} epics, {} issues, {} points{}. The human \
                      sees it in the chat; `/project <context>` creates the Project from it.",
                     d.title,
                     d.epics.len(),
                     d.issues.len(),
-                    points(d)
+                    points(d),
+                    if built > 0 {
+                        format!(", {built} already built")
+                    } else {
+                        String::new()
+                    }
                 ))
             }
             Err(e) => ToolOutput::err(e),
@@ -152,11 +195,41 @@ impl Tool for BacklogProposeTool {
     }
 }
 
-/// Checks the draft and writes it (pretty JSON) to the project's `.dxtutor/backlog.json`.
-pub fn propose_backlog(input: &Value, root: &Path) -> Result<Proposal, String> {
+/// A file of the folder, for the evidence of what is already built: its text (the first 256 KiB, lossy),
+/// `None` when it is not a regular file inside `root` (a link out of it does not count).
+pub fn folder_text(root: &Path, rel: &str) -> Option<String> {
+    use std::io::Read;
+    let base = std::fs::canonicalize(root).ok()?;
+    let path = std::fs::canonicalize(root.join(rel)).ok()?;
+    if !path.starts_with(&base) || !path.is_file() {
+        return None;
+    }
+    let mut buf = Vec::new();
+    std::fs::File::open(&path)
+        .ok()?
+        .take(256 * 1024)
+        .read_to_end(&mut buf)
+        .ok()?;
+    Some(String::from_utf8_lossy(&buf).into_owned())
+}
+
+/// The draft's problems: its shape ([`backlog::validate`]) and the evidence of what is already built,
+/// against the folder ([`backlog::check_evidence`]).
+pub fn draft_problems(draft: &Draft, root: &Path) -> Vec<String> {
+    let mut p = backlog::validate(draft);
+    p.extend(backlog::check_evidence(draft, |f| folder_text(root, f)));
+    p
+}
+
+/// Checks the draft and writes it (pretty JSON) to the project's `.dxtutor/backlog.json`. `built`:
+/// the toolset-18 tool (an older one has no `done` in its schema, so a draft with one is refused).
+pub fn propose_backlog(input: &Value, root: &Path, built: bool) -> Result<Proposal, String> {
     let draft: Draft = serde_json::from_value(input.clone())
         .map_err(|e| format!("the backlog does not match the tool's schema: {e}"))?;
-    let problems = backlog::validate(&draft);
+    if !built && draft.issues.iter().any(|i| i.done.is_some()) {
+        return Err("the backlog does not match the tool's schema: unknown field `done`".into());
+    }
+    let problems = draft_problems(&draft, root);
     if !problems.is_empty() {
         return Err(format!(
             "the backlog has problems; fix them and call backlog_propose again:\n- {}",
@@ -300,6 +373,7 @@ mod tests {
         let s = seen.clone();
         let tool = BacklogProposeTool {
             emit: Arc::new(move |p| s.lock().unwrap().push(p.clone())),
+            built: false,
         };
         assert!(!tool.read_only());
         let out = tool.run(&input(), &ctx(d.path()));
@@ -324,6 +398,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let tool = BacklogProposeTool {
             emit: Arc::new(|_| panic!("nothing to show")),
+            built: false,
         };
         let mut bad = input();
         bad["issues"][0]["acceptance"] = json!(["it works"]);
@@ -360,7 +435,7 @@ mod tests {
             "{}",
             out.content
         );
-        propose_backlog(&input(), d.path()).unwrap();
+        propose_backlog(&input(), d.path(), false).unwrap();
         let p = propose_project(&plan, d.path()).unwrap();
         assert_eq!(p.kind, "project");
         assert_eq!(p.plan.unwrap().sprints[0].issues, ["B1", "B2"]);
@@ -375,6 +450,90 @@ mod tests {
         let out = tool.run(&late, &ctx(d.path()));
         assert!(
             out.is_error && out.content.contains("dependency «B1» is in no sprint"),
+            "{}",
+            out.content
+        );
+    }
+
+    /// Toolset 18: what is already built comes with its evidence, checked in the folder; the tool of an
+    /// older session is the same as before, byte for byte, and refuses `done`.
+    #[test]
+    fn what_is_already_built_is_proposed_with_evidence_checked_in_the_folder() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(d.path().join("src/orders")).unwrap();
+        std::fs::create_dir_all(d.path().join("tests")).unwrap();
+        std::fs::write(d.path().join("src/orders/new.rs"), "pub fn place() {}").unwrap();
+        std::fs::write(d.path().join("tests/orders.rs"), "#[test]\nfn places() {}").unwrap();
+        std::fs::write(d.path().join("README.md"), "# shop").unwrap();
+        let tool = BacklogProposeTool {
+            emit: Arc::new(|_| {}),
+            built: true,
+        };
+        assert!(tool
+            .description()
+            .contains("already implements is an issue with `done`"));
+        assert!(
+            tool.input_schema()["properties"]["issues"]["items"]["properties"]["done"].is_object()
+        );
+        let mut built = input();
+        built["issues"][0]["done"] = json!({"files": ["src/orders/new.rs"], "tests": ["tests/orders.rs"], "note": "placing works"});
+        let out = tool.run(&built, &ctx(d.path()));
+        assert!(!out.is_error, "{}", out.content);
+        assert!(
+            out.content.contains("5 points, 1 already built"),
+            "{}",
+            out.content
+        );
+        let (draft, _) = read_draft(d.path()).unwrap();
+        assert_eq!(
+            draft.issues[0].done.as_ref().unwrap().tests,
+            ["tests/orders.rs"]
+        );
+        // a file that is not there, a «test» that is not one, a link out of the folder
+        let mut bad = input();
+        bad["issues"][0]["done"] = json!({"files": ["src/orders/gone.rs"], "tests": ["README.md"]});
+        let out = tool.run(&bad, &ctx(d.path()));
+        assert!(out.is_error);
+        assert!(
+            out.content
+                .contains("done.files «src/orders/gone.rs» does not exist in the folder"),
+            "{}",
+            out.content
+        );
+        assert!(
+            out.content.contains("done.tests «README.md» is not a test"),
+            "{}",
+            out.content
+        );
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("secret_test.rs"), "#[test] fn x() {}").unwrap();
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(
+                outside.path().join("secret_test.rs"),
+                d.path().join("tests/link_test.rs"),
+            )
+            .unwrap();
+            assert_eq!(folder_text(d.path(), "tests/link_test.rs"), None);
+        }
+        // the draft is checked again when it is read (`/project`, creating the Project)
+        std::fs::remove_file(d.path().join("src/orders/new.rs")).unwrap();
+        let e = read_draft(d.path()).unwrap_err();
+        assert!(e.contains("src/orders/new.rs» does not exist"), "{e}");
+        // the toolset-11 tool: the same text and schema as before, and no `done`
+        let old = BacklogProposeTool {
+            emit: Arc::new(|_| {}),
+            built: false,
+        };
+        assert_eq!(old.description(), BACKLOG_DESCRIPTION_11);
+        assert!(
+            old.input_schema()["properties"]["issues"]["items"]["properties"]
+                .get("done")
+                .is_none()
+        );
+        let out = old.run(&built, &ctx(d.path()));
+        assert!(
+            out.is_error && out.content.contains("unknown field `done`"),
             "{}",
             out.content
         );

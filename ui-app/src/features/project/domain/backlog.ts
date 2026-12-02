@@ -17,7 +17,22 @@ export interface BacklogCreated {
   sprints: string[];
   /** The keys approved as Ready. */
   ready: string[];
+  /** The keys created straight in Done, already built (evidence checked by the store). */
+  done: string[];
   notReady: NotReady[];
+}
+
+/** What the person asked for when creating the Project from the backlog (the card in the Co-Dev chat). */
+export interface BacklogCreateRequest {
+  hash: string;
+  plan: unknown;
+  ready: boolean;
+  issues: number;
+  sprints: number;
+  /** One line per issue the draft says is already built (title and evidence), for the approval dialog. */
+  built?: string[];
+  /** Create those straight in Done (the person confirmed it); otherwise they are created as work to do. */
+  done?: boolean;
 }
 
 const pairs = (v: unknown): Array<[string, string]> =>
@@ -36,5 +51,5 @@ export function parseBacklogCreated(v: unknown): BacklogCreated | null {
         .filter((x): x is Record<string, unknown> => typeof x === "object" && x !== null && typeof (x as Record<string, unknown>).key === "string")
         .map((x) => ({ key: x.key as string, missing: strings(x.missing) }))
     : [];
-  return { project, created: pairs(o.created), existing: pairs(o.existing), sprints: strings(o.sprints), ready: strings(o.ready), notReady };
+  return { project, created: pairs(o.created), existing: pairs(o.existing), sprints: strings(o.sprints), ready: strings(o.ready), done: strings(o.done), notReady };
 }

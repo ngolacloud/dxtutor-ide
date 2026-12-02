@@ -25,6 +25,10 @@ export const PROJECT_ENGINE_MESSAGES = {
     backlogCreateTitle: "Create the Project from the backlog: {issues} issues, {sprints} sprints",
     backlogCreateReady: "Create the Project from the backlog and approve as Ready the issues that lack nothing else: {issues} issues, {sprints} sprints",
     backlogBad: "invalid response from the Project store",
+    backlogBuiltDone: "{n} already built — created straight in Done",
+    backlogBuiltDoneNote: "The store checks the evidence again in the folder (the files exist, the tests are test files) and records each one as imported; they do not count in the cycle time.",
+    backlogBuiltTodo: "{n} the draft says are already built — created as work to do",
+    backlogBuiltTodoNote: "You chose not to import them as Done: they are created in To do, with the evidence in the description.",
   },
   ptAO: {
     badResponse: "resposta inválida do store do projecto",
@@ -46,6 +50,10 @@ export const PROJECT_ENGINE_MESSAGES = {
     backlogCreateTitle: "Criar o Project a partir do backlog: {issues} issues, {sprints} sprints",
     backlogCreateReady: "Criar o Project a partir do backlog e aprovar como Ready as issues a que não falta mais nada: {issues} issues, {sprints} sprints",
     backlogBad: "resposta inválida do store do projecto",
+    backlogBuiltDone: "{n} já construídas — criadas directamente em Done",
+    backlogBuiltDoneNote: "O store volta a verificar a evidência na pasta (os ficheiros existem, os testes são ficheiros de teste) e regista cada uma como importada; não contam no tempo de ciclo.",
+    backlogBuiltTodo: "{n} que o rascunho diz já construídas — criadas como trabalho a fazer",
+    backlogBuiltTodoNote: "Escolheste não as importar como Done: são criadas em To do, com a evidência na descrição.",
   },
 } satisfies Messages<string>;
 

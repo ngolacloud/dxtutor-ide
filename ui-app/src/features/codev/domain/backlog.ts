@@ -19,6 +19,13 @@ export interface DraftEpic {
   description: string;
 }
 
+/** What already implements an issue the draft says is built (toolset 18; the store checks it in the folder). */
+export interface Evidence {
+  files: string[];
+  tests: string[];
+  note: string;
+}
+
 export interface DraftIssue {
   ref: string;
   title: string;
@@ -34,6 +41,8 @@ export interface DraftIssue {
   scope: string[];
   deps: string[];
   component: string;
+  /** Already built: the evidence. `null`: still to do. */
+  done: Evidence | null;
 }
 
 export interface Draft {
@@ -92,6 +101,7 @@ function parseIssue(v: unknown): DraftIssue | null {
     scope: strs(v.scope),
     deps: strs(v.deps),
     component: str(v.component),
+    done: obj(v.done) ? { files: strs(v.done.files), tests: strs(v.done.tests), note: str(v.done.note) } : null,
   };
 }
 
@@ -138,8 +148,11 @@ export function byEpic(d: Draft): Array<{ epic: DraftEpic | null; issues: DraftI
   return out;
 }
 
-/** As issues que nenhuma sprint do plano leva (ficam no product backlog). */
+/** As issues já construídas (com evidência): vão para Done se o humano o confirmar, nunca para uma sprint. */
+export const built = (d: Draft): DraftIssue[] => d.issues.filter((i) => i.done);
+
+/** As issues por fazer que nenhuma sprint do plano leva (ficam no product backlog). */
 export function unplanned(d: Draft, plan: Plan): DraftIssue[] {
   const planned = new Set(plan.sprints.flatMap((s) => s.issues));
-  return d.issues.filter((i) => !planned.has(i.ref));
+  return d.issues.filter((i) => !planned.has(i.ref) && !i.done);
 }
