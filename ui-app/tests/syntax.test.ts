@@ -1,5 +1,5 @@
 // O realce de sempre (features/syntax.ts): um comentário de bloco atravessa linhas e fica inteiro um comentário.
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { blockStarts, hlLine, hlLines } from "../src/features/syntax";
 
 /** só o texto dentro de cada span de uma classe */
@@ -65,5 +65,41 @@ describe("nomes e comentários por linguagem", () => {
 
   it("no TypeScript `i-- ` e `# ` não são comentários", () => {
     expect(spans(hlLine("i-- ; x # y", "ts"), "cm")).toEqual([]);
+  });
+});
+
+describe("the code blocks of a markdown text (`mdFull` with `fenceHl`)", () => {
+  let mdFull: (s: unknown, hl?: (code: string, lang: string) => string) => string;
+  let fenceHl: (code: string, lang: string) => string;
+  beforeEach(async () => {
+    ({ mdFull } = await import("../src/core"));
+    ({ fenceHl } = await import("../src/features/syntax"));
+  });
+  const text = "Read this:\n\n```go\nfunc main() {\n\t// say it\n\tfmt.Println(\"hi\")\n}\n```\n\nand the output:\n\n```\nhi <b>\n```";
+
+  it("highlights a fenced block by its language and keeps every line", () => {
+    const html = mdFull(text, fenceHl);
+    const pre = html.match(/<pre class="md-code">([\s\S]*?)<\/pre>/g)!;
+    expect(pre).toHaveLength(2);
+    expect(spans(pre[0], "kw")).toContain("func");
+    expect(spans(pre[0], "cm")).toEqual(["// say it"]);
+    expect(spans(pre[0], "str")).toEqual(["&quot;hi&quot;"]);
+    expect(pre[0].split("\n")).toHaveLength(4);
+  });
+
+  it("a fence without a language (output, a diagram) stays plain text, escaped", () => {
+    const pre = mdFull(text, fenceHl).match(/<pre class="md-code">([\s\S]*?)<\/pre>/g)!;
+    expect(pre[1]).toBe('<pre class="md-code">hi &lt;b&gt;</pre>');
+  });
+
+  it("the language may carry extra words (```rust,ignore) and a name (```rust → rs)", () => {
+    const html = mdFull("```rust,ignore\nlet x = 1;\n```", fenceHl);
+    expect(spans(html, "kw")).toEqual(["let"]);
+  });
+
+  it("without a highlighter the HTML is the one of always (the other screens and the goldens)", () => {
+    expect(mdFull(text)).toBe(
+      '<p>Read this:</p><pre>func main() {\n\t// say it\n\tfmt.Println(&quot;hi&quot;)\n}</pre><p>and the output:</p><pre>hi &lt;b&gt;</pre>',
+    );
   });
 });
