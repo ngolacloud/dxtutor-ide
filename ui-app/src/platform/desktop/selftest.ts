@@ -666,6 +666,28 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const got = await wait(() => names().includes("test_falha"), 20000);
       return { got, symbols: names() };
     });
+    // editing (2026-12-02): pares, aspas e a indentação do Enter na textarea real do WebKitGTK — o `insertText`
+    // (o caminho do browser, que o jsdom não tem) põe o texto, o cursor fica entre o par, o ficheiro grava-se, e o
+    // Ctrl+Z do editor desfaz o Enter.
+    await step("editing", async () => {
+      const key = ROOT + "notes/editing.rs";
+      writeFile(key, "fn f() ");
+      flushSave(); await idle();
+      openPath(key);
+      const ta = document.getElementById("ed-ta") as HTMLTextAreaElement;
+      ta.focus();
+      ta.setSelectionRange(7, 7);
+      const press = (k: string, o: KeyboardEventInit = {}) => { const e = new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...o }); ta.dispatchEvent(e); return e.defaultPrevented; };
+      const typed = [press("{"), press("Enter"), press('"')];
+      const afterTyping = ta.value, caret = ta.selectionStart;
+      flushSave(); await idle();
+      const onDisk = (await sh("cat", ["notes/editing.rs"])).stdout;
+      press("z", { ctrlKey: true });
+      const afterUndo = ta.value;
+      const out = { typed, afterTyping, caret, onDisk, afterUndo };
+      if (typed.includes(false) || afterTyping !== 'fn f() {\n    ""\n}' || caret !== 14 || onDisk !== afterTyping || afterUndo === afterTyping) throw new Error("editing: " + JSON.stringify(out));
+      return out;
+    });
     // run (ADR-0006, R2d): o pane Run lista os projectos da pasta pelo backend
     // (detect_projects) e os comandos de cada um — um package.json com um script real.
     await step("run", async () => {
