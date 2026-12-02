@@ -2,7 +2,7 @@ id = "python-basics"
 language = "python"
 title = "Python: From Zero to Confident"
 level = "beginner"
-summary = "A serious, guided course in Python that takes you from your very first line of code to the ideas professionals use every day. The first fifteen units and the six on databases are interactive lessons — programs to run and to break, in English and Portuguese — and the others, for now in English only, have a short concept and small, complete programs to type. Every unit ends in challenges whose hidden tests decide whether your code is correct."
+summary = "A serious, guided course in Python that takes you from your very first line of code to the ideas professionals use every day. Units 1 to 18 and the six on databases are interactive lessons — programs to run and to break, in English and Portuguese — and the others, for now in English only, have a short concept and small, complete programs to type. Every unit ends in challenges whose hidden tests decide whether your code is correct."
 overview = '''
 ## What Python is
 
@@ -42,7 +42,7 @@ operation costs, how objects are shared, and when code can truly run in parallel
 
 ## How the steps work
 
-Units 1 to 15 and the six database units open with an interactive **lesson**: programs you change and run, others
+Units 1 to 18 and the six database units open with an interactive **lesson**: programs you change and run, others
 that fail on purpose so that you learn to read a traceback, and names and values drawn step
 by step. Then three **challenges** ask you to fix, write and complete code on your own.
 
@@ -59,7 +59,7 @@ a reference solution with its time and space complexity.
 title = "Python: do zero à confiança"
 summary = '''
 Um curso de Python sério e guiado, da tua primeira linha de código às ideias que os profissionais usam todos os dias.
-As quinze primeiras unidades e as seis de bases de dados são lições interactivas, com programas para correr e para avariar, em inglês e em português; as
+As unidades 1 a 18 e as seis de bases de dados são lições interactivas, com programas para correr e para avariar, em inglês e em português; as
 outras, por agora só em inglês, têm um conceito curto e pequenos programas completos para escrever. Todas acabam em
 desafios que testes escondidos avaliam.
 '''
@@ -98,7 +98,7 @@ quando é que o código corre mesmo em paralelo.
 
 ## Como funcionam os passos
 
-As unidades 1 a 15 e as seis de bases de dados abrem com uma **lição** interactiva: programas que mudas e corres, outros que falham de propósito
+As unidades 1 a 18 e as seis de bases de dados abrem com uma **lição** interactiva: programas que mudas e corres, outros que falham de propósito
 para aprenderes a ler um traceback, e os nomes e valores desenhados passo a passo. Depois, três **desafios** pedem-te
 que corrijas, escrevas e completes código sozinho.
 
@@ -12905,1283 +12905,1957 @@ justification_pt = "Com o índice, cada consulta salta para o cliente em O(log n
 [[unit]]
 id = "py-u16-decorators"
 title = "Decorators"
+intro = '''
+Functions in Python are ordinary objects: you can pass them around, return them and wrap them. A **decorator** uses that to add behaviour — logging, timing, counting, retrying — around a function without touching its body. This unit builds plain decorators, keeps their name with `functools.wraps`, writes decorators that take arguments, stacks them, and ends with a `retry` of the kind real network code uses.
+'''
+difficulty = 22
 level = "advanced"
+
+[unit.pt]
+title = "Decoradores"
+intro = '''
+As funções em Python são objectos como os outros: podes passá-las, devolvê-las e embrulhá-las. Um **decorador** usa isso para acrescentar comportamento — registar, medir, contar, tentar outra vez — à volta de uma função sem lhe mexer no corpo. Esta unidade constrói decoradores simples, mantém-lhes o nome com o `functools.wraps`, escreve decoradores que recebem argumentos, empilha-os, e acaba com um `retry` do género que o código de rede a sério usa.
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "py-u16-lesson"
+title = "Wrapping a function"
+points = 5
 difficulty = 22
 intro = '''
-Functions in Python are ordinary objects: you can pass them around, return them and wrap
-them. A **decorator** uses that to add behaviour such as logging, timing, caching or retrying
-around a function without touching its body. You will write plain decorators, keep their
-metadata intact with `functools.wraps`, and build decorators that take arguments. The unit
-ends with a `retry` decorator of the kind real network code uses.
+Functions as values, the wrapper and `@`, returning the result, `functools.wraps`, decorator factories with three levels, stacking order, and when the decorator body runs.
 '''
-concepts = '''
-## The idea
+[unit.step.pt]
+title = "Embrulhar uma função"
+intro = '''
+As funções como valores, o wrapper e o `@`, devolver o resultado, o `functools.wraps`, as fábricas de decoradores com três níveis, a ordem do empilhamento, e quando corre o corpo do decorador.
+'''
 
-Some concerns cut across many functions: log every call, time it, check permissions, cache
-results, retry on failure. Copying that code into each function mixes it with the real work
-and repeats it everywhere. Functional programming offers a cleaner tool, the **higher-order
-function**: a function that takes a function and returns a new one, which does a little
-extra before and after calling the original. This is the *decorator pattern*. The wrapped
-function keeps its interface, so callers can't tell the difference.
+[[unit.step.lesson]]
+kind = "text"
+id = "values-why"
+md.en = '''
+## Functions are values
 
-## How Python does it
+`def` creates a function object and binds it to a name, just like `=` binds a number. So a function can be put in
+another variable, passed to another function, kept in a list, or returned from a function. Without the parentheses you
+talk **about** the function; with them you **call** it.
+'''
+md.pt = '''
+## As funções são valores
 
-Functions are first-class objects, so a decorator is just a callable that takes a function
-and returns a replacement. The `@` line is syntax sugar for a reassignment:
+O `def` cria um objecto função e liga-o a um nome, tal como o `=` liga um número. Por isso uma função pode ir para
+outra variável, ser passada a outra função, guardada numa lista, ou devolvida por uma função. Sem os parênteses falas
+**da** função; com eles **chamas**-a.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "values"
+code = '''
+def shout(text):
+    return text.upper() + "!"
+
+
+def twice(func, value):
+    return func(func(value))
+
+
+say = shout
+print(say("olá"))
+print(twice(str.strip, "  kwanza  "))
+print([f("Luanda") for f in (len, shout, str.lower)])
+'''
+output = '''
+OLÁ!
+kwanza
+[6, 'LUANDA!', 'luanda']
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "wrapper"
+md.en = '''
+## A wrapper around the call
+
+A decorator is a function that receives a function and returns a **replacement** that does something before and after
+calling the original. The `@` line is only a shorter way to write the reassignment:
 
 ```python
+@log_calls            # the same as: square = log_calls(square)
+def square(x):
+    return x * x
+```
+
+The inner `wrapper(*args, **kwargs)` accepts any arguments and passes them on, so it can stand in for any function —
+and it must **return** what the original returned.
+'''
+md.pt = '''
+## Um wrapper à volta da chamada
+
+Um decorador é uma função que recebe uma função e devolve uma **substituta** que faz alguma coisa antes e depois de
+chamar a original. A linha do `@` é só uma forma mais curta de escrever a reatribuição:
+
+```python
+@log_calls            # o mesmo que: square = log_calls(square)
+def square(x):
+    return x * x
+```
+
+O `wrapper(*args, **kwargs)` de dentro aceita quaisquer argumentos e passa-os, por isso pode ficar no lugar de
+qualquer função — e tem de **devolver** o que a original devolveu.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "log"
+code = '''
+def log_calls(func):
+    def wrapper(*args, **kwargs):
+        print("->", func.__name__, args)
+        result = func(*args, **kwargs)
+        print("<-", result)
+        return result
+    return wrapper
+
+
+@log_calls
+def square(x):
+    return x * x
+
+
+total = square(3) + square(4)
+print(total)
+'''
+output = '''
+-> square (3,)
+<- 9
+-> square (4,)
+<- 16
+25
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "call"
+code = '''
+def log_calls(func):
+    def wrapper(*args, **kwargs):
+        print("->", func.__name__, args)
+        result = func(*args, **kwargs)
+        return result
+    return wrapper
+
+
+@log_calls
+def square(x):
+    return x * x
+
+
+print(square(5))
+'''
+
+[[unit.step.lesson.frames]]
+line = 14
+stack = [
+  { name = "square", value = "<function log_calls.<locals>.wrapper>" },
+]
+[unit.step.lesson.frames.note]
+en = "After the `@`, the name `square` holds the **wrapper**, not the original."
+pt = "Depois do `@`, o nome `square` guarda o **wrapper**, não a original."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "args", value = "(5,)" },
+  { name = "kwargs", value = "{}" },
+  { name = "func", value = "<function square>" },
+]
+[unit.step.lesson.frames.note]
+en = "Calling `square(5)` runs the wrapper. It still reaches the original through `func`, a variable of the enclosing `log_calls` call."
+pt = "Chamar `square(5)` corre o wrapper. Ele continua a chegar à original pelo `func`, uma variável da chamada de `log_calls` que o envolve."
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "args", value = "(5,)" },
+  { name = "kwargs", value = "{}" },
+  { name = "func", value = "<function square>" },
+  { name = "result", value = "25" },
+]
+[unit.step.lesson.frames.note]
+en = "The original ran and returned 25; the wrapper hands it back to the caller."
+pt = "A original correu e devolveu 25; o wrapper entrega-o a quem chamou."
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "none"
+code = '''
+def log_calls(func):
+    def wrapper(*args, **kwargs):
+        print("->", func.__name__, args)
+        func(*args, **kwargs)
+    return wrapper
+
+
+@log_calls
+def square(x):
+    return x * x
+
+
+print(square(3) + 1)
+'''
+error = "unsupported operand type(s) for +: 'NoneType' and 'int'"
+fixed = '''
 def log_calls(func):
     def wrapper(*args, **kwargs):
         print("->", func.__name__, args)
         return func(*args, **kwargs)
     return wrapper
 
-@log_calls          # same as: square = log_calls(square)
+
+@log_calls
 def square(x):
     return x * x
-```
 
-The inner `wrapper` accepts `*args, **kwargs`, so it can stand in for any signature, and it
-**returns** the original's result.
 
-The replacement is a different function object, so by default it reports the name
-`wrapper` and has no docstring. `functools.wraps(func)` is itself a decorator: it copies
-`__name__`, `__qualname__`, `__doc__`, `__module__` and `__dict__` onto the wrapper and sets
-`__wrapped__` to point back at the original. Tracebacks, `help()`, debuggers and test tools
-all rely on that.
-
-A decorator that takes arguments, like `@repeat(3)`, is a **decorator factory**: `repeat(3)`
-runs first and returns the real decorator, which then receives the function. That gives
-three nested levels: the factory takes the options, the decorator takes the function, and
-the wrapper takes each call's arguments. Inner levels see the outer variables through
-closures.
-
-Decorators can be stacked. They apply bottom-up: the one closest to `def` wraps first, so
-the top one ends up outermost and runs first on every call.
-
-## Pitfalls
-
-- **Forgetting to return.** A wrapper that calls `func(...)` but doesn't return its value
-  silently turns every result into `None`.
-- **Forgetting `@wraps`.** Everything still runs, but every decorated function is named
-  `wrapper`, which makes logs and tracebacks confusing.
-- **Decoration runs once, at definition time.** Code in the decorator body, outside the
-  wrapper, runs when the module loads. Per-call work belongs inside the wrapper.
-- **`@factory` versus `@factory()`.** Writing `@repeat` without parentheses passes the
-  function in as `n`, and the error only shows up later, far from the cause.
-- Methods work too: `self` simply arrives as the first element of `*args`.
-
-## What you will practise
-
-You will write a logging decorator, compare a wrapper with and without `functools.wraps`,
-and stack two decorators built by a factory. The challenge asks you to write a decorator
-factory that re-runs a failing function.
+print(square(3) + 1)
+'''
+note.en = '''
+The wrapper calls `square` but throws its result away, so every decorated call returns `None`.
+'''
+note.pt = '''
+O wrapper chama o `square` mas deita fora o resultado, por isso todas as chamadas decoradas devolvem `None`.
 '''
 
-[[unit.step]]
-kind = "concept"
-id = "py-u16-c1-wrapping"
-title = "Wrapping a function"
-points = 5
-difficulty = 22
-intro = '''
-In Python a function is a value like any other, so it can be an argument and a return value.
-A decorator is a function that takes a function and returns a new one wrapped around it. The
-`@` syntax applies it once, at definition time.
+[[unit.step.lesson]]
+kind = "text"
+id = "wraps-why"
+md.en = '''
+## Keep the name: `functools.wraps`
+
+The replacement is a different function, so `square.__name__` becomes `"wrapper"` and the docstring is lost. Logs,
+tracebacks, `help()` and test tools all show the wrong name. `functools.wraps(func)` is itself a decorator for the
+wrapper: it copies `__name__`, `__doc__` and the rest from the original, and sets `__wrapped__` to the original.
 '''
-body = '''
-## Functions are values
+md.pt = '''
+## Manter o nome: o `functools.wraps`
 
-```python
-def greet(name):
-    return f"hi {name}"
+A substituta é outra função, por isso o `square.__name__` passa a ser `"wrapper"` e a docstring perde-se. Os registos,
+os tracebacks, o `help()` e as ferramentas de teste mostram todos o nome errado. O `functools.wraps(func)` é ele
+próprio um decorador para o wrapper: copia o `__name__`, o `__doc__` e o resto da original, e põe no `__wrapped__` a
+original.
+'''
 
-say = greet          # no call: say now names the same function
-print(say("ana"))    # hi ana
-```
-
-Because a function is a value, another function can receive it, build a new function
-around it and return that.
-
-## The decorator shape
-
-```python
+[[unit.step.lesson]]
+kind = "run"
+id = "wraps"
+code = '''
 import functools
 
-def announce(func):
-    @functools.wraps(func)
-    def wrapper(*args, **kwargs):
-        print("before")
-        result = func(*args, **kwargs)
-        print("after")
-        return result
-    return wrapper
-```
-
-Writing `@announce` above a `def f` means `f = announce(f)`. The decorator runs **once**, when
-the function is defined; `wrapper` runs on **every call**. `*args, **kwargs` forward any
-arguments, and returning `result` keeps the original's return value. `functools.wraps` copies
-the original's name and docstring onto the wrapper.
-
-## Decorators with arguments
-
-`@every(5)` calls `every(5)` first, and that call must return a decorator. So a
-parametrised decorator has three layers: the factory takes the options, the decorator takes
-the function, and the wrapper takes each call's arguments. Every inner layer sees the
-variables of the layers around it through a closure.
-
-## Stacking
-
-With two decorators above one `def`, the lower one wraps first and the upper one wraps the
-result, so the upper one runs first when the function is called.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "py-u16-d1-log-calls"
-title = "A logging decorator"
-points = 10
-difficulty = 22
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
-intro = '''
-A decorator receives a function and returns a wrapper that runs code around it. Because the
-wrapper takes `*args, **kwargs` and returns the original result, it fits any function. One
-decorator then adds logging to two unrelated functions.
-'''
-prompt = '''
-Write a `log_calls` decorator that prints each call and its result, and apply it to two
-functions with `@`. This is the core shape every decorator shares.
-'''
-target = '''
-def log_calls(func):
-    def wrapper(*args, **kwargs):
-        print(f"calling {func.__name__}{args}")
-        result = func(*args, **kwargs)
-        print(f"{func.__name__} returned {result}")
-        return result
-    return wrapper
-
-@log_calls
-def add(a, b):
-    return a + b
-
-@log_calls
-def shout(word):
-    return word.upper() + "!"
-
-total = add(2, 3)
-print("total is", total)
-shout("hey")
-'''
-line_comments = [
-  "The decorator: a function that receives the function to wrap.",
-  "Defines the replacement, accepting any positional and keyword arguments.",
-  "Before the call, prints the name of the original and the positional arguments tuple.",
-  "Calls the original function, forwarding every argument unchanged.",
-  "After the call, prints what the original returned.",
-  "Returns the result so the decorated function still behaves like the original.",
-  "The decorator returns the wrapper, which replaces the original name.",
-  "",
-  "Applies the decorator: Python runs add = log_calls(add) right after the def.",
-  "A plain function that adds two numbers.",
-  "Returns the sum.",
-  "",
-  "The same decorator works on a function with a different signature.",
-  "A function that takes a single word.",
-  "Returns the word in capitals with an exclamation mark.",
-  "",
-  "Calls the decorated add: the wrapper logs, calls the original and returns 5.",
-  "Shows that the result passed through the wrapper intact.",
-  "Calls the decorated shout; its return value is ignored but still logged.",
-]
-explanation = '''
-It printed `calling add(2, 3)`, `add returned 5`, `total is 5`, then `calling shout('hey',)`
-and `shout returned HEY!`. The odd `('hey',)` is the `args` tuple printed as is: a one-element
-tuple needs its trailing comma. The decorator ran twice at definition time and the wrapper
-ran once per call.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "py-u16-d2-wraps"
-title = "Keeping the name with functools.wraps"
-points = 10
-difficulty = 22
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
-intro = '''
-A decorator replaces a function with a different object, so introspection sees the
-wrapper's name and docstring, not the original's. `functools.wraps` copies that metadata
-across and records the original in `__wrapped__`. Here the same pass-through decorator is
-written with and without it.
-'''
-prompt = '''
-Write two identical pass-through decorators, one with `@functools.wraps`, and compare the
-`__name__` and `__doc__` they leave behind. This is why every serious decorator uses `wraps`.
-'''
-target = '''
-import functools
 
 def plain(func):
-    def wrapper(*args, **kwargs):
-        return func(*args, **kwargs)
+    def wrapper(*args):
+        return func(*args)
     return wrapper
 
-def careful(func):
+
+def kept(func):
     @functools.wraps(func)
-    def wrapper(*args, **kwargs):
-        return func(*args, **kwargs)
+    def wrapper(*args):
+        return func(*args)
     return wrapper
+
 
 @plain
-def first():
-    """Return one."""
-    return 1
+def area(w, h):
+    """Area of a rectangle."""
+    return w * h
 
-@careful
-def second():
-    """Return two."""
-    return 2
 
-print(first.__name__, first.__doc__)
-print(second.__name__, second.__doc__)
-print(first(), second(), second.__wrapped__())
+@kept
+def perimeter(w, h):
+    """Perimeter of a rectangle."""
+    return 2 * (w + h)
+
+
+print(area.__name__, area.__doc__)
+print(perimeter.__name__, perimeter.__doc__)
+print(perimeter.__wrapped__(2, 3))
 '''
-line_comments = [
-  "Imports functools, which provides the wraps helper.",
-  "",
-  "A decorator that does nothing but forward the call.",
-  "Its wrapper has its own name, wrapper, and no docstring.",
-  "Forwards the call and returns the result.",
-  "Returns the bare wrapper.",
-  "",
-  "The same decorator, but written carefully.",
-  "wraps(func) copies the name, docstring and more from func onto the wrapper.",
-  "The wrapper itself is unchanged.",
-  "Forwards the call and returns the result.",
-  "Returns the wrapper, now disguised as the original.",
-  "",
-  "Decorates first with the plain version.",
-  "A function with a docstring.",
-  "The docstring that plain will lose.",
-  "Returns 1.",
-  "",
-  "Decorates second with the careful version.",
-  "Another function with a docstring.",
-  "The docstring that careful keeps.",
-  "Returns 2.",
-  "",
-  "Prints the metadata of first: the wrapper's name and no docstring.",
-  "Prints the metadata of second: its real name and docstring.",
-  "Both still work, and __wrapped__ gives direct access to the undecorated original.",
-]
-explanation = '''
-It printed `wrapper None`, then `second Return two.`, then `1 2 2`. Behaviour is identical,
-but only the `wraps` version still looks like the function you wrote. Logs, tracebacks,
-`help()` and test runners read these attributes, and `__wrapped__` lets tools unwrap the
-decorator to reach the original.
+output = '''
+wrapper None
+perimeter Perimeter of a rectangle.
+10
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "py-u16-d3-factory"
-title = "A decorator factory, stacked"
-points = 10
-difficulty = 22
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
-intro = '''
-A decorator that takes options is a factory: calling it returns the actual decorator. The
-three nested functions each capture what the outer ones know. Stacking two decorators shows
-the order: the one nearest the `def` wraps first and ends up innermost.
+[[unit.step.lesson]]
+kind = "text"
+id = "factory-why"
+md.en = '''
+## Decorators with arguments, and stacking
+
+`@repeat(3)` first **calls** `repeat(3)`, and what that returns is the real decorator, which then receives the
+function. So there are three levels: the factory takes the options, the decorator takes the function, the wrapper takes
+each call's arguments. Each inner level sees the outer variables.
+
+Several decorators can be stacked. They apply **bottom-up**: the one nearest the `def` wraps first, so the top one is
+the outermost and runs first on each call. And the body of a decorator, outside the wrapper, runs **once**, when the
+`def` is executed — only the wrapper runs on every call.
 '''
-prompt = '''
-Write a `tag(name)` factory that wraps a function's string result in an HTML tag, stack it
-twice, and call the decorator by hand once to see that `@` is only sugar.
+md.pt = '''
+## Decoradores com argumentos, e empilhar
+
+O `@repeat(3)` primeiro **chama** o `repeat(3)`, e o que isso devolve é o decorador verdadeiro, que depois recebe a
+função. Por isso há três níveis: a fábrica recebe as opções, o decorador recebe a função, o wrapper recebe os
+argumentos de cada chamada. Cada nível de dentro vê as variáveis dos de fora.
+
+Podem empilhar-se vários decoradores. Aplicam-se **de baixo para cima**: o mais perto do `def` embrulha primeiro, por
+isso o de cima fica o mais exterior e corre primeiro em cada chamada. E o corpo de um decorador, fora do wrapper, corre
+**uma vez**, quando o `def` é executado — só o wrapper corre em cada chamada.
 '''
-target = '''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "factory"
+code = '''
 import functools
 
+
+def repeat(times):
+    def decorate(func):
+        print("decorating", func.__name__)
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            return [func(*args, **kwargs) for _ in range(times)]
+        return wrapper
+    return decorate
+
+
 def tag(name):
-    def decorator(func):
+    def decorate(func):
         @functools.wraps(func)
         def wrapper(*args, **kwargs):
             return f"<{name}>{func(*args, **kwargs)}</{name}>"
         return wrapper
-    return decorator
+    return decorate
+
+
+@repeat(2)
+def roll():
+    return "dado"
+
 
 @tag("b")
 @tag("i")
 def hello(who):
-    return f"hello {who}"
+    return f"olá, {who}"
 
-print(hello("world"))
-print(hello.__name__)
-bold = tag("b")
-print(bold(str.upper)("plain call"))
+
+print("defined")
+print(roll())
+print(hello("Ana"))
 '''
-line_comments = [
-  "Imports functools for wraps.",
-  "",
-  "The factory: it takes the option, the tag name, not a function.",
-  "The real decorator, built for this particular name.",
-  "Keeps the decorated function's metadata.",
-  "The wrapper that runs on every call.",
-  "Calls the original and surrounds its result with the opening and closing tag.",
-  "The decorator returns the wrapper.",
-  "The factory returns the decorator.",
-  "",
-  "Outer decorator: tag(\"b\") runs first and returns a decorator, applied last.",
-  "Inner decorator: applied first, so the italic tag sits closest to the text.",
-  "A plain function returning a string.",
-  "Returns the greeting.",
-  "",
-  "Calls through both wrappers: bold outside, italic inside.",
-  "wraps carried the name through both layers.",
-  "Builds a decorator by calling the factory directly.",
-  "Applies it by hand to str.upper and calls the result: @ is just this call.",
+output = '''
+decorating roll
+defined
+['dado', 'dado']
+<b><i>olá, Ana</i></b>
+'''
+note.en = '''
+`decorating roll` appears before `defined`: the decorator ran when `roll` was defined. `tag("i")`, the nearer one,
+wrapped first, so `<i>` is inside `<b>`.
+'''
+note.pt = '''
+O `decorating roll` aparece antes do `defined`: o decorador correu quando o `roll` foi definido. O `tag("i")`, o mais
+perto, embrulhou primeiro, por isso o `<i>` fica dentro do `<b>`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "factory-call"
+code = '''
+import functools
+
+
+def repeat(times):
+    def decorate(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            return [func(*args, **kwargs) for _ in range(times)]
+        return wrapper
+    return decorate
+
+
+@repeat
+def roll():
+    return "dado"
+
+
+print(roll())
+'''
+error = "decorate() missing 1 required positional argument: 'func'"
+fixed = '''
+import functools
+
+
+def repeat(times):
+    def decorate(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            return [func(*args, **kwargs) for _ in range(times)]
+        return wrapper
+    return decorate
+
+
+@repeat(2)
+def roll():
+    return "dado"
+
+
+print(roll())
+'''
+note.en = '''
+Without the parentheses, `@repeat` passes the function as `times`, and `roll` becomes `decorate`, which still wants a
+function. A factory is always used with its call: `@repeat(2)`.
+'''
+note.pt = '''
+Sem os parênteses, o `@repeat` passa a função como `times`, e o `roll` passa a ser o `decorate`, que ainda quer uma
+função. Uma fábrica usa-se sempre com a sua chamada: `@repeat(2)`.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "when"
+question.en = "How many times does `checking` appear when this program runs?"
+question.pt = "Quantas vezes aparece o `checking` quando este programa corre?"
+code = '''
+def checked(func):
+    print("checking")
+    def wrapper(*args):
+        return func(*args)
+    return wrapper
+
+
+@checked
+def area(w, h):
+    return w * h
+
+
+for size in (1, 2, 3):
+    area(size, size)
+'''
+options = [
+  { en = "0", pt = "0" },
+  { en = "1", pt = "1" },
+  { en = "3", pt = "3" },
+  { en = "4", pt = "4" },
 ]
-explanation = '''
-It printed `<b><i>hello world</i></b>`, then `hello`, then `<b>PLAIN CALL</b>`. Decorators
-apply bottom-up, so `@tag("i")` wrapped first and `@tag("b")` wrapped that. Calling
-`tag("b")(str.upper)` by hand shows what the `@` lines do: call the factory, then pass it the
-function.
-'''
+answer = 1
+why.en = "The print is in the decorator body, outside the wrapper. It runs once, when `def area` is executed; the three calls only run the wrapper."
+why.pt = "O print está no corpo do decorador, fora do wrapper. Corre uma vez, quando o `def area` é executado; as três chamadas só correm o wrapper."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "What it does", pt = "O que faz" },
+]
+rows = [
+  [
+    { en = "`@deco` above `def f`", pt = "`@deco` por cima de `def f`" },
+    { en = "`f = deco(f)`", pt = "`f = deco(f)`" },
+  ],
+  [
+    { en = "`def wrapper(*args, **kwargs)`", pt = "`def wrapper(*args, **kwargs)`" },
+    { en = "Accepts any call and passes it on", pt = "Aceita qualquer chamada e passa-a" },
+  ],
+  [
+    { en = "`return func(*args, **kwargs)`", pt = "`return func(*args, **kwargs)`" },
+    { en = "Keeps the original's result", pt = "Mantém o resultado da original" },
+  ],
+  [
+    { en = "`@functools.wraps(func)`", pt = "`@functools.wraps(func)`" },
+    { en = "Keeps the name, docstring and `__wrapped__`", pt = "Mantém o nome, a docstring e o `__wrapped__`" },
+  ],
+  [
+    { en = "`@factory(options)`", pt = "`@factory(options)`" },
+    { en = "Three levels: options, function, call", pt = "Três níveis: opções, função, chamada" },
+  ],
+  [
+    { en = "Stacked `@a` over `@b`", pt = "`@a` empilhado sobre `@b`" },
+    { en = "`f = a(b(f))`: `a` runs first", pt = "`f = a(b(f))`: o `a` corre primeiro" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
-id = "py-u16-x1-retry"
-title = "Implement retry"
-points = 40
+id = "py-u16-x1-count"
+title = "The counter that loses results"
+points = 20
 difficulty = 22
-entry = "retry"
+task = "fix"
+entry = "count_calls"
 run_command = "python3 -m unittest"
-intro = '''
-Transient failures (a dropped connection, a busy lock) often go away if you simply try
-again. A retry decorator separates that policy from the business logic. It is a decorator
-factory whose wrapper loops over attempts, catches only the exceptions it was told to, and
-re-raises the last one when it runs out of attempts.
-'''
+intro = "Every decorated function now returns None."
 instructions = '''
-## Your turn
+`count_calls` counts how many times a function is called, in the attribute `calls` of the decorated function. It counts
+correctly, but since it was added every decorated function returns `None`. **Fix it.**
 
-Network calls, file locks and flaky services fail now and then, and trying again often
-works. Write a **decorator factory** `retry` that re-runs a function when it raises.
-
-```python
-def retry(times: int, exceptions: tuple[type[BaseException], ...] = (Exception,)) -> Callable: ...
-```
-
-Rules:
-
-- `times` is the **total** number of attempts, including the first. If `times < 1`, raise
-  `ValueError` as soon as `retry(...)` is called, before any function is decorated.
-- Calling the decorated function calls the original with the same positional and keyword
-  arguments, and returns its result as soon as one attempt succeeds.
-- Only exceptions that are instances of a type in `exceptions` (subclasses included) trigger
-  another attempt. Any other exception propagates at once, with no retry.
-- If every attempt fails, re-raise the exception from the **last** attempt.
-- Each call to the decorated function gets a fresh set of `times` attempts.
-- The decorated function keeps the original's `__name__` and `__doc__`.
-
-Examples:
-
-```python
-calls = []
-
-@retry(3)
-def flaky():
-    calls.append(1)
-    if len(calls) < 3:
-        raise ConnectionError("try again")
-    return "ok"
-
-flaky()    # "ok", after 3 attempts
-```
-
-- `@retry(2)` on a function that always raises `ValueError` calls it twice, then raises the
-  second `ValueError`.
-- `@retry(5, exceptions=(KeyError,))` on a function that raises `TypeError` calls it once and
-  lets the `TypeError` through.
-
-Hidden tests decide correctness. Implement it, then submit.
+- `@count_calls def add(a, b): return a + b` → `add(2, 3)` is `5` and then `add.calls` is `1`
 '''
 starter = '''
 import functools
-from typing import Callable
 
 
-def retry(times: int, exceptions: tuple[type[BaseException], ...] = (Exception,)) -> Callable:
-    """Return a decorator that retries the wrapped function, up to `times` attempts in total.
+def count_calls(func):
+    """Count the calls of func in wrapper.calls."""
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        wrapper.calls += 1
+        func(*args, **kwargs)
+    wrapper.calls = 0
+    return wrapper
+'''
+tests = '''
+class TestCountCalls(unittest.TestCase):
+    def test_result(self):
+        @count_calls
+        def add(a, b):
+            return a + b
+        self.assertEqual(add(2, 3), 5)
+        self.assertEqual(add(b=1, a=4), 5)
+        self.assertEqual(add.calls, 2)
 
-    Only exceptions listed in `exceptions` cause a retry; after the last failed attempt,
-    that attempt's exception is re-raised.
-    """
+    def test_separate_counters(self):
+        @count_calls
+        def one():
+            return 1
+
+        @count_calls
+        def two():
+            return 2
+        one(); one(); two()
+        self.assertEqual((one.calls, two.calls), (2, 1))
+
+    def test_name(self):
+        @count_calls
+        def price(x):
+            """The price."""
+            return x
+        self.assertEqual((price.__name__, price.__doc__), ("price", "The price."))
+
+    def test_exception_still_counts(self):
+        @count_calls
+        def boom():
+            raise ValueError("no")
+        with self.assertRaises(ValueError):
+            boom()
+        self.assertEqual(boom.calls, 1)
+'''
+hints = [
+  { en = "What does the wrapper give back to the caller?", pt = "O que é que o wrapper devolve a quem chamou?" },
+  { en = "`return func(*args, **kwargs)`.", pt = "`return func(*args, **kwargs)`." },
+]
+[unit.step.pt]
+title = "O contador que perde resultados"
+intro = "Todas as funções decoradas devolvem agora None."
+instructions = '''
+O `count_calls` conta quantas vezes uma função é chamada, no atributo `calls` da função decorada. Conta bem, mas desde
+que foi acrescentado todas as funções decoradas devolvem `None`. **Corrige-o.**
+
+- `@count_calls def add(a, b): return a + b` → o `add(2, 3)` é `5` e depois o `add.calls` é `1`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+import functools
+
+
+def count_calls(func):
+    """Count the calls of func in wrapper.calls."""
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        wrapper.calls += 1
+        return func(*args, **kwargs)
+    wrapper.calls = 0
+    return wrapper
+'''
+justification = "Each call adds one to a counter and makes the original call; the wrapper keeps one number."
+justification_pt = "Cada chamada soma um a um contador e faz a chamada original; o wrapper guarda um número."
+
+[[unit.step]]
+kind = "challenge"
+id = "py-u16-x2-retry"
+title = "Try again"
+points = 25
+difficulty = 22
+task = "write"
+entry = "retry"
+run_command = "python3 -m unittest"
+intro = "A decorator factory for flaky calls."
+instructions = '''
+Write the decorator factory `retry(times, exceptions=(Exception,))`. A function decorated with `@retry(3)` is called up
+to `times` times in total: if it raises one of `exceptions`, it is called again; if it returns, that value is returned at
+once. When every attempt failed, the **last** exception is raised. An exception that is not in `exceptions` is raised
+at once, with no retry. `times` below 1 raises `ValueError` when the factory is called. Keep the name with
+`functools.wraps`.
+
+- a function that fails twice and then returns `"ok"`: `@retry(3)` → `"ok"` after 3 calls
+- `@retry(2, exceptions=(ConnectionError,))` on a function that raises `KeyError` → `KeyError` after 1 call
+'''
+starter = '''
+import functools
+
+
+def retry(times, exceptions=(Exception,)):
+    """Call the decorated function up to times times while it raises one of exceptions."""
     raise NotImplementedError
 '''
 tests = '''
+def flaky(failures, exc=ConnectionError):
+    calls = []
+
+    def fetch(x):
+        """Fetch x."""
+        calls.append(x)
+        if len(calls) <= failures:
+            raise exc(f"attempt {len(calls)}")
+        return f"ok {x}"
+    return fetch, calls
+
+
 class TestRetry(unittest.TestCase):
     def test_succeeds_after_failures(self):
-        calls = []
-
-        @retry(3)
-        def flaky():
-            calls.append(1)
-            if len(calls) < 3:
-                raise ConnectionError("try again")
-            return "ok"
-
-        self.assertEqual(flaky(), "ok")
+        fetch, calls = flaky(2)
+        fetch = retry(3)(fetch)
+        self.assertEqual(fetch("a"), "ok a")
         self.assertEqual(len(calls), 3)
 
-    def test_first_success_calls_once(self):
-        calls = []
-
-        @retry(4)
-        def fine():
-            calls.append(1)
-            return 42
-
-        self.assertEqual(fine(), 42)
+    def test_first_try(self):
+        fetch, calls = flaky(0)
+        self.assertEqual(retry(5)(fetch)("b"), "ok b")
         self.assertEqual(len(calls), 1)
 
-    def test_exhausted_reraises_last(self):
-        calls = []
-
-        @retry(2)
-        def always():
-            calls.append(1)
-            raise ValueError(f"bad {len(calls)}")
-
-        with self.assertRaises(ValueError) as ctx:
-            always()
-        self.assertEqual(str(ctx.exception), "bad 2")
-        self.assertEqual(len(calls), 2)
-
-    def test_times_one_means_no_retry(self):
-        calls = []
-
-        @retry(1)
-        def always():
-            calls.append(1)
-            raise RuntimeError("nope")
-
-        with self.assertRaises(RuntimeError):
-            always()
-        self.assertEqual(len(calls), 1)
-
-    def test_other_exceptions_not_retried(self):
-        calls = []
-
-        @retry(5, exceptions=(KeyError,))
-        def wrong_kind():
-            calls.append(1)
-            raise TypeError("not retryable")
-
-        with self.assertRaises(TypeError):
-            wrong_kind()
-        self.assertEqual(len(calls), 1)
-
-    def test_subclasses_are_retried(self):
-        calls = []
-
-        @retry(3, exceptions=(LookupError,))
-        def lookup():
-            calls.append(1)
-            if len(calls) == 1:
-                raise KeyError("missing")
-            if len(calls) == 2:
-                raise IndexError("out of range")
-            return "found"
-
-        self.assertEqual(lookup(), "found")
+    def test_gives_up_with_last_error(self):
+        fetch, calls = flaky(10)
+        with self.assertRaises(ConnectionError) as cm:
+            retry(3)(fetch)("c")
+        self.assertEqual(str(cm.exception), "attempt 3")
         self.assertEqual(len(calls), 3)
 
-    def test_arguments_forwarded(self):
+    def test_other_exception_not_retried(self):
+        fetch, calls = flaky(10, KeyError)
+        with self.assertRaises(KeyError):
+            retry(4, exceptions=(ConnectionError, TimeoutError))(fetch)("d")
+        self.assertEqual(len(calls), 1)
+
+    def test_as_decorator_keeps_name(self):
         @retry(2)
-        def power(base, exp=2):
-            return base ** exp
+        def ping():
+            """Ping the server."""
+            return "pong"
+        self.assertEqual(ping(), "pong")
+        self.assertEqual((ping.__name__, ping.__doc__), ("ping", "Ping the server."))
 
-        self.assertEqual(power(3), 9)
-        self.assertEqual(power(2, exp=10), 1024)
-        self.assertEqual(power(base=-2, exp=3), -8)
-
-    def test_attempts_reset_per_call(self):
-        count = [0]
-
-        @retry(2)
-        def odd_fails():
-            count[0] += 1
-            if count[0] % 2 == 1:
-                raise OSError("odd attempt")
-            return count[0]
-
-        self.assertEqual(odd_fails(), 2)
-        self.assertEqual(odd_fails(), 4)
-        self.assertEqual(odd_fails(), 6)
-
-    def test_metadata_preserved(self):
-        @retry(3)
-        def documented(x):
-            """Doubles x."""
-            return 2 * x
-
-        self.assertEqual(documented.__name__, "documented")
-        self.assertEqual(documented.__doc__, "Doubles x.")
-
-    def test_invalid_times(self):
+    def test_bad_times(self):
         with self.assertRaises(ValueError):
             retry(0)
-        with self.assertRaises(ValueError):
-            retry(-3)
 '''
+hints = [
+  { en = "Three levels: `retry` checks `times` and returns `decorate(func)`, which returns `wrapper(*args, **kwargs)`.", pt = "Três níveis: o `retry` verifica o `times` e devolve o `decorate(func)`, que devolve o `wrapper(*args, **kwargs)`." },
+  { en = "In the wrapper, `for attempt in range(times):` with `try: return func(...)` and `except exceptions:` — a bare `raise` on the last attempt re-raises it.", pt = "No wrapper, `for attempt in range(times):` com `try: return func(...)` e `except exceptions:` — um `raise` sozinho na última tentativa volta a levantá-la." },
+]
+[unit.step.pt]
+title = "Tentar outra vez"
+intro = "Uma fábrica de decoradores para chamadas instáveis."
+instructions = '''
+Escreve a fábrica de decoradores `retry(times, exceptions=(Exception,))`. Uma função decorada com `@retry(3)` é chamada
+até `times` vezes ao todo: se levantar uma das `exceptions`, é chamada outra vez; se devolver, esse valor é devolvido
+logo. Quando todas as tentativas falharam, é levantada a **última** excepção. Uma excepção que não esteja nas
+`exceptions` é levantada logo, sem nova tentativa. Um `times` abaixo de 1 levanta `ValueError` quando a fábrica é
+chamada. Mantém o nome com o `functools.wraps`.
 
+- uma função que falha duas vezes e depois devolve `"ok"`: `@retry(3)` → `"ok"` depois de 3 chamadas
+- `@retry(2, exceptions=(ConnectionError,))` numa função que levanta `KeyError` → `KeyError` depois de 1 chamada
+'''
 [unit.step.gabarito]
+time = "O(t)"
+space = "O(1)"
 solution = '''
 import functools
-from typing import Callable
 
 
-def retry(times: int, exceptions: tuple[type[BaseException], ...] = (Exception,)) -> Callable:
-    """Return a decorator that retries the wrapped function, up to `times` attempts in total."""
+def retry(times, exceptions=(Exception,)):
+    """Call the decorated function up to times times while it raises one of exceptions."""
     if times < 1:
-        raise ValueError("times must be at least 1")
+        raise ValueError(f"times must be at least 1, got {times}")
 
-    def decorator(func: Callable) -> Callable:
+    def decorate(func):
         @functools.wraps(func)
         def wrapper(*args, **kwargs):
-            for attempt in range(1, times + 1):
+            for attempt in range(times):
                 try:
                     return func(*args, **kwargs)
                 except exceptions:
-                    if attempt == times:
+                    if attempt == times - 1:
                         raise
         return wrapper
+    return decorate
+'''
+justification = "At most `t` calls of the original, and nothing kept between them but the loop counter."
+justification_pt = "No máximo `t` chamadas da original, e nada guardado entre elas além do contador do ciclo."
 
-    return decorator
+[[unit.step]]
+kind = "challenge"
+id = "py-u16-x3-audit"
+title = "An audit trail"
+points = 30
+difficulty = 23
+task = "complete"
+entry = "audit"
+run_command = "python3 -m unittest"
+intro = "Record each call, including the ones that fail."
+instructions = '''
+`audit(log)` is a decorator factory: each call of the decorated function appends one tuple to the list `log`. A call
+that returns adds `(name, args, "ok", result)`; a call that raises adds `(name, args, "error", type name)` and the
+exception still reaches the caller. The successful path is done. **Complete it**: record the failures and re-raise.
+
+- `@audit(log) def pay(amount)` that raises `ValueError` for `-5`: `pay(-5)` raises, and `log` ends with `("pay", (-5,), "error", "ValueError")`
 '''
-time = "O(t · f)"
-space = "O(1)"
-justification = '''
-Let `t` be `times` and `f` the cost of one call to the original function. Building the
-decorator and applying it is **O(1)**: it only creates two closures. Each call to the
-decorated function makes at most `t` attempts and stops at the first success, so the worst
-case is **O(t · f)**. The wrapper keeps nothing but the loop counter, so the extra space is
-**O(1)**. `except exceptions:` accepts a tuple, which handles subclasses through `isinstance`
-rules, and the bare `raise` re-raises the current exception with its original traceback.
-The attempt counter lives inside the wrapper call, not in the closure, so every call starts
-with a fresh budget.
+starter = '''
+import functools
+
+
+def audit(log):
+    """Append (name, args, "ok", result) or (name, args, "error", type name) to log for each call."""
+    def decorate(func):
+        @functools.wraps(func)
+        def wrapper(*args):
+            result = func(*args)
+            # TODO: a call that raises must be recorded too, and the exception must still reach the caller
+            log.append((func.__name__, args, "ok", result))
+            return result
+        return wrapper
+    return decorate
 '''
+tests = '''
+class TestAudit(unittest.TestCase):
+    def setUp(self):
+        self.log = []
+
+        @audit(self.log)
+        def pay(amount):
+            """Pay an amount."""
+            if amount <= 0:
+                raise ValueError("amount must be positive")
+            return amount * 100
+        self.pay = pay
+
+    def test_ok(self):
+        self.assertEqual(self.pay(5), 500)
+        self.assertEqual(self.log, [("pay", (5,), "ok", 500)])
+
+    def test_error_recorded_and_raised(self):
+        with self.assertRaises(ValueError):
+            self.pay(-5)
+        self.assertEqual(self.log, [("pay", (-5,), "error", "ValueError")])
+
+    def test_mixed(self):
+        self.pay(1)
+        with self.assertRaises(ValueError):
+            self.pay(0)
+        self.pay(2)
+        self.assertEqual([entry[2] for entry in self.log], ["ok", "error", "ok"])
+
+    def test_other_types(self):
+        log = []
+
+        @audit(log)
+        def first(items):
+            return items[0]
+        with self.assertRaises(IndexError):
+            first([])
+        self.assertEqual(log, [("first", ([],), "error", "IndexError")])
+
+    def test_name(self):
+        self.assertEqual((self.pay.__name__, self.pay.__doc__), ("pay", "Pay an amount."))
+'''
+hints = [
+  { en = "Put the call in `try:` and catch `except Exception as exc:`.", pt = "Põe a chamada num `try:` e apanha `except Exception as exc:`." },
+  { en = "In the `except`, append `(func.__name__, args, \"error\", type(exc).__name__)` and then a bare `raise`.", pt = "No `except`, acrescenta `(func.__name__, args, \"error\", type(exc).__name__)` e depois um `raise` sozinho." },
+]
+[unit.step.pt]
+title = "Um registo de auditoria"
+intro = "Registar cada chamada, incluindo as que falham."
+instructions = '''
+O `audit(log)` é uma fábrica de decoradores: cada chamada da função decorada acrescenta um tuplo à lista `log`. Uma
+chamada que devolve acrescenta `(name, args, "ok", result)`; uma chamada que levanta acrescenta
+`(name, args, "error", nome do tipo)` e a excepção continua a chegar a quem chamou. O caminho do sucesso está feito.
+**Completa-o**: regista as falhas e volta a levantá-las.
+
+- `@audit(log) def pay(amount)` que levanta `ValueError` para `-5`: o `pay(-5)` levanta, e o `log` acaba com `("pay", (-5,), "error", "ValueError")`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(c)"
+solution = '''
+import functools
+
+
+def audit(log):
+    """Append (name, args, "ok", result) or (name, args, "error", type name) to log for each call."""
+    def decorate(func):
+        @functools.wraps(func)
+        def wrapper(*args):
+            try:
+                result = func(*args)
+            except Exception as exc:
+                log.append((func.__name__, args, "error", type(exc).__name__))
+                raise
+            log.append((func.__name__, args, "ok", result))
+            return result
+        return wrapper
+    return decorate
+'''
+justification = "Each call adds one entry to the log, so after `c` calls it holds `c` tuples."
+justification_pt = "Cada chamada acrescenta uma entrada ao registo, por isso depois de `c` chamadas guarda `c` tuplos."
 
 # ───────────────────────────────────────────────────────────────────────────
 # Unit 23: closures and functools
 # ───────────────────────────────────────────────────────────────────────────
 [[unit]]
 id = "py-u17-closures-functools"
-title = "Closures and functools"
-level = "advanced"
-difficulty = 23
+title = "Closures & functools"
 intro = '''
-A function defined inside another function remembers the variables around it, even after
-the outer function has returned. That pairing of code and captured state is a **closure**,
-and it is the machinery behind decorators, callbacks and factories. You will update captured
-state with `nonlocal`, dodge the late-binding trap, and let `functools.lru_cache` and
-`functools.partial` handle memoisation and pre-filled arguments. The unit ends with a
-moving average kept inside a closure.
+A function defined inside another one remembers the variables around it, even after the outer function has returned. That pairing of code and captured variables is a **closure**: the machinery behind decorators, callbacks and factories. This unit creates private state with closures, rebinds it with `nonlocal`, dodges the late-binding trap, and lets `functools.lru_cache` and `functools.partial` do memoisation and pre-filled arguments.
 '''
-concepts = '''
-## The idea
+difficulty = 23
+level = "advanced"
 
-A **closure** is a function bundled with the environment it was created in. The idea comes
-from the lambda calculus and was made central by Scheme: a function's *free variables*, the
-ones it uses but doesn't define, are closed over and stay alive as long as the function
-does. That gives you private, persistent state without writing a class. A factory function
-sets up some variables, defines an inner function that uses them, and returns it.
-
-## How Python does it
-
-Python looks names up with the **LEGB** rule: Local, Enclosing function, Global, Built-in.
-An inner function can read variables of the enclosing function freely. CPython stores each
-captured variable in a **cell** object shared by both functions; you can see the cells in
-`func.__closure__`.
-
-Reading is free, but assigning is not: any assignment inside a function makes that name
-local to it. To rebind a variable of the enclosing function, declare it `nonlocal`:
-
-```python
-def make_greeter(greeting):
-    count = 0
-    def greet(name):
-        nonlocal count          # rebind the enclosing variable
-        count += 1
-        return f"{greeting}, {name} (#{count})"
-    return greet
-
-hello = make_greeter("Hello")
-hello("Ana")    # 'Hello, Ana (#1)'
-hello("Rui")    # 'Hello, Rui (#2)'
-```
-
-Each call to `make_greeter` creates a fresh `count`, so two greeters never share state.
-Mutating a captured list or dict, as in `items.append(x)`, needs no `nonlocal`, because the
-name itself is not rebound.
-
-The `functools` module builds on closures:
-
-- `functools.lru_cache(maxsize=128)` **memoises** a function: it keeps a dictionary from
-  arguments to results and evicts the least recently used entry when full. `maxsize=None`
-  (or `functools.cache`) never evicts. `cache_info()` reports hits and misses, and
-  `cache_clear()` empties the cache.
-- `functools.partial(func, *args, **kwargs)` returns a new callable with some arguments
-  already filled in. `partial(int, base=2)` is a parser for binary strings.
-
-## Pitfalls
-
-- **Late binding.** A closure captures the *variable*, not its value at creation time, so
-  lambdas created in a loop all see the loop variable's final value. Freeze the current value
-  with a default argument (`lambda i=i: i`) or with `partial`.
-- **`UnboundLocalError`.** Writing `count += 1` without `nonlocal` makes `count` local to the
-  inner function, and reading it before the assignment fails.
-- **`lru_cache` needs hashable arguments.** Passing a list raises `TypeError: unhashable
-  type`. Memoise only pure functions: a cached function that reads the clock or a mutable
-  global returns stale answers.
-- An unbounded cache on a method keeps every `self` it has seen alive, which leaks memory.
-
-## What you will practise
-
-You will build independent counters with `nonlocal`, trigger the late-binding trap and fix it
-two ways, and speed up a recursive function with `lru_cache` before pre-filling arguments
-with `partial`. The challenge asks you to keep a sliding window of values inside a closure.
+[unit.pt]
+title = "Closures e o functools"
+intro = '''
+Uma função definida dentro de outra lembra-se das variáveis à sua volta, mesmo depois de a função de fora ter acabado. Esse par de código e variáveis capturadas é uma **closure**: o mecanismo por trás dos decoradores, das callbacks e das fábricas. Esta unidade cria estado privado com closures, volta a ligá-lo com o `nonlocal`, foge da armadilha da ligação tardia, e deixa o `functools.lru_cache` e o `functools.partial` tratar da memoização e dos argumentos pré-preenchidos.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "py-u17-c1-closures"
+id = "py-u17-lesson"
 title = "Captured variables"
 points = 5
 difficulty = 23
 intro = '''
-When an inner function uses a variable of its enclosing function, Python keeps that variable
-alive in a cell for as long as the inner function exists. Reading it is automatic; rebinding
-it needs `nonlocal`. The `functools` helpers package common closure patterns.
+Inner functions and the LEGB lookup, closures that outlive their factory, `nonlocal`, `UnboundLocalError`, late binding in loops, `functools.lru_cache` and `functools.partial`.
 '''
-body = '''
+[unit.step.pt]
+title = "Variáveis capturadas"
+intro = '''
+As funções de dentro e a procura LEGB, as closures que sobrevivem à sua fábrica, o `nonlocal`, o `UnboundLocalError`, a ligação tardia nos ciclos, o `functools.lru_cache` e o `functools.partial`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "closure-why"
+md.en = '''
 ## A function that remembers
 
-```python
-def make_adder(n):
-    def add(x):
-        return x + n      # n comes from the enclosing call
-    return add
+Python looks a name up in four places, in order: **L**ocal (the function), **E**nclosing (the functions around it),
+**G**lobal (the module), **B**uilt-in. So an inner function can read the variables of the function that contains it.
 
-add5 = make_adder(5)
-print(add5(10))                           # 15
-print(add5.__closure__[0].cell_contents)  # 5
-```
+The surprise is that it keeps them **after** the outer function returns. A factory sets up some variables, defines an
+inner function that uses them, and returns it. Each call of the factory makes **new** variables, so each returned
+function has its own private state — no class needed.
+'''
+md.pt = '''
+## Uma função que se lembra
 
-`make_adder` has already returned, yet `add5` still knows `n`. The inner function captured it
-in a **cell**, which lives as long as `add5` does.
+O Python procura um nome em quatro sítios, por ordem: **L**ocal (a função), **E**nvolvente (as funções à volta dela),
+**G**lobal (o módulo), **B**uilt-in (as que vêm com o Python). Por isso uma função de dentro pode ler as variáveis da
+função que a contém.
 
-## Rebinding needs nonlocal
-
-Inside a function, assigning to a name makes it local. To change a captured variable,
-declare it:
-
-```python
-def make_total():
-    total = 0
-    def add(x):
-        nonlocal total
-        total += x
-        return total
-    return add
-```
-
-Without `nonlocal`, `total += x` raises `UnboundLocalError`.
-
-## Late binding
-
-Closures capture variables, not values. All the lambdas in `[lambda: i for i in range(3)]`
-return `2`, the value `i` has when they are finally called. Freeze the value with a default
-argument: `lambda i=i: i`.
-
-## functools helpers
-
-`@lru_cache` remembers results keyed by the arguments, turning repeated work into dictionary
-lookups. `partial(f, x)` returns a callable with `x` already filled in.
+A surpresa é que as guarda **depois** de a função de fora acabar. Uma fábrica prepara umas variáveis, define uma função
+de dentro que as usa, e devolve-a. Cada chamada da fábrica cria variáveis **novas**, por isso cada função devolvida tem
+o seu próprio estado privado — sem precisar de uma classe.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "py-u17-d1-counters"
-title = "Independent counters with nonlocal"
-points = 10
-difficulty = 23
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
-intro = '''
-Each call of a factory function creates a fresh set of local variables, and the inner
-function it returns captures that set. So two counters built by the same factory keep
-separate state. `nonlocal` is what lets the inner function rebind the captured count.
+[[unit.step.lesson]]
+kind = "run"
+id = "factory"
+code = '''
+def make_multiplier(factor):
+    def multiply(x):
+        return x * factor
+    return multiply
+
+
+double = make_multiplier(2)
+iva = make_multiplier(1.14)
+print(double(21), round(iva(1000), 2))
+print(double.__closure__[0].cell_contents, iva.__closure__[0].cell_contents)
 '''
-prompt = '''
-Build a `make_counter` factory whose inner `tick` function updates a captured count with
-`nonlocal`, create two counters, and peek at the captured cells.
+output = '''
+42 1140.0
+2 1.14
 '''
-target = '''
-def make_counter(start=0, step=1):
-    count = start
+note.en = '''
+`make_multiplier` has returned, but each function still carries its own `factor`. CPython keeps a captured variable in
+a **cell**, visible in `__closure__`.
+'''
+note.pt = '''
+O `make_multiplier` já acabou, mas cada função continua a levar o seu próprio `factor`. O CPython guarda uma variável
+capturada numa **célula**, visível no `__closure__`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "nonlocal-why"
+md.en = '''
+## Changing a captured variable: `nonlocal`
+
+Reading a captured variable is free; **assigning** to it is not. Any assignment inside a function — `count += 1`
+included — makes that name local to the function, so Python no longer looks outside, and reading it before the
+assignment fails with `UnboundLocalError`. `nonlocal count` says "this name is the enclosing function's variable".
+Changing a captured list or dict in place (`items.append(x)`) needs no `nonlocal`: the name is not rebound.
+'''
+md.pt = '''
+## Mudar uma variável capturada: o `nonlocal`
+
+Ler uma variável capturada é de graça; **atribuir**-lhe não é. Qualquer atribuição dentro de uma função — incluindo o
+`count += 1` — torna esse nome local à função, por isso o Python deixa de procurar fora, e lê-lo antes da atribuição
+falha com `UnboundLocalError`. O `nonlocal count` diz "este nome é a variável da função envolvente". Mudar uma lista ou
+um dict capturado no lugar (`items.append(x)`) não precisa de `nonlocal`: o nome não é religado.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "unbound"
+code = '''
+def make_counter():
+    count = 0
+
+    def tick():
+        count += 1
+        return count
+    return tick
+
+
+tick = make_counter()
+print(tick(), tick())
+'''
+error = "cannot access local variable 'count'"
+fixed = '''
+def make_counter():
+    count = 0
 
     def tick():
         nonlocal count
-        count += step
+        count += 1
         return count
-
     return tick
 
+
+tick = make_counter()
+print(tick(), tick())
+'''
+note.en = '''
+`count += 1` assigns, so `count` is local to `tick` — and it has no value yet when `+=` reads it.
+'''
+note.pt = '''
+O `count += 1` atribui, por isso o `count` é local ao `tick` — e ainda não tem valor quando o `+=` o lê.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "counters"
+code = '''
+def make_counter():
+    count = 0
+
+    def tick():
+        nonlocal count
+        count += 1
+        return count
+    return tick
+
+
 a = make_counter()
-b = make_counter(start=100, step=10)
-print(a(), a(), a())
-print(b(), b())
-print(a())
-print(a.__code__.co_freevars)
-print([cell.cell_contents for cell in b.__closure__])
+b = make_counter()
+a()
+a()
+print(a(), b())
 '''
-line_comments = [
-  "A factory: each call creates a new count and a new tick that captures it.",
-  "The state the closure will carry, starting at start.",
-  "",
-  "The inner function returned to the caller.",
-  "Declares that count refers to the enclosing variable, so it may be rebound.",
-  "Rebinds the captured count; step is only read, so it needs no declaration.",
-  "Returns the new value.",
-  "",
-  "Returns the inner function itself, not a call to it.",
-  "",
-  "A counter with the defaults: starts at 0, steps by 1.",
-  "A second counter with its own start and step.",
-  "Three calls on a: 1 2 3.",
-  "Two calls on b: 110 120, unaffected by a.",
-  "a continues from where it was: 4.",
-  "The names tick captured from its enclosing function.",
-  "The current values stored in b's cells, in the same order.",
+
+[[unit.step.lesson.frames]]
+line = 13
+stack = [
+  { name = "a", value = "<function tick>", to = "c1" },
+  { name = "b", value = "<function tick>", to = "c2" },
 ]
-explanation = '''
-It printed `1 2 3`, `110 120`, `4`, then `('count', 'step')` and `[120, 10]`. Each
-`make_counter` call created its own cells, so `a` and `b` never interfere. `co_freevars` and
-`__closure__` show the mechanism: the captured names and the cells holding their current
-values.
+heap = [
+  { id = "c1", value = "count = 0" },
+  { id = "c2", value = "count = 0" },
+]
+[unit.step.lesson.frames.note]
+en = "Two calls of the factory, two `count` cells. Each `tick` points to its own."
+pt = "Duas chamadas da fábrica, duas células `count`. Cada `tick` aponta para a sua."
+
+[[unit.step.lesson.frames]]
+line = 15
+stack = [
+  { name = "a", value = "<function tick>", to = "c1" },
+  { name = "b", value = "<function tick>", to = "c2" },
+]
+heap = [
+  { id = "c1", value = "count = 2" },
+  { id = "c2", value = "count = 0" },
+]
+[unit.step.lesson.frames.note]
+en = "`a()` ran twice and changed only its own cell, through `nonlocal`."
+pt = "O `a()` correu duas vezes e só mudou a sua célula, pelo `nonlocal`."
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "count", value = "3", to = "c1" },
+]
+heap = [
+  { id = "c1", value = "count = 3" },
+  { id = "c2", value = "count = 0" },
+]
+[unit.step.lesson.frames.note]
+en = "Inside the third `a()`: `count` is not a local copy, it is the cell itself."
+pt = "Dentro do terceiro `a()`: o `count` não é uma cópia local, é a própria célula."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "late-why"
+md.en = '''
+## The late-binding trap
+
+A closure captures the **variable**, not the value it had when the function was created. Functions created in a loop
+all capture the same loop variable, so when they finally run they all see its **last** value. Freeze the current value
+with a default argument — `lambda i=i: …` — because defaults are evaluated when the function is created.
+'''
+md.pt = '''
+## A armadilha da ligação tardia
+
+Uma closure captura a **variável**, não o valor que ela tinha quando a função foi criada. As funções criadas num ciclo
+capturam todas a mesma variável do ciclo, por isso quando finalmente correm vêem todas o seu **último** valor. Congela
+o valor actual com um argumento por omissão — `lambda i=i: …` — porque os valores por omissão são avaliados quando a
+função é criada.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "py-u17-d2-late-binding"
-title = "The late-binding trap"
-points = 10
-difficulty = 23
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
-intro = '''
-A closure looks a variable up when it is called, not when it is created. Functions created
-in a loop therefore all see the loop variable's last value. Default arguments and `partial`
-fix this, because both evaluate the value at creation time.
-'''
-prompt = '''
-Create lambdas in a loop and watch them all return the same value, then fix it with a
-default argument and with `functools.partial`.
-'''
-target = '''
-from functools import partial
-
-late = [lambda: i for i in range(3)]
+[[unit.step.lesson]]
+kind = "run"
+id = "late"
+code = '''
+late = [lambda: i * 10 for i in range(3)]
+frozen = [lambda i=i: i * 10 for i in range(3)]
 print([f() for f in late])
-
-bound = [lambda i=i: i for i in range(3)]
-print([f() for f in bound])
-
-def show(i):
-    return i
-
-frozen = [partial(show, i) for i in range(3)]
 print([f() for f in frozen])
-
-def make_multipliers():
-    return [lambda x, k=k: x * k for k in (1, 2, 3)]
-
-print([m(10) for m in make_multipliers()])
 '''
-line_comments = [
-  "Imports partial, which stores arguments at creation time.",
-  "",
-  "Three lambdas that all refer to the same variable i, not to its values.",
-  "By call time the loop has finished with i = 2, so every lambda returns 2.",
-  "",
-  "A default argument is evaluated when each lambda is created, freezing 0, 1 and 2.",
-  "Each lambda now returns its own value.",
-  "",
-  "A named function that just returns its argument.",
-  "Returns i.",
-  "",
-  "partial stores the current i inside each new callable.",
-  "Calling them returns 0, 1 and 2.",
-  "",
-  "A function that builds multipliers, the classic place this bug hides.",
-  "Each lambda freezes its own k through a default argument.",
-  "",
-  "Calls each multiplier with 10.",
+output = '''
+[20, 20, 20]
+[0, 10, 20]
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "late-ask"
+question.en = "What does this program print?"
+question.pt = "O que é que este programa escreve?"
+code = '''
+greeters = []
+for name in ["Ana", "Bento", "Carla"]:
+    def greet():
+        return name
+    greeters.append(greet)
+
+print(*[g() for g in greeters])
+'''
+options = [
+  { en = "`Ana Bento Carla`", pt = "`Ana Bento Carla`" },
+  { en = "`Carla Carla Carla`", pt = "`Carla Carla Carla`" },
+  { en = "`Ana Ana Ana`", pt = "`Ana Ana Ana`" },
 ]
-explanation = '''
-It printed `[2, 2, 2]`, `[0, 1, 2]`, `[0, 1, 2]` and `[10, 20, 30]`. The first list shows
-late binding: the lambdas share one variable and read it after the loop ends. Default
-arguments and `partial` capture the value at the moment each function is made.
+answer = 1
+why.en = "Every `greet` reads the same variable `name` when it is called, after the loop has finished on `Carla`."
+why.pt = "Todos os `greet` lêem a mesma variável `name` quando são chamados, depois de o ciclo ter acabado na `Carla`."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "functools-why"
+md.en = '''
+## `functools`: memoising and pre-filling
+
+`functools.lru_cache` is a decorator that keeps a dictionary from arguments to results. A call with arguments seen
+before returns the stored result without running the function again — **memoisation**. `maxsize` bounds the cache
+(the least recently used entry goes first); `maxsize=None` never evicts. `cache_info()` reports hits and misses. The
+arguments must be hashable, because they become dictionary keys.
+
+`functools.partial(func, *args, **kwargs)` returns a new callable with some arguments already filled in.
+'''
+md.pt = '''
+## O `functools`: memoizar e pré-preencher
+
+O `functools.lru_cache` é um decorador que guarda um dicionário dos argumentos para os resultados. Uma chamada com
+argumentos já vistos devolve o resultado guardado sem voltar a correr a função — a **memoização**. O `maxsize` limita a
+cache (sai primeiro a entrada usada há mais tempo); o `maxsize=None` nunca tira nada. O `cache_info()` diz os acertos e
+as falhas. Os argumentos têm de ser hashable, porque passam a ser chaves de um dicionário.
+
+O `functools.partial(func, *args, **kwargs)` devolve um novo chamável com alguns argumentos já preenchidos.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "py-u17-d3-cache-partial"
-title = "Memoise with lru_cache, pre-fill with partial"
-points = 10
-difficulty = 23
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
-intro = '''
-Naive recursive Fibonacci recomputes the same subproblems an exponential number of times.
-Memoisation stores each result the first time, so every `fib(k)` is computed once and the
-run becomes linear. `partial` is the other everyday closure from `functools`.
-'''
-prompt = '''
-Decorate a recursive `fib` with `lru_cache`, compute `fib(80)` instantly and read the cache
-statistics, then make two number parsers with `partial`.
-'''
-target = '''
-from functools import lru_cache, partial
+[[unit.step.lesson]]
+kind = "run"
+id = "cache"
+code = '''
+import functools
 
-@lru_cache(maxsize=None)
+calls = 0
+
+
+@functools.lru_cache(maxsize=None)
 def fib(n):
-    if n < 2:
-        return n
-    return fib(n - 1) + fib(n - 2)
+    global calls
+    calls += 1
+    return n if n < 2 else fib(n - 1) + fib(n - 2)
+
 
 print(fib(80))
-print(fib.cache_info())
-fib(80)
-print("hits now:", fib.cache_info().hits)
+print(calls, fib.cache_info())
 
-parse_bin = partial(int, base=2)
-parse_hex = partial(int, base=16)
-print(parse_bin("1011"), parse_hex("ff"))
-print(parse_bin.func, parse_bin.keywords)
+from_binary = functools.partial(int, base=2)
+print(from_binary("1010"), from_binary("11111111"))
 '''
-line_comments = [
-  "Imports the memoising decorator and partial.",
-  "",
-  "An unbounded cache: every distinct n is stored and never evicted.",
-  "The textbook recursive definition.",
-  "Base cases: fib(0) is 0 and fib(1) is 1.",
-  "Returns n for the base cases.",
-  "Each recursive call checks the cache first.",
-  "",
-  "Finishes instantly: only 81 distinct calls are ever computed.",
-  "Shows hits, misses, maxsize and how many results are stored.",
-  "A repeated call is answered straight from the cache.",
-  "The hit counter went up by one.",
-  "",
-  "A callable that is int with base=2 already filled in.",
-  "The same idea for hexadecimal.",
-  "Parses 1011 in binary and ff in hexadecimal.",
-  "A partial object remembers the wrapped function and the stored keywords.",
+output = '''
+23416728348467685
+81 CacheInfo(hits=78, misses=81, maxsize=None, currsize=81)
+10 255
+'''
+note.en = '''
+Without the cache, `fib(80)` would make about 10^16 calls. With it, each `n` from 0 to 80 runs once (81 misses) and
+every repeated value is a hit.
+'''
+note.pt = '''
+Sem a cache, o `fib(80)` faria cerca de 10^16 chamadas. Com ela, cada `n` de 0 a 80 corre uma vez (81 falhas) e cada
+valor repetido é um acerto.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "unhashable"
+code = '''
+import functools
+
+
+@functools.lru_cache
+def total(prices):
+    return sum(prices)
+
+
+print(total([100, 250]))
+'''
+error = "unhashable type: 'list'"
+fixed = '''
+import functools
+
+
+@functools.lru_cache
+def total(prices):
+    return sum(prices)
+
+
+print(total((100, 250)))
+'''
+note.en = '''
+The cache needs the arguments as dictionary keys, and a list can change, so it cannot be one. Pass a tuple.
+'''
+note.pt = '''
+A cache precisa dos argumentos como chaves de um dicionário, e uma lista pode mudar, por isso não pode ser uma. Passa
+um tuplo.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "What it gives you", pt = "O que te dá" },
 ]
-explanation = '''
-It printed `23416728348467685`, then `CacheInfo(hits=78, misses=81, maxsize=None,
-currsize=81)`, `hits now: 79`, `11 255` and `<class 'int'> {'base': 2}`. Without the cache,
-`fib(80)` would take billions of calls; with it, each value is computed once. `partial` saved
-repeating `base=` at every call.
-'''
+rows = [
+  [
+    { en = "An inner `def` returned by a factory", pt = "Um `def` de dentro devolvido por uma fábrica" },
+    { en = "A function with its own private variables", pt = "Uma função com as suas próprias variáveis privadas" },
+  ],
+  [
+    { en = "`nonlocal name`", pt = "`nonlocal name`" },
+    { en = "Rebinding the enclosing function's variable", pt = "Religar a variável da função envolvente" },
+  ],
+  [
+    { en = "`lambda i=i: …` in a loop", pt = "`lambda i=i: …` num ciclo" },
+    { en = "The value now, not the variable later", pt = "O valor agora, não a variável mais tarde" },
+  ],
+  [
+    { en = "`@functools.lru_cache(maxsize=None)`", pt = "`@functools.lru_cache(maxsize=None)`" },
+    { en = "Each result computed once per argument", pt = "Cada resultado calculado uma vez por argumento" },
+  ],
+  [
+    { en = "`functools.partial(f, x)`", pt = "`functools.partial(f, x)`" },
+    { en = "`f` with `x` already filled in", pt = "O `f` com o `x` já preenchido" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
-id = "py-u17-x1-moving-average"
-title = "Implement make_moving_average"
-points = 40
+id = "py-u17-x1-buttons"
+title = "Every button says the same"
+points = 20
 difficulty = 23
-entry = "make_moving_average"
+task = "fix"
+entry = "make_handlers"
 run_command = "python3 -m unittest"
-intro = '''
-A moving average smooths a stream of measurements by averaging the last few values. Done
-naively, every new value re-sums the whole window. Keeping a running total and the window's
-values inside a closure makes each update constant time, and the closure keeps that state
-private to each averager.
-'''
+intro = "Handlers created in a loop."
 instructions = '''
-## Your turn
+`make_handlers(labels)` returns one click handler per label: calling the handler for `"Guardar"` must return
+`"clicked Guardar"`. Every handler returns the text of the **last** label. **Fix it.**
 
-Sensors, stock tickers and latency dashboards smooth their data with a **moving average**.
-Write a factory that returns a closure doing exactly that:
-
-```python
-def make_moving_average(window: int) -> Callable[[float], float]: ...
-```
-
-Requirements:
-
-- `make_moving_average(window)` returns a function `add(value)`. Each call records `value`
-  and returns, as a `float`, the average of the last `window` values recorded so far, or of
-  all of them while fewer than `window` have been seen.
-- Each call must take **O(1)** time: don't re-sum the window on every call.
-- Every averager keeps its own state; two averagers never affect each other.
-- If `window < 1`, raise `ValueError` immediately, when `make_moving_average` is called.
-
-Examples:
-
-```python
-avg = make_moving_average(3)
-avg(1)     # 1.0
-avg(2)     # 1.5
-avg(3)     # 2.0
-avg(10)    # 5.0   (the window is now 2, 3, 10)
-```
-
-- With `make_moving_average(1)`, every call returns the value it was given, as a float.
-
-Hidden tests decide correctness. Implement it, then submit.
+- `[h() for h in make_handlers(["Abrir", "Guardar"])]` → `["clicked Abrir", "clicked Guardar"]`
 '''
 starter = '''
-from collections import deque
-from typing import Callable
+def make_handlers(labels):
+    """Return one handler per label; each returns "clicked <label>"."""
+    handlers = []
+    for label in labels:
+        handlers.append(lambda: f"clicked {label}")
+    return handlers
+'''
+tests = '''
+class TestMakeHandlers(unittest.TestCase):
+    def test_each_label(self):
+        handlers = make_handlers(["Abrir", "Guardar", "Sair"])
+        self.assertEqual([h() for h in handlers], ["clicked Abrir", "clicked Guardar", "clicked Sair"])
 
+    def test_called_out_of_order(self):
+        first, second = make_handlers(["a", "b"])
+        self.assertEqual(second(), "clicked b")
+        self.assertEqual(first(), "clicked a")
 
-def make_moving_average(window: int) -> Callable[[float], float]:
-    """Return add(value), which records value and returns the mean of the last `window` values."""
+    def test_no_arguments_needed(self):
+        (only,) = make_handlers(["x"])
+        self.assertEqual(only(), "clicked x")
+
+    def test_empty(self):
+        self.assertEqual(make_handlers([]), [])
+'''
+hints = [
+  { en = "When does the lambda read `label` — when it is created, or when it is called?", pt = "Quando é que o lambda lê o `label` — quando é criado, ou quando é chamado?" },
+  { en = "A default argument is evaluated when the function is created: `lambda label=label: …`.", pt = "Um argumento por omissão é avaliado quando a função é criada: `lambda label=label: …`." },
+]
+[unit.step.pt]
+title = "Todos os botões dizem o mesmo"
+intro = "Handlers criados num ciclo."
+instructions = '''
+O `make_handlers(labels)` devolve um handler de clique por rótulo: chamar o handler do `"Guardar"` tem de devolver
+`"clicked Guardar"`. Todos os handlers devolvem o texto do **último** rótulo. **Corrige-o.**
+
+- `[h() for h in make_handlers(["Abrir", "Guardar"])]` → `["clicked Abrir", "clicked Guardar"]`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+def make_handlers(labels):
+    """Return one handler per label; each returns "clicked <label>"."""
+    handlers = []
+    for label in labels:
+        handlers.append(lambda label=label: f"clicked {label}")
+    return handlers
+'''
+justification = "One small function per label, each keeping its own label."
+justification_pt = "Uma pequena função por rótulo, cada uma com o seu rótulo."
+
+[[unit.step]]
+kind = "challenge"
+id = "py-u17-x2-account"
+title = "An account without a class"
+points = 25
+difficulty = 23
+task = "write"
+entry = "make_account"
+run_command = "python3 -m unittest"
+intro = "Three functions sharing one balance."
+instructions = '''
+Write `make_account(balance)`. It returns three functions `(deposit, withdraw, current)` that share one private
+balance, kept in a closure — no class, no global:
+
+- `deposit(amount)` adds and returns the new balance;
+- `withdraw(amount)` subtracts and returns the new balance, but raises `ValueError` (and changes nothing) if the balance
+  is not enough;
+- `current()` returns the balance.
+
+Both `deposit` and `withdraw` raise `ValueError` for an amount that is not positive. Two accounts never share a balance.
+'''
+starter = '''
+def make_account(balance):
+    """Return (deposit, withdraw, current) sharing one private balance."""
     raise NotImplementedError
 '''
 tests = '''
-class TestMovingAverage(unittest.TestCase):
-    def test_example_sequence(self):
-        avg = make_moving_average(3)
-        self.assertEqual(avg(1), 1.0)
-        self.assertEqual(avg(2), 1.5)
-        self.assertEqual(avg(3), 2.0)
-        self.assertEqual(avg(10), 5.0)
-        self.assertEqual(avg(0), 13 / 3)
+import inspect
 
-    def test_returns_float(self):
-        avg = make_moving_average(2)
-        self.assertIsInstance(avg(4), float)
-        self.assertIsInstance(avg(6), float)
 
-    def test_window_of_one(self):
-        avg = make_moving_average(1)
-        for value in (5, -2, 7.5, 0):
-            self.assertEqual(avg(value), float(value))
+class TestMakeAccount(unittest.TestCase):
+    def test_flow(self):
+        deposit, withdraw, current = make_account(100)
+        self.assertEqual(deposit(50), 150)
+        self.assertEqual(withdraw(30), 120)
+        self.assertEqual(current(), 120)
 
-    def test_independent_averagers(self):
-        a = make_moving_average(2)
-        b = make_moving_average(2)
-        a(10)
-        a(20)
-        self.assertEqual(b(1), 1.0)
-        self.assertEqual(a(30), 25.0)
-        self.assertEqual(b(3), 2.0)
-
-    def test_negatives_and_floats(self):
-        avg = make_moving_average(4)
-        results = [avg(v) for v in (0.1, 0.2, -0.3, 1.5, -2.5)]
-        expected = [0.1, 0.15, 0.0, 0.375, -0.275]
-        for got, want in zip(results, expected):
-            self.assertAlmostEqual(got, want, places=9)
-
-    def test_large_stream(self):
-        avg = make_moving_average(1000)
-        last = None
-        for i in range(100_000):
-            last = avg(i)
-            if i == 499:
-                self.assertAlmostEqual(last, 249.5)
-            if i == 1500:
-                self.assertAlmostEqual(last, 1000.5)
-        self.assertAlmostEqual(last, 99_499.5)
-
-    def test_invalid_window(self):
+    def test_not_enough(self):
+        deposit, withdraw, current = make_account(10)
         with self.assertRaises(ValueError):
-            make_moving_average(0)
-        with self.assertRaises(ValueError):
-            make_moving_average(-5)
+            withdraw(11)
+        self.assertEqual(current(), 10)
+        self.assertEqual(withdraw(10), 0)
+
+    def test_bad_amounts(self):
+        deposit, withdraw, current = make_account(10)
+        for bad in (0, -5):
+            with self.assertRaises(ValueError):
+                deposit(bad)
+            with self.assertRaises(ValueError):
+                withdraw(bad)
+        self.assertEqual(current(), 10)
+
+    def test_separate_accounts(self):
+        d1, w1, c1 = make_account(0)
+        d2, w2, c2 = make_account(0)
+        d1(70)
+        d2(5)
+        self.assertEqual((c1(), c2()), (70, 5))
+
+    def test_functions_not_class(self):
+        parts = make_account(1)
+        self.assertEqual(len(parts), 3)
+        self.assertTrue(all(inspect.isfunction(p) for p in parts))
+        self.assertIsNotNone(parts[0].__closure__)
 '''
+hints = [
+  { en = "Define the three functions inside `make_account` and `return deposit, withdraw, current`.", pt = "Define as três funções dentro do `make_account` e faz `return deposit, withdraw, current`." },
+  { en = "`deposit` and `withdraw` assign to `balance`, so they need `nonlocal balance`; `current` only reads it.", pt = "O `deposit` e o `withdraw` atribuem ao `balance`, por isso precisam de `nonlocal balance`; o `current` só o lê." },
+]
+[unit.step.pt]
+title = "Uma conta sem classe"
+intro = "Três funções a partilhar um saldo."
+instructions = '''
+Escreve o `make_account(balance)`. Devolve três funções `(deposit, withdraw, current)` que partilham um saldo privado,
+guardado numa closure — sem classe, sem global:
 
+- o `deposit(amount)` soma e devolve o saldo novo;
+- o `withdraw(amount)` subtrai e devolve o saldo novo, mas levanta `ValueError` (e não muda nada) se o saldo não chegar;
+- o `current()` devolve o saldo.
+
+O `deposit` e o `withdraw` levantam os dois `ValueError` para um valor que não seja positivo. Duas contas nunca
+partilham um saldo.
+'''
 [unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
 solution = '''
-from collections import deque
-from typing import Callable
+def make_account(balance):
+    """Return (deposit, withdraw, current) sharing one private balance."""
 
+    def deposit(amount):
+        nonlocal balance
+        if amount <= 0:
+            raise ValueError("amount must be positive")
+        balance += amount
+        return balance
 
-def make_moving_average(window: int) -> Callable[[float], float]:
-    """Return add(value), which records value and returns the mean of the last `window` values."""
-    if window < 1:
-        raise ValueError("window must be at least 1")
-    recent: deque[float] = deque()
-    total = 0.0
+    def withdraw(amount):
+        nonlocal balance
+        if amount <= 0:
+            raise ValueError("amount must be positive")
+        if amount > balance:
+            raise ValueError(f"balance {balance} is not enough for {amount}")
+        balance -= amount
+        return balance
 
-    def add(value: float) -> float:
-        nonlocal total
-        recent.append(value)
-        total += value
-        if len(recent) > window:
-            total -= recent.popleft()
-        return total / len(recent)
+    def current():
+        return balance
 
-    return add
+    return deposit, withdraw, current
 '''
-time = "O(1) per call"
-space = "O(w)"
-justification = '''
-Let `w` be the window size. Each call does a constant amount of work: one `append`, one
-addition, at most one `popleft` and one subtraction (both **O(1)** on a `deque`, unlike
-`list.pop(0)`), and one division. So a call is **O(1)** no matter how large the window is,
-whereas re-summing would cost **O(w)** per call. The deque never holds more than `w` values
-and the running total is one number, so the space is **O(w)**. `total` is a float that gets
-rebound, which is why it needs `nonlocal`; the deque is only mutated, so it doesn't.
+justification = "Each operation is a check and one addition on the shared cell."
+justification_pt = "Cada operação é uma verificação e uma soma na célula partilhada."
+
+[[unit.step]]
+kind = "challenge"
+id = "py-u17-x3-memo"
+title = "Your own cache"
+points = 30
+difficulty = 24
+task = "complete"
+entry = "memoize"
+run_command = "python3 -m unittest"
+intro = "Memoisation with hit and miss counters."
+instructions = '''
+`memoize(func)` is a decorator like `lru_cache(maxsize=None)`, built with a closure: a dictionary from the positional
+arguments to the result, so `func` runs once per distinct arguments. The decorated function also has `info()`, which
+returns `(hits, misses, size)`. The cache, the counters and `info` are there. **Complete the wrapper**: look the
+arguments up, count a hit or a miss, and call `func` only on a miss.
+
+- `@memoize def square(x)`; `square(4)`, `square(4)`, `square(5)` → `square.info()` is `(1, 2, 2)`, and `square` ran twice
 '''
+starter = '''
+import functools
+
+
+def memoize(func):
+    """Cache func's results by positional arguments; wrapper.info() returns (hits, misses, size)."""
+    cache = {}
+    hits = misses = 0
+
+    @functools.wraps(func)
+    def wrapper(*args):
+        # TODO: return the cached result (a hit), or compute, store and return it (a miss)
+        return func(*args)
+
+    def info():
+        return hits, misses, len(cache)
+
+    wrapper.info = info
+    return wrapper
+'''
+tests = '''
+class TestMemoize(unittest.TestCase):
+    def test_counts(self):
+        ran = []
+
+        @memoize
+        def square(x):
+            ran.append(x)
+            return x * x
+        self.assertEqual([square(4), square(4), square(5)], [16, 16, 25])
+        self.assertEqual(square.info(), (1, 2, 2))
+        self.assertEqual(ran, [4, 5])
+
+    def test_recursive(self):
+        ran = []
+
+        @memoize
+        def fib(n):
+            ran.append(n)
+            return n if n < 2 else fib(n - 1) + fib(n - 2)
+        self.assertEqual(fib(20), 6765)
+        self.assertEqual(sorted(ran), list(range(21)))
+        self.assertEqual(fib.info(), (18, 21, 21))
+
+    def test_several_arguments(self):
+        @memoize
+        def power(base, exp):
+            return base ** exp
+        power(2, 10)
+        power(10, 2)
+        power(2, 10)
+        self.assertEqual(power.info(), (1, 2, 2))
+
+    def test_none_is_a_result(self):
+        ran = []
+
+        @memoize
+        def nothing(x):
+            ran.append(x)
+            return None
+        nothing(1)
+        nothing(1)
+        self.assertEqual(ran, [1])
+        self.assertEqual(nothing.info(), (1, 1, 1))
+
+    def test_separate_caches(self):
+        @memoize
+        def a(x):
+            return x
+
+        @memoize
+        def b(x):
+            return x
+        a(1)
+        self.assertEqual(b.info(), (0, 0, 0))
+        self.assertEqual(a.__name__, "a")
+'''
+hints = [
+  { en = "`args` is already a tuple, so it can be the key: `if args in cache:`. Test membership, not the value — `None` can be a result.", pt = "O `args` já é um tuplo, por isso pode ser a chave: `if args in cache:`. Testa se está lá, não o valor — o `None` pode ser um resultado." },
+  { en = "The wrapper assigns to `hits` and `misses`, so it needs `nonlocal hits, misses`. On a miss, compute, store `cache[args] = result`, return.", pt = "O wrapper atribui ao `hits` e ao `misses`, por isso precisa de `nonlocal hits, misses`. Numa falha, calcula, guarda `cache[args] = result`, devolve." },
+]
+[unit.step.pt]
+title = "A tua própria cache"
+intro = "Memoização com contadores de acertos e falhas."
+instructions = '''
+O `memoize(func)` é um decorador como o `lru_cache(maxsize=None)`, construído com uma closure: um dicionário dos
+argumentos posicionais para o resultado, por isso o `func` corre uma vez por cada conjunto de argumentos diferente. A
+função decorada tem ainda o `info()`, que devolve `(hits, misses, size)`. A cache, os contadores e o `info` estão
+feitos. **Completa o wrapper**: procura os argumentos, conta um acerto ou uma falha, e só chama o `func` numa falha.
+
+- `@memoize def square(x)`; `square(4)`, `square(4)`, `square(5)` → o `square.info()` é `(1, 2, 2)`, e o `square` correu duas vezes
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(k)"
+solution = '''
+import functools
+
+
+def memoize(func):
+    """Cache func's results by positional arguments; wrapper.info() returns (hits, misses, size)."""
+    cache = {}
+    hits = misses = 0
+
+    @functools.wraps(func)
+    def wrapper(*args):
+        nonlocal hits, misses
+        if args in cache:
+            hits += 1
+            return cache[args]
+        misses += 1
+        result = func(*args)
+        cache[args] = result
+        return result
+
+    def info():
+        return hits, misses, len(cache)
+
+    wrapper.info = info
+    return wrapper
+'''
+justification = "A dictionary lookup per call (amortised O(1) for hashable arguments); the cache keeps one entry for each of the `k` distinct argument tuples."
+justification_pt = "Uma procura no dicionário por chamada (O(1) amortizado para argumentos hashable); a cache guarda uma entrada para cada um dos `k` tuplos de argumentos diferentes."
 
 # ───────────────────────────────────────────────────────────────────────────
 # Unit 24: dunder methods and protocols
 # ───────────────────────────────────────────────────────────────────────────
 [[unit]]
 id = "py-u18-dunder-protocols"
-title = "Dunder methods and protocols"
-level = "advanced"
-difficulty = 24
+title = "Dunder methods & protocols"
 intro = '''
-Why does `len()` work on lists, strings and dicts, and why can `+` add numbers and join
-lists? Python's **data model** maps every operator and built-in to a specially named
-"dunder" method, so your own classes can take part. You will give a class a readable
-`repr`, arithmetic operators and the container protocol, and compare two ways to describe
-an interface: abstract base classes and `typing.Protocol`. The unit ends with a `Money`
-value type that behaves like a built-in.
+Why does `len()` work on lists, strings and dicts, and why can `+` add numbers and join lists? Python's **data model** maps every operator and built-in to a specially named "dunder" method, so your own classes can take part. This unit gives a class a readable `repr`, arithmetic operators, equality and hashing, the sequence protocol, and compares two ways to describe an interface: abstract base classes and `typing.Protocol`.
 '''
-concepts = '''
-## The idea
+difficulty = 24
+level = "advanced"
 
-Many languages reserve operators for built-in types. Python takes the opposite view: syntax
-is a thin layer over method calls. `a + b` asks `a` for its `__add__`, `len(x)` calls
-`x.__len__()`, and `for item in x` calls `x.__iter__()`. These **dunder** (double underscore)
-methods make up the *data model*, a set of protocols any class can implement. A class that
-supports the right ones works with operators, built-ins and the standard library as if it
-were native. This is **duck typing**: what matters is what an object can do, not what it is.
-
-## How Python does it
-
-**Representation.** `__repr__` returns an unambiguous, developer-facing string, ideally one
-that would rebuild the object. `__str__` is the friendly form that `print` uses; without it,
-Python falls back to `__repr__`.
-
-**Operators.** `__add__`, `__sub__`, `__mul__` and friends. When the left operand can't
-handle the right one, its method should **return `NotImplemented`**, a special constant, not
-an exception. Python then tries the right operand's *reflected* method, such as `__radd__`,
-and raises `TypeError` only if both decline.
-
-```python
-class Meters:
-    def __init__(self, n):
-        self.n = n
-    def __add__(self, other):
-        if not isinstance(other, Meters):
-            return NotImplemented
-        return Meters(self.n + other.n)
-    def __repr__(self):
-        return f"Meters({self.n})"
-```
-
-**Comparison and hashing.** `__eq__` defines `==`; `__lt__`, `__le__` and the rest define
-ordering, and `functools.total_ordering` derives the missing ones from `__eq__` plus one of
-them. Equal objects **must** have equal hashes, so a class that defines `__eq__` gets
-`__hash__ = None` (unhashable) unless it defines `__hash__` too.
-
-**Containers.** `__len__`, `__getitem__`, `__contains__` and `__iter__`. With `__getitem__`
-alone a class already supports indexing, `for` loops and `in`. `__bool__`, or failing that
-`__len__`, decides truthiness.
-
-**Interfaces.** An **abstract base class** (`abc.ABC` with `@abstractmethod`) is *nominal*:
-subclasses must inherit from it, and Python refuses to instantiate one that leaves an
-abstract method unimplemented. A **`typing.Protocol`** is *structural*: any class with the
-matching methods satisfies it, no inheritance needed. Type checkers verify it statically,
-and `@runtime_checkable` enables `isinstance` checks.
-
-## Pitfalls
-
-- Raising `TypeError` inside an operator method, instead of returning `NotImplemented`,
-  blocks the other operand's reflected method.
-- Defining `__eq__` without `__hash__` makes instances unusable as dict keys or set members.
-- Hashing on fields that change later breaks dicts and sets: the object is filed under its
-  old hash and can't be found. Hash only values that never change.
-- `__repr__` must return a `str` and `__len__` a non-negative `int`, or the built-ins raise.
-- `isinstance` with a runtime-checkable Protocol only checks that the methods exist, not
-  their signatures.
-
-## What you will practise
-
-You will overload arithmetic on a vector, make a class indexable and iterable through
-`__getitem__`, and contrast an ABC with a Protocol. The challenge asks you to build a
-currency-safe `Money` type.
+[unit.pt]
+title = "Métodos especiais e protocolos"
+intro = '''
+Porque é que o `len()` funciona com listas, strings e dicts, e porque é que o `+` soma números e junta listas? O **modelo de dados** do Python liga cada operador e cada função embutida a um método com um nome especial, um "dunder", por isso as tuas classes também podem entrar no jogo. Esta unidade dá a uma classe um `repr` legível, operadores aritméticos, igualdade e hash, o protocolo de sequência, e compara duas formas de descrever uma interface: as classes base abstractas e o `typing.Protocol`.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "py-u18-c1-data-model"
+id = "py-u18-lesson"
 title = "The data model"
 points = 5
 difficulty = 24
 intro = '''
-Every operator and many built-ins are dispatched to dunder methods on the operands. A class
-opts into a behaviour by defining the matching method. Returning `NotImplemented` lets
-Python try the other operand before giving up.
+`__repr__` and `__str__`, operators and `NotImplemented`, reflected operators, `__eq__` and `__hash__`, `__len__` and `__getitem__`, `abc.ABC` and `typing.Protocol`.
 '''
-body = '''
+[unit.step.pt]
+title = "O modelo de dados"
+intro = '''
+O `__repr__` e o `__str__`, os operadores e o `NotImplemented`, os operadores reflectidos, o `__eq__` e o `__hash__`, o `__len__` e o `__getitem__`, o `abc.ABC` e o `typing.Protocol`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "model-why"
+md.en = '''
 ## Syntax is method calls
 
-| You write | Python calls |
-|---|---|
-| `repr(x)`, `str(x)` | `x.__repr__()`, `x.__str__()` |
-| `a + b` | `a.__add__(b)`, then `b.__radd__(a)` |
-| `a == b`, `a < b` | `a.__eq__(b)`, `a.__lt__(b)` |
-| `len(x)`, `x[i]` | `x.__len__()`, `x.__getitem__(i)` |
-| `v in x` | `x.__contains__(v)` |
-| `bool(x)` | `x.__bool__()`, else `x.__len__()` |
-| `hash(x)` | `x.__hash__()` |
+In Python, `a + b` asks `a` for its `__add__`, `len(x)` calls `x.__len__()`, `x[0]` calls `x.__getitem__(0)`, and
+`print(x)` uses `x.__str__()`. These **dunder** (double underscore) methods are the data model. A class that defines
+the right ones works with operators, built-ins and the standard library as if it were built in — what counts is what an
+object can do, not what it is (**duck typing**).
 
-## Declining politely
+The first one to write is almost always `__repr__`: an unambiguous text for developers, ideally code that would rebuild
+the object. `__str__` is the friendly form that `print` uses; without it, Python uses `__repr__`.
+'''
+md.pt = '''
+## A sintaxe são chamadas de métodos
 
-An operator method that doesn't understand its argument returns `NotImplemented`. Python
-then asks the other operand, and raises `TypeError` only when both decline:
+Em Python, o `a + b` pede ao `a` o seu `__add__`, o `len(x)` chama o `x.__len__()`, o `x[0]` chama o
+`x.__getitem__(0)`, e o `print(x)` usa o `x.__str__()`. Estes métodos **dunder** (de duplo sublinhado) são o modelo de
+dados. Uma classe que define os certos funciona com os operadores, as funções embutidas e a biblioteca padrão como se
+viesse com o Python — o que conta é o que um objecto sabe fazer, não o que ele é (o **duck typing**).
 
-```python
-def __mul__(self, k):
-    if not isinstance(k, int):
-        return NotImplemented
-    return Vec(self.x * k, self.y * k)
-
-__rmul__ = __mul__     # 3 * v works as well as v * 3
-```
-
-## Equality and hashing
-
-If `a == b`, then `hash(a) == hash(b)` must hold. Defining `__eq__` alone makes the class
-unhashable; add a `__hash__` built from the same fields, for example
-`hash((self.x, self.y))`.
-
-## Interfaces
-
-`abc.ABC` with `@abstractmethod` forces subclasses to implement methods before they can be
-instantiated. `typing.Protocol` describes the methods an object needs, and any class that
-has them fits, without inheriting from anything.
+O primeiro a escrever é quase sempre o `__repr__`: um texto sem ambiguidade para quem programa, de preferência código
+que reconstruiria o objecto. O `__str__` é a forma amigável que o `print` usa; sem ele, o Python usa o `__repr__`.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "py-u18-d1-vector"
-title = "Operator overloading on a vector"
-points = 10
-difficulty = 24
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
-intro = '''
-Operators are dispatched to dunder methods, so a 2-D vector can support `+`, scalar `*`,
-`==` and `abs()` by defining them. The reflected `__rmul__` makes `2 * v` work as well as
-`v * 2`. Returning `NotImplemented` keeps unsupported combinations a clean `TypeError`.
-'''
-prompt = '''
-Build a small `Vec` class with `__repr__`, `__add__`, `__mul__`/`__rmul__`, `__eq__` and
-`__abs__`, then use it with ordinary operators.
-'''
-target = '''
-class Vec:
+[[unit.step.lesson]]
+kind = "run"
+id = "repr"
+code = '''
+class Point:
     def __init__(self, x, y):
-        self.x, self.y = x, y
+        self.x = x
+        self.y = y
 
     def __repr__(self):
-        return f"Vec({self.x}, {self.y})"
+        return f"Point({self.x}, {self.y})"
+
+    def __str__(self):
+        return f"({self.x}, {self.y})"
+
+
+p = Point(3, 4)
+print(p)
+print([p, Point(0, 0)])
+print(f"{p!r} is at {p}")
+'''
+output = '''
+(3, 4)
+[Point(3, 4), Point(0, 0)]
+Point(3, 4) is at (3, 4)
+'''
+note.en = '''
+`print` uses `__str__`; a list shows its items with `__repr__`; `!r` in an f-string asks for the `repr`.
+'''
+note.pt = '''
+O `print` usa o `__str__`; uma lista mostra os seus elementos com o `__repr__`; o `!r` numa f-string pede o `repr`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "operators-why"
+md.en = '''
+## Operators and `NotImplemented`
+
+`__add__`, `__sub__`, `__mul__` and the rest receive the other operand. When the method does not know how to combine
+`self` with it, it must **return** `NotImplemented` — a special constant, not an exception. Python then asks the other
+operand for its **reflected** method (`__radd__`, `__rmul__`…), and raises `TypeError` only if both decline. That is
+how `2 * v` can work: `int.__mul__` declines a vector, so Python calls `v.__rmul__(2)`.
+'''
+md.pt = '''
+## Os operadores e o `NotImplemented`
+
+O `__add__`, o `__sub__`, o `__mul__` e os outros recebem o outro operando. Quando o método não sabe combinar o `self`
+com ele, tem de **devolver** `NotImplemented` — uma constante especial, não uma excepção. O Python pergunta então ao
+outro operando pelo seu método **reflectido** (`__radd__`, `__rmul__`…), e só levanta `TypeError` se os dois
+recusarem. É assim que o `2 * v` pode funcionar: o `int.__mul__` recusa um vector, por isso o Python chama o
+`v.__rmul__(2)`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "operators"
+code = '''
+class Vector:
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+
+    def __repr__(self):
+        return f"Vector({self.x}, {self.y})"
 
     def __add__(self, other):
-        if not isinstance(other, Vec):
+        if not isinstance(other, Vector):
             return NotImplemented
-        return Vec(self.x + other.x, self.y + other.y)
+        return Vector(self.x + other.x, self.y + other.y)
 
     def __mul__(self, k):
-        return Vec(self.x * k, self.y * k)
+        if not isinstance(k, (int, float)):
+            return NotImplemented
+        return Vector(self.x * k, self.y * k)
 
-    __rmul__ = __mul__
+    def __rmul__(self, k):
+        return self * k
 
     def __eq__(self, other):
-        return isinstance(other, Vec) and (self.x, self.y) == (other.x, other.y)
+        if not isinstance(other, Vector):
+            return NotImplemented
+        return (self.x, self.y) == (other.x, other.y)
 
-    def __abs__(self):
-        return (self.x ** 2 + self.y ** 2) ** 0.5
 
-a, b = Vec(1, 2), Vec(3, 4)
-print(a + b, 2 * a, b * 3)
-print(abs(b), a + b == Vec(4, 6))
-try:
-    a + 1
-except TypeError as err:
-    print("TypeError:", err)
+v = Vector(1, 2)
+w = Vector(3, 4)
+print(v + w, v * 3, 2 * v)
+print(v == Vector(1, 2), v == "Vector(1, 2)")
 '''
-line_comments = [
-  "A plain class for a 2-D vector.",
-  "The constructor takes the two coordinates.",
-  "Stores both coordinates with one tuple assignment.",
-  "",
-  "repr() and print use this developer-facing form.",
-  "Returns text that looks like the expression that builds the vector.",
-  "",
-  "Called for a + b when a is a Vec.",
-  "Only another Vec makes sense here.",
-  "Declines, so Python can try the other operand and then raise TypeError.",
-  "Returns a new vector; the operands are not modified.",
-  "",
-  "Called for v * k.",
-  "Scales both coordinates by k.",
-  "",
-  "The reflected method for k * v, which Python tries after int declines.",
-  "",
-  "Called for ==.",
-  "Equal when the other object is a Vec with the same coordinates.",
-  "",
-  "Called by the built-in abs().",
-  "Returns the Euclidean length of the vector.",
-  "",
-  "Two vectors to work with.",
-  "Addition, reflected multiplication and plain multiplication.",
-  "The length of (3, 4) and an equality check.",
-  "Tries an unsupported combination.",
-  "Vec declines and so does int, so Python raises TypeError.",
-  "Catches the error raised by the interpreter.",
-  "Prints Python's standard message for unsupported operands.",
+output = '''
+Vector(4, 6) Vector(3, 6) Vector(2, 4)
+True False
+'''
+note.en = '''
+`2 * v` reached `__rmul__`. Comparing with a string: `__eq__` returned `NotImplemented`, the string declined too, and
+`==` fell back to "not the same object" — `False`, not an error.
+'''
+note.pt = '''
+O `2 * v` chegou ao `__rmul__`. Comparar com uma string: o `__eq__` devolveu `NotImplemented`, a string também
+recusou, e o `==` recorreu a "não é o mesmo objecto" — `False`, não um erro.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "dispatch"
+code = '''
+class Vector:
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+
+    def __repr__(self):
+        return f"Vector({self.x}, {self.y})"
+
+    def __add__(self, other):
+        if not isinstance(other, Vector):
+            return NotImplemented
+        return Vector(self.x + other.x, self.y + other.y)
+
+    def __mul__(self, k):
+        if not isinstance(k, (int, float)):
+            return NotImplemented
+        return Vector(self.x * k, self.y * k)
+
+    def __rmul__(self, k):
+        return self * k
+
+    def __eq__(self, other):
+        if not isinstance(other, Vector):
+            return NotImplemented
+        return (self.x, self.y) == (other.x, other.y)
+
+
+v = Vector(1, 2)
+total = 10 * v + Vector(0, 1)
+print(total)
+'''
+
+[[unit.step.lesson.frames]]
+line = 20
+stack = [
+  { name = "self", value = "Vector(1, 2)" },
+  { name = "k", value = "10" },
 ]
-explanation = '''
-It printed `Vec(4, 6) Vec(2, 4) Vec(9, 12)`, then `5.0 True`, then `TypeError: unsupported
-operand type(s) for +: 'Vec' and 'int'`. `2 * a` worked because `int.__mul__` returned
-`NotImplemented` and Python fell back to `Vec.__rmul__`. For `a + 1` both sides declined, so
-Python produced the standard error itself.
+[unit.step.lesson.frames.note]
+en = "`10 * v`: `int.__mul__` returned `NotImplemented`, so Python called `v.__rmul__(10)`."
+pt = "`10 * v`: o `int.__mul__` devolveu `NotImplemented`, por isso o Python chamou o `v.__rmul__(10)`."
+
+[[unit.step.lesson.frames]]
+line = 17
+stack = [
+  { name = "self", value = "Vector(1, 2)" },
+  { name = "k", value = "10" },
+]
+[unit.step.lesson.frames.note]
+en = "`__rmul__` reuses `__mul__` with `self * k`; `10` is an `int`, so it builds the product."
+pt = "O `__rmul__` reaproveita o `__mul__` com `self * k`; o `10` é um `int`, por isso constrói o produto."
+
+[[unit.step.lesson.frames]]
+line = 12
+stack = [
+  { name = "self", value = "Vector(10, 20)" },
+  { name = "other", value = "Vector(0, 1)" },
+]
+[unit.step.lesson.frames.note]
+en = "Then `Vector(10, 20) + Vector(0, 1)` is an ordinary `__add__` on the left operand."
+pt = "Depois o `Vector(10, 20) + Vector(0, 1)` é um `__add__` normal no operando da esquerda."
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "notimpl"
+code = '''
+class Vector:
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+
+    def __repr__(self):
+        return f"Vector({self.x}, {self.y})"
+
+    def __add__(self, other):
+        if not isinstance(other, Vector):
+            return NotImplemented
+        return Vector(self.x + other.x, self.y + other.y)
+
+    def __mul__(self, k):
+        if not isinstance(k, (int, float)):
+            return NotImplemented
+        return Vector(self.x * k, self.y * k)
+
+    def __rmul__(self, k):
+        return self * k
+
+    def __eq__(self, other):
+        if not isinstance(other, Vector):
+            return NotImplemented
+        return (self.x, self.y) == (other.x, other.y)
+
+
+print(Vector(1, 2) + 5)
+'''
+error = "unsupported operand type(s) for +: 'Vector' and 'int'"
+fixed = '''
+class Vector:
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+
+    def __repr__(self):
+        return f"Vector({self.x}, {self.y})"
+
+    def __add__(self, other):
+        if not isinstance(other, Vector):
+            return NotImplemented
+        return Vector(self.x + other.x, self.y + other.y)
+
+    def __mul__(self, k):
+        if not isinstance(k, (int, float)):
+            return NotImplemented
+        return Vector(self.x * k, self.y * k)
+
+    def __rmul__(self, k):
+        return self * k
+
+    def __eq__(self, other):
+        if not isinstance(other, Vector):
+            return NotImplemented
+        return (self.x, self.y) == (other.x, other.y)
+
+
+print(Vector(1, 2) + Vector(5, 5))
+'''
+note.en = '''
+`Vector.__add__` returned `NotImplemented` for an `int`, and `int` has no way to add a `Vector` either. Python then
+raises the `TypeError` itself, with both types in the message.
+'''
+note.pt = '''
+O `Vector.__add__` devolveu `NotImplemented` para um `int`, e o `int` também não sabe somar um `Vector`. O Python
+levanta então ele próprio o `TypeError`, com os dois tipos na mensagem.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "py-u18-d2-sequence"
-title = "The sequence protocol for free"
-points = 10
-difficulty = 24
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
-intro = '''
-Two methods, `__len__` and `__getitem__`, are enough for a class to behave like a read-only
-sequence. Python's fallback iteration calls `__getitem__` with 0, 1, 2… until `IndexError`,
-so `for`, `in`, `sorted` and slicing all work without writing `__iter__`.
+[[unit.step.lesson]]
+kind = "text"
+id = "hash-why"
+md.en = '''
+## Equality and hashing go together
+
+Sets and dict keys find objects by their **hash** first and by `==` second, so equal objects must have equal hashes.
+Python enforces it: a class that defines `__eq__` gets `__hash__ = None` and can no longer go in a set — unless it also
+defines `__hash__`, usually as the hash of the same fields `__eq__` compares. Only do that for objects that do not
+change after they are created, or a stored object gets lost when its fields change.
 '''
-prompt = '''
-Write a `Playlist` class with only `__len__` and `__getitem__`, then use indexing, slicing,
-`in`, `enumerate`, `sorted` and `bool()` on it.
+md.pt = '''
+## A igualdade e o hash andam juntos
+
+Os sets e as chaves dos dicts encontram os objectos primeiro pelo **hash** e depois pelo `==`, por isso objectos iguais
+têm de ter hashes iguais. O Python garante-o: uma classe que define o `__eq__` fica com `__hash__ = None` e deixa de
+poder ir para um set — a não ser que defina também o `__hash__`, normalmente como o hash dos mesmos campos que o
+`__eq__` compara. Faz isso só para objectos que não mudam depois de criados, senão um objecto guardado perde-se quando
+os seus campos mudam.
 '''
-target = '''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "unhashable"
+code = '''
+class Vector:
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+
+    def __repr__(self):
+        return f"Vector({self.x}, {self.y})"
+
+    def __add__(self, other):
+        if not isinstance(other, Vector):
+            return NotImplemented
+        return Vector(self.x + other.x, self.y + other.y)
+
+    def __mul__(self, k):
+        if not isinstance(k, (int, float)):
+            return NotImplemented
+        return Vector(self.x * k, self.y * k)
+
+    def __rmul__(self, k):
+        return self * k
+
+    def __eq__(self, other):
+        if not isinstance(other, Vector):
+            return NotImplemented
+        return (self.x, self.y) == (other.x, other.y)
+
+
+seen = {Vector(1, 2), Vector(1, 2)}
+print(len(seen))
+'''
+error = "unhashable type: 'Vector'"
+fixed = '''
+class Vector:
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+
+    def __repr__(self):
+        return f"Vector({self.x}, {self.y})"
+
+    def __add__(self, other):
+        if not isinstance(other, Vector):
+            return NotImplemented
+        return Vector(self.x + other.x, self.y + other.y)
+
+    def __mul__(self, k):
+        if not isinstance(k, (int, float)):
+            return NotImplemented
+        return Vector(self.x * k, self.y * k)
+
+    def __rmul__(self, k):
+        return self * k
+
+    def __eq__(self, other):
+        if not isinstance(other, Vector):
+            return NotImplemented
+        return (self.x, self.y) == (other.x, other.y)
+
+    def __hash__(self):
+        return hash((self.x, self.y))
+
+
+seen = {Vector(1, 2), Vector(1, 2)}
+print(len(seen))
+'''
+note.en = '''
+`Vector` defines `__eq__` and no `__hash__`, so Python made it unhashable.
+'''
+note.pt = '''
+O `Vector` define o `__eq__` e não define o `__hash__`, por isso o Python tornou-o não hashable.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "sequence-why"
+md.en = '''
+## Containers: `__len__` and `__getitem__`
+
+`__len__` answers `len()` and, without a `__bool__`, decides truthiness (empty is false). `__getitem__` answers
+`x[i]` — and with it alone Python can already loop over the object with `for`, test `in`, and `reversed()` works once
+`__len__` is there too. If the method passes the index on to a list, slices come for free.
+'''
+md.pt = '''
+## Contentores: o `__len__` e o `__getitem__`
+
+O `__len__` responde ao `len()` e, sem um `__bool__`, decide se o objecto é verdadeiro (vazio é falso). O
+`__getitem__` responde ao `x[i]` — e só com ele o Python já consegue percorrer o objecto com um `for`, testar o `in`, e
+o `reversed()` funciona quando também há o `__len__`. Se o método passar o índice a uma lista, as fatias vêm de graça.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "sequence"
+code = '''
 class Playlist:
     def __init__(self, *songs):
         self._songs = list(songs)
@@ -14192,66 +14866,70 @@ class Playlist:
     def __getitem__(self, index):
         return self._songs[index]
 
-mix = Playlist("intro", "verse", "chorus", "outro")
-print(len(mix), mix[0], mix[-1])
-print(mix[1:3])
-print("chorus" in mix, "bridge" in mix)
-for position, song in enumerate(mix, start=1):
-    print(position, song)
-print(sorted(mix))
-print(bool(mix), bool(Playlist()))
+
+mix = Playlist("Kizomba", "Semba", "Kuduro")
+print(len(mix), mix[0], mix[-1], mix[1:])
+print("Semba" in mix, [song.upper() for song in mix])
+print(list(reversed(mix)), bool(Playlist()))
 '''
-line_comments = [
-  "A class that wraps a list of song names.",
-  "Accepts any number of songs as positional arguments.",
-  "Stores them in a private list.",
-  "",
-  "Called by len().",
-  "Delegates to the list's length.",
-  "",
-  "Called for mix[index]; the index can be an int or a slice.",
-  "Delegates to the list, so negative indices and slices work too.",
-  "",
-  "A playlist with four songs.",
-  "Length, first item and last item through the two dunders.",
-  "A slice object is passed to __getitem__ and returns a plain list.",
-  "With no __contains__, in falls back to iterating and comparing.",
-  "Iteration falls back to __getitem__ with 0, 1, 2… until IndexError.",
-  "Prints each position and song.",
-  "sorted() iterates the playlist and returns a new sorted list.",
-  "With no __bool__, truthiness falls back to __len__: empty means False.",
-]
-explanation = '''
-It printed `4 intro outro`, `['verse', 'chorus']`, `True False`, the four songs numbered 1 to
-4, then `['chorus', 'intro', 'outro', 'verse']` and `True False`. Two dunder methods plugged
-the class into a whole family of built-ins, which is the point of protocols.
+output = '''
+3 Kizomba Kuduro ['Semba', 'Kuduro']
+True ['KIZOMBA', 'SEMBA', 'KUDURO']
+['Kuduro', 'Semba', 'Kizomba'] False
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "py-u18-d3-abc-protocol"
-title = "ABC versus Protocol"
-points = 10
-difficulty = 24
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
-intro = '''
-An abstract base class is a nominal interface: you inherit from it, and Python refuses to
-create objects with unimplemented abstract methods. A Protocol is a structural interface:
-any object with the right methods fits. Here one class satisfies both and another only the
-Protocol.
+[[unit.step.lesson]]
+kind = "text"
+id = "interfaces-why"
+md.en = '''
+## Describing an interface: ABC or Protocol
+
+An **abstract base class** (`abc.ABC` with `@abstractmethod`) is *nominal*: a class takes part by **inheriting** from
+it, and Python refuses to create an instance of a subclass that leaves an abstract method out. A **`typing.Protocol`**
+is *structural*: any class that has the methods matches, no inheritance needed. Type checkers verify protocols before
+the program runs, and `@runtime_checkable` lets `isinstance` check that the methods exist (only that they exist, not
+their signatures).
 '''
-prompt = '''
-Define a `Shape` ABC and a `HasArea` Protocol, show that the ABC can't be instantiated, and
-check which classes count as each.
+md.pt = '''
+## Descrever uma interface: ABC ou Protocol
+
+Uma **classe base abstracta** (`abc.ABC` com `@abstractmethod`) é *nominal*: uma classe entra **herdando** dela, e o
+Python recusa criar uma instância de uma subclasse que deixe de fora um método abstracto. Um **`typing.Protocol`** é
+*estrutural*: qualquer classe que tenha os métodos encaixa, sem herança. Os verificadores de tipos verificam os
+protocolos antes de o programa correr, e o `@runtime_checkable` deixa o `isinstance` verificar que os métodos existem
+(só que existem, não as suas assinaturas).
 '''
-target = '''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "abstract"
+code = '''
 from abc import ABC, abstractmethod
-from typing import Protocol, runtime_checkable
+
 
 class Shape(ABC):
     @abstractmethod
-    def area(self) -> float: ...
+    def area(self):
+        ...
+
+
+class Square(Shape):
+    def __init__(self, side):
+        self.side = side
+
+
+print(Square(3).area())
+'''
+error = "Can't instantiate abstract class Square"
+fixed = '''
+from abc import ABC, abstractmethod
+
+
+class Shape(ABC):
+    @abstractmethod
+    def area(self):
+        ...
+
 
 class Square(Shape):
     def __init__(self, side):
@@ -14260,225 +14938,464 @@ class Square(Shape):
     def area(self):
         return self.side ** 2
 
+
+print(Square(3).area())
+'''
+note.en = '''
+`Square` inherits from `Shape` but does not implement `area`, so it is still abstract. The error comes when the object
+is **created**, long before anyone calls `area`.
+'''
+note.pt = '''
+O `Square` herda do `Shape` mas não implementa o `area`, por isso continua abstracto. O erro vem quando o objecto é
+**criado**, muito antes de alguém chamar o `area`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "protocol"
+code = '''
+from typing import Protocol, runtime_checkable
+
+
 @runtime_checkable
 class HasArea(Protocol):
-    def area(self) -> float: ...
+    def area(self) -> float:
+        ...
+
 
 class Circle:
-    def area(self):
-        return round(3.14159 * 2 ** 2, 2)
+    def __init__(self, r):
+        self.r = r
 
-try:
-    Shape()
-except TypeError as err:
-    print("TypeError:", err)
-for item in (Square(3), Circle()):
-    print(type(item).__name__, item.area(), isinstance(item, Shape), isinstance(item, HasArea))
+    def area(self):
+        return round(3.14159 * self.r ** 2, 2)
+
+
+class Label:
+    text = "olá"
+
+
+def total_area(shapes):
+    return sum(s.area() for s in shapes)
+
+
+print(isinstance(Circle(1), HasArea), isinstance(Label(), HasArea))
+print(total_area([Circle(1), Circle(2)]))
 '''
-line_comments = [
-  "Imports the tools for abstract base classes.",
-  "Imports Protocol and the decorator that allows isinstance checks against it.",
-  "",
-  "An abstract base class: a nominal interface.",
-  "Marks area as a method every concrete subclass must implement.",
-  "The body is just an ellipsis; there is nothing to run.",
-  "",
-  "A concrete shape that inherits from Shape.",
-  "Stores the side length.",
-  "Keeps it on the instance.",
-  "",
-  "Implements the abstract method, so Square can be instantiated.",
-  "Returns the side squared.",
-  "",
-  "Allows isinstance checks against the Protocol at runtime.",
-  "A structural interface: anything with an area method fits.",
-  "Declares the required method; no body is needed.",
-  "",
-  "A class that inherits from nothing special.",
-  "It happens to have an area method.",
-  "Returns the area of a circle of radius 2, rounded.",
-  "",
-  "Tries to instantiate the abstract class.",
-  "Fails because area has no implementation.",
-  "Catches the error.",
-  "Prints Python's explanation.",
-  "Checks both kinds of object.",
-  "Name, area, and whether each one counts as a Shape and as a HasArea.",
+output = '''
+True False
+15.71
+'''
+note.en = '''
+`Circle` never mentions `HasArea`, yet it matches it, because it has an `area` method.
+'''
+note.pt = '''
+O `Circle` nunca fala do `HasArea`, e mesmo assim encaixa nele, porque tem um método `area`.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "reflected"
+question.en = "`a + b`: `a.__add__(b)` returned `NotImplemented`. What does Python do next?"
+question.pt = "`a + b`: o `a.__add__(b)` devolveu `NotImplemented`. O que é que o Python faz a seguir?"
+options = [
+  { en = "Raises `TypeError` straight away", pt = "Levanta logo `TypeError`" },
+  { en = "Calls `b.__radd__(a)`, and raises `TypeError` only if that also returns `NotImplemented`", pt = "Chama o `b.__radd__(a)`, e só levanta `TypeError` se esse também devolver `NotImplemented`" },
+  { en = "Returns `NotImplemented` as the value of `a + b`", pt = "Devolve `NotImplemented` como valor do `a + b`" },
 ]
-explanation = '''
-It printed `TypeError: Can't instantiate abstract class Shape without an implementation for
-abstract method 'area'`, then `Square 9 True True` and `Circle 12.57 False True`. `Circle`
-never inherited from anything, yet it satisfies `HasArea` because it has the right method;
-it is not a `Shape` because ABCs are opt-in by inheritance.
-'''
+answer = 1
+why.en = "Returning `NotImplemented` means \"I can't, ask the other one\". Raising `TypeError` yourself would stop Python from ever trying `__radd__`."
+why.pt = "Devolver `NotImplemented` quer dizer \"eu não sei, pergunta ao outro\". Levantares tu o `TypeError` impediria o Python de alguma vez tentar o `__radd__`."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "Answers", pt = "Responde a" },
+]
+rows = [
+  [
+    { en = "`__repr__` / `__str__`", pt = "`__repr__` / `__str__`" },
+    { en = "`repr(x)`, lists, debuggers / `print(x)`", pt = "`repr(x)`, listas, depuradores / `print(x)`" },
+  ],
+  [
+    { en = "`__add__`, `__mul__`…", pt = "`__add__`, `__mul__`…" },
+    { en = "`x + y`, `x * y`; return `NotImplemented` when you can't", pt = "`x + y`, `x * y`; devolve `NotImplemented` quando não sabes" },
+  ],
+  [
+    { en = "`__radd__`, `__rmul__`…", pt = "`__radd__`, `__rmul__`…" },
+    { en = "`y + x` when `y` declined", pt = "`y + x` quando o `y` recusou" },
+  ],
+  [
+    { en = "`__eq__` + `__hash__`", pt = "`__eq__` + `__hash__`" },
+    { en = "`==`, sets and dict keys", pt = "`==`, sets e chaves de dicts" },
+  ],
+  [
+    { en = "`__len__`, `__getitem__`", pt = "`__len__`, `__getitem__`" },
+    { en = "`len`, `x[i]`, slices, `for`, `in`, truthiness", pt = "`len`, `x[i]`, fatias, `for`, `in`, verdadeiro/falso" },
+  ],
+  [
+    { en = "`abc.ABC` / `typing.Protocol`", pt = "`abc.ABC` / `typing.Protocol`" },
+    { en = "An interface by inheritance / by shape", pt = "Uma interface por herança / pela forma" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
-id = "py-u18-x1-money"
-title = "Implement Money"
-points = 40
+id = "py-u18-x1-hash"
+title = "Durations that will not go in a set"
+points = 20
 difficulty = 24
-entry = "Money"
+task = "fix"
+entry = "Duration"
 run_command = "python3 -m unittest"
-intro = '''
-A value type is defined by its data, not its identity: two `Money(100, "EUR")` objects are
-interchangeable. Storing whole cents avoids binary floating-point rounding, and dunder
-methods let the type use ordinary operators while refusing to mix currencies. Getting
-`NotImplemented`, hashing and ordering right is what makes it feel built-in.
-'''
+intro = "Equal objects need equal hashes."
 instructions = '''
-## Your turn
+`Duration(minutes)` is a value that never changes: two durations with the same minutes are equal. The scheduler puts
+durations in a set and uses them as dict keys, and both fail with `TypeError: unhashable type: 'Duration'`. **Fix the
+class** so that equal durations work in sets and as keys.
 
-Floating-point numbers are a poor fit for money (`0.1 + 0.2 != 0.3`), and adding euros to
-dollars is a bug, not a sum. Build a small **value type** that stores whole cents and
-refuses to mix currencies.
-
-```python
-class Money:
-    def __init__(self, cents: int, currency: str) -> None: ...
-```
-
-Requirements:
-
-- Attributes `cents` and `currency` hold the constructor arguments.
-- `repr(Money(1050, "EUR"))` is `"Money(1050, 'EUR')"` and `str(Money(1050, "EUR"))` is
-  `"10.50 EUR"`. Negative amounts get a leading minus: `str(Money(-5, "EUR"))` is
-  `"-0.05 EUR"`.
-- `+` and `-` between two `Money` of the **same** currency return a new `Money`. Different
-  currencies raise `ValueError`. Any other operand gives the usual `TypeError`, except that
-  `0 + money` returns `money`, so `sum()` works on a list of `Money`.
-- `money * n` and `n * money` with an `int` `n` return a new `Money`. Any other type, such as
-  a `float`, gives `TypeError`.
-- `==` is true when both cents and currency match. Instances are hashable, and equal
-  instances have equal hashes.
-- `<`, `<=`, `>` and `>=` compare amounts of the same currency; different currencies raise
-  `ValueError`.
-- `bool(money)` is `False` only for a zero amount.
-
-Examples:
-
-```python
-Money(1050, "EUR") + Money(250, "EUR")       # Money(1300, 'EUR')
-3 * Money(199, "USD")                        # Money(597, 'USD')
-sum([Money(100, "EUR"), Money(5, "EUR")])    # Money(105, 'EUR')
-Money(1, "EUR") + Money(1, "USD")            # ValueError
-```
-
-Hidden tests decide correctness. Implement it, then submit.
+- `len({Duration(30), Duration(30), Duration(45)})` → `2`
 '''
 starter = '''
-from functools import total_ordering
+class Duration:
+    """A number of minutes; two durations with the same minutes are equal."""
+
+    def __init__(self, minutes):
+        self.minutes = minutes
+
+    def __repr__(self):
+        return f"Duration({self.minutes})"
+
+    def __eq__(self, other):
+        if not isinstance(other, Duration):
+            return NotImplemented
+        return self.minutes == other.minutes
+'''
+tests = '''
+class TestDuration(unittest.TestCase):
+    def test_set(self):
+        self.assertEqual(len({Duration(30), Duration(30), Duration(45)}), 2)
+
+    def test_dict_key(self):
+        slots = {Duration(60): "aula"}
+        self.assertEqual(slots[Duration(60)], "aula")
+
+    def test_equal_means_same_hash(self):
+        for m in (0, 1, 30, 90, 1440):
+            self.assertEqual(hash(Duration(m)), hash(Duration(m)))
+
+    def test_equality_unchanged(self):
+        self.assertEqual(Duration(5), Duration(5))
+        self.assertNotEqual(Duration(5), Duration(6))
+        self.assertNotEqual(Duration(5), 5)
+        self.assertEqual(repr(Duration(5)), "Duration(5)")
+'''
+hints = [
+  { en = "Defining `__eq__` set `__hash__` to `None`. Which method must the class define again?", pt = "Definir o `__eq__` pôs o `__hash__` a `None`. Que método tem a classe de voltar a definir?" },
+  { en = "Hash the same field that `__eq__` compares: `return hash(self.minutes)`.", pt = "Calcula o hash do mesmo campo que o `__eq__` compara: `return hash(self.minutes)`." },
+]
+[unit.step.pt]
+title = "Durações que não entram num set"
+intro = "Objectos iguais precisam de hashes iguais."
+instructions = '''
+O `Duration(minutes)` é um valor que nunca muda: duas durações com os mesmos minutos são iguais. O agendador põe
+durações num set e usa-as como chaves de dicts, e as duas coisas falham com `TypeError: unhashable type: 'Duration'`.
+**Corrige a classe** para que durações iguais funcionem em sets e como chaves.
+
+- `len({Duration(30), Duration(30), Duration(45)})` → `2`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+class Duration:
+    """A number of minutes; two durations with the same minutes are equal."""
+
+    def __init__(self, minutes):
+        self.minutes = minutes
+
+    def __repr__(self):
+        return f"Duration({self.minutes})"
+
+    def __eq__(self, other):
+        if not isinstance(other, Duration):
+            return NotImplemented
+        return self.minutes == other.minutes
+
+    def __hash__(self):
+        return hash(self.minutes)
+'''
+justification = "Hashing one integer field is constant time and keeps nothing."
+justification_pt = "Calcular o hash de um campo inteiro leva tempo constante e não guarda nada."
+
+[[unit.step]]
+kind = "challenge"
+id = "py-u18-x2-vector"
+title = "A vector that acts like a built-in"
+points = 25
+difficulty = 24
+task = "write"
+entry = "Vector"
+run_command = "python3 -m unittest"
+intro = "repr, len, indexing, +, *, == and abs."
+instructions = '''
+Write the class `Vector(*components)`, a vector of any length that behaves like a built-in type:
+
+- `repr(Vector(1, 2))` → `"Vector(1, 2)"`; `len(v)` is the number of components; `v[i]` is a component, so `for` and
+  `list(v)` work;
+- `v + w` adds component by component, and raises `ValueError` when the lengths differ; `v + 1` raises `TypeError`
+  (return `NotImplemented`);
+- `v * k` and `k * v` multiply by a number;
+- `v == w` compares the components (a vector is never equal to a tuple);
+- `abs(v)` is the length, `sqrt(x² + y² + …)`.
+'''
+starter = '''
+import math
 
 
-class Money:
-    """An amount of money, stored as whole cents in a single currency."""
+class Vector:
+    """A vector of any length that behaves like a built-in type."""
 
-    def __init__(self, cents: int, currency: str) -> None:
+    def __init__(self, *components):
         raise NotImplementedError
 '''
 tests = '''
-class TestMoneyBasics(unittest.TestCase):
-    def test_attributes_repr_str(self):
-        m = Money(1050, "EUR")
-        self.assertEqual((m.cents, m.currency), (1050, "EUR"))
-        self.assertEqual(repr(m), "Money(1050, 'EUR')")
-        self.assertEqual(str(m), "10.50 EUR")
-        self.assertEqual(str(Money(7, "USD")), "0.07 USD")
-        self.assertEqual(str(Money(200000, "JPY")), "2000.00 JPY")
+import math
 
-    def test_negative_str(self):
-        self.assertEqual(str(Money(-5, "EUR")), "-0.05 EUR")
-        self.assertEqual(str(Money(-1234, "GBP")), "-12.34 GBP")
-        self.assertEqual(str(Money(0, "EUR")), "0.00 EUR")
 
-    def test_add_and_sub(self):
-        a, b = Money(1050, "EUR"), Money(250, "EUR")
-        self.assertEqual(a + b, Money(1300, "EUR"))
-        self.assertEqual(b - a, Money(-800, "EUR"))
-        self.assertEqual(a.cents, 1050)
-        self.assertIsNot(a + Money(0, "EUR"), a)
+class TestVector(unittest.TestCase):
+    def test_repr_len_index(self):
+        v = Vector(1, 2, 3)
+        self.assertEqual(repr(v), "Vector(1, 2, 3)")
+        self.assertEqual(len(v), 3)
+        self.assertEqual((v[0], v[-1]), (1, 3))
+        self.assertEqual(list(v), [1, 2, 3])
 
-    def test_currency_mismatch(self):
-        eur, usd = Money(1, "EUR"), Money(1, "USD")
+    def test_add(self):
+        self.assertEqual(Vector(1, 2) + Vector(10, 20), Vector(11, 22))
         with self.assertRaises(ValueError):
-            eur + usd
-        with self.assertRaises(ValueError):
-            eur - usd
-        with self.assertRaises(ValueError):
-            eur < usd
-        with self.assertRaises(ValueError):
-            eur >= usd
-        self.assertNotEqual(eur, usd)
+            Vector(1, 2) + Vector(1, 2, 3)
+        with self.assertRaises(TypeError):
+            Vector(1, 2) + 1
 
-    def test_type_errors(self):
-        m = Money(100, "EUR")
-        for bad in (lambda: m + 5, lambda: 5 + m, lambda: m - 1, lambda: m * 1.5,
-                    lambda: 1.5 * m, lambda: m * "x", lambda: m * m):
-            with self.assertRaises(TypeError):
-                bad()
+    def test_scale_both_sides(self):
+        self.assertEqual(Vector(1, -2) * 3, Vector(3, -6))
+        self.assertEqual(2 * Vector(1, -2), Vector(2, -4))
+        self.assertEqual(Vector(1, 2) * 0.5, Vector(0.5, 1.0))
+        with self.assertRaises(TypeError):
+            Vector(1, 2) * Vector(1, 2)
 
-    def test_multiply(self):
-        m = Money(199, "USD")
-        self.assertEqual(m * 3, Money(597, "USD"))
-        self.assertEqual(3 * m, Money(597, "USD"))
-        self.assertEqual(m * -2, Money(-398, "USD"))
-        self.assertEqual(m * 0, Money(0, "USD"))
+    def test_eq(self):
+        self.assertEqual(Vector(1, 2), Vector(1, 2))
+        self.assertNotEqual(Vector(1, 2), Vector(2, 1))
+        self.assertNotEqual(Vector(1, 2), (1, 2))
 
-    def test_sum(self):
-        items = [Money(100, "EUR"), Money(5, "EUR"), Money(-20, "EUR")]
-        self.assertEqual(sum(items), Money(85, "EUR"))
-        self.assertEqual(sum([Money(42, "EUR")]), Money(42, "EUR"))
+    def test_abs(self):
+        self.assertEqual(abs(Vector(3, 4)), 5.0)
+        self.assertTrue(math.isclose(abs(Vector(1, 1, 1, 1)), 2.0))
 
-
-class TestMoneyValueSemantics(unittest.TestCase):
-    def test_equality_and_hash(self):
-        a, b = Money(500, "EUR"), Money(500, "EUR")
-        self.assertEqual(a, b)
-        self.assertEqual(hash(a), hash(b))
-        self.assertEqual(len({a, b, Money(500, "USD"), Money(501, "EUR")}), 3)
-        prices = {Money(500, "EUR"): "coffee"}
-        self.assertEqual(prices[b], "coffee")
-        self.assertNotEqual(a, 500)
-
-    def test_ordering(self):
-        small, big = Money(-10, "EUR"), Money(300, "EUR")
-        self.assertTrue(small < big)
-        self.assertTrue(small <= big)
-        self.assertTrue(big > small)
-        self.assertTrue(big >= Money(300, "EUR"))
-        self.assertFalse(big < Money(300, "EUR"))
-        values = [Money(c, "EUR") for c in (30, -5, 12, 0)]
-        self.assertEqual([m.cents for m in sorted(values)], [-5, 0, 12, 30])
-        self.assertEqual(max(values), Money(30, "EUR"))
-
-    def test_bool(self):
-        self.assertFalse(Money(0, "EUR"))
-        self.assertTrue(Money(1, "EUR"))
-        self.assertTrue(Money(-1, "EUR"))
+    def test_sum_of_vectors(self):
+        total = Vector(0, 0)
+        for v in (Vector(1, 2), Vector(3, 4)):
+            total = total + v
+        self.assertEqual(total, Vector(4, 6))
 '''
+hints = [
+  { en = "Keep the components as a tuple, `self._c = tuple(components)`; `__len__` and `__getitem__` pass on to it, and then `zip(self, other)` and `for x in self` work.", pt = "Guarda as componentes num tuplo, `self._c = tuple(components)`; o `__len__` e o `__getitem__` passam-lhe o pedido, e depois o `zip(self, other)` e o `for x in self` funcionam." },
+  { en = "`__add__`, `__mul__` and `__eq__` start with `if not isinstance(…): return NotImplemented`; `__rmul__` is `return self * k`; `__abs__` is `math.sqrt(sum(x * x for x in self))`.", pt = "O `__add__`, o `__mul__` e o `__eq__` começam com `if not isinstance(…): return NotImplemented`; o `__rmul__` é `return self * k`; o `__abs__` é `math.sqrt(sum(x * x for x in self))`." },
+]
+[unit.step.pt]
+title = "Um vector que parece embutido"
+intro = "repr, len, índices, +, *, == e abs."
+instructions = '''
+Escreve a classe `Vector(*components)`, um vector de qualquer tamanho que se comporta como um tipo embutido:
 
+- o `repr(Vector(1, 2))` → `"Vector(1, 2)"`; o `len(v)` é o número de componentes; o `v[i]` é uma componente, por isso o
+  `for` e o `list(v)` funcionam;
+- o `v + w` soma componente a componente, e levanta `ValueError` quando os tamanhos são diferentes; o `v + 1` levanta
+  `TypeError` (devolve `NotImplemented`);
+- o `v * k` e o `k * v` multiplicam por um número;
+- o `v == w` compara as componentes (um vector nunca é igual a um tuplo);
+- o `abs(v)` é o comprimento, `sqrt(x² + y² + …)`.
+'''
 [unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
 solution = '''
-from functools import total_ordering
+import math
 
 
-@total_ordering
+class Vector:
+    """A vector of any length that behaves like a built-in type."""
+
+    def __init__(self, *components):
+        self._c = tuple(components)
+
+    def __repr__(self):
+        return f"Vector({', '.join(repr(x) for x in self._c)})"
+
+    def __len__(self):
+        return len(self._c)
+
+    def __getitem__(self, index):
+        return self._c[index]
+
+    def __add__(self, other):
+        if not isinstance(other, Vector):
+            return NotImplemented
+        if len(self) != len(other):
+            raise ValueError(f"cannot add vectors of length {len(self)} and {len(other)}")
+        return Vector(*(a + b for a, b in zip(self, other)))
+
+    def __mul__(self, k):
+        if not isinstance(k, (int, float)):
+            return NotImplemented
+        return Vector(*(x * k for x in self))
+
+    def __rmul__(self, k):
+        return self * k
+
+    def __eq__(self, other):
+        if not isinstance(other, Vector):
+            return NotImplemented
+        return self._c == other._c
+
+    def __abs__(self):
+        return math.sqrt(sum(x * x for x in self))
+'''
+justification = "Each operation walks the `n` components once, and a new vector holds `n` of them."
+justification_pt = "Cada operação percorre as `n` componentes uma vez, e um vector novo guarda `n` delas."
+
+[[unit.step]]
+kind = "challenge"
+id = "py-u18-x3-money"
+title = "Money that adds up and sorts"
+points = 30
+difficulty = 25
+task = "complete"
+entry = "Money"
+run_command = "python3 -m unittest"
+intro = "Addition, sum() and ordering for a value type."
+instructions = '''
+`Money(cents, currency)` already has `__repr__`, `__eq__` and `__hash__`. **Complete it** so that:
+
+- `a + b` adds two amounts of the same currency, raises `ValueError` for different currencies, and returns
+  `NotImplemented` for anything that is not `Money`;
+- `sum(amounts)` works: `sum` starts from `0`, so `0 + Money(…)` must give the `Money` back;
+- amounts of the same currency can be compared with `<`, `<=`, `>`, `>=` and sorted; comparing different currencies
+  raises `ValueError`. Use `functools.total_ordering` with one ordering method.
+
+- `sum([Money(150, "AOA"), Money(250, "AOA")])` → `Money(400, 'AOA')`
+'''
+starter = '''
+import functools
+
+
 class Money:
-    """An amount of money, stored as whole cents in a single currency."""
+    """An amount in cents of one currency."""
 
-    def __init__(self, cents: int, currency: str) -> None:
+    def __init__(self, cents, currency):
         self.cents = cents
         self.currency = currency
 
-    def __repr__(self) -> str:
-        return f"Money({self.cents!r}, {self.currency!r})"
+    def __repr__(self):
+        return f"Money({self.cents}, {self.currency!r})"
 
-    def __str__(self) -> str:
-        sign = "-" if self.cents < 0 else ""
-        units, cents = divmod(abs(self.cents), 100)
-        return f"{sign}{units}.{cents:02d} {self.currency}"
+    def __eq__(self, other):
+        if not isinstance(other, Money):
+            return NotImplemented
+        return (self.cents, self.currency) == (other.cents, other.currency)
 
-    def _same_currency(self, other: "Money") -> None:
+    def __hash__(self):
+        return hash((self.cents, self.currency))
+
+    # TODO: __add__, __radd__ (so sum() works), and ordering with functools.total_ordering
+'''
+tests = '''
+AOA = "AOA"
+
+
+class TestMoney(unittest.TestCase):
+    def test_add(self):
+        self.assertEqual(Money(150, AOA) + Money(250, AOA), Money(400, AOA))
+
+    def test_add_other_currency(self):
+        with self.assertRaises(ValueError):
+            Money(1, AOA) + Money(1, "USD")
+
+    def test_add_not_money(self):
+        with self.assertRaises(TypeError):
+            Money(1, AOA) + 1.5
+        with self.assertRaises(TypeError):
+            Money(1, AOA) + "1"
+
+    def test_sum(self):
+        self.assertEqual(sum([Money(150, AOA), Money(250, AOA), Money(5, AOA)]), Money(405, AOA))
+        self.assertEqual(sum([Money(7, AOA)]), Money(7, AOA))
+
+    def test_order(self):
+        small, big = Money(100, AOA), Money(900, AOA)
+        self.assertTrue(small < big)
+        self.assertTrue(big >= small)
+        self.assertTrue(small <= Money(100, AOA))
+        self.assertFalse(small > big)
+        self.assertEqual(sorted([big, small, Money(500, AOA)]), [small, Money(500, AOA), big])
+        self.assertEqual(max([small, big]), big)
+
+    def test_order_other_currency(self):
+        with self.assertRaises(ValueError):
+            Money(1, AOA) < Money(2, "USD")
+
+    def test_still_hashable(self):
+        self.assertEqual(len({Money(1, AOA), Money(1, AOA)}), 1)
+'''
+hints = [
+  { en = "`sum` computes `0 + first`: `int.__add__` declines, so Python calls `first.__radd__(0)`. Return `self` when `other == 0`, otherwise `NotImplemented`.", pt = "O `sum` calcula `0 + first`: o `int.__add__` recusa, por isso o Python chama o `first.__radd__(0)`. Devolve o `self` quando `other == 0`, senão `NotImplemented`." },
+  { en = "Put `@functools.total_ordering` above the class and write only `__lt__`; it fills in `<=`, `>` and `>=` from `__lt__` and `__eq__`.", pt = "Põe o `@functools.total_ordering` por cima da classe e escreve só o `__lt__`; ele preenche o `<=`, o `>` e o `>=` a partir do `__lt__` e do `__eq__`." },
+]
+[unit.step.pt]
+title = "Dinheiro que se soma e se ordena"
+intro = "A soma, o sum() e a ordem para um tipo de valor."
+instructions = '''
+O `Money(cents, currency)` já tem o `__repr__`, o `__eq__` e o `__hash__`. **Completa-o** para que:
+
+- o `a + b` some dois valores da mesma moeda, levante `ValueError` para moedas diferentes, e devolva `NotImplemented`
+  para tudo o que não seja `Money`;
+- o `sum(amounts)` funcione: o `sum` começa no `0`, por isso o `0 + Money(…)` tem de devolver o `Money`;
+- os valores da mesma moeda possam ser comparados com `<`, `<=`, `>`, `>=` e ordenados; comparar moedas diferentes
+  levanta `ValueError`. Usa o `functools.total_ordering` com um método de ordem.
+
+- `sum([Money(150, "AOA"), Money(250, "AOA")])` → `Money(400, 'AOA')`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+import functools
+
+
+@functools.total_ordering
+class Money:
+    """An amount in cents of one currency."""
+
+    def __init__(self, cents, currency):
+        self.cents = cents
+        self.currency = currency
+
+    def __repr__(self):
+        return f"Money({self.cents}, {self.currency!r})"
+
+    def __eq__(self, other):
+        if not isinstance(other, Money):
+            return NotImplemented
+        return (self.cents, self.currency) == (other.cents, other.currency)
+
+    def __hash__(self):
+        return hash((self.cents, self.currency))
+
+    def _same_currency(self, other):
         if self.currency != other.currency:
             raise ValueError(f"cannot mix {self.currency} and {other.currency}")
 
@@ -14489,54 +15406,18 @@ class Money:
         return Money(self.cents + other.cents, self.currency)
 
     def __radd__(self, other):
-        if isinstance(other, int) and other == 0:
+        if other == 0:
             return self
         return NotImplemented
-
-    def __sub__(self, other):
-        if not isinstance(other, Money):
-            return NotImplemented
-        self._same_currency(other)
-        return Money(self.cents - other.cents, self.currency)
-
-    def __mul__(self, n):
-        if not isinstance(n, int):
-            return NotImplemented
-        return Money(self.cents * n, self.currency)
-
-    __rmul__ = __mul__
-
-    def __eq__(self, other):
-        if not isinstance(other, Money):
-            return NotImplemented
-        return (self.cents, self.currency) == (other.cents, other.currency)
-
-    def __hash__(self) -> int:
-        return hash((self.cents, self.currency))
 
     def __lt__(self, other):
         if not isinstance(other, Money):
             return NotImplemented
         self._same_currency(other)
         return self.cents < other.cents
-
-    def __bool__(self) -> bool:
-        return self.cents != 0
 '''
-time = "O(1) per operation"
-space = "O(1) per operation"
-justification = '''
-Every operation works on two machine-sized fields: an addition, a comparison, a `divmod` or
-a tuple hash. None of them loops, so each is **O(1)** in time (treating the cent count as a
-fixed-size integer), and each creates at most one new `Money`, so the space is **O(1)** too.
-`sum()` over `n` items therefore costs **O(n)**: it starts from `0`, which `__radd__`
-accepts, then performs `n - 1` additions. Returning `NotImplemented` for foreign types is
-what lets Python try the reflected method and produce its own `TypeError`; raising
-`ValueError` only for a currency mismatch keeps that one domain error distinct.
-`@total_ordering` derives `<=`, `>` and `>=` from `__lt__` and `__eq__`, and since each of
-them calls `__lt__`, the currency check covers them all. `__hash__` hashes exactly the fields
-`__eq__` compares, which keeps the hash contract.
-'''
+justification = "Each operation compares the currencies and adds or compares two integers."
+justification_pt = "Cada operação compara as moedas e soma ou compara dois inteiros."
 
 # ───────────────────────────────────────────────────────────────────────────
 # Unit 25: threads, the GIL and locks
