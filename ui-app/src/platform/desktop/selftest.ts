@@ -1134,6 +1134,19 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const cStatus = await inv("deploy_canary_status", { root, target: target("staging"), version: plan.version, period: "15m", deployments: ["web"] }) as { verdict: string; found: unknown[]; points: Array<{ id: string; status: string; summary: string }>; abortCommands: string[] };
         const cProm = await inv("deploy_canary_promote", { root, planId: cp0.id, period: "15m", confirm: null, reason: "self-test", waivers: [], canaryWaivers: [] }).then(() => "promoted", (e) => String(e));
         const cAbort = await inv("deploy_canary_abort", { root, target: target("staging"), version: plan.version, reason: "self-test" }).then((g) => `gone:${(g as string[]).join(",")}`, (e) => String(e));
+        /* NOTAS-r23 ponto 4: as credenciais curtas do Vault. Declaradas no projecto e sem Vault para as emitir, a
+           verificação «credentials» FALHA, bloqueia (nenhuma excepção a levanta) e o rollout é recusado no Rust: nunca
+           volta em silêncio ao kubeconfig do humano. Sem as declarar, fica «skipped» (é o plano lá de cima). */
+        writeFile(ROOT + ".dxtutor/deploy.json", JSON.stringify({ environments: { staging: { kubeCreds: { mount: "kubernetes", role: "selftest" } } } }));
+        flushSave(); await idle();
+        const cr = await inv("deploy_plan", { root, target: target("staging") }) as { id: string; gates: Array<{ id: string; status: string; summary: string }>; blockers: string[]; waivable: string[] };
+        const crGate = cr.gates.find((g) => g.id === "credentials");
+        const crRollout = await inv("deploy_rollout", { root, planId: cr.id, confirm: null, reason: "self-test", waivers: [{ gate: "credentials", reason: "self-test: no Vault here" }] }).then(() => "rolled out", (e) => String(e));
+        delete FS[ROOT + ".dxtutor/deploy.json"]; flushSave(); await idle();
+        const creds = {
+          status: crGate?.status ?? "missing", summary: (crGate?.summary ?? "").slice(0, 60),
+          blocks: cr.blockers.includes("credentials"), waivable: cr.waivable.includes("credentials"), rollout: crRollout.slice(0, 90),
+        };
         const rows = await projectClient().audit(root, null) as Array<{ origin: string; tool: string | null; call: string | null }>;
         const audited = ["rollout", "rollout-failed"].every((c) => rows.some((r) => r.origin === "ide" && r.tool === "deploy" && r.call === c));
         const deployCalls = rows.filter((r) => r.origin === "ide" && r.tool === "deploy").map((r) => r.call ?? "");
@@ -1148,15 +1161,16 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
           version: plan.version.slice(0, 10), issue: plan.issue, secretsFromVault: plan.secretsFromVault, gates: st, hints: plan.gates.filter((g) => g.status === "not_installed").every((g) => !!g.hint),
           stagingBlockers: plan.blockers, prodBlockers: prod.blockers, prodWaivable: prod.waivable, noConfirm: noConfirm.slice(0, 90), unconfirmed: unconfirmed.slice(0, 90), forced: forced.slice(0, 90),
           rec: { ok: rec.ok, failedStep: rec.failedStep, env: rec.env, issue: rec.issue }, records: recs.map((r) => `${r.env}:${r.ok}`), lines: lines.length, audited,
-          leaked: lines.some((l) => /DB_PASSWORD/.test(l)), canary,
+          leaked: lines.some((l) => /DB_PASSWORD/.test(l)), canary, creds,
         };
-        if (st.version !== "ok" || plan.issue !== "SELF-9" || plan.secretsFromVault.join() !== "web-env" || st.admission !== "not_connected" || st["secret-check"] !== "not_connected" || !out.hints
+        if (st.version !== "ok" || st.credentials !== "skipped" || plan.issue !== "SELF-9" || plan.secretsFromVault.join() !== "web-env" || st.admission !== "not_connected" || st["secret-check"] !== "not_connected" || !out.hints
           || plan.blockers.length || !prod.blockers.includes("approver") || prod.waivable.includes("approver") || prod.waivable.includes("staging") || !/blocked by/.test(noConfirm)
           || !/^.*blocked by: [a-z, -]*approver/.test(unconfirmed) || !/approver cannot be waived/.test(forced) || rec.ok || rec.failedStep !== "namespace"
           || !recs.some((r) => r.env === "staging" && !r.ok) || !audited || out.leaked
           || !canary.blocked || canary.workloads || canary.start === "started" || !/share/.test(canary.badShare)
           || canary.verdict !== "unknown" || canary.found || canary.point !== "pods:not_connected" || canary.abortCommands !== 1
-          || !/there is no canary of/.test(canary.promote) || canary.abort === "gone:" || canary.startAudited || !canary.abortAudited) throw new Error("deploy: " + JSON.stringify(out));
+          || !/there is no canary of/.test(canary.promote) || canary.abort === "gone:" || canary.startAudited || !canary.abortAudited
+          || creds.status !== "failed" || !creds.blocks || creds.waivable || !/credentials/.test(creds.rollout)) throw new Error("deploy: " + JSON.stringify(out));
         return out;
       } finally {
         delete FS[kc]; delete FS[man]; flushSave(); await idle();

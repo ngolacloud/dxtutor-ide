@@ -2,7 +2,7 @@
    Eight steps, each with its checks and their status («not installed» / «not connected» never green); waivers with a
    reason; the exact commands; the rollout's lines; the record. Actions: data-action="deploy:…" + data-on. No window. */
 import { esc } from "../../../core";
-import { PERIODS, SHARES, canaryBlocking, foundLine, gateTone, preflightGates, pct, secretGates, short, stepTone, stillBlocking, STEPS, workloadShare, type Step } from "../domain/rules";
+import { PERIODS, SHARES, canaryBlocking, foundLine, gateTone, preflightGates, pct, secretGates, short, stepTone, stepGates, stillBlocking, STEPS, workloadShare, type Step } from "../domain/rules";
 import type { DeployState } from "../application/deploy-service";
 import type { CanaryAnalysis, DeployPlan, DeployRecord, Gate, GateStatus } from "../domain/types";
 import type { DeployKey } from "./messages";
@@ -25,8 +25,9 @@ const kv = (k: string, v: string): string => `<div class="dp-kv"><span>${k}</spa
 
 function stepBody(t: T, s: Step, st: DeployState, p: DeployPlan): string {
   switch (s) {
-    case "target": return kv(t("env"), esc(p.env)) + kv(t("cluster"), `${esc(p.context)} / ${esc(p.namespace)}`) + kv(t("version"), `<code>${esc(short(p.version))}</code> ${esc(p.subject)}`) + kv(t("issue"), esc(p.issue ?? "—")) + kv(t("manifests"), esc(p.manifests.join(", "))) + kv(t("workloads"), esc(p.deployments.join(", ") || "—")) + p.gates.filter((g) => g.id === "version").map((g) => gateRow(t, p, g, st)).join("");
-    case "identity": return kv(t("gitUser"), esc(p.identity.git || "—")) + kv(t("clusterUser"), esc(p.identity.cluster ?? t("notConnected"))) + kv(t("vaultUser"), esc(p.identity.vault ?? t("notConnected")));
+    case "target": return kv(t("env"), esc(p.env)) + kv(t("cluster"), `${esc(p.context)} / ${esc(p.namespace)}`) + kv(t("version"), `<code>${esc(short(p.version))}</code> ${esc(p.subject)}`) + kv(t("issue"), esc(p.issue ?? "—")) + kv(t("manifests"), esc(p.manifests.join(", "))) + kv(t("workloads"), esc(p.deployments.join(", ") || "—")) + stepGates(p, "target").map((g) => gateRow(t, p, g, st)).join("");
+    case "identity": return kv(t("gitUser"), esc(p.identity.git || "—")) + kv(t("clusterUser"), esc(p.identity.cluster ?? t("notConnected"))) + kv(t("vaultUser"), esc(p.identity.vault ?? t("notConnected")))
+      + stepGates(p, "identity").map((g) => gateRow(t, p, g, st)).join("");
     case "secrets": return `<div class="dp-dim">${p.secretsFromVault.length ? esc(t("fromVault", { l: p.secretsFromVault.join(", ") })) : t("noSecretObjects")}</div>` + secretGates(p).map((g) => gateRow(t, p, g, st)).join("");
     case "preflight": return preflightGates(p).map((g) => gateRow(t, p, g, st)).join("");
     case "strategy": return strategyBody(t, st);
