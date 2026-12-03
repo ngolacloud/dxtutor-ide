@@ -615,8 +615,12 @@ pub fn compose_services(text: &str) -> (Vec<String>, Vec<u16>) {
     (names, ports)
 }
 
+/// A Delonix project: one with a Delonixfile or a manifest, or — since the `delonix init` templates
+/// come up from compose.yaml alone — the `.delonixignore` every template ships.
 fn has_delonix_files(dir: &Path) -> bool {
-    dir.join("Delonixfile").is_file() || dir.join("delonix-manifest.yaml").is_file()
+    ["Delonixfile", "delonix-manifest.yaml", ".delonixignore"]
+        .iter()
+        .any(|f| dir.join(f).is_file())
 }
 
 fn compose_configs(dir: &Path, project: &str, host: &dyn Host) -> Vec<RunConfig> {
@@ -1086,8 +1090,33 @@ mod tests {
         assert_eq!(t[1].1.as_deref(), Some("Bring the stack up"));
     }
 
-    /// The Delonix Rust template as `delonix init` writes it: Makefile, compose.yaml, Delonixfile and
-    /// a manifest, a Cargo package. Delonix comes first for Compose; every way is offered.
+    /// A template of today has no Delonixfile nor manifest: its `.delonixignore` still puts
+    /// `delonix compose` first. A plain compose project keeps Docker first.
+    #[test]
+    fn a_compose_only_delonix_template_still_prefers_delonix() {
+        let compose = "name: shop\nservices:\n  shop:\n    image: docker.io/library/nginx:1\n";
+        let d = tempfile::tempdir().unwrap();
+        let r = d.path();
+        write(r, "compose.yaml", compose);
+        write(r, ".delonixignore", ".git/\n");
+        let p = plan(r, &[], &all);
+        assert_eq!(
+            p.recommended.as_deref(),
+            Some("compose:delonix:compose.yaml")
+        );
+        assert!(!ids(&p).contains(&"delonix:manifest"));
+
+        let plain = tempfile::tempdir().unwrap();
+        write(plain.path(), "compose.yaml", compose);
+        assert_eq!(
+            plan(plain.path(), &[], &all).recommended.as_deref(),
+            Some("compose:docker:compose.yaml")
+        );
+    }
+
+    /// The Delonix Rust template as `delonix init` wrote it before compose.yaml alone: Makefile,
+    /// compose.yaml, Delonixfile and a manifest, a Cargo package. Delonix comes first for Compose;
+    /// every way is offered.
     #[test]
     fn a_delonix_template_project_offers_every_way_in_order() {
         let d = tempfile::tempdir().unwrap();
