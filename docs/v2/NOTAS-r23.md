@@ -241,7 +241,7 @@ porque o motivo diz o que o desbloqueia. Nada disto foi esquecido: cada item est
 | Item | Fase | Notas |
 |---|---|---|
 | As chaves antigas em `~/.config/dxtutor/providers.json` continuam em texto | F4c1 | **Feito** (`feat/r23-hardening`): passam para o keychain na primeira leitura (o ficheiro é do assistente e do TUI, não só da UI antiga) |
-| Canary e blue-green no deploy | F4c2 | O rollout é rolling; o plano já tem o passo «Estratégia» |
+| Canary e blue-green no deploy | F4c2 | **Canary feito** (ponto 4, abaixo); blue-green continua de fora |
 | Credenciais dinâmicas do Vault durante o rollout | F4c2 | O rollout usa a identidade do kubeconfig |
 | Terragrunt e Helm no pipeline de IaC | F4b | O pipeline cobre tofu/terraform |
 | Separador «Golden paths» | F4b | Precisa de definir o que é um golden path no projecto |
@@ -361,6 +361,53 @@ nunca adivinhar: **que streams são de um serviço declara-o o projecto**, não 
 - **Limites:** sem suporte para autenticação básica (como na parte (a)); o Loki só aceita uma linha até ~1 h atrás
   (`max_chunk_age/2`), o que limita até onde a cronologia de um incidente antigo pode ir buscar linhas novas; e os logs
   ainda não entram em nenhum portão do deploy nem da revisão de PR: para já, servem o incidente e o Ops.
+
+## Canary no deploy guiado (ponto 4, parte a — 2026-12-02)
+
+O primeiro item do ponto 4. O passo «Estratégia», que até aqui só dizia «rolling», passa a ser uma escolha a sério.
+
+- **Divide-se por número de pods, porque é o que o Kubernetes simples dá.** Sem service mesh (nem Argo Rollouts nem
+  Flagger, que seriam dependências novas a instalar no cluster), não há encaminhamento por peso, por cabeçalho nem por
+  sessão: o que existe é um Deployment à parte (`<nome>-dxt-canary`) com os MESMOS rótulos de pod, atrás do Service que
+  já serve o workload — o Service equilibra entre todos os pods que o selector apanha, e a fatia é a dos pods. A fatia
+  que a UI mostra é a **alcançada**, nunca a pedida: 1 pod ao lado de 3 são 25%, e é isso que se diz.
+- **O estável não é tocado.** Começar o canary só aplica o Deployment novo; por isso abortar não repõe nada — apaga o
+  canary e acabou (`undo` nenhum, porque nada mudou). Promover é o rollout normal da versão, e só depois o canary sai;
+  se o rollout falhar, o canary **fica** (está a servir a sua fatia, e tirá-lo é decisão de quem está lá).
+- **O que não pode ser canary recusa-se com o motivo** (`canary::Refusal`, regras no Rust): sem Deployment estável
+  (`no-stable`), sem Service que selecione os seus pods (`no-service`), uma fatia que chegaria a metade dos pods
+  (`share-too-big` — com um só pod estável não há canary), um manifesto de outro namespace (`other-namespace`), o nome
+  já usado (`name-taken`) ou um manifesto que não se lê (`bad-manifest`). O que não é Deployment (ConfigMap, Ingress) só
+  sai na promoção, e a UI di-lo.
+- **A análise é um conselho, não um portão automático:** os pods (prontos, reinícios, estados) do `kubectl`, e a taxa de
+  erro do canary SÓ se o projecto declarar `canaryErrors`/`canaryTotal` no `.dxtutor/slo.json` — senão lê o serviço todo
+  e **diz que é o serviço todo** (a mesma regra dos logs: que séries são do canary declara-o o projecto). Em produção um
+  ponto sem dados também prende a promoção, com excepção e motivo; em staging só avisa. O `may_promote` decide no Rust.
+- **O cluster é a verdade:** os canaries encontram-se pelo rótulo `dxtutor.io/canary=<12 hex da versão>`, por isso
+  fechar e abrir a IDE (ou outra máquina) encontra o que está a correr. Começar, promover e abortar passam pelo diálogo
+  de aprovação partilhado com os comandos exactos do backend (a UI nunca compõe um) e pelo registo de auditoria antes e
+  com o resultado (`canary-start`, `canary-promote`, `canary-abort`, `canary-removed`).
+- Comandos novos: `deploy_canary_plan`, `deploy_canary_start`, `deploy_canary_status`, `deploy_canary_promote` e
+  `deploy_canary_abort` (**367** comandos).
+- **Prova:** 9 testes contra um cluster falso (`cargo test -p tutor-platform deploy::canary`) — a aceitação de 1 pod em
+  4 (os comandos exactos, só o canary aplicado), cada código de recusa, a fatia e o período mal dados, encontrar o que
+  está a correr, o veredicto com os seus bloqueios e excepções, a frase diferente quando as métricas são do serviço
+  todo, o abort que só apaga o canary, e um cluster que não responde; 4 na UI (`deploy.test.ts`); e o passo `deploy` do
+  auto-teste, na app real contra o mesmo kubeconfig vazio: sem cluster o plano vem bloqueado, começar o canary é
+  recusado ANTES de qualquer linha de auditoria (nada correu), uma fatia de 90% é recusada no Rust, a análise diz
+  `pods:not_connected`, promover é recusado porque não há canary nenhum, e o abort grava a decisão ANTES de tentar.
+- **GOTCHA-ETXTBSY** (apanhado ao escrever estes testes, 1 corrida em ~10): num binário de teste com várias threads,
+  escrever um executável falso e correr-se logo pode dar «Text file busy» — o `fork` de outra thread herda o descritor
+  ainda aberto para escrita e o `execve` recusa enquanto esse processo filho viver. Medido com um reprodutor de 8
+  threads: **18–22 recusas em 3200** escritas directas, **0 em 9600** quando é o `cp` a criar o ficheiro (o descritor
+  passa a ser dele, e ele já saiu; uma ligação dura ou um `rename` não servem — trazem o inode do temporário e o
+  descritor com ele). Fechado em TODO o workspace: o crate novo `tutor-testkit` (só `[dev-dependencies]`, nada dele
+  entra na app) tem o `write_exec`, e os 10 sítios que escreviam um falso à mão passaram a usá-lo — `tutor-platform`
+  (`deploy`, `review`, o canary), `tutor-eval` (`gh`, `dbgtools`), `tutor-course-env` (podman/docker falsos) e
+  `src-tauri` (`codev_autonomy`, `dictation`, `lsp`). O `tutor-protect::hook` e o `tutor-scaffold` também escrevem
+  executáveis, mas são de produção e para a PESSOA correr depois: não entram nesta regra.
+- **Limites:** só pods, como acima; blue-green continua de fora; e a análise não para o canary sozinha (não há
+  rollback automático: quem decide é o humano).
 
 ## A seguir
 

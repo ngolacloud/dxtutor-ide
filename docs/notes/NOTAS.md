@@ -18,7 +18,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Ops — infraestrutura, Kubernetes, runbooks e evidências](#ops-infraestrutura-kubernetes-runbooks-e-evidencias) — 12 acções
 - [Platform — a minha fila, revisão de PR de infra e incidentes](#platform-a-minha-fila-revisao-de-pr-de-infra-e-incidentes) — 3 acções
 - [Vault — segredos, sessão e credenciais dinâmicas](#vault-segredos-sessao-e-credenciais-dinamicas) — 3 acções
-- [Deploy guiado — staging e produção](#deploy-guiado-staging-e-producao) — 3 acções
+- [Deploy guiado — staging e produção](#deploy-guiado-staging-e-producao) — 4 acções
 - [Learning Track](#learning-track) — 9 acções
 - [Novo projecto: um projecto completo a partir dos templates do Delonix](#novo-projecto-um-projecto-completo-a-partir-dos-templates-do-delonix) — 1 acção
 - [RUN: correr o projecto como ele diz que corre](#run-correr-o-projecto-como-ele-diz-que-corre) — 5 acções
@@ -2106,13 +2106,14 @@ Pede a um motor de segredos (ex.: `database`) credenciais de curta duração. O 
 
 Staging e produção mudam-se só pelo deploy guiado: oito passos (destino, identidade, segredos, verificações, estratégia, aprovar, rollout, registo), cada verificação com o seu estado, e o bloqueio decidido no backend. Os segredos não viajam com os manifestos: o cluster lê-os do Vault.
 
-<sub>Código: `crates/tutor-platform/src/deploy.rs`, `src-tauri/src/commands/deploy.rs`, `crates/tutor-board/src/project/deploys.rs`, `ui-app/src/features/deploy/` · revisto em 2026-11-26</sub>
+<sub>Código: `crates/tutor-platform/src/deploy.rs`, `src-tauri/src/commands/deploy.rs`, `crates/tutor-board/src/project/deploys.rs`, `ui-app/src/features/deploy/` · revisto em 2026-12-02</sub>
 
 | Acção | Onde |
 |---|---|
 | [Planear um deploy](#planear-um-deploy) | paleta: «Deploy: Guided Deploy to Staging or Production» · pane Infra › Ambientes › «Deploy…» · pane Infra › Entrega e operação › o último deploy de um ambiente · Environments › «Promote…» e «Redeploy» |
 | [Excepções com motivo](#excepcoes-com-motivo) | Deploy › Verificações › «Waive…» |
 | [Fazer o deploy](#fazer-o-deploy) | Deploy › Aprovar › «Deploy…» |
+| [Canary: uma parte dos pods primeiro](#canary-uma-parte-dos-pods-primeiro) | Deploy › Estratégia › «Canary» · Deploy › Aprovar › «Começar o canary…» |
 
 ### Planear um deploy
 
@@ -2135,7 +2136,7 @@ Verifica tudo antes de mudar o que quer que seja: a versão (o commit em HEAD, s
 
 **Limites**
 
-- Só rolling update; canary e blue-green ainda não.
+- Blue-green ainda não.
 - O `dx-secret-check` aparece «não disponível» até a imagem existir.
 
 <sub>Cobre: `deploy:plan`, `deploy:toggle`, `cmd:Deploy: Guided Deploy to Staging or Production`</sub>
@@ -2174,6 +2175,33 @@ Aplica os manifestos (sem os `Secret`), anota a versão nos Deployments desses m
 2. Vai ao registo de auditoria antes e com o resultado; o registo do deploy alimenta a coluna «environments» do ciclo de vida do commit e o histórico em Environments.
 
 <sub>Cobre: `deploy:rollout`</sub>
+
+### Canary: uma parte dos pods primeiro
+
+**Onde:** Deploy › Estratégia › «Canary» · Deploy › Aprovar › «Começar o canary…»
+
+Em vez de passar o workload inteiro de uma vez, põe a versão nova num Deployment à parte (`<nome>-dxt-canary`) com os mesmos rótulos de pod, atrás do mesmo Service que já serve o workload. O estável não é tocado: abortar não repõe nada, só apaga o canary.
+
+**Como usar**
+
+1. Em «Estratégia» escolhe «Canary» e a fatia (10, 25 ou 50% dos pods) e o tempo que a análise olha para trás.
+2. Carrega «Começar o canary…» e aprova os comandos; o painel passa a mostrar os pods do canary e o que as métricas dizem.
+3. «Ler outra vez» actualiza; «Promover…» passa o workload inteiro para a versão nova e o canary sai; «Abortar o canary…» apaga-o.
+
+**Fluxo (por dentro)**
+
+1. O Kubernetes simples divide por NÚMERO DE PODS: aqui não há encaminhamento por peso, por cabeçalho nem por sessão (isso pedia um service mesh). A fatia que vês é a que os pods dão, não a que pediste.
+2. O backend recusa, com o motivo, o que não pode ser canary: sem Deployment estável, sem Service que selecione os pods, uma fatia que chegaria a metade dos pods, outro namespace, o nome já usado ou um manifesto que não se lê. O que não é Deployment (ConfigMap, Ingress) só sai na promoção.
+3. A análise é um conselho: os pods (prontos, reinícios) e, se o projecto declarar `canaryErrors`/`canaryTotal` no `.dxtutor/slo.json`, a taxa de erro SÓ do canary — senão lê o serviço todo e diz que é o serviço todo. Em produção, um ponto sem dados também prende a promoção (com excepção e motivo).
+4. Promover passa pela porta do deploy outra vez e é o rollout normal; se ele falhar, o canary FICA (está a servir a sua fatia e a decisão de o tirar é tua). Começar, promover e abortar vão ao registo de auditoria antes e com o resultado.
+5. O cluster é a verdade: os canaries encontram-se pelo rótulo `dxtutor.io/canary`, mesmo depois de fechar e abrir a IDE.
+
+**Limites**
+
+- A fatia tem de ficar abaixo de metade dos pods: com um pod estável não há canary.
+- Sem fonte de métricas, a análise diz só o que os pods dizem.
+
+<sub>Cobre: `deploy:strategy`, `deploy:share`, `deploy:period`, `deploy:canary-start`, `deploy:canary-refresh`, `deploy:canary-waive`, `deploy:canary-unwaive`, `deploy:promote`, `deploy:abort`</sub>
 
 ---
 

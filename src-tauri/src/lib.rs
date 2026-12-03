@@ -106,7 +106,10 @@ use commands::debug_cmds::{
     debug_snapshot, debug_stack, debug_step, debug_stop, debug_stop_on_panic, debug_targets,
     debug_test_targets, debug_threads, debug_travel, debug_variables, debug_writes,
 };
-use commands::deploy::{deploy_plan, deploy_rollout};
+use commands::deploy::{
+    deploy_canary_abort, deploy_canary_plan, deploy_canary_promote, deploy_canary_start,
+    deploy_canary_status, deploy_plan, deploy_rollout,
+};
 use commands::devcontainer::{
     devcontainer_exec, devcontainer_info, devcontainer_session_down, devcontainer_session_exec,
     devcontainer_session_run, devcontainer_session_status, devcontainer_session_up,
@@ -1294,6 +1297,11 @@ pub fn run() {
             vault_lease_revoke,
             deploy_plan,
             deploy_rollout,
+            deploy_canary_plan,
+            deploy_canary_start,
+            deploy_canary_status,
+            deploy_canary_promote,
+            deploy_canary_abort,
             runbook_list,
             runbook_parse,
             runbook_step,

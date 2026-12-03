@@ -2,9 +2,9 @@
    Eight steps, each with its checks and their status («not installed» / «not connected» never green); waivers with a
    reason; the exact commands; the rollout's lines; the record. Actions: data-action="deploy:…" + data-on. No window. */
 import { esc } from "../../../core";
-import { STEPS, gateTone, preflightGates, secretGates, short, stepTone, stillBlocking, type Step } from "../domain/rules";
+import { PERIODS, SHARES, canaryBlocking, foundLine, gateTone, preflightGates, pct, secretGates, short, stepTone, stillBlocking, STEPS, workloadShare, type Step } from "../domain/rules";
 import type { DeployState } from "../application/deploy-service";
-import type { DeployPlan, DeployRecord, Gate, GateStatus } from "../domain/types";
+import type { CanaryAnalysis, DeployPlan, DeployRecord, Gate, GateStatus } from "../domain/types";
 import type { DeployKey } from "./messages";
 
 export type T = (k: DeployKey, p?: Record<string, string | number>) => string;
@@ -29,17 +29,76 @@ function stepBody(t: T, s: Step, st: DeployState, p: DeployPlan): string {
     case "identity": return kv(t("gitUser"), esc(p.identity.git || "—")) + kv(t("clusterUser"), esc(p.identity.cluster ?? t("notConnected"))) + kv(t("vaultUser"), esc(p.identity.vault ?? t("notConnected")));
     case "secrets": return `<div class="dp-dim">${p.secretsFromVault.length ? esc(t("fromVault", { l: p.secretsFromVault.join(", ") })) : t("noSecretObjects")}</div>` + secretGates(p).map((g) => gateRow(t, p, g, st)).join("");
     case "preflight": return preflightGates(p).map((g) => gateRow(t, p, g, st)).join("");
-    case "strategy": return `<label class="dp-opt"><input type="radio" checked disabled> ${t("rolling")}</label><label class="dp-opt off"><input type="radio" disabled> ${t("canary")}</label><label class="dp-opt off"><input type="radio" disabled> ${t("blueGreen")}</label>`;
+    case "strategy": return strategyBody(t, st);
     case "approve": {
       const left = stillBlocking(p, st.waivers);
       return `<div class="dp-ct">${t("commands")}</div><pre class="dp-cmds notr">${esc(p.commands.join("\n"))}</pre>`
         + (p.env === "production" ? `<div class="dp-dim">${esc(t("prodNeeds", { who: p.approver ?? t("noApprover") }))}</div>` : "")
         + (left.length ? `<div class="dp-verdict bad">${esc(t("blockedBy", { l: left.join(", ") }))}</div>` : `<div class="dp-verdict ok">${t("ready")}</div>`)
-        + `<div class="dp-bar">${btn("rollout", st.busy === "rollout" ? t("deploying") : t("deploy"), "", p.env === "production" ? "btn danger" : "btn", !!left.length || st.busy !== null || !!st.record)}</div>`;
+        + `<div class="dp-bar">${st.strategy === "canary"
+          ? canaryBar(t, st, p, left.length > 0)
+          : btn("rollout", st.busy === "rollout" ? t("deploying") : t("deploy"), "", p.env === "production" ? "btn danger" : "btn", !!left.length || st.busy !== null || !!st.record)}</div>`;
     }
-    case "rollout": return st.lines.length ? `<pre class="dp-out notr">${esc(st.lines.join("\n"))}</pre>` : "";
+    case "rollout": return (st.analysis && st.analysis.found.length ? canaryView(t, st, st.analysis) : "")
+      + (st.lines.length ? `<pre class="dp-out notr">${esc(st.lines.join("\n"))}</pre>` : "");
     case "record": return st.record ? recRow(t, st.record) : "";
   }
+}
+
+const opt = (on: string, label: string, hint: string, chosen: boolean, off = false): string =>
+  `<label class="dp-opt${off ? " off" : ""}"${off ? "" : ` data-action="deploy:strategy" data-on="${esc(on)}"`}>`
+  + `<input type="radio"${chosen ? " checked" : ""} disabled> ${label}<span class="dp-dim">${esc(hint)}</span></label>`;
+
+/** The Strategy step: rolling or canary (blue-green is not built), and what the canary would be. */
+function strategyBody(t: T, st: DeployState): string {
+  const chosen = st.strategy;
+  const head = opt("rolling", t("rolling"), t("rollingWhat"), chosen === "rolling")
+    + opt("canary", t("canary"), t("canaryWhat"), chosen === "canary")
+    + opt("blue-green", t("blueGreen"), "", false, true);
+  if (chosen !== "canary") return head;
+  const picks = `<div class="dp-kv"><span>${t("share")}</span><span>${SHARES.map((s) => btn("share", `${s}%`, String(s), s === st.share ? "dp-mini on" : "dp-mini")).join("")}</span></div>`
+    + `<div class="dp-kv"><span>${t("period")}</span><span>${PERIODS.map((x) => btn("period", x, x, x === st.period ? "dp-mini on" : "dp-mini")).join("")}</span></div>`;
+  const cp = st.canary;
+  const body = !cp
+    ? `<div class="dp-dim">${t("canaryPlanning")}</div>`
+    : cp.blocked
+      ? `<div class="dp-verdict bad">${esc(t("canaryBlocked", { why: cp.blocked }))}</div>`
+      : cp.workloads.map((w) => `<div class="dp-kv"><span class="notr">${esc(w.deployment)}</span><span class="notr">${esc(t("canaryOf", { canary: w.canary, share: workloadShare(w), service: w.service }))}</span></div>`).join("")
+        + (cp.refusals.length ? cp.refusals.map((r) => `<div class="dp-gate g-warn"><span class="dp-st notr">${esc(r.code)}</span><span class="dp-dim notr">${esc(t("canaryRefused", { d: r.deployment, why: r.why }))}</span></div>`).join("") : "")
+        + (cp.notCanaried.length ? `<div class="dp-dim notr">${esc(t("canaryNotCanaried", { l: cp.notCanaried.join(", ") }))}</div>` : "")
+        + `<pre class="dp-cmds notr">${esc(cp.commands.join("\n"))}</pre>`;
+  return head + picks + `<div class="dp-dim">${t("canaryNoRouting")}</div>` + body;
+}
+
+const VERDICT: Record<string, DeployKey> = { healthy: "vHealthy", degraded: "vDegraded", unknown: "vUnknown", none: "vNone" };
+
+/** The canary's buttons and, once it runs, what its pods and the metrics say. */
+function canaryBar(t: T, st: DeployState, p: DeployPlan, blocked: boolean): string {
+  const a = st.analysis;
+  if (!a || !a.found.length) {
+    const can = !!st.canary && !st.canary.blocked && !blocked && st.busy === null && !st.record;
+    return btn("canary-start", st.busy === "canary" ? t("canaryStarting") : t("canaryStart"), "", "btn", !can);
+  }
+  const held = canaryBlocking(a, st.canaryWaivers);
+  return btn("promote", st.busy === "rollout" ? t("deploying") : t("promote"), "", p.env === "production" ? "btn danger" : "btn", held.length > 0 || st.busy !== null || !!st.record)
+    + btn("abort", t("abort"), "", "btn ghost", st.busy !== null)
+    + btn("canary-refresh", t("canaryRefresh"), "", "btn ghost", st.busy !== null);
+}
+
+/** The analysis, in the Rollout step: the pods, the errors, the verdict and what holds the promote. */
+function canaryView(t: T, st: DeployState, a: CanaryAnalysis): string {
+  const rows = a.found.map((f) => `<div class="dp-kv"><span class="notr">${esc(f.deployment)}</span><span class="notr">${esc(foundLine(f))}</span></div>`).join("");
+  const points = a.points.map((pt) => {
+    const w = st.canaryWaivers[pt.id];
+    const tone = pt.status === "ok" ? "ok" : a.blockers.includes(pt.id) ? (w && a.waivable.includes(pt.id) ? "waived" : "blocked") : "warn";
+    const acts = tone === "blocked" && a.waivable.includes(pt.id) ? btn("canary-waive", t("waive"), pt.id, "dp-mini")
+      : tone === "waived" ? `<span class="dp-dim">${esc(t("waived", { r: w }))}</span>${btn("canary-unwaive", t("unwaive"), pt.id, "dp-mini")}` : "";
+    return `<div class="dp-gate g-${tone}"><span class="dp-st">${t(ST[pt.status])}</span><b class="notr">${esc(pt.id)}</b><span class="dp-dim notr">${esc(pt.summary)}</span><span class="dp-sp"></span>${acts}</div>`
+      + (pt.detail ? `<div class="dp-gd"><pre class="notr">${esc(pt.detail)}</pre></div>` : "");
+  }).join("");
+  const held = canaryBlocking(a, st.canaryWaivers);
+  const verdict = `<div class="dp-verdict ${a.verdict === "healthy" ? "ok" : "bad"}">${t("canaryRunning")} · ${t(VERDICT[a.verdict] ?? "vUnknown")}${a.found.length ? ` · ${esc(pct(a.found.reduce((n, f) => n + f.ready, 0) / Math.max(1, a.found.reduce((n, f) => n + f.desired, 0))))}` : ""}</div>`;
+  return verdict + rows + points + (held.length ? `<div class="dp-dim">${esc(t("canaryHeld", { l: held.join(", ") }))}</div>` : "");
 }
 
 function recRow(t: T, r: DeployRecord): string {

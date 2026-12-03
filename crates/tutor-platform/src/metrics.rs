@@ -112,6 +112,14 @@ pub struct Slo {
     pub errors: String,
     /// PromQL: every request over `$window`
     pub total: String,
+    /// PromQL: the CANARY's errors over `$window` — the deploy's canary analysis reads the new version
+    /// alone with these two (NOTAS-r23 point 4). Without them it reads the service as a whole and SAYS so:
+    /// which series are the canary's is the project's to declare (its labels), never ours to guess.
+    #[serde(default)]
+    pub canary_errors: Option<String>,
+    /// PromQL: the canary's requests over `$window`
+    #[serde(default)]
+    pub canary_total: Option<String>,
     /// the Deployments this SLO covers (none: the Deployment named like the service)
     #[serde(default)]
     pub deployments: Vec<String>,
@@ -494,7 +502,28 @@ fn ratio(
     w: &str,
     at: Option<f64>,
 ) -> Result<(Option<f64>, [String; 2]), String> {
-    let (eq, tq) = (at_window(&slo.errors, w), at_window(&slo.total, w));
+    ratio_at(p, &slo.errors, &slo.total, w, at)
+}
+
+/// The error ratio of any pair of queries over a period, with the two queries as they were run (`$window`
+/// replaced). Public because the deploy's canary analysis reads its own pair (NOTAS-r23 point 4).
+pub fn ratio_over(
+    p: &Api,
+    errors: &str,
+    total: &str,
+    w: &str,
+) -> Result<(Option<f64>, [String; 2]), String> {
+    ratio_at(p, errors, total, w, None)
+}
+
+fn ratio_at(
+    p: &Api,
+    errors: &str,
+    total: &str,
+    w: &str,
+    at: Option<f64>,
+) -> Result<(Option<f64>, [String; 2]), String> {
+    let (eq, tq) = (at_window(errors, w), at_window(total, w));
     let errors = p.scalar(&eq, at)?;
     let total = p.scalar(&tq, at)?;
     let r = match total {

@@ -4,7 +4,6 @@
 //! pedido no stdin e a leitura do relatório.
 
 use super::*;
-use std::os::unix::fs::PermissionsExt;
 use tutor_core::grade::{Outcome, Submission};
 
 const PINNED: &str = "docker.io/library/python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64";
@@ -105,8 +104,7 @@ fn fixture(containerfile: &str) -> Fixture {
     let bin = tmp.path().join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     let program = bin.join("podman");
-    std::fs::write(&program, FAKE).unwrap();
-    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    tutor_testkit::write_exec(&program, FAKE);
     Fixture {
         rt: Runtime {
             name: "podman".into(),
@@ -572,12 +570,10 @@ fn a_container_created_after_the_timeout_is_still_removed() {
     let tmp = tempfile::tempdir().unwrap();
     let program = tmp.path().join("docker");
     let there = tmp.path().join("there");
-    std::fs::write(
+    tutor_testkit::write_exec(
         &program,
         "#!/bin/sh\nd=$(dirname \"$0\")\ncase \"$1\" in\n  image) exit 0 ;;\n  run) (sleep 3; touch \"$d/there\") >/dev/null 2>&1 & exec sleep 30 ;;\n  rm) rm -f \"$d/there\" ;;\nesac\n",
-    )
-    .unwrap();
-    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    );
     let rt = Runtime {
         name: "docker".into(),
         program,
@@ -821,12 +817,10 @@ fn an_older_grader_that_does_not_know_the_request_says_so() {
         "dxtutor-grade 0.8.2",
     );
     let report = serde_json::to_string(&report).unwrap().replace('\'', "");
-    std::fs::write(
+    tutor_testkit::write_exec(
         &program,
-        format!("#!/bin/sh\ncase \"$1\" in\n  image) exit 0 ;;\n  run) cat >/dev/null; printf '%s' '{report}' ;;\nesac\n"),
-    )
-    .unwrap();
-    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        &format!("#!/bin/sh\ncase \"$1\" in\n  image) exit 0 ;;\n  run) cat >/dev/null; printf '%s' '{report}' ;;\nesac\n"),
+    );
     let rt = Runtime {
         name: "docker".into(),
         program,

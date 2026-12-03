@@ -27,7 +27,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 360 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 367 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -1821,12 +1821,41 @@ Oito passos — Destino, Identidade, Segredos, Verificações, Estratégia, Apro
   (trivy/grype), secrets, secret-check (`dx-secret-check`: «not available» até a imagem existir), drift (IaC do
   ambiente: `iac::drift`), admission (`apply --dry-run=server`), slo («not connected»), window (janelas UTC), migrations,
   staging (produção: saudável e com esta versão) e approver.
-- Rollout (rolling; canary/blue-green depois): namespace, `apply -f -` sem os Secrets, anotação `dxtutor.io/version`,
-  `rollout status`; linhas pelo `deploy://output`. Auditado antes e com o resultado; registo na base do Project
-  (migração 11, `deploys`), que alimenta a coluna «environments» do ciclo de vida do commit (F3).
+- Rollout (rolling, ou o canary abaixo; blue-green depois): namespace, `apply -f -` sem os Secrets, anotação
+  `dxtutor.io/version`, `rollout status`; linhas pelo `deploy://output`. Auditado antes e com o resultado; registo na
+  base do Project (migração 11, `deploys`), que alimenta a coluna «environments» do ciclo de vida do commit (F3).
 - Testes: `cargo test -p tutor-platform deploy` (kubectl e gh falsos por scripts, repositório git real),
   `cargo test -p tutor-board deploy_records`, `tests/deploy.test.ts`, `tests/infra.r5c1.test.ts` e o passo `deploy` do
   auto-teste (kubeconfig temporário vazio: nunca os clusters do utilizador).
+
+### Canary por pods (NOTAS-r23 ponto 4, `tutor_platform::deploy::canary`)
+
+O passo «Estratégia» a sério. Sem service mesh (nem Argo Rollouts nem Flagger: seriam dependências novas no cluster), o
+Kubernetes simples só divide por NÚMERO DE PODS — um Deployment à parte `<nome>-dxt-canary` com os mesmos rótulos de
+pod, atrás do Service que já serve o workload. Regras, todas no Rust:
+- **A fatia é a alcançada, nunca a pedida** (1 pod ao lado de 3 são 25%, e é isso que se diz); tem de ficar ABAIXO de
+  metade dos pods (`MAX_SHARE`), por isso com um só pod estável não há canary. Fatias oferecidas: 10, 25, 50%.
+- **O estável não é tocado:** começar só aplica o canary, por isso abortar não repõe nada (`remove`: apaga e acabou, sem
+  `undo`). Promover é o rollout normal e só depois o canary sai; se o rollout FALHAR o canary fica (está a servir a sua
+  fatia). A UI nunca compõe um comando: o `plan` e o `analyse` dão-lhos (`abort_commands` incluído).
+- **Recusas com motivo** (`Refusal`): `no-stable`, `no-service`, `share-too-big`, `other-namespace`, `name-taken`,
+  `bad-manifest`. O que não é Deployment (ConfigMap, Ingress) só sai na promoção.
+- **A análise é um conselho:** pods (prontos, reinícios) e a taxa de erro do canary só se o projecto declarar
+  `canaryErrors`/`canaryTotal` no `.dxtutor/slo.json` — senão lê o serviço todo e DIZ que é o serviço todo. Em produção
+  um ponto sem dados prende a promoção (excepção com motivo); em staging avisa. `may_promote` decide.
+- **O cluster é a verdade:** encontram-se pelo rótulo `dxtutor.io/canary=<12 hex da versão>` (sobrevive a fechar a IDE).
+  Começar/promover/abortar: diálogo partilhado + auditoria antes e com o resultado.
+- GOTCHA-ETXTBSY (medido aqui, 1 em ~10 corridas de `cargo test -p tutor-platform`): num binário de teste com várias
+  threads, escrever um executável falso e correr-se logo dá «Text file busy» — o `fork` de outra thread herda o
+  descritor de escrita ainda aberto e o `execve` recusa enquanto esse filho viver. Todo o programa falso dos testes
+  do workspace se escreve com o `tutor_testkit::write_exec` — crate `crates/tutor-testkit`, só `[dev-dependencies]`
+  (nada dele entra na app): escreve o corpo num ficheiro temporário e manda o `cp` criar o destino, para que este
+  processo nunca tenha um descritor de escrita aberto para o ficheiro que vai correr (um `rename` ou uma ligação dura
+  não servem: trazem o inode do temporário, e o descritor com ele). Nunca `fs::write` + `chmod` para um falso.
+- Comandos: `deploy_canary_plan`/`_start`/`_status`/`_promote`/`_abort` (367). Testes: `cargo test -p tutor-platform
+  deploy::canary` (cluster falso: a aceitação de 1 pod em 4, cada recusa, o veredicto, o abort), `tests/deploy.test.ts`
+  e o passo `deploy` do auto-teste (sem cluster: o plano bloqueado, começar recusado SEM auditoria, promover recusado
+  por não haver canary, e o abort auditado antes de tentar).
 
 ## Runbooks, fontes de dados e evidências (r23 F5a, `tutor_platform::runbook`/`policy`/`sources`, `features/ops`)
 

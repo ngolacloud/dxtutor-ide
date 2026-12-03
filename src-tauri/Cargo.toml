@@ -58,6 +58,8 @@ webkit2gtk = { version = "2.0", features = ["v2_38"] }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+# GOTCHA-ETXTBSY: os programas falsos dos testes escrevem-se com o `write_exec` daqui
+tutor-testkit = { workspace = true }
 
 [features]
 # Kept so `cargo build` matches the Tauri v2 convention even without the CLI.

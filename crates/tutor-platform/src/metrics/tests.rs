@@ -16,6 +16,8 @@ fn slo(name: &str) -> Slo {
         deployments: vec![],
         logs: None,
         log_errors: None,
+        canary_errors: None,
+        canary_total: None,
     }
 }
 
@@ -260,6 +262,8 @@ fn a_real_prometheus() {
         deployments: vec![],
         logs: None,
         log_errors: None,
+            canary_errors: None,
+            canary_total: None,
     };
     let b = budget(&p, &s).unwrap();
     let _ = child.kill();
