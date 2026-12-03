@@ -2,14 +2,17 @@ import { describe, expect, it, vi } from "vitest";
 import { gateTone, preflightGates, secretGates, stepTone, stillBlocking } from "../src/features/deploy/domain/rules";
 import { makeDeploy } from "../src/features/deploy/application/deploy-service";
 import type { ApprovalRequest, DeployPort } from "../src/features/deploy/application/ports";
-import type { DeployPlan, DeployRecord, Gate } from "../src/features/deploy/domain/types";
+import type { CanaryAnalysis, CanaryPlan, DeployPlan, DeployRecord, Gate } from "../src/features/deploy/domain/types";
 import { tauriDeploy } from "../src/features/deploy/infrastructure/tauri";
 import { renderDeploy } from "../src/features/deploy/ui/view";
 import { envStage, lifecycleOf } from "../src/features/scm/domain/lifecycle";
 
 /* r23 F4c2 (docs/v2/AUDIT-r23.md §4.4, D01–D04): o deploy guiado — o plano do backend (todas as verificações, o que
  * bloqueia, o que admite excepção), excepções com motivo, a aprovação com os comandos exactos (produção: motivo e
- * «production» escrito), o rollout com as linhas e o registo; e o registo no ciclo de vida do commit (F3). */
+ * «production» escrito), o rollout com as linhas e o registo; e o registo no ciclo de vida do commit (F3).
+ * O canary (NOTAS-r23 ponto 4): o passo «Estratégia» a sério — o plano diz o que pode ser canary e com que fatia
+ * (por número de pods), começá-lo não toca no workload estável, a análise diz o que os pods e as métricas dizem, e
+ * promover/abortar são dois passos aprovados. Nenhum comando se escreve aqui: vêm todos do backend. */
 
 const g = (id: string, status: Gate["status"], summary = ""): Gate => ({ id, status, summary, detail: "", hint: status === "not_installed" ? `install ${id}` : null });
 const PLAN = (env: string): DeployPlan => {
@@ -24,6 +27,24 @@ const PLAN = (env: string): DeployPlan => {
   };
 };
 const REC = (env: string, ok: boolean): DeployRecord => ({ id: 1, env, context: "kind-dev", namespace: "shop", version: "0123456789abcdef", issue: "SHOP-7", actor: "ana", approver: null, at: 1, ok, failedStep: ok ? null : "rollout", waivers: "[]", gates: "{}", reason: null });
+
+/* o que o backend diria de um canary de 1 pod em 4 (a fatia pedida foi 25%) */
+const CPLAN = (planId: string, share: number, period: string): CanaryPlan => ({
+  planId, env: planId.endsWith("production") ? "production" : "staging", context: "kind-dev", namespace: "shop", version: "0123456789abcdef",
+  askedShare: share, analysisPeriod: period,
+  workloads: [{ deployment: "web", canary: "web-dxt-canary", stableReplicas: 3, canaryReplicas: 1, share: 0.25, service: "web", doc: "apiVersion: apps/v1\n" }],
+  refusals: [{ deployment: "api", code: "no-service", why: "no Service selects its pods" }],
+  notCanaried: ["ConfigMap/web-env"],
+  commands: ["kubectl --context kind-dev -n shop apply -f -   # web-dxt-canary (1 of 4 pods)", "kubectl --context kind-dev -n shop rollout status deployment/web-dxt-canary --timeout=120s"],
+  blocked: null,
+});
+const ANA = (verdict: string, blockers: string[], waivable: string[]): CanaryAnalysis => ({
+  env: "staging", namespace: "shop", version: "0123456789abcdef", analysisPeriod: "15m",
+  found: [{ canary: "web-dxt-canary", deployment: "web", version: "0123456789abcdef", desired: 1, ready: 1, restarts: 0, podStates: ["Running"] }],
+  points: [{ id: "pods", status: "ok", summary: "1/1 ready, 0 restarts", detail: "" }, { id: "errors", status: blockers.includes("errors") ? "failed" : "not_connected", summary: "the canary's own error rate", detail: "" }],
+  verdict, blockers, waivable,
+  abortCommands: ["kubectl --context kind-dev -n shop delete deploy -l dxtutor.io/canary=v-0123456789"], notes: "",
+});
 
 describe("domínio", () => {
   it("o que ainda bloqueia com as excepções, e o tom de cada verificação e de cada passo", () => {
@@ -51,7 +72,7 @@ describe("domínio", () => {
   });
 });
 
-function fakes(opts: { approve?: boolean } = {}) {
+function fakes(opts: { approve?: boolean; analysis?: CanaryAnalysis } = {}) {
   const calls: string[] = [];
   const confirms: ApprovalRequest[] = [];
   const toasts: string[] = [];
@@ -68,6 +89,18 @@ function fakes(opts: { approve?: boolean } = {}) {
     },
     records: async () => [REC("staging", true)],
     onOutput: (f) => { out = f; },
+    canaryPlan: async (planId, share, period) => { calls.push(`canaryPlan ${planId} ${share} ${period}`); return CPLAN(planId, share, period); },
+    canaryStart: async (root, planId, share, period, reason) => {
+      calls.push(`canaryStart ${root} ${planId} ${share} ${period} ${reason}`);
+      out?.(planId, "deployment.apps/web-dxt-canary created");
+      return CPLAN(planId, share, period);
+    },
+    canaryStatus: async (root, target, version, period, deployments) => { calls.push(`canaryStatus ${root} ${target.env} ${version} ${period} ${deployments.join(",")}`); return opts.analysis ?? ANA("healthy", [], []); },
+    canaryPromote: async (root, planId, period, confirm, reason, waivers, canaryWaivers) => {
+      calls.push(`canaryPromote ${root} ${planId} ${period} ${confirm} ${reason} ${JSON.stringify(waivers)} ${JSON.stringify(canaryWaivers)}`);
+      return REC(planId.endsWith("production") ? "production" : "staging", true);
+    },
+    canaryAbort: async (root, target, version, reason) => { calls.push(`canaryAbort ${root} ${target.env} ${version} ${reason}`); return ["web-dxt-canary"]; },
   };
   let tabs = 0;
   const d = makeDeploy({
@@ -134,10 +167,20 @@ describe("o adaptador Tauri", () => {
     await port.plan("/p", { env: "staging", context: "c", namespace: "n" });
     await port.rollout("/p", "id1", "production", "why", [{ gate: "slo", reason: "r" }]);
     await port.records("/p", ["abcdef1"]);
+    await port.canaryPlan("id1", 25, "15m");
+    await port.canaryStart("/p", "id1", 25, "15m", "why");
+    await port.canaryStatus("/p", { env: "staging", context: "c", namespace: "n" }, "abc", "15m", ["web"]);
+    await port.canaryPromote("/p", "id1", "15m", null, "why", [], [{ gate: "errors", reason: "r" }]);
+    await port.canaryAbort("/p", { env: "staging", context: "c", namespace: "n" }, "abc", "why");
     expect(seen).toEqual([
       ["deploy_plan", { root: "/p", target: { env: "staging", context: "c", namespace: "n" } }],
       ["deploy_rollout", { root: "/p", planId: "id1", confirm: "production", reason: "why", waivers: [{ gate: "slo", reason: "r" }] }],
       ["deploy_records", { root: "/p", shas: ["abcdef1"] }],
+      ["deploy_canary_plan", { planId: "id1", share: 25, period: "15m" }],
+      ["deploy_canary_start", { root: "/p", planId: "id1", share: 25, period: "15m", reason: "why" }],
+      ["deploy_canary_status", { root: "/p", target: { env: "staging", context: "c", namespace: "n" }, version: "abc", period: "15m", deployments: ["web"] }],
+      ["deploy_canary_promote", { root: "/p", planId: "id1", period: "15m", confirm: null, reason: "why", waivers: [], canaryWaivers: [{ gate: "errors", reason: "r" }] }],
+      ["deploy_canary_abort", { root: "/p", target: { env: "staging", context: "c", namespace: "n" }, version: "abc", reason: "why" }],
     ]);
     const got: string[] = [];
     port.onOutput((id, l) => got.push(`${id}:${l}`));
@@ -172,5 +215,97 @@ describe("a vista", () => {
     expect(host.querySelector(".dp-out")?.textContent).toContain("deployment.apps/web configured");
     expect(host.querySelector(".dp-rec.ok")).not.toBeNull();
     expect(renderDeploy(t as never, f.d.state(), false)).toContain("needDesktop");
+  });
+});
+
+describe("o canary (NOTAS-r23 ponto 4)", () => {
+  it("escolher o canary planeia-o; começá-lo é aprovado com os comandos do backend e não toca no estável", async () => {
+    const f = fakes();
+    await f.d.plan("staging");
+    expect(f.d.state().canary).toBeNull();
+    await f.d.setStrategy("canary");
+    expect(f.calls.at(-1)).toBe("canaryPlan plan-staging 25 15m");
+    expect(f.d.state().canary?.workloads[0]).toMatchObject({ canary: "web-dxt-canary", share: 0.25 });
+    await f.d.setShare("10");
+    expect(f.calls.at(-1)).toBe("canaryPlan plan-staging 10 15m");
+    await f.d.setPeriod("1h");
+    expect(f.calls.at(-1)).toBe("canaryPlan plan-staging 10 1h");
+    await f.d.startCanary();
+    // o diálogo partilhado leva os comandos EXACTOS do plano, e começar um canary não é destrutivo
+    expect([f.confirms.at(-1)!.destructive, f.confirms.at(-1)!.reasonRequired, f.confirms.at(-1)!.confirmText]).toEqual([undefined, undefined, undefined]);
+    expect(f.confirms.at(-1)!.command).toContain("web-dxt-canary (1 of 4 pods)");
+    expect(f.calls).toContain("canaryStart /proj plan-staging 10 1h release 1.4 for SHOP-7");
+    expect(f.d.state().lines).toEqual(["deployment.apps/web-dxt-canary created"]);
+    // e logo a análise do que está a correr
+    expect(f.calls.at(-1)).toBe("canaryStatus /proj staging 0123456789abcdef 1h web");
+    expect(f.d.state().analysis?.verdict).toBe("healthy");
+  });
+
+  it("promover pede a porta outra vez; um ponto que bloqueia prende-a até ter excepção com motivo", async () => {
+    const f = fakes({ analysis: ANA("degraded", ["errors"], ["errors"]) });
+    await f.d.plan("staging");
+    await f.d.setStrategy("canary");
+    await f.d.startCanary();
+    await f.d.promoteCanary();
+    expect(f.calls.some((c) => c.startsWith("canaryPromote"))).toBe(false);
+    f.texts.push("x");
+    await f.d.waiveCanary("errors");
+    expect(f.toasts.at(-1)).toBe("waiveNeedsReason");
+    f.texts.push("no metrics source yet");
+    await f.d.waiveCanary("errors");
+    await f.d.promoteCanary();
+    // o comando aprovado é o do plano MAIS o que a limpeza do canary vai correr, tal como o backend os dá
+    expect(f.confirms.at(-1)!.command).toContain("delete deploy -l dxtutor.io/canary=");
+    expect(f.calls.at(-1)).toContain('canaryPromote /proj plan-staging 15m null release 1.4 for SHOP-7 [] [{"gate":"errors","reason":"no metrics source yet"}]');
+    expect(f.d.state().analysis).toBeNull();
+    f.d.unwaiveCanary("errors");
+  });
+
+  it("abortar só apaga o canary (o estável nunca mudou) e não precisa do plano do backend", async () => {
+    const f = fakes();
+    await f.d.plan("staging");
+    await f.d.setStrategy("canary");
+    await f.d.startCanary();
+    await f.d.abortCanary();
+    expect(f.confirms.at(-1)!.command).toBe("kubectl --context kind-dev -n shop delete deploy -l dxtutor.io/canary=v-0123456789");
+    expect(f.calls.at(-1)).toBe("canaryAbort /proj staging 0123456789abcdef release 1.4 for SHOP-7");
+    expect(f.toasts.at(-1)).toBe("canaryAborted {\"l\":\"web-dxt-canary\"}");
+    expect(f.d.state().analysis).toBeNull();
+  });
+
+  it("a vista: a estratégia é uma escolha, a fatia é a que os pods dão, e o que foi recusado diz-se", async () => {
+    const f = fakes({ analysis: ANA("degraded", ["errors"], ["errors"]) });
+    const t = (k: string, p?: Record<string, string | number>) => (p ? `${k}:${Object.values(p).join(",")}` : k);
+    const host = document.createElement("div");
+    const draw = (): void => { host.innerHTML = renderDeploy(t as never, f.d.state(), true); };
+    await f.d.plan("staging");
+    draw();
+    // rolling é o que está escolhido; blue-green não existe e não é clicável
+    expect(host.querySelector('[data-action="deploy:strategy"][data-on="rolling"] input')?.hasAttribute("checked")).toBe(true);
+    expect(host.querySelector('[data-action="deploy:strategy"][data-on="blue-green"]')).toBeNull();
+    expect(host.querySelector('[data-action="deploy:rollout"]')).not.toBeNull();
+    await f.d.setStrategy("canary");
+    draw();
+    expect(host.textContent).toContain("canaryOf:web-dxt-canary,1 / 4 · 25%,web");
+    expect(host.textContent).toContain("canaryRefused:api,no Service selects its pods");
+    expect(host.textContent).toContain("canaryNotCanaried:ConfigMap/web-env");
+    // o deploy de uma vez dá lugar ao canary, e o comando mostrado é o do backend
+    expect(host.querySelector('[data-action="deploy:rollout"]')).toBeNull();
+    expect(host.querySelector('[data-action="deploy:canary-start"]')?.hasAttribute("disabled")).toBe(false);
+    expect(host.querySelector(".dp-cmds")?.textContent).toContain("rollout status deployment/web-dxt-canary");
+    await f.d.startCanary();
+    draw();
+    // a correr: os pods, o ponto que bloqueia com a sua excepção à mão, e a promoção presa
+    expect([...host.querySelectorAll(".dp-verdict")].at(-1)?.textContent).toContain("vDegraded");
+    expect(host.textContent).toContain("1/1 ready, 0 restarts");
+    expect(host.querySelector('[data-action="deploy:canary-waive"][data-on="errors"]')).not.toBeNull();
+    expect(host.querySelector('[data-action="deploy:promote"]')?.hasAttribute("disabled")).toBe(true);
+    expect(host.querySelector('[data-action="deploy:abort"]')?.hasAttribute("disabled")).toBe(false);
+    expect(host.textContent).toContain("canaryHeld:errors");
+    f.texts.push("no metrics source yet");
+    await f.d.waiveCanary("errors");
+    draw();
+    expect(host.querySelector('[data-action="deploy:promote"]')?.hasAttribute("disabled")).toBe(false);
+    expect(host.querySelector(".dp-gate.g-waived")).not.toBeNull();
   });
 });

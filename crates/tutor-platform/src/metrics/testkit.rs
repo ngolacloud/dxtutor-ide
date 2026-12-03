@@ -1,8 +1,9 @@
-//! A fake Prometheus for the tests of `metrics`, `deploy` and `review`.
+//! A fake Prometheus for the tests of `metrics`, `deploy` and `review`. Os programas falsos que
+//! estes testes põem no `PATH` escrevem-se com o `tutor_testkit::write_exec` (GOTCHA-ETXTBSY).
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 
-fn decode(s: &str) -> String {
+pub(crate) fn decode(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = vec![];
     let mut i = 0;
@@ -27,6 +28,18 @@ fn decode(s: &str) -> String {
 
 /// A fake Prometheus: `answer(path, query, authorization)` → (status, JSON body). Serves until dropped.
 pub fn fake(answer: impl Fn(&str, &str, &str) -> (u16, String) + Send + 'static) -> String {
+    fake_raw(move |path, qs, auth| {
+        let q = qs
+            .split('&')
+            .find_map(|kv| kv.strip_prefix("query="))
+            .map(decode)
+            .unwrap_or_default();
+        answer(path, &q, auth)
+    })
+}
+
+/// The same, with the whole query string (`query=…&limit=…`), decoded parameter by parameter by the caller.
+pub fn fake_raw(answer: impl Fn(&str, &str, &str) -> (u16, String) + Send + 'static) -> String {
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", l.local_addr().unwrap());
     std::thread::spawn(move || {
@@ -46,12 +59,7 @@ pub fn fake(answer: impl Fn(&str, &str, &str) -> (u16, String) + Send + 'static)
                 }
             }
             let (path, qs) = target.split_once('?').unwrap_or((&target, ""));
-            let q = qs
-                .split('&')
-                .find_map(|kv| kv.strip_prefix("query="))
-                .map(decode)
-                .unwrap_or_default();
-            let (code, body) = answer(path, &q, &auth);
+            let (code, body) = answer(path, qs, &auth);
             let mut s = s;
             let _ = write!(
                 s,

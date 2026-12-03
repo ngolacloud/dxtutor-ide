@@ -36,9 +36,11 @@ import { bpGroups, inlineValues as computeInline, type BpMeta } from "./debug/do
 import { bpLabel, bpMenu, dapButtons, dapExtras, dapStopped, outputBlock } from "./debug/ui/dap-view";
 import { DAP_MESSAGES, type DapKey } from "./debug/ui/dap-messages";
 import { DBGX_MESSAGES, type DbgxKey } from "./debug/ui/dbgx-messages";
+import { DEBUG_TOOLS_MESSAGES } from "./debug/ui/tools-messages";
+import { toolsNoticeHtml } from "./debug/ui/tools-view";
 import { exceptionCardHtml, exceptionsBlock, groupsBlock, perfTipText, toolbarHtml } from "./debug/ui/dbgx-view";
 import { bindConsoleKeys, renderExceptionCard, renderToolbar } from "./debug/ui/toolbar";
-import { toolbarFor, type ToolKey } from "./debug/domain/caps";
+import { toolbarFor, toolsNotice, type ToolKey } from "./debug/domain/caps";
 import { isUserFrame } from "./debug/domain/frames";
 import type { InlineValue } from "../app/inline-values";
 import type { DebugSettings } from "./debug/application/ports";
@@ -69,6 +71,7 @@ const saveMeta = (): void => lsSet("bpmeta6", [...BPMETA]);
 const tD = translator(DAP_MESSAGES);
 /* r23 F2: os textos novos (barra, consola, excepções…) num catálogo à parte; o motor pede-os pela mesma porta */
 const tX = translator(DBGX_MESSAGES);
+const tT = translator(DEBUG_TOOLS_MESSAGES);
 const sayD = (k: string, p?: Record<string, string | number>): string => (k in DBGX_MESSAGES.en ? tX(k as DbgxKey, p) : tD(k as DapKey, p));
 
 /* ───── a sessão de depuração real (ADR-0006, R4) e a última mensagem para o pane ───── */
@@ -144,7 +147,9 @@ function renderDebugPane(): void {
   const groups = groupsBlock(tX, bpGroups(BPMETA.values()), x.groupsOff);
   /* the console's input survives the repaint (the output comes every 120 ms) */
   const ci = document.getElementById("dbg-con-in") as HTMLInputElement | null, cv = ci?.value ?? "", cf = !!ci && document.activeElement === ci;
-  el.innerHTML = hd("Run and Debug", "") + `<div class="sections">${ctl}${msg}${where}${exc}
+  /* D1: no session and no lldb-dap — what is missing and the command that installs it (desktop: the host is known) */
+  const tools = s ? "" : toolsNoticeHtml(tT, toolsNotice(x.host));
+  el.innerHTML = hd("Run and Debug", "") + `<div class="sections">${ctl}${tools}${msg}${where}${exc}
    <div class="scm-grp">Breakpoints<span class="cnt">${BPS.size}</span></div>${groups}${[...BPS, ...[...BPMETA.keys()].filter((k) => !BPS.has(k))].map((b) => { const l = bpLine(b), p = bpPath(b), m = BPMETA.get(b); return `<div class="scm-row${m && !m.enabled ? " bp-off" : ""}" data-action="open-bp" data-on="${esc(b)}"><span class="bpd${m ? " k-" + (m.logMessage?.trim() ? "log" : m.condition?.trim() || m.hitCondition?.trim() ? "cond" : "plain") : ""}"></span><span class="nm notr">${esc(p.split("/").pop())}</span><span class="pth">line ${l}</span>${bpLabel(tD, m, tX)}<span class="ra" style="display:flex"><button data-action="bp-del" data-on="${esc(b)}">×</button></span></div>`; }).join("") || '<div class="sec-empty">Click the gutter or press <kbd>F9</kbd> to add one.</div>'}</div>`;
   const ni = document.getElementById("dbg-con-in") as HTMLInputElement | null;
   if (ni && cv) ni.value = cv;
@@ -297,6 +302,9 @@ const ACTIONS: ActionTable = {
   "dbg-con-clear": { on: "click", run: () => engine.consoleClear() },
   "dbg-exc": { on: "change", run: (e) => { void engine.setExceptionFilter(e.on, (e.el as HTMLInputElement).checked); } },
   "dbg-jmc": { on: "change", run: () => engine.toggleJmc() },
+  /* D1: the debugger was installed — ask the host again; a command to install it goes to the clipboard */
+  "dbg-recheck": { on: "click", run: () => { void engine.host(true).then(() => { MSG = ""; refreshDbg(); }); } },
+  "dbg-copy-cmd": { on: "click", run: (e) => { void copyText(e.on); MSG = tT("copied"); refreshDbg(); } },
   "dbg-lib": { on: "click", run: (e) => engine.openLibFrames(+e.on) },
   "dbg-data": { on: "click", run: (e) => { const i = e.on.indexOf("|"); void engine.addDataBreakpoint(+e.on.slice(0, i), e.on.slice(i + 1)); } },
   "dbg-data-del": { on: "click", run: (e) => { void engine.removeDataBreakpoint(e.on); } },

@@ -225,7 +225,7 @@ export const LSP_NOTES: FeatureNotes = {
     {
       title: "Completion por palavras quando não há servidor",
       where: ["editor: ao escrever 2 letras de um nome", "Ctrl+Espaço"],
-      what: "Quando nenhum servidor de linguagem sugere nada (não está instalado, não há pasta aberta, ou respondeu sem sugestões), a lista do completion mostra as palavras que já estão escritas: as do ficheiro (as mais perto do cursor primeiro) e as dos outros separadores abertos da mesma linguagem. A lista diz por cima que são palavras dos ficheiros abertos, e cada palavra diz de onde vem. Nunca se juntam às sugestões do servidor.",
+      what: "Quando nenhum servidor de linguagem sugere nada (não está instalado, não há pasta aberta, ou respondeu sem sugestões), a lista do completion mostra as palavras que já estão escritas: as do ficheiro (as mais perto do cursor primeiro) e as dos outros separadores abertos da mesma linguagem; depois, as palavras-chave e os nomes de sempre da linguagem (`func`, `println!`, `fmt.Println`), para um ficheiro novo — um exercício do Learning Track — também ter sugestões. A lista diz por cima que são palavras dos ficheiros abertos, e cada palavra diz de onde vem. Nunca se juntam às sugestões do servidor.",
       howTo: [
         "Escreve 2 letras de um nome: a lista abre sozinha. Ctrl+Espaço abre-a a qualquer altura (também em Markdown, onde não abre sozinha).",
         "↑/↓ escolhem, Enter ou Tab aceitam, Escape fecha — as mesmas teclas do completion do servidor.",
@@ -233,6 +233,7 @@ export const LSP_NOTES: FeatureNotes = {
       flow: [
         "Os ganchos do completion (`lsp/ui/completion-hooks.ts`) perguntam primeiro ao servidor; sem sugestões, perguntam à `lsp/application/word-completion.ts`, que junta as palavras (`lsp/domain/words.ts`: letras, dígitos, `_` e `$`, com pelo menos 3 caracteres; a que estás a escrever não conta).",
         "Os outros separadores lêem-se pelos stores (`app/store`), no máximo 8, só os da mesma linguagem do registo.",
+        "As palavras-chave vêm de `lsp/domain/keywords.ts`, pelo `id` do registo de linguagens, e aparecem marcadas como palavra-chave.",
       ],
       tips: ["Uma palavra igual ao que já escreveste não aparece, para o Enter continuar a ser uma linha nova."],
       limits: ["São só palavras: não sabe tipos, membros nem imports. Para isso, o servidor de linguagem."],

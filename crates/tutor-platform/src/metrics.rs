@@ -112,9 +112,25 @@ pub struct Slo {
     pub errors: String,
     /// PromQL: every request over `$window`
     pub total: String,
+    /// PromQL: the CANARY's errors over `$window` — the deploy's canary analysis reads the new version
+    /// alone with these two (NOTAS-r23 point 4). Without them it reads the service as a whole and SAYS so:
+    /// which series are the canary's is the project's to declare (its labels), never ours to guess.
+    #[serde(default)]
+    pub canary_errors: Option<String>,
+    /// PromQL: the canary's requests over `$window`
+    #[serde(default)]
+    pub canary_total: Option<String>,
     /// the Deployments this SLO covers (none: the Deployment named like the service)
     #[serde(default)]
     pub deployments: Vec<String>,
+    /// LogQL: this service's stream selector (`{app="web"}`), read by [`crate::logs`]. Without it, the logs
+    /// source counts nothing for this service — it never guesses which streams are its.
+    #[serde(default)]
+    pub logs: Option<String>,
+    /// LogQL: the line filter that tells an error apart (`|= "level=error"`). Without it the log check counts
+    /// EVERY line and says so — what an error is, is the project's to declare, never ours to guess.
+    #[serde(default)]
+    pub log_errors: Option<String>,
 }
 
 fn default_window() -> String {
@@ -164,6 +180,14 @@ pub fn load_slos(root: &Path) -> Result<Vec<Slo>, String> {
                 "{SLO_FILE}: {}: both queries (errors and total) are needed",
                 s.name
             ));
+        }
+        if let Some(q) = s.logs.as_deref().map(str::trim).filter(|q| !q.is_empty()) {
+            if !q.starts_with('{') {
+                return Err(format!(
+                    "{SLO_FILE}: {}: logs is a LogQL stream selector and starts with {{ (e.g. {{app=\"{}\"}}), not {:?}",
+                    s.name, s.name, q
+                ));
+            }
         }
     }
     Ok(f.services)
@@ -300,6 +324,23 @@ impl Api {
 
     /// `GET <url><path>?params` → the `data` of a `{"status": "success"}` answer.
     pub fn get(&self, path: &str, params: &[(&str, &str)]) -> Result<Value, String> {
+        let body = self.get_body(path, params)?;
+        if body["status"] != "success" {
+            let mask = |s: String| tutor_protect::redact::current().mask(&s);
+            return Err(mask(format!(
+                "{}: {}",
+                body["errorType"].as_str().unwrap_or("error"),
+                body["error"].as_str().unwrap_or("the query failed")
+            )));
+        }
+        Ok(body["data"].clone())
+    }
+
+    /// `GET <url><path>?params` → the body as it comes, whatever shape it has. These APIs wrap a query's
+    /// answer in `{"status": "success", "data": …}` ([`Api::get`]), but not everything they serve: measured
+    /// against Loki 3.7.11, its `buildinfo` answers the bare object (Prometheus wraps the same path), and
+    /// reading it through [`Api::get`] called every real Loki «not connected».
+    pub fn get_body(&self, path: &str, params: &[(&str, &str)]) -> Result<Value, String> {
         let agent = ureq::AgentBuilder::new()
             .timeout(Duration::from_secs(15))
             .build();
@@ -326,14 +367,7 @@ impl Api {
             }
             Err(e) => return Err(mask(format!("{} is not reachable: {e}", self.url))),
         };
-        if body["status"] != "success" {
-            return Err(mask(format!(
-                "{}: {}",
-                body["errorType"].as_str().unwrap_or("error"),
-                body["error"].as_str().unwrap_or("the query failed")
-            )));
-        }
-        Ok(body["data"].clone())
+        Ok(body)
     }
 
     /// Prometheus' version (`/api/v1/status/buildinfo`).
@@ -346,12 +380,17 @@ impl Api {
 
     /// An instant query, the series added up (`None`: no series, or not a number). `at`: unix seconds.
     pub fn scalar(&self, q: &str, at: Option<f64>) -> Result<Option<f64>, String> {
+        self.scalar_on("/api/v1/query", q, at)
+    }
+
+    /// [`Api::scalar`] on another API's instant-query path (Loki serves it at `/loki/api/v1/query`).
+    pub fn scalar_on(&self, path: &str, q: &str, at: Option<f64>) -> Result<Option<f64>, String> {
         let time = at.map(|t| format!("{t:.3}"));
         let mut p = vec![("query", q)];
         if let Some(t) = &time {
             p.push(("time", t));
         }
-        let d = self.get("/api/v1/query", &p)?;
+        let d = self.get(path, &p)?;
         let num = |v: &Value| v[1].as_str().and_then(|s| s.parse::<f64>().ok());
         let total = match d["resultType"].as_str() {
             Some("scalar") => num(&d["result"]),
@@ -463,7 +502,28 @@ fn ratio(
     w: &str,
     at: Option<f64>,
 ) -> Result<(Option<f64>, [String; 2]), String> {
-    let (eq, tq) = (at_window(&slo.errors, w), at_window(&slo.total, w));
+    ratio_at(p, &slo.errors, &slo.total, w, at)
+}
+
+/// The error ratio of any pair of queries over a period, with the two queries as they were run (`$window`
+/// replaced). Public because the deploy's canary analysis reads its own pair (NOTAS-r23 point 4).
+pub fn ratio_over(
+    p: &Api,
+    errors: &str,
+    total: &str,
+    w: &str,
+) -> Result<(Option<f64>, [String; 2]), String> {
+    ratio_at(p, errors, total, w, None)
+}
+
+fn ratio_at(
+    p: &Api,
+    errors: &str,
+    total: &str,
+    w: &str,
+    at: Option<f64>,
+) -> Result<(Option<f64>, [String; 2]), String> {
+    let (eq, tq) = (at_window(errors, w), at_window(total, w));
     let errors = p.scalar(&eq, at)?;
     let total = p.scalar(&tq, at)?;
     let r = match total {

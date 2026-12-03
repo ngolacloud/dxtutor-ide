@@ -23,7 +23,7 @@ export function parsePrompt(v: unknown): IssuePrompt | null {
     template: typeof o.template === "string" ? o.template : "",
   };
 }
-import { parseBacklogCreated, type BacklogCreated } from "../domain/backlog";
+import { parseBacklogCreated, type BacklogCreated, type BacklogCreateRequest } from "../domain/backlog";
 import { branchName, startWipRefusal, viewsFor, type Filters, type QuickFilter, type Swim, type View } from "../domain/board";
 import { ptCopy } from "./messages";
 import { MAX_CODEVS, parseSprintPlan, type SprintPlan } from "../domain/plan";
@@ -344,8 +344,10 @@ export function makeProjectService(deps: ProjectDeps) {
     },
     /** `/project` (from the Co-Dev chat): creates the Project from `.dxtutor/backlog.json` and the plan Co-Dev
      *  proposed, after the human confirms the exact action (the shared dialog). The store creates it all in one
-     *  transaction (and audits it); `null` when refused, outside the desktop app or when the store says no. */
-    async createFromBacklog(o: { hash: string; plan: unknown; ready: boolean; issues: number; sprints: number }): Promise<BacklogCreated | null> {
+     *  transaction (and audits it); `null` when refused, outside the desktop app or when the store says no.
+     *  The issues the draft says are already built go straight to Done only when `o.done` (the person chose it on the
+     *  card) — the dialog lists them with their evidence, and the store checks it again in the folder. */
+    async createFromBacklog(o: BacklogCreateRequest): Promise<BacklogCreated | null> {
       const r = root();
       if (!r || !deps.gateway.available() || !deps.gateway.createFromBacklog) {
         deps.notify.toast(copy("backlogNeedsDesktop"));
@@ -353,15 +355,20 @@ export function makeProjectService(deps: ProjectDeps) {
       }
       if (deps.human) {
         const n = { issues: o.issues, sprints: o.sprints };
+        const built = o.built ?? [];
+        const done = !!o.done && built.length > 0;
         const d = await deps.human.approve({
           title: copy(o.ready ? "backlogCreateReady" : "backlogCreateTitle", n),
-          command: `project_create_from_backlog .dxtutor/backlog.json · ${o.issues} issues · ${o.sprints} sprints${o.ready ? " · ready" : ""}`,
+          command: `project_create_from_backlog .dxtutor/backlog.json · ${o.issues} issues · ${o.sprints} sprints${o.ready ? " · ready" : ""}${done ? ` · done ${built.length}` : ""}`,
           scope: r,
+          ...(built.length
+            ? { list: { heading: copy(done ? "backlogBuiltDone" : "backlogBuiltTodo", { n: built.length }), items: built, note: copy(done ? "backlogBuiltDoneNote" : "backlogBuiltTodoNote") } }
+            : {}),
         });
         if (!d.approved) return null;
       }
       try {
-        const c = parseBacklogCreated(await deps.gateway.createFromBacklog(r, o.hash, o.plan, o.ready, lang(), deps.workspace.workspaceRoot?.() ?? null));
+        const c = parseBacklogCreated(await deps.gateway.createFromBacklog(r, o.hash, o.plan, o.ready, lang(), deps.workspace.workspaceRoot?.() ?? null, !!o.done));
         if (!c) throw new Error(copy("backlogBad"));
         set({ status: "ready", project: c.project, error: null, view: "backlog" });
         return c;

@@ -13,6 +13,24 @@ export interface HostCaps {
   engine: string | null;
   note: string;
   timeTravel: { available: boolean; reason: string; perfEventParanoid: number | null; error?: string | null };
+  /** where lldb-dap and gdb were found (the login shell's PATH, a versioned name, a toolchain's folder) */
+  adapterPath?: string | null;
+  gdbPath?: string | null;
+  /** what installs the missing ones on this system (shown, never run: it asks for sudo) */
+  install?: InstallHint[];
+}
+
+export interface InstallHint { tool: string; manager: string; command: string }
+
+/** What the pane says about the debuggers: nothing when lldb-dap is there; with gdb only, what lldb-dap adds and how to
+ *  install it; with neither, how to install them (`hints` empty: this system's package manager is not known). */
+export interface ToolsNotice { level: "none" | "gdb-only"; hints: InstallHint[] }
+
+export function toolsNotice(h: HostCaps | null): ToolsNotice | null {
+  if (!h || h.adapter) return null;
+  const all = h.install ?? [];
+  if (h.gdbPath || h.engine === "gdb") return { level: "gdb-only", hints: all.filter((x) => x.tool === "lldb-dap") };
+  return { level: "none", hints: all };
 }
 
 export type ToolKey = "rcont" | "back" | "cont" | "over" | "into" | "out" | "cursor" | "rframe" | "restart" | "stop";

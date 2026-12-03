@@ -125,6 +125,8 @@ struct Hist {
     /// The project's tests run after Co-Dev worked on it (`tests` activity).
     test_runs: u32,
     test_failures: u32,
+    /// Created straight in Done from a backlog (already built): it has no cycle time.
+    imported: bool,
 }
 
 impl Hist {
@@ -384,6 +386,7 @@ pub fn compute(c: &Connection, root: &str, now: i64) -> Result<Reports, ProjectE
             blocks: vec![],
             test_runs: 0,
             test_failures: 0,
+            imported: false,
         });
         match kind.as_str() {
             "created" => h.created = at,
@@ -392,6 +395,7 @@ pub fn compute(c: &Connection, root: &str, now: i64) -> Result<Reports, ProjectE
             "blocked" if !h.blocks.last().is_some_and(|b| b.1.is_none()) => {
                 h.blocks.push((at, None))
             }
+            "imported" => h.imported = true,
             "unblocked" => {
                 if let Some(b) = h.blocks.last_mut().filter(|b| b.1.is_none()) {
                     b.1 = Some(at);
@@ -463,7 +467,8 @@ pub fn compute(c: &Connection, root: &str, now: i64) -> Result<Reports, ProjectE
     // cycle time of the finished issues
     for (key, cur) in &current {
         let Some(h) = hist.get(key) else { continue };
-        if cur.state != "done" {
+        // an issue imported as already built was never worked here: no cycle time to measure
+        if cur.state != "done" || h.imported {
             continue;
         }
         let Some(done) = h.last("done") else { continue };

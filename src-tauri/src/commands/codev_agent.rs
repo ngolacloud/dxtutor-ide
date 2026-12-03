@@ -98,7 +98,18 @@ pub async fn codev_agent_start(
         host_tools_v4: vec![std::sync::Arc::new(arch_propose)],
         host_tools_v8: vec![std::sync::Arc::new(crate::codeintel::OutlineTool)],
         host_tools_v11: vec![
-            std::sync::Arc::new(crate::backlog::BacklogProposeTool { emit: emit.clone() }),
+            std::sync::Arc::new(crate::backlog::BacklogProposeTool {
+                emit: emit.clone(),
+                built: false,
+            }),
+            std::sync::Arc::new(crate::backlog::ProjectProposeTool { emit: emit.clone() }),
+        ],
+        // toolset 18: `backlog_propose` takes what is already built, with its evidence
+        host_tools_v18: vec![
+            std::sync::Arc::new(crate::backlog::BacklogProposeTool {
+                emit: emit.clone(),
+                built: true,
+            }),
             std::sync::Arc::new(crate::backlog::ProjectProposeTool { emit }),
         ],
         // H3: `ide` — what the IDE knows, read by action (the Project of `board`)

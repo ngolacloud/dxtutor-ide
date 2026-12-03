@@ -29,6 +29,11 @@ pub struct DebugCapability {
     pub engine: Option<String>,
     /// A human-readable explanation of what is (or isn't) possible and the fallback.
     pub note: String,
+    /// Where the adapter and gdb were found (the login shell's `PATH`, a versioned name, a toolchain's folder).
+    pub adapter_path: Option<String>,
+    pub gdb_path: Option<String>,
+    /// What installs the missing ones on this system (`dbgtools::install_hints`; shown, never run).
+    pub install: Vec<crate::dbgtools::InstallHint>,
     /// Recording and replay (rr) — r23 F2: why not, when not.
     pub time_travel: TimeTravel,
 }
@@ -80,7 +85,7 @@ pub fn detect_time_travel() -> TimeTravel {
     let mut t = time_travel_from(
         cfg!(target_os = "linux"),
         on_path("rr").is_some(),
-        on_path("gdb").is_some(),
+        crate::dbgtools::gdb().is_some(),
         perf_event_paranoid(),
     );
     if t.available {
@@ -109,13 +114,25 @@ fn on_path(tool: &str) -> Option<PathBuf> {
 
 /// Detect the host's debug capability. Deterministic from `PATH`; never panics.
 pub fn detect_debug_adapter() -> DebugCapability {
-    let adapter = ADAPTERS
-        .iter()
-        .find(|a| on_path(a).is_some())
-        .map(|a| a.to_string());
+    let adapter_path = crate::dbgtools::lldb_dap();
+    let gdb_path = crate::dbgtools::gdb();
+    let adapter = adapter_path.as_ref().and_then(|p| {
+        let name = p.file_name()?.to_string_lossy().to_string();
+        // `lldb-dap-18` is an lldb-dap
+        ADAPTERS
+            .iter()
+            .find(|a| name == **a || name.starts_with(&format!("{a}-")))
+            .map(|a| a.to_string())
+    });
     let engine = ENGINES
         .iter()
-        .find(|e| on_path(e).is_some())
+        .find(|e| {
+            if **e == "gdb" {
+                gdb_path.is_some()
+            } else {
+                crate::dbgtools::find_in(e, &crate::dbgtools::search_path(), &[]).is_some()
+            }
+        })
         .map(|e| e.to_string());
     let available = adapter.is_some();
 
@@ -140,6 +157,9 @@ pub fn detect_debug_adapter() -> DebugCapability {
         adapter,
         engine,
         note,
+        adapter_path: adapter_path.map(|p| p.display().to_string()),
+        gdb_path: gdb_path.as_ref().map(|p| p.display().to_string()),
+        install: crate::dbgtools::install_hints_here(available, gdb_path.is_some()),
         time_travel: detect_time_travel(),
     }
 }

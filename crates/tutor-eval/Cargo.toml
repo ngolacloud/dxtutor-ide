@@ -38,3 +38,7 @@ rquickjs = "0.9"
 syn = { version = "2", features = ["full", "visit-mut"] }
 quote = "1"
 proc-macro2 = { version = "1", features = ["span-locations"] }
+
+[dev-dependencies]
+# GOTCHA-ETXTBSY: os programas falsos dos testes escrevem-se com o `write_exec` daqui
+tutor-testkit = { workspace = true }

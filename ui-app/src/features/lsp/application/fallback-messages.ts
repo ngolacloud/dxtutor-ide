@@ -5,9 +5,10 @@ import type { Messages } from "../../../app/i18n";
 
 export const LSP_FALLBACK_MESSAGES = {
   en: {
-    wordsNote: "Words from your open files — no suggestions from a language server",
+    wordsNote: "Words from your open files and the language's keywords — no suggestions from a language server",
     wordHere: "word",
     wordIn: "word · {file}",
+    keyword: "keyword",
     fmtNone: "Already formatted — without a language server only whitespace is tidied",
     fmtNoneKept: "Nothing to change without a language server: {what}",
     fmtDone: "Formatted without a language server: {what}",
@@ -26,9 +27,10 @@ export const LSP_FALLBACK_MESSAGES = {
     plainText: "Plain text",
   },
   ptAO: {
-    wordsNote: "Palavras dos ficheiros abertos — sem sugestões de um servidor de linguagem",
+    wordsNote: "Palavras dos ficheiros abertos e da linguagem — sem sugestões de um servidor de linguagem",
     wordHere: "palavra",
     wordIn: "palavra · {file}",
+    keyword: "palavra-chave",
     fmtNone: "Já está formatado — sem servidor de linguagem só se arrumam os espaços",
     fmtNoneKept: "Nada a mudar sem servidor de linguagem: {what}",
     fmtDone: "Formatado sem servidor de linguagem: {what}",

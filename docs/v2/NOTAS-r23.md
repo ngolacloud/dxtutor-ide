@@ -207,7 +207,7 @@ porque o motivo diz o que o desbloqueia. Nada disto foi esquecido: cada item est
 | Item | Fase | Porquê | O que desbloqueia |
 |---|---|---|---|
 | On-call, alertas e o drift «onde estás de on-call» na fila | F5b | Não há fonte de pager (PagerDuty, Opsgenie, Grafana OnCall); tu decidiste incidentes locais (Q9) | Escolher e ligar uma fonte de pager |
-| Capacidade, orçamento de erro (SLO) na revisão de PR e no deploy; confiança dos incidentes acima de «baixa» | F4c2, F5b | Não há fonte de métricas | **Feito para as métricas** (Prometheus, ver «Fonte de métricas», abaixo); os logs (Loki) são a parte (b) |
+| Capacidade, orçamento de erro (SLO) na revisão de PR e no deploy; confiança dos incidentes acima de «baixa» | F4c2, F5b | Não há fonte de métricas | **Feito**: métricas (Prometheus) e logs (Loki) — ver «Fonte de métricas» e «Fonte de logs», abaixo |
 | Custo da cloud e inventário (e a cobertura de IaC / «codify») | F5a | Não há ligadores; credenciais de leitura teriam de vir do Vault | Um ligador por fornecedor (AWS Cost Explorer, inventário com `aws/creds/…-readonly`) |
 | Quem mudou um recurso com drift | F4b | Precisa do registo de auditoria da cloud | Ligar o CloudTrail (ou equivalente) |
 | `dx-secret-check` (validar os segredos montados dentro do cluster) | F4c2 | A imagem do Job ainda não existe | Construir e publicar a imagem; o passo já está previsto e diz «não disponível» |
@@ -241,7 +241,7 @@ porque o motivo diz o que o desbloqueia. Nada disto foi esquecido: cada item est
 | Item | Fase | Notas |
 |---|---|---|
 | As chaves antigas em `~/.config/dxtutor/providers.json` continuam em texto | F4c1 | **Feito** (`feat/r23-hardening`): passam para o keychain na primeira leitura (o ficheiro é do assistente e do TUI, não só da UI antiga) |
-| Canary e blue-green no deploy | F4c2 | O rollout é rolling; o plano já tem o passo «Estratégia» |
+| Canary e blue-green no deploy | F4c2 | **Canary feito** (ponto 4, abaixo); blue-green continua de fora |
 | Credenciais dinâmicas do Vault durante o rollout | F4c2 | O rollout usa a identidade do kubeconfig |
 | Terragrunt e Helm no pipeline de IaC | F4b | O pipeline cobre tofu/terraform |
 | Separador «Golden paths» | F4b | Precisa de definir o que é um golden path no projecto |
@@ -267,8 +267,9 @@ porque o motivo diz o que o desbloqueia. Nada disto foi esquecido: cada item est
 2. ~~**Provar o que só foi testado com falsos:** instalar tflint/checkov/trivy/conftest/infracost/gitleaks, e fazer um
    deploy num cluster de staging (kind serve) — sem código novo, só verificação.~~ **Feito**; a prova encontrou dois
    defeitos, corrigidos (ver «Ferramentas reais»).
-3. **Uma fonte de métricas** (Prometheus): desbloqueia de uma vez o SLO, a capacidade e a confiança dos incidentes.
-   Parte (a), métricas: **feita**. Parte (b), logs (Loki): a seguir.
+3. ~~**Uma fonte de métricas** (Prometheus): desbloqueia de uma vez o SLO, a capacidade e a confiança dos incidentes.
+   Parte (a), métricas; parte (b), logs (Loki).~~ **Feito**: parte (a) em «Fonte de métricas», parte (b) em «Fonte de
+   logs» (abaixo).
 4. **Funcionalidades sem bloqueio:** canary, credenciais dinâmicas no rollout, Terragrunt/Helm.
 5. O resto (catálogo, GitOps, custo, inventário, pager) espera pelas tuas decisões sobre as fontes.
 
@@ -324,6 +325,89 @@ logs, em duas partes.
   medido está gasto, a capacidade diz que falta o kube-state-metrics e a confiança do incidente sobe de «low».
 - **Limites:** a capacidade é do cluster inteiro (não o delta do PR); o on-call continua «não ligado» (não há pager);
   um Prometheus com autenticação básica (em vez de bearer) não é suportado.
+
+## Fonte de logs (ponto 3, parte b — 2026-12-02)
+
+A parte que faltava do ponto 3: o Loki do projecto, só lido. Mesmas decisões da parte (a), e uma nova, pela regra de
+nunca adivinhar: **que streams são de um serviço declara-o o projecto**, não o dxtutor.
+
+- **Backend** (`tutor_platform::logs`): o endpoint é o campo `loki` do MESMO `.dxtutor/metrics.json` (o espaço já estava
+  declarado lá desde a parte (a)), com o mesmo cliente, as mesmas três autenticações e o mesmo token no keychain — a
+  conta é o URL, por isso o `metrics_token_set` serve os dois. No `.dxtutor/slo.json`, ao lado do SLO que já nomeia o
+  serviço: `logs` é o selector LogQL (`{app="web"}`, verificado ao carregar o ficheiro) e `logErrors`, opcional, o
+  filtro de linha de um erro.
+- **O que não se adivinha:** um serviço sem `logs` aparece como **não verificado, com o porquê** (na cronologia do
+  incidente e no Ops) — nunca com um selector inventado; sem `logErrors` conta-se **toda** a linha do serviço e a frase
+  di-lo, em vez de supor o que é um erro nos logs daquele projecto. Sem linhas na hora, não há número.
+- **Ligado a:** a fonte `logs` das Fontes de dados (o `obs` passou a ser só as métricas: o rótulo dizia «Métricas e
+  logs» para uma fonte que só media métricas), a secção «Loki» do Ops (endpoint, versão, selector e linhas da última
+  hora por serviço, token) e o botão «Check logs» de um incidente. Comandos novos: `logs_status` e
+  `incident_logs_check` (**360** comandos).
+- **Segredos:** um log é o sítio mais provável para um segredo aparecer, por isso **cada linha** que sai do backend
+  passa pela redacção do projecto e é cortada aos 200 caracteres, numa linha só. O token nunca chega à UI.
+- **Prova:** 10 testes contra um Loki falso (`cargo test -p tutor-platform logs::`) — o que se envia (`sum(count_over_time(
+  {app="web"} |= "level=error"[1h]))`, o `time` de 15 minutos antes da abertura, o `direction=backward` e o `limit` da
+  amostra), a ordem das linhas (a mais recente primeiro), um segredo numa linha de log que não sai, um serviço sem
+  selector, um `logs` que não é um selector recusado ao carregar, a forma da resposta do `buildinfo` (nua e embrulhada)
+  e um Loki que não responde; 7 na UI (`ops.test.ts`, `platform.test.ts`); e o passo `logs` do auto-teste, na app real.
+- **Medido contra um Loki a sério (3.7.11, 2026-12-02), e o que isso apanhou:** com `DXTUTOR_SELFTEST_LOKI` o passo
+  `logs` lê a versão, as 148 linhas da última hora e a cronologia do incidente («64 linhas na hora antes, 89 desde 15 min
+  antes de abrir»), com três linhas de exemplo. O servidor real desmentiu uma suposição que o Loki falso repetia: o
+  `/loki/api/v1/status/buildinfo` do Loki responde o objecto **nu**, sem o envelope `{status, data}` que a API de
+  consultas dele usa (o Prometheus 3.16.0 embrulha o mesmo caminho) — lido pelo `Api::get`, que exige o envelope,
+  QUALQUER Loki a sério aparecia como «não ligado». Corrigido com o `Api::get_body` (o corpo como vem), as duas formas
+  aceites (um gateway à frente pode embrulhar) e um teste para cada uma. O `metrics` no mesmo arranque continua a ler o
+  Prometheus pelo envelope (versão 3.16.0, token do Vault, linha do incidente).
+- **Limites:** sem suporte para autenticação básica (como na parte (a)); o Loki só aceita uma linha até ~1 h atrás
+  (`max_chunk_age/2`), o que limita até onde a cronologia de um incidente antigo pode ir buscar linhas novas; e os logs
+  ainda não entram em nenhum portão do deploy nem da revisão de PR: para já, servem o incidente e o Ops.
+
+## Canary no deploy guiado (ponto 4, parte a — 2026-12-02)
+
+O primeiro item do ponto 4. O passo «Estratégia», que até aqui só dizia «rolling», passa a ser uma escolha a sério.
+
+- **Divide-se por número de pods, porque é o que o Kubernetes simples dá.** Sem service mesh (nem Argo Rollouts nem
+  Flagger, que seriam dependências novas a instalar no cluster), não há encaminhamento por peso, por cabeçalho nem por
+  sessão: o que existe é um Deployment à parte (`<nome>-dxt-canary`) com os MESMOS rótulos de pod, atrás do Service que
+  já serve o workload — o Service equilibra entre todos os pods que o selector apanha, e a fatia é a dos pods. A fatia
+  que a UI mostra é a **alcançada**, nunca a pedida: 1 pod ao lado de 3 são 25%, e é isso que se diz.
+- **O estável não é tocado.** Começar o canary só aplica o Deployment novo; por isso abortar não repõe nada — apaga o
+  canary e acabou (`undo` nenhum, porque nada mudou). Promover é o rollout normal da versão, e só depois o canary sai;
+  se o rollout falhar, o canary **fica** (está a servir a sua fatia, e tirá-lo é decisão de quem está lá).
+- **O que não pode ser canary recusa-se com o motivo** (`canary::Refusal`, regras no Rust): sem Deployment estável
+  (`no-stable`), sem Service que selecione os seus pods (`no-service`), uma fatia que chegaria a metade dos pods
+  (`share-too-big` — com um só pod estável não há canary), um manifesto de outro namespace (`other-namespace`), o nome
+  já usado (`name-taken`) ou um manifesto que não se lê (`bad-manifest`). O que não é Deployment (ConfigMap, Ingress) só
+  sai na promoção, e a UI di-lo.
+- **A análise é um conselho, não um portão automático:** os pods (prontos, reinícios, estados) do `kubectl`, e a taxa de
+  erro do canary SÓ se o projecto declarar `canaryErrors`/`canaryTotal` no `.dxtutor/slo.json` — senão lê o serviço todo
+  e **diz que é o serviço todo** (a mesma regra dos logs: que séries são do canary declara-o o projecto). Em produção um
+  ponto sem dados também prende a promoção, com excepção e motivo; em staging só avisa. O `may_promote` decide no Rust.
+- **O cluster é a verdade:** os canaries encontram-se pelo rótulo `dxtutor.io/canary=<12 hex da versão>`, por isso
+  fechar e abrir a IDE (ou outra máquina) encontra o que está a correr. Começar, promover e abortar passam pelo diálogo
+  de aprovação partilhado com os comandos exactos do backend (a UI nunca compõe um) e pelo registo de auditoria antes e
+  com o resultado (`canary-start`, `canary-promote`, `canary-abort`, `canary-removed`).
+- Comandos novos: `deploy_canary_plan`, `deploy_canary_start`, `deploy_canary_status`, `deploy_canary_promote` e
+  `deploy_canary_abort` (**367** comandos).
+- **Prova:** 9 testes contra um cluster falso (`cargo test -p tutor-platform deploy::canary`) — a aceitação de 1 pod em
+  4 (os comandos exactos, só o canary aplicado), cada código de recusa, a fatia e o período mal dados, encontrar o que
+  está a correr, o veredicto com os seus bloqueios e excepções, a frase diferente quando as métricas são do serviço
+  todo, o abort que só apaga o canary, e um cluster que não responde; 4 na UI (`deploy.test.ts`); e o passo `deploy` do
+  auto-teste, na app real contra o mesmo kubeconfig vazio: sem cluster o plano vem bloqueado, começar o canary é
+  recusado ANTES de qualquer linha de auditoria (nada correu), uma fatia de 90% é recusada no Rust, a análise diz
+  `pods:not_connected`, promover é recusado porque não há canary nenhum, e o abort grava a decisão ANTES de tentar.
+- **GOTCHA-ETXTBSY** (apanhado ao escrever estes testes, 1 corrida em ~10): num binário de teste com várias threads,
+  escrever um executável falso e correr-se logo pode dar «Text file busy» — o `fork` de outra thread herda o descritor
+  ainda aberto para escrita e o `execve` recusa enquanto esse processo filho viver. Medido com um reprodutor de 8
+  threads: **18–22 recusas em 3200** escritas directas, **0 em 9600** quando é o `cp` a criar o ficheiro (o descritor
+  passa a ser dele, e ele já saiu; uma ligação dura ou um `rename` não servem — trazem o inode do temporário e o
+  descritor com ele). Fechado em TODO o workspace: o crate novo `tutor-testkit` (só `[dev-dependencies]`, nada dele
+  entra na app) tem o `write_exec`, e os 10 sítios que escreviam um falso à mão passaram a usá-lo — `tutor-platform`
+  (`deploy`, `review`, o canary), `tutor-eval` (`gh`, `dbgtools`), `tutor-course-env` (podman/docker falsos) e
+  `src-tauri` (`codev_autonomy`, `dictation`, `lsp`). O `tutor-protect::hook` e o `tutor-scaffold` também escrevem
+  executáveis, mas são de produção e para a PESSOA correr depois: não entram nesta regra.
+- **Limites:** só pods, como acima; blue-green continua de fora; e a análise não para o canary sozinha (não há
+  rollback automático: quem decide é o humano).
 
 ## A seguir
 

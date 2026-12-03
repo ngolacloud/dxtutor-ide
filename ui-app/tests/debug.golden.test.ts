@@ -122,18 +122,22 @@ describe("sessão real (gdb, IPC falso)", () => {
       { stopped: true, reason: "end-stepping-range", func: "app::main", file: "/proj/crates/app/src/main.rs", line: 3, exited: false, exitCode: null },
       { stopped: true, reason: "exited-normally", func: "", file: "", line: 0, exited: true, exitCode: 0 },
     ];
+    // D1: o backend lista o programa (aqui um crate numa subpasta) e constrói-o pelo id — o comando é dele
+    const target = { id: "cargo:crates/app/Cargo.toml:app", kind: "cargo", label: "app · crates/app", program: "/proj/target/debug/app", cwd: "/proj/crates/app", build: ["cargo", "build", "--manifest-path", "/proj/crates/app/Cargo.toml", "-p", "app", "--bin", "app"] };
     ipc({
-      debug_available: () => true, debug_launch: () => null, debug_break: () => 1,
+      debug_available: () => true, debug_targets: () => [target], debug_build: () => ({ ok: true, out: "Finished" }),
+      debug_launch: () => null, debug_break: () => 1,
       debug_run: () => stops[0], debug_step: () => stops[1], debug_continue: () => stops[2],
       debug_locals: () => [{ name: "x", value: "1" }], debug_stack: () => [{ level: 0, func: "app::main", file: "/proj/crates/app/src/main.rs", line: 2 }],
       debug_stop: () => null,
     });
     w.PANE = "debug";
     await DM.startDebug();
-    expect(w.DXR.exec).toHaveBeenCalledWith("cargo build");
-    expect(calls.map((c) => c[0])).toEqual(["debug_available", "debug_launch", "debug_break", "debug_run", "debug_locals", "debug_stack"]);
-    expect(calls[1][1]).toMatchObject({ program: "/proj/target/debug/app", cwd: "/proj" });
-    expect(calls[2][1]).toMatchObject({ file: "crates/app/src/main.rs", line: 2 });
+    expect(w.DXR.exec).not.toHaveBeenCalled();
+    expect(calls.map((c) => c[0])).toEqual(["debug_available", "debug_targets", "debug_build", "debug_launch", "debug_break", "debug_run", "debug_locals", "debug_stack"]);
+    expect(calls[2][1]).toEqual({ root: "/proj", id: target.id });
+    expect(calls[3][1]).toMatchObject({ program: "/proj/target/debug/app", cwd: "/proj" });
+    expect(calls[4][1]).toMatchObject({ file: "crates/app/src/main.rs", line: 2 });
     expect(msg()).toMatch(/Parado em app::main/);
     expect(msg()).toMatch(/x1/); // a variável local
     expect(open).toHaveBeenCalledWith(w.ROOT + "crates/app/src/main.rs", 2);

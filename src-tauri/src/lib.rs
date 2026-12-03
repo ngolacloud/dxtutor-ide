@@ -99,14 +99,17 @@ use commands::codev_worktree::{
 };
 use commands::debug_cmds::{
     breakpoints_load, breakpoints_save, debug_attach, debug_attach_targets, debug_available,
-    debug_break, debug_capabilities, debug_continue, debug_data_breakpoints, debug_evaluate,
-    debug_exception_filters, debug_last_write, debug_launch, debug_locals, debug_pause,
-    debug_position, debug_read_memory, debug_record, debug_replay, debug_restart_frame,
-    debug_reverse, debug_run, debug_run_to, debug_set_breakpoints, debug_snapshot, debug_stack,
-    debug_step, debug_stop, debug_stop_on_panic, debug_test_targets, debug_threads, debug_travel,
-    debug_variables, debug_writes,
+    debug_break, debug_build, debug_capabilities, debug_continue, debug_data_breakpoints,
+    debug_evaluate, debug_exception_filters, debug_last_write, debug_launch, debug_locals,
+    debug_pause, debug_position, debug_read_memory, debug_record, debug_replay,
+    debug_restart_frame, debug_reverse, debug_run, debug_run_to, debug_set_breakpoints,
+    debug_snapshot, debug_stack, debug_step, debug_stop, debug_stop_on_panic, debug_targets,
+    debug_test_targets, debug_threads, debug_travel, debug_variables, debug_writes,
 };
-use commands::deploy::{deploy_plan, deploy_rollout};
+use commands::deploy::{
+    deploy_canary_abort, deploy_canary_plan, deploy_canary_promote, deploy_canary_start,
+    deploy_canary_status, deploy_plan, deploy_rollout,
+};
 use commands::devcontainer::{
     devcontainer_exec, devcontainer_info, devcontainer_session_down, devcontainer_session_exec,
     devcontainer_session_run, devcontainer_session_status, devcontainer_session_up,
@@ -127,7 +130,8 @@ use commands::iac::{iac_apply_command, iac_pipeline_run, iac_state};
 use commands::llm_policy::{llm_gateway_routes, llm_policy_status};
 use commands::lsp_install::{lsp_install_download, lsp_install_plan};
 use commands::metrics::{
-    incident_metrics_check, metrics_status, metrics_token_clear, metrics_token_set,
+    incident_logs_check, incident_metrics_check, logs_status, metrics_status, metrics_token_clear,
+    metrics_token_set,
 };
 use commands::missions::{compile_pipeline, run_drill, run_measured, trace_execution};
 use commands::ops::{
@@ -976,6 +980,8 @@ pub fn run() {
             std::thread::spawn(|| {
                 let _ = shellenv::get();
             });
+            // the debuggers are looked up in the login shell's PATH (an lldb-dap from swiftly, ~/.local/bin…)
+            tutor_eval::dbgtools::set_search_path(lsp::login_path);
             // LSP P2: where the user's override file and the approvals live; reload on change
             lsp::init(_app.handle());
             // Learn P3b: practice clusters idle for 20 min (or left by an earlier run) are deleted
@@ -1155,6 +1161,8 @@ pub fn run() {
             dictation_stop,
             dictation_cancel,
             debug_capabilities,
+            debug_targets,
+            debug_build,
             assistant_models,
             assistant_chat,
             assistant_chat_stream,
@@ -1268,6 +1276,8 @@ pub fn run() {
             metrics_token_set,
             metrics_token_clear,
             incident_metrics_check,
+            logs_status,
+            incident_logs_check,
             protect_hook_plan,
             protect_hook_install,
             secret_scan,
@@ -1287,6 +1297,11 @@ pub fn run() {
             vault_lease_revoke,
             deploy_plan,
             deploy_rollout,
+            deploy_canary_plan,
+            deploy_canary_start,
+            deploy_canary_status,
+            deploy_canary_promote,
+            deploy_canary_abort,
             runbook_list,
             runbook_parse,
             runbook_step,

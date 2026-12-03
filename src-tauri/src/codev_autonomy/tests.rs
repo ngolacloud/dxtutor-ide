@@ -27,9 +27,9 @@ struct Rig {
 /// is open.
 fn fake_gh(dir: &Path) -> String {
     let p = dir.join("gh");
-    std::fs::write(
+    tutor_testkit::write_exec(
         &p,
-        format!(
+        &format!(
             r#"#!/bin/sh
 echo "$@" >> "{d}/args"
 case "$1 $2" in
@@ -42,10 +42,7 @@ esac
 "#,
             d = dir.display()
         ),
-    )
-    .unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    );
     p.display().to_string()
 }
 

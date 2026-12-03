@@ -2,6 +2,7 @@
 
 import type { DataSource, EvidenceFile, Runbook, StepRun } from "../domain/types";
 import type { MetricsOverview } from "../domain/metrics";
+import type { LogsOverview } from "../domain/logs";
 import type { AcceptedRisk, ApplyInfo, CloudCli, CloudInventory, IacPlan, IacState, KubeState, KubeTarget, PipelineRun, Revision, Stage } from "../domain/types";
 
 export interface OpsPort {
@@ -32,6 +33,8 @@ export interface OpsPort {
   /** the Prometheus read token into the keychain (audited by the backend, never returned) */
   metricsTokenSet(root: string, url: string, token: string): Promise<void>;
   metricsTokenClear(root: string, url: string): Promise<void>;
+  /** the logs source: the Loki endpoint and, per service, its selector and last hour */
+  logs(root: string): Promise<LogsOverview>;
   /** writes docs/audit/evidence-YYYY-MM.md inside the project (this month so far) */
   exportEvidence(root: string): Promise<EvidenceFile>;
   kubeState(t: KubeTarget): Promise<KubeState>;

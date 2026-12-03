@@ -666,6 +666,28 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const got = await wait(() => names().includes("test_falha"), 20000);
       return { got, symbols: names() };
     });
+    // editing (2026-12-02): pares, aspas e a indentação do Enter na textarea real do WebKitGTK — o `insertText`
+    // (o caminho do browser, que o jsdom não tem) põe o texto, o cursor fica entre o par, o ficheiro grava-se, e o
+    // Ctrl+Z do editor desfaz o Enter.
+    await step("editing", async () => {
+      const key = ROOT + "notes/editing.rs";
+      writeFile(key, "fn f() ");
+      flushSave(); await idle();
+      openPath(key);
+      const ta = document.getElementById("ed-ta") as HTMLTextAreaElement;
+      ta.focus();
+      ta.setSelectionRange(7, 7);
+      const press = (k: string, o: KeyboardEventInit = {}) => { const e = new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...o }); ta.dispatchEvent(e); return e.defaultPrevented; };
+      const typed = [press("{"), press("Enter"), press('"')];
+      const afterTyping = ta.value, caret = ta.selectionStart;
+      flushSave(); await idle();
+      const onDisk = (await sh("cat", ["notes/editing.rs"])).stdout;
+      press("z", { ctrlKey: true });
+      const afterUndo = ta.value;
+      const out = { typed, afterTyping, caret, onDisk, afterUndo };
+      if (typed.includes(false) || afterTyping !== 'fn f() {\n    ""\n}' || caret !== 14 || onDisk !== afterTyping || afterUndo === afterTyping) throw new Error("editing: " + JSON.stringify(out));
+      return out;
+    });
     // run (ADR-0006, R2d): o pane Run lista os projectos da pasta pelo backend
     // (detect_projects) e os comandos de cada um — um package.json com um script real.
     await step("run", async () => {
@@ -1101,18 +1123,40 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const rec = await inv("deploy_rollout", { root, planId: plan.id, confirm: null, reason: "self-test", waivers: [] }) as { ok: boolean; failedStep: string | null; version: string; issue: string | null; env: string };
         off();
         const recs = await inv("deploy_records", { root, shas: [plan.version.slice(0, 12)] }) as Array<{ env: string; ok: boolean }>;
+        /* NOTAS-r23 ponto 4: o canary, contra o MESMO kubeconfig vazio. Sem cluster não há canary: o plano vem
+           bloqueado, começá-lo é recusado ANTES de qualquer auditoria (nada corre), a análise diz que o cluster não
+           respondeu, promover é recusado porque não há canary nenhum, e o abort audita a decisão ANTES de tentar. */
+        // o rollout acima gastou o plano (um plano serve uma vez): o canary pede o seu
+        const cp0 = await inv("deploy_plan", { root, target: target("staging") }) as { id: string };
+        const cPlan = await inv("deploy_canary_plan", { planId: cp0.id, share: 25, period: "15m" }) as { blocked: string | null; workloads: unknown[]; askedShare: number };
+        const cStart = await inv("deploy_canary_start", { root, planId: cp0.id, share: 25, period: "15m", reason: "self-test" }).then(() => "started", (e) => String(e));
+        const cBad = await inv("deploy_canary_plan", { planId: cp0.id, share: 90, period: "15m" }).then(() => "planned", (e) => String(e));
+        const cStatus = await inv("deploy_canary_status", { root, target: target("staging"), version: plan.version, period: "15m", deployments: ["web"] }) as { verdict: string; found: unknown[]; points: Array<{ id: string; status: string; summary: string }>; abortCommands: string[] };
+        const cProm = await inv("deploy_canary_promote", { root, planId: cp0.id, period: "15m", confirm: null, reason: "self-test", waivers: [], canaryWaivers: [] }).then(() => "promoted", (e) => String(e));
+        const cAbort = await inv("deploy_canary_abort", { root, target: target("staging"), version: plan.version, reason: "self-test" }).then((g) => `gone:${(g as string[]).join(",")}`, (e) => String(e));
         const rows = await projectClient().audit(root, null) as Array<{ origin: string; tool: string | null; call: string | null }>;
         const audited = ["rollout", "rollout-failed"].every((c) => rows.some((r) => r.origin === "ide" && r.tool === "deploy" && r.call === c));
+        const deployCalls = rows.filter((r) => r.origin === "ide" && r.tool === "deploy").map((r) => r.call ?? "");
+        const canary = {
+          blocked: (cPlan.blocked ?? "").slice(0, 60), workloads: cPlan.workloads.length, start: cStart.slice(0, 90), badShare: cBad.slice(0, 60),
+          verdict: cStatus.verdict, found: cStatus.found.length, point: cStatus.points.map((x) => `${x.id}:${x.status}`).join(","),
+          abortCommands: cStatus.abortCommands.length, promote: cProm.slice(0, 60), abort: cAbort.slice(0, 60),
+          /* começar um canary bloqueado nunca é auditado (nada correu); abortar é auditado ANTES de tentar */
+          startAudited: deployCalls.includes("canary-start"), abortAudited: deployCalls.includes("canary-abort"),
+        };
         const out = {
           version: plan.version.slice(0, 10), issue: plan.issue, secretsFromVault: plan.secretsFromVault, gates: st, hints: plan.gates.filter((g) => g.status === "not_installed").every((g) => !!g.hint),
           stagingBlockers: plan.blockers, prodBlockers: prod.blockers, prodWaivable: prod.waivable, noConfirm: noConfirm.slice(0, 90), unconfirmed: unconfirmed.slice(0, 90), forced: forced.slice(0, 90),
           rec: { ok: rec.ok, failedStep: rec.failedStep, env: rec.env, issue: rec.issue }, records: recs.map((r) => `${r.env}:${r.ok}`), lines: lines.length, audited,
-          leaked: lines.some((l) => /DB_PASSWORD/.test(l)),
+          leaked: lines.some((l) => /DB_PASSWORD/.test(l)), canary,
         };
         if (st.version !== "ok" || plan.issue !== "SELF-9" || plan.secretsFromVault.join() !== "web-env" || st.admission !== "not_connected" || st["secret-check"] !== "not_connected" || !out.hints
           || plan.blockers.length || !prod.blockers.includes("approver") || prod.waivable.includes("approver") || prod.waivable.includes("staging") || !/blocked by/.test(noConfirm)
           || !/^.*blocked by: [a-z, -]*approver/.test(unconfirmed) || !/approver cannot be waived/.test(forced) || rec.ok || rec.failedStep !== "namespace"
-          || !recs.some((r) => r.env === "staging" && !r.ok) || !audited || out.leaked) throw new Error("deploy: " + JSON.stringify(out));
+          || !recs.some((r) => r.env === "staging" && !r.ok) || !audited || out.leaked
+          || !canary.blocked || canary.workloads || canary.start === "started" || !/share/.test(canary.badShare)
+          || canary.verdict !== "unknown" || canary.found || canary.point !== "pods:not_connected" || canary.abortCommands !== 1
+          || !/there is no canary of/.test(canary.promote) || canary.abort === "gone:" || canary.startAudited || !canary.abortAudited) throw new Error("deploy: " + JSON.stringify(out));
         return out;
       } finally {
         delete FS[kc]; delete FS[man]; flushSave(); await idle();
@@ -1247,6 +1291,41 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       } finally {
         delete FS[ROOT + ".dxtutor/metrics.json"]; delete FS[ROOT + ".dxtutor/slo.json"]; flushSave(); await idle();
         await v.revoke(w).catch(() => undefined);
+      }
+    });
+    // NOTAS-r23 ponto 3(b): a fonte de logs (Loki) na app real. Com um Loki do runner (DXTUTOR_SELFTEST_LOKI) prova-se
+    // a leitura; sem ele prova-se o caminho HONESTO, que é o que mais interessa: a fonte aparece na lista de fontes, um
+    // endereço que não serve `/loki/api/v1` NUNCA é dado como ligado, e a verificação de um incidente é recusada no
+    // Rust («no logs source») em vez de devolver números inventados.
+    await step("logs", async () => {
+      const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
+      const env = async (k: string) => ((await sh("printenv", [k])) as { stdout: string }).stdout.trim();
+      const loki = await env("DXTUTOR_SELFTEST_LOKI"), prom = await env("DXTUTOR_SELFTEST_PROM");
+      const url = loki || prom || "http://127.0.0.1:1";
+      const root = R.root as string;
+      writeFile(ROOT + ".dxtutor/metrics.json", JSON.stringify({ loki: { url, auth: { kind: "none" } } }, null, 2));
+      writeFile(ROOT + ".dxtutor/slo.json", JSON.stringify({ services: [{ name: "web", objective: 99, window: "5m", errors: "e[$window]", total: "t[$window]", logs: '{job="web"}' }] }, null, 2));
+      flushSave(); await idle();
+      try {
+        const sources = await inv("sources_status", { root }) as Array<{ kind: string; connected: boolean; notes: string }>;
+        const row = sources.find((s) => s.kind === "logs");
+        type O = { configured: boolean; connected: boolean; url: string | null; version: string | null; notes: string; services: Array<{ service: string; selector: string | null; lastHour: number | null; notes: string }> };
+        const o = await inv("logs_status", { root }) as O;
+        const inc = await inv("incident_open", { root, title: "selftest log check", severity: "SEV-4" }) as { id: number };
+        let lines: string[] = [];
+        let refusal = "";
+        try { lines = await inv("incident_logs_check", { root, id: inc.id }) as string[]; } catch (e) { refusal = String(e); }
+        const res = { real: !!loki, url: o.url, configured: o.configured, connected: o.connected, version: o.version, notes: o.notes, row: row ? { connected: row.connected, notes: row.notes } : null, services: o.services, lines, refusal };
+        if (!row) throw new Error("logs: the source is missing from sources_status — " + JSON.stringify(res));
+        if (!o.configured || o.url !== url) throw new Error("logs: " + JSON.stringify(res));
+        if (loki) {
+          if (!o.connected || !row.connected || !lines.length || !/^logs · web: /.test(lines[0])) throw new Error("logs (real Loki): " + JSON.stringify(res));
+        } else if (o.connected || row.connected || !refusal.includes("no logs source") || lines.length) {
+          throw new Error("logs (the honest path): " + JSON.stringify(res));
+        }
+        return res;
+      } finally {
+        delete FS[ROOT + ".dxtutor/metrics.json"]; delete FS[ROOT + ".dxtutor/slo.json"]; flushSave(); await idle();
       }
     });
     // A8: «Under the hood» real com a toolchain desta máquina — as instruções de uma linha em debug e
@@ -1659,6 +1738,28 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     await step("run", () => runProbe());
     await step("infraProject", () => infraProjectProbe());
   }
+  /* o botão direito numa pasta do explorador (features/explorer-menu): na raiz, um projecto do workspace, as entradas do
+     fluxo do projecto; «Abrir no terminal» abre uma shell nessa pasta */
+  if (R.root && R.term) await step("explorerMenu", async () => {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    const key = ROOT.replace(/\/$/, "");
+    await wait(() => !!document.querySelector(`#exp-sections .row[data-dpath="${CSS.escape(key)}"]`), 5000);
+    const row = document.querySelector<HTMLElement>(`#exp-sections .row[data-dpath="${CSS.escape(key)}"]`);
+    if (!row) throw new Error("no tree row for the workspace's folder");
+    const r = row.getBoundingClientRect();
+    row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left + 10, clientY: r.top + 5 }));
+    const menu = document.getElementById("exp-menu");
+    const entries = menu ? [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((e) => e.dataset.on) : [];
+    const title = menu?.querySelector(".ov-title")?.textContent ?? null;
+    const before = R.term!.inspect().terminals.map((t) => t.id);
+    menu?.querySelector<HTMLElement>('[data-on="terminal"]')?.click();
+    const fresh = () => R.term!.inspect().terminals.find((t) => !before.includes(t.id));
+    const inFolder = await wait(() => fresh()?.cwd === R.root, 10000);
+    const t = fresh();
+    if (t) R.term!.inspect().kill(t.id);
+    if (!entries.includes("backlog") || !entries.includes("board") || !inFolder || document.getElementById("exp-menu")) throw new Error(`menu ${JSON.stringify(entries)}, terminal cwd ${t?.cwd}`);
+    return { title, entries, terminalCwd: t?.cwd };
+  });
   /* P3 (NOTAS-desempenho): o IDE não trava a máquina — limites medidos no fim do auto-teste (binário debug, Xvfb) */
   await step("perf", () => perfProbe());
   /* sem handlers inline em lado nenhum do DOM vivo (depois de o auto-teste ter aberto as vistas) e sem violações do CSP */
@@ -1672,6 +1773,35 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     await new Promise((r) => setTimeout(r, 50));
     const ran = b.dataset.ran === "1"; b.remove();
     return { inlineHandlers, violations, inlineBlocked: !ran };
+  });
+  /* New Project (2026-12-02): cada fase chega à UI enquanto o backend cria (`scaffold://progress`), na app real — um
+     nginx (sem dependências) numa pasta temporária. É o último passo: no fim o projecto novo abre-se como workspace. */
+  await step("newproject", async () => {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    const { newProject: np } = await import("../../features/newproject/index");
+    const parent = (await sh("mktemp", ["-d"])).stdout.trim();
+    np.open();
+    if (!(await wait(() => !!np.state().templates, 10000))) throw new Error("newproject: no templates");
+    np.pick("nginx");
+    np.setParent(parent);
+    np.setName("selftest-edge");
+    // as fases vistas ENQUANTO cria (prova de que os eventos chegam antes do fim)
+    const seen = new Set<string>();
+    const off = np.onChange(() => { if (np.state().step === "busy") np.state().phases.forEach(p => seen.add(`${p.id}:${p.state}`)); });
+    const made = np.create();
+    const dialog = await wait(() => !!document.querySelector("#approval .appr-cmd"), 10000);
+    const cmd = document.querySelector("#approval .appr-cmd")?.textContent ?? "";
+    (document.querySelector("#approval #appr-ok") as HTMLElement | null)?.click();
+    const ok = await made;
+    off();
+    const s = np.state();
+    const phases = s.phases.map(p => `${p.id}:${p.state}`);
+    const onDisk = (await sh("sh", ["-c", `git -C '${parent}/selftest-edge' log --oneline | head -1`])).stdout.trim();
+    np.close();
+    const out = { dialog, cmd: cmd.slice(0, 160), ok, phases, seenWhileBusy: [...seen].sort(), error: s.error, onDisk };
+    if (!dialog || !ok || !seen.has("files:ok") || phases[0] !== "files:ok" || phases[2] !== "install:skipped" || phases[4] !== "open:ok" || !/chore: scaffold/.test(onDisk))
+      throw new Error("newproject: " + JSON.stringify(out));
+    return out;
   });
   rep.errors = R.errors;
   await app.selftestReport(rep);

@@ -385,3 +385,4 @@
 .bl-m,.bl-n{color:var(--fg-dim);margin:6px 0}
 .bl-act{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .bl-res:empty{display:none}.bl-res{margin-top:8px}.bl-ok{color:var(--fg-bright);font-weight:600}
+.bl-done{display:flex;gap:6px;align-items:center;margin:6px 0;color:var(--fg-bright);cursor:pointer}

@@ -27,7 +27,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 358 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 367 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -47,7 +47,7 @@ dependências — só `bash`/`awk`/`grep`). Verifica:
   terminal, mensagens a um agente/par/assistente em curso, ditado, gravações com debounce) e os puros e baratos.
 - **A7–A8** — fronteiras da Clean Architecture das features extraídas (abaixo).
   A var `FEATURES` do `arch-check.sh` lista quais governam (hoje `codev`, `ext`,
-  `codereview`, `scm`, `debug`, `board`, `visualizer`, `infra`, `panel`, `learn`, `arch`, `testing`, `lsp`, `project`, `hood` — o «Under the hood» e o traço reais da A8 — `ops` — o separador Ops da A9 —, `codebase` — Dependencies e Onboarding da A10 —, `comments`, `welcome` — a página de boas-vindas da r23 F6 — `protect` — a protecção de dados da r23 F4a — `vault` — o Vault da r23 F4c — `deploy` — o deploy guiado da r23 F4c2 — e `integration` — o painel «Rever e integrar» da fase 4 do Multi Co-Dev); cada nova
+  `codereview`, `scm`, `debug`, `board`, `visualizer`, `infra`, `panel`, `learn`, `arch`, `testing`, `lsp`, `project`, `hood` — o «Under the hood» e o traço reais da A8 — `ops` — o separador Ops da A9 —, `codebase` — Dependencies e Onboarding da A10 —, `comments`, `welcome` — a página de boas-vindas da r23 F6 — `protect` — a protecção de dados da r23 F4a — `vault` — o Vault da r23 F4c — `deploy` — o deploy guiado da r23 F4c2 — e `integration` — o painel «Rever e integrar» da fase 4 do Multi Co-Dev — `editing` — pares, aspas e indentação ao escrever — e `explorer-menu` — o botão direito numa pasta do explorador, com o fluxo do projecto: backlog pelo Co-Dev, Project, conversa, testes, lint, RUN, terminal); cada nova
   extracção acrescenta-se lá. A `arch` (Studio de arquitectura de sistema, separador «Architecture»)
   é uma feature nova e tipada, separada do Studio do catálogo cloud (`features/studio.ts`). Nota: desde a U4i do ADR-0004 nenhuma
   feature tem `@ts-nocheck` (os resíduos `infra.ts`/`visualizer.ts` e o interpretador `vzRun`
@@ -294,6 +294,24 @@ Regras:
 - Testes: `cargo test -p tutor-eval dapc testbins dap::` (sessões reais com o lldb-dap e um projecto Cargo real),
   `tests/debug.r23.test.ts` e o passo `debugR23` do auto-teste (o teste da cache LRU do brief falha no depurador, a
   correcção `pop_front`, run to cursor, e passa).
+
+### O F5 encontra o depurador e o programa (D1, `tutor_eval::dbgtools`/`dbgtargets`)
+
+- **O depurador** procura-se no PATH da shell de login (o `setup` dá-o: `dbgtools::set_search_path(lsp::login_path)`;
+  a app aberta pelo lançador não via o `lldb-dap` do swiftly nem o de `~/.local/bin`), em nomes com versão
+  (`lldb-dap-18`, o do Ubuntu) e em `/usr/lib/llvm-*/bin`, `~/.local/share/swiftly/bin` e no LLVM do Homebrew; o gdb e o
+  rr pelo mesmo PATH. O `debug_capabilities` diz onde os encontrou (`adapterPath`, `gdbPath`) e o que instala os que
+  faltam neste sistema (`install`, pelo `/etc/os-release`: apt/dnf/pacman/zypper, `xcode-select` no macOS). O painel
+  mostra-o (`ui/tools-view.ts`: os comandos com «Copiar» — o dxtutor nunca corre um `sudo` — e «Verificar de novo», que
+  pergunta outra vez ao host); só com o gdb diz o que o lldb-dap acrescenta.
+- **O programa:** `debug_targets(root)` lista o que se pode depurar — os binários e exemplos de cada pacote Cargo da pasta
+  (`cargo metadata --no-deps`, até 2 níveis: workspaces, subpastas, `CARGO_TARGET_DIR`), os pacotes `main` de cada
+  módulo Go (`go list`, construídos com `-gcflags=all=-N -l` para `app_local_data_dir/debug-bin/<hash>`) ou, sem nada
+  disso, os executáveis ELF/Mach-O da pasta. Um só = esse; vários = a pessoa escolhe; nenhum = pergunta o caminho a dizer
+  que não encontrou nada. `debug_build(root, id)` constrói pelo id com o comando do backend (a UI nunca manda um), no
+  ambiente da shell de login. Python e o `dlv` do Go ficam para uma fase seguinte.
+- Testes: `cargo test -p tutor-eval dbgtools dbgtargets` (um workspace Cargo real), `tests/debug.find.test.ts`,
+  `tests/debug.golden.test.ts` (a sessão real agora lista e constrói pelo backend).
 
 ### Gravar e reproduzir da r23 F2b (`tutor_eval::rr`, `dapc::DapSession::replay`)
 
@@ -561,12 +579,21 @@ o mesmo nome substitui-as) e duas ferramentas do anfitrião (`src-tauri/src/back
   e só às issues a que não falta mais nada (a aprovação cobre os itens da DoR do projecto). Depois, cada issue Ready
   tem «Work on it with Co-Dev» (o prompt da issue, `project_issue_prompt`, com o âmbito e o código; um ficheiro do
   âmbito que ainda não existe diz «cria-o»).
+- **O que já está construído (conjunto 18, `TOOLSET_VERSION` 18):** o `backlog_propose` das sessões novas aceita
+  `done: {files, tests, note}` numa issue (o do 11 recusa-o; uma sessão do 11 retoma com a ferramenta de antes). As
+  regras são do Rust: `validate` (pelo menos um ficheiro, sem globs, uma construída só depende de construídas, nunca
+  numa sprint do plano) e `check_evidence` contra a pasta (os ficheiros existem; os testes existem e são ficheiros de
+  teste, `methods::is_test_change`). O cartão mostra-as à parte com a evidência e uma caixa (marcada) para as criar em
+  Done; o diálogo de aprovação lista-as. Com `done`, o `project_create_from_backlog` pede o papel (PO/Tech Lead, como
+  um Done), volta a conferir a evidência, marca os critérios e a DoD e move-as `todo → done` com a actividade
+  `imported`; os relatórios não as contam no tempo de ciclo (`reports::Hist.imported`). Sem `done`, ficam em To do
+  com a evidência na descrição.
 - **O Studio**: o «Generate backlog & delegate» (e a paleta, e o quadro vazio) com o agente manda `/backlog` com o
   desenho (`board/domain/backlog-context.ts`: componente, tecnologia, pasta, estado, ligações); sem agente (browser)
   fica o gerador antigo do quadro Tasks.
 - Testes: `cargo test -p tutor-board backlog`, `cargo test -p dxtutor-ide backlog`, `cargo test -p tutor-agent`
-  (`the_ide_commands_expand…`, `a_scope_file_that_does_not_exist_yet…`), `tests/codev.backlog.test.ts` e o caso do
-  conjunto 11 em `tests/codev.agent-chat.test.ts`.
+  (`the_ide_commands_expand…`, `a_scope_file_that_does_not_exist_yet…`), `tests/codev.backlog.test.ts`,
+  `tests/project.backlog.test.ts` e o caso do conjunto 11 em `tests/codev.agent-chat.test.ts`.
 
 ## Cada método muda as regras, e o Co-Dev segue-as (Project, Board B)
 
@@ -1157,7 +1184,7 @@ cpp, sql.
   linguagem do curso dá extensão, indentação e avaliador. Sem curso: «Coming soon», como uma
   linguagem sem plugin.
 - **Lições interactivas** (`tutor_core::lesson`; no Rust, todas as unidades: `u1` a `u26` e as de bases de dados `udb1` a `udb6`; no Go, todas as unidades: `u1` a `u20` e
-  `udb1` a `udb6`; no Python, por agora `py-u01` a `py-u11`, as outras ainda com `concepts` e drills): um passo
+  `udb1` a `udb6`; no Python, todas as unidades: `py-u01` a `py-u28` e `py-udb1` a `py-udb6`): um passo
   `concept` com `[[unit.step.lesson]]` (text/note/run/fail/trace/ask/table) abre num leitor a toda a largura no lugar do
   `body`. Cada texto é `{en, pt}` e o curso segue a língua da IDE (`[unit.pt]`, `[unit.step.pt]`, `justification_pt`): o backend manda as
   duas e só o `learn/domain/lesson.ts` (`localizeCourse`) escolhe, ao ler (`course()`; o `LOCALE` ainda não existe no eval).
@@ -1168,6 +1195,16 @@ cpp, sql.
   sozinho. GOTCHA-markdown: o `mdFull` não aguenta um `*` de código dentro de itálico/negrito (o teste `draws …` apanha-o).
   Testes: `cargo test -p tutor-core lesson`, `-p tutor-grade`, `-p dxtutor-ide a_forbidden_answer`, `tests/learn.lessons.test.ts`,
   `e2e/learn-lesson.e2e.ts`.
+- **Código com realce nos textos do curso** (2026-12-02): o markdown do Learning Track (enunciado, leitura, conceitos,
+  dicas, justificações, os blocos de texto das lições) passa por `mdFull(s, fenceHl)` — cada bloco de código é realçado
+  pela língua da cerca (```go, ```rust, ```sql; `syntax.ts::extOfLang`) com o `hlLines` do editor; uma cerca sem língua
+  (saídas, diagramas) fica texto. A solução de referência é realçada pela extensão. Sem o segundo argumento o `mdFull` dá o
+  HTML de sempre (os outros ecrãs e os goldens). O realce conhece as palavras-chave de cada linguagem dos cursos
+  (`LANG_KW`: `func` no Go, `def` no Python…), também no editor. Testes: `tests/syntax.test.ts`, `tests/learn.lessons.test.ts`.
+- **O treino de escrita compara só as linhas com código** (`learn/domain/drill.ts::drillState`, 2026-12-02): as linhas
+  vazias do alvo não contam (nem no «n/N linhas»), uma linha vazia a mais no que se escreveu não desalinha nada, e a
+  indentação não conta (tabs ou espaços). O alvo mostra-se com o ✓ ao lado da linha (o `.tl` global do Testing era
+  coluna: `.lt-target .tl` repõe a linha). Testes: `tests/learn.drill.test.ts`.
 - **Passos de projecto** (`tutor_core::ProjectFiles`, `crates/tutor-core/src/project.rs`): um
   desafio com `project` (starter/tests/solution em ficheiros, `main`, `readonly`) no lugar de
   `starter`/`tests`/`gabarito`. As regras (caminhos seguros, só editáveis na entrega, só de leitura
@@ -1586,6 +1623,22 @@ features/arch/
   várias sessões partilham `ui-app/dist` e a porta 4179 — para verificar, construir para
   uma pasta própria e servir noutra porta (ou `CI=1`).
 
+## Escrever código: pares, aspas e indentação (`ui-app/src/features/editing/`, 2026-12-02)
+
+Feature tipada (A7/A8). `domain/auto-edit.ts` (puro: texto + selecção → a edição, ou `null` e a tecla segue) fecha
+`()`/`[]`/`{}` e as aspas da linguagem (nunca o `'` no Rust; nunca depois de uma letra, de `\` ou a fechar uma string
+aberta na linha), passa por cima do fecho que está à frente, envolve a selecção, indenta no Enter (um nível depois de
+um opener ou do `:` do Python/YAML; `{|}` abre o bloco), põe o `}` no nível do `{` dele, indenta várias linhas com
+Tab/Shift+Tab e apaga um par vazio ou um nível com o Backspace. A unidade é a do ficheiro (`detectIndent` do
+`lsp/domain/safe-format.ts`); sem indentação, tabs no Go/Makefile, a do curso no Learning Track, senão 4 espaços.
+`ui/keys.ts::autoEditKey` é chamado no `keydown` da vista do ficheiro (`editor.ts`) e do Learning Track (`learn.ts`),
+depois dos atalhos deles; aplica pelo `insertText` (o Ctrl+Z e o `input` de sempre). GOTCHA: o AltGr chega como
+Ctrl+Alt no WebKitGTK (o `{` de um teclado português) — só Ctrl ou só Alt é atalho. A textarea do Learning Track tem
+o `data-path` do ficheiro do exercício (sem ele o completion por palavras não sabia a linguagem e só abria com
+Ctrl+Espaço); sem servidor, as sugestões juntam às palavras dos ficheiros as palavras-chave da linguagem
+(`lsp/domain/keywords.ts`, kind 14). Testes: `tests/editing.test.ts`, `tests/learn.frameworks.test.ts`, os de
+`lsp.fallback-*` e o passo `editing` do auto-teste (o `insertText` real, o cursor, a gravação e o Ctrl+Z).
+
 ## Comentários de linha para o Co-Dev (`ui-app/src/features/comments/`)
 
 Feature nova e tipada (governada por A7/A8), ao estilo do «Start discussion» do Antigravity: com o
@@ -1768,12 +1821,41 @@ Oito passos — Destino, Identidade, Segredos, Verificações, Estratégia, Apro
   (trivy/grype), secrets, secret-check (`dx-secret-check`: «not available» até a imagem existir), drift (IaC do
   ambiente: `iac::drift`), admission (`apply --dry-run=server`), slo («not connected»), window (janelas UTC), migrations,
   staging (produção: saudável e com esta versão) e approver.
-- Rollout (rolling; canary/blue-green depois): namespace, `apply -f -` sem os Secrets, anotação `dxtutor.io/version`,
-  `rollout status`; linhas pelo `deploy://output`. Auditado antes e com o resultado; registo na base do Project
-  (migração 11, `deploys`), que alimenta a coluna «environments» do ciclo de vida do commit (F3).
+- Rollout (rolling, ou o canary abaixo; blue-green depois): namespace, `apply -f -` sem os Secrets, anotação
+  `dxtutor.io/version`, `rollout status`; linhas pelo `deploy://output`. Auditado antes e com o resultado; registo na
+  base do Project (migração 11, `deploys`), que alimenta a coluna «environments» do ciclo de vida do commit (F3).
 - Testes: `cargo test -p tutor-platform deploy` (kubectl e gh falsos por scripts, repositório git real),
   `cargo test -p tutor-board deploy_records`, `tests/deploy.test.ts`, `tests/infra.r5c1.test.ts` e o passo `deploy` do
   auto-teste (kubeconfig temporário vazio: nunca os clusters do utilizador).
+
+### Canary por pods (NOTAS-r23 ponto 4, `tutor_platform::deploy::canary`)
+
+O passo «Estratégia» a sério. Sem service mesh (nem Argo Rollouts nem Flagger: seriam dependências novas no cluster), o
+Kubernetes simples só divide por NÚMERO DE PODS — um Deployment à parte `<nome>-dxt-canary` com os mesmos rótulos de
+pod, atrás do Service que já serve o workload. Regras, todas no Rust:
+- **A fatia é a alcançada, nunca a pedida** (1 pod ao lado de 3 são 25%, e é isso que se diz); tem de ficar ABAIXO de
+  metade dos pods (`MAX_SHARE`), por isso com um só pod estável não há canary. Fatias oferecidas: 10, 25, 50%.
+- **O estável não é tocado:** começar só aplica o canary, por isso abortar não repõe nada (`remove`: apaga e acabou, sem
+  `undo`). Promover é o rollout normal e só depois o canary sai; se o rollout FALHAR o canary fica (está a servir a sua
+  fatia). A UI nunca compõe um comando: o `plan` e o `analyse` dão-lhos (`abort_commands` incluído).
+- **Recusas com motivo** (`Refusal`): `no-stable`, `no-service`, `share-too-big`, `other-namespace`, `name-taken`,
+  `bad-manifest`. O que não é Deployment (ConfigMap, Ingress) só sai na promoção.
+- **A análise é um conselho:** pods (prontos, reinícios) e a taxa de erro do canary só se o projecto declarar
+  `canaryErrors`/`canaryTotal` no `.dxtutor/slo.json` — senão lê o serviço todo e DIZ que é o serviço todo. Em produção
+  um ponto sem dados prende a promoção (excepção com motivo); em staging avisa. `may_promote` decide.
+- **O cluster é a verdade:** encontram-se pelo rótulo `dxtutor.io/canary=<12 hex da versão>` (sobrevive a fechar a IDE).
+  Começar/promover/abortar: diálogo partilhado + auditoria antes e com o resultado.
+- GOTCHA-ETXTBSY (medido aqui, 1 em ~10 corridas de `cargo test -p tutor-platform`): num binário de teste com várias
+  threads, escrever um executável falso e correr-se logo dá «Text file busy» — o `fork` de outra thread herda o
+  descritor de escrita ainda aberto e o `execve` recusa enquanto esse filho viver. Todo o programa falso dos testes
+  do workspace se escreve com o `tutor_testkit::write_exec` — crate `crates/tutor-testkit`, só `[dev-dependencies]`
+  (nada dele entra na app): escreve o corpo num ficheiro temporário e manda o `cp` criar o destino, para que este
+  processo nunca tenha um descritor de escrita aberto para o ficheiro que vai correr (um `rename` ou uma ligação dura
+  não servem: trazem o inode do temporário, e o descritor com ele). Nunca `fs::write` + `chmod` para um falso.
+- Comandos: `deploy_canary_plan`/`_start`/`_status`/`_promote`/`_abort` (367). Testes: `cargo test -p tutor-platform
+  deploy::canary` (cluster falso: a aceitação de 1 pod em 4, cada recusa, o veredicto, o abort), `tests/deploy.test.ts`
+  e o passo `deploy` do auto-teste (sem cluster: o plano bloqueado, começar recusado SEM auditoria, promover recusado
+  por não haver canary, e o abort auditado antes de tentar).
 
 ## Runbooks, fontes de dados e evidências (r23 F5a, `tutor_platform::runbook`/`policy`/`sources`, `features/ops`)
 
@@ -1845,6 +1927,33 @@ O Prometheus do projecto, só lido (`GET /api/v1/…`). Desbloqueia o portão `s
   API são os erros), `deploy::tests::the_slo_gate_and_its_waiver`, `review::…capacity_and_error_budget_from_metrics`,
   `tests/ops.test.ts`, `tests/platform.test.ts` e o passo `metrics` do auto-teste (Prometheus e Vault dev do runner).
 
+## Fonte de logs (NOTAS-r23 ponto 3(b), `tutor_platform::logs`)
+
+O Loki do projecto, só lido (`GET /loki/api/v1/…`), para a cronologia de um incidente e para o Ops:
+- **Configuração:** o campo `loki` do MESMO `.dxtutor/metrics.json` (URL + `auth` `none`/`keychain`/`vault`, o cliente e
+  o token da fonte de métricas; a conta do keychain é o URL, por isso o `metrics_token_set` serve os dois).
+- **Que streams são de um serviço di-lo o projecto:** no `.dxtutor/slo.json`, ao lado do SLO, `logs` (selector LogQL,
+  p.ex. `{app="web"}`; o `load_slos` recusa um que não comece por `{`) e, opcional, `logErrors` (o filtro de linha de um
+  erro). **Nada é adivinhado:** um serviço sem selector é reportado como não verificado, com o porquê; sem `logErrors`
+  conta-se TODA a linha e a frase di-lo.
+- **Incidente:** `incident_logs_check` põe na cronologia, como verificações feitas, quantas linhas cada serviço registou
+  na hora antes da abertura e desde 15 min antes dela, as últimas 3 linhas e quais os serviços sem selector.
+- **Segredos:** cada linha de log passa pela redacção (`tutor_protect`) e é cortada aos 200 caracteres, numa linha só —
+  um log é o sítio mais provável para um segredo aparecer. O token nunca chega à UI.
+- **UI:** a fonte `logs` nas Fontes de dados (o `obs` passou a ser só «Métricas») e a secção «Loki» do Ops
+  (`features/ops`: `domain/logs.ts`, `logs_status`), com «Check logs» no painel do incidente.
+- GOTCHA-A8: o código da subárvore da feature não pode dizer `window` — a janela de contagem é «a última hora»/`period`.
+- **GOTCHA-buildinfo (medido no Loki 3.7.11, 2026-12-02):** ao contrário do Prometheus (3.16.0: `{"status":"success",
+  "data":{…}}`), o Loki responde ao `/loki/api/v1/status/buildinfo` com o objecto NU — sem o envelope `{status, data}`
+  que a API de consultas dele usa. Lê-se pelo `Api::get_body` (o corpo como vem) e aceitam-se as duas formas (um gateway
+  à frente pode embrulhar); lido pelo `Api::get`, QUALQUER Loki a sério aparecia como «não ligado». O Loki falso dos
+  testes dizia o envelope — foi essa suposição que o servidor real desmentiu.
+- Testes: `cargo test -p tutor-platform logs::` (Loki falso: as consultas enviadas, a ordem das linhas, o segredo que
+  não sai, o selector recusado, o Loki que não responde), `tests/ops.test.ts`, `tests/platform.test.ts` e o passo `logs`
+  do auto-teste (com `DXTUTOR_SELFTEST_LOKI` lê a sério — provado a 2026-12-02 contra o Loki 3.7.11: versão, 148
+  linhas da última hora e a cronologia do incidente; sem ele prova que um endereço que não serve `/loki/api/v1` nunca
+  é dado como ligado).
+
 ## Novo projecto: os templates do Delonix (`crates/tutor-scaffold`, `ui-app/src/features/newproject/`)
 
 O mesmo princípio do `delonix init -t`, com os mesmos templates: **13** (Rust, Go, Node.js, FastAPI, Django, NestJS,
@@ -1860,7 +1969,13 @@ Dockerfile, compose, CI, ADRs, runbooks, dotfiles).
   `git init` em `main` e commit `chore: scaffold`. O `build.rs` embute os ficheiros (com o bit de execução). Um template
   novo vindo do Delonix precisa de uma linha no `CATALOG` (o teste `every_template_has_a_catalog_row…` reprova-o).
 - **Comandos** (`commands/scaffold.rs`): `project_templates`, `project_new_plan` (o que vai acontecer; não escreve) e
-  `project_new` (cria, auditado no projecto novo antes e com o resultado). O certificado local (`tls/`) dos templates
+  `project_new` (cria, auditado no projecto novo antes e com o resultado).
+- **Fases e dependências (2026-12-02):** `project_new` instala as dependências com o comando do backend
+  (`tutor_scaffold::install_command`: `cargo fetch`, `go mod download`, `uv sync`, `pnpm install`, `composer install …`;
+  escreve o lockfile, que entra no primeiro commit), mostrado no diálogo de aprovação; com `install: false` só gera o
+  lockfile, como antes. Cada fase (`files`, `secrets`, `install`, `git`; a UI junta `open`) vai por `scaffold://progress`
+  e a saída da instalação por `scaffold://output`; corre no seu grupo de processos (o `killpg` aos 15 min leva os filhos,
+  que seguravam os pipes). Passo `newproject` do auto-teste (o último: abre o projecto novo como workspace). O certificado local (`tls/`) dos templates
   com HTTPS não é gerado: o resumo diz como.
 - **UI** (`features/newproject`, governada por A7/A8): um modal como o do Learning Track (Linguagens, Frameworks,
   Servidores web, Aplicações), o formulário (nome, pasta, versão), o diálogo de aprovação partilhado e a pasta aberta

@@ -1,5 +1,6 @@
 use super::*;
 use crate::keychain::MemStore;
+use tutor_testkit::write_exec;
 
 const APP: &str = "apiVersion: apps/v1
 kind: Deployment
@@ -159,13 +160,7 @@ esac
         log = log.display()
     );
     for (n, s) in [("kubectl", kubectl), ("gh", gh)] {
-        let p = bin.join(n);
-        std::fs::write(&p, s).unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
+        write_exec(&bin.join(n), &s);
     }
     bin
 }

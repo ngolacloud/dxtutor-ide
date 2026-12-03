@@ -19,3 +19,5 @@ libc = "0.2"
 
 [dev-dependencies]
 tempfile = { workspace = true }
+# GOTCHA-ETXTBSY: os programas falsos dos testes escrevem-se com o `write_exec` daqui
+tutor-testkit = { workspace = true }

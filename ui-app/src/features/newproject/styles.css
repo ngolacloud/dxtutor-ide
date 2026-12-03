@@ -18,3 +18,15 @@
 .np-ok{color:var(--fg-bright);font-weight:600}
 .np-notes{margin:8px 0 0 18px;font-size:12.5px;color:var(--fg)}
 .np-foot{display:flex;justify-content:space-between;align-items:center;margin-top:14px}
+/* a instalação das dependências (opcional) e o progresso da criação, fase a fase */
+.np-chk{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;align-items:center;margin:10px 0;font-size:12px}
+.np-chk small{grid-column:2}.np-chk code{font:11.5px var(--font-mono);color:var(--fg-bright)}
+.np-phases{list-style:none;margin:12px 0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:12.5px}
+.np-ph{display:flex;align-items:baseline;gap:8px;color:var(--fg-dim,#8b8b8b)}
+.np-ph code{font:11.5px var(--font-mono);color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%}
+.np-mk{width:14px;text-align:center;flex:none}
+.np-ph.running,.np-ph.ok{color:var(--fg-bright)}.np-ph.running .np-mk{animation:np-spin 1s linear infinite;display:inline-block}
+.np-ph.ok .np-mk{color:var(--ok,#3fb950)}.np-ph.failed,.np-ph.failed .np-mk{color:var(--err,#f14c4c)}
+@keyframes np-spin{to{transform:rotate(360deg)}}
+.np-log{margin:8px 0;font-size:12px}.np-log summary{cursor:pointer;color:var(--fg-dim,#8b8b8b)}
+.np-log pre{max-height:220px;overflow:auto;margin:6px 0 0;padding:8px;background:var(--bg-input);border:1px solid var(--border-strong);border-radius:6px;font:11.5px/1.45 var(--font-mono);white-space:pre-wrap;word-break:break-all}

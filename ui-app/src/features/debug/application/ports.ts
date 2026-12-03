@@ -12,6 +12,10 @@
 import type { Frame, Session, Stop, Var } from "../domain/session";
 import type { BpMeta, BreakpointSpec, DapThread, DataBp, LaunchInfo, VarNode, Watch } from "../domain/dap";
 import type { HostCaps } from "../domain/caps";
+
+/** A program F5 can debug (`debug_targets`): Cargo binaries and examples, Go `main` packages, or an executable of the
+ *  folder. `build` is shown to the person; the backend runs its own copy. */
+export interface DebugTarget { id: string; kind: string; label: string; program: string; cwd: string; build: string[] | null }
 import type { ConsoleLine, TestBinary } from "../domain/console";
 import type { Position, Recording, WriteHit } from "../domain/replay";
 import type { DebugCopy } from "./messages";
@@ -24,6 +28,9 @@ export interface DebugPort {
   launch(id: string, program: string, cwd: string, args?: string[]): Promise<LaunchInfo | void>;
   /** r23 F2: what this host can do (an adapter; rr for time travel), asked once */
   capabilities?(): Promise<HostCaps>;
+  /** D1: what F5 can debug in the folder, and building one of them (the backend's command, by id) */
+  targets?(root: string): Promise<DebugTarget[]>;
+  build?(root: string, id: string): Promise<{ ok: boolean; out: string }>;
   breakAt(id: string, file: string, line: number): Promise<number>;
   run(id: string): Promise<Stop>;
   cont(id: string): Promise<Stop>;
@@ -230,8 +237,8 @@ export interface DebugEngine {
   openLibFrames(from: number): void;
   askPanic(): void;
   copyPanic(): void;
-  /** the host's capabilities (asked once; null until they come) */
-  host(): Promise<HostCaps | null>;
+  /** the host's capabilities, asked once (`fresh`: ask again — D1, «Check again» after installing) */
+  host(fresh?: boolean): Promise<HostCaps | null>;
   /* ── r23 F2b ── */
   /** «Record and Replay Test…»: builds, picks a test, records it with rr and replays it (stops on its panic) */
   recordTest(): Promise<void>;

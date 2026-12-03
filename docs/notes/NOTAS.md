@@ -13,16 +13,18 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Project](#project) — 11 acções
 - [Testes](#testes) — 1 acção
 - [Servidor de linguagem (LSP)](#servidor-de-linguagem-lsp) — 13 acções
+- [Escrever código: pares, aspas e indentação automáticos](#escrever-codigo-pares-aspas-e-indentacao-automaticos) — 1 acção
 - [Protecção de dados — nenhum segredo sai da máquina](#proteccao-de-dados-nenhum-segredo-sai-da-maquina) — 4 acções
 - [Ops — infraestrutura, Kubernetes, runbooks e evidências](#ops-infraestrutura-kubernetes-runbooks-e-evidencias) — 12 acções
 - [Platform — a minha fila, revisão de PR de infra e incidentes](#platform-a-minha-fila-revisao-de-pr-de-infra-e-incidentes) — 3 acções
 - [Vault — segredos, sessão e credenciais dinâmicas](#vault-segredos-sessao-e-credenciais-dinamicas) — 3 acções
-- [Deploy guiado — staging e produção](#deploy-guiado-staging-e-producao) — 3 acções
+- [Deploy guiado — staging e produção](#deploy-guiado-staging-e-producao) — 4 acções
 - [Learning Track](#learning-track) — 9 acções
 - [Novo projecto: um projecto completo a partir dos templates do Delonix](#novo-projecto-um-projecto-completo-a-partir-dos-templates-do-delonix) — 1 acção
 - [RUN: correr o projecto como ele diz que corre](#run-correr-o-projecto-como-ele-diz-que-corre) — 5 acções
 - [A barra de título: minimizar, maximizar, fechar, arrastar e redimensionar](#a-barra-de-titulo-minimizar-maximizar-fechar-arrastar-e-redimensionar) — 2 acções
 - [Personalizar o layout: o que a moldura mostra e onde fica cada parte](#personalizar-o-layout-o-que-a-moldura-mostra-e-onde-fica-cada-parte) — 3 acções
+- [Botão direito numa pasta do explorador: o fluxo do projecto à mão](#botao-direito-numa-pasta-do-explorador-o-fluxo-do-projecto-a-mao) — 2 acções
 
 ---
 
@@ -55,12 +57,14 @@ O «/backlog» pede ao Co-Dev o backlog da pasta aberta: ele lê o código, o RE
 2. Revê o backlog no cartão (ou em .dxtutor/backlog.json, que podes editar).
 3. Escreve «/project» com o método e a capacidade, p.ex. «/project scrum, sprints de 2 semanas, 20 pontos», e revê o plano.
 4. Carrega em «Criar o Project» (ou «Criar e aprovar Ready») e confirma no diálogo. As issues prontas ficam com «Trabalhar … com o Co-Dev», que implementa cada uma nos ficheiros do seu âmbito.
+5. Num projecto que já tem código, o Co-Dev separa o que já está construído (com a evidência: os ficheiros e os testes) do que falta. Deixa marcada a caixa «Criar as N já construídas directamente em Done» para as levar para Done; desmarcada, ficam em To do com a evidência na descrição.
 
 **Fluxo (por dentro)**
 
 1. O «/backlog» abre uma sessão de backlog do agente v2 (conjunto de ferramentas 11): só estas sessões têm `backlog_propose` e `project_propose`; o pedido é a skill embutida `backlog` (um `.dxtutor/commands/backlog.md` substitui-a).
 2. `backlog_propose` valida o backlog com as regras do Project (no Rust): o que falta volta ao modelo, que corrige; o bom grava-se em `.dxtutor/backlog.json` e chega ao chat pelo evento `backlog://proposal`.
 3. `project_propose` só lê o ficheiro e valida o plano; criar é o comando `project_create_from_backlog`, que confere que o ficheiro não mudou, regista no registo de auditoria e cria tudo numa só transacção.
+4. Desde o conjunto 18, uma issue do rascunho pode trazer `done` (ficheiros, testes, nota): o `backlog_propose` confere na pasta que os ficheiros existem e que os testes são ficheiros de teste; ao criar com `done`, o store volta a conferir, marca os critérios e a DoD e move a issue para Done como «importada» (não conta no tempo de ciclo).
 
 **Dicas**
 
@@ -71,6 +75,7 @@ O «/backlog» pede ao Co-Dev o backlog da pasta aberta: ele lê o código, o RE
 
 - Só na app desktop, com uma pasta aberta e um provedor com agente.
 - «Criar e aprovar Ready» é do Product Owner ou do Tech Lead (quando a equipa está definida) e só aprova as issues a que não falta mais nada; as que esperam por uma dependência ficam por aprovar.
+- Levar as já construídas para Done também é do Product Owner ou do Tech Lead (quando a equipa está definida). Uma issue já construída nunca vai para uma sprint e só depende de outras já construídas.
 
 <sub>Cobre: `codev-backlog:open`, `codev-backlog:next`, `codev-backlog:create`, `codev-backlog:create-ready`, `codev-backlog:project`, `codev-backlog:work`</sub>
 
@@ -1419,7 +1424,7 @@ Um ficheiro Python, Go, Java, Shell, Makefile ou Dockerfile tem realce de sintax
 
 **Onde:** editor: ao escrever 2 letras de um nome · Ctrl+Espaço
 
-Quando nenhum servidor de linguagem sugere nada (não está instalado, não há pasta aberta, ou respondeu sem sugestões), a lista do completion mostra as palavras que já estão escritas: as do ficheiro (as mais perto do cursor primeiro) e as dos outros separadores abertos da mesma linguagem. A lista diz por cima que são palavras dos ficheiros abertos, e cada palavra diz de onde vem. Nunca se juntam às sugestões do servidor.
+Quando nenhum servidor de linguagem sugere nada (não está instalado, não há pasta aberta, ou respondeu sem sugestões), a lista do completion mostra as palavras que já estão escritas: as do ficheiro (as mais perto do cursor primeiro) e as dos outros separadores abertos da mesma linguagem; depois, as palavras-chave e os nomes de sempre da linguagem (`func`, `println!`, `fmt.Println`), para um ficheiro novo — um exercício do Learning Track — também ter sugestões. A lista diz por cima que são palavras dos ficheiros abertos, e cada palavra diz de onde vem. Nunca se juntam às sugestões do servidor.
 
 **Como usar**
 
@@ -1430,6 +1435,7 @@ Quando nenhum servidor de linguagem sugere nada (não está instalado, não há 
 
 1. Os ganchos do completion (`lsp/ui/completion-hooks.ts`) perguntam primeiro ao servidor; sem sugestões, perguntam à `lsp/application/word-completion.ts`, que junta as palavras (`lsp/domain/words.ts`: letras, dígitos, `_` e `$`, com pelo menos 3 caracteres; a que estás a escrever não conta).
 2. Os outros separadores lêem-se pelos stores (`app/store`), no máximo 8, só os da mesma linguagem do registo.
+3. As palavras-chave vêm de `lsp/domain/keywords.ts`, pelo `id` do registo de linguagens, e aparecem marcadas como palavra-chave.
 
 **Dicas**
 
@@ -1489,6 +1495,48 @@ Sem um servidor que formate o ficheiro, o Shift+Alt+F tira os espaços no fim da
 - Um ficheiro sem estilo dominante (tantas linhas com tabs como com espaços) não é re-indentado.
 
 <sub>Cobre: `lsp:format-fallback`</sub>
+
+---
+
+## Escrever código: pares, aspas e indentação automáticos
+
+O editor fecha os parênteses, os colchetes, as chavetas e as aspas, mantém a indentação quando carregas em Enter (e sobe um nível depois de um `{` ou do `:` do Python), põe o `}` no nível do `{` dele e indenta com a unidade do ficheiro. Vale no editor de ficheiros e no do Learning Track.
+
+<sub>Código: `ui-app/src/features/editing/` · revisto em 2026-12-02</sub>
+
+| Acção | Onde |
+|---|---|
+| [Pares, aspas e indentação ao escrever](#pares-aspas-e-indentacao-ao-escrever) | editor: ao escrever `(` `[` `{` `"` `'` `` ` `` · editor: Enter, Tab, Shift+Tab, Backspace · Learning Track: o editor do exercício |
+
+### Pares, aspas e indentação ao escrever
+
+**Onde:** editor: ao escrever `(` `[` `{` `"` `'` `` ` `` · editor: Enter, Tab, Shift+Tab, Backspace · Learning Track: o editor do exercício
+
+Escrever `(` dá `()` com o cursor no meio; com texto seleccionado, envolve-o. Escrever o fecho que já lá está passa por cima dele. O Enter entre `{` e `}` abre o bloco com o fecho na linha de baixo. O Backspace num par vazio apaga os dois, e nos espaços à cabeça da linha apaga um nível. O Tab com várias linhas seleccionadas indenta-as todas; o Shift+Tab tira um nível.
+
+**Como usar**
+
+1. Escreve normalmente: `func main() {` e Enter dá a linha de dentro já indentada e o `}` por baixo.
+2. Para envolver uma palavra em aspas ou parênteses, selecciona-a e escreve a aspa ou o parêntese.
+3. Selecciona várias linhas e carrega em Tab (ou Shift+Tab) para mudar a indentação de todas.
+
+**Fluxo (por dentro)**
+
+1. As regras são puras (`editing/domain/auto-edit.ts`): recebem o texto e a selecção e devolvem a edição; a linguagem vem do registo de linguagens pelo nome do ficheiro. `editing/ui/keys.ts` aplica-a pelo `insertText` do browser, por isso o Ctrl+Z desfaz cada passo e o ficheiro grava-se como quando escreves.
+2. A unidade de indentação é a que o ficheiro já usa (tabs ou N espaços, a mesma detecção do «Format Document» sem servidor); num ficheiro sem indentação, tabs no Go e no Makefile, a do curso no Learning Track e 4 espaços no resto.
+3. Uma aspa não se fecha depois de uma letra (`don't`), depois de `\` nem quando está a fechar uma string já aberta na linha; o `'` nunca se fecha no Rust (os lifetimes). Um parêntese só se fecha antes de espaço, do fim da linha, de outro fecho ou de `,` `;` `:`.
+4. Com a lista de sugestões aberta, o Enter e o Tab são dela (aceitam a sugestão).
+
+**Dicas**
+
+- O `{` e o `[` de um teclado português (AltGr) também contam: o AltGr chega ao editor como Ctrl+Alt.
+
+**Limites**
+
+- Num ficheiro sem linguagem conhecida (um `.txt`) nada se fecha sozinho; o Enter só mantém a indentação.
+- O fecho passa por cima do que já está escrito à frente do cursor, mesmo que não tenha sido o editor a pô-lo.
+
+<sub>Cobre: `editing:keys`</sub>
 
 ---
 
@@ -1832,31 +1880,36 @@ Corre os runbooks do repositório (`runbooks/*.md`) passo a passo. As verificaç
 
 **Onde:** Ops › Fontes de dados
 
-Diz que fontes estão ligadas: o CI/CD pelo `gh` (só leitura) e as métricas pelo Prometheus do projecto, com o orçamento de erro de cada SLO e a capacidade do cluster; custo e inventário da cloud aparecem «não ligada», com como ligar — nunca um número estimado.
+Diz que fontes estão ligadas: o CI/CD pelo `gh` (só leitura), as métricas pelo Prometheus do projecto — com o orçamento de erro de cada SLO e a capacidade do cluster — e os logs pelo Loki, com o selector de cada serviço e quantas linhas registou na última hora; custo e inventário da cloud aparecem «não ligada», com como ligar — nunca um número estimado.
 
 **Como usar**
 
 1. Para o CI/CD, instala o GitHub CLI e corre `gh auth login`.
 2. Para as métricas, cria `.dxtutor/metrics.json` com o URL do Prometheus e a autenticação: `none`, `keychain` (depois «Set token…», que guarda o token no keychain do sistema) ou `vault` (o token lido de um caminho KV no Vault).
 3. Os SLOs ficam em `.dxtutor/slo.json`, revistos em PR como o código: por serviço, o objectivo (p. ex. 99,9), a janela (`30d`) e as consultas PromQL de erros e de total, com `$window` onde vai o intervalo; `deployments` diz que Deployments o SLO cobre.
-4. «Measure again» volta a perguntar ao Prometheus.
+4. Para os logs, acrescenta o `loki` ao mesmo `.dxtutor/metrics.json` (URL e autenticação, como no Prometheus; o token fica no keychain na conta do URL do Loki).
+5. Que streams são de um serviço di-lo o `.dxtutor/slo.json`, ao lado do SLO: o `logs` é o selector LogQL (p. ex. `{app="web"}`) e o `logErrors`, opcional, o filtro de linha de um erro (p. ex. `|= "level=error"`).
+6. «Measure again» volta a perguntar ao Prometheus e ao Loki.
 
 **Fluxo (por dentro)**
 
 1. `sources_status` vê se o `gh` tem sessão e se a origin do projecto está no GitHub, e se o Prometheus responde.
 2. `metrics_status` mede cada SLO: orçamento restante = 1 − taxa de erro ÷ (1 − objectivo) na janela, e a taxa de queima da última hora; a capacidade são os pedidos de CPU e memória sobre o alocável (kube-state-metrics).
-3. O token nunca sai do backend: vai para o keychain ou vem do Vault, e entra na redacção.
+3. `logs_status` pergunta a versão ao Loki e, por serviço com selector, quantas linhas há na última hora (`sum(count_over_time(<selector>[1h]))`), em GETs de `/loki/api/v1/…`.
+4. O token nunca sai do backend: vai para o keychain ou vem do Vault, e entra na redacção.
 
 **Dicas**
 
 - Sem pedidos na janela, o orçamento diz «no requests» em vez de um número.
+- Um serviço sem `logs` no `slo.json` aparece como não verificado, com o porquê: o dxtutor não adivinha que streams são dele.
 
 **Limites**
 
 - Ainda não há ligadores de custo nem de inventário.
 - Sem o kube-state-metrics no Prometheus, a capacidade diz que não o encontra.
+- Sem `logErrors`, a contagem dos logs é de TODAS as linhas do serviço, e a frase di-lo — o que é um erro nos logs declara-o o projecto.
 
-<sub>Cobre: `sources_status`, `ops-metrics-token`, `ops-metrics-clear`, `ops-metrics-reload`</sub>
+<sub>Cobre: `sources_status`, `ops-metrics-token`, `ops-metrics-clear`, `ops-metrics-reload`, `logs_status`, `ops-logs-token`, `ops-logs-clear`, `ops-logs-reload`</sub>
 
 ### Exportar evidências (ISO 27001)
 
@@ -1952,19 +2005,22 @@ Incidentes locais, abertos por uma pessoa: a cronologia (evidência, verificaç�
 1. «Open an incident…» pede o que está a acontecer e a gravidade (SEV-1 a SEV-4).
 2. Junta evidência e verificações; uma verificação não feita pede o porquê.
 3. «Mitigated…» e «Resolve…» (com o resumo do que aconteceu); depois de mitigado, responde se a causa principal estava certa.
-4. «✦ Likely causes» pede ao Co-Dev as causas pela evidência; «✦ Draft the postmortem» escreve o rascunho em `docs/postmortems/INC-n.md` como proposta.
+4. «Check metrics» e «Check logs» medem o que as fontes dizem sobre a janela do incidente e põem cada linha na cronologia.
+5. «✦ Likely causes» pede ao Co-Dev as causas pela evidência; «✦ Draft the postmortem» escreve o rascunho em `docs/postmortems/INC-n.md` como proposta.
 
 **Fluxo (por dentro)**
 
 1. Os incidentes vivem na base do Project; abrir e mudar de estado vão ao registo de auditoria.
 2. A confiança nunca passa de «baixa» sem uma fonte de métricas.
 3. «Check metrics» pergunta ao Prometheus a taxa de erro de cada SLO na hora antes da abertura e desde 15 minutos antes dela, e regista cada linha na cronologia como uma verificação feita.
+4. «Check logs» pergunta ao Loki quantas linhas cada serviço registou nessas duas janelas e traz as últimas três (mascaradas pela redacção e cortadas), mais uma linha a dizer que serviços não têm selector — o que não foi verificado também fica escrito.
 
 **Limites**
 
 - Não há fonte de incidentes (PagerDuty, Opsgenie…): cada incidente é aberto à mão.
+- «Check logs» só mede os serviços com `logs` no `.dxtutor/slo.json`.
 
-<sub>Cobre: `pf:new-incident`, `pf:reload-incidents`, `pf:incident`, `pf:add`, `pf:status`, `pf:feedback`, `pf:postmortem`, `pf:ask-cause`, `pf:metrics`, `cmd:Platform: Incidents`</sub>
+<sub>Cobre: `pf:new-incident`, `pf:reload-incidents`, `pf:incident`, `pf:add`, `pf:status`, `pf:feedback`, `pf:postmortem`, `pf:ask-cause`, `pf:metrics`, `pf:logs`, `cmd:Platform: Incidents`</sub>
 
 ---
 
@@ -2050,13 +2106,14 @@ Pede a um motor de segredos (ex.: `database`) credenciais de curta duração. O 
 
 Staging e produção mudam-se só pelo deploy guiado: oito passos (destino, identidade, segredos, verificações, estratégia, aprovar, rollout, registo), cada verificação com o seu estado, e o bloqueio decidido no backend. Os segredos não viajam com os manifestos: o cluster lê-os do Vault.
 
-<sub>Código: `crates/tutor-platform/src/deploy.rs`, `src-tauri/src/commands/deploy.rs`, `crates/tutor-board/src/project/deploys.rs`, `ui-app/src/features/deploy/` · revisto em 2026-11-26</sub>
+<sub>Código: `crates/tutor-platform/src/deploy.rs`, `src-tauri/src/commands/deploy.rs`, `crates/tutor-board/src/project/deploys.rs`, `ui-app/src/features/deploy/` · revisto em 2026-12-02</sub>
 
 | Acção | Onde |
 |---|---|
 | [Planear um deploy](#planear-um-deploy) | paleta: «Deploy: Guided Deploy to Staging or Production» · pane Infra › Ambientes › «Deploy…» · pane Infra › Entrega e operação › o último deploy de um ambiente · Environments › «Promote…» e «Redeploy» |
 | [Excepções com motivo](#excepcoes-com-motivo) | Deploy › Verificações › «Waive…» |
 | [Fazer o deploy](#fazer-o-deploy) | Deploy › Aprovar › «Deploy…» |
+| [Canary: uma parte dos pods primeiro](#canary-uma-parte-dos-pods-primeiro) | Deploy › Estratégia › «Canary» · Deploy › Aprovar › «Começar o canary…» |
 
 ### Planear um deploy
 
@@ -2079,7 +2136,7 @@ Verifica tudo antes de mudar o que quer que seja: a versão (o commit em HEAD, s
 
 **Limites**
 
-- Só rolling update; canary e blue-green ainda não.
+- Blue-green ainda não.
 - O `dx-secret-check` aparece «não disponível» até a imagem existir.
 
 <sub>Cobre: `deploy:plan`, `deploy:toggle`, `cmd:Deploy: Guided Deploy to Staging or Production`</sub>
@@ -2118,6 +2175,33 @@ Aplica os manifestos (sem os `Secret`), anota a versão nos Deployments desses m
 2. Vai ao registo de auditoria antes e com o resultado; o registo do deploy alimenta a coluna «environments» do ciclo de vida do commit e o histórico em Environments.
 
 <sub>Cobre: `deploy:rollout`</sub>
+
+### Canary: uma parte dos pods primeiro
+
+**Onde:** Deploy › Estratégia › «Canary» · Deploy › Aprovar › «Começar o canary…»
+
+Em vez de passar o workload inteiro de uma vez, põe a versão nova num Deployment à parte (`<nome>-dxt-canary`) com os mesmos rótulos de pod, atrás do mesmo Service que já serve o workload. O estável não é tocado: abortar não repõe nada, só apaga o canary.
+
+**Como usar**
+
+1. Em «Estratégia» escolhe «Canary» e a fatia (10, 25 ou 50% dos pods) e o tempo que a análise olha para trás.
+2. Carrega «Começar o canary…» e aprova os comandos; o painel passa a mostrar os pods do canary e o que as métricas dizem.
+3. «Ler outra vez» actualiza; «Promover…» passa o workload inteiro para a versão nova e o canary sai; «Abortar o canary…» apaga-o.
+
+**Fluxo (por dentro)**
+
+1. O Kubernetes simples divide por NÚMERO DE PODS: aqui não há encaminhamento por peso, por cabeçalho nem por sessão (isso pedia um service mesh). A fatia que vês é a que os pods dão, não a que pediste.
+2. O backend recusa, com o motivo, o que não pode ser canary: sem Deployment estável, sem Service que selecione os pods, uma fatia que chegaria a metade dos pods, outro namespace, o nome já usado ou um manifesto que não se lê. O que não é Deployment (ConfigMap, Ingress) só sai na promoção.
+3. A análise é um conselho: os pods (prontos, reinícios) e, se o projecto declarar `canaryErrors`/`canaryTotal` no `.dxtutor/slo.json`, a taxa de erro SÓ do canary — senão lê o serviço todo e diz que é o serviço todo. Em produção, um ponto sem dados também prende a promoção (com excepção e motivo).
+4. Promover passa pela porta do deploy outra vez e é o rollout normal; se ele falhar, o canary FICA (está a servir a sua fatia e a decisão de o tirar é tua). Começar, promover e abortar vão ao registo de auditoria antes e com o resultado.
+5. O cluster é a verdade: os canaries encontram-se pelo rótulo `dxtutor.io/canary`, mesmo depois de fechar e abrir a IDE.
+
+**Limites**
+
+- A fatia tem de ficar abaixo de metade dos pods: com um pod estável não há canary.
+- Sem fonte de métricas, a análise diz só o que os pods dizem.
+
+<sub>Cobre: `deploy:strategy`, `deploy:share`, `deploy:period`, `deploy:canary-start`, `deploy:canary-refresh`, `deploy:canary-waive`, `deploy:canary-unwaive`, `deploy:promote`, `deploy:abort`</sub>
 
 ---
 
@@ -2421,7 +2505,7 @@ O desafio diz o que se pede (escrever, corrigir ou completar), o que a resposta 
 
 Cria um projecto novo já completo — código, testes, Dockerfile, compose, CI, ADRs, runbooks e dotfiles — a partir dos mesmos templates do `delonix init -t` (Rust, Go, Node.js, FastAPI, Django, NestJS, Next.js, Laravel, nginx, Apache httpd, HAProxy, Odoo e WordPress), e abre-o logo como o teu workspace.
 
-<sub>Código: `crates/tutor-scaffold/src/lib.rs`, `src-tauri/src/commands/scaffold.rs`, `templates/projects/`, `scripts/sync-delonix-templates.sh`, `ui-app/src/features/newproject/` · revisto em 2026-11-27</sub>
+<sub>Código: `crates/tutor-scaffold/src/lib.rs`, `src-tauri/src/commands/scaffold.rs`, `templates/projects/`, `scripts/sync-delonix-templates.sh`, `ui-app/src/features/newproject/` · revisto em 2026-12-02</sub>
 
 | Acção | Onde |
 |---|---|
@@ -2437,14 +2521,17 @@ Abre um diálogo com um cartão por template, agrupados em Linguagens, Framework
 
 1. Abre o Novo projecto e escolhe o cartão (por exemplo, FastAPI).
 2. Escreve o nome (letras minúsculas, dígitos e hífenes), confirma a pasta onde fica e a versão.
-3. Carrega em «Criar projecto» e confirma no diálogo, que mostra exactamente o que vai acontecer.
-4. O projecto abre-se como o teu workspace; o resumo diz como ficou o git e o lockfile.
+3. Num template com dependências, a caixa «Instalar as dependências» vem ligada, com o comando (`pnpm install`, `uv sync`, `cargo fetch`, `go mod download`, `composer install`). Desliga-a para criar sem ir à rede: fica só o lockfile.
+4. Carrega em «Criar projecto» e confirma no diálogo, que mostra exactamente o que vai acontecer e o comando da instalação.
+5. Enquanto cria, o diálogo mostra cada fase — escrever os ficheiros, gerar os segredos, instalar as dependências (com a saída), git init e o primeiro commit, abrir como workspace — com o seu estado.
+6. O projecto abre-se como o teu workspace; as fases ficam à vista com o resumo do git e das dependências.
 
 **Fluxo (por dentro)**
 
 1. Os templates são os do Delonix (`bins/delonix/templates`), copiados por `scripts/sync-delonix-templates.sh` para `templates/projects/` (o commit de origem fica em `SOURCE`) e embutidos no binário pelo crate `tutor-scaffold`.
 2. `project_new_plan` valida o nome (uma etiqueta DNS), a versão (as do `template.meta`) e a pasta (nova ou vazia), e diz o que vai acontecer; não escreve nada.
-3. `project_new` substitui os tokens (`__NAME__`, `__MODULE__`, `__PORT__`, `__TLS_PORT__`, `__TEMPLATE_VERSION__`, `__DISTROLESS_REGISTRY__`) nos conteúdos e nos caminhos, escreve o `.env` (0600) com segredos aleatórios a partir do `.env.tmpl`, gera o lockfile se o gestor de pacotes estiver instalado, faz `git init` em `main` e o commit `chore: scaffold`. Fica no registo de auditoria do projecto novo, antes e com o resultado.
+3. `project_new` substitui os tokens (`__NAME__`, `__MODULE__`, `__PORT__`, `__TLS_PORT__`, `__TEMPLATE_VERSION__`, `__DISTROLESS_REGISTRY__`) nos conteúdos e nos caminhos, escreve o `.env` (0600) com segredos aleatórios a partir do `.env.tmpl`, instala as dependências com o gestor do template (o comando é do backend, `tutor_scaffold::install_command`, que escreve também o lockfile — ou, com a instalação desligada, só gera o lockfile), faz `git init` em `main` e o commit `chore: scaffold`. Fica no registo de auditoria do projecto novo, antes e com o resultado.
+4. Cada fase chega à UI enquanto acontece (`scaffold://progress`) e a saída da instalação linha a linha (`scaffold://output`, as últimas 400 linhas); a instalação corre no seu grupo de processos e pára aos 15 minutos.
 
 **Dicas**
 
@@ -2454,9 +2541,10 @@ Abre um diálogo com um cartão por template, agrupados em Linguagens, Framework
 
 - Só na app desktop.
 - O certificado local dos templates com HTTPS (pasta `tls/`) não é gerado: cria-o com `scripts/tls.sh` ou com o `delonix init`.
-- Sem o gestor de pacotes (uv, pnpm, cargo, composer) instalado, o lockfile não é gerado e o resumo diz que comando correr.
+- Sem o gestor de pacotes (uv, pnpm, cargo, go, composer) instalado, a fase de instalação salta e o resumo diz que comando correr.
+- A instalação não se cancela a meio: pára sozinha aos 15 minutos.
 
-<sub>Cobre: `welcome:newProject`, `newproject:pick`, `newproject:create`, `newproject:parent`</sub>
+<sub>Cobre: `welcome:newProject`, `newproject:pick`, `newproject:create`, `newproject:parent`, `newproject:install`</sub>
 
 ---
 
@@ -2763,6 +2851,70 @@ Abre o painel de pesquisa do workspace, o mesmo do Ctrl+Shift+F.
 1. Abre o pane Search da barra lateral (`goPane('search')`), sem nada de novo por baixo.
 
 <sub>Cobre: `layout:search`</sub>
+
+---
+
+## Botão direito numa pasta do explorador: o fluxo do projecto à mão
+
+Uma pasta que é um projecto do workspace traz no botão direito o fluxo de desenvolvimento dele — o backlog feito pelo Co-Dev a partir do código, o quadro do Project, uma conversa do Co-Dev nesse projecto, os testes e o linter, o RUN e um terminal na pasta. Qualquer pasta tem Novo ficheiro, Nova pasta, Abrir no terminal e Copiar o caminho.
+
+<sub>Código: `ui-app/src/features/explorer-menu/`, `ui-app/src/app/workspace-projects.ts` · revisto em 2026-12-02</sub>
+
+| Acção | Onde |
+|---|---|
+| [Criar o backlog de um projecto com o Co-Dev](#criar-o-backlog-de-um-projecto-com-o-co-dev) | explorador › botão direito na pasta de um projecto › Criar o backlog com o Co-Dev… |
+| [O resto do fluxo de um projecto pelo botão direito](#o-resto-do-fluxo-de-um-projecto-pelo-botao-direito) | explorador › botão direito na pasta de um projecto |
+
+### Criar o backlog de um projecto com o Co-Dev
+
+**Onde:** explorador › botão direito na pasta de um projecto › Criar o backlog com o Co-Dev…
+
+Delega ao Co-Dev a leitura do projecto inteiro (código, testes, README, documentação e configuração): ele identifica as funcionalidades que já existem e o que falta ou está partido (funcionalidades e correcções) e propõe o backlog completo, que aparece no chat para criares o Project.
+
+**Como usar**
+
+1. No explorador, clica com o botão direito na pasta do projecto (a raiz do workspace ou um projecto lá dentro, como `apps/web`).
+2. Escolhe «Criar o backlog com o Co-Dev…». O projecto passa a ser o projecto actual e a conversa abre-se com o pedido.
+3. Quando o Co-Dev acabar, o cartão do rascunho no chat oferece «Create the Project» (e «Create and approve Ready»).
+
+**Fluxo (por dentro)**
+
+1. O menu selecciona o projecto (`workspaceProjects.select`) e manda `/backlog …` ao chat (`handlePrompt`), como se fosse escrito: abre uma sessão de backlog (conjunto 11) no projecto actual (H2).
+2. O pedido é `domain/menu.ts::backlogRequest`; as regras do rascunho (critérios, âmbito com ficheiros reais, dependências) são as do `/backlog` (`tutor_board::project::backlog::validate`).
+
+**Limites**
+
+- Só na app desktop, com uma pasta aberta e um provedor com agente.
+- Só as pastas que são projectos do workspace (as de `workspace_projects`) têm as entradas do projecto.
+
+<sub>Cobre: `explorer-menu:run`</sub>
+
+### O resto do fluxo de um projecto pelo botão direito
+
+**Onde:** explorador › botão direito na pasta de um projecto
+
+Abre o quadro do Project desse projecto, começa uma conversa nova do Co-Dev nele, corre os testes ou o linter declarados (num terminal de tarefa, na pasta do projecto), corre o RUN (na raiz do workspace) ou abre um terminal na pasta. Com vários projectos, «Trabalhar neste projecto» torna-o o projecto actual.
+
+**Como usar**
+
+1. Botão direito na pasta do projecto; escolhe a entrada (as setas e o Enter também servem; Esc fecha).
+2. Os testes e o linter mostram o comando à direita: são os do projecto (`package.json`, `Cargo.toml`… ou o `.dxtutor/workspace.json`).
+
+**Fluxo (por dentro)**
+
+1. Cada entrada do projecto selecciona-o primeiro: o quadro do Project, a conversa nova e a sessão de backlog trabalham no projecto actual.
+2. Os testes e o linter correm pelo `DXR.term.runTask` com o `cwd` do projecto; «Abrir no terminal» pelo `DXR.term.open(cwd)` do painel.
+
+**Dicas**
+
+- Numa pasta que não é um projecto ficam Novo ficheiro, Nova pasta (já com a pasta no caminho), Abrir no terminal e Copiar o caminho (absoluto ou relativo).
+
+**Limites**
+
+- Com o PairCode a anfitrião, o botão direito continua a marcar ficheiros e pastas como privados.
+- Num ficheiro, o botão direito não tem menu próprio.
+
+<sub>Cobre: `explorer-menu:run`</sub>
 
 ---
 

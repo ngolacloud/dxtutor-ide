@@ -68,6 +68,9 @@ pub struct StartSpec {
     /// Toolset 11: as ferramentas das sessões de backlog (`backlog_propose`, `project_propose`),
     /// só nas sessões com `backlog`.
     pub host_tools_v11: Vec<Arc<dyn Tool>>,
+    /// Toolset 18: in place of the v11 ones (same position), the backlog tools whose `backlog_propose`
+    /// takes what is already built (`done`); only in the sessions with `backlog`.
+    pub host_tools_v18: Vec<Arc<dyn Tool>>,
     /// Toolset 13 (H3): the host tools of the sessions of exactly this version (`ide` with its reads).
     pub host_tools_v13: Vec<Arc<dyn Tool>>,
     /// Toolset 14 (H4): in their place from this version (`ide` with the Platform/SRE/DevOps actions).
@@ -1189,7 +1192,15 @@ fn session_host_tools(spec: &StartSpec, meta: &SessionMeta) -> Vec<Arc<dyn Tool>
     let v8 = spec.host_tools_v8.iter().filter(|_| toolset >= 8);
     // toolset 11: only the sessions that started as backlog sessions (never an older one)
     let backlog = toolset >= 11 && meta.scopes.iter().any(|s| s == session::SCOPE_BACKLOG);
-    let v11 = spec.host_tools_v11.iter().filter(|_| backlog);
+    // from 18 the backlog tools of 18 take the place of 11's (same position: the order is fixed)
+    let v11 = spec
+        .host_tools_v11
+        .iter()
+        .filter(|_| backlog && toolset < 18);
+    let v18 = spec
+        .host_tools_v18
+        .iter()
+        .filter(|_| backlog && toolset >= 18);
     // H4: from 14, `ide` of 14 takes the place of 13's (same position: the order is fixed)
     let v13 = spec.host_tools_v13.iter().filter(|_| toolset == 13);
     let v14 = spec.host_tools_v14.iter().filter(|_| toolset >= 14);
@@ -1198,6 +1209,7 @@ fn session_host_tools(spec: &StartSpec, meta: &SessionMeta) -> Vec<Arc<dyn Tool>
         .chain(v4)
         .chain(v8)
         .chain(v11)
+        .chain(v18)
         .chain(v13)
         .chain(v14)
         .cloned()
@@ -3778,6 +3790,10 @@ mod tests {
                 Arc::new(T("backlog_propose")),
                 Arc::new(T("project_propose")),
             ],
+            host_tools_v18: vec![
+                Arc::new(T("backlog_propose18")),
+                Arc::new(T("project_propose")),
+            ],
             host_tools_v13: vec![Arc::new(T("ide"))],
             host_tools_v14: vec![Arc::new(T("ide14"))],
             backlog: true,
@@ -3826,6 +3842,18 @@ mod tests {
                 "ide"
             ]
         );
+        // 18: the backlog tools that take what is already built, in the same place (11's never next to them)
+        assert_eq!(
+            names(18, &["backlog"]),
+            [
+                "lsp_diagnostics",
+                "backlog_propose18",
+                "project_propose",
+                "ide14"
+            ]
+        );
+        assert_eq!(names(17, &["backlog"])[1], "backlog_propose");
+        assert_eq!(names(18, &[]), ["lsp_diagnostics", "ide14"]);
     }
 
     #[test]

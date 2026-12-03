@@ -19,6 +19,7 @@ members = [
     "crates/tutor-scaffold",
     "crates/tutor-grade",
     "crates/tutor-course-env",
+    "crates/tutor-testkit",
     "src-tauri",
 ]
 
@@ -33,6 +34,7 @@ serde = { version = "1", features = ["derive"] }
 toml = "0.8"
 anyhow = "1"
 tempfile = "3"
+tutor-testkit = { path = "crates/tutor-testkit" }
 rusqlite = { version = "0.32", features = ["bundled"] }
 
 # Perfil de release da app desktop (vivia no src-tauri/Cargo.toml; num

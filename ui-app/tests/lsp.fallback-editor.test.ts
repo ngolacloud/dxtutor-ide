@@ -137,9 +137,9 @@ describe("completion por palavras", () => {
     const box = document.getElementById("lsp-complete")!;
     expect(box).not.toBeNull();
     expect(box.classList.contains("lsp-words")).toBe(true);
-    expect(box.querySelector(".lsp-c-note")!.textContent).toBe("Words from your open files — no suggestions from a language server");
+    expect(box.querySelector(".lsp-c-note")!.textContent).toBe("Words from your open files and the language's keywords — no suggestions from a language server");
     const rows = [...box.querySelectorAll(".lsp-c-row")].map((r) => [r.querySelector(".lsp-c-label")!.textContent, r.querySelector(".lsp-c-detail")!.textContent]);
-    expect(rows).toEqual([["compute_total", "word"]]);
+    expect(rows).toEqual([["compute_total", "word"], ["continue", "keyword"]]);
     key(ta, "Enter");
     expect(ta.value.endsWith("\ncompute_total")).toBe(true);
     expect(w.FS[w.ROOT + "src/calc.py"].content.endsWith("\ncompute_total")).toBe(true);

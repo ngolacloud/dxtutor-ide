@@ -38,7 +38,60 @@ pub async fn debug_capabilities() -> debug::DebugCapability {
 
 #[tauri::command]
 pub async fn debug_available() -> bool {
-    debug::available() || tutor_eval::dapc::find_adapter().is_some()
+    tauri::async_runtime::spawn_blocking(|| {
+        debug::available() || tutor_eval::dapc::find_adapter().is_some()
+    })
+    .await
+    .unwrap_or(false)
+}
+
+/// Where the Go programs F5 builds go (the app's, never the project's).
+fn debug_bin_dir(app: &tauri::AppHandle, root: &str) -> Result<std::path::PathBuf, String> {
+    use sha2::{Digest, Sha256};
+    use tauri::Manager;
+    let d = Sha256::digest(root.as_bytes());
+    let h: String = d[..6].iter().map(|b| format!("{b:02x}")).collect();
+    app.path()
+        .app_local_data_dir()
+        .map(|p| p.join("debug-bin").join(h))
+        .map_err(|e| format!("no data folder: {e}"))
+}
+
+/// What F5 can debug in the open folder (`tutor_eval::dbgtargets`): Cargo binaries and examples, Go `main` packages,
+/// or the executables already there. Read-only (`cargo metadata`, `go list`).
+#[tauri::command]
+pub async fn debug_targets(
+    app: tauri::AppHandle,
+    root: String,
+) -> Result<Vec<tutor_eval::dbgtargets::Target>, String> {
+    let bin = debug_bin_dir(&app, &root)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        tutor_eval::dbgtargets::targets(std::path::Path::new(&root), crate::shellenv::get(), &bin)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Builds the target `id` of the open folder with its own command (the backend's, never one from the UI), in the
+/// login shell's environment.
+#[tauri::command]
+pub async fn debug_build(
+    app: tauri::AppHandle,
+    root: String,
+    id: String,
+) -> Result<tutor_eval::dbgtargets::Built, String> {
+    let bin = debug_bin_dir(&app, &root)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let env = crate::shellenv::get();
+        let ts = tutor_eval::dbgtargets::targets(std::path::Path::new(&root), env, &bin);
+        let t = ts
+            .iter()
+            .find(|t| t.id == id)
+            .ok_or_else(|| format!("no program «{id}» in this folder"))?;
+        Ok(tutor_eval::dbgtargets::build(t, env))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// The engine a session runs on.

@@ -25,7 +25,7 @@ import type * as Protect from "../features/protect/index";
 import type * as Testing from "../features/testing/index";
 import type * as CodevIndex from "../features/codev/index";
 import type { DeployRecord } from "../features/deploy/domain/types";
-import type { BacklogCreated } from "../features/project/domain/backlog";
+import type { BacklogCreated, BacklogCreateRequest } from "../features/project/domain/backlog";
 import type { RunCard } from "../features/panel/domain/run-card";
 
 export interface Services {
@@ -72,7 +72,7 @@ export interface Services {
   /** abrir o Project (features/project/index.ts, que avalia depois das boas-vindas — r23 F6) */
   project: Pick<typeof Project, "openProject"> & {
     /** `/project`: creates the Project from the backlog and the plan Co-Dev proposed (after the human confirms) */
-    createFromBacklog(o: { hash: string; plan: unknown; ready: boolean; issues: number; sprints: number }): Promise<BacklogCreated | null>;
+    createFromBacklog(o: BacklogCreateRequest): Promise<BacklogCreated | null>;
     /** hands a Project issue to Co-Dev («Work on it with Co-Dev») */
     workOn(key: string): Promise<void>;
     /** Multi Co-Dev (phase 4): reads the Project again, when it is open (an integration moved an issue) */
