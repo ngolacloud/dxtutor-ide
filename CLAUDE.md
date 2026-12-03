@@ -1845,9 +1845,13 @@ pod, atrás do Service que já serve o workload. Regras, todas no Rust:
   um ponto sem dados prende a promoção (excepção com motivo); em staging avisa. `may_promote` decide.
 - **O cluster é a verdade:** encontram-se pelo rótulo `dxtutor.io/canary=<12 hex da versão>` (sobrevive a fechar a IDE).
   Começar/promover/abortar: diálogo partilhado + auditoria antes e com o resultado.
-- GOTCHA-ETXTBSY (medido, 1 em ~10 corridas): num binário de teste com várias threads, escrever um executável falso e
-  correr-se logo dá «Text file busy» (o `fork` de outra thread herda o descritor aberto para escrita). Os testes do
-  canary só entregam o falso depois de ele correr (`write_exec`); os outros falsos do crate ainda têm essa janela.
+- GOTCHA-ETXTBSY (medido aqui, 1 em ~10 corridas de `cargo test -p tutor-platform`): num binário de teste com várias
+  threads, escrever um executável falso e correr-se logo dá «Text file busy» — o `fork` de outra thread herda o
+  descritor de escrita ainda aberto e o `execve` recusa enquanto esse filho viver. Todo o programa falso dos testes
+  do workspace se escreve com o `tutor_testkit::write_exec` — crate `crates/tutor-testkit`, só `[dev-dependencies]`
+  (nada dele entra na app): escreve o corpo num ficheiro temporário e manda o `cp` criar o destino, para que este
+  processo nunca tenha um descritor de escrita aberto para o ficheiro que vai correr (um `rename` ou uma ligação dura
+  não servem: trazem o inode do temporário, e o descritor com ele). Nunca `fs::write` + `chmod` para um falso.
 - Comandos: `deploy_canary_plan`/`_start`/`_status`/`_promote`/`_abort` (367). Testes: `cargo test -p tutor-platform
   deploy::canary` (cluster falso: a aceitação de 1 pod em 4, cada recusa, o veredicto, o abort), `tests/deploy.test.ts`
   e o passo `deploy` do auto-teste (sem cluster: o plano bloqueado, começar recusado SEM auditoria, promover recusado

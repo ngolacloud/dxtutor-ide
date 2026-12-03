@@ -669,6 +669,7 @@ pub fn head_now(c: &Ctx, number: u64) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tutor_testkit::write_exec;
     use serde_json::json;
 
     #[test]
@@ -757,17 +758,12 @@ mod tests {
     fn a_review_with_a_fake_gh() {
         let d = tempfile::tempdir().unwrap();
         let bin = d.path().join("gh");
-        std::fs::write(&bin, r#"#!/bin/sh
+        write_exec(&bin, r#"#!/bin/sh
 case "$*" in
   "pr view 77 --json"*) echo '{"number":77,"title":"bigger db","url":"https://github.com/o/r/pull/77","author":{"login":"bruno"},"headRefName":"db","baseRefName":"main","headRefOid":"abc123","state":"OPEN","files":[{"path":"infra/db/main.tf"}],"statusCheckRollup":[{"name":"test","status":"COMPLETED","conclusion":"FAILURE"}]}' ;;
   "pr diff 77") printf 'diff --git a/infra/db/main.tf\n+  url = "postgres://app:hunter2pass@db/app"\n' ;;
 esac
-"#).unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
+"#);
         let repo = tempfile::tempdir().unwrap();
         assert!(Command::new("git")
             .args(["init", "-q"])

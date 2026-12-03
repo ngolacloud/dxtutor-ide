@@ -390,10 +390,16 @@ O primeiro item do ponto 4. O passo «Estratégia», que até aqui só dizia «r
   auto-teste, na app real contra o mesmo kubeconfig vazio: sem cluster o plano vem bloqueado, começar o canary é
   recusado ANTES de qualquer linha de auditoria (nada correu), uma fatia de 90% é recusada no Rust, a análise diz
   `pods:not_connected`, promover é recusado porque não há canary nenhum, e o abort grava a decisão ANTES de tentar.
-- **GOTCHA-ETXTBSY** (medido ao escrever estes testes, 1 corrida em ~10): num binário de teste com várias threads,
+- **GOTCHA-ETXTBSY** (apanhado ao escrever estes testes, 1 corrida em ~10): num binário de teste com várias threads,
   escrever um executável falso e correr-se logo pode dar «Text file busy» — o `fork` de outra thread herda o descritor
-  ainda aberto para escrita e o `execve` recusa. Os testes do canary só entregam o falso depois de ele correr
-  (`write_exec`); os outros falsos do crate (`deploy`, `metrics`, `review`) têm a mesma janela e ainda não a fecham.
+  ainda aberto para escrita e o `execve` recusa enquanto esse processo filho viver. Medido com um reprodutor de 8
+  threads: **18–22 recusas em 3200** escritas directas, **0 em 9600** quando é o `cp` a criar o ficheiro (o descritor
+  passa a ser dele, e ele já saiu; uma ligação dura ou um `rename` não servem — trazem o inode do temporário e o
+  descritor com ele). Fechado em TODO o workspace: o crate novo `tutor-testkit` (só `[dev-dependencies]`, nada dele
+  entra na app) tem o `write_exec`, e os 10 sítios que escreviam um falso à mão passaram a usá-lo — `tutor-platform`
+  (`deploy`, `review`, o canary), `tutor-eval` (`gh`, `dbgtools`), `tutor-course-env` (podman/docker falsos) e
+  `src-tauri` (`codev_autonomy`, `dictation`, `lsp`). O `tutor-protect::hook` e o `tutor-scaffold` também escrevem
+  executáveis, mas são de produção e para a PESSOA correr depois: não entram nesta regra.
 - **Limites:** só pods, como acima; blue-green continua de fora; e a análise não para o canary sozinha (não há
   rollback automático: quem decide é o humano).
 

@@ -518,12 +518,10 @@ fn clean_lines(stdout: &str) -> String {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
 
     fn exe(path: &Path, body: &str) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        tutor_testkit::write_exec(path, &format!("#!/bin/sh\n{body}\n"));
     }
 
     #[test]

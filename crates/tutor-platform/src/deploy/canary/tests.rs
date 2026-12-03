@@ -6,6 +6,7 @@ use std::process::Command;
 use super::*;
 use crate::keychain::MemStore;
 use crate::metrics::testkit::fake;
+use tutor_testkit::write_exec;
 
 const APP: &str = "apiVersion: apps/v1
 kind: Deployment
@@ -71,32 +72,6 @@ impl Default for Fake<'_> {
             delete_fails: false,
         }
     }
-}
-
-/// Writes an executable fake and does not hand it over until it really runs.
-///
-/// GOTCHA-ETXTBSY (medido: 1 corrida em ~10 de `cargo test -p tutor-platform`): num binário de teste com
-/// várias threads, enquanto uma escreve o seu `kubectl` falso o `fork` de outra herda esse descritor aberto
-/// para escrita, e o `execve` do ficheiro recusa com «Text file busy» — o teste do abort via um erro que não
-/// era o dele. O descritor morre com o processo filho, por isso basta tentar o `version` do falso até ele
-/// correr; a janela fecha-se antes do primeiro comando a sério.
-fn write_exec(p: &Path, body: &str) {
-    std::fs::write(p, body).unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
-    for _ in 0..200 {
-        match Command::new(p).arg("version").output() {
-            Ok(_) => return,
-            Err(e) if e.raw_os_error() == Some(26) => {
-                std::thread::sleep(std::time::Duration::from_millis(10))
-            }
-            Err(e) => panic!("the fake {} does not run: {e}", p.display()),
-        }
-    }
-    panic!("the fake {} stayed busy", p.display());
 }
 
 fn cluster(f: &Fake) -> Cluster {
