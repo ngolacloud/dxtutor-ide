@@ -122,7 +122,7 @@ export function makeOps(deps: { ops: OpsPort; world: OpsWorld; human: HumanPort;
     Object.assign(st.iac, { busy: true, live: [], tab: "pipeline" as IacTab, open: null, applied: null });
     emit();
     try { st.iac.run = await ops.pipeline(root, dir, target); }
-    catch (e) { st.iac.run = { id: "", tool: "", dir, target, stages: [], plan: null, blocked: true, blockers: [], notes: msg(e) }; }
+    catch (e) { st.iac.run = { id: "", kind: "", tool: "", dir, target, stages: [], plan: null, blocked: true, blockers: [], notes: msg(e) }; }
     Object.assign(st.iac, { busy: false, live: null, staleRisks: false });
     emit();
     void loadRisks();

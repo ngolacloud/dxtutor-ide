@@ -243,7 +243,7 @@ porque o motivo diz o que o desbloqueia. Nada disto foi esquecido: cada item est
 | As chaves antigas em `~/.config/dxtutor/providers.json` continuam em texto | F4c1 | **Feito** (`feat/r23-hardening`): passam para o keychain na primeira leitura (o ficheiro é do assistente e do TUI, não só da UI antiga) |
 | Canary e blue-green no deploy | F4c2 | **Canary feito** (ponto 4, abaixo); blue-green continua de fora |
 | Credenciais dinâmicas do Vault durante o rollout | F4c2 | O rollout usa a identidade do kubeconfig |
-| Terragrunt e Helm no pipeline de IaC | F4b | O pipeline cobre tofu/terraform |
+| Terragrunt e Helm no pipeline de IaC | F4b | **Helm feito** (ponto 4, abaixo); o Terragrunt continua de fora |
 | Separador «Golden paths» | F4b | Precisa de definir o que é um golden path no projecto |
 | Comentários do Co-Dev ancorados às linhas do diff de um PR | F5b | Hoje vêm no chat; exige um tipo de contexto novo no Co-Dev (fora do âmbito, Q3) |
 | Depurador: watches fixos no código, «condition insights», Parallel Stacks, vistas de deque, layout de memória, heap | F2a/F2b | Listados no brief; nenhum bloqueio |
@@ -408,6 +408,41 @@ O primeiro item do ponto 4. O passo «Estratégia», que até aqui só dizia «r
   executáveis, mas são de produção e para a PESSOA correr depois: não entram nesta regra.
 - **Limites:** só pods, como acima; blue-green continua de fora; e a análise não para o canary sozinha (não há
   rollback automático: quem decide é o humano).
+
+## Charts do Helm no pipeline de IaC (ponto 4, parte c — 2026-12-03)
+
+Uma pasta de infraestrutura nem sempre é Terraform. O pipeline passou a conhecer **charts do Helm**: as mesmas etapas
+que já existiam, pela ordem que faz sentido num chart.
+
+- **Como se decide:** uma pasta com um `Chart.yaml` e SEM ficheiros `.tf` é um chart (`iac::chart_of`/`has_tf`); com os
+  dois, continua a ser Terraform e nada muda. O `iac_dirs` do Ops passou a listar também as pastas de charts (e já não
+  entra nos `charts/`/`templates/` delas, que não são pastas de infraestrutura por si).
+- **As etapas:** `lint` → `template` → `checkov` → `trivy` → `conftest` (`ORDER_HELM`). O `helm template` É o plano:
+  escreve o que o chart desenha e a etapa diz quantos objectos são e qual template deu cada um (`# Source:`). O
+  `PipelineRun` ganhou `kind` (`"terraform"` ou `"helm"`) e, num chart, não há ficheiro de plano nem `apply` — aplicar
+  um chart é o deploy guiado, e a UI di-lo em vez de dizer «sem alterações».
+- **Medido, não adivinhado** (helm 4.3.0, checkov 3.2, trivy 0.58, conftest 0.56):
+  - o `trivy config <pasta do chart>` desenha o chart ele mesmo e aponta para a linha REAL do template — por isso os
+    argumentos não mudaram e não há mapeamento de linhas nenhum a fazer;
+  - o `checkov --framework helm` desenha para uma pasta sua e devolve caminhos `/<nome do chart>/templates/x.yaml`,
+    com as linhas do YAML desenhado: o prefixo tira-se (`fix_chart_paths`) para o caminho ser o do ficheiro que a
+    pessoa edita, e a linha fica a do desenho (é o que o checkov sabe);
+  - o `conftest` não lê um chart: lê YAML — por isso recebe o ficheiro que o `template` escreveu;
+  - o `helm lint` devolve `[INFO]`/`[WARNING]`/`[ERROR]` com as linhas seguintes indentadas a pertencerem ao mesmo
+    achado, e o código de saída não é de fiar: lê-se a saída (`parse_helm_lint`); o `INFO` é conselho sobre o
+    `Chart.yaml`, não um achado.
+- **O que falha, falha:** um template que não desenha bloqueia (`template` falhado) e os scanners que precisavam do
+  desenho ficam «saltado» em vez de verdes. Dependências não vendoradas dão a dica exacta (`helm dependency build`).
+  Os achados têm a mesma chave estável dos de Terraform, por isso aceitar um risco funciona igual.
+- **Limites:** o chart desenha-se com os `values.yaml` dele (não com os valores de um ambiente — isso é o deploy
+  guiado); sem `infracost` para charts; e o **Terragrunt continua de fora** (precisa do binário, que não está nesta
+  máquina).
+- **Prova:** `cargo test -p tutor-eval --lib iac::` — `reads_what_helm_says` (os parsers, sem ferramentas),
+  `real_pipeline_with_a_helm_chart` (chart real com um contentor privilegiado e uma política rego: as 5 etapas, os
+  objectos desenhados, o conftest a apanhá-lo, aceitar o achado a passar a etapa, o trivy a apontar para
+  `templates/deployment.yaml` com a linha, e nenhum caminho do checkov com o nome do chart) e
+  `a_chart_that_does_not_render_fails` (o `template` falhado, o conftest saltado, e a dica das dependências) — cada um salta com o motivo escrito quando a ferramenta não está instalada; e
+  `tests/ops.test.ts` na UI (as etapas do chart, nenhum «apply», e o achado a apontar para o template).
 
 ## A seguir
 
