@@ -77,8 +77,18 @@ pub fn iac_tool() -> Option<&'static str> {
 /// those with `.tf` files, and those with a Helm chart (`Chart.yaml`) — a chart's own `charts/`
 /// (its vendored dependencies) and `templates/` are not folders of their own.
 pub fn iac_dirs(root: &Path) -> Vec<String> {
+    dirs_of(root, true)
+}
+
+/// Only the Terraform folders. What a question about `.tf` means — the drift of an environment,
+/// the state — and never a chart: a chart has no state and nothing drifts from it.
+pub fn tf_dirs(root: &Path) -> Vec<String> {
+    dirs_of(root, false)
+}
+
+fn dirs_of(root: &Path, charts: bool) -> Vec<String> {
     let mut out = vec![];
-    fn walk(root: &Path, dir: &Path, depth: usize, out: &mut Vec<String>) {
+    fn walk(root: &Path, dir: &Path, depth: usize, charts: bool, out: &mut Vec<String>) {
         let Ok(rd) = std::fs::read_dir(dir) else {
             return;
         };
@@ -108,7 +118,7 @@ pub fn iac_dirs(root: &Path) -> Vec<String> {
                 )
             });
         }
-        if has_tf || has_chart {
+        if has_tf || (has_chart && charts) {
             let rel = dir
                 .strip_prefix(root)
                 .map(|r| r.to_string_lossy().replace('\\', "/"))
@@ -117,10 +127,10 @@ pub fn iac_dirs(root: &Path) -> Vec<String> {
         }
         subs.sort();
         for s in subs {
-            walk(root, &s, depth + 1, out);
+            walk(root, &s, depth + 1, charts, out);
         }
     }
-    walk(root, root, 0, &mut out);
+    walk(root, root, 0, charts, &mut out);
     out
 }
 

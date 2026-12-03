@@ -57,6 +57,45 @@ fn the_manifests_without_their_secrets() {
     assert!(read_manifests(d.path(), "nope").is_err());
 }
 
+/// A project whose only infrastructure is a Helm chart has nothing that drifts: the gate says
+/// there is no IaC (skipped) instead of «not connected», which in production would block the
+/// deploy for a drift nobody can ever connect. A chart is in the pipeline's folders, not in
+/// Terraform's.
+#[test]
+fn a_chart_only_project_has_no_drift_to_connect() {
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path();
+    std::fs::create_dir_all(root.join("deploy/chart/templates")).unwrap();
+    std::fs::write(root.join("deploy/chart/Chart.yaml"), "name: shop\n").unwrap();
+    let cmd = |p: &str| Command::new(p);
+    let has = |_: &str| true;
+    let store = MemStore::default();
+    let t = Tools {
+        cmd: &cmd,
+        has: &has,
+        store: &store,
+    };
+    let cfg = Config::default();
+    let g = |env: &str| {
+        drift_gate(
+            &t,
+            root,
+            &Target {
+                env: env.into(),
+                ..Default::default()
+            },
+            &cfg,
+        )
+    };
+    assert_eq!(g("production").status, Status::Skipped);
+    assert!(g("production")
+        .summary
+        .contains("no infrastructure as code"));
+    // with Terraform next to it, the environment has to point at it
+    std::fs::write(root.join("main.tf"), "terraform {}\n").unwrap();
+    assert_eq!(g("production").status, Status::NotConnected);
+}
+
 #[test]
 fn the_pure_rules() {
     assert_eq!(

@@ -737,6 +737,9 @@ fn real_pipeline_with_a_helm_chart() {
         vec!["deploy/chart".to_string()],
         "the chart is a folder of its own, and its templates/ is not"
     );
+    // but a chart is not Terraform: what asks about `.tf` (an environment's drift, the state)
+    // must not see it — a chart has no state and nothing drifts from it.
+    assert_eq!(crate::ops::tf_dirs(root), Vec::<String>::new());
     let none = HashSet::new();
     let mut seen = vec![];
     let r = run(

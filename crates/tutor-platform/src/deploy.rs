@@ -793,7 +793,7 @@ fn drift_gate(t: &Tools, root: &Path, target: &Target, cfg: &Config) -> Gate {
         .get(&target.env)
         .and_then(|e| e.iac.clone());
     let Some(dir) = dir else {
-        return if tutor_eval::ops::iac_dirs(root).is_empty() {
+        return if tutor_eval::ops::tf_dirs(root).is_empty() {
             Gate::new(
                 "drift",
                 Status::Skipped,

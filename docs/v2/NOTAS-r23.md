@@ -417,6 +417,12 @@ que já existiam, pela ordem que faz sentido num chart.
 - **Como se decide:** uma pasta com um `Chart.yaml` e SEM ficheiros `.tf` é um chart (`iac::chart_of`/`has_tf`); com os
   dois, continua a ser Terraform e nada muda. O `iac_dirs` do Ops passou a listar também as pastas de charts (e já não
   entra nos `charts/`/`templates/` delas, que não são pastas de infraestrutura por si).
+- **«Pasta do pipeline» e «pasta de Terraform» deixaram de ser a mesma pergunta** (apanhado pelo CI deste PR): o
+  `iac_dirs` é a lista do pipeline (charts incluídos — as linhas «IaC folders» do painel Infra abrem o pipeline nelas),
+  e o `tf_dirs` é só o Terraform. Quem pergunta por `.tf` usa o segundo: o portão de **drift** do deploy, porque um
+  chart não tem estado e nada deriva dele — com o `iac_dirs` um projecto só com chart passava de «não tem IaC»
+  (saltado) a «não ligado», e em produção isso BLOQUEIA o deploy por um drift que ninguém pode ligar
+  (`a_chart_only_project_has_no_drift_to_connect`).
 - **As etapas:** `lint` → `template` → `checkov` → `trivy` → `conftest` (`ORDER_HELM`). O `helm template` É o plano:
   escreve o que o chart desenha e a etapa diz quantos objectos são e qual template deu cada um (`# Source:`). O
   `PipelineRun` ganhou `kind` (`"terraform"` ou `"helm"`) e, num chart, não há ficheiro de plano nem `apply` — aplicar
@@ -441,8 +447,9 @@ que já existiam, pela ordem que faz sentido num chart.
   `real_pipeline_with_a_helm_chart` (chart real com um contentor privilegiado e uma política rego: as 5 etapas, os
   objectos desenhados, o conftest a apanhá-lo, aceitar o achado a passar a etapa, o trivy a apontar para
   `templates/deployment.yaml` com a linha, e nenhum caminho do checkov com o nome do chart) e
-  `a_chart_that_does_not_render_fails` (o `template` falhado, o conftest saltado, e a dica das dependências) — cada um salta com o motivo escrito quando a ferramenta não está instalada; e
-  `tests/ops.test.ts` na UI (as etapas do chart, nenhum «apply», e o achado a apontar para o template).
+  `a_chart_that_does_not_render_fails` (o `template` falhado, o conftest saltado, e a dica das dependências) — cada um salta com o motivo escrito quando a ferramenta não está instalada;
+  `cargo test -p tutor-platform --lib deploy:: infra::` (o portão de drift de um projecto só com chart, e a lista do
+  painel); e `tests/ops.test.ts` na UI (as etapas do chart, nenhum «apply», e o achado a apontar para o template).
 
 ## A seguir
 
