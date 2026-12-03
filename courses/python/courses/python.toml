@@ -2,7 +2,7 @@ id = "python-basics"
 language = "python"
 title = "Python: From Zero to Confident"
 level = "beginner"
-summary = "A serious, guided course in Python that takes you from your very first line of code to the ideas professionals use every day. Units 1 to 18 and the six on databases are interactive lessons — programs to run and to break, in English and Portuguese — and the others, for now in English only, have a short concept and small, complete programs to type. Every unit ends in challenges whose hidden tests decide whether your code is correct."
+summary = "A serious, guided course in Python that takes you from your very first line of code to the ideas professionals use every day. Units 1 to 22 and the six on databases are interactive lessons — programs to run and to break, in English and Portuguese — and the others, for now in English only, have a short concept and small, complete programs to type. Every unit ends in challenges whose hidden tests decide whether your code is correct."
 overview = '''
 ## What Python is
 
@@ -42,7 +42,7 @@ operation costs, how objects are shared, and when code can truly run in parallel
 
 ## How the steps work
 
-Units 1 to 18 and the six database units open with an interactive **lesson**: programs you change and run, others
+Units 1 to 22 and the six database units open with an interactive **lesson**: programs you change and run, others
 that fail on purpose so that you learn to read a traceback, and names and values drawn step
 by step. Then three **challenges** ask you to fix, write and complete code on your own.
 
@@ -59,7 +59,7 @@ a reference solution with its time and space complexity.
 title = "Python: do zero à confiança"
 summary = '''
 Um curso de Python sério e guiado, da tua primeira linha de código às ideias que os profissionais usam todos os dias.
-As unidades 1 a 18 e as seis de bases de dados são lições interactivas, com programas para correr e para avariar, em inglês e em português; as
+As unidades 1 a 22 e as seis de bases de dados são lições interactivas, com programas para correr e para avariar, em inglês e em português; as
 outras, por agora só em inglês, têm um conceito curto e pequenos programas completos para escrever. Todas acabam em
 desafios que testes escondidos avaliam.
 '''
@@ -98,7 +98,7 @@ quando é que o código corre mesmo em paralelo.
 
 ## Como funcionam os passos
 
-As unidades 1 a 18 e as seis de bases de dados abrem com uma **lição** interactiva: programas que mudas e corres, outros que falham de propósito
+As unidades 1 a 22 e as seis de bases de dados abrem com uma **lição** interactiva: programas que mudas e corres, outros que falham de propósito
 para aprenderes a ler um traceback, e os nomes e valores desenhados passo a passo. Depois, três **desafios** pedem-te
 que corrijas, escrevas e completes código sozinho.
 
@@ -15424,414 +15424,518 @@ justification_pt = "Cada operação compara as moedas e soma ou compara dois int
 # ───────────────────────────────────────────────────────────────────────────
 [[unit]]
 id = "py-u19-threads"
-title = "Threads, the GIL and locks"
-level = "advanced"
-difficulty = 25
+title = "Threads, the GIL & locks"
 intro = '''
-A thread is a separate flow of control inside the same process, sharing all of its memory.
-That sharing makes threads cheap to coordinate and easy to break: two threads updating the
-same variable can lose updates. You will start and join threads, protect shared state with
-a `Lock`, and see where CPython's Global Interpreter Lock helps and where it limits you. The
-unit ends with a small thread pool you build yourself.
+A thread is a separate flow of control inside the same process, sharing all of its memory. That sharing makes threads cheap to coordinate and easy to break: two threads updating the same variable can lose an update. This unit starts and joins threads, forces a lost update so you can see it, protects shared state with a `Lock`, and shows where CPython's Global Interpreter Lock lets threads help (waiting) and where it does not (computing).
 '''
-concepts = '''
-## The idea
+difficulty = 25
+level = "advanced"
 
-**Concurrency** means several tasks are in progress at once; **parallelism** means they
-literally execute at the same instant on different cores. A **thread** is the operating
-system's unit of concurrency: it has its own stack and instruction pointer, but shares the
-heap with every other thread in the process. Shared memory is fast, and it brings the central
-hazard of concurrent programming, the **race condition**: a result that depends on how the
-scheduler happens to interleave the threads. The classic fix is **mutual exclusion**, a lock
-that lets only one thread at a time into a *critical section*.
-
-## How Python does it
-
-The `threading` module wraps OS threads:
-
-```python
-import threading
-
-def work(name):
-    print("hello from", name)
-
-t = threading.Thread(target=work, args=("t1",))
-t.start()    # begins running work("t1") concurrently
-t.join()     # waits until it has finished
-```
-
-`join(timeout)` gives up waiting after a while, and a thread created with `daemon=True`
-doesn't keep the program alive when the main thread exits.
-
-`counter += 1` looks like one step but is three: load the value, add one, store it back. If
-another thread runs between the load and the store, an update is lost. A `threading.Lock`
-closes that gap. Used as a context manager, it is released even when an exception is raised:
-
-```python
-with lock:
-    balance = balance - amount   # no other thread can interleave here
-```
-
-`threading.RLock` can be re-acquired by the thread that already holds it, and
-`threading.Event` lets one thread signal others.
-
-**The GIL.** CPython's standard build has a Global Interpreter Lock: only one thread executes
-Python bytecode at a time, and the interpreter switches between threads every few
-milliseconds.
-
-- **I/O-bound work scales.** A thread waiting on the network, the disk or `time.sleep`
-  releases the GIL, so other threads run meanwhile.
-- **CPU-bound pure-Python work doesn't.** Four threads crunching numbers take about as long
-  as one. Processes are the tool for that, in a later unit.
-- **The GIL is not your lock.** It protects the interpreter's internals, not your program's
-  invariants. Python 3.13 also offers an optional free-threaded build without a GIL, where
-  correct locking matters even more.
-
-## Pitfalls
-
-- **Forgetting `join`.** Reading results before the threads finish gives partial data.
-- **`target=work()`.** That calls `work` right away, in the current thread. Pass the function
-  itself and its arguments as `args=(...)`, with a trailing comma for a single argument.
-- **Deadlock.** Two threads that take two locks in opposite orders can each wait forever for
-  the other. Acquire locks in one agreed order and keep critical sections short.
-- **Interleaved output.** Prints from several threads mix unpredictably. Collect results and
-  print after joining when order matters.
-- A thread's return value is discarded, so results must go into a shared structure.
-
-## What you will practise
-
-You will split work across joined threads, keep a shared counter correct with a `Lock`, and
-measure sleeping threads overlapping. The challenge asks you to build `thread_map`, a bounded
-thread pool that returns results in order.
+[unit.pt]
+title = "Threads, o GIL e os locks"
+intro = '''
+Uma thread é um fluxo de controlo à parte dentro do mesmo processo, que partilha toda a sua memória. Essa partilha torna as threads baratas de coordenar e fáceis de estragar: duas threads a actualizar a mesma variável podem perder uma actualização. Esta unidade arranca e espera por threads, força uma actualização perdida para a veres, protege o estado partilhado com um `Lock`, e mostra onde o Global Interpreter Lock do CPython deixa as threads ajudar (a esperar) e onde não deixa (a calcular).
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "py-u19-c1-threads"
+id = "py-u19-lesson"
 title = "Start, join, lock"
 points = 5
 difficulty = 25
 intro = '''
-A `threading.Thread` runs a function concurrently with the rest of the program, and `join`
-waits for it to finish. Threads share memory, so read-modify-write updates need a `Lock`.
-The GIL decides which kinds of work threads can actually speed up.
+`threading.Thread`, `start` and `join`, shared memory, a lost update made visible with a `Barrier`, `Lock` and `with lock:`, the GIL, and why threads speed up waiting but not computing.
 '''
-body = '''
+[unit.step.pt]
+title = "Arrancar, esperar, trancar"
+intro = '''
+O `threading.Thread`, o `start` e o `join`, a memória partilhada, uma actualização perdida tornada visível com uma `Barrier`, o `Lock` e o `with lock:`, o GIL, e porque é que as threads aceleram a espera mas não o cálculo.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "start-why"
+md.en = '''
 ## Start and join
 
-```python
+`threading.Thread(target=f, args=(…))` prepares a thread that will call `f(…)`. Nothing runs until `start()`; from then
+on, the new thread and the main one run side by side. `join()` waits until a thread has finished — without it, the
+main thread may read results that are not there yet.
+
+Threads share the process's memory: a list or dict created in the main thread is the same object in every thread.
+Giving each thread **its own slot** to write (here, its index) is the simplest safe way to collect results.
+'''
+md.pt = '''
+## Arrancar e esperar
+
+O `threading.Thread(target=f, args=(…))` prepara uma thread que vai chamar o `f(…)`. Nada corre até ao `start()`; a
+partir daí, a thread nova e a principal correm lado a lado. O `join()` espera até uma thread ter acabado — sem ele, a
+thread principal pode ler resultados que ainda não lá estão.
+
+As threads partilham a memória do processo: uma lista ou um dict criado na thread principal é o mesmo objecto em todas
+as threads. Dar a cada thread **o seu próprio lugar** para escrever (aqui, o seu índice) é a forma segura mais simples
+de juntar os resultados.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "start"
+code = '''
 import threading
 
-results = [0] * 3
+words = ["um", "dois", "três"]
+results = [None] * len(words)
 
-def square(i):
-    results[i] = i * i            # each thread writes its own slot
 
-threads = [threading.Thread(target=square, args=(i,)) for i in range(3)]
+def work(i, word):
+    results[i] = word.upper()
+
+
+threads = [threading.Thread(target=work, args=(i, w)) for i, w in enumerate(words)]
 for t in threads:
     t.start()
-for t in threads:
-    t.join()                      # wait for all of them
-print(results)                    # [0, 1, 4]
-```
-
-Start them all first, then join them all. Joining right after each start would run them one
-at a time.
-
-## Shared state needs a lock
-
-`n += 1` is a read, an add and a write. Two threads can both read `5` and both write `6`,
-losing an increment. A `threading.Lock` turns the sequence into a critical section that only
-one thread can be inside:
-
-```python
-lock = threading.Lock()
-
-def bump():
-    global n
-    with lock:        # acquire; released automatically, even on error
-        n += 1
-```
-
-## The GIL in one paragraph
-
-In standard CPython only one thread runs Python bytecode at a time. A thread that waits for
-the network, the disk or `time.sleep` releases the GIL, so threads speed up waiting, not
-computing.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "py-u19-d1-start-join"
-title = "Split work across joined threads"
-points = 10
-difficulty = 25
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
-intro = '''
-The fork/join pattern splits a job into chunks, runs each chunk on its own thread, then
-waits for all of them before combining the partial results. Giving every thread its own
-output slot means no two threads ever write the same place, so no lock is needed.
-'''
-prompt = '''
-Sum 1 to 100 by giving four threads a quarter of the numbers each, joining them, and adding
-up their partial sums.
-'''
-target = '''
-import threading
-
-numbers = list(range(1, 101))
-chunks = [numbers[i:i + 25] for i in range(0, 100, 25)]
-partials = [0] * len(chunks)
-
-def add_chunk(index, chunk):
-    partials[index] = sum(chunk)
-
-threads = []
-for i, chunk in enumerate(chunks):
-    t = threading.Thread(target=add_chunk, args=(i, chunk), name=f"worker-{i}")
-    threads.append(t)
-    t.start()
-
 for t in threads:
     t.join()
-
-print([t.name for t in threads])
-print(partials)
-print("total:", sum(partials))
-print("any alive:", any(t.is_alive() for t in threads))
+print(results)
+print(threading.active_count())
 '''
-line_comments = [
-  "Imports the threading module.",
-  "",
-  "The data: the numbers 1 to 100.",
-  "Splits it into four chunks of 25 numbers.",
-  "One result slot per chunk, so threads never write the same slot.",
-  "",
-  "The work each thread runs: sum one chunk.",
-  "Writes the partial sum into this thread's own slot.",
-  "",
-  "Keeps the thread objects so they can be joined later.",
-  "Creates one thread per chunk.",
-  "Passes the function itself plus its arguments, and gives the thread a name.",
-  "Remembers the thread.",
-  "Starts it; add_chunk now runs concurrently with this loop.",
-  "",
-  "Waits for every thread, only after all of them were started.",
-  "join blocks until that thread has finished.",
-  "",
-  "The names given to the threads.",
-  "The four partial sums, now complete.",
-  "Combines them into the final answer.",
-  "Confirms that no thread is still running.",
-]
-explanation = '''
-It printed the names `worker-0` to `worker-3`, the partial sums `[325, 950, 1575, 2200]`,
-`total: 5050` and `any alive: False`. Every thread wrote only its own slot, so the result is
-deterministic without a lock, and joining before reading guaranteed every slot was filled.
+output = '''
+['UM', 'DOIS', 'TRÊS']
+1
+'''
+note.en = '''
+After the joins only the main thread is alive, and every slot is filled — whatever order the threads ran in.
+'''
+note.pt = '''
+Depois dos joins só a thread principal está viva, e todos os lugares estão preenchidos — seja qual for a ordem em que
+as threads correram.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "py-u19-d2-lock"
-title = "Protect a counter with a Lock"
-points = 10
-difficulty = 25
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
-intro = '''
-Incrementing a shared variable is a read-modify-write sequence, and threads can interleave
-inside it and lose updates. A lock makes the sequence a critical section: one thread at a
-time, so the final count is always exact.
-'''
-prompt = '''
-Have four threads increment one shared counter 50,000 times each, guarding every increment
-with a `Lock`, and check that no update was lost.
-'''
-target = '''
+[[unit.step.lesson]]
+kind = "fail"
+id = "join-first"
+code = '''
 import threading
 
-counter = 0
+
+def work():
+    print("working")
+
+
+t = threading.Thread(target=work)
+t.join()
+t.start()
+'''
+error = "cannot join thread before it is started"
+fixed = '''
+import threading
+
+
+def work():
+    print("working")
+
+
+t = threading.Thread(target=work)
+t.start()
+t.join()
+'''
+note.en = '''
+`join` waits for a thread that is running. Start it first, then join it.
+'''
+note.pt = '''
+O `join` espera por uma thread que esteja a correr. Arranca-a primeiro, e depois espera por ela.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "race-why"
+md.en = '''
+## A lost update
+
+`balance += 100` looks like one step, but it is three: **read** `balance`, **add**, **write** it back. If two threads
+both read before either writes, both write "old + 100", and one deposit vanishes. It usually happens rarely, which is
+what makes it dangerous. Below, a `threading.Barrier(2)` makes it happen every time: each thread reads, then waits at
+the barrier until the other has read too.
+'''
+md.pt = '''
+## Uma actualização perdida
+
+O `balance += 100` parece um passo só, mas são três: **ler** o `balance`, **somar**, **escrever**-lo de volta. Se as
+duas threads lerem antes de alguma escrever, as duas escrevem "antigo + 100", e um depósito desaparece. Normalmente
+acontece raramente, e é isso que o torna perigoso. Em baixo, uma `threading.Barrier(2)` fá-lo acontecer sempre: cada
+thread lê, e depois espera na barreira até a outra também ter lido.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "race"
+code = '''
+import threading
+
+balance = 0
+both_have_read = threading.Barrier(2)
+
+
+def deposit(amount):
+    global balance
+    current = balance
+    both_have_read.wait()
+    balance = current + amount
+
+
+threads = [threading.Thread(target=deposit, args=(100,)) for _ in range(2)]
+for t in threads:
+    t.start()
+for t in threads:
+    t.join()
+print(balance)
+'''
+output = '''
+100
+'''
+note.en = '''
+Two deposits of 100, a balance of 100. Each thread computed `0 + 100` from the value it read.
+'''
+note.pt = '''
+Dois depósitos de 100, um saldo de 100. Cada thread calculou `0 + 100` a partir do valor que leu.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "race-steps"
+code = '''
+import threading
+
+balance = 0
+both_have_read = threading.Barrier(2)
+
+
+def deposit(amount):
+    global balance
+    current = balance
+    both_have_read.wait()
+    balance = current + amount
+
+
+threads = [threading.Thread(target=deposit, args=(100,)) for _ in range(2)]
+for t in threads:
+    t.start()
+for t in threads:
+    t.join()
+print(balance)
+'''
+
+[[unit.step.lesson.frames]]
+line = 11
+stack = [
+  { name = "A: current", value = "0" },
+  { name = "B: current", value = "0" },
+  { name = "balance", value = "0" },
+]
+[unit.step.lesson.frames.note]
+en = "Both threads have read `balance` and passed the barrier. Each holds its own `current`, and both are 0."
+pt = "As duas threads leram o `balance` e passaram a barreira. Cada uma tem o seu próprio `current`, e os dois são 0."
+
+[[unit.step.lesson.frames]]
+line = 11
+stack = [
+  { name = "A: current", value = "0" },
+  { name = "B: current", value = "0" },
+  { name = "balance", value = "100" },
+]
+[unit.step.lesson.frames.note]
+en = "Thread A writes `0 + 100`."
+pt = "A thread A escreve `0 + 100`."
+
+[[unit.step.lesson.frames]]
+line = 19
+stack = [
+  { name = "balance", value = "100" },
+]
+[unit.step.lesson.frames.note]
+en = "Thread B also writes `0 + 100`, over A's value. A's deposit is lost."
+pt = "A thread B também escreve `0 + 100`, por cima do valor da A. O depósito da A perdeu-se."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "lock-why"
+md.en = '''
+## A `Lock` makes the three steps one
+
+`threading.Lock()` can be held by one thread at a time. `with lock:` waits until the lock is free, takes it, runs the
+block, and releases it even if the block raises. Put the **whole** read–change–write inside: then no other thread can
+read in between. Keep the block short — nothing slow, no waiting for other threads inside it — or threads stand in line
+for nothing (and waiting for a thread that needs the same lock never ends: a deadlock).
+'''
+md.pt = '''
+## Um `Lock` faz dos três passos um só
+
+Um `threading.Lock()` só pode estar com uma thread de cada vez. O `with lock:` espera até o lock estar livre, fica com
+ele, corre o bloco, e liberta-o mesmo que o bloco levante uma excepção. Põe lá dentro **todo** o ler–mudar–escrever:
+assim nenhuma outra thread pode ler pelo meio. Mantém o bloco curto — nada lento, nenhuma espera por outras threads lá
+dentro — senão as threads ficam na fila para nada (e esperar por uma thread que precisa do mesmo lock nunca acaba: um
+deadlock).
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "lock"
+code = '''
+import threading
+
+balance = 0
 lock = threading.Lock()
 
-def increment(times):
-    global counter
+
+def deposit(amount, times):
+    global balance
     for _ in range(times):
         with lock:
-            counter += 1
+            balance += amount
 
-threads = [threading.Thread(target=increment, args=(50_000,)) for _ in range(4)]
+
+threads = [threading.Thread(target=deposit, args=(100, 10_000)) for _ in range(4)]
 for t in threads:
     t.start()
 for t in threads:
     t.join()
-
-print("counter:", counter)
-print("expected:", 4 * 50_000)
-print("lock free again:", not lock.locked())
+print(balance)
 '''
-line_comments = [
-  "Imports the threading module.",
-  "",
-  "The shared state every thread updates.",
-  "One lock that guards every access to counter.",
-  "",
-  "The work of each thread.",
-  "Declares that counter refers to the module-level variable.",
-  "Repeats the increment.",
-  "Acquires the lock; other threads wait here until it is released.",
-  "The read-modify-write now runs as one indivisible step.",
-  "",
-  "Four threads, each doing 50,000 increments.",
-  "Starts all of them.",
-  "Each one begins incrementing concurrently.",
-  "Waits for all of them.",
-  "join returns once that thread is done.",
-  "",
-  "The final count.",
-  "What it must be if no update was lost.",
-  "The with block released the lock every time.",
-]
-explanation = '''
-It printed `counter: 200000`, `expected: 200000` and `lock free again: True`. Without the
-lock, a thread could be paused between reading and writing `counter`, and the count could
-come out short. The `with` block guarantees the lock is released after every increment, even
-if an exception occurred.
+output = '''
+4000000
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "py-u19-d3-io-bound"
-title = "I/O-bound threads overlap"
-points = 10
-difficulty = 25
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
-intro = '''
-A thread that is waiting for I/O releases the GIL, so other threads run in the meantime.
-Five simulated downloads of 0.2 s each therefore take about 0.2 s in total, not 1 s. The
-results are sorted before printing because threads finish in no guaranteed order.
+[[unit.step.lesson]]
+kind = "text"
+id = "gil-why"
+md.en = '''
+## The GIL: threads help with waiting
+
+CPython has a **Global Interpreter Lock**: only one thread runs Python code at any moment. So two threads that only
+compute do not finish faster than one — they take turns. But a thread that **waits** — for the network, a file, a
+`time.sleep` — releases the GIL while it waits, and the others run. Threads are the tool for many slow waits at once;
+for using several CPU cores, unit 22 uses processes.
+
+The GIL does **not** protect your data: the switch between threads can come between the read and the write of
+`balance += 1`. You still need locks.
 '''
-prompt = '''
-Simulate five slow downloads with `time.sleep` on five threads, time the whole batch, and
-show that the waits overlapped.
+md.pt = '''
+## O GIL: as threads ajudam a esperar
+
+O CPython tem um **Global Interpreter Lock**: só uma thread corre código Python em cada momento. Por isso duas threads
+que só calculam não acabam mais depressa do que uma — revezam-se. Mas uma thread que **espera** — pela rede, por um
+ficheiro, por um `time.sleep` — larga o GIL enquanto espera, e as outras correm. As threads são a ferramenta para
+muitas esperas lentas ao mesmo tempo; para usar vários núcleos do CPU, a unidade 22 usa processos.
+
+O GIL **não** protege os teus dados: a troca entre threads pode cair entre a leitura e a escrita do `balance += 1`.
+Continuas a precisar de locks.
 '''
-target = '''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "waits"
+code = '''
 import threading
 import time
 
-lock = threading.Lock()
-done = []
 
-def fake_download(name, seconds):
-    time.sleep(seconds)
-    with lock:
-        done.append(name)
+def download(name):
+    time.sleep(0.3)
+
 
 start = time.perf_counter()
-threads = [threading.Thread(target=fake_download, args=(f"file{i}", 0.2)) for i in range(5)]
+threads = [threading.Thread(target=download, args=(f"page{i}",)) for i in range(5)]
 for t in threads:
     t.start()
 for t in threads:
     t.join()
 elapsed = time.perf_counter() - start
+print("five waits of 0.3 s in under 1 s:", elapsed < 1.0)
+'''
+output = '''
+five waits of 0.3 s in under 1 s: True
+'''
+note.en = '''
+One after another they would take 1.5 s. While one thread sleeps, it holds no GIL, so all five wait at the same time.
+'''
+note.pt = '''
+Uns atrás dos outros levariam 1,5 s. Enquanto uma thread dorme, não segura o GIL, por isso as cinco esperam ao mesmo
+tempo.
+'''
 
-print(sorted(done))
-print("sequential would take about", 5 * 0.2, "s")
-print("overlapped:", elapsed < 0.6)
-'''
-line_comments = [
-  "Imports the threading module.",
-  "Imports time for sleep and a precise clock.",
-  "",
-  "Guards the shared list of finished downloads.",
-  "Collects the names of finished downloads.",
-  "",
-  "A stand-in for a network call.",
-  "Sleeping releases the GIL, just as waiting on a socket does.",
-  "Takes the lock before touching shared state.",
-  "Records that this download finished.",
-  "",
-  "Starts the stopwatch.",
-  "Five threads, each simulating a 0.2 second download.",
-  "Starts every thread.",
-  "All five begin sleeping at about the same time.",
-  "Waits for all of them.",
-  "join returns when that thread finishes.",
-  "Measures the wall-clock time of the whole batch.",
-  "",
-  "Sorted, because the finishing order is not guaranteed.",
-  "The time five back-to-back downloads would need.",
-  "True because the five waits happened at the same time.",
+[[unit.step.lesson]]
+kind = "ask"
+id = "which"
+question.en = "Which job gets faster with 8 threads in CPython?"
+question.pt = "Que trabalho fica mais rápido com 8 threads no CPython?"
+options = [
+  { en = "Checking 200 links, each answering in about a second", pt = "Verificar 200 ligações, cada uma a responder em cerca de um segundo" },
+  { en = "Computing the first million primes", pt = "Calcular o primeiro milhão de primos" },
+  { en = "Neither: the GIL stops all parallelism", pt = "Nenhum: o GIL impede todo o paralelismo" },
 ]
-explanation = '''
-It printed the five file names in order, `sequential would take about 1.0 s` and
-`overlapped: True`: the batch took about 0.2 s. Sleeping threads don't hold the GIL, which is
-why threads are a good fit for network and disk work. Replace the sleep with a pure-Python
-loop and the overlap disappears.
-'''
+answer = 0
+why.en = "Checking links is mostly waiting, and a waiting thread releases the GIL. Computing primes is pure Python work: the threads would take turns on one core."
+why.pt = "Verificar ligações é sobretudo esperar, e uma thread à espera larga o GIL. Calcular primos é trabalho Python puro: as threads revezar-se-iam num só núcleo."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "What it does", pt = "O que faz" },
+]
+rows = [
+  [
+    { en = "`Thread(target=f, args=(x,))`", pt = "`Thread(target=f, args=(x,))`" },
+    { en = "Prepares a thread that will call `f(x)`", pt = "Prepara uma thread que vai chamar o `f(x)`" },
+  ],
+  [
+    { en = "`t.start()` / `t.join()`", pt = "`t.start()` / `t.join()`" },
+    { en = "Runs it / waits until it finishes", pt = "Põe-na a correr / espera que acabe" },
+  ],
+  [
+    { en = "`results[i] = …`", pt = "`results[i] = …`" },
+    { en = "One slot per thread: no shared counter", pt = "Um lugar por thread: nenhum contador partilhado" },
+  ],
+  [
+    { en = "`with lock:` around read–change–write", pt = "`with lock:` à volta do ler–mudar–escrever" },
+    { en = "No update is lost", pt = "Nenhuma actualização se perde" },
+  ],
+  [
+    { en = "Threads for waiting work", pt = "Threads para trabalho de espera" },
+    { en = "Network, files, sleeps overlap", pt = "Rede, ficheiros, esperas sobrepõem-se" },
+  ],
+  [
+    { en = "Processes for computing work", pt = "Processos para trabalho de cálculo" },
+    { en = "The GIL stops threads from using several cores", pt = "O GIL impede as threads de usar vários núcleos" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
-id = "py-u19-x1-thread-map"
-title = "Implement thread_map"
-points = 40
+id = "py-u19-x1-target"
+title = "Threads that run nothing"
+points = 20
 difficulty = 25
-entry = "thread_map"
+task = "fix"
+entry = "run_all"
 run_command = "python3 -m unittest"
-intro = '''
-A thread pool keeps a fixed number of workers and feeds them jobs, so concurrency stays
-bounded no matter how many items there are. Workers claim the next job index from a shared
-counter under a lock, and each result is written to its own slot so the output keeps the
-input order.
-'''
+intro = "The work happens before the threads start."
 instructions = '''
-## Your turn
+`run_all(func, items)` should call `func(item)` for every item, **each in its own thread, at the same time**, and return
+the results in the order of `items`. The results are right, but nothing runs in parallel: the calls happen one by one,
+in the main thread. **Fix it.**
 
-Build a tiny **thread pool** using only the `threading` module (the ready-made pools of
-`concurrent.futures` come in the next unit). A fixed number of worker threads share the list
-of items; each worker repeatedly claims the next unprocessed item, and the results come back
-in input order.
-
-```python
-def thread_map(func: Callable[[T], R], items: list[T], workers: int) -> list[R]: ...
-```
-
-Requirements:
-
-- Return the same list as `[func(x) for x in items]`, in the **same order** as `items`.
-- Start **at most `workers` threads**, never one per item, so that at most `workers` calls
-  run at the same time. With `workers` of 2 or more, slow I/O-bound calls must overlap.
-- Each item is processed exactly once.
-- If `workers < 1`, raise `ValueError`. An empty `items` returns `[]`.
-- If any call raises, wait for the threads to finish, then re-raise the exception of the
-  failing item with the **smallest index**.
-
-Examples:
-
-```python
-thread_map(lambda x: x * x, [1, 2, 3, 4], workers=2)   # [1, 4, 9, 16]
-thread_map(str.upper, ["a", "b"], workers=8)            # ['A', 'B']
-```
-
-- If `slow(x)` sleeps 0.1 s, `thread_map(slow, list(range(8)), 4)` takes about 0.2 s instead
-  of 0.8 s.
-
-**Hint:** start `workers` threads and let them claim indices from a shared counter guarded
-by a `Lock`.
-
-Hidden tests decide correctness. Implement it, then submit.
+- `run_all(str.upper, ["a", "b"])` → `["A", "B"]`, with both calls running at once in two threads
 '''
 starter = '''
 import threading
-from typing import Callable, TypeVar
-
-T = TypeVar("T")
-R = TypeVar("R")
 
 
-def thread_map(func: Callable[[T], R], items: list[T], workers: int) -> list[R]:
-    """Apply func to every item on at most `workers` threads, keeping the input order."""
+def run_all(func, items):
+    """Call func(item) for every item, each in its own thread, and return the results in order."""
+    results = [None] * len(items)
+
+    def work(i):
+        results[i] = func(items[i])
+
+    threads = [threading.Thread(target=work(i)) for i in range(len(items))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    return results
+'''
+tests = '''
+import threading
+
+
+class TestRunAll(unittest.TestCase):
+    def test_results_in_order(self):
+        self.assertEqual(run_all(lambda x: x * x, [3, 1, 2]), [9, 1, 4])
+
+    def test_all_at_the_same_time(self):
+        items = list(range(4))
+        everyone = threading.Barrier(len(items), timeout=5)
+
+        def meet(x):
+            everyone.wait()
+            return x + 1
+        self.assertEqual(run_all(meet, items), [1, 2, 3, 4])
+
+    def test_not_in_the_main_thread(self):
+        where = run_all(lambda _: threading.current_thread() is threading.main_thread(), [0, 1])
+        self.assertEqual(where, [False, False])
+
+    def test_empty(self):
+        self.assertEqual(run_all(str.upper, []), [])
+'''
+hints = [
+  { en = "`target=work(i)` calls `work` right now, in the main thread, and passes its result (`None`) as the target.", pt = "O `target=work(i)` chama o `work` já, na thread principal, e passa o seu resultado (`None`) como alvo." },
+  { en = "Pass the function and its arguments separately: `threading.Thread(target=work, args=(i,))`.", pt = "Passa a função e os seus argumentos em separado: `threading.Thread(target=work, args=(i,))`." },
+]
+[unit.step.pt]
+title = "Threads que não correm nada"
+intro = "O trabalho acontece antes de as threads arrancarem."
+instructions = '''
+O `run_all(func, items)` devia chamar o `func(item)` para cada item, **cada um na sua própria thread, ao mesmo tempo**,
+e devolver os resultados pela ordem dos `items`. Os resultados estão certos, mas nada corre em paralelo: as chamadas
+acontecem uma a uma, na thread principal. **Corrige-o.**
+
+- `run_all(str.upper, ["a", "b"])` → `["A", "B"]`, com as duas chamadas a correr ao mesmo tempo em duas threads
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+import threading
+
+
+def run_all(func, items):
+    """Call func(item) for every item, each in its own thread, and return the results in order."""
+    results = [None] * len(items)
+
+    def work(i):
+        results[i] = func(items[i])
+
+    threads = [threading.Thread(target=work, args=(i,)) for i in range(len(items))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    return results
+'''
+justification = "One thread and one result slot per item; the calls overlap, so the wall time is that of the slowest call."
+justification_pt = "Uma thread e um lugar de resultado por item; as chamadas sobrepõem-se, por isso o tempo real é o da chamada mais lenta."
+
+[[unit.step]]
+kind = "challenge"
+id = "py-u19-x2-pool"
+title = "A pool of your own"
+points = 25
+difficulty = 25
+task = "write"
+entry = "thread_map"
+run_command = "python3 -m unittest"
+intro = "A fixed number of workers share the items."
+instructions = '''
+Write `thread_map(func, items, workers)` with the `threading` module only (the ready-made pools come in the next unit).
+Start **at most `workers` threads** — never one per item. Each thread repeatedly takes the next item nobody has taken
+yet (protect that "next index" with a `Lock`) and stores `func(item)` in the item's slot. Return the results in the
+order of `items`.
+
+- `workers < 1` raises `ValueError`; an empty `items` returns `[]`.
+- If some calls raise, let every thread finish, then raise the exception of the failing item with the **smallest
+  index**.
+
+- `thread_map(lambda x: x * x, [1, 2, 3, 4], 2)` → `[1, 4, 9, 16]`
+'''
+starter = '''
+import threading
+
+
+def thread_map(func, items, workers):
+    """Like [func(x) for x in items], on at most workers threads."""
     raise NotImplementedError
 '''
 tests = '''
@@ -15839,122 +15943,130 @@ import threading
 import time
 
 
-class TestThreadMapResults(unittest.TestCase):
-    def test_order_preserved(self):
+class Gauge:
+    """Counts how many calls run at the same time."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.now = self.most = 0
+
+    def __enter__(self):
+        with self.lock:
+            self.now += 1
+            self.most = max(self.most, self.now)
+
+    def __exit__(self, *exc):
+        with self.lock:
+            self.now -= 1
+
+
+class TestThreadMap(unittest.TestCase):
+    def test_order(self):
         self.assertEqual(thread_map(lambda x: x * x, [1, 2, 3, 4, 5], 2), [1, 4, 9, 16, 25])
 
-    def test_order_with_uneven_durations(self):
+    def test_uneven_durations_keep_order(self):
         def slow_first(x):
             time.sleep((5 - x) * 0.01)
             return x * 10
-
         self.assertEqual(thread_map(slow_first, list(range(6)), 3), [0, 10, 20, 30, 40, 50])
 
-    def test_empty_and_single(self):
-        self.assertEqual(thread_map(lambda x: x, [], 3), [])
-        self.assertEqual(thread_map(str.upper, ["a"], 4), ["A"])
+    def test_workers_really_overlap(self):
+        meet = threading.Barrier(3, timeout=5)
+        self.assertEqual(thread_map(lambda x: (meet.wait(), x)[1], list(range(6)), 3), list(range(6)))
 
-    def test_more_workers_than_items(self):
-        self.assertEqual(thread_map(str.upper, ["a", "b"], 8), ["A", "B"])
+    def test_never_more_than_workers(self):
+        gauge = Gauge()
 
-    def test_each_item_exactly_once(self):
-        seen = []
-        lock = threading.Lock()
+        def call(x):
+            with gauge:
+                time.sleep(0.005)
+            return x
+        before = threading.active_count()
+        self.assertEqual(thread_map(call, list(range(40)), 4), list(range(40)))
+        self.assertLessEqual(gauge.most, 4)
+        self.assertEqual(threading.active_count(), before)
+
+    def test_each_item_once(self):
+        seen, lock = [], threading.Lock()
 
         def record(x):
             with lock:
                 seen.append(x)
             return -x
-
-        items = list(range(200))
+        items = list(range(300))
         self.assertEqual(thread_map(record, items, 7), [-x for x in items])
         self.assertEqual(sorted(seen), items)
 
-    def test_invalid_workers(self):
-        with self.assertRaises(ValueError):
-            thread_map(lambda x: x, [1, 2], 0)
-        with self.assertRaises(ValueError):
-            thread_map(lambda x: x, [1, 2], -1)
+    def test_empty_and_bad_workers(self):
+        self.assertEqual(thread_map(str.upper, [], 3), [])
+        self.assertEqual(thread_map(str.upper, ["a", "b"], 8), ["A", "B"])
+        for bad in (0, -1):
+            with self.assertRaises(ValueError):
+                thread_map(str.upper, ["a"], bad)
 
-    def test_smallest_index_error_reraised(self):
+    def test_smallest_index_error(self):
+        done = []
+
         def boom(x):
             if x in (3, 7):
                 time.sleep(0.03 if x == 3 else 0.0)
                 raise ValueError(f"bad {x}")
+            done.append(x)
             return x
-
-        with self.assertRaises(ValueError) as ctx:
+        with self.assertRaises(ValueError) as cm:
             thread_map(boom, list(range(10)), 4)
-        self.assertEqual(str(ctx.exception), "bad 3")
-
-
-class TestThreadMapConcurrency(unittest.TestCase):
-    def test_io_bound_calls_overlap(self):
-        def slow(x):
-            time.sleep(0.1)
-            return x + 1
-
-        start = time.perf_counter()
-        result = thread_map(slow, list(range(8)), 4)
-        elapsed = time.perf_counter() - start
-        self.assertEqual(result, list(range(1, 9)))
-        self.assertLess(elapsed, 0.6)
-
-    def test_bounded_concurrency_and_threads(self):
-        baseline = threading.active_count()
-        state = {"active": 0, "peak": 0, "threads": 0}
-        lock = threading.Lock()
-
-        def track(x):
-            with lock:
-                state["active"] += 1
-                state["peak"] = max(state["peak"], state["active"])
-                state["threads"] = max(state["threads"], threading.active_count() - baseline)
-            time.sleep(0.02)
-            with lock:
-                state["active"] -= 1
-            return x
-
-        self.assertEqual(thread_map(track, list(range(12)), 3), list(range(12)))
-        self.assertLessEqual(state["peak"], 3)
-        self.assertGreaterEqual(state["peak"], 2)
-        self.assertLessEqual(state["threads"], 3)
+        self.assertEqual(str(cm.exception), "bad 3")
+        self.assertEqual(sorted(done), [0, 1, 2, 4, 5, 6, 8, 9])
 '''
+hints = [
+  { en = "Keep `next_index = 0` and a `Lock`. Each worker loops: under the lock, take `i = next_index` and add 1; outside it, stop when `i >= len(items)`, otherwise call `func(items[i])`.", pt = "Guarda um `next_index = 0` e um `Lock`. Cada trabalhador repete: debaixo do lock, fica com `i = next_index` e soma 1; fora dele, pára quando `i >= len(items)`, senão chama o `func(items[i])`." },
+  { en = "Catch each call's exception into a dict `errors[i] = exc`; after joining, `raise errors[min(errors)]`. Start `min(workers, len(items))` threads.", pt = "Apanha a excepção de cada chamada num dict `errors[i] = exc`; depois dos joins, `raise errors[min(errors)]`. Arranca `min(workers, len(items))` threads." },
+]
+[unit.step.pt]
+title = "Uma pool tua"
+intro = "Um número fixo de trabalhadores partilha os itens."
+instructions = '''
+Escreve o `thread_map(func, items, workers)` só com o módulo `threading` (as pools prontas vêm na próxima unidade).
+Arranca **no máximo `workers` threads** — nunca uma por item. Cada thread vai buscando o próximo item que ninguém
+apanhou ainda (protege esse "próximo índice" com um `Lock`) e guarda o `func(item)` no lugar do item. Devolve os
+resultados pela ordem dos `items`.
 
+- Um `workers < 1` levanta `ValueError`; um `items` vazio devolve `[]`.
+- Se algumas chamadas levantarem, deixa todas as threads acabar, e depois levanta a excepção do item que falhou com o
+  **menor índice**.
+
+- `thread_map(lambda x: x * x, [1, 2, 3, 4], 2)` → `[1, 4, 9, 16]`
+'''
 [unit.step.gabarito]
+time = "O(n)"
+space = "O(n + w)"
 solution = '''
 import threading
-from typing import Callable, TypeVar
-
-T = TypeVar("T")
-R = TypeVar("R")
 
 
-def thread_map(func: Callable[[T], R], items: list[T], workers: int) -> list[R]:
-    """Apply func to every item on at most `workers` threads, keeping the input order."""
+def thread_map(func, items, workers):
+    """Like [func(x) for x in items], on at most workers threads."""
     if workers < 1:
-        raise ValueError("workers must be at least 1")
-    n = len(items)
-    results: list = [None] * n
-    errors: dict[int, Exception] = {}
+        raise ValueError(f"workers must be at least 1, got {workers}")
+    results = [None] * len(items)
+    errors = {}
     next_index = 0
     lock = threading.Lock()
 
-    def worker() -> None:
+    def worker():
         nonlocal next_index
         while True:
             with lock:
-                if next_index >= n:
-                    return
                 i = next_index
                 next_index += 1
+            if i >= len(items):
+                return
             try:
                 results[i] = func(items[i])
             except Exception as exc:
-                with lock:
-                    errors[i] = exc
+                errors[i] = exc
 
-    threads = [threading.Thread(target=worker) for _ in range(min(workers, n))]
+    threads = [threading.Thread(target=worker) for _ in range(min(workers, len(items)))]
     for t in threads:
         t.start()
     for t in threads:
@@ -15963,454 +16075,716 @@ def thread_map(func: Callable[[T], R], items: list[T], workers: int) -> list[R]:
         raise errors[min(errors)]
     return results
 '''
-time = "O(n) work, about n/w · c wall time"
-space = "O(n + w)"
-justification = '''
-Let `n` be the number of items, `w` the number of workers and `c` the cost of one call.
-Every index is claimed exactly once under the lock, and claiming is **O(1)**, so the total
-work is **O(n)** calls plus **O(n)** bookkeeping. When calls are I/O-bound and release the
-GIL, up to `w` of them wait at the same time, so the wall-clock time is about
-`ceil(n / w) · c` instead of `n · c`. The results list holds `n` slots and there are at most
-`min(w, n)` threads, so the space is **O(n + w)**. Writing each result into slot `i` keeps
-the input order without sorting, and only the counter and the error dict are shared
-mutable state, which is why only they are touched under the lock.
+justification = "Each of the `n` items is claimed once under the lock and called once; the results list has `n` slots and there are at most `w` threads."
+justification_pt = "Cada um dos `n` itens é reclamado uma vez debaixo do lock e chamado uma vez; a lista de resultados tem `n` lugares e há no máximo `w` threads."
+
+[[unit.step]]
+kind = "challenge"
+id = "py-u19-x3-stock"
+title = "Two customers, one last item"
+points = 30
+difficulty = 26
+task = "complete"
+entry = "Inventory"
+run_command = "python3 -m unittest"
+intro = "Check and change under the same lock."
+instructions = '''
+`Inventory` is shared by many threads. `add` and `count` already hold `self._lock`. **Complete `take(item, n)`**: it
+removes `n` units and returns how many are left, or raises `ValueError` (changing nothing) when there are not enough.
+The check and the change must happen while holding the lock, **in one go** — otherwise two threads can both see the
+last unit and both take it.
+
+- stock `{"arroz": 1}`, ten threads each calling `take("arroz", 1)` → exactly one succeeds, nine get `ValueError`
 '''
+starter = '''
+import threading
+
+
+class Inventory:
+    """Stock shared by many threads."""
+
+    def __init__(self, stock):
+        self._stock = dict(stock)
+        self._lock = threading.Lock()
+
+    def add(self, item, n):
+        with self._lock:
+            self._stock[item] = self._stock.get(item, 0) + n
+
+    def count(self, item):
+        with self._lock:
+            return self._stock.get(item, 0)
+
+    def take(self, item, n):
+        """Remove n of item and return how many are left; ValueError if there are not enough."""
+        # TODO: check and change in one go, holding self._lock
+        raise NotImplementedError
+'''
+tests = '''
+import threading
+
+
+class SpyLock:
+    def __init__(self):
+        self._lock = threading.Lock()
+        self.held = False
+
+    def __enter__(self):
+        self._lock.acquire()
+        self.held = True
+
+    def __exit__(self, *exc):
+        self.held = False
+        self._lock.release()
+
+
+class GuardedDict(dict):
+    """A dict that fails when it is touched without the lock."""
+
+    def __init__(self, data, lock):
+        super().__init__(data)
+        self.lock = lock
+
+    def _check(self):
+        if not self.lock.held:
+            raise AssertionError("stock touched without holding the lock")
+
+    def get(self, *a):
+        self._check()
+        return super().get(*a)
+
+    def __getitem__(self, k):
+        self._check()
+        return super().__getitem__(k)
+
+    def __setitem__(self, k, v):
+        self._check()
+        super().__setitem__(k, v)
+
+    def __contains__(self, k):
+        self._check()
+        return super().__contains__(k)
+
+
+def guarded(stock):
+    inv = Inventory(stock)
+    spy = SpyLock()
+    inv._lock = spy
+    inv._stock = GuardedDict(stock, spy)
+    return inv
+
+
+class TestTake(unittest.TestCase):
+    def test_take(self):
+        inv = Inventory({"arroz": 5})
+        self.assertEqual(inv.take("arroz", 2), 3)
+        self.assertEqual(inv.count("arroz"), 3)
+
+    def test_not_enough(self):
+        inv = Inventory({"arroz": 1})
+        with self.assertRaises(ValueError):
+            inv.take("arroz", 2)
+        with self.assertRaises(ValueError):
+            inv.take("feijão", 1)
+        self.assertEqual(inv.count("arroz"), 1)
+
+    def test_under_the_lock(self):
+        inv = guarded({"arroz": 4})
+        self.assertEqual(inv.take("arroz", 4), 0)
+        with self.assertRaises(ValueError):
+            inv.take("arroz", 1)
+
+    def test_last_unit_once(self):
+        inv = Inventory({"arroz": 1})
+        start = threading.Barrier(10, timeout=5)
+        outcome, lock = [], threading.Lock()
+
+        def customer():
+            start.wait()
+            try:
+                inv.take("arroz", 1)
+                result = "ok"
+            except ValueError:
+                result = "none"
+            with lock:
+                outcome.append(result)
+        threads = [threading.Thread(target=customer) for _ in range(10)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(sorted(outcome), ["none"] * 9 + ["ok"])
+        self.assertEqual(inv.count("arroz"), 0)
+
+    def test_many_threads_add_up(self):
+        inv = Inventory({"pao": 1000})
+
+        def buy():
+            for _ in range(100):
+                inv.take("pao", 1)
+        threads = [threading.Thread(target=buy) for _ in range(10)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(inv.count("pao"), 0)
+'''
+hints = [
+  { en = "Everything goes inside one `with self._lock:` — the read, the check and the write.", pt = "Vai tudo para dentro de um só `with self._lock:` — a leitura, a verificação e a escrita." },
+  { en = "`have = self._stock.get(item, 0)`; if `have < n`, raise `ValueError`; otherwise store and return `have - n`. Raising inside `with` still releases the lock.", pt = "`have = self._stock.get(item, 0)`; se `have < n`, levanta `ValueError`; senão guarda e devolve `have - n`. Levantar dentro do `with` também liberta o lock." },
+]
+[unit.step.pt]
+title = "Dois clientes, um último artigo"
+intro = "Verificar e mudar debaixo do mesmo lock."
+instructions = '''
+O `Inventory` é partilhado por muitas threads. O `add` e o `count` já seguram o `self._lock`. **Completa o
+`take(item, n)`**: tira `n` unidades e devolve quantas sobram, ou levanta `ValueError` (sem mudar nada) quando não há
+que chegue. A verificação e a mudança têm de acontecer enquanto o lock está seguro, **de uma vez** — senão duas threads
+podem ver as duas a última unidade e levá-la as duas.
+
+- stock `{"arroz": 1}`, dez threads a chamar cada uma `take("arroz", 1)` → exactamente uma consegue, nove recebem `ValueError`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+import threading
+
+
+class Inventory:
+    """Stock shared by many threads."""
+
+    def __init__(self, stock):
+        self._stock = dict(stock)
+        self._lock = threading.Lock()
+
+    def add(self, item, n):
+        with self._lock:
+            self._stock[item] = self._stock.get(item, 0) + n
+
+    def count(self, item):
+        with self._lock:
+            return self._stock.get(item, 0)
+
+    def take(self, item, n):
+        """Remove n of item and return how many are left; ValueError if there are not enough."""
+        with self._lock:
+            have = self._stock.get(item, 0)
+            if have < n:
+                raise ValueError(f"only {have} {item} left, wanted {n}")
+            self._stock[item] = have - n
+            return have - n
+'''
+justification = "One dictionary read and one write while the lock is held."
+justification_pt = "Uma leitura e uma escrita no dicionário enquanto o lock está seguro."
 
 # ───────────────────────────────────────────────────────────────────────────
 # Unit 26: queues and thread pools
 # ───────────────────────────────────────────────────────────────────────────
 [[unit]]
 id = "py-u20-queues-pools"
-title = "Queues and thread pools"
-level = "advanced"
-difficulty = 26
+title = "Queues & thread pools"
 intro = '''
-Locks around shared variables quickly become hard to reason about. A safer design lets
-threads hand work to each other through a **thread-safe queue**, and lets a **pool** manage
-the threads for you. You will connect producers to consumers with `queue.Queue`, shut workers
-down cleanly, and use `concurrent.futures.ThreadPoolExecutor` to submit jobs and collect
-their results. The unit ends with a concurrent fetcher that skips duplicate work and keeps
-going when some jobs fail.
+Locks around shared variables quickly become hard to reason about. A safer design lets threads hand work to each other through a **thread-safe queue**, and lets a **pool** manage the threads for you. This unit connects producers to consumers with `queue.Queue`, stops workers cleanly with sentinels, and uses `concurrent.futures.ThreadPoolExecutor` to submit jobs and collect their results — in order, or as they finish.
 '''
-concepts = '''
-## The idea
+difficulty = 26
+level = "advanced"
 
-The **producer/consumer** pattern separates the code that creates work from the code that
-does it. Producers put items into a shared buffer and consumers take them out. Because the
-buffer does all the synchronisation, neither side touches shared variables or locks
-directly. A **bounded** buffer adds **back-pressure**: when consumers fall behind, the buffer
-fills up and producers block until there is room, so memory can't grow without limit.
-
-Starting a thread per task is wasteful and unbounded. A **thread pool** keeps a fixed set of
-worker threads alive and feeds them tasks from an internal queue. Submitting a task gives
-back a **future** (a *promise* in other languages): a placeholder for a result that doesn't
-exist yet.
-
-## How Python does it
-
-`queue.Queue` is a FIFO with the locking built in. `put(item)` adds and `get()` removes; both
-block when the queue is full or empty, and both accept a `timeout`. `Queue(maxsize=n)` makes
-it bounded. `queue.LifoQueue` and `queue.PriorityQueue` share the same interface.
-
-```python
-import queue
-
-q = queue.Queue(maxsize=2)
-q.put("a")
-q.put("b")
-print(q.full(), q.get(), q.qsize())   # True a 1
-```
-
-There are two common ways to stop consumers:
-
-- **A sentinel**, or poison pill: the producer puts a special value such as `None`, one per
-  consumer, and each consumer exits when it receives one.
-- **`task_done()` and `join()`**: a consumer calls `q.task_done()` after finishing each item,
-  and `q.join()` blocks until every item that was put has been marked done. The consumers are
-  then usually daemon threads.
-
-`concurrent.futures.ThreadPoolExecutor(max_workers=n)` is the high-level pool. Use it in a
-`with` block, which waits for all tasks and shuts the pool down at the end:
-
-- `pool.submit(fn, *args)` schedules one call and returns a `Future`. `future.result()` waits
-  for it, then returns the value or **re-raises** the exception the call raised.
-- `pool.map(fn, iterable)` returns results **in input order**, and raises the first error
-  when you reach that result.
-- `concurrent.futures.as_completed(futures)` yields futures **as they finish**, so the
-  fastest results are handled first. Keep a dict from each future to its input to know which
-  is which.
-
-## Pitfalls
-
-- **Forgetting `task_done()`** makes `q.join()` wait forever; calling it more times than
-  items were put raises `ValueError`.
-- **One sentinel for several consumers.** Only one consumer stops; the rest block in `get()`
-  forever. Send one per consumer.
-- **Swallowed exceptions.** An exception inside a submitted task is stored in its future. If
-  nobody calls `result()`, it disappears silently.
-- `qsize()` and `empty()` are snapshots: another thread may change the queue right after.
-  Don't use them to decide whether a `get()` will succeed.
-- More threads don't help CPU-bound work, because of the GIL.
-
-## What you will practise
-
-You will connect a producer and a consumer with a sentinel, run a pool of workers with
-`task_done`/`join`, and compare `map` with `submit` plus `as_completed`. The challenge asks
-you to build a fetcher on top of a thread pool.
+[unit.pt]
+title = "Filas e pools de threads"
+intro = '''
+Os locks à volta de variáveis partilhadas depressa ficam difíceis de perceber. Um desenho mais seguro deixa as threads passarem trabalho umas às outras por uma **fila segura entre threads**, e deixa uma **pool** gerir as threads por ti. Esta unidade liga produtores a consumidores com o `queue.Queue`, pára os trabalhadores de forma limpa com sentinelas, e usa o `concurrent.futures.ThreadPoolExecutor` para submeter trabalhos e recolher os resultados — por ordem, ou à medida que acabam.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "py-u20-c1-queues-futures"
+id = "py-u20-lesson"
 title = "Queues, futures and pools"
 points = 5
 difficulty = 26
 intro = '''
-A thread-safe queue moves work between threads without exposing shared variables. A future
-represents a result that will exist later. A thread pool combines the two: tasks go into its
-queue and futures come back.
+`queue.Queue` with `put` and `get`, sentinels, `task_done` and `join`, `ThreadPoolExecutor` with `map` and `submit`, futures, `result()` re-raising, and `as_completed`.
 '''
-body = '''
-## A queue does the locking
+[unit.step.pt]
+title = "Filas, futures e pools"
+intro = '''
+O `queue.Queue` com o `put` e o `get`, as sentinelas, o `task_done` e o `join`, o `ThreadPoolExecutor` com o `map` e o `submit`, os futures, o `result()` a voltar a levantar, e o `as_completed`.
+'''
 
-```python
+[[unit.step.lesson]]
+kind = "text"
+id = "queue-why"
+md.en = '''
+## Hand work over, do not share it
+
+`queue.Queue` is a first-in, first-out line that many threads can use at once: it has its own lock inside. `put(x)`
+adds an item; `get()` takes the oldest one and, when the queue is empty, **waits** until there is one. So a
+**producer** puts work in and a **consumer** takes it out, and neither touches the other's variables.
+
+A consumer loops on `get()`, so it needs to be told to stop. The usual way is a **sentinel**: a special value, often
+`None`, that means "no more work".
+'''
+md.pt = '''
+## Passar o trabalho, não partilhá-lo
+
+O `queue.Queue` é uma fila (o primeiro a entrar é o primeiro a sair) que muitas threads podem usar ao mesmo tempo: tem
+o seu próprio lock lá dentro. O `put(x)` acrescenta um item; o `get()` tira o mais antigo e, quando a fila está vazia,
+**espera** até haver um. Assim um **produtor** põe trabalho lá dentro e um **consumidor** tira-o, e nenhum mexe nas
+variáveis do outro.
+
+Um consumidor repete o `get()`, por isso é preciso dizer-lhe que pare. A forma habitual é uma **sentinela**: um valor
+especial, muitas vezes o `None`, que quer dizer "não há mais trabalho".
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "producer"
+code = '''
 import queue
 import threading
+
+orders = queue.Queue()
+
+
+def kitchen():
+    while True:
+        dish = orders.get()
+        if dish is None:
+            break
+        print("cooking", dish)
+
+
+cook = threading.Thread(target=kitchen)
+cook.start()
+for dish in ["muamba", "calulu", "funge"]:
+    orders.put(dish)
+orders.put(None)
+cook.join()
+print("kitchen closed")
+'''
+output = '''
+cooking muamba
+cooking calulu
+cooking funge
+kitchen closed
+'''
+note.en = '''
+One consumer, so the dishes come out in the order they went in. The `None` ends the loop and the thread.
+'''
+note.pt = '''
+Um só consumidor, por isso os pratos saem pela ordem em que entraram. O `None` acaba o ciclo e a thread.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "fifo"
+code = '''
+import queue
 
 q = queue.Queue()
-
-def consumer():
-    while (item := q.get()) is not None:   # None is the stop signal
-        print("got", item)
-
-t = threading.Thread(target=consumer)
-t.start()
-for x in (1, 2, 3):
-    q.put(x)
-q.put(None)
-t.join()
-```
-
-`put` and `get` are thread-safe and block when they must, so the producer and the consumer
-never share a variable. `Queue(maxsize=n)` makes producers wait whenever the queue is full.
-
-## Futures
-
-A **future** stands for a result that will exist later:
-
-```python
-from concurrent.futures import ThreadPoolExecutor
-
-with ThreadPoolExecutor(max_workers=4) as pool:
-    fut = pool.submit(pow, 2, 10)
-    print(fut.result())        # 1024, waiting if needed
-```
-
-`result()` returns the value or re-raises the call's exception. `pool.map(fn, items)` gives
-results in input order, while `as_completed(futures)` yields futures in the order they
-finish.
-
-## Shutting down
-
-Leaving the `with` block waits for every submitted task. With a raw queue, either send one
-sentinel per consumer or pair `task_done()` with `q.join()`.
+q.put("a")
+q.put("b")
+first = q.get()
+q.put("c")
+second = q.get()
+print(first, second, q.qsize())
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "py-u20-d1-producer-consumer"
-title = "Producer and consumer with a sentinel"
-points = 10
-difficulty = 26
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
-intro = '''
-The queue is the only thing the two threads share. Its small `maxsize` forces the producer to
-wait whenever the consumer falls behind, which is back-pressure. A sentinel value at the end
-tells the consumer that no more items are coming.
-'''
-prompt = '''
-Connect a producer thread and a consumer thread through a bounded `queue.Queue`, and stop the
-consumer with a sentinel.
-'''
-target = '''
-import queue
-import threading
-
-SENTINEL = None
-q = queue.Queue(maxsize=2)
-received = []
-
-def producer(n):
-    for i in range(1, n + 1):
-        q.put(i)
-    q.put(SENTINEL)
-
-def consumer():
-    while True:
-        item = q.get()
-        if item is SENTINEL:
-            break
-        received.append(item * 10)
-
-threads = [threading.Thread(target=producer, args=(5,)), threading.Thread(target=consumer)]
-for t in threads:
-    t.start()
-for t in threads:
-    t.join()
-
-print(received)
-print("sum:", sum(received), "left in queue:", q.qsize())
-'''
-line_comments = [
-  "Imports the thread-safe queue module.",
-  "Imports threading to run the producer and the consumer.",
-  "",
-  "The value that means no more items.",
-  "A bounded queue: put blocks while it already holds two items.",
-  "Where the consumer stores its results; only the consumer touches it.",
-  "",
-  "The producer creates work.",
-  "Counts from 1 to n.",
-  "Puts each number, waiting whenever the queue is full.",
-  "Signals the end of the stream once everything is sent.",
-  "",
-  "The consumer does the work.",
-  "Keeps going until told to stop.",
-  "Takes the next item, waiting while the queue is empty.",
-  "Recognises the sentinel by identity.",
-  "Stops consuming.",
-  "Processes the item.",
-  "",
-  "One producer thread and one consumer thread.",
-  "Starts both.",
-  "They now run concurrently, connected only by the queue.",
-  "Waits for both.",
-  "join returns when each thread has finished.",
-  "",
-  "The processed items, in the order they were produced.",
-  "The total, and proof that the queue was fully drained.",
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "q", value = "Queue", to = "q1" },
 ]
-explanation = '''
-It printed `[10, 20, 30, 40, 50]` and `sum: 150 left in queue: 0`. A queue is FIFO, so a
-single consumer sees the items in production order. With `maxsize=2`, the producer could
-never get more than two items ahead of the consumer.
+heap = [
+  { id = "q1", value = "[a, b]" },
+]
+[unit.step.lesson.frames.note]
+en = "Two items in, in this order."
+pt = "Dois itens lá dentro, por esta ordem."
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "q", value = "Queue", to = "q1" },
+  { name = "first", value = "'a'" },
+]
+heap = [
+  { id = "q1", value = "[b]" },
+]
+[unit.step.lesson.frames.note]
+en = "`get` takes the oldest: `a`."
+pt = "O `get` tira o mais antigo: o `a`."
+
+[[unit.step.lesson.frames]]
+line = 9
+stack = [
+  { name = "q", value = "Queue", to = "q1" },
+  { name = "first", value = "'a'" },
+  { name = "second", value = "'b'" },
+]
+heap = [
+  { id = "q1", value = "[c]" },
+]
+[unit.step.lesson.frames.note]
+en = "`c` joined the end, so the next `get` still gave `b`."
+pt = "O `c` entrou no fim, por isso o `get` seguinte ainda deu o `b`."
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "empty"
+code = '''
+import queue
+
+q = queue.Queue()
+q.put("only one")
+print(q.get_nowait())
+print(q.get_nowait())
+'''
+error = "Empty"
+fixed = '''
+import queue
+
+q = queue.Queue()
+q.put("only one")
+print(q.get_nowait())
+try:
+    print(q.get_nowait())
+except queue.Empty:
+    print("nothing left")
+'''
+note.en = '''
+`get()` would wait for ever on an empty queue; `get_nowait()` (or `get(timeout=…)`) raises `queue.Empty` instead. Catch
+it when an empty queue is a normal situation.
+'''
+note.pt = '''
+O `get()` esperaria para sempre numa fila vazia; o `get_nowait()` (ou o `get(timeout=…)`) levanta antes `queue.Empty`.
+Apanha-a quando uma fila vazia é uma situação normal.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "py-u20-d2-worker-pool"
-title = "Workers with task_done and join"
-points = 10
-difficulty = 26
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
-intro = '''
-A fixed group of worker threads pulls tasks from one queue, which is a hand-made thread pool.
-Every finished task is reported with `task_done()`, and `q.join()` waits until all of them
-are reported. The workers are daemon threads, so they don't keep the program alive.
+[[unit.step.lesson]]
+kind = "text"
+id = "workers-why"
+md.en = '''
+## Several workers, one queue
+
+Several worker threads can `get` from the same queue: each item goes to exactly one of them. Each worker calls
+`task_done()` after finishing an item, and `q.join()` waits until every item put in has been marked done. To stop them,
+put **one sentinel per worker** — a worker that takes a sentinel leaves, and does not take anyone else's.
 '''
-prompt = '''
-Start three daemon workers that square numbers taken from a queue, wait with `join()` until
-every task is done, and print the sorted results.
+md.pt = '''
+## Vários trabalhadores, uma fila
+
+Várias threads trabalhadoras podem fazer `get` na mesma fila: cada item vai para exactamente uma delas. Cada
+trabalhadora chama o `task_done()` depois de acabar um item, e o `q.join()` espera até todos os itens postos terem
+sido marcados como feitos. Para as parar, põe **uma sentinela por trabalhadora** — uma trabalhadora que tira uma
+sentinela sai, e não tira a de mais ninguém.
 '''
-target = '''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "workers"
+code = '''
 import queue
 import threading
 
 tasks = queue.Queue()
-results = []
+results = {}
 lock = threading.Lock()
+
 
 def worker():
     while True:
         n = tasks.get()
+        if n is None:
+            tasks.task_done()
+            return
         with lock:
-            results.append(n * n)
+            results[n] = n * n
         tasks.task_done()
 
-for _ in range(3):
-    threading.Thread(target=worker, daemon=True).start()
 
-for n in range(1, 9):
+team = [threading.Thread(target=worker) for _ in range(3)]
+for t in team:
+    t.start()
+for n in range(1, 8):
     tasks.put(n)
-
 tasks.join()
-print(sorted(results))
-print("processed:", len(results), "unfinished:", tasks.unfinished_tasks)
+print(sorted(results.items()))
+for _ in team:
+    tasks.put(None)
+for t in team:
+    t.join()
+print("all", len(team), "workers stopped")
 '''
-line_comments = [
-  "Imports the thread-safe queue module.",
-  "Imports threading for the workers and the lock.",
-  "",
-  "An unbounded queue of tasks.",
-  "The shared list of results.",
-  "Guards the results list.",
-  "",
-  "Every worker runs this loop.",
-  "Workers never exit on their own; they are daemon threads.",
-  "Takes the next task, waiting while the queue is empty.",
-  "Takes the lock before touching shared data.",
-  "Stores the result.",
-  "Reports that this task is finished.",
-  "",
-  "Starts three workers.",
-  "daemon=True lets the program exit while they wait in get().",
-  "",
-  "Puts eight tasks.",
-  "Any idle worker can pick each one up.",
-  "",
-  "Blocks until task_done has been called once for every task put.",
-  "Sorted, because the workers finish in no guaranteed order.",
-  "All eight were processed and none is outstanding.",
-]
-explanation = '''
-It printed `[1, 4, 9, 16, 25, 36, 49, 64]` and `processed: 8 unfinished: 0`. `tasks.join()`
-returned only after the eighth `task_done()`, so every result was in place. The workers were
-still waiting in `get()` at the end; as daemon threads they were stopped when the program
-exited.
+output = '''
+[(1, 1), (2, 4), (3, 9), (4, 16), (5, 25), (6, 36), (7, 49)]
+all 3 workers stopped
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "py-u20-d3-executor"
-title = "map, submit and as_completed"
-points = 10
-difficulty = 26
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
-intro = '''
-`ThreadPoolExecutor` manages the workers and their queue for you. `map` returns results in
-input order, while `submit` returns futures that `as_completed` yields in the order they
-finish. An exception raised in a task comes back out of `future.result()`.
+[[unit.step.lesson]]
+kind = "text"
+id = "pool-why"
+md.en = '''
+## Let a pool manage the threads
+
+`concurrent.futures.ThreadPoolExecutor(max_workers=n)` keeps `n` threads and a queue for you. Used with `with`, it
+waits for all the work and stops the threads at the end of the block.
+
+- `pool.map(f, items)` returns the results **in the order of `items`**, whatever order they finish in.
+- `pool.submit(f, x)` returns a **future**: a promise of a result. `future.result()` waits for it — and if the call
+  raised, `result()` **raises the same exception** in your thread.
+- `as_completed(futures)` gives the futures back **as they finish**, fastest first.
 '''
-prompt = '''
-Use a thread pool's `map`, then submit tasks that take different times, one of which fails,
-and collect them with `as_completed`.
+md.pt = '''
+## Deixar uma pool gerir as threads
+
+O `concurrent.futures.ThreadPoolExecutor(max_workers=n)` guarda `n` threads e uma fila por ti. Usado com o `with`,
+espera por todo o trabalho e pára as threads no fim do bloco.
+
+- O `pool.map(f, items)` devolve os resultados **pela ordem dos `items`**, seja qual for a ordem em que acabam.
+- O `pool.submit(f, x)` devolve um **future**: uma promessa de um resultado. O `future.result()` espera por ele — e se
+  a chamada levantou, o `result()` **levanta a mesma excepção** na tua thread.
+- O `as_completed(futures)` devolve os futures **à medida que acabam**, os mais rápidos primeiro.
 '''
-target = '''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "pool"
+code = '''
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-def slow_square(n):
-    time.sleep(0.05 * (4 - n))
-    if n == 2:
-        raise ValueError("two is unlucky")
-    return n * n
 
-with ThreadPoolExecutor(max_workers=4) as pool:
-    print(list(pool.map(abs, [-3, 1, -2])))
-    futures = {pool.submit(slow_square, n): n for n in range(4)}
-    done, failed = [], []
-    for fut in as_completed(futures):
+def fetch(name, seconds):
+    time.sleep(seconds)
+    return f"{name} ok"
+
+
+with ThreadPoolExecutor(max_workers=3) as pool:
+    print(list(pool.map(fetch, ["a", "b", "c"], [0.3, 0.1, 0.2])))
+    futures = [pool.submit(fetch, name, s) for name, s in [("x", 0.3), ("y", 0.0), ("z", 0.15)]]
+    print([f.result() for f in as_completed(futures)])
+'''
+output = '''
+['a ok', 'b ok', 'c ok']
+['y ok', 'z ok', 'x ok']
+'''
+note.en = '''
+`map` kept the input order even though `b` finished first. `as_completed` gave the futures fastest first.
+'''
+note.pt = '''
+O `map` manteve a ordem de entrada apesar de o `b` ter acabado primeiro. O `as_completed` deu os futures dos mais
+rápidos para os mais lentos.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "result"
+code = '''
+from concurrent.futures import ThreadPoolExecutor
+
+
+def parse(text):
+    return int(text)
+
+
+with ThreadPoolExecutor(max_workers=2) as pool:
+    futures = [pool.submit(parse, t) for t in ["10", "vinte", "30"]]
+    print([f.result() for f in futures])
+'''
+error = "invalid literal for int() with base 10: 'vinte'"
+fixed = '''
+from concurrent.futures import ThreadPoolExecutor
+
+
+def parse(text):
+    return int(text)
+
+
+with ThreadPoolExecutor(max_workers=2) as pool:
+    futures = [pool.submit(parse, t) for t in ["10", "vinte", "30"]]
+    for f in futures:
         try:
-            done.append((futures[fut], fut.result()))
-        except ValueError as err:
-            failed.append((futures[fut], str(err)))
+            print(f.result())
+        except ValueError as exc:
+            print("skipped:", exc)
+'''
+note.en = '''
+The `ValueError` happened in a worker thread, was stored in the future, and `result()` raised it here. To keep going,
+catch it around `result()` (or ask `future.exception()`).
+'''
+note.pt = '''
+O `ValueError` aconteceu numa thread trabalhadora, foi guardado no future, e o `result()` levantou-o aqui. Para
+continuar, apanha-o à volta do `result()` (ou pergunta ao `future.exception()`).
+'''
 
-print(sorted(done))
-print(failed)
-'''
-line_comments = [
-  "Imports time to simulate slow work.",
-  "Imports the pool and the helper that yields futures as they finish.",
-  "",
-  "A task whose duration depends on its input.",
-  "Smaller numbers sleep longer, so they finish later.",
-  "One input fails, to show how errors travel.",
-  "The exception is stored in the future, not lost.",
-  "Returns the square.",
-  "",
-  "A pool of four threads, shut down cleanly when the block ends.",
-  "map runs abs on the pool and returns results in input order.",
-  "Submits four tasks and remembers which input each future belongs to.",
-  "Lists for successes and failures.",
-  "Yields each future as soon as its task finishes.",
-  "Protects against the failing task.",
-  "result() returns the value, or re-raises the task's exception.",
-  "Catches the exception that the task raised in its worker thread.",
-  "Records which input failed and why.",
-  "",
-  "Sorted by input, since completion order depends on timing.",
-  "The single failure.",
+[[unit.step.lesson]]
+kind = "ask"
+id = "order"
+question.en = "`pool.map(work, [3, 1, 2])`, where `work(n)` sleeps `n` seconds and returns `n`. In what order do the results come out?"
+question.pt = "`pool.map(work, [3, 1, 2])`, em que o `work(n)` dorme `n` segundos e devolve `n`. Por que ordem saem os resultados?"
+options = [
+  { en = "`1, 2, 3` — fastest first", pt = "`1, 2, 3` — os mais rápidos primeiro" },
+  { en = "`3, 1, 2` — the input order", pt = "`3, 1, 2` — a ordem de entrada" },
+  { en = "It changes from run to run", pt = "Muda de corrida para corrida" },
 ]
-explanation = '''
-It printed `[3, 1, 2]`, then `[(0, 0), (1, 1), (3, 9)]` and `[(2, 'two is unlucky')]`. `map`
-preserved the input order; `as_completed` handed the futures over fastest first, so the
-results were sorted for display. The `ValueError` raised inside a worker thread surfaced at
-`fut.result()` in the main thread.
-'''
+answer = 1
+why.en = "`map` always follows the input order. For fastest-first, submit the calls and use `as_completed`."
+why.pt = "O `map` segue sempre a ordem de entrada. Para os mais rápidos primeiro, submete as chamadas e usa o `as_completed`."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "What it does", pt = "O que faz" },
+]
+rows = [
+  [
+    { en = "`q.put(x)` / `q.get()`", pt = "`q.put(x)` / `q.get()`" },
+    { en = "Hand an item over / take the oldest, waiting if empty", pt = "Passar um item / tirar o mais antigo, esperando se vazia" },
+  ],
+  [
+    { en = "`q.put(None)` per worker", pt = "`q.put(None)` por trabalhadora" },
+    { en = "Tells each worker to stop", pt = "Diz a cada trabalhadora que pare" },
+  ],
+  [
+    { en = "`q.task_done()` + `q.join()`", pt = "`q.task_done()` + `q.join()`" },
+    { en = "Wait until every item is processed", pt = "Esperar até todos os itens estarem tratados" },
+  ],
+  [
+    { en = "`pool.map(f, items)`", pt = "`pool.map(f, items)`" },
+    { en = "Results in input order", pt = "Resultados pela ordem de entrada" },
+  ],
+  [
+    { en = "`pool.submit(f, x).result()`", pt = "`pool.submit(f, x).result()`" },
+    { en = "A future; `result()` waits and re-raises", pt = "Um future; o `result()` espera e volta a levantar" },
+  ],
+  [
+    { en = "`as_completed(futures)`", pt = "`as_completed(futures)`" },
+    { en = "Futures as they finish", pt = "Os futures à medida que acabam" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
-id = "py-u20-x1-fetch-all"
-title = "Implement fetch_all"
-points = 40
+id = "py-u20-x1-order"
+title = "Results in the wrong order"
+points = 20
 difficulty = 26
-entry = "fetch_all"
+task = "fix"
+entry = "pool_map"
 run_command = "python3 -m unittest"
-intro = '''
-Fan-out/fan-in is the everyday use of a thread pool: send many independent I/O requests at
-once, then gather the answers. Deduplicating the inputs avoids wasted work, and keeping each
-failure as a value lets one bad request leave the others untouched. Futures carry both
-results and exceptions back to the caller.
-'''
+intro = "Results must follow the input, not the finish line."
 instructions = '''
-## Your turn
+`pool_map(func, items, workers)` runs `func` over `items` on a thread pool and must return the results **in the order
+of `items`**, like `map`. When the calls take different times, the results come back shuffled. **Fix it.**
 
-A crawler, a link checker or a dashboard often needs to fetch many resources at once. Write
-`fetch_all`, which runs a `fetch` function over a list of URLs on a thread pool and reports
-successes and failures separately.
-
-```python
-def fetch_all(
-    urls: list[str], fetch: Callable[[str], T], workers: int = 4
-) -> tuple[dict[str, T], dict[str, Exception]]: ...
-```
-
-Requirements:
-
-- Call `fetch(url)` exactly once for every **distinct** URL, even if it appears several times
-  in `urls`.
-- Run the calls concurrently, with **at most `workers`** calls in flight at a time.
-- Return `(results, errors)`. `results` maps every URL whose fetch returned to the returned
-  value (even if that value is `None`), and `errors` maps every URL whose fetch raised an
-  `Exception` to that exception object. A failure must not stop the other fetches.
-- If `workers < 1`, raise `ValueError`. An empty `urls` returns `({}, {})`.
-
-Example:
-
-```python
-def fetch(url):
-    if "bad" in url:
-        raise ConnectionError(url)
-    return len(url)
-
-results, errors = fetch_all(["a.io", "bad.io", "a.io", "bb.io"], fetch, workers=2)
-results    # {'a.io': 4, 'bb.io': 5}
-errors     # {'bad.io': ConnectionError('bad.io')}
-```
-
-- If each fetch sleeps 0.1 s, eight distinct URLs with `workers=4` take about 0.2 s.
-
-Hidden tests decide correctness. Implement it, then submit.
+- with a `func` that is slow on the first item: `pool_map(func, [1, 2, 3], 3)` → results for `1, 2, 3`, in that order
 '''
 starter = '''
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Callable, TypeVar
-
-T = TypeVar("T")
 
 
-def fetch_all(
-    urls: list[str], fetch: Callable[[str], T], workers: int = 4
-) -> tuple[dict[str, T], dict[str, Exception]]:
-    """Fetch every distinct URL concurrently; return (results, errors) keyed by URL."""
+def pool_map(func, items, workers):
+    """Run func over items on workers threads; results in the order of items."""
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(func, x) for x in items]
+        return [f.result() for f in as_completed(futures)]
+'''
+tests = '''
+import threading
+
+
+class TestPoolMap(unittest.TestCase):
+    def test_slow_first_item(self):
+        second_done = threading.Event()
+
+        def work(x):
+            if x == 1:
+                second_done.wait(timeout=5)
+            elif x == 2:
+                second_done.set()
+            return x * 10
+        self.assertEqual(pool_map(work, [1, 2, 3], 3), [10, 20, 30])
+
+    def test_reverse_finish(self):
+        gates = [threading.Event() for _ in range(4)]
+        gates[-1].set()
+
+        def work(i):
+            gates[i].wait(timeout=5)
+            if i > 0:
+                gates[i - 1].set()
+            return i
+        self.assertEqual(pool_map(work, [0, 1, 2, 3], 4), [0, 1, 2, 3])
+
+    def test_simple(self):
+        self.assertEqual(pool_map(str.upper, ["a", "b"], 2), ["A", "B"])
+        self.assertEqual(pool_map(str.upper, [], 2), [])
+'''
+hints = [
+  { en = "`as_completed` hands the futures back in the order they **finish**.", pt = "O `as_completed` devolve os futures pela ordem em que **acabam**." },
+  { en = "The list `futures` is already in input order: `[f.result() for f in futures]` (or simply `list(pool.map(func, items))`).", pt = "A lista `futures` já está pela ordem de entrada: `[f.result() for f in futures]` (ou simplesmente `list(pool.map(func, items))`)." },
+]
+[unit.step.pt]
+title = "Resultados pela ordem errada"
+intro = "Os resultados têm de seguir a entrada, não a meta."
+instructions = '''
+O `pool_map(func, items, workers)` corre o `func` sobre os `items` numa pool de threads e tem de devolver os resultados
+**pela ordem dos `items`**, como o `map`. Quando as chamadas levam tempos diferentes, os resultados voltam baralhados.
+**Corrige-o.**
+
+- com um `func` que é lento no primeiro item: `pool_map(func, [1, 2, 3], 3)` → os resultados de `1, 2, 3`, por essa ordem
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+from concurrent.futures import ThreadPoolExecutor
+
+
+def pool_map(func, items, workers):
+    """Run func over items on workers threads; results in the order of items."""
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(func, x) for x in items]
+        return [f.result() for f in futures]
+'''
+justification = "One future per item, read back in the list's order; each `result()` waits only for its own call."
+justification_pt = "Um future por item, lidos pela ordem da lista; cada `result()` só espera pela sua própria chamada."
+
+[[unit.step]]
+kind = "challenge"
+id = "py-u20-x2-fetch"
+title = "Fetch them all"
+points = 25
+difficulty = 26
+task = "write"
+entry = "fetch_all"
+run_command = "python3 -m unittest"
+intro = "A pool, duplicates once, failures kept apart."
+instructions = '''
+Write `fetch_all(urls, fetch, workers=4)`. It calls `fetch(url)` on a `ThreadPoolExecutor` with at most `workers`
+threads, **once per distinct URL** (a URL can appear several times), and returns `(results, errors)`:
+
+- `results` maps each URL whose fetch returned to the value (even `None`);
+- `errors` maps each URL whose fetch raised an `Exception` to that exception object — one failure never stops the
+  others.
+
+`workers < 1` raises `ValueError`; an empty `urls` returns `({}, {})`.
+
+- `fetch` returns `len(url)` and raises `ConnectionError` for URLs with `bad`: `fetch_all(["a.io", "bad.io", "a.io"], fetch, 2)` → `({"a.io": 4}, {"bad.io": ConnectionError(…)})`
+'''
+starter = '''
+from concurrent.futures import ThreadPoolExecutor
+
+
+def fetch_all(urls, fetch, workers=4):
+    """Fetch each distinct URL once on a pool; return (results, errors)."""
     raise NotImplementedError
 '''
 tests = '''
 import threading
-import time
 from collections import Counter
 
 
@@ -16420,627 +16794,918 @@ def fake_fetch(url):
     return len(url)
 
 
-class TestFetchAllResults(unittest.TestCase):
+class TestFetchAll(unittest.TestCase):
     def test_example(self):
         results, errors = fetch_all(["a.io", "bad.io", "a.io", "bb.io"], fake_fetch, workers=2)
         self.assertEqual(results, {"a.io": 4, "bb.io": 5})
         self.assertEqual(list(errors), ["bad.io"])
         self.assertIsInstance(errors["bad.io"], ConnectionError)
 
-    def test_duplicates_fetched_once(self):
-        calls = Counter()
-        lock = threading.Lock()
+    def test_duplicates_once(self):
+        calls, lock = Counter(), threading.Lock()
 
         def counting(url):
             with lock:
                 calls[url] += 1
             return url.upper()
-
-        urls = ["x", "y", "x", "z", "y", "x"] * 5
-        results, errors = fetch_all(urls, counting, workers=3)
+        results, errors = fetch_all(["x", "y", "x", "z", "y", "x"] * 5, counting, workers=3)
         self.assertEqual(results, {"x": "X", "y": "Y", "z": "Z"})
-        self.assertEqual(errors, {})
-        self.assertEqual(calls, Counter({"x": 1, "y": 1, "z": 1}))
+        self.assertEqual((errors, calls), ({}, Counter({"x": 1, "y": 1, "z": 1})))
 
-    def test_errors_keep_exception_objects(self):
+    def test_same_exception_object(self):
         raised = {}
 
         def failing(url):
-            exc = TimeoutError(f"slow {url}")
-            raised[url] = exc
-            raise exc
-
-        results, errors = fetch_all(["p", "q", "r"], failing, workers=2)
+            raised[url] = TimeoutError(url)
+            raise raised[url]
+        results, errors = fetch_all(["p", "q"], failing, workers=2)
         self.assertEqual(results, {})
-        self.assertEqual(set(errors), {"p", "q", "r"})
-        for url, exc in errors.items():
-            self.assertIs(exc, raised[url])
+        self.assertTrue(all(errors[u] is raised[u] for u in "pq"))
 
     def test_none_is_a_result(self):
-        results, errors = fetch_all(["a", "b"], lambda url: None, workers=2)
-        self.assertEqual(results, {"a": None, "b": None})
-        self.assertEqual(errors, {})
+        self.assertEqual(fetch_all(["n"], lambda u: None), ({"n": None}, {}))
 
-    def test_empty_and_invalid(self):
+    def test_runs_concurrently(self):
+        meet = threading.Barrier(3, timeout=5)
+
+        def together(url):
+            meet.wait()
+            return url
+        results, errors = fetch_all(["a", "b", "c"], together, workers=3)
+        self.assertEqual((sorted(results), errors), (["a", "b", "c"], {}))
+
+    def test_at_most_workers(self):
+        lock = threading.Lock()
+        state = {"now": 0, "most": 0}
+
+        def gauge(url):
+            with lock:
+                state["now"] += 1
+                state["most"] = max(state["most"], state["now"])
+            threading.Event().wait(0.01)
+            with lock:
+                state["now"] -= 1
+            return url
+        fetch_all([str(i) for i in range(30)], gauge, workers=2)
+        self.assertLessEqual(state["most"], 2)
+
+    def test_empty_and_bad_workers(self):
         self.assertEqual(fetch_all([], fake_fetch), ({}, {}))
         with self.assertRaises(ValueError):
             fetch_all(["a"], fake_fetch, workers=0)
-        with self.assertRaises(ValueError):
-            fetch_all(["a"], fake_fetch, workers=-2)
-
-
-class TestFetchAllConcurrency(unittest.TestCase):
-    def test_calls_overlap(self):
-        def slow(url):
-            time.sleep(0.1)
-            return url
-
-        urls = [f"u{i}" for i in range(8)]
-        start = time.perf_counter()
-        results, _ = fetch_all(urls, slow, workers=4)
-        elapsed = time.perf_counter() - start
-        self.assertEqual(results, {u: u for u in urls})
-        self.assertLess(elapsed, 0.6)
-
-    def test_bounded_concurrency(self):
-        for workers in (2, None):
-            state = {"active": 0, "peak": 0}
-            lock = threading.Lock()
-
-            def track(url):
-                with lock:
-                    state["active"] += 1
-                    state["peak"] = max(state["peak"], state["active"])
-                time.sleep(0.02)
-                with lock:
-                    state["active"] -= 1
-                return url
-
-            urls = [f"u{i}" for i in range(12)]
-            if workers is None:
-                fetch_all(urls, track)
-                limit = 4
-            else:
-                fetch_all(urls, track, workers=workers)
-                limit = workers
-            self.assertLessEqual(state["peak"], limit)
-            self.assertGreaterEqual(state["peak"], 2)
 '''
+hints = [
+  { en = "`list(dict.fromkeys(urls))` keeps the first of each URL, in order. Submit each to the pool and keep `{url: future}`.", pt = "O `list(dict.fromkeys(urls))` mantém o primeiro de cada URL, por ordem. Submete cada um à pool e guarda `{url: future}`." },
+  { en = "After the `with` block every future is done: `future.exception()` is `None` for a result, or the exception itself.", pt = "Depois do bloco `with` todos os futures acabaram: o `future.exception()` é `None` para um resultado, ou a própria excepção." },
+]
+[unit.step.pt]
+title = "Buscá-los todos"
+intro = "Uma pool, os repetidos uma vez, as falhas à parte."
+instructions = '''
+Escreve o `fetch_all(urls, fetch, workers=4)`. Chama o `fetch(url)` num `ThreadPoolExecutor` com no máximo `workers`
+threads, **uma vez por URL diferente** (um URL pode aparecer várias vezes), e devolve `(results, errors)`:
 
+- o `results` liga cada URL cujo fetch devolveu ao valor (mesmo `None`);
+- o `errors` liga cada URL cujo fetch levantou uma `Exception` a esse objecto excepção — uma falha nunca pára as
+  outras.
+
+Um `workers < 1` levanta `ValueError`; um `urls` vazio devolve `({}, {})`.
+
+- o `fetch` devolve `len(url)` e levanta `ConnectionError` para os URLs com `bad`: `fetch_all(["a.io", "bad.io", "a.io"], fetch, 2)` → `({"a.io": 4}, {"bad.io": ConnectionError(…)})`
+'''
 [unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
 solution = '''
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Callable, TypeVar
-
-T = TypeVar("T")
+from concurrent.futures import ThreadPoolExecutor
 
 
-def fetch_all(
-    urls: list[str], fetch: Callable[[str], T], workers: int = 4
-) -> tuple[dict[str, T], dict[str, Exception]]:
-    """Fetch every distinct URL concurrently; return (results, errors) keyed by URL."""
+def fetch_all(urls, fetch, workers=4):
+    """Fetch each distinct URL once on a pool; return (results, errors)."""
     if workers < 1:
-        raise ValueError("workers must be at least 1")
-    results: dict[str, T] = {}
-    errors: dict[str, Exception] = {}
+        raise ValueError(f"workers must be at least 1, got {workers}")
     unique = list(dict.fromkeys(urls))
+    results, errors = {}, {}
+    if not unique:
+        return results, errors
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = {pool.submit(fetch, url): url for url in unique}
-        for future in as_completed(futures):
-            url = futures[future]
-            try:
-                results[url] = future.result()
-            except Exception as exc:
-                errors[url] = exc
+        futures = {url: pool.submit(fetch, url) for url in unique}
+    for url, future in futures.items():
+        exc = future.exception()
+        if exc is None:
+            results[url] = future.result()
+        elif isinstance(exc, Exception):
+            errors[url] = exc
+        else:
+            raise exc
     return results, errors
 '''
-time = "O(n) work, about ceil(u/w) · c wall time"
-space = "O(n)"
-justification = '''
-Let `n` be the number of URLs, `u` the number of distinct ones, `w` the number of workers and
-`c` the cost of one fetch. `dict.fromkeys` removes duplicates in **O(n)** while keeping the
-first-seen order. Submitting `u` tasks and handling `u` completed futures are **O(1)** each,
-so the bookkeeping is **O(n)** and exactly `u` fetches run. The pool never runs more than `w`
-fetches at once, so for I/O-bound fetches the wall-clock time is about `ceil(u / w) · c`.
-The deduplicated list, the futures dict and the two result dicts hold at most `n` entries
-together, so the space is **O(n)**. Only the main thread writes to `results` and `errors`, as
-`as_completed` hands it each finished future, so no lock is needed; `future.result()` either
-returns the value or re-raises the task's exception, which is caught per URL so one failure
-never cancels the others.
+justification = "`dict.fromkeys` drops duplicates in one pass; one future per distinct URL, each read once."
+justification_pt = "O `dict.fromkeys` tira os repetidos numa passagem; um future por URL diferente, cada um lido uma vez."
+
+[[unit.step]]
+kind = "challenge"
+id = "py-u20-x3-first"
+title = "The first mirror that answers"
+points = 30
+difficulty = 27
+task = "complete"
+entry = "first_ok"
+run_command = "python3 -m unittest"
+intro = "Take the first success, skip failures, cancel the rest."
+instructions = '''
+A file is on several mirrors. `first_ok(tasks, workers)` runs the zero-argument callables `tasks` on a thread pool and
+returns the result of the **first one that succeeds**, in finishing order. A task that raises is skipped. If every task
+fails, raise the exception of the last one to finish. Tasks that have **not started** yet when a result arrives must
+never run (`pool.shutdown(cancel_futures=True)` cancels them). An empty `tasks` raises `ValueError`. The pool and the
+loop over `as_completed` are there. **Complete it.**
 '''
+starter = '''
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+
+def first_ok(tasks, workers=4):
+    """Return the result of the first task to succeed; skip failures; cancel tasks not started yet."""
+    if not tasks:
+        raise ValueError("no tasks")
+    pool = ThreadPoolExecutor(max_workers=workers)
+    try:
+        futures = [pool.submit(task) for task in tasks]
+        for future in as_completed(futures):
+            # TODO: skip a task that raised; keep its exception in case every task fails
+            return future.result()
+    finally:
+        pool.shutdown(wait=True)  # TODO: tasks not started yet must not run
+'''
+tests = '''
+import threading
+import time
+
+
+def failing(msg, delay=0.0):
+    def task():
+        time.sleep(delay)
+        raise ConnectionError(msg)
+    return task
+
+
+def returning(value, delay=0.0):
+    def task():
+        time.sleep(delay)
+        return value
+    return task
+
+
+class TestFirstOk(unittest.TestCase):
+    def test_skips_failures(self):
+        tasks = [failing("m1"), failing("m2"), returning("data", 0.2)]
+        self.assertEqual(first_ok(tasks, workers=3), "data")
+
+    def test_first_success_wins(self):
+        tasks = [returning("slow", 0.5), returning("fast", 0.0)]
+        self.assertEqual(first_ok(tasks, workers=2), "fast")
+
+    def test_all_fail(self):
+        with self.assertRaises(ConnectionError) as cm:
+            first_ok([failing("a"), failing("b", 0.2)], workers=2)
+        self.assertEqual(str(cm.exception), "b")
+
+    def test_not_started_never_run(self):
+        ran = []
+
+        def mark(name, delay):
+            def task():
+                ran.append(name)
+                time.sleep(delay)
+                return name
+            return task
+        tasks = [mark("first", 0.0)] + [mark(f"later{i}", 0.05) for i in range(6)]
+        self.assertEqual(first_ok(tasks, workers=1), "first")
+        time.sleep(0.2)
+        # the single pool thread may already have picked up the next task; the rest must be cancelled
+        self.assertEqual(ran[0], "first")
+        self.assertLessEqual(len(ran), 2)
+
+    def test_empty(self):
+        with self.assertRaises(ValueError):
+            first_ok([])
+'''
+hints = [
+  { en = "Wrap `return future.result()` in `try:` and, in `except Exception as exc:`, remember `last_error = exc`. After the loop, `raise last_error`.", pt = "Embrulha o `return future.result()` num `try:` e, no `except Exception as exc:`, guarda `last_error = exc`. Depois do ciclo, `raise last_error`." },
+  { en = "`pool.shutdown(wait=True, cancel_futures=True)` in the `finally` drops the tasks still waiting in the queue.", pt = "O `pool.shutdown(wait=True, cancel_futures=True)` no `finally` deita fora as tarefas que ainda esperam na fila." },
+]
+[unit.step.pt]
+title = "O primeiro espelho que responde"
+intro = "Ficar com o primeiro sucesso, saltar as falhas, cancelar o resto."
+instructions = '''
+Um ficheiro está em vários espelhos. O `first_ok(tasks, workers)` corre os chamáveis sem argumentos `tasks` numa pool de
+threads e devolve o resultado do **primeiro que tiver sucesso**, pela ordem em que acabam. Uma tarefa que levanta é
+saltada. Se todas as tarefas falharem, levanta a excepção da última a acabar. As tarefas que **ainda não arrancaram**
+quando chega um resultado nunca podem correr (o `pool.shutdown(cancel_futures=True)` cancela-as). Um `tasks` vazio
+levanta `ValueError`. A pool e o ciclo sobre o `as_completed` estão feitos. **Completa-o.**
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+
+def first_ok(tasks, workers=4):
+    """Return the result of the first task to succeed; skip failures; cancel tasks not started yet."""
+    if not tasks:
+        raise ValueError("no tasks")
+    pool = ThreadPoolExecutor(max_workers=workers)
+    try:
+        futures = [pool.submit(task) for task in tasks]
+        last_error = None
+        for future in as_completed(futures):
+            try:
+                return future.result()
+            except Exception as exc:
+                last_error = exc
+        raise last_error
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
+'''
+justification = "At most one pass over the `n` futures as they finish; the pool keeps one future per task."
+justification_pt = "No máximo uma passagem pelos `n` futures à medida que acabam; a pool guarda um future por tarefa."
 
 # ── g6-async ────────────────────────────────────────────────────────────
 
 [[unit]]
 id = "py-u21-asyncio"
 title = "asyncio: async/await, gather & timeouts"
-level = "advanced"
-difficulty = 27
 intro = '''
-Many programs spend most of their time waiting: for the network, for a disk, for a timer. `asyncio`
-lets one thread juggle many of those waits by switching between coroutines whenever one of them
-pauses. You will write coroutines with `async def`, run several at once with `asyncio.gather`, and
-put a deadline on slow work with timeouts. The unit ends with a concurrent fetcher where every call
-has its own deadline.
+Many programs spend most of their time waiting: for the network, a disk, a timer. `asyncio` lets one thread juggle many of those waits by switching between coroutines whenever one of them pauses at an `await`. This unit writes coroutines with `async def`, runs several at once with `asyncio.gather`, shows what blocks the event loop, limits how many run together with a `Semaphore`, and puts a deadline on slow work.
 '''
-concepts = '''
-## The idea
+difficulty = 27
+level = "advanced"
 
-Threads (unit 25) let the operating system switch between tasks at any moment, which is why they
-need locks. **Cooperative multitasking** makes the opposite deal: a task runs until it *chooses* to
-pause, usually because it is waiting for I/O. A scheduler called the **event loop** keeps the paused
-tasks and resumes each one when the thing it waits for is ready. There is one thread and no
-pre-emption, so a task is never interrupted halfway through updating plain Python data.
-
-This fits **I/O-bound** work perfectly: a hundred network calls that each wait 50 ms can all wait
-*at the same time* and finish in about 50 ms instead of 5 s. It does nothing for **CPU-bound** work,
-because a task that never pauses never lets the others run.
-
-## How Python does it
-
-`async def` defines a **coroutine function**. Calling it does not run the body; it returns a
-**coroutine object**, a paused computation. `await` runs an awaitable until it completes, and while
-that awaitable waits, the event loop is free to run other tasks. `asyncio.run(main())` creates a
-loop, runs one coroutine to completion and closes the loop.
-
-```python
-import asyncio
-
-async def tick(label):
-    await asyncio.sleep(0.01)    # pause here; the loop may run others
-    return label.upper()
-
-print(asyncio.run(tick("ok")))   # OK
-```
-
-To run coroutines concurrently, wrap them in **tasks**. `asyncio.create_task(coro)` schedules one
-straight away, and `asyncio.gather(*aws)` runs many and returns their results **in argument order**,
-not in finishing order.
-
-Deadlines come from `asyncio.wait_for(aw, timeout)`, which cancels the awaitable and raises
-`TimeoutError` when it is too slow, or from the block `async with asyncio.timeout(seconds):`
-(Python 3.11+). Cancellation arrives as a `CancelledError` raised at the `await` where the task
-was paused.
-
-## What is special or tricky
-
-- **Forgetting `await`.** `tick("ok")` on its own builds a coroutine and throws it away; Python
-  warns `coroutine 'tick' was never awaited`.
-- **Blocking calls freeze everything.** `time.sleep(1)` or a heavy loop inside a coroutine stalls
-  the whole loop, because nobody pauses. Use `await asyncio.sleep`, async libraries, or
-  `asyncio.to_thread` for blocking code.
-- **Two `await`s in a row are sequential.** `await a(); await b()` starts `b` only after `a` is
-  done. Concurrency needs tasks or `gather`.
-- **`asyncio.run` does not nest.** Call it once, at the top of the program; inside coroutines you
-  `await`.
-- **Exceptions in `gather`.** By default the first exception propagates to the caller; pass
-  `return_exceptions=True` to receive exceptions as values instead.
-- **Don't swallow `CancelledError`.** Catching it and carrying on silently breaks timeouts.
-
-## What you will practise
-
-You will run a first coroutine, watch `gather` overlap three waits while keeping the results in
-order, and stop a slow coroutine with a timeout. The challenge asks you to fetch many keys
-concurrently, each call under its own deadline.
+[unit.pt]
+title = "asyncio: async/await, gather e timeouts"
+intro = '''
+Muitos programas passam a maior parte do tempo à espera: da rede, de um disco, de um temporizador. O `asyncio` deixa uma só thread fazer malabarismo com muitas dessas esperas, trocando de corrotina sempre que uma delas pára num `await`. Esta unidade escreve corrotinas com o `async def`, corre várias ao mesmo tempo com o `asyncio.gather`, mostra o que bloqueia o event loop, limita quantas correm juntas com um `Semaphore`, e põe um prazo no trabalho lento.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "py-u21-c1-event-loop"
-title = "Coroutines, tasks and the event loop"
+id = "py-u21-lesson"
+title = "Coroutines and the event loop"
 points = 5
 difficulty = 27
-run_command = ""
 intro = '''
-An event loop is a scheduler that lives in a single thread. It keeps a queue of ready tasks, runs
-one until it awaits something that is not ready yet, then moves on to the next. This is cooperative
-multitasking: tasks give up control voluntarily at `await` points, which is why they rarely need
-locks.
+`async def` and `await`, `asyncio.run`, a coroutine that is never awaited, `asyncio.gather`, blocking calls, `asyncio.Semaphore`, and `asyncio.wait_for` with `TimeoutError`.
 '''
-body = '''
-## Three words
+[unit.step.pt]
+title = "As corrotinas e o event loop"
+intro = '''
+O `async def` e o `await`, o `asyncio.run`, uma corrotina que nunca é aguardada, o `asyncio.gather`, as chamadas que bloqueiam, o `asyncio.Semaphore`, e o `asyncio.wait_for` com o `TimeoutError`.
+'''
 
-- A **coroutine** is what an `async def` function returns when you call it: a paused computation.
-  Nothing in its body has run yet.
-- A **task** wraps a coroutine and schedules it on the event loop, so it makes progress while
-  other code is waiting.
-- The **event loop** runs one task until it reaches an `await` on something that is not ready,
-  then switches to another task that is.
+[[unit.step.lesson]]
+kind = "text"
+id = "coroutine-why"
+md.en = '''
+## Coroutines and the event loop
 
-```python
+`async def` defines a **coroutine function**. Calling it does **not** run it: it returns a coroutine object, a paused
+piece of work. Something must drive it: `asyncio.run(main())` starts an **event loop**, runs `main()` to the end and
+closes the loop. Inside a coroutine, `await other()` runs `other` and gives its result.
+
+`await` is also where a coroutine may **pause**: while it waits (for `asyncio.sleep`, a socket…), the loop runs other
+coroutines. All of this happens in **one** thread — there is no lock to forget, because a coroutine is only ever
+interrupted at an `await`.
+'''
+md.pt = '''
+## As corrotinas e o event loop
+
+O `async def` define uma **função corrotina**. Chamá-la **não** a corre: devolve um objecto corrotina, um pedaço de
+trabalho em pausa. Alguém tem de o conduzir: o `asyncio.run(main())` arranca um **event loop**, corre o `main()` até ao
+fim e fecha o loop. Dentro de uma corrotina, o `await other()` corre o `other` e dá o seu resultado.
+
+O `await` é também onde uma corrotina pode **pausar**: enquanto espera (pelo `asyncio.sleep`, por um socket…), o loop
+corre outras corrotinas. Tudo isto acontece numa **só** thread — não há nenhum lock para esquecer, porque uma corrotina
+só é interrompida num `await`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "first"
+code = '''
 import asyncio
 
-async def job(name, delay):
-    await asyncio.sleep(delay)
-    return name
+
+async def price(item):
+    await asyncio.sleep(0.01)
+    return {"pão": 150, "leite": 900}[item]
+
 
 async def main():
-    t = asyncio.create_task(job("a", 0.02))
-    b = await job("b", 0.01)   # task a keeps running while we wait
-    a = await t
-    print(a, b)
-
-asyncio.run(main())
-```
-
-## Sequential versus concurrent
-
-Two `await`s in a row take the **sum** of their waits. Two tasks waiting at the same time take the
-**longest** wait. That is the whole performance story of asyncio: it overlaps waiting time. It
-only works if every slow operation is *awaitable*; a blocking call such as `time.sleep` keeps the
-loop busy, and nothing else moves.
-
-## Results and deadlines
-
-`asyncio.gather` returns a list in the order you passed the awaitables, whatever order they finish
-in. `asyncio.wait_for(aw, timeout)` cancels the work and raises `TimeoutError` if it does not
-finish in time.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "py-u21-d1-first-coroutine"
-title = "Define and run a coroutine"
-points = 10
-difficulty = 27
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
-intro = '''
-Calling an `async def` function creates a coroutine object but runs none of its code. The body runs
-only when something drives it: `await` inside another coroutine, or `asyncio.run` at the top level.
-Each `await asyncio.sleep(...)` is a point where the coroutine hands control back to the event loop.
-'''
-prompt = '''
-Write a coroutine `brew`, await it from `main`, and print the type of a coroutine you have created
-but not yet awaited.
-
-**Why:** the difference between *calling* a coroutine function and *awaiting* the result is the
-first thing that trips people up in asyncio. Seeing `start coffee` appear only after the type is
-printed makes it concrete.
-'''
-target = '''
-import asyncio
-
-
-async def brew(drink: str, seconds: float) -> str:
-    print(f"start {drink}")
-    await asyncio.sleep(seconds)
-    print(f"ready {drink}")
-    return f"{drink} served"
-
-
-async def main() -> None:
-    result = await brew("tea", 0.02)
-    print(result)
-    coro = brew("coffee", 0.01)
-    print(type(coro).__name__)
-    print(await coro)
+    pending = price("pão")
+    print(type(pending).__name__)
+    print(await pending)
+    print(await price("leite"))
 
 
 asyncio.run(main())
 '''
-line_comments = [
-  "Imports the standard-library event loop and its helpers.",
-  "",
-  "",
-  "`async def` makes `brew` a coroutine function: calling it returns a coroutine object.",
-  "Runs only when the coroutine is actually driven, not when it is created.",
-  "Pauses this coroutine for `seconds` and lets the event loop run anything else that is ready.",
-  "Resumes here once the sleep is over.",
-  "The return value becomes the result of whoever awaits the coroutine.",
-  "",
-  "",
-  "The top-level coroutine that the program will run.",
-  "Awaiting drives `brew` to completion and gives back its return value.",
-  "Prints `tea served`.",
-  "Calling without `await` only builds a paused coroutine; nothing is printed yet.",
-  "Prints `coroutine`, proving the body has not started.",
-  "Now the coroutine runs: `start coffee`, `ready coffee`, then its result is printed.",
-  "",
-  "",
-  "Creates an event loop, runs `main` to completion and closes the loop.",
-]
-explanation = '''
-The program printed `start tea`, `ready tea`, `tea served`, then `coroutine`, and only after that
-`start coffee`, `ready coffee`, `coffee served`. Creating `brew("coffee", 0.01)` ran none of its
-body; the `await` is what started it. If you ever forget the `await`, Python warns that the
-coroutine was never awaited, and the work silently never happens.
+output = '''
+coroutine
+150
+900
+'''
+note.en = '''
+`price("pão")` only made a coroutine object; the `await` ran it.
+'''
+note.pt = '''
+O `price("pão")` só fez um objecto corrotina; foi o `await` que o correu.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "py-u21-d2-gather"
-title = "Overlap waits with gather"
-points = 10
-difficulty = 27
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
-intro = '''
-`asyncio.gather` wraps each coroutine in a task, so all of them start waiting at once. The total
-time is the longest single wait instead of the sum of all waits. The results come back as a list
-in the order you passed the coroutines, even though they finish in a different order.
-'''
-prompt = '''
-Start three downloads with different delays using `asyncio.gather`, print when each one finishes,
-then print the list of results.
-
-**Why:** this shows the two facts you need about `gather`: the waits overlap, and the result list
-follows argument order, not completion order.
-'''
-target = '''
+[[unit.step.lesson]]
+kind = "fail"
+id = "not-awaited"
+code = '''
 import asyncio
 
 
-async def download(name: str, delay: float) -> int:
-    await asyncio.sleep(delay)
-    print(f"finished {name}")
-    return len(name)
+async def name():
+    await asyncio.sleep(0)
+    return "kwanza"
 
 
-async def main() -> None:
-    sizes = await asyncio.gather(
-        download("alpha", 0.03),
-        download("be", 0.01),
-        download("gam", 0.02),
-    )
-    print(sizes)
-    print(sum(sizes))
+async def main():
+    result = name()
+    print(result.upper())
 
 
 asyncio.run(main())
 '''
-line_comments = [
-  "Imports asyncio.",
-  "",
-  "",
-  "A coroutine that simulates a download taking `delay` seconds.",
-  "Waits without blocking the loop, so the other downloads keep waiting in parallel.",
-  "Reports the moment this particular download completes.",
-  "Returns a small result: the length of the name.",
-  "",
-  "",
-  "The top-level coroutine.",
-  "`gather` schedules every coroutine as a task and waits for all of them.",
-  "The slowest download: 0.03 seconds.",
-  "The fastest: 0.01 seconds, so it finishes first.",
-  "In the middle: 0.02 seconds.",
-  "Closes the call; `sizes` is the list of results.",
-  "Prints `[5, 2, 3]`: argument order, not finishing order.",
-  "Prints `10`, the total of the three results.",
-  "",
-  "",
-  "Runs `main` on a fresh event loop.",
-]
-explanation = '''
-The finish lines came out as `be`, `gam`, `alpha`, because the shortest sleep ends first. The
-result list was still `[5, 2, 3]`, matching the order of the arguments. Because the three sleeps
-overlapped, the whole program waited about 0.03 seconds, not the 0.06 seconds that three `await`s
-in a row would take.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "py-u21-d3-timeout"
-title = "Put a deadline on a coroutine"
-points = 10
-difficulty = 27
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
-intro = '''
-A timeout turns "maybe forever" into a bounded wait. When the deadline passes, asyncio cancels the
-task by raising `CancelledError` at the `await` where it is paused, and the caller sees a
-`TimeoutError`. A coroutine may clean up when cancelled, but it should re-raise the cancellation.
-'''
-prompt = '''
-Run a fast query and a slow query under `asyncio.wait_for`, handle the `TimeoutError`, and then use
-the `asyncio.timeout` block for a third call.
-
-**Why:** real I/O can hang. Every network call in production code needs a deadline, and you should
-know what cancellation looks like from the inside of the cancelled coroutine.
-'''
-target = '''
+error = "'coroutine' object has no attribute 'upper'"
+fixed = '''
 import asyncio
 
 
-async def slow_query(seconds: float) -> str:
-    try:
-        await asyncio.sleep(seconds)
-        return "rows"
-    except asyncio.CancelledError:
-        print("query cancelled")
-        raise
+async def name():
+    await asyncio.sleep(0)
+    return "kwanza"
 
 
-async def main() -> None:
-    print(await asyncio.wait_for(slow_query(0.01), timeout=0.5))
-    try:
-        await asyncio.wait_for(slow_query(1.0), timeout=0.02)
-    except TimeoutError:
-        print("gave up after 0.02s")
-    async with asyncio.timeout(0.5):
-        print(await slow_query(0.01))
+async def main():
+    result = await name()
+    print(result.upper())
 
 
 asyncio.run(main())
 '''
-line_comments = [
-  "Imports asyncio.",
-  "",
-  "",
-  "A coroutine standing in for a database query that takes `seconds`.",
-  "Wraps the wait so the coroutine can notice if it gets cancelled.",
-  "The pause where a cancellation would be delivered.",
-  "Reached only when the sleep completes in time.",
-  "A timeout cancels the task by raising `CancelledError` at the paused `await`.",
-  "Shows that the cancelled coroutine had a chance to clean up.",
-  "Re-raises the cancellation so the timeout machinery can finish its job.",
-  "",
-  "",
-  "The top-level coroutine.",
-  "Finishes well inside its 0.5 second deadline, so `rows` is printed.",
-  "Starts a protected region for the call that is too slow.",
-  "Allows only 0.02 seconds for a query that needs a full second.",
-  "`wait_for` raises `TimeoutError` after cancelling the slow query.",
-  "Reports the timeout instead of crashing.",
-  "The context-manager form of a deadline (Python 3.11+) for everything inside the block.",
-  "Finishes in time, so `rows` is printed again.",
-  "",
-  "",
-  "Runs `main` on a fresh event loop.",
-]
-explanation = '''
-The output was `rows`, `query cancelled`, `gave up after 0.02s`, `rows`. The slow query never
-reached `return`: after 0.02 seconds asyncio threw `CancelledError` into it, the `except` printed
-a message and re-raised, and `wait_for` converted that into a `TimeoutError` for the caller. The
-program finished in a few hundredths of a second instead of waiting the full second.
+note.en = '''
+Without `await`, `result` is the coroutine object, not the text. Python also warns that the coroutine "was never
+awaited".
+'''
+note.pt = '''
+Sem o `await`, o `result` é o objecto corrotina, não o texto. O Python avisa também que a corrotina "was never awaited"
+(nunca foi aguardada).
 '''
 
-[[unit.step]]
-kind = "challenge"
-id = "py-u21-x1-fetch-all"
-title = "Implement fetch_all"
-points = 40
-difficulty = 27
-entry = "fetch_all"
-run_command = "python3 -m unittest"
-intro = '''
-A typical async service calls many backends at once and must answer even when one of them hangs.
-That needs two ideas together: run every call concurrently, and give each call its own deadline so
-a slow one becomes a missing value instead of a stalled request. The total latency is then the
-slowest call, capped by the timeout.
+[[unit.step.lesson]]
+kind = "text"
+id = "gather-why"
+md.en = '''
+## Several at once: `gather`
+
+`await a(); await b()` runs them one after the other. `await asyncio.gather(a(), b(), c())` wraps each in a **task**,
+lets them all run, and waits for all of them: the waits overlap, so the total time is about that of the slowest. The
+results come back **in the order you passed them**, not the order they finished.
 '''
-instructions = '''
-## Your turn
+md.pt = '''
+## Várias ao mesmo tempo: o `gather`
 
-Implement the coroutine function `fetch_all`:
-
-```python
-async def fetch_all(
-    fetch: Callable[[str], Awaitable[object]],
-    keys: list[str],
-    timeout: float,
-) -> dict[str, object]:
-```
-
-`fetch` is an async function: `await fetch(key)` returns the value for one key (think of it as a
-network call). Your function must:
-
-- call `fetch` for **every** key, **concurrently**;
-- give **each** call its own deadline of `timeout` seconds;
-- return a dict mapping every key to its value, or to `None` if that call did not finish in time;
-- keep the dict's keys in the same order as `keys` (you may assume the keys are unique);
-- let any other exception raised by `fetch` propagate to the caller.
-
-Examples, with a `fetch` that sleeps `delays[key]` seconds and then returns `key.upper()`:
-
-- delays `{"a": 0.01, "b": 0.02}`, timeout `0.5` → `{"a": "A", "b": "B"}`
-- delays `{"fast": 0.01, "slow": 1.0}`, timeout `0.05` → `{"fast": "FAST", "slow": None}`, after
-  about 0.05 seconds rather than 1 second
-- `keys = []` → `{}`
-
-The tests run it with `asyncio.run(fetch_all(...))`. The total time must be close to the slowest
-single call (capped by the timeout), not the sum of all calls.
-
-**Hint:** write a small inner coroutine that handles one key and turns its `TimeoutError` into
-`None`, then run one of those per key at the same time.
-
-Hidden tests decide correctness. Implement it, then submit.
+O `await a(); await b()` corre-as uma depois da outra. O `await asyncio.gather(a(), b(), c())` embrulha cada uma numa
+**task**, deixa-as correr todas, e espera por todas: as esperas sobrepõem-se, por isso o tempo total é mais ou menos o
+da mais lenta. Os resultados vêm **pela ordem em que as passaste**, não pela ordem em que acabaram.
 '''
-starter = '''
-import asyncio
-from collections.abc import Awaitable, Callable
 
-
-async def fetch_all(
-    fetch: Callable[[str], Awaitable[object]],
-    keys: list[str],
-    timeout: float,
-) -> dict[str, object]:
-    """Fetch every key concurrently; a call slower than `timeout` maps to None."""
-    raise NotImplementedError
-'''
-tests = '''
+[[unit.step.lesson]]
+kind = "run"
+id = "gather"
+code = '''
 import asyncio
 import time
 
 
-def make_fetch(delays, log=None):
+async def fetch(name, seconds):
+    await asyncio.sleep(seconds)
+    print("done", name)
+    return name.upper()
+
+
+async def main():
+    start = time.perf_counter()
+    results = await asyncio.gather(fetch("a", 0.3), fetch("b", 0.1), fetch("c", 0.2))
+    print(results)
+    print("about as long as the slowest:", time.perf_counter() - start < 0.5)
+
+
+asyncio.run(main())
+'''
+output = '''
+done b
+done c
+done a
+['A', 'B', 'C']
+about as long as the slowest: True
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "tasks"
+code = '''
+import asyncio
+
+
+async def fetch(name, seconds):
+    await asyncio.sleep(seconds)
+    return name.upper()
+
+
+async def main():
+    results = await asyncio.gather(fetch("a", 0.2), fetch("b", 0.1))
+    print(results)
+
+
+asyncio.run(main())
+'''
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "name", value = "'a'" },
+  { name = "seconds", value = "0.2" },
+]
+[unit.step.lesson.frames.note]
+en = "The loop starts task `a`; it reaches `await asyncio.sleep` and pauses. Control goes back to the loop."
+pt = "O loop arranca a task `a`; ela chega ao `await asyncio.sleep` e pausa. O controlo volta ao loop."
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "name", value = "'b'" },
+  { name = "seconds", value = "0.1" },
+]
+[unit.step.lesson.frames.note]
+en = "While `a` sleeps, the loop starts `b`, which pauses too. Both are waiting at the same time, in one thread."
+pt = "Enquanto o `a` dorme, o loop arranca o `b`, que também pausa. As duas estão à espera ao mesmo tempo, numa só thread."
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "name", value = "'b'" },
+  { name = "seconds", value = "0.1" },
+]
+[unit.step.lesson.frames.note]
+en = "After 0.1 s `b` wakes first and returns `'B'`."
+pt = "Depois de 0,1 s o `b` acorda primeiro e devolve `'B'`."
+
+[[unit.step.lesson.frames]]
+line = 11
+stack = [
+  { name = "results", value = "['A', 'B']" },
+]
+[unit.step.lesson.frames.note]
+en = "When `a` returns too, `gather` hands back both results in the order they were passed."
+pt = "Quando o `a` também devolve, o `gather` entrega os dois resultados pela ordem em que foram passados."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "blocking-why"
+md.en = '''
+## Never block the loop
+
+The loop can only switch at an `await`. A normal blocking call — `time.sleep`, `requests.get`, a long computation —
+holds the one thread, and **every** coroutine waits for it. In async code use the async versions (`asyncio.sleep`, an
+async HTTP client), or hand blocking work to a thread with `await asyncio.to_thread(func, …)`.
+'''
+md.pt = '''
+## Nunca bloquear o loop
+
+O loop só pode trocar num `await`. Uma chamada bloqueante normal — o `time.sleep`, o `requests.get`, um cálculo
+comprido — fica com a única thread, e **todas** as corrotinas esperam por ela. Em código assíncrono usa as versões
+assíncronas (o `asyncio.sleep`, um cliente HTTP assíncrono), ou passa o trabalho bloqueante para uma thread com o
+`await asyncio.to_thread(func, …)`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "blocking"
+code = '''
+import asyncio
+import time
+
+
+async def bad(n):
+    time.sleep(0.2)
+    return n
+
+
+async def good(n):
+    await asyncio.sleep(0.2)
+    return n
+
+
+async def timed(make):
+    start = time.perf_counter()
+    await asyncio.gather(*(make(n) for n in range(4)))
+    return time.perf_counter() - start
+
+
+async def main():
+    print("time.sleep took at least 0.8 s:", await timed(bad) >= 0.8)
+    print("asyncio.sleep took under 0.6 s:", await timed(good) < 0.6)
+
+
+asyncio.run(main())
+'''
+output = '''
+time.sleep took at least 0.8 s: True
+asyncio.sleep took under 0.6 s: True
+'''
+note.en = '''
+`time.sleep` never gives the loop a chance to switch, so the four sleeps ran one after another.
+'''
+note.pt = '''
+O `time.sleep` nunca dá ao loop a hipótese de trocar, por isso as quatro esperas correram umas atrás das outras.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "limits-why"
+md.en = '''
+## Limits and deadlines
+
+Starting ten thousand requests at once can overload a server. An `asyncio.Semaphore(n)` lets at most `n` coroutines
+inside `async with sem:` at a time; the others wait at the door.
+
+`await asyncio.wait_for(coro, timeout)` gives a coroutine a deadline: if it is not done in time, it is **cancelled** and
+`TimeoutError` is raised. Catch it to carry on without that result.
+'''
+md.pt = '''
+## Limites e prazos
+
+Arrancar dez mil pedidos de uma vez pode sobrecarregar um servidor. Um `asyncio.Semaphore(n)` deixa no máximo `n`
+corrotinas dentro do `async with sem:` de cada vez; as outras esperam à porta.
+
+O `await asyncio.wait_for(coro, timeout)` dá um prazo a uma corrotina: se não acabar a tempo, é **cancelada** e é
+levantado um `TimeoutError`. Apanha-o para continuar sem esse resultado.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "limits"
+code = '''
+import asyncio
+
+inside = 0
+most = 0
+
+
+async def download(n, door):
+    global inside, most
+    async with door:
+        inside += 1
+        most = max(most, inside)
+        await asyncio.sleep(0.01)
+        inside -= 1
+    return n
+
+
+async def slow():
+    await asyncio.sleep(10)
+    return "never"
+
+
+async def main():
+    door = asyncio.Semaphore(3)
+    done = await asyncio.gather(*(download(n, door) for n in range(12)))
+    print(len(done), "downloads, at most", most, "at a time")
+    try:
+        print(await asyncio.wait_for(slow(), timeout=0.05))
+    except TimeoutError:
+        print("gave up after 0.05 s")
+
+
+asyncio.run(main())
+'''
+output = '''
+12 downloads, at most 3 at a time
+gave up after 0.05 s
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "nested-run"
+code = '''
+import asyncio
+
+
+async def helper():
+    return 42
+
+
+async def main():
+    print(asyncio.run(helper()))
+
+
+asyncio.run(main())
+'''
+error = "cannot be called from a running event loop"
+fixed = '''
+import asyncio
+
+
+async def helper():
+    return 42
+
+
+async def main():
+    print(await helper())
+
+
+asyncio.run(main())
+'''
+note.en = '''
+`asyncio.run` starts a loop, and there is already one running. Inside a coroutine, just `await` the other one.
+'''
+note.pt = '''
+O `asyncio.run` arranca um loop, e já há um a correr. Dentro de uma corrotina, basta fazer `await` da outra.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "total"
+question.en = "About how long does `await asyncio.gather(asyncio.sleep(1), asyncio.sleep(2), asyncio.sleep(3))` take?"
+question.pt = "Mais ou menos quanto tempo leva o `await asyncio.gather(asyncio.sleep(1), asyncio.sleep(2), asyncio.sleep(3))`?"
+options = [
+  { en = "1 s", pt = "1 s" },
+  { en = "3 s", pt = "3 s" },
+  { en = "6 s", pt = "6 s" },
+]
+answer = 1
+why.en = "The three sleeps wait at the same time, so it ends when the longest one does."
+why.pt = "As três esperas acontecem ao mesmo tempo, por isso acaba quando acaba a mais comprida."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "What it does", pt = "O que faz" },
+]
+rows = [
+  [
+    { en = "`async def f()`", pt = "`async def f()`" },
+    { en = "`f()` makes a coroutine; nothing runs yet", pt = "O `f()` faz uma corrotina; ainda nada corre" },
+  ],
+  [
+    { en = "`asyncio.run(main())`", pt = "`asyncio.run(main())`" },
+    { en = "Starts the loop once, at the top of the program", pt = "Arranca o loop uma vez, no topo do programa" },
+  ],
+  [
+    { en = "`await f()`", pt = "`await f()`" },
+    { en = "Runs `f` and may pause here for others", pt = "Corre o `f` e pode pausar aqui pelos outros" },
+  ],
+  [
+    { en = "`await asyncio.gather(a(), b())`", pt = "`await asyncio.gather(a(), b())`" },
+    { en = "Runs them together; results in argument order", pt = "Corre-as juntas; resultados pela ordem dos argumentos" },
+  ],
+  [
+    { en = "`async with asyncio.Semaphore(n):`", pt = "`async with asyncio.Semaphore(n):`" },
+    { en = "At most `n` inside at once", pt = "No máximo `n` lá dentro de cada vez" },
+  ],
+  [
+    { en = "`await asyncio.wait_for(c, t)`", pt = "`await asyncio.wait_for(c, t)`" },
+    { en = "Cancels `c` and raises `TimeoutError` after `t` s", pt = "Cancela o `c` e levanta `TimeoutError` depois de `t` s" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "py-u21-x1-gather"
+title = "One price at a time"
+points = 20
+difficulty = 27
+task = "fix"
+entry = "prices"
+run_command = "python3 -m unittest"
+intro = "The awaits run one after the other."
+instructions = '''
+`prices(fetch, items)` asks the async function `fetch(item)` for the price of every item and returns the prices in the
+order of `items`. It is correct but slow: it waits for each price before asking for the next. **Fix it** so that all the
+requests are in flight together.
+
+- with a `fetch` that takes 0.1 s: `await prices(fetch, ["pão", "leite", "ovos"])` takes about 0.1 s, not 0.3 s
+'''
+starter = '''
+import asyncio
+
+
+async def prices(fetch, items):
+    """Return [await fetch(item) for each item], with every request in flight together."""
+    result = []
+    for item in items:
+        result.append(await fetch(item))
+    return result
+'''
+tests = '''
+import asyncio
+
+
+class Gauge:
+    """Counts how many calls are in flight at once."""
+
+    def __init__(self):
+        self.now = self.most = 0
+
+    def enter(self):
+        self.now += 1
+        self.most = max(self.most, self.now)
+
+    def leave(self):
+        self.now -= 1
+
+
+def make_fetch(gauge):
+    async def fetch(item):
+        gauge.enter()
+        await asyncio.sleep(0.02)
+        gauge.leave()
+        return len(item) * 100
+    return fetch
+
+
+class TestPrices(unittest.TestCase):
+    def test_values_in_order(self):
+        got = asyncio.run(prices(make_fetch(Gauge()), ["pão", "leite", "ovos"]))
+        self.assertEqual(got, [300, 500, 400])
+
+    def test_all_in_flight(self):
+        gauge = Gauge()
+        asyncio.run(prices(make_fetch(gauge), [f"item{i}" for i in range(10)]))
+        self.assertEqual(gauge.most, 10)
+
+    def test_empty(self):
+        self.assertEqual(asyncio.run(prices(make_fetch(Gauge()), [])), [])
+'''
+hints = [
+  { en = "Each `await fetch(item)` in the loop waits for that price before the loop asks for the next.", pt = "Cada `await fetch(item)` no ciclo espera por esse preço antes de o ciclo pedir o seguinte." },
+  { en = "Make all the coroutines first and wait for them together: `await asyncio.gather(*(fetch(i) for i in items))` keeps the order.", pt = "Faz primeiro todas as corrotinas e espera por elas juntas: o `await asyncio.gather(*(fetch(i) for i in items))` mantém a ordem." },
+]
+[unit.step.pt]
+title = "Um preço de cada vez"
+intro = "Os awaits correm um atrás do outro."
+instructions = '''
+O `prices(fetch, items)` pergunta à função assíncrona `fetch(item)` o preço de cada item e devolve os preços pela ordem
+dos `items`. Está certo mas é lento: espera por cada preço antes de pedir o seguinte. **Corrige-o** para que todos os
+pedidos estejam em curso ao mesmo tempo.
+
+- com um `fetch` que leva 0,1 s: o `await prices(fetch, ["pão", "leite", "ovos"])` leva cerca de 0,1 s, não 0,3 s
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+import asyncio
+
+
+async def prices(fetch, items):
+    """Return [await fetch(item) for each item], with every request in flight together."""
+    return list(await asyncio.gather(*(fetch(item) for item in items)))
+'''
+justification = "`n` tasks start together; the wall time is that of the slowest request, and the list holds `n` prices."
+justification_pt = "`n` tasks arrancam juntas; o tempo real é o do pedido mais lento, e a lista guarda `n` preços."
+
+[[unit.step]]
+kind = "challenge"
+id = "py-u21-x2-deadline"
+title = "Every call with its own deadline"
+points = 25
+difficulty = 27
+task = "write"
+entry = "fetch_all"
+run_command = "python3 -m unittest"
+intro = "Concurrent calls, a timeout each, None for the late ones."
+instructions = '''
+Write the coroutine `fetch_all(fetch, keys, timeout)`. It calls the async `fetch(key)` for **every** key,
+**concurrently**, gives **each** call its own deadline of `timeout` seconds, and returns a dict from each key to its
+value — or to `None` when that call did not finish in time. The dict keeps the order of `keys` (the keys are unique).
+Any other exception from `fetch` reaches the caller.
+
+- delays `{"fast": 0.01, "slow": 10}`, `timeout=0.05` → `{"fast": "FAST", "slow": None}`, in well under a second
+'''
+starter = '''
+import asyncio
+
+
+async def fetch_all(fetch, keys, timeout):
+    """Map each key to await fetch(key), or None if it takes longer than timeout; all concurrently."""
+    raise NotImplementedError
+'''
+tests = '''
+import asyncio
+
+
+class Gauge:
+    """Counts how many calls are in flight at once."""
+
+    def __init__(self):
+        self.now = self.most = 0
+
+    def enter(self):
+        self.now += 1
+        self.most = max(self.most, self.now)
+
+    def leave(self):
+        self.now -= 1
+
+import time
+
+
+def make_fetch(delays, gauge=None):
     async def fetch(key):
-        if log is not None:
-            log.append(("start", key))
-        await asyncio.sleep(delays[key])
-        if log is not None:
-            log.append(("end", key))
+        if gauge:
+            gauge.enter()
+        try:
+            await asyncio.sleep(delays[key])
+        finally:
+            if gauge:
+                gauge.leave()
         return key.upper()
     return fetch
 
 
-def run_fetch(delays, keys, timeout, log=None):
-    return asyncio.run(fetch_all(make_fetch(delays, log), keys, timeout))
+def run(delays, keys, timeout, gauge=None):
+    return asyncio.run(fetch_all(make_fetch(delays, gauge), keys, timeout))
 
 
-class TestFetchAllResults(unittest.TestCase):
-    def test_all_calls_finish(self):
-        got = run_fetch({"a": 0.01, "b": 0.02, "c": 0.0}, ["a", "b", "c"], 0.5)
-        self.assertEqual(got, {"a": "A", "b": "B", "c": "C"})
+class TestFetchAll(unittest.TestCase):
+    def test_all_finish(self):
+        self.assertEqual(run({"a": 0.01, "b": 0.02, "c": 0.0}, ["a", "b", "c"], 1.0), {"a": "A", "b": "B", "c": "C"})
 
-    def test_keeps_key_order(self):
+    def test_order_of_keys(self):
         keys = ["slow", "mid", "fast"]
-        got = run_fetch({"slow": 0.03, "mid": 0.02, "fast": 0.01}, keys, 0.5)
-        self.assertEqual(list(got), keys)
-        self.assertEqual(got["fast"], "FAST")
+        self.assertEqual(list(run({"slow": 0.03, "mid": 0.02, "fast": 0.01}, keys, 1.0)), keys)
 
-    def test_empty_keys(self):
-        self.assertEqual(run_fetch({}, [], 0.1), {})
+    def test_late_is_none_and_does_not_wait(self):
+        start = time.perf_counter()
+        got = run({"fast": 0.01, "slow": 10.0, "slower": 20.0}, ["fast", "slow", "slower"], 0.05)
+        self.assertEqual(got, {"fast": "FAST", "slow": None, "slower": None})
+        self.assertLess(time.perf_counter() - start, 5.0)
 
-    def test_timeout_maps_to_none(self):
-        got = run_fetch({"fast": 0.01, "slow": 2.0}, ["fast", "slow"], 0.05)
-        self.assertEqual(got, {"fast": "FAST", "slow": None})
+    def test_concurrent(self):
+        gauge = Gauge()
+        run({f"k{i}": 0.02 for i in range(8)}, [f"k{i}" for i in range(8)], 1.0, gauge)
+        self.assertEqual(gauge.most, 8)
 
-    def test_other_exceptions_propagate(self):
+    def test_each_its_own_deadline(self):
+        keys = [f"k{i}" for i in range(6)]
+        got = run({k: 0.03 for k in keys}, keys, 0.5)
+        self.assertEqual(got, {k: k.upper() for k in keys})
+
+    def test_other_errors_propagate(self):
         async def broken(key):
             await asyncio.sleep(0)
             raise KeyError(key)
         with self.assertRaises(KeyError):
             asyncio.run(fetch_all(broken, ["a", "b"], 0.5))
 
-
-class TestFetchAllConcurrency(unittest.TestCase):
-    def test_every_fetch_starts_before_any_finishes(self):
-        log = []
-        run_fetch({"a": 0.02, "b": 0.02, "c": 0.02}, ["a", "b", "c"], 0.5, log)
-        self.assertEqual([kind for kind, _ in log[:3]], ["start", "start", "start"])
-
-    def test_total_time_is_not_the_sum(self):
-        delays = {f"k{i}": 0.05 for i in range(8)}
-        start = time.perf_counter()
-        got = run_fetch(delays, list(delays), 1.0)
-        elapsed = time.perf_counter() - start
-        self.assertEqual(got, {k: k.upper() for k in delays})
-        self.assertLess(elapsed, 0.3)  # one after another would take 0.4 s
-
-    def test_slow_calls_do_not_hold_up_the_answer(self):
-        start = time.perf_counter()
-        got = run_fetch({"x": 2.0, "y": 2.0, "z": 0.01}, ["x", "y", "z"], 0.05)
-        elapsed = time.perf_counter() - start
-        self.assertEqual(got, {"x": None, "y": None, "z": "Z"})
-        self.assertLess(elapsed, 1.0)
+    def test_empty(self):
+        self.assertEqual(run({}, [], 0.1), {})
 '''
+hints = [
+  { en = "Write a small inner coroutine `one(key)` that returns `await asyncio.wait_for(fetch(key), timeout)` and returns `None` on `TimeoutError`.", pt = "Escreve uma pequena corrotina interior `one(key)` que devolve `await asyncio.wait_for(fetch(key), timeout)` e devolve `None` num `TimeoutError`." },
+  { en = "`values = await asyncio.gather(*(one(k) for k in keys))`, then `dict(zip(keys, values))`.", pt = "`values = await asyncio.gather(*(one(k) for k in keys))`, e depois `dict(zip(keys, values))`." },
+]
+[unit.step.pt]
+title = "Cada chamada com o seu prazo"
+intro = "Chamadas concorrentes, um timeout cada, None para as atrasadas."
+instructions = '''
+Escreve a corrotina `fetch_all(fetch, keys, timeout)`. Chama o `fetch(key)` assíncrono para **todas** as chaves, **ao
+mesmo tempo**, dá a **cada** chamada o seu próprio prazo de `timeout` segundos, e devolve um dict de cada chave para o
+seu valor — ou para `None` quando essa chamada não acabou a tempo. O dict mantém a ordem das `keys` (as chaves são
+únicas). Qualquer outra excepção do `fetch` chega a quem chamou.
 
+- atrasos `{"fast": 0.01, "slow": 10}`, `timeout=0.05` → `{"fast": "FAST", "slow": None}`, em muito menos de um segundo
+'''
 [unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
 solution = '''
 import asyncio
-from collections.abc import Awaitable, Callable
 
 
-async def fetch_all(
-    fetch: Callable[[str], Awaitable[object]],
-    keys: list[str],
-    timeout: float,
-) -> dict[str, object]:
-    """Fetch every key concurrently; a call slower than `timeout` maps to None."""
+async def fetch_all(fetch, keys, timeout):
+    """Map each key to await fetch(key), or None if it takes longer than timeout; all concurrently."""
 
-    async def one(key: str) -> object:
+    async def one(key):
         try:
             return await asyncio.wait_for(fetch(key), timeout)
         except TimeoutError:
@@ -17049,507 +17714,821 @@ async def fetch_all(
     values = await asyncio.gather(*(one(key) for key in keys))
     return dict(zip(keys, values))
 '''
+justification = "One task per key, all waiting together; each is cut off at `timeout`, so the wall time is at most about `timeout`."
+justification_pt = "Uma task por chave, todas à espera juntas; cada uma é cortada no `timeout`, por isso o tempo real é no máximo cerca do `timeout`."
+
+[[unit.step]]
+kind = "challenge"
+id = "py-u21-x3-limit"
+title = "No more than n at a time"
+points = 30
+difficulty = 28
+task = "complete"
+entry = "map_limited"
+run_command = "python3 -m unittest"
+intro = "gather with a Semaphore."
+instructions = '''
+`map_limited(func, items, limit)` awaits the async `func(item)` for every item and returns the results in the order of
+`items`, with **at most `limit`** calls running at the same time (a server would refuse more). `limit < 1` raises
+`ValueError`. The check and the `gather` are there, but every call starts at once. **Complete it** with an
+`asyncio.Semaphore`.
+
+- `limit=3`, 12 items → never more than 3 calls in flight, and all 12 results in order
+'''
+starter = '''
+import asyncio
+
+
+async def map_limited(func, items, limit):
+    """Await func(item) for every item, at most limit at a time; results in order."""
+    if limit < 1:
+        raise ValueError(f"limit must be at least 1, got {limit}")
+
+    async def one(item):
+        # TODO: at most `limit` calls may be inside func at the same time
+        return await func(item)
+
+    return list(await asyncio.gather(*(one(item) for item in items)))
+'''
+tests = '''
+import asyncio
+
+
+class Gauge:
+    """Counts how many calls are in flight at once."""
+
+    def __init__(self):
+        self.now = self.most = 0
+
+    def enter(self):
+        self.now += 1
+        self.most = max(self.most, self.now)
+
+    def leave(self):
+        self.now -= 1
+
+
+def make_func(gauge, delay=0.01):
+    async def func(item):
+        gauge.enter()
+        await asyncio.sleep(delay)
+        gauge.leave()
+        return item * 2
+    return func
+
+
+class TestMapLimited(unittest.TestCase):
+    def test_limit_respected(self):
+        gauge = Gauge()
+        got = asyncio.run(map_limited(make_func(gauge), list(range(12)), 3))
+        self.assertEqual(got, [n * 2 for n in range(12)])
+        self.assertEqual(gauge.most, 3)
+
+    def test_limit_one(self):
+        gauge = Gauge()
+        asyncio.run(map_limited(make_func(gauge), list(range(5)), 1))
+        self.assertEqual(gauge.most, 1)
+
+    def test_more_room_than_items(self):
+        gauge = Gauge()
+        self.assertEqual(asyncio.run(map_limited(make_func(gauge), [1, 2], 10)), [2, 4])
+        self.assertEqual(gauge.most, 2)
+
+    def test_errors_and_bad_limit(self):
+        async def broken(item):
+            raise ValueError(item)
+        with self.assertRaises(ValueError):
+            asyncio.run(map_limited(broken, [1], 2))
+        with self.assertRaises(ValueError):
+            asyncio.run(map_limited(make_func(Gauge()), [1], 0))
+        self.assertEqual(asyncio.run(map_limited(make_func(Gauge()), [], 2)), [])
+'''
+hints = [
+  { en = "Create one `asyncio.Semaphore(limit)` in `map_limited`, outside `one`, so that all the calls share it.", pt = "Cria um só `asyncio.Semaphore(limit)` no `map_limited`, fora do `one`, para que todas as chamadas o partilhem." },
+  { en = "In `one`: `async with door: return await func(item)`.", pt = "No `one`: `async with door: return await func(item)`." },
+]
+[unit.step.pt]
+title = "Não mais do que n de cada vez"
+intro = "O gather com um Semaphore."
+instructions = '''
+O `map_limited(func, items, limit)` aguarda o `func(item)` assíncrono para cada item e devolve os resultados pela ordem
+dos `items`, com **no máximo `limit`** chamadas a correr ao mesmo tempo (um servidor recusaria mais). Um `limit < 1`
+levanta `ValueError`. A verificação e o `gather` estão feitos, mas todas as chamadas arrancam de uma vez. **Completa-o**
+com um `asyncio.Semaphore`.
+
+- `limit=3`, 12 itens → nunca mais de 3 chamadas em curso, e os 12 resultados por ordem
+'''
+[unit.step.gabarito]
 time = "O(n)"
 space = "O(n)"
-justification = '''
-For `n` keys the function creates `n` wrapper coroutines, `gather` turns them into `n` tasks, and
-`zip` builds the result in one pass, so the CPU work and the memory are both **O(n)** (plus whatever
-`fetch` itself costs). The point of asyncio is the **wall-clock** time: all calls wait at the same
-moment, so the elapsed time is about `min(slowest call, timeout)` instead of the sum of the delays.
-`wait_for` cancels each late call individually, which is why one hanging backend costs `timeout`
-seconds and not forever. `gather` returns values in argument order, so zipping them with `keys`
-keeps the order without any sorting.
+solution = '''
+import asyncio
+
+
+async def map_limited(func, items, limit):
+    """Await func(item) for every item, at most limit at a time; results in order."""
+    if limit < 1:
+        raise ValueError(f"limit must be at least 1, got {limit}")
+    door = asyncio.Semaphore(limit)
+
+    async def one(item):
+        async with door:
+            return await func(item)
+
+    return list(await asyncio.gather(*(one(item) for item in items)))
 '''
+justification = "Every item gets one task that waits its turn at the semaphore; the wall time is about `n / limit` calls, and the list holds `n` results."
+justification_pt = "Cada item recebe uma task que espera a sua vez no semáforo; o tempo real é cerca de `n / limit` chamadas, e a lista guarda `n` resultados."
 
 [[unit]]
 id = "py-u22-parallelism"
 title = "Parallelism: processes for CPU-bound work"
-level = "advanced"
-difficulty = 28
 intro = '''
-Threads in CPython take turns holding the GIL, so they speed up waiting but not computing. To keep
-several CPU cores busy at once you run several *processes*, each with its own interpreter. You will
-learn when that pays off, how `ProcessPoolExecutor` and `multiprocessing.Pool` hand work to other
-processes, and the two rules that make it work: the `__main__` guard and picklable functions.
+Threads in CPython take turns holding the GIL, so they speed up waiting but not computing. To keep several CPU cores busy you run several *processes*, each with its own interpreter and its own GIL. This unit hands work to other processes with `ProcessPoolExecutor` and `multiprocessing.Pool`, learns the two rules that make it work — the `__main__` guard and picklable functions — and splits a big job into chunks that pay for the cost of a process.
 '''
-concepts = '''
-## The idea
+difficulty = 28
+level = "advanced"
 
-Every program spends its time either **computing** or **waiting**. A task is **CPU-bound** when the
-processor is the bottleneck: hashing, compressing, numeric loops, parsing data already in memory. It
-is **I/O-bound** when it mostly waits for disks, networks or other programs. The difference decides
-the tool:
-
-- I/O-bound: overlap the waiting with threads (unit 25) or asyncio (unit 27). One core is enough.
-- CPU-bound: you need several cores doing arithmetic at the same instant. That is **parallelism**,
-  a stronger property than concurrency.
-
-In CPython the **GIL** (Global Interpreter Lock) lets only one thread execute Python bytecode at a
-time, so threads cannot speed up pure-Python computation. The standard way around it is to start
-several **processes**. Each has its own interpreter, its own memory and its own GIL, and the
-operating system can schedule them on different cores.
-
-## How Python does it
-
-`concurrent.futures.ProcessPoolExecutor` keeps a pool of worker processes behind the same interface
-as the thread pool from unit 26: `submit` returns a `Future`, and `map` yields results in input
-order.
-
-```python
-from concurrent.futures import ProcessPoolExecutor
-
-def cube(n):
-    return n ** 3
-
-if __name__ == "__main__":
-    with ProcessPoolExecutor(max_workers=2) as pool:
-        print(list(pool.map(cube, [1, 2, 3])))   # [1, 8, 27]
-```
-
-The older `multiprocessing.Pool` offers `map`, `starmap` (for functions with several arguments) and
-`imap`. Both send each argument to a worker, and each result back, by **pickling**: serialising
-objects to bytes, because processes do not share memory.
-
-## What is special or tricky
-
-- **The `__main__` guard is mandatory.** On macOS and Windows (and on Linux by default from Python
-  3.14) a worker starts by importing your script again. Pool-creating code at module level would run
-  in every child, so it either spawns processes endlessly or fails with a `RuntimeError`. Keep it
-  under `if __name__ == "__main__":`.
-- **Workers must be picklable.** Functions are pickled *by name*, so they must be defined at the top
-  level of a module. Lambdas and nested functions fail with errors such as
-  `Can't pickle local object`.
-- **Processes are expensive.** Starting one takes milliseconds, and every argument and result is
-  copied. For tiny tasks the overhead beats the gain; give each worker a decent chunk of work (see
-  the `chunksize` argument of `map`).
-- **No shared globals.** A worker that changes a global changes its own copy; the parent never sees
-  it. Return results instead.
-- **Exceptions travel back.** An exception in a worker is pickled and raised again when you call
-  `future.result()` or iterate over `map`.
-- **More workers than cores do not help** CPU-bound work; `os.cpu_count()` is the natural ceiling.
-
-## What you will practise
-
-You will map a function over a process pool, use `starmap` for multi-argument work, and collect
-futures as they complete. The challenge asks you to split a CPU-bound count across worker
-processes and put the pieces back together in order.
+[unit.pt]
+title = "Paralelismo: processos para trabalho de CPU"
+intro = '''
+No CPython as threads revezam-se a segurar o GIL, por isso aceleram a espera mas não o cálculo. Para manter vários núcleos do CPU ocupados corres vários *processos*, cada um com o seu interpretador e o seu GIL. Esta unidade passa trabalho para outros processos com o `ProcessPoolExecutor` e o `multiprocessing.Pool`, aprende as duas regras que o fazem funcionar — a guarda do `__main__` e as funções que se podem serializar (pickle) — e divide um trabalho grande em pedaços que compensam o custo de um processo.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "py-u22-c1-cpu-vs-io"
+id = "py-u22-lesson"
 title = "Cores, the GIL and processes"
 points = 5
 difficulty = 28
-run_command = ""
 intro = '''
-Parallelism means several computations happening at the same instant on different cores;
-concurrency is the broader idea of structuring a program as tasks that make progress independently.
-CPython's GIL gives threads concurrency but not parallel bytecode execution, which is why CPU-bound
-Python code reaches for processes.
+CPU-bound against I/O-bound work, `ProcessPoolExecutor`, separate memory, pickling of functions, arguments and results, the `__main__` guard, `multiprocessing.Pool.starmap`, and chunking.
 '''
-body = '''
-## Two kinds of slow
-
-Ask what your program is waiting for. If one core sits at 100%, the work is **CPU-bound** and more
-cores could help. If the CPU is mostly idle while you wait for the network or the disk, it is
-**I/O-bound**: overlapping the waits helps, extra cores do not.
-
-## Why threads are not enough
-
-CPython's **Global Interpreter Lock** lets one thread run Python bytecode at a time. Threads still
-help with I/O, because a thread releases the GIL while it waits, but four threads summing numbers
-take about as long as one.
-
-## Processes
-
-A process has its own interpreter and its own GIL, so four processes can really compute at once on
-four cores. The price:
-
-- starting a process costs time and memory;
-- arguments and results are **pickled** and copied between processes;
-- nothing is shared by default.
-
-```python
-from concurrent.futures import ProcessPoolExecutor
-
-def work(n):                     # top level, so it can be pickled by name
-    return sum(range(n))
-
-if __name__ == "__main__":
-    with ProcessPoolExecutor(max_workers=2) as pool:
-        print(list(pool.map(work, [10, 100])))   # [45, 4950]
-```
-
-**Rule of thumb:** use processes for heavy, independent chunks of computation, and threads or
-asyncio for waiting. The speed-up is limited by the part of the program that stays serial
-(Amdahl's law), so measure before and after.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "py-u22-d1-process-map"
-title = "Map over a process pool"
-points = 10
-difficulty = 28
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
+[unit.step.pt]
+title = "Os núcleos, o GIL e os processos"
 intro = '''
-`ProcessPoolExecutor.map` pickles each input, ships it to a free worker process, and yields the
-results back in input order. Returning the worker's process id alongside the answer lets you see
-that the work really ran outside the parent process.
+O trabalho de CPU contra o trabalho de espera, o `ProcessPoolExecutor`, a memória separada, a serialização (pickle) das funções, dos argumentos e dos resultados, a guarda do `__main__`, o `multiprocessing.Pool.starmap`, e a divisão em pedaços.
 '''
-prompt = '''
-Compute sums of squares in a pool of two worker processes and check, for each result, that it came
-from a different process than the parent.
 
-**Why:** this is the basic shape of every process-pool program: a top-level worker function, a
-`main` function, and the `__main__` guard that keeps child processes from running the pool again.
+[[unit.step.lesson]]
+kind = "text"
+id = "why"
+md.en = '''
+## When processes pay off
+
+Work that **waits** (network, disk) is I/O-bound: threads or `asyncio` already overlap it. Work that **computes**
+(parsing a huge file, image processing, simulations, counting primes) is CPU-bound: in CPython one process runs Python
+code on one core at a time, whatever the number of threads.
+
+A **process** is a whole separate interpreter, with its own memory and its own GIL, so four processes can keep four
+cores busy. `concurrent.futures.ProcessPoolExecutor` has the same `map`/`submit`/futures interface as the thread pool
+from unit 20 — only the workers are processes.
 '''
-target = '''
+md.pt = '''
+## Quando é que os processos compensam
+
+O trabalho que **espera** (rede, disco) é limitado pela entrada/saída: as threads ou o `asyncio` já o sobrepõem. O
+trabalho que **calcula** (analisar um ficheiro enorme, tratar imagens, simulações, contar primos) é limitado pelo CPU:
+no CPython um processo corre código Python num núcleo de cada vez, seja qual for o número de threads.
+
+Um **processo** é um interpretador inteiro à parte, com a sua memória e o seu GIL, por isso quatro processos podem
+manter quatro núcleos ocupados. O `concurrent.futures.ProcessPoolExecutor` tem a mesma interface de `map`/`submit`/
+futures da pool de threads da unidade 20 — só que os trabalhadores são processos.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "pool"
+code = '''
 import os
 from concurrent.futures import ProcessPoolExecutor
 
 
-def sum_of_squares(n: int) -> tuple[int, int]:
-    return sum(i * i for i in range(n)), os.getpid()
+def where(n):
+    return n * n, os.getpid()
 
 
-def main() -> None:
-    sizes = [10, 100, 1_000, 10_000]
+if __name__ == "__main__":
     with ProcessPoolExecutor(max_workers=2) as pool:
-        results = list(pool.map(sum_of_squares, sizes))
-    for n, (total, pid) in zip(sizes, results):
-        print(f"n={n:>6}: {total:>12}  other process: {pid != os.getpid()}")
+        results = list(pool.map(where, range(6)))
+    print([square for square, _ in results])
+    print("ran in another process:", all(pid != os.getpid() for _, pid in results))
+'''
+output = '''
+[0, 1, 4, 9, 16, 25]
+ran in another process: True
+'''
+note.en = '''
+Same interface as the thread pool, results in input order — but every call ran in a worker process, with its own
+process id.
+'''
+note.pt = '''
+A mesma interface da pool de threads, os resultados pela ordem de entrada — mas cada chamada correu num processo
+trabalhador, com o seu próprio número de processo.
+'''
 
+[[unit.step.lesson]]
+kind = "text"
+id = "rules-why"
+md.en = '''
+## Two rules: the guard and pickling
+
+Processes do **not** share memory. The function, its arguments and its result travel between processes as bytes, made
+with `pickle`. A function is pickled **by name** — module and function — so the worker must be able to find it: a
+top-level `def` works; a `lambda` or a function defined inside another function does not. Big arguments and results
+cost time to copy, too.
+
+Starting a worker process may **import your main module again** (it always does on Windows and macOS, which start
+processes with "spawn"). Code at the top of the module would then run again in every worker — including the code that
+starts the pool. So everything that starts processes goes under `if __name__ == "__main__":`.
+'''
+md.pt = '''
+## Duas regras: a guarda e o pickle
+
+Os processos **não** partilham memória. A função, os seus argumentos e o seu resultado viajam entre processos como
+bytes, feitos com o `pickle`. Uma função é serializada **pelo nome** — módulo e função — por isso o trabalhador tem de
+a conseguir encontrar: um `def` no topo do módulo funciona; um `lambda` ou uma função definida dentro de outra não
+funciona. Argumentos e resultados grandes também custam tempo a copiar.
+
+Arrancar um processo trabalhador pode **importar outra vez o teu módulo principal** (no Windows e no macOS, que arrancam
+os processos com "spawn", acontece sempre). O código no topo do módulo correria então outra vez em cada trabalhador —
+incluindo o código que arranca a pool. Por isso tudo o que arranca processos vai para debaixo do
+`if __name__ == "__main__":`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "lambda"
+code = '''
+from concurrent.futures import ProcessPoolExecutor
 
 if __name__ == "__main__":
-    main()
-'''
-line_comments = [
-  "Imports `os` to read process ids.",
-  "Imports the process-based executor from `concurrent.futures`.",
-  "",
-  "",
-  "A top-level function, so the pool can pickle it by name and send it to workers.",
-  "Returns the CPU-bound result together with the id of the process that computed it.",
-  "",
-  "",
-  "All pool work lives in a function that only the parent process calls.",
-  "The inputs, one task each.",
-  "Starts two worker processes; leaving the block waits for them and shuts them down.",
-  "`map` sends each size to a worker and collects the results in input order.",
-  "Pairs every input with its result; the tuple is unpacked into `total` and `pid`.",
-  "Prints the sum right-aligned and whether the worker pid differs from the parent pid.",
-  "",
-  "",
-  "True only when the file is run as a script, not when a child process imports it.",
-  "Runs the program in the parent process.",
-]
-explanation = '''
-It printed the sums 285, 328350, 332833500 and 333283335000, each with `other process: True`: the
-arithmetic ran in worker processes, not in the parent. The results came back in input order
-because `map` reorders them for you. Without the `__main__` guard, a child that imports this file
-would try to build its own pool.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "py-u22-d2-starmap"
-title = "Several arguments with multiprocessing.Pool"
-points = 10
-difficulty = 28
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
-intro = '''
-`map` passes one argument per call. When the worker needs several, `starmap` unpacks each tuple into
-positional arguments. `chunksize` groups several inputs into one message to a worker, which cuts
-the pickling and communication overhead when tasks are small.
-'''
-prompt = '''
-Use `multiprocessing.Pool` to raise bases to exponents with `starmap`, then test each power for
-evenness with `map` and a `chunksize`.
-
-**Why:** `multiprocessing.Pool` is the classic API you will meet in older code and tutorials, and
-`starmap` is the clean way to send multi-argument work to processes.
-'''
-target = '''
-from multiprocessing import Pool
-
-
-def power(base: int, exponent: int) -> int:
-    return base ** exponent
-
-
-def is_even(n: int) -> bool:
-    return n % 2 == 0
-
-
-if __name__ == "__main__":
-    pairs = [(2, 10), (3, 4), (10, 3), (7, 2)]
-    with Pool(processes=2) as pool:
-        powers = pool.starmap(power, pairs)
-        flags = pool.map(is_even, powers, chunksize=2)
-    print(powers)
-    print(flags)
-'''
-line_comments = [
-  "Imports the classic process pool from `multiprocessing`.",
-  "",
-  "",
-  "A top-level worker that needs two arguments.",
-  "Computes the power in whichever worker process receives the task.",
-  "",
-  "",
-  "A second top-level worker with a single argument.",
-  "Returns True for even numbers.",
-  "",
-  "",
-  "Guards the pool so child processes that import this file do not start one.",
-  "Each tuple holds the arguments for one call to `power`.",
-  "Starts two worker processes; the `with` block cleans them up afterwards.",
-  "`starmap` unpacks each pair into `power(base, exponent)` and keeps input order.",
-  "`map` with `chunksize=2` sends the four inputs to workers in batches of two.",
-  "Prints `[1024, 81, 1000, 49]`.",
-  "Prints `[True, False, True, False]`.",
-]
-explanation = '''
-The program printed `[1024, 81, 1000, 49]` and `[True, False, True, False]`. `starmap` called
-`power(2, 10)`, `power(3, 4)` and so on in the workers, and both calls returned results in input
-order. With only four tiny tasks the processes cost more than they save; `chunksize` is the knob
-you turn when there are thousands of small inputs.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "py-u22-d3-as-completed"
-title = "Collect futures as they finish"
-points = 10
-difficulty = 28
-placeholder_policy = "on_demand"
-run_command = "python3 main.py"
-intro = '''
-`submit` returns a `Future` immediately, and `as_completed` yields futures in whatever order they
-finish. A dictionary from future to input remembers which task each result belongs to, so the
-output can be made deterministic again by sorting on the input.
-'''
-prompt = '''
-Submit one Collatz computation per number, collect results with `as_completed`, and print them
-sorted by number, followed by the number that needs the most steps.
-
-**Why:** `as_completed` lets you react to each result as soon as it exists. Because the finishing
-order varies between runs, you must map results back to their inputs yourself.
-'''
-target = '''
-from concurrent.futures import ProcessPoolExecutor, as_completed
-
-
-def collatz_steps(n: int) -> int:
-    steps = 0
-    while n != 1:
-        n = n // 2 if n % 2 == 0 else 3 * n + 1
-        steps += 1
-    return steps
-
-
-def main() -> None:
-    numbers = [27, 97, 871, 6171]
     with ProcessPoolExecutor(max_workers=2) as pool:
-        futures = {pool.submit(collatz_steps, n): n for n in numbers}
-        steps = {}
-        for future in as_completed(futures):
-            steps[futures[future]] = future.result()
-    for n in sorted(steps):
-        print(f"{n} needs {steps[n]} steps")
-    print("longest:", max(steps, key=steps.get))
+        print(list(pool.map(lambda x: x * x, range(5))))
+'''
+error = "Can't pickle <function <lambda>"
+fixed = '''
+from concurrent.futures import ProcessPoolExecutor
+
+
+def square(x):
+    return x * x
 
 
 if __name__ == "__main__":
-    main()
+    with ProcessPoolExecutor(max_workers=2) as pool:
+        print(list(pool.map(square, range(5))))
 '''
-line_comments = [
-  "Imports the process pool and the helper that yields futures as they complete.",
-  "",
-  "",
-  "A top-level, picklable worker that counts Collatz steps down to 1.",
-  "Starts the step counter at zero.",
-  "Repeats until the sequence reaches 1.",
-  "Halves even numbers and maps odd numbers to 3n + 1.",
-  "Counts one step.",
-  "Returns the number of steps taken.",
-  "",
-  "",
-  "The parent-only function that drives the pool.",
-  "The inputs to process.",
-  "Starts two worker processes.",
-  "Submits every task at once and remembers which input each future belongs to.",
-  "Collects results in a dict keyed by input.",
-  "Yields each future as soon as its worker finishes, in no fixed order.",
-  "Looks up the input for this future and stores its result, re-raising any worker exception.",
-  "Sorting the inputs makes the printed order deterministic again.",
-  "Prints one line per number.",
-  "Picks the input whose step count is the largest.",
-  "",
-  "",
-  "Runs `main` only in the parent process.",
-  "Calls the entry point.",
+note.en = '''
+A `lambda` has no name the worker could import, so it cannot be pickled and sent. Give it a name at the top level of
+the module.
+'''
+note.pt = '''
+Um `lambda` não tem um nome que o trabalhador possa importar, por isso não pode ser serializado e enviado. Dá-lhe um
+nome no topo do módulo.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "memory"
+code = '''
+from concurrent.futures import ProcessPoolExecutor
+
+seen = []
+
+
+def remember(x):
+    seen.append(x)
+    return len(seen)
+
+
+if __name__ == "__main__":
+    with ProcessPoolExecutor(max_workers=1) as pool:
+        print(list(pool.map(remember, ["a", "b", "c"])))
+    print("seen in the main process:", seen)
+'''
+output = '''
+[1, 2, 3]
+seen in the main process: []
+'''
+note.en = '''
+The worker appended to **its own** copy of `seen`. The main process's list never changed: only the return values come
+back.
+'''
+note.pt = '''
+O trabalhador acrescentou à **sua própria** cópia do `seen`. A lista do processo principal nunca mudou: só os valores
+devolvidos voltam.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "chunks-why"
+md.en = '''
+## Chunks big enough to be worth it
+
+Sending one tiny task to a process costs far more than doing it. So split the job into a **few big chunks** — about one
+per worker, or a few per worker — send each chunk once, and combine the partial results. `multiprocessing.Pool` gives
+the same idea with `map` and `starmap` (which unpacks a tuple of arguments for each call).
+'''
+md.pt = '''
+## Pedaços grandes que valham a pena
+
+Mandar uma tarefa minúscula a um processo custa muito mais do que fazê-la. Por isso divide o trabalho em **poucos
+pedaços grandes** — mais ou menos um por trabalhador, ou alguns por trabalhador — manda cada pedaço uma vez, e junta os
+resultados parciais. O `multiprocessing.Pool` dá a mesma ideia com o `map` e o `starmap` (que desempacota um tuplo de
+argumentos para cada chamada).
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "chunks"
+code = '''
+def chunks(n, parts):
+    size, extra = divmod(n, parts)
+    bounds, lo = [], 0
+    for i in range(parts):
+        hi = lo + size + (1 if i < extra else 0)
+        bounds.append((lo, hi))
+        lo = hi
+    return bounds
+
+
+print(chunks(10, 3))
+'''
+
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "n", value = "10" },
+  { name = "parts", value = "3" },
+  { name = "size", value = "3" },
+  { name = "extra", value = "1" },
+  { name = "bounds", value = "[]" },
+  { name = "lo", value = "0" },
 ]
-explanation = '''
-It printed `27 needs 111 steps`, `97 needs 118 steps`, `871 needs 178 steps` and
-`6171 needs 261 steps`, then `longest: 6171`. The futures may have completed in a different order,
-but the dictionary tied each result to its input and sorting restored a stable order. Calling
-`future.result()` is also where an exception raised in a worker would reappear in the parent.
+[unit.step.lesson.frames.note]
+en = "10 split in 3: chunks of 3, and 1 left over to hand out."
+pt = "10 dividido em 3: pedaços de 3, e 1 a sobrar para distribuir."
+
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "n", value = "10" },
+  { name = "parts", value = "3" },
+  { name = "i", value = "0" },
+  { name = "hi", value = "4" },
+  { name = "bounds", value = "[(0, 4)]" },
+  { name = "lo", value = "4" },
+]
+[unit.step.lesson.frames.note]
+en = "The first chunk took the extra unit, `(0, 4)`, and the next one starts at 4."
+pt = "O primeiro pedaço ficou com a unidade a mais, `(0, 4)`, e o seguinte começa no 4."
+
+[[unit.step.lesson.frames]]
+line = 8
+stack = [
+  { name = "n", value = "10" },
+  { name = "parts", value = "3" },
+  { name = "bounds", value = "[(0, 4), (4, 7), (7, 10)]" },
+  { name = "lo", value = "10" },
+]
+[unit.step.lesson.frames.note]
+en = "Three half-open ranges that cover `0..9` exactly once."
+pt = "Três intervalos semiabertos que cobrem o `0..9` exactamente uma vez."
+
+[[unit.step.lesson]]
+kind = "run"
+id = "starmap"
+code = '''
+import multiprocessing
+
+
+def sum_squares(lo, hi):
+    return sum(i * i for i in range(lo, hi))
+
+
+if __name__ == "__main__":
+    bounds = [(0, 250_000), (250_000, 500_000), (500_000, 750_000), (750_000, 1_000_000)]
+    with multiprocessing.Pool(processes=2) as pool:
+        parts = pool.starmap(sum_squares, bounds)
+    print(sum(parts) == sum_squares(0, 1_000_000))
+    print(sum(parts))
 '''
+output = '''
+True
+333332833333500000
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "which"
+question.en = "Which job is worth moving to a `ProcessPoolExecutor`?"
+question.pt = "Que trabalho vale a pena passar para um `ProcessPoolExecutor`?"
+options = [
+  { en = "Downloading 500 web pages", pt = "Descarregar 500 páginas web" },
+  { en = "Resizing 2000 photos with pure-Python code", pt = "Redimensionar 2000 fotografias com código Python puro" },
+  { en = "Adding two numbers 10 times", pt = "Somar dois números 10 vezes" },
+]
+answer = 1
+why.en = "Resizing photos is computing, so several cores help. Downloads are waiting (threads or asyncio are enough), and ten additions cost far less than starting a process."
+why.pt = "Redimensionar fotografias é calcular, por isso vários núcleos ajudam. As descargas são espera (as threads ou o asyncio chegam), e dez somas custam muito menos do que arrancar um processo."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "Work", pt = "Trabalho" },
+  { en = "Tool", pt = "Ferramenta" },
+]
+rows = [
+  [
+    { en = "Waiting: network, disk", pt = "Espera: rede, disco" },
+    { en = "Threads or `asyncio`", pt = "Threads ou `asyncio`" },
+  ],
+  [
+    { en = "Computing in Python", pt = "Cálculo em Python" },
+    { en = "`ProcessPoolExecutor` / `multiprocessing.Pool`", pt = "`ProcessPoolExecutor` / `multiprocessing.Pool`" },
+  ],
+  [
+    { en = "The worker function", pt = "A função trabalhadora" },
+    { en = "A top-level `def`, never a `lambda`", pt = "Um `def` no topo do módulo, nunca um `lambda`" },
+  ],
+  [
+    { en = "Starting the pool", pt = "Arrancar a pool" },
+    { en = "Under `if __name__ == \"__main__\":`", pt = "Debaixo do `if __name__ == \"__main__\":`" },
+  ],
+  [
+    { en = "Arguments and results", pt = "Argumentos e resultados" },
+    { en = "Copied with pickle: keep them small", pt = "Copiados com o pickle: mantém-nos pequenos" },
+  ],
+  [
+    { en = "Many small tasks", pt = "Muitas tarefas pequenas" },
+    { en = "A few big chunks, combined at the end", pt = "Poucos pedaços grandes, juntados no fim" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
-id = "py-u22-x1-count-primes"
-title = "Count primes on several cores"
-points = 40
+id = "py-u22-x1-pickle"
+title = "The worker that cannot travel"
+points = 20
 difficulty = 28
-entry = "count_primes_parallel"
+task = "fix"
+entry = "squares_parallel"
 run_command = "python3 -m unittest"
-intro = '''
-Counting primes by trial division is pure CPU work, and the numbers in different ranges are
-independent: an embarrassingly parallel problem. Split the input into chunks, let each worker
-process count one chunk, and combine the answers. The worker must be a top-level function so it
-can be pickled, and the results must be put back in input order.
-'''
+intro = "The process pool cannot send the function."
 instructions = '''
-## Your turn
+`squares_parallel(numbers, workers)` should return the squares of `numbers`, in order, computed in a
+`ProcessPoolExecutor`. It fails with a `PicklingError` before computing anything. **Fix it** so the work really runs
+in worker processes.
 
-Implement two functions:
-
-```python
-def count_primes(lo: int, hi: int) -> int: ...
-def count_primes_parallel(ranges: list[tuple[int, int]], max_workers: int = 2) -> list[int]: ...
-```
-
-- `count_primes(lo, hi)` returns how many primes `p` satisfy `lo <= p < hi` (a half-open range,
-  like `range`). Ranges may be empty, reversed or start below 2; those count no primes below 2.
-  Check a number by trial division up to its square root.
-- `count_primes_parallel(ranges, max_workers)` counts the primes of every `(lo, hi)` pair **in
-  worker processes** with `concurrent.futures.ProcessPoolExecutor`, using at most `max_workers`
-  processes, and returns the counts **in the same order as `ranges`**. If `max_workers < 1`, raise
-  `ValueError`.
-
-Examples:
-
-- `count_primes(0, 10)` → `4` (2, 3, 5, 7)
-- `count_primes(10, 20)` → `4` (11, 13, 17, 19)
-- `count_primes_parallel([(0, 10), (10, 20), (20, 30)])` → `[4, 4, 2]`
-- `count_primes_parallel([])` → `[]`
-
-**Hint:** `count_primes` is the worker, so it must be defined at the top level of the module.
-`map` can take two iterables at once and call `count_primes(lo, hi)` for each pair.
-
-Hidden tests decide correctness. Implement it, then submit.
+- `squares_parallel([1, 2, 3], 2)` → `[1, 4, 9]`
 '''
 starter = '''
 from concurrent.futures import ProcessPoolExecutor
-from math import isqrt
 
 
-def count_primes(lo: int, hi: int) -> int:
-    """Count the primes p with lo <= p < hi."""
+def squares_parallel(numbers, workers):
+    """Squares of numbers, in order, computed in worker processes."""
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        return list(pool.map(lambda n: n * n, numbers))
+'''
+tests = '''
+import os
+from concurrent import futures
+from unittest import mock
+
+import student
+
+
+class TestSquaresParallel(unittest.TestCase):
+    def test_squares(self):
+        self.assertEqual(squares_parallel([1, 2, 3], 2), [1, 4, 9])
+        self.assertEqual(squares_parallel(list(range(20)), 3), [n * n for n in range(20)])
+
+    def test_empty(self):
+        self.assertEqual(squares_parallel([], 2), [])
+
+    def test_uses_processes(self):
+        used = []
+        real = futures.ProcessPoolExecutor
+
+        def spy(*args, **kwargs):
+            used.append(True)
+            return real(*args, **kwargs)
+        with mock.patch.object(student, "ProcessPoolExecutor", spy):
+            self.assertEqual(student.squares_parallel([4, 5], 2), [16, 25])
+        self.assertEqual(used, [True])
+'''
+hints = [
+  { en = "The process pool sends the function to the worker with `pickle`, by its name. What is the name of a `lambda`?", pt = "A pool de processos manda a função ao trabalhador com o `pickle`, pelo nome. Qual é o nome de um `lambda`?" },
+  { en = "Define `def square(n): return n * n` at the top level of the module and `pool.map(square, numbers)`.", pt = "Define `def square(n): return n * n` no topo do módulo e faz `pool.map(square, numbers)`." },
+]
+[unit.step.pt]
+title = "O trabalhador que não consegue viajar"
+intro = "A pool de processos não consegue enviar a função."
+instructions = '''
+O `squares_parallel(numbers, workers)` devia devolver os quadrados dos `numbers`, por ordem, calculados num
+`ProcessPoolExecutor`. Falha com um `PicklingError` antes de calcular alguma coisa. **Corrige-o** para que o trabalho
+corra mesmo em processos trabalhadores.
+
+- `squares_parallel([1, 2, 3], 2)` → `[1, 4, 9]`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+from concurrent.futures import ProcessPoolExecutor
+
+
+def square(n):
+    return n * n
+
+
+def squares_parallel(numbers, workers):
+    """Squares of numbers, in order, computed in worker processes."""
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        return list(pool.map(square, numbers))
+'''
+justification = "Each of the `n` numbers is squared once in some worker; the list of results has `n` items."
+justification_pt = "Cada um dos `n` números é elevado ao quadrado uma vez num trabalhador; a lista de resultados tem `n` itens."
+
+[[unit.step]]
+kind = "challenge"
+id = "py-u22-x2-primes"
+title = "Primes on several cores"
+points = 25
+difficulty = 28
+task = "write"
+entry = "count_primes_parallel"
+run_command = "python3 -m unittest"
+intro = "A worker and a process pool."
+instructions = '''
+Write two functions:
+
+- `count_primes(lo, hi)`: how many primes `p` satisfy `lo <= p < hi` (half-open, like `range`); empty, reversed or
+  below-2 ranges count no primes below 2. Check each number by trial division up to its square root.
+- `count_primes_parallel(ranges, workers=2)`: the count of every `(lo, hi)` pair, computed **in worker processes** with
+  `ProcessPoolExecutor(max_workers=workers)`, in the order of `ranges`. `workers < 1` raises `ValueError`.
+
+- `count_primes(0, 10)` → `4`; `count_primes_parallel([(0, 10), (10, 20), (20, 30)])` → `[4, 4, 2]`
+'''
+starter = '''
+from concurrent.futures import ProcessPoolExecutor
+
+
+def count_primes(lo, hi):
+    """How many primes p with lo <= p < hi."""
     raise NotImplementedError
 
 
-def count_primes_parallel(ranges: list[tuple[int, int]], max_workers: int = 2) -> list[int]:
-    """Count primes in every (lo, hi) range using worker processes, in input order."""
+def count_primes_parallel(ranges, workers=2):
+    """count_primes for every (lo, hi), in worker processes, in order."""
     raise NotImplementedError
 '''
 tests = '''
 import pickle
+from concurrent import futures
+from unittest import mock
+
+import student
 
 
 class TestCountPrimes(unittest.TestCase):
-    def test_small_ranges(self):
-        self.assertEqual(count_primes(0, 10), 4)
-        self.assertEqual(count_primes(10, 20), 4)
-        self.assertEqual(count_primes(100, 200), 21)
+    def test_small(self):
+        self.assertEqual([count_primes(0, 10), count_primes(10, 20), count_primes(100, 200)], [4, 4, 21])
 
-    def test_half_open_and_edges(self):
-        self.assertEqual(count_primes(2, 3), 1)
-        self.assertEqual(count_primes(2, 2), 0)
-        self.assertEqual(count_primes(0, 2), 0)
-        self.assertEqual(count_primes(-50, 3), 1)
-        self.assertEqual(count_primes(20, 10), 0)
-        self.assertEqual(count_primes(13, 14), 1)
-        self.assertEqual(count_primes(14, 17), 0)
+    def test_edges(self):
+        cases = {(2, 3): 1, (2, 2): 0, (0, 2): 0, (-50, 3): 1, (20, 10): 0, (13, 14): 1, (14, 17): 0}
+        for (lo, hi), want in cases.items():
+            self.assertEqual(count_primes(lo, hi), want, (lo, hi))
 
-    def test_prime_squares_are_not_prime(self):
-        self.assertEqual(count_primes(25, 26), 0)
-        self.assertEqual(count_primes(49, 50), 0)
-        self.assertEqual(count_primes(121, 122), 0)
-        self.assertEqual(count_primes(9409, 9410), 0)
+    def test_squares_of_primes(self):
+        for n in (25, 49, 121, 9409):
+            self.assertEqual(count_primes(n, n + 1), 0, n)
 
-    def test_worker_is_picklable(self):
+    def test_picklable(self):
         self.assertIs(pickle.loads(pickle.dumps(count_primes)), count_primes)
 
 
 class TestCountPrimesParallel(unittest.TestCase):
-    def test_example(self):
+    def test_example_and_order(self):
         self.assertEqual(count_primes_parallel([(0, 10), (10, 20), (20, 30)]), [4, 4, 2])
+        self.assertEqual(count_primes_parallel([(0, 20000), (0, 10), (100, 200), (2, 3)], 4), [2262, 4, 21, 1])
 
-    def test_keeps_input_order(self):
-        ranges = [(0, 20000), (0, 10), (100, 200), (2, 3)]
-        self.assertEqual(count_primes_parallel(ranges, max_workers=4), [2262, 4, 21, 1])
-
-    def test_empty_list(self):
+    def test_empty_and_bad_workers(self):
         self.assertEqual(count_primes_parallel([]), [])
-
-    def test_single_worker_and_empty_ranges(self):
-        got = count_primes_parallel([(5, 5), (-10, 0), (0, 3)], max_workers=1)
-        self.assertEqual(got, [0, 0, 1])
-
-    def test_chunks_add_up_to_the_whole(self):
-        ranges = [(i, i + 2500) for i in range(0, 10000, 2500)]
-        parts = count_primes_parallel(ranges, max_workers=3)
-        self.assertEqual(len(parts), 4)
-        self.assertEqual(sum(parts), 1229)
-
-    def test_invalid_worker_count(self):
         with self.assertRaises(ValueError):
-            count_primes_parallel([(0, 10)], max_workers=0)
-'''
+            count_primes_parallel([(0, 10)], 0)
 
+    def test_uses_processes(self):
+        used = []
+        real = futures.ProcessPoolExecutor
+
+        def spy(*args, **kwargs):
+            used.append(kwargs.get("max_workers", args[0] if args else None))
+            return real(*args, **kwargs)
+        with mock.patch.object(student, "ProcessPoolExecutor", spy):
+            self.assertEqual(student.count_primes_parallel([(0, 10), (10, 20)], 3), [4, 4])
+        self.assertEqual(used, [3])
+'''
+hints = [
+  { en = "`count_primes` is the worker: define it (and any helper) at the top level so the pool can pickle it. Start at `max(lo, 2)`.", pt = "O `count_primes` é o trabalhador: define-o (e qualquer auxiliar) no topo do módulo para a pool o poder serializar. Começa no `max(lo, 2)`." },
+  { en = "`pool.map` takes several iterables: `pool.map(count_primes, los, his)` calls `count_primes(lo, hi)` for each pair, in order.", pt = "O `pool.map` aceita vários iteráveis: o `pool.map(count_primes, los, his)` chama o `count_primes(lo, hi)` para cada par, por ordem." },
+]
+[unit.step.pt]
+title = "Primos em vários núcleos"
+intro = "Um trabalhador e uma pool de processos."
+instructions = '''
+Escreve duas funções:
+
+- `count_primes(lo, hi)`: quantos primos `p` cumprem `lo <= p < hi` (semiaberto, como o `range`); intervalos vazios,
+  invertidos ou abaixo de 2 não contam primos abaixo de 2. Verifica cada número por divisão até à sua raiz quadrada.
+- `count_primes_parallel(ranges, workers=2)`: a contagem de cada par `(lo, hi)`, calculada **em processos
+  trabalhadores** com o `ProcessPoolExecutor(max_workers=workers)`, pela ordem dos `ranges`. Um `workers < 1` levanta
+  `ValueError`.
+
+- `count_primes(0, 10)` → `4`; `count_primes_parallel([(0, 10), (10, 20), (20, 30)])` → `[4, 4, 2]`
+'''
 [unit.step.gabarito]
+time = "O(m √h)"
+space = "O(r)"
 solution = '''
 from concurrent.futures import ProcessPoolExecutor
-from math import isqrt
 
 
-def count_primes(lo: int, hi: int) -> int:
-    """Count the primes p with lo <= p < hi."""
-    count = 0
-    for n in range(max(lo, 2), hi):
-        if all(n % d for d in range(2, isqrt(n) + 1)):
-            count += 1
-    return count
+def is_prime(n):
+    if n < 2:
+        return False
+    if n % 2 == 0:
+        return n == 2
+    d = 3
+    while d * d <= n:
+        if n % d == 0:
+            return False
+        d += 2
+    return True
 
 
-def count_primes_parallel(ranges: list[tuple[int, int]], max_workers: int = 2) -> list[int]:
-    """Count primes in every (lo, hi) range using worker processes, in input order."""
-    if max_workers < 1:
-        raise ValueError("max_workers must be at least 1")
-    los = [lo for lo, _ in ranges]
-    his = [hi for _, hi in ranges]
-    with ProcessPoolExecutor(max_workers=max_workers) as pool:
-        return list(pool.map(count_primes, los, his))
+def count_primes(lo, hi):
+    """How many primes p with lo <= p < hi."""
+    return sum(1 for n in range(max(lo, 2), hi) if is_prime(n))
+
+
+def count_primes_parallel(ranges, workers=2):
+    """count_primes for every (lo, hi), in worker processes, in order."""
+    if workers < 1:
+        raise ValueError(f"workers must be at least 1, got {workers}")
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        return list(pool.map(count_primes, [lo for lo, _ in ranges], [hi for _, hi in ranges]))
 '''
-time = "O(N·√M / P)"
-space = "O(R)"
-justification = '''
-Let `N` be the total count of numbers across all ranges, `M` the largest number, `R` the number of
-ranges and `P` the number of workers. Trial division tests each number against at most `√M`
-divisors, so the total work is **O(N·√M)**, exactly what a serial loop would do. Because the ranges
-are independent, `P` processes share that work, so with balanced chunks the wall-clock time drops
-towards **O(N·√M / P)**, plus a constant cost to start the processes and pickle `R` small tuples
-and integers. The parent stores only the inputs and one count per range, so the extra memory is
-**O(R)**. `map` returns results in submission order, so no sorting is needed to keep the output
-aligned with `ranges`.
+justification = "Each of the `m` numbers in the ranges is checked by trial division up to its square root (at most √h); one count per range comes back."
+justification_pt = "Cada um dos `m` números dos intervalos é verificado por divisão até à sua raiz quadrada (no máximo √h); volta uma contagem por intervalo."
+
+[[unit.step]]
+kind = "challenge"
+id = "py-u22-x3-chunks"
+title = "Split, send, combine"
+points = 30
+difficulty = 29
+task = "complete"
+entry = "parallel_sum_squares"
+run_command = "python3 -m unittest"
+intro = "Chunks per worker, partial sums, one total."
+instructions = '''
+`parallel_sum_squares(n, workers)` returns `0² + 1² + … + (n-1)²`, computed in `workers` processes. The worker
+`sum_squares(lo, hi)` and the splitter `chunks(n, parts)` (half-open ranges that cover `0..n-1` once) are done. **Complete
+it**: `workers < 1` raises `ValueError`; otherwise split `n` into `workers` chunks, send each chunk **once** to a
+`ProcessPoolExecutor(max_workers=workers)`, and add the partial sums.
+
+- `parallel_sum_squares(10, 3)` → `285`
 '''
+starter = '''
+from concurrent.futures import ProcessPoolExecutor
+
+
+def sum_squares(lo, hi):
+    return sum(i * i for i in range(lo, hi))
+
+
+def chunks(n, parts):
+    size, extra = divmod(n, parts)
+    bounds, lo = [], 0
+    for i in range(parts):
+        hi = lo + size + (1 if i < extra else 0)
+        bounds.append((lo, hi))
+        lo = hi
+    return bounds
+
+
+def parallel_sum_squares(n, workers):
+    """0² + 1² + … + (n-1)², computed in workers processes, one chunk each."""
+    # TODO: check workers, split with chunks(), send each chunk to the pool, add the partial sums
+    raise NotImplementedError
+'''
+tests = '''
+from concurrent import futures
+from unittest import mock
+
+import student
+
+
+def formula(n):
+    return (n - 1) * n * (2 * n - 1) // 6
+
+
+class TestParallelSumSquares(unittest.TestCase):
+    def test_values(self):
+        self.assertEqual(parallel_sum_squares(10, 3), 285)
+        for n, w in [(1, 1), (2, 4), (100, 3), (12345, 4)]:
+            self.assertEqual(parallel_sum_squares(n, w), formula(n), (n, w))
+
+    def test_zero(self):
+        self.assertEqual(parallel_sum_squares(0, 2), 0)
+
+    def test_bad_workers(self):
+        with self.assertRaises(ValueError):
+            parallel_sum_squares(10, 0)
+
+    def test_one_chunk_per_worker_in_processes(self):
+        sent = []
+        real = futures.ProcessPoolExecutor
+
+        class Spy:
+            def __init__(self, *args, **kwargs):
+                self.pool = real(*args, **kwargs)
+                sent.append(("pool", kwargs.get("max_workers", args[0] if args else None)))
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return self.pool.__exit__(*exc)
+
+            def submit(self, fn, *args):
+                sent.append(args)
+                return self.pool.submit(fn, *args)
+
+            def map(self, fn, *iterables, **kw):
+                lists = [list(it) for it in iterables]
+                sent.extend(zip(*lists))
+                return self.pool.map(fn, *lists, **kw)
+
+            def shutdown(self, *a, **kw):
+                return self.pool.shutdown(*a, **kw)
+
+        with mock.patch.object(student, "ProcessPoolExecutor", Spy):
+            self.assertEqual(student.parallel_sum_squares(1000, 4), formula(1000))
+        self.assertEqual(sent[0], ("pool", 4))
+        self.assertEqual(sorted(sent[1:]), [(0, 250), (250, 500), (500, 750), (750, 1000)])
+'''
+hints = [
+  { en = "`bounds = chunks(n, workers)` gives one `(lo, hi)` per worker.", pt = "O `bounds = chunks(n, workers)` dá um `(lo, hi)` por trabalhador." },
+  { en = "In `with ProcessPoolExecutor(max_workers=workers) as pool:`, `pool.submit(sum_squares, lo, hi)` for each chunk, then `sum(f.result() for f in futures)`.", pt = "No `with ProcessPoolExecutor(max_workers=workers) as pool:`, faz `pool.submit(sum_squares, lo, hi)` para cada pedaço, e depois `sum(f.result() for f in futures)`." },
+]
+[unit.step.pt]
+title = "Dividir, enviar, juntar"
+intro = "Pedaços por trabalhador, somas parciais, um total."
+instructions = '''
+O `parallel_sum_squares(n, workers)` devolve `0² + 1² + … + (n-1)²`, calculado em `workers` processos. O trabalhador
+`sum_squares(lo, hi)` e o divisor `chunks(n, parts)` (intervalos semiabertos que cobrem o `0..n-1` uma vez) estão
+feitos. **Completa-o**: um `workers < 1` levanta `ValueError`; senão divide o `n` em `workers` pedaços, manda cada
+pedaço **uma vez** a um `ProcessPoolExecutor(max_workers=workers)`, e soma as somas parciais.
+
+- `parallel_sum_squares(10, 3)` → `285`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(w)"
+solution = '''
+from concurrent.futures import ProcessPoolExecutor
+
+
+def sum_squares(lo, hi):
+    return sum(i * i for i in range(lo, hi))
+
+
+def chunks(n, parts):
+    size, extra = divmod(n, parts)
+    bounds, lo = [], 0
+    for i in range(parts):
+        hi = lo + size + (1 if i < extra else 0)
+        bounds.append((lo, hi))
+        lo = hi
+    return bounds
+
+
+def parallel_sum_squares(n, workers):
+    """0² + 1² + … + (n-1)², computed in workers processes, one chunk each."""
+    if workers < 1:
+        raise ValueError(f"workers must be at least 1, got {workers}")
+    bounds = chunks(n, workers)
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(sum_squares, lo, hi) for lo, hi in bounds]
+        return sum(f.result() for f in futures)
+'''
+justification = "Every number from 0 to n-1 is squared once, split over `w` processes; only `w` partial sums come back."
+justification_pt = "Cada número de 0 a n-1 é elevado ao quadrado uma vez, repartido por `w` processos; só voltam `w` somas parciais."
 
 [[unit]]
 id = "py-u23-stacks-queues"
