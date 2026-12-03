@@ -2581,7 +2581,7 @@ Corre o projecto pela configuração escolhida para esta pasta. Da primeira vez 
 
 **Fluxo (por dentro)**
 
-1. `run_plan(root)` (no Rust, `tutor_eval::runplan::plan`) detecta as configurações pela ordem: `.dxtutor/run.json` › devcontainer › Compose (Delonix primeiro quando o projecto tem Delonixfile ou manifesto; só motores instalados) › manifesto Delonix › Makefile (`dev`, `run`, `start`, `serve`, `up`, `watch`) › package.json (`dev`, `start:dev`, `start`, `serve`, `preview`) › nativo (`cargo run`, `go run`, Django, FastAPI, `python3 main.py`). Cada uma traz o comando, a pasta, como parar, a ferramenta em falta e uma impressão digital.
+1. `run_plan(root)` (no Rust, `tutor_eval::runplan::plan`) detecta as configurações pela ordem: `.dxtutor/run.json` › devcontainer › Compose (Delonix primeiro quando o projecto tem Delonixfile, manifesto ou `.delonixignore`; só motores instalados) › manifesto Delonix › Makefile (`dev`, `run`, `start`, `serve`, `up`, `watch`) › package.json (`dev`, `start:dev`, `start`, `serve`, `preview`) › nativo (`cargo run`, `go run`, Django, FastAPI, `python3 main.py`). Cada uma traz o comando, a pasta, como parar, a ferramenta em falta e uma impressão digital.
 2. A escolha: a tua (lembrada por pasta) › a `default` do `.dxtutor/run.json` › a única › pergunta.
 3. A aprovação usa o diálogo partilhado e cada arranque vai para o registo de auditoria (`run.start`); sem auditoria não corre.
 4. Numa configuração do devcontainer, a sessão do devcontainer arranca primeiro (com as `forwardPorts` publicadas) e o comando corre lá dentro (`exec -it`).

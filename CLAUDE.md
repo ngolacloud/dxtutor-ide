@@ -832,8 +832,8 @@ R4 integração.
   paragem, os comandos de logs por serviço, as portas, a ferramenta em falta e uma impressão digital
   (`fingerprint`: o comando + o texto do projecto que decide o que faz — a receita do Makefile, o script, a entrada do
   `run.json`; o R2 pede aprovação na 1.ª vez e quando ela muda). Ordem: `run.json` › devcontainer (a melhor maneira da
-  raiz dentro da sessão, `container::session_run_line`) › Compose (Delonix primeiro num projecto Delonix, senão
-  Docker e Podman; só os motores instalados) › manifesto Delonix (`delonix build -t <img> -f Delonixfile .` só das
+  raiz dentro da sessão, `container::session_run_line`) › Compose (Delonix primeiro num projecto Delonix — Delonixfile, manifesto ou o `.delonixignore`
+  que todos os templates trazem —, senão Docker e Podman; só os motores instalados) › manifesto Delonix (`delonix build -t <img> -f Delonixfile .` só das
   imagens com o nome de um contentor/aplicação/stack, + `delonix stack apply -f delonix-manifest.yaml`; `kind:
   Container`, `Stack` e `Application`) › Makefile (`dev`/`run`/`start`/`serve`/`up`/`watch`, com o `##`) ›
   `package.json` (`dev`/`start:dev`/`start`/`serve`/`preview`, gestor pelo lockfile) › `cargo run [-p]`, `go run`,
