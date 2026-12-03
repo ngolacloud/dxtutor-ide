@@ -504,19 +504,13 @@ mod tests {
     /// A fake `gh` that prints `out` for any arguments and exits with `code` (and logs its arguments).
     fn fake(dir: &Path, out: &str, code: i32) -> String {
         let p = dir.join("gh");
-        std::fs::write(
+        tutor_testkit::write_exec(
             &p,
-            format!(
+            &format!(
                 "#!/bin/sh\necho \"$@\" >> \"{}/args\"\ncat <<'JSON'\n{out}\nJSON\nexit {code}\n",
                 dir.display()
             ),
-        )
-        .unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
+        );
         p.display().to_string()
     }
 
@@ -618,19 +612,13 @@ mod tests {
     fn a_pull_request_is_opened_with_the_body_on_stdin_and_never_a_login() {
         let d = tempfile::tempdir().unwrap();
         let p = d.path().join("gh");
-        std::fs::write(
+        tutor_testkit::write_exec(
             &p,
-            format!(
+            &format!(
                 "#!/bin/sh\necho \"$@\" >> \"{0}/args\"\ncase \"$1 $2\" in\n  \"--version \") echo 'gh version 2.0.0 (fake)';;\n  \"auth status\") exit 0;;\n  \"pr create\") cat > \"{0}/body\"; echo 'https://github.com/o/r/pull/42';;\n  \"pr view\") echo '{{\"number\":42,\"url\":\"https://github.com/o/r/pull/42\",\"state\":\"OPEN\",\"isDraft\":false,\"reviewDecision\":\"\",\"statusCheckRollup\":[{{\"conclusion\":\"SUCCESS\"}}],\"headRefName\":\"feature/x\",\"headRefOid\":\"abc\",\"baseRefName\":\"main\",\"mergedAt\":\"\"}}';;\nesac\n",
                 d.path().display()
             ),
-        )
-        .unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
+        );
         let gh = p.display().to_string();
         let c = create_pr_with(
             &gh,

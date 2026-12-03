@@ -24,3 +24,7 @@ ureq = { version = "2.12", features = ["json"] }
 
 # r23 F5b: the PR review plans the PR head in a temporary worktree
 tempfile.workspace = true
+
+[dev-dependencies]
+# GOTCHA-ETXTBSY: os programas falsos dos testes escrevem-se com o `write_exec` daqui
+tutor-testkit = { workspace = true }

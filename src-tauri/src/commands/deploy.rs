@@ -2,6 +2,11 @@
 //! `tutor_platform::deploy`. The rule (what blocks, the waivers, HEAD and manifests unchanged) lives
 //! there; here, production's typed confirmation, the audit log before and after, the record in the
 //! project base, and the rollout's lines as `deploy://output`.
+//!
+//! The canary (NOTAS-r23 point 4) is the same shape: `deploy::canary` decides what can be canaried, with
+//! what share, and whether its analysis lets a promote through; here each step that writes is approved by
+//! the human, audited before and with its result, and its lines go to the same `deploy://output`. Starting
+//! a canary never touches the stable workload, so aborting it needs nothing put back.
 
 use std::path::PathBuf;
 
@@ -97,11 +102,27 @@ pub async fn deploy_rollout(
     reason: Option<String>,
     waivers: Vec<Waiver>,
 ) -> Result<tutor_board::project::deploys::DeployRecord, String> {
+    roll(app, root, plan_id, confirm, reason, waivers, None).await
+}
+
+/// The rollout both the plain deploy and a canary's promote go through: the plan checked again, the
+/// human's decision audited BEFORE anything runs, the lines as they come, the record, and the result
+/// audited. `canary`: the analysis that let the promote through and the waivers it needed — then the
+/// canary is deleted after the stable workload is on the new version.
+async fn roll(
+    app: AppHandle,
+    root: String,
+    plan_id: String,
+    confirm: Option<String>,
+    reason: Option<String>,
+    waivers: Vec<Waiver>,
+    canary: Option<(deploy::canary::Analysis, Vec<(String, String)>)>,
+) -> Result<tutor_board::project::deploys::DeployRecord, String> {
     let w: Vec<(String, String)> = waivers
         .iter()
         .map(|x| (x.gate.clone(), x.reason.clone()))
         .collect();
-    let (plan, _, _, _) = deploy::check(&plan_id, &tools(), &w)?;
+    let (plan, _, target, _) = deploy::check(&plan_id, &tools(), &w)?;
     let reason = reason
         .map(|r| r.trim().to_string())
         .filter(|r| !r.is_empty());
@@ -124,13 +145,37 @@ pub async fn deploy_rollout(
             )
         }
     );
-    crate::board::audit_backend(&app, &root, "deploy", "rollout", &label, reason.as_deref())
-        .map_err(|e| {
+    let label = match &canary {
+        Some((a, cw)) => format!(
+            "{label} · promoting the canary ({}{})",
+            a.verdict,
+            if cw.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    ", waived: {}",
+                    cw.iter()
+                        .map(|(g, r)| format!("{g} ({r})"))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
+            }
+        ),
+        None => label,
+    };
+    let action = if canary.is_some() {
+        "canary-promote"
+    } else {
+        "rollout"
+    };
+    crate::board::audit_backend(&app, &root, "deploy", action, &label, reason.as_deref()).map_err(
+        |e| {
             format!(
                 "not deployed: the audit log could not record it ({})",
                 e.message
             )
-        })?;
+        },
+    )?;
     let app2 = app.clone();
     let id = plan_id.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
@@ -168,16 +213,46 @@ pub async fn deploy_rollout(
         reason: reason.clone(),
         ..Default::default()
     };
+    // the canary goes only after the stable workload is on the new version; if the rollout failed it
+    // STAYS, because it is still serving its share and the human may want to abort it on purpose
+    if canary.is_some() && result.ok {
+        let (app2, root2) = (app.clone(), root.clone());
+        let (target, version) = (target.clone(), result.plan.version.clone());
+        let gone = tauri::async_runtime::spawn_blocking(move || {
+            deploy::canary::remove(
+                &tools(),
+                &PathBuf::from(root2.trim()),
+                &target,
+                &version,
+                &mut |l| {
+                    let _ = app2.emit(
+                        "deploy://output",
+                        serde_json::json!({"planId": plan_id, "line": l}),
+                    );
+                },
+            )
+        })
+        .await
+        .map_err(|e| format!("deploy task failed: {e}"))?;
+        let _ = crate::board::audit_backend(
+            &app,
+            &root,
+            "deploy",
+            "canary-removed",
+            &match &gone {
+                Ok(names) if names.is_empty() => "no canary left to delete".to_string(),
+                Ok(names) => names.join(", "),
+                Err(e) => format!("the canary is still there: {e}"),
+            },
+            None,
+        );
+    }
     let id = crate::board::record_deploy(&app, &root, rec.clone()).map_err(|e| e.message)?;
     let _ = crate::board::audit_backend(
         &app,
         &root,
         "deploy",
-        if result.ok {
-            "rollout-ok"
-        } else {
-            "rollout-failed"
-        },
+        &format!("{action}-{}", if result.ok { "ok" } else { "failed" }),
         &format!(
             "{label}{}",
             result
@@ -189,4 +264,261 @@ pub async fn deploy_rollout(
         None,
     );
     Ok(tutor_board::project::deploys::DeployRecord { id, ..rec })
+}
+
+/// The canary of a kept plan: what would be applied, with what share of the pods, what is refused and
+/// why, and the exact commands. Reads the cluster; writes nothing.
+#[tauri::command]
+pub async fn deploy_canary_plan(
+    plan_id: String,
+    share: u8,
+    period: String,
+) -> Result<deploy::canary::CanaryPlan, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (p, root, target, manifests) = deploy::check(&plan_id, &tools(), &[])?;
+        deploy::canary::plan(
+            &tools(),
+            &p,
+            &root,
+            &target,
+            &manifests,
+            share,
+            period.trim(),
+        )
+    })
+    .await
+    .map_err(|e| format!("deploy task failed: {e}"))?
+}
+
+/// Starts the canary: the human approved these exact commands, the decision is audited BEFORE anything
+/// runs, the lines arrive as `deploy://output`, and the result is audited. The stable workload is not
+/// touched, so this never needs a typed confirmation — aborting puts nothing back.
+#[tauri::command]
+pub async fn deploy_canary_start(
+    app: AppHandle,
+    root: String,
+    plan_id: String,
+    share: u8,
+    period: String,
+    reason: Option<String>,
+) -> Result<deploy::canary::CanaryPlan, String> {
+    let reason = reason
+        .map(|r| r.trim().to_string())
+        .filter(|r| !r.is_empty());
+    let (id, pd) = (plan_id.clone(), period.clone());
+    let (cp, root_p, target) = tauri::async_runtime::spawn_blocking(move || {
+        let (p, root, target, manifests) = deploy::check(&id, &tools(), &[])?;
+        let cp = deploy::canary::plan(&tools(), &p, &root, &target, &manifests, share, pd.trim())?;
+        Ok::<_, String>((cp, root, target))
+    })
+    .await
+    .map_err(|e| format!("deploy task failed: {e}"))??;
+    if let Some(b) = &cp.blocked {
+        return Err(b.clone());
+    }
+    let label = format!(
+        "canary of {} in {} ({}/{}): {}",
+        &cp.version[..cp.version.len().min(12)],
+        cp.env,
+        cp.context,
+        cp.namespace,
+        cp.workloads
+            .iter()
+            .map(|w| format!(
+                "{} with {} of {} pod(s)",
+                w.canary,
+                w.canary_replicas,
+                w.stable_replicas + w.canary_replicas
+            ))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    crate::board::audit_backend(
+        &app,
+        &root,
+        "deploy",
+        "canary-start",
+        &label,
+        reason.as_deref(),
+    )
+    .map_err(|e| {
+        format!(
+            "the canary did not start: the audit log could not record it ({})",
+            e.message
+        )
+    })?;
+    let (app2, cp2, id2) = (app.clone(), cp.clone(), plan_id.clone());
+    let started = tauri::async_runtime::spawn_blocking(move || {
+        deploy::canary::start(&tools(), &cp2, &root_p, &target, &mut |line| {
+            let _ = app2.emit(
+                "deploy://output",
+                serde_json::json!({"planId": id2, "line": line}),
+            );
+        })
+    })
+    .await
+    .map_err(|e| format!("deploy task failed: {e}"))?;
+    let _ = crate::board::audit_backend(
+        &app,
+        &root,
+        "deploy",
+        match &started {
+            Ok(()) => "canary-started",
+            Err(_) => "canary-start-failed",
+        },
+        &match &started {
+            Ok(()) => label.clone(),
+            Err(e) => format!("{label} · {e}"),
+        },
+        None,
+    );
+    started?;
+    Ok(cp)
+}
+
+/// What the canary of a version is doing: its pods as the cluster has them and the project's metrics over
+/// the period, with the verdict and what holds a promote. Reads only — and it finds a canary left behind
+/// by an IDE that was closed, because the cluster is the truth.
+#[tauri::command]
+pub async fn deploy_canary_status(
+    root: String,
+    target: TargetArg,
+    version: String,
+    period: String,
+    deployments: Vec<String>,
+) -> Result<deploy::canary::Analysis, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let t = target.target()?;
+        Ok(deploy::canary::analyse(
+            &tools(),
+            &PathBuf::from(root.trim()),
+            &t,
+            version.trim(),
+            period.trim(),
+            &deployments,
+        ))
+    })
+    .await
+    .map_err(|e| format!("deploy task failed: {e}"))?
+}
+
+/// Promotes the canary: the deploy's own gate again (blockers, HEAD, manifests, the plan's age), then the
+/// canary's rule (a failed point always holds it; «not connected» holds it in production; a waiver needs a
+/// reason), then the ordinary rollout — and only afterwards is the canary deleted.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn deploy_canary_promote(
+    app: AppHandle,
+    root: String,
+    plan_id: String,
+    period: String,
+    confirm: Option<String>,
+    reason: Option<String>,
+    waivers: Vec<Waiver>,
+    canary_waivers: Vec<Waiver>,
+) -> Result<tutor_board::project::deploys::DeployRecord, String> {
+    let cw: Vec<(String, String)> = canary_waivers
+        .iter()
+        .map(|x| (x.gate.clone(), x.reason.clone()))
+        .collect();
+    let w: Vec<(String, String)> = waivers
+        .iter()
+        .map(|x| (x.gate.clone(), x.reason.clone()))
+        .collect();
+    let (id, pd, cw2) = (plan_id.clone(), period.clone(), cw.clone());
+    let analysis = tauri::async_runtime::spawn_blocking(move || {
+        let (p, root, target, _) = deploy::check(&id, &tools(), &w)?;
+        let a = deploy::canary::analyse(
+            &tools(),
+            &root,
+            &target,
+            &p.version,
+            pd.trim(),
+            &p.deployments,
+        );
+        deploy::canary::may_promote(&a, &cw2)?;
+        Ok::<_, String>(a)
+    })
+    .await
+    .map_err(|e| format!("deploy task failed: {e}"))??;
+    roll(
+        app,
+        root,
+        plan_id,
+        confirm,
+        reason,
+        waivers,
+        Some((analysis, cw)),
+    )
+    .await
+}
+
+/// Aborts the canary: deletes it and nothing else. The human approved the exact command, it is audited
+/// before and with its result, and the stable workload was never changed — there is nothing to undo.
+#[tauri::command]
+pub async fn deploy_canary_abort(
+    app: AppHandle,
+    root: String,
+    target: TargetArg,
+    version: String,
+    reason: Option<String>,
+) -> Result<Vec<String>, String> {
+    let reason = reason
+        .map(|r| r.trim().to_string())
+        .filter(|r| !r.is_empty());
+    let t = target.target()?;
+    let label = format!(
+        "abort the canary {} in {} ({}/{})",
+        deploy::canary::label_of(&version),
+        t.env,
+        t.context,
+        t.namespace
+    );
+    crate::board::audit_backend(
+        &app,
+        &root,
+        "deploy",
+        "canary-abort",
+        &label,
+        reason.as_deref(),
+    )
+    .map_err(|e| {
+        format!(
+            "the canary was not aborted: the audit log could not record it ({})",
+            e.message
+        )
+    })?;
+    let (app2, root2, ver) = (app.clone(), root.clone(), version.clone());
+    let gone = tauri::async_runtime::spawn_blocking(move || {
+        deploy::canary::remove(
+            &tools(),
+            &PathBuf::from(root2.trim()),
+            &t,
+            &ver,
+            &mut |line| {
+                let _ = app2.emit(
+                    "deploy://output",
+                    serde_json::json!({"planId": "", "line": line}),
+                );
+            },
+        )
+    })
+    .await
+    .map_err(|e| format!("deploy task failed: {e}"))?;
+    let _ = crate::board::audit_backend(
+        &app,
+        &root,
+        "deploy",
+        match &gone {
+            Ok(_) => "canary-aborted",
+            Err(_) => "canary-abort-failed",
+        },
+        &match &gone {
+            Ok(names) if names.is_empty() => format!("{label} · there was none"),
+            Ok(names) => format!("{label} · {}", names.join(", ")),
+            Err(e) => format!("{label} · {e}"),
+        },
+        None,
+    );
+    gone
 }

@@ -274,7 +274,7 @@ lessons follow a shop in Luanda) and ends in a table. `courses/rust` (every unit
 and the database units `udb1` to `udb6`) is the model. A lesson whose programs need a crate declares it in the concept step's `dependencies`,
 as a challenge does (the database lessons use `rusqlite` and `r2d2`).
 `courses/go` (every unit) is the same format in Go: the lesson programs are `package main`, the
-challenges `package student` with `go test`. `courses/python` (`py-u01-hello` to `py-u18-dunder-protocols` and the database units `py-udb1` to `py-udb6`, for now) is the
+challenges `package student` with `go test`. `courses/python` (every unit) is the
 same in Python: the lesson programs run with `python3`, the challenges are graded by hidden `unittest` cases.
 
 ### Project steps: several files

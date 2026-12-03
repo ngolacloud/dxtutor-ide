@@ -1,7 +1,7 @@
 /* ═══════════ feature `deploy` — domain: the wizard's pure rules (r23 F4c2) ═══════════
    The rule that blocks lives in Rust (`tutor_platform::deploy::blockers`, checked again at the rollout);
    this mirrors it only to enable the button and word the state. PURE. */
-import type { DeployPlan, Gate } from "./types";
+import type { CanaryAnalysis, CanaryFound, CanaryWorkload, DeployPlan, Gate } from "./types";
 
 export const STEPS = ["target", "identity", "secrets", "preflight", "strategy", "approve", "rollout", "record"] as const;
 export type Step = (typeof STEPS)[number];
@@ -32,3 +32,24 @@ export function stepTone(p: DeployPlan | null, step: Step, waived: Record<string
 }
 
 export const short = (sha: string): string => sha.slice(0, 10);
+
+/* ── the canary's pure bits (NOTAS-r23 point 4). The rule lives in `deploy::canary::may_promote`, asked
+   again in Rust at the promote; this only enables the button and words the state. ── */
+
+/** The shares the backend accepts (percent of the stable pods). */
+export const SHARES = [10, 25, 50] as const;
+/** How far back the analysis looks. */
+export const PERIODS = ["5m", "15m", "1h"] as const;
+
+export const pct = (x: number): string => `${Math.round(x * 100)}%`;
+
+/** «1 of 5 pods (20% of the traffic), behind the Service web» */
+export const workloadShare = (w: CanaryWorkload): string =>
+  `${w.canaryReplicas} / ${w.stableReplicas + w.canaryReplicas} · ${pct(w.share)}`;
+
+export const foundLine = (f: CanaryFound): string =>
+  `${f.canary}: ${f.ready}/${f.desired}${f.restarts ? ` · ${f.restarts} restart(s)` : ""}${f.podStates.length ? ` · ${f.podStates.join(", ")}` : ""}`;
+
+/** What still holds the promote with these waivers (a waiver needs a reason, and must be allowed). */
+export const canaryBlocking = (a: CanaryAnalysis | null, waived: Record<string, string>): string[] =>
+  !a || !a.found.length ? ["none"] : a.blockers.filter((b) => !(a.waivable.includes(b) && (waived[b] ?? "").trim().length >= 3));

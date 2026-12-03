@@ -41,7 +41,7 @@ strip_comments() {
 }
 
 # Baseline esperada (Etapa 0 — MIGRATION §2/§3). Actualizar DELIBERADAMENTE.
-EXPECT_TOTAL=362
+EXPECT_TOTAL=367
 # @ts-nocheck: contamos a DIRECTIVA real (linha-comentário `// @ts-nocheck`), não
 # a palavra por substring (A6 antigo contava 24 com `grep -rl`, inflado por 13
 # ficheiros que só a mencionam em prosa/JSDoc). Baseline = 0 desde a U4j5b do ADR-0004
@@ -145,6 +145,8 @@ EXPECT_TSNOCHECK=0
 # Board B (cada método muda as regras): board.rs ganha project_method_preview (22→23): 307.
 # NOTAS-r23 ponto 3(b) (fonte de logs, Loki): commands/metrics.rs ganha logs_status e incident_logs_check
 # (4→6): 358 + 2 = 360.
+# NOTAS-r23 ponto 4 (canary): commands/deploy.rs ganha deploy_canary_plan/_start/_status/_promote/_abort
+# (2→7): 360 + 5 = 365.
 # NOTAS-r23 ponto 3 (fonte de métricas): commands/metrics.rs (novo) com metrics_status, metrics_token_set,
 # metrics_token_clear e incident_metrics_check: 307 + 4 = 311.
 # LSP P2 (overrides do registo): lsp.rs ganha lsp_config, lsp_config_file, lsp_user_config_save e
@@ -178,7 +180,8 @@ EXPECT_TSNOCHECK=0
 # ADR-0008 F4a (a IDE deixa de avaliar no anfitrião): sai o `submit` de commands/study.rs (17→16): 358 − 1 = 357.
 # Infra I1 (o que o projecto aberto declara): commands/runbook.rs ganha infra_overview (5→6): 357 + 1 = 358.
 # Debug D1 (o F5 encontra o programa): commands/debug_cmds.rs ganha debug_targets e debug_build (34→36); com a fonte de logs (3(b)) no develop: 360 + 2 = 362.
-declare -A EXPECT_PER_FILE=( [lib.rs]=0 [commands/review.rs]=3 [commands/codeintel.rs]=10 [commands/tests.rs]=8 [commands/git.rs]=41 [commands/codev.rs]=5 [commands/codev_agent.rs]=21 [commands/codev_worktree.rs]=7 [commands/codev_review.rs]=4 [commands/codev_autonomy.rs]=6 [commands/dictation.rs]=4 [commands/search.rs]=6 [commands/agent.rs]=16 [commands/assistant.rs]=8 [commands/debug_cmds.rs]=36 [commands/hood.rs]=3 [commands/ops.rs]=6 [commands/codebase.rs]=2 [commands/devcontainer.rs]=8 [commands/sandbox.rs]=3 [commands/scaffold.rs]=3 [commands/pair.rs]=4 [commands/plugins.rs]=3 [commands/study.rs]=16 [commands/missions.rs]=4 [bridge.rs]=16 [fsops.rs]=10 [lsp.rs]=29 [pty.rs]=7 [commands/panel.rs]=2 [commands/protect.rs]=5 [commands/iac.rs]=3 [commands/vault.rs]=10 [commands/deploy.rs]=2 [commands/runbook.rs]=6 [commands/platform.rs]=11 [commands/metrics.rs]=6 [commands/lsp_install.rs]=2 [commands/llm_policy.rs]=2 [board.rs]=24 )
+# NOTAS-r23 ponto 4 (canary): commands/deploy.rs ganha plan/start/status/promote/abort (2→7): 362 + 5 = 367.
+declare -A EXPECT_PER_FILE=( [lib.rs]=0 [commands/review.rs]=3 [commands/codeintel.rs]=10 [commands/tests.rs]=8 [commands/git.rs]=41 [commands/codev.rs]=5 [commands/codev_agent.rs]=21 [commands/codev_worktree.rs]=7 [commands/codev_review.rs]=4 [commands/codev_autonomy.rs]=6 [commands/dictation.rs]=4 [commands/search.rs]=6 [commands/agent.rs]=16 [commands/assistant.rs]=8 [commands/debug_cmds.rs]=36 [commands/hood.rs]=3 [commands/ops.rs]=6 [commands/codebase.rs]=2 [commands/devcontainer.rs]=8 [commands/sandbox.rs]=3 [commands/scaffold.rs]=3 [commands/pair.rs]=4 [commands/plugins.rs]=3 [commands/study.rs]=16 [commands/missions.rs]=4 [bridge.rs]=16 [fsops.rs]=10 [lsp.rs]=29 [pty.rs]=7 [commands/panel.rs]=2 [commands/protect.rs]=5 [commands/iac.rs]=3 [commands/vault.rs]=10 [commands/deploy.rs]=7 [commands/runbook.rs]=6 [commands/platform.rs]=11 [commands/metrics.rs]=6 [commands/lsp_install.rs]=2 [commands/llm_policy.rs]=2 [board.rs]=24 )
 
 echo "== A1 · comandos registados em generate_handler! =="
 # Extrai o bloco generate_handler!, remove comentários //, apanha os identificadores

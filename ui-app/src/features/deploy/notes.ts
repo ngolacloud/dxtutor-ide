@@ -7,7 +7,7 @@ export const DEPLOY_NOTES: FeatureNotes = {
   summary:
     "Staging e produção mudam-se só pelo deploy guiado: oito passos (destino, identidade, segredos, verificações, estratégia, aprovar, rollout, registo), cada verificação com o seu estado, e o bloqueio decidido no backend. Os segredos não viajam com os manifestos: o cluster lê-os do Vault.",
   code: ["crates/tutor-platform/src/deploy.rs", "src-tauri/src/commands/deploy.rs", "crates/tutor-board/src/project/deploys.rs", "ui-app/src/features/deploy/"],
-  updated: "2026-11-26",
+  updated: "2026-12-02",
   actions: [
     {
       title: "Planear um deploy",
@@ -24,7 +24,7 @@ export const DEPLOY_NOTES: FeatureNotes = {
         "Configuração opcional em `.dxtutor/deploy.json`: manifestos, pasta de IaC e caminho do Vault de cada ambiente, política do cosign, janelas de mudança.",
         "O SLO vem do Prometheus do projecto (`.dxtutor/metrics.json` e `.dxtutor/slo.json`): com o orçamento de erro gasto, produção falha (dispensável com motivo) e staging só avisa.",
       ],
-      limits: ["Só rolling update; canary e blue-green ainda não.", "O `dx-secret-check` aparece «não disponível» até a imagem existir."],
+      limits: ["Blue-green ainda não.", "O `dx-secret-check` aparece «não disponível» até a imagem existir."],
       covers: ["deploy:plan", "deploy:toggle", "cmd:Deploy: Guided Deploy to Staging or Production"],
     },
     {
@@ -45,6 +45,28 @@ export const DEPLOY_NOTES: FeatureNotes = {
         "Vai ao registo de auditoria antes e com o resultado; o registo do deploy alimenta a coluna «environments» do ciclo de vida do commit e o histórico em Environments.",
       ],
       covers: ["deploy:rollout"],
+    },
+    {
+      title: "Canary: uma parte dos pods primeiro",
+      where: ["Deploy › Estratégia › «Canary»", "Deploy › Aprovar › «Começar o canary…»"],
+      what: "Em vez de passar o workload inteiro de uma vez, põe a versão nova num Deployment à parte (`<nome>-dxt-canary`) com os mesmos rótulos de pod, atrás do mesmo Service que já serve o workload. O estável não é tocado: abortar não repõe nada, só apaga o canary.",
+      howTo: [
+        "Em «Estratégia» escolhe «Canary» e a fatia (10, 25 ou 50% dos pods) e o tempo que a análise olha para trás.",
+        "Carrega «Começar o canary…» e aprova os comandos; o painel passa a mostrar os pods do canary e o que as métricas dizem.",
+        "«Ler outra vez» actualiza; «Promover…» passa o workload inteiro para a versão nova e o canary sai; «Abortar o canary…» apaga-o.",
+      ],
+      flow: [
+        "O Kubernetes simples divide por NÚMERO DE PODS: aqui não há encaminhamento por peso, por cabeçalho nem por sessão (isso pedia um service mesh). A fatia que vês é a que os pods dão, não a que pediste.",
+        "O backend recusa, com o motivo, o que não pode ser canary: sem Deployment estável, sem Service que selecione os pods, uma fatia que chegaria a metade dos pods, outro namespace, o nome já usado ou um manifesto que não se lê. O que não é Deployment (ConfigMap, Ingress) só sai na promoção.",
+        "A análise é um conselho: os pods (prontos, reinícios) e, se o projecto declarar `canaryErrors`/`canaryTotal` no `.dxtutor/slo.json`, a taxa de erro SÓ do canary — senão lê o serviço todo e diz que é o serviço todo. Em produção, um ponto sem dados também prende a promoção (com excepção e motivo).",
+        "Promover passa pela porta do deploy outra vez e é o rollout normal; se ele falhar, o canary FICA (está a servir a sua fatia e a decisão de o tirar é tua). Começar, promover e abortar vão ao registo de auditoria antes e com o resultado.",
+        "O cluster é a verdade: os canaries encontram-se pelo rótulo `dxtutor.io/canary`, mesmo depois de fechar e abrir a IDE.",
+      ],
+      limits: [
+        "A fatia tem de ficar abaixo de metade dos pods: com um pod estável não há canary.",
+        "Sem fonte de métricas, a análise diz só o que os pods dizem.",
+      ],
+      covers: ["deploy:strategy", "deploy:share", "deploy:period", "deploy:canary-start", "deploy:canary-refresh", "deploy:canary-waive", "deploy:canary-unwaive", "deploy:promote", "deploy:abort"],
     },
   ],
 };

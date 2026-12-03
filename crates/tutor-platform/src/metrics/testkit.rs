@@ -1,4 +1,5 @@
-//! A fake Prometheus for the tests of `metrics`, `deploy` and `review`.
+//! A fake Prometheus for the tests of `metrics`, `deploy` and `review`. Os programas falsos que
+//! estes testes põem no `PATH` escrevem-se com o `tutor_testkit::write_exec` (GOTCHA-ETXTBSY).
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 

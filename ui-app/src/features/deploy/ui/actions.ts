@@ -9,5 +9,15 @@ export function bindActions(d: Deploy): void {
     "deploy:waive": { click: (c) => { c.stop(); void d.waive(c.on); } },
     "deploy:unwaive": { click: (c) => { c.stop(); d.unwaive(c.on); } },
     "deploy:rollout": { click: () => { void d.rollout(); } },
+    /* the canary (NOTAS-r23 point 4): the strategy, the share, the period, and its four steps */
+    "deploy:strategy": { click: (c) => { void d.setStrategy(c.on); } },
+    "deploy:share": { click: (c) => { void d.setShare(c.on); } },
+    "deploy:period": { click: (c) => { void d.setPeriod(c.on); } },
+    "deploy:canary-start": { click: () => { void d.startCanary(); } },
+    "deploy:canary-refresh": { click: () => { void d.refreshCanary(); } },
+    "deploy:canary-waive": { click: (c) => { c.stop(); void d.waiveCanary(c.on); } },
+    "deploy:canary-unwaive": { click: (c) => { c.stop(); d.unwaiveCanary(c.on); } },
+    "deploy:promote": { click: () => { void d.promoteCanary(); } },
+    "deploy:abort": { click: () => { void d.abortCanary(); } },
   });
 }
