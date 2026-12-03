@@ -863,7 +863,7 @@ fn a_credential_that_cannot_be_had_blocks_the_deploy() {
     let (vt2, _s2) = fake_vault(|method, path| match (method, path) {
         ("GET", "/v1/kubernetes/creds/shop-deployer") => (
             200,
-            r#"{"lease_id":"l1","lease_duration":900,"data":{"service_account_token":"T"}}"#.into(),
+            r#"{"lease_id":"l1","lease_duration":900,"data":{"service_account_token":"vault-sa-token-l1"}}"#.into(),
         ),
         _ => (204, "{}".into()),
     });
