@@ -860,12 +860,14 @@ fn a_credential_that_cannot_be_had_blocks_the_deploy() {
         &dir,
         "echo 'error: You must be logged in to the server (Unauthorized)' >&2; exit 1",
     );
-    let (vt2, _s2) = fake_vault(|method, path| match (method, path) {
+    let (vt2, _s2) = fake_vault(|method, path| {
+        match (method, path) {
         ("GET", "/v1/kubernetes/creds/shop-deployer") => (
             200,
             r#"{"lease_id":"l1","lease_duration":900,"data":{"service_account_token":"vault-sa-token-l1"}}"#.into(),
         ),
         _ => (204, "{}".into()),
+    }
     });
     store.set(&vt2.account(), "hvs.ana").unwrap();
     let cmd2 = |prog: &str| -> Command {
