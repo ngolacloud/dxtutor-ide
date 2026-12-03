@@ -316,6 +316,23 @@ impl Api {
 
     /// `GET <url><path>?params` → the `data` of a `{"status": "success"}` answer.
     pub fn get(&self, path: &str, params: &[(&str, &str)]) -> Result<Value, String> {
+        let body = self.get_body(path, params)?;
+        if body["status"] != "success" {
+            let mask = |s: String| tutor_protect::redact::current().mask(&s);
+            return Err(mask(format!(
+                "{}: {}",
+                body["errorType"].as_str().unwrap_or("error"),
+                body["error"].as_str().unwrap_or("the query failed")
+            )));
+        }
+        Ok(body["data"].clone())
+    }
+
+    /// `GET <url><path>?params` → the body as it comes, whatever shape it has. These APIs wrap a query's
+    /// answer in `{"status": "success", "data": …}` ([`Api::get`]), but not everything they serve: measured
+    /// against Loki 3.7.11, its `buildinfo` answers the bare object (Prometheus wraps the same path), and
+    /// reading it through [`Api::get`] called every real Loki «not connected».
+    pub fn get_body(&self, path: &str, params: &[(&str, &str)]) -> Result<Value, String> {
         let agent = ureq::AgentBuilder::new()
             .timeout(Duration::from_secs(15))
             .build();
@@ -342,14 +359,7 @@ impl Api {
             }
             Err(e) => return Err(mask(format!("{} is not reachable: {e}", self.url))),
         };
-        if body["status"] != "success" {
-            return Err(mask(format!(
-                "{}: {}",
-                body["errorType"].as_str().unwrap_or("error"),
-                body["error"].as_str().unwrap_or("the query failed")
-            )));
-        }
-        Ok(body["data"].clone())
+        Ok(body)
     }
 
     /// Prometheus' version (`/api/v1/status/buildinfo`).

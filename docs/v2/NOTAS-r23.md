@@ -345,16 +345,22 @@ nunca adivinhar: **que streams são de um serviço declara-o o projecto**, não 
   `incident_logs_check` (**360** comandos).
 - **Segredos:** um log é o sítio mais provável para um segredo aparecer, por isso **cada linha** que sai do backend
   passa pela redacção do projecto e é cortada aos 200 caracteres, numa linha só. O token nunca chega à UI.
-- **Prova:** 9 testes contra um Loki falso (`cargo test -p tutor-platform logs::`) — o que se envia (`sum(count_over_time(
+- **Prova:** 10 testes contra um Loki falso (`cargo test -p tutor-platform logs::`) — o que se envia (`sum(count_over_time(
   {app="web"} |= "level=error"[1h]))`, o `time` de 15 minutos antes da abertura, o `direction=backward` e o `limit` da
   amostra), a ordem das linhas (a mais recente primeiro), um segredo numa linha de log que não sai, um serviço sem
-  selector, um `logs` que não é um selector recusado ao carregar, e um Loki que não responde; 7 na UI
-  (`ops.test.ts`, `platform.test.ts`); e o passo `logs` do auto-teste, na app real.
-- **Limites:** o Loki não está instalado nesta máquina, por isso a leitura contra um Loki **a sério** está por provar — o
-  passo do auto-teste usa `DXTUTOR_SELFTEST_LOKI` quando existe e, sem ele, prova o caminho honesto (um endereço que não
-  serve `/loki/api/v1` nunca é dado como ligado e a verificação é recusada no Rust). Sem suporte para autenticação básica
-  (como na parte (a)), e os logs ainda não entram em nenhum portão do deploy nem da revisão de PR: para já, servem o
-  incidente e o Ops.
+  selector, um `logs` que não é um selector recusado ao carregar, a forma da resposta do `buildinfo` (nua e embrulhada)
+  e um Loki que não responde; 7 na UI (`ops.test.ts`, `platform.test.ts`); e o passo `logs` do auto-teste, na app real.
+- **Medido contra um Loki a sério (3.7.11, 2026-12-02), e o que isso apanhou:** com `DXTUTOR_SELFTEST_LOKI` o passo
+  `logs` lê a versão, as 148 linhas da última hora e a cronologia do incidente («64 linhas na hora antes, 89 desde 15 min
+  antes de abrir»), com três linhas de exemplo. O servidor real desmentiu uma suposição que o Loki falso repetia: o
+  `/loki/api/v1/status/buildinfo` do Loki responde o objecto **nu**, sem o envelope `{status, data}` que a API de
+  consultas dele usa (o Prometheus 3.16.0 embrulha o mesmo caminho) — lido pelo `Api::get`, que exige o envelope,
+  QUALQUER Loki a sério aparecia como «não ligado». Corrigido com o `Api::get_body` (o corpo como vem), as duas formas
+  aceites (um gateway à frente pode embrulhar) e um teste para cada uma. O `metrics` no mesmo arranque continua a ler o
+  Prometheus pelo envelope (versão 3.16.0, token do Vault, linha do incidente).
+- **Limites:** sem suporte para autenticação básica (como na parte (a)); o Loki só aceita uma linha até ~1 h atrás
+  (`max_chunk_age/2`), o que limita até onde a cronologia de um incidente antigo pode ir buscar linhas novas; e os logs
+  ainda não entram em nenhum portão do deploy nem da revisão de PR: para já, servem o incidente e o Ops.
 
 ## A seguir
 

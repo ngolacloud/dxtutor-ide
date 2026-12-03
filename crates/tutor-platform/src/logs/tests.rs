@@ -6,7 +6,13 @@ use super::*;
 use crate::keychain::MemStore;
 use crate::metrics::testkit::{decode, fake_raw};
 
-const BUILD: &str = "{\"status\":\"success\",\"data\":{\"version\":\"3.5.1\"}}";
+/// The buildinfo answer of a REAL Loki (measured against 3.7.11): the bare object, with no `{status, data}`
+/// envelope — unlike Prometheus, and unlike Loki's own query API. The fake said the envelope once, and every
+/// real Loki came back «not connected» because of it.
+const BUILD: &str =
+    "{\"version\":\"3.5.1\",\"revision\":\"56f8c86a\",\"branch\":\"release-3.5.x\"}";
+/// What a gateway that wraps the answer would say; read just as well.
+const BUILD_WRAPPED: &str = "{\"status\":\"success\",\"data\":{\"version\":\"3.5.1\"}}";
 
 fn vector(n: f64) -> String {
     format!("{{\"status\":\"success\",\"data\":{{\"resultType\":\"vector\",\"result\":[{{\"metric\":{{}},\"value\":[1,\"{n}\"]}}]}}}}")
@@ -129,6 +135,22 @@ fn the_source_names_the_loki_its_version_and_where_the_token_came_from() {
     assert_eq!(*auth_seen.lock().unwrap(), "Bearer lokitok");
     // and with no service declaring a selector, it says so instead of guessing one
     assert!(s.notes.contains("declares a log selector"), "{}", s.notes);
+}
+
+/// The shape of the buildinfo answer: the bare object a real Loki sends, and the envelope a gateway in front
+/// of it may add. Reading the first one through the query envelope was the bug the real Loki found.
+#[test]
+fn the_version_is_read_bare_as_a_real_loki_sends_it_and_wrapped_as_a_gateway_may() {
+    for (what, body) in [("bare", BUILD), ("wrapped", BUILD_WRAPPED)] {
+        let b = body.to_string();
+        let url = fake_raw(move |_, _, _| (200, b.clone()));
+        let store = MemStore::default();
+        let d = project(&cfg(&url), "");
+        let l = live(&store, d.path()).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        assert_eq!(l.version, "3.5.1", "{what}");
+        let s = source(&store, d.path());
+        assert!(s.connected, "{what}: {s:?}");
+    }
 }
 
 #[test]

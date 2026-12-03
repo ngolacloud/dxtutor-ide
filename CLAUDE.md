@@ -1914,10 +1914,16 @@ O Loki do projecto, só lido (`GET /loki/api/v1/…`), para a cronologia de um i
 - **UI:** a fonte `logs` nas Fontes de dados (o `obs` passou a ser só «Métricas») e a secção «Loki» do Ops
   (`features/ops`: `domain/logs.ts`, `logs_status`), com «Check logs» no painel do incidente.
 - GOTCHA-A8: o código da subárvore da feature não pode dizer `window` — a janela de contagem é «a última hora»/`period`.
+- **GOTCHA-buildinfo (medido no Loki 3.7.11, 2026-12-02):** ao contrário do Prometheus (3.16.0: `{"status":"success",
+  "data":{…}}`), o Loki responde ao `/loki/api/v1/status/buildinfo` com o objecto NU — sem o envelope `{status, data}`
+  que a API de consultas dele usa. Lê-se pelo `Api::get_body` (o corpo como vem) e aceitam-se as duas formas (um gateway
+  à frente pode embrulhar); lido pelo `Api::get`, QUALQUER Loki a sério aparecia como «não ligado». O Loki falso dos
+  testes dizia o envelope — foi essa suposição que o servidor real desmentiu.
 - Testes: `cargo test -p tutor-platform logs::` (Loki falso: as consultas enviadas, a ordem das linhas, o segredo que
   não sai, o selector recusado, o Loki que não responde), `tests/ops.test.ts`, `tests/platform.test.ts` e o passo `logs`
-  do auto-teste (com `DXTUTOR_SELFTEST_LOKI` lê a sério; sem ele prova que um endereço que não serve `/loki/api/v1`
-  nunca é dado como ligado).
+  do auto-teste (com `DXTUTOR_SELFTEST_LOKI` lê a sério — provado a 2026-12-02 contra o Loki 3.7.11: versão, 148
+  linhas da última hora e a cronologia do incidente; sem ele prova que um endereço que não serve `/loki/api/v1` nunca
+  é dado como ligado).
 
 ## Novo projecto: os templates do Delonix (`crates/tutor-scaffold`, `ui-app/src/features/newproject/`)
 
