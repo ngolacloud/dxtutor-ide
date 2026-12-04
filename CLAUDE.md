@@ -18,6 +18,10 @@ features em Clean Architecture (`ui-app/src/features/codev/`,
 | **Lint de arquitectura** | `npm run arch:check` (`scripts/arch-check.sh`) |
 | App completa (embute a UI em compile-time) | `npm run dev` / `npm run build` |
 
+O `ui:test` usa no máximo 6 workers (`ui-app/vitest.config.ts`, medido em 2026-12-03): com ~21 o 1.º `bootApp` de
+cada ficheiro passava de ~1 s para 11–20 s e dava falhas por tempo limite com a máquina carregada; mais workers só
+disputam a CPU. Para outro número, `npm run ui:test -- --maxWorkers=N`.
+
 O Tauri embute `ui-app/dist` em **compile-time** (`beforeBuildCommand` corre
 `ui:build`): para ver uma mudança de UI na app, é preciso `ui:build` **e** rebuild
 do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/target/`).

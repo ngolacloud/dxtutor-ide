@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import { defineConfig } from "vite";
 
 // Fase 0 do refactor Co-Dev (rede de segurança): corre os testes de caracterização
@@ -18,6 +19,11 @@ export default defineConfig({
     setupFiles: ["./tests/setup.ts"],
     include: ["tests/**/*.test.ts"],
     isolate: true,
+    // No máximo 6 workers (medido em 2026-12-03, 22 CPUs partilhadas com outras sessões): cada ficheiro volta a avaliar
+    // a app inteira no 1.º bootApp, e com ~21 workers esse arranque passava de ~1,2 s para 11–20 s (mediana 10,9 s) e
+    // dava 16–26 falhas por tempo limite. Com 6: 0 falhas com carga 47 e a mesma duração (124–149 s). Mais workers só
+    // disputam a CPU e o processo principal que serve o código transformado. O CI (4 CPUs) fica com os 3 de sempre.
+    maxWorkers: Math.max(1, Math.min(6, availableParallelism() - 1)),
     // os goldens e os testes de integração arrancam a app inteira (harness.ts): ~4-5 s com
     // a máquina carregada — o limite de 5 s por omissão dava falsos negativos (ADR-0004, U4c)
     testTimeout: 15_000,
