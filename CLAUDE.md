@@ -51,7 +51,7 @@ dependências — só `bash`/`awk`/`grep`). Verifica:
   terminal, mensagens a um agente/par/assistente em curso, ditado, gravações com debounce) e os puros e baratos.
 - **A7–A8** — fronteiras da Clean Architecture das features extraídas (abaixo).
   A var `FEATURES` do `arch-check.sh` lista quais governam (hoje `codev`, `ext`,
-  `codereview`, `scm`, `debug`, `board`, `visualizer`, `infra`, `panel`, `learn`, `arch`, `testing`, `lsp`, `project`, `hood` — o «Under the hood» e o traço reais da A8 — `ops` — o separador Ops da A9 —, `codebase` — Dependencies e Onboarding da A10 —, `comments`, `welcome` — a página de boas-vindas da r23 F6 — `protect` — a protecção de dados da r23 F4a — `vault` — o Vault da r23 F4c — `deploy` — o deploy guiado da r23 F4c2 — e `integration` — o painel «Rever e integrar» da fase 4 do Multi Co-Dev — `editing` — pares, aspas e indentação ao escrever —, `agents` — as CLIs de agentes de outros em terminais do dxtutor — e `explorer-menu` — o botão direito numa pasta do explorador, com o fluxo do projecto: backlog pelo Co-Dev, Project, conversa, testes, lint, RUN, terminal); cada nova
+  `codereview`, `scm`, `debug`, `board`, `visualizer`, `infra`, `panel`, `learn`, `arch`, `testing`, `lsp`, `project`, `hood` — o «Under the hood» e o traço reais da A8 — `ops` — o separador Ops da A9 —, `codebase` — Dependencies e Onboarding da A10 —, `comments`, `welcome` — a página de boas-vindas da r23 F6 — `protect` — a protecção de dados da r23 F4a — `vault` — o Vault da r23 F4c — `deploy` — o deploy guiado da r23 F4c2 — e `integration` — o painel «Rever e integrar» da fase 4 do Multi Co-Dev — `editing` — pares, aspas e indentação ao escrever —, `agents` — as CLIs de agentes de outros em terminais do dxtutor —, `sessions` — a barra lateral projecto → checkout → conversa/agente — e `explorer-menu` — o botão direito numa pasta do explorador, com o fluxo do projecto: backlog pelo Co-Dev, Project, conversa, testes, lint, RUN, terminal); cada nova
   extracção acrescenta-se lá. A `arch` (Studio de arquitectura de sistema, separador «Architecture»)
   é uma feature nova e tipada, separada do Studio do catálogo cloud (`features/studio.ts`). Nota: desde a U4i do ADR-0004 nenhuma
   feature tem `@ts-nocheck` (os resíduos `infra.ts`/`visualizer.ts` e o interpretador `vzRun`
@@ -904,6 +904,24 @@ chat; 4: pré-visualização localhost e quotas).
 - Testes: `cargo test -p dxtutor-ide --lib agents::` (um repositório real: ramo novo, ramo antigo saltado),
   `tests/agents.test.ts` e o passo `agents` do auto-teste (um `claude` FALSO numa pasta `dxtutor-fake-agent` do PATH —
   o `scripts/selftest.sh` põe-no; sem ele o passo não corre, para nunca lançar o verdadeiro).
+
+## A barra lateral «Sessions» (`ui-app/src/features/sessions/`, 2026-12-04)
+
+Fase 2 da mesma decisão (Orca/Cursor/T3 só como referência). Uma vista da barra de actividade (`sessions`, ícone
+`layers`, depois do Co-Dev no `boot6`) com, da pasta aberta: cada projecto do workspace (H2) → os checkouts onde se
+trabalha (a pasta principal no ramo em uso, «primary»; as worktrees dos Co-Devs e dos agentes) → as conversas do Co-Dev
+e os agentes externos, com ponto de estado, modelo/agente e idade. Feature tipada (A7/A8), sem comandos novos.
+- **Os donos dizem o que corre, no acto:** `services.codevWork` (registado no `features/codev.ts`: as sessões da faixa
+  «Co-Devs» com o pedido, o modelo e as horas do mapa de agentes, as issues à espera, as worktrees `codev_worktrees`;
+  `show(id)` mostra a conversa no painel) e `services.agents` (+ `leftovers`). `domain/tree.ts` (PURO) arruma: uma
+  conversa vai para o projecto da issue, um agente para o projecto da pasta onde corre (a raiz, numa worktree); primeiro
+  o que precisa da pessoa, depois o que trabalha. Uma conversa vazia (nunca correu, sem issue) não aparece.
+- «Por ler» (negrito): acabou depois da última vez que se abriu; a conversa à vista nunca está por ler. O contador da
+  barra de actividade conta as decisões à espera. O que está aberto/fechado e o filtro «só o activo» não se gravam.
+- Redesenha-se no máximo a cada 50 ms (o mapa de agentes muda a cada evento) e de segundo a segundo enquanto algo
+  trabalha, só com o painel à vista. Nenhum golden mudou (o painel não entra neles).
+- Testes: `tests/sessions.test.ts` e a parte «sessions» do passo `agents` do auto-teste (o agente falso aparece na
+  worktree dele e o clique abre o terminal).
 
 ## A barra de título é nossa (`ui-app/src/features/titlebar/`, 2026-12-01)
 

@@ -106,3 +106,5 @@ import "./features/integration/index";
 import "./features/runner/index";
 /* os agentes externos (Claude Code, Codex CLI, …) em terminais do dxtutor, cada um na pasta ou numa worktree só dele */
 import "./features/agents/index";
+/* a barra lateral «Sessions»: projecto → checkout (pasta principal, worktrees) → conversas do Co-Dev e agentes */
+import "./features/sessions/index";

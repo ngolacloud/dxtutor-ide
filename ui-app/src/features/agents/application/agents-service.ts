@@ -65,7 +65,9 @@ export function makeAgents(d: AgentsDeps) {
   async function refreshWorktrees(): Promise<void> {
     const root = d.workspace.root();
     if (!root || !d.backend.available()) { kept = []; emit(); return; }
-    kept = await d.backend.worktrees(root).catch(() => []);
+    // a backend that answers anything but a list (an IPC without the command) leaves none
+    const got: unknown = await d.backend.worktrees(root).catch(() => []);
+    kept = Array.isArray(got) ? (got as WorktreeInfo[]) : [];
     emit();
   }
 

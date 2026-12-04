@@ -1,0 +1,51 @@
+/* Textos da barra lateral «Sessions» (texto NOVO, sem par no motor de tradução). */
+import type { Messages } from "../../../app/i18n";
+
+export const SESSIONS_MESSAGES = {
+  en: {
+    title: "Sessions",
+    actTitle: "Sessions and worktrees",
+    noFolder: "Open a folder to see its projects, worktrees, Co-Dev conversations and agents.",
+    startAgent: "Start an agent…",
+    activeOnly: "Show only what is working, waiting or unread",
+    allItems: "Show everything",
+    primary: "primary",
+    noGit: "no git",
+    codevWt: "Co-Dev worktree",
+    agentWt: "agent worktree",
+    leftover: "nothing running here",
+    dirty: "{n} uncommitted",
+    gone: "folder gone",
+    empty: "Nothing running here.",
+    current: "current project",
+    pickProject: "Work in this project",
+    activeN: "{n} active",
+    idle: "no turn yet", working: "working", waiting: "needs you", quiet: "quiet", queued: "waiting for {keys}", done: "done", failed: "failed",
+    unread: "finished — not seen yet",
+    open: "Open",
+  },
+  ptAO: {
+    title: "Sessões",
+    actTitle: "Sessões e worktrees",
+    noFolder: "Abre uma pasta para veres os projectos, as worktrees, as conversas do Co-Dev e os agentes.",
+    startAgent: "Lançar um agente…",
+    activeOnly: "Mostrar só o que trabalha, espera ou está por ver",
+    allItems: "Mostrar tudo",
+    primary: "principal",
+    noGit: "sem git",
+    codevWt: "worktree do Co-Dev",
+    agentWt: "worktree de agente",
+    leftover: "nada a correr aqui",
+    dirty: "{n} por commitar",
+    gone: "pasta já não existe",
+    empty: "Nada a correr aqui.",
+    current: "projecto actual",
+    pickProject: "Trabalhar neste projecto",
+    activeN: "{n} activos",
+    idle: "ainda sem turno", working: "a trabalhar", waiting: "precisa de ti", quiet: "calado", queued: "à espera de {keys}", done: "acabou", failed: "falhou",
+    unread: "acabou — ainda não visto",
+    open: "Abrir",
+  },
+} satisfies Messages<string>;
+
+export type SessionsKey = keyof typeof SESSIONS_MESSAGES.en;

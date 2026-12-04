@@ -25,6 +25,7 @@ import { TITLEBAR_NOTES } from "../../features/titlebar/notes";
 import { LAYOUT_NOTES } from "../../features/layout/notes";
 import { EXPLORER_MENU_NOTES } from "../../features/explorer-menu/notes";
 import { AGENTS_NOTES } from "../../features/agents/notes";
+import { SESSIONS_NOTES } from "../../features/sessions/notes";
 
 export const NOTES: FeatureNotes[] = [
   CODEV_NOTES, INTEGRATION_NOTES, CODEREVIEW_NOTES, BOARD_NOTES, PROJECT_NOTES, TESTING_NOTES, LSP_NOTES, EDITING_NOTES,
@@ -37,6 +38,7 @@ export const NOTES: FeatureNotes[] = [
   LAYOUT_NOTES,
   EXPLORER_MENU_NOTES,
   AGENTS_NOTES,
+  SESSIONS_NOTES,
 ];
 
 export const PENDING: string[] = ["tabs:startDebug"];
