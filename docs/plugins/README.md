@@ -276,6 +276,10 @@ as a challenge does (the database lessons use `rusqlite` and `r2d2`).
 `courses/go` (every unit) is the same format in Go: the lesson programs are `package main`, the
 challenges `package student` with `go test`. `courses/python` (every unit) is the
 same in Python: the lesson programs run with `python3`, the challenges are graded by hidden `unittest` cases.
+`courses/typescript` (`ts-u01-hello` to `ts-u06-functions`, for now) is the same in TypeScript: the lesson
+programs run with `node --experimental-transform-types`, so a type error is explained in the text (Node.js strips the
+types without checking them) and the programs that fail on purpose fail at run time; the challenges are graded by hidden
+`dxt.test` cases.
 
 ### Project steps: several files
 
