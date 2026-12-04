@@ -239,6 +239,31 @@ describe("the worktrees use case", () => {
   });
 });
 
+describe("a worktree session followed live (E1)", () => {
+  it("redraws the read-only proposal as blocks arrive, reading the file once per review", async () => {
+    const g = gateway();
+    const u = useCase(g);
+    await u.w.followLive(REF, "src/pay.rs", (now) => now + "c\n");
+    await u.w.followLive(REF, "src/pay.rs", (now) => now + "c\nd\n");
+    expect(g.file).toHaveBeenCalledTimes(1);
+    expect(u.deps.openReadOnly).toHaveBeenLastCalledWith("/wt/DX-2/src/pay.rs", "a\nb\n", "a\nb\nc\nd\n", expect.stringContaining("feature/dx-2-pay"));
+    // a block was applied over there: the file is read again
+    u.w.forgetLive("DX-2");
+    await u.w.followLive(REF, "src/pay.rs", (now) => now);
+    expect(g.file).toHaveBeenCalledTimes(2);
+  });
+
+  it("stays quiet when the file cannot be read (following is not asking)", async () => {
+    const g = gateway({ file: vi.fn(async () => { throw new Error("gone"); }) });
+    const u = useCase(g);
+    await u.w.followLive(REF, "src/new.rs", (now) => now + "x\n");
+    expect(u.deps.openReadOnly).not.toHaveBeenCalled();
+    expect(u.notes).toEqual([]);
+    await u.w.followLive(REF, "src/new.rs", (now) => now);
+    expect(g.file).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("the worktree domain", () => {
   it("narrows the backend's answers", () => {
     expect(parsePlan({ available: true, key: "DX-1", branch: "b", path: "/p", exists: false, newBranch: true, command: "git x", reason: null })).toMatchObject({ command: "git x", newBranch: true });

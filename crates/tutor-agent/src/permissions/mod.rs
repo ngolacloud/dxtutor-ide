@@ -509,6 +509,17 @@ impl Policy {
                 suggested_rule: None,
             };
         }
+        // E1 (toolset 19): rewriting a whole existing file is always the human's (every mode, no «allow always»)
+        if call.name == "write" && call.input.get("rewrite").and_then(|v| v.as_bool()) == Some(true)
+        {
+            let path = call.input["path"].as_str().unwrap_or_default();
+            let why = call.input["reason"].as_str().unwrap_or_default().trim();
+            return Verdict::Ask {
+                reason: format!("reescreve {path} inteiro — motivo do Co-Dev: {why}"),
+                dangerous: true,
+                suggested_rule: None,
+            };
+        }
         let manual = approval_for(self.mode, Action::Edit) == Approval::Ask;
         // edições: piso dos ficheiros protegidos, depois regras e modo
         if let Some(path) = call
@@ -638,6 +649,43 @@ mod tests {
             Some("npm install"),
         );
         assert_eq!(kind(&pol(Mode::Auto, rules).decide(&inside)), "allow");
+    }
+
+    #[test]
+    fn rewriting_a_whole_file_is_always_the_humans() {
+        let rewrite = call(
+            "write",
+            false,
+            json!({"path": "src/a.rs", "content": "x", "rewrite": true, "reason": "gerado"}),
+            None,
+        );
+        let mut rules = Rules::default();
+        rules.allow.push("write".into());
+        for m in [Mode::Manual, Mode::Assist, Mode::Auto] {
+            let v = pol(m, rules.clone()).decide(&rewrite);
+            assert_eq!(kind(&v), "ask!", "{m:?}");
+            let Verdict::Ask {
+                reason,
+                suggested_rule,
+                ..
+            } = v
+            else {
+                unreachable!()
+            };
+            assert!(
+                reason.contains("src/a.rs")
+                    && reason.contains("gerado")
+                    && suggested_rule.is_none()
+            );
+        }
+        // a new file follows the rules as before
+        let create = call(
+            "write",
+            false,
+            json!({"path": "src/b.rs", "content": "x"}),
+            None,
+        );
+        assert_eq!(kind(&pol(Mode::Auto, rules).decide(&create)), "allow");
     }
 
     #[test]

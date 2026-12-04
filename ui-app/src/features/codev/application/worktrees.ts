@@ -151,6 +151,31 @@ export function makeWorktrees(deps: WorktreesDeps) {
     }
   }
 
+  /** E1: uma sessão numa worktree segue-se ao vivo — a proposta do ficheiro que está a escrever, só de leitura,
+   *  redesenhada a cada bloco. O ficheiro lê-se uma vez por revisão (`forgetLive` quando um bloco é aplicado,
+   *  porque o ficheiro de lá mudou); um que ainda não existe é o texto vazio. Sem avisos: seguir não é pedir. */
+  const live = new Map<string, Promise<WorktreeFile>>();
+  async function followLive(ref: WorktreeRef, path: string, proposed: (now: string) => string): Promise<void> {
+    const root = deps.root();
+    if (!root) return;
+    const k = `${ref.key}\u0000${path}`;
+    let f = live.get(k);
+    if (!f) {
+      f = deps.gateway.file(root, ref.key, path);
+      live.set(k, f);
+    }
+    try {
+      const file = await f;
+      const now = file.now ?? "";
+      deps.openReadOnly(file.abs, now, proposed(now), copy("wtProposal", { key: labelOf(ref.key), branch: ref.branch ?? file.branch ?? "?" }));
+    } catch {
+      live.delete(k);
+    }
+  }
+  function forgetLive(key: string): void {
+    for (const k of [...live.keys()]) if (k.startsWith(`${key}\u0000`)) live.delete(k);
+  }
+
   /** «Commit» da faixa: tudo o que a worktree tem, no ramo dela (nada é integrado). */
   async function commit(key: string): Promise<void> {
     const root = deps.root();
@@ -197,6 +222,8 @@ export function makeWorktrees(deps: WorktreesDeps) {
     sessionClosed,
     openFile,
     openProposal,
+    followLive,
+    forgetLive,
     commit,
     cleanup,
     /** Todas as worktrees do Co-Dev listadas. */

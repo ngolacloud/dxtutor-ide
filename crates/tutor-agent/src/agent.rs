@@ -1063,12 +1063,23 @@ impl Agent {
                 });
             }
             let group = &runnable[k..end];
+            // E1: with live hunks, the tree before a `bash` — what it writes goes back through the editor
+            let bash_before = if group.len() == 1
+                && group[0].1.name() == "bash"
+                && self.hunks.is_some()
+                && tracker.is_some()
+            {
+                crate::bash_review::Before::capture(&self.ctx.root)
+            } else {
+                None
+            };
             let job = if group.len() == 1 {
                 hunk_jobs.remove(&group[0].0)
             } else {
                 None
             };
-            let results: Vec<ToolOutput> = if let (Some(job), Some(files)) = (job, &self.hunks) {
+            let mut results: Vec<ToolOutput> = if let (Some(job), Some(files)) = (job, &self.hunks)
+            {
                 let r = crate::hunks::apply(
                     &job.plan,
                     &job.accepted,
@@ -1104,6 +1115,21 @@ impl Agent {
                         .collect()
                 })
             };
+            if let (Some(before), Some(t), Some(files)) =
+                (bash_before, tracker.as_deref_mut(), self.hunks.as_deref())
+            {
+                if let Some(note) = review_bash(
+                    &before,
+                    &calls[group[0].0],
+                    t,
+                    files,
+                    &self.ctx.root,
+                    approve,
+                    events,
+                ) {
+                    results[0].content.push_str(&note);
+                }
+            }
             for ((i, _), r) in group.iter().zip(results) {
                 out[*i] = Some(r);
                 ran[*i] = true;
@@ -1191,6 +1217,78 @@ fn run_observed_group(
             })
             .collect()
     })
+}
+
+/// E1: what a `bash` wrote in the project's text files is put back and proposed as hunks, one
+/// review per file (a `write` call `<bash id>~n` for the policy, the host and the editor); only what the
+/// human accepts is written. The note for the model says what happened to each file.
+fn review_bash(
+    before: &crate::bash_review::Before,
+    call: &crate::types::ToolUse,
+    tracker: &mut HunkTracker,
+    files: &crate::tools::FileState,
+    root: &std::path::Path,
+    approve: &mut dyn FnMut(&PendingCall) -> Decision,
+    events: &mut dyn FnMut(AgentEvent),
+) -> Option<String> {
+    use crate::bash_review as br;
+    let sorted = br::sort(br::changes(before, root)?);
+    if sorted.review.is_empty() && sorted.kept.is_empty() {
+        return None;
+    }
+    let mut reviewed = vec![];
+    // every file goes back first: nothing of the command's is on disk while the human decides (I1)
+    let mut back = vec![];
+    for (path, old, new) in sorted.review {
+        let abs = match crate::sandbox::resolve(root, &path) {
+            Ok(a) => a,
+            Err(e) => {
+                reviewed.push(format!("{path}: {e}"));
+                continue;
+            }
+        };
+        match br::restore(&abs, old.as_deref()) {
+            Ok(()) => back.push((path, abs, old, new)),
+            Err(e) => reviewed.push(format!(
+                "{path}: não foi possível repô-lo ({e}); ficou como o comando o deixou"
+            )),
+        }
+    }
+    for (n, (path, abs, old, new)) in back.into_iter().enumerate() {
+        let id = format!("{}~{}", call.id, n + 1);
+        let plan = tracker.propose(&id, &abs, old.as_deref(), &new, events);
+        let pending = PendingCall {
+            id,
+            name: "write".into(),
+            // `via`: the command that wrote it (the host says so in the review)
+            input: json!({ "path": path, "content": new, "via": call.input["command"] }),
+            read_only: false,
+            command: None,
+            hunks: plan.ids(),
+            hook: None,
+        };
+        let (accepted, reasons, provisional) = match approve(&pending) {
+            Decision::Allow => (plan.ids().into_iter().collect(), HashMap::new(), false),
+            Decision::Hunks {
+                accepted,
+                rejected,
+                provisional,
+            } => (
+                accepted.into_iter().collect(),
+                rejected.into_iter().collect(),
+                provisional,
+            ),
+            Decision::Deny(why) => {
+                tracker.reject(&plan, RejectedBy::Human, &why, events);
+                reviewed.push(format!("{path}: recusado, ficou como estava ({why})"));
+                continue;
+            }
+        };
+        let r = crate::hunks::apply(&plan, &accepted, &reasons, provisional, files, root, events);
+        tracker.settle(&plan);
+        reviewed.push(r.content);
+    }
+    Some(br::note(&reviewed, &sorted.kept))
 }
 
 /// Rejects every hunk still open (`by: cancel`).

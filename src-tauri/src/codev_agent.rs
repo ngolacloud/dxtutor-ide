@@ -1524,6 +1524,14 @@ pub fn send_with_images(
                     reason
                 }
             };
+            // E1: a change a `bash` wrote (put back and proposed): the review says which command
+            let reason = match call.input.get("via").and_then(|v| v.as_str()) {
+                Some(cmd) => format!(
+                    "o comando `{}` mudou este ficheiro — {reason}",
+                    clip_cmd(cmd)
+                ),
+                None => reason,
+            };
             let (tx, rx) = mpsc::channel();
             session
                 .pending
@@ -2756,7 +2764,8 @@ fn validate(s: &Session, turn: AutoTurn, emit: &dyn Fn(AgentEvent)) {
 pub const REVIEW_EDITS_NOTE: &str = "No IDE, as tuas alterações aparecem no editor enquanto as \
      escreves e o humano aceita ou rejeita cada bloco. Nunca ponhas na resposta código que queres \
      aplicar: altera os ficheiros com `edit`/`write`. Referências curtas entre crases na prosa são \
-     aceitáveis.";
+     aceitáveis. Num ficheiro que existe muda só as linhas que mudam (`edit`/`edit_lines`), nunca o \
+     ficheiro inteiro nem pela shell: o que um comando escrever volta ao humano como proposta.";
 
 /// The system prompt of a new session; with live hunks, the core block also carries
 /// [`REVIEW_EDITS_NOTE`]. It is saved with the session, so a resume keeps it byte for byte.
@@ -2845,6 +2854,16 @@ fn session_system(root: &Path, review_edits: bool, lang: ReplyLang) -> Vec<(Stri
         }
     }
     v
+}
+
+/// A command as it goes in a review's reason: one line, at most 80 characters.
+fn clip_cmd(cmd: &str) -> String {
+    let line = cmd.lines().next().unwrap_or_default();
+    let mut s: String = line.chars().take(80).collect();
+    if s.len() < cmd.len() {
+        s.push('…');
+    }
+    s
 }
 
 /// Espera pela decisão da UI, desistindo se a sessão for cancelada.

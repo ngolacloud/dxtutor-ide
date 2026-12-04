@@ -259,6 +259,30 @@ Texto original das decisões:
 - **D4** — o caminho legado `liveChat` (`assistant_chat_stream`, protocolo dxcode/dxaction, `write_file`
   inteiro) e as missões guionadas não cumprem I1/I2. Proposta: retirá-los quando a A2 entrar (Q3).
 
+## 10a. E1 — o código só muda pelo editor, e só nas linhas que mudam (2026-12-04)
+
+Pedido do dono: o Dev acompanha no editor o que o agente escreve, e o agente nunca reescreve um ficheiro
+inteiro para mudar uma parte. Decisão: «recusar sempre».
+
+- **I7 — `write` só cria ficheiros** (conjunto 19). Num ficheiro que existe, o Rust recusa
+  (`REWRITE_REFUSED`, `tools/fs.rs::rewrite_check`, a regra vive no `FileState` partilhado, por isso o plano
+  dos hunks recusa igual) e manda usar `edit`/`edit_lines`. Uma reescrita a sério só com `rewrite: true` e
+  `reason`, e a política pergunta SEMPRE ao humano (todos os modos, sem «permitir sempre»; sem humano é
+  recusada). As sessões dos conjuntos ≤ 18 retomam com o `write` antigo (o `rewrite_gate` dos 60% continua).
+- **I8 — o que um `bash` escreve volta pelo editor.** Com os hunks ligados, o loop fotografa a árvore antes
+  do comando (`bash_review::Before`: o conteúdo dos ficheiros que o git já via mudados) e, depois, cada
+  ficheiro de texto que o comando escreveu é reposto (TODOS antes da primeira pergunta) e proposto como os
+  hunks de uma chamada `write` `<id do bash>~n`, com `via` = o comando — a mesma política (âmbito, ficheiros
+  protegidos, reservas, regras do arquitecto), a mesma revisão e o mesmo `apply`. Fica só o que o humano
+  aceita; o resultado do `bash` leva uma nota para o modelo. Ficam como o comando os deixou (e a nota
+  di-lo): o que o git ignora (build, `node_modules`), binários, ficheiros com mais de 768 KB, ficheiros
+  apagados, mais de 30 ficheiros de uma vez, e pastas sem git.
+- **Worktrees:** a sessão à vista numa worktree segue-se ao vivo, só de leitura — o ficheiro que está a
+  escrever com os blocos que já chegaram, redesenhado no início e no fim de cada bloco
+  (`worktrees.followLive`).
+- **Limite:** os agentes externos (Claude Code, Codex… — `features/agents`) escrevem eles próprios no disco
+  da sua worktree; o dxtutor não os vê a escrever. O caminho é o ACP (o cliente faz as escritas), na fila.
+
 ## 11. Testes que provam o contrato
 
 - **Rust (`tutor-agent`)**: parser incremental (chaves por ordem e fora de ordem, escapes, pares
@@ -266,6 +290,8 @@ Texto original das decisões:
   aplicação parcial (aceitar 1 de 3 hunks); `stale` por mudança externa; política por modo (Assistido pede,
   Auto aplica provisório); rollback do Auto quando a validação falha; ficheiros protegidos.
 - **Rust (`src-tauri`)**: `codev_agent_review` com decisões incompletas, hunk inexistente, sessão errada.
+- **E1**: `cargo test -p tutor-agent bash_review --test hunks_loop --test flow --test tools` e
+  `permissions::tests::rewriting_a_whole_file_is_always_the_humans`; `tests/codev.worktrees.test.ts`.
 - **UI (vitest)**: redutor do overlay (sequência de eventos → estado dos hunks) puro no `domain/`; ritmo e
   pausa; bloco de código longo fora do chat.
 - **E2E (Playwright, `ui-app/e2e/`)**: "fix this" desenha o hunk no editor com realce, o chat só tem prosa,
