@@ -8,8 +8,11 @@ export type Step = (typeof STEPS)[number];
 
 /** The checks of the Secrets step; the rest are the Preflight's. */
 export const SECRET_GATES = new Set(["secrets", "secret-check"]);
-export const preflightGates = (p: DeployPlan): Gate[] => p.gates.filter((g) => !SECRET_GATES.has(g.id) && g.id !== "version");
+/** The checks a step of its own shows: the version with the Target, the credentials with the Identity. */
+export const STEP_GATES: Record<string, Step> = { version: "target", credentials: "identity" };
+export const preflightGates = (p: DeployPlan): Gate[] => p.gates.filter((g) => !SECRET_GATES.has(g.id) && !(g.id in STEP_GATES));
 export const secretGates = (p: DeployPlan): Gate[] => p.gates.filter((g) => SECRET_GATES.has(g.id));
+export const stepGates = (p: DeployPlan, step: Step): Gate[] => p.gates.filter((g) => STEP_GATES[g.id] === step);
 
 /** What still blocks, with the waivers given (the backend decides; this only enables the button). */
 export const stillBlocking = (p: DeployPlan, waived: Record<string, string>): string[] =>

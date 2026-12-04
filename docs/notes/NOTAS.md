@@ -2106,7 +2106,7 @@ Pede a um motor de segredos (ex.: `database`) credenciais de curta duração. O 
 
 Staging e produção mudam-se só pelo deploy guiado: oito passos (destino, identidade, segredos, verificações, estratégia, aprovar, rollout, registo), cada verificação com o seu estado, e o bloqueio decidido no backend. Os segredos não viajam com os manifestos: o cluster lê-os do Vault.
 
-<sub>Código: `crates/tutor-platform/src/deploy.rs`, `src-tauri/src/commands/deploy.rs`, `crates/tutor-board/src/project/deploys.rs`, `ui-app/src/features/deploy/` · revisto em 2026-12-02</sub>
+<sub>Código: `crates/tutor-platform/src/deploy.rs`, `src-tauri/src/commands/deploy.rs`, `crates/tutor-board/src/project/deploys.rs`, `ui-app/src/features/deploy/` · revisto em 2026-12-03</sub>
 
 | Acção | Onde |
 |---|---|
@@ -2126,6 +2126,7 @@ Verifica tudo antes de mudar o que quer que seja: a versão (o commit em HEAD, s
 1. Escolhe o cluster de cada ambiente em Environments.
 2. Abre o deploy e escolhe Staging ou Production; «Check again» repete as verificações.
 3. Clica numa verificação para ver o detalhe e como instalar o que falta.
+4. Para o deploy não correr com a tua identidade de sempre, declara no `.dxtutor/deploy.json` o motor de segredos do Kubernetes do Vault desse ambiente: `environments.<ambiente>.kubeCreds` com `mount` e `role`. A verificação «credentials», no passo da Identidade, diz o que o Vault emitiu e quem o cluster vê.
 
 **Fluxo (por dentro)**
 
@@ -2133,6 +2134,8 @@ Verifica tudo antes de mudar o que quer que seja: a versão (o commit em HEAD, s
 2. O segredo vê-se só pelo nome no namespace e pelos metadados no Vault.
 3. Configuração opcional em `.dxtutor/deploy.json`: manifestos, pasta de IaC e caminho do Vault de cada ambiente, política do cosign, janelas de mudança.
 4. O SLO vem do Prometheus do projecto (`.dxtutor/metrics.json` e `.dxtutor/slo.json`): com o orçamento de erro gasto, produção falha (dispensável com motivo) e staging só avisa.
+5. Com `kubeCreds` declarado, o backend pede ao Vault uma credencial curta para o cluster (`<mount>/creds/<role>`) e TODAS as chamadas ao cluster — as verificações, incluindo o ensaio da política de admissão, o rollout e o canary — correm com ela, num kubeconfig temporário 0600 que leva o teu cluster e o certificado dele mas nunca a tua credencial; o token nunca vai na linha de comandos. No fim da operação a credencial é revogada e o ficheiro apagado. Os comandos que aprovas continuam a nomear o teu kubeconfig.
+6. A verificação «credentials» nunca tem excepção: o Vault não emitir, ou o cluster recusar o token, bloqueia o deploy — voltar à tua identidade em silêncio é precisamente o que isto evita. Sem `kubeCreds`, fica «ignorada» e o deploy corre com o teu kubeconfig, como antes.
 
 **Limites**
 

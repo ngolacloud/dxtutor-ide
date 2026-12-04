@@ -525,3 +525,375 @@ fn the_slo_gate_and_its_waiver() {
     assert_eq!(none.status, Status::Skipped);
     assert!(none.summary.contains("covers worker"));
 }
+
+// ───── short-lived cluster credentials (NOTAS-r23 point 4) ─────
+
+/// A fake Vault answering the Kubernetes secrets engine, logging `METHOD path` of each request.
+pub(crate) fn fake_vault(
+    route: impl Fn(&str, &str) -> (u16, String) + Send + Sync + 'static,
+) -> (
+    crate::vault::Target,
+    std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+) {
+    use std::io::{BufRead, BufReader, Write as _};
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = format!("http://{}", l.local_addr().unwrap());
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(vec![]));
+    let log = seen.clone();
+    std::thread::spawn(move || {
+        for s in l.incoming().flatten() {
+            let mut r = BufReader::new(s.try_clone().unwrap());
+            let mut line = String::new();
+            if r.read_line(&mut line).is_err() {
+                continue;
+            }
+            let mut parts = line.split_whitespace();
+            let (method, path) = (
+                parts.next().unwrap_or("").to_string(),
+                parts.next().unwrap_or("").to_string(),
+            );
+            let mut len = 0usize;
+            loop {
+                let mut h = String::new();
+                if r.read_line(&mut h).is_err() || h.trim().is_empty() {
+                    break;
+                }
+                if let Some(v) = h.to_ascii_lowercase().strip_prefix("content-length:") {
+                    len = v.trim().parse().unwrap_or(0);
+                }
+            }
+            let mut body = vec![0u8; len];
+            use std::io::Read as _;
+            let _ = r.read_exact(&mut body);
+            log.lock().unwrap().push(format!("{method} {path}"));
+            let (code, out) = route(&method, &path);
+            let mut s = s;
+            let _ = write!(s, "HTTP/1.1 {code} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{out}", out.len());
+        }
+    });
+    (crate::vault::Target::new(&addr, None).unwrap(), seen)
+}
+
+/// The human's own kubeconfig, with a token of their own in it.
+const HUMAN_KUBECONFIG: &str = r#"{"apiVersion":"v1","kind":"Config",
+"clusters":[{"name":"c1","cluster":{"server":"https://cluster.example:6443","certificate-authority-data":"Q0E="}}],
+"users":[{"name":"ana","user":{"token":"HUMAN-TOKEN"}}],
+"contexts":[{"name":"kind-dev","context":{"cluster":"c1","user":"ana","namespace":"shop"}}],
+"current-context":"kind-dev"}"#;
+
+/// A `kubectl` that answers `config view` with the human's kubeconfig, keeps a copy of the kubeconfig
+/// it was handed (with its mode), and says who the cluster sees.
+fn kube_with_config(dir: &Path, whoami: &str) -> PathBuf {
+    let bin = dir.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let body = format!(
+        r#"#!/bin/sh
+echo "kubectl $*" >> {log}
+kc=""
+prev=""
+for a in "$@"; do [ "$prev" = "--kubeconfig" ] && kc="$a"; prev="$a"; done
+if [ -n "$kc" ] && [ "$kc" != "{human}" ]; then
+  cp "$kc" {dir}/seen-kubeconfig.json
+  stat -c %a "$kc" > {dir}/seen-mode
+  echo "$kc" > {dir}/seen-path
+fi
+case "$*" in
+  *"config view"*) cat {human} ;;
+  *"auth whoami"*) {whoami} ;;
+  *" version "*|*" version") exit 0 ;;
+  *"get secret"*) echo "secret/shop-env" ;;
+  *"--dry-run=server"*) cat > /dev/null; echo ok ;;
+  *"create namespace"*) printf 'apiVersion: v1\nkind: Namespace\nmetadata:\n  name: shop\n' ;;
+  *"apply -f -"*) cat >> {dir}/applied.yaml; echo "applied" ;;
+  *annotate*) echo "annotated" ;;
+  *"rollout status"*) echo "successfully rolled out" ;;
+esac
+"#,
+        log = dir.join("calls.log").display(),
+        dir = dir.display(),
+        human = dir.join("kube.json").display(),
+        whoami = whoami
+    );
+    std::fs::write(dir.join("kube.json"), HUMAN_KUBECONFIG).unwrap();
+    write_exec(&bin.join("kubectl"), &body);
+    bin
+}
+
+fn creds_project(root: &Path, env: &str) {
+    std::fs::create_dir_all(root.join(".dxtutor")).unwrap();
+    std::fs::write(
+        root.join(".dxtutor/deploy.json"),
+        format!(
+            r#"{{"environments":{{"{env}":{{"kubeCreds":{{"mount":"kubernetes","role":"shop-deployer"}}}}}}}}"#
+        ),
+    )
+    .unwrap();
+    // committed, so this project's HEAD is its own: a plan's id is the hash of the environment, the
+    // cluster, the commit and the manifests — two tests with the same tree in the same second would
+    // otherwise plan the same id and take each other's plan out of the kept ones
+    git(root, &["add", "."]);
+    git(
+        root,
+        &[
+            "commit",
+            "-qm",
+            "chore: SHOP-9 deploy with credentials from Vault",
+        ],
+    );
+}
+
+/// NOTAS-r23 point 4: with `kubeCreds` declared, every cluster call of the plan and of the rollout runs
+/// with a token Vault issued for this deploy, in a 0600 kubeconfig that holds the human's cluster but
+/// never their credential, deleted and revoked when the operation ends — while the commands the human
+/// approves still name their own kubeconfig.
+#[test]
+fn the_deploy_runs_with_credentials_vault_issues_and_revokes() {
+    let p = project();
+    let root = p.path();
+    creds_project(root, "staging");
+    let sha = head(root);
+    let tools_dir = tempfile::tempdir().unwrap();
+    let dir = tools_dir.path().to_path_buf();
+    let bin = kube_with_config(&dir, "printf 'system:serviceaccount:shop:deployer'");
+    let (vt, seen) = fake_vault(|method, path| {
+        match (method, path) {
+        ("GET", "/v1/kubernetes/creds/shop-deployer") => (
+            200,
+            r#"{"lease_id":"kubernetes/creds/shop-deployer/abc","lease_duration":3600,"renewable":true,
+                "data":{"service_account_name":"deployer","service_account_namespace":"shop",
+                        "service_account_token":"VAULT-ISSUED-TOKEN"}}"#
+                .into(),
+        ),
+        _ => (204, "{}".into()),
+    }
+    });
+    let store = MemStore::default();
+    store.set(&vt.account(), "hvs.ana").unwrap();
+    let cmd = |prog: &str| -> Command {
+        let fake = bin.join(prog);
+        if fake.exists() {
+            Command::new(fake)
+        } else {
+            Command::new(prog)
+        }
+    };
+    let has = |prog: &str| matches!(prog, "kubectl" | "git");
+    let t = Tools {
+        cmd: &cmd,
+        has: &has,
+        store: &store,
+    };
+    let target = Target {
+        env: "staging".into(),
+        context: "kind-dev".into(),
+        namespace: "shop".into(),
+        kubeconfig: Some(dir.join("kube.json").to_string_lossy().to_string()),
+        vault: Some(vt.clone()),
+        ..Default::default()
+    };
+    let plan = plan(&t, root, &target).unwrap();
+
+    // the check says what Vault issued, and the identity is the cluster's view of that token
+    let g = plan.gates.iter().find(|g| g.id == "credentials").unwrap();
+    assert_eq!(g.status, Status::Ok, "{g:?}");
+    assert!(
+        g.summary.contains("kubernetes/creds/shop-deployer")
+            && g.summary.contains("1 h")
+            && g.summary.contains("shop/deployer"),
+        "{}",
+        g.summary
+    );
+    assert!(
+        g.detail.contains("system:serviceaccount:shop:deployer"),
+        "{}",
+        g.detail
+    );
+    assert_eq!(
+        plan.identity.cluster.as_deref(),
+        Some("system:serviceaccount:shop:deployer")
+    );
+    assert!(!plan.blockers.contains(&"credentials".to_string()));
+
+    // the kubeconfig the commands ran with: the human's cluster, Vault's token, 0600 — and gone now
+    let seen_file = std::fs::read_to_string(dir.join("seen-kubeconfig.json")).unwrap();
+    assert!(
+        seen_file.contains("VAULT-ISSUED-TOKEN")
+            && seen_file.contains("https://cluster.example:6443")
+            && seen_file.contains("Q0E="),
+        "{seen_file}"
+    );
+    assert!(
+        !seen_file.contains("HUMAN-TOKEN"),
+        "the human's own credential entered the file: {seen_file}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(dir.join("seen-mode"))
+            .unwrap()
+            .trim(),
+        "600"
+    );
+    let used = std::fs::read_to_string(dir.join("seen-path")).unwrap();
+    assert!(
+        !Path::new(used.trim()).exists(),
+        "the temporary kubeconfig was left behind: {used}"
+    );
+    // the checks that read the cluster ran with it, not with the human's kubeconfig
+    let calls = std::fs::read_to_string(dir.join("calls.log")).unwrap();
+    for c in calls.lines().filter(|l| {
+        l.contains("--dry-run=server") || l.contains("get secret") || l.contains("auth whoami")
+    }) {
+        assert!(
+            c.contains("--kubeconfig") && !c.contains("kube.json"),
+            "a check ran with the human's identity: {c}"
+        );
+    }
+    // what the human approves is still their own command
+    assert!(
+        plan.commands.iter().all(|c| c.contains("kube.json")),
+        "{:?}",
+        plan.commands
+    );
+    // the lease was revoked when the plan returned
+    assert!(
+        seen.lock()
+            .unwrap()
+            .contains(&"PUT /v1/sys/leases/revoke".to_string()),
+        "{:?}",
+        seen.lock().unwrap()
+    );
+    assert!(
+        !crate::vault::held_leases().contains(&"kubernetes/creds/shop-deployer/abc".to_string())
+    );
+
+    // the rollout: its own credentials, said once, and the apply runs with them
+    std::fs::remove_file(dir.join("calls.log")).unwrap();
+    let mut lines = vec![];
+    let mut on = |l: &str| lines.push(l.to_string());
+    let out = rollout(&plan.id, &t, &[], &mut on).unwrap();
+    assert!(out.ok, "{out:?}");
+    assert!(
+        lines.iter().any(|l| l
+            == "· credentials from Vault: kubernetes/creds/shop-deployer, service account shop/deployer"),
+        "{lines:?}"
+    );
+    let calls = std::fs::read_to_string(dir.join("calls.log")).unwrap();
+    for c in calls.lines().filter(|l| l.contains("apply -f -")) {
+        assert!(!c.contains("kube.json"), "the apply ran as the human: {c}");
+    }
+    // but the human still reads their own command
+    assert!(lines
+        .iter()
+        .any(|l| l.starts_with("$ ") && l.contains("kube.json")));
+    assert_eq!(sha, plan.version);
+    assert_eq!(
+        seen.lock()
+            .unwrap()
+            .iter()
+            .filter(|r| *r == "PUT /v1/sys/leases/revoke")
+            .count(),
+        2,
+        "one lease per operation, each revoked"
+    );
+}
+
+/// A declared credential that cannot be had blocks the deploy, and nothing falls back to the human's
+/// kubeconfig: Vault refusing fails the check (no waiver lifts it) and the rollout does not start; a
+/// cluster that refuses the token fails it too.
+#[test]
+fn a_credential_that_cannot_be_had_blocks_the_deploy() {
+    let p = project();
+    let root = p.path();
+    creds_project(root, "staging");
+    let tools_dir = tempfile::tempdir().unwrap();
+    let dir = tools_dir.path().to_path_buf();
+    let bin = kube_with_config(&dir, "printf 'ana'");
+    let (vt, _seen) = fake_vault(|_, path| {
+        if path.contains("/creds/") {
+            (403, r#"{"errors":["permission denied"]}"#.into())
+        } else {
+            (204, "{}".into())
+        }
+    });
+    let store = MemStore::default();
+    store.set(&vt.account(), "hvs.ana").unwrap();
+    let cmd = |prog: &str| -> Command {
+        let fake = bin.join(prog);
+        if fake.exists() {
+            Command::new(fake)
+        } else {
+            Command::new(prog)
+        }
+    };
+    let has = |prog: &str| matches!(prog, "kubectl" | "git");
+    let t = Tools {
+        cmd: &cmd,
+        has: &has,
+        store: &store,
+    };
+    let target = Target {
+        env: "staging".into(),
+        context: "kind-dev".into(),
+        namespace: "shop".into(),
+        kubeconfig: Some(dir.join("kube.json").to_string_lossy().to_string()),
+        vault: Some(vt.clone()),
+        ..Default::default()
+    };
+    let plan = plan(&t, root, &target).unwrap();
+    let g = plan.gates.iter().find(|g| g.id == "credentials").unwrap();
+    assert_eq!(g.status, Status::Failed, "{g:?}");
+    assert!(g.summary.contains("did not issue"), "{}", g.summary);
+    assert!(plan.blockers.contains(&"credentials".to_string()));
+    // not waivable, in either environment
+    assert!(!waivable("production", &plan.gates).contains(&"credentials".to_string()));
+    assert!(
+        blockers("production", &plan.gates, &["credentials".to_string()])
+            .contains(&"credentials".to_string())
+    );
+    // and the rollout refuses to run as the human
+    let mut on = |_: &str| {};
+    let e = rollout(&plan.id, &t, &[], &mut on).unwrap_err();
+    assert!(e.contains("credentials"), "{e}");
+    assert!(!dir.join("applied.yaml").exists(), "it applied anyway");
+
+    // a cluster that refuses the token: the same answer
+    let bin = kube_with_config(
+        &dir,
+        "echo 'error: You must be logged in to the server (Unauthorized)' >&2; exit 1",
+    );
+    let (vt2, _s2) = fake_vault(|method, path| {
+        match (method, path) {
+        ("GET", "/v1/kubernetes/creds/shop-deployer") => (
+            200,
+            r#"{"lease_id":"l1","lease_duration":900,"data":{"service_account_token":"vault-sa-token-l1"}}"#.into(),
+        ),
+        _ => (204, "{}".into()),
+    }
+    });
+    store.set(&vt2.account(), "hvs.ana").unwrap();
+    let cmd2 = |prog: &str| -> Command {
+        let fake = bin.join(prog);
+        if fake.exists() {
+            Command::new(fake)
+        } else {
+            Command::new(prog)
+        }
+    };
+    let t2 = Tools {
+        cmd: &cmd2,
+        has: &has,
+        store: &store,
+    };
+    let target2 = Target {
+        vault: Some(vt2),
+        ..target.clone()
+    };
+    let plan2 = super::plan(&t2, root, &target2).unwrap();
+    let g2 = plan2.gates.iter().find(|g| g.id == "credentials").unwrap();
+    assert_eq!(g2.status, Status::Failed, "{g2:?}");
+    assert!(
+        g2.summary.contains("refuses the credentials"),
+        "{}",
+        g2.summary
+    );
+    assert!(plan2.blockers.contains(&"credentials".to_string()));
+}

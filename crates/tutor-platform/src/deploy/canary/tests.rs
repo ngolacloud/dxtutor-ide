@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use super::*;
-use crate::keychain::MemStore;
+use crate::keychain::{MemStore, Store as _};
 use crate::metrics::testkit::fake;
 use tutor_testkit::write_exec;
 
@@ -128,6 +128,7 @@ case "$*" in
   *"rollout status"*) echo "deployment \"web-dxt-canary\" successfully rolled out" ;;
   *"delete deploy -l"*) {del} ;;
   *" version"*) exit 0 ;;
+  *"config view"*) printf '{{"clusters":[{{"name":"c1","cluster":{{"server":"https://cluster.example:6443"}}}}],"contexts":[{{"name":"kind-dev","context":{{"cluster":"c1","user":"ana","namespace":"shop"}}}}],"users":[{{"name":"ana","user":{{"token":"HUMAN-TOKEN"}}}}]}}' ;;
 esac
 "#,
         log = log.display(),
@@ -829,4 +830,120 @@ fn a_cluster_that_does_not_answer_plans_no_canary() {
             .is_some_and(|b| b.contains("the cluster did not answer")),
         "{cp:?}"
     );
+}
+
+/// NOTAS-r23 point 4: with `kubeCreds` declared, the canary's own calls — planning it, applying it and
+/// aborting it — run with the credentials Vault issues, while what the human reads stays their command.
+#[test]
+fn the_canary_runs_with_the_credentials_of_the_environment() {
+    /// Declares the credentials in the project and gives the target a Vault that issues them.
+    fn with_creds(h: &Harness) -> (Target, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        std::fs::write(
+            h.root().join(".dxtutor/deploy.json"),
+            r#"{"environments":{"staging":{"kubeCreds":{"mount":"kubernetes","role":"shop-deployer"}}}}"#,
+        )
+        .unwrap();
+        let (vt, seen) = crate::deploy::tests::fake_vault(|method, path| match (method, path) {
+            ("GET", "/v1/kubernetes/creds/shop-deployer") => (
+                200,
+                r#"{"lease_id":"l-canary","lease_duration":900,
+                    "data":{"service_account_token":"VAULT-ISSUED-TOKEN"}}"#
+                    .into(),
+            ),
+            _ => (204, "{}".into()),
+        });
+        h.store.set(&vt.account(), "hvs.ana").unwrap();
+        (
+            Target {
+                vault: Some(vt),
+                ..h.target("staging")
+            },
+            seen,
+        )
+    }
+    /// Every call that touched the cluster carried the issued credential, never the human's.
+    fn with_the_credential(calls: &str, how_many: usize) {
+        let touching: Vec<&str> = calls
+            .lines()
+            .filter(|l| {
+                l.contains("apply -f -")
+                    || l.contains("delete deploy -l")
+                    || l.contains("rollout status")
+            })
+            .collect();
+        assert_eq!(touching.len(), how_many, "{calls}");
+        for c in touching {
+            assert!(
+                c.contains("--kubeconfig") && c.contains("dxtutor-kubeconfig"),
+                "a canary command ran as the human: {c}"
+            );
+        }
+    }
+
+    // planning and starting a canary
+    let h = Harness::new(&Fake::default(), "", "");
+    let (target, seen) = with_creds(&h);
+    let p = h.plan("staging");
+    let cp = h
+        .with(|t| plan(t, &p, h.root(), &target, APP, 25, "15m"))
+        .unwrap();
+    assert!(cp.blocked.is_none(), "{:?}", cp.blocked);
+    // the plan the human approves names their own cluster flags, not a temporary file
+    assert!(
+        cp.commands
+            .iter()
+            .all(|c| !c.contains("dxtutor-kubeconfig")),
+        "{:?}",
+        cp.commands
+    );
+    let mut lines = vec![];
+    h.with(|t| {
+        start(t, &cp, h.root(), &target, &mut |l| {
+            lines.push(l.to_string())
+        })
+    })
+    .unwrap();
+    assert!(
+        lines.iter().all(|l| !l.contains("dxtutor-kubeconfig")),
+        "{lines:?}"
+    );
+    with_the_credential(&h.cluster.calls(), 2);
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.iter().filter(|r| r.contains("/creds/")).count(), 2);
+    // one lease per operation, each revoked when it ends
+    assert_eq!(
+        seen.iter()
+            .filter(|r| *r == "PUT /v1/sys/leases/revoke")
+            .count(),
+        2,
+        "{seen:?}"
+    );
+
+    // aborting one
+    let a = Harness::new(
+        &Fake {
+            canaries: &[("web-dxt-canary", 1)],
+            pods: &[("web-dxt-canary", true, 0, "")],
+            ..Default::default()
+        },
+        "",
+        "",
+    );
+    let (target, aseen) = with_creds(&a);
+    let gone = a
+        .with(|t| remove(t, a.root(), &target, &p.version, &mut |_| {}))
+        .unwrap();
+    assert_eq!(gone, vec!["web-dxt-canary".to_string()]);
+    with_the_credential(&a.cluster.calls(), 1);
+    assert_eq!(
+        aseen
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| *r == "PUT /v1/sys/leases/revoke")
+            .count(),
+        1
+    );
+    // (`held_leases` is the process's: only this lease is asserted, other tests run beside it)
+    assert!(!crate::vault::held_leases().contains(&"l-canary".to_string()));
 }

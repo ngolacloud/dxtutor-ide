@@ -53,6 +53,8 @@ impl TargetArg {
             context: self.context.trim().into(),
             namespace: self.namespace.trim().into(),
             kubeconfig: self.kubeconfig,
+            // only the backend sets this one (the short-lived kubeconfig of `deploy::creds`)
+            run_kubeconfig: None,
             staging: match (self.staging_context, self.staging_namespace) {
                 (Some(c), Some(n)) => Some((c, n)),
                 _ => None,

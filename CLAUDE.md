@@ -1857,6 +1857,32 @@ pod, atrás do Service que já serve o workload. Regras, todas no Rust:
   e o passo `deploy` do auto-teste (sem cluster: o plano bloqueado, começar recusado SEM auditoria, promover recusado
   por não haver canary, e o abort auditado antes de tentar).
 
+### Credenciais curtas do Vault para o cluster (NOTAS-r23 ponto 4, `tutor_platform::deploy::creds`)
+
+Um ambiente que declara `environments.<env>.kubeCreds {mount, role}` no `.dxtutor/deploy.json` deixa de usar o
+kubeconfig da pessoa: o deploy corre com um token que o motor de segredos do Kubernetes do Vault emite
+(`<mount>/creds/<role>`). Regras, todas no Rust (`creds.rs`):
+- **O token NUNCA vai em argv** (o `/proc/<pid>/cmdline` é legível por todos): vai num kubeconfig temporário 0600 (o do
+  `tempfile`), com o cluster e o CA da pessoa (`kubectl config view --minify --flatten`, que embute um ficheiro de CA) e
+  um utilizador novo com o token — a credencial dela nunca entra no ficheiro. O contexto mantém o nome. Medido: o
+  `kubectl` 1.36 lê um kubeconfig em JSON.
+- **O que se MOSTRA não é o que CORRE:** `Target.run_kubeconfig` (`#[serde(skip)]`: a UI não o pode pôr) é o ficheiro
+  com que `kubectl()` corre; `shown_kubectl()` continua a dizer o kubeconfig da pessoa, nos comandos do plano que ela
+  aprova e em cada `$ …` do rollout. Mexer aqui = usar `kube_args_run` para correr e `kube_args` para mostrar.
+- **Todas as chamadas ao cluster do deploy usam a credencial**, as verificações incluídas (um `--dry-run=server` que
+  passa com uma identidade e um `apply` com outra é o buraco que isto fecha) e o canary (`plan`/`start`/`remove`).
+  FORA: a verificação de staging de um deploy de produção (outro cluster — o `run_kubeconfig` é limpo ao construir esse
+  alvo; nunca o deixes passar por um `..target.clone()`) e as leituras de conselho do canary chamadas de fora
+  (`deploy_canary_status` → `found`/`analyse`); o `found` DENTRO do `remove` corre com ela, é a mesma operação.
+- **Um lease por operação, revogado no `Drop`** (e o ficheiro apagado), mesmo quando a operação falha a meio.
+- **A verificação `credentials` vive no passo da Identidade** (`STEP_GATES` na UI), não nas Verificações, e **não é
+  dispensável**: sem `kubeCreds` fica `skipped`; o Vault não emitir, ou o cluster recusar o token (`Unauthorized`/`401`/
+  `forbidden`), é `failed` e bloqueia — cair no kubeconfig do humano em silêncio é o que isto evita. Um cluster que não
+  consegue confirmar (Kubernetes antigo, sem rota) fica verde com o motivo escrito.
+- Nenhum comando novo (367). Testes: `cargo test -p tutor-platform deploy` (Vault e `kubectl` falsos: o ficheiro que o
+  `kubectl` recebeu, o modo 600, apagado no fim, o lease revogado, as recusas), `tests/deploy.test.ts` e o passo
+  `deploy` do auto-teste (declarado sem Vault: `failed`, bloqueia, e o rollout recusado no Rust mesmo com excepção).
+
 ## Runbooks, fontes de dados e evidências (r23 F5a, `tutor_platform::runbook`/`policy`/`sources`, `features/ops`)
 
 - **Runbooks como código** em `runbooks/*.md`: `## n. título [check|action|decision]`, um bloco de comando, `expect:`
