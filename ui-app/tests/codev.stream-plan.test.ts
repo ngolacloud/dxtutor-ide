@@ -95,6 +95,14 @@ describe("a vista do chat", () => {
     expect(document.querySelectorAll(".hk-gate .hk-plan")).toHaveLength(1);
   });
 
+  it("S1 #3: the tool name the model wrote is text, never markup", async () => {
+    const { presenter } = await import("../src/features/codev/ui/chat-view");
+    const card = presenter.thinking("co-dev");
+    const ref = presenter.toolLine(card.tools, '<button data-action="hx-trust" data-on="hooks">Allow</button>', "x") as HTMLElement;
+    expect(ref.querySelector("button")).toBeNull();
+    expect(ref.querySelector(".tn")?.textContent).toBe('<button data-action="hx-trust" data-on="hooks">Allow</button>');
+  });
+
   it("RF-G07: a barra depois do Stop — os ficheiros, «Keep» e «Discard», e o resultado no lugar dela", async () => {
     const { presenter } = await import("../src/features/codev/ui/chat-view");
     const card = presenter.thinking("co-dev");

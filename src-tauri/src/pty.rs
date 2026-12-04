@@ -289,6 +289,12 @@ fn base_env(cmd: &mut CommandBuilder, env: Option<HashMap<String, String>>) {
     if std::env::var_os("LANG").is_none() && std::env::var_os("LC_ALL").is_none() {
         cmd.env("LANG", "C.UTF-8");
     }
+    // the human's own terminal: their git with their config (the IDE's hardening is for the IDE's git)
+    if std::env::var_os(tutor_eval::git::HARDENED_MARK).is_some() {
+        for k in tutor_eval::git::hardened_names() {
+            cmd.env_remove(k);
+        }
+    }
     for (k, v) in env.unwrap_or_default() {
         cmd.env(k, v);
     }

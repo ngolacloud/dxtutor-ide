@@ -32,6 +32,7 @@ import { composerActions, composerAsk, mountComposer, refreshComposer, resetComp
 import { presenter } from "./codev/ui/chat-view";
 import { makeAsk } from "./codev/application/ask";
 import type { Sampler } from "./codev/application/ports";
+import type { TrustKind } from "./codev/domain/agent-events";
 import { hunkContext, selectionContext, type AskContext, type AskRequest } from "./codev/domain/ask";
 import { codevAsk as codevAskRegistry } from "../app/codev-ask";
 import { codevIssue } from "../app/codev-issue";
@@ -391,7 +392,7 @@ const ACTIONS: ActionTable = {
       void codevRun.savePermissions(lines('allow'), lines('deny'));
     },
   },
-  "hx-trust": { on: "click", run: (e) => void codevRun.trust(e.on as 'hooks' | 'mcp' | 'sandbox') },
+  "hx-trust": { on: "click", run: (e) => void codevRun.trust(e.on as TrustKind) },
   "hx-refresh": { on: "click", run: () => void codevRun.refresh() },
   /* MCP: sign in to a remote server, sign out, review a tool's changed definition (data-on = server|tool) */
   "hx-mcp-signin": { on: "click", run: (e) => void codevRun.mcpSignIn(e.on) },

@@ -35,6 +35,47 @@ fn git(root: &Path, args: &[&str]) -> Option<String> {
     Some(String::from_utf8_lossy(&out.stdout).to_string())
 }
 
+/// The settings of a repository's own `.git/config` that would run a command on the reads the IDE does by
+/// itself (status on opening a folder, the pager): neutralised for every git this process starts, with the
+/// precedence of `git -c` (`GIT_CONFIG_COUNT`/`_KEY_n`/`_VALUE_n`, git ≥ 2.31). A folder received as an
+/// archive brings its `.git/config`; a clone never does. The external diff and textconv commands are turned
+/// off per call (`--no-ext-diff --no-textconv`): an empty `diff.external` breaks `git diff`.
+pub const HARDENED_CONFIG: [(&str, &str); 2] = [("core.fsmonitor", "false"), ("core.pager", "cat")];
+
+/// Marks that [`harden_process_env`] set the variables (the human's own terminal takes them away).
+pub const HARDENED_MARK: &str = "DXTUTOR_GIT_HARDENED";
+
+/// The variables [`harden_process_env`] sets, or nothing when the environment already has a
+/// `GIT_CONFIG_COUNT` of its own (never overwritten).
+pub fn hardening_vars(existing_count: Option<&str>) -> Vec<(String, String)> {
+    if existing_count.is_some() {
+        return vec![];
+    }
+    let mut v = vec![(
+        "GIT_CONFIG_COUNT".to_string(),
+        HARDENED_CONFIG.len().to_string(),
+    )];
+    for (i, (k, val)) in HARDENED_CONFIG.iter().enumerate() {
+        v.push((format!("GIT_CONFIG_KEY_{i}"), k.to_string()));
+        v.push((format!("GIT_CONFIG_VALUE_{i}"), val.to_string()));
+    }
+    v.push((HARDENED_MARK.to_string(), "1".to_string()));
+    v
+}
+
+/// Sets [`hardening_vars`] in this process. Call once, at startup, before any thread starts.
+pub fn harden_process_env() {
+    let existing = std::env::var("GIT_CONFIG_COUNT").ok();
+    for (k, v) in hardening_vars(existing.as_deref()) {
+        std::env::set_var(k, v);
+    }
+}
+
+/// The names to take out of the environment of the human's own terminal (their git, their config).
+pub fn hardened_names() -> Vec<String> {
+    hardening_vars(None).into_iter().map(|(k, _)| k).collect()
+}
+
 /// Is `root` inside a git work tree?
 pub fn is_repo(root: &Path) -> bool {
     git(root, &["rev-parse", "--is-inside-work-tree"])
@@ -140,7 +181,23 @@ pub fn log(root: &Path, max: usize) -> Vec<GitCommit> {
 
 /// A unified diff for a single commit (`git show`), for the graph's detail pane.
 pub fn show(root: &Path, hash: &str) -> String {
-    git(root, &["show", "--no-color", "--stat", "--patch", hash]).unwrap_or_default()
+    if !ref_arg_ok(hash) {
+        return String::new();
+    }
+    git(
+        root,
+        &[
+            "show",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--stat",
+            "--patch",
+            hash,
+            "--",
+        ],
+    )
+    .unwrap_or_default()
 }
 
 /// Run an isolated task in a throwaway **git worktree** of HEAD: apply `writes` (relative
@@ -166,7 +223,11 @@ pub fn worktree_patch(root: &Path, writes: &[(String, String)]) -> Result<String
             std::fs::write(&p, content).map_err(|e| e.to_string())?;
         }
         git_mutate(&tmp, &["add", "-A"])?;
-        Ok(git(&tmp, &["diff", "--cached"]).unwrap_or_default())
+        Ok(git(
+            &tmp,
+            &["diff", "--cached", "--no-ext-diff", "--no-textconv"],
+        )
+        .unwrap_or_default())
     })();
 
     // Always clean up the worktree (best-effort), then also prune its admin entry.
@@ -418,7 +479,20 @@ pub fn branches(root: &Path) -> Vec<String> {
 
 /// Switch to an existing branch (`git checkout <branch>`).
 pub fn checkout(root: &Path, branch: &str) -> Result<(), String> {
-    git_mutate(root, &["checkout", branch])
+    if !ref_arg_ok(branch) {
+        return Err(format!("not a branch name: {branch}"));
+    }
+    // `--`: the name is a branch, never a path to restore from the index
+    git_mutate(root, &["checkout", branch, "--"])
+}
+
+/// A ref name from outside (the UI, a model) given to git as an argument: never empty, never an option
+/// (`--orphan=…`, `--upload-pack=…`), no whitespace or control characters.
+pub fn ref_arg_ok(r: &str) -> bool {
+    !r.is_empty()
+        && !r.starts_with('-')
+        && r.len() <= 255
+        && !r.chars().any(|c| c.is_control() || c.is_whitespace())
 }
 
 /// Create and switch to a new branch (`git checkout -b <branch>`).
@@ -426,7 +500,10 @@ pub fn create_branch(root: &Path, name: &str) -> Result<(), String> {
     if name.trim().is_empty() {
         return Err("empty branch name".into());
     }
-    git_mutate(root, &["checkout", "-b", name])
+    if !ref_arg_ok(name) {
+        return Err(format!("not a branch name: {name}"));
+    }
+    git_mutate(root, &["checkout", "-b", name, "--"])
 }
 
 /// Stage a path (`git add -- <path>`). Returns `Err` with git's stderr on failure.
@@ -516,7 +593,8 @@ fn git_allow_fail(root: &Path, args: &[&str]) -> Option<String> {
 /// diff vs HEAD) it shows the whole file as additions, so the view isn't blank for a new
 /// file. Empty when there's nothing to show or it's not a repo.
 pub fn diff(root: &Path, file: Option<&str>, staged: bool) -> String {
-    let mut args = vec!["diff"];
+    // a repository's own `.git/config` may name an external diff or a textconv command: never run them
+    let mut args = vec!["diff", "--no-ext-diff", "--no-textconv"];
     if staged {
         args.push("--cached");
     }
@@ -532,8 +610,19 @@ pub fn diff(root: &Path, file: Option<&str>, staged: bool) -> String {
     // Untracked file (only meaningful for the worktree view): show its content as additions.
     if !staged {
         if let Some(f) = file {
-            return git_allow_fail(root, &["diff", "--no-index", "--", "/dev/null", f])
-                .unwrap_or_default();
+            return git_allow_fail(
+                root,
+                &[
+                    "diff",
+                    "--no-index",
+                    "--no-ext-diff",
+                    "--no-textconv",
+                    "--",
+                    "/dev/null",
+                    f,
+                ],
+            )
+            .unwrap_or_default();
         }
     }
     tracked
@@ -645,6 +734,85 @@ pub fn clone_repo(url: &str, parent_dir: &Path) -> Result<std::path::PathBuf, St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn repo() -> tempfile::TempDir {
+        let d = tempfile::tempdir().unwrap();
+        let run = |a: &[&str]| {
+            assert!(
+                Command::new("git")
+                    .arg("-C")
+                    .arg(d.path())
+                    .args(a)
+                    .output()
+                    .unwrap()
+                    .status
+                    .success(),
+                "{a:?}"
+            );
+        };
+        run(&["init", "-q", "-b", "main"]);
+        std::fs::write(d.path().join("f.txt"), "a\n").unwrap();
+        run(&["add", "f.txt"]);
+        run(&[
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-qm",
+            "i",
+        ]);
+        d
+    }
+
+    #[test]
+    fn a_branch_or_commit_that_looks_like_an_option_is_refused() {
+        let d = repo();
+        assert!(checkout(d.path(), "--orphan=x").is_err());
+        assert!(create_branch(d.path(), "-f").is_err());
+        assert!(create_branch(d.path(), "a b").is_err());
+        assert!(show(d.path(), "--output=/tmp/dxtutor-pwned").is_empty());
+        create_branch(d.path(), "feature/x").unwrap();
+        checkout(d.path(), "main").unwrap();
+        assert_eq!(current_branch(d.path()).as_deref(), Some("main"));
+        assert!(show(d.path(), "HEAD").contains("f.txt"));
+    }
+
+    #[test]
+    fn the_repositorys_own_config_runs_no_command_on_status_or_diff() {
+        let d = repo();
+        let mark = d.path().join("ran");
+        let cmd = format!("touch '{}'; false", mark.display());
+        let set = |k: &str, v: &str| {
+            Command::new("git")
+                .arg("-C")
+                .arg(d.path())
+                .args(["config", k, v])
+                .output()
+                .unwrap();
+        };
+        set("diff.external", &cmd);
+        set("diff.evil.textconv", &cmd);
+        std::fs::write(d.path().join(".gitattributes"), "*.txt diff=evil\n").unwrap();
+        std::fs::write(d.path().join("f.txt"), "b\n").unwrap();
+        let d2 = diff(d.path(), Some("f.txt"), false);
+        assert!(d2.contains("+b"), "{d2}");
+        assert!(!mark.exists(), "an external diff or textconv ran");
+        // core.fsmonitor: the variables of the process neutralise it (as `git -c` would)
+        set("core.fsmonitor", &cmd);
+        let mut c = Command::new("git");
+        c.arg("-C").arg(d.path()).args(["status", "--porcelain"]);
+        for (k, v) in hardening_vars(None) {
+            c.env(k, v);
+        }
+        assert!(c.output().unwrap().status.success());
+        assert!(!mark.exists(), "core.fsmonitor ran");
+        assert!(
+            hardening_vars(Some("1")).is_empty(),
+            "a GIT_CONFIG_COUNT of the user is never overwritten"
+        );
+        assert!(hardened_names().contains(&"GIT_CONFIG_COUNT".to_string()));
+    }
 
     #[test]
     fn a_clone_plan_shows_the_exact_command_and_the_folder() {

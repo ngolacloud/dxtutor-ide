@@ -195,6 +195,8 @@ fn scan_using(
         "-U0".into(),
         "--no-color".into(),
         "--no-ext-diff".into(),
+        // a textconv command (the repository's config) would run, and could hide a secret from the scan
+        "--no-textconv".into(),
         "--diff-filter=ACMR".into(),
     ];
     match scope {

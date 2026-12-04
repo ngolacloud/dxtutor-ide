@@ -1724,6 +1724,25 @@ Não comenta por cima de uma proposta do Co-Dev (os números de linha não seria
 Testes: `tests/comments.domain.test.ts` (domínio + caso de uso) e `tests/comments.editor.test.ts`
 (no editor real do harness: posição do botão, caixa, Ctrl+Enter/Esc/lixo, o pedido ao `codev.ask`).
 
+## Segurança do próprio dxtutor (S1, `docs/v2/AUDIT-security.md`)
+
+O plano S1–S5 (pedido do dono, 2026-12-04: nem injecção de código nem ataques pelo dxtutor, e o código do Co-Dev sempre
+dentro do OWASP Top 10). Regras do S1, todas no Rust e com testes:
+- **Nada do repositório dá permissões sozinho.** `.dxtutor/permissions.json`: as `deny` valem sempre, as `allow` só com o
+  ficheiro confiado (`trust::is_trusted`, tipo `permissions` no `codev_agent_trust`; gravar as regras no painel confia-as
+  tal como gravadas; confiar aplica-as já às sessões abertas). O «permitir sempre» grava no `folder-permissions.json` do
+  utilizador (ao lado do `trusted.json`, por pasta), NUNCA no repositório (`Rules::remember(folder_file, root, regra)`).
+- **A confiança é SHA-256** (`trust::fingerprint`, `sha256:…`); uma gravada com o FNV antigo pede confiança outra vez.
+- **Sem sandbox do sistema** (`Policy::sandboxed = false`: macOS, Windows, sem bubblewrap), um comando que lê fora do
+  projecto (`Assessment::reads_outside`: caminho num argumento, no valor de uma opção, num `<`, num `cd`; `printenv`/`env`)
+  pergunta em todos os modos, sem «permitir sempre».
+- **O git do IDE não corre comandos do `.git/config` de uma pasta recebida:** `tutor_eval::git::harden_process_env` no
+  `main` (`core.fsmonitor=false`, `core.pager=cat` por `GIT_CONFIG_COUNT`; o PTY do humano tira-os) e `--no-ext-diff
+  --no-textconv` em cada diff/show com patch (um `diff.external` vazio parte o `git diff`). Diff novo do IDE = com as duas.
+- Um ref vindo de fora passa por `git::ref_arg_ok` (nunca uma opção) e leva `--`. O browser só abre `https:` (ou `http:`
+  desta máquina), sem shell (`commands/vault.rs::open_browser`). Ids de aprovação: `crypto.randomUUID()`. Texto do
+  modelo no chat: sempre por `esc`.
+
 ## Aprovação e auditoria partilhadas (r23 F1, `docs/v2/AUDIT-r23.md`)
 
 Tudo o que muda algo fora do editor (push, reset, apply, deploy, sync, exec, delete) pede aprovação com

@@ -380,6 +380,7 @@ pub fn diff(
             "diff",
             "--no-color",
             "--no-ext-diff",
+            "--no-textconv",
             "--relative",
             "-U3",
             base,
