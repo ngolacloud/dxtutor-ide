@@ -1,12 +1,17 @@
 # TypeScript: From Zero to Confident
 
 The official TypeScript course for the [dxtutor IDE](https://github.com/ngolacloud/dxtutor-ide)
-Learning Track. Modern TypeScript on Node.js, in 34 units and 170 steps: from your first
+Learning Track. Modern TypeScript on Node.js, in 34 units and 164 steps: from your first
 typed program to unions and narrowing, classes and generics, async code, SQLite with
 `node:sqlite`, conditional and mapped types, the event loop, and classic data structures and
 algorithms.
 
-Every unit opens with a **concepts** reading text, then alternates:
+Units 1 to 6 open with an interactive **lesson**, in English and Angolan Portuguese: programs to
+run, programs that fail on purpose so that you learn to read an error, and names and values drawn
+step by step. Then three **challenges** ask you to fix, write and complete a function, judged by
+hidden tests.
+
+The other units, for now in English only, open with a **concepts** reading text, then alternate:
 - **concept**: a short focused explanation;
 - **drill**: retype a complete program line by line, with a comment for every line;
 - **challenge**: implement a function or class, judged by hidden tests.
@@ -22,7 +27,8 @@ Every unit opens with a **concepts** reading text, then alternates:
 Since 2.0.0 the course is graded in its own container (`.devcontainer/`), not on your machine: you
 need Podman, Docker or delonix, and nothing else. The image has Node.js 22. **Prepare course** in
 the app builds it once (the only step that uses the network); every grading then runs offline, as
-a normal user, with the course read-only. Every image is pinned by digest.
+a normal user, with the course read-only. Every image is pinned by digest: Node.js 22 and the dxtutor
+grader (0.10.0; lessons need 0.9.0 or later).
 
 The app picks the first runtime it finds (Podman, Docker, delonix); set
 `DXTUTOR_COURSE_RUNTIME` to choose another.

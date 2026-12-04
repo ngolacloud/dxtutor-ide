@@ -1929,12 +1929,22 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const same = document.querySelector("#ebody .agx-view") === node;
     const branch = (await git("branch", "--list", run.worktree.branch)).stdout.trim();
     const inTree = (await sh("sh", ["-c", `test -d '${run.worktree.path}' && echo yes || echo no`])).stdout.trim();
+    // a barra lateral «Sessions» (features/sessions): o agente aparece na worktree dele, com o estado; clicar abre-o
+    (document.querySelector('.act[data-pane="sessions"]') as HTMLElement | null)?.click();
+    const sx = await wait(() => !!document.querySelector("#pane-sessions .sx-item.k-agent"), 5000);
+    const sxRow = document.querySelector<HTMLElement>("#pane-sessions .sx-item.k-agent");
+    const sxClass = sxRow?.className ?? "";
+    const sxBranch = [...document.querySelectorAll("#pane-sessions .sx-co.k-agent .sx-br")].map((e) => e.textContent ?? "").join(" ");
+    if (other) tabs.setActive(other.id);
+    sxRow?.click();
+    const sxOpened = await wait(() => document.querySelector("#ebody .agx-view") === node, 3000);
     agents.dismiss(run.id);
     const cleaning = agents.removeWorktree(run.worktree.key);
     const removeCmd = await approve();
     await cleaning;
     const gone = (await sh("sh", ["-c", `test -d '${run.worktree.path}' && echo yes || echo no`])).stdout.trim() === "no";
-    const out = { cmd: cmd?.slice(0, 200), term, ready, answered, exited, code: run.code, card, same, branch, inTree, removeCmd, gone };
+    const out = { cmd: cmd?.slice(0, 200), term, ready, answered, exited, code: run.code, card, same, branch, inTree, removeCmd, gone, sessions: { sx, sxClass, sxBranch, sxOpened } };
+    if (!sx || !/st-failed/.test(sxClass) || !sxBranch.includes(run.worktree.branch) || !sxOpened) throw new Error("agents (sessions sidebar): " + JSON.stringify(out));
     if (!cmd || !/worktree add -b agent\/claude-code-\d+ -- /.test(cmd) || !cmd.includes("dxtutor-fake-agent/claude") || !term || !ready || !answered || !exited || run.code !== 3 || !/st-failed/.test(card) || !same || !branch || inTree !== "yes" || !/worktree remove -- /.test(removeCmd ?? "") || !gone)
       throw new Error("agents: " + JSON.stringify(out));
     return out;

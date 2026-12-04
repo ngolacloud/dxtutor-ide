@@ -26,6 +26,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Personalizar o layout: o que a moldura mostra e onde fica cada parte](#personalizar-o-layout-o-que-a-moldura-mostra-e-onde-fica-cada-parte) — 3 acções
 - [Botão direito numa pasta do explorador: o fluxo do projecto à mão](#botao-direito-numa-pasta-do-explorador-o-fluxo-do-projecto-a-mao) — 2 acções
 - [Agentes externos: outras CLIs de código ao lado do Co-Dev](#agentes-externos-outras-clis-de-codigo-ao-lado-do-co-dev) — 2 acções
+- [Sessões: projectos, worktrees, conversas do Co-Dev e agentes num só sítio](#sessoes-projectos-worktrees-conversas-do-co-dev-e-agentes-num-so-sitio) — 2 acções
 
 ---
 
@@ -2993,6 +2994,76 @@ Escolhes o agente (os instalados dizem onde estão; os outros, como os instalar)
 - O dxtutor não funde nem publica o ramo do agente: isso é teu.
 
 <sub>Cobre: `agents:stop`, `agents:dismiss`, `agents:clean`</sub>
+
+---
+
+## Sessões: projectos, worktrees, conversas do Co-Dev e agentes num só sítio
+
+A vista «Sessões» da barra de actividade mostra tudo o que trabalha na pasta aberta: cada projecto do workspace, os checkouts onde se trabalha — a pasta principal, no ramo em uso, e as worktrees dos Co-Devs e dos agentes externos — e, em cada checkout, as conversas do Co-Dev e os agentes, com o estado, o modelo e há quanto tempo. O que precisa de ti conta na barra de actividade; o que acabou e ainda não viste aparece a negrito.
+
+<sub>Código: `ui-app/src/features/sessions/`, `ui-app/src/features/codev.ts`, `ui-app/src/features/agents/index.ts` · revisto em 2026-12-04</sub>
+
+| Acção | Onde |
+|---|---|
+| [Ver e abrir o que corre](#ver-e-abrir-o-que-corre) | barra de actividade › Sessões |
+| [Trocar de projecto e arrumar a vista](#trocar-de-projecto-e-arrumar-a-vista) | Sessões › nome do projecto · Sessões › ramo do checkout · Sessões › ◉ (só o activo) · Sessões › ＋ (lançar um agente) |
+
+### Ver e abrir o que corre
+
+**Onde:** barra de actividade › Sessões
+
+Cada linha é uma conversa do Co-Dev ou um agente externo, dentro do checkout em que trabalha. Clicar numa conversa mostra-a no painel do Co-Dev; clicar num agente abre o separador com o terminal dele. Uma issue à espera de que outra sessão feche também aparece, com a issue com que choca.
+
+**Como usar**
+
+1. Abre a pasta do projecto e carrega no ícone «Sessões» da barra de actividade.
+2. Procura a conversa ou o agente no checkout onde trabalha (a pasta principal ou uma worktree).
+3. Clica na linha para a abrir.
+
+**Fluxo (por dentro)**
+
+1. O Co-Dev regista `services.codevWork` (as sessões da faixa «Co-Devs», com o pedido, o modelo e as horas do mapa de agentes, e as worktrees `codev_worktrees`); os agentes registam `services.agents` (as corridas e as worktrees sobradas).
+2. `sessions/domain/tree.ts` arruma-os: uma conversa vai para o projecto da sua issue (H2), um agente para o projecto da pasta onde corre (a raiz, numa worktree), e cada um para o checkout em que trabalha. Primeiro o que precisa de ti, depois o que trabalha, depois o resto.
+3. A vista ouve as mudanças dos donos e redesenha-se no máximo a cada 50 ms; enquanto algo trabalha, a idade anda de segundo a segundo.
+
+**Dicas**
+
+- O número na barra de actividade conta as conversas com uma decisão à tua espera.
+- Um agente «calado» não escreveu nada há uns segundos: pode estar à tua espera ou a pensar — as CLIs não dizem qual.
+- Uma worktree sem nada a correr fica em itálico («nada a correr aqui»); limpa-a na faixa «Co-Devs» ou na faixa «Agentes».
+
+**Limites**
+
+- Só na app desktop com uma pasta aberta.
+- Mostra o que está aberto nesta janela: as conversas gravadas que não estão abertas retomam-se pelo Co-Dev.
+
+<sub>Cobre: `sessions:open`</sub>
+
+### Trocar de projecto e arrumar a vista
+
+**Onde:** Sessões › nome do projecto · Sessões › ramo do checkout · Sessões › ◉ (só o activo) · Sessões › ＋ (lançar um agente)
+
+Clicar num projecto que não é o actual torna-o o actual (o mesmo que o `◫` da barra de estado: o Project e as conversas novas passam a ser dele); clicar no actual fecha-o ou abre-o. Clicar no ramo de um checkout fecha ou abre a lista dele. O ◉ mostra só o que trabalha, espera ou está por ver. O ＋ lança um agente externo.
+
+**Como usar**
+
+1. Clica no nome de outro projecto para trabalhar nele.
+2. Carrega em ◉ para esconder o que já acabou e já viste.
+
+**Fluxo (por dentro)**
+
+1. Trocar de projecto chama `workspaceProjects.select` (lembrado por pasta). O que está aberto ou fechado e o filtro são só desta vista (não se gravam).
+2. O ＋ é o mesmo «Agents: Lançar um Agente…» da paleta (`services.agents.start`).
+
+**Dicas**
+
+- Um projecto fechado mostra quantas coisas estão activas nele.
+
+**Limites**
+
+- O ＋ só aparece com os agentes externos disponíveis (app desktop com pasta).
+
+<sub>Cobre: `sessions:project`, `sessions:checkout`, `sessions:filter`, `sessions:startAgent`</sub>
 
 ---
 

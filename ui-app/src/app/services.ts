@@ -112,6 +112,17 @@ export interface Services {
     open: (id: string) => void;
     start: (agent?: string) => Promise<void>;
     onChange: (f: () => void) => () => boolean;
+    /** as worktrees de agente sem nenhum a correr nelas (a barra lateral «Sessions») */
+    leftovers: () => import("../features/agents/domain/agents").AgentWorktree[];
+  };
+  /** as conversas do Co-Dev abertas, as issues à espera e as worktrees do Co-Dev, para a barra lateral «Sessions»
+   *  (features/codev regista; a barra lê no acto) */
+  codevWork: {
+    slots: () => import("../features/sessions/domain/tree").CodevInput[];
+    queued: () => import("../features/sessions/domain/tree").QueuedInput[];
+    worktrees: () => import("../features/sessions/domain/tree").CodevWorktreeInput[];
+    show: (id: number) => void;
+    onChange: (f: () => void) => () => unknown;
   };
   /** o RUN (features/runner, que avalia depois dos atalhos): correr o projecto como ele diz que corre */
   runner: {

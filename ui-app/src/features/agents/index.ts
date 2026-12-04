@@ -119,4 +119,5 @@ services.agents = {
   open: (id: string) => { const r = agents.get(id); if (r) openRun(r); },
   start: (agent?: string) => startFlow(agent),
   onChange: (f: () => void) => agents.onChange(f),
+  leftovers: () => agents.leftovers().map((w) => ({ key: w.key, branch: w.branch ?? w.key, path: w.path })),
 };
