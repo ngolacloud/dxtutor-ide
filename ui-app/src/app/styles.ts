@@ -57,3 +57,5 @@ import "../features/codebase/styles.css";
 import "../features/integration/styles.css";
 /* o RUN (R3): o separador «Run log» (prefixo rl-); a posição não decide nada */
 import "../features/runner/styles.css";
+/* os agentes externos: a faixa «Agentes» e o terminal de cada um (prefixo agx-); a posição não decide nada */
+import "../features/agents/styles.css";

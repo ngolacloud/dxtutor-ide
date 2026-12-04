@@ -16,7 +16,12 @@ cargo build -q -p dxtutor-ide
 G=$(mktemp -d)
 printf '#!/bin/sh\necho "$@" >> "%s/calls"\nexit 3\n' "$G" > "$G/gh"
 chmod +x "$G/gh"
-DXTUTOR_GH="$G/gh" DXTUTOR_SELFTEST="$T/report.json" ./target/debug/dxtutor-ide "$T"
+# external agents: a FAKE `claude` (never the real one, which would use the person's account) at the front of the PATH;
+# the «agents» step runs only when the claude it finds lives in a dxtutor-fake-agent folder
+mkdir -p "$G/dxtutor-fake-agent"
+printf '#!/bin/sh\necho "fake agent ready in $(pwd)"\nread line\necho "agent got: $line"\nexit 3\n' > "$G/dxtutor-fake-agent/claude"
+chmod +x "$G/dxtutor-fake-agent/claude"
+PATH="$G/dxtutor-fake-agent:$PATH" DXTUTOR_GH="$G/gh" DXTUTOR_SELFTEST="$T/report.json" ./target/debug/dxtutor-ide "$T"
 cat "$T/report.json"
 echo
 git -C "$T" log --all --oneline --graph

@@ -1,0 +1,21 @@
+/* feature agents: a faixa «Agentes» por cima da conversa do Co-Dev e o terminal de cada agente (prefixo agx-) */
+.ag-agents{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 13px;border-bottom:1px solid var(--border);background:var(--bg-panel)}
+.agx-h{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--fg-muted);margin-right:2px}
+.agx-card{display:inline-flex;align-items:center;max-width:100%;min-width:0;border:1px solid var(--border-strong);border-radius:9px;background:var(--bg-elevated);font-size:11.5px}
+.agx-card.st-failed{border-color:rgba(241,112,122,.45)}
+.agx-card.st-kept{border-style:dashed;color:var(--fg-muted)}
+.agx-pick{display:inline-flex;align-items:center;gap:6px;min-width:0;padding:4px 4px 4px 9px;color:var(--fg);text-align:left}
+.agx-dot{width:7px;height:7px;border-radius:50%;background:var(--fg-muted);flex:none}
+.st-working .agx-dot{background:var(--green);box-shadow:0 0 6px var(--green)}
+.st-quiet .agx-dot{background:var(--yellow)}
+.st-failed .agx-dot{background:var(--red)}
+.st-done .agx-dot,.st-kept .agx-dot{background:var(--fg-dim)}
+.agx-l{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:26ch}
+.agx-m{color:var(--fg-muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.agx-x{color:var(--fg-muted);padding:2px 7px 2px 3px}.agx-x:hover{color:var(--fg)}
+.agx-clean{color:var(--accent);padding:2px 8px 2px 4px;font-size:11px}.agx-clean:hover{text-decoration:underline}
+.agx-add{font-size:11.5px;color:var(--fg-muted);padding:3px 8px;border:1px dashed var(--border-strong);border-radius:9px}
+.agx-add:hover{color:var(--fg);border-color:var(--accent)}
+.agx-view{display:flex;flex-direction:column;height:100%;min-height:0;background:var(--bg-panel)}
+.agx-warn{flex:none;padding:4px 12px;font-size:11px;color:var(--fg-muted);border-bottom:1px solid var(--border)}
+.agx-term{flex:1;min-height:0;position:relative;padding:4px 0 0 10px}

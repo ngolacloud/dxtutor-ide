@@ -106,6 +106,13 @@ export interface Services {
   /** Multi Co-Dev (fase 4): o painel «Rever e integrar» de uma issue (features/integration, que avalia depois da faixa
    *  «Co-Devs» e do Project, que o abrem no acto) */
   integration: { open(key: string, project?: string): void };
+  /** os agentes externos (features/agents): as CLIs de outros a correr em terminais do dxtutor */
+  agents: {
+    runs: () => import("../features/agents/domain/agents").AgentRun[];
+    open: (id: string) => void;
+    start: (agent?: string) => Promise<void>;
+    onChange: (f: () => void) => () => boolean;
+  };
   /** o RUN (features/runner, que avalia depois dos atalhos): correr o projecto como ele diz que corre */
   runner: {
     available(): boolean; run(): Promise<void>; select(): Promise<void>; stop(): Promise<boolean>; running(): unknown;
