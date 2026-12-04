@@ -43,7 +43,7 @@ const CLIS: AgentCli[] = [
   { id: "claude-code", label: "Claude Code", program: "claude", found: "/bin/claude", install: "npm i -g x" },
   { id: "aider", label: "Aider", program: "aider", found: null, install: "pip install aider" },
 ];
-function world(o: { approve?: boolean; auditFails?: boolean; plan?: Partial<WorktreePlan>; removal?: Partial<Removal> } = {}) {
+function world(o: { approve?: boolean; auditFails?: boolean; plan?: Partial<WorktreePlan>; removal?: Partial<Removal>; listAnswer?: unknown } = {}) {
   const log: string[] = [];
   const toasts: string[] = [];
   const audits: Record<string, unknown>[] = [];
@@ -56,7 +56,7 @@ function world(o: { approve?: boolean; auditFails?: boolean; plan?: Partial<Work
     spawn: async (r) => { log.push(`spawn ${r.id} ${r.agent} ${r.cwd}`); return "/bin/claude"; },
     worktreePlan: async (_root, agent) => ({ available: true, reason: null, key: `${agent}-1`, branch: `agent/${agent}-1`, path: `/data/${agent}-1`, exists: false, newBranch: true, command: "git worktree add -b agent/claude-code-1 -- /data/claude-code-1 abc", ...o.plan }),
     worktreeCreate: async (_root, key, command) => { log.push(`create ${key} ${command}`); return { key, path: `/data/${key}`, branch: `agent/${key}`, dirty: [], prunable: false }; },
-    worktrees: async () => [{ key: "claude-code-9", path: "/data/claude-code-9", branch: "agent/claude-code-9", dirty: [], prunable: false }],
+    worktrees: async () => ("listAnswer" in o ? (o.listAnswer as never) : [{ key: "claude-code-9", path: "/data/claude-code-9", branch: "agent/claude-code-9", dirty: [], prunable: false }]),
     worktreeRemove: async (_root, key, command) => { log.push(command ? `remove ${key}` : `plan-remove ${key}`); return { key, path: "/d", branch: null, command: "git worktree remove -- /d", removed: !!command, dirty: [], ...o.removal }; },
   };
   const agents = makeAgents({
@@ -145,6 +145,12 @@ test("the terminal drives the state: output, silence, exit; a stopped run can be
   w.agents.dismiss(r.id);
   expect(w.agents.runs()).toEqual([]);
   expect(w.agents.backlog(r.id)).toBe("");
+});
+
+test("a backend that answers no list leaves no leftovers (the browser's fake IPC answers null)", async () => {
+  const w = world({ listAnswer: null });
+  await w.agents.refreshWorktrees();
+  expect(w.agents.leftovers()).toEqual([]);
 });
 
 test("cleaning a leftover worktree shows the exact command, never with uncommitted changes", async () => {
