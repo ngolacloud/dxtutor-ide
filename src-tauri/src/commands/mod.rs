@@ -8,6 +8,7 @@
 //! `study`, `missions`, `panel`.
 
 pub mod agent;
+pub mod agents;
 pub mod assistant;
 pub mod codebase;
 pub mod codeintel;

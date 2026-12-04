@@ -31,7 +31,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 367 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 373 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -51,7 +51,7 @@ dependências — só `bash`/`awk`/`grep`). Verifica:
   terminal, mensagens a um agente/par/assistente em curso, ditado, gravações com debounce) e os puros e baratos.
 - **A7–A8** — fronteiras da Clean Architecture das features extraídas (abaixo).
   A var `FEATURES` do `arch-check.sh` lista quais governam (hoje `codev`, `ext`,
-  `codereview`, `scm`, `debug`, `board`, `visualizer`, `infra`, `panel`, `learn`, `arch`, `testing`, `lsp`, `project`, `hood` — o «Under the hood» e o traço reais da A8 — `ops` — o separador Ops da A9 —, `codebase` — Dependencies e Onboarding da A10 —, `comments`, `welcome` — a página de boas-vindas da r23 F6 — `protect` — a protecção de dados da r23 F4a — `vault` — o Vault da r23 F4c — `deploy` — o deploy guiado da r23 F4c2 — e `integration` — o painel «Rever e integrar» da fase 4 do Multi Co-Dev — `editing` — pares, aspas e indentação ao escrever — e `explorer-menu` — o botão direito numa pasta do explorador, com o fluxo do projecto: backlog pelo Co-Dev, Project, conversa, testes, lint, RUN, terminal); cada nova
+  `codereview`, `scm`, `debug`, `board`, `visualizer`, `infra`, `panel`, `learn`, `arch`, `testing`, `lsp`, `project`, `hood` — o «Under the hood» e o traço reais da A8 — `ops` — o separador Ops da A9 —, `codebase` — Dependencies e Onboarding da A10 —, `comments`, `welcome` — a página de boas-vindas da r23 F6 — `protect` — a protecção de dados da r23 F4a — `vault` — o Vault da r23 F4c — `deploy` — o deploy guiado da r23 F4c2 — e `integration` — o painel «Rever e integrar» da fase 4 do Multi Co-Dev — `editing` — pares, aspas e indentação ao escrever —, `agents` — as CLIs de agentes de outros em terminais do dxtutor — e `explorer-menu` — o botão direito numa pasta do explorador, com o fluxo do projecto: backlog pelo Co-Dev, Project, conversa, testes, lint, RUN, terminal); cada nova
   extracção acrescenta-se lá. A `arch` (Studio de arquitectura de sistema, separador «Architecture»)
   é uma feature nova e tipada, separada do Studio do catálogo cloud (`features/studio.ts`). Nota: desde a U4i do ADR-0004 nenhuma
   feature tem `@ts-nocheck` (os resíduos `infra.ts`/`visualizer.ts` e o interpretador `vzRun`
@@ -876,6 +876,34 @@ R4 integração.
   Run log. Barra e cartão acompanham no máximo 3×/s; o painel só redesenha com o Services à vista
   (`services.panel.redrawServices`). O passo `run` do auto-teste corre um Makefile real numa pasta temporária: Ctrl+R,
   aprovação, níveis, filtro, ligação, barra, cartão, modo debug e Shift+F5. Testes: `tests/runner.card.test.ts`.
+
+## Agentes externos ao lado do Co-Dev (`src-tauri/src/agents.rs`, `ui-app/src/features/agents/`, 2026-12-04)
+
+Decisão do dono (as capturas do Orca/Cursor/T3 Code são só referência: nunca os nomes nem o aspecto deles): as CLIs de
+agentes de outros — Claude Code, Codex CLI, Gemini CLI, Aider, OpenCode — correm num terminal do dxtutor, na pasta
+aberta ou numa worktree só delas, com estado e idade. Fase 1 de 4 (2: barra lateral por projecto; 3: resumo do diff no
+chat; 4: pré-visualização localhost e quotas).
+- **Regras no Rust:** só correm os programas do `agents::CATALOG` (ids que nunca são os dos fornecedores do Co-Dev),
+  achados no PATH da shell de login; a UI manda o id, nunca uma linha de comando. `pty::spawn_agent` lança-o num PTY
+  com o ambiente da shell de login e a máscara SEM retenção (é interactivo). A worktree é a do `gitwork::codev` noutra
+  base (`app_local_data_dir/agent-worktrees`, à parte das dos Co-Devs), num ramo NOVO `agent/<agente>-<n>`:
+  `agents::next_key` salta as worktrees e os ramos que existem (um ramo antigo nunca é reaproveitado); criar só corre o
+  comando aprovado; remover nunca força e o ramo fica. Comandos `agents_detect`, `agents_spawn`, `agents_worktree_plan`,
+  `agents_worktree_create`, `agents_worktrees`, `agents_worktree_remove` (373).
+- **O agente corre FORA da política, da sandbox e da redacção do dxtutor** (é o programa do fabricante, com a conta da
+  pessoa): o diálogo partilhado mostra o comando exacto (os git da worktree e o programa) e o registo de auditoria
+  (`agents.start`, `agents.worktree.remove`; feature `agents`) recebe-o antes e com o resultado — sem auditoria não corre.
+- **UI** (A7/A8): `domain/agents.ts` (estado `working`/`quiet`/`done`/`failed` — «quiet» é o silêncio no terminal, nunca
+  «à tua espera», as CLIs não o dizem —, idade, ordem, o comando mostrado), `application/agents-service.ts` (o caso de
+  uso, o registo da saída para a vista o repor), `ui/terminal.ts` (um xterm por corrida no separador `xagent`; o MESMO
+  nó volta ao `#ebody` em cada visita, como o `parkAgent`), `ui/strip-view.ts` (a faixa `#ag-agents` por cima do
+  `#ag-msgs`, classes `agx-*`, nunca `.cdv-card`: os testes do Multi Co-Dev contam esses). A faixa só existe com uma
+  corrida, uma worktree sobrada ou uma CLI instalada numa pasta aberta: no browser e nos goldens não aparece (nenhum
+  golden mudou). Paleta: «Agents: Start an Agent…», «Agents: Show Running Agents». `services.agents` é para a barra
+  lateral da fase 2.
+- Testes: `cargo test -p dxtutor-ide --lib agents::` (um repositório real: ramo novo, ramo antigo saltado),
+  `tests/agents.test.ts` e o passo `agents` do auto-teste (um `claude` FALSO numa pasta `dxtutor-fake-agent` do PATH —
+  o `scripts/selftest.sh` põe-no; sem ele o passo não corre, para nunca lançar o verdadeiro).
 
 ## A barra de título é nossa (`ui-app/src/features/titlebar/`, 2026-12-01)
 

@@ -104,3 +104,5 @@ import "./features/layout/index";
 import "./features/integration/index";
 /* o RUN (R2): correr o projecto como ele diz que corre (services.runner; as teclas em app/run-keys.ts) */
 import "./features/runner/index";
+/* os agentes externos (Claude Code, Codex CLI, …) em terminais do dxtutor, cada um na pasta ou numa worktree só dele */
+import "./features/agents/index";

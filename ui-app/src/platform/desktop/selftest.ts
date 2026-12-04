@@ -1751,6 +1751,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     await step("lspResources", () => lspResourcesProbe());
     await step("run", () => runProbe());
     await step("infraProject", () => infraProjectProbe());
+    await step("agents", () => agentsProbe());
   }
   /* o botão direito numa pasta do explorador (features/explorer-menu): na raiz, um projecto do workspace, as entradas do
      fluxo do projecto; «Abrir no terminal» abre uma shell nessa pasta */
@@ -1892,6 +1893,53 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
   /* RUN (R4): um Makefile real numa pasta temporária, conduzido como uma pessoa — Ctrl+R, a aprovação da 1.ª vez, o
      «Run log» (níveis, o filtro de erros, a ligação `ficheiro:linha`), o `#st-run`, o cartão do Services, o modo debug
      (reinicia com RUST_LOG=debug) e Shift+F5. No fim volta à pasta do auto-teste e apaga a temporária. */
+  /* Agentes externos: um agente FALSO (um `claude` numa pasta `dxtutor-fake-agent` do PATH — nunca o verdadeiro, que
+     usaria a conta da pessoa) lançado numa worktree nova pela aprovação partilhada, no separador dele (o xterm), a
+     responder ao que se escreve, a sair com o código 3 (a faixa di-lo), o mesmo terminal depois de trocar de
+     separador, e a worktree limpa pelo comando aprovado. Sem o agente falso no PATH, o passo diz porquê e não corre. */
+  async function agentsProbe(): Promise<unknown> {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    const approve = async () => {
+      const ok = await wait(() => !!document.querySelector("#approval .appr-cmd"), 10000);
+      const cmd = document.querySelector("#approval .appr-cmd")?.textContent ?? "";
+      (document.querySelector("#approval #appr-ok") as HTMLElement | null)?.click();
+      return ok ? cmd : null;
+    };
+    const { agents } = await import("../../features/agents/index");
+    const cli = (await agents.detect(true)).find((c) => c.id === "claude-code");
+    if (!cli?.found || !cli.found.includes("/dxtutor-fake-agent/")) return { skipped: "no fake agent on the PATH (a dxtutor-fake-agent/claude)", found: cli?.found ?? null };
+    const started = agents.start("claude-code", { worktree: true });
+    const cmd = await approve();
+    const run = await started;
+    if (!run || !run.worktree) throw new Error("agents: not started " + JSON.stringify({ cmd }));
+    services.agents!.open(run.id);
+    const term = await wait(() => !!document.querySelector("#ebody .agx-view .xterm"), 5000);
+    const ready = await wait(() => agents.backlog(run.id).includes("fake agent ready"), 10000);
+    const node = document.querySelector("#ebody .agx-view");
+    await agents.write(run.id, "hello\r");
+    const answered = await wait(() => agents.backlog(run.id).includes("agent got: hello"), 10000);
+    const exited = await wait(() => agents.get(run.id)?.exitedAt != null, 10000);
+    const card = document.querySelector("#ag-agents .agx-card")?.className ?? "";
+    // trocar de separador e voltar: o mesmo nó (o xterm continua vivo)
+    const tabs = await import("../../features/tabs");
+    const { editorStore } = await import("../../app/store/editor");
+    const other = editorStore.tabs.find((t) => t.id !== run.id);
+    if (other) tabs.setActive(other.id);
+    services.agents!.open(run.id);
+    const same = document.querySelector("#ebody .agx-view") === node;
+    const branch = (await git("branch", "--list", run.worktree.branch)).stdout.trim();
+    const inTree = (await sh("sh", ["-c", `test -d '${run.worktree.path}' && echo yes || echo no`])).stdout.trim();
+    agents.dismiss(run.id);
+    const cleaning = agents.removeWorktree(run.worktree.key);
+    const removeCmd = await approve();
+    await cleaning;
+    const gone = (await sh("sh", ["-c", `test -d '${run.worktree.path}' && echo yes || echo no`])).stdout.trim() === "no";
+    const out = { cmd: cmd?.slice(0, 200), term, ready, answered, exited, code: run.code, card, same, branch, inTree, removeCmd, gone };
+    if (!cmd || !/worktree add -b agent\/claude-code-\d+ -- /.test(cmd) || !cmd.includes("dxtutor-fake-agent/claude") || !term || !ready || !answered || !exited || run.code !== 3 || !/st-failed/.test(card) || !same || !branch || inTree !== "yes" || !/worktree remove -- /.test(removeCmd ?? "") || !gone)
+      throw new Error("agents: " + JSON.stringify(out));
+    return out;
+  }
+
   async function runProbe(): Promise<unknown> {
     const original = R.root as string;
     const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
