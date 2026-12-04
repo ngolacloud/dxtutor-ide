@@ -1050,6 +1050,12 @@ mod python_tests {
     #[test]
     fn typescript_basics_tem_a_forma_do_curso_oficial() {
         forma_oficial("typescript-basics", "typescript");
+        // As unidades u01–u06 abrem com uma lição; a apresentação também está em português.
+        let c = repo_course("typescript-basics").unwrap();
+        for u in &c.units[..6] {
+            assert!(!u.steps[0].lesson.is_empty(), "{} sem lição", u.id);
+        }
+        assert!(!c.pt.title.is_empty() && !c.pt.overview.is_empty());
     }
 
     #[test]
