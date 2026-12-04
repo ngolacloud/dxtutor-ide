@@ -152,7 +152,10 @@ fn edit_and_write_refuse_a_file_changed_since_the_read() {
         "{}",
         r.content
     );
-    let r = w.call("write", json!({"path": "a.rs", "content": "tudo novo"}));
+    let r = w.call(
+        "write",
+        json!({"path": "a.rs", "content": "tudo novo", "rewrite": true, "reason": "teste"}),
+    );
     assert!(r.is_error && r.content.contains("mudou"));
     assert_eq!(
         w.get("a.rs"),
@@ -173,15 +176,18 @@ fn write_creates_new_files_and_needs_a_read_to_overwrite() {
     assert!(w.get("novo/dir/a.md").ends_with("```\n"));
 
     w.put("b.txt", "velho");
+    // toolset 19 (E1): over an existing file only a declared rewrite, and only after a read
+    let rewrite = json!({"path": "b.txt", "content": "novo", "rewrite": true, "reason": "teste"});
     assert!(w
-        .call("write", json!({"path": "b.txt", "content": "novo"}))
+        .call("write", rewrite.clone())
         .content
         .contains("antes de o alterar"));
     w.call("read", json!({"path": "b.txt"}));
     assert!(w
         .call("write", json!({"path": "b.txt", "content": "novo"}))
         .content
-        .contains("sobrescrito"));
+        .starts_with("REWRITE_REFUSED"));
+    assert!(w.call("write", rewrite).content.contains("sobrescrito"));
     assert_eq!(w.get("b.txt"), "novo");
 }
 

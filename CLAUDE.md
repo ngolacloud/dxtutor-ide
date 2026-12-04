@@ -106,6 +106,15 @@ features/codev.ts  RESÍDUO strangler (fora da subárvore): publica os shims win
   os consumidores (app.ts/board.ts) migrarem (passo 6 do ADR: trocar `window.FS`
   por comandos Tauri).
 
+### O código só muda pelo editor (E1, conjunto 19, `docs/v2/RF-CODEV-STREAM.md` §10a)
+
+Regra do dono (2026-12-04): o Dev acompanha no editor o que o agente escreve, e nunca um ficheiro inteiro para
+mudar uma parte. O `write` só cria ficheiros (num que existe: `REWRITE_REFUSED`, salvo `rewrite: true` + `reason`,
+que pergunta SEMPRE ao humano); com os hunks ligados, o que um `bash` escreve é reposto e proposto como hunks
+(`tutor_agent::bash_review`, chamada `<bash>~n` com `via`), e só fica o aceite; a sessão à vista numa worktree
+segue-se ao vivo, só de leitura (`worktrees.followLive`). Os agentes externos escrevem no disco deles (o ACP é o
+caminho). Testes: `cargo test -p tutor-agent bash_review --test hunks_loop --test flow --test tools`.
+
 ### Tokens do agente v2 (fase 1)
 
 O primeiro pedido de uma conversa neste repositório desceu de ~17k para ~7k tokens
@@ -116,7 +125,7 @@ O primeiro pedido de uma conversa neste repositório desceu de ~17k para ~7k tok
   tem de saber SEMPRE vai no início deste ficheiro.
 - **Resultados**: `read` dá 500 linhas sem `limit` (28 KB no máximo), `grep` 150 linhas com o total,
   `bash` 20k caracteres (sobretudo o fim), a rede do loop 30k; cada corte diz como pedir o resto.
-- **Conjunto 9** (`TOOLSET_VERSION`): `finish_issue` só nas sessões de uma issue, `arch_propose` só
+- **Conjunto 9** (`TOOLSET_VERSION`, hoje 19): `finish_issue` só nas sessões de uma issue, `arch_propose` só
   nas de arquitectura (`SessionMeta.scopes`, gravado; uma retoma usa o gravado). Mudar a descrição
   de uma ferramenta muda o prefixo das sessões antigas: vai sempre atrás de uma versão nova.
 - **Cache**: o breakpoint do system prompt do Claude vive 1 hora (escrita a 2×, as pausas de revisão

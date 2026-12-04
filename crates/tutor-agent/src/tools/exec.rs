@@ -224,6 +224,8 @@ pub struct Bash {
     pub sandbox: Option<std::sync::Arc<crate::os_sandbox::OsSandbox>>,
     /// Toolset 12: the `unsandboxed` parameter is offered.
     pub escape: bool,
+    /// Toolset 19 (E1): the description says files never change through the shell.
+    pub v19: bool,
 }
 
 /// What the model sees appended when a command failed because of the sandbox.
@@ -242,6 +244,14 @@ impl Tool for Bash {
         "bash"
     }
     fn description(&self) -> &str {
+        if self.v19 {
+            return "Corre um comando de shell na raiz do projecto e devolve o exit code, stdout e \
+                    stderr. Para builds, testes, linters e git. Não é interactivo (sem stdin). \
+                    `timeout_secs` até 600 (por omissão 120). Lê com read/grep/glob. Nunca alteres \
+                    ficheiros do projecto pela shell (`sed -i`, `>`, `tee`, `cat <<EOF`, `mv`): \
+                    usa `edit`/`edit_lines` e `write` (só ficheiros novos). O que um comando mudar \
+                    nos ficheiros pode voltar atrás e ir ao humano como proposta.";
+        }
         "Corre um comando de shell na raiz do projecto e devolve o exit code, stdout e stderr. \
          Para builds, testes, linters e git. Não é interactivo (sem stdin). `timeout_secs` até \
          600 (por omissão 120). Prefere read/grep/glob/edit para ler e alterar ficheiros."
