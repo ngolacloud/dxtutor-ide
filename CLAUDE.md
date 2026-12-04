@@ -115,6 +115,29 @@ que pergunta SEMPRE ao humano); com os hunks ligados, o que um `bash` escreve é
 segue-se ao vivo, só de leitura (`worktrees.followLive`). Os agentes externos escrevem no disco deles (o ACP é o
 caminho). Testes: `cargo test -p tutor-agent bash_review --test hunks_loop --test flow --test tools`.
 
+### A especificação antes do código (E2, conjunto 20, `tutor_board::project::spec`)
+
+Engenharia, não vibe coding (decisão do dono, 2026-12-04): requisitos, regras, qualidade e decisões são ficheiros
+do projecto, revistos como código. `docs/spec/README.md` (o produto e o `## Contexto`: mercado, moeda, público,
+modelo de venda, onde corre, dados pessoais), `requirements.md` (`## RF-n — título`, `Prioridade:` MoSCoW, `Estado:`,
+`Regras:`, `Código:` — onde vive —, `Critérios:` em Dado/Quando/Então), `business-rules.md` (`RN-n`), `quality.md`
+(`RNF-n`: `Característica:` ISO/IEC 25010, `Métrica:`, `Verificação:`), `constraints.md` (`RT-n`) e
+`docs/adr/NNNN-*.md` (`Estado:`, Contexto, Decisão, Consequências). Chaves em português ou inglês.
+- **As regras são do Rust** (`spec::check`): ids únicos e no ficheiro do seu tipo, referências que existem, critérios
+  GWT, prioridade, característica/métrica/verificação, ADR com estado e secções, `Código:` de um RF implementado que
+  existe. O que só o humano sabe é `gap` (contexto por responder, prioridade em falta), nunca um palpite.
+- **Rastreio** (`spec::trace`): de um caminho, os RF cujo `Código:` o cobre, as RN que seguem e os OUTROS requisitos
+  que seguem as mesmas RN (onde a mudança pode partir algo) — e os ADR que os nomeiam.
+- **Co-Dev:** a `ide` do conjunto 20 (`IdeTool.spec`, `host_tools_v20` no lugar da 14) tem `spec.check`, `spec.show` e
+  `spec.trace` (este junta as issues do Project que nomeiam os ids); lê a especificação da árvore em que a sessão
+  trabalha (uma worktree, no Multi Co-Dev). O `/spec <contexto>` (comando embutido) pergunta primeiro, num só
+  `ask_human` (mercado, moeda, público, venda, onde corre, dados pessoais e a lei, metas de qualidade), e escreve só em
+  `docs/spec`/`docs/adr`, pelo editor (E1); o `/backlog` passa a nomear o RF de cada issue; a skill `specification`
+  diz para fazer `spec.trace` antes de mudar código. Seguem-se a vista na UI e a ligação issue↔RF (E2b), o reverso (E3)
+  e a porta guiada (E4).
+- Testes: `cargo test -p tutor-board spec::`, `cargo test -p dxtutor-ide --lib ide_tool host_tools`,
+  `cargo test -p tutor-agent extensions::`.
+
 ### Tokens do agente v2 (fase 1)
 
 O primeiro pedido de uma conversa neste repositório desceu de ~17k para ~7k tokens
@@ -125,7 +148,7 @@ O primeiro pedido de uma conversa neste repositório desceu de ~17k para ~7k tok
   tem de saber SEMPRE vai no início deste ficheiro.
 - **Resultados**: `read` dá 500 linhas sem `limit` (28 KB no máximo), `grep` 150 linhas com o total,
   `bash` 20k caracteres (sobretudo o fim), a rede do loop 30k; cada corte diz como pedir o resto.
-- **Conjunto 9** (`TOOLSET_VERSION`, hoje 19): `finish_issue` só nas sessões de uma issue, `arch_propose` só
+- **Conjunto 9** (`TOOLSET_VERSION`, hoje 20): `finish_issue` só nas sessões de uma issue, `arch_propose` só
   nas de arquitectura (`SessionMeta.scopes`, gravado; uma retoma usa o gravado). Mudar a descrição
   de uma ferramenta muda o prefixo das sessões antigas: vai sempre atrás de uma versão nova.
 - **Cache**: o breakpoint do system prompt do Claude vive 1 hora (escrita a 2×, as pausas de revisão

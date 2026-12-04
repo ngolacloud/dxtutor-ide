@@ -1,0 +1,1347 @@
+//! E2: the project's specification, as files the team reviews like code — never a database.
+//!
+//! - `docs/spec/README.md`: the product and its context (`## Context`/`## Contexto`): market, currency, audience,
+//!   sales model, where it runs and the personal data it keeps. A field without an answer is a GAP (a question for
+//!   the human), never a guess.
+//! - `docs/spec/requirements.md` (`RF-n`), `business-rules.md` (`RN-n`), `quality.md` (`RNF-n`, by an ISO/IEC 25010
+//!   characteristic, with a metric and how it is verified) and `constraints.md` (`RT-n`): one `## ID — title` heading
+//!   per item, then `Key: value` lines (Portuguese or English keys) and lists.
+//! - `docs/adr/NNNN-slug.md`: one decision each (`# NNNN. Title`, `Status:`/`Estado:`, Context, Decision,
+//!   Consequences).
+//!
+//! [`load`] reads them, [`check`] says what is wrong (`error`) and what is missing (`gap`), in words the model or the
+//! person can act on, and [`trace`] answers «what does a change here touch?»: the requirements whose `Code:` covers a
+//! path, the rules they follow and the OTHER requirements that follow the same rules (the code they cover is where a
+//! change may break something), and the decisions that name any of them. Rules here, never in the prompt.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::Path;
+
+use serde::Serialize;
+
+use super::plan::scope_matches;
+
+pub const SPEC_DIR: &str = "docs/spec";
+pub const ADR_DIR: &str = "docs/adr";
+const MAX_FILE: u64 = 512 * 1024;
+const MAX_ADRS: usize = 300;
+
+/// The item files: (file, id prefix, what it holds).
+pub const FILES: &[(&str, &str, &str)] = &[
+    ("requirements.md", "RF", "functional requirements"),
+    ("business-rules.md", "RN", "business rules"),
+    ("quality.md", "RNF", "quality requirements"),
+    ("constraints.md", "RT", "technical constraints"),
+];
+
+/// The context the README answers, with the keys accepted for each (Portuguese and English).
+pub const CONTEXT: &[(&str, &[&str])] = &[
+    ("market", &["mercado", "market", "mercados", "markets"]),
+    ("currency", &["moeda", "currency", "moedas", "currencies"]),
+    (
+        "audience",
+        &["público", "publico", "audience", "utilizadores", "users"],
+    ),
+    (
+        "salesModel",
+        &[
+            "modelo de venda",
+            "sales model",
+            "modelo de negócio",
+            "modelo de negocio",
+            "business model",
+        ],
+    ),
+    (
+        "platform",
+        &["onde corre", "plataforma", "platform", "runs on"],
+    ),
+    (
+        "personalData",
+        &["dados pessoais", "personal data", "privacidade", "privacy"],
+    ),
+];
+
+/// ISO/IEC 25010:2023 product quality characteristics, with the words accepted for each.
+pub const ISO25010: &[(&str, &[&str])] = &[
+    (
+        "functional suitability",
+        &[
+            "functional suitability",
+            "adequacao funcional",
+            "adequação funcional",
+        ],
+    ),
+    (
+        "performance efficiency",
+        &[
+            "performance efficiency",
+            "performance",
+            "eficiencia de desempenho",
+            "eficiência de desempenho",
+            "desempenho",
+        ],
+    ),
+    ("compatibility", &["compatibility", "compatibilidade"]),
+    (
+        "interaction capability",
+        &[
+            "interaction capability",
+            "usability",
+            "capacidade de interaccao",
+            "capacidade de interação",
+            "capacidade de interacção",
+            "usabilidade",
+        ],
+    ),
+    (
+        "reliability",
+        &["reliability", "fiabilidade", "confiabilidade"],
+    ),
+    ("security", &["security", "seguranca", "segurança"]),
+    (
+        "maintainability",
+        &["maintainability", "manutenibilidade", "manutibilidade"],
+    ),
+    (
+        "flexibility",
+        &[
+            "flexibility",
+            "portability",
+            "flexibilidade",
+            "portabilidade",
+        ],
+    ),
+    (
+        "safety",
+        &[
+            "safety",
+            "seguranca operacional",
+            "segurança operacional",
+            "protecao",
+            "protecção",
+            "proteção",
+        ],
+    ),
+];
+
+const PRIORITIES: &[(&str, &[&str])] = &[
+    ("must", &["must", "deve", "obrigatorio", "obrigatório"]),
+    ("should", &["should", "deveria", "importante"]),
+    ("could", &["could", "poderia", "desejavel", "desejável"]),
+    ("wont", &["won't", "wont", "nao vai", "não vai", "fora"]),
+];
+
+const ADR_STATUSES: &[(&str, &[&str])] = &[
+    ("proposed", &["proposed", "proposto", "proposta"]),
+    ("accepted", &["accepted", "aceite", "aceito", "aceita"]),
+    ("rejected", &["rejected", "rejeitado", "rejeitada"]),
+    (
+        "superseded",
+        &[
+            "superseded",
+            "substituido",
+            "substituído",
+            "substituida",
+            "substituída",
+        ],
+    ),
+    ("deprecated", &["deprecated", "obsoleto", "obsoleta"]),
+];
+
+const ADR_SECTIONS: &[(&str, &[&str])] = &[
+    ("context", &["context", "contexto"]),
+    ("decision", &["decision", "decisão", "decisao"]),
+    (
+        "consequences",
+        &["consequences", "consequências", "consequencias"],
+    ),
+];
+
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Item {
+    pub id: String,
+    pub title: String,
+    pub file: String,
+    pub line: usize,
+    /// The `Key: value` lines, by the key as written (lower case).
+    pub fields: BTreeMap<String, String>,
+    pub criteria: Vec<String>,
+    /// The code it covers (`Code:`/`Código:`), relative to the project; globs allowed.
+    pub code: Vec<String>,
+    /// The ids it names (`RF-2`, `RN-1`, `ADR-3`…), its own excluded.
+    pub refs: Vec<String>,
+}
+
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Adr {
+    /// `ADR-<n>` (the number of the file name, without the zeros).
+    pub id: String,
+    pub number: u32,
+    pub title: String,
+    pub file: String,
+    /// The normalised status (`proposed`, `accepted`…), empty when it has none or one we do not know.
+    pub status: String,
+    pub status_text: String,
+    pub sections: Vec<String>,
+    pub refs: Vec<String>,
+}
+
+#[derive(Serialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Spec {
+    /// `docs/spec` exists.
+    pub exists: bool,
+    pub title: String,
+    /// The context fields the README answers (normalised key → answer).
+    pub context: BTreeMap<String, String>,
+    pub requirements: Vec<Item>,
+    pub rules: Vec<Item>,
+    pub quality: Vec<Item>,
+    pub constraints: Vec<Item>,
+    pub adrs: Vec<Adr>,
+    /// Files that could not be read (too big, not text).
+    pub unreadable: Vec<String>,
+    /// Literal code paths that do not exist in the folder (globs are never checked).
+    #[serde(skip)]
+    missing_paths: HashSet<String>,
+    /// What the parser found wrong (headings without an id).
+    #[serde(skip)]
+    parse_problems: Vec<Problem>,
+}
+
+impl Spec {
+    pub fn items(&self) -> impl Iterator<Item = &Item> {
+        self.requirements
+            .iter()
+            .chain(&self.rules)
+            .chain(&self.quality)
+            .chain(&self.constraints)
+    }
+
+    pub fn item(&self, id: &str) -> Option<&Item> {
+        let id = id.trim().to_uppercase();
+        self.items().find(|i| i.id == id)
+    }
+
+    pub fn adr(&self, id: &str) -> Option<&Adr> {
+        let n = adr_number(id)?;
+        self.adrs.iter().find(|a| a.number == n)
+    }
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Problem {
+    /// Stable, for the UI: `NO_SPEC`, `CONTEXT_GAP`, `DUP_ID`, `WRONG_FILE`, `BAD_ID`, `NO_CRITERIA`,
+    /// `CRITERION_NOT_GWT`, `NO_PRIORITY`, `BAD_PRIORITY`, `NFR_NO_CHARACTERISTIC`, `NFR_BAD_CHARACTERISTIC`,
+    /// `NFR_NO_METRIC`, `NFR_NO_VERIFICATION`, `BAD_REF`, `BAD_PATH`, `CODE_NOT_FOUND`, `NO_CODE`, `ADR_BAD_NAME`,
+    /// `ADR_NO_STATUS`, `ADR_BAD_STATUS`, `ADR_MISSING_SECTION`, `UNREADABLE`.
+    pub code: &'static str,
+    /// `error`: the spec is wrong; `gap`: something is missing that only the human can answer.
+    pub severity: &'static str,
+    pub file: String,
+    pub line: usize,
+    pub id: String,
+    pub message: String,
+}
+
+fn problem(
+    code: &'static str,
+    gap: bool,
+    file: &str,
+    line: usize,
+    id: &str,
+    message: String,
+) -> Problem {
+    Problem {
+        code,
+        severity: if gap { "gap" } else { "error" },
+        file: file.into(),
+        line,
+        id: id.into(),
+        message,
+    }
+}
+
+/// Lower case without the Portuguese accents, for comparing words.
+fn fold(s: &str) -> String {
+    s.trim()
+        .to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'á' | 'à' | 'â' | 'ã' => 'a',
+            'é' | 'ê' => 'e',
+            'í' => 'i',
+            'ó' | 'ô' | 'õ' => 'o',
+            'ú' => 'u',
+            'ç' => 'c',
+            c => c,
+        })
+        .collect()
+}
+
+/// The canonical name a word stands for in `table` (folded comparison; the answer may say more after it). The
+/// longest word wins: «segurança operacional» is safety, «segurança» security.
+fn canon(table: &[(&'static str, &[&str])], text: &str) -> Option<&'static str> {
+    let t = fold(text);
+    let t = t.trim_matches(|c: char| c == '*' || c == '`' || c == '_' || c.is_whitespace());
+    let fits = |w: &str| {
+        t == w
+            || t.strip_prefix(w)
+                .is_some_and(|rest| rest.starts_with([' ', '(', ',', ':', '.', ';']))
+    };
+    table
+        .iter()
+        .flat_map(|(name, words)| words.iter().map(move |w| (*name, fold(w))))
+        .filter(|(_, w)| fits(w))
+        .max_by_key(|(_, w)| w.len())
+        .map(|(name, _)| name)
+}
+
+/// `RF-3`, `RN-12`, `RNF-1`, `RT-2` → the prefix, if `s` is one.
+fn id_prefix(s: &str) -> Option<&'static str> {
+    let (p, n) = s.split_once('-')?;
+    if n.is_empty() || !n.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    ["RF", "RN", "RNF", "RT", "ADR"]
+        .into_iter()
+        .find(|x| *x == p)
+}
+
+/// The ids named in `text` (`RF-2`, `ADR-0003` → `ADR-3`), in order, without repeats.
+pub fn ids_in(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    let cs: Vec<char> = text.chars().collect();
+    let mut i = 0;
+    while i < cs.len() {
+        let start_ok = i == 0 || !cs[i - 1].is_alphanumeric();
+        if start_ok && cs[i].is_ascii_uppercase() {
+            let mut j = i;
+            while j < cs.len() && cs[j].is_ascii_uppercase() {
+                j += 1;
+            }
+            if j < cs.len() && cs[j] == '-' {
+                let mut k = j + 1;
+                while k < cs.len() && cs[k].is_ascii_digit() {
+                    k += 1;
+                }
+                let end_ok = k == cs.len() || !cs[k].is_alphanumeric();
+                if k > j + 1 && end_ok {
+                    let word: String = cs[i..k].iter().collect();
+                    if let Some(p) = id_prefix(&word) {
+                        let id = if p == "ADR" {
+                            format!("ADR-{}", word[4..].parse::<u32>().unwrap_or(0))
+                        } else {
+                            word
+                        };
+                        if !out.contains(&id) {
+                            out.push(id);
+                        }
+                    }
+                    i = k;
+                    continue;
+                }
+            }
+            i = j.max(i + 1);
+            continue;
+        }
+        i += 1;
+    }
+    out
+}
+
+fn adr_number(id: &str) -> Option<u32> {
+    let id = id.trim().to_uppercase();
+    id.strip_prefix("ADR-")?.parse().ok()
+}
+
+/// A `Key: value` line (`Key: v`, `- Key: v`, `**Key:** v`, `- **Key**: v`), the key folded.
+fn key_value(line: &str) -> Option<(String, String)> {
+    let l = line.trim().trim_start_matches(['-', '*', '+']).trim_start();
+    let l = l.strip_prefix("**").unwrap_or(l);
+    let (k, v) = l.split_once(':')?;
+    let k = k.trim().trim_end_matches("**").trim();
+    let v = v.trim().trim_start_matches("**").trim();
+    if k.is_empty() || k.len() > 40 || k.contains('`') || k.contains('/') {
+        return None;
+    }
+    // a criterion «Dado …: …» is not a key
+    let f = fold(k);
+    if ["dado", "given", "quando", "when", "entao", "then"]
+        .iter()
+        .any(|w| f.starts_with(w))
+    {
+        return None;
+    }
+    Some((f, v.to_string()))
+}
+
+fn field<'a>(it: &'a Item, keys: &[&str]) -> Option<&'a str> {
+    keys.iter()
+        .find_map(|k| it.fields.get(&fold(k)))
+        .map(String::as_str)
+        .filter(|v| !v.trim().is_empty())
+}
+
+const CODE_KEYS: &[&str] = &["código", "codigo", "code", "ficheiros", "files"];
+const CRITERIA_KEYS: &[&str] = &[
+    "critérios",
+    "criterios",
+    "critérios de aceitação",
+    "criterios de aceitacao",
+    "criteria",
+    "acceptance criteria",
+    "aceitação",
+    "acceptance",
+];
+
+/// The paths in a `Code:` value or list item: separated by commas or spaces, backticks dropped.
+fn paths_in(v: &str) -> Vec<String> {
+    v.split([',', ';', ' '])
+        .map(|p| p.trim().trim_matches('`').trim())
+        .filter(|p| !p.is_empty() && *p != "-")
+        .map(String::from)
+        .collect()
+}
+
+/// The items of one file: one per `## ID — title` heading.
+fn parse_items(text: &str, file: &str) -> (Vec<Item>, Vec<Problem>) {
+    let mut items: Vec<Item> = vec![];
+    let mut problems = vec![];
+    // what a list item belongs to: the last key line
+    let mut list: Option<String> = None;
+    let mut body = String::new();
+    let flush = |items: &mut Vec<Item>, body: &mut String| {
+        if let Some(it) = items.last_mut() {
+            it.refs = ids_in(body).into_iter().filter(|r| *r != it.id).collect();
+        }
+        body.clear();
+    };
+    for (n, raw) in text.lines().enumerate() {
+        let line = n + 1;
+        let t = raw.trim_end();
+        if let Some(h) = t.strip_prefix("## ") {
+            flush(&mut items, &mut body);
+            list = None;
+            let h = h.trim();
+            let (id, title) = match h.find([' ', ':']) {
+                Some(k) => (
+                    &h[..k],
+                    h[k..]
+                        .trim_start_matches([' ', ':', '—', '–', '-', '.'])
+                        .trim(),
+                ),
+                None => (h, ""),
+            };
+            if id_prefix(id).is_none() || id.starts_with("ADR") {
+                problems.push(problem(
+                    "BAD_ID",
+                    false,
+                    file,
+                    line,
+                    "",
+                    format!("the heading «## {h}» has no id: each item is «## RF-1 — title» (RF, RN, RNF or RT and a number)"),
+                ));
+                items.push(Item {
+                    id: String::new(),
+                    file: file.into(),
+                    line,
+                    ..Default::default()
+                });
+                continue;
+            }
+            items.push(Item {
+                id: id.to_string(),
+                title: title.to_string(),
+                file: file.into(),
+                line,
+                ..Default::default()
+            });
+            continue;
+        }
+        if t.starts_with("# ") {
+            continue;
+        }
+        let Some(it) = items.last_mut() else { continue };
+        if it.id.is_empty() {
+            continue;
+        }
+        body.push_str(t);
+        body.push('\n');
+        let indented = raw.starts_with("  ") || raw.starts_with('\t');
+        let is_list = t.trim_start().starts_with(['-', '*', '+'])
+            || t.trim_start()
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_digit())
+                && t.contains(". ");
+        if is_list && (indented || list.is_some()) && key_value(t).is_none_or(|_| indented) {
+            let entry = t
+                .trim_start()
+                .trim_start_matches(['-', '*', '+'])
+                .trim_start();
+            let entry = match entry.split_once(". ") {
+                Some((num, rest)) if num.chars().all(|c| c.is_ascii_digit()) => rest,
+                _ => entry,
+            };
+            match list.as_deref() {
+                Some(k) if CRITERIA_KEYS.iter().any(|c| fold(c) == k) => {
+                    it.criteria.push(entry.trim().to_string())
+                }
+                Some(k) if CODE_KEYS.iter().any(|c| fold(c) == k) => {
+                    it.code.extend(paths_in(entry))
+                }
+                _ => {}
+            }
+            continue;
+        }
+        if let Some((k, v)) = key_value(t) {
+            if CODE_KEYS.iter().any(|c| fold(c) == k) {
+                it.code.extend(paths_in(&v));
+            }
+            if CRITERIA_KEYS.iter().any(|c| fold(c) == k) && !v.is_empty() {
+                it.criteria.push(v.clone());
+            }
+            it.fields.insert(k.clone(), v);
+            list = Some(k);
+            continue;
+        }
+        if t.trim().is_empty() {
+            continue;
+        }
+        // prose ends a list that is not indented
+        if !is_list {
+            list = None;
+        }
+    }
+    flush(&mut items, &mut body);
+    (
+        items.into_iter().filter(|i| !i.id.is_empty()).collect(),
+        problems,
+    )
+}
+
+fn parse_context(text: &str) -> (String, BTreeMap<String, String>) {
+    let mut title = String::new();
+    let mut ctx = BTreeMap::new();
+    for l in text.lines() {
+        if title.is_empty() {
+            if let Some(t) = l.strip_prefix("# ") {
+                title = t.trim().to_string();
+            }
+        }
+        if let Some((k, v)) = key_value(l) {
+            if let Some((name, _)) = CONTEXT
+                .iter()
+                .find(|(_, ws)| ws.iter().any(|w| fold(w) == k))
+            {
+                ctx.entry(name.to_string()).or_insert(v);
+            }
+        }
+    }
+    (title, ctx)
+}
+
+fn parse_adr(text: &str, file: &str, number: u32) -> Adr {
+    let mut a = Adr {
+        id: format!("ADR-{number}"),
+        number,
+        file: file.into(),
+        ..Default::default()
+    };
+    for l in text.lines() {
+        let t = l.trim();
+        if a.title.is_empty() {
+            if let Some(h) = t.strip_prefix("# ") {
+                let h = h.trim();
+                let rest = h.trim_start_matches(|c: char| {
+                    c.is_ascii_digit() || c == '.' || c == ' ' || c == ':' || c == '—' || c == '-'
+                });
+                a.title = if rest.is_empty() {
+                    h.to_string()
+                } else {
+                    rest.trim().to_string()
+                };
+                continue;
+            }
+        }
+        if let Some(h) = t.strip_prefix("## ") {
+            let h = fold(h);
+            if let Some((name, _)) = ADR_SECTIONS
+                .iter()
+                .find(|(_, ws)| ws.iter().any(|w| h.starts_with(&fold(w))))
+            {
+                if !a.sections.iter().any(|s| s == name) {
+                    a.sections.push(name.to_string());
+                }
+                // «## Status» as a section: its first line is the status
+            }
+            if a.status_text.is_empty() && (h.starts_with("estado") || h.starts_with("status")) {
+                a.status_text = "\u{0}".into(); // the next non-empty line
+            }
+            continue;
+        }
+        if a.status_text == "\u{0}" && !t.is_empty() {
+            a.status_text = t.trim_start_matches(['-', '*']).trim().to_string();
+            continue;
+        }
+        if a.status_text.is_empty() {
+            if let Some((k, v)) = key_value(t) {
+                if k == "estado" || k == "status" {
+                    a.status_text = v;
+                }
+            }
+        }
+    }
+    if a.status_text == "\u{0}" {
+        a.status_text.clear();
+    }
+    a.status = canon(ADR_STATUSES, &a.status_text)
+        .unwrap_or_default()
+        .to_string();
+    a.refs = ids_in(text).into_iter().filter(|r| *r != a.id).collect();
+    a
+}
+
+fn read(path: &Path) -> Result<Option<String>, ()> {
+    match std::fs::metadata(path) {
+        Err(_) => Ok(None),
+        Ok(m) if m.len() > MAX_FILE => Err(()),
+        Ok(_) => std::fs::read_to_string(path).map(Some).map_err(|_| ()),
+    }
+}
+
+fn safe_rel(p: &str) -> bool {
+    !p.starts_with('/')
+        && !p.starts_with('~')
+        && !p.split('/').any(|s| s == "..")
+        && !p.contains('\\')
+}
+
+/// The specification of the project in `root` (nothing is written; missing files are empty).
+pub fn load(root: &Path) -> Spec {
+    let mut s = Spec::default();
+    let dir = root.join(SPEC_DIR);
+    s.exists = dir.is_dir();
+    let mut problems_seen = vec![];
+    match read(&dir.join("README.md")) {
+        Ok(Some(t)) => (s.title, s.context) = parse_context(&t),
+        Ok(None) => {}
+        Err(()) => s.unreadable.push(format!("{SPEC_DIR}/README.md")),
+    }
+    for (file, prefix, _) in FILES {
+        let rel = format!("{SPEC_DIR}/{file}");
+        match read(&dir.join(file)) {
+            Ok(Some(t)) => {
+                let (items, p) = parse_items(&t, &rel);
+                problems_seen.extend(p);
+                let target = match *prefix {
+                    "RF" => &mut s.requirements,
+                    "RN" => &mut s.rules,
+                    "RNF" => &mut s.quality,
+                    _ => &mut s.constraints,
+                };
+                target.extend(items);
+            }
+            Ok(None) => {}
+            Err(()) => s.unreadable.push(rel),
+        }
+    }
+    if let Ok(rd) = std::fs::read_dir(root.join(ADR_DIR)) {
+        let mut names: Vec<String> = rd
+            .flatten()
+            .filter_map(|e| e.file_name().into_string().ok())
+            .filter(|n| n.ends_with(".md") && !n.eq_ignore_ascii_case("README.md"))
+            .collect();
+        names.sort();
+        for n in names.into_iter().take(MAX_ADRS) {
+            let rel = format!("{ADR_DIR}/{n}");
+            let num: Option<u32> = n.split(['-', '_', '.']).next().and_then(|x| x.parse().ok());
+            match (num, read(&root.join(&rel))) {
+                (Some(num), Ok(Some(t))) => s.adrs.push(parse_adr(&t, &rel, num)),
+                (None, Ok(Some(_))) => s.adrs.push(Adr {
+                    file: rel,
+                    ..Default::default()
+                }),
+                (_, Err(())) => s.unreadable.push(rel),
+                _ => {}
+            }
+        }
+    }
+    let missing: HashSet<String> = s
+        .items()
+        .flat_map(|it| it.code.iter())
+        .filter(|p| !p.contains(['*', '?']) && safe_rel(p))
+        .filter(|p| !root.join(p.trim_end_matches('/')).exists())
+        .cloned()
+        .collect();
+    s.missing_paths = missing;
+    s.parse_problems = problems_seen;
+    s
+}
+
+impl Spec {
+    /// What is wrong with the spec (`error`) and what only the human can answer (`gap`), errors first.
+    pub fn check(&self) -> Vec<Problem> {
+        check(self)
+    }
+}
+
+/// See [`Spec::check`].
+pub fn check(s: &Spec) -> Vec<Problem> {
+    let mut v: Vec<Problem> = s.parse_problems.clone();
+    if !s.exists {
+        v.push(problem(
+            "NO_SPEC",
+            true,
+            SPEC_DIR,
+            0,
+            "",
+            "this project has no specification yet: `/spec <what the product is>` asks the questions and drafts docs/spec".into(),
+        ));
+        return v;
+    }
+    for f in &s.unreadable {
+        v.push(problem(
+            "UNREADABLE",
+            false,
+            f,
+            0,
+            "",
+            format!("{f} could not be read (over 512 KB, or not text)"),
+        ));
+    }
+    let readme = format!("{SPEC_DIR}/README.md");
+    for (name, words) in CONTEXT {
+        let answer = s.context.get(*name).map(|a| a.trim()).unwrap_or_default();
+        if answer.is_empty()
+            || answer == "?"
+            || fold(answer).starts_with("por definir")
+            || fold(answer).starts_with("tbd")
+        {
+            v.push(problem(
+                "CONTEXT_GAP",
+                true,
+                &readme,
+                0,
+                name,
+                format!(
+                    "the README does not say the {} («{}: …» under Context): ask the human",
+                    words[1], words[0]
+                ),
+            ));
+        }
+    }
+    // ids: unique, in their own file
+    let mut seen: HashMap<&str, &Item> = HashMap::new();
+    for it in s.items() {
+        let want = FILES
+            .iter()
+            .find(|(f, _, _)| it.file.ends_with(f))
+            .map(|f| f.1);
+        let prefix = id_prefix(&it.id).unwrap_or_default();
+        if want.is_some_and(|w| w != prefix) {
+            v.push(problem(
+                "WRONG_FILE",
+                false,
+                &it.file,
+                it.line,
+                &it.id,
+                format!(
+                    "{} is a {prefix} but lives in {}: move it to the file of its kind",
+                    it.id, it.file
+                ),
+            ));
+        }
+        if let Some(first) = seen.get(it.id.as_str()) {
+            v.push(problem(
+                "DUP_ID",
+                false,
+                &it.file,
+                it.line,
+                &it.id,
+                format!(
+                    "{} is used twice (also {}:{}): give the second a new number",
+                    it.id, first.file, first.line
+                ),
+            ));
+        } else {
+            seen.insert(&it.id, it);
+        }
+    }
+    let mut adr_seen: HashMap<u32, &Adr> = HashMap::new();
+    for a in &s.adrs {
+        if a.number == 0 {
+            v.push(problem(
+                "ADR_BAD_NAME",
+                false,
+                &a.file,
+                0,
+                "",
+                format!("{} is not named NNNN-title.md", a.file),
+            ));
+            continue;
+        }
+        if let Some(first) = adr_seen.get(&a.number) {
+            v.push(problem(
+                "DUP_ID",
+                false,
+                &a.file,
+                0,
+                &a.id,
+                format!("{} has the number of {}", a.file, first.file),
+            ));
+        } else {
+            adr_seen.insert(a.number, a);
+        }
+        if a.status_text.is_empty() {
+            v.push(problem(
+                "ADR_NO_STATUS",
+                false,
+                &a.file,
+                0,
+                &a.id,
+                format!(
+                    "{} has no status («Estado: Proposto|Aceite|Rejeitado|Substituído por ADR-n»)",
+                    a.id
+                ),
+            ));
+        } else if a.status.is_empty() {
+            v.push(problem(
+                "ADR_BAD_STATUS",
+                false,
+                &a.file,
+                0,
+                &a.id,
+                format!(
+                    "{}: «{}» is not a status (Proposto, Aceite, Rejeitado, Substituído, Obsoleto)",
+                    a.id, a.status_text
+                ),
+            ));
+        }
+        for (name, words) in ADR_SECTIONS {
+            if !a.sections.iter().any(|x| x == name) {
+                v.push(problem(
+                    "ADR_MISSING_SECTION",
+                    false,
+                    &a.file,
+                    0,
+                    &a.id,
+                    format!("{} has no «## {}» section", a.id, words[1]),
+                ));
+            }
+        }
+    }
+    let known = |r: &str| -> bool {
+        match adr_number(r) {
+            Some(n) => adr_seen.contains_key(&n),
+            None => seen.contains_key(r),
+        }
+    };
+    for it in s.items() {
+        for r in &it.refs {
+            if !known(r) {
+                v.push(problem(
+                    "BAD_REF",
+                    false,
+                    &it.file,
+                    it.line,
+                    &it.id,
+                    format!("{} names {r}, which does not exist", it.id),
+                ));
+            }
+        }
+        for p in &it.code {
+            if !safe_rel(p) {
+                v.push(problem(
+                    "BAD_PATH",
+                    false,
+                    &it.file,
+                    it.line,
+                    &it.id,
+                    format!("{}: «{p}» is not a path inside the project", it.id),
+                ));
+            }
+        }
+    }
+    for a in &s.adrs {
+        for r in &a.refs {
+            if !known(r) {
+                v.push(problem(
+                    "BAD_REF",
+                    false,
+                    &a.file,
+                    0,
+                    &a.id,
+                    format!("{} names {r}, which does not exist", a.id),
+                ));
+            }
+        }
+    }
+    for it in &s.requirements {
+        if it.criteria.is_empty() {
+            v.push(problem(
+                "NO_CRITERIA",
+                false,
+                &it.file,
+                it.line,
+                &it.id,
+                format!(
+                    "{} has no acceptance criteria («Critérios:» and a list in Dado/Quando/Então)",
+                    it.id
+                ),
+            ));
+        }
+        for c in &it.criteria {
+            if !super::is_gwt(c) {
+                v.push(problem(
+                    "CRITERION_NOT_GWT",
+                    false,
+                    &it.file,
+                    it.line,
+                    &it.id,
+                    format!(
+                        "{}: the criterion «{c}» is not in Dado/Quando/Então (Given/When/Then)",
+                        it.id
+                    ),
+                ));
+            }
+        }
+        match field(it, &["prioridade", "priority"]) {
+            None => v.push(problem(
+                "NO_PRIORITY",
+                true,
+                &it.file,
+                it.line,
+                &it.id,
+                format!(
+                    "{} has no priority (Must, Should, Could, Won't): ask the human",
+                    it.id
+                ),
+            )),
+            Some(p) if canon(PRIORITIES, p).is_none() => v.push(problem(
+                "BAD_PRIORITY",
+                false,
+                &it.file,
+                it.line,
+                &it.id,
+                format!(
+                    "{}: «{p}» is not a priority (Must, Should, Could, Won't)",
+                    it.id
+                ),
+            )),
+            _ => {}
+        }
+        let built = field(it, &["estado", "status"]).is_some_and(|st| {
+            let f = fold(st);
+            f.starts_with("implementad")
+                || f.starts_with("implemented")
+                || f.starts_with("feito")
+                || f.starts_with("done")
+        });
+        if built && it.code.is_empty() {
+            v.push(problem(
+                "NO_CODE",
+                true,
+                &it.file,
+                it.line,
+                &it.id,
+                format!(
+                    "{} is implemented but does not say where («Código:» with its files)",
+                    it.id
+                ),
+            ));
+        }
+        for p in &it.code {
+            if built && s.missing_paths.contains(p) {
+                v.push(problem(
+                    "CODE_NOT_FOUND",
+                    false,
+                    &it.file,
+                    it.line,
+                    &it.id,
+                    format!("{} is implemented in «{p}», which does not exist", it.id),
+                ));
+            }
+        }
+    }
+    for it in &s.quality {
+        match field(it, &["característica", "caracteristica", "characteristic"]) {
+            None => v.push(problem("NFR_NO_CHARACTERISTIC", false, &it.file, it.line, &it.id, format!("{} does not say its ISO/IEC 25010 characteristic («Característica: desempenho»…)", it.id))),
+            Some(c) if canon(ISO25010, c).is_none() => v.push(problem(
+                "NFR_BAD_CHARACTERISTIC",
+                false,
+                &it.file,
+                it.line,
+                &it.id,
+                format!("{}: «{c}» is not an ISO/IEC 25010 characteristic ({})", it.id, ISO25010.iter().map(|x| x.0).collect::<Vec<_>>().join(", ")),
+            )),
+            _ => {}
+        }
+        if field(it, &["métrica", "metrica", "metric", "meta", "target"]).is_none() {
+            v.push(problem(
+                "NFR_NO_METRIC",
+                false,
+                &it.file,
+                it.line,
+                &it.id,
+                format!(
+                    "{} has no measurable metric («Métrica: p95 < 300 ms»…)",
+                    it.id
+                ),
+            ));
+        }
+        if field(
+            it,
+            &[
+                "verificação",
+                "verificacao",
+                "verification",
+                "como se verifica",
+            ],
+        )
+        .is_none()
+        {
+            v.push(problem(
+                "NFR_NO_VERIFICATION",
+                false,
+                &it.file,
+                it.line,
+                &it.id,
+                format!(
+                    "{} does not say how it is verified («Verificação: teste de carga no CI»…)",
+                    it.id
+                ),
+            ));
+        }
+    }
+    v.sort_by_key(|p| (p.severity != "error", p.file.clone(), p.line));
+    v
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Hit {
+    pub id: String,
+    pub title: String,
+    pub file: String,
+    pub line: usize,
+    /// Why it is here: `code` (its `Code:` covers the path), `named` (the item asked for), `rule` (a rule a hit
+    /// follows), `shares-rule` (follows a rule a hit follows), `names` (names a hit), `named-by` (a hit names it).
+    pub via: String,
+    pub code: Vec<String>,
+}
+
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Trace {
+    /// What was asked: a path or an id.
+    pub of: String,
+    /// The requirements the path is in (or the item asked for).
+    pub direct: Vec<Hit>,
+    /// What a change there may touch too: their rules, the requirements that follow the same rules or name them,
+    /// and the quality requirements and constraints that name them.
+    pub related: Vec<Hit>,
+    /// The decisions that name any of them.
+    pub adrs: Vec<String>,
+}
+
+fn hit(it: &Item, via: &str) -> Hit {
+    Hit {
+        id: it.id.clone(),
+        title: it.title.clone(),
+        file: it.file.clone(),
+        line: it.line,
+        via: via.into(),
+        code: it.code.clone(),
+    }
+}
+
+/// «What does a change to `of` touch?» — `of` is a path relative to the project or an id (`RF-3`).
+pub fn trace(s: &Spec, of: &str) -> Trace {
+    let of = of.trim().trim_start_matches("./");
+    let mut t = Trace {
+        of: of.to_string(),
+        ..Default::default()
+    };
+    let direct: Vec<&Item> = match id_prefix(&of.to_uppercase()) {
+        Some(p) if p != "ADR" => s.item(of).into_iter().collect(),
+        _ => s
+            .items()
+            .filter(|it| {
+                it.code
+                    .iter()
+                    .any(|p| scope_matches(p, of) || scope_matches(of, p))
+            })
+            .collect(),
+    };
+    let named = id_prefix(&of.to_uppercase()).is_some();
+    let ids: HashSet<&str> = direct.iter().map(|i| i.id.as_str()).collect();
+    t.direct = direct
+        .iter()
+        .map(|i| hit(i, if named { "named" } else { "code" }))
+        .collect();
+    // the rules the hits follow
+    let rules: HashSet<&str> = direct
+        .iter()
+        .flat_map(|i| i.refs.iter())
+        .map(String::as_str)
+        .filter(|r| r.starts_with("RN-"))
+        .chain(ids.iter().copied().filter(|r| r.starts_with("RN-")))
+        .collect();
+    let mut added: HashSet<String> = ids.iter().map(|x| x.to_string()).collect();
+    let mut push = |t: &mut Trace, it: &Item, via: &str| {
+        if added.insert(it.id.clone()) {
+            t.related.push(hit(it, via));
+        }
+    };
+    for r in &rules {
+        if let Some(it) = s.item(r) {
+            push(&mut t, it, "rule");
+        }
+    }
+    for it in s.items() {
+        if it.refs.iter().any(|r| rules.contains(r.as_str())) && !it.id.starts_with("RN-") {
+            push(&mut t, it, "shares-rule");
+        }
+    }
+    for it in s.items() {
+        if it.refs.iter().any(|r| ids.contains(r.as_str())) {
+            push(&mut t, it, "named-by");
+        }
+    }
+    for i in &direct {
+        for r in &i.refs {
+            if let Some(it) = s.item(r) {
+                push(&mut t, it, "names");
+            }
+        }
+    }
+    let all: HashSet<String> = t
+        .direct
+        .iter()
+        .chain(&t.related)
+        .map(|h| h.id.clone())
+        .collect();
+    t.adrs = s
+        .adrs
+        .iter()
+        .filter(|a| a.refs.iter().any(|r| all.contains(r)))
+        .map(|a| {
+            format!(
+                "{} ({}) {}",
+                a.id,
+                if a.status.is_empty() { "?" } else { &a.status },
+                a.title
+            )
+        })
+        .collect();
+    t
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn write(root: &Path, rel: &str, text: &str) {
+        let p = root.join(rel);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, text).unwrap();
+    }
+
+    fn shop() -> tempfile::TempDir {
+        let d = tempfile::tempdir().unwrap();
+        let r = d.path();
+        write(r, "src/products/register.ts", "");
+        write(r, "src/sales/checkout.ts", "");
+        write(
+            r,
+            "docs/spec/README.md",
+            "# Loja\n\n## Contexto\n\n- Mercado: Angola e Brasil\n- Moeda: AOA e BRL\n- Público: lojas pequenas\n- Modelo de venda: assinatura mensal\n- Onde corre: web\n- Dados pessoais: ?\n",
+        );
+        write(
+            r,
+            "docs/spec/requirements.md",
+            "# Requisitos\n\n## RF-1 — Registar produto\n\nPrioridade: Must\nEstado: implementado\nRegras: RN-1\nCódigo: `src/products/**`\nCritérios:\n- Dado um produto sem preço, quando o registo, então é recusado\n\n## RF-2 — Vender\n\nPrioridade: Must\nSegue RN-1 e ADR-0001.\nCódigo: src/sales/checkout.ts\nCritérios:\n- Dado um carrinho, quando pago, então a venda fica gravada\n\n## RF-3 — Relatórios\n\nPrioridade: talvez\nEstado: implementado\nCódigo: src/reports.ts\nCritérios:\n- funciona\n- Dado X, quando Y, então RN-9\n",
+        );
+        write(
+            r,
+            "docs/spec/business-rules.md",
+            "## RN-1 — Preço em kwanzas com IVA\n\nO preço inclui o IVA.\n",
+        );
+        write(
+            r,
+            "docs/spec/quality.md",
+            "## RNF-1 — Checkout rápido\n\nCaracterística: eficiência de desempenho\nMétrica: p95 < 300 ms para RF-2\nVerificação: teste de carga no CI\n\n## RNF-2 — Bonito\n\nCaracterística: beleza\n",
+        );
+        write(
+            r,
+            "docs/adr/0001-precos-em-centimos.md",
+            "# 1. Preços em cêntimos\n\nEstado: Aceite\n\n## Contexto\n\nRN-1.\n\n## Decisão\n\nInteiros.\n\n## Consequências\n\nNenhum float.\n",
+        );
+        write(
+            r,
+            "docs/adr/0002-sem-estado.md",
+            "# 2. Sem estado\n\n## Contexto\n\nx\n",
+        );
+        d
+    }
+
+    #[test]
+    fn the_spec_is_read_from_its_files_in_portuguese_or_english() {
+        let d = shop();
+        let s = load(d.path());
+        assert!(s.exists);
+        assert_eq!(s.title, "Loja");
+        assert_eq!(s.context["market"], "Angola e Brasil");
+        assert_eq!(s.context["salesModel"], "assinatura mensal");
+        assert_eq!(s.requirements.len(), 3);
+        let rf1 = &s.requirements[0];
+        assert_eq!(
+            (rf1.id.as_str(), rf1.title.as_str()),
+            ("RF-1", "Registar produto")
+        );
+        assert_eq!(rf1.code, vec!["src/products/**"]);
+        assert_eq!(rf1.refs, vec!["RN-1"]);
+        assert_eq!(rf1.criteria.len(), 1);
+        assert_eq!(s.requirements[1].refs, vec!["RN-1", "ADR-1"]);
+        assert_eq!(s.rules[0].id, "RN-1");
+        assert_eq!(s.adrs[0].status, "accepted");
+        assert_eq!(s.adrs[0].title, "Preços em cêntimos");
+        assert_eq!(
+            s.adrs[0].sections,
+            vec!["context", "decision", "consequences"]
+        );
+        // English keys and an indented list
+        let d2 = tempfile::tempdir().unwrap();
+        write(
+            d2.path(),
+            "docs/spec/requirements.md",
+            "## RF-7: Sign in\n\n- **Priority:** Should\n- **Acceptance criteria:**\n  - Given a user, when they sign in, then they see the home\n  - Given a wrong password, when they sign in, then it is refused\n- **Code:**\n  - src/auth/login.rs, src/auth/session.rs\n",
+        );
+        let s2 = load(d2.path());
+        let rf = &s2.requirements[0];
+        assert_eq!(rf.criteria.len(), 2, "{rf:?}");
+        assert_eq!(rf.code, vec!["src/auth/login.rs", "src/auth/session.rs"]);
+        assert!(
+            check(&s2).iter().all(|p| p.id != "RF-7"),
+            "{:?}",
+            check(&s2)
+        );
+    }
+
+    #[test]
+    fn what_is_wrong_and_what_is_missing_are_said_with_their_place() {
+        let d = shop();
+        let p = check(&load(d.path()));
+        let has = |code: &str, id: &str| p.iter().any(|x| x.code == code && x.id == id);
+        assert!(has("CONTEXT_GAP", "personalData"), "{p:#?}");
+        assert!(!has("CONTEXT_GAP", "market"));
+        assert!(has("BAD_PRIORITY", "RF-3"));
+        assert!(has("CRITERION_NOT_GWT", "RF-3"));
+        assert!(has("BAD_REF", "RF-3"), "RN-9 does not exist");
+        assert!(
+            has("CODE_NOT_FOUND", "RF-3"),
+            "implemented in a file that is not there"
+        );
+        assert!(!has("CODE_NOT_FOUND", "RF-1") && !has("CODE_NOT_FOUND", "RF-2"));
+        assert!(has("NFR_BAD_CHARACTERISTIC", "RNF-2"));
+        assert!(has("NFR_NO_METRIC", "RNF-2") && has("NFR_NO_VERIFICATION", "RNF-2"));
+        assert!(!p.iter().any(|x| x.id == "RNF-1"), "{p:#?}");
+        assert!(has("ADR_NO_STATUS", "ADR-2") && has("ADR_MISSING_SECTION", "ADR-2"));
+        assert!(!p.iter().any(|x| x.id == "ADR-1"));
+        // errors first, gaps after
+        let first_gap = p.iter().position(|x| x.severity == "gap").unwrap();
+        assert!(p[first_gap..].iter().all(|x| x.severity == "gap"));
+        let rf3 = p.iter().find(|x| x.code == "BAD_PRIORITY").unwrap();
+        assert_eq!(rf3.file, "docs/spec/requirements.md");
+        assert!(rf3.line > 0);
+    }
+
+    #[test]
+    fn duplicates_wrong_files_and_headings_without_an_id_are_errors() {
+        let d = tempfile::tempdir().unwrap();
+        write(
+            d.path(),
+            "docs/spec/requirements.md",
+            "## RF-1 — a\nPrioridade: Must\nCritérios:\n- Dado a, quando b, então c\n\n## RF-1 — b\nPrioridade: Must\nCritérios:\n- Dado a, quando b, então c\n\n## RN-4 — misplaced\n\n## Login\n",
+        );
+        write(
+            d.path(),
+            "docs/spec/constraints.md",
+            "## RT-1 — ../secrets\nCódigo: ../x, /etc/passwd\n",
+        );
+        let p = check(&load(d.path()));
+        let codes: Vec<&str> = p.iter().map(|x| x.code).collect();
+        assert!(codes.contains(&"DUP_ID"), "{p:#?}");
+        assert!(codes.contains(&"WRONG_FILE"));
+        assert!(codes.contains(&"BAD_ID"));
+        assert_eq!(p.iter().filter(|x| x.code == "BAD_PATH").count(), 2);
+    }
+
+    #[test]
+    fn no_spec_is_one_gap_that_says_how_to_start() {
+        let d = tempfile::tempdir().unwrap();
+        let p = check(&load(d.path()));
+        assert_eq!(p.len(), 1);
+        assert_eq!((p[0].code, p[0].severity), ("NO_SPEC", "gap"));
+        assert!(p[0].message.contains("/spec"));
+    }
+
+    #[test]
+    fn a_change_to_product_code_shows_that_sales_follow_the_same_rule() {
+        let d = shop();
+        let s = load(d.path());
+        let t = trace(&s, "src/products/register.ts");
+        assert_eq!(
+            t.direct.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(),
+            vec!["RF-1"]
+        );
+        let rel: Vec<(&str, &str)> = t
+            .related
+            .iter()
+            .map(|h| (h.id.as_str(), h.via.as_str()))
+            .collect();
+        assert!(rel.contains(&("RN-1", "rule")), "{rel:?}");
+        assert!(rel.contains(&("RF-2", "shares-rule")), "{rel:?}");
+        let rf2 = t.related.iter().find(|h| h.id == "RF-2").unwrap();
+        assert_eq!(rf2.code, vec!["src/sales/checkout.ts"]);
+        assert!(
+            t.adrs.iter().any(|a| a.starts_with("ADR-1 (accepted)")),
+            "{:?}",
+            t.adrs
+        );
+        // by id: the quality requirement that names RF-2 comes with it
+        let t = trace(&s, "RF-2");
+        assert_eq!(t.direct[0].via, "named");
+        assert!(
+            t.related
+                .iter()
+                .any(|h| h.id == "RNF-1" && h.via == "named-by"),
+            "{:?}",
+            t.related
+        );
+        // a folder covers the files under it
+        assert_eq!(trace(&s, "src/products").direct.len(), 1);
+        assert!(trace(&s, "src/other.rs").direct.is_empty());
+    }
+
+    #[test]
+    fn ids_are_found_in_text_and_adr_numbers_lose_their_zeros() {
+        assert_eq!(
+            ids_in("see RF-12, RN-3 and ADR-0007; not XRF-1 nor RF-"),
+            vec!["RF-12", "RN-3", "ADR-7"]
+        );
+        assert_eq!(ids_in("RNF-2."), vec!["RNF-2"]);
+        assert_eq!(
+            canon(ISO25010, "Desempenho (latência)"),
+            Some("performance efficiency")
+        );
+        assert_eq!(canon(ISO25010, "Segurança"), Some("security"));
+        assert_eq!(canon(PRIORITIES, "Won't"), Some("wont"));
+    }
+}

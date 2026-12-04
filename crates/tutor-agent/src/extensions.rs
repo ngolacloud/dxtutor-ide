@@ -36,17 +36,64 @@ pub struct Command {
 pub const BACKLOG_COMMAND: &str = "backlog";
 /// `/project <contexto>`: o Co-Dev propõe o Project a partir do backlog (`project_propose`).
 pub const PROJECT_COMMAND: &str = "project";
+/// E2 — `/spec <contexto>`: as perguntas antes do código e a especificação em docs/spec e docs/adr.
+pub const SPEC_COMMAND: &str = "spec";
+
+const SPEC_BODY: &str = "Write or complete this project's specification — requirements, business rules, quality \
+requirements, constraints and decisions — BEFORE any code. Engineering, not guesswork: what only the human knows, \
+you ask.
+
+Context from the human: $ARGUMENTS
+
+1. Read first (read-only): `docs/spec/` and `docs/adr/` if they exist, the README and docs, the manifests and the \
+source tree (`glob`, `outline`). Then `ide` action `spec.check` (toolset 20; if `ide` answers «unknown action», \
+this conversation is older: tell the person to start a new one) — it lists what is wrong and the gaps.
+2. Discovery. When the context, the repository and the answers so far do not settle these, call `ask_human` ONCE \
+with all of them, numbered, with options where they fit, and stop; continue when the person answers:
+   - market: which country or countries (Angola, Brazil, others?) and languages;
+   - currency or currencies (AOA, BRL, USD, EUR…), and taxes on prices (IVA…);
+   - audience: who uses it, how many, what they already use;
+   - sales model: one-time sale, subscription, free, internal use;
+   - where it runs: web, mobile, desktop, API; cloud or on-premises;
+   - personal data it keeps and the law that applies (Lei 22/11 in Angola, LGPD in Brazil, GDPR in the EU);
+   - quality targets that matter (response time, availability, users at once, accessibility) and limits (budget, \
+deadline, a language or platform imposed).
+   Never invent an answer: a field nobody answered stays «?» and `spec.check` shows it as a gap.
+3. Write the files in the language the person writes in (keys in that language: Portuguese «Prioridade», English \
+«Priority»). Only `docs/spec/` and `docs/adr/`; no code. A new file with `write`; an existing one ONLY with \
+`edit`/`edit_lines`, on the lines that change. Never renumber: a new item takes the next free number.
+   - `docs/spec/README.md`: `# <product>`, one paragraph (the problem and for whom), then `## Contexto` with \
+`- Mercado:`, `- Moeda:`, `- Público:`, `- Modelo de venda:`, `- Onde corre:`, `- Dados pessoais:`.
+   - `docs/spec/requirements.md`: per requirement `## RF-n — <title>`, then `Prioridade: Must|Should|Could|Won't`, \
+`Estado: proposto|implementado`, `Regras: RN-…` (the rules it follows), `Código: <files or folders it lives in, or \
+will>`, `Critérios:` and a list in Dado/Quando/Então (Given/When/Then).
+   - `docs/spec/business-rules.md`: `## RN-n — <rule>`, the rule in one or two sentences and where it comes from \
+(a law, the business, the person). Two requirements that follow the same rule name it both: that is how a change \
+to one shows it may break the other.
+   - `docs/spec/quality.md`: `## RNF-n — <title>`, `Característica:` (ISO/IEC 25010: adequação funcional, \
+eficiência de desempenho, compatibilidade, capacidade de interacção, fiabilidade, segurança, manutenibilidade, \
+flexibilidade, segurança operacional), `Métrica:` (a number and its unit), `Verificação:` (the test, tool or check \
+that proves it).
+   - `docs/spec/constraints.md`: `## RT-n — <constraint>` (language, platform, law, budget, integrations).
+   - `docs/adr/NNNN-<title>.md` for each decision already taken or needed (stack, data store, how money is kept): \
+`# N. <title>`, `Estado: Proposto`, `## Contexto`, `## Decisão`, `## Consequências`. Only a person accepts an ADR.
+   - When the code already does something, the requirement says `Estado: implementado` and its real `Código:`; \
+what you only inferred from the code says `Confiança: inferida` until the person confirms it.
+4. `ide` `spec.check` again; fix every error. The gaps left are questions: list them for the person.
+5. End with a short summary (how many RF, RN, RNF, RT and ADRs; the open gaps) and the next step: `/backlog` turns \
+the requirements into issues, each naming the RF it implements.";
 
 const BACKLOG_BODY: &str = "Build the product backlog of this project and propose it with the `backlog_propose` tool.
 
 Context from the human: $ARGUMENTS
 
-1. Investigate first, read-only: the README and docs, the manifests (package.json, Cargo.toml, pyproject.toml, go.mod…), the source tree (`glob`, `grep`, `outline`), the tests, any architecture (`*.arch.json`, docs/architecture, .dxtutor/architecture.toml) and the current `.dxtutor/backlog.json` if there is one. An empty folder is fine: then the backlog comes from the context alone, and the scopes are the paths the code will have.
+1. Investigate first, read-only: the specification if there is one (`ide` action `spec.show`; docs/spec, docs/adr), the README and docs, the manifests (package.json, Cargo.toml, pyproject.toml, go.mod…), the source tree (`glob`, `grep`, `outline`), the tests, any architecture (`*.arch.json`, docs/architecture, .dxtutor/architecture.toml) and the current `.dxtutor/backlog.json` if there is one. An empty folder is fine: then the backlog comes from the context alone, and the scopes are the paths the code will have.
 2. Group the work in epics. Each issue is small (1 to 8 points), as independent as it can be, and says WHERE it lives in the code:
    - `scope`: the real files or folders it changes or creates, relative to the project (globs such as `src/orders/**` are allowed). A file that does not exist yet is listed with the path it will have.
    - `acceptance`: 1 to 5 criteria, each in Given/When/Then (Dado/Quando/Então in Portuguese).
    - a story has `storyAs`, `storyWant` and `storySo`; a bug, a task or a spike says what and why in `description`.
    - `deps`: the refs of the issues that must be done first (no cycles). When the context names a Studio component, put it in `component`.
+   - With a specification, each issue implements requirements: name their ids in the title or the description (`Implementa: RF-3`) and take its criteria from theirs. Work that no requirement asks for is a gap: say it in the summary instead of inventing a requirement.
    - What the code ALREADY implements is in the backlog too, as an issue with `done`: `files` (the files that implement it — real paths, no globs), `tests` (the test files that exercise it; none when there are none) and a one-line `note` on how you checked it. Read the code and its tests before calling a feature built; when it is only partly there, the missing part is an issue to do (a fix is a `bug`). An issue already built depends only on issues already built.
 3. Write the titles, stories and criteria in the language the human writes in; keep paths and code identifiers as they are.
 4. Call `backlog_propose` once with the whole backlog. If it returns problems, fix them and call it again. Change no other file.
@@ -70,6 +117,13 @@ pub fn builtin_commands() -> Vec<Command> {
             description: "Co-Dev drafts the product backlog from this folder and your context"
                 .into(),
             body: BACKLOG_BODY.into(),
+            builtin: true,
+        },
+        Command {
+            name: SPEC_COMMAND.into(),
+            description: "Co-Dev asks what only you know, then writes the specification (docs/spec, docs/adr) before any code"
+                .into(),
+            body: SPEC_BODY.into(),
             builtin: true,
         },
         Command {
@@ -135,6 +189,8 @@ pub const BUILTIN_SKILLS: &[(&str, &str, &str)] = &[
      "# Codebase onboarding\n\n1. `ide` action `codebase.map`: entry points, modules and their roles.\n2. Then read the 3–5 files that matter most (entry point, main domain module, a test) with `read` by excerpts (`outline` first).\n3. Answer as a short tour: what the system does, how a request flows, where to change X, how to run the tests. Cite paths.\n"),
     ("sre-slo", "The project's SLOs, error budgets and burn rate from its Prometheus",
      "# SLOs\n\n1. `ide` action `slo.status`: each SLO with its objective, window, the error budget left and the burn rate (from `.dxtutor/slo.json` and the Prometheus in `.dxtutor/metrics.json`).\n2. «not connected» or no requests means there is no number: say that, never estimate one.\n3. A spent budget is a reason to stop risky changes; say which SLO and how much is left.\n4. You never change the metrics configuration or the token: that is the human's (the Ops tab).\n"),
+    ("specification", "The project's specification (docs/spec, docs/adr): check it, find the requirement a file implements, and keep it in step with the code",
+     "# Specification\n\n(Needs the IDE actions of toolset 20: if `ide` answers «unknown action», this conversation is older — tell the person to start a new one.)\n\n1. `ide` `spec.show` (no args: the list; `id`: one item) and `spec.check` (errors, and gaps only the person can answer).\n2. Before you change code, `spec.trace` with the file's `path`: the requirements it implements, their rules, the OTHER requirements that follow the same rules (their code may break too), the decisions and the issues. Check those requirements' criteria after the change.\n3. A change no requirement asks for: say so and propose the requirement first (`edit` in docs/spec/requirements.md, next free number) — never code outside the specification silently.\n4. When behaviour changes, change the requirement's criteria or `Código:` in the same change, then `spec.check`.\n5. A new decision is an ADR in docs/adr (`Estado: Proposto`); only a person accepts it. `/spec` drafts or completes the whole specification with the person's answers.\n"),
     // H4 (toolset 14): Platform, SRE and DevOps. Each says the level of what it uses; an older conversation answers
     // «unknown action» for these, and then the person starts a new one.
     ("incidents", "Investigate a production incident: open it, gather evidence and metrics, run the runbook checks, rank causes, draft the postmortem",
@@ -425,6 +481,17 @@ mod tests {
         assert_eq!(name, "backlog");
         assert!(prompt.contains("Context from the human: a shop with orders"));
         assert!(prompt.contains("`backlog_propose`"));
+        let (_, spec) = expand(d.path(), "/spec a shop in Luanda").unwrap();
+        assert!(spec.contains("Context from the human: a shop in Luanda"));
+        assert!(
+            spec.contains("`ask_human` ONCE")
+                && spec.contains("spec.check")
+                && spec.contains("Dado/Quando/Então")
+        );
+        assert!(expand(d.path(), "/backlog x")
+            .unwrap()
+            .1
+            .contains("Implementa: RF-3"));
         assert!(expand(d.path(), "/project scrum, 2 weeks")
             .unwrap()
             .1

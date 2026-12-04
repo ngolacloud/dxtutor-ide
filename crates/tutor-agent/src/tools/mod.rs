@@ -167,7 +167,9 @@ pub fn coding_tools(opts: &ToolsetOptions) -> Vec<Arc<dyn Tool>> {
 /// 19 = E1 (o código escreve-se no editor, só nas linhas que mudam): o `write` só cria ficheiros — num que
 ///      existe recusa e manda usar `edit`/`edit_lines`, salvo `rewrite: true` com `reason`, que pergunta
 ///      SEMPRE ao humano —, e o `bash` diz que não se mudam ficheiros pela shell.
-pub const TOOLSET_VERSION: u32 = 19;
+/// 20 = E2: a `ide` do anfitrião ganha as leituras da especificação (`spec.check`, `spec.show`, `spec.trace`:
+///      docs/spec e docs/adr). Nenhuma ferramenta do agente muda; a 19 retoma com a `ide` da 14.
+pub const TOOLSET_VERSION: u32 = 20;
 
 /// O estado partilhado entre as ferramentas de fluxo e a sessão.
 #[derive(Clone, Default)]

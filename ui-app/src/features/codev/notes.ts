@@ -8,9 +8,34 @@ export const CODEV_NOTES: FeatureNotes = {
   title: "Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar",
   summary:
     "Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o ficheiro, escreve só as linhas que mudam, no sítio delas (as antigas riscadas, as novas a aparecer), e no fim aceitas ou rejeitas cada bloco com as diferenças à vista. Nada fica no ficheiro sem o teu «Aceitar».",
-  code: ["ui-app/src/features/codev/application/codev-sessions.ts", "ui-app/src/features/codev/ui/session-view.ts", "ui-app/src/features/codev/ui/codevs-view.ts", "ui-app/src/features/codev/domain/scope-overlap.ts", "ui-app/src/features/codev/domain/agent-map.ts", "ui-app/src/features/codev/application/agent-map.ts", "ui-app/src/features/codev/ui/agent-map-view.ts", "ui-app/src/features/codev/application/hunk-review.ts", "ui-app/src/features/codev/application/local-proposals.ts", "ui-app/src/features/codev/domain/proposal.ts", "crates/tutor-agent/src/hunks.rs", "ui-app/src/features/codev/domain/backlog.ts", "ui-app/src/features/codev/ui/backlog-view.ts", "src-tauri/src/backlog.rs", "crates/tutor-board/src/project/backlog.rs", "ui-app/src/platform/desktop/gateway.ts", "crates/tutor-llm/src/gateway.rs"],
-  updated: "2026-11-28",
+  code: ["ui-app/src/features/codev/application/codev-sessions.ts", "ui-app/src/features/codev/ui/session-view.ts", "ui-app/src/features/codev/ui/codevs-view.ts", "ui-app/src/features/codev/domain/scope-overlap.ts", "ui-app/src/features/codev/domain/agent-map.ts", "ui-app/src/features/codev/application/agent-map.ts", "ui-app/src/features/codev/ui/agent-map-view.ts", "ui-app/src/features/codev/application/hunk-review.ts", "ui-app/src/features/codev/application/local-proposals.ts", "ui-app/src/features/codev/domain/proposal.ts", "crates/tutor-agent/src/hunks.rs", "ui-app/src/features/codev/domain/backlog.ts", "ui-app/src/features/codev/ui/backlog-view.ts", "src-tauri/src/backlog.rs", "crates/tutor-board/src/project/backlog.rs", "ui-app/src/platform/desktop/gateway.ts", "crates/tutor-llm/src/gateway.rs", "crates/tutor-board/src/project/spec.rs", "src-tauri/src/ide_tool.rs"],
+  updated: "2026-12-04",
   actions: [
+    {
+      title: "Especificar antes do código (/spec)",
+      where: ["chat do Co-Dev › «/spec …» (ou o menu «/» › Especificar antes do código)"],
+      what:
+        "O «/spec» pede ao Co-Dev a especificação do projecto antes de qualquer código: primeiro pergunta-te o que só tu sabes (mercado, moeda, público, venda única ou assinatura, onde corre, dados pessoais e a lei que se aplica, metas de qualidade) e depois escreve os requisitos funcionais (RF), as regras de negócio (RN), os requisitos de qualidade (RNF, pela ISO/IEC 25010, com métrica e verificação), as restrições (RT) e as decisões (ADR). Tudo fica em ficheiros do projecto, revistos como código: docs/spec e docs/adr.",
+      howTo: [
+        "Abre a pasta do projecto e escreve no chat «/spec» seguido do que o produto é, p.ex. «/spec uma loja online para lojas pequenas».",
+        "Responde às perguntas que o Co-Dev fizer, numa só mensagem. O que ficar sem resposta fica com «?» e aparece como lacuna.",
+        "Revê os ficheiros que ele escreve no editor (docs/spec/README.md, requirements.md, business-rules.md, quality.md, constraints.md e os ADR em docs/adr).",
+        "No fim, «/backlog» transforma os requisitos em issues, cada uma a dizer o RF que implementa.",
+      ],
+      flow: [
+        "O pedido é a skill embutida `spec` (um `.dxtutor/commands/spec.md` substitui-a). As perguntas vão numa só chamada `ask_human`; o Co-Dev pára até responderes.",
+        "As regras da especificação vivem no Rust (`tutor_board::project::spec`): ids únicos e no ficheiro certo, referências que existem, critérios em Dado/Quando/Então, prioridade MoSCoW, característica ISO/IEC 25010 com métrica e verificação, ADR com estado e as três secções. O que falta e só tu sabes é uma «lacuna» (gap), nunca um palpite.",
+        "Desde o conjunto de ferramentas 20, a ferramenta `ide` lê a especificação: `spec.check` (erros e lacunas), `spec.show` e `spec.trace` — de um ficheiro, os requisitos que ele implementa, as regras que seguem, os OUTROS requisitos que seguem as mesmas regras (onde uma mudança pode partir algo), os ADR e as issues do Project que os nomeiam.",
+      ],
+      tips: [
+        "Dois requisitos que seguem a mesma regra devem nomeá-la os dois: é assim que mexer no registo de produtos mostra que as vendas podem partir.",
+        "Um ADR nasce «Proposto»; só uma pessoa o aceita.",
+      ],
+      limits: [
+        "Só na app desktop, com uma pasta aberta e um provedor com agente. Uma conversa anterior ao conjunto 20 não tem as acções `spec.*`: começa uma nova.",
+      ],
+      covers: ["codev:slash-spec", "ide:spec.check", "ide:spec.show", "ide:spec.trace"],
+    },
     {
       title: "Gerar o backlog e criar o Project (/backlog e /project)",
       where: ["chat do Co-Dev › «/backlog …» e «/project …» (ou o menu «/» › Gerar o backlog do projecto)", "Studio › «Generate backlog & delegate →»"],

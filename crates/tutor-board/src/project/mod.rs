@@ -36,6 +36,7 @@ pub mod reports;
 pub mod risks;
 pub mod runbooks;
 pub mod schema;
+pub mod spec;
 pub mod testhist;
 
 use std::collections::{BTreeMap, HashMap};
