@@ -242,9 +242,12 @@ test("phase 3: a second Co-Dev gets its own worktree (approved), starts despite 
   // its hunks are another tree's: the review bar names the branch, the editor shows none
   await expect(page.locator("#ag-msgs .hk-where")).toContainText("feature/dx-2-pay");
   await expect(page.locator(".hk-bar [data-action='hunk-accept']")).toHaveCount(0);
-  await page.locator("#ag-msgs .hk-gate .gb").nth(2).click();
+  // E1: the session in view is followed live — the file it is writing is read once and shown read-only
   await expect.poll(async () => (await calls(page, "codev_worktree_file")).length).toBe(1);
   expect((await calls(page, "codev_worktree_file"))[0]).toEqual({ root: "/proj", key: "DX-2", path: "src/b/pay.rs" });
+  await page.locator("#ag-msgs .hk-gate .gb").nth(2).click();
+  await expect.poll(async () => (await calls(page, "codev_worktree_file")).length).toBe(2);
+  expect((await calls(page, "codev_worktree_file"))[1]).toEqual({ root: "/proj", key: "DX-2", path: "src/b/pay.rs" });
   await expect(page.locator(".tab.active")).toContainText("pay.rs");
   await page.screenshot({ path: test.info().outputPath("multi-codev-worktree.png") });
 
