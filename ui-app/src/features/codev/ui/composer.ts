@@ -759,6 +759,7 @@ function doAction(id: string): void {
       return;
     case "spec":
     case "reverse":
+    case "debug":
     case "backlog":
     case "project":
       // the context goes after the command: the human writes it and sends

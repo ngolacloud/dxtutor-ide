@@ -203,6 +203,35 @@ por omissão (`projects.guided`, migração 21; `Op::Settings{guided}`; caixa «
   a_specification_that_did_not`, `cargo test -p dxtutor-ide --lib the_guided_gate toolset_21 host_tools
   the_review_asks_that_the_specification`, `tests/project.gate.test.ts`, `tests/integration.test.ts`.
 
+### O depurador do Co-Dev (A1, conjunto 22, `/debug`, `tutor_eval::dapprobe`, `src-tauri/src/debug_tool.rs`)
+
+`/debug <sintoma>` abre SEMPRE uma conversa nova de depuração (`StartSpec.debug` → âmbito `debug`, gravado; a UI:
+`agent-chat.ts::debug`, `codev-sessions.ts::debug`, `domain/debug.ts`). O comando embutido (`extensions::DEBUG_COMMAND`;
+um `.dxtutor/commands/debug.md` substitui-o) é o método: reproduzir (um teste que falha; sem reprodução não se corrige),
+2–3 hipóteses, prová-las no depurador, a causa com a prova, a correcção no editor com o teste que a guarda, `run_tests`.
+- **A ferramenta `debug`** só existe nas sessões de depuração do conjunto ≥ 22 (`codev_agent::session_debug_tool`, depois
+  das ferramentas do anfitrião — ordem fixa); as outras conversas não pagam a definição. É construída DENTRO do `start`
+  porque usa a sandbox da sessão. Para a política é como o `run_tests` (corre código do projecto: Manual pergunta,
+  Assistido/Auto correm, «permitir sempre» serve; não cria checkpoint).
+- **Uma chamada = uma corrida** (`dapprobe::probe`, sobre o `dapc` do depurador do IDE): o `lldb-dap` arranca embrulhado
+  no bwrap da sessão (`OsSandbox::wrap`; medido: o ptrace funciona com `--unshare-pid`/`--unshare-net`), com o ambiente
+  da shell de login; breakpoints (≤ 10, com `condition`/`hit`), breakpoints de função (≤ 5; `rust_panic`) e expressões
+  (≤ 10); em cada paragem até `max_stops` (3, no máximo 10) guarda a pilha (8 do topo + até 6 do projecto mais abaixo,
+  com «…» no salto), as variáveis (um nível de filhos) e as expressões; depois termina o programa. Um vigia termina-o
+  passado o `timeout_secs` (60, 5–300) ou se a pessoa cancelar. Numa paragem fora do projecto (um panic na biblioteca)
+  as variáveis e expressões lêem-se no primeiro frame do projecto (o «Just My Code»).
+- **`test`** (Rust): `cargo test --no-run --message-format=json` na sandbox, `--list` de cada binário e
+  `dapprobe::pick_test` (o nome inteiro, ou o único que acaba em `::<nome>`; ambíguo ou ausente diz quais); corre com
+  `--exact <teste> --nocapture` na pasta do pacote. **`program`**: um executável dentro da pasta da sessão (canónico).
+  Caminhos com `..` que saiam dela são recusados (`debug_tool::inside`).
+- GOTCHA-lldb (medido com o lldb-dap do swiftly, LLVM 21): as variáveis Rust lêem-se bem, mas as EXPRESSÕES são à C — uma
+  fatia ou um Vec é `v.data_ptr[0]`/`v.length` (`v[0]` falha); a descrição da ferramenta e o `/debug` dizem-no. No frame do
+  `rust_panic` (biblioteca sem informação de depuração) o lldb devolve `<error>`: por isso o «Just My Code».
+- Testes: `cargo test -p tutor-eval dapprobe` (um programa C real: condição, variáveis, expressões, `max_stops`, o fim
+  por tempo), `cargo test -p dxtutor-ide debug_tool the_debug_tool_enters` (a aceitação: um projecto Cargo com um bug, o
+  teste depurado pelo nome DENTRO da sandbox, a paragem condicional com o valor errado e o panic lido no frame do teste;
+  salta sem lldb-dap ou cargo) e o caso do conjunto 22 em `tests/codev.agent-chat.test.ts`.
+
 ### Tokens do agente v2 (fase 1)
 
 O primeiro pedido de uma conversa neste repositório desceu de ~17k para ~7k tokens

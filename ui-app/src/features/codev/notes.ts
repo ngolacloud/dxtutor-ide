@@ -8,7 +8,7 @@ export const CODEV_NOTES: FeatureNotes = {
   title: "Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar",
   summary:
     "Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o ficheiro, escreve só as linhas que mudam, no sítio delas (as antigas riscadas, as novas a aparecer), e no fim aceitas ou rejeitas cada bloco com as diferenças à vista. Nada fica no ficheiro sem o teu «Aceitar».",
-  code: ["ui-app/src/features/codev/application/codev-sessions.ts", "ui-app/src/features/codev/ui/session-view.ts", "ui-app/src/features/codev/ui/codevs-view.ts", "ui-app/src/features/codev/domain/scope-overlap.ts", "ui-app/src/features/codev/domain/agent-map.ts", "ui-app/src/features/codev/application/agent-map.ts", "ui-app/src/features/codev/ui/agent-map-view.ts", "ui-app/src/features/codev/application/hunk-review.ts", "ui-app/src/features/codev/application/local-proposals.ts", "ui-app/src/features/codev/domain/proposal.ts", "crates/tutor-agent/src/hunks.rs", "ui-app/src/features/codev/domain/backlog.ts", "ui-app/src/features/codev/ui/backlog-view.ts", "src-tauri/src/backlog.rs", "crates/tutor-board/src/project/backlog.rs", "ui-app/src/platform/desktop/gateway.ts", "crates/tutor-llm/src/gateway.rs", "crates/tutor-board/src/project/spec.rs", "crates/tutor-board/src/project/reverse.rs", "src-tauri/src/ide_tool.rs"],
+  code: ["ui-app/src/features/codev/application/codev-sessions.ts", "ui-app/src/features/codev/ui/session-view.ts", "ui-app/src/features/codev/ui/codevs-view.ts", "ui-app/src/features/codev/domain/scope-overlap.ts", "ui-app/src/features/codev/domain/agent-map.ts", "ui-app/src/features/codev/application/agent-map.ts", "ui-app/src/features/codev/ui/agent-map-view.ts", "ui-app/src/features/codev/application/hunk-review.ts", "ui-app/src/features/codev/application/local-proposals.ts", "ui-app/src/features/codev/domain/proposal.ts", "crates/tutor-agent/src/hunks.rs", "ui-app/src/features/codev/domain/backlog.ts", "ui-app/src/features/codev/ui/backlog-view.ts", "src-tauri/src/backlog.rs", "crates/tutor-board/src/project/backlog.rs", "ui-app/src/platform/desktop/gateway.ts", "crates/tutor-llm/src/gateway.rs", "crates/tutor-board/src/project/spec.rs", "crates/tutor-board/src/project/reverse.rs", "src-tauri/src/ide_tool.rs", "src-tauri/src/debug_tool.rs", "crates/tutor-eval/src/dapprobe.rs", "ui-app/src/features/codev/domain/debug.ts"],
   updated: "2026-12-05",
   actions: [
     {
@@ -60,6 +60,32 @@ export const CODEV_NOTES: FeatureNotes = {
         "Só na app desktop, com uma pasta aberta e um provedor com agente. A estimativa é um intervalo, não uma promessa.",
       ],
       covers: ["codev:slash-reverse"],
+    },
+    {
+      title: "Encontrar a causa de um bug no depurador real (/debug)",
+      where: ["chat do Co-Dev › «/debug …» (ou o menu «/» › Depurar um bug)"],
+      what:
+        "O «/debug» pede ao Co-Dev a causa de um bug com provas, não com palpites: primeiro reproduz o erro (um teste que falha), depois escreve duas ou três hipóteses e prova-as no depurador real — corre o programa ou um teste Rust, pára nos breakpoints que escolhe e lê a pilha, as variáveis e expressões —, diz a causa com a prova, corrige no editor só as linhas que mudam, com um teste que falhava e agora passa, e corre os testes todos.",
+      howTo: [
+        "Abre a pasta do projecto e escreve no chat «/debug» seguido do sintoma, p.ex. «/debug o total do carrinho sai errado com 3 itens».",
+        "Segue o trabalho no chat: cada corrida no depurador mostra onde parou, a pilha e os valores.",
+        "No modo Manual aprovas cada corrida (corre código do projecto); no Assistido e no Automático corre sem perguntar, como os testes.",
+        "Revê a correcção no editor e aceita ou rejeita cada bloco.",
+      ],
+      flow: [
+        "O pedido é a skill embutida `debug` (um `.dxtutor/commands/debug.md` substitui-a); abre sempre uma conversa nova, de depuração, que leva a ferramenta `debug` (conjunto 22) — as outras conversas não a têm.",
+        "Cada chamada é uma corrida (`tutor_eval::dapprobe`): o lldb-dap arranca DENTRO da sandbox da sessão (o disco só de leitura menos o projecto, sem rede, as credenciais escondidas), põe os breakpoints (com condição ou contagem; `rust_panic` pára onde começa um panic), corre e, em cada paragem até `max_stops`, guarda a pilha, as variáveis (um nível) e as expressões; no fim termina o programa. Passado o tempo (60 s por omissão), ou se cancelares, termina-o também.",
+        "Um teste Rust escolhe-se pelo nome: a ferramenta constrói os binários de teste (`cargo test --no-run`, também na sandbox) e corre só esse teste. Numa paragem fora do projecto (um panic na biblioteca), as variáveis lêem-se no primeiro frame do projecto.",
+      ],
+      tips: [
+        "Quanto mais preciso o sintoma (o que fizeste, o que esperavas, o que saiu), mais depressa o Co-Dev o reproduz.",
+        "As expressões usam a sintaxe do lldb, à C: uma fatia ou um Vec do Rust lê-se com `v.data_ptr[0]` e `v.length`.",
+      ],
+      limits: [
+        "Só na app desktop, com uma pasta aberta, um provedor com agente e o lldb-dap instalado (o Co-Dev diz se falta e usa prints num teste). Uma conversa anterior ao conjunto 22 não tem a ferramenta: o «/debug» abre sempre uma nova.",
+        "Sem bubblewrap (macOS, Windows) a corrida não tem sandbox, e o resultado di-lo.",
+      ],
+      covers: ["codev:slash-debug", "tool:debug"],
     },
     {
       title: "Gerar o backlog e criar o Project (/backlog e /project)",

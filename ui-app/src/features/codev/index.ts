@@ -517,6 +517,8 @@ export const codevEngine = {
     agentChat().available() ? codevSessions.issue(r) : null,
   /** `/backlog <contexto>` and `/project <contexto>` (toolset 11): a backlog session. `null` without the agent v2. */
   agentBacklog: (q: string): Promise<boolean> | null => (agentChat().available() ? codevSessions.backlog(q) : null),
+  /** `/debug <symptom>` (A1, toolset 22): a debugging session with the real debugger. `null` without the agent v2. */
+  agentDebug: (q: string): Promise<boolean> | null => (agentChat().available() ? codevSessions.debug(q) : null),
 };
 
 /* the proposals of `/backlog` and `/project` go to the conversation of the session that made them */

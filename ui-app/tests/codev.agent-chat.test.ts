@@ -595,6 +595,36 @@ test("conjunto 11: /backlog abre uma sessão de backlog; o /project continua nel
   expect(t.gateway.start).toHaveBeenLastCalledWith(expect.objectContaining({ backlog: true }));
 });
 
+test("conjunto 22 (A1): /debug abre sempre uma sessão de depuração nova; a conversa normal não a tem", async () => {
+  const t = setup();
+  t.setScript(() => t.emit(done()));
+  await t.chat.send("olá");
+  expect(t.gateway.start).toHaveBeenLastCalledWith(expect.not.objectContaining({ debug: true }));
+  await t.chat.debug("/debug o total sai errado com 3 itens");
+  expect(t.gateway.close).toHaveBeenCalledWith("S1");
+  expect(t.gateway.start).toHaveBeenCalledTimes(2);
+  expect(t.gateway.start).toHaveBeenLastCalledWith(expect.objectContaining({ debug: true, backlog: false, issue: null }));
+  expect(t.gateway.send).toHaveBeenLastCalledWith("S1", "/debug o total sai errado com 3 itens", { kind: "chat" });
+  // the conversation goes on in it
+  await t.chat.send("e agora com 0 itens?");
+  expect(t.gateway.start).toHaveBeenCalledTimes(2);
+  // a new conversation is a plain one again
+  t.chat.reset();
+  await t.chat.send("olá");
+  expect(t.gateway.start).toHaveBeenCalledTimes(3);
+  expect(t.gateway.start).toHaveBeenLastCalledWith(expect.not.objectContaining({ debug: true }));
+});
+
+test("/debug is the command, not a word in a sentence", async () => {
+  const { debugCommand } = await import("../src/features/codev/domain/debug");
+  expect(debugCommand("/debug the total")).toBe(true);
+  expect(debugCommand("  /debug")).toBe(true);
+  expect(debugCommand("/debugger")).toBe(false);
+  expect(debugCommand("please /debug this")).toBe(false);
+  const { CODEV_DEBUG_MESSAGES } = await import("../src/features/codev/ui/debug-messages");
+  expect(Object.keys(CODEV_DEBUG_MESSAGES.ptAO)).toEqual(Object.keys(CODEV_DEBUG_MESSAGES.en));
+});
+
 test("conjunto 9: a sessão nova é de arquitectura conforme as deps, com o primeiro pedido", async () => {
   const t = setup();
   const architecture = vi.fn((q: string) => q.includes("arquitectura"));
