@@ -873,7 +873,7 @@ fn toolset_9_offers_finish_issue_only_to_issue_sessions_and_keeps_8_as_it_was() 
         pick(19, "bash").description()
     );
     assert!(pick(19, "bash").description().contains("Nunca alteres"));
-    assert_eq!(tutor_agent::tools::TOOLSET_VERSION, 22);
+    assert_eq!(tutor_agent::tools::TOOLSET_VERSION, 23);
 }
 
 #[test]

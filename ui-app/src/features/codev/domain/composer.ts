@@ -116,6 +116,7 @@ export const SLASH_ACTIONS: SlashAction[] = [
   { id: "spec", group: "Agente", label: "Especificar antes do código (requisitos e decisões)", hint: "/spec" },
   { id: "reverse", group: "Agente", label: "Especificar o código que já existe", hint: "/reverse" },
   { id: "debug", group: "Agente", label: "Depurar um bug (no depurador real)", hint: "/debug" },
+  { id: "pricing", group: "Agente", label: "Estimar o custo e o preço do software", hint: "/pricing" },
   { id: "backlog", group: "Agente", label: "Gerar o backlog do projecto", hint: "/backlog" },
   { id: "project", group: "Agente", label: "Criar o Project a partir do backlog", hint: "/project" },
 ];

@@ -114,6 +114,9 @@ pub struct StartSpec {
     /// Toolset 22 (A1): a debugging session (the UI opens one for `/debug`): it gets the `debug` tool (the real
     /// debugger, inside the sandbox). Saved with the session (`scopes`).
     pub debug: bool,
+    /// Toolset 23 (A2): a pricing session (the UI opens one for `/pricing`): it gets the `pricing` tool (measured
+    /// facts, the estimate's arithmetic, the check of the estimate's sources). Saved with the session (`scopes`).
+    pub pricing: bool,
     /// Multi Co-Dev (phase 3): the folder the session works in — the project folder inside a linked
     /// git worktree of `root` on the issue's branch. The adapter resolves it from the app's Co-Dev
     /// worktrees (`tutor_eval::gitwork::codev::find`), never from a path the UI typed; only with
@@ -1081,6 +1084,11 @@ pub fn start(
         session_host_tools(&spec, &meta)
             .into_iter()
             .chain(session_debug_tool(&meta, &sandbox))
+            .chain(session_pricing_tool(
+                &meta,
+                Path::new(&place.board),
+                spec.change_log.as_deref(),
+            ))
             .chain(mcp_tools)
             .collect(),
     );
@@ -1204,6 +1212,9 @@ fn session_scopes(spec: &StartSpec) -> Vec<String> {
     if spec.debug {
         v.push(session::SCOPE_DEBUG.to_string());
     }
+    if spec.pricing {
+        v.push(session::SCOPE_PRICING.to_string());
+    }
     v
 }
 
@@ -1215,6 +1226,21 @@ fn session_debug_tool(
 ) -> Option<Arc<dyn Tool>> {
     (meta.toolset >= 22 && meta.has_scope(session::SCOPE_DEBUG))
         .then(|| Arc::new(crate::debug_tool::DebugTool::new(sandbox.clone())) as Arc<dyn Tool>)
+}
+
+/// A2 (toolset 23): the `pricing` tool of a pricing session, on the session's project folder and the Project store;
+/// after the `debug` tool (the order is fixed). Never in an older session, never in another kind.
+fn session_pricing_tool(
+    meta: &SessionMeta,
+    board: &Path,
+    db: Option<&Path>,
+) -> Option<Arc<dyn Tool>> {
+    (meta.toolset >= 23 && meta.has_scope(session::SCOPE_PRICING)).then(|| {
+        Arc::new(crate::pricing_tool::PricingTool::new(
+            board.to_path_buf(),
+            db.map(Path::to_path_buf),
+        )) as Arc<dyn Tool>
+    })
 }
 
 /// Multi Co-Dev (phase 3): the worktree a new issue session works in must be a linked worktree of the
@@ -4116,6 +4142,29 @@ mod tests {
     }
 
     #[test]
+    fn the_pricing_tool_enters_only_pricing_sessions_of_toolset_23() {
+        let spec = StartSpec {
+            pricing: true,
+            ..Default::default()
+        };
+        assert_eq!(session_scopes(&spec), [session::SCOPE_PRICING]);
+        let tool = |v: u32, scopes: &[&str]| -> Option<String> {
+            let meta: SessionMeta = serde_json::from_value(serde_json::json!({
+                "id": "s", "root": "/p", "model": "m", "effort": "high", "system": [],
+                "test_cmd": null, "lint_cmd": null, "compaction": true, "created": 1,
+                "toolset": v, "scopes": scopes,
+            }))
+            .unwrap();
+            session_pricing_tool(&meta, Path::new("/p"), None).map(|t| t.name().to_string())
+        };
+        assert_eq!(tool(23, &["pricing"]).as_deref(), Some("pricing"));
+        assert_eq!(tool(23, &[]), None);
+        assert_eq!(tool(23, &["debug"]), None);
+        assert_eq!(tool(22, &["pricing"]), None);
+        assert_eq!(tool(8, &[]), None);
+    }
+
+    #[test]
     fn backlog_tools_enter_only_backlog_sessions_of_toolset_11() {
         struct T(&'static str);
         impl Tool for T {
@@ -4687,6 +4736,7 @@ mod tests {
                 ("spec", true),
                 ("reverse", true),
                 ("debug", true),
+                ("pricing", true),
                 ("project", true),
                 ("compact", true)
             ]

@@ -281,6 +281,8 @@ export interface AgentGateway {
     backlog?: boolean;
     /** A1 (toolset 22, `/debug`): a debugging session — only these carry the `debug` tool (the real debugger). */
     debug?: boolean;
+    /** A2 (toolset 23, `/pricing`): a pricing session — only these carry the `pricing` tool. */
+    pricing?: boolean;
     /** H2: the project of the workspace the session works in (relative; `null`: the whole workspace). */
     project?: string | null;
     /** Multi Co-Dev (phase 3): the issue's session works in its worktree (the backend finds it). */

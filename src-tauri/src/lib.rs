@@ -46,6 +46,7 @@ pub mod missions;
 pub mod pair;
 mod place;
 pub mod ports;
+mod pricing_tool;
 pub mod problems;
 mod procs;
 mod pty;

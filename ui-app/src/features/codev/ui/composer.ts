@@ -760,6 +760,7 @@ function doAction(id: string): void {
     case "spec":
     case "reverse":
     case "debug":
+    case "pricing":
     case "backlog":
     case "project":
       // the context goes after the command: the human writes it and sends
