@@ -355,14 +355,20 @@ pub fn make_provider(
         "claude" => {
             let mut cfg = Config::new(key.ok_or_else(|| need("Anthropic", "ANTHROPIC_API_KEY"))?);
             cfg.workspace_id = workspace_id;
-            Arc::new(Anthropic::new(cfg))
+            Arc::new(Anthropic::new(cfg).with_quota("claude"))
         }
-        "codex" => Arc::new(OpenAiCompat::new(openai::Config::openai(
-            key.ok_or_else(|| need("OpenAI", "OPENAI_API_KEY"))?,
-        ))),
-        "gemini" => Arc::new(OpenAiCompat::new(openai::Config::gemini(
-            key.ok_or_else(|| need("Google (Gemini)", "GEMINI_API_KEY"))?,
-        ))),
+        "codex" => Arc::new(
+            OpenAiCompat::new(openai::Config::openai(
+                key.ok_or_else(|| need("OpenAI", "OPENAI_API_KEY"))?,
+            ))
+            .with_quota("codex"),
+        ),
+        "gemini" => Arc::new(
+            OpenAiCompat::new(openai::Config::gemini(
+                key.ok_or_else(|| need("Google (Gemini)", "GEMINI_API_KEY"))?,
+            ))
+            .with_quota("gemini"),
+        ),
         "ollama" => Arc::new(OpenAiCompat::new(openai::Config::ollama(
             ollama_host.unwrap_or(""),
         ))),
@@ -383,14 +389,14 @@ pub fn gateway_provider(gw: &tutor_llm::gateway::GatewaySpec, key: String) -> Ar
         tutor_llm::gateway::GatewayApi::Anthropic => {
             let mut cfg = Config::new(key);
             cfg.endpoint = gw.chat_endpoint();
-            Arc::new(Anthropic::new(cfg))
+            Arc::new(Anthropic::new(cfg).with_quota("gateway"))
         }
         tutor_llm::gateway::GatewayApi::Openai => {
             let mut cfg = openai::Config::openai(key);
             cfg.endpoint = gw.chat_endpoint();
             // gateways (and the models behind them) read `max_tokens`
             cfg.max_tokens_field = "max_tokens";
-            Arc::new(OpenAiCompat::new(cfg))
+            Arc::new(OpenAiCompat::new(cfg).with_quota("gateway"))
         }
     }
 }

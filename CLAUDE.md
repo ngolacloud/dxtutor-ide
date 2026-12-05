@@ -1112,6 +1112,25 @@ editor (`kind: "preview"`) com a página que um servidor DESTA máquina serve. F
   carrega com o CSP, a página não vê o `__TAURI__`/`__TAURI_INTERNALS__` nem o documento da app e o IPC por `fetch` não
   responde, e trocar de separador não a recarrega).
 
+## As quotas dos fornecedores na barra de estado (`ui-app/src/features/quota/`, `tutor_agent::quota`, 2026-12-05)
+
+Fase 4b (Orca/Cursor/T3 só como referência). O `#st-quota` (antes do `ctx`, criado só no desktop: nenhum golden muda)
+mostra a janela mais gasta do provedor activo do Co-Dev e quanto falta para repor; um clique abre o `#quota-pop` com
+cada fonte. Feature tipada (A7/A8). Regras:
+- **Nada é estimado e nenhuma credencial é lida para isto.** Duas fontes: (1) os cabeçalhos de limite de CADA resposta
+  ao Co-Dev — `anthropic-ratelimit-*` (hora em RFC 3339) e `x-ratelimit-*` do formato OpenAI (reposição em duração,
+  `6m0s`) —, guardados por fonte no registo do processo (`quota::observe`, chamado pelo `with_quota(<provedor>)` dos
+  provedores Anthropic e OpenAI-compatível, ligado no `make_provider`/`gateway_provider`; um 429 marca `limited`);
+  (2) os limites do plano do Codex CLI (`token_count.rate_limits`: `primary` 5 h, `secondary` semana) do FIM (256 KB)
+  da sessão mais recente em `$CODEX_HOME`/`~/.codex/sessions/AAAA/MM/DD/rollout-*.jsonl`, com ≤ 8 dias
+  (`quota::codex_latest`; os `.zst` não se lêem). O Claude Code e o Gemini CLI não gravam o uso do plano nesta
+  máquina: «não reportado» (decisão desta sessão: nunca ler o token OAuth de outro programa para o perguntar).
+- O comando `quota_status` (`commands/llm_policy.rs`, async) junta as duas. A UI lê-o no arranque, no fim de cada volta
+  (`agent:run` com `active: false`) e de minuto a minuto (uma leitura de cada vez; uma falha mantém o que se sabia);
+  `agent:provider` só redesenha. Uma janela cuja hora já passou conta como reposta (0 %); um 429 por repor ganha a barra.
+- GOTCHA-A8: a palavra `window` nem em texto — o parâmetro das mensagens é `{span}` e as janelas dizem «limit».
+- Testes: `cargo test -p tutor-agent quota` e `tests/quota.test.ts`.
+
 ## A barra de título é nossa (`ui-app/src/features/titlebar/`, 2026-12-01)
 
 A app corre **sem a moldura do sistema** (`decorations: false` no `tauri.conf.json`), como o Antigravity e o
