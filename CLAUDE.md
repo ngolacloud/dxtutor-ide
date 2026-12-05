@@ -52,7 +52,7 @@ dependências — só `bash`/`awk`/`grep`). Verifica:
   terminal, mensagens a um agente/par/assistente em curso, ditado, gravações com debounce) e os puros e baratos.
 - **A7–A8** — fronteiras da Clean Architecture das features extraídas (abaixo).
   A var `FEATURES` do `arch-check.sh` lista quais governam (hoje `codev`, `ext`,
-  `codereview`, `scm`, `debug`, `board`, `visualizer`, `infra`, `panel`, `learn`, `arch`, `testing`, `lsp`, `project`, `hood` — o «Under the hood» e o traço reais da A8 — `ops` — o separador Ops da A9 —, `codebase` — Dependencies e Onboarding da A10 —, `comments`, `welcome` — a página de boas-vindas da r23 F6 — `protect` — a protecção de dados da r23 F4a — `vault` — o Vault da r23 F4c — `deploy` — o deploy guiado da r23 F4c2 — e `integration` — o painel «Rever e integrar» da fase 4 do Multi Co-Dev — `editing` — pares, aspas e indentação ao escrever —, `agents` — as CLIs de agentes de outros em terminais do dxtutor —, `sessions` — a barra lateral projecto → checkout → conversa/agente — e `explorer-menu` — o botão direito numa pasta do explorador, com o fluxo do projecto: backlog pelo Co-Dev, Project, conversa, testes, lint, RUN, terminal); cada nova
+  `codereview`, `scm`, `debug`, `board`, `visualizer`, `infra`, `panel`, `learn`, `arch`, `testing`, `lsp`, `project`, `hood` — o «Under the hood» e o traço reais da A8 — `ops` — o separador Ops da A9 —, `codebase` — Dependencies e Onboarding da A10 —, `comments`, `welcome` — a página de boas-vindas da r23 F6 — `protect` — a protecção de dados da r23 F4a — `vault` — o Vault da r23 F4c — `deploy` — o deploy guiado da r23 F4c2 — e `integration` — o painel «Rever e integrar» da fase 4 do Multi Co-Dev — `editing` — pares, aspas e indentação ao escrever —, `agents` — as CLIs de agentes de outros em terminais do dxtutor —, `sessions` — a barra lateral projecto → checkout → conversa/agente —, `preview` — a pré-visualização localhost — e `explorer-menu` — o botão direito numa pasta do explorador, com o fluxo do projecto: backlog pelo Co-Dev, Project, conversa, testes, lint, RUN, terminal); cada nova
   extracção acrescenta-se lá. A `arch` (Studio de arquitectura de sistema, separador «Architecture»)
   é uma feature nova e tipada, separada do Studio do catálogo cloud (`features/studio.ts`). Nota: desde a U4i do ADR-0004 nenhuma
   feature tem `@ts-nocheck` (os resíduos `infra.ts`/`visualizer.ts` e o interpretador `vzRun`
@@ -1085,6 +1085,32 @@ e os agentes externos, com ponto de estado, modelo/agente e idade. Feature tipad
   trabalha, só com o painel à vista. Nenhum golden mudou (o painel não entra neles).
 - Testes: `tests/sessions.test.ts` e a parte «sessions» do passo `agents` do auto-teste (o agente falso aparece na
   worktree dele e o clique abre o terminal).
+
+## A pré-visualização localhost (`ui-app/src/features/preview/`, 2026-12-05)
+
+Fase 4a da mesma decisão (Orca/Cursor/T3 só como referência; as quotas por fornecedor são a 4b). Um separador do
+editor (`kind: "preview"`) com a página que um servidor DESTA máquina serve. Feature tipada (A7/A8), sem comandos novos.
+- **Que endereços** (`domain/url.ts`, puro): só http/https em `localhost` ou `127.0.0.1`, escritos como num browser
+  (`3000`, `:5173/admin`, `localhost:8080`); `0.0.0.0` e `[::1]` passam a `localhost`; sem utilizador nem palavra-passe.
+  O CSP da app diz o mesmo: `frame-src http://localhost:* http://127.0.0.1:* https://localhost:* https://127.0.0.1:*`
+  (`tauri.conf.json`) — qualquer outro endereço numa moldura é recusado também pelo webview.
+- **Um separador por origem**; no desktop, antes de carregar, o `ports_list` (o do Services) diz se a porta escuta: sem
+  nada, o separador di-lo (a página da moldura é de outra origem, o erro dela não se lê). Uma navegação tem um número
+  (`nonce`): uma resposta velha não pinta.
+- **A moldura não sai do documento** (`ui/view.ts`): o `#ebody` é esvaziado a cada troca de separador e uma moldura que
+  sai do documento perde a página (o estado do servidor de desenvolvimento, o HMR). Por isso vive numa camada
+  `#pv-layer` dentro da `.ebody`, posta por cima do espaço do separador (`.pv-slot`, `ResizeObserver`) e escondida
+  pelo `editor:tab` do bus quando o separador à vista é outro. `sandbox="allow-scripts allow-same-origin allow-forms
+  allow-modals"` (sem janelas novas nem descargas), sem referrer.
+- **Entradas:** a paleta «Preview: Open Localhost…» (as portas do RUN e as dos processos desta pasta primeiro, depois as
+  outras; «Another address…» abre um separador vazio), e o «Preview» das portas do Services e do cartão Run (acção
+  `sv-preview` do painel → `services.preview.open`). «↗» abre o mesmo endereço no browser do sistema (no Windows pelo
+  `rundll32`, nunca o `cmd`: um `&` da query seria da shell). No browser também abre (escreve-se o endereço).
+- **Limites:** as ligações seguidas dentro da página não aparecem na barra (outra origem); os separadores não se
+  guardam. Nenhum golden mudou (o separador e o painel não entram neles).
+- Testes: `tests/preview.test.ts` e o passo `preview` do auto-teste (um `python3 -m http.server` em 127.0.0.1: a moldura
+  carrega com o CSP, a página não vê o `__TAURI__`/`__TAURI_INTERNALS__` nem o documento da app e o IPC por `fetch` não
+  responde, e trocar de separador não a recarrega).
 
 ## A barra de título é nossa (`ui-app/src/features/titlebar/`, 2026-12-01)
 

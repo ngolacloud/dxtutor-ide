@@ -108,3 +108,5 @@ import "./features/runner/index";
 import "./features/agents/index";
 /* a barra lateral «Sessions»: projecto → checkout (pasta principal, worktrees) → conversas do Co-Dev e agentes */
 import "./features/sessions/index";
+/* a pré-visualização localhost: um separador com a página de um servidor desta máquina (services.preview) */
+import "./features/preview/index";

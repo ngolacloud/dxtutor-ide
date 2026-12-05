@@ -1792,6 +1792,53 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (!entries.includes("backlog") || !entries.includes("board") || !inFolder || document.getElementById("exp-menu")) throw new Error(`menu ${JSON.stringify(entries)}, terminal cwd ${t?.cwd}`);
     return { title, entries, terminalCwd: t?.cwd };
   });
+  /* a pré-visualização localhost (fase 4a): a moldura de um servidor desta máquina carrega com o CSP da app, a página
+     dela NÃO chega ao IPC do Tauri nem ao documento da app, e trocar de separador não a recarrega */
+  await step("preview", async () => {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    const port = 47000 + Math.floor(Math.random() * 2000);
+    const page = `<!doctype html><title>pv</title><script>(async()=>{const W=window;const r={tauri:typeof W.__TAURI__!=="undefined",internals:typeof W.__TAURI_INTERNALS__!=="undefined",ipc:typeof W.ipc!=="undefined"};try{r.parent=typeof parent.document}catch(e){r.parent="blocked"}if(W.__TAURI_INTERNALS__){try{await W.__TAURI_INTERNALS__.invoke("app_info");r.invoke="ran"}catch(e){r.invoke=String(e).slice(0,120)}}try{const x=await fetch("http://ipc.localhost/app_info",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});r.fetch=x.status+" "+(await x.text()).slice(0,80)}catch(e){r.fetch="blocked: "+String(e).slice(0,80)}parent.postMessage({dxpv:r},"*")})()</script>`;
+    const up = await sh("bash", ["-c", 'd=$(mktemp -d) && printf "%s" "$1" > "$d/index.html" && cd "$d" && { nohup python3 -m http.server "$2" --bind 127.0.0.1 >/dev/null 2>&1 & echo $! > "$d/pid"; } && for i in $(seq 50); do (echo > /dev/tcp/127.0.0.1/$2) 2>/dev/null && { echo "$d"; exit 0; }; sleep 0.1; done; echo "$d"; exit 1', "_", page, String(port)]);
+    const dir = up.stdout.trim().split("\n").pop() ?? "";
+    const stop = () => sh("sh", ["-c", '[ -f "$1/pid" ] && kill "$(cat "$1/pid")"; rm -rf "$1"', "_", dir]).catch(() => undefined);
+    const msgs: Record<string, unknown>[] = [];
+    const on = (e: MessageEvent) => { const d = e.data as { dxpv?: Record<string, unknown> } | null; if (d && d.dxpv) msgs.push({ origin: e.origin, ...d.dxpv }); };
+    window.addEventListener("message", on);
+    try {
+      if (up.code !== 0) throw new Error("the test server did not start");
+      const { editorStore } = await import("../../app/store/editor");
+      if (!services.preview?.open(`http://127.0.0.1:${port}/`)) throw new Error("services.preview refused the address");
+      const id = editorStore.currentTabId;
+      const loaded = await wait(() => msgs.length > 0, 15000);
+      const frame = document.querySelector<HTMLIFrameElement>("#pv-layer iframe");
+      const layer = document.getElementById("pv-layer");
+      const box = frame?.getBoundingClientRect();
+      const shown = { layer: !!layer && !layer.hidden, w: Math.round(box?.width ?? 0), h: Math.round(box?.height ?? 0) };
+      /* outro separador e de volta: a mesma moldura, sem segunda carga */
+      const G = window as unknown as { FS?: Record<string, unknown>; openPath?: (p: string) => void; show?: (id: string | null) => void };
+      const file = Object.keys(G.FS ?? {}).find((k) => !k.endsWith("/"));
+      let kept: boolean | null = null, hiddenAway: boolean | null = null;
+      if (file && id && G.openPath && G.show) {
+        G.openPath(file);
+        await new Promise((r) => setTimeout(r, 300));
+        hiddenAway = !!layer?.hidden;
+        G.show(id);
+        await new Promise((r) => setTimeout(r, 1500));
+        kept = document.querySelector("#pv-layer iframe") === frame && !!frame?.isConnected && msgs.length === 1;
+      }
+      const first = msgs[0] ?? null;
+      if (id) services.preview.close(id);
+      const v = cspViolations.filter((s) => s.includes(String(port)));
+      if (!loaded) throw new Error(`the frame did not load (CSP: ${JSON.stringify(v)})`);
+      const f = first as { tauri?: boolean; internals?: boolean; invoke?: string; fetch?: string; parent?: string };
+      if (f.tauri || f.internals || f.invoke === "ran" || /^2\d\d /.test(String(f.fetch)) || f.parent !== "blocked") throw new Error(`the preview page reaches the app: ${JSON.stringify(first)}`);
+      if (!shown.layer || shown.w < 50 || shown.h < 50 || kept === false || hiddenAway === false) throw new Error(`layer ${JSON.stringify(shown)}, kept ${kept}, hidden away ${hiddenAway}`);
+      return { first, shown, kept, hiddenAway, loads: msgs.length };
+    } finally {
+      window.removeEventListener("message", on);
+      await stop();
+    }
+  });
   /* P3 (NOTAS-desempenho): o IDE não trava a máquina — limites medidos no fim do auto-teste (binário debug, Xvfb) */
   await step("perf", () => perfProbe());
   /* Segurança S5: um comando só trabalha numa pasta que a pessoa abriu (o guarda do Rust, antes do comando) */

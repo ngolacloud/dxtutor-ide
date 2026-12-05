@@ -60,3 +60,5 @@ import "../features/runner/styles.css";
 /* os agentes externos: a faixa «Agentes» e o terminal de cada um (prefixo agx-); a posição não decide nada */
 import "../features/agents/styles.css";
 import "../features/sessions/styles.css";
+/* a pré-visualização localhost (prefixo pv-); a posição não decide nada */
+import "../features/preview/styles.css";

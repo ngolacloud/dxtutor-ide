@@ -115,6 +115,9 @@ export interface Services {
     /** as worktrees de agente sem nenhum a correr nelas (a barra lateral «Sessions») */
     leftovers: () => import("../features/agents/domain/agents").AgentWorktree[];
   };
+  /** a pré-visualização localhost (features/preview): abre o separador de um endereço desta máquina (o «Preview»
+   *  das portas do Services e do cartão Run); sem endereço, um vazio para o escrever */
+  preview: { open: (url?: string) => boolean; close: (id: string) => void };
   /** as conversas do Co-Dev abertas, as issues à espera e as worktrees do Co-Dev, para a barra lateral «Sessions»
    *  (features/codev regista; a barra lê no acto) */
   codevWork: {

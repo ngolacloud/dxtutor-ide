@@ -293,6 +293,7 @@ function boot(): void {
     "sv-toggle-all": { on: "change", run: (e) => { svc.showAll = (e.el as HTMLInputElement).checked; drawServices(); } },
     "sv-all": { on: "click", run: () => { svc.showAll = true; drawServices(); } },
     "sv-open": { on: "click", run: (e) => workspace.openUrl(e.on) },
+    "sv-preview": { on: "click", run: (e) => { if (!L.previewOpen(e.on)) workspace.openUrl(e.on); } },
     "sv-copy": { on: "click", run: (e) => { void copyText(e.on).then((ok) => L.toast(ok ? `Copied ${e.on}` : e.on)); } },
     "sv-up": { on: "click", run: () => { L.composeUp(); } },
     "sv-run-log": { on: "click", run: (e) => { const [service, level] = e.on.split("|"); L.runShowLog(service || null, level === "error" || level === "warn" ? level : null); } },
