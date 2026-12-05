@@ -625,6 +625,33 @@ test("/debug is the command, not a word in a sentence", async () => {
   expect(Object.keys(CODEV_DEBUG_MESSAGES.ptAO)).toEqual(Object.keys(CODEV_DEBUG_MESSAGES.en));
 });
 
+test("conjunto 23 (A2): /pricing abre sempre uma sessão de preço nova; nem a de depuração nem a normal a têm", async () => {
+  const t = setup();
+  t.setScript(() => t.emit(done()));
+  await t.chat.debug("/debug x");
+  expect(t.gateway.start).toHaveBeenLastCalledWith(expect.not.objectContaining({ pricing: true }));
+  await t.chat.pricing("/pricing uma loja para Luanda");
+  expect(t.gateway.start).toHaveBeenCalledTimes(2);
+  expect(t.gateway.start).toHaveBeenLastCalledWith(expect.objectContaining({ pricing: true, backlog: false, issue: null }));
+  expect(t.gateway.start).toHaveBeenLastCalledWith(expect.not.objectContaining({ debug: true }));
+  expect(t.gateway.send).toHaveBeenLastCalledWith("S1", "/pricing uma loja para Luanda", { kind: "chat" });
+  await t.chat.send("e com 3 pessoas?");
+  expect(t.gateway.start).toHaveBeenCalledTimes(2);
+  t.chat.reset();
+  await t.chat.send("olá");
+  expect(t.gateway.start).toHaveBeenLastCalledWith(expect.not.objectContaining({ pricing: true }));
+});
+
+test("/pricing is the command, not a word in a sentence", async () => {
+  const { pricingCommand } = await import("../src/features/codev/domain/pricing-command");
+  expect(pricingCommand("/pricing a shop")).toBe(true);
+  expect(pricingCommand(" /pricing")).toBe(true);
+  expect(pricingCommand("/pricings")).toBe(false);
+  expect(pricingCommand("what about /pricing")).toBe(false);
+  const { CODEV_PRICING_MESSAGES } = await import("../src/features/codev/ui/pricing-messages");
+  expect(Object.keys(CODEV_PRICING_MESSAGES.ptAO)).toEqual(Object.keys(CODEV_PRICING_MESSAGES.en));
+});
+
 test("conjunto 9: a sessão nova é de arquitectura conforme as deps, com o primeiro pedido", async () => {
   const t = setup();
   const architecture = vi.fn((q: string) => q.includes("arquitectura"));

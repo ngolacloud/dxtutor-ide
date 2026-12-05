@@ -8,7 +8,7 @@ export const CODEV_NOTES: FeatureNotes = {
   title: "Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar",
   summary:
     "Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o ficheiro, escreve só as linhas que mudam, no sítio delas (as antigas riscadas, as novas a aparecer), e no fim aceitas ou rejeitas cada bloco com as diferenças à vista. Nada fica no ficheiro sem o teu «Aceitar».",
-  code: ["ui-app/src/features/codev/application/codev-sessions.ts", "ui-app/src/features/codev/ui/session-view.ts", "ui-app/src/features/codev/ui/codevs-view.ts", "ui-app/src/features/codev/domain/scope-overlap.ts", "ui-app/src/features/codev/domain/agent-map.ts", "ui-app/src/features/codev/application/agent-map.ts", "ui-app/src/features/codev/ui/agent-map-view.ts", "ui-app/src/features/codev/application/hunk-review.ts", "ui-app/src/features/codev/application/local-proposals.ts", "ui-app/src/features/codev/domain/proposal.ts", "crates/tutor-agent/src/hunks.rs", "ui-app/src/features/codev/domain/backlog.ts", "ui-app/src/features/codev/ui/backlog-view.ts", "src-tauri/src/backlog.rs", "crates/tutor-board/src/project/backlog.rs", "ui-app/src/platform/desktop/gateway.ts", "crates/tutor-llm/src/gateway.rs", "crates/tutor-board/src/project/spec.rs", "crates/tutor-board/src/project/reverse.rs", "src-tauri/src/ide_tool.rs", "src-tauri/src/debug_tool.rs", "crates/tutor-eval/src/dapprobe.rs", "ui-app/src/features/codev/domain/debug.ts", "ui-app/src/features/codev/domain/turn-diff.ts", "ui-app/src/features/codev/ui/turn-diff-panel.ts", "crates/tutor-agent/src/checkpoint.rs"],
+  code: ["ui-app/src/features/codev/application/codev-sessions.ts", "ui-app/src/features/codev/ui/session-view.ts", "ui-app/src/features/codev/ui/codevs-view.ts", "ui-app/src/features/codev/domain/scope-overlap.ts", "ui-app/src/features/codev/domain/agent-map.ts", "ui-app/src/features/codev/application/agent-map.ts", "ui-app/src/features/codev/ui/agent-map-view.ts", "ui-app/src/features/codev/application/hunk-review.ts", "ui-app/src/features/codev/application/local-proposals.ts", "ui-app/src/features/codev/domain/proposal.ts", "crates/tutor-agent/src/hunks.rs", "ui-app/src/features/codev/domain/backlog.ts", "ui-app/src/features/codev/ui/backlog-view.ts", "src-tauri/src/backlog.rs", "crates/tutor-board/src/project/backlog.rs", "ui-app/src/platform/desktop/gateway.ts", "crates/tutor-llm/src/gateway.rs", "crates/tutor-board/src/project/spec.rs", "crates/tutor-board/src/project/reverse.rs", "src-tauri/src/ide_tool.rs", "src-tauri/src/debug_tool.rs", "crates/tutor-eval/src/dapprobe.rs", "ui-app/src/features/codev/domain/debug.ts", "src-tauri/src/pricing_tool.rs", "crates/tutor-board/src/project/pricing.rs", "ui-app/src/features/codev/domain/pricing-command.ts", "ui-app/src/features/codev/domain/turn-diff.ts", "ui-app/src/features/codev/ui/turn-diff-panel.ts", "crates/tutor-agent/src/checkpoint.rs"],
   updated: "2026-12-05",
   actions: [
     {
@@ -111,6 +111,31 @@ export const CODEV_NOTES: FeatureNotes = {
         "Sem bubblewrap (macOS, Windows) a corrida não tem sandbox, e o resultado di-lo.",
       ],
       covers: ["codev:slash-debug", "tool:debug"],
+    },
+    {
+      title: "Estimar o custo e o preço do software (/pricing)",
+      where: ["chat do Co-Dev › «/pricing …» (ou o menu «/» › Estimar o custo e o preço do software)"],
+      what:
+        "O «/pricing» pede ao Co-Dev quanto custa fazer este software e quanto cobrar por ele, sem números inventados: mede a pasta (os requisitos da especificação, os pontos e a velocidade do Project, as linhas de código), faz-te as perguntas que faltam de uma vez (quem paga, o mercado e a moeda, como se vende, as taxas da equipa, a margem, o imposto, os custos mensais), pesquisa na web só o que não deste — marcado como pesquisa, com a página e a data —, e escreve a estimativa em docs/pricing/estimate.md: o âmbito, a tabela de pressupostos com a fonte de cada número, o esforço, a duração, o custo, o preço com e sem imposto, uma assinatura se for o caso, os riscos e uma proposta de preço.",
+      howTo: [
+        "Abre a pasta do projecto e escreve no chat «/pricing» seguido do contexto, p.ex. «/pricing loja online para clientes em Luanda, venda única».",
+        "Responde às perguntas do Co-Dev (as que não souberes, ele diz o que vai supor).",
+        "Revê o docs/pricing/estimate.md no editor e aceita-o; os pressupostos marcados «suposição» são os que tens de confirmar.",
+      ],
+      flow: [
+        "O pedido é a skill embutida `pricing` (um `.dxtutor/commands/pricing.md` substitui-a); abre sempre uma conversa nova, de preço, que leva a ferramenta `pricing` (conjunto 23) — as outras conversas não a têm.",
+        "A ferramenta só lê: `facts` mede a especificação, o Project (nunca o cria) e o código; `estimate` faz a conta (horas por ponto em três valores pelo PERT, ou a partir da velocidade da equipa; taxa média pelas partes de cada papel; contingência; margem sobre o preço: preço = custo ÷ (1 − margem); imposto; custos extra e mensais; assinatura por cliente e por mês) e devolve baixo / esperado / alto com as fórmulas; `check` confirma que cada linha da tabela de pressupostos diz a fonte: medido, pessoa, pesquisa <URL> <AAAA-MM-DD> ou suposição.",
+        "As regras vivem no Rust (`tutor_board::project::pricing`): o modelo nunca faz a conta, copia-a; uma pesquisa sem página ou sem data, ou com mais de um ano, é apontada.",
+      ],
+      tips: [
+        "Com sprints fechados, a estimativa usa a velocidade da tua equipa — é mais fiel do que horas por ponto adivinhadas.",
+        "Pede outra versão no mesmo chat («e com 3 pessoas?», «e em assinatura a 12 meses?»): a conta é refeita pelo IDE.",
+      ],
+      limits: [
+        "Só na app desktop, com uma pasta aberta e um provedor com agente. Sem Project, o tamanho vem da especificação ou de ti.",
+        "A pesquisa na web pergunta-te antes de ler um domínio que o projecto não confia. O resultado é uma estimativa: as suposições contam.",
+      ],
+      covers: ["codev:slash-pricing", "tool:pricing"],
     },
     {
       title: "Gerar o backlog e criar o Project (/backlog e /project)",

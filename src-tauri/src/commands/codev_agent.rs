@@ -36,6 +36,7 @@ pub async fn codev_agent_start(
     architecture: Option<bool>,
     backlog: Option<bool>,
     debug: Option<bool>,
+    pricing: Option<bool>,
     project: Option<String>,
     worktree: Option<bool>,
 ) -> Result<String, String> {
@@ -161,6 +162,8 @@ pub async fn codev_agent_start(
         backlog: backlog.unwrap_or(false),
         // A1 (toolset 22): `/debug` opens a debugging session, with the `debug` tool
         debug: debug.unwrap_or(false),
+        // A2 (toolset 23): `/pricing` opens a pricing session, with the `pricing` tool
+        pricing: pricing.unwrap_or(false),
         // H2: the workspace's current project (its commands, instructions and boundaries)
         project,
         worktree,

@@ -387,6 +387,22 @@ fn key_value(line: &str) -> Option<(String, String)> {
     Some((f, v.to_string()))
 }
 
+/// A2: the MoSCoW priority an item says (`must`, `should`, `could`, `wont`), if it says one the rules know.
+pub fn priority(it: &Item) -> Option<&'static str> {
+    field(it, &["prioridade", "priority"]).and_then(|p| canon(PRIORITIES, p))
+}
+
+/// Whether an item says it is already built (`Estado: implementado`, `Status: done`…).
+pub fn built(it: &Item) -> bool {
+    field(it, &["estado", "status"]).is_some_and(|st| {
+        let f = fold(st);
+        f.starts_with("implementad")
+            || f.starts_with("implemented")
+            || f.starts_with("feito")
+            || f.starts_with("done")
+    })
+}
+
 fn field<'a>(it: &'a Item, keys: &[&str]) -> Option<&'a str> {
     keys.iter()
         .find_map(|k| it.fields.get(&fold(k)))
@@ -954,14 +970,7 @@ pub fn check(s: &Spec) -> Vec<Problem> {
             )),
             _ => {}
         }
-        let built = field(it, &["estado", "status"]).is_some_and(|st| {
-            let f = fold(st);
-            f.starts_with("implementad")
-                || f.starts_with("implemented")
-                || f.starts_with("feito")
-                || f.starts_with("done")
-        });
-        if built && it.code.is_empty() {
+        if built(it) && it.code.is_empty() {
             v.push(problem(
                 "NO_CODE",
                 true,
@@ -975,7 +984,7 @@ pub fn check(s: &Spec) -> Vec<Problem> {
             ));
         }
         for p in &it.code {
-            if built && s.missing_paths.contains(p) {
+            if built(it) && s.missing_paths.contains(p) {
                 v.push(problem(
                     "CODE_NOT_FOUND",
                     false,

@@ -74,8 +74,9 @@ export function makeAgentChat(deps: AgentChatDeps) {
   let inIssue = false;
   /** Toolset 11: this conversation is a backlog session (`/backlog`, `/project`): it carries their tools. */
   let backlogScope = false;
-  /** A1 (toolset 22): this conversation is a debugging session (`/debug`): it carries the `debug` tool. */
-  let debugScope = false;
+  /** A1 (toolset 22): this conversation is a debugging session (`/debug`): it carries the `debug` tool.
+   *  A2 (toolset 23): a pricing session (`/pricing`): it carries the `pricing` tool. */
+  let toolScope: "debug" | "pricing" | null = null;
   /** Multi Co-Dev (fase 3): a sessão desta issue trabalha na worktree dela (o backend resolve-a). */
   let inWorktree = false;
   /** O fecho da última sessão (o backend pode demorar: espera que o turno pare). */
@@ -303,10 +304,10 @@ export function makeAgentChat(deps: AgentChatDeps) {
     if (session && sessionKey !== key()) {
       // o seletor de modelo mudou: outra sessão, do mesmo tipo
       const b = backlogScope;
-      const d = debugScope;
+      const d = toolScope;
       reset();
       backlogScope = b;
-      debugScope = d;
+      toolScope = d;
     }
     if (!session) {
       sessionKey = key();
@@ -323,7 +324,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
         architecture: deps.architecture?.(firstRequest) ?? false,
         project: inIssue ? issueProject : (deps.project?.() ?? null),
         backlog: backlogScope,
-        ...(debugScope ? { debug: true } : {}),
+        ...(toolScope ? { [toolScope]: true } : {}),
         ...(inWorktree ? { worktree: true } : {}),
       });
     }
@@ -553,7 +554,16 @@ export function makeAgentChat(deps: AgentChatDeps) {
    *  its method (reproduce, hypotheses, the real debugger, the fix, the proof) and gives it the `debug` tool. */
   function debug(q: string): Promise<boolean> {
     reset();
-    debugScope = true;
+    toolScope = "debug";
+    return send(q);
+  }
+
+  /** `/pricing <context>` (A2, toolset 23): always a new pricing session — the backend expands the command into its
+   *  method (measure, ask once, research marked as such, the host's arithmetic, the document) and gives it the
+   *  `pricing` tool. */
+  function pricing(q: string): Promise<boolean> {
+    reset();
+    toolScope = "pricing";
     return send(q);
   }
 
@@ -580,7 +590,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
     issueProject = null;
     issueExtra = {};
     backlogScope = false;
-    debugScope = false;
+    toolScope = null;
     inWorktree = false;
     return closingNow;
   }
@@ -596,6 +606,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
     issue,
     backlog,
     debug,
+    pricing,
     showProposal,
     /** A modebar mudou: vale a partir da próxima decisão da sessão em curso. */
     modeChanged(mode: string): void {

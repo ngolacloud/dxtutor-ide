@@ -48,6 +48,8 @@ import { BACKLOG_MESSAGES } from "./codev/ui/backlog-messages";
 import { backlogCommand } from "./codev/domain/backlog";
 import { debugCommand } from "./codev/domain/debug";
 import { CODEV_DEBUG_MESSAGES } from "./codev/ui/debug-messages";
+import { pricingCommand } from "./codev/domain/pricing-command";
+import { CODEV_PRICING_MESSAGES } from "./codev/ui/pricing-messages";
 import { cacheHitPercent } from "./codev/domain/pricing";
 import {
   codevEngine,
@@ -79,6 +81,7 @@ import type { ChatMessage } from "../app/store/agent";
 const tc = translator(CODEV_CHAT_MESSAGES);
 const tb = translator(BACKLOG_MESSAGES);
 const td = translator(CODEV_DEBUG_MESSAGES);
+const tpr = translator(CODEV_PRICING_MESSAGES);
 
 /* ───── dados de config/estado do Co-Dev: exportados; o config e a ponte (avaliam antes) lêem-nos pelo registo (U7j) ───── */
 export const ROLE: Record<string, string> = { plan: 'Planeador', code: 'Programador', review: 'Revisor', judge: 'Juiz', local: 'Privado / offline' };
@@ -217,6 +220,11 @@ function handlePrompt(q: string, images?: Array<{ name: string; data: string }>)
   if (debugCommand(q)) {
     // /debug (A1, toolset 22): a debugging session with the real debugger; the backend expands the command
     if (!codevEngine.agentDebug(q)) { user(q); card('co-dev', td('needsDesktop')); }
+    return;
+  }
+  if (pricingCommand(q)) {
+    // /pricing (A2, toolset 23): a pricing session with the host's arithmetic; the backend expands the command
+    if (!codevEngine.agentPricing(q)) { user(q); card('co-dev', tpr('needsDesktop')); }
     return;
   }
   if (q === '/comandos') {

@@ -311,9 +311,19 @@ export function makeCodevSessions(deps: CodevSessionsDeps) {
     return done;
   }
 
+  /** `/pricing`: like `/debug`. */
+  function pricing(q: string): Promise<boolean> {
+    const slot = selected.chat.issueKey() ? newSlot() : selected;
+    select(slot);
+    const done = slot.chat.pricing(q);
+    changed();
+    return done;
+  }
+
   return {
     backlog,
     debug,
+    pricing,
     /** Uma proposta do `/backlog`/`/project` vai para a conversa da sessão que a fez (`false`: nenhuma destas). */
     showProposal(p: BacklogProposal): boolean {
       const s = slots.find((x) => x.chat.sessionId() === p.session);

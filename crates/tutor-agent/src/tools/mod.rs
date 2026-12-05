@@ -173,7 +173,10 @@ pub fn coding_tools(opts: &ToolsetOptions) -> Vec<Arc<dyn Tool>> {
 ///      mudança trivial com motivo — pergunta sempre). A porta só vale nas sessões a partir desta.
 /// 22 = A1: as sessões de depuração (`/debug`) ganham a ferramenta `debug` do anfitrião (um programa ou um
 ///      teste no depurador real, dentro da sandbox: breakpoints, pilha, variáveis); as outras ficam iguais.
-pub const TOOLSET_VERSION: u32 = 22;
+/// 23 = A2: as sessões de preço (`/pricing`) ganham a ferramenta `pricing` do anfitrião (factos medidos da pasta,
+///      a conta da estimativa — PERT, taxas, contingência, margem, imposto, assinatura — e a verificação das fontes
+///      do documento da estimativa); as outras ficam iguais.
+pub const TOOLSET_VERSION: u32 = 23;
 
 /// O estado partilhado entre as ferramentas de fluxo e a sessão.
 #[derive(Clone, Default)]

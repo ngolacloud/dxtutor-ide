@@ -31,6 +31,7 @@ export const agentGateway: AgentGateway = {
       backlog: o.backlog ?? false,
       project: o.project ?? null,
       ...(o.debug ? { debug: true } : {}),
+      ...(o.pricing ? { pricing: true } : {}),
       ...(o.worktree ? { worktree: true } : {}),
     }),
   review: (s, call, decisions) => ipc.reviewAgentHunks(s, call, decisions, pairState.driver()),

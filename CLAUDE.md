@@ -232,6 +232,28 @@ um `.dxtutor/commands/debug.md` substitui-o) é o método: reproduzir (um teste 
   teste depurado pelo nome DENTRO da sandbox, a paragem condicional com o valor errado e o panic lido no frame do teste;
   salta sem lldb-dap ou cargo) e o caso do conjunto 22 em `tests/codev.agent-chat.test.ts`.
 
+### O preço do software (A2, conjunto 23, `/pricing`, `tutor_board::project::pricing`, `src-tauri/src/pricing_tool.rs`)
+
+`/pricing <contexto>` abre SEMPRE uma conversa nova de preço (âmbito `pricing`, `StartSpec.pricing`; a UI encaminha-o
+como o `/debug`, `codevEngine.agentPricing`). A skill embutida é o método: medir (`facts`), perguntar UMA vez
+(`ask_human`: quem paga, mercado e moeda, modelo de venda, taxas, margem, imposto, custos mensais, prazo), dimensionar
+(pontos do Project; o que não tem estimativa leva uma marcada `suposição`), pesquisar só o que falta com `web_fetch`
+(`pesquisa <URL> <AAAA-MM-DD>`; nunca um número de memória como pesquisa), fazer a conta com `estimate` (o modelo NUNCA
+a faz), escrever `docs/pricing/estimate.md` com `write` e verificá-lo com `check`. Regras (no Rust, puras, com testes):
+- `facts`: a especificação (requisitos por MoSCoW — `spec::priority`/`spec::built` —, critérios, os sem issue), o
+  Project (pontos por estado, abertos sem estimativa, velocidade dos sprints fechados por `reports::compute`; uma leitura
+  NUNCA cria o Project) e o código (linhas de produção e de testes, `reverse::is_production`).
+- `estimate`: horas por ponto em três valores (PERT: `(baixo + 4×provável + alto) ÷ 6`) OU da velocidade (`pessoas × h/dia × dias úteis
+  ÷ pontos por iteração`: o máximo dá o baixo, a média o provável, o mínimo o alto); taxa média = Σ taxa × parte (as
+  partes somam 1); custo = mão-de-obra × (1 + contingência) + extras; preço = custo ÷ (1 − margem) — margem SOBRE O
+  PREÇO, ≤ 95 %; imposto por cima; assinatura = (preço ÷ meses + mensais ÷ (1 − margem)) ÷ clientes × (1 + imposto).
+  Todos os erros de entrada de uma vez; devolve baixo/esperado/alto com as fórmulas.
+- `check`: cada linha de uma tabela com coluna «Fonte»/«Source» diz `medido`, `pessoa`, `pesquisa` (com URL e data, não
+  futura; mais de um ano = aviso) ou `suposição` (lista para a pessoa confirmar); sem tabela = erro. Lê só dentro da pasta.
+- A ferramenta é só de leitura (corre sem perguntar, também no modo plano); só nas sessões de preço do conjunto 23.
+- Testes: `cargo test -p tutor-board pricing`, `cargo test -p dxtutor-ide pricing`, `cargo test -p tutor-agent
+  extensions`, `tests/codev.agent-chat.test.ts` (conjunto 23).
+
 ### O diff de um turno no chat (fase 3 do chat, `turn_diff`, `Checkpoints::turn_diff`, `features/codev/ui/turn-diff-panel.ts`)
 
 No fim de um turno que mudou ficheiros (não parado: esse é o `stop_review`), o anfitrião (`codev_agent::turn_diff`,

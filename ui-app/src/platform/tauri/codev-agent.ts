@@ -31,6 +31,8 @@ export interface StartAgentArgs {
   backlog?: boolean;
   /** A1 (toolset 22): a debugging session (`/debug`): only these carry the `debug` tool (the real debugger). */
   debug?: boolean;
+  /** A2 (toolset 23): a pricing session (`/pricing`): only these carry the `pricing` tool. */
+  pricing?: boolean;
   /** H2: the project of the workspace the session works in (relative; `null` or `"."`: the whole workspace). */
   project?: string | null;
   /** Multi Co-Dev (fase 3): a sessão da issue trabalha na worktree dela (o backend encontra-a; tem de existir). */
@@ -55,6 +57,7 @@ export const startAgent = (a: StartAgentArgs): Promise<string> =>
     backlog: a.backlog ?? false,
     project: a.project ?? null,
     ...(a.debug ? { debug: true } : {}),
+    ...(a.pricing ? { pricing: true } : {}),
     ...(a.worktree ? { worktree: true } : {}),
   });
 
