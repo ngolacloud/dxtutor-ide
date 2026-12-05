@@ -34,8 +34,10 @@ use tutor_agent::{
     ToolCtx, ToolOutput, Transcript,
 };
 use tutor_board::project::integration::{
-    self as ig, ArchFinding, CheckRun, Evidence, Gate, GateFacts, Review, Tips, Verdict,
+    self as ig, ArchFinding, CheckRun, Evidence, Gate, GateFacts, Review, SecurityScan, Tips,
+    Verdict,
 };
+use tutor_board::project::risks::AcceptedRisk;
 use tutor_board::project::{spec, Check, GateData, ProjectStore};
 use tutor_eval::gitwork::{codev as wt, integrate as gi};
 
@@ -198,6 +200,8 @@ pub struct ReviewState {
     pub uncommitted: Vec<String>,
     /// the open Co-Dev session working on the issue
     pub session: Option<String>,
+    /// S4: the accepted security risks still in force (an accepted finding no longer blocks)
+    pub accepted: Vec<AcceptedRisk>,
 }
 
 /// The open session working on `key` of the Project of `root` (the same key may exist in another
@@ -219,6 +223,17 @@ pub(crate) struct Facts {
     pub review: Option<Review>,
     pub tips: Result<gi::Tips, String>,
     pub candidate_ok: bool,
+    /// S4: the accepted security risks of the project still in force (read now)
+    pub accepted: Vec<AcceptedRisk>,
+}
+
+/// S4: the accepted security risks of the project still in force.
+fn accepted_security(st: &ProjectStore, at: &Place) -> Vec<AcceptedRisk> {
+    st.accepted_risks(&at.board, now_ms())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|r| r.kind == "security")
+        .collect()
 }
 
 pub(crate) fn board_tips(t: &gi::Tips) -> Tips {
@@ -256,16 +271,19 @@ pub(crate) fn facts(db: &Path, at: &Place, key: &str) -> Result<Facts, String> {
                 &r.tips.head,
             )
     });
+    let accepted = accepted_security(&st, at);
     Ok(Facts {
         data,
         review,
         tips,
         candidate_ok,
+        accepted,
     })
 }
 
 pub(crate) fn gate_of(f: &Facts, running: bool) -> Gate {
     let now = f.tips.as_ref().map(board_tips);
+    let accepted: Vec<String> = f.accepted.iter().map(|r| r.key.clone()).collect();
     ig::gate(&GateFacts {
         review: f.review.as_ref(),
         running,
@@ -275,6 +293,7 @@ pub(crate) fn gate_of(f: &Facts, running: bool) -> Gate {
         criteria: &f.data.criteria,
         functional: f.data.functional.as_ref(),
         functional_criteria: f.data.functional_criteria.as_deref(),
+        accepted: &accepted,
     })
 }
 
@@ -414,7 +433,124 @@ pub fn state(
         integrate,
         uncommitted,
         session,
+        accepted: f.accepted,
     })
+}
+
+/* ───── S4: accepting a security risk ───── */
+
+/// Who may accept a security risk: with people in a `team.json`, a Tech Lead, an Architect or a Product
+/// Owner (never the developer alone); without people, whoever is at the keyboard (nothing to go by).
+pub const RISK_ROLES: [&str; 3] = ["tech_lead", "architect", "product_owner"];
+
+/// Accepts a finding of the newest review of issue `key` (by its key — only one the analysis found),
+/// with a reason, for `days` (1–30). A person's act only (the autonomy has no path here), audited BEFORE
+/// it is kept (no audit, no acceptance) and with the result. The gate reads it at its next ask.
+pub fn accept_risk(
+    db: &Path,
+    at: &Place,
+    key: &str,
+    finding: &str,
+    reason: &str,
+    days: i64,
+    decided_at: Option<i64>,
+) -> Result<AcceptedRisk, String> {
+    crate::roles::require_on_issue(at, &RISK_ROLES, "aceitar um risco de segurança")?;
+    let reason = reason.trim();
+    if reason.chars().count() < 3 {
+        return Err("accepting a security risk needs a reason".into());
+    }
+    let mut st = store(db)?;
+    let review = st
+        .review_latest(&at.board, key)
+        .map_err(|e| e.message)?
+        .ok_or_else(|| format!("{key} has no review"))?;
+    let f = review
+        .security
+        .as_ref()
+        .and_then(|s| s.findings.iter().find(|f| f.key == finding))
+        .cloned()
+        .ok_or_else(|| format!("the newest review of {key} has no security finding {finding}"))?;
+    let label = format!("{} — {}", f.label(), f.message);
+    let days = days.clamp(1, tutor_board::project::risks::MAX_DAYS);
+    let by = By::human(decided_at);
+    let what = format!("accept {} for {days} day(s)", f.label());
+    audit_as(
+        db,
+        at,
+        &by,
+        key,
+        "review.risk.accept",
+        &what,
+        &f.key,
+        "sent",
+        Some(reason.to_string()),
+    )?;
+    let kept = st.accept_risk(
+        &at.board,
+        &f.key,
+        "security",
+        &label,
+        reason,
+        &actor(&at.board),
+        now_ms(),
+        days,
+    );
+    let _ = audit_as(
+        db,
+        at,
+        &by,
+        key,
+        "review.risk.accept",
+        &what,
+        &f.key,
+        if kept.is_ok() { "ok" } else { "failed" },
+        kept.as_ref().err().map(|e| e.message.clone()),
+    );
+    kept.map_err(|e| e.message)
+}
+
+/// Ends an accepted security risk now (it blocks again at the gate's next ask). Audited.
+pub fn revoke_risk(
+    db: &Path,
+    at: &Place,
+    key: &str,
+    id: i64,
+    decided_at: Option<i64>,
+) -> Result<bool, String> {
+    let mut st = store(db)?;
+    let Some(r) = accepted_security(&st, at).into_iter().find(|r| r.id == id) else {
+        return Ok(false);
+    };
+    let by = By::human(decided_at);
+    let what = format!("revoke the accepted risk #{id}");
+    audit_as(
+        db,
+        at,
+        &by,
+        key,
+        "review.risk.revoke",
+        &what,
+        &r.key,
+        "sent",
+        None,
+    )?;
+    let done = st
+        .revoke_risk(&at.board, id, now_ms())
+        .map_err(|e| e.message)?
+        .is_some();
+    let _ = audit_as(
+        db,
+        at,
+        &by,
+        key,
+        "review.risk.revoke",
+        &what,
+        &r.key,
+        if done { "ok" } else { "failed" },
+        None,
+    );
+    Ok(done)
 }
 
 /* ───── request review ───── */
@@ -551,6 +687,7 @@ pub fn request_as(
         arch_rules: false,
         arch: vec![],
         spec: vec![],
+        security: None,
         conflicts: vec![],
         scan: None,
         verdict: None,
@@ -836,6 +973,50 @@ impl Job {
         Ok((found, spec_note(&s, &rel, &self.requirements)))
     }
 
+    /// S4: [`tutor_eval::secscan::scan`] on the candidate, with the tools of the login shell's environment
+    /// (the one the checks run with).
+    fn security_scan(&self) -> SecurityScan {
+        let env = self.env.clone();
+        let path = env.as_ref().and_then(|e| e.get("PATH").cloned());
+        let find = move |p: &str| -> Option<PathBuf> {
+            let path = path.clone().or_else(|| std::env::var("PATH").ok())?;
+            std::env::split_paths(&path)
+                .map(|d| d.join(p))
+                .find(|c| c.is_file())
+        };
+        let find2 = find.clone();
+        let cmd = move |p: &str| {
+            let mut c = std::process::Command::new(find(p).unwrap_or_else(|| p.into()));
+            if let Some(env) = &env {
+                c.env_clear().envs(env.iter());
+            }
+            for v in [
+                "GIT_DIR",
+                "GIT_WORK_TREE",
+                "GIT_INDEX_FILE",
+                "GIT_COMMON_DIR",
+            ] {
+                c.env_remove(v);
+            }
+            c
+        };
+        // a cargo subcommand (`cargo-audit`) is asked for by its binary's name
+        let has = move |p: &str| find2(p).is_some();
+        let r = tutor_eval::secscan::scan(&tutor_eval::secscan::Ctx {
+            git_dir: &self.at.git_dir(),
+            tree: &self.dir,
+            base: &self.review.tips.base,
+            commit: &self.review.candidate,
+            cmd: &cmd,
+            has: &has,
+        });
+        // the same shape on both sides (tutor-board does not depend on tutor-eval)
+        serde_json::to_value(&r)
+            .ok()
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default()
+    }
+
     fn finish(&mut self, emit: &Emit, outcome: &str, reason: Option<String>) {
         self.save();
         let _ = gi::discard(
@@ -915,6 +1096,23 @@ impl Job {
         )
         .ok()
         .and_then(|r| serde_json::to_value(r).ok());
+        // S4: the security analysis of what the candidate adds (our rules, the installed tools, the new
+        // packages' known vulnerabilities); a high finding no accepted risk covers stops it here
+        self.emit(&emit, json!({"stage": "security"}));
+        self.review.security = Some(self.security_scan());
+        self.save();
+        let accepted: Vec<String> = store(&self.db)
+            .map(|st| accepted_security(&st, &self.at))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|r| r.key)
+            .collect();
+        let blocking: Vec<String> = self
+            .review
+            .security
+            .as_ref()
+            .map(|s| s.blocking(&accepted).iter().map(|f| f.label()).collect())
+            .unwrap_or_default();
         let failed: Vec<String> = self
             .review
             .checks
@@ -922,12 +1120,18 @@ impl Job {
             .filter(|c| !c.passed)
             .map(|c| c.name.clone())
             .collect();
-        if !failed.is_empty() || !self.review.arch.is_empty() || !self.review.spec.is_empty() {
+        if !failed.is_empty()
+            || !self.review.arch.is_empty()
+            || !self.review.spec.is_empty()
+            || !blocking.is_empty()
+        {
             self.review.state = "checked".into();
             let why = if !failed.is_empty() {
                 format!("checks failed: {}", failed.join(", "))
             } else if !self.review.arch.is_empty() {
                 format!("{} architecture rule(s) broken", self.review.arch.len())
+            } else if !blocking.is_empty() {
+                format!("security: {}", blocking.join(", "))
             } else {
                 format!(
                     "the specification did not follow the change: {}",

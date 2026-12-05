@@ -28,5 +28,13 @@ export const reviewCancel = (root: string, key: string, project?: string): Promi
 export const reviewIntegrate = (root: string, key: string, command: string, decidedAt: number, project?: string): Promise<unknown> =>
   invoke<unknown>("codev_review_integrate", { root, key, command, decidedAt, ...at(project) });
 
+/** S4a: aceita um achado de segurança da última revisão com um motivo (só uma pessoa; o Rust verifica o papel e audita). */
+export const reviewAcceptRisk = (root: string, key: string, finding: string, reason: string, days: number, decidedAt: number, project?: string): Promise<unknown> =>
+  invoke<unknown>("codev_review_accept_risk", { root, key, finding, reason, days, decidedAt, ...at(project) });
+
+/** S4a: revoga um risco aceite (o achado volta a bloquear). */
+export const reviewRevokeRisk = (root: string, key: string, id: number, decidedAt: number, project?: string): Promise<boolean> =>
+  invoke<boolean>("codev_review_revoke_risk", { root, key, id, decidedAt, ...at(project) });
+
 /** Os passos de uma revisão a correr (`codev-review://event`). */
 export const onReviewEvent = (f: (payload: unknown) => void): Promise<() => void> => listen("codev-review://event", f);

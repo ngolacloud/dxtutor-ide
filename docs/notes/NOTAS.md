@@ -7,7 +7,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 ## Índice
 
 - [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 11 acções
-- [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 6 acções
+- [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 7 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 9 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
 - [Project](#project) — 14 acções
@@ -398,12 +398,13 @@ Cada ✦ leva ao Co-Dev o que o painel já sabe: o que o projecto declara, para 
 
 O trabalho de um Co-Dev só entra no ramo por omissão quando três condições valem ao mesmo tempo, para o código tal como está agora: as verificações obrigatórias do projecto passaram exactamente na árvore que ia entrar, o revisor Co-Dev confirmou cada critério de aceitação com evidência, e o responsável registou a aprovação funcional para os critérios actuais. O painel mostra as três com a sua evidência e só deixa integrar quando todas valem — e quem decide é o backend, outra vez, no momento do clique.
 
-<sub>Código: `ui-app/src/features/integration/`, `src-tauri/src/codev_review.rs`, `src-tauri/src/commands/codev_review.rs`, `crates/tutor-board/src/project/integration.rs`, `crates/tutor-eval/src/gitwork/integrate.rs`, `src-tauri/src/codev_autonomy.rs`, `src-tauri/src/codev_pr.rs`, `src-tauri/src/commands/codev_autonomy.rs`, `crates/tutor-board/src/project/autonomy.rs`, `crates/tutor-eval/src/gitwork/publish.rs` · revisto em 2026-11-27</sub>
+<sub>Código: `ui-app/src/features/integration/`, `src-tauri/src/codev_review.rs`, `src-tauri/src/commands/codev_review.rs`, `crates/tutor-board/src/project/integration.rs`, `crates/tutor-eval/src/gitwork/integrate.rs`, `crates/tutor-eval/src/secscan.rs`, `src-tauri/src/codev_autonomy.rs`, `src-tauri/src/codev_pr.rs`, `src-tauri/src/commands/codev_autonomy.rs`, `crates/tutor-board/src/project/autonomy.rs`, `crates/tutor-eval/src/gitwork/publish.rs` · revisto em 2026-12-05</sub>
 
 | Acção | Onde |
 |---|---|
 | [Abrir o painel «Rever e integrar»](#abrir-o-painel-rever-e-integrar) | Faixa «Co-Devs» › botão ⇥ de uma issue com ramo · Project › painel da issue › secção «Integration» › «Review & integrate…» |
 | [Pedir revisão](#pedir-revisao) | Painel «Rever e integrar» › «Request review» |
+| [Ler a análise de segurança e aceitar um risco](#ler-a-analise-de-seguranca-e-aceitar-um-risco) | Painel «Rever e integrar» › condição 1 › «Security analysis of the change» |
 | [Integrar](#integrar) | Painel «Rever e integrar» › «Integrate» |
 | [Abrir um pull request (em vez do merge local)](#abrir-um-pull-request-em-vez-do-merge-local) | Painel «Rever e integrar» › secção «Autonomy and pull request» › «Open a pull request» |
 | [Delegar no Co-Dev (autonomia)](#delegar-no-co-dev-autonomia) | Painel «Rever e integrar» › secção «Autonomy and pull request» › «Delegations» › «Delegate» |
@@ -464,6 +465,31 @@ Funde o ramo da issue na ponta actual do ramo por omissão numa worktree tempor�
 - O revisor nunca age sozinho: só corre quando pedes a revisão.
 
 <sub>Cobre: `integration:request`, `integration:cancel`, `integration:detected`</sub>
+
+### Ler a análise de segurança e aceitar um risco
+
+**Onde:** Painel «Rever e integrar» › condição 1 › «Security analysis of the change»
+
+Cada revisão analisa a segurança da alteração antes do revisor (OWASP Top 10:2025): as regras do dxtutor nas linhas acrescentadas, os scanners instalados (ruff, gosec, semgrep com as regras do projecto) e as vulnerabilidades conhecidas dos pacotes que a alteração acrescenta ou actualiza (cargo-audit, npm audit ou trivy). Um achado alto bloqueia a porta; um verificador de dependências em falta ou que falha também é um achado alto — nunca passa a verde.
+
+**Como usar**
+
+1. Corrige o achado no ramo da issue e pede a revisão outra vez — é o caminho normal.
+2. Se o risco for aceitável, escolhe por quantos dias (7, 14 ou 30) e carrega em «Accept risk…»: o diálogo de aprovação pede um motivo. Depois pede a revisão outra vez: o achado aceite já não bloqueia.
+3. «Revoke» num risco aceite volta a fazê-lo bloquear.
+
+**Fluxo (por dentro)**
+
+1. A revisão grava a análise (`integration_reviews.security`, migração 24) e a porta lê os riscos aceites no momento em que é perguntada: um risco que expira volta a bloquear sem mais nada.
+2. `codev_review_accept_risk` só aceita um achado da última revisão, com motivo, e pergunta o papel no Rust (Tech Lead, Arquitecto ou PO quando o `team.json` define pessoas); regista `review.risk.accept` no registo de auditoria antes e com o resultado, e guarda-o na mesma tabela dos riscos de IaC (no máximo 30 dias). `codev_review_revoke_risk` revoga-o (auditado).
+3. A autonomia delegada nunca aceita um risco: pára e diz porquê.
+
+**Limites**
+
+- Só se analisam as linhas que a alteração acrescenta e os pacotes que ela traz: o que já estava no ramo por omissão não bloqueia uma alteração que não lhe mexe.
+- As regras próprias são padrões de linha; o revisor Co-Dev lê o diff inteiro contra o OWASP à parte (condição 2).
+
+<sub>Cobre: `integration:risk-accept`, `integration:risk-revoke`</sub>
 
 ### Integrar
 

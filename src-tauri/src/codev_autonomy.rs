@@ -479,6 +479,12 @@ fn gate_code(g: &Gate) -> &'static str {
     if g.checks.code == "conflict" {
         return "conflict";
     }
+    match g.checks.code.as_str() {
+        // S4a: an old review without the security analysis is asked again, like a stale one
+        "security_missing" => return "stale",
+        "security" => return "security",
+        _ => {}
+    }
     if !g.checks.ok {
         return "checks";
     }
@@ -650,17 +656,30 @@ pub fn review_now(rt: &Runtime, at: &Place, key: &str, trigger: Trigger) -> Step
                 .unwrap_or_default(),
         ),
         ("conflict", _) => ("stopped", "conflict", r.conflicts.join(", ")),
-        ("checked", _) => (
-            "stopped",
-            "checks",
-            r.checks
-                .iter()
-                .filter(|c| !c.passed)
-                .map(|c| c.name.clone())
-                .chain(r.arch.iter().map(|a| format!("{} {}", a.path, a.rule)))
-                .collect::<Vec<_>>()
-                .join(", "),
-        ),
+        ("checked", _) => {
+            // S4a: the analysis' high findings; the autonomy never accepts a risk, a person does
+            let sec: Vec<String> = r
+                .security
+                .as_ref()
+                .map(|s| s.blocking(&[]).iter().map(|f| f.label()).collect())
+                .unwrap_or_default();
+            let only_security = !sec.is_empty()
+                && r.checks.iter().all(|c| c.passed)
+                && r.arch.is_empty()
+                && r.spec.is_empty();
+            (
+                "stopped",
+                if only_security { "security" } else { "checks" },
+                r.checks
+                    .iter()
+                    .filter(|c| !c.passed)
+                    .map(|c| c.name.clone())
+                    .chain(r.arch.iter().map(|a| format!("{} {}", a.path, a.rule)))
+                    .chain(sec)
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            )
+        }
         ("cancelled", _) => ("stopped", "cancelled", "the review was cancelled".into()),
         (st, _) => (
             "failed",

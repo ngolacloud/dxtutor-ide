@@ -85,6 +85,47 @@ export interface Verdict {
   security: SecurityFinding[];
 }
 
+/** S4a: a finding of the enforced security analysis of the candidate (our rules on the added lines, the
+ *  scanners that are installed, the packages the change adds). `high` blocks unless a person accepts it. */
+export interface SecFinding {
+  /** stable: what an accepted risk names */
+  key: string;
+  source: string;
+  rule: string;
+  category: string;
+  severity: string;
+  file: string;
+  line: number | null;
+  message: string;
+  fix: string;
+}
+
+/** S4a: a tool of the analysis — `ran`, `not_installed`, `failed`, `skipped`. */
+export interface SecTool {
+  name: string;
+  status: string;
+  required: boolean;
+  detail: string;
+}
+
+export interface SecurityScan {
+  findings: SecFinding[];
+  tools: SecTool[];
+  files: number;
+  lines: number;
+}
+
+/** S4a: an accepted security risk still in force (reason, who, until when). */
+export interface AcceptedRisk {
+  id: number;
+  key: string;
+  label: string;
+  reason: string;
+  actor: string;
+  at: number;
+  expires: number;
+}
+
 export interface SpecFollow {
   /** `REQUIREMENT_MISSING`, `CODE_NOT_RECORDED`, `UNTRACED`, `SPEC_ERROR` */
   code: string;
@@ -106,6 +147,8 @@ export interface Review {
   /** E4b: como a especificação não acompanhou a mudança (vazio: acompanhou, não há, ou a porta guiada está desligada) */
   spec: SpecFollow[];
   conflicts: string[];
+  /** S4a: the security analysis (`null`: it did not run — a review kept before S4a, or one that stopped before it) */
+  security: SecurityScan | null;
   /** quantos achados o secret scan do que o candidato traz deu (`null`: não correu) */
   scanFindings: number | null;
   verdict: Verdict | null;
@@ -130,6 +173,8 @@ export interface ReviewState {
   checks: Check[];
   criteria: string[];
   gate: Gate;
+  /** S4a: the accepted security risks still in force */
+  accepted: AcceptedRisk[];
   request: string | null;
   requestBlocked: string | null;
   integrate: string | null;
@@ -222,6 +267,34 @@ const parseVerdict = (v: unknown): Verdict | null => {
   };
 };
 
+const parseSecFinding = (v: unknown): SecFinding | null => {
+  const o = obj(v);
+  return o && str(o.key)
+    ? { key: str(o.key), source: str(o.source), rule: str(o.rule), category: str(o.category), severity: str(o.severity), file: str(o.file), line: numOr(o.line), message: str(o.message), fix: str(o.fix) }
+    : null;
+};
+
+const parseSecurity = (v: unknown): SecurityScan | null => {
+  const o = obj(v);
+  if (!o) return null;
+  return {
+    findings: list(o.findings, parseSecFinding),
+    tools: list(o.tools, (t) => {
+      const x = obj(t);
+      return x && str(x.name) ? { name: str(x.name), status: str(x.status), required: x.required === true, detail: str(x.detail) } : null;
+    }),
+    files: num(o.files),
+    lines: num(o.lines),
+  };
+};
+
+export const parseAcceptedRisk = (v: unknown): AcceptedRisk | null => {
+  const o = obj(v);
+  return o && typeof o.id === "number" && str(o.key)
+    ? { id: o.id, key: str(o.key), label: str(o.label), reason: str(o.reason), actor: str(o.actor), at: num(o.at), expires: num(o.expires) }
+    : null;
+};
+
 export function parseReview(v: unknown): Review | null {
   const o = obj(v);
   const tips = parseTips(o?.tips);
@@ -246,6 +319,7 @@ export function parseReview(v: unknown): Review | null {
       return x ? { code: str(x.code), subject: str(x.subject), detail: str(x.detail) } : null;
     }),
     conflicts: strs(o.conflicts),
+    security: parseSecurity(o.security),
     scanFindings: scan && Array.isArray(scan.findings) ? scan.findings.length : null,
     verdict: parseVerdict(o.verdict),
     reviewer: strOr(o.reviewer),
@@ -275,6 +349,7 @@ export function parseState(v: unknown): ReviewState | null {
     criteria: strs(o.criteria),
     // a gate that does not parse never opens: every condition false
     gate: { checks: parseCondition(g.checks), reviewer: parseCondition(g.reviewer), functional: parseCondition(g.functional), ok: g.ok === true },
+    accepted: list(o.accepted, parseAcceptedRisk),
     request: strOr(o.request),
     requestBlocked: strOr(o.requestBlocked),
     integrate: strOr(o.integrate),
@@ -347,3 +422,20 @@ export function checkRows(s: ReviewState): Array<{ name: string; command: string
   const required = r && r.required.length ? r.required : s.checks;
   return required.map((c) => ({ name: c.name, command: c.command, run: r?.checks.find((x) => x.name === c.name && x.command === c.command) ?? null }));
 }
+
+/** S4a: the analysis' findings as the panel lists them — the high ones first — each with whether it blocks
+ *  (high and not accepted) and the accepted risk that covers it. */
+export function securityRows(s: ReviewState): Array<{ f: SecFinding; blocks: boolean; accepted: AcceptedRisk | null }> {
+  const scan = s.review?.security;
+  if (!scan) return [];
+  const rank = (x: string): number => (x === "high" ? 0 : x === "medium" ? 1 : 2);
+  return [...scan.findings]
+    .sort((a, b) => rank(a.severity) - rank(b.severity))
+    .map((f) => {
+      const accepted = s.accepted.find((r) => r.key === f.key) ?? null;
+      return { f, blocks: f.severity === "high" && !accepted, accepted };
+    });
+}
+
+/** S4a: how a finding is named (`A05 app/db.py:2 py-sql`), the same text as the Rust `label()`. */
+export const secLabel = (f: SecFinding): string => `${f.category} ${f.file}${f.line !== null ? `:${f.line}` : ""} ${f.rule}`;

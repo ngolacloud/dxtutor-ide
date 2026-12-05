@@ -74,6 +74,7 @@ fn reviewed() -> Review {
         arch_rules: true,
         arch: vec![],
         spec: vec![],
+        security: Some(SecurityScan::default()),
         conflicts: vec![],
         scan: None,
         verdict: Some(Verdict {
@@ -110,6 +111,7 @@ struct World {
     criteria: Vec<String>,
     functional: Option<FunctionalApproval>,
     functional_criteria: Option<Vec<String>>,
+    accepted: Vec<String>,
 }
 
 impl World {
@@ -123,6 +125,7 @@ impl World {
             criteria: criteria(),
             functional: Some(approval()),
             functional_criteria: Some(criteria()),
+            accepted: vec![],
         }
     }
     fn gate(&self) -> Gate {
@@ -135,6 +138,7 @@ impl World {
             criteria: &self.criteria,
             functional: self.functional.as_ref(),
             functional_criteria: self.functional_criteria.as_deref(),
+            accepted: &self.accepted,
         })
     }
 }
@@ -211,6 +215,7 @@ fn a_tip_that_moved_after_a_green_run_makes_the_review_stale() {
             criteria: &w.criteria,
             functional: w.functional.as_ref(),
             functional_criteria: w.functional_criteria.as_deref(),
+            accepted: &w.accepted,
         }
     });
     assert_eq!(g.checks.code, "tips");
@@ -585,6 +590,79 @@ fn the_reviewer_must_look_at_security_and_a_high_finding_shuts_the_gate() {
         .unwrap()
         .get("security")
         .is_none());
+}
+
+fn sec(key: &str, severity: &str) -> SecFinding {
+    SecFinding {
+        key: key.into(),
+        source: "dxtutor".into(),
+        rule: "py-sql".into(),
+        category: "A05".into(),
+        severity: severity.into(),
+        file: "app/db.py".into(),
+        line: Some(2),
+        message: "SQL built from values".into(),
+        fix: String::new(),
+    }
+}
+
+#[test]
+fn the_security_analysis_must_run_and_a_high_finding_blocks_until_a_risk_is_accepted() {
+    // a review of before S4 (or one that stopped before the analysis): review again
+    let mut w = World::good();
+    w.review.as_mut().unwrap().security = None;
+    let g = w.gate();
+    assert_eq!(g.checks.code, "security_missing");
+    assert!(!g.ok);
+    // a high finding blocks, a medium one does not
+    let mut w = World::good();
+    w.review.as_mut().unwrap().security = Some(SecurityScan {
+        findings: vec![sec("sec:a", "high"), sec("sec:b", "medium")],
+        tools: vec![],
+        files: 1,
+        lines: 2,
+    });
+    let g = w.gate();
+    assert_eq!(
+        (g.checks.code.as_str(), g.checks.items.clone()),
+        ("security", vec!["A05 app/db.py:2 py-sql".to_string()])
+    );
+    assert!(!g.ok);
+    // accepted (by its key, still in force): the gate opens; another key does not count
+    w.accepted = vec!["sec:other".into()];
+    assert!(!w.gate().ok);
+    w.accepted = vec!["sec:a".into()];
+    let g = w.gate();
+    assert!(g.checks.ok && g.ok, "{g:?}");
+    // the conditions before it still come first (a failed check is said before security)
+    let mut w = World::good();
+    w.review.as_mut().unwrap().checks[0].passed = false;
+    w.review.as_mut().unwrap().security = None;
+    assert_eq!(w.gate().checks.code, "failed");
+}
+
+#[test]
+fn a_review_keeps_its_security_analysis() {
+    let (_d, mut st, root, _) = store();
+    let mut r = reviewed();
+    r.security = Some(SecurityScan {
+        findings: vec![sec("sec:a", "high")],
+        tools: vec![SecTool {
+            name: "ruff".into(),
+            status: "not_installed".into(),
+            required: false,
+            detail: "pipx install ruff".into(),
+        }],
+        files: 1,
+        lines: 2,
+    });
+    let id = st.review_insert(&root, &r).unwrap();
+    let back = st.review(&root, id).unwrap().unwrap();
+    assert_eq!(back.security, r.security);
+    r.id = id;
+    r.security = None;
+    st.review_update(&root, &r, 9).unwrap();
+    assert_eq!(st.review(&root, id).unwrap().unwrap().security, None);
 }
 
 /// A project with one issue (two criteria) on a branch.

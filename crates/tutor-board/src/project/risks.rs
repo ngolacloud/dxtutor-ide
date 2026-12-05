@@ -18,7 +18,7 @@ pub struct AcceptedRisk {
     pub id: i64,
     /// the finding's key (or `drift:<dir>:<address>`)
     pub key: String,
-    /// `finding` | `drift`
+    /// `finding` | `drift` | `security` (S4: a finding of the integration's security analysis)
     pub kind: String,
     /// what was accepted, as the human saw it (`checkov CKV_AWS_18 · infra/main.tf:5`)
     pub label: String,
@@ -53,8 +53,8 @@ pub fn accept(
     if reason.chars().count() < 3 {
         return Err(invalid("an accepted risk needs a reason"));
     }
-    if key.trim().is_empty() || !matches!(kind, "finding" | "drift") {
-        return Err(invalid("not a finding or a drift"));
+    if key.trim().is_empty() || !matches!(kind, "finding" | "drift" | "security") {
+        return Err(invalid("not a finding, a drift or a security finding"));
     }
     let days = days.clamp(1, MAX_DAYS);
     let clip = |s: &str, n: usize| s.chars().take(n).collect::<String>();
