@@ -326,6 +326,7 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
             db: None,
             ops: false,
             spec: false,
+            work: false,
         })],
         // H4: an evaluation has its own Project store (incidents, runbook runs), in its scratch folder
         host_tools_v14: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
@@ -334,6 +335,7 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
             db: Some(cfg.scratch.join("board.sqlite3")),
             ops: true,
             spec: false,
+            work: false,
         })],
         // E2: the same, with the specification's reads (`spec.*`)
         host_tools_v20: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
@@ -342,7 +344,18 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
             db: Some(cfg.scratch.join("board.sqlite3")),
             ops: true,
             spec: true,
+            work: false,
         })],
+        // E4: with `work.bind`; an evaluation runs unguided (no human to answer the gate)
+        host_tools_v21: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
+            root: dir.clone(),
+            board: Default::default(),
+            db: Some(cfg.scratch.join("board.sqlite3")),
+            ops: true,
+            spec: true,
+            work: true,
+        })],
+        unguided: true,
         ollama_host: Some(tutor_llm::chat::ollama_host()),
         lang: Some("en".into()),
         ..Default::default()

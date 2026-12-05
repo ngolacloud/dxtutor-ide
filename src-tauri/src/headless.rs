@@ -281,6 +281,7 @@ pub fn run(a: &Args, prompt: &str, emit: &mut dyn FnMut(&Value)) -> Outcome {
             db: db.clone(),
             ops: false,
             spec: false,
+            work: false,
         })],
         host_tools_v14: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
             root: root.clone(),
@@ -288,6 +289,7 @@ pub fn run(a: &Args, prompt: &str, emit: &mut dyn FnMut(&Value)) -> Outcome {
             db: db.clone(),
             ops: true,
             spec: false,
+            work: false,
         })],
         // E2: the same, with the specification's reads (`spec.*`)
         host_tools_v20: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
@@ -296,7 +298,19 @@ pub fn run(a: &Args, prompt: &str, emit: &mut dyn FnMut(&Value)) -> Outcome {
             db: db.clone(),
             ops: true,
             spec: true,
+            work: false,
         })],
+        // E4: with `work.bind`. Nobody is at the keyboard to answer the gate's questions or approve a binding, so a
+        // run without a window is unguided: the person who wrote the prompt asked for exactly that change
+        host_tools_v21: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
+            root: root.clone(),
+            board: Default::default(),
+            db: db.clone(),
+            ops: true,
+            spec: true,
+            work: true,
+        })],
+        unguided: true,
         trust_store: tutor_agent::trust::default_store(),
         user_mcp: tutor_agent::mcp::user_config(),
         ollama_host: Some(tutor_llm::chat::ollama_host()),

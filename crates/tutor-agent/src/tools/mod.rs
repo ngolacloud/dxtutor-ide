@@ -169,7 +169,9 @@ pub fn coding_tools(opts: &ToolsetOptions) -> Vec<Arc<dyn Tool>> {
 ///      SEMPRE ao humano —, e o `bash` diz que não se mudam ficheiros pela shell.
 /// 20 = E2: a `ide` do anfitrião ganha as leituras da especificação (`spec.check`, `spec.show`, `spec.trace`:
 ///      docs/spec e docs/adr). Nenhuma ferramenta do agente muda; a 19 retoma com a `ide` da 14.
-pub const TOOLSET_VERSION: u32 = 20;
+/// 21 = E4: a `ide` ganha `work.bind` (a porta guiada: ligar a conversa a um requisito com critérios, ou uma
+///      mudança trivial com motivo — pergunta sempre). A porta só vale nas sessões a partir desta.
+pub const TOOLSET_VERSION: u32 = 21;
 
 /// O estado partilhado entre as ferramentas de fluxo e a sessão.
 #[derive(Clone, Default)]

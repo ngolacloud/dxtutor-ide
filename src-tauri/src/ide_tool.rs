@@ -41,6 +41,99 @@ pub const SPEC_ACTIONS: &[(&str, &str)] = &[
     ("spec.trace", "what a change touches: the requirements whose code covers a path (or the item named), their rules, the other requirements that follow the same rules, the decisions and the Project issues that name them (args: path or id, project?)"),
 ];
 
+/// Toolset 21 (E4): the guided gate — tying the conversation to a requirement, or a trivial change; always asks.
+pub const WORK_ACTIONS: &[(&str, &str)] = &[
+    ("work.bind", "the guided gate: before you change production code without an issue, tie this conversation to a requirement of docs/spec/requirements.md that has criteria (args: requirement — e.g. \"RF-7\") or ask for a trivial change (args: trivial — the reason: a typo, a rename, a comment). Always asks the person and is audited (args: requirement or trivial, project?)"),
+];
+
+/// What `work.bind` ties the conversation to (E4), as the gate checks it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum WorkBinding {
+    /// A requirement with criteria: production code may change for it for the rest of the conversation.
+    Requirement {
+        id: String,
+        title: String,
+        criteria: Vec<String>,
+    },
+    /// A trivial change, with the reason: only for the request it was approved in.
+    Trivial { reason: String },
+}
+
+impl WorkBinding {
+    /// What the person is asked (and what the audit log keeps of the decision).
+    pub fn question(&self) -> String {
+        match self {
+            WorkBinding::Requirement {
+                id,
+                title,
+                criteria,
+            } => {
+                let mut c: Vec<String> = criteria.iter().take(8).map(|c| format!("  - {c}")).collect();
+                if criteria.len() > 8 {
+                    c.push(format!("  - … (+{})", criteria.len() - 8));
+                }
+                format!(
+                    "porta guiada: esta conversa implementa {id} — {title}. Critérios:\n{}",
+                    c.join("\n")
+                )
+            }
+            WorkBinding::Trivial { reason } => format!(
+                "porta guiada: mudança trivial, sem requisito, só neste pedido — motivo do Co-Dev: {reason}"
+            ),
+        }
+    }
+}
+
+/// The binding `args` ask for, checked against the specification in `dir`: a requirement must exist (an `RF-n` of
+/// requirements.md) and have criteria; a trivial change must give its reason. The gate and the action both use it.
+pub fn work_binding(dir: &Path, args: &Value) -> Result<WorkBinding, String> {
+    use tutor_board::project::spec;
+    let trivial = args["trivial"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let wanted = args["requirement"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    match (wanted, trivial) {
+        (Some(_), Some(_)) => {
+            Err("work.bind: give a requirement or a trivial reason, not both".into())
+        }
+        (None, None) => Err(
+            "work.bind needs `requirement` (an RF id with criteria) or `trivial` (the reason)"
+                .into(),
+        ),
+        (None, Some(reason)) => Ok(WorkBinding::Trivial {
+            reason: reason.chars().take(300).collect(),
+        }),
+        (Some(r), None) => {
+            let id = spec::ids_in(&r.to_uppercase())
+                .into_iter()
+                .next()
+                .filter(|i| i.starts_with("RF-"))
+                .ok_or_else(|| format!("«{r}» is not a requirement id (RF-n)"))?;
+            let s = spec::load(dir);
+            let it = s.requirements.iter().find(|i| i.id == id).ok_or_else(|| {
+                format!(
+                    "{id} is not in docs/spec/requirements.md: ask the person what is wanted (ask_human), write the \
+                     requirement there (## {id} — title, Critérios: in Dado/Quando/Então), then bind it"
+                )
+            })?;
+            if it.criteria.is_empty() {
+                return Err(format!(
+                    "{id} has no criteria: write them (Critérios:, Dado/Quando/Então) with the person before binding it"
+                ));
+            }
+            Ok(WorkBinding::Requirement {
+                id,
+                title: it.title.clone(),
+                criteria: it.criteria.clone(),
+            })
+        }
+    }
+}
+
 /// `ide`, for one session: `root` is the folder that is open (the workspace), `board` the folder of the session's
 /// Project (H2: a project of the workspace; known once the session starts — unset: `root`), `db` the Project
 /// store, `ops` the actions of toolset 14 (false: exactly the tool of toolset 13).
@@ -51,6 +144,8 @@ pub struct IdeTool {
     pub ops: bool,
     /// Toolset 20: + the `spec.*` actions (needs `ops`: 20 comes after 14).
     pub spec: bool,
+    /// Toolset 21: + `work.bind` (the guided gate, E4; needs `spec`).
+    pub work: bool,
 }
 
 const DESCRIPTION_13: &str = "Read what the IDE knows about this project, by action: workspace.projects, project.board, project.issue, \
@@ -71,6 +166,17 @@ const DESCRIPTION_20: &str = "What the IDE knows and does for this project, by a
      incident.add, incident.metrics, iac.plan, deploy.plan; runbook.check asks too when the runbook is not the \
      reviewed one (committed, unchanged, pushed). Never yours — say the exact command or the place in the IDE: \
      runbook action steps, mitigating or resolving an incident, applying IaC, rolling out, approving a PR, Vault \
+     secrets, changing a cluster.";
+
+const DESCRIPTION_21: &str = "What the IDE knows and does for this project, by action (the built-in skills say which \
+     actions fit which work: load one with `skill` first). Most actions only read and run at once — spec.check, \
+     spec.show and spec.trace read the specification (docs/spec, docs/adr): check it before and after you change it, \
+     and trace a file before you change code. With the project's guided gate on, production code changes only for \
+     an issue or a requirement: without an issue, work.bind ties the conversation to a requirement with criteria (or a \
+     trivial change, with its reason) — it asks the person. These always ask the person and are audited: work.bind, \
+     incident.open, incident.add, incident.metrics, iac.plan, deploy.plan; runbook.check asks too when the runbook is \
+     not the reviewed one (committed, unchanged, pushed). Never yours — say the exact command or the place in the \
+     IDE: runbook action steps, mitigating or resolving an incident, applying IaC, rolling out, approving a PR, Vault \
      secrets, changing a cluster.";
 
 fn clip(s: String) -> String {
@@ -115,6 +221,9 @@ impl IdeTool {
         let mut v = ACTIONS.to_vec();
         if self.spec {
             v.extend(SPEC_ACTIONS);
+        }
+        if self.work {
+            v.extend(WORK_ACTIONS);
         }
         if self.ops {
             v.extend(ops::ACTIONS.iter().map(|(a, _, d)| (*a, *d)));
@@ -325,7 +434,9 @@ impl Tool for IdeTool {
         IDE_TOOL
     }
     fn description(&self) -> &str {
-        if self.spec {
+        if self.work {
+            DESCRIPTION_21
+        } else if self.spec {
             DESCRIPTION_20
         } else if self.ops {
             DESCRIPTION_14
@@ -348,6 +459,9 @@ impl Tool for IdeTool {
         !self.ops
     }
     fn read_only_for(&self, input: &Value) -> bool {
+        if self.work && input["action"].as_str() == Some("work.bind") {
+            return false; // the person decides it
+        }
         !self.ops
             || ops::read_only_for(
                 self,
@@ -401,6 +515,20 @@ impl Tool for IdeTool {
             "spec.check" | "spec.show" | "spec.trace" if self.spec => {
                 self.spec_action(action, &args, work)
             }
+            // the person approved it (the host recorded the binding then): say what it allows
+            "work.bind" if self.work => self
+                .spec_dir(&args, work)
+                .and_then(|d| work_binding(&d, &args))
+                .map(|b| match b {
+                    WorkBinding::Requirement { id, title, .. } => format!(
+                        "This conversation implements {id} — {title}. Production code may change for it; keep its \
+                         criteria and its `Código:` in step with the change, and run spec.check at the end."
+                    ),
+                    WorkBinding::Trivial { reason } => format!(
+                        "Trivial change approved for this request only ({reason}). A change that grows past that needs \
+                         a requirement."
+                    ),
+                }),
             other => match self.ops.then(|| self.run_ops(other, &args, ctx)).flatten() {
                 Some(r) => r,
                 None => Err(format!(
@@ -463,6 +591,7 @@ mod tests {
             db: Some(db.clone()),
             ops: false,
             spec: false,
+            work: false,
         };
         assert!(tool.read_only());
         // H2: in a project of the workspace, the Project is that one's; `.` names the workspace's
@@ -472,6 +601,7 @@ mod tests {
             db: Some(db.clone()),
             ops: false,
             spec: false,
+            work: false,
         };
         let out = in_web.run(&json!({"action": "project.board"}), &ctx(&root));
         assert!(
@@ -523,6 +653,71 @@ mod tests {
     }
 
     #[test]
+    fn toolset_21_binds_a_requirement_with_criteria_or_a_trivial_change_and_always_asks() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("shop");
+        let w = |rel: &str, text: &str| {
+            let p = root.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        };
+        w(
+            "docs/spec/requirements.md",
+            "## RF-1 — Registar produto\nCritérios:\n- Dado um produto, quando o registo, então fica na lista\n\n## RF-2 — Vender\nPrioridade: Must\n",
+        );
+        let tool = |work: bool| IdeTool {
+            root: root.clone(),
+            board: Default::default(),
+            db: None,
+            ops: true,
+            spec: true,
+            work,
+        };
+        // 20's tool stays byte for byte
+        let t20 = tool(false);
+        assert_eq!(t20.description(), DESCRIPTION_20);
+        assert!(!t20.input_schema().to_string().contains("work.bind"));
+        let t = tool(true);
+        assert_eq!(t.description(), DESCRIPTION_21);
+        assert!(t.input_schema().to_string().contains("work.bind"));
+        let bind = |args: Value| json!({"action": "work.bind", "args": args});
+        assert!(
+            !t.read_only_for(&bind(json!({"requirement": "RF-1"}))),
+            "the person decides"
+        );
+        assert!(t.read_only_for(&json!({"action": "spec.check"})));
+        // the rules, shared with the gate
+        let b = work_binding(&root, &json!({"requirement": "rf-1"})).unwrap();
+        assert!(
+            matches!(&b, WorkBinding::Requirement { id, criteria, .. } if id == "RF-1" && criteria.len() == 1)
+        );
+        assert!(
+            b.question().contains("RF-1 — Registar produto")
+                && b.question().contains("Dado um produto")
+        );
+        let no_criteria = work_binding(&root, &json!({"requirement": "RF-2"})).unwrap_err();
+        assert!(no_criteria.contains("no criteria"), "{no_criteria}");
+        let missing = work_binding(&root, &json!({"requirement": "RF-9"})).unwrap_err();
+        assert!(missing.contains("ask_human"), "{missing}");
+        assert!(work_binding(&root, &json!({"requirement": "RN-1"})).is_err());
+        assert!(work_binding(&root, &json!({})).is_err());
+        assert!(work_binding(&root, &json!({"requirement": "RF-1", "trivial": "x"})).is_err());
+        let tr = work_binding(&root, &json!({"trivial": " typo in a message "})).unwrap();
+        assert_eq!(
+            tr,
+            WorkBinding::Trivial {
+                reason: "typo in a message".into()
+            }
+        );
+        let out = t.run(&bind(json!({"requirement": "RF-1"})), &ctx(&root));
+        assert!(
+            !out.is_error && out.content.contains("implements RF-1"),
+            "{}",
+            out.content
+        );
+    }
+
+    #[test]
     fn toolset_20_reads_the_specification_and_traces_a_file_to_the_issues_that_name_it() {
         let d = tempfile::tempdir().unwrap();
         let db = d.path().join("board.sqlite3");
@@ -563,6 +758,7 @@ mod tests {
             db: Some(db.clone()),
             ops: true,
             spec,
+            work: false,
         };
         // 14's tool stays byte for byte: no spec action in its schema
         let t14 = tool(false);
@@ -658,6 +854,7 @@ mod tests {
             db: None,
             ops: false,
             spec: false,
+            work: false,
         };
         let log = tool.run(&json!({"action": "git.log", "args": {"n": 5}}), &ctx(r));
         assert!(log.content.contains("first commit"), "{}", log.content);

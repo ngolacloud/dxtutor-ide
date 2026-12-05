@@ -10,7 +10,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 6 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 9 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
-- [Project](#project) — 11 acções
+- [Project](#project) — 12 acções
 - [Testes](#testes) — 1 acção
 - [Servidor de linguagem (LSP)](#servidor-de-linguagem-lsp) — 13 acções
 - [Escrever código: pares, aspas e indentação automáticos](#escrever-codigo-pares-aspas-e-indentacao-automaticos) — 1 acção
@@ -866,6 +866,7 @@ O Project guarda o trabalho da pasta aberta (issues, sprints, releases, relatór
 | [Burndown, burnup e velocidade](#burndown-burnup-e-velocidade) | Project › Reports (Scrum, XP e Scrum + XP) |
 | [Insights para o gestor](#insights-para-o-gestor) | Project › Reports, painel «Insights» (no topo, em todos os métodos) |
 | [Verificações obrigatórias](#verificacoes-obrigatorias) | Project › Settings › «Mandatory checks» |
+| [Co-Dev guiado (porta guiada)](#co-dev-guiado-porta-guiada) | Project › Settings › «Co-Dev guided» |
 | [Aprovação funcional](#aprovacao-funcional) | Project › painel da issue › secção «Functional approval» |
 
 ### Escolher o método
@@ -1131,6 +1132,32 @@ A lista das verificações que cada mudança tem de passar antes de ser integrad
 **Limites**
 
 - Nesta fase a lista só se guarda: quem a corre é a porta de integração (fase 4).
+
+<sub>Cobre: `pj-submit`</sub>
+
+### Co-Dev guiado (porta guiada)
+
+**Onde:** Project › Settings › «Co-Dev guided»
+
+Ligado (por omissão), o Co-Dev só muda código de produção quando o pedido é de uma issue ou está ligado a um requisito da especificação (`RF-n` com critérios). Um pedido solto no chat leva primeiro perguntas e um mini-requisito com critérios que aprovas; uma mudança trivial pode passar sem requisito, com o motivo, só nesse pedido, e fica no registo de auditoria. Testes e documentos mudam sempre sem isto; o Explain e o Learning Track não são afectados.
+
+**Como usar**
+
+1. Abre o Project e a vista «Settings».
+2. Marca ou desmarca «Co-Dev guided» e carrega em «Save».
+3. Numa conversa, quando o Co-Dev pedir para ligar o trabalho a um requisito (ou dizer que é trivial), confirma ou recusa no diálogo de aprovação.
+
+**Fluxo (por dentro)**
+
+1. O «Save» manda a operação `settings` com `guided` ao `project_apply`; o store guarda-a na coluna `projects.guided` (migração 21, ligada por omissão nos projectos que já existiam).
+2. No backend, antes de cada escrita, a porta (`guided_gate` do `codev_agent`) recusa um ficheiro de produção (`reverse::is_production`: código-fonte que não é teste, documento nem vendored) quando a conversa não tem issue nem requisito ligado, e explica ao modelo o caminho: `spec.trace`, perguntar, escrever o requisito, `ide` `work.bind`.
+3. O `work.bind` (conjunto 21) pergunta SEMPRE à pessoa: com `requirement` o requisito tem de existir e ter critérios, e a ligação vale para a conversa; com `trivial` vale só para o pedido actual. A decisão vai para o registo de auditoria como as outras acções `ide`.
+
+**Limites**
+
+- Só as conversas novas (conjunto 21) passam pela porta; uma conversa antiga retoma como era.
+- O Co-Dev sem janela (`agent -p`) e as medições do harness não têm quem responda: não são guiados.
+- Ainda não: a revisão de integração confirmar que a especificação acompanhou a mudança.
 
 <sub>Cobre: `pj-submit`</sub>
 
