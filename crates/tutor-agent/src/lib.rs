@@ -51,7 +51,9 @@ pub mod trust;
 pub mod types;
 pub mod workspace;
 
-pub use agent::{Agent, AgentConfig, AgentError, AgentEvent, Decision, PendingCall, TurnOutcome};
+pub use agent::{
+    Advisor, Agent, AgentConfig, AgentError, AgentEvent, Decision, PendingCall, TurnOutcome,
+};
 pub use provider::{
     BlockKind, CacheTtl, Effort, Provider, ProviderError, Request, Response, StopReason,
     StreamEvent, SystemBlock, ThinkingDisplay, ToolDef, Usage,

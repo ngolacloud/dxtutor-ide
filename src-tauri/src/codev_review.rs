@@ -976,40 +976,14 @@ impl Job {
     /// S4: [`tutor_eval::secscan::scan`] on the candidate, with the tools of the login shell's environment
     /// (the one the checks run with).
     fn security_scan(&self) -> SecurityScan {
-        let env = self.env.clone();
-        let path = env.as_ref().and_then(|e| e.get("PATH").cloned());
-        let find = move |p: &str| -> Option<PathBuf> {
-            let path = path.clone().or_else(|| std::env::var("PATH").ok())?;
-            std::env::split_paths(&path)
-                .map(|d| d.join(p))
-                .find(|c| c.is_file())
-        };
-        let find2 = find.clone();
-        let cmd = move |p: &str| {
-            let mut c = std::process::Command::new(find(p).unwrap_or_else(|| p.into()));
-            if let Some(env) = &env {
-                c.env_clear().envs(env.iter());
-            }
-            for v in [
-                "GIT_DIR",
-                "GIT_WORK_TREE",
-                "GIT_INDEX_FILE",
-                "GIT_COMMON_DIR",
-            ] {
-                c.env_remove(v);
-            }
-            c
-        };
-        // a cargo subcommand (`cargo-audit`) is asked for by its binary's name
-        let has = move |p: &str| find2(p).is_some();
-        let r = tutor_eval::secscan::scan(&tutor_eval::secscan::Ctx {
-            git_dir: &self.at.git_dir(),
-            tree: &self.dir,
-            base: &self.review.tips.base,
-            commit: &self.review.candidate,
-            cmd: &cmd,
-            has: &has,
-        });
+        let r = crate::codev_security::scan_env(
+            &self.at.git_dir(),
+            &self.dir,
+            &self.review.tips.base,
+            &self.review.candidate,
+            self.env.clone(),
+            true,
+        );
         // the same shape on both sides (tutor-board does not depend on tutor-eval)
         serde_json::to_value(&r)
             .ok()

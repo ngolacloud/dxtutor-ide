@@ -1864,7 +1864,7 @@ Não comenta por cima de uma proposta do Co-Dev (os números de linha não seria
 Testes: `tests/comments.domain.test.ts` (domínio + caso de uso) e `tests/comments.editor.test.ts`
 (no editor real do harness: posição do botão, caixa, Ctrl+Enter/Esc/lixo, o pedido ao `codev.ask`).
 
-## Segurança do próprio dxtutor (S1–S4a, `docs/v2/AUDIT-security.md`)
+## Segurança do próprio dxtutor (S1–S4b, `docs/v2/AUDIT-security.md`)
 
 O plano S1–S5 (pedido do dono, 2026-12-04: nem injecção de código nem ataques pelo dxtutor, e o código do Co-Dev sempre
 dentro do OWASP Top 10). Regras do S1, todas no Rust e com testes:
@@ -1902,6 +1902,17 @@ dentro do OWASP Top 10). Regras do S1, todas no Rust e com testes:
   nunca aceita: pára (`security`) e espera que uma pessoa aceite e peça a revisão outra vez. A chave de um achado é
   estável (regra, ficheiro, sha256 do texto da linha). Testes: `cargo test -p tutor-eval secscan`, `-p tutor-board
   integration`, `-p dxtutor-ide codev_review codev_autonomy`, `tests/integration.test.ts`.
+- **O Co-Dev vê os achados enquanto escreve e não fecha uma issue com um alto (S4b, `src-tauri/src/codev_security.rs`).**
+  O `Agent::advisor` (de todas as sessões) passa as linhas que um `write`/`edit`/`edit_lines` pôs no ficheiro
+  (`secscan::call_lines`) pelas nossas regras e junta os achados ao resultado da chamada (só regras: tem de ser
+  instantâneo). Numa sessão de issue, a porta do `finish_issue` (`FlowState::finish_gate`, `FinishIssue::gate`; fora da
+  descrição e do esquema — nenhuma versão nova do conjunto) analisa o trabalho como está — commits do ramo, o que não
+  está commitado e os ficheiros novos que o git não ignora (`secscan::worktree_snapshot`, índice privado) — desde onde
+  saiu do ramo da pasta do projecto (`worktree_base`), com as regras e os SAST instalados, SEM as dependências
+  (`scan_code`: o que não se verifica precisa de uma pessoa, na porta de integração). Um alto que nenhum risco aceite
+  cobre retém-no: nada se grava, a issue não anda e o modelo recebe os achados (um falso positivo vai ao humano por
+  `ask_human`). Fora de um repositório a análise não corre e di-lo. Testes: `cargo test -p tutor-eval secscan`,
+  `-p tutor-agent -- finish advisor`, `-p dxtutor-ide codev_security an_issue_session_is_held`.
 - Um ref vindo de fora passa por `git::ref_arg_ok` (nunca uma opção) e leva `--`. O browser só abre `https:` (ou `http:`
   desta máquina), sem shell (`commands/vault.rs::open_browser`). Ids de aprovação: `crypto.randomUUID()`. Texto do
   modelo no chat: sempre por `esc`.

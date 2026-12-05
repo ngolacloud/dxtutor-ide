@@ -412,6 +412,9 @@ struct TurnState {
     checkpointed: bool,
 }
 
+/// S4b: given a call that ran without error (its name and input), a note for its result ([`Agent::advisor`]).
+pub type Advisor = Arc<dyn Fn(&str, &Value) -> Option<String> + Send + Sync>;
+
 pub struct Agent {
     provider: Arc<dyn Provider>,
     tools: Vec<Arc<dyn Tool>>,
@@ -425,6 +428,9 @@ pub struct Agent {
     /// Live hunks (RF-CODEV-STREAM): with the tools' read/edit/write state, `edit` and
     /// `write` stream hunks and apply only what is accepted. `None`: they write directly.
     pub hunks: Option<Arc<crate::tools::FileState>>,
+    /// S4b: a note on the result of a call that ran (the host's security analysis of what a write put in a
+    /// file), appended for the model to see while it writes. `None`: nothing.
+    pub advisor: Option<Advisor>,
     /// H5b: the prompt tokens of the last request (when to compact on the client).
     last_prompt: std::sync::atomic::AtomicU64,
 }
@@ -470,6 +476,7 @@ impl Agent {
             checkpoints: None,
             hooks: None,
             hunks: None,
+            advisor: None,
             last_prompt: Default::default(),
         }
     }
@@ -1156,6 +1163,13 @@ impl Agent {
                     }
                     if let Some(fb) = feedback {
                         o.content.push_str(&format!("\n\n[hook do projecto] {fb}"));
+                    }
+                }
+                // S4b: what the host's security analysis says of the lines a write put in a file
+                if let (true, false, Some(a)) = (ran, o.is_error, &self.advisor) {
+                    if let Some(note) = a(&c.name, &c.input) {
+                        o.content.push_str("\n\n");
+                        o.content.push_str(&note);
                     }
                 }
                 let content = clip(o.content);

@@ -857,6 +857,17 @@ fn dependencies(c: &Ctx, changed: &[String], out: &mut SecReport) {
 /// dependencies the change adds. Never fails as a whole: what could not run is in `tools` (and, for a
 /// required dependency check, a `high` finding).
 pub fn scan(c: &Ctx) -> SecReport {
+    scan_with(c, true)
+}
+
+/// S4b: only the code — our rules and the installed SAST tools on the added lines, without the dependency
+/// check (it needs a person to accept what cannot be checked, which the integration gate offers). What the
+/// end of a Co-Dev issue (`finish_issue`) is held on.
+pub fn scan_code(c: &Ctx) -> SecReport {
+    scan_with(c, false)
+}
+
+fn scan_with(c: &Ctx, deps: bool) -> SecReport {
     let mut out = SecReport::default();
     let diff = crate::gitx::git(
         c.git_dir,
@@ -887,23 +898,29 @@ pub fn scan(c: &Ctx) -> SecReport {
     ruff(c, &added, &mut out);
     gosec(c, &added, &mut out);
     semgrep(c, &added, &mut out);
-    let changed: Vec<String> = crate::gitx::git(
-        c.git_dir,
-        &[
-            "diff",
-            "--name-only",
-            "--no-renames",
-            "-z",
-            c.base,
-            c.commit,
-        ],
-    )
-    .unwrap_or_default()
-    .split('\0')
-    .filter(|s| !s.is_empty())
-    .map(str::to_string)
-    .collect();
-    dependencies(c, &changed, &mut out);
+    let changed: Vec<String> = if !deps {
+        vec![]
+    } else {
+        crate::gitx::git(
+            c.git_dir,
+            &[
+                "diff",
+                "--name-only",
+                "--no-renames",
+                "-z",
+                c.base,
+                c.commit,
+            ],
+        )
+        .unwrap_or_default()
+        .split('\0')
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect()
+    };
+    if deps {
+        dependencies(c, &changed, &mut out);
+    }
     // the same finding from two sources (our rule and ruff on one line) counts once: the worst
     out.findings.sort_by(|a, b| {
         (a.file.as_str(), a.line, rank(&a.severity)).cmp(&(
@@ -927,3 +944,104 @@ fn rank(s: &str) -> u8 {
 
 #[cfg(test)]
 mod tests;
+
+/* ───── S4b: the work of a Co-Dev session, while it is being written ───── */
+
+/// The tree of a working folder as it is now: HEAD with what is not committed and the new files git does
+/// not ignore, written through a private index (the person's index and stash do not change). Its id is
+/// what [`Ctx::commit`] takes (`git diff` reads a tree as well as a commit).
+pub fn worktree_snapshot(dir: &Path) -> Result<String, String> {
+    let index = std::env::temp_dir().join(format!(
+        "dxtutor-secscan-{}-{}.index",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    let idx = index.display().to_string();
+    let env = [("GIT_INDEX_FILE", idx.as_str())];
+    let out = crate::gitx::run(dir, &["read-tree", "HEAD"], &env)
+        .and_then(|_| crate::gitx::run(dir, &["add", "-A", "--", "."], &env))
+        .and_then(|_| crate::gitx::run(dir, &["write-tree"], &env));
+    let _ = std::fs::remove_file(&index);
+    let tree = out?.trim().to_string();
+    if tree.is_empty() {
+        return Err("git write-tree gave nothing".into());
+    }
+    Ok(tree)
+}
+
+/// Where the work of a session started: the fork point of the folder it works in (a Co-Dev worktree on the
+/// issue's branch, or the project folder itself) with what the project folder has checked out — the base
+/// the integration candidate will be compared with.
+pub fn worktree_base(work: &Path, project: &Path) -> Result<String, String> {
+    let head = crate::gitx::git(project, &["rev-parse", "--verify", "HEAD^{commit}"])?
+        .trim()
+        .to_string();
+    if work == project {
+        return Ok(head);
+    }
+    Ok(crate::gitx::git(work, &["merge-base", "HEAD", &head])?
+        .trim()
+        .to_string())
+}
+
+/// S4b: the lines a write call of the Co-Dev puts in a file — `write` (`content`), `edit` (`new_string`) and
+/// `edit_lines` (`new_text` from `start`) — with their line numbers as well as they can be known (`current`:
+/// the file as it is on disk now, after the call or, in a review of hunks, before it). Lines that the call
+/// only keeps (`old_string`'s, or a rewritten file's that were there) are not counted. `None`: not a write.
+pub fn call_lines(
+    tool: &str,
+    input: &Value,
+    current: Option<&str>,
+) -> Option<(String, Vec<(usize, String)>)> {
+    let path = input["path"].as_str()?.trim().to_string();
+    if path.is_empty() {
+        return None;
+    }
+    let numbered = |text: &str, first: usize, keep: &BTreeSet<&str>| -> Vec<(usize, String)> {
+        text.lines()
+            .enumerate()
+            .filter(|(_, l)| !l.trim().is_empty() && !keep.contains(l.trim()))
+            .map(|(i, l)| (first + i, l.to_string()))
+            .collect()
+    };
+    let lines = match tool {
+        "write" => {
+            let content = input["content"].as_str()?;
+            // a file that existed: only what is new in it (the rest was already there)
+            let keep: BTreeSet<&str> = current
+                .filter(|c| *c != content)
+                .map(|c| c.lines().map(str::trim).collect())
+                .unwrap_or_default();
+            numbered(content, 1, &keep)
+        }
+        "edit" => {
+            let new = input["new_string"].as_str()?;
+            let old = input["old_string"].as_str().unwrap_or("");
+            let keep: BTreeSet<&str> = old.lines().map(str::trim).collect();
+            // where it is (or will be) in the file: after the call `new` is there; in a review, `old` still is
+            let at = current
+                .and_then(|c| {
+                    c.find(new)
+                        .filter(|_| !new.is_empty())
+                        .or_else(|| (!old.is_empty()).then(|| c.find(old)).flatten())
+                        .map(|i| c[..i].matches('\n').count() + 1)
+                })
+                .unwrap_or(1);
+            numbered(new, at, &keep)
+        }
+        "edit_lines" => {
+            let new = input["new_text"].as_str()?;
+            let start = input["start"].as_u64().unwrap_or(1).max(1) as usize;
+            let keep: BTreeSet<&str> = input["anchor"]
+                .as_str()
+                .map(|a| a.lines().map(str::trim).collect())
+                .unwrap_or_default();
+            numbered(new, start, &keep)
+        }
+        _ => return None,
+    };
+    Some((path, lines))
+}

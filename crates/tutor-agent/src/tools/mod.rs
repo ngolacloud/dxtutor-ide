@@ -201,6 +201,9 @@ pub struct FlowState {
     /// Toolset 10 (Board B): the project's Definition of Done (set by the host with the
     /// criteria); `finish_issue` answers each item.
     pub dod: Arc<Mutex<Vec<String>>>,
+    /// S4b: the host's check before an issue ends (the security analysis of the work; `finish_issue` is held
+    /// while it says no).
+    pub finish_gate: Arc<Mutex<Option<flow::FinishGate>>>,
 }
 
 /// O conjunto de ferramentas de uma sessão, na versão `version`, por ordem fixa.
@@ -257,6 +260,7 @@ pub fn agent_tools(
             criteria: flow_state.criteria.clone(),
             finished: flow_state.finished.clone(),
             dod: (version >= 10).then(|| flow_state.dod.clone()),
+            gate: flow_state.finish_gate.clone(),
         }));
     }
     // toolset 8 (F2.1): line edits anchored on the lines' text

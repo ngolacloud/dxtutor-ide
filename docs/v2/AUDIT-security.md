@@ -136,5 +136,14 @@ Uma fase por PR, para o `develop`, a mais grave primeiro.
   resultado, guardado com os riscos do IaC (tipo `security`); revogar volta a bloquear. A autonomia nunca aceita: pára
   com `security`. Fica para o S4b: o `finish_issue` retido com uma análise vermelha e os achados visíveis ao agente
   enquanto escreve (e o clippy de segurança e o pip-audit/osv-scanner para Python).
+  *Feito no S4b (2026-12-05):* cada escrita do Co-Dev (`write`, `edit`, `edit_lines`, em qualquer sessão) passa
+  pelas nossas regras nas linhas que pôs no ficheiro, e os achados vão no resultado da chamada — o modelo vê-os antes
+  do passo seguinte. Numa sessão de issue, o `finish_issue` corre antes a análise do trabalho tal como está (os commits
+  do ramo, o que falta commitar e os ficheiros novos, por um índice privado que não mexe no da pessoa) desde onde saiu
+  do ramo da pasta do projecto, com as regras e os SAST instalados; um achado alto que nenhuma pessoa aceitou retém-no
+  (nada se grava e a issue não anda) e o modelo recebe a lista. As dependências ficam só na porta de integração: um
+  verificador em falta não é algo que o agente possa resolver nem aceitar. Sem versão nova do conjunto: a porta não
+  muda a descrição nem o esquema do `finish_issue`, e o prompt da issue diz que é assim. Ficam por fazer o clippy de
+  segurança e o pip-audit/osv-scanner.
 - **S5 — o menor privilégio na app.** Capacidades por comando no Tauri e os comandos de ficheiros confinados à pasta
   aberta (#2). É a maior; vem depois das outras.

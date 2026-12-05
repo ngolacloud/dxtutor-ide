@@ -1095,6 +1095,17 @@ pub fn start(
     let mut agent = Agent::new(provider, tools, acfg, ctx);
     agent.checkpoints = checkpoints;
     agent.hunks = files;
+    // S4b: what a write puts in a file goes through our security rules, and the model sees the findings; an
+    // issue ends (finish_issue) only without a high finding in its work that no person accepted
+    agent.advisor = Some(crate::codev_security::advisor(work_root.clone()));
+    if meta.has_scope(session::SCOPE_ISSUE) {
+        *flow.finish_gate.lock().unwrap() = Some(crate::codev_security::finish_gate(
+            work_root.clone(),
+            root.clone(),
+            board_root(&root, meta.project.as_deref())?,
+            spec.change_log.clone(),
+        ));
+    }
     // hooks do projecto: só se o humano confiou neste ficheiro, tal como está. Numa worktree
     // (fase 3) correm lá, e só se o ficheiro de lá for byte a byte o que foi confiado
     if root.join(HOOKS_FILE).exists() {
@@ -5637,6 +5648,76 @@ mod tests {
             Path::new(&web)
         );
         assert_eq!(board_root(d.path(), Some(".")).unwrap(), d.path());
+    }
+
+    /// S4b: an issue session ends only without a high security finding in its work (the gate is the host's,
+    /// over the folder it works in); every session gets the advisor on its writes; a plain chat has no gate.
+    #[test]
+    fn an_issue_session_is_held_on_a_high_security_finding_and_every_session_is_advised() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path();
+        let git = |a: &[&str]| {
+            let o = std::process::Command::new("git")
+                .args([
+                    "-c",
+                    "user.name=t",
+                    "-c",
+                    "user.email=t@t",
+                    "-c",
+                    "commit.gpgsign=false",
+                ])
+                .arg("-C")
+                .arg(p)
+                .args(a)
+                .output()
+                .unwrap();
+            assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        };
+        git(&["init", "-q", "-b", "main"]);
+        std::fs::write(p.join("README.md"), "x\n").unwrap();
+        git(&["add", "-A"]);
+        git(&["commit", "-qm", "init"]);
+        let base = tempfile::tempdir().unwrap();
+        let spec = |issue: Option<&str>| StartSpec {
+            root: p.display().to_string(),
+            sessions_base: Some(base.path().to_path_buf()),
+            provider: Some("ollama".into()),
+            ollama_host: Some("http://127.0.0.1:9".into()),
+            issue_key: issue.map(String::from),
+            ..Default::default()
+        };
+        let chat = start(spec(None), &key("sk"), None).unwrap();
+        let c = get(&chat).unwrap();
+        assert!(c.flow.finish_gate.lock().unwrap().is_none());
+        let advise = c.agent.advisor.clone().expect("every session is advised");
+        let note = advise(
+            "write",
+            &serde_json::json!({"path": "db.py", "content": "cur.execute(f\"SELECT {x}\")\n"}),
+        );
+        assert!(note.unwrap().contains("py-sql"));
+        let issue = start(spec(Some("DX-1")), &key("sk"), None).unwrap();
+        let gate = get(&issue)
+            .unwrap()
+            .flow
+            .finish_gate
+            .lock()
+            .unwrap()
+            .clone()
+            .unwrap();
+        assert!(gate().is_ok());
+        std::fs::write(
+            p.join("db.py"),
+            "def f(cur, x):\n    cur.execute(f\"SELECT {x}\")\n",
+        )
+        .unwrap();
+        let held = gate().unwrap_err();
+        assert!(
+            held.contains("db.py:2") && held.contains("py-sql"),
+            "{held}"
+        );
+        for id in [chat, issue] {
+            close(&id);
+        }
     }
 
     #[test]
