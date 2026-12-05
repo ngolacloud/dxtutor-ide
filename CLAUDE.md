@@ -16,6 +16,7 @@ features em Clean Architecture (`ui-app/src/features/codev/`,
 | **Typecheck + build da UI** | `npm run ui:build` (`tsc --noEmit` + `vite build`) |
 | **Testes unitários + golden** | `npm run ui:test` (vitest) |
 | **Lint de arquitectura** | `npm run arch:check` (`scripts/arch-check.sh`) |
+| **Dependências sem vulnerabilidades** | `cargo deny --locked check advisories sources` + `npm audit --audit-level=high` (o `security.yml`) |
 | App completa (embute a UI em compile-time) | `npm run dev` / `npm run build` |
 
 O `ui:test` usa no máximo 6 workers (`ui-app/vitest.config.ts`, medido em 2026-12-03): com ~21 o 1.º `bootApp` de
@@ -1762,6 +1763,10 @@ dentro do OWASP Top 10). Regras do S1, todas no Rust e com testes:
 - **O git do IDE não corre comandos do `.git/config` de uma pasta recebida:** `tutor_eval::git::harden_process_env` no
   `main` (`core.fsmonitor=false`, `core.pager=cat` por `GIT_CONFIG_COUNT`; o PTY do humano tira-os) e `--no-ext-diff
   --no-textconv` em cada diff/show com patch (um `diff.external` vazio parte o `git diff`). Diff novo do IDE = com as duas.
+- **Dependências (S2):** uma vulnerabilidade publicada bloqueia o PR e põe o develop a vermelho no dia em que sai (o
+  `security.yml` corre também todos os dias). Uma excepção no `deny.toml` leva o id, o motivo e a data de revisão; nunca
+  se baixa o `--audit-level`. Actions novas entram fixadas por SHA (com a versão em comentário); cargo no CI com
+  `--locked`; um segredo vai só para o passo que o usa, nunca para um passo que corre código do PR (`npm ci`, build).
 - Um ref vindo de fora passa por `git::ref_arg_ok` (nunca uma opção) e leva `--`. O browser só abre `https:` (ou `http:`
   desta máquina), sem shell (`commands/vault.rs::open_browser`). Ids de aprovação: `crypto.randomUUID()`. Texto do
   modelo no chat: sempre por `esc`.

@@ -1,0 +1,22 @@
+# cargo-deny — a porta das dependências do dxtutor (S2, docs/v2/AUDIT-security.md).
+# Corre no CI em cada PR e todos os dias (`cargo deny check advisories sources`): uma vulnerabilidade
+# publicada passa a vermelho no dia em que sai, não quando alguém for olhar.
+
+[graph]
+all-features = false
+
+[advisories]
+# uma vulnerabilidade (RUSTSEC) bloqueia sempre; um crate retirado (yanked) também
+yanked = "deny"
+# «unmaintained»/«unsound» bloqueiam só numa dependência directa nossa: as transitivas (a pilha GTK do
+# Tauri, o portable-pty, o ratatui) não as escolhemos — ficam no relatório e saem quando o pai actualizar
+unmaintained = "workspace"
+unsound = "workspace"
+# Uma excepção leva o id, o motivo e quando volta a ser revista. Nenhuma hoje.
+ignore = []
+
+[sources]
+# só o crates.io: um crate de outro registo ou de um repositório git não entra sem uma decisão aqui
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

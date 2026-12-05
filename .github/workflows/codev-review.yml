@@ -30,8 +30,8 @@ jobs:
     name: Co-Dev review (advisory)
     if: ${{ github.event_name == 'workflow_dispatch' || (github.event.label.name == 'codev-review' && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-22.04
+    # GH_TOKEN only in the steps that call `gh`: `npm ci` and `cargo build` run the pull request's code
     env:
-      GH_TOKEN: ${{ github.token }}
       HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
       PR: ${{ github.event.pull_request.number || github.event.inputs.pr }}
     steps:
@@ -39,10 +39,11 @@ jobs:
         if: env.HAS_KEY != 'true'
         run: echo "::notice::No ANTHROPIC_API_KEY secret in this repository — the Co-Dev review is skipped"
       - if: env.HAS_KEY == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { fetch-depth: 0 }
       - name: The pull request
         if: env.HAS_KEY == 'true'
+        env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           if [ "$(gh pr view "$PR" --json isCrossRepository --jq .isCrossRepository)" != false ]; then
             echo "::error::PR $PR comes from a fork: it is not built with the model key"
@@ -51,20 +52,22 @@ jobs:
           echo "BASE=$(gh pr view "$PR" --json baseRefName --jq .baseRefName)" >> "$GITHUB_ENV"
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then gh pr checkout "$PR"; fi
       - if: env.HAS_KEY == 'true'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 22, cache: npm }
       - if: env.HAS_KEY == 'true'
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with: { toolchain: stable }
       - if: env.HAS_KEY == 'true'
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - if: env.HAS_KEY == 'true'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev libssl-dev patchelf bubblewrap
       # the IDE's binary embeds ui-app/dist at compile time
       - if: env.HAS_KEY == 'true'
-        run: npm ci && npm run ui:build && cargo build -p dxtutor-ide
+        run: npm ci && npm run ui:build && cargo build --locked -p dxtutor-ide
       - name: Review and comment
         if: env.HAS_KEY == 'true'
         env:
+          GH_TOKEN: ${{ github.token }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           MODEL: ${{ vars.CODEV_REVIEW_MODEL }}
           EFFORT: ${{ vars.CODEV_REVIEW_EFFORT || 'low' }}
@@ -75,4 +78,5 @@ jobs:
             --effort "$EFFORT" --max-cost "$MAX_COST" --max-requests "$MAX_REQUESTS"
       - name: Take the label off
         if: always() && github.event_name == 'pull_request'
+        env: { GH_TOKEN: "${{ github.token }}" }
         run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$PR/labels/codev-review" > /dev/null || true

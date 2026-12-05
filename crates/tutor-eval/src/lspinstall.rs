@@ -558,7 +558,7 @@ fn unzip(file: &Path, out: &Path) -> Result<(), String> {
         let mut e = z.by_index(i).map_err(|e| e.to_string())?;
         let rel = e
             .enclosed_name()
-            .ok_or_else(|| format!("the archive has an unsafe path: {}", e.name()))?;
+            .ok_or_else(|| format!("the archive has an unsafe path: {}", e.name().unwrap_or_default()))?;
         let dest = out.join(rel);
         if e.is_dir() {
             std::fs::create_dir_all(&dest).map_err(|e| e.to_string())?;
