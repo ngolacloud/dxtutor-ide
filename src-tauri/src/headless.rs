@@ -280,12 +280,22 @@ pub fn run(a: &Args, prompt: &str, emit: &mut dyn FnMut(&Value)) -> Outcome {
             board: Default::default(),
             db: db.clone(),
             ops: false,
+            spec: false,
         })],
         host_tools_v14: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
             root: root.clone(),
             board: Default::default(),
             db: db.clone(),
             ops: true,
+            spec: false,
+        })],
+        // E2: the same, with the specification's reads (`spec.*`)
+        host_tools_v20: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
+            root: root.clone(),
+            board: Default::default(),
+            db: db.clone(),
+            ops: true,
+            spec: true,
         })],
         trust_store: tutor_agent::trust::default_store(),
         user_mcp: tutor_agent::mcp::user_config(),

@@ -118,13 +118,23 @@ pub async fn codev_agent_start(
             board: board.clone(),
             db: crate::board::db_path(&app).ok(),
             ops: false,
+            spec: false,
         })],
         // H4: the same, with the Platform/SRE/DevOps actions (each with its level)
         host_tools_v14: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
+            root: project_root.clone(),
+            board: board.clone(),
+            db: crate::board::db_path(&app).ok(),
+            ops: true,
+            spec: false,
+        })],
+        // E2: the same, with the specification's reads (`spec.*`)
+        host_tools_v20: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
             root: project_root,
             board: board.clone(),
             db: crate::board::db_path(&app).ok(),
             ops: true,
+            spec: true,
         })],
         trust_store: tutor_agent::trust::default_store(),
         user_mcp: tutor_agent::mcp::user_config(),

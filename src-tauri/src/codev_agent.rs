@@ -75,6 +75,8 @@ pub struct StartSpec {
     pub host_tools_v13: Vec<Arc<dyn Tool>>,
     /// Toolset 14 (H4): in their place from this version (`ide` with the Platform/SRE/DevOps actions).
     pub host_tools_v14: Vec<Arc<dyn Tool>>,
+    /// Toolset 20 (E2): in their place from this version (`ide` with the specification's reads, `spec.*`).
+    pub host_tools_v20: Vec<Arc<dyn Tool>>,
     /// Ficheiro de confiança (hooks/MCP do projecto). `None` = nada é confiado (o adaptador
     /// passa `~/.config/dxtutor/trusted.json`).
     pub trust_store: Option<PathBuf>,
@@ -1203,7 +1205,12 @@ fn session_host_tools(spec: &StartSpec, meta: &SessionMeta) -> Vec<Arc<dyn Tool>
         .filter(|_| backlog && toolset >= 18);
     // H4: from 14, `ide` of 14 takes the place of 13's (same position: the order is fixed)
     let v13 = spec.host_tools_v13.iter().filter(|_| toolset == 13);
-    let v14 = spec.host_tools_v14.iter().filter(|_| toolset >= 14);
+    let v14 = spec
+        .host_tools_v14
+        .iter()
+        .filter(|_| (14..20).contains(&toolset));
+    // E2: from 20, `ide` of 20 takes the place of 14's (same position)
+    let v20 = spec.host_tools_v20.iter().filter(|_| toolset >= 20);
     spec.host_tools
         .iter()
         .chain(v4)
@@ -1212,6 +1219,7 @@ fn session_host_tools(spec: &StartSpec, meta: &SessionMeta) -> Vec<Arc<dyn Tool>
         .chain(v18)
         .chain(v13)
         .chain(v14)
+        .chain(v20)
         .cloned()
         .collect()
 }
@@ -3815,6 +3823,7 @@ mod tests {
             ],
             host_tools_v13: vec![Arc::new(T("ide"))],
             host_tools_v14: vec![Arc::new(T("ide14"))],
+            host_tools_v20: vec![Arc::new(T("ide20"))],
             backlog: true,
             ..Default::default()
         };
@@ -3873,6 +3882,18 @@ mod tests {
         );
         assert_eq!(names(17, &["backlog"])[1], "backlog_propose");
         assert_eq!(names(18, &[]), ["lsp_diagnostics", "ide14"]);
+        // E2: from 20, the `ide` of 20 in the same place; 19 resumes with 14's
+        assert_eq!(names(19, &[]), ["lsp_diagnostics", "ide14"]);
+        assert_eq!(names(20, &[]), ["lsp_diagnostics", "ide20"]);
+        assert_eq!(
+            names(20, &["backlog"]),
+            [
+                "lsp_diagnostics",
+                "backlog_propose18",
+                "project_propose",
+                "ide20"
+            ]
+        );
     }
 
     #[test]
@@ -4192,7 +4213,7 @@ mod tests {
         let r = root.display().to_string();
 
         let st = extensions_status(&r, Some(&store), None);
-        // the project's command, then the IDE's (/backlog, /project, /compact)
+        // the project's command, then the IDE's (/backlog, /spec, /project, /compact)
         assert_eq!(
             st.commands
                 .iter()
@@ -4201,6 +4222,7 @@ mod tests {
             [
                 ("rever", false),
                 ("backlog", true),
+                ("spec", true),
                 ("project", true),
                 ("compact", true)
             ]

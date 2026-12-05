@@ -481,6 +481,7 @@ expect: rolled back
             board: Default::default(),
             db: Some(db.clone()),
             ops: true,
+            spec: false,
         };
         assert!(!tool.read_only(), "toolset 14 has actions");
         assert!(!tool.mutates_files(), "records, never the project's files");
@@ -636,12 +637,14 @@ expect: rolled back
             board: Default::default(),
             db: None,
             ops: false,
+            spec: false,
         };
         let t14 = IdeTool {
             root: "/p".into(),
             board: Default::default(),
             db: None,
             ops: true,
+            spec: false,
         };
         // 13: byte for byte the tool of H3 (its sessions' request prefix)
         assert_eq!(
