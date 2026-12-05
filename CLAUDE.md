@@ -1911,8 +1911,22 @@ O separador IaC do Ops tem Pipeline · Plano · Segurança e política · Drift 
   `$XDG_RUNTIME_DIR/bus`, e o browser abriu no ecrã real do utilizador. Correr o infracost à mão só sem essas variáveis.
 - GOTCHA: o ficheiro do plano guarda os valores (segredos incluídos) — por isso 0600 e apagado ao fim de um dia; o JSON
   do plano para conftest/infracost vive numa pasta temporária apagada no fim da corrida.
+- **Charts do Helm (NOTAS-r23 ponto 4):** uma pasta com `Chart.yaml` e sem `.tf` é um chart (`chart_of`/`has_tf`; com os
+  dois manda o Terraform) e corre OUTRAS etapas — `lint` → `template` → `checkov` → `trivy` → `conftest` (`ORDER_HELM`);
+  o `PipelineRun.kind` diz qual dos dois correu. O `helm template` é o plano que se lê (objectos e o template de cada um,
+  pelo `# Source:`) e não há ficheiro de plano nem `apply`: aplicar um chart é o deploy guiado. Medido: o `trivy config`
+  desenha o chart ele mesmo e aponta a linha real do template (argumentos iguais aos do Terraform); o `checkov
+  --framework helm` desenha para uma pasta sua e devolve `/<chart>/templates/…` com as linhas do desenho (o prefixo
+  tira-se, `fix_chart_paths`); o `conftest` recebe o YAML desenhado, não o chart; o `helm lint` lê-se da saída
+  (`parse_helm_lint`: `[ERROR]`/`[WARNING]` com as linhas indentadas a seguir no mesmo achado, `[INFO]` não é achado) e o
+  código de saída dele não é de fiar. Um `template` que falha bloqueia e deixa os scanners `skipped`; dependências não
+  vendoradas dão a dica `helm dependency build`. O Terragrunt continua fora do pipeline.
+  GOTCHA-pastas: `ops::iac_dirs` é a lista do PIPELINE (charts incluídos; é a dela que o painel Infra faz linhas) e
+  `ops::tf_dirs` é só o Terraform — quem pergunta por `.tf` usa o segundo (o portão de drift do deploy: um chart não tem
+  estado, e com o `iac_dirs` um projecto só com chart ficava «não ligado» e BLOQUEAVA a produção).
 - Testes: `cargo test -p tutor-eval iac::` (parsers dos scanners, raio de impacto, e um pipeline real com o `tofu`:
-  apply do ficheiro revisto, bloqueio, aceitação, segredo no estado), `cargo test -p tutor-board accepted_risks`,
+  apply do ficheiro revisto, bloqueio, aceitação, segredo no estado; `real_pipeline_with_a_helm_chart` e
+  `a_chart_that_does_not_render_fails` com um chart real), `cargo test -p tutor-board accepted_risks`,
   `tests/ops.test.ts` e o passo `iac` do auto-teste.
 
 ## O gateway de IA da organização (`tutor_llm::gateway`, `src-tauri/src/llm_policy.rs`, `platform/desktop/gateway.ts`)

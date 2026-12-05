@@ -1036,6 +1036,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const audited = rows.some((r) => r.origin === "ide" && r.tool === "iac" && r.call === "risk.accept" && r.reason === "self-test fixture");
         const stateRead = await inv("read_text_file", { path: root.replace(/\/$/, "") + `/${dir}/terraform.tfstate` }).then(() => "read", (e) => String(e));
         const out = {
+          helm: null as unknown,
           statuses, hints, events: seen.length, blocked1: r1.blocked, add: r1.plan?.add, dependents: r1.plan?.changes.find((c) => c.address === "terraform_data.a")?.dependents,
           applyCmd: a1.command.replace(a1.planFile, "<plan>"), code, resources: st.resources.map((r) => r.address), ids: st.resources.every((r) => !!r.id), backend: st.backend,
           blocked2: r2.blockers, refused: refused.slice(0, 90), finding: f && `${f.file}:${f.line} ${f.rule}`, blocked3: r3.blocked, audited,
@@ -1043,11 +1044,27 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         };
         const ok = statuses.init === "ok" && statuses.plan === "ok" && statuses.rules === "ok" && !r1.blocked && hints && seen.length >= 2 * r1.stages.length && r1.plan?.add === 2
           && code === 0 && st.resources.length === 2 && out.ids && r2.blocked && r2.blockers.includes("rules") && refused.includes("pipeline failed") && !r3.blocked && audited && out.stateFile === "refused" && !out.inFS;
-        if (!ok) throw new Error("iac: " + JSON.stringify(out));
+        // NOTAS-r23 ponto 4: a MESMA pasta com um chart do Helm corre as etapas do chart e não oferece apply
+        delete FS[main]; delete FS[extra]; flushSave(); await idle();
+        const chart = `${ROOT}${dir}/Chart.yaml`, tpl = `${ROOT}${dir}/templates/cm.yaml`;
+        writeFile(chart, "apiVersion: v2\nname: selftest\nversion: 0.1.0\n");
+        writeFile(tpl, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: {{ .Release.Name }}-cm\ndata:\n  k: v\n");
+        flushSave(); await idle();
+        const h = await op.pipeline(root, dir, null);
+        const hs = Object.fromEntries(h.stages.map((st2) => [st2.id, st2.status]));
+        const hApply = await op.applyCommand(root, dir, h.id).then(() => "offered", (e) => String(e));
+        const helmMissing = hs.lint === "not_installed";
+        out.helm = { kind: h.kind, stages: h.stages.map((st2) => st2.id), statuses: hs, plan: h.plan, apply: hApply.slice(0, 60) };
+        const helmOk = h.kind === "helm" && h.plan === null && hApply !== "offered"
+          && h.stages.map((st2) => st2.id).join(",") === "lint,template,checkov,trivy,conftest"
+          && (helmMissing || (hs.template === "ok" && h.stages.find((st2) => st2.id === "template")!.summary.startsWith("1 object")));
+        if (!ok || !helmOk) throw new Error("iac: " + JSON.stringify(out));
         return out;
       } finally {
         off();
-        delete FS[main]; delete FS[extra]; flushSave(); await idle();
+        delete FS[main]; delete FS[extra];
+        delete FS[ROOT + dir + "/Chart.yaml"]; delete FS[ROOT + dir + "/templates/cm.yaml"];
+        flushSave(); await idle();
         await sh("rm", ["-rf", dir]);
       }
     });

@@ -3,7 +3,7 @@ import { budgetLine, capacityLine } from "../src/features/ops/domain/metrics";
 import type { LogsOverview } from "../src/features/ops/domain/logs";
 import { serviceLine } from "../src/features/ops/domain/logs";
 import { describe, expect, it, vi } from "vitest";
-import { driftDue, driftKey, eventsFor, findingLabel, forceUnlock, importDraft, isAddress, kubeCmd, movedDraft, planText, podTrouble, q, securityFindings, servicePort, DRIFT_EVERY_MS } from "../src/features/ops/domain/commands";
+import { driftDue, driftKey, eventsFor, findingLabel, forceUnlock, importDraft, isAddress, kubeCmd, movedDraft, planText, podTrouble, q, securityFindings, servicePort, DRIFT_EVERY_MS, STAGES_HELM } from "../src/features/ops/domain/commands";
 import { makeOps } from "../src/features/ops/application/ops-service";
 import type { ApprovalRequest, OpsPort } from "../src/features/ops/application/ports";
 import type { AcceptedRisk, IacFinding, IacPlan, IacState, KubeTarget, PipelineRun, Runbook, Stage } from "../src/features/ops/domain/types";
@@ -65,7 +65,7 @@ const RUNBOOK: Runbook = {
 const SECRET: IacFinding = { source: "built-in", rule: "secret-argument", file: "infra/main.tf", line: 7, severity: "error", message: "`password` takes a secret from `var.db`", resource: null, key: "built-in:secret-argument:infra/main.tf:abc", accepted: false };
 const stage = (id: string, status: Stage["status"], findings: IacFinding[] = [], extra: Partial<Stage> = {}): Stage => ({ id, status, summary: status, detail: "", hint: null, command: `${id} cmd`, findings, ms: 10, ...extra });
 const RUN_BLOCKED: PipelineRun = {
-  id: "a".repeat(64), tool: "tofu", dir: "infra", target: null, blocked: true, blockers: ["rules"], notes: "",
+  id: "a".repeat(64), kind: "terraform", tool: "tofu", dir: "infra", target: null, blocked: true, blockers: ["rules"], notes: "",
   plan: null,
   stages: [
     stage("init", "ok"), stage("fmt", "ok", [{ ...SECRET, source: "fmt", rule: "fmt", key: "fmt:1" }]),
@@ -79,9 +79,21 @@ const RUN_BLOCKED: PipelineRun = {
 const PLAN: IacPlan = { ok: true, tool: "tofu", dir: "infra", refreshOnly: false, add: 1, change: 0, destroy: 0, notes: "", drift: [], changes: [{ address: "terraform_data.web", action: "create", dependents: ["terraform_data.b"], writeOnly: [], monthlyCost: null, attrs: [{ name: "input", before: null, after: '{"image":"nginx"}', unknown: false, sensitive: false }, { name: "id", before: null, after: null, unknown: true, sensitive: false }] }] };
 const DRIFT = { address: "aws_s3_bucket.logs", action: "update" as const, attrs: [{ name: "acl", before: '"private"', after: '"public-read"', unknown: false, sensitive: false }] };
 const RUN_OK = (dir: string, target: string | null, plan: IacPlan = PLAN): PipelineRun => ({
-  id: "b".repeat(64), tool: "tofu", dir, target, blocked: false, blockers: [], notes: "", plan: { ...plan, dir },
+  id: "b".repeat(64), kind: "terraform", tool: "tofu", dir, target, blocked: false, blockers: [], notes: "", plan: { ...plan, dir },
   stages: [stage("init", "ok"), stage("rules", "ok"), stage("tflint", "not_installed", [], { hint: "Install TFLint: curl …" }), stage("plan", "ok"), stage("drift", "ok"), stage("infracost", "not_installed", [], { hint: "Install infracost" })],
 });
+/* NOTAS-r23 point 4: a Helm chart run — no plan, no apply; the render is what the human reads. */
+const RUN_CHART: PipelineRun = {
+  id: "", kind: "helm", tool: "helm", dir: "deploy/chart", target: null, blocked: false, blockers: [], plan: null,
+  notes: "a chart has no plan to apply: the guided deploy applies what it renders.",
+  stages: [
+    stage("lint", "ok"), stage("template", "ok", [], { summary: "2 objects", detail: "Deployment/dxtutor-web \u2190 templates/deployment.yaml" }),
+    stage("checkov", "ok"),
+    stage("trivy", "ok", [{ ...SECRET, source: "trivy", rule: "KSV-0001", file: "deploy/chart/templates/deployment.yaml", line: 17, severity: "warning", message: "privileged container", key: "trivy:ksv1" }]),
+    stage("conftest", "ok"),
+  ],
+};
+
 const STATE: IacState = { ok: true, tool: "tofu", dir: "infra", backend: "local", serial: 4, lineage: "lin-1", lockReadable: true, backupSerial: 3, notes: "", lock: { id: "lock-9", who: "ana@laptop", operation: "OperationTypeApply", created: "2026-11-26T10:00:00Z" }, resources: [{ address: "terraform_data.web", kind: "terraform_data", mode: "managed", module: null, id: "id-1", sensitive: ["input"] }] };
 
 function fakes(target: KubeTarget | null = T) {
@@ -370,6 +382,33 @@ describe("a vista", () => {
     expect(host.querySelector('[data-action="ops-inventory"][data-on="gcloud"]')).not.toBeNull();
     expect(host.querySelector('[data-action="ops-inventory"][data-on="aws"]')).toBeNull();
     expect(renderOps(t as never, f.o.state(), true, false)).toContain("needDesktop");
+  });
+
+  it("NOTAS-r23 ponto 4: um chart do Helm corre as suas etapas, não oferece «apply» e os achados apontam para o template", async () => {
+    const f = fakes();
+    await f.o.refresh();
+    const t = (k: string, p?: Record<string, string | number>) => (p ? `${k}:${Object.values(p).join(",")}` : k);
+    const host = document.createElement("div");
+    const draw = (): void => { host.innerHTML = renderOps(t as never, f.o.state(), true, true); };
+    f.runs(() => RUN_CHART);
+    await f.o.runPipeline();
+    draw();
+    expect([...host.querySelectorAll(".ops-stage b")].map((b) => b.textContent)).toEqual([...STAGES_HELM]);
+    // nada a aplicar: o veredicto di-lo e não há botão de apply
+    expect(host.querySelector(".ops-verdict")?.textContent).toBe("chartOk");
+    expect(host.querySelector('[data-action="ops-apply"]')).toBeNull();
+    // o plano é o que o helm desenhou (está na etapa `template`), por isso o separador do plano não finge um
+    f.o.setTab("plan");
+    draw();
+    expect(host.textContent).toContain("noPlanYet");
+    f.o.setTab("security");
+    draw();
+    const loc = host.querySelector(".ops-finding .ops-loc");
+    expect(loc?.textContent).toBe("deploy/chart/templates/deployment.yaml:17");
+    expect(host.querySelector(".ops-finding")?.classList.contains("bad")).toBe(false);
+    // a faixa dos scanners (as etapas com estado) inclui o `lint` do chart
+    expect([...host.querySelectorAll(".ops-chip")].filter((c) => /\bs-/.test(c.className)).map((c) => c.textContent?.split(" ·")[0]))
+      .toEqual(["lint", "checkov", "trivy", "conftest"]);
   });
 
   it("r23 F4b: as etapas «não instalado» com a dica, nunca verdes; o veredicto bloqueado; achados, drift e estado nos seus separadores", async () => {
