@@ -1,0 +1,17 @@
+/* As quotas dos fornecedores (features/quota): o item da barra de estado e o popover. Prefixo qt-. */
+#st-quota.qt-warn{color:var(--yellow)}
+#st-quota.qt-hot{color:var(--red)}
+.qt-pop{position:fixed;z-index:60;width:340px;max-height:60vh;overflow:auto;padding:10px 12px;background:var(--bg-side);border:1px solid var(--seam);border-radius:6px;box-shadow:0 6px 24px rgba(0,0,0,.35);font-size:12px;color:var(--fg)}
+.qt-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.qt-src{padding:6px 0;border-top:1px solid var(--seam)}
+.qt-src h4{margin:0 0 4px;font-size:12px;font-weight:600}
+.qt-src.qt-active h4::before{content:"● ";color:var(--accent)}
+.qt-plan{font-weight:400;color:var(--fg-muted)}
+.qt-win{margin:4px 0}
+.qt-wname{color:var(--fg)}
+.qt-wdet{color:var(--fg-muted)}
+.qt-bar{display:block;height:4px;margin:3px 0;border-radius:2px;background:var(--seam);overflow:hidden}
+.qt-bar>span{display:block;height:100%;background:var(--accent)}
+.qt-read,.qt-note{margin:4px 0 0;color:var(--fg-muted)}
+.qt-limited{margin:2px 0;color:var(--red)}
+.qt-note{padding-top:6px;border-top:1px solid var(--seam)}

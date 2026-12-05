@@ -27,6 +27,7 @@ import { EXPLORER_MENU_NOTES } from "../../features/explorer-menu/notes";
 import { AGENTS_NOTES } from "../../features/agents/notes";
 import { SESSIONS_NOTES } from "../../features/sessions/notes";
 import { PREVIEW_NOTES } from "../../features/preview/notes";
+import { QUOTA_NOTES } from "../../features/quota/notes";
 import { WORKTREES_NOTES } from "../../features/worktrees/notes";
 
 export const NOTES: FeatureNotes[] = [
@@ -42,6 +43,7 @@ export const NOTES: FeatureNotes[] = [
   AGENTS_NOTES,
   SESSIONS_NOTES,
   PREVIEW_NOTES,
+  QUOTA_NOTES,
   WORKTREES_NOTES,
 ];
 
