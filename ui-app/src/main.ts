@@ -110,3 +110,5 @@ import "./features/agents/index";
 import "./features/sessions/index";
 /* a pré-visualização localhost: um separador com a página de um servidor desta máquina (services.preview) */
 import "./features/preview/index";
+/* as quotas dos fornecedores na barra de estado (#st-quota): cabeçalhos de limite e o plano do Codex CLI (desktop) */
+import "./features/quota/index";

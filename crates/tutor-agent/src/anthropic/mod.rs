@@ -219,6 +219,8 @@ pub struct Anthropic {
     cfg: Config,
     agent: ureq::Agent,
     sleep: Sleeper,
+    /// a fonte com que os cabeçalhos de limite de cada resposta vão para o registo de quotas
+    quota: Option<String>,
 }
 
 impl Anthropic {
@@ -231,6 +233,20 @@ impl Anthropic {
             cfg,
             agent,
             sleep: Arc::new(std::thread::sleep),
+            quota: None,
+        }
+    }
+
+    /// Os cabeçalhos de limite de cada resposta vão para o registo de quotas com esta fonte
+    /// ([`crate::quota::observe`]).
+    pub fn with_quota(mut self, source: &str) -> Self {
+        self.quota = Some(source.to_string());
+        self
+    }
+
+    fn note_quota(&self, status: u16, resp: &ureq::Response) {
+        if let Some(src) = &self.quota {
+            crate::quota::observe(src, status, &|h| resp.header(h).map(str::to_string));
         }
     }
 
@@ -251,8 +267,12 @@ impl Anthropic {
                 r = r.set(k, &v);
             }
             let (err, retry_after) = match r.send_string(body) {
-                Ok(resp) => return Ok(resp),
+                Ok(resp) => {
+                    self.note_quota(200, &resp);
+                    return Ok(resp);
+                }
                 Err(ureq::Error::Status(status, resp)) => {
+                    self.note_quota(status, &resp);
                     let should = retry::should_retry(status, resp.header("x-should-retry"));
                     let after = retry::parse_retry_after(resp.header("retry-after"));
                     let text = resp.into_string().unwrap_or_default();

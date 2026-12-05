@@ -39,6 +39,7 @@ pub mod openai;
 pub mod os_sandbox;
 pub mod permissions;
 pub mod provider;
+pub mod quota;
 pub mod redact;
 pub mod report;
 pub mod retry;

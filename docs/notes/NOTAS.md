@@ -28,6 +28,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Agentes externos: outras CLIs de código ao lado do Co-Dev](#agentes-externos-outras-clis-de-codigo-ao-lado-do-co-dev) — 2 acções
 - [Sessões: projectos, worktrees, conversas do Co-Dev e agentes num só sítio](#sessoes-projectos-worktrees-conversas-do-co-dev-e-agentes-num-so-sitio) — 2 acções
 - [Pré-visualização: a página do teu servidor ao lado do código](#pre-visualizacao-a-pagina-do-teu-servidor-ao-lado-do-codigo) — 1 acção
+- [Quotas dos fornecedores na barra de estado](#quotas-dos-fornecedores-na-barra-de-estado) — 1 acção
 
 ---
 
@@ -3375,6 +3376,49 @@ Escolhes uma porta em escuta (as do RUN e as dos processos desta pasta aparecem 
 - Os separadores de pré-visualização não ficam guardados ao fechar a app.
 
 <sub>Cobre: `preview:open`, `sv-preview`</sub>
+
+---
+
+## Quotas dos fornecedores na barra de estado
+
+Mostra quanto já gastaste da quota do fornecedor que o Co-Dev usa e quando ela repõe, tal como o fornecedor o diz: os limites que a API devolve em cada resposta e, se usas o Codex CLI, as janelas de 5 horas e semanal do teu plano. Nada é estimado: sem números, o item não aparece.
+
+<sub>Código: `ui-app/src/features/quota/`, `crates/tutor-agent/src/quota.rs`, `src-tauri/src/commands/llm_policy.rs (quota_status)` · revisto em 2026-12-05</sub>
+
+| Acção | Onde |
+|---|---|
+| [Ver as quotas dos fornecedores](#ver-as-quotas-dos-fornecedores) | barra de estado › item com o medidor (antes do ctx) |
+
+### Ver as quotas dos fornecedores
+
+**Onde:** barra de estado › item com o medidor (antes do ctx)
+
+O item diz a percentagem gasta da janela mais apertada do fornecedor activo do Co-Dev e quanto falta para repor (fica amarelo a partir de 80 %, vermelho com o limite atingido). Um clique abre a lista de todos os fornecedores com cada janela, o que falta, a hora a que repõe e de onde e quando se leu.
+
+**Como usar**
+
+1. Conversa com o Co-Dev: depois da primeira resposta, o item aparece com os números da API.
+2. Passa o rato por cima para ver a janela e a hora de reposição; clica para a lista completa.
+3. Esc, ✕ ou um clique fora fecham a lista.
+
+**Fluxo (por dentro)**
+
+1. Cada resposta do modelo ao Co-Dev traz cabeçalhos de limite (`anthropic-ratelimit-*` da Anthropic, `x-ratelimit-*` do formato OpenAI); o backend guarda os da última resposta de cada fornecedor, uma resposta 429 incluída (`tutor_agent::quota`).
+2. Os limites do plano do Codex CLI lêem-se do fim da sessão mais recente que ele gravou em `~/.codex/sessions` (ou `$CODEX_HOME`), só se tiver menos de 8 dias.
+3. A UI pergunta ao `quota_status` no arranque, no fim de cada volta do Co-Dev e de minuto a minuto. Uma janela cuja hora de reposição já passou conta como reposta.
+4. Nenhuma credencial é lida para isto e nada é enviado: só se lêem respostas que já chegaram e ficheiros desta máquina.
+
+**Dicas**
+
+- Trocar de fornecedor do Co-Dev muda a janela que o item mostra.
+
+**Limites**
+
+- O Claude Code e o Gemini CLI não gravam o uso do plano nesta máquina: aparecem como «não reportado».
+- Os números da API são do último pedido: com vários programas a usar a mesma chave, podem estar atrasados até à próxima resposta.
+- O Ollama (local) não tem quota. No browser o item não existe.
+
+<sub>Cobre: `quota:toggle`, `quota:close`, `quota_status`</sub>
 
 ---
 

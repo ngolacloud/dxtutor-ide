@@ -42,3 +42,30 @@ pub async fn llm_gateway_routes(
     .await
     .map_err(|e| format!("gateway task failed: {e}"))?
 }
+
+/// The providers' quotas, as they said them: the rate-limit headers of the last answer each Co-Dev
+/// provider gave in this process, and the plan limits the Codex CLI wrote in its newest session
+/// (`$CODEX_HOME`, or `~/.codex`). Only reads; no credential of anyone is read and nothing is sent.
+#[tauri::command]
+pub async fn quota_status() -> Result<Vec<tutor_agent::quota::Snapshot>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let mut out = tutor_agent::quota::observed();
+        let codex_home = std::env::var_os("CODEX_HOME")
+            .filter(|h| !h.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| {
+                std::env::var_os("HOME")
+                    .filter(|h| !h.is_empty())
+                    .map(|h| PathBuf::from(h).join(".codex"))
+            });
+        if let Some(home) = codex_home {
+            if let Some(s) = tutor_agent::quota::codex_latest(&home, tutor_agent::quota::now_secs())
+            {
+                out.push(s);
+            }
+        }
+        out
+    })
+    .await
+    .map_err(|e| format!("quota task failed: {e}"))
+}
