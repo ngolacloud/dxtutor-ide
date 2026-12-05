@@ -8,14 +8,17 @@ export const PROJECT_NOTES: FeatureNotes = {
   id: "project",
   title: "Project",
   summary:
-    "O Project guarda o trabalho da pasta aberta (issues, sprints, releases, relatórios) na base SQLite da app desktop. O método do quadro (Kanban, Scrum, XP, Scrum + XP) muda as regras, e o Co-Dev segue-as. Na vista «Planning», cada sprint diz quantos Co-Devs a trabalham ao mesmo tempo e mostra o plano paralelo: que issue cada Co-Dev faz, por que ordem, e porque é que nenhum par mexe nos mesmos ficheiros ao mesmo tempo. Guarda também os dados da porta de integração: as verificações obrigatórias do projecto e a aprovação funcional de cada issue. Na vista «Reports», os gráficos da sprint lêem o âmbito e as estimativas como eram em cada dia, e o painel «Insights» diz ao gestor o que o histórico mostra: se a sprint acaba, o que mudou desde o início, quanto do compromisso se cumpre, o que está parado ou bloqueado, quanto custa e quanto se refaz.",
+    "O Project guarda o trabalho da pasta aberta (issues, sprints, releases, relatórios) na base SQLite da app desktop. O método do quadro (Kanban, Scrum, XP, Scrum + XP) muda as regras, e o Co-Dev segue-as. Na vista «Planning», cada sprint diz quantos Co-Devs a trabalham ao mesmo tempo e mostra o plano paralelo: que issue cada Co-Dev faz, por que ordem, e porque é que nenhum par mexe nos mesmos ficheiros ao mesmo tempo. Guarda também os dados da porta de integração: as verificações obrigatórias do projecto e a aprovação funcional de cada issue. Na vista «Spec», a especificação da pasta (`docs/spec`, `docs/adr`) com os problemas que as regras encontram e as issues que implementam cada requisito; no painel da issue, os requisitos que ela implementa. Na vista «Reports», os gráficos da sprint lêem o âmbito e as estimativas como eram em cada dia, e o painel «Insights» diz ao gestor o que o histórico mostra: se a sprint acaba, o que mudou desde o início, quanto do compromisso se cumpre, o que está parado ou bloqueado, quanto custa e quanto se refaz.",
   code: [
     "crates/tutor-board/src/project/methods.rs",
     "crates/tutor-board/src/project/mod.rs (move_check, capacity_rule, tdd_gap)",
     "crates/tutor-agent/src/issue_prompt.rs (methodology_block)",
     "src-tauri/src/codev_agent.rs (start_work, tdd_observe)",
     "crates/tutor-board/src/project/plan.rs",
-    "src-tauri/src/board.rs (project_sprint_plan, project_method_preview, project_reports)",
+    "src-tauri/src/board.rs (project_sprint_plan, project_method_preview, project_reports, project_spec)",
+    "crates/tutor-board/src/project/spec.rs (view)",
+    "ui-app/src/features/project/domain/spec.ts",
+    "ui-app/src/features/project/ui/spec-view.ts",
     "crates/tutor-board/src/project/reports.rs",
     "crates/tutor-board/src/project/insights.rs",
     "ui-app/src/features/project/domain/plan.ts",
@@ -241,6 +244,47 @@ export const PROJECT_NOTES: FeatureNotes = {
         "O Co-Dev sem janela (`agent -p`) e as medições do harness não têm quem responda: não são guiados.",
       ],
       covers: ["pj-submit"],
+    },
+    {
+      title: "Ver a especificação (vista «Spec»)",
+      where: ["Project › Spec"],
+      what:
+        "Mostra a especificação da pasta aberta tal como o backend a lê: quantos requisitos, regras de negócio, requisitos de qualidade, restrições e decisões (ADR) há, quantos foram só deduzidos do código e esperam confirmação, os problemas que as regras encontram (erros e lacunas) e, para cada item, a prioridade, o estado, o código que cobre, os critérios e as issues do Project que o implementam — ligadas à mão (moldura cheia) ou que o nomeiam no texto (tracejado).",
+      howTo: [
+        "Abre o Project e carrega em «Spec».",
+        "Clica num problema, num id ou num ADR para abrir o ficheiro na linha onde está.",
+        "Clica numa issue para abrir o painel dela.",
+        "Sem especificação, pede-a ao Co-Dev: `/spec` para um produto novo, `/reverse` para código que já existe; depois carrega em «Reload».",
+      ],
+      flow: [
+        "A vista pede `project_spec` (só leitura) com a pasta do Project; o backend lê `docs/spec` e `docs/adr` (`spec::load`), corre as regras (`spec::check`) e junta a cada id as issues que o implementam (`spec::view`, pela mesma regra de `issue_requirements`).",
+        "Lê outra vez ao abrir a vista, depois de cada operação no Project e no «Reload»; uma leitura antiga nunca pinta por cima de uma nova (outra pasta pode ter aberto entretanto).",
+        "Sem Project na pasta, a vista mostra a especificação sem issues e não cria o Project.",
+      ],
+      limits: [
+        "Só na app desktop, com uma pasta aberta.",
+        "A vista lê os ficheiros: mudar um requisito é no editor (ou pelo Co-Dev) e depois «Reload».",
+      ],
+      covers: ["pj-view", "pj-spec-open", "pj-spec-reload"],
+    },
+    {
+      title: "Ligar uma issue a requisitos",
+      where: ["Project › painel da issue › «Requirements»"],
+      what:
+        "Diz que requisitos da especificação a issue implementa. Contam os que ligas aqui e os que o título, a história, a descrição ou os critérios nomeiam (`RF-3`, `RN-1`…). Um id que a especificação não tem aparece a vermelho. A revisão de integração usa esta lista para confirmar que a especificação acompanhou a mudança, e o revisor recebe os critérios desses requisitos.",
+      howTo: [
+        "Abre a issue no Project.",
+        "Em «Requirements», escreve o id (a lista sugere os da especificação) e carrega em Enter.",
+        "Para desligar, carrega no ✕ do id; os que só o texto nomeia saem mudando o texto.",
+      ],
+      flow: [
+        "Ligar manda `update_issue` com `requirements` ao `project_apply`; o store aceita só ids `RF-n`, `RNF-n`, `RN-n` ou `RT-n` (em maiúsculas, sem repetidos) e grava-os na coluna `issues.requirements` (migração 23), com uma linha «requisitos» na actividade.",
+        "A revisão de integração (`codev_review`) junta os ligados aos que o título, a descrição e os critérios nomeiam.",
+      ],
+      limits: [
+        "O store não verifica que o id existe na especificação (a especificação muda nos ficheiros, a ligação fica): a vista e o painel dizem quando não existe.",
+      ],
+      covers: ["pj-req-add", "pj-req-del"],
     },
     {
       title: "Aprovação funcional",

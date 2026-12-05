@@ -128,6 +128,9 @@ pub struct Issue {
     pub story_so: String,
     /// Files and folders Co-Dev may change for this issue (RF-G03): `src/**`, `Cargo.toml`.
     pub scope: Vec<String>,
+    /// E2b: the requirements of the specification it implements, linked by hand (`RF-3`; migration 23). The ids its
+    /// text names count too: [`issue_requirements`].
+    pub requirements: Vec<String>,
     /// Issues that must be Done first.
     pub deps: Vec<String>,
     /// Who approved the Definition of Ready (`ready`).
@@ -146,6 +149,49 @@ pub struct Issue {
     pub spent_usd: f64,
     /// The functional approval (the integration gate's third condition); `None`: not recorded.
     pub functional: Option<FunctionalApproval>,
+}
+
+/// E2b: the ids a requirement list may hold — each entry one id of the specification that is not a decision
+/// (`RF-3`, `RNF-1`, `RN-2`, `RT-4`; lower case is fine), without repeats, in order.
+fn requirement_ids(v: &[String]) -> Result<Vec<String>, ProjectError> {
+    let mut out: Vec<String> = vec![];
+    for raw in v {
+        let t = raw.trim().to_uppercase();
+        if t.is_empty() {
+            continue;
+        }
+        let ids = spec::ids_in(&t);
+        if ids.len() != 1 || ids[0] != t || t.starts_with("ADR-") {
+            return Err(err(
+                "invalid",
+                format!("«{}» não é um requisito da especificação (RF-n, RNF-n, RN-n ou RT-n)", raw.trim()),
+            ));
+        }
+        if !out.contains(&t) {
+            out.push(t);
+        }
+    }
+    Ok(out)
+}
+
+/// E2b: the requirements an issue implements — the ones linked by hand, then the ones its text names (title,
+/// story, description, criteria), without repeats; never a decision.
+pub fn issue_requirements(i: &Issue) -> Vec<String> {
+    let mut text = format!(
+        "{}\n{} {} {}\n{}",
+        i.title, i.story_as, i.story_want, i.story_so, i.description
+    );
+    for c in &i.acceptance {
+        text.push('\n');
+        text.push_str(&c.text);
+    }
+    let mut out = i.requirements.clone();
+    for id in spec::ids_in(&text) {
+        if !id.starts_with("ADR-") && !out.contains(&id) {
+            out.push(id);
+        }
+    }
+    out
 }
 
 /// Does a criterion read as Given/When/Then (or Dado/Quando/Então)?
@@ -544,6 +590,9 @@ pub enum Op {
         story_so: Option<String>,
         #[serde(default)]
         scope: Option<Vec<String>>,
+        /// E2b: the specification's requirements it implements (`RF-3`, `RNF-1`), replacing the list.
+        #[serde(default)]
+        requirements: Option<Vec<String>>,
         #[serde(default)]
         deps: Option<Vec<String>>,
         /// RF-T03: the issue's budget in dollars (`null` removes it).
@@ -775,6 +824,8 @@ pub struct GateData {
     pub description: String,
     /// E4b: the project's guided gate is on (the review then asks that the specification followed the change)
     pub guided: bool,
+    /// E2b: the requirements linked to the issue by hand (the ones its text names are not here)
+    pub requirements: Vec<String>,
 }
 
 pub struct ProjectStore {
@@ -990,12 +1041,12 @@ impl ProjectStore {
     /// the acceptance criteria, the functional approval and the criteria it was given for, the
     /// issue's branch, title and the project's DoD.
     pub fn gate_facts(&self, root: &str, key: &str) -> Result<GateData, ProjectError> {
-        let (title, branch, description): (String, Option<String>, String) = self
+        let (title, branch, description, requirements): (String, Option<String>, String, String) = self
             .conn
             .query_row(
-                "SELECT title, branch, description FROM issues WHERE root = ?1 AND key = ?2",
+                "SELECT title, branch, description, requirements FROM issues WHERE root = ?1 AND key = ?2",
                 params![root, key],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
             )
             .optional()?
             .ok_or_else(|| err("not_found", format!("a issue {key} não existe")))?;
@@ -1012,6 +1063,7 @@ impl ProjectStore {
             dod,
             description,
             guided: guided_of(&self.conn, root)?,
+            requirements: serde_json::from_str(&requirements).unwrap_or_default(),
         })
     }
 
@@ -2145,6 +2197,7 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
             story_want,
             story_so,
             scope,
+            requirements,
             deps,
             budget_usd,
             dor_done,
@@ -2265,6 +2318,10 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
             if let Some(v) = &scope {
                 set("scope", &json(&clean(v)))?;
                 changed.push("âmbito");
+            }
+            if let Some(v) = &requirements {
+                set("requirements", &json(&requirement_ids(v)?))?;
+                changed.push("requisitos");
             }
             if let Some(b) = &budget_usd {
                 set("budget_usd", b)?;
@@ -3353,7 +3410,7 @@ fn read_project(c: &Connection, root: &str) -> Result<Project, ProjectError> {
     let mut st = c.prepare(
         "SELECT key, title, kind, priority, points, assignee, pair, epic, cos, blocked, rank, state, sprint, ready, description, branch, dod_done, created, updated,
                 story_as, story_want, story_so, scope, deps, ready_by, attempts, criteria_report, template_version, budget_usd,
-                functional_by, functional_at, functional_note, dor_done
+                functional_by, functional_at, functional_note, dor_done, requirements
          FROM issues WHERE root = ?1 ORDER BY rank, key",
     )?;
     let issues = st
@@ -3389,6 +3446,7 @@ fn read_project(c: &Connection, root: &str) -> Result<Project, ProjectError> {
                 story_want: r.get(20)?,
                 story_so: r.get(21)?,
                 scope: serde_json::from_str(&r.get::<_, String>(22)?).unwrap_or_default(),
+                requirements: serde_json::from_str(&r.get::<_, String>(33)?).unwrap_or_default(),
                 deps: serde_json::from_str(&r.get::<_, String>(23)?).unwrap_or_default(),
                 ready_by: r.get(24)?,
                 attempts: r.get(25)?,

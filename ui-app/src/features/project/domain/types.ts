@@ -59,6 +59,9 @@ export interface Issue {
   storySo: string;
   /** Files/folders Co-Dev may change (RF-G03). */
   scope: string[];
+  /** E2b: the specification's requirements linked to it by hand (`RF-n`, `RNF-n`, `RN-n`, `RT-n`); the ids its
+   *  text names count too (`issueRequirementIds`). */
+  requirements: string[];
   /** Issues that must be Done first. */
   deps: string[];
   /** Who approved the Definition of Ready. */
@@ -323,6 +326,7 @@ function parseIssue(o: Record<string, unknown>): Issue {
     storyWant: str(o.storyWant),
     storySo: str(o.storySo),
     scope: arr(o.scope).filter((x): x is string => typeof x === "string"),
+    requirements: arr(o.requirements).filter((x): x is string => typeof x === "string"),
     deps: arr(o.deps).filter((x): x is string => typeof x === "string"),
     readyBy: strOrNull(o.readyBy),
     attempts: num(o.attempts),

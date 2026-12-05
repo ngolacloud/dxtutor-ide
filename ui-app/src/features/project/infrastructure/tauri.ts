@@ -19,6 +19,7 @@ export const tauriProjectGateway: ProjectGateway = {
   issuePrompt: (root, key) => client.issuePrompt(root, key, workspaceProjects.root()),
   conformance: (root) => client.conformance(root),
   sprintPlan: (root, sprint, codevs) => client.sprintPlan(root, sprint, codevs, workspaceProjects.root()),
+  spec: (root) => client.spec(root),
   methodPreview: (root, method, lang) => client.methodPreview(root, method, lang),
   createFromBacklog: (root, hash, plan, ready, lang, draftRoot, done) => client.createFromBacklog(root, hash, plan, ready, lang, draftRoot ?? null, done ?? false),
 };

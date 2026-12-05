@@ -219,6 +219,29 @@ pub async fn project_method_preview(
     open(&app)?.method_preview(&root, &method, lang.as_deref().unwrap_or("pt"), now_ms())
 }
 
+/// E2b: a especificação do projecto (`docs/spec`, `docs/adr` da pasta `root`) para a vista «Spec» do Project — os
+/// itens, o que o `spec::check` acha, o que foi só inferido e as issues que implementam cada item (as ligadas à mão e
+/// as que o nomeiam no texto). Só leitura: sem Project na pasta, sem issues (nunca o cria).
+#[tauri::command]
+pub async fn project_spec(
+    app: AppHandle,
+    root: String,
+) -> Result<tutor_board::project::spec::View, ProjectError> {
+    let root = root_of(&root)?;
+    let st = open(&app)?;
+    let exists = st
+        .conn()
+        .query_row("SELECT 1 FROM projects WHERE root = ?1", [&root], |_| Ok(true))
+        .unwrap_or(false);
+    let issues = if exists {
+        st.load(&root, now_ms())?.issues
+    } else {
+        vec![]
+    };
+    let s = tutor_board::project::spec::load(Path::new(&root));
+    Ok(tutor_board::project::spec::view(s, &issues))
+}
+
 fn git_config(dir: &Path, key: &str) -> String {
     std::process::Command::new("git")
         .args(["config", key])

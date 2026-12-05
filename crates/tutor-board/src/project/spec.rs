@@ -1171,6 +1171,59 @@ pub fn trace(s: &Spec, of: &str) -> Trace {
     t
 }
 
+/// E2b: an issue of the Project that implements an item of the specification.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct IssueLink {
+    pub key: String,
+    pub title: String,
+    pub state: String,
+    /// linked by hand (`Issue.requirements`); otherwise its text names the id
+    pub linked: bool,
+}
+
+/// E2b: what the Project's «Spec» view shows — the specification, what [`check`] finds, how much of it a person
+/// confirmed, and the issues that implement each item.
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct View {
+    #[serde(flatten)]
+    pub spec: Spec,
+    pub problems: Vec<Problem>,
+    pub confirmed: usize,
+    pub inferred: usize,
+    /// the ids only inferred from the code (`Confiança: inferida`)
+    pub inferred_ids: Vec<String>,
+    /// item id → the issues that implement it (an id no item has is kept: the view says it is missing)
+    pub issues: BTreeMap<String, Vec<IssueLink>>,
+}
+
+/// E2b: the view of `s` with the Project's `issues`.
+pub fn view(s: Spec, issues: &[super::Issue]) -> View {
+    let problems = check(&s);
+    let (confirmed, inferred) = s.confidence();
+    let inferred_ids = s.items().filter(|i| self::inferred(i)).map(|i| i.id.clone()).collect();
+    let mut by_id: BTreeMap<String, Vec<IssueLink>> = BTreeMap::new();
+    for i in issues {
+        for id in super::issue_requirements(i) {
+            by_id.entry(id.clone()).or_default().push(IssueLink {
+                key: i.key.clone(),
+                title: i.title.clone(),
+                state: i.state.clone(),
+                linked: i.requirements.contains(&id),
+            });
+        }
+    }
+    View {
+        spec: s,
+        problems,
+        confirmed,
+        inferred,
+        inferred_ids,
+        issues: by_id,
+    }
+}
+
 /// E4b: one way the specification did not follow a change — a finding of the integration review (the guided
 /// gate's other half: the Co-Dev wrote code for a requirement, the specification must say so where it lands).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -1325,6 +1378,32 @@ mod tests {
             "# 2. Sem estado\n\n## Contexto\n\nx\n",
         );
         d
+    }
+
+    #[test]
+    fn the_view_joins_the_specification_its_problems_and_the_issues_that_implement_each_item() {
+        let d = shop();
+        let mut store = super::super::ProjectStore::in_memory().unwrap();
+        let mk = |st: &mut super::super::ProjectStore, v: serde_json::Value| {
+            st.apply("/p", "Ana", 1, serde_json::from_value(v).unwrap()).unwrap()
+        };
+        mk(&mut store, serde_json::json!({"op": "create_issue", "title": "Registar (RF-1)", "kind": "story"}));
+        let p = mk(&mut store, serde_json::json!({"op": "create_issue", "title": "Vender", "kind": "story"}));
+        let key = p.issues.last().unwrap().key.clone();
+        let p = mk(
+            &mut store,
+            serde_json::json!({"op": "update_issue", "key": key, "requirements": ["RF-2", "RF-9"]}),
+        );
+        let v = view(load(d.path()), &p.issues);
+        let json = serde_json::to_value(&v).unwrap();
+        assert_eq!(json["requirements"].as_array().unwrap().len(), 3);
+        assert!(json["problems"].as_array().unwrap().iter().any(|p| p["id"] == "RF-3"));
+        assert_eq!(v.issues["RF-1"].len(), 1);
+        assert!(!v.issues["RF-1"][0].linked);
+        assert!(v.issues["RF-2"][0].linked && v.issues["RF-2"][0].key == key);
+        // linked to an id the specification does not have: kept, the view says so
+        assert!(v.issues.contains_key("RF-9"));
+        assert_eq!(v.confirmed + v.inferred, v.spec.items().count());
     }
 
     #[test]

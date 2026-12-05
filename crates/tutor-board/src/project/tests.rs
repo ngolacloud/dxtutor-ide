@@ -2427,6 +2427,31 @@ fn an_issue_done_before_the_sprint_is_not_counted_as_its_work() {
 }
 
 #[test]
+fn an_issue_links_the_requirements_it_implements_and_its_text_names_more() {
+    let mut s = store();
+    let key = create(&mut s, "Pagar (RF-2)", T0);
+    let upd = |s: &mut ProjectStore, v: serde_json::Value| {
+        s.apply(
+            ROOT,
+            "Walter",
+            T0,
+            op(serde_json::json!({"op": "update_issue", "key": key, "requirements": v})),
+        )
+    };
+    let p = upd(&mut s, serde_json::json!([" rf-1", "RNF-3", "RF-1", ""])).unwrap();
+    let i = p.issues.iter().find(|i| i.key == key).unwrap();
+    assert_eq!(i.requirements, ["RF-1", "RNF-3"]);
+    assert_eq!(issue_requirements(i), ["RF-1", "RNF-3", "RF-2"]);
+    assert_eq!(s.gate_facts(ROOT, &key).unwrap().requirements, ["RF-1", "RNF-3"]);
+    for bad in ["ADR-1", "RF-1 e RF-2", "pagar", "RF-x"] {
+        let e = upd(&mut s, serde_json::json!([bad])).unwrap_err();
+        assert_eq!(e.code, "invalid", "{bad}");
+    }
+    let p = upd(&mut s, serde_json::json!([])).unwrap();
+    assert!(p.issues[0].requirements.is_empty());
+}
+
+#[test]
 fn the_guided_gate_is_on_by_default_and_the_project_can_turn_it_off() {
     let mut s = store();
     assert!(s.guided(ROOT).unwrap(), "no project yet: on");

@@ -80,6 +80,13 @@
   .pj-prompt-text{margin:0;padding:8px;max-height:360px;overflow:auto;white-space:pre-wrap;font:11px/1.45 var(--font-mono)}
   .pj-crit-table{width:100%;border-collapse:collapse;font-size:12px}.pj-crit-table th,.pj-crit-table td{border-bottom:1px solid var(--border);padding:3px 4px;text-align:left;vertical-align:top}
   .pj-crit-table td.ok{color:var(--green)}.pj-crit-table td.bad{color:var(--red)}
+  /* E2b: the «Spec» view and the issue's requirements */
+  .pj-spec .pj-card-box{margin-bottom:10px}.pj-spec-table code{font-size:11px}
+  .pj-reqs{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
+  .pj-req{display:inline-flex;align-items:center;gap:2px;border:1px dashed var(--border-strong);border-radius:10px;padding:0 7px;font:11.5px var(--font-mono);color:var(--fg)}.pj-req[data-action]{cursor:pointer}
+  .pj-req.linked{border-style:solid;border-color:var(--accent);background:var(--accent-soft)}.pj-req.bad{border-color:var(--red);color:var(--red)}
+  .pj-req .pj-icon{padding:0 0 0 3px;font-size:10px}
+  .pj-tag-inf{font-size:10.5px;border:1px solid var(--yellow,var(--border-strong));border-radius:8px;padding:0 5px;color:var(--yellow,var(--fg-dim))}
 
 /* F6.1 (RF-T03): the sprint's Co-Dev budget */
 .pj-budget{width:90px;display:inline-block;margin-left:6px;padding:1px 4px}
