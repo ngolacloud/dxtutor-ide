@@ -112,6 +112,9 @@ impl Stage {
 pub struct PipelineRun {
     /// the plan's id (the SHA-256 of its file); empty without a plan
     pub id: String,
+    /// what the folder holds: `terraform` (the default) or `helm` (a chart: no plan, no apply)
+    #[serde(default)]
+    pub kind: String,
     pub tool: String,
     pub dir: String,
     /// the address a targeted run (a drift revert) plans
@@ -151,6 +154,7 @@ pub fn install_hint(tool: &str) -> &'static str {
         "checkov" => "Install Checkov: pipx install checkov",
         "trivy" => "Install Trivy (aquasecurity.github.io/trivy): apt install trivy, or brew install trivy",
         "conftest" => "Install conftest (conftest.dev/install) and write Rego policies in policy/",
+        "helm" => "Install Helm (helm.sh/docs/intro/install): the pipeline lints and renders the chart, and the scanners read what it renders.",
         "infracost" => "Install infracost (infracost.io/docs) and run `infracost auth login`",
         _ => "",
     }
@@ -1278,8 +1282,17 @@ pub fn run(c: &Ctx, on: &mut dyn FnMut(&Stage)) -> PipelineRun {
     let mut run = PipelineRun {
         dir: c.dir.into(),
         target: c.target.map(String::from),
+        kind: "terraform".into(),
         ..Default::default()
     };
+    // a folder with no Terraform but a chart in it is a chart (with both, Terraform: nothing changes)
+    if let Ok(wd) = work_dir(c.root, c.dir) {
+        if !has_tf(&wd) {
+            if let Some(chart) = chart_of(&wd) {
+                return run_helm(c, run, &wd, &chart, on);
+            }
+        }
+    }
     let Some(tool) = tool_of(c.has) else {
         run.notes = install_hint("tofu").into();
         run.blocked = true;
@@ -1700,6 +1713,349 @@ pub fn run(c: &Ctx, on: &mut dyn FnMut(&Stage)) -> PipelineRun {
     }
     run.stages = stages;
     run.plan = plan;
+    run
+}
+
+// ───── Helm charts (NOTAS-r23 point 4: Helm in the IaC pipeline) ─────
+//
+// A chart is the other half of real-world infrastructure, and the pipeline can check it with the very
+// tools it already runs — but a chart has no plan file and nothing here applies it: rendering it is the
+// «plan» a human reads, and putting it in a cluster is the guided deploy's business.
+//
+// Measured with helm 4.3.0, trivy 0.69, checkov 3.2 and conftest 0.71 (a chart with a privileged
+// container):
+// - `trivy config <chart dir>` renders the chart ITSELF and reports `templates/deployment.yaml:17` —
+//   the file and the line the human edits. Nothing to remap, so the stage's arguments do not change.
+// - `checkov -d . --framework helm` renders into a temporary folder and reports
+//   `/<chart name>/templates/deployment.yaml` with the line of the RENDERED document: the path needs
+//   the chart's own name stripped (`fix_chart_paths`), and the line is approximate — checkov's doing.
+// - `conftest` cannot read a template (`{{ }}` is not YAML): it tests the rendered manifests.
+// - `helm lint` exits 0 even when a chart FAILS (and only warns about missing dependencies): the
+//   verdict is read from its output, never from the code.
+// - A chart whose dependencies are not vendored cannot be rendered («found in Chart.yaml, but missing
+//   in charts/ directory»); fetching them is a network call, so the stage says to run
+//   `helm dependency build` and stops there.
+
+const ORDER_HELM: &[&str] = &["lint", "template", "checkov", "trivy", "conftest"];
+
+/// The chart in a folder: its name (`Chart.yaml`'s `name`), or `None` when there is no chart.
+pub fn chart_of(wd: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(wd.join("Chart.yaml"))
+        .or_else(|_| std::fs::read_to_string(wd.join("Chart.yml")))
+        .ok()?;
+    let name = text
+        .lines()
+        .find_map(|l| l.strip_prefix("name:"))
+        .map(|v| v.trim().trim_matches('"').trim_matches('\'').to_string())
+        .unwrap_or_default();
+    Some(if name.is_empty() {
+        wd.file_name()?.to_string_lossy().to_string()
+    } else {
+        name
+    })
+}
+
+/// Is there Terraform here? (a folder with both is Terraform's: nothing about today's pipeline changes)
+fn has_tf(wd: &Path) -> bool {
+    std::fs::read_dir(wd)
+        .map(|rd| {
+            rd.flatten()
+                .any(|e| e.file_name().to_string_lossy().ends_with(".tf"))
+        })
+        .unwrap_or(false)
+}
+
+/// `helm lint`'s findings. `[ERROR]`/`[WARNING]` lines, with the indented lines that follow them as
+/// part of the message; `[INFO]` is left out (it is advice about the chart's metadata). The file comes
+/// from the `<chart>/templates/x.yaml:LINE[:COL]` helm prints when it knows it.
+pub fn parse_helm_lint(out: &str, dir: &str, chart: &str) -> Vec<Finding> {
+    let mut found: Vec<Finding> = vec![];
+    for line in out.lines() {
+        let t = line.trim_end();
+        let rest = match (t.strip_prefix("[ERROR]"), t.strip_prefix("[WARNING]")) {
+            (Some(r), _) => Some(("error", r)),
+            (_, Some(r)) => Some(("warning", r)),
+            _ => None,
+        };
+        match rest {
+            Some((severity, r)) => {
+                let r = r.trim();
+                let (where_, msg) = match r.split_once(": ") {
+                    Some((w, m)) => (w.trim(), m.trim()),
+                    None => (r, ""),
+                };
+                // `broken/templates/cm.yaml:4:18` — the chart's own name, then the file
+                let (file, line_no) = msg
+                    .split_whitespace()
+                    .next()
+                    .filter(|w| w.contains(".ya") && w.contains(':'))
+                    .and_then(|w| {
+                        let mut p = w.split(':');
+                        let f = p.next()?;
+                        let n: u32 = p.next()?.parse().ok()?;
+                        let f = f.strip_prefix(&format!("{chart}/")).unwrap_or(f);
+                        Some((rel(dir, f), n))
+                    })
+                    .unwrap_or((rel(dir, where_.trim_end_matches('/')), 0));
+                found.push(Finding {
+                    source: "helm".into(),
+                    rule: "lint".into(),
+                    file,
+                    line: line_no,
+                    severity: severity.into(),
+                    message: msg.to_string(),
+                    resource: Some(where_.to_string()),
+                    ..Default::default()
+                });
+            }
+            None => {
+                // a continuation line of the last finding (helm indents them)
+                if let Some(f) = found.last_mut() {
+                    if !t.is_empty() && t.starts_with(' ') {
+                        f.message = format!("{} {}", f.message, t.trim());
+                    }
+                }
+            }
+        }
+    }
+    found
+}
+
+/// The `kind/name` of each rendered document and the template it came from (the `# Source:` comment
+/// `helm template` writes before each one).
+pub fn rendered_objects(yaml: &str, chart: &str) -> Vec<(String, String)> {
+    let mut out = vec![];
+    let mut source = String::new();
+    let (mut kind, mut name) = (String::new(), String::new());
+    let mut in_meta = false;
+    let push = |source: &str, kind: &str, name: &str, out: &mut Vec<(String, String)>| {
+        if !kind.is_empty() {
+            out.push((
+                source.to_string(),
+                if name.is_empty() {
+                    kind.to_string()
+                } else {
+                    format!("{kind}/{name}")
+                },
+            ));
+        }
+    };
+    for line in yaml.lines() {
+        if line.trim_start().starts_with("---") {
+            push(&source, &kind, &name, &mut out);
+            source.clear();
+            kind.clear();
+            name.clear();
+            in_meta = false;
+        } else if let Some(s) = line.strip_prefix("# Source:") {
+            let s = s.trim();
+            source = s
+                .strip_prefix(&format!("{chart}/"))
+                .unwrap_or(s)
+                .to_string();
+        } else if let Some(k) = line.strip_prefix("kind:") {
+            kind = k.trim().to_string();
+        } else if line.starts_with("metadata:") {
+            in_meta = true;
+        } else if in_meta {
+            if let Some(n) = line.strip_prefix("  name:") {
+                name = n.trim().to_string();
+            } else if !line.starts_with(' ') {
+                in_meta = false;
+            }
+        }
+    }
+    push(&source, &kind, &name, &mut out);
+    out
+}
+
+/// Checkov renders a chart into a folder of its own and names the files `/<chart>/templates/…`: the
+/// finding is about `<dir>/templates/…`.
+fn fix_chart_paths(dir: &str, chart: &str, mut v: Vec<Finding>) -> Vec<Finding> {
+    let head = rel(dir, chart);
+    for f in v.iter_mut() {
+        if let Some(rest) = f.file.strip_prefix(&format!("{head}/")) {
+            f.file = rel(dir, rest);
+        }
+    }
+    v
+}
+
+/// The pipeline of a chart: lint, render, and the policy scanners over what it renders. No plan and no
+/// apply — `run.id` stays empty, so [`apply_command`] has nothing to apply.
+fn run_helm(
+    c: &Ctx,
+    mut run: PipelineRun,
+    wd: &Path,
+    chart: &str,
+    on: &mut dyn FnMut(&Stage),
+) -> PipelineRun {
+    run.kind = "helm".into();
+    run.tool = "helm".into();
+    run.notes = format!(
+        "chart {chart}: rendered and checked here (a chart has no plan to apply; deploying it is the guided deploy's business)"
+    );
+    let tmp = match tempfile::tempdir() {
+        Ok(t) => t,
+        Err(e) => {
+            run.notes = e.to_string();
+            run.blocked = true;
+            return run;
+        }
+    };
+    let mut stages: Vec<Stage> = vec![];
+    let mut rendered: Option<PathBuf> = None;
+    for id in ORDER_HELM {
+        on(&Stage::new(id, Status::Running, ""));
+        let t0 = Instant::now();
+        let mut s = match *id {
+            "lint" if !(c.has)("helm") => not_installed(id, "helm"),
+            "lint" => {
+                let args = ["lint", "."];
+                let o = exec(with(c, "helm", &args), wd);
+                let text = format!("{}{}", o.stdout, o.stderr);
+                // helm lint exits 0 even when a chart fails: the verdict is in the output
+                let findings = parse_helm_lint(&text, c.dir, chart);
+                judged(Stage {
+                    command: shown("helm", &args),
+                    detail: if findings.is_empty() {
+                        String::new()
+                    } else {
+                        words(&text)
+                    },
+                    findings: keyed(c.root, c.accepted, findings),
+                    ..Stage::new(id, Status::Ok, format!("chart {chart}"))
+                })
+            }
+            "template" if !(c.has)("helm") => not_installed(id, "helm"),
+            "template" => {
+                let args = ["template", "dxtutor", "."];
+                let o = exec(with(c, "helm", &args), wd);
+                if o.code != 0 || o.stdout.trim().is_empty() {
+                    Stage {
+                        command: shown("helm", &args),
+                        detail: words(&format!("{}{}", o.stderr, o.stdout)),
+                        hint: o
+                            .stderr
+                            .contains("missing in charts/ directory")
+                            .then(|| {
+                                "The chart's dependencies are not vendored: run `helm dependency build` in it (it fetches them over the network).".to_string()
+                            }),
+                        ..Stage::new(id, Status::Failed, "the chart does not render")
+                    }
+                } else {
+                    let objs = rendered_objects(&o.stdout, chart);
+                    let f = tmp.path().join("rendered.yaml");
+                    match std::fs::write(&f, o.stdout.as_bytes()) {
+                        Ok(()) => {
+                            rendered = Some(f);
+                            Stage {
+                                command: shown("helm", &args),
+                                detail: objs
+                                    .iter()
+                                    .map(|(src, o)| format!("{o} ← {src}"))
+                                    .collect::<Vec<_>>()
+                                    .join("\n"),
+                                ..Stage::new(
+                                    id,
+                                    Status::Ok,
+                                    format!(
+                                        "{} object{} from values.yaml",
+                                        objs.len(),
+                                        if objs.len() == 1 { "" } else { "s" }
+                                    ),
+                                )
+                            }
+                        }
+                        Err(e) => Stage {
+                            command: shown("helm", &args),
+                            detail: e.to_string(),
+                            ..Stage::new(id, Status::Failed, "could not keep what it rendered")
+                        },
+                    }
+                }
+            }
+            "checkov" if !(c.has)("checkov") => not_installed(id, "checkov"),
+            "checkov" => {
+                let args = [
+                    "-d",
+                    ".",
+                    "--framework",
+                    "helm",
+                    "-o",
+                    "json",
+                    "--quiet",
+                    "--compact",
+                ];
+                let o = exec(with(c, "checkov", &args), wd);
+                let f = fix_chart_paths(c.dir, chart, parse_checkov(&o.stdout, c.dir));
+                judged(Stage {
+                    command: shown("checkov", &args),
+                    detail: words(&o.stderr),
+                    findings: keyed(c.root, c.accepted, f),
+                    ..Stage::new(id, Status::Ok, "")
+                })
+            }
+            "trivy" if !(c.has)("trivy") => not_installed(id, "trivy"),
+            "trivy" => {
+                // trivy renders the chart itself and points at the template's own line
+                let args = ["config", "--format", "json", "--quiet", "."];
+                let o = exec(with(c, "trivy", &args), wd);
+                judged(Stage {
+                    command: shown("trivy", &args),
+                    detail: words(&o.stderr),
+                    findings: keyed(c.root, c.accepted, parse_trivy(&o.stdout, c.dir)),
+                    ..Stage::new(id, Status::Ok, "")
+                })
+            }
+            "conftest" if !(c.has)("conftest") => not_installed(id, "conftest"),
+            "conftest" => {
+                let policy = [wd.join("policy"), c.root.join("policy")]
+                    .into_iter()
+                    .find(|p| p.is_dir());
+                match (policy, &rendered) {
+                    (None, _) => {
+                        Stage::new(id, Status::Skipped, "no policy folder (policy/*.rego)")
+                    }
+                    (_, None) => Stage::new(id, Status::Skipped, "the chart did not render"),
+                    (Some(pol), Some(f)) => {
+                        let pol = pol.to_string_lossy().to_string();
+                        let fp = f.to_string_lossy().to_string();
+                        let args = [
+                            "test",
+                            "--no-color",
+                            "--output",
+                            "json",
+                            "-p",
+                            pol.as_str(),
+                            fp.as_str(),
+                        ];
+                        let o = exec(with(c, "conftest", &args), wd);
+                        judged(Stage {
+                            command: shown(
+                                "conftest",
+                                &["test", "--output", "json", "-p", &pol, "<rendered.yaml>"],
+                            ),
+                            detail: words(&o.stderr),
+                            findings: keyed(c.root, c.accepted, parse_conftest(&o.stdout, c.dir)),
+                            ..Stage::new(id, Status::Ok, "")
+                        })
+                    }
+                }
+            }
+            _ => Stage::new(id, Status::Skipped, ""),
+        };
+        s.ms = millis(t0);
+        on(&s);
+        stages.push(s);
+    }
+    run.blockers = stages
+        .iter()
+        .filter(|s| s.status == Status::Failed)
+        .map(|s| s.id.clone())
+        .collect();
+    run.blocked = !run.blockers.is_empty();
+    run.stages = stages;
     run
 }
 

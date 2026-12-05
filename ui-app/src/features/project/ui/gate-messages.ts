@@ -21,6 +21,8 @@ export const PROJECT_GATE_MESSAGES = {
     integration: "Integration",
     integrationHint: "Branch {branch}: the mandatory checks on the candidate, the Co-Dev reviewer and this approval decide whether it lands.",
     integrationOpen: "Review & integrate…",
+    guidedLabel: "Guided Co-Dev: production code only for an issue or a requirement",
+    guidedHint: "Without an issue, Co-Dev asks you first, writes the requirement with its criteria in docs/spec and changes the code only after you approve it; a trivial change asks with its reason. Tests and documents change as before. Explain and the Learning Track are not affected.",
   },
   ptAO: {
     checksLabel: "Verificações obrigatórias (uma por linha: nome: comando)",
@@ -39,5 +41,7 @@ export const PROJECT_GATE_MESSAGES = {
     integration: "Integração",
     integrationHint: "Ramo {branch}: as verificações obrigatórias no candidato, o revisor Co-Dev e esta aprovação decidem se entra.",
     integrationOpen: "Rever e integrar…",
+    guidedLabel: "Co-Dev guiado: código de produção só para uma issue ou um requisito",
+    guidedHint: "Sem uma issue, o Co-Dev pergunta-te primeiro, escreve o requisito com os critérios em docs/spec e só muda o código depois de o aprovares; uma mudança trivial pede-se com o motivo. Os testes e os documentos mudam como antes. O Explain e o Learning Track não mudam.",
   },
 } satisfies Messages<string>;

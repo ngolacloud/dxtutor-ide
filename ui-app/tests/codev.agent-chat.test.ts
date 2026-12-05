@@ -541,6 +541,17 @@ test("H1: /comandos mostra a sandbox do projecto e deixa confiá-la", async () =
   expect(t.gateway.trust).toHaveBeenCalledWith("/proj", "sandbox");
 });
 
+test("S1: /comandos diz que as regras allow do repositório não contam e deixa confiá-las", async () => {
+  const t = setup("permissions");
+  (t.gateway.extensions as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+    commands: [], skills: [], hooks: { present: false, trusted: false }, mcp: { present: false, trusted: false },
+    sandbox: { present: false, trusted: false }, permissions: { present: true, trusted: false }, mcpServers: [],
+  });
+  await t.chat.commandsMenu();
+  expect(t.calls.some((c) => c.startsWith("text ") && c.includes("`.dxtutor/permissions.json`"))).toBe(true);
+  expect(t.gateway.trust).toHaveBeenCalledWith("/proj", "permissions");
+});
+
 test("MCP: /comandos says which server needs sign-in and which tools wait for review (only those)", async () => {
   const t = setup();
   (t.gateway.extensions as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
@@ -582,6 +593,63 @@ test("conjunto 11: /backlog abre uma sessão de backlog; o /project continua nel
   await t.chat.backlog("/project kanban");
   expect(t.gateway.start).toHaveBeenCalledTimes(4);
   expect(t.gateway.start).toHaveBeenLastCalledWith(expect.objectContaining({ backlog: true }));
+});
+
+test("conjunto 22 (A1): /debug abre sempre uma sessão de depuração nova; a conversa normal não a tem", async () => {
+  const t = setup();
+  t.setScript(() => t.emit(done()));
+  await t.chat.send("olá");
+  expect(t.gateway.start).toHaveBeenLastCalledWith(expect.not.objectContaining({ debug: true }));
+  await t.chat.debug("/debug o total sai errado com 3 itens");
+  expect(t.gateway.close).toHaveBeenCalledWith("S1");
+  expect(t.gateway.start).toHaveBeenCalledTimes(2);
+  expect(t.gateway.start).toHaveBeenLastCalledWith(expect.objectContaining({ debug: true, backlog: false, issue: null }));
+  expect(t.gateway.send).toHaveBeenLastCalledWith("S1", "/debug o total sai errado com 3 itens", { kind: "chat" });
+  // the conversation goes on in it
+  await t.chat.send("e agora com 0 itens?");
+  expect(t.gateway.start).toHaveBeenCalledTimes(2);
+  // a new conversation is a plain one again
+  t.chat.reset();
+  await t.chat.send("olá");
+  expect(t.gateway.start).toHaveBeenCalledTimes(3);
+  expect(t.gateway.start).toHaveBeenLastCalledWith(expect.not.objectContaining({ debug: true }));
+});
+
+test("/debug is the command, not a word in a sentence", async () => {
+  const { debugCommand } = await import("../src/features/codev/domain/debug");
+  expect(debugCommand("/debug the total")).toBe(true);
+  expect(debugCommand("  /debug")).toBe(true);
+  expect(debugCommand("/debugger")).toBe(false);
+  expect(debugCommand("please /debug this")).toBe(false);
+  const { CODEV_DEBUG_MESSAGES } = await import("../src/features/codev/ui/debug-messages");
+  expect(Object.keys(CODEV_DEBUG_MESSAGES.ptAO)).toEqual(Object.keys(CODEV_DEBUG_MESSAGES.en));
+});
+
+test("conjunto 23 (A2): /pricing abre sempre uma sessão de preço nova; nem a de depuração nem a normal a têm", async () => {
+  const t = setup();
+  t.setScript(() => t.emit(done()));
+  await t.chat.debug("/debug x");
+  expect(t.gateway.start).toHaveBeenLastCalledWith(expect.not.objectContaining({ pricing: true }));
+  await t.chat.pricing("/pricing uma loja para Luanda");
+  expect(t.gateway.start).toHaveBeenCalledTimes(2);
+  expect(t.gateway.start).toHaveBeenLastCalledWith(expect.objectContaining({ pricing: true, backlog: false, issue: null }));
+  expect(t.gateway.start).toHaveBeenLastCalledWith(expect.not.objectContaining({ debug: true }));
+  expect(t.gateway.send).toHaveBeenLastCalledWith("S1", "/pricing uma loja para Luanda", { kind: "chat" });
+  await t.chat.send("e com 3 pessoas?");
+  expect(t.gateway.start).toHaveBeenCalledTimes(2);
+  t.chat.reset();
+  await t.chat.send("olá");
+  expect(t.gateway.start).toHaveBeenLastCalledWith(expect.not.objectContaining({ pricing: true }));
+});
+
+test("/pricing is the command, not a word in a sentence", async () => {
+  const { pricingCommand } = await import("../src/features/codev/domain/pricing-command");
+  expect(pricingCommand("/pricing a shop")).toBe(true);
+  expect(pricingCommand(" /pricing")).toBe(true);
+  expect(pricingCommand("/pricings")).toBe(false);
+  expect(pricingCommand("what about /pricing")).toBe(false);
+  const { CODEV_PRICING_MESSAGES } = await import("../src/features/codev/ui/pricing-messages");
+  expect(Object.keys(CODEV_PRICING_MESSAGES.ptAO)).toEqual(Object.keys(CODEV_PRICING_MESSAGES.en));
 });
 
 test("conjunto 9: a sessão nova é de arquitectura conforme as deps, com o primeiro pedido", async () => {
@@ -810,6 +878,23 @@ test("RF-G07: depois do Stop, a barra mantém ou descarta (volta ao checkpoint d
   await vi.waitFor(() => expect(bars[1].settled).toEqual(["Descartado — os ficheiros voltaram ao checkpoint 4."]));
   expect(t.gateway.rewind).toHaveBeenCalledWith("S1", 4, false);
   expect((t.deps.reloadFromDisk as ReturnType<typeof vi.fn>).mock.calls.length).toBe(reloads + 1);
+});
+
+test("fase 3: o turno que mudou ficheiros acaba com o resumo, e «Open diff» abre o painel com esse turno", async () => {
+  const opened: Array<[string, unknown]> = [];
+  const t = setup("allow", { turnDiff: { open: (s: string, info: unknown) => opened.push([s, info]) } });
+  const seen: Array<{ info: unknown; open: () => void }> = [];
+  (t.deps.presenter as unknown as Record<string, unknown>).turnDiff = (_c: unknown, info: unknown, open: () => void) => seen.push({ info, open });
+  const info = { checkpoint: 2, tree: "b".repeat(40), files: [{ path: "a.rs", status: "M", added: 1, removed: 0 }], more: 0 };
+  t.setScript(() => {
+    t.emit({ kind: "turn_diff", ...info } as AgentEvent);
+    t.emit(done());
+  });
+  await t.chat.send("muda isto");
+  expect(seen).toHaveLength(1);
+  expect(seen[0].info).toEqual(info);
+  seen[0].open();
+  expect(opened).toEqual([["S1", info]]);
 });
 
 test("H5c: as imagens anexadas seguem com a mensagem para o gateway, e a conversa mostra-as", async () => {

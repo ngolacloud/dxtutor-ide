@@ -239,6 +239,31 @@ describe("the worktrees use case", () => {
   });
 });
 
+describe("a worktree session followed live (E1)", () => {
+  it("redraws the read-only proposal as blocks arrive, reading the file once per review", async () => {
+    const g = gateway();
+    const u = useCase(g);
+    await u.w.followLive(REF, "src/pay.rs", (now) => now + "c\n");
+    await u.w.followLive(REF, "src/pay.rs", (now) => now + "c\nd\n");
+    expect(g.file).toHaveBeenCalledTimes(1);
+    expect(u.deps.openReadOnly).toHaveBeenLastCalledWith("/wt/DX-2/src/pay.rs", "a\nb\n", "a\nb\nc\nd\n", expect.stringContaining("feature/dx-2-pay"));
+    // a block was applied over there: the file is read again
+    u.w.forgetLive("DX-2");
+    await u.w.followLive(REF, "src/pay.rs", (now) => now);
+    expect(g.file).toHaveBeenCalledTimes(2);
+  });
+
+  it("stays quiet when the file cannot be read (following is not asking)", async () => {
+    const g = gateway({ file: vi.fn(async () => { throw new Error("gone"); }) });
+    const u = useCase(g);
+    await u.w.followLive(REF, "src/new.rs", (now) => now + "x\n");
+    expect(u.deps.openReadOnly).not.toHaveBeenCalled();
+    expect(u.notes).toEqual([]);
+    await u.w.followLive(REF, "src/new.rs", (now) => now);
+    expect(g.file).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("the worktree domain", () => {
   it("narrows the backend's answers", () => {
     expect(parsePlan({ available: true, key: "DX-1", branch: "b", path: "/p", exists: false, newBranch: true, command: "git x", reason: null })).toMatchObject({ command: "git x", newBranch: true });
@@ -407,5 +432,104 @@ describe("the Co-Devs strip with worktrees", () => {
     const map = { snapshot: () => ({ sessions: [] }), onChange: () => () => undefined } as unknown as AgentMapStore;
     makeCodevsView(t.s, map, { now: () => 0, every: () => () => undefined }).render();
     expect(document.getElementById("ag-codevs")).toBeNull();
+  });
+});
+
+/* ───── fase 5b: «a partir de», o setup na aprovação e tentar outra vez ───── */
+
+describe("a new Co-Dev worktree: where its branch starts, what it gets, and trying again (phase 5b)", () => {
+  const creating = () => {
+    const log: string[] = [];
+    const answers: boolean[] = [];
+    return {
+      log, answers,
+      port: {
+        begin: vi.fn((key: string, title: string, project?: string) => void log.push(`begin ${key} ${title}${project ? ` @${project}` : ""}`)),
+        fail: vi.fn(async (key: string, error: string) => (log.push(`fail ${key} ${error}`), answers.shift() ?? false)),
+        finish: vi.fn((key: string) => void log.push(`finish ${key}`)),
+      },
+    };
+  };
+
+  it("a chosen starting point plans again with it; the approval shows the setup and the start; creation passes the same from", async () => {
+    const g = gateway({
+      plan: vi.fn(async (_r: string, key: string, _p?: string, from?: string | null) => ({
+        available: true, reason: null, key, branch: "feature/dx-2", path: "/wt/DX-2", exists: false, newBranch: true,
+        command: from ? `git -C /p worktree add -b feature/dx-2 -- /wt/DX-2 ${from}-sha` : "git -C /p worktree add -b feature/dx-2 -- /wt/DX-2 abc",
+        ...(from ? { from } : {}), setup: [{ kind: "copy", path: ".env" }],
+      })),
+    });
+    const u = useCase(g);
+    u.deps.chooseFrom = vi.fn(async () => ({ from: "feature/base" }));
+    u.deps.approvalList = vi.fn((p) => ({ heading: "gets", items: (p.setup ?? []).map((s) => s.path), note: p.from ? `from ${p.from}` : undefined }));
+    const c = creating();
+    u.deps.creating = c.port;
+    const r = await u.w.prepare("DX-2", true);
+    expect(r).toMatchObject({ kind: "worktree", created: true });
+    expect(g.plan).toHaveBeenLastCalledWith("/p", "DX-2", undefined, "feature/base");
+    expect(u.deps.approve).toHaveBeenCalledWith(expect.objectContaining({
+      command: "git -C /p worktree add -b feature/dx-2 -- /wt/DX-2 feature/base-sha",
+      list: { heading: "gets", items: [".env"], note: "from feature/base" },
+    }));
+    expect(g.create).toHaveBeenCalledWith("/p", "DX-2", "git -C /p worktree add -b feature/dx-2 -- /wt/DX-2 feature/base-sha", 42, undefined, "feature/base");
+    expect(c.log).toEqual(["begin DX-2 DX-2 · feature/dx-2", "finish DX-2"]);
+  });
+
+  it("the current branch keeps the calls as before; closing the picker starts nothing; an existing branch is not asked", async () => {
+    const g = gateway();
+    const head = useCase(g);
+    head.deps.chooseFrom = vi.fn(async () => ({ from: null }));
+    await head.w.prepare("DX-2", true, "apps/web");
+    expect(g.plan).toHaveBeenCalledTimes(1);
+    expect(g.create).toHaveBeenCalledWith("/p", "DX-2", "git -C /p worktree add -b feature/dx-2 -- /wt/DX-2 abc", 42, "apps/web");
+
+    const closed = useCase(gateway());
+    closed.deps.chooseFrom = vi.fn(async () => null);
+    expect(await closed.w.prepare("DX-2", true)).toEqual({ kind: "refused" });
+    expect(closed.deps.approve).not.toHaveBeenCalled();
+    expect(closed.notes.at(-1)).toContain("DX-2");
+
+    const known = useCase(gateway({ plan: vi.fn(async (_r, key) => ({ available: true, reason: null, key, branch: "feature/dx-2", path: "/wt/DX-2", exists: false, newBranch: false, command: "git -C /p worktree add -- /wt/DX-2 feature/dx-2" })) }));
+    known.deps.chooseFrom = vi.fn(async () => ({ from: "main" }));
+    await known.w.prepare("DX-2", true);
+    expect(known.deps.chooseFrom).not.toHaveBeenCalled();
+  });
+
+  it("a failed creation waits for the person: trying again runs the same approved command, cancelling starts nothing", async () => {
+    let n = 0;
+    const g = gateway({
+      create: vi.fn(async (_r, key) => {
+        if (n++ === 0) throw new Error("cannot lock ref");
+        return { key, path: `/wt/${key}`, dir: `/wt/${key}`, branch: "feature/dx-2", head: "abc", prunable: false, dirty: [], changed: [] };
+      }),
+    });
+    const u = useCase(g);
+    const c = creating();
+    c.answers.push(true);
+    u.deps.creating = c.port;
+    expect(await u.w.prepare("DX-2", true)).toMatchObject({ kind: "worktree", created: true });
+    expect(u.deps.approve).toHaveBeenCalledTimes(1);
+    expect(g.create).toHaveBeenCalledTimes(2);
+    expect((g.create as ReturnType<typeof vi.fn>).mock.calls[1]).toEqual((g.create as ReturnType<typeof vi.fn>).mock.calls[0]);
+    expect(c.log).toEqual(["begin DX-2 DX-2 · feature/dx-2", "fail DX-2 cannot lock ref", "begin DX-2 DX-2 · feature/dx-2", "finish DX-2"]);
+
+    const no = useCase(gateway({ create: vi.fn(async () => Promise.reject(new Error("disk full"))) }));
+    const c2 = creating();
+    no.deps.creating = c2.port;
+    expect(await no.w.prepare("DX-2", true)).toEqual({ kind: "refused" });
+    expect(no.notes.at(-1)).toContain("disk full");
+    // without the card (tests, the browser): a failure is only told, as before
+    const plain = useCase(gateway({ create: vi.fn(async () => Promise.reject(new Error("disk full"))) }));
+    expect(await plain.w.prepare("DX-2", true)).toEqual({ kind: "refused" });
+  });
+
+  it("the plan carries the start, the setup and what is left out (absent when there is none)", () => {
+    expect(parsePlan({ available: true, key: "DX-2", from: "main", setup: [{ kind: "link", path: "node_modules" }], skipped: [{ kind: "copy", path: ".env", reason: "missing" }] })).toMatchObject({
+      from: "main", setup: [{ kind: "link", path: "node_modules" }], skipped: [{ kind: "copy", path: ".env", reason: "missing" }],
+    });
+    const bare = parsePlan({ available: true, key: "DX-2", from: null, setup: [], skipped: [] });
+    expect(bare).not.toHaveProperty("from");
+    expect(bare).not.toHaveProperty("setup");
+    expect(bare).not.toHaveProperty("skipped");
   });
 });

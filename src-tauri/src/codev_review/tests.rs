@@ -104,7 +104,8 @@ pub(crate) fn all_met() -> Value {
         "criteria": [
             {"index": 1, "status": "met", "evidence": [{"kind": "file", "ref": "src/pay.rs", "lines": "1"}, {"kind": "output", "ref": "tests", "detail": "ok"}]},
             {"index": 2, "status": "met", "evidence": [{"kind": "test", "ref": "pay::tests::pays"}]}
-        ]
+        ],
+        "security": []
     })
 }
 
@@ -571,7 +572,7 @@ fn a_reviewer_that_says_not_met_or_unclear_closes_the_gate() {
         verdict_call("v", json!({"overall": "not_met", "summary": "It charges twice.", "criteria": [
             {"index": 1, "status": "not_met", "evidence": [{"kind": "file", "ref": "src/pay.rs", "lines": "1"}], "note": "no idempotency"},
             {"index": 2, "status": "met", "evidence": [{"kind": "test", "ref": "pays"}]}
-        ]})),
+        ], "security": []})),
         say("ok"),
     ])));
     let s = w.state();
@@ -586,7 +587,7 @@ fn a_reviewer_that_says_not_met_or_unclear_closes_the_gate() {
             json!({"overall": "unclear", "summary": "No test for 2.", "criteria": [
                 {"index": 1, "status": "met", "evidence": [{"kind": "file", "ref": "src/pay.rs"}]},
                 {"index": 2, "status": "unclear", "evidence": [], "note": "nothing runs it"}
-            ]}),
+            ], "security": []}),
         ),
         say("ok"),
     ])));
@@ -601,12 +602,45 @@ fn a_reviewer_that_says_not_met_or_unclear_closes_the_gate() {
 }
 
 #[test]
+fn a_high_security_finding_of_the_reviewer_closes_the_gate_and_a_forgotten_list_goes_back() {
+    let w = World::new();
+    w.approve();
+    let mut forgot = all_met();
+    forgot.as_object_mut().unwrap().remove("security");
+    let mut high = all_met();
+    high["security"] = json!([{"severity": "high", "category": "A05", "file": "src/pay.rs", "lines": "1",
+        "issue": "the amount is formatted into a shell command", "fix": "pass it as an argument"}]);
+    let model = scripted(vec![
+        verdict_call("v1", forgot),
+        verdict_call("v2", high),
+        say("ok"),
+    ]);
+    let r = w.review(reviewer(model.clone()));
+    assert_eq!(r.state, "reviewed");
+    let back = serde_json::to_string(&model.seen.lock().unwrap()[1].messages).unwrap();
+    // the schema already asks for it (the loop checks it before the tool runs)
+    assert!(back.contains("input.security"), "{back}");
+    let s = w.state();
+    assert_eq!(
+        (s.gate.reviewer.code.as_str(), s.gate.reviewer.items.clone()),
+        ("security", vec!["A05 src/pay.rs:1".to_string()])
+    );
+    assert!(s.gate.checks.ok && s.gate.functional.ok && !s.gate.ok && s.integrate.is_none());
+    let r = s.review.unwrap();
+    assert_eq!(r.verdict.unwrap().security[0].category, "A05");
+    assert!(w
+        .integrate(&gi::integrate_command(w.p(), &r.candidate))
+        .unwrap_err()
+        .contains("reviewer: security"));
+}
+
+#[test]
 fn invented_evidence_is_sent_back_and_a_reviewer_with_no_verdict_fails() {
     let w = World::new();
     let ghost = json!({"overall": "met", "summary": "s", "criteria": [
         {"index": 1, "status": "met", "evidence": [{"kind": "file", "ref": "src/ghost.rs"}]},
         {"index": 2, "status": "met", "evidence": [{"kind": "test", "ref": "refunds_twice"}, {"kind": "file", "ref": "src/pay.rs", "lines": "1-99"}]}
-    ]});
+    ], "security": []});
     let model = scripted(vec![
         verdict_call("v1", ghost),
         verdict_call("v2", all_met()),
@@ -768,6 +802,72 @@ fn a_broken_architecture_rule_stops_the_review_before_the_reviewer() {
     let s = w.state();
     assert_eq!(s.gate.checks.code, "arch");
     assert!(!s.gate.ok);
+}
+
+/// E4b: with the guided gate on, the review asks that the specification followed the change.
+#[test]
+fn the_review_asks_that_the_specification_followed_the_change() {
+    let w = World::new();
+    let commit_spec = |requirements: &str| {
+        std::fs::create_dir_all(w.p().join("docs/spec")).unwrap();
+        std::fs::write(
+            w.p().join("docs/spec/README.md"),
+            "# Loja\n\n## Contexto\n\n- Mercado: Angola\n",
+        )
+        .unwrap();
+        std::fs::write(w.p().join("docs/spec/requirements.md"), requirements).unwrap();
+        g(w.p(), &["add", "docs"]);
+        g(w.p(), &["commit", "-q", "-m", "spec"]);
+    };
+    const CART: &str = "# Requisitos\n\n## RF-1 — Carrinho\n\nPrioridade: Must\nCódigo: src/cart.rs\nCritérios:\n- Dado um produto, quando o junto, então o carrinho conta-o\n";
+    // the branch adds src/pay.rs, which no requirement covers
+    commit_spec(CART);
+    let r = w.review(never());
+    assert_eq!(r.state, "checked");
+    assert_eq!(
+        r.spec
+            .iter()
+            .map(|f| format!("{} {}", f.code, f.subject))
+            .collect::<Vec<_>>(),
+        ["UNTRACED src/pay.rs"]
+    );
+    let s = w.state();
+    assert_eq!(s.gate.checks.code, "spec");
+    assert!(!s.gate.ok);
+    // the project turned the guided gate off: the specification is not asked about
+    let mut st = ProjectStore::open(&w.db).unwrap();
+    st.apply(
+        &w.root,
+        "Ana",
+        6,
+        serde_json::from_value(json!({"op": "settings", "guided": false})).unwrap(),
+    )
+    .unwrap();
+    let m = scripted(vec![verdict_call("v1", all_met()), say("done")]);
+    let r = w.review(reviewer(m.clone()));
+    assert!(r.spec.is_empty(), "{:?}", r.spec);
+    assert_eq!(r.state, "reviewed");
+    // on again, and the specification records where paying lives: the reviewer is told its criteria
+    st.apply(
+        &w.root,
+        "Ana",
+        7,
+        serde_json::from_value(json!({"op": "settings", "guided": true})).unwrap(),
+    )
+    .unwrap();
+    commit_spec(&format!(
+        "{CART}\n## RF-2 — Pagar\n\nPrioridade: Must\nCódigo: src/pay.rs\nCritérios:\n- Dado um carrinho, quando pago, então a venda fica paga\n"
+    ));
+    let m = scripted(vec![verdict_call("v1", all_met()), say("done")]);
+    let r = w.review(reviewer(m.clone()));
+    assert!(r.spec.is_empty(), "{:?}", r.spec);
+    assert_eq!(r.state, "reviewed");
+    let first = format!("{:?}", m.seen.lock().unwrap()[0]);
+    assert!(
+        first.contains("RF-2 — Pagar") && first.contains("quando pago"),
+        "{first}"
+    );
+    assert!(!first.contains("RF-1 — Carrinho"));
 }
 
 #[test]
@@ -1009,4 +1109,109 @@ fn a_project_opened_on_its_own_is_reviewed_and_ruled_as_from_the_workspace() {
     let done = integrate(&w.db, &w.wbase, &alone, &w.key, &cmd, None).unwrap();
     assert_eq!(done.commit, r.candidate);
     assert!(done.worktree_removed && w.p().join("libs/bad.rs").is_file());
+}
+
+/// S4a: the enforced security analysis of the candidate. A SQL query built with `format!` on an added line is a
+/// high finding: the review stops before the reviewer, the gate says it, and only a person with the role and a
+/// reason accepts it (audited); the next review lets the reviewer run and the gate opens. Revoking blocks again.
+#[test]
+fn a_high_finding_of_the_security_analysis_stops_the_review_until_a_person_accepts_the_risk() {
+    let w = World::new();
+    let wt_dir = wt::find(w.p(), &w.wbase, &w.key).unwrap().unwrap().dir;
+    std::fs::write(
+        Path::new(&wt_dir).join("src/db.rs"),
+        "pub fn find(c: &rusqlite::Connection, n: &str) {\n    let _ = c.execute(&format!(\"DELETE FROM t WHERE n = '{n}'\"), []);\n}\n",
+    )
+    .unwrap();
+    wt::commit(w.p(), &w.wbase, &w.key, "db").unwrap();
+    w.approve();
+    let r = w.review(never());
+    assert_eq!(r.state, "checked");
+    let scan = r.security.clone().expect("the analysis ran");
+    let f = scan
+        .findings
+        .iter()
+        .find(|f| f.rule == "rs-sql")
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (f.severity.as_str(), f.file.as_str(), f.line),
+        ("high", "src/db.rs", Some(2))
+    );
+    assert!(scan
+        .tools
+        .iter()
+        .any(|t| t.name.contains("dxtutor") && t.status == "ran"));
+    let s = w.state();
+    assert_eq!(
+        (s.gate.checks.code.as_str(), s.gate.checks.items.clone()),
+        ("security", vec!["A05 src/db.rs:2 rs-sql".to_string()])
+    );
+    assert!(!s.gate.ok && s.integrate.is_none());
+
+    // no reason, or a finding the review does not have: nothing accepted
+    assert!(accept_risk(&w.db, &w.at(), &w.key, &f.key, " ", 30, Some(1)).is_err());
+    assert!(accept_risk(&w.db, &w.at(), &w.key, "sec:none", "a reason", 30, Some(1)).is_err());
+    // a team with people where Ana is a developer: refused
+    std::fs::create_dir_all(w.p().join(".dxtutor")).unwrap();
+    let team = |role: &str| {
+        std::fs::write(
+            w.p().join(".dxtutor/team.json"),
+            format!(r#"{{"people": [{{"name": "Ana", "email": "ana@example.com", "roles": ["{role}"]}}]}}"#),
+        )
+        .unwrap()
+    };
+    team("developer");
+    let e = accept_risk(
+        &w.db,
+        &w.at(),
+        &w.key,
+        &f.key,
+        "only test data",
+        30,
+        Some(1),
+    )
+    .unwrap_err();
+    assert!(e.contains("Tech Lead"), "{e}");
+    team("tech_lead");
+    let a = accept_risk(
+        &w.db,
+        &w.at(),
+        &w.key,
+        &f.key,
+        "only test data",
+        90,
+        Some(1),
+    )
+    .unwrap();
+    assert_eq!(
+        (a.kind.as_str(), a.key.as_str()),
+        ("security", f.key.as_str())
+    );
+    // 30 days at most
+    assert_eq!(a.expires - a.at, 30 * 24 * 3600 * 1000);
+    assert_eq!(w.state().accepted.len(), 1);
+    assert!(w
+        .audit()
+        .iter()
+        .any(|(c, o)| c == "review.risk.accept" && o == "ok"));
+
+    // the next review runs the reviewer: the accepted finding no longer blocks
+    let r = w.review(reviewer(scripted(vec![
+        verdict_call("v", all_met()),
+        say("ok"),
+    ])));
+    assert_eq!(r.state, "reviewed");
+    let s = w.state();
+    assert!(s.gate.ok, "{:?}", s.gate);
+
+    // revoked: the same review blocks again at the gate's next ask
+    assert!(revoke_risk(&w.db, &w.at(), &w.key, a.id, Some(2)).unwrap());
+    let s = w.state();
+    assert_eq!(s.gate.checks.code, "security");
+    assert!(!s.gate.ok && s.accepted.is_empty());
+    assert!(w
+        .audit()
+        .iter()
+        .any(|(c, o)| c == "review.risk.revoke" && o == "ok"));
 }

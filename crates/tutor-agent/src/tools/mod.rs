@@ -28,6 +28,8 @@ pub(crate) use fs::{check_fresh, edit_check, write_check};
 #[derive(Default, Debug)]
 pub struct FileState {
     seen: Mutex<HashMap<PathBuf, u64>>,
+    /// Toolset 19 (E1): `write` only creates files; over an existing one it needs `rewrite`.
+    strict_writes: std::sync::atomic::AtomicBool,
 }
 
 impl FileState {
@@ -44,6 +46,16 @@ impl FileState {
     }
     pub fn seen(&self, p: &std::path::Path) -> Option<u64> {
         self.seen.lock().unwrap().get(p).copied()
+    }
+    /// Toolset 19: from now on `write` refuses an existing file unless the call says `rewrite`
+    /// (with a reason) — the change goes by `edit`/`edit_lines`, only on the lines that change.
+    pub fn set_strict_writes(&self, on: bool) {
+        self.strict_writes
+            .store(on, std::sync::atomic::Ordering::Relaxed);
+    }
+    pub fn strict_writes(&self) -> bool {
+        self.strict_writes
+            .load(std::sync::atomic::Ordering::Relaxed)
     }
 }
 
@@ -86,6 +98,8 @@ impl Default for ToolsetOptions {
 /// As ferramentas de programação, por ordem fixa (mudar a ordem invalida a cache).
 pub fn coding_tools(opts: &ToolsetOptions) -> Vec<Arc<dyn Tool>> {
     let state = opts.files.clone().unwrap_or_default();
+    // toolset 19: the rule lives in the shared state, so the host's live hunks plan it the same way
+    state.set_strict_writes(opts.version >= 19);
     let mut v: Vec<Arc<dyn Tool>> = vec![
         Arc::new(fs::Read {
             state: state.clone(),
@@ -97,12 +111,18 @@ pub fn coding_tools(opts: &ToolsetOptions) -> Vec<Arc<dyn Tool>> {
         Arc::new(fs::Edit {
             state: state.clone(),
         }),
-        Arc::new(fs::Write { state }),
+        Arc::new(fs::Write {
+            state,
+            // toolset 19 (E1): only new files, a rewrite says so (a new schema: older sessions keep theirs)
+            v19: opts.version >= 19,
+        }),
         Arc::new(exec::Bash {
             default_timeout: opts.bash_timeout,
             sandbox: opts.sandbox.clone(),
             // toolset 12: the `unsandboxed` parameter (a new schema: older sessions keep theirs)
             escape: opts.version >= 12,
+            // toolset 19: the description says files change by `edit`, never by the shell
+            v19: opts.version >= 19,
         }),
         Arc::new(git::GitStatus),
         Arc::new(git::GitDiff),
@@ -144,7 +164,19 @@ pub fn coding_tools(opts: &ToolsetOptions) -> Vec<Arc<dyn Tool>> {
 /// 17 = o `task` ganha o papel `implementer` (H5f: altera numa worktree só dele e devolve um patch).
 /// 18 = o `backlog_propose` das sessões de backlog aceita o que já está construído (`done`: os ficheiros
 ///      e os testes que o provam); as outras sessões ficam iguais.
-pub const TOOLSET_VERSION: u32 = 18;
+/// 19 = E1 (o código escreve-se no editor, só nas linhas que mudam): o `write` só cria ficheiros — num que
+///      existe recusa e manda usar `edit`/`edit_lines`, salvo `rewrite: true` com `reason`, que pergunta
+///      SEMPRE ao humano —, e o `bash` diz que não se mudam ficheiros pela shell.
+/// 20 = E2: a `ide` do anfitrião ganha as leituras da especificação (`spec.check`, `spec.show`, `spec.trace`:
+///      docs/spec e docs/adr). Nenhuma ferramenta do agente muda; a 19 retoma com a `ide` da 14.
+/// 21 = E4: a `ide` ganha `work.bind` (a porta guiada: ligar a conversa a um requisito com critérios, ou uma
+///      mudança trivial com motivo — pergunta sempre). A porta só vale nas sessões a partir desta.
+/// 22 = A1: as sessões de depuração (`/debug`) ganham a ferramenta `debug` do anfitrião (um programa ou um
+///      teste no depurador real, dentro da sandbox: breakpoints, pilha, variáveis); as outras ficam iguais.
+/// 23 = A2: as sessões de preço (`/pricing`) ganham a ferramenta `pricing` do anfitrião (factos medidos da pasta,
+///      a conta da estimativa — PERT, taxas, contingência, margem, imposto, assinatura — e a verificação das fontes
+///      do documento da estimativa); as outras ficam iguais.
+pub const TOOLSET_VERSION: u32 = 23;
 
 /// O estado partilhado entre as ferramentas de fluxo e a sessão.
 #[derive(Clone, Default)]
@@ -169,6 +201,9 @@ pub struct FlowState {
     /// Toolset 10 (Board B): the project's Definition of Done (set by the host with the
     /// criteria); `finish_issue` answers each item.
     pub dod: Arc<Mutex<Vec<String>>>,
+    /// S4b: the host's check before an issue ends (the security analysis of the work; `finish_issue` is held
+    /// while it says no).
+    pub finish_gate: Arc<Mutex<Option<flow::FinishGate>>>,
 }
 
 /// O conjunto de ferramentas de uma sessão, na versão `version`, por ordem fixa.
@@ -225,6 +260,7 @@ pub fn agent_tools(
             criteria: flow_state.criteria.clone(),
             finished: flow_state.finished.clone(),
             dod: (version >= 10).then(|| flow_state.dod.clone()),
+            gate: flow_state.finish_gate.clone(),
         }));
     }
     // toolset 8 (F2.1): line edits anchored on the lines' text

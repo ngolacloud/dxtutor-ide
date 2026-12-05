@@ -147,9 +147,15 @@ impl Redactor {
         }
     }
 
+    /// A value this short is not masked, whatever it came from: masking `T` would eat the `T` of
+    /// every word in every line the app shows (measured: a Vault field with a one-character value
+    /// turned `DATABASE_URL` into `DA***ABASE_URL`). Same floor the `.env` rule uses
+    /// (`env_value_is_secret`).
+    pub const MIN_VALUE: usize = 4;
+
     pub fn add_values(&mut self, values: impl IntoIterator<Item = String>) {
         for v in values {
-            if !v.is_empty() && !self.values.contains(&v) {
+            if v.trim().len() >= Self::MIN_VALUE && !self.values.contains(&v) {
                 self.values.push(v);
             }
         }
@@ -379,6 +385,20 @@ mod tests {
             "DATABASE_URL=postgres://app:••••@db:5432/app"
         );
         assert_eq!(r.mask("password = \"hunter22!\""), "password = \"••••\"");
+    }
+
+    #[test]
+    fn a_value_too_short_to_be_a_secret_is_never_learned() {
+        // A Vault field with a one-character value (measured: `service_account_token: "T"`) would
+        // otherwise mask the `T` of every word the app shows.
+        let mut r = Redactor::new();
+        r.add_values(["T".to_string(), "ab".to_string(), "   ".to_string()]);
+        assert_eq!(
+            r.mask("level=error DATABASE_URL=postgres://u@db/app"),
+            "level=error DATABASE_URL=postgres://u@db/app"
+        );
+        r.add_values(["hunter22!".to_string()]);
+        assert_eq!(r.mask("pw hunter22!"), "pw ••••");
     }
 
     #[test]

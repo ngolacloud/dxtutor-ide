@@ -104,3 +104,13 @@ import "./features/layout/index";
 import "./features/integration/index";
 /* o RUN (R2): correr o projecto como ele diz que corre (services.runner; as teclas em app/run-keys.ts) */
 import "./features/runner/index";
+/* os agentes externos (Claude Code, Codex CLI, …) em terminais do dxtutor, cada um na pasta ou numa worktree só dele */
+import "./features/agents/index";
+/* a barra lateral «Sessions»: projecto → checkout (pasta principal, worktrees) → conversas do Co-Dev e agentes */
+import "./features/sessions/index";
+/* a pré-visualização localhost: um separador com a página de um servidor desta máquina (services.preview) */
+import "./features/preview/index";
+/* as quotas dos fornecedores na barra de estado (#st-quota): cabeçalhos de limite e o plano do Codex CLI (desktop) */
+import "./features/quota/index";
+/* worktrees prontas a usar: o setup (ligar/copiar) que cada worktree nova do repositório recebe */
+import "./features/worktrees/index";

@@ -177,12 +177,20 @@ pub async fn project_templates() -> Result<Vec<TemplateInfo>, String> {
 /// folder the project cannot use, with the reason.
 #[tauri::command]
 pub async fn project_new_plan(
+    app: AppHandle,
     parent: String,
     name: String,
     template: String,
     version: Option<String>,
     install: Option<bool>,
 ) -> Result<NewProjectPlan, String> {
+    // S5: a parent folder the human has not opened is used only after they say so (native dialog)
+    crate::grants::ask(
+        &app,
+        std::path::Path::new(&parent),
+        crate::grants::Purpose::CreateIn,
+    )
+    .await?;
     tauri::async_runtime::spawn_blocking(move || {
         let install = install.unwrap_or(true);
         let (dir, r) = plan_of(&parent, &name, &template, version.as_deref())?;

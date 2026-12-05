@@ -525,6 +525,18 @@ const MIGRATIONS: &[&str] = &[
         at          INTEGER NOT NULL
     );
     CREATE INDEX idx_integration_prs ON integration_prs(root, key, id);",
+    // 21 — E4: the guided gate (Co-Dev changes production code only for an issue or a requirement), per project,
+    // on by default
+    "ALTER TABLE projects ADD COLUMN guided INTEGER NOT NULL DEFAULT 1;",
+    // 22 — E4b: the integration review says how the specification did not follow the change (`spec`, JSON
+    // `[{code, subject, detail}]`; empty for the reviews that exist).
+    "ALTER TABLE integration_reviews ADD COLUMN spec TEXT NOT NULL DEFAULT '[]';",
+    // 23 — E2b: the requirements of the specification an issue implements, linked by hand (JSON `["RF-3"]`)
+    "ALTER TABLE issues ADD COLUMN requirements TEXT NOT NULL DEFAULT '[]';",
+    // 24 — S4: the security analysis of the candidate (`security`, JSON `{findings, tools, files, lines}`; `null`
+    // for the reviews that exist: the gate asks them to review again). Accepted security risks reuse
+    // `iac_accepted` (kind `security`).
+    "ALTER TABLE integration_reviews ADD COLUMN security TEXT NOT NULL DEFAULT 'null';",
 ];
 
 /// The schema version this code expects.
@@ -795,6 +807,103 @@ mod tests {
         assert!(c
             .execute("INSERT INTO autonomy_switch (id, paused) VALUES (2, 1)", [])
             .is_err());
-        assert_eq!(SCHEMA_VERSION, 20);
+    }
+
+    /// Migration 21 (E4): a project that existed keeps the guided gate on.
+    #[test]
+    fn migration_21_turns_the_guided_gate_on_for_the_projects_that_exist() {
+        let mut c = Connection::open_in_memory().unwrap();
+        c.execute_batch("CREATE TABLE schema_version (version INTEGER NOT NULL)")
+            .unwrap();
+        for (i, sql) in MIGRATIONS.iter().take(20).enumerate() {
+            c.execute_batch(sql).unwrap();
+            c.execute(
+                "INSERT INTO schema_version (version) VALUES (?1)",
+                params![i as u32 + 1],
+            )
+            .unwrap();
+        }
+        c.execute_batch(
+            "INSERT INTO projects (root, key_prefix, seq, method, iter_days, wip, dor, dod, created, updated)
+             VALUES ('/p', 'P', 0, 'kanban', 14, '{}', '[]', '[]', 1, 1);",
+        )
+        .unwrap();
+        migrate(&mut c).unwrap();
+        let g: bool = c
+            .query_row("SELECT guided FROM projects WHERE root = '/p'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert!(g);
+    }
+
+    #[test]
+    fn migration_22_gives_the_reviews_that_exist_an_empty_spec_follow_up() {
+        let mut c = Connection::open_in_memory().unwrap();
+        c.execute_batch("CREATE TABLE schema_version (version INTEGER NOT NULL)")
+            .unwrap();
+        for (i, sql) in MIGRATIONS.iter().take(21).enumerate() {
+            c.execute_batch(sql).unwrap();
+            c.execute(
+                "INSERT INTO schema_version (version) VALUES (?1)",
+                params![i as u32 + 1],
+            )
+            .unwrap();
+        }
+        c.execute_batch(
+            "INSERT INTO integration_reviews (root, key, target, base, branch, head, candidate, tree, criteria, required,
+                 checks, arch, conflicts, state, actor, created, updated)
+             VALUES ('/p', 'P-1', 'main', 'b', 'feature/P-1', 'h', 'c', 't', '[]', '[]', '[]', '[]', '[]', 'reviewed',
+                 'a', 1, 1);",
+        )
+        .unwrap();
+        migrate(&mut c).unwrap();
+        let spec: String = c
+            .query_row(
+                "SELECT spec FROM integration_reviews WHERE key = 'P-1'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(spec, "[]");
+        // S4 (migration 24): a review of before has no security analysis — the gate asks to review again
+        let sec: String = c
+            .query_row(
+                "SELECT security FROM integration_reviews WHERE key = 'P-1'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(sec, "null");
+    }
+
+    #[test]
+    fn migration_23_links_no_requirement_to_the_issues_that_exist() {
+        let mut c = Connection::open_in_memory().unwrap();
+        c.execute_batch("CREATE TABLE schema_version (version INTEGER NOT NULL)")
+            .unwrap();
+        for (i, sql) in MIGRATIONS.iter().take(22).enumerate() {
+            c.execute_batch(sql).unwrap();
+            c.execute(
+                "INSERT INTO schema_version (version) VALUES (?1)",
+                params![i as u32 + 1],
+            )
+            .unwrap();
+        }
+        c.execute_batch(
+            "INSERT INTO issues (root, key, title, kind, priority, rank, state, created, updated)
+             VALUES ('/p', 'P-1', 't', 'story', 'medium', 0, 'todo', 1, 1);",
+        )
+        .unwrap();
+        migrate(&mut c).unwrap();
+        let r: String = c
+            .query_row(
+                "SELECT requirements FROM issues WHERE key = 'P-1'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(r, "[]");
+        assert_eq!(SCHEMA_VERSION, 24);
     }
 }

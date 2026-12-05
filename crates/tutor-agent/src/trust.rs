@@ -1,5 +1,6 @@
 //! Confiança por projecto nos ficheiros que fazem a IDE **executar comandos** (F7): os hooks
-//! (`.dxtutor/hooks.json`) e os servidores MCP (`.dxtutor/mcp.json`).
+//! (`.dxtutor/hooks.json`), os servidores MCP (`.dxtutor/mcp.json`) e as permissões
+//! (`.dxtutor/permissions.json`).
 //!
 //! Abrir um repositório clonado não pode bastar para correr os comandos que ele define. O
 //! humano confia explicitamente; a confiança fica guardada com uma impressão digital do
@@ -9,14 +10,18 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-/// FNV-1a de 64 bits — estável entre versões e máquinas (o `DefaultHasher` não é).
+/// SHA-256 do conteúdo, com o prefixo do algoritmo. Antes era um FNV-1a de 64 bits: uma colisão custava
+/// ~2³² tentativas — confiar num ficheiro inofensivo e depois commitar um que colide corria hooks sem
+/// perguntar. Uma confiança gravada com o FNV não bate com nenhuma impressão nova: volta a pedir.
 pub fn fingerprint(bytes: &[u8]) -> String {
-    let mut h: u64 = 0xcbf29ce484222325;
-    for b in bytes {
-        h ^= *b as u64;
-        h = h.wrapping_mul(0x100000001b3);
+    use sha2::{Digest, Sha256};
+    let d = Sha256::digest(bytes);
+    let mut s = String::with_capacity(7 + 64);
+    s.push_str("sha256:");
+    for b in d {
+        s.push_str(&format!("{b:02x}"));
     }
-    format!("{h:016x}")
+    s
 }
 
 pub fn default_store() -> Option<PathBuf> {
@@ -33,7 +38,8 @@ fn read(store: &Path) -> Store {
         .unwrap_or_default()
 }
 
-fn key(root: &Path) -> String {
+/// A chave de uma pasta nas lojas do utilizador (o caminho canónico).
+pub fn folder_key(root: &Path) -> String {
     std::fs::canonicalize(root)
         .unwrap_or_else(|_| root.to_path_buf())
         .display()
@@ -46,7 +52,7 @@ pub fn is_trusted(store: &Path, root: &Path, rel: &str) -> bool {
         return false;
     };
     read(store)
-        .get(&key(root))
+        .get(&folder_key(root))
         .and_then(|m| m.get(rel))
         .is_some_and(|fp| *fp == fingerprint(&bytes))
 }
@@ -55,7 +61,7 @@ pub fn is_trusted(store: &Path, root: &Path, rel: &str) -> bool {
 pub fn trust(store: &Path, root: &Path, rel: &str) -> Result<(), String> {
     let bytes = std::fs::read(root.join(rel)).map_err(|e| format!("{rel}: {e}"))?;
     let mut s = read(store);
-    s.entry(key(root))
+    s.entry(folder_key(root))
         .or_default()
         .insert(rel.to_string(), fingerprint(&bytes));
     if let Some(d) = store.parent() {
@@ -95,7 +101,35 @@ mod tests {
 
     #[test]
     fn fingerprint_is_stable() {
-        assert_eq!(fingerprint(b""), "cbf29ce484222325");
-        assert_eq!(fingerprint(b"a"), "af63dc4c8601ec8c");
+        assert_eq!(
+            fingerprint(b""),
+            "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        assert_eq!(
+            fingerprint(b"a"),
+            "sha256:ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"
+        );
+    }
+
+    #[test]
+    fn a_trust_recorded_with_the_old_fnv_hash_asks_again() {
+        let d = tempfile::tempdir().unwrap();
+        let store = d.path().join("cfg/trusted.json");
+        let root = d.path().join("proj");
+        std::fs::create_dir_all(root.join(".dxtutor")).unwrap();
+        std::fs::write(root.join(".dxtutor/hooks.json"), "{}").unwrap();
+        std::fs::create_dir_all(store.parent().unwrap()).unwrap();
+        // FNV-1a de "{}", como a versão anterior gravava
+        let mut h: u64 = 0xcbf29ce484222325;
+        for b in b"{}" {
+            h ^= *b as u64;
+            h = h.wrapping_mul(0x100000001b3);
+        }
+        let mut files = BTreeMap::new();
+        files.insert(".dxtutor/hooks.json".to_string(), format!("{h:016x}"));
+        let mut old: Store = BTreeMap::new();
+        old.insert(folder_key(&root), files);
+        std::fs::write(&store, serde_json::to_string(&old).unwrap()).unwrap();
+        assert!(!is_trusted(&store, &root, ".dxtutor/hooks.json"));
     }
 }

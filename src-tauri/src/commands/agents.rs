@@ -1,0 +1,152 @@
+//! Comandos Tauri dos agentes externos (`crate::agents`): detectar as CLIs, lançar uma num terminal e a
+//! worktree de cada uma. A UI nomeia o agente pelo id; o programa e o ramo decidem-se aqui. A aprovação
+//! (com o comando exacto) e a auditoria antes e com o resultado são do diálogo partilhado e do
+//! `audit_record`, como o RUN.
+
+use std::path::{Path, PathBuf};
+
+use tauri::{AppHandle, Manager, State};
+
+use crate::agents;
+use crate::pty::PtyState;
+use tutor_eval::gitwork::codev::{self, Removal, WorktreeInfo, WorktreePlan};
+
+/// As worktrees dos agentes externos, à parte das do Co-Dev.
+fn base(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| format!("sem directório de dados: {e}"))?
+        .join("agent-worktrees"))
+}
+
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| format!("agent task failed: {e}"))?
+}
+
+fn login_path() -> String {
+    crate::shellenv::get()
+        .get("PATH")
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// As CLIs de agentes do catálogo e onde estão no PATH da shell de login. SÓ LEITURA.
+#[tauri::command]
+pub async fn agents_detect() -> Result<Vec<agents::AgentCli>, String> {
+    blocking(|| Ok(agents::detect(&login_path()))).await
+}
+
+/// Lança o agente `agent` no terminal `id`, na pasta `cwd` (a aberta ou uma worktree de agente dela).
+#[tauri::command]
+pub async fn agents_spawn(
+    app: AppHandle,
+    state: State<'_, PtyState>,
+    id: String,
+    rows: u16,
+    cols: u16,
+    agent: String,
+    cwd: String,
+) -> Result<String, String> {
+    let s = agents::spec(&agent)?;
+    let program = agents::find_on(&login_path(), s.program)
+        .ok_or_else(|| format!("{} is not installed: {}", s.label, s.install))?;
+    let dir = Path::new(cwd.trim());
+    if !dir.is_absolute() || !dir.is_dir() {
+        return Err(format!("not a folder: {cwd}"));
+    }
+    crate::pty::spawn_agent(app, state, id, rows, cols, &program, s.label, dir)?;
+    Ok(program.display().to_string())
+}
+
+/// A worktree nova para o agente `agent` no repositório `root`: o nome, o ramo novo `agent/<nome>` e os
+/// comandos exactos. SÓ LEITURA.
+#[tauri::command]
+pub async fn agents_worktree_plan(
+    app: AppHandle,
+    root: String,
+    agent: String,
+    from: Option<String>,
+) -> Result<WorktreePlan, String> {
+    let (base, file) = (base(&app)?, super::codev_worktree::setup_file(&app)?);
+    blocking(move || {
+        let r = Path::new(root.trim());
+        agents::worktree_plan(
+            r,
+            &base,
+            &agent,
+            &crate::worktree_setup::options(&file, r, from),
+        )
+    })
+    .await
+}
+
+/// Cria a worktree `key` com o comando aprovado (o do plano; se o repositório mudou, recusa).
+#[tauri::command]
+pub async fn agents_worktree_create(
+    app: AppHandle,
+    root: String,
+    key: String,
+    command: String,
+    from: Option<String>,
+) -> Result<WorktreeInfo, String> {
+    let (base, file) = (base(&app)?, super::codev_worktree::setup_file(&app)?);
+    let mut on = super::codev_worktree::progress(&app, "agent", &root, &key, None);
+    blocking(move || {
+        agents::check_agent_key(&key)?;
+        let r = Path::new(root.trim());
+        codev::create_with_progress(
+            r,
+            &base,
+            &key,
+            &agents::branch_of(&key),
+            &command,
+            &crate::worktree_setup::options(&file, r, from),
+            &mut on,
+        )
+    })
+    .await
+}
+
+/// As worktrees de agentes deste repositório. SÓ LEITURA.
+#[tauri::command]
+pub async fn agents_worktrees(app: AppHandle, root: String) -> Result<Vec<WorktreeInfo>, String> {
+    let base = base(&app)?;
+    blocking(move || {
+        let r = Path::new(root.trim());
+        if codev::repo_dir(r, &base).is_err() {
+            return Ok(vec![]);
+        }
+        Ok(codev::list(r, &base)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|w| agents::check_agent_key(&w.key).is_ok())
+            .collect())
+    })
+    .await
+}
+
+/// Remove a worktree `key` (nunca forçado: alterações por commitar mantêm-na; o ramo fica). Sem
+/// `command`, só diz o comando (o plano); com ele, corre-o se ainda for esse.
+#[tauri::command]
+pub async fn agents_worktree_remove(
+    app: AppHandle,
+    root: String,
+    key: String,
+    command: Option<String>,
+) -> Result<Removal, String> {
+    let base = base(&app)?;
+    blocking(move || {
+        agents::check_agent_key(&key)?;
+        let r = Path::new(root.trim());
+        match command {
+            None => codev::remove_plan(r, &base, &key),
+            Some(c) => codev::remove(r, &base, &key, Some(&c)),
+        }
+    })
+    .await
+}

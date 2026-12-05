@@ -27,6 +27,7 @@ import { parseBacklogCreated, type BacklogCreated, type BacklogCreateRequest } f
 import { branchName, startWipRefusal, viewsFor, type Filters, type QuickFilter, type Swim, type View } from "../domain/board";
 import { ptCopy } from "./messages";
 import { MAX_CODEVS, parseSprintPlan, type SprintPlan } from "../domain/plan";
+import { parseSpecView, requirementId, type SpecView } from "../domain/spec";
 import {
   parseDetail,
   parseError,
@@ -65,6 +66,9 @@ export interface ProjectState {
   testCommand: string | null;
   /** Board B: what choosing a method would change, shown in Settings until applied or cancelled. */
   methodPreview: MethodChange | null;
+  /** E2b: the folder's specification (`project_spec`), read for the «Spec» view and the issue's requirements;
+   *  `null` before the first read. */
+  spec: { loading: boolean; data: SpecView | null; error: string | null } | null;
 }
 
 /** Operations whose rule refusals a reason may override (the store records it): moves, and the sprint
@@ -88,6 +92,7 @@ export function makeProjectService(deps: ProjectDeps) {
     sprintPlan: null,
     testCommand: null,
     methodPreview: null,
+    spec: null,
   };
   const listeners = new Set<() => void>();
   const set = (patch: Partial<ProjectState>): void => {
@@ -98,6 +103,8 @@ export function makeProjectService(deps: ProjectDeps) {
   const lang = (): "pt" | "en" => deps.lang?.() ?? "pt";
   /** The parallel plan's requests: only the newest one paints. */
   let planSeq = 0;
+  /** The specification's reads: only the newest one paints (another folder may open meanwhile). */
+  let specSeq = 0;
 
   async function open(): Promise<void> {
     const r = root();
@@ -106,12 +113,14 @@ export function makeProjectService(deps: ProjectDeps) {
       return;
     }
     planSeq++;
-    set({ status: "loading", error: null, sprintPlan: null, filters: { ...st.filters, me: deps.workspace.me() }, testCommand: deps.workspace.testCommand?.() ?? null });
+    specSeq++;
+    set({ status: "loading", error: null, sprintPlan: null, spec: null, filters: { ...st.filters, me: deps.workspace.me() }, testCommand: deps.workspace.testCommand?.() ?? null });
     try {
       const p = parseProject(await deps.gateway.load(r));
       if (!p) throw new Error(copy("badResponse"));
       set({ status: "ready", project: p, view: viewsFor(p.method).includes(st.view) ? st.view : "board" });
       if (st.view === "reports") void loadReports();
+      if (st.view === "spec" || st.selected) void loadSpec();
       if (st.selected) void loadDetail(st.selected);
     } catch (e: unknown) {
       set({ status: "error", error: parseError(e).message });
@@ -130,6 +139,8 @@ export function makeProjectService(deps: ProjectDeps) {
       // the open parallel plan follows the project (a new issue in the sprint, a scope, a dependency…)
       if (st.sprintPlan) void loadPlan(st.sprintPlan.sprint);
       if (st.view === "reports") void loadReports();
+      // the issues of each item follow the project (a link, a title that names an id…)
+      if (st.view === "spec") void loadSpec();
       return true;
     } catch (e: unknown) {
       const err: ProjectError = parseError(e);
@@ -170,6 +181,26 @@ export function makeProjectService(deps: ProjectDeps) {
     }
   }
 
+  /** E2b: reads the folder's specification (read-only; the rules and the issues of each item are the store's). */
+  async function loadSpec(): Promise<void> {
+    const r = root();
+    if (!r || !deps.gateway.spec) {
+      set({ spec: { loading: false, data: null, error: null } });
+      return;
+    }
+    const seq = ++specSeq;
+    set({ spec: { loading: true, data: st.spec?.data ?? null, error: null } });
+    try {
+      const data = parseSpecView(await deps.gateway.spec(r));
+      if (seq !== specSeq) return;
+      if (!data) throw new Error(copy("badResponse"));
+      set({ spec: { loading: false, data, error: null } });
+    } catch (e: unknown) {
+      if (seq !== specSeq) return;
+      set({ spec: { loading: false, data: null, error: parseError(e).message } });
+    }
+  }
+
   /** Multi Co-Dev (phase 1): asks the planner for the sprint's parallel plan (nothing runs). A newer request wins. */
   async function loadPlan(sprint: string): Promise<void> {
     const r = root();
@@ -203,10 +234,31 @@ export function makeProjectService(deps: ProjectDeps) {
     setView(v: View): void {
       set({ view: v });
       if (v === "reports") void loadReports();
+      if (v === "spec") void loadSpec();
     },
     select(key: string | null): void {
       set({ selected: key, detail: null, drift: null });
       if (key) void loadDetail(key);
+      // the issue's requirements say which ids the specification has
+      if (key && !st.spec) void loadSpec();
+    },
+    loadSpec,
+    /** E2b: links a requirement of the specification to the issue (the store checks the id again). */
+    linkRequirement(key: string, raw: string): Promise<boolean> {
+      const i = issue(key);
+      if (!i) return Promise.resolve(false);
+      const id = requirementId(raw);
+      if (!id) {
+        deps.notify.toast(copy("requirementBad", { id: raw.trim() }));
+        return Promise.resolve(false);
+      }
+      if (i.requirements.includes(id)) return Promise.resolve(true);
+      return apply({ op: "update_issue", key, requirements: [...i.requirements, id] });
+    },
+    unlinkRequirement(key: string, id: string): Promise<boolean> {
+      const i = issue(key);
+      if (!i || !i.requirements.includes(id)) return Promise.resolve(false);
+      return apply({ op: "update_issue", key, requirements: i.requirements.filter((x) => x !== id) });
     },
     search(q: string): void {
       set({ filters: { ...st.filters, q } });

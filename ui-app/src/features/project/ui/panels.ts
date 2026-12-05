@@ -183,6 +183,7 @@ function settings(st: ProjectState, p: Project): string {
     <label class="wide"><span>Definition of Ready (one item per line)</span><textarea class="pj-input" name="dor" rows="4">${esc(p.dor.join("\n"))}</textarea></label>
     <label class="wide"><span>Definition of Done (one item per line)</span><textarea class="pj-input" name="dod" rows="4">${esc(p.dod.join("\n"))}</textarea></label>
     <label class="wide"><span>${esc(gt("checksLabel"))}</span><textarea class="pj-input notr" name="checks" rows="3" placeholder="${esc(testCommand ? `tests: ${testCommand}` : "tests: cargo test")}">${esc(checksText(p.checks))}</textarea><span class="pj-dim">${esc(gt("checksHint"))}${checksNote ? ` ${esc(checksNote)}` : ""}</span></label>
+    <label class="wide pj-check"><span><input type="checkbox" name="guided"${p.guided ? " checked" : ""}> ${esc(gt("guidedLabel"))}</span><span class="pj-dim">${esc(gt("guidedHint"))}</span></label>
     <button class="pj-btn pri" data-action="pj-submit" data-on="settings"><span>Save</span></button></div></div>`;
 }
 

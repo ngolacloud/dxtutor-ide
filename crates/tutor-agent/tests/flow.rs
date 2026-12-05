@@ -857,7 +857,64 @@ fn toolset_9_offers_finish_issue_only_to_issue_sessions_and_keeps_8_as_it_was() 
     assert_eq!(names(&tools(17, true)), n15);
     // toolset 18: the agent's own tools do not change (the backlog sessions' host tool does)
     assert_eq!(names(&tools(18, true)), n15);
-    assert_eq!(tutor_agent::tools::TOOLSET_VERSION, 18);
+    // toolset 19 (E1): the same tools; `write` only creates (a rewrite says so) and `bash` says files
+    // never change through the shell — new schema and descriptions, so older sessions keep theirs
+    assert_eq!(names(&tools(19, true)), n15);
+    let pick = |v: u32, n: &str| tools(v, true).into_iter().find(|t| t.name() == n).unwrap();
+    assert!(pick(18, "write").input_schema()["properties"]
+        .get("rewrite")
+        .is_none());
+    assert_eq!(
+        pick(19, "write").input_schema()["properties"]["rewrite"]["type"],
+        "boolean"
+    );
+    assert_ne!(
+        pick(18, "bash").description(),
+        pick(19, "bash").description()
+    );
+    assert!(pick(19, "bash").description().contains("Nunca alteres"));
+    assert_eq!(tutor_agent::tools::TOOLSET_VERSION, 23);
+}
+
+#[test]
+fn toolset_19_write_only_creates_and_a_rewrite_needs_its_reason() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(d.path().join("a.rs"), "fn a() {}\n").unwrap();
+    let c = ctx(d.path());
+    let run = |v: u32, input: serde_json::Value| {
+        let fs = FlowState::default();
+        let tools = agent_tools(&ToolsetOptions::default(), v, &fs, None, vec![]);
+        let get = |n: &str| tools.iter().find(|t| t.name() == n).unwrap().clone();
+        get("read").run(&json!({"path": "a.rs"}), &c);
+        get("write").run(&input, &c)
+    };
+    // 18: overwriting a file that was read is allowed (as before)
+    let o = run(18, json!({"path": "a.rs", "content": "fn a() {}\n"}));
+    assert!(!o.is_error, "{}", o.content);
+    // 19: refused, with the way out
+    let o = run(19, json!({"path": "a.rs", "content": "fn b() {}\n"}));
+    assert!(
+        o.is_error && o.content.starts_with("REWRITE_REFUSED") && o.content.contains("edit_lines"),
+        "{}",
+        o.content
+    );
+    let o = run(
+        19,
+        json!({"path": "a.rs", "content": "fn b() {}\n", "rewrite": true}),
+    );
+    assert!(o.is_error && o.content.contains("reason"), "{}", o.content);
+    let o = run(
+        19,
+        json!({"path": "a.rs", "content": "fn b() {}\n", "rewrite": true, "reason": "gerado"}),
+    );
+    assert!(!o.is_error, "{}", o.content);
+    assert_eq!(
+        std::fs::read_to_string(d.path().join("a.rs")).unwrap(),
+        "fn b() {}\n"
+    );
+    // a new file needs nothing
+    let o = run(19, json!({"path": "src/new.rs", "content": "x\n"}));
+    assert!(!o.is_error, "{}", o.content);
 }
 
 #[test]

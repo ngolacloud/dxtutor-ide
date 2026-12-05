@@ -757,6 +757,10 @@ function doAction(id: string): void {
     case "lint":
       h.send("/" + id);
       return;
+    case "spec":
+    case "reverse":
+    case "debug":
+    case "pricing":
     case "backlog":
     case "project":
       // the context goes after the command: the human writes it and sends

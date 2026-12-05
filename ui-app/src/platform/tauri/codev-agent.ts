@@ -29,6 +29,10 @@ export interface StartAgentArgs {
   /** Sessão de backlog (conjunto 11, `/backlog` e `/project`): só estas levam `backlog_propose` e
    *  `project_propose`. Fica gravada com a sessão. */
   backlog?: boolean;
+  /** A1 (toolset 22): a debugging session (`/debug`): only these carry the `debug` tool (the real debugger). */
+  debug?: boolean;
+  /** A2 (toolset 23): a pricing session (`/pricing`): only these carry the `pricing` tool. */
+  pricing?: boolean;
   /** H2: the project of the workspace the session works in (relative; `null` or `"."`: the whole workspace). */
   project?: string | null;
   /** Multi Co-Dev (fase 3): a sessão da issue trabalha na worktree dela (o backend encontra-a; tem de existir). */
@@ -52,6 +56,8 @@ export const startAgent = (a: StartAgentArgs): Promise<string> =>
     architecture: a.architecture ?? false,
     backlog: a.backlog ?? false,
     project: a.project ?? null,
+    ...(a.debug ? { debug: true } : {}),
+    ...(a.pricing ? { pricing: true } : {}),
     ...(a.worktree ? { worktree: true } : {}),
   });
 
@@ -118,6 +124,9 @@ export const listAgentCheckpoints = (sessionId: string): Promise<unknown> => inv
  *  («Rewind to here»). Devolve o resumo. */
 export const rewindAgent = (sessionId: string, checkpoint: number, conversation = false): Promise<string> =>
   invoke<string>("codev_agent_rewind", { sessionId, checkpoint, conversation });
+/** Phase 3: one file of a turn's diff — `FileDiff` (the patch and both versions). */
+export const agentTurnFile = (sessionId: string, checkpoint: number, tree: string, path: string): Promise<unknown> =>
+  invoke<unknown>("codev_agent_turn_file", { sessionId, checkpoint, tree, path });
 
 /** As regras de permissões do projecto e do utilizador — `PermissionsView`. */
 export const agentPermissions = (root: string): Promise<unknown> => invoke<unknown>("codev_agent_permissions", { root });
@@ -130,7 +139,7 @@ export const saveAgentPermissions = (root: string, rules: { allow: string[]; den
 export const agentExtensions = (root: string): Promise<unknown> => invoke<unknown>("codev_agent_extensions", { root });
 
 /** Confia nos hooks (`"hooks"`) ou nos servidores MCP (`"mcp"`) do projecto, tal como estão. */
-export const trustAgentFile = (root: string, kind: "hooks" | "mcp" | "sandbox" | "llm"): Promise<void> =>
+export const trustAgentFile = (root: string, kind: "hooks" | "mcp" | "sandbox" | "llm" | "permissions"): Promise<void> =>
   invoke<void>("codev_agent_trust", { root, kind });
 
 /** Signs in to a remote MCP server (OAuth through the browser; the tokens stay in the OS keychain). */

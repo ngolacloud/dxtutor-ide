@@ -35,6 +35,10 @@ use crate::vault;
 
 // NOTAS-r23 point 4: the canary rollout (its rules, by replicas, live there)
 pub mod canary;
+// NOTAS-r23 point 4: the short-lived cluster credentials Vault issues for an environment
+pub mod creds;
+
+pub use creds::KubeCreds;
 
 /// How long a plan can be rolled out.
 pub const PLAN_TTL: Duration = Duration::from_secs(30 * 60);
@@ -56,8 +60,8 @@ pub enum Status {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Gate {
-    /// `version` | `sbom` | `signature` | `vulns` | `secrets` | `secret-check` | `drift` | `admission`
-    /// | `slo` | `window` | `migrations` | `staging` | `approver`
+    /// `version` | `credentials` | `sbom` | `signature` | `vulns` | `secrets` | `secret-check` |
+    /// `drift` | `admission` | `slo` | `window` | `migrations` | `staging` | `approver`
     pub id: String,
     pub status: Status,
     pub summary: String,
@@ -104,6 +108,9 @@ pub struct EnvConfig {
     pub iac: Option<String>,
     /// the environment's KV path in Vault (`apps/shop/production`)
     pub vault_path: Option<String>,
+    /// short-lived cluster credentials for this environment (Vault's Kubernetes secrets engine):
+    /// declared, the deploy stops using the human's kubeconfig (see [`creds`])
+    pub kube_creds: Option<KubeCreds>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -140,6 +147,11 @@ pub struct Target {
     pub context: String,
     pub namespace: String,
     pub kubeconfig: Option<String>,
+    /// the kubeconfig the commands RUN with, when it is not the one shown: the temporary file
+    /// [`creds`] writes with Vault's token. Never crosses the IPC (`skip`), so only this process can
+    /// set it, and never appears in a shown command.
+    #[serde(skip)]
+    pub run_kubeconfig: Option<String>,
     /// production: staging's cluster (its health and version)
     pub staging: Option<(String, String)>,
     /// the Vault the secrets live in (its token from the keychain)
@@ -523,9 +535,19 @@ fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
+/// The flags of a command as the human reads it: their own kubeconfig.
 fn kube_args(t: &Target) -> Vec<String> {
+    args_with(t, t.kubeconfig.as_deref())
+}
+
+/// The flags of a command as it runs: the credential of the moment ([`creds`]), or the human's.
+fn kube_args_run(t: &Target) -> Vec<String> {
+    args_with(t, t.run_kubeconfig.as_deref().or(t.kubeconfig.as_deref()))
+}
+
+fn args_with(t: &Target, kubeconfig: Option<&str>) -> Vec<String> {
     let mut a = vec![];
-    if let Some(k) = t.kubeconfig.as_deref().filter(|k| !k.trim().is_empty()) {
+    if let Some(k) = kubeconfig.filter(|k| !k.trim().is_empty()) {
         a.extend(["--kubeconfig".to_string(), k.trim().to_string()]);
     }
     a.extend(["--context".to_string(), t.context.clone()]);
@@ -533,7 +555,7 @@ fn kube_args(t: &Target) -> Vec<String> {
 }
 
 fn kubectl(t: &Tools, target: &Target, args: &[&str], root: &Path, stdin: Option<&str>) -> Out {
-    let mut all: Vec<String> = kube_args(target);
+    let mut all: Vec<String> = kube_args_run(target);
     all.extend(args.iter().map(|s| s.to_string()));
     let refs: Vec<&str> = all.iter().map(String::as_str).collect();
     run(t, "kubectl", &refs, root, stdin)
@@ -793,7 +815,7 @@ fn drift_gate(t: &Tools, root: &Path, target: &Target, cfg: &Config) -> Gate {
         .get(&target.env)
         .and_then(|e| e.iac.clone());
     let Some(dir) = dir else {
-        return if tutor_eval::ops::iac_dirs(root).is_empty() {
+        return if tutor_eval::ops::tf_dirs(root).is_empty() {
             Gate::new(
                 "drift",
                 Status::Skipped,
@@ -935,6 +957,8 @@ fn staging_gate(t: &Tools, root: &Path, target: &Target, version: &str) -> Gate 
     let st = Target {
         context: ctx.clone(),
         namespace: ns.clone(),
+        // another cluster: the credential issued for this environment is not for it
+        run_kubeconfig: None,
         ..target.clone()
     };
     let o = kubectl(
@@ -1171,8 +1195,12 @@ pub fn plan(t: &Tools, root: &Path, target: &Target) -> Result<DeployPlan, Strin
     let dir = cfg.manifests.clone().unwrap_or_else(|| "deploy/k8s".into());
     let m = read_manifests(root, &dir)?;
     let (version_g, sha, subject) = version_gate(t, root);
+    // the credential this deploy will use (if the environment declares one): every cluster call of the
+    // plan runs with it, so a dry-run cannot pass as one identity and the apply run as another
+    let (creds_g, creds) = creds::gate(t, root, target, &cfg);
+    let kube = creds.as_ref().map(|c| c.target()).unwrap_or(target);
     let reachable = (t.has)("kubectl")
-        && kubectl(t, target, &["version", "--request-timeout=5s"], root, None).code == 0;
+        && kubectl(t, kube, &["version", "--request-timeout=5s"], root, None).code == 0;
     let identity = Identity {
         git: run(t, "git", &["config", "user.name"], root, None)
             .stdout
@@ -1181,7 +1209,7 @@ pub fn plan(t: &Tools, root: &Path, target: &Target) -> Result<DeployPlan, Strin
         cluster: if reachable {
             let o = kubectl(
                 t,
-                target,
+                kube,
                 &[
                     "auth",
                     "whoami",
@@ -1200,7 +1228,7 @@ pub fn plan(t: &Tools, root: &Path, target: &Target) -> Result<DeployPlan, Strin
             s.signed_in.then(|| s.display_name.unwrap_or_default())
         }),
     };
-    let mut gates = vec![version_g];
+    let mut gates = vec![version_g, creds_g];
     if m.images.is_empty() {
         for id in ["sbom", "signature", "vulns"] {
             gates.push(Gate::new(
@@ -1214,10 +1242,10 @@ pub fn plan(t: &Tools, root: &Path, target: &Target) -> Result<DeployPlan, Strin
         gates.push(signature_gate(t, root, &cfg, &m.images));
         gates.push(vulns_gate(t, root, &m.images));
     }
-    gates.push(secrets_gate(t, root, target, &cfg, &m, reachable));
+    gates.push(secrets_gate(t, root, kube, &cfg, &m, reachable));
     gates.push(Gate::new("secret-check", Status::NotConnected, "dx-secret-check is not available: its image does not exist yet (it would read the mounted secrets in the cluster and say only exists / non-empty / host resolves / login ok)"));
     gates.push(drift_gate(t, root, target, &cfg));
-    gates.push(admission_gate(t, root, target, &m, reachable));
+    gates.push(admission_gate(t, root, kube, &m, reachable));
     gates.push(slo_gate(t, root, &target.env, &m.deployments));
     gates.push(if cfg.windows.is_empty() {
         Gate::new(
@@ -1408,6 +1436,19 @@ pub fn rollout(
 ) -> Result<Rollout, String> {
     let (p, root, target, manifests) = check(id, t, waivers)?;
     plans().lock().unwrap().remove(id);
+    // the credentials of this rollout: fresh ones, revoked when this function returns. A declared
+    // credential Vault cannot issue now stops the deploy (it never falls back to the human's).
+    let cfg = load_config(&root)?;
+    let creds = creds::for_target(t, &root, &target, &cfg)?;
+    if let Some(c) = &creds {
+        let who = if c.account().is_empty() {
+            String::new()
+        } else {
+            format!(", service account {}", c.account())
+        };
+        on(&format!("· credentials from Vault: {}{who}", c.who()));
+    }
+    let target = creds.as_ref().map(|c| c.target().clone()).unwrap_or(target);
     let mut out = Rollout {
         ok: false,
         plan: p.clone(),

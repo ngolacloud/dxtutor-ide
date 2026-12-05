@@ -85,7 +85,14 @@ fn diff_of(root: &Path, range: &str) -> Result<String, String> {
         .map(|g| format!(":(top,exclude,glob){g}"))
         .collect();
     let part = |docs: bool| -> Result<String, String> {
-        let mut args = vec!["diff", "--no-color", range, "--"];
+        let mut args = vec![
+            "diff",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            range,
+            "--",
+        ];
         if docs {
             args.push(":(top,glob)**/*.md");
         } else {
@@ -171,7 +178,10 @@ pub fn review_prompt(root: &Path, base: Option<&str>) -> Result<String, String> 
     Ok(format!(
         "Review the changes of this branch against {base}.\n\n\
 Check them against the project's own rules (its instructions, above) and look for real defects: logic errors, edge \
-cases, regressions, security risks (secrets, injection, permissions), missing or weakened tests, broken invariants. \
+cases, regressions, security weaknesses by the OWASP Top 10:2025 (broken access control and SSRF, misconfiguration, \
+supply chain, weak cryptography or randomness, injection into SQL, shell, HTML, paths or prompts, insecure design, \
+authentication, untrusted deserialization, secrets or personal data in logs, errors that fail open) — name the category \
+(A01–A10) in the finding —, missing or weakened tests, broken invariants. \
 Do not report style the tools would fix, and do not invent problems — if you find none that matter, say so.\n\n\
 Answer in Markdown, exactly with these sections:\n\
 ## Summary — two or three sentences on what the change does.\n\

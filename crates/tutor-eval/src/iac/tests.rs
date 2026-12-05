@@ -633,3 +633,241 @@ fn infracost_is_stopped_at_a_sign_in_prompt_and_at_the_deadline() {
     assert!(s.summary.contains("did not finish"), "{s:#?}");
     assert!(t0.elapsed() < Duration::from_secs(10), "{:?}", t0.elapsed());
 }
+
+// ───── Helm charts (NOTAS-r23 point 4) ─────
+
+const CHART: &str = "apiVersion: v2\nname: shop\ndescription: a chart for the tests\ntype: application\nversion: 0.1.0\nappVersion: \"1.0\"\n";
+const VALUES: &str =
+    "image:\n  repository: shop/web\n  tag: \"1.0\"\nreplicas: 2\nprivileged: true\n";
+const DEPLOYMENT: &str = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: {{ .Release.Name }}-web\nspec:\n  replicas: {{ .Values.replicas }}\n  selector:\n    matchLabels:\n      app: web\n  template:\n    metadata:\n      labels:\n        app: web\n    spec:\n      containers:\n        - name: web\n          image: \"{{ .Values.image.repository }}:{{ .Values.image.tag }}\"\n          securityContext:\n            privileged: {{ .Values.privileged }}\n          ports:\n            - containerPort: 8080\n";
+const SERVICE: &str = "apiVersion: v1\nkind: Service\nmetadata:\n  name: {{ .Release.Name }}-web\nspec:\n  selector:\n    app: web\n  ports:\n    - port: 80\n      targetPort: 8080\n";
+const POLICY: &str = "package main\n\ndeny contains msg if {\n\tinput.kind == \"Deployment\"\n\tc := input.spec.template.spec.containers[_]\n\tc.securityContext.privileged\n\tmsg := sprintf(\"%s runs a privileged container (%s)\", [input.metadata.name, c.name])\n}\n";
+
+fn chart_project() -> tempfile::TempDir {
+    let d = tempfile::tempdir().unwrap();
+    let c = d.path().join("deploy/chart");
+    std::fs::create_dir_all(c.join("templates")).unwrap();
+    std::fs::create_dir_all(d.path().join("policy")).unwrap();
+    std::fs::write(c.join("Chart.yaml"), CHART).unwrap();
+    std::fs::write(c.join("values.yaml"), VALUES).unwrap();
+    std::fs::write(c.join("templates/deployment.yaml"), DEPLOYMENT).unwrap();
+    std::fs::write(c.join("templates/service.yaml"), SERVICE).unwrap();
+    std::fs::write(d.path().join("policy/k8s.rego"), POLICY).unwrap();
+    d
+}
+
+/// The pure parts: what `helm lint` says, what `helm template` rendered, and checkov's chart paths.
+#[test]
+fn reads_what_helm_says() {
+    let lint = "==> Linting chart\n[INFO] Chart.yaml: icon is recommended\n[WARNING] /abs/path/chartdep: chart directory is missing these dependencies: redis\n[ERROR] templates/: broken/templates/cm.yaml:4:18\n  executing \"broken/templates/cm.yaml\" at <.Values.nope.deep>:\n    nil pointer evaluating interface {}.deep\n\nError: 1 chart(s) linted, 1 chart(s) failed\n";
+    let f = parse_helm_lint(lint, "deploy/chart", "broken");
+    // INFO is advice about the metadata, not a finding
+    assert_eq!(f.len(), 2, "{f:#?}");
+    assert_eq!(
+        (f[0].severity.as_str(), f[0].rule.as_str()),
+        ("warning", "lint")
+    );
+    assert!(f[0].message.contains("missing these dependencies: redis"));
+    assert_eq!(
+        (f[1].severity.as_str(), f[1].file.as_str(), f[1].line),
+        ("error", "deploy/chart/templates/cm.yaml", 4)
+    );
+    // the indented lines that follow belong to the same finding
+    assert!(
+        f[1].message
+            .contains("nil pointer evaluating interface {}.deep"),
+        "{}",
+        f[1].message
+    );
+
+    let rendered = "---\n# Source: shop/templates/service.yaml\napiVersion: v1\nkind: Service\nmetadata:\n  name: dxtutor-web\nspec:\n  selector:\n    app: web\n---\n# Source: shop/templates/deployment.yaml\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: dxtutor-web\n  labels:\n    app: web\nspec:\n  replicas: 2\n";
+    assert_eq!(
+        rendered_objects(rendered, "shop"),
+        vec![
+            (
+                "templates/service.yaml".to_string(),
+                "Service/dxtutor-web".to_string()
+            ),
+            (
+                "templates/deployment.yaml".to_string(),
+                "Deployment/dxtutor-web".to_string()
+            ),
+        ]
+    );
+
+    // checkov renders into a folder of its own: `/<chart>/templates/x.yaml` is `<dir>/templates/x.yaml`
+    let f = fix_chart_paths(
+        "deploy/chart",
+        "shop",
+        vec![
+            Finding {
+                file: "deploy/chart/shop/templates/deployment.yaml".into(),
+                ..Default::default()
+            },
+            Finding {
+                file: "deploy/chart/templates/service.yaml".into(),
+                ..Default::default()
+            },
+        ],
+    );
+    assert_eq!(
+        f.iter().map(|x| x.file.as_str()).collect::<Vec<_>>(),
+        vec![
+            "deploy/chart/templates/deployment.yaml",
+            "deploy/chart/templates/service.yaml"
+        ]
+    );
+    assert_eq!(chart_of(&PathBuf::from("/nope/at/all")), None);
+}
+
+/// NOTAS-r23 point 4: a Helm chart is a folder the pipeline can run in — it lints it, renders it (the
+/// «plan» a human reads) and lets the scanners it already runs read the chart; a privileged container
+/// is caught, the findings point at the template the human edits, and there is nothing to apply.
+#[test]
+fn real_pipeline_with_a_helm_chart() {
+    if !on_path("helm") {
+        eprintln!("skipped: no helm");
+        return;
+    }
+    let d = chart_project();
+    let plans = tempfile::tempdir().unwrap();
+    let root = d.path();
+    assert_eq!(
+        crate::ops::iac_dirs(root),
+        vec!["deploy/chart".to_string()],
+        "the chart is a folder of its own, and its templates/ is not"
+    );
+    // but a chart is not Terraform: what asks about `.tf` (an environment's drift, the state)
+    // must not see it — a chart has no state and nothing drifts from it.
+    assert_eq!(crate::ops::tf_dirs(root), Vec::<String>::new());
+    let none = HashSet::new();
+    let mut seen = vec![];
+    let r = run(
+        &ctx(root, "deploy/chart", plans.path(), &none),
+        &mut |s: &Stage| seen.push((s.id.clone(), s.status)),
+    );
+    assert_eq!((r.kind.as_str(), r.tool.as_str()), ("helm", "helm"));
+    assert_eq!(
+        r.stages.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+        ORDER_HELM.to_vec()
+    );
+    assert_eq!(seen.len(), ORDER_HELM.len() * 2);
+    assert_eq!(seen[0], ("lint".to_string(), Status::Running));
+    // a valid chart lints clean and renders both objects
+    assert_eq!(status(&r, "lint"), Status::Ok, "{:#?}", r.stages);
+    assert_eq!(status(&r, "template"), Status::Ok, "{:#?}", r.stages);
+    let tpl = r.stages.iter().find(|s| s.id == "template").unwrap();
+    assert!(tpl.summary.starts_with("2 objects"), "{}", tpl.summary);
+    assert!(
+        tpl.detail
+            .contains("Deployment/dxtutor-web ← templates/deployment.yaml"),
+        "{}",
+        tpl.detail
+    );
+    // nothing to apply: a chart has no plan file
+    assert!(r.id.is_empty() && r.plan.is_none());
+    assert!(r.notes.contains("no plan to apply"), "{}", r.notes);
+    assert!(apply_command(root, "deploy/chart", "", plans.path()).is_err());
+
+    // the privileged container: conftest says so, and the finding can be accepted
+    if on_path("conftest") {
+        assert_eq!(status(&r, "conftest"), Status::Failed);
+        let f = r
+            .stages
+            .iter()
+            .find(|s| s.id == "conftest")
+            .unwrap()
+            .findings
+            .iter()
+            .find(|f| f.message.contains("privileged"))
+            .expect("the policy's finding");
+        assert_eq!(
+            (f.severity.as_str(), f.file.as_str()),
+            ("error", "deploy/chart")
+        );
+        assert!(r.blockers.contains(&"conftest".to_string()));
+        let accepted: HashSet<String> = [f.key.clone()].into_iter().collect();
+        let again = run(
+            &ctx(root, "deploy/chart", plans.path(), &accepted),
+            &mut |_: &Stage| {},
+        );
+        assert_eq!(status(&again, "conftest"), Status::Ok);
+        assert!(!again.blockers.contains(&"conftest".to_string()));
+    }
+    // trivy renders the chart itself: its findings point at the template's own line
+    if on_path("trivy") {
+        let t = r.stages.iter().find(|s| s.id == "trivy").unwrap();
+        let f = t
+            .findings
+            .iter()
+            .find(|f| f.message.contains("privilege") || f.rule.contains("KSV-0001"))
+            .unwrap_or_else(|| panic!("trivy said nothing: {:#?}", t));
+        assert_eq!(f.file, "deploy/chart/templates/deployment.yaml");
+        assert!(f.line > 0, "{f:#?}");
+    }
+    // checkov renders into a folder of its own: the chart's name never shows up in a path
+    if on_path("checkov") {
+        let c = r.stages.iter().find(|s| s.id == "checkov").unwrap();
+        assert!(!c.findings.is_empty(), "{c:#?}");
+        for f in &c.findings {
+            assert!(
+                f.file.starts_with("deploy/chart/templates/") && !f.file.contains("/shop/"),
+                "{f:#?}"
+            );
+        }
+    }
+}
+
+/// A chart that does not render fails, and says what to do when its dependencies are not vendored.
+#[test]
+fn a_chart_that_does_not_render_fails() {
+    if !on_path("helm") {
+        eprintln!("skipped: no helm");
+        return;
+    }
+    let d = chart_project();
+    let root = d.path();
+    let plans = tempfile::tempdir().unwrap();
+    let none = HashSet::new();
+    // a template that reads a value that is not there
+    std::fs::write(
+        root.join("deploy/chart/templates/broken.yaml"),
+        "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: {{ .Values.nope.deep }}\n",
+    )
+    .unwrap();
+    let r = run(
+        &ctx(root, "deploy/chart", plans.path(), &none),
+        &mut |_: &Stage| {},
+    );
+    assert_eq!(status(&r, "template"), Status::Failed, "{:#?}", r.stages);
+    assert_eq!(status(&r, "lint"), Status::Failed, "{:#?}", r.stages);
+    assert!(r.blocked && r.blockers.contains(&"template".to_string()));
+    // the scanners have nothing to read: conftest says so instead of passing
+    assert_eq!(
+        status(&r, "conftest"),
+        if on_path("conftest") {
+            Status::Skipped
+        } else {
+            Status::NotInstalled
+        }
+    );
+
+    // dependencies that are not vendored: the hint says how to fetch them
+    std::fs::remove_file(root.join("deploy/chart/templates/broken.yaml")).unwrap();
+    let mut chart = CHART.to_string();
+    chart.push_str("dependencies:\n  - name: redis\n    version: \"20.0.0\"\n    repository: https://charts.example/charts\n");
+    std::fs::write(root.join("deploy/chart/Chart.yaml"), chart).unwrap();
+    let r = run(
+        &ctx(root, "deploy/chart", plans.path(), &none),
+        &mut |_: &Stage| {},
+    );
+    let t = r.stages.iter().find(|s| s.id == "template").unwrap();
+    assert_eq!(t.status, Status::Failed);
+    assert!(
+        t.hint
+            .as_deref()
+            .unwrap_or("")
+            .contains("helm dependency build"),
+        "{t:#?}"
+    );
+}

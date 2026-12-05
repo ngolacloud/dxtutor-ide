@@ -302,8 +302,28 @@ export function makeCodevSessions(deps: CodevSessionsDeps) {
     return done;
   }
 
+  /** `/debug`: like `/backlog` — the conversation in view unless it works on an issue (never lost), else a new one. */
+  function debug(q: string): Promise<boolean> {
+    const slot = selected.chat.issueKey() ? newSlot() : selected;
+    select(slot);
+    const done = slot.chat.debug(q);
+    changed();
+    return done;
+  }
+
+  /** `/pricing`: like `/debug`. */
+  function pricing(q: string): Promise<boolean> {
+    const slot = selected.chat.issueKey() ? newSlot() : selected;
+    select(slot);
+    const done = slot.chat.pricing(q);
+    changed();
+    return done;
+  }
+
   return {
     backlog,
+    debug,
+    pricing,
     /** Uma proposta do `/backlog`/`/project` vai para a conversa da sessão que a fez (`false`: nenhuma destas). */
     showProposal(p: BacklogProposal): boolean {
       const s = slots.find((x) => x.chat.sessionId() === p.session);

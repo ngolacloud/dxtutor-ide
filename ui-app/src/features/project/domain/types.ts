@@ -59,6 +59,9 @@ export interface Issue {
   storySo: string;
   /** Files/folders Co-Dev may change (RF-G03). */
   scope: string[];
+  /** E2b: the specification's requirements linked to it by hand (`RF-n`, `RNF-n`, `RN-n`, `RT-n`); the ids its
+   *  text names count too (`issueRequirementIds`). */
+  requirements: string[];
   /** Issues that must be Done first. */
   deps: string[];
   /** Who approved the Definition of Ready. */
@@ -161,6 +164,8 @@ export interface Project {
   dod: string[];
   /** The mandatory checks (the integration gate); empty: not set — the detected test command. */
   checks: Check[];
+  /** E4: the guided gate — Co-Dev changes production code only for an issue or a requirement (on by default). */
+  guided: boolean;
   issues: Issue[];
   sprints: Sprint[];
   releases: Release[];
@@ -321,6 +326,7 @@ function parseIssue(o: Record<string, unknown>): Issue {
     storyWant: str(o.storyWant),
     storySo: str(o.storySo),
     scope: arr(o.scope).filter((x): x is string => typeof x === "string"),
+    requirements: arr(o.requirements).filter((x): x is string => typeof x === "string"),
     deps: arr(o.deps).filter((x): x is string => typeof x === "string"),
     readyBy: strOrNull(o.readyBy),
     attempts: num(o.attempts),
@@ -349,6 +355,7 @@ export function parseProject(v: unknown): Project | null {
       .filter(isObj)
       .map((c) => ({ name: str(c.name), command: str(c.command) }))
       .filter((c) => c.name && c.command),
+    guided: v.guided !== false,
     issues: arr(v.issues).filter(isObj).map(parseIssue).filter((i) => i.key),
     sprints: arr(v.sprints)
       .filter(isObj)

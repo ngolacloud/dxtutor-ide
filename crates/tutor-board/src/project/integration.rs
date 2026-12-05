@@ -15,6 +15,9 @@
 //! integrity, the checks, the criteria, the approval) and asks it right before integrating. A
 //! review is one row of `integration_reviews` (migration 19): the tips and the candidate, what
 //! each check ran and gave, the architect's findings, and the reviewer's verdict.
+//!
+//! E4b: with the project's guided gate on, condition 1 also asks that the specification followed the
+//! change ([`super::spec::follow`], findings in `integration_reviews.spec`, migration 22).
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -93,6 +96,28 @@ pub struct CriterionVerdict {
     pub note: String,
 }
 
+/// S3: the severities of a security finding; a `high` one keeps the gate shut.
+pub const SEVERITIES: [&str; 3] = ["high", "medium", "low"];
+/// S3: the OWASP Top 10:2025 categories a finding names.
+pub const OWASP: [&str; 10] = [
+    "A01", "A02", "A03", "A04", "A05", "A06", "A07", "A08", "A09", "A10",
+];
+
+/// S3: a security weakness the reviewer found in the change, on a file and lines of the candidate.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SecurityFinding {
+    pub severity: String,
+    /// `A01`…`A10` (OWASP Top 10:2025)
+    pub category: String,
+    pub file: String,
+    /// `12` or `12-30`
+    pub lines: String,
+    pub issue: String,
+    #[serde(default)]
+    pub fix: String,
+}
+
 /// The reviewer's verdict on a candidate.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -100,6 +125,85 @@ pub struct Verdict {
     pub overall: String,
     pub summary: String,
     pub criteria: Vec<CriterionVerdict>,
+    /// S3: what the reviewer found reading the diff against the OWASP Top 10 (empty: nothing; verdicts kept
+    /// before S3 have none)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub security: Vec<SecurityFinding>,
+}
+
+impl Verdict {
+    /// S3: the high security weaknesses (`A05 src/db.rs:12-14`): any one keeps the gate shut.
+    pub fn high_security(&self) -> Vec<String> {
+        self.security
+            .iter()
+            .filter(|s| s.severity == "high")
+            .map(|s| format!("{} {}:{}", s.category, s.file, s.lines))
+            .collect()
+    }
+}
+
+/// S4: one finding of the security analysis of the candidate (the shape of `tutor_eval::secscan::SecFinding`).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SecFinding {
+    /// stable (the rule, the file and the text of the line): what an accepted risk names
+    pub key: String,
+    pub source: String,
+    pub rule: String,
+    /// OWASP Top 10:2025
+    pub category: String,
+    /// `high` blocks the gate unless accepted
+    pub severity: String,
+    pub file: String,
+    pub line: Option<usize>,
+    pub message: String,
+    #[serde(default)]
+    pub fix: String,
+}
+
+impl SecFinding {
+    /// How the panel and the audit name it: `A05 app/db.py:2 py-sql`.
+    pub fn label(&self) -> String {
+        match self.line {
+            Some(l) => format!("{} {}:{l} {}", self.category, self.file, self.rule),
+            None => format!("{} {} {}", self.category, self.file, self.rule),
+        }
+    }
+}
+
+/// S4: a tool of the security analysis and whether it ran.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SecTool {
+    pub name: String,
+    /// `ran`, `not_installed`, `failed`, `skipped`
+    pub status: String,
+    #[serde(default)]
+    pub required: bool,
+    #[serde(default)]
+    pub detail: String,
+}
+
+/// S4: the security analysis of a candidate (`tutor_eval::secscan::SecReport`).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SecurityScan {
+    pub findings: Vec<SecFinding>,
+    pub tools: Vec<SecTool>,
+    #[serde(default)]
+    pub files: usize,
+    #[serde(default)]
+    pub lines: usize,
+}
+
+impl SecurityScan {
+    /// The `high` findings no accepted risk (by key, still in force) covers: they keep the gate shut.
+    pub fn blocking<'a>(&'a self, accepted: &[String]) -> Vec<&'a SecFinding> {
+        self.findings
+            .iter()
+            .filter(|f| f.severity == "high" && !accepted.iter().any(|k| k == &f.key))
+            .collect()
+    }
 }
 
 /// One review of an issue branch.
@@ -123,6 +227,14 @@ pub struct Review {
     /// the architect's rules exist in the project (`.dxtutor/architecture.toml`)
     pub arch_rules: bool,
     pub arch: Vec<ArchFinding>,
+    /// E4b: how the specification did not follow the change (empty: it did, the project has none, or its
+    /// guided gate is off)
+    #[serde(default)]
+    pub spec: Vec<super::spec::Follow>,
+    /// S4: the security analysis of the candidate (`None`: it did not run — a review of before S4, or one
+    /// that stopped earlier)
+    #[serde(default)]
+    pub security: Option<SecurityScan>,
     /// the files that conflict (state `conflict`)
     pub conflicts: Vec<String>,
     /// the secret scan of what the candidate brings (masked report), when it ran
@@ -141,8 +253,8 @@ pub struct Review {
     pub updated: i64,
 }
 
-const INSERT_COLS: &str = "key, target, base, branch, head, candidate, tree, criteria, required, checks, arch_rules, arch, conflicts, scan, verdict, reviewer, tokens_in, tokens_out, state, error, actor, created, updated";
-const COLS: &str = "id, key, target, base, branch, head, candidate, tree, criteria, required, checks, arch_rules, arch, conflicts, scan, verdict, reviewer, tokens_in, tokens_out, state, error, actor, created, updated";
+const INSERT_COLS: &str = "key, target, base, branch, head, candidate, tree, criteria, required, checks, arch_rules, arch, conflicts, scan, verdict, reviewer, tokens_in, tokens_out, state, error, actor, created, updated, spec, security";
+const COLS: &str = "id, key, target, base, branch, head, candidate, tree, criteria, required, checks, arch_rules, arch, conflicts, scan, verdict, reviewer, tokens_in, tokens_out, state, error, actor, created, updated, spec, security";
 
 fn j<T: Serialize>(v: &T) -> String {
     serde_json::to_string(v).unwrap_or_else(|_| "null".into())
@@ -182,6 +294,8 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Review> {
         actor: r.get(21)?,
         created: r.get(22)?,
         updated: r.get(23)?,
+        spec: serde_json::from_str(&parse(24)?).unwrap_or_default(),
+        security: serde_json::from_str(&parse(25)?).unwrap_or_default(),
     })
 }
 
@@ -189,7 +303,7 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Review> {
 pub fn insert(c: &Connection, root: &str, v: &Review) -> Result<i64, ProjectError> {
     c.execute(
         &format!(
-            "INSERT INTO integration_reviews (root, {INSERT_COLS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)"
+            "INSERT INTO integration_reviews (root, {INSERT_COLS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26)"
         ),
         params![
             root,
@@ -216,6 +330,8 @@ pub fn insert(c: &Connection, root: &str, v: &Review) -> Result<i64, ProjectErro
             v.actor,
             v.created,
             v.updated,
+            j(&v.spec),
+            j(&v.security),
         ],
     )?;
     Ok(c.last_insert_rowid())
@@ -225,7 +341,7 @@ pub fn insert(c: &Connection, root: &str, v: &Review) -> Result<i64, ProjectErro
 pub fn update(c: &Connection, root: &str, v: &Review, now: i64) -> Result<(), ProjectError> {
     let n = c.execute(
         "UPDATE integration_reviews SET checks = ?3, arch_rules = ?4, arch = ?5, scan = ?6, verdict = ?7, reviewer = ?8,
-                tokens_in = ?9, tokens_out = ?10, state = ?11, error = ?12, updated = ?13
+                tokens_in = ?9, tokens_out = ?10, state = ?11, error = ?12, updated = ?13, spec = ?14, security = ?15
          WHERE root = ?1 AND id = ?2",
         params![
             root,
@@ -241,6 +357,8 @@ pub fn update(c: &Connection, root: &str, v: &Review, now: i64) -> Result<(), Pr
             v.state,
             v.error,
             now,
+            j(&v.spec),
+            j(&v.security),
         ],
     )?;
     if n == 0 {
@@ -409,6 +527,7 @@ pub fn validate_verdict(
             ));
         }
     }
+    let security = security_findings(input, evidence_ok, &mut problems);
     if problems.is_empty() {
         let all: Vec<CriterionVerdict> = out.into_iter().flatten().collect();
         let expected = if all.iter().all(|c| c.status == "met") {
@@ -427,10 +546,81 @@ pub fn validate_verdict(
                 overall,
                 summary,
                 criteria: all,
+                security,
             });
         }
     }
     Err(problems)
+}
+
+/// S3: the reviewer's `security` list — required (`[]` when it found nothing, so it cannot forget to look),
+/// each finding with a known severity and OWASP category, a file and lines of the candidate (`evidence_ok`
+/// confirms them) and what is wrong.
+fn security_findings(
+    input: &Value,
+    evidence_ok: &dyn Fn(&Evidence) -> Result<(), String>,
+    problems: &mut Vec<String>,
+) -> Vec<SecurityFinding> {
+    let Some(items) = input["security"].as_array() else {
+        problems.push(
+            "`security` is missing: the list of security weaknesses you found in the diff (OWASP Top 10), `[]` when none"
+                .to_string(),
+        );
+        return vec![];
+    };
+    let text = |v: &Value, max: usize| -> String {
+        v.as_str().unwrap_or("").trim().chars().take(max).collect()
+    };
+    let mut out = vec![];
+    for (i, f) in items.iter().enumerate() {
+        let n = i + 1;
+        let severity = text(&f["severity"], 10);
+        let category = text(&f["category"], 3).to_uppercase();
+        let file = text(&f["file"], 500);
+        let lines = f["lines"]
+            .as_str()
+            .map(|s| s.trim().to_string())
+            .or_else(|| f["lines"].as_u64().map(|n| n.to_string()))
+            .unwrap_or_default();
+        let issue = text(&f["issue"], 2000);
+        if !SEVERITIES.contains(&severity.as_str()) {
+            problems.push(format!(
+                "security finding {n}: `severity` is high, medium or low"
+            ));
+            continue;
+        }
+        if !OWASP.contains(&category.as_str()) {
+            problems.push(format!(
+                "security finding {n}: `category` is the OWASP Top 10:2025 id, A01 to A10"
+            ));
+            continue;
+        }
+        if file.is_empty() || line_range(&lines).is_none() || issue.is_empty() {
+            problems.push(format!(
+                "security finding {n}: it needs `file`, `lines` (`12` or `12-30`) and `issue`"
+            ));
+            continue;
+        }
+        let ev = Evidence {
+            kind: "file".into(),
+            reference: file.clone(),
+            lines: Some(lines.clone()),
+            detail: None,
+        };
+        if let Err(why) = evidence_ok(&ev) {
+            problems.push(format!("security finding {n}: {why}"));
+            continue;
+        }
+        out.push(SecurityFinding {
+            severity,
+            category,
+            file,
+            lines,
+            issue,
+            fix: text(&f["fix"], 2000),
+        });
+    }
+    out
 }
 
 /* ───── the gate ───── */
@@ -482,6 +672,8 @@ pub struct GateFacts<'a> {
     pub functional: Option<&'a FunctionalApproval>,
     /// the criteria the approval was given for
     pub functional_criteria: Option<&'a [String]>,
+    /// S4: the keys of the accepted security risks still in force (read now: one that expired blocks again)
+    pub accepted: &'a [String],
 }
 
 fn same_checks(a: &[Check], b: &[Check]) -> bool {
@@ -602,6 +794,28 @@ fn checks_condition(f: &GateFacts) -> Condition {
                 .collect(),
         );
     }
+    if !r.spec.is_empty() {
+        return cond(
+            false,
+            "spec",
+            r.spec
+                .iter()
+                .map(|s| format!("{} {}", s.subject, s.code))
+                .collect(),
+        );
+    }
+    // S4: the security analysis must have run on this candidate, and no high finding stays unaccepted
+    let Some(sec) = &r.security else {
+        return cond(false, "security_missing", vec![]);
+    };
+    let blocking = sec.blocking(f.accepted);
+    if !blocking.is_empty() {
+        return cond(
+            false,
+            "security",
+            blocking.iter().map(|b| b.label()).collect(),
+        );
+    }
     cond(
         true,
         "ok",
@@ -649,6 +863,11 @@ fn reviewer_condition(f: &GateFacts) -> Condition {
         .collect();
     if !unclear.is_empty() || v.overall != "met" {
         return cond(false, "unclear", unclear);
+    }
+    // S3: a high security weakness in the change keeps the gate shut, whatever the criteria say
+    let high = v.high_security();
+    if !high.is_empty() {
+        return cond(false, "security", high);
     }
     cond(true, "ok", vec![])
 }

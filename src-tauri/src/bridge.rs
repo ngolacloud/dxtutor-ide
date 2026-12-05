@@ -26,7 +26,14 @@ fn config_dir(app: &AppHandle) -> Result<PathBuf, String> {
 // A política e os limites deixam de viver aqui; o comando só traduz entre o mundo Tauri e o caso
 // de uso. O `spawn_blocking` mantém o walk de disco fora da thread de UI.
 #[tauri::command]
-pub async fn load_workspace(root: String) -> Result<workspace::Loaded, String> {
+pub async fn load_workspace(app: AppHandle, root: String) -> Result<workspace::Loaded, String> {
+    // S5: a folder the human has not opened yet is opened only after they say so (native dialog)
+    let path = std::path::Path::new(&root);
+    if path.is_absolute() && path.is_dir() {
+        crate::grants::ask(&app, path, crate::grants::Purpose::Open).await?;
+    } else if !path.is_absolute() {
+        return Err(format!("{root}: not an absolute path"));
+    }
     let loaded = tauri::async_runtime::spawn_blocking(move || {
         workspace::open_workspace(
             std::path::Path::new(&root),

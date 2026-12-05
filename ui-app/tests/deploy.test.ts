@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { gateTone, preflightGates, secretGates, stepTone, stillBlocking } from "../src/features/deploy/domain/rules";
+import { gateTone, preflightGates, secretGates, stepGates, stepTone, stillBlocking } from "../src/features/deploy/domain/rules";
 import { makeDeploy } from "../src/features/deploy/application/deploy-service";
 import type { ApprovalRequest, DeployPort } from "../src/features/deploy/application/ports";
 import type { CanaryAnalysis, CanaryPlan, DeployPlan, DeployRecord, Gate } from "../src/features/deploy/domain/types";
@@ -72,14 +72,21 @@ describe("domínio", () => {
   });
 });
 
-function fakes(opts: { approve?: boolean; analysis?: CanaryAnalysis } = {}) {
+function fakes(opts: { approve?: boolean; analysis?: CanaryAnalysis; gate?: Gate } = {}) {
   const calls: string[] = [];
   const confirms: ApprovalRequest[] = [];
   const toasts: string[] = [];
   const texts: Array<string | null> = [];
   let out: ((id: string, line: string) => void) | null = null;
   const port: DeployPort = {
-    plan: async (root, target) => { calls.push(`plan ${root} ${JSON.stringify(target)}`); return PLAN(target.env); },
+    plan: async (root, target) => {
+      calls.push(`plan ${root} ${JSON.stringify(target)}`);
+      const p = PLAN(target.env);
+      // uma verificação a mais, como o backend a daria (a credencial curta do Vault)
+      return opts.gate
+        ? { ...p, gates: [...p.gates, opts.gate], blockers: opts.gate.status === "failed" ? [...p.blockers, opts.gate.id] : p.blockers }
+        : p;
+    },
     rollout: async (root, planId, confirm, reason, waivers) => {
       calls.push(`rollout ${root} ${planId} ${confirm} ${reason} ${JSON.stringify(waivers)}`);
       out?.(planId, "$ kubectl apply -f -");
@@ -215,6 +222,33 @@ describe("a vista", () => {
     expect(host.querySelector(".dp-out")?.textContent).toContain("deployment.apps/web configured");
     expect(host.querySelector(".dp-rec.ok")).not.toBeNull();
     expect(renderDeploy(t as never, f.d.state(), false)).toContain("needDesktop");
+  });
+
+  /* NOTAS-r23 ponto 4: a credencial curta do Vault é parte da IDENTIDADE do deploy — mostra-se no passo 2,
+   * nunca nas Verificações, e não a ter bloqueia sem excepção possível (o backend decide; aqui só se vê). */
+  it("a credencial curta do Vault está na Identidade, e não a ter bloqueia sem excepção", async () => {
+    const t = (k: string, p?: Record<string, string | number>) => (p ? `${k}:${Object.values(p).join(",")}` : k);
+    const ok = g("credentials", "ok", "Vault issues kubernetes/creds/shop-deployer (1 h, service account shop/deployer)");
+    const f = fakes({ gate: ok });
+    await f.d.plan("staging");
+    const plan = f.d.state().plan!;
+    expect(stepGates(plan, "identity").map((x) => x.id)).toEqual(["credentials"]);
+    expect(preflightGates(plan).map((x) => x.id)).not.toContain("credentials");
+    const host = document.createElement("div");
+    host.innerHTML = renderDeploy(t as never, f.d.state(), true);
+    const row = host.querySelector('.dp-gate[data-on="credentials"]')!;
+    expect(row.closest(".dp-step")?.querySelector("h3")?.textContent).toBe("identity");
+    expect(row.textContent).toContain("service account shop/deployer");
+
+    const bad = fakes({ gate: g("credentials", "failed", "Vault did not issue kubernetes/creds/shop-deployer") });
+    await bad.d.plan("staging");
+    const p2 = bad.d.state().plan!;
+    expect(stillBlocking(p2, { credentials: "o Vault está em baixo" })).toContain("credentials");
+    host.innerHTML = renderDeploy(t as never, bad.d.state(), true);
+    const row2 = host.querySelector('.dp-gate[data-on="credentials"]')!;
+    expect(row2.classList.contains("g-blocked")).toBe(true);
+    expect(host.querySelector('[data-action="deploy:waive"][data-on="credentials"]')).toBeNull();
+    expect(host.querySelector('[data-action="deploy:rollout"]')?.hasAttribute("disabled")).toBe(true);
   });
 });
 

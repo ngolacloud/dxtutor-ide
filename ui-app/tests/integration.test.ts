@@ -164,6 +164,113 @@ describe("the panel", () => {
     expect(conditionText(t, "functional", { ok: true, code: "brand_new", items: [] }, s)).toBe("Unknown state (brand_new).");
   });
 
+  it("S3: shows the reviewer's security findings, and a high one keeps Integrate off", () => {
+    const base = review().verdict;
+    const security = [
+      { severity: "high", category: "A05", file: "src/pay.rs", lines: "2-3", issue: "the cart id is formatted into the SQL", fix: "bind it" },
+      { severity: "low", category: "A09", file: "src/pay.rs", lines: "4", issue: "<b>no</b> audit line" },
+    ];
+    const st = state({
+      review: review({ verdict: { ...base, security } }),
+      gate: { checks: ok(["tests"]), reviewer: no("security", ["A05 src/pay.rs:2-3"]), functional: ok(["Rita"]), ok: false },
+    });
+    expect(st.review!.verdict!.security.map((f) => [f.severity, f.category, f.fix])).toEqual([
+      ["high", "A05", "bind it"],
+      ["low", "A09", ""],
+    ]);
+    document.body.innerHTML = renderPanel(t, { key: "DX-2", state: st, error: null, stage: null, busy: false, detected: null });
+    const rv = document.querySelector(".ig-cond[data-cond=reviewer]")!;
+    expect(rv.textContent).toContain("Blocked by a high security weakness the reviewer found: A05 src/pay.rs:2-3.");
+    const rows = [...document.querySelectorAll(".ig-security tr.bad, .ig-security tr.ok")];
+    expect(rows.map((r) => r.className)).toEqual(["bad", "ok"]);
+    expect(rows[0].textContent).toContain("src/pay.rs:2-3");
+    // the model's text is escaped
+    expect(document.querySelector(".ig-security b")).toBeNull();
+    expect((document.querySelector('[data-action="integration:integrate"]') as HTMLButtonElement).disabled).toBe(true);
+    // none found, and a verdict kept before S3 (no list at all)
+    expect(state().review!.verdict!.security).toEqual([]);
+    document.body.innerHTML = renderPanel(t, { key: "DX-2", state: state(), error: null, stage: null, busy: false, detected: null });
+    expect(document.querySelector(".ig-cond[data-cond=reviewer]")!.textContent).toContain("The reviewer found no security weakness in the diff.");
+  });
+
+  it("S4a: shows the security analysis — tools and findings —, a blocking finding offers «Accept risk…» and an accepted one «Revoke»", () => {
+    const security = {
+      files: 2,
+      lines: 9,
+      tools: [
+        { name: "dxtutor rules", status: "ran", required: true, detail: "" },
+        { name: "cargo-audit", status: "not_installed", required: true, detail: "install cargo-audit" },
+        { name: "semgrep", status: "skipped", required: false, detail: "no .semgrep.yml" },
+      ],
+      findings: [
+        { key: "sec:dxtutor:rs-shell:src/run.rs:aaa", source: "dxtutor", rule: "rs-shell", category: "A05", severity: "medium", file: "src/run.rs", line: 4, message: "a shell", fix: "" },
+        { key: "sec:dxtutor:rs-sql:src/db.rs:bbb", source: "dxtutor", rule: "rs-sql", category: "A05", severity: "high", file: "src/db.rs", line: 2, message: "SQL built from text", fix: "bind parameters" },
+        { key: "sec:missing:cargo:Cargo.lock", source: "sca", rule: "sca-not-installed", category: "A03", severity: "high", file: "Cargo.lock", line: null, message: "no dependency checker", fix: "install cargo-audit" },
+      ],
+    };
+    const accepted = [{ id: 3, key: "sec:missing:cargo:Cargo.lock", kind: "security", label: "A03 Cargo.lock sca-not-installed", reason: "offline CI", actor: "Rita", at: 1, expires: Date.UTC(2026, 11, 30) }];
+    const st = state({
+      review: review({ security }),
+      accepted,
+      gate: { checks: no("security", ["A05 src/db.rs:2 rs-sql"]), reviewer: ok(), functional: ok(["Rita"]), ok: false },
+    });
+    document.body.innerHTML = renderPanel(t, { key: "DX-2", state: st, error: null, stage: null, busy: false, detected: null });
+    const ck = document.querySelector(".ig-cond[data-cond=checks]")!;
+    expect(ck.textContent).toContain("High security findings of the analysis, not accepted: A05 src/db.rs:2 rs-sql.");
+    expect(ck.textContent).toContain("2 file(s), 9 added line(s) analysed.");
+    // a required tool that did not run is red, never green
+    expect(ck.querySelector(".ig-tool.bad")!.textContent).toBe("cargo-audit not installed");
+    expect(ck.querySelector(".ig-tool.wait")!.textContent).toBe("semgrep skipped");
+    const rows = [...ck.querySelectorAll(".ig-security tr.bad, .ig-security tr.ok")];
+    // the high ones first; the accepted one no longer blocks
+    expect(rows.map((r) => [r.className, r.querySelector("code")!.textContent])).toEqual([
+      ["bad", "A05 src/db.rs:2 rs-sql"],
+      ["ok", "A03 Cargo.lock sca-not-installed"],
+      ["ok", "A05 src/run.rs:4 rs-shell"],
+    ]);
+    const accept = [...ck.querySelectorAll('[data-action="integration:risk-accept"]')];
+    expect(accept.map((b) => b.getAttribute("data-on"))).toEqual(["DX-2|sec:dxtutor:rs-sql:src/db.rs:bbb"]);
+    expect(ck.querySelector('[data-action="integration:risk-revoke"]')!.getAttribute("data-on")).toBe("DX-2|3");
+    expect(rows[1].textContent).toContain("accepted by Rita until 2026-12-30: offline CI");
+    expect(ck.querySelector<HTMLSelectElement>("select[name=ig-risk-days]")!.value).toBe("30");
+    expect((document.querySelector('[data-action="integration:integrate"]') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("S4a: a review kept before the analysis asks for another, and an unknown tool status is said as it is", () => {
+    const st = state({ gate: { checks: no("security_missing"), reviewer: ok(), functional: ok(["Rita"]), ok: false } });
+    expect(st.review!.security).toBeNull();
+    expect(st.accepted).toEqual([]);
+    expect(conditionText(t, "checks", st.gate.checks, st)).toBe("This review has no security analysis (it was kept before it existed): review again.");
+    const clean = state({ review: review({ security: { files: 1, lines: 3, tools: [{ name: "x", status: "weird", required: false }], findings: [] } }) });
+    document.body.innerHTML = renderPanel(t, { key: "DX-2", state: clean, error: null, stage: null, busy: false, detected: null });
+    expect(document.body.textContent).toContain("No finding in the added lines nor in the packages the change adds.");
+    expect(document.querySelector(".ig-tool")!.textContent).toBe("x weird");
+    expect(document.querySelector('[data-action="integration:risk-accept"]')).toBeNull();
+  });
+
+  it("E4b: says how the specification did not follow the change, and an unknown finding as it is", () => {
+    const spec = [
+      { code: "UNTRACED", subject: "src/pay.rs", detail: "no requirement covers it" },
+      { code: "CODE_NOT_RECORDED", subject: "RF-2", detail: "covers none of src/pay.rs" },
+      { code: "FROM_THE_FUTURE", subject: "RF-9", detail: "d" },
+    ];
+    const st = state({
+      review: review({ state: "checked", verdict: null, spec }),
+      gate: { checks: no("spec", ["src/pay.rs UNTRACED", "RF-2 CODE_NOT_RECORDED"]), reviewer: no("skipped"), functional: ok(["Rita"]), ok: false },
+      integrate: null,
+    });
+    expect(st.review!.spec).toEqual(spec);
+    expect(state().review!.spec).toEqual([]);
+    document.body.innerHTML = renderPanel(t, { key: "DX-2", state: st, error: null, stage: null, busy: false, detected: null });
+    const cond = document.querySelector(".ig-cond[data-cond=checks]")!.textContent!;
+    expect(cond).toContain("The specification did not follow the change: src/pay.rs UNTRACED, RF-2 CODE_NOT_RECORDED");
+    const rows = [...document.querySelectorAll(".ig-spec li")].map((li) => li.textContent);
+    expect(rows[0]).toBe("src/pay.rs production code that no requirement covers — no requirement covers it");
+    expect(rows[1]).toContain("RF-2 the requirement's «Code:» does not cover");
+    expect(rows[2]).toBe("RF-9 FROM_THE_FUTURE — d");
+    expect(document.querySelector("[data-action='integration:integrate']")?.hasAttribute("disabled") ?? true).toBe(true);
+  });
+
   it("without mandatory checks it offers the detected test command; a running review shows its step and Stop", () => {
     const none = state({ review: null, checks: [], gate: { checks: no("none_set"), reviewer: no("no_review"), functional: no("not_recorded"), ok: false }, request: null, requestBlocked: "the project has no mandatory checks", integrate: null });
     document.body.innerHTML = renderPanel(t, { key: "DX-2", state: none, error: null, stage: null, busy: false, detected: "cargo test" });
@@ -194,6 +301,8 @@ function harness(over: Partial<ReviewGateway> = {}, approved = true) {
     state: vi.fn(async () => current),
     request: vi.fn(async () => 8),
     cancel: vi.fn(async () => true),
+    acceptRisk: vi.fn(async () => ({ id: 9, key: "k", label: "l", reason: "r", actor: "Rita", at: 1, expires: Date.UTC(2026, 11, 31) })),
+    revokeRisk: vi.fn(async () => true),
     integrate: vi.fn(async () => ({ key: "DX-2", target: "main", commit: "c".repeat(40), snapshot: 5, state: "done", session: "S2", worktreeRemoved: false, worktreeKept: [] })),
     onEvent: vi.fn(async (f) => {
       listeners.push(f);
@@ -205,7 +314,7 @@ function harness(over: Partial<ReviewGateway> = {}, approved = true) {
   const deps: ReviewDeps = {
     gateway,
     root: () => "/p",
-    approve: vi.fn(async () => ({ approved, reason: "", decidedAt: 42 })),
+    approve: vi.fn(async () => ({ approved, reason: approved ? "offline CI, accepted" : "", decidedAt: 42 })),
     audit: vi.fn(async () => undefined),
     guard: vi.fn(<T,>(f: () => Promise<T>) => f()),
     reviewer: () => ({ provider: "claude", model: "claude-opus-5-5", language: "en" }),
@@ -278,6 +387,30 @@ describe("the review use case", () => {
     await vi.waitFor(() => expect((h.gateway.state as ReturnType<typeof vi.fn>).mock.calls.length).toBe(reads + 1));
     expect(h.svc.stage("DX-2")).toBeNull();
     expect(h.notes).toContain("Review of DX-2: reviewed.");
+  });
+
+  it("S4a: accepts a finding of the last review with the human's reason, and a refusal accepts nothing and is audited", async () => {
+    const finding = { key: "sec:dxtutor:rs-sql:src/db.rs:bbb", source: "dxtutor", rule: "rs-sql", category: "A05", severity: "high", file: "src/db.rs", line: 2, message: "SQL built from text", fix: "" };
+    const withScan = state({ review: review({ security: { files: 1, lines: 1, tools: [], findings: [finding] } }) });
+    const h = harness();
+    h.set(withScan);
+    await h.svc.open("DX-2");
+    await h.svc.acceptRisk("DX-2", finding.key, 14);
+    expect(h.deps.approve).toHaveBeenCalledWith(expect.objectContaining({ command: "A05 src/db.rs:2 rs-sql", reasonRequired: true, title: "Accept a security risk in DX-2" }));
+    expect(h.gateway.acceptRisk).toHaveBeenCalledWith("/p", "DX-2", finding.key, "offline CI, accepted", 14, 42);
+    expect(h.notes).toContain("Risk accepted until 2026-12-31. Request the review again.");
+    // a finding the review does not have is not asked about
+    await h.svc.acceptRisk("DX-2", "sec:other", 14);
+    expect(h.gateway.acceptRisk).toHaveBeenCalledTimes(1);
+    await h.svc.revokeRisk("DX-2", 9);
+    expect(h.gateway.revokeRisk).toHaveBeenCalledWith("/p", "DX-2", 9, expect.any(Number));
+
+    const r = harness({}, false);
+    r.set(withScan);
+    await r.svc.open("DX-2");
+    await r.svc.acceptRisk("DX-2", finding.key, 30);
+    expect(r.gateway.acceptRisk).not.toHaveBeenCalled();
+    expect(r.deps.audit).toHaveBeenCalledWith("/p", expect.objectContaining({ action: "review.risk.accept", approved: false, command: "A05 src/db.rs:2 rs-sql" }));
   });
 
   it("sets the detected test command as the mandatory check on request", async () => {

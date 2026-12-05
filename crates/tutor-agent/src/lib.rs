@@ -24,6 +24,7 @@
 
 pub mod agent;
 pub mod anthropic;
+pub mod bash_review;
 pub mod checkpoint;
 pub mod conformance;
 pub mod context;
@@ -38,6 +39,7 @@ pub mod openai;
 pub mod os_sandbox;
 pub mod permissions;
 pub mod provider;
+pub mod quota;
 pub mod redact;
 pub mod report;
 pub mod retry;
@@ -50,7 +52,9 @@ pub mod trust;
 pub mod types;
 pub mod workspace;
 
-pub use agent::{Agent, AgentConfig, AgentError, AgentEvent, Decision, PendingCall, TurnOutcome};
+pub use agent::{
+    Advisor, Agent, AgentConfig, AgentError, AgentEvent, Decision, PendingCall, TurnOutcome,
+};
 pub use provider::{
     BlockKind, CacheTtl, Effort, Provider, ProviderError, Request, Response, StopReason,
     StreamEvent, SystemBlock, ThinkingDisplay, ToolDef, Usage,

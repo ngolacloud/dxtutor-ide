@@ -18,6 +18,7 @@
    `features/board.ts`, a separate feature not covered by this ADR; see
    `../index.ts`.) */
 
+import type { TurnDiffInfo, TurnFileDiff } from "../domain/turn-diff";
 import type {
   Mode,
   FileEntry,
@@ -25,7 +26,7 @@ import type {
 import type { VerifyCommand, VerifyKind } from "../domain/project-commands";
 import type { ReplyLanguage } from "../domain/reply-language";
 import type { CodevCopy } from "./messages";
-import type { AgentEvent, AgentOrigin, ApprovalRequest, Checkpoint, ExtensionsStatus, HistoryItem, Permissions, SessionSummary, Todo } from "../domain/agent-events";
+import type { AgentEvent, AgentOrigin, ApprovalRequest, Checkpoint, ExtensionsStatus, HistoryItem, Permissions, SessionSummary, Todo, TrustKind } from "../domain/agent-events";
 import type { LinesCheck, PlanPlace } from "../domain/plan-order";
 import type { LiveSession, SubagentStep } from "../domain/agent-map";
 import type { BacklogProposal } from "../domain/backlog";
@@ -221,6 +222,8 @@ export interface ChatPresenter {
   /** RF-G07: after Stop, the files the turn left changed — «keep» or «discard» (back to the turn's
    *  checkpoint). `settle` replaces the bar with the outcome. */
   stopReview?(ref: CardRef, info: { checkpoint: number; files: string[] }, on: { keep(): void; discard(): void }): { settle(label: string): void };
+  /** Phase 3: «N files changed +A −R · Open diff» at the end of the turn's card. */
+  turnDiff?(ref: CardRef, info: TurnDiffInfo, open: () => void): void;
   hunkReview?(
     ref: ToolRef,
     /** `outside`: RF-G08 — blocks of the call outside the lines the plan gave for the file (a warning, never a block).
@@ -279,6 +282,10 @@ export interface AgentGateway {
     architecture?: boolean;
     /** A backlog session (toolset 11, `/backlog` and `/project`): only these carry `backlog_propose`/`project_propose`. */
     backlog?: boolean;
+    /** A1 (toolset 22, `/debug`): a debugging session — only these carry the `debug` tool (the real debugger). */
+    debug?: boolean;
+    /** A2 (toolset 23, `/pricing`): a pricing session — only these carry the `pricing` tool. */
+    pricing?: boolean;
     /** H2: the project of the workspace the session works in (relative; `null`: the whole workspace). */
     project?: string | null;
     /** Multi Co-Dev (phase 3): the issue's session works in its worktree (the backend finds it). */
@@ -294,11 +301,13 @@ export interface AgentGateway {
   checkpoints(session: string): Promise<Checkpoint[]>;
   /** With `conversation`, the conversation goes back too («Rewind to here»). */
   rewind(session: string, checkpoint: number, conversation?: boolean): Promise<string>;
+  /** Phase 3: one file of a turn's diff (from the turn's checkpoint to the tree its `turn_diff` named). */
+  turnFile?(session: string, checkpoint: number, tree: string, path: string): Promise<TurnFileDiff>;
   /** The project's and the user's permission rules (`.dxtutor/permissions.json`). */
   permissions(root: string): Promise<Permissions>;
   savePermissions(root: string, rules: { allow: string[]; deny: string[] }): Promise<void>;
   extensions(root: string): Promise<ExtensionsStatus>;
-  trust(root: string, kind: "hooks" | "mcp" | "sandbox" | "llm"): Promise<void>;
+  trust(root: string, kind: TrustKind): Promise<void>;
   /** Signs in to a remote MCP server (OAuth, a human action: the browser opens; audited in the backend). */
   mcpSignIn?(root: string, server: string): Promise<void>;
   mcpSignOut?(root: string, server: string): Promise<void>;
@@ -372,6 +381,8 @@ export interface AgentChatDeps {
   canApprove?(): boolean;
   /** The Agent map: what this chat asked each session, and when a session closes. */
   agentMap?: AgentMapSink;
+  /** Phase 3: the panel beside the editor with a turn's diff (absent: the card has no «Open diff»). */
+  turnDiff?: { open(session: string, info: TurnDiffInfo): void };
 }
 
 /** What the agent chat tells the Agent map (the events themselves it hears by itself). */

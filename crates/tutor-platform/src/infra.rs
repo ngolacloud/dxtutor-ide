@@ -139,7 +139,7 @@ pub struct Infra {
     pub manifests: Vec<ManifestSet>,
     /// the folder the guided deploy applies
     pub deploy_manifests: String,
-    /// folders with `.tf` files
+    /// the folders the IaC pipeline runs in: `.tf` files, or a Helm chart
     pub iac: Vec<String>,
     pub environments: Vec<Environment>,
     pub runbooks: Vec<RunbookInfo>,
@@ -585,7 +585,8 @@ mod tests {
                 "deploy/overlays/prod/patch.yaml"
             ]
         );
-        assert_eq!(o.iac, ["infra/prod"]);
+        // a chart is a folder the pipeline runs in (the row opens it); `infra/prod` has the `.tf`
+        assert_eq!(o.iac, ["charts/shop", "infra/prod"]);
         let envs: Vec<(&str, bool)> = o
             .environments
             .iter()

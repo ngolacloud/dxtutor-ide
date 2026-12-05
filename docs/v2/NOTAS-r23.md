@@ -242,8 +242,8 @@ porque o motivo diz o que o desbloqueia. Nada disto foi esquecido: cada item est
 |---|---|---|
 | As chaves antigas em `~/.config/dxtutor/providers.json` continuam em texto | F4c1 | **Feito** (`feat/r23-hardening`): passam para o keychain na primeira leitura (o ficheiro é do assistente e do TUI, não só da UI antiga) |
 | Canary e blue-green no deploy | F4c2 | **Canary feito** (ponto 4, abaixo); blue-green continua de fora |
-| Credenciais dinâmicas do Vault durante o rollout | F4c2 | O rollout usa a identidade do kubeconfig |
-| Terragrunt e Helm no pipeline de IaC | F4b | O pipeline cobre tofu/terraform |
+| Credenciais dinâmicas do Vault durante o rollout | F4c2 | **Feito** (ponto 4, parte b, abaixo) |
+| Terragrunt e Helm no pipeline de IaC | F4b | **Helm feito** (ponto 4, parte c, abaixo); o Terragrunt continua de fora |
 | Separador «Golden paths» | F4b | Precisa de definir o que é um golden path no projecto |
 | Comentários do Co-Dev ancorados às linhas do diff de um PR | F5b | Hoje vêm no chat; exige um tipo de contexto novo no Co-Dev (fora do âmbito, Q3) |
 | Depurador: watches fixos no código, «condition insights», Parallel Stacks, vistas de deque, layout de memória, heap | F2a/F2b | Listados no brief; nenhum bloqueio |
@@ -408,6 +408,94 @@ O primeiro item do ponto 4. O passo «Estratégia», que até aqui só dizia «r
   executáveis, mas são de produção e para a PESSOA correr depois: não entram nesta regra.
 - **Limites:** só pods, como acima; blue-green continua de fora; e a análise não para o canary sozinha (não há
   rollback automático: quem decide é o humano).
+
+## Credenciais curtas do Vault para o cluster (ponto 4, parte b — 2026-12-03)
+
+O segundo item do ponto 4. Até aqui um deploy corria com a identidade do `~/.kube/config` de quem está ao teclado:
+quem consegue abrir a IDE aplica em produção com os direitos dessa identidade, e essa identidade não expira.
+
+- **Declara-se por ambiente**, no `.dxtutor/deploy.json`: `environments.<ambiente>.kubeCreds` com `mount` e `role` — o
+  motor de segredos do Kubernetes do Vault (`<mount>/creds/<role>`), que emite um token de uma service account com o
+  TTL do lease. Sem a declaração nada muda: a verificação fica «ignorada» e o deploy corre com o kubeconfig da pessoa,
+  como antes.
+- **O token nunca vai na linha de comandos.** O `/proc/<pid>/cmdline` é legível por qualquer processo da máquina, por
+  isso `--token` está fora de questão: o token vai num kubeconfig temporário **0600** (o que o `tempfile` cria),
+  apagado quando a operação acaba. Esse ficheiro leva o cluster e o certificado do humano
+  (`kubectl config view --minify --flatten`, que embute um `certificate-authority` em ficheiro) e um utilizador NOVO
+  com o token do Vault — a credencial da pessoa nunca entra lá. O contexto mantém o nome, por isso o comando só difere
+  do dela no caminho do kubeconfig. Medido: o `kubectl` 1.36 lê um kubeconfig em JSON (YAML é um superconjunto).
+- **O que se mostra não é o que corre** (`Target.run_kubeconfig`, `#[serde(skip)]` — só o backend o pode pôr, nunca a
+  UI): os comandos do plano que a pessoa aprova, e cada linha `$ …` do rollout, continuam a nomear o kubeconfig dela;
+  um caminho numa pasta temporária não lhe diria nada e o comando aprovado tem de ser o que ela consegue ler.
+- **Todas as chamadas ao cluster do deploy usam a credencial** — as verificações incluídas, e o ensaio da política de
+  admissão à frente delas: um `--dry-run=server` que passa com uma identidade e um `apply` que corre com outra é
+  precisamente o buraco que isto fecha. Também o canary (planear, começar, abortar). Ficam de fora a verificação de
+  staging num deploy de produção (é outro cluster — o `run_kubeconfig` é limpo de propósito ao construir esse alvo) e
+  as leituras de conselho do canary pedidas de fora (`deploy_canary_status`), que só informam um humano e custariam um
+  lease por clique — a listagem que o abort faz antes de apagar já corre com a credencial, é a mesma operação.
+- **Um lease por operação, revogado no fim** (`Drop` da sessão: revogar e apagar o ficheiro, mesmo quando a operação
+  falha a meio). O plano pede o seu, o rollout pede outro — nenhum vive mais do que a operação que o pediu, e o token
+  deixa de servir quando ela acaba, não quando o TTL se esgota.
+- **Não a ter bloqueia, e nenhuma excepção a levanta.** A verificação nova, `credentials`, mostra-se no passo 2
+  (Identidade) e não nas Verificações, porque é a identidade do deploy: «ok» diz o que o Vault emitiu, a service
+  account e o TTL, e quem o cluster vê (`kubectl auth whoami`); o Vault não emitir, ou o cluster **recusar** o token
+  (`Unauthorized`, `401`, `forbidden`), é `failed` — voltar à identidade do humano em silêncio é exactamente o que esta
+  funcionalidade evita. Um cluster que não consegue CONFIRMAR (um Kubernetes mais antigo, sem rota) deixa a verificação
+  verde com o motivo escrito: emitir é a parte que esta verificação possui.
+- Nenhum comando novo (continuam **367**): é a mesma `deploy_plan`/`deploy_rollout` e as do canary.
+- **Prova:** 3 testes novos (`cargo test -p tutor-platform deploy`) contra um Vault falso e um `kubectl` falso — o
+  caminho feliz (o ficheiro que o `kubectl` recebeu tem o token do Vault, o cluster e o certificado do humano e **não**
+  o token dele, tem modo 600, já não existe quando o plano volta, as verificações correram com ele, os comandos
+  aprovados continuam a nomear o kubeconfig do humano, e cada lease foi revogado), o Vault a recusar (verificação
+  `failed`, bloqueia, sem excepção, e o rollout não aplica nada) e o cluster a recusar o token; 1 na UI
+  (`deploy.test.ts`: a verificação está na Identidade, nunca nas Verificações, e falhada não tem botão de excepção); e o
+  passo `deploy` do auto-teste, na app real: declarado sem Vault, a verificação vem `failed`, bloqueia e o rollout é
+  recusado no Rust mesmo com uma excepção escrita.
+- **Limites:** só o motor de segredos do Kubernetes do Vault (um `exec` de credential plugin, ou o IAM de uma cloud,
+  seria outro caminho); o lease não se renova a meio de uma operação longa (o TTL do role tem de cobrir o rollout); e um
+  `kubectl` que a pessoa corra no seu terminal continua a ser a identidade dela.
+
+## Charts do Helm no pipeline de IaC (ponto 4, parte c — 2026-12-03)
+
+Uma pasta de infraestrutura nem sempre é Terraform. O pipeline passou a conhecer **charts do Helm**: as mesmas etapas
+que já existiam, pela ordem que faz sentido num chart.
+
+- **Como se decide:** uma pasta com um `Chart.yaml` e SEM ficheiros `.tf` é um chart (`iac::chart_of`/`has_tf`); com os
+  dois, continua a ser Terraform e nada muda. O `iac_dirs` do Ops passou a listar também as pastas de charts (e já não
+  entra nos `charts/`/`templates/` delas, que não são pastas de infraestrutura por si).
+- **«Pasta do pipeline» e «pasta de Terraform» deixaram de ser a mesma pergunta** (apanhado pelo CI deste PR): o
+  `iac_dirs` é a lista do pipeline (charts incluídos — as linhas «IaC folders» do painel Infra abrem o pipeline nelas),
+  e o `tf_dirs` é só o Terraform. Quem pergunta por `.tf` usa o segundo: o portão de **drift** do deploy, porque um
+  chart não tem estado e nada deriva dele — com o `iac_dirs` um projecto só com chart passava de «não tem IaC»
+  (saltado) a «não ligado», e em produção isso BLOQUEIA o deploy por um drift que ninguém pode ligar
+  (`a_chart_only_project_has_no_drift_to_connect`).
+- **As etapas:** `lint` → `template` → `checkov` → `trivy` → `conftest` (`ORDER_HELM`). O `helm template` É o plano:
+  escreve o que o chart desenha e a etapa diz quantos objectos são e qual template deu cada um (`# Source:`). O
+  `PipelineRun` ganhou `kind` (`"terraform"` ou `"helm"`) e, num chart, não há ficheiro de plano nem `apply` — aplicar
+  um chart é o deploy guiado, e a UI di-lo em vez de dizer «sem alterações».
+- **Medido, não adivinhado** (helm 4.3.0, checkov 3.2, trivy 0.58, conftest 0.56):
+  - o `trivy config <pasta do chart>` desenha o chart ele mesmo e aponta para a linha REAL do template — por isso os
+    argumentos não mudaram e não há mapeamento de linhas nenhum a fazer;
+  - o `checkov --framework helm` desenha para uma pasta sua e devolve caminhos `/<nome do chart>/templates/x.yaml`,
+    com as linhas do YAML desenhado: o prefixo tira-se (`fix_chart_paths`) para o caminho ser o do ficheiro que a
+    pessoa edita, e a linha fica a do desenho (é o que o checkov sabe);
+  - o `conftest` não lê um chart: lê YAML — por isso recebe o ficheiro que o `template` escreveu;
+  - o `helm lint` devolve `[INFO]`/`[WARNING]`/`[ERROR]` com as linhas seguintes indentadas a pertencerem ao mesmo
+    achado, e o código de saída não é de fiar: lê-se a saída (`parse_helm_lint`); o `INFO` é conselho sobre o
+    `Chart.yaml`, não um achado.
+- **O que falha, falha:** um template que não desenha bloqueia (`template` falhado) e os scanners que precisavam do
+  desenho ficam «saltado» em vez de verdes. Dependências não vendoradas dão a dica exacta (`helm dependency build`).
+  Os achados têm a mesma chave estável dos de Terraform, por isso aceitar um risco funciona igual.
+- **Limites:** o chart desenha-se com os `values.yaml` dele (não com os valores de um ambiente — isso é o deploy
+  guiado); sem `infracost` para charts; e o **Terragrunt continua de fora** (precisa do binário, que não está nesta
+  máquina).
+- **Prova:** `cargo test -p tutor-eval --lib iac::` — `reads_what_helm_says` (os parsers, sem ferramentas),
+  `real_pipeline_with_a_helm_chart` (chart real com um contentor privilegiado e uma política rego: as 5 etapas, os
+  objectos desenhados, o conftest a apanhá-lo, aceitar o achado a passar a etapa, o trivy a apontar para
+  `templates/deployment.yaml` com a linha, e nenhum caminho do checkov com o nome do chart) e
+  `a_chart_that_does_not_render_fails` (o `template` falhado, o conftest saltado, e a dica das dependências) — cada um salta com o motivo escrito quando a ferramenta não está instalada;
+  `cargo test -p tutor-platform --lib deploy:: infra::` (o portão de drift de um projecto só com chart, e a lista do
+  painel); e `tests/ops.test.ts` na UI (as etapas do chart, nenhum «apply», e o achado a apontar para o template).
 
 ## A seguir
 

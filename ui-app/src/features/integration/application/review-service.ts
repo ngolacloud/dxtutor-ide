@@ -7,7 +7,7 @@
    auditoria por aqui (o Rust não chega a saber delas). Uma issue é aqui a sua referência (`domain/issue-ref.ts`: a
    chave, com o projecto do workspace quando não é da raiz). Sem DOM, sem window. */
 
-import { canIntegrate, short, type Check, type ReviewEvent, type ReviewState } from "../domain/types";
+import { canIntegrate, secLabel, short, type Check, type ReviewEvent, type ReviewState } from "../domain/types";
 import { boardOf, issueRef, parseRef, refLabel } from "../domain/issue-ref";
 import type { ReviewDeps } from "./ports";
 
@@ -51,6 +51,8 @@ export function makeReviewService(deps: ReviewDeps) {
         return deps.copy("stage_check", { name: e.name ?? "?" });
       case "rules":
         return deps.copy("stage_rules");
+      case "security":
+        return deps.copy("stage_security");
       case "reviewer":
         return deps.copy("stage_reviewer");
       case "reviewer-tool":
@@ -175,6 +177,52 @@ export function makeReviewService(deps: ReviewDeps) {
     });
   }
 
+  /** S4a: «Aceitar o risco» de um achado da última revisão: o diálogo partilhado pede o motivo; o Rust verifica
+   *  o papel (Tech Lead, Arquitecto, PO quando o `team.json` tem pessoas), audita e grava por `days` dias. Uma
+   *  recusa do humano vai ao registo de auditoria. A porta só se abre na revisão seguinte (o analisador corre de novo). */
+  function acceptRisk(key: string, finding: string, days: number): Promise<void> {
+    return once(key, async () => {
+      const root = deps.root();
+      const at = parseRef(key);
+      const f = states.get(key)?.review?.security?.findings.find((x) => x.key === finding);
+      if (!root || !f) return;
+      const req = {
+        title: deps.copy("riskApprovalTitle", { key: refLabel(key) }),
+        command: secLabel(f),
+        scope: deps.copy("riskApprovalScope", { severity: f.severity, source: f.source, message: f.message }),
+        reasonRequired: true,
+      };
+      const d = await deps.approve(req);
+      if (!d.approved) {
+        await deps.audit(boardOf(root, at.project), { feature: "codev", action: "review.risk.accept", command: secLabel(f), scope: req.scope, approved: false, decidedAt: d.decidedAt }).catch(() => undefined);
+        deps.notify(deps.copy("refused"));
+        return;
+      }
+      try {
+        const r = await deps.gateway.acceptRisk(root, at.key, f.key, d.reason, days, d.decidedAt, ...tail(at.project));
+        deps.notify(deps.copy("riskAccepted", { until: new Date(r.expires).toISOString().slice(0, 10) }));
+      } catch (e: unknown) {
+        deps.notify(deps.copy("failed", { error: msg(e) }));
+      }
+      await refresh(key);
+    });
+  }
+
+  function revokeRisk(key: string, id: number): Promise<void> {
+    return once(key, async () => {
+      const root = deps.root();
+      const at = parseRef(key);
+      if (!root) return;
+      try {
+        await deps.gateway.revokeRisk(root, at.key, id, Date.now(), ...tail(at.project));
+        deps.notify(deps.copy("riskRevoked"));
+      } catch (e: unknown) {
+        deps.notify(deps.copy("failed", { error: msg(e) }));
+      }
+      await refresh(key);
+    });
+  }
+
   /** Sem verificações obrigatórias: grava o comando de testes detectado como a verificação do projecto
    *  (um clique num botão que diz o comando; a op `settings` do Project). */
   function useDetected(key: string): Promise<void> {
@@ -201,6 +249,8 @@ export function makeReviewService(deps: ReviewDeps) {
     cancel,
     integrate,
     useDetected,
+    acceptRisk,
+    revokeRisk,
     /** A issue cujo painel está aberto. */
     opened: (): string | null => opened,
     state: (key: string): ReviewState | null => states.get(key) ?? null,

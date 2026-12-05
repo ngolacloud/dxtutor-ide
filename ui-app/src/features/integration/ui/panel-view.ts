@@ -6,7 +6,7 @@
    `data-on` = a issue). Não toca no `window` (regra A8). */
 
 import { esc } from "../../../core";
-import { blockers, canIntegrate, checkRows, conditions, evidenceText, short, type Condition, type ConditionId, type ReviewState } from "../domain/types";
+import { blockers, canIntegrate, checkRows, conditions, evidenceText, secLabel, securityRows, short, type Condition, type ConditionId, type ReviewState, type SecurityFinding } from "../domain/types";
 import { INTEGRATION_MESSAGES, type IntegrationKey } from "../application/messages";
 
 export type T = (k: IntegrationKey, p?: Record<string, string | number>) => string;
@@ -27,7 +27,15 @@ export function conditionText(t: T, id: ConditionId, c: Condition, s: ReviewStat
 const btn = (action: string, key: string, label: string, title: string, opts: { disabled?: boolean; cls?: string } = {}): string =>
   `<button class="mini${opts.cls ? ` ${opts.cls}` : ""}" data-action="integration:${action}" data-on="${esc(key)}" title="${esc(title)}"${opts.disabled ? " disabled" : ""}>${esc(label)}</button>`;
 
-function checksBody(t: T, s: ReviewState, running: boolean): string {
+/** E4b: o nome de um achado da especificação; um código que o painel não conhece mostra-se tal e qual. */
+function specLabel(t: T, code: string): string {
+  const k = `sp_${code}`;
+  const known = ["sp_REQUIREMENT_MISSING", "sp_CODE_NOT_RECORDED", "sp_UNTRACED", "sp_SPEC_ERROR"] as const;
+  const hit = known.find((x) => x === k);
+  return hit ? t(hit) : code;
+}
+
+function checksBody(t: T, s: ReviewState, running: boolean, key: string, busy: boolean): string {
   const rows = checkRows(s)
     .map(({ name, command, run }) => {
       const st = run
@@ -46,8 +54,60 @@ function checksBody(t: T, s: ReviewState, running: boolean): string {
   const arch = r && r.arch.length
     ? `<ul class="ig-arch">${r.arch.map((a) => `<li><code class="notr">${esc(a.path)}${a.line ? `:${a.line}` : ""}</code> ${esc(a.rule)} — ${esc(a.message)}</li>`).join("")}</ul>`
     : "";
+  const spec = r && r.spec.length
+    ? `<ul class="ig-arch ig-spec">${r.spec.map((f) => `<li><code class="notr">${esc(f.subject)}</code> ${esc(specLabel(t, f.code))} — <span class="notr">${esc(f.detail)}</span></li>`).join("")}</ul>`
+    : "";
   const scan = r && r.scanFindings ? `<p class="ig-warn">${esc(t("scanFindings", { n: r.scanFindings }))}</p>` : "";
-  return (rows ? `<ul class="ig-runs">${rows}</ul>` : "") + arch + scan;
+  return (rows ? `<ul class="ig-runs">${rows}</ul>` : "") + arch + spec + scan + analysisBody(t, s, key, busy);
+}
+
+/** S4a: the enforced security analysis of the candidate — the tools (a missing dependency checker is a high
+ *  finding, never green) and the findings; a blocking one can be accepted by a person, with a reason. */
+function analysisBody(t: T, s: ReviewState, key: string, busy: boolean): string {
+  const scan = s.review?.security;
+  if (!scan) return "";
+  const sev = (x: string): string => (x === "high" ? t("sev_high") : x === "medium" ? t("sev_medium") : x === "low" ? t("sev_low") : x);
+  const tool = (x: string): string =>
+    x === "ran" ? t("tool_ran") : x === "not_installed" ? t("tool_not_installed") : x === "failed" ? t("tool_failed") : x === "skipped" ? t("tool_skipped") : x;
+  const tools = scan.tools.length
+    ? `<p class="ig-dim">${esc(t("secTools"))}: ${scan.tools
+        .map((x) => `<span class="ig-tool ${x.status === "ran" ? "ok" : x.required ? "bad" : "wait"}" title="${esc(x.detail)}"><span class="notr">${esc(x.name)}</span> ${esc(tool(x.status))}</span>`)
+        .join(" · ")}</p>`
+    : "";
+  const day = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
+  const rows = securityRows(s)
+    .map(({ f, blocks, accepted }) => {
+      const act = accepted
+        ? `<div class="ig-dim">${esc(t("secAccepted", { actor: accepted.actor, until: day(accepted.expires), reason: accepted.reason }))} ${btn("risk-revoke", `${key}|${accepted.id}`, t("secRevoke"), t("secRevokeTitle"), { disabled: busy })}</div>`
+        : blocks
+          ? btn("risk-accept", `${key}|${f.key}`, t("secAccept"), t("secAcceptTitle"), { disabled: busy })
+          : "";
+      return `<tr class="${blocks ? "bad" : "ok"}"><td>${esc(sev(f.severity))}</td><td class="notr">${esc(f.category)}</td><td><code class="notr">${esc(secLabel(f))}</code><div>${esc(f.message)}</div>${f.fix ? `<div class="ig-dim">${esc(f.fix)}</div>` : ""}${act}</td></tr>`;
+    })
+    .join("");
+  const days = rows.includes("integration:risk-accept")
+    ? `<label class="ig-dim">${esc(t("secDays"))} <select name="ig-risk-days">${[7, 14, 30].map((n) => `<option value="${n}"${n === 30 ? " selected" : ""}>${esc(t("secDaysN", { n }))}</option>`).join("")}</select></label>`
+    : "";
+  return (
+    `<h4 class="ig-sec">${esc(t("secScan"))}</h4><p class="ig-dim">${esc(t("secScanned", { files: scan.files, lines: scan.lines }))}</p>${tools}` +
+    (rows
+      ? `<table class="ig-verdict ig-security"><tr><th>${esc(t("severity"))}</th><th>OWASP</th><th>${esc(t("weakness"))}</th></tr>${rows}</table>${days}`
+      : `<p class="ig-dim">${esc(t("secNone"))}</p>`)
+  );
+}
+
+/** S3: what the reviewer found reading the diff against the OWASP Top 10 (a `high` one blocks the gate). */
+function securityBody(t: T, found: SecurityFinding[]): string {
+  const sev = (x: string): string => (x === "high" ? t("sev_high") : x === "medium" ? t("sev_medium") : x === "low" ? t("sev_low") : x);
+  const rows = found
+    .map(
+      (f) =>
+        `<tr class="${f.severity === "high" ? "bad" : "ok"}"><td>${esc(sev(f.severity))}</td><td class="notr">${esc(f.category)}</td><td><code class="notr">${esc(f.file)}:${esc(f.lines)}</code><div>${esc(f.issue)}</div>${f.fix ? `<div class="ig-dim">${esc(f.fix)}</div>` : ""}</td></tr>`,
+    )
+    .join("");
+  return `<h4 class="ig-sec">${esc(t("security"))}</h4>` + (rows
+    ? `<table class="ig-verdict ig-security"><tr><th>${esc(t("severity"))}</th><th>OWASP</th><th>${esc(t("weakness"))}</th></tr>${rows}</table>`
+    : `<p class="ig-dim">${esc(t("securityNone"))}</p>`);
 }
 
 function reviewerBody(t: T, s: ReviewState): string {
@@ -63,7 +123,7 @@ function reviewerBody(t: T, s: ReviewState): string {
     )
     .join("");
   const by = t("verdictBy", { overall: status(v.overall), model: s.review?.reviewer ?? "?", tokens: (s.review?.tokensIn ?? 0) + (s.review?.tokensOut ?? 0) });
-  return `<p class="ig-summary">${esc(v.summary)}</p><table class="ig-verdict"><tr><th>#</th><th>${esc(t("criterion"))}</th><th>${esc(t("status"))}</th><th>${esc(t("evidence"))}</th></tr>${rows}</table><div class="ig-dim">${esc(by)}</div>`;
+  return `<p class="ig-summary">${esc(v.summary)}</p><table class="ig-verdict"><tr><th>#</th><th>${esc(t("criterion"))}</th><th>${esc(t("status"))}</th><th>${esc(t("evidence"))}</th></tr>${rows}</table>${securityBody(t, v.security)}<div class="ig-dim">${esc(by)}</div>`;
 }
 
 export interface PanelModel {
@@ -93,7 +153,7 @@ export function renderPanel(t: T, m: PanelModel): string {
   const stage = m.stage ? `<p class="ig-stage">${esc(m.stage)}</p>` : "";
   const sections = conditions(s.gate)
     .map(({ id, c }) => {
-      const body = id === "checks" ? checksBody(t, s, running) : id === "reviewer" ? reviewerBody(t, s) : "";
+      const body = id === "checks" ? checksBody(t, s, running, m.key, m.busy) : id === "reviewer" ? reviewerBody(t, s) : "";
       const fix =
         id === "checks" && c.code === "none_set"
           ? m.detected

@@ -72,7 +72,7 @@ describe("the snapshot and the board selectors", () => {
     expect(branchName(p.issues[1])).toBe("fix/prj-2-fix-moved-iterator");
     expect(keyIn("feature/prj-12-x", "PRJ")).toBe("PRJ-12");
     expect(keyIn("XPRJ-1", "PRJ")).toBeNull();
-    expect(viewsFor("kanban")).toEqual(["board", "backlog", "releases", "reports", "settings"]);
+    expect(viewsFor("kanban")).toEqual(["board", "backlog", "releases", "reports", "spec", "settings"]);
     expect(viewsFor("scrum")).toContain("planning");
     expect(viewsFor("scrum")).toContain("retro");
   });

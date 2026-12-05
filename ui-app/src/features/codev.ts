@@ -32,6 +32,7 @@ import { composerActions, composerAsk, mountComposer, refreshComposer, resetComp
 import { presenter } from "./codev/ui/chat-view";
 import { makeAsk } from "./codev/application/ask";
 import type { Sampler } from "./codev/application/ports";
+import type { TrustKind } from "./codev/domain/agent-events";
 import { hunkContext, selectionContext, type AskContext, type AskRequest } from "./codev/domain/ask";
 import { codevAsk as codevAskRegistry } from "../app/codev-ask";
 import { codevIssue } from "../app/codev-issue";
@@ -45,6 +46,10 @@ import { CODEV_ENGINE_MESSAGES } from "./codev/application/messages";
 import { CODEV_CHAT_MESSAGES } from "./codev/ui/chat-messages";
 import { BACKLOG_MESSAGES } from "./codev/ui/backlog-messages";
 import { backlogCommand } from "./codev/domain/backlog";
+import { debugCommand } from "./codev/domain/debug";
+import { CODEV_DEBUG_MESSAGES } from "./codev/ui/debug-messages";
+import { pricingCommand } from "./codev/domain/pricing-command";
+import { CODEV_PRICING_MESSAGES } from "./codev/ui/pricing-messages";
 import { cacheHitPercent } from "./codev/domain/pricing";
 import {
   codevEngine,
@@ -65,12 +70,18 @@ import {
   codevRun,
   agentMapView,
   codevsView,
+  codevSessions,
+  agentMapStore,
+  worktrees as codevWorktrees,
 } from "./codev/index";
+import { issueLabel } from "./codev/application/codev-sessions";
 import { services } from "../app/services";
 import type { ChatMessage } from "../app/store/agent";
 
 const tc = translator(CODEV_CHAT_MESSAGES);
 const tb = translator(BACKLOG_MESSAGES);
+const td = translator(CODEV_DEBUG_MESSAGES);
+const tpr = translator(CODEV_PRICING_MESSAGES);
 
 /* ───── dados de config/estado do Co-Dev: exportados; o config e a ponte (avaliam antes) lêem-nos pelo registo (U7j) ───── */
 export const ROLE: Record<string, string> = { plan: 'Planeador', code: 'Programador', review: 'Revisor', judge: 'Juiz', local: 'Privado / offline' };
@@ -204,6 +215,16 @@ function handlePrompt(q: string, images?: Array<{ name: string; data: string }>)
   if (backlogCommand(q)) {
     // /backlog and /project (toolset 11): a backlog session; the backend expands the command
     if (!codevEngine.agentBacklog(q)) { user(q); card('co-dev', tb('needsDesktop')); }
+    return;
+  }
+  if (debugCommand(q)) {
+    // /debug (A1, toolset 22): a debugging session with the real debugger; the backend expands the command
+    if (!codevEngine.agentDebug(q)) { user(q); card('co-dev', td('needsDesktop')); }
+    return;
+  }
+  if (pricingCommand(q)) {
+    // /pricing (A2, toolset 23): a pricing session with the host's arithmetic; the backend expands the command
+    if (!codevEngine.agentPricing(q)) { user(q); card('co-dev', tpr('needsDesktop')); }
     return;
   }
   if (q === '/comandos') {
@@ -387,7 +408,7 @@ const ACTIONS: ActionTable = {
       void codevRun.savePermissions(lines('allow'), lines('deny'));
     },
   },
-  "hx-trust": { on: "click", run: (e) => void codevRun.trust(e.on as 'hooks' | 'mcp' | 'sandbox') },
+  "hx-trust": { on: "click", run: (e) => void codevRun.trust(e.on as TrustKind) },
   "hx-refresh": { on: "click", run: () => void codevRun.refresh() },
   /* MCP: sign in to a remote server, sign out, review a tool's changed definition (data-on = server|tool) */
   "hx-mcp-signin": { on: "click", run: (e) => void codevRun.mcpSignIn(e.on) },
@@ -492,5 +513,24 @@ const settingsWithLanguage=(t: unknown,host: HTMLElement)=>{renderSettingsPage(t
 VIEW.settings=(t,host)=>{const d=desktopPorts.codev;if(d&&d.settings)d.settings(t,host,settingsWithLanguage);else settingsWithLanguage(t,host);};
 /* o que a ponte do Co-Dev e a conta lêem (ADR-0004, U7h): avaliam antes deste módulo, por isso usam o registo */
 services.codev = { STOP, SAFE, DANGER, provFor, who, openSettings, MODES, ROUTE, provState, agCtl, openManager };
+/* a barra lateral «Sessions» (features/sessions): as conversas abertas com o que o mapa de agentes sabe delas
+   (pedido, modelo, quando), as issues à espera e as worktrees do Co-Dev; «show» mostra a conversa no painel */
+services.codevWork = {
+  slots: () => {
+    const map = agentMapStore.snapshot().sessions;
+    return codevSessions.slots().map((s) => {
+      const m = s.session ? map.find((x) => x.id === s.session) : undefined;
+      const state = s.waiting ? "waiting" : s.running || m?.status === "running" ? "working" : !m ? "idle" : m.status === "failed" ? "failed" : "done";
+      return { id: s.id, session: s.session, issue: s.issue ? issueLabel(s.issue, s.project) : null, project: s.project || ".", request: m?.request ?? "", model: m?.model ?? "", started: m?.started ?? null, ended: m?.ended ?? null, state, selected: s.selected, worktree: s.worktree?.key ?? null };
+    });
+  },
+  queued: () => codevSessions.queued(),
+  worktrees: () => codevWorktrees.listed().map((w) => ({ key: w.key, branch: w.branch, path: w.path, project: w.project ?? ".", dirty: w.dirty.length, gone: w.prunable })),
+  show: (id) => { codevSessions.select(id); focusAgent(); },
+  onChange: (f) => {
+    const offs = [codevSessions.onChange(f), agentMapStore.onChange(f), codevWorktrees.onChange(f)];
+    return () => offs.forEach((off) => off());
+  },
+};
 /* a escolha da língua nas Definições chama o setLocale publicado, no acto (era `onclick` inline — ADR-0004, U5c) */
 registerActions({ "codev:setLocale": { click: (c) => void callGlobal("setLocale", c.on) } });

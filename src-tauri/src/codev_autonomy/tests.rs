@@ -384,6 +384,75 @@ fn a_criterion_not_met_stops_before_the_integration() {
 }
 
 #[test]
+fn a_high_security_finding_stops_before_the_integration() {
+    let w = World::new();
+    w.approve();
+    delegate(&w, &["review", "integrate"]);
+    let mut v = all_met();
+    v["security"] = json!([{"severity": "high", "category": "A05", "file": "src/pay.rs", "lines": "1",
+        "issue": "SQL built from the cart id"}]);
+    let r = rig(&w, Some(vec![verdict_call("v1", v), say("done")]));
+    let before = head(&w);
+    review_now(&r.rt, &w.at(), &w.key, Trigger::SessionFinished);
+    assert_eq!(
+        events(&w),
+        vec![
+            ev("review", "started", "requested"),
+            ev("review", "stopped", "security")
+        ]
+    );
+    // even asked directly, the gate refuses
+    let s = integrate_now(&r.rt, &w.at(), &w.key, Trigger::FunctionalApproved).unwrap();
+    assert_eq!(s.code, "security");
+    assert_eq!(head(&w), before);
+}
+
+/// S4a: a high finding of the enforced analysis stops it before the reviewer (it never accepts a risk); once a
+/// person accepts the risk and asks the review again, the integration goes on.
+#[test]
+fn a_high_finding_of_the_security_analysis_stops_it_until_a_person_accepts_the_risk() {
+    let w = World::new();
+    let dir = wt::find(w.p(), &w.wbase, &w.key).unwrap().unwrap().dir;
+    std::fs::write(
+        std::path::Path::new(&dir).join("src/db.rs"),
+        "pub fn f(c: &rusqlite::Connection, n: &str) {\n    let _ = c.execute(&format!(\"DELETE FROM t WHERE n = '{n}'\"), []);\n}\n",
+    )
+    .unwrap();
+    wt::commit(w.p(), &w.wbase, &w.key, "db").unwrap();
+    w.approve();
+    delegate(&w, &["review", "integrate"]);
+    let r = rig(&w, Some(vec![verdict_call("v1", all_met()), say("done")]));
+    let before = head(&w);
+    review_now(&r.rt, &w.at(), &w.key, Trigger::SessionFinished);
+    assert_eq!(
+        events(&w),
+        vec![
+            ev("review", "started", "requested"),
+            ev("review", "stopped", "security")
+        ]
+    );
+    let s = integrate_now(&r.rt, &w.at(), &w.key, Trigger::FunctionalApproved).unwrap();
+    assert_eq!(s.code, "security");
+    assert_eq!(head(&w), before);
+    // the same tips are not reviewed again by itself
+    review_now(&r.rt, &w.at(), &w.key, Trigger::SessionFinished);
+    assert_eq!(head(&w), before);
+    // a person accepts the risk and asks the review again; then the integration goes on
+    let f = w.state().review.unwrap().security.unwrap().findings[0]
+        .key
+        .clone();
+    crate::codev_review::accept_risk(&w.db, &w.at(), &w.key, &f, "test data only", 7, Some(3))
+        .unwrap();
+    w.review(reviewer(scripted(vec![
+        verdict_call("v2", all_met()),
+        say("ok"),
+    ])));
+    let s = integrate_now(&r.rt, &w.at(), &w.key, Trigger::ReviewDone).unwrap();
+    assert_eq!(s.code, "integrated", "{s:?}");
+    assert_ne!(head(&w), before);
+}
+
+#[test]
 fn failing_checks_stop_it_and_the_reviewer_never_runs() {
     let w = World::new();
     delegate(&w, &["review", "integrate"]);

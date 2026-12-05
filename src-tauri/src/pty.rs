@@ -289,6 +289,12 @@ fn base_env(cmd: &mut CommandBuilder, env: Option<HashMap<String, String>>) {
     if std::env::var_os("LANG").is_none() && std::env::var_os("LC_ALL").is_none() {
         cmd.env("LANG", "C.UTF-8");
     }
+    // the human's own terminal: their git with their config (the IDE's hardening is for the IDE's git)
+    if std::env::var_os(tutor_eval::git::HARDENED_MARK).is_some() {
+        for k in tutor_eval::git::hardened_names() {
+            cmd.env_remove(k);
+        }
+    }
     for (k, v) in env.unwrap_or_default() {
         cmd.env(k, v);
     }
@@ -372,6 +378,42 @@ pub async fn pty_spawn(
         cmd.cwd(d);
     }
     spawn_with_command(app, state, id, rows, cols, cmd, label, on_exit, is_task)
+}
+
+/// Spawn an external agent's `program` (resolved by `crate::agents`, never a line from the UI) on a PTY
+/// as terminal `id`, in `cwd`, with the login shell's environment (the agent finds its node, its
+/// credentials and the project's tools as in the person's own terminal). Interactive: its output is
+/// masked as it comes (no hold — the agent redraws its screen a key at a time), and its exit code
+/// arrives in `pty://exit` like any terminal's.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn spawn_agent(
+    app: AppHandle,
+    state: State<'_, PtyState>,
+    id: String,
+    rows: u16,
+    cols: u16,
+    program: &std::path::Path,
+    label: &str,
+    cwd: &std::path::Path,
+) -> Result<(), String> {
+    let mut cmd = CommandBuilder::new(program);
+    cmd.env_clear();
+    for (k, v) in crate::shellenv::get() {
+        cmd.env(k, v);
+    }
+    base_env(&mut cmd, None);
+    cmd.cwd(cwd);
+    spawn_with_command(
+        app,
+        state,
+        id,
+        rows,
+        cols,
+        cmd,
+        label.to_string(),
+        None,
+        false,
+    )
 }
 
 /// Spawn a terminal instance INSIDE the persistent devcontainer session for `root`

@@ -4,6 +4,8 @@
    Puro: sem DOM, sem Tauri. Os payloads chegam do IPC como `unknown`; `parse*` estreita-os
    e devolve `null` para formas desconhecidas (o adaptador ignora-as em vez de rebentar). */
 
+import { validTurnDiff, type TurnDiffInfo } from "./turn-diff";
+
 export interface Usage {
   input_tokens: number;
   output_tokens: number;
@@ -49,6 +51,8 @@ export type AgentEvent =
   /** The agent asked instead of choosing (`ask_human`, RF-G06): the human answers next. */
   | { kind: "question"; text: string }
   | { kind: "report"; title: string; markdown: string }
+  /** Phase 3: what the turn changed (before `done`; never for a stopped turn — that is `stop_review`). */
+  | ({ kind: "turn_diff" } & TurnDiffInfo)
   | HunkEvent
   | { kind: "done"; outcome: TurnOutcome };
 
@@ -102,7 +106,7 @@ const str = (v: unknown): v is string => typeof v === "string";
 export function parseAgentEvent(payload: unknown): { session: string; event: AgentEvent } | null {
   if (!isObj(payload) || !str(payload.session) || !isObj(payload.event)) return null;
   const e = payload.event;
-  const known = ["stream", "retrying", "tool_start", "tool_result", "usage", "served_by", "checkpoint", "notice", "question", "report", "done", "stop_review"];
+  const known = ["stream", "retrying", "tool_start", "tool_result", "usage", "served_by", "checkpoint", "notice", "question", "report", "done", "stop_review", "turn_diff"];
   if (str(e.kind) && HUNK_KINDS.includes(e.kind)) {
     return validHunkEvent(e) ? { session: payload.session, event: e as unknown as AgentEvent } : null;
   }
@@ -111,6 +115,7 @@ export function parseAgentEvent(payload: unknown): { session: string; event: Age
   if ((e.kind === "tool_start" || e.kind === "tool_result") && !(str(e.id) && str(e.name))) return null;
   if (e.kind === "done" && !(isObj(e.outcome) && str(e.outcome.type))) return null;
   if (e.kind === "stop_review" && !(num(e.checkpoint) && Array.isArray(e.files) && e.files.every(str))) return null;
+  if (e.kind === "turn_diff" && !validTurnDiff(e)) return null;
   return { session: payload.session, event: e as unknown as AgentEvent };
 }
 
@@ -345,9 +350,14 @@ export function parseCheckpoints(v: unknown): Checkpoint[] {
 /** As regras de permissões (espelho de `codev_agent::PermissionsView`). */
 export interface Permissions {
   project: { allow: string[]; deny: string[] };
+  /** The project's file is trusted as it is now: only then do its allow rules count. */
+  projectTrusted: boolean;
   user: { allow: string[]; deny: string[] };
+  /** The user's «Allow always» rules for this folder (kept beside the trust store, never in the repository). */
+  folder: { allow: string[]; deny: string[] };
   projectFile: string;
   userFile: string | null;
+  folderFile: string | null;
 }
 
 export function parsePermissions(v: unknown): Permissions {
@@ -357,7 +367,15 @@ export function parsePermissions(v: unknown): Permissions {
     const list = (a: unknown) => (Array.isArray(a) ? (a.filter(str) as string[]) : []);
     return { allow: list(r.allow), deny: list(r.deny) };
   };
-  return { project: rules(o.project), user: rules(o.user), projectFile: str(o.projectFile) ? o.projectFile : "", userFile: str(o.userFile) ? o.userFile : null };
+  return {
+    project: rules(o.project),
+    projectTrusted: o.projectTrusted === true,
+    user: rules(o.user),
+    folder: rules(o.folder),
+    projectFile: str(o.projectFile) ? o.projectFile : "",
+    userFile: str(o.userFile) ? o.userFile : null,
+    folderFile: str(o.folderFile) ? o.folderFile : null,
+  };
 }
 
 /** O diff a mostrar num pedido de aprovação de edit/write (`null` para as outras ferramentas). */
@@ -367,6 +385,9 @@ export function callDiff(name: string, input: Record<string, unknown>): { path: 
   if (name === "write") return { path: s("path"), before: "", after: s("content") };
   return null;
 }
+
+/** Os ficheiros do projecto que só contam depois de o humano confiar neles (`codev_agent_trust`). */
+export type TrustKind = "hooks" | "mcp" | "sandbox" | "llm" | "permissions";
 
 /** O que o projecto define para o agente (espelho de `codev_agent::ExtensionsStatus`). */
 export interface ExtensionsStatus {
@@ -379,6 +400,9 @@ export interface ExtensionsStatus {
   /** `.dxtutor/llm.json`: the project's model-call policy (it may only tighten; its gateway URL counts only when
    *  trusted). Optional: an older backend does not send it. */
   llm?: { present: boolean; trusted: boolean };
+  /** `.dxtutor/permissions.json`: its allow rules count only when trusted, its deny rules always. Optional: an
+   *  older backend does not send it. */
+  permissions?: { present: boolean; trusted: boolean };
   mcpServers: string[];
   /** Each MCP server with its transport, its sign-in state and the tools waiting for approval (an older
    *  backend does not send it: empty). */
@@ -461,6 +485,7 @@ export function parseExtensions(v: unknown): ExtensionsStatus {
     mcp: ft(o.mcp),
     sandbox: ft(o.sandbox),
     ...(isObj(o.llm) ? { llm: ft(o.llm) } : {}),
+    ...(isObj(o.permissions) ? { permissions: ft(o.permissions) } : {}),
     mcpServers: Array.isArray(o.mcpServers) ? (o.mcpServers.filter(str) as string[]) : [],
     mcpDetails: parseMcpServers(o.mcpDetails),
   };

@@ -34,9 +34,11 @@ use tutor_agent::{
     ToolCtx, ToolOutput, Transcript,
 };
 use tutor_board::project::integration::{
-    self as ig, ArchFinding, CheckRun, Evidence, Gate, GateFacts, Review, Tips, Verdict,
+    self as ig, ArchFinding, CheckRun, Evidence, Gate, GateFacts, Review, SecurityScan, Tips,
+    Verdict,
 };
-use tutor_board::project::{Check, GateData, ProjectStore};
+use tutor_board::project::risks::AcceptedRisk;
+use tutor_board::project::{spec, Check, GateData, ProjectStore};
 use tutor_eval::gitwork::{codev as wt, integrate as gi};
 
 use crate::board::{actor, ide_audit_entry, now_ms, IdeAudit};
@@ -198,6 +200,8 @@ pub struct ReviewState {
     pub uncommitted: Vec<String>,
     /// the open Co-Dev session working on the issue
     pub session: Option<String>,
+    /// S4: the accepted security risks still in force (an accepted finding no longer blocks)
+    pub accepted: Vec<AcceptedRisk>,
 }
 
 /// The open session working on `key` of the Project of `root` (the same key may exist in another
@@ -219,6 +223,17 @@ pub(crate) struct Facts {
     pub review: Option<Review>,
     pub tips: Result<gi::Tips, String>,
     pub candidate_ok: bool,
+    /// S4: the accepted security risks of the project still in force (read now)
+    pub accepted: Vec<AcceptedRisk>,
+}
+
+/// S4: the accepted security risks of the project still in force.
+fn accepted_security(st: &ProjectStore, at: &Place) -> Vec<AcceptedRisk> {
+    st.accepted_risks(&at.board, now_ms())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|r| r.kind == "security")
+        .collect()
 }
 
 pub(crate) fn board_tips(t: &gi::Tips) -> Tips {
@@ -256,16 +271,19 @@ pub(crate) fn facts(db: &Path, at: &Place, key: &str) -> Result<Facts, String> {
                 &r.tips.head,
             )
     });
+    let accepted = accepted_security(&st, at);
     Ok(Facts {
         data,
         review,
         tips,
         candidate_ok,
+        accepted,
     })
 }
 
 pub(crate) fn gate_of(f: &Facts, running: bool) -> Gate {
     let now = f.tips.as_ref().map(board_tips);
+    let accepted: Vec<String> = f.accepted.iter().map(|r| r.key.clone()).collect();
     ig::gate(&GateFacts {
         review: f.review.as_ref(),
         running,
@@ -275,6 +293,7 @@ pub(crate) fn gate_of(f: &Facts, running: bool) -> Gate {
         criteria: &f.data.criteria,
         functional: f.data.functional.as_ref(),
         functional_criteria: f.data.functional_criteria.as_deref(),
+        accepted: &accepted,
     })
 }
 
@@ -414,7 +433,124 @@ pub fn state(
         integrate,
         uncommitted,
         session,
+        accepted: f.accepted,
     })
+}
+
+/* ───── S4: accepting a security risk ───── */
+
+/// Who may accept a security risk: with people in a `team.json`, a Tech Lead, an Architect or a Product
+/// Owner (never the developer alone); without people, whoever is at the keyboard (nothing to go by).
+pub const RISK_ROLES: [&str; 3] = ["tech_lead", "architect", "product_owner"];
+
+/// Accepts a finding of the newest review of issue `key` (by its key — only one the analysis found),
+/// with a reason, for `days` (1–30). A person's act only (the autonomy has no path here), audited BEFORE
+/// it is kept (no audit, no acceptance) and with the result. The gate reads it at its next ask.
+pub fn accept_risk(
+    db: &Path,
+    at: &Place,
+    key: &str,
+    finding: &str,
+    reason: &str,
+    days: i64,
+    decided_at: Option<i64>,
+) -> Result<AcceptedRisk, String> {
+    crate::roles::require_on_issue(at, &RISK_ROLES, "aceitar um risco de segurança")?;
+    let reason = reason.trim();
+    if reason.chars().count() < 3 {
+        return Err("accepting a security risk needs a reason".into());
+    }
+    let mut st = store(db)?;
+    let review = st
+        .review_latest(&at.board, key)
+        .map_err(|e| e.message)?
+        .ok_or_else(|| format!("{key} has no review"))?;
+    let f = review
+        .security
+        .as_ref()
+        .and_then(|s| s.findings.iter().find(|f| f.key == finding))
+        .cloned()
+        .ok_or_else(|| format!("the newest review of {key} has no security finding {finding}"))?;
+    let label = format!("{} — {}", f.label(), f.message);
+    let days = days.clamp(1, tutor_board::project::risks::MAX_DAYS);
+    let by = By::human(decided_at);
+    let what = format!("accept {} for {days} day(s)", f.label());
+    audit_as(
+        db,
+        at,
+        &by,
+        key,
+        "review.risk.accept",
+        &what,
+        &f.key,
+        "sent",
+        Some(reason.to_string()),
+    )?;
+    let kept = st.accept_risk(
+        &at.board,
+        &f.key,
+        "security",
+        &label,
+        reason,
+        &actor(&at.board),
+        now_ms(),
+        days,
+    );
+    let _ = audit_as(
+        db,
+        at,
+        &by,
+        key,
+        "review.risk.accept",
+        &what,
+        &f.key,
+        if kept.is_ok() { "ok" } else { "failed" },
+        kept.as_ref().err().map(|e| e.message.clone()),
+    );
+    kept.map_err(|e| e.message)
+}
+
+/// Ends an accepted security risk now (it blocks again at the gate's next ask). Audited.
+pub fn revoke_risk(
+    db: &Path,
+    at: &Place,
+    key: &str,
+    id: i64,
+    decided_at: Option<i64>,
+) -> Result<bool, String> {
+    let mut st = store(db)?;
+    let Some(r) = accepted_security(&st, at).into_iter().find(|r| r.id == id) else {
+        return Ok(false);
+    };
+    let by = By::human(decided_at);
+    let what = format!("revoke the accepted risk #{id}");
+    audit_as(
+        db,
+        at,
+        &by,
+        key,
+        "review.risk.revoke",
+        &what,
+        &r.key,
+        "sent",
+        None,
+    )?;
+    let done = st
+        .revoke_risk(&at.board, id, now_ms())
+        .map_err(|e| e.message)?
+        .is_some();
+    let _ = audit_as(
+        db,
+        at,
+        &by,
+        key,
+        "review.risk.revoke",
+        &what,
+        &r.key,
+        if done { "ok" } else { "failed" },
+        None,
+    );
+    Ok(done)
 }
 
 /* ───── request review ───── */
@@ -446,6 +582,12 @@ pub struct Job {
     env: Option<HashMap<String, String>>,
     by: By,
     command: String,
+    /// E4b: the project's guided gate is on — the review asks that the specification followed the change
+    guided: bool,
+    /// E4b: the ids the issue names (its title, description and criteria)
+    requirements: Vec<String>,
+    /// E4b: the specification's requirements the change touches, for the reviewer's brief
+    spec_note: String,
 }
 
 /// A job that ends (or is dropped without running) is no longer running.
@@ -544,6 +686,8 @@ pub fn request_as(
         checks: vec![],
         arch_rules: false,
         arch: vec![],
+        spec: vec![],
+        security: None,
         conflicts: vec![],
         scan: None,
         verdict: None,
@@ -655,6 +799,23 @@ pub fn request_as(
             env,
             by,
             command: command.to_string(),
+            guided: f.data.guided,
+            requirements: {
+                // E2b: the ones linked by hand, then the ones its text names
+                let mut ids = f.data.requirements.clone();
+                for id in spec::ids_in(&format!(
+                    "{}\n{}\n{}",
+                    f.data.title,
+                    f.data.description,
+                    f.data.criteria.join("\n")
+                )) {
+                    if !ids.contains(&id) {
+                        ids.push(id);
+                    }
+                }
+                ids
+            },
+            spec_note: String::new(),
         }),
     })
 }
@@ -781,6 +942,55 @@ impl Job {
         Ok((any, out))
     }
 
+    /// E4b: with the guided gate on, did the specification follow the change? The project's folder as the
+    /// candidate has it, the files it changes there and the ids the issue names ([`spec::follow`]); and the
+    /// requirements it touches, for the reviewer.
+    fn spec_follow(&self) -> Result<(Vec<spec::Follow>, String), String> {
+        if !self.guided {
+            return Ok((vec![], String::new()));
+        }
+        let changed = gi::changed(
+            &self.at.git_dir(),
+            &self.review.tips.base,
+            &self.review.candidate,
+        )?;
+        let sub = self.at.in_repo();
+        let rel: Vec<String> = changed
+            .iter()
+            .filter_map(|p| {
+                if sub.is_empty() {
+                    Some(p.clone())
+                } else {
+                    Path::new(p)
+                        .strip_prefix(&sub)
+                        .ok()
+                        .map(|r| r.display().to_string())
+                }
+            })
+            .collect();
+        let s = spec::load(&self.at.checks_dir(&self.dir));
+        let found = spec::follow(&s, &rel, &self.requirements);
+        Ok((found, spec_note(&s, &rel, &self.requirements)))
+    }
+
+    /// S4: [`tutor_eval::secscan::scan`] on the candidate, with the tools of the login shell's environment
+    /// (the one the checks run with).
+    fn security_scan(&self) -> SecurityScan {
+        let r = crate::codev_security::scan_env(
+            &self.at.git_dir(),
+            &self.dir,
+            &self.review.tips.base,
+            &self.review.candidate,
+            self.env.clone(),
+            true,
+        );
+        // the same shape on both sides (tutor-board does not depend on tutor-eval)
+        serde_json::to_value(&r)
+            .ok()
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default()
+    }
+
     fn finish(&mut self, emit: &Emit, outcome: &str, reason: Option<String>) {
         self.save();
         let _ = gi::discard(
@@ -841,6 +1051,18 @@ impl Job {
                 return self.finish(&emit, "failed", why);
             }
         }
+        match self.spec_follow() {
+            Ok((found, note)) => {
+                self.review.spec = found;
+                self.spec_note = note;
+            }
+            Err(e) => {
+                self.review.state = "failed".into();
+                self.review.error = Some(format!("the specification could not be read: {e}"));
+                let why = self.review.error.clone();
+                return self.finish(&emit, "failed", why);
+            }
+        }
         // the secret scan of what the candidate brings: shown now, enforced when it is integrated
         self.review.scan = tutor_protect::scan::scan(
             self.at.dir(),
@@ -848,6 +1070,23 @@ impl Job {
         )
         .ok()
         .and_then(|r| serde_json::to_value(r).ok());
+        // S4: the security analysis of what the candidate adds (our rules, the installed tools, the new
+        // packages' known vulnerabilities); a high finding no accepted risk covers stops it here
+        self.emit(&emit, json!({"stage": "security"}));
+        self.review.security = Some(self.security_scan());
+        self.save();
+        let accepted: Vec<String> = store(&self.db)
+            .map(|st| accepted_security(&st, &self.at))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|r| r.key)
+            .collect();
+        let blocking: Vec<String> = self
+            .review
+            .security
+            .as_ref()
+            .map(|s| s.blocking(&accepted).iter().map(|f| f.label()).collect())
+            .unwrap_or_default();
         let failed: Vec<String> = self
             .review
             .checks
@@ -855,12 +1094,28 @@ impl Job {
             .filter(|c| !c.passed)
             .map(|c| c.name.clone())
             .collect();
-        if !failed.is_empty() || !self.review.arch.is_empty() {
+        if !failed.is_empty()
+            || !self.review.arch.is_empty()
+            || !self.review.spec.is_empty()
+            || !blocking.is_empty()
+        {
             self.review.state = "checked".into();
-            let why = if failed.is_empty() {
-                format!("{} architecture rule(s) broken", self.review.arch.len())
-            } else {
+            let why = if !failed.is_empty() {
                 format!("checks failed: {}", failed.join(", "))
+            } else if !self.review.arch.is_empty() {
+                format!("{} architecture rule(s) broken", self.review.arch.len())
+            } else if !blocking.is_empty() {
+                format!("security: {}", blocking.join(", "))
+            } else {
+                format!(
+                    "the specification did not follow the change: {}",
+                    self.review
+                        .spec
+                        .iter()
+                        .map(|s| format!("{} {}", s.subject, s.code))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
             };
             return self.finish(&emit, "failed", Some(why));
         }
@@ -873,7 +1128,8 @@ impl Job {
         };
         let outcome = made.and_then(|(provider, model)| {
             self.review.reviewer = Some(model.clone());
-            let brief = brief(&self.review, &self.title, &self.dod, &self.at)?;
+            let mut brief = brief(&self.review, &self.title, &self.dod, &self.at)?;
+            brief.push_str(&self.spec_note);
             let em = emit.clone();
             let (at, key, id) = (self.at.clone(), self.review.key.clone(), self.review.id);
             run_reviewer(
@@ -927,8 +1183,61 @@ meets it: met, not_met or unclear, with evidence — files and lines of this tre
 exercise it (`test`, by name) and check output (`output`, by the check's name, quoting it). When the \
 diff is not enough, read the code with read, grep and glob: you are in a checkout of exactly the tree \
 that would land, and you cannot change anything. Never invent evidence: what you cannot show is \
-unclear. Judge only the criteria — not style, not other work. When you are done, call review_verdict \
-once with every criterion; if it reports problems, fix them and call it again; then end your turn.";
+unclear. Judge only the criteria — not style, not other work — and security. When the brief lists the \
+specification's requirements the change touches, a criterion the change meets by contradicting one of them \
+(the specification not updated with it) is not_met: say which requirement in its note. Security: read every \
+line the diff adds against the OWASP Top 10:2025 — A01 broken access control and SSRF (a missing \
+authorisation check, a path or URL from the user not confined), A02 misconfiguration, A03 supply chain (a new \
+or unpinned dependency, code fetched at run time), A04 cryptographic failures (weak hashing of passwords, \
+non-cryptographic randomness for tokens, disabled certificate checks, keys in code), A05 injection (SQL, shell \
+commands, HTML, paths, templates or prompts built from input), A06 insecure design (no limits or timeouts), A07 \
+authentication failures, A08 integrity (untrusted deserialization), A09 secrets or personal data in logs, A10 \
+errors that fail open or leak internals. Report each weakness in `security` with the file and lines of this \
+tree: `high` only when it can be exploited as written (it blocks the integration), `medium` and `low` \
+otherwise; never invent one, and `security` is `[]` when you found none. When you are done, call \
+review_verdict once with every criterion and the security list; if it reports problems, fix them and call \
+it again; then end your turn.";
+
+/// At most this many requirements in the reviewer's brief.
+const SPEC_NOTE_MAX: usize = 10;
+
+/// E4b: the reviewer's section on the specification — the requirements the issue names and those whose code
+/// the change touches, with their criteria as the candidate has them (empty: none).
+fn spec_note(s: &spec::Spec, changed: &[String], issue: &[String]) -> String {
+    let mut ids: Vec<String> = vec![];
+    for i in issue {
+        let i = i.to_uppercase();
+        if i.starts_with("RF-") && s.requirements.iter().any(|r| r.id == i) && !ids.contains(&i) {
+            ids.push(i);
+        }
+    }
+    for p in changed {
+        for h in spec::trace(s, p).direct {
+            if h.id.starts_with("RF-") && !ids.contains(&h.id) {
+                ids.push(h.id);
+            }
+        }
+    }
+    if ids.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from(
+        "\nThe specification's requirements this change touches (docs/spec, as this tree has it):\n",
+    );
+    for id in ids.iter().take(SPEC_NOTE_MAX) {
+        let Some(r) = s.requirements.iter().find(|r| &r.id == id) else {
+            continue;
+        };
+        out.push_str(&format!(
+            "- {} — {} ({}:{})\n",
+            r.id, r.title, r.file, r.line
+        ));
+        for c in &r.criteria {
+            out.push_str(&format!("    - {c}\n"));
+        }
+    }
+    out
+}
 
 /// The reviewer's first message: the issue, the criteria, the DoD, the checks and the diff — never
 /// the whole repository.
@@ -1082,8 +1391,9 @@ impl Tool for ReviewVerdictTool {
          not_met or unclear, with evidence — `file` (a path of this tree, `lines` like 12 or 12-30), \
          `test` (a test's name) or `output` (a check's name, quoting it in `detail`) — and a `note` \
          when it is not met or unclear. `overall` is met only when every criterion is met, not_met \
-         when one is not, unclear otherwise. The evidence is checked: fix what it reports and call \
-         it again."
+         when one is not, unclear otherwise. `security` lists the weaknesses you found in the diff \
+         (OWASP Top 10:2025, `category` A01–A10, `severity` high only when exploitable as written), `[]` \
+         when none. The evidence is checked: fix what it reports and call it again."
     }
     fn input_schema(&self) -> Value {
         json!({
@@ -1117,9 +1427,25 @@ impl Tool for ReviewVerdictTool {
                         "required": ["index", "status", "evidence"],
                         "additionalProperties": false
                     }
+                },
+                "security": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "severity": {"enum": ["high", "medium", "low"]},
+                            "category": {"enum": ["A01", "A02", "A03", "A04", "A05", "A06", "A07", "A08", "A09", "A10"]},
+                            "file": {"type": "string"},
+                            "lines": {"type": "string"},
+                            "issue": {"type": "string"},
+                            "fix": {"type": "string"}
+                        },
+                        "required": ["severity", "category", "file", "lines", "issue"],
+                        "additionalProperties": false
+                    }
                 }
             },
-            "required": ["overall", "summary", "criteria"],
+            "required": ["overall", "summary", "criteria", "security"],
             "additionalProperties": false
         })
     }

@@ -80,7 +80,7 @@ impl Tool for GitDiff {
         true
     }
     fn run(&self, input: &Value, ctx: &ToolCtx) -> ToolOutput {
-        let mut args = vec!["diff", "--no-color", "--no-ext-diff"];
+        let mut args = vec!["diff", "--no-color", "--no-ext-diff", "--no-textconv"];
         if input["staged"].as_bool().unwrap_or(false) {
             args.push("--staged");
         }

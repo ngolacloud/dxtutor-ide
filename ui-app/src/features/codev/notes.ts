@@ -8,9 +8,135 @@ export const CODEV_NOTES: FeatureNotes = {
   title: "Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar",
   summary:
     "Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o ficheiro, escreve só as linhas que mudam, no sítio delas (as antigas riscadas, as novas a aparecer), e no fim aceitas ou rejeitas cada bloco com as diferenças à vista. Nada fica no ficheiro sem o teu «Aceitar».",
-  code: ["ui-app/src/features/codev/application/codev-sessions.ts", "ui-app/src/features/codev/ui/session-view.ts", "ui-app/src/features/codev/ui/codevs-view.ts", "ui-app/src/features/codev/domain/scope-overlap.ts", "ui-app/src/features/codev/domain/agent-map.ts", "ui-app/src/features/codev/application/agent-map.ts", "ui-app/src/features/codev/ui/agent-map-view.ts", "ui-app/src/features/codev/application/hunk-review.ts", "ui-app/src/features/codev/application/local-proposals.ts", "ui-app/src/features/codev/domain/proposal.ts", "crates/tutor-agent/src/hunks.rs", "ui-app/src/features/codev/domain/backlog.ts", "ui-app/src/features/codev/ui/backlog-view.ts", "src-tauri/src/backlog.rs", "crates/tutor-board/src/project/backlog.rs", "ui-app/src/platform/desktop/gateway.ts", "crates/tutor-llm/src/gateway.rs"],
-  updated: "2026-11-28",
+  code: ["ui-app/src/features/codev/application/codev-sessions.ts", "ui-app/src/features/codev/ui/session-view.ts", "ui-app/src/features/codev/ui/codevs-view.ts", "ui-app/src/features/codev/domain/scope-overlap.ts", "ui-app/src/features/codev/domain/agent-map.ts", "ui-app/src/features/codev/application/agent-map.ts", "ui-app/src/features/codev/ui/agent-map-view.ts", "ui-app/src/features/codev/application/hunk-review.ts", "ui-app/src/features/codev/application/local-proposals.ts", "ui-app/src/features/codev/domain/proposal.ts", "crates/tutor-agent/src/hunks.rs", "ui-app/src/features/codev/domain/backlog.ts", "ui-app/src/features/codev/ui/backlog-view.ts", "src-tauri/src/backlog.rs", "crates/tutor-board/src/project/backlog.rs", "ui-app/src/platform/desktop/gateway.ts", "crates/tutor-llm/src/gateway.rs", "crates/tutor-board/src/project/spec.rs", "crates/tutor-board/src/project/reverse.rs", "src-tauri/src/ide_tool.rs", "src-tauri/src/debug_tool.rs", "crates/tutor-eval/src/dapprobe.rs", "ui-app/src/features/codev/domain/debug.ts", "src-tauri/src/pricing_tool.rs", "crates/tutor-board/src/project/pricing.rs", "ui-app/src/features/codev/domain/pricing-command.ts", "ui-app/src/features/codev/domain/turn-diff.ts", "ui-app/src/features/codev/ui/turn-diff-panel.ts", "crates/tutor-agent/src/checkpoint.rs"],
+  updated: "2026-12-05",
   actions: [
+    {
+      title: "Especificar antes do código (/spec)",
+      where: ["chat do Co-Dev › «/spec …» (ou o menu «/» › Especificar antes do código)"],
+      what:
+        "O «/spec» pede ao Co-Dev a especificação do projecto antes de qualquer código: primeiro pergunta-te o que só tu sabes (mercado, moeda, público, venda única ou assinatura, onde corre, dados pessoais e a lei que se aplica, metas de qualidade) e depois escreve os requisitos funcionais (RF), as regras de negócio (RN), os requisitos de qualidade (RNF, pela ISO/IEC 25010, com métrica e verificação), as restrições (RT) e as decisões (ADR). Tudo fica em ficheiros do projecto, revistos como código: docs/spec e docs/adr.",
+      howTo: [
+        "Abre a pasta do projecto e escreve no chat «/spec» seguido do que o produto é, p.ex. «/spec uma loja online para lojas pequenas».",
+        "Responde às perguntas que o Co-Dev fizer, numa só mensagem. O que ficar sem resposta fica com «?» e aparece como lacuna.",
+        "Revê os ficheiros que ele escreve no editor (docs/spec/README.md, requirements.md, business-rules.md, quality.md, constraints.md e os ADR em docs/adr).",
+        "No fim, «/backlog» transforma os requisitos em issues, cada uma a dizer o RF que implementa.",
+      ],
+      flow: [
+        "O pedido é a skill embutida `spec` (um `.dxtutor/commands/spec.md` substitui-a). As perguntas vão numa só chamada `ask_human`; o Co-Dev pára até responderes.",
+        "As regras da especificação vivem no Rust (`tutor_board::project::spec`): ids únicos e no ficheiro certo, referências que existem, critérios em Dado/Quando/Então, prioridade MoSCoW, característica ISO/IEC 25010 com métrica e verificação, ADR com estado e as três secções. O que falta e só tu sabes é uma «lacuna» (gap), nunca um palpite.",
+        "Desde o conjunto de ferramentas 20, a ferramenta `ide` lê a especificação: `spec.check` (erros e lacunas), `spec.show` e `spec.trace` — de um ficheiro, os requisitos que ele implementa, as regras que seguem, os OUTROS requisitos que seguem as mesmas regras (onde uma mudança pode partir algo), os ADR e as issues do Project que os nomeiam.",
+      ],
+      tips: [
+        "Dois requisitos que seguem a mesma regra devem nomeá-la os dois: é assim que mexer no registo de produtos mostra que as vendas podem partir.",
+        "Um ADR nasce «Proposto»; só uma pessoa o aceita.",
+      ],
+      limits: [
+        "Só na app desktop, com uma pasta aberta e um provedor com agente. Uma conversa anterior ao conjunto 20 não tem as acções `spec.*`: começa uma nova.",
+      ],
+      covers: ["codev:slash-spec", "ide:spec.check", "ide:spec.show", "ide:spec.trace"],
+    },
+    {
+      title: "Especificar o código que já existe (/reverse)",
+      where: ["chat do Co-Dev › «/reverse …» (ou o menu «/» › Especificar o código que já existe)"],
+      what:
+        "O «/reverse» escreve a especificação de um projecto que já tem código, a partir do próprio código: o produto e o contexto, um documento por módulo, as regras de negócio e os requisitos (cada um com os ficheiros onde vive), a arquitectura em diagramas Mermaid (contexto e contentores) e os requisitos de qualidade, restrições e decisões que o código mostra. Só escreve documentos (docs/spec, docs/spec/modules, docs/adr); nunca mexe no código.",
+      howTo: [
+        "Abre a pasta do projecto e escreve no chat «/reverse», opcionalmente com o que o produto é, p.ex. «/reverse a aplicação de facturação».",
+        "Na primeira vez o Co-Dev mostra o plano — os módulos, as fases e o custo estimado do que falta, por modelo — e pergunta se continua, que módulos deixar de fora e o que só tu sabes (mercado, moeda, público, dados pessoais e a lei).",
+        "Cada «/reverse» faz UMA fase e pára: revê no editor o que ele escreveu e escreve «/reverse» outra vez para a fase seguinte (contexto → módulos → regras e requisitos → arquitectura → qualidade e decisões → revisão).",
+        "O que ele só deduziu fica «Confiança: inferida» e aparece como lacuna até tu o confirmares (mudar para «confirmada»).",
+      ],
+      flow: [
+        "O pedido é a skill embutida `reverse` (um `.dxtutor/commands/reverse.md` substitui-a). Ao expandi-lo, o anfitrião junta o plano calculado da pasta (`tutor_board::project::reverse::plan`, puro): os módulos (pastas, divididas até cada uma se poder ler de uma vez), as fases, as já feitas e a estimativa de tokens e dólares.",
+        "As fases feitas deduzem-se dos documentos que já existem: parar a meio e voltar a escrever «/reverse» continua onde ficou, sem estado guardado à parte.",
+        "A fase de revisão corre o `spec.check` da especificação (conjunto 20); cada item inferido é uma lacuna (`INFERRED`). O diagrama de `docs/spec/architecture.md` abre-se no Studio de arquitectura (importa o Mermaid de um .md).",
+      ],
+      tips: [
+        "Num projecto grande, a fase dos módulos pode precisar de vários «/reverse»: o plano diz quantos faltam.",
+        "Os ADR nascem «Proposto»; só uma pessoa os aceita.",
+      ],
+      limits: [
+        "Só na app desktop, com uma pasta aberta e um provedor com agente. A estimativa é um intervalo, não uma promessa.",
+      ],
+      covers: ["codev:slash-reverse"],
+    },
+    {
+      title: "Ver o que um turno do Co-Dev mudou («N ficheiros alterados · Ver diferenças»)",
+      where: ["chat do Co-Dev › no fim da resposta de um turno que mudou ficheiros", "à direita do editor › o painel «Turno do Co-Dev»"],
+      what:
+        "Quando um turno do Co-Dev muda ficheiros, a resposta acaba com uma linha que diz quantos ficheiros mudaram e quantas linhas entraram e saíram. «Ver diferenças» abre, à direita do editor, a lista desses ficheiros e as diferenças do escolhido, com o número da linha de antes e de depois; «Lado a lado» abre o ficheiro inteiro, antes e depois, numa tab do editor.",
+      howTo: [
+        "Pede ao Co-Dev uma alteração e aceita os blocos no editor.",
+        "No fim do turno, carrega em «Ver diferenças» na linha do resumo.",
+        "Escolhe um ficheiro na lista para ver as linhas que mudaram; «Lado a lado» para o ver inteiro; × fecha o painel e o editor volta à largura toda.",
+      ],
+      flow: [
+        "Antes da primeira alteração de cada turno o IDE tira um checkpoint dos ficheiros (`refs/dxtutor/cp/…`); no fim do turno (depois da validação do modo Automático, que pode ter desfeito alguma) escreve a árvore de trabalho como um objecto git e compara-os: o evento `turn_diff` leva os ficheiros (criado, alterado, apagado) e as linhas de cada um.",
+        "O diff de um ficheiro pede-se só quando o escolhes (`codev_agent_turn_file`): o patch e as duas versões, sempre entre o checkpoint e a árvore desse turno — um turno seguinte que mude os mesmos ficheiros não mexe nas diferenças deste.",
+        "Um turno parado continua a dar a barra «Manter / Descartar» em vez do resumo.",
+      ],
+      tips: [
+        "Num turno com muitos ficheiros a lista mostra até 300 e diz quantos ficaram de fora.",
+        "O índice do git e os teus ramos não mudam: o checkpoint e a árvore do turno ficam em referências escondidas.",
+      ],
+      limits: [
+        "Só na app desktop e numa pasta com git (sem git não há checkpoints). Ficheiros binários aparecem na lista sem linhas; um ficheiro com mais de 512 KB não abre lado a lado.",
+        "As diferenças são as da pasta entre o início e o fim do turno: uma mudança tua num ficheiro, feita enquanto o turno corria, também aparece.",
+      ],
+      covers: ["codev:turn-diff", "codev_agent_turn_file"],
+    },
+    {
+      title: "Encontrar a causa de um bug no depurador real (/debug)",
+      where: ["chat do Co-Dev › «/debug …» (ou o menu «/» › Depurar um bug)"],
+      what:
+        "O «/debug» pede ao Co-Dev a causa de um bug com provas, não com palpites: primeiro reproduz o erro (um teste que falha), depois escreve duas ou três hipóteses e prova-as no depurador real — corre o programa ou um teste Rust, pára nos breakpoints que escolhe e lê a pilha, as variáveis e expressões —, diz a causa com a prova, corrige no editor só as linhas que mudam, com um teste que falhava e agora passa, e corre os testes todos.",
+      howTo: [
+        "Abre a pasta do projecto e escreve no chat «/debug» seguido do sintoma, p.ex. «/debug o total do carrinho sai errado com 3 itens».",
+        "Segue o trabalho no chat: cada corrida no depurador mostra onde parou, a pilha e os valores.",
+        "No modo Manual aprovas cada corrida (corre código do projecto); no Assistido e no Automático corre sem perguntar, como os testes.",
+        "Revê a correcção no editor e aceita ou rejeita cada bloco.",
+      ],
+      flow: [
+        "O pedido é a skill embutida `debug` (um `.dxtutor/commands/debug.md` substitui-a); abre sempre uma conversa nova, de depuração, que leva a ferramenta `debug` (conjunto 22) — as outras conversas não a têm.",
+        "Cada chamada é uma corrida (`tutor_eval::dapprobe`): o lldb-dap arranca DENTRO da sandbox da sessão (o disco só de leitura menos o projecto, sem rede, as credenciais escondidas), põe os breakpoints (com condição ou contagem; `rust_panic` pára onde começa um panic), corre e, em cada paragem até `max_stops`, guarda a pilha, as variáveis (um nível) e as expressões; no fim termina o programa. Passado o tempo (60 s por omissão), ou se cancelares, termina-o também.",
+        "Um teste Rust escolhe-se pelo nome: a ferramenta constrói os binários de teste (`cargo test --no-run`, também na sandbox) e corre só esse teste. Numa paragem fora do projecto (um panic na biblioteca), as variáveis lêem-se no primeiro frame do projecto.",
+      ],
+      tips: [
+        "Quanto mais preciso o sintoma (o que fizeste, o que esperavas, o que saiu), mais depressa o Co-Dev o reproduz.",
+        "As expressões usam a sintaxe do lldb, à C: uma fatia ou um Vec do Rust lê-se com `v.data_ptr[0]` e `v.length`.",
+      ],
+      limits: [
+        "Só na app desktop, com uma pasta aberta, um provedor com agente e o lldb-dap instalado (o Co-Dev diz se falta e usa prints num teste). Uma conversa anterior ao conjunto 22 não tem a ferramenta: o «/debug» abre sempre uma nova.",
+        "Sem bubblewrap (macOS, Windows) a corrida não tem sandbox, e o resultado di-lo.",
+      ],
+      covers: ["codev:slash-debug", "tool:debug"],
+    },
+    {
+      title: "Estimar o custo e o preço do software (/pricing)",
+      where: ["chat do Co-Dev › «/pricing …» (ou o menu «/» › Estimar o custo e o preço do software)"],
+      what:
+        "O «/pricing» pede ao Co-Dev quanto custa fazer este software e quanto cobrar por ele, sem números inventados: mede a pasta (os requisitos da especificação, os pontos e a velocidade do Project, as linhas de código), faz-te as perguntas que faltam de uma vez (quem paga, o mercado e a moeda, como se vende, as taxas da equipa, a margem, o imposto, os custos mensais), pesquisa na web só o que não deste — marcado como pesquisa, com a página e a data —, e escreve a estimativa em docs/pricing/estimate.md: o âmbito, a tabela de pressupostos com a fonte de cada número, o esforço, a duração, o custo, o preço com e sem imposto, uma assinatura se for o caso, os riscos e uma proposta de preço.",
+      howTo: [
+        "Abre a pasta do projecto e escreve no chat «/pricing» seguido do contexto, p.ex. «/pricing loja online para clientes em Luanda, venda única».",
+        "Responde às perguntas do Co-Dev (as que não souberes, ele diz o que vai supor).",
+        "Revê o docs/pricing/estimate.md no editor e aceita-o; os pressupostos marcados «suposição» são os que tens de confirmar.",
+      ],
+      flow: [
+        "O pedido é a skill embutida `pricing` (um `.dxtutor/commands/pricing.md` substitui-a); abre sempre uma conversa nova, de preço, que leva a ferramenta `pricing` (conjunto 23) — as outras conversas não a têm.",
+        "A ferramenta só lê: `facts` mede a especificação, o Project (nunca o cria) e o código; `estimate` faz a conta (horas por ponto em três valores pelo PERT, ou a partir da velocidade da equipa; taxa média pelas partes de cada papel; contingência; margem sobre o preço: preço = custo ÷ (1 − margem); imposto; custos extra e mensais; assinatura por cliente e por mês) e devolve baixo / esperado / alto com as fórmulas; `check` confirma que cada linha da tabela de pressupostos diz a fonte: medido, pessoa, pesquisa <URL> <AAAA-MM-DD> ou suposição.",
+        "As regras vivem no Rust (`tutor_board::project::pricing`): o modelo nunca faz a conta, copia-a; uma pesquisa sem página ou sem data, ou com mais de um ano, é apontada.",
+      ],
+      tips: [
+        "Com sprints fechados, a estimativa usa a velocidade da tua equipa — é mais fiel do que horas por ponto adivinhadas.",
+        "Pede outra versão no mesmo chat («e com 3 pessoas?», «e em assinatura a 12 meses?»): a conta é refeita pelo IDE.",
+      ],
+      limits: [
+        "Só na app desktop, com uma pasta aberta e um provedor com agente. Sem Project, o tamanho vem da especificação ou de ti.",
+        "A pesquisa na web pergunta-te antes de ler um domínio que o projecto não confia. O resultado é uma estimativa: as suposições contam.",
+      ],
+      covers: ["codev:slash-pricing", "tool:pricing"],
+    },
     {
       title: "Gerar o backlog e criar o Project (/backlog e /project)",
       where: ["chat do Co-Dev › «/backlog …» e «/project …» (ou o menu «/» › Gerar o backlog do projecto)", "Studio › «Generate backlog & delegate →»"],
@@ -111,7 +237,9 @@ export const CODEV_NOTES: FeatureNotes = {
       what:
         "Quando já há um Co-Dev aberto, a issue seguinte trabalha numa worktree git própria, no ramo dela (`feature/dx-12-…`), numa pasta fora do projecto: os ficheiros dos dois nunca se misturam e a tua árvore de trabalho não muda. Cada Co-Dev reserva os ficheiros que escreve; se outro tentar escrever num ficheiro reservado, é recusado e sabe por quem. Por isso a sobreposição de âmbitos já não impede ninguém de começar: as reservas decidem.",
       howTo: [
-        "Com um Co-Dev a trabalhar, manda outra issue ao Co-Dev: aparece o diálogo de aprovação com o comando exacto (`git -C … worktree add -b <ramo> -- <pasta> <commit>`); aprova para ele começar (recusar fica registado e a issue não começa).",
+        "Com um Co-Dev a trabalhar, manda outra issue ao Co-Dev. Se o ramo da issue ainda não existe, escolhe de onde começa: o ramo actual, outro ramo local (para empilhar o trabalho por cima dele), um remoto ou uma tag (fechar a lista não começa nada).",
+        "Aparece o diálogo de aprovação com o comando exacto (`git -C … worktree add -b <ramo> -- <pasta> <commit>`), o que a worktree recebe do teu setup e de onde começa o ramo; aprova para ele começar (recusar fica registado e a issue não começa).",
+        "Enquanto a worktree é criada, um cartão no canto inferior direito mostra cada passo; continuas a trabalhar. Se um passo falha, o cartão mostra o erro: «Tentar outra vez» corre o mesmo comando aprovado, «Cancelar» não começa a issue.",
         "Na faixa «Co-Devs», o cartão dele mostra o ramo (⎇) e quantos ficheiros reservou (passa o rato para ver quais).",
         "☰ «Ficheiros» lista o que ele mudou na worktree; escolher um abre-o só de leitura, ao lado de como estava quando o ramo saiu.",
         "Os hunks dele não se pintam no editor (são de outra árvore): revê-os na conversa — «Aceitar todas»/«Rejeitar todas» — e «Ver no editor» mostra a proposta só de leitura.",
@@ -121,6 +249,8 @@ export const CODEV_NOTES: FeatureNotes = {
       ],
       flow: [
         "`codev_worktree_plan` (só leitura) diz o que vai correr: nada (a worktree existe, ou a pasta não tem git — então vale a regra da fase 2) ou os comandos exactos; o ramo é o registado na issue ou o nome do Project para ela, que fica registado.",
+        "O ponto de partida vem do `git_refs`; o plano é pedido outra vez com ele (`from`, resolvido para o commit exacto) e o mesmo `from` vai na criação. Só um ramo NOVO pergunta: um ramo que já existe é usado como está.",
+        "`codev_worktree_create` diz cada passo pelo evento `worktree://progress` (o `git worktree add`, depois cada ligação e cópia do setup); tentar outra vez volta a pedir o mesmo comando, e o Rust volta a planear: se o repositório mudou entretanto, recusa e diz os comandos novos, e nada corre.",
         "`codev_worktree_create` só corre o comando aprovado e regista-o no registo de auditoria antes e com o resultado (sem auditoria, não corre). A pasta é `<dados da app>/worktrees/<repositório>/<issue>` (com um sufixo do projecto quando a issue é de um projecto dentro do workspace: a mesma chave em dois projectos são duas worktrees): fora do projecto, nunca no `git status` nem nas ferramentas dele.",
         "A sessão abre com a worktree (`codev_agent_start` com `worktree`, que o backend encontra — nunca um caminho vindo da interface): ler, escrever, editar, procurar, `bash` e `run_tests` ficam lá dentro; o Project, a auditoria, os papéis e as permissões continuam os da pasta.",
         "Antes de cada escrita, o backend reserva o ficheiro para a sessão (tabela `file_claims`, migração 18); se outra sessão aberta o reservou, a escrita é recusada com a issue e a sessão dona. O que um `bash` mudou também é reservado (e um ficheiro de outro vai para a conversa e para o registo). As reservas voltam quando a sessão fecha; as de uma sessão que já não existe são retomadas.",

@@ -1,5 +1,5 @@
 # Every image is pinned by digest: dxtutor refuses the course otherwise.
-FROM ghcr.io/ngolacloud/dxtutor-grade:0.8.0@sha256:1616486354f7b78427cd341598162f99a14c0071e312f2195d73ffb65aa5411c AS grader
+FROM ghcr.io/ngolacloud/dxtutor-grade:0.10.0@sha256:ed8b691fdbb5b8a7540eab30829a6fff8bbc79b8fb455aa4029e5dfc65b2cc72 AS grader
 
 FROM docker.io/library/node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
 COPY --from=grader /dxtutor-grade /usr/local/bin/dxtutor-grade

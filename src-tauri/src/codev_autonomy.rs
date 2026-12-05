@@ -479,12 +479,19 @@ fn gate_code(g: &Gate) -> &'static str {
     if g.checks.code == "conflict" {
         return "conflict";
     }
+    match g.checks.code.as_str() {
+        // S4a: an old review without the security analysis is asked again, like a stale one
+        "security_missing" => return "stale",
+        "security" => return "security",
+        _ => {}
+    }
     if !g.checks.ok {
         return "checks";
     }
     match g.reviewer.code.as_str() {
         "not_met" => return "not_met",
         "unclear" => return "unclear",
+        "security" => return "security",
         _ => {}
     }
     if !g.reviewer.ok {
@@ -631,7 +638,14 @@ pub fn review_now(rt: &Runtime, at: &Place, key: &str, trigger: Trigger) -> Step
         Err(e) => return cx.stop(Some(&d), "error", e),
     };
     let overall = r.verdict.as_ref().map(|v| v.overall.clone());
+    let high = r
+        .verdict
+        .as_ref()
+        .map(|v| v.high_security())
+        .unwrap_or_default();
     let (outcome, code, detail) = match (r.state.as_str(), overall.as_deref()) {
+        // S3: a high security weakness stops it here, whatever the criteria say
+        ("reviewed", Some("met")) if !high.is_empty() => ("stopped", "security", high.join(", ")),
         ("reviewed", Some("met")) => ("ok", "reviewed", "every criterion met".to_string()),
         ("reviewed", Some(o)) => (
             "stopped",
@@ -642,17 +656,30 @@ pub fn review_now(rt: &Runtime, at: &Place, key: &str, trigger: Trigger) -> Step
                 .unwrap_or_default(),
         ),
         ("conflict", _) => ("stopped", "conflict", r.conflicts.join(", ")),
-        ("checked", _) => (
-            "stopped",
-            "checks",
-            r.checks
-                .iter()
-                .filter(|c| !c.passed)
-                .map(|c| c.name.clone())
-                .chain(r.arch.iter().map(|a| format!("{} {}", a.path, a.rule)))
-                .collect::<Vec<_>>()
-                .join(", "),
-        ),
+        ("checked", _) => {
+            // S4a: the analysis' high findings; the autonomy never accepts a risk, a person does
+            let sec: Vec<String> = r
+                .security
+                .as_ref()
+                .map(|s| s.blocking(&[]).iter().map(|f| f.label()).collect())
+                .unwrap_or_default();
+            let only_security = !sec.is_empty()
+                && r.checks.iter().all(|c| c.passed)
+                && r.arch.is_empty()
+                && r.spec.is_empty();
+            (
+                "stopped",
+                if only_security { "security" } else { "checks" },
+                r.checks
+                    .iter()
+                    .filter(|c| !c.passed)
+                    .map(|c| c.name.clone())
+                    .chain(r.arch.iter().map(|a| format!("{} {}", a.path, a.rule)))
+                    .chain(sec)
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            )
+        }
         ("cancelled", _) => ("stopped", "cancelled", "the review was cancelled".into()),
         (st, _) => (
             "failed",
@@ -883,7 +910,10 @@ pub fn review_done(at: &Place, key: &str) {
             .ok()
             .and_then(|s| s.review_latest(&at.board, &key).ok().flatten())
             .is_some_and(|r| {
-                r.state == "reviewed" && r.verdict.as_ref().is_some_and(|v| v.overall == "met")
+                r.state == "reviewed"
+                    && r.verdict
+                        .as_ref()
+                        .is_some_and(|v| v.overall == "met" && v.high_security().is_empty())
             });
         if met {
             integrate_now(rt, &at, &key, Trigger::ReviewDone);

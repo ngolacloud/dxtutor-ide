@@ -20,6 +20,8 @@ pub mod integrate;
 /// Multi Co-Dev, phase 5: pushing an issue branch for a pull request (never forced, never the
 /// default branch, never a remote branch it did not create).
 pub mod publish;
+/// Worktrees ready to use: what a new worktree gets from the main tree (links, copies).
+pub mod setup;
 
 // ───── refs: the sidebar ─────
 
@@ -326,7 +328,13 @@ pub fn parse_hunks(diff: &str) -> (String, Vec<Hunk>, bool) {
 
 fn diff_of(root: &Path, path: &str, staged: bool) -> Result<String, String> {
     let p = gitx::check_path(path)?;
-    let mut args = vec!["diff", "--no-color", "--no-ext-diff", "-U3"];
+    let mut args = vec![
+        "diff",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "-U3",
+    ];
     if staged {
         args.push("--cached");
     }
@@ -1130,6 +1138,7 @@ pub fn lane_commit(
             "--binary",
             "--no-color",
             "--no-ext-diff",
+            "--no-textconv",
             "HEAD",
             "--",
         ];

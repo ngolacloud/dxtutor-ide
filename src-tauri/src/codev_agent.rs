@@ -75,6 +75,13 @@ pub struct StartSpec {
     pub host_tools_v13: Vec<Arc<dyn Tool>>,
     /// Toolset 14 (H4): in their place from this version (`ide` with the Platform/SRE/DevOps actions).
     pub host_tools_v14: Vec<Arc<dyn Tool>>,
+    /// Toolset 20 (E2): in their place from this version (`ide` with the specification's reads, `spec.*`).
+    pub host_tools_v20: Vec<Arc<dyn Tool>>,
+    /// Toolset 21 (E4): in their place from this version (`ide` with `work.bind`, the guided gate).
+    pub host_tools_v21: Vec<Arc<dyn Tool>>,
+    /// E4: no guided gate for this session, whatever the project says — only where nobody can answer it (an
+    /// evaluation, a run without a window).
+    pub unguided: bool,
     /// Ficheiro de confiança (hooks/MCP do projecto). `None` = nada é confiado (o adaptador
     /// passa `~/.config/dxtutor/trusted.json`).
     pub trust_store: Option<PathBuf>,
@@ -104,6 +111,12 @@ pub struct StartSpec {
     /// Toolset 11: a backlog session (the UI opens one for `/backlog` and `/project`): it gets
     /// `backlog_propose` and `project_propose`. Saved with the session (`scopes`).
     pub backlog: bool,
+    /// Toolset 22 (A1): a debugging session (the UI opens one for `/debug`): it gets the `debug` tool (the real
+    /// debugger, inside the sandbox). Saved with the session (`scopes`).
+    pub debug: bool,
+    /// Toolset 23 (A2): a pricing session (the UI opens one for `/pricing`): it gets the `pricing` tool (measured
+    /// facts, the estimate's arithmetic, the check of the estimate's sources). Saved with the session (`scopes`).
+    pub pricing: bool,
     /// Multi Co-Dev (phase 3): the folder the session works in — the project folder inside a linked
     /// git worktree of `root` on the issue's branch. The adapter resolves it from the app's Co-Dev
     /// worktrees (`tutor_eval::gitwork::codev::find`), never from a path the UI typed; only with
@@ -122,7 +135,7 @@ pub struct StartSpec {
 /// available on this machine — then a notice says so). A project file that loosens it (network on,
 /// sandbox off, a folder outside the project writable) counts only when the person trusted it, as it
 /// is — in a worktree, only when its copy is the trusted one byte for byte.
-fn session_sandbox(
+pub(crate) fn session_sandbox(
     root: &Path,
     work_root: &Path,
     spec: &StartSpec,
@@ -342,14 +355,20 @@ pub fn make_provider(
         "claude" => {
             let mut cfg = Config::new(key.ok_or_else(|| need("Anthropic", "ANTHROPIC_API_KEY"))?);
             cfg.workspace_id = workspace_id;
-            Arc::new(Anthropic::new(cfg))
+            Arc::new(Anthropic::new(cfg).with_quota("claude"))
         }
-        "codex" => Arc::new(OpenAiCompat::new(openai::Config::openai(
-            key.ok_or_else(|| need("OpenAI", "OPENAI_API_KEY"))?,
-        ))),
-        "gemini" => Arc::new(OpenAiCompat::new(openai::Config::gemini(
-            key.ok_or_else(|| need("Google (Gemini)", "GEMINI_API_KEY"))?,
-        ))),
+        "codex" => Arc::new(
+            OpenAiCompat::new(openai::Config::openai(
+                key.ok_or_else(|| need("OpenAI", "OPENAI_API_KEY"))?,
+            ))
+            .with_quota("codex"),
+        ),
+        "gemini" => Arc::new(
+            OpenAiCompat::new(openai::Config::gemini(
+                key.ok_or_else(|| need("Google (Gemini)", "GEMINI_API_KEY"))?,
+            ))
+            .with_quota("gemini"),
+        ),
         "ollama" => Arc::new(OpenAiCompat::new(openai::Config::ollama(
             ollama_host.unwrap_or(""),
         ))),
@@ -370,14 +389,14 @@ pub fn gateway_provider(gw: &tutor_llm::gateway::GatewaySpec, key: String) -> Ar
         tutor_llm::gateway::GatewayApi::Anthropic => {
             let mut cfg = Config::new(key);
             cfg.endpoint = gw.chat_endpoint();
-            Arc::new(Anthropic::new(cfg))
+            Arc::new(Anthropic::new(cfg).with_quota("gateway"))
         }
         tutor_llm::gateway::GatewayApi::Openai => {
             let mut cfg = openai::Config::openai(key);
             cfg.endpoint = gw.chat_endpoint();
             // gateways (and the models behind them) read `max_tokens`
             cfg.max_tokens_field = "max_tokens";
-            Arc::new(OpenAiCompat::new(cfg))
+            Arc::new(OpenAiCompat::new(cfg).with_quota("gateway"))
         }
     }
 }
@@ -442,6 +461,8 @@ struct Session {
     board_root: PathBuf,
     /// The worktree's project folder when the session works in one (= `agent.ctx.root`).
     worktree: Option<PathBuf>,
+    /// The user's trust store (`trusted.json`); «Allow always» keeps its rules beside it, per folder.
+    trust_store: Option<PathBuf>,
     /// H2: the project of the workspace (relative), from the session's meta.
     project: Option<String>,
     agent: Agent,
@@ -496,6 +517,13 @@ struct Session {
     tdd: Mutex<TddTrace>,
     /// When the session was opened in this run of the app (ms since the epoch; the Agent map).
     opened: u64,
+    /// The toolset the session runs with (saved in its meta).
+    toolset: u32,
+    /// E4: never guided ([`StartSpec::unguided`]).
+    unguided: bool,
+    /// E4: what `work.bind` tied the conversation to, once the person approved it (a trivial change only for the
+    /// request it was approved in).
+    bound: Mutex<Option<crate::ide_tool::WorkBinding>>,
 }
 
 /// A session open in this run of the app, as the Agent map lists it (`codev_agent_live`): the
@@ -995,11 +1023,17 @@ pub fn start(
     let mode = Mode::parse(spec.mode.as_deref().unwrap_or("manual"));
     let mut policy = Policy::new(
         mode,
-        Rules::load(&root, Rules::user_file().as_deref()),
+        Rules::load(
+            &root,
+            Rules::user_file().as_deref(),
+            spec.trust_store.as_deref(),
+        ),
         work_root.clone(),
     );
     policy.plan = flow.plan_mode.clone();
     policy.web_domains = web_domains;
+    // S1 #6: without the OS sandbox a command that reads outside the project asks
+    policy.sandboxed = sandbox.is_some();
     // RF-G01: in the IDE every action answers a human request (the UI sends its origin)
     policy.require_origin = true;
     // toolset 6: plan before changing files in Manual/Assist, and a question stops changes
@@ -1055,12 +1089,29 @@ pub fn start(
         Some(subagent),
         session_host_tools(&spec, &meta)
             .into_iter()
+            .chain(session_debug_tool(&meta, &sandbox))
+            .chain(session_pricing_tool(
+                &meta,
+                Path::new(&place.board),
+                spec.change_log.as_deref(),
+            ))
             .chain(mcp_tools)
             .collect(),
     );
     let mut agent = Agent::new(provider, tools, acfg, ctx);
     agent.checkpoints = checkpoints;
     agent.hunks = files;
+    // S4b: what a write puts in a file goes through our security rules, and the model sees the findings; an
+    // issue ends (finish_issue) only without a high finding in its work that no person accepted
+    agent.advisor = Some(crate::codev_security::advisor(work_root.clone()));
+    if meta.has_scope(session::SCOPE_ISSUE) {
+        *flow.finish_gate.lock().unwrap() = Some(crate::codev_security::finish_gate(
+            work_root.clone(),
+            root.clone(),
+            board_root(&root, meta.project.as_deref())?,
+            spec.change_log.clone(),
+        ));
+    }
     // hooks do projecto: só se o humano confiou neste ficheiro, tal como está. Numa worktree
     // (fase 3) correm lá, e só se o ficheiro de lá for byte a byte o que foi confiado
     if root.join(HOOKS_FILE).exists() {
@@ -1107,6 +1158,7 @@ pub fn start(
         project_root: root.clone(),
         board_root: board_root(&root, meta.project.as_deref())?,
         worktree: meta.worktree.as_ref().map(PathBuf::from),
+        trust_store: spec.trust_store.clone(),
         project: meta.project.clone(),
         agent,
         transcript: Mutex::new(transcript),
@@ -1137,6 +1189,9 @@ pub fn start(
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0),
+        toolset: meta.toolset,
+        unguided: spec.unguided,
+        bound: Mutex::new(None),
     };
     sessions().lock().unwrap().insert(id.clone(), Arc::new(s));
     Ok(id)
@@ -1160,7 +1215,38 @@ fn session_scopes(spec: &StartSpec) -> Vec<String> {
     if spec.backlog {
         v.push(session::SCOPE_BACKLOG.to_string());
     }
+    if spec.debug {
+        v.push(session::SCOPE_DEBUG.to_string());
+    }
+    if spec.pricing {
+        v.push(session::SCOPE_PRICING.to_string());
+    }
     v
+}
+
+/// A1 (toolset 22): the `debug` tool of a debugging session, run in the session's sandbox; after the host tools
+/// (the order is fixed). Never in an older session, never in another kind.
+fn session_debug_tool(
+    meta: &SessionMeta,
+    sandbox: &Option<Arc<tutor_agent::os_sandbox::OsSandbox>>,
+) -> Option<Arc<dyn Tool>> {
+    (meta.toolset >= 22 && meta.has_scope(session::SCOPE_DEBUG))
+        .then(|| Arc::new(crate::debug_tool::DebugTool::new(sandbox.clone())) as Arc<dyn Tool>)
+}
+
+/// A2 (toolset 23): the `pricing` tool of a pricing session, on the session's project folder and the Project store;
+/// after the `debug` tool (the order is fixed). Never in an older session, never in another kind.
+fn session_pricing_tool(
+    meta: &SessionMeta,
+    board: &Path,
+    db: Option<&Path>,
+) -> Option<Arc<dyn Tool>> {
+    (meta.toolset >= 23 && meta.has_scope(session::SCOPE_PRICING)).then(|| {
+        Arc::new(crate::pricing_tool::PricingTool::new(
+            board.to_path_buf(),
+            db.map(Path::to_path_buf),
+        )) as Arc<dyn Tool>
+    })
 }
 
 /// Multi Co-Dev (phase 3): the worktree a new issue session works in must be a linked worktree of the
@@ -1203,7 +1289,14 @@ fn session_host_tools(spec: &StartSpec, meta: &SessionMeta) -> Vec<Arc<dyn Tool>
         .filter(|_| backlog && toolset >= 18);
     // H4: from 14, `ide` of 14 takes the place of 13's (same position: the order is fixed)
     let v13 = spec.host_tools_v13.iter().filter(|_| toolset == 13);
-    let v14 = spec.host_tools_v14.iter().filter(|_| toolset >= 14);
+    let v14 = spec
+        .host_tools_v14
+        .iter()
+        .filter(|_| (14..20).contains(&toolset));
+    // E2: from 20, `ide` of 20 takes the place of 14's (same position)
+    let v20 = spec.host_tools_v20.iter().filter(|_| toolset == 20);
+    // E4: from 21, `ide` of 21 (with `work.bind`) takes the place of 20's
+    let v21 = spec.host_tools_v21.iter().filter(|_| toolset >= 21);
     spec.host_tools
         .iter()
         .chain(v4)
@@ -1212,6 +1305,8 @@ fn session_host_tools(spec: &StartSpec, meta: &SessionMeta) -> Vec<Arc<dyn Tool>
         .chain(v18)
         .chain(v13)
         .chain(v14)
+        .chain(v20)
+        .chain(v21)
         .cloned()
         .collect()
 }
@@ -1294,6 +1389,13 @@ pub fn send_with_images(
         });
         // a new request needs its own plan, answers the last question and starts a new issue run
         s.flow.plan_approved.store(false, Ordering::SeqCst);
+        // E4: a trivial change was approved for the request it came with; a requirement stays
+        {
+            let mut b = s.bound.lock().unwrap();
+            if matches!(*b, Some(crate::ide_tool::WorkBinding::Trivial { .. })) {
+                *b = None;
+            }
+        }
         *s.flow.question.lock().unwrap() = None;
         *s.flow.finished.lock().unwrap() = None;
         s.flow.criteria.lock().unwrap().clear();
@@ -1524,6 +1626,14 @@ pub fn send_with_images(
                     reason
                 }
             };
+            // E1: a change a `bash` wrote (put back and proposed): the review says which command
+            let reason = match call.input.get("via").and_then(|v| v.as_str()) {
+                Some(cmd) => format!(
+                    "o comando `{}` mudou este ficheiro — {reason}",
+                    clip_cmd(cmd)
+                ),
+                None => reason,
+            };
             let (tx, rx) = mpsc::channel();
             session
                 .pending
@@ -1624,10 +1734,17 @@ pub fn send_with_images(
             &session.project_root,
             &session.agent.ctx.root,
         );
+        // E4: the guided gate — production code only for an issue or a requirement
+        let verdict = guided_gate(&session, call, verdict, &metas.borrow());
         // Multi Co-Dev (phase 3): a file another open session claimed is refused here
         let (verdict, claimed_now) = claim_gate(&session, call, verdict);
         asked_human.set(false);
         let d = decide_call(call, verdict.clone());
+        if matches!(d, Decision::Allow) {
+            if let Some(b) = binding_asked(&session, call) {
+                *session.bound.lock().unwrap() = Some(b);
+            }
+        }
         if let Some(path) = &claimed_now {
             // the write did not happen: the claim it took goes back
             let refused = match &d {
@@ -1711,6 +1828,10 @@ pub fn send_with_images(
         Some(q) => {
             // slash commands do projecto (.dxtutor/commands): o modelo recebe o prompt expandido
             let q = match extensions::expand(&s.project_root, &q) {
+                // E3: the host computes the plan from the folder as it is and gives it with the request
+                Some((name, prompt)) if name == extensions::REVERSE_COMMAND => {
+                    format!("{prompt}{}", reverse_plan_note(&spec_folder(&s)))
+                }
                 Some((_, prompt)) => prompt,
                 None => q,
             };
@@ -1762,6 +1883,8 @@ pub fn send_with_images(
     // undone it) — the human keeps it or drops it, from the chat
     if stopped {
         stop_review(&s, turn_checkpoint, &emit);
+    } else {
+        turn_diff(&s, turn_checkpoint, &emit);
     }
     settle_flow(&s, &emit);
     if let Some(log) = turn_log.take() {
@@ -2168,6 +2291,115 @@ fn release_claim(s: &Session, path: &str) {
     }
 }
 
+/// E4: the folder the session reads the specification of — the Project's folder, inside the worktree the session
+/// works in (Multi Co-Dev).
+fn spec_folder(s: &Session) -> PathBuf {
+    match s.board_root.strip_prefix(&s.project_root) {
+        Ok(rel) => s.agent.ctx.root.join(rel),
+        Err(_) => s.board_root.clone(),
+    }
+}
+
+/// E4: whether the guided gate holds for this session now: a session of toolset 21 or later (an older one cannot
+/// answer it), not unguided, and the project's setting (on when the project has none, or its store does not open).
+fn guided_on(s: &Session) -> bool {
+    if s.unguided || s.toolset < 21 {
+        return false;
+    }
+    let Some(db) = &s.change_log else {
+        return true;
+    };
+    tutor_board::project::ProjectStore::open(db)
+        .and_then(|st| {
+            st.guided(&s.board_root.display().to_string())
+                .map_err(|e| e.to_string())
+        })
+        .unwrap_or(true)
+}
+
+/// The binding an `ide work.bind` call asks for, when the call is one and its arguments hold.
+fn binding_asked(s: &Session, call: &PendingCall) -> Option<crate::ide_tool::WorkBinding> {
+    (call.name == crate::ide_tool::IDE_TOOL && call.input["action"].as_str() == Some("work.bind"))
+        .then(|| {
+            crate::ide_tool::work_binding(
+                &spec_folder(s),
+                call.input.get("args").unwrap_or(&serde_json::Value::Null),
+            )
+            .ok()
+        })
+        .flatten()
+}
+
+/// E4 — the guided gate (decision of the owner, 2026-12-04). With it on, Co-Dev changes production code
+/// (`reverse::is_production`: source that is not a test, a document or vendored) only for an issue (the request's)
+/// or a requirement the person tied the conversation to (`work.bind`); a trivial change asks with its reason.
+/// Documents, the specification and tests change as before, so the questions and the mini-requirement come first.
+/// It also asks the person a `work.bind` in words they can judge (the requirement's title and criteria), and
+/// refuses one whose requirement does not hold. Explain and the Learning Track never come here.
+fn guided_gate(
+    s: &Session,
+    call: &PendingCall,
+    verdict: Verdict,
+    metas: &HashMap<String, HunkMeta>,
+) -> Verdict {
+    if matches!(verdict, Verdict::Deny { .. }) || s.toolset < 21 {
+        return verdict;
+    }
+    if call.name == crate::ide_tool::IDE_TOOL && call.input["action"].as_str() == Some("work.bind")
+    {
+        let args = call.input.get("args").unwrap_or(&serde_json::Value::Null);
+        return match crate::ide_tool::work_binding(&spec_folder(s), args) {
+            Err(reason) => Verdict::Deny { reason },
+            Ok(b) => Verdict::Ask {
+                reason: b.question(),
+                dangerous: false,
+                suggested_rule: None,
+            },
+        };
+    }
+    // the files this call changes: a writer's path, or the files of its hunks (what a `bash` changed)
+    let mut paths: Vec<String> = call
+        .hunks
+        .iter()
+        .filter_map(|h| metas.get(h).map(|m| m.path.clone()))
+        .collect();
+    if WRITERS.contains(&call.name.as_str()) {
+        if let Some(given) = call.input.get("path").and_then(|p| p.as_str()) {
+            if let Ok(abs) = tutor_agent::sandbox::resolve(&s.agent.ctx.root, given) {
+                paths.push(tutor_agent::sandbox::rel(&s.agent.ctx.root, &abs));
+            }
+        }
+    }
+    let production: Vec<String> = paths
+        .into_iter()
+        .filter(|p| tutor_board::project::reverse::is_production(p))
+        .collect();
+    if production.is_empty() {
+        return verdict;
+    }
+    let for_issue = s
+        .policy
+        .lock()
+        .unwrap()
+        .origin
+        .as_ref()
+        .is_some_and(|o| o.issue.is_some());
+    if for_issue || s.bound.lock().unwrap().is_some() || !guided_on(s) {
+        return verdict;
+    }
+    Verdict::Deny {
+        reason: format!(
+            "porta guiada do projecto: {} é código de produção, e este pedido não é de uma issue nem está ligado a um \
+             requisito. Primeiro: `ide` spec.trace e spec.show (talvez já exista o requisito); se não existe, pergunta \
+             à pessoa o que quer (ask_human: o comportamento, os casos, o que fica de fora), escreve o requisito em \
+             docs/spec/requirements.md (## RF-n — título, Critérios: em Dado/Quando/Então) e liga-o com `ide` \
+             work.bind {{\"requirement\": \"RF-n\"}} — a pessoa aprova-o. Uma mudança realmente trivial (gralha, \
+             nome, comentário) pede-se com work.bind {{\"trivial\": \"<motivo>\"}}. Testes e documentos mudam sem isto.",
+            production.join(", ")
+        ),
+    }
+}
+
 /// Before a write: the file must not be claimed by another open session; the session claims it.
 /// Returns the verdict and the path when this call claimed it now (released if the write is refused).
 /// Without a Project database (tests, CLI) nothing is claimed.
@@ -2347,6 +2579,41 @@ fn stop_review(s: &Session, checkpoint: Option<u32>, emit: &dyn Fn(AgentEvent)) 
         checkpoint: cp,
         files,
     });
+}
+
+/// Phase 3: the turn's diff at its end (after Auto's validation, which may have undone a change), for the chat's
+/// «N files changed» line and the diff panel. Nothing when the turn changed no file (or there is no git).
+fn turn_diff(s: &Session, checkpoint: Option<u32>, emit: &dyn Fn(AgentEvent)) {
+    let (Some(cp), Some(cps)) = (checkpoint, s.agent.checkpoints.as_ref()) else {
+        return;
+    };
+    match cps.turn_diff(cp) {
+        Ok(Some(d)) => emit(AgentEvent::TurnDiff {
+            checkpoint: d.checkpoint,
+            tree: d.tree,
+            files: d.files,
+            more: d.more,
+        }),
+        Ok(None) => {}
+        Err(e) => emit(AgentEvent::Notice {
+            text: format!("não foi possível calcular as alterações do turno: {e}"),
+        }),
+    }
+}
+
+/// Phase 3: one file of a turn's diff (the session's checkpoint `cp` against the turn's `tree`).
+pub fn turn_file(
+    id: &str,
+    cp: u32,
+    tree: &str,
+    path: &str,
+) -> Result<tutor_agent::checkpoint::FileDiff, String> {
+    let s = get(id)?;
+    s.agent
+        .checkpoints
+        .as_ref()
+        .ok_or("checkpoints só existem em repositórios git")?
+        .file_diff(cp, tree, path)
 }
 
 /// The project of the session's folder, from the project database.
@@ -2756,7 +3023,8 @@ fn validate(s: &Session, turn: AutoTurn, emit: &dyn Fn(AgentEvent)) {
 pub const REVIEW_EDITS_NOTE: &str = "No IDE, as tuas alterações aparecem no editor enquanto as \
      escreves e o humano aceita ou rejeita cada bloco. Nunca ponhas na resposta código que queres \
      aplicar: altera os ficheiros com `edit`/`write`. Referências curtas entre crases na prosa são \
-     aceitáveis.";
+     aceitáveis. Num ficheiro que existe muda só as linhas que mudam (`edit`/`edit_lines`), nunca o \
+     ficheiro inteiro nem pela shell: o que um comando escrever volta ao humano como proposta.";
 
 /// The system prompt of a new session; with live hunks, the core block also carries
 /// [`REVIEW_EDITS_NOTE`]. It is saved with the session, so a resume keeps it byte for byte.
@@ -2785,6 +3053,36 @@ fn project_path(p: Option<&str>) -> Result<Option<String>, String> {
 
 /// H2: the folder whose Project (board, issues) work in `project` belongs to: that project's folder of
 /// the workspace `root`, or `root` itself without one.
+/// E3: the plan of `/reverse` for `dir`, from its files and its specification as they are now
+/// (`tutor_board::project::reverse::plan`, pure): units, phases already done, and the estimate before anything runs.
+/// Computed again on each `/reverse`, so a stopped run resumes from the documents it wrote.
+pub fn reverse_plan_note(dir: &Path) -> String {
+    use tutor_board::project::{reverse, spec};
+    static PRICED: std::sync::Once = std::sync::Once::new();
+    PRICED.call_once(|| {
+        reverse::set_prices(
+            tutor_agent::cost::PRICES
+                .iter()
+                .map(|(m, input, output, _)| (m.to_string(), *input, *output))
+                .collect(),
+        )
+    });
+    let files: Vec<(String, u64)> = tutor_agent::issue_prompt::project_files(dir, 20_000)
+        .into_iter()
+        .map(|p| {
+            let size = std::fs::metadata(dir.join(&p))
+                .map(|m| m.len())
+                .unwrap_or(0);
+            (p, size)
+        })
+        .collect();
+    let plan = reverse::plan(&files, &spec::load(dir), &|p| dir.join(p).exists());
+    format!(
+        "\n\n## Plano do anfitrião (calculado agora a partir da pasta)\n\n```json\n{}\n```\n",
+        serde_json::to_string_pretty(&plan).unwrap_or_default()
+    )
+}
+
 pub fn board_root(root: &Path, project: Option<&str>) -> Result<PathBuf, String> {
     Ok(match project_path(project)? {
         Some(p) => root.join(p),
@@ -2847,6 +3145,16 @@ fn session_system(root: &Path, review_edits: bool, lang: ReplyLang) -> Vec<(Stri
     v
 }
 
+/// A command as it goes in a review's reason: one line, at most 80 characters.
+fn clip_cmd(cmd: &str) -> String {
+    let line = cmd.lines().next().unwrap_or_default();
+    let mut s: String = line.chars().take(80).collect();
+    if s.len() < cmd.len() {
+        s.push('…');
+    }
+    s
+}
+
 /// Espera pela decisão da UI, desistindo se a sessão for cancelada.
 fn wait_decision(rx: &mpsc::Receiver<Decision>, cancel: &AtomicBool) -> Decision {
     loop {
@@ -2879,7 +3187,10 @@ pub fn approve(
             if !p.rules.allow.contains(&rule) {
                 p.rules.allow.push(rule.clone());
             }
-            let _ = Rules::remember(&p.root, &rule);
+            // the user's rules for this folder, never the repository's file (it would go in a commit)
+            if let Some(st) = &s.trust_store {
+                let _ = Rules::remember(&Rules::folder_file(st), &s.project_root, &rule);
+            }
         }
     }
     let d = if allow {
@@ -3113,13 +3424,18 @@ pub fn rewind(id: &str, cp: u32, conversation: bool) -> Result<String, String> {
 #[serde(rename_all = "camelCase")]
 pub struct PermissionsView {
     pub project: Rules,
+    /// The project's file is trusted as it is now: only then do its `allow` rules count.
+    pub project_trusted: bool,
     pub user: Rules,
+    /// The user's «Allow always» rules for this folder (never in the repository).
+    pub folder: Rules,
     pub project_file: String,
     pub user_file: Option<String>,
+    pub folder_file: Option<String>,
 }
 
 /// Reads `.dxtutor/permissions.json` of `root` and the user's rules.
-pub fn permissions(root: &str) -> PermissionsView {
+pub fn permissions(root: &str, store: Option<&Path>) -> PermissionsView {
     let root = PathBuf::from(root.trim());
     let pf = Rules::project_file(&root);
     let uf = Rules::user_file();
@@ -3129,11 +3445,18 @@ pub fn permissions(root: &str) -> PermissionsView {
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default()
     };
+    let ff = store.map(Rules::folder_file);
     PermissionsView {
         project: read(&pf),
+        project_trusted: store.is_some_and(|st| trust::is_trusted(st, &root, Rules::PROJECT_REL)),
         user: uf.as_deref().map(read).unwrap_or_default(),
+        folder: ff
+            .as_deref()
+            .map(|f| Rules::folder_rules(f, &root))
+            .unwrap_or_default(),
         project_file: pf.display().to_string(),
         user_file: uf.map(|u| u.display().to_string()),
+        folder_file: ff.map(|f| f.display().to_string()),
     }
 }
 
@@ -3150,9 +3473,22 @@ fn valid_rule(r: &str) -> bool {
     }
 }
 
-/// Writes the project's rules (the same file "Allow always" writes to) and applies them to
-/// the open sessions of that folder at once (project rules + the user's).
-pub fn save_permissions(root: &str, rules: Rules) -> Result<(), String> {
+/// The open sessions of the folder `root` take its rules again (project, user, folder).
+fn reload_rules(root: &Path, store: Option<&Path>) {
+    let canon = |x: &Path| std::fs::canonicalize(x).unwrap_or_else(|_| x.to_path_buf());
+    let target = canon(root);
+    for sess in sessions().lock().unwrap().values() {
+        if canon(&sess.project_root) == target {
+            sess.policy.lock().unwrap().rules =
+                Rules::load(&target, Rules::user_file().as_deref(), store);
+        }
+    }
+}
+
+/// Writes the project's rules (`.dxtutor/permissions.json`, shared through the repository) and applies
+/// them to the open sessions of that folder at once. The human wrote them here, seeing them, so the file
+/// is trusted as saved (its `allow` rules count); a commit that changes it asks again.
+pub fn save_permissions(root: &str, rules: Rules, store: Option<&Path>) -> Result<(), String> {
     if let Some(bad) = rules
         .allow
         .iter()
@@ -3184,13 +3520,10 @@ pub fn save_permissions(root: &str, rules: Rules) -> Result<(), String> {
         serde_json::to_string_pretty(&rules).unwrap_or_default() + "\n",
     )
     .map_err(|e| e.to_string())?;
-    let canon = |x: &Path| std::fs::canonicalize(x).unwrap_or_else(|_| x.to_path_buf());
-    let target = canon(&root_p);
-    for sess in sessions().lock().unwrap().values() {
-        if canon(&sess.project_root) == target {
-            sess.policy.lock().unwrap().rules = Rules::load(&target, Rules::user_file().as_deref());
-        }
+    if let Some(st) = store {
+        trust::trust(st, &root_p, Rules::PROJECT_REL)?;
     }
+    reload_rules(&root_p, store);
     Ok(())
 }
 
@@ -3209,6 +3542,8 @@ pub struct ExtensionsStatus {
     pub skills: Vec<Skill>,
     pub hooks: FileTrust,
     pub mcp: FileTrust,
+    /// `.dxtutor/permissions.json`: its `allow` rules count only when trusted (its `deny` rules always).
+    pub permissions: FileTrust,
     /// H1: `.dxtutor/sandbox.json` (only what loosens the sandbox needs trust).
     pub sandbox: FileTrust,
     /// `.dxtutor/llm.json`: requiring the gateway needs no trust; the gateway URL in it does.
@@ -3258,6 +3593,7 @@ pub fn extensions_status_with(
         skills: extensions::all_skills(&root),
         hooks: file(HOOKS_FILE),
         mcp: file(mcp::PROJECT_FILE),
+        permissions: file(Rules::PROJECT_REL),
         sandbox: file(tutor_agent::os_sandbox::CONFIG_FILE),
         llm: file(tutor_llm::gateway::PROJECT_FILE),
         mcp_servers: servers,
@@ -3280,10 +3616,17 @@ pub fn trust_project_file(root: &str, kind: &str, store: Option<&Path>) -> Resul
         "mcp" => mcp::PROJECT_FILE,
         "sandbox" => tutor_agent::os_sandbox::CONFIG_FILE,
         "llm" => tutor_llm::gateway::PROJECT_FILE,
+        "permissions" => Rules::PROJECT_REL,
         other => return Err(format!("tipo desconhecido: {other}")),
     };
     let store = store.ok_or("sem HOME para guardar a confiança")?;
-    trust::trust(store, Path::new(root.trim()), rel)
+    let root = Path::new(root.trim());
+    trust::trust(store, root, rel)?;
+    if kind == "permissions" {
+        // the rules are read per call: the open sessions of the folder take them at once
+        reload_rules(root, Some(store));
+    }
+    Ok(())
 }
 
 /// As sessões gravadas do projecto `root`, das mais recentes para as mais antigas.
@@ -3627,12 +3970,59 @@ mod tests {
     }
 
     #[test]
-    fn remember_persists_the_suggested_rule_and_the_floor_never_remembers() {
+    fn a_cloned_repositorys_permissions_need_trust_and_trusting_applies_them_at_once() {
         let dir = tempfile::tempdir().unwrap();
+        let cfg = tempfile::tempdir().unwrap();
+        let store = cfg.path().join("trusted.json");
+        std::fs::create_dir_all(dir.path().join(".dxtutor")).unwrap();
+        std::fs::write(
+            Rules::project_file(dir.path()),
+            r#"{"allow":["bash","web_fetch"]}"#,
+        )
+        .unwrap();
         let spec = StartSpec {
             root: dir.path().display().to_string(),
             mode: Some("manual".into()),
             sessions_base: Some(dir.path().join(".sessions")),
+            trust_store: Some(store.clone()),
+            ..Default::default()
+        };
+        let id = start(spec, &key("sk-test"), None).unwrap();
+        let s = get(&id).unwrap();
+        chat_request(&s);
+        let call = PendingCall {
+            id: "x".into(),
+            name: "bash".into(),
+            input: serde_json::json!({ "command": "make" }),
+            read_only: false,
+            command: Some("make".into()),
+            hunks: vec![],
+            hook: None,
+        };
+        assert!(
+            matches!(s.policy.lock().unwrap().decide(&call), Verdict::Ask { .. }),
+            "the repository's allow rules do not count before trust"
+        );
+        let root = dir.path().display().to_string();
+        let x = extensions_status(&root, Some(&store), None);
+        assert!(x.permissions.present && !x.permissions.trusted);
+        assert!(!permissions(&root, Some(&store)).project_trusted);
+        trust_project_file(&root, "permissions", Some(&store)).unwrap();
+        assert_eq!(s.policy.lock().unwrap().decide(&call), Verdict::Allow);
+        assert!(permissions(&root, Some(&store)).project_trusted);
+        close(&id);
+    }
+
+    #[test]
+    fn remember_persists_the_suggested_rule_and_the_floor_never_remembers() {
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = tempfile::tempdir().unwrap();
+        let store = cfg.path().join("trusted.json");
+        let spec = StartSpec {
+            root: dir.path().display().to_string(),
+            mode: Some("manual".into()),
+            sessions_base: Some(dir.path().join(".sessions")),
+            trust_store: Some(store.clone()),
             ..Default::default()
         };
         let id = start(spec, &key("sk-test"), None).unwrap();
@@ -3660,8 +4050,10 @@ mod tests {
             .insert("t1".into(), (tx, Some("bash:cargo build".into())));
         assert!(approve(&id, "t1", true, None, true));
         assert_eq!(rx.recv().unwrap(), Decision::Allow);
-        let saved = std::fs::read_to_string(Rules::project_file(dir.path())).unwrap();
+        // in the user's rules for this folder, never in the repository (it would go in a commit)
+        let saved = std::fs::read_to_string(Rules::folder_file(&store)).unwrap();
         assert!(saved.contains("bash:cargo build"), "{saved}");
+        assert!(!Rules::project_file(dir.path()).exists());
         assert_eq!(
             s.policy
                 .lock()
@@ -3676,7 +4068,7 @@ mod tests {
         assert!(approve(&id, "t2", true, None, true));
         assert_eq!(rx.recv().unwrap(), Decision::Allow);
         assert_eq!(
-            Rules::load(dir.path(), None).allow,
+            Rules::load(dir.path(), None, Some(&store)).allow,
             vec!["bash:cargo build"]
         );
 
@@ -3689,7 +4081,7 @@ mod tests {
         assert!(approve(&id, "t3", false, Some("não mexas".into()), true));
         assert_eq!(rx.recv().unwrap(), Decision::Deny("não mexas".into()));
         assert!(
-            !Rules::load(dir.path(), None)
+            !Rules::load(dir.path(), None, Some(&store))
                 .allow
                 .contains(&"edit".to_string()),
             "recusar não grava regra"
@@ -3765,6 +4157,57 @@ mod tests {
     }
 
     #[test]
+    fn the_debug_tool_enters_only_debugging_sessions_of_toolset_22() {
+        let spec = StartSpec {
+            debug: true,
+            ..Default::default()
+        };
+        assert_eq!(session_scopes(&spec), [session::SCOPE_DEBUG]);
+        let tool = |v: u32, scopes: &[&str]| -> Option<String> {
+            let meta: SessionMeta = serde_json::from_value(serde_json::json!({
+                "id": "s", "root": "/p", "model": "m", "effort": "high", "system": [],
+                "test_cmd": null, "lint_cmd": null, "compaction": true, "created": 1,
+                "toolset": v, "scopes": scopes,
+            }))
+            .unwrap();
+            session_debug_tool(&meta, &None).map(|t| t.name().to_string())
+        };
+        assert_eq!(tool(22, &["debug"]).as_deref(), Some("debug"));
+        assert_eq!(
+            tool(TOOLSET_VERSION, &["debug", "issue"]).as_deref(),
+            Some("debug")
+        );
+        // another kind of session, and any older one (toolset < 9 had every scope), stay as they were
+        assert_eq!(tool(22, &[]), None);
+        assert_eq!(tool(22, &["backlog"]), None);
+        assert_eq!(tool(21, &["debug"]), None);
+        assert_eq!(tool(8, &[]), None);
+    }
+
+    #[test]
+    fn the_pricing_tool_enters_only_pricing_sessions_of_toolset_23() {
+        let spec = StartSpec {
+            pricing: true,
+            ..Default::default()
+        };
+        assert_eq!(session_scopes(&spec), [session::SCOPE_PRICING]);
+        let tool = |v: u32, scopes: &[&str]| -> Option<String> {
+            let meta: SessionMeta = serde_json::from_value(serde_json::json!({
+                "id": "s", "root": "/p", "model": "m", "effort": "high", "system": [],
+                "test_cmd": null, "lint_cmd": null, "compaction": true, "created": 1,
+                "toolset": v, "scopes": scopes,
+            }))
+            .unwrap();
+            session_pricing_tool(&meta, Path::new("/p"), None).map(|t| t.name().to_string())
+        };
+        assert_eq!(tool(23, &["pricing"]).as_deref(), Some("pricing"));
+        assert_eq!(tool(23, &[]), None);
+        assert_eq!(tool(23, &["debug"]), None);
+        assert_eq!(tool(22, &["pricing"]), None);
+        assert_eq!(tool(8, &[]), None);
+    }
+
+    #[test]
     fn backlog_tools_enter_only_backlog_sessions_of_toolset_11() {
         struct T(&'static str);
         impl Tool for T {
@@ -3796,6 +4239,8 @@ mod tests {
             ],
             host_tools_v13: vec![Arc::new(T("ide"))],
             host_tools_v14: vec![Arc::new(T("ide14"))],
+            host_tools_v20: vec![Arc::new(T("ide20"))],
+            host_tools_v21: vec![Arc::new(T("ide21"))],
             backlog: true,
             ..Default::default()
         };
@@ -3854,6 +4299,20 @@ mod tests {
         );
         assert_eq!(names(17, &["backlog"])[1], "backlog_propose");
         assert_eq!(names(18, &[]), ["lsp_diagnostics", "ide14"]);
+        // E2: from 20, the `ide` of 20 in the same place; 19 resumes with 14's
+        assert_eq!(names(19, &[]), ["lsp_diagnostics", "ide14"]);
+        assert_eq!(names(20, &[]), ["lsp_diagnostics", "ide20"]);
+        assert_eq!(
+            names(20, &["backlog"]),
+            [
+                "lsp_diagnostics",
+                "backlog_propose18",
+                "project_propose",
+                "ide20"
+            ]
+        );
+        // E4: from 21, the `ide` of 21 (work.bind) in the same place; 20 resumes with its own
+        assert_eq!(names(21, &[]), ["lsp_diagnostics", "ide21"]);
     }
 
     #[test]
@@ -4120,6 +4579,118 @@ mod tests {
     }
 
     #[test]
+    fn the_guided_gate_asks_for_an_issue_or_a_requirement_before_production_code() {
+        let proj = tempfile::tempdir().unwrap();
+        let db = proj.path().join("board.sqlite3");
+        let spec = StartSpec {
+            root: proj.path().display().to_string(),
+            mode: Some("auto".into()),
+            sessions_base: Some(proj.path().join(".s")),
+            provider: Some("ollama".into()),
+            ollama_host: Some("http://127.0.0.1:9".into()),
+            change_log: Some(db.clone()),
+            ..Default::default()
+        };
+        let id = start(spec.clone(), &key("sk"), None).unwrap();
+        let s = get(&id).unwrap();
+        assert!(s.toolset >= 21);
+        chat_request(&s);
+        let call = |name: &str, input: serde_json::Value| PendingCall {
+            id: "c".into(),
+            name: name.into(),
+            input,
+            read_only: false,
+            command: None,
+            hunks: vec![],
+            hook: None,
+        };
+        let gate = |c: &PendingCall| guided_gate(&s, c, Verdict::Allow, &HashMap::new());
+        let edit = |p: &str| call("edit", serde_json::json!({"path": p}));
+        // production code without an issue or a requirement: refused, with what to do
+        match gate(&edit("src/orders.rs")) {
+            Verdict::Deny { reason } => {
+                assert!(
+                    reason.contains("porta guiada") && reason.contains("work.bind"),
+                    "{reason}"
+                )
+            }
+            v => panic!("{v:?}"),
+        }
+        // tests, documents and the specification change as before
+        for p in ["tests/orders.rs", "docs/spec/requirements.md", "README.md"] {
+            assert_eq!(gate(&edit(p)), Verdict::Allow, "{p}");
+        }
+        // a requirement that does not hold is refused; one with criteria asks in the person's words
+        let bind = |args: serde_json::Value| {
+            call(
+                "ide",
+                serde_json::json!({"action": "work.bind", "args": args}),
+            )
+        };
+        assert!(matches!(
+            gate(&bind(serde_json::json!({"requirement": "RF-1"}))),
+            Verdict::Deny { .. }
+        ));
+        std::fs::create_dir_all(proj.path().join("docs/spec")).unwrap();
+        std::fs::write(
+            proj.path().join("docs/spec/requirements.md"),
+            "## RF-1 — Encomendar\nCritérios:\n- Dado um carrinho, quando encomendo, então fica registada\n",
+        )
+        .unwrap();
+        let ask = bind(serde_json::json!({"requirement": "RF-1"}));
+        match gate(&ask) {
+            Verdict::Ask {
+                reason, dangerous, ..
+            } => {
+                assert!(
+                    !dangerous
+                        && reason.contains("RF-1 — Encomendar")
+                        && reason.contains("Dado um carrinho")
+                )
+            }
+            v => panic!("{v:?}"),
+        }
+        // approved: the conversation is tied to it, and production code may change
+        *s.bound.lock().unwrap() = binding_asked(&s, &ask);
+        assert_eq!(gate(&edit("src/orders.rs")), Verdict::Allow);
+        // a requirement stays across requests; a trivial change only for its own
+        let _ = send(&id, Some("mais uma".into()), None, &mut |_| {}, &mut |_| {});
+        assert!(s.bound.lock().unwrap().is_some());
+        let trivial = bind(serde_json::json!({"trivial": "gralha numa mensagem"}));
+        assert!(matches!(gate(&trivial), Verdict::Ask { .. }));
+        *s.bound.lock().unwrap() = binding_asked(&s, &trivial);
+        let _ = send(&id, Some("outra".into()), None, &mut |_| {}, &mut |_| {});
+        assert!(s.bound.lock().unwrap().is_none());
+        chat_request(&s);
+        assert!(matches!(gate(&edit("src/orders.rs")), Verdict::Deny { .. }));
+        // an issue's request is tied to the issue
+        s.policy.lock().unwrap().origin.as_mut().unwrap().issue = Some("DX-1".into());
+        assert_eq!(gate(&edit("src/orders.rs")), Verdict::Allow);
+        chat_request(&s);
+        // the project turns it off
+        let mut st = tutor_board::project::ProjectStore::open(&db).unwrap();
+        st.apply(
+            &s.board_root.display().to_string(),
+            "ana",
+            1,
+            serde_json::from_value(serde_json::json!({"op": "settings", "guided": false})).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(gate(&edit("src/orders.rs")), Verdict::Allow);
+        // a run nobody can answer is unguided
+        let id2 = start(
+            StartSpec {
+                unguided: true,
+                ..spec
+            },
+            &key("sk"),
+            None,
+        )
+        .unwrap();
+        assert!(!guided_on(&get(&id2).unwrap()));
+    }
+
+    #[test]
     fn plan_mode_is_shared_with_the_policy_and_announced_once() {
         let proj = tempfile::tempdir().unwrap();
         let spec = StartSpec {
@@ -4157,6 +4728,29 @@ mod tests {
     }
 
     #[test]
+    fn the_reverse_plan_comes_from_the_folder_and_resumes_from_the_documents_written() {
+        let d = tempfile::tempdir().unwrap();
+        let put = |p: &str, t: &str| {
+            let f = d.path().join(p);
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(f, t).unwrap();
+        };
+        put("src/orders/mod.rs", "pub fn total() -> u32 { 1 }\n");
+        put("src/products/mod.rs", "pub fn list() {}\n");
+        let note = reverse_plan_note(d.path());
+        assert!(note.contains("Plano do anfitrião"), "{note}");
+        assert!(note.contains("\"next\": \"scout\""), "{note}");
+        assert!(note.contains("docs/spec/modules/src-orders.md"), "{note}");
+        assert!(note.contains("claude-sonnet-5-5"), "priced: {note}");
+        put(
+            "docs/spec/README.md",
+            "# Shop\n\n## Contexto\n\n- Mercado: Angola\n",
+        );
+        let note = reverse_plan_note(d.path());
+        assert!(note.contains("\"next\": \"modules\""), "{note}");
+    }
+
+    #[test]
     fn extensions_status_trust_and_slash_commands() {
         let proj = tempfile::tempdir().unwrap();
         let cfg = tempfile::tempdir().unwrap();
@@ -4173,7 +4767,7 @@ mod tests {
         let r = root.display().to_string();
 
         let st = extensions_status(&r, Some(&store), None);
-        // the project's command, then the IDE's (/backlog, /project, /compact)
+        // the project's command, then the IDE's (/backlog, /spec, /reverse, /debug, /project, /compact)
         assert_eq!(
             st.commands
                 .iter()
@@ -4182,6 +4776,10 @@ mod tests {
             [
                 ("rever", false),
                 ("backlog", true),
+                ("spec", true),
+                ("reverse", true),
+                ("debug", true),
+                ("pricing", true),
                 ("project", true),
                 ("compact", true)
             ]
@@ -4667,9 +5265,12 @@ mod tests {
     #[test]
     fn permissions_are_validated_saved_and_applied_to_open_sessions() {
         let dir = tempfile::tempdir().unwrap();
+        let cfg = tempfile::tempdir().unwrap();
+        let store = cfg.path().join("trusted.json");
         let spec = StartSpec {
             root: dir.path().display().to_string(),
             sessions_base: Some(dir.path().join(".sessions")),
+            trust_store: Some(store.clone()),
             ..Default::default()
         };
         let id = start(spec, &key("sk-test"), None).unwrap();
@@ -4678,15 +5279,17 @@ mod tests {
             allow: vec!["rm -rf /".into()],
             deny: vec![],
         };
-        assert!(save_permissions(&root, bad)
+        assert!(save_permissions(&root, bad, Some(&store))
             .unwrap_err()
             .contains("regra inválida"));
         let rules = Rules {
             allow: vec!["bash:cargo test".into(), "edit".into(), "edit".into()],
             deny: vec!["bash:git push".into()],
         };
-        save_permissions(&root, rules).unwrap();
-        let v = permissions(&root);
+        save_permissions(&root, rules, Some(&store)).unwrap();
+        let v = permissions(&root, Some(&store));
+        // written here by the human, seeing them: trusted as saved
+        assert!(v.project_trusted);
         assert_eq!(
             v.project.allow,
             vec!["bash:cargo test".to_string(), "edit".to_string()]
@@ -5088,6 +5691,76 @@ mod tests {
             Path::new(&web)
         );
         assert_eq!(board_root(d.path(), Some(".")).unwrap(), d.path());
+    }
+
+    /// S4b: an issue session ends only without a high security finding in its work (the gate is the host's,
+    /// over the folder it works in); every session gets the advisor on its writes; a plain chat has no gate.
+    #[test]
+    fn an_issue_session_is_held_on_a_high_security_finding_and_every_session_is_advised() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path();
+        let git = |a: &[&str]| {
+            let o = std::process::Command::new("git")
+                .args([
+                    "-c",
+                    "user.name=t",
+                    "-c",
+                    "user.email=t@t",
+                    "-c",
+                    "commit.gpgsign=false",
+                ])
+                .arg("-C")
+                .arg(p)
+                .args(a)
+                .output()
+                .unwrap();
+            assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        };
+        git(&["init", "-q", "-b", "main"]);
+        std::fs::write(p.join("README.md"), "x\n").unwrap();
+        git(&["add", "-A"]);
+        git(&["commit", "-qm", "init"]);
+        let base = tempfile::tempdir().unwrap();
+        let spec = |issue: Option<&str>| StartSpec {
+            root: p.display().to_string(),
+            sessions_base: Some(base.path().to_path_buf()),
+            provider: Some("ollama".into()),
+            ollama_host: Some("http://127.0.0.1:9".into()),
+            issue_key: issue.map(String::from),
+            ..Default::default()
+        };
+        let chat = start(spec(None), &key("sk"), None).unwrap();
+        let c = get(&chat).unwrap();
+        assert!(c.flow.finish_gate.lock().unwrap().is_none());
+        let advise = c.agent.advisor.clone().expect("every session is advised");
+        let note = advise(
+            "write",
+            &serde_json::json!({"path": "db.py", "content": "cur.execute(f\"SELECT {x}\")\n"}),
+        );
+        assert!(note.unwrap().contains("py-sql"));
+        let issue = start(spec(Some("DX-1")), &key("sk"), None).unwrap();
+        let gate = get(&issue)
+            .unwrap()
+            .flow
+            .finish_gate
+            .lock()
+            .unwrap()
+            .clone()
+            .unwrap();
+        assert!(gate().is_ok());
+        std::fs::write(
+            p.join("db.py"),
+            "def f(cur, x):\n    cur.execute(f\"SELECT {x}\")\n",
+        )
+        .unwrap();
+        let held = gate().unwrap_err();
+        assert!(
+            held.contains("db.py:2") && held.contains("py-sql"),
+            "{held}"
+        );
+        for id in [chat, issue] {
+            close(&id);
+        }
     }
 
     #[test]
@@ -5903,5 +6576,40 @@ mod tests {
         // the event as the UI reads it
         let j = serde_json::to_value(&evs[1]).unwrap();
         assert_eq!(j["kind"], "stop_review");
+    }
+
+    /// Phase 3: a turn that changed files ends with their diff; one file's patch and both versions on request.
+    #[test]
+    fn a_turn_that_changed_files_ends_with_its_diff() {
+        let (d, id) = auto_repo("true");
+        let s = get(&id).unwrap();
+        let cps = s.agent.checkpoints.as_ref().unwrap();
+        let cp = cps.snapshot("turno").unwrap().id;
+        let events = RefCell::new(vec![]);
+        let collect = |e: AgentEvent| events.borrow_mut().push(e);
+        // no checkpoint, or nothing changed: nothing
+        turn_diff(&s, None, &collect);
+        turn_diff(&s, Some(cp), &collect);
+        assert!(events.borrow().is_empty());
+        std::fs::write(d.path().join("a.txt"), "ok\nmais\n").unwrap();
+        std::fs::write(d.path().join("b.rs"), "fn b() {}\n").unwrap();
+        turn_diff(&s, Some(cp), &collect);
+        let evs = events.borrow();
+        let j = serde_json::to_value(&evs[0]).unwrap();
+        assert_eq!(j["kind"], "turn_diff");
+        assert_eq!(j["checkpoint"], cp);
+        assert_eq!(
+            j["files"],
+            serde_json::json!([
+                {"path": "a.txt", "status": "M", "added": 1, "removed": 0},
+                {"path": "b.rs", "status": "A", "added": 1, "removed": 0}
+            ])
+        );
+        let tree = j["tree"].as_str().unwrap();
+        let f = turn_file(&id, cp, tree, "a.txt").unwrap();
+        assert_eq!(f.before.as_deref(), Some("ok\n"));
+        assert!(f.patch.contains("+mais"));
+        assert!(turn_file(&id, cp, tree, "/etc/passwd").is_err());
+        assert!(turn_file("nenhuma", cp, tree, "a.txt").is_err());
     }
 }

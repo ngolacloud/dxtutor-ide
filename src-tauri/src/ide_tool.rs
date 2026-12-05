@@ -6,7 +6,8 @@
 //! Toolset 13 has only READ actions (the board, an issue, git and GitHub, dependencies, the codebase map, the
 //! architect's rules, SLOs, the workspace's projects). Toolset 14 (H4, `ops`) adds Platform, SRE and DevOps — each
 //! action with its level (read, reviewed, act, human: see [`ops`]). A session keeps the tool of its toolset: the
-//! description and the schema of 13 stay byte for byte, so its request prefix never changes.
+//! description and the schema of 13 stay byte for byte, so its request prefix never changes. Toolset 20 (E2,
+//! `spec`) adds the specification's reads: `spec.check`, `spec.show`, `spec.trace` (`tutor_board::project::spec`).
 
 mod ops;
 
@@ -33,6 +34,106 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("slo.status", "the project's SLOs and error budgets from its Prometheus (.dxtutor/slo.json, metrics.json)"),
 ];
 
+/// Toolset 20 (E2): the specification in docs/spec and docs/adr — only reads.
+pub const SPEC_ACTIONS: &[(&str, &str)] = &[
+    ("spec.check", "the specification (docs/spec, docs/adr) against its rules: what is wrong, and the gaps only the human can answer (args: project?)"),
+    ("spec.show", "the specification: product context, requirements, rules, quality, constraints and decisions — or one item (args: id?, project?)"),
+    ("spec.trace", "what a change touches: the requirements whose code covers a path (or the item named), their rules, the other requirements that follow the same rules, the decisions and the Project issues that name them (args: path or id, project?)"),
+];
+
+/// Toolset 21 (E4): the guided gate — tying the conversation to a requirement, or a trivial change; always asks.
+pub const WORK_ACTIONS: &[(&str, &str)] = &[
+    ("work.bind", "the guided gate: before you change production code without an issue, tie this conversation to a requirement of docs/spec/requirements.md that has criteria (args: requirement — e.g. \"RF-7\") or ask for a trivial change (args: trivial — the reason: a typo, a rename, a comment). Always asks the person and is audited (args: requirement or trivial, project?)"),
+];
+
+/// What `work.bind` ties the conversation to (E4), as the gate checks it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum WorkBinding {
+    /// A requirement with criteria: production code may change for it for the rest of the conversation.
+    Requirement {
+        id: String,
+        title: String,
+        criteria: Vec<String>,
+    },
+    /// A trivial change, with the reason: only for the request it was approved in.
+    Trivial { reason: String },
+}
+
+impl WorkBinding {
+    /// What the person is asked (and what the audit log keeps of the decision).
+    pub fn question(&self) -> String {
+        match self {
+            WorkBinding::Requirement {
+                id,
+                title,
+                criteria,
+            } => {
+                let mut c: Vec<String> = criteria.iter().take(8).map(|c| format!("  - {c}")).collect();
+                if criteria.len() > 8 {
+                    c.push(format!("  - … (+{})", criteria.len() - 8));
+                }
+                format!(
+                    "porta guiada: esta conversa implementa {id} — {title}. Critérios:\n{}",
+                    c.join("\n")
+                )
+            }
+            WorkBinding::Trivial { reason } => format!(
+                "porta guiada: mudança trivial, sem requisito, só neste pedido — motivo do Co-Dev: {reason}"
+            ),
+        }
+    }
+}
+
+/// The binding `args` ask for, checked against the specification in `dir`: a requirement must exist (an `RF-n` of
+/// requirements.md) and have criteria; a trivial change must give its reason. The gate and the action both use it.
+pub fn work_binding(dir: &Path, args: &Value) -> Result<WorkBinding, String> {
+    use tutor_board::project::spec;
+    let trivial = args["trivial"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let wanted = args["requirement"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    match (wanted, trivial) {
+        (Some(_), Some(_)) => {
+            Err("work.bind: give a requirement or a trivial reason, not both".into())
+        }
+        (None, None) => Err(
+            "work.bind needs `requirement` (an RF id with criteria) or `trivial` (the reason)"
+                .into(),
+        ),
+        (None, Some(reason)) => Ok(WorkBinding::Trivial {
+            reason: reason.chars().take(300).collect(),
+        }),
+        (Some(r), None) => {
+            let id = spec::ids_in(&r.to_uppercase())
+                .into_iter()
+                .next()
+                .filter(|i| i.starts_with("RF-"))
+                .ok_or_else(|| format!("«{r}» is not a requirement id (RF-n)"))?;
+            let s = spec::load(dir);
+            let it = s.requirements.iter().find(|i| i.id == id).ok_or_else(|| {
+                format!(
+                    "{id} is not in docs/spec/requirements.md: ask the person what is wanted (ask_human), write the \
+                     requirement there (## {id} — title, Critérios: in Dado/Quando/Então), then bind it"
+                )
+            })?;
+            if it.criteria.is_empty() {
+                return Err(format!(
+                    "{id} has no criteria: write them (Critérios:, Dado/Quando/Então) with the person before binding it"
+                ));
+            }
+            Ok(WorkBinding::Requirement {
+                id,
+                title: it.title.clone(),
+                criteria: it.criteria.clone(),
+            })
+        }
+    }
+}
+
 /// `ide`, for one session: `root` is the folder that is open (the workspace), `board` the folder of the session's
 /// Project (H2: a project of the workspace; known once the session starts — unset: `root`), `db` the Project
 /// store, `ops` the actions of toolset 14 (false: exactly the tool of toolset 13).
@@ -41,6 +142,10 @@ pub struct IdeTool {
     pub board: std::sync::Arc<std::sync::OnceLock<PathBuf>>,
     pub db: Option<PathBuf>,
     pub ops: bool,
+    /// Toolset 20: + the `spec.*` actions (needs `ops`: 20 comes after 14).
+    pub spec: bool,
+    /// Toolset 21: + `work.bind` (the guided gate, E4; needs `spec`).
+    pub work: bool,
 }
 
 const DESCRIPTION_13: &str = "Read what the IDE knows about this project, by action: workspace.projects, project.board, project.issue, \
@@ -53,6 +158,26 @@ const DESCRIPTION_14: &str = "What the IDE knows and does for this project, by a
      asks too when the runbook is not the reviewed one (committed, unchanged, pushed). Never yours — say the exact \
      command or the place in the IDE: runbook action steps, mitigating or resolving an incident, applying IaC, \
      rolling out, approving a PR, Vault secrets, changing a cluster.";
+
+const DESCRIPTION_20: &str = "What the IDE knows and does for this project, by action (the built-in skills say which \
+     actions fit which work: load one with `skill` first). Most actions only read and run at once — spec.check, \
+     spec.show and spec.trace read the specification (docs/spec, docs/adr): check it before and after you change it, \
+     and trace a file before you change code. These always ask the person and are audited: incident.open, \
+     incident.add, incident.metrics, iac.plan, deploy.plan; runbook.check asks too when the runbook is not the \
+     reviewed one (committed, unchanged, pushed). Never yours — say the exact command or the place in the IDE: \
+     runbook action steps, mitigating or resolving an incident, applying IaC, rolling out, approving a PR, Vault \
+     secrets, changing a cluster.";
+
+const DESCRIPTION_21: &str = "What the IDE knows and does for this project, by action (the built-in skills say which \
+     actions fit which work: load one with `skill` first). Most actions only read and run at once — spec.check, \
+     spec.show and spec.trace read the specification (docs/spec, docs/adr): check it before and after you change it, \
+     and trace a file before you change code. With the project's guided gate on, production code changes only for \
+     an issue or a requirement: without an issue, work.bind ties the conversation to a requirement with criteria (or a \
+     trivial change, with its reason) — it asks the person. These always ask the person and are audited: work.bind, \
+     incident.open, incident.add, incident.metrics, iac.plan, deploy.plan; runbook.check asks too when the runbook is \
+     not the reviewed one (committed, unchanged, pushed). Never yours — say the exact command or the place in the \
+     IDE: runbook action steps, mitigating or resolving an incident, applying IaC, rolling out, approving a PR, Vault \
+     secrets, changing a cluster.";
 
 fn clip(s: String) -> String {
     if s.len() <= MAX_OUTPUT {
@@ -94,6 +219,12 @@ impl IdeTool {
     /// The actions of this session's toolset, with their arguments.
     fn actions(&self) -> Vec<(&'static str, &'static str)> {
         let mut v = ACTIONS.to_vec();
+        if self.spec {
+            v.extend(SPEC_ACTIONS);
+        }
+        if self.work {
+            v.extend(WORK_ACTIONS);
+        }
         if self.ops {
             v.extend(ops::ACTIONS.iter().map(|(a, _, d)| (*a, *d)));
         }
@@ -175,6 +306,100 @@ impl IdeTool {
     }
 }
 
+impl IdeTool {
+    /// The folder of the specification: the project's (`project`, or the session's own) inside the tree the session
+    /// works in — a worktree in Multi Co-Dev, where the spec may be changing with the code.
+    fn spec_dir(&self, args: &Value, work: &Path) -> Result<PathBuf, String> {
+        let dir = self.board_dir(args)?;
+        Ok(match dir.strip_prefix(&self.root) {
+            Ok(rel) => work.join(rel),
+            Err(_) => dir,
+        })
+    }
+
+    fn spec_action(&self, action: &str, args: &Value, work: &Path) -> Result<String, String> {
+        use tutor_board::project::spec;
+        let dir = self.spec_dir(args, work)?;
+        let s = spec::load(&dir);
+        match action {
+            "spec.check" => {
+                let problems = s.check();
+                let errors = problems.iter().filter(|p| p.severity == "error").count();
+                pretty(&json!({
+                    "errors": errors,
+                    "gaps": problems.len() - errors,
+                    "requirements": s.requirements.len(), "rules": s.rules.len(), "quality": s.quality.len(),
+                    "constraints": s.constraints.len(), "adrs": s.adrs.len(),
+                    "problems": problems,
+                }))
+            }
+            "spec.show" => match args["id"].as_str().map(str::trim).filter(|i| !i.is_empty()) {
+                Some(id) => match (s.item(id), s.adr(id)) {
+                    (Some(it), _) => pretty(it),
+                    (None, Some(a)) => pretty(a),
+                    _ => Err(format!(
+                        "{id} is not in the specification (spec.show without `id` lists them)"
+                    )),
+                },
+                None => {
+                    let list = |v: &[spec::Item]| -> Vec<Value> {
+                        v.iter().map(|i| json!({"id": i.id, "title": i.title, "code": i.code, "refs": i.refs})).collect()
+                    };
+                    pretty(&json!({
+                        "exists": s.exists, "title": s.title, "context": s.context,
+                        "requirements": list(&s.requirements), "rules": list(&s.rules),
+                        "quality": list(&s.quality), "constraints": list(&s.constraints),
+                        "adrs": s.adrs.iter().map(|a| json!({"id": a.id, "title": a.title, "status": a.status, "file": a.file})).collect::<Vec<_>>(),
+                    }))
+                }
+            },
+            _ => {
+                let of = args["path"]
+                    .as_str()
+                    .or(args["id"].as_str())
+                    .map(str::trim)
+                    .filter(|p| !p.is_empty())
+                    .ok_or("spec.trace needs `path` (relative to the project) or `id`")?;
+                if of.starts_with('/') || of.split('/').any(|x| x == "..") {
+                    return Err(format!("«{of}» is not a path inside the project"));
+                }
+                let t = spec::trace(&s, of);
+                let ids: std::collections::HashSet<String> = t
+                    .direct
+                    .iter()
+                    .chain(&t.related)
+                    .map(|h| h.id.clone())
+                    .collect();
+                // the Project's issues that name them (in their title, story, criteria or description)
+                let issues: Vec<Value> = self
+                    .project(&self.board_dir(args)?)
+                    .map(|p| {
+                        p.issues
+                            .iter()
+                            .filter_map(|i| {
+                                let text = serde_json::to_string(i).unwrap_or_default();
+                                let named: Vec<String> =
+                                    spec::ids_in(&text).into_iter().filter(|x| ids.contains(x)).collect();
+                                (!named.is_empty()).then(|| {
+                                    json!({"key": i.key, "title": i.title, "state": i.state, "names": named})
+                                })
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let note = if !s.exists {
+                    "no docs/spec in this project: nothing to trace (/spec drafts one)"
+                } else if t.direct.is_empty() {
+                    "no requirement covers this: a change here is outside the specification — say so, and add the requirement (or its `Código:`) first"
+                } else {
+                    "check each related requirement's code and criteria too: a change here may break them"
+                };
+                pretty(&json!({"trace": t, "issues": issues, "note": note}))
+            }
+        }
+    }
+}
+
 fn git_log(root: &Path, args: &Value) -> Result<String, String> {
     let n = args["n"].as_u64().unwrap_or(20).clamp(1, 100).to_string();
     let mut c = crate::shellenv::command("git");
@@ -209,7 +434,11 @@ impl Tool for IdeTool {
         IDE_TOOL
     }
     fn description(&self) -> &str {
-        if self.ops {
+        if self.work {
+            DESCRIPTION_21
+        } else if self.spec {
+            DESCRIPTION_20
+        } else if self.ops {
             DESCRIPTION_14
         } else {
             DESCRIPTION_13
@@ -230,6 +459,9 @@ impl Tool for IdeTool {
         !self.ops
     }
     fn read_only_for(&self, input: &Value) -> bool {
+        if self.work && input["action"].as_str() == Some("work.bind") {
+            return false; // the person decides it
+        }
         !self.ops
             || ops::read_only_for(
                 self,
@@ -280,6 +512,23 @@ impl Tool for IdeTool {
                 crate::commands::metrics::store(),
                 &self.root,
             )),
+            "spec.check" | "spec.show" | "spec.trace" if self.spec => {
+                self.spec_action(action, &args, work)
+            }
+            // the person approved it (the host recorded the binding then): say what it allows
+            "work.bind" if self.work => self
+                .spec_dir(&args, work)
+                .and_then(|d| work_binding(&d, &args))
+                .map(|b| match b {
+                    WorkBinding::Requirement { id, title, .. } => format!(
+                        "This conversation implements {id} — {title}. Production code may change for it; keep its \
+                         criteria and its `Código:` in step with the change, and run spec.check at the end."
+                    ),
+                    WorkBinding::Trivial { reason } => format!(
+                        "Trivial change approved for this request only ({reason}). A change that grows past that needs \
+                         a requirement."
+                    ),
+                }),
             other => match self.ops.then(|| self.run_ops(other, &args, ctx)).flatten() {
                 Some(r) => r,
                 None => Err(format!(
@@ -341,6 +590,8 @@ mod tests {
             board: Default::default(),
             db: Some(db.clone()),
             ops: false,
+            spec: false,
+            work: false,
         };
         assert!(tool.read_only());
         // H2: in a project of the workspace, the Project is that one's; `.` names the workspace's
@@ -349,6 +600,8 @@ mod tests {
             board: std::sync::Arc::new(std::sync::OnceLock::from(root.join("apps/web"))),
             db: Some(db.clone()),
             ops: false,
+            spec: false,
+            work: false,
         };
         let out = in_web.run(&json!({"action": "project.board"}), &ctx(&root));
         assert!(
@@ -400,6 +653,182 @@ mod tests {
     }
 
     #[test]
+    fn toolset_21_binds_a_requirement_with_criteria_or_a_trivial_change_and_always_asks() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("shop");
+        let w = |rel: &str, text: &str| {
+            let p = root.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        };
+        w(
+            "docs/spec/requirements.md",
+            "## RF-1 — Registar produto\nCritérios:\n- Dado um produto, quando o registo, então fica na lista\n\n## RF-2 — Vender\nPrioridade: Must\n",
+        );
+        let tool = |work: bool| IdeTool {
+            root: root.clone(),
+            board: Default::default(),
+            db: None,
+            ops: true,
+            spec: true,
+            work,
+        };
+        // 20's tool stays byte for byte
+        let t20 = tool(false);
+        assert_eq!(t20.description(), DESCRIPTION_20);
+        assert!(!t20.input_schema().to_string().contains("work.bind"));
+        let t = tool(true);
+        assert_eq!(t.description(), DESCRIPTION_21);
+        assert!(t.input_schema().to_string().contains("work.bind"));
+        let bind = |args: Value| json!({"action": "work.bind", "args": args});
+        assert!(
+            !t.read_only_for(&bind(json!({"requirement": "RF-1"}))),
+            "the person decides"
+        );
+        assert!(t.read_only_for(&json!({"action": "spec.check"})));
+        // the rules, shared with the gate
+        let b = work_binding(&root, &json!({"requirement": "rf-1"})).unwrap();
+        assert!(
+            matches!(&b, WorkBinding::Requirement { id, criteria, .. } if id == "RF-1" && criteria.len() == 1)
+        );
+        assert!(
+            b.question().contains("RF-1 — Registar produto")
+                && b.question().contains("Dado um produto")
+        );
+        let no_criteria = work_binding(&root, &json!({"requirement": "RF-2"})).unwrap_err();
+        assert!(no_criteria.contains("no criteria"), "{no_criteria}");
+        let missing = work_binding(&root, &json!({"requirement": "RF-9"})).unwrap_err();
+        assert!(missing.contains("ask_human"), "{missing}");
+        assert!(work_binding(&root, &json!({"requirement": "RN-1"})).is_err());
+        assert!(work_binding(&root, &json!({})).is_err());
+        assert!(work_binding(&root, &json!({"requirement": "RF-1", "trivial": "x"})).is_err());
+        let tr = work_binding(&root, &json!({"trivial": " typo in a message "})).unwrap();
+        assert_eq!(
+            tr,
+            WorkBinding::Trivial {
+                reason: "typo in a message".into()
+            }
+        );
+        let out = t.run(&bind(json!({"requirement": "RF-1"})), &ctx(&root));
+        assert!(
+            !out.is_error && out.content.contains("implements RF-1"),
+            "{}",
+            out.content
+        );
+    }
+
+    #[test]
+    fn toolset_20_reads_the_specification_and_traces_a_file_to_the_issues_that_name_it() {
+        let d = tempfile::tempdir().unwrap();
+        let db = d.path().join("board.sqlite3");
+        let root = d.path().join("shop");
+        let w = |rel: &str, text: &str| {
+            let p = root.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        };
+        w("src/products.rs", "");
+        w(
+            "docs/spec/requirements.md",
+            "## RF-1 — Registar produto\nPrioridade: Must\nRegras: RN-1\nCódigo: src/products.rs\nCritérios:\n- Dado um produto, quando o registo, então fica na lista\n\n## RF-2 — Vender\nPrioridade: Must\nSegue RN-1.\nCódigo: src/sales.rs\nCritérios:\n- funciona\n",
+        );
+        w("docs/spec/business-rules.md", "## RN-1 — Preço com IVA\n");
+        let key = root.display().to_string();
+        let mut st = ProjectStore::open(&db).unwrap();
+        st.apply(
+            &key,
+            "ana",
+            1,
+            Op::CreateIssue {
+                title: "Vender com IVA (RF-2)".into(),
+                kind: "story".into(),
+                priority: "high".into(),
+                points: Some(3),
+                epic: String::new(),
+                description: String::new(),
+                acceptance: vec![],
+                sprint: None,
+                reason: None,
+            },
+        )
+        .unwrap();
+        let tool = |spec: bool| IdeTool {
+            root: root.clone(),
+            board: Default::default(),
+            db: Some(db.clone()),
+            ops: true,
+            spec,
+            work: false,
+        };
+        // 14's tool stays byte for byte: no spec action in its schema
+        let t14 = tool(false);
+        let enum14 = t14.input_schema()["properties"]["action"]["enum"].to_string();
+        assert!(!enum14.contains("spec."));
+        assert_eq!(t14.description(), DESCRIPTION_14);
+        assert!(
+            t14.run(&json!({"action": "spec.check"}), &ctx(&root))
+                .is_error
+        );
+        let t = tool(true);
+        assert!(t.input_schema()["properties"]["action"]["enum"]
+            .to_string()
+            .contains("spec.trace"));
+        assert!(t.read_only_for(&json!({"action": "spec.check"})));
+        let out = t.run(&json!({"action": "spec.check"}), &ctx(&root));
+        assert!(!out.is_error, "{}", out.content);
+        let v: Value = serde_json::from_str(&out.content).unwrap();
+        assert_eq!(v["requirements"], 2);
+        assert!(
+            out.content.contains("CRITERION_NOT_GWT") && out.content.contains("CONTEXT_GAP"),
+            "{}",
+            out.content
+        );
+        let one = t.run(
+            &json!({"action": "spec.show", "args": {"id": "rf-1"}}),
+            &ctx(&root),
+        );
+        assert!(one.content.contains("Registar produto"), "{}", one.content);
+        let tr = t.run(
+            &json!({"action": "spec.trace", "args": {"path": "src/products.rs"}}),
+            &ctx(&root),
+        );
+        let v: Value = serde_json::from_str(&tr.content).unwrap();
+        assert_eq!(v["trace"]["direct"][0]["id"], "RF-1");
+        assert!(tr.content.contains("\"shares-rule\""), "{}", tr.content);
+        assert_eq!(v["issues"][0]["names"][0], "RF-2", "{}", tr.content);
+        let none = t.run(
+            &json!({"action": "spec.trace", "args": {"path": "src/other.rs"}}),
+            &ctx(&root),
+        );
+        assert!(
+            none.content.contains("outside the specification"),
+            "{}",
+            none.content
+        );
+        assert!(
+            t.run(
+                &json!({"action": "spec.trace", "args": {"path": "../x"}}),
+                &ctx(&root)
+            )
+            .is_error
+        );
+        // a worktree session reads the spec of the tree it works in
+        let wt = d.path().join("wt");
+        std::fs::create_dir_all(wt.join("docs/spec")).unwrap();
+        std::fs::write(
+            wt.join("docs/spec/business-rules.md"),
+            "## RN-1 — a\n## RN-2 — b\n",
+        )
+        .unwrap();
+        let out = t.run(&json!({"action": "spec.check"}), &ctx(&wt));
+        let v: Value = serde_json::from_str(&out.content).unwrap();
+        assert_eq!(
+            (v["rules"].as_u64(), v["requirements"].as_u64()),
+            (Some(2), Some(0))
+        );
+    }
+
+    #[test]
     fn git_and_the_workspace_are_read_and_an_unknown_action_lists_the_others() {
         let d = tempfile::tempdir().unwrap();
         let r = d.path();
@@ -424,6 +853,8 @@ mod tests {
             board: Default::default(),
             db: None,
             ops: false,
+            spec: false,
+            work: false,
         };
         let log = tool.run(&json!({"action": "git.log", "args": {"n": 5}}), &ctx(r));
         assert!(log.content.contains("first commit"), "{}", log.content);

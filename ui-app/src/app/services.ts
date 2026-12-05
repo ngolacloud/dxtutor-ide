@@ -106,6 +106,27 @@ export interface Services {
   /** Multi Co-Dev (fase 4): o painel «Rever e integrar» de uma issue (features/integration, que avalia depois da faixa
    *  «Co-Devs» e do Project, que o abrem no acto) */
   integration: { open(key: string, project?: string): void };
+  /** os agentes externos (features/agents): as CLIs de outros a correr em terminais do dxtutor */
+  agents: {
+    runs: () => import("../features/agents/domain/agents").AgentRun[];
+    open: (id: string) => void;
+    start: (agent?: string) => Promise<void>;
+    onChange: (f: () => void) => () => boolean;
+    /** as worktrees de agente sem nenhum a correr nelas (a barra lateral «Sessions») */
+    leftovers: () => import("../features/agents/domain/agents").AgentWorktree[];
+  };
+  /** a pré-visualização localhost (features/preview): abre o separador de um endereço desta máquina (o «Preview»
+   *  das portas do Services e do cartão Run); sem endereço, um vazio para o escrever */
+  preview: { open: (url?: string) => boolean; close: (id: string) => void };
+  /** as conversas do Co-Dev abertas, as issues à espera e as worktrees do Co-Dev, para a barra lateral «Sessions»
+   *  (features/codev regista; a barra lê no acto) */
+  codevWork: {
+    slots: () => import("../features/sessions/domain/tree").CodevInput[];
+    queued: () => import("../features/sessions/domain/tree").QueuedInput[];
+    worktrees: () => import("../features/sessions/domain/tree").CodevWorktreeInput[];
+    show: (id: number) => void;
+    onChange: (f: () => void) => () => unknown;
+  };
   /** o RUN (features/runner, que avalia depois dos atalhos): correr o projecto como ele diz que corre */
   runner: {
     available(): boolean; run(): Promise<void>; select(): Promise<void>; stop(): Promise<boolean>; running(): unknown;
@@ -115,6 +136,16 @@ export interface Services {
     showLog(o?: { service?: string | null; level?: "error" | "warn" | null }): void;
     /** as linhas de erro e de aviso e o fim do registo, para o Co-Dev (o «✦» do RUN no painel Infra, I4) */
     excerpt(): string;
+  };
+  /** fase 5b (features/worktrees, que avalia depois do Co-Dev e dos agentes, que o lêem no acto): de onde começa o
+   *  ramo novo de uma worktree, a lista do setup para a aprovação e o cartão das worktrees a serem criadas (`fail`
+   *  espera pela pessoa: true = tentar outra vez o mesmo comando aprovado) */
+  worktrees: {
+    chooseFrom(root: string): Promise<{ from: string | null } | null>;
+    approvalList(p: import("../features/worktrees/domain/plan-list").PlanSetup): { heading: string; items: string[]; note?: string } | undefined;
+    begin(owner: "codev" | "agent", key: string, title: string, project?: string | null): void;
+    fail(owner: "codev" | "agent", key: string, error: string, project?: string | null): Promise<boolean>;
+    finish(owner: "codev" | "agent", key: string, project?: string | null): void;
   };
   /** r23 F4c/F5a: the Vault the IDE is signed in to (features/vault, que avalia depois do Ops), null otherwise */
   vault: { signedIn: () => { addr: string; namespace: string | null } | null };

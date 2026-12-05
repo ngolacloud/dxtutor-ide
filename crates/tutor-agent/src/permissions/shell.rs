@@ -27,6 +27,10 @@ pub struct Assessment {
     pub reason: String,
     /// Os comandos simples (já desembrulhados), para as regras por prefixo.
     pub commands: Vec<Vec<String>>,
+    /// What the command reads from outside the project: the paths it names there (an argument, an
+    /// option's value, a `<` or a `cd`) and «o ambiente» for `printenv`/`env`. Without the OS sandbox
+    /// (which hides the credentials) the policy asks for these.
+    pub reads_outside: Vec<String>,
 }
 
 impl Assessment {
@@ -35,6 +39,7 @@ impl Assessment {
             risk: Risk::Safe,
             reason: String::new(),
             commands: vec![],
+            reads_outside: vec![],
         }
     }
     fn raise(&mut self, risk: Risk, reason: impl Into<String>) {
@@ -49,6 +54,7 @@ impl Assessment {
             self.reason = other.reason;
         }
         self.commands.extend(other.commands);
+        self.reads_outside.extend(other.reads_outside);
     }
 }
 
@@ -56,6 +62,8 @@ impl Assessment {
 struct Simple {
     words: Vec<String>,
     redirects: Vec<String>,
+    /// files read through `<`
+    inputs: Vec<String>,
 }
 
 #[derive(Debug, Default)]
@@ -128,7 +136,7 @@ fn parse(cmd: &str) -> Parsed {
     macro_rules! end_simple {
         () => {{
             end_word!();
-            if !cur.words.is_empty() || !cur.redirects.is_empty() {
+            if !cur.words.is_empty() || !cur.redirects.is_empty() || !cur.inputs.is_empty() {
                 pipeline.push(std::mem::take(&mut cur));
             }
         }};
@@ -277,6 +285,11 @@ fn parse(cmd: &str) -> Parsed {
                     while j < chars.len() && !" \t;&|\n".contains(chars[j]) {
                         j += 1;
                     }
+                    let target: String = chars[i + 1..j].iter().collect();
+                    let target = target.trim_matches(|q| q == '"' || q == '\'');
+                    if !target.is_empty() {
+                        cur.inputs.push(target.to_string());
+                    }
                     i = j;
                     continue;
                 }
@@ -388,6 +401,56 @@ fn escapes(root: &Path, p: &str) -> bool {
         }
     }
     !out.starts_with(root)
+}
+
+/// What a simple command reads from outside the project ([`Assessment::reads_outside`]). A word counts
+/// as a path when it is one for sure (`/…`, `~`, `$HOME`, or with `..`): a plain word is relative to the
+/// project.
+fn note_outside_reads(words: &[String], inputs: &[String], root: &Path, out: &mut Assessment) {
+    let (w, _) = unwrap(words);
+    let looks_like_path = |a: &str| {
+        a.starts_with('/') || a.starts_with('~') || a.starts_with("$HOME") || a.contains("..")
+    };
+    let seen = |p: &str, out: &mut Assessment| {
+        if looks_like_path(p)
+            && !is_dev_sink(p)
+            && escapes(root, p)
+            && !out.reads_outside.iter().any(|x| x == p)
+        {
+            out.reads_outside.push(p.to_string());
+        }
+    };
+    for i in inputs {
+        seen(i, out);
+    }
+    // `env` on its own is unwrapped as a prefix (`env X=1 cmd`): look at the words as written
+    let dumps_env = |ws: &[String]| {
+        ws.first().is_some_and(|n| {
+            let n = base(n);
+            n == "printenv"
+                || (n == "env"
+                    && ws[1..]
+                        .iter()
+                        .all(|a| a.starts_with('-') || a.contains('=')))
+        })
+    };
+    if dumps_env(words) || dumps_env(&w) {
+        out.reads_outside.push("o ambiente (variáveis)".into());
+    }
+    let Some(_) = w.first() else {
+        return;
+    };
+    for a in &w[1..] {
+        let v = if a.starts_with('-') {
+            match a.split_once('=') {
+                Some((_, v)) => v,
+                None => continue,
+            }
+        } else {
+            a.as_str()
+        };
+        seen(v, out);
+    }
 }
 
 fn is_dev_sink(p: &str) -> bool {
@@ -974,6 +1037,7 @@ pub fn assess(cmd: &str, root: &Path) -> Assessment {
         }
         for s in pipe {
             assess_simple(&s.words, &s.redirects, root, &mut a);
+            note_outside_reads(&s.words, &s.inputs, root, &mut a);
         }
     }
     a

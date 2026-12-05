@@ -7,7 +7,7 @@
 
 import type { AgentChatDeps, AgentImage, CardRef, ToolRef } from "./ports";
 import { ptCopy, type CodevCopy } from "./messages";
-import type { AgentEvent, ApprovalRequest } from "../domain/agent-events";
+import type { AgentEvent, ApprovalRequest, TrustKind } from "../domain/agent-events";
 import { ago, callDiff, describeCall, describeSession, isNoToolsError, originFor, outcomeNotice, parseTodos, summarizeResult } from "../domain/agent-events";
 import type { BoardStory } from "../domain/agent-events";
 import type { BacklogProposal } from "../domain/backlog";
@@ -74,6 +74,9 @@ export function makeAgentChat(deps: AgentChatDeps) {
   let inIssue = false;
   /** Toolset 11: this conversation is a backlog session (`/backlog`, `/project`): it carries their tools. */
   let backlogScope = false;
+  /** A1 (toolset 22): this conversation is a debugging session (`/debug`): it carries the `debug` tool.
+   *  A2 (toolset 23): a pricing session (`/pricing`): it carries the `pricing` tool. */
+  let toolScope: "debug" | "pricing" | null = null;
   /** Multi Co-Dev (fase 3): a sessão desta issue trabalha na worktree dela (o backend resolve-a). */
   let inWorktree = false;
   /** O fecho da última sessão (o backend pode demorar: espera que o turno pare). */
@@ -162,6 +165,14 @@ export function makeAgentChat(deps: AgentChatDeps) {
       case "report":
         presenter.agentReport?.(t.card, e.title, e.markdown);
         break;
+      case "turn_diff": {
+        // phase 3: what the turn changed, at the end of its card; the diff opens in the panel beside the editor
+        const info = { checkpoint: e.checkpoint, tree: e.tree, files: e.files, more: e.more };
+        const sess = s;
+        const panel = deps.turnDiff;
+        presenter.turnDiff?.(t.card, info, () => panel?.open(sess, info));
+        break;
+      }
       case "stream": {
         const ev = e.event;
         if (ev.type === "message_start") t.segments.push("");
@@ -293,8 +304,10 @@ export function makeAgentChat(deps: AgentChatDeps) {
     if (session && sessionKey !== key()) {
       // o seletor de modelo mudou: outra sessão, do mesmo tipo
       const b = backlogScope;
+      const d = toolScope;
       reset();
       backlogScope = b;
+      toolScope = d;
     }
     if (!session) {
       sessionKey = key();
@@ -311,6 +324,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
         architecture: deps.architecture?.(firstRequest) ?? false,
         project: inIssue ? issueProject : (deps.project?.() ?? null),
         backlog: backlogScope,
+        ...(toolScope ? { [toolScope]: true } : {}),
         ...(inWorktree ? { worktree: true } : {}),
       });
     }
@@ -481,20 +495,22 @@ export function makeAgentChat(deps: AgentChatDeps) {
       }
       if (x.sandbox?.present) lines.push(copy("sandboxLine", { state: state(x.sandbox) }));
       if (x.llm?.present) lines.push(copy("llmLine", { state: state(x.llm) }));
+      if (x.permissions?.present) lines.push(copy("permissionsLine", { state: state(x.permissions) }));
       lines.push("`/plano <pedido>` · `/reverter` · `/retomar` · `/comandos`");
       presenter.assistantText(card, lines.join("\n\n"));
-      const pending: Array<{ l: string; v: "hooks" | "mcp" | "sandbox" | "llm" | "" }> = [];
+      const pending: Array<{ l: string; v: TrustKind | "" }> = [];
       if (x.hooks.present && !x.hooks.trusted) pending.push({ l: copy("trustHooks"), v: "hooks" });
       if (x.mcp.present && !x.mcp.trusted) pending.push({ l: copy("trustMcp"), v: "mcp" });
       if (x.sandbox?.present && !x.sandbox.trusted) pending.push({ l: copy("trustSandbox"), v: "sandbox" });
       if (x.llm?.present && !x.llm.trusted) pending.push({ l: copy("trustLlm"), v: "llm" });
+      if (x.permissions?.present && !x.permissions.trusted) pending.push({ l: copy("trustPermissions"), v: "permissions" });
       if (!pending.length) return;
       presenter.agentNote?.(card, "trust", copy("trustWarn"));
-      const pick = await gate.ask<"hooks" | "mcp" | "sandbox" | "llm" | "">(card.tools, [...pending, { l: copy("notNow"), v: "" }]).catch(() => "" as const);
+      const pick = await gate.ask<TrustKind | "">(card.tools, [...pending, { l: copy("notNow"), v: "" }]).catch(() => "" as const);
       if (!pick) return;
       await gateway.trust(root, pick);
       reset(); // a próxima mensagem abre uma sessão nova, já com eles ligados
-      presenter.agentNote?.(card, "trusted", copy(pick === "hooks" ? "trustedHooks" : pick === "mcp" ? "trustedMcp" : pick === "llm" ? "trustedLlm" : "trustedSandbox"));
+      presenter.agentNote?.(card, "trusted", copy(pick === "hooks" ? "trustedHooks" : pick === "mcp" ? "trustedMcp" : pick === "llm" ? "trustedLlm" : pick === "permissions" ? "trustedPermissions" : "trustedSandbox"));
     } catch (e: unknown) {
       presenter.liveError(card, false, undefined, e instanceof Error ? e.message : String(e));
     } finally {
@@ -534,6 +550,23 @@ export function makeAgentChat(deps: AgentChatDeps) {
     return send(q);
   }
 
+  /** `/debug <symptom>` (A1, toolset 22): always a new debugging session — the backend expands the command into
+   *  its method (reproduce, hypotheses, the real debugger, the fix, the proof) and gives it the `debug` tool. */
+  function debug(q: string): Promise<boolean> {
+    reset();
+    toolScope = "debug";
+    return send(q);
+  }
+
+  /** `/pricing <context>` (A2, toolset 23): always a new pricing session — the backend expands the command into its
+   *  method (measure, ask once, research marked as such, the host's arithmetic, the document) and gives it the
+   *  `pricing` tool. */
+  function pricing(q: string): Promise<boolean> {
+    reset();
+    toolScope = "pricing";
+    return send(q);
+  }
+
   /** A proposal of this session's backlog tools: in the card of the turn that made it (or a card of its own). */
   function showProposal(p: BacklogProposal): void {
     const card = turn?.card ?? presenter.thinking(deps.speaker());
@@ -557,6 +590,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
     issueProject = null;
     issueExtra = {};
     backlogScope = false;
+    toolScope = null;
     inWorktree = false;
     return closingNow;
   }
@@ -571,6 +605,8 @@ export function makeAgentChat(deps: AgentChatDeps) {
     story,
     issue,
     backlog,
+    debug,
+    pricing,
     showProposal,
     /** A modebar mudou: vale a partir da próxima decisão da sessão em curso. */
     modeChanged(mode: string): void {

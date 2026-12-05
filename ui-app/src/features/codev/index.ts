@@ -19,7 +19,7 @@ import { paceCps } from "./domain/composer";
 import { pairState } from "../../app/pair-state";
 import { codevUndo } from "../../app/codev-undo";
 import { changeSetsSignal } from "../../app/change-sets-signal";
-import { parseAgentEvent } from "./domain/agent-events";
+import { parseAgentEvent, type AgentEvent } from "./domain/agent-events";
 /** The session id of the hunks mirrored from the PairCode host (RF-S09). */
 const MIRROR = "pair-mirror";
 import { presenter, gate, beat } from "./ui/chat-view";
@@ -78,6 +78,13 @@ const copy = translator(CODEV_ENGINE_MESSAGES);
 const imageCopy = translator(CODEV_IMAGE_MESSAGES);
 const replyLanguage = currentLocale;
 import type { Decision, Mode } from "./domain/types";
+import { makeTurnDiffPanel } from "./ui/turn-diff-panel";
+
+/* fase 3: o diff de um turno, num painel à direita do editor (um só para todas as conversas) */
+const turnDiffPanel = makeTurnDiffPanel({
+  file: (s, cp, tree, path) => agentGateway.turnFile!(s, cp, tree, path),
+  sideBySide: (path, before, after, label) => bridge.openDiff(bridge.root() + path, before, after, label),
+});
 
 /* ───── state owned by the composition root (published by codev.ts) ───── */
 /** O registo de decisões que a página Team lê (`window.DECS`); sem missões guionadas
@@ -332,6 +339,14 @@ export const worktrees = makeWorktrees({
   openReadOnly: (abs, before, after, label) => bridge.openDiff(abs, before, after, label),
   ask: async (q, initial) => bridge.prompt(q, initial),
   notify: (m) => bridge.toast(m),
+  /* fase 5b (features/worktrees, que avalia depois: lido no acto) */
+  chooseFrom: (root) => (services.worktrees ? services.worktrees.chooseFrom(root) : Promise.resolve({ from: null })),
+  approvalList: (plan) => services.worktrees?.approvalList(plan),
+  creating: {
+    begin: (key, title, project) => services.worktrees?.begin("codev", key, title, project),
+    fail: (key, error, project) => services.worktrees?.fail("codev", key, error, project) ?? Promise.resolve(false),
+    finish: (key, project) => services.worktrees?.finish("codev", key, project),
+  },
 });
 /* ao abrir uma pasta: as worktrees de uma execução anterior (só na app desktop) */
 if (bridge.isDesktop()) document.addEventListener("dx:workspace", () => void worktrees.workspaceOpened());
@@ -341,6 +356,22 @@ let firstSession = true;
 export const codevSessions = makeCodevSessions({
   copy,
   make: (ctx) => {
+    /* E1: a sessão à vista numa worktree segue-se ao vivo, só de leitura: o ficheiro que está a escrever com
+       os blocos que já chegaram, redesenhado no início e no fim de cada bloco (juntos em 150 ms) */
+    let livePath: string | null = null;
+    let liveTimer: ReturnType<typeof setTimeout> | null = null;
+    const followWorktree = (s: string, e: AgentEvent): void => {
+      const wt = ctx.worktree();
+      if (!wt) return;
+      if (e.kind === "hunk_applied" || e.kind === "done") return worktrees.forgetLive(wt.key);
+      if (e.kind === "hunk_start") livePath = e.path;
+      if ((e.kind !== "hunk_start" && e.kind !== "hunk_end") || !livePath || liveTimer || !ctx.selected()) return;
+      const path = livePath;
+      liveTimer = setTimeout(() => {
+        liveTimer = null;
+        void worktrees.followLive(wt, path, (now) => hunkReview.proposal(s, path, now));
+      }, 150);
+    };
     const view = makeSessionView(
       {
         label: ctx.label,
@@ -370,6 +401,8 @@ export const codevSessions = makeCodevSessions({
       speaker: () => bridge.agents()[bridge.monolith.activeAgent].n.toLowerCase() + " · agente",
       nowSecs: () => Math.floor(Date.now() / 1000),
       openDiff: (path, before, after, label) => bridge.openDiff(bridge.root() + path, before, after, label),
+      /* fase 3: «Ver diferenças» no fim do turno abre o painel ao lado do editor */
+      turnDiff: turnDiffPanel,
       /* o uso de cada pedido do agente: o contador de uso (o custo medido das issues do Board) e o
          `ctx` da barra de estado, como as voltas do chat ao vivo (ADR-0006, R3c) — o `ctx` é o da
          conversa à vista */
@@ -390,6 +423,7 @@ export const codevSessions = makeCodevSessions({
         event: (s, e) => {
           hunkReview.sink.event(s, e);
           pairState.codevOut(e);
+          followWorktree(s, e);
         },
         // fase 3: os blocos de uma sessão numa worktree são de outra árvore — vêem-se só de leitura
         open: (path) => {
@@ -500,6 +534,10 @@ export const codevEngine = {
     agentChat().available() ? codevSessions.issue(r) : null,
   /** `/backlog <contexto>` and `/project <contexto>` (toolset 11): a backlog session. `null` without the agent v2. */
   agentBacklog: (q: string): Promise<boolean> | null => (agentChat().available() ? codevSessions.backlog(q) : null),
+  /** `/debug <symptom>` (A1, toolset 22): a debugging session with the real debugger. `null` without the agent v2. */
+  agentDebug: (q: string): Promise<boolean> | null => (agentChat().available() ? codevSessions.debug(q) : null),
+  /** `/pricing <context>` (A2, toolset 23): a pricing session. `null` without the agent v2. */
+  agentPricing: (q: string): Promise<boolean> | null => (agentChat().available() ? codevSessions.pricing(q) : null),
 };
 
 /* the proposals of `/backlog` and `/project` go to the conversation of the session that made them */

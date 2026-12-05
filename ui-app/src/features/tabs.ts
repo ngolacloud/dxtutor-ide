@@ -90,6 +90,8 @@ function tabIc(t: Tab): string {
     team: "account",
     studio: "cube",
     board: "split",
+    xagent: "runcircle",
+    preview: "network",
   };
   return `<span class="ic acc">${svg(m[t.kind] || "file")}</span>`;
 }

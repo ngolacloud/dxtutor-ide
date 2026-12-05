@@ -136,6 +136,8 @@ export const reportError = (where: string, e: unknown): void => {
 
 /* ───── o RUN (features/runner, que avalia depois; lido no acto) ───── */
 export const runCard = (): RunCard | null => services.runner?.summary() ?? null;
+/** Abre o endereço num separador de pré-visualização (features/preview); sem ela, false. */
+export const previewOpen = (url: string): boolean => services.preview?.open(url) ?? false;
 export const runShowLog = (service: string | null, level: "error" | "warn" | null): void => services.runner?.showLog({ service, level });
 export const runStart = (): void => { void services.runner?.run(); };
 export const runStop = (): void => { void services.runner?.stop(); };

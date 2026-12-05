@@ -11,6 +11,7 @@
 //! provider when no API key is present.
 
 pub mod agent;
+mod agents;
 pub mod arch_rules;
 pub mod assistant;
 pub mod backlog;
@@ -23,15 +24,18 @@ mod codev_autonomy;
 mod codev_mcp;
 mod codev_pr;
 mod codev_review;
+mod codev_security;
 mod codev_worktree;
 mod commands;
 pub mod course_env;
 pub mod debug;
+mod debug_tool;
 pub mod devcontainer;
 pub mod dictation;
 pub mod eval;
 mod fsops;
 pub mod gitops;
+mod grants;
 pub mod headless;
 pub mod ide_tool;
 mod keys;
@@ -42,6 +46,7 @@ pub mod missions;
 pub mod pair;
 mod place;
 pub mod ports;
+mod pricing_tool;
 pub mod problems;
 mod procs;
 mod pty;
@@ -56,6 +61,7 @@ pub mod study;
 pub mod testexec;
 mod vsix;
 pub mod workspace;
+mod worktree_setup;
 
 // Comandos extraídos para `commands/<feature>.rs` (Etapa 3). Importados por nome
 // para o registo de handlers abaixo continuar a referenciá-los sem prefixo de módulo.
@@ -64,6 +70,10 @@ use commands::agent::{
     agent_task_submit, arch_conformance, arch_export_mermaid, arch_import_mermaid,
     arch_rules_commit, arch_rules_load, arch_rules_save, arch_save_export, arch_scaffold,
     arch_scaffold_preview, arch_validate,
+};
+use commands::agents::{
+    agents_detect, agents_spawn, agents_worktree_create, agents_worktree_plan,
+    agents_worktree_remove, agents_worktrees,
 };
 use commands::assistant::{
     assistant_cancel, assistant_chat, assistant_chat_stream, assistant_models, get_diagnostics,
@@ -83,19 +93,21 @@ use commands::codev_agent::{
     codev_agent_extensions, codev_agent_history, codev_agent_live, codev_agent_override,
     codev_agent_permissions, codev_agent_review, codev_agent_rewind, codev_agent_save_permissions,
     codev_agent_send, codev_agent_sessions, codev_agent_set_mode, codev_agent_set_plan,
-    codev_agent_start, codev_agent_trust, codev_mcp_approve_tool, codev_mcp_sign_in,
-    codev_mcp_sign_out,
+    codev_agent_start, codev_agent_trust, codev_agent_turn_file, codev_mcp_approve_tool,
+    codev_mcp_sign_in, codev_mcp_sign_out,
 };
 use commands::codev_autonomy::{
     codev_autonomy_grant, codev_autonomy_pause, codev_autonomy_revoke, codev_autonomy_state,
     codev_pr_open, codev_pr_state,
 };
 use commands::codev_review::{
-    codev_review_cancel, codev_review_integrate, codev_review_request, codev_review_state,
+    codev_review_accept_risk, codev_review_cancel, codev_review_integrate, codev_review_request,
+    codev_review_revoke_risk, codev_review_state,
 };
 use commands::codev_worktree::{
     codev_claims, codev_worktree_commit, codev_worktree_create, codev_worktree_file,
-    codev_worktree_plan, codev_worktree_remove, codev_worktrees,
+    codev_worktree_plan, codev_worktree_remove, codev_worktrees, worktree_setup_get,
+    worktree_setup_save,
 };
 use commands::debug_cmds::{
     breakpoints_load, breakpoints_save, debug_attach, debug_attach_targets, debug_available,
@@ -127,7 +139,7 @@ use commands::git::{
 };
 use commands::hood::{hood_line_asm, hood_python_bytecode, measure_growth};
 use commands::iac::{iac_apply_command, iac_pipeline_run, iac_state};
-use commands::llm_policy::{llm_gateway_routes, llm_policy_status};
+use commands::llm_policy::{llm_gateway_routes, llm_policy_status, quota_status};
 use commands::lsp_install::{lsp_install_download, lsp_install_plan};
 use commands::metrics::{
     incident_logs_check, incident_metrics_check, logs_status, metrics_status, metrics_token_clear,
@@ -975,6 +987,16 @@ pub fn run() {
         .setup(|_app| {
             #[cfg(target_os = "linux")]
             enable_media(_app);
+            // S5: the folders the human opened — only Rust writes the list; every command checks it
+            use tauri::Manager;
+            // (the self-test's temporary folders never go into the person's list)
+            let grants = match _app.path().app_config_dir() {
+                Ok(_) if std::env::var_os("DXTUTOR_SELFTEST").is_some() => grants::Grants::in_memory(),
+                Ok(dir) => grants::Grants::load(dir.join("granted-folders.json")),
+                Err(_) => grants::Grants::in_memory(),
+            };
+            grants::grant_command_line(&grants);
+            _app.manage(grants);
             // the login shell's environment (`bash -ilc env`, nvm and all: 0.4 s on an idle machine, seconds under
             // load) is resolved once, by whoever asks first — warm it here, off the UI thread
             std::thread::spawn(|| {
@@ -1001,7 +1023,7 @@ pub fn run() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(grants::guarded(tauri::generate_handler![
             // ── PairCode (exclusivo do dxtutor-ide) ──
             pair_host,
             pair_join,
@@ -1129,6 +1151,7 @@ pub fn run() {
             codev_agent_history,
             codev_agent_set_plan,
             codev_agent_checkpoints,
+            codev_agent_turn_file,
             codev_agent_rewind,
             codev_agent_extensions,
             codev_agent_trust,
@@ -1136,12 +1159,22 @@ pub fn run() {
             codev_mcp_sign_in,
             codev_mcp_sign_out,
             codev_mcp_approve_tool,
+            // Agentes externos (commands/agents.rs)
+            agents_detect,
+            agents_spawn,
+            agents_worktree_plan,
+            agents_worktree_create,
+            agents_worktrees,
+            agents_worktree_remove,
             // Multi Co-Dev, fase 3 — worktrees e reservas de ficheiros (commands/codev_worktree.rs)
             codev_worktree_plan,
             codev_worktree_create,
             codev_worktrees,
             codev_worktree_remove,
             codev_worktree_file,
+            // worktrees prontas a usar (fase 5a): o que cada worktree nova recebe da árvore principal
+            worktree_setup_get,
+            worktree_setup_save,
             codev_worktree_commit,
             codev_claims,
             // Multi Co-Dev, fase 4 — a revisão Co-Dev assistida e a porta de integração (commands/codev_review.rs)
@@ -1149,6 +1182,8 @@ pub fn run() {
             codev_review_request,
             codev_review_cancel,
             codev_review_integrate,
+            codev_review_accept_risk,
+            codev_review_revoke_risk,
             // Multi Co-Dev, fase 5 — a autonomia delegada e os pull requests (commands/codev_autonomy.rs)
             codev_autonomy_state,
             codev_autonomy_grant,
@@ -1192,13 +1227,7 @@ pub fn run() {
             get_study_guide,
             fsops::list_dir,
             fsops::read_text_file,
-            fsops::write_text_file,
-            fsops::create_path,
-            fsops::delete_path,
-            fsops::rename_path,
             fsops::workspace_tree,
-            fsops::workspace_action,
-            fsops::workspace_resolve,
             run_path,
             project_entrypoint,
             compose_ps,
@@ -1272,6 +1301,7 @@ pub fn run() {
             protect_learn,
             llm_policy_status,
             llm_gateway_routes,
+            quota_status,
             metrics_status,
             metrics_token_set,
             metrics_token_clear,
@@ -1382,7 +1412,8 @@ pub fn run() {
             board::project_scope_overlap,
             board::project_checks,
             board::project_method_preview,
-        ])
+            board::project_spec,
+        ]))
         .build(tauri::generate_context!())
         .expect("error while running dxtutor IDE")
         .run(|app, event| {

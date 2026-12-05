@@ -20,6 +20,8 @@ export interface ProjectGateway {
   conformance?(root: string): Promise<unknown>;
   /** Multi Co-Dev (phase 1): the parallel plan of a sprint (`project_sprint_plan`, read-only). */
   sprintPlan?(root: string, sprint: string | null, codevs: number | null): Promise<unknown>;
+  /** E2b: the folder's specification, its problems and the issues of each item (`project_spec`, read-only). */
+  spec?(root: string): Promise<unknown>;
   /** Board B: what choosing a method changes in the settings (`project_method_preview`, read-only). */
   methodPreview?(root: string, method: string, lang: string): Promise<unknown>;
   /** `/project`: creates the Project from `.dxtutor/backlog.json` and the plan Co-Dev proposed

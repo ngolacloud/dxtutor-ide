@@ -32,10 +32,13 @@ pub mod insights;
 pub mod integration;
 pub mod methods;
 pub mod plan;
+pub mod pricing;
 pub mod reports;
+pub mod reverse;
 pub mod risks;
 pub mod runbooks;
 pub mod schema;
+pub mod spec;
 pub mod testhist;
 
 use std::collections::{BTreeMap, HashMap};
@@ -126,6 +129,9 @@ pub struct Issue {
     pub story_so: String,
     /// Files and folders Co-Dev may change for this issue (RF-G03): `src/**`, `Cargo.toml`.
     pub scope: Vec<String>,
+    /// E2b: the requirements of the specification it implements, linked by hand (`RF-3`; migration 23). The ids its
+    /// text names count too: [`issue_requirements`].
+    pub requirements: Vec<String>,
     /// Issues that must be Done first.
     pub deps: Vec<String>,
     /// Who approved the Definition of Ready (`ready`).
@@ -144,6 +150,52 @@ pub struct Issue {
     pub spent_usd: f64,
     /// The functional approval (the integration gate's third condition); `None`: not recorded.
     pub functional: Option<FunctionalApproval>,
+}
+
+/// E2b: the ids a requirement list may hold — each entry one id of the specification that is not a decision
+/// (`RF-3`, `RNF-1`, `RN-2`, `RT-4`; lower case is fine), without repeats, in order.
+fn requirement_ids(v: &[String]) -> Result<Vec<String>, ProjectError> {
+    let mut out: Vec<String> = vec![];
+    for raw in v {
+        let t = raw.trim().to_uppercase();
+        if t.is_empty() {
+            continue;
+        }
+        let ids = spec::ids_in(&t);
+        if ids.len() != 1 || ids[0] != t || t.starts_with("ADR-") {
+            return Err(err(
+                "invalid",
+                format!(
+                    "«{}» não é um requisito da especificação (RF-n, RNF-n, RN-n ou RT-n)",
+                    raw.trim()
+                ),
+            ));
+        }
+        if !out.contains(&t) {
+            out.push(t);
+        }
+    }
+    Ok(out)
+}
+
+/// E2b: the requirements an issue implements — the ones linked by hand, then the ones its text names (title,
+/// story, description, criteria), without repeats; never a decision.
+pub fn issue_requirements(i: &Issue) -> Vec<String> {
+    let mut text = format!(
+        "{}\n{} {} {}\n{}",
+        i.title, i.story_as, i.story_want, i.story_so, i.description
+    );
+    for c in &i.acceptance {
+        text.push('\n');
+        text.push_str(&c.text);
+    }
+    let mut out = i.requirements.clone();
+    for id in spec::ids_in(&text) {
+        if !id.starts_with("ADR-") && !out.contains(&id) {
+            out.push(id);
+        }
+    }
+    out
 }
 
 /// Does a criterion read as Given/When/Then (or Dado/Quando/Então)?
@@ -268,6 +320,8 @@ pub struct Project {
     pub dod: Vec<String>,
     /// The mandatory checks (the integration gate); empty: not set — the detected test command.
     pub checks: Vec<Check>,
+    /// E4: the guided gate — Co-Dev changes production code only for an issue or a requirement (on by default).
+    pub guided: bool,
     pub issues: Vec<Issue>,
     pub sprints: Vec<Sprint>,
     pub releases: Vec<Release>,
@@ -477,6 +531,9 @@ pub enum Op {
         /// The mandatory checks (empty: back to the detected test command).
         #[serde(default)]
         checks: Option<Vec<Check>>,
+        /// E4: the guided gate on or off.
+        #[serde(default)]
+        guided: Option<bool>,
     },
     CreateIssue {
         title: String,
@@ -537,6 +594,9 @@ pub enum Op {
         story_so: Option<String>,
         #[serde(default)]
         scope: Option<Vec<String>>,
+        /// E2b: the specification's requirements it implements (`RF-3`, `RNF-1`), replacing the list.
+        #[serde(default)]
+        requirements: Option<Vec<String>>,
         #[serde(default)]
         deps: Option<Vec<String>>,
         /// RF-T03: the issue's budget in dollars (`null` removes it).
@@ -764,6 +824,12 @@ pub struct GateData {
     pub title: String,
     /// the project's Definition of Done
     pub dod: Vec<String>,
+    /// E4b: the issue's description (the requirements it implements are named there or in the title)
+    pub description: String,
+    /// E4b: the project's guided gate is on (the review then asks that the specification followed the change)
+    pub guided: bool,
+    /// E2b: the requirements linked to the issue by hand (the ones its text names are not here)
+    pub requirements: Vec<String>,
 }
 
 pub struct ProjectStore {
@@ -979,12 +1045,12 @@ impl ProjectStore {
     /// the acceptance criteria, the functional approval and the criteria it was given for, the
     /// issue's branch, title and the project's DoD.
     pub fn gate_facts(&self, root: &str, key: &str) -> Result<GateData, ProjectError> {
-        let (title, branch): (String, Option<String>) = self
+        let (title, branch, description, requirements): (String, Option<String>, String, String) = self
             .conn
             .query_row(
-                "SELECT title, branch FROM issues WHERE root = ?1 AND key = ?2",
+                "SELECT title, branch, description, requirements FROM issues WHERE root = ?1 AND key = ?2",
                 params![root, key],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
             )
             .optional()?
             .ok_or_else(|| err("not_found", format!("a issue {key} não existe")))?;
@@ -999,6 +1065,9 @@ impl ProjectStore {
                 .filter(|b| !b.is_empty()),
             title,
             dod,
+            description,
+            guided: guided_of(&self.conn, root)?,
+            requirements: serde_json::from_str(&requirements).unwrap_or_default(),
         })
     }
 
@@ -1080,6 +1149,11 @@ impl ProjectStore {
         )?;
         tx.commit()?;
         Ok(state)
+    }
+
+    /// E4: whether the guided gate is on for `root` — on when the project has no row yet (the default).
+    pub fn guided(&self, root: &str) -> Result<bool, ProjectError> {
+        guided_of(&self.conn, root)
     }
 
     /// The project's mandatory checks (the integration gate, Multi Co-Dev phases 2 and 4); empty
@@ -1995,7 +2069,14 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
             key_prefix,
             lang,
             checks,
+            guided,
         } => {
+            if let Some(g) = guided {
+                c.execute(
+                    "UPDATE projects SET guided = ?2 WHERE root = ?1",
+                    params![root, g],
+                )?;
+            }
             if let Some(v) = checks {
                 let v = valid_checks(v)?;
                 c.execute(
@@ -2120,6 +2201,7 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
             story_want,
             story_so,
             scope,
+            requirements,
             deps,
             budget_usd,
             dor_done,
@@ -2240,6 +2322,10 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
             if let Some(v) = &scope {
                 set("scope", &json(&clean(v)))?;
                 changed.push("âmbito");
+            }
+            if let Some(v) = &requirements {
+                set("requirements", &json(&requirement_ids(v)?))?;
+                changed.push("requisitos");
             }
             if let Some(b) = &budget_usd {
                 set("budget_usd", b)?;
@@ -3233,6 +3319,16 @@ fn project_in(dir: &str, root: &str) -> Option<String> {
     (!p.is_empty()).then_some(p)
 }
 
+fn guided_of(c: &Connection, root: &str) -> Result<bool, ProjectError> {
+    Ok(c.query_row(
+        "SELECT guided FROM projects WHERE root = ?1",
+        params![root],
+        |r| r.get::<_, bool>(0),
+    )
+    .optional()?
+    .unwrap_or(true))
+}
+
 fn read_project(c: &Connection, root: &str) -> Result<Project, ProjectError> {
     #[allow(clippy::type_complexity)]
     let (key_prefix, method, iter_days, wip, dor, dod, checks): (
@@ -3318,7 +3414,7 @@ fn read_project(c: &Connection, root: &str) -> Result<Project, ProjectError> {
     let mut st = c.prepare(
         "SELECT key, title, kind, priority, points, assignee, pair, epic, cos, blocked, rank, state, sprint, ready, description, branch, dod_done, created, updated,
                 story_as, story_want, story_so, scope, deps, ready_by, attempts, criteria_report, template_version, budget_usd,
-                functional_by, functional_at, functional_note, dor_done
+                functional_by, functional_at, functional_note, dor_done, requirements
          FROM issues WHERE root = ?1 ORDER BY rank, key",
     )?;
     let issues = st
@@ -3354,6 +3450,7 @@ fn read_project(c: &Connection, root: &str) -> Result<Project, ProjectError> {
                 story_want: r.get(20)?,
                 story_so: r.get(21)?,
                 scope: serde_json::from_str(&r.get::<_, String>(22)?).unwrap_or_default(),
+                requirements: serde_json::from_str(&r.get::<_, String>(33)?).unwrap_or_default(),
                 deps: serde_json::from_str(&r.get::<_, String>(23)?).unwrap_or_default(),
                 ready_by: r.get(24)?,
                 attempts: r.get(25)?,
@@ -3497,6 +3594,7 @@ fn read_project(c: &Connection, root: &str) -> Result<Project, ProjectError> {
         checks: checks
             .and_then(|c| serde_json::from_str(&c).ok())
             .unwrap_or_default(),
+        guided: guided_of(c, root)?,
         issues,
         sprints,
         releases,

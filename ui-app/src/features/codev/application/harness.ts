@@ -6,7 +6,7 @@
    the project's MCP servers, hooks, commands and skills. No DOM, no window. */
 
 import type { AgentGateway } from "./ports";
-import type { AgentEvent, Checkpoint, ExtensionsStatus, McpPendingChange, Permissions } from "../domain/agent-events";
+import type { AgentEvent, Checkpoint, ExtensionsStatus, McpPendingChange, Permissions, TrustKind } from "../domain/agent-events";
 import { initialRun, reduceRun, turnStarted, type RunState } from "../domain/run-state";
 import { ptCopy, type CodevCopy } from "./messages";
 
@@ -122,11 +122,11 @@ export function makeHarness(deps: HarnessDeps) {
         err(e);
       }
     },
-    async trust(kind: "hooks" | "mcp" | "sandbox" | "llm"): Promise<void> {
-      if (!deps.confirm(copy(kind === "hooks" ? "trustHooksConfirm" : kind === "mcp" ? "trustMcpConfirm" : kind === "llm" ? "trustLlmConfirm" : "trustSandboxConfirm"))) return;
+    async trust(kind: TrustKind): Promise<void> {
+      if (!deps.confirm(copy(kind === "hooks" ? "trustHooksConfirm" : kind === "mcp" ? "trustMcpConfirm" : kind === "llm" ? "trustLlmConfirm" : kind === "permissions" ? "trustPermissionsConfirm" : "trustSandboxConfirm"))) return;
       try {
         await deps.gateway.trust(deps.root(), kind);
-        set({ extensions: await deps.gateway.extensions(deps.root()) });
+        set({ extensions: await deps.gateway.extensions(deps.root()), ...(kind === "permissions" ? { permissions: await deps.gateway.permissions(deps.root()) } : {}) });
         deps.notify(copy("trustedNext"));
       } catch (e) {
         err(e);

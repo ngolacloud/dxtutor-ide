@@ -6,11 +6,11 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 
 ## Índice
 
-- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 8 acções
-- [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 6 acções
+- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 13 acções
+- [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 7 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 9 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
-- [Project](#project) — 11 acções
+- [Project](#project) — 14 acções
 - [Testes](#testes) — 1 acção
 - [Servidor de linguagem (LSP)](#servidor-de-linguagem-lsp) — 13 acções
 - [Escrever código: pares, aspas e indentação automáticos](#escrever-codigo-pares-aspas-e-indentacao-automaticos) — 1 acção
@@ -25,6 +25,11 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [A barra de título: minimizar, maximizar, fechar, arrastar e redimensionar](#a-barra-de-titulo-minimizar-maximizar-fechar-arrastar-e-redimensionar) — 2 acções
 - [Personalizar o layout: o que a moldura mostra e onde fica cada parte](#personalizar-o-layout-o-que-a-moldura-mostra-e-onde-fica-cada-parte) — 3 acções
 - [Botão direito numa pasta do explorador: o fluxo do projecto à mão](#botao-direito-numa-pasta-do-explorador-o-fluxo-do-projecto-a-mao) — 2 acções
+- [Agentes externos: outras CLIs de código ao lado do Co-Dev](#agentes-externos-outras-clis-de-codigo-ao-lado-do-co-dev) — 2 acções
+- [Sessões: projectos, worktrees, conversas do Co-Dev e agentes num só sítio](#sessoes-projectos-worktrees-conversas-do-co-dev-e-agentes-num-so-sitio) — 2 acções
+- [Pré-visualização: a página do teu servidor ao lado do código](#pre-visualizacao-a-pagina-do-teu-servidor-ao-lado-do-codigo) — 1 acção
+- [Quotas dos fornecedores na barra de estado](#quotas-dos-fornecedores-na-barra-de-estado) — 1 acção
+- [Worktrees prontas a usar: o que cada worktree nova recebe](#worktrees-prontas-a-usar-o-que-cada-worktree-nova-recebe) — 2 acções
 
 ---
 
@@ -32,10 +37,15 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 
 Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o ficheiro, escreve só as linhas que mudam, no sítio delas (as antigas riscadas, as novas a aparecer), e no fim aceitas ou rejeitas cada bloco com as diferenças à vista. Nada fica no ficheiro sem o teu «Aceitar».
 
-<sub>Código: `ui-app/src/features/codev/application/codev-sessions.ts`, `ui-app/src/features/codev/ui/session-view.ts`, `ui-app/src/features/codev/ui/codevs-view.ts`, `ui-app/src/features/codev/domain/scope-overlap.ts`, `ui-app/src/features/codev/domain/agent-map.ts`, `ui-app/src/features/codev/application/agent-map.ts`, `ui-app/src/features/codev/ui/agent-map-view.ts`, `ui-app/src/features/codev/application/hunk-review.ts`, `ui-app/src/features/codev/application/local-proposals.ts`, `ui-app/src/features/codev/domain/proposal.ts`, `crates/tutor-agent/src/hunks.rs`, `ui-app/src/features/codev/domain/backlog.ts`, `ui-app/src/features/codev/ui/backlog-view.ts`, `src-tauri/src/backlog.rs`, `crates/tutor-board/src/project/backlog.rs`, `ui-app/src/platform/desktop/gateway.ts`, `crates/tutor-llm/src/gateway.rs` · revisto em 2026-11-28</sub>
+<sub>Código: `ui-app/src/features/codev/application/codev-sessions.ts`, `ui-app/src/features/codev/ui/session-view.ts`, `ui-app/src/features/codev/ui/codevs-view.ts`, `ui-app/src/features/codev/domain/scope-overlap.ts`, `ui-app/src/features/codev/domain/agent-map.ts`, `ui-app/src/features/codev/application/agent-map.ts`, `ui-app/src/features/codev/ui/agent-map-view.ts`, `ui-app/src/features/codev/application/hunk-review.ts`, `ui-app/src/features/codev/application/local-proposals.ts`, `ui-app/src/features/codev/domain/proposal.ts`, `crates/tutor-agent/src/hunks.rs`, `ui-app/src/features/codev/domain/backlog.ts`, `ui-app/src/features/codev/ui/backlog-view.ts`, `src-tauri/src/backlog.rs`, `crates/tutor-board/src/project/backlog.rs`, `ui-app/src/platform/desktop/gateway.ts`, `crates/tutor-llm/src/gateway.rs`, `crates/tutor-board/src/project/spec.rs`, `crates/tutor-board/src/project/reverse.rs`, `src-tauri/src/ide_tool.rs`, `src-tauri/src/debug_tool.rs`, `crates/tutor-eval/src/dapprobe.rs`, `ui-app/src/features/codev/domain/debug.ts`, `src-tauri/src/pricing_tool.rs`, `crates/tutor-board/src/project/pricing.rs`, `ui-app/src/features/codev/domain/pricing-command.ts`, `ui-app/src/features/codev/domain/turn-diff.ts`, `ui-app/src/features/codev/ui/turn-diff-panel.ts`, `crates/tutor-agent/src/checkpoint.rs` · revisto em 2026-12-05</sub>
 
 | Acção | Onde |
 |---|---|
+| [Especificar antes do código (/spec)](#especificar-antes-do-codigo-spec) | chat do Co-Dev › «/spec …» (ou o menu «/» › Especificar antes do código) |
+| [Especificar o código que já existe (/reverse)](#especificar-o-codigo-que-ja-existe-reverse) | chat do Co-Dev › «/reverse …» (ou o menu «/» › Especificar o código que já existe) |
+| [Ver o que um turno do Co-Dev mudou («N ficheiros alterados · Ver diferenças»)](#ver-o-que-um-turno-do-co-dev-mudou-n-ficheiros-alterados-ver-diferencas) | chat do Co-Dev › no fim da resposta de um turno que mudou ficheiros · à direita do editor › o painel «Turno do Co-Dev» |
+| [Encontrar a causa de um bug no depurador real (/debug)](#encontrar-a-causa-de-um-bug-no-depurador-real-debug) | chat do Co-Dev › «/debug …» (ou o menu «/» › Depurar um bug) |
+| [Estimar o custo e o preço do software (/pricing)](#estimar-o-custo-e-o-preco-do-software-pricing) | chat do Co-Dev › «/pricing …» (ou o menu «/» › Estimar o custo e o preço do software) |
 | [Gerar o backlog e criar o Project (/backlog e /project)](#gerar-o-backlog-e-criar-o-project-backlog-e-project) | chat do Co-Dev › «/backlog …» e «/project …» (ou o menu «/» › Gerar o backlog do projecto) · Studio › «Generate backlog & delegate →» |
 | [Rever as mudanças no editor, bloco a bloco](#rever-as-mudancas-no-editor-bloco-a-bloco) | editor › barra de cada bloco (✓ Aceitar / ✗ Rejeitar / Explicar) · chat do Co-Dev › Aceitar tudo / Rejeitar tudo |
 | [Mapa de agentes](#mapa-de-agentes) | chat do Co-Dev › barra do compositor › chip «● N agentes» |
@@ -44,6 +54,157 @@ Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o fich
 | [Usar o gateway de IA da organização](#usar-o-gateway-de-ia-da-organizacao) | Definições › «Gateway de IA da organização» e o cartão «Gateway» dos modelos e provedores · chat do Co-Dev › lista de modelos (com o Gateway activo, as rotas) |
 | [Servidores MCP remotos: entrar com OAuth e rever ferramentas que mudaram](#servidores-mcp-remotos-entrar-com-oauth-e-rever-ferramentas-que-mudaram) | separador «Co-Dev run» › «MCP and hooks» (as linhas de cada servidor remoto ou com ferramentas à espera) · chat do Co-Dev › «/comandos» (diz quais precisam de atenção) |
 | [Perguntar ao Co-Dev a partir do painel Infra](#perguntar-ao-co-dev-a-partir-do-painel-infra) | pane Infra › Local › Run › «✦ Perguntar ao Co-Dev» (quando o RUN correu mal) · pane Infra › Ambientes › o ✦ de um ambiente e o de um workload que caiu · pane Infra › «✦ Propor …» por baixo do que falta (dev container, Compose, manifestos, .dxtutor/deploy.json, runbooks, SLO) · pane Infra › Co-Dev › «✦ Rever a infraestrutura» |
+
+### Especificar antes do código (/spec)
+
+**Onde:** chat do Co-Dev › «/spec …» (ou o menu «/» › Especificar antes do código)
+
+O «/spec» pede ao Co-Dev a especificação do projecto antes de qualquer código: primeiro pergunta-te o que só tu sabes (mercado, moeda, público, venda única ou assinatura, onde corre, dados pessoais e a lei que se aplica, metas de qualidade) e depois escreve os requisitos funcionais (RF), as regras de negócio (RN), os requisitos de qualidade (RNF, pela ISO/IEC 25010, com métrica e verificação), as restrições (RT) e as decisões (ADR). Tudo fica em ficheiros do projecto, revistos como código: docs/spec e docs/adr.
+
+**Como usar**
+
+1. Abre a pasta do projecto e escreve no chat «/spec» seguido do que o produto é, p.ex. «/spec uma loja online para lojas pequenas».
+2. Responde às perguntas que o Co-Dev fizer, numa só mensagem. O que ficar sem resposta fica com «?» e aparece como lacuna.
+3. Revê os ficheiros que ele escreve no editor (docs/spec/README.md, requirements.md, business-rules.md, quality.md, constraints.md e os ADR em docs/adr).
+4. No fim, «/backlog» transforma os requisitos em issues, cada uma a dizer o RF que implementa.
+
+**Fluxo (por dentro)**
+
+1. O pedido é a skill embutida `spec` (um `.dxtutor/commands/spec.md` substitui-a). As perguntas vão numa só chamada `ask_human`; o Co-Dev pára até responderes.
+2. As regras da especificação vivem no Rust (`tutor_board::project::spec`): ids únicos e no ficheiro certo, referências que existem, critérios em Dado/Quando/Então, prioridade MoSCoW, característica ISO/IEC 25010 com métrica e verificação, ADR com estado e as três secções. O que falta e só tu sabes é uma «lacuna» (gap), nunca um palpite.
+3. Desde o conjunto de ferramentas 20, a ferramenta `ide` lê a especificação: `spec.check` (erros e lacunas), `spec.show` e `spec.trace` — de um ficheiro, os requisitos que ele implementa, as regras que seguem, os OUTROS requisitos que seguem as mesmas regras (onde uma mudança pode partir algo), os ADR e as issues do Project que os nomeiam.
+
+**Dicas**
+
+- Dois requisitos que seguem a mesma regra devem nomeá-la os dois: é assim que mexer no registo de produtos mostra que as vendas podem partir.
+- Um ADR nasce «Proposto»; só uma pessoa o aceita.
+
+**Limites**
+
+- Só na app desktop, com uma pasta aberta e um provedor com agente. Uma conversa anterior ao conjunto 20 não tem as acções `spec.*`: começa uma nova.
+
+<sub>Cobre: `codev:slash-spec`, `ide:spec.check`, `ide:spec.show`, `ide:spec.trace`</sub>
+
+### Especificar o código que já existe (/reverse)
+
+**Onde:** chat do Co-Dev › «/reverse …» (ou o menu «/» › Especificar o código que já existe)
+
+O «/reverse» escreve a especificação de um projecto que já tem código, a partir do próprio código: o produto e o contexto, um documento por módulo, as regras de negócio e os requisitos (cada um com os ficheiros onde vive), a arquitectura em diagramas Mermaid (contexto e contentores) e os requisitos de qualidade, restrições e decisões que o código mostra. Só escreve documentos (docs/spec, docs/spec/modules, docs/adr); nunca mexe no código.
+
+**Como usar**
+
+1. Abre a pasta do projecto e escreve no chat «/reverse», opcionalmente com o que o produto é, p.ex. «/reverse a aplicação de facturação».
+2. Na primeira vez o Co-Dev mostra o plano — os módulos, as fases e o custo estimado do que falta, por modelo — e pergunta se continua, que módulos deixar de fora e o que só tu sabes (mercado, moeda, público, dados pessoais e a lei).
+3. Cada «/reverse» faz UMA fase e pára: revê no editor o que ele escreveu e escreve «/reverse» outra vez para a fase seguinte (contexto → módulos → regras e requisitos → arquitectura → qualidade e decisões → revisão).
+4. O que ele só deduziu fica «Confiança: inferida» e aparece como lacuna até tu o confirmares (mudar para «confirmada»).
+
+**Fluxo (por dentro)**
+
+1. O pedido é a skill embutida `reverse` (um `.dxtutor/commands/reverse.md` substitui-a). Ao expandi-lo, o anfitrião junta o plano calculado da pasta (`tutor_board::project::reverse::plan`, puro): os módulos (pastas, divididas até cada uma se poder ler de uma vez), as fases, as já feitas e a estimativa de tokens e dólares.
+2. As fases feitas deduzem-se dos documentos que já existem: parar a meio e voltar a escrever «/reverse» continua onde ficou, sem estado guardado à parte.
+3. A fase de revisão corre o `spec.check` da especificação (conjunto 20); cada item inferido é uma lacuna (`INFERRED`). O diagrama de `docs/spec/architecture.md` abre-se no Studio de arquitectura (importa o Mermaid de um .md).
+
+**Dicas**
+
+- Num projecto grande, a fase dos módulos pode precisar de vários «/reverse»: o plano diz quantos faltam.
+- Os ADR nascem «Proposto»; só uma pessoa os aceita.
+
+**Limites**
+
+- Só na app desktop, com uma pasta aberta e um provedor com agente. A estimativa é um intervalo, não uma promessa.
+
+<sub>Cobre: `codev:slash-reverse`</sub>
+
+### Ver o que um turno do Co-Dev mudou («N ficheiros alterados · Ver diferenças»)
+
+**Onde:** chat do Co-Dev › no fim da resposta de um turno que mudou ficheiros · à direita do editor › o painel «Turno do Co-Dev»
+
+Quando um turno do Co-Dev muda ficheiros, a resposta acaba com uma linha que diz quantos ficheiros mudaram e quantas linhas entraram e saíram. «Ver diferenças» abre, à direita do editor, a lista desses ficheiros e as diferenças do escolhido, com o número da linha de antes e de depois; «Lado a lado» abre o ficheiro inteiro, antes e depois, numa tab do editor.
+
+**Como usar**
+
+1. Pede ao Co-Dev uma alteração e aceita os blocos no editor.
+2. No fim do turno, carrega em «Ver diferenças» na linha do resumo.
+3. Escolhe um ficheiro na lista para ver as linhas que mudaram; «Lado a lado» para o ver inteiro; × fecha o painel e o editor volta à largura toda.
+
+**Fluxo (por dentro)**
+
+1. Antes da primeira alteração de cada turno o IDE tira um checkpoint dos ficheiros (`refs/dxtutor/cp/…`); no fim do turno (depois da validação do modo Automático, que pode ter desfeito alguma) escreve a árvore de trabalho como um objecto git e compara-os: o evento `turn_diff` leva os ficheiros (criado, alterado, apagado) e as linhas de cada um.
+2. O diff de um ficheiro pede-se só quando o escolhes (`codev_agent_turn_file`): o patch e as duas versões, sempre entre o checkpoint e a árvore desse turno — um turno seguinte que mude os mesmos ficheiros não mexe nas diferenças deste.
+3. Um turno parado continua a dar a barra «Manter / Descartar» em vez do resumo.
+
+**Dicas**
+
+- Num turno com muitos ficheiros a lista mostra até 300 e diz quantos ficaram de fora.
+- O índice do git e os teus ramos não mudam: o checkpoint e a árvore do turno ficam em referências escondidas.
+
+**Limites**
+
+- Só na app desktop e numa pasta com git (sem git não há checkpoints). Ficheiros binários aparecem na lista sem linhas; um ficheiro com mais de 512 KB não abre lado a lado.
+- As diferenças são as da pasta entre o início e o fim do turno: uma mudança tua num ficheiro, feita enquanto o turno corria, também aparece.
+
+<sub>Cobre: `codev:turn-diff`, `codev_agent_turn_file`</sub>
+
+### Encontrar a causa de um bug no depurador real (/debug)
+
+**Onde:** chat do Co-Dev › «/debug …» (ou o menu «/» › Depurar um bug)
+
+O «/debug» pede ao Co-Dev a causa de um bug com provas, não com palpites: primeiro reproduz o erro (um teste que falha), depois escreve duas ou três hipóteses e prova-as no depurador real — corre o programa ou um teste Rust, pára nos breakpoints que escolhe e lê a pilha, as variáveis e expressões —, diz a causa com a prova, corrige no editor só as linhas que mudam, com um teste que falhava e agora passa, e corre os testes todos.
+
+**Como usar**
+
+1. Abre a pasta do projecto e escreve no chat «/debug» seguido do sintoma, p.ex. «/debug o total do carrinho sai errado com 3 itens».
+2. Segue o trabalho no chat: cada corrida no depurador mostra onde parou, a pilha e os valores.
+3. No modo Manual aprovas cada corrida (corre código do projecto); no Assistido e no Automático corre sem perguntar, como os testes.
+4. Revê a correcção no editor e aceita ou rejeita cada bloco.
+
+**Fluxo (por dentro)**
+
+1. O pedido é a skill embutida `debug` (um `.dxtutor/commands/debug.md` substitui-a); abre sempre uma conversa nova, de depuração, que leva a ferramenta `debug` (conjunto 22) — as outras conversas não a têm.
+2. Cada chamada é uma corrida (`tutor_eval::dapprobe`): o lldb-dap arranca DENTRO da sandbox da sessão (o disco só de leitura menos o projecto, sem rede, as credenciais escondidas), põe os breakpoints (com condição ou contagem; `rust_panic` pára onde começa um panic), corre e, em cada paragem até `max_stops`, guarda a pilha, as variáveis (um nível) e as expressões; no fim termina o programa. Passado o tempo (60 s por omissão), ou se cancelares, termina-o também.
+3. Um teste Rust escolhe-se pelo nome: a ferramenta constrói os binários de teste (`cargo test --no-run`, também na sandbox) e corre só esse teste. Numa paragem fora do projecto (um panic na biblioteca), as variáveis lêem-se no primeiro frame do projecto.
+
+**Dicas**
+
+- Quanto mais preciso o sintoma (o que fizeste, o que esperavas, o que saiu), mais depressa o Co-Dev o reproduz.
+- As expressões usam a sintaxe do lldb, à C: uma fatia ou um Vec do Rust lê-se com `v.data_ptr[0]` e `v.length`.
+
+**Limites**
+
+- Só na app desktop, com uma pasta aberta, um provedor com agente e o lldb-dap instalado (o Co-Dev diz se falta e usa prints num teste). Uma conversa anterior ao conjunto 22 não tem a ferramenta: o «/debug» abre sempre uma nova.
+- Sem bubblewrap (macOS, Windows) a corrida não tem sandbox, e o resultado di-lo.
+
+<sub>Cobre: `codev:slash-debug`, `tool:debug`</sub>
+
+### Estimar o custo e o preço do software (/pricing)
+
+**Onde:** chat do Co-Dev › «/pricing …» (ou o menu «/» › Estimar o custo e o preço do software)
+
+O «/pricing» pede ao Co-Dev quanto custa fazer este software e quanto cobrar por ele, sem números inventados: mede a pasta (os requisitos da especificação, os pontos e a velocidade do Project, as linhas de código), faz-te as perguntas que faltam de uma vez (quem paga, o mercado e a moeda, como se vende, as taxas da equipa, a margem, o imposto, os custos mensais), pesquisa na web só o que não deste — marcado como pesquisa, com a página e a data —, e escreve a estimativa em docs/pricing/estimate.md: o âmbito, a tabela de pressupostos com a fonte de cada número, o esforço, a duração, o custo, o preço com e sem imposto, uma assinatura se for o caso, os riscos e uma proposta de preço.
+
+**Como usar**
+
+1. Abre a pasta do projecto e escreve no chat «/pricing» seguido do contexto, p.ex. «/pricing loja online para clientes em Luanda, venda única».
+2. Responde às perguntas do Co-Dev (as que não souberes, ele diz o que vai supor).
+3. Revê o docs/pricing/estimate.md no editor e aceita-o; os pressupostos marcados «suposição» são os que tens de confirmar.
+
+**Fluxo (por dentro)**
+
+1. O pedido é a skill embutida `pricing` (um `.dxtutor/commands/pricing.md` substitui-a); abre sempre uma conversa nova, de preço, que leva a ferramenta `pricing` (conjunto 23) — as outras conversas não a têm.
+2. A ferramenta só lê: `facts` mede a especificação, o Project (nunca o cria) e o código; `estimate` faz a conta (horas por ponto em três valores pelo PERT, ou a partir da velocidade da equipa; taxa média pelas partes de cada papel; contingência; margem sobre o preço: preço = custo ÷ (1 − margem); imposto; custos extra e mensais; assinatura por cliente e por mês) e devolve baixo / esperado / alto com as fórmulas; `check` confirma que cada linha da tabela de pressupostos diz a fonte: medido, pessoa, pesquisa <URL> <AAAA-MM-DD> ou suposição.
+3. As regras vivem no Rust (`tutor_board::project::pricing`): o modelo nunca faz a conta, copia-a; uma pesquisa sem página ou sem data, ou com mais de um ano, é apontada.
+
+**Dicas**
+
+- Com sprints fechados, a estimativa usa a velocidade da tua equipa — é mais fiel do que horas por ponto adivinhadas.
+- Pede outra versão no mesmo chat («e com 3 pessoas?», «e em assinatura a 12 meses?»): a conta é refeita pelo IDE.
+
+**Limites**
+
+- Só na app desktop, com uma pasta aberta e um provedor com agente. Sem Project, o tamanho vem da especificação ou de ti.
+- A pesquisa na web pergunta-te antes de ler um domínio que o projecto não confia. O resultado é uma estimativa: as suposições contam.
+
+<sub>Cobre: `codev:slash-pricing`, `tool:pricing`</sub>
 
 ### Gerar o backlog e criar o Project (/backlog e /project)
 
@@ -178,21 +339,25 @@ Quando já há um Co-Dev aberto, a issue seguinte trabalha numa worktree git pr�
 
 **Como usar**
 
-1. Com um Co-Dev a trabalhar, manda outra issue ao Co-Dev: aparece o diálogo de aprovação com o comando exacto (`git -C … worktree add -b <ramo> -- <pasta> <commit>`); aprova para ele começar (recusar fica registado e a issue não começa).
-2. Na faixa «Co-Devs», o cartão dele mostra o ramo (⎇) e quantos ficheiros reservou (passa o rato para ver quais).
-3. ☰ «Ficheiros» lista o que ele mudou na worktree; escolher um abre-o só de leitura, ao lado de como estava quando o ramo saiu.
-4. Os hunks dele não se pintam no editor (são de outra árvore): revê-os na conversa — «Aceitar todas»/«Rejeitar todas» — e «Ver no editor» mostra a proposta só de leitura.
-5. ✓ «Commit» pede a mensagem e commita tudo o que a worktree tem, no ramo da issue (o secret scan corre antes; nada é integrado no ramo principal).
-6. Ao fechar o Co-Dev (✕), a worktree sai se não tiver alterações por commitar (o ramo fica); senão fica na faixa como «guardada». Começar a mesma issue outra vez volta a ela.
-7. Ao abrir a pasta, as worktrees deixadas por uma execução anterior aparecem na faixa; ⌫ «Limpar» remove uma limpa, com aprovação.
+1. Com um Co-Dev a trabalhar, manda outra issue ao Co-Dev. Se o ramo da issue ainda não existe, escolhe de onde começa: o ramo actual, outro ramo local (para empilhar o trabalho por cima dele), um remoto ou uma tag (fechar a lista não começa nada).
+2. Aparece o diálogo de aprovação com o comando exacto (`git -C … worktree add -b <ramo> -- <pasta> <commit>`), o que a worktree recebe do teu setup e de onde começa o ramo; aprova para ele começar (recusar fica registado e a issue não começa).
+3. Enquanto a worktree é criada, um cartão no canto inferior direito mostra cada passo; continuas a trabalhar. Se um passo falha, o cartão mostra o erro: «Tentar outra vez» corre o mesmo comando aprovado, «Cancelar» não começa a issue.
+4. Na faixa «Co-Devs», o cartão dele mostra o ramo (⎇) e quantos ficheiros reservou (passa o rato para ver quais).
+5. ☰ «Ficheiros» lista o que ele mudou na worktree; escolher um abre-o só de leitura, ao lado de como estava quando o ramo saiu.
+6. Os hunks dele não se pintam no editor (são de outra árvore): revê-os na conversa — «Aceitar todas»/«Rejeitar todas» — e «Ver no editor» mostra a proposta só de leitura.
+7. ✓ «Commit» pede a mensagem e commita tudo o que a worktree tem, no ramo da issue (o secret scan corre antes; nada é integrado no ramo principal).
+8. Ao fechar o Co-Dev (✕), a worktree sai se não tiver alterações por commitar (o ramo fica); senão fica na faixa como «guardada». Começar a mesma issue outra vez volta a ela.
+9. Ao abrir a pasta, as worktrees deixadas por uma execução anterior aparecem na faixa; ⌫ «Limpar» remove uma limpa, com aprovação.
 
 **Fluxo (por dentro)**
 
 1. `codev_worktree_plan` (só leitura) diz o que vai correr: nada (a worktree existe, ou a pasta não tem git — então vale a regra da fase 2) ou os comandos exactos; o ramo é o registado na issue ou o nome do Project para ela, que fica registado.
-2. `codev_worktree_create` só corre o comando aprovado e regista-o no registo de auditoria antes e com o resultado (sem auditoria, não corre). A pasta é `<dados da app>/worktrees/<repositório>/<issue>` (com um sufixo do projecto quando a issue é de um projecto dentro do workspace: a mesma chave em dois projectos são duas worktrees): fora do projecto, nunca no `git status` nem nas ferramentas dele.
-3. A sessão abre com a worktree (`codev_agent_start` com `worktree`, que o backend encontra — nunca um caminho vindo da interface): ler, escrever, editar, procurar, `bash` e `run_tests` ficam lá dentro; o Project, a auditoria, os papéis e as permissões continuam os da pasta.
-4. Antes de cada escrita, o backend reserva o ficheiro para a sessão (tabela `file_claims`, migração 18); se outra sessão aberta o reservou, a escrita é recusada com a issue e a sessão dona. O que um `bash` mudou também é reservado (e um ficheiro de outro vai para a conversa e para o registo). As reservas voltam quando a sessão fecha; as de uma sessão que já não existe são retomadas.
-5. Fechar uma sessão remove a worktree com `git worktree remove` (nunca forçado) e regista-o; `codev_worktree_remove` faz o mesmo a uma que ficou, com aprovação. `codev_worktree_commit` commita na worktree depois do secret scan.
+2. O ponto de partida vem do `git_refs`; o plano é pedido outra vez com ele (`from`, resolvido para o commit exacto) e o mesmo `from` vai na criação. Só um ramo NOVO pergunta: um ramo que já existe é usado como está.
+3. `codev_worktree_create` diz cada passo pelo evento `worktree://progress` (o `git worktree add`, depois cada ligação e cópia do setup); tentar outra vez volta a pedir o mesmo comando, e o Rust volta a planear: se o repositório mudou entretanto, recusa e diz os comandos novos, e nada corre.
+4. `codev_worktree_create` só corre o comando aprovado e regista-o no registo de auditoria antes e com o resultado (sem auditoria, não corre). A pasta é `<dados da app>/worktrees/<repositório>/<issue>` (com um sufixo do projecto quando a issue é de um projecto dentro do workspace: a mesma chave em dois projectos são duas worktrees): fora do projecto, nunca no `git status` nem nas ferramentas dele.
+5. A sessão abre com a worktree (`codev_agent_start` com `worktree`, que o backend encontra — nunca um caminho vindo da interface): ler, escrever, editar, procurar, `bash` e `run_tests` ficam lá dentro; o Project, a auditoria, os papéis e as permissões continuam os da pasta.
+6. Antes de cada escrita, o backend reserva o ficheiro para a sessão (tabela `file_claims`, migração 18); se outra sessão aberta o reservou, a escrita é recusada com a issue e a sessão dona. O que um `bash` mudou também é reservado (e um ficheiro de outro vai para a conversa e para o registo). As reservas voltam quando a sessão fecha; as de uma sessão que já não existe são retomadas.
+7. Fechar uma sessão remove a worktree com `git worktree remove` (nunca forçado) e regista-o; `codev_worktree_remove` faz o mesmo a uma que ficou, com aprovação. `codev_worktree_commit` commita na worktree depois do secret scan.
 
 **Dicas**
 
@@ -302,12 +467,13 @@ Cada ✦ leva ao Co-Dev o que o painel já sabe: o que o projecto declara, para 
 
 O trabalho de um Co-Dev só entra no ramo por omissão quando três condições valem ao mesmo tempo, para o código tal como está agora: as verificações obrigatórias do projecto passaram exactamente na árvore que ia entrar, o revisor Co-Dev confirmou cada critério de aceitação com evidência, e o responsável registou a aprovação funcional para os critérios actuais. O painel mostra as três com a sua evidência e só deixa integrar quando todas valem — e quem decide é o backend, outra vez, no momento do clique.
 
-<sub>Código: `ui-app/src/features/integration/`, `src-tauri/src/codev_review.rs`, `src-tauri/src/commands/codev_review.rs`, `crates/tutor-board/src/project/integration.rs`, `crates/tutor-eval/src/gitwork/integrate.rs`, `src-tauri/src/codev_autonomy.rs`, `src-tauri/src/codev_pr.rs`, `src-tauri/src/commands/codev_autonomy.rs`, `crates/tutor-board/src/project/autonomy.rs`, `crates/tutor-eval/src/gitwork/publish.rs` · revisto em 2026-11-27</sub>
+<sub>Código: `ui-app/src/features/integration/`, `src-tauri/src/codev_review.rs`, `src-tauri/src/commands/codev_review.rs`, `crates/tutor-board/src/project/integration.rs`, `crates/tutor-eval/src/gitwork/integrate.rs`, `crates/tutor-eval/src/secscan.rs`, `src-tauri/src/codev_autonomy.rs`, `src-tauri/src/codev_pr.rs`, `src-tauri/src/commands/codev_autonomy.rs`, `crates/tutor-board/src/project/autonomy.rs`, `crates/tutor-eval/src/gitwork/publish.rs` · revisto em 2026-12-05</sub>
 
 | Acção | Onde |
 |---|---|
 | [Abrir o painel «Rever e integrar»](#abrir-o-painel-rever-e-integrar) | Faixa «Co-Devs» › botão ⇥ de uma issue com ramo · Project › painel da issue › secção «Integration» › «Review & integrate…» |
 | [Pedir revisão](#pedir-revisao) | Painel «Rever e integrar» › «Request review» |
+| [Ler a análise de segurança e aceitar um risco](#ler-a-analise-de-seguranca-e-aceitar-um-risco) | Painel «Rever e integrar» › condição 1 › «Security analysis of the change» |
 | [Integrar](#integrar) | Painel «Rever e integrar» › «Integrate» |
 | [Abrir um pull request (em vez do merge local)](#abrir-um-pull-request-em-vez-do-merge-local) | Painel «Rever e integrar» › secção «Autonomy and pull request» › «Open a pull request» |
 | [Delegar no Co-Dev (autonomia)](#delegar-no-co-dev-autonomia) | Painel «Rever e integrar» › secção «Autonomy and pull request» › «Delegations» › «Delegate» |
@@ -356,16 +522,43 @@ Funde o ramo da issue na ponta actual do ramo por omissão numa worktree tempor�
 2. O candidato é calculado sem tocar em nada (`git merge-tree --write-tree`) e guardado como um commit de merge que nenhum ramo aponta ainda (`git commit-tree`, com `refs/dxtutor/review/<issue>` para não se perder); um conflito diz os ficheiros e acaba aí.
 3. A worktree temporária fica em `<dados da app>/integration/<repositório>/<issue>`, destacada nesse commit, e sai no fim. As verificações correm lá, uma a uma, todas (mesmo depois de uma falhar), com o ambiente da shell de login; o fim da saída é mascarado.
 4. As regras do arquitecto (`.dxtutor/architecture.toml`) correm sobre cada ficheiro que o candidato muda; o secret scan do que ele traz também corre (mostrado agora, exigido ao integrar).
-5. Só com tudo verde corre o revisor: um agente com ferramentas só de leitura (`read`, `glob`, `grep`) na worktree temporária e a ferramenta `review_verdict`; recebe o diff, os critérios, a DoD e os resultados das verificações, não o repositório inteiro. A evidência que dá é verificada contra o candidato (o ficheiro existe e tem essas linhas, o teste existe, a verificação correu); o que não bate volta-lhe para corrigir. Corre com o provedor e o modelo do Co-Dev.
-6. Tudo fica na base do Project (`integration_reviews`, migração 19) com as pontas, o commit e a árvore exactos.
+5. Com a porta guiada do projecto ligada e uma especificação (`docs/spec`), a revisão confirma que ela acompanhou a mudança, lida como o candidato a tem (`spec::follow`): um requisito que a issue nomeia e não existe, um `RF` da issue cujo `Código:` não cobre o código de produção que mudou, código de produção que nenhum requisito cobre, um erro num ficheiro da especificação que a mudança tocou ou num item que lhe diz respeito. Cada achado fecha a primeira condição da porta (como uma regra partida) e fica em `integration_reviews.spec` (migração 22).
+6. Só com tudo verde corre o revisor: um agente com ferramentas só de leitura (`read`, `glob`, `grep`) na worktree temporária e a ferramenta `review_verdict`; recebe o diff, os critérios, a DoD, os resultados das verificações e os requisitos da especificação que a mudança toca, com os critérios deles (um critério cumprido à custa de contradizer um requisito que não foi actualizado é «não cumprido»), não o repositório inteiro. A evidência que dá é verificada contra o candidato (o ficheiro existe e tem essas linhas, o teste existe, a verificação correu); o que não bate volta-lhe para corrigir. Corre com o provedor e o modelo do Co-Dev.
+7. Tudo fica na base do Project (`integration_reviews`, migração 19) com as pontas, o commit e a árvore exactos.
 
 **Limites**
 
 - As verificações correm numa árvore acabada de sair do git: têm de instalar o que precisam (por exemplo `npm ci && npm test`).
-- Se uma verificação falhar ou uma regra partir, o revisor não corre (não gasta tokens numa alteração que não pode entrar).
+- Se uma verificação falhar, uma regra partir ou a especificação não acompanhar, o revisor não corre (não gasta tokens numa alteração que não pode entrar).
+- A especificação lê-se no momento da revisão: ligar a porta guiada depois não torna velha uma revisão já feita.
 - O revisor nunca age sozinho: só corre quando pedes a revisão.
 
 <sub>Cobre: `integration:request`, `integration:cancel`, `integration:detected`</sub>
+
+### Ler a análise de segurança e aceitar um risco
+
+**Onde:** Painel «Rever e integrar» › condição 1 › «Security analysis of the change»
+
+Cada revisão analisa a segurança da alteração antes do revisor (OWASP Top 10:2025): as regras do dxtutor nas linhas acrescentadas, os scanners instalados (ruff, gosec, semgrep com as regras do projecto) e as vulnerabilidades conhecidas dos pacotes que a alteração acrescenta ou actualiza (cargo-audit, npm audit ou trivy). Um achado alto bloqueia a porta; um verificador de dependências em falta ou que falha também é um achado alto — nunca passa a verde.
+
+**Como usar**
+
+1. Corrige o achado no ramo da issue e pede a revisão outra vez — é o caminho normal.
+2. Se o risco for aceitável, escolhe por quantos dias (7, 14 ou 30) e carrega em «Accept risk…»: o diálogo de aprovação pede um motivo. Depois pede a revisão outra vez: o achado aceite já não bloqueia.
+3. «Revoke» num risco aceite volta a fazê-lo bloquear.
+
+**Fluxo (por dentro)**
+
+1. A revisão grava a análise (`integration_reviews.security`, migração 24) e a porta lê os riscos aceites no momento em que é perguntada: um risco que expira volta a bloquear sem mais nada.
+2. `codev_review_accept_risk` só aceita um achado da última revisão, com motivo, e pergunta o papel no Rust (Tech Lead, Arquitecto ou PO quando o `team.json` define pessoas); regista `review.risk.accept` no registo de auditoria antes e com o resultado, e guarda-o na mesma tabela dos riscos de IaC (no máximo 30 dias). `codev_review_revoke_risk` revoga-o (auditado).
+3. A autonomia delegada nunca aceita um risco: pára e diz porquê.
+
+**Limites**
+
+- Só se analisam as linhas que a alteração acrescenta e os pacotes que ela traz: o que já estava no ramo por omissão não bloqueia uma alteração que não lhe mexe.
+- As regras próprias são padrões de linha; o revisor Co-Dev lê o diff inteiro contra o OWASP à parte (condição 2).
+
+<sub>Cobre: `integration:risk-accept`, `integration:risk-revoke`</sub>
 
 ### Integrar
 
@@ -786,9 +979,9 @@ Cria as issues dos componentes planeados no Studio (o ADR, um serviço, aplicaç
 
 ## Project
 
-O Project guarda o trabalho da pasta aberta (issues, sprints, releases, relatórios) na base SQLite da app desktop. O método do quadro (Kanban, Scrum, XP, Scrum + XP) muda as regras, e o Co-Dev segue-as. Na vista «Planning», cada sprint diz quantos Co-Devs a trabalham ao mesmo tempo e mostra o plano paralelo: que issue cada Co-Dev faz, por que ordem, e porque é que nenhum par mexe nos mesmos ficheiros ao mesmo tempo. Guarda também os dados da porta de integração: as verificações obrigatórias do projecto e a aprovação funcional de cada issue. Na vista «Reports», os gráficos da sprint lêem o âmbito e as estimativas como eram em cada dia, e o painel «Insights» diz ao gestor o que o histórico mostra: se a sprint acaba, o que mudou desde o início, quanto do compromisso se cumpre, o que está parado ou bloqueado, quanto custa e quanto se refaz.
+O Project guarda o trabalho da pasta aberta (issues, sprints, releases, relatórios) na base SQLite da app desktop. O método do quadro (Kanban, Scrum, XP, Scrum + XP) muda as regras, e o Co-Dev segue-as. Na vista «Planning», cada sprint diz quantos Co-Devs a trabalham ao mesmo tempo e mostra o plano paralelo: que issue cada Co-Dev faz, por que ordem, e porque é que nenhum par mexe nos mesmos ficheiros ao mesmo tempo. Guarda também os dados da porta de integração: as verificações obrigatórias do projecto e a aprovação funcional de cada issue. Na vista «Spec», a especificação da pasta (`docs/spec`, `docs/adr`) com os problemas que as regras encontram e as issues que implementam cada requisito; no painel da issue, os requisitos que ela implementa. Na vista «Reports», os gráficos da sprint lêem o âmbito e as estimativas como eram em cada dia, e o painel «Insights» diz ao gestor o que o histórico mostra: se a sprint acaba, o que mudou desde o início, quanto do compromisso se cumpre, o que está parado ou bloqueado, quanto custa e quanto se refaz.
 
-<sub>Código: `crates/tutor-board/src/project/methods.rs`, `crates/tutor-board/src/project/mod.rs (move_check, capacity_rule, tdd_gap)`, `crates/tutor-agent/src/issue_prompt.rs (methodology_block)`, `src-tauri/src/codev_agent.rs (start_work, tdd_observe)`, `crates/tutor-board/src/project/plan.rs`, `src-tauri/src/board.rs (project_sprint_plan, project_method_preview, project_reports)`, `crates/tutor-board/src/project/reports.rs`, `crates/tutor-board/src/project/insights.rs`, `ui-app/src/features/project/domain/plan.ts`, `ui-app/src/features/project/ui/plan-view.ts`, `ui-app/src/features/project/ui/reports-view.ts`, `ui-app/src/features/project/domain/gate.ts`, `src-tauri/src/roles.rs (functional_check)` · revisto em 2026-11-26</sub>
+<sub>Código: `crates/tutor-board/src/project/methods.rs`, `crates/tutor-board/src/project/mod.rs (move_check, capacity_rule, tdd_gap)`, `crates/tutor-agent/src/issue_prompt.rs (methodology_block)`, `src-tauri/src/codev_agent.rs (start_work, tdd_observe)`, `crates/tutor-board/src/project/plan.rs`, `src-tauri/src/board.rs (project_sprint_plan, project_method_preview, project_reports, project_spec)`, `crates/tutor-board/src/project/spec.rs (view)`, `ui-app/src/features/project/domain/spec.ts`, `ui-app/src/features/project/ui/spec-view.ts`, `crates/tutor-board/src/project/reports.rs`, `crates/tutor-board/src/project/insights.rs`, `ui-app/src/features/project/domain/plan.ts`, `ui-app/src/features/project/ui/plan-view.ts`, `ui-app/src/features/project/ui/reports-view.ts`, `ui-app/src/features/project/domain/gate.ts`, `src-tauri/src/roles.rs (functional_check)` · revisto em 2026-11-26</sub>
 
 | Acção | Onde |
 |---|---|
@@ -802,6 +995,9 @@ O Project guarda o trabalho da pasta aberta (issues, sprints, releases, relatór
 | [Burndown, burnup e velocidade](#burndown-burnup-e-velocidade) | Project › Reports (Scrum, XP e Scrum + XP) |
 | [Insights para o gestor](#insights-para-o-gestor) | Project › Reports, painel «Insights» (no topo, em todos os métodos) |
 | [Verificações obrigatórias](#verificacoes-obrigatorias) | Project › Settings › «Mandatory checks» |
+| [Co-Dev guiado (porta guiada)](#co-dev-guiado-porta-guiada) | Project › Settings › «Co-Dev guided» |
+| [Ver a especificação (vista «Spec»)](#ver-a-especificacao-vista-spec) | Project › Spec |
+| [Ligar uma issue a requisitos](#ligar-uma-issue-a-requisitos) | Project › painel da issue › «Requirements» |
 | [Aprovação funcional](#aprovacao-funcional) | Project › painel da issue › secção «Functional approval» |
 
 ### Escolher o método
@@ -1069,6 +1265,81 @@ A lista das verificações que cada mudança tem de passar antes de ser integrad
 - Nesta fase a lista só se guarda: quem a corre é a porta de integração (fase 4).
 
 <sub>Cobre: `pj-submit`</sub>
+
+### Co-Dev guiado (porta guiada)
+
+**Onde:** Project › Settings › «Co-Dev guided»
+
+Ligado (por omissão), o Co-Dev só muda código de produção quando o pedido é de uma issue ou está ligado a um requisito da especificação (`RF-n` com critérios). Um pedido solto no chat leva primeiro perguntas e um mini-requisito com critérios que aprovas; uma mudança trivial pode passar sem requisito, com o motivo, só nesse pedido, e fica no registo de auditoria. Testes e documentos mudam sempre sem isto; o Explain e o Learning Track não são afectados.
+
+**Como usar**
+
+1. Abre o Project e a vista «Settings».
+2. Marca ou desmarca «Co-Dev guided» e carrega em «Save».
+3. Numa conversa, quando o Co-Dev pedir para ligar o trabalho a um requisito (ou dizer que é trivial), confirma ou recusa no diálogo de aprovação.
+
+**Fluxo (por dentro)**
+
+1. O «Save» manda a operação `settings` com `guided` ao `project_apply`; o store guarda-a na coluna `projects.guided` (migração 21, ligada por omissão nos projectos que já existiam).
+2. No backend, antes de cada escrita, a porta (`guided_gate` do `codev_agent`) recusa um ficheiro de produção (`reverse::is_production`: código-fonte que não é teste, documento nem vendored) quando a conversa não tem issue nem requisito ligado, e explica ao modelo o caminho: `spec.trace`, perguntar, escrever o requisito, `ide` `work.bind`.
+3. Na revisão de integração, com a porta ligada, a especificação tem de ter acompanhado a mudança (o requisito da issue cobre o código que mudou, nenhum código de produção fica sem requisito, sem erros novos na especificação): ver «Pedir revisão» em «Rever e integrar».
+4. O `work.bind` (conjunto 21) pergunta SEMPRE à pessoa: com `requirement` o requisito tem de existir e ter critérios, e a ligação vale para a conversa; com `trivial` vale só para o pedido actual. A decisão vai para o registo de auditoria como as outras acções `ide`.
+
+**Limites**
+
+- Só as conversas novas (conjunto 21) passam pela porta; uma conversa antiga retoma como era.
+- O Co-Dev sem janela (`agent -p`) e as medições do harness não têm quem responda: não são guiados.
+
+<sub>Cobre: `pj-submit`</sub>
+
+### Ver a especificação (vista «Spec»)
+
+**Onde:** Project › Spec
+
+Mostra a especificação da pasta aberta tal como o backend a lê: quantos requisitos, regras de negócio, requisitos de qualidade, restrições e decisões (ADR) há, quantos foram só deduzidos do código e esperam confirmação, os problemas que as regras encontram (erros e lacunas) e, para cada item, a prioridade, o estado, o código que cobre, os critérios e as issues do Project que o implementam — ligadas à mão (moldura cheia) ou que o nomeiam no texto (tracejado).
+
+**Como usar**
+
+1. Abre o Project e carrega em «Spec».
+2. Clica num problema, num id ou num ADR para abrir o ficheiro na linha onde está.
+3. Clica numa issue para abrir o painel dela.
+4. Sem especificação, pede-a ao Co-Dev: `/spec` para um produto novo, `/reverse` para código que já existe; depois carrega em «Reload».
+
+**Fluxo (por dentro)**
+
+1. A vista pede `project_spec` (só leitura) com a pasta do Project; o backend lê `docs/spec` e `docs/adr` (`spec::load`), corre as regras (`spec::check`) e junta a cada id as issues que o implementam (`spec::view`, pela mesma regra de `issue_requirements`).
+2. Lê outra vez ao abrir a vista, depois de cada operação no Project e no «Reload»; uma leitura antiga nunca pinta por cima de uma nova (outra pasta pode ter aberto entretanto).
+3. Sem Project na pasta, a vista mostra a especificação sem issues e não cria o Project.
+
+**Limites**
+
+- Só na app desktop, com uma pasta aberta.
+- A vista lê os ficheiros: mudar um requisito é no editor (ou pelo Co-Dev) e depois «Reload».
+
+<sub>Cobre: `pj-view`, `pj-spec-open`, `pj-spec-reload`</sub>
+
+### Ligar uma issue a requisitos
+
+**Onde:** Project › painel da issue › «Requirements»
+
+Diz que requisitos da especificação a issue implementa. Contam os que ligas aqui e os que o título, a história, a descrição ou os critérios nomeiam (`RF-3`, `RN-1`…). Um id que a especificação não tem aparece a vermelho. A revisão de integração usa esta lista para confirmar que a especificação acompanhou a mudança, e o revisor recebe os critérios desses requisitos.
+
+**Como usar**
+
+1. Abre a issue no Project.
+2. Em «Requirements», escreve o id (a lista sugere os da especificação) e carrega em Enter.
+3. Para desligar, carrega no ✕ do id; os que só o texto nomeia saem mudando o texto.
+
+**Fluxo (por dentro)**
+
+1. Ligar manda `update_issue` com `requirements` ao `project_apply`; o store aceita só ids `RF-n`, `RNF-n`, `RN-n` ou `RT-n` (em maiúsculas, sem repetidos) e grava-os na coluna `issues.requirements` (migração 23), com uma linha «requisitos» na actividade.
+2. A revisão de integração (`codev_review`) junta os ligados aos que o título, a descrição e os critérios nomeiam.
+
+**Limites**
+
+- O store não verifica que o id existe na especificação (a especificação muda nos ficheiros, a ligação fica): a vista e o painel dizem quando não existe.
+
+<sub>Cobre: `pj-req-add`, `pj-req-del`</sub>
 
 ### Aprovação funcional
 
@@ -1687,11 +1958,11 @@ Abre o separador Ops com as secções Infraestrutura como código, Kubernetes, C
 
 **Onde:** Ops › Infraestrutura como código › Pipeline · pane Infra › Entrega e operação › uma pasta de IaC (abre o Ops com ela escolhida)
 
-Corre init, fmt, validate, as regras internas, tflint, checkov, trivy, os segredos guardados no estado, o plano, o drift, conftest e infracost sobre a pasta escolhida. Cada etapa diz ok, falhou, não instalado (com como instalar), não ligado ou saltado — uma ferramenta em falta nunca aparece a verde.
+Corre init, fmt, validate, as regras internas, tflint, checkov, trivy, os segredos guardados no estado, o plano, o drift, conftest e infracost sobre a pasta escolhida. Cada etapa diz ok, falhou, não instalado (com como instalar), não ligado ou saltado — uma ferramenta em falta nunca aparece a verde. Uma pasta que seja um chart do Helm corre as etapas dele: lint, template (o desenho é o plano que lês), checkov, trivy e conftest.
 
 **Como usar**
 
-1. Escolhe a pasta de IaC na lista.
+1. Escolhe a pasta de IaC na lista (as pastas com um `Chart.yaml` também aparecem lá).
 2. Carrega em «Run the pipeline» e vê as etapas a chegar.
 3. Clica numa etapa para ver o comando, a dica e a saída.
 
@@ -1700,16 +1971,20 @@ Corre init, fmt, validate, as regras internas, tflint, checkov, trivy, os segred
 1. O backend (`iac_pipeline_run`) corre as ferramentas no ambiente da shell de login e emite `iac://stage` ao começar e acabar cada etapa.
 2. O plano fica guardado na pasta de dados da app com o hash do ficheiro e da configuração (0600, apagado ao fim de um dia).
 3. Uma etapa falhada bloqueia o apply — no Rust, não na interface.
+4. Num chart, o `helm template` escreve o que desenhou num ficheiro temporário e é esse YAML que o conftest lê; o checkov e o trivy lêem o chart e desenham-no eles mesmos.
 
 **Dicas**
 
 - Um ficheiro por formatar falha o `fmt`: corre `tofu fmt -recursive` na pasta.
 - As ferramentas em falta não bloqueiam o pipeline; instala-as para teres as verificações.
+- Num chart com dependências, corre `helm dependency build` antes: sem elas o `template` falha (a dica di-lo).
 
 **Limites**
 
-- Terragrunt e Helm ainda não entram no pipeline.
+- O Terragrunt ainda não entra no pipeline.
+- Um chart não se aplica aqui: isso é o deploy guiado.
 - Cada corrida faz `init`, que pode descarregar providers.
+- Um chart desenha-se com os `values.yaml` dele — não com os valores de um ambiente.
 
 <sub>Cobre: `ops-dir`, `ops-tab`, `ops-run`, `ops-res`</sub>
 
@@ -2106,7 +2381,7 @@ Pede a um motor de segredos (ex.: `database`) credenciais de curta duração. O 
 
 Staging e produção mudam-se só pelo deploy guiado: oito passos (destino, identidade, segredos, verificações, estratégia, aprovar, rollout, registo), cada verificação com o seu estado, e o bloqueio decidido no backend. Os segredos não viajam com os manifestos: o cluster lê-os do Vault.
 
-<sub>Código: `crates/tutor-platform/src/deploy.rs`, `src-tauri/src/commands/deploy.rs`, `crates/tutor-board/src/project/deploys.rs`, `ui-app/src/features/deploy/` · revisto em 2026-12-02</sub>
+<sub>Código: `crates/tutor-platform/src/deploy.rs`, `src-tauri/src/commands/deploy.rs`, `crates/tutor-board/src/project/deploys.rs`, `ui-app/src/features/deploy/` · revisto em 2026-12-03</sub>
 
 | Acção | Onde |
 |---|---|
@@ -2126,6 +2401,7 @@ Verifica tudo antes de mudar o que quer que seja: a versão (o commit em HEAD, s
 1. Escolhe o cluster de cada ambiente em Environments.
 2. Abre o deploy e escolhe Staging ou Production; «Check again» repete as verificações.
 3. Clica numa verificação para ver o detalhe e como instalar o que falta.
+4. Para o deploy não correr com a tua identidade de sempre, declara no `.dxtutor/deploy.json` o motor de segredos do Kubernetes do Vault desse ambiente: `environments.<ambiente>.kubeCreds` com `mount` e `role`. A verificação «credentials», no passo da Identidade, diz o que o Vault emitiu e quem o cluster vê.
 
 **Fluxo (por dentro)**
 
@@ -2133,6 +2409,8 @@ Verifica tudo antes de mudar o que quer que seja: a versão (o commit em HEAD, s
 2. O segredo vê-se só pelo nome no namespace e pelos metadados no Vault.
 3. Configuração opcional em `.dxtutor/deploy.json`: manifestos, pasta de IaC e caminho do Vault de cada ambiente, política do cosign, janelas de mudança.
 4. O SLO vem do Prometheus do projecto (`.dxtutor/metrics.json` e `.dxtutor/slo.json`): com o orçamento de erro gasto, produção falha (dispensável com motivo) e staging só avisa.
+5. Com `kubeCreds` declarado, o backend pede ao Vault uma credencial curta para o cluster (`<mount>/creds/<role>`) e TODAS as chamadas ao cluster — as verificações, incluindo o ensaio da política de admissão, o rollout e o canary — correm com ela, num kubeconfig temporário 0600 que leva o teu cluster e o certificado dele mas nunca a tua credencial; o token nunca vai na linha de comandos. No fim da operação a credencial é revogada e o ficheiro apagado. Os comandos que aprovas continuam a nomear o teu kubeconfig.
+6. A verificação «credentials» nunca tem excepção: o Vault não emitir, ou o cluster recusar o token, bloqueia o deploy — voltar à tua identidade em silêncio é precisamente o que isto evita. Sem `kubeCreds`, fica «ignorada» e o deploy corre com o teu kubeconfig, como antes.
 
 **Limites**
 
@@ -2577,7 +2855,7 @@ Corre o projecto pela configuração escolhida para esta pasta. Da primeira vez 
 
 **Fluxo (por dentro)**
 
-1. `run_plan(root)` (no Rust, `tutor_eval::runplan::plan`) detecta as configurações pela ordem: `.dxtutor/run.json` › devcontainer › Compose (Delonix primeiro quando o projecto tem Delonixfile ou manifesto; só motores instalados) › manifesto Delonix › Makefile (`dev`, `run`, `start`, `serve`, `up`, `watch`) › package.json (`dev`, `start:dev`, `start`, `serve`, `preview`) › nativo (`cargo run`, `go run`, Django, FastAPI, `python3 main.py`). Cada uma traz o comando, a pasta, como parar, a ferramenta em falta e uma impressão digital.
+1. `run_plan(root)` (no Rust, `tutor_eval::runplan::plan`) detecta as configurações pela ordem: `.dxtutor/run.json` › devcontainer › Compose (Delonix primeiro quando o projecto tem Delonixfile, manifesto ou `.delonixignore`; só motores instalados) › manifesto Delonix › Makefile (`dev`, `run`, `start`, `serve`, `up`, `watch`) › package.json (`dev`, `start:dev`, `start`, `serve`, `preview`) › nativo (`cargo run`, `go run`, Django, FastAPI, `python3 main.py`). Cada uma traz o comando, a pasta, como parar, a ferramenta em falta e uma impressão digital.
 2. A escolha: a tua (lembrada por pasta) › a `default` do `.dxtutor/run.json` › a única › pergunta.
 3. A aprovação usa o diálogo partilhado e cada arranque vai para o registo de auditoria (`run.start`); sem auditoria não corre.
 4. Numa configuração do devcontainer, a sessão do devcontainer arranca primeiro (com as `forwardPorts` publicadas) e o comando corre lá dentro (`exec -it`).
@@ -2915,6 +3193,315 @@ Abre o quadro do Project desse projecto, começa uma conversa nova do Co-Dev nel
 - Num ficheiro, o botão direito não tem menu próprio.
 
 <sub>Cobre: `explorer-menu:run`</sub>
+
+---
+
+## Agentes externos: outras CLIs de código ao lado do Co-Dev
+
+Corre o Claude Code, o Codex CLI, o Gemini CLI, o Aider ou o OpenCode num terminal do dxtutor: na pasta aberta ou numa worktree git só desse agente, num ramo novo. A faixa «Agentes», por cima da conversa do Co-Dev, mostra cada um com o estado e há quanto tempo corre. O agente é o programa do fabricante, com a tua conta: corre fora da política, da sandbox e da redacção do dxtutor, e o diálogo de aprovação di-lo.
+
+<sub>Código: `src-tauri/src/agents.rs`, `src-tauri/src/commands/agents.rs`, `src-tauri/src/pty.rs`, `ui-app/src/features/agents/` · revisto em 2026-12-05</sub>
+
+| Acção | Onde |
+|---|---|
+| [Lançar um agente](#lancar-um-agente) | faixa «Agentes» › + Agente · paleta › Agents: Lançar um Agente… |
+| [Parar um agente e limpar a worktree](#parar-um-agente-e-limpar-a-worktree) | faixa «Agentes» › ■ (parar), ✕ (tirar da lista), Limpar |
+
+### Lançar um agente
+
+**Onde:** faixa «Agentes» › + Agente · paleta › Agents: Lançar um Agente…
+
+Escolhes o agente (os instalados dizem onde estão; os outros, como os instalar) e onde trabalha: na pasta aberta, como no teu terminal, ou numa worktree nova, num ramo `agent/<agente>-<n>` só dele, à parte dos teus ficheiros e das worktrees dos Co-Devs. O agente abre num separador do editor, com o terminal dele.
+
+**Como usar**
+
+1. Abre a pasta do projecto e, na paleta, escolhe «Agents: Lançar um Agente…».
+2. Escolhe o agente (por exemplo, «Claude Code»).
+3. Escolhe «Numa worktree nova» para ele trabalhar num ramo seu, ou «Na pasta aberta».
+4. Numa worktree, escolhe onde começa o ramo novo: o ramo actual, outro ramo local (para empilhar o trabalho por cima dele), um ramo remoto ou uma tag.
+5. Confirma no diálogo: mostra os comandos git da worktree, o que ela recebe do teu setup (ligações e cópias), a pasta e o programa que vai correr.
+6. Fala com o agente no separador que abre, como no terminal.
+
+**Fluxo (por dentro)**
+
+1. `agents_detect` procura as CLIs do catálogo (`agents::CATALOG`, no Rust) no PATH da shell de login; a UI nunca envia uma linha de comando, só o id do agente.
+2. Com worktree: `agents_worktree_plan` escolhe o primeiro `<agente>-<n>` cuja worktree e cujo ramo `agent/<agente>-<n>` não existem (um ramo antigo nunca é reaproveitado) e dá os comandos exactos; `agents_worktree_create` só corre os aprovados. A worktree fica em `app_local_data_dir/agent-worktrees/<repo>/<nome>`, fora da pasta do projecto.
+3. O ponto de partida vem do `git_refs`; o plano resolve-o para o commit exacto (`from`), e o mesmo `from` vai no `agents_worktree_create` — se entretanto o ramo andou, o plano já não é o aprovado e nada corre.
+4. O setup do repositório (Worktrees: Configurar o setup…) entra no plano: cada ligação e cópia é uma linha do comando aprovado, e o que fica de fora aparece com o motivo.
+5. A aprovação usa o diálogo partilhado; cada arranque vai ao registo de auditoria (`agents.start`, origem `ide`, feature `agents`) antes e com o resultado. Sem auditoria não corre.
+6. `agents_spawn` lança o programa num PTY com o ambiente da shell de login; a saída é mascarada à medida que chega (como num terminal interactivo) e o código de saída chega pelo `pty://exit`.
+
+**Dicas**
+
+- Vários agentes podem correr ao mesmo tempo, cada um na sua worktree, sem pisar os ficheiros uns dos outros.
+- Fechar o separador não pára o agente: volta a abri-lo pela faixa ou por «Agents: Mostrar os Agentes a Correr».
+
+**Limites**
+
+- Só na app desktop com uma pasta aberta. A worktree precisa de um repositório git com pelo menos um commit.
+- O agente usa as credenciais e as regras dele próprio: o dxtutor não decide o que ele pode fazer, não lhe redige os pedidos nem o mete na sandbox.
+- O estado «calado» é inferido do silêncio no terminal: pode estar à tua espera ou a pensar — as CLIs não dizem qual.
+
+<sub>Cobre: `agents:start`, `agents:open`</sub>
+
+### Parar um agente e limpar a worktree
+
+**Onde:** faixa «Agentes» › ■ (parar), ✕ (tirar da lista), Limpar
+
+■ termina o agente. Um agente que acabou fica na faixa com o código de saída até o tirares (✕). A worktree de um agente que já não corre aparece tracejada com «Limpar»: remove-a se não tiver alterações por commitar (o ramo fica, para o reveres ou fundires).
+
+**Como usar**
+
+1. Carrega em ■ no cartão do agente para o parar.
+2. Revê o que ele fez no ramo dele (Source Control, ou `git log agent/<nome>`).
+3. Carrega em «Limpar» na worktree e confirma o comando `git worktree remove`.
+
+**Fluxo (por dentro)**
+
+1. Parar mata o processo do PTY (`pty_kill`).
+2. `agents_worktree_remove` sem comando devolve o plano (o comando exacto e os ficheiros por commitar); com o comando aprovado corre-o, nunca com `--force`. Auditado como `agents.worktree.remove` antes e com o resultado.
+
+**Dicas**
+
+- Com alterações por commitar, a worktree fica e o aviso diz quais ficheiros.
+
+**Limites**
+
+- O dxtutor não funde nem publica o ramo do agente: isso é teu.
+
+<sub>Cobre: `agents:stop`, `agents:dismiss`, `agents:clean`</sub>
+
+---
+
+## Sessões: projectos, worktrees, conversas do Co-Dev e agentes num só sítio
+
+A vista «Sessões» da barra de actividade mostra tudo o que trabalha na pasta aberta: cada projecto do workspace, os checkouts onde se trabalha — a pasta principal, no ramo em uso, e as worktrees dos Co-Devs e dos agentes externos — e, em cada checkout, as conversas do Co-Dev e os agentes, com o estado, o modelo e há quanto tempo. O que precisa de ti conta na barra de actividade; o que acabou e ainda não viste aparece a negrito.
+
+<sub>Código: `ui-app/src/features/sessions/`, `ui-app/src/features/codev.ts`, `ui-app/src/features/agents/index.ts` · revisto em 2026-12-04</sub>
+
+| Acção | Onde |
+|---|---|
+| [Ver e abrir o que corre](#ver-e-abrir-o-que-corre) | barra de actividade › Sessões |
+| [Trocar de projecto e arrumar a vista](#trocar-de-projecto-e-arrumar-a-vista) | Sessões › nome do projecto · Sessões › ramo do checkout · Sessões › ◉ (só o activo) · Sessões › ＋ (lançar um agente) |
+
+### Ver e abrir o que corre
+
+**Onde:** barra de actividade › Sessões
+
+Cada linha é uma conversa do Co-Dev ou um agente externo, dentro do checkout em que trabalha. Clicar numa conversa mostra-a no painel do Co-Dev; clicar num agente abre o separador com o terminal dele. Uma issue à espera de que outra sessão feche também aparece, com a issue com que choca.
+
+**Como usar**
+
+1. Abre a pasta do projecto e carrega no ícone «Sessões» da barra de actividade.
+2. Procura a conversa ou o agente no checkout onde trabalha (a pasta principal ou uma worktree).
+3. Clica na linha para a abrir.
+
+**Fluxo (por dentro)**
+
+1. O Co-Dev regista `services.codevWork` (as sessões da faixa «Co-Devs», com o pedido, o modelo e as horas do mapa de agentes, e as worktrees `codev_worktrees`); os agentes registam `services.agents` (as corridas e as worktrees sobradas).
+2. `sessions/domain/tree.ts` arruma-os: uma conversa vai para o projecto da sua issue (H2), um agente para o projecto da pasta onde corre (a raiz, numa worktree), e cada um para o checkout em que trabalha. Primeiro o que precisa de ti, depois o que trabalha, depois o resto.
+3. A vista ouve as mudanças dos donos e redesenha-se no máximo a cada 50 ms; enquanto algo trabalha, a idade anda de segundo a segundo.
+
+**Dicas**
+
+- O número na barra de actividade conta as conversas com uma decisão à tua espera.
+- Um agente «calado» não escreveu nada há uns segundos: pode estar à tua espera ou a pensar — as CLIs não dizem qual.
+- Uma worktree sem nada a correr fica em itálico («nada a correr aqui»); limpa-a na faixa «Co-Devs» ou na faixa «Agentes».
+
+**Limites**
+
+- Só na app desktop com uma pasta aberta.
+- Mostra o que está aberto nesta janela: as conversas gravadas que não estão abertas retomam-se pelo Co-Dev.
+
+<sub>Cobre: `sessions:open`</sub>
+
+### Trocar de projecto e arrumar a vista
+
+**Onde:** Sessões › nome do projecto · Sessões › ramo do checkout · Sessões › ◉ (só o activo) · Sessões › ＋ (lançar um agente)
+
+Clicar num projecto que não é o actual torna-o o actual (o mesmo que o `◫` da barra de estado: o Project e as conversas novas passam a ser dele); clicar no actual fecha-o ou abre-o. Clicar no ramo de um checkout fecha ou abre a lista dele. O ◉ mostra só o que trabalha, espera ou está por ver. O ＋ lança um agente externo.
+
+**Como usar**
+
+1. Clica no nome de outro projecto para trabalhar nele.
+2. Carrega em ◉ para esconder o que já acabou e já viste.
+
+**Fluxo (por dentro)**
+
+1. Trocar de projecto chama `workspaceProjects.select` (lembrado por pasta). O que está aberto ou fechado e o filtro são só desta vista (não se gravam).
+2. O ＋ é o mesmo «Agents: Lançar um Agente…» da paleta (`services.agents.start`).
+
+**Dicas**
+
+- Um projecto fechado mostra quantas coisas estão activas nele.
+
+**Limites**
+
+- O ＋ só aparece com os agentes externos disponíveis (app desktop com pasta).
+
+<sub>Cobre: `sessions:project`, `sessions:checkout`, `sessions:filter`, `sessions:startAgent`</sub>
+
+---
+
+## Pré-visualização: a página do teu servidor ao lado do código
+
+Abre, num separador do editor, o que um servidor a correr nesta máquina serve (`localhost` ou `127.0.0.1`): o site que o RUN arrancou, a API com a página de documentação, o painel de administração. A página fica carregada enquanto trocas de separador, por isso o estado do servidor de desenvolvimento (e o recarregamento automático dele) não se perde.
+
+<sub>Código: `ui-app/src/features/preview/`, `src-tauri/tauri.conf.json (CSP: frame-src)` · revisto em 2026-12-05</sub>
+
+| Acção | Onde |
+|---|---|
+| [Pré-visualizar um servidor local](#pre-visualizar-um-servidor-local) | paleta › Preview: Abrir Localhost… · painel › Services › Ports › Preview · painel › Services › cartão Run › Pré-visualizar |
+
+### Pré-visualizar um servidor local
+
+**Onde:** paleta › Preview: Abrir Localhost… · painel › Services › Ports › Preview · painel › Services › cartão Run › Pré-visualizar
+
+Escolhes uma porta em escuta (as do RUN e as dos processos desta pasta aparecem primeiro) ou escreves o endereço, e a página abre num separador. Um segundo endereço com a mesma porta usa o mesmo separador.
+
+**Como usar**
+
+1. Arranca o projecto (Ctrl+R) ou o teu servidor no terminal.
+2. Na paleta, escolhe «Preview: Abrir Localhost…» e a porta — ou carrega em «Preview» na linha da porta, no Services.
+3. Para outro caminho, escreve-o na barra do separador (`localhost:3000/admin`, ou só `3000`) e carrega em Enter.
+4. ⟳ recarrega; ↗ abre o mesmo endereço no browser do sistema.
+
+**Fluxo (por dentro)**
+
+1. O endereço é validado no domínio (`preview/domain/url.ts`): só http/https em `localhost` ou `127.0.0.1`; `0.0.0.0` e `[::1]` passam a `localhost`; sem utilizador nem palavra-passe.
+2. No desktop, antes de carregar, pergunta-se ao `ports_list` (o mesmo do Services) se a porta escuta: sem nada a escutar, o separador diz-o em vez de mostrar uma moldura vazia.
+3. A moldura vive numa camada dentro da área do editor (`#pv-layer`), por cima do espaço do separador; trocar de separador só a esconde. É uma moldura de outra origem, com `sandbox` (sem janelas novas nem descargas) e sem referrer.
+4. O CSP da app só deixa abrir molduras de `localhost` e `127.0.0.1` (`frame-src`); qualquer outro endereço é recusado também pelo webview.
+
+**Dicas**
+
+- Se o servidor arrancar depois de abrires o separador, carrega em ⟳.
+
+**Limites**
+
+- Só servidores desta máquina: um endereço da rede local ou da Internet abre-se no browser do sistema.
+- As ligações que segues dentro da página não aparecem na barra de endereço (a página é de outra origem e o webview não o diz).
+- Os separadores de pré-visualização não ficam guardados ao fechar a app.
+
+<sub>Cobre: `preview:open`, `sv-preview`</sub>
+
+---
+
+## Quotas dos fornecedores na barra de estado
+
+Mostra quanto já gastaste da quota do fornecedor que o Co-Dev usa e quando ela repõe, tal como o fornecedor o diz: os limites que a API devolve em cada resposta e, se usas o Codex CLI, as janelas de 5 horas e semanal do teu plano. Nada é estimado: sem números, o item não aparece.
+
+<sub>Código: `ui-app/src/features/quota/`, `crates/tutor-agent/src/quota.rs`, `src-tauri/src/commands/llm_policy.rs (quota_status)` · revisto em 2026-12-05</sub>
+
+| Acção | Onde |
+|---|---|
+| [Ver as quotas dos fornecedores](#ver-as-quotas-dos-fornecedores) | barra de estado › item com o medidor (antes do ctx) |
+
+### Ver as quotas dos fornecedores
+
+**Onde:** barra de estado › item com o medidor (antes do ctx)
+
+O item diz a percentagem gasta da janela mais apertada do fornecedor activo do Co-Dev e quanto falta para repor (fica amarelo a partir de 80 %, vermelho com o limite atingido). Um clique abre a lista de todos os fornecedores com cada janela, o que falta, a hora a que repõe e de onde e quando se leu.
+
+**Como usar**
+
+1. Conversa com o Co-Dev: depois da primeira resposta, o item aparece com os números da API.
+2. Passa o rato por cima para ver a janela e a hora de reposição; clica para a lista completa.
+3. Esc, ✕ ou um clique fora fecham a lista.
+
+**Fluxo (por dentro)**
+
+1. Cada resposta do modelo ao Co-Dev traz cabeçalhos de limite (`anthropic-ratelimit-*` da Anthropic, `x-ratelimit-*` do formato OpenAI); o backend guarda os da última resposta de cada fornecedor, uma resposta 429 incluída (`tutor_agent::quota`).
+2. Os limites do plano do Codex CLI lêem-se do fim da sessão mais recente que ele gravou em `~/.codex/sessions` (ou `$CODEX_HOME`), só se tiver menos de 8 dias.
+3. A UI pergunta ao `quota_status` no arranque, no fim de cada volta do Co-Dev e de minuto a minuto. Uma janela cuja hora de reposição já passou conta como reposta.
+4. Nenhuma credencial é lida para isto e nada é enviado: só se lêem respostas que já chegaram e ficheiros desta máquina.
+
+**Dicas**
+
+- Trocar de fornecedor do Co-Dev muda a janela que o item mostra.
+
+**Limites**
+
+- O Claude Code e o Gemini CLI não gravam o uso do plano nesta máquina: aparecem como «não reportado».
+- Os números da API são do último pedido: com vários programas a usar a mesma chave, podem estar atrasados até à próxima resposta.
+- O Ollama (local) não tem quota. No browser o item não existe.
+
+<sub>Cobre: `quota:toggle`, `quota:close`, `quota_status`</sub>
+
+---
+
+## Worktrees prontas a usar: o que cada worktree nova recebe
+
+Uma worktree nova só traz os ficheiros do git: sem `node_modules`, sem venv, sem o `.env`, o projecto não corre lá. Aqui dizes, por repositório, o que cada worktree nova — de um Co-Dev ou de um agente externo — recebe da árvore principal: caminhos ligados (partilhados) e ficheiros copiados. Cada worktree nova mostra esses passos no diálogo de aprovação.
+
+<sub>Código: `ui-app/src/features/worktrees/`, `crates/tutor-eval/src/gitwork/setup.rs`, `crates/tutor-eval/src/gitwork/codev.rs`, `src-tauri/src/worktree_setup.rs` · revisto em 2026-12-05</sub>
+
+| Acção | Onde |
+|---|---|
+| [Configurar o setup das worktrees](#configurar-o-setup-das-worktrees) | paleta › Worktrees: Configurar o setup… |
+| [Acompanhar a criação de uma worktree](#acompanhar-a-criacao-de-uma-worktree) | canto inferior direito da janela (aparece enquanto uma worktree é criada) |
+
+### Configurar o setup das worktrees
+
+**Onde:** paleta › Worktrees: Configurar o setup…
+
+Abre um editor com duas listas — Ligar e Copiar — e o que uma worktree nova receberia agora, com o motivo do que fica de fora.
+
+**Como usar**
+
+1. Abre a pasta do repositório e, na paleta, escolhe «Worktrees: Configurar o setup…».
+2. Em «Ligar», escreve os caminhos grandes que podem ser partilhados (um por linha), por exemplo `node_modules`.
+3. Em «Copiar», os ficheiros que cada worktree precisa de ter seus, por exemplo `.env`.
+4. Carrega em «Gravar» e confere a lista «Uma worktree nova receberia agora».
+
+**Fluxo (por dentro)**
+
+1. O setup é TEU: fica na configuração da app (`worktree-setup.json`), por repositório (o id do repositório git), nunca num ficheiro do projecto — um repositório nunca põe o IDE a copiar nada.
+2. As regras são do Rust (`tutor_eval::gitwork::setup`): caminhos relativos ao topo, sem `..` nem `.git`; só o que existe na árvore principal e o git IGNORA (um ficheiro versionado já vem com o checkout); uma cópia é de um ficheiro normal até 1 MB.
+3. Quando o Co-Dev ou um agente planeia uma worktree, o setup entra no plano: cada ligação e cópia é uma linha do comando que aprovas, e só o plano aprovado corre.
+4. Uma ligação não é apanhada por um padrão só de pastas (`node_modules/`), por isso cada caminho ligado entra uma vez, ancorado, no `info/exclude` do repositório — a árvore principal já o ignorava, nada muda lá — e a worktree fica limpa no `git status`.
+5. Um `.env` copiado é aprendido pela redacção de segredos, como o da pasta aberta.
+
+**Dicas**
+
+- Liga o que é pesado e só se lê (dependências instaladas); copia o que cada worktree pode mudar à sua maneira.
+
+**Limites**
+
+- Escrever através de uma ligação muda a cópia da árvore principal (um `npm install` numa worktree instala para todas).
+- Dentro da sandbox do Co-Dev só a worktree é gravável: através de uma ligação, o Co-Dev lê mas não escreve.
+- As ligações precisam de Linux ou macOS. Uma worktree que já existe não muda: o setup vale para as novas.
+
+<sub>Cobre: `worktrees:save`, `worktrees:close`, `worktree_setup_get`, `worktree_setup_save`</sub>
+
+### Acompanhar a criação de uma worktree
+
+**Onde:** canto inferior direito da janela (aparece enquanto uma worktree é criada)
+
+Quando um Co-Dev ou um agente externo precisa de uma worktree nova, um cartão mostra cada passo do comando que aprovaste — o `git worktree add`, depois cada ligação e cópia do setup — com o estado: a correr, feito, já lá estava ou falhou. Continuas a trabalhar enquanto corre.
+
+**Como usar**
+
+1. Aprova a worktree como sempre; o cartão aparece sozinho e sai pouco depois de acabar.
+2. Se o `git worktree add` falhar (um ramo trancado por outro programa, o disco cheio), o cartão mostra o erro do git: resolve a causa e carrega em «Tentar outra vez», ou em «Cancelar».
+3. Se só parte do setup falhou, a worktree existe e o cartão fica com o passo que falhou: faz esse passo à mão (ou corrige o setup) e carrega em «Fechar».
+
+**Fluxo (por dentro)**
+
+1. O backend diz cada passo pelo evento `worktree://progress` (`owner`: `codev` ou `agent`, a chave, o passo, o total, a linha do comando, o estado e o erro). A linha é a do comando aprovado, que o diálogo já mostrou.
+2. «Tentar outra vez» corre outra vez o MESMO comando aprovado: o Rust volta a planear e, se o repositório mudou entretanto (por exemplo, o ramo foi criado na tentativa anterior), recusa e diz os comandos novos — então cancelas e começas de novo, com uma aprovação nova. Cada tentativa vai ao registo de auditoria.
+3. Um passo do setup que falha não desfaz a worktree; os outros correm na mesma.
+
+**Dicas**
+
+- Um ramo novo pergunta antes de onde começa: o ramo actual, outro ramo local (trabalho empilhado), um remoto ou uma tag.
+
+**Limites**
+
+- Começar outra issue no Co-Dev espera que esta worktree esteja pronta (as sessões já abertas continuam a trabalhar).
+- Uma criação interrompida por um crash da app não é retomada: o que o git já tinha feito fica como estava.
+
+<sub>Cobre: `worktrees:retry`, `worktrees:cancel`, `worktrees:dismiss`</sub>
 
 ---
 

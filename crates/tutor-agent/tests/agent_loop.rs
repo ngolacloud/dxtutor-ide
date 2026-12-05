@@ -801,3 +801,33 @@ fn a_pre_tool_hook_blocks_before_the_human_is_asked_and_its_advice_reaches_the_p
     );
     assert_eq!(res[1], ("r".into(), "read:b.rs".into(), false));
 }
+
+/// S4b: the host's advisor puts its note on the result of a call that ran — never on one that failed nor on
+/// one that did not run — so the model sees it while it writes.
+#[test]
+fn the_advisor_notes_the_result_of_a_write_that_ran() {
+    let log: Log = Default::default();
+    let mut h = harness(
+        vec![
+            resp(
+                StopReason::ToolUse,
+                vec![
+                    call("w1", "write", json!({"x": "db.py"})),
+                    call("r1", "read", json!({"x": "a.rs"})),
+                ],
+            ),
+            resp(StopReason::EndTurn, vec![text("ok")]),
+        ],
+        vec![probe("write", false, 0, &log), probe("read", true, 0, &log)],
+    );
+    h.agent.advisor = Some(Arc::new(|name: &str, input: &Value| {
+        (name == "write")
+            .then(|| format!("[segurança] {}: A05 py-sql", input["x"].as_str().unwrap()))
+    }));
+    let mut t = Transcript::new();
+    let (r, _) = run(&h, &mut t, Some("escreve"), &mut allow);
+    assert!(r.is_ok());
+    let res = results_of(&t.messages()[2]);
+    assert_eq!(res[0].1, "write:db.py\n\n[segurança] db.py: A05 py-sql");
+    assert_eq!(res[1].1, "read:a.rs");
+}

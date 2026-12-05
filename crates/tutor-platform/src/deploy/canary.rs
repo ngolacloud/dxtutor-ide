@@ -291,6 +291,9 @@ pub fn plan(
             "{period:?} is not a period to look back over (a number and s, m or h, like 15m)"
         ));
     }
+    // the credential the canary's commands run with (what is shown stays the human's)
+    let creds = super::creds::for_target(t, root, target, &super::load_config(root)?)?;
+    let target = creds.as_ref().map(|c| c.target()).unwrap_or(target);
     let version = p.version.chars().take(12).collect::<String>();
     let mut out = CanaryPlan {
         plan_id: p.id.clone(),
@@ -510,6 +513,9 @@ pub fn start(
     if let Some(b) = &cp.blocked {
         return Err(b.clone());
     }
+    // the credential the canary's commands run with (what is shown stays the human's)
+    let creds = super::creds::for_target(t, root, target, &super::load_config(root)?)?;
+    let target = creds.as_ref().map(|c| c.target()).unwrap_or(target);
     for w in &cp.workloads {
         let args = ["-n", target.namespace.as_str(), "apply", "-f", "-"];
         on(&format!(
@@ -929,6 +935,9 @@ pub fn remove(
     version: &str,
     on: &mut dyn FnMut(&str),
 ) -> Result<Vec<String>, String> {
+    // the credential the canary's commands run with (what is shown stays the human's)
+    let creds = super::creds::for_target(t, root, target, &super::load_config(root)?)?;
+    let target = creds.as_ref().map(|c| c.target()).unwrap_or(target);
     let fs = found(t, root, target, version)?;
     if fs.is_empty() {
         return Ok(vec![]);

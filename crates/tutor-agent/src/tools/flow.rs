@@ -561,7 +561,14 @@ pub struct FinishIssue {
     /// Toolset 10 (Board B): the project's Definition of Done, answered item by item like the
     /// criteria. `None`: an older session (its schema and description stay byte for byte).
     pub dod: Option<Arc<Mutex<Vec<String>>>>,
+    /// S4b: what the host checks before the issue may end (the security analysis of the work): `Err` holds it
+    /// with the reason, which goes back to the model; `Ok` lets it end, with a note for the model. Not part of
+    /// the description nor of the schema (the prefix of a session does not change).
+    pub gate: Arc<Mutex<Option<FinishGate>>>,
 }
+
+/// S4b: the host's check before an issue ends ([`FinishIssue::gate`]).
+pub type FinishGate = Arc<dyn Fn() -> Result<String, String> + Send + Sync>;
 
 /// Why the answers to a list do not close it.
 enum Unanswered {
@@ -691,6 +698,26 @@ impl Tool for FinishIssue {
                 "este pedido não é uma issue com critérios: não há nada para fechar",
             );
         }
+        // S4b: the host's check first — held, nothing is recorded and the issue does not move
+        let gate = self.gate.lock().unwrap().clone();
+        let note = match gate.map(|g| g()) {
+            Some(Err(why)) => return ToolOutput::err(why),
+            Some(Ok(note)) => note,
+            None => String::new(),
+        };
+        let mut out = self.answer(input, &criteria);
+        if !out.is_error && !note.trim().is_empty() {
+            out.content.push_str("\n\n");
+            out.content.push_str(note.trim());
+        }
+        out
+    }
+}
+
+impl FinishIssue {
+    /// The answers to the criteria (and, from toolset 10, to the DoD), recorded when complete.
+    fn answer(&self, input: &Value, criteria: &[String]) -> ToolOutput {
+        let criteria = criteria.to_vec();
         if let Some(dod) = &self.dod {
             return self.run_v10(input, &criteria, &dod.lock().unwrap().clone());
         }
@@ -786,6 +813,7 @@ mod finish_v10_tests {
         FinishIssue {
             criteria: Arc::new(Mutex::new(vec!["a".into(), "b".into()])),
             finished: Arc::new(Mutex::new(None)),
+            gate: Default::default(),
             dod: Some(Arc::new(Mutex::new(
                 dod.iter().map(|s| s.to_string()).collect(),
             ))),
@@ -866,6 +894,30 @@ mod finish_v10_tests {
             t.finished.lock().unwrap().clone().unwrap()["dod"],
             json!([])
         );
+    }
+
+    /// S4b: the host's gate holds the end of the issue (nothing recorded) and its note reaches the model.
+    #[test]
+    fn the_hosts_gate_holds_the_end_of_an_issue() {
+        let t = tool(&[]);
+        *t.gate.lock().unwrap() = Some(Arc::new(|| {
+            Err("retido: A05 app/db.py:2 py-sql".to_string())
+        }));
+        let out = t.run(&json!({"criteria": [row(1, true), row(2, true)]}), &ctx());
+        assert!(
+            out.is_error && out.content.contains("py-sql"),
+            "{}",
+            out.content
+        );
+        assert!(t.finished.lock().unwrap().is_none());
+        *t.gate.lock().unwrap() = Some(Arc::new(|| Ok("atenção: 1 achado médio".to_string())));
+        let out = t.run(&json!({"criteria": [row(1, true), row(2, true)]}), &ctx());
+        assert!(
+            !out.is_error && out.content.ends_with("atenção: 1 achado médio"),
+            "{}",
+            out.content
+        );
+        assert!(t.finished.lock().unwrap().is_some());
     }
 
     #[test]

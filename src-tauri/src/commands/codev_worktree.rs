@@ -6,7 +6,7 @@
 
 use std::path::PathBuf;
 
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 use crate::codev_worktree as uc;
 
@@ -19,6 +19,15 @@ pub fn base(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         .join("worktrees"))
 }
 
+/// O ficheiro da pessoa com o que cada worktree nova de um repositório recebe (`worktree_setup`).
+pub fn setup_file(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    Ok(crate::worktree_setup::file(
+        &app.path()
+            .app_config_dir()
+            .map_err(|e| format!("sem directório de configuração: {e}"))?,
+    ))
+}
+
 fn db(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     crate::board::db_path(app)
 }
@@ -27,6 +36,29 @@ fn db(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 fn board(root: &str, project: Option<&str>) -> Result<String, String> {
     crate::codev_agent::board_folder(std::path::Path::new(root.trim()), project)
         .map(|b| b.display().to_string())
+}
+
+/// Tells the page each step of a worktree being created (`worktree://progress`): who it is for (`codev` or `agent`),
+/// the repository, the key the page asked for (and the project, for a Co-Dev issue), then the step itself. The
+/// lines are the approved command's, which the page has already shown.
+pub fn progress(
+    app: &tauri::AppHandle,
+    owner: &'static str,
+    root: &str,
+    key: &str,
+    project: Option<&str>,
+) -> impl FnMut(tutor_eval::gitwork::codev::Progress) {
+    let (app, root, key) = (app.clone(), root.trim().to_string(), key.trim().to_string());
+    let project = project.map(str::to_string);
+    move |p| {
+        let _ = app.emit(
+            "worktree://progress",
+            serde_json::json!({
+                "owner": owner, "root": root, "key": key, "project": project,
+                "step": p.step, "total": p.total, "line": p.line, "state": p.state, "error": p.error,
+            }),
+        );
+    }
 }
 
 async fn blocking<T: Send + 'static>(
@@ -45,10 +77,15 @@ pub async fn codev_worktree_plan(
     root: String,
     key: String,
     project: Option<String>,
+    from: Option<String>,
 ) -> Result<tutor_eval::gitwork::codev::WorktreePlan, String> {
-    let (db, base) = (db(&app)?, base(&app)?);
+    let (db, base, file) = (db(&app)?, base(&app)?, setup_file(&app)?);
     let board = board(&root, project.as_deref())?;
-    blocking(move || uc::plan(&db, &base, root.trim(), &board, key.trim())).await
+    blocking(move || {
+        let opts = crate::worktree_setup::options(&file, std::path::Path::new(root.trim()), from);
+        uc::plan(&db, &base, root.trim(), &board, key.trim(), &opts)
+    })
+    .await
 }
 
 /// Cria a worktree da issue com o comando aprovado (`command`, tal como o plano o mostrou); auditado
@@ -61,11 +98,14 @@ pub async fn codev_worktree_create(
     command: String,
     decided_at: Option<i64>,
     project: Option<String>,
+    from: Option<String>,
 ) -> Result<tutor_eval::gitwork::codev::WorktreeInfo, String> {
-    let (db, base) = (db(&app)?, base(&app)?);
+    let (db, base, file) = (db(&app)?, base(&app)?, setup_file(&app)?);
     let board = board(&root, project.as_deref())?;
+    let mut on = progress(&app, "codev", &root, &key, project.as_deref());
     blocking(move || {
-        uc::create(
+        let opts = crate::worktree_setup::options(&file, std::path::Path::new(root.trim()), from);
+        uc::create_reporting(
             &db,
             &base,
             root.trim(),
@@ -73,6 +113,39 @@ pub async fn codev_worktree_create(
             key.trim(),
             &command,
             decided_at,
+            &opts,
+            &mut on,
+        )
+    })
+    .await
+}
+
+/// O que cada worktree nova do repositório de `root` recebe da árvore principal (ligações e cópias, a
+/// configuração da pessoa) e o que receberia agora. SÓ LEITURA.
+#[tauri::command]
+pub async fn worktree_setup_get(
+    app: tauri::AppHandle,
+    root: String,
+) -> Result<crate::worktree_setup::SetupState, String> {
+    let file = setup_file(&app)?;
+    blocking(move || crate::worktree_setup::state(&file, std::path::Path::new(root.trim()))).await
+}
+
+/// Grava o que cada worktree nova do repositório de `root` recebe (validado no Rust: caminhos dentro do
+/// repositório, fora do `.git`). Só escreve o ficheiro da pessoa na configuração da app.
+#[tauri::command]
+pub async fn worktree_setup_save(
+    app: tauri::AppHandle,
+    root: String,
+    link: Vec<String>,
+    copy: Vec<String>,
+) -> Result<crate::worktree_setup::SetupState, String> {
+    let file = setup_file(&app)?;
+    blocking(move || {
+        crate::worktree_setup::save(
+            &file,
+            std::path::Path::new(root.trim()),
+            &tutor_eval::gitwork::setup::Setup { link, copy },
         )
     })
     .await

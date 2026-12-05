@@ -232,7 +232,7 @@ fn a_write_over_an_existing_file_applies_only_the_accepted_block() {
                 "write",
                 &[
                     r#"{"path":"a.txt","content":"one\n2\n3\n"#,
-                    r#"4\nfive\n"}"#,
+                    r#"4\nfive\n","rewrite":true,"reason":"rename"}"#,
                 ],
                 StopReason::ToolUse,
             ),
@@ -400,4 +400,119 @@ fn an_edit_the_tool_would_refuse_fails_without_asking() {
     assert_eq!(asked, 0);
     let (msg, err) = result_of(&t, "e");
     assert!(err && msg.contains("lê o ficheiro com `read`"), "{msg}");
+}
+
+fn git(root: &Path, args: &[&str]) {
+    let ok = std::process::Command::new("git")
+        .args(args)
+        .current_dir(root)
+        .env("GIT_AUTHOR_NAME", "t")
+        .env("GIT_AUTHOR_EMAIL", "t@t")
+        .env("GIT_COMMITTER_NAME", "t")
+        .env("GIT_COMMITTER_EMAIL", "t@t")
+        .output()
+        .unwrap()
+        .status
+        .success();
+    assert!(ok, "git {args:?}");
+}
+
+/// E1: what a `bash` writes goes back through the editor — put back, proposed as hunks of a `write`
+/// call `<bash>~n`, and only what the human accepts stays; the model is told.
+#[test]
+fn what_a_command_writes_is_put_back_and_reviewed_as_hunks() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    git(root, &["init", "-q"]);
+    std::fs::write(root.join("a.txt"), "1\n2\n3\n").unwrap();
+    std::fs::write(root.join(".gitignore"), "build/\n").unwrap();
+    git(root, &["add", "."]);
+    git(root, &["commit", "-qm", "init"]);
+    let a = agent(
+        root,
+        vec![
+            plain(
+                "b",
+                "bash",
+                json!({"command": "sed -i 's/2/two/' a.txt && printf 'n\\n' > n.txt && mkdir -p build && echo o > build/out"}),
+            ),
+            end(),
+        ],
+    );
+    let mut t = Transcript::new();
+    let mut evs = vec![];
+    let mut asked = vec![];
+    a.run_turn(
+        &mut t,
+        Some(Message::user_text("rename")),
+        &mut |e| evs.push(e),
+        &mut |c: &PendingCall| {
+            if c.name == "write" {
+                // nothing of the command's is on disk while the human decides (I1)
+                if c.id == "b~1" {
+                    assert_eq!(
+                        std::fs::read_to_string(root.join("a.txt")).unwrap(),
+                        "1\n2\n3\n"
+                    );
+                }
+                assert!(!root.join("n.txt").exists());
+                asked.push((
+                    c.id.clone(),
+                    c.input["path"].as_str().unwrap().to_string(),
+                    c.hunks.clone(),
+                ));
+                if c.input["path"] == "n.txt" {
+                    return Decision::Deny("not this one".into());
+                }
+                return Decision::Hunks {
+                    accepted: c.hunks.clone(),
+                    rejected: vec![],
+                    provisional: false,
+                };
+            }
+            Decision::Allow
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        asked,
+        [
+            (
+                "b~1".to_string(),
+                "a.txt".to_string(),
+                vec!["b~1:1".to_string()]
+            ),
+            (
+                "b~2".to_string(),
+                "n.txt".to_string(),
+                vec!["b~2:1".to_string()]
+            ),
+        ]
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("a.txt")).unwrap(),
+        "1\ntwo\n3\n"
+    );
+    assert!(!root.join("n.txt").exists(), "rejected: put back (gone)");
+    assert!(
+        root.join("build/out").exists(),
+        "what git ignores is not reviewed"
+    );
+    let (msg, _) = result_of(&t, "b");
+    assert!(
+        msg.contains("[dxtutor]")
+            && msg.contains("a.txt: applied 1 of 1")
+            && msg.contains("n.txt: recusado"),
+        "{msg}"
+    );
+    // the editor saw them as ordinary hunks, one line changed in a.txt
+    let starts: Vec<Value> = evs
+        .iter()
+        .map(|e| serde_json::to_value(e).unwrap())
+        .filter(|v| v["kind"] == "hunk_start")
+        .collect();
+    assert_eq!(starts[0]["call"], "b~1");
+    assert_eq!(starts[0]["path"], "a.txt");
+    assert_eq!(starts[0]["old"], "2\n");
+    assert_eq!(starts[1]["op"], "create");
 }

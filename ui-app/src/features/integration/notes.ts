@@ -13,13 +13,14 @@ export const INTEGRATION_NOTES: FeatureNotes = {
     "src-tauri/src/commands/codev_review.rs",
     "crates/tutor-board/src/project/integration.rs",
     "crates/tutor-eval/src/gitwork/integrate.rs",
+    "crates/tutor-eval/src/secscan.rs",
     "src-tauri/src/codev_autonomy.rs",
     "src-tauri/src/codev_pr.rs",
     "src-tauri/src/commands/codev_autonomy.rs",
     "crates/tutor-board/src/project/autonomy.rs",
     "crates/tutor-eval/src/gitwork/publish.rs",
   ],
-  updated: "2026-11-27",
+  updated: "2026-12-05",
   actions: [
     {
       title: "Abrir o painel «Rever e integrar»",
@@ -57,15 +58,38 @@ export const INTEGRATION_NOTES: FeatureNotes = {
         "O candidato é calculado sem tocar em nada (`git merge-tree --write-tree`) e guardado como um commit de merge que nenhum ramo aponta ainda (`git commit-tree`, com `refs/dxtutor/review/<issue>` para não se perder); um conflito diz os ficheiros e acaba aí.",
         "A worktree temporária fica em `<dados da app>/integration/<repositório>/<issue>`, destacada nesse commit, e sai no fim. As verificações correm lá, uma a uma, todas (mesmo depois de uma falhar), com o ambiente da shell de login; o fim da saída é mascarado.",
         "As regras do arquitecto (`.dxtutor/architecture.toml`) correm sobre cada ficheiro que o candidato muda; o secret scan do que ele traz também corre (mostrado agora, exigido ao integrar).",
-        "Só com tudo verde corre o revisor: um agente com ferramentas só de leitura (`read`, `glob`, `grep`) na worktree temporária e a ferramenta `review_verdict`; recebe o diff, os critérios, a DoD e os resultados das verificações, não o repositório inteiro. A evidência que dá é verificada contra o candidato (o ficheiro existe e tem essas linhas, o teste existe, a verificação correu); o que não bate volta-lhe para corrigir. Corre com o provedor e o modelo do Co-Dev.",
+        "Com a porta guiada do projecto ligada e uma especificação (`docs/spec`), a revisão confirma que ela acompanhou a mudança, lida como o candidato a tem (`spec::follow`): um requisito que a issue nomeia e não existe, um `RF` da issue cujo `Código:` não cobre o código de produção que mudou, código de produção que nenhum requisito cobre, um erro num ficheiro da especificação que a mudança tocou ou num item que lhe diz respeito. Cada achado fecha a primeira condição da porta (como uma regra partida) e fica em `integration_reviews.spec` (migração 22).",
+        "Só com tudo verde corre o revisor: um agente com ferramentas só de leitura (`read`, `glob`, `grep`) na worktree temporária e a ferramenta `review_verdict`; recebe o diff, os critérios, a DoD, os resultados das verificações e os requisitos da especificação que a mudança toca, com os critérios deles (um critério cumprido à custa de contradizer um requisito que não foi actualizado é «não cumprido»), não o repositório inteiro. A evidência que dá é verificada contra o candidato (o ficheiro existe e tem essas linhas, o teste existe, a verificação correu); o que não bate volta-lhe para corrigir. Corre com o provedor e o modelo do Co-Dev.",
         "Tudo fica na base do Project (`integration_reviews`, migração 19) com as pontas, o commit e a árvore exactos.",
       ],
       limits: [
         "As verificações correm numa árvore acabada de sair do git: têm de instalar o que precisam (por exemplo `npm ci && npm test`).",
-        "Se uma verificação falhar ou uma regra partir, o revisor não corre (não gasta tokens numa alteração que não pode entrar).",
+        "Se uma verificação falhar, uma regra partir ou a especificação não acompanhar, o revisor não corre (não gasta tokens numa alteração que não pode entrar).",
+        "A especificação lê-se no momento da revisão: ligar a porta guiada depois não torna velha uma revisão já feita.",
         "O revisor nunca age sozinho: só corre quando pedes a revisão.",
       ],
       covers: ["integration:request", "integration:cancel", "integration:detected"],
+    },
+    {
+      title: "Ler a análise de segurança e aceitar um risco",
+      where: ["Painel «Rever e integrar» › condição 1 › «Security analysis of the change»"],
+      what:
+        "Cada revisão analisa a segurança da alteração antes do revisor (OWASP Top 10:2025): as regras do dxtutor nas linhas acrescentadas, os scanners instalados (ruff, gosec, semgrep com as regras do projecto) e as vulnerabilidades conhecidas dos pacotes que a alteração acrescenta ou actualiza (cargo-audit, npm audit ou trivy). Um achado alto bloqueia a porta; um verificador de dependências em falta ou que falha também é um achado alto — nunca passa a verde.",
+      howTo: [
+        "Corrige o achado no ramo da issue e pede a revisão outra vez — é o caminho normal.",
+        "Se o risco for aceitável, escolhe por quantos dias (7, 14 ou 30) e carrega em «Accept risk…»: o diálogo de aprovação pede um motivo. Depois pede a revisão outra vez: o achado aceite já não bloqueia.",
+        "«Revoke» num risco aceite volta a fazê-lo bloquear.",
+      ],
+      flow: [
+        "A revisão grava a análise (`integration_reviews.security`, migração 24) e a porta lê os riscos aceites no momento em que é perguntada: um risco que expira volta a bloquear sem mais nada.",
+        "`codev_review_accept_risk` só aceita um achado da última revisão, com motivo, e pergunta o papel no Rust (Tech Lead, Arquitecto ou PO quando o `team.json` define pessoas); regista `review.risk.accept` no registo de auditoria antes e com o resultado, e guarda-o na mesma tabela dos riscos de IaC (no máximo 30 dias). `codev_review_revoke_risk` revoga-o (auditado).",
+        "A autonomia delegada nunca aceita um risco: pára e diz porquê.",
+      ],
+      limits: [
+        "Só se analisam as linhas que a alteração acrescenta e os pacotes que ela traz: o que já estava no ramo por omissão não bloqueia uma alteração que não lhe mexe.",
+        "As regras próprias são padrões de linha; o revisor Co-Dev lê o diff inteiro contra o OWASP à parte (condição 2).",
+      ],
+      covers: ["integration:risk-accept", "integration:risk-revoke"],
     },
     {
       title: "Integrar",

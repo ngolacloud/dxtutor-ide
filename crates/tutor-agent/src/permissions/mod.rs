@@ -14,6 +14,7 @@
 
 pub mod shell;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -52,31 +53,81 @@ impl Rules {
             .unwrap_or_default()
     }
 
-    /// Junta as regras do projecto e do utilizador. Carregadas **no início da sessão**:
-    /// um comando que altere o ficheiro a meio não muda as permissões da sessão em curso.
-    pub fn load(root: &Path, user_file: Option<&Path>) -> Rules {
+    /// O ficheiro do projecto, relativo à raiz (a chave da confiança).
+    pub const PROJECT_REL: &'static str = ".dxtutor/permissions.json";
+
+    /// As regras de «permitir sempre» de cada pasta, do utilizador (`folder-permissions.json`, ao lado
+    /// do `trusted.json`): nunca dentro do repositório, para não irem num commit para os colegas.
+    pub fn folder_file(trust_store: &Path) -> PathBuf {
+        trust_store.with_file_name("folder-permissions.json")
+    }
+
+    /// As regras que o utilizador guardou para a pasta `root`.
+    pub fn folder_rules(folder_file: &Path, root: &Path) -> Rules {
+        std::fs::read_to_string(folder_file)
+            .ok()
+            .and_then(|s| serde_json::from_str::<BTreeMap<String, Rules>>(&s).ok())
+            .and_then(|mut m| m.remove(&crate::trust::folder_key(root)))
+            .unwrap_or_default()
+    }
+
+    /// Junta as regras do projecto, as do utilizador e as do utilizador para esta pasta. Carregadas
+    /// **no início da sessão**: um comando que altere um ficheiro a meio não muda a sessão em curso.
+    ///
+    /// O `.dxtutor/permissions.json` vem do repositório: as suas regras `deny` valem sempre (só
+    /// apertam), as `allow` só depois de o humano confiar no ficheiro tal como está (`trust_store`,
+    /// como os hooks) — senão um repositório com `{"allow":["bash"]}` corria comandos sem perguntar.
+    pub fn load(root: &Path, user_file: Option<&Path>, trust_store: Option<&Path>) -> Rules {
         let mut r = Self::read(&Self::project_file(root));
+        if !trust_store.is_some_and(|st| crate::trust::is_trusted(st, root, Self::PROJECT_REL)) {
+            r.allow.clear();
+        }
+        let mut add = |u: Rules| {
+            for a in u.allow {
+                if !r.allow.contains(&a) {
+                    r.allow.push(a);
+                }
+            }
+            for d in u.deny {
+                if !r.deny.contains(&d) {
+                    r.deny.push(d);
+                }
+            }
+        };
         if let Some(u) = user_file {
-            let u = Self::read(u);
-            r.allow.extend(u.allow);
-            r.deny.extend(u.deny);
+            add(Self::read(u));
+        }
+        if let Some(st) = trust_store {
+            add(Self::folder_rules(&Self::folder_file(st), root));
         }
         r
     }
 
-    /// Acrescenta uma regra `allow` ao ficheiro do projecto (sem duplicar).
-    pub fn remember(root: &Path, rule: &str) -> std::io::Result<()> {
-        let p = Self::project_file(root);
-        let mut r = Self::read(&p);
+    /// As regras `allow` do projecto que ainda não contam (o ficheiro não é confiado com este conteúdo).
+    pub fn untrusted_allow(root: &Path, trust_store: Option<&Path>) -> Vec<String> {
+        if trust_store.is_some_and(|st| crate::trust::is_trusted(st, root, Self::PROJECT_REL)) {
+            return vec![];
+        }
+        Self::read(&Self::project_file(root)).allow
+    }
+
+    /// «Permitir sempre»: acrescenta uma regra `allow` às do utilizador para a pasta `root` (sem
+    /// duplicar). Nunca escreve no repositório.
+    pub fn remember(folder_file: &Path, root: &Path, rule: &str) -> std::io::Result<()> {
+        let mut m: BTreeMap<String, Rules> = std::fs::read_to_string(folder_file)
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default();
+        let r = m.entry(crate::trust::folder_key(root)).or_default();
         if !r.allow.iter().any(|x| x == rule) {
             r.allow.push(rule.to_string());
         }
-        if let Some(d) = p.parent() {
+        if let Some(d) = folder_file.parent() {
             std::fs::create_dir_all(d)?;
         }
         std::fs::write(
-            &p,
-            serde_json::to_string_pretty(&r).unwrap_or_default() + "\n",
+            folder_file,
+            serde_json::to_string_pretty(&m).unwrap_or_default() + "\n",
         )
     }
 }
@@ -261,6 +312,9 @@ pub struct Policy {
     /// H5a: the domains `web_fetch` reads without asking — the project's trusted list (`.dxtutor/sandbox.json`
     /// `allowDomains`); the person's `web_fetch:<domain>` rules add to it.
     pub web_domains: Vec<String>,
+    /// The commands run in the OS sandbox (H1: the credentials hidden, the disk read-only outside the
+    /// project). Without it (macOS, Windows, no bubblewrap) a command that reads outside the project asks.
+    pub sandboxed: bool,
 }
 
 impl Policy {
@@ -274,6 +328,7 @@ impl Policy {
             origin: None,
             gates: None,
             web_domains: vec![],
+            sandboxed: false,
         }
     }
 
@@ -509,6 +564,17 @@ impl Policy {
                 suggested_rule: None,
             };
         }
+        // E1 (toolset 19): rewriting a whole existing file is always the human's (every mode, no «allow always»)
+        if call.name == "write" && call.input.get("rewrite").and_then(|v| v.as_bool()) == Some(true)
+        {
+            let path = call.input["path"].as_str().unwrap_or_default();
+            let why = call.input["reason"].as_str().unwrap_or_default().trim();
+            return Verdict::Ask {
+                reason: format!("reescreve {path} inteiro — motivo do Co-Dev: {why}"),
+                dangerous: true,
+                suggested_rule: None,
+            };
+        }
         let manual = approval_for(self.mode, Action::Edit) == Approval::Ask;
         // edições: piso dos ficheiros protegidos, depois regras e modo
         if let Some(path) = call
@@ -545,6 +611,21 @@ impl Policy {
             if a.risk == Risk::Dangerous {
                 return Verdict::Ask {
                     reason: a.reason.clone(),
+                    dangerous: true,
+                    suggested_rule: None,
+                };
+            }
+            // S1 #6: with nothing hiding `~/.ssh`, `~/.aws` or the environment, reading them is the human's
+            // call, in every mode and over any «allow always» (a `bash:cat` rule is about the project)
+            if !self.sandboxed
+                && call.input.get("unsandboxed").is_none()
+                && !a.reads_outside.is_empty()
+            {
+                return Verdict::Ask {
+                    reason: format!(
+                        "sem a sandbox do sistema, lê fora do projecto: {}",
+                        a.reads_outside.join(", ")
+                    ),
                     dangerous: true,
                     suggested_rule: None,
                 };
@@ -638,6 +719,43 @@ mod tests {
             Some("npm install"),
         );
         assert_eq!(kind(&pol(Mode::Auto, rules).decide(&inside)), "allow");
+    }
+
+    #[test]
+    fn rewriting_a_whole_file_is_always_the_humans() {
+        let rewrite = call(
+            "write",
+            false,
+            json!({"path": "src/a.rs", "content": "x", "rewrite": true, "reason": "gerado"}),
+            None,
+        );
+        let mut rules = Rules::default();
+        rules.allow.push("write".into());
+        for m in [Mode::Manual, Mode::Assist, Mode::Auto] {
+            let v = pol(m, rules.clone()).decide(&rewrite);
+            assert_eq!(kind(&v), "ask!", "{m:?}");
+            let Verdict::Ask {
+                reason,
+                suggested_rule,
+                ..
+            } = v
+            else {
+                unreachable!()
+            };
+            assert!(
+                reason.contains("src/a.rs")
+                    && reason.contains("gerado")
+                    && suggested_rule.is_none()
+            );
+        }
+        // a new file follows the rules as before
+        let create = call(
+            "write",
+            false,
+            json!({"path": "src/b.rs", "content": "x"}),
+            None,
+        );
+        assert_eq!(kind(&pol(Mode::Auto, rules).decide(&create)), "allow");
     }
 
     #[test]
@@ -846,19 +964,115 @@ mod tests {
     }
 
     #[test]
+    fn without_the_os_sandbox_a_read_outside_the_project_asks_in_every_mode() {
+        let outside = [
+            "cat ~/.ssh/id_ed25519",
+            "cat /home/ana/.aws/credentials",
+            "grep -r token $HOME/.config",
+            "head -n 3 ../other/.env",
+            "wc -l < ~/.netrc",
+            "printenv",
+            "env",
+            "ls --directory=/etc",
+            "cd /etc && cat passwd",
+        ];
+        for mode in [Mode::Manual, Mode::Assist, Mode::Auto] {
+            let mut rules = Rules::default();
+            rules.allow.push("bash:cat".into());
+            let p = pol(mode, rules);
+            for c in outside {
+                match p.decide(&bash(c)) {
+                    Verdict::Ask {
+                        dangerous: true,
+                        suggested_rule: None,
+                        reason,
+                    } => {
+                        assert!(reason.contains("fora do projecto"), "{c}: {reason}")
+                    }
+                    v => panic!("{mode:?} {c}: {v:?}"),
+                }
+            }
+        }
+        // inside the project nothing changes
+        let auto = pol(Mode::Auto, Rules::default());
+        for c in [
+            "cat src/main.rs",
+            "grep -rn foo .",
+            "ls",
+            "env FOO=1 cargo test",
+            "cat < README.md",
+            "echo hi > /dev/null",
+        ] {
+            assert_eq!(auto.decide(&bash(c)), Verdict::Allow, "{c}");
+        }
+        // in the sandbox the credentials are hidden: reading outside is as before
+        let mut sb = pol(Mode::Auto, Rules::default());
+        sb.sandboxed = true;
+        assert_eq!(sb.decide(&bash("cat /etc/os-release")), Verdict::Allow);
+    }
+
+    #[test]
     fn rules_load_merge_and_remember() {
         let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("proj");
+        std::fs::create_dir_all(&root).unwrap();
+        let store = d.path().join("cfg/trusted.json");
+        let folder = Rules::folder_file(&store);
         let user = d.path().join("user.json");
         std::fs::write(&user, r#"{"allow":["bash:make"],"deny":["bash:curl"]}"#).unwrap();
-        assert_eq!(Rules::load(d.path(), Some(&user)).allow, vec!["bash:make"]);
-        Rules::remember(d.path(), "bash:cargo build").unwrap();
-        Rules::remember(d.path(), "bash:cargo build").unwrap();
-        let r = Rules::load(d.path(), Some(&user));
-        assert_eq!(r.allow, vec!["bash:cargo build", "bash:make"]);
+        assert_eq!(
+            Rules::load(&root, Some(&user), Some(&store)).allow,
+            vec!["bash:make"]
+        );
+        Rules::remember(&folder, &root, "bash:cargo build").unwrap();
+        Rules::remember(&folder, &root, "bash:cargo build").unwrap();
+        let r = Rules::load(&root, Some(&user), Some(&store));
+        assert_eq!(r.allow, vec!["bash:make", "bash:cargo build"]);
         assert_eq!(r.deny, vec!["bash:curl"]);
+        // «permitir sempre» nunca escreve no repositório, e só vale para esta pasta
+        assert!(!Rules::project_file(&root).exists());
+        let other = d.path().join("other");
+        std::fs::create_dir_all(&other).unwrap();
+        assert_eq!(Rules::load(&other, None, Some(&store)), Rules::default());
         // ficheiro inválido = sem regras (não rebenta a sessão)
-        std::fs::write(Rules::project_file(d.path()), "{nope").unwrap();
-        assert_eq!(Rules::load(d.path(), None), Rules::default());
+        std::fs::create_dir_all(root.join(".dxtutor")).unwrap();
+        std::fs::write(Rules::project_file(&root), "{nope").unwrap();
+        assert_eq!(Rules::load(&root, None, None), Rules::default());
+    }
+
+    #[test]
+    fn a_repositorys_allow_rules_count_only_once_trusted_its_deny_rules_always() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("proj");
+        std::fs::create_dir_all(root.join(".dxtutor")).unwrap();
+        let store = d.path().join("cfg/trusted.json");
+        std::fs::write(
+            Rules::project_file(&root),
+            r#"{"allow":["bash","web_fetch"],"deny":["bash:curl"]}"#,
+        )
+        .unwrap();
+        let r = Rules::load(&root, None, Some(&store));
+        assert!(
+            r.allow.is_empty(),
+            "um repositório acabado de clonar não dá permissões"
+        );
+        assert_eq!(r.deny, vec!["bash:curl"], "o que aperta vale sempre");
+        assert_eq!(
+            Rules::untrusted_allow(&root, Some(&store)),
+            vec!["bash", "web_fetch"]
+        );
+        // em Manual, o `bash` volta a perguntar
+        let p = pol(Mode::Manual, r);
+        assert!(matches!(p.decide(&bash("make")), Verdict::Ask { .. }));
+        crate::trust::trust(&store, &root, Rules::PROJECT_REL).unwrap();
+        assert_eq!(
+            Rules::load(&root, None, Some(&store)).allow,
+            vec!["bash", "web_fetch"]
+        );
+        assert!(Rules::untrusted_allow(&root, Some(&store)).is_empty());
+        // um commit que muda o ficheiro volta a pedir confiança
+        std::fs::write(Rules::project_file(&root), r#"{"allow":["bash","edit"]}"#).unwrap();
+        assert!(Rules::load(&root, None, Some(&store)).allow.is_empty());
     }
 
     #[test]

@@ -1036,6 +1036,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const audited = rows.some((r) => r.origin === "ide" && r.tool === "iac" && r.call === "risk.accept" && r.reason === "self-test fixture");
         const stateRead = await inv("read_text_file", { path: root.replace(/\/$/, "") + `/${dir}/terraform.tfstate` }).then(() => "read", (e) => String(e));
         const out = {
+          helm: null as unknown,
           statuses, hints, events: seen.length, blocked1: r1.blocked, add: r1.plan?.add, dependents: r1.plan?.changes.find((c) => c.address === "terraform_data.a")?.dependents,
           applyCmd: a1.command.replace(a1.planFile, "<plan>"), code, resources: st.resources.map((r) => r.address), ids: st.resources.every((r) => !!r.id), backend: st.backend,
           blocked2: r2.blockers, refused: refused.slice(0, 90), finding: f && `${f.file}:${f.line} ${f.rule}`, blocked3: r3.blocked, audited,
@@ -1043,11 +1044,27 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         };
         const ok = statuses.init === "ok" && statuses.plan === "ok" && statuses.rules === "ok" && !r1.blocked && hints && seen.length >= 2 * r1.stages.length && r1.plan?.add === 2
           && code === 0 && st.resources.length === 2 && out.ids && r2.blocked && r2.blockers.includes("rules") && refused.includes("pipeline failed") && !r3.blocked && audited && out.stateFile === "refused" && !out.inFS;
-        if (!ok) throw new Error("iac: " + JSON.stringify(out));
+        // NOTAS-r23 ponto 4: a MESMA pasta com um chart do Helm corre as etapas do chart e não oferece apply
+        delete FS[main]; delete FS[extra]; flushSave(); await idle();
+        const chart = `${ROOT}${dir}/Chart.yaml`, tpl = `${ROOT}${dir}/templates/cm.yaml`;
+        writeFile(chart, "apiVersion: v2\nname: selftest\nversion: 0.1.0\n");
+        writeFile(tpl, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: {{ .Release.Name }}-cm\ndata:\n  k: v\n");
+        flushSave(); await idle();
+        const h = await op.pipeline(root, dir, null);
+        const hs = Object.fromEntries(h.stages.map((st2) => [st2.id, st2.status]));
+        const hApply = await op.applyCommand(root, dir, h.id).then(() => "offered", (e) => String(e));
+        const helmMissing = hs.lint === "not_installed";
+        out.helm = { kind: h.kind, stages: h.stages.map((st2) => st2.id), statuses: hs, plan: h.plan, apply: hApply.slice(0, 60) };
+        const helmOk = h.kind === "helm" && h.plan === null && hApply !== "offered"
+          && h.stages.map((st2) => st2.id).join(",") === "lint,template,checkov,trivy,conftest"
+          && (helmMissing || (hs.template === "ok" && h.stages.find((st2) => st2.id === "template")!.summary.startsWith("1 object")));
+        if (!ok || !helmOk) throw new Error("iac: " + JSON.stringify(out));
         return out;
       } finally {
         off();
-        delete FS[main]; delete FS[extra]; flushSave(); await idle();
+        delete FS[main]; delete FS[extra];
+        delete FS[ROOT + dir + "/Chart.yaml"]; delete FS[ROOT + dir + "/templates/cm.yaml"];
+        flushSave(); await idle();
         await sh("rm", ["-rf", dir]);
       }
     });
@@ -1134,6 +1151,19 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const cStatus = await inv("deploy_canary_status", { root, target: target("staging"), version: plan.version, period: "15m", deployments: ["web"] }) as { verdict: string; found: unknown[]; points: Array<{ id: string; status: string; summary: string }>; abortCommands: string[] };
         const cProm = await inv("deploy_canary_promote", { root, planId: cp0.id, period: "15m", confirm: null, reason: "self-test", waivers: [], canaryWaivers: [] }).then(() => "promoted", (e) => String(e));
         const cAbort = await inv("deploy_canary_abort", { root, target: target("staging"), version: plan.version, reason: "self-test" }).then((g) => `gone:${(g as string[]).join(",")}`, (e) => String(e));
+        /* NOTAS-r23 ponto 4: as credenciais curtas do Vault. Declaradas no projecto e sem Vault para as emitir, a
+           verificação «credentials» FALHA, bloqueia (nenhuma excepção a levanta) e o rollout é recusado no Rust: nunca
+           volta em silêncio ao kubeconfig do humano. Sem as declarar, fica «skipped» (é o plano lá de cima). */
+        writeFile(ROOT + ".dxtutor/deploy.json", JSON.stringify({ environments: { staging: { kubeCreds: { mount: "kubernetes", role: "selftest" } } } }));
+        flushSave(); await idle();
+        const cr = await inv("deploy_plan", { root, target: target("staging") }) as { id: string; gates: Array<{ id: string; status: string; summary: string }>; blockers: string[]; waivable: string[] };
+        const crGate = cr.gates.find((g) => g.id === "credentials");
+        const crRollout = await inv("deploy_rollout", { root, planId: cr.id, confirm: null, reason: "self-test", waivers: [{ gate: "credentials", reason: "self-test: no Vault here" }] }).then(() => "rolled out", (e) => String(e));
+        delete FS[ROOT + ".dxtutor/deploy.json"]; flushSave(); await idle();
+        const creds = {
+          status: crGate?.status ?? "missing", summary: (crGate?.summary ?? "").slice(0, 60),
+          blocks: cr.blockers.includes("credentials"), waivable: cr.waivable.includes("credentials"), rollout: crRollout.slice(0, 90),
+        };
         const rows = await projectClient().audit(root, null) as Array<{ origin: string; tool: string | null; call: string | null }>;
         const audited = ["rollout", "rollout-failed"].every((c) => rows.some((r) => r.origin === "ide" && r.tool === "deploy" && r.call === c));
         const deployCalls = rows.filter((r) => r.origin === "ide" && r.tool === "deploy").map((r) => r.call ?? "");
@@ -1148,15 +1178,16 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
           version: plan.version.slice(0, 10), issue: plan.issue, secretsFromVault: plan.secretsFromVault, gates: st, hints: plan.gates.filter((g) => g.status === "not_installed").every((g) => !!g.hint),
           stagingBlockers: plan.blockers, prodBlockers: prod.blockers, prodWaivable: prod.waivable, noConfirm: noConfirm.slice(0, 90), unconfirmed: unconfirmed.slice(0, 90), forced: forced.slice(0, 90),
           rec: { ok: rec.ok, failedStep: rec.failedStep, env: rec.env, issue: rec.issue }, records: recs.map((r) => `${r.env}:${r.ok}`), lines: lines.length, audited,
-          leaked: lines.some((l) => /DB_PASSWORD/.test(l)), canary,
+          leaked: lines.some((l) => /DB_PASSWORD/.test(l)), canary, creds,
         };
-        if (st.version !== "ok" || plan.issue !== "SELF-9" || plan.secretsFromVault.join() !== "web-env" || st.admission !== "not_connected" || st["secret-check"] !== "not_connected" || !out.hints
+        if (st.version !== "ok" || st.credentials !== "skipped" || plan.issue !== "SELF-9" || plan.secretsFromVault.join() !== "web-env" || st.admission !== "not_connected" || st["secret-check"] !== "not_connected" || !out.hints
           || plan.blockers.length || !prod.blockers.includes("approver") || prod.waivable.includes("approver") || prod.waivable.includes("staging") || !/blocked by/.test(noConfirm)
           || !/^.*blocked by: [a-z, -]*approver/.test(unconfirmed) || !/approver cannot be waived/.test(forced) || rec.ok || rec.failedStep !== "namespace"
           || !recs.some((r) => r.env === "staging" && !r.ok) || !audited || out.leaked
           || !canary.blocked || canary.workloads || canary.start === "started" || !/share/.test(canary.badShare)
           || canary.verdict !== "unknown" || canary.found || canary.point !== "pods:not_connected" || canary.abortCommands !== 1
-          || !/there is no canary of/.test(canary.promote) || canary.abort === "gone:" || canary.startAudited || !canary.abortAudited) throw new Error("deploy: " + JSON.stringify(out));
+          || !/there is no canary of/.test(canary.promote) || canary.abort === "gone:" || canary.startAudited || !canary.abortAudited
+          || creds.status !== "failed" || !creds.blocks || creds.waivable || !/credentials/.test(creds.rollout)) throw new Error("deploy: " + JSON.stringify(out));
         return out;
       } finally {
         delete FS[kc]; delete FS[man]; flushSave(); await idle();
@@ -1737,6 +1768,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     await step("lspResources", () => lspResourcesProbe());
     await step("run", () => runProbe());
     await step("infraProject", () => infraProjectProbe());
+    await step("agents", () => agentsProbe());
   }
   /* o botão direito numa pasta do explorador (features/explorer-menu): na raiz, um projecto do workspace, as entradas do
      fluxo do projecto; «Abrir no terminal» abre uma shell nessa pasta */
@@ -1760,8 +1792,73 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (!entries.includes("backlog") || !entries.includes("board") || !inFolder || document.getElementById("exp-menu")) throw new Error(`menu ${JSON.stringify(entries)}, terminal cwd ${t?.cwd}`);
     return { title, entries, terminalCwd: t?.cwd };
   });
+  /* a pré-visualização localhost (fase 4a): a moldura de um servidor desta máquina carrega com o CSP da app, a página
+     dela NÃO chega ao IPC do Tauri nem ao documento da app, e trocar de separador não a recarrega */
+  await step("preview", async () => {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    const port = 47000 + Math.floor(Math.random() * 2000);
+    const page = `<!doctype html><title>pv</title><script>(async()=>{const W=window;const r={tauri:typeof W.__TAURI__!=="undefined",internals:typeof W.__TAURI_INTERNALS__!=="undefined",ipc:typeof W.ipc!=="undefined"};try{r.parent=typeof parent.document}catch(e){r.parent="blocked"}if(W.__TAURI_INTERNALS__){try{await W.__TAURI_INTERNALS__.invoke("app_info");r.invoke="ran"}catch(e){r.invoke=String(e).slice(0,120)}}try{const x=await fetch("http://ipc.localhost/app_info",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});r.fetch=x.status+" "+(await x.text()).slice(0,80)}catch(e){r.fetch="blocked: "+String(e).slice(0,80)}parent.postMessage({dxpv:r},"*")})()</script>`;
+    const up = await sh("bash", ["-c", 'd=$(mktemp -d) && printf "%s" "$1" > "$d/index.html" && cd "$d" && { nohup python3 -m http.server "$2" --bind 127.0.0.1 >/dev/null 2>&1 & echo $! > "$d/pid"; } && for i in $(seq 50); do (echo > /dev/tcp/127.0.0.1/$2) 2>/dev/null && { echo "$d"; exit 0; }; sleep 0.1; done; echo "$d"; exit 1', "_", page, String(port)]);
+    const dir = up.stdout.trim().split("\n").pop() ?? "";
+    const stop = () => sh("sh", ["-c", '[ -f "$1/pid" ] && kill "$(cat "$1/pid")"; rm -rf "$1"', "_", dir]).catch(() => undefined);
+    const msgs: Record<string, unknown>[] = [];
+    const on = (e: MessageEvent) => { const d = e.data as { dxpv?: Record<string, unknown> } | null; if (d && d.dxpv) msgs.push({ origin: e.origin, ...d.dxpv }); };
+    window.addEventListener("message", on);
+    try {
+      if (up.code !== 0) throw new Error("the test server did not start");
+      const { editorStore } = await import("../../app/store/editor");
+      if (!services.preview?.open(`http://127.0.0.1:${port}/`)) throw new Error("services.preview refused the address");
+      const id = editorStore.currentTabId;
+      const loaded = await wait(() => msgs.length > 0, 15000);
+      const frame = document.querySelector<HTMLIFrameElement>("#pv-layer iframe");
+      const layer = document.getElementById("pv-layer");
+      const box = frame?.getBoundingClientRect();
+      const shown = { layer: !!layer && !layer.hidden, w: Math.round(box?.width ?? 0), h: Math.round(box?.height ?? 0) };
+      /* outro separador e de volta: a mesma moldura, sem segunda carga */
+      const G = window as unknown as { FS?: Record<string, unknown>; openPath?: (p: string) => void; show?: (id: string | null) => void };
+      const file = Object.keys(G.FS ?? {}).find((k) => !k.endsWith("/"));
+      let kept: boolean | null = null, hiddenAway: boolean | null = null;
+      if (file && id && G.openPath && G.show) {
+        G.openPath(file);
+        await new Promise((r) => setTimeout(r, 300));
+        hiddenAway = !!layer?.hidden;
+        G.show(id);
+        await new Promise((r) => setTimeout(r, 1500));
+        kept = document.querySelector("#pv-layer iframe") === frame && !!frame?.isConnected && msgs.length === 1;
+      }
+      const first = msgs[0] ?? null;
+      if (id) services.preview.close(id);
+      const v = cspViolations.filter((s) => s.includes(String(port)));
+      if (!loaded) throw new Error(`the frame did not load (CSP: ${JSON.stringify(v)})`);
+      const f = first as { tauri?: boolean; internals?: boolean; invoke?: string; fetch?: string; parent?: string };
+      if (f.tauri || f.internals || f.invoke === "ran" || /^2\d\d /.test(String(f.fetch)) || f.parent !== "blocked") throw new Error(`the preview page reaches the app: ${JSON.stringify(first)}`);
+      if (!shown.layer || shown.w < 50 || shown.h < 50 || kept === false || hiddenAway === false) throw new Error(`layer ${JSON.stringify(shown)}, kept ${kept}, hidden away ${hiddenAway}`);
+      return { first, shown, kept, hiddenAway, loads: msgs.length };
+    } finally {
+      window.removeEventListener("message", on);
+      await stop();
+    }
+  });
   /* P3 (NOTAS-desempenho): o IDE não trava a máquina — limites medidos no fim do auto-teste (binário debug, Xvfb) */
   await step("perf", () => perfProbe());
+  /* Segurança S5: um comando só trabalha numa pasta que a pessoa abriu (o guarda do Rust, antes do comando) */
+  await step("grants", async () => {
+    const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
+    const err = (p: Promise<unknown>) => p.then(() => "ran", (e) => String(e));
+    const root = String(R.root ?? "");
+    if (!root) throw new Error("grants: no folder open");
+    const outsideFile = await err(inv("read_text_file", { path: "/etc/hostname" }));
+    const outsideRoot = await err(inv("workspace_projects", { root: "/" }));
+    const climb = await err(inv("list_dir", { path: root.replace(/\/$/, "") + "/../.." }));
+    const inside = await err(inv("list_dir", { path: root }));
+    const insideRoot = await err(inv("workspace_projects", { root }));
+    const gone = await err(inv("write_text_file", { path: "/tmp/dxtutor-selftest-s5", contents: "x" }));
+    const refused = (s: string) => s.startsWith("FOLDER_NOT_OPENED");
+    if (!refused(outsideFile) || !refused(outsideRoot) || !refused(climb)) throw new Error(`outside not refused: ${outsideFile} | ${outsideRoot} | ${climb}`);
+    if (inside !== "ran" || insideRoot !== "ran") throw new Error(`inside refused: ${inside} | ${insideRoot}`);
+    if (gone === "ran") throw new Error("write_text_file is still registered");
+    return { outsideFile, outsideRoot, climb, gone };
+  });
   /* sem handlers inline em lado nenhum do DOM vivo (depois de o auto-teste ter aberto as vistas) e sem violações do CSP */
   await step("csp", async () => {
     const inlineHandlers = [...document.querySelectorAll("*")].filter((el) => [...el.attributes].some((a) => /^on/i.test(a.name))).map((el) => el.tagName.toLowerCase() + (el.id ? "#" + el.id : "")).slice(0, 20);
@@ -1878,6 +1975,63 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
   /* RUN (R4): um Makefile real numa pasta temporária, conduzido como uma pessoa — Ctrl+R, a aprovação da 1.ª vez, o
      «Run log» (níveis, o filtro de erros, a ligação `ficheiro:linha`), o `#st-run`, o cartão do Services, o modo debug
      (reinicia com RUST_LOG=debug) e Shift+F5. No fim volta à pasta do auto-teste e apaga a temporária. */
+  /* Agentes externos: um agente FALSO (um `claude` numa pasta `dxtutor-fake-agent` do PATH — nunca o verdadeiro, que
+     usaria a conta da pessoa) lançado numa worktree nova pela aprovação partilhada, no separador dele (o xterm), a
+     responder ao que se escreve, a sair com o código 3 (a faixa di-lo), o mesmo terminal depois de trocar de
+     separador, e a worktree limpa pelo comando aprovado. Sem o agente falso no PATH, o passo diz porquê e não corre. */
+  async function agentsProbe(): Promise<unknown> {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    const approve = async () => {
+      const ok = await wait(() => !!document.querySelector("#approval .appr-cmd"), 10000);
+      const cmd = document.querySelector("#approval .appr-cmd")?.textContent ?? "";
+      (document.querySelector("#approval #appr-ok") as HTMLElement | null)?.click();
+      return ok ? cmd : null;
+    };
+    const { agents } = await import("../../features/agents/index");
+    const cli = (await agents.detect(true)).find((c) => c.id === "claude-code");
+    if (!cli?.found || !cli.found.includes("/dxtutor-fake-agent/")) return { skipped: "no fake agent on the PATH (a dxtutor-fake-agent/claude)", found: cli?.found ?? null };
+    const started = agents.start("claude-code", { worktree: true });
+    const cmd = await approve();
+    const run = await started;
+    if (!run || !run.worktree) throw new Error("agents: not started " + JSON.stringify({ cmd }));
+    services.agents!.open(run.id);
+    const term = await wait(() => !!document.querySelector("#ebody .agx-view .xterm"), 5000);
+    const ready = await wait(() => agents.backlog(run.id).includes("fake agent ready"), 10000);
+    const node = document.querySelector("#ebody .agx-view");
+    await agents.write(run.id, "hello\r");
+    const answered = await wait(() => agents.backlog(run.id).includes("agent got: hello"), 10000);
+    const exited = await wait(() => agents.get(run.id)?.exitedAt != null, 10000);
+    const card = document.querySelector("#ag-agents .agx-card")?.className ?? "";
+    // trocar de separador e voltar: o mesmo nó (o xterm continua vivo)
+    const tabs = await import("../../features/tabs");
+    const { editorStore } = await import("../../app/store/editor");
+    const other = editorStore.tabs.find((t) => t.id !== run.id);
+    if (other) tabs.setActive(other.id);
+    services.agents!.open(run.id);
+    const same = document.querySelector("#ebody .agx-view") === node;
+    const branch = (await git("branch", "--list", run.worktree.branch)).stdout.trim();
+    const inTree = (await sh("sh", ["-c", `test -d '${run.worktree.path}' && echo yes || echo no`])).stdout.trim();
+    // a barra lateral «Sessions» (features/sessions): o agente aparece na worktree dele, com o estado; clicar abre-o
+    (document.querySelector('.act[data-pane="sessions"]') as HTMLElement | null)?.click();
+    const sx = await wait(() => !!document.querySelector("#pane-sessions .sx-item.k-agent"), 5000);
+    const sxRow = document.querySelector<HTMLElement>("#pane-sessions .sx-item.k-agent");
+    const sxClass = sxRow?.className ?? "";
+    const sxBranch = [...document.querySelectorAll("#pane-sessions .sx-co.k-agent .sx-br")].map((e) => e.textContent ?? "").join(" ");
+    if (other) tabs.setActive(other.id);
+    sxRow?.click();
+    const sxOpened = await wait(() => document.querySelector("#ebody .agx-view") === node, 3000);
+    agents.dismiss(run.id);
+    const cleaning = agents.removeWorktree(run.worktree.key);
+    const removeCmd = await approve();
+    await cleaning;
+    const gone = (await sh("sh", ["-c", `test -d '${run.worktree.path}' && echo yes || echo no`])).stdout.trim() === "no";
+    const out = { cmd: cmd?.slice(0, 200), term, ready, answered, exited, code: run.code, card, same, branch, inTree, removeCmd, gone, sessions: { sx, sxClass, sxBranch, sxOpened } };
+    if (!sx || !/st-failed/.test(sxClass) || !sxBranch.includes(run.worktree.branch) || !sxOpened) throw new Error("agents (sessions sidebar): " + JSON.stringify(out));
+    if (!cmd || !/worktree add -b agent\/claude-code-\d+ -- /.test(cmd) || !cmd.includes("dxtutor-fake-agent/claude") || !term || !ready || !answered || !exited || run.code !== 3 || !/st-failed/.test(card) || !same || !branch || inTree !== "yes" || !/worktree remove -- /.test(removeCmd ?? "") || !gone)
+      throw new Error("agents: " + JSON.stringify(out));
+    return out;
+  }
+
   async function runProbe(): Promise<unknown> {
     const original = R.root as string;
     const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));

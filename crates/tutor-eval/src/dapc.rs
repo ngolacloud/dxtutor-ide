@@ -100,15 +100,25 @@ impl DapClient {
         let (prog, rest) = argv.split_first().ok_or("empty adapter command")?;
         let mut cmd = Command::new(prog);
         cmd.args(rest);
-        cmd.stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null());
         if let Some(d) = cwd {
             cmd.current_dir(d);
         }
+        DapClient::spawn_command(cmd, &argv.join(" "), on_output)
+    }
+
+    /// Starts an adapter from a ready command (A1: `lldb-dap` wrapped in the Co-Dev's OS sandbox, its
+    /// environment and folder already set); `label` names it in an error.
+    pub fn spawn_command(
+        mut cmd: Command,
+        label: &str,
+        on_output: Option<OnOutput>,
+    ) -> Result<DapClient, String> {
+        cmd.stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
         let mut child = cmd
             .spawn()
-            .map_err(|e| format!("could not start {}: {e}", argv.join(" ")))?;
+            .map_err(|e| format!("could not start {label}: {e}"))?;
         let stdin = child.stdin.take().ok_or("adapter has no stdin")?;
         let stdout = child.stdout.take().ok_or("adapter has no stdout")?;
         let pending: Pending = Arc::default();
@@ -632,6 +642,27 @@ impl DapSession {
         DapSession::start(argv, name, cwd, on_output, "attach", args, true)
     }
 
+    /// A1: launches `program` through an adapter started from a ready command — the Co-Dev's
+    /// `lldb-dap` inside its OS sandbox (`adapter` already carries the sandbox's program, arguments,
+    /// environment and folder). Like [`DapSession::launch`] otherwise.
+    pub fn launch_command(
+        adapter: Command,
+        name: String,
+        program: &str,
+        args: &[String],
+        cwd: &str,
+        on_output: Option<OnOutput>,
+    ) -> Result<DapSession, String> {
+        let client = DapClient::spawn_command(adapter, &name, on_output)?;
+        DapSession::start_with(
+            client,
+            name,
+            "launch",
+            json!({"program": program, "args": args, "cwd": cwd, "stopOnEntry": false}),
+            false,
+        )
+    }
+
     fn start(
         argv: &[String],
         adapter: String,
@@ -643,6 +674,16 @@ impl DapSession {
     ) -> Result<DapSession, String> {
         let client =
             DapClient::spawn_cmd(argv, cwd.filter(|_| !attached).map(Path::new), on_output)?;
+        DapSession::start_with(client, adapter, request, args, attached)
+    }
+
+    fn start_with(
+        client: DapClient,
+        adapter: String,
+        request: &str,
+        args: Value,
+        attached: bool,
+    ) -> Result<DapSession, String> {
         let init = client.request(
             "initialize",
             json!({"clientID": "dxtutor", "clientName": "dxtutor IDE", "adapterID": "lldb-dap", "linesStartAt1": true, "columnsStartAt1": true, "pathFormat": "path", "supportsVariableType": true, "supportsMemoryReferences": true, "supportsRunInTerminalRequest": false}),

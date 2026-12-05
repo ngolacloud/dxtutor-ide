@@ -4,6 +4,7 @@
    (pasta real, provedor activo, flag do harness antigo) lê-se pelo `legacy-bridge`, o
    único sítio da feature que toca no window (regra A8). */
 
+import { parseTurnFile } from "../domain/turn-diff";
 import * as ipc from "../../../platform/tauri/codev-agent";
 import { pairState } from "../../../app/pair-state";
 import { isDesktop } from "../../../platform/tauri/core";
@@ -29,6 +30,8 @@ export const agentGateway: AgentGateway = {
       architecture: o.architecture ?? false,
       backlog: o.backlog ?? false,
       project: o.project ?? null,
+      ...(o.debug ? { debug: true } : {}),
+      ...(o.pricing ? { pricing: true } : {}),
       ...(o.worktree ? { worktree: true } : {}),
     }),
   review: (s, call, decisions) => ipc.reviewAgentHunks(s, call, decisions, pairState.driver()),
@@ -38,6 +41,11 @@ export const agentGateway: AgentGateway = {
   setPlan: (s, on) => ipc.setAgentPlan(s, on),
   checkpoints: async (s) => parseCheckpoints(await ipc.listAgentCheckpoints(s)),
   rewind: (s, id, conversation) => ipc.rewindAgent(s, id, conversation ?? false),
+  turnFile: async (s, cp, tree, path) => {
+    const f = parseTurnFile(await ipc.agentTurnFile(s, cp, tree, path));
+    if (!f) throw new Error("the turn's diff came back in a form the IDE does not know");
+    return f;
+  },
   permissions: async (root) => parsePermissions(await ipc.agentPermissions(root)),
   savePermissions: (root, rules) => ipc.saveAgentPermissions(root, rules),
   extensions: async (root) => parseExtensions(await ipc.agentExtensions(root)),

@@ -1,0 +1,13 @@
+/* A pré-visualização localhost (features/preview): o separador (barra + espaço) e a camada das molduras, que vive na
+   `.ebody` por cima desse espaço (ver ui/view.ts). Prefixo pv-. */
+.pv{display:flex;flex-direction:column;height:100%;min-height:0}
+.pv-bar{display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid var(--seam);background:var(--bg-side)}
+.pv-bar .pv-url{flex:1;min-width:0;font-family:var(--font-mono);font-size:12px}
+.pv-bar .mini{flex:none}
+.pv-err{padding:4px 10px;font-size:12px;color:var(--red);border-bottom:1px solid var(--seam)}
+.pv-slot{flex:1;min-height:0}
+.pv-layer{position:absolute;z-index:3;background:var(--bg-editor);overflow:hidden}
+.pv-frame{position:absolute;inset:0}
+.pv-iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+.pv-note{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:var(--fg-muted);font-size:13px;line-height:1.5}
+.pv-note.pv-over{inset:auto 0 0 0;padding:4px 10px;background:var(--bg-side);border-top:1px solid var(--seam);font-size:12px;display:block;text-align:left}
