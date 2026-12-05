@@ -80,6 +80,7 @@ fn reviewed() -> Review {
             overall: "met".into(),
             summary: "ok".into(),
             criteria: vec![met(1, CRITERIA[0]), met(2, CRITERIA[1])],
+            security: vec![],
         }),
         reviewer: Some("m".into()),
         tokens_in: 1,
@@ -405,7 +406,8 @@ fn a_verdict_is_kept_only_when_every_criterion_is_answered_with_real_evidence() 
         "criteria": [
             {"index": 1, "status": "met", "evidence": [{"kind": "file", "ref": "src/pay.rs", "lines": "1-4"}, {"kind": "test", "ref": "pays_a_cart"}]},
             {"index": 2, "status": "met", "evidence": [{"kind": "output", "ref": "tests", "detail": "test result: ok"}]}
-        ]
+        ],
+        "security": []
     });
     let v = validate_verdict(&good, &c, &files_exist).unwrap();
     assert_eq!(v.overall, "met");
@@ -473,7 +475,7 @@ fn a_verdict_is_kept_only_when_every_criterion_is_answered_with_real_evidence() 
         &json!({"overall": "met", "summary": "s", "criteria": [
             {"index": 1, "status": "met", "evidence": [{"kind": "file", "ref": "src/pay.rs"}]},
             {"index": 2, "status": "unclear", "note": "no test covers it"}
-        ]}),
+        ], "security": []}),
         &c,
         &files_exist,
     )
@@ -486,13 +488,103 @@ fn a_verdict_is_kept_only_when_every_criterion_is_answered_with_real_evidence() 
         &json!({"overall": "not_met", "summary": "s", "criteria": [
             {"index": 1, "status": "not_met", "note": "it charges twice"},
             {"index": 2, "status": "unclear", "note": "no test covers it"}
-        ]}),
+        ], "security": []}),
         &c,
         &files_exist,
     )
     .unwrap();
     assert_eq!(v.overall, "not_met");
     assert!(validate_verdict(&json!({}), &c, &files_exist).is_err());
+}
+
+#[test]
+fn the_reviewer_must_look_at_security_and_a_high_finding_shuts_the_gate() {
+    let c = criteria();
+    let criteria_json = json!([
+        {"index": 1, "status": "met", "evidence": [{"kind": "file", "ref": "src/pay.rs", "lines": "1-4"}]},
+        {"index": 2, "status": "met", "evidence": [{"kind": "output", "ref": "tests"}]}
+    ]);
+    // forgetting the list is not «nothing found»
+    let e = validate_verdict(
+        &json!({"overall": "met", "summary": "s", "criteria": criteria_json}),
+        &c,
+        &files_exist,
+    )
+    .unwrap_err();
+    assert!(
+        e.iter().any(|p| p.contains("`security` is missing")),
+        "{e:?}"
+    );
+    // each finding is checked: severity, OWASP category, a real file and lines, what is wrong
+    let e = validate_verdict(
+        &json!({"overall": "met", "summary": "s", "criteria": criteria_json, "security": [
+            {"severity": "critical", "category": "A05", "file": "src/pay.rs", "lines": "2", "issue": "x"},
+            {"severity": "high", "category": "A11", "file": "src/pay.rs", "lines": "2", "issue": "x"},
+            {"severity": "high", "category": "A05", "file": "src/ghost.rs", "lines": "2", "issue": "x"},
+            {"severity": "low", "category": "A09", "file": "src/pay.rs", "lines": "", "issue": "x"}
+        ]}),
+        &c,
+        &files_exist,
+    )
+    .unwrap_err();
+    assert!(
+        e.iter().any(|p| p.contains("finding 1: `severity`")),
+        "{e:?}"
+    );
+    assert!(
+        e.iter().any(|p| p.contains("finding 2: `category`")),
+        "{e:?}"
+    );
+    assert!(
+        e.iter()
+            .any(|p| p.contains("finding 3: file src/ghost.rs does not exist")),
+        "{e:?}"
+    );
+    assert!(e.iter().any(|p| p.contains("finding 4: it needs")), "{e:?}");
+    // a real high finding is kept with the criteria all met …
+    let v = validate_verdict(
+        &json!({"overall": "met", "summary": "s", "criteria": criteria_json, "security": [
+            {"severity": "high", "category": "a05", "file": "src/pay.rs", "lines": "2-3",
+             "issue": "the cart id is formatted into the SQL", "fix": "bind it as a parameter"},
+            {"severity": "low", "category": "A09", "file": "src/pay.rs", "lines": 4, "issue": "no audit line"}
+        ]}),
+        &c,
+        &files_exist,
+    )
+    .unwrap();
+    assert_eq!(v.security.len(), 2);
+    assert_eq!(v.security[0].category, "A05");
+    assert_eq!(v.security[1].lines, "4");
+    // … and the gate stays shut on it; a medium or low one does not shut it
+    let mut w = World::good();
+    w.review
+        .as_mut()
+        .unwrap()
+        .verdict
+        .as_mut()
+        .unwrap()
+        .security = v.security.clone();
+    let g = w.gate();
+    assert_eq!(g.reviewer.code, "security");
+    assert_eq!(g.reviewer.items, vec!["A05 src/pay.rs:2-3".to_string()]);
+    assert!(!g.ok);
+    let mut w = World::good();
+    w.review
+        .as_mut()
+        .unwrap()
+        .verdict
+        .as_mut()
+        .unwrap()
+        .security = v.security[1..].to_vec();
+    assert!(w.gate().ok);
+    // a verdict kept before S3 (no `security`) still reads, and serializes as before
+    let old: Verdict =
+        serde_json::from_value(json!({"overall": "met", "summary": "s", "criteria": []})).unwrap();
+    assert!(old.security.is_empty());
+    assert!(serde_json::to_value(&old)
+        .unwrap()
+        .get("security")
+        .is_none());
 }
 
 /// A project with one issue (two criteria) on a branch.

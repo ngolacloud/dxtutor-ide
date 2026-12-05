@@ -104,6 +104,16 @@ Uma fase por PR, para o `develop`, a mais grave primeiro.
 - **S3 — o Co-Dev sabe escrever código seguro.** Uma secção «Segurança (OWASP)» curta no prompt de base e no da issue
   (com uma versão nova do conjunto, a regra dos prefixos), uma skill embutida `secure-coding` com a lista por
   categoria (lida quando a tarefa lhe toca), e o revisor do Co-Dev a rever também a segurança do diff.
+  *Feito no S3 (2026-12-05):* sem versão nova do conjunto — nenhuma ferramenta do Co-Dev mudou, e o system prompt
+  grava-se com a sessão (uma retoma continua com o seu). O núcleo (`context::SECURITY_RULES`, OWASP Top 10:2025, ≈ 300
+  tokens) e os modelos do prompt da issue (pt e en: «Segurança (obrigatória)» e o que se verificou no `finish_issue`)
+  dizem as regras e apontam para a skill embutida `secure-coding` (A01–A10, com o idioma seguro de cada linguagem e
+  como rever o próprio diff). O revisor do Co-Dev lê cada linha acrescentada contra o OWASP Top 10 e devolve a lista
+  `security` no `review_verdict` — obrigatória (`[]` quando não achou nada), cada achado com gravidade, categoria, e o
+  ficheiro e as linhas do candidato verificados como a evidência. Um achado `high` fecha a porta
+  (`integration::gate`, código `security`) mesmo com os critérios todos cumpridos, e a autonomia pára nele
+  (`security`); os veredictos de antes do S3 lêem-se sem a lista. O painel mostra os achados; a revisão da linha de
+  comandos (H6b) nomeia a categoria. Aceitar um risco com motivo e as ferramentas SAST/SCA são do S4.
 - **S4 — a porta de segurança obrigatória.** Uma condição de segurança de origem na porta de integração (no Rust, que o
   projecto não pode tirar): análise estática (SAST) e das dependências (SCA) sobre o candidato, por linguagem — o
   semgrep com as regras OWASP quando está instalado, e de origem o ruff `S`, o gosec, os lints de segurança do clippy e

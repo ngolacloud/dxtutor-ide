@@ -485,6 +485,7 @@ fn gate_code(g: &Gate) -> &'static str {
     match g.reviewer.code.as_str() {
         "not_met" => return "not_met",
         "unclear" => return "unclear",
+        "security" => return "security",
         _ => {}
     }
     if !g.reviewer.ok {
@@ -631,7 +632,14 @@ pub fn review_now(rt: &Runtime, at: &Place, key: &str, trigger: Trigger) -> Step
         Err(e) => return cx.stop(Some(&d), "error", e),
     };
     let overall = r.verdict.as_ref().map(|v| v.overall.clone());
+    let high = r
+        .verdict
+        .as_ref()
+        .map(|v| v.high_security())
+        .unwrap_or_default();
     let (outcome, code, detail) = match (r.state.as_str(), overall.as_deref()) {
+        // S3: a high security weakness stops it here, whatever the criteria say
+        ("reviewed", Some("met")) if !high.is_empty() => ("stopped", "security", high.join(", ")),
         ("reviewed", Some("met")) => ("ok", "reviewed", "every criterion met".to_string()),
         ("reviewed", Some(o)) => (
             "stopped",
@@ -883,7 +891,10 @@ pub fn review_done(at: &Place, key: &str) {
             .ok()
             .and_then(|s| s.review_latest(&at.board, &key).ok().flatten())
             .is_some_and(|r| {
-                r.state == "reviewed" && r.verdict.as_ref().is_some_and(|v| v.overall == "met")
+                r.state == "reviewed"
+                    && r.verdict
+                        .as_ref()
+                        .is_some_and(|v| v.overall == "met" && v.high_security().is_empty())
             });
         if met {
             integrate_now(rt, &at, &key, Trigger::ReviewDone);

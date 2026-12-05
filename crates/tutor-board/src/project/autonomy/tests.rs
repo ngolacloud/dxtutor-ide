@@ -419,6 +419,7 @@ fn review() -> Review {
                 ],
                 note: String::new(),
             }],
+            security: vec![],
         }),
         reviewer: Some("fake-model".into()),
         tokens_in: 1,

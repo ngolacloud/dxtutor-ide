@@ -164,6 +164,35 @@ describe("the panel", () => {
     expect(conditionText(t, "functional", { ok: true, code: "brand_new", items: [] }, s)).toBe("Unknown state (brand_new).");
   });
 
+  it("S3: shows the reviewer's security findings, and a high one keeps Integrate off", () => {
+    const base = review().verdict;
+    const security = [
+      { severity: "high", category: "A05", file: "src/pay.rs", lines: "2-3", issue: "the cart id is formatted into the SQL", fix: "bind it" },
+      { severity: "low", category: "A09", file: "src/pay.rs", lines: "4", issue: "<b>no</b> audit line" },
+    ];
+    const st = state({
+      review: review({ verdict: { ...base, security } }),
+      gate: { checks: ok(["tests"]), reviewer: no("security", ["A05 src/pay.rs:2-3"]), functional: ok(["Rita"]), ok: false },
+    });
+    expect(st.review!.verdict!.security.map((f) => [f.severity, f.category, f.fix])).toEqual([
+      ["high", "A05", "bind it"],
+      ["low", "A09", ""],
+    ]);
+    document.body.innerHTML = renderPanel(t, { key: "DX-2", state: st, error: null, stage: null, busy: false, detected: null });
+    const rv = document.querySelector(".ig-cond[data-cond=reviewer]")!;
+    expect(rv.textContent).toContain("Blocked by a high security weakness the reviewer found: A05 src/pay.rs:2-3.");
+    const rows = [...document.querySelectorAll(".ig-security tr.bad, .ig-security tr.ok")];
+    expect(rows.map((r) => r.className)).toEqual(["bad", "ok"]);
+    expect(rows[0].textContent).toContain("src/pay.rs:2-3");
+    // the model's text is escaped
+    expect(document.querySelector(".ig-security b")).toBeNull();
+    expect((document.querySelector('[data-action="integration:integrate"]') as HTMLButtonElement).disabled).toBe(true);
+    // none found, and a verdict kept before S3 (no list at all)
+    expect(state().review!.verdict!.security).toEqual([]);
+    document.body.innerHTML = renderPanel(t, { key: "DX-2", state: state(), error: null, stage: null, busy: false, detected: null });
+    expect(document.querySelector(".ig-cond[data-cond=reviewer]")!.textContent).toContain("The reviewer found no security weakness in the diff.");
+  });
+
   it("E4b: says how the specification did not follow the change, and an unknown finding as it is", () => {
     const spec = [
       { code: "UNTRACED", subject: "src/pay.rs", detail: "no requirement covers it" },

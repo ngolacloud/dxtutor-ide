@@ -1813,7 +1813,7 @@ Não comenta por cima de uma proposta do Co-Dev (os números de linha não seria
 Testes: `tests/comments.domain.test.ts` (domínio + caso de uso) e `tests/comments.editor.test.ts`
 (no editor real do harness: posição do botão, caixa, Ctrl+Enter/Esc/lixo, o pedido ao `codev.ask`).
 
-## Segurança do próprio dxtutor (S1, `docs/v2/AUDIT-security.md`)
+## Segurança do próprio dxtutor (S1–S3, `docs/v2/AUDIT-security.md`)
 
 O plano S1–S5 (pedido do dono, 2026-12-04: nem injecção de código nem ataques pelo dxtutor, e o código do Co-Dev sempre
 dentro do OWASP Top 10). Regras do S1, todas no Rust e com testes:
@@ -1832,6 +1832,12 @@ dentro do OWASP Top 10). Regras do S1, todas no Rust e com testes:
   `security.yml` corre também todos os dias). Uma excepção no `deny.toml` leva o id, o motivo e a data de revisão; nunca
   se baixa o `--audit-level`. Actions novas entram fixadas por SHA (com a versão em comentário); cargo no CI com
   `--locked`; um segredo vai só para o passo que o usa, nunca para um passo que corre código do PR (`npm ci`, build).
+- **O código do Co-Dev segue o OWASP Top 10:2025 (S3).** O núcleo do prompt leva `context::SECURITY_RULES` (curto: vai em
+  cada pedido) e o prompt da issue a secção «Segurança (obrigatória)»; o detalhe por categoria é a skill embutida
+  `secure-coding` (o teste exige A01–A10). O revisor do Co-Dev devolve sempre a lista `security` no `review_verdict`
+  (`[]` quando nada), com ficheiro e linhas do candidato verificados; um achado `high` fecha a porta (`gate`, código
+  `security`) e pára a autonomia, mesmo com todos os critérios cumpridos. Mudar o texto do prompt não pede versão nova
+  do conjunto (grava-se com a sessão); mudar a descrição de uma ferramenta do Co-Dev pede.
 - Um ref vindo de fora passa por `git::ref_arg_ok` (nunca uma opção) e leva `--`. O browser só abre `https:` (ou `http:`
   desta máquina), sem shell (`commands/vault.rs::open_browser`). Ids de aprovação: `crypto.randomUUID()`. Texto do
   modelo no chat: sempre por `esc`.
