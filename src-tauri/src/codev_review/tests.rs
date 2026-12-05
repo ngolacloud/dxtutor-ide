@@ -104,7 +104,8 @@ pub(crate) fn all_met() -> Value {
         "criteria": [
             {"index": 1, "status": "met", "evidence": [{"kind": "file", "ref": "src/pay.rs", "lines": "1"}, {"kind": "output", "ref": "tests", "detail": "ok"}]},
             {"index": 2, "status": "met", "evidence": [{"kind": "test", "ref": "pay::tests::pays"}]}
-        ]
+        ],
+        "security": []
     })
 }
 
@@ -571,7 +572,7 @@ fn a_reviewer_that_says_not_met_or_unclear_closes_the_gate() {
         verdict_call("v", json!({"overall": "not_met", "summary": "It charges twice.", "criteria": [
             {"index": 1, "status": "not_met", "evidence": [{"kind": "file", "ref": "src/pay.rs", "lines": "1"}], "note": "no idempotency"},
             {"index": 2, "status": "met", "evidence": [{"kind": "test", "ref": "pays"}]}
-        ]})),
+        ], "security": []})),
         say("ok"),
     ])));
     let s = w.state();
@@ -586,7 +587,7 @@ fn a_reviewer_that_says_not_met_or_unclear_closes_the_gate() {
             json!({"overall": "unclear", "summary": "No test for 2.", "criteria": [
                 {"index": 1, "status": "met", "evidence": [{"kind": "file", "ref": "src/pay.rs"}]},
                 {"index": 2, "status": "unclear", "evidence": [], "note": "nothing runs it"}
-            ]}),
+            ], "security": []}),
         ),
         say("ok"),
     ])));
@@ -601,12 +602,45 @@ fn a_reviewer_that_says_not_met_or_unclear_closes_the_gate() {
 }
 
 #[test]
+fn a_high_security_finding_of_the_reviewer_closes_the_gate_and_a_forgotten_list_goes_back() {
+    let w = World::new();
+    w.approve();
+    let mut forgot = all_met();
+    forgot.as_object_mut().unwrap().remove("security");
+    let mut high = all_met();
+    high["security"] = json!([{"severity": "high", "category": "A05", "file": "src/pay.rs", "lines": "1",
+        "issue": "the amount is formatted into a shell command", "fix": "pass it as an argument"}]);
+    let model = scripted(vec![
+        verdict_call("v1", forgot),
+        verdict_call("v2", high),
+        say("ok"),
+    ]);
+    let r = w.review(reviewer(model.clone()));
+    assert_eq!(r.state, "reviewed");
+    let back = serde_json::to_string(&model.seen.lock().unwrap()[1].messages).unwrap();
+    // the schema already asks for it (the loop checks it before the tool runs)
+    assert!(back.contains("input.security"), "{back}");
+    let s = w.state();
+    assert_eq!(
+        (s.gate.reviewer.code.as_str(), s.gate.reviewer.items.clone()),
+        ("security", vec!["A05 src/pay.rs:1".to_string()])
+    );
+    assert!(s.gate.checks.ok && s.gate.functional.ok && !s.gate.ok && s.integrate.is_none());
+    let r = s.review.unwrap();
+    assert_eq!(r.verdict.unwrap().security[0].category, "A05");
+    assert!(w
+        .integrate(&gi::integrate_command(w.p(), &r.candidate))
+        .unwrap_err()
+        .contains("reviewer: security"));
+}
+
+#[test]
 fn invented_evidence_is_sent_back_and_a_reviewer_with_no_verdict_fails() {
     let w = World::new();
     let ghost = json!({"overall": "met", "summary": "s", "criteria": [
         {"index": 1, "status": "met", "evidence": [{"kind": "file", "ref": "src/ghost.rs"}]},
         {"index": 2, "status": "met", "evidence": [{"kind": "test", "ref": "refunds_twice"}, {"kind": "file", "ref": "src/pay.rs", "lines": "1-99"}]}
-    ]});
+    ], "security": []});
     let model = scripted(vec![
         verdict_call("v1", ghost),
         verdict_call("v2", all_met()),

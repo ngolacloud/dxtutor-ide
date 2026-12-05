@@ -65,10 +65,24 @@ export interface CriterionVerdict {
   note: string;
 }
 
+/** S3: a security weakness the reviewer found in the change (OWASP Top 10:2025). */
+export interface SecurityFinding {
+  /** `high` (blocks the gate), `medium`, `low` */
+  severity: string;
+  /** `A01`…`A10` */
+  category: string;
+  file: string;
+  lines: string;
+  issue: string;
+  fix: string;
+}
+
 export interface Verdict {
   overall: string;
   summary: string;
   criteria: CriterionVerdict[];
+  /** S3: empty when the reviewer found none (and in verdicts kept before S3) */
+  security: SecurityFinding[];
 }
 
 export interface SpecFollow {
@@ -197,6 +211,12 @@ const parseVerdict = (v: unknown): Verdict | null => {
       const x = obj(c);
       return x && typeof x.index === "number"
         ? { index: x.index, text: str(x.text), status: str(x.status), evidence: list(x.evidence, parseEvidence), note: str(x.note) }
+        : null;
+    }),
+    security: list(o.security, (f) => {
+      const x = obj(f);
+      return x && str(x.file)
+        ? { severity: str(x.severity), category: str(x.category), file: str(x.file), lines: str(x.lines), issue: str(x.issue), fix: str(x.fix) }
         : null;
     }),
   };

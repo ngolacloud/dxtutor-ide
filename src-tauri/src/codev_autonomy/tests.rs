@@ -384,6 +384,30 @@ fn a_criterion_not_met_stops_before_the_integration() {
 }
 
 #[test]
+fn a_high_security_finding_stops_before_the_integration() {
+    let w = World::new();
+    w.approve();
+    delegate(&w, &["review", "integrate"]);
+    let mut v = all_met();
+    v["security"] = json!([{"severity": "high", "category": "A05", "file": "src/pay.rs", "lines": "1",
+        "issue": "SQL built from the cart id"}]);
+    let r = rig(&w, Some(vec![verdict_call("v1", v), say("done")]));
+    let before = head(&w);
+    review_now(&r.rt, &w.at(), &w.key, Trigger::SessionFinished);
+    assert_eq!(
+        events(&w),
+        vec![
+            ev("review", "started", "requested"),
+            ev("review", "stopped", "security")
+        ]
+    );
+    // even asked directly, the gate refuses
+    let s = integrate_now(&r.rt, &w.at(), &w.key, Trigger::FunctionalApproved).unwrap();
+    assert_eq!(s.code, "security");
+    assert_eq!(head(&w), before);
+}
+
+#[test]
 fn failing_checks_stop_it_and_the_reviewer_never_runs() {
     let w = World::new();
     delegate(&w, &["review", "integrate"]);

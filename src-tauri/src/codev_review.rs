@@ -996,11 +996,20 @@ meets it: met, not_met or unclear, with evidence — files and lines of this tre
 exercise it (`test`, by name) and check output (`output`, by the check's name, quoting it). When the \
 diff is not enough, read the code with read, grep and glob: you are in a checkout of exactly the tree \
 that would land, and you cannot change anything. Never invent evidence: what you cannot show is \
-unclear. Judge only the criteria — not style, not other work. When the brief lists the specification's \
-requirements the change touches, a criterion the change meets by contradicting one of them (the \
-specification not updated with it) is not_met: say which requirement in its note. When you are done, call \
-review_verdict once with every criterion; if it reports problems, fix them and call it again; then end \
-your turn.";
+unclear. Judge only the criteria — not style, not other work — and security. When the brief lists the \
+specification's requirements the change touches, a criterion the change meets by contradicting one of them \
+(the specification not updated with it) is not_met: say which requirement in its note. Security: read every \
+line the diff adds against the OWASP Top 10:2025 — A01 broken access control and SSRF (a missing \
+authorisation check, a path or URL from the user not confined), A02 misconfiguration, A03 supply chain (a new \
+or unpinned dependency, code fetched at run time), A04 cryptographic failures (weak hashing of passwords, \
+non-cryptographic randomness for tokens, disabled certificate checks, keys in code), A05 injection (SQL, shell \
+commands, HTML, paths, templates or prompts built from input), A06 insecure design (no limits or timeouts), A07 \
+authentication failures, A08 integrity (untrusted deserialization), A09 secrets or personal data in logs, A10 \
+errors that fail open or leak internals. Report each weakness in `security` with the file and lines of this \
+tree: `high` only when it can be exploited as written (it blocks the integration), `medium` and `low` \
+otherwise; never invent one, and `security` is `[]` when you found none. When you are done, call \
+review_verdict once with every criterion and the security list; if it reports problems, fix them and call \
+it again; then end your turn.";
 
 /// At most this many requirements in the reviewer's brief.
 const SPEC_NOTE_MAX: usize = 10;
@@ -1195,8 +1204,9 @@ impl Tool for ReviewVerdictTool {
          not_met or unclear, with evidence — `file` (a path of this tree, `lines` like 12 or 12-30), \
          `test` (a test's name) or `output` (a check's name, quoting it in `detail`) — and a `note` \
          when it is not met or unclear. `overall` is met only when every criterion is met, not_met \
-         when one is not, unclear otherwise. The evidence is checked: fix what it reports and call \
-         it again."
+         when one is not, unclear otherwise. `security` lists the weaknesses you found in the diff \
+         (OWASP Top 10:2025, `category` A01–A10, `severity` high only when exploitable as written), `[]` \
+         when none. The evidence is checked: fix what it reports and call it again."
     }
     fn input_schema(&self) -> Value {
         json!({
@@ -1230,9 +1240,25 @@ impl Tool for ReviewVerdictTool {
                         "required": ["index", "status", "evidence"],
                         "additionalProperties": false
                     }
+                },
+                "security": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "severity": {"enum": ["high", "medium", "low"]},
+                            "category": {"enum": ["A01", "A02", "A03", "A04", "A05", "A06", "A07", "A08", "A09", "A10"]},
+                            "file": {"type": "string"},
+                            "lines": {"type": "string"},
+                            "issue": {"type": "string"},
+                            "fix": {"type": "string"}
+                        },
+                        "required": ["severity", "category", "file", "lines", "issue"],
+                        "additionalProperties": false
+                    }
                 }
             },
-            "required": ["overall", "summary", "criteria"],
+            "required": ["overall", "summary", "criteria", "security"],
             "additionalProperties": false
         })
     }
