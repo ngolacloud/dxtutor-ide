@@ -1,0 +1,190 @@
+/* ═════════ feature `agents` — caso de uso ═════════
+   Lançar um agente externo (na pasta aberta ou numa worktree nova só dele), seguir-lhe o estado pelo PTY, pará-lo
+   e limpar a worktree. Cada arranque passa pela aprovação partilhada — o comando exacto e o aviso de que o agente
+   corre fora da política e da sandbox do dxtutor — e vai ao registo de auditoria antes e com o resultado; sem
+   auditoria não corre. O terminal (o xterm) é da vista: o caso de uso só lhe dá o tamanho e os eventos. */
+
+import { isActivity, ordered, startCommand, terminalId, type AgentCli, type AgentRun, type AgentWorktree } from "../domain/agents";
+import type { AgentsBackend, ApprovalPort, AuditPort, Copy, NotifierPort, PtyPort, WorkspacePort, WorktreeInfo } from "./ports";
+
+export interface AgentsDeps {
+  backend: AgentsBackend;
+  pty: PtyPort;
+  human: ApprovalPort;
+  audit: AuditPort;
+  workspace: WorkspacePort;
+  notifier: NotifierPort;
+  copy: Copy;
+  now?: () => number;
+}
+
+export interface StartOptions {
+  worktree: boolean;
+  /** o tamanho inicial do terminal (a vista ajusta-o depois) */
+  rows?: number;
+  cols?: number;
+}
+
+export type DataListener = (id: string, data: string) => void;
+
+export function makeAgents(d: AgentsDeps) {
+  const now = d.now ?? Date.now;
+  const runs = new Map<string, AgentRun>();
+  let clis: AgentCli[] | null = null;
+  let kept: WorktreeInfo[] = [];
+  let seq = 0;
+  const changed = new Set<() => void>();
+  const data = new Set<DataListener>();
+  /* o que o terminal escreveu antes de a vista o mostrar (e para a voltar a desenhar): o fim, até BACKLOG */
+  const backlog = new Map<string, string>();
+  const BACKLOG = 512 * 1024;
+  const emit = (): void => changed.forEach((f) => f());
+
+  d.pty.onData((id, s) => {
+    const r = runs.get(id);
+    if (!r) return;
+    if (isActivity(s)) r.lastOutputAt = now();
+    const b = (backlog.get(id) ?? "") + s;
+    backlog.set(id, b.length > BACKLOG ? b.slice(-BACKLOG) : b);
+    data.forEach((f) => f(id, s));
+  });
+  d.pty.onExit((id, code) => {
+    const r = runs.get(id);
+    if (!r || r.exitedAt !== null) return;
+    r.exitedAt = now();
+    r.code = code;
+    emit();
+    void refreshWorktrees();
+  });
+
+  async function detect(force = false): Promise<AgentCli[]> {
+    if (!clis || force) clis = await d.backend.detect().catch(() => []);
+    return clis;
+  }
+
+  async function refreshWorktrees(): Promise<void> {
+    const root = d.workspace.root();
+    if (!root || !d.backend.available()) { kept = []; emit(); return; }
+    // a backend that answers anything but a list (an IPC without the command) leaves none
+    const got: unknown = await d.backend.worktrees(root).catch(() => []);
+    kept = Array.isArray(got) ? (got as WorktreeInfo[]) : [];
+    emit();
+  }
+
+  /** As worktrees de agentes sem corrida viva (sobram de uma corrida que acabou, ou de outra execução). */
+  function leftovers(): WorktreeInfo[] {
+    const live = new Set([...runs.values()].filter((r) => r.exitedAt === null && r.worktree).map((r) => r.worktree!.key));
+    return kept.filter((w) => !live.has(w.key));
+  }
+
+  async function start(agent: string, o: StartOptions): Promise<AgentRun | null> {
+    const root = d.workspace.root();
+    if (!d.backend.available() || !root) { d.notifier.toast(d.copy("needFolder")); return null; }
+    const cli = (await detect()).find((c) => c.id === agent);
+    if (!cli) { d.notifier.toast(d.copy("unknown", { agent })); return null; }
+    if (!cli.found) { d.notifier.toast(d.copy("missing", { label: cli.label, install: cli.install })); return null; }
+
+    let plan: Awaited<ReturnType<AgentsBackend["worktreePlan"]>> | null = null;
+    if (o.worktree) {
+      try { plan = await d.backend.worktreePlan(root, agent); } catch (e) { d.notifier.toast(d.copy("worktreeFailed", { error: String(e) })); return null; }
+      if (!plan.available) { d.notifier.toast(d.copy("noWorktree", { reason: plan.reason ?? "" })); return null; }
+    }
+    const cwd = plan ? plan.path : root;
+    const command = startCommand(cli, cwd, plan?.command || null);
+    const scope = plan ? d.copy("scopeWorktree", { branch: plan.branch, path: plan.path }) : d.copy("scopeFolder", { path: root });
+    const decision = await d.human.approve({ title: d.copy("approveTitle", { label: cli.label }), command, scope });
+    const entry = { action: "agents.start", command, scope, approved: decision.approved, reason: decision.reason || d.copy("outsidePolicy"), decidedAt: decision.decidedAt };
+    try { await d.audit.record(root, entry); } catch (e) { d.notifier.toast(d.copy("noAudit", { error: String(e) })); return null; }
+    if (!decision.approved) return null;
+
+    let worktree: AgentWorktree | null = null;
+    if (plan) {
+      try {
+        const w = await d.backend.worktreeCreate(root, plan.key, plan.command);
+        worktree = { key: w.key, branch: w.branch ?? plan.branch, path: w.path };
+      } catch (e) {
+        void d.audit.record(root, { ...entry, outcome: "failed", reason: String(e) }).catch(() => {});
+        d.notifier.toast(d.copy("worktreeFailed", { error: String(e) }));
+        return null;
+      }
+    }
+    const id = terminalId(agent, ++seq);
+    const t = now();
+    const run: AgentRun = { id, agent, label: cli.label, cwd: worktree ? worktree.path : root, worktree, startedAt: t, lastOutputAt: t, exitedAt: null, code: null };
+    runs.set(id, run);
+    try {
+      await d.backend.spawn({ id, rows: o.rows ?? 30, cols: o.cols ?? 100, agent, cwd: run.cwd });
+    } catch (e) {
+      runs.delete(id);
+      backlog.delete(id);
+      void d.audit.record(root, { ...entry, outcome: "failed", reason: String(e) }).catch(() => {});
+      d.notifier.toast(d.copy("startFailed", { label: cli.label, error: String(e) }));
+      emit();
+      return null;
+    }
+    void d.audit.record(root, { ...entry, outcome: "ok" }).catch(() => {});
+    emit();
+    if (worktree) void refreshWorktrees();
+    return run;
+  }
+
+  async function stop(id: string): Promise<void> {
+    const r = runs.get(id);
+    if (r && r.exitedAt === null) await d.pty.kill(id).catch(() => false);
+  }
+
+  /** Esquecer uma corrida que acabou (o terminal sai da lista). */
+  function dismiss(id: string): void {
+    const r = runs.get(id);
+    if (r && r.exitedAt !== null) { runs.delete(id); backlog.delete(id); emit(); }
+  }
+
+  /** Remove a worktree `key` (aprovada; nunca forçada — alterações por commitar mantêm-na; o ramo fica). */
+  async function removeWorktree(key: string): Promise<void> {
+    const root = d.workspace.root();
+    if (!root) return;
+    let plan;
+    try { plan = await d.backend.worktreeRemove(root, key); } catch (e) { d.notifier.toast(String(e)); return; }
+    if (plan.dirty.length) { d.notifier.toast(d.copy("dirty", { files: plan.dirty.slice(0, 5).join(", ") })); return; }
+    const decision = await d.human.approve({ title: d.copy("removeTitle", { key }), command: plan.command, scope: d.copy("scopeFolder", { path: root }), destructive: true });
+    const entry = { action: "agents.worktree.remove", command: plan.command, approved: decision.approved, reason: decision.reason, decidedAt: decision.decidedAt };
+    try { await d.audit.record(root, entry); } catch (e) { d.notifier.toast(d.copy("noAudit", { error: String(e) })); return; }
+    if (!decision.approved) return;
+    try {
+      const r = await d.backend.worktreeRemove(root, key, plan.command);
+      void d.audit.record(root, { ...entry, outcome: r.removed ? "ok" : "failed", reason: r.removed ? entry.reason : `kept: ${r.dirty.join(", ")}` }).catch(() => {});
+      d.notifier.toast(r.removed ? d.copy("removed", { key }) : d.copy("dirty", { files: r.dirty.slice(0, 5).join(", ") }));
+    } catch (e) {
+      void d.audit.record(root, { ...entry, outcome: "failed", reason: String(e) }).catch(() => {});
+      d.notifier.toast(String(e));
+    }
+    await refreshWorktrees();
+  }
+
+  /** Trocar de pasta: as corridas continuam (são terminais), as worktrees listam-se de novo. */
+  function folderChanged(): void {
+    clis = null;
+    void refreshWorktrees();
+  }
+
+  return {
+    available: () => d.backend.available(),
+    detect,
+    start,
+    stop,
+    dismiss,
+    removeWorktree,
+    folderChanged,
+    refreshWorktrees,
+    leftovers,
+    runs: (): AgentRun[] => ordered([...runs.values()]),
+    get: (id: string): AgentRun | undefined => runs.get(id),
+    backlog: (id: string): string => backlog.get(id) ?? "",
+    write: (id: string, s: string) => d.pty.write(id, s),
+    resize: (id: string, rows: number, cols: number) => d.pty.resize(id, rows, cols),
+    onChange: (f: () => void) => { changed.add(f); return () => changed.delete(f); },
+    onData: (f: DataListener) => { data.add(f); return () => data.delete(f); },
+  };
+}
+
+export type Agents = ReturnType<typeof makeAgents>;

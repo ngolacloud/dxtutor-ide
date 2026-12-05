@@ -1,0 +1,358 @@
+//! E1 (the code is written in the editor): what a `bash` changed in the project's files goes back
+//! through the same review as `edit`/`write`.
+//!
+//! With live hunks on ([`crate::agent::Agent::hunks`]), the loop takes a [`Before`] right before a
+//! `bash` runs and, after it, [`changes`] says which files the command wrote. Each text file is put
+//! back as it was ([`restore`]) and proposed as hunks — only the lines that changed — for the human
+//! to accept or reject in the editor; the accepted ones are written by [`crate::hunks::apply`].
+//!
+//! What git does not see is not reviewed: ignored files (build output, `node_modules`) and folders
+//! that are not a git repository. Binary or large files, deleted files and a command that changed
+//! too many files keep what the command did, and the model and the human are told which.
+
+use std::collections::{BTreeSet, HashMap};
+use std::path::Path;
+use std::process::Command;
+
+/// Text files larger than this are kept as the command left them (the review would not help).
+pub const MAX_BYTES: usize = 768 * 1024;
+/// A command that changed more text files than this (a formatter over the whole tree, a lock file
+/// rewrite) keeps them; the human is told to review them in Source Control.
+pub const MAX_FILES: usize = 30;
+
+/// A file as it was before the command.
+#[derive(Debug, Clone, PartialEq)]
+enum Snap {
+    Missing,
+    Bytes(Vec<u8>),
+    /// Too large to keep: a change to it is kept, not reviewed.
+    Large,
+}
+
+/// The working tree before a command: the content of every file git already saw as changed (the
+/// others are as the index has them).
+#[derive(Debug)]
+pub struct Before {
+    dirty: HashMap<String, Snap>,
+}
+
+/// One file the command changed. `None` = the file did not exist (before) or no longer does (after).
+#[derive(Debug, Clone, PartialEq)]
+pub struct FileChange {
+    pub path: String,
+    pub before: Option<Vec<u8>>,
+    pub after: Option<Vec<u8>>,
+    /// Larger than [`MAX_BYTES`] now (its content is not read).
+    pub large: bool,
+}
+
+/// Why a changed file was not put back for review.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kept {
+    Deleted,
+    Binary,
+    Large,
+    TooMany,
+}
+
+impl Kept {
+    pub fn label(self) -> &'static str {
+        match self {
+            Kept::Deleted => "apagado",
+            Kept::Binary => "binário",
+            Kept::Large => "grande",
+            Kept::TooMany => "demasiados ficheiros para rever",
+        }
+    }
+}
+
+/// What to do with what a command changed.
+#[derive(Debug, Default, PartialEq)]
+pub struct Sorted {
+    /// Text files to put back and propose: `(path, before, after)` — `before` `None` = a new file.
+    pub review: Vec<(String, Option<String>, String)>,
+    pub kept: Vec<(String, Kept)>,
+}
+
+/// `git status` of the tree: the paths git sees as changed or new (ignored ones are not listed).
+fn status(root: &Path) -> Option<Vec<String>> {
+    let out = Command::new("git")
+        .args(["status", "--porcelain=v1", "-z", "-uall", "--no-renames"])
+        .current_dir(root)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    Some(
+        text.split('\0')
+            .filter(|e| e.len() > 3)
+            .map(|e| e[3..].to_string())
+            .collect(),
+    )
+}
+
+fn snap(root: &Path, path: &str) -> Snap {
+    let p = root.join(path);
+    match std::fs::metadata(&p) {
+        Err(_) => Snap::Missing,
+        Ok(m) if !m.is_file() => Snap::Missing,
+        Ok(m) if m.len() as usize > MAX_BYTES => Snap::Large,
+        Ok(_) => std::fs::read(&p).map(Snap::Bytes).unwrap_or(Snap::Missing),
+    }
+}
+
+/// The index's copy of a clean file (`None`: git does not know it).
+fn indexed(root: &Path, path: &str) -> Option<Vec<u8>> {
+    Command::new("git")
+        .args(["show", &format!(":{path}")])
+        .current_dir(root)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| o.stdout)
+}
+
+impl Before {
+    /// `None` when the folder is not a git repository (nothing can be reviewed there).
+    pub fn capture(root: &Path) -> Option<Before> {
+        let dirty = status(root)?
+            .into_iter()
+            .map(|p| {
+                let s = snap(root, &p);
+                (p, s)
+            })
+            .collect();
+        Some(Before { dirty })
+    }
+}
+
+/// The files the command changed, by path; `None` when git cannot say.
+pub fn changes(before: &Before, root: &Path) -> Option<Vec<FileChange>> {
+    let now = status(root)?;
+    let paths: BTreeSet<String> = now
+        .into_iter()
+        .chain(before.dirty.keys().cloned())
+        .collect();
+    let mut out = vec![];
+    for path in paths {
+        let after = match snap(root, &path) {
+            Snap::Missing => None,
+            Snap::Bytes(b) => Some(b),
+            Snap::Large => {
+                // kept: say it changed only if it was not already this large file before
+                if before.dirty.get(&path) != Some(&Snap::Large) {
+                    out.push(FileChange {
+                        path,
+                        before: None,
+                        after: None,
+                        large: true,
+                    });
+                }
+                continue;
+            }
+        };
+        let was = match before.dirty.get(&path) {
+            Some(Snap::Bytes(b)) => Some(b.clone()),
+            Some(Snap::Missing) => None,
+            Some(Snap::Large) => continue, // large before: never reviewed
+            None => indexed(root, &path),
+        };
+        if was != after {
+            out.push(FileChange {
+                path,
+                before: was,
+                after,
+                large: false,
+            });
+        }
+    }
+    Some(out)
+}
+
+fn text(b: &[u8]) -> Option<String> {
+    if crate::tools::looks_binary(b) || b.len() > MAX_BYTES {
+        return None;
+    }
+    String::from_utf8(b.to_vec()).ok()
+}
+
+/// Which changes go to the review and which are kept (with why).
+pub fn sort(changes: Vec<FileChange>) -> Sorted {
+    let mut s = Sorted::default();
+    for c in changes {
+        if c.large {
+            s.kept.push((c.path, Kept::Large));
+            continue;
+        }
+        let Some(after) = c.after.as_deref() else {
+            s.kept.push((c.path, Kept::Deleted));
+            continue;
+        };
+        let (Some(new), before) = (text(after), c.before.as_deref().map(text)) else {
+            s.kept.push((c.path, Kept::Binary));
+            continue;
+        };
+        match before {
+            Some(None) => s.kept.push((c.path, Kept::Binary)),
+            Some(Some(old)) => s.review.push((c.path, Some(old), new)),
+            None => s.review.push((c.path, None, new)),
+        }
+    }
+    if s.review.len() > MAX_FILES {
+        let many: Vec<(String, Kept)> = s
+            .review
+            .drain(..)
+            .map(|(p, ..)| (p, Kept::TooMany))
+            .collect();
+        s.kept.extend(many);
+    }
+    s
+}
+
+/// Puts a file back as it was before the command (`None`: it did not exist, so it goes).
+pub fn restore(abs: &Path, before: Option<&str>) -> std::io::Result<()> {
+    match before {
+        Some(text) => std::fs::write(abs, text.as_bytes()),
+        None => match std::fs::remove_file(abs) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        },
+    }
+}
+
+/// The note that goes after the command's output: what went to the human and what stayed.
+pub fn note(reviewed: &[String], kept: &[(String, Kept)]) -> String {
+    let mut s = String::from(
+        "\n\n[dxtutor] Este comando mudou ficheiros do projecto. No IDE o código só muda pelo \
+         editor: ",
+    );
+    if !reviewed.is_empty() {
+        s.push_str(
+            "estas mudanças foram repostas e propostas ao humano como blocos de linhas, e ficou só \
+             o que ele aceitou:\n",
+        );
+        for r in reviewed {
+            s.push_str(&format!("- {r}\n"));
+        }
+    }
+    if !kept.is_empty() {
+        s.push_str("ficaram como o comando as deixou (sem revisão):\n");
+        for (p, k) in kept {
+            s.push_str(&format!("- {p} ({})\n", k.label()));
+        }
+    }
+    s.push_str(
+        "Para mudar código usa `edit`/`edit_lines` (e `write` só para ficheiros novos), nunca a \
+         shell.",
+    );
+    s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn git(root: &Path, args: &[&str]) {
+        let ok = Command::new("git")
+            .args(args)
+            .current_dir(root)
+            .env("GIT_AUTHOR_NAME", "t")
+            .env("GIT_AUTHOR_EMAIL", "t@t")
+            .env("GIT_COMMITTER_NAME", "t")
+            .env("GIT_COMMITTER_EMAIL", "t@t")
+            .output()
+            .unwrap()
+            .status
+            .success();
+        assert!(ok, "git {args:?}");
+    }
+
+    fn repo() -> tempfile::TempDir {
+        let d = tempfile::tempdir().unwrap();
+        git(d.path(), &["init", "-q"]);
+        std::fs::write(d.path().join("a.rs"), "fn a() {}\nfn b() {}\n").unwrap();
+        std::fs::write(d.path().join("b.rs"), "x\n").unwrap();
+        std::fs::write(d.path().join(".gitignore"), "target/\n").unwrap();
+        git(d.path(), &["add", "."]);
+        git(d.path(), &["commit", "-qm", "init"]);
+        d
+    }
+
+    #[test]
+    fn a_command_s_changes_are_found_and_sorted() {
+        let d = repo();
+        let root = d.path();
+        // a file already changed before the command (the human's work in progress)
+        std::fs::write(root.join("b.rs"), "x\ny\n").unwrap();
+        let before = Before::capture(root).unwrap();
+        // the command: sed on a clean file, an append to the dirty one, a new file, a binary, a
+        // deleted file and a large one
+        std::fs::write(root.join("a.rs"), "fn a() {}\nfn c() {}\n").unwrap();
+        std::fs::write(root.join("b.rs"), "x\ny\nz\n").unwrap();
+        std::fs::write(root.join("new.txt"), "hello\n").unwrap();
+        std::fs::write(root.join("img.bin"), [0u8, 1, 2]).unwrap();
+        std::fs::write(root.join("big.json"), "a".repeat(MAX_BYTES + 1)).unwrap();
+        std::fs::remove_file(root.join(".gitignore")).unwrap();
+        let ch = changes(&before, root).unwrap();
+        let s = sort(ch);
+        let review: Vec<_> = s
+            .review
+            .iter()
+            .map(|(p, b, a)| (p.as_str(), b.as_deref(), a.as_str()))
+            .collect();
+        assert!(review.contains(&(
+            "a.rs",
+            Some("fn a() {}\nfn b() {}\n"),
+            "fn a() {}\nfn c() {}\n"
+        )));
+        assert!(
+            review.contains(&("b.rs", Some("x\ny\n"), "x\ny\nz\n")),
+            "the dirty file's own before"
+        );
+        assert!(review.contains(&("new.txt", None, "hello\n")));
+        assert!(s.kept.contains(&("img.bin".into(), Kept::Binary)));
+        assert!(s.kept.contains(&(".gitignore".into(), Kept::Deleted)));
+        assert!(s.kept.contains(&("big.json".into(), Kept::Large)));
+        assert_eq!(review.len(), 3);
+    }
+
+    #[test]
+    fn ignored_output_and_untouched_files_are_not_reviewed() {
+        let d = repo();
+        let root = d.path();
+        let before = Before::capture(root).unwrap();
+        std::fs::create_dir_all(root.join("target")).unwrap();
+        std::fs::write(root.join("target/out.rs"), "o").unwrap();
+        assert_eq!(changes(&before, root).unwrap(), vec![]);
+    }
+
+    #[test]
+    fn restore_puts_back_or_removes() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("f");
+        std::fs::write(&p, "after").unwrap();
+        restore(&p, Some("before")).unwrap();
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "before");
+        restore(&p, None).unwrap();
+        assert!(!p.exists());
+        restore(&p, None).unwrap(); // already gone: fine
+    }
+
+    #[test]
+    fn many_files_are_kept_and_outside_git_nothing_is_seen() {
+        let changes: Vec<FileChange> = (0..=MAX_FILES)
+            .map(|i| FileChange {
+                path: format!("f{i}"),
+                before: Some(b"a\n".to_vec()),
+                after: Some(b"b\n".to_vec()),
+                large: false,
+            })
+            .collect();
+        let s = sort(changes);
+        assert!(s.review.is_empty());
+        assert_eq!(s.kept.len(), MAX_FILES + 1);
+        assert!(s.kept.iter().all(|(_, k)| *k == Kept::TooMany));
+        let d = tempfile::tempdir().unwrap();
+        assert!(Before::capture(d.path()).is_none());
+    }
+}

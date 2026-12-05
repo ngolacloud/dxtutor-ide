@@ -670,6 +670,7 @@ impl ProjectStore {
                     key_prefix: plan.key_prefix.clone(),
                     lang: Some(lang.to_string()),
                     checks: None,
+                    guided: None,
                 },
             )?;
         }

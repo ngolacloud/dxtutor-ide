@@ -2427,6 +2427,41 @@ fn an_issue_done_before_the_sprint_is_not_counted_as_its_work() {
 }
 
 #[test]
+fn the_guided_gate_is_on_by_default_and_the_project_can_turn_it_off() {
+    let mut s = store();
+    assert!(s.guided(ROOT).unwrap(), "no project yet: on");
+    assert!(s.load(ROOT, T0).unwrap().guided);
+    let p = s
+        .apply(
+            ROOT,
+            "Walter",
+            T0,
+            op(serde_json::json!({"op": "settings", "guided": false})),
+        )
+        .unwrap();
+    assert!(!p.guided && !s.guided(ROOT).unwrap());
+    // another setting leaves it as it is
+    let p = s
+        .apply(
+            ROOT,
+            "Walter",
+            T0,
+            op(serde_json::json!({"op": "settings", "iter_days": 7})),
+        )
+        .unwrap();
+    assert!(!p.guided);
+    let p = s
+        .apply(
+            ROOT,
+            "Walter",
+            T0,
+            op(serde_json::json!({"op": "settings", "guided": true})),
+        )
+        .unwrap();
+    assert!(p.guided);
+}
+
+#[test]
 fn the_mandatory_checks_are_kept_on_the_project() {
     let mut s = store();
     assert!(s.load(ROOT, T0).unwrap().checks.is_empty());

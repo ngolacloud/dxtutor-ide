@@ -541,6 +541,17 @@ test("H1: /comandos mostra a sandbox do projecto e deixa confiá-la", async () =
   expect(t.gateway.trust).toHaveBeenCalledWith("/proj", "sandbox");
 });
 
+test("S1: /comandos diz que as regras allow do repositório não contam e deixa confiá-las", async () => {
+  const t = setup("permissions");
+  (t.gateway.extensions as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+    commands: [], skills: [], hooks: { present: false, trusted: false }, mcp: { present: false, trusted: false },
+    sandbox: { present: false, trusted: false }, permissions: { present: true, trusted: false }, mcpServers: [],
+  });
+  await t.chat.commandsMenu();
+  expect(t.calls.some((c) => c.startsWith("text ") && c.includes("`.dxtutor/permissions.json`"))).toBe(true);
+  expect(t.gateway.trust).toHaveBeenCalledWith("/proj", "permissions");
+});
+
 test("MCP: /comandos says which server needs sign-in and which tools wait for review (only those)", async () => {
   const t = setup();
   (t.gateway.extensions as ReturnType<typeof vi.fn>).mockResolvedValueOnce(

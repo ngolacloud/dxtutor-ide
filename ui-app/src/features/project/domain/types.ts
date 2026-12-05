@@ -161,6 +161,8 @@ export interface Project {
   dod: string[];
   /** The mandatory checks (the integration gate); empty: not set — the detected test command. */
   checks: Check[];
+  /** E4: the guided gate — Co-Dev changes production code only for an issue or a requirement (on by default). */
+  guided: boolean;
   issues: Issue[];
   sprints: Sprint[];
   releases: Release[];
@@ -349,6 +351,7 @@ export function parseProject(v: unknown): Project | null {
       .filter(isObj)
       .map((c) => ({ name: str(c.name), command: str(c.command) }))
       .filter((c) => c.name && c.command),
+    guided: v.guided !== false,
     issues: arr(v.issues).filter(isObj).map(parseIssue).filter((i) => i.key),
     sprints: arr(v.sprints)
       .filter(isObj)

@@ -9,7 +9,7 @@ import { esc } from "../../../core";
 import type { HarnessState } from "../application/harness";
 import { contextPct, contextWindow } from "../domain/run-state";
 import { md } from "./chat-view";
-import type { McpServerInfo } from "../domain/agent-events";
+import type { McpServerInfo, TrustKind } from "../domain/agent-events";
 import { translator } from "../../../app/i18n";
 import { CODEV_MCP_MESSAGES } from "./mcp-messages";
 
@@ -87,14 +87,21 @@ function permissionsSection(st: HarnessState): string {
   const p = st.permissions;
   if (!p) return sec("Permissions", empty("Loading…"));
   const ta = (name: string, v: string[]) => `<textarea class="hx-ta" name="${name}" rows="5" spellcheck="false">${esc(v.join("\n"))}</textarea>`;
+  const codes = (v: string[]) => v.map((r) => `<code>${esc(r)}</code>`).join(" ") || "—";
   const user = p.user.allow.length || p.user.deny.length
-    ? `<div class="hx-dim">Your rules for every project (${esc(p.userFile ?? "")}): allow ${p.user.allow.map((r) => `<code>${esc(r)}</code>`).join(" ") || "—"} · deny ${p.user.deny.map((r) => `<code>${esc(r)}</code>`).join(" ") || "—"}</div>`
+    ? `<div class="hx-dim">Your rules for every project (${esc(p.userFile ?? "")}): allow ${codes(p.user.allow)} · deny ${codes(p.user.deny)}</div>`
+    : "";
+  const folder = p.folder.allow.length || p.folder.deny.length
+    ? `<div class="hx-dim">Your «Allow always» for this folder (${esc(p.folderFile ?? "")}, never in the repository): allow ${codes(p.folder.allow)}</div>`
+    : "";
+  const trust = p.project.allow.length && !p.projectTrusted
+    ? `<div class="hx-row"><span class="hx-warn">The allow rules above came with the repository and do not count until you trust them.</span> <button class="hx-btn" data-action="hx-trust" data-on="permissions"><span>Trust</span></button></div>`
     : "";
   return sec(
     "Permissions",
-    `<div class="hx-dim">This project's rules, in <code>${esc(p.projectFile)}</code> — the same file «Allow always» writes to. One rule per line: a tool name (<code>edit</code>, <code>run_tests</code>) or <code>bash:</code> and the start of a command (<code>bash:cargo test</code>). Deny wins over allow; protected files and dangerous commands always ask.</div>
-     <div class="hx-form" data-action="hx-perm-form"><label><span>Allow</span>${ta("allow", p.project.allow)}</label><label><span>Deny</span>${ta("deny", p.project.deny)}</label></div>
-     <button class="hx-btn pri" data-action="hx-perm-save"><span>Save rules</span></button>${user}`,
+    `<div class="hx-dim">This project's rules, in <code>${esc(p.projectFile)}</code> — shared with the team through the repository. One rule per line: a tool name (<code>edit</code>, <code>run_tests</code>) or <code>bash:</code> and the start of a command (<code>bash:cargo test</code>). Deny wins over allow and always counts; the allow rules count once trusted (saving here trusts them as saved). Protected files and dangerous commands always ask.</div>
+     <div class="hx-form" data-action="hx-perm-form"><label><span>Allow</span>${ta("allow", p.project.allow)}</label><label><span>Deny</span>${ta("deny", p.project.deny)}</label></div>${trust}
+     <button class="hx-btn pri" data-action="hx-perm-save"><span>Save rules</span></button>${folder}${user}`,
   );
 }
 
@@ -134,7 +141,7 @@ export function mcpRows(servers: McpServerInfo[]): string {
 function extensionsSection(st: HarnessState): string {
   const x = st.extensions;
   if (!x) return sec("MCP and hooks", empty("Loading…"));
-  const trust = (f: { present: boolean; trusted: boolean }, kind: "hooks" | "mcp" | "sandbox" | "llm") =>
+  const trust = (f: { present: boolean; trusted: boolean }, kind: TrustKind) =>
     !f.present ? `<span class="hx-dim">not defined</span>` : f.trusted ? `<span class="hx-ok">trusted ✓</span>` : `<button class="hx-btn" data-action="hx-trust" data-on="${kind}"><span>Trust</span></button>`;
   return sec(
     "MCP and hooks",

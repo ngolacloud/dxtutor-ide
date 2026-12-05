@@ -326,7 +326,13 @@ pub fn parse_hunks(diff: &str) -> (String, Vec<Hunk>, bool) {
 
 fn diff_of(root: &Path, path: &str, staged: bool) -> Result<String, String> {
     let p = gitx::check_path(path)?;
-    let mut args = vec!["diff", "--no-color", "--no-ext-diff", "-U3"];
+    let mut args = vec![
+        "diff",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "-U3",
+    ];
     if staged {
         args.push("--cached");
     }
@@ -1130,6 +1136,7 @@ pub fn lane_commit(
             "--binary",
             "--no-color",
             "--no-ext-diff",
+            "--no-textconv",
             "HEAD",
             "--",
         ];

@@ -19,7 +19,7 @@ import { paceCps } from "./domain/composer";
 import { pairState } from "../../app/pair-state";
 import { codevUndo } from "../../app/codev-undo";
 import { changeSetsSignal } from "../../app/change-sets-signal";
-import { parseAgentEvent } from "./domain/agent-events";
+import { parseAgentEvent, type AgentEvent } from "./domain/agent-events";
 /** The session id of the hunks mirrored from the PairCode host (RF-S09). */
 const MIRROR = "pair-mirror";
 import { presenter, gate, beat } from "./ui/chat-view";
@@ -341,6 +341,22 @@ let firstSession = true;
 export const codevSessions = makeCodevSessions({
   copy,
   make: (ctx) => {
+    /* E1: a sessão à vista numa worktree segue-se ao vivo, só de leitura: o ficheiro que está a escrever com
+       os blocos que já chegaram, redesenhado no início e no fim de cada bloco (juntos em 150 ms) */
+    let livePath: string | null = null;
+    let liveTimer: ReturnType<typeof setTimeout> | null = null;
+    const followWorktree = (s: string, e: AgentEvent): void => {
+      const wt = ctx.worktree();
+      if (!wt) return;
+      if (e.kind === "hunk_applied" || e.kind === "done") return worktrees.forgetLive(wt.key);
+      if (e.kind === "hunk_start") livePath = e.path;
+      if ((e.kind !== "hunk_start" && e.kind !== "hunk_end") || !livePath || liveTimer || !ctx.selected()) return;
+      const path = livePath;
+      liveTimer = setTimeout(() => {
+        liveTimer = null;
+        void worktrees.followLive(wt, path, (now) => hunkReview.proposal(s, path, now));
+      }, 150);
+    };
     const view = makeSessionView(
       {
         label: ctx.label,
@@ -390,6 +406,7 @@ export const codevSessions = makeCodevSessions({
         event: (s, e) => {
           hunkReview.sink.event(s, e);
           pairState.codevOut(e);
+          followWorktree(s, e);
         },
         // fase 3: os blocos de uma sessão numa worktree são de outra árvore — vêem-se só de leitura
         open: (path) => {

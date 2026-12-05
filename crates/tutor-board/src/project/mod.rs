@@ -33,9 +33,11 @@ pub mod integration;
 pub mod methods;
 pub mod plan;
 pub mod reports;
+pub mod reverse;
 pub mod risks;
 pub mod runbooks;
 pub mod schema;
+pub mod spec;
 pub mod testhist;
 
 use std::collections::{BTreeMap, HashMap};
@@ -268,6 +270,8 @@ pub struct Project {
     pub dod: Vec<String>,
     /// The mandatory checks (the integration gate); empty: not set — the detected test command.
     pub checks: Vec<Check>,
+    /// E4: the guided gate — Co-Dev changes production code only for an issue or a requirement (on by default).
+    pub guided: bool,
     pub issues: Vec<Issue>,
     pub sprints: Vec<Sprint>,
     pub releases: Vec<Release>,
@@ -477,6 +481,9 @@ pub enum Op {
         /// The mandatory checks (empty: back to the detected test command).
         #[serde(default)]
         checks: Option<Vec<Check>>,
+        /// E4: the guided gate on or off.
+        #[serde(default)]
+        guided: Option<bool>,
     },
     CreateIssue {
         title: String,
@@ -1080,6 +1087,11 @@ impl ProjectStore {
         )?;
         tx.commit()?;
         Ok(state)
+    }
+
+    /// E4: whether the guided gate is on for `root` — on when the project has no row yet (the default).
+    pub fn guided(&self, root: &str) -> Result<bool, ProjectError> {
+        guided_of(&self.conn, root)
     }
 
     /// The project's mandatory checks (the integration gate, Multi Co-Dev phases 2 and 4); empty
@@ -1995,7 +2007,14 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
             key_prefix,
             lang,
             checks,
+            guided,
         } => {
+            if let Some(g) = guided {
+                c.execute(
+                    "UPDATE projects SET guided = ?2 WHERE root = ?1",
+                    params![root, g],
+                )?;
+            }
             if let Some(v) = checks {
                 let v = valid_checks(v)?;
                 c.execute(
@@ -3233,6 +3252,16 @@ fn project_in(dir: &str, root: &str) -> Option<String> {
     (!p.is_empty()).then_some(p)
 }
 
+fn guided_of(c: &Connection, root: &str) -> Result<bool, ProjectError> {
+    Ok(c.query_row(
+        "SELECT guided FROM projects WHERE root = ?1",
+        params![root],
+        |r| r.get::<_, bool>(0),
+    )
+    .optional()?
+    .unwrap_or(true))
+}
+
 fn read_project(c: &Connection, root: &str) -> Result<Project, ProjectError> {
     #[allow(clippy::type_complexity)]
     let (key_prefix, method, iter_days, wip, dor, dod, checks): (
@@ -3497,6 +3526,7 @@ fn read_project(c: &Connection, root: &str) -> Result<Project, ProjectError> {
         checks: checks
             .and_then(|c| serde_json::from_str(&c).ok())
             .unwrap_or_default(),
+        guided: guided_of(c, root)?,
         issues,
         sprints,
         releases,

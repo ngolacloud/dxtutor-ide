@@ -18,6 +18,10 @@ features em Clean Architecture (`ui-app/src/features/codev/`,
 | **Lint de arquitectura** | `npm run arch:check` (`scripts/arch-check.sh`) |
 | App completa (embute a UI em compile-time) | `npm run dev` / `npm run build` |
 
+O `ui:test` usa no máximo 6 workers (`ui-app/vitest.config.ts`, medido em 2026-12-03): com ~21 o 1.º `bootApp` de
+cada ficheiro passava de ~1 s para 11–20 s e dava falhas por tempo limite com a máquina carregada; mais workers só
+disputam a CPU. Para outro número, `npm run ui:test -- --maxWorkers=N`.
+
 O Tauri embute `ui-app/dist` em **compile-time** (`beforeBuildCommand` corre
 `ui:build`): para ver uma mudança de UI na app, é preciso `ui:build` **e** rebuild
 do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/target/`).
@@ -27,7 +31,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 367 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 373 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -47,7 +51,7 @@ dependências — só `bash`/`awk`/`grep`). Verifica:
   terminal, mensagens a um agente/par/assistente em curso, ditado, gravações com debounce) e os puros e baratos.
 - **A7–A8** — fronteiras da Clean Architecture das features extraídas (abaixo).
   A var `FEATURES` do `arch-check.sh` lista quais governam (hoje `codev`, `ext`,
-  `codereview`, `scm`, `debug`, `board`, `visualizer`, `infra`, `panel`, `learn`, `arch`, `testing`, `lsp`, `project`, `hood` — o «Under the hood» e o traço reais da A8 — `ops` — o separador Ops da A9 —, `codebase` — Dependencies e Onboarding da A10 —, `comments`, `welcome` — a página de boas-vindas da r23 F6 — `protect` — a protecção de dados da r23 F4a — `vault` — o Vault da r23 F4c — `deploy` — o deploy guiado da r23 F4c2 — e `integration` — o painel «Rever e integrar» da fase 4 do Multi Co-Dev — `editing` — pares, aspas e indentação ao escrever — e `explorer-menu` — o botão direito numa pasta do explorador, com o fluxo do projecto: backlog pelo Co-Dev, Project, conversa, testes, lint, RUN, terminal); cada nova
+  `codereview`, `scm`, `debug`, `board`, `visualizer`, `infra`, `panel`, `learn`, `arch`, `testing`, `lsp`, `project`, `hood` — o «Under the hood» e o traço reais da A8 — `ops` — o separador Ops da A9 —, `codebase` — Dependencies e Onboarding da A10 —, `comments`, `welcome` — a página de boas-vindas da r23 F6 — `protect` — a protecção de dados da r23 F4a — `vault` — o Vault da r23 F4c — `deploy` — o deploy guiado da r23 F4c2 — e `integration` — o painel «Rever e integrar» da fase 4 do Multi Co-Dev — `editing` — pares, aspas e indentação ao escrever —, `agents` — as CLIs de agentes de outros em terminais do dxtutor —, `sessions` — a barra lateral projecto → checkout → conversa/agente — e `explorer-menu` — o botão direito numa pasta do explorador, com o fluxo do projecto: backlog pelo Co-Dev, Project, conversa, testes, lint, RUN, terminal); cada nova
   extracção acrescenta-se lá. A `arch` (Studio de arquitectura de sistema, separador «Architecture»)
   é uma feature nova e tipada, separada do Studio do catálogo cloud (`features/studio.ts`). Nota: desde a U4i do ADR-0004 nenhuma
   feature tem `@ts-nocheck` (os resíduos `infra.ts`/`visualizer.ts` e o interpretador `vzRun`
@@ -102,6 +106,77 @@ features/codev.ts  RESÍDUO strangler (fora da subárvore): publica os shims win
   os consumidores (app.ts/board.ts) migrarem (passo 6 do ADR: trocar `window.FS`
   por comandos Tauri).
 
+### O código só muda pelo editor (E1, conjunto 19, `docs/v2/RF-CODEV-STREAM.md` §10a)
+
+Regra do dono (2026-12-04): o Dev acompanha no editor o que o agente escreve, e nunca um ficheiro inteiro para
+mudar uma parte. O `write` só cria ficheiros (num que existe: `REWRITE_REFUSED`, salvo `rewrite: true` + `reason`,
+que pergunta SEMPRE ao humano); com os hunks ligados, o que um `bash` escreve é reposto e proposto como hunks
+(`tutor_agent::bash_review`, chamada `<bash>~n` com `via`), e só fica o aceite; a sessão à vista numa worktree
+segue-se ao vivo, só de leitura (`worktrees.followLive`). Os agentes externos escrevem no disco deles (o ACP é o
+caminho). Testes: `cargo test -p tutor-agent bash_review --test hunks_loop --test flow --test tools`.
+
+### A especificação antes do código (E2, conjunto 20, `tutor_board::project::spec`)
+
+Engenharia, não vibe coding (decisão do dono, 2026-12-04): requisitos, regras, qualidade e decisões são ficheiros
+do projecto, revistos como código. `docs/spec/README.md` (o produto e o `## Contexto`: mercado, moeda, público,
+modelo de venda, onde corre, dados pessoais), `requirements.md` (`## RF-n — título`, `Prioridade:` MoSCoW, `Estado:`,
+`Regras:`, `Código:` — onde vive —, `Critérios:` em Dado/Quando/Então), `business-rules.md` (`RN-n`), `quality.md`
+(`RNF-n`: `Característica:` ISO/IEC 25010, `Métrica:`, `Verificação:`), `constraints.md` (`RT-n`) e
+`docs/adr/NNNN-*.md` (`Estado:`, Contexto, Decisão, Consequências). Chaves em português ou inglês.
+- **As regras são do Rust** (`spec::check`): ids únicos e no ficheiro do seu tipo, referências que existem, critérios
+  GWT, prioridade, característica/métrica/verificação, ADR com estado e secções, `Código:` de um RF implementado que
+  existe. O que só o humano sabe é `gap` (contexto por responder, prioridade em falta), nunca um palpite.
+- **Rastreio** (`spec::trace`): de um caminho, os RF cujo `Código:` o cobre, as RN que seguem e os OUTROS requisitos
+  que seguem as mesmas RN (onde a mudança pode partir algo) — e os ADR que os nomeiam.
+- **Co-Dev:** a `ide` do conjunto 20 (`IdeTool.spec`, `host_tools_v20` no lugar da 14) tem `spec.check`, `spec.show` e
+  `spec.trace` (este junta as issues do Project que nomeiam os ids); lê a especificação da árvore em que a sessão
+  trabalha (uma worktree, no Multi Co-Dev). O `/spec <contexto>` (comando embutido) pergunta primeiro, num só
+  `ask_human` (mercado, moeda, público, venda, onde corre, dados pessoais e a lei, metas de qualidade), e escreve só em
+  `docs/spec`/`docs/adr`, pelo editor (E1); o `/backlog` passa a nomear o RF de cada issue; a skill `specification`
+  diz para fazer `spec.trace` antes de mudar código. Seguem-se a vista na UI e a ligação issue↔RF (E2b); o reverso (E3)
+  e a porta guiada (E4) estão abaixo.
+- Testes: `cargo test -p tutor-board spec::`, `cargo test -p dxtutor-ide --lib ide_tool host_tools`,
+  `cargo test -p tutor-agent extensions::`.
+
+### A especificação do código que já existe (E3, `tutor_board::project::reverse`, `/reverse`)
+
+O reverso (a ideia da engenharia reversa para especificações — crédito ao projecto Reversa só pela ideia; nada do
+texto dele) é nativo e não precisa de outro conjunto de ferramentas: o `/reverse <contexto>` é um comando embutido e,
+ao expandi-lo, o `codev_agent::send` junta-lhe o plano que o anfitrião calcula da pasta em que a sessão trabalha
+(`reverse_plan_note`: `project_files` + tamanhos, `spec::load`, preços do `tutor_agent::cost::PRICES`).
+- **O plano é puro** (`reverse::plan`): as unidades (pastas debaixo dos contentores `src`/`crates`/`apps`…, divididas
+  enquanto passam de 60 ficheiros, no máximo 40; testes, vendored e gerados não contam), as fases — `scout`
+  (`docs/spec/README.md`), `modules` (`docs/spec/modules/<unidade>.md`), `rules` (RN e RF com o `Código:` real),
+  `architecture` (`docs/spec/architecture.md`, Mermaid de contexto e contentores, que o Studio importa), `quality`
+  (RNF, RT e ADR `Proposto`) e `review` (`spec.check` sem erros) —, as feitas (deduzidas dos ficheiros: parar e voltar
+  a escrever `/reverse` continua onde ficou) e a estimativa (intervalo de tokens e dólares por modelo) do que falta.
+- **O pedido** manda mostrar o plano e perguntar (`ask_human`, uma vez) antes de ler, fazer UMA fase por turno e parar,
+  escrever só documentos (pelo editor, E1), e marcar o que só se deduziu com `Confiança: inferida`, que o `spec.check`
+  dá como lacuna `INFERRED` até uma pessoa o confirmar.
+- Testes: `cargo test -p tutor-board reverse:: spec::`, `cargo test -p tutor-agent extensions::`,
+  `cargo test -p dxtutor-ide --lib the_reverse_plan extensions_status`.
+
+### A porta guiada (E4, conjunto 21, `codev_agent::guided_gate`)
+
+Regra do dono (2026-12-04): o Co-Dev muda código de PRODUÇÃO só para uma issue ou um requisito. Por projecto, ligada
+por omissão (`projects.guided`, migração 21; `Op::Settings{guided}`; caixa «Co-Dev guided» nas Settings do Project).
+- **A regra é do Rust:** no `send`, depois da política, das regras do arquitecto e dos papéis e ANTES das reservas, o
+  `guided_gate` recusa uma escrita (ou os hunks de um `bash`) num ficheiro de produção (`reverse::is_production`:
+  código-fonte que não é teste, documento, gerado nem vendored) quando a conversa não tem issue (`policy.origin.issue`)
+  nem ligação, e a recusa diz ao modelo o caminho: `spec.trace`/`spec.show`, `ask_human`, escrever o requisito em
+  `docs/spec/requirements.md`, `work.bind`. Testes e documentos mudam sem isto. Explain e Learning Track não passam
+  pelo Co-Dev: não são afectados.
+- **`ide` `work.bind`** (só no conjunto 21, `IdeTool.work`, `host_tools_v21`; o 20 passa a `toolset == 20`): pergunta
+  SEMPRE ao humano (não é leitura). `{"requirement": "RF-n"}` só se o requisito existir na especificação da árvore da
+  sessão (`spec_folder`: a worktree, no Multi Co-Dev) e tiver critérios — a ligação vale para a conversa;
+  `{"trivial": "<motivo>"}` (≤ 300 caracteres) vale só para o pedido actual (o `send` limpa-a). Os dois de uma vez, ou
+  nenhum, são recusados. A pergunta mostra o requisito e os critérios, ou o motivo; a decisão vai para a auditoria.
+- **Quem não é guiado:** uma sessão de conjunto < 21 (retoma como era), o projecto com a caixa desligada, e o Co-Dev
+  sem janela e as medições do harness (`StartSpec.unguided`: ninguém responde ao `work.bind`).
+- Em falta (E4b): a revisão de integração confirmar que a especificação acompanhou a mudança.
+- Testes: `cargo test -p tutor-board guided migration_21 is_production`, `cargo test -p dxtutor-ide --lib
+  the_guided_gate toolset_21 host_tools`, `tests/project.gate.test.ts`.
+
 ### Tokens do agente v2 (fase 1)
 
 O primeiro pedido de uma conversa neste repositório desceu de ~17k para ~7k tokens
@@ -112,7 +187,7 @@ O primeiro pedido de uma conversa neste repositório desceu de ~17k para ~7k tok
   tem de saber SEMPRE vai no início deste ficheiro.
 - **Resultados**: `read` dá 500 linhas sem `limit` (28 KB no máximo), `grep` 150 linhas com o total,
   `bash` 20k caracteres (sobretudo o fim), a rede do loop 30k; cada corte diz como pedir o resto.
-- **Conjunto 9** (`TOOLSET_VERSION`): `finish_issue` só nas sessões de uma issue, `arch_propose` só
+- **Conjunto 9** (`TOOLSET_VERSION`, hoje 21): `finish_issue` só nas sessões de uma issue, `arch_propose` só
   nas de arquitectura (`SessionMeta.scopes`, gravado; uma retoma usa o gravado). Mudar a descrição
   de uma ferramenta muda o prefixo das sessões antigas: vai sempre atrás de uma versão nova.
 - **Cache**: o breakpoint do system prompt do Claude vive 1 hora (escrita a 2×, as pausas de revisão
@@ -873,6 +948,52 @@ R4 integração.
   (`services.panel.redrawServices`). O passo `run` do auto-teste corre um Makefile real numa pasta temporária: Ctrl+R,
   aprovação, níveis, filtro, ligação, barra, cartão, modo debug e Shift+F5. Testes: `tests/runner.card.test.ts`.
 
+## Agentes externos ao lado do Co-Dev (`src-tauri/src/agents.rs`, `ui-app/src/features/agents/`, 2026-12-04)
+
+Decisão do dono (as capturas do Orca/Cursor/T3 Code são só referência: nunca os nomes nem o aspecto deles): as CLIs de
+agentes de outros — Claude Code, Codex CLI, Gemini CLI, Aider, OpenCode — correm num terminal do dxtutor, na pasta
+aberta ou numa worktree só delas, com estado e idade. Fase 1 de 4 (2: barra lateral por projecto; 3: resumo do diff no
+chat; 4: pré-visualização localhost e quotas).
+- **Regras no Rust:** só correm os programas do `agents::CATALOG` (ids que nunca são os dos fornecedores do Co-Dev),
+  achados no PATH da shell de login; a UI manda o id, nunca uma linha de comando. `pty::spawn_agent` lança-o num PTY
+  com o ambiente da shell de login e a máscara SEM retenção (é interactivo). A worktree é a do `gitwork::codev` noutra
+  base (`app_local_data_dir/agent-worktrees`, à parte das dos Co-Devs), num ramo NOVO `agent/<agente>-<n>`:
+  `agents::next_key` salta as worktrees e os ramos que existem (um ramo antigo nunca é reaproveitado); criar só corre o
+  comando aprovado; remover nunca força e o ramo fica. Comandos `agents_detect`, `agents_spawn`, `agents_worktree_plan`,
+  `agents_worktree_create`, `agents_worktrees`, `agents_worktree_remove` (373).
+- **O agente corre FORA da política, da sandbox e da redacção do dxtutor** (é o programa do fabricante, com a conta da
+  pessoa): o diálogo partilhado mostra o comando exacto (os git da worktree e o programa) e o registo de auditoria
+  (`agents.start`, `agents.worktree.remove`; feature `agents`) recebe-o antes e com o resultado — sem auditoria não corre.
+- **UI** (A7/A8): `domain/agents.ts` (estado `working`/`quiet`/`done`/`failed` — «quiet» é o silêncio no terminal, nunca
+  «à tua espera», as CLIs não o dizem —, idade, ordem, o comando mostrado), `application/agents-service.ts` (o caso de
+  uso, o registo da saída para a vista o repor), `ui/terminal.ts` (um xterm por corrida no separador `xagent`; o MESMO
+  nó volta ao `#ebody` em cada visita, como o `parkAgent`), `ui/strip-view.ts` (a faixa `#ag-agents` por cima do
+  `#ag-msgs`, classes `agx-*`, nunca `.cdv-card`: os testes do Multi Co-Dev contam esses). A faixa só existe com uma
+  corrida, uma worktree sobrada ou uma CLI instalada numa pasta aberta: no browser e nos goldens não aparece (nenhum
+  golden mudou). Paleta: «Agents: Start an Agent…», «Agents: Show Running Agents». `services.agents` é para a barra
+  lateral da fase 2.
+- Testes: `cargo test -p dxtutor-ide --lib agents::` (um repositório real: ramo novo, ramo antigo saltado),
+  `tests/agents.test.ts` e o passo `agents` do auto-teste (um `claude` FALSO numa pasta `dxtutor-fake-agent` do PATH —
+  o `scripts/selftest.sh` põe-no; sem ele o passo não corre, para nunca lançar o verdadeiro).
+
+## A barra lateral «Sessions» (`ui-app/src/features/sessions/`, 2026-12-04)
+
+Fase 2 da mesma decisão (Orca/Cursor/T3 só como referência). Uma vista da barra de actividade (`sessions`, ícone
+`layers`, depois do Co-Dev no `boot6`) com, da pasta aberta: cada projecto do workspace (H2) → os checkouts onde se
+trabalha (a pasta principal no ramo em uso, «primary»; as worktrees dos Co-Devs e dos agentes) → as conversas do Co-Dev
+e os agentes externos, com ponto de estado, modelo/agente e idade. Feature tipada (A7/A8), sem comandos novos.
+- **Os donos dizem o que corre, no acto:** `services.codevWork` (registado no `features/codev.ts`: as sessões da faixa
+  «Co-Devs» com o pedido, o modelo e as horas do mapa de agentes, as issues à espera, as worktrees `codev_worktrees`;
+  `show(id)` mostra a conversa no painel) e `services.agents` (+ `leftovers`). `domain/tree.ts` (PURO) arruma: uma
+  conversa vai para o projecto da issue, um agente para o projecto da pasta onde corre (a raiz, numa worktree); primeiro
+  o que precisa da pessoa, depois o que trabalha. Uma conversa vazia (nunca correu, sem issue) não aparece.
+- «Por ler» (negrito): acabou depois da última vez que se abriu; a conversa à vista nunca está por ler. O contador da
+  barra de actividade conta as decisões à espera. O que está aberto/fechado e o filtro «só o activo» não se gravam.
+- Redesenha-se no máximo a cada 50 ms (o mapa de agentes muda a cada evento) e de segundo a segundo enquanto algo
+  trabalha, só com o painel à vista. Nenhum golden mudou (o painel não entra neles).
+- Testes: `tests/sessions.test.ts` e a parte «sessions» do passo `agents` do auto-teste (o agente falso aparece na
+  worktree dele e o clique abre o terminal).
+
 ## A barra de título é nossa (`ui-app/src/features/titlebar/`, 2026-12-01)
 
 A app corre **sem a moldura do sistema** (`decorations: false` no `tauri.conf.json`), como o Antigravity e o
@@ -1184,7 +1305,8 @@ cpp, sql.
   linguagem do curso dá extensão, indentação e avaliador. Sem curso: «Coming soon», como uma
   linguagem sem plugin.
 - **Lições interactivas** (`tutor_core::lesson`; no Rust, todas as unidades: `u1` a `u26` e as de bases de dados `udb1` a `udb6`; no Go, todas as unidades: `u1` a `u20` e
-  `udb1` a `udb6`; no Python, todas as unidades: `py-u01` a `py-u28` e `py-udb1` a `py-udb6`): um passo
+  `udb1` a `udb6`; no Python, todas as unidades: `py-u01` a `py-u28` e `py-udb1` a `py-udb6`; no TypeScript, por agora
+  `ts-u01` a `ts-u11`): um passo
   `concept` com `[[unit.step.lesson]]` (text/note/run/fail/trace/ask/table) abre num leitor a toda a largura no lugar do
   `body`. Cada texto é `{en, pt}` e o curso segue a língua da IDE (`[unit.pt]`, `[unit.step.pt]`, `justification_pt`): o backend manda as
   duas e só o `learn/domain/lesson.ts` (`localizeCourse`) escolhe, ao ler (`course()`; o `LOCALE` ainda não existe no eval).
@@ -1664,6 +1786,25 @@ Não comenta por cima de uma proposta do Co-Dev (os números de linha não seria
 Testes: `tests/comments.domain.test.ts` (domínio + caso de uso) e `tests/comments.editor.test.ts`
 (no editor real do harness: posição do botão, caixa, Ctrl+Enter/Esc/lixo, o pedido ao `codev.ask`).
 
+## Segurança do próprio dxtutor (S1, `docs/v2/AUDIT-security.md`)
+
+O plano S1–S5 (pedido do dono, 2026-12-04: nem injecção de código nem ataques pelo dxtutor, e o código do Co-Dev sempre
+dentro do OWASP Top 10). Regras do S1, todas no Rust e com testes:
+- **Nada do repositório dá permissões sozinho.** `.dxtutor/permissions.json`: as `deny` valem sempre, as `allow` só com o
+  ficheiro confiado (`trust::is_trusted`, tipo `permissions` no `codev_agent_trust`; gravar as regras no painel confia-as
+  tal como gravadas; confiar aplica-as já às sessões abertas). O «permitir sempre» grava no `folder-permissions.json` do
+  utilizador (ao lado do `trusted.json`, por pasta), NUNCA no repositório (`Rules::remember(folder_file, root, regra)`).
+- **A confiança é SHA-256** (`trust::fingerprint`, `sha256:…`); uma gravada com o FNV antigo pede confiança outra vez.
+- **Sem sandbox do sistema** (`Policy::sandboxed = false`: macOS, Windows, sem bubblewrap), um comando que lê fora do
+  projecto (`Assessment::reads_outside`: caminho num argumento, no valor de uma opção, num `<`, num `cd`; `printenv`/`env`)
+  pergunta em todos os modos, sem «permitir sempre».
+- **O git do IDE não corre comandos do `.git/config` de uma pasta recebida:** `tutor_eval::git::harden_process_env` no
+  `main` (`core.fsmonitor=false`, `core.pager=cat` por `GIT_CONFIG_COUNT`; o PTY do humano tira-os) e `--no-ext-diff
+  --no-textconv` em cada diff/show com patch (um `diff.external` vazio parte o `git diff`). Diff novo do IDE = com as duas.
+- Um ref vindo de fora passa por `git::ref_arg_ok` (nunca uma opção) e leva `--`. O browser só abre `https:` (ou `http:`
+  desta máquina), sem shell (`commands/vault.rs::open_browser`). Ids de aprovação: `crypto.randomUUID()`. Texto do
+  modelo no chat: sempre por `esc`.
+
 ## Aprovação e auditoria partilhadas (r23 F1, `docs/v2/AUDIT-r23.md`)
 
 Tudo o que muda algo fora do editor (push, reset, apply, deploy, sync, exec, delete) pede aprovação com
@@ -1870,6 +2011,32 @@ pod, atrás do Service que já serve o workload. Regras, todas no Rust:
   deploy::canary` (cluster falso: a aceitação de 1 pod em 4, cada recusa, o veredicto, o abort), `tests/deploy.test.ts`
   e o passo `deploy` do auto-teste (sem cluster: o plano bloqueado, começar recusado SEM auditoria, promover recusado
   por não haver canary, e o abort auditado antes de tentar).
+
+### Credenciais curtas do Vault para o cluster (NOTAS-r23 ponto 4, `tutor_platform::deploy::creds`)
+
+Um ambiente que declara `environments.<env>.kubeCreds {mount, role}` no `.dxtutor/deploy.json` deixa de usar o
+kubeconfig da pessoa: o deploy corre com um token que o motor de segredos do Kubernetes do Vault emite
+(`<mount>/creds/<role>`). Regras, todas no Rust (`creds.rs`):
+- **O token NUNCA vai em argv** (o `/proc/<pid>/cmdline` é legível por todos): vai num kubeconfig temporário 0600 (o do
+  `tempfile`), com o cluster e o CA da pessoa (`kubectl config view --minify --flatten`, que embute um ficheiro de CA) e
+  um utilizador novo com o token — a credencial dela nunca entra no ficheiro. O contexto mantém o nome. Medido: o
+  `kubectl` 1.36 lê um kubeconfig em JSON.
+- **O que se MOSTRA não é o que CORRE:** `Target.run_kubeconfig` (`#[serde(skip)]`: a UI não o pode pôr) é o ficheiro
+  com que `kubectl()` corre; `shown_kubectl()` continua a dizer o kubeconfig da pessoa, nos comandos do plano que ela
+  aprova e em cada `$ …` do rollout. Mexer aqui = usar `kube_args_run` para correr e `kube_args` para mostrar.
+- **Todas as chamadas ao cluster do deploy usam a credencial**, as verificações incluídas (um `--dry-run=server` que
+  passa com uma identidade e um `apply` com outra é o buraco que isto fecha) e o canary (`plan`/`start`/`remove`).
+  FORA: a verificação de staging de um deploy de produção (outro cluster — o `run_kubeconfig` é limpo ao construir esse
+  alvo; nunca o deixes passar por um `..target.clone()`) e as leituras de conselho do canary chamadas de fora
+  (`deploy_canary_status` → `found`/`analyse`); o `found` DENTRO do `remove` corre com ela, é a mesma operação.
+- **Um lease por operação, revogado no `Drop`** (e o ficheiro apagado), mesmo quando a operação falha a meio.
+- **A verificação `credentials` vive no passo da Identidade** (`STEP_GATES` na UI), não nas Verificações, e **não é
+  dispensável**: sem `kubeCreds` fica `skipped`; o Vault não emitir, ou o cluster recusar o token (`Unauthorized`/`401`/
+  `forbidden`), é `failed` e bloqueia — cair no kubeconfig do humano em silêncio é o que isto evita. Um cluster que não
+  consegue confirmar (Kubernetes antigo, sem rota) fica verde com o motivo escrito.
+- Nenhum comando novo (367). Testes: `cargo test -p tutor-platform deploy` (Vault e `kubectl` falsos: o ficheiro que o
+  `kubectl` recebeu, o modo 600, apagado no fim, o lease revogado, as recusas), `tests/deploy.test.ts` e o passo
+  `deploy` do auto-teste (declarado sem Vault: `failed`, bloqueia, e o rollout recusado no Rust mesmo com excepção).
 
 ## Runbooks, fontes de dados e evidências (r23 F5a, `tutor_platform::runbook`/`policy`/`sources`, `features/ops`)
 

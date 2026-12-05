@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "typescript",
   "name": "TypeScript",
-  "version": "2.0.0",
+  "version": "2.2.0",
   "description": "TypeScript: From Zero to Confident — from your first typed program to unions and narrowing, generics, async code, SQLite with node:sqlite, type-level programming and data structures.",
   "authors": ["dxtutor"],
   "license": "MIT OR Apache-2.0",

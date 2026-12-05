@@ -85,7 +85,14 @@ fn diff_of(root: &Path, range: &str) -> Result<String, String> {
         .map(|g| format!(":(top,exclude,glob){g}"))
         .collect();
     let part = |docs: bool| -> Result<String, String> {
-        let mut args = vec!["diff", "--no-color", range, "--"];
+        let mut args = vec![
+            "diff",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            range,
+            "--",
+        ];
         if docs {
             args.push(":(top,glob)**/*.md");
         } else {

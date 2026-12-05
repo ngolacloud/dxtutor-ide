@@ -93,7 +93,14 @@ impl SubWork {
         git(&self.dir, &["add", "-A"], None)?;
         let patch = git(
             &self.dir,
-            &["diff", "--cached", "--binary", &self.base],
+            &[
+                "diff",
+                "--cached",
+                "--binary",
+                "--no-ext-diff",
+                "--no-textconv",
+                &self.base,
+            ],
             None,
         )?;
         if patch.trim().is_empty() {

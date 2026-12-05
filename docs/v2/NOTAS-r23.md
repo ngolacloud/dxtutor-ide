@@ -242,8 +242,8 @@ porque o motivo diz o que o desbloqueia. Nada disto foi esquecido: cada item est
 |---|---|---|
 | As chaves antigas em `~/.config/dxtutor/providers.json` continuam em texto | F4c1 | **Feito** (`feat/r23-hardening`): passam para o keychain na primeira leitura (o ficheiro é do assistente e do TUI, não só da UI antiga) |
 | Canary e blue-green no deploy | F4c2 | **Canary feito** (ponto 4, abaixo); blue-green continua de fora |
-| Credenciais dinâmicas do Vault durante o rollout | F4c2 | O rollout usa a identidade do kubeconfig |
-| Terragrunt e Helm no pipeline de IaC | F4b | **Helm feito** (ponto 4, abaixo); o Terragrunt continua de fora |
+| Credenciais dinâmicas do Vault durante o rollout | F4c2 | **Feito** (ponto 4, parte b, abaixo) |
+| Terragrunt e Helm no pipeline de IaC | F4b | **Helm feito** (ponto 4, parte c, abaixo); o Terragrunt continua de fora |
 | Separador «Golden paths» | F4b | Precisa de definir o que é um golden path no projecto |
 | Comentários do Co-Dev ancorados às linhas do diff de um PR | F5b | Hoje vêm no chat; exige um tipo de contexto novo no Co-Dev (fora do âmbito, Q3) |
 | Depurador: watches fixos no código, «condition insights», Parallel Stacks, vistas de deque, layout de memória, heap | F2a/F2b | Listados no brief; nenhum bloqueio |
@@ -408,6 +408,52 @@ O primeiro item do ponto 4. O passo «Estratégia», que até aqui só dizia «r
   executáveis, mas são de produção e para a PESSOA correr depois: não entram nesta regra.
 - **Limites:** só pods, como acima; blue-green continua de fora; e a análise não para o canary sozinha (não há
   rollback automático: quem decide é o humano).
+
+## Credenciais curtas do Vault para o cluster (ponto 4, parte b — 2026-12-03)
+
+O segundo item do ponto 4. Até aqui um deploy corria com a identidade do `~/.kube/config` de quem está ao teclado:
+quem consegue abrir a IDE aplica em produção com os direitos dessa identidade, e essa identidade não expira.
+
+- **Declara-se por ambiente**, no `.dxtutor/deploy.json`: `environments.<ambiente>.kubeCreds` com `mount` e `role` — o
+  motor de segredos do Kubernetes do Vault (`<mount>/creds/<role>`), que emite um token de uma service account com o
+  TTL do lease. Sem a declaração nada muda: a verificação fica «ignorada» e o deploy corre com o kubeconfig da pessoa,
+  como antes.
+- **O token nunca vai na linha de comandos.** O `/proc/<pid>/cmdline` é legível por qualquer processo da máquina, por
+  isso `--token` está fora de questão: o token vai num kubeconfig temporário **0600** (o que o `tempfile` cria),
+  apagado quando a operação acaba. Esse ficheiro leva o cluster e o certificado do humano
+  (`kubectl config view --minify --flatten`, que embute um `certificate-authority` em ficheiro) e um utilizador NOVO
+  com o token do Vault — a credencial da pessoa nunca entra lá. O contexto mantém o nome, por isso o comando só difere
+  do dela no caminho do kubeconfig. Medido: o `kubectl` 1.36 lê um kubeconfig em JSON (YAML é um superconjunto).
+- **O que se mostra não é o que corre** (`Target.run_kubeconfig`, `#[serde(skip)]` — só o backend o pode pôr, nunca a
+  UI): os comandos do plano que a pessoa aprova, e cada linha `$ …` do rollout, continuam a nomear o kubeconfig dela;
+  um caminho numa pasta temporária não lhe diria nada e o comando aprovado tem de ser o que ela consegue ler.
+- **Todas as chamadas ao cluster do deploy usam a credencial** — as verificações incluídas, e o ensaio da política de
+  admissão à frente delas: um `--dry-run=server` que passa com uma identidade e um `apply` que corre com outra é
+  precisamente o buraco que isto fecha. Também o canary (planear, começar, abortar). Ficam de fora a verificação de
+  staging num deploy de produção (é outro cluster — o `run_kubeconfig` é limpo de propósito ao construir esse alvo) e
+  as leituras de conselho do canary pedidas de fora (`deploy_canary_status`), que só informam um humano e custariam um
+  lease por clique — a listagem que o abort faz antes de apagar já corre com a credencial, é a mesma operação.
+- **Um lease por operação, revogado no fim** (`Drop` da sessão: revogar e apagar o ficheiro, mesmo quando a operação
+  falha a meio). O plano pede o seu, o rollout pede outro — nenhum vive mais do que a operação que o pediu, e o token
+  deixa de servir quando ela acaba, não quando o TTL se esgota.
+- **Não a ter bloqueia, e nenhuma excepção a levanta.** A verificação nova, `credentials`, mostra-se no passo 2
+  (Identidade) e não nas Verificações, porque é a identidade do deploy: «ok» diz o que o Vault emitiu, a service
+  account e o TTL, e quem o cluster vê (`kubectl auth whoami`); o Vault não emitir, ou o cluster **recusar** o token
+  (`Unauthorized`, `401`, `forbidden`), é `failed` — voltar à identidade do humano em silêncio é exactamente o que esta
+  funcionalidade evita. Um cluster que não consegue CONFIRMAR (um Kubernetes mais antigo, sem rota) deixa a verificação
+  verde com o motivo escrito: emitir é a parte que esta verificação possui.
+- Nenhum comando novo (continuam **367**): é a mesma `deploy_plan`/`deploy_rollout` e as do canary.
+- **Prova:** 3 testes novos (`cargo test -p tutor-platform deploy`) contra um Vault falso e um `kubectl` falso — o
+  caminho feliz (o ficheiro que o `kubectl` recebeu tem o token do Vault, o cluster e o certificado do humano e **não**
+  o token dele, tem modo 600, já não existe quando o plano volta, as verificações correram com ele, os comandos
+  aprovados continuam a nomear o kubeconfig do humano, e cada lease foi revogado), o Vault a recusar (verificação
+  `failed`, bloqueia, sem excepção, e o rollout não aplica nada) e o cluster a recusar o token; 1 na UI
+  (`deploy.test.ts`: a verificação está na Identidade, nunca nas Verificações, e falhada não tem botão de excepção); e o
+  passo `deploy` do auto-teste, na app real: declarado sem Vault, a verificação vem `failed`, bloqueia e o rollout é
+  recusado no Rust mesmo com uma excepção escrita.
+- **Limites:** só o motor de segredos do Kubernetes do Vault (um `exec` de credential plugin, ou o IAM de uma cloud,
+  seria outro caminho); o lease não se renova a meio de uma operação longa (o TTL do role tem de cobrir o rollout); e um
+  `kubectl` que a pessoa corra no seu terminal continua a ser a identidade dela.
 
 ## Charts do Helm no pipeline de IaC (ponto 4, parte c — 2026-12-03)
 

@@ -7,7 +7,7 @@
 
 import type { AgentChatDeps, AgentImage, CardRef, ToolRef } from "./ports";
 import { ptCopy, type CodevCopy } from "./messages";
-import type { AgentEvent, ApprovalRequest } from "../domain/agent-events";
+import type { AgentEvent, ApprovalRequest, TrustKind } from "../domain/agent-events";
 import { ago, callDiff, describeCall, describeSession, isNoToolsError, originFor, outcomeNotice, parseTodos, summarizeResult } from "../domain/agent-events";
 import type { BoardStory } from "../domain/agent-events";
 import type { BacklogProposal } from "../domain/backlog";
@@ -481,20 +481,22 @@ export function makeAgentChat(deps: AgentChatDeps) {
       }
       if (x.sandbox?.present) lines.push(copy("sandboxLine", { state: state(x.sandbox) }));
       if (x.llm?.present) lines.push(copy("llmLine", { state: state(x.llm) }));
+      if (x.permissions?.present) lines.push(copy("permissionsLine", { state: state(x.permissions) }));
       lines.push("`/plano <pedido>` · `/reverter` · `/retomar` · `/comandos`");
       presenter.assistantText(card, lines.join("\n\n"));
-      const pending: Array<{ l: string; v: "hooks" | "mcp" | "sandbox" | "llm" | "" }> = [];
+      const pending: Array<{ l: string; v: TrustKind | "" }> = [];
       if (x.hooks.present && !x.hooks.trusted) pending.push({ l: copy("trustHooks"), v: "hooks" });
       if (x.mcp.present && !x.mcp.trusted) pending.push({ l: copy("trustMcp"), v: "mcp" });
       if (x.sandbox?.present && !x.sandbox.trusted) pending.push({ l: copy("trustSandbox"), v: "sandbox" });
       if (x.llm?.present && !x.llm.trusted) pending.push({ l: copy("trustLlm"), v: "llm" });
+      if (x.permissions?.present && !x.permissions.trusted) pending.push({ l: copy("trustPermissions"), v: "permissions" });
       if (!pending.length) return;
       presenter.agentNote?.(card, "trust", copy("trustWarn"));
-      const pick = await gate.ask<"hooks" | "mcp" | "sandbox" | "llm" | "">(card.tools, [...pending, { l: copy("notNow"), v: "" }]).catch(() => "" as const);
+      const pick = await gate.ask<TrustKind | "">(card.tools, [...pending, { l: copy("notNow"), v: "" }]).catch(() => "" as const);
       if (!pick) return;
       await gateway.trust(root, pick);
       reset(); // a próxima mensagem abre uma sessão nova, já com eles ligados
-      presenter.agentNote?.(card, "trusted", copy(pick === "hooks" ? "trustedHooks" : pick === "mcp" ? "trustedMcp" : pick === "llm" ? "trustedLlm" : "trustedSandbox"));
+      presenter.agentNote?.(card, "trusted", copy(pick === "hooks" ? "trustedHooks" : pick === "mcp" ? "trustedMcp" : pick === "llm" ? "trustedLlm" : pick === "permissions" ? "trustedPermissions" : "trustedSandbox"));
     } catch (e: unknown) {
       presenter.liveError(card, false, undefined, e instanceof Error ? e.message : String(e));
     } finally {

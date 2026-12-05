@@ -212,10 +212,35 @@ pub(crate) fn write_check(
         return Err(format!("{given} é uma pasta"));
     }
     if p.exists() {
+        if state.strict_writes() {
+            rewrite_check(given, input)?;
+        }
         let cur = check_fresh(state, &p, given)?;
         return Ok((p, Some(cur)));
     }
     Ok((p, None))
+}
+
+/// Toolset 19 (E1): a `write` over a file that exists is a rewrite — refused unless the call says
+/// so (`rewrite: true`) and why (`reason`); the permission policy then always asks the human.
+fn rewrite_check(given: &str, input: &Value) -> Result<(), String> {
+    let rewrite = input["rewrite"].as_bool() == Some(true);
+    let reason = input["reason"].as_str().map(str::trim).unwrap_or_default();
+    if !rewrite {
+        return Err(format!(
+            "REWRITE_REFUSED: {given} já existe. Muda só as linhas que mudam, com `edit` ou \
+             `edit_lines` (o humano vê-as no editor). Reescrever o ficheiro inteiro só com \
+             `rewrite: true` e `reason` (ficheiro gerado, mudança de quase tudo) — e o humano decide \
+             sempre."
+        ));
+    }
+    if reason.is_empty() {
+        return Err(format!(
+            "REWRITE_REFUSED: {given}: `rewrite: true` precisa de `reason` (porque é que o ficheiro \
+             inteiro muda e `edit` não serve)"
+        ));
+    }
+    Ok(())
 }
 
 pub struct Edit {
@@ -363,6 +388,8 @@ impl Tool for EditLines {
 
 pub struct Write {
     pub state: Arc<FileState>,
+    /// Toolset 19 (E1): only new files; a rewrite says so, with the reason.
+    pub v19: bool,
 }
 
 impl Tool for Write {
@@ -370,11 +397,17 @@ impl Tool for Write {
         "write"
     }
     fn description(&self) -> &str {
+        if self.v19 {
+            return "Cria um ficheiro NOVO com o conteúdo completo (cria as pastas que faltem). Num \
+                    ficheiro que já existe é recusado: muda só as linhas que mudam com `edit` ou \
+                    `edit_lines`. Reescrever um ficheiro inteiro (gerado, ou que muda quase todo) só \
+                    com `rewrite: true` e `reason`, depois de o ler — o humano decide sempre.";
+        }
         "Cria um ficheiro com o conteúdo COMPLETO indicado (cria as pastas que faltem). Para \
          alterar um ficheiro existente prefere `edit`; sobrescrever exige tê-lo lido antes."
     }
     fn input_schema(&self) -> Value {
-        json!({
+        let mut s = json!({
             "type": "object",
             "properties": {
                 "path": {"type": "string"},
@@ -382,7 +415,18 @@ impl Tool for Write {
             },
             "required": ["path", "content"],
             "additionalProperties": false
-        })
+        });
+        if self.v19 {
+            s["properties"]["rewrite"] = json!({
+                "type": "boolean",
+                "description": "true só para substituir um ficheiro que existe por inteiro"
+            });
+            s["properties"]["reason"] = json!({
+                "type": "string",
+                "description": "com rewrite: porque é que o ficheiro inteiro muda"
+            });
+        }
+        s
     }
     fn read_only(&self) -> bool {
         false

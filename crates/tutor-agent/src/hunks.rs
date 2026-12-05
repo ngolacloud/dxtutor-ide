@@ -1299,29 +1299,7 @@ impl HunkTracker {
             }
         }
         for c in rest {
-            let id = self.next_id(call);
-            events(AgentEvent::HunkStart {
-                hunk: id.clone(),
-                call: call.to_string(),
-                path: path.clone(),
-                op: c.op,
-                range: c.range,
-                base: base.map(fingerprint_hex),
-                old: c.old.clone(),
-            });
-            if !c.new.is_empty() {
-                events(AgentEvent::HunkChunk {
-                    hunk: id.clone(),
-                    text: c.new.clone(),
-                });
-            }
-            events(AgentEvent::HunkEnd {
-                hunk: id.clone(),
-                text: c.new.clone(),
-                lines: c.lines(),
-            });
-            self.open.push(id.clone());
-            hunks.push(Hunk { id, change: c });
+            hunks.push(self.announce(call, &path, base, c, events));
         }
         self.plans.insert(
             call.to_string(),
@@ -1333,6 +1311,80 @@ impl HunkTracker {
                 hunks,
             }),
         );
+    }
+
+    /// Announces one complete hunk (start, its whole text, end) and keeps it open.
+    fn announce(
+        &mut self,
+        call: &str,
+        path: &str,
+        base: Option<u64>,
+        c: Change,
+        events: &mut dyn FnMut(AgentEvent),
+    ) -> Hunk {
+        let id = self.next_id(call);
+        events(AgentEvent::HunkStart {
+            hunk: id.clone(),
+            call: call.to_string(),
+            path: path.to_string(),
+            op: c.op,
+            range: c.range,
+            base: base.map(fingerprint_hex),
+            old: c.old.clone(),
+        });
+        if !c.new.is_empty() {
+            events(AgentEvent::HunkChunk {
+                hunk: id.clone(),
+                text: c.new.clone(),
+            });
+        }
+        events(AgentEvent::HunkEnd {
+            hunk: id.clone(),
+            text: c.new.clone(),
+            lines: c.lines(),
+        });
+        self.open.push(id.clone());
+        Hunk { id, change: c }
+    }
+
+    /// E1: the hunks of a change made outside the tools (what a `bash` wrote, put back): `old` is the
+    /// file as it is now on disk (`None`: it does not exist), `new` what the change would make of it.
+    /// Announced like a `write`'s, for the same review and the same [`apply`].
+    pub fn propose(
+        &mut self,
+        call: &str,
+        abs: &Path,
+        old: Option<&str>,
+        new: &str,
+        events: &mut dyn FnMut(AgentEvent),
+    ) -> Plan {
+        let path = self.rel(abs);
+        let (base, changes) = match old {
+            None => (
+                None,
+                vec![Change {
+                    op: HunkOp::Create,
+                    range: LineRange { start: 1, end: 0 },
+                    old: String::new(),
+                    new: new.to_string(),
+                }],
+            ),
+            Some(old) => (
+                Some(FileState::fingerprint(old.as_bytes())),
+                diff_changes(old, new),
+            ),
+        };
+        let hunks = changes
+            .into_iter()
+            .map(|c| self.announce(call, &path, base, c, events))
+            .collect();
+        Plan {
+            call: call.to_string(),
+            path,
+            abs: abs.to_path_buf(),
+            base,
+            hunks,
+        }
     }
 
     /// The plan of an `edit`/`write` call (computed now if the stream did not finish it);

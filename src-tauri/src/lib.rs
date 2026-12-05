@@ -11,6 +11,7 @@
 //! provider when no API key is present.
 
 pub mod agent;
+mod agents;
 pub mod arch_rules;
 pub mod assistant;
 pub mod backlog;
@@ -64,6 +65,10 @@ use commands::agent::{
     agent_task_submit, arch_conformance, arch_export_mermaid, arch_import_mermaid,
     arch_rules_commit, arch_rules_load, arch_rules_save, arch_save_export, arch_scaffold,
     arch_scaffold_preview, arch_validate,
+};
+use commands::agents::{
+    agents_detect, agents_spawn, agents_worktree_create, agents_worktree_plan,
+    agents_worktree_remove, agents_worktrees,
 };
 use commands::assistant::{
     assistant_cancel, assistant_chat, assistant_chat_stream, assistant_models, get_diagnostics,
@@ -1136,6 +1141,13 @@ pub fn run() {
             codev_mcp_sign_in,
             codev_mcp_sign_out,
             codev_mcp_approve_tool,
+            // Agentes externos (commands/agents.rs)
+            agents_detect,
+            agents_spawn,
+            agents_worktree_plan,
+            agents_worktree_create,
+            agents_worktrees,
+            agents_worktree_remove,
             // Multi Co-Dev, fase 3 — worktrees e reservas de ficheiros (commands/codev_worktree.rs)
             codev_worktree_plan,
             codev_worktree_create,

@@ -24,6 +24,7 @@
 
 pub mod agent;
 pub mod anthropic;
+pub mod bash_review;
 pub mod checkpoint;
 pub mod conformance;
 pub mod context;

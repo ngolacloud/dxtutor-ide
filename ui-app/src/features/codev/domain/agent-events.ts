@@ -345,9 +345,14 @@ export function parseCheckpoints(v: unknown): Checkpoint[] {
 /** As regras de permissões (espelho de `codev_agent::PermissionsView`). */
 export interface Permissions {
   project: { allow: string[]; deny: string[] };
+  /** The project's file is trusted as it is now: only then do its allow rules count. */
+  projectTrusted: boolean;
   user: { allow: string[]; deny: string[] };
+  /** The user's «Allow always» rules for this folder (kept beside the trust store, never in the repository). */
+  folder: { allow: string[]; deny: string[] };
   projectFile: string;
   userFile: string | null;
+  folderFile: string | null;
 }
 
 export function parsePermissions(v: unknown): Permissions {
@@ -357,7 +362,15 @@ export function parsePermissions(v: unknown): Permissions {
     const list = (a: unknown) => (Array.isArray(a) ? (a.filter(str) as string[]) : []);
     return { allow: list(r.allow), deny: list(r.deny) };
   };
-  return { project: rules(o.project), user: rules(o.user), projectFile: str(o.projectFile) ? o.projectFile : "", userFile: str(o.userFile) ? o.userFile : null };
+  return {
+    project: rules(o.project),
+    projectTrusted: o.projectTrusted === true,
+    user: rules(o.user),
+    folder: rules(o.folder),
+    projectFile: str(o.projectFile) ? o.projectFile : "",
+    userFile: str(o.userFile) ? o.userFile : null,
+    folderFile: str(o.folderFile) ? o.folderFile : null,
+  };
 }
 
 /** O diff a mostrar num pedido de aprovação de edit/write (`null` para as outras ferramentas). */
@@ -367,6 +380,9 @@ export function callDiff(name: string, input: Record<string, unknown>): { path: 
   if (name === "write") return { path: s("path"), before: "", after: s("content") };
   return null;
 }
+
+/** Os ficheiros do projecto que só contam depois de o humano confiar neles (`codev_agent_trust`). */
+export type TrustKind = "hooks" | "mcp" | "sandbox" | "llm" | "permissions";
 
 /** O que o projecto define para o agente (espelho de `codev_agent::ExtensionsStatus`). */
 export interface ExtensionsStatus {
@@ -379,6 +395,9 @@ export interface ExtensionsStatus {
   /** `.dxtutor/llm.json`: the project's model-call policy (it may only tighten; its gateway URL counts only when
    *  trusted). Optional: an older backend does not send it. */
   llm?: { present: boolean; trusted: boolean };
+  /** `.dxtutor/permissions.json`: its allow rules count only when trusted, its deny rules always. Optional: an
+   *  older backend does not send it. */
+  permissions?: { present: boolean; trusted: boolean };
   mcpServers: string[];
   /** Each MCP server with its transport, its sign-in state and the tools waiting for approval (an older
    *  backend does not send it: empty). */
@@ -461,6 +480,7 @@ export function parseExtensions(v: unknown): ExtensionsStatus {
     mcp: ft(o.mcp),
     sandbox: ft(o.sandbox),
     ...(isObj(o.llm) ? { llm: ft(o.llm) } : {}),
+    ...(isObj(o.permissions) ? { permissions: ft(o.permissions) } : {}),
     mcpServers: Array.isArray(o.mcpServers) ? (o.mcpServers.filter(str) as string[]) : [],
     mcpDetails: parseMcpServers(o.mcpDetails),
   };

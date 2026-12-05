@@ -87,7 +87,9 @@ const DAY = 86_400_000;
 function formValues(e: ActionEvent): Record<string, string> {
   const form = e.el.closest(".pj-form");
   const out: Record<string, string> = {};
-  form?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("[name]").forEach((f) => (out[f.name] = f.value));
+  form
+    ?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("[name]")
+    .forEach((f) => (out[f.name] = f instanceof HTMLInputElement && f.type === "checkbox" ? (f.checked ? "1" : "") : f.value));
   return out;
 }
 
@@ -123,7 +125,7 @@ function submit(e: ActionEvent): void {
     // Multi Co-Dev (the integration gate): the mandatory checks, `name: command` per line
     const checks = parseChecks(v.checks ?? "");
     if ("error" in checks) return notify.toast(copy("checksBad", { line: checks.error }));
-    void s.apply({ op: "settings", key_prefix: v.key_prefix, iter_days: Number(v.iter_days), wip, dor: lines(v.dor), dod: lines(v.dod), checks: checks.checks });
+    void s.apply({ op: "settings", key_prefix: v.key_prefix, iter_days: Number(v.iter_days), wip, dor: lines(v.dor), dod: lines(v.dod), checks: checks.checks, guided: v.guided === "1" });
   }
 }
 
