@@ -327,7 +327,8 @@ Como {{persona}} quero {{objectivo}} para {{valor}}.
 OWASP Top 10:2025 em todo o código: entrada validada na fronteira; nada de SQL, comandos, HTML ou caminhos por
 concatenação; acesso verificado no servidor; segredos fora do código e dos registos. Se a issue toca entrada externa,
 autenticação, ficheiros, rede, SQL, comandos, criptografia ou dependências, lê a skill `secure-coding` antes de
-escrever e revê o teu diff contra ela antes do finish_issue.
+escrever e revê o teu diff contra ela antes do finish_issue. O que escreves passa pela análise de segurança (os
+achados vêm com o resultado da escrita) e um achado alto retém o finish_issue até o corrigires.
 
 # Âmbito permitido
 Ficheiros/pastas: {{ambito}}. Fora disto: pede autorização.
@@ -366,7 +367,8 @@ As {{persona}} I want {{objectivo}} so that {{valor}}.
 OWASP Top 10:2025 in all code: input validated at the boundary; no SQL, commands, HTML or paths built by
 concatenation; access checked on the server; secrets out of the code and the logs. When the issue touches external
 input, authentication, files, network, SQL, commands, cryptography or dependencies, read the `secure-coding` skill
-before writing and check your diff against it before finish_issue.
+before writing and check your diff against it before finish_issue. What you write goes through the security analysis
+(the findings come with the write's result) and a high finding holds finish_issue until you fix it.
 
 # Allowed scope
 Files/folders: {{ambito}}. Outside this: ask for permission.

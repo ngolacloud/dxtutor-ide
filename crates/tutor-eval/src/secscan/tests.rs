@@ -405,3 +405,124 @@ fn a_real_candidate_only_its_added_lines_and_the_packages_it_adds() {
     let failed = r.findings.iter().find(|f| f.rule == "sca-failed").unwrap();
     assert!(failed.message.contains("no network") && failed.severity == "high");
 }
+
+/// S4b: the work of a session while it is written — uncommitted and new files included, the person's index
+/// untouched — and only the code (no dependency check: it is the integration gate's).
+#[test]
+fn the_work_in_progress_of_a_folder_is_analysed_without_touching_its_index() {
+    let (d, base) = repo();
+    // staged by the person, and a new file nobody added
+    std::fs::write(d.path().join("app/a.py"), "import os\nos.system(cmd)\n").unwrap();
+    git(d.path(), &["add", "app/a.py"]);
+    std::fs::write(
+        d.path().join("app/db.py"),
+        "def find(cur, uid):\n    cur.execute(f\"SELECT * FROM u WHERE id={uid}\")\n",
+    )
+    .unwrap();
+    std::fs::write(d.path().join(".gitignore"), "secret.py\n").unwrap();
+    std::fs::write(d.path().join("secret.py"), "eval(x)\n").unwrap();
+    // a dependency added: it is not looked at here
+    std::fs::write(
+        d.path().join("Cargo.lock"),
+        "[[package]]\nname = \"url\"\nversion = \"2.5.9\"\n\n[[package]]\nname = \"zip\"\nversion = \"2.6.1\"\n",
+    )
+    .unwrap();
+    let staged_before = git(d.path(), &["diff", "--cached", "--name-only"]);
+    assert_eq!(worktree_base(d.path(), d.path()).unwrap(), base);
+    let tree = worktree_snapshot(d.path()).unwrap();
+    assert_eq!(
+        git(d.path(), &["diff", "--cached", "--name-only"]),
+        staged_before
+    );
+    let none = |_: &str| false;
+    let cmd = |p: &str| Command::new(p);
+    let r = scan_code(&Ctx {
+        git_dir: d.path(),
+        tree: d.path(),
+        base: &base,
+        commit: &tree,
+        cmd: &cmd,
+        has: &none,
+    });
+    let got: Vec<(String, String)> = r
+        .findings
+        .iter()
+        .map(|f| (f.rule.clone(), f.file.clone()))
+        .collect();
+    assert!(
+        got.contains(&("py-sql".into(), "app/db.py".into())),
+        "{got:?}"
+    );
+    assert!(
+        got.contains(&("py-os-system".into(), "app/a.py".into())),
+        "{got:?}"
+    );
+    assert!(
+        !got.iter().any(|(_, f)| f == "secret.py"),
+        "ignored: {got:?}"
+    );
+    assert!(!r.findings.iter().any(|f| f.source == "sca"), "{got:?}");
+    assert!(!r
+        .tools
+        .iter()
+        .any(|t| t.name.contains("audit") || t.name.contains("trivy")));
+
+    // a Co-Dev worktree on its branch: the base is where it forked from the project folder's branch
+    let wt = tempfile::tempdir().unwrap();
+    let wdir = wt.path().join("w");
+    git(
+        d.path(),
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "issue",
+            wdir.to_str().unwrap(),
+            &base,
+        ],
+    );
+    std::fs::write(wdir.join("x.py"), "y = 1\n").unwrap();
+    git(&wdir, &["add", "-A"]);
+    git(&wdir, &["commit", "-qm", "on the branch"]);
+    assert_eq!(worktree_base(&wdir, d.path()).unwrap(), base);
+}
+
+#[test]
+fn the_lines_a_write_call_puts_in_a_file() {
+    // write: a new file, every line; a rewritten one, only what is new
+    let w =
+        json!({"path": "app/db.py", "content": "def f(c, u):\n\n    c.execute(f\"SELECT {u}\")\n"});
+    let (p, l) = call_lines("write", &w, None).unwrap();
+    assert_eq!(p, "app/db.py");
+    assert_eq!(
+        l,
+        vec![
+            (1, "def f(c, u):".into()),
+            (3, "    c.execute(f\"SELECT {u}\")".into())
+        ]
+    );
+    let (_, l) = call_lines("write", &w, Some("def f(c, u):\n    pass\n")).unwrap();
+    assert_eq!(l, vec![(3, "    c.execute(f\"SELECT {u}\")".into())]);
+    // edit: the new lines, numbered where they are in the file (after the call, or before it in a review)
+    let e = json!({"path": "a.py", "old_string": "x = 1\ny = 2", "new_string": "x = 1\neval(y)"});
+    let after = "import os\n\nx = 1\neval(y)\n";
+    assert_eq!(
+        call_lines("edit", &e, Some(after)).unwrap().1,
+        vec![(4, "eval(y)".into())]
+    );
+    let before = "import os\n\nx = 1\ny = 2\n";
+    assert_eq!(
+        call_lines("edit", &e, Some(before)).unwrap().1,
+        vec![(4, "eval(y)".into())]
+    );
+    // edit_lines: from `start`, without the anchor's lines
+    let el = json!({"path": "a.py", "start": 7, "end": 8, "anchor": "a = 1\nb = 2", "new_text": "a = 1\nos.system(c)"});
+    assert_eq!(
+        call_lines("edit_lines", &el, None).unwrap().1,
+        vec![(8, "os.system(c)".into())]
+    );
+    // anything else is not a write
+    assert!(call_lines("read", &json!({"path": "a.py"}), None).is_none());
+    assert!(call_lines("write", &json!({"content": "x"}), None).is_none());
+}
