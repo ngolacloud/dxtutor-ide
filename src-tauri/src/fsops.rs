@@ -15,7 +15,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
 
 /// One directory entry shown in the Explorer. `path` is absolute.
@@ -62,11 +62,13 @@ pub async fn pick_folder(app: AppHandle) -> Option<String> {
         // Runs on the UI thread when the dialog closes; forward the choice.
         let _ = tx.blocking_send(path);
     });
-    rx.recv()
-        .await
-        .flatten()
-        .and_then(|p| p.into_path().ok())
-        .map(|p| p.to_string_lossy().to_string())
+    let chosen = rx.recv().await.flatten().and_then(|p| p.into_path().ok())?;
+    // S5: the human chose it in the system's own dialog — the one choice the page cannot make
+    let chosen = app
+        .state::<crate::grants::Grants>()
+        .grant(&chosen)
+        .unwrap_or(chosen);
+    Some(chosen.to_string_lossy().to_string())
 }
 
 // ── Filesystem commands ────────────────────────────────────────────────────────
@@ -105,53 +107,6 @@ pub async fn list_dir(path: String) -> Result<Vec<EntryDto>, String> {
 pub async fn read_text_file(path: String) -> Result<String, String> {
     crate::workspace::refuse_state_file(&path)?;
     fs::read_to_string(&path).map_err(|e| format!("cannot read `{path}`: {e}"))
-}
-
-/// Overwrite (or create) a text file with `contents`.
-#[tauri::command]
-pub async fn write_text_file(path: String, contents: String) -> Result<(), String> {
-    crate::workspace::refuse_state_file(&path)?;
-    fs::write(&path, contents).map_err(|e| format!("cannot write `{path}`: {e}"))
-}
-
-/// Create an empty file or a directory. Parent directories are created as needed.
-/// Creating a file that already exists is an error (avoids clobbering).
-#[tauri::command]
-pub async fn create_path(path: String, is_dir: bool) -> Result<(), String> {
-    let p = PathBuf::from(&path);
-    if is_dir {
-        return fs::create_dir_all(&p).map_err(|e| format!("cannot create dir `{path}`: {e}"));
-    }
-    if let Some(parent) = p.parent() {
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent)
-                .map_err(|e| format!("cannot create parent of `{path}`: {e}"))?;
-        }
-    }
-    if p.exists() {
-        return Err(format!("`{path}` already exists"));
-    }
-    fs::File::create(&p)
-        .map(|_| ())
-        .map_err(|e| format!("cannot create `{path}`: {e}"))
-}
-
-/// Delete a file or a directory (recursively for directories).
-#[tauri::command]
-pub async fn delete_path(path: String) -> Result<(), String> {
-    let p = PathBuf::from(&path);
-    let meta = fs::symlink_metadata(&p).map_err(|e| format!("cannot stat `{path}`: {e}"))?;
-    if meta.is_dir() {
-        fs::remove_dir_all(&p).map_err(|e| format!("cannot delete dir `{path}`: {e}"))
-    } else {
-        fs::remove_file(&p).map_err(|e| format!("cannot delete `{path}`: {e}"))
-    }
-}
-
-/// Rename or move a path.
-#[tauri::command]
-pub async fn rename_path(from: String, to: String) -> Result<(), String> {
-    fs::rename(&from, &to).map_err(|e| format!("cannot rename `{from}` -> `{to}`: {e}"))
 }
 
 // ── Project / file runner ───────────────────────────────────────────────────────
@@ -672,46 +627,7 @@ fn unique_stamp() -> String {
     format!("{}-{}", std::process::id(), nanos)
 }
 
-// ── Workspace context + controlled actions (Dev Assistant) ───────────────────────
-
-/// Resolve `rel` (relative, or absolute-under-root) against `root` and REFUSE anything
-/// that escapes the workspace. This is the containment guard for assistant-driven file
-/// actions: the assistant can only touch the open project, never `../` or `/etc`.
-/// Lexical normalization (no symlink following, works for not-yet-existing paths).
-fn contained_path(root: &str, rel: &str) -> Result<PathBuf, String> {
-    let root = PathBuf::from(root);
-    if !root.is_absolute() {
-        return Err("workspace root must be an absolute path".into());
-    }
-    // Accept an absolute path only if it is already under root; otherwise treat as relative.
-    let candidate = {
-        let r = Path::new(rel);
-        if r.is_absolute() {
-            r.to_path_buf()
-        } else {
-            root.join(rel)
-        }
-    };
-    // Normalize lexically: resolve `.` and `..` without hitting the filesystem.
-    let mut out = PathBuf::new();
-    for comp in candidate.components() {
-        use std::path::Component::*;
-        match comp {
-            ParentDir => {
-                if !out.pop() {
-                    return Err("path escapes the workspace".into());
-                }
-            }
-            CurDir => {}
-            other => out.push(other.as_os_str()),
-        }
-    }
-    if out == root || out.starts_with(&root) {
-        Ok(out)
-    } else {
-        Err("path escapes the workspace".into())
-    }
-}
+// ── Workspace context (Dev Assistant) ─────────────────────────────────────────────
 
 /// A compact text tree of the workspace (depth-limited, heavy dirs skipped, capped),
 /// used to GROUND the Dev Assistant in the real, active project instead of answering
@@ -778,85 +694,9 @@ fn walk_tree(dir: &Path, depth: u32, max_depth: u32, cap: u32, count: &mut u32, 
     }
 }
 
-/// Resolve `path` (relative, or absolute-under-root) to an absolute path STRICTLY inside
-/// the workspace `root`, or an error if it escapes. The Dev delegate calls this before
-/// opening/streaming into a model-proposed file, so a `../` in a `dxcode` can never read
-/// or write outside the project.
-#[tauri::command]
-pub async fn workspace_resolve(root: String, path: String) -> Result<String, String> {
-    let p = contained_path(&root, &path)?;
-    crate::workspace::ensure_within(Path::new(&root), &p)?;
-    Ok(p.to_string_lossy().to_string())
-}
-
-/// Perform a controlled, user-approved filesystem action from the Dev Assistant, STRICTLY
-/// inside the open workspace. `op` is "createDir" | "createFile" | "writeFile"; `path` is
-/// relative to `root` (an absolute path is accepted only if it is already under root).
-/// Returns the absolute path acted on. The containment guard refuses any `../` escape.
-#[tauri::command]
-pub async fn workspace_action(
-    root: String,
-    op: String,
-    path: String,
-    content: Option<String>,
-) -> Result<String, String> {
-    let target = contained_path(&root, &path)?;
-    crate::workspace::ensure_within(Path::new(&root), &target)?;
-    match op.as_str() {
-        "createDir" => {
-            fs::create_dir_all(&target).map_err(|e| format!("cannot create dir: {e}"))?;
-        }
-        "createFile" => {
-            if let Some(parent) = target.parent() {
-                fs::create_dir_all(parent).map_err(|e| format!("cannot create parent: {e}"))?;
-            }
-            if target.exists() {
-                return Err(format!("`{}` already exists", target.display()));
-            }
-            fs::write(&target, content.unwrap_or_default())
-                .map_err(|e| format!("cannot create file: {e}"))?;
-        }
-        "writeFile" => {
-            if let Some(parent) = target.parent() {
-                fs::create_dir_all(parent).map_err(|e| format!("cannot create parent: {e}"))?;
-            }
-            fs::write(&target, content.unwrap_or_default())
-                .map_err(|e| format!("cannot write file: {e}"))?;
-        }
-        other => return Err(format!("unknown workspace action `{other}`")),
-    }
-    Ok(target.to_string_lossy().to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn contained_path_accepts_inside_and_refuses_escape() {
-        let root = if cfg!(windows) {
-            "C:\\ws"
-        } else {
-            "/home/u/ws"
-        };
-        // inside
-        assert!(contained_path(root, "examples/dxtutor").is_ok());
-        assert_eq!(
-            contained_path(root, "examples/dxtutor").unwrap(),
-            PathBuf::from(root).join("examples").join("dxtutor")
-        );
-        // the exact root is allowed
-        assert!(contained_path(root, ".").is_ok());
-        // escapes are refused
-        assert!(contained_path(root, "../secrets").is_err());
-        assert!(contained_path(root, "examples/../../etc/passwd").is_err());
-        let outside = if cfg!(windows) {
-            "C:\\other"
-        } else {
-            "/etc/passwd"
-        };
-        assert!(contained_path(root, outside).is_err());
-    }
 
     #[test]
     fn entry_markers_match_real_code() {
@@ -905,57 +745,6 @@ mod tests {
         fs::create_dir_all(skip.path().join("target")).unwrap();
         fs::write(skip.path().join("target/main.rs"), "fn main() {}\n").unwrap();
         assert!(project_entrypoint(&skip.path().to_string_lossy()).is_none());
-    }
-
-    #[test]
-    fn workspace_action_creates_dir_and_file_then_refuses_escape() {
-        let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path().to_string_lossy().to_string();
-
-        let made = tauri::async_runtime::block_on(workspace_action(
-            root.clone(),
-            "createDir".into(),
-            "examples/dxtutor".into(),
-            None,
-        ))
-        .expect("createDir");
-        assert!(PathBuf::from(&made).is_dir());
-
-        let f = tauri::async_runtime::block_on(workspace_action(
-            root.clone(),
-            "createFile".into(),
-            "examples/dxtutor/notes.md".into(),
-            Some("hello".into()),
-        ))
-        .expect("createFile");
-        assert_eq!(fs::read_to_string(&f).unwrap(), "hello");
-
-        // escape is refused — nothing is written outside the workspace
-        assert!(tauri::async_runtime::block_on(workspace_action(
-            root,
-            "createDir".into(),
-            "../evil".into(),
-            None
-        ))
-        .is_err());
-    }
-
-    #[test]
-    fn workspace_resolve_contains_the_dev_delegate_target() {
-        let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path().to_string_lossy().to_string();
-        // A normal dxcode target resolves under the root.
-        let ok = tauri::async_runtime::block_on(workspace_resolve(
-            root.clone(),
-            "examples/dxtutor/main.rs".into(),
-        ))
-        .unwrap();
-        assert!(ok.starts_with(tmp.path().to_string_lossy().as_ref()));
-        // A `../` escape is refused — the Dev delegate can never open/stream outside.
-        assert!(
-            tauri::async_runtime::block_on(workspace_resolve(root, "../../etc/passwd".into()))
-                .is_err()
-        );
     }
 
     #[test]
