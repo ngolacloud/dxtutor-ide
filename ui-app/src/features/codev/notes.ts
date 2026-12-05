@@ -8,8 +8,8 @@ export const CODEV_NOTES: FeatureNotes = {
   title: "Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar",
   summary:
     "Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o ficheiro, escreve só as linhas que mudam, no sítio delas (as antigas riscadas, as novas a aparecer), e no fim aceitas ou rejeitas cada bloco com as diferenças à vista. Nada fica no ficheiro sem o teu «Aceitar».",
-  code: ["ui-app/src/features/codev/application/codev-sessions.ts", "ui-app/src/features/codev/ui/session-view.ts", "ui-app/src/features/codev/ui/codevs-view.ts", "ui-app/src/features/codev/domain/scope-overlap.ts", "ui-app/src/features/codev/domain/agent-map.ts", "ui-app/src/features/codev/application/agent-map.ts", "ui-app/src/features/codev/ui/agent-map-view.ts", "ui-app/src/features/codev/application/hunk-review.ts", "ui-app/src/features/codev/application/local-proposals.ts", "ui-app/src/features/codev/domain/proposal.ts", "crates/tutor-agent/src/hunks.rs", "ui-app/src/features/codev/domain/backlog.ts", "ui-app/src/features/codev/ui/backlog-view.ts", "src-tauri/src/backlog.rs", "crates/tutor-board/src/project/backlog.rs", "ui-app/src/platform/desktop/gateway.ts", "crates/tutor-llm/src/gateway.rs", "crates/tutor-board/src/project/spec.rs", "src-tauri/src/ide_tool.rs"],
-  updated: "2026-12-04",
+  code: ["ui-app/src/features/codev/application/codev-sessions.ts", "ui-app/src/features/codev/ui/session-view.ts", "ui-app/src/features/codev/ui/codevs-view.ts", "ui-app/src/features/codev/domain/scope-overlap.ts", "ui-app/src/features/codev/domain/agent-map.ts", "ui-app/src/features/codev/application/agent-map.ts", "ui-app/src/features/codev/ui/agent-map-view.ts", "ui-app/src/features/codev/application/hunk-review.ts", "ui-app/src/features/codev/application/local-proposals.ts", "ui-app/src/features/codev/domain/proposal.ts", "crates/tutor-agent/src/hunks.rs", "ui-app/src/features/codev/domain/backlog.ts", "ui-app/src/features/codev/ui/backlog-view.ts", "src-tauri/src/backlog.rs", "crates/tutor-board/src/project/backlog.rs", "ui-app/src/platform/desktop/gateway.ts", "crates/tutor-llm/src/gateway.rs", "crates/tutor-board/src/project/spec.rs", "crates/tutor-board/src/project/reverse.rs", "src-tauri/src/ide_tool.rs"],
+  updated: "2026-12-05",
   actions: [
     {
       title: "Especificar antes do código (/spec)",
@@ -35,6 +35,31 @@ export const CODEV_NOTES: FeatureNotes = {
         "Só na app desktop, com uma pasta aberta e um provedor com agente. Uma conversa anterior ao conjunto 20 não tem as acções `spec.*`: começa uma nova.",
       ],
       covers: ["codev:slash-spec", "ide:spec.check", "ide:spec.show", "ide:spec.trace"],
+    },
+    {
+      title: "Especificar o código que já existe (/reverse)",
+      where: ["chat do Co-Dev › «/reverse …» (ou o menu «/» › Especificar o código que já existe)"],
+      what:
+        "O «/reverse» escreve a especificação de um projecto que já tem código, a partir do próprio código: o produto e o contexto, um documento por módulo, as regras de negócio e os requisitos (cada um com os ficheiros onde vive), a arquitectura em diagramas Mermaid (contexto e contentores) e os requisitos de qualidade, restrições e decisões que o código mostra. Só escreve documentos (docs/spec, docs/spec/modules, docs/adr); nunca mexe no código.",
+      howTo: [
+        "Abre a pasta do projecto e escreve no chat «/reverse», opcionalmente com o que o produto é, p.ex. «/reverse a aplicação de facturação».",
+        "Na primeira vez o Co-Dev mostra o plano — os módulos, as fases e o custo estimado do que falta, por modelo — e pergunta se continua, que módulos deixar de fora e o que só tu sabes (mercado, moeda, público, dados pessoais e a lei).",
+        "Cada «/reverse» faz UMA fase e pára: revê no editor o que ele escreveu e escreve «/reverse» outra vez para a fase seguinte (contexto → módulos → regras e requisitos → arquitectura → qualidade e decisões → revisão).",
+        "O que ele só deduziu fica «Confiança: inferida» e aparece como lacuna até tu o confirmares (mudar para «confirmada»).",
+      ],
+      flow: [
+        "O pedido é a skill embutida `reverse` (um `.dxtutor/commands/reverse.md` substitui-a). Ao expandi-lo, o anfitrião junta o plano calculado da pasta (`tutor_board::project::reverse::plan`, puro): os módulos (pastas, divididas até cada uma se poder ler de uma vez), as fases, as já feitas e a estimativa de tokens e dólares.",
+        "As fases feitas deduzem-se dos documentos que já existem: parar a meio e voltar a escrever «/reverse» continua onde ficou, sem estado guardado à parte.",
+        "A fase de revisão corre o `spec.check` da especificação (conjunto 20); cada item inferido é uma lacuna (`INFERRED`). O diagrama de `docs/spec/architecture.md` abre-se no Studio de arquitectura (importa o Mermaid de um .md).",
+      ],
+      tips: [
+        "Num projecto grande, a fase dos módulos pode precisar de vários «/reverse»: o plano diz quantos faltam.",
+        "Os ADR nascem «Proposto»; só uma pessoa os aceita.",
+      ],
+      limits: [
+        "Só na app desktop, com uma pasta aberta e um provedor com agente. A estimativa é um intervalo, não uma promessa.",
+      ],
+      covers: ["codev:slash-reverse"],
     },
     {
       title: "Gerar o backlog e criar o Project (/backlog e /project)",

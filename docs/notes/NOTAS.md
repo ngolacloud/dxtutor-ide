@@ -6,7 +6,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 
 ## Índice
 
-- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 9 acções
+- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 10 acções
 - [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 6 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 9 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
@@ -34,11 +34,12 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 
 Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o ficheiro, escreve só as linhas que mudam, no sítio delas (as antigas riscadas, as novas a aparecer), e no fim aceitas ou rejeitas cada bloco com as diferenças à vista. Nada fica no ficheiro sem o teu «Aceitar».
 
-<sub>Código: `ui-app/src/features/codev/application/codev-sessions.ts`, `ui-app/src/features/codev/ui/session-view.ts`, `ui-app/src/features/codev/ui/codevs-view.ts`, `ui-app/src/features/codev/domain/scope-overlap.ts`, `ui-app/src/features/codev/domain/agent-map.ts`, `ui-app/src/features/codev/application/agent-map.ts`, `ui-app/src/features/codev/ui/agent-map-view.ts`, `ui-app/src/features/codev/application/hunk-review.ts`, `ui-app/src/features/codev/application/local-proposals.ts`, `ui-app/src/features/codev/domain/proposal.ts`, `crates/tutor-agent/src/hunks.rs`, `ui-app/src/features/codev/domain/backlog.ts`, `ui-app/src/features/codev/ui/backlog-view.ts`, `src-tauri/src/backlog.rs`, `crates/tutor-board/src/project/backlog.rs`, `ui-app/src/platform/desktop/gateway.ts`, `crates/tutor-llm/src/gateway.rs`, `crates/tutor-board/src/project/spec.rs`, `src-tauri/src/ide_tool.rs` · revisto em 2026-12-04</sub>
+<sub>Código: `ui-app/src/features/codev/application/codev-sessions.ts`, `ui-app/src/features/codev/ui/session-view.ts`, `ui-app/src/features/codev/ui/codevs-view.ts`, `ui-app/src/features/codev/domain/scope-overlap.ts`, `ui-app/src/features/codev/domain/agent-map.ts`, `ui-app/src/features/codev/application/agent-map.ts`, `ui-app/src/features/codev/ui/agent-map-view.ts`, `ui-app/src/features/codev/application/hunk-review.ts`, `ui-app/src/features/codev/application/local-proposals.ts`, `ui-app/src/features/codev/domain/proposal.ts`, `crates/tutor-agent/src/hunks.rs`, `ui-app/src/features/codev/domain/backlog.ts`, `ui-app/src/features/codev/ui/backlog-view.ts`, `src-tauri/src/backlog.rs`, `crates/tutor-board/src/project/backlog.rs`, `ui-app/src/platform/desktop/gateway.ts`, `crates/tutor-llm/src/gateway.rs`, `crates/tutor-board/src/project/spec.rs`, `crates/tutor-board/src/project/reverse.rs`, `src-tauri/src/ide_tool.rs` · revisto em 2026-12-05</sub>
 
 | Acção | Onde |
 |---|---|
 | [Especificar antes do código (/spec)](#especificar-antes-do-codigo-spec) | chat do Co-Dev › «/spec …» (ou o menu «/» › Especificar antes do código) |
+| [Especificar o código que já existe (/reverse)](#especificar-o-codigo-que-ja-existe-reverse) | chat do Co-Dev › «/reverse …» (ou o menu «/» › Especificar o código que já existe) |
 | [Gerar o backlog e criar o Project (/backlog e /project)](#gerar-o-backlog-e-criar-o-project-backlog-e-project) | chat do Co-Dev › «/backlog …» e «/project …» (ou o menu «/» › Gerar o backlog do projecto) · Studio › «Generate backlog & delegate →» |
 | [Rever as mudanças no editor, bloco a bloco](#rever-as-mudancas-no-editor-bloco-a-bloco) | editor › barra de cada bloco (✓ Aceitar / ✗ Rejeitar / Explicar) · chat do Co-Dev › Aceitar tudo / Rejeitar tudo |
 | [Mapa de agentes](#mapa-de-agentes) | chat do Co-Dev › barra do compositor › chip «● N agentes» |
@@ -77,6 +78,36 @@ O «/spec» pede ao Co-Dev a especificação do projecto antes de qualquer códi
 - Só na app desktop, com uma pasta aberta e um provedor com agente. Uma conversa anterior ao conjunto 20 não tem as acções `spec.*`: começa uma nova.
 
 <sub>Cobre: `codev:slash-spec`, `ide:spec.check`, `ide:spec.show`, `ide:spec.trace`</sub>
+
+### Especificar o código que já existe (/reverse)
+
+**Onde:** chat do Co-Dev › «/reverse …» (ou o menu «/» › Especificar o código que já existe)
+
+O «/reverse» escreve a especificação de um projecto que já tem código, a partir do próprio código: o produto e o contexto, um documento por módulo, as regras de negócio e os requisitos (cada um com os ficheiros onde vive), a arquitectura em diagramas Mermaid (contexto e contentores) e os requisitos de qualidade, restrições e decisões que o código mostra. Só escreve documentos (docs/spec, docs/spec/modules, docs/adr); nunca mexe no código.
+
+**Como usar**
+
+1. Abre a pasta do projecto e escreve no chat «/reverse», opcionalmente com o que o produto é, p.ex. «/reverse a aplicação de facturação».
+2. Na primeira vez o Co-Dev mostra o plano — os módulos, as fases e o custo estimado do que falta, por modelo — e pergunta se continua, que módulos deixar de fora e o que só tu sabes (mercado, moeda, público, dados pessoais e a lei).
+3. Cada «/reverse» faz UMA fase e pára: revê no editor o que ele escreveu e escreve «/reverse» outra vez para a fase seguinte (contexto → módulos → regras e requisitos → arquitectura → qualidade e decisões → revisão).
+4. O que ele só deduziu fica «Confiança: inferida» e aparece como lacuna até tu o confirmares (mudar para «confirmada»).
+
+**Fluxo (por dentro)**
+
+1. O pedido é a skill embutida `reverse` (um `.dxtutor/commands/reverse.md` substitui-a). Ao expandi-lo, o anfitrião junta o plano calculado da pasta (`tutor_board::project::reverse::plan`, puro): os módulos (pastas, divididas até cada uma se poder ler de uma vez), as fases, as já feitas e a estimativa de tokens e dólares.
+2. As fases feitas deduzem-se dos documentos que já existem: parar a meio e voltar a escrever «/reverse» continua onde ficou, sem estado guardado à parte.
+3. A fase de revisão corre o `spec.check` da especificação (conjunto 20); cada item inferido é uma lacuna (`INFERRED`). O diagrama de `docs/spec/architecture.md` abre-se no Studio de arquitectura (importa o Mermaid de um .md).
+
+**Dicas**
+
+- Num projecto grande, a fase dos módulos pode precisar de vários «/reverse»: o plano diz quantos faltam.
+- Os ADR nascem «Proposto»; só uma pessoa os aceita.
+
+**Limites**
+
+- Só na app desktop, com uma pasta aberta e um provedor com agente. A estimativa é um intervalo, não uma promessa.
+
+<sub>Cobre: `codev:slash-reverse`</sub>
 
 ### Gerar o backlog e criar o Project (/backlog e /project)
 

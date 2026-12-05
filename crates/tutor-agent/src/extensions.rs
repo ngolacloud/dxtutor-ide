@@ -83,6 +83,53 @@ what you only inferred from the code says `Confiança: inferida` until the perso
 5. End with a short summary (how many RF, RN, RNF, RT and ADRs; the open gaps) and the next step: `/backlog` turns \
 the requirements into issues, each naming the RF it implements.";
 
+/// E3 — `/reverse <contexto>`: a especificação de código que já existe, escrita a partir do código, fase a fase.
+/// O anfitrião junta ao pedido o plano calculado da pasta (`tutor_board::project::reverse::plan`).
+pub const REVERSE_COMMAND: &str = "reverse";
+
+const REVERSE_BODY: &str = "Write the specification of the code that ALREADY exists in this project, from the code \
+— one phase per turn, the person between phases. You write documents only: `docs/spec/`, `docs/spec/modules/` and \
+`docs/adr/`. Never code, never anything else.
+
+Context from the human: $ARGUMENTS
+
+The host computed the plan below from the folder as it is now: the units of the code, the phases with the files \
+each writes and whether it is done (derived from the documents already there — a stopped run resumes by typing \
+`/reverse` again), and the estimate of what is left.
+
+1. When no phase is done yet (`scout` not done), before reading anything else: show the person the plan in a few \
+lines — source and test files, the units, the phases, the tokens and the dollars per model for what is left (from \
+`estimate`; it is a range, not a promise) — and call `ask_human` ONCE: go ahead or not, units to leave out or to add \
+(`unitsLeftOut` says how many small ones did not fit), and what only they know about the product (market, currency, \
+audience, sales model, where it runs, personal data and the law — Lei 22/11, LGPD, GDPR). Stop until they answer.
+2. Do ONLY the phase `next` of the plan, then stop with: what you wrote, how many items are inferred, the open \
+questions, and «type `/reverse` to go on with <the phase after>». Never two phases in one turn.
+   - `scout`: `docs/spec/README.md` — `# <product>`, the problem and for whom, `## Contexto` (`- Mercado:`, \
+`- Moeda:`, `- Público:`, `- Modelo de venda:`, `- Onde corre:`, `- Dados pessoais:`); what nobody answered stays «?».
+   - `modules`: one `docs/spec/modules/<unit>.md` per unit NOT done (its `doc` in the plan), reading by excerpts \
+(`outline` first, then the files that matter; a unit's `bytes` say how big it is): what it does, its entry points, the \
+data it keeps, what it depends on and what depends on it, with real paths. If the units left are many, do the first \
+ones and say how many remain: the next `/reverse` continues.
+   - `rules`: from the module documents and the code, `docs/spec/business-rules.md` (`## RN-n — <rule>`, where it \
+lives) and `docs/spec/requirements.md` (`## RF-n — <title>`, `Prioridade:` only when the person said it, \
+`Estado: implementado`, `Regras: RN-…`, `Código:` the real files or folders, `Critérios:` in Dado/Quando/Então taken \
+from what the code and its tests do).
+   - `architecture`: `docs/spec/architecture.md` with two Mermaid diagrams in fenced `mermaid` blocks — the system's \
+context (people and external systems) and its containers (apps, services, data stores, queues), with the protocol \
+on each arrow — taken from the manifests, the configuration and the code. The Studio imports Mermaid from a `.md`.
+   - `quality`: `docs/spec/quality.md` (`## RNF-n`, `Característica:` ISO/IEC 25010, `Métrica:`, `Verificação:` — \
+only what the code, the tests or the configuration show), `docs/spec/constraints.md` (`## RT-n`: language, \
+platform, integrations) and one `docs/adr/NNNN-<title>.md` per decision the code shows (`Estado: Proposto`, \
+`## Contexto`, `## Decisão`, `## Consequências`). Only a person accepts an ADR.
+   - `review`: `ide` `spec.check` (toolset 20; «unknown action» means this conversation is older — tell the person \
+to start a new one); fix every error. List the gaps — each inferred item is one — for the person to confirm.
+3. Evidence, not guesses. Every item says where it comes from (`Código:` with real paths; a rule names the file \
+and, when you can, the function). What you read in the code and its tests is `Confiança: confirmada`; what you only \
+inferred (a name, a comment, a guess at the intent) is `Confiança: inferida` until the person confirms it. Never \
+invent a number, a law, a price or a customer.
+4. Files: in the language the person writes in. A new file with `write`; an existing one ONLY with \
+`edit`/`edit_lines` on the lines that change (the person follows it in the editor). Never renumber an id.";
+
 const BACKLOG_BODY: &str = "Build the product backlog of this project and propose it with the `backlog_propose` tool.
 
 Context from the human: $ARGUMENTS
@@ -124,6 +171,13 @@ pub fn builtin_commands() -> Vec<Command> {
             description: "Co-Dev asks what only you know, then writes the specification (docs/spec, docs/adr) before any code"
                 .into(),
             body: SPEC_BODY.into(),
+            builtin: true,
+        },
+        Command {
+            name: REVERSE_COMMAND.into(),
+            description: "Co-Dev writes the specification of the code that already exists, phase by phase, with an estimate first"
+                .into(),
+            body: REVERSE_BODY.into(),
             builtin: true,
         },
         Command {
@@ -190,7 +244,7 @@ pub const BUILTIN_SKILLS: &[(&str, &str, &str)] = &[
     ("sre-slo", "The project's SLOs, error budgets and burn rate from its Prometheus",
      "# SLOs\n\n1. `ide` action `slo.status`: each SLO with its objective, window, the error budget left and the burn rate (from `.dxtutor/slo.json` and the Prometheus in `.dxtutor/metrics.json`).\n2. «not connected» or no requests means there is no number: say that, never estimate one.\n3. A spent budget is a reason to stop risky changes; say which SLO and how much is left.\n4. You never change the metrics configuration or the token: that is the human's (the Ops tab).\n"),
     ("specification", "The project's specification (docs/spec, docs/adr): check it, find the requirement a file implements, and keep it in step with the code",
-     "# Specification\n\n(Needs the IDE actions of toolset 20: if `ide` answers «unknown action», this conversation is older — tell the person to start a new one.)\n\n1. `ide` `spec.show` (no args: the list; `id`: one item) and `spec.check` (errors, and gaps only the person can answer).\n2. Before you change code, `spec.trace` with the file's `path`: the requirements it implements, their rules, the OTHER requirements that follow the same rules (their code may break too), the decisions and the issues. Check those requirements' criteria after the change.\n3. A change no requirement asks for: say so and propose the requirement first (`edit` in docs/spec/requirements.md, next free number) — never code outside the specification silently.\n4. When behaviour changes, change the requirement's criteria or `Código:` in the same change, then `spec.check`.\n5. A new decision is an ADR in docs/adr (`Estado: Proposto`); only a person accepts it. `/spec` drafts or completes the whole specification with the person's answers.\n"),
+     "# Specification\n\n(Needs the IDE actions of toolset 20: if `ide` answers «unknown action», this conversation is older — tell the person to start a new one.)\n\n1. `ide` `spec.show` (no args: the list; `id`: one item) and `spec.check` (errors, and gaps only the person can answer).\n2. Before you change code, `spec.trace` with the file's `path`: the requirements it implements, their rules, the OTHER requirements that follow the same rules (their code may break too), the decisions and the issues. Check those requirements' criteria after the change.\n3. A change no requirement asks for: say so and propose the requirement first (`edit` in docs/spec/requirements.md, next free number) — never code outside the specification silently.\n4. When behaviour changes, change the requirement's criteria or `Código:` in the same change, then `spec.check`.\n5. A new decision is an ADR in docs/adr (`Estado: Proposto`); only a person accepts it. `/spec` drafts or completes the whole specification with the person's answers; `/reverse` writes it from code that already exists, phase by phase.\n"),
     // H4 (toolset 14): Platform, SRE and DevOps. Each says the level of what it uses; an older conversation answers
     // «unknown action» for these, and then the person starts a new one.
     ("incidents", "Investigate a production incident: open it, gather evidence and metrics, run the runbook checks, rank causes, draft the postmortem",
@@ -492,6 +546,15 @@ mod tests {
             .unwrap()
             .1
             .contains("Implementa: RF-3"));
+        let (name, rev) = expand(d.path(), "/reverse the billing app").unwrap();
+        assert_eq!(name, REVERSE_COMMAND);
+        assert!(
+            rev.contains("Context from the human: the billing app")
+                && rev.contains("ONLY the phase `next`")
+                && rev.contains("Confiança: inferida")
+                && rev.contains("docs/spec/modules/")
+                && rev.contains("Never code")
+        );
         assert!(expand(d.path(), "/project scrum, 2 weeks")
             .unwrap()
             .1
