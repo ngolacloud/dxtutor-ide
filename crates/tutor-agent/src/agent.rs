@@ -253,6 +253,14 @@ pub enum AgentEvent {
         checkpoint: u32,
         files: Vec<String>,
     },
+    /// Phase 3: what the turn changed, from its checkpoint to the tree written when it ended (emitted by the host
+    /// before `done`, only when the turn changed files and was not stopped — then it is [`AgentEvent::StopReview`]).
+    TurnDiff {
+        checkpoint: u32,
+        tree: String,
+        files: Vec<crate::checkpoint::FileStat>,
+        more: usize,
+    },
     /// Uma ferramenta vai correr (já validada e aprovada).
     ToolStart {
         id: String,

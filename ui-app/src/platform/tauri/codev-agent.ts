@@ -121,6 +121,9 @@ export const listAgentCheckpoints = (sessionId: string): Promise<unknown> => inv
  *  («Rewind to here»). Devolve o resumo. */
 export const rewindAgent = (sessionId: string, checkpoint: number, conversation = false): Promise<string> =>
   invoke<string>("codev_agent_rewind", { sessionId, checkpoint, conversation });
+/** Phase 3: one file of a turn's diff — `FileDiff` (the patch and both versions). */
+export const agentTurnFile = (sessionId: string, checkpoint: number, tree: string, path: string): Promise<unknown> =>
+  invoke<unknown>("codev_agent_turn_file", { sessionId, checkpoint, tree, path });
 
 /** As regras de permissões do projecto e do utilizador — `PermissionsView`. */
 export const agentPermissions = (root: string): Promise<unknown> => invoke<unknown>("codev_agent_permissions", { root });

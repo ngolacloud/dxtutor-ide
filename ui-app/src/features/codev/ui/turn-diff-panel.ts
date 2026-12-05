@@ -1,0 +1,158 @@
+/* ═══════════ Co-Dev — ui: o painel do diff de um turno (fase 3 do chat) ═══════════
+   «Ver diferenças» no cartão abre, à direita do editor (dentro da `.ebody`, como o painel do Code review), a
+   lista dos ficheiros que o turno mudou e o patch do escolhido, com o número da linha de cada lado; «Lado a
+   lado» abre o diff completo numa tab do editor. Cada ficheiro pede-se ao backend quando é escolhido (um pedido
+   novo nunca deixa o anterior pintar). Dono do DOM do painel; texto sempre por `textContent`. */
+
+import { translator } from "../../../app/i18n";
+import { CODEV_TURN_DIFF_MESSAGES } from "./turn-diff-messages";
+import { patchRows, summarizeTurn, type TurnDiffFile, type TurnDiffInfo, type TurnFileDiff } from "../domain/turn-diff";
+
+const t = translator(CODEV_TURN_DIFF_MESSAGES);
+
+export interface TurnDiffPanelDeps {
+  file(session: string, checkpoint: number, tree: string, path: string): Promise<TurnFileDiff>;
+  /** The whole diff side by side in an editor tab. */
+  sideBySide(path: string, before: string, after: string, label: string): void;
+}
+
+const MIN_W = 320;
+const state = { width: 460 };
+
+function node<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+const statusWord = (s: string): string => (s === "A" ? t("created") : s === "D" ? t("deleted") : t("changed"));
+
+export function makeTurnDiffPanel(deps: TurnDiffPanelDeps) {
+  let seq = 0;
+
+  const host = (): HTMLElement | null => document.getElementById("ebody")?.parentElement ?? null;
+
+  function close(): void {
+    seq++;
+    document.getElementById("td-side")?.remove();
+    const h = host();
+    if (h) {
+      h.classList.remove("td-split");
+      h.style.removeProperty("--td-w");
+    }
+  }
+
+  function bindResize(grip: HTMLElement, h: HTMLElement): void {
+    grip.addEventListener("mousedown", (ev) => {
+      ev.preventDefault();
+      const x0 = ev.clientX;
+      const w0 = state.width;
+      const move = (e: MouseEvent) => {
+        const max = Math.max(MIN_W, h.clientWidth - 260);
+        state.width = Math.round(Math.min(max, Math.max(MIN_W, w0 + (x0 - e.clientX))));
+        h.style.setProperty("--td-w", state.width + "px");
+      };
+      const up = () => {
+        document.removeEventListener("mousemove", move);
+        document.removeEventListener("mouseup", up);
+      };
+      document.addEventListener("mousemove", move);
+      document.addEventListener("mouseup", up);
+    });
+  }
+
+  function counts(f: { added: number | null; removed: number | null }): HTMLElement[] {
+    if (f.added === null || f.removed === null) return [node("span", "td-bin", t("binary"))];
+    return [node("span", "td-add", `+${f.added}`), node("span", "td-del", `−${f.removed}`)];
+  }
+
+  function renderFile(body: HTMLElement, f: TurnDiffFile, d: TurnFileDiff, info: TurnDiffInfo): void {
+    body.replaceChildren();
+    const hd = node("div", "td-fhd");
+    hd.append(node("span", "td-fpath", f.path), node("span", "td-fst", statusWord(f.status)));
+    if (!d.binary && (d.before !== null || d.after !== null)) {
+      const b = node("button", "lnk td-side-by-side", t("sideBySide"));
+      b.onclick = () => deps.sideBySide(f.path, d.before ?? "", d.after ?? "", t("sideLabel", { id: info.checkpoint }));
+      hd.append(b);
+    }
+    body.append(hd);
+    if (d.binary) {
+      body.append(node("div", "td-note", t("binaryFile")));
+      return;
+    }
+    const table = node("table", "td-patch");
+    for (const r of patchRows(d.patch)) {
+      const tr = node("tr", `td-r td-r-${r.kind}`);
+      const oldN = r.kind === "del" ? String(r.line) : r.kind === "ctx" ? String(r.old) : "";
+      const newN = r.kind === "add" || r.kind === "ctx" ? String(r.line) : "";
+      const mark = r.kind === "add" ? "+" : r.kind === "del" ? "−" : "";
+      if (r.kind === "hunk" || r.kind === "note") {
+        const td = node("td", "td-h", r.text);
+        td.colSpan = 4;
+        tr.append(td);
+      } else {
+        tr.append(node("td", "td-ln", oldN), node("td", "td-ln", newN), node("td", "td-mk", mark), node("td", "td-code", r.text));
+      }
+      table.append(tr);
+    }
+    body.append(table);
+    if (d.truncated) body.append(node("div", "td-note", t("truncated")));
+  }
+
+  function select(session: string, info: TurnDiffInfo, f: TurnDiffFile, list: HTMLElement, body: HTMLElement): void {
+    for (const b of Array.from(list.children)) b.classList.toggle("on", (b as HTMLElement).dataset.path === f.path);
+    body.replaceChildren(node("div", "td-note", t("loading")));
+    const mine = ++seq;
+    deps
+      .file(session, info.checkpoint, info.tree, f.path)
+      .then((d) => {
+        if (mine === seq) renderFile(body, f, d, info);
+      })
+      .catch((e: unknown) => {
+        if (mine === seq) body.replaceChildren(node("div", "td-note td-err", e instanceof Error ? e.message : String(e)));
+      });
+  }
+
+  function open(session: string, info: TurnDiffInfo): void {
+    const h = host();
+    if (!h) return;
+    document.getElementById("td-side")?.remove();
+    const side = node("aside", "td-side");
+    side.id = "td-side";
+    const grip = node("div", "td-resize");
+    grip.title = t("resize");
+    const sum = summarizeTurn(info);
+    const hd = node("div", "td-hd");
+    const x = node("button", "td-x", "×");
+    x.title = t("close");
+    x.onclick = close;
+    hd.append(
+      node("b", "td-title", t("title")),
+      node("span", "td-n", sum.files === 1 ? t("fileChanged") : t("filesChanged", { n: sum.files })),
+      node("span", "td-add", `+${sum.added}`),
+      node("span", "td-del", `−${sum.removed}`),
+      x,
+    );
+    const sub = node("div", "td-sub", t("since", { id: info.checkpoint }));
+    const list = node("div", "td-files");
+    const body = node("div", "td-body");
+    for (const f of info.files) {
+      const b = node("button", "td-file");
+      b.dataset.path = f.path;
+      b.title = `${f.path} — ${statusWord(f.status)}`;
+      b.append(node("span", `td-st td-st-${f.status}`, f.status), node("span", "td-path", f.path), ...counts(f));
+      b.onclick = () => select(session, info, f, list, body);
+      list.append(b);
+    }
+    if (info.more > 0) list.append(node("div", "td-note", t("more", { n: info.more })));
+    side.append(grip, hd, sub, list, body);
+    h.append(side);
+    h.classList.add("td-split");
+    h.style.setProperty("--td-w", state.width + "px");
+    bindResize(grip, h);
+    if (info.files[0]) select(session, info, info.files[0], list, body);
+  }
+
+  return { open, close };
+}

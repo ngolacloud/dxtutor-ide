@@ -232,6 +232,20 @@ um `.dxtutor/commands/debug.md` substitui-o) é o método: reproduzir (um teste 
   teste depurado pelo nome DENTRO da sandbox, a paragem condicional com o valor errado e o panic lido no frame do teste;
   salta sem lldb-dap ou cargo) e o caso do conjunto 22 em `tests/codev.agent-chat.test.ts`.
 
+### O diff de um turno no chat (fase 3 do chat, `turn_diff`, `Checkpoints::turn_diff`, `features/codev/ui/turn-diff-panel.ts`)
+
+No fim de um turno que mudou ficheiros (não parado: esse é o `stop_review`), o anfitrião (`codev_agent::turn_diff`,
+depois da validação do Auto) compara o checkpoint do turno com a árvore de trabalho escrita AGORA como objecto git
+(`write-tree` com um índice temporário: o índice e os ramos do humano não mudam) e emite `AgentEvent::TurnDiff
+{checkpoint, tree, files: [{path, status A|M|D, added, removed (null = binário)}], more}` (no máximo 300 ficheiros). O
+cartão diz «N ficheiros alterados +A −R · Ver diferenças»; o painel `#td-side` vive na `.ebody` à direita do editor
+(classe `.td-split`, var `--td-w`, arrastável; como o `#cr-side` do Code review, por cima dele) e pede cada ficheiro a
+`codev_agent_turn_file(session, checkpoint, tree, path)` → `FileDiff {patch, before, after, binary, truncated}` (512 KB
+por lado; o `tree` tem de ser um id de árvore, o caminho relativo e sem `..`). O diff é o DESSE turno mesmo depois de
+outros mudarem os ficheiros; «Lado a lado» usa o `openDiff` do editor. Sem git, nada. Testes: `cargo test -p tutor-agent
+checkpoint`, `cargo test -p dxtutor-ide a_turn_that_changed`, `tests/codev.turn-diff.test.ts` e o caso da fase 3 em
+`tests/codev.agent-chat.test.ts`.
+
 ### Tokens do agente v2 (fase 1)
 
 O primeiro pedido de uma conversa neste repositório desceu de ~17k para ~7k tokens

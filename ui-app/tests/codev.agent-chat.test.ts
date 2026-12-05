@@ -853,6 +853,23 @@ test("RF-G07: depois do Stop, a barra mantém ou descarta (volta ao checkpoint d
   expect((t.deps.reloadFromDisk as ReturnType<typeof vi.fn>).mock.calls.length).toBe(reloads + 1);
 });
 
+test("fase 3: o turno que mudou ficheiros acaba com o resumo, e «Open diff» abre o painel com esse turno", async () => {
+  const opened: Array<[string, unknown]> = [];
+  const t = setup("allow", { turnDiff: { open: (s: string, info: unknown) => opened.push([s, info]) } });
+  const seen: Array<{ info: unknown; open: () => void }> = [];
+  (t.deps.presenter as unknown as Record<string, unknown>).turnDiff = (_c: unknown, info: unknown, open: () => void) => seen.push({ info, open });
+  const info = { checkpoint: 2, tree: "b".repeat(40), files: [{ path: "a.rs", status: "M", added: 1, removed: 0 }], more: 0 };
+  t.setScript(() => {
+    t.emit({ kind: "turn_diff", ...info } as AgentEvent);
+    t.emit(done());
+  });
+  await t.chat.send("muda isto");
+  expect(seen).toHaveLength(1);
+  expect(seen[0].info).toEqual(info);
+  seen[0].open();
+  expect(opened).toEqual([["S1", info]]);
+});
+
 test("H5c: as imagens anexadas seguem com a mensagem para o gateway, e a conversa mostra-as", async () => {
   const t = setup();
   const shown: string[] = [];

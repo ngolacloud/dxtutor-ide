@@ -1851,6 +1851,8 @@ pub fn send_with_images(
     // undone it) — the human keeps it or drops it, from the chat
     if stopped {
         stop_review(&s, turn_checkpoint, &emit);
+    } else {
+        turn_diff(&s, turn_checkpoint, &emit);
     }
     settle_flow(&s, &emit);
     if let Some(log) = turn_log.take() {
@@ -2545,6 +2547,41 @@ fn stop_review(s: &Session, checkpoint: Option<u32>, emit: &dyn Fn(AgentEvent)) 
         checkpoint: cp,
         files,
     });
+}
+
+/// Phase 3: the turn's diff at its end (after Auto's validation, which may have undone a change), for the chat's
+/// «N files changed» line and the diff panel. Nothing when the turn changed no file (or there is no git).
+fn turn_diff(s: &Session, checkpoint: Option<u32>, emit: &dyn Fn(AgentEvent)) {
+    let (Some(cp), Some(cps)) = (checkpoint, s.agent.checkpoints.as_ref()) else {
+        return;
+    };
+    match cps.turn_diff(cp) {
+        Ok(Some(d)) => emit(AgentEvent::TurnDiff {
+            checkpoint: d.checkpoint,
+            tree: d.tree,
+            files: d.files,
+            more: d.more,
+        }),
+        Ok(None) => {}
+        Err(e) => emit(AgentEvent::Notice {
+            text: format!("não foi possível calcular as alterações do turno: {e}"),
+        }),
+    }
+}
+
+/// Phase 3: one file of a turn's diff (the session's checkpoint `cp` against the turn's `tree`).
+pub fn turn_file(
+    id: &str,
+    cp: u32,
+    tree: &str,
+    path: &str,
+) -> Result<tutor_agent::checkpoint::FileDiff, String> {
+    let s = get(id)?;
+    s.agent
+        .checkpoints
+        .as_ref()
+        .ok_or("checkpoints só existem em repositórios git")?
+        .file_diff(cp, tree, path)
 }
 
 /// The project of the session's folder, from the project database.
@@ -6483,5 +6520,40 @@ mod tests {
         // the event as the UI reads it
         let j = serde_json::to_value(&evs[1]).unwrap();
         assert_eq!(j["kind"], "stop_review");
+    }
+
+    /// Phase 3: a turn that changed files ends with their diff; one file's patch and both versions on request.
+    #[test]
+    fn a_turn_that_changed_files_ends_with_its_diff() {
+        let (d, id) = auto_repo("true");
+        let s = get(&id).unwrap();
+        let cps = s.agent.checkpoints.as_ref().unwrap();
+        let cp = cps.snapshot("turno").unwrap().id;
+        let events = RefCell::new(vec![]);
+        let collect = |e: AgentEvent| events.borrow_mut().push(e);
+        // no checkpoint, or nothing changed: nothing
+        turn_diff(&s, None, &collect);
+        turn_diff(&s, Some(cp), &collect);
+        assert!(events.borrow().is_empty());
+        std::fs::write(d.path().join("a.txt"), "ok\nmais\n").unwrap();
+        std::fs::write(d.path().join("b.rs"), "fn b() {}\n").unwrap();
+        turn_diff(&s, Some(cp), &collect);
+        let evs = events.borrow();
+        let j = serde_json::to_value(&evs[0]).unwrap();
+        assert_eq!(j["kind"], "turn_diff");
+        assert_eq!(j["checkpoint"], cp);
+        assert_eq!(
+            j["files"],
+            serde_json::json!([
+                {"path": "a.txt", "status": "M", "added": 1, "removed": 0},
+                {"path": "b.rs", "status": "A", "added": 1, "removed": 0}
+            ])
+        );
+        let tree = j["tree"].as_str().unwrap();
+        let f = turn_file(&id, cp, tree, "a.txt").unwrap();
+        assert_eq!(f.before.as_deref(), Some("ok\n"));
+        assert!(f.patch.contains("+mais"));
+        assert!(turn_file(&id, cp, tree, "/etc/passwd").is_err());
+        assert!(turn_file("nenhuma", cp, tree, "a.txt").is_err());
     }
 }

@@ -4,6 +4,8 @@
    Puro: sem DOM, sem Tauri. Os payloads chegam do IPC como `unknown`; `parse*` estreita-os
    e devolve `null` para formas desconhecidas (o adaptador ignora-as em vez de rebentar). */
 
+import { validTurnDiff, type TurnDiffInfo } from "./turn-diff";
+
 export interface Usage {
   input_tokens: number;
   output_tokens: number;
@@ -49,6 +51,8 @@ export type AgentEvent =
   /** The agent asked instead of choosing (`ask_human`, RF-G06): the human answers next. */
   | { kind: "question"; text: string }
   | { kind: "report"; title: string; markdown: string }
+  /** Phase 3: what the turn changed (before `done`; never for a stopped turn — that is `stop_review`). */
+  | ({ kind: "turn_diff" } & TurnDiffInfo)
   | HunkEvent
   | { kind: "done"; outcome: TurnOutcome };
 
@@ -102,7 +106,7 @@ const str = (v: unknown): v is string => typeof v === "string";
 export function parseAgentEvent(payload: unknown): { session: string; event: AgentEvent } | null {
   if (!isObj(payload) || !str(payload.session) || !isObj(payload.event)) return null;
   const e = payload.event;
-  const known = ["stream", "retrying", "tool_start", "tool_result", "usage", "served_by", "checkpoint", "notice", "question", "report", "done", "stop_review"];
+  const known = ["stream", "retrying", "tool_start", "tool_result", "usage", "served_by", "checkpoint", "notice", "question", "report", "done", "stop_review", "turn_diff"];
   if (str(e.kind) && HUNK_KINDS.includes(e.kind)) {
     return validHunkEvent(e) ? { session: payload.session, event: e as unknown as AgentEvent } : null;
   }
@@ -111,6 +115,7 @@ export function parseAgentEvent(payload: unknown): { session: string; event: Age
   if ((e.kind === "tool_start" || e.kind === "tool_result") && !(str(e.id) && str(e.name))) return null;
   if (e.kind === "done" && !(isObj(e.outcome) && str(e.outcome.type))) return null;
   if (e.kind === "stop_review" && !(num(e.checkpoint) && Array.isArray(e.files) && e.files.every(str))) return null;
+  if (e.kind === "turn_diff" && !validTurnDiff(e)) return null;
   return { session: payload.session, event: e as unknown as AgentEvent };
 }
 

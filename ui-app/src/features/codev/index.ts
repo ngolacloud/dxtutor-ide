@@ -78,6 +78,13 @@ const copy = translator(CODEV_ENGINE_MESSAGES);
 const imageCopy = translator(CODEV_IMAGE_MESSAGES);
 const replyLanguage = currentLocale;
 import type { Decision, Mode } from "./domain/types";
+import { makeTurnDiffPanel } from "./ui/turn-diff-panel";
+
+/* fase 3: o diff de um turno, num painel à direita do editor (um só para todas as conversas) */
+const turnDiffPanel = makeTurnDiffPanel({
+  file: (s, cp, tree, path) => agentGateway.turnFile!(s, cp, tree, path),
+  sideBySide: (path, before, after, label) => bridge.openDiff(bridge.root() + path, before, after, label),
+});
 
 /* ───── state owned by the composition root (published by codev.ts) ───── */
 /** O registo de decisões que a página Team lê (`window.DECS`); sem missões guionadas
@@ -386,6 +393,8 @@ export const codevSessions = makeCodevSessions({
       speaker: () => bridge.agents()[bridge.monolith.activeAgent].n.toLowerCase() + " · agente",
       nowSecs: () => Math.floor(Date.now() / 1000),
       openDiff: (path, before, after, label) => bridge.openDiff(bridge.root() + path, before, after, label),
+      /* fase 3: «Ver diferenças» no fim do turno abre o painel ao lado do editor */
+      turnDiff: turnDiffPanel,
       /* o uso de cada pedido do agente: o contador de uso (o custo medido das issues do Board) e o
          `ctx` da barra de estado, como as voltas do chat ao vivo (ADR-0006, R3c) — o `ctx` é o da
          conversa à vista */

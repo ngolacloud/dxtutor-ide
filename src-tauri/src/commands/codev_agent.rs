@@ -356,6 +356,22 @@ pub async fn codev_agent_checkpoints(
     codev_agent::checkpoints(&session_id)
 }
 
+/// Phase 3: one file of a turn's diff — the patch and both versions, from the turn's checkpoint to the tree its
+/// `turn_diff` event named (only a tree, only a path inside the project).
+#[tauri::command]
+pub async fn codev_agent_turn_file(
+    session_id: String,
+    checkpoint: u32,
+    tree: String,
+    path: String,
+) -> Result<tutor_agent::checkpoint::FileDiff, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        codev_agent::turn_file(&session_id, checkpoint, &tree, &path)
+    })
+    .await
+    .map_err(|e| format!("turn diff task failed: {e}"))?
+}
+
 /// Repõe os ficheiros como estavam no checkpoint (antes do turno que o criou); com
 /// `conversation: true` («Rewind to here»), a conversa volta também a esse ponto.
 #[tauri::command]
