@@ -533,6 +533,10 @@ const MIGRATIONS: &[&str] = &[
     "ALTER TABLE integration_reviews ADD COLUMN spec TEXT NOT NULL DEFAULT '[]';",
     // 23 — E2b: the requirements of the specification an issue implements, linked by hand (JSON `["RF-3"]`)
     "ALTER TABLE issues ADD COLUMN requirements TEXT NOT NULL DEFAULT '[]';",
+    // 24 — S4: the security analysis of the candidate (`security`, JSON `{findings, tools, files, lines}`; `null`
+    // for the reviews that exist: the gate asks them to review again). Accepted security risks reuse
+    // `iac_accepted` (kind `security`).
+    "ALTER TABLE integration_reviews ADD COLUMN security TEXT NOT NULL DEFAULT 'null';",
 ];
 
 /// The schema version this code expects.
@@ -862,6 +866,15 @@ mod tests {
             )
             .unwrap();
         assert_eq!(spec, "[]");
+        // S4 (migration 24): a review of before has no security analysis — the gate asks to review again
+        let sec: String = c
+            .query_row(
+                "SELECT security FROM integration_reviews WHERE key = 'P-1'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(sec, "null");
     }
 
     #[test]
@@ -891,6 +904,6 @@ mod tests {
             )
             .unwrap();
         assert_eq!(r, "[]");
-        assert_eq!(SCHEMA_VERSION, 23);
+        assert_eq!(SCHEMA_VERSION, 24);
     }
 }

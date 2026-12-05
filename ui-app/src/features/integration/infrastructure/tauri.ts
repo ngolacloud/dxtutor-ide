@@ -7,7 +7,7 @@ import * as ipc from "../../../platform/tauri/codev-review";
 import * as auto from "../../../platform/tauri/codev-autonomy";
 import { projectClient } from "../../../platform/tauri/project";
 import type { AuditRow, AutonomyGateway, ReviewGateway } from "../application/ports";
-import { parseEvent, parseIntegrated, parseState } from "../domain/types";
+import { parseAcceptedRisk, parseEvent, parseIntegrated, parseState } from "../domain/types";
 import { parseDelegation, parseNotice, parseOpened, parseOverview, parsePrState } from "../domain/autonomy";
 
 function must<T>(v: T | null, what: string): T {
@@ -20,6 +20,9 @@ export const reviewGateway: ReviewGateway = {
   request: (root, key, command, decidedAt, reviewer, project) => ipc.reviewRequest(root, key, command, decidedAt, reviewer, project),
   cancel: (root, key, project) => ipc.reviewCancel(root, key, project),
   integrate: async (root, key, command, decidedAt, project) => must(parseIntegrated(await ipc.reviewIntegrate(root, key, command, decidedAt, project)), "codev_review_integrate"),
+  acceptRisk: async (root, key, finding, reason, days, decidedAt, project) =>
+    must(parseAcceptedRisk(await ipc.reviewAcceptRisk(root, key, finding, reason, days, decidedAt, project)), "codev_review_accept_risk"),
+  revokeRisk: (root, key, id, decidedAt, project) => ipc.reviewRevokeRisk(root, key, id, decidedAt, project),
   onEvent: (f) =>
     ipc.onReviewEvent((p) => {
       const e = parseEvent(p);

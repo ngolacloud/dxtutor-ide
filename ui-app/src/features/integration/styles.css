@@ -40,3 +40,6 @@
 .ig-sec{margin:8px 0 2px;font-size:12px;font-weight:600}
 .ig-security tr.ok td:nth-child(3),.ig-security tr.bad td:nth-child(3){color:inherit}
 .ig-security tr.bad td:first-child{color:var(--red);font-weight:600}
+/* S4a: the tools of the security analysis — a required one that did not run is red, never green */
+.ig-tool.ok{color:var(--green)}.ig-tool.bad{color:var(--red);font-weight:600}.ig-tool.wait{color:var(--accent)}
+.ig-security .mini{margin-top:4px}

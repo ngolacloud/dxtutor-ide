@@ -394,6 +394,7 @@ fn review() -> Review {
         arch_rules: true,
         arch: vec![],
         spec: vec![],
+        security: Some(crate::project::integration::SecurityScan::default()),
         conflicts: vec![],
         scan: None,
         verdict: Some(Verdict {

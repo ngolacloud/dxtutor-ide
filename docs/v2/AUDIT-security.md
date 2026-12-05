@@ -121,5 +121,20 @@ Uma fase por PR, para o `develop`, a mais grave primeiro.
   Um achado alto bloqueia; uma ferramenta em falta é «não instalada», nunca verde; aceitar um risco pede motivo, dura
   30 dias e vai ao registo de auditoria (como os riscos do IaC). A autonomia nunca a salta. O `finish_issue` fica
   retido com uma análise vermelha (como o teste primeiro), e o agente vê os achados enquanto escreve.
+  *Feito no S4a (2026-12-05):* a análise do candidato (`tutor_eval::secscan`) corre em cada revisão, depois do secret
+  scan e antes do revisor, e só olha para o que a alteração traz — as linhas acrescentadas (`git diff -U0`, fora de
+  testes e comentários) e os pacotes acrescentados ou actualizados (o lock do candidato menos o da base) — para que um
+  problema antigo do ramo por omissão nunca bloqueie uma alteração que não lhe mexe. De origem: regras próprias para
+  Python, JS/TS, Rust, Go, Java/Kotlin e PHP (SQL montado com texto, shell, `eval`, TLS desligado, desserialização
+  insegura, HTML sem escape, aleatório fraco para segredos); o ruff `S`, o gosec e o semgrep (só com regras do próprio
+  projecto: o semgrep sem regras locais iria à rede buscá-las) quando instalados; e cargo-audit, `npm audit` ou trivy
+  para os pacotes. Sem verificador de dependências, ou se ele falha, é um achado alto (nunca «verde»); um scanner
+  opcional em falta diz «not installed». A porta (`integration::gate`, condição das verificações) recusa com
+  `security` enquanto houver um achado alto não aceite e com `security_missing` numa revisão de antes (pede outra).
+  Aceitar um risco (`codev_review_accept_risk`, «Accept risk…» no painel): só uma pessoa, com motivo, Tech Lead,
+  Arquitecto ou PO quando o `team.json` tem pessoas, um achado da última revisão, até 30 dias, auditado antes e com o
+  resultado, guardado com os riscos do IaC (tipo `security`); revogar volta a bloquear. A autonomia nunca aceita: pára
+  com `security`. Fica para o S4b: o `finish_issue` retido com uma análise vermelha e os achados visíveis ao agente
+  enquanto escreve (e o clippy de segurança e o pip-audit/osv-scanner para Python).
 - **S5 — o menor privilégio na app.** Capacidades por comando no Tauri e os comandos de ficheiros confinados à pasta
   aberta (#2). É a maior; vem depois das outras.

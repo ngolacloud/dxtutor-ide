@@ -135,6 +135,55 @@ pub(crate) fn reviewer_for(
     })
 }
 
+/// S4: aceita um achado de segurança da revisão mais recente da issue (pela sua chave), com motivo, por
+/// `days` dias (1–30). Só uma pessoa (a autonomia não tem caminho para aqui); com pessoas no `team.json`,
+/// Tech Lead, Arquitecto ou Product Owner. Auditado antes e com o resultado.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn codev_review_accept_risk(
+    app: tauri::AppHandle,
+    root: String,
+    key: String,
+    finding: String,
+    reason: String,
+    days: i64,
+    decided_at: Option<i64>,
+    project: Option<String>,
+) -> Result<tutor_board::project::risks::AcceptedRisk, String> {
+    let db = db(&app)?;
+    blocking(move || {
+        let at = Place::of(&root, project.as_deref())?;
+        uc::accept_risk(
+            &db,
+            &at,
+            key.trim(),
+            finding.trim(),
+            &reason,
+            days,
+            decided_at,
+        )
+    })
+    .await
+}
+
+/// S4: termina já um risco de segurança aceite (volta a bloquear a porta). Auditado.
+#[tauri::command]
+pub async fn codev_review_revoke_risk(
+    app: tauri::AppHandle,
+    root: String,
+    key: String,
+    id: i64,
+    decided_at: Option<i64>,
+    project: Option<String>,
+) -> Result<bool, String> {
+    let db = db(&app)?;
+    blocking(move || {
+        let at = Place::of(&root, project.as_deref())?;
+        uc::revoke_risk(&db, &at, key.trim(), id, decided_at)
+    })
+    .await
+}
+
 /// Pára a revisão a correr da issue (a verificação em curso é morta, o revisor pára).
 #[tauri::command]
 pub async fn codev_review_cancel(root: String, key: String, project: Option<String>) -> bool {

@@ -13,13 +13,14 @@ export const INTEGRATION_NOTES: FeatureNotes = {
     "src-tauri/src/commands/codev_review.rs",
     "crates/tutor-board/src/project/integration.rs",
     "crates/tutor-eval/src/gitwork/integrate.rs",
+    "crates/tutor-eval/src/secscan.rs",
     "src-tauri/src/codev_autonomy.rs",
     "src-tauri/src/codev_pr.rs",
     "src-tauri/src/commands/codev_autonomy.rs",
     "crates/tutor-board/src/project/autonomy.rs",
     "crates/tutor-eval/src/gitwork/publish.rs",
   ],
-  updated: "2026-11-27",
+  updated: "2026-12-05",
   actions: [
     {
       title: "Abrir o painel «Rever e integrar»",
@@ -68,6 +69,27 @@ export const INTEGRATION_NOTES: FeatureNotes = {
         "O revisor nunca age sozinho: só corre quando pedes a revisão.",
       ],
       covers: ["integration:request", "integration:cancel", "integration:detected"],
+    },
+    {
+      title: "Ler a análise de segurança e aceitar um risco",
+      where: ["Painel «Rever e integrar» › condição 1 › «Security analysis of the change»"],
+      what:
+        "Cada revisão analisa a segurança da alteração antes do revisor (OWASP Top 10:2025): as regras do dxtutor nas linhas acrescentadas, os scanners instalados (ruff, gosec, semgrep com as regras do projecto) e as vulnerabilidades conhecidas dos pacotes que a alteração acrescenta ou actualiza (cargo-audit, npm audit ou trivy). Um achado alto bloqueia a porta; um verificador de dependências em falta ou que falha também é um achado alto — nunca passa a verde.",
+      howTo: [
+        "Corrige o achado no ramo da issue e pede a revisão outra vez — é o caminho normal.",
+        "Se o risco for aceitável, escolhe por quantos dias (7, 14 ou 30) e carrega em «Accept risk…»: o diálogo de aprovação pede um motivo. Depois pede a revisão outra vez: o achado aceite já não bloqueia.",
+        "«Revoke» num risco aceite volta a fazê-lo bloquear.",
+      ],
+      flow: [
+        "A revisão grava a análise (`integration_reviews.security`, migração 24) e a porta lê os riscos aceites no momento em que é perguntada: um risco que expira volta a bloquear sem mais nada.",
+        "`codev_review_accept_risk` só aceita um achado da última revisão, com motivo, e pergunta o papel no Rust (Tech Lead, Arquitecto ou PO quando o `team.json` define pessoas); regista `review.risk.accept` no registo de auditoria antes e com o resultado, e guarda-o na mesma tabela dos riscos de IaC (no máximo 30 dias). `codev_review_revoke_risk` revoga-o (auditado).",
+        "A autonomia delegada nunca aceita um risco: pára e diz porquê.",
+      ],
+      limits: [
+        "Só se analisam as linhas que a alteração acrescenta e os pacotes que ela traz: o que já estava no ramo por omissão não bloqueia uma alteração que não lhe mexe.",
+        "As regras próprias são padrões de linha; o revisor Co-Dev lê o diff inteiro contra o OWASP à parte (condição 2).",
+      ],
+      covers: ["integration:risk-accept", "integration:risk-revoke"],
     },
     {
       title: "Integrar",

@@ -1110,3 +1110,108 @@ fn a_project_opened_on_its_own_is_reviewed_and_ruled_as_from_the_workspace() {
     assert_eq!(done.commit, r.candidate);
     assert!(done.worktree_removed && w.p().join("libs/bad.rs").is_file());
 }
+
+/// S4a: the enforced security analysis of the candidate. A SQL query built with `format!` on an added line is a
+/// high finding: the review stops before the reviewer, the gate says it, and only a person with the role and a
+/// reason accepts it (audited); the next review lets the reviewer run and the gate opens. Revoking blocks again.
+#[test]
+fn a_high_finding_of_the_security_analysis_stops_the_review_until_a_person_accepts_the_risk() {
+    let w = World::new();
+    let wt_dir = wt::find(w.p(), &w.wbase, &w.key).unwrap().unwrap().dir;
+    std::fs::write(
+        Path::new(&wt_dir).join("src/db.rs"),
+        "pub fn find(c: &rusqlite::Connection, n: &str) {\n    let _ = c.execute(&format!(\"DELETE FROM t WHERE n = '{n}'\"), []);\n}\n",
+    )
+    .unwrap();
+    wt::commit(w.p(), &w.wbase, &w.key, "db").unwrap();
+    w.approve();
+    let r = w.review(never());
+    assert_eq!(r.state, "checked");
+    let scan = r.security.clone().expect("the analysis ran");
+    let f = scan
+        .findings
+        .iter()
+        .find(|f| f.rule == "rs-sql")
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (f.severity.as_str(), f.file.as_str(), f.line),
+        ("high", "src/db.rs", Some(2))
+    );
+    assert!(scan
+        .tools
+        .iter()
+        .any(|t| t.name.contains("dxtutor") && t.status == "ran"));
+    let s = w.state();
+    assert_eq!(
+        (s.gate.checks.code.as_str(), s.gate.checks.items.clone()),
+        ("security", vec!["A05 src/db.rs:2 rs-sql".to_string()])
+    );
+    assert!(!s.gate.ok && s.integrate.is_none());
+
+    // no reason, or a finding the review does not have: nothing accepted
+    assert!(accept_risk(&w.db, &w.at(), &w.key, &f.key, " ", 30, Some(1)).is_err());
+    assert!(accept_risk(&w.db, &w.at(), &w.key, "sec:none", "a reason", 30, Some(1)).is_err());
+    // a team with people where Ana is a developer: refused
+    std::fs::create_dir_all(w.p().join(".dxtutor")).unwrap();
+    let team = |role: &str| {
+        std::fs::write(
+            w.p().join(".dxtutor/team.json"),
+            format!(r#"{{"people": [{{"name": "Ana", "email": "ana@example.com", "roles": ["{role}"]}}]}}"#),
+        )
+        .unwrap()
+    };
+    team("developer");
+    let e = accept_risk(
+        &w.db,
+        &w.at(),
+        &w.key,
+        &f.key,
+        "only test data",
+        30,
+        Some(1),
+    )
+    .unwrap_err();
+    assert!(e.contains("Tech Lead"), "{e}");
+    team("tech_lead");
+    let a = accept_risk(
+        &w.db,
+        &w.at(),
+        &w.key,
+        &f.key,
+        "only test data",
+        90,
+        Some(1),
+    )
+    .unwrap();
+    assert_eq!(
+        (a.kind.as_str(), a.key.as_str()),
+        ("security", f.key.as_str())
+    );
+    // 30 days at most
+    assert_eq!(a.expires - a.at, 30 * 24 * 3600 * 1000);
+    assert_eq!(w.state().accepted.len(), 1);
+    assert!(w
+        .audit()
+        .iter()
+        .any(|(c, o)| c == "review.risk.accept" && o == "ok"));
+
+    // the next review runs the reviewer: the accepted finding no longer blocks
+    let r = w.review(reviewer(scripted(vec![
+        verdict_call("v", all_met()),
+        say("ok"),
+    ])));
+    assert_eq!(r.state, "reviewed");
+    let s = w.state();
+    assert!(s.gate.ok, "{:?}", s.gate);
+
+    // revoked: the same review blocks again at the gate's next ask
+    assert!(revoke_risk(&w.db, &w.at(), &w.key, a.id, Some(2)).unwrap());
+    let s = w.state();
+    assert_eq!(s.gate.checks.code, "security");
+    assert!(!s.gate.ok && s.accepted.is_empty());
+    assert!(w
+        .audit()
+        .iter()
+        .any(|(c, o)| c == "review.risk.revoke" && o == "ok"));
+}
