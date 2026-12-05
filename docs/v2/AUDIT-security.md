@@ -147,3 +147,21 @@ Uma fase por PR, para o `develop`, a mais grave primeiro.
   segurança e o pip-audit/osv-scanner.
 - **S5 — o menor privilégio na app.** Capacidades por comando no Tauri e os comandos de ficheiros confinados à pasta
   aberta (#2). É a maior; vem depois das outras.
+  *Feito no S5 (2026-12-05):* uma lista por comando nas capacidades do Tauri não acrescenta barreira nenhuma — a app
+  tem uma só janela e uma só origem (a local; sem `remote`, nenhuma página de fora chega ao IPC), e um script que
+  corresse nela teria a mesma lista. A barreira que conta vive no Rust: as **pastas que a pessoa abriu**
+  (`src-tauri/src/grants.rs`, `<config da app>/granted-folders.json`, 0600, escrito só pelo Rust). Uma pasta entra quando
+  a pessoa a escolhe no diálogo de pastas do sistema, a dá na linha de comandos, ou diz «Open» na confirmação NATIVA que
+  o `load_workspace` mostra para qualquer outra (uma recente, a última, uma que um script peça) — a página não a vê nem
+  lhe responde; uma recusa não volta a ser perguntada nessa execução e só há uma pergunta de cada vez. Antes de QUALQUER
+  comando da app (`grants::guarded` à volta do `generate_handler!`), o `root`/`workspace` tem de estar dentro de uma
+  dessas pastas, com as ligações simbólicas resolvidas (uma ligação para fora está fora; um `..` numa parte que ainda
+  não existe é recusado); os comandos com um caminho livre (`read_text_file`, `list_dir`, `run_path`,
+  `read_folder_sources`) também; e o `git_clone`/`project_new` só criam a pasta nova dentro de uma (os planos perguntam
+  antes, também em nativo). Recusa = `FOLDER_NOT_OPENED`. Saíram os seis comandos sem consumidor que escreviam,
+  criavam, mudavam o nome ou apagavam QUALQUER caminho (`write_text_file`, `create_path`, `delete_path`, `rename_path`,
+  `workspace_resolve`, `workspace_action`): 376 → 370. O auto-teste abre as suas pastas temporárias sem perguntar e sem as guardar
+  (`DXTUTOR_SELFTEST`). Quem actualiza vê a confirmação uma vez para a última pasta. **O que fica, dito às claras:** o
+  terminal (`pty_spawn`), o `exec` e o `run_shell` são a shell da pessoa e continuam a sê-lo — um script que lhes chegue
+  faz o que a pessoa faz; contra isso a barreira continua a ser o CSP (`script-src 'self'`, sem handlers inline) e o
+  `esc` de todo o texto que vem de fora.

@@ -35,6 +35,7 @@ pub mod dictation;
 pub mod eval;
 mod fsops;
 pub mod gitops;
+mod grants;
 pub mod headless;
 pub mod ide_tool;
 mod keys;
@@ -983,6 +984,16 @@ pub fn run() {
         .setup(|_app| {
             #[cfg(target_os = "linux")]
             enable_media(_app);
+            // S5: the folders the human opened — only Rust writes the list; every command checks it
+            use tauri::Manager;
+            // (the self-test's temporary folders never go into the person's list)
+            let grants = match _app.path().app_config_dir() {
+                Ok(_) if std::env::var_os("DXTUTOR_SELFTEST").is_some() => grants::Grants::in_memory(),
+                Ok(dir) => grants::Grants::load(dir.join("granted-folders.json")),
+                Err(_) => grants::Grants::in_memory(),
+            };
+            grants::grant_command_line(&grants);
+            _app.manage(grants);
             // the login shell's environment (`bash -ilc env`, nvm and all: 0.4 s on an idle machine, seconds under
             // load) is resolved once, by whoever asks first — warm it here, off the UI thread
             std::thread::spawn(|| {
@@ -1009,7 +1020,7 @@ pub fn run() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(grants::guarded(tauri::generate_handler![
             // ── PairCode (exclusivo do dxtutor-ide) ──
             pair_host,
             pair_join,
@@ -1209,13 +1220,7 @@ pub fn run() {
             get_study_guide,
             fsops::list_dir,
             fsops::read_text_file,
-            fsops::write_text_file,
-            fsops::create_path,
-            fsops::delete_path,
-            fsops::rename_path,
             fsops::workspace_tree,
-            fsops::workspace_action,
-            fsops::workspace_resolve,
             run_path,
             project_entrypoint,
             compose_ps,
@@ -1400,7 +1405,7 @@ pub fn run() {
             board::project_checks,
             board::project_method_preview,
             board::project_spec,
-        ])
+        ]))
         .build(tauri::generate_context!())
         .expect("error while running dxtutor IDE")
         .run(|app, event| {

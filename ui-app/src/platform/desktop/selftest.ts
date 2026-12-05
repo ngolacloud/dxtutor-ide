@@ -1794,6 +1794,24 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
   });
   /* P3 (NOTAS-desempenho): o IDE não trava a máquina — limites medidos no fim do auto-teste (binário debug, Xvfb) */
   await step("perf", () => perfProbe());
+  /* Segurança S5: um comando só trabalha numa pasta que a pessoa abriu (o guarda do Rust, antes do comando) */
+  await step("grants", async () => {
+    const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
+    const err = (p: Promise<unknown>) => p.then(() => "ran", (e) => String(e));
+    const root = String(R.root ?? "");
+    if (!root) throw new Error("grants: no folder open");
+    const outsideFile = await err(inv("read_text_file", { path: "/etc/hostname" }));
+    const outsideRoot = await err(inv("workspace_projects", { root: "/" }));
+    const climb = await err(inv("list_dir", { path: root.replace(/\/$/, "") + "/../.." }));
+    const inside = await err(inv("list_dir", { path: root }));
+    const insideRoot = await err(inv("workspace_projects", { root }));
+    const gone = await err(inv("write_text_file", { path: "/tmp/dxtutor-selftest-s5", contents: "x" }));
+    const refused = (s: string) => s.startsWith("FOLDER_NOT_OPENED");
+    if (!refused(outsideFile) || !refused(outsideRoot) || !refused(climb)) throw new Error(`outside not refused: ${outsideFile} | ${outsideRoot} | ${climb}`);
+    if (inside !== "ran" || insideRoot !== "ran") throw new Error(`inside refused: ${inside} | ${insideRoot}`);
+    if (gone === "ran") throw new Error("write_text_file is still registered");
+    return { outsideFile, outsideRoot, climb, gone };
+  });
   /* sem handlers inline em lado nenhum do DOM vivo (depois de o auto-teste ter aberto as vistas) e sem violações do CSP */
   await step("csp", async () => {
     const inlineHandlers = [...document.querySelectorAll("*")].filter((el) => [...el.attributes].some((a) => /^on/i.test(a.name))).map((el) => el.tagName.toLowerCase() + (el.id ? "#" + el.id : "")).slice(0, 20);

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Main window: core APIs, dialog, window ops and events (PTY bridge). App commands are allowed by default.",
+  "description": "Main window: core APIs, dialog, window ops and events (PTY bridge). App commands are allowed here and guarded in Rust: grants::guarded checks every root/path against the folders the human opened (security S5).",
   "windows": ["main"],
   "permissions": [
     "core:default",
