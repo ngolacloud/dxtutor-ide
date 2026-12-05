@@ -5,14 +5,32 @@
 import { invoke, isDesktop, listen, type Invoker } from "../../../platform/tauri/core";
 import { auditClient } from "../../../platform/tauri/audit";
 import type { AgentCli } from "../domain/agents";
-import type { AgentsBackend, AuditPort, PtyPort, Removal, WorktreeInfo, WorktreePlan } from "../application/ports";
+import type { AgentsBackend, AuditPort, BaseRef, PtyPort, Removal, WorktreeInfo, WorktreePlan } from "../application/ports";
+
+interface RefsDto {
+  head?: string | null;
+  branches?: { name: string; current?: boolean }[];
+  remoteBranches?: { remote: string; name: string }[];
+  tags?: { name: string }[];
+}
+
+/** O `git_refs` como pontos de partida: o ramo actual, os outros locais, os remotos (sem o `HEAD` de um remoto), as tags. */
+export function baseRefs(r: RefsDto): BaseRef[] {
+  const out: BaseRef[] = [];
+  if (r.head) out.push({ ref: r.head, kind: "head" });
+  for (const b of r.branches ?? []) if (b.name !== r.head) out.push({ ref: b.name, kind: "branch" });
+  for (const b of r.remoteBranches ?? []) if (b.name !== "HEAD") out.push({ ref: `${b.remote}/${b.name}`, kind: "remote" });
+  for (const t of r.tags ?? []) out.push({ ref: t.name, kind: "tag" });
+  return out;
+}
 
 export const tauriAgents = (desktop: () => boolean, inv: Invoker = invoke): AgentsBackend => ({
   available: () => isDesktop() && desktop(),
   detect: () => inv<AgentCli[]>("agents_detect"),
   spawn: (r) => inv<string>("agents_spawn", { id: r.id, rows: r.rows, cols: r.cols, agent: r.agent, cwd: r.cwd }),
-  worktreePlan: (root, agent) => inv<WorktreePlan>("agents_worktree_plan", { root, agent }),
-  worktreeCreate: (root, key, command) => inv<WorktreeInfo>("agents_worktree_create", { root, key, command }),
+  worktreePlan: (root, agent, from) => inv<WorktreePlan>("agents_worktree_plan", { root, agent, from: from ?? null }),
+  worktreeCreate: (root, key, command, from) => inv<WorktreeInfo>("agents_worktree_create", { root, key, command, from: from ?? null }),
+  bases: async (root) => baseRefs(await inv<RefsDto>("git_refs", { root })),
   worktrees: (root) => inv<WorktreeInfo[]>("agents_worktrees", { root }),
   worktreeRemove: (root, key, command) => inv<Removal>("agents_worktree_remove", { root, key, command: command ?? null }),
 });

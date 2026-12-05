@@ -5,7 +5,13 @@
    auditoria não corre. O terminal (o xterm) é da vista: o caso de uso só lhe dá o tamanho e os eventos. */
 
 import { isActivity, ordered, startCommand, terminalId, type AgentCli, type AgentRun, type AgentWorktree } from "../domain/agents";
-import type { AgentsBackend, ApprovalPort, AuditPort, Copy, NotifierPort, PtyPort, WorkspacePort, WorktreeInfo } from "./ports";
+import type { AgentsBackend, ApprovalPort, AuditPort, Copy, NotifierPort, PtyPort, WorkspacePort, WorktreeInfo, WorktreePlan } from "./ports";
+
+/** O motivo de uma entrada do setup ficar de fora → a chave do texto. */
+const SKIP_KEYS: Record<string, string> = {
+  missing: "skipMissing", not_ignored: "skipNotIgnored", not_a_file: "skipNotFile", too_big: "skipTooBig", no_links: "skipNoLinks",
+};
+const skipKey = (reason: string): string => SKIP_KEYS[reason] ?? "skipMissing";
 
 export interface AgentsDeps {
   backend: AgentsBackend;
@@ -20,6 +26,8 @@ export interface AgentsDeps {
 
 export interface StartOptions {
   worktree: boolean;
+  /** onde começa o ramo novo da worktree (um ramo, para trabalho empilhado, um remoto ou uma tag); omisso = o HEAD */
+  from?: string | null;
   /** o tamanho inicial do terminal (a vista ajusta-o depois) */
   rows?: number;
   cols?: number;
@@ -77,6 +85,18 @@ export function makeAgents(d: AgentsDeps) {
     return kept.filter((w) => !live.has(w.key));
   }
 
+  /** O que o diálogo de aprovação mostra antes do comando: o que a worktree recebe do setup e o que fica de fora. */
+  function setupList(plan: WorktreePlan): { heading: string; items: string[]; note?: string } | undefined {
+    const items = (plan.setup ?? [])
+      .filter((s) => s.kind !== "exclude")
+      .map((s) => d.copy(s.kind === "link" ? "setupLink" : "setupCopy", { path: s.path }));
+    const out = (plan.skipped ?? []).map((s) => d.copy("setupSkipped", { path: s.path, why: d.copy(skipKey(s.reason)) }));
+    const from = plan.from ? d.copy("setupFrom", { from: plan.from }) : "";
+    if (!items.length && !out.length && !from) return undefined;
+    const note = [from, ...out].filter(Boolean).join("\n") || undefined;
+    return { heading: d.copy("setupHeading"), items: items.length ? items : [d.copy("setupNone")], note };
+  }
+
   async function start(agent: string, o: StartOptions): Promise<AgentRun | null> {
     const root = d.workspace.root();
     if (!d.backend.available() || !root) { d.notifier.toast(d.copy("needFolder")); return null; }
@@ -86,13 +106,13 @@ export function makeAgents(d: AgentsDeps) {
 
     let plan: Awaited<ReturnType<AgentsBackend["worktreePlan"]>> | null = null;
     if (o.worktree) {
-      try { plan = await d.backend.worktreePlan(root, agent); } catch (e) { d.notifier.toast(d.copy("worktreeFailed", { error: String(e) })); return null; }
+      try { plan = await d.backend.worktreePlan(root, agent, o.from ?? null); } catch (e) { d.notifier.toast(d.copy("worktreeFailed", { error: String(e) })); return null; }
       if (!plan.available) { d.notifier.toast(d.copy("noWorktree", { reason: plan.reason ?? "" })); return null; }
     }
     const cwd = plan ? plan.path : root;
     const command = startCommand(cli, cwd, plan?.command || null);
     const scope = plan ? d.copy("scopeWorktree", { branch: plan.branch, path: plan.path }) : d.copy("scopeFolder", { path: root });
-    const decision = await d.human.approve({ title: d.copy("approveTitle", { label: cli.label }), command, scope });
+    const decision = await d.human.approve({ title: d.copy("approveTitle", { label: cli.label }), command, scope, list: plan ? setupList(plan) : undefined });
     const entry = { action: "agents.start", command, scope, approved: decision.approved, reason: decision.reason || d.copy("outsidePolicy"), decidedAt: decision.decidedAt };
     try { await d.audit.record(root, entry); } catch (e) { d.notifier.toast(d.copy("noAudit", { error: String(e) })); return null; }
     if (!decision.approved) return null;
@@ -100,7 +120,9 @@ export function makeAgents(d: AgentsDeps) {
     let worktree: AgentWorktree | null = null;
     if (plan) {
       try {
-        const w = await d.backend.worktreeCreate(root, plan.key, plan.command);
+        const w = await d.backend.worktreeCreate(root, plan.key, plan.command, o.from ?? null);
+        const failed = (w.setup ?? []).filter((s) => s.outcome === "failed");
+        if (failed.length) d.notifier.toast(d.copy("setupFailed", { paths: failed.map((s) => `${s.path} (${s.error ?? ""})`).join(", ") }));
         worktree = { key: w.key, branch: w.branch ?? plan.branch, path: w.path };
       } catch (e) {
         void d.audit.record(root, { ...entry, outcome: "failed", reason: String(e) }).catch(() => {});

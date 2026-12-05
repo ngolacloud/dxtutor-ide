@@ -8,7 +8,7 @@ export const AGENTS_NOTES: FeatureNotes = {
   summary:
     "Corre o Claude Code, o Codex CLI, o Gemini CLI, o Aider ou o OpenCode num terminal do dxtutor: na pasta aberta ou numa worktree git só desse agente, num ramo novo. A faixa «Agentes», por cima da conversa do Co-Dev, mostra cada um com o estado e há quanto tempo corre. O agente é o programa do fabricante, com a tua conta: corre fora da política, da sandbox e da redacção do dxtutor, e o diálogo de aprovação di-lo.",
   code: ["src-tauri/src/agents.rs", "src-tauri/src/commands/agents.rs", "src-tauri/src/pty.rs", "ui-app/src/features/agents/"],
-  updated: "2026-12-04",
+  updated: "2026-12-05",
   actions: [
     {
       title: "Lançar um agente",
@@ -18,12 +18,15 @@ export const AGENTS_NOTES: FeatureNotes = {
         "Abre a pasta do projecto e, na paleta, escolhe «Agents: Lançar um Agente…».",
         "Escolhe o agente (por exemplo, «Claude Code»).",
         "Escolhe «Numa worktree nova» para ele trabalhar num ramo seu, ou «Na pasta aberta».",
-        "Confirma no diálogo: mostra os comandos git da worktree, a pasta e o programa que vai correr.",
+        "Numa worktree, escolhe onde começa o ramo novo: o ramo actual, outro ramo local (para empilhar o trabalho por cima dele), um ramo remoto ou uma tag.",
+        "Confirma no diálogo: mostra os comandos git da worktree, o que ela recebe do teu setup (ligações e cópias), a pasta e o programa que vai correr.",
         "Fala com o agente no separador que abre, como no terminal.",
       ],
       flow: [
         "`agents_detect` procura as CLIs do catálogo (`agents::CATALOG`, no Rust) no PATH da shell de login; a UI nunca envia uma linha de comando, só o id do agente.",
         "Com worktree: `agents_worktree_plan` escolhe o primeiro `<agente>-<n>` cuja worktree e cujo ramo `agent/<agente>-<n>` não existem (um ramo antigo nunca é reaproveitado) e dá os comandos exactos; `agents_worktree_create` só corre os aprovados. A worktree fica em `app_local_data_dir/agent-worktrees/<repo>/<nome>`, fora da pasta do projecto.",
+        "O ponto de partida vem do `git_refs`; o plano resolve-o para o commit exacto (`from`), e o mesmo `from` vai no `agents_worktree_create` — se entretanto o ramo andou, o plano já não é o aprovado e nada corre.",
+        "O setup do repositório (Worktrees: Configurar o setup…) entra no plano: cada ligação e cópia é uma linha do comando aprovado, e o que fica de fora aparece com o motivo.",
         "A aprovação usa o diálogo partilhado; cada arranque vai ao registo de auditoria (`agents.start`, origem `ide`, feature `agents`) antes e com o resultado. Sem auditoria não corre.",
         "`agents_spawn` lança o programa num PTY com o ambiente da shell de login; a saída é mascarada à medida que chega (como num terminal interactivo) e o código de saída chega pelo `pty://exit`.",
       ],

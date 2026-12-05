@@ -146,6 +146,7 @@ pub fn worktree_plan(
     root: &Path,
     base: &Path,
     agent: &str,
+    opts: &tutor_eval::gitwork::codev::Options,
 ) -> Result<tutor_eval::gitwork::codev::WorktreePlan, String> {
     let s = spec(agent)?;
     let taken: Vec<String> = tutor_eval::gitwork::codev::list(root, base)
@@ -154,7 +155,7 @@ pub fn worktree_plan(
         .map(|w| w.key)
         .collect();
     let key = next_key(s.id, &taken, |b| has_branch(root, b));
-    tutor_eval::gitwork::codev::plan(root, base, &key, &branch_of(&key))
+    tutor_eval::gitwork::codev::plan_with(root, base, &key, &branch_of(&key), opts)
 }
 
 /// A worktree key of ours: `<agent id>-<n>`.
@@ -247,7 +248,7 @@ mod tests {
         // an old branch of a removed agent worktree is never taken over
         git(&["branch", "agent/claude-code-1"]);
         let base = d.path().join("agent-worktrees");
-        let p = worktree_plan(&repo, &base, "claude-code").unwrap();
+        let p = worktree_plan(&repo, &base, "claude-code", &Default::default()).unwrap();
         assert!(p.available && p.new_branch && !p.exists);
         assert_eq!(p.key, "claude-code-2");
         assert_eq!(p.branch, "agent/claude-code-2");
@@ -255,8 +256,8 @@ mod tests {
             .unwrap();
         assert!(Path::new(&w.path).join("a.txt").is_file());
         // the next one gets the next key
-        let q = worktree_plan(&repo, &base, "claude-code").unwrap();
+        let q = worktree_plan(&repo, &base, "claude-code", &Default::default()).unwrap();
         assert_eq!(q.key, "claude-code-3");
-        assert!(worktree_plan(&repo, &base, "nope").is_err());
+        assert!(worktree_plan(&repo, &base, "nope", &Default::default()).is_err());
     }
 }

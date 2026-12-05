@@ -28,6 +28,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Agentes externos: outras CLIs de código ao lado do Co-Dev](#agentes-externos-outras-clis-de-codigo-ao-lado-do-co-dev) — 2 acções
 - [Sessões: projectos, worktrees, conversas do Co-Dev e agentes num só sítio](#sessoes-projectos-worktrees-conversas-do-co-dev-e-agentes-num-so-sitio) — 2 acções
 - [Pré-visualização: a página do teu servidor ao lado do código](#pre-visualizacao-a-pagina-do-teu-servidor-ao-lado-do-codigo) — 1 acção
+- [Worktrees prontas a usar: o que cada worktree nova recebe](#worktrees-prontas-a-usar-o-que-cada-worktree-nova-recebe) — 1 acção
 
 ---
 
@@ -3194,7 +3195,7 @@ Abre o quadro do Project desse projecto, começa uma conversa nova do Co-Dev nel
 
 Corre o Claude Code, o Codex CLI, o Gemini CLI, o Aider ou o OpenCode num terminal do dxtutor: na pasta aberta ou numa worktree git só desse agente, num ramo novo. A faixa «Agentes», por cima da conversa do Co-Dev, mostra cada um com o estado e há quanto tempo corre. O agente é o programa do fabricante, com a tua conta: corre fora da política, da sandbox e da redacção do dxtutor, e o diálogo de aprovação di-lo.
 
-<sub>Código: `src-tauri/src/agents.rs`, `src-tauri/src/commands/agents.rs`, `src-tauri/src/pty.rs`, `ui-app/src/features/agents/` · revisto em 2026-12-04</sub>
+<sub>Código: `src-tauri/src/agents.rs`, `src-tauri/src/commands/agents.rs`, `src-tauri/src/pty.rs`, `ui-app/src/features/agents/` · revisto em 2026-12-05</sub>
 
 | Acção | Onde |
 |---|---|
@@ -3212,15 +3213,18 @@ Escolhes o agente (os instalados dizem onde estão; os outros, como os instalar)
 1. Abre a pasta do projecto e, na paleta, escolhe «Agents: Lançar um Agente…».
 2. Escolhe o agente (por exemplo, «Claude Code»).
 3. Escolhe «Numa worktree nova» para ele trabalhar num ramo seu, ou «Na pasta aberta».
-4. Confirma no diálogo: mostra os comandos git da worktree, a pasta e o programa que vai correr.
-5. Fala com o agente no separador que abre, como no terminal.
+4. Numa worktree, escolhe onde começa o ramo novo: o ramo actual, outro ramo local (para empilhar o trabalho por cima dele), um ramo remoto ou uma tag.
+5. Confirma no diálogo: mostra os comandos git da worktree, o que ela recebe do teu setup (ligações e cópias), a pasta e o programa que vai correr.
+6. Fala com o agente no separador que abre, como no terminal.
 
 **Fluxo (por dentro)**
 
 1. `agents_detect` procura as CLIs do catálogo (`agents::CATALOG`, no Rust) no PATH da shell de login; a UI nunca envia uma linha de comando, só o id do agente.
 2. Com worktree: `agents_worktree_plan` escolhe o primeiro `<agente>-<n>` cuja worktree e cujo ramo `agent/<agente>-<n>` não existem (um ramo antigo nunca é reaproveitado) e dá os comandos exactos; `agents_worktree_create` só corre os aprovados. A worktree fica em `app_local_data_dir/agent-worktrees/<repo>/<nome>`, fora da pasta do projecto.
-3. A aprovação usa o diálogo partilhado; cada arranque vai ao registo de auditoria (`agents.start`, origem `ide`, feature `agents`) antes e com o resultado. Sem auditoria não corre.
-4. `agents_spawn` lança o programa num PTY com o ambiente da shell de login; a saída é mascarada à medida que chega (como num terminal interactivo) e o código de saída chega pelo `pty://exit`.
+3. O ponto de partida vem do `git_refs`; o plano resolve-o para o commit exacto (`from`), e o mesmo `from` vai no `agents_worktree_create` — se entretanto o ramo andou, o plano já não é o aprovado e nada corre.
+4. O setup do repositório (Worktrees: Configurar o setup…) entra no plano: cada ligação e cópia é uma linha do comando aprovado, e o que fica de fora aparece com o motivo.
+5. A aprovação usa o diálogo partilhado; cada arranque vai ao registo de auditoria (`agents.start`, origem `ide`, feature `agents`) antes e com o resultado. Sem auditoria não corre.
+6. `agents_spawn` lança o programa num PTY com o ambiente da shell de login; a saída é mascarada à medida que chega (como num terminal interactivo) e o código de saída chega pelo `pty://exit`.
 
 **Dicas**
 
@@ -3375,6 +3379,51 @@ Escolhes uma porta em escuta (as do RUN e as dos processos desta pasta aparecem 
 - Os separadores de pré-visualização não ficam guardados ao fechar a app.
 
 <sub>Cobre: `preview:open`, `sv-preview`</sub>
+
+---
+
+## Worktrees prontas a usar: o que cada worktree nova recebe
+
+Uma worktree nova só traz os ficheiros do git: sem `node_modules`, sem venv, sem o `.env`, o projecto não corre lá. Aqui dizes, por repositório, o que cada worktree nova — de um Co-Dev ou de um agente externo — recebe da árvore principal: caminhos ligados (partilhados) e ficheiros copiados. Cada worktree nova mostra esses passos no diálogo de aprovação.
+
+<sub>Código: `ui-app/src/features/worktrees/`, `crates/tutor-eval/src/gitwork/setup.rs`, `src-tauri/src/worktree_setup.rs` · revisto em 2026-12-05</sub>
+
+| Acção | Onde |
+|---|---|
+| [Configurar o setup das worktrees](#configurar-o-setup-das-worktrees) | paleta › Worktrees: Configurar o setup… |
+
+### Configurar o setup das worktrees
+
+**Onde:** paleta › Worktrees: Configurar o setup…
+
+Abre um editor com duas listas — Ligar e Copiar — e o que uma worktree nova receberia agora, com o motivo do que fica de fora.
+
+**Como usar**
+
+1. Abre a pasta do repositório e, na paleta, escolhe «Worktrees: Configurar o setup…».
+2. Em «Ligar», escreve os caminhos grandes que podem ser partilhados (um por linha), por exemplo `node_modules`.
+3. Em «Copiar», os ficheiros que cada worktree precisa de ter seus, por exemplo `.env`.
+4. Carrega em «Gravar» e confere a lista «Uma worktree nova receberia agora».
+
+**Fluxo (por dentro)**
+
+1. O setup é TEU: fica na configuração da app (`worktree-setup.json`), por repositório (o id do repositório git), nunca num ficheiro do projecto — um repositório nunca põe o IDE a copiar nada.
+2. As regras são do Rust (`tutor_eval::gitwork::setup`): caminhos relativos ao topo, sem `..` nem `.git`; só o que existe na árvore principal e o git IGNORA (um ficheiro versionado já vem com o checkout); uma cópia é de um ficheiro normal até 1 MB.
+3. Quando o Co-Dev ou um agente planeia uma worktree, o setup entra no plano: cada ligação e cópia é uma linha do comando que aprovas, e só o plano aprovado corre.
+4. Uma ligação não é apanhada por um padrão só de pastas (`node_modules/`), por isso cada caminho ligado entra uma vez, ancorado, no `info/exclude` do repositório — a árvore principal já o ignorava, nada muda lá — e a worktree fica limpa no `git status`.
+5. Um `.env` copiado é aprendido pela redacção de segredos, como o da pasta aberta.
+
+**Dicas**
+
+- Liga o que é pesado e só se lê (dependências instaladas); copia o que cada worktree pode mudar à sua maneira.
+
+**Limites**
+
+- Escrever através de uma ligação muda a cópia da árvore principal (um `npm install` numa worktree instala para todas).
+- Dentro da sandbox do Co-Dev só a worktree é gravável: através de uma ligação, o Co-Dev lê mas não escreve.
+- As ligações precisam de Linux ou macOS. Uma worktree que já existe não muda: o setup vale para as novas.
+
+<sub>Cobre: `worktrees:save`, `worktrees:close`, `worktree_setup_get`, `worktree_setup_save`</sub>
 
 ---
 

@@ -193,6 +193,7 @@ pub fn plan(
     root: &str,
     board: &str,
     key: &str,
+    opts: &wt::Options,
 ) -> Result<WorktreePlan, String> {
     let at = Place {
         root: root.into(),
@@ -200,7 +201,7 @@ pub fn plan(
     };
     let (branch, recorded) = issue_branch(db, &at, key)?;
     let name = worktree_name(db, base, &at, key);
-    let p = wt::plan(Path::new(root), base, &name, &branch)?;
+    let p = wt::plan_with(Path::new(root), base, &name, &branch, opts)?;
     not_of_another_project(db, root, board, key, recorded, &p)?;
     Ok(p)
 }
@@ -258,7 +259,9 @@ fn not_of_another_project(
     Ok(())
 }
 
-/// Creates the worktree of `key` with the approved `command`; an existing one is returned as it is.
+/// Creates the worktree of `key` with the approved `command` (and the same `opts` as its plan); an existing one is
+/// returned as it is.
+#[allow(clippy::too_many_arguments)]
 pub fn create(
     db: &Path,
     base: &Path,
@@ -267,6 +270,7 @@ pub fn create(
     key: &str,
     command: &str,
     decided_at: Option<i64>,
+    opts: &wt::Options,
 ) -> Result<WorktreeInfo, String> {
     let at = Place {
         root: root.into(),
@@ -275,7 +279,7 @@ pub fn create(
     let (branch, recorded) = issue_branch(db, &at, key)?;
     let dir = Path::new(root);
     let name = worktree_name(db, base, &at, key);
-    let p = wt::plan(dir, base, &name, &branch)?;
+    let p = wt::plan_with(dir, base, &name, &branch, opts)?;
     not_of_another_project(db, root, board, key, recorded, &p)?;
     if !p.available {
         return Err(p
@@ -305,7 +309,7 @@ pub fn create(
         decided_at,
     )
     .map_err(|e| format!("não foi feito: o registo de auditoria não o gravou ({e})"))?;
-    let r = wt::create(dir, base, &name, &branch, command);
+    let r = wt::create_with(dir, base, &name, &branch, command, opts);
     // the real path: how the worktree is found again (`owner_by_log`)
     let scope = match &r {
         Ok(w) => format!(
@@ -600,13 +604,33 @@ mod tests {
             .key
             .clone();
         let base = data.path().join("worktrees");
-        let p = plan(&db, &base, &root, &root, &key).unwrap();
+        let p = plan(&db, &base, &root, &root, &key, &Default::default()).unwrap();
         let want = format!("feature/{}-pagar-com-cartao", key.to_lowercase());
         assert_eq!(p.branch, want);
         assert!(p.available && !p.exists);
         // a command that is not the plan runs nothing
-        assert!(create(&db, &base, &root, &root, &key, "git worktree add x", None).is_err());
-        let info = create(&db, &base, &root, &root, &key, &p.command, Some(5)).unwrap();
+        assert!(create(
+            &db,
+            &base,
+            &root,
+            &root,
+            &key,
+            "git worktree add x",
+            None,
+            &Default::default()
+        )
+        .is_err());
+        let info = create(
+            &db,
+            &base,
+            &root,
+            &root,
+            &key,
+            &p.command,
+            Some(5),
+            &Default::default(),
+        )
+        .unwrap();
         assert_eq!(info.branch.as_deref(), Some(want.as_str()));
         assert_eq!(
             audit_rows(&db, &root),
@@ -642,7 +666,11 @@ mod tests {
             ("worktree.remove".to_string(), "ok".to_string()),
         ]));
         // the next plan reuses the recorded branch
-        assert!(!plan(&db, &base, &root, &root, &key).unwrap().new_branch);
+        assert!(
+            !plan(&db, &base, &root, &root, &key, &Default::default())
+                .unwrap()
+                .new_branch
+        );
     }
 
     #[test]
@@ -667,13 +695,23 @@ mod tests {
         }
         // only the Project of apps/web has the second issue: found there, not in the workspace's
         let own = format!("{prefix}-2");
-        assert!(plan(&db, &base, &root, &root, &own).is_err());
-        let p = plan(&db, &base, &root, &web, &own).unwrap();
+        assert!(plan(&db, &base, &root, &root, &own, &Default::default()).is_err());
+        let p = plan(&db, &base, &root, &web, &own, &Default::default()).unwrap();
         assert_eq!(
             p.branch,
             format!("feature/{}-so-no-web", own.to_lowercase())
         );
-        create(&db, &base, &root, &web, &own, &p.command, None).unwrap();
+        create(
+            &db,
+            &base,
+            &root,
+            &web,
+            &own,
+            &p.command,
+            None,
+            &Default::default(),
+        )
+        .unwrap();
         let i = st.load(&web, 3).unwrap();
         let i = i.issues.iter().find(|i| i.key == own).unwrap();
         assert_eq!(i.branch.as_deref(), Some(p.branch.as_str()));
@@ -741,7 +779,7 @@ mod tests {
             st.record_audit(at, &Default::default()).unwrap();
         }
         assert_eq!(roots(), [root.clone(), web.clone(), gone.clone()]);
-        plan(&db, &base, &root, &root, &root_key).unwrap();
+        plan(&db, &base, &root, &root, &root_key, &Default::default()).unwrap();
         assert_eq!(st.read(&gone).unwrap().map(|p| p.issues.len()), None);
         let file = r.path().join(".dxtutor/workspace.json");
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
@@ -749,11 +787,31 @@ mod tests {
         assert!(roots().contains(&sub));
         std::fs::remove_file(&file).unwrap();
         // the same key in both: each has its worktree, at the same time
-        let p = plan(&db, &base, &root, &root, &root_key).unwrap();
-        create(&db, &base, &root, &root, &root_key, &p.command, None).unwrap();
-        let pw = plan(&db, &base, &root, &web, &root_key).unwrap();
+        let p = plan(&db, &base, &root, &root, &root_key, &Default::default()).unwrap();
+        create(
+            &db,
+            &base,
+            &root,
+            &root,
+            &root_key,
+            &p.command,
+            None,
+            &Default::default(),
+        )
+        .unwrap();
+        let pw = plan(&db, &base, &root, &web, &root_key, &Default::default()).unwrap();
         assert!(!pw.exists && pw.path != p.path);
-        create(&db, &base, &root, &web, &root_key, &pw.command, None).unwrap();
+        create(
+            &db,
+            &base,
+            &root,
+            &web,
+            &root_key,
+            &pw.command,
+            None,
+            &Default::default(),
+        )
+        .unwrap();
         let at = |l: &Listed| (l.issue.clone(), l.project.clone());
         assert_eq!(
             list(&db, &base, &root)
@@ -767,7 +825,7 @@ mod tests {
             ]
         );
         // the project opened on its own: the same worktree, and only its own
-        let alone = plan(&db, &base, &web, &web, &root_key).unwrap();
+        let alone = plan(&db, &base, &web, &web, &root_key, &Default::default()).unwrap();
         assert!(alone.exists);
         assert_eq!(canon(&alone.path), canon(&pw.path));
         let l = list(&db, &base, &web).unwrap();
@@ -780,7 +838,11 @@ mod tests {
             serde_json::json!({"op": "update_issue", "key": root_key, "branch": "feature/renamed"});
         st.apply(&root, "Ana", 9, serde_json::from_value(op).unwrap())
             .unwrap();
-        assert!(plan(&db, &base, &root, &root, &root_key).unwrap().exists);
+        assert!(
+            plan(&db, &base, &root, &root, &root_key, &Default::default())
+                .unwrap()
+                .exists
+        );
         // ... and a branch another project's issue records never gets a worktree here
         let p = wt::remove_plan(Path::new(&root), &base, &pw.key).unwrap();
         remove(&db, &base, &root, &pw.key, &p.command, None).unwrap();
@@ -788,9 +850,11 @@ mod tests {
             serde_json::json!({"op": "update_issue", "key": root_key, "branch": "feature/renamed"});
         st.apply(&web, "Ana", 10, serde_json::from_value(op).unwrap())
             .unwrap();
-        assert!(plan(&db, &base, &root, &web, &root_key)
-            .unwrap_err()
-            .contains("outro projecto"));
+        assert!(
+            plan(&db, &base, &root, &web, &root_key, &Default::default())
+                .unwrap_err()
+                .contains("outro projecto")
+        );
     }
 
     /// The same key with the same title in two projects: two branches; and a worktree made under the plain
@@ -812,13 +876,15 @@ mod tests {
                 .unwrap();
         }
         let (top, sub) = (
-            plan(&db, &base, &root, &root, &key).unwrap(),
-            plan(&db, &base, &root, &web, &key).unwrap(),
+            plan(&db, &base, &root, &root, &key, &Default::default()).unwrap(),
+            plan(&db, &base, &root, &web, &key, &Default::default()).unwrap(),
         );
         assert_eq!(sub.branch, format!("{}-apps-web", top.branch));
         // the same name whichever folder is open
         assert_eq!(
-            plan(&db, &base, &web, &web, &key).unwrap().branch,
+            plan(&db, &base, &web, &web, &key, &Default::default())
+                .unwrap()
+                .branch,
             sub.branch
         );
         // the project's takes the plain name first: the root's gets another
@@ -826,13 +892,15 @@ mod tests {
         st.apply(&web, "Ana", 3, serde_json::from_value(op).unwrap())
             .unwrap();
         assert_eq!(
-            plan(&db, &base, &root, &root, &key).unwrap().branch,
+            plan(&db, &base, &root, &root, &key, &Default::default())
+                .unwrap()
+                .branch,
             format!("{}-root", top.branch)
         );
         // a worktree of before, under the plain key, on the branch the project's issue records
         let old = wt::plan(Path::new(&root), &base, &key, &top.branch).unwrap();
         wt::create(Path::new(&root), &base, &key, &top.branch, &old.command).unwrap();
-        let p = plan(&db, &base, &root, &web, &key).unwrap();
+        let p = plan(&db, &base, &root, &web, &key, &Default::default()).unwrap();
         assert!(p.exists);
         assert_eq!(p.key, key);
         let l = list(&db, &base, &root).unwrap();
@@ -844,7 +912,7 @@ mod tests {
         let op = serde_json::json!({"op": "update_issue", "key": key, "branch": "feature/other"});
         st.apply(&root, "Ana", 4, serde_json::from_value(op).unwrap())
             .unwrap();
-        let e = plan(&db, &base, &root, &root, &key);
+        let e = plan(&db, &base, &root, &root, &key, &Default::default());
         assert!(
             e.as_ref()
                 .map_or(true, |p| !p.exists || p.branch != top.branch),
@@ -904,11 +972,21 @@ mod tests {
         assert_eq!(working_in(&live(r.path()), &info.path), None);
         // the folder is gone: git still holds the branch there, and planning prunes it
         std::fs::remove_dir_all(top).unwrap();
-        let p = plan(&db, &base, &root, &web, &key).unwrap();
+        let p = plan(&db, &base, &root, &web, &key, &Default::default()).unwrap();
         assert!(p.available && !p.exists, "{:?}", p.reason);
         assert_eq!(p.key, key);
         assert!(p.command.contains("prune"), "{}", p.command);
-        create(&db, &base, &root, &web, &key, &p.command, None).unwrap();
+        create(
+            &db,
+            &base,
+            &root,
+            &web,
+            &key,
+            &p.command,
+            None,
+            &Default::default(),
+        )
+        .unwrap();
         assert_eq!(list(&db, &base, &root).unwrap().len(), 1);
         // another checkout of the repository shares the folder of the worktrees: not its worktree
         let other = data.path().join("checkout");
@@ -971,16 +1049,26 @@ mod tests {
             st.apply(&web, "Ana", 1, serde_json::from_value(op).unwrap())
                 .unwrap();
         }
-        let p = plan(&db, &base, &root, &root, &key).unwrap();
-        create(&db, &base, &root, &root, &key, &p.command, None).unwrap();
+        let p = plan(&db, &base, &root, &root, &key, &Default::default()).unwrap();
+        create(
+            &db,
+            &base,
+            &root,
+            &root,
+            &key,
+            &p.command,
+            None,
+            &Default::default(),
+        )
+        .unwrap();
         let op = serde_json::json!({"op": "update_issue", "key": key, "branch": "feature/renamed"});
         st.apply(&root, "Ana", 9, serde_json::from_value(op).unwrap())
             .unwrap();
-        let mine = plan(&db, &base, &root, &root, &key).unwrap();
+        let mine = plan(&db, &base, &root, &root, &key, &Default::default()).unwrap();
         assert!(mine.exists);
         let l = list(&db, &base, &root).unwrap();
         assert_eq!((l.len(), l[0].project.clone()), (1, None));
-        let other = plan(&db, &base, &root, &web, &key).unwrap();
+        let other = plan(&db, &base, &root, &web, &key, &Default::default()).unwrap();
         assert!(!other.exists && other.path != mine.path);
     }
 
@@ -988,9 +1076,11 @@ mod tests {
     fn an_unknown_issue_or_a_folder_without_git_never_gets_a_worktree() {
         let (_r, data, db, root) = setup();
         let base = data.path().join("worktrees");
-        assert!(plan(&db, &base, &root, &root, "NOPE-1")
-            .unwrap_err()
-            .contains("não existe"));
+        assert!(
+            plan(&db, &base, &root, &root, "NOPE-1", &Default::default())
+                .unwrap_err()
+                .contains("não existe")
+        );
         let plain = tempfile::tempdir().unwrap();
         let proot = plain.path().display().to_string();
         let mut st = ProjectStore::open(&db).unwrap();
@@ -1000,8 +1090,18 @@ mod tests {
         .unwrap();
         let p = st.apply(&proot, "Ana", 1, op).unwrap();
         let k = p.issues[0].key.clone();
-        let pl = plan(&db, &base, &proot, &proot, &k).unwrap();
+        let pl = plan(&db, &base, &proot, &proot, &k, &Default::default()).unwrap();
         assert!(!pl.available);
-        assert!(create(&db, &base, &proot, &proot, &k, "", None).is_err());
+        assert!(create(
+            &db,
+            &base,
+            &proot,
+            &proot,
+            &k,
+            "",
+            None,
+            &Default::default()
+        )
+        .is_err());
     }
 }

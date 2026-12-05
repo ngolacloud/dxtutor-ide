@@ -110,3 +110,5 @@ import "./features/agents/index";
 import "./features/sessions/index";
 /* a pré-visualização localhost: um separador com a página de um servidor desta máquina (services.preview) */
 import "./features/preview/index";
+/* worktrees prontas a usar: o setup (ligar/copiar) que cada worktree nova do repositório recebe */
+import "./features/worktrees/index";

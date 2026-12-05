@@ -4,7 +4,8 @@
 import { expect, test } from "vitest";
 import { age, isActivity, ordered, QUIET_AFTER_MS, startCommand, statusOf, terminalId, type AgentCli, type AgentRun } from "../src/features/agents/domain/agents";
 import { makeAgents } from "../src/features/agents/application/agents-service";
-import type { AgentsBackend, Removal, WorktreePlan } from "../src/features/agents/application/ports";
+import type { AgentsBackend, Removal, WorktreeInfo, WorktreePlan } from "../src/features/agents/application/ports";
+import { baseRefs } from "../src/features/agents/infrastructure/tauri";
 import { renderStrip } from "../src/features/agents/ui/strip-view";
 import { translator } from "../src/app/i18n";
 import { AGENTS_MESSAGES } from "../src/features/agents/ui/messages";
@@ -43,8 +44,10 @@ const CLIS: AgentCli[] = [
   { id: "claude-code", label: "Claude Code", program: "claude", found: "/bin/claude", install: "npm i -g x" },
   { id: "aider", label: "Aider", program: "aider", found: null, install: "pip install aider" },
 ];
-function world(o: { approve?: boolean; auditFails?: boolean; plan?: Partial<WorktreePlan>; removal?: Partial<Removal>; listAnswer?: unknown } = {}) {
+function world(o: { approve?: boolean; auditFails?: boolean; plan?: Partial<WorktreePlan>; removal?: Partial<Removal>; listAnswer?: unknown; created?: Partial<WorktreeInfo> } = {}) {
   const log: string[] = [];
+  const froms: (string | null | undefined)[] = [];
+  const lists: unknown[] = [];
   const toasts: string[] = [];
   const audits: Record<string, unknown>[] = [];
   let onData: (id: string, d: string) => void = () => {};
@@ -54,8 +57,9 @@ function world(o: { approve?: boolean; auditFails?: boolean; plan?: Partial<Work
     available: () => true,
     detect: async () => CLIS,
     spawn: async (r) => { log.push(`spawn ${r.id} ${r.agent} ${r.cwd}`); return "/bin/claude"; },
-    worktreePlan: async (_root, agent) => ({ available: true, reason: null, key: `${agent}-1`, branch: `agent/${agent}-1`, path: `/data/${agent}-1`, exists: false, newBranch: true, command: "git worktree add -b agent/claude-code-1 -- /data/claude-code-1 abc", ...o.plan }),
-    worktreeCreate: async (_root, key, command) => { log.push(`create ${key} ${command}`); return { key, path: `/data/${key}`, branch: `agent/${key}`, dirty: [], prunable: false }; },
+    bases: async () => [{ ref: "main", kind: "head" }, { ref: "feature/base", kind: "branch" }],
+    worktreePlan: async (_root, agent, from) => (froms.push(from), { available: true, reason: null, key: `${agent}-1`, branch: `agent/${agent}-1`, path: `/data/${agent}-1`, exists: false, newBranch: true, command: "git worktree add -b agent/claude-code-1 -- /data/claude-code-1 abc", ...o.plan }),
+    worktreeCreate: async (_root, key, command, from) => { froms.push(from); log.push(`create ${key} ${command}`); return { key, path: `/data/${key}`, branch: `agent/${key}`, dirty: [], prunable: false, ...o.created }; },
     worktrees: async () => ("listAnswer" in o ? (o.listAnswer as never) : [{ key: "claude-code-9", path: "/data/claude-code-9", branch: "agent/claude-code-9", dirty: [], prunable: false }]),
     worktreeRemove: async (_root, key, command) => { log.push(command ? `remove ${key}` : `plan-remove ${key}`); return { key, path: "/d", branch: null, command: "git worktree remove -- /d", removed: !!command, dirty: [], ...o.removal }; },
   };
@@ -66,14 +70,14 @@ function world(o: { approve?: boolean; auditFails?: boolean; plan?: Partial<Work
       kill: async (id) => { log.push(`kill ${id}`); return true; },
       onData: (cb) => { onData = cb; }, onExit: (cb) => { onExit = cb; },
     },
-    human: { approve: async (r) => { log.push(`approve ${r.title} | ${r.command} | ${r.scope}`); return { approved: o.approve ?? true, reason: "", decidedAt: 7 }; } },
+    human: { approve: async (r) => { lists.push(r.list); log.push(`approve ${r.title} | ${r.command} | ${r.scope}`); return { approved: o.approve ?? true, reason: "", decidedAt: 7 }; } },
     audit: { record: async (_root, e) => { if (o.auditFails) throw new Error("db down"); audits.push(e); log.push(`audit ${e.action} ${e.approved}${e.outcome ? " " + e.outcome : ""}`); } },
     workspace: { root: () => "/w/repo" },
     notifier: { toast: (s) => toasts.push(s) },
     copy: (k, p) => t(k as keyof typeof AGENTS_MESSAGES.en, p),
     now: () => clock,
   });
-  return { agents, log, toasts, audits, data: (id: string, d: string) => onData(id, d), exit: (id: string, c: number) => onExit(id, c), tick: (ms: number) => { clock += ms; } };
+  return { agents, log, toasts, audits, froms, lists, data: (id: string, d: string) => onData(id, d), exit: (id: string, c: number) => onExit(id, c), tick: (ms: number) => { clock += ms; } };
 }
 
 test("starting in the open folder asks with the exact command, audits first, then spawns", async () => {
@@ -194,4 +198,46 @@ test("in the browser the feature is quiet: no strip, the palette has its command
   expect(document.getElementById("ag-agents")).toBeNull();
   const labels = ((W as unknown as { CMD: [string][] }).CMD ?? []).map((c) => c[0]);
   expect(labels).toContain("Agents: Start an Agent…");
+});
+
+test("a worktree can start from another branch; the approval lists what the setup brings and leaves out", async () => {
+  const w = world({
+    plan: {
+      from: "feature/base",
+      setup: [{ kind: "link", path: "node_modules" }, { kind: "exclude", path: "node_modules" }, { kind: "copy", path: ".env" }],
+      skipped: [{ kind: "copy", path: "README.md", reason: "not_ignored" }],
+    },
+    created: { setup: [{ kind: "copy", path: ".env", outcome: "failed", error: "disk full" }] },
+  });
+  const r = await w.agents.start("claude-code", { worktree: true, from: "feature/base" });
+  expect(r).not.toBeNull();
+  expect(w.froms).toEqual(["feature/base", "feature/base"]); // o plano e a criação, o mesmo ponto de partida
+  expect(w.lists[0]).toEqual({
+    heading: t("setupHeading"),
+    items: ["node_modules — a link to the main tree's", ".env — a copy"],
+    note: "The new branch starts at feature/base.\nNot done: README.md — git does not ignore it (it comes with the checkout)",
+  });
+  expect(w.toasts).toContain(t("setupFailed", { paths: ".env (disk full)" }));
+  // sem setup nem ponto de partida, o diálogo não leva lista
+  const plain = world();
+  await plain.agents.start("claude-code", { worktree: true });
+  expect(plain.lists[0]).toBeUndefined();
+  expect(plain.froms).toEqual([null, null]);
+});
+
+test("the starting points: the current branch first, then the others, remotes without HEAD, tags", () => {
+  expect(
+    baseRefs({
+      head: "main",
+      branches: [{ name: "main", current: true }, { name: "feature/x" }],
+      remoteBranches: [{ remote: "origin", name: "HEAD" }, { remote: "origin", name: "main" }],
+      tags: [{ name: "v1.0" }],
+    }),
+  ).toEqual([
+    { ref: "main", kind: "head" },
+    { ref: "feature/x", kind: "branch" },
+    { ref: "origin/main", kind: "remote" },
+    { ref: "v1.0", kind: "tag" },
+  ]);
+  expect(baseRefs({})).toEqual([]);
 });

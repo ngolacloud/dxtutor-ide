@@ -1,0 +1,11 @@
+/* O editor do setup das worktrees (features/worktrees): o modal por cima de tudo, com a caixa partilhada (.dlg-box). Prefixo wt-. */
+#wt-setup{position:fixed;inset:0;z-index:470;background:rgba(0,0,0,.6);display:none;place-items:center;padding:16px}
+#wt-setup.show{display:grid}
+.wt-box{width:min(620px,100%)}
+.wt-dim{color:var(--fg-dim)}
+.wt-repo{font-family:var(--font-mono);font-size:12px;word-break:break-all}
+.wt-l{display:block;margin:10px 0 0;font-size:12px}
+.wt-l textarea{font-family:var(--font-mono);font-size:12px;border-color:var(--border)}
+.wt-l textarea:focus{border-color:var(--accent)}
+.wt-now{margin:0;padding-left:18px;font-family:var(--font-mono);font-size:12px}
+.wt-now .wt-skip{color:var(--fg-dim)}

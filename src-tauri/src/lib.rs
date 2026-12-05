@@ -61,6 +61,7 @@ pub mod study;
 pub mod testexec;
 mod vsix;
 pub mod workspace;
+mod worktree_setup;
 
 // Comandos extraídos para `commands/<feature>.rs` (Etapa 3). Importados por nome
 // para o registo de handlers abaixo continuar a referenciá-los sem prefixo de módulo.
@@ -105,7 +106,8 @@ use commands::codev_review::{
 };
 use commands::codev_worktree::{
     codev_claims, codev_worktree_commit, codev_worktree_create, codev_worktree_file,
-    codev_worktree_plan, codev_worktree_remove, codev_worktrees,
+    codev_worktree_plan, codev_worktree_remove, codev_worktrees, worktree_setup_get,
+    worktree_setup_save,
 };
 use commands::debug_cmds::{
     breakpoints_load, breakpoints_save, debug_attach, debug_attach_targets, debug_available,
@@ -1170,6 +1172,9 @@ pub fn run() {
             codev_worktrees,
             codev_worktree_remove,
             codev_worktree_file,
+            // worktrees prontas a usar (fase 5a): o que cada worktree nova recebe da árvore principal
+            worktree_setup_get,
+            worktree_setup_save,
             codev_worktree_commit,
             codev_claims,
             // Multi Co-Dev, fase 4 — a revisão Co-Dev assistida e a porta de integração (commands/codev_review.rs)
