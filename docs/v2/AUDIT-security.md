@@ -93,6 +93,14 @@ Uma fase por PR, para o `develop`, a mais grave primeiro.
 - **S2 — a cadeia de fornecimento do dxtutor.** Dependabot (cargo, npm, actions; as de segurança todos os dias), um job
   de CI que **bloqueia** com `cargo deny check advisories` e `npm audit --audit-level=high` em cada PR e corre todos os
   dias, `--locked` no CI, actions fixadas por SHA, o `GH_TOKEN` do `codev-review.yml` só no passo que comenta.
+  *Feito no S2 (2026-12-05):* a medição achou 9 vulnerabilidades reais nas dependências — `zip` 2.6.1 (6: links
+  simbólicos e bits SUID na extracção, AES sem autenticação, nomes trocados), `url` 2.5.8, `cookie` 0.18.2 (Tauri),
+  `libsqlite3-sys` 0.30.1 (o SQLite C) — e 4 no npm (`vite` 5.4 com o `esbuild`, `cross-spawn` crítico, `minimatch`).
+  Corrigidas: `zip` 9, `rusqlite` 0.43 (`libsqlite3-sys` 0.40), `cargo update` do `url`/`cookie`, `vite` 8 e `npm audit
+  fix`. Depois: `deny.toml` (vulnerabilidade ou crate retirado bloqueia; «unmaintained/unsound» só numa dependência
+  directa; só o crates.io), o `security.yml` (cargo deny + `npm audit --audit-level=high`) em cada PR, no push e todos
+  os dias, o Dependabot (cargo, npm, actions; para o develop), `--locked` no CI, as actions fixadas por SHA e o
+  `GH_TOKEN` do `codev-review.yml` só nos passos que chamam o `gh`.
 - **S3 — o Co-Dev sabe escrever código seguro.** Uma secção «Segurança (OWASP)» curta no prompt de base e no da issue
   (com uma versão nova do conjunto, a regra dos prefixos), uma skill embutida `secure-coding` com a lista por
   categoria (lida quando a tarefa lhe toca), e o revisor do Co-Dev a rever também a segurança do diff.

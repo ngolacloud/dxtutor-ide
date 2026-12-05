@@ -35,7 +35,7 @@ toml = "0.8"
 anyhow = "1"
 tempfile = "3"
 tutor-testkit = { path = "crates/tutor-testkit" }
-rusqlite = { version = "0.32", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 
 # Perfil de release da app desktop (vivia no src-tauri/Cargo.toml; num
 # workspace, os perfis definem-se na raiz).

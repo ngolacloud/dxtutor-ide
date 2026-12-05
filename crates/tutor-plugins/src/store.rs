@@ -364,7 +364,7 @@ fn extract_zip(bytes: &[u8], dest: &Path) -> Result<(), String> {
         let f = zip.by_index(i).map_err(|e| e.to_string())?;
         let path = f
             .enclosed_name()
-            .ok_or_else(|| format!("unsafe path in zip: {}", f.name()))?;
+            .ok_or_else(|| format!("unsafe path in zip: {}", f.name().unwrap_or_default()))?;
         names.push(path);
     }
     let prefix = common_top_dir(&names);
