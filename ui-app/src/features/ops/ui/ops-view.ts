@@ -56,6 +56,7 @@ function pipelineTab(t: T, st: OpsState): string {
     verdict = r.notes && !r.stages.length ? `<pre class="ops-err notr">${esc(r.notes)}</pre>`
       : r.blocked ? `<div class="ops-verdict bad">${t("blocked", { s: r.blockers.join(", ") || t("noPlan") })}</div>`
       : changes ? `<div class="ops-verdict ok">${t("readyToApply", { n: changes })}</div><div class="ops-bar">${btn("ops-apply", t("apply"), "", "btn")}</div>`
+      : r.kind === "helm" ? `<div class="ops-verdict ok">${t("chartOk")}</div>`
       : `<div class="ops-verdict">${t("noChanges")}</div>`;
     if (i.staleRisks) verdict += `<div class="ops-dim">${t("staleRisks")}</div>`;
     if (i.applied?.id === r.id) verdict += `<div class="ops-verdict ${i.applied.code === 0 ? "ok" : "bad"}">${t(i.applied.code === 0 ? "appliedOk" : "appliedFailed", { c: i.applied.code })}</div>`;
@@ -78,7 +79,7 @@ const fmtDate = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
 function securityTab(t: T, st: OpsState, findings: IacFinding[], canAsk: boolean): string {
   const r = st.iac.run;
-  const scanners = (r?.stages ?? []).filter((s) => ["rules", "tflint", "checkov", "trivy", "state", "conftest"].includes(s.id));
+  const scanners = (r?.stages ?? []).filter((s) => ["rules", "tflint", "checkov", "trivy", "state", "conftest", "lint"].includes(s.id));
   const strip = scanners.length ? `<div class="ops-bar">${scanners.map((s) => `<span class="ops-chip s-${s.status} notr" title="${esc(s.hint ?? s.summary)}">${esc(s.id)} · ${t(STATUS_KEY[s.status])}</span>`).join("")}</div>` : "";
   const list = !r ? `<div class="sec-empty">${t("noPlanYet")}</div>` : findings.length ? findings.map((f) => `<div class="ops-row ops-finding${f.severity === "error" && !f.accepted ? " bad" : ""}"><span class="ops-sev ${f.severity}">${t(f.severity === "error" ? "sevError" : "sevWarning")}</span><span class="ops-dim notr">${esc(f.source)}</span><span class="notr">${esc(f.rule)}</span><span class="notr ops-loc" data-action="ops-open-finding" data-on="${esc(f.key)}">${esc(f.file)}${f.line ? `:${f.line}` : ""}</span><span class="notr ops-msg">${esc(f.message)}</span><span class="ops-sp"></span>${f.accepted ? `<span class="ops-ok">${t("accepted")}</span>` : mini("ops-accept", t("acceptRisk"), f.key)}${canAsk ? mini("ops-fix", t("fixInEditor"), f.key) : ""}</div>`).join("") : `<div class="sec-empty">${t("noFindings")}</div>`;
   const risks = st.iac.risks.length ? `<div class="ops-ct">${t("acceptedRisks")}</div>${st.iac.risks.map((a) => `<div class="ops-row"><span class="notr">${esc(a.label)}</span><span class="ops-dim notr">${esc(t("acceptedBy", { who: a.actor, until: fmtDate(a.expires) }))}</span><span class="notr ops-msg">${esc(a.reason)}</span><span class="ops-sp"></span>${mini("ops-revoke", t("revoke"), String(a.id))}</div>`).join("")}` : "";

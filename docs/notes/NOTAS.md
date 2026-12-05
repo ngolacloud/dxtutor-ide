@@ -1780,11 +1780,11 @@ Abre o separador Ops com as secções Infraestrutura como código, Kubernetes, C
 
 **Onde:** Ops › Infraestrutura como código › Pipeline · pane Infra › Entrega e operação › uma pasta de IaC (abre o Ops com ela escolhida)
 
-Corre init, fmt, validate, as regras internas, tflint, checkov, trivy, os segredos guardados no estado, o plano, o drift, conftest e infracost sobre a pasta escolhida. Cada etapa diz ok, falhou, não instalado (com como instalar), não ligado ou saltado — uma ferramenta em falta nunca aparece a verde.
+Corre init, fmt, validate, as regras internas, tflint, checkov, trivy, os segredos guardados no estado, o plano, o drift, conftest e infracost sobre a pasta escolhida. Cada etapa diz ok, falhou, não instalado (com como instalar), não ligado ou saltado — uma ferramenta em falta nunca aparece a verde. Uma pasta que seja um chart do Helm corre as etapas dele: lint, template (o desenho é o plano que lês), checkov, trivy e conftest.
 
 **Como usar**
 
-1. Escolhe a pasta de IaC na lista.
+1. Escolhe a pasta de IaC na lista (as pastas com um `Chart.yaml` também aparecem lá).
 2. Carrega em «Run the pipeline» e vê as etapas a chegar.
 3. Clica numa etapa para ver o comando, a dica e a saída.
 
@@ -1793,16 +1793,20 @@ Corre init, fmt, validate, as regras internas, tflint, checkov, trivy, os segred
 1. O backend (`iac_pipeline_run`) corre as ferramentas no ambiente da shell de login e emite `iac://stage` ao começar e acabar cada etapa.
 2. O plano fica guardado na pasta de dados da app com o hash do ficheiro e da configuração (0600, apagado ao fim de um dia).
 3. Uma etapa falhada bloqueia o apply — no Rust, não na interface.
+4. Num chart, o `helm template` escreve o que desenhou num ficheiro temporário e é esse YAML que o conftest lê; o checkov e o trivy lêem o chart e desenham-no eles mesmos.
 
 **Dicas**
 
 - Um ficheiro por formatar falha o `fmt`: corre `tofu fmt -recursive` na pasta.
 - As ferramentas em falta não bloqueiam o pipeline; instala-as para teres as verificações.
+- Num chart com dependências, corre `helm dependency build` antes: sem elas o `template` falha (a dica di-lo).
 
 **Limites**
 
-- Terragrunt e Helm ainda não entram no pipeline.
+- O Terragrunt ainda não entra no pipeline.
+- Um chart não se aplica aqui: isso é o deploy guiado.
 - Cada corrida faz `init`, que pode descarregar providers.
+- Um chart desenha-se com os `values.yaml` dele — não com os valores de um ambiente.
 
 <sub>Cobre: `ops-dir`, `ops-tab`, `ops-run`, `ops-res`</sub>
 

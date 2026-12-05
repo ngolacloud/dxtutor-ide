@@ -27,7 +27,8 @@ export interface IacFinding {
   resource: string | null; key: string; accepted: boolean;
 }
 export interface Stage { id: string; status: StageStatus; summary: string; detail: string; hint: string | null; command: string; findings: IacFinding[]; ms: number }
-export interface PipelineRun { id: string; tool: string; dir: string; target: string | null; stages: Stage[]; plan: IacPlan | null; blocked: boolean; blockers: string[]; notes: string }
+/** `kind`: "terraform" (init…apply) or "helm" (a chart: lint, render, the scanners; nothing to apply). */
+export interface PipelineRun { id: string; kind: string; tool: string; dir: string; target: string | null; stages: Stage[]; plan: IacPlan | null; blocked: boolean; blockers: string[]; notes: string }
 export interface ApplyInfo { command: string; planFile: string; tool: string; dir: string; destroy: number }
 export interface StateResource { address: string; kind: string; mode: string; module: string | null; id: string | null; sensitive: string[] }
 export interface LockInfo { id: string; who: string; operation: string; created: string }

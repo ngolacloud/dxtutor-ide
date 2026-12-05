@@ -45,8 +45,11 @@ export const isAddress = (a: string): boolean => /^(module\.[A-Za-z0-9_-]+(\[[^\
 /** The pipeline's stages in order (the backend runs them so). */
 export const STAGES = ["init", "fmt", "validate", "rules", "tflint", "checkov", "trivy", "state", "plan", "drift", "conftest", "infracost"] as const;
 
+/** A Helm chart's stages (NOTAS-r23 point 4): rendering is the «plan» a human reads. */
+export const STAGES_HELM = ["lint", "template", "checkov", "trivy", "conftest"] as const;
+
 /** The sources the «Security & policy» tab lists. */
-const SECURITY = new Set(["built-in", "tflint", "checkov", "trivy", "state", "conftest"]);
+const SECURITY = new Set(["built-in", "tflint", "checkov", "trivy", "state", "conftest", "helm"]);
 
 /** The findings of a run that are about security and policy, blocking ones first. */
 export function securityFindings(run: PipelineRun | null): IacFinding[] {
