@@ -28,6 +28,7 @@ mod codev_worktree;
 mod commands;
 pub mod course_env;
 pub mod debug;
+mod debug_tool;
 pub mod devcontainer;
 pub mod dictation;
 pub mod eval;

@@ -279,6 +279,8 @@ export interface AgentGateway {
     architecture?: boolean;
     /** A backlog session (toolset 11, `/backlog` and `/project`): only these carry `backlog_propose`/`project_propose`. */
     backlog?: boolean;
+    /** A1 (toolset 22, `/debug`): a debugging session — only these carry the `debug` tool (the real debugger). */
+    debug?: boolean;
     /** H2: the project of the workspace the session works in (relative; `null`: the whole workspace). */
     project?: string | null;
     /** Multi Co-Dev (phase 3): the issue's session works in its worktree (the backend finds it). */

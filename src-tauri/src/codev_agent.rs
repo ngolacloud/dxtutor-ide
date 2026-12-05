@@ -111,6 +111,9 @@ pub struct StartSpec {
     /// Toolset 11: a backlog session (the UI opens one for `/backlog` and `/project`): it gets
     /// `backlog_propose` and `project_propose`. Saved with the session (`scopes`).
     pub backlog: bool,
+    /// Toolset 22 (A1): a debugging session (the UI opens one for `/debug`): it gets the `debug` tool (the real
+    /// debugger, inside the sandbox). Saved with the session (`scopes`).
+    pub debug: bool,
     /// Multi Co-Dev (phase 3): the folder the session works in — the project folder inside a linked
     /// git worktree of `root` on the issue's branch. The adapter resolves it from the app's Co-Dev
     /// worktrees (`tutor_eval::gitwork::codev::find`), never from a path the UI typed; only with
@@ -129,7 +132,7 @@ pub struct StartSpec {
 /// available on this machine — then a notice says so). A project file that loosens it (network on,
 /// sandbox off, a folder outside the project writable) counts only when the person trusted it, as it
 /// is — in a worktree, only when its copy is the trusted one byte for byte.
-fn session_sandbox(
+pub(crate) fn session_sandbox(
     root: &Path,
     work_root: &Path,
     spec: &StartSpec,
@@ -1077,6 +1080,7 @@ pub fn start(
         Some(subagent),
         session_host_tools(&spec, &meta)
             .into_iter()
+            .chain(session_debug_tool(&meta, &sandbox))
             .chain(mcp_tools)
             .collect(),
     );
@@ -1186,7 +1190,20 @@ fn session_scopes(spec: &StartSpec) -> Vec<String> {
     if spec.backlog {
         v.push(session::SCOPE_BACKLOG.to_string());
     }
+    if spec.debug {
+        v.push(session::SCOPE_DEBUG.to_string());
+    }
     v
+}
+
+/// A1 (toolset 22): the `debug` tool of a debugging session, run in the session's sandbox; after the host tools
+/// (the order is fixed). Never in an older session, never in another kind.
+fn session_debug_tool(
+    meta: &SessionMeta,
+    sandbox: &Option<Arc<tutor_agent::os_sandbox::OsSandbox>>,
+) -> Option<Arc<dyn Tool>> {
+    (meta.toolset >= 22 && meta.has_scope(session::SCOPE_DEBUG))
+        .then(|| Arc::new(crate::debug_tool::DebugTool::new(sandbox.clone())) as Arc<dyn Tool>)
 }
 
 /// Multi Co-Dev (phase 3): the worktree a new issue session works in must be a linked worktree of the
@@ -4060,6 +4077,34 @@ mod tests {
     }
 
     #[test]
+    fn the_debug_tool_enters_only_debugging_sessions_of_toolset_22() {
+        let spec = StartSpec {
+            debug: true,
+            ..Default::default()
+        };
+        assert_eq!(session_scopes(&spec), [session::SCOPE_DEBUG]);
+        let tool = |v: u32, scopes: &[&str]| -> Option<String> {
+            let meta: SessionMeta = serde_json::from_value(serde_json::json!({
+                "id": "s", "root": "/p", "model": "m", "effort": "high", "system": [],
+                "test_cmd": null, "lint_cmd": null, "compaction": true, "created": 1,
+                "toolset": v, "scopes": scopes,
+            }))
+            .unwrap();
+            session_debug_tool(&meta, &None).map(|t| t.name().to_string())
+        };
+        assert_eq!(tool(22, &["debug"]).as_deref(), Some("debug"));
+        assert_eq!(
+            tool(TOOLSET_VERSION, &["debug", "issue"]).as_deref(),
+            Some("debug")
+        );
+        // another kind of session, and any older one (toolset < 9 had every scope), stay as they were
+        assert_eq!(tool(22, &[]), None);
+        assert_eq!(tool(22, &["backlog"]), None);
+        assert_eq!(tool(21, &["debug"]), None);
+        assert_eq!(tool(8, &[]), None);
+    }
+
+    #[test]
     fn backlog_tools_enter_only_backlog_sessions_of_toolset_11() {
         struct T(&'static str);
         impl Tool for T {
@@ -4619,7 +4664,7 @@ mod tests {
         let r = root.display().to_string();
 
         let st = extensions_status(&r, Some(&store), None);
-        // the project's command, then the IDE's (/backlog, /spec, /project, /compact)
+        // the project's command, then the IDE's (/backlog, /spec, /reverse, /debug, /project, /compact)
         assert_eq!(
             st.commands
                 .iter()
@@ -4630,6 +4675,7 @@ mod tests {
                 ("backlog", true),
                 ("spec", true),
                 ("reverse", true),
+                ("debug", true),
                 ("project", true),
                 ("compact", true)
             ]

@@ -171,7 +171,9 @@ pub fn coding_tools(opts: &ToolsetOptions) -> Vec<Arc<dyn Tool>> {
 ///      docs/spec e docs/adr). Nenhuma ferramenta do agente muda; a 19 retoma com a `ide` da 14.
 /// 21 = E4: a `ide` ganha `work.bind` (a porta guiada: ligar a conversa a um requisito com critérios, ou uma
 ///      mudança trivial com motivo — pergunta sempre). A porta só vale nas sessões a partir desta.
-pub const TOOLSET_VERSION: u32 = 21;
+/// 22 = A1: as sessões de depuração (`/debug`) ganham a ferramenta `debug` do anfitrião (um programa ou um
+///      teste no depurador real, dentro da sandbox: breakpoints, pilha, variáveis); as outras ficam iguais.
+pub const TOOLSET_VERSION: u32 = 22;
 
 /// O estado partilhado entre as ferramentas de fluxo e a sessão.
 #[derive(Clone, Default)]

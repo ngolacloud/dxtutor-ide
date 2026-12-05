@@ -75,6 +75,9 @@ pub const SCOPE_ARCH: &str = "arch";
 /// Toolset 11: o conjunto extra das sessões de backlog (`/backlog`, `/project`): `backlog_propose`
 /// e `project_propose`.
 pub const SCOPE_BACKLOG: &str = "backlog";
+/// Toolset 22 (A1): o conjunto extra das sessões de depuração (`/debug`): a ferramenta `debug` (o
+/// depurador real, dentro da sandbox).
+pub const SCOPE_DEBUG: &str = "debug";
 
 impl SessionMeta {
     /// Esta sessão tem o conjunto extra `scope`? Antes do toolset 9 todas as sessões tinham

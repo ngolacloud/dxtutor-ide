@@ -35,6 +35,7 @@ pub async fn codev_agent_start(
     language: Option<String>,
     architecture: Option<bool>,
     backlog: Option<bool>,
+    debug: Option<bool>,
     project: Option<String>,
     worktree: Option<bool>,
 ) -> Result<String, String> {
@@ -158,6 +159,8 @@ pub async fn codev_agent_start(
         lang: language,
         architecture: architecture.unwrap_or(false),
         backlog: backlog.unwrap_or(false),
+        // A1 (toolset 22): `/debug` opens a debugging session, with the `debug` tool
+        debug: debug.unwrap_or(false),
         // H2: the workspace's current project (its commands, instructions and boundaries)
         project,
         worktree,
