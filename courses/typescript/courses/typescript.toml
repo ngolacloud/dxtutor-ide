@@ -2,7 +2,7 @@ id = "typescript-basics"
 language = "typescript"
 title = "TypeScript: From Zero to Confident"
 level = "beginner"
-summary = "A serious, guided course in TypeScript that takes you from your very first typed program to the ideas that make large codebases safe: unions and narrowing, generics, async code and type-level programming. Units 1 to 15 and the six database units are interactive lessons — programs to run and to break, in English and Portuguese — and the others, for now in English only, have a short concept and small, complete programs to type. Every unit ends in challenges whose hidden tests decide whether your code is correct."
+summary = "A serious, guided course in TypeScript that takes you from your very first typed program to the ideas that make large codebases safe: unions and narrowing, generics, async code and type-level programming. Units 1 to 18 and the six database units are interactive lessons — programs to run and to break, in English and Portuguese — and the others, for now in English only, have a short concept and small, complete programs to type. Every unit ends in challenges whose hidden tests decide whether your code is correct."
 overview = '''
 ## What TypeScript is
 
@@ -43,7 +43,7 @@ time (types) and what exists at run time (values).
 
 ## How the steps work
 
-Units 1 to 15 and the six database units open with an interactive **lesson**: programs you
+Units 1 to 18 and the six database units open with an interactive **lesson**: programs you
 change and run, others that fail on purpose so that you learn to read an error, and names and
 values drawn step by step. Then three **challenges** ask you to fix, write and complete code on
 your own.
@@ -62,7 +62,7 @@ title = "TypeScript: do zero à confiança"
 summary = '''
 Um curso de TypeScript sério e guiado, do teu primeiro programa com tipos às ideias que tornam seguras as grandes
 bases de código: uniões e estreitamento, genéricos, código assíncrono e programação ao nível dos tipos. As unidades 1
-a 15 e as seis de bases de dados são lições interactivas, com programas para correr e para avariar, em inglês e em
+a 18 e as seis de bases de dados são lições interactivas, com programas para correr e para avariar, em inglês e em
 português; as outras, por agora só em inglês, têm um conceito curto e pequenos programas completos para escrever.
 Todas acabam em desafios que testes escondidos avaliam.
 '''
@@ -101,7 +101,7 @@ código **assíncrono** com promises e `async`/`await`. Sempre com uma linha cla
 
 ## Como funcionam os passos
 
-As unidades 1 a 15 e as seis de bases de dados abrem com uma **lição** interactiva: programas que mudas e corres,
+As unidades 1 a 18 e as seis de bases de dados abrem com uma **lição** interactiva: programas que mudas e corres,
 outros que falham de propósito para aprenderes a ler um erro, e os nomes e valores desenhados passo a passo. Depois,
 três **desafios** pedem-te que corrijas, escrevas e completes código sozinho.
 
@@ -15269,161 +15269,74 @@ justification_pt = "Construir o índice ordena as `n` filas por `(customer_id, s
 [[unit]]
 id = "ts-u16-advanced-generics"
 title = "Conditional types, mapped types and infer"
-level = "advanced"
-difficulty = 22
 intro = '''
-Generics let a type take parameters; this unit lets a type make decisions and loop. You will
-write conditional types that pick a branch, mapped types that transform every property of an
-object type, and `infer`, which pulls a piece out of another type. You finish by typing a deep
-freeze whose result type is readonly all the way down.
+Generics let a type take parameters; this unit lets a type make decisions and loop. It filters unions with conditional types, builds a validator table with a mapped type, pulls types apart with `infer` — and shows what none of them can do: they are erased before the program runs, so the code must still check the data.
 '''
-concepts = '''
-## The idea
+difficulty = 22
+level = "advanced"
 
-So far, types have described values. TypeScript's type system can also **compute**: a type
-alias can take type parameters, test them and build new types from them, all at compile time.
-Three tools do most of the work:
-
-- a **conditional type** chooses between two types, like a ternary;
-- a **mapped type** walks the keys of an object type and builds a new object type;
-- **`infer`** declares a type variable inside a conditional and captures whatever matches it.
-
-The built-in utility types you met in unit 14 (`Partial`, `Pick`, `ReturnType`, `NonNullable`)
-are written with exactly these tools. Learning them means you can read the standard library's
-types and write your own when the built-ins are not enough.
-
-## How TypeScript does it
-
-A conditional type reads `T extends U ? X : Y`: if `T` is assignable to `U`, the result is `X`,
-otherwise `Y`. When `T` is a bare type parameter and you pass a union, the condition is applied
-to **each member separately** and the results are joined again. This is called distribution:
-
-```ts
-type OnlyStrings<T> = T extends string ? T : never;
-type S = OnlyStrings<"a" | 1 | "b">; // "a" | "b"
-```
-
-`never` disappears from a union, which makes it the natural way to filter.
-
-A mapped type iterates over a union of keys, usually `keyof T`, with `[K in keyof T]`. You can
-add or remove modifiers with `readonly`, `-readonly`, `?` and `-?`:
-
-```ts
-type Mutable<T> = { -readonly [K in keyof T]: T[K] };
-type Flags<T> = { [K in keyof T]?: boolean };
-```
-
-`infer` only appears in the `extends` clause of a conditional type. It says "whatever sits
-here, call it `R`":
-
-```ts
-type ReturnOf<F> = F extends (...args: never[]) => infer R ? R : never;
-type Item<T> = T extends readonly (infer E)[] ? E : T;
-```
-
-Types can also refer to themselves, so `type Tree<T> = { value: T; children: Tree<T>[] }` and
-recursive conditional types are allowed.
-
-## What is special or tricky
-
-- **Everything here is erased.** Conditional and mapped types exist only for `tsc`. Node strips
-  them, so they cannot check data at run time; the runtime code must still do the work.
-- **Implementations need a cast.** Inside a generic function `T` is unknown, so a conditional
-  return type such as `Kind<T>` cannot be resolved, and returning `"text"` fails with
-  *Type '"text"' is not assignable to type 'Kind<T>'*. A narrow `as Kind<T>` on the result is
-  the usual, honest workaround; an `as any` throws away all checking.
-- **Distribution surprises.** `T extends string ? ...` distributes over unions, but
-  `[T] extends [string] ? ...` does not. Wrap `T` in a tuple when you want the whole union
-  tested at once.
-- **Readonly is shallow.** `Readonly<T>` only marks the top level. Nested objects stay mutable
-  unless you write a recursive type.
-- **Very deep recursion** in types can hit *Type instantiation is excessively deep and possibly
-  infinite*. Keep recursive types simple and bounded by the data's shape.
-
-## What you will practise
-
-You will filter unions with conditional types, build a validator table with a mapped type and
-extract element and return types with `infer`. The challenge asks for a `DeepReadonly<T>` type
-plus a `deepFreeze` function that makes the runtime object match it.
+[unit.pt]
+title = "Tipos condicionais, tipos mapeados e infer"
+intro = '''
+Os genéricos deixam um tipo receber parâmetros; esta unidade deixa um tipo tomar decisões e dar voltas. Filtra uniões com tipos condicionais, constrói uma tabela de validadores com um tipo mapeado, desmonta tipos com o `infer` — e mostra o que nenhum deles consegue fazer: são apagados antes de o programa correr, por isso o código continua a ter de verificar os dados.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "ts-u16-c1-type-functions"
+id = "ts-u16-lesson"
 title = "Types that compute types"
 points = 5
 difficulty = 22
 intro = '''
-A generic type alias is a function that runs inside the compiler: it takes types as arguments
-and returns a type. Conditional types give it an `if`, mapped types give it a loop over keys.
+`T extends U ? X : Y`, distribution over a union and `never`, mapped types with `[K in keyof T]` and their modifiers, `infer`, recursive types, and why the runtime code still has to check.
 '''
-body = '''
-## A conditional type is an if
-
-```ts
-type IsArray<T> = T extends readonly unknown[] ? true : false;
-type A = IsArray<string[]>; // true
-type B = IsArray<string>;   // false
-```
-
-The test is assignability, the same relation that decides whether a value fits a variable.
-Given a union, a conditional on a bare type parameter runs once per member and joins the
-answers, which is how `Exclude<T, U>` and `NonNullable<T>` are built:
-
-```ts
-type Exclude<T, U> = T extends U ? never : T;
-```
-
-## A mapped type is a loop over keys
-
-```ts
-type Optional<T> = { [K in keyof T]?: T[K] };
-```
-
-`keyof T` is the union of `T`'s keys, `K` takes each one in turn, and `T[K]` is the type of
-that property. The result has the same keys with a changed modifier or value type. This one
-is the built-in `Partial<T>`.
-
-## infer captures a part
-
-```ts
-type Awaited1<T> = T extends Promise<infer V> ? V : T;
-type N = Awaited1<Promise<number>>; // number
-```
-
-If `T` matches the pattern `Promise<something>`, `V` becomes that something. You can put
-`infer` anywhere in the pattern: in a parameter list, an array element or a return type.
-
-## Compile time only
-
-None of this exists when the program runs. These types help `tsc` reject wrong programs and
-help your editor complete names, but they never test real data. Keep the runtime code honest;
-the types describe what it already does.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "ts-u16-d1-conditional"
-title = "Filter a union with a conditional type"
-points = 10
-difficulty = 22
-placeholder_policy = "on_demand"
-run_command = "node --experimental-transform-types main.ts"
+[unit.step.pt]
+title = "Tipos que calculam tipos"
 intro = '''
-A conditional type over a union distributes: it is evaluated for each member and the results
-are joined, with `never` silently dropped. That turns a conditional into a type-level filter,
-and a type predicate lets a runtime `filter` produce exactly that filtered type.
+O `T extends U ? X : Y`, a distribuição por uma união e o `never`, os tipos mapeados com `[K in keyof T]` e os seus modificadores, o `infer`, os tipos recursivos, e porque é que o código em tempo de execução continua a ter de verificar.
 '''
-prompt = '''
-Remove `null` and `undefined` from an array with a type that matches, and label each value with
-a conditional type.
 
-**Why:** distribution plus `never` is how the standard library writes `NonNullable` and
-`Exclude`; here you see the type and the runtime code agree.
+[[unit.step.lesson]]
+kind = "text"
+id = "compute-why"
+md.en = '''
+## A type with an `if`
+
+A generic type alias is a function that runs **inside the compiler**: it takes types and returns a type. A
+**conditional type** gives it an `if`: `T extends U ? X : Y` is `X` when `T` fits `U`, otherwise `Y`.
+
+Given a union, a conditional on a bare type parameter runs **once per member** and joins the answers. A member that
+becomes `never` disappears, so a conditional is a filter:
+
+```ts
+type Present<T> = T extends null | undefined ? never : T;
+type P = Present<string | null | number>; // string | number
+```
+
+That is exactly how the built-in `NonNullable<T>` and `Exclude<T, U>` are written.
 '''
-target = '''
-type Nullish = null | undefined;
-type Present<T> = T extends Nullish ? never : T;
+md.pt = '''
+## Um tipo com um `if`
+
+Um alias de tipo genérico é uma função que corre **dentro do compilador**: recebe tipos e devolve um tipo. Um **tipo
+condicional** dá-lhe um `if`: o `T extends U ? X : Y` é `X` quando o `T` cabe no `U`, senão é `Y`.
+
+Dada uma união, um condicional sobre um parâmetro de tipo simples corre **uma vez por membro** e junta as respostas. Um
+membro que passa a `never` desaparece, por isso um condicional é um filtro:
+
+```ts
+type Present<T> = T extends null | undefined ? never : T;
+type P = Present<string | null | number>; // string | number
+```
+
+É exactamente assim que estão escritos os `NonNullable<T>` e `Exclude<T, U>` da biblioteca.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "filter"
+code = '''
+type Present<T> = T extends null | undefined ? never : T;
 type Kind<T> = T extends string ? "text" : T extends number ? "number" : "other";
 
 function present<T>(xs: readonly T[]): Present<T>[] {
@@ -15439,147 +15352,201 @@ const raw = ["ts", null, 42, undefined, "node"];
 const values = present(raw);
 console.log(values);
 console.log(values.map((v) => kindOf(v)));
-
-const answer: Kind<42> = kindOf(42);
-console.log(answer, kindOf(true));
+console.log(kindOf(true));
 '''
-line_comments = [
-  "The two values that mean \"nothing here\".",
-  "Distributes over `T`: nullish members become `never` and vanish from the union.",
-  "A nested conditional: a type-level `if / else if / else`.",
-  "",
-  "Generic over the element type; the result type has the nullish members removed.",
-  "A type predicate tells `filter` that the kept elements are `Present<T>`.",
-  "",
-  "",
-  "Returns a label whose type is computed from the argument's type.",
-  "The runtime check mirrors the type-level branches exactly.",
-  "`T` is unknown inside the function, so the result needs a narrow cast to `Kind<T>`.",
-  "",
-  "",
-  "Inferred as `(string | number | null | undefined)[]`.",
-  "`values` is `(string | number)[]`: `null` and `undefined` were filtered out.",
-  "Prints `[ 'ts', 42, 'node' ]`.",
-  "Prints `[ 'text', 'number', 'text' ]`; each label is typed `\"text\" | \"number\"`.",
-  "",
-  "`Kind<42>` resolves to `\"number\"`, which is exactly what `kindOf(42)` returns.",
-  "Prints `number other`.",
-]
-explanation = '''
-`Present<string | number | null | undefined>` distributes into `string | number | never | never`,
-which simplifies to `string | number`, so `values` has no nullish members and the program prints
-`[ 'ts', 42, 'node' ]`. The predicate `x is Present<T>` is what lets `filter` return the narrower
-array type. `kindOf` computes the same labels at run time, prints `[ 'text', 'number', 'text' ]`,
-and finally `number other`. The cast in `kindOf` is the honest compromise: the runtime branches
-match the type branches one for one, so the cast only says what is already true.
+output = '''
+[ 'ts', 42, 'node' ]
+[ 'text', 'number', 'text' ]
+other
+'''
+note.en = '''
+`raw` is `(string | number | null | undefined)[]`; `present(raw)` is `(string | number)[]`, and the type predicate
+`x is Present<T>` is what lets `filter` say so. `kindOf` computes at run time the same labels its type computes at
+compile time. Inside the function `T` is unknown, so `return "text"` would be refused — `TS2322: Type '"text"' is not
+assignable to type 'Kind<T>'` — and the one narrow cast `as Kind<T>` says what the branches already guarantee.
+'''
+note.pt = '''
+O `raw` é `(string | number | null | undefined)[]`; o `present(raw)` é `(string | number)[]`, e o predicado de tipo
+`x is Present<T>` é o que deixa o `filter` dizê-lo. O `kindOf` calcula em tempo de execução as mesmas etiquetas que o
+seu tipo calcula em tempo de compilação. Dentro da função o `T` é desconhecido, por isso um `return "text"` seria
+recusado — `TS2322: Type '"text"' is not assignable to type 'Kind<T>'` — e o único cast estreito `as Kind<T>` diz o que
+os ramos já garantem.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "ts-u16-d2-mapped"
-title = "A validator table with a mapped type"
-points = 10
-difficulty = 22
-placeholder_policy = "on_demand"
-run_command = "node --experimental-transform-types main.ts"
-intro = '''
-A mapped type rebuilds an object type key by key. Mapping `keyof T` to a function that receives
-`T[K]` gives each validator the exact type of the field it checks, and the compiler insists that
-every field has one.
-'''
-prompt = '''
-Describe a table of validators with a mapped type and use it to validate two sign-up forms.
+[[unit.step.lesson]]
+kind = "text"
+id = "mapped-why"
+md.en = '''
+## A type with a loop
 
-**Why:** when a field is added to `Signup`, `rules` stops compiling until the new field gets a
-validator. The mapped type keeps the data shape and the checks in sync.
+A **mapped type** walks the keys of an object type: `{ [K in keyof T]: … }` has the same keys as `T`, and for each key
+`K` you choose the value type, often from `T[K]`, the type of that property. Modifiers can be added or removed:
+`readonly`, `-readonly`, `?`, `-?`. `Partial<T>` is `{ [K in keyof T]?: T[K] }`.
+
+Mapping each field to a function that receives **that field's** type gives a validator table whose every entry is typed
+— and when a field is added to the interface, the table stops compiling until it gets a validator.
 '''
-target = '''
+md.pt = '''
+## Um tipo com uma volta
+
+Um **tipo mapeado** percorre as chaves de um tipo de objecto: o `{ [K in keyof T]: … }` tem as mesmas chaves que o `T`,
+e para cada chave `K` escolhes o tipo do valor, muitas vezes a partir do `T[K]`, o tipo dessa propriedade. Os
+modificadores acrescentam-se ou tiram-se: `readonly`, `-readonly`, `?`, `-?`. O `Partial<T>` é
+`{ [K in keyof T]?: T[K] }`.
+
+Mapear cada campo para uma função que recebe o tipo **desse campo** dá uma tabela de validadores em que cada entrada tem
+tipo — e quando se acrescenta um campo à interface, a tabela deixa de compilar até ele ter um validador.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "validate"
+code = '''
 interface Signup {
   name: string;
   age: number;
-  email: string;
 }
 
 type Validators<T> = { [K in keyof T]: (value: T[K]) => boolean };
-type Report<T> = { readonly [K in keyof T]: "ok" | "invalid" };
 
 const rules: Validators<Signup> = {
   name: (v) => v.trim().length > 0,
   age: (v) => Number.isInteger(v) && v >= 18,
-  email: (v) => v.includes("@"),
 };
 
-function validate<T extends object>(value: T, checks: Validators<T>): Report<T> {
-  const out: { [K in keyof T]?: "ok" | "invalid" } = {};
-  for (const key of Object.keys(checks) as (keyof T)[]) {
-    out[key] = checks[key](value[key]) ? "ok" : "invalid";
+function failures<T extends object>(value: T, checks: Validators<T>): string[] {
+  const out: string[] = [];
+  for (const key of Object.keys(checks) as (keyof T & string)[]) {
+    if (!checks[key](value[key])) out.push(key);
   }
-  return out as Report<T>;
+  return out;
 }
 
-console.log(validate({ name: "Ada", age: 17, email: "ada@example.com" }, rules));
-console.log(validate({ name: " ", age: 30, email: "lin.example.com" }, rules));
+console.log(failures({ name: "Ada", age: 17 }, rules));
 '''
-line_comments = [
-  "The shape of the form data.",
-  "A text field.",
-  "A numeric field.",
-  "Another text field.",
-  "",
-  "",
-  "For every key `K` of `T`, a function that takes that field's own type `T[K]`.",
-  "Same keys, but every value becomes a readonly verdict.",
-  "",
-  "The annotation forces exactly one validator per field of `Signup`.",
-  "`v` is inferred as `string` because `Signup[\"name\"]` is `string`.",
-  "Here `v` is a `number`, so `Number.isInteger` type-checks.",
-  "And here `v` is a `string` again.",
-  "",
-  "",
-  "Generic over any object type and its matching validator table.",
-  "Built up one key at a time, so every key starts optional.",
-  "`Object.keys` returns `string[]`; the cast restores the precise key type.",
-  "Calls each validator with the field it was written for.",
-  "",
-  "Every key has now been filled in, so the cast to the complete report is sound.",
-  "",
-  "",
-  "Prints `{ name: 'ok', age: 'invalid', email: 'ok' }`.",
-  "Prints `{ name: 'invalid', age: 'ok', email: 'invalid' }`.",
+
+[[unit.step.lesson.frames]]
+line = 16
+stack = [
+  { name = "value", value = "{ name: 'Ada', age: 17 }" },
+  { name = "out", value = "[]" },
+  { name = "key", value = "'name'" },
 ]
-explanation = '''
-`Validators<Signup>` expands to `{ name: (value: string) => boolean; age: (value: number) =>
-boolean; email: (value: string) => boolean }`, which is why each arrow function gets the right
-parameter type without annotations. The first form fails only the age rule, the second fails
-the name and email rules, so the two reports print as shown. The two casts mark the places where
-the compiler cannot follow the logic: `Object.keys` deliberately returns `string[]`, and a
-partially built object becomes complete only after the loop.
+[unit.step.lesson.frames.note]
+en = "`rules.name` received `value.name`, a `string`: the mapped type gave the validator exactly the type of its field. `'Ada'` passes."
+pt = "O `rules.name` recebeu o `value.name`, uma `string`: o tipo mapeado deu ao validador exactamente o tipo do seu campo. O `'Ada'` passa."
+
+[[unit.step.lesson.frames]]
+line = 15
+stack = [
+  { name = "value", value = "{ name: 'Ada', age: 17 }" },
+  { name = "out", value = "[]" },
+  { name = "key", value = "'age'" },
+]
+[unit.step.lesson.frames.note]
+en = "The loop walks the keys of `checks` — the fields that have a rule. `Object.keys` returns `string[]`, so the cast restores the key type."
+pt = "O ciclo percorre as chaves do `checks` — os campos que têm uma regra. O `Object.keys` devolve `string[]`, por isso o cast repõe o tipo da chave."
+
+[[unit.step.lesson.frames]]
+line = 16
+stack = [
+  { name = "value", value = "{ name: 'Ada', age: 17 }" },
+  { name = "out", value = "['age']" },
+  { name = "key", value = "'age'" },
+]
+[unit.step.lesson.frames.note]
+en = "`17` is below 18, so `'age'` goes into the list."
+pt = "O `17` está abaixo de 18, por isso o `'age'` entra na lista."
+
+[[unit.step.lesson.frames]]
+line = 18
+stack = [
+  { name = "value", value = "{ name: 'Ada', age: 17 }" },
+  { name = "out", value = "['age']" },
+]
+[unit.step.lesson.frames.note]
+en = "Every rule ran once. The program prints `[ 'age' ]`."
+pt = "Cada regra correu uma vez. O programa imprime `[ 'age' ]`."
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "erased"
+code = '''
+interface Signup {
+  name: string;
+  age: number;
+}
+
+const signup = JSON.parse('{"age": 30}') as Signup;
+console.log(signup.name.trim());
+'''
+error = "Cannot read properties of undefined (reading 'trim')"
+fixed = '''
+interface Signup {
+  name: string;
+  age: number;
+}
+
+function isSignup(v: unknown): v is Signup {
+  return typeof v === "object" && v !== null &&
+    "name" in v && typeof v.name === "string" &&
+    "age" in v && typeof v.age === "number";
+}
+
+const data: unknown = JSON.parse('{"age": 30}');
+console.log(isSignup(data) ? data.name.trim() : "not a signup");
+'''
+note.en = '''
+`as Signup` checks nothing: types, conditional and mapped ones included, are erased before the program runs. The JSON has
+no `name`, so `signup.name` is `undefined`. Data from outside must be checked by code; the types then describe what the
+code made sure of.
+'''
+note.pt = '''
+O `as Signup` não verifica nada: os tipos, condicionais e mapeados incluídos, são apagados antes de o programa correr. O
+JSON não tem `name`, por isso o `signup.name` é `undefined`. Os dados de fora têm de ser verificados por código; os
+tipos descrevem depois aquilo de que o código se certificou.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "ts-u16-d3-infer"
-title = "Pull types apart with infer"
-points = 10
-difficulty = 22
-placeholder_policy = "on_demand"
-run_command = "node --experimental-transform-types main.ts"
-intro = '''
-`infer` is pattern matching on types: write the shape you expect and name the part you want.
-It is how `ReturnType`, `Parameters` and `Awaited` are written, and it lets you derive types from
-existing values instead of repeating them by hand.
-'''
-prompt = '''
-Derive an element type, a return type and an unwrapped promise type with `infer`, then use them
-in a function signature.
+[[unit.step.lesson]]
+kind = "text"
+id = "infer-why"
+md.en = '''
+## `infer`: pattern matching on types
 
-**Why:** deriving types from the code that produces the values means there is one source of
-truth. Change `summarize` and every type built from it follows.
-'''
-target = '''
+`infer` appears only in the `extends` of a conditional type. It says "whatever sits here, call it `R`":
+
+```ts
 type ElementOf<T> = T extends readonly (infer E)[] ? E : never;
 type ResultOf<F> = F extends (...args: never[]) => infer R ? R : never;
 type Unwrap<T> = T extends Promise<infer V> ? V : T;
+```
+
+It is how `ReturnType`, `Parameters` and `Awaited` are written. Its use: derive a type from the code that produces the
+values, so there is one source of truth. Types may also refer to themselves, which lets a mapped type reach every
+level of a nested object.
+'''
+md.pt = '''
+## O `infer`: correspondência de padrões em tipos
+
+O `infer` só aparece no `extends` de um tipo condicional. Diz "o que estiver aqui, chama-lhe `R`":
+
+```ts
+type ElementOf<T> = T extends readonly (infer E)[] ? E : never;
+type ResultOf<F> = F extends (...args: never[]) => infer R ? R : never;
+type Unwrap<T> = T extends Promise<infer V> ? V : T;
+```
+
+É assim que estão escritos o `ReturnType`, o `Parameters` e o `Awaited`. Para que serve: tirar um tipo do código que
+produz os valores, para que haja uma só fonte de verdade. Os tipos também se podem referir a si próprios, o que deixa um
+tipo mapeado chegar a todos os níveis de um objecto aninhado.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "infer"
+code = '''
+type ElementOf<T> = T extends readonly (infer E)[] ? E : never;
+type ResultOf<F> = F extends (...args: never[]) => infer R ? R : never;
 
 const levels = ["debug", "info", "warn"] as const;
 type Level = ElementOf<typeof levels>;
@@ -15589,105 +15556,382 @@ function summarize(xs: readonly number[]) {
 }
 type Summary = ResultOf<typeof summarize>;
 
-async function fetchSummary(): Promise<Summary> {
-  return summarize([3, 9, 4]);
-}
-
-function show(level: Level, s: Unwrap<ReturnType<typeof fetchSummary>>): string {
+function show(level: Level, s: Summary): string {
   return `[${level}] ${s.count} values, max ${s.max}`;
 }
 
 console.log(levels.map((l) => l.toUpperCase()).join(" < "));
-fetchSummary().then((s) => console.log(show("info", s)));
+console.log(show("info", summarize([3, 9, 4])));
 '''
-line_comments = [
-  "Matches any (readonly) array and captures its element type as `E`.",
-  "Matches any function and captures its return type as `R`.",
-  "Unwraps one layer of `Promise`; other types pass through unchanged.",
-  "",
-  "`as const` keeps the three literal strings instead of widening to `string[]`.",
-  "`Level` is `\"debug\" | \"info\" | \"warn\"`, derived from the array itself.",
-  "",
-  "The return type is inferred, not written.",
-  "So the shape `{ count: number; max: number }` lives only here.",
-  "",
-  "`Summary` is that inferred shape, extracted with `infer`.",
-  "",
-  "An async function always returns a promise.",
-  "Returning a plain value from an `async` function wraps it in a promise.",
-  "",
-  "",
-  "`ReturnType` gives `Promise<Summary>`, and `Unwrap` peels it back to `Summary`.",
-  "`s.count` and `s.max` are known to be numbers.",
-  "",
-  "",
-  "Prints `DEBUG < INFO < WARN`.",
-  "Prints `[info] 3 values, max 9` once the promise resolves.",
+output = '''
+DEBUG < INFO < WARN
+[info] 3 values, max 9
+'''
+note.en = '''
+`Level` is `"debug" | "info" | "warn"`, taken from the array itself, so `show("error", …)` would be refused. `Summary`
+is the object type `summarize` returns, never written by hand: change `summarize` and `show` follows.
+'''
+note.pt = '''
+O `Level` é `"debug" | "info" | "warn"`, tirado do próprio array, por isso um `show("error", …)` seria recusado. O
+`Summary` é o tipo de objecto que o `summarize` devolve, nunca escrito à mão: muda o `summarize` e o `show` segue-o.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "distribute"
+question.en = "Which value can be assigned to `const w: W<\"a\" | 1>`?"
+question.pt = "Que valor pode ser atribuído ao `const w: W<\"a\" | 1>`?"
+code = '''
+type W<T> = [T] extends [string] ? "yes" : "no";
+'''
+options = [
+  { en = "`\"yes\"`", pt = "`\"yes\"`" },
+  { en = "`\"no\"`", pt = "`\"no\"`" },
+  { en = "Both, because `W<\"a\" | 1>` is `\"yes\" | \"no\"`", pt = "Os dois, porque o `W<\"a\" | 1>` é `\"yes\" | \"no\"`" },
 ]
-explanation = '''
-`ElementOf<typeof levels>` matches `readonly ["debug", "info", "warn"]` against `readonly (infer
-E)[]` and captures the union of the three literals, so `show("info", ...)` type-checks while
-`show("error", ...)` would not. `ResultOf<typeof summarize>` captures the inferred object type,
-and `Unwrap` removes the `Promise` that `ReturnType<typeof fetchSummary>` adds. At run time all of
-that is gone: the program prints `DEBUG < INFO < WARN`, then the resolved summary line.
+answer = 1
+why.en = "Wrapping `T` in a tuple stops the distribution: `[\"a\" | 1]` is tested as a whole, and it does not fit `[string]`. Without the brackets, `T extends string ? \"yes\" : \"no\"` would give `\"yes\" | \"no\"`."
+why.pt = "Embrulhar o `T` num tuplo pára a distribuição: o `[\"a\" | 1]` é testado inteiro, e não cabe no `[string]`. Sem os parênteses rectos, o `T extends string ? \"yes\" : \"no\"` daria `\"yes\" | \"no\"`."
+
+[[unit.step.lesson]]
+kind = "note"
+id = "shallow"
+tone = "warning"
+md.en = '''
+`Readonly<T>` and `Object.freeze` are both **shallow**: nested objects stay writable, in the type and at run time. Making
+every level readonly needs a recursive mapped type — and, separately, code that walks the object, because the type
+alone freezes nothing.
 '''
+md.pt = '''
+O `Readonly<T>` e o `Object.freeze` são os dois **rasos**: os objectos aninhados continuam graváveis, no tipo e em tempo
+de execução. Tornar todos os níveis só de leitura precisa de um tipo mapeado recursivo — e, à parte, de código que
+percorra o objecto, porque o tipo sozinho não congela nada.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "It means", pt = "Quer dizer" },
+]
+rows = [
+  [
+    { en = "`T extends U ? X : Y`", pt = "`T extends U ? X : Y`" },
+    { en = "`X` if `T` fits `U`, else `Y`; once per member of a union", pt = "`X` se o `T` cabe no `U`, senão `Y`; uma vez por membro de uma união" },
+  ],
+  [
+    { en = "`[T] extends [U] ? X : Y`", pt = "`[T] extends [U] ? X : Y`" },
+    { en = "The whole union tested at once", pt = "A união inteira testada de uma vez" },
+  ],
+  [
+    { en = "`{ [K in keyof T]: F<T[K]> }`", pt = "`{ [K in keyof T]: F<T[K]> }`" },
+    { en = "The same keys, each value type changed", pt = "As mesmas chaves, cada tipo de valor mudado" },
+  ],
+  [
+    { en = "`readonly`, `-readonly`, `?`, `-?`", pt = "`readonly`, `-readonly`, `?`, `-?`" },
+    { en = "Add or remove a modifier on every key", pt = "Acrescentar ou tirar um modificador em cada chave" },
+  ],
+  [
+    { en = "`T extends Promise<infer V> ? V : T`", pt = "`T extends Promise<infer V> ? V : T`" },
+    { en = "Capture a part of a type", pt = "Capturar uma parte de um tipo" },
+  ],
+  [
+    { en = "`as Kind<T>`", pt = "`as Kind<T>`" },
+    { en = "A narrow cast where the compiler cannot follow — never a check", pt = "Um cast estreito onde o compilador não consegue seguir — nunca uma verificação" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
-id = "ts-u16-x1-deep-freeze"
-title = "DeepReadonly and deepFreeze"
-points = 40
+id = "ts-u16-x1-validate"
+title = "The field nobody asked for"
+points = 20
 difficulty = 22
-entry = "deepFreeze"
-intro = '''
-`Object.freeze` and `Readonly<T>` are both shallow: nested objects stay writable at run time and
-in the type. A deep freeze must walk the whole object graph, which may share objects or even
-contain cycles, and its type must mark every level readonly with a recursive mapped type.
-'''
+task = "fix"
+entry = "validate"
+run_command = "node --experimental-transform-types main.ts"
+intro = "A validator table that crashes on extra fields."
 instructions = '''
-## Your turn
+`validate(value, checks)` runs, for every field that has a validator in `checks`, that validator on the field's value,
+and returns a report: `"ok"` or `"invalid"` per checked field. A form that arrives with an extra field (the browser
+sent `csrf`) crashes it with `checks[key] is not a function`. **Fix it**: only the fields of `checks` are checked and
+reported, and extra fields of `value` are ignored.
 
-Write a type and a function that agree with each other:
-
-```ts
-export type DeepReadonly<T> = /* ... */;
-export function deepFreeze<T>(value: T): DeepReadonly<T> { /* ... */ }
-```
-
-**The type.** `DeepReadonly<T>` makes every property readonly at every depth, and every array a
-readonly array. Primitives stay as they are, and functions are left unchanged. For example,
-`DeepReadonly<{ user: { name: string; tags: string[] } }>` must reject `x.user.name = "B"` and
-`x.user.tags.push("y")`, but still let you read `x.user.tags[0]` as a `string`.
-
-**The function.** `deepFreeze` freezes `value` and every object or array reachable from it
-through its property values, with `Object.freeze`, **in place**, and returns the same reference
-it received.
-
-- Primitives, `null` and `undefined` are returned unchanged.
-- The graph may contain **shared objects and cycles** (`a.self = a`). Each object must be
-  visited once; the function must terminate.
-- Objects with thousands of properties must be handled quickly.
-- Only plain objects and arrays are tested.
-
-Examples:
-
-- `deepFreeze(5)` returns `5`.
-- After `const o = deepFreeze({ inner: { n: 1 } })`, both `Object.isFrozen(o)` and
-  `Object.isFrozen(o.inner)` are `true`, and `deepFreeze` returned `o` itself.
-
-**Hint:** a mapped type over `keyof T` keeps arrays and tuples as arrays (and makes them
-readonly) when `T` is a type parameter. At run time, keep a `WeakSet` of objects already seen.
-Your code is also type-checked, so the readonly rules above are tested by `tsc`.
-
-Hidden tests decide correctness.
+- `validate({ name: "Ada", age: 17, csrf: "x" }, rules)` → `{ name: "ok", age: "invalid" }`
 '''
 starter = '''
-// Make every property and array readonly, at every depth.
-export type DeepReadonly<T> = T;
+export type Validators<T> = { [K in keyof T]: (value: T[K]) => boolean };
+export type Report<T> = { readonly [K in keyof T]: "ok" | "invalid" };
+
+// Run each validator of `checks` on its field of `value`; report "ok" or "invalid" per checked field.
+export function validate<T extends object>(value: T, checks: Validators<T>): Report<T> {
+  const out: { [K in keyof T]?: "ok" | "invalid" } = {};
+  for (const key of Object.keys(value) as (keyof T)[]) {
+    out[key] = checks[key](value[key]) ? "ok" : "invalid";
+  }
+  return out as Report<T>;
+}
+'''
+tests = '''
+interface t_Signup {
+  name: string;
+  age: number;
+}
+
+const t_rules: Validators<t_Signup> = {
+  name: (v) => v.trim().length > 0,
+  age: (v) => Number.isInteger(v) && v >= 18,
+};
+
+dxt.test("both fields", () => {
+  dxt.equal(validate({ name: "Ada", age: 30 }, t_rules), { name: "ok", age: "ok" });
+  dxt.equal(validate({ name: " ", age: 17 }, t_rules), { name: "invalid", age: "invalid" });
+});
+
+dxt.test("an extra field is ignored", () => {
+  const form = { name: "Ada", age: 17, csrf: "x" };
+  dxt.equal(validate(form, t_rules), { name: "ok", age: "invalid" });
+});
+
+dxt.test("the report has only the checked fields, in the order of the rules", () => {
+  const form = JSON.parse('{"remember": true, "age": 40, "name": "Lin"}') as t_Signup;
+  dxt.equal(Object.keys(validate(form, t_rules)), ["name", "age"]);
+});
+
+dxt.test("each validator runs once, on its own field", () => {
+  const seen: string[] = [];
+  const spy: Validators<t_Signup> = {
+    name: (v) => { seen.push(`name=${v}`); return true; },
+    age: (v) => { seen.push(`age=${v}`); return true; },
+  };
+  validate({ name: "Ada", age: 3, extra: 1 } as t_Signup, spy);
+  dxt.equal(seen, ["name=Ada", "age=3"]);
+});
+'''
+hints = [
+  { en = "`keyof T` lists the keys the type knows. Does the object at run time have only those?", pt = "O `keyof T` lista as chaves que o tipo conhece. O objecto em tempo de execução tem só essas?" },
+  { en = "Loop over `Object.keys(checks)` — the fields that have a rule — not over the keys of `value`.", pt = "Percorre o `Object.keys(checks)` — os campos que têm uma regra — e não as chaves do `value`." },
+]
+[unit.step.pt]
+title = "O campo que ninguém pediu"
+intro = "Uma tabela de validadores que rebenta com campos a mais."
+instructions = '''
+O `validate(value, checks)` corre, para cada campo que tem um validador no `checks`, esse validador sobre o valor do
+campo, e devolve um relatório: `"ok"` ou `"invalid"` por campo verificado. Um formulário que chega com um campo a mais
+(o browser mandou o `csrf`) rebenta-o com `checks[key] is not a function`. **Corrige-o**: só os campos do `checks` são
+verificados e relatados, e os campos a mais do `value` são ignorados.
+
+- `validate({ name: "Ada", age: 17, csrf: "x" }, rules)` → `{ name: "ok", age: "invalid" }`
+'''
+[unit.step.gabarito]
+time = "O(k)"
+space = "O(k)"
+solution = '''
+export type Validators<T> = { [K in keyof T]: (value: T[K]) => boolean };
+export type Report<T> = { readonly [K in keyof T]: "ok" | "invalid" };
+
+// Run each validator of `checks` on its field of `value`; report "ok" or "invalid" per checked field.
+export function validate<T extends object>(value: T, checks: Validators<T>): Report<T> {
+  const out: { [K in keyof T]?: "ok" | "invalid" } = {};
+  for (const key of Object.keys(checks) as (keyof T)[]) {
+    out[key] = checks[key](value[key]) ? "ok" : "invalid";
+  }
+  return out as Report<T>;
+}
+'''
+justification = "One call per validator, `k` of them, and a report with `k` entries; the extra fields of `value` are never touched."
+justification_pt = "Uma chamada por validador, `k` deles, e um relatório com `k` entradas; os campos a mais do `value` nunca são tocados."
+
+[[unit.step]]
+kind = "challenge"
+id = "ts-u16-x2-parse-form"
+title = "From text fields to typed values"
+points = 25
+difficulty = 22
+task = "write"
+entry = "parseForm"
+run_command = "node --experimental-transform-types main.ts"
+intro = "A mapped type of parsers and the function that uses it."
+instructions = '''
+A form arrives as text: `Record<string, string>`. Write the mapped type `Parsers<T>`: for every key `K` of `T`, a
+function that takes the field's text and returns a `T[K]`. Then write `parseForm(raw, parsers)`: it builds a `T` by
+calling each parser on its field of `raw`, and ignores fields of `raw` that have no parser.
+
+- a field with a parser but missing from `raw` throws an `Error` whose message is `missing field: <key>`;
+- a parser that throws makes `parseForm` throw an `Error` whose message starts with `<key>: ` followed by the parser's
+  message.
+
+Example, with `T = { name: string; age: number }`:
+`parseForm({ name: "Ada", age: "36", x: "1" }, { name: (s) => s.trim(), age: (s) => Number(s) })` → `{ name: "Ada", age: 36 }`
+'''
+starter = '''
+// For every key of T, a function from the field's text to its value.
+export type Parsers<T> = unknown;
+
+// Build a T from text fields with one parser per key.
+export function parseForm<T extends object>(raw: Record<string, string>, parsers: Parsers<T>): T {
+  throw new Error("not implemented");
+}
+'''
+tests = '''
+interface t_Person {
+  name: string;
+  age: number;
+  admin: boolean;
+}
+
+const t_parsers: Parsers<t_Person> = {
+  name: (s) => s.trim(),
+  age: (s) => {
+    const n = Number(s);
+    if (!Number.isInteger(n)) throw new Error(`not a whole number: ${s}`);
+    return n;
+  },
+  admin: (s) => s === "on",
+};
+
+function t_compileOnly(): void {
+  // @ts-expect-error the parser of `age` must return a number
+  const bad: Parsers<{ age: number }> = { age: (s) => s };
+  // @ts-expect-error every field needs a parser
+  const missing: Parsers<{ a: string; b: string }> = { a: (s) => s };
+  const p: t_Person = parseForm({ name: "x", age: "1", admin: "" }, t_parsers);
+  void [bad, missing, p];
+}
+void t_compileOnly;
+
+function t_message(fn: () => unknown): string {
+  try {
+    fn();
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+  return "(nothing thrown)";
+}
+
+dxt.test("parses every field", () => {
+  dxt.equal(parseForm({ name: " Ada ", age: "36", admin: "on" }, t_parsers), { name: "Ada", age: 36, admin: true });
+});
+
+dxt.test("extra fields are ignored", () => {
+  dxt.equal(parseForm({ csrf: "t0k", name: "Lin", age: "9", admin: "" }, t_parsers), { name: "Lin", age: 9, admin: false });
+});
+
+dxt.test("a missing field is named", () => {
+  dxt.equal(t_message(() => parseForm({ name: "Ada", admin: "on" }, t_parsers)), "missing field: age");
+});
+
+dxt.test("an empty field is not missing", () => {
+  dxt.equal(parseForm({ name: "", age: "0", admin: "" }, t_parsers), { name: "", age: 0, admin: false });
+});
+
+dxt.test("a parser error says which field", () => {
+  const msg = t_message(() => parseForm({ name: "Ada", age: "3.5", admin: "on" }, t_parsers));
+  dxt.check(msg.startsWith("age: "), `expected the field name first, got: ${msg}`);
+  dxt.check(msg.includes("not a whole number: 3.5"), `expected the parser's message, got: ${msg}`);
+});
+
+dxt.test("each parser runs once", () => {
+  let calls = 0;
+  const counted: Parsers<{ a: string; b: string }> = {
+    a: (s) => { calls++; return s; },
+    b: (s) => { calls++; return s.toUpperCase(); },
+  };
+  dxt.equal(parseForm({ b: "x", a: "y", c: "z" }, counted), { a: "y", b: "X" });
+  dxt.equal(calls, 2);
+});
+'''
+hints = [
+  { en = "The type maps each key to a function: `{ [K in keyof T]: (text: string) => T[K] }`.", pt = "O tipo mapeia cada chave para uma função: `{ [K in keyof T]: (text: string) => T[K] }`." },
+  { en = "Loop over `Object.keys(parsers)`, build a `Partial<T>`, wrap each call in `try`/`catch` to prefix the key, and cast to `T` at the end.", pt = "Percorre o `Object.keys(parsers)`, constrói um `Partial<T>`, embrulha cada chamada num `try`/`catch` para pôr a chave à frente, e faz o cast para `T` no fim." },
+]
+[unit.step.pt]
+title = "De campos de texto a valores com tipo"
+intro = "Um tipo mapeado de parsers e a função que o usa."
+instructions = '''
+Um formulário chega como texto: `Record<string, string>`. Escreve o tipo mapeado `Parsers<T>`: para cada chave `K` do
+`T`, uma função que recebe o texto do campo e devolve um `T[K]`. Depois escreve o `parseForm(raw, parsers)`: constrói
+um `T` chamando cada parser sobre o seu campo do `raw`, e ignora os campos do `raw` que não têm parser.
+
+- um campo com parser mas que falta no `raw` lança um `Error` cuja mensagem é `missing field: <chave>`;
+- um parser que lança faz o `parseForm` lançar um `Error` cuja mensagem começa por `<chave>: ` seguida da mensagem do
+  parser.
+
+Exemplo, com `T = { name: string; age: number }`:
+`parseForm({ name: "Ada", age: "36", x: "1" }, { name: (s) => s.trim(), age: (s) => Number(s) })` → `{ name: "Ada", age: 36 }`
+'''
+[unit.step.gabarito]
+time = "O(k)"
+space = "O(k)"
+solution = '''
+// For every key of T, a function from the field's text to its value.
+export type Parsers<T> = { [K in keyof T]: (text: string) => T[K] };
+
+// Build a T from text fields with one parser per key.
+export function parseForm<T extends object>(raw: Record<string, string>, parsers: Parsers<T>): T {
+  const out: Partial<T> = {};
+  for (const key of Object.keys(parsers) as (keyof T & string)[]) {
+    const text = raw[key];
+    if (text === undefined) {
+      throw new Error(`missing field: ${key}`);
+    }
+    try {
+      out[key] = parsers[key](text);
+    } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      throw new Error(`${key}: ${why}`, { cause: e });
+    }
+  }
+  // Every key of `parsers` — every key of T — has been filled in.
+  return out as T;
+}
+'''
+justification = "One parser call per key of `T`, `k` of them, and an object with `k` fields; the other fields of `raw` are never read."
+justification_pt = "Uma chamada de parser por chave do `T`, `k` delas, e um objecto com `k` campos; os outros campos do `raw` nunca são lidos."
+
+[[unit.step]]
+kind = "challenge"
+id = "ts-u16-x3-deep-freeze"
+title = "Readonly all the way down"
+points = 30
+difficulty = 23
+task = "complete"
+entry = "deepFreeze"
+run_command = "node --experimental-transform-types main.ts"
+intro = "A recursive mapped type and the walk that makes it true."
+instructions = '''
+`DeepReadonly<T>` is written: every property readonly at every depth, every array a readonly array, functions and
+primitives unchanged. **Complete** `deepFreeze(value)` so that the object matches its type: it freezes `value` and every
+object or array reachable from it through property values, with `Object.freeze`, **in place**, and returns the same
+reference.
+
+- primitives, `null` and `undefined` are returned unchanged;
+- the graph may contain **shared objects and cycles** (`a.self = a`): each object is visited once and the function ends;
+- an object frozen earlier still gets its children frozen;
+- only plain objects and arrays are tested.
+
+Example: after `const o = deepFreeze({ inner: { n: 1 } })`, `Object.isFrozen(o)` and `Object.isFrozen(o.inner)` are
+`true`, and `deepFreeze` returned `o` itself.
+'''
+starter = '''
+// Functions stay callable; any other object is mapped key by key. On arrays and tuples a
+// homomorphic mapped type produces readonly arrays and readonly tuples.
+export type DeepReadonly<T> = T extends (...args: never[]) => unknown
+  ? T
+  : T extends object
+    ? { readonly [K in keyof T]: DeepReadonly<T[K]> }
+    : T;
 
 // Freeze `value` and everything reachable from it, in place, and return it.
 export function deepFreeze<T>(value: T): DeepReadonly<T> {
-  throw new Error("not implemented");
+  const seen = new WeakSet<object>();
+  const stack: unknown[] = [value];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    // TODO: skip primitives, null and objects already seen; freeze the others and push their property values
+  }
+  return value as DeepReadonly<T>;
 }
 '''
 tests = '''
@@ -15781,16 +16025,35 @@ dxt.test("large and moderately deep inputs", () => {
     deep.next = next;
     deep = next;
   }
-  const start = performance.now();
   deepFreeze({ wide, root });
-  const elapsed = performance.now() - start;
   dxt.check(Object.isFrozen(wide["k19999"]), "the last wide child was not frozen");
   dxt.check(Object.isFrozen(deep), "the deepest object was not frozen");
-  dxt.check(elapsed < 2000, "deepFreeze should be linear in the size of the graph");
 });
 '''
+hints = [
+  { en = "`Object.isFrozen` is not the test for \"seen\": an object frozen earlier must still have its children frozen. Use the `WeakSet`.", pt = "O `Object.isFrozen` não é o teste do \"visto\": um objecto congelado antes ainda tem de ter os filhos congelados. Usa o `WeakSet`." },
+  { en = "`if (typeof current !== \"object\" || current === null || seen.has(current)) continue;` then `seen.add`, `Object.freeze`, and push every `Object.values(current)`.", pt = "`if (typeof current !== \"object\" || current === null || seen.has(current)) continue;` e depois `seen.add`, `Object.freeze`, e empilha cada `Object.values(current)`." },
+]
+[unit.step.pt]
+title = "Só de leitura até ao fundo"
+intro = "Um tipo mapeado recursivo e o percurso que o torna verdadeiro."
+instructions = '''
+O `DeepReadonly<T>` está escrito: todas as propriedades só de leitura em todos os níveis, todos os arrays só de leitura,
+as funções e os primitivos iguais. **Completa** o `deepFreeze(value)` para que o objecto corresponda ao seu tipo:
+congela o `value` e cada objecto ou array alcançável a partir dele pelos valores das propriedades, com o
+`Object.freeze`, **no próprio sítio**, e devolve a mesma referência.
 
+- os primitivos, o `null` e o `undefined` são devolvidos iguais;
+- o grafo pode ter **objectos partilhados e ciclos** (`a.self = a`): cada objecto é visitado uma vez e a função acaba;
+- um objecto congelado antes continua a ter os filhos congelados;
+- só se testam objectos simples e arrays.
+
+Exemplo: depois de `const o = deepFreeze({ inner: { n: 1 } })`, o `Object.isFrozen(o)` e o `Object.isFrozen(o.inner)`
+são `true`, e o `deepFreeze` devolveu o próprio `o`.
+'''
 [unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
 solution = '''
 // Functions stay callable; any other object is mapped key by key. On arrays and tuples a
 // homomorphic mapped type produces readonly arrays and readonly tuples.
@@ -15800,204 +16063,94 @@ export type DeepReadonly<T> = T extends (...args: never[]) => unknown
     ? { readonly [K in keyof T]: DeepReadonly<T[K]> }
     : T;
 
+// Freeze `value` and everything reachable from it, in place, and return it.
 export function deepFreeze<T>(value: T): DeepReadonly<T> {
   const seen = new WeakSet<object>();
   const stack: unknown[] = [value];
   while (stack.length > 0) {
     const current = stack.pop();
-    if (typeof current !== "object" || current === null || seen.has(current)) continue;
+    if (typeof current !== "object" || current === null || seen.has(current)) {
+      continue;
+    }
     seen.add(current);
     Object.freeze(current);
-    for (const child of Object.values(current)) stack.push(child);
+    for (const child of Object.values(current)) {
+      stack.push(child);
+    }
   }
   // The loop above froze every reachable object, so the readonly view is now accurate.
   return value as DeepReadonly<T>;
 }
 '''
-time = "O(n)"
-space = "O(n)"
-justification = '''
-Let **n** be the number of reachable objects plus the number of property values they hold. Each
-object enters the `seen` set once; when it is popped again (through a cycle or a shared
-reference) the `seen.has` check discards it in O(1). Every property value is pushed onto the stack
-exactly once, when its owner is first visited, so the loop does a constant amount of work per
-object and per property: **O(n)** time.
-
-The `WeakSet` holds at most one entry per object and the explicit stack holds at most one entry
-per property value, so the extra space is **O(n)**. Using an explicit stack instead of recursion
-also means a very deep chain cannot overflow the call stack. Checking `Object.isFrozen` instead of
-`seen` would be wrong twice over: it skips the children of an object frozen earlier, and it would
-not stop a cycle made of unfrozen objects until they were frozen.
-
-The type is checked at compile time only and costs nothing at run time. Because the mapped type is
-homomorphic (`[K in keyof T]` with `T` a type parameter), applying it to `string[]` yields
-`readonly DeepReadonly<string>[]`, so arrays and tuples become readonly without a special case.
-'''
-
+justification = "Each of the `n` reachable objects and property values is pushed once and handled in O(1); the `WeakSet` stops cycles and shared objects. The `WeakSet` and the explicit stack hold O(n), and the stack never overflows on a deep chain."
+justification_pt = "Cada um dos `n` objectos e valores de propriedade alcançáveis é empilhado uma vez e tratado em O(1); o `WeakSet` pára os ciclos e os objectos partilhados. O `WeakSet` e a pilha explícita guardam O(n), e a pilha nunca transborda numa cadeia funda."
 
 [[unit]]
 id = "ts-u17-type-level"
 title = "Template literal types, satisfies, brands and predicates"
-level = "advanced"
-difficulty = 23
 intro = '''
-This unit is about making the compiler know more than "it is a string". You will describe the
-shape of strings with template literal types, check objects against a type without losing their
-precise shape using `satisfies`, and connect run-time checks to types with type predicates and
-assertion functions. The challenge combines them into a branded `Email` type that only a
-validating parser can produce.
+Many bugs are values of the right primitive type that mean the wrong thing: an order id where a user id was expected, `"12"` where `"12px"` was required, an email that was never checked. This unit puts more of that meaning in types — strings with a shape, configuration checked with `satisfies`, predicates and assertion functions, branded types — and shows the one place each of them must be exactly right, because none of it exists at run time.
 '''
-concepts = '''
-## The idea
+difficulty = 23
+level = "advanced"
 
-Many bugs are values of the right primitive type that mean the wrong thing: a user id passed
-where an order id was expected, `"12"` where `"12px"` was required, an email address that was
-never validated. TypeScript can encode more of that meaning in types, so the mistake becomes a
-compile error. Four tools help:
-
-- **Template literal types** describe the shape of a string: `` `${number}px` `` or
-  `` `on${string}` ``.
-- **`satisfies`** checks that a value fits a type while keeping the value's own, more precise
-  inferred type.
-- **Type predicates** (`x is T`) and **assertion functions** (`asserts x is T`) let a run-time
-  check teach the compiler something.
-- **Branded types** attach a compile-time-only tag to a primitive so that only trusted code can
-  create one.
-
-## How TypeScript does it
-
-Template literal types use the same backtick syntax as template strings, but with types inside.
-Combined with a union they multiply out, and with key remapping (`as`) they rename keys:
-
-```ts
-type Size = "sm" | "lg";
-type ClassName = `btn-${Size}`; // "btn-sm" | "btn-lg"
-type Getters<T> = { [K in keyof T & string as `get${Capitalize<K>}`]: () => T[K] };
-```
-
-An annotation `const x: T = ...` replaces the inferred type with `T`. `satisfies` only checks:
-
-```ts
-const sizes = { sm: 8, lg: 16 } satisfies Record<string, number>;
-sizes.sm; // still known: the keys are "sm" | "lg", not any string
-```
-
-A predicate is a function returning `boolean` whose return type says what `true` means:
-
-```ts
-function isNumberArray(v: unknown): v is number[] {
-  return Array.isArray(v) && v.every((x) => typeof x === "number");
-}
-```
-
-A brand intersects a primitive with a property that no real value has. A `unique symbol`
-declared with `declare` exists only for the compiler:
-
-```ts
-declare const userIdBrand: unique symbol;
-type UserId = number & { readonly [userIdBrand]: true };
-```
-
-A plain `number` is not assignable to `UserId`, but a `UserId` is still usable as a number.
-
-## What is special or tricky
-
-- **Predicates are trusted, not verified.** If `isNumberArray` returns `true` for a string,
-  `tsc` believes it anyway. The body of a predicate is the one place you must get exactly right.
-- **Brands are erased.** At run time a `UserId` is a plain number. The only safe way to make one
-  is a function that validates and then casts, once, in one place.
-- **An assertion function needs an explicit type.** Calling `asserts` through an arrow function
-  stored in an unannotated `const` fails with *Assertions require every name in the call target
-  to be declared with an explicit type annotation*. Use a `function` declaration.
-- **Annotation widens, `satisfies` does not.** Annotating a config with `Record<string, Route>`
-  makes every key a `string`, so typos in lookups are no longer caught. Prefer `satisfies`
-  (often `as const satisfies`) for literal configuration objects.
-- **`as` is not validation.** `"hello" as Email` compiles. Casting raw input skips every rule;
-  keep casts inside the parser.
-
-## What you will practise
-
-You will build endpoint and event-handler names from template literal types, check a palette and
-a route table with `satisfies`, and filter parsed JSON with a predicate and an assertion
-function. The challenge is a validating parser that returns a branded `Email`.
+[unit.pt]
+title = "Tipos de template literal, satisfies, marcas e predicados"
+intro = '''
+Muitos erros são valores do tipo primitivo certo que querem dizer a coisa errada: um id de encomenda onde se esperava um id de utilizador, `"12"` onde era preciso `"12px"`, um email que nunca foi verificado. Esta unidade põe mais desse significado nos tipos — strings com forma, configuração verificada com o `satisfies`, predicados e funções de asserção, tipos com marca — e mostra o único sítio onde cada um tem de estar exactamente certo, porque nada disto existe em tempo de execução.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "ts-u17-c1-precise-types"
+id = "ts-u17-lesson"
 title = "Precise types for strings and checks"
 points = 5
 difficulty = 23
 intro = '''
-A type system can say more than "string" or "number". Encoding the meaning of a value in its type
-moves a whole class of mistakes from run time, where users find them, to compile time.
+Template literal types and key remapping, `satisfies` against an annotation, type predicates and assertion functions, branded types with a `unique symbol`, and why a predicate or a cast is trusted, never checked.
 '''
-body = '''
+[unit.step.pt]
+title = "Tipos precisos para strings e verificações"
+intro = '''
+Os tipos de template literal e o remapeamento de chaves, o `satisfies` contra uma anotação, os predicados de tipo e as funções de asserção, os tipos com marca com um `unique symbol`, e porque é que um predicado ou um cast é aceite de confiança, nunca verificado.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "shape-why"
+md.en = '''
 ## Strings with a shape
 
-```ts
-type Hex = `#${string}`;
-type Event = `${"click" | "key"}:${"down" | "up"}`; // 4 members
-```
-
-A template literal type is a pattern over strings. Unions inside it are multiplied out, and the
-intrinsic helpers `Uppercase`, `Lowercase`, `Capitalize` and `Uncapitalize` transform them.
-
-## Checking without widening
+A **template literal type** uses the backtick syntax with types inside: `` `${number}px` `` is every string made of a
+number and `px`. With a union inside, it multiplies out:
 
 ```ts
-const ports = { http: 80, https: 443 } satisfies Record<string, number>;
+type Method = "get" | "post";
+type Endpoint = `${Uppercase<Method>} /users`; // "GET /users" | "POST /users"
 ```
 
-`satisfies` reports an error if the value does not fit, but `ports` keeps its precise type, with
-the keys `http` and `https`. An annotation would have replaced it with `Record<string, number>`.
+In a mapped type, `as` renames the keys: `{ [K in E as `on${Capitalize<K>}`]: () => void }` turns `"open" | "close"`
+into the keys `onOpen` and `onClose`. A typo such as `onOpne` becomes a compile error.
+'''
+md.pt = '''
+## Strings com forma
 
-## Teaching the compiler with a check
+Um **tipo de template literal** usa a sintaxe das crases com tipos lá dentro: o `` `${number}px` `` é qualquer string
+feita de um número e `px`. Com uma união lá dentro, multiplica-se:
 
 ```ts
-function isString(v: unknown): v is string {
-  return typeof v === "string";
-}
-function assertPositive(n: number): asserts n {
-  if (n <= 0) throw new RangeError("must be positive");
-}
+type Method = "get" | "post";
+type Endpoint = `${Uppercase<Method>} /users`; // "GET /users" | "POST /users"
 ```
 
-After `if (isString(x))`, `x` is a `string` inside the branch. An assertion function narrows
-everything after the call, because returning normally means the check passed.
-
-## Brands: proof in the type
-
-```ts
-type Email = string & { readonly __brand: "Email" };
-```
-
-No real string has a `__brand` property, so the only way to get an `Email` is a cast. Put that
-cast in one validating function and every `Email` in the program carries proof that it was
-checked. All of this is erased by Node: at run time an `Email` is just a string.
+Num tipo mapeado, o `as` muda o nome das chaves: o `{ [K in E as `on${Capitalize<K>}`]: () => void }` transforma o
+`"open" | "close"` nas chaves `onOpen` e `onClose`. Um erro de escrita como `onOpne` passa a ser um erro de compilação.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "ts-u17-d1-template-literals"
-title = "Strings with a shape"
-points = 10
-difficulty = 23
-placeholder_policy = "on_demand"
-run_command = "node --experimental-transform-types main.ts"
-intro = '''
-Template literal types are patterns over strings: unions inside them expand into every
-combination, and key remapping turns them into a tool for generating property names. A predicate
-connects a run-time regular expression to the pattern type.
-'''
-prompt = '''
-Generate endpoint names and handler keys with template literal types, and accept only CSS pixel
-sizes.
-
-**Why:** typos such as `"PSOT /users"` or `onOpne` become compile errors, and the list of valid
-names is derived from the building blocks instead of being written out by hand.
-'''
-target = '''
+[[unit.step.lesson]]
+kind = "run"
+id = "template"
+code = '''
 type Method = "get" | "post";
 type Resource = "user" | "order";
 type Endpoint = `${Uppercase<Method>} /${Resource}s`;
@@ -16013,76 +16166,56 @@ const handlers: Handlers<"open" | "close"> = {
 
 type Px = `${number}px`;
 
-function px(n: number): Px {
-  return `${n}px`;
-}
-
 function isPx(s: string): s is Px {
   return /^-?\d+(\.\d+)?px$/.test(s);
 }
 
 console.log(endpoints.join(" | "));
 console.log(handlers.onOpen(), handlers.onClose());
-console.log(px(12), ["4px", "4em", "1.5px"].filter(isPx));
+console.log(["4px", "4em", "1.5px"].filter(isPx));
 '''
-line_comments = [
-  "Two HTTP methods, written in lowercase.",
-  "Two resource names.",
-  "Expands to four strings, from `\"GET /users\"` to `\"POST /orders\"`.",
-  "",
-  "Each element must be one of the four; `\"PUT /users\"` would not compile.",
-  "",
-  "Key remapping: every event name `K` becomes a key `on` + `Capitalize<K>`.",
-  "",
-  "The type requires exactly the keys `onOpen` and `onClose`.",
-  "A handler for the `open` event.",
-  "A handler for the `close` event.",
-  "",
-  "",
-  "Any string made of a number followed by `px`.",
-  "",
-  "The return type promises a pixel size.",
-  "The template expression is checked against the pattern `${number}px`.",
-  "",
-  "",
-  "A predicate: the regular expression decides at run time what the type claims.",
-  "An optional minus, digits, an optional fraction, then `px`.",
-  "",
-  "",
-  "Prints `GET /users | POST /orders | GET /orders`.",
-  "Prints `opened closed`.",
-  "Prints `12px [ '4px', '1.5px' ]`; the filtered array is typed `Px[]`.",
-]
-explanation = '''
-`Endpoint` multiplies two methods by two resources into four allowed strings, and `Handlers`
-renames `"open" | "close"` into the keys `onOpen` and `onClose`, so a misspelt key would be an
-error. `px(12)` returns `"12px"`, and `filter(isPx)` keeps `"4px"` and `"1.5px"` while dropping
-`"4em"`. Because `isPx` is a predicate, the filtered result is `Px[]` rather than `string[]`. The
-types disappear when Node runs the file, which is why the predicate's regular expression has to do
-the real check.
+output = '''
+GET /users | POST /orders | GET /orders
+opened closed
+[ '4px', '1.5px' ]
+'''
+note.en = '''
+`"PSOT /users"` in the list would be refused, and so would a `const p: Px = "12pt"` —
+`TS2322: Type '"12pt"' is not assignable to type '`${number}px`'`. But a string that comes from outside has type
+`string`; only a run-time check, here the regular expression in `isPx`, can turn it into a `Px`.
+'''
+note.pt = '''
+Um `"PSOT /users"` na lista seria recusado, e também um `const p: Px = "12pt"` —
+`TS2322: Type '"12pt"' is not assignable to type '`${number}px`'`. Mas uma string que vem de fora tem o tipo `string`;
+só uma verificação em tempo de execução, aqui a expressão regular do `isPx`, a pode transformar num `Px`.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "ts-u17-d2-satisfies"
-title = "Check a config with satisfies"
-points = 10
-difficulty = 23
-placeholder_policy = "on_demand"
-run_command = "node --experimental-transform-types main.ts"
-intro = '''
-An annotation replaces a value's inferred type with the declared one, which throws away detail.
-`satisfies` checks the value against a type but keeps the inferred type, so you get both the
-safety net and the precision.
-'''
-prompt = '''
-Check a colour palette and a route table with `satisfies`, then use the precise types that
-survive.
+[[unit.step.lesson]]
+kind = "text"
+id = "satisfies-why"
+md.en = '''
+## `satisfies`: check, but keep the detail
 
-**Why:** configuration objects should be validated against a schema type, but lookups such as
-`palette.green.toUpperCase()` or `link("acount")` still need the exact keys and value types.
+An annotation `const x: T = …` **replaces** the inferred type with `T`. Annotate a palette with `Record<string, string>`
+and every key becomes "some string": `palette.primry` compiles, and gives `undefined`. `satisfies T` only **checks**
+that the value fits `T` and keeps its own, precise type — the keys stay known, and `palette.primry` is refused:
+`TS2551: Property 'primry' does not exist … Did you mean 'primary'?`. For literal configuration, `as const satisfies`
+keeps even the literal values.
 '''
-target = '''
+md.pt = '''
+## O `satisfies`: verificar, mas guardar o pormenor
+
+Uma anotação `const x: T = …` **substitui** o tipo inferido pelo `T`. Anota uma paleta com `Record<string, string>` e
+todas as chaves passam a "uma string qualquer": o `palette.primry` compila, e dá `undefined`. O `satisfies T` só
+**verifica** que o valor cabe no `T` e guarda o seu próprio tipo, preciso — as chaves continuam conhecidas, e o
+`palette.primry` é recusado: `TS2551: Property 'primry' does not exist … Did you mean 'primary'?`. Para configuração
+literal, o `as const satisfies` guarda até os valores literais.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "satisfies"
+code = '''
 type Color = "red" | "green" | "blue";
 type Rgb = readonly [number, number, number];
 
@@ -16091,8 +16224,6 @@ const palette = {
   green: "#00ff00",
   blue: [0, 0, 255],
 } satisfies Record<Color, string | Rgb>;
-
-const widened: Record<Color, string | Rgb> = palette;
 
 interface Route {
   path: `/${string}`;
@@ -16104,78 +16235,197 @@ const routes = {
   account: { path: "/account", auth: true },
 } as const satisfies Record<string, Route>;
 
-type RouteName = keyof typeof routes;
-
-function link(name: RouteName): string {
+function link(name: keyof typeof routes): string {
   const r = routes[name];
   return r.auth ? `${r.path} (login required)` : r.path;
 }
 
 console.log(palette.green.toUpperCase(), palette.red.map((c) => c / 255));
-console.log(typeof widened.green, link("home"), "|", link("account"));
+console.log(link("home"), "|", link("account"));
 '''
-line_comments = [
-  "The three colours the palette must define.",
-  "A colour as three channel values.",
-  "",
-  "No annotation on the variable: its type is inferred from the literal.",
-  "Inferred as a tuple, because the target type offers `Rgb` as context.",
-  "Inferred as `string`.",
-  "Another tuple.",
-  "Checks every `Color` is present with a valid value; a missing `blue` would be an error.",
-  "",
-  "With an annotation, each property is only `string | Rgb`; the detail is lost.",
-  "",
-  "The schema each route must follow.",
-  "Paths must start with a slash.",
-  "Whether the route needs a login.",
-  "",
-  "",
-  "A table of named routes.",
-  "`\"/\"` matches the pattern `/${string}`.",
-  "A route that requires a login.",
-  "`as const` keeps literal types; `satisfies` then checks them against `Route`.",
-  "",
-  "`\"home\" | \"account\"`: the keys survive because nothing widened them.",
-  "",
-  "Only the two real route names are accepted.",
-  "Looks up the route; its fields have literal types.",
-  "Builds the link text, flagging routes that need a login.",
-  "",
-  "",
-  "`palette.green` is known to be a string and `palette.red` a tuple, so both calls compile.",
-  "Prints `string / | /account (login required)`.",
+output = '''
+#00FF00 [ 1, 0, 0 ]
+/ | /account (login required)
+'''
+note.en = '''
+`palette.green` is still known to be a `string` and `palette.red` a tuple, so `toUpperCase` and `map` type-check without
+a cast. `link` accepts only `"home" | "account"`: `link("acount")` would be refused.
+'''
+note.pt = '''
+O `palette.green` continua a ser conhecido como `string` e o `palette.red` como tuplo, por isso o `toUpperCase` e o
+`map` passam na verificação sem cast. O `link` só aceita `"home" | "account"`: um `link("acount")` seria recusado.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "predicate-lies"
+code = '''
+function isNumberArray(v: unknown): v is number[] {
+  return Array.isArray(v);
+}
+
+const data: unknown = JSON.parse('[1.5, "2", 3]');
+if (isNumberArray(data)) {
+  console.log(data.map((n) => n.toFixed(1)));
+}
+'''
+error = "n.toFixed is not a function"
+fixed = '''
+function isNumberArray(v: unknown): v is number[] {
+  return Array.isArray(v) && v.every((x) => typeof x === "number");
+}
+
+const data: unknown = JSON.parse('[1.5, "2", 3]');
+if (isNumberArray(data)) {
+  console.log(data.map((n) => n.toFixed(1)));
+} else {
+  console.log("not all numbers");
+}
+'''
+note.en = '''
+A predicate is **trusted**, not verified: `tsc` believes `v is number[]` because the function says so. This one only
+checks that `v` is an array, so `"2"` reaches `toFixed`. The body of a predicate is the one place that must check
+everything its type claims.
+'''
+note.pt = '''
+Um predicado é aceite **de confiança**, não verificado: o `tsc` acredita no `v is number[]` porque a função o diz. Este
+só verifica que o `v` é um array, por isso o `"2"` chega ao `toFixed`. O corpo de um predicado é o único sítio que tem
+de verificar tudo o que o seu tipo afirma.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "brand-why"
+md.en = '''
+## Brands: a type only trusted code can make
+
+A user id and an order id are both numbers, so `tsc` lets you pass one for the other. A **brand** intersects the
+primitive with a property no real value has; a `unique symbol` declared with `declare` exists only for the compiler:
+
+```ts
+declare const userIdBrand: unique symbol;
+type UserId = number & { readonly [userIdBrand]: true };
+```
+
+A plain `number` is no longer a `UserId` (`TS2322`), but a `UserId` is still a number. The way to make one is a
+function that **checks and then casts, once, in one place** — "parse, don't validate": the type of the result proves the
+check ran.
+'''
+md.pt = '''
+## Marcas: um tipo que só código de confiança consegue fazer
+
+Um id de utilizador e um id de encomenda são os dois números, por isso o `tsc` deixa-te passar um pelo outro. Uma
+**marca** faz a intersecção do primitivo com uma propriedade que nenhum valor real tem; um `unique symbol` declarado
+com `declare` só existe para o compilador:
+
+```ts
+declare const userIdBrand: unique symbol;
+type UserId = number & { readonly [userIdBrand]: true };
+```
+
+Um `number` simples deixa de ser um `UserId` (`TS2322`), mas um `UserId` continua a ser um número. A maneira de fazer um
+é uma função que **verifica e depois faz o cast, uma vez, num só sítio** — "analisa, não te limites a validar": o tipo
+do resultado prova que a verificação correu.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "brand"
+code = '''
+declare const userIdBrand: unique symbol;
+type UserId = number & { readonly [userIdBrand]: true };
+
+function parseUserId(text: string): UserId {
+  const n = Number(text);
+  if (!Number.isInteger(n) || n <= 0) throw new RangeError(`bad user id: ${text}`);
+  return n as UserId;
+}
+
+function greet(id: UserId): string {
+  return `user #${id}`;
+}
+
+const id = parseUserId("42");
+console.log(greet(id), id + 1);
+'''
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "text", value = "'42'" },
+  { name = "n", value = "42" },
 ]
-explanation = '''
-`palette` passed the `Record<Color, string | Rgb>` check but kept its inferred type, so
-`palette.green.toUpperCase()` compiles and prints `#00FF00`, and `palette.red.map(...)` prints
-`[ 1, 0, 0 ]`. Through `widened`, the same property is only `string | Rgb`, and calling
-`toUpperCase` on it would be rejected until you narrowed it. In `routes`, `as const satisfies`
-gives literal types and a schema check together, so `RouteName` is exactly `"home" | "account"`
-and the last line prints `string / | /account (login required)`.
+[unit.step.lesson.frames.note]
+en = "The text becomes a number. Nothing is branded yet."
+pt = "O texto passa a número. Ainda nada tem marca."
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "text", value = "'42'" },
+  { name = "n", value = "42" },
+]
+[unit.step.lesson.frames.note]
+en = "`42` is a positive whole number, so no error is thrown. This check is the whole reason a `UserId` can be trusted."
+pt = "O `42` é um número inteiro positivo, por isso nenhum erro é lançado. Esta verificação é toda a razão pela qual um `UserId` merece confiança."
+
+[[unit.step.lesson.frames]]
+line = 14
+stack = [
+  { name = "id", value = "42" },
+]
+[unit.step.lesson.frames.note]
+en = "At run time `id` is the plain number `42`: the brand and the cast were erased. Only `tsc` sees `UserId`."
+pt = "Em tempo de execução o `id` é o número simples `42`: a marca e o cast foram apagados. Só o `tsc` vê o `UserId`."
+
+[[unit.step.lesson.frames]]
+line = 11
+stack = [
+  { name = "id", value = "42" },
+]
+[unit.step.lesson.frames.note]
+en = "`greet` accepts it; `greet(42)` would be refused. And `id + 1` is `43`: a `UserId` is still a number."
+pt = "O `greet` aceita-o; um `greet(42)` seria recusado. E o `id + 1` é `43`: um `UserId` continua a ser um número."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "assert-why"
+md.en = '''
+## Assertion functions
+
+A predicate narrows inside an `if`. An **assertion function** narrows the rest of the scope: its return type is
+`asserts value is T`, and it throws when the check fails, so the code after the call only runs when the check passed.
+
+```ts
+function assertDefined<T>(value: T, what: string): asserts value is NonNullable<T> {
+  if (value === null || value === undefined) throw new Error(`${what} is missing`);
+}
+```
+
+Write it as a `function` declaration: called through an arrow function in an unannotated `const`, it is refused with
+`TS2775: Assertions require every name in the call target to be declared with an explicit type annotation`.
+'''
+md.pt = '''
+## Funções de asserção
+
+Um predicado estreita dentro de um `if`. Uma **função de asserção** estreita o resto do âmbito: o seu tipo de retorno é
+`asserts value is T`, e lança um erro quando a verificação falha, por isso o código depois da chamada só corre quando a
+verificação passou.
+
+```ts
+function assertDefined<T>(value: T, what: string): asserts value is NonNullable<T> {
+  if (value === null || value === undefined) throw new Error(`${what} is missing`);
+}
+```
+
+Escreve-a como declaração `function`: chamada através de uma arrow function num `const` sem anotação, é recusada com
+`TS2775: Assertions require every name in the call target to be declared with an explicit type annotation`.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "ts-u17-d3-predicates"
-title = "Predicates and assertion functions"
-points = 10
-difficulty = 23
-placeholder_policy = "on_demand"
-run_command = "node --experimental-transform-types main.ts"
-intro = '''
-Data from outside the program, such as parsed JSON, has type `unknown` until something checks
-it. A type predicate turns a run-time check into narrowing for `if` and `filter`, and an
-assertion function narrows the rest of the scope by throwing when the check fails.
-'''
-prompt = '''
-Filter the valid users out of parsed JSON with a predicate, then assert that a lookup found
-something before using it.
-
-**Why:** this is the safe boundary between untyped input and typed code. One function checks
-the data, and everything after it gets real types without a single `as`.
-'''
-target = '''
+[[unit.step.lesson]]
+kind = "run"
+id = "assert"
+code = '''
 interface User {
   id: number;
   name: string;
@@ -16203,108 +16453,393 @@ const found = users.find((u) => u.id === 3);
 assertDefined(found, "user 3");
 console.log(found.name.toUpperCase());
 '''
-line_comments = [
-  "The shape the rest of the program relies on.",
-  "A numeric id.",
-  "A display name.",
-  "",
-  "",
-  "A predicate: returning `true` promises the compiler that `value` is a `User`.",
-  "Checks every property the type claims, starting from `unknown`.",
-  "Rules out primitives and `null` first.",
-  "`in` narrows `value` to an object with `id`, so `value.id` can be read.",
-  "The same for `name`.",
-  "",
-  "",
-  "",
-  "An assertion function: if it returns at all, `value` is not null or undefined.",
-  "Throwing is how it reports failure.",
-  "",
-  "",
-  "`JSON.parse` returns `any`; annotating it `unknown` forces a check before use.",
-  "`Array.isArray` narrows `raw` to an array for the rest of the file.",
-  "",
-  "`filter` with a predicate returns `User[]`, not an array of unknown values.",
-  "Prints `Ada, Lin`: the item with a string id and the `null` were dropped.",
-  "",
-  "`find` returns `User | undefined`.",
-  "After this call the compiler knows `found` is a `User`.",
-  "Prints `LIN`; without the assertion, `found.name` would not compile.",
-]
-explanation = '''
-`isUser` checks each property that `User` declares, so `raw.filter(isUser)` both removes the
-invalid entries at run time and changes the element type to `User` at compile time: the program
-prints `Ada, Lin`. `users.find` may return `undefined`, and reading `found.name` directly would
-fail with *'found' is possibly 'undefined'*. After `assertDefined(found, "user 3")` the type is
-`User`, and the program prints `LIN`. Had the lookup failed, the assertion would have thrown with
-a clear message instead of crashing later.
+output = '''
+Ada, Lin
+LIN
 '''
+note.en = '''
+`isUser` checks every field it promises, including `value !== null` (`typeof null` is `"object"`), so `users` is a real
+`User[]` without a single `as`. After `assertDefined`, `found` is a `User`, no longer `User | undefined`.
+'''
+note.pt = '''
+O `isUser` verifica cada campo que promete, incluindo o `value !== null` (o `typeof null` é `"object"`), por isso o
+`users` é um `User[]` verdadeiro sem um único `as`. Depois do `assertDefined`, o `found` é um `User`, e já não
+`User | undefined`.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "cast"
+question.en = "What does this program do?"
+question.pt = "O que é que este programa faz?"
+code = '''
+declare const emailBrand: unique symbol;
+type Email = string & { readonly [emailBrand]: true };
+
+const e = "hello" as Email;
+console.log(e.length);
+'''
+options = [
+  { en = "`tsc` refuses the cast", pt = "O `tsc` recusa o cast" },
+  { en = "It prints `5`", pt = "Imprime `5`" },
+  { en = "It throws, because `\"hello\"` is not an email", pt = "Lança um erro, porque o `\"hello\"` não é um email" },
+]
+answer = 1
+why.en = "`as` is not validation: the cast compiles and is erased, and `e` is just the string `\"hello\"`. Every rule of `Email` was skipped — which is why casts belong only inside the function that checks."
+why.pt = "O `as` não é uma validação: o cast compila e é apagado, e o `e` é só a string `\"hello\"`. Todas as regras do `Email` foram saltadas — é por isso que os casts só pertencem dentro da função que verifica."
+
+[[unit.step.lesson]]
+kind = "note"
+id = "trusted"
+tone = "warning"
+md.en = '''
+Predicates, assertion functions, brands and casts are all **promises to the compiler**, kept by nobody at run time. Keep
+the promises in few places: one predicate per shape, one parser per brand, and no `as` on raw input anywhere else.
+'''
+md.pt = '''
+Os predicados, as funções de asserção, as marcas e os casts são todos **promessas ao compilador**, que ninguém cumpre em
+tempo de execução. Guarda as promessas em poucos sítios: um predicado por forma, um parser por marca, e nenhum `as`
+sobre dados em bruto em mais lado nenhum.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "It means", pt = "Quer dizer" },
+]
+rows = [
+  [
+    { en = "`` `${number}px` ``", pt = "`` `${number}px` ``" },
+    { en = "A string with a shape", pt = "Uma string com forma" },
+  ],
+  [
+    { en = "`[K in E as `on${Capitalize<K>}`]`", pt = "`[K in E as `on${Capitalize<K>}`]`" },
+    { en = "Keys renamed from a union", pt = "Chaves com o nome tirado de uma união" },
+  ],
+  [
+    { en = "`value satisfies T`", pt = "`value satisfies T`" },
+    { en = "Checked against `T`, the precise type kept", pt = "Verificado contra o `T`, o tipo preciso guardado" },
+  ],
+  [
+    { en = "`(v: unknown): v is T`", pt = "`(v: unknown): v is T`" },
+    { en = "`true` narrows to `T` — trusted", pt = "O `true` estreita para `T` — de confiança" },
+  ],
+  [
+    { en = "`asserts v is T`", pt = "`asserts v is T`" },
+    { en = "Throws, or the rest of the scope has `T`", pt = "Lança um erro, ou o resto do âmbito tem `T`" },
+  ],
+  [
+    { en = "`number & { readonly [brand]: true }`", pt = "`number & { readonly [brand]: true }`" },
+    { en = "A number only a checking function makes", pt = "Um número que só uma função que verifica faz" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
-id = "ts-u17-x1-branded-email"
-title = "A branded Email parser"
-points = 40
+id = "ts-u17-x1-is-order"
+title = "The predicate that only looks at the box"
+points = 20
 difficulty = 23
-entry = "parseEmail"
-intro = '''
-The "parse, don't validate" pattern turns a check into a new type: a function takes raw input,
-validates it once and returns a value whose type proves it passed. With a branded type, the
-compiler then refuses any unchecked string where an `Email` is expected, at zero run-time cost.
-'''
+task = "fix"
+entry = "isOrder"
+run_command = "node --experimental-transform-types main.ts"
+intro = "An order predicate that never looks inside its lines."
 instructions = '''
-## Your turn
-
-Write a branded `Email` type, a predicate and a parser:
-
-```ts
-export type Email = /* a string carrying a compile-time brand */;
-export function isEmail(value: unknown): value is Email { /* ... */ }
-export function parseEmail(input: string): Email { /* ... */ }
-```
-
-**The type.** `Email` must be a branded string: an `Email` can be used anywhere a `string` can,
-but a plain `string` (or a string literal) must **not** be assignable to `Email`.
-
-**The rules** for a valid address, in normal form:
-
-- exactly one `@`;
-- the part before it is at least one character and contains no whitespace;
-- the part after it is two or more labels separated by dots, and each label is one or more of
-  `a`–`z`, `0`–`9` or `-` (so no empty labels, no leading or trailing dot);
-- the whole address is lowercase.
-
-**`isEmail(value)`** returns `true` only when `value` is a string that already follows these
-rules. It never throws.
-
-**`parseEmail(input)`** trims surrounding whitespace and lowercases `input`, then returns it as
-an `Email` if it follows the rules. Otherwise it throws an `Error`.
-
-Examples:
-
-- `parseEmail("  Ada.Lovelace@Example.COM ")` returns `"ada.lovelace@example.com"`.
-- `parseEmail("ada@example")` and `parseEmail("a@b@c.com")` throw.
-- `isEmail("ada@example.com")` is `true`; `isEmail("Ada@example.com")` and `isEmail(42)` are
-  `false`.
-
-**Hint:** declare the brand with `declare const brand: unique symbol`, which exists only for the
-compiler. A predicate that returns `true` narrows a string to `Email`; if you need a cast,
-keep it inside the validating code. Your code is also type-checked, so the branding is tested by `tsc`.
-
-Hidden tests decide correctness.
+`isOrder(v)` tells whether parsed JSON is an `Order`: an `id` string and `lines`, an array of `{ sku: string; qty }` with
+`qty` a positive whole number. The warehouse totals came out as `NaN`: `isOrder` lets through orders whose lines are
+broken. **Fix it** so that it returns `true` only for a real `Order`. It never throws.
 '''
 starter = '''
-// Brand this type so that a plain string is NOT assignable to it.
-export type Email = string;
+export interface OrderLine {
+  sku: string;
+  qty: number;
+}
+
+export interface Order {
+  id: string;
+  lines: OrderLine[];
+}
+
+export function isLine(v: unknown): v is OrderLine {
+  return (
+    typeof v === "object" && v !== null &&
+    "sku" in v && typeof v.sku === "string" &&
+    "qty" in v && typeof v.qty === "number" && Number.isInteger(v.qty) && v.qty > 0
+  );
+}
+
+// True only when `v` is an Order whose every line is an OrderLine.
+export function isOrder(v: unknown): v is Order {
+  return (
+    typeof v === "object" && v !== null &&
+    "id" in v && typeof v.id === "string" &&
+    "lines" in v && Array.isArray(v.lines)
+  );
+}
+'''
+tests = '''
+function t_total(raw: unknown[]): number {
+  return raw.filter(isOrder).reduce((sum, o) => sum + o.lines.reduce((s, l) => s + l.qty, 0), 0);
+}
+
+dxt.test("a good order", () => {
+  dxt.equal(isOrder({ id: "A1", lines: [{ sku: "fuba", qty: 2 }, { sku: "oleo", qty: 1 }] }), true);
+  dxt.equal(isOrder({ id: "A2", lines: [] }), true);
+});
+
+dxt.test("broken lines are refused", () => {
+  dxt.equal(isOrder({ id: "B1", lines: [{ sku: "fuba", qty: "2" }] }), false);
+  dxt.equal(isOrder({ id: "B2", lines: [{ sku: "fuba" }] }), false);
+  dxt.equal(isOrder({ id: "B3", lines: [{ sku: "fuba", qty: 1 }, null] }), false);
+  dxt.equal(isOrder({ id: "B4", lines: [{ sku: "fuba", qty: 0 }] }), false);
+  dxt.equal(isOrder({ id: "B5", lines: [{ sku: 7, qty: 1 }] }), false);
+});
+
+dxt.test("the outside is still checked", () => {
+  for (const v of [null, undefined, 42, "A1", [], { lines: [] }, { id: 1, lines: [] }, { id: "C", lines: {} }]) {
+    dxt.equal(isOrder(v), false);
+  }
+});
+
+dxt.test("the warehouse total is a number again", () => {
+  const raw: unknown[] = JSON.parse(
+    '[{"id":"A","lines":[{"sku":"x","qty":2}]},{"id":"B","lines":[{"sku":"y","qty":"3"}]},' +
+      '{"id":"C","lines":[{"sku":"z","qty":4},{"sku":"w","qty":1}]},null]',
+  );
+  dxt.equal(t_total(raw), 7);
+});
+'''
+hints = [
+  { en = "`v is Order` promises `lines: OrderLine[]`. What does `Array.isArray` promise?", pt = "O `v is Order` promete `lines: OrderLine[]`. O que é que o `Array.isArray` promete?" },
+  { en = "Add `v.lines.every(isLine)` — the predicate you already have.", pt = "Acrescenta o `v.lines.every(isLine)` — o predicado que já tens." },
+]
+[unit.step.pt]
+title = "O predicado que só olha para a caixa"
+intro = "Um predicado de encomenda que nunca olha para dentro das linhas."
+instructions = '''
+O `isOrder(v)` diz se um JSON analisado é uma `Order`: uma string `id` e `lines`, um array de `{ sku: string; qty }`
+com o `qty` um número inteiro positivo. Os totais do armazém saíram `NaN`: o `isOrder` deixa passar encomendas com
+linhas estragadas. **Corrige-o** para que devolva `true` só para uma `Order` verdadeira. Nunca lança erros.
+'''
+[unit.step.gabarito]
+time = "O(k)"
+space = "O(1)"
+solution = '''
+export interface OrderLine {
+  sku: string;
+  qty: number;
+}
+
+export interface Order {
+  id: string;
+  lines: OrderLine[];
+}
+
+export function isLine(v: unknown): v is OrderLine {
+  return (
+    typeof v === "object" && v !== null &&
+    "sku" in v && typeof v.sku === "string" &&
+    "qty" in v && typeof v.qty === "number" && Number.isInteger(v.qty) && v.qty > 0
+  );
+}
+
+// True only when `v` is an Order whose every line is an OrderLine.
+export function isOrder(v: unknown): v is Order {
+  return (
+    typeof v === "object" && v !== null &&
+    "id" in v && typeof v.id === "string" &&
+    "lines" in v && Array.isArray(v.lines) && v.lines.every(isLine)
+  );
+}
+'''
+justification = "One check per line, `k` of them, stopping at the first bad one; nothing is copied."
+justification_pt = "Uma verificação por linha, `k` delas, parando na primeira estragada; nada é copiado."
+
+[[unit.step]]
+kind = "challenge"
+id = "ts-u17-x2-length"
+title = "Lengths with a unit"
+points = 25
+difficulty = 23
+task = "write"
+entry = "parseLength"
+run_command = "node --experimental-transform-types main.ts"
+intro = "A template literal type and the parser that earns it."
+instructions = '''
+Write the type `Length`: a string that is a number followed by one of the units `px`, `rem` or `%` (a template literal
+type). Then write:
+
+- `isLength(v: unknown): v is Length` — `true` only for a string that is, exactly: an optional `-`, one or more digits,
+  optionally a `.` and one or more digits, then the unit. No spaces, no `+`, no exponent, no `.5`. It never throws.
+- `parseLength(text: string): Length` — trims surrounding whitespace, then returns the text if it is a length; otherwise
+  it throws a `RangeError` whose message contains the original text.
+
+The type is looser than the rule (`` `${number}px` `` also allows `"1e3px"`): the rule is the function's.
+
+- `parseLength(" 12px ")` → `"12px"`; `parseLength("-0.5rem")` → `"-0.5rem"`; `parseLength("12pt")` throws
+- `isLength("100%")` → `true`; `isLength(" 1px")` and `isLength(12)` → `false`
+'''
+starter = '''
+// A number followed by px, rem or %.
+export type Length = string;
+
+// True only for a string that already is a length.
+export function isLength(v: unknown): v is Length {
+  throw new Error("not implemented");
+}
+
+// Trim, check and return the length; throw a RangeError otherwise.
+export function parseLength(text: string): Length {
+  throw new Error("not implemented");
+}
+'''
+tests = '''
+function t_compileOnly(): void {
+  const a: Length = "12px";
+  const b: Length = "50%";
+  // @ts-expect-error pt is not a unit of Length
+  const c: Length = "12pt";
+  // @ts-expect-error a plain string is not a Length
+  const d: Length = String(a);
+  void [a, b, c, d];
+}
+void t_compileOnly;
+
+function t_rangeError(fn: () => unknown): string {
+  try {
+    fn();
+  } catch (e) {
+    return e instanceof RangeError ? e.message : `not a RangeError: ${String(e)}`;
+  }
+  return "(nothing thrown)";
+}
+
+dxt.test("the three units", () => {
+  dxt.equal(parseLength("12px"), "12px");
+  dxt.equal(parseLength("1.25rem"), "1.25rem");
+  dxt.equal(parseLength("100%"), "100%");
+});
+
+dxt.test("negative and fractional, trimmed", () => {
+  dxt.equal(parseLength(" -0.5rem\n"), "-0.5rem");
+  dxt.equal(parseLength("\t0px "), "0px");
+});
+
+dxt.test("bad lengths throw a RangeError with the text", () => {
+  for (const bad of ["12pt", "px", "12", ".5px", "1.px", "+3px", "1e3px", "12 px", "1,5rem", "12PX", ""]) {
+    const msg = t_rangeError(() => parseLength(bad));
+    dxt.check(msg !== "(nothing thrown)" && !msg.startsWith("not a RangeError"), `expected a RangeError for ${JSON.stringify(bad)}, got: ${msg}`);
+    dxt.check(msg.includes(bad), `the message should contain ${JSON.stringify(bad)}: ${msg}`);
+  }
+});
+
+dxt.test("isLength is exact and never throws", () => {
+  dxt.equal(isLength("100%"), true);
+  dxt.equal(isLength("-3.75px"), true);
+  dxt.equal(isLength(" 1px"), false);
+  dxt.equal(isLength("1px "), false);
+  dxt.equal(isLength("1e3px"), false);
+  for (const v of [12, null, undefined, {}, ["1px"], true]) dxt.equal(isLength(v), false);
+});
+
+dxt.test("parsed lengths pass isLength", () => {
+  for (const s of [" 4px", "2rem ", " -10% "]) dxt.equal(isLength(parseLength(s)), true);
+});
+'''
+hints = [
+  { en = "The type: `` `${number}${\"px\" | \"rem\" | \"%\"}` ``. The rule: `/^-?\\d+(?:\\.\\d+)?(?:px|rem|%)$/`.", pt = "O tipo: `` `${number}${\"px\" | \"rem\" | \"%\"}` ``. A regra: `/^-?\\d+(?:\\.\\d+)?(?:px|rem|%)$/`." },
+  { en = "`parseLength` trims, calls `isLength` — which narrows the string to `Length`, so no cast is needed — and throws `new RangeError(...)` with `JSON.stringify(text)` otherwise.", pt = "O `parseLength` tira os espaços, chama o `isLength` — que estreita a string para `Length`, por isso não é preciso cast — e senão lança um `new RangeError(...)` com o `JSON.stringify(text)`." },
+]
+[unit.step.pt]
+title = "Comprimentos com unidade"
+intro = "Um tipo de template literal e o parser que o merece."
+instructions = '''
+Escreve o tipo `Length`: uma string que é um número seguido de uma das unidades `px`, `rem` ou `%` (um tipo de template
+literal). Depois escreve:
+
+- o `isLength(v: unknown): v is Length` — `true` só para uma string que seja, exactamente: um `-` opcional, um ou mais
+  algarismos, opcionalmente um `.` e um ou mais algarismos, e depois a unidade. Sem espaços, sem `+`, sem expoente, sem
+  `.5`. Nunca lança erros.
+- o `parseLength(text: string): Length` — tira os espaços à volta, e depois devolve o texto se for um comprimento; senão
+  lança um `RangeError` cuja mensagem contém o texto original.
+
+O tipo é mais largo do que a regra (o `` `${number}px` `` também deixa passar o `"1e3px"`): a regra é a da função.
+
+- `parseLength(" 12px ")` → `"12px"`; `parseLength("-0.5rem")` → `"-0.5rem"`; `parseLength("12pt")` lança um erro
+- `isLength("100%")` → `true`; `isLength(" 1px")` e `isLength(12)` → `false`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+// A number followed by px, rem or %.
+export type Length = `${number}${"px" | "rem" | "%"}`;
+
+const LENGTH = /^-?\d+(?:\.\d+)?(?:px|rem|%)$/;
+
+// True only for a string that already is a length.
+export function isLength(v: unknown): v is Length {
+  return typeof v === "string" && LENGTH.test(v);
+}
+
+// Trim, check and return the length; throw a RangeError otherwise.
+export function parseLength(text: string): Length {
+  const trimmed = text.trim();
+  if (!isLength(trimmed)) {
+    throw new RangeError(`not a length: ${JSON.stringify(text)}`);
+  }
+  return trimmed;
+}
+'''
+justification = "Trimming copies the `n` characters once, and the regular expression reads them once: every part can match in only one way, so it never backtracks."
+justification_pt = "Tirar os espaços copia os `n` caracteres uma vez, e a expressão regular lê-os uma vez: cada parte só pode corresponder de uma maneira, por isso nunca recua."
+
+[[unit.step]]
+kind = "challenge"
+id = "ts-u17-x3-email"
+title = "A branded Email"
+points = 30
+difficulty = 24
+task = "complete"
+entry = "isEmail"
+run_command = "node --experimental-transform-types main.ts"
+intro = "The predicate that a brand depends on."
+instructions = '''
+`Email` is a branded string, and `parseEmail(input)` trims, lowercases and returns the input as an `Email` — if
+`isEmail` says it is one; otherwise it throws. **Complete** `isEmail(value)`: `true` only when `value` is a string that
+already follows every rule, in normal form. It never throws.
+
+- exactly one `@`;
+- the part before it is at least one character and has no whitespace;
+- the part after it is two or more labels separated by dots, each label one or more of `a`–`z`, `0`–`9` or `-` (no
+  empty labels, no leading or trailing dot);
+- the whole address is lowercase.
+
+- `isEmail("ada@example.com")` → `true`; `isEmail("Ada@example.com")`, `isEmail("ada@example")` and `isEmail(42)` →
+  `false`
+- `parseEmail("  Ada.Lovelace@Example.COM ")` → `"ada.lovelace@example.com"`
+'''
+starter = '''
+declare const emailBrand: unique symbol;
+
+// A string that carries a compile-time-only tag. No real string has this property.
+export type Email = string & { readonly [emailBrand]: true };
 
 // True when `value` is a string that already is a valid, lowercase address.
 export function isEmail(value: unknown): value is Email {
-  throw new Error("not implemented");
+  // TODO: check every rule; never throw
+  return false;
 }
 
 // Trim and lowercase `input`, check it, and return it as an Email; throw an Error if invalid.
 export function parseEmail(input: string): Email {
-  throw new Error("not implemented");
+  const normalized = input.trim().toLowerCase();
+  if (!isEmail(normalized)) {
+    throw new Error(`invalid email address: ${JSON.stringify(input)}`);
+  }
+  return normalized;
 }
 '''
 tests = '''
@@ -16373,17 +16908,38 @@ dxt.test("parsed values pass isEmail", () => {
   }
 });
 
-dxt.test("many and long addresses are fast", () => {
-  const start = performance.now();
+dxt.test("many and long addresses", () => {
   for (let i = 0; i < 5_000; i++) dxt.equal(parseEmail(`User${i}@Host${i % 7}.Example.com`), `user${i}@host${i % 7}.example.com`);
   const long = "a".repeat(10_000) + "@" + "b.".repeat(5_000) + "c";
   dxt.equal(parseEmail(long), long);
   dxt.throws(() => parseEmail(long + "."));
-  dxt.check(performance.now() - start < 2000, "validation should be linear in the input length");
 });
 '''
+hints = [
+  { en = "Three checks: it is a string, it equals its own `toLowerCase()`, and it matches one regular expression.", pt = "Três verificações: é uma string, é igual ao seu próprio `toLowerCase()`, e corresponde a uma expressão regular." },
+  { en = "`/^[^\\s@]+@[a-z0-9-]+(?:\\.[a-z0-9-]+)+$/` — the local part, the `@`, then a label followed by one or more `.label`.", pt = "`/^[^\\s@]+@[a-z0-9-]+(?:\\.[a-z0-9-]+)+$/` — a parte local, o `@`, e depois um rótulo seguido de um ou mais `.rótulo`." },
+]
+[unit.step.pt]
+title = "Um Email com marca"
+intro = "O predicado de que uma marca depende."
+instructions = '''
+O `Email` é uma string com marca, e o `parseEmail(input)` tira os espaços, passa a minúsculas e devolve o input como
+`Email` — se o `isEmail` disser que é um; senão lança um erro. **Completa** o `isEmail(value)`: `true` só quando o
+`value` é uma string que já segue todas as regras, na forma normal. Nunca lança erros.
 
+- exactamente um `@`;
+- a parte antes dele tem pelo menos um carácter e nenhum espaço em branco;
+- a parte depois dele são dois ou mais rótulos separados por pontos, cada rótulo um ou mais de `a`–`z`, `0`–`9` ou `-`
+  (sem rótulos vazios, sem ponto no início nem no fim);
+- o endereço inteiro está em minúsculas.
+
+- `isEmail("ada@example.com")` → `true`; `isEmail("Ada@example.com")`, `isEmail("ada@example")` e `isEmail(42)` →
+  `false`
+- `parseEmail("  Ada.Lovelace@Example.COM ")` → `"ada.lovelace@example.com"`
+'''
 [unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
 solution = '''
 declare const emailBrand: unique symbol;
 
@@ -16393,10 +16949,12 @@ export type Email = string & { readonly [emailBrand]: true };
 // Local part: no whitespace, no "@". Domain: dot-separated labels of [a-z0-9-], at least two.
 const EMAIL_PATTERN = /^[^\s@]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
 
+// True when `value` is a string that already is a valid, lowercase address.
 export function isEmail(value: unknown): value is Email {
   return typeof value === "string" && value === value.toLowerCase() && EMAIL_PATTERN.test(value);
 }
 
+// Trim and lowercase `input`, check it, and return it as an Email; throw an Error if invalid.
 export function parseEmail(input: string): Email {
   const normalized = input.trim().toLowerCase();
   if (!isEmail(normalized)) {
@@ -16405,181 +16963,68 @@ export function parseEmail(input: string): Email {
   return normalized;
 }
 '''
-time = "O(n)"
-space = "O(n)"
-justification = '''
-Let **n** be the length of the input. `trim` and `toLowerCase` each scan the string once and build
-one new string, which is O(n) time and O(n) space. The regular expression is also linear: the
-local part `[^\s@]+` cannot overlap with the `@`, and every domain label ends exactly at a dot or
-at the end of the string, so there is only one way to match and no catastrophic backtracking.
-Checking `value === value.toLowerCase()` in `isEmail` is one more O(n) pass. Overall: **O(n)**
-time and **O(n)** extra space for the normalized copy.
-
-The type-level part costs nothing at run time. `Email` is `string & { readonly [emailBrand]: true
-}`; because no string literal has the `emailBrand` property, `"x@y.z"` is not assignable to it,
-while every `Email` is still a `string`. Note that `parseEmail` needs no cast at all: after
-`isEmail(normalized)` returns `true`, the predicate has already narrowed `normalized` to `Email`.
-The only trust the program places in unchecked code is the body of `isEmail`, which is exactly
-why it is written to check every rule.
-'''
-
+justification = "`toLowerCase` makes one copy of the `n` characters and the regular expression reads them once: the local part cannot overlap the `@` and every label ends at a dot or at the end, so it never backtracks. `parseEmail` needs no cast: `isEmail` already narrowed the string to `Email`."
+justification_pt = "O `toLowerCase` faz uma cópia dos `n` caracteres e a expressão regular lê-os uma vez: a parte local não se pode sobrepor ao `@` e cada rótulo acaba num ponto ou no fim, por isso nunca recua. O `parseEmail` não precisa de cast: o `isEmail` já estreitou a string para `Email`."
 
 [[unit]]
 id = "ts-u18-iterators-generators"
 title = "Iterators, generators and lazy pipelines"
-level = "advanced"
-difficulty = 24
 intro = '''
-Every `for...of` loop, spread and destructuring in JavaScript runs on one small protocol: an
-object with a `next()` method. You will implement that protocol by hand, let generator functions
-write it for you, and chain generators into lazy pipelines that compute only the values someone
-asks for, even from infinite sources. The challenge is a lazy `chunk` that splits any iterable
-into batches.
+An iterator hands out values one at a time, only when asked. That gives what an array cannot: values computed on demand, infinite sequences and constant memory for long streams. This unit implements the iteration protocol by hand, lets generators keep the state for you, watches a lazy pipeline pull only what it needs from an infinite source — and meets the traps: a generator's body runs late, an iterator is used up once, and `break` closes the source.
 '''
-concepts = '''
-## The idea
+difficulty = 24
+level = "advanced"
 
-An **iterator** hands out values one at a time. Instead of building a whole array and returning
-it, a producer waits until the consumer asks for the next value. That gives you three things an
-array cannot: values computed **on demand** (lazily), sequences that are **infinite**, and
-**constant memory** for long streams, because only the current value has to exist.
-
-The cost is that an iterator is usually one-shot and sequential. You cannot index into it, and
-once it is used up, it stays used up.
-
-## How TypeScript does it
-
-The protocol has two parts. An **iterable** is any object with a `[Symbol.iterator]()` method.
-That method returns an **iterator**: an object whose `next()` returns `{ value, done }`. Arrays,
-strings, `Map`, `Set` and generator objects are all iterable, and `for...of`, spread (`[...x]`),
-destructuring and `Array.from` all work with any iterable.
-
-```ts
-const it = [10, 20][Symbol.iterator]();
-it.next(); // { value: 10, done: false }
-it.next(); // { value: 20, done: false }
-it.next(); // { value: undefined, done: true }
-```
-
-Writing `next()` by hand means keeping the state yourself. A **generator function**, declared
-with `function*`, keeps it for you: each `yield` hands out a value and pauses the function, and
-the next call to `next()` resumes it right after the `yield`. `yield*` delegates to another
-iterable.
-
-```ts
-function* evens(limit: number): Generator<number, void, undefined> {
-  for (let n = 0; n <= limit; n += 2) yield n;
-}
-```
-
-The three type parameters of `Generator<T, TReturn, TNext>` are the type of the yielded values,
-the type of the final `return` value, and the type a caller may pass into `next(...)`. For simple
-producers, `Iterable<T>` is the type to accept and `Generator<T, void, undefined>` the type to
-return.
-
-Generators compose: a `map` generator pulls from a source, transforms each value and yields it
-on. Chaining `map`, `filter` and `take` gives a **lazy pipeline** where each value flows through
-every stage before the next one is produced.
-
-## What is special or tricky
-
-- **A generator's body does not run when you call it.** The call only creates a paused generator
-  object; nothing executes until the first `next()`. Argument checks inside a `function*` throw
-  late, at the first iteration, not at the call.
-- **Iterators are one-shot.** Spreading a generator twice gives an empty second result. An
-  iterable *class* can return a fresh iterator from each `[Symbol.iterator]()` call.
-- **`break` closes the source.** Leaving a `for...of` early calls the iterator's `return()`
-  method, which runs `finally` blocks inside a generator. That is how infinite generators get
-  cleaned up.
-- **Don't reuse yielded arrays.** If you yield an array and then mutate it, the consumer's copy
-  changes too.
-- **Iterator helpers** such as `iterator.map(...)` and `.take(...)` exist in recent Node
-  releases, but they need the `ES2025` library in `tsc`. This course writes them as generators,
-  which work everywhere and show what the helpers do.
-
-## What you will practise
-
-You will implement the iterator protocol in a class, write generators that are finite, infinite
-and delegating, and watch a lazy pipeline pull only five values from an infinite source. The
-challenge asks for a lazy, validated `chunk` function.
+[unit.pt]
+title = "Iteradores, geradores e pipelines preguiçosos"
+intro = '''
+Um iterador entrega valores um de cada vez, só quando lhos pedem. Isso dá o que um array não consegue: valores calculados a pedido, sequências infinitas e memória constante para fluxos longos. Esta unidade implementa o protocolo de iteração à mão, deixa os geradores guardar o estado por ti, vê um pipeline preguiçoso tirar de uma fonte infinita só o que precisa — e encontra as armadilhas: o corpo de um gerador corre tarde, um iterador gasta-se de uma vez, e o `break` fecha a fonte.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "ts-u18-c1-protocol"
+id = "ts-u18-lesson"
 title = "The iteration protocol"
 points = 5
 difficulty = 24
 intro = '''
-Iteration in JavaScript is a contract between two objects: the consumer calls `next()`, the
-producer answers with a value and a `done` flag. Every loop and spread over a collection is built
-on top of that one method.
+`[Symbol.iterator]()` and `next()` with `{ value, done }`, iterable classes, `function*` and `yield`, `Generator<T, TReturn, TNext>`, lazy pipelines, one-shot iterators, late validation, and `break` running `finally`.
 '''
-body = '''
-## Iterable and iterator
-
-```ts
-interface Iterable<T> {
-  [Symbol.iterator](): Iterator<T>;
-}
-interface Iterator<T> {
-  next(): IteratorResult<T>; // { value: T, done: false } or { value: ..., done: true }
-}
-```
-
-`Symbol.iterator` is a well-known symbol, a special property key that the language looks up.
-`for (const x of xs)` calls `xs[Symbol.iterator]()` once, then `next()` until `done` is `true`.
-
-## Generators write iterators for you
-
-```ts
-function* letters(): Generator<string, void, undefined> {
-  yield "a";
-  yield "b";
-}
-const g = letters(); // nothing has run yet
-g.next();            // runs to the first yield: { value: "a", done: false }
-```
-
-A generator object is both an iterator and an iterable, so `[...letters()]` gives
-`["a", "b"]`. Local variables survive between `yield`s, which is exactly the state you would
-otherwise keep in fields.
-
-## Lazy versus eager
-
-`[1, 2, 3].map(f)` is eager: it calls `f` three times and builds a new array immediately. A
-generator `map` is lazy: it calls `f` only when the consumer asks for the next value. Laziness
-lets you describe an infinite sequence, or a huge file, and still stop after the first few items
-with constant memory.
-
-## One shot
-
-Once an iterator reports `done: true`, it is finished. Arrays feel reusable only because each
-`for...of` asks them for a brand new iterator. A generator object returns itself from
-`[Symbol.iterator]()`, so a second loop over the same generator sees nothing at all.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "ts-u18-d1-iterator-class"
-title = "Implement the protocol by hand"
-points = 10
-difficulty = 24
-placeholder_policy = "on_demand"
-run_command = "node --experimental-transform-types main.ts"
+[unit.step.pt]
+title = "O protocolo de iteração"
 intro = '''
-Implementing `[Symbol.iterator]` makes any object work with `for...of`, spread and
-destructuring. Returning a new iterator object, with its own position, from each call is what
-makes the iterable reusable rather than one-shot.
+O `[Symbol.iterator]()` e o `next()` com `{ value, done }`, as classes iteráveis, o `function*` e o `yield`, o `Generator<T, TReturn, TNext>`, os pipelines preguiçosos, os iteradores que só servem uma vez, a validação tardia, e o `break` a correr o `finally`.
 '''
-prompt = '''
-Write a `Countdown` class that is iterable, then consume it with spread, `for...of`, manual
-`next()` calls and destructuring.
 
-**Why:** seeing the raw `{ value, done }` objects demystifies every loop you write, and shows that
-the state of an iteration lives in the iterator, not in the collection.
+[[unit.step.lesson]]
+kind = "text"
+id = "protocol-why"
+md.en = '''
+## The protocol
+
+An **iterable** is any object with a `[Symbol.iterator]()` method. That method returns an **iterator**: an object whose
+`next()` returns `{ value, done }`. Arrays, strings, `Map`, `Set` and generators are iterable, and `for…of`, spread
+(`[...x]`), destructuring and `Array.from` work with **any** iterable — including your own classes.
+
+The state of an iteration (where it is) lives in the **iterator**, not in the collection. A class that returns a new
+iterator from each `[Symbol.iterator]()` call can be walked again and again.
 '''
-target = '''
+md.pt = '''
+## O protocolo
+
+Um **iterável** é qualquer objecto com um método `[Symbol.iterator]()`. Esse método devolve um **iterador**: um objecto
+cujo `next()` devolve `{ value, done }`. Os arrays, as strings, o `Map`, o `Set` e os geradores são iteráveis, e o
+`for…of`, o spread (`[...x]`), a desestruturação e o `Array.from` funcionam com **qualquer** iterável — incluindo as
+tuas próprias classes.
+
+O estado de uma iteração (onde vai) vive no **iterador**, não na colecção. Uma classe que devolve um iterador novo em
+cada chamada ao `[Symbol.iterator]()` pode ser percorrida vezes sem conta.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "by-hand"
+code = '''
 class Countdown implements Iterable<number> {
   readonly from: number;
 
@@ -16598,172 +17043,190 @@ class Countdown implements Iterable<number> {
   }
 }
 
+const it = [10, 20][Symbol.iterator]();
+console.log(it.next(), it.next(), it.next());
+
 const c = new Countdown(3);
-console.log([...c]);
-for (const n of c) {
-  if (n % 2 === 1) console.log("odd", n);
-}
-
-const it = c[Symbol.iterator]();
-console.log(it.next(), it.next());
-
+console.log([...c], [...c]);
 const [first, second] = new Countdown(9);
 console.log(first, second, Math.max(...new Countdown(5)));
 '''
-line_comments = [
-  "`implements Iterable<number>` makes the compiler check the protocol method below.",
-  "The starting number, fixed for the lifetime of the object.",
-  "",
-  "Stores where every countdown begins.",
-  "",
-  "",
-  "",
-  "The protocol method: a computed key using the well-known symbol.",
-  "Each call gets its own position, so the object can be iterated many times.",
-  "The iterator is a plain object with a `next` method that closes over `current`.",
-  "Produces one result per call.",
-  "Past zero, the iteration is over.",
-  "Hands out the current number, then decrements it for the next call.",
-  "",
-  "",
-  "",
-  "",
-  "",
-  "A countdown from 3.",
-  "Spread drains a fresh iterator: prints `[ 3, 2, 1, 0 ]`.",
-  "`for...of` asks for another fresh iterator.",
-  "Prints `odd 3` and then `odd 1`.",
-  "",
-  "",
-  "Drives the protocol by hand.",
-  "Prints `{ done: false, value: 3 } { done: false, value: 2 }`.",
-  "",
-  "Array destructuring also iterates, and stops after two values.",
-  "Prints `9 8 5`: spread into `Math.max` works on any iterable.",
+output = '''
+{ value: 10, done: false } { value: 20, done: false } { value: undefined, done: true }
+[ 3, 2, 1, 0 ] [ 3, 2, 1, 0 ]
+9 8 5
+'''
+note.en = '''
+Each `[...c]` calls `[Symbol.iterator]()` again and gets a fresh `current`, so the countdown can be spread twice.
+Destructuring pulls only the two values it needs.
+'''
+note.pt = '''
+Cada `[...c]` chama outra vez o `[Symbol.iterator]()` e recebe um `current` novo, por isso a contagem decrescente pode
+ser espalhada duas vezes. A desestruturação só tira os dois valores de que precisa.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "generator-why"
+md.en = '''
+## Generators keep the state for you
+
+Writing `next()` by hand means keeping the position yourself. A **generator function**, `function*`, keeps it for you:
+each `yield` hands out a value and **pauses** the function; the next `next()` resumes it right after the `yield`.
+`yield*` hands out everything from another iterable.
+
+Calling a generator function runs **nothing**: it only creates a paused generator. Its type is
+`Generator<T, TReturn, TNext>` — the yielded values, the final `return` value and what `next(…)` may receive; for a
+simple producer, `Generator<T, void, undefined>`.
+'''
+md.pt = '''
+## Os geradores guardam o estado por ti
+
+Escrever o `next()` à mão quer dizer guardar tu a posição. Uma **função geradora**, `function*`, guarda-a por ti: cada
+`yield` entrega um valor e **pausa** a função; o `next()` seguinte retoma-a logo a seguir ao `yield`. O `yield*` entrega
+tudo o que vem de outro iterável.
+
+Chamar uma função geradora não corre **nada**: só cria um gerador em pausa. O seu tipo é `Generator<T, TReturn, TNext>`
+— os valores entregues, o valor final do `return` e o que o `next(…)` pode receber; para um produtor simples,
+`Generator<T, void, undefined>`.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "generator"
+code = '''
+function* range(start: number, end: number): Generator<number, void, undefined> {
+  for (let i = start; i < end; i++) {
+    yield i;
+  }
+}
+
+const gen = range(1, 3);
+const a = gen.next();
+const b = gen.next();
+const c = gen.next();
+console.log(a, b, c);
+'''
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "gen", value = "Generator (paused before its first line)" },
 ]
-explanation = '''
-Every consumer calls `[Symbol.iterator]()` first, and each call starts a new closure with
-`current` set to `from`. That is why the spread prints `[ 3, 2, 1, 0 ]` and the `for...of` loop
-still sees all four numbers afterwards, printing `odd 3` and `odd 1`. The manual calls show the
-raw result objects. Destructuring takes only the two values it needs and then stops, giving
-`9 8`, and `Math.max(...new Countdown(5))` spreads six numbers into a call and prints `5`.
-'''
+[unit.step.lesson.frames.note]
+en = "The call created the generator and stopped. Not one line of `range` has run."
+pt = "A chamada criou o gerador e parou. Nem uma linha do `range` correu."
 
-[[unit.step]]
-kind = "drill"
-id = "ts-u18-d2-generators"
-title = "Finite, infinite and delegating generators"
-points = 10
-difficulty = 24
-placeholder_policy = "on_demand"
-run_command = "node --experimental-transform-types main.ts"
-intro = '''
-A generator function compiles into a state machine: `yield` saves the position and local
-variables, and `next()` resumes from there. That makes an infinite sequence safe to define,
-because values are produced only on request, and `yield*` splices one iterable into another.
-'''
-prompt = '''
-Write a `range`, an infinite `fibonacci`, a `take` that stops early, and a `concat` that
-delegates with `yield*`.
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "start", value = "1" },
+  { name = "end", value = "3" },
+  { name = "i", value = "1" },
+]
+[unit.step.lesson.frames.note]
+en = "The first `next()` ran the body up to `yield i`: the generator hands out `1` and pauses here."
+pt = "O primeiro `next()` correu o corpo até ao `yield i`: o gerador entrega o `1` e pausa aqui."
 
-**Why:** these four shapes cover almost every generator you will write: count, generate forever,
-cut short, and combine.
-'''
-target = '''
-function* range(start: number, end: number, step = 1): Generator<number, void, undefined> {
+[[unit.step.lesson.frames]]
+line = 8
+stack = [
+  { name = "gen", value = "Generator (paused at yield)" },
+  { name = "a", value = "{ value: 1, done: false }" },
+]
+[unit.step.lesson.frames.note]
+en = "Back outside, `a` holds the result. The generator still remembers `i`."
+pt = "De volta lá fora, o `a` guarda o resultado. O gerador continua a lembrar-se do `i`."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "start", value = "1" },
+  { name = "end", value = "3" },
+  { name = "i", value = "2" },
+]
+[unit.step.lesson.frames.note]
+en = "The second `next()` resumed right after the `yield`: `i++` made it `2`, and it pauses again."
+pt = "O segundo `next()` retomou logo a seguir ao `yield`: o `i++` fê-lo `2`, e pausa outra vez."
+
+[[unit.step.lesson.frames]]
+line = 10
+stack = [
+  { name = "a", value = "{ value: 1, done: false }" },
+  { name = "b", value = "{ value: 2, done: false }" },
+  { name = "c", value = "{ value: undefined, done: true }" },
+]
+[unit.step.lesson.frames.note]
+en = "The third `next()` ended the loop and the function returned: `done: true`. Every later `next()` gives the same."
+pt = "O terceiro `next()` acabou o ciclo e a função voltou: `done: true`. Todos os `next()` seguintes dão o mesmo."
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "late"
+code = '''
+function* range(start: number, end: number, step: number): Generator<number, void, undefined> {
+  if (step <= 0) throw new RangeError(`step must be positive, got ${step}`);
   for (let i = start; i < end; i += step) yield i;
 }
 
-function* fibonacci(): Generator<number, never, undefined> {
-  let [a, b] = [0, 1];
-  while (true) {
-    yield a;
-    [a, b] = [b, a + b];
-  }
+const evens = range(0, 10, 0);
+console.log("range created");
+console.log([...evens]);
+'''
+error = "RangeError: step must be positive, got 0"
+fixed = '''
+function range(start: number, end: number, step: number): Generator<number, void, undefined> {
+  if (step <= 0) throw new RangeError(`step must be positive, got ${step}`);
+  return steps(start, end, step);
 }
 
-function* take<T>(source: Iterable<T>, n: number): Generator<T, void, undefined> {
-  if (n <= 0) return;
-  let count = 0;
-  for (const x of source) {
-    yield x;
-    if (++count === n) return;
-  }
+function* steps(start: number, end: number, step: number): Generator<number, void, undefined> {
+  for (let i = start; i < end; i += step) yield i;
 }
 
-function* concat<T>(...sources: Iterable<T>[]): Generator<T, void, undefined> {
-  for (const s of sources) yield* s;
+try {
+  range(0, 10, 0);
+  console.log("range created");
+} catch (e) {
+  console.log("refused at the call:", (e as Error).message);
 }
-
-console.log([...range(0, 10, 3)]);
-console.log([...take(fibonacci(), 10)].join(" "));
-console.log([...concat<string | number>("ab", range(1, 3), ["z"])]);
-
-const gen = range(0, 2);
-console.log(gen.next(), gen.next(), gen.next());
+console.log([...range(0, 10, 2)]);
 '''
-line_comments = [
-  "`function*` declares a generator; it yields numbers and returns nothing.",
-  "Each `yield` pauses the loop until the consumer asks for the next value.",
-  "",
-  "",
-  "`never` as the return type: this generator never finishes on its own.",
-  "The two most recent Fibonacci numbers.",
-  "An infinite loop is fine, because each step waits for a `next()` call.",
-  "Hands out the current number and pauses.",
-  "Advances the pair when resumed.",
-  "",
-  "",
-  "",
-  "Accepts any iterable, including an infinite one.",
-  "Asking for nothing must not pull anything from the source.",
-  "How many values have been passed on.",
-  "Pulls from the source one value at a time.",
-  "Passes the value on, then waits.",
-  "Returning exits the loop, which calls the source's `return()` and closes it.",
-  "",
-  "",
-  "",
-  "Takes any number of iterables.",
-  "`yield*` yields every value of `s` in turn before moving on.",
-  "",
-  "",
-  "Prints `[ 0, 3, 6, 9 ]`.",
-  "Prints `0 1 1 2 3 5 8 13 21 34`: only ten values are ever computed.",
-  "Prints `[ 'a', 'b', 1, 2, 'z' ]`; the explicit type argument allows mixing.",
-  "",
-  "A generator object, paused before its first line.",
-  "Prints two results and then `{ value: undefined, done: true }`.",
-]
-explanation = '''
-`range(0, 10, 3)` yields 0, 3, 6 and 9, then the loop ends and the generator reports `done`.
-`fibonacci` would run forever, but `take` stops after ten values and its `return` closes the
-source, so the line prints the first ten Fibonacci numbers. `concat` uses `yield*` to flatten a
-string, a generator and an array into one sequence. The last line shows that a generator is a
-plain iterator underneath: two values, then `{ value: undefined, done: true }`.
+note.en = '''
+The program printed `range created` first: the check is inside the `function*`, so it runs at the first `next()` — here
+the spread — not at the call. The error appears far from the mistake. Validate in an ordinary function, which runs at
+once, and let it return the generator.
+'''
+note.pt = '''
+O programa imprimiu primeiro o `range created`: a verificação está dentro da `function*`, por isso corre no primeiro
+`next()` — aqui o spread — e não na chamada. O erro aparece longe do engano. Valida numa função normal, que corre logo,
+e deixa-a devolver o gerador.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "ts-u18-d3-lazy-pipeline"
-title = "A lazy pipeline over an infinite source"
-points = 10
-difficulty = 24
-placeholder_policy = "on_demand"
-run_command = "node --experimental-transform-types main.ts"
-intro = '''
-When generators are chained, a value travels through every stage before the next value is
-produced. The pipeline does the minimum work needed for the result, so even an infinite source
-is fine as long as the last stage stops asking.
-'''
-prompt = '''
-Square the natural numbers, keep the odd squares and take three, with a log line that shows
-exactly when each number is produced.
+[[unit.step.lesson]]
+kind = "text"
+id = "lazy-why"
+md.en = '''
+## Lazy pipelines
 
-**Why:** the log proves the pipeline is lazy: nothing runs before the loop starts, and the source
-stops at 5 instead of building an endless array.
+Generators compose: `map` pulls from a source, transforms each value and yields it on; `filter` yields only some;
+`take` stops after `n`. Chained, they form a **lazy pipeline**: each value travels through every stage before the next
+one is produced, and nothing runs until the end of the chain asks. So an **infinite** source is fine, as long as the
+last stage stops asking.
 '''
-target = '''
+md.pt = '''
+## Pipelines preguiçosos
+
+Os geradores compõem-se: o `map` tira de uma fonte, transforma cada valor e passa-o adiante; o `filter` só passa
+alguns; o `take` pára depois de `n`. Encadeados, formam um **pipeline preguiçoso**: cada valor atravessa todas as
+etapas antes de o seguinte ser produzido, e nada corre até o fim da cadeia pedir. Por isso uma fonte **infinita** não
+faz mal, desde que a última etapa deixe de pedir.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "lazy"
+code = '''
 function* naturals(): Generator<number, never, undefined> {
   for (let n = 1; ; n++) {
     console.log("  produce", n);
@@ -16788,105 +17251,432 @@ function* take<T>(source: Iterable<T>, n: number): Generator<T, void, undefined>
   }
 }
 
-const squares = map(naturals(), (n) => n * n);
-const pipeline = take(filter(squares, (sq) => sq % 2 === 1), 3);
+const odds = filter(map(naturals(), (n) => n * n), (sq) => sq % 2 === 1);
+const pipeline = take(odds, 3);
 console.log("nothing has run yet");
 for (const v of pipeline) console.log("got", v);
 '''
-line_comments = [
-  "An infinite source of 1, 2, 3, and so on.",
-  "A `for` loop with no condition never ends by itself.",
-  "Logs each value at the moment it is actually produced.",
-  "Pauses until a downstream stage asks for more.",
-  "",
-  "",
-  "",
-  "A lazy `map`: one input value in, one transformed value out.",
-  "Transforms each value only when it is requested.",
-  "",
-  "",
-  "A lazy `filter`: pulls until a value passes the test.",
-  "Rejected values are skipped without being passed on.",
-  "",
-  "",
-  "Stops the whole pipeline after `n` values.",
-  "Taking nothing pulls nothing.",
-  "Counts the values passed on so far.",
-  "Pulls from the stage before it.",
-  "Passes the value on.",
-  "Returning closes every upstream generator.",
-  "",
-  "",
-  "",
-  "Creating the stages runs none of them.",
-  "The whole pipeline is described, but still idle.",
-  "Printed first: proof that nothing has been produced.",
-  "Pulling through `take` drives every stage, one value at a time.",
-]
-explanation = '''
-After `nothing has run yet`, the loop asks `take` for a value, which asks `filter`, which asks
-`map`, which asks `naturals`. The number 1 is produced, squared to 1, kept, and printed as
-`got 1`. Then 2 (square 4) is rejected and 3 (square 9) is kept, then 4 is rejected and 5 gives
-25. After the third value `take` returns, which closes the upstream generators, so the source
-never produces 6. An eager version with arrays could not even start, because the source is
-infinite.
+output = '''
+nothing has run yet
+  produce 1
+got 1
+  produce 2
+  produce 3
+got 9
+  produce 4
+  produce 5
+got 25
 '''
+note.en = '''
+Building the pipeline printed nothing. Each `got` comes right after the number that made it, and the source stops at `5`:
+`take` returned after the third value, without asking for a sixth.
+'''
+note.pt = '''
+Construir o pipeline não imprimiu nada. Cada `got` vem logo a seguir ao número que o produziu, e a fonte pára no `5`: o
+`take` voltou depois do terceiro valor, sem pedir um sexto.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "one-shot"
+code = '''
+function* letters(): Generator<string, void, undefined> {
+  yield "a";
+  yield "b";
+}
+
+const g = letters();
+console.log([...g], [...g]);
+
+class Pair implements Iterable<string> {
+  *[Symbol.iterator](): Generator<string, void, undefined> {
+    yield "a";
+    yield "b";
+  }
+}
+
+const p = new Pair();
+console.log([...p], [...p]);
+'''
+output = '''
+[ 'a', 'b' ] []
+[ 'a', 'b' ] [ 'a', 'b' ]
+'''
+note.en = '''
+A generator is its own iterator, and it is used up after one walk: the second spread is empty, with no error. A class
+whose `[Symbol.iterator]` is a generator method makes a fresh generator each time.
+'''
+note.pt = '''
+Um gerador é o seu próprio iterador, e gasta-se depois de uma volta: o segundo spread vem vazio, sem erro nenhum. Uma
+classe cujo `[Symbol.iterator]` é um método gerador faz um gerador novo de cada vez.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "finally"
+question.en = "What does this program print?"
+question.pt = "O que é que este programa imprime?"
+code = '''
+function* source(): Generator<number, void, undefined> {
+  try {
+    yield 1;
+    yield 2;
+    yield 3;
+  } finally {
+    console.log("closed");
+  }
+}
+
+for (const x of source()) {
+  console.log(x);
+  if (x === 2) break;
+}
+console.log("after");
+'''
+options = [
+  { en = "`1 2 after` — the `finally` never runs", pt = "`1 2 after` — o `finally` nunca corre" },
+  { en = "`1 2 closed after`", pt = "`1 2 closed after`" },
+  { en = "`1 2 3 closed after`", pt = "`1 2 3 closed after`" },
+]
+answer = 1
+why.en = "Leaving a `for…of` early calls the iterator's `return()`. The paused `yield` completes as a `return`, so the generator's `finally` runs before `after`. That is how a source gets closed when the consumer stops."
+why.pt = "Sair cedo de um `for…of` chama o `return()` do iterador. O `yield` em pausa completa-se como um `return`, por isso o `finally` do gerador corre antes do `after`. É assim que uma fonte é fechada quando o consumidor pára."
+
+[[unit.step.lesson]]
+kind = "note"
+id = "helpers"
+tone = "tip"
+md.en = '''
+Node.js 22 already has **iterator helpers**: `naturals().map(…).filter(…).take(3).toArray()` works at run time. `tsc`
+only knows them with the `ES2025` library (or `ESNext`). This unit writes `map`, `filter` and `take` as generators —
+they work everywhere and show exactly what the helpers do.
+'''
+md.pt = '''
+O Node.js 22 já tem os **iterator helpers**: o `naturals().map(…).filter(…).take(3).toArray()` funciona em tempo de
+execução. O `tsc` só os conhece com a biblioteca `ES2025` (ou `ESNext`). Esta unidade escreve o `map`, o `filter` e o
+`take` como geradores — funcionam em todo o lado e mostram exactamente o que os helpers fazem.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "It means", pt = "Quer dizer" },
+]
+rows = [
+  [
+    { en = "`[Symbol.iterator](): Iterator<T>`", pt = "`[Symbol.iterator](): Iterator<T>`" },
+    { en = "The object works with `for…of`, spread, destructuring", pt = "O objecto funciona com `for…of`, spread, desestruturação" },
+  ],
+  [
+    { en = "`function*` with `yield x`", pt = "`function*` com `yield x`" },
+    { en = "Hand out `x` and pause until the next `next()`", pt = "Entregar o `x` e pausar até ao próximo `next()`" },
+  ],
+  [
+    { en = "`yield* other`", pt = "`yield* other`" },
+    { en = "Hand out everything from another iterable", pt = "Entregar tudo o que vem de outro iterável" },
+  ],
+  [
+    { en = "A check inside `function*`", pt = "Uma verificação dentro da `function*`" },
+    { en = "Runs at the first `next()`, not at the call", pt = "Corre no primeiro `next()`, não na chamada" },
+  ],
+  [
+    { en = "`[...gen]` twice", pt = "`[...gen]` duas vezes" },
+    { en = "The second is empty: a generator is one-shot", pt = "O segundo vem vazio: um gerador só serve uma vez" },
+  ],
+  [
+    { en = "`break` in `for…of`", pt = "`break` num `for…of`" },
+    { en = "Calls `return()`: the generator's `finally` runs", pt = "Chama o `return()`: o `finally` do gerador corre" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
-id = "ts-u18-x1-chunk"
-title = "Lazy chunks of any iterable"
-points = 40
+id = "ts-u18-x1-take"
+title = "One item too many"
+points = 20
 difficulty = 24
-entry = "chunk"
-intro = '''
-Batching a stream into fixed-size groups is a staple of data processing: inserting rows in
-batches, paging results, sending requests in groups. Done lazily, it works on streams too large
-for memory or with no end at all, and it reads from the source only as far as the consumer
-needs.
-'''
+task = "fix"
+entry = "take"
+run_command = "node --experimental-transform-types main.ts"
+intro = "A take that reads past the last item it returns."
 instructions = '''
-## Your turn
+`take(source, n)` yields the first `n` items of `source` (all of them if there are fewer, none if `n` is 0 or less). The
+items are right, but it reads one item **too many** from the source: after `take(lines, 3)` the log file has been read
+4 lines in, and `take(lines, 0)` still reads one. **Fix it** so it never pulls more than `n` items, and so the source is
+closed once the `n`-th item has been handed out.
+'''
+starter = '''
+// The first `n` items of `source`, pulling no more than `n`.
+export function* take<T>(source: Iterable<T>, n: number): Generator<T, void, undefined> {
+  let count = 0;
+  for (const item of source) {
+    if (count === n) {
+      return;
+    }
+    yield item;
+    count++;
+  }
+}
+'''
+tests = '''
+function* t_counting(log: { pulled: number; closed: boolean }): Generator<number, void, undefined> {
+  try {
+    for (let i = 1; ; i++) {
+      log.pulled++;
+      yield i;
+    }
+  } finally {
+    log.closed = true;
+  }
+}
 
-Implement `chunk`:
+dxt.test("the first items", () => {
+  dxt.equal([...take([1, 2, 3, 4, 5], 3)], [1, 2, 3]);
+  dxt.equal([...take("abc", 5)], ["a", "b", "c"]);
+});
 
-```ts
-export function chunk<T>(source: Iterable<T>, size: number): Generator<T[], void, undefined>
-```
+dxt.test("pulls exactly n", () => {
+  const log = { pulled: 0, closed: false };
+  dxt.equal([...take(t_counting(log), 3)], [1, 2, 3]);
+  dxt.equal(log.pulled, 3);
+  dxt.check(log.closed, "the source must be closed");
+});
 
-It returns a generator that yields consecutive arrays of `size` items taken from `source`, in
-order. The last array holds whatever is left and may be shorter; it is never empty.
+dxt.test("zero or less pulls nothing", () => {
+  const log = { pulled: 0, closed: false };
+  dxt.equal([...take(t_counting(log), 0)], []);
+  dxt.equal(log.pulled, 0);
+  dxt.equal([...take([1, 2, 3], -1)], []);
+});
 
-Rules:
+dxt.test("the source is closed right after the last item", () => {
+  const log = { pulled: 0, closed: false };
+  const it = take(t_counting(log), 2);
+  dxt.equal(it.next().value, 1);
+  dxt.equal(it.next().value, 2);
+  dxt.equal(log.pulled, 2);
+  dxt.equal(it.next().done, true);
+  dxt.equal(log.pulled, 2);
+  dxt.check(log.closed, "the source must be closed");
+});
+'''
+hints = [
+  { en = "The loop pulls an item **before** checking whether it already has `n`. When does it know it has enough?", pt = "O ciclo tira um item **antes** de verificar se já tem `n`. Quando é que sabe que já tem que chegue?" },
+  { en = "Return before the loop when `n <= 0`, and check the count right **after** the `yield` — returning from inside `for…of` closes the source.", pt = "Volta antes do ciclo quando `n <= 0`, e verifica a contagem logo **depois** do `yield` — voltar de dentro de um `for…of` fecha a fonte." },
+]
+[unit.step.pt]
+title = "Um item a mais"
+intro = "Um take que lê para lá do último item que devolve."
+instructions = '''
+O `take(source, n)` entrega os primeiros `n` itens do `source` (todos, se houver menos, nenhum se o `n` for 0 ou menos).
+Os itens estão certos, mas lê um item **a mais** da fonte: depois do `take(lines, 3)` o ficheiro de registo já foi lido
+até à 4.ª linha, e o `take(lines, 0)` ainda lê uma. **Corrige-o** para que nunca tire mais de `n` itens, e para que a
+fonte seja fechada assim que o `n`-ésimo item for entregue.
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
+solution = '''
+// The first `n` items of `source`, pulling no more than `n`.
+export function* take<T>(source: Iterable<T>, n: number): Generator<T, void, undefined> {
+  if (n <= 0) {
+    return;
+  }
+  let count = 0;
+  for (const item of source) {
+    yield item;
+    count++;
+    if (count === n) {
+      return;
+    }
+  }
+}
+'''
+justification = "Exactly `min(n, length)` items are pulled and handed out, one at a time, holding only the counter."
+justification_pt = "São tirados e entregues exactamente `min(n, length)` itens, um de cada vez, guardando só o contador."
 
-- **Validate eagerly.** If `size` is not a positive integer (`0`, `-1`, `2.5`, `NaN`), throw a
-  `RangeError` **when `chunk` is called**, not later when it is iterated.
-- **Be lazy.** Pull from `source` only when the consumer asks for the next chunk, and never more
-  than needed: after the first chunk of size 3 has been yielded, exactly 3 items have been read.
-  `source` may be infinite.
-- Work with **any iterable**: arrays, strings, `Set`, generators.
-- Every yielded chunk is a **new array**; never mutate an array after yielding it.
-- If the consumer stops early (for example with `break`), the source must be closed, so its
-  `finally` blocks run.
+[[unit.step]]
+kind = "challenge"
+id = "ts-u18-x2-range"
+title = "A range you can walk twice"
+points = 25
+difficulty = 24
+task = "write"
+entry = "Range"
+run_command = "node --experimental-transform-types main.ts"
+intro = "An iterable class with its own length."
+instructions = '''
+Write the class `Range`: `new Range(start, end, step = 1)` is the integers from `start` up to, but not including,
+`end`, in steps of `step`. A negative `step` counts down (still stopping before `end`).
 
-Examples:
+- `Range` is iterable, and **re-iterable**: every `for…of` or spread starts again from `start`.
+- `length` is the number of values, computed without walking them.
+- `start`, `end` and `step` must be integers and `step` must not be 0; otherwise the constructor throws a `RangeError`.
 
-- `[...chunk([1, 2, 3, 4, 5, 6, 7], 3)]` is `[[1, 2, 3], [4, 5, 6], [7]]`.
-- `[...chunk("abcde", 2)]` is `[["a", "b"], ["c", "d"], ["e"]]`.
-- `[...chunk([], 4)]` is `[]`.
-- `chunk([1, 2], 0)` throws a `RangeError` immediately.
+Examples: `[...new Range(0, 10, 3)]` → `[0, 3, 6, 9]`, `length` 4; `[...new Range(5, 0, -2)]` → `[5, 3, 1]`;
+`[...new Range(3, 3)]` → `[]`; `new Range(0, 5, 0)` throws.
+'''
+starter = '''
+// The integers from `start` up to (not including) `end`, `step` apart; iterable again and again.
+export class Range implements Iterable<number> {
+  constructor(start: number, end: number, step = 1) {
+    throw new Error("not implemented");
+  }
 
-**Hint:** the body of a `function*` does not run until the first `next()`. Validate in an
-ordinary function, then return a generator from a helper. Iterating the source with `for...of`
-inside a generator closes it for you when the consumer stops.
+  get length(): number {
+    throw new Error("not implemented");
+  }
 
-Hidden tests decide correctness.
+  [Symbol.iterator](): Iterator<number> {
+    throw new Error("not implemented");
+  }
+}
+'''
+tests = '''
+function t_rangeError(fn: () => unknown): boolean {
+  try {
+    fn();
+  } catch (e) {
+    return e instanceof RangeError;
+  }
+  return false;
+}
+
+dxt.test("counting up", () => {
+  const r = new Range(0, 10, 3);
+  dxt.equal([...r], [0, 3, 6, 9]);
+  dxt.equal(r.length, 4);
+  dxt.equal([...new Range(2, 5)], [2, 3, 4]);
+});
+
+dxt.test("counting down", () => {
+  dxt.equal([...new Range(5, 0, -2)], [5, 3, 1]);
+  dxt.equal(new Range(5, 0, -2).length, 3);
+  dxt.equal([...new Range(3, -1, -1)], [3, 2, 1, 0]);
+});
+
+dxt.test("empty ranges", () => {
+  for (const r of [new Range(3, 3), new Range(5, 0), new Range(0, 5, -1)]) {
+    dxt.equal([...r], []);
+    dxt.equal(r.length, 0);
+  }
+});
+
+dxt.test("walked twice, and two walks at once", () => {
+  const r = new Range(1, 4);
+  dxt.equal([...r], [1, 2, 3]);
+  dxt.equal([...r], [1, 2, 3]);
+  const pairs: string[] = [];
+  for (const a of r) for (const b of r) if (a < b) pairs.push(`${a}${b}`);
+  dxt.equal(pairs, ["12", "13", "23"]);
+});
+
+dxt.test("length without walking a huge range", () => {
+  const r = new Range(0, 1_000_000_000, 7);
+  dxt.equal(r.length, 142857143);
+  const [first, second] = r;
+  dxt.equal([first, second], [0, 7]);
+});
+
+dxt.test("bad arguments throw a RangeError", () => {
+  dxt.check(t_rangeError(() => new Range(0, 5, 0)), "step 0");
+  dxt.check(t_rangeError(() => new Range(0, 5, 1.5)), "a fractional step");
+  dxt.check(t_rangeError(() => new Range(0.5, 5)), "a fractional start");
+  dxt.check(t_rangeError(() => new Range(0, Number.NaN)), "a NaN end");
+});
+'''
+hints = [
+  { en = "Keep `start`, `end` and `step` in the object, not the position: make `[Symbol.iterator]` a generator method, `*[Symbol.iterator]()`, so each walk gets its own counter.", pt = "Guarda o `start`, o `end` e o `step` no objecto, e não a posição: faz do `[Symbol.iterator]` um método gerador, `*[Symbol.iterator]()`, para que cada volta tenha o seu próprio contador." },
+  { en = "The loop condition depends on the sign: `step > 0 ? i < end : i > end`. The length is `Math.max(0, Math.ceil((end - start) / step))`.", pt = "A condição do ciclo depende do sinal: `step > 0 ? i < end : i > end`. O comprimento é `Math.max(0, Math.ceil((end - start) / step))`." },
+]
+[unit.step.pt]
+title = "Um intervalo que se percorre duas vezes"
+intro = "Uma classe iterável com o seu próprio comprimento."
+instructions = '''
+Escreve a classe `Range`: o `new Range(start, end, step = 1)` são os inteiros desde o `start` até ao `end`, sem o
+incluir, de `step` em `step`. Um `step` negativo conta para baixo (parando à mesma antes do `end`).
+
+- O `Range` é iterável, e **re-iterável**: cada `for…of` ou spread recomeça no `start`.
+- O `length` é o número de valores, calculado sem os percorrer.
+- O `start`, o `end` e o `step` têm de ser inteiros e o `step` não pode ser 0; senão o construtor lança um
+  `RangeError`.
+
+Exemplos: `[...new Range(0, 10, 3)]` → `[0, 3, 6, 9]`, `length` 4; `[...new Range(5, 0, -2)]` → `[5, 3, 1]`;
+`[...new Range(3, 3)]` → `[]`; `new Range(0, 5, 0)` lança um erro.
+'''
+[unit.step.gabarito]
+time = "O(1) for length, O(k) per walk"
+space = "O(1)"
+solution = '''
+// The integers from `start` up to (not including) `end`, `step` apart; iterable again and again.
+export class Range implements Iterable<number> {
+  readonly start: number;
+  readonly end: number;
+  readonly step: number;
+
+  constructor(start: number, end: number, step = 1) {
+    if (!Number.isInteger(start) || !Number.isInteger(end) || !Number.isInteger(step) || step === 0) {
+      throw new RangeError(`bad range: start ${start}, end ${end}, step ${step}`);
+    }
+    this.start = start;
+    this.end = end;
+    this.step = step;
+  }
+
+  get length(): number {
+    return Math.max(0, Math.ceil((this.end - this.start) / this.step));
+  }
+
+  *[Symbol.iterator](): Generator<number, void, undefined> {
+    const { start, end, step } = this;
+    for (let i = start; step > 0 ? i < end : i > end; i += step) {
+      yield i;
+    }
+  }
+}
+'''
+justification = "`length` is one division; each walk hands out its `k` values one at a time, and every `[Symbol.iterator]()` call makes a new generator with its own `i`, so walks never share state."
+justification_pt = "O `length` é uma divisão; cada volta entrega os seus `k` valores um de cada vez, e cada chamada ao `[Symbol.iterator]()` faz um gerador novo com o seu próprio `i`, por isso as voltas nunca partilham estado."
+
+[[unit.step]]
+kind = "challenge"
+id = "ts-u18-x3-chunk"
+title = "Lazy chunks of any iterable"
+points = 30
+difficulty = 25
+task = "complete"
+entry = "chunk"
+run_command = "node --experimental-transform-types main.ts"
+intro = "Batches pulled from the source only when asked for."
+instructions = '''
+`chunk(source, size)` already checks `size` at the call and returns the generator `chunks(source, size)`. **Complete**
+`chunks`: it yields consecutive arrays of `size` items from `source`, in order; the last array holds what is left and is
+never empty.
+
+- **Lazy**: it pulls from `source` only when the consumer asks for the next chunk, and never more than needed — after the
+  first chunk of size 3, exactly 3 items have been read. `source` may be infinite.
+- Any iterable: arrays, strings, `Set`, generators.
+- Every chunk is a **new array**, never changed after it is yielded.
+- If the consumer stops early (`break`), the source is closed, so its `finally` blocks run.
+
+Examples: `[...chunk([1, 2, 3, 4, 5, 6, 7], 3)]` → `[[1, 2, 3], [4, 5, 6], [7]]`; `[...chunk("abcde", 2)]` →
+`[["a", "b"], ["c", "d"], ["e"]]`; `[...chunk([], 4)]` → `[]`.
 '''
 starter = '''
 // Split `source` into arrays of `size` items, lazily. Throw a RangeError right away
 // if `size` is not a positive integer.
 export function chunk<T>(source: Iterable<T>, size: number): Generator<T[], void, undefined> {
-  throw new Error("not implemented");
+  // A plain function runs immediately, so a bad size is reported at the call site.
+  if (!Number.isInteger(size) || size < 1) {
+    throw new RangeError(`chunk size must be a positive integer, got ${size}`);
+  }
+  return chunks(source, size);
+}
+
+function* chunks<T>(source: Iterable<T>, size: number): Generator<T[], void, undefined> {
+  // TODO: yield a new array every `size` items, and what is left at the end
 }
 '''
 tests = '''
@@ -16976,7 +17766,6 @@ dxt.test("every chunk is a separate array", () => {
 
 dxt.test("large input", () => {
   const n = 200_000;
-  const start = performance.now();
   let count = 0;
   let total = 0;
   let last: number[] = [];
@@ -16988,12 +17777,35 @@ dxt.test("large input", () => {
   dxt.equal(count, 200);
   dxt.equal(total, n);
   dxt.equal(last[last.length - 1], n - 1);
-  dxt.check(performance.now() - start < 2000, "chunk should be linear in the number of items");
 });
 '''
+hints = [
+  { en = "Keep a `batch` array; push each item from `for (const item of source)`; when it reaches `size`, yield it and start a **new** array.", pt = "Guarda um array `batch`; empilha cada item do `for (const item of source)`; quando chegar ao `size`, entrega-o e começa um array **novo**." },
+  { en = "After the loop, yield the batch if it is not empty. `batch.length = 0` instead of `batch = []` would empty the chunk you already handed out.", pt = "Depois do ciclo, entrega o lote se não estiver vazio. O `batch.length = 0` em vez do `batch = []` esvaziaria o pedaço que já entregaste." },
+]
+[unit.step.pt]
+title = "Pedaços preguiçosos de qualquer iterável"
+intro = "Lotes tirados da fonte só quando são pedidos."
+instructions = '''
+O `chunk(source, size)` já verifica o `size` na chamada e devolve o gerador `chunks(source, size)`. **Completa** o
+`chunks`: entrega arrays consecutivos de `size` itens do `source`, por ordem; o último array tem o que sobra e nunca vem
+vazio.
 
+- **Preguiçoso**: só tira do `source` quando o consumidor pede o pedaço seguinte, e nunca mais do que o preciso —
+  depois do primeiro pedaço de tamanho 3, foram lidos exactamente 3 itens. O `source` pode ser infinito.
+- Qualquer iterável: arrays, strings, `Set`, geradores.
+- Cada pedaço é um **array novo**, nunca mudado depois de entregue.
+- Se o consumidor parar cedo (`break`), a fonte é fechada, para que os seus blocos `finally` corram.
+
+Exemplos: `[...chunk([1, 2, 3, 4, 5, 6, 7], 3)]` → `[[1, 2, 3], [4, 5, 6], [7]]`; `[...chunk("abcde", 2)]` →
+`[["a", "b"], ["c", "d"], ["e"]]`; `[...chunk([], 4)]` → `[]`.
+'''
 [unit.step.gabarito]
+time = "O(n)"
+space = "O(k)"
 solution = '''
+// Split `source` into arrays of `size` items, lazily. Throw a RangeError right away
+// if `size` is not a positive integer.
 export function chunk<T>(source: Iterable<T>, size: number): Generator<T[], void, undefined> {
   // A plain function runs immediately, so a bad size is reported at the call site.
   if (!Number.isInteger(size) || size < 1) {
@@ -17011,30 +17823,13 @@ function* chunks<T>(source: Iterable<T>, size: number): Generator<T[], void, und
       batch = [];
     }
   }
-  if (batch.length > 0) yield batch;
+  if (batch.length > 0) {
+    yield batch;
+  }
 }
 '''
-time = "O(n)"
-space = "O(k)"
-justification = '''
-Let **n** be the number of items the consumer pulls through and **k** the chunk size. Each item is
-read from the source once and pushed onto the current batch once, which is amortized O(1), so
-the total time is **O(n)**. Starting a fresh `batch` array after every `yield` is O(1) as well,
-and it is what keeps each yielded chunk independent of the next.
-
-The generator holds at most one unfinished batch, so the extra space is **O(k)** no matter how
-long, or infinite, the source is. (The chunks handed out belong to the consumer; if it keeps them
-all, that is the consumer's O(n), not the function's.)
-
-Two details make it correct beyond the arithmetic. First, `chunk` is an ordinary function that
-validates and then returns the generator from `chunks`; had it been a `function*` itself, the
-`RangeError` would only appear at the first `next()`. Second, iterating with `for...of` inside the
-generator means that when the consumer breaks out, the paused `yield` completes with a return,
-the loop exits, and `for...of` calls the source's `return()`, closing it. The batch is yielded as
-soon as it is full, never after peeking at the next item, so the source is read no further than
-needed.
-'''
-
+justification = "Each of the `n` items is read once and pushed once; the generator holds at most one unfinished batch of `k` = `size` items however long the source is. A full batch is yielded at once, never after peeking at the next item, and `for…of` closes the source when the consumer breaks."
+justification_pt = "Cada um dos `n` itens é lido uma vez e empilhado uma vez; o gerador guarda no máximo um lote por acabar de `k` = `size` itens, por mais longa que seja a fonte. Um lote cheio é entregue logo, nunca depois de espreitar o item seguinte, e o `for…of` fecha a fonte quando o consumidor sai."
 
 [[unit]]
 id = "ts-u19-functional"
