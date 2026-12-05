@@ -4,7 +4,7 @@
    das recusas, o secret scan que pede um motivo, o Co-Dev (o provedor/modelo do revisor e fechar a sessão
    da issue), o Project (gravar as verificações obrigatórias e reler) e os avisos. */
 
-import type { Check, Integrated, ReviewEvent, ReviewState } from "../domain/types";
+import type { AcceptedRisk, Check, Integrated, ReviewEvent, ReviewState } from "../domain/types";
 import type { IntegrationKey } from "./messages";
 import type { Action, AutonomyNotice, Delegation, Opened, Overview, PrState, Switch } from "../domain/autonomy";
 import type { AutonomyKey } from "./autonomy-messages";
@@ -15,6 +15,9 @@ export interface ReviewGateway {
   request(root: string, key: string, command: string, decidedAt: number, reviewer: { provider?: string; model?: string; language?: string }, project?: string): Promise<number>;
   cancel(root: string, key: string, project?: string): Promise<boolean>;
   integrate(root: string, key: string, command: string, decidedAt: number, project?: string): Promise<Integrated>;
+  /** S4a: aceita um achado de segurança da última revisão (o Rust verifica o papel, o motivo e audita). */
+  acceptRisk(root: string, key: string, finding: string, reason: string, days: number, decidedAt: number, project?: string): Promise<AcceptedRisk>;
+  revokeRisk(root: string, key: string, id: number, decidedAt: number, project?: string): Promise<boolean>;
   /** Os passos das revisões a correr; devolve como deixar de ouvir. */
   onEvent(f: (e: ReviewEvent) => void): Promise<() => void>;
 }
@@ -25,6 +28,8 @@ export interface ReviewApproval {
   command: string;
   scope?: string;
   destructive?: boolean;
+  /** S4a: aceitar um risco exige um motivo */
+  reasonRequired?: boolean;
 }
 
 export interface ReviewDeps {

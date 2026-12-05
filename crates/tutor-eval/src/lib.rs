@@ -56,6 +56,7 @@ pub mod runner;
 pub mod runplan;
 pub mod rust_tracer;
 pub mod search;
+pub mod secscan;
 pub mod seed;
 pub mod testbins;
 pub mod testnav;

@@ -103,6 +103,21 @@ registerActions({
   "integration:cancel": { click: (c) => void reviews.cancel(c.on) },
   "integration:integrate": { click: (c) => void reviews.integrate(c.on) },
   "integration:detected": { click: (c) => void reviews.useDetected(c.on) },
+  // S4a: a security risk accepted (a person, with a reason) or revoked; `data-on` = «issue|finding» / «issue|id»
+  "integration:risk-accept": {
+    click: (c) => {
+      const i = c.on.indexOf("|");
+      const sel = (document.getElementById(PANEL_ID) ?? document).querySelector<HTMLSelectElement>("select[name=ig-risk-days]");
+      const days = Number(sel?.value ?? 30);
+      if (i > 0) void reviews.acceptRisk(c.on.slice(0, i), c.on.slice(i + 1), Number.isFinite(days) ? days : 30);
+    },
+  },
+  "integration:risk-revoke": {
+    click: (c) => {
+      const [key, id] = pair(c.on);
+      if (Number.isFinite(id)) void reviews.revokeRisk(key, id);
+    },
+  },
   // Multi Co-Dev, fase 5
   "integration:pr-open": { click: (c) => void autonomy.openPr(c.on) },
   "integration:pause": { click: (c) => void autonomy.pause(c.on) },
