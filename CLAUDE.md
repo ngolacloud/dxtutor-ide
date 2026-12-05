@@ -1856,7 +1856,7 @@ Não comenta por cima de uma proposta do Co-Dev (os números de linha não seria
 Testes: `tests/comments.domain.test.ts` (domínio + caso de uso) e `tests/comments.editor.test.ts`
 (no editor real do harness: posição do botão, caixa, Ctrl+Enter/Esc/lixo, o pedido ao `codev.ask`).
 
-## Segurança do próprio dxtutor (S1–S4b, `docs/v2/AUDIT-security.md`)
+## Segurança do próprio dxtutor (S1–S5, `docs/v2/AUDIT-security.md`)
 
 O plano S1–S5 (pedido do dono, 2026-12-04: nem injecção de código nem ataques pelo dxtutor, e o código do Co-Dev sempre
 dentro do OWASP Top 10). Regras do S1, todas no Rust e com testes:
@@ -1905,6 +1905,17 @@ dentro do OWASP Top 10). Regras do S1, todas no Rust e com testes:
   cobre retém-no: nada se grava, a issue não anda e o modelo recebe os achados (um falso positivo vai ao humano por
   `ask_human`). Fora de um repositório a análise não corre e di-lo. Testes: `cargo test -p tutor-eval secscan`,
   `-p tutor-agent -- finish advisor`, `-p dxtutor-ide codev_security an_issue_session_is_held`.
+- **Os comandos só trabalham nas pastas que a pessoa abriu (S5, `src-tauri/src/grants.rs`).** O Rust guarda a lista
+  (`<config da app>/granted-folders.json`, 0600; a página nunca a escreve): entra uma pasta escolhida no diálogo de
+  pastas do sistema (`pick_folder`), dada na linha de comandos, ou confirmada no diálogo NATIVO que o `load_workspace` (e
+  o `git_clone_plan`/`project_new_plan`, para a pasta onde se cria) mostra para qualquer outra; uma recusa não se repete
+  na execução, uma pergunta de cada vez, e o auto-teste (`DXTUTOR_SELFTEST`) não pergunta nem guarda a lista. O `grants::guarded` à volta do
+  `generate_handler!` corre ANTES de cada comando: `root`/`workspace` dentro de uma pasta aberta (ligações resolvidas;
+  `null` = sem pasta, `""` recusado), os caminhos livres de `read_text_file`/`list_dir`/`run_path`/`read_folder_sources`
+  também, e o `git_clone`/`project_new` só criam dentro de uma. Recusa = `FOLDER_NOT_OPENED: …`. Comando novo com uma
+  pasta ou um caminho livre: o argumento chama-se `root` (ou entra no `PATH_COMMANDS`) — nunca um nome que o guarda não
+  conhece. O terminal, o `exec` e o `run_shell` continuam a ser a shell da pessoa (a barreira contra um script é o CSP).
+  Testes: `cargo test -p dxtutor-ide grants::`.
 - Um ref vindo de fora passa por `git::ref_arg_ok` (nunca uma opção) e leva `--`. O browser só abre `https:` (ou `http:`
   desta máquina), sem shell (`commands/vault.rs::open_browser`). Ids de aprovação: `crypto.randomUUID()`. Texto do
   modelo no chat: sempre por `esc`.

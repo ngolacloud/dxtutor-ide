@@ -133,9 +133,17 @@ pub async fn git_diff(
 /// folder exists — for the approval dialog. The same validation guards `git_clone`.
 #[tauri::command]
 pub async fn git_clone_plan(
+    app: tauri::AppHandle,
     url: String,
     parent_dir: String,
 ) -> Result<tutor_eval::git::ClonePlan, String> {
+    // S5: a parent folder the human has not opened is used only after they say so (native dialog)
+    crate::grants::ask(
+        &app,
+        Path::new(&parent_dir),
+        crate::grants::Purpose::CreateIn,
+    )
+    .await?;
     gitops::clone_plan(&url, Path::new(&parent_dir)).map_err(|e| e.to_string())
 }
 
