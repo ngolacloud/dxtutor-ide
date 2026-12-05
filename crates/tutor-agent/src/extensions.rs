@@ -157,6 +157,38 @@ passes now (the case from step 1).
 6. Verify: `run_tests` (all of them), and `debug` again on the case when the state matters. Then a short summary: \
 symptom, cause and evidence, the fix, the test that guards it.";
 
+pub const PRICING_COMMAND: &str = "pricing";
+
+const PRICING_BODY: &str = "Estimate what this software costs to build and what to charge for it, and write it in \
+`docs/pricing/estimate.md`. Every number says where it came from; nothing is invented.
+
+Context from the human: $ARGUMENTS
+
+1. Measure first: `pricing` with `action: \"facts\"` — the specification (requirements by priority, built or not), the \
+Project (points done and open, issues with no estimate, velocity) and the code. Read `docs/spec` and the README where \
+the facts leave a question. These numbers are «medido».
+2. Ask the person ONCE (`ask_human`, every question together, each with what you would assume if they do not know): \
+who pays and for what (a client project, an internal tool, a product to sell); the market — country, other \
+countries, currency; how it is sold (one price, a subscription, by the hour); the team and the rate per hour of \
+each role, or whether you should research market rates; the margin; the tax that applies; running costs (hosting, \
+support, licences); the deadline. Their answers are «pessoa».
+3. Size the scope. Use the Project's open points. A requirement with no issue or an issue with no estimate gets \
+your estimate in points, marked «suposição», one line each. With closed sprints prefer the team's velocity \
+(`velocity` in the estimate); otherwise three values of hours per point (low, likely, high), each with its source.
+4. Research only what the person did not give and only when it changes the result: market rates, competitor \
+prices, hosting prices — with `web_fetch` on real pages. A number read there is «pesquisa <URL> <AAAA-MM-DD>» (the \
+page and today's date). Never present a number from memory as research: if you cannot read a source, it is a \
+«suposição» and you say so.
+5. Compute with `pricing` `action: \"estimate\"` — never do the arithmetic yourself. Change an input and call again \
+to compare options (another team size, margin or sales model).
+6. Write `docs/pricing/estimate.md` with `write` (in the language the person writes in): the scope (what is in and \
+out, by requirement); the assumptions table (`| Item | Valor | Fonte |`, one row per number the estimate used, the \
+source is `medido`, `pessoa`, `pesquisa <URL> <AAAA-MM-DD>` or `suposição`); the result table copied from the tool \
+(effort, duration, cost, price, price with tax, subscription); the formulas; the risks that move the number most; \
+and a pricing proposal — one price, or two or three plans with what each includes — marked as a proposal.
+7. Check it: `pricing` `action: \"check\"` until there are no errors. End with a short summary: the price range, \
+the three assumptions that move it most and what the person must confirm. Change no code.";
+
 const BACKLOG_BODY: &str = "Build the product backlog of this project and propose it with the `backlog_propose` tool.
 
 Context from the human: $ARGUMENTS
@@ -212,6 +244,13 @@ pub fn builtin_commands() -> Vec<Command> {
             description: "Co-Dev reproduces a bug, proves its cause in the real debugger, fixes it and verifies the fix"
                 .into(),
             body: DEBUG_BODY.into(),
+            builtin: true,
+        },
+        Command {
+            name: PRICING_COMMAND.into(),
+            description: "Co-Dev estimates the cost and the price of this software from the spec and the Project, every number with its source"
+                .into(),
+            body: PRICING_BODY.into(),
             builtin: true,
         },
         Command {
@@ -661,6 +700,15 @@ mod tests {
                 && dbg.contains("`debug` tool")
                 && dbg.contains("rust_panic")
                 && dbg.contains("never fix what you could not reproduce")
+        );
+        let (name, price) = expand(d.path(), "/pricing a shop for Luanda").unwrap();
+        assert_eq!(name, PRICING_COMMAND);
+        assert!(
+            price.contains("Context from the human: a shop for Luanda")
+                && price.contains("`ask_human`")
+                && price.contains("pesquisa <URL> <AAAA-MM-DD>")
+                && price.contains("never do the arithmetic yourself")
+                && price.contains("Never present a number from memory as research")
         );
         assert!(expand(d.path(), "/project scrum, 2 weeks")
             .unwrap()
