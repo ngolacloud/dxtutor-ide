@@ -71,6 +71,13 @@ export interface Verdict {
   criteria: CriterionVerdict[];
 }
 
+export interface SpecFollow {
+  /** `REQUIREMENT_MISSING`, `CODE_NOT_RECORDED`, `UNTRACED`, `SPEC_ERROR` */
+  code: string;
+  subject: string;
+  detail: string;
+}
+
 export interface Review {
   id: number;
   key: string;
@@ -82,6 +89,8 @@ export interface Review {
   checks: CheckRun[];
   archRules: boolean;
   arch: ArchFinding[];
+  /** E4b: como a especificação não acompanhou a mudança (vazio: acompanhou, não há, ou a porta guiada está desligada) */
+  spec: SpecFollow[];
   conflicts: string[];
   /** quantos achados o secret scan do que o candidato traz deu (`null`: não correu) */
   scanFindings: number | null;
@@ -211,6 +220,10 @@ export function parseReview(v: unknown): Review | null {
     arch: list(o.arch, (a) => {
       const x = obj(a);
       return x ? { rule: str(x.rule), message: str(x.message), path: str(x.path), line: numOr(x.line) } : null;
+    }),
+    spec: list(o.spec, (a) => {
+      const x = obj(a);
+      return x ? { code: str(x.code), subject: str(x.subject), detail: str(x.detail) } : null;
     }),
     conflicts: strs(o.conflicts),
     scanFindings: scan && Array.isArray(scan.findings) ? scan.findings.length : null,

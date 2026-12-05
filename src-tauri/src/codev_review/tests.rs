@@ -770,6 +770,72 @@ fn a_broken_architecture_rule_stops_the_review_before_the_reviewer() {
     assert!(!s.gate.ok);
 }
 
+/// E4b: with the guided gate on, the review asks that the specification followed the change.
+#[test]
+fn the_review_asks_that_the_specification_followed_the_change() {
+    let w = World::new();
+    let commit_spec = |requirements: &str| {
+        std::fs::create_dir_all(w.p().join("docs/spec")).unwrap();
+        std::fs::write(
+            w.p().join("docs/spec/README.md"),
+            "# Loja\n\n## Contexto\n\n- Mercado: Angola\n",
+        )
+        .unwrap();
+        std::fs::write(w.p().join("docs/spec/requirements.md"), requirements).unwrap();
+        g(w.p(), &["add", "docs"]);
+        g(w.p(), &["commit", "-q", "-m", "spec"]);
+    };
+    const CART: &str = "# Requisitos\n\n## RF-1 — Carrinho\n\nPrioridade: Must\nCódigo: src/cart.rs\nCritérios:\n- Dado um produto, quando o junto, então o carrinho conta-o\n";
+    // the branch adds src/pay.rs, which no requirement covers
+    commit_spec(CART);
+    let r = w.review(never());
+    assert_eq!(r.state, "checked");
+    assert_eq!(
+        r.spec
+            .iter()
+            .map(|f| format!("{} {}", f.code, f.subject))
+            .collect::<Vec<_>>(),
+        ["UNTRACED src/pay.rs"]
+    );
+    let s = w.state();
+    assert_eq!(s.gate.checks.code, "spec");
+    assert!(!s.gate.ok);
+    // the project turned the guided gate off: the specification is not asked about
+    let mut st = ProjectStore::open(&w.db).unwrap();
+    st.apply(
+        &w.root,
+        "Ana",
+        6,
+        serde_json::from_value(json!({"op": "settings", "guided": false})).unwrap(),
+    )
+    .unwrap();
+    let m = scripted(vec![verdict_call("v1", all_met()), say("done")]);
+    let r = w.review(reviewer(m.clone()));
+    assert!(r.spec.is_empty(), "{:?}", r.spec);
+    assert_eq!(r.state, "reviewed");
+    // on again, and the specification records where paying lives: the reviewer is told its criteria
+    st.apply(
+        &w.root,
+        "Ana",
+        7,
+        serde_json::from_value(json!({"op": "settings", "guided": true})).unwrap(),
+    )
+    .unwrap();
+    commit_spec(&format!(
+        "{CART}\n## RF-2 — Pagar\n\nPrioridade: Must\nCódigo: src/pay.rs\nCritérios:\n- Dado um carrinho, quando pago, então a venda fica paga\n"
+    ));
+    let m = scripted(vec![verdict_call("v1", all_met()), say("done")]);
+    let r = w.review(reviewer(m.clone()));
+    assert!(r.spec.is_empty(), "{:?}", r.spec);
+    assert_eq!(r.state, "reviewed");
+    let first = format!("{:?}", m.seen.lock().unwrap()[0]);
+    assert!(
+        first.contains("RF-2 — Pagar") && first.contains("quando pago"),
+        "{first}"
+    );
+    assert!(!first.contains("RF-1 — Carrinho"));
+}
+
 #[test]
 fn integrating_never_takes_a_worktree_of_another_branch_or_one_a_session_works_in() {
     let w = World::new();

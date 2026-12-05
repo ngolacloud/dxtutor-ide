@@ -420,13 +420,15 @@ Funde o ramo da issue na ponta actual do ramo por omissão numa worktree tempor�
 2. O candidato é calculado sem tocar em nada (`git merge-tree --write-tree`) e guardado como um commit de merge que nenhum ramo aponta ainda (`git commit-tree`, com `refs/dxtutor/review/<issue>` para não se perder); um conflito diz os ficheiros e acaba aí.
 3. A worktree temporária fica em `<dados da app>/integration/<repositório>/<issue>`, destacada nesse commit, e sai no fim. As verificações correm lá, uma a uma, todas (mesmo depois de uma falhar), com o ambiente da shell de login; o fim da saída é mascarado.
 4. As regras do arquitecto (`.dxtutor/architecture.toml`) correm sobre cada ficheiro que o candidato muda; o secret scan do que ele traz também corre (mostrado agora, exigido ao integrar).
-5. Só com tudo verde corre o revisor: um agente com ferramentas só de leitura (`read`, `glob`, `grep`) na worktree temporária e a ferramenta `review_verdict`; recebe o diff, os critérios, a DoD e os resultados das verificações, não o repositório inteiro. A evidência que dá é verificada contra o candidato (o ficheiro existe e tem essas linhas, o teste existe, a verificação correu); o que não bate volta-lhe para corrigir. Corre com o provedor e o modelo do Co-Dev.
-6. Tudo fica na base do Project (`integration_reviews`, migração 19) com as pontas, o commit e a árvore exactos.
+5. Com a porta guiada do projecto ligada e uma especificação (`docs/spec`), a revisão confirma que ela acompanhou a mudança, lida como o candidato a tem (`spec::follow`): um requisito que a issue nomeia e não existe, um `RF` da issue cujo `Código:` não cobre o código de produção que mudou, código de produção que nenhum requisito cobre, um erro num ficheiro da especificação que a mudança tocou ou num item que lhe diz respeito. Cada achado fecha a primeira condição da porta (como uma regra partida) e fica em `integration_reviews.spec` (migração 22).
+6. Só com tudo verde corre o revisor: um agente com ferramentas só de leitura (`read`, `glob`, `grep`) na worktree temporária e a ferramenta `review_verdict`; recebe o diff, os critérios, a DoD, os resultados das verificações e os requisitos da especificação que a mudança toca, com os critérios deles (um critério cumprido à custa de contradizer um requisito que não foi actualizado é «não cumprido»), não o repositório inteiro. A evidência que dá é verificada contra o candidato (o ficheiro existe e tem essas linhas, o teste existe, a verificação correu); o que não bate volta-lhe para corrigir. Corre com o provedor e o modelo do Co-Dev.
+7. Tudo fica na base do Project (`integration_reviews`, migração 19) com as pontas, o commit e a árvore exactos.
 
 **Limites**
 
 - As verificações correm numa árvore acabada de sair do git: têm de instalar o que precisam (por exemplo `npm ci && npm test`).
-- Se uma verificação falhar ou uma regra partir, o revisor não corre (não gasta tokens numa alteração que não pode entrar).
+- Se uma verificação falhar, uma regra partir ou a especificação não acompanhar, o revisor não corre (não gasta tokens numa alteração que não pode entrar).
+- A especificação lê-se no momento da revisão: ligar a porta guiada depois não torna velha uma revisão já feita.
 - O revisor nunca age sozinho: só corre quando pedes a revisão.
 
 <sub>Cobre: `integration:request`, `integration:cancel`, `integration:detected`</sub>
@@ -1151,13 +1153,13 @@ Ligado (por omissão), o Co-Dev só muda código de produção quando o pedido �
 
 1. O «Save» manda a operação `settings` com `guided` ao `project_apply`; o store guarda-a na coluna `projects.guided` (migração 21, ligada por omissão nos projectos que já existiam).
 2. No backend, antes de cada escrita, a porta (`guided_gate` do `codev_agent`) recusa um ficheiro de produção (`reverse::is_production`: código-fonte que não é teste, documento nem vendored) quando a conversa não tem issue nem requisito ligado, e explica ao modelo o caminho: `spec.trace`, perguntar, escrever o requisito, `ide` `work.bind`.
-3. O `work.bind` (conjunto 21) pergunta SEMPRE à pessoa: com `requirement` o requisito tem de existir e ter critérios, e a ligação vale para a conversa; com `trivial` vale só para o pedido actual. A decisão vai para o registo de auditoria como as outras acções `ide`.
+3. Na revisão de integração, com a porta ligada, a especificação tem de ter acompanhado a mudança (o requisito da issue cobre o código que mudou, nenhum código de produção fica sem requisito, sem erros novos na especificação): ver «Pedir revisão» em «Rever e integrar».
+4. O `work.bind` (conjunto 21) pergunta SEMPRE à pessoa: com `requirement` o requisito tem de existir e ter critérios, e a ligação vale para a conversa; com `trivial` vale só para o pedido actual. A decisão vai para o registo de auditoria como as outras acções `ide`.
 
 **Limites**
 
 - Só as conversas novas (conjunto 21) passam pela porta; uma conversa antiga retoma como era.
 - O Co-Dev sem janela (`agent -p`) e as medições do harness não têm quem responda: não são guiados.
-- Ainda não: a revisão de integração confirmar que a especificação acompanhou a mudança.
 
 <sub>Cobre: `pj-submit`</sub>
 

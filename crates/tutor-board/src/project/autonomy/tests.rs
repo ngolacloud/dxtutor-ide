@@ -393,6 +393,7 @@ fn review() -> Review {
         }],
         arch_rules: true,
         arch: vec![],
+        spec: vec![],
         conflicts: vec![],
         scan: None,
         verdict: Some(Verdict {

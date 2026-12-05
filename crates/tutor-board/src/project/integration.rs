@@ -15,6 +15,9 @@
 //! integrity, the checks, the criteria, the approval) and asks it right before integrating. A
 //! review is one row of `integration_reviews` (migration 19): the tips and the candidate, what
 //! each check ran and gave, the architect's findings, and the reviewer's verdict.
+//!
+//! E4b: with the project's guided gate on, condition 1 also asks that the specification followed the
+//! change ([`super::spec::follow`], findings in `integration_reviews.spec`, migration 22).
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -123,6 +126,10 @@ pub struct Review {
     /// the architect's rules exist in the project (`.dxtutor/architecture.toml`)
     pub arch_rules: bool,
     pub arch: Vec<ArchFinding>,
+    /// E4b: how the specification did not follow the change (empty: it did, the project has none, or its
+    /// guided gate is off)
+    #[serde(default)]
+    pub spec: Vec<super::spec::Follow>,
     /// the files that conflict (state `conflict`)
     pub conflicts: Vec<String>,
     /// the secret scan of what the candidate brings (masked report), when it ran
@@ -141,8 +148,8 @@ pub struct Review {
     pub updated: i64,
 }
 
-const INSERT_COLS: &str = "key, target, base, branch, head, candidate, tree, criteria, required, checks, arch_rules, arch, conflicts, scan, verdict, reviewer, tokens_in, tokens_out, state, error, actor, created, updated";
-const COLS: &str = "id, key, target, base, branch, head, candidate, tree, criteria, required, checks, arch_rules, arch, conflicts, scan, verdict, reviewer, tokens_in, tokens_out, state, error, actor, created, updated";
+const INSERT_COLS: &str = "key, target, base, branch, head, candidate, tree, criteria, required, checks, arch_rules, arch, conflicts, scan, verdict, reviewer, tokens_in, tokens_out, state, error, actor, created, updated, spec";
+const COLS: &str = "id, key, target, base, branch, head, candidate, tree, criteria, required, checks, arch_rules, arch, conflicts, scan, verdict, reviewer, tokens_in, tokens_out, state, error, actor, created, updated, spec";
 
 fn j<T: Serialize>(v: &T) -> String {
     serde_json::to_string(v).unwrap_or_else(|_| "null".into())
@@ -182,6 +189,7 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Review> {
         actor: r.get(21)?,
         created: r.get(22)?,
         updated: r.get(23)?,
+        spec: serde_json::from_str(&parse(24)?).unwrap_or_default(),
     })
 }
 
@@ -189,7 +197,7 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Review> {
 pub fn insert(c: &Connection, root: &str, v: &Review) -> Result<i64, ProjectError> {
     c.execute(
         &format!(
-            "INSERT INTO integration_reviews (root, {INSERT_COLS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)"
+            "INSERT INTO integration_reviews (root, {INSERT_COLS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)"
         ),
         params![
             root,
@@ -216,6 +224,7 @@ pub fn insert(c: &Connection, root: &str, v: &Review) -> Result<i64, ProjectErro
             v.actor,
             v.created,
             v.updated,
+            j(&v.spec),
         ],
     )?;
     Ok(c.last_insert_rowid())
@@ -225,7 +234,7 @@ pub fn insert(c: &Connection, root: &str, v: &Review) -> Result<i64, ProjectErro
 pub fn update(c: &Connection, root: &str, v: &Review, now: i64) -> Result<(), ProjectError> {
     let n = c.execute(
         "UPDATE integration_reviews SET checks = ?3, arch_rules = ?4, arch = ?5, scan = ?6, verdict = ?7, reviewer = ?8,
-                tokens_in = ?9, tokens_out = ?10, state = ?11, error = ?12, updated = ?13
+                tokens_in = ?9, tokens_out = ?10, state = ?11, error = ?12, updated = ?13, spec = ?14
          WHERE root = ?1 AND id = ?2",
         params![
             root,
@@ -241,6 +250,7 @@ pub fn update(c: &Connection, root: &str, v: &Review, now: i64) -> Result<(), Pr
             v.state,
             v.error,
             now,
+            j(&v.spec),
         ],
     )?;
     if n == 0 {
@@ -599,6 +609,16 @@ fn checks_condition(f: &GateFacts) -> Condition {
                     Some(l) => format!("{}:{l} {}", a.path, a.rule),
                     None => format!("{} {}", a.path, a.rule),
                 })
+                .collect(),
+        );
+    }
+    if !r.spec.is_empty() {
+        return cond(
+            false,
+            "spec",
+            r.spec
+                .iter()
+                .map(|s| format!("{} {}", s.subject, s.code))
                 .collect(),
         );
     }

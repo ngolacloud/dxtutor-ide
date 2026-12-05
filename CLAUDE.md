@@ -173,9 +173,18 @@ por omissão (`projects.guided`, migração 21; `Op::Settings{guided}`; caixa «
   nenhum, são recusados. A pergunta mostra o requisito e os critérios, ou o motivo; a decisão vai para a auditoria.
 - **Quem não é guiado:** uma sessão de conjunto < 21 (retoma como era), o projecto com a caixa desligada, e o Co-Dev
   sem janela e as medições do harness (`StartSpec.unguided`: ninguém responde ao `work.bind`).
-- Em falta (E4b): a revisão de integração confirmar que a especificação acompanhou a mudança.
-- Testes: `cargo test -p tutor-board guided migration_21 is_production`, `cargo test -p dxtutor-ide --lib
-  the_guided_gate toolset_21 host_tools`, `tests/project.gate.test.ts`.
+- **A revisão de integração confirma que a especificação acompanhou a mudança (E4b, `spec::follow`, pura):** com a porta
+  ligada e um `docs/spec`, lido como o candidato o tem (a pasta do projecto na worktree temporária), cada achado fecha a
+  1.ª condição da porta (código `spec`, como uma regra do arquitecto partida) e o revisor não corre: `REQUIREMENT_MISSING`
+  (a issue nomeia — título, descrição, critérios — um `RF` que não existe), `CODE_NOT_RECORDED` (o `RF` da issue não cobre
+  nenhum ficheiro de produção mudado; diz-se uma vez, não um `UNTRACED` por ficheiro), `UNTRACED` (produção que nenhum
+  requisito cobre) e `SPEC_ERROR` (um erro do `spec::check` num ficheiro da especificação que a mudança tocou, ou num item
+  que lhe diz respeito). Ficam em `integration_reviews.spec` (migração 22; as revisões antigas têm `[]`). O revisor recebe
+  os requisitos que a mudança toca, com os critérios (`spec_note`), e um critério cumprido à custa de contradizer um
+  deles é `not_met`. A especificação lê-se no momento da revisão: ligar a porta depois não torna velha uma revisão feita.
+- Testes: `cargo test -p tutor-board guided migration_21 migration_22 is_production the_specification_follows
+  a_specification_that_did_not`, `cargo test -p dxtutor-ide --lib the_guided_gate toolset_21 host_tools
+  the_review_asks_that_the_specification`, `tests/project.gate.test.ts`, `tests/integration.test.ts`.
 
 ### Tokens do agente v2 (fase 1)
 
@@ -562,7 +571,8 @@ aceitação da issue e (3) o responsável REGISTOU a aprovação funcional. A fa
 
 **A porta vive no Rust** (`tutor_board::project::integration::gate`, pura) e é perguntada outra vez no clique de
 «Integrar», com os factos lidos nesse momento. Integra-se só se as três valem para as pontas de AGORA: (1) todas as
-verificações obrigatórias passaram (exit 0) no candidato e as regras do arquitecto não acharam nada; (2) o revisor deu
+verificações obrigatórias passaram (exit 0) no candidato e as regras do arquitecto não acharam nada (e, com a porta
+guiada da E4, a especificação acompanhou a mudança); (2) o revisor deu
 `met` a cada critério, com evidência, para esse candidato e esses critérios; (3) a aprovação funcional existe e foi
 dada para os critérios de agora (`issues.functional_criteria`, migração 19). Qualquer mudança de uma ponta, das
 verificações ou dos critérios torna a revisão velha (`stale_*`); sem verificações (`none_set`) nunca abre.

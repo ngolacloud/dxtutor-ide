@@ -36,7 +36,7 @@ use tutor_agent::{
 use tutor_board::project::integration::{
     self as ig, ArchFinding, CheckRun, Evidence, Gate, GateFacts, Review, Tips, Verdict,
 };
-use tutor_board::project::{Check, GateData, ProjectStore};
+use tutor_board::project::{spec, Check, GateData, ProjectStore};
 use tutor_eval::gitwork::{codev as wt, integrate as gi};
 
 use crate::board::{actor, ide_audit_entry, now_ms, IdeAudit};
@@ -446,6 +446,12 @@ pub struct Job {
     env: Option<HashMap<String, String>>,
     by: By,
     command: String,
+    /// E4b: the project's guided gate is on — the review asks that the specification followed the change
+    guided: bool,
+    /// E4b: the ids the issue names (its title, description and criteria)
+    requirements: Vec<String>,
+    /// E4b: the specification's requirements the change touches, for the reviewer's brief
+    spec_note: String,
 }
 
 /// A job that ends (or is dropped without running) is no longer running.
@@ -544,6 +550,7 @@ pub fn request_as(
         checks: vec![],
         arch_rules: false,
         arch: vec![],
+        spec: vec![],
         conflicts: vec![],
         scan: None,
         verdict: None,
@@ -655,6 +662,14 @@ pub fn request_as(
             env,
             by,
             command: command.to_string(),
+            guided: f.data.guided,
+            requirements: spec::ids_in(&format!(
+                "{}\n{}\n{}",
+                f.data.title,
+                f.data.description,
+                f.data.criteria.join("\n")
+            )),
+            spec_note: String::new(),
         }),
     })
 }
@@ -781,6 +796,37 @@ impl Job {
         Ok((any, out))
     }
 
+    /// E4b: with the guided gate on, did the specification follow the change? The project's folder as the
+    /// candidate has it, the files it changes there and the ids the issue names ([`spec::follow`]); and the
+    /// requirements it touches, for the reviewer.
+    fn spec_follow(&self) -> Result<(Vec<spec::Follow>, String), String> {
+        if !self.guided {
+            return Ok((vec![], String::new()));
+        }
+        let changed = gi::changed(
+            &self.at.git_dir(),
+            &self.review.tips.base,
+            &self.review.candidate,
+        )?;
+        let sub = self.at.in_repo();
+        let rel: Vec<String> = changed
+            .iter()
+            .filter_map(|p| {
+                if sub.is_empty() {
+                    Some(p.clone())
+                } else {
+                    Path::new(p)
+                        .strip_prefix(&sub)
+                        .ok()
+                        .map(|r| r.display().to_string())
+                }
+            })
+            .collect();
+        let s = spec::load(&self.at.checks_dir(&self.dir));
+        let found = spec::follow(&s, &rel, &self.requirements);
+        Ok((found, spec_note(&s, &rel, &self.requirements)))
+    }
+
     fn finish(&mut self, emit: &Emit, outcome: &str, reason: Option<String>) {
         self.save();
         let _ = gi::discard(
@@ -841,6 +887,18 @@ impl Job {
                 return self.finish(&emit, "failed", why);
             }
         }
+        match self.spec_follow() {
+            Ok((found, note)) => {
+                self.review.spec = found;
+                self.spec_note = note;
+            }
+            Err(e) => {
+                self.review.state = "failed".into();
+                self.review.error = Some(format!("the specification could not be read: {e}"));
+                let why = self.review.error.clone();
+                return self.finish(&emit, "failed", why);
+            }
+        }
         // the secret scan of what the candidate brings: shown now, enforced when it is integrated
         self.review.scan = tutor_protect::scan::scan(
             self.at.dir(),
@@ -855,12 +913,22 @@ impl Job {
             .filter(|c| !c.passed)
             .map(|c| c.name.clone())
             .collect();
-        if !failed.is_empty() || !self.review.arch.is_empty() {
+        if !failed.is_empty() || !self.review.arch.is_empty() || !self.review.spec.is_empty() {
             self.review.state = "checked".into();
-            let why = if failed.is_empty() {
+            let why = if !failed.is_empty() {
+                format!("checks failed: {}", failed.join(", "))
+            } else if !self.review.arch.is_empty() {
                 format!("{} architecture rule(s) broken", self.review.arch.len())
             } else {
-                format!("checks failed: {}", failed.join(", "))
+                format!(
+                    "the specification did not follow the change: {}",
+                    self.review
+                        .spec
+                        .iter()
+                        .map(|s| format!("{} {}", s.subject, s.code))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
             };
             return self.finish(&emit, "failed", Some(why));
         }
@@ -873,7 +941,8 @@ impl Job {
         };
         let outcome = made.and_then(|(provider, model)| {
             self.review.reviewer = Some(model.clone());
-            let brief = brief(&self.review, &self.title, &self.dod, &self.at)?;
+            let mut brief = brief(&self.review, &self.title, &self.dod, &self.at)?;
+            brief.push_str(&self.spec_note);
             let em = emit.clone();
             let (at, key, id) = (self.at.clone(), self.review.key.clone(), self.review.id);
             run_reviewer(
@@ -927,8 +996,52 @@ meets it: met, not_met or unclear, with evidence — files and lines of this tre
 exercise it (`test`, by name) and check output (`output`, by the check's name, quoting it). When the \
 diff is not enough, read the code with read, grep and glob: you are in a checkout of exactly the tree \
 that would land, and you cannot change anything. Never invent evidence: what you cannot show is \
-unclear. Judge only the criteria — not style, not other work. When you are done, call review_verdict \
-once with every criterion; if it reports problems, fix them and call it again; then end your turn.";
+unclear. Judge only the criteria — not style, not other work. When the brief lists the specification's \
+requirements the change touches, a criterion the change meets by contradicting one of them (the \
+specification not updated with it) is not_met: say which requirement in its note. When you are done, call \
+review_verdict once with every criterion; if it reports problems, fix them and call it again; then end \
+your turn.";
+
+/// At most this many requirements in the reviewer's brief.
+const SPEC_NOTE_MAX: usize = 10;
+
+/// E4b: the reviewer's section on the specification — the requirements the issue names and those whose code
+/// the change touches, with their criteria as the candidate has them (empty: none).
+fn spec_note(s: &spec::Spec, changed: &[String], issue: &[String]) -> String {
+    let mut ids: Vec<String> = vec![];
+    for i in issue {
+        let i = i.to_uppercase();
+        if i.starts_with("RF-") && s.requirements.iter().any(|r| r.id == i) && !ids.contains(&i) {
+            ids.push(i);
+        }
+    }
+    for p in changed {
+        for h in spec::trace(s, p).direct {
+            if h.id.starts_with("RF-") && !ids.contains(&h.id) {
+                ids.push(h.id);
+            }
+        }
+    }
+    if ids.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from(
+        "\nThe specification's requirements this change touches (docs/spec, as this tree has it):\n",
+    );
+    for id in ids.iter().take(SPEC_NOTE_MAX) {
+        let Some(r) = s.requirements.iter().find(|r| &r.id == id) else {
+            continue;
+        };
+        out.push_str(&format!(
+            "- {} — {} ({}:{})\n",
+            r.id, r.title, r.file, r.line
+        ));
+        for c in &r.criteria {
+            out.push_str(&format!("    - {c}\n"));
+        }
+    }
+    out
+}
 
 /// The reviewer's first message: the issue, the criteria, the DoD, the checks and the diff — never
 /// the whole repository.
