@@ -1736,6 +1736,15 @@ pub fn send_with_images(
         Some(q) => {
             // slash commands do projecto (.dxtutor/commands): o modelo recebe o prompt expandido
             let q = match extensions::expand(&s.project_root, &q) {
+                // E3: the host computes the plan from the folder as it is and gives it with the request
+                Some((name, prompt)) if name == extensions::REVERSE_COMMAND => {
+                    let work = s.agent.ctx.root.clone();
+                    let dir = match s.board_root.strip_prefix(&s.project_root) {
+                        Ok(rel) => work.join(rel),
+                        Err(_) => s.board_root.clone(),
+                    };
+                    format!("{prompt}{}", reverse_plan_note(&dir))
+                }
                 Some((_, prompt)) => prompt,
                 None => q,
             };
@@ -2811,6 +2820,36 @@ fn project_path(p: Option<&str>) -> Result<Option<String>, String> {
 
 /// H2: the folder whose Project (board, issues) work in `project` belongs to: that project's folder of
 /// the workspace `root`, or `root` itself without one.
+/// E3: the plan of `/reverse` for `dir`, from its files and its specification as they are now
+/// (`tutor_board::project::reverse::plan`, pure): units, phases already done, and the estimate before anything runs.
+/// Computed again on each `/reverse`, so a stopped run resumes from the documents it wrote.
+pub fn reverse_plan_note(dir: &Path) -> String {
+    use tutor_board::project::{reverse, spec};
+    static PRICED: std::sync::Once = std::sync::Once::new();
+    PRICED.call_once(|| {
+        reverse::set_prices(
+            tutor_agent::cost::PRICES
+                .iter()
+                .map(|(m, input, output, _)| (m.to_string(), *input, *output))
+                .collect(),
+        )
+    });
+    let files: Vec<(String, u64)> = tutor_agent::issue_prompt::project_files(dir, 20_000)
+        .into_iter()
+        .map(|p| {
+            let size = std::fs::metadata(dir.join(&p))
+                .map(|m| m.len())
+                .unwrap_or(0);
+            (p, size)
+        })
+        .collect();
+    let plan = reverse::plan(&files, &spec::load(dir), &|p| dir.join(p).exists());
+    format!(
+        "\n\n## Plano do anfitrião (calculado agora a partir da pasta)\n\n```json\n{}\n```\n",
+        serde_json::to_string_pretty(&plan).unwrap_or_default()
+    )
+}
+
 pub fn board_root(root: &Path, project: Option<&str>) -> Result<PathBuf, String> {
     Ok(match project_path(project)? {
         Some(p) => root.join(p),
@@ -4290,6 +4329,29 @@ mod tests {
     }
 
     #[test]
+    fn the_reverse_plan_comes_from_the_folder_and_resumes_from_the_documents_written() {
+        let d = tempfile::tempdir().unwrap();
+        let put = |p: &str, t: &str| {
+            let f = d.path().join(p);
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(f, t).unwrap();
+        };
+        put("src/orders/mod.rs", "pub fn total() -> u32 { 1 }\n");
+        put("src/products/mod.rs", "pub fn list() {}\n");
+        let note = reverse_plan_note(d.path());
+        assert!(note.contains("Plano do anfitrião"), "{note}");
+        assert!(note.contains("\"next\": \"scout\""), "{note}");
+        assert!(note.contains("docs/spec/modules/src-orders.md"), "{note}");
+        assert!(note.contains("claude-sonnet-5-5"), "priced: {note}");
+        put(
+            "docs/spec/README.md",
+            "# Shop\n\n## Contexto\n\n- Mercado: Angola\n",
+        );
+        let note = reverse_plan_note(d.path());
+        assert!(note.contains("\"next\": \"modules\""), "{note}");
+    }
+
+    #[test]
     fn extensions_status_trust_and_slash_commands() {
         let proj = tempfile::tempdir().unwrap();
         let cfg = tempfile::tempdir().unwrap();
@@ -4316,6 +4378,7 @@ mod tests {
                 ("rever", false),
                 ("backlog", true),
                 ("spec", true),
+                ("reverse", true),
                 ("project", true),
                 ("compact", true)
             ]

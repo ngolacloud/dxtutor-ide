@@ -133,10 +133,28 @@ modelo de venda, onde corre, dados pessoais), `requirements.md` (`## RF-n — t�
   trabalha (uma worktree, no Multi Co-Dev). O `/spec <contexto>` (comando embutido) pergunta primeiro, num só
   `ask_human` (mercado, moeda, público, venda, onde corre, dados pessoais e a lei, metas de qualidade), e escreve só em
   `docs/spec`/`docs/adr`, pelo editor (E1); o `/backlog` passa a nomear o RF de cada issue; a skill `specification`
-  diz para fazer `spec.trace` antes de mudar código. Seguem-se a vista na UI e a ligação issue↔RF (E2b), o reverso (E3)
-  e a porta guiada (E4).
+  diz para fazer `spec.trace` antes de mudar código. Seguem-se a vista na UI e a ligação issue↔RF (E2b), o reverso (E3,
+  abaixo) e a porta guiada (E4).
 - Testes: `cargo test -p tutor-board spec::`, `cargo test -p dxtutor-ide --lib ide_tool host_tools`,
   `cargo test -p tutor-agent extensions::`.
+
+### A especificação do código que já existe (E3, `tutor_board::project::reverse`, `/reverse`)
+
+O reverso (a ideia da engenharia reversa para especificações — crédito ao projecto Reversa só pela ideia; nada do
+texto dele) é nativo e não precisa de outro conjunto de ferramentas: o `/reverse <contexto>` é um comando embutido e,
+ao expandi-lo, o `codev_agent::send` junta-lhe o plano que o anfitrião calcula da pasta em que a sessão trabalha
+(`reverse_plan_note`: `project_files` + tamanhos, `spec::load`, preços do `tutor_agent::cost::PRICES`).
+- **O plano é puro** (`reverse::plan`): as unidades (pastas debaixo dos contentores `src`/`crates`/`apps`…, divididas
+  enquanto passam de 60 ficheiros, no máximo 40; testes, vendored e gerados não contam), as fases — `scout`
+  (`docs/spec/README.md`), `modules` (`docs/spec/modules/<unidade>.md`), `rules` (RN e RF com o `Código:` real),
+  `architecture` (`docs/spec/architecture.md`, Mermaid de contexto e contentores, que o Studio importa), `quality`
+  (RNF, RT e ADR `Proposto`) e `review` (`spec.check` sem erros) —, as feitas (deduzidas dos ficheiros: parar e voltar
+  a escrever `/reverse` continua onde ficou) e a estimativa (intervalo de tokens e dólares por modelo) do que falta.
+- **O pedido** manda mostrar o plano e perguntar (`ask_human`, uma vez) antes de ler, fazer UMA fase por turno e parar,
+  escrever só documentos (pelo editor, E1), e marcar o que só se deduziu com `Confiança: inferida`, que o `spec.check`
+  dá como lacuna `INFERRED` até uma pessoa o confirmar.
+- Testes: `cargo test -p tutor-board reverse:: spec::`, `cargo test -p tutor-agent extensions::`,
+  `cargo test -p dxtutor-ide --lib the_reverse_plan extensions_status`.
 
 ### Tokens do agente v2 (fase 1)
 

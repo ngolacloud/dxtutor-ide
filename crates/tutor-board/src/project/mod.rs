@@ -33,6 +33,7 @@ pub mod integration;
 pub mod methods;
 pub mod plan;
 pub mod reports;
+pub mod reverse;
 pub mod risks;
 pub mod runbooks;
 pub mod schema;

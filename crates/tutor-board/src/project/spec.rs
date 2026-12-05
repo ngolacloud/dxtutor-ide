@@ -226,6 +226,13 @@ impl Spec {
         self.items().find(|i| i.id == id)
     }
 
+    /// E3: how many items are confirmed by a person (🟢: no `Confiança:` or `confirmada`) and how many were only
+    /// inferred from the code (🟡: `Confiança: inferida`). The gaps (🔴) are [`check`]'s.
+    pub fn confidence(&self) -> (usize, usize) {
+        let inferred = self.items().filter(|i| inferred(i)).count();
+        (self.items().count() - inferred, inferred)
+    }
+
     pub fn adr(&self, id: &str) -> Option<&Adr> {
         let n = adr_number(id)?;
         self.adrs.iter().find(|a| a.number == n)
@@ -238,7 +245,7 @@ pub struct Problem {
     /// Stable, for the UI: `NO_SPEC`, `CONTEXT_GAP`, `DUP_ID`, `WRONG_FILE`, `BAD_ID`, `NO_CRITERIA`,
     /// `CRITERION_NOT_GWT`, `NO_PRIORITY`, `BAD_PRIORITY`, `NFR_NO_CHARACTERISTIC`, `NFR_BAD_CHARACTERISTIC`,
     /// `NFR_NO_METRIC`, `NFR_NO_VERIFICATION`, `BAD_REF`, `BAD_PATH`, `CODE_NOT_FOUND`, `NO_CODE`, `ADR_BAD_NAME`,
-    /// `ADR_NO_STATUS`, `ADR_BAD_STATUS`, `ADR_MISSING_SECTION`, `UNREADABLE`.
+    /// `ADR_NO_STATUS`, `ADR_BAD_STATUS`, `ADR_MISSING_SECTION`, `UNREADABLE`, `INFERRED` (E3).
     pub code: &'static str,
     /// `error`: the spec is wrong; `gap`: something is missing that only the human can answer.
     pub severity: &'static str,
@@ -691,6 +698,17 @@ impl Spec {
     }
 }
 
+/// `Confiança: inferida` (or `Confidence: inferred`): written from the code, not confirmed by a person.
+pub fn inferred(it: &Item) -> bool {
+    field(it, &["confiança", "confianca", "confidence"]).is_some_and(|c| {
+        let f = fold(c);
+        f.starts_with("inferid")
+            || f.starts_with("inferred")
+            || f.starts_with("baixa")
+            || f.starts_with("low")
+    })
+}
+
 /// See [`Spec::check`].
 pub fn check(s: &Spec) -> Vec<Problem> {
     let mut v: Vec<Problem> = s.parse_problems.clone();
@@ -1019,6 +1037,16 @@ pub fn check(s: &Spec) -> Vec<Problem> {
             ));
         }
     }
+    for it in s.items().filter(|i| inferred(i)) {
+        v.push(problem(
+            "INFERRED",
+            true,
+            &it.file,
+            it.line,
+            &it.id,
+            format!("{} was inferred from the code: the human confirms it (then «Confiança: confirmada») or corrects it", it.id),
+        ));
+    }
     v.sort_by_key(|p| (p.severity != "error", p.file.clone(), p.line));
     v
 }
@@ -1281,6 +1309,22 @@ mod tests {
         assert!(codes.contains(&"WRONG_FILE"));
         assert!(codes.contains(&"BAD_ID"));
         assert_eq!(p.iter().filter(|x| x.code == "BAD_PATH").count(), 2);
+    }
+
+    #[test]
+    fn what_was_inferred_from_the_code_is_a_gap_until_a_person_confirms_it() {
+        let d = tempfile::tempdir().unwrap();
+        write(
+            d.path(),
+            "docs/spec/requirements.md",
+            "## RF-1 — a\nPrioridade: Must\nConfiança: inferida\nCritérios:\n- Dado a, quando b, então c\n\n## RF-2 — b\nPrioridade: Must\nConfiança: confirmada\nCritérios:\n- Dado a, quando b, então c\n",
+        );
+        let s = load(d.path());
+        assert_eq!(s.confidence(), (1, 1));
+        let p = check(&s);
+        let inf: Vec<&Problem> = p.iter().filter(|x| x.code == "INFERRED").collect();
+        assert_eq!(inf.len(), 1);
+        assert_eq!((inf[0].id.as_str(), inf[0].severity), ("RF-1", "gap"));
     }
 
     #[test]
