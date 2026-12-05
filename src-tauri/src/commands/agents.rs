@@ -95,16 +95,18 @@ pub async fn agents_worktree_create(
     from: Option<String>,
 ) -> Result<WorktreeInfo, String> {
     let (base, file) = (base(&app)?, super::codev_worktree::setup_file(&app)?);
+    let mut on = super::codev_worktree::progress(&app, "agent", &root, &key, None);
     blocking(move || {
         agents::check_agent_key(&key)?;
         let r = Path::new(root.trim());
-        codev::create_with(
+        codev::create_with_progress(
             r,
             &base,
             &key,
             &agents::branch_of(&key),
             &command,
             &crate::worktree_setup::options(&file, r, from),
+            &mut on,
         )
     })
     .await

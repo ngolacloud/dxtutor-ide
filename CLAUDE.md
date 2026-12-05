@@ -1133,7 +1133,7 @@ cada fonte. Feature tipada (A7/A8). Regras:
 
 ## Worktrees prontas a usar (`tutor_eval::gitwork::setup`, `ui-app/src/features/worktrees/`, 2026-12-05)
 
-Fase 5a (Orca/Cursor/T3 só como referência). Uma worktree nova (do Co-Dev, Multi Co-Dev fase 3, ou de um agente
+Fases 5a e 5b (Orca/Cursor/T3 só como referência). Uma worktree nova (do Co-Dev, Multi Co-Dev fase 3, ou de um agente
 externo) recebe da árvore principal, além do checkout, o que a PESSOA configurou para o repositório: caminhos a ligar
 (`node_modules`, um venv) e ficheiros a copiar (`.env`). Regras (no Rust, com testes contra repositórios reais):
 - **O setup é da pessoa, nunca do projecto:** `app_config_dir/worktree-setup.json`, por `codev::repo_id` (os 12 hex do
@@ -1151,11 +1151,21 @@ externo) recebe da árvore principal, além do checkout, o que a PESSOA configur
   (partilhado pelas worktrees; a árvore principal já o ignorava).
 - Um `.env` copiado é aprendido pela redacção (`learn_root` da pasta de destino). Na sandbox do Co-Dev só a worktree é
   gravável: através de uma ligação lê-se, não se escreve.
-- **«A partir de»:** `from` (ramo, tag ou commit) só para um ramo NOVO; o plano resolve-o para o commit exacto. Na UI dos
-  agentes, depois de «Numa worktree nova», escolhe-se o ponto de partida (o `git_refs`: o actual, os locais, os remotos, as
-  tags). O Co-Dev ainda usa o HEAD (o `from` dos comandos fica para a 5b, com a criação em fundo e o progresso).
+- **«A partir de»:** `from` (ramo, tag ou commit) só para um ramo NOVO; o plano resolve-o para o commit exacto. O
+  escolhedor é um só (`services.worktrees.chooseFrom`, o `git_refs`: o actual, os locais, os remotos, as tags): os agentes
+  depois de «Numa worktree nova», o Co-Dev (5b) antes da aprovação de uma worktree com ramo novo (`prepare` planeia outra
+  vez com o `from`; fechar a lista não começa a issue). O diálogo do Co-Dev mostra também o setup e o ponto de partida
+  (`approvalList`).
+- **Criação em fundo (5b):** `codev::create_with_progress` diz cada passo a um callback (`Progress {step, total, line,
+  state: running|done|present|failed, error}`; a linha é a do comando aprovado); o anfitrião (`codev_worktree::
+  create_reporting`, `agents_worktree_create`) emite `worktree://progress` com `owner` (`codev`/`agent`), `root`, `key` e
+  `project`. Na UI, o cartão `#wt-progress` (`features/worktrees`: `domain/progress.ts`, `application/creations.ts`,
+  `ui/progress-view.ts`) mostra os passos; uma falha espera pela pessoa (`services.worktrees.fail` → «Tentar outra vez» =
+  o MESMO comando aprovado, que o Rust volta a planear e recusa se o repositório mudou; «Cancelar» = não começa). Uma
+  criação acabada sai sozinha, salvo se parte do setup falhou (fica até «Fechar»). Sem o cartão (testes, browser), uma
+  falha só se diz, como antes. O `lock` das sessões continua: outra issue espera que esta worktree esteja pronta.
 - Testes: `cargo test -p tutor-eval gitwork::`, `cargo test -p dxtutor-ide worktree_setup codev_worktree agents::`,
-  `tests/worktrees.test.ts` e `tests/agents.test.ts`.
+  `tests/worktrees.test.ts`, `tests/worktrees.progress.test.ts`, `tests/agents.test.ts` e `tests/codev.worktrees.test.ts`.
 
 ## A barra de título é nossa (`ui-app/src/features/titlebar/`, 2026-12-01)
 

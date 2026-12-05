@@ -19,6 +19,12 @@ export interface WorktreePlan {
   newBranch: boolean;
   /** os comandos exactos, um por linha (vazio quando existe) */
   command: string;
+  /** fase 5b: de onde começa o ramo novo, como pedido (ausente: o HEAD da árvore principal) */
+  from?: string;
+  /** o que a worktree recebe do setup da pessoa (ligações, cópias, a linha do `info/exclude`) */
+  setup?: { kind: string; path: string }[];
+  /** as entradas do setup que não se fazem, e porquê */
+  skipped?: { kind: string; path: string; reason: string }[];
 }
 
 /** Um ficheiro que a worktree mudou desde que o ramo saiu da árvore principal. */
@@ -96,6 +102,9 @@ export function parsePlan(v: unknown): WorktreePlan | null {
     exists: v.exists === true,
     newBranch: v.newBranch === true,
     command: str(v.command),
+    ...(typeof v.from === "string" && v.from ? { from: v.from } : {}),
+    ...(Array.isArray(v.setup) && v.setup.length ? { setup: v.setup.filter(isObj).map((x) => ({ kind: str(x.kind), path: str(x.path) })) } : {}),
+    ...(Array.isArray(v.skipped) && v.skipped.length ? { skipped: v.skipped.filter(isObj).map((x) => ({ kind: str(x.kind), path: str(x.path), reason: str(x.reason) })) } : {}),
   };
 }
 

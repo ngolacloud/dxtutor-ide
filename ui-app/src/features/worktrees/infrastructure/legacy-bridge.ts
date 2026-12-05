@@ -1,11 +1,14 @@
 /* ═════════ feature `worktrees` — legacy bridge ═════════
-   O ÚNICO ficheiro da feature que toca em `window` (A8): a pasta aberta da app desktop (`DXR.root`) e a paleta.
+   O ÚNICO ficheiro da feature que toca em `window` (A8): a pasta aberta da app desktop (`DXR.root`), a paleta e o
+   `CMD` dela.
    Lido NO ACTO (o desktop avalia depois). */
 import type { WorkspacePort } from "../application/ports";
 
+interface PalItem { l: string; d?: string; run: () => void }
 interface Globals {
   DXR?: { root?: string };
   CMD?: [string, string, () => unknown][];
+  palette?: (pre: string, cfg: { ph?: string; items?: PalItem[] }) => void;
 }
 const G = window as unknown as Globals;
 
@@ -18,4 +21,19 @@ export function paletteCommand(label: string, keys: string, run: () => void): vo
   const i = cmd.findIndex((c) => c[0] === label);
   if (i >= 0) cmd[i] = [label, keys, run];
   else cmd.push([label, keys, run]);
+}
+
+/** A paleta como lista: resolve com o id escolhido, ou null se fechar sem escolha. */
+export function pick(title: string, items: { id: string; label: string; detail?: string }[]): Promise<string | null> {
+  return new Promise((res) => {
+    let settled = false;
+    const done = (v: string | null): void => { if (!settled) { settled = true; res(v); } };
+    if (!G.palette) { done(null); return; }
+    G.palette("", { ph: title, items: items.map((i) => ({ l: i.label, d: i.detail, run: () => done(i.id) })) });
+    const watch = setInterval(() => {
+      if (settled) { clearInterval(watch); return; }
+      const pal = document.getElementById("pal");
+      if (!pal || !pal.classList.contains("show")) { clearInterval(watch); done(null); }
+    }, 300);
+  });
 }

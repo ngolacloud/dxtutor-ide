@@ -261,6 +261,7 @@ fn not_of_another_project(
 
 /// Creates the worktree of `key` with the approved `command` (and the same `opts` as its plan); an existing one is
 /// returned as it is.
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub fn create(
     db: &Path,
@@ -271,6 +272,32 @@ pub fn create(
     command: &str,
     decided_at: Option<i64>,
     opts: &wt::Options,
+) -> Result<WorktreeInfo, String> {
+    create_reporting(
+        db,
+        base,
+        root,
+        board,
+        key,
+        command,
+        decided_at,
+        opts,
+        &mut |_| {},
+    )
+}
+
+/// [`create`], telling `on` each step of the creation as it starts and ends (`wt::Progress`).
+#[allow(clippy::too_many_arguments)]
+pub fn create_reporting(
+    db: &Path,
+    base: &Path,
+    root: &str,
+    board: &str,
+    key: &str,
+    command: &str,
+    decided_at: Option<i64>,
+    opts: &wt::Options,
+    on: &mut dyn FnMut(wt::Progress),
 ) -> Result<WorktreeInfo, String> {
     let at = Place {
         root: root.into(),
@@ -309,7 +336,7 @@ pub fn create(
         decided_at,
     )
     .map_err(|e| format!("não foi feito: o registo de auditoria não o gravou ({e})"))?;
-    let r = wt::create_with(dir, base, &name, &branch, command, opts);
+    let r = wt::create_with_progress(dir, base, &name, &branch, command, opts, on);
     // the real path: how the worktree is found again (`owner_by_log`)
     let scope = match &r {
         Ok(w) => format!(
@@ -595,6 +622,52 @@ mod tests {
             .unwrap()
             .map(Result::unwrap)
             .collect()
+    }
+
+    #[test]
+    fn a_failed_creation_is_told_step_by_step_audited_and_can_be_tried_again() {
+        let (r, data, db, root) = setup();
+        let key = store(&db).unwrap().load(&root, 2).unwrap().issues[0]
+            .key
+            .clone();
+        let base = data.path().join("worktrees");
+        let p = plan(&db, &base, &root, &root, &key, &Default::default()).unwrap();
+        let lock = r
+            .path()
+            .join(".git/refs/heads")
+            .join(format!("{}.lock", p.branch));
+        std::fs::create_dir_all(lock.parent().unwrap()).unwrap();
+        std::fs::write(&lock, "").unwrap();
+        let mut seen = vec![];
+        let run = |seen: &mut Vec<(usize, &'static str)>| {
+            create_reporting(
+                &db,
+                &base,
+                &root,
+                &root,
+                &key,
+                &p.command,
+                Some(7),
+                &Default::default(),
+                &mut |x| seen.push((x.step, x.state)),
+            )
+        };
+        assert!(run(&mut seen).is_err());
+        assert_eq!(seen, [(1, "running"), (1, "failed")]);
+        assert_eq!(
+            audit_rows(&db, &root),
+            [
+                ("worktree.create".to_string(), "sent".to_string()),
+                ("worktree.create".to_string(), "failed".to_string()),
+            ]
+        );
+        // the same approved command, once git can do it
+        std::fs::remove_file(&lock).unwrap();
+        let mut seen = vec![];
+        let w = run(&mut seen).unwrap();
+        assert_eq!(seen, [(1, "running"), (1, "done")]);
+        assert_eq!(w.branch.as_deref(), Some(p.branch.as_str()));
+        assert_eq!(audit_rows(&db, &root).len(), 4);
     }
 
     #[test]

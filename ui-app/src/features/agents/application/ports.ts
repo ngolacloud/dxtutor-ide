@@ -21,12 +21,6 @@ export interface WorktreePlan {
   command: string;
 }
 
-/** Um ponto de partida para o ramo novo de uma worktree: um ramo local, um remoto ou uma tag. */
-export interface BaseRef {
-  ref: string;
-  kind: "head" | "branch" | "remote" | "tag";
-}
-
 export interface WorktreeInfo {
   key: string;
   path: string;
@@ -52,8 +46,6 @@ export interface AgentsBackend {
   spawn(r: { id: string; rows: number; cols: number; agent: string; cwd: string }): Promise<string>;
   worktreePlan(root: string, agent: string, from?: string | null): Promise<WorktreePlan>;
   worktreeCreate(root: string, key: string, command: string, from?: string | null): Promise<WorktreeInfo>;
-  /** os ramos, remotos e tags de onde um ramo novo pode começar (o actual primeiro) */
-  bases(root: string): Promise<BaseRef[]>;
   worktrees(root: string): Promise<WorktreeInfo[]>;
   worktreeRemove(root: string, key: string, command?: string): Promise<Removal>;
 }

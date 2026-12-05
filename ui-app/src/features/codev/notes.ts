@@ -237,7 +237,9 @@ export const CODEV_NOTES: FeatureNotes = {
       what:
         "Quando já há um Co-Dev aberto, a issue seguinte trabalha numa worktree git própria, no ramo dela (`feature/dx-12-…`), numa pasta fora do projecto: os ficheiros dos dois nunca se misturam e a tua árvore de trabalho não muda. Cada Co-Dev reserva os ficheiros que escreve; se outro tentar escrever num ficheiro reservado, é recusado e sabe por quem. Por isso a sobreposição de âmbitos já não impede ninguém de começar: as reservas decidem.",
       howTo: [
-        "Com um Co-Dev a trabalhar, manda outra issue ao Co-Dev: aparece o diálogo de aprovação com o comando exacto (`git -C … worktree add -b <ramo> -- <pasta> <commit>`); aprova para ele começar (recusar fica registado e a issue não começa).",
+        "Com um Co-Dev a trabalhar, manda outra issue ao Co-Dev. Se o ramo da issue ainda não existe, escolhe de onde começa: o ramo actual, outro ramo local (para empilhar o trabalho por cima dele), um remoto ou uma tag (fechar a lista não começa nada).",
+        "Aparece o diálogo de aprovação com o comando exacto (`git -C … worktree add -b <ramo> -- <pasta> <commit>`), o que a worktree recebe do teu setup e de onde começa o ramo; aprova para ele começar (recusar fica registado e a issue não começa).",
+        "Enquanto a worktree é criada, um cartão no canto inferior direito mostra cada passo; continuas a trabalhar. Se um passo falha, o cartão mostra o erro: «Tentar outra vez» corre o mesmo comando aprovado, «Cancelar» não começa a issue.",
         "Na faixa «Co-Devs», o cartão dele mostra o ramo (⎇) e quantos ficheiros reservou (passa o rato para ver quais).",
         "☰ «Ficheiros» lista o que ele mudou na worktree; escolher um abre-o só de leitura, ao lado de como estava quando o ramo saiu.",
         "Os hunks dele não se pintam no editor (são de outra árvore): revê-os na conversa — «Aceitar todas»/«Rejeitar todas» — e «Ver no editor» mostra a proposta só de leitura.",
@@ -247,6 +249,8 @@ export const CODEV_NOTES: FeatureNotes = {
       ],
       flow: [
         "`codev_worktree_plan` (só leitura) diz o que vai correr: nada (a worktree existe, ou a pasta não tem git — então vale a regra da fase 2) ou os comandos exactos; o ramo é o registado na issue ou o nome do Project para ela, que fica registado.",
+        "O ponto de partida vem do `git_refs`; o plano é pedido outra vez com ele (`from`, resolvido para o commit exacto) e o mesmo `from` vai na criação. Só um ramo NOVO pergunta: um ramo que já existe é usado como está.",
+        "`codev_worktree_create` diz cada passo pelo evento `worktree://progress` (o `git worktree add`, depois cada ligação e cópia do setup); tentar outra vez volta a pedir o mesmo comando, e o Rust volta a planear: se o repositório mudou entretanto, recusa e diz os comandos novos, e nada corre.",
         "`codev_worktree_create` só corre o comando aprovado e regista-o no registo de auditoria antes e com o resultado (sem auditoria, não corre). A pasta é `<dados da app>/worktrees/<repositório>/<issue>` (com um sufixo do projecto quando a issue é de um projecto dentro do workspace: a mesma chave em dois projectos são duas worktrees): fora do projecto, nunca no `git status` nem nas ferramentas dele.",
         "A sessão abre com a worktree (`codev_agent_start` com `worktree`, que o backend encontra — nunca um caminho vindo da interface): ler, escrever, editar, procurar, `bash` e `run_tests` ficam lá dentro; o Project, a auditoria, os papéis e as permissões continuam os da pasta.",
         "Antes de cada escrita, o backend reserva o ficheiro para a sessão (tabela `file_claims`, migração 18); se outra sessão aberta o reservou, a escrita é recusada com a issue e a sessão dona. O que um `bash` mudou também é reservado (e um ficheiro de outro vai para a conversa e para o registo). As reservas voltam quando a sessão fecha; as de uma sessão que já não existe são retomadas.",

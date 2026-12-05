@@ -539,34 +539,100 @@ pub fn create_with(
     approved: &str,
     opts: &Options,
 ) -> Result<WorktreeInfo, String> {
+    create_with_progress(root, base, key, branch, approved, opts, &mut |_| {})
+}
+
+/// One step of creating a worktree, as it happens: a line of the approved command (`git worktree add`,
+/// then each link and copy of the setup).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Progress {
+    /// 1-based
+    pub step: usize,
+    pub total: usize,
+    /// the step's line of the approved command
+    pub line: String,
+    /// `running`, then `done`, `present` (a setup entry the checkout already has) or `failed`
+    pub state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+/// [`create_with`], telling `on` each step as it starts and as it ends. A git step that fails stops the
+/// creation (the error is told, then returned); a setup step that fails is told and the others still run.
+pub fn create_with_progress(
+    root: &Path,
+    base: &Path,
+    key: &str,
+    branch: &str,
+    approved: &str,
+    opts: &Options,
+    on: &mut dyn FnMut(Progress),
+) -> Result<WorktreeInfo, String> {
     let p = plan_with(root, base, key, branch, opts)?;
     if !p.available {
         return Err(p
             .reason
             .unwrap_or_else(|| "worktrees are not available here".into()));
     }
-    if !p.exists {
-        if p.command != approved.trim() {
-            return Err(format!(
-                "the repository changed since the approval: the commands are now\n{}",
-                p.command
-            ));
+    if p.exists {
+        return find(root, base, key)?
+            .ok_or_else(|| format!("the worktree of {key} was not created"));
+    }
+    if p.command != approved.trim() {
+        return Err(format!(
+            "the repository changed since the approval: the commands are now\n{}",
+            p.command
+        ));
+    }
+    let parent = Path::new(&p.path)
+        .parent()
+        .ok_or("the worktree has no parent folder")?;
+    std::fs::create_dir_all(parent)
+        .map_err(|e| format!("could not create {}: {e}", parent.display()))?;
+    let wt = Path::new(&p.path);
+    let ctx = if p.setup.is_empty() {
+        None
+    } else {
+        let (top, common) = (main_top(root)?, common_dir(root)?);
+        let lines = setup::shown(&top, &common, wt, &p.setup);
+        Some((top, common, lines))
+    };
+    let total = p.steps.len() + p.setup.len();
+    let tell = |step: usize, line: &str, state: &'static str, error: Option<String>| Progress {
+        step,
+        total,
+        line: line.to_string(),
+        state,
+        error,
+    };
+    for (i, s) in p.steps.iter().enumerate() {
+        let line = shown(root, std::slice::from_ref(s));
+        on(tell(i + 1, &line, "running", None));
+        let args: Vec<&str> = s.iter().map(String::as_str).collect();
+        if let Err(e) = git(root, &args) {
+            on(tell(i + 1, &line, "failed", Some(e.clone())));
+            return Err(e);
         }
-        let parent = Path::new(&p.path)
-            .parent()
-            .ok_or("the worktree has no parent folder")?;
-        std::fs::create_dir_all(parent)
-            .map_err(|e| format!("could not create {}: {e}", parent.display()))?;
-        for s in &p.steps {
-            let args: Vec<&str> = s.iter().map(String::as_str).collect();
-            git(root, &args)?;
-        }
+        on(tell(i + 1, &line, "done", None));
     }
     let mut info =
         find(root, base, key)?.ok_or_else(|| format!("the worktree of {key} was not created"))?;
-    if !p.exists && !p.setup.is_empty() {
-        let (top, common) = (main_top(root)?, common_dir(root)?);
-        info.setup = setup::apply(&top, &common, Path::new(&p.path), &p.setup);
+    if let Some((top, common, lines)) = ctx {
+        let mut done = Vec::with_capacity(p.setup.len());
+        for (j, s) in p.setup.iter().enumerate() {
+            let (n, line) = (
+                p.steps.len() + j + 1,
+                lines.get(j).map_or("", String::as_str),
+            );
+            on(tell(n, line, "running", None));
+            let d = setup::apply(&top, &common, wt, std::slice::from_ref(s))
+                .pop()
+                .ok_or("the setup step did not run")?;
+            on(tell(n, line, d.outcome, d.error.clone()));
+            done.push(d);
+        }
+        info.setup = done;
         // the links and copies are ignored: the worktree is as clean as git left it
         info.dirty = info_of_dirty(root, &info);
     }

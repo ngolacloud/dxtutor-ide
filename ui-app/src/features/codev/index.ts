@@ -339,6 +339,14 @@ export const worktrees = makeWorktrees({
   openReadOnly: (abs, before, after, label) => bridge.openDiff(abs, before, after, label),
   ask: async (q, initial) => bridge.prompt(q, initial),
   notify: (m) => bridge.toast(m),
+  /* fase 5b (features/worktrees, que avalia depois: lido no acto) */
+  chooseFrom: (root) => (services.worktrees ? services.worktrees.chooseFrom(root) : Promise.resolve({ from: null })),
+  approvalList: (plan) => services.worktrees?.approvalList(plan),
+  creating: {
+    begin: (key, title, project) => services.worktrees?.begin("codev", key, title, project),
+    fail: (key, error, project) => services.worktrees?.fail("codev", key, error, project) ?? Promise.resolve(false),
+    finish: (key, project) => services.worktrees?.finish("codev", key, project),
+  },
 });
 /* ao abrir uma pasta: as worktrees de uma execução anterior (só na app desktop) */
 if (bridge.isDesktop()) document.addEventListener("dx:workspace", () => void worktrees.workspaceOpened());

@@ -137,6 +137,16 @@ export interface Services {
     /** as linhas de erro e de aviso e o fim do registo, para o Co-Dev (o «✦» do RUN no painel Infra, I4) */
     excerpt(): string;
   };
+  /** fase 5b (features/worktrees, que avalia depois do Co-Dev e dos agentes, que o lêem no acto): de onde começa o
+   *  ramo novo de uma worktree, a lista do setup para a aprovação e o cartão das worktrees a serem criadas (`fail`
+   *  espera pela pessoa: true = tentar outra vez o mesmo comando aprovado) */
+  worktrees: {
+    chooseFrom(root: string): Promise<{ from: string | null } | null>;
+    approvalList(p: import("../features/worktrees/domain/plan-list").PlanSetup): { heading: string; items: string[]; note?: string } | undefined;
+    begin(owner: "codev" | "agent", key: string, title: string, project?: string | null): void;
+    fail(owner: "codev" | "agent", key: string, error: string, project?: string | null): Promise<boolean>;
+    finish(owner: "codev" | "agent", key: string, project?: string | null): void;
+  };
   /** r23 F4c/F5a: the Vault the IDE is signed in to (features/vault, que avalia depois do Ops), null otherwise */
   vault: { signedIn: () => { addr: string; namespace: string | null } | null };
   /** a disposição da janela (features/layout, que avalia depois da moldura): os atalhos globais (F11, Ctrl+K Z)

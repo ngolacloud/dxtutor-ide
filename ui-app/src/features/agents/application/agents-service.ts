@@ -22,6 +22,16 @@ export interface AgentsDeps {
   notifier: NotifierPort;
   copy: Copy;
   now?: () => number;
+  /** fase 5b: o cartão das worktrees a serem criadas (os passos chegam do backend); sem ele, uma falha só se diz */
+  creating?: CreatingPort;
+}
+
+/** O cartão das worktrees a serem criadas (features/worktrees), pela forma. `fail` espera pela pessoa: true = tentar
+ *  outra vez (o mesmo comando aprovado), false = cancelar. */
+export interface CreatingPort {
+  begin(owner: "agent", key: string, title: string): void;
+  fail(owner: "agent", key: string, error: string): Promise<boolean>;
+  finish(owner: "agent", key: string): void;
 }
 
 export interface StartOptions {
@@ -119,15 +129,22 @@ export function makeAgents(d: AgentsDeps) {
 
     let worktree: AgentWorktree | null = null;
     if (plan) {
-      try {
-        const w = await d.backend.worktreeCreate(root, plan.key, plan.command, o.from ?? null);
-        const failed = (w.setup ?? []).filter((s) => s.outcome === "failed");
-        if (failed.length) d.notifier.toast(d.copy("setupFailed", { paths: failed.map((s) => `${s.path} (${s.error ?? ""})`).join(", ") }));
-        worktree = { key: w.key, branch: w.branch ?? plan.branch, path: w.path };
-      } catch (e) {
-        void d.audit.record(root, { ...entry, outcome: "failed", reason: String(e) }).catch(() => {});
-        d.notifier.toast(d.copy("worktreeFailed", { error: String(e) }));
-        return null;
+      // fase 5b: os passos vão para o cartão; uma falha espera pela pessoa (tentar outra vez = o mesmo comando aprovado)
+      for (;;) {
+        d.creating?.begin("agent", plan.key, `${cli.label} · ${plan.branch}`);
+        try {
+          const w = await d.backend.worktreeCreate(root, plan.key, plan.command, o.from ?? null);
+          d.creating?.finish("agent", plan.key);
+          const failed = (w.setup ?? []).filter((s) => s.outcome === "failed");
+          if (failed.length) d.notifier.toast(d.copy("setupFailed", { paths: failed.map((s) => `${s.path} (${s.error ?? ""})`).join(", ") }));
+          worktree = { key: w.key, branch: w.branch ?? plan.branch, path: w.path };
+          break;
+        } catch (e) {
+          void d.audit.record(root, { ...entry, outcome: "failed", reason: String(e) }).catch(() => {});
+          if (d.creating && (await d.creating.fail("agent", plan.key, String(e)))) continue;
+          d.notifier.toast(d.copy("worktreeFailed", { error: String(e) }));
+          return null;
+        }
       }
     }
     const id = terminalId(agent, ++seq);

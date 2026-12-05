@@ -459,3 +459,84 @@ fn a_new_branch_can_start_from_another_branch_or_a_commit() {
         (false, None, None)
     );
 }
+
+#[test]
+fn each_step_is_told_as_it_runs_and_a_failed_one_can_be_tried_again() {
+    let r = repo();
+    let base = tempfile::tempdir().unwrap();
+    std::fs::write(r.path().join(".gitignore"), "node_modules/\n.env\n").unwrap();
+    g(r.path(), &["add", "."]);
+    g(r.path(), &["commit", "-q", "-m", "ignore"]);
+    std::fs::create_dir_all(r.path().join("node_modules/x")).unwrap();
+    std::fs::write(r.path().join(".env"), "A=1\n").unwrap();
+    let opts = Options {
+        from: None,
+        setup: setup::Setup {
+            link: vec!["node_modules".into()],
+            copy: vec![".env".into()],
+        },
+    };
+    let p = plan_with(r.path(), base.path(), "DX-1", BRANCH, &opts).unwrap();
+    // something else holds the branch's ref: git refuses, the step is told as failed, nothing is left
+    let lock = r.path().join(".git/refs/heads/feature/dx-1-cart.lock");
+    std::fs::create_dir_all(lock.parent().unwrap()).unwrap();
+    std::fs::write(&lock, "").unwrap();
+    let mut seen = vec![];
+    let e = create_with_progress(
+        r.path(),
+        base.path(),
+        "DX-1",
+        BRANCH,
+        &p.command,
+        &opts,
+        &mut |x| seen.push(x),
+    )
+    .unwrap_err();
+    let states: Vec<(usize, usize, &str)> =
+        seen.iter().map(|x| (x.step, x.total, x.state)).collect();
+    assert_eq!(
+        states,
+        vec![(1, 4, "running"), (1, 4, "failed")],
+        "{seen:?}"
+    );
+    assert_eq!(seen[1].error.as_deref(), Some(e.as_str()));
+    assert!(seen[0].line.contains("worktree add -b"), "{}", seen[0].line);
+    assert!(find(r.path(), base.path(), "DX-1").unwrap().is_none());
+    // tried again (the plan is the same: the approved command still holds), every step is told in order
+    std::fs::remove_file(&lock).unwrap();
+    let again = plan_with(r.path(), base.path(), "DX-1", BRANCH, &opts).unwrap();
+    assert_eq!(again.command, p.command);
+    let mut seen = vec![];
+    let w = create_with_progress(
+        r.path(),
+        base.path(),
+        "DX-1",
+        BRANCH,
+        &p.command,
+        &opts,
+        &mut |x| seen.push(x),
+    )
+    .unwrap();
+    let states: Vec<(usize, &str)> = seen.iter().map(|x| (x.step, x.state)).collect();
+    assert_eq!(
+        states,
+        vec![
+            (1, "running"),
+            (1, "done"),
+            (2, "running"),
+            (2, "done"),
+            (3, "running"),
+            (3, "done"),
+            (4, "running"),
+            (4, "done")
+        ]
+    );
+    let lines: Vec<&str> = seen.iter().step_by(2).map(|x| x.line.as_str()).collect();
+    assert_eq!(
+        lines.join("\n"),
+        p.command,
+        "the steps are the approved lines"
+    );
+    assert_eq!(w.setup.len(), 3);
+    assert!(w.dirty.is_empty(), "{:?}", w.dirty);
+}

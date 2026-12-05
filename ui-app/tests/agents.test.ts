@@ -3,9 +3,9 @@
 // faixa (só aparece com alguma coisa para mostrar; no browser, nada).
 import { expect, test } from "vitest";
 import { age, isActivity, ordered, QUIET_AFTER_MS, startCommand, statusOf, terminalId, type AgentCli, type AgentRun } from "../src/features/agents/domain/agents";
-import { makeAgents } from "../src/features/agents/application/agents-service";
+import { makeAgents, type CreatingPort } from "../src/features/agents/application/agents-service";
 import type { AgentsBackend, Removal, WorktreeInfo, WorktreePlan } from "../src/features/agents/application/ports";
-import { baseRefs } from "../src/features/agents/infrastructure/tauri";
+import { baseRefs } from "../src/features/worktrees/domain/bases";
 import { renderStrip } from "../src/features/agents/ui/strip-view";
 import { translator } from "../src/app/i18n";
 import { AGENTS_MESSAGES } from "../src/features/agents/ui/messages";
@@ -44,7 +44,8 @@ const CLIS: AgentCli[] = [
   { id: "claude-code", label: "Claude Code", program: "claude", found: "/bin/claude", install: "npm i -g x" },
   { id: "aider", label: "Aider", program: "aider", found: null, install: "pip install aider" },
 ];
-function world(o: { approve?: boolean; auditFails?: boolean; plan?: Partial<WorktreePlan>; removal?: Partial<Removal>; listAnswer?: unknown; created?: Partial<WorktreeInfo> } = {}) {
+function world(o: { approve?: boolean; auditFails?: boolean; plan?: Partial<WorktreePlan>; removal?: Partial<Removal>; listAnswer?: unknown; created?: Partial<WorktreeInfo>; failCreate?: number; creating?: CreatingPort } = {}) {
+  let failures = o.failCreate ?? 0;
   const log: string[] = [];
   const froms: (string | null | undefined)[] = [];
   const lists: unknown[] = [];
@@ -57,9 +58,8 @@ function world(o: { approve?: boolean; auditFails?: boolean; plan?: Partial<Work
     available: () => true,
     detect: async () => CLIS,
     spawn: async (r) => { log.push(`spawn ${r.id} ${r.agent} ${r.cwd}`); return "/bin/claude"; },
-    bases: async () => [{ ref: "main", kind: "head" }, { ref: "feature/base", kind: "branch" }],
     worktreePlan: async (_root, agent, from) => (froms.push(from), { available: true, reason: null, key: `${agent}-1`, branch: `agent/${agent}-1`, path: `/data/${agent}-1`, exists: false, newBranch: true, command: "git worktree add -b agent/claude-code-1 -- /data/claude-code-1 abc", ...o.plan }),
-    worktreeCreate: async (_root, key, command, from) => { froms.push(from); log.push(`create ${key} ${command}`); return { key, path: `/data/${key}`, branch: `agent/${key}`, dirty: [], prunable: false, ...o.created }; },
+    worktreeCreate: async (_root, key, command, from) => { froms.push(from); log.push(`create ${key} ${command}`); if (failures > 0) { failures--; throw new Error("cannot lock ref"); } return { key, path: `/data/${key}`, branch: `agent/${key}`, dirty: [], prunable: false, ...o.created }; },
     worktrees: async () => ("listAnswer" in o ? (o.listAnswer as never) : [{ key: "claude-code-9", path: "/data/claude-code-9", branch: "agent/claude-code-9", dirty: [], prunable: false }]),
     worktreeRemove: async (_root, key, command) => { log.push(command ? `remove ${key}` : `plan-remove ${key}`); return { key, path: "/d", branch: null, command: "git worktree remove -- /d", removed: !!command, dirty: [], ...o.removal }; },
   };
@@ -76,6 +76,7 @@ function world(o: { approve?: boolean; auditFails?: boolean; plan?: Partial<Work
     notifier: { toast: (s) => toasts.push(s) },
     copy: (k, p) => t(k as keyof typeof AGENTS_MESSAGES.en, p),
     now: () => clock,
+    ...(o.creating ? { creating: o.creating } : {}),
   });
   return { agents, log, toasts, audits, froms, lists, data: (id: string, d: string) => onData(id, d), exit: (id: string, c: number) => onExit(id, c), tick: (ms: number) => { clock += ms; } };
 }
@@ -240,4 +241,34 @@ test("the starting points: the current branch first, then the others, remotes wi
     { ref: "v1.0", kind: "tag" },
   ]);
   expect(baseRefs({})).toEqual([]);
+});
+
+test("phase 5b: a failed worktree waits for the person — trying again runs the same approved command; cancelling stops", async () => {
+  const card: string[] = [];
+  const answers = [true];
+  const creating: CreatingPort = {
+    begin: (_o, key, title) => void card.push(`begin ${key} ${title}`),
+    fail: async (_o, key, error) => (card.push(`fail ${key} ${error}`), answers.shift() ?? false),
+    finish: (_o, key) => void card.push(`finish ${key}`),
+  };
+  const w = world({ failCreate: 1, creating });
+  const r = await w.agents.start("claude-code", { worktree: true });
+  expect(r?.worktree?.key).toBe("claude-code-1");
+  expect(w.log.filter((l) => l.startsWith("approve"))).toHaveLength(1);
+  expect(w.log.filter((l) => l.startsWith("create"))).toEqual([
+    "create claude-code-1 git worktree add -b agent/claude-code-1 -- /data/claude-code-1 abc",
+    "create claude-code-1 git worktree add -b agent/claude-code-1 -- /data/claude-code-1 abc",
+  ]);
+  expect(card).toEqual([
+    "begin claude-code-1 Claude Code · agent/claude-code-1",
+    "fail claude-code-1 Error: cannot lock ref",
+    "begin claude-code-1 Claude Code · agent/claude-code-1",
+    "finish claude-code-1",
+  ]);
+  expect(w.log).toContain("audit agents.start true failed");
+
+  const stop = world({ failCreate: 5, creating });
+  expect(await stop.agents.start("claude-code", { worktree: true })).toBeNull();
+  expect(stop.log.filter((l) => l.startsWith("spawn"))).toEqual([]);
+  expect(stop.toasts.at(-1)).toContain("cannot lock ref");
 });
