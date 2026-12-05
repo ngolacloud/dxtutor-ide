@@ -200,6 +200,24 @@ impl ReplyLang {
     }
 }
 
+/// S3 (docs/v2/AUDIT-security.md): o código que o Co-Dev escreve segue sempre o OWASP Top 10. Curto de
+/// propósito (vai em cada pedido); a lista por categoria está na skill embutida `secure-coding`. O system
+/// prompt grava-se com a sessão, por isso uma retoma continua com o que tinha.
+pub const SECURITY_RULES: &str = "Segurança — sempre (OWASP Top 10:2025), em todo o código que escreves:\n\
+- Toda a entrada de fora (pedido, ficheiro, variável de ambiente, resposta de outro serviço, modelo) é \
+hostil: valida-a na fronteira (tipo, tamanho, lista do que é permitido).\n\
+- Nunca construas SQL, comandos, caminhos, HTML, URLs ou consultas por concatenação: consultas \
+parametrizadas, argumentos em lista (sem shell), caminhos confinados à pasta, saída escapada pelo contexto.\n\
+- Controlo de acesso no servidor, em cada pedido, negado por omissão; um URL vindo do utilizador só vai a \
+destinos permitidos (SSRF).\n\
+- Segredos nunca no código, nos registos nem nas mensagens de erro; criptografia, hash de senhas e \
+aleatoriedade só das bibliotecas padrão (nunca as tuas).\n\
+- Dependência nova só se for precisa, fixada e mantida; erros tratados sem deixar o sistema aberto nem \
+mostrar detalhes internos.\n\
+- Quando a tarefa toca entrada externa, autenticação, ficheiros, rede, SQL, comandos, criptografia ou \
+dependências, lê a skill `secure-coding` antes de escrever. Se o pedido exigir código inseguro, diz o \
+risco e propõe a alternativa segura — nunca o escrevas em silêncio.";
+
 /// O núcleo do Co-Dev em português (a língua por omissão).
 pub fn core_prompt() -> String {
     core_prompt_in(ReplyLang::Pt)
@@ -232,7 +250,9 @@ pub fn core_prompt_in(lang: ReplyLang) -> String {
      - Em tarefas grandes, podes começar por propor um plano; em trabalho com vários passos, \
      regista-os com `todo_write`.\n\
      - Memória do projecto: guarda em `.dxtutor/memory/` (markdown) decisões e factos \
-     duradouros que valha a pena lembrar noutra conversa; é lida no início de cada sessão.",
+     duradouros que valha a pena lembrar noutra conversa; é lida no início de cada sessão.\n\
+     \n\
+     {SECURITY_RULES}",
         lang.core_rule()
     )
 }

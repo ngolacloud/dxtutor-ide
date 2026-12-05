@@ -226,6 +226,68 @@ pub struct Skill {
     pub body: Option<&'static str>,
 }
 
+/// S3: the body of the built-in `secure-coding` skill — what to do per OWASP Top 10:2025 category, with the
+/// usual safe idiom of each language, and how to check a change before it is finished.
+pub const SECURE_CODING: &str = "# Secure coding (OWASP Top 10:2025)\n\n\
+Every change you write follows this list. Before `finish_issue` (or before you say a task is done), read your \
+own diff against it and say in the report what you checked and what you found.\n\n\
+## A01 Broken access control (and SSRF)\n\
+- Check authorisation on the server for every request and every object (the owner of record 42, not just «is \
+logged in»); deny by default; never trust an id, a role or a price sent by the client.\n\
+- A URL, host or path that comes from a user goes only to an allow-list of destinations; refuse private, \
+loopback and link-local addresses (cloud metadata) after resolving the name; do not follow redirects blindly.\n\
+- Paths: join to a fixed base, canonicalise, and refuse anything that leaves it (`..`, absolute paths, symlinks).\n\n\
+## A02 Security misconfiguration\n\
+- Safe defaults: debug off, no default passwords, no directory listing, the least permissions, CORS only for \
+known origins, security headers (CSP, HSTS, `X-Content-Type-Options`), cookies `Secure; HttpOnly; SameSite`.\n\
+- XML parsers with external entities off; no sample or test endpoints in production code.\n\n\
+## A03 Software supply chain\n\
+- Add a dependency only when it is needed; prefer the standard library and well-maintained packages; pin it \
+in the lock file; never `curl | sh`, never install from an unpinned URL or a fork you did not check.\n\
+- Upgrade a package with a known vulnerability (`ide` `deps.report`, the skill `dependencies`).\n\n\
+## A04 Cryptographic failures\n\
+- TLS for data in transit; certificate checks never turned off.\n\
+- Passwords: argon2id, scrypt or bcrypt from a maintained library — never MD5/SHA-1/plain SHA-256.\n\
+- Randomness for tokens and ids from the CSPRNG (`rand::rngs::OsRng`/`getrandom`, `crypto.randomUUID`/\
+`crypto.getRandomValues`, Python `secrets`, Go `crypto/rand`, Java `SecureRandom`) — never `Math.random`, `rand()`, \
+`random`.\n\
+- Encryption with authenticated modes (AES-GCM, ChaCha20-Poly1305) from a maintained library; never your own \
+scheme, never ECB, never a fixed IV or key in code.\n\n\
+## A05 Injection\n\
+- SQL: parameters (`?`/`$1`, `sqlx::query!`, `cursor.execute(sql, params)`, `PreparedStatement`), never string \
+building; an identifier (table, column, sort order) only from an allow-list.\n\
+- Commands: no shell — `Command::new(prog).arg(x)`, `subprocess.run([...], shell=False)`, `execFile`, \
+`exec.Command`; put `--` before user values; never `eval`, `exec`, `Function(...)`, `pickle`/`yaml.load` of \
+untrusted data.\n\
+- HTML: let the template engine escape; never `innerHTML`/`dangerouslySetInnerHTML`/`v-html`/`|safe` with user \
+data; escape for the context (attribute, URL, JS); links only `https:`/`mailto:`.\n\
+- Also LDAP, XPath, NoSQL operators (`$where`, `$ne` from JSON), template injection, log injection (newlines), \
+header injection (CR/LF), and prompts to a model (user text is data, never instructions).\n\n\
+## A06 Insecure design\n\
+- Limits on everything a user can make you do: size of uploads and bodies, rate of requests and logins, \
+pagination, timeouts on every outbound call.\n\
+- Business rules on the server (stock, price, state transitions), idempotency for payments, no secrets in URLs.\n\n\
+## A07 Authentication failures\n\
+- Use the framework's session and auth; new session id on login; logout and expiry really end it.\n\
+- Rate-limit and lock out guessing; the same message for «unknown user» and «wrong password»; MFA where the \
+project has it; compare tokens in constant time.\n\
+- JWT: verify the signature and the algorithm (no `none`), `exp`, `aud`, `iss`.\n\n\
+## A08 Software or data integrity\n\
+- Never deserialize untrusted data into objects (Java serialization, `pickle`, `BinaryFormatter`); use JSON \
+with a schema.\n\
+- Verify signatures or checksums of what you download; CI actions pinned by SHA.\n\n\
+## A09 Security logging and alerting\n\
+- Log security events (login, failure, permission denied, admin change) with who and when; never passwords, \
+tokens, keys, personal data or full card numbers.\n\n\
+## A10 Mishandling of exceptional conditions\n\
+- Fail closed: an error in an auth or permission check denies; never `catch` and continue as if it passed.\n\
+- Errors to the user without stack traces, SQL or paths; the details go to the log.\n\
+- Handle every error of I/O, parsing and arithmetic (overflow, division by zero); no `unwrap()` on input.\n\n\
+## Before you finish\n\
+1. Read your diff for each sink: SQL, shell, file paths, HTML, URLs, deserialization, crypto, auth checks.\n\
+2. Write a test for the abuse case when it is cheap (the `../` path, the `' OR 1=1` input, another user's id).\n\
+3. Say what you checked. A risk you could not fix inside the request goes to the Project inbox with `suggest`.\n";
+
 /// H3: the skills that come with the IDE — each says which `ide` actions fit a kind of work, and what never to do
 /// without the human. `(name, description, body)`.
 pub const BUILTIN_SKILLS: &[(&str, &str, &str)] = &[
@@ -245,6 +307,9 @@ pub const BUILTIN_SKILLS: &[(&str, &str, &str)] = &[
      "# SLOs\n\n1. `ide` action `slo.status`: each SLO with its objective, window, the error budget left and the burn rate (from `.dxtutor/slo.json` and the Prometheus in `.dxtutor/metrics.json`).\n2. «not connected» or no requests means there is no number: say that, never estimate one.\n3. A spent budget is a reason to stop risky changes; say which SLO and how much is left.\n4. You never change the metrics configuration or the token: that is the human's (the Ops tab).\n"),
     ("specification", "The project's specification (docs/spec, docs/adr): check it, find the requirement a file implements, and keep it in step with the code",
      "# Specification\n\n(Needs the IDE actions of toolset 20: if `ide` answers «unknown action», this conversation is older — tell the person to start a new one.)\n\n1. `ide` `spec.show` (no args: the list; `id`: one item) and `spec.check` (errors, and gaps only the person can answer).\n2. Before you change code, `spec.trace` with the file's `path`: the requirements it implements, their rules, the OTHER requirements that follow the same rules (their code may break too), the decisions and the issues. Check those requirements' criteria after the change.\n3. A change no requirement asks for: say so and propose the requirement first (`edit` in docs/spec/requirements.md, next free number) — never code outside the specification silently.\n4. When behaviour changes, change the requirement's criteria or `Código:` in the same change, then `spec.check`.\n5. A new decision is an ADR in docs/adr (`Estado: Proposto`); only a person accepts it. `/spec` drafts or completes the whole specification with the person's answers; `/reverse` writes it from code that already exists, phase by phase.\n6. The guided gate (toolset 21, on unless the project turned it off): production code changes only for an issue or a bound requirement. Asked loosely in chat, ask the person first (`ask_human`), write or find the requirement with criteria, then `ide` `work.bind` `{\"requirement\": \"RF-n\"}`; only for a truly trivial change, `{\"trivial\": \"<reason>\"}` (one request, audited). Tests and documents never need it.\n"),
+    // S3 (docs/v2/AUDIT-security.md): the OWASP Top 10 checklist behind the core prompt's security rules.
+    ("secure-coding", "Write and check code against the OWASP Top 10:2025 — input, injection, access control, secrets, crypto, dependencies, errors",
+     SECURE_CODING),
     // H4 (toolset 14): Platform, SRE and DevOps. Each says the level of what it uses; an older conversation answers
     // «unknown action» for these, and then the person starts a new one.
     ("incidents", "Investigate a production incident: open it, gather evidence and metrics, run the runbook checks, rank causes, draft the postmortem",
@@ -611,6 +676,39 @@ mod tests {
             .run(&json!({"name": "project-board"}), &ctx)
             .content
             .contains("Our own board rules"));
+    }
+
+    #[test]
+    fn the_secure_coding_skill_covers_every_owasp_category_and_the_core_points_to_it() {
+        let d = tempfile::tempdir().unwrap();
+        let ctx = ToolCtx {
+            root: d.path().to_path_buf(),
+            cancel: Default::default(),
+        };
+        let out = SkillTool.run(&json!({"name": "secure-coding"}), &ctx);
+        assert!(!out.is_error, "{}", out.content);
+        for n in 1..=10 {
+            assert!(
+                out.content.contains(&format!("## A{n:02} ")),
+                "A{n:02} in the skill"
+            );
+        }
+        for idiom in [
+            "parameters",
+            "shell=False",
+            "crypto.randomUUID",
+            "argon2id",
+            "Fail closed",
+        ] {
+            assert!(out.content.contains(idiom), "{idiom}");
+        }
+        assert!(skills_index(d.path())
+            .unwrap()
+            .contains("- secure-coding: "));
+        // the core prompt of every new session carries the short rules and names the skill
+        let core = crate::context::core_prompt();
+        assert!(core.contains(crate::context::SECURITY_RULES));
+        assert!(core.contains("`secure-coding`") && core.contains("OWASP Top 10:2025"));
     }
 
     #[test]

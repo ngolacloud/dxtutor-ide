@@ -6,7 +6,7 @@
    `data-on` = a issue). Não toca no `window` (regra A8). */
 
 import { esc } from "../../../core";
-import { blockers, canIntegrate, checkRows, conditions, evidenceText, short, type Condition, type ConditionId, type ReviewState } from "../domain/types";
+import { blockers, canIntegrate, checkRows, conditions, evidenceText, short, type Condition, type ConditionId, type ReviewState, type SecurityFinding } from "../domain/types";
 import { INTEGRATION_MESSAGES, type IntegrationKey } from "../application/messages";
 
 export type T = (k: IntegrationKey, p?: Record<string, string | number>) => string;
@@ -61,6 +61,20 @@ function checksBody(t: T, s: ReviewState, running: boolean): string {
   return (rows ? `<ul class="ig-runs">${rows}</ul>` : "") + arch + spec + scan;
 }
 
+/** S3: what the reviewer found reading the diff against the OWASP Top 10 (a `high` one blocks the gate). */
+function securityBody(t: T, found: SecurityFinding[]): string {
+  const sev = (x: string): string => (x === "high" ? t("sev_high") : x === "medium" ? t("sev_medium") : x === "low" ? t("sev_low") : x);
+  const rows = found
+    .map(
+      (f) =>
+        `<tr class="${f.severity === "high" ? "bad" : "ok"}"><td>${esc(sev(f.severity))}</td><td class="notr">${esc(f.category)}</td><td><code class="notr">${esc(f.file)}:${esc(f.lines)}</code><div>${esc(f.issue)}</div>${f.fix ? `<div class="ig-dim">${esc(f.fix)}</div>` : ""}</td></tr>`,
+    )
+    .join("");
+  return `<h4 class="ig-sec">${esc(t("security"))}</h4>` + (rows
+    ? `<table class="ig-verdict ig-security"><tr><th>${esc(t("severity"))}</th><th>OWASP</th><th>${esc(t("weakness"))}</th></tr>${rows}</table>`
+    : `<p class="ig-dim">${esc(t("securityNone"))}</p>`);
+}
+
 function reviewerBody(t: T, s: ReviewState): string {
   const v = s.review?.verdict;
   if (!v) return "";
@@ -74,7 +88,7 @@ function reviewerBody(t: T, s: ReviewState): string {
     )
     .join("");
   const by = t("verdictBy", { overall: status(v.overall), model: s.review?.reviewer ?? "?", tokens: (s.review?.tokensIn ?? 0) + (s.review?.tokensOut ?? 0) });
-  return `<p class="ig-summary">${esc(v.summary)}</p><table class="ig-verdict"><tr><th>#</th><th>${esc(t("criterion"))}</th><th>${esc(t("status"))}</th><th>${esc(t("evidence"))}</th></tr>${rows}</table><div class="ig-dim">${esc(by)}</div>`;
+  return `<p class="ig-summary">${esc(v.summary)}</p><table class="ig-verdict"><tr><th>#</th><th>${esc(t("criterion"))}</th><th>${esc(t("status"))}</th><th>${esc(t("evidence"))}</th></tr>${rows}</table>${securityBody(t, v.security)}<div class="ig-dim">${esc(by)}</div>`;
 }
 
 export interface PanelModel {
