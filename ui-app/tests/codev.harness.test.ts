@@ -52,10 +52,20 @@ describe("the run, folded from the events", () => {
     ]);
     expect(parsePermissions({ project: { allow: ["edit", 3] }, projectFile: "/p/.dxtutor/permissions.json" })).toEqual({
       project: { allow: ["edit"], deny: [] },
+      projectTrusted: false,
       user: { allow: [], deny: [] },
+      folder: { allow: [], deny: [] },
       projectFile: "/p/.dxtutor/permissions.json",
       userFile: null,
+      folderFile: null,
     });
+    expect(parsePermissions({ projectTrusted: true, folder: { allow: ["bash:make"] }, folderFile: "/h/folder-permissions.json" })).toMatchObject({
+      projectTrusted: true,
+      folder: { allow: ["bash:make"], deny: [] },
+      folderFile: "/h/folder-permissions.json",
+    });
+    expect(parseExtensions({ permissions: { present: true, trusted: false } }).permissions).toEqual({ present: true, trusted: false });
+    expect(parseExtensions({}).permissions).toBeUndefined();
   });
 });
 
@@ -64,7 +74,7 @@ function deps() {
     available: () => true,
     checkpoints: vi.fn(async () => [{ id: 1, label: "corrige o lexer", created: 1_700_000_000, conversation: true }]),
     rewind: vi.fn(async () => "ficheiros repostos para o checkpoint 1; a conversa voltou a antes desse pedido"),
-    permissions: vi.fn(async () => ({ project: { allow: ["edit"], deny: [] }, user: { allow: [], deny: [] }, projectFile: "/p/.dxtutor/permissions.json", userFile: null })),
+    permissions: vi.fn(async () => ({ project: { allow: ["edit"], deny: [] }, projectTrusted: true, user: { allow: [], deny: [] }, folder: { allow: [], deny: [] }, projectFile: "/p/.dxtutor/permissions.json", userFile: null, folderFile: null })),
     savePermissions: vi.fn(async () => undefined),
     extensions: vi.fn(async () => ({ commands: [{ name: "rever", description: "" }], skills: [], hooks: { present: true, trusted: false }, mcp: { present: false, trusted: false }, mcpServers: ["github"] })),
     trust: vi.fn(async () => undefined),
@@ -130,6 +140,35 @@ describe("the «Co-Dev run» tab", () => {
     expect((host.querySelector('textarea[name="allow"]') as HTMLTextAreaElement).value).toBe("edit");
     expect(host.querySelector('[data-action="hx-trust"][data-on="hooks"]')).not.toBeNull();
     expect(host.textContent).toContain("/rever");
+    // trusted project rules: no «Trust» for them
+    expect(host.querySelector('[data-action="hx-trust"][data-on="permissions"]')).toBeNull();
+  });
+
+  it("allow rules that came with the repository say they do not count, with «Trust»; «Allow always» is the user's, per folder", async () => {
+    const { d, gateway } = deps();
+    gateway.permissions.mockResolvedValue({
+      project: { allow: ["bash"], deny: ["bash:curl"] },
+      projectTrusted: false,
+      user: { allow: [], deny: [] },
+      folder: { allow: ["bash:make"], deny: [] },
+      projectFile: "/p/.dxtutor/permissions.json",
+      userFile: null,
+      folderFile: "/h/.config/dxtutor/folder-permissions.json",
+    });
+    const h = makeHarness(d);
+    await h.refresh();
+    const host = document.createElement("div");
+    host.innerHTML = renderHarness(h.state(), "m", 0);
+    expect(host.querySelector('[data-action="hx-trust"][data-on="permissions"]')).not.toBeNull();
+    expect(host.textContent).toContain("do not count until you trust them");
+    expect(host.textContent).toContain("never in the repository");
+    expect(host.textContent).toContain("bash:make");
+    // trusting asks first, then reloads the rules and the extensions
+    gateway.permissions.mockClear();
+    await h.trust("permissions");
+    expect(d.confirm).toHaveBeenLastCalledWith(expect.stringContaining("allow"));
+    expect(gateway.trust).toHaveBeenCalledWith("/p", "permissions");
+    expect(gateway.permissions).toHaveBeenCalled();
   });
 
   it("outside the desktop app it says where the harness lives", () => {

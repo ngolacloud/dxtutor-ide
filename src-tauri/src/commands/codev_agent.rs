@@ -359,16 +359,17 @@ pub async fn codev_agent_rewind(
 /// As regras de permissões do projecto e do utilizador (painel de permissões, A3 HARNESS-05).
 #[tauri::command]
 pub async fn codev_agent_permissions(root: String) -> codev_agent::PermissionsView {
-    codev_agent::permissions(&root)
+    codev_agent::permissions(&root, tutor_agent::trust::default_store().as_deref())
 }
 
-/// Grava as regras do projecto (`.dxtutor/permissions.json`) e aplica-as às sessões abertas.
+/// Grava as regras do projecto (`.dxtutor/permissions.json`), confia nelas tal como gravadas e aplica-as às
+/// sessões abertas.
 #[tauri::command]
 pub async fn codev_agent_save_permissions(
     root: String,
     rules: tutor_agent::permissions::Rules,
 ) -> Result<(), String> {
-    codev_agent::save_permissions(&root, rules)
+    codev_agent::save_permissions(&root, rules, tutor_agent::trust::default_store().as_deref())
 }
 
 /// O que o projecto define para o agente: comandos, skills, hooks e servidores MCP (com o
@@ -382,8 +383,9 @@ pub async fn codev_agent_extensions(root: String) -> codev_agent::ExtensionsStat
     )
 }
 
-/// Confia nos hooks (`kind: "hooks"`) ou nos servidores MCP (`"mcp"`) do projecto, tal como
-/// estão agora (deixa de valer se o ficheiro mudar). Vale para as sessões novas.
+/// Confia nos hooks (`kind: "hooks"`), nos servidores MCP (`"mcp"`), na sandbox, no `llm.json` ou nas
+/// permissões (`"permissions"`) do projecto, tal como estão agora (deixa de valer se o ficheiro mudar).
+/// Valem para as sessões novas; as permissões também para as abertas.
 #[tauri::command]
 pub async fn codev_agent_trust(root: String, kind: String) -> Result<(), String> {
     codev_agent::trust_project_file(&root, &kind, tutor_agent::trust::default_store().as_deref())

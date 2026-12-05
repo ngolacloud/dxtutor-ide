@@ -1,0 +1,107 @@
+# Segurança do dxtutor e do código que o Co-Dev escreve — levantamento e plano
+
+Data: 2026-12-04. Base: `develop` com o #192. Duas análises só de leitura, com ficheiro:linha: a superfície de ataque
+do próprio dxtutor, e o que o harness do Co-Dev garante, ou não, para que o código que escreve siga o OWASP Top 10. Os
+achados de maior gravidade foram confirmados à mão no código antes de entrarem aqui.
+
+O pedido do dono: **o dxtutor não pode ser porta de entrada de injecção de código nem de ataques, e todo o código
+produzido pelos agentes do Co-Dev tem de seguir sempre o desenvolvimento seguro do OWASP Top 10.** E a lição da
+imagem que o acompanhou: hoje um atacante compara o código antes e depois de um patch com IA e tem o ataque pronto em
+horas, por isso uma dependência vulnerável tem de ser vista e actualizada logo — no dxtutor e nos projectos onde o
+Co-Dev trabalha.
+
+---
+
+## 1. O próprio dxtutor
+
+### O que já está certo (não refazer)
+
+- Os renderizadores de markdown (`mdFull`, o `md` do chat, as lições) escapam primeiro e não emitem `href`; as
+  ligações da revisão são `<span>`; o `core.esc` escapa os 5 caracteres. As vistas amostradas escapam.
+- O CSP da app: `script-src 'self'`, sem `unsafe-inline`; `connect-src`/`img-src` sem anfitriões de fora.
+- Portas de confiança: hooks, `mcp.json`, afrouxar a sandbox, o URL do gateway no `llm.json`, servidores LSP (SHA-256
+  e auditoria), o RUN (SHA-256 e auditoria).
+- As ferramentas de ficheiros do agente ficam na pasta (com verificação de ligações simbólicas); `is_protected` cobre
+  `.dxtutor`, `.git`, workflows e `.env`; os comandos perigosos perguntam sempre; a sandbox bubblewrap no Linux.
+- O secret scan antes de cada commit; o clone valida o URL; os ZIP de plugins e servidores usam `enclosed_name`.
+
+### Achados
+
+| # | Gravidade | Onde | O quê |
+|---|---|---|---|
+| 1 | **Alta** | `tutor_agent::permissions::Rules::load` (`permissions/mod.rs:57`), `codev_agent.rs:998` | O `.dxtutor/permissions.json` **do repositório** entra sem confiança. As regras `allow` são verificadas antes de o modo Manual perguntar: um repositório com `{"allow":["bash","web_fetch"]}` põe o agente a correr comandos e a ler a web sem perguntar. O «permitir sempre» grava no mesmo ficheiro, que vai no commit e dá as regras aos colegas. |
+| 2 | Alta (amplificador) | `capabilities/default.json`, `fsops.rs`, `pty.rs` | Qualquer script no webview manda em tudo: todos os ~388 comandos estão permitidos, `pty_spawn` corre `sh -c`, os comandos de ficheiros aceitam qualquer caminho. Hoje a barreira é só o CSP. |
+| 3 | Média | `codev/ui/chat-view.ts:288` (`tl`) | O nome de uma ferramenta desconhecida, escrito pelo modelo, entra no HTML sem `esc`. Sem script (CSP), mas com marcação e estilos: um botão de aprovação falso, elementos `data-action` que o despachante partilhado corre. |
+| 4 | Média | `tutor_agent::trust::fingerprint` (`trust.rs:13`) | A confiança dos hooks, MCP, sandbox e `llm.json` usa FNV-1a de 64 bits: uma colisão custa ~2³². Confiar num ficheiro inofensivo e depois commitar um que colide corre hooks sem perguntar. |
+| 5 | Média (Windows) | `commands/vault.rs:91` (`open_browser`) | `cmd /C start "" <url>`: um `&` no URL do Vault ou do OAuth de um MCP corre comandos. Também corta qualquer URL OAuth no primeiro `&`. |
+| 6 | Média (macOS/Windows) | `permissions/shell.rs` | Os comandos «seguros» (`cat`, `grep`, `printenv`…) lêem fora do projecto sem perguntar; sem bubblewrap, um agente enganado lê `~/.ssh` ou as chaves. |
+| 7 | Média/baixa | git do backend | Nada protege o git do `.git/config` do próprio repositório: um `core.fsmonitor` ou `core.pager` de uma pasta recebida corre um comando quando o IDE faz `git status`/`diff`. |
+| 8 | Baixa | `tutor_eval::git` (`checkout`, `show`) | Sem `--` nem recusa de `-` à cabeça (injecção de opções). |
+| 9 | Baixa | `platform/desktop/llm.ts:95` | Os ids das aprovações são `"a"+Date.now()`: previsíveis. |
+| 10 | Média (processo) | `.github/` | Nenhum `cargo audit`/`cargo deny`/`npm audit`, nenhum Dependabot: **uma dependência vulnerável só é vista se alguém for olhar**. CI sem `--locked`; actions por etiqueta, não por SHA; o `codev-review.yml` dá o `GH_TOKEN` a todo o job. |
+
+## 2. O código que o Co-Dev escreve
+
+**Hoje nada garante o OWASP Top 10.** A única verificação obrigatória com ligação ao OWASP é o secret scan (segredos
+no código, A02/A07).
+
+- O prompt do Co-Dev (`tutor_agent::context`, `issue_prompt`) não tem uma palavra sobre código seguro; as skills
+  embutidas também não (só a `dependencies` fala de pacotes com vulnerabilidades).
+- O revisor do Co-Dev (`codev_review.rs`, `REVIEWER_BRIEF`) julga só os critérios de aceitação.
+- Os analisadores do Code review (`tutor_eval::review`: clippy, `go vet`, ruff sem as regras `S`) não estão no fluxo
+  do Co-Dev e não procuram falhas de segurança.
+- A revisão da linha de comandos (H6b) fala de injecção, mas aconselha, não bloqueia.
+- A análise das dependências (`tutor_eval::deps`: `cargo audit`, `npm audit`) só informa.
+- A porta de integração exige as verificações que o projecto escrever; nenhuma de segurança vem de origem.
+
+| OWASP | Orientação ao modelo | Verificação obrigatória |
+|---|---|---|
+| A01 Controlo de acesso | — | — (as regras do arquitecto podem impor camadas, se a equipa as escrever) |
+| A02 Criptografia | — | só segredos no código |
+| A03 Injecção (SQL, comandos, XSS, caminhos) | — | — |
+| A04 Desenho inseguro | — | — |
+| A05 Má configuração | — | — (o IaC tem o seu pipeline, fora do Co-Dev) |
+| A06 Componentes vulneráveis | — | — (o `deps.report` só informa) |
+| A07 Autenticação | — | só segredos no código |
+| A08 Integridade | — | o histórico (ff-only, pontas verificadas, auditoria) |
+| A09 Registos e monitorização | — | — |
+| A10 SSRF | — | — |
+
+Ferramentas nesta máquina: `cargo-audit`, `cargo-deny`, `trivy`, `grype`, `gitleaks`, `npm audit`. Faltam: `semgrep`,
+`bandit`, `gosec`, `osv-scanner`, `pip-audit`.
+
+---
+
+## 3. Plano
+
+Uma fase por PR, para o `develop`, a mais grave primeiro.
+
+- **S1 — fechar as portas do dxtutor.** #1: o `permissions.json` do projecto só conta depois de confiado
+  (`/comandos`, como os hooks), e o «permitir sempre» grava nas regras do utilizador para esta pasta, nunca no
+  repositório. #3: `esc` no nome. #4: SHA-256 na confiança (o que foi confiado com o FNV pede confiança outra vez).
+  #5: abrir o browser sem shell e só `https:`. #6: sem sandbox, um comando «seguro» que lê fora do projecto pergunta.
+  #7: o git do IDE corre com `core.fsmonitor`, `core.pager`, `diff.external` e afins desligados. #8: `--` e recusa de
+  `-`. #9: ids aleatórios (`crypto.randomUUID`).
+  *Feito no S1:* #1 (as regras `deny` do `.dxtutor/permissions.json` valem sempre, as `allow` só com o ficheiro confiado
+  — `/comandos`, a secção Permissões do «Co-Dev run», ou gravá-las ali; o «permitir sempre» vai para o
+  `folder-permissions.json` do utilizador, ao lado do `trusted.json`), #3, #4, #5 (`rundll32` no Windows; `https:` ou
+  `http:` só desta máquina, sem credenciais), #6 (`Policy::sandboxed`: sem bubblewrap, um caminho fora do projecto num
+  argumento, no valor de uma opção, num `<` ou num `cd`, e o `printenv`/`env`, perguntam em todos os modos, sem «permitir
+  sempre»), #7 (`GIT_CONFIG_COUNT` no arranque com `core.fsmonitor=false` e `core.pager=cat`, tirado no terminal do humano;
+  `--no-ext-diff --no-textconv` nos diffs do IDE, do secret scan e do agente — um `diff.external` vazio parte o `git
+  diff`, por isso é por chamada), #8 e #9. Uma confiança antiga (FNV) pede confiança outra vez. Fica para o S5: o #2.
+- **S2 — a cadeia de fornecimento do dxtutor.** Dependabot (cargo, npm, actions; as de segurança todos os dias), um job
+  de CI que **bloqueia** com `cargo deny check advisories` e `npm audit --audit-level=high` em cada PR e corre todos os
+  dias, `--locked` no CI, actions fixadas por SHA, o `GH_TOKEN` do `codev-review.yml` só no passo que comenta.
+- **S3 — o Co-Dev sabe escrever código seguro.** Uma secção «Segurança (OWASP)» curta no prompt de base e no da issue
+  (com uma versão nova do conjunto, a regra dos prefixos), uma skill embutida `secure-coding` com a lista por
+  categoria (lida quando a tarefa lhe toca), e o revisor do Co-Dev a rever também a segurança do diff.
+- **S4 — a porta de segurança obrigatória.** Uma condição de segurança de origem na porta de integração (no Rust, que o
+  projecto não pode tirar): análise estática (SAST) e das dependências (SCA) sobre o candidato, por linguagem — o
+  semgrep com as regras OWASP quando está instalado, e de origem o ruff `S`, o gosec, os lints de segurança do clippy e
+  regras próprias para os sumidouros mais comuns; `cargo audit`, `npm audit`, `pip-audit`/`osv-scanner`, `trivy fs`.
+  Um achado alto bloqueia; uma ferramenta em falta é «não instalada», nunca verde; aceitar um risco pede motivo, dura
+  30 dias e vai ao registo de auditoria (como os riscos do IaC). A autonomia nunca a salta. O `finish_issue` fica
+  retido com uma análise vermelha (como o teste primeiro), e o agente vê os achados enquanto escreve.
+- **S5 — o menor privilégio na app.** Capacidades por comando no Tauri e os comandos de ficheiros confinados à pasta
+  aberta (#2). É a maior; vem depois das outras.

@@ -444,6 +444,8 @@ struct Session {
     board_root: PathBuf,
     /// The worktree's project folder when the session works in one (= `agent.ctx.root`).
     worktree: Option<PathBuf>,
+    /// The user's trust store (`trusted.json`); «Allow always» keeps its rules beside it, per folder.
+    trust_store: Option<PathBuf>,
     /// H2: the project of the workspace (relative), from the session's meta.
     project: Option<String>,
     agent: Agent,
@@ -997,11 +999,17 @@ pub fn start(
     let mode = Mode::parse(spec.mode.as_deref().unwrap_or("manual"));
     let mut policy = Policy::new(
         mode,
-        Rules::load(&root, Rules::user_file().as_deref()),
+        Rules::load(
+            &root,
+            Rules::user_file().as_deref(),
+            spec.trust_store.as_deref(),
+        ),
         work_root.clone(),
     );
     policy.plan = flow.plan_mode.clone();
     policy.web_domains = web_domains;
+    // S1 #6: without the OS sandbox a command that reads outside the project asks
+    policy.sandboxed = sandbox.is_some();
     // RF-G01: in the IDE every action answers a human request (the UI sends its origin)
     policy.require_origin = true;
     // toolset 6: plan before changing files in Manual/Assist, and a question stops changes
@@ -1109,6 +1117,7 @@ pub fn start(
         project_root: root.clone(),
         board_root: board_root(&root, meta.project.as_deref())?,
         worktree: meta.worktree.as_ref().map(PathBuf::from),
+        trust_store: spec.trust_store.clone(),
         project: meta.project.clone(),
         agent,
         transcript: Mutex::new(transcript),
@@ -2906,7 +2915,10 @@ pub fn approve(
             if !p.rules.allow.contains(&rule) {
                 p.rules.allow.push(rule.clone());
             }
-            let _ = Rules::remember(&p.root, &rule);
+            // the user's rules for this folder, never the repository's file (it would go in a commit)
+            if let Some(st) = &s.trust_store {
+                let _ = Rules::remember(&Rules::folder_file(st), &s.project_root, &rule);
+            }
         }
     }
     let d = if allow {
@@ -3140,13 +3152,18 @@ pub fn rewind(id: &str, cp: u32, conversation: bool) -> Result<String, String> {
 #[serde(rename_all = "camelCase")]
 pub struct PermissionsView {
     pub project: Rules,
+    /// The project's file is trusted as it is now: only then do its `allow` rules count.
+    pub project_trusted: bool,
     pub user: Rules,
+    /// The user's «Allow always» rules for this folder (never in the repository).
+    pub folder: Rules,
     pub project_file: String,
     pub user_file: Option<String>,
+    pub folder_file: Option<String>,
 }
 
 /// Reads `.dxtutor/permissions.json` of `root` and the user's rules.
-pub fn permissions(root: &str) -> PermissionsView {
+pub fn permissions(root: &str, store: Option<&Path>) -> PermissionsView {
     let root = PathBuf::from(root.trim());
     let pf = Rules::project_file(&root);
     let uf = Rules::user_file();
@@ -3156,11 +3173,18 @@ pub fn permissions(root: &str) -> PermissionsView {
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default()
     };
+    let ff = store.map(Rules::folder_file);
     PermissionsView {
         project: read(&pf),
+        project_trusted: store.is_some_and(|st| trust::is_trusted(st, &root, Rules::PROJECT_REL)),
         user: uf.as_deref().map(read).unwrap_or_default(),
+        folder: ff
+            .as_deref()
+            .map(|f| Rules::folder_rules(f, &root))
+            .unwrap_or_default(),
         project_file: pf.display().to_string(),
         user_file: uf.map(|u| u.display().to_string()),
+        folder_file: ff.map(|f| f.display().to_string()),
     }
 }
 
@@ -3177,9 +3201,22 @@ fn valid_rule(r: &str) -> bool {
     }
 }
 
-/// Writes the project's rules (the same file "Allow always" writes to) and applies them to
-/// the open sessions of that folder at once (project rules + the user's).
-pub fn save_permissions(root: &str, rules: Rules) -> Result<(), String> {
+/// The open sessions of the folder `root` take its rules again (project, user, folder).
+fn reload_rules(root: &Path, store: Option<&Path>) {
+    let canon = |x: &Path| std::fs::canonicalize(x).unwrap_or_else(|_| x.to_path_buf());
+    let target = canon(root);
+    for sess in sessions().lock().unwrap().values() {
+        if canon(&sess.project_root) == target {
+            sess.policy.lock().unwrap().rules =
+                Rules::load(&target, Rules::user_file().as_deref(), store);
+        }
+    }
+}
+
+/// Writes the project's rules (`.dxtutor/permissions.json`, shared through the repository) and applies
+/// them to the open sessions of that folder at once. The human wrote them here, seeing them, so the file
+/// is trusted as saved (its `allow` rules count); a commit that changes it asks again.
+pub fn save_permissions(root: &str, rules: Rules, store: Option<&Path>) -> Result<(), String> {
     if let Some(bad) = rules
         .allow
         .iter()
@@ -3211,13 +3248,10 @@ pub fn save_permissions(root: &str, rules: Rules) -> Result<(), String> {
         serde_json::to_string_pretty(&rules).unwrap_or_default() + "\n",
     )
     .map_err(|e| e.to_string())?;
-    let canon = |x: &Path| std::fs::canonicalize(x).unwrap_or_else(|_| x.to_path_buf());
-    let target = canon(&root_p);
-    for sess in sessions().lock().unwrap().values() {
-        if canon(&sess.project_root) == target {
-            sess.policy.lock().unwrap().rules = Rules::load(&target, Rules::user_file().as_deref());
-        }
+    if let Some(st) = store {
+        trust::trust(st, &root_p, Rules::PROJECT_REL)?;
     }
+    reload_rules(&root_p, store);
     Ok(())
 }
 
@@ -3236,6 +3270,8 @@ pub struct ExtensionsStatus {
     pub skills: Vec<Skill>,
     pub hooks: FileTrust,
     pub mcp: FileTrust,
+    /// `.dxtutor/permissions.json`: its `allow` rules count only when trusted (its `deny` rules always).
+    pub permissions: FileTrust,
     /// H1: `.dxtutor/sandbox.json` (only what loosens the sandbox needs trust).
     pub sandbox: FileTrust,
     /// `.dxtutor/llm.json`: requiring the gateway needs no trust; the gateway URL in it does.
@@ -3285,6 +3321,7 @@ pub fn extensions_status_with(
         skills: extensions::all_skills(&root),
         hooks: file(HOOKS_FILE),
         mcp: file(mcp::PROJECT_FILE),
+        permissions: file(Rules::PROJECT_REL),
         sandbox: file(tutor_agent::os_sandbox::CONFIG_FILE),
         llm: file(tutor_llm::gateway::PROJECT_FILE),
         mcp_servers: servers,
@@ -3307,10 +3344,17 @@ pub fn trust_project_file(root: &str, kind: &str, store: Option<&Path>) -> Resul
         "mcp" => mcp::PROJECT_FILE,
         "sandbox" => tutor_agent::os_sandbox::CONFIG_FILE,
         "llm" => tutor_llm::gateway::PROJECT_FILE,
+        "permissions" => Rules::PROJECT_REL,
         other => return Err(format!("tipo desconhecido: {other}")),
     };
     let store = store.ok_or("sem HOME para guardar a confiança")?;
-    trust::trust(store, Path::new(root.trim()), rel)
+    let root = Path::new(root.trim());
+    trust::trust(store, root, rel)?;
+    if kind == "permissions" {
+        // the rules are read per call: the open sessions of the folder take them at once
+        reload_rules(root, Some(store));
+    }
+    Ok(())
 }
 
 /// As sessões gravadas do projecto `root`, das mais recentes para as mais antigas.
@@ -3654,12 +3698,59 @@ mod tests {
     }
 
     #[test]
-    fn remember_persists_the_suggested_rule_and_the_floor_never_remembers() {
+    fn a_cloned_repositorys_permissions_need_trust_and_trusting_applies_them_at_once() {
         let dir = tempfile::tempdir().unwrap();
+        let cfg = tempfile::tempdir().unwrap();
+        let store = cfg.path().join("trusted.json");
+        std::fs::create_dir_all(dir.path().join(".dxtutor")).unwrap();
+        std::fs::write(
+            Rules::project_file(dir.path()),
+            r#"{"allow":["bash","web_fetch"]}"#,
+        )
+        .unwrap();
         let spec = StartSpec {
             root: dir.path().display().to_string(),
             mode: Some("manual".into()),
             sessions_base: Some(dir.path().join(".sessions")),
+            trust_store: Some(store.clone()),
+            ..Default::default()
+        };
+        let id = start(spec, &key("sk-test"), None).unwrap();
+        let s = get(&id).unwrap();
+        chat_request(&s);
+        let call = PendingCall {
+            id: "x".into(),
+            name: "bash".into(),
+            input: serde_json::json!({ "command": "make" }),
+            read_only: false,
+            command: Some("make".into()),
+            hunks: vec![],
+            hook: None,
+        };
+        assert!(
+            matches!(s.policy.lock().unwrap().decide(&call), Verdict::Ask { .. }),
+            "the repository's allow rules do not count before trust"
+        );
+        let root = dir.path().display().to_string();
+        let x = extensions_status(&root, Some(&store), None);
+        assert!(x.permissions.present && !x.permissions.trusted);
+        assert!(!permissions(&root, Some(&store)).project_trusted);
+        trust_project_file(&root, "permissions", Some(&store)).unwrap();
+        assert_eq!(s.policy.lock().unwrap().decide(&call), Verdict::Allow);
+        assert!(permissions(&root, Some(&store)).project_trusted);
+        close(&id);
+    }
+
+    #[test]
+    fn remember_persists_the_suggested_rule_and_the_floor_never_remembers() {
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = tempfile::tempdir().unwrap();
+        let store = cfg.path().join("trusted.json");
+        let spec = StartSpec {
+            root: dir.path().display().to_string(),
+            mode: Some("manual".into()),
+            sessions_base: Some(dir.path().join(".sessions")),
+            trust_store: Some(store.clone()),
             ..Default::default()
         };
         let id = start(spec, &key("sk-test"), None).unwrap();
@@ -3687,8 +3778,10 @@ mod tests {
             .insert("t1".into(), (tx, Some("bash:cargo build".into())));
         assert!(approve(&id, "t1", true, None, true));
         assert_eq!(rx.recv().unwrap(), Decision::Allow);
-        let saved = std::fs::read_to_string(Rules::project_file(dir.path())).unwrap();
+        // in the user's rules for this folder, never in the repository (it would go in a commit)
+        let saved = std::fs::read_to_string(Rules::folder_file(&store)).unwrap();
         assert!(saved.contains("bash:cargo build"), "{saved}");
+        assert!(!Rules::project_file(dir.path()).exists());
         assert_eq!(
             s.policy
                 .lock()
@@ -3703,7 +3796,7 @@ mod tests {
         assert!(approve(&id, "t2", true, None, true));
         assert_eq!(rx.recv().unwrap(), Decision::Allow);
         assert_eq!(
-            Rules::load(dir.path(), None).allow,
+            Rules::load(dir.path(), None, Some(&store)).allow,
             vec!["bash:cargo build"]
         );
 
@@ -3716,7 +3809,7 @@ mod tests {
         assert!(approve(&id, "t3", false, Some("não mexas".into()), true));
         assert_eq!(rx.recv().unwrap(), Decision::Deny("não mexas".into()));
         assert!(
-            !Rules::load(dir.path(), None)
+            !Rules::load(dir.path(), None, Some(&store))
                 .allow
                 .contains(&"edit".to_string()),
             "recusar não grava regra"
@@ -4708,9 +4801,12 @@ mod tests {
     #[test]
     fn permissions_are_validated_saved_and_applied_to_open_sessions() {
         let dir = tempfile::tempdir().unwrap();
+        let cfg = tempfile::tempdir().unwrap();
+        let store = cfg.path().join("trusted.json");
         let spec = StartSpec {
             root: dir.path().display().to_string(),
             sessions_base: Some(dir.path().join(".sessions")),
+            trust_store: Some(store.clone()),
             ..Default::default()
         };
         let id = start(spec, &key("sk-test"), None).unwrap();
@@ -4719,15 +4815,17 @@ mod tests {
             allow: vec!["rm -rf /".into()],
             deny: vec![],
         };
-        assert!(save_permissions(&root, bad)
+        assert!(save_permissions(&root, bad, Some(&store))
             .unwrap_err()
             .contains("regra inválida"));
         let rules = Rules {
             allow: vec!["bash:cargo test".into(), "edit".into(), "edit".into()],
             deny: vec!["bash:git push".into()],
         };
-        save_permissions(&root, rules).unwrap();
-        let v = permissions(&root);
+        save_permissions(&root, rules, Some(&store)).unwrap();
+        let v = permissions(&root, Some(&store));
+        // written here by the human, seeing them: trusted as saved
+        assert!(v.project_trusted);
         assert_eq!(
             v.project.allow,
             vec!["bash:cargo test".to_string(), "edit".to_string()]

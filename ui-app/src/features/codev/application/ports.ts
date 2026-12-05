@@ -25,7 +25,7 @@ import type {
 import type { VerifyCommand, VerifyKind } from "../domain/project-commands";
 import type { ReplyLanguage } from "../domain/reply-language";
 import type { CodevCopy } from "./messages";
-import type { AgentEvent, AgentOrigin, ApprovalRequest, Checkpoint, ExtensionsStatus, HistoryItem, Permissions, SessionSummary, Todo } from "../domain/agent-events";
+import type { AgentEvent, AgentOrigin, ApprovalRequest, Checkpoint, ExtensionsStatus, HistoryItem, Permissions, SessionSummary, Todo, TrustKind } from "../domain/agent-events";
 import type { LinesCheck, PlanPlace } from "../domain/plan-order";
 import type { LiveSession, SubagentStep } from "../domain/agent-map";
 import type { BacklogProposal } from "../domain/backlog";
@@ -298,7 +298,7 @@ export interface AgentGateway {
   permissions(root: string): Promise<Permissions>;
   savePermissions(root: string, rules: { allow: string[]; deny: string[] }): Promise<void>;
   extensions(root: string): Promise<ExtensionsStatus>;
-  trust(root: string, kind: "hooks" | "mcp" | "sandbox" | "llm"): Promise<void>;
+  trust(root: string, kind: TrustKind): Promise<void>;
   /** Signs in to a remote MCP server (OAuth, a human action: the browser opens; audited in the backend). */
   mcpSignIn?(root: string, server: string): Promise<void>;
   mcpSignOut?(root: string, server: string): Promise<void>;

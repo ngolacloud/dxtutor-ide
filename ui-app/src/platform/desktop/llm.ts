@@ -92,7 +92,9 @@ R.approve = (id, ok) => {
   if (a) { delete approvals[id]; a.el.innerHTML = ok ? '<span class="okc">✓ allowed</span>' : '<span style="color:var(--red)">✖ denied</span>'; a.ok(ok); }
 };
 function askApproval(cmd: string): Promise<boolean> {
-  const id = "a" + Date.now();
+  // unguessable and unique: two approvals in the same millisecond shared an id, and an id that can be guessed can be
+  // answered by markup that is not this card (S1 #9, docs/v2/AUDIT-security.md)
+  const id = "a" + crypto.randomUUID();
   return new Promise(ok => {
     const c = card("approval", `Run in <b>${escH(R.name)}</b>?<pre style="white-space:pre-wrap;margin:6px 0">${escH(cmd)}</pre><span><button class="mini pri" data-action="desktop:approve" data-on="${escH(JSON.stringify([id, true]))}">${txt("allow")}</button> <button class="mini" data-action="desktop:approve" data-on="${escH(JSON.stringify([id, false]))}">${txt("deny")}</button></span>`);
     approvals[id] = { ok, el: (c.bd.querySelector("span:last-child") as HTMLElement | null) || c.bd };

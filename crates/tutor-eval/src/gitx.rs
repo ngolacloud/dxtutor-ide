@@ -265,6 +265,8 @@ pub fn show_path(root: &Path, hash: &str, path: &str) -> Result<String, String> 
         &[
             "show",
             "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
             "--format=commit %H%nAuthor: %an <%ae>%nDate:   %ad%n%n%w(0,4,4)%B",
             "--find-renames",
             h,
@@ -289,10 +291,29 @@ pub fn range_diff(
             let p = check_path(p)?;
             git(
                 root,
-                &["diff", "--no-color", "--find-renames", &range, "--", p],
+                &[
+                    "diff",
+                    "--no-color",
+                    "--no-ext-diff",
+                    "--no-textconv",
+                    "--find-renames",
+                    &range,
+                    "--",
+                    p,
+                ],
             )
         }
-        None => git(root, &["diff", "--no-color", "--find-renames", &range]),
+        None => git(
+            root,
+            &[
+                "diff",
+                "--no-color",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--find-renames",
+                &range,
+            ],
+        ),
     }
 }
 
@@ -468,6 +489,8 @@ pub fn stash(root: &Path, op: &StashOp) -> Result<StashResult, String> {
                 "show",
                 "--patch",
                 "--no-color",
+                "--no-ext-diff",
+                "--no-textconv",
                 &format!("stash@{{{index}}}"),
             ],
         )?,

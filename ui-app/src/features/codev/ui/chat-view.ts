@@ -285,7 +285,7 @@ export function applyRun(r: RunRecord): void {
 export function tl(host: ToolHost, name: string, arg: unknown): HTMLElement {
   const d = document.createElement("div");
   d.className = "tool";
-  d.innerHTML = `<span class="tn">${name}</span><span class="ta">${esc(arg)}</span><span class="tr"></span>`;
+  d.innerHTML = `<span class="tn">${esc(name)}</span><span class="ta">${esc(arg)}</span><span class="tr"></span>`;
   (host as HTMLElement).appendChild(d);
   scrollMsgs();
   return d;

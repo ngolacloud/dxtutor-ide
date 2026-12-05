@@ -88,11 +88,58 @@ pub async fn vault_login_token(
     .await
 }
 
+/// Whether `url` may be handed to the system's browser: `https:`, or `http:` only for this machine (a dev
+/// Vault, a local MCP server); no credentials in it, no whitespace, control characters or quotes. The URL
+/// comes from a server (Vault, an OAuth authorization server): nothing else — a `file:` path, a custom
+/// scheme handler, an option for the opener — reaches the opener.
+pub(crate) fn browser_url_allowed(url: &str) -> bool {
+    if url.is_empty()
+        || url.len() > 8192
+        || url
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || c == '"' || c == '\\' || c == '`')
+    {
+        return false;
+    }
+    let lower = url.to_ascii_lowercase();
+    let (rest, https) = if let Some(r) = lower.strip_prefix("https://") {
+        (r, true)
+    } else if let Some(r) = lower.strip_prefix("http://") {
+        (r, false)
+    } else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.is_empty() || authority.contains('@') {
+        return false;
+    }
+    if https {
+        return true;
+    }
+    let host = if let Some(h) = authority.strip_prefix('[') {
+        h.split(']').next().unwrap_or("")
+    } else {
+        authority.split(':').next().unwrap_or("")
+    };
+    host == "localhost"
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
+}
+
+/// Opens `url` in the system's browser, never through a shell: on Windows `cmd /C start "" <url>` ran
+/// what followed an `&` in the URL (and cut every OAuth URL at its first `&`).
 pub(crate) fn open_browser(url: &str) -> Result<(), String> {
+    if !browser_url_allowed(url) {
+        return Err(
+            "refused to open the browser: the address is not https (or http on this machine)"
+                .into(),
+        );
+    }
     let (program, args): (&str, Vec<&str>) = if cfg!(target_os = "macos") {
         ("open", vec![url])
     } else if cfg!(windows) {
-        ("cmd", vec!["/C", "start", "", url])
+        ("rundll32", vec!["url.dll,FileProtocolHandler", url])
     } else {
         ("xdg-open", vec![url])
     };
@@ -101,6 +148,34 @@ pub(crate) fn open_browser(url: &str) -> Result<(), String> {
         .spawn()
         .map(|_| ())
         .map_err(|e| format!("could not open the browser ({e})"))
+}
+
+#[cfg(test)]
+mod browser_tests {
+    use super::browser_url_allowed as ok;
+
+    #[test]
+    fn only_https_or_local_http_reaches_the_browser() {
+        assert!(ok(
+            "https://vault.example.com/ui/vault/auth/oidc/oidc/callback?state=a&code=b"
+        ));
+        assert!(ok("https://auth.example.com/authorize?client_id=x&redirect_uri=http%3A%2F%2F127.0.0.1%3A8250%2Fcb"));
+        assert!(ok("http://127.0.0.1:8200/ui/"));
+        assert!(ok("http://localhost:3000/authorize"));
+        assert!(ok("http://[::1]:8200/x"));
+        // a shell would have run what follows the `&`; an opener would have taken these
+        assert!(!ok("https://x.example.com/a b"));
+        assert!(!ok("https://x.example.com/\"&calc.exe"));
+        assert!(!ok("http://evil.example.com/authorize"));
+        assert!(!ok("http://127.0.0.1.evil.example.com/"));
+        assert!(!ok("file:///etc/passwd"));
+        assert!(!ok("javascript:alert(1)"));
+        assert!(!ok("ms-settings:"));
+        assert!(!ok("--new-window"));
+        assert!(!ok("https://user:pass@x.example.com/"));
+        assert!(!ok("https:///nohost"));
+        assert!(!ok("https://x.example.com/\nnext"));
+    }
 }
 
 /// Signs in through the browser (OIDC): Vault's URL opens in the browser, the browser comes back to

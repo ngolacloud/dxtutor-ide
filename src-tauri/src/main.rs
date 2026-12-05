@@ -6,6 +6,9 @@ fn main() {
     if let Some(code) = tutor_agent::net_proxy::bridge_main() {
         std::process::exit(code);
     }
+    // S1 #7: a repository's own `.git/config` runs no command on the git reads the IDE (and Co-Dev) do;
+    // set before any thread starts, so every git this process runs inherits it
+    tutor_eval::git::harden_process_env();
     // H6a: `dxtutor-ide agent -p "…"` runs the Co-Dev headless and exits (the window never opens)
     let args: Vec<String> = std::env::args().collect();
     if let Some(code) = dxtutor_ide_lib::headless::from_args(&args) {
