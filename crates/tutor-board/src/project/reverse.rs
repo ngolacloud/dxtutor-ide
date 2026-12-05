@@ -134,6 +134,13 @@ fn ext(path: &str) -> &str {
         .unwrap_or("")
 }
 
+/// E4: production code — a source file that is not a test (the guided gate asks for an issue or a requirement
+/// before Co-Dev changes one). Documents, configuration, tests and vendored or generated code are not.
+pub fn is_production(path: &str) -> bool {
+    let p = path.trim().trim_start_matches("./").replace('\\', "/");
+    is_source(&p) && !is_test_path(&p)
+}
+
 fn is_source(path: &str) -> bool {
     let segs: Vec<&str> = path.split('/').collect();
     if segs[..segs.len().saturating_sub(1)]
@@ -439,6 +446,30 @@ mod tests {
         assert!(lo > 0.0 && hi > lo, "{lo} {hi}");
         let all = plan(&f, &Spec::default(), &|_| true);
         assert!(all.phases[1].done);
+    }
+
+    #[test]
+    fn production_code_is_source_that_is_not_a_test_a_document_or_vendored() {
+        for p in [
+            "src/orders/pay.rs",
+            "./web/app.ts",
+            "cmd/api/main.go",
+            "app/models.py",
+        ] {
+            assert!(is_production(p), "{p}");
+        }
+        for p in [
+            "tests/flow.rs",
+            "src/orders/pay_test.go",
+            "web/app.test.ts",
+            "docs/spec/requirements.md",
+            "README.md",
+            "Cargo.toml",
+            "node_modules/x/index.js",
+            "src/x.d.ts",
+        ] {
+            assert!(!is_production(p), "{p}");
+        }
     }
 
     #[test]

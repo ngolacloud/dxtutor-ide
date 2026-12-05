@@ -175,4 +175,14 @@ describe("the markup", () => {
     expect(def).toContain("cargo test");
     expect(def).toMatch(/detected test command|comando de testes detectado/);
   });
+
+  it("E4: the guided gate is on unless the project turned it off, and Settings show it", () => {
+    expect(parseProject(project())!.guided).toBe(true);
+    expect(parseProject(project({ guided: false }))!.guided).toBe(false);
+    const on = renderProject(st(parseProject(project()), { view: "settings", selected: null }), NOW);
+    expect(on).toContain('name="guided" checked');
+    const off = renderProject(st(parseProject(project({ guided: false })), { view: "settings", selected: null }), NOW);
+    expect(off).toContain('name="guided">');
+    expect(off).not.toContain('name="guided" checked');
+  });
 });

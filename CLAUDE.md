@@ -133,8 +133,8 @@ modelo de venda, onde corre, dados pessoais), `requirements.md` (`## RF-n — t�
   trabalha (uma worktree, no Multi Co-Dev). O `/spec <contexto>` (comando embutido) pergunta primeiro, num só
   `ask_human` (mercado, moeda, público, venda, onde corre, dados pessoais e a lei, metas de qualidade), e escreve só em
   `docs/spec`/`docs/adr`, pelo editor (E1); o `/backlog` passa a nomear o RF de cada issue; a skill `specification`
-  diz para fazer `spec.trace` antes de mudar código. Seguem-se a vista na UI e a ligação issue↔RF (E2b), o reverso (E3,
-  abaixo) e a porta guiada (E4).
+  diz para fazer `spec.trace` antes de mudar código. Seguem-se a vista na UI e a ligação issue↔RF (E2b); o reverso (E3)
+  e a porta guiada (E4) estão abaixo.
 - Testes: `cargo test -p tutor-board spec::`, `cargo test -p dxtutor-ide --lib ide_tool host_tools`,
   `cargo test -p tutor-agent extensions::`.
 
@@ -156,6 +156,27 @@ ao expandi-lo, o `codev_agent::send` junta-lhe o plano que o anfitrião calcula 
 - Testes: `cargo test -p tutor-board reverse:: spec::`, `cargo test -p tutor-agent extensions::`,
   `cargo test -p dxtutor-ide --lib the_reverse_plan extensions_status`.
 
+### A porta guiada (E4, conjunto 21, `codev_agent::guided_gate`)
+
+Regra do dono (2026-12-04): o Co-Dev muda código de PRODUÇÃO só para uma issue ou um requisito. Por projecto, ligada
+por omissão (`projects.guided`, migração 21; `Op::Settings{guided}`; caixa «Co-Dev guided» nas Settings do Project).
+- **A regra é do Rust:** no `send`, depois da política, das regras do arquitecto e dos papéis e ANTES das reservas, o
+  `guided_gate` recusa uma escrita (ou os hunks de um `bash`) num ficheiro de produção (`reverse::is_production`:
+  código-fonte que não é teste, documento, gerado nem vendored) quando a conversa não tem issue (`policy.origin.issue`)
+  nem ligação, e a recusa diz ao modelo o caminho: `spec.trace`/`spec.show`, `ask_human`, escrever o requisito em
+  `docs/spec/requirements.md`, `work.bind`. Testes e documentos mudam sem isto. Explain e Learning Track não passam
+  pelo Co-Dev: não são afectados.
+- **`ide` `work.bind`** (só no conjunto 21, `IdeTool.work`, `host_tools_v21`; o 20 passa a `toolset == 20`): pergunta
+  SEMPRE ao humano (não é leitura). `{"requirement": "RF-n"}` só se o requisito existir na especificação da árvore da
+  sessão (`spec_folder`: a worktree, no Multi Co-Dev) e tiver critérios — a ligação vale para a conversa;
+  `{"trivial": "<motivo>"}` (≤ 300 caracteres) vale só para o pedido actual (o `send` limpa-a). Os dois de uma vez, ou
+  nenhum, são recusados. A pergunta mostra o requisito e os critérios, ou o motivo; a decisão vai para a auditoria.
+- **Quem não é guiado:** uma sessão de conjunto < 21 (retoma como era), o projecto com a caixa desligada, e o Co-Dev
+  sem janela e as medições do harness (`StartSpec.unguided`: ninguém responde ao `work.bind`).
+- Em falta (E4b): a revisão de integração confirmar que a especificação acompanhou a mudança.
+- Testes: `cargo test -p tutor-board guided migration_21 is_production`, `cargo test -p dxtutor-ide --lib
+  the_guided_gate toolset_21 host_tools`, `tests/project.gate.test.ts`.
+
 ### Tokens do agente v2 (fase 1)
 
 O primeiro pedido de uma conversa neste repositório desceu de ~17k para ~7k tokens
@@ -166,7 +187,7 @@ O primeiro pedido de uma conversa neste repositório desceu de ~17k para ~7k tok
   tem de saber SEMPRE vai no início deste ficheiro.
 - **Resultados**: `read` dá 500 linhas sem `limit` (28 KB no máximo), `grep` 150 linhas com o total,
   `bash` 20k caracteres (sobretudo o fim), a rede do loop 30k; cada corte diz como pedir o resto.
-- **Conjunto 9** (`TOOLSET_VERSION`, hoje 20): `finish_issue` só nas sessões de uma issue, `arch_propose` só
+- **Conjunto 9** (`TOOLSET_VERSION`, hoje 21): `finish_issue` só nas sessões de uma issue, `arch_propose` só
   nas de arquitectura (`SessionMeta.scopes`, gravado; uma retoma usa o gravado). Mudar a descrição
   de uma ferramenta muda o prefixo das sessões antigas: vai sempre atrás de uma versão nova.
 - **Cache**: o breakpoint do system prompt do Claude vive 1 hora (escrita a 2×, as pausas de revisão
