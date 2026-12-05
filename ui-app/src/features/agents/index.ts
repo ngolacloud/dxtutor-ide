@@ -21,8 +21,9 @@ import { AGENTS_MESSAGES, type AgentsKey } from "./ui/messages";
 
 const t = translator(AGENTS_MESSAGES);
 
+const backend = tauriAgents(desktopApp);
 export const agents = makeAgents({
-  backend: tauriAgents(desktopApp),
+  backend,
   pty: tauriPty(),
   human: { approve: (r) => requestApproval(r) },
   audit: tauriAudit(),
@@ -80,7 +81,22 @@ async function startFlow(agentId?: string, where?: "folder" | "worktree"): Promi
       { id: "worktree", label: t("whereWorktree"), detail: t("whereWorktreeD", { branch: `agent/${id}-N` }) },
     ]));
   if (!w) return;
-  const r = await agents.start(id, { worktree: w === "worktree" });
+  let from: string | null = null;
+  if (w === "worktree") {
+    const root = workspacePort.root();
+    const bases = root ? await backend.bases(root).catch(() => []) : [];
+    if (bases.length > 1) {
+      const KEYS = { head: ["fromHead", "fromHeadD"], branch: ["fromBranch", "fromBranchD"], remote: ["fromRemote", "fromRemoteD"], tag: ["fromTag", "fromTagD"] } as const;
+      const chosen = await pick(
+        t("pickFrom"),
+        bases.map((b, i) => ({ id: String(i), label: t(KEYS[b.kind][0], { ref: b.ref }), detail: t(KEYS[b.kind][1]) })),
+      );
+      if (chosen === null) return;
+      const b = bases[Number(chosen)];
+      from = b && b.kind !== "head" ? b.ref : null;
+    }
+  }
+  const r = await agents.start(id, { worktree: w === "worktree", from });
   if (r) openRun(r);
 }
 

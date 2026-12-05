@@ -20,6 +20,8 @@ pub mod integrate;
 /// Multi Co-Dev, phase 5: pushing an issue branch for a pull request (never forced, never the
 /// default branch, never a remote branch it did not create).
 pub mod publish;
+/// Worktrees ready to use: what a new worktree gets from the main tree (links, copies).
+pub mod setup;
 
 // ───── refs: the sidebar ─────
 

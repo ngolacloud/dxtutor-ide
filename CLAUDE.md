@@ -1131,6 +1131,32 @@ cada fonte. Feature tipada (A7/A8). Regras:
 - GOTCHA-A8: a palavra `window` nem em texto — o parâmetro das mensagens é `{span}` e as janelas dizem «limit».
 - Testes: `cargo test -p tutor-agent quota` e `tests/quota.test.ts`.
 
+## Worktrees prontas a usar (`tutor_eval::gitwork::setup`, `ui-app/src/features/worktrees/`, 2026-12-05)
+
+Fase 5a (Orca/Cursor/T3 só como referência). Uma worktree nova (do Co-Dev, Multi Co-Dev fase 3, ou de um agente
+externo) recebe da árvore principal, além do checkout, o que a PESSOA configurou para o repositório: caminhos a ligar
+(`node_modules`, um venv) e ficheiros a copiar (`.env`). Regras (no Rust, com testes contra repositórios reais):
+- **O setup é da pessoa, nunca do projecto:** `app_config_dir/worktree-setup.json`, por `codev::repo_id` (os 12 hex do
+  SHA-256 do common dir). Comandos `worktree_setup_get`/`_save` (`commands/codev_worktree.rs`, só escrevem esse ficheiro);
+  editor «Worktrees: Configure Setup…» na paleta (`features/worktrees`, A7/A8).
+- **Entra no plano aprovado:** `codev::plan_with`/`create_with` com `Options {from, setup}` (o `plan`/`create` antigos são
+  os de omissão); cada ligação/cópia é uma linha do `command` (`ln -s --`, `cp -p --`, e a linha do `info/exclude`), por
+  isso a criação só corre com as MESMAS opções do plano aprovado. O host lê-as em `worktree_setup::options` nos quatro
+  comandos (`codev_worktree_plan/create`, `agents_worktree_plan/create`).
+- Só caminhos relativos ao topo, sem `..` nem `.git`, que existem na árvore principal e que o git IGNORA (um versionado
+  vem com o checkout); uma cópia é um ficheiro normal ≤ 1 MB, nunca através de uma ligação. O resto fica em `skipped`
+  com o motivo. Nada que o checkout já tenha é substituído.
+- GOTCHA-ligação: um padrão só de pastas (`node_modules/`) não apanha uma ligação simbólica — a worktree ficaria suja e
+  nunca sairia limpa. Cada caminho ligado entra uma vez, ancorado (`/node_modules`), no `info/exclude` do repositório
+  (partilhado pelas worktrees; a árvore principal já o ignorava).
+- Um `.env` copiado é aprendido pela redacção (`learn_root` da pasta de destino). Na sandbox do Co-Dev só a worktree é
+  gravável: através de uma ligação lê-se, não se escreve.
+- **«A partir de»:** `from` (ramo, tag ou commit) só para um ramo NOVO; o plano resolve-o para o commit exacto. Na UI dos
+  agentes, depois de «Numa worktree nova», escolhe-se o ponto de partida (o `git_refs`: o actual, os locais, os remotos, as
+  tags). O Co-Dev ainda usa o HEAD (o `from` dos comandos fica para a 5b, com a criação em fundo e o progresso).
+- Testes: `cargo test -p tutor-eval gitwork::`, `cargo test -p dxtutor-ide worktree_setup codev_worktree agents::`,
+  `tests/worktrees.test.ts` e `tests/agents.test.ts`.
+
 ## A barra de título é nossa (`ui-app/src/features/titlebar/`, 2026-12-01)
 
 A app corre **sem a moldura do sistema** (`decorations: false` no `tauri.conf.json`), como o Antigravity e o

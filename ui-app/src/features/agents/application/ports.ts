@@ -12,7 +12,19 @@ export interface WorktreePlan {
   path: string;
   exists: boolean;
   newBranch: boolean;
+  /** onde começa o ramo novo, como foi pedido (`null` = o HEAD da árvore principal) */
+  from?: string | null;
+  /** o que a worktree nova recebe da árvore principal (o setup da pessoa para este repositório) */
+  setup?: { kind: "link" | "copy" | "exclude"; path: string }[];
+  /** as entradas do setup que não se fazem, e porquê */
+  skipped?: { kind: string; path: string; reason: string }[];
   command: string;
+}
+
+/** Um ponto de partida para o ramo novo de uma worktree: um ramo local, um remoto ou uma tag. */
+export interface BaseRef {
+  ref: string;
+  kind: "head" | "branch" | "remote" | "tag";
 }
 
 export interface WorktreeInfo {
@@ -21,6 +33,8 @@ export interface WorktreeInfo {
   branch: string | null;
   dirty: string[];
   prunable: boolean;
+  /** o que o setup fez ao criá-la (só na resposta que a criou) */
+  setup?: { kind: string; path: string; outcome: "done" | "present" | "failed"; error?: string }[];
 }
 
 export interface Removal {
@@ -36,8 +50,10 @@ export interface AgentsBackend {
   available(): boolean;
   detect(): Promise<AgentCli[]>;
   spawn(r: { id: string; rows: number; cols: number; agent: string; cwd: string }): Promise<string>;
-  worktreePlan(root: string, agent: string): Promise<WorktreePlan>;
-  worktreeCreate(root: string, key: string, command: string): Promise<WorktreeInfo>;
+  worktreePlan(root: string, agent: string, from?: string | null): Promise<WorktreePlan>;
+  worktreeCreate(root: string, key: string, command: string, from?: string | null): Promise<WorktreeInfo>;
+  /** os ramos, remotos e tags de onde um ramo novo pode começar (o actual primeiro) */
+  bases(root: string): Promise<BaseRef[]>;
   worktrees(root: string): Promise<WorktreeInfo[]>;
   worktreeRemove(root: string, key: string, command?: string): Promise<Removal>;
 }
@@ -52,7 +68,7 @@ export interface PtyPort {
 
 /** A mesma forma do `requestApproval` partilhado (app/approval.ts). */
 export interface ApprovalPort {
-  approve(r: { title: string; command: string; scope?: string; destructive?: boolean }): Promise<{ approved: boolean; reason: string; decidedAt: number }>;
+  approve(r: { title: string; command: string; scope?: string; destructive?: boolean; list?: { heading: string; items: string[]; note?: string } }): Promise<{ approved: boolean; reason: string; decidedAt: number }>;
 }
 
 export interface AuditPort {

@@ -28,6 +28,7 @@ import { AGENTS_NOTES } from "../../features/agents/notes";
 import { SESSIONS_NOTES } from "../../features/sessions/notes";
 import { PREVIEW_NOTES } from "../../features/preview/notes";
 import { QUOTA_NOTES } from "../../features/quota/notes";
+import { WORKTREES_NOTES } from "../../features/worktrees/notes";
 
 export const NOTES: FeatureNotes[] = [
   CODEV_NOTES, INTEGRATION_NOTES, CODEREVIEW_NOTES, BOARD_NOTES, PROJECT_NOTES, TESTING_NOTES, LSP_NOTES, EDITING_NOTES,
@@ -43,6 +44,7 @@ export const NOTES: FeatureNotes[] = [
   SESSIONS_NOTES,
   PREVIEW_NOTES,
   QUOTA_NOTES,
+  WORKTREES_NOTES,
 ];
 
 export const PENDING: string[] = ["tabs:startDebug"];

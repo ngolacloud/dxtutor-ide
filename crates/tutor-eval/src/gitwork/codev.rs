@@ -21,6 +21,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
+use super::setup;
 use crate::gitx::{self, git, Worktree};
 
 /// The issue key as a folder name: letters, digits, `-`/`_`, starting with a letter or digit.
@@ -68,12 +69,17 @@ pub fn same_repo(a: &Path, b: &Path) -> bool {
                 .map(|p| canon(&p))
 }
 
-/// The folder of this repository's Co-Dev worktrees under `base`.
-pub fn repo_dir(root: &Path, base: &Path) -> Result<PathBuf, String> {
+/// The repository's id: the first 12 hex digits of the SHA-256 of its common git dir (the same for
+/// every worktree of it).
+pub fn repo_id(root: &Path) -> Result<String, String> {
     let c = common_dir(root)?;
     let h = Sha256::digest(c.to_string_lossy().as_bytes());
-    let id: String = h.iter().take(6).map(|b| format!("{b:02x}")).collect();
-    Ok(base.join(id))
+    Ok(h.iter().take(6).map(|b| format!("{b:02x}")).collect())
+}
+
+/// The folder of this repository's Co-Dev worktrees under `base`.
+pub fn repo_dir(root: &Path, base: &Path) -> Result<PathBuf, String> {
+    Ok(base.join(repo_id(root)?))
 }
 
 /// Where the worktree of issue `key` lives.
@@ -141,12 +147,27 @@ pub struct WorktreePlan {
     pub exists: bool,
     /// the branch does not exist yet: it starts at `base`
     pub new_branch: bool,
-    /// the commit a new branch starts from (the main tree's HEAD)
+    /// the commit a new branch starts from (the main tree's HEAD, or `from`)
     pub base: Option<String>,
+    /// what a new branch starts from, as asked (a branch, a tag, a commit); `None`: the main tree's HEAD
+    pub from: Option<String>,
+    /// what the new worktree gets from the main tree besides the checkout (the person's setup)
+    pub setup: Vec<setup::Step>,
+    /// the setup entries that cannot be done, and why
+    pub skipped: Vec<setup::Skipped>,
     /// the exact commands, one per line (empty when it exists)
     pub command: String,
     #[serde(skip)]
     steps: Vec<Vec<String>>,
+}
+
+/// How a new worktree is made: where its new branch starts, and what it gets from the main tree.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Options {
+    /// a branch (another one, for stacked work), a tag or a commit; `None`: the main tree's HEAD.
+    /// Only for a NEW branch: an existing branch is checked out as it is.
+    pub from: Option<String>,
+    pub setup: setup::Setup,
 }
 
 fn unavailable(key: &str, branch: &str, reason: &str) -> WorktreePlan {
@@ -159,6 +180,9 @@ fn unavailable(key: &str, branch: &str, reason: &str) -> WorktreePlan {
         exists: false,
         new_branch: false,
         base: None,
+        from: None,
+        setup: vec![],
+        skipped: vec![],
         command: String::new(),
         steps: vec![],
     }
@@ -168,6 +192,17 @@ fn unavailable(key: &str, branch: &str, reason: &str) -> WorktreePlan {
 /// on now), or the commands that create it. Refused: a branch in use in another worktree, a folder
 /// in the way that git does not know.
 pub fn plan(root: &Path, base: &Path, key: &str, branch: &str) -> Result<WorktreePlan, String> {
+    plan_with(root, base, key, branch, &Options::default())
+}
+
+/// [`plan`], with where a new branch starts and the person's setup ([`Options`]).
+pub fn plan_with(
+    root: &Path,
+    base: &Path,
+    key: &str,
+    branch: &str,
+    opts: &Options,
+) -> Result<WorktreePlan, String> {
     let key = check_key(key)?;
     let branch = branch.trim();
     if trimmed(root, &["rev-parse", "--is-inside-work-tree"]).as_deref() != Some("true") {
@@ -197,6 +232,9 @@ pub fn plan(root: &Path, base: &Path, key: &str, branch: &str) -> Result<Worktre
                 exists: true,
                 new_branch: false,
                 base: None,
+                from: None,
+                setup: vec![],
+                skipped: vec![],
                 command: String::new(),
                 steps: vec![],
             });
@@ -228,6 +266,29 @@ pub fn plan(root: &Path, base: &Path, key: &str, branch: &str) -> Result<Worktre
         ],
     )
     .is_ok();
+    let from = opts
+        .from
+        .as_deref()
+        .map(str::trim)
+        .filter(|f| !f.is_empty() && !exists);
+    let start = match from {
+        None => head.clone(),
+        Some(f) => {
+            if f.starts_with('-') {
+                return Err(format!("not a branch, tag or commit: {f:?}"));
+            }
+            trimmed(
+                root,
+                &[
+                    "rev-parse",
+                    "--verify",
+                    "--quiet",
+                    &format!("{f}^{{commit}}"),
+                ],
+            )
+            .ok_or_else(|| format!("not a branch, tag or commit of this repository: {f}"))?
+        }
+    };
     steps.push(if exists {
         vec![
             "worktree".into(),
@@ -244,9 +305,20 @@ pub fn plan(root: &Path, base: &Path, key: &str, branch: &str) -> Result<Worktre
             branch.into(),
             "--".into(),
             path_s.clone(),
-            head.clone(),
+            start.clone(),
         ]
     });
+    let (mut setup_steps, mut skipped) = (vec![], vec![]);
+    let mut command = shown(root, &steps);
+    if !opts.setup.is_empty() {
+        let top = main_top(root)?;
+        let common = common_dir(root)?;
+        (setup_steps, skipped) = setup::plan(&top, &common, &opts.setup);
+        for l in setup::shown(&top, &common, &path, &setup_steps) {
+            command.push('\n');
+            command.push_str(&l);
+        }
+    }
     Ok(WorktreePlan {
         available: true,
         reason: None,
@@ -255,8 +327,11 @@ pub fn plan(root: &Path, base: &Path, key: &str, branch: &str) -> Result<Worktre
         path: path_s,
         exists: false,
         new_branch: !exists,
-        base: (!exists).then_some(head),
-        command: shown(root, &steps),
+        base: (!exists).then_some(start),
+        from: from.map(str::to_string),
+        setup: setup_steps,
+        skipped,
+        command,
         steps,
     })
 }
@@ -289,6 +364,17 @@ pub struct WorktreeInfo {
     pub dirty: Vec<String>,
     /// everything it changed since its branch left the main tree, committed or not
     pub changed: Vec<Changed>,
+    /// what the setup did when it was created (only in the answer that created it)
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub setup: Vec<setup::Done>,
+}
+
+fn info_of_dirty(root: &Path, info: &WorktreeInfo) -> Vec<String> {
+    let pre = prefix(root);
+    dirty_files(Path::new(&info.path))
+        .iter()
+        .filter_map(|p| strip(&pre, p).map(str::to_string))
+        .collect()
 }
 
 pub(crate) fn strip<'a>(prefix: &str, p: &'a str) -> Option<&'a str> {
@@ -384,6 +470,7 @@ fn info_of(root: &Path, key: &str, w: &Worktree) -> WorktreeInfo {
         } else {
             vec![]
         },
+        setup: vec![],
     }
 }
 
@@ -411,6 +498,24 @@ pub fn find(root: &Path, base: &Path, key: &str) -> Result<Option<WorktreeInfo>,
         .find(|w| w.key == key && !w.prunable))
 }
 
+/// The main tree's top (where the setup's paths are read from).
+fn main_top(root: &Path) -> Result<PathBuf, String> {
+    trimmed(root, &["rev-parse", "--show-toplevel"])
+        .map(|t| canon(Path::new(&t)))
+        .ok_or_else(|| format!("not a git repository: {}", root.display()))
+}
+
+/// What a new worktree of the repository at `root` would get from `setup` now (the steps and the entries
+/// that cannot be done), and the main tree's top the paths are read from. Read only.
+pub fn setup_preview(
+    root: &Path,
+    s: &setup::Setup,
+) -> Result<(PathBuf, Vec<setup::Step>, Vec<setup::Skipped>), String> {
+    let top = main_top(root)?;
+    let (steps, skipped) = setup::plan(&top, &common_dir(root)?, s);
+    Ok((top, steps, skipped))
+}
+
 /// Creates the worktree of `plan` — only if planning again gives the commands the human approved
 /// (`approved`, as [`WorktreePlan::command`] showed them). An existing one is returned as it is.
 pub fn create(
@@ -420,7 +525,21 @@ pub fn create(
     branch: &str,
     approved: &str,
 ) -> Result<WorktreeInfo, String> {
-    let p = plan(root, base, key, branch)?;
+    create_with(root, base, key, branch, approved, &Options::default())
+}
+
+/// [`create`], with the same [`Options`] the approved plan had: after `git worktree add`, the setup's
+/// links and copies (each one reported in [`WorktreeInfo::setup`]; one that fails does not undo the
+/// worktree).
+pub fn create_with(
+    root: &Path,
+    base: &Path,
+    key: &str,
+    branch: &str,
+    approved: &str,
+    opts: &Options,
+) -> Result<WorktreeInfo, String> {
+    let p = plan_with(root, base, key, branch, opts)?;
     if !p.available {
         return Err(p
             .reason
@@ -443,7 +562,15 @@ pub fn create(
             git(root, &args)?;
         }
     }
-    find(root, base, key)?.ok_or_else(|| format!("the worktree of {key} was not created"))
+    let mut info =
+        find(root, base, key)?.ok_or_else(|| format!("the worktree of {key} was not created"))?;
+    if !p.exists && !p.setup.is_empty() {
+        let (top, common) = (main_top(root)?, common_dir(root)?);
+        info.setup = setup::apply(&top, &common, Path::new(&p.path), &p.setup);
+        // the links and copies are ignored: the worktree is as clean as git left it
+        info.dirty = info_of_dirty(root, &info);
+    }
+    Ok(info)
 }
 
 /// Removing a worktree: what runs, and what keeps it.

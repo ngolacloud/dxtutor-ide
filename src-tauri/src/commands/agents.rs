@@ -70,9 +70,19 @@ pub async fn agents_worktree_plan(
     app: AppHandle,
     root: String,
     agent: String,
+    from: Option<String>,
 ) -> Result<WorktreePlan, String> {
-    let base = base(&app)?;
-    blocking(move || agents::worktree_plan(Path::new(root.trim()), &base, &agent)).await
+    let (base, file) = (base(&app)?, super::codev_worktree::setup_file(&app)?);
+    blocking(move || {
+        let r = Path::new(root.trim());
+        agents::worktree_plan(
+            r,
+            &base,
+            &agent,
+            &crate::worktree_setup::options(&file, r, from),
+        )
+    })
+    .await
 }
 
 /// Cria a worktree `key` com o comando aprovado (o do plano; se o repositório mudou, recusa).
@@ -82,16 +92,19 @@ pub async fn agents_worktree_create(
     root: String,
     key: String,
     command: String,
+    from: Option<String>,
 ) -> Result<WorktreeInfo, String> {
-    let base = base(&app)?;
+    let (base, file) = (base(&app)?, super::codev_worktree::setup_file(&app)?);
     blocking(move || {
         agents::check_agent_key(&key)?;
-        codev::create(
-            Path::new(root.trim()),
+        let r = Path::new(root.trim());
+        codev::create_with(
+            r,
             &base,
             &key,
             &agents::branch_of(&key),
             &command,
+            &crate::worktree_setup::options(&file, r, from),
         )
     })
     .await
