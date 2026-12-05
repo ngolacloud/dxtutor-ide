@@ -30,7 +30,7 @@ export function runCardHtml(card: RunCard | null, ports: PortInfo[] | null, t: T
   const pp = runPorts(card, ports);
   const portRows = pp.length
     ? `<table class="tbl sv-tbl sv-run-tbl"><tr><th>${esc(t("ports"))}</th><th></th><th></th></tr>${pp.map((p) =>
-        `<tr><td class="sv-port"><span class="pdot"${p.listening ? ' style="background:var(--green)"' : ""}></span>${p.port}</td><td class="c">${esc(p.listening === null ? t("reading") : p.listening ? t("listening") : t("notListening"))}</td><td class="sv-act">${p.listening ? `<button class="mini" data-action="sv-open" data-on="${esc(p.url)}">${esc(t("open"))}</button>` : ""}</td></tr>`).join("")}</table>`
+        `<tr><td class="sv-port"><span class="pdot"${p.listening ? ' style="background:var(--green)"' : ""}></span>${p.port}</td><td class="c">${esc(p.listening === null ? t("reading") : p.listening ? t("listening") : t("notListening"))}</td><td class="sv-act">${p.listening ? `<button class="mini" data-action="sv-preview" data-on="${esc(p.url)}" title="${esc(t("previewTitle"))}">${esc(t("preview"))}</button> <button class="mini" data-action="sv-open" data-on="${esc(p.url)}">${esc(t("open"))}</button>` : ""}</td></tr>`).join("")}</table>`
     : "";
   return `<div class="sv-run" id="sv-run">${head}${cmd}${svcs}${portRows}</div>`;
 }
