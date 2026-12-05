@@ -1202,7 +1202,11 @@ pub struct View {
 pub fn view(s: Spec, issues: &[super::Issue]) -> View {
     let problems = check(&s);
     let (confirmed, inferred) = s.confidence();
-    let inferred_ids = s.items().filter(|i| self::inferred(i)).map(|i| i.id.clone()).collect();
+    let inferred_ids = s
+        .items()
+        .filter(|i| self::inferred(i))
+        .map(|i| i.id.clone())
+        .collect();
     let mut by_id: BTreeMap<String, Vec<IssueLink>> = BTreeMap::new();
     for i in issues {
         for id in super::issue_requirements(i) {
@@ -1385,10 +1389,17 @@ mod tests {
         let d = shop();
         let mut store = super::super::ProjectStore::in_memory().unwrap();
         let mk = |st: &mut super::super::ProjectStore, v: serde_json::Value| {
-            st.apply("/p", "Ana", 1, serde_json::from_value(v).unwrap()).unwrap()
+            st.apply("/p", "Ana", 1, serde_json::from_value(v).unwrap())
+                .unwrap()
         };
-        mk(&mut store, serde_json::json!({"op": "create_issue", "title": "Registar (RF-1)", "kind": "story"}));
-        let p = mk(&mut store, serde_json::json!({"op": "create_issue", "title": "Vender", "kind": "story"}));
+        mk(
+            &mut store,
+            serde_json::json!({"op": "create_issue", "title": "Registar (RF-1)", "kind": "story"}),
+        );
+        let p = mk(
+            &mut store,
+            serde_json::json!({"op": "create_issue", "title": "Vender", "kind": "story"}),
+        );
         let key = p.issues.last().unwrap().key.clone();
         let p = mk(
             &mut store,
@@ -1397,7 +1408,11 @@ mod tests {
         let v = view(load(d.path()), &p.issues);
         let json = serde_json::to_value(&v).unwrap();
         assert_eq!(json["requirements"].as_array().unwrap().len(), 3);
-        assert!(json["problems"].as_array().unwrap().iter().any(|p| p["id"] == "RF-3"));
+        assert!(json["problems"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["id"] == "RF-3"));
         assert_eq!(v.issues["RF-1"].len(), 1);
         assert!(!v.issues["RF-1"][0].linked);
         assert!(v.issues["RF-2"][0].linked && v.issues["RF-2"][0].key == key);

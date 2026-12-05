@@ -164,7 +164,10 @@ fn requirement_ids(v: &[String]) -> Result<Vec<String>, ProjectError> {
         if ids.len() != 1 || ids[0] != t || t.starts_with("ADR-") {
             return Err(err(
                 "invalid",
-                format!("«{}» não é um requisito da especificação (RF-n, RNF-n, RN-n ou RT-n)", raw.trim()),
+                format!(
+                    "«{}» não é um requisito da especificação (RF-n, RNF-n, RN-n ou RT-n)",
+                    raw.trim()
+                ),
             ));
         }
         if !out.contains(&t) {

@@ -2442,7 +2442,10 @@ fn an_issue_links_the_requirements_it_implements_and_its_text_names_more() {
     let i = p.issues.iter().find(|i| i.key == key).unwrap();
     assert_eq!(i.requirements, ["RF-1", "RNF-3"]);
     assert_eq!(issue_requirements(i), ["RF-1", "RNF-3", "RF-2"]);
-    assert_eq!(s.gate_facts(ROOT, &key).unwrap().requirements, ["RF-1", "RNF-3"]);
+    assert_eq!(
+        s.gate_facts(ROOT, &key).unwrap().requirements,
+        ["RF-1", "RNF-3"]
+    );
     for bad in ["ADR-1", "RF-1 e RF-2", "pagar", "RF-x"] {
         let e = upd(&mut s, serde_json::json!([bad])).unwrap_err();
         assert_eq!(e.code, "invalid", "{bad}");

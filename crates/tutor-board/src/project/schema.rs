@@ -884,9 +884,11 @@ mod tests {
         .unwrap();
         migrate(&mut c).unwrap();
         let r: String = c
-            .query_row("SELECT requirements FROM issues WHERE key = 'P-1'", [], |r| {
-                r.get(0)
-            })
+            .query_row(
+                "SELECT requirements FROM issues WHERE key = 'P-1'",
+                [],
+                |r| r.get(0),
+            )
             .unwrap();
         assert_eq!(r, "[]");
         assert_eq!(SCHEMA_VERSION, 23);

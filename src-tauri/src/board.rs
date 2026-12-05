@@ -231,7 +231,9 @@ pub async fn project_spec(
     let st = open(&app)?;
     let exists = st
         .conn()
-        .query_row("SELECT 1 FROM projects WHERE root = ?1", [&root], |_| Ok(true))
+        .query_row("SELECT 1 FROM projects WHERE root = ?1", [&root], |_| {
+            Ok(true)
+        })
         .unwrap_or(false);
     let issues = if exists {
         st.load(&root, now_ms())?.issues
