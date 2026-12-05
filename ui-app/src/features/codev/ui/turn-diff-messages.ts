@@ -1,0 +1,43 @@
+/* Textos do diff de um turno (fase 3 do chat — texto novo, sem par no motor de tradução): en + ptAO. */
+import type { Messages } from "../../../app/i18n";
+
+export const CODEV_TURN_DIFF_MESSAGES = {
+  en: {
+    filesChanged: "{n} files changed",
+    fileChanged: "1 file changed",
+    openDiff: "Open diff",
+    title: "Co-Dev turn",
+    since: "From checkpoint {id} to the end of the turn",
+    close: "Close",
+    more: "and {n} more files (not listed)",
+    binary: "binary",
+    loading: "Loading…",
+    binaryFile: "A binary file: no lines to show.",
+    truncated: "The diff is longer than the IDE shows here: open it side by side, or in Source Control.",
+    sideBySide: "Side by side",
+    created: "created",
+    changed: "changed",
+    deleted: "deleted",
+    sideLabel: "Co-Dev turn (checkpoint {id})",
+    resize: "Drag to resize",
+  },
+  ptAO: {
+    filesChanged: "{n} ficheiros alterados",
+    fileChanged: "1 ficheiro alterado",
+    openDiff: "Ver diferenças",
+    title: "Turno do Co-Dev",
+    since: "Do checkpoint {id} ao fim do turno",
+    close: "Fechar",
+    more: "e mais {n} ficheiros (não listados)",
+    binary: "binário",
+    loading: "A carregar…",
+    binaryFile: "Um ficheiro binário: não há linhas para mostrar.",
+    truncated: "As diferenças são maiores do que o IDE mostra aqui: abre-as lado a lado, ou no Source Control.",
+    sideBySide: "Lado a lado",
+    created: "criado",
+    changed: "alterado",
+    deleted: "apagado",
+    sideLabel: "Turno do Co-Dev (checkpoint {id})",
+    resize: "Arrasta para mudar a largura",
+  },
+} satisfies Messages<string>;

@@ -33,6 +33,49 @@ pub struct Checkpoint {
     pub commit: String,
 }
 
+/// Phase 3 (the turn's diff in the chat): a file the turn changed, from its checkpoint to the end of the turn.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FileStat {
+    pub path: String,
+    /// `A` (created), `M` (changed) or `D` (deleted).
+    pub status: String,
+    /// Lines added and removed (`None`: a binary file).
+    pub added: Option<u32>,
+    pub removed: Option<u32>,
+}
+
+/// What a turn changed: its checkpoint (the files before) against the tree written when it ended (`tree`, kept so
+/// the diff stays the turn's even after later turns change the files again).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TurnDiff {
+    pub checkpoint: u32,
+    pub tree: String,
+    pub files: Vec<FileStat>,
+    /// Files changed beyond the [`MAX_DIFF_FILES`] listed.
+    pub more: usize,
+}
+
+/// One file of a turn's diff: the unified patch and both versions (each `None` when it does not exist on that
+/// side, is binary or is bigger than [`MAX_DIFF_BYTES`] — `truncated` says the last).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FileDiff {
+    pub patch: String,
+    pub before: Option<String>,
+    pub after: Option<String>,
+    pub binary: bool,
+    pub truncated: bool,
+}
+
+/// Files listed in a turn's diff.
+pub const MAX_DIFF_FILES: usize = 300;
+/// The bytes of a patch, and of each version of a file, sent to the UI.
+pub const MAX_DIFF_BYTES: usize = 512 * 1024;
+
+/// A tree id as `git write-tree` writes it (SHA-1 or SHA-256).
+fn is_object_id(s: &str) -> bool {
+    matches!(s.len(), 40 | 64) && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 pub struct Checkpoints {
     root: PathBuf,
     session: String,
@@ -84,6 +127,16 @@ fn git_env(
             r.stderr.trim()
         ))
     }
+}
+
+/// A blob's bytes as they are (the [`git`] helper trims the end of its output).
+fn git_raw(root: &Path, args: &[&str]) -> Option<Vec<u8>> {
+    let o = Command::new("git")
+        .args(args)
+        .current_dir(root)
+        .output()
+        .ok()?;
+    o.status.success().then_some(o.stdout)
 }
 
 impl Checkpoints {
@@ -175,6 +228,127 @@ impl Checkpoints {
             .collect();
         files.sort();
         Ok(files)
+    }
+
+    fn commit_of(&self, id: u32) -> Result<String, String> {
+        self.list()
+            .into_iter()
+            .find(|c| c.id == id)
+            .map(|c| c.commit)
+            .ok_or_else(|| format!("checkpoint {id} não existe"))
+    }
+
+    /// Phase 3: what changed from the checkpoint `id` to the working tree now (the end of the turn that took it).
+    /// `None` when nothing did.
+    pub fn turn_diff(&self, id: u32) -> Result<Option<TurnDiff>, String> {
+        let base = format!("{}^{{tree}}", self.commit_of(id)?);
+        let tree = self.worktree_tree()?;
+        let status = git(
+            &self.root,
+            &["diff", "--name-status", "--no-renames", "-z", &base, &tree],
+            None,
+        )?;
+        let numstat = git(
+            &self.root,
+            &["diff", "--numstat", "--no-renames", "-z", &base, &tree],
+            None,
+        )?;
+        let mut kinds = std::collections::HashMap::new();
+        let mut parts = status.split('\0').filter(|x| !x.is_empty());
+        while let (Some(k), Some(p)) = (parts.next(), parts.next()) {
+            kinds.insert(p.to_string(), k.chars().next().unwrap_or('M').to_string());
+        }
+        // `--numstat -z`: «added\tremoved\tpath\0» («-» for a binary file)
+        let mut files: Vec<FileStat> = numstat
+            .split('\0')
+            .filter(|x| !x.is_empty())
+            .filter_map(|rec| {
+                let mut f = rec.splitn(3, '\t');
+                let (a, r, p) = (f.next()?, f.next()?, f.next()?);
+                Some(FileStat {
+                    path: p.to_string(),
+                    status: kinds.get(p).cloned().unwrap_or_else(|| "M".into()),
+                    added: a.parse().ok(),
+                    removed: r.parse().ok(),
+                })
+            })
+            .collect();
+        if files.is_empty() {
+            return Ok(None);
+        }
+        files.sort_by(|a, b| a.path.cmp(&b.path));
+        let more = files.len().saturating_sub(MAX_DIFF_FILES);
+        files.truncate(MAX_DIFF_FILES);
+        Ok(Some(TurnDiff {
+            checkpoint: id,
+            tree,
+            files,
+            more,
+        }))
+    }
+
+    /// Phase 3: one file of a turn's diff — the checkpoint `id` against the turn's `tree` ([`TurnDiff::tree`]).
+    pub fn file_diff(&self, id: u32, tree: &str, path: &str) -> Result<FileDiff, String> {
+        if !is_object_id(tree) {
+            return Err(format!("«{tree}» não é a árvore de um turno"));
+        }
+        if git(&self.root, &["cat-file", "-t", tree], None)? != "tree" {
+            return Err(format!("«{tree}» não é a árvore de um turno"));
+        }
+        if path.is_empty() || path.starts_with('/') || path.split('/').any(|s| s == "..") {
+            return Err(format!("«{path}» não é um caminho do projecto"));
+        }
+        let base = format!("{}^{{tree}}", self.commit_of(id)?);
+        let spec = format!(":(literal){path}");
+        let mut patch = git(
+            &self.root,
+            &[
+                "diff",
+                "--no-renames",
+                "--no-color",
+                "--no-ext-diff",
+                "-U3",
+                &base,
+                tree,
+                "--",
+                &spec,
+            ],
+            None,
+        )?;
+        let binary = patch.lines().any(|l| l.starts_with("Binary files "));
+        let mut truncated = false;
+        if patch.len() > MAX_DIFF_BYTES {
+            let mut cut = MAX_DIFF_BYTES;
+            while !patch.is_char_boundary(cut) {
+                cut -= 1;
+            }
+            patch.truncate(cut);
+            truncated = true;
+        }
+        let side = |t: &str, truncated: &mut bool| -> Option<String> {
+            if binary {
+                return None;
+            }
+            let obj = format!("{t}:{path}");
+            let size: usize = git(&self.root, &["cat-file", "-s", &obj], None)
+                .ok()?
+                .parse()
+                .ok()?;
+            if size > MAX_DIFF_BYTES {
+                *truncated = true;
+                return None;
+            }
+            git_raw(&self.root, &["cat-file", "blob", &obj]).and_then(|b| String::from_utf8(b).ok())
+        };
+        let before = side(&base, &mut truncated);
+        let after = side(tree, &mut truncated);
+        Ok(FileDiff {
+            patch,
+            before,
+            after,
+            binary,
+            truncated,
+        })
     }
 
     /// Repõe os ficheiros como estavam no checkpoint `id`. Devolve um resumo.
@@ -367,5 +541,56 @@ mod tests {
         cps.restore(cp.id).unwrap();
         assert!(cps.changed_since(cp.id).unwrap().is_empty());
         assert!(cps.changed_since(99).unwrap_err().contains("não existe"));
+    }
+
+    /// Phase 3: the turn's diff is fixed when the turn ends — a later change does not move it.
+    #[test]
+    fn a_turns_diff_is_its_own_after_later_changes() {
+        let d = repo();
+        let cps = Checkpoints::new(d.path(), "s1").unwrap();
+        let cp = cps.snapshot("antes").unwrap();
+        assert_eq!(cps.turn_diff(cp.id).unwrap(), None);
+        std::fs::write(d.path().join("a.txt"), "um\ndois\ntrês\n").unwrap();
+        std::fs::write(d.path().join("novo.txt"), "n\n").unwrap();
+        std::fs::write(d.path().join("img.bin"), [0u8, 1, 2, 0, 255]).unwrap();
+        std::fs::remove_file(d.path().join(".gitignore")).unwrap();
+        let t = cps.turn_diff(cp.id).unwrap().unwrap();
+        let got: Vec<(&str, &str, Option<u32>, Option<u32>)> = t
+            .files
+            .iter()
+            .map(|f| (f.path.as_str(), f.status.as_str(), f.added, f.removed))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                (".gitignore", "D", Some(0), Some(1)),
+                ("a.txt", "M", Some(2), Some(0)),
+                ("img.bin", "A", None, None),
+                ("novo.txt", "A", Some(1), Some(0)),
+            ]
+        );
+        assert_eq!(t.more, 0);
+        // a later turn changes a.txt again: the first turn's diff stays
+        std::fs::write(d.path().join("a.txt"), "outro\n").unwrap();
+        let f = cps.file_diff(cp.id, &t.tree, "a.txt").unwrap();
+        assert_eq!(f.before.as_deref(), Some("um\n"));
+        assert_eq!(f.after.as_deref(), Some("um\ndois\ntrês\n"));
+        assert!(
+            f.patch.contains("+dois") && f.patch.contains("+três") && !f.patch.contains("outro")
+        );
+        assert!(!f.binary && !f.truncated);
+        let n = cps.file_diff(cp.id, &t.tree, "novo.txt").unwrap();
+        assert_eq!((n.before, n.after.as_deref()), (None, Some("n\n")));
+        let b = cps.file_diff(cp.id, &t.tree, "img.bin").unwrap();
+        assert!(b.binary && b.after.is_none());
+        // only a turn's tree, only a path of the project
+        assert!(cps.file_diff(cp.id, "HEAD", "a.txt").is_err());
+        assert!(cps.file_diff(cp.id, &t.tree, "../a.txt").is_err());
+        let commit = cps.list()[0].commit.clone();
+        assert!(cps
+            .file_diff(cp.id, &commit, "a.txt")
+            .unwrap_err()
+            .contains("árvore"));
+        assert!(cps.file_diff(9, &t.tree, "a.txt").is_err());
     }
 }

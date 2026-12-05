@@ -41,7 +41,7 @@ strip_comments() {
 }
 
 # Baseline esperada (Etapa 0 — MIGRATION §2/§3). Actualizar DELIBERADAMENTE.
-EXPECT_TOTAL=370
+EXPECT_TOTAL=371
 # @ts-nocheck: contamos a DIRECTIVA real (linha-comentário `// @ts-nocheck`), não
 # a palavra por substring (A6 antigo contava 24 com `grep -rl`, inflado por 13
 # ficheiros que só a mencionam em prosa/JSDoc). Baseline = 0 desde a U4j5b do ADR-0004
@@ -190,7 +190,8 @@ EXPECT_TSNOCHECK=0
 # Segurança S5 (comandos confinados às pastas abertas): saem de fsops.rs os 6 sem consumidor que escreviam,
 # criavam, mudavam o nome ou apagavam qualquer caminho — write_text_file, create_path, delete_path, rename_path,
 # workspace_resolve e workspace_action (10→4): 376 − 6 = 370.
-declare -A EXPECT_PER_FILE=( [lib.rs]=0 [commands/review.rs]=3 [commands/codeintel.rs]=10 [commands/tests.rs]=8 [commands/git.rs]=41 [commands/codev.rs]=5 [commands/codev_agent.rs]=21 [commands/codev_worktree.rs]=7 [commands/agents.rs]=6 [commands/codev_review.rs]=6 [commands/codev_autonomy.rs]=6 [commands/dictation.rs]=4 [commands/search.rs]=6 [commands/agent.rs]=16 [commands/assistant.rs]=8 [commands/debug_cmds.rs]=36 [commands/hood.rs]=3 [commands/ops.rs]=6 [commands/codebase.rs]=2 [commands/devcontainer.rs]=8 [commands/sandbox.rs]=3 [commands/scaffold.rs]=3 [commands/pair.rs]=4 [commands/plugins.rs]=3 [commands/study.rs]=16 [commands/missions.rs]=4 [bridge.rs]=16 [fsops.rs]=4 [lsp.rs]=29 [pty.rs]=7 [commands/panel.rs]=2 [commands/protect.rs]=5 [commands/iac.rs]=3 [commands/vault.rs]=10 [commands/deploy.rs]=7 [commands/runbook.rs]=6 [commands/platform.rs]=11 [commands/metrics.rs]=6 [commands/lsp_install.rs]=2 [commands/llm_policy.rs]=2 [board.rs]=25 )
+# Fase 3 do chat (o diff do turno): commands/codev_agent.rs ganha codev_agent_turn_file (21→22): 370 + 1 = 371.
+declare -A EXPECT_PER_FILE=( [lib.rs]=0 [commands/review.rs]=3 [commands/codeintel.rs]=10 [commands/tests.rs]=8 [commands/git.rs]=41 [commands/codev.rs]=5 [commands/codev_agent.rs]=22 [commands/codev_worktree.rs]=7 [commands/agents.rs]=6 [commands/codev_review.rs]=6 [commands/codev_autonomy.rs]=6 [commands/dictation.rs]=4 [commands/search.rs]=6 [commands/agent.rs]=16 [commands/assistant.rs]=8 [commands/debug_cmds.rs]=36 [commands/hood.rs]=3 [commands/ops.rs]=6 [commands/codebase.rs]=2 [commands/devcontainer.rs]=8 [commands/sandbox.rs]=3 [commands/scaffold.rs]=3 [commands/pair.rs]=4 [commands/plugins.rs]=3 [commands/study.rs]=16 [commands/missions.rs]=4 [bridge.rs]=16 [fsops.rs]=4 [lsp.rs]=29 [pty.rs]=7 [commands/panel.rs]=2 [commands/protect.rs]=5 [commands/iac.rs]=3 [commands/vault.rs]=10 [commands/deploy.rs]=7 [commands/runbook.rs]=6 [commands/platform.rs]=11 [commands/metrics.rs]=6 [commands/lsp_install.rs]=2 [commands/llm_policy.rs]=2 [board.rs]=25 )
 
 echo "== A1 · comandos registados em generate_handler! =="
 # Extrai o bloco generate_handler!, remove comentários //, apanha os identificadores

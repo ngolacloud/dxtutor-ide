@@ -29,9 +29,12 @@ import { CODE_IN_EDITOR } from "../domain/prose";
 import { plannedLabel, rangeLabel, type LinesCheck, type PlanPlace } from "../domain/plan-order";
 import { codevAsk } from "../../../app/codev-ask";
 import { proposalHtml } from "./backlog-view";
+import { CODEV_TURN_DIFF_MESSAGES } from "./turn-diff-messages";
+import { summarizeTurn, type TurnDiffInfo } from "../domain/turn-diff";
 
 const tc = translator(CODEV_CHAT_MESSAGES);
 const ts = translator(CODEV_STREAM_MESSAGES);
+const tdf = translator(CODEV_TURN_DIFF_MESSAGES);
 import type {
   ApprovalGate,
   CardRef,
@@ -525,6 +528,29 @@ export const presenter: ChatPresenter = {
         bar.replaceChildren(done);
       },
     };
+  },
+  /* phase 3: what the turn changed, under its reply */
+  turnDiff(ref: CardRef, info: TurnDiffInfo, open: () => void) {
+    const c = asCard(ref);
+    const sum = summarizeTurn(info);
+    const line = document.createElement("div");
+    line.className = "td-sum";
+    const n = document.createElement("span");
+    n.className = "td-n";
+    n.textContent = sum.files === 1 ? tdf("fileChanged") : tdf("filesChanged", { n: sum.files });
+    const add = document.createElement("span");
+    add.className = "td-add";
+    add.textContent = `+${sum.added}`;
+    const del = document.createElement("span");
+    del.className = "td-del";
+    del.textContent = `−${sum.removed}`;
+    const b = document.createElement("button");
+    b.className = "lnk td-open";
+    b.textContent = tdf("openDiff");
+    b.onclick = open;
+    line.append(n, " ", add, " ", del, " · ", b);
+    c.bd.after(line);
+    scrollMsgs();
   },
   hunkWriting(ref: CardRef, info: { path: string; start: number; end: number; place: PlanPlace; lines?: LinesCheck }, open: () => void) {
     const c = asCard(ref);

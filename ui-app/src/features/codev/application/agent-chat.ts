@@ -165,6 +165,14 @@ export function makeAgentChat(deps: AgentChatDeps) {
       case "report":
         presenter.agentReport?.(t.card, e.title, e.markdown);
         break;
+      case "turn_diff": {
+        // phase 3: what the turn changed, at the end of its card; the diff opens in the panel beside the editor
+        const info = { checkpoint: e.checkpoint, tree: e.tree, files: e.files, more: e.more };
+        const sess = s;
+        const panel = deps.turnDiff;
+        presenter.turnDiff?.(t.card, info, () => panel?.open(sess, info));
+        break;
+      }
       case "stream": {
         const ev = e.event;
         if (ev.type === "message_start") t.segments.push("");
