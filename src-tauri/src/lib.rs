@@ -24,6 +24,7 @@ mod codev_autonomy;
 mod codev_mcp;
 mod codev_pr;
 mod codev_review;
+mod codev_security;
 mod codev_worktree;
 mod commands;
 pub mod course_env;
