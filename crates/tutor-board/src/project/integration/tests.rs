@@ -73,6 +73,7 @@ fn reviewed() -> Review {
         ],
         arch_rules: true,
         arch: vec![],
+        spec: vec![],
         conflicts: vec![],
         scan: None,
         verdict: Some(Verdict {
@@ -242,6 +243,25 @@ fn a_broken_architecture_rule_closes_the_gate() {
     let g = w.gate();
     assert_eq!(g.checks.code, "arch");
     assert_eq!(g.checks.items, ["src/domain/a.rs:3 layer:domain->infra"]);
+    assert!(!g.ok);
+}
+
+#[test]
+fn a_specification_that_did_not_follow_the_change_closes_the_gate() {
+    let mut w = World::good();
+    assert!(w.gate().ok);
+    w.review
+        .as_mut()
+        .unwrap()
+        .spec
+        .push(crate::project::spec::Follow {
+            code: "CODE_NOT_RECORDED".into(),
+            subject: "RF-2".into(),
+            detail: "d".into(),
+        });
+    let g = w.gate();
+    assert_eq!(g.checks.code, "spec");
+    assert_eq!(g.checks.items, ["RF-2 CODE_NOT_RECORDED"]);
     assert!(!g.ok);
 }
 

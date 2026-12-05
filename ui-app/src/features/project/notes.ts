@@ -233,12 +233,12 @@ export const PROJECT_NOTES: FeatureNotes = {
       flow: [
         "O «Save» manda a operação `settings` com `guided` ao `project_apply`; o store guarda-a na coluna `projects.guided` (migração 21, ligada por omissão nos projectos que já existiam).",
         "No backend, antes de cada escrita, a porta (`guided_gate` do `codev_agent`) recusa um ficheiro de produção (`reverse::is_production`: código-fonte que não é teste, documento nem vendored) quando a conversa não tem issue nem requisito ligado, e explica ao modelo o caminho: `spec.trace`, perguntar, escrever o requisito, `ide` `work.bind`.",
+        "Na revisão de integração, com a porta ligada, a especificação tem de ter acompanhado a mudança (o requisito da issue cobre o código que mudou, nenhum código de produção fica sem requisito, sem erros novos na especificação): ver «Pedir revisão» em «Rever e integrar».",
         "O `work.bind` (conjunto 21) pergunta SEMPRE à pessoa: com `requirement` o requisito tem de existir e ter critérios, e a ligação vale para a conversa; com `trivial` vale só para o pedido actual. A decisão vai para o registo de auditoria como as outras acções `ide`.",
       ],
       limits: [
         "Só as conversas novas (conjunto 21) passam pela porta; uma conversa antiga retoma como era.",
         "O Co-Dev sem janela (`agent -p`) e as medições do harness não têm quem responda: não são guiados.",
-        "Ainda não: a revisão de integração confirmar que a especificação acompanhou a mudança.",
       ],
       covers: ["pj-submit"],
     },

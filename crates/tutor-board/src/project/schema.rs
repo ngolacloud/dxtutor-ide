@@ -528,6 +528,9 @@ const MIGRATIONS: &[&str] = &[
     // 21 — E4: the guided gate (Co-Dev changes production code only for an issue or a requirement), per project,
     // on by default
     "ALTER TABLE projects ADD COLUMN guided INTEGER NOT NULL DEFAULT 1;",
+    // 22 — E4b: the integration review says how the specification did not follow the change (`spec`, JSON
+    // `[{code, subject, detail}]`; empty for the reviews that exist).
+    "ALTER TABLE integration_reviews ADD COLUMN spec TEXT NOT NULL DEFAULT '[]';",
 ];
 
 /// The schema version this code expects.
@@ -826,6 +829,37 @@ mod tests {
             })
             .unwrap();
         assert!(g);
-        assert_eq!(SCHEMA_VERSION, 21);
+    }
+
+    #[test]
+    fn migration_22_gives_the_reviews_that_exist_an_empty_spec_follow_up() {
+        let mut c = Connection::open_in_memory().unwrap();
+        c.execute_batch("CREATE TABLE schema_version (version INTEGER NOT NULL)")
+            .unwrap();
+        for (i, sql) in MIGRATIONS.iter().take(21).enumerate() {
+            c.execute_batch(sql).unwrap();
+            c.execute(
+                "INSERT INTO schema_version (version) VALUES (?1)",
+                params![i as u32 + 1],
+            )
+            .unwrap();
+        }
+        c.execute_batch(
+            "INSERT INTO integration_reviews (root, key, target, base, branch, head, candidate, tree, criteria, required,
+                 checks, arch, conflicts, state, actor, created, updated)
+             VALUES ('/p', 'P-1', 'main', 'b', 'feature/P-1', 'h', 'c', 't', '[]', '[]', '[]', '[]', '[]', 'reviewed',
+                 'a', 1, 1);",
+        )
+        .unwrap();
+        migrate(&mut c).unwrap();
+        let spec: String = c
+            .query_row(
+                "SELECT spec FROM integration_reviews WHERE key = 'P-1'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(spec, "[]");
+        assert_eq!(SCHEMA_VERSION, 22);
     }
 }

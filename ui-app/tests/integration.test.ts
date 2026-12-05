@@ -164,6 +164,29 @@ describe("the panel", () => {
     expect(conditionText(t, "functional", { ok: true, code: "brand_new", items: [] }, s)).toBe("Unknown state (brand_new).");
   });
 
+  it("E4b: says how the specification did not follow the change, and an unknown finding as it is", () => {
+    const spec = [
+      { code: "UNTRACED", subject: "src/pay.rs", detail: "no requirement covers it" },
+      { code: "CODE_NOT_RECORDED", subject: "RF-2", detail: "covers none of src/pay.rs" },
+      { code: "FROM_THE_FUTURE", subject: "RF-9", detail: "d" },
+    ];
+    const st = state({
+      review: review({ state: "checked", verdict: null, spec }),
+      gate: { checks: no("spec", ["src/pay.rs UNTRACED", "RF-2 CODE_NOT_RECORDED"]), reviewer: no("skipped"), functional: ok(["Rita"]), ok: false },
+      integrate: null,
+    });
+    expect(st.review!.spec).toEqual(spec);
+    expect(state().review!.spec).toEqual([]);
+    document.body.innerHTML = renderPanel(t, { key: "DX-2", state: st, error: null, stage: null, busy: false, detected: null });
+    const cond = document.querySelector(".ig-cond[data-cond=checks]")!.textContent!;
+    expect(cond).toContain("The specification did not follow the change: src/pay.rs UNTRACED, RF-2 CODE_NOT_RECORDED");
+    const rows = [...document.querySelectorAll(".ig-spec li")].map((li) => li.textContent);
+    expect(rows[0]).toBe("src/pay.rs production code that no requirement covers — no requirement covers it");
+    expect(rows[1]).toContain("RF-2 the requirement's «Code:» does not cover");
+    expect(rows[2]).toBe("RF-9 FROM_THE_FUTURE — d");
+    expect(document.querySelector("[data-action='integration:integrate']")?.hasAttribute("disabled") ?? true).toBe(true);
+  });
+
   it("without mandatory checks it offers the detected test command; a running review shows its step and Stop", () => {
     const none = state({ review: null, checks: [], gate: { checks: no("none_set"), reviewer: no("no_review"), functional: no("not_recorded"), ok: false }, request: null, requestBlocked: "the project has no mandatory checks", integrate: null });
     document.body.innerHTML = renderPanel(t, { key: "DX-2", state: none, error: null, stage: null, busy: false, detected: "cargo test" });

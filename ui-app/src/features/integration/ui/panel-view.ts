@@ -27,6 +27,14 @@ export function conditionText(t: T, id: ConditionId, c: Condition, s: ReviewStat
 const btn = (action: string, key: string, label: string, title: string, opts: { disabled?: boolean; cls?: string } = {}): string =>
   `<button class="mini${opts.cls ? ` ${opts.cls}` : ""}" data-action="integration:${action}" data-on="${esc(key)}" title="${esc(title)}"${opts.disabled ? " disabled" : ""}>${esc(label)}</button>`;
 
+/** E4b: o nome de um achado da especificação; um código que o painel não conhece mostra-se tal e qual. */
+function specLabel(t: T, code: string): string {
+  const k = `sp_${code}`;
+  const known = ["sp_REQUIREMENT_MISSING", "sp_CODE_NOT_RECORDED", "sp_UNTRACED", "sp_SPEC_ERROR"] as const;
+  const hit = known.find((x) => x === k);
+  return hit ? t(hit) : code;
+}
+
 function checksBody(t: T, s: ReviewState, running: boolean): string {
   const rows = checkRows(s)
     .map(({ name, command, run }) => {
@@ -46,8 +54,11 @@ function checksBody(t: T, s: ReviewState, running: boolean): string {
   const arch = r && r.arch.length
     ? `<ul class="ig-arch">${r.arch.map((a) => `<li><code class="notr">${esc(a.path)}${a.line ? `:${a.line}` : ""}</code> ${esc(a.rule)} — ${esc(a.message)}</li>`).join("")}</ul>`
     : "";
+  const spec = r && r.spec.length
+    ? `<ul class="ig-arch ig-spec">${r.spec.map((f) => `<li><code class="notr">${esc(f.subject)}</code> ${esc(specLabel(t, f.code))} — <span class="notr">${esc(f.detail)}</span></li>`).join("")}</ul>`
+    : "";
   const scan = r && r.scanFindings ? `<p class="ig-warn">${esc(t("scanFindings", { n: r.scanFindings }))}</p>` : "";
-  return (rows ? `<ul class="ig-runs">${rows}</ul>` : "") + arch + scan;
+  return (rows ? `<ul class="ig-runs">${rows}</ul>` : "") + arch + spec + scan;
 }
 
 function reviewerBody(t: T, s: ReviewState): string {

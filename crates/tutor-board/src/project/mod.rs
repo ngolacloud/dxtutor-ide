@@ -771,6 +771,10 @@ pub struct GateData {
     pub title: String,
     /// the project's Definition of Done
     pub dod: Vec<String>,
+    /// E4b: the issue's description (the requirements it implements are named there or in the title)
+    pub description: String,
+    /// E4b: the project's guided gate is on (the review then asks that the specification followed the change)
+    pub guided: bool,
 }
 
 pub struct ProjectStore {
@@ -986,12 +990,12 @@ impl ProjectStore {
     /// the acceptance criteria, the functional approval and the criteria it was given for, the
     /// issue's branch, title and the project's DoD.
     pub fn gate_facts(&self, root: &str, key: &str) -> Result<GateData, ProjectError> {
-        let (title, branch): (String, Option<String>) = self
+        let (title, branch, description): (String, Option<String>, String) = self
             .conn
             .query_row(
-                "SELECT title, branch FROM issues WHERE root = ?1 AND key = ?2",
+                "SELECT title, branch, description FROM issues WHERE root = ?1 AND key = ?2",
                 params![root, key],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()?
             .ok_or_else(|| err("not_found", format!("a issue {key} não existe")))?;
@@ -1006,6 +1010,8 @@ impl ProjectStore {
                 .filter(|b| !b.is_empty()),
             title,
             dod,
+            description,
+            guided: guided_of(&self.conn, root)?,
         })
     }
 

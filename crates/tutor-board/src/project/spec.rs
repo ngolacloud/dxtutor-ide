@@ -17,7 +17,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::plan::scope_matches;
 
@@ -1171,6 +1171,114 @@ pub fn trace(s: &Spec, of: &str) -> Trace {
     t
 }
 
+/// E4b: one way the specification did not follow a change — a finding of the integration review (the guided
+/// gate's other half: the Co-Dev wrote code for a requirement, the specification must say so where it lands).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Follow {
+    /// `REQUIREMENT_MISSING` (the issue names an RF the specification does not have), `CODE_NOT_RECORDED` (the
+    /// issue's RF covers none of the production code it changed), `UNTRACED` (production code no requirement
+    /// covers), `SPEC_ERROR` (an error of [`check`] in a specification file the change touched, or in an item it
+    /// concerns).
+    pub code: String,
+    /// The id, the path or `file:line`.
+    pub subject: String,
+    pub detail: String,
+}
+
+/// At most this many findings: the first ones say what to do.
+const MAX_FOLLOW: usize = 30;
+
+/// E4b: did the specification follow a change? `s` is the specification as the candidate has it, `changed` the
+/// files the change touches (relative to the project), `issue` the ids the issue names (only its `RF-n` count).
+/// Pure; nothing without a specification.
+pub fn follow(s: &Spec, changed: &[String], issue: &[String]) -> Vec<Follow> {
+    if !s.exists {
+        return vec![];
+    }
+    let changed: Vec<String> = changed
+        .iter()
+        .map(|p| p.trim().trim_start_matches("./").replace('\\', "/"))
+        .collect();
+    let prod: Vec<&String> = changed
+        .iter()
+        .filter(|p| super::reverse::is_production(p))
+        .collect();
+    let covers = |it: &Item, path: &str| {
+        it.code
+            .iter()
+            .any(|p| scope_matches(p, path) || scope_matches(path, p))
+    };
+    let mut out = vec![];
+    let mut not_recorded = false;
+    let wanted: Vec<String> = issue
+        .iter()
+        .map(|i| i.trim().to_uppercase())
+        .filter(|i| id_prefix(i) == Some("RF"))
+        .collect();
+    for id in &wanted {
+        match s.requirements.iter().find(|r| &r.id == id) {
+            None => out.push(Follow {
+                code: "REQUIREMENT_MISSING".into(),
+                subject: id.clone(),
+                detail: format!(
+                    "the issue implements {id}, which docs/spec/requirements.md does not have"
+                ),
+            }),
+            Some(r) if !prod.is_empty() && !prod.iter().any(|p| covers(r, p)) => {
+                not_recorded = true;
+                let files: Vec<&str> = prod.iter().take(5).map(|p| p.as_str()).collect();
+                out.push(Follow {
+                    code: "CODE_NOT_RECORDED".into(),
+                    subject: id.clone(),
+                    detail: format!(
+                        "its `Código:` covers none of the production code this change touches: {}",
+                        files.join(", ")
+                    ),
+                });
+            }
+            Some(_) => {}
+        }
+    }
+    // the issue's requirement is the place to record it: one finding says it, not one per file
+    if !not_recorded {
+        for p in &prod {
+            if !s.requirements.iter().any(|r| covers(r, p)) {
+                out.push(Follow {
+                    code: "UNTRACED".into(),
+                    subject: p.to_string(),
+                    detail: "no requirement's `Código:` covers this production code".into(),
+                });
+            }
+        }
+    }
+    // the items it concerns: the issue's, and those whose code it touches
+    let mut ids: HashSet<String> = wanted.into_iter().collect();
+    for it in s.items() {
+        if prod.iter().any(|p| covers(it, p)) {
+            ids.insert(it.id.clone());
+        }
+    }
+    for p in check(s) {
+        if p.severity != "error" {
+            continue;
+        }
+        if changed.contains(&p.file) || (!p.id.is_empty() && ids.contains(&p.id)) {
+            out.push(Follow {
+                code: "SPEC_ERROR".into(),
+                subject: if p.id.is_empty() {
+                    format!("{}:{}", p.file, p.line)
+                } else {
+                    p.id.clone()
+                },
+                detail: format!("{}: {}", p.code, p.message),
+            });
+        }
+    }
+    out.truncate(MAX_FOLLOW);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1217,6 +1325,57 @@ mod tests {
             "# 2. Sem estado\n\n## Contexto\n\nx\n",
         );
         d
+    }
+
+    #[test]
+    fn the_specification_follows_a_change_or_the_review_says_how_it_did_not() {
+        let d = shop();
+        let s = load(d.path());
+        let v = |x: &[&str]| x.iter().map(|y| y.to_string()).collect::<Vec<_>>();
+        let codes = |f: &[Follow]| {
+            f.iter()
+                .map(|x| format!("{} {}", x.code, x.subject))
+                .collect::<Vec<_>>()
+        };
+        // RF-1 records the change; tests and documents never count
+        let f = follow(
+            &s,
+            &v(&[
+                "src/products/register.ts",
+                "tests/products.test.ts",
+                "README.md",
+            ]),
+            &v(&["RF-1"]),
+        );
+        assert!(f.is_empty(), "{f:?}");
+        // production code no requirement covers
+        let f = follow(&s, &v(&["./src/billing/invoice.ts"]), &[]);
+        assert_eq!(codes(&f), ["UNTRACED src/billing/invoice.ts"]);
+        // the issue's requirement does not record where it landed: one finding, not one per file
+        let f = follow(
+            &s,
+            &v(&["src/billing/invoice.ts", "src/billing/tax.ts"]),
+            &v(&["rf-1"]),
+        );
+        assert_eq!(codes(&f), ["CODE_NOT_RECORDED RF-1"]);
+        assert!(f[0].detail.contains("src/billing/tax.ts"));
+        // a requirement the specification does not have (only RF ids count)
+        let f = follow(&s, &v(&["src/products/register.ts"]), &v(&["RF-9", "RN-1"]));
+        assert_eq!(codes(&f), ["REQUIREMENT_MISSING RF-9"]);
+        // the errors of a specification file the change touched
+        let f = follow(&s, &v(&["docs/spec/requirements.md"]), &[]);
+        assert!(
+            !f.is_empty() && f.iter().all(|x| x.code == "SPEC_ERROR"),
+            "{f:?}"
+        );
+        assert!(codes(&f).contains(&"SPEC_ERROR RF-3".to_string()));
+        // ... not of one it did not touch
+        assert!(follow(&s, &v(&["docs/spec/quality.md"]), &[])
+            .iter()
+            .all(|x| x.subject != "RF-3"));
+        // no specification: nothing to follow
+        let e = tempfile::tempdir().unwrap();
+        assert!(follow(&load(e.path()), &v(&["src/x.ts"]), &v(&["RF-1"])).is_empty());
     }
 
     #[test]
