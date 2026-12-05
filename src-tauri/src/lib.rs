@@ -1394,6 +1394,7 @@ pub fn run() {
             board::project_scope_overlap,
             board::project_checks,
             board::project_method_preview,
+            board::project_spec,
         ])
         .build(tauri::generate_context!())
         .expect("error while running dxtutor IDE")

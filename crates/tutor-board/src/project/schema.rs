@@ -531,6 +531,8 @@ const MIGRATIONS: &[&str] = &[
     // 22 — E4b: the integration review says how the specification did not follow the change (`spec`, JSON
     // `[{code, subject, detail}]`; empty for the reviews that exist).
     "ALTER TABLE integration_reviews ADD COLUMN spec TEXT NOT NULL DEFAULT '[]';",
+    // 23 — E2b: the requirements of the specification an issue implements, linked by hand (JSON `["RF-3"]`)
+    "ALTER TABLE issues ADD COLUMN requirements TEXT NOT NULL DEFAULT '[]';",
 ];
 
 /// The schema version this code expects.
@@ -860,6 +862,35 @@ mod tests {
             )
             .unwrap();
         assert_eq!(spec, "[]");
-        assert_eq!(SCHEMA_VERSION, 22);
+    }
+
+    #[test]
+    fn migration_23_links_no_requirement_to_the_issues_that_exist() {
+        let mut c = Connection::open_in_memory().unwrap();
+        c.execute_batch("CREATE TABLE schema_version (version INTEGER NOT NULL)")
+            .unwrap();
+        for (i, sql) in MIGRATIONS.iter().take(22).enumerate() {
+            c.execute_batch(sql).unwrap();
+            c.execute(
+                "INSERT INTO schema_version (version) VALUES (?1)",
+                params![i as u32 + 1],
+            )
+            .unwrap();
+        }
+        c.execute_batch(
+            "INSERT INTO issues (root, key, title, kind, priority, rank, state, created, updated)
+             VALUES ('/p', 'P-1', 't', 'story', 'medium', 0, 'todo', 1, 1);",
+        )
+        .unwrap();
+        migrate(&mut c).unwrap();
+        let r: String = c
+            .query_row(
+                "SELECT requirements FROM issues WHERE key = 'P-1'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(r, "[]");
+        assert_eq!(SCHEMA_VERSION, 23);
     }
 }

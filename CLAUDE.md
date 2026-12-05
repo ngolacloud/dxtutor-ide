@@ -32,7 +32,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 373 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 374 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -134,10 +134,26 @@ modelo de venda, onde corre, dados pessoais), `requirements.md` (`## RF-n — t�
   trabalha (uma worktree, no Multi Co-Dev). O `/spec <contexto>` (comando embutido) pergunta primeiro, num só
   `ask_human` (mercado, moeda, público, venda, onde corre, dados pessoais e a lei, metas de qualidade), e escreve só em
   `docs/spec`/`docs/adr`, pelo editor (E1); o `/backlog` passa a nomear o RF de cada issue; a skill `specification`
-  diz para fazer `spec.trace` antes de mudar código. Seguem-se a vista na UI e a ligação issue↔RF (E2b); o reverso (E3)
-  e a porta guiada (E4) estão abaixo.
+  diz para fazer `spec.trace` antes de mudar código. A vista na UI e a ligação issue↔RF (E2b), o reverso (E3) e a
+  porta guiada (E4) estão abaixo.
 - Testes: `cargo test -p tutor-board spec::`, `cargo test -p dxtutor-ide --lib ide_tool host_tools`,
   `cargo test -p tutor-agent extensions::`.
+
+### A vista «Spec» e a ligação issue↔requisito (E2b, `spec::view`, `project_spec`)
+
+- **A vista** (separador «Spec» do Project, em todos os métodos; `features/project/domain/spec.ts`, `ui/spec-view.ts`,
+  catálogo `ui/spec-messages.ts`) desenha o `project_spec(root)` (só leitura; sem Project na pasta não o cria): a
+  especificação, os problemas do `spec::check` (cada um abre o ficheiro na linha), uma tabela por tipo (id, título,
+  prioridade, estado, código, critérios, `inferido`) e as issues de cada item — ligadas à mão ou que o nomeiam no texto
+  (`spec::view`, pela regra de `issue_requirements`). Lê ao abrir a vista, depois de cada operação e no «Reload»; a
+  leitura mais nova ganha.
+- **A ligação** é `update_issue` com `requirements` (coluna `issues.requirements`, migração 23): o store só aceita ids
+  `RF-n`/`RNF-n`/`RN-n`/`RT-n` (maiúsculas, sem repetidos; `requirement_ids`), não que existam na especificação (ela
+  muda nos ficheiros; a UI diz quando um não existe). Os requisitos de uma issue são os ligados e depois os que o
+  título, a história, a descrição e os critérios nomeiam (`issue_requirements`; a UI repete a regra em
+  `issueRequirementIds`). A revisão de integração (E4b) usa os ligados (`GateData.requirements`) mais os do texto.
+- Testes: `cargo test -p tutor-board migration_23 an_issue_links_the_requirements the_view_joins`,
+  `tests/project.spec.test.ts`.
 
 ### A especificação do código que já existe (E3, `tutor_board::project::reverse`, `/reverse`)
 

@@ -663,12 +663,21 @@ pub fn request_as(
             by,
             command: command.to_string(),
             guided: f.data.guided,
-            requirements: spec::ids_in(&format!(
-                "{}\n{}\n{}",
-                f.data.title,
-                f.data.description,
-                f.data.criteria.join("\n")
-            )),
+            requirements: {
+                // E2b: the ones linked by hand, then the ones its text names
+                let mut ids = f.data.requirements.clone();
+                for id in spec::ids_in(&format!(
+                    "{}\n{}\n{}",
+                    f.data.title,
+                    f.data.description,
+                    f.data.criteria.join("\n")
+                )) {
+                    if !ids.contains(&id) {
+                        ids.push(id);
+                    }
+                }
+                ids
+            },
             spec_note: String::new(),
         }),
     })

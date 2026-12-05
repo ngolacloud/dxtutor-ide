@@ -40,13 +40,13 @@ export const METHOD_INFO: Record<Method, MethodInfo> = {
   },
 };
 
-export type View = "board" | "backlog" | "planning" | "releases" | "reports" | "retro" | "settings";
+export type View = "board" | "backlog" | "planning" | "releases" | "reports" | "spec" | "retro" | "settings";
 
 /** The views a method uses, in nav order. */
 export function viewsFor(m: Method): View[] {
   const v: View[] = ["board", "backlog"];
   if (m !== "kanban") v.push("planning");
-  v.push("releases", "reports");
+  v.push("releases", "reports", "spec");
   if (m !== "kanban") v.push("retro");
   v.push("settings");
   return v;
@@ -58,6 +58,7 @@ export const VIEW_LABEL: Record<View, string> = {
   planning: "Planning",
   releases: "Releases",
   reports: "Reports",
+  spec: "Spec",
   retro: "Retro",
   settings: "Settings",
 };
