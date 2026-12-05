@@ -6,13 +6,14 @@
 import { invoke } from "./core";
 
 /** O que começar uma sessão na issue faz ao repositório (só leitura). `project` (H2): o projecto do workspace
- *  em que a issue está (`null`: o da raiz). */
-export const worktreePlan = (root: string, key: string, project: string | null = null): Promise<unknown> =>
-  invoke<unknown>("codev_worktree_plan", { root, key, project });
+ *  em que a issue está (`null`: o da raiz). `from` (fase 5b): de onde começa um ramo novo (`null`: o HEAD). */
+export const worktreePlan = (root: string, key: string, project: string | null = null, from: string | null = null): Promise<unknown> =>
+  invoke<unknown>("codev_worktree_plan", { root, key, project, from });
 
-/** Cria a worktree com o comando aprovado (auditado no Rust antes e com o resultado). */
-export const worktreeCreate = (root: string, key: string, command: string, decidedAt: number, project: string | null = null): Promise<unknown> =>
-  invoke<unknown>("codev_worktree_create", { root, key, command, decidedAt, project });
+/** Cria a worktree com o comando aprovado (auditado no Rust antes e com o resultado), com o mesmo `from` do plano;
+ *  cada passo chega pelo evento `worktree://progress`. */
+export const worktreeCreate = (root: string, key: string, command: string, decidedAt: number, project: string | null = null, from: string | null = null): Promise<unknown> =>
+  invoke<unknown>("codev_worktree_create", { root, key, command, decidedAt, project, from });
 
 /** As worktrees do Co-Dev do repositório, com a sessão aberta de cada uma (só leitura). */
 export const worktreeList = (root: string): Promise<unknown> => invoke<unknown>("codev_worktrees", { root });

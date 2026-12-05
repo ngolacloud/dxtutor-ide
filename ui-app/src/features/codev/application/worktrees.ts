@@ -12,9 +12,9 @@ import { ptWorktreeCopy, type WorktreeCopy } from "./worktree-messages";
 import { cleanable, claimsBySession, kept, refOf, worktreeLabel, type FileClaim, type ListedWorktree, type Placement, type WorktreeFile, type WorktreeInfo, type WorktreePlan, type WorktreeRef } from "../domain/worktrees";
 
 export interface WorktreeGateway {
-  /** `project` (H2): o projecto do workspace em que a issue está. */
-  plan(root: string, key: string, project?: string): Promise<WorktreePlan>;
-  create(root: string, key: string, command: string, decidedAt: number, project?: string): Promise<WorktreeInfo>;
+  /** `project` (H2): o projecto do workspace em que a issue está. `from` (fase 5b): de onde começa um ramo novo. */
+  plan(root: string, key: string, project?: string, from?: string | null): Promise<WorktreePlan>;
+  create(root: string, key: string, command: string, decidedAt: number, project?: string, from?: string | null): Promise<WorktreeInfo>;
   list(root: string): Promise<ListedWorktree[]>;
   remove(root: string, key: string, command: string, decidedAt: number): Promise<{ removed: boolean; dirty: string[] }>;
   file(root: string, key: string, path: string): Promise<WorktreeFile>;
@@ -28,6 +28,16 @@ export interface WorktreeApproval {
   command: string;
   scope?: string;
   destructive?: boolean;
+  /** fase 5b: o que a worktree recebe do setup e de onde começa o ramo novo, antes do comando */
+  list?: { heading: string; items: string[]; note?: string };
+}
+
+/** O cartão das worktrees a serem criadas (features/worktrees), pela forma. `fail` espera pela pessoa: true = tentar
+ *  outra vez o mesmo comando aprovado, false = cancelar. */
+export interface CreatingPort {
+  begin(key: string, title: string, project?: string): void;
+  fail(key: string, error: string, project?: string): Promise<boolean>;
+  finish(key: string, project?: string): void;
 }
 
 export interface WorktreesDeps {
@@ -46,7 +56,18 @@ export interface WorktreesDeps {
   ask(question: string, initial: string): Promise<string | null>;
   notify(message: string): void;
   copy?: WorktreeCopy;
+  /** fase 5b: de onde começa o ramo novo de uma worktree (`{from: null}` = o HEAD; `null` = fechou sem escolher).
+   *  Sem ele, o HEAD. */
+  chooseFrom?(root: string): Promise<{ from: string | null } | null>;
+  /** fase 5b: a lista do diálogo de aprovação (o setup, o ponto de partida) */
+  approvalList?(plan: WorktreePlan): WorktreeApproval["list"];
+  /** fase 5b: os passos da criação à vista, e «tentar outra vez» quando falha; sem ele, uma falha só se diz */
+  creating?: CreatingPort;
 }
+
+/** Os argumentos opcionais do plano e da criação: só os que existem (as chamadas sem projecto nem `from` ficam iguais). */
+type Extra = [] | [string] | [string | undefined, string];
+const extra = (project?: string, from?: string | null): Extra => (from ? [project, from] : project ? [project] : []);
 
 const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -58,13 +79,14 @@ export function makeWorktrees(deps: WorktreesDeps) {
   const changed = (): void => listeners.forEach((f) => f());
 
   /** Onde vai a sessão da issue `key`: a worktree que já existe; uma nova, aprovada, quando `needed`; ou a
-   *  árvore principal. Nunca lança. */
+   *  árvore principal. Um ramo novo pergunta antes de onde começa (fase 5b); a criação mostra os passos e, se falha,
+   *  espera pela pessoa. Nunca lança. */
   async function prepare(key: string, needed: boolean, project?: string): Promise<Placement> {
     const root = deps.root();
     if (!root) return needed ? { kind: "unavailable", reason: "no folder" } : { kind: "main" };
     let plan: WorktreePlan;
     try {
-      plan = await deps.gateway.plan(root, key, ...(project ? [project] : []));
+      plan = await deps.gateway.plan(root, key, ...extra(project));
     } catch (e: unknown) {
       // alone, the session works in the main tree as always; next to another, it does not start
       if (!needed) return { kind: "main" };
@@ -72,24 +94,57 @@ export function makeWorktrees(deps: WorktreesDeps) {
       return { kind: "refused" };
     }
     if (!plan.available) return needed ? { kind: "unavailable", reason: plan.reason ?? "" } : { kind: "main" };
-    if (plan.exists) return { kind: "worktree", created: false, ref: { key: plan.key, branch: plan.branch || null, path: plan.path, dir: listed.find((w) => w.key === plan.key)?.dir ?? plan.path } };
+    if (plan.exists) return existing(plan);
     if (!needed) return { kind: "main" };
-    const req: WorktreeApproval = { title: copy("wtTitle", { key }), command: plan.command, scope: copy("wtScope", { branch: plan.branch, path: plan.path }) };
+    let from: string | null = null;
+    if (plan.newBranch && deps.chooseFrom) {
+      const c = await deps.chooseFrom(root);
+      if (!c) {
+        deps.notify(copy("wtNoBase", { key }));
+        return { kind: "refused" };
+      }
+      if (c.from) {
+        from = c.from;
+        try {
+          plan = await deps.gateway.plan(root, key, ...extra(project, from));
+        } catch (e: unknown) {
+          deps.notify(copy("wtFailed", { key, error: msg(e) }));
+          return { kind: "refused" };
+        }
+        if (!plan.available) return { kind: "unavailable", reason: plan.reason ?? "" };
+        if (plan.exists) return existing(plan);
+      }
+    }
+    const list = deps.approvalList?.(plan);
+    const req: WorktreeApproval = { title: copy("wtTitle", { key }), command: plan.command, scope: copy("wtScope", { branch: plan.branch, path: plan.path }), ...(list ? { list } : {}) };
     const d = await deps.approve(req);
     if (!d.approved) {
       await deps.audit(root, { feature: "codev", action: "worktree.create", command: plan.command, scope: req.scope, approved: false, decidedAt: d.decidedAt }, ...(project ? [project] : [])).catch(() => undefined);
       deps.notify(copy("wtRefused", { key }));
       return { kind: "refused" };
     }
-    try {
-      const w = await deps.gateway.create(root, key, plan.command, d.decidedAt, ...(project ? [project] : []));
-      void refresh();
-      return { kind: "worktree", created: true, ref: refOf(w) };
-    } catch (e: unknown) {
-      deps.notify(copy("wtFailed", { key, error: msg(e) }));
-      return { kind: "refused" };
+    const title = `${project ? `${key} (${project})` : key} · ${plan.branch}`;
+    for (;;) {
+      deps.creating?.begin(key, title, project);
+      try {
+        const w = await deps.gateway.create(root, key, plan.command, d.decidedAt, ...extra(project, from));
+        deps.creating?.finish(key, project);
+        void refresh();
+        return { kind: "worktree", created: true, ref: refOf(w) };
+      } catch (e: unknown) {
+        // the Rust audited the attempt; trying again runs the same approved command (a changed repository refuses it)
+        if (deps.creating && (await deps.creating.fail(key, msg(e), project))) continue;
+        deps.notify(copy("wtFailed", { key, error: msg(e) }));
+        return { kind: "refused" };
+      }
     }
   }
+
+  /** A worktree que já existe para o plano (nada a correr nem a aprovar). */
+  const existing = (plan: WorktreePlan): Placement => ({
+    kind: "worktree", created: false,
+    ref: { key: plan.key, branch: plan.branch || null, path: plan.path, dir: listed.find((w) => w.key === plan.key)?.dir ?? plan.path },
+  });
 
   /** Relê as worktrees e as reservas (erros: fica o que havia). */
   async function refresh(): Promise<void> {

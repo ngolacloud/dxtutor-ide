@@ -29,7 +29,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Sessões: projectos, worktrees, conversas do Co-Dev e agentes num só sítio](#sessoes-projectos-worktrees-conversas-do-co-dev-e-agentes-num-so-sitio) — 2 acções
 - [Pré-visualização: a página do teu servidor ao lado do código](#pre-visualizacao-a-pagina-do-teu-servidor-ao-lado-do-codigo) — 1 acção
 - [Quotas dos fornecedores na barra de estado](#quotas-dos-fornecedores-na-barra-de-estado) — 1 acção
-- [Worktrees prontas a usar: o que cada worktree nova recebe](#worktrees-prontas-a-usar-o-que-cada-worktree-nova-recebe) — 1 acção
+- [Worktrees prontas a usar: o que cada worktree nova recebe](#worktrees-prontas-a-usar-o-que-cada-worktree-nova-recebe) — 2 acções
 
 ---
 
@@ -339,21 +339,25 @@ Quando já há um Co-Dev aberto, a issue seguinte trabalha numa worktree git pr�
 
 **Como usar**
 
-1. Com um Co-Dev a trabalhar, manda outra issue ao Co-Dev: aparece o diálogo de aprovação com o comando exacto (`git -C … worktree add -b <ramo> -- <pasta> <commit>`); aprova para ele começar (recusar fica registado e a issue não começa).
-2. Na faixa «Co-Devs», o cartão dele mostra o ramo (⎇) e quantos ficheiros reservou (passa o rato para ver quais).
-3. ☰ «Ficheiros» lista o que ele mudou na worktree; escolher um abre-o só de leitura, ao lado de como estava quando o ramo saiu.
-4. Os hunks dele não se pintam no editor (são de outra árvore): revê-os na conversa — «Aceitar todas»/«Rejeitar todas» — e «Ver no editor» mostra a proposta só de leitura.
-5. ✓ «Commit» pede a mensagem e commita tudo o que a worktree tem, no ramo da issue (o secret scan corre antes; nada é integrado no ramo principal).
-6. Ao fechar o Co-Dev (✕), a worktree sai se não tiver alterações por commitar (o ramo fica); senão fica na faixa como «guardada». Começar a mesma issue outra vez volta a ela.
-7. Ao abrir a pasta, as worktrees deixadas por uma execução anterior aparecem na faixa; ⌫ «Limpar» remove uma limpa, com aprovação.
+1. Com um Co-Dev a trabalhar, manda outra issue ao Co-Dev. Se o ramo da issue ainda não existe, escolhe de onde começa: o ramo actual, outro ramo local (para empilhar o trabalho por cima dele), um remoto ou uma tag (fechar a lista não começa nada).
+2. Aparece o diálogo de aprovação com o comando exacto (`git -C … worktree add -b <ramo> -- <pasta> <commit>`), o que a worktree recebe do teu setup e de onde começa o ramo; aprova para ele começar (recusar fica registado e a issue não começa).
+3. Enquanto a worktree é criada, um cartão no canto inferior direito mostra cada passo; continuas a trabalhar. Se um passo falha, o cartão mostra o erro: «Tentar outra vez» corre o mesmo comando aprovado, «Cancelar» não começa a issue.
+4. Na faixa «Co-Devs», o cartão dele mostra o ramo (⎇) e quantos ficheiros reservou (passa o rato para ver quais).
+5. ☰ «Ficheiros» lista o que ele mudou na worktree; escolher um abre-o só de leitura, ao lado de como estava quando o ramo saiu.
+6. Os hunks dele não se pintam no editor (são de outra árvore): revê-os na conversa — «Aceitar todas»/«Rejeitar todas» — e «Ver no editor» mostra a proposta só de leitura.
+7. ✓ «Commit» pede a mensagem e commita tudo o que a worktree tem, no ramo da issue (o secret scan corre antes; nada é integrado no ramo principal).
+8. Ao fechar o Co-Dev (✕), a worktree sai se não tiver alterações por commitar (o ramo fica); senão fica na faixa como «guardada». Começar a mesma issue outra vez volta a ela.
+9. Ao abrir a pasta, as worktrees deixadas por uma execução anterior aparecem na faixa; ⌫ «Limpar» remove uma limpa, com aprovação.
 
 **Fluxo (por dentro)**
 
 1. `codev_worktree_plan` (só leitura) diz o que vai correr: nada (a worktree existe, ou a pasta não tem git — então vale a regra da fase 2) ou os comandos exactos; o ramo é o registado na issue ou o nome do Project para ela, que fica registado.
-2. `codev_worktree_create` só corre o comando aprovado e regista-o no registo de auditoria antes e com o resultado (sem auditoria, não corre). A pasta é `<dados da app>/worktrees/<repositório>/<issue>` (com um sufixo do projecto quando a issue é de um projecto dentro do workspace: a mesma chave em dois projectos são duas worktrees): fora do projecto, nunca no `git status` nem nas ferramentas dele.
-3. A sessão abre com a worktree (`codev_agent_start` com `worktree`, que o backend encontra — nunca um caminho vindo da interface): ler, escrever, editar, procurar, `bash` e `run_tests` ficam lá dentro; o Project, a auditoria, os papéis e as permissões continuam os da pasta.
-4. Antes de cada escrita, o backend reserva o ficheiro para a sessão (tabela `file_claims`, migração 18); se outra sessão aberta o reservou, a escrita é recusada com a issue e a sessão dona. O que um `bash` mudou também é reservado (e um ficheiro de outro vai para a conversa e para o registo). As reservas voltam quando a sessão fecha; as de uma sessão que já não existe são retomadas.
-5. Fechar uma sessão remove a worktree com `git worktree remove` (nunca forçado) e regista-o; `codev_worktree_remove` faz o mesmo a uma que ficou, com aprovação. `codev_worktree_commit` commita na worktree depois do secret scan.
+2. O ponto de partida vem do `git_refs`; o plano é pedido outra vez com ele (`from`, resolvido para o commit exacto) e o mesmo `from` vai na criação. Só um ramo NOVO pergunta: um ramo que já existe é usado como está.
+3. `codev_worktree_create` diz cada passo pelo evento `worktree://progress` (o `git worktree add`, depois cada ligação e cópia do setup); tentar outra vez volta a pedir o mesmo comando, e o Rust volta a planear: se o repositório mudou entretanto, recusa e diz os comandos novos, e nada corre.
+4. `codev_worktree_create` só corre o comando aprovado e regista-o no registo de auditoria antes e com o resultado (sem auditoria, não corre). A pasta é `<dados da app>/worktrees/<repositório>/<issue>` (com um sufixo do projecto quando a issue é de um projecto dentro do workspace: a mesma chave em dois projectos são duas worktrees): fora do projecto, nunca no `git status` nem nas ferramentas dele.
+5. A sessão abre com a worktree (`codev_agent_start` com `worktree`, que o backend encontra — nunca um caminho vindo da interface): ler, escrever, editar, procurar, `bash` e `run_tests` ficam lá dentro; o Project, a auditoria, os papéis e as permissões continuam os da pasta.
+6. Antes de cada escrita, o backend reserva o ficheiro para a sessão (tabela `file_claims`, migração 18); se outra sessão aberta o reservou, a escrita é recusada com a issue e a sessão dona. O que um `bash` mudou também é reservado (e um ficheiro de outro vai para a conversa e para o registo). As reservas voltam quando a sessão fecha; as de uma sessão que já não existe são retomadas.
+7. Fechar uma sessão remove a worktree com `git worktree remove` (nunca forçado) e regista-o; `codev_worktree_remove` faz o mesmo a uma que ficou, com aprovação. `codev_worktree_commit` commita na worktree depois do secret scan.
 
 **Dicas**
 
@@ -3430,11 +3434,12 @@ O item diz a percentagem gasta da janela mais apertada do fornecedor activo do C
 
 Uma worktree nova só traz os ficheiros do git: sem `node_modules`, sem venv, sem o `.env`, o projecto não corre lá. Aqui dizes, por repositório, o que cada worktree nova — de um Co-Dev ou de um agente externo — recebe da árvore principal: caminhos ligados (partilhados) e ficheiros copiados. Cada worktree nova mostra esses passos no diálogo de aprovação.
 
-<sub>Código: `ui-app/src/features/worktrees/`, `crates/tutor-eval/src/gitwork/setup.rs`, `src-tauri/src/worktree_setup.rs` · revisto em 2026-12-05</sub>
+<sub>Código: `ui-app/src/features/worktrees/`, `crates/tutor-eval/src/gitwork/setup.rs`, `crates/tutor-eval/src/gitwork/codev.rs`, `src-tauri/src/worktree_setup.rs` · revisto em 2026-12-05</sub>
 
 | Acção | Onde |
 |---|---|
 | [Configurar o setup das worktrees](#configurar-o-setup-das-worktrees) | paleta › Worktrees: Configurar o setup… |
+| [Acompanhar a criação de uma worktree](#acompanhar-a-criacao-de-uma-worktree) | canto inferior direito da janela (aparece enquanto uma worktree é criada) |
 
 ### Configurar o setup das worktrees
 
@@ -3468,6 +3473,35 @@ Abre um editor com duas listas — Ligar e Copiar — e o que uma worktree nova 
 - As ligações precisam de Linux ou macOS. Uma worktree que já existe não muda: o setup vale para as novas.
 
 <sub>Cobre: `worktrees:save`, `worktrees:close`, `worktree_setup_get`, `worktree_setup_save`</sub>
+
+### Acompanhar a criação de uma worktree
+
+**Onde:** canto inferior direito da janela (aparece enquanto uma worktree é criada)
+
+Quando um Co-Dev ou um agente externo precisa de uma worktree nova, um cartão mostra cada passo do comando que aprovaste — o `git worktree add`, depois cada ligação e cópia do setup — com o estado: a correr, feito, já lá estava ou falhou. Continuas a trabalhar enquanto corre.
+
+**Como usar**
+
+1. Aprova a worktree como sempre; o cartão aparece sozinho e sai pouco depois de acabar.
+2. Se o `git worktree add` falhar (um ramo trancado por outro programa, o disco cheio), o cartão mostra o erro do git: resolve a causa e carrega em «Tentar outra vez», ou em «Cancelar».
+3. Se só parte do setup falhou, a worktree existe e o cartão fica com o passo que falhou: faz esse passo à mão (ou corrige o setup) e carrega em «Fechar».
+
+**Fluxo (por dentro)**
+
+1. O backend diz cada passo pelo evento `worktree://progress` (`owner`: `codev` ou `agent`, a chave, o passo, o total, a linha do comando, o estado e o erro). A linha é a do comando aprovado, que o diálogo já mostrou.
+2. «Tentar outra vez» corre outra vez o MESMO comando aprovado: o Rust volta a planear e, se o repositório mudou entretanto (por exemplo, o ramo foi criado na tentativa anterior), recusa e diz os comandos novos — então cancelas e começas de novo, com uma aprovação nova. Cada tentativa vai ao registo de auditoria.
+3. Um passo do setup que falha não desfaz a worktree; os outros correm na mesma.
+
+**Dicas**
+
+- Um ramo novo pergunta antes de onde começa: o ramo actual, outro ramo local (trabalho empilhado), um remoto ou uma tag.
+
+**Limites**
+
+- Começar outra issue no Co-Dev espera que esta worktree esteja pronta (as sessões já abertas continuam a trabalhar).
+- Uma criação interrompida por um crash da app não é retomada: o que o git já tinha feito fica como estava.
+
+<sub>Cobre: `worktrees:retry`, `worktrees:cancel`, `worktrees:dismiss`</sub>
 
 ---
 

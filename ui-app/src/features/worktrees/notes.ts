@@ -7,7 +7,7 @@ export const WORKTREES_NOTES: FeatureNotes = {
   title: "Worktrees prontas a usar: o que cada worktree nova recebe",
   summary:
     "Uma worktree nova só traz os ficheiros do git: sem `node_modules`, sem venv, sem o `.env`, o projecto não corre lá. Aqui dizes, por repositório, o que cada worktree nova — de um Co-Dev ou de um agente externo — recebe da árvore principal: caminhos ligados (partilhados) e ficheiros copiados. Cada worktree nova mostra esses passos no diálogo de aprovação.",
-  code: ["ui-app/src/features/worktrees/", "crates/tutor-eval/src/gitwork/setup.rs", "src-tauri/src/worktree_setup.rs"],
+  code: ["ui-app/src/features/worktrees/", "crates/tutor-eval/src/gitwork/setup.rs", "crates/tutor-eval/src/gitwork/codev.rs", "src-tauri/src/worktree_setup.rs"],
   updated: "2026-12-05",
   actions: [
     {
@@ -36,6 +36,27 @@ export const WORKTREES_NOTES: FeatureNotes = {
         "As ligações precisam de Linux ou macOS. Uma worktree que já existe não muda: o setup vale para as novas.",
       ],
       covers: ["worktrees:save", "worktrees:close", "worktree_setup_get", "worktree_setup_save"],
+    },
+    {
+      title: "Acompanhar a criação de uma worktree",
+      where: ["canto inferior direito da janela (aparece enquanto uma worktree é criada)"],
+      what: "Quando um Co-Dev ou um agente externo precisa de uma worktree nova, um cartão mostra cada passo do comando que aprovaste — o `git worktree add`, depois cada ligação e cópia do setup — com o estado: a correr, feito, já lá estava ou falhou. Continuas a trabalhar enquanto corre.",
+      howTo: [
+        "Aprova a worktree como sempre; o cartão aparece sozinho e sai pouco depois de acabar.",
+        "Se o `git worktree add` falhar (um ramo trancado por outro programa, o disco cheio), o cartão mostra o erro do git: resolve a causa e carrega em «Tentar outra vez», ou em «Cancelar».",
+        "Se só parte do setup falhou, a worktree existe e o cartão fica com o passo que falhou: faz esse passo à mão (ou corrige o setup) e carrega em «Fechar».",
+      ],
+      flow: [
+        "O backend diz cada passo pelo evento `worktree://progress` (`owner`: `codev` ou `agent`, a chave, o passo, o total, a linha do comando, o estado e o erro). A linha é a do comando aprovado, que o diálogo já mostrou.",
+        "«Tentar outra vez» corre outra vez o MESMO comando aprovado: o Rust volta a planear e, se o repositório mudou entretanto (por exemplo, o ramo foi criado na tentativa anterior), recusa e diz os comandos novos — então cancelas e começas de novo, com uma aprovação nova. Cada tentativa vai ao registo de auditoria.",
+        "Um passo do setup que falha não desfaz a worktree; os outros correm na mesma.",
+      ],
+      tips: ["Um ramo novo pergunta antes de onde começa: o ramo actual, outro ramo local (trabalho empilhado), um remoto ou uma tag."],
+      limits: [
+        "Começar outra issue no Co-Dev espera que esta worktree esteja pronta (as sessões já abertas continuam a trabalhar).",
+        "Uma criação interrompida por um crash da app não é retomada: o que o git já tinha feito fica como estava.",
+      ],
+      covers: ["worktrees:retry", "worktrees:cancel", "worktrees:dismiss"],
     },
   ],
 };
