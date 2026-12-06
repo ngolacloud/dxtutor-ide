@@ -2070,6 +2070,25 @@ dentro do OWASP Top 10). Regras do S1, todas no Rust e com testes:
   pasta ou um caminho livre: o argumento chama-se `root` (ou entra no `PATH_COMMANDS`) — nunca um nome que o guarda não
   conhece. O terminal, o `exec` e o `run_shell` continuam a ser a shell da pessoa (a barreira contra um script é o CSP).
   Testes: `cargo test -p dxtutor-ide grants::`.
+- **O que o repositório põe à frente do agente é lido antes de ser confiado (`tutor_agent::integrity`, 2026-12-06).**
+  Cada ficheiro das skills (`.dxtutor/skills/<pasta>/`, todos) e dos comandos (`.dxtutor/commands/*.md`) do projecto, e o
+  `hooks.json`/`mcp.json` com os scripts do projecto que nomeiam, passam por regras fixas, linha a linha: injecção
+  (ignorar instruções, esconder da pessoa, agir sem perguntar, caracteres invisíveis — sempre alto —, comentários
+  HTML), segredos e dados pessoais (`~/.ssh`, `~/.aws`, keychain, `printenv`, `$…_TOKEN`, `.env`, browsers), rede (envios,
+  sockets, `scp`, webhooks/paste, `curl … | sh`), destrutivos (`rm -rf ~`, `push --force`, `destroy`, `dd`) e código
+  escondido (`base64 -d | sh`, `eval(atob(…))`). Segredo + rede no mesmo item = `exfiltration` (alto); um ficheiro que
+  não se lê (ligação, binário, > 256 KB, > 64 ficheiros) é alto. O excerpto é mascarado. Nenhum modelo decide.
+  Uma skill ou comando com um alto fica RETIDO (`extensions::skills`/`commands` com o `trust::default_store()`: fora do
+  índice, da ferramenta `skill` e do `/nome`, que avisa) até a pessoa confiar (chaves `skill:<pasta>`/`command:<nome>`,
+  impressão de TODOS os ficheiros). A impressão dos hooks/MCP cobre os scripts nomeados (`integrity::config_bundle`; sem
+  scripts é a do ficheiro, como antes — as confianças antigas continuam). `codev_agent_trust(root, kind, ask {reason,
+  fingerprint})` → `codev_agent::trust_reviewed`: motivo obrigatório com um alto (`REASON_REQUIRED`), só o que foi revisto
+  (`CHANGED`), auditado antes e com o resultado (`codev`/`trust.<tipo>`; sem auditoria não confia). UI: `ExtensionsStatus.
+  integrity`, linhas no «Co-Dev run» (`integrityRows`, `ui/integrity-messages.ts`), o diálogo partilhado com os achados
+  (`integrityApproval`), e o `/comandos` lista os retidos e nunca oferece confiar num hooks/MCP com um alto. Fora: VSIX
+  (nenhum código deles corre nem chega ao modelo) e uma opinião do modelo. Testes: `cargo test -p tutor-agent
+  integrity:: trust::`, `cargo test -p dxtutor-ide --lib a_skill_with_a_high`, `tests/codev.harness.test.ts`,
+  `tests/codev.agent-chat.test.ts`.
 - Um ref vindo de fora passa por `git::ref_arg_ok` (nunca uma opção) e leva `--`. O browser só abre `https:` (ou `http:`
   desta máquina), sem shell (`commands/vault.rs::open_browser`). Ids de aprovação: `crypto.randomUUID()`. Texto do
   modelo no chat: sempre por `esc`.

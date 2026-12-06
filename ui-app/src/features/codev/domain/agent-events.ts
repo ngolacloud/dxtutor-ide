@@ -387,7 +387,40 @@ export function callDiff(name: string, input: Record<string, unknown>): { path: 
 }
 
 /** Os ficheiros do projecto que só contam depois de o humano confiar neles (`codev_agent_trust`). */
-export type TrustKind = "hooks" | "mcp" | "sandbox" | "llm" | "permissions";
+export type TrustKind = "hooks" | "mcp" | "sandbox" | "llm" | "permissions" | `skill:${string}` | `command:${string}`;
+
+/** What the person decided when trusting (S1): the reason (the backend requires it when the integrity scan found
+ *  something high) and the fingerprint of what they reviewed (a change since is refused). */
+export interface TrustAsk {
+  reason?: string;
+  fingerprint?: string | null;
+}
+
+/** One finding of the integrity scan (mirror of `tutor_agent::integrity::Finding`). */
+export interface IntegrityFinding {
+  rule: string;
+  category: "injection" | "secrets" | "network" | "destructive" | "obfuscation";
+  severity: "high" | "medium";
+  file: string;
+  line: number;
+  excerpt: string;
+}
+
+/** What the integrity scan found in one project skill, command, hooks or MCP config
+ *  (mirror of `tutor_agent::integrity::Report`). `key` is what `codev_agent_trust` takes. */
+export interface IntegrityReport {
+  kind: "skill" | "command" | "hooks" | "mcp";
+  name: string;
+  key: string;
+  fingerprint: string | null;
+  files: string[];
+  unread: string[];
+  findings: IntegrityFinding[];
+  blocking: boolean;
+  trusted: boolean;
+  /** a skill or command not given to the model until it is trusted */
+  withheld: boolean;
+}
 
 /** O que o projecto define para o agente (espelho de `codev_agent::ExtensionsStatus`). */
 export interface ExtensionsStatus {
@@ -407,6 +440,8 @@ export interface ExtensionsStatus {
   /** Each MCP server with its transport, its sign-in state and the tools waiting for approval (an older
    *  backend does not send it: empty). */
   mcpDetails?: McpServerInfo[];
+  /** S1: the integrity scan of each project skill, command, hooks and MCP config (an older backend: empty). */
+  integrity?: IntegrityReport[];
 }
 
 /** How a server is signed in to (mirror of `tutor_agent::mcp::AuthState`). */
@@ -471,6 +506,47 @@ export function parseMcpServers(v: unknown): McpServerInfo[] {
 export const mcpNeedsAttention = (s: McpServerInfo): boolean =>
   s.active && (s.pending.length > 0 || (s.transport === "http" && (s.auth === "needs_sign_in" || s.auth === "signed_out")));
 
+const CATEGORIES: IntegrityFinding["category"][] = ["injection", "secrets", "network", "destructive", "obfuscation"];
+const REPORT_KINDS: IntegrityReport["kind"][] = ["skill", "command", "hooks", "mcp"];
+
+export function parseIntegrity(v: unknown): IntegrityReport[] {
+  if (!Array.isArray(v)) return [];
+  const strs = (a: unknown): string[] => (Array.isArray(a) ? (a.filter(str) as string[]) : []);
+  return v.flatMap((r) => {
+    if (!isObj(r) || !str(r.key) || !str(r.name) || !REPORT_KINDS.includes(r.kind as IntegrityReport["kind"])) return [];
+    const findings = Array.isArray(r.findings)
+      ? r.findings.flatMap((f) => {
+          if (!isObj(f) || !str(f.rule) || !str(f.file)) return [];
+          return [{
+            rule: f.rule as string,
+            category: CATEGORIES.includes(f.category as IntegrityFinding["category"]) ? (f.category as IntegrityFinding["category"]) : "injection",
+            // anything the UI does not know is shown as high: never «ok» by default
+            severity: f.severity === "medium" ? ("medium" as const) : ("high" as const),
+            file: f.file as string,
+            line: typeof f.line === "number" ? f.line : 0,
+            excerpt: str(f.excerpt) ? (f.excerpt as string) : "",
+          }];
+        })
+      : [];
+    return [{
+      kind: r.kind as IntegrityReport["kind"],
+      name: r.name as string,
+      key: r.key as string,
+      fingerprint: str(r.fingerprint) ? (r.fingerprint as string) : null,
+      files: strs(r.files),
+      unread: strs(r.unread),
+      findings,
+      blocking: r.blocking === true || findings.some((f) => f.severity === "high"),
+      trusted: r.trusted === true,
+      withheld: r.withheld === true,
+    }];
+  });
+}
+
+/** The trust kind of an integrity report (`hooks`/`mcp`, or the report's own key for a skill or command). */
+export const integrityTrustKind = (r: IntegrityReport): TrustKind =>
+  r.kind === "hooks" ? "hooks" : r.kind === "mcp" ? "mcp" : (r.key as TrustKind);
+
 export function parseExtensions(v: unknown): ExtensionsStatus {
   const o = isObj(v) ? v : {};
   const list = (a: unknown) =>
@@ -488,6 +564,7 @@ export function parseExtensions(v: unknown): ExtensionsStatus {
     ...(isObj(o.permissions) ? { permissions: ft(o.permissions) } : {}),
     mcpServers: Array.isArray(o.mcpServers) ? (o.mcpServers.filter(str) as string[]) : [],
     mcpDetails: parseMcpServers(o.mcpDetails),
+    integrity: parseIntegrity(o.integrity),
   };
 }
 

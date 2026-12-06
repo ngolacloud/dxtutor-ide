@@ -46,24 +46,42 @@ pub fn folder_key(root: &Path) -> String {
         .to_string()
 }
 
-/// O ficheiro `rel` (relativo à raiz) é confiado, com o conteúdo que tem agora?
+/// O ficheiro `rel` (relativo à raiz) é confiado, com o conteúdo que tem agora? Para os hooks e o MCP a impressão
+/// cobre também os scripts do projecto que o ficheiro nomeia (`integrity::config_bundle`): mudar um deles volta a
+/// pedir. Sem scripts nomeados é a impressão do ficheiro, como antes.
 pub fn is_trusted(store: &Path, root: &Path, rel: &str) -> bool {
-    let Ok(bytes) = std::fs::read(root.join(rel)) else {
+    is_trusted_fp(
+        store,
+        root,
+        rel,
+        crate::integrity::fingerprint_of(root, rel).as_deref(),
+    )
+}
+
+/// A chave `key` da pasta foi confiada com esta impressão (`None` = não se conseguiu ler: nunca confiado)?
+pub fn is_trusted_fp(store: &Path, root: &Path, key: &str, fp: Option<&str>) -> bool {
+    let Some(fp) = fp else {
         return false;
     };
     read(store)
         .get(&folder_key(root))
-        .and_then(|m| m.get(rel))
-        .is_some_and(|fp| *fp == fingerprint(&bytes))
+        .and_then(|m| m.get(key))
+        .is_some_and(|saved| saved == fp)
 }
 
-/// Confia no ficheiro `rel` tal como está agora.
+/// Confia no ficheiro `rel` (ou numa skill/comando do projecto: `skill:<pasta>`, `command:<nome>`) tal como está.
 pub fn trust(store: &Path, root: &Path, rel: &str) -> Result<(), String> {
-    let bytes = std::fs::read(root.join(rel)).map_err(|e| format!("{rel}: {e}"))?;
+    let fp =
+        crate::integrity::fingerprint_of(root, rel).ok_or_else(|| format!("{rel}: not found"))?;
+    trust_fp(store, root, rel, &fp)
+}
+
+/// Grava a confiança na chave `key` com a impressão `fp`.
+pub fn trust_fp(store: &Path, root: &Path, key: &str, fp: &str) -> Result<(), String> {
     let mut s = read(store);
     s.entry(folder_key(root))
         .or_default()
-        .insert(rel.to_string(), fingerprint(&bytes));
+        .insert(key.to_string(), fp.to_string());
     if let Some(d) = store.parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }

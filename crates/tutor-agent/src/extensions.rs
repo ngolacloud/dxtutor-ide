@@ -438,18 +438,22 @@ fn get<'a>(kv: &'a [(String, String)], k: &str) -> Option<&'a str> {
     kv.iter().find(|(key, _)| key == k).map(|(_, v)| v.as_str())
 }
 
-/// Os comandos do projecto, por nome.
+/// Os comandos do projecto, por nome. Um com um achado alto da análise de integridade que a pessoa ainda não
+/// confiou fica de fora (`integrity`): nem se expande nem aparece.
 pub fn commands(root: &Path) -> Vec<Command> {
     let Ok(rd) = std::fs::read_dir(root.join(COMMANDS_DIR)) else {
         return vec![];
     };
+    let store = crate::trust::default_store();
     let mut v: Vec<Command> = rd
         .filter_map(Result::ok)
         .map(|e| e.path())
         .filter(|p| p.extension().is_some_and(|x| x == "md"))
         .filter_map(|p| {
             let name = p.file_stem()?.to_string_lossy().to_string();
-            if !valid_name(&name) {
+            if !valid_name(&name)
+                || crate::integrity::command_withheld(root, &name, store.as_deref())
+            {
                 return None;
             }
             let text = std::fs::read_to_string(&p).ok()?;
@@ -491,17 +495,22 @@ pub fn expand(root: &Path, input: &str) -> Option<(String, String)> {
     Some((cmd.name, prompt))
 }
 
-/// As skills do projecto, por nome.
+/// As skills do projecto, por nome. Uma com um achado alto da análise de integridade que a pessoa ainda não
+/// confiou fica de fora (`integrity`): nem no índice do prompt nem na ferramenta `skill`.
 pub fn skills(root: &Path) -> Vec<Skill> {
     let Ok(rd) = std::fs::read_dir(root.join(SKILLS_DIR)) else {
         return vec![];
     };
+    let store = crate::trust::default_store();
     let mut v: Vec<Skill> = rd
         .filter_map(Result::ok)
         .map(|e| e.path().join("SKILL.md"))
         .filter(|p| p.is_file())
         .filter_map(|p| {
             let dir = p.parent()?.file_name()?.to_string_lossy().to_string();
+            if crate::integrity::skill_withheld(root, &dir, store.as_deref()) {
+                return None;
+            }
             let (kv, _) = front_matter(&std::fs::read_to_string(&p).ok()?);
             let name = get(&kv, "name").unwrap_or(&dir).to_string();
             if !valid_name(&name) {
