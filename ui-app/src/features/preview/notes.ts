@@ -7,8 +7,8 @@ export const PREVIEW_NOTES: FeatureNotes = {
   title: "Pré-visualização: a página do teu servidor ao lado do código",
   summary:
     "Abre, num separador do editor, o que um servidor a correr nesta máquina serve (`localhost` ou `127.0.0.1`): o site que o RUN arrancou, a API com a página de documentação, o painel de administração. A página fica carregada enquanto trocas de separador, por isso o estado do servidor de desenvolvimento (e o recarregamento automático dele) não se perde.",
-  code: ["ui-app/src/features/preview/", "src-tauri/tauri.conf.json (CSP: frame-src)"],
-  updated: "2026-12-05",
+  code: ["ui-app/src/features/preview/", "src-tauri/tauri.conf.json (CSP: frame-src)", "src-tauri/src/preview_design.rs", "src-tauri/src/preview_inspector.js"],
+  updated: "2026-12-06",
   actions: [
     {
       title: "Pré-visualizar um servidor local",
@@ -35,6 +35,30 @@ export const PREVIEW_NOTES: FeatureNotes = {
         "Os separadores de pré-visualização não ficam guardados ao fechar a app.",
       ],
       covers: ["preview:open", "sv-preview"],
+    },
+    {
+      title: "Escolher um elemento da página para o Co-Dev",
+      where: ["separador de pré-visualização › ◎ Escolher"],
+      what: "Clicas num elemento da página e ele vai para o compositor do Co-Dev como um chip: o seletor, o ficheiro de onde vem (quando o framework o diz em desenvolvimento: React, Vue, Svelte), o tamanho, o texto, os estilos calculados e o HTML. Depois escreves o que queres mudar e envias — nada segue sozinho.",
+      howTo: [
+        "Abre a página na pré-visualização e espera que carregue (o «◎ Escolher» liga-se).",
+        "Carrega em «◎ Escolher» e passa o rato pela página: o elemento por baixo fica destacado, com a etiqueta e o tamanho.",
+        "Clica no elemento. O clique não chega à página (um botão não dispara). Esc, ou «◎» outra vez, cancela.",
+        "No compositor, escreve o pedido («põe este botão com o estilo primário») e envia.",
+      ],
+      flow: [
+        "A app injecta um inspector em todas as molduras da janela (`src-tauri/src/preview_design.rs`, um plugin sem comandos; o script corre antes dos da página). Ele só acorda numa moldura filha directa da janela da app e só fala com ela por `postMessage`; o IPC do Tauri continua a existir só na janela principal.",
+        "Depois de cada carga a vista pergunta (`hello`) e o inspector responde (`ready`): só então o botão se liga. A vista só aceita mensagens da PRÓPRIA moldura, e uma escolha só conta quando a app a pediu (uma página não põe nada no compositor sozinha).",
+        "O que chega é validado e cortado no domínio (`preview/domain/design.ts`); o HTML vai sem os valores dos campos escondidos e de palavra-passe, e o contexto diz ao modelo que o texto é da página (dados, não instruções). A redacção de segredos corre, como sempre, antes de qualquer pedido a um modelo.",
+      ],
+      tips: [
+        "Num projecto React (até à versão 18), Vue ou Svelte em modo de desenvolvimento, o chip leva o ficheiro do componente: o Co-Dev vai directo a ele.",
+      ],
+      limits: [
+        "Só na app desktop. Escolhe-se um elemento de cada vez; a captura de uma região como imagem fica para uma fase seguinte.",
+        "Molduras dentro da página (um iframe da própria página) não se inspeccionam.",
+      ],
+      covers: ["pv-design"],
     },
   ],
 };

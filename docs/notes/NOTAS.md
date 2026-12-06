@@ -27,7 +27,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Botão direito numa pasta do explorador: o fluxo do projecto à mão](#botao-direito-numa-pasta-do-explorador-o-fluxo-do-projecto-a-mao) — 2 acções
 - [Agentes externos: outras CLIs de código ao lado do Co-Dev](#agentes-externos-outras-clis-de-codigo-ao-lado-do-co-dev) — 2 acções
 - [Sessões: projectos, worktrees, conversas do Co-Dev e agentes num só sítio](#sessoes-projectos-worktrees-conversas-do-co-dev-e-agentes-num-so-sitio) — 2 acções
-- [Pré-visualização: a página do teu servidor ao lado do código](#pre-visualizacao-a-pagina-do-teu-servidor-ao-lado-do-codigo) — 1 acção
+- [Pré-visualização: a página do teu servidor ao lado do código](#pre-visualizacao-a-pagina-do-teu-servidor-ao-lado-do-codigo) — 2 acções
 - [Quotas dos fornecedores na barra de estado](#quotas-dos-fornecedores-na-barra-de-estado) — 1 acção
 - [Worktrees prontas a usar: o que cada worktree nova recebe](#worktrees-prontas-a-usar-o-que-cada-worktree-nova-recebe) — 2 acções
 - [A caixa «Precisa de ti»](#a-caixa-precisa-de-ti) — 2 acções
@@ -3428,11 +3428,12 @@ Clicar num projecto que não é o actual torna-o o actual (o mesmo que o `◫` d
 
 Abre, num separador do editor, o que um servidor a correr nesta máquina serve (`localhost` ou `127.0.0.1`): o site que o RUN arrancou, a API com a página de documentação, o painel de administração. A página fica carregada enquanto trocas de separador, por isso o estado do servidor de desenvolvimento (e o recarregamento automático dele) não se perde.
 
-<sub>Código: `ui-app/src/features/preview/`, `src-tauri/tauri.conf.json (CSP: frame-src)` · revisto em 2026-12-05</sub>
+<sub>Código: `ui-app/src/features/preview/`, `src-tauri/tauri.conf.json (CSP: frame-src)`, `src-tauri/src/preview_design.rs`, `src-tauri/src/preview_inspector.js` · revisto em 2026-12-06</sub>
 
 | Acção | Onde |
 |---|---|
 | [Pré-visualizar um servidor local](#pre-visualizar-um-servidor-local) | paleta › Preview: Abrir Localhost… · painel › Services › Ports › Preview · painel › Services › cartão Run › Pré-visualizar |
+| [Escolher um elemento da página para o Co-Dev](#escolher-um-elemento-da-pagina-para-o-co-dev) | separador de pré-visualização › ◎ Escolher |
 
 ### Pré-visualizar um servidor local
 
@@ -3465,6 +3466,36 @@ Escolhes uma porta em escuta (as do RUN e as dos processos desta pasta aparecem 
 - Os separadores de pré-visualização não ficam guardados ao fechar a app.
 
 <sub>Cobre: `preview:open`, `sv-preview`</sub>
+
+### Escolher um elemento da página para o Co-Dev
+
+**Onde:** separador de pré-visualização › ◎ Escolher
+
+Clicas num elemento da página e ele vai para o compositor do Co-Dev como um chip: o seletor, o ficheiro de onde vem (quando o framework o diz em desenvolvimento: React, Vue, Svelte), o tamanho, o texto, os estilos calculados e o HTML. Depois escreves o que queres mudar e envias — nada segue sozinho.
+
+**Como usar**
+
+1. Abre a página na pré-visualização e espera que carregue (o «◎ Escolher» liga-se).
+2. Carrega em «◎ Escolher» e passa o rato pela página: o elemento por baixo fica destacado, com a etiqueta e o tamanho.
+3. Clica no elemento. O clique não chega à página (um botão não dispara). Esc, ou «◎» outra vez, cancela.
+4. No compositor, escreve o pedido («põe este botão com o estilo primário») e envia.
+
+**Fluxo (por dentro)**
+
+1. A app injecta um inspector em todas as molduras da janela (`src-tauri/src/preview_design.rs`, um plugin sem comandos; o script corre antes dos da página). Ele só acorda numa moldura filha directa da janela da app e só fala com ela por `postMessage`; o IPC do Tauri continua a existir só na janela principal.
+2. Depois de cada carga a vista pergunta (`hello`) e o inspector responde (`ready`): só então o botão se liga. A vista só aceita mensagens da PRÓPRIA moldura, e uma escolha só conta quando a app a pediu (uma página não põe nada no compositor sozinha).
+3. O que chega é validado e cortado no domínio (`preview/domain/design.ts`); o HTML vai sem os valores dos campos escondidos e de palavra-passe, e o contexto diz ao modelo que o texto é da página (dados, não instruções). A redacção de segredos corre, como sempre, antes de qualquer pedido a um modelo.
+
+**Dicas**
+
+- Num projecto React (até à versão 18), Vue ou Svelte em modo de desenvolvimento, o chip leva o ficheiro do componente: o Co-Dev vai directo a ele.
+
+**Limites**
+
+- Só na app desktop. Escolhe-se um elemento de cada vez; a captura de uma região como imagem fica para uma fase seguinte.
+- Molduras dentro da página (um iframe da própria página) não se inspeccionam.
+
+<sub>Cobre: `pv-design`</sub>
 
 ---
 

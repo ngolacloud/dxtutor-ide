@@ -32,3 +32,9 @@ export function paletteCommand(label: string, keys: string, run: () => void): vo
 export function pickFrom(title: string, items: { label: string; detail?: string; run: () => void }[]): void {
   G.palette?.("", { ph: title, items: items.map((i) => ({ l: i.label, d: i.detail, run: i.run })) });
 }
+
+/** As mensagens que as molduras mandam à app (o modo de design). Devolve como deixar de ouvir. */
+export function listenFrames(handler: (e: MessageEvent) => void): () => void {
+  window.addEventListener("message", handler);
+  return () => window.removeEventListener("message", handler);
+}

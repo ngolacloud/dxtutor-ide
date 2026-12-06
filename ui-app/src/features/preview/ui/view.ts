@@ -2,10 +2,14 @@
    O separador desenha no `#ebody` a barra (endereço, recarregar, abrir no browser) e um espaço vazio; a moldura vive
    numa camada (`#pv-layer`) dentro da `.ebody`, posta por cima desse espaço. Porquê: o `#ebody` é esvaziado a cada
    troca de separador, e uma moldura que sai do documento perde a página (o estado de um servidor de desenvolvimento,
-   o HMR). Na camada ela fica carregada e só se esconde. Uma moldura por separador. Texto por `textContent`. */
+   o HMR). Na camada ela fica carregada e só se esconde. Uma moldura por separador. Texto por `textContent`.
+   O modo de design (fase 9): depois de cada carga a vista pergunta à moldura se o inspector da app lá está
+   (`hello` → `ready`); só então o «◎» se liga. Armado, a moldura destaca o elemento sob o rato e o clique devolve-o
+   (`pick`); a vista só aceita mensagens cuja origem é a PRÓPRIA moldura (`event.source`). */
 
 import type { PreviewService, PreviewTab } from "../application/preview-service";
 import type { PreviewError } from "../domain/url";
+import { designCommand, parseDesignMessage, type DesignCommand, type PickedElement } from "../domain/design";
 import type { PreviewKey } from "./messages";
 
 type T = (k: PreviewKey, p?: Record<string, string | number>) => string;
@@ -25,6 +29,16 @@ interface Frame {
   note: HTMLDivElement;
   /** a navegação que a moldura carregou por último (-1 = nenhuma) */
   nonce: number;
+  /** o inspector da app respondeu nesta carga (o modo de design pode armar) */
+  design: boolean;
+  /** armado: à espera de um clique na página */
+  picking: boolean;
+}
+
+/** O modo de design: ouvir as molduras e o que fazer com o elemento escolhido. Sem ele, o «◎» não aparece. */
+export interface DesignHooks {
+  listen(handler: (e: MessageEvent) => void): () => void;
+  pick(tabId: string, element: PickedElement): void;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string): HTMLElementTagNameMap[K] {
@@ -34,11 +48,11 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: s
   return e;
 }
 
-export function makePreviewView(svc: PreviewService, t: T) {
+export function makePreviewView(svc: PreviewService, t: T, design?: DesignHooks) {
   const frames = new Map<string, Frame>();
   let active: string | null = null;
   let slot: HTMLElement | null = null;
-  let bar: { input: HTMLInputElement; err: HTMLElement } | null = null;
+  let bar: { input: HTMLInputElement; err: HTMLElement; pick: HTMLButtonElement | null; hint: HTMLElement } | null = null;
   let ro: ResizeObserver | null = null;
 
   const ebody = (): HTMLElement | null => document.getElementById("ebody")?.parentElement ?? null;
@@ -70,7 +84,7 @@ export function makePreviewView(svc: PreviewService, t: T) {
     iframe.title = t("tab");
     const note = el("div", "pv-note");
     wrap.append(iframe, note);
-    f = { wrap, iframe, note, nonce: -1 };
+    f = { wrap, iframe, note, nonce: -1, design: false, picking: false };
     frames.set(id, f);
     layer()?.append(wrap);
     return f;
@@ -83,8 +97,18 @@ export function makePreviewView(svc: PreviewService, t: T) {
     if (showFrame && f.nonce !== tab.nonce && tab.url) {
       const n = tab.nonce;
       f.nonce = n;
-      f.iframe.onload = () => svc.loaded(tab.id, n);
+      f.design = false;
+      f.picking = false;
+      f.iframe.onload = () => {
+        svc.loaded(tab.id, n);
+        /* uma página nova (ou a mesma recarregada): o inspector volta a ser perguntado */
+        f.design = false;
+        f.picking = false;
+        send(f, "hello");
+        refreshBar();
+      };
       f.iframe.src = tab.url;
+      refreshBar();
     }
     f.iframe.hidden = !showFrame;
     const msg =
@@ -125,6 +149,69 @@ export function makePreviewView(svc: PreviewService, t: T) {
     if (document.activeElement !== bar.input) bar.input.value = tab.label || "";
     bar.err.textContent = tab.error ? t(ERR[tab.error]) : "";
     bar.err.hidden = !tab.error;
+    const f = frames.get(tab.id);
+    const ready = !!f && f.design && tab.state === "shown";
+    const picking = ready && !!f?.picking;
+    if (bar.pick) {
+      bar.pick.disabled = !ready;
+      bar.pick.title = !ready ? t("designOff") : picking ? t("designCancel") : t("designTitle");
+      bar.pick.classList.toggle("on", picking);
+      bar.pick.setAttribute("aria-pressed", String(picking));
+    }
+    bar.hint.textContent = picking ? t("designPicking") : "";
+    bar.hint.hidden = !picking;
+  }
+
+  /** Uma ordem à moldura. O destino é `*`: a ordem não leva nada e a página pode ter mudado de origem. */
+  function send(f: Frame, cmd: DesignCommand): void {
+    try {
+      f.iframe.contentWindow?.postMessage(designCommand(cmd), "*");
+    } catch {
+      /* a moldura foi-se */
+    }
+  }
+
+  function arm(id: string, on: boolean): void {
+    const f = frames.get(id);
+    if (!f || !f.design) return;
+    if (f.picking === on) return;
+    f.picking = on;
+    send(f, on ? "arm" : "disarm");
+    if (on) f.iframe.focus();
+    refreshBar();
+  }
+
+  /** Pára de escolher em todas as molduras menos a `keep`. */
+  function disarmOthers(keep: string | null): void {
+    for (const [id, f] of frames) if (id !== keep && f.picking) arm(id, false);
+  }
+
+  if (design) {
+    design.listen((e) => {
+      let id: string | null = null;
+      let f: Frame | null = null;
+      for (const [k, v] of frames) {
+        if (e.source && v.iframe.contentWindow === e.source) {
+          id = k;
+          f = v;
+          break;
+        }
+      }
+      if (!id || !f) return;
+      const m = parseDesignMessage(e.data);
+      if (!m) return;
+      if (m.kind === "ready") {
+        f.design = true;
+      } else if (m.kind === "cancel") {
+        f.picking = false;
+      } else if (m.kind === "pick") {
+        /* só conta um clique que a app pediu: uma página não põe nada no compositor por iniciativa dela */
+        if (!f.picking) return;
+        f.picking = false;
+        design.pick(id, m.element);
+      }
+      refreshBar();
+    });
   }
 
   svc.onChange(() => {
@@ -163,15 +250,24 @@ export function makePreviewView(svc: PreviewService, t: T) {
       button("pv-go", t("go"), t("go"), () => svc.navigate(id, input.value)),
       button("pv-ext", "↗", t("external"), () => svc.openExternal(id)),
     );
+    let pick: HTMLButtonElement | null = null;
+    if (design) {
+      pick = button("pv-design", t("design"), t("designOff"), () => arm(id, !frames.get(id)?.picking));
+      pick.disabled = true;
+      top.append(pick);
+    }
     const err = el("div", "pv-err");
     err.hidden = true;
+    const hint = el("div", "pv-hint");
+    hint.hidden = true;
     const space = el("div", "pv-slot");
     space.title = t("limitNav");
-    root.append(top, err, space);
+    root.append(top, err, hint, space);
     host.append(root);
     active = id;
     slot = space;
-    bar = { input, err };
+    bar = { input, err, pick, hint };
+    disarmOthers(id);
     ro?.disconnect();
     if (typeof ResizeObserver !== "undefined") {
       ro = new ResizeObserver(() => place());
@@ -189,6 +285,7 @@ export function makePreviewView(svc: PreviewService, t: T) {
       return;
     }
     if (!current || !svc.has(current)) {
+      disarmOthers(null);
       active = null;
       slot = null;
       bar = null;
@@ -207,5 +304,5 @@ export function makePreviewView(svc: PreviewService, t: T) {
     if (active === id) sync(null);
   }
 
-  return { mount, sync, drop, place };
+  return { mount, sync, drop, place, arm: (id: string, on: boolean) => arm(id, on) };
 }
