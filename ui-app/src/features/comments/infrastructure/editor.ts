@@ -22,3 +22,9 @@ export const domEditor: EditorPort = {
   },
   showingProposal: () => !!document.querySelector("#ed-hl .hk-new, #ed-hl .hk-del"),
 };
+
+/** Uma chave do workspace (caminho absoluto) como o agente a usa: relativa à raiz; um caminho já relativo fica. */
+export function relativePath(key: string): string {
+  const root = workspaceStore.root;
+  return root && key.startsWith(root) ? key.slice(root.length) : key;
+}

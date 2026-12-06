@@ -65,3 +65,28 @@ it("sem pasta aberta no desktop: «Abrir pasta…» chama o DXR.open", () => {
     delete w.DXR;
   }
 });
+
+it("fase 8: ficheiros e pastas arrastam-se com o caminho (para o compositor do Co-Dev)", async () => {
+  const { PATH_DRAG, parsePathDrag } = await import("../src/app/drag");
+  w.FS["dxtutor/zz/novo.rs"] = { content: "", orig: null };
+  EM.syncTree();
+  w.buildExplorer();
+  const drag = (row: HTMLElement) => {
+    const data: Record<string, string> = {};
+    const dt = { setData: (k: string, v: string) => (data[k] = v), effectAllowed: "" };
+    const ev = new Event("dragstart", { bubbles: true });
+    Object.defineProperty(ev, "dataTransfer", { value: dt });
+    row.dispatchEvent(ev);
+    return { data, dt };
+  };
+  const dir = document.querySelector<HTMLElement>('#exp-sections .row[data-dpath="dxtutor/zz"]')!;
+  expect(dir.draggable).toBe(true);
+  const d = drag(dir);
+  expect(parsePathDrag(d.data[PATH_DRAG])).toEqual({ key: "dxtutor/zz", dir: true });
+  expect(d.dt.effectAllowed).toBe("copy");
+  dir.click(); // abre a pasta para o ficheiro aparecer
+  const file = document.querySelector<HTMLElement>('#exp-sections .row[data-path="dxtutor/zz/novo.rs"]')!;
+  expect(parsePathDrag(drag(file).data[PATH_DRAG])).toEqual({ key: "dxtutor/zz/novo.rs", dir: false });
+  expect(parsePathDrag("{}")).toBe(null);
+  expect(parsePathDrag("nope")).toBe(null);
+});

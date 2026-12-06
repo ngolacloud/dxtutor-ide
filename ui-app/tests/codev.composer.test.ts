@@ -487,3 +487,39 @@ test("imagens: só PNG/JPEG/GIF/WebP até 3,75 MB; com o Co-Dev a trabalhar espe
   expect(t.sentImages[0]).toEqual([]);
   expect(_composerState().attachments).toHaveLength(1); // still attached for the next message
 });
+
+/* ───── fase 8: largar um ficheiro ou uma pasta do explorador no compositor ───── */
+
+test("largar: um ficheiro e uma pasta do explorador viram chips de menção; o pedido diz os dois", async () => {
+  const { PATH_DRAG, pathDragData } = await import("../src/app/drag");
+  const { mentionOf } = await import("../src/features/codev/domain/composer");
+  expect(mentionOf("src/a.rs")).toEqual({ path: "src/a.rs", name: "a.rs" });
+  expect(mentionOf("src/ui/", true)).toEqual({ path: "src/ui/", name: "ui/" });
+  expect(mentionOf("", true)).toEqual({ path: "./", name: "./" });
+  const t = setup();
+  (t.host as ComposerHost).shortPath = (k: string) => k.replace("/w/", "");
+  const root = document.getElementById("ag-compose")!;
+  const drop = (data: Record<string, string>, type = "drop") => {
+    const ev = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(ev, "dataTransfer", {
+      value: { types: Object.keys(data), getData: (k: string) => data[k] ?? "", files: [], dropEffect: "none" },
+    });
+    t.$("#ag-input").dispatchEvent(ev);
+    return ev;
+  };
+  const over = drop({ [PATH_DRAG]: pathDragData({ key: "/w/src/lexer.rs", dir: false }) }, "dragover");
+  expect(over.defaultPrevented).toBe(true);
+  expect(root.classList.contains("cc-drop")).toBe(true);
+  drop({ [PATH_DRAG]: pathDragData({ key: "/w/src/lexer.rs", dir: false }) });
+  drop({ [PATH_DRAG]: pathDragData({ key: "/w/src/ui", dir: true }) });
+  drop({ [PATH_DRAG]: pathDragData({ key: "/w/src/lexer.rs", dir: false }) }); // repetido não duplica
+  expect(root.classList.contains("cc-drop")).toBe(false);
+  expect(_composerState().attachments.filter((a) => a.kind === "mention").map((a) => a.name)).toEqual(["lexer.rs", "ui/"]);
+  // texto simples arrastado de outro sítio não é uma menção
+  expect(drop({ "text/plain": "/etc/passwd" }, "dragover").defaultPrevented).toBe(false);
+  t.type("revê");
+  t.enter();
+  expect(t.sent[0]).toBe(
+    "revê\n\nFicheiros mencionados (lê-os antes de responder): src/lexer.rs\n\nPastas mencionadas (vê o que têm antes de responder): src/ui/",
+  );
+});

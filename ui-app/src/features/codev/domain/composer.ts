@@ -165,6 +165,15 @@ export interface Attachment {
   data?: string;
 }
 
+/** O chip de uma menção (fase 8: também pastas, arrastadas do explorador): o caminho relativo — uma pasta acaba
+ *  em `/`, a raiz é `./` — e o nome que o chip mostra (o último segmento; numa pasta, com a `/`). */
+export function mentionOf(rel: string, dir = false): { path: string; name: string } {
+  const clean = rel.replace(/^\.?\/+/, "").replace(/\/+$/, "");
+  if (!dir) return { path: clean, name: clean.split("/").pop() || clean };
+  if (!clean || clean === ".") return { path: "./", name: "./" };
+  return { path: `${clean}/`, name: `${clean.split("/").pop()}/` };
+}
+
 /** H5c: o tecto de uma imagem (bytes; o backend volta a verificar) e de imagens por mensagem. */
 export const MAX_IMAGE_BYTES = 3_750_000;
 export const MAX_IMAGES = 8;
@@ -209,7 +218,10 @@ export function buildPrompt(text: string, atts: Attachment[]): string {
   if (!atts.length || q.startsWith("/")) return q;
   const parts = [q];
   const mentions = atts.filter((a) => a.kind === "mention" && a.path).map((a) => a.path as string);
-  if (mentions.length) parts.push(`Ficheiros mencionados (lê-os antes de responder): ${mentions.join(", ")}`);
+  const files = mentions.filter((p) => !p.endsWith("/"));
+  const dirs = mentions.filter((p) => p.endsWith("/"));
+  if (files.length) parts.push(`Ficheiros mencionados (lê-os antes de responder): ${files.join(", ")}`);
+  if (dirs.length) parts.push(`Pastas mencionadas (vê o que têm antes de responder): ${dirs.join(", ")}`);
   for (const a of atts.filter((x) => x.kind === "snippet")) {
     const where = a.path ? ` caminho="${a.path.replace(/"/g, "'")}"` : "";
     parts.push(`<contexto tipo="${a.context ?? "selection"}" nome="${a.name.replace(/"/g, "'")}"${where}>\n${a.content ?? ""}\n</contexto>`);
