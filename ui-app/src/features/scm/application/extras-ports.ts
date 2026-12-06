@@ -28,7 +28,8 @@ export interface UndoPort {
 }
 
 /** The merge in progress (r23 F3, UI-SCM-13): the shape of `git_merge` / `git_conflict_stages`. */
-export interface MergeStateData { merging: boolean; message: string; conflicts: string[]; output: string }
+/** `kind`: what is paused — "merge", "rebase", "cherry-pick", "revert", or "" (nothing; an older backend says nothing). */
+export interface MergeStateData { merging: boolean; kind?: string; message: string; conflicts: string[]; output: string }
 export interface ConflictStagesData { path: string; base: string | null; ours: string | null; theirs: string | null; working: string | null }
 export type MergeOp = { op: "status" } | { op: "resolve"; path: string; content: string } | { op: "commit"; message?: string | null } | { op: "abort" };
 export interface MergePort {
