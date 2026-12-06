@@ -32,7 +32,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 375 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 376 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -1187,6 +1187,36 @@ acabados numa conversa que não está à vista. Feature tipada (A7/A8); o `#st-i
 - GOTCHA-A8: a palavra `window` nem nas mensagens (a preferência diz «quando o dxtutor está em segundo plano»).
 - Testes: `cargo test -p dxtutor-ide --lib commands::notify`, `tests/inbox.test.ts` e o caso das paragens em
   `tests/integration.autonomy.test.ts`.
+
+## A IA nas acções git (fase 7a, `src-tauri/src/git_ai.rs`, `features/scm`, 2026-12-06)
+
+Fase 7 (Orca/Cursor/T3 só como referência), partida em duas: a 7a (esta) e a 7b (o «Create PR» do Source Control, com
+título e corpo redigidos, base e PRs empilhados). Regras:
+- **A mensagem de commit** (`git_ai_commit_message(root, paths, provider, model)`, async, o comando 376): o RUST lê o
+  diff (o índice quando tem algo — hunks incluídos —, senão os caminhos nomeados contra o HEAD e os novos que o git não
+  ignora; `--no-ext-diff --no-textconv`; 20 KB, 6 KB por ficheiro, lock files só pelo nome; `NOTHING_TO_COMMIT:` sem
+  nada), os 12 últimos assuntos (o estilo e a língua do repositório) e o ramo, e pede ao modelo LEVE do fornecedor do
+  Co-Dev (`git_ai::light_model`: Haiku no Claude, um Flash no Gemini, senão o configurado; a rota do gateway nunca é
+  adivinhada — sem rota, erro), esforço baixo, 400 tokens, sem fallbacks; a política do gateway e a redacção valem como
+  em qualquer chamada. A resposta é limpa (`clean_message`: cercas, aspas, `Co-Authored-By`/`Signed-off-by`/«generated
+  with» fora) e vai para a caixa — NUNCA se commita sozinha; o aviso diz o modelo, os tokens e o custo. A UI só manda os
+  caminhos que o pane commitaria (`commitRels`), nunca o diff.
+- **A caixa da mensagem** no desktop com repositório é um `<textarea id="scm-msg">` com «✦» (`extras.ts::commitBox`; o
+  corpo de uma mensagem precisa de linhas); no browser e nos goldens fica o `<input>` (nenhum golden mudou). O «✦ Write
+  the commit message» e a paleta «Co-Dev: Write Commit Message» passaram a este rascunho barato.
+- **«Corrigir com IA»** (`application/git-ai.ts`): um commit do desktop que falha (o `gitOk` guarda a saída inteira em
+  `output`; uma recusa do secret scan guarda o erro do backend em `cause`) fica num cartão por baixo do botão
+  (`commitFailureCard`: `secret`/`hook`/`other`, as pré-visualizações já mascaradas) até ao commit seguinte passar ou a
+  pessoa o fechar. O botão põe no compositor (`codev.ask`, `intent: "fix"`, `send: false`) um pedido de REPARAÇÃO no
+  código, que diz sempre para nunca contornar (`--no-verify`, lista de excepções, desligar o hook) e, num segredo, para o
+  ler do ambiente/Vault e dizer que tem de ser rodado. O `tests/scm.git-ai.test.ts` prova o texto nas duas línguas.
+- **Operações pausadas** (`gitwork::paused_op`, `MergeState.kind`): o separador Merge serve também um rebase, um
+  cherry-pick e um revert parados em conflitos — «Continuar» é `git <op> --continue` (com `GIT_EDITOR=true`, depois do
+  secret scan) e «Abortar» `git <op> --abort`, aprovados e auditados (`git.<op>.continue`/`.abort`); os lados dizem o que
+  o git quer dizer (num rebase o «nosso» é a base nova); «✦ Resolver tudo com IA» junta os ficheiros em conflito num só
+  pedido (`conflictBlocks`, 6 KB por ficheiro). Um «Git: Pull» que pára num rebase abre o separador.
+- Testes: `cargo test -p dxtutor-ide --lib git_ai`, `cargo test -p tutor-eval gitwork::` (`a_paused_rebase_…`,
+  `a_paused_cherry_pick_…`) e `tests/scm.git-ai.test.ts`.
 
 ## A barra de título é nossa (`ui-app/src/features/titlebar/`, 2026-12-01)
 

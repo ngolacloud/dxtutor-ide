@@ -22,6 +22,7 @@ pub mod deploy;
 pub mod devcontainer;
 pub mod dictation;
 pub mod git;
+pub mod git_ai;
 pub mod hood;
 pub mod iac;
 pub mod llm_policy;

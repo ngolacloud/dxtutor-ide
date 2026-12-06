@@ -34,6 +34,7 @@ pub mod devcontainer;
 pub mod dictation;
 pub mod eval;
 mod fsops;
+mod git_ai;
 pub mod gitops;
 mod grants;
 pub mod headless;
@@ -137,6 +138,7 @@ use commands::git::{
     git_sync_plan, git_undo_list, git_undo_plan, git_undo_restore, git_undo_snapshot, git_unstage,
     git_worktree,
 };
+use commands::git_ai::git_ai_commit_message;
 use commands::hood::{hood_line_asm, hood_python_bytecode, measure_growth};
 use commands::iac::{iac_apply_command, iac_pipeline_run, iac_state};
 use commands::llm_policy::{llm_gateway_routes, llm_policy_status, quota_status};
@@ -1304,6 +1306,7 @@ pub fn run() {
             llm_gateway_routes,
             quota_status,
             notify_desktop,
+            git_ai_commit_message,
             metrics_status,
             metrics_token_set,
             metrics_token_clear,

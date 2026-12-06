@@ -13,7 +13,15 @@ import { assistTrailers } from "../../features/scm/domain/trailers";
 import type { DesktopContext } from "./context";
 import { rerender } from "../../features/tabs";
 import { gitMerge, isFlow, commitMsg } from "../../features/scm";
-import { undo, merge3 } from "../../features/scm/extras";
+import { undo, merge3, gitAi } from "../../features/scm/extras";
+
+/** What a failed commit said, whole: the backend's error under a refusal (`cause`), git's full output (`output`). */
+const failureText = (e: unknown): string => {
+  const x = e as { cause?: unknown; output?: unknown; message?: unknown } | null;
+  if (x && x.cause) return failureText(x.cause);
+  if (x && typeof x.output === "string" && x.output) return x.output;
+  return x && typeof x.message === "string" ? x.message : String(e);
+};
 import { services } from "../../app/services";
 
 export function installGit(ctx: DesktopContext): void {
@@ -121,7 +129,15 @@ commit(msg, author, _commit) {
     const trailers = assistTrailers(m, model);
     if (trailers.length) a.push("-m", trailers.join("\n"));
     /* r23 F4a (X03): the backend runs the secret scan first; a blocked commit asks the human (with a reason) */
-    const c = await (services.protect ? services.protect.guard(() => gitOk(...a)) : gitOk(...a));
+    let c;
+    try {
+      c = await (services.protect ? services.protect.guard(() => gitOk(...a)) : gitOk(...a));
+    } catch (e) {
+      /* UI phase 7a: the refusal stays under the button with «Fix with AI» (the toast of `enqueue` still says it) */
+      gitAi.commitFailed(failureText(e), rels);
+      throw e;
+    }
+    gitAi.committed();
     await syncGit();
     say(c.stdout.split("\n")[0]);
   });

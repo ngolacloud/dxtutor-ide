@@ -40,7 +40,8 @@ async function sh(program: string, args: string[], o: { cwd?: string | null; env
 async function git(...args: string[]): Promise<ExecResult> { return sh("git", args); }
 async function gitOk(...args: string[]): Promise<ExecResult> {
   const r = await git(...args);
-  if (r.code !== 0) throw new Error(("git " + args[0] + ": " + (r.stderr || r.stdout)).trim().split("\n").slice(0, 4).join(" · "));
+  /* the message is cut for a toast; the whole output stays on the error (`output`) for whoever reads it (UI phase 7a) */
+  if (r.code !== 0) throw Object.assign(new Error(("git " + args[0] + ": " + (r.stderr || r.stdout)).trim().split("\n").slice(0, 4).join(" · ")), { output: (r.stderr || r.stdout).trim() });
   return r;
 }
 let Q: Promise<unknown> = Promise.resolve();

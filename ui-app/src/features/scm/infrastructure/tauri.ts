@@ -12,6 +12,8 @@ import type { RefsSnapshot } from "../domain/refs";
 import type { Pr } from "../domain/launchpad";
 import type { Blame, Compare, HistCommit, RebasePlan, StashResult, Worktree } from "../domain/git-extras";
 import { parseChangeSetGroups } from "../domain/changesets";
+import type { GitAiPort } from "../application/git-ai";
+import type { CommitDraft } from "../domain/git-ai";
 
 export const tauriGitExtras = (inv: Invoker = invoke): GitExtrasPort => ({
   blame: (root, path) => inv<Blame>("git_blame", { root, path }),
@@ -98,4 +100,9 @@ export const tauriLifecycle = (inv: Invoker = invoke): LifecyclePort => ({
 export const tauriCommits = (inv: Invoker = invoke): import("../application/composer").CommitPathsPort => ({
   commitPaths: (root, paths, message) => inv<string>("git_commit_paths", { root, paths, message }),
   laneCommit: (root, branch, paths, message) => inv<string>("git_lane_commit", { root, branch, paths, message }),
+});
+
+/** AI in the git actions (UI phase 7a): `git_ai_commit_message` reads the diff itself and asks the cheap model. */
+export const tauriGitAi = (inv: Invoker = invoke): GitAiPort => ({
+  commitMessage: (root, paths, provider, model) => inv<CommitDraft>("git_ai_commit_message", { root, paths, provider, model }),
 });
