@@ -1839,6 +1839,56 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       await stop();
     }
   });
+  /* o modo de design da pré-visualização (fase 9): o inspector que a app injecta chega à moldura de OUTRA origem e
+     responde (o «◎» liga-se); uma escolha que a página forja sem a app ter armado é ignorada; armado, o clique na página
+     não chega aos handlers dela e o elemento vai para o compositor do Co-Dev (sem o valor do campo escondido); a página
+     não vê nada do inspector */
+  await step("previewDesign", async () => {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    const port = 47000 + Math.floor(Math.random() * 2000);
+    const page = `<!doctype html><title>design</title><body><h1>Shop</h1><div id="target" class="card hero" data-testid="buy" style="padding:12px;width:200px">Buy now<input type="hidden" name="csrf" value="tok-SECRET-42"><button type="button">ok</button></div><script>(()=>{const W=window;let tries=0,handled=0;const leaked=Object.keys(W).filter(k=>/dxtutor|design/i.test(k));document.getElementById("target").addEventListener("click",()=>{handled++});parent.postMessage({type:"dxtutor-design",kind:"pick",element:{selector:"#forged",tag:"div",html:"<div id=forged></div>"}},"*");setInterval(()=>{tries++;document.getElementById("target").click();parent.postMessage({dxpd:{tries,handled,leaked,tauri:typeof W.__TAURI_INTERNALS__}},"*")},250)})()</script>`;
+    const up = await sh("bash", ["-c", 'd=$(mktemp -d) && printf "%s" "$1" > "$d/index.html" && cd "$d" && { nohup python3 -m http.server "$2" --bind 127.0.0.1 >/dev/null 2>&1 & echo $! > "$d/pid"; } && for i in $(seq 50); do (echo > /dev/tcp/127.0.0.1/$2) 2>/dev/null && { echo "$d"; exit 0; }; sleep 0.1; done; echo "$d"; exit 1', "_", page, String(port)]);
+    const dir = up.stdout.trim().split("\n").pop() ?? "";
+    const stop = () => sh("sh", ["-c", '[ -f "$1/pid" ] && kill "$(cat "$1/pid")"; rm -rf "$1"', "_", dir]).catch(() => undefined);
+    let last: { tries: number; handled: number; leaked: string[]; tauri: string } | null = null;
+    const on = (e: MessageEvent) => { const d = e.data as { dxpd?: typeof last } | null; if (d && d.dxpd) last = d.dxpd; };
+    window.addEventListener("message", on);
+    const { codevAsk } = await import("../../app/codev-ask");
+    const original = codevAsk.ask;
+    const asked: unknown[] = [];
+    codevAsk.ask = (r) => { asked.push(r); return Promise.resolve(); };
+    let id: string | null = null;
+    try {
+      if (up.code !== 0) throw new Error("the test server did not start");
+      const { editorStore } = await import("../../app/store/editor");
+      if (!services.preview?.open(`http://127.0.0.1:${port}/`)) throw new Error("services.preview refused the address");
+      id = editorStore.currentTabId;
+      const button = () => document.querySelector<HTMLButtonElement>(".pv-bar .pv-design");
+      const ready = await wait(() => !!button() && !button()!.disabled, 15000);
+      if (!ready) throw new Error(`the inspector did not answer inside the preview frame (button ${button() ? "disabled" : "missing"})`);
+      await wait(() => !!last && last.tries >= 2, 5000);
+      const forgedIgnored = asked.length === 0;
+      const before = last ? { ...(last as object) } as { tries: number; handled: number } : null;
+      button()!.click();
+      const armed = button()!.classList.contains("on");
+      const picked = await wait(() => asked.length > 0, 5000);
+      await wait(() => !!last && before !== null && last.tries >= before.tries + 3, 5000);
+      const after = last as { tries: number; handled: number; leaked: string[]; tauri: string } | null;
+      const req = asked[0] as { intent?: string; send?: boolean; context?: { kind?: string; label?: string; text?: string }[] } | undefined;
+      const ctx = req?.context?.[0];
+      const swallowed = !!after && !!before && (after.tries - after.handled) > (before.tries - before.handled);
+      const out = { forgedIgnored, armed, picked, label: ctx?.label, kind: ctx?.kind, send: req?.send, swallowed, disarmed: !button()?.classList.contains("on"), leaked: after?.leaked, tauri: after?.tauri, text: ctx?.text?.slice(0, 400) };
+      if (!forgedIgnored || !armed || !picked || ctx?.kind !== "element" || req?.send !== false) throw new Error(`design: ${JSON.stringify(out)}`);
+      if (!ctx?.text?.includes("#target") || !ctx.text.includes("csrf") || ctx.text.includes("tok-SECRET-42")) throw new Error(`the context: ${JSON.stringify(out)}`);
+      if (!swallowed || !out.disarmed || (after?.leaked?.length ?? 1) !== 0 || after?.tauri !== "undefined") throw new Error(`the page: ${JSON.stringify(out)}`);
+      return out;
+    } finally {
+      codevAsk.ask = original;
+      window.removeEventListener("message", on);
+      if (id) services.preview?.close(id);
+      await stop();
+    }
+  });
   /* P3 (NOTAS-desempenho): o IDE não trava a máquina — limites medidos no fim do auto-teste (binário debug, Xvfb) */
   await step("perf", () => perfProbe());
   /* Segurança S5: um comando só trabalha numa pasta que a pessoa abriu (o guarda do Rust, antes do comando) */

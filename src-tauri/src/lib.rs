@@ -47,6 +47,7 @@ pub mod missions;
 pub mod pair;
 mod place;
 pub mod ports;
+mod preview_design;
 mod pricing_tool;
 pub mod problems;
 mod procs;
@@ -981,6 +982,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(preview_design::plugin())
         .manage(pty::PtyState::default())
         .manage(lsp::LspState::default())
         .manage(procs::Procs::default())
