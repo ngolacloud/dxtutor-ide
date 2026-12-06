@@ -521,7 +521,7 @@ services.codevWork = {
     return codevSessions.slots().map((s) => {
       const m = s.session ? map.find((x) => x.id === s.session) : undefined;
       const state = s.waiting ? "waiting" : s.running || m?.status === "running" ? "working" : !m ? "idle" : m.status === "failed" ? "failed" : "done";
-      return { id: s.id, session: s.session, issue: s.issue ? issueLabel(s.issue, s.project) : null, project: s.project || ".", request: m?.request ?? "", model: m?.model ?? "", started: m?.started ?? null, ended: m?.ended ?? null, state, selected: s.selected, worktree: s.worktree?.key ?? null };
+      return { id: s.id, session: s.session, issue: s.issue ? issueLabel(s.issue, s.project) : null, project: s.project || ".", request: m?.request ?? "", model: m?.model ?? "", started: m?.started ?? null, ended: m?.ended ?? null, state, asks: s.asks, selected: s.selected, worktree: s.worktree?.key ?? null };
     });
   },
   queued: () => codevSessions.queued(),

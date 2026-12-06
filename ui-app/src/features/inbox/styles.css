@@ -1,0 +1,17 @@
+/* A caixa «Precisa de ti» (features/inbox): o contador da barra de estado e a lista. Prefixo ib-. */
+#st-inbox.ib-hot{color:var(--yellow)}
+.ib-pop{position:fixed;z-index:60;width:380px;max-height:60vh;overflow:auto;padding:10px 12px;background:var(--bg-side);border:1px solid var(--seam);border-radius:6px;box-shadow:0 6px 24px rgba(0,0,0,.35);font-size:12px;color:var(--fg)}
+.ib-head{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px}
+.ib-head>span{display:flex;gap:4px}
+.ib-list{list-style:none;margin:0;padding:0}
+.ib-row{display:flex;align-items:flex-start;gap:8px;padding:6px 0;border-top:1px solid var(--seam)}
+.ib-dot{flex:none;width:8px;height:8px;margin-top:4px;border-radius:50%;background:var(--fg-muted)}
+.ib-decision .ib-dot,.ib-review .ib-dot{background:var(--yellow)}
+.ib-worktree .ib-dot,.ib-autonomy .ib-dot,.ib-failed .ib-dot{background:var(--red)}
+.ib-finished .ib-dot{background:var(--green,var(--accent))}
+.ib-main{flex:1;min-width:0}
+.ib-title{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ib-why{color:var(--fg-muted);overflow-wrap:anywhere}
+.ib-acts{flex:none;display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;max-width:170px}
+.ib-empty{margin:6px 0;color:var(--fg-muted)}
+.ib-pref{display:flex;align-items:center;gap:6px;margin-top:8px;padding-top:6px;border-top:1px solid var(--seam);color:var(--fg-muted)}

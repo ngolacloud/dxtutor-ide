@@ -105,7 +105,13 @@ export interface Services {
   codevReview: { reviewer(): { provider: string; model: string }; closeSession(session: string): boolean };
   /** Multi Co-Dev (fase 4): o painel «Rever e integrar» de uma issue (features/integration, que avalia depois da faixa
    *  «Co-Devs» e do Project, que o abrem no acto) */
-  integration: { open(key: string, project?: string): void };
+  integration: {
+    open(key: string, project?: string): void;
+    /** fase 6: os passos parados da autonomia que esperam por uma pessoa, e tirá-los quando ela os viu */
+    stops(): import("../features/integration/application/autonomy-service").AutonomyStop[];
+    clearStop(ref: string): void;
+    onChange(f: () => void): () => unknown;
+  };
   /** os agentes externos (features/agents): as CLIs de outros a correr em terminais do dxtutor */
   agents: {
     runs: () => import("../features/agents/domain/agents").AgentRun[];
@@ -146,7 +152,14 @@ export interface Services {
     begin(owner: "codev" | "agent", key: string, title: string, project?: string | null): void;
     fail(owner: "codev" | "agent", key: string, error: string, project?: string | null): Promise<boolean>;
     finish(owner: "codev" | "agent", key: string, project?: string | null): void;
+    /** fase 6: as criações que falharam e esperam pela pessoa (a caixa «Precisa de ti») */
+    failures(): Array<{ id: string; title: string; error: string; attempt: number }>;
+    retry(id: string): void;
+    cancel(id: string): void;
+    onChange(f: () => void): () => unknown;
   };
+  /** fase 6 (features/inbox, que avalia depois de todos os que lê): a caixa «Precisa de ti» */
+  inbox: { open(): void; count(): number };
   /** r23 F4c/F5a: the Vault the IDE is signed in to (features/vault, que avalia depois do Ops), null otherwise */
   vault: { signedIn: () => { addr: string; namespace: string | null } | null };
   /** a disposição da janela (features/layout, que avalia depois da moldura): os atalhos globais (F11, Ctrl+K Z)

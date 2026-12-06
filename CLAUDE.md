@@ -32,7 +32,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 374 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 375 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -52,7 +52,7 @@ dependências — só `bash`/`awk`/`grep`). Verifica:
   terminal, mensagens a um agente/par/assistente em curso, ditado, gravações com debounce) e os puros e baratos.
 - **A7–A8** — fronteiras da Clean Architecture das features extraídas (abaixo).
   A var `FEATURES` do `arch-check.sh` lista quais governam (hoje `codev`, `ext`,
-  `codereview`, `scm`, `debug`, `board`, `visualizer`, `infra`, `panel`, `learn`, `arch`, `testing`, `lsp`, `project`, `hood` — o «Under the hood» e o traço reais da A8 — `ops` — o separador Ops da A9 —, `codebase` — Dependencies e Onboarding da A10 —, `comments`, `welcome` — a página de boas-vindas da r23 F6 — `protect` — a protecção de dados da r23 F4a — `vault` — o Vault da r23 F4c — `deploy` — o deploy guiado da r23 F4c2 — e `integration` — o painel «Rever e integrar» da fase 4 do Multi Co-Dev — `editing` — pares, aspas e indentação ao escrever —, `agents` — as CLIs de agentes de outros em terminais do dxtutor —, `sessions` — a barra lateral projecto → checkout → conversa/agente —, `preview` — a pré-visualização localhost — e `explorer-menu` — o botão direito numa pasta do explorador, com o fluxo do projecto: backlog pelo Co-Dev, Project, conversa, testes, lint, RUN, terminal); cada nova
+  `codereview`, `scm`, `debug`, `board`, `visualizer`, `infra`, `panel`, `learn`, `arch`, `testing`, `lsp`, `project`, `hood` — o «Under the hood» e o traço reais da A8 — `ops` — o separador Ops da A9 —, `codebase` — Dependencies e Onboarding da A10 —, `comments`, `welcome` — a página de boas-vindas da r23 F6 — `protect` — a protecção de dados da r23 F4a — `vault` — o Vault da r23 F4c — `deploy` — o deploy guiado da r23 F4c2 — e `integration` — o painel «Rever e integrar» da fase 4 do Multi Co-Dev — `editing` — pares, aspas e indentação ao escrever —, `agents` — as CLIs de agentes de outros em terminais do dxtutor —, `sessions` — a barra lateral projecto → checkout → conversa/agente —, `preview` — a pré-visualização localhost —, `inbox` — a caixa «Precisa de ti» — e `explorer-menu` — o botão direito numa pasta do explorador, com o fluxo do projecto: backlog pelo Co-Dev, Project, conversa, testes, lint, RUN, terminal); cada nova
   extracção acrescenta-se lá. A `arch` (Studio de arquitectura de sistema, separador «Architecture»)
   é uma feature nova e tipada, separada do Studio do catálogo cloud (`features/studio.ts`). Nota: desde a U4i do ADR-0004 nenhuma
   feature tem `@ts-nocheck` (os resíduos `infra.ts`/`visualizer.ts` e o interpretador `vzRun`
@@ -1166,6 +1166,27 @@ externo) recebe da árvore principal, além do checkout, o que a PESSOA configur
   falha só se diz, como antes. O `lock` das sessões continua: outra issue espera que esta worktree esteja pronta.
 - Testes: `cargo test -p tutor-eval gitwork::`, `cargo test -p dxtutor-ide worktree_setup codev_worktree agents::`,
   `tests/worktrees.test.ts`, `tests/worktrees.progress.test.ts`, `tests/agents.test.ts` e `tests/codev.worktrees.test.ts`.
+
+## A caixa «Precisa de ti» (`ui-app/src/features/inbox/`, `commands/notify.rs`, 2026-12-06)
+
+Fase 6 (Orca/Cursor/T3 só como referência). Uma lista do que espera pela pessoa: decisões/perguntas e hunks por rever
+do Co-Dev, worktrees que falharam, paragens da autonomia, agentes externos acabados ou calados (30 s sem saída) e turnos
+acabados numa conversa que não está à vista. Feature tipada (A7/A8); o `#st-inbox` (antes do `#st-ctx`) e o
+`#inbox-pop` só existem no desktop (nenhum golden muda).
+- **A lista não guarda estado dos donos:** lê-os no acto — `services.codevWork.slots()` (o `asks` de cada sessão:
+  `decision`/`review`), `services.agents`, `services.worktrees.failures()` e `services.integration.stops()` (o
+  `autonomy-service` guarda a ÚLTIMA paragem por issue que espera por uma pessoa; `paused`/`already_reviewed`/`running`
+  não contam; um passo `ok` ou abrir o painel da issue esquece-a) — e o `buildInbox` (puro) arruma pela urgência. A
+  feature avalia por último (último import do `main.ts`) e subscreve-os num `setTimeout(0)`.
+- **Ids que mudam quando o evento se repete** (o fim do turno, a tentativa, a hora da paragem, a última saída): um id
+  novo é uma chegada. O que já estava no primeiro `refresh` não notifica; as chegadas juntam-se 1,5 s numa notificação,
+  só sem foco na app e com a preferência `dx-inbox-notify` ligada.
+- **`notify_desktop(title, body)`** (async): programa fixo — `notify-send --app-name=dxtutor -- …` no Linux/BSD,
+  `osascript` com o texto nos argumentos do `on run` no macOS, nada no Windows (`false`) —; o texto passa pela redacção
+  (`tutor_protect::redact::current()`), é cortado (80/300, 4 linhas) e nunca começa por `-`.
+- GOTCHA-A8: a palavra `window` nem nas mensagens (a preferência diz «quando o dxtutor está em segundo plano»).
+- Testes: `cargo test -p dxtutor-ide --lib commands::notify`, `tests/inbox.test.ts` e o caso das paragens em
+  `tests/integration.autonomy.test.ts`.
 
 ## A barra de título é nossa (`ui-app/src/features/titlebar/`, 2026-12-01)
 
