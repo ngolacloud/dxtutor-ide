@@ -420,9 +420,28 @@ pub async fn codev_agent_extensions(root: String) -> codev_agent::ExtensionsStat
 /// Confia nos hooks (`kind: "hooks"`), nos servidores MCP (`"mcp"`), na sandbox, no `llm.json` ou nas
 /// permissões (`"permissions"`) do projecto, tal como estão agora (deixa de valer se o ficheiro mudar).
 /// Valem para as sessões novas; as permissões também para as abertas.
+///
+/// S1: a skill (`"skill:<pasta>"`) or command (`"command:<nome>"`) of the project too. With a high finding of the
+/// integrity scan, a reason is required; `fingerprint` is what the person reviewed (a change since is refused).
+/// Audited before and with the result.
 #[tauri::command]
-pub async fn codev_agent_trust(root: String, kind: String) -> Result<(), String> {
-    codev_agent::trust_project_file(&root, &kind, tutor_agent::trust::default_store().as_deref())
+pub async fn codev_agent_trust(
+    app: tauri::AppHandle,
+    root: String,
+    kind: String,
+    ask: Option<codev_agent::TrustAsk>,
+) -> Result<(), String> {
+    mcp_blocking(move || {
+        let audit = mcp_audit(&app, &root);
+        codev_agent::trust_reviewed(
+            &root,
+            &kind,
+            tutor_agent::trust::default_store().as_deref(),
+            &ask.unwrap_or_default(),
+            &audit,
+        )
+    })
+    .await
 }
 
 fn mcp_env() -> crate::codev_mcp::McpEnv {

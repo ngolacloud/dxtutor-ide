@@ -9,11 +9,13 @@ import { esc } from "../../../core";
 import type { HarnessState } from "../application/harness";
 import { contextPct, contextWindow } from "../domain/run-state";
 import { md } from "./chat-view";
-import type { McpServerInfo, TrustKind } from "../domain/agent-events";
+import { integrityTrustKind, type IntegrityReport, type McpServerInfo, type TrustKind } from "../domain/agent-events";
 import { translator } from "../../../app/i18n";
 import { CODEV_MCP_MESSAGES } from "./mcp-messages";
+import { CODEV_INTEGRITY_MESSAGES } from "./integrity-messages";
 
 const tm = translator(CODEV_MCP_MESSAGES);
+const ti = translator(CODEV_INTEGRITY_MESSAGES);
 
 const ago = (ms: number, now: number): string => {
   const m = Math.max(0, Math.round((now - ms) / 60000));
@@ -105,6 +107,36 @@ function permissionsSection(st: HarnessState): string {
   );
 }
 
+/** The findings shown per item in the panel (the dialog lists more). */
+const MAX_ROWS = 8;
+
+/** S1: one row per project skill, command, hooks or MCP config the integrity scan found something in (or holds
+ *  back), with its findings (each opens the file at the line). A skill or command held back has «Review and
+ *  trust…»; the hooks and MCP rows above keep their own «Trust», which shows the same findings. */
+export function integrityRows(reports: IntegrityReport[]): string {
+  const shown = reports.filter((r) => r.findings.length || r.withheld);
+  if (!shown.length) return "";
+  const rows = shown.map((r) => {
+    const high = r.findings.filter((f) => f.severity === "high").length;
+    const counts = [high ? `<span class="hx-warn">${esc(ti("high", { n: high }))}</span>` : "", r.findings.length - high ? `<span class="hx-dim">${esc(ti("medium", { n: r.findings.length - high }))}</span>` : ""].filter(Boolean).join(" · ");
+    const state = r.trusted
+      ? `<span class="hx-ok">${esc(ti("trusted"))}</span>`
+      : r.withheld
+        ? `<span class="hx-warn">${esc(ti("withheld"))}</span> <button class="hx-btn pri" data-action="hx-trust" data-on="${esc(integrityTrustKind(r))}" title="${esc(ti("trustTitle"))}"><span>${esc(ti("trust"))}</span></button>`
+        : "";
+    const list = r.findings
+      .slice(0, MAX_ROWS)
+      .map(
+        (f) =>
+          `<li class="hx-f hx-f-${f.severity}"><span class="hx-sev">${esc(ti(f.severity === "high" ? "sev_high" : "sev_medium"))}</span> <span class="hx-dim">${esc(ti(`cat_${f.category}`))}</span> <button class="hx-file" data-action="hx-open" data-on="${esc(f.file)}|${f.line || ""}"><code>${esc(f.file)}${f.line ? `:${f.line}` : ""}</code></button> <code class="hx-ex">${esc(f.excerpt)}</code></li>`,
+      )
+      .join("");
+    const more = r.findings.length > MAX_ROWS ? `<li class="hx-dim">${esc(ti("more", { n: r.findings.length - MAX_ROWS }))}</li>` : "";
+    return `<div class="hx-row hx-integ"><b>${esc(ti(r.kind))}</b> <code>${esc(r.name)}</code> ${counts} ${state}</div><ul class="hx-findings">${list}${more}</ul>`;
+  });
+  return `<div class="hx-row"><b>${esc(ti("heading"))}</b></div>${rows.join("")}<div class="hx-dim">${esc(ti("note"))}</div>`;
+}
+
 /** One row per MCP server that has something to show: a remote one (its sign-in) or one with tool changes
  *  waiting for approval. A local server with nothing pending adds nothing (the list above names it). */
 export function mcpRows(servers: McpServerInfo[]): string {
@@ -151,7 +183,7 @@ function extensionsSection(st: HarnessState): string {
      ${x.llm?.present ? `<div class="hx-row"><b>AI gateway</b> <code>.dxtutor/llm.json</code> ${trust(x.llm, "llm")}</div>` : ""}
      <div class="hx-row"><b>Commands</b> ${x.commands.length ? x.commands.map((c) => `<code title="${esc(c.description)}">/${esc(c.name)}</code>`).join(" ") : `<span class="hx-dim">none — add <code>.dxtutor/commands/&lt;name&gt;.md</code></span>`}</div>
      <div class="hx-row"><b>Skills</b> ${x.skills.length ? x.skills.map((k) => `<code title="${esc(k.description)}">${esc(k.name)}</code>`).join(" ") : `<span class="hx-dim">none</span>`}</div>
-     <div class="hx-dim">Hooks and MCP servers run commands defined by the repository: trust them only if you know the project. Trust stops counting if the file changes.</div>`,
+     <div class="hx-dim">Hooks and MCP servers run commands defined by the repository: trust them only if you know the project. Trust stops counting if the file changes.</div>${integrityRows(x.integrity ?? [])}`,
   );
 }
 

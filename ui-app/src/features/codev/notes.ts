@@ -284,6 +284,26 @@ export const CODEV_NOTES: FeatureNotes = {
       covers: ["desktop:gateway-settings", "desktop:gateway-routes", "codev:gateway-route"],
     },
     {
+      title: "Análise de integridade das skills, comandos, hooks e MCP do projecto",
+      where: ["separador «Co-Dev run» › «MCP and hooks» › «Análise de integridade»", "chat do Co-Dev › «/comandos» (diz o que está retido e o que tem achados)"],
+      what:
+        "Um repositório clonado pode trazer skills, comandos, hooks e servidores MCP que dizem ao Co-Dev o que fazer. Antes de chegarem ao modelo, o dxtutor lê cada ficheiro deles — e os scripts que os hooks e o MCP nomeiam — à procura de injecção de prompt, leitura de segredos ou dados pessoais, envios para a rede, comandos destrutivos sem confirmação e código escondido. Uma skill ou um comando com um achado alto fica retido (o modelo não o recebe) até confiares nele tal como está.",
+      howTo: [
+        "Abre o separador «Co-Dev run»: cada item com achados aparece com o ficheiro e a linha de cada um (um clique abre-o) e o excerto, já sem segredos.",
+        "Um item retido tem «Rever e confiar…»: o diálogo mostra todos os achados e, se algum for alto, pede um motivo. O motivo fica no registo de auditoria.",
+        "Os hooks e o MCP já pediam confiança; o «Confiar» deles passa a mostrar os mesmos achados quando os há.",
+        "Mudar qualquer ficheiro de uma skill (ou um script que os hooks nomeiam) volta a pedir confiança.",
+      ],
+      flow: [
+        "As regras são do Rust (`tutor_agent::integrity`), linha a linha; nenhum modelo decide. Um segredo lido e um envio para a rede no mesmo item contam como exfiltração (alto). Um ficheiro que não se lê (ligação, binário, > 256 KB) também é alto.",
+        "A confiança é a de sempre (`~/.config/dxtutor/trusted.json`, SHA-256), com as chaves `skill:<pasta>` e `command:<nome>`; a impressão cobre todos os ficheiros do item. `codev_agent_trust` recebe o motivo e a impressão que viste (se o item mudou entretanto, recusa) e grava no registo de auditoria antes e com o resultado (`codev` / `trust.<tipo>`); sem registo não confia.",
+        "Retido, o `extensions::skills`/`commands` deixa-o de fora: não entra no índice do prompt, a ferramenta `skill` não o lê e o `/nome` não se expande (o Co-Dev avisa porquê).",
+      ],
+      tips: ["Um achado médio (um `rm -rf target`, um `$GITHUB_TOKEN`) não retém nada: é para leres.", "Uma linha com caracteres invisíveis é sempre alta: mostra-se com ⍰ no sítio deles."],
+      limits: ["Só na app desktop.", "As extensões VS Code (VSIX) não entram: o dxtutor não corre o código delas e as contribuições declarativas não chegam ao modelo.", "As regras procuram padrões conhecidos: um texto que os evite passa. Não substitui ler o que confias."],
+      covers: ["codev:hx-trust"],
+    },
+    {
       title: "Servidores MCP remotos: entrar com OAuth e rever ferramentas que mudaram",
       where: ["separador «Co-Dev run» › «MCP and hooks» (as linhas de cada servidor remoto ou com ferramentas à espera)", "chat do Co-Dev › «/comandos» (diz quais precisam de atenção)"],
       what:

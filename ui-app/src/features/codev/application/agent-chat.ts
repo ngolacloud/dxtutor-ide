@@ -496,11 +496,23 @@ export function makeAgentChat(deps: AgentChatDeps) {
       if (x.sandbox?.present) lines.push(copy("sandboxLine", { state: state(x.sandbox) }));
       if (x.llm?.present) lines.push(copy("llmLine", { state: state(x.llm) }));
       if (x.permissions?.present) lines.push(copy("permissionsLine", { state: state(x.permissions) }));
+      // S1: what the integrity scan holds back, and what it found something in — reviewed and trusted in Co-Dev run
+      const integrity = x.integrity ?? [];
+      const withheld = integrity.filter((r) => r.withheld);
+      if (withheld.length) lines.push(copy("integrityWithheld", { list: withheld.map((r) => `\`${r.key}\``).join(", ") }));
+      const flagged = integrity.filter((r) => !r.withheld && !r.trusted && r.findings.length);
+      if (flagged.length) {
+        lines.push(copy("integrityAttention", {
+          list: flagged.map((r) => `\`${r.key}\` (${r.findings.length})`).join(", "),
+        }));
+      }
       lines.push("`/plano <pedido>` · `/reverter` · `/retomar` · `/comandos`");
       presenter.assistantText(card, lines.join("\n\n"));
       const pending: Array<{ l: string; v: TrustKind | "" }> = [];
-      if (x.hooks.present && !x.hooks.trusted) pending.push({ l: copy("trustHooks"), v: "hooks" });
-      if (x.mcp.present && !x.mcp.trusted) pending.push({ l: copy("trustMcp"), v: "mcp" });
+      // a config with a high finding is trusted only in Co-Dev run, where the findings are shown and a reason asked
+      const blocked = (k: "hooks" | "mcp") => integrity.some((r) => r.kind === k && r.blocking);
+      if (x.hooks.present && !x.hooks.trusted && !blocked("hooks")) pending.push({ l: copy("trustHooks"), v: "hooks" });
+      if (x.mcp.present && !x.mcp.trusted && !blocked("mcp")) pending.push({ l: copy("trustMcp"), v: "mcp" });
       if (x.sandbox?.present && !x.sandbox.trusted) pending.push({ l: copy("trustSandbox"), v: "sandbox" });
       if (x.llm?.present && !x.llm.trusted) pending.push({ l: copy("trustLlm"), v: "llm" });
       if (x.permissions?.present && !x.permissions.trusted) pending.push({ l: copy("trustPermissions"), v: "permissions" });

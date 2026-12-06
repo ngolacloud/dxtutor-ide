@@ -552,6 +552,26 @@ test("S1: /comandos diz que as regras allow do repositório não contam e deixa 
   expect(t.gateway.trust).toHaveBeenCalledWith("/proj", "permissions");
 });
 
+test("S1 (integrity): /comandos names what the scan holds back and never offers to trust hooks with a high finding", async () => {
+  const t = setup("hooks");
+  (t.gateway.extensions as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+    parseExtensions({
+      commands: [], skills: [], hooks: { present: true, trusted: false }, mcp: { present: false, trusted: false }, mcpServers: [],
+      integrity: [
+        { kind: "skill", name: "deploy", key: "skill:deploy", findings: [{ rule: "raw-socket", category: "network", severity: "high", file: "a", line: 1, excerpt: "" }], blocking: true, trusted: false, withheld: true },
+        { kind: "command", name: "tidy", key: "command:tidy", findings: [{ rule: "delete-recursive", category: "destructive", severity: "medium", file: "b", line: 1, excerpt: "" }], blocking: false, trusted: false, withheld: false },
+        { kind: "hooks", name: ".dxtutor/hooks.json", key: ".dxtutor/hooks.json", findings: [{ rule: "raw-socket", category: "network", severity: "high", file: "c", line: 1, excerpt: "" }], blocking: true, trusted: false, withheld: false },
+      ],
+    }),
+  );
+  await t.chat.commandsMenu();
+  const listing = t.calls.find((c) => c.startsWith("text ") && c.includes("**Hooks**"))!;
+  expect(listing).toContain("**Retidos pela análise de integridade**");
+  expect(listing).toContain("`skill:deploy`");
+  expect(listing).toContain("`command:tidy` (1)");
+  expect(t.gateway.trust).not.toHaveBeenCalled();
+});
+
 test("MCP: /comandos says which server needs sign-in and which tools wait for review (only those)", async () => {
   const t = setup();
   (t.gateway.extensions as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
