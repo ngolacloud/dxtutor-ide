@@ -138,9 +138,11 @@ export const saveAgentPermissions = (root: string, rules: { allow: string[]; den
 /** O que o projecto define para o agente (comandos, skills, hooks, MCP) — `ExtensionsStatus`. */
 export const agentExtensions = (root: string): Promise<unknown> => invoke<unknown>("codev_agent_extensions", { root });
 
-/** Confia nos hooks (`"hooks"`) ou nos servidores MCP (`"mcp"`) do projecto, tal como estão. */
-export const trustAgentFile = (root: string, kind: "hooks" | "mcp" | "sandbox" | "llm" | "permissions"): Promise<void> =>
-  invoke<void>("codev_agent_trust", { root, kind });
+/** Confia nos hooks (`"hooks"`), nos servidores MCP (`"mcp"`), … ou numa skill/comando do projecto (`"skill:<pasta>"`,
+ *  `"command:<nome>"`), tal como estão. `ask`: o motivo (obrigatório com um achado alto da análise de integridade) e a
+ *  impressão do que a pessoa reviu. */
+export const trustAgentFile = (root: string, kind: string, ask?: { reason?: string; fingerprint?: string | null }): Promise<void> =>
+  invoke<void>("codev_agent_trust", { root, kind, ask: ask ? { reason: ask.reason ?? null, fingerprint: ask.fingerprint ?? null } : null });
 
 /** Signs in to a remote MCP server (OAuth through the browser; the tokens stay in the OS keychain). */
 export const mcpSignIn = (root: string, server: string): Promise<unknown> => invoke<unknown>("codev_mcp_sign_in", { root, server });

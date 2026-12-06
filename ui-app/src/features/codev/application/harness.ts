@@ -6,7 +6,7 @@
    the project's MCP servers, hooks, commands and skills. No DOM, no window. */
 
 import type { AgentGateway } from "./ports";
-import type { AgentEvent, Checkpoint, ExtensionsStatus, McpPendingChange, Permissions, TrustKind } from "../domain/agent-events";
+import { integrityTrustKind, type AgentEvent, type Checkpoint, type ExtensionsStatus, type IntegrityReport, type McpPendingChange, type Permissions, type TrustAsk, type TrustKind } from "../domain/agent-events";
 import { initialRun, reduceRun, turnStarted, type RunState } from "../domain/run-state";
 import { ptCopy, type CodevCopy } from "./messages";
 
@@ -22,8 +22,9 @@ export interface HarnessDeps {
   notify(message: string): void;
   /** Os textos para o humano na língua da interface (`./messages`); sem ela, os de antes (português). */
   copy?: CodevCopy;
-  /** The shared approval dialog (`app/approval.ts`, structural type): approving a changed MCP tool. */
-  approve?(req: HarnessApproval): Promise<{ approved: boolean }>;
+  /** The shared approval dialog (`app/approval.ts`, structural type): approving a changed MCP tool, trusting what
+   *  the integrity scan found something in (S1). */
+  approve?(req: HarnessApproval): Promise<{ approved: boolean; reason?: string }>;
 }
 
 /** What the approval dialog shows (the same shape as `app/approval.ts`'s request). */
@@ -31,6 +32,8 @@ export interface HarnessApproval {
   title: string;
   command: string;
   scope?: string;
+  destructive?: boolean;
+  reasonRequired?: boolean;
   list?: { heading: string; items: string[]; note?: string };
 }
 
@@ -122,10 +125,21 @@ export function makeHarness(deps: HarnessDeps) {
         err(e);
       }
     },
+    /** Trusts a project file, skill or command as it is. What the integrity scan found something in goes through
+     *  the approval dialog with the findings (a reason when one is high, sent with the fingerprint reviewed). */
     async trust(kind: TrustKind): Promise<void> {
-      if (!deps.confirm(copy(kind === "hooks" ? "trustHooksConfirm" : kind === "mcp" ? "trustMcpConfirm" : kind === "llm" ? "trustLlmConfirm" : kind === "permissions" ? "trustPermissionsConfirm" : "trustSandboxConfirm"))) return;
+      const report = st.extensions?.integrity?.find((r) => integrityTrustKind(r) === kind);
+      let ask: TrustAsk | undefined;
+      if (report && (report.findings.length || report.withheld)) {
+        if (!deps.approve) return;
+        const d = await deps.approve(integrityApproval(report, copy));
+        if (!d.approved) return;
+        ask = { reason: d.reason?.trim() || undefined, fingerprint: report.fingerprint };
+      } else if (kind.startsWith("skill:") || kind.startsWith("command:")) {
+        return; // nothing to review: they load without a trust
+      } else if (!deps.confirm(copy(kind === "hooks" ? "trustHooksConfirm" : kind === "mcp" ? "trustMcpConfirm" : kind === "llm" ? "trustLlmConfirm" : kind === "permissions" ? "trustPermissionsConfirm" : "trustSandboxConfirm"))) return;
       try {
-        await deps.gateway.trust(deps.root(), kind);
+        await (ask ? deps.gateway.trust(deps.root(), kind, ask) : deps.gateway.trust(deps.root(), kind));
         set({ extensions: await deps.gateway.extensions(deps.root()), ...(kind === "permissions" ? { permissions: await deps.gateway.permissions(deps.root()) } : {}) });
         deps.notify(copy("trustedNext"));
       } catch (e) {
@@ -197,6 +211,31 @@ export function mcpApproval(server: string, c: McpPendingChange, copy: CodevCopy
     title: copy("mcpApproveTitle", { tool: c.tool, server }),
     command: copy("mcpApproveCommand", { tool: c.tool, server, hash: c.new.hash, description: c.new.description, schema: pretty(c.new.inputSchema) }),
     list: { heading: copy("mcpOldVsNew"), items, note: copy("mcpApproveNote") },
+  };
+}
+
+/** At most this many findings are listed in the dialog (the rest are counted). */
+const MAX_LISTED = 40;
+
+/** The approval request of trusting what the integrity scan found something in: every finding, a reason when one
+ *  is high (the backend requires it too). */
+export function integrityApproval(r: IntegrityReport, copy: CodevCopy): HarnessApproval {
+  const high = r.findings.filter((f) => f.severity === "high").length;
+  const what = copy(r.kind === "skill" ? "integritySkill" : r.kind === "command" ? "integrityCommandKind" : r.kind === "hooks" ? "integrityHooks" : "integrityMcp");
+  const items = r.findings.slice(0, MAX_LISTED).map((f) =>
+    copy("integrityItem", { severity: f.severity, category: f.category, file: f.file, line: f.line, excerpt: f.excerpt }),
+  );
+  if (r.findings.length > MAX_LISTED) items.push(`… +${r.findings.length - MAX_LISTED}`);
+  return {
+    title: copy("integrityTitle", { what, name: r.name }),
+    command: copy("integrityCommand", { key: r.key, files: [...r.files, ...r.unread].join(", ") }),
+    destructive: high > 0,
+    reasonRequired: high > 0,
+    list: {
+      heading: copy("integrityHeading", { high, medium: r.findings.length - high }),
+      items,
+      note: copy(high > 0 ? "integrityNoteHigh" : "integrityNote"),
+    },
   };
 }
 
