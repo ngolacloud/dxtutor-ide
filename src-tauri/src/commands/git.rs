@@ -277,6 +277,54 @@ pub async fn git_sync(
     blocking(move || tutor_eval::gitwork::sync(Path::new(&root), op, &expected)).await
 }
 
+/// What «Create pull request» would do for the current branch (UI phase 7b): the bases (the remote's default and the
+/// branches it was built on — one with an open pull request is a stack), the commits, and the exact commands with
+/// `title`. Read-only.
+#[tauri::command]
+pub async fn git_pr_plan(
+    root: String,
+    base: Option<String>,
+    title: String,
+    draft: bool,
+) -> Result<tutor_eval::gitwork::prnew::PrPlan, String> {
+    blocking(move || {
+        tutor_eval::gitwork::prnew::plan(
+            Path::new(&root),
+            &crate::commands::codev_autonomy::gh_program(),
+            base.as_deref(),
+            &title,
+            draft,
+        )
+    })
+    .await
+}
+
+/// Pushes the current branch and opens its pull request into `base` — only if the commands are still `expected` (the
+/// ones the person approved; the caller audited them). The secret scan reads what the commits bring first; the title
+/// and the body are masked. Never forced, never a login.
+#[tauri::command]
+pub async fn git_pr_create(
+    root: String,
+    base: String,
+    title: String,
+    body: String,
+    draft: bool,
+    expected: String,
+) -> Result<tutor_eval::gitwork::prnew::Opened, String> {
+    blocking(move || {
+        tutor_eval::gitwork::prnew::create(
+            Path::new(&root),
+            &crate::commands::codev_autonomy::gh_program(),
+            &base,
+            &title,
+            &body,
+            draft,
+            &expected,
+        )
+    })
+    .await
+}
+
 /// Whether the GitHub CLI is installed and signed in (r23 F3).
 #[tauri::command]
 pub async fn gh_status() -> Result<tutor_eval::gh::GhStatus, String> {

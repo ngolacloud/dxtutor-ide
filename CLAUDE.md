@@ -32,7 +32,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 376 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 379 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -1217,6 +1217,34 @@ título e corpo redigidos, base e PRs empilhados). Regras:
   pedido (`conflictBlocks`, 6 KB por ficheiro). Um «Git: Pull» que pára num rebase abre o separador.
 - Testes: `cargo test -p dxtutor-ide --lib git_ai`, `cargo test -p tutor-eval gitwork::` (`a_paused_rebase_…`,
   `a_paused_cherry_pick_…`) e `tests/scm.git-ai.test.ts`.
+
+### Criar um pull request do Source Control (fase 7b, `tutor_eval::gitwork::prnew`, `features/scm`)
+
+O separador «Create pull request» (`kind: "git-pr"`; paleta «Git: Create Pull Request…», o botão no «mais git» do pane e
+«New pull request…» no Launchpad) propõe o ramo ACTUAL numa base. Regras, no Rust e com testes contra repositórios reais:
+- **O plano** (`git_pr_plan(root, base, title, draft)`, só leitura): recusa um HEAD destacado, o ramo por omissão do
+  remoto (e `main`/`master`/`trunk`, `publish::NEVER`) como cabeça, uma base igual ao ramo, uma base que o remoto não tem
+  em `refs/remotes/<r>/` («fetch first») e nada para propor. As bases oferecidas são o ramo por omissão e os ramos remotos
+  em que este assenta (`for-each-ref --merged HEAD --no-merged <r>/<omissão>`, os mais próximos primeiro, ≤ 20); uma base
+  é `stack` quando o `gh` tem um pull request aberto com esse ramo como cabeça. Sugere-se a mais próxima que não é a de
+  omissão (o empilhado), senão a de omissão. Dá os commits (≤ 50) e os ficheiros (≤ 300) que entram, as alterações por
+  commitar que ficam de fora, o pull request que o ramo JÁ tem (então nada se cria: os commits novos chegam lá com o
+  push) e os comandos EXACTOS: o push de `<commit>:refs/heads/<ramo>` do `publish` (nunca forçado), o `branch
+  --set-upstream-to` se o ramo não o tem, e `gh pr create --base --head --title [--draft] --body-file -`.
+- **Criar** (`git_pr_create(…, expected)`): planeia outra vez e só corre se os comandos forem os aprovados; recusa sem
+  `gh` ou sem sessão (nunca um login) e com um pull request já aberto; corre o secret scan dos commits (`guard_commit`,
+  `Scope::Between(merge-base, cabeça)`: um achado pára antes do push e o `guard` partilhado da UI pede o motivo); mascara
+  o título e o corpo (a redacção + os `.env` da pasta); depois o push, o upstream e o `gh`.
+- **O rascunho** (`git_ai_pr_message(root, base, provider, model)`): o Rust lê os commits (≤ 30) e o diff desde a base e
+  o modelo de pull request do repositório (`.github`/`docs`/raiz, `pull_request_template.md`, ≤ 4 KB), e pede ao modelo
+  LEVE (o mesmo `light_model` da 7a, 900 tokens) o título e a descrição — nunca inventa testes; a resposta vai para o
+  formulário, nada se cria sozinho.
+- **UI** (`domain/pr-new.ts`, `application/pr-new.ts`, `ui/pr-new-view.ts`): «Create» planeia com o título final,
+  mostra os comandos no diálogo partilhado, audita (`git.pr.create`) antes e com o resultado e corre pelo `guard` do
+  secret scan; uma recusa do backend fica no formulário. Só no desktop com repositório: nenhum golden mudou.
+- Testes: `cargo test -p tutor-eval gitwork::prnew` (um remoto bare local e um `gh` falso: a base empilhada sugerida, o
+  push de exactamente o commit planeado, o upstream, o corpo mascarado, as recusas sem nada no remoto, o segredo que pára
+  o push, o push que precisaria de força), `cargo test -p dxtutor-ide --lib git_ai` e `tests/scm.pr-new.test.ts`.
 
 ## A barra de título é nossa (`ui-app/src/features/titlebar/`, 2026-12-01)
 

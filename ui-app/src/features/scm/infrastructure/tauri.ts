@@ -4,6 +4,8 @@
    `git_rebase`, `git_amend` (src-tauri/src/commands/git.rs) e os já existentes `git_show` e
    `git_diff`. Não toca em `window` (o cliente tipado é que o faz, fora da subárvore). */
 
+import type { PrNewPort } from "../application/pr-new";
+import type { PrDraft, PrOpened, PrPlan } from "../domain/pr-new";
 import { invoke, type Invoker } from "../../../platform/tauri/core";
 import type { GhPort, GhRun, GhStatusData, LifecyclePort, SyncOp, SyncPlanData, SyncPort, ConflictPrediction, ConflictStagesData, MergePort, MergeStateData, FileHunksData, GitExtrasPort, GitRefsPort, HunksPort, UndoEntryData, UndoPlanData, UndoPort } from "../application/extras-ports";
 import { auditClient } from "../../../platform/tauri/audit";
@@ -105,4 +107,11 @@ export const tauriCommits = (inv: Invoker = invoke): import("../application/comp
 /** AI in the git actions (UI phase 7a): `git_ai_commit_message` reads the diff itself and asks the cheap model. */
 export const tauriGitAi = (inv: Invoker = invoke): GitAiPort => ({
   commitMessage: (root, paths, provider, model) => inv<CommitDraft>("git_ai_commit_message", { root, paths, provider, model }),
+});
+
+/** UI phase 7b: «Create pull request» — the plan, the approved push + `gh pr create`, and the title/body draft. */
+export const tauriPrNew = (inv: Invoker = invoke): PrNewPort => ({
+  plan: (root, base, title, draft) => inv<PrPlan>("git_pr_plan", { root, base, title, draft }),
+  create: (root, base, title, body, draft, expected) => inv<PrOpened>("git_pr_create", { root, base, title, body, draft, expected }),
+  draft: (root, base, provider, model) => inv<PrDraft>("git_ai_pr_message", { root, base, provider, model }),
 });

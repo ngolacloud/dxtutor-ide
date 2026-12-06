@@ -359,19 +359,20 @@ pub fn clean_message(answer: &str) -> Option<String> {
     })
 }
 
-/// Asks `provider` (with `model`) for the message of `c`.
-pub fn draft_with(
+/// One short request to the cheap model: the text of its answer, the model that answered and the usage.
+fn ask(
     provider: &dyn Provider,
-    provider_id: &str,
     model: &str,
-    c: &CommitContext,
-) -> Result<Draft, String> {
-    let mut req = Request::new(model, vec![Message::user_text(build_prompt(c))]);
+    system: &str,
+    prompt: String,
+    max_tokens: u32,
+) -> Result<(String, String, tutor_agent::Usage), String> {
+    let mut req = Request::new(model, vec![Message::user_text(prompt)]);
     req.system = vec![SystemBlock {
-        text: SYSTEM.into(),
+        text: system.into(),
         cache: false,
     }];
-    req.max_tokens = ANSWER_TOKENS;
+    req.max_tokens = max_tokens;
     req.effort = Effort::Low;
     req.thinking = ThinkingDisplay::Omitted;
     req.fallbacks = false;
@@ -386,34 +387,43 @@ pub fn draft_with(
         .filter(|b| b.get("type").and_then(Value::as_str) == Some("text"))
         .filter_map(|b| b.get("text").and_then(Value::as_str))
         .collect();
-    let message = clean_message(&text).ok_or("the model gave no message")?;
     let used = if r.model.trim().is_empty() {
         model.to_string()
     } else {
         r.model.clone()
     };
+    Ok((text, used, r.usage))
+}
+
+/// Asks `provider` (with `model`) for the message of `c`.
+pub fn draft_with(
+    provider: &dyn Provider,
+    provider_id: &str,
+    model: &str,
+    c: &CommitContext,
+) -> Result<Draft, String> {
+    let (text, used, usage) = ask(provider, model, SYSTEM, build_prompt(c), ANSWER_TOKENS)?;
+    let message = clean_message(&text).ok_or("the model gave no message")?;
     Ok(Draft {
         message,
         provider: provider_id.into(),
-        cost_usd: tutor_agent::cost::cost_usd(&used, &r.usage),
+        cost_usd: tutor_agent::cost::cost_usd(&used, &usage),
         model: used,
         files: c.files.len(),
         cut: c.cut,
         staged: c.staged,
-        input_tokens: r.usage.input_tokens,
-        output_tokens: r.usage.output_tokens,
+        input_tokens: usage.input_tokens,
+        output_tokens: usage.output_tokens,
     })
 }
 
-/// The whole job for the command: the policy, the provider, the context and the call.
-pub fn commit_message(
+/// The provider for a short git job: the model-call policy first, then the provider with its key.
+fn light_provider(
     config: &Path,
     root: &Path,
-    paths: &[String],
     provider: &str,
     model: Option<&str>,
-) -> Result<Draft, String> {
-    let c = staged_context(root, paths)?;
+) -> Result<(std::sync::Arc<dyn Provider>, String), String> {
     let model = light_model(provider, model);
     if model.trim().is_empty() {
         return Err("the gateway needs a route: pick one in Settings".into());
@@ -429,7 +439,283 @@ pub fn commit_message(
         crate::keys::anthropic_workspace_id(),
         policy.gateway.as_ref(),
     )?;
+    Ok((p, model))
+}
+
+/// The whole job for the command: the policy, the provider, the context and the call.
+pub fn commit_message(
+    config: &Path,
+    root: &Path,
+    paths: &[String],
+    provider: &str,
+    model: Option<&str>,
+) -> Result<Draft, String> {
+    let c = staged_context(root, paths)?;
+    let (p, model) = light_provider(config, root, provider, model)?;
     draft_with(p.as_ref(), provider, &model, &c)
+}
+
+/* ───── UI phase 7b: the title and the body of a pull request ───── */
+
+/// The longest answer asked for a pull request.
+const PR_ANSWER_TOKENS: u32 = 900;
+/// The most commits (subject and body) a request carries, and the most template text.
+const PR_COMMITS_MAX: usize = 30;
+const TEMPLATE_MAX: usize = 4_000;
+
+const PR_SYSTEM: &str = "You write pull request descriptions. Reply with the title on the first line (at most 72 \
+characters, no prefix such as \"Title:\"), then a blank line, then the body in Markdown. When a pull request template is \
+given, fill in its sections and keep its headings. Otherwise use \"## Summary\" (what changes and why, one to three \
+sentences), \"## Changes\" (a short list) and \"## Testing\" (what the commits show was tested; when they show nothing, \
+say it is not stated — never invent a test). Follow the language and the style of the commit messages. Describe only \
+what the commits and the diff show. No trailers, no attribution to an assistant or a tool, no closing remarks.";
+
+/// What a pull request draft is made from (read by [`pr_context`]).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PrContext {
+    pub branch: String,
+    pub base: String,
+    /// subject and body of each commit, newest first
+    pub commits: Vec<String>,
+    pub total: usize,
+    pub files: Vec<String>,
+    pub patch: String,
+    pub cut: bool,
+    /// the repository's pull request template, when it has one
+    pub template: Option<String>,
+}
+
+/// The draft the page puts in the form.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PrDraft {
+    pub title: String,
+    pub body: String,
+    pub provider: String,
+    pub model: String,
+    pub commits: usize,
+    pub cut: bool,
+    pub template: bool,
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    pub cost_usd: Option<f64>,
+}
+
+/// The repository's pull request template (the usual places, a plain file, the start of it).
+fn pr_template(root: &Path) -> Option<String> {
+    let top = git(root, &["rev-parse", "--show-toplevel"])
+        .map(|t| PathBuf::from(t.trim()))
+        .unwrap_or_else(|_| root.to_path_buf());
+    for dir in [".github", "docs", ""] {
+        for name in ["pull_request_template.md", "PULL_REQUEST_TEMPLATE.md"] {
+            let p = top.join(dir).join(name);
+            let Ok(m) = std::fs::symlink_metadata(&p) else {
+                continue;
+            };
+            if !m.is_file() || m.len() > 64 * 1024 {
+                continue;
+            }
+            let text = std::fs::read_to_string(&p).ok()?;
+            let mut end = text.len().min(TEMPLATE_MAX);
+            while !text.is_char_boundary(end) {
+                end -= 1;
+            }
+            let t = text[..end].trim();
+            return (!t.is_empty()).then(|| t.to_string());
+        }
+    }
+    None
+}
+
+/// Reads what the pull request of the current branch into `base` would carry: its commits, files and diff.
+pub fn pr_context(root: &Path, base: &str) -> Result<PrContext, String> {
+    let branch = git(root, &["symbolic-ref", "--short", "-q", "HEAD"])
+        .map(|s| s.trim().to_string())
+        .map_err(|_| "HEAD is detached: check out a branch to propose it".to_string())?;
+    let base = base.trim();
+    if base.is_empty() || base.starts_with('-') || base.contains(':') {
+        return Err(format!("not a branch name: {base:?}"));
+    }
+    let remote = tutor_eval::gitwork::publish::remote_for(root, &branch)?;
+    let rbase = format!("{remote}/{base}");
+    git(
+        root,
+        &[
+            "rev-parse",
+            "-q",
+            "--verify",
+            &format!("refs/remotes/{rbase}"),
+        ],
+    )
+    .map_err(|_| format!("{remote} has no branch {base} here: fetch first"))?;
+    let range = format!("{rbase}..HEAD");
+    let log = git(
+        root,
+        &["log", "--no-color", "--format=%s%n%n%b%x1e", &range, "--"],
+    )?;
+    let all: Vec<String> = log
+        .split('\x1e')
+        .map(str::trim)
+        .filter(|c| !c.is_empty())
+        .map(str::to_string)
+        .collect();
+    if all.is_empty() {
+        return Err(format!(
+            "{branch} has no commit that {base} does not have: commit the work first"
+        ));
+    }
+    let total = all.len();
+    let commits: Vec<String> = all.into_iter().take(PR_COMMITS_MAX).collect();
+    let files = lines(&git(
+        root,
+        &[
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--name-status",
+            "-M",
+            &format!("{rbase}...HEAD"),
+            "--",
+        ],
+    )?);
+    let raw = git(
+        root,
+        &[
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "-M",
+            "-U3",
+            &format!("{rbase}...HEAD"),
+            "--",
+        ],
+    )?;
+    let (patch, cut) = trim_patch(&raw);
+    Ok(PrContext {
+        branch,
+        base: base.to_string(),
+        cut: cut || total > PR_COMMITS_MAX,
+        commits,
+        total,
+        files,
+        patch,
+        template: pr_template(root),
+    })
+}
+
+/// The request text of a pull request draft.
+pub fn build_pr_prompt(c: &PrContext) -> String {
+    let mut s = format!("Branch {} into {}.\n", c.branch, c.base);
+    s.push_str(&format!(
+        "\nCommits ({}{}, newest first):\n",
+        c.total,
+        if c.total > c.commits.len() {
+            format!(", the newest {}", c.commits.len())
+        } else {
+            String::new()
+        }
+    ));
+    for m in &c.commits {
+        s.push_str(&format!("---\n{m}\n"));
+    }
+    if let Some(t) = &c.template {
+        s.push_str(&format!("\nPull request template:\n{t}\n"));
+    }
+    s.push_str(&format!(
+        "\nFiles ({}):\n{}\n",
+        c.files.len(),
+        c.files.join("\n")
+    ));
+    s.push_str(&format!(
+        "\nDiff{}:\n{}",
+        if c.cut { " (parts left out)" } else { "" },
+        c.patch
+    ));
+    s.push_str("\nWrite the title and the body of this pull request.");
+    s
+}
+
+/// The model's answer as a title and a body: no fences around it, no «Title:», no heading marks on the title, no
+/// attribution lines. `None` without a title.
+pub fn clean_pr(answer: &str) -> Option<(String, String)> {
+    let mut t = answer.trim();
+    if let Some(rest) = t.strip_prefix("```") {
+        let rest = rest.split_once('\n').map(|(_, r)| r).unwrap_or("");
+        t = rest.trim_end().strip_suffix("```").unwrap_or(rest).trim();
+    }
+    let attribution = |l: &str| {
+        let l = l.trim().to_ascii_lowercase();
+        l.starts_with("co-authored-by:")
+            || l.starts_with("signed-off-by:")
+            || l.contains("generated with")
+            || l.contains("generated by")
+    };
+    let mut it = t.lines().skip_while(|l| l.trim().is_empty());
+    let first = it.next()?;
+    let title = first
+        .trim()
+        .trim_start_matches('#')
+        .trim()
+        .trim_start_matches("Title:")
+        .trim_start_matches("**Title:**")
+        .trim()
+        .trim_matches(|c| c == '"' || c == '`' || c == '*')
+        .trim();
+    if title.is_empty() {
+        return None;
+    }
+    let title: String = title.chars().take(240).collect();
+    let body: Vec<&str> = it.filter(|l| !attribution(l)).collect();
+    let body = body.join("\n");
+    let body = body.trim();
+    let body = body
+        .strip_prefix("Body:")
+        .or_else(|| body.strip_prefix("**Body:**"))
+        .unwrap_or(body)
+        .trim();
+    Some((title, body.to_string()))
+}
+
+/// Asks `provider` (with `model`) for the title and the body of `c`.
+pub fn pr_draft_with(
+    provider: &dyn Provider,
+    provider_id: &str,
+    model: &str,
+    c: &PrContext,
+) -> Result<PrDraft, String> {
+    let (text, used, usage) = ask(
+        provider,
+        model,
+        PR_SYSTEM,
+        build_pr_prompt(c),
+        PR_ANSWER_TOKENS,
+    )?;
+    let (title, body) = clean_pr(&text).ok_or("the model gave no title")?;
+    Ok(PrDraft {
+        title,
+        body,
+        provider: provider_id.into(),
+        cost_usd: tutor_agent::cost::cost_usd(&used, &usage),
+        model: used,
+        commits: c.total,
+        cut: c.cut,
+        template: c.template.is_some(),
+        input_tokens: usage.input_tokens,
+        output_tokens: usage.output_tokens,
+    })
+}
+
+/// The whole job for the pull request command: the context, the policy, the provider and the call.
+pub fn pr_message(
+    config: &Path,
+    root: &Path,
+    base: &str,
+    provider: &str,
+    model: Option<&str>,
+) -> Result<PrDraft, String> {
+    let c = pr_context(root, base)?;
+    let (p, model) = light_provider(config, root, provider, model)?;
+    pr_draft_with(p.as_ref(), provider, &model, &c)
 }
 
 #[cfg(test)]
@@ -608,5 +894,106 @@ mod tests {
         assert!(req.tools.is_empty() && req.max_tokens <= 400 && !req.compaction);
         let prompt = req.messages[0].text();
         assert!(prompt.contains("feat: add a") && prompt.contains("+fn a() { 2 }"));
+    }
+
+    /// `main` pushed to a bare `origin`, and `feature/x` with two commits on top, checked out.
+    fn repo_with_remote() -> (tempfile::TempDir, std::path::PathBuf) {
+        let d = repo();
+        let remote = d.path().join("remote.git");
+        g(
+            d.path(),
+            &[
+                "init",
+                "-q",
+                "--bare",
+                "-b",
+                "main",
+                &remote.display().to_string(),
+            ],
+        );
+        g(
+            d.path(),
+            &["remote", "add", "origin", &remote.display().to_string()],
+        );
+        g(d.path(), &["push", "-q", "-u", "origin", "main"]);
+        g(d.path(), &["checkout", "-q", "-b", "feature/x"]);
+        std::fs::write(d.path().join("b.rs"), "fn b() {}\n").unwrap();
+        g(d.path(), &["add", "b.rs"]);
+        g(
+            d.path(),
+            &[
+                "commit",
+                "-q",
+                "-m",
+                "feat: add b",
+                "-m",
+                "So that a can call it.",
+            ],
+        );
+        std::fs::write(d.path().join("a.rs"), "fn a() { b() }\n").unwrap();
+        g(d.path(), &["commit", "-q", "-am", "feat: a calls b"]);
+        (d, remote)
+    }
+
+    #[test]
+    fn the_pull_request_context_reads_the_commits_files_and_template() {
+        let (d, _r) = repo_with_remote();
+        let c = pr_context(d.path(), "main").unwrap();
+        assert_eq!(
+            (c.branch.as_str(), c.base.as_str(), c.total),
+            ("feature/x", "main", 2)
+        );
+        assert_eq!(c.commits[0], "feat: a calls b");
+        assert_eq!(c.commits[1], "feat: add b\n\nSo that a can call it.");
+        assert_eq!(c.files, vec!["M\ta.rs", "A\tb.rs"]);
+        assert!(c.patch.contains("+fn b() {}"));
+        assert!(c.template.is_none());
+        std::fs::create_dir_all(d.path().join(".github")).unwrap();
+        std::fs::write(
+            d.path().join(".github/pull_request_template.md"),
+            "## What\n\n## Why\n",
+        )
+        .unwrap();
+        let c = pr_context(d.path(), "main").unwrap();
+        assert_eq!(c.template.as_deref(), Some("## What\n\n## Why"));
+        assert!(build_pr_prompt(&c).contains("Pull request template:\n## What"));
+        assert!(pr_context(d.path(), "nope")
+            .unwrap_err()
+            .contains("fetch first"));
+        assert!(pr_context(d.path(), "--all").is_err());
+        g(d.path(), &["checkout", "-q", "main"]);
+        assert!(pr_context(d.path(), "main")
+            .unwrap_err()
+            .contains("no commit"));
+    }
+
+    #[test]
+    fn the_pull_request_answer_is_cleaned() {
+        let (t, b) = clean_pr("```markdown\n# Title: Add b and call it\n\n## Summary\nAdds b.\n\n🤖 Generated with Tool\nCo-Authored-By: X <x@y>\n```").unwrap();
+        assert_eq!(t, "Add b and call it");
+        assert_eq!(b, "## Summary\nAdds b.");
+        let (t, b) = clean_pr("\n\"feat: b\"\nBody: text").unwrap();
+        assert_eq!((t.as_str(), b.as_str()), ("feat: b", "text"));
+        assert!(clean_pr("  \n ").is_none());
+    }
+
+    #[test]
+    fn the_pull_request_draft_asks_the_cheap_model() {
+        let (d, _r) = repo_with_remote();
+        let c = pr_context(d.path(), "main").unwrap();
+        let fake = Fake {
+            answer: "Call b from a\n\n## Summary\na now calls b.\n\n## Testing\nNot stated in the commits.".into(),
+            seen: Mutex::new(vec![]),
+        };
+        let r = pr_draft_with(&fake, "claude", "claude-haiku-5-5", &c).unwrap();
+        assert_eq!(r.title, "Call b from a");
+        assert!(r.body.starts_with("## Summary\na now calls b."));
+        assert_eq!((r.commits, r.template, r.input_tokens), (2, false, 900));
+        let seen = fake.seen.lock().unwrap();
+        let req = &seen[0];
+        assert_eq!(req.effort, Effort::Low);
+        assert!(req.tools.is_empty() && req.max_tokens <= 900);
+        assert!(req.system[0].text.contains("never invent a test"));
+        assert!(req.messages[0].text().contains("So that a can call it."));
     }
 }
