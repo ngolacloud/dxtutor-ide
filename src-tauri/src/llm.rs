@@ -313,8 +313,11 @@ pub async fn chat(
         let snippet: String = text.chars().take(400).collect();
         return Err(format!("{} returned {status}: {snippet}", req.provider));
     }
-    let v: Value = serde_json::from_str(&text)
+    let mut v: Value = serde_json::from_str(&text)
         .map_err(|e| format!("invalid JSON from {}: {e}", req.provider))?;
+    // PII: the request carried placeholders for the person's data; the answer gets the values back (only the text
+    // and the tool calls are read from it)
+    tutor_protect::pii::restore_json(&mut v);
     Ok(if anth {
         parse_anthropic(&v)
     } else {

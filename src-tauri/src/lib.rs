@@ -1024,6 +1024,17 @@ pub fn run() {
                     serde_json::json!({"origin": origin, "count": count, "total": tutor_protect::redact::total()}),
                 );
             });
+            // PII: a request carried personal values never seen before in this run — their kinds and how many the
+            // run knows, never the values (the map stays in this process)
+            let handle = _app.handle().clone();
+            tutor_protect::pii::on_new(move |origin, kinds| {
+                let known: usize = tutor_protect::pii::known().iter().map(|(_, n)| n).sum();
+                let _ = tauri::Emitter::emit(
+                    &handle,
+                    "protect://pseudonymized",
+                    serde_json::json!({"origin": origin, "kinds": kinds, "known": known}),
+                );
+            });
             Ok(())
         })
         .invoke_handler(grants::guarded(tauri::generate_handler![

@@ -519,12 +519,12 @@ pub fn ollama_chat(messages: &[ChatMsg], model: Option<&str>) -> Result<ChatRepl
     {
         Ok(resp) => {
             let v: serde_json::Value = resp.into_json().context("parsing Ollama reply")?;
-            let content = v
-                .get("message")
-                .and_then(|m| m.get("content"))
-                .and_then(|c| c.as_str())
-                .unwrap_or("")
-                .to_string();
+            let content = tutor_protect::pii::restore(
+                v.get("message")
+                    .and_then(|m| m.get("content"))
+                    .and_then(|c| c.as_str())
+                    .unwrap_or(""),
+            );
             let mut u = Usage::default();
             absorb_usage("ollama", &v, &mut u);
             Ok(ChatReply {
@@ -551,8 +551,10 @@ pub fn ollama_chat(messages: &[ChatMsg], model: Option<&str>) -> Result<ChatRepl
 pub fn ollama_chat_stream(
     messages: &[ChatMsg],
     model: Option<&str>,
-    mut on_delta: impl FnMut(&str) -> bool,
+    on_delta: impl FnMut(&str) -> bool,
 ) -> Result<ChatReply> {
+    // PII: the answer streams with the person's values back in place of the placeholders
+    let mut on_delta = crate::Deltas::new(on_delta);
     let available = ollama_models();
     if available.is_empty() {
         anyhow::bail!(
@@ -615,7 +617,7 @@ pub fn ollama_chat_stream(
         {
             if !delta.is_empty() {
                 full.push_str(delta);
-                if !on_delta(delta) {
+                if !on_delta.push(delta) {
                     break; // cancelled by the caller
                 }
             }
@@ -627,7 +629,7 @@ pub fn ollama_chat_stream(
     }
 
     Ok(ChatReply {
-        content: full,
+        content: on_delta.finish(&full),
         model,
         provider: "ollama".into(),
         input_tokens: usage.input,
@@ -701,8 +703,10 @@ pub fn claude_chat_stream_at(
     model: &str,
     api_key: &str,
     workspace_id: Option<&str>,
-    mut on_delta: impl FnMut(&str) -> bool,
+    on_delta: impl FnMut(&str) -> bool,
 ) -> Result<ChatReply> {
+    // PII: the answer streams with the person's values back in place of the placeholders
+    let mut on_delta = crate::Deltas::new(on_delta);
     let system = messages
         .iter()
         .filter(|m| m.role == "system")
@@ -771,7 +775,7 @@ pub fn claude_chat_stream_at(
                 {
                     if !text.is_empty() {
                         full.push_str(text);
-                        if !on_delta(text) {
+                        if !on_delta.push(text) {
                             break; // cancelled
                         }
                     }
@@ -792,7 +796,7 @@ pub fn claude_chat_stream_at(
     }
 
     Ok(ChatReply {
-        content: full,
+        content: on_delta.finish(&full),
         model: model.to_string(),
         provider: "claude".into(),
         input_tokens: usage.input,
@@ -851,8 +855,10 @@ pub fn openai_chat_stream_at(
     messages: &[ChatMsg],
     model: &str,
     api_key: &str,
-    mut on_delta: impl FnMut(&str) -> bool,
+    on_delta: impl FnMut(&str) -> bool,
 ) -> Result<ChatReply> {
+    // PII: the answer streams with the person's values back in place of the placeholders
+    let mut on_delta = crate::Deltas::new(on_delta);
     let msgs: Vec<serde_json::Value> = messages
         .iter()
         .map(|m| serde_json::json!({ "role": m.role, "content": m.content }))
@@ -904,7 +910,7 @@ pub fn openai_chat_stream_at(
         {
             if !text.is_empty() {
                 full.push_str(text);
-                if !on_delta(text) {
+                if !on_delta.push(text) {
                     break;
                 }
             }
@@ -912,7 +918,7 @@ pub fn openai_chat_stream_at(
     }
 
     Ok(ChatReply {
-        content: full,
+        content: on_delta.finish(&full),
         model: model.to_string(),
         provider: "openai".into(),
         input_tokens: usage.input,
@@ -978,8 +984,10 @@ pub fn gemini_chat_stream(
     messages: &[ChatMsg],
     model: &str,
     api_key: &str,
-    mut on_delta: impl FnMut(&str) -> bool,
+    on_delta: impl FnMut(&str) -> bool,
 ) -> Result<ChatReply> {
+    // PII: the answer streams with the person's values back in place of the placeholders
+    let mut on_delta = crate::Deltas::new(on_delta);
     let system = messages
         .iter()
         .filter(|m| m.role == "system")
@@ -1050,9 +1058,9 @@ pub fn gemini_chat_stream(
                 if let Some(text) = part.get("text").and_then(|t| t.as_str()) {
                     if !text.is_empty() {
                         full.push_str(text);
-                        if !on_delta(text) {
+                        if !on_delta.push(text) {
                             return Ok(ChatReply {
-                                content: full,
+                                content: on_delta.finish(&full),
                                 model: model.to_string(),
                                 provider: "gemini".into(),
                                 input_tokens: usage.input,
@@ -1066,7 +1074,7 @@ pub fn gemini_chat_stream(
     }
 
     Ok(ChatReply {
-        content: full,
+        content: on_delta.finish(&full),
         model: model.to_string(),
         provider: "gemini".into(),
         input_tokens: usage.input,
@@ -1590,6 +1598,44 @@ mod gateway_tests {
             String::from_utf8_lossy(&buf).to_string()
         });
         (url, handle)
+    }
+
+    /// PII: the assistant's request leaves with a placeholder, and the streamed answer — the placeholder cut between two
+    /// pieces — reaches the caller, and the final reply, with the real value.
+    #[test]
+    fn the_assistant_answer_gets_the_personal_data_back() {
+        let (phone, _) = tutor_protect::pii::pseudonymize("+244 923 707 808");
+        let (a, b) = phone.split_at(7);
+        let sse: &'static str = Box::leak(
+            format!(
+                "data: {}\n\ndata: {}\n\ndata: [DONE]\n\n",
+                serde_json::json!({"choices":[{"delta":{"content":format!("Liga para {a}")}}]}),
+                serde_json::json!({"choices":[{"delta":{"content":format!("{b}.")}}]}),
+            )
+            .into_boxed_str(),
+        );
+        let (url, server) = serve_once(sse);
+        let gw = GatewaySpec {
+            url,
+            api: GatewayApi::Openai,
+        };
+        let msgs = [ChatMsg {
+            role: "user".into(),
+            content: "O cliente deixou o +244 923 707 808".into(),
+        }];
+        let mut seen = String::new();
+        let reply = gateway_chat_stream(&gw, "k", &msgs, "r", |t| {
+            seen.push_str(t);
+            true
+        })
+        .unwrap();
+        assert_eq!(seen, "Liga para +244 923 707 808.");
+        assert_eq!(reply.content, "Liga para +244 923 707 808.");
+        let asked = server.join().unwrap();
+        assert!(
+            !asked.contains("923 707 808") && asked.contains(&phone),
+            "{asked}"
+        );
     }
 
     #[test]
