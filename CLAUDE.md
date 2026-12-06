@@ -2010,6 +2010,25 @@ Não comenta por cima de uma proposta do Co-Dev (os números de linha não seria
 Testes: `tests/comments.domain.test.ts` (domínio + caso de uso) e `tests/comments.editor.test.ts`
 (no editor real do harness: posição do botão, caixa, Ctrl+Enter/Esc/lixo, o pedido ao `codev.ask`).
 
+**Fase 8 (Orca/Cursor/T3 só como referência, 2026-12-06): comentar linhas de um diff e arrastar para o compositor.**
+- **Num diff:** o painel do turno (`#td-side`, a tabela `.td-patch`) e o separador de diferenças (`features/diff.ts`,
+  a `.diff`) marcam o diff (`data-dc-path`, `data-dc-src`: o turno ou o rótulo do separador) e cada linha de código
+  (`data-dc="add|antiga|nova"`, o código em `.td-code`/`.dc-code`; os cabeçalhos `@@` não têm marca). A feature lê isso
+  (`ui/diff-view.ts`), o caso de uso `application/diff-comments.ts` guarda o intervalo (Shift+clique noutra linha do mesmo
+  diff alarga a partir da linha onde abriu) e o domínio puro `domain/diff-comment.ts` faz o chip (`main.rs:+2–3`, ou
+  `−n` só com removidas) e o texto: onde (as linhas da versão nova; só removidas, as de antes), o diff escolhido e até 3
+  linhas de cada lado (`AROUND`), o comentário. O botão `#dc-btn` é fixo no ecrã por cima da linha (os dois diffs rolam
+  em contentores diferentes; rolar esconde-o) e a caixa `#dc-box` entra NO FLUXO logo a seguir à última linha escolhida
+  (uma `tr` com `colspan` na tabela). Acções `comments:diff-*` no despachante partilhado; outro separador fecha-a.
+- **Arrastar:** cada linha do explorador é `draggable` e leva o tipo próprio `application/x-dxtutor-path` (`app/drag.ts`:
+  a chave e se é pasta; o `text/plain` é o caminho relativo); a `#ag-compose` só aceita esse tipo ou ficheiros do
+  sistema (estes vão ao `readFiles`, como o «+»). A chave passa a relativa pelo `ComposerHost.shortPath` e o
+  `mentionOf` (uma pasta acaba em `/`, a raiz é `./`); no pedido, as pastas vão numa linha à parte («Pastas
+  mencionadas») e o texto dos ficheiros não mudou. Os listeners ficam na `#ag-compose` (sobrevive às remontagens; cada
+  avaliação troca os da anterior). Nenhum golden mudou (o explorador e os diffs não entram neles).
+- Testes: `tests/comments.diff.test.ts` (domínio, caso de uso e as duas vistas reais), o caso «largar» de
+  `tests/codev.composer.test.ts` e o de `tests/explorer.u4c.test.ts`.
+
 ## Segurança do próprio dxtutor (S1–S5, `docs/v2/AUDIT-security.md`)
 
 O plano S1–S5 (pedido do dono, 2026-12-04: nem injecção de código nem ataques pelo dxtutor, e o código do Co-Dev sempre

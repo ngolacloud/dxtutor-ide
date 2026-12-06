@@ -15,6 +15,11 @@ export const COMMENT_MESSAGES = {
     ctxLines: "{path}, lines {from}–{to}",
     ctxComment: "Comment",
     added: "Comment added to the Co-Dev chat",
+    diffComment: "Comment on this diff line (Shift+click another line to extend)",
+    diffWhere: "Comment on {label}",
+    diffHint: "Shift+click another line extends · Ctrl+Enter adds · Esc closes",
+    diffNew: "{path}, lines {range} of the new version ({src})",
+    diffOld: "{path}, lines {range} removed from the old version ({src})",
   },
   ptAO: {
     title: "Iniciar discussão",
@@ -28,6 +33,11 @@ export const COMMENT_MESSAGES = {
     ctxLines: "{path}, linhas {from}–{to}",
     ctxComment: "Comentário",
     added: "Comentário juntado ao chat do Co-Dev",
+    diffComment: "Comentar esta linha do diff (Shift+clique noutra linha alarga)",
+    diffWhere: "Comentar {label}",
+    diffHint: "Shift+clique noutra linha alarga · Ctrl+Enter junta · Esc fecha",
+    diffNew: "{path}, linhas {range} da versão nova ({src})",
+    diffOld: "{path}, linhas {range} removidas da versão antiga ({src})",
   },
 } satisfies Messages<string>;
 export type CommentKey = keyof typeof COMMENT_MESSAGES.en;

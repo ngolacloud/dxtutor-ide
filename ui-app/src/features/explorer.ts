@@ -30,6 +30,7 @@ import { SECOPEN, norm } from "./workspace";
 import { workspaceStore } from "../app/store";
 import { TREE } from "../boot";
 import { services } from "../app/services";
+import { PATH_DRAG, pathDragData } from "../app/drag";
 import { drawTimeline } from "./scm";
 import { languageForName, serverOf } from "./lsp/domain/registry";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
@@ -39,6 +40,8 @@ const txd = translator(EXPLORER_DESKTOP_MESSAGES);
 function renderLevel(obj:Record<string,any>,host:HTMLElement,depth:number,path:string[]){Object.keys(obj).forEach(name=>{const node=obj[name],pad=8+depth*12,row=document.createElement('div');
   let g=node.git||'';if(node.path)g=(stOf(node.path) as string).toLowerCase();else if(node.dpath)g=changes().some(p=>p.startsWith(node.dpath+'/'))?'m':'';
   row.className='row'+(g?' git-'+g:'');row.style.paddingLeft=pad+'px';if(node.path)row.dataset.path=node.path;else if(node.dpath)row.dataset.dpath=node.dpath;
+  // fase 8: um ficheiro ou uma pasta arrastam-se para o compositor do Co-Dev (um chip de menção)
+  if(node.path||node.dpath){row.draggable=true;row.addEventListener('dragstart',e=>{const dt=e.dataTransfer;if(!dt)return;const k:string=node.path||node.dpath,r=workspaceStore.root||'';dt.setData(PATH_DRAG,pathDragData({key:k,dir:!node.path}));dt.setData('text/plain',r&&k.startsWith(r)?k.slice(r.length):k);dt.effectAllowed='copy';});}
   const open=node.dpath?workspaceStore.openDirs.has(node.dpath):!!node.open;
   row.innerHTML=`<span class="chev${node.dir?'':' leaf'}">${svg('chev')}</span>${node.dir?`<span class="ic folder">${svg(open?'folderOpen':'folder')}</span>`:fIcon(name)}<span class="nm">${esc(name)}</span>${g?(node.dir?'<span class="dot"></span>':`<span class="deco">${g.toUpperCase()}</span>`):''}`;
   host.appendChild(row);
