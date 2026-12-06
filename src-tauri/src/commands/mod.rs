@@ -28,6 +28,7 @@ pub mod llm_policy;
 pub mod lsp_install;
 pub mod metrics;
 pub mod missions;
+pub mod notify;
 pub mod ops;
 pub mod pair;
 pub mod panel;

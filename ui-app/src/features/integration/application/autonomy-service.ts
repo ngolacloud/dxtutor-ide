@@ -16,6 +16,20 @@ import { AUTONOMY_MESSAGES, type AutonomyKey } from "./autonomy-messages";
 const tail = (project: string): [] | [string] => (project ? [project] : []);
 const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
+/** Um passo da autonomia que parou e espera por uma pessoa (fase 6, a caixa «Precisa de ti»). */
+export interface AutonomyStop {
+  /** a referência da issue (`DX-1` ou `DX-1@apps/web`) */
+  ref: string;
+  /** «DX-1» ou «DX-1 (apps/web)» */
+  label: string;
+  code: string;
+  text: string;
+  at: number;
+}
+
+/** Paragens que não pedem nada a ninguém: a pessoa pausou, já se reviu, uma revisão corre. */
+const QUIET_STOPS = new Set(["paused", "already_reviewed", "running"]);
+
 const ACTION_KEY: Record<Action, AutonomyKey> = { review: "act_review", integrate: "act_integrate", pr: "act_pr" };
 
 export function makeAutonomyService(deps: AutonomyDeps) {
@@ -26,6 +40,7 @@ export function makeAutonomyService(deps: AutonomyDeps) {
   const audits = new Map<number, AuditRow>();
   const shown = new Set<number>();
   const listeners = new Set<() => void>();
+  const stops = new Map<string, AutonomyStop>();
   let listening: Promise<unknown> | null = null;
   const changed = (): void => listeners.forEach((f) => f());
 
@@ -58,6 +73,11 @@ export function makeAutonomyService(deps: AutonomyDeps) {
         if (n.root !== deps.root()) return;
         const ref = issueRef(n.event.key, n.project);
         deps.notify(deps.copy("notice", { key: refLabel(ref), text: eventText(n.event.code) }));
+        // o último passo de cada issue: parado ou falhado espera por uma pessoa; um passo bem feito tira-o
+        const e = n.event;
+        if ((e.outcome === "stopped" || e.outcome === "failed") && !QUIET_STOPS.has(e.code)) stops.set(ref, { ref, label: refLabel(ref), code: e.code, text: eventText(e.code), at: e.at || Date.now() });
+        else if (e.outcome === "ok") stops.delete(ref);
+        changed();
         if (n.integrated) {
           if (n.session) deps.closeSession(n.session);
           deps.projectChanged();
@@ -241,6 +261,12 @@ export function makeAutonomyService(deps: AutonomyDeps) {
     toggleAudit,
     listen,
     eventText,
+    /** Os passos parados que esperam por uma pessoa, o mais recente primeiro. */
+    stops: (): AutonomyStop[] => [...stops.values()].sort((a, b) => b.at - a.at),
+    /** A pessoa viu-o (abriu o painel da issue, ou tirou-o da caixa). */
+    clearStop(ref: string): void {
+      if (stops.delete(ref)) changed();
+    },
     overview: (key: string): Overview | null => overviews.get(key) ?? null,
     pr: (key: string): PrState | null => prs.get(key) ?? null,
     error: (key: string): string | null => errors.get(key) ?? null,

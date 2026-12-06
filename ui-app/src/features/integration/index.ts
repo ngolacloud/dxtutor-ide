@@ -150,12 +150,19 @@ document.addEventListener("keydown", (e) => {
 /** Abre o painel de revisão e integração da issue (`project`: o projecto do workspace em que está; H2). */
 export function openIntegration(key: string, project?: string): void {
   const ref = issueRef(key, project);
+  autonomy.clearStop(ref);
   void reviews.open(ref);
   void autonomy.refresh(ref);
 }
 
 if (isDesktop()) {
-  services.integration = { open: openIntegration };
+  services.integration = {
+    open: openIntegration,
+    // fase 6: as paragens da autonomia que esperam por uma pessoa (a caixa «Precisa de ti»)
+    stops: () => autonomy.stops(),
+    clearStop: (ref) => autonomy.clearStop(ref),
+    onChange: (f) => autonomy.onChange(f),
+  };
   // the autonomy's steps are told even with the panel closed
   autonomy.listen();
 }

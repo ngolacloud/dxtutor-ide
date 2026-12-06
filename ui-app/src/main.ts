@@ -114,3 +114,6 @@ import "./features/preview/index";
 import "./features/quota/index";
 /* worktrees prontas a usar: o setup (ligar/copiar) que cada worktree nova do repositório recebe */
 import "./features/worktrees/index";
+/* a caixa «Precisa de ti» (#st-inbox): o que espera pela pessoa, e a notificação com a janela sem foco (desktop).
+   Por ÚLTIMO: lê os donos acima pelo `services` */
+import "./features/inbox/index";

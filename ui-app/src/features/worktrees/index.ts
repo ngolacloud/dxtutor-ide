@@ -114,6 +114,11 @@ services.worktrees = {
   begin: (owner, key, title, project) => creations.begin(owner, key, title, project),
   fail: (owner, key, error, project) => creations.fail(owner, key, error, project),
   finish: (owner, key, project) => creations.finish(owner, key, project),
+  // fase 6: as criações que falharam e esperam pela pessoa (a caixa «Precisa de ti»)
+  failures: () => creations.list().filter((c) => c.status === "failed").map((c) => ({ id: c.id, title: c.title, error: c.error ?? "", attempt: c.attempt })),
+  retry: (id) => creations.retry(id),
+  cancel: (id) => creations.cancel(id),
+  onChange: (f) => creations.onChange(f),
 };
 
 registerActions({

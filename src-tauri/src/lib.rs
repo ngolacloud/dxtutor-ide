@@ -146,6 +146,7 @@ use commands::metrics::{
     metrics_token_set,
 };
 use commands::missions::{compile_pipeline, run_drill, run_measured, trace_execution};
+use commands::notify::notify_desktop;
 use commands::ops::{
     ops_cloud_inventory, ops_cloud_status, ops_iac_dirs, ops_iac_plan, ops_kube_history,
     ops_kube_state,
@@ -1302,6 +1303,7 @@ pub fn run() {
             llm_policy_status,
             llm_gateway_routes,
             quota_status,
+            notify_desktop,
             metrics_status,
             metrics_token_set,
             metrics_token_clear,
