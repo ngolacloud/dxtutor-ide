@@ -316,9 +316,11 @@ impl Provider for Anthropic {
         on_event: &mut dyn FnMut(StreamEvent) -> bool,
     ) -> Result<Response, ProviderError> {
         let b = body(req)?;
-        let resp = self.send(req, &b.to_string())?;
-        let reader = std::io::BufReader::new(resp.into_reader());
-        sse::parse_stream(reader.lines(), on_event)
+        crate::provider::restoring(on_event, |on_event| {
+            let resp = self.send(req, &b.to_string())?;
+            let reader = std::io::BufReader::new(resp.into_reader());
+            sse::parse_stream(reader.lines(), on_event)
+        })
     }
 }
 

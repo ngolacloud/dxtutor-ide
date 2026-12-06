@@ -722,16 +722,18 @@ impl Provider for OpenAiCompat {
         req: &Request,
         on_event: &mut dyn FnMut(StreamEvent) -> bool,
     ) -> Result<Response, ProviderError> {
-        if self.cfg.native_ollama {
-            let b = ollama_body(req, &self.cfg)?;
+        crate::provider::restoring(on_event, |on_event| {
+            if self.cfg.native_ollama {
+                let b = ollama_body(req, &self.cfg)?;
+                let resp = self.send(&b.to_string())?;
+                let reader = std::io::BufReader::new(resp.into_reader());
+                return parse_ollama_stream(reader.lines(), on_event);
+            }
+            let b = body(req, &self.cfg)?;
             let resp = self.send(&b.to_string())?;
             let reader = std::io::BufReader::new(resp.into_reader());
-            return parse_ollama_stream(reader.lines(), on_event);
-        }
-        let b = body(req, &self.cfg)?;
-        let resp = self.send(&b.to_string())?;
-        let reader = std::io::BufReader::new(resp.into_reader());
-        parse_stream(reader.lines(), on_event)
+            parse_stream(reader.lines(), on_event)
+        })
     }
 }
 

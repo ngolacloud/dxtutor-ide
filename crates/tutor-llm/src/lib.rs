@@ -30,6 +30,37 @@ pub fn guarded(origin: &str, mut body: serde_json::Value) -> serde_json::Value {
     body
 }
 
+/// PII: a streamed answer handed on with the person's values back in place of the placeholders the request carried
+/// ([`tutor_protect::pii`]); a placeholder cut between two pieces waits for the next one.
+pub(crate) struct Deltas<F: FnMut(&str) -> bool> {
+    held: tutor_protect::pii::Restorer,
+    f: F,
+}
+
+impl<F: FnMut(&str) -> bool> Deltas<F> {
+    pub(crate) fn new(f: F) -> Self {
+        Deltas {
+            held: tutor_protect::pii::Restorer::new(),
+            f,
+        }
+    }
+
+    /// Hands on what is ready of `piece`; `false` = the caller cancelled.
+    pub(crate) fn push(&mut self, piece: &str) -> bool {
+        let ready = self.held.push(piece);
+        ready.is_empty() || (self.f)(&ready)
+    }
+
+    /// The end of the stream: what was held goes, and the whole answer comes back restored.
+    pub(crate) fn finish(&mut self, full: &str) -> String {
+        let rest = self.held.finish();
+        if !rest.is_empty() {
+            (self.f)(&rest);
+        }
+        tutor_protect::pii::restore(full)
+    }
+}
+
 /// Study-mode policy: the backend authority over what AI surfaces may do mid-exercise.
 pub mod policy;
 
@@ -182,7 +213,7 @@ impl ClaudeProvider {
                 let v: serde_json::Value = r
                     .into_json()
                     .map_err(|e| anyhow!("resposta ilegível da API: {e}"))?;
-                extract_text(&v)
+                extract_text(&v).map(|t| tutor_protect::pii::restore(&t))
             }
             Err(ureq::Error::Status(code, r)) => {
                 let detail = r.into_string().unwrap_or_default();

@@ -5,9 +5,9 @@ export const PROTECT_NOTES: FeatureNotes = {
   id: "protect",
   title: "Protecção de dados — nenhum segredo sai da máquina",
   summary:
-    "O IDE tira os segredos de qualquer pedido a um modelo, verifica cada commit que faz à procura de segredos, mascara-os no terminal e no depurador, e avisa no editor quando um `.tf` guarda um segredo no estado. As regras vivem no backend.",
+    "O IDE tira os segredos de qualquer pedido a um modelo, troca os dados pessoais por marcadores que a resposta desfaz nesta máquina, verifica cada commit que faz à procura de segredos, mascara-os no terminal e no depurador, e avisa no editor quando um `.tf` guarda um segredo no estado. As regras vivem no backend.",
   code: ["crates/tutor-protect/", "crates/tutor-eval/src/iacfind.rs", "src-tauri/src/commands/protect.rs", "ui-app/src/features/protect/"],
-  updated: "2026-11-26",
+  updated: "2026-12-06",
   actions: [
     {
       title: "Redacção antes de qualquer pedido a um modelo",
@@ -16,6 +16,22 @@ export const PROTECT_NOTES: FeatureNotes = {
       howTo: ["Não há nada a fazer: abre a pasta e trabalha. Passa o rato sobre a contagem para ver o total."],
       flow: ["O filtro corre no backend, no último passo antes de enviar; cada pedido que perdeu algum segredo fica no registo de auditoria."],
       covers: ["protect:redact"],
+    },
+    {
+      title: "Dados pessoais como marcadores — o modelo nunca os vê, a resposta recebe-os de volta",
+      where: ["barra de estado › «N pseudonimizados»"],
+      what: "Antes de cada pedido a um modelo, os dados pessoais do texto — emails, telefones, IBAN, números de cartão, NIF e BI de Angola, CPF e CNPJ do Brasil — são trocados por marcadores estáveis (`{{PII_EMAIL_1_…}}`). O modelo trabalha com o marcador; a resposta, o texto que vai aparecendo e as chamadas de ferramentas recebem os valores verdadeiros nesta máquina, antes de os veres ou de algo correr.",
+      howTo: ["Não há nada a fazer. Passa o rato sobre a contagem para ver quantos valores diferentes já foram como marcadores nesta execução."],
+      flow: [
+        "Corre no backend, no mesmo último passo que tira os segredos, para o Co-Dev, o chat, o tutor e o gateway. O mapa marcador → valor vive só na memória do processo: nunca vai para o disco, para o registo da conversa nem para a auditoria, que só regista os tipos dos valores novos.",
+        "Só conta o que se valida: o IBAN pelo mod 97 e o comprimento do país, o cartão pelo Luhn e o emissor, o CPF e o CNPJ pelos dígitos de controlo; o NIF e um número sem o indicativo só ao lado da palavra que diz o que são («NIF», «tel», «telefone»…), e depois em qualquer sítio da mesma execução.",
+      ],
+      limits: [
+        "Os segredos continuam a ser tirados para sempre (`••••`), nunca trocados por marcadores.",
+        "O raciocínio assinado do modelo não é tocado, para o pedido seguinte não falhar; nunca tem os valores, porque o modelo nunca os viu.",
+        "Ao reabrir a app os marcadores mudam: o primeiro pedido de uma conversa retomada não aproveita a cache do prompt.",
+      ],
+      covers: ["protect:pseudonymize"],
     },
     {
       title: "Secret scan antes de cada commit",

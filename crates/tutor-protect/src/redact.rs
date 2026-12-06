@@ -312,18 +312,28 @@ fn report(origin: &str, n: usize) {
     }
 }
 
-/// Filters an outgoing request body (every string in it) — the last step before it is sent.
+/// Filters an outgoing request body (every string in it) — the last step before it is sent: the secrets are masked
+/// for good, then the personal data becomes placeholders ([`crate::pii`], PII) that the answer gets back as values.
+/// Returns how many secrets went.
 pub fn guard_json(origin: &str, body: &mut Value) -> usize {
+    guard_json_all(origin, body).0
+}
+
+/// [`guard_json`], and how many personal values became placeholders.
+fn guard_json_all(origin: &str, body: &mut Value) -> (usize, usize) {
     let n = current().mask_json_count(body);
     report(origin, n);
-    n
+    let o = crate::pii::pseudonymize_json(body);
+    crate::pii::report(origin, &o);
+    (n, o.replaced)
 }
 
 /// Filters an outgoing request body already serialized as JSON text.
 pub fn guard_body(origin: &str, body: &str) -> String {
     match serde_json::from_str::<Value>(body) {
         Ok(mut v) => {
-            if guard_json(origin, &mut v) > 0 {
+            let (secrets, personal) = guard_json_all(origin, &mut v);
+            if secrets + personal > 0 {
                 v.to_string()
             } else {
                 body.to_string()
@@ -332,6 +342,8 @@ pub fn guard_body(origin: &str, body: &str) -> String {
         Err(_) => {
             let (m, n) = current().mask_count(body);
             report(origin, n);
+            let (m, o) = crate::pii::pseudonymize(&m);
+            crate::pii::report(origin, &o);
             m
         }
     }
@@ -454,6 +466,37 @@ mod tests {
         assert_eq!(
             Redactor::new().rules_in("x = postgres://u:p@h"),
             vec!["url-credentials"]
+        );
+    }
+
+    /// PII acceptance: a request with personal data arrives with placeholders, and the answer that uses them comes back
+    /// with the values.
+    #[test]
+    fn personal_data_leaves_as_placeholders_and_comes_back() {
+        let sent = guard_body(
+            "codev",
+            r#"{"messages":[{"role":"user","content":"liga ao +244 923 555 101 ou escreve a rosa@cliente.ao"}]}"#,
+        );
+        assert!(
+            !sent.contains("923 555 101") && !sent.contains("rosa@"),
+            "{sent}"
+        );
+        let v: Value = serde_json::from_str(&sent).unwrap();
+        let c = v["messages"][0]["content"].as_str().unwrap();
+        assert!(
+            c.contains("{{PII_PHONE_") && c.contains("{{PII_EMAIL_"),
+            "{c}"
+        );
+        let answer = format!("Feito: {}", c.split("ou escreve a ").nth(1).unwrap());
+        assert_eq!(crate::pii::restore(&answer), "Feito: rosa@cliente.ao");
+        // a secret is still masked for good, never a placeholder
+        let sent = guard_body(
+            "codev",
+            r#"{"p":"key sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123 of ana@x.ao"}"#,
+        );
+        assert!(
+            sent.contains(MASK) && !sent.contains("sk-ant") && !sent.contains("ana@x.ao"),
+            "{sent}"
         );
     }
 
