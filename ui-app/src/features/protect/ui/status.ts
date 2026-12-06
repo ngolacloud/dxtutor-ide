@@ -1,5 +1,5 @@
 /* ═══════════ feature `protect` — ui: the status bar's count (r23 F4a, UI-PLAT-08) ═══════════
-   `#st-protect`, next to the tests' count: how many secrets left the requests to models (hidden
+   `#st-protect`, next to the tests' count: how many secrets left the requests to models, and how many personal values went as placeholders (PII) (hidden
    while none). DOM only. */
 import { esc } from "../../../core";
 

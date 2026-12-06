@@ -2108,6 +2108,18 @@ Nenhum segredo sai da máquina, e a regra vive no Rust:
   audita no Rust antes de escrever e nunca substitui um hook alheio (`tutor_protect::hook`, pasta pelo
   `git rev-parse --git-path hooks`). O hook corre `dxt secret-scan --staged` (`crates/tutor-cli`, o mesmo `scan`);
   sem o `dxt` no PATH bloqueia e diz porquê. Teste ponta a ponta: `cargo test -p tutor-cli --test secret_scan`.
+- **Dados pessoais como marcadores** (pedido do dono de 2026-12-04, `tutor_protect::pii`): no mesmo `guard_json`/
+  `guard_body`, DEPOIS da redacção, cada email, telefone, IBAN, cartão, NIF/BI de Angola e CPF/CNPJ do Brasil passa a um
+  marcador estável `{{PII_<TIPO>_<n>_<4 hex da execução>}}`; o que o modelo responde volta com os valores nesta máquina:
+  `tutor_agent::provider::restoring` (texto e chamadas de ferramentas, no stream — um marcador cortado espera pelo pedaço
+  seguinte — e na resposta final; os blocos `thinking` assinados ficam como vieram e nunca se pseudonimizam), o
+  `Deltas` do `tutor-llm` (chat, tutor, gateway) e o `llm.rs`. O mapa vive só na memória do processo (nunca no disco,
+  no registo da sessão nem na auditoria); o evento `protect://pseudonymized` leva só os tipos dos valores NOVOS. Só o que
+  se valida: IBAN (mod 97 + comprimento do país), cartão (Luhn + emissor), CPF/CNPJ (dígitos de controlo), BI
+  (`\d{9}[A-Z]{2}\d{3}`), email (sem `example.*`, `git@`, `*.png`…); o NIF e um telefone sem `+` só ao lado da palavra
+  («NIF», «tel», «telefone»…), e depois em toda a execução. Os segredos continuam mascarados para sempre. Testes:
+  `cargo test -p tutor-protect pii redact`, `-p tutor-agent --test anthropic_stream personal`, `-p tutor-llm
+  the_assistant_answer`, `tests/protect.test.ts`.
 - **Máscara** (X04): o PTY (`tutor_protect::stream::Masker`) e a saída do depurador. Uma shell interactiva mascara
   pedaço a pedaço (o eco não pode esperar: um segredo partido entre duas leituras pode passar); uma TAREFA (`pty_spawn`
   com `command`) retém o fim de uma linha que pode ser o início de um segredo até à leitura seguinte e despeja o resto
