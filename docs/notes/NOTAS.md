@@ -31,6 +31,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Quotas dos fornecedores na barra de estado](#quotas-dos-fornecedores-na-barra-de-estado) — 1 acção
 - [Worktrees prontas a usar: o que cada worktree nova recebe](#worktrees-prontas-a-usar-o-que-cada-worktree-nova-recebe) — 2 acções
 - [A caixa «Precisa de ti»](#a-caixa-precisa-de-ti) — 2 acções
+- [Agentes agendados: o Co-Dev a trabalhar sozinho, a horas certas](#agentes-agendados-o-co-dev-a-trabalhar-sozinho-a-horas-certas) — 3 acções
 
 ---
 
@@ -3715,6 +3716,102 @@ Quando chega à lista algo NOVO e o dxtutor não está à frente (outra aplicaç
 - No Windows ainda não há notificação.
 
 <sub>Cobre: `inbox:notify`, `notify_desktop`</sub>
+
+---
+
+## Agentes agendados: o Co-Dev a trabalhar sozinho, a horas certas
+
+Um agente agendado é uma execução do Co-Dev sem janela que o sistema começa sozinho — de hora a hora, todos os dias ou uma vez por semana — numa pasta tua: rever os commits de ontem, procurar vulnerabilidades nas dependências, apanhar testes instáveis. O painel mostra cada um, quando corre a seguir, como correram as últimas vezes, e deixa-te correr agora, pausar, remover ou acrescentar outro.
+
+<sub>Código: `ui-app/src/features/schedules/`, `src-tauri/src/schedule.rs`, `src-tauri/src/commands/schedules.rs`, `src-tauri/src/headless.rs` · revisto em 2026-12-06</sub>
+
+| Acção | Onde |
+|---|---|
+| [Ver os agentes agendados](#ver-os-agentes-agendados) | paleta › Agentes: Agentes agendados… |
+| [Acrescentar um agente agendado](#acrescentar-um-agente-agendado) | paleta › Agentes: Agentes agendados… › Novo agente agendado |
+| [Correr agora, pausar, retomar ou remover](#correr-agora-pausar-retomar-ou-remover) | paleta › Agentes: Agentes agendados… › os botões de cada agente |
+
+### Ver os agentes agendados
+
+**Onde:** paleta › Agentes: Agentes agendados…
+
+Abre o painel com cada agente agendado: o estado (agendado, a correr, em pausa, falta o timer), quando corre, a pasta, se pode escrever, a próxima e a última execução, e as últimas execuções com o resultado, o número de pedidos, o custo e o que foi recusado.
+
+**Como usar**
+
+1. Na paleta, escolhe «Agentes: Agentes agendados…».
+2. Abre «Últimas execuções» de um agente para ler o que respondeu de cada vez.
+3. O painel relê sozinho de 5 em 5 segundos enquanto está aberto; «Actualizar» relê já.
+
+**Fluxo (por dentro)**
+
+1. Os agendamentos são TEUS: ficam no `schedules.json` da configuração da app, nunca num ficheiro do projecto — um repositório nunca põe um agente a correr sozinho.
+2. Cada um é um timer do `systemd --user` (`dxtutor-agent-<id>.timer`, com `Persistent=true`: uma hora perdida com o computador desligado corre ao ligar) que chama este mesmo binário: `dxtutor-ide agent schedule run <id>`.
+3. O estado vem do systemd (`list-timers` e `list-units` em JSON); as execuções guardadas (`<dados>/schedules/<id>/`) mostram-se com o resultado já mascarado pelo filtro de segredos.
+4. «Falta o timer» quer dizer que o agendamento existe mas o systemd já não tem as unidades dele: remove-o e acrescenta-o outra vez.
+
+**Dicas**
+
+- Um agente agendado vai ao registo de auditoria da pasta como qualquer sessão do Co-Dev, e uma notificação do sistema diz como acabou.
+
+**Limites**
+
+- Precisa do systemd de utilizador (Linux). Sem ele o painel diz porquê e nada se instala, pausa ou corre.
+- Cada execução gasta crédito do modelo do fornecedor — prefere agendamentos espaçados e pedidos curtos.
+
+<sub>Cobre: `schedules:refresh`, `schedules:close`, `schedules_status`</sub>
+
+### Acrescentar um agente agendado
+
+**Onde:** paleta › Agentes: Agentes agendados… › Novo agente agendado
+
+Agenda um pedido ao Co-Dev para a pasta aberta, a partir de um modelo («Rever os commits de ontem», «Vulnerabilidades das dependências», «Testes instáveis e lentos», «TODOs acrescentados esta semana») ou escrito por ti.
+
+**Como usar**
+
+1. Abre a pasta do projecto e o painel.
+2. Escolhe um modelo (ou escreve de raiz): o nome, quando (de hora a hora, todos os dias, ou um dia da semana, a uma hora), e o que deve fazer.
+3. Deixa «Deixá-lo mudar ficheiros» desligado, salvo se o agente tiver mesmo de escrever.
+4. Carrega em «Acrescentar…», confere no diálogo os comandos e os ficheiros de unidade e aprova.
+
+**Fluxo (por dentro)**
+
+1. O backend planeia primeiro (`schedule_plan`): valida o nome, o `when`, o pedido e a pasta, e devolve o agendamento com o id, os dois ficheiros de unidade e os comandos (`daemon-reload`, `enable --now`). O diálogo mostra-os tal e qual.
+2. Aprovado, o `schedule_add` instala exactamente o plano aprovado (o mesmo id), regista-o no registo de auditoria da pasta antes e com o resultado, e desfaz a instalação se o systemd recusar.
+3. Só de leitura = modo plano: o agente lê e responde. A escrever = modo auto: o que a política perguntaria a uma pessoa é recusado (ninguém está ao teclado), e o diálogo pede um motivo.
+
+**Dicas**
+
+- Os modelos são só de leitura e podes mudar o texto antes de acrescentar.
+
+**Limites**
+
+- O nome leva letras, dígitos, `-` e `_` (até 40) e é único. O pedido tem no máximo 8000 caracteres.
+
+<sub>Cobre: `schedules:add`, `schedules:template`, `schedules:kind`, `schedule_plan`, `schedule_add`</sub>
+
+### Correr agora, pausar, retomar ou remover
+
+**Onde:** paleta › Agentes: Agentes agendados… › os botões de cada agente
+
+«Correr agora» faz a mesma execução que o timer faria, já. «Pausar» pára o timer até o retomares. «Remover» apaga o agendamento e as unidades dele (as execuções guardadas ficam).
+
+**Como usar**
+
+1. Carrega no botão do agente; «Correr agora» e «Remover» mostram o comando e pedem aprovação.
+2. Uma execução começada aparece «a correr»; o painel mostra o resultado quando acaba.
+
+**Fluxo (por dentro)**
+
+1. Correr = `systemctl --user start --no-block` do serviço do agendamento: corre fora da app (fechá-la não o pára) e com as mesmas regras do timer.
+2. Pausar e retomar = `disable --now`/`enable --now` do timer; a pausa só se grava se o systemd aceitar. Não pedem aprovação: voltam a um estado que já aprovaste.
+3. Cada acção vai ao registo de auditoria da pasta do agendamento (`schedules`, `schedule.run`/`pause`/`resume`/`remove`) antes e com o resultado; sem auditoria não se faz.
+
+**Limites**
+
+- Um agente que já está a correr não se corre outra vez até acabar.
+
+<sub>Cobre: `schedules:run`, `schedules:pause`, `schedules:resume`, `schedules:remove`, `schedule_run`, `schedule_pause`, `schedule_remove`</sub>
 
 ---
 

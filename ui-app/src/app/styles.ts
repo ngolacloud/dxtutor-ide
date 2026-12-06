@@ -65,3 +65,4 @@ import "../features/preview/styles.css";
 import "../features/quota/styles.css";
 import "../features/worktrees/styles.css";
 import "../features/inbox/styles.css";
+import "../features/schedules/styles.css";
