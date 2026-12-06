@@ -37,6 +37,9 @@ import { renderHunks } from "./ui/hunks-view";
 import { makeGitAi } from "./application/git-ai";
 import { tauriGitAi } from "./infrastructure/tauri";
 import { messageRows } from "./domain/git-ai";
+import { makePrNew } from "./application/pr-new";
+import { tauriPrNew } from "./infrastructure/tauri";
+import { renderPrNew } from "./ui/pr-new-view";
 
 const t = translator(GIT_MESSAGES);
 const say = (k: string, p?: Record<string, string | number>): string => t(k as GitKey, p);
@@ -170,6 +173,18 @@ export const gitAi = makeGitAi({
 });
 gitAi.subscribe(() => { if (active()) B.panes().scm?.(); });
 
+/* ── UI phase 7b: «Create pull request» — the current branch into a base (a stack on another pull request, or not),
+   title and description drafted by the cheap model on request, pushed and opened only after the approval ── */
+export const prNew = makePrNew({
+  git: tauriPrNew(), root: () => B.gitRoot(),
+  model: () => services.codevReview?.reviewer() ?? null,
+  human: { approve: (r) => requestApproval(r), toast: (m) => B.toast(m) },
+  audit: tauriScmAudit(), guard: (f) => scanned(f),
+  openTab: () => B.openTab({ id: "git-pr", title: t("prTitle"), kind: "git-pr" }),
+  changed: () => B.reloadFromGit(), say,
+});
+prNew.subscribe(() => paint("git-pr"));
+
 /** The commit message box of the pane on the desktop with a repository: several lines (a body is part of a good
  *  message) and «✦» to draft it. Outside it (browser, goldens) "" — the pane keeps its one-line input. */
 export function commitBox(value: string, placeholder: string): string {
@@ -210,6 +225,7 @@ const RENDER: Record<string, () => string> = {
   "git-composer": () => renderComposer(t, composer.state(), { canAsk: codevAsk.available(), lanes: B.lanesOn(), branches: Object.keys(B.git().refs), current: B.branch(), problem: (d) => composer.problem(d) }),
   "git-launchpad": () => renderLaunchpad(t, launchpad.state()),
   "git-merge": () => renderMerge3(t, merge3.state(), codevAsk.available(), (p) => merge3.blocks(p)),
+  "git-pr": () => renderPrNew(t, prNew.state(), Boolean(services.codevReview?.reviewer())),
 };
 function paint(kind: string): void {
   const h = hosts[kind];
@@ -281,6 +297,7 @@ export const GIT_COMMANDS: Array<[string, () => void]> = [
   ["Git: Undo Last Operation", guard(() => undo.undoLast())],
   ["Git: Resolve Merge Conflicts", guard(() => merge3.open())],
   ["Git: Launchpad (pull requests)", guard(() => launchpad.open())],
+  ["Git: Create Pull Request…", guard(() => prNew.open())],
   ["Git: Commit Composer", guard(() => composer.open())],
   ["Git: Lanes (experimental) on/off", guard(() => { B.setLanes(!B.lanesOn()); B.toast(t(B.lanesOn() ? "lanesOn" : "lanesOff")); paint("git-composer"); })],
   ["Git: Fetch", guard(() => sync.run("fetch"))],
@@ -321,6 +338,14 @@ export const GIT_ACTIONS: ActionTable = {
   "gx-lp-refresh": { on: "click", run: () => { void launchpad.load(); } },
   "gx-lp-worktree": { on: "click", run: (e) => { void launchpad.checkoutWorktree(n(e.on)); } },
   "gx-launchpad": { on: "click", run: () => { void launchpad.open(); } },
+  "gx-pr": { on: "click", run: () => { void prNew.open(); } },
+  "gx-pr-refresh": { on: "click", run: () => { void prNew.load(); } },
+  "gx-pr-base": { on: "change", run: (e) => { void prNew.setBase(e.value); } },
+  "gx-pr-title": { on: "input", run: (e) => prNew.setTitle(e.value) },
+  "gx-pr-body": { on: "input", run: (e) => prNew.setBody(e.value) },
+  "gx-pr-draft": { on: "change", run: (e) => prNew.setDraft((e.el as HTMLInputElement).checked) },
+  "gx-pr-ai": { on: "click", run: () => { void prNew.draftWithAi(); } },
+  "gx-pr-create": { on: "click", run: () => { void prNew.create(); } },
   "gx-undo": { on: "click", run: (e) => { void undo.undo(n(e.on)); } },
   "scm-hunks": { on: "click", run: (e) => { void hunks.toggle(e.on); } },
   "scm-hunk": { on: "change", run: (e) => { const [path, id, op] = e.on.split("|"); void (op === "unstage" ? hunks.unstage(path, id) : hunks.stage(path, id)); } },

@@ -104,3 +104,22 @@
 .scm-fail-note{font-size:11px;color:var(--fg-dim)}
 .scm-fail .gx-ai{color:var(--accent-hover)}
 .gm-kind{font-size:11px;padding:1px 6px;margin-right:6px;border-radius:3px;background:var(--bg-hover);color:var(--yellow)}
+/* UI phase 7b: «Create pull request» */
+.pr-where{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:6px 0 8px;font-size:12.5px}
+.pr-base{width:auto;min-width:220px;max-width:100%}
+.pr-note{margin:4px 0;padding:6px 8px;border-radius:6px;background:var(--bg-input);font-size:12px;color:var(--fg-dim)}
+.pr-warn{color:var(--yellow,#e0b64a)}
+.pr-err{color:var(--red)}
+.pr-existing,.pr-opened{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:8px 0;padding:8px 10px;border:1px solid var(--border);border-radius:6px;font-size:12.5px}
+.pr-opened{border-color:var(--green,#4caf7d)}
+.pr-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;margin-top:8px}
+@media (max-width:900px){.pr-grid{grid-template-columns:1fr}}
+.pr-form{display:flex;flex-direction:column;gap:4px;min-width:0}
+.pr-lbl{font-size:11px;color:var(--fg-muted);margin-top:6px}
+.pr-title{width:100%}
+.pr-body{width:100%;min-height:180px;resize:vertical;font-family:var(--font-mono);font-size:12px}
+.pr-draft{display:inline-flex;align-items:center;gap:4px;font-size:12px}
+.pr-side{min-width:0;max-height:60vh;overflow:auto}
+.pr-file{font-size:12px;padding:1px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pr-st{display:inline-block;min-width:16px;font-family:var(--font-mono);font-size:11px;color:var(--fg-muted)}
+.pr-st-A{color:var(--green,#4caf7d)}.pr-st-D{color:var(--red)}.pr-st-M{color:var(--yellow,#e0b64a)}

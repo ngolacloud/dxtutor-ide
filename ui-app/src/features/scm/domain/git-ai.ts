@@ -59,7 +59,7 @@ export function readFailure(text: string, files: string[]): CommitFailure {
 }
 
 /** «Haiku 5.5 · 930 tokens · $0.0004»: what the draft used. */
-export function draftUsage(d: CommitDraft): string {
+export function draftUsage(d: Pick<CommitDraft, "model" | "inputTokens" | "outputTokens" | "costUsd">): string {
   const tokens = d.inputTokens + d.outputTokens;
   const t = tokens >= 1000 ? `${(tokens / 1000).toFixed(1)}k` : String(tokens);
   const cost = d.costUsd == null ? "" : ` · $${d.costUsd < 0.01 ? d.costUsd.toFixed(4) : d.costUsd.toFixed(2)}`;
