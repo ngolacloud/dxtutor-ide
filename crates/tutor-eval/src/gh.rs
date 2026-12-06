@@ -394,6 +394,82 @@ pub fn create_pr_with(
     title: &str,
     body: &str,
 ) -> Result<Created, String> {
+    create_pr_opts_with(program, root, base, head, title, body, false)
+}
+
+/// The exact `gh` command of a pull request a person opens from the Source Control (UI phase 7b; the
+/// body goes on stdin, as written in the form).
+pub fn new_pr_command(program: &str, base: &str, head: &str, title: &str, draft: bool) -> String {
+    let q = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
+    format!(
+        "{program} pr create --base {} --head {} --title {}{} --body-file -",
+        q(base),
+        q(head),
+        q(title.trim()),
+        if draft { " --draft" } else { "" }
+    )
+}
+
+/// An open pull request, as the Source Control's «Create pull request» needs it: whose branch it is
+/// (a branch with one is a base a new pull request can stack on) and where it goes.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenPr {
+    pub number: u64,
+    pub url: String,
+    pub title: String,
+    pub head: String,
+    pub base: String,
+    pub draft: bool,
+}
+
+pub fn parse_open_prs(v: &Value) -> Vec<OpenPr> {
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|p| {
+            let s = |k: &str| p.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+            Some(OpenPr {
+                number: p.get("number").and_then(Value::as_u64)?,
+                url: s("url"),
+                title: s("title"),
+                head: s("headRefName"),
+                base: s("baseRefName"),
+                draft: p.get("isDraft").and_then(Value::as_bool).unwrap_or(false),
+            })
+        })
+        .collect()
+}
+
+/// The open pull requests of the repository (read-only, at most 200).
+pub fn open_prs_with(program: &str, root: &Path) -> Result<Vec<OpenPr>, String> {
+    let v = json(
+        program,
+        root,
+        &[
+            "pr",
+            "list",
+            "--state",
+            "open",
+            "--limit",
+            "200",
+            "--json",
+            "number,url,title,headRefName,baseRefName,isDraft",
+        ],
+    )?;
+    Ok(parse_open_prs(&v))
+}
+
+/// [`create_pr_with`], as a draft when `draft`.
+pub fn create_pr_opts_with(
+    program: &str,
+    root: &Path,
+    base: &str,
+    head: &str,
+    title: &str,
+    body: &str,
+    draft: bool,
+) -> Result<Created, String> {
     let base = check_branch_name(base)?;
     let head = check_branch_name(head)?;
     let st = status_with(program);
@@ -407,23 +483,22 @@ pub fn create_pr_with(
         );
     }
     let title: String = title.trim().chars().take(240).collect();
-    let (ok, out, err) = run_with_input(
-        program,
-        root,
-        &[
-            "pr",
-            "create",
-            "--base",
-            base,
-            "--head",
-            head,
-            "--title",
-            &title,
-            "--body-file",
-            "-",
-        ],
-        body,
-    )?;
+    let mut args = vec![
+        "pr",
+        "create",
+        "--base",
+        base,
+        "--head",
+        head,
+        "--title",
+        &title,
+        "--body-file",
+        "-",
+    ];
+    if draft {
+        args.push("--draft");
+    }
+    let (ok, out, err) = run_with_input(program, root, &args, body)?;
     if !ok {
         return Err(if err.is_empty() {
             "gh pr create failed".into()

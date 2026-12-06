@@ -8,8 +8,8 @@ export const CODEV_NOTES: FeatureNotes = {
   title: "Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar",
   summary:
     "Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o ficheiro, escreve só as linhas que mudam, no sítio delas (as antigas riscadas, as novas a aparecer), e no fim aceitas ou rejeitas cada bloco com as diferenças à vista. Nada fica no ficheiro sem o teu «Aceitar».",
-  code: ["ui-app/src/features/codev/application/codev-sessions.ts", "ui-app/src/features/codev/ui/session-view.ts", "ui-app/src/features/codev/ui/codevs-view.ts", "ui-app/src/features/codev/domain/scope-overlap.ts", "ui-app/src/features/codev/domain/agent-map.ts", "ui-app/src/features/codev/application/agent-map.ts", "ui-app/src/features/codev/ui/agent-map-view.ts", "ui-app/src/features/codev/application/hunk-review.ts", "ui-app/src/features/codev/application/local-proposals.ts", "ui-app/src/features/codev/domain/proposal.ts", "crates/tutor-agent/src/hunks.rs", "ui-app/src/features/codev/domain/backlog.ts", "ui-app/src/features/codev/ui/backlog-view.ts", "src-tauri/src/backlog.rs", "crates/tutor-board/src/project/backlog.rs", "ui-app/src/platform/desktop/gateway.ts", "crates/tutor-llm/src/gateway.rs", "crates/tutor-board/src/project/spec.rs", "crates/tutor-board/src/project/reverse.rs", "src-tauri/src/ide_tool.rs", "src-tauri/src/debug_tool.rs", "crates/tutor-eval/src/dapprobe.rs", "ui-app/src/features/codev/domain/debug.ts", "src-tauri/src/pricing_tool.rs", "crates/tutor-board/src/project/pricing.rs", "ui-app/src/features/codev/domain/pricing-command.ts", "ui-app/src/features/codev/domain/turn-diff.ts", "ui-app/src/features/codev/ui/turn-diff-panel.ts", "crates/tutor-agent/src/checkpoint.rs"],
-  updated: "2026-12-05",
+  code: ["ui-app/src/features/codev/application/codev-sessions.ts", "ui-app/src/features/codev/ui/session-view.ts", "ui-app/src/features/codev/ui/codevs-view.ts", "ui-app/src/features/codev/domain/scope-overlap.ts", "ui-app/src/features/codev/domain/agent-map.ts", "ui-app/src/features/codev/application/agent-map.ts", "ui-app/src/features/codev/ui/agent-map-view.ts", "ui-app/src/features/codev/application/hunk-review.ts", "ui-app/src/features/codev/application/local-proposals.ts", "ui-app/src/features/codev/domain/proposal.ts", "crates/tutor-agent/src/hunks.rs", "ui-app/src/features/codev/domain/backlog.ts", "ui-app/src/features/codev/ui/backlog-view.ts", "src-tauri/src/backlog.rs", "crates/tutor-board/src/project/backlog.rs", "ui-app/src/platform/desktop/gateway.ts", "crates/tutor-llm/src/gateway.rs", "crates/tutor-board/src/project/spec.rs", "crates/tutor-board/src/project/reverse.rs", "src-tauri/src/ide_tool.rs", "src-tauri/src/debug_tool.rs", "crates/tutor-eval/src/dapprobe.rs", "ui-app/src/features/codev/domain/debug.ts", "src-tauri/src/pricing_tool.rs", "crates/tutor-board/src/project/pricing.rs", "ui-app/src/features/codev/domain/pricing-command.ts", "ui-app/src/features/codev/domain/turn-diff.ts", "ui-app/src/features/codev/ui/turn-diff-panel.ts", "crates/tutor-agent/src/checkpoint.rs", "ui-app/src/features/comments/domain/diff-comment.ts", "ui-app/src/features/comments/application/diff-comments.ts", "ui-app/src/features/comments/ui/diff-hooks.ts", "ui-app/src/features/comments/ui/diff-view.ts", "ui-app/src/app/drag.ts", "ui-app/src/features/codev/ui/composer.ts"],
+  updated: "2026-12-06",
   actions: [
     {
       title: "Especificar antes do código (/spec)",
@@ -346,6 +346,49 @@ export const CODEV_NOTES: FeatureNotes = {
       tips: ["O ✦ de um workload não abre os logs (a linha abre-os); os dois juntos dão a pergunta e a evidência lado a lado."],
       limits: ["Só na app desktop.", "A fonte de métricas não se propõe: precisa do URL do teu Prometheus, que só tu sabes."],
       covers: ["infra:ask-run", "infra:ask-env", "infra:ask-workload", "infra:propose", "infra:ask-project"],
+    },
+    {
+      title: "Comentar linhas de um diff para o Co-Dev",
+      where: [
+        "painel «Diferenças do turno» ao lado do editor (o «Ver diferenças» do fim de um turno) › passar o ponteiro numa linha",
+        "separador de diferenças do editor (HEAD ↔ área de trabalho, ou uma proposta) › passar o ponteiro numa linha",
+      ],
+      what:
+        "Num diff, como no editor, cada linha tem um botão de comentário: o comentário vai para o compositor do Co-Dev como um chip com o sítio (as linhas da versão nova, ou as removidas da antiga) e o excerto do diff, sem enviar — juntas vários e escreves o pedido.",
+      howTo: [
+        "Passa o ponteiro na linha e carrega no botão que aparece à esquerda dela.",
+        "Para comentar várias linhas, com a caixa aberta faz Shift+clique noutra linha do mesmo diff: o comentário alarga até lá (para cima ou para baixo).",
+        "Escreve o comentário e carrega em «Juntar comentário ao chat» (ou Ctrl+Enter). Esc, ou o caixote, descartam-no.",
+        "No compositor, escreve o pedido e envia: o Co-Dev recebe cada comentário com o excerto do diff à volta.",
+      ],
+      flow: [
+        "As duas vistas marcam as linhas de código (`data-dc=\"tipo|antiga|nova\"`) e o diff (`data-dc-path`, `data-dc-src`); a feature `comments` lê-as (`ui/diff-view.ts`), o caso de uso `application/diff-comments.ts` guarda o intervalo e o domínio puro `domain/diff-comment.ts` faz o chip e o texto (o diff escolhido e até 3 linhas de cada lado).",
+        "O comentário segue pelo `codev.ask` partilhado (`intent: chat`, `send: false`, contexto `comment`), como os comentários de linha do editor.",
+      ],
+      tips: [
+        "O caminho vai relativo à raiz do projecto, como o agente o usa; o texto diz que diff era (o turno, ou a proposta).",
+      ],
+      limits: [
+        "Só com o Co-Dev carregado. Os cabeçalhos dos blocos («@@ …») não se comentam; trocar de ficheiro no painel ou de separador fecha a caixa.",
+      ],
+      covers: ["comments:diff-open", "comments:diff-add", "comments:diff-discard"],
+    },
+    {
+      title: "Arrastar ficheiros e pastas para o compositor",
+      where: ["explorador › arrastar um ficheiro ou uma pasta › largar no compositor do Co-Dev"],
+      what:
+        "Um ficheiro ou uma pasta largados no compositor viram um chip de menção: o Co-Dev lê-os antes de responder (numa pasta, começa por ver o que ela tem). Ficheiros largados de fora da app entram como anexos (texto ou imagem), como pelo «+».",
+      howTo: [
+        "Arrasta a linha do explorador até ao compositor; a caixa fica marcada enquanto se pode largar.",
+        "Larga. O chip mostra o nome (uma pasta acaba em «/»); o × tira-o.",
+      ],
+      flow: [
+        "O explorador põe no arrastar um tipo próprio (`application/x-dxtutor-path`, `app/drag.ts`) com a chave e se é pasta; o compositor (`features/codev/ui/composer.ts`) só aceita esse tipo ou ficheiros, e converte a chave num caminho relativo (`mentionOf`).",
+        "No pedido, os ficheiros vão em «Ficheiros mencionados» e as pastas em «Pastas mencionadas».",
+      ],
+      tips: ["O mesmo ficheiro largado duas vezes fica um só chip."],
+      limits: ["Texto solto arrastado de outro sítio não vira menção."],
+      covers: ["codev:drop-mention", "explorer:drag-path"],
     },
   ],
 };

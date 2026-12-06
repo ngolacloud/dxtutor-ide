@@ -16,3 +16,10 @@
   .cmt-foot{display:flex;align-items:center;gap:10px}
   .cmt-hint{font-size:11.5px;color:var(--fg-muted)}
   .cmt-add{margin-left:auto}
+/* fase 8: comentar linhas de um diff (o painel do turno e o separador de diferenças) */
+  .dc-gutter{position:fixed;z-index:30;width:18px;margin-left:-20px;display:flex;align-items:center;justify-content:center;pointer-events:auto}
+  .dc-gutter[hidden]{display:none}
+  .dc-sel>td,.dl.dc-sel{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+  .dc-sel>td:first-child,.dl.dc-sel{box-shadow:inset 2px 0 0 var(--accent)}
+  .dc-box-row>td{padding:0;border:0}
+  .dc-box{position:static;margin:4px 0 8px;border-radius:0 0 8px 8px;white-space:normal}

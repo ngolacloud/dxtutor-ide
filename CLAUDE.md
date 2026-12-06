@@ -32,7 +32,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 376 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 379 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -1218,6 +1218,34 @@ título e corpo redigidos, base e PRs empilhados). Regras:
 - Testes: `cargo test -p dxtutor-ide --lib git_ai`, `cargo test -p tutor-eval gitwork::` (`a_paused_rebase_…`,
   `a_paused_cherry_pick_…`) e `tests/scm.git-ai.test.ts`.
 
+### Criar um pull request do Source Control (fase 7b, `tutor_eval::gitwork::prnew`, `features/scm`)
+
+O separador «Create pull request» (`kind: "git-pr"`; paleta «Git: Create Pull Request…», o botão no «mais git» do pane e
+«New pull request…» no Launchpad) propõe o ramo ACTUAL numa base. Regras, no Rust e com testes contra repositórios reais:
+- **O plano** (`git_pr_plan(root, base, title, draft)`, só leitura): recusa um HEAD destacado, o ramo por omissão do
+  remoto (e `main`/`master`/`trunk`, `publish::NEVER`) como cabeça, uma base igual ao ramo, uma base que o remoto não tem
+  em `refs/remotes/<r>/` («fetch first») e nada para propor. As bases oferecidas são o ramo por omissão e os ramos remotos
+  em que este assenta (`for-each-ref --merged HEAD --no-merged <r>/<omissão>`, os mais próximos primeiro, ≤ 20); uma base
+  é `stack` quando o `gh` tem um pull request aberto com esse ramo como cabeça. Sugere-se a mais próxima que não é a de
+  omissão (o empilhado), senão a de omissão. Dá os commits (≤ 50) e os ficheiros (≤ 300) que entram, as alterações por
+  commitar que ficam de fora, o pull request que o ramo JÁ tem (então nada se cria: os commits novos chegam lá com o
+  push) e os comandos EXACTOS: o push de `<commit>:refs/heads/<ramo>` do `publish` (nunca forçado), o `branch
+  --set-upstream-to` se o ramo não o tem, e `gh pr create --base --head --title [--draft] --body-file -`.
+- **Criar** (`git_pr_create(…, expected)`): planeia outra vez e só corre se os comandos forem os aprovados; recusa sem
+  `gh` ou sem sessão (nunca um login) e com um pull request já aberto; corre o secret scan dos commits (`guard_commit`,
+  `Scope::Between(merge-base, cabeça)`: um achado pára antes do push e o `guard` partilhado da UI pede o motivo); mascara
+  o título e o corpo (a redacção + os `.env` da pasta); depois o push, o upstream e o `gh`.
+- **O rascunho** (`git_ai_pr_message(root, base, provider, model)`): o Rust lê os commits (≤ 30) e o diff desde a base e
+  o modelo de pull request do repositório (`.github`/`docs`/raiz, `pull_request_template.md`, ≤ 4 KB), e pede ao modelo
+  LEVE (o mesmo `light_model` da 7a, 900 tokens) o título e a descrição — nunca inventa testes; a resposta vai para o
+  formulário, nada se cria sozinho.
+- **UI** (`domain/pr-new.ts`, `application/pr-new.ts`, `ui/pr-new-view.ts`): «Create» planeia com o título final,
+  mostra os comandos no diálogo partilhado, audita (`git.pr.create`) antes e com o resultado e corre pelo `guard` do
+  secret scan; uma recusa do backend fica no formulário. Só no desktop com repositório: nenhum golden mudou.
+- Testes: `cargo test -p tutor-eval gitwork::prnew` (um remoto bare local e um `gh` falso: a base empilhada sugerida, o
+  push de exactamente o commit planeado, o upstream, o corpo mascarado, as recusas sem nada no remoto, o segredo que pára
+  o push, o push que precisaria de força), `cargo test -p dxtutor-ide --lib git_ai` e `tests/scm.pr-new.test.ts`.
+
 ## A barra de título é nossa (`ui-app/src/features/titlebar/`, 2026-12-01)
 
 A app corre **sem a moldura do sistema** (`decorations: false` no `tauri.conf.json`), como o Antigravity e o
@@ -2009,6 +2037,25 @@ features/comments/
 Não comenta por cima de uma proposta do Co-Dev (os números de linha não seriam os do ficheiro).
 Testes: `tests/comments.domain.test.ts` (domínio + caso de uso) e `tests/comments.editor.test.ts`
 (no editor real do harness: posição do botão, caixa, Ctrl+Enter/Esc/lixo, o pedido ao `codev.ask`).
+
+**Fase 8 (Orca/Cursor/T3 só como referência, 2026-12-06): comentar linhas de um diff e arrastar para o compositor.**
+- **Num diff:** o painel do turno (`#td-side`, a tabela `.td-patch`) e o separador de diferenças (`features/diff.ts`,
+  a `.diff`) marcam o diff (`data-dc-path`, `data-dc-src`: o turno ou o rótulo do separador) e cada linha de código
+  (`data-dc="add|antiga|nova"`, o código em `.td-code`/`.dc-code`; os cabeçalhos `@@` não têm marca). A feature lê isso
+  (`ui/diff-view.ts`), o caso de uso `application/diff-comments.ts` guarda o intervalo (Shift+clique noutra linha do mesmo
+  diff alarga a partir da linha onde abriu) e o domínio puro `domain/diff-comment.ts` faz o chip (`main.rs:+2–3`, ou
+  `−n` só com removidas) e o texto: onde (as linhas da versão nova; só removidas, as de antes), o diff escolhido e até 3
+  linhas de cada lado (`AROUND`), o comentário. O botão `#dc-btn` é fixo no ecrã por cima da linha (os dois diffs rolam
+  em contentores diferentes; rolar esconde-o) e a caixa `#dc-box` entra NO FLUXO logo a seguir à última linha escolhida
+  (uma `tr` com `colspan` na tabela). Acções `comments:diff-*` no despachante partilhado; outro separador fecha-a.
+- **Arrastar:** cada linha do explorador é `draggable` e leva o tipo próprio `application/x-dxtutor-path` (`app/drag.ts`:
+  a chave e se é pasta; o `text/plain` é o caminho relativo); a `#ag-compose` só aceita esse tipo ou ficheiros do
+  sistema (estes vão ao `readFiles`, como o «+»). A chave passa a relativa pelo `ComposerHost.shortPath` e o
+  `mentionOf` (uma pasta acaba em `/`, a raiz é `./`); no pedido, as pastas vão numa linha à parte («Pastas
+  mencionadas») e o texto dos ficheiros não mudou. Os listeners ficam na `#ag-compose` (sobrevive às remontagens; cada
+  avaliação troca os da anterior). Nenhum golden mudou (o explorador e os diffs não entram neles).
+- Testes: `tests/comments.diff.test.ts` (domínio, caso de uso e as duas vistas reais), o caso «largar» de
+  `tests/codev.composer.test.ts` e o de `tests/explorer.u4c.test.ts`.
 
 ## Segurança do próprio dxtutor (S1–S5, `docs/v2/AUDIT-security.md`)
 

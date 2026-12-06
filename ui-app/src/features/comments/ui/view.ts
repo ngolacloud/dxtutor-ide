@@ -11,9 +11,9 @@ import type { CommentKey } from "./messages";
 
 type T = (k: CommentKey, p?: Record<string, string | number>) => string;
 
-const ICON_COMMENT =
+export const ICON_COMMENT =
   '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M2.5 3h11a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H7l-3 2.5v-2.5H2.5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
-const ICON_TRASH =
+export const ICON_TRASH =
   '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5M7 7v4M9 7v4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 const wrap = (): HTMLElement | null => (document.getElementById("ed-ta")?.parentElement as HTMLElement | null) ?? null;

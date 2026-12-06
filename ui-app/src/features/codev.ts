@@ -465,6 +465,7 @@ const composerHost: ComposerHost = {
   ctxOn: () => bridge.monolith.contextEnabled,
   toggleCtx: () => { bridge.monolith.contextEnabled = !bridge.monolith.contextEnabled; },
   projectFiles: () => Object.keys(bridge.files() ?? {}).map((p) => bridge.shortPath(p)),
+  shortPath: (k) => bridge.shortPath(k),
   palette: (ph, items) => bridge.palette('', { ph, items }),
   newChat: () => newChatWithCtx(),
   exportConversation,

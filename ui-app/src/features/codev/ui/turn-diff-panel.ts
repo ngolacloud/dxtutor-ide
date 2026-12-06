@@ -82,6 +82,9 @@ export function makeTurnDiffPanel(deps: TurnDiffPanelDeps) {
       return;
     }
     const table = node("table", "td-patch");
+    // the diff comments (feature `comments`) read these: the file, the diff it is, and each code row's kind and numbers
+    table.dataset.dcPath = f.path;
+    table.dataset.dcSrc = t("since", { id: info.checkpoint });
     for (const r of patchRows(d.patch)) {
       const tr = node("tr", `td-r td-r-${r.kind}`);
       const oldN = r.kind === "del" ? String(r.line) : r.kind === "ctx" ? String(r.old) : "";
@@ -92,6 +95,7 @@ export function makeTurnDiffPanel(deps: TurnDiffPanelDeps) {
         td.colSpan = 4;
         tr.append(td);
       } else {
+        tr.dataset.dc = `${r.kind}|${oldN}|${newN}`;
         tr.append(node("td", "td-ln", oldN), node("td", "td-ln", newN), node("td", "td-mk", mark), node("td", "td-code", r.text));
       }
       table.append(tr);
