@@ -27,7 +27,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Botão direito numa pasta do explorador: o fluxo do projecto à mão](#botao-direito-numa-pasta-do-explorador-o-fluxo-do-projecto-a-mao) — 2 acções
 - [Agentes externos: outras CLIs de código ao lado do Co-Dev](#agentes-externos-outras-clis-de-codigo-ao-lado-do-co-dev) — 2 acções
 - [Sessões: projectos, worktrees, conversas do Co-Dev e agentes num só sítio](#sessoes-projectos-worktrees-conversas-do-co-dev-e-agentes-num-so-sitio) — 2 acções
-- [Pré-visualização: a página do teu servidor ao lado do código](#pre-visualizacao-a-pagina-do-teu-servidor-ao-lado-do-codigo) — 2 acções
+- [Pré-visualização: a página do teu servidor ao lado do código](#pre-visualizacao-a-pagina-do-teu-servidor-ao-lado-do-codigo) — 3 acções
 - [Quotas dos fornecedores na barra de estado](#quotas-dos-fornecedores-na-barra-de-estado) — 1 acção
 - [Worktrees prontas a usar: o que cada worktree nova recebe](#worktrees-prontas-a-usar-o-que-cada-worktree-nova-recebe) — 2 acções
 - [A caixa «Precisa de ti»](#a-caixa-precisa-de-ti) — 2 acções
@@ -3434,6 +3434,7 @@ Abre, num separador do editor, o que um servidor a correr nesta máquina serve (
 |---|---|
 | [Pré-visualizar um servidor local](#pre-visualizar-um-servidor-local) | paleta › Preview: Abrir Localhost… · painel › Services › Ports › Preview · painel › Services › cartão Run › Pré-visualizar |
 | [Escolher um elemento da página para o Co-Dev](#escolher-um-elemento-da-pagina-para-o-co-dev) | separador de pré-visualização › ◎ Escolher |
+| [Capturar uma região da página para o Co-Dev](#capturar-uma-regiao-da-pagina-para-o-co-dev) | separador de pré-visualização › ▭ Capturar |
 
 ### Pré-visualizar um servidor local
 
@@ -3492,10 +3493,40 @@ Clicas num elemento da página e ele vai para o compositor do Co-Dev como um chi
 
 **Limites**
 
-- Só na app desktop. Escolhe-se um elemento de cada vez; a captura de uma região como imagem fica para uma fase seguinte.
+- Só na app desktop. Escolhe-se um elemento de cada vez; para mostrar ao Co-Dev o aspecto de uma zona, usa «▭ Capturar».
 - Molduras dentro da página (um iframe da própria página) não se inspeccionam.
 
 <sub>Cobre: `pv-design`</sub>
+
+### Capturar uma região da página para o Co-Dev
+
+**Onde:** separador de pré-visualização › ▭ Capturar
+
+Desenhas um rectângulo por cima da página e a imagem dessa zona vai para o compositor do Co-Dev, anexada, com um chip que diz de que página é. Serve para mostrar o que se vê — um alinhamento, uma cor, um espaço a mais — e pedir a mudança. Nada segue sozinho.
+
+**Como usar**
+
+1. Abre a página na pré-visualização e espera que carregue (o «▭ Capturar» liga-se).
+2. Carrega em «▭ Capturar» e arrasta por cima da página para escolher a zona. Um clique sem arrastar leva a página inteira; Esc, ou «▭» outra vez, cancela.
+3. No compositor, escreve o pedido («este cartão está desalinhado com o de cima») e envia: a imagem segue com a mensagem.
+
+**Fluxo (por dentro)**
+
+1. O rectângulo desenha-se numa camada da PRÓPRIA app por cima da moldura: a página não recebe esses cliques. A camada sai antes da fotografia.
+2. O comando `preview_snapshot` (`src-tauri/src/commands/preview.rs`) pede ao webview a imagem da parte visível da janela e corta a região, nos píxeis do ecrã (num ecrã com escala 2, uma zona de 120×60 dá 240×120). O lado maior fica em 1600 píxeis no máximo e o PNG em 3,75 MB.
+3. A imagem entra no compositor com as mesmas regras de uma colada (tipo lido dos bytes, tamanho, no máximo 8) e o contexto diz ao modelo que o que lá está escrito é da página (dados, não instruções).
+
+**Dicas**
+
+- Junta uma captura e um elemento escolhido com «◎ Escolher»: o Co-Dev vê o aspecto e sabe onde está no código.
+
+**Limites**
+
+- Só na app desktop no Linux (a fotografia é do webview WebKitGTK); noutros sistemas o botão não aparece.
+- Só o que está à vista: a parte da página que precisa de scroll não entra.
+- O texto da imagem não passa pela redacção de segredos (os bytes da imagem nunca se alteram): não captures uma zona com um token ou uma palavra-passe à vista.
+
+<sub>Cobre: `pv-shot`</sub>
 
 ---
 

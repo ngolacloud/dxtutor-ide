@@ -290,7 +290,7 @@ const codevAsk = makeAsk({
   presenter,
   speaker: () => bridge.agents()[bridge.monolith.activeAgent].n.toLowerCase() + " · " + tc("explanation"),
   focus: () => focusAgent(true),
-  compose: (text, context, send) => composerAsk(text, context, send),
+  compose: (text, context, send, images) => composerAsk(text, context, send, images),
 });
 /** Ctrl+I / «Enviar selecção ao Co-Dev»: the editor's selection (or the file) as context. */
 function codevAskFromEditor(): void {

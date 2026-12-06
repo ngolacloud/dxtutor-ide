@@ -27,6 +27,7 @@ import {
   formatSize,
   isTextFile,
   isImageFile,
+  imageKindOf,
   imagesOf,
   base64OfDataUrl,
   MAX_IMAGE_BYTES,
@@ -479,7 +480,13 @@ bus.on("agent:run", ({ active }) => composerRunChanged(active));
 
 /** `codev.ask` lands here: the context becomes removable chips, the question goes into the
  *  box, and with `send` it is sent as if the human pressed Enter. */
-export function composerAsk(text: string, context: Array<{ kind: string; label: string; text?: string; path?: string }>, send: boolean): void {
+export function composerAsk(
+  text: string,
+  context: Array<{ kind: string; label: string; text?: string; path?: string }>,
+  send: boolean,
+  images: Array<{ name: string; data: string; size: number }> = [],
+): void {
+  for (const im of images) addImageData(im.name, im.data, im.size);
   for (const c of context) {
     if (c.kind === "file" && c.path && !c.text) {
       addMention(c.path);
@@ -574,6 +581,26 @@ function addImage(f: File): void {
     renderAttachments();
   };
   r.readAsDataURL(f);
+}
+
+/** H5c: an image another feature hands over (`codev.ask` with `images`: the preview's capture), with the same checks
+ *  as a pasted one — the kind read from the bytes, the size and how many. */
+function addImageData(name: string, data: string, size: number): void {
+  if (!host) return;
+  const h = host;
+  if (!imageKindOf(data)) {
+    h.toast(ti("imageKind", { name }));
+    return;
+  }
+  if (size > MAX_IMAGE_BYTES) {
+    h.toast(ti("imageTooBig", { name, size: formatSize(size) }));
+    return;
+  }
+  if (attachments.filter((a) => a.kind === "image").length >= MAX_IMAGES) {
+    h.toast(ti("imageLimit"));
+    return;
+  }
+  attachments.push({ id: "a" + ++attSeq, kind: "image", name, data, size });
 }
 
 /** H5c: an image pasted into the box (a screenshot in the clipboard) is attached; text pastes as before. */

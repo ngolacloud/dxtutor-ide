@@ -32,7 +32,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 379 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 380 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -1122,10 +1122,23 @@ editor (`kind: "preview"`) com a página que um servidor DESTA máquina serve. F
   Tauri continuam `for_main_frame_only`: a página não ganha IPC. A vista pergunta `hello` a cada carga e só liga o botão
   com o `ready`; só aceita mensagens da PRÓPRIA moldura (`event.source`) e uma `pick` só conta com a app armada (uma
   página não põe nada no compositor sozinha). O domínio (`domain/design.ts`) valida e corta cada campo; o inspector tira
-  o `value` dos campos `hidden`/`password`. A captura de uma região como imagem é a 9b. Medido na app real (passo
+  o `value` dos campos `hidden`/`password`. Medido na app real (passo
   `previewDesign` do auto-teste, Xvfb): a resposta da moldura cross-origin, a escolha forjada ignorada, o clique armado
   que não chega à página, o chip sem o valor escondido. Testes: `tests/preview.design.test.ts` (o inspector corre num
   iframe do jsdom), `cargo test -p dxtutor-ide --lib preview_design`.
+- **Capturar uma região (fase 9b):** o «▭ Capturar» desenha um rectângulo numa camada da APP por cima da moldura
+  (`.pv-region`; a página não recebe os cliques; um clique sem arrastar = a moldura inteira; Esc cancela;
+  `domain/capture.ts`) e a camada sai dois quadros antes da fotografia. `preview_snapshot(region, viewport)`
+  (`commands/preview.rs`, async, o comando 380): o `WebViewExt::snapshot` do WebKitGTK da parte VISÍVEL da janela
+  (dentro do `with_webview`, à espera num `spawn_blocking`, 10 s), cortada pela região em píxeis do ecrã (`k = largura da
+  imagem ÷ largura CSS`), ARGB32 pré-multiplicado → RGBA, o lado maior ≤ 1600 e o PNG ≤ 3,75 MB (o `MAX_IMAGE_BYTES` do
+  H5c; reduz para metade até caber) — tudo puro em `preview_design.rs` (`crop_of`, `rgba_of_argb32`, `fit`, `png_shot`).
+  Fora do Linux, `PREVIEW_SNAPSHOT_UNSUPPORTED` e o botão não aparece. O PNG entra no compositor pelo `codev.ask` (que
+  ganhou `images`) com as regras de uma imagem colada (`imageKindOf` lê o tipo dos bytes) e um chip `screenshot` que diz
+  que o que se vê é da página. Os bytes de uma imagem nunca passam pela redacção (H5c): a nota di-lo à pessoa. Medido na
+  app real (passo `previewShot`, Xvfb, escala 2): uma região de 120×60 CSS sobre um bloco vermelho chega como PNG
+  240×120 todo vermelho; o clique dá a moldura inteira. Testes: `tests/preview.design.test.ts`, `tests/codev.ask.test.ts`,
+  `tests/codev.composer.test.ts`, `cargo test -p dxtutor-ide --lib preview_design`.
 
 ## As quotas dos fornecedores na barra de estado (`ui-app/src/features/quota/`, `tutor_agent::quota`, 2026-12-05)
 

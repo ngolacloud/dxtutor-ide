@@ -10,6 +10,7 @@
 import type { PreviewService, PreviewTab } from "../application/preview-service";
 import type { PreviewError } from "../domain/url";
 import { designCommand, parseDesignMessage, type DesignCommand, type PickedElement } from "../domain/design";
+import { captureBox, type Box } from "../domain/capture";
 import type { PreviewKey } from "./messages";
 
 type T = (k: PreviewKey, p?: Record<string, string | number>) => string;
@@ -39,7 +40,15 @@ interface Frame {
 export interface DesignHooks {
   listen(handler: (e: MessageEvent) => void): () => void;
   pick(tabId: string, element: PickedElement): void;
+  /** a captura de uma região (fase 9b): `box` em píxeis CSS do webview, `viewport` a largura dele. Sem ela (ou com
+   *  `canCapture` falso: o browser) o «▭» não aparece. */
+  capture?(tabId: string, box: Box, viewport: number): Promise<void>;
+  canCapture?(): boolean;
 }
+
+/** Dois quadros: o que a camada de selecção tapava sai do ecrã antes da fotografia. */
+const twoFrames = (): Promise<void> =>
+  new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -52,7 +61,10 @@ export function makePreviewView(svc: PreviewService, t: T, design?: DesignHooks)
   const frames = new Map<string, Frame>();
   let active: string | null = null;
   let slot: HTMLElement | null = null;
-  let bar: { input: HTMLInputElement; err: HTMLElement; pick: HTMLButtonElement | null; hint: HTMLElement } | null = null;
+  let bar: { input: HTMLInputElement; err: HTMLElement; pick: HTMLButtonElement | null; shot: HTMLButtonElement | null; hint: HTMLElement } | null = null;
+  /** a captura em curso: a camada de selecção por cima da moldura do separador `id` */
+  let drawing: { id: string; layer: HTMLElement } | null = null;
+  let shooting = false;
   let ro: ResizeObserver | null = null;
 
   const ebody = (): HTMLElement | null => document.getElementById("ebody")?.parentElement ?? null;
@@ -160,6 +172,93 @@ export function makePreviewView(svc: PreviewService, t: T, design?: DesignHooks)
     }
     bar.hint.textContent = picking ? t("designPicking") : "";
     bar.hint.hidden = !picking;
+    if (bar.shot) {
+      const can = !!f && tab.state === "shown" && !shooting;
+      const on = drawing?.id === tab.id;
+      bar.shot.disabled = !can;
+      bar.shot.title = shooting ? t("shotBusy") : can ? (on ? t("shotCancel") : t("shotTitle")) : t("shotOff");
+      bar.shot.classList.toggle("on", on);
+      bar.shot.setAttribute("aria-pressed", String(on));
+    }
+  }
+
+  function stopDrawing(): void {
+    if (!drawing) return;
+    drawing.layer.remove();
+    drawing = null;
+    refreshBar();
+  }
+
+  /** Desenha a região por cima da moldura (no documento da app: a página não recebe estes cliques). Um clique sem
+   *  arrastar captura a moldura inteira; Esc cancela. */
+  function startDrawing(id: string): void {
+    const f = frames.get(id);
+    if (!f || !design?.capture) return;
+    if (drawing) {
+      const same = drawing.id === id;
+      stopDrawing();
+      if (same) return;
+    }
+    arm(id, false);
+    const layer = el("div", "pv-region");
+    layer.tabIndex = -1;
+    const sel = el("div", "pv-sel");
+    sel.hidden = true;
+    const tip = el("div", "pv-region-tip", t("shotDrawing"));
+    layer.append(sel, tip);
+    f.wrap.append(layer);
+    drawing = { id, layer };
+    let start: { x: number; y: number } | null = null;
+    const local = (e: MouseEvent) => {
+      const r = layer.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    };
+    layer.onmousedown = (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      start = { x: e.clientX, y: e.clientY };
+      tip.hidden = true;
+    };
+    layer.onmousemove = (e) => {
+      if (!start) return;
+      const r = layer.getBoundingClientRect();
+      const a = { x: start.x - r.left, y: start.y - r.top };
+      const b = local(e);
+      sel.hidden = false;
+      sel.style.left = `${Math.min(a.x, b.x)}px`;
+      sel.style.top = `${Math.min(a.y, b.y)}px`;
+      sel.style.width = `${Math.abs(b.x - a.x)}px`;
+      sel.style.height = `${Math.abs(b.y - a.y)}px`;
+    };
+    layer.onmouseup = (e) => {
+      if (!start || e.button !== 0) return;
+      const fr = f.iframe.getBoundingClientRect();
+      const box = captureBox(start, { x: e.clientX, y: e.clientY }, { x: fr.left, y: fr.top, width: fr.width, height: fr.height });
+      start = null;
+      stopDrawing();
+      void shoot(id, box);
+    };
+    layer.onkeydown = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        stopDrawing();
+      }
+    };
+    layer.focus();
+    refreshBar();
+  }
+
+  async function shoot(id: string, box: Box): Promise<void> {
+    if (!design?.capture || shooting) return;
+    shooting = true;
+    refreshBar();
+    try {
+      await twoFrames();
+      await design.capture(id, box, document.documentElement.clientWidth);
+    } finally {
+      shooting = false;
+      refreshBar();
+    }
   }
 
   /** Uma ordem à moldura. O destino é `*`: a ordem não leva nada e a página pode ter mudado de origem. */
@@ -251,10 +350,19 @@ export function makePreviewView(svc: PreviewService, t: T, design?: DesignHooks)
       button("pv-ext", "↗", t("external"), () => svc.openExternal(id)),
     );
     let pick: HTMLButtonElement | null = null;
+    let shot: HTMLButtonElement | null = null;
     if (design) {
-      pick = button("pv-design", t("design"), t("designOff"), () => arm(id, !frames.get(id)?.picking));
+      pick = button("pv-design", t("design"), t("designOff"), () => {
+        stopDrawing();
+        arm(id, !frames.get(id)?.picking);
+      });
       pick.disabled = true;
       top.append(pick);
+      if (design.capture && (design.canCapture?.() ?? true)) {
+        shot = button("pv-shot", t("shot"), t("shotOff"), () => startDrawing(id));
+        shot.disabled = true;
+        top.append(shot);
+      }
     }
     const err = el("div", "pv-err");
     err.hidden = true;
@@ -266,8 +374,9 @@ export function makePreviewView(svc: PreviewService, t: T, design?: DesignHooks)
     host.append(root);
     active = id;
     slot = space;
-    bar = { input, err, pick, hint };
+    bar = { input, err, pick, shot, hint };
     disarmOthers(id);
+    if (drawing && drawing.id !== id) stopDrawing();
     ro?.disconnect();
     if (typeof ResizeObserver !== "undefined") {
       ro = new ResizeObserver(() => place());
@@ -286,6 +395,7 @@ export function makePreviewView(svc: PreviewService, t: T, design?: DesignHooks)
     }
     if (!current || !svc.has(current)) {
       disarmOthers(null);
+      stopDrawing();
       active = null;
       slot = null;
       bar = null;
@@ -298,11 +408,12 @@ export function makePreviewView(svc: PreviewService, t: T, design?: DesignHooks)
   function drop(id: string): void {
     const f = frames.get(id);
     if (!f) return;
+    if (drawing?.id === id) stopDrawing();
     f.iframe.src = "about:blank";
     f.wrap.remove();
     frames.delete(id);
     if (active === id) sync(null);
   }
 
-  return { mount, sync, drop, place, arm: (id: string, on: boolean) => arm(id, on) };
+  return { mount, sync, drop, place, arm: (id: string, on: boolean) => arm(id, on), capture: (id: string) => startDrawing(id) };
 }
