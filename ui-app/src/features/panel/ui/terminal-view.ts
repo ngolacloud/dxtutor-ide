@@ -365,7 +365,7 @@ export function isAppKey(e: KeyboardEvent): boolean {
   if (e.key === "F1") return true;
   if (!c || e.altKey) return false;
   if (e.code === "Backquote") return true;
-  if (e.shiftKey) return ["KeyP", "KeyE", "KeyF", "KeyG", "KeyM", "KeyX", "KeyD", "KeyT", "KeyA", "Digit5"].includes(e.code);
+  if (e.shiftKey) return ["KeyP", "KeyE", "KeyF", "KeyG", "KeyM", "KeyX", "KeyD", "KeyT", "KeyA", "KeyJ", "Digit5"].includes(e.code);
   return ["KeyP", "KeyB", "KeyJ", "Comma"].includes(e.code);
 }
 

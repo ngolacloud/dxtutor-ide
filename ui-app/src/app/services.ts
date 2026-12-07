@@ -160,6 +160,8 @@ export interface Services {
   };
   /** fase 6 (features/inbox, que avalia depois de todos os que lê): a caixa «Precisa de ti» */
   inbox: { open(): void; count(): number };
+  /** fase 11 (features/jump, que avalia depois das sessões e das worktrees): a paleta de salto (Ctrl+Shift+J) */
+  jump: { open(): void };
   /** r23 F4c/F5a: the Vault the IDE is signed in to (features/vault, que avalia depois do Ops), null otherwise */
   vault: { signedIn: () => { addr: string; namespace: string | null } | null };
   /** a disposição da janela (features/layout, que avalia depois da moldura): os atalhos globais (F11, Ctrl+K Z)

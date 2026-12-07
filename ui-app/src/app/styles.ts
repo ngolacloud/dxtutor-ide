@@ -66,3 +66,4 @@ import "../features/quota/styles.css";
 import "../features/worktrees/styles.css";
 import "../features/inbox/styles.css";
 import "../features/schedules/styles.css";
+import "../features/jump/styles.css";

@@ -32,6 +32,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Worktrees prontas a usar: o que cada worktree nova recebe](#worktrees-prontas-a-usar-o-que-cada-worktree-nova-recebe) — 3 acções
 - [A caixa «Precisa de ti»](#a-caixa-precisa-de-ti) — 2 acções
 - [Agentes agendados: o Co-Dev a trabalhar sozinho, a horas certas](#agentes-agendados-o-co-dev-a-trabalhar-sozinho-a-horas-certas) — 3 acções
+- [Paleta de salto: ir de uma vez para uma conversa, um agente, um separador, uma worktree ou um projecto](#paleta-de-salto-ir-de-uma-vez-para-uma-conversa-um-agente-um-separador-uma-worktree-ou-um-projecto) — 1 acção
 
 ---
 
@@ -3875,6 +3876,50 @@ Agenda um pedido ao Co-Dev para a pasta aberta, a partir de um modelo («Rever o
 - Um agente que já está a correr não se corre outra vez até acabar.
 
 <sub>Cobre: `schedules:run`, `schedules:pause`, `schedules:resume`, `schedules:remove`, `schedule_run`, `schedule_pause`, `schedule_remove`</sub>
+
+---
+
+## Paleta de salto: ir de uma vez para uma conversa, um agente, um separador, uma worktree ou um projecto
+
+Com várias conversas do Co-Dev, agentes externos, worktrees e separadores abertos ao mesmo tempo, procurar onde está cada coisa custa cliques. A paleta de salto junta tudo numa lista — primeiro o que precisa de ti, depois o que está a trabalhar, os separadores, o que acabou e ainda não viste — e uma escolha leva-te lá.
+
+<sub>Código: `ui-app/src/features/jump/`, `ui-app/src/features/sessions/domain/tree.ts`, `ui-app/src/features/palette.ts` · revisto em 2026-12-07</sub>
+
+| Acção | Onde |
+|---|---|
+| [Saltar para…](#saltar-para) | atalho › Ctrl+Shift+J · paleta › Ir: Saltar para… |
+
+### Saltar para…
+
+**Onde:** atalho › Ctrl+Shift+J · paleta › Ir: Saltar para…
+
+Abre a paleta com as conversas do Co-Dev, os agentes externos, as issues à espera, os separadores abertos do editor, as worktrees e os projectos do workspace; cada linha diz o tipo, o estado, o projecto, o ramo e há quanto tempo. Escolher uma linha abre-a.
+
+**Como usar**
+
+1. Carrega em Ctrl+Shift+J (também com o foco num terminal: a tecla é da app).
+2. Escreve para filtrar: o título procura-se letra a letra, como no Ctrl+P; o resto da linha (estado, projecto, ramo, caminho) por palavras — «precisa web» mostra só o que precisa de ti no projecto web.
+3. Enter (ou um clique) leva-te lá; Esc fecha.
+
+**Fluxo (por dentro)**
+
+1. A lista é a MESMA árvore da barra lateral «Sessions» (projecto → checkout → conversa/agente), lida no momento em que a paleta abre, mais os separadores do editor. Nada fica guardado à parte.
+2. A ordem: o que precisa de ti (uma decisão, hunks por rever), o que trabalha, os separadores pela ordem da barra, o que acabou e ainda não viste, o resto das conversas e agentes, as worktrees, os projectos e, por último, o separador onde já estás.
+3. Uma conversa abre-se no painel do Co-Dev e um agente no seu terminal (e deixam de estar por ver); um separador mostra-se; uma issue à espera abre a conversa do Co-Dev, onde está a faixa «Co-Devs».
+4. Uma worktree com alguém a trabalhar nela leva a essa conversa ou a esse agente; uma sem ninguém abre a vista dos recursos das worktrees (o que ocupa, os processos, adormecer, remover).
+5. Um projecto que não é o actual passa a sê-lo (como o clique na barra «Sessions») e a barra abre-se nele.
+
+**Dicas**
+
+- O ponto de cada linha tem a cor do estado, como na barra «Sessions»: amarelo precisa de ti, verde a trabalhar, vermelho falhou.
+
+**Limites**
+
+- Sem pasta aberta (e no browser) só há os separadores.
+- Os projectos só aparecem num workspace com mais de um projecto.
+- O Ctrl+J continua a abrir e fechar o painel inferior, como no VS Code.
+
+<sub>Cobre: `cmd:Go: Jump To…`</sub>
 
 ---
 
