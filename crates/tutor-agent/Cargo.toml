@@ -26,7 +26,7 @@ regex = "1"
 toml = { workspace = true }
 # line diff for `write` over an existing file: only the changed lines become hunks
 # (docs/v2/RF-CODEV-STREAM.md, D3)
-similar = "2.7"
+similar = "3.2"
 
 [target.'cfg(unix)'.dependencies]
 # matar o grupo de processos do bash (timeout/cancelamento) sem deixar netos vivos
