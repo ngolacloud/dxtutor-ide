@@ -34,11 +34,13 @@ pub mod devcontainer;
 pub mod dictation;
 pub mod eval;
 mod fsops;
+mod git_ai;
 pub mod gitops;
 mod grants;
 pub mod headless;
 pub mod ide_tool;
 mod keys;
+mod learn_complete;
 mod llm;
 mod llm_policy;
 mod lsp;
@@ -46,6 +48,7 @@ pub mod missions;
 pub mod pair;
 mod place;
 pub mod ports;
+mod preview_design;
 mod pricing_tool;
 pub mod problems;
 mod procs;
@@ -61,6 +64,7 @@ pub mod study;
 pub mod testexec;
 mod vsix;
 pub mod workspace;
+mod worktree_resources;
 mod worktree_setup;
 
 // Comandos extraídos para `commands/<feature>.rs` (Etapa 3). Importados por nome
@@ -102,7 +106,7 @@ use commands::codev_autonomy::{
 };
 use commands::codev_review::{
     codev_review_accept_risk, codev_review_cancel, codev_review_integrate, codev_review_request,
-    codev_review_revoke_risk, codev_review_state,
+    codev_review_revoke_risk, codev_review_state, project_issue_process,
 };
 use commands::codev_worktree::{
     codev_claims, codev_worktree_commit, codev_worktree_create, codev_worktree_file,
@@ -132,11 +136,12 @@ use commands::git::{
     gh_prs, gh_prs_for, gh_runs_for, gh_status, git_amend, git_blame, git_branch, git_branches,
     git_changes, git_checkout, git_clone, git_clone_plan, git_commit, git_commit_paths,
     git_compare, git_conflict_stages, git_create_branch, git_diff, git_diff_range, git_history,
-    git_hunks, git_lane_commit, git_log, git_merge, git_predict_conflicts, git_rebase, git_refs,
-    git_show, git_show_path, git_stage, git_stage_all, git_stage_hunks, git_stash, git_sync,
-    git_sync_plan, git_undo_list, git_undo_plan, git_undo_restore, git_undo_snapshot, git_unstage,
-    git_worktree,
+    git_hunks, git_lane_commit, git_log, git_merge, git_pr_create, git_pr_plan,
+    git_predict_conflicts, git_rebase, git_refs, git_show, git_show_path, git_stage, git_stage_all,
+    git_stage_hunks, git_stash, git_sync, git_sync_plan, git_undo_list, git_undo_plan,
+    git_undo_restore, git_undo_snapshot, git_unstage, git_worktree,
 };
+use commands::git_ai::{git_ai_commit_message, git_ai_pr_message};
 use commands::hood::{hood_line_asm, hood_python_bytecode, measure_growth};
 use commands::iac::{iac_apply_command, iac_pipeline_run, iac_state};
 use commands::llm_policy::{llm_gateway_routes, llm_policy_status, quota_status};
@@ -146,6 +151,7 @@ use commands::metrics::{
     metrics_token_set,
 };
 use commands::missions::{compile_pipeline, run_drill, run_measured, trace_execution};
+use commands::notify::notify_desktop;
 use commands::ops::{
     ops_cloud_inventory, ops_cloud_status, ops_iac_dirs, ops_iac_plan, ops_kube_history,
     ops_kube_state,
@@ -157,6 +163,7 @@ use commands::platform::{
     pr_infra_review, pr_review_submit, queue_handover, queue_items, queue_verify,
 };
 use commands::plugins::{plugin_install, plugin_list, plugin_remove};
+use commands::preview::preview_snapshot;
 use commands::protect::{
     protect_hook_install, protect_hook_plan, protect_learn, secret_scan, secret_scan_allow,
 };
@@ -166,13 +173,16 @@ use commands::runbook::{
 };
 use commands::sandbox::{compose_ps, get_sandbox_engine, set_sandbox_engine};
 use commands::scaffold::{project_new, project_new_plan, project_templates};
+use commands::schedules::{
+    schedule_add, schedule_pause, schedule_plan, schedule_remove, schedule_run, schedules_status,
+};
 use commands::search::{
     detect_projects, list_files, read_folder_sources, run_plan, search_project, workspace_projects,
 };
 use commands::study::{
     course_prepare, course_prepare_status, get_course, get_glossary, get_study_guide,
-    learn_cluster_delete, learn_cluster_start, learn_cluster_status, learn_run, list_courses,
-    list_phases, request_fix, request_hint, request_plan, study_policy, submit_step,
+    learn_cluster_delete, learn_cluster_start, learn_cluster_status, learn_complete, learn_run,
+    list_courses, list_phases, request_fix, request_hint, request_plan, study_policy, submit_step,
 };
 use commands::tests::{
     list_tests, run_all_tests, run_path, run_test, run_tests, test_history, test_run, test_runners,
@@ -181,6 +191,7 @@ use commands::vault::{
     vault_dynamic, vault_kv_meta, vault_lease_revoke, vault_login_oidc, vault_login_token,
     vault_renew, vault_reveal_local, vault_reveal_read, vault_revoke, vault_status,
 };
+use commands::worktree_resources::{worktree_remove, worktree_sleep, worktrees_overview};
 
 use serde::Serialize;
 use tutor_core::{Level, Phase, StepKind};
@@ -978,6 +989,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(preview_design::plugin())
         .manage(pty::PtyState::default())
         .manage(lsp::LspState::default())
         .manage(procs::Procs::default())
@@ -1019,6 +1031,17 @@ pub fn run() {
                     &handle,
                     "protect://redacted",
                     serde_json::json!({"origin": origin, "count": count, "total": tutor_protect::redact::total()}),
+                );
+            });
+            // PII: a request carried personal values never seen before in this run — their kinds and how many the
+            // run knows, never the values (the map stays in this process)
+            let handle = _app.handle().clone();
+            tutor_protect::pii::on_new(move |origin, kinds| {
+                let known: usize = tutor_protect::pii::known().iter().map(|(_, n)| n).sum();
+                let _ = tauri::Emitter::emit(
+                    &handle,
+                    "protect://pseudonymized",
+                    serde_json::json!({"origin": origin, "kinds": kinds, "known": known}),
                 );
             });
             Ok(())
@@ -1096,6 +1119,8 @@ pub fn run() {
             git_conflict_stages,
             git_sync_plan,
             git_sync,
+            git_pr_plan,
+            git_pr_create,
             gh_status,
             gh_prs,
             gh_runs_for,
@@ -1184,6 +1209,8 @@ pub fn run() {
             codev_review_integrate,
             codev_review_accept_risk,
             codev_review_revoke_risk,
+            // o percurso da issue (requisitos → … → revisão), só leitura
+            project_issue_process,
             // Multi Co-Dev, fase 5 — a autonomia delegada e os pull requests (commands/codev_autonomy.rs)
             codev_autonomy_state,
             codev_autonomy_grant,
@@ -1218,6 +1245,7 @@ pub fn run() {
             trace_execution,
             submit_step,
             learn_run,
+            learn_complete,
             course_prepare_status,
             course_prepare,
             learn_cluster_status,
@@ -1302,6 +1330,19 @@ pub fn run() {
             llm_policy_status,
             llm_gateway_routes,
             quota_status,
+            notify_desktop,
+            preview_snapshot,
+            schedules_status,
+            schedule_plan,
+            schedule_add,
+            schedule_remove,
+            schedule_pause,
+            schedule_run,
+            worktrees_overview,
+            worktree_remove,
+            worktree_sleep,
+            git_ai_commit_message,
+            git_ai_pr_message,
             metrics_status,
             metrics_token_set,
             metrics_token_clear,

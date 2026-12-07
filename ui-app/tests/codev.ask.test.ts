@@ -91,6 +91,17 @@ describe("the ask use case", () => {
     await ask({ intent: "chat", text: "Sobre isto", context: [{ kind: "selection", label: "a.rs:1", text: "x" }] });
     expect(compose).toHaveBeenLastCalledWith("Sobre isto", [{ kind: "selection", label: "a.rs:1", text: "x" }], false);
   });
+
+  it("an image another feature hands over (the preview's capture) goes to the composer with the request", async () => {
+    const { p } = presenter();
+    const compose = vi.fn();
+    const ask = makeAsk({ sample: () => null, presenter: p as never, speaker: () => "co-dev", focus: () => undefined, compose });
+    const images = [{ name: "preview-localhost-3000-10x10.png", data: "iVBORw0KGgo=", size: 8 }];
+    await ask({ intent: "change", text: "", context: [{ kind: "screenshot", label: "localhost:3000 · 10×10", text: "Captura" }], images, send: false });
+    expect(compose).toHaveBeenCalledTimes(1);
+    expect(compose.mock.calls[0][2]).toBe(false);
+    expect(compose.mock.calls[0][3]).toEqual(images);
+  });
 });
 
 describe("codev.ask in the app", () => {

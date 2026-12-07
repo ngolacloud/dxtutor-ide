@@ -551,7 +551,7 @@ pub fn fill_secrets(
 /// error).
 pub fn os_random(n: usize) -> Result<Vec<u8>, String> {
     let mut b = vec![0u8; n];
-    getrandom::getrandom(&mut b).map_err(|e| format!("no random source: {e}"))?;
+    getrandom::fill(&mut b).map_err(|e| format!("no random source: {e}"))?;
     Ok(b)
 }
 

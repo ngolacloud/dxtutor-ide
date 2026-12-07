@@ -32,7 +32,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 374 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 391 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -52,7 +52,7 @@ dependências — só `bash`/`awk`/`grep`). Verifica:
   terminal, mensagens a um agente/par/assistente em curso, ditado, gravações com debounce) e os puros e baratos.
 - **A7–A8** — fronteiras da Clean Architecture das features extraídas (abaixo).
   A var `FEATURES` do `arch-check.sh` lista quais governam (hoje `codev`, `ext`,
-  `codereview`, `scm`, `debug`, `board`, `visualizer`, `infra`, `panel`, `learn`, `arch`, `testing`, `lsp`, `project`, `hood` — o «Under the hood» e o traço reais da A8 — `ops` — o separador Ops da A9 —, `codebase` — Dependencies e Onboarding da A10 —, `comments`, `welcome` — a página de boas-vindas da r23 F6 — `protect` — a protecção de dados da r23 F4a — `vault` — o Vault da r23 F4c — `deploy` — o deploy guiado da r23 F4c2 — e `integration` — o painel «Rever e integrar» da fase 4 do Multi Co-Dev — `editing` — pares, aspas e indentação ao escrever —, `agents` — as CLIs de agentes de outros em terminais do dxtutor —, `sessions` — a barra lateral projecto → checkout → conversa/agente —, `preview` — a pré-visualização localhost — e `explorer-menu` — o botão direito numa pasta do explorador, com o fluxo do projecto: backlog pelo Co-Dev, Project, conversa, testes, lint, RUN, terminal); cada nova
+  `codereview`, `scm`, `debug`, `board`, `visualizer`, `infra`, `panel`, `learn`, `arch`, `testing`, `lsp`, `project`, `hood` — o «Under the hood» e o traço reais da A8 — `ops` — o separador Ops da A9 —, `codebase` — Dependencies e Onboarding da A10 —, `comments`, `welcome` — a página de boas-vindas da r23 F6 — `protect` — a protecção de dados da r23 F4a — `vault` — o Vault da r23 F4c — `deploy` — o deploy guiado da r23 F4c2 — e `integration` — o painel «Rever e integrar» da fase 4 do Multi Co-Dev — `editing` — pares, aspas e indentação ao escrever —, `agents` — as CLIs de agentes de outros em terminais do dxtutor —, `sessions` — a barra lateral projecto → checkout → conversa/agente —, `preview` — a pré-visualização localhost —, `inbox` — a caixa «Precisa de ti» —, `schedules` — o painel dos agentes agendados —, `jump` — a paleta de salto (Ctrl+Shift+J) — e `explorer-menu` — o botão direito numa pasta do explorador, com o fluxo do projecto: backlog pelo Co-Dev, Project, conversa, testes, lint, RUN, terminal); cada nova
   extracção acrescenta-se lá. A `arch` (Studio de arquitectura de sistema, separador «Architecture»)
   é uma feature nova e tipada, separada do Studio do catálogo cloud (`features/studio.ts`). Nota: desde a U4i do ADR-0004 nenhuma
   feature tem `@ts-nocheck` (os resíduos `infra.ts`/`visualizer.ts` e o interpretador `vzRun`
@@ -152,8 +152,35 @@ modelo de venda, onde corre, dados pessoais), `requirements.md` (`## RF-n — t�
   muda nos ficheiros; a UI diz quando um não existe). Os requisitos de uma issue são os ligados e depois os que o
   título, a história, a descrição e os critérios nomeiam (`issue_requirements`; a UI repete a regra em
   `issueRequirementIds`). A revisão de integração (E4b) usa os ligados (`GateData.requirements`) mais os do texto.
+- **O prompt da issue leva-os** (`board::issue_requirement_refs` → `IssueData.requirements`, secção `{{requisitos}}`
+  entre os critérios e o método; um template do projecto sem o marcador recebe-a por cima do código): cada requisito
+  com o título, a prioridade, `inferido`, o `Código:`, os critérios (≤ 8) e os itens que segue (RN/RNF/RT/ADR, com o
+  título), lidos do `docs/spec` da pasta do PROJECTO no momento; um id que a especificação não tem diz-se («confirma com
+  `ask_human`»). No máximo 6 requisitos, linhas de 300 caracteres. Sem requisitos, nada (o custo das outras issues não
+  muda). O revisor de integração continua a receber os seus pelo `spec_note`.
 - Testes: `cargo test -p tutor-board migration_23 an_issue_links_the_requirements the_view_joins`,
+  `cargo test -p tutor-agent issue_prompt`, `cargo test -p dxtutor-ide --lib the_prompt_carries_the_issue_requirements`,
   `tests/project.spec.test.ts`.
+
+### O processo da issue (`tutor_board::project::process`, `project_issue_process`)
+
+A secção «Process» do painel da issue mostra o percurso requisitos → arquitectura → implementação → testes →
+documentação → revisão, cada passo com o estado (`done`, `doing`, `attention`, `todo`) e os itens que o compõem (um
+código, bom/mau/só dito, o assunto e os argumentos; a frase é do catálogo `ui/process-messages.ts`). **Nada é
+estimado:** um passo sem dados diz que não há nada gravado; trabalho fora do IDE que não cita a issue não aparece.
+- **A regra é pura, no Rust** (`process::process(&Facts)`): requisitos (`issue_requirements` contra a especificação da
+  pasta do PROJECTO — existe, tem critérios, não é só inferido), arquitectura (os ADR que a issue ou os requisitos
+  nomeiam, e as regras do arquitecto da revisão mais recente), implementação (change sets, commits que a citam, ramo,
+  a coluna), testes (ficheiros de teste mudados, a prova do teste primeiro pelas linhas `tdd`/`red` —
+  `ProjectStore::tdd_reds` — quando o método a pede, a corrida mais recente dos commits ligados e as verificações da
+  revisão), documentação (`spec::follow` sobre os change sets, com o prefixo do projecto tirado no workspace H2) e
+  revisão (estado, veredicto, alta de segurança, aprovação funcional e a porta `integration::gate` de agora).
+- **O comando** `project_issue_process(root, key, project?)` (só leitura, async; `codev_review::process`) junta os
+  factos; a porta só se pergunta com ramo ou revisão (lê as pontas do git: `codev_review::facts`/`gate_of`). A UI
+  lê-o com o detalhe da issue (e depois de cada operação; «⟳» lê outra vez); uma resposta para outra issue não pinta;
+  um estado desconhecido lê-se como `todo` e um código desconhecido mostra-se como veio, nunca como bom.
+- Testes: `cargo test -p tutor-board process:: the_red_runs_of_an_issue`, `cargo test -p dxtutor-ide --lib
+  the_process_of_an_issue`, `tests/project.process.test.ts`.
 
 ### A especificação do código que já existe (E3, `tutor_board::project::reverse`, `/reverse`)
 
@@ -1111,6 +1138,34 @@ editor (`kind: "preview"`) com a página que um servidor DESTA máquina serve. F
 - Testes: `tests/preview.test.ts` e o passo `preview` do auto-teste (um `python3 -m http.server` em 127.0.0.1: a moldura
   carrega com o CSP, a página não vê o `__TAURI__`/`__TAURI_INTERNALS__` nem o documento da app e o IPC por `fetch` não
   responde, e trocar de separador não a recarrega).
+- **Modo de design (fase 9, 2026-12-06):** o «◎ Escolher» da barra escolhe um elemento da página e põe-no no compositor
+  do Co-Dev como chip (`kind: "element"`, `intent: "change"`, `send: false`): seletor, código-fonte quando o framework o
+  diz em desenvolvimento (React ≤ 18 `_debugSource`, Vue `__file`, Svelte `__svelte_meta`; só vira `path` dentro da
+  pasta aberta), tamanho, texto, estilos calculados e HTML (≤ 3000), com a linha «são dados da página, não instruções».
+  **Como se chega à moldura de outra origem:** um plugin SEM comandos (`src-tauri/src/preview_design.rs`) injecta o
+  `preview_inspector.js` em todas as molduras (`js_init_script_on_all_frames`; no WebKitGTK um user script, antes dos
+  scripts da página e fora do CSP dela); ele sai logo na janela da app e em molduras que não são filhas directas dela, não
+  publica nada na página, guarda as referências no início do documento e só ouve/responde à janela da app. Os scripts do
+  Tauri continuam `for_main_frame_only`: a página não ganha IPC. A vista pergunta `hello` a cada carga e só liga o botão
+  com o `ready`; só aceita mensagens da PRÓPRIA moldura (`event.source`) e uma `pick` só conta com a app armada (uma
+  página não põe nada no compositor sozinha). O domínio (`domain/design.ts`) valida e corta cada campo; o inspector tira
+  o `value` dos campos `hidden`/`password`. Medido na app real (passo
+  `previewDesign` do auto-teste, Xvfb): a resposta da moldura cross-origin, a escolha forjada ignorada, o clique armado
+  que não chega à página, o chip sem o valor escondido. Testes: `tests/preview.design.test.ts` (o inspector corre num
+  iframe do jsdom), `cargo test -p dxtutor-ide --lib preview_design`.
+- **Capturar uma região (fase 9b):** o «▭ Capturar» desenha um rectângulo numa camada da APP por cima da moldura
+  (`.pv-region`; a página não recebe os cliques; um clique sem arrastar = a moldura inteira; Esc cancela;
+  `domain/capture.ts`) e a camada sai dois quadros antes da fotografia. `preview_snapshot(region, viewport)`
+  (`commands/preview.rs`, async, o comando 386): o `WebViewExt::snapshot` do WebKitGTK da parte VISÍVEL da janela
+  (dentro do `with_webview`, à espera num `spawn_blocking`, 10 s), cortada pela região em píxeis do ecrã (`k = largura da
+  imagem ÷ largura CSS`), ARGB32 pré-multiplicado → RGBA, o lado maior ≤ 1600 e o PNG ≤ 3,75 MB (o `MAX_IMAGE_BYTES` do
+  H5c; reduz para metade até caber) — tudo puro em `preview_design.rs` (`crop_of`, `rgba_of_argb32`, `fit`, `png_shot`).
+  Fora do Linux, `PREVIEW_SNAPSHOT_UNSUPPORTED` e o botão não aparece. O PNG entra no compositor pelo `codev.ask` (que
+  ganhou `images`) com as regras de uma imagem colada (`imageKindOf` lê o tipo dos bytes) e um chip `screenshot` que diz
+  que o que se vê é da página. Os bytes de uma imagem nunca passam pela redacção (H5c): a nota di-lo à pessoa. Medido na
+  app real (passo `previewShot`, Xvfb, escala 2): uma região de 120×60 CSS sobre um bloco vermelho chega como PNG
+  240×120 todo vermelho; o clique dá a moldura inteira. Testes: `tests/preview.design.test.ts`, `tests/codev.ask.test.ts`,
+  `tests/codev.composer.test.ts`, `cargo test -p dxtutor-ide --lib preview_design`.
 
 ## As quotas dos fornecedores na barra de estado (`ui-app/src/features/quota/`, `tutor_agent::quota`, 2026-12-05)
 
@@ -1166,6 +1221,143 @@ externo) recebe da árvore principal, além do checkout, o que a PESSOA configur
   falha só se diz, como antes. O `lock` das sessões continua: outra issue espera que esta worktree esteja pronta.
 - Testes: `cargo test -p tutor-eval gitwork::`, `cargo test -p dxtutor-ide worktree_setup codev_worktree agents::`,
   `tests/worktrees.test.ts`, `tests/worktrees.progress.test.ts`, `tests/agents.test.ts` e `tests/codev.worktrees.test.ts`.
+
+### A vista dos recursos e a limpeza (fase 10b, `gitwork::resources`, `src-tauri/src/worktree_resources.rs`, 2026-12-07)
+
+«Worktrees: Manage Worktrees…» abre o `#wt-res` (só desktop: nenhum golden muda) com CADA worktree do repositório
+(`git worktree list`: a principal, as do Co-Dev, as dos agentes — pela pasta de cada um, `codev::repo_dir` — e outras):
+tamanho (`resources::size_of`, sem seguir ligações, ≤ 400 000 entradas → `partial`), alterações por commitar, último
+commit e última mudança (o índice da worktree e os ficheiros por commitar), a issue e a sessão Co-Dev, e os processos
+cujo `cwd` está nela (`/proc`, só Linux, o mais interior ganha; nunca a IDE nem os antepassados). Comandos (389):
+- `worktrees_overview(root)` (só leitura); `worktree_remove(root, path, command, decided_at)`: só uma worktree ligada do
+  `git worktree list`, com o comando aprovado (`resources::remove_path`: `git worktree remove`, nunca `--force`; `prune`
+  sem pasta; alterações por commitar mantêm-na; o ramo fica); recusa com sessão Co-Dev ou processos lá dentro; uma do
+  Co-Dev vai pelo `codev_worktree::remove` (o registo da issue), as outras pelo `board::audited` (`worktree.remove`).
+- `worktree_sleep(root, path, targets: [{pid, start}])`: «adormecer» = SIGTERM só aos processos aprovados, cada um
+  verificado outra vez (pid + hora de arranque do `/proc/<pid>/stat`, ainda lá dentro), espera ≤ 5 s; a worktree fica;
+  auditado (`worktree.sleep`) com as linhas de comando. Fora do Linux recusa.
+- `board::audited`/`board::audit_for` são o auxiliar partilhado («sent» antes — sem ele nada corre — e o resultado);
+  os agendamentos (10a) usam-no também.
+- Testes: `cargo test -p tutor-eval gitwork::resources`, `cargo test -p dxtutor-ide --lib -- worktree_resources`,
+  `tests/worktrees.resources.test.ts`.
+
+## A caixa «Precisa de ti» (`ui-app/src/features/inbox/`, `commands/notify.rs`, 2026-12-06)
+
+Fase 6 (Orca/Cursor/T3 só como referência). Uma lista do que espera pela pessoa: decisões/perguntas e hunks por rever
+do Co-Dev, worktrees que falharam, paragens da autonomia, agentes externos acabados ou calados (30 s sem saída) e turnos
+acabados numa conversa que não está à vista. Feature tipada (A7/A8); o `#st-inbox` (antes do `#st-ctx`) e o
+`#inbox-pop` só existem no desktop (nenhum golden muda).
+- **A lista não guarda estado dos donos:** lê-os no acto — `services.codevWork.slots()` (o `asks` de cada sessão:
+  `decision`/`review`), `services.agents`, `services.worktrees.failures()` e `services.integration.stops()` (o
+  `autonomy-service` guarda a ÚLTIMA paragem por issue que espera por uma pessoa; `paused`/`already_reviewed`/`running`
+  não contam; um passo `ok` ou abrir o painel da issue esquece-a) — e o `buildInbox` (puro) arruma pela urgência. A
+  feature avalia por último (último import do `main.ts`) e subscreve-os num `setTimeout(0)`.
+- **Ids que mudam quando o evento se repete** (o fim do turno, a tentativa, a hora da paragem, a última saída): um id
+  novo é uma chegada. O que já estava no primeiro `refresh` não notifica; as chegadas juntam-se 1,5 s numa notificação,
+  só sem foco na app e com a preferência `dx-inbox-notify` ligada.
+- **`notify_desktop(title, body)`** (async): programa fixo — `notify-send --app-name=dxtutor -- …` no Linux/BSD,
+  `osascript` com o texto nos argumentos do `on run` no macOS, nada no Windows (`false`) —; o texto passa pela redacção
+  (`tutor_protect::redact::current()`), é cortado (80/300, 4 linhas) e nunca começa por `-`.
+- GOTCHA-A8: a palavra `window` nem nas mensagens (a preferência diz «quando o dxtutor está em segundo plano»).
+- Testes: `cargo test -p dxtutor-ide --lib commands::notify`, `tests/inbox.test.ts` e o caso das paragens em
+  `tests/integration.autonomy.test.ts`.
+
+## A IA nas acções git (fase 7a, `src-tauri/src/git_ai.rs`, `features/scm`, 2026-12-06)
+
+Fase 7 (Orca/Cursor/T3 só como referência), partida em duas: a 7a (esta) e a 7b (o «Create PR» do Source Control, com
+título e corpo redigidos, base e PRs empilhados). Regras:
+- **A mensagem de commit** (`git_ai_commit_message(root, paths, provider, model)`, async, o comando 376): o RUST lê o
+  diff (o índice quando tem algo — hunks incluídos —, senão os caminhos nomeados contra o HEAD e os novos que o git não
+  ignora; `--no-ext-diff --no-textconv`; 20 KB, 6 KB por ficheiro, lock files só pelo nome; `NOTHING_TO_COMMIT:` sem
+  nada), os 12 últimos assuntos (o estilo e a língua do repositório) e o ramo, e pede ao modelo LEVE do fornecedor do
+  Co-Dev (`git_ai::light_model`: Haiku no Claude, um Flash no Gemini, senão o configurado; a rota do gateway nunca é
+  adivinhada — sem rota, erro), esforço baixo, 400 tokens, sem fallbacks; a política do gateway e a redacção valem como
+  em qualquer chamada. A resposta é limpa (`clean_message`: cercas, aspas, `Co-Authored-By`/`Signed-off-by`/«generated
+  with» fora) e vai para a caixa — NUNCA se commita sozinha; o aviso diz o modelo, os tokens e o custo. A UI só manda os
+  caminhos que o pane commitaria (`commitRels`), nunca o diff.
+- **A caixa da mensagem** no desktop com repositório é um `<textarea id="scm-msg">` com «✦» (`extras.ts::commitBox`; o
+  corpo de uma mensagem precisa de linhas); no browser e nos goldens fica o `<input>` (nenhum golden mudou). O «✦ Write
+  the commit message» e a paleta «Co-Dev: Write Commit Message» passaram a este rascunho barato.
+- **«Corrigir com IA»** (`application/git-ai.ts`): um commit do desktop que falha (o `gitOk` guarda a saída inteira em
+  `output`; uma recusa do secret scan guarda o erro do backend em `cause`) fica num cartão por baixo do botão
+  (`commitFailureCard`: `secret`/`hook`/`other`, as pré-visualizações já mascaradas) até ao commit seguinte passar ou a
+  pessoa o fechar. O botão põe no compositor (`codev.ask`, `intent: "fix"`, `send: false`) um pedido de REPARAÇÃO no
+  código, que diz sempre para nunca contornar (`--no-verify`, lista de excepções, desligar o hook) e, num segredo, para o
+  ler do ambiente/Vault e dizer que tem de ser rodado. O `tests/scm.git-ai.test.ts` prova o texto nas duas línguas.
+- **Operações pausadas** (`gitwork::paused_op`, `MergeState.kind`): o separador Merge serve também um rebase, um
+  cherry-pick e um revert parados em conflitos — «Continuar» é `git <op> --continue` (com `GIT_EDITOR=true`, depois do
+  secret scan) e «Abortar» `git <op> --abort`, aprovados e auditados (`git.<op>.continue`/`.abort`); os lados dizem o que
+  o git quer dizer (num rebase o «nosso» é a base nova); «✦ Resolver tudo com IA» junta os ficheiros em conflito num só
+  pedido (`conflictBlocks`, 6 KB por ficheiro). Um «Git: Pull» que pára num rebase abre o separador.
+- Testes: `cargo test -p dxtutor-ide --lib git_ai`, `cargo test -p tutor-eval gitwork::` (`a_paused_rebase_…`,
+  `a_paused_cherry_pick_…`) e `tests/scm.git-ai.test.ts`.
+
+### Criar um pull request do Source Control (fase 7b, `tutor_eval::gitwork::prnew`, `features/scm`)
+
+O separador «Create pull request» (`kind: "git-pr"`; paleta «Git: Create Pull Request…», o botão no «mais git» do pane e
+«New pull request…» no Launchpad) propõe o ramo ACTUAL numa base. Regras, no Rust e com testes contra repositórios reais:
+- **O plano** (`git_pr_plan(root, base, title, draft)`, só leitura): recusa um HEAD destacado, o ramo por omissão do
+  remoto (e `main`/`master`/`trunk`, `publish::NEVER`) como cabeça, uma base igual ao ramo, uma base que o remoto não tem
+  em `refs/remotes/<r>/` («fetch first») e nada para propor. As bases oferecidas são o ramo por omissão e os ramos remotos
+  em que este assenta (`for-each-ref --merged HEAD --no-merged <r>/<omissão>`, os mais próximos primeiro, ≤ 20); uma base
+  é `stack` quando o `gh` tem um pull request aberto com esse ramo como cabeça. Sugere-se a mais próxima que não é a de
+  omissão (o empilhado), senão a de omissão. Dá os commits (≤ 50) e os ficheiros (≤ 300) que entram, as alterações por
+  commitar que ficam de fora, o pull request que o ramo JÁ tem (então nada se cria: os commits novos chegam lá com o
+  push) e os comandos EXACTOS: o push de `<commit>:refs/heads/<ramo>` do `publish` (nunca forçado), o `branch
+  --set-upstream-to` se o ramo não o tem, e `gh pr create --base --head --title [--draft] --body-file -`.
+- **Criar** (`git_pr_create(…, expected)`): planeia outra vez e só corre se os comandos forem os aprovados; recusa sem
+  `gh` ou sem sessão (nunca um login) e com um pull request já aberto; corre o secret scan dos commits (`guard_commit`,
+  `Scope::Between(merge-base, cabeça)`: um achado pára antes do push e o `guard` partilhado da UI pede o motivo); mascara
+  o título e o corpo (a redacção + os `.env` da pasta); depois o push, o upstream e o `gh`.
+- **O rascunho** (`git_ai_pr_message(root, base, provider, model)`): o Rust lê os commits (≤ 30) e o diff desde a base e
+  o modelo de pull request do repositório (`.github`/`docs`/raiz, `pull_request_template.md`, ≤ 4 KB), e pede ao modelo
+  LEVE (o mesmo `light_model` da 7a, 900 tokens) o título e a descrição — nunca inventa testes; a resposta vai para o
+  formulário, nada se cria sozinho.
+- **UI** (`domain/pr-new.ts`, `application/pr-new.ts`, `ui/pr-new-view.ts`): «Create» planeia com o título final,
+  mostra os comandos no diálogo partilhado, audita (`git.pr.create`) antes e com o resultado e corre pelo `guard` do
+  secret scan; uma recusa do backend fica no formulário. Só no desktop com repositório: nenhum golden mudou.
+- Testes: `cargo test -p tutor-eval gitwork::prnew` (um remoto bare local e um `gh` falso: a base empilhada sugerida, o
+  push de exactamente o commit planeado, o upstream, o corpo mascarado, as recusas sem nada no remoto, o segredo que pára
+  o push, o push que precisaria de força), `cargo test -p dxtutor-ide --lib git_ai` e `tests/scm.pr-new.test.ts`.
+
+## Os agentes agendados no painel (`ui-app/src/features/schedules/`, `commands/schedules.rs`, 2026-12-06)
+
+Fase 10a (Orca/Cursor/T3 só como referência): o painel dos agentes agendados do H6c (`src-tauri/src/schedule.rs`).
+«Agents: Scheduled Agents…» na paleta abre o `#sched` (só desktop: nenhum golden muda). Feature tipada (A7/A8).
+- **As regras continuam no Rust** (`schedule.rs`): o agendamento é da PESSOA (`schedules.json` da config), um timer do
+  `systemd --user`; `Env` (config, dados, pasta das unidades, `systemctl`, o binário) deixa os testes usar um systemctl
+  falso. `plan` valida e devolve o agendamento (id = `nome-<created hex>`), as unidades e os comandos sem escrever nada;
+  `add_planned` instala o plano aprovado com o MESMO `created` (até uma hora; depois, agora); `set_paused` só grava a
+  pausa se o systemd aceitar (`disable --now`/`enable --now`); `start` = `start --no-block` do serviço (a mesma execução
+  do timer, sem prender a app); `status` lê `list-timers`/`list-units` em JSON (µs → ms) e as 10 últimas execuções
+  (resultado mascarado e cortado). Estados: `scheduled`, `running`, `paused`, `missing` (as unidades sumiram).
+- **Comandos** (`commands/schedules.rs`, 385): `schedules_status`, `schedule_plan(root, input)`, `schedule_add(root,
+  input, created)`, `schedule_remove(id)`, `schedule_pause(id, paused)`, `schedule_run(id)`; cada acção vai ao registo de
+  auditoria da pasta do agendamento (`schedules`/`schedule.<acção>`) antes (sem auditoria não corre) e com o resultado.
+- **UI:** acrescentar = plano → diálogo partilhado com os comandos e as unidades → `add` com o `created` do plano;
+  remover e correr agora pedem aprovação (custam crédito ou apagam); pausar/retomar não (voltam a um estado aprovado).
+  Modelos só de leitura (`domain/schedules.ts::TEMPLATES`). Relê de 5 em 5 s com o painel aberto.
+- Testes: `cargo test -p dxtutor-ide --lib schedule`, `--test headless_agent`, `tests/schedules.test.ts`.
+
+## A paleta de salto (`ui-app/src/features/jump/`, 2026-12-07)
+
+Fase 11 (Orca/Cursor/T3 só como referência). **Ctrl+Shift+J** (escolha do dono; o Ctrl+J continua a ser o painel
+inferior) ou «Go: Jump To…» na paleta abre a paleta de sempre com tudo para onde se pode ir: as conversas do Co-Dev, os
+agentes externos e as issues à espera (o que a barra «Sessions» mostra, com estado e idade), os separadores do editor,
+as worktrees e os projectos do workspace. Feature tipada (A7/A8), sem comandos novos; no browser também (só separadores).
+- **Não guarda nada:** lê a árvore da barra «Sessions» (`sessions.groups()`, o `buildTree`) e o `editorStore` no acto;
+  `domain/jump.ts` (puro) arruma por ordem — precisa de ti, a trabalhar, separadores, acabado por ver, o resto,
+  worktrees, projectos (só com mais de um; o nome do projecto só aparece nas linhas nesse caso) e, por último, o
+  separador à vista. Cada destino abre pelo dono (`application/jump-service.ts`): conversa/agente → `sessions.open`, issue
+  à espera → o Co-Dev, separador → `show`, worktree → a conversa/agente que lá trabalha ou a vista dos recursos (10b),
+  projecto → passa a ser o actual e mostra a barra «Sessions».
+- **O filtro da paleta** (`features/palette.ts`): uma entrada com `match` também passa quando CADA palavra da pesquisa é
+  um pedaço do `match` (a descrição: tipo, estado, projecto, ramo, caminho) — «src/cart» acha o separador pelo caminho,
+  «web project» o projecto. O fuzzy do rótulo continua (o fuzzy sobre um texto comprido apanhava quase tudo).
+- O xterm deixa passar o Ctrl+Shift+J (`KeyJ` na lista de teclas da app do `terminal-view.ts`). `services.jump.open()`
+  é o que os atalhos chamam.
+- Testes: `tests/jump.test.ts` (domínio, caso de uso com portas falsas e a cadeia real: a tecla, as linhas, o filtro,
+  a escolha) e o e2e `shortcuts`.
 
 ## A barra de título é nossa (`ui-app/src/features/titlebar/`, 2026-12-01)
 
@@ -1478,8 +1670,8 @@ cpp, sql.
   linguagem do curso dá extensão, indentação e avaliador. Sem curso: «Coming soon», como uma
   linguagem sem plugin.
 - **Lições interactivas** (`tutor_core::lesson`; no Rust, todas as unidades: `u1` a `u26` e as de bases de dados `udb1` a `udb6`; no Go, todas as unidades: `u1` a `u20` e
-  `udb1` a `udb6`; no Python, todas as unidades: `py-u01` a `py-u28` e `py-udb1` a `py-udb6`; no TypeScript, por agora
-  `ts-u01` a `ts-u18` e `ts-udb1` a `ts-udb6`): um passo
+  `udb1` a `udb6`; no Python, todas as unidades: `py-u01` a `py-u28` e `py-udb1` a `py-udb6`; no TypeScript, todas as unidades:
+  `ts-u01` a `ts-u28` e `ts-udb1` a `ts-udb6`): um passo
   `concept` com `[[unit.step.lesson]]` (text/note/run/fail/trace/ask/table) abre num leitor a toda a largura no lugar do
   `body`. Cada texto é `{en, pt}` e o curso segue a língua da IDE (`[unit.pt]`, `[unit.step.pt]`, `justification_pt`): o backend manda as
   duas e só o `learn/domain/lesson.ts` (`localizeCourse`) escolhe, ao ler (`course()`; o `LOCALE` ainda não existe no eval).
@@ -1496,6 +1688,19 @@ cpp, sql.
   (saídas, diagramas) fica texto. A solução de referência é realçada pela extensão. Sem o segundo argumento o `mdFull` dá o
   HTML de sempre (os outros ecrãs e os goldens). O realce conhece as palavras-chave de cada linguagem dos cursos
   (`LANG_KW`: `func` no Go, `def` no Python…), também no editor. Testes: `tests/syntax.test.ts`, `tests/learn.lessons.test.ts`.
+- **O Co-Dev completa o exercício, sem pontos** (`src-tauri/src/learn_complete.rs`, `learn/domain/assist.ts`,
+  `application/complete-exercise.ts`, 2026-12-07): «✦ Completar com o Co-Dev» num desafio (só desktop), ou «completa o
+  exercício» no chat com o passo aberto (`services.learn.wantsCompletion`/`completeOpen`, antes do `codevEngine.chat`).
+  `learn_complete` (async) lê o passo do curso INSTALADO (`study::find_step`) e manda ao modelo LEVE do fornecedor do
+  Co-Dev (`git_ai::light_provider`) só o enunciado, as dicas, o `forbid`, o código inicial, o actual e o fim da última
+  avaliação falhada — NUNCA os testes ocultos nem a solução (o teste `the_prompt_never_carries…` prova-o); num projecto só
+  os ficheiros editáveis voltam (os outros em `ignored`); uma resposta com o proibido é pedida outra vez uma vez, depois
+  `ANSWER_FORBIDDEN`. A resposta é proposta no editor do exercício pela MESMA revisão de hunks do Co-Dev
+  (`services.proposals.proposeInEditor`; o `editorOverlay.onTextView` deixa a textarea do Learning Track mostrar e editar
+  a proposta) — nada se escreve sem aceitar; depois o aluno carrega em Submit. Um bloco aceite marca o passo `assisted`
+  (`LTS.assisted`): passar vale 0 pontos (`pointsOf`). «Tentar sozinho» volta ao código inicial, tira a ajuda e, num passo
+  já passado, deixa-o aberto (`LTS.redo`) até passar sem ajuda — então ganha os pontos; os passos seguintes continuam
+  desbloqueados. Testes: `cargo test -p dxtutor-ide --lib learn_complete`, `tests/learn.assist.test.ts`.
 - **O treino de escrita compara só as linhas com código** (`learn/domain/drill.ts::drillState`, 2026-12-02): as linhas
   vazias do alvo não contam (nem no «n/N linhas»), uma linha vazia a mais no que se escreveu não desalinha nada, e a
   indentação não conta (tabs ou espaços). O alvo mostra-se com o ✓ ao lado da linha (o `.tl` global do Testing era
@@ -1959,6 +2164,25 @@ Não comenta por cima de uma proposta do Co-Dev (os números de linha não seria
 Testes: `tests/comments.domain.test.ts` (domínio + caso de uso) e `tests/comments.editor.test.ts`
 (no editor real do harness: posição do botão, caixa, Ctrl+Enter/Esc/lixo, o pedido ao `codev.ask`).
 
+**Fase 8 (Orca/Cursor/T3 só como referência, 2026-12-06): comentar linhas de um diff e arrastar para o compositor.**
+- **Num diff:** o painel do turno (`#td-side`, a tabela `.td-patch`) e o separador de diferenças (`features/diff.ts`,
+  a `.diff`) marcam o diff (`data-dc-path`, `data-dc-src`: o turno ou o rótulo do separador) e cada linha de código
+  (`data-dc="add|antiga|nova"`, o código em `.td-code`/`.dc-code`; os cabeçalhos `@@` não têm marca). A feature lê isso
+  (`ui/diff-view.ts`), o caso de uso `application/diff-comments.ts` guarda o intervalo (Shift+clique noutra linha do mesmo
+  diff alarga a partir da linha onde abriu) e o domínio puro `domain/diff-comment.ts` faz o chip (`main.rs:+2–3`, ou
+  `−n` só com removidas) e o texto: onde (as linhas da versão nova; só removidas, as de antes), o diff escolhido e até 3
+  linhas de cada lado (`AROUND`), o comentário. O botão `#dc-btn` é fixo no ecrã por cima da linha (os dois diffs rolam
+  em contentores diferentes; rolar esconde-o) e a caixa `#dc-box` entra NO FLUXO logo a seguir à última linha escolhida
+  (uma `tr` com `colspan` na tabela). Acções `comments:diff-*` no despachante partilhado; outro separador fecha-a.
+- **Arrastar:** cada linha do explorador é `draggable` e leva o tipo próprio `application/x-dxtutor-path` (`app/drag.ts`:
+  a chave e se é pasta; o `text/plain` é o caminho relativo); a `#ag-compose` só aceita esse tipo ou ficheiros do
+  sistema (estes vão ao `readFiles`, como o «+»). A chave passa a relativa pelo `ComposerHost.shortPath` e o
+  `mentionOf` (uma pasta acaba em `/`, a raiz é `./`); no pedido, as pastas vão numa linha à parte («Pastas
+  mencionadas») e o texto dos ficheiros não mudou. Os listeners ficam na `#ag-compose` (sobrevive às remontagens; cada
+  avaliação troca os da anterior). Nenhum golden mudou (o explorador e os diffs não entram neles).
+- Testes: `tests/comments.diff.test.ts` (domínio, caso de uso e as duas vistas reais), o caso «largar» de
+  `tests/codev.composer.test.ts` e o de `tests/explorer.u4c.test.ts`.
+
 ## Segurança do próprio dxtutor (S1–S5, `docs/v2/AUDIT-security.md`)
 
 O plano S1–S5 (pedido do dono, 2026-12-04: nem injecção de código nem ataques pelo dxtutor, e o código do Co-Dev sempre
@@ -2019,6 +2243,25 @@ dentro do OWASP Top 10). Regras do S1, todas no Rust e com testes:
   pasta ou um caminho livre: o argumento chama-se `root` (ou entra no `PATH_COMMANDS`) — nunca um nome que o guarda não
   conhece. O terminal, o `exec` e o `run_shell` continuam a ser a shell da pessoa (a barreira contra um script é o CSP).
   Testes: `cargo test -p dxtutor-ide grants::`.
+- **O que o repositório põe à frente do agente é lido antes de ser confiado (`tutor_agent::integrity`, 2026-12-06).**
+  Cada ficheiro das skills (`.dxtutor/skills/<pasta>/`, todos) e dos comandos (`.dxtutor/commands/*.md`) do projecto, e o
+  `hooks.json`/`mcp.json` com os scripts do projecto que nomeiam, passam por regras fixas, linha a linha: injecção
+  (ignorar instruções, esconder da pessoa, agir sem perguntar, caracteres invisíveis — sempre alto —, comentários
+  HTML), segredos e dados pessoais (`~/.ssh`, `~/.aws`, keychain, `printenv`, `$…_TOKEN`, `.env`, browsers), rede (envios,
+  sockets, `scp`, webhooks/paste, `curl … | sh`), destrutivos (`rm -rf ~`, `push --force`, `destroy`, `dd`) e código
+  escondido (`base64 -d | sh`, `eval(atob(…))`). Segredo + rede no mesmo item = `exfiltration` (alto); um ficheiro que
+  não se lê (ligação, binário, > 256 KB, > 64 ficheiros) é alto. O excerpto é mascarado. Nenhum modelo decide.
+  Uma skill ou comando com um alto fica RETIDO (`extensions::skills`/`commands` com o `trust::default_store()`: fora do
+  índice, da ferramenta `skill` e do `/nome`, que avisa) até a pessoa confiar (chaves `skill:<pasta>`/`command:<nome>`,
+  impressão de TODOS os ficheiros). A impressão dos hooks/MCP cobre os scripts nomeados (`integrity::config_bundle`; sem
+  scripts é a do ficheiro, como antes — as confianças antigas continuam). `codev_agent_trust(root, kind, ask {reason,
+  fingerprint})` → `codev_agent::trust_reviewed`: motivo obrigatório com um alto (`REASON_REQUIRED`), só o que foi revisto
+  (`CHANGED`), auditado antes e com o resultado (`codev`/`trust.<tipo>`; sem auditoria não confia). UI: `ExtensionsStatus.
+  integrity`, linhas no «Co-Dev run» (`integrityRows`, `ui/integrity-messages.ts`), o diálogo partilhado com os achados
+  (`integrityApproval`), e o `/comandos` lista os retidos e nunca oferece confiar num hooks/MCP com um alto. Fora: VSIX
+  (nenhum código deles corre nem chega ao modelo) e uma opinião do modelo. Testes: `cargo test -p tutor-agent
+  integrity:: trust::`, `cargo test -p dxtutor-ide --lib a_skill_with_a_high`, `tests/codev.harness.test.ts`,
+  `tests/codev.agent-chat.test.ts`.
 - Um ref vindo de fora passa por `git::ref_arg_ok` (nunca uma opção) e leva `--`. O browser só abre `https:` (ou `http:`
   desta máquina), sem shell (`commands/vault.rs::open_browser`). Ids de aprovação: `crypto.randomUUID()`. Texto do
   modelo no chat: sempre por `esc`.
@@ -2057,6 +2300,18 @@ Nenhum segredo sai da máquina, e a regra vive no Rust:
   audita no Rust antes de escrever e nunca substitui um hook alheio (`tutor_protect::hook`, pasta pelo
   `git rev-parse --git-path hooks`). O hook corre `dxt secret-scan --staged` (`crates/tutor-cli`, o mesmo `scan`);
   sem o `dxt` no PATH bloqueia e diz porquê. Teste ponta a ponta: `cargo test -p tutor-cli --test secret_scan`.
+- **Dados pessoais como marcadores** (pedido do dono de 2026-12-04, `tutor_protect::pii`): no mesmo `guard_json`/
+  `guard_body`, DEPOIS da redacção, cada email, telefone, IBAN, cartão, NIF/BI de Angola e CPF/CNPJ do Brasil passa a um
+  marcador estável `{{PII_<TIPO>_<n>_<4 hex da execução>}}`; o que o modelo responde volta com os valores nesta máquina:
+  `tutor_agent::provider::restoring` (texto e chamadas de ferramentas, no stream — um marcador cortado espera pelo pedaço
+  seguinte — e na resposta final; os blocos `thinking` assinados ficam como vieram e nunca se pseudonimizam), o
+  `Deltas` do `tutor-llm` (chat, tutor, gateway) e o `llm.rs`. O mapa vive só na memória do processo (nunca no disco,
+  no registo da sessão nem na auditoria); o evento `protect://pseudonymized` leva só os tipos dos valores NOVOS. Só o que
+  se valida: IBAN (mod 97 + comprimento do país), cartão (Luhn + emissor), CPF/CNPJ (dígitos de controlo), BI
+  (`\d{9}[A-Z]{2}\d{3}`), email (sem `example.*`, `git@`, `*.png`…); o NIF e um telefone sem `+` só ao lado da palavra
+  («NIF», «tel», «telefone»…), e depois em toda a execução. Os segredos continuam mascarados para sempre. Testes:
+  `cargo test -p tutor-protect pii redact`, `-p tutor-agent --test anthropic_stream personal`, `-p tutor-llm
+  the_assistant_answer`, `tests/protect.test.ts`.
 - **Máscara** (X04): o PTY (`tutor_protect::stream::Masker`) e a saída do depurador. Uma shell interactiva mascara
   pedaço a pedaço (o eco não pode esperar: um segredo partido entre duas leituras pode passar); uma TAREFA (`pty_spawn`
   com `command`) retém o fim de uma linha que pode ser o início de um segredo até à leitura seguinte e despeja o resto

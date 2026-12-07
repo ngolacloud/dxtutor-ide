@@ -267,3 +267,70 @@ pub trait Provider: Send + Sync {
         on_event: &mut dyn FnMut(StreamEvent) -> bool,
     ) -> Result<Response, ProviderError>;
 }
+
+/// PII: what a model answers comes back with the real personal values ([`tutor_protect::pii`]) — the request left with
+/// placeholders (`guard_body`). The text and the tool calls, streamed and final, are restored before the loop, the UI or
+/// a tool sees them; a placeholder cut between two pieces waits for the next one. The signed reasoning (`thinking`) and
+/// server-side blocks are kept as they came (changing them would make the next request fail); only their live text
+/// for the UI is restored.
+pub fn restoring(
+    on_event: &mut dyn FnMut(StreamEvent) -> bool,
+    run: impl FnOnce(&mut dyn FnMut(StreamEvent) -> bool) -> Result<Response, ProviderError>,
+) -> Result<Response, ProviderError> {
+    use std::collections::HashMap;
+    use tutor_protect::pii::{restore, restore_json, Restorer};
+    let mut held: HashMap<usize, Restorer> = HashMap::new();
+    let mut last: HashMap<usize, u8> = HashMap::new(); // 0 text, 1 thinking, 2 tool input
+    let delta = |kind: u8, index: usize, text: String| match kind {
+        0 => StreamEvent::TextDelta { index, text },
+        1 => StreamEvent::ThinkingDelta { index, text },
+        _ => StreamEvent::ToolInputDelta {
+            index,
+            partial_json: text,
+        },
+    };
+    let mut wrapped = |ev: StreamEvent| -> bool {
+        let (kind, index, piece) = match ev {
+            StreamEvent::TextDelta { index, text } => (0, index, text),
+            StreamEvent::ThinkingDelta { index, text } => (1, index, text),
+            StreamEvent::ToolInputDelta {
+                index,
+                partial_json,
+            } => (2, index, partial_json),
+            StreamEvent::BlockStop { index } => {
+                if let (Some(mut r), Some(kind)) = (held.remove(&index), last.remove(&index)) {
+                    let rest = r.finish();
+                    if !rest.is_empty() && !on_event(delta(kind, index, rest)) {
+                        return false;
+                    }
+                }
+                return on_event(StreamEvent::BlockStop { index });
+            }
+            other => return on_event(other),
+        };
+        last.insert(index, kind);
+        let ready = held.entry(index).or_default().push(&piece);
+        // an empty piece still goes (it may be how the caller sees the stream is alive)
+        if ready.is_empty() && !piece.is_empty() {
+            return true;
+        }
+        on_event(delta(kind, index, ready))
+    };
+    let mut resp = run(&mut wrapped)?;
+    for b in &mut resp.content {
+        match b["type"].as_str() {
+            Some("text") => {
+                if let Some(t) = b["text"].as_str() {
+                    let r = restore(t);
+                    b["text"] = Value::String(r);
+                }
+            }
+            Some("tool_use") | Some("server_tool_use") => restore_json(&mut b["input"]),
+            _ => {}
+        }
+    }
+    for (_, raw) in &mut resp.invalid_tool_inputs {
+        *raw = restore(raw);
+    }
+    Ok(resp)
+}

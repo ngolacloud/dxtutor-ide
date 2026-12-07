@@ -6,6 +6,7 @@ import {
   exportMarkdown,
   filterActions,
   formatSize,
+  imageKindOf,
   isTextFile,
   modelLabel,
   effectiveModel,
@@ -19,6 +20,7 @@ import type { DictationPort } from "../src/features/codev/application/ports";
 import {
   _composerState,
   composerActions,
+  composerAsk,
   composerContext,
   composerRunChanged,
   refreshComposer,
@@ -486,4 +488,68 @@ test("imagens: só PNG/JPEG/GIF/WebP até 3,75 MB; com o Co-Dev a trabalhar espe
   expect(t.sent).toEqual(["/test"]);
   expect(t.sentImages[0]).toEqual([]);
   expect(_composerState().attachments).toHaveLength(1); // still attached for the next message
+});
+
+test("imagens: o tipo lê-se dos bytes (base64), nunca do nome", () => {
+  expect(imageKindOf("iVBORw0KGgoAAQ==")).toBe("png");
+  expect(imageKindOf("/9j/4AAQSkZJRg==")).toBe("jpeg");
+  expect(imageKindOf("R0lGODlhAQABAA==")).toBe("gif");
+  expect(imageKindOf("R0lGODdhAQABAA==")).toBe("gif");
+  expect(imageKindOf(btoa("RIFF\0\0\0\0WEBPVP8 "))).toBe("webp");
+  expect(imageKindOf(btoa("RIFF\0\0\0\0WAVEfmt "))).toBeNull();
+  expect(imageKindOf(btoa("<svg/>"))).toBeNull();
+  expect(imageKindOf("")).toBeNull();
+});
+
+test("imagens: uma imagem entregue por outra feature (a captura da pré-visualização) entra com as mesmas regras", async () => {
+  const t = setup();
+  _composerState().attachments.splice(0); // o teste anterior deixa uma imagem anexada de propósito
+  composerAsk("", [{ kind: "screenshot", label: "localhost:3000 · 640×400", text: "Captura" }], false, [
+    { name: "preview-localhost-3000-640x400.png", data: "iVBORw0KGgoAAQ==", size: 10 },
+    { name: "fake.png", data: btoa("<svg/>"), size: 6 },
+    { name: "big.png", data: "iVBORw0KGgoAAQ==", size: 3_750_001 },
+  ]);
+  const atts = _composerState().attachments;
+  expect(atts.filter((a) => a.kind === "image").map((a) => a.name)).toEqual(["preview-localhost-3000-640x400.png"]);
+  expect(atts.some((a) => a.kind === "snippet" && a.name === "localhost:3000 · 640×400")).toBe(true);
+  expect(t.toasts.join(" | ")).toMatch(/fake\.png.*\| big\.png/);
+  t.type("o botão está desalinhado");
+  t.enter();
+  expect(t.sentImages[0]).toEqual([{ name: "preview-localhost-3000-640x400.png", data: "iVBORw0KGgoAAQ==" }]);
+});
+
+/* ───── fase 8: largar um ficheiro ou uma pasta do explorador no compositor ───── */
+
+test("largar: um ficheiro e uma pasta do explorador viram chips de menção; o pedido diz os dois", async () => {
+  const { PATH_DRAG, pathDragData } = await import("../src/app/drag");
+  const { mentionOf } = await import("../src/features/codev/domain/composer");
+  expect(mentionOf("src/a.rs")).toEqual({ path: "src/a.rs", name: "a.rs" });
+  expect(mentionOf("src/ui/", true)).toEqual({ path: "src/ui/", name: "ui/" });
+  expect(mentionOf("", true)).toEqual({ path: "./", name: "./" });
+  const t = setup();
+  (t.host as ComposerHost).shortPath = (k: string) => k.replace("/w/", "");
+  const root = document.getElementById("ag-compose")!;
+  const drop = (data: Record<string, string>, type = "drop") => {
+    const ev = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(ev, "dataTransfer", {
+      value: { types: Object.keys(data), getData: (k: string) => data[k] ?? "", files: [], dropEffect: "none" },
+    });
+    t.$("#ag-input").dispatchEvent(ev);
+    return ev;
+  };
+  const over = drop({ [PATH_DRAG]: pathDragData({ key: "/w/src/lexer.rs", dir: false }) }, "dragover");
+  expect(over.defaultPrevented).toBe(true);
+  expect(root.classList.contains("cc-drop")).toBe(true);
+  drop({ [PATH_DRAG]: pathDragData({ key: "/w/src/lexer.rs", dir: false }) });
+  drop({ [PATH_DRAG]: pathDragData({ key: "/w/src/ui", dir: true }) });
+  drop({ [PATH_DRAG]: pathDragData({ key: "/w/src/lexer.rs", dir: false }) }); // repetido não duplica
+  expect(root.classList.contains("cc-drop")).toBe(false);
+  expect(_composerState().attachments.filter((a) => a.kind === "mention").map((a) => a.name)).toEqual(["lexer.rs", "ui/"]);
+  // texto simples arrastado de outro sítio não é uma menção
+  expect(drop({ "text/plain": "/etc/passwd" }, "dragover").defaultPrevented).toBe(false);
+  t.type("revê");
+  t.enter();
+  expect(t.sent[0]).toBe(
+    "revê\n\nFicheiros mencionados (lê-os antes de responder): src/lexer.rs\n\nPastas mencionadas (vê o que têm antes de responder): src/ui/",
+  );
 });

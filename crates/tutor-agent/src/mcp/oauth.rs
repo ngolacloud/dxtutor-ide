@@ -353,7 +353,7 @@ fn oauth_error(r: ureq::Response) -> String {
 
 fn random_b64(n: usize) -> String {
     let mut b = vec![0u8; n];
-    getrandom::getrandom(&mut b).expect("the OS random source");
+    getrandom::fill(&mut b).expect("the OS random source");
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(b)
 }
 

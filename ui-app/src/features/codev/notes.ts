@@ -8,8 +8,8 @@ export const CODEV_NOTES: FeatureNotes = {
   title: "Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar",
   summary:
     "Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o ficheiro, escreve só as linhas que mudam, no sítio delas (as antigas riscadas, as novas a aparecer), e no fim aceitas ou rejeitas cada bloco com as diferenças à vista. Nada fica no ficheiro sem o teu «Aceitar».",
-  code: ["ui-app/src/features/codev/application/codev-sessions.ts", "ui-app/src/features/codev/ui/session-view.ts", "ui-app/src/features/codev/ui/codevs-view.ts", "ui-app/src/features/codev/domain/scope-overlap.ts", "ui-app/src/features/codev/domain/agent-map.ts", "ui-app/src/features/codev/application/agent-map.ts", "ui-app/src/features/codev/ui/agent-map-view.ts", "ui-app/src/features/codev/application/hunk-review.ts", "ui-app/src/features/codev/application/local-proposals.ts", "ui-app/src/features/codev/domain/proposal.ts", "crates/tutor-agent/src/hunks.rs", "ui-app/src/features/codev/domain/backlog.ts", "ui-app/src/features/codev/ui/backlog-view.ts", "src-tauri/src/backlog.rs", "crates/tutor-board/src/project/backlog.rs", "ui-app/src/platform/desktop/gateway.ts", "crates/tutor-llm/src/gateway.rs", "crates/tutor-board/src/project/spec.rs", "crates/tutor-board/src/project/reverse.rs", "src-tauri/src/ide_tool.rs", "src-tauri/src/debug_tool.rs", "crates/tutor-eval/src/dapprobe.rs", "ui-app/src/features/codev/domain/debug.ts", "src-tauri/src/pricing_tool.rs", "crates/tutor-board/src/project/pricing.rs", "ui-app/src/features/codev/domain/pricing-command.ts", "ui-app/src/features/codev/domain/turn-diff.ts", "ui-app/src/features/codev/ui/turn-diff-panel.ts", "crates/tutor-agent/src/checkpoint.rs"],
-  updated: "2026-12-05",
+  code: ["ui-app/src/features/codev/application/codev-sessions.ts", "ui-app/src/features/codev/ui/session-view.ts", "ui-app/src/features/codev/ui/codevs-view.ts", "ui-app/src/features/codev/domain/scope-overlap.ts", "ui-app/src/features/codev/domain/agent-map.ts", "ui-app/src/features/codev/application/agent-map.ts", "ui-app/src/features/codev/ui/agent-map-view.ts", "ui-app/src/features/codev/application/hunk-review.ts", "ui-app/src/features/codev/application/local-proposals.ts", "ui-app/src/features/codev/domain/proposal.ts", "crates/tutor-agent/src/hunks.rs", "ui-app/src/features/codev/domain/backlog.ts", "ui-app/src/features/codev/ui/backlog-view.ts", "src-tauri/src/backlog.rs", "crates/tutor-board/src/project/backlog.rs", "ui-app/src/platform/desktop/gateway.ts", "crates/tutor-llm/src/gateway.rs", "crates/tutor-board/src/project/spec.rs", "crates/tutor-board/src/project/reverse.rs", "src-tauri/src/ide_tool.rs", "src-tauri/src/debug_tool.rs", "crates/tutor-eval/src/dapprobe.rs", "ui-app/src/features/codev/domain/debug.ts", "src-tauri/src/pricing_tool.rs", "crates/tutor-board/src/project/pricing.rs", "ui-app/src/features/codev/domain/pricing-command.ts", "ui-app/src/features/codev/domain/turn-diff.ts", "ui-app/src/features/codev/ui/turn-diff-panel.ts", "crates/tutor-agent/src/checkpoint.rs", "ui-app/src/features/comments/domain/diff-comment.ts", "ui-app/src/features/comments/application/diff-comments.ts", "ui-app/src/features/comments/ui/diff-hooks.ts", "ui-app/src/features/comments/ui/diff-view.ts", "ui-app/src/app/drag.ts", "ui-app/src/features/codev/ui/composer.ts"],
+  updated: "2026-12-06",
   actions: [
     {
       title: "Especificar antes do código (/spec)",
@@ -284,6 +284,26 @@ export const CODEV_NOTES: FeatureNotes = {
       covers: ["desktop:gateway-settings", "desktop:gateway-routes", "codev:gateway-route"],
     },
     {
+      title: "Análise de integridade das skills, comandos, hooks e MCP do projecto",
+      where: ["separador «Co-Dev run» › «MCP and hooks» › «Análise de integridade»", "chat do Co-Dev › «/comandos» (diz o que está retido e o que tem achados)"],
+      what:
+        "Um repositório clonado pode trazer skills, comandos, hooks e servidores MCP que dizem ao Co-Dev o que fazer. Antes de chegarem ao modelo, o dxtutor lê cada ficheiro deles — e os scripts que os hooks e o MCP nomeiam — à procura de injecção de prompt, leitura de segredos ou dados pessoais, envios para a rede, comandos destrutivos sem confirmação e código escondido. Uma skill ou um comando com um achado alto fica retido (o modelo não o recebe) até confiares nele tal como está.",
+      howTo: [
+        "Abre o separador «Co-Dev run»: cada item com achados aparece com o ficheiro e a linha de cada um (um clique abre-o) e o excerto, já sem segredos.",
+        "Um item retido tem «Rever e confiar…»: o diálogo mostra todos os achados e, se algum for alto, pede um motivo. O motivo fica no registo de auditoria.",
+        "Os hooks e o MCP já pediam confiança; o «Confiar» deles passa a mostrar os mesmos achados quando os há.",
+        "Mudar qualquer ficheiro de uma skill (ou um script que os hooks nomeiam) volta a pedir confiança.",
+      ],
+      flow: [
+        "As regras são do Rust (`tutor_agent::integrity`), linha a linha; nenhum modelo decide. Um segredo lido e um envio para a rede no mesmo item contam como exfiltração (alto). Um ficheiro que não se lê (ligação, binário, > 256 KB) também é alto.",
+        "A confiança é a de sempre (`~/.config/dxtutor/trusted.json`, SHA-256), com as chaves `skill:<pasta>` e `command:<nome>`; a impressão cobre todos os ficheiros do item. `codev_agent_trust` recebe o motivo e a impressão que viste (se o item mudou entretanto, recusa) e grava no registo de auditoria antes e com o resultado (`codev` / `trust.<tipo>`); sem registo não confia.",
+        "Retido, o `extensions::skills`/`commands` deixa-o de fora: não entra no índice do prompt, a ferramenta `skill` não o lê e o `/nome` não se expande (o Co-Dev avisa porquê).",
+      ],
+      tips: ["Um achado médio (um `rm -rf target`, um `$GITHUB_TOKEN`) não retém nada: é para leres.", "Uma linha com caracteres invisíveis é sempre alta: mostra-se com ⍰ no sítio deles."],
+      limits: ["Só na app desktop.", "As extensões VS Code (VSIX) não entram: o dxtutor não corre o código delas e as contribuições declarativas não chegam ao modelo.", "As regras procuram padrões conhecidos: um texto que os evite passa. Não substitui ler o que confias."],
+      covers: ["codev:hx-trust"],
+    },
+    {
       title: "Servidores MCP remotos: entrar com OAuth e rever ferramentas que mudaram",
       where: ["separador «Co-Dev run» › «MCP and hooks» (as linhas de cada servidor remoto ou com ferramentas à espera)", "chat do Co-Dev › «/comandos» (diz quais precisam de atenção)"],
       what:
@@ -326,6 +346,49 @@ export const CODEV_NOTES: FeatureNotes = {
       tips: ["O ✦ de um workload não abre os logs (a linha abre-os); os dois juntos dão a pergunta e a evidência lado a lado."],
       limits: ["Só na app desktop.", "A fonte de métricas não se propõe: precisa do URL do teu Prometheus, que só tu sabes."],
       covers: ["infra:ask-run", "infra:ask-env", "infra:ask-workload", "infra:propose", "infra:ask-project"],
+    },
+    {
+      title: "Comentar linhas de um diff para o Co-Dev",
+      where: [
+        "painel «Diferenças do turno» ao lado do editor (o «Ver diferenças» do fim de um turno) › passar o ponteiro numa linha",
+        "separador de diferenças do editor (HEAD ↔ área de trabalho, ou uma proposta) › passar o ponteiro numa linha",
+      ],
+      what:
+        "Num diff, como no editor, cada linha tem um botão de comentário: o comentário vai para o compositor do Co-Dev como um chip com o sítio (as linhas da versão nova, ou as removidas da antiga) e o excerto do diff, sem enviar — juntas vários e escreves o pedido.",
+      howTo: [
+        "Passa o ponteiro na linha e carrega no botão que aparece à esquerda dela.",
+        "Para comentar várias linhas, com a caixa aberta faz Shift+clique noutra linha do mesmo diff: o comentário alarga até lá (para cima ou para baixo).",
+        "Escreve o comentário e carrega em «Juntar comentário ao chat» (ou Ctrl+Enter). Esc, ou o caixote, descartam-no.",
+        "No compositor, escreve o pedido e envia: o Co-Dev recebe cada comentário com o excerto do diff à volta.",
+      ],
+      flow: [
+        "As duas vistas marcam as linhas de código (`data-dc=\"tipo|antiga|nova\"`) e o diff (`data-dc-path`, `data-dc-src`); a feature `comments` lê-as (`ui/diff-view.ts`), o caso de uso `application/diff-comments.ts` guarda o intervalo e o domínio puro `domain/diff-comment.ts` faz o chip e o texto (o diff escolhido e até 3 linhas de cada lado).",
+        "O comentário segue pelo `codev.ask` partilhado (`intent: chat`, `send: false`, contexto `comment`), como os comentários de linha do editor.",
+      ],
+      tips: [
+        "O caminho vai relativo à raiz do projecto, como o agente o usa; o texto diz que diff era (o turno, ou a proposta).",
+      ],
+      limits: [
+        "Só com o Co-Dev carregado. Os cabeçalhos dos blocos («@@ …») não se comentam; trocar de ficheiro no painel ou de separador fecha a caixa.",
+      ],
+      covers: ["comments:diff-open", "comments:diff-add", "comments:diff-discard"],
+    },
+    {
+      title: "Arrastar ficheiros e pastas para o compositor",
+      where: ["explorador › arrastar um ficheiro ou uma pasta › largar no compositor do Co-Dev"],
+      what:
+        "Um ficheiro ou uma pasta largados no compositor viram um chip de menção: o Co-Dev lê-os antes de responder (numa pasta, começa por ver o que ela tem). Ficheiros largados de fora da app entram como anexos (texto ou imagem), como pelo «+».",
+      howTo: [
+        "Arrasta a linha do explorador até ao compositor; a caixa fica marcada enquanto se pode largar.",
+        "Larga. O chip mostra o nome (uma pasta acaba em «/»); o × tira-o.",
+      ],
+      flow: [
+        "O explorador põe no arrastar um tipo próprio (`application/x-dxtutor-path`, `app/drag.ts`) com a chave e se é pasta; o compositor (`features/codev/ui/composer.ts`) só aceita esse tipo ou ficheiros, e converte a chave num caminho relativo (`mentionOf`).",
+        "No pedido, os ficheiros vão em «Ficheiros mencionados» e as pastas em «Pastas mencionadas».",
+      ],
+      tips: ["O mesmo ficheiro largado duas vezes fica um só chip."],
+      limits: ["Texto solto arrastado de outro sítio não vira menção."],
+      covers: ["codev:drop-mention", "explorer:drag-path"],
     },
   ],
 };

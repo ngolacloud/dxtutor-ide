@@ -39,7 +39,7 @@ jobs:
         if: env.HAS_KEY != 'true'
         run: echo "::notice::No ANTHROPIC_API_KEY secret in this repository — the Co-Dev review is skipped"
       - if: env.HAS_KEY == 'true'
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0 }
       - name: The pull request
         if: env.HAS_KEY == 'true'
@@ -52,7 +52,7 @@ jobs:
           echo "BASE=$(gh pr view "$PR" --json baseRefName --jq .baseRefName)" >> "$GITHUB_ENV"
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then gh pr checkout "$PR"; fi
       - if: env.HAS_KEY == 'true'
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22, cache: npm }
       - if: env.HAS_KEY == 'true'
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable

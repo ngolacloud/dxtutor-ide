@@ -1839,6 +1839,131 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       await stop();
     }
   });
+  /* o modo de design da pré-visualização (fase 9): o inspector que a app injecta chega à moldura de OUTRA origem e
+     responde (o «◎» liga-se); uma escolha que a página forja sem a app ter armado é ignorada; armado, o clique na página
+     não chega aos handlers dela e o elemento vai para o compositor do Co-Dev (sem o valor do campo escondido); a página
+     não vê nada do inspector */
+  await step("previewDesign", async () => {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    const port = 47000 + Math.floor(Math.random() * 2000);
+    const page = `<!doctype html><title>design</title><body><h1>Shop</h1><div id="target" class="card hero" data-testid="buy" style="padding:12px;width:200px">Buy now<input type="hidden" name="csrf" value="tok-SECRET-42"><button type="button">ok</button></div><script>(()=>{const W=window;let tries=0,handled=0;const leaked=Object.keys(W).filter(k=>/dxtutor|design/i.test(k));document.getElementById("target").addEventListener("click",()=>{handled++});parent.postMessage({type:"dxtutor-design",kind:"pick",element:{selector:"#forged",tag:"div",html:"<div id=forged></div>"}},"*");setInterval(()=>{tries++;document.getElementById("target").click();parent.postMessage({dxpd:{tries,handled,leaked,tauri:typeof W.__TAURI_INTERNALS__}},"*")},250)})()</script>`;
+    const up = await sh("bash", ["-c", 'd=$(mktemp -d) && printf "%s" "$1" > "$d/index.html" && cd "$d" && { nohup python3 -m http.server "$2" --bind 127.0.0.1 >/dev/null 2>&1 & echo $! > "$d/pid"; } && for i in $(seq 50); do (echo > /dev/tcp/127.0.0.1/$2) 2>/dev/null && { echo "$d"; exit 0; }; sleep 0.1; done; echo "$d"; exit 1', "_", page, String(port)]);
+    const dir = up.stdout.trim().split("\n").pop() ?? "";
+    const stop = () => sh("sh", ["-c", '[ -f "$1/pid" ] && kill "$(cat "$1/pid")"; rm -rf "$1"', "_", dir]).catch(() => undefined);
+    let last: { tries: number; handled: number; leaked: string[]; tauri: string } | null = null;
+    const on = (e: MessageEvent) => { const d = e.data as { dxpd?: typeof last } | null; if (d && d.dxpd) last = d.dxpd; };
+    window.addEventListener("message", on);
+    const { codevAsk } = await import("../../app/codev-ask");
+    const original = codevAsk.ask;
+    const asked: unknown[] = [];
+    codevAsk.ask = (r) => { asked.push(r); return Promise.resolve(); };
+    let id: string | null = null;
+    try {
+      if (up.code !== 0) throw new Error("the test server did not start");
+      const { editorStore } = await import("../../app/store/editor");
+      if (!services.preview?.open(`http://127.0.0.1:${port}/`)) throw new Error("services.preview refused the address");
+      id = editorStore.currentTabId;
+      const button = () => document.querySelector<HTMLButtonElement>(".pv-bar .pv-design");
+      const ready = await wait(() => !!button() && !button()!.disabled, 15000);
+      if (!ready) throw new Error(`the inspector did not answer inside the preview frame (button ${button() ? "disabled" : "missing"})`);
+      await wait(() => !!last && last.tries >= 2, 5000);
+      const forgedIgnored = asked.length === 0;
+      const before = last ? { ...(last as object) } as { tries: number; handled: number } : null;
+      button()!.click();
+      const armed = button()!.classList.contains("on");
+      const picked = await wait(() => asked.length > 0, 5000);
+      await wait(() => !!last && before !== null && last.tries >= before.tries + 3, 5000);
+      const after = last as { tries: number; handled: number; leaked: string[]; tauri: string } | null;
+      const req = asked[0] as { intent?: string; send?: boolean; context?: { kind?: string; label?: string; text?: string }[] } | undefined;
+      const ctx = req?.context?.[0];
+      const swallowed = !!after && !!before && (after.tries - after.handled) > (before.tries - before.handled);
+      const out = { forgedIgnored, armed, picked, label: ctx?.label, kind: ctx?.kind, send: req?.send, swallowed, disarmed: !button()?.classList.contains("on"), leaked: after?.leaked, tauri: after?.tauri, text: ctx?.text?.slice(0, 400) };
+      if (!forgedIgnored || !armed || !picked || ctx?.kind !== "element" || req?.send !== false) throw new Error(`design: ${JSON.stringify(out)}`);
+      if (!ctx?.text?.includes("#target") || !ctx.text.includes("csrf") || ctx.text.includes("tok-SECRET-42")) throw new Error(`the context: ${JSON.stringify(out)}`);
+      if (!swallowed || !out.disarmed || (after?.leaked?.length ?? 1) !== 0 || after?.tauri !== "undefined") throw new Error(`the page: ${JSON.stringify(out)}`);
+      return out;
+    } finally {
+      codevAsk.ask = original;
+      window.removeEventListener("message", on);
+      if (id) services.preview?.close(id);
+      await stop();
+    }
+  });
+  /* Fase 9b: a captura de uma região da pré-visualização chega ao compositor como PNG — desenhada pela UI por cima de
+     uma página com um bloco vermelho num fundo azul; a imagem descodifica-se e mede-se (tamanho e cor no centro). */
+  await step("previewShot", async () => {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    const port = 49000 + Math.floor(Math.random() * 2000);
+    const page = `<!doctype html><title>shot</title><style>html,body{margin:0;background:rgb(0,0,255)}#red{position:absolute;left:0;top:0;width:160px;height:100px;background:rgb(255,0,0)}</style><body><div id="red"></div>`;
+    const up = await sh("bash", ["-c", 'd=$(mktemp -d) && printf "%s" "$1" > "$d/index.html" && cd "$d" && { nohup python3 -m http.server "$2" --bind 127.0.0.1 >/dev/null 2>&1 & echo $! > "$d/pid"; } && for i in $(seq 50); do (echo > /dev/tcp/127.0.0.1/$2) 2>/dev/null && { echo "$d"; exit 0; }; sleep 0.1; done; echo "$d"; exit 1', "_", page, String(port)]);
+    const dir = up.stdout.trim().split("\n").pop() ?? "";
+    const stop = () => sh("sh", ["-c", '[ -f "$1/pid" ] && kill "$(cat "$1/pid")"; rm -rf "$1"', "_", dir]).catch(() => undefined);
+    const { codevAsk } = await import("../../app/codev-ask");
+    const original = codevAsk.ask;
+    const asked: Array<{ send?: boolean; context?: { kind?: string; label?: string }[]; images?: { name: string; data: string; size: number }[] }> = [];
+    codevAsk.ask = (r) => { asked.push(r as (typeof asked)[number]); return Promise.resolve(); };
+    let id: string | null = null;
+    /* o PNG descodificado: tamanho e a cor de um ponto (fracções da largura/altura) */
+    const decode = async (b64: string) => {
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const bmp = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+      const c = document.createElement("canvas");
+      c.width = bmp.width; c.height = bmp.height;
+      const g = c.getContext("2d")!;
+      g.drawImage(bmp, 0, 0);
+      const at = (fx: number, fy: number) => Array.from(g.getImageData(Math.floor(fx * (bmp.width - 1)), Math.floor(fy * (bmp.height - 1)), 1, 1).data.slice(0, 3));
+      return { w: bmp.width, h: bmp.height, at };
+    };
+    const redish = (p: number[]) => p[0] > 200 && p[1] < 60 && p[2] < 60;
+    const blueish = (p: number[]) => p[2] > 200 && p[0] < 60 && p[1] < 60;
+    try {
+      if (up.code !== 0) throw new Error("the test server did not start");
+      const { editorStore } = await import("../../app/store/editor");
+      if (!services.preview?.open(`http://127.0.0.1:${port}/`)) throw new Error("services.preview refused the address");
+      id = editorStore.currentTabId;
+      const shot = () => document.querySelector<HTMLButtonElement>(".pv-bar .pv-shot");
+      if (!(await wait(() => !!shot() && !shot()!.disabled, 15000))) throw new Error(`the capture button did not wake (${shot() ? "disabled" : "missing"})`);
+      await new Promise(r => setTimeout(r, 800)); // a página pintada
+      const frame = document.querySelector<HTMLIFrameElement>("#pv-layer iframe")!;
+      const fr = frame.getBoundingClientRect();
+      const draw = (x0: number, y0: number, x1: number, y1: number) => {
+        shot()!.click();
+        const layer = document.querySelector<HTMLElement>(".pv-region");
+        if (!layer) throw new Error("no selection layer");
+        layer.dispatchEvent(new MouseEvent("mousedown", { clientX: x0, clientY: y0, button: 0, bubbles: true }));
+        layer.dispatchEvent(new MouseEvent("mousemove", { clientX: x1, clientY: y1, bubbles: true }));
+        layer.dispatchEvent(new MouseEvent("mouseup", { clientX: x1, clientY: y1, button: 0, bubbles: true }));
+      };
+      // 1) só o bloco vermelho (20..140 × 20..80 da página)
+      draw(fr.left + 20, fr.top + 20, fr.left + 140, fr.top + 80);
+      if (!(await wait(() => asked.length >= 1, 15000))) throw new Error("the region never reached the composer");
+      const r1 = asked[0];
+      const img1 = r1.images?.[0];
+      if (!img1) throw new Error(`no image: ${JSON.stringify(r1).slice(0, 300)}`);
+      const d1 = await decode(img1.data);
+      const one = { w: d1.w, h: d1.h, center: d1.at(0.5, 0.5), corner: d1.at(0.02, 0.02), name: img1.name, bytes: img1.size, kind: r1.context?.[0]?.kind, label: r1.context?.[0]?.label, send: r1.send, layerGone: !document.querySelector(".pv-region") };
+      // 2) um clique: a moldura inteira (o vermelho no canto, o azul no meio)
+      await wait(() => !!shot() && !shot()!.disabled, 5000);
+      draw(fr.left + 300, fr.top + 200, fr.left + 300, fr.top + 200);
+      if (!(await wait(() => asked.length >= 2, 15000))) throw new Error("the whole-frame capture never reached the composer");
+      const img2 = asked[1].images?.[0];
+      const d2 = await decode(img2!.data);
+      const k = d2.w / Math.round(fr.width);
+      const two = { w: d2.w, h: d2.h, frame: [Math.round(fr.width), Math.round(fr.height)], scale: Math.round(k * 100) / 100, topLeft: d2.at(0.01, 0.01), middle: d2.at(0.6, 0.6) };
+      const out = { one, two };
+      const ratio = (a: number, b: number) => Math.abs(a / b - 1) < 0.08;
+      if (one.kind !== "screenshot" || one.send !== false || !one.layerGone || !img1.data.startsWith("iVBORw0KGgo")) throw new Error(`the request: ${JSON.stringify(out)}`);
+      if (!ratio(one.w / one.h, 120 / 60) || !redish(one.center) || !redish(one.corner)) throw new Error(`the region: ${JSON.stringify(out)}`);
+      if (!ratio(two.w / two.h, fr.width / fr.height) || !redish(two.topLeft) || !blueish(two.middle)) throw new Error(`the whole frame: ${JSON.stringify(out)}`);
+      return out;
+    } finally {
+      codevAsk.ask = original;
+      if (id) services.preview?.close(id);
+      await stop();
+    }
+  });
   /* P3 (NOTAS-desempenho): o IDE não trava a máquina — limites medidos no fim do auto-teste (binário debug, Xvfb) */
   await step("perf", () => perfProbe());
   /* Segurança S5: um comando só trabalha numa pasta que a pessoa abriu (o guarda do Rust, antes do comando) */

@@ -22,6 +22,8 @@ export interface ProjectGateway {
   sprintPlan?(root: string, sprint: string | null, codevs: number | null): Promise<unknown>;
   /** E2b: the folder's specification, its problems and the issues of each item (`project_spec`, read-only). */
   spec?(root: string): Promise<unknown>;
+  /** The issue's process step by step (`project_issue_process`, read-only); `root` is the Project's folder. */
+  process?(root: string, key: string): Promise<unknown>;
   /** Board B: what choosing a method changes in the settings (`project_method_preview`, read-only). */
   methodPreview?(root: string, method: string, lang: string): Promise<unknown>;
   /** `/project`: creates the Project from `.dxtutor/backlog.json` and the plan Co-Dev proposed

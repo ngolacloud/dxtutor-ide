@@ -127,6 +127,7 @@ export function makeSessionView(opts: SessionViewOptions, startVisible: boolean)
       stash.replaceChildren();
     },
     waiting: () => reviews > 0 || !!(visible ? bridge.run().pend : rec.pend),
+    asks: () => ((visible ? bridge.run().pend : rec.pend) ? "decision" : reviews > 0 ? "review" : null),
     running: () => (visible ? !!bridge.run().active : rec.active),
   };
 }

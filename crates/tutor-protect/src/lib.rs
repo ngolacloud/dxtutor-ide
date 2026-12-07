@@ -4,6 +4,8 @@
 //!
 //! - [`redact`]: secrets masked before anything is written to disk or sent to a model; every
 //!   outgoing LLM request goes through [`redact::guard_json`] / [`redact::guard_body`].
+//! - [`pii`]: personal data (emails, phones, IBAN, cards, NIF/BI, CPF/CNPJ) leaves for a model as a placeholder
+//!   and the answer gets the values back on this machine (PII).
 //! - [`scan`]: the secret scan that runs before a commit (gitleaks when installed, else the same
 //!   rules), with forbidden files and a one-time, reasoned override.
 //! - [`stream`]: masking of a terminal's output as it streams.
@@ -13,6 +15,7 @@
 pub mod hook;
 #[cfg(feature = "keychain")]
 pub mod keychain;
+pub mod pii;
 pub mod redact;
 pub mod scan;
 pub mod stream;

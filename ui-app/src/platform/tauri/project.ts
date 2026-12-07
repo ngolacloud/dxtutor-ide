@@ -31,6 +31,10 @@ export const projectClient = (inv: Invoker = invoke) => ({
     inv<unknown>("project_scope_overlap", { root, key, running, ...(runningProjects ? { project, runningProjects } : {}) }),
   /** E2b: the folder's specification with its problems and the issues that implement each item (read-only). */
   spec: (root: string): Promise<unknown> => inv<unknown>("project_spec", { root }),
+  /** The issue's process (requirements → architecture → implementation → tests → documentation → review), each step
+   *  with its state read from what the IDE recorded (read-only). `root`: the open folder; `project`: the project of the
+   *  workspace the issue is in (`null`: the root's). */
+  process: (root: string, key: string, project: string | null = null): Promise<unknown> => inv<unknown>("project_issue_process", { root, key, project }),
   /** Board B: what choosing `method` changes in the settings, and what stays (the user's); writes nothing. */
   methodPreview: (root: string, method: string, lang: string): Promise<unknown> => inv<unknown>("project_method_preview", { root, method, lang }),
   /** `/project`: creates the Project from `.dxtutor/backlog.json` and the plan Co-Dev proposed, if the file is still

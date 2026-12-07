@@ -389,6 +389,45 @@ pub struct IdeAudit {
     pub decided_at: Option<i64>,
 }
 
+/// The audit rows of one action the person approved: `sent` before (refused when it cannot be written: nothing
+/// runs), then `ok`/`failed` with the result. `feature`/`action` as in [`IdeAudit`].
+pub fn audited<T>(
+    audit: &dyn Fn(&IdeAudit) -> Result<(), String>,
+    feature: &str,
+    action: &str,
+    command: String,
+    scope: &str,
+    run: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    let row = |outcome: &str, command: String| IdeAudit {
+        feature: feature.into(),
+        action: action.into(),
+        command,
+        scope: Some(scope.to_string()),
+        approved: true,
+        reason: None,
+        outcome: Some(outcome.into()),
+        decided_at: None,
+    };
+    audit(&row("sent", command.clone()))
+        .map_err(|e| format!("not done: the audit log could not record it ({e})"))?;
+    let r = run();
+    let _ = audit(&row(
+        if r.is_ok() { "ok" } else { "failed" },
+        match &r {
+            Ok(_) => command,
+            Err(e) => format!("{command} — {e}"),
+        },
+    ));
+    r
+}
+
+/// [`record_ide_audit`] as the writer [`audited`] takes, for the folder `root`.
+pub fn audit_for(app: &AppHandle, root: &str) -> impl Fn(&IdeAudit) -> Result<(), String> {
+    let (app, root) = (app.clone(), root.to_string());
+    move |row| record_ide_audit(&app, &root, row).map_err(|e| e.message)
+}
+
 const IDE_OUTCOMES: [&str; 3] = ["sent", "ok", "failed"];
 const IDE_MAX_COMMAND: usize = 8 * 1024;
 
@@ -750,6 +789,7 @@ pub fn issue_prompt_from(
         previous_failure,
         links: issue_links(&p, i, &detail),
         method: Some(methodology(&p, i, now_ms())),
+        requirements: issue_requirement_refs(i, Path::new(root)),
     };
     Ok(tutor_agent::issue_prompt::render_in(
         dir,
@@ -758,6 +798,51 @@ pub fn issue_prompt_from(
         lang,
         &syntax_outline,
     ))
+}
+
+/// E2b: the requirements of the issue (linked by hand, then the ones its text names) as the project's `docs/spec` has
+/// them, for the prompt: title, priority, criteria, where they live and the other items they follow; one the
+/// specification does not have is marked `missing`. Read when the prompt is made: the files are the truth.
+fn issue_requirement_refs(
+    i: &tutor_board::project::Issue,
+    project: &Path,
+) -> Vec<tutor_agent::issue_prompt::RequirementRef> {
+    use tutor_agent::issue_prompt::RequirementRef;
+    use tutor_board::project::spec;
+    let ids = tutor_board::project::issue_requirements(i);
+    if ids.is_empty() {
+        return Vec::new();
+    }
+    let s = spec::load(project);
+    ids.iter()
+        .map(|id| match s.item(id) {
+            None => RequirementRef {
+                id: id.clone(),
+                missing: true,
+                ..Default::default()
+            },
+            Some(it) => RequirementRef {
+                id: it.id.clone(),
+                title: it.title.clone(),
+                priority: spec::priority(it).unwrap_or_default().to_string(),
+                criteria: it.criteria.clone(),
+                code: it.code.clone(),
+                follows: it
+                    .refs
+                    .iter()
+                    .filter(|r| !ids.contains(r))
+                    .filter_map(|r| {
+                        let title = s.item(r).map(|o| o.title.clone()).or_else(|| {
+                            s.adrs.iter().find(|a| &a.id == r).map(|a| a.title.clone())
+                        })?;
+                        Some((r.clone(), title))
+                    })
+                    .collect(),
+                missing: false,
+                inferred: spec::inferred(it),
+            },
+        })
+        .collect()
 }
 
 /// How the board works, for the prompt (Board B): the method, the running sprint the issue is in
@@ -1297,6 +1382,67 @@ mod tests {
         let root = d.path().display().to_string();
         let web = d.path().join("apps/web").display().to_string();
         (d, st, root, web)
+    }
+
+    #[test]
+    fn the_prompt_carries_the_issue_requirements_from_the_projects_spec() {
+        let (d, mut st, root, web) = two_projects();
+        let spec = |at: &str, file: &str, text: &str| {
+            let f = Path::new(at).join("docs/spec").join(file);
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(f, text).unwrap();
+        };
+        // the project's specification, and another one at the workspace that must not be read
+        spec(
+            &web,
+            "requirements.md",
+            "# Requisitos\n\n## RF-1 — Cart total\n\nPrioridade: Must\nRegras: RN-1\nCódigo: apps/web/src/cart.ts\n\
+             Confiança: inferida\nCritérios:\n- Dado dois itens, quando abro o carrinho, então vejo a soma\n",
+        );
+        spec(
+            &web,
+            "business-rules.md",
+            "# Regras\n\n## RN-1 — Prices include VAT\n",
+        );
+        spec(
+            &root,
+            "requirements.md",
+            "# Requisitos\n\n## RF-1 — Workspace thing\n\nPrioridade: Could\n",
+        );
+        let op = |v: serde_json::Value| serde_json::from_value(v).unwrap();
+        st.apply(
+            &web,
+            "Ana",
+            2,
+            op(
+                serde_json::json!({"op": "update_issue", "key": "DX-1", "requirements": ["RF-1"],
+                "description": "Also check RF-9."}),
+            ),
+        )
+        .unwrap();
+        let dir = files_dir(&web, Some(&root)).unwrap();
+        let r = issue_prompt_from(&st, &web, &dir, "DX-1", Some("en")).unwrap();
+        let block = r
+            .text
+            .split("# Requirements (docs/spec)\n")
+            .nth(1)
+            .and_then(|t| t.split("\n\n# ").next())
+            .unwrap_or_else(|| panic!("no section: {}", r.text));
+        assert!(
+            block.contains(
+                "- RF-1 — Cart total (must) · inferred, unconfirmed · Code: apps/web/src/cart.ts\n\
+                 \x20 1. Dado dois itens, quando abro o carrinho, então vejo a soma\n\
+                 \x20 Follows: RN-1 — Prices include VAT\n"
+            ),
+            "{block}"
+        );
+        assert!(block.ends_with(
+            "- RF-9: not in docs/spec — confirm with ask_human before changing code for it."
+        ));
+        assert!(!r.text.contains("Workspace thing"));
+        // the root issue names nothing: no section
+        let r = issue_prompt_from(&st, &root, d.path(), "DX-1", Some("en")).unwrap();
+        assert!(!r.text.contains("# Requirements"), "{}", r.text);
     }
 
     #[test]

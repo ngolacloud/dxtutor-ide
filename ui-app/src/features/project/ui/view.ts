@@ -33,6 +33,7 @@ import {
 import { COS, KINDS, PRIORITIES, STATES, type Issue, type IssueUsage, type Project, type State } from "../domain/types";
 import { renderPanel } from "./panels";
 import { requirementsBlock, specView } from "./spec-view";
+import { processBlock } from "./process-view";
 import { NAVIGATOR_MESSAGE, pairState } from "../../../app/pair-state";
 import { approvalBlocker } from "../domain/gate";
 import { PROJECT_GATE_MESSAGES } from "./gate-messages";
@@ -235,6 +236,7 @@ function issuePanel(st: ProjectState, p: Project, now: number): string {
     </div>
     <label class="pj-wide"><span>Scope (files Co-Dev may change)</span>${txt("scope", i.scope.join(", "), "src/**, Cargo.toml")}</label>
     ${requirementsBlock(st, i)}
+    ${processBlock(st, p, fmtDate)}
     <label class="pj-wide"><span>Co-Dev budget (USD) · spent $${i.spentUsd.toFixed(2)}${i.budgetUsd !== null ? ` of $${i.budgetUsd.toFixed(2)}` : ""}</span><input class="pj-input" type="number" min="0" step="0.5" data-action="pj-field" data-on="budget_usd" value="${i.budgetUsd ?? ""}" placeholder="no limit"></label>
     <div class="pj-sec"><span>Description</span></div>
     <textarea class="pj-input pj-desc" data-action="pj-field" data-on="description" placeholder="What and why">${esc(i.description)}</textarea>

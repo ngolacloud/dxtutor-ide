@@ -53,6 +53,24 @@ pub async fn codev_review_state(
     .await
 }
 
+/// O percurso da issue — requisitos → arquitectura → implementação → testes → documentação → revisão —, cada passo
+/// com o estado tirado do que o IDE gravou (a especificação, os change sets, os testes, a revisão e a porta de
+/// agora). SÓ LEITURA.
+#[tauri::command]
+pub async fn project_issue_process(
+    app: tauri::AppHandle,
+    root: String,
+    key: String,
+    project: Option<String>,
+) -> Result<tutor_board::project::process::Process, String> {
+    let db = db(&app)?;
+    blocking(move || {
+        let at = Place::of(&root, project.as_deref())?;
+        uc::process(&db, &at, key.trim())
+    })
+    .await
+}
+
 /// «Request review»: com o comando aprovado (`command`, tal como o painel o mostrou) faz o candidato
 /// (o ramo da issue fundido na ponta do ramo por omissão) numa worktree temporária e corre lá as
 /// verificações, as regras do arquitecto e — se tudo passar — o revisor Co-Dev (`provider`/`model`:

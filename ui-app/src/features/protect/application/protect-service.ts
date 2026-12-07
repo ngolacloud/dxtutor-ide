@@ -2,6 +2,9 @@
    - A folder opens: its `.env` secrets join what every LLM request is filtered for.
    - A request lost secrets (`protect://redacted`): the count shows in the status bar and the event
      goes to the audit log (who and when are the backend's).
+   - A request carried personal data never seen before (`protect://pseudonymized`, PII): it left as
+     placeholders; how many the run knows shows next to the secrets, and the kinds (never the values)
+     go to the audit log.
    - A commit the secret scan blocked (`guard`): the findings in the shared approval dialog; going
      ahead needs a reason — audited before the override and with the result — and the commit runs
      again. Refused, the error says what was found, in words. Any other error passes as it was.
@@ -13,6 +16,7 @@ import type { ProtectDeps } from "./ports";
 
 export function makeProtect(deps: ProtectDeps) {
   let total = 0;
+  let personal = 0;
   const subs = new Set<() => void>();
   const emit = (): void => subs.forEach((f) => f());
 
@@ -27,6 +31,15 @@ export function makeProtect(deps: ProtectDeps) {
     const root = deps.root();
     if (root && count > 0) {
       void deps.audit.record(root, { feature: "protect", action: "redact", command: `${count} secret(s) removed from a ${origin} request`, scope: origin, approved: true, outcome: "ok" }).catch(() => undefined);
+    }
+  }
+
+  function pseudonymized(origin: string, kinds: string[], known: number): void {
+    personal = Math.max(personal, known);
+    emit();
+    const root = deps.root();
+    if (root && kinds.length) {
+      void deps.audit.record(root, { feature: "protect", action: "pseudonymize", command: `${kinds.length} new personal value(s) sent as placeholders in a ${origin} request: ${[...new Set(kinds)].join(", ")}`, scope: origin, approved: true, outcome: "ok" }).catch(() => undefined);
     }
   }
 
@@ -90,8 +103,10 @@ export function makeProtect(deps: ProtectDeps) {
   }
 
   return {
-    workspaceOpened, redacted, guard, installHook,
+    workspaceOpened, redacted, pseudonymized, guard, installHook,
     total: (): number => total,
+    /** PII: how many different personal values this run sent as placeholders. */
+    personal: (): number => personal,
     subscribe(f: () => void): () => void { subs.add(f); return () => subs.delete(f); },
   };
 }

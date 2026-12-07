@@ -17,9 +17,14 @@ use crate::gitx::{self, git, Stash, StashOp, Worktree, WorktreeOp};
 pub mod codev;
 /// Multi Co-Dev, phase 4: the reviewed merge of an issue branch into the default branch.
 pub mod integrate;
+/// UI phase 7b: a pull request a person opens from the Source Control (stacked on another one, or not).
+pub mod prnew;
 /// Multi Co-Dev, phase 5: pushing an issue branch for a pull request (never forced, never the
 /// default branch, never a remote branch it did not create).
 pub mod publish;
+/// UI phase 10b: every worktree of a repository with what it costs (size, changes, activity) and removing one
+/// by its path (never forced).
+pub mod resources;
 /// Worktrees ready to use: what a new worktree gets from the main tree (links, copies).
 pub mod setup;
 
@@ -798,7 +803,10 @@ pub enum MergeOp {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MergeState {
+    /// an operation is paused with the index in conflict or waiting to go on (any of [`MergeState::kind`])
     pub merging: bool,
+    /// what is paused: `merge`, `rebase`, `cherry-pick` or `revert` (empty when nothing is) — UI phase 7a
+    pub kind: String,
     /// the merge message git prepared («Merge branch 'feature/x' into develop»)
     pub message: String,
     /// files still unmerged
@@ -821,16 +829,45 @@ pub struct ConflictStages {
     pub working: Option<String>,
 }
 
+/// What is paused in `root`: a merge, a rebase (either backend), a cherry-pick or a revert; `""` when nothing is.
+pub fn paused_op(root: &Path) -> &'static str {
+    let has = |r: &str| out(root, &["rev-parse", "-q", "--verify", r]).is_some();
+    let dir = |d: &str| {
+        out(root, &["rev-parse", "--git-path", d])
+            .map(|p| {
+                let p = std::path::PathBuf::from(p);
+                if p.is_absolute() {
+                    p
+                } else {
+                    root.join(p)
+                }
+            })
+            .is_some_and(|p| p.is_dir())
+    };
+    if has("MERGE_HEAD") {
+        "merge"
+    } else if dir("rebase-merge") || dir("rebase-apply") {
+        "rebase"
+    } else if has("CHERRY_PICK_HEAD") {
+        "cherry-pick"
+    } else if has("REVERT_HEAD") {
+        "revert"
+    } else {
+        ""
+    }
+}
+
 fn merge_state(root: &Path, output: String) -> Result<MergeState, String> {
-    let merging = out(root, &["rev-parse", "-q", "--verify", "MERGE_HEAD"]).is_some();
+    let kind = paused_op(root);
     let conflicts = git(root, &["diff", "--name-only", "--diff-filter=U"])?
         .lines()
         .map(str::trim)
         .filter(|l| !l.is_empty())
         .map(str::to_string)
         .collect();
-    let message = if merging {
-        out(root, &["rev-parse", "--git-path", "MERGE_MSG"])
+    let subject = |r: &str| out(root, &["log", "-1", "--format=%s", r]).unwrap_or_default();
+    let message = match kind {
+        "merge" => out(root, &["rev-parse", "--git-path", "MERGE_MSG"])
             .map(|p| {
                 if Path::new(&p).is_absolute() {
                     p.into()
@@ -840,12 +877,16 @@ fn merge_state(root: &Path, output: String) -> Result<MergeState, String> {
             })
             .and_then(|p: std::path::PathBuf| std::fs::read_to_string(p).ok())
             .and_then(|m| m.lines().next().map(str::to_string))
-            .unwrap_or_default()
-    } else {
-        String::new()
+            .unwrap_or_default(),
+        // the commit being replayed
+        "rebase" => subject("REBASE_HEAD"),
+        "cherry-pick" => subject("CHERRY_PICK_HEAD"),
+        "revert" => subject("REVERT_HEAD"),
+        _ => String::new(),
     };
     Ok(MergeState {
-        merging,
+        merging: !kind.is_empty(),
+        kind: kind.to_string(),
         message,
         conflicts,
         output,
@@ -870,7 +911,7 @@ pub fn merge(root: &Path, op: &MergeOp) -> Result<MergeState, String> {
     match op {
         MergeOp::Status => merge_state(root, String::new()),
         MergeOp::Resolve { path, content } => {
-            if out(root, &["rev-parse", "-q", "--verify", "MERGE_HEAD"]).is_none() {
+            if paused_op(root).is_empty() {
                 return Err("no merge in progress".into());
             }
             let file = inside(root, path)?;
@@ -889,14 +930,21 @@ pub fn merge(root: &Path, op: &MergeOp) -> Result<MergeState, String> {
             }
             // r23 F4a (X03): the secret scan before every commit the app makes
             tutor_protect::scan::guard_commit(root, &tutor_protect::scan::Scope::Staged)?;
-            let o = match message.as_deref().map(str::trim).filter(|m| !m.is_empty()) {
-                Some(m) => git(root, &["commit", "-m", m])?,
-                None => git(root, &["commit", "--no-edit"])?,
+            // a rebase, cherry-pick or revert goes on with the message the commit already has (no editor opens)
+            let no_editor = [("GIT_EDITOR", "true")];
+            let o = match (st.kind.as_str(), message.as_deref().map(str::trim)) {
+                ("merge", Some(m)) if !m.is_empty() => git(root, &["commit", "-m", m])?,
+                ("merge", _) => git(root, &["commit", "--no-edit"])?,
+                (kind, _) => gitx::run(root, &[kind, "--continue"], &no_editor)?,
             };
             merge_state(root, o.trim().to_string())
         }
         MergeOp::Abort => {
-            let o = git(root, &["merge", "--abort"])?;
+            let kind = paused_op(root);
+            if kind.is_empty() {
+                return Err("no merge in progress".into());
+            }
+            let o = git(root, &[kind, "--abort"])?;
             merge_state(root, o.trim().to_string())
         }
     }
@@ -1645,6 +1693,86 @@ mod tests {
         assert!(merge(d.path(), &MergeOp::Status).unwrap().merging);
         let st = merge(d.path(), &MergeOp::Abort).unwrap();
         assert!(!st.merging && st.conflicts.is_empty());
+        assert_eq!(
+            std::fs::read_to_string(d.path().join("f.txt")).unwrap(),
+            "m\n"
+        );
+    }
+
+    #[test]
+    fn a_paused_rebase_is_resolved_and_goes_on() {
+        let d = repo();
+        commit(d.path(), "f.txt", "one\ntwo\n", "feat: base");
+        g(d.path(), &["checkout", "-q", "-b", "topic"]);
+        commit(d.path(), "f.txt", "one\nTWO topic\n", "feat: topic change");
+        commit(d.path(), "g.txt", "g\n", "feat: another");
+        g(d.path(), &["checkout", "-q", "main"]);
+        commit(d.path(), "f.txt", "one\ntwo main\n", "feat: main change");
+        g(d.path(), &["checkout", "-q", "topic"]);
+        let o = Command::new("git")
+            .arg("-C")
+            .arg(d.path())
+            .args(["rebase", "main"])
+            .output()
+            .unwrap();
+        assert!(!o.status.success(), "the rebase stops on the conflict");
+        let st = merge(d.path(), &MergeOp::Status).unwrap();
+        assert!(st.merging);
+        assert_eq!(st.kind, "rebase");
+        assert_eq!(st.message, "feat: topic change");
+        assert_eq!(st.conflicts, vec!["f.txt"]);
+        let s3 = conflict_stages(d.path(), "f.txt").unwrap();
+        assert_eq!(
+            s3.ours.as_deref(),
+            Some("one\ntwo main\n"),
+            "ours is the new base"
+        );
+        assert_eq!(
+            s3.theirs.as_deref(),
+            Some("one\nTWO topic\n"),
+            "theirs is the commit replayed"
+        );
+        merge(
+            d.path(),
+            &MergeOp::Resolve {
+                path: "f.txt".into(),
+                content: "one\ntwo main, TWO topic\n".into(),
+            },
+        )
+        .unwrap();
+        let done = merge(d.path(), &MergeOp::Commit { message: None }).unwrap();
+        assert!(!done.merging && done.kind.is_empty(), "{done:?}");
+        assert_eq!(
+            out(d.path(), &["log", "--format=%s", "-3"]).unwrap(),
+            "feat: another\nfeat: topic change\nfeat: main change"
+        );
+        assert_eq!(
+            out(d.path(), &["symbolic-ref", "--short", "HEAD"]).unwrap(),
+            "topic"
+        );
+    }
+
+    #[test]
+    fn a_paused_cherry_pick_can_be_aborted() {
+        let d = repo();
+        commit(d.path(), "f.txt", "a\n", "feat: a");
+        g(d.path(), &["checkout", "-q", "-b", "x"]);
+        commit(d.path(), "f.txt", "x\n", "feat: x");
+        g(d.path(), &["checkout", "-q", "main"]);
+        commit(d.path(), "f.txt", "m\n", "feat: m");
+        let _ = Command::new("git")
+            .arg("-C")
+            .arg(d.path())
+            .args(["cherry-pick", "x"])
+            .output()
+            .unwrap();
+        let st = merge(d.path(), &MergeOp::Status).unwrap();
+        assert_eq!(
+            (st.kind.as_str(), st.message.as_str()),
+            ("cherry-pick", "feat: x")
+        );
+        let st = merge(d.path(), &MergeOp::Abort).unwrap();
+        assert!(!st.merging);
         assert_eq!(
             std::fs::read_to_string(d.path().join("f.txt")).unwrap(),
             "m\n"

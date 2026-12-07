@@ -2,7 +2,11 @@
    A pré-visualização localhost (fase 4a da UI de agentes): um separador do editor com a página que um servidor desta
    máquina serve, ao lado do código. Entradas: a paleta («Preview: Open Localhost…», com as portas em escuta — as do
    RUN e as desta pasta primeiro) e o «Preview» das portas do Services e do cartão Run (`services.preview`). No
-   browser também abre (escreve-se o endereço); as portas só se perguntam no desktop. */
+   browser também abre (escreve-se o endereço); as portas só se perguntam no desktop.
+   O modo de design (fase 9): o «◎» da barra escolhe um elemento da página e põe-no no compositor do Co-Dev como um
+   chip (seletor, código-fonte quando o framework o diz, HTML e estilos). Só aparece ligado quando o inspector que a app
+   injecta nas molduras respondeu (na app desktop). A 9b: o «▭» desenha uma região por cima da página e a app
+   fotografa-a (`preview_snapshot`, a parte visível da janela cortada); o PNG vai para o compositor como imagem. */
 
 import { translator } from "../../app/i18n";
 import { bus } from "../../app/bus";
@@ -10,13 +14,16 @@ import { services } from "../../app/services";
 import { VIEW } from "../../app/store/registry";
 import { editorStore } from "../../app/store";
 import { toast } from "../../core";
+import { codevAsk } from "../../app/codev-ask";
 import { closeTab, drawTabs, openTab, tabOf } from "../tabs";
 import { makePreview } from "./application/preview-service";
-import { desktop, tauriExternal, tauriPorts } from "./infrastructure/tauri";
-import { os, paletteCommand, pickFrom, workspacePort } from "./infrastructure/legacy-bridge";
+import { desktop, tauriExternal, tauriPorts, tauriSnapshot } from "./infrastructure/tauri";
+import { listenFrames, os, paletteCommand, pickFrom, workspacePort } from "./infrastructure/legacy-bridge";
 import { makePreviewView } from "./ui/view";
 import { PREVIEW_MESSAGES, type PreviewKey } from "./ui/messages";
 import type { PreviewError } from "./domain/url";
+import { elementContext, elementLabel, type PickedElement } from "./domain/design";
+import { captureName, type Box } from "./domain/capture";
 
 const t = translator(PREVIEW_MESSAGES);
 
@@ -25,7 +32,46 @@ export const preview = makePreview({
   workspace: workspacePort(desktop),
   external: tauriExternal(os),
 });
-const view = makePreviewView(preview, t);
+const workspace = workspacePort(desktop);
+
+/** O elemento escolhido vai para o compositor (a pessoa escreve o pedido e envia; nada segue sozinho). */
+function pickElement(_tab: string, el: PickedElement): void {
+  if (!codevAsk.available()) { toast(t("designNoCodev")); return; }
+  const words = {
+    untrusted: t("ctxUntrusted"), page: t("ctxPage"), selector: t("ctxSelector"), source: t("ctxSource"),
+    size: t("ctxSize"), text: t("ctxText"), styles: t("ctxStyles"), html: t("ctxHtml"),
+  };
+  void codevAsk.ask({ intent: "change", context: [elementContext(el, words, workspace.root())], send: false });
+  toast(t("designPicked", { label: elementLabel(el) }));
+}
+
+const snapshot = tauriSnapshot();
+
+/** A região desenhada vai para o compositor como imagem (a pessoa escreve o pedido e envia). */
+async function captureRegion(tab: string, box: Box, viewport: number): Promise<void> {
+  if (!codevAsk.available()) { toast(t("designNoCodev")); return; }
+  const label = preview.get(tab)?.label || t("tab");
+  try {
+    const shot = await snapshot(box, viewport);
+    void codevAsk.ask({
+      intent: "change",
+      context: [{ kind: "screenshot", label: `${label} · ${shot.width}×${shot.height}`, text: t("ctxShot", { page: label, w: shot.width, h: shot.height }) }],
+      images: [{ name: captureName(label, shot.width, shot.height), data: shot.data, size: shot.bytes }],
+      send: false,
+    });
+    toast(t("shotDone", { w: shot.width, h: shot.height }));
+  } catch (e) {
+    toast(t("shotFailed", { error: String((e as Error)?.message ?? e) }));
+  }
+}
+
+const view = makePreviewView(preview, t, {
+  listen: listenFrames,
+  pick: pickElement,
+  capture: captureRegion,
+  // a fotografia do webview só existe no WebKitGTK (Linux): noutros sistemas o botão não aparece
+  canCapture: () => desktop() && os() === "linux",
+});
 
 const ERR: Record<PreviewError, PreviewKey> = {
   empty: "errEmpty", scheme: "errScheme", credentials: "errCredentials", host: "errHost", port: "errPort", invalid: "errInvalid",

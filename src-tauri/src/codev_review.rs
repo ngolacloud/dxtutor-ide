@@ -437,6 +437,58 @@ pub fn state(
     })
 }
 
+/* ───── the issue's process (requirements → … → review), read-only ───── */
+
+/// The process of issue `key`: each step with its state, read now from what the IDE recorded — the specification
+/// of the issue's project folder, the Co-Dev change sets, the `tdd`/`red` rows, the test runs on the linked commits,
+/// the newest review and the gate (asked only when the issue has a branch or a review: it reads the tips from git).
+/// The rules are [`tutor_board::project::process::process`]'s. Read-only: nothing is created.
+pub fn process(
+    db: &Path,
+    at: &Place,
+    key: &str,
+) -> Result<tutor_board::project::process::Process, String> {
+    use tutor_board::project::{methods, process as pr};
+    let st = store(db)?;
+    let p = st.load(&at.board, now_ms()).map_err(|e| e.message)?;
+    let issue = p
+        .issues
+        .iter()
+        .find(|i| i.key == key)
+        .ok_or_else(|| format!("the issue {key} does not exist"))?;
+    let detail = st.detail(&at.board, key).map_err(|e| e.message)?;
+    let changed: Vec<String> = detail.change_sets.iter().map(|c| c.path.clone()).collect();
+    let reds = st.tdd_reds(&at.board, key).map_err(|e| e.message)?;
+    let shas: Vec<String> = issue
+        .links
+        .iter()
+        .filter(|l| l.kind == "commit")
+        .map(|l| l.reference.clone())
+        .collect();
+    let mut runs = st
+        .test_results_for(&at.board, &shas)
+        .map_err(|e| e.message)?;
+    runs.sort_by_key(|r| std::cmp::Reverse(r.at));
+    drop(st);
+    let spec = spec::load(at.board_dir());
+    let running = is_running(at, key);
+    let f = facts(db, at, key)?;
+    let gate = (f.tips.is_ok() || f.review.is_some()).then(|| gate_of(&f, running));
+    let project = at.project();
+    Ok(pr::process(&pr::Facts {
+        issue,
+        spec: &spec,
+        changed: &changed,
+        project: &project,
+        test_first: methods::test_first(&p.method),
+        reds: &reds,
+        runs: &runs,
+        review: f.review.as_ref(),
+        gate: gate.as_ref(),
+        running,
+    }))
+}
+
 /* ───── S4: accepting a security risk ───── */
 
 /// Who may accept a security risk: with people in a `team.json`, a Tech Lead, an Architect or a Product

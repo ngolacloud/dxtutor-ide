@@ -1,0 +1,9 @@
+/* feature `jump` — o ponto de cada linha da paleta de salto (as cores dos estados da barra «Sessions») */
+.jp-dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin:0 8px 0 2px;flex:none;background:var(--fg-muted)}
+.jp-dot.s-working{background:var(--green);box-shadow:0 0 6px var(--green)}
+.jp-dot.s-waiting{background:var(--yellow);box-shadow:0 0 6px var(--yellow)}
+.jp-dot.s-quiet{background:var(--yellow);opacity:.6}
+.jp-dot.s-failed{background:var(--red)}
+.jp-dot.s-done{background:var(--fg-dim)}
+.jp-dot.k-tab{border-radius:2px;background:var(--fg-dim)}
+.jp-dot.k-worktree,.jp-dot.k-project{background:transparent;border:1.5px solid var(--fg-dim);width:6px;height:6px}

@@ -256,6 +256,13 @@ function handlePrompt(q: string, images?: Array<{ name: string; data: string }>)
     card('co-dev', tc('openFolderToRun', { what: tc(k === 'test' ? 'whatTests' : 'whatLint') }));
     return;
   }
+  // the Learning Track (2026-12-07): with the exercise open, «complete it» goes to the Co-Dev completing it in the
+  // exercise editor (the backend never gives the model the hidden tests nor the solution; a pass this way earns 0 points)
+  if (!images?.length && services.learn?.wantsCompletion(q)) {
+    user(q);
+    void services.learn.completeOpen((text) => card('co-dev', esc(text)));
+    return;
+  }
   void codevEngine.chat(q, images);
 }
 /* Enter/enviar: o compositor junta anexos, modo Plano e fila, e chama handlePrompt */
@@ -290,7 +297,7 @@ const codevAsk = makeAsk({
   presenter,
   speaker: () => bridge.agents()[bridge.monolith.activeAgent].n.toLowerCase() + " · " + tc("explanation"),
   focus: () => focusAgent(true),
-  compose: (text, context, send) => composerAsk(text, context, send),
+  compose: (text, context, send, images) => composerAsk(text, context, send, images),
 });
 /** Ctrl+I / «Enviar selecção ao Co-Dev»: the editor's selection (or the file) as context. */
 function codevAskFromEditor(): void {
@@ -465,6 +472,7 @@ const composerHost: ComposerHost = {
   ctxOn: () => bridge.monolith.contextEnabled,
   toggleCtx: () => { bridge.monolith.contextEnabled = !bridge.monolith.contextEnabled; },
   projectFiles: () => Object.keys(bridge.files() ?? {}).map((p) => bridge.shortPath(p)),
+  shortPath: (k) => bridge.shortPath(k),
   palette: (ph, items) => bridge.palette('', { ph, items }),
   newChat: () => newChatWithCtx(),
   exportConversation,
@@ -521,7 +529,7 @@ services.codevWork = {
     return codevSessions.slots().map((s) => {
       const m = s.session ? map.find((x) => x.id === s.session) : undefined;
       const state = s.waiting ? "waiting" : s.running || m?.status === "running" ? "working" : !m ? "idle" : m.status === "failed" ? "failed" : "done";
-      return { id: s.id, session: s.session, issue: s.issue ? issueLabel(s.issue, s.project) : null, project: s.project || ".", request: m?.request ?? "", model: m?.model ?? "", started: m?.started ?? null, ended: m?.ended ?? null, state, selected: s.selected, worktree: s.worktree?.key ?? null };
+      return { id: s.id, session: s.session, issue: s.issue ? issueLabel(s.issue, s.project) : null, project: s.project || ".", request: m?.request ?? "", model: m?.model ?? "", started: m?.started ?? null, ended: m?.ended ?? null, state, asks: s.asks, selected: s.selected, worktree: s.worktree?.key ?? null };
     });
   },
   queued: () => codevSessions.queued(),

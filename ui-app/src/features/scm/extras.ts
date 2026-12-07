@@ -34,6 +34,12 @@ import { requestApproval } from "../../app/approval";
 import type { GitExtrasPort } from "./application/extras-ports";
 import { HUNK_MESSAGES } from "./ui/hunk-messages";
 import { renderHunks } from "./ui/hunks-view";
+import { makeGitAi } from "./application/git-ai";
+import { tauriGitAi } from "./infrastructure/tauri";
+import { messageRows } from "./domain/git-ai";
+import { makePrNew } from "./application/pr-new";
+import { tauriPrNew } from "./infrastructure/tauri";
+import { renderPrNew } from "./ui/pr-new-view";
 
 const t = translator(GIT_MESSAGES);
 const say = (k: string, p?: Record<string, string | number>): string => t(k as GitKey, p);
@@ -149,6 +155,62 @@ export const sync = makeSync({
   audit: tauriScmAudit(), say,
 });
 
+/* ── UI phase 7a: AI in the git actions — the commit message drafted by the cheap model, «Fix with AI» on a refused
+   commit (a repair request in the composer, never a bypass), and a paused rebase/cherry-pick/revert in the Merge tab ── */
+/** The project paths the pane would commit: the staged files, else every changed one (the backend reads the index
+ *  first when it has something, hunks included). */
+const commitRels = (): string[] => {
+  const r = B.rootKey(), fs = B.files(), st = B.staged();
+  const keys = st.size ? [...st] : Object.keys(fs).filter((k) => fs[k].content !== fs[k].orig);
+  return keys.filter((k) => k.startsWith(r)).map((k) => k.slice(r.length));
+};
+export const gitAi = makeGitAi({
+  ai: tauriGitAi(), root: () => B.gitRoot(), paths: commitRels,
+  model: () => services.codevReview?.reviewer() ?? null,
+  setMessage: (m) => { B.setCommitMsg(m); },
+  codev: { available: () => codevAsk.available(), ask: (r) => { void codevAsk.ask(r); } },
+  toast: (m) => B.toast(m), say,
+});
+gitAi.subscribe(() => { if (active()) B.panes().scm?.(); });
+
+/* ── UI phase 7b: «Create pull request» — the current branch into a base (a stack on another pull request, or not),
+   title and description drafted by the cheap model on request, pushed and opened only after the approval ── */
+export const prNew = makePrNew({
+  git: tauriPrNew(), root: () => B.gitRoot(),
+  model: () => services.codevReview?.reviewer() ?? null,
+  human: { approve: (r) => requestApproval(r), toast: (m) => B.toast(m) },
+  audit: tauriScmAudit(), guard: (f) => scanned(f),
+  openTab: () => B.openTab({ id: "git-pr", title: t("prTitle"), kind: "git-pr" }),
+  changed: () => B.reloadFromGit(), say,
+});
+prNew.subscribe(() => paint("git-pr"));
+
+/** The commit message box of the pane on the desktop with a repository: several lines (a body is part of a good
+ *  message) and «✦» to draft it. Outside it (browser, goldens) "" — the pane keeps its one-line input. */
+export function commitBox(value: string, placeholder: string): string {
+  if (!active()) return "";
+  const busy = gitAi.busy();
+  return `<div class="scm-msgbox"><textarea class="inp" id="scm-msg" rows="${messageRows(value)}" spellcheck="false" placeholder="${escAttr(placeholder)}">${escAttr(value)}</textarea>`
+    + `<button class="mini gx-ai scm-ai" data-action="gx-ai-message" title="${escAttr(t(busy ? "aiDrafting" : "aiDraftTitle"))}"${busy ? " disabled" : ""}>${busy ? "…" : "✦"}</button></div>`;
+}
+/** The last refused commit, under the button: what failed and «✦ Fix with AI» (or nothing). */
+export function commitFailureCard(): string {
+  const f = active() ? gitAi.failure() : null;
+  if (!f) return "";
+  const pre = f.text.split("\n").slice(0, 12).join("\n");
+  return `<div class="scm-fail scm-fail-${f.kind}"><div class="scm-fail-h">${escAttr(t(`aiFail-${f.kind}` as GitKey))}</div>`
+    + `<pre class="scm-fail-pre notr">${escAttr(pre)}</pre><div class="scm-fail-note">${escAttr(t("aiNoBypass"))}</div>`
+    + `<div class="gx-bar">${codevAsk.available() ? `<button class="mini gx-ai" data-action="gx-ai-fix">${escAttr(t("aiFixBtn"))}</button>` : ""}`
+    + `<span class="gx-sp"></span><button class="mini" data-action="gx-ai-dismiss">${escAttr(t("aiDismiss"))}</button></div></div>`;
+}
+
+/** After a pull: a rebase that stopped on conflicts opens the Merge tab (it used to stay paused unseen). */
+async function openIfPaused(): Promise<void> {
+  await merge3.status();
+  const m = merge3.state().merge;
+  if (m?.merging && m.conflicts.length) { B.toast(t("mergePausedOpen", { kind: m.kind || "merge" })); await merge3.open(); }
+}
+
 /** The A4 git work is on (desktop app, the open folder is a git repository). */
 export const active = (): boolean => B.gitRoot() !== null;
 
@@ -163,6 +225,7 @@ const RENDER: Record<string, () => string> = {
   "git-composer": () => renderComposer(t, composer.state(), { canAsk: codevAsk.available(), lanes: B.lanesOn(), branches: Object.keys(B.git().refs), current: B.branch(), problem: (d) => composer.problem(d) }),
   "git-launchpad": () => renderLaunchpad(t, launchpad.state()),
   "git-merge": () => renderMerge3(t, merge3.state(), codevAsk.available(), (p) => merge3.blocks(p)),
+  "git-pr": () => renderPrNew(t, prNew.state(), Boolean(services.codevReview?.reviewer())),
 };
 function paint(kind: string): void {
   const h = hosts[kind];
@@ -234,16 +297,17 @@ export const GIT_COMMANDS: Array<[string, () => void]> = [
   ["Git: Undo Last Operation", guard(() => undo.undoLast())],
   ["Git: Resolve Merge Conflicts", guard(() => merge3.open())],
   ["Git: Launchpad (pull requests)", guard(() => launchpad.open())],
+  ["Git: Create Pull Request…", guard(() => prNew.open())],
   ["Git: Commit Composer", guard(() => composer.open())],
   ["Git: Lanes (experimental) on/off", guard(() => { B.setLanes(!B.lanesOn()); B.toast(t(B.lanesOn() ? "lanesOn" : "lanesOff")); paint("git-composer"); })],
   ["Git: Fetch", guard(() => sync.run("fetch"))],
-  ["Git: Pull", guard(() => sync.run("pull"))],
+  ["Git: Pull", guard(async () => { await sync.run("pull"); await openIfPaused(); })],
   ["Git: Push", guard(() => sync.run("push"))],
   ["Git: Stash Changes", guard(() => gitExtras.stashPush(false))],
   ["Git: Stash Including Untracked", guard(() => gitExtras.stashPush(true))],
   ["Git: New Worktree…", guard(() => gitExtras.worktreeAdd())],
   ["Git: Amend Last Commit…", guard(() => gitExtras.amend())],
-  ["Co-Dev: Write Commit Message", guard(() => gitExtras.askCommitMessage())],
+  ["Co-Dev: Write Commit Message", guard(() => gitAi.draft())],
   ["Git: Review Changes (working tree)", guard(() => gitExtras.openReview("worktree"))],
   ["Git: Review Branch…", guard(() => gitExtras.openReview("branch"))],
   ["Co-Dev: Review Staged Changes", guard(() => gitExtras.askReviewStaged())],
@@ -258,6 +322,10 @@ export const GIT_ACTIONS: ActionTable = {
   "gx-merge-resolve": { on: "click", run: (e) => { void merge3.resolve(e.on); } },
   "gx-merge-complete": { on: "click", run: () => { void merge3.complete(); } },
   "gx-merge-abort": { on: "click", run: () => { void merge3.abort(); } },
+  "gx-merge-ask-all": { on: "click", run: () => { void merge3.askAll(); } },
+  "gx-ai-message": { on: "click", run: () => { void gitAi.draft(); } },
+  "gx-ai-fix": { on: "click", run: () => gitAi.fixWithAi() },
+  "gx-ai-dismiss": { on: "click", run: () => gitAi.dismiss() },
   "gx-cp-msg": { on: "input", run: (e) => composer.setMessage(e.on, e.value) },
   "gx-cp-lane": { on: "change", run: (e) => composer.setLane(e.on, e.value || null) },
   "gx-cp-move": { on: "change", run: (e) => { if (e.value) composer.move(e.on, e.value); } },
@@ -270,6 +338,14 @@ export const GIT_ACTIONS: ActionTable = {
   "gx-lp-refresh": { on: "click", run: () => { void launchpad.load(); } },
   "gx-lp-worktree": { on: "click", run: (e) => { void launchpad.checkoutWorktree(n(e.on)); } },
   "gx-launchpad": { on: "click", run: () => { void launchpad.open(); } },
+  "gx-pr": { on: "click", run: () => { void prNew.open(); } },
+  "gx-pr-refresh": { on: "click", run: () => { void prNew.load(); } },
+  "gx-pr-base": { on: "change", run: (e) => { void prNew.setBase(e.value); } },
+  "gx-pr-title": { on: "input", run: (e) => prNew.setTitle(e.value) },
+  "gx-pr-body": { on: "input", run: (e) => prNew.setBody(e.value) },
+  "gx-pr-draft": { on: "change", run: (e) => prNew.setDraft((e.el as HTMLInputElement).checked) },
+  "gx-pr-ai": { on: "click", run: () => { void prNew.draftWithAi(); } },
+  "gx-pr-create": { on: "click", run: () => { void prNew.create(); } },
   "gx-undo": { on: "click", run: (e) => { void undo.undo(n(e.on)); } },
   "scm-hunks": { on: "click", run: (e) => { void hunks.toggle(e.on); } },
   "scm-hunk": { on: "change", run: (e) => { const [path, id, op] = e.on.split("|"); void (op === "unstage" ? hunks.unstage(path, id) : hunks.stage(path, id)); } },
@@ -298,7 +374,7 @@ export const GIT_ACTIONS: ActionTable = {
   "gx-rb-reset": { on: "click", run: () => gitExtras.resetPlan() },
   "gx-rb-run": { on: "click", run: () => { void gitExtras.runRebase(); } },
   "gx-amend": { on: "click", run: () => { void gitExtras.amend(); } },
-  "gx-ask-message": { on: "click", run: () => { void gitExtras.askCommitMessage(); } },
+  "gx-ask-message": { on: "click", run: () => { void gitAi.draft(); } },
   "gx-ask-review": { on: "click", run: () => { void gitExtras.askReviewStaged(); } },
   "gx-review": { on: "click", run: () => { void gitExtras.openReview("worktree"); } },
   "gx-review-mode": { on: "click", run: (e) => { void gitExtras.openReview(e.on === "branch" ? "branch" : "worktree"); } },

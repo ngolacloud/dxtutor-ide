@@ -50,6 +50,18 @@ function setKeepingCaret(ta: HTMLTextAreaElement, next: string): void {
   const pos = ta.selectionStart; let a = 0; while (a < prev.length && a < next.length && prev[a] === next[a]) a++;
   ta.value = next; const at = pos <= a ? pos : Math.max(a, pos + next.length - prev.length); ta.setSelectionRange(at, at);
 }
+/* the Learning Track's exercise uses the same textarea: it asks for the text and maps its edits through here */
+editorOverlay.onTextView({
+  text: (p) => (FS[p] ? syncView(p) : ''),
+  edit: (p, ta) => {
+    const f = FS[p], v = VIEWS.get(p), ov = editorOverlay.get();
+    if (!f) return null;
+    if (!v || !ov) return ta.value;
+    const real = ov.edit(p, v, ta.value, f.content);
+    if (real === null) { const pos = Math.max(0, ta.selectionStart - 1); ta.value = v.text; ta.setSelectionRange(Math.min(pos, v.text.length), Math.min(pos, v.text.length)); toast('Estas linhas são uma proposta do Co-Dev: aceita ou rejeita primeiro'); return null; }
+    f.content = real; setKeepingCaret(ta, syncView(p)); return real;
+  },
+});
 editorOverlay.onRepaint((p) => { const ta = $('#ed-ta') as HTMLTextAreaElement | null; if (!ta || ta.dataset.path !== p || !FS[p]) return; setKeepingCaret(ta, syncView(p)); paintEdFull(p); });
 
 /* ───── anular e refazer (2026-12-01): o histórico de cada ficheiro (app/edit-history.ts) ─────

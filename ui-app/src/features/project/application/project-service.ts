@@ -28,6 +28,7 @@ import { branchName, startWipRefusal, viewsFor, type Filters, type QuickFilter, 
 import { ptCopy } from "./messages";
 import { MAX_CODEVS, parseSprintPlan, type SprintPlan } from "../domain/plan";
 import { parseSpecView, requirementId, type SpecView } from "../domain/spec";
+import { parseProcess, type IssueProcess } from "../domain/process";
 import {
   parseDetail,
   parseError,
@@ -69,6 +70,8 @@ export interface ProjectState {
   /** E2b: the folder's specification (`project_spec`), read for the «Spec» view and the issue's requirements;
    *  `null` before the first read. */
   spec: { loading: boolean; data: SpecView | null; error: string | null } | null;
+  /** The selected issue's process (`project_issue_process`), read with its detail; `null`: not read (or no backend). */
+  process: { key: string; loading: boolean; data: IssueProcess | null; error: string | null } | null;
 }
 
 /** Operations whose rule refusals a reason may override (the store records it): moves, and the sprint
@@ -93,6 +96,7 @@ export function makeProjectService(deps: ProjectDeps) {
     testCommand: null,
     methodPreview: null,
     spec: null,
+    process: null,
   };
   const listeners = new Set<() => void>();
   const set = (patch: Partial<ProjectState>): void => {
@@ -160,6 +164,7 @@ export function makeProjectService(deps: ProjectDeps) {
     try {
       const d = parseDetail(await deps.gateway.issue(r, key));
       if (st.selected === key) set({ detail: d });
+      void loadProcess(r, key);
       // RF-A05: the drift of the rules in the files of the issue's change sets
       if (d.changeSets.length && deps.gateway.conformance) {
         const raw = await deps.gateway.conformance(r).catch(() => null);
@@ -168,6 +173,24 @@ export function makeProjectService(deps: ProjectDeps) {
       }
     } catch (e: unknown) {
       deps.notify.toast(parseError(e).message);
+    }
+  }
+
+  /** The issue's process: only the newest read for the selected issue paints. */
+  let processSeq = 0;
+  async function loadProcess(r: string, key: string): Promise<void> {
+    if (!deps.gateway.process) return;
+    const seq = ++processSeq;
+    // a reload keeps what was read until the answer comes
+    const kept = st.process?.key === key ? st.process.data : null;
+    set({ process: { key, loading: true, data: kept, error: null } });
+    try {
+      const data = parseProcess(await deps.gateway.process(r, key));
+      if (seq !== processSeq || st.selected !== key) return;
+      set({ process: { key, loading: false, data, error: data ? null : copy("badResponse") } });
+    } catch (e: unknown) {
+      if (seq !== processSeq || st.selected !== key) return;
+      set({ process: { key, loading: false, data: null, error: parseError(e).message } });
     }
   }
 
@@ -237,12 +260,17 @@ export function makeProjectService(deps: ProjectDeps) {
       if (v === "spec") void loadSpec();
     },
     select(key: string | null): void {
-      set({ selected: key, detail: null, drift: null });
+      set({ selected: key, detail: null, drift: null, process: null });
       if (key) void loadDetail(key);
       // the issue's requirements say which ids the specification has
       if (key && !st.spec) void loadSpec();
     },
     loadSpec,
+    /** Reads the selected issue's process again. */
+    reloadProcess(): void {
+      const r = root();
+      if (r && st.selected) void loadProcess(r, st.selected);
+    },
     /** E2b: links a requirement of the specification to the issue (the store checks the id again). */
     linkRequirement(key: string, raw: string): Promise<boolean> {
       const i = issue(key);
@@ -340,7 +368,7 @@ export function makeProjectService(deps: ProjectDeps) {
     async remove(key: string): Promise<boolean> {
       if (!deps.dialog.confirm(`Apagar ${key}? A actividade fica registada.`)) return false;
       const ok = await apply({ op: "delete_issue", key });
-      if (ok && st.selected === key) set({ selected: null, detail: null });
+      if (ok && st.selected === key) set({ selected: null, detail: null, process: null });
       return ok;
     },
     comment: (key: string, text: string): Promise<boolean> => (text.trim() ? apply({ op: "comment", key, text }) : Promise.resolve(false)),

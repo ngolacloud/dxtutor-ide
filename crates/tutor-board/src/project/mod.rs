@@ -33,6 +33,7 @@ pub mod integration;
 pub mod methods;
 pub mod plan;
 pub mod pricing;
+pub mod process;
 pub mod reports;
 pub mod reverse;
 pub mod risks;
@@ -1435,6 +1436,27 @@ impl ProjectStore {
             for row in rows {
                 out.push(row?);
             }
+        }
+        Ok(out)
+    }
+
+    /// The test files of each `tdd`/`red` row of the audit log for `key` (the proof of test-first: a `run_tests`
+    /// that failed while only tests had changed), oldest first.
+    pub fn tdd_reds(&self, root: &str, key: &str) -> Result<Vec<Vec<String>>, ProjectError> {
+        let mut st = self.conn.prepare(
+            "SELECT path FROM audit WHERE root = ?1 AND issue_key = ?2 AND event = 'tdd' AND outcome = 'red' ORDER BY id",
+        )?;
+        let rows = st.query_map(params![root, key], |r| r.get::<_, Option<String>>(0))?;
+        let mut out = vec![];
+        for p in rows {
+            let files: Vec<String> = p?
+                .unwrap_or_default()
+                .split('\n')
+                .map(str::trim)
+                .filter(|f| !f.is_empty())
+                .map(str::to_string)
+                .collect();
+            out.push(files);
         }
         Ok(out)
     }

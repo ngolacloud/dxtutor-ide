@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { BLOCKED, filesOf, findingLines, parseBlocked, type HookPlan, type ScanReport } from "../src/features/protect/domain/report";
 import { makeProtect } from "../src/features/protect/application/protect-service";
 import type { ProtectDeps } from "../src/features/protect/application/ports";
-import { tauriProtect } from "../src/features/protect/infrastructure/tauri";
+import { parsePseudonymized, tauriProtect } from "../src/features/protect/infrastructure/tauri";
 
 /* r23 F4a (docs/v2/AUDIT-r23.md §4.4, X02/X03): a protecção de dados na UI — o relatório do secret scan
  * que o backend devolve num commit bloqueado, o diálogo que pede um motivo (auditado ANTES da excepção e com o
@@ -80,6 +80,19 @@ describe("o serviço", () => {
     h.p.redacted("assistant", 0, 5);
     expect(h.audits).toHaveLength(1); /* um pedido sem segredos não vai para o registo */
     expect(seen).toBe(3);
+  });
+
+  it("PII: os dados pessoais que foram como marcadores — a contagem e os tipos no registo, nunca os valores", () => {
+    const h = harness({ approved: true, reason: "x" });
+    expect(h.p.personal()).toBe(0);
+    h.p.pseudonymized("codev", ["email", "phone", "email"], 3);
+    expect(h.p.personal()).toBe(3);
+    expect(h.audits.at(-1)).toMatchObject({ feature: "protect", action: "pseudonymize", scope: "codev", command: "3 new personal value(s) sent as placeholders in a codev request: email, phone" });
+    h.p.pseudonymized("assistant", ["iban"], 2); /* um evento atrasado nunca faz a contagem descer */
+    expect(h.p.personal()).toBe(3);
+    expect(parsePseudonymized({ origin: "codev", kinds: ["email", 3, "card"], known: 7 })).toEqual({ origin: "codev", kinds: ["email", "card"], known: 7 });
+    expect(parsePseudonymized({ origin: "codev", kinds: [] })).toBeNull();
+    expect(parsePseudonymized(null)).toBeNull();
   });
 });
 

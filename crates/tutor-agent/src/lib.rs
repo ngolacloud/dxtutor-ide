@@ -32,6 +32,7 @@ pub mod cost;
 pub mod extensions;
 pub mod hooks;
 pub mod hunks;
+pub mod integrity;
 pub mod issue_prompt;
 pub mod mcp;
 pub mod net_proxy;

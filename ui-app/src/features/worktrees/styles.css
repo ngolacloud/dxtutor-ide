@@ -25,3 +25,23 @@
 .wt-st-failed .wt-pc-i,.wt-pc-e{color:var(--red)}
 .wt-pc-e{grid-column:2;font-family:var(--font-mono);font-size:11px;white-space:pre-wrap;word-break:break-word;margin-top:2px}
 .wt-pc-a{display:flex;gap:8px;margin-top:10px;justify-content:flex-end}
+/* A vista dos recursos das worktrees (fase 10b): o modal com cada worktree, o que ocupa e o que lá corre. */
+#wt-res{position:fixed;inset:0;z-index:470;background:rgba(0,0,0,.6);display:none;place-items:center;padding:16px}
+#wt-res.show{display:grid}
+.wt-res-box{width:min(780px,100%);max-height:calc(100vh - 32px);overflow:auto}
+.wt-res-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.wt-res-sum{font-variant-numeric:tabular-nums;font-size:12px}
+.wt-res-list{list-style:none;margin:8px 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.wt-res-item{border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:12px}
+.wt-res-main{border-style:dashed}
+.wt-res-h{display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}
+.wt-res-n{font-family:var(--font-mono)}
+.wt-res-br{margin-left:auto;font-family:var(--font-mono);color:var(--fg-dim)}
+.wt-res-f{margin-top:4px;font-variant-numeric:tabular-nums}
+.wt-res-who{margin-top:2px}
+.wt-stale{border-color:var(--green);color:var(--fg)}
+.wt-warn{border-color:var(--red);color:var(--fg)}
+.wt-procs summary{cursor:pointer;color:var(--fg-dim);margin-top:4px}
+.wt-procs ul{margin:4px 0 0;padding-left:18px;font-family:var(--font-mono);font-size:11px;word-break:break-all}
+.wt-why{margin-top:4px}
+.wt-res-a{display:flex;gap:6px;justify-content:flex-end;margin-top:6px}

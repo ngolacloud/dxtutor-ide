@@ -3,9 +3,13 @@
    ours and theirs, and the result to edit (taking one side or both for every block, or by hand). Co-Dev can be
    asked for a resolution (a proposal: it lands in the composer, nothing is written). «Resolve» writes and stages
    the result (refused while markers are left). «Complete» runs the project's check and, only when it passes,
-   commits — after the shared approval dialog, audited. «Abort» is approved and audited too. No DOM, no window. */
+   commits — after the shared approval dialog, audited. «Abort» is approved and audited too. No DOM, no window.
+   UI phase 7a: the same tab serves a paused rebase, cherry-pick or revert (`merge.kind`): «Complete» is then
+   `git <kind> --continue` and «Abort» `git <kind> --abort`, the sides are named as git means them (in a rebase
+   «ours» is the new base), and «Resolve all with AI» puts every conflicted file in ONE proposal request. */
 
 import { blockCount, hasMarkers, takeSide, type Side } from "../domain/conflicts";
+import { abortCommand, conflictBlocks, continueCommand } from "../domain/git-ai";
 import type { ConflictStagesData, MergePort, MergeStateData, ScmAuditPort, ApprovalRequest, ApprovalDecision } from "./extras-ports";
 
 export type Say = (key: string, params?: Record<string, string | number>) => string;
@@ -101,8 +105,20 @@ export function makeMerge3(deps: {
     askCodev: (path: string): void => {
       const s = st.stages[path];
       if (!s || !codev.available()) return;
-      const part = (k: string, v: string | null) => `--- ${k}\n${v ?? "(absent)"}`;
-      codev.ask({ intent: "change", text: say("mergeAsk", { path }), context: [{ kind: "file", label: `${path} (merge)`, text: [part("base", s.base), part("ours (HEAD)", s.ours), part("theirs", s.theirs)].join("\n"), path }], send: false });
+      const kind = st.merge?.kind || "merge";
+      const [b] = conflictBlocks(kind, [{ path, stages: s }], 40_000);
+      codev.ask({ intent: "change", text: say("mergeAsk", { path }), context: [{ kind: "file", label: `${path} (${kind})`, text: b!.text, path }], send: false });
+    },
+    /** every file still in conflict, in one request (the stages it has not read yet are read first) */
+    askAll: async (): Promise<void> => {
+      const r = root(), m = st.merge;
+      if (!r || !m?.merging || !m.conflicts.length || !codev.available()) return;
+      const kind = m.kind || "merge";
+      try {
+        for (const f of m.conflicts) if (!st.stages[f]) st.stages[f] = await git.stages(r, f);
+      } catch (e) { st.error = msg(e); emit(); return; }
+      const blocks = conflictBlocks(kind, m.conflicts.map((path) => ({ path, stages: st.stages[path]! })));
+      codev.ask({ intent: "change", text: say("mergeAskAllText", { kind, n: blocks.length }), context: blocks.map((b) => ({ kind: "file" as const, label: `${b.path} (${kind})`, text: b.text, path: b.path })), send: false });
     },
     complete: async (): Promise<boolean> => {
       const r = root();
@@ -113,7 +129,9 @@ export function makeMerge3(deps: {
       st.check = c; st.busy = null; emit();
       if (c.cmd && !c.ok) { human.toast(say("mergeCheckFailed", { cmd: c.cmd, sum: c.summary })); return false; }
       const scope = c.cmd ? say("mergeCheckOk", { cmd: c.cmd, sum: c.summary }) : say("mergeNoCheck");
-      const done = await approved("git.merge.commit", st.merge.message || say("mergeCommitTitle"), "git commit --no-edit", scope);
+      const kind = st.merge.kind || "merge";
+      const title = kind === "merge" ? st.merge.message || say("mergeCommitTitle") : `${say("mergeContinueTitle", { kind })}: ${st.merge.message}`;
+      const done = await approved(kind === "merge" ? "git.merge.commit" : `git.${kind}.continue`, title, continueCommand(kind), scope);
       if (!done) return false;
       st.busy = "commit"; emit();
       try { st.merge = await git.merge(r, { op: "commit" }); done(true); human.toast(say("mergeDone")); }
@@ -126,7 +144,8 @@ export function makeMerge3(deps: {
     abort: async (): Promise<void> => {
       const r = root();
       if (!r || st.busy || !st.merge?.merging) return;
-      const done = await approved("git.merge.abort", say("mergeAbortTitle"), "git merge --abort", st.merge.message, true);
+      const kind = st.merge.kind || "merge";
+      const done = await approved(kind === "merge" ? "git.merge.abort" : `git.${kind}.abort`, kind === "merge" ? say("mergeAbortTitle") : say("mergeAbortKindTitle", { kind }), abortCommand(kind), st.merge.message, true);
       if (!done) return;
       try { await git.merge(r, { op: "abort" }); done(true); } catch (e) { done(false); st.error = msg(e); }
       await changed();

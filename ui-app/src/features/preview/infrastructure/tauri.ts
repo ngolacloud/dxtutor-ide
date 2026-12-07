@@ -24,3 +24,10 @@ export const tauriExternal = (os: () => string, inv: Invoker = invoke): External
     void inv<unknown>("exec", { program, args, cwd: null, env: null, stdin: null, timeoutMs: 15000 }).catch(() => undefined);
   },
 });
+
+/** A captura de uma região da pré-visualização (fase 9b): o `preview_snapshot` fotografa a parte visível da janela e
+ *  corta a região (píxeis CSS). */
+export interface SnapshotResult { width: number; height: number; data: string; bytes: number }
+export const tauriSnapshot = (inv: Invoker = invoke) =>
+  (region: { x: number; y: number; width: number; height: number }, viewport: number): Promise<SnapshotResult> =>
+    inv<SnapshotResult>("preview_snapshot", { region, viewport });

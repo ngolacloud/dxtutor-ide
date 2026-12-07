@@ -332,3 +332,84 @@ fn prefill_never_leaves_the_machine() {
     assert!(matches!(r, Err(ProviderError::InvalidRequest(_))));
     assert!(seen.lock().unwrap().is_empty());
 }
+
+/// PII: the request leaves with placeholders instead of the person's data, and what the model answers with them — the
+/// streamed text, cut in the middle of a placeholder, and a tool call — comes back with the real values; the signed
+/// reasoning comes back as the server sent it.
+#[test]
+fn personal_data_leaves_as_placeholders_and_the_answer_gets_it_back() {
+    let (email, _) = tutor_protect::pii::pseudonymize("lucia.neto@clinica.ao");
+    assert!(email.starts_with("{{PII_EMAIL_"), "{email}");
+    let (cut_a, cut_b) = email.split_at(9);
+    let ev = |data: serde_json::Value| {
+        format!(
+            "event: {}\ndata: {}\n\n",
+            data["type"].as_str().unwrap(),
+            data
+        )
+    };
+    let sse = [
+        ev(json!({"type":"message_start","message":{"id":"m","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"usage":{"input_tokens":1,"output_tokens":1}}})),
+        ev(json!({"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}})),
+        ev(json!({"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":format!("Escrevo a {email}.")}})),
+        ev(json!({"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig"}})),
+        ev(json!({"type":"content_block_stop","index":0})),
+        ev(json!({"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}})),
+        ev(json!({"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":format!("Mando a {cut_a}")}})),
+        ev(json!({"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":format!("{cut_b} agora.")}})),
+        ev(json!({"type":"content_block_stop","index":1})),
+        ev(json!({"type":"content_block_start","index":2,"content_block":{"type":"tool_use","id":"t1","name":"bash","input":{}}})),
+        ev(json!({"type":"content_block_delta","index":2,"delta":{"type":"input_json_delta","partial_json":format!("{{\"command\": \"mail {cut_a}")}})),
+        ev(json!({"type":"content_block_delta","index":2,"delta":{"type":"input_json_delta","partial_json":format!("{cut_b}\"}}")}})),
+        ev(json!({"type":"content_block_stop","index":2})),
+        ev(json!({"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null},"usage":{"output_tokens":9}})),
+        ev(json!({"type":"message_stop"})),
+    ]
+    .concat();
+    let (url, seen) = fake_server(vec![Reply {
+        status: 200,
+        headers: vec![("content-type", "text/event-stream")],
+        body: sse,
+    }]);
+    let req = Request::new(
+        anthropic::DEFAULT_MODEL,
+        vec![Message::user_text(
+            "Manda o relatório a lucia.neto@clinica.ao (tel. +244 923 404 505)",
+        )],
+    );
+    let mut texts = String::new();
+    let mut thinking = String::new();
+    let mut input = String::new();
+    let r = provider(url, Arc::new(Mutex::new(vec![])))
+        .stream(&req, &mut |e| {
+            match e {
+                StreamEvent::TextDelta { text, .. } => texts.push_str(&text),
+                StreamEvent::ThinkingDelta { text, .. } => thinking.push_str(&text),
+                StreamEvent::ToolInputDelta { partial_json, .. } => input.push_str(&partial_json),
+                _ => {}
+            }
+            true
+        })
+        .unwrap();
+    let sent = seen.lock().unwrap()[0].clone();
+    assert!(
+        !sent.contains("lucia.neto") && !sent.contains("923 404 505"),
+        "{sent}"
+    );
+    assert!(
+        sent.contains(&email) && sent.contains("{{PII_PHONE_"),
+        "{sent}"
+    );
+    // what the UI saw as it streamed
+    assert_eq!(texts, "Mando a lucia.neto@clinica.ao agora.");
+    assert_eq!(thinking, "Escrevo a lucia.neto@clinica.ao.");
+    assert_eq!(input, r#"{"command": "mail lucia.neto@clinica.ao"}"#);
+    // what the loop keeps and runs
+    assert_eq!(r.content[1]["text"], "Mando a lucia.neto@clinica.ao agora.");
+    assert_eq!(
+        r.content[2]["input"],
+        json!({"command": "mail lucia.neto@clinica.ao"})
+    );
+    // the signed reasoning goes back exactly as the server wrote it
+    assert_eq!(r.content[0]["thinking"], format!("Escrevo a {email}."));
+}

@@ -267,6 +267,26 @@ describe("the autonomy use case", () => {
     expect(h.notes.at(-1)).toBe("Co-Dev autonomy · DX-2: Step «from_the_future».");
   });
 
+  it("keeps the last step that stopped and waits on a person, per issue, for the «Needs you» inbox (phase 6)", async () => {
+    const h = harness();
+    h.svc.listen();
+    await vi.waitFor(() => expect(h.gateway.onNotice).toHaveBeenCalled());
+    h.notice({ root: "/p", event: event() });
+    h.notice({ root: "/p", project: "apps/web", event: event({ key: "DX-5", outcome: "failed", code: "review_failed", at: NOW + 5 }) });
+    // the person paused it, it was reviewed already, a review runs: nothing to ask anyone
+    h.notice({ root: "/p", event: event({ key: "DX-6", code: "paused" }) });
+    h.notice({ root: "/p", event: event({ key: "DX-8", code: "already_reviewed" }) });
+    h.notice({ root: "/other", event: event({ key: "DX-9" }) });
+    expect(h.svc.stops().map((s) => [s.ref, s.label, s.code, s.text, s.at])).toEqual([
+      ["DX-5@apps/web", "DX-5 (apps/web)", "review_failed", "The review failed.", NOW + 5],
+      ["DX-2", "DX-2", "awaiting_functional", "Waiting for the functional approval (a person's).", NOW],
+    ]);
+    // a step done later takes it out; the person seeing it too
+    h.notice({ root: "/p", event: event({ outcome: "ok", code: "integrated" }), integrated: { commit: "c".repeat(40), session: null } });
+    h.svc.clearStop("DX-5@apps/web");
+    expect(h.svc.stops()).toEqual([]);
+  });
+
   it("shows the audit rows a step wrote, on request", async () => {
     const h = harness();
     await h.svc.toggleAudit("DX-2", 41);

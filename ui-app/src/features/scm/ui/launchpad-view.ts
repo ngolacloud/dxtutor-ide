@@ -20,7 +20,7 @@ function row(t: T, p: Pr): string {
 }
 
 export function renderLaunchpad(t: T, s: LaunchpadState): string {
-  const head = `<div class="gx-head"><b>${esc(t("lpTitle"))}</b><span class="gx-sp"></span>${s.status?.installed ? `<span class="gx-meta">${esc(s.status.version)}</span>` : ""}<button class="mini" data-action="gx-lp-refresh"${s.loading ? " disabled" : ""}>${esc(t("refresh"))}</button></div>`;
+  const head = `<div class="gx-head"><b>${esc(t("lpTitle"))}</b><span class="gx-sp"></span>${s.status?.installed ? `<span class="gx-meta">${esc(s.status.version)}</span>` : ""}<button class="mini" data-action="gx-pr">${esc(t("lpNew"))}</button><button class="mini" data-action="gx-lp-refresh"${s.loading ? " disabled" : ""}>${esc(t("refresh"))}</button></div>`;
   if (s.loading && !s.status) return `<div class="gx lp">${head}<div class="sec-empty">${esc(t("loading"))}</div></div>`;
   if (s.error) return `<div class="gx lp">${head}<div class="sec-empty notr" style="color:var(--red)">${esc(s.error)}</div></div>`;
   if (s.status && !s.status.installed) return `<div class="gx lp">${head}<div class="sec-empty">${esc(t("lpNotInstalled"))}</div><div class="gx-meta">${esc(s.status.notes)}</div></div>`;

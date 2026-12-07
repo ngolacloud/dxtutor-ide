@@ -247,6 +247,7 @@ const table: ActionTable = {
   "pj-reload": { click: () => void projectService.open() },
   /* E2b: the specification view and the issue's requirements */
   "pj-spec-reload": { click: () => void projectService.loadSpec() },
+  "pj-process-reload": { click: () => projectService.reloadProcess() },
   "pj-spec-open": {
     click: (e) => {
       const k = e.on.lastIndexOf("|");

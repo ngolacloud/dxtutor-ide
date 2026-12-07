@@ -41,7 +41,7 @@ describe("notas para a documentação oficial", () => {
   it("os comandos da paleta citados existem", () => {
     /* o CMD do app/commands.ts e do boot-steps.ts, e os catálogos das features que já registam os seus
        comandos (U7: o rótulo é uma chave do catálogo, não um literal no CMD) */
-    const files = ["../src/app/boot-steps.ts", "../src/app/commands.ts", "../src/features/layout/ui/messages.ts"];
+    const files = ["../src/app/boot-steps.ts", "../src/app/commands.ts", "../src/features/layout/ui/messages.ts", "../src/features/jump/ui/messages.ts"];
     const src = files.map((p) => readFileSync(resolve(__dirname, p), "utf-8")).join("\n");
     for (const c of [...covered].filter((c) => c.startsWith("cmd:"))) {
       const label = c.slice(4);

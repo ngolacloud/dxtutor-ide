@@ -23,8 +23,11 @@ export const LEARN_NOTES: FeatureNotes = {
     "ui-app/src/features/learn/domain/lesson.ts",
     "ui-app/src/features/learn/application/lesson-session.ts",
     "ui-app/src/features/learn/ui/lesson-view.ts",
+    "ui-app/src/features/learn/domain/assist.ts",
+    "ui-app/src/features/learn/application/complete-exercise.ts",
+    "src-tauri/src/learn_complete.rs",
   ],
-  updated: "2026-12-01",
+  updated: "2026-12-07",
   actions: [
     {
       title: "Escolher o que aprender: linguagens e «Frameworks & tools»",
@@ -240,6 +243,29 @@ export const LEARN_NOTES: FeatureNotes = {
       tips: [],
       limits: ["Só na app desktop: a avaliação corre no contentor do curso."],
       covers: ["lb-hint"],
+    },
+    {
+      title: "Completar o exercício com o Co-Dev (sem pontos)",
+      where: ["Learning Track › um desafio por passar › «✦ Completar com o Co-Dev»", "o chat, com o exercício aberto: «completa o exercício», «delega ao Co-Dev escrever o código no editor», «implementa a função»"],
+      what: "O Co-Dev escreve o que falta no editor do exercício, bloco a bloco, para aceitares ou rejeitares; depois carregas em «Submit» como sempre. Se os testes ocultos passarem com blocos do Co-Dev, avanças para o passo seguinte, mas o passo vale 0 pontos. «Tentar sozinho» volta ao código inicial e passar sem ajuda dá os pontos.",
+      howTo: [
+        "Abre um desafio e carrega em «✦ Completar com o Co-Dev» (ou pede no chat: «completa o exercício», «escreve o código no editor», «implementa a função»; uma pergunta — porquê, explica, dica — vai para o tutor).",
+        "Os blocos aparecem no editor: «Aceitar» ou «Rejeitar» cada um.",
+        "Carrega em «Submit»: com os testes a passar, «Continue →» abre o passo seguinte.",
+        "Para ganhar os pontos, carrega em «Tentar sozinho» e resolve sem ajuda.",
+      ],
+      flow: [
+        "A página manda ao backend (`learn_complete`) o id do passo, o teu código e a saída da última avaliação que falhou; o backend lê o passo do curso INSTALADO e monta o pedido com as instruções, as pistas, o código inicial e os ficheiros só de leitura — nunca os testes ocultos nem a solução, que a página também não tem.",
+        "O pedido vai ao modelo barato do fornecedor do Co-Dev (Haiku no Claude, um Flash no Gemini), com a política de modelos e a redacção de segredos de qualquer chamada; uma resposta que usa o que o exercício proíbe é pedida outra vez, uma vez.",
+        "Cada ficheiro que muda é proposto pela mesma revisão de hunks do Co-Dev (`proposeInEditor`); num projecto só os ficheiros que podes editar.",
+        "Com algum bloco aceite, o passo fica «com a ajuda do Co-Dev» (`LTS.assisted`): os pontos do percurso não o contam. «Tentar sozinho» repõe o código inicial; se o passo já tinha passado, fica aberto (`LTS.redo`) sem os pontos até passares outra vez, e os passos seguintes continuam desbloqueados.",
+      ],
+      tips: ["Lê o que o Co-Dev escreveu antes de aceitar: o cartão diz o que fez e porquê, e o modelo e o custo do pedido."],
+      limits: [
+        "Só na app desktop e com um modelo do Co-Dev ligado (nas Definições).",
+        "No chat, só um pedido claro para completar (não uma pergunta) segue este caminho, e só com o exercício à vista.",
+      ],
+      covers: ["lt-complete", "lt-try", "learn_complete"],
     },
   ],
 };

@@ -27,10 +27,12 @@ import {
   formatSize,
   isTextFile,
   isImageFile,
+  imageKindOf,
   imagesOf,
   base64OfDataUrl,
   MAX_IMAGE_BYTES,
   MAX_IMAGES,
+  mentionOf,
   modelLabel,
   effectiveModel,
   nextMode,
@@ -42,6 +44,7 @@ import {
 } from "../domain/composer";
 import type { DictationPort } from "../application/ports";
 import { bus } from "../../../app/bus";
+import { PATH_DRAG, parsePathDrag } from "../../../app/drag";
 import { translator } from "../../../app/i18n";
 import { CODEV_CHAT_MESSAGES } from "./chat-messages";
 import { AGENT_MAP_MESSAGES } from "./agent-map-messages";
@@ -92,6 +95,8 @@ export interface ComposerHost {
   ctxOn(): boolean;
   toggleCtx(): void;
   projectFiles(): string[];
+  /** Fase 8: a chave de um ficheiro/pasta do workspace como caminho relativo (o arrastar do explorador). */
+  shortPath?(key: string): string;
   palette(ph: string, items: Array<{ l: string; d?: string; run: () => void }>): void;
   newChat(): void;
   exportConversation(): void;
@@ -475,7 +480,13 @@ bus.on("agent:run", ({ active }) => composerRunChanged(active));
 
 /** `codev.ask` lands here: the context becomes removable chips, the question goes into the
  *  box, and with `send` it is sent as if the human pressed Enter. */
-export function composerAsk(text: string, context: Array<{ kind: string; label: string; text?: string; path?: string }>, send: boolean): void {
+export function composerAsk(
+  text: string,
+  context: Array<{ kind: string; label: string; text?: string; path?: string }>,
+  send: boolean,
+  images: Array<{ name: string; data: string; size: number }> = [],
+): void {
+  for (const im of images) addImageData(im.name, im.data, im.size);
   for (const c of context) {
     if (c.kind === "file" && c.path && !c.text) {
       addMention(c.path);
@@ -493,10 +504,57 @@ export function composerAsk(text: string, context: Array<{ kind: string; label: 
   if (send && i.value.trim()) submit();
 }
 
-function addMention(path: string): void {
-  if (attachments.some((a) => a.path === path)) return;
-  attachments.push({ id: "a" + ++attSeq, kind: "mention", name: path.split("/").pop() || path, path });
+function addMention(rel: string, dir = false): void {
+  const m = mentionOf(rel, dir);
+  if (!m.path || attachments.some((a) => a.path === m.path)) return;
+  attachments.push({ id: "a" + ++attSeq, kind: "mention", name: m.name, path: m.path });
   renderAttachments();
+}
+
+/* ───── fase 8: largar no compositor ─────
+   Um ficheiro ou uma pasta arrastados do explorador viram um chip de menção (o agente lê-os); ficheiros do
+   sistema largados de fora entram como se anexados (texto ou imagem). Os listeners ficam na `#ag-compose`, que
+   sobrevive às remontagens; cada avaliação troca os da anterior. */
+const DROP_KEY = "__dxComposerDrop__";
+const carriesPath = (dt: DataTransfer | null): boolean => !!dt && Array.from(dt.types ?? []).includes(PATH_DRAG);
+const carriesFiles = (dt: DataTransfer | null): boolean => !!dt && Array.from(dt.types ?? []).includes("Files");
+
+function bindDrop(root: HTMLElement): void {
+  const r = root as HTMLElement & { [DROP_KEY]?: Record<string, EventListener> };
+  const prev = r[DROP_KEY];
+  if (prev) for (const [k, f] of Object.entries(prev)) root.removeEventListener(k, f);
+  const over: EventListener = (ev) => {
+    const e = ev as DragEvent;
+    if (!carriesPath(e.dataTransfer) && !carriesFiles(e.dataTransfer)) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+    root.classList.add("cc-drop");
+  };
+  const leave: EventListener = (ev) => {
+    const to = (ev as DragEvent).relatedTarget as Node | null;
+    if (!to || !root.contains(to)) root.classList.remove("cc-drop");
+  };
+  const drop: EventListener = (ev) => {
+    const e = ev as DragEvent;
+    root.classList.remove("cc-drop");
+    const dt = e.dataTransfer;
+    if (!dt) return;
+    const p = carriesPath(dt) ? parsePathDrag(dt.getData(PATH_DRAG)) : null;
+    if (p) {
+      e.preventDefault();
+      const rel = host?.shortPath ? host.shortPath(p.key) : p.key;
+      addMention(rel, p.dir);
+      input()?.focus();
+      return;
+    }
+    if (dt.files && dt.files.length) {
+      e.preventDefault();
+      readFiles(dt.files);
+    }
+  };
+  const handlers: Record<string, EventListener> = { dragover: over, dragenter: over, dragleave: leave, drop };
+  for (const [k, f] of Object.entries(handlers)) root.addEventListener(k, f);
+  r[DROP_KEY] = handlers;
 }
 
 /** H5c: an image file becomes an image attachment (PNG/JPEG/GIF/WebP, ≤ 3.75 MB, ≤ 8 per message). */
@@ -523,6 +581,26 @@ function addImage(f: File): void {
     renderAttachments();
   };
   r.readAsDataURL(f);
+}
+
+/** H5c: an image another feature hands over (`codev.ask` with `images`: the preview's capture), with the same checks
+ *  as a pasted one — the kind read from the bytes, the size and how many. */
+function addImageData(name: string, data: string, size: number): void {
+  if (!host) return;
+  const h = host;
+  if (!imageKindOf(data)) {
+    h.toast(ti("imageKind", { name }));
+    return;
+  }
+  if (size > MAX_IMAGE_BYTES) {
+    h.toast(ti("imageTooBig", { name, size: formatSize(size) }));
+    return;
+  }
+  if (attachments.filter((a) => a.kind === "image").length >= MAX_IMAGES) {
+    h.toast(ti("imageLimit"));
+    return;
+  }
+  attachments.push({ id: "a" + ++attSeq, kind: "image", name, data, size });
 }
 
 /** H5c: an image pasted into the box (a screenshot in the clipboard) is attached; text pastes as before. */
@@ -946,6 +1024,7 @@ function remount(): void {
   const ctxOnCls = el("pill-ctx")?.classList.contains("on") ?? false;
   open = "";
   root.innerHTML = skeleton();
+  bindDrop(root);
   const chip = el("pill-ctx");
   if (chip) {
     chip.hidden = !ctxShown;

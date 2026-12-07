@@ -34,6 +34,9 @@ export interface SessionSlotView {
   dispose(): void;
   /** Há uma decisão à espera do humano nesta sessão. */
   waiting(): boolean;
+  /** O que espera (fase 6, a caixa «Precisa de ti»): uma decisão (uma aprovação, uma pergunta), hunks por rever, ou
+   *  nada. Sem ele, `waiting()` conta como uma decisão. */
+  asks?(): "decision" | "review" | null;
   /** Um turno corre nesta sessão. */
   running(): boolean;
 }
@@ -89,9 +92,14 @@ export interface SlotInfo {
   selected: boolean;
   running: boolean;
   waiting: boolean;
+  /** o que espera pela pessoa (fase 6): uma decisão, hunks por rever, ou nada */
+  asks: "decision" | "review" | null;
   /** Fase 3: a worktree em que trabalha (`null`: a árvore principal). */
   worktree: WorktreeRef | null;
 }
+
+/** O que uma sessão espera da pessoa: a decisão ganha aos hunks (sem ela nada anda). */
+const asksOf = (v: SessionSlotView): "decision" | "review" | null => (v.asks ? v.asks() : v.waiting() ? "decision" : null);
 
 export interface QueuedIssue {
   key: string;
@@ -362,7 +370,7 @@ export function makeCodevSessions(deps: CodevSessionsDeps) {
       changed();
     },
     slots: (): SlotInfo[] =>
-      slots.map((s) => ({ id: s.id, session: s.chat.sessionId(), issue: s.chat.issueKey(), project: s.project, selected: s === selected, running: s.view.running(), waiting: s.view.waiting(), worktree: s.worktree })),
+      slots.map((s) => ({ id: s.id, session: s.chat.sessionId(), issue: s.chat.issueKey(), project: s.project, selected: s === selected, running: s.view.running(), waiting: s.view.waiting(), asks: asksOf(s.view), worktree: s.worktree })),
     queued: (): QueuedIssue[] => queue.map((q) => ({ key: q.run.key, label: runLabel(q.run), blockers: [...q.blockers] })),
     onChange(f: () => void): () => void {
       listeners.add(f);

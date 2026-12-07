@@ -27,6 +27,8 @@ export interface CodevInput {
   selected: boolean;
   /** o nome da worktree em que trabalha (`null`: a pasta principal) */
   worktree: string | null;
+  /** o que espera pela pessoa (fase 6, a caixa «Precisa de ti»): uma decisão, hunks por rever, ou nada */
+  asks?: "decision" | "review" | null;
 }
 
 /** Uma issue à espera de que outra sessão feche. */

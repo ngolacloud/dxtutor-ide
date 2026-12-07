@@ -6,8 +6,13 @@
 
    Fase 5b: o cartão das worktrees a serem criadas (`#wt-progress`, os passos do evento `worktree://progress`, com
    «Tentar outra vez»/«Cancelar» quando uma falha), o escolhedor «a partir de» e a lista do setup para o diálogo de
-   aprovação — registados em `services.worktrees` para o Co-Dev e os agentes externos, que avaliam antes. */
+   aprovação — registados em `services.worktrees` para o Co-Dev e os agentes externos, que avaliam antes.
+
+   Fase 10b: «Worktrees: Manage Worktrees…» abre o `#wt-res` com cada worktree do repositório (a principal, as do
+   Co-Dev, as dos agentes, outras): tamanho, alterações, última actividade, processos, e «Adormecer…»/«Remover…»
+   pelo diálogo de aprovação partilhado. */
 import { translator } from "../../app/i18n";
+import { requestApproval } from "../../app/approval";
 import { registerActions } from "../../app/actions";
 import { services } from "../../app/services";
 import { toast } from "../../core";
@@ -16,7 +21,10 @@ import { makeCreations } from "./application/creations";
 import { fromOf, type BaseRef } from "./domain/bases";
 import { planList, type PlanSetup } from "./domain/plan-list";
 import { parseProgress } from "./domain/progress";
-import { onProgress, tauriBases, tauriSetup } from "./infrastructure/tauri";
+import { onProgress, tauriBases, tauriResources, tauriSetup } from "./infrastructure/tauri";
+import { makeResources, type Done } from "./application/resources-service";
+import { RESOURCES_MESSAGES } from "./application/resources-messages";
+import { renderResources, resourcesHost } from "./ui/resources-view";
 import { paletteCommand, pick, workspacePort } from "./infrastructure/legacy-bridge";
 import { renderSetup, setupHost } from "./ui/view";
 import { creationsHost, renderCreations } from "./ui/progress-view";
@@ -114,7 +122,79 @@ services.worktrees = {
   begin: (owner, key, title, project) => creations.begin(owner, key, title, project),
   fail: (owner, key, error, project) => creations.fail(owner, key, error, project),
   finish: (owner, key, project) => creations.finish(owner, key, project),
+  // fase 6: as criações que falharam e esperam pela pessoa (a caixa «Precisa de ti»)
+  failures: () => creations.list().filter((c) => c.status === "failed").map((c) => ({ id: c.id, title: c.title, error: c.error ?? "", attempt: c.attempt })),
+  retry: (id) => creations.retry(id),
+  cancel: (id) => creations.cancel(id),
+  onChange: (f) => creations.onChange(f),
 };
+
+/* ───── fase 10b: a vista dos recursos ───── */
+const tr = translator(RESOURCES_MESSAGES);
+export const resources = makeResources({
+  backend: tauriResources(),
+  workspace: workspacePort,
+  human: { approve: (req) => requestApproval(req) },
+  copy: tr,
+});
+let resError = "";
+
+const resOpen = (): boolean => document.getElementById("wt-res")?.classList.contains("show") === true;
+function drawResources(): void {
+  const o = document.getElementById("wt-res");
+  if (!o || !resOpen()) return;
+  const open = new Set([...o.querySelectorAll(".wt-res-item")].filter((i) => i.querySelector("details[open]")).map((i) => i.getAttribute("data-path")));
+  o.innerHTML = renderResources(resources.last(), tr, Date.now(), resError);
+  for (const i of o.querySelectorAll(".wt-res-item")) if (open.has(i.getAttribute("data-path"))) i.querySelector("details")?.setAttribute("open", "");
+}
+async function reloadResources(): Promise<void> {
+  const r = await resources.refresh();
+  resError = r.ok ? "" : tr("loadFailed", { error: r.error });
+  drawResources();
+}
+const closeResources = (): void => {
+  const o = document.getElementById("wt-res");
+  if (o) {
+    o.classList.remove("show");
+    o.innerHTML = "";
+  }
+};
+
+/** Abre a vista das worktrees do repositório aberto (no browser, ou sem pasta, só o diz). */
+export async function openResources(): Promise<boolean> {
+  if (!resources.available()) {
+    toast(tr("desktopOnly"));
+    return false;
+  }
+  if (!resources.root()) {
+    toast(tr("needFolder"));
+    return false;
+  }
+  resError = "";
+  resources.forget();
+  const o = resourcesHost(closeResources);
+  o.classList.add("show");
+  o.innerHTML = renderResources(null, tr, Date.now());
+  await reloadResources();
+  return true;
+}
+
+function reportRes(r: Done): void {
+  if (r.ok) {
+    resError = "";
+    toast(r.message);
+  } else if (!r.cancelled) {
+    resError = tr("failed", { error: r.error });
+  }
+  drawResources();
+}
+
+registerActions({
+  "worktrees:res-refresh": { click: () => void reloadResources() },
+  "worktrees:res-close": { click: () => closeResources() },
+  "worktrees:res-remove": { click: (c) => void resources.remove(c.on).then(reportRes) },
+  "worktrees:res-sleep": { click: (c) => void resources.sleep(c.on).then(reportRes) },
+});
 
 registerActions({
   "worktrees:save": { click: () => void save() },
@@ -126,6 +206,8 @@ registerActions({
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && document.getElementById("wt-setup")?.classList.contains("show")) close();
+  if (e.key === "Escape" && resOpen() && !document.getElementById("approval")) closeResources();
 });
 
 paletteCommand(t("cmd"), "", () => void openSetup());
+paletteCommand(tr("cmd"), "", () => void openResources());
