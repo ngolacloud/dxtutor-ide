@@ -128,3 +128,18 @@
 .pj-ins-held{margin-top:6px;font-size:12px}.pj-ins-held summary{cursor:pointer}.pj-ins-w{padding:2px 0 2px 12px}
 /* Multi Co-Dev (fase 2): a aprovação funcional no painel da issue */
 .pj-functional.ok > span{color:var(--green)}
+
+/* the issue's process (requirements → … → review) */
+.pj-proc-strip{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 2px;padding:0;list-style:none}
+.pj-proc-chip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--border-strong);border-radius:10px;padding:0 8px;font-size:11.5px;color:var(--fg-dim)}
+.pj-proc-chip.s-done{border-color:var(--green);color:var(--green)}
+.pj-proc-chip.s-doing{border-color:var(--accent);color:var(--fg)}
+.pj-proc-chip.s-attention{border-color:var(--red);color:var(--red)}
+.pj-proc-chip.next{font-weight:600}
+.pj-proc-mark{font-size:10.5px}
+.pj-proc{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.pj-proc-step{border-left:2px solid var(--border-strong);padding-left:8px}
+.pj-proc-step.s-done{border-left-color:var(--green)}.pj-proc-step.s-doing{border-left-color:var(--accent)}.pj-proc-step.s-attention{border-left-color:var(--red)}
+.pj-proc-state{font-size:11px;color:var(--fg-dim)}
+.pj-proc-items{margin:2px 0 0;padding-left:16px;font-size:12px}
+.pj-proc-items li.ok{color:var(--fg)}.pj-proc-items li.ok::marker{color:var(--green)}.pj-proc-items li.bad{color:var(--red)}

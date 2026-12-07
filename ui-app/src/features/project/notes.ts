@@ -287,6 +287,26 @@ export const PROJECT_NOTES: FeatureNotes = {
       covers: ["pj-req-add", "pj-req-del"],
     },
     {
+      title: "Ver o processo da issue",
+      where: ["Project › painel da issue › secção «Process»"],
+      what:
+        "Mostra onde a issue está no percurso requisitos → arquitectura → implementação → testes → documentação → revisão. Cada passo diz se está feito, em curso, por fazer ou se precisa de ti, e porquê: os requisitos que a especificação tem (ou não), as decisões (ADR) que os nomeiam e as regras do arquitecto, as mudanças do Co-Dev e os commits, os testes mudados, a prova do teste primeiro, as corridas dos testes e as verificações da revisão, se a especificação regista o código que mudou, a última revisão, a aprovação funcional e a porta de integração de agora. Nada é estimado: um passo sem dados diz que não há nada gravado.",
+      howTo: [
+        "Abre uma issue no Project: a secção «Process» aparece por baixo de «Requirements».",
+        "A faixa de cima diz o estado de cada passo e o próximo por fazer; por baixo, cada passo com o que o compõe (verde: bom; vermelho: a corrigir ou decidir).",
+        "«⟳» lê outra vez (depois de uma revisão, de um commit ou de mudar a especificação).",
+      ],
+      flow: [
+        "Ao abrir a issue (e depois de cada operação), o serviço pede `project_issue_process` (só leitura) com a pasta aberta e o projecto do workspace em que a issue está.",
+        "O backend junta a issue, os change sets, as linhas `tdd`/`red` do registo de auditoria, as corridas de testes dos commits ligados (`test_results`), a especificação da pasta do projecto (`docs/spec`, `docs/adr`), a revisão de integração mais recente e a porta de agora (só com ramo ou revisão: lê as pontas do git), e a função pura `tutor_board::project::process::process` decide o estado de cada passo.",
+      ],
+      limits: [
+        "As mudanças vêm dos change sets do Co-Dev e dos commits que citam a issue: trabalho feito fora do IDE sem citar a issue não aparece (o passo di-lo).",
+        "A documentação compara a especificação com as mudanças gravadas; a revisão de integração compara-a com o candidato.",
+      ],
+      covers: ["pj-process-reload"],
+    },
+    {
       title: "Aprovação funcional",
       where: ["Project › painel da issue › secção «Functional approval»"],
       what:

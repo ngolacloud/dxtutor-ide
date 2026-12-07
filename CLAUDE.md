@@ -32,7 +32,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 389 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 390 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -161,6 +161,26 @@ modelo de venda, onde corre, dados pessoais), `requirements.md` (`## RF-n — t�
 - Testes: `cargo test -p tutor-board migration_23 an_issue_links_the_requirements the_view_joins`,
   `cargo test -p tutor-agent issue_prompt`, `cargo test -p dxtutor-ide --lib the_prompt_carries_the_issue_requirements`,
   `tests/project.spec.test.ts`.
+
+### O processo da issue (`tutor_board::project::process`, `project_issue_process`)
+
+A secção «Process» do painel da issue mostra o percurso requisitos → arquitectura → implementação → testes →
+documentação → revisão, cada passo com o estado (`done`, `doing`, `attention`, `todo`) e os itens que o compõem (um
+código, bom/mau/só dito, o assunto e os argumentos; a frase é do catálogo `ui/process-messages.ts`). **Nada é
+estimado:** um passo sem dados diz que não há nada gravado; trabalho fora do IDE que não cita a issue não aparece.
+- **A regra é pura, no Rust** (`process::process(&Facts)`): requisitos (`issue_requirements` contra a especificação da
+  pasta do PROJECTO — existe, tem critérios, não é só inferido), arquitectura (os ADR que a issue ou os requisitos
+  nomeiam, e as regras do arquitecto da revisão mais recente), implementação (change sets, commits que a citam, ramo,
+  a coluna), testes (ficheiros de teste mudados, a prova do teste primeiro pelas linhas `tdd`/`red` —
+  `ProjectStore::tdd_reds` — quando o método a pede, a corrida mais recente dos commits ligados e as verificações da
+  revisão), documentação (`spec::follow` sobre os change sets, com o prefixo do projecto tirado no workspace H2) e
+  revisão (estado, veredicto, alta de segurança, aprovação funcional e a porta `integration::gate` de agora).
+- **O comando** `project_issue_process(root, key, project?)` (só leitura, async; `codev_review::process`) junta os
+  factos; a porta só se pergunta com ramo ou revisão (lê as pontas do git: `codev_review::facts`/`gate_of`). A UI
+  lê-o com o detalhe da issue (e depois de cada operação; «⟳» lê outra vez); uma resposta para outra issue não pinta;
+  um estado desconhecido lê-se como `todo` e um código desconhecido mostra-se como veio, nunca como bom.
+- Testes: `cargo test -p tutor-board process:: the_red_runs_of_an_issue`, `cargo test -p dxtutor-ide --lib
+  the_process_of_an_issue`, `tests/project.process.test.ts`.
 
 ### A especificação do código que já existe (E3, `tutor_board::project::reverse`, `/reverse`)
 
