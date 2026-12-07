@@ -11,5 +11,5 @@ tutor-eval = { path = "../tutor-eval" }
 tutor-llm = { path = "../tutor-llm" }
 anyhow.workspace = true
 ratatui = "0.29"
-crossterm = "0.28"
+crossterm = "0.29"
 tui-textarea = "0.7"
