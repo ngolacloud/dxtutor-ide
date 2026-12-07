@@ -63,6 +63,7 @@ pub mod study;
 pub mod testexec;
 mod vsix;
 pub mod workspace;
+mod worktree_resources;
 mod worktree_setup;
 
 // Comandos extraídos para `commands/<feature>.rs` (Etapa 3). Importados por nome
@@ -188,6 +189,7 @@ use commands::vault::{
     vault_dynamic, vault_kv_meta, vault_lease_revoke, vault_login_oidc, vault_login_token,
     vault_renew, vault_reveal_local, vault_reveal_read, vault_revoke, vault_status,
 };
+use commands::worktree_resources::{worktree_remove, worktree_sleep, worktrees_overview};
 
 use serde::Serialize;
 use tutor_core::{Level, Phase, StepKind};
@@ -1330,6 +1332,9 @@ pub fn run() {
             schedule_remove,
             schedule_pause,
             schedule_run,
+            worktrees_overview,
+            worktree_remove,
+            worktree_sleep,
             git_ai_commit_message,
             git_ai_pr_message,
             metrics_status,

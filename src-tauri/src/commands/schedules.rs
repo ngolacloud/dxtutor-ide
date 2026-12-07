@@ -57,7 +57,7 @@ async fn blocking<T: Send + 'static>(
         .map_err(|e| format!("schedule task failed: {e}"))?
 }
 
-/// The audit rows of one action: `sent` before (refused when it cannot be written), then `ok`/`failed`.
+/// The audit rows of one action (`schedules` / `schedule.<action>`): see [`crate::board::audited`].
 pub fn audited<T>(
     audit: &dyn Fn(&IdeAudit) -> Result<(), String>,
     action: &str,
@@ -65,32 +65,18 @@ pub fn audited<T>(
     scope: &str,
     run: impl FnOnce() -> Result<T, String>,
 ) -> Result<T, String> {
-    let row = |outcome: &str, command: String| IdeAudit {
-        feature: "schedules".into(),
-        action: format!("schedule.{action}"),
+    crate::board::audited(
+        audit,
+        "schedules",
+        &format!("schedule.{action}"),
         command,
-        scope: Some(scope.to_string()),
-        approved: true,
-        reason: None,
-        outcome: Some(outcome.into()),
-        decided_at: None,
-    };
-    audit(&row("sent", command.clone()))
-        .map_err(|e| format!("not done: the audit log could not record it ({e})"))?;
-    let r = run();
-    let _ = audit(&row(
-        if r.is_ok() { "ok" } else { "failed" },
-        match &r {
-            Ok(_) => command,
-            Err(e) => format!("{command} — {e}"),
-        },
-    ));
-    r
+        scope,
+        run,
+    )
 }
 
 fn audit_for(app: &tauri::AppHandle, root: &str) -> impl Fn(&IdeAudit) -> Result<(), String> {
-    let (app, root) = (app.clone(), root.to_string());
-    move |row| crate::board::record_ide_audit(&app, &root, row).map_err(|e| e.message)
+    crate::board::audit_for(app, root)
 }
 
 /// Every scheduled agent with its timer (next and last run), whether it runs now and its last runs — read only.

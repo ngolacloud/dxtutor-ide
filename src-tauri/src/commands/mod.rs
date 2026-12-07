@@ -45,3 +45,4 @@ pub mod search;
 pub mod study;
 pub mod tests;
 pub mod vault;
+pub mod worktree_resources;

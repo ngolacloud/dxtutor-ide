@@ -29,7 +29,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Sessões: projectos, worktrees, conversas do Co-Dev e agentes num só sítio](#sessoes-projectos-worktrees-conversas-do-co-dev-e-agentes-num-so-sitio) — 2 acções
 - [Pré-visualização: a página do teu servidor ao lado do código](#pre-visualizacao-a-pagina-do-teu-servidor-ao-lado-do-codigo) — 2 acções
 - [Quotas dos fornecedores na barra de estado](#quotas-dos-fornecedores-na-barra-de-estado) — 1 acção
-- [Worktrees prontas a usar: o que cada worktree nova recebe](#worktrees-prontas-a-usar-o-que-cada-worktree-nova-recebe) — 2 acções
+- [Worktrees prontas a usar: o que cada worktree nova recebe](#worktrees-prontas-a-usar-o-que-cada-worktree-nova-recebe) — 3 acções
 - [A caixa «Precisa de ti»](#a-caixa-precisa-de-ti) — 2 acções
 - [Agentes agendados: o Co-Dev a trabalhar sozinho, a horas certas](#agentes-agendados-o-co-dev-a-trabalhar-sozinho-a-horas-certas) — 3 acções
 
@@ -3580,12 +3580,13 @@ O item diz a percentagem gasta da janela mais apertada do fornecedor activo do C
 
 Uma worktree nova só traz os ficheiros do git: sem `node_modules`, sem venv, sem o `.env`, o projecto não corre lá. Aqui dizes, por repositório, o que cada worktree nova — de um Co-Dev ou de um agente externo — recebe da árvore principal: caminhos ligados (partilhados) e ficheiros copiados. Cada worktree nova mostra esses passos no diálogo de aprovação.
 
-<sub>Código: `ui-app/src/features/worktrees/`, `crates/tutor-eval/src/gitwork/setup.rs`, `crates/tutor-eval/src/gitwork/codev.rs`, `src-tauri/src/worktree_setup.rs` · revisto em 2026-12-05</sub>
+<sub>Código: `ui-app/src/features/worktrees/`, `crates/tutor-eval/src/gitwork/setup.rs`, `crates/tutor-eval/src/gitwork/codev.rs`, `src-tauri/src/worktree_setup.rs`, `crates/tutor-eval/src/gitwork/resources.rs`, `src-tauri/src/worktree_resources.rs`, `src-tauri/src/commands/worktree_resources.rs` · revisto em 2026-12-07</sub>
 
 | Acção | Onde |
 |---|---|
 | [Configurar o setup das worktrees](#configurar-o-setup-das-worktrees) | paleta › Worktrees: Configurar o setup… |
 | [Acompanhar a criação de uma worktree](#acompanhar-a-criacao-de-uma-worktree) | canto inferior direito da janela (aparece enquanto uma worktree é criada) |
+| [Gerir as worktrees: o que ocupam, adormecer e remover](#gerir-as-worktrees-o-que-ocupam-adormecer-e-remover) | paleta › Worktrees: Gerir as worktrees… |
 
 ### Configurar o setup das worktrees
 
@@ -3648,6 +3649,37 @@ Quando um Co-Dev ou um agente externo precisa de uma worktree nova, um cartão m
 - Uma criação interrompida por um crash da app não é retomada: o que o git já tinha feito fica como estava.
 
 <sub>Cobre: `worktrees:retry`, `worktrees:cancel`, `worktrees:dismiss`</sub>
+
+### Gerir as worktrees: o que ocupam, adormecer e remover
+
+**Onde:** paleta › Worktrees: Gerir as worktrees…
+
+Mostra cada worktree do repositório aberto — a principal, as dos Co-Devs, as dos agentes externos e as que fizeste à mão — com quanto ocupa no disco, as alterações por commitar, há quantos dias não mexe, a issue ou a sessão Co-Dev, e os processos que lá correm com a memória. «Adormecer…» pára esses processos e mantém a worktree; «Remover…» apaga-a (o ramo fica).
+
+**Como usar**
+
+1. Abre a pasta do repositório e, na paleta, escolhe «Worktrees: Gerir as worktrees…».
+2. As maiores aparecem primeiro; «pode ser limpa» marca as que estão limpas, sem sessão nem processos e paradas há 14 dias ou mais.
+3. Para libertar memória sem perder nada, carrega em «Adormecer…»: o diálogo lista os processos (pid, comando, memória) que vão parar.
+4. Para libertar o disco, carrega em «Remover…» e confere o comando no diálogo. Se o botão estiver desligado, a frase por baixo diz porquê (uma sessão aberta, processos a correr, alterações por commitar).
+
+**Fluxo (por dentro)**
+
+1. O backend lê o `git worktree list` e, de cada uma: de quem é (a pasta das worktrees do Co-Dev ou dos agentes, pelo id do repositório), o tamanho (sem seguir ligações: um `node_modules` ligado é da árvore principal), o último commit e a última mudança no disco, e os processos cujo directório de trabalho está dentro dela (`/proc`; nunca a própria IDE).
+2. Remover corre o comando que o diálogo mostrou — `git worktree remove`, nunca com `--force`; `git worktree prune` quando a pasta já não existe — e só se ainda for esse. Alterações por commitar mantêm-na. Uma do Co-Dev passa pela limpeza dele; as outras vão ao registo de auditoria (`worktree.remove`) antes e com o resultado.
+3. Adormecer manda SIGTERM só aos processos aprovados, cada um verificado outra vez (o mesmo pid com a mesma hora de arranque, ainda dentro da worktree), espera até 5 segundos e diz quantos pararam, quantos continuam e quantos foram deixados. Vai ao registo de auditoria (`worktree.sleep`) com as linhas de comando.
+
+**Dicas**
+
+- Um terminal ou um agente externo a correr numa worktree adormecida fecha-se; a conversa do Co-Dev não (não é um processo dela).
+
+**Limites**
+
+- Os processos só se medem no Linux; noutros sistemas a lista diz que não se medem e «Adormecer» não está disponível.
+- O tamanho pára às 400 000 entradas e diz «pelo menos».
+- A worktree principal nunca se remove nem adormece.
+
+<sub>Cobre: `worktrees:res-refresh`, `worktrees:res-close`, `worktrees:res-remove`, `worktrees:res-sleep`, `worktrees_overview`, `worktree_remove`, `worktree_sleep`</sub>
 
 ---
 

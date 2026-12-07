@@ -389,6 +389,45 @@ pub struct IdeAudit {
     pub decided_at: Option<i64>,
 }
 
+/// The audit rows of one action the person approved: `sent` before (refused when it cannot be written: nothing
+/// runs), then `ok`/`failed` with the result. `feature`/`action` as in [`IdeAudit`].
+pub fn audited<T>(
+    audit: &dyn Fn(&IdeAudit) -> Result<(), String>,
+    feature: &str,
+    action: &str,
+    command: String,
+    scope: &str,
+    run: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    let row = |outcome: &str, command: String| IdeAudit {
+        feature: feature.into(),
+        action: action.into(),
+        command,
+        scope: Some(scope.to_string()),
+        approved: true,
+        reason: None,
+        outcome: Some(outcome.into()),
+        decided_at: None,
+    };
+    audit(&row("sent", command.clone()))
+        .map_err(|e| format!("not done: the audit log could not record it ({e})"))?;
+    let r = run();
+    let _ = audit(&row(
+        if r.is_ok() { "ok" } else { "failed" },
+        match &r {
+            Ok(_) => command,
+            Err(e) => format!("{command} — {e}"),
+        },
+    ));
+    r
+}
+
+/// [`record_ide_audit`] as the writer [`audited`] takes, for the folder `root`.
+pub fn audit_for(app: &AppHandle, root: &str) -> impl Fn(&IdeAudit) -> Result<(), String> {
+    let (app, root) = (app.clone(), root.to_string());
+    move |row| record_ide_audit(&app, &root, row).map_err(|e| e.message)
+}
+
 const IDE_OUTCOMES: [&str; 3] = ["sent", "ok", "failed"];
 const IDE_MAX_COMMAND: usize = 8 * 1024;
 
