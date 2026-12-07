@@ -152,7 +152,14 @@ modelo de venda, onde corre, dados pessoais), `requirements.md` (`## RF-n — t�
   muda nos ficheiros; a UI diz quando um não existe). Os requisitos de uma issue são os ligados e depois os que o
   título, a história, a descrição e os critérios nomeiam (`issue_requirements`; a UI repete a regra em
   `issueRequirementIds`). A revisão de integração (E4b) usa os ligados (`GateData.requirements`) mais os do texto.
+- **O prompt da issue leva-os** (`board::issue_requirement_refs` → `IssueData.requirements`, secção `{{requisitos}}`
+  entre os critérios e o método; um template do projecto sem o marcador recebe-a por cima do código): cada requisito
+  com o título, a prioridade, `inferido`, o `Código:`, os critérios (≤ 8) e os itens que segue (RN/RNF/RT/ADR, com o
+  título), lidos do `docs/spec` da pasta do PROJECTO no momento; um id que a especificação não tem diz-se («confirma com
+  `ask_human`»). No máximo 6 requisitos, linhas de 300 caracteres. Sem requisitos, nada (o custo das outras issues não
+  muda). O revisor de integração continua a receber os seus pelo `spec_note`.
 - Testes: `cargo test -p tutor-board migration_23 an_issue_links_the_requirements the_view_joins`,
+  `cargo test -p tutor-agent issue_prompt`, `cargo test -p dxtutor-ide --lib the_prompt_carries_the_issue_requirements`,
   `tests/project.spec.test.ts`.
 
 ### A especificação do código que já existe (E3, `tutor_board::project::reverse`, `/reverse`)

@@ -27,6 +27,134 @@ pub struct IssueData {
     /// How the board works (Board B): the method, the sprint, the DoD, the WIP, the pair and, for XP,
     /// test-first. `None`: no board data (the CLI).
     pub method: Option<Methodology>,
+    /// E2b: the requirements the issue implements (linked by hand, then the ones its text names), resolved by the
+    /// IDE against the project's `docs/spec`. Empty: no section.
+    pub requirements: Vec<RequirementRef>,
+}
+
+/// A requirement of the issue as the prompt tells it (E2b), resolved by the IDE from `docs/spec`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RequirementRef {
+    /// `RF-3`, `RNF-1`, `RN-2`, `RT-4`.
+    pub id: String,
+    /// Empty when the id is not in the specification.
+    pub title: String,
+    /// The MoSCoW priority (`must`…), when it says one.
+    pub priority: String,
+    pub criteria: Vec<String>,
+    /// Where it lives (`Code:`), relative to the project.
+    pub code: Vec<String>,
+    /// The other items it names (business rules, constraints, quality), with their titles.
+    pub follows: Vec<(String, String)>,
+    /// The issue names it but the specification does not have it.
+    pub missing: bool,
+    /// Only deduced (`Confidence: inferred`): a person has not confirmed it yet.
+    pub inferred: bool,
+}
+
+/// At most this many requirements, criteria per requirement and characters per line: the prompt stays short.
+const MAX_REQUIREMENTS: usize = 6;
+const MAX_REQ_CRITERIA: usize = 8;
+const MAX_REQ_LINE: usize = 300;
+
+fn clip(s: &str) -> String {
+    let t = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    if t.chars().count() <= MAX_REQ_LINE {
+        t
+    } else {
+        format!("{}…", t.chars().take(MAX_REQ_LINE).collect::<String>())
+    }
+}
+
+/// The «Requirements» section (E2b): each requirement with its criteria, where it lives and the rules it follows; one
+/// the specification does not have says so. Empty without requirements.
+pub fn requirements_block(reqs: &[RequirementRef], lang: &str) -> String {
+    if reqs.is_empty() {
+        return String::new();
+    }
+    let pt = lang == "pt";
+    let mut out = vec![
+        if pt {
+            "# Requisitos (docs/spec)\nA mudança cumpre estes requisitos; cumprir um critério da issue à custa de contradizer um deles não conta. Se a mudança os altera, actualiza o docs/spec pelo editor."
+        } else {
+            "# Requirements (docs/spec)\nThe change meets these requirements; meeting an issue criterion by contradicting one of them does not count. If the change alters them, update docs/spec through the editor."
+        }
+        .to_string(),
+    ];
+    for r in reqs.iter().take(MAX_REQUIREMENTS) {
+        if r.missing {
+            out.push(if pt {
+                format!("- {}: não existe em docs/spec — confirma com ask_human antes de mudar código por ele.", r.id)
+            } else {
+                format!("- {}: not in docs/spec — confirm with ask_human before changing code for it.", r.id)
+            });
+            continue;
+        }
+        let mut head = if r.title.trim().is_empty() {
+            format!("- {}", r.id)
+        } else {
+            format!("- {} — {}", r.id, clip(&r.title))
+        };
+        if !r.priority.is_empty() {
+            head.push_str(&format!(" ({})", r.priority));
+        }
+        if r.inferred {
+            head.push_str(if pt {
+                " · inferido, por confirmar"
+            } else {
+                " · inferred, unconfirmed"
+            });
+        }
+        if !r.code.is_empty() {
+            head.push_str(&format!(
+                " · {}: {}",
+                if pt { "Código" } else { "Code" },
+                clip(&r.code.join(", "))
+            ));
+        }
+        out.push(head);
+        for (n, c) in r.criteria.iter().take(MAX_REQ_CRITERIA).enumerate() {
+            out.push(format!("  {}. {}", n + 1, clip(c)));
+        }
+        if r.criteria.len() > MAX_REQ_CRITERIA {
+            let more = r.criteria.len() - MAX_REQ_CRITERIA;
+            out.push(if pt {
+                format!("  … e mais {more} (spec.show {})", r.id)
+            } else {
+                format!("  … and {more} more (spec.show {})", r.id)
+            });
+        }
+        if !r.follows.is_empty() {
+            let f: Vec<String> = r
+                .follows
+                .iter()
+                .map(|(id, t)| {
+                    if t.trim().is_empty() {
+                        id.clone()
+                    } else {
+                        format!("{id} — {}", clip(t))
+                    }
+                })
+                .collect();
+            out.push(format!(
+                "  {}: {}",
+                if pt { "Segue" } else { "Follows" },
+                f.join("; ")
+            ));
+        }
+    }
+    if reqs.len() > MAX_REQUIREMENTS {
+        let more: Vec<&str> = reqs[MAX_REQUIREMENTS..]
+            .iter()
+            .map(|r| r.id.as_str())
+            .collect();
+        out.push(if pt {
+            format!("- e ainda {} (spec.show)", more.join(", "))
+        } else {
+            format!("- and also {} (spec.show)", more.join(", "))
+        });
+    }
+    out.join("\n")
 }
 
 /// The board's method as the prompt tells it (Board B), filled by the IDE from the project. Kept
@@ -317,6 +445,8 @@ Como {{persona}} quero {{objectivo}} para {{valor}}.
 # Critérios de aceitação
 {{criterios_given_when_then}}
 
+{{requisitos}}
+
 # Método
 {{metodologia}}
 
@@ -356,6 +486,8 @@ As {{persona}} I want {{objectivo}} so that {{valor}}.
 
 # Acceptance criteria
 {{criterios_given_when_then}}
+
+{{requisitos}}
 
 # Method
 {{metodologia}}
@@ -872,7 +1004,20 @@ pub fn render_in(
         let head = if lang == "pt" { "Método" } else { "Method" };
         context = format!("{head}:\n{method}\n\n{context}");
     }
-    let text = template
+    // E2b: the requirements; the built-in template drops the line when there are none, a project template without
+    // the placeholder gets them above the code
+    let reqs = requirements_block(&i.requirements, lang);
+    let template_text = if reqs.is_empty() {
+        template
+            .replace("{{requisitos}}\n\n", "")
+            .replace("{{requisitos}}", "")
+    } else {
+        if !template.contains("{{requisitos}}") {
+            context = format!("{reqs}\n\n{context}");
+        }
+        template.replace("{{requisitos}}", &reqs)
+    };
+    let text = template_text
         .replace("{{id}}", &i.key)
         .replace("{{metodologia}}", &method)
         .replace("{{titulo}}", &dash(&i.title))
@@ -938,6 +1083,7 @@ mod tests {
             previous_failure: None,
             links: IssueLinks::default(),
             method: None,
+            requirements: vec![],
         }
     }
 
@@ -1474,5 +1620,114 @@ mod tests {
             "{}",
             r.text
         );
+    }
+
+    fn reqs() -> Vec<RequirementRef> {
+        vec![
+            RequirementRef {
+                id: "RF-1".into(),
+                title: "Paginar encomendas".into(),
+                priority: "must".into(),
+                criteria: vec![
+                    "Dado 30 encomendas Quando peço a página 2 Então vêm 10".into(),
+                    "Dado uma página vazia Quando peço Então vem []".into(),
+                ],
+                code: vec!["src/api.rs".into()],
+                follows: vec![("RN-1".into(), "Uma página tem 10 itens".into())],
+                missing: false,
+                inferred: true,
+            },
+            RequirementRef {
+                id: "RF-9".into(),
+                missing: true,
+                ..Default::default()
+            },
+        ]
+    }
+
+    #[test]
+    fn the_requirements_go_between_the_criteria_and_the_method() {
+        let d = tempfile::tempdir().unwrap();
+        let mut i = issue();
+        let without = render(d.path(), &i, None).text;
+        assert!(!without.contains("Requisitos"), "{without}");
+        assert!(!without.contains("{{requisitos}}"));
+        i.requirements = reqs();
+        let r = render(d.path(), &i, None).text;
+        let block = r
+            .split("# Requisitos (docs/spec)\n")
+            .nth(1)
+            .and_then(|t| t.split("\n\n# Método").next())
+            .unwrap();
+        assert_eq!(
+            block,
+            "A mudança cumpre estes requisitos; cumprir um critério da issue à custa de contradizer um deles \
+             não conta. Se a mudança os altera, actualiza o docs/spec pelo editor.\n\
+             - RF-1 — Paginar encomendas (must) · inferido, por confirmar · Código: src/api.rs\n\
+             \x20 1. Dado 30 encomendas Quando peço a página 2 Então vêm 10\n\
+             \x20 2. Dado uma página vazia Quando peço Então vem []\n\
+             \x20 Segue: RN-1 — Uma página tem 10 itens\n\
+             - RF-9: não existe em docs/spec — confirma com ask_human antes de mudar código por ele."
+        );
+        assert!(r.find("# Critérios de aceitação").unwrap() < r.find("# Requisitos").unwrap());
+        let en = requirements_block(&reqs(), "en");
+        assert!(en.starts_with("# Requirements (docs/spec)\n"), "{en}");
+        assert!(en.contains(
+            "- RF-1 — Paginar encomendas (must) · inferred, unconfirmed · Code: src/api.rs\n"
+        ));
+        assert!(
+            en.contains("  Follows: RN-1 — Uma página tem 10 itens\n"),
+            "{en}"
+        );
+        assert!(en.ends_with(
+            "- RF-9: not in docs/spec — confirm with ask_human before changing code for it."
+        ));
+        assert_eq!(requirements_block(&[], "pt"), "");
+    }
+
+    #[test]
+    fn the_requirements_are_capped() {
+        let many: Vec<RequirementRef> = (1..=8)
+            .map(|n| RequirementRef {
+                id: format!("RF-{n}"),
+                title: format!("t{n}"),
+                criteria: (0..10).map(|c| format!("c{c}")).collect(),
+                ..Default::default()
+            })
+            .collect();
+        let b = requirements_block(&many, "pt");
+        assert!(b.contains("- RF-6 — t6\n"), "{b}");
+        assert!(!b.contains("- RF-7 —"));
+        assert!(b.ends_with("- e ainda RF-7, RF-8 (spec.show)"), "{b}");
+        assert!(
+            b.contains("  8. c7\n  … e mais 2 (spec.show RF-1)\n"),
+            "{b}"
+        );
+        let long = RequirementRef {
+            id: "RF-1".into(),
+            title: "x".repeat(400),
+            ..Default::default()
+        };
+        let b = requirements_block(&[long], "pt");
+        assert!(b.contains(&format!("{}…", "x".repeat(300))), "{b}");
+        assert!(!b.contains(&"x".repeat(301)));
+    }
+
+    #[test]
+    fn a_project_template_without_the_requirements_placeholder_gets_them_above_the_code() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(d.path().join(".dxtutor/prompts")).unwrap();
+        std::fs::write(
+            d.path().join(".dxtutor/prompts/issue.pt.md"),
+            "{{id}}\n{{ficheiros_relevantes_com_numeros_de_linha}}",
+        )
+        .unwrap();
+        let mut i = issue();
+        i.scope.clear();
+        i.requirements = reqs();
+        let r = render(d.path(), &i, None).text;
+        assert!(r.starts_with("DX-12\n# Requisitos (docs/spec)\n"), "{r}");
+        i.requirements.clear();
+        assert!(!render(d.path(), &i, None).text.contains("Requisitos"));
     }
 }
