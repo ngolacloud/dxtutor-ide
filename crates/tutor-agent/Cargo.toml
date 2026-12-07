@@ -15,7 +15,7 @@ ureq = { version = "2.12", features = ["json"] }
 # MCP: the hash pinned for each tool, and OAuth (PKCE S256, random state and verifier)
 sha2 = "0.10"
 base64 = "0.23"
-getrandom = "0.2"
+getrandom = "0.4"
 # a política da modebar (Manual/Assistido/Auto) tem uma só fonte: tutor_llm::policy
 tutor-llm = { path = "../tutor-llm" }
 # r23 F4a: the redaction (re-exported as `redact`), the secret scan before an agent's commit
