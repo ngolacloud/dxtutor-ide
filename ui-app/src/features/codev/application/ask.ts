@@ -18,7 +18,7 @@ export interface AskDeps {
   /** Shows the Co-Dev panel. */
   focus(): void;
   /** Puts the request in the composer (chips + text), sending it when `send`. */
-  compose(text: string, context: AskRequest["context"], send: boolean): void;
+  compose(text: string, context: AskRequest["context"], send: boolean, images?: AskRequest["images"]): void;
   /** The default questions in the interface language (`./messages`); without it, Portuguese. */
   copy?: CodevCopy;
   /** The interface language: the model answers in it; without it, Portuguese. */
@@ -54,7 +54,9 @@ export function makeAsk(deps: AskDeps) {
   return async function ask(r: AskRequest): Promise<void> {
     deps.focus();
     if (r.intent === "explain" && r.send !== false && (await explain(r))) return;
-    deps.compose(askText(r, fallback(r)), r.context, r.send === true);
+    const text = askText(r, fallback(r));
+    if (r.images?.length) deps.compose(text, r.context, r.send === true, r.images);
+    else deps.compose(text, r.context, r.send === true);
   };
 }
 

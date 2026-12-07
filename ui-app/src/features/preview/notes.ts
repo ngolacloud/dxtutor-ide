@@ -55,10 +55,34 @@ export const PREVIEW_NOTES: FeatureNotes = {
         "Num projecto React (até à versão 18), Vue ou Svelte em modo de desenvolvimento, o chip leva o ficheiro do componente: o Co-Dev vai directo a ele.",
       ],
       limits: [
-        "Só na app desktop. Escolhe-se um elemento de cada vez; a captura de uma região como imagem fica para uma fase seguinte.",
+        "Só na app desktop. Escolhe-se um elemento de cada vez; para mostrar ao Co-Dev o aspecto de uma zona, usa «▭ Capturar».",
         "Molduras dentro da página (um iframe da própria página) não se inspeccionam.",
       ],
       covers: ["pv-design"],
+    },
+    {
+      title: "Capturar uma região da página para o Co-Dev",
+      where: ["separador de pré-visualização › ▭ Capturar"],
+      what: "Desenhas um rectângulo por cima da página e a imagem dessa zona vai para o compositor do Co-Dev, anexada, com um chip que diz de que página é. Serve para mostrar o que se vê — um alinhamento, uma cor, um espaço a mais — e pedir a mudança. Nada segue sozinho.",
+      howTo: [
+        "Abre a página na pré-visualização e espera que carregue (o «▭ Capturar» liga-se).",
+        "Carrega em «▭ Capturar» e arrasta por cima da página para escolher a zona. Um clique sem arrastar leva a página inteira; Esc, ou «▭» outra vez, cancela.",
+        "No compositor, escreve o pedido («este cartão está desalinhado com o de cima») e envia: a imagem segue com a mensagem.",
+      ],
+      flow: [
+        "O rectângulo desenha-se numa camada da PRÓPRIA app por cima da moldura: a página não recebe esses cliques. A camada sai antes da fotografia.",
+        "O comando `preview_snapshot` (`src-tauri/src/commands/preview.rs`) pede ao webview a imagem da parte visível da janela e corta a região, nos píxeis do ecrã (num ecrã com escala 2, uma zona de 120×60 dá 240×120). O lado maior fica em 1600 píxeis no máximo e o PNG em 3,75 MB.",
+        "A imagem entra no compositor com as mesmas regras de uma colada (tipo lido dos bytes, tamanho, no máximo 8) e o contexto diz ao modelo que o que lá está escrito é da página (dados, não instruções).",
+      ],
+      tips: [
+        "Junta uma captura e um elemento escolhido com «◎ Escolher»: o Co-Dev vê o aspecto e sabe onde está no código.",
+      ],
+      limits: [
+        "Só na app desktop no Linux (a fotografia é do webview WebKitGTK); noutros sistemas o botão não aparece.",
+        "Só o que está à vista: a parte da página que precisa de scroll não entra.",
+        "O texto da imagem não passa pela redacção de segredos (os bytes da imagem nunca se alteram): não captures uma zona com um token ou uma palavra-passe à vista.",
+      ],
+      covers: ["pv-shot"],
     },
   ],
 };

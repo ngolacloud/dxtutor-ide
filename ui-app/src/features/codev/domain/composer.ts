@@ -183,6 +183,16 @@ export function isImageFile(mime: string): boolean {
   return ["image/png", "image/jpeg", "image/gif", "image/webp"].includes(mime);
 }
 
+/** H5c: o tipo de uma imagem pelos primeiros bytes (em base64), como o backend a lê (`Image::sniff`); `null` se não
+ *  for PNG, JPEG, GIF nem WebP. */
+export function imageKindOf(b64: string): "png" | "jpeg" | "gif" | "webp" | null {
+  if (b64.startsWith("iVBORw0KGgo")) return "png";
+  if (b64.startsWith("/9j/")) return "jpeg";
+  if (b64.startsWith("R0lGODdh") || b64.startsWith("R0lGODlh")) return "gif";
+  if (b64.startsWith("UklGR") && b64.slice(12, 16) === "RUJQ") return "webp"; // "RIFF" … "(W)EBP"
+  return null;
+}
+
 /** H5c: o base64 de um data URL (`data:image/png;base64,…`), ou nada. */
 export function base64OfDataUrl(url: string): string | null {
   const m = /^data:image\/(png|jpeg|gif|webp);base64,(.+)$/.exec(url);
