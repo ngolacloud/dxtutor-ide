@@ -6,6 +6,7 @@ import * as ipc from "../../../platform/tauri/learn";
 import { auditClient } from "../../../platform/tauri/audit";
 import type { AuditPort, CourseGateway } from "../application/ports";
 import type { ClusterState, PrepareStatus } from "../domain/types";
+import type { CompletePorts } from "../application/complete-exercise";
 import { fromCourseDto, toPluginRow } from "../domain/course-adapter";
 
 export const tauriCourseGateway: CourseGateway = {
@@ -62,4 +63,9 @@ const prepareStatus = (s: ipc.CoursePrepareDto): PrepareStatus => ({
 /** O registo de auditoria das operações do IDE (`audit_record`). */
 export const tauriLearnAudit: AuditPort = {
   record: (root, entry) => auditClient().record(root, entry),
+};
+
+/** O Co-Dev completa o exercício (`learn_complete`): o backend lê o passo e pede ao modelo barato. */
+export const tauriLearnComplete: Pick<CompletePorts, "complete"> = {
+  complete: req => ipc.learnComplete({ ...req }),
 };

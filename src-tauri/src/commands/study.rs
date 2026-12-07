@@ -224,6 +224,47 @@ pub async fn learn_run(
     .map_err(|e| e.to_string())?
 }
 
+/// The Co-Dev completes the open exercise (2026-12-07): the backend reads the step from the installed course and asks
+/// the Co-Dev provider's cheap model for the files, from the instructions, the hints, the starter, what the learner
+/// has (`code`/`files`) and the last failed grading (`grader`) — never the hidden tests nor the reference solution.
+/// The page proposes the answer in the editor as hunks; nothing is written here. `locale`: `ptAO` asks for the note in
+/// Portuguese.
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+pub async fn learn_complete(
+    app: tauri::AppHandle,
+    step_id: String,
+    language: Option<String>,
+    code: String,
+    files: Option<std::collections::BTreeMap<String, String>>,
+    grader: Option<String>,
+    locale: Option<String>,
+    provider: String,
+    model: Option<String>,
+) -> Result<crate::learn_complete::Completion, String> {
+    use tauri::Manager;
+    let config = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let current = crate::learn_complete::Current {
+            code,
+            files,
+            grader,
+        };
+        let pt = locale.as_deref().is_some_and(|l| l.starts_with("pt"));
+        crate::learn_complete::complete(
+            &config,
+            &step_id,
+            language.as_deref(),
+            &current,
+            pt,
+            &provider,
+            model.as_deref(),
+        )
+    })
+    .await
+    .map_err(|e| format!("learn complete task failed: {e}"))?
+}
+
 /// Load the curated glossary for a language (e.g. `"rust"`). Each entry explains
 /// a reserved word or core item: what it does, when to use it, and an example.
 #[tauri::command]

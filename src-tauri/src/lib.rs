@@ -40,6 +40,7 @@ mod grants;
 pub mod headless;
 pub mod ide_tool;
 mod keys;
+mod learn_complete;
 mod llm;
 mod llm_policy;
 mod lsp;
@@ -180,8 +181,8 @@ use commands::search::{
 };
 use commands::study::{
     course_prepare, course_prepare_status, get_course, get_glossary, get_study_guide,
-    learn_cluster_delete, learn_cluster_start, learn_cluster_status, learn_run, list_courses,
-    list_phases, request_fix, request_hint, request_plan, study_policy, submit_step,
+    learn_cluster_delete, learn_cluster_start, learn_cluster_status, learn_complete, learn_run,
+    list_courses, list_phases, request_fix, request_hint, request_plan, study_policy, submit_step,
 };
 use commands::tests::{
     list_tests, run_all_tests, run_path, run_test, run_tests, test_history, test_run, test_runners,
@@ -1244,6 +1245,7 @@ pub fn run() {
             trace_execution,
             submit_step,
             learn_run,
+            learn_complete,
             course_prepare_status,
             course_prepare,
             learn_cluster_status,

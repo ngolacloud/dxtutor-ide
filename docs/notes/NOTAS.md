@@ -19,7 +19,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Platform — a minha fila, revisão de PR de infra e incidentes](#platform-a-minha-fila-revisao-de-pr-de-infra-e-incidentes) — 3 acções
 - [Vault — segredos, sessão e credenciais dinâmicas](#vault-segredos-sessao-e-credenciais-dinamicas) — 3 acções
 - [Deploy guiado — staging e produção](#deploy-guiado-staging-e-producao) — 4 acções
-- [Learning Track](#learning-track) — 9 acções
+- [Learning Track](#learning-track) — 10 acções
 - [Novo projecto: um projecto completo a partir dos templates do Delonix](#novo-projecto-um-projecto-completo-a-partir-dos-templates-do-delonix) — 1 acção
 - [RUN: correr o projecto como ele diz que corre](#run-correr-o-projecto-como-ele-diz-que-corre) — 5 acções
 - [A barra de título: minimizar, maximizar, fechar, arrastar e redimensionar](#a-barra-de-titulo-minimizar-maximizar-fechar-arrastar-e-redimensionar) — 2 acções
@@ -2628,7 +2628,7 @@ Em vez de passar o workload inteiro de uma vez, põe a versão nova num Deployme
 
 Percursos guiados para aprender uma linguagem, um framework ou uma ferramenta: ler o conceito, escrever o programa linha a linha e aplicar num desafio que os testes ocultos avaliam. Os cursos chegam como plugins (`ngolacloud/dxtutor-course-<id>`).
 
-<sub>Código: `ui-app/src/features/learn/domain/catalog.ts`, `ui-app/src/features/learn/domain/project.ts`, `ui-app/src/features/learn/application/catalog-service.ts`, `ui-app/src/features/learn.ts`, `crates/tutor-core/src/project.rs`, `crates/tutor-core/src/support.rs`, `crates/tutor-core/src/build.rs`, `crates/tutor-course-env/src/lib.rs`, `ui-app/src/features/learn/application/prepare-service.ts`, `src-tauri/src/study.rs`, `crates/tutor-core/src/lesson.rs`, `ui-app/src/features/learn/domain/lesson.ts`, `ui-app/src/features/learn/application/lesson-session.ts`, `ui-app/src/features/learn/ui/lesson-view.ts` · revisto em 2026-12-01</sub>
+<sub>Código: `ui-app/src/features/learn/domain/catalog.ts`, `ui-app/src/features/learn/domain/project.ts`, `ui-app/src/features/learn/application/catalog-service.ts`, `ui-app/src/features/learn.ts`, `crates/tutor-core/src/project.rs`, `crates/tutor-core/src/support.rs`, `crates/tutor-core/src/build.rs`, `crates/tutor-course-env/src/lib.rs`, `ui-app/src/features/learn/application/prepare-service.ts`, `src-tauri/src/study.rs`, `crates/tutor-core/src/lesson.rs`, `ui-app/src/features/learn/domain/lesson.ts`, `ui-app/src/features/learn/application/lesson-session.ts`, `ui-app/src/features/learn/ui/lesson-view.ts`, `ui-app/src/features/learn/domain/assist.ts`, `ui-app/src/features/learn/application/complete-exercise.ts`, `src-tauri/src/learn_complete.rs` · revisto em 2026-12-07</sub>
 
 | Acção | Onde |
 |---|---|
@@ -2641,6 +2641,7 @@ Percursos guiados para aprender uma linguagem, um framework ou uma ferramenta: l
 | [O cluster de prática do Kubernetes: arrancar, apagar, e avaliar ao vivo](#o-cluster-de-pratica-do-kubernetes-arrancar-apagar-e-avaliar-ao-vivo) | Learning Track › Kubernetes › um passo das unidades 12 a 18 › cartões «Prepare this course» e «Practice cluster» |
 | [Ler uma lição interactiva: correr, ver o erro, seguir a memória](#ler-uma-licao-interactiva-correr-ver-o-erro-seguir-a-memoria) | Learning Track › um curso com lições (o Rust, as primeiras unidades do Go) › o primeiro passo da unidade |
 | [Desafios com pistas e com o que não se pode usar](#desafios-com-pistas-e-com-o-que-nao-se-pode-usar) | Learning Track › um desafio de uma unidade com lição |
+| [Completar o exercício com o Co-Dev (sem pontos)](#completar-o-exercicio-com-o-co-dev-sem-pontos) | Learning Track › um desafio por passar › «✦ Completar com o Co-Dev» · o chat, com o exercício aberto: «completa o exercício» |
 
 ### Escolher o que aprender: linguagens e «Frameworks & tools»
 
@@ -2917,6 +2918,37 @@ O desafio diz o que se pede (escrever, corrigir ou completar), o que a resposta 
 - Só na app desktop: a avaliação corre no contentor do curso.
 
 <sub>Cobre: `lb-hint`</sub>
+
+### Completar o exercício com o Co-Dev (sem pontos)
+
+**Onde:** Learning Track › um desafio por passar › «✦ Completar com o Co-Dev» · o chat, com o exercício aberto: «completa o exercício»
+
+O Co-Dev escreve o que falta no editor do exercício, bloco a bloco, para aceitares ou rejeitares; depois carregas em «Submit» como sempre. Se os testes ocultos passarem com blocos do Co-Dev, avanças para o passo seguinte, mas o passo vale 0 pontos. «Tentar sozinho» volta ao código inicial e passar sem ajuda dá os pontos.
+
+**Como usar**
+
+1. Abre um desafio e carrega em «✦ Completar com o Co-Dev» (ou escreve no chat «completa o exercício»).
+2. Os blocos aparecem no editor: «Aceitar» ou «Rejeitar» cada um.
+3. Carrega em «Submit»: com os testes a passar, «Continue →» abre o passo seguinte.
+4. Para ganhar os pontos, carrega em «Tentar sozinho» e resolve sem ajuda.
+
+**Fluxo (por dentro)**
+
+1. A página manda ao backend (`learn_complete`) o id do passo, o teu código e a saída da última avaliação que falhou; o backend lê o passo do curso INSTALADO e monta o pedido com as instruções, as pistas, o código inicial e os ficheiros só de leitura — nunca os testes ocultos nem a solução, que a página também não tem.
+2. O pedido vai ao modelo barato do fornecedor do Co-Dev (Haiku no Claude, um Flash no Gemini), com a política de modelos e a redacção de segredos de qualquer chamada; uma resposta que usa o que o exercício proíbe é pedida outra vez, uma vez.
+3. Cada ficheiro que muda é proposto pela mesma revisão de hunks do Co-Dev (`proposeInEditor`); num projecto só os ficheiros que podes editar.
+4. Com algum bloco aceite, o passo fica «com a ajuda do Co-Dev» (`LTS.assisted`): os pontos do percurso não o contam. «Tentar sozinho» repõe o código inicial; se o passo já tinha passado, fica aberto (`LTS.redo`) sem os pontos até passares outra vez, e os passos seguintes continuam desbloqueados.
+
+**Dicas**
+
+- Lê o que o Co-Dev escreveu antes de aceitar: o cartão diz o que fez e porquê, e o modelo e o custo do pedido.
+
+**Limites**
+
+- Só na app desktop e com um modelo do Co-Dev ligado (nas Definições).
+- No chat, só um pedido claro para completar (não uma pergunta) segue este caminho, e só com o exercício à vista.
+
+<sub>Cobre: `lt-complete`, `lt-try`, `learn_complete`</sub>
 
 ---
 

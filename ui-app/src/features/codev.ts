@@ -256,6 +256,13 @@ function handlePrompt(q: string, images?: Array<{ name: string; data: string }>)
     card('co-dev', tc('openFolderToRun', { what: tc(k === 'test' ? 'whatTests' : 'whatLint') }));
     return;
   }
+  // the Learning Track (2026-12-07): with the exercise open, «complete it» goes to the Co-Dev completing it in the
+  // exercise editor (the backend never gives the model the hidden tests nor the solution; a pass this way earns 0 points)
+  if (!images?.length && services.learn?.wantsCompletion(q)) {
+    user(q);
+    void services.learn.completeOpen((text) => card('co-dev', esc(text)));
+    return;
+  }
   void codevEngine.chat(q, images);
 }
 /* Enter/enviar: o compositor junta anexos, modo Plano e fila, e chama handlePrompt */
