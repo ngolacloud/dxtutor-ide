@@ -171,6 +171,9 @@ use commands::runbook::{
 };
 use commands::sandbox::{compose_ps, get_sandbox_engine, set_sandbox_engine};
 use commands::scaffold::{project_new, project_new_plan, project_templates};
+use commands::schedules::{
+    schedule_add, schedule_pause, schedule_plan, schedule_remove, schedule_run, schedules_status,
+};
 use commands::search::{
     detect_projects, list_files, read_folder_sources, run_plan, search_project, workspace_projects,
 };
@@ -1323,6 +1326,12 @@ pub fn run() {
             quota_status,
             notify_desktop,
             preview_snapshot,
+            schedules_status,
+            schedule_plan,
+            schedule_add,
+            schedule_remove,
+            schedule_pause,
+            schedule_run,
             git_ai_commit_message,
             git_ai_pr_message,
             metrics_status,

@@ -32,7 +32,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 380 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 386 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -52,7 +52,7 @@ dependências — só `bash`/`awk`/`grep`). Verifica:
   terminal, mensagens a um agente/par/assistente em curso, ditado, gravações com debounce) e os puros e baratos.
 - **A7–A8** — fronteiras da Clean Architecture das features extraídas (abaixo).
   A var `FEATURES` do `arch-check.sh` lista quais governam (hoje `codev`, `ext`,
-  `codereview`, `scm`, `debug`, `board`, `visualizer`, `infra`, `panel`, `learn`, `arch`, `testing`, `lsp`, `project`, `hood` — o «Under the hood» e o traço reais da A8 — `ops` — o separador Ops da A9 —, `codebase` — Dependencies e Onboarding da A10 —, `comments`, `welcome` — a página de boas-vindas da r23 F6 — `protect` — a protecção de dados da r23 F4a — `vault` — o Vault da r23 F4c — `deploy` — o deploy guiado da r23 F4c2 — e `integration` — o painel «Rever e integrar» da fase 4 do Multi Co-Dev — `editing` — pares, aspas e indentação ao escrever —, `agents` — as CLIs de agentes de outros em terminais do dxtutor —, `sessions` — a barra lateral projecto → checkout → conversa/agente —, `preview` — a pré-visualização localhost —, `inbox` — a caixa «Precisa de ti» — e `explorer-menu` — o botão direito numa pasta do explorador, com o fluxo do projecto: backlog pelo Co-Dev, Project, conversa, testes, lint, RUN, terminal); cada nova
+  `codereview`, `scm`, `debug`, `board`, `visualizer`, `infra`, `panel`, `learn`, `arch`, `testing`, `lsp`, `project`, `hood` — o «Under the hood» e o traço reais da A8 — `ops` — o separador Ops da A9 —, `codebase` — Dependencies e Onboarding da A10 —, `comments`, `welcome` — a página de boas-vindas da r23 F6 — `protect` — a protecção de dados da r23 F4a — `vault` — o Vault da r23 F4c — `deploy` — o deploy guiado da r23 F4c2 — e `integration` — o painel «Rever e integrar» da fase 4 do Multi Co-Dev — `editing` — pares, aspas e indentação ao escrever —, `agents` — as CLIs de agentes de outros em terminais do dxtutor —, `sessions` — a barra lateral projecto → checkout → conversa/agente —, `preview` — a pré-visualização localhost —, `inbox` — a caixa «Precisa de ti» —, `schedules` — o painel dos agentes agendados — e `explorer-menu` — o botão direito numa pasta do explorador, com o fluxo do projecto: backlog pelo Co-Dev, Project, conversa, testes, lint, RUN, terminal); cada nova
   extracção acrescenta-se lá. A `arch` (Studio de arquitectura de sistema, separador «Architecture»)
   é uma feature nova e tipada, separada do Studio do catálogo cloud (`features/studio.ts`). Nota: desde a U4i do ADR-0004 nenhuma
   feature tem `@ts-nocheck` (os resíduos `infra.ts`/`visualizer.ts` e o interpretador `vzRun`
@@ -1129,7 +1129,7 @@ editor (`kind: "preview"`) com a página que um servidor DESTA máquina serve. F
 - **Capturar uma região (fase 9b):** o «▭ Capturar» desenha um rectângulo numa camada da APP por cima da moldura
   (`.pv-region`; a página não recebe os cliques; um clique sem arrastar = a moldura inteira; Esc cancela;
   `domain/capture.ts`) e a camada sai dois quadros antes da fotografia. `preview_snapshot(region, viewport)`
-  (`commands/preview.rs`, async, o comando 380): o `WebViewExt::snapshot` do WebKitGTK da parte VISÍVEL da janela
+  (`commands/preview.rs`, async, o comando 386): o `WebViewExt::snapshot` do WebKitGTK da parte VISÍVEL da janela
   (dentro do `with_webview`, à espera num `spawn_blocking`, 10 s), cortada pela região em píxeis do ecrã (`k = largura da
   imagem ÷ largura CSS`), ARGB32 pré-multiplicado → RGBA, o lado maior ≤ 1600 e o PNG ≤ 3,75 MB (o `MAX_IMAGE_BYTES` do
   H5c; reduz para metade até caber) — tudo puro em `preview_design.rs` (`crop_of`, `rgba_of_argb32`, `fit`, `png_shot`).
@@ -1273,6 +1273,25 @@ O separador «Create pull request» (`kind: "git-pr"`; paleta «Git: Create Pull
 - Testes: `cargo test -p tutor-eval gitwork::prnew` (um remoto bare local e um `gh` falso: a base empilhada sugerida, o
   push de exactamente o commit planeado, o upstream, o corpo mascarado, as recusas sem nada no remoto, o segredo que pára
   o push, o push que precisaria de força), `cargo test -p dxtutor-ide --lib git_ai` e `tests/scm.pr-new.test.ts`.
+
+## Os agentes agendados no painel (`ui-app/src/features/schedules/`, `commands/schedules.rs`, 2026-12-06)
+
+Fase 10a (Orca/Cursor/T3 só como referência): o painel dos agentes agendados do H6c (`src-tauri/src/schedule.rs`).
+«Agents: Scheduled Agents…» na paleta abre o `#sched` (só desktop: nenhum golden muda). Feature tipada (A7/A8).
+- **As regras continuam no Rust** (`schedule.rs`): o agendamento é da PESSOA (`schedules.json` da config), um timer do
+  `systemd --user`; `Env` (config, dados, pasta das unidades, `systemctl`, o binário) deixa os testes usar um systemctl
+  falso. `plan` valida e devolve o agendamento (id = `nome-<created hex>`), as unidades e os comandos sem escrever nada;
+  `add_planned` instala o plano aprovado com o MESMO `created` (até uma hora; depois, agora); `set_paused` só grava a
+  pausa se o systemd aceitar (`disable --now`/`enable --now`); `start` = `start --no-block` do serviço (a mesma execução
+  do timer, sem prender a app); `status` lê `list-timers`/`list-units` em JSON (µs → ms) e as 10 últimas execuções
+  (resultado mascarado e cortado). Estados: `scheduled`, `running`, `paused`, `missing` (as unidades sumiram).
+- **Comandos** (`commands/schedules.rs`, 385): `schedules_status`, `schedule_plan(root, input)`, `schedule_add(root,
+  input, created)`, `schedule_remove(id)`, `schedule_pause(id, paused)`, `schedule_run(id)`; cada acção vai ao registo de
+  auditoria da pasta do agendamento (`schedules`/`schedule.<acção>`) antes (sem auditoria não corre) e com o resultado.
+- **UI:** acrescentar = plano → diálogo partilhado com os comandos e as unidades → `add` com o `created` do plano;
+  remover e correr agora pedem aprovação (custam crédito ou apagam); pausar/retomar não (voltam a um estado aprovado).
+  Modelos só de leitura (`domain/schedules.ts::TEMPLATES`). Relê de 5 em 5 s com o painel aberto.
+- Testes: `cargo test -p dxtutor-ide --lib schedule`, `--test headless_agent`, `tests/schedules.test.ts`.
 
 ## A barra de título é nossa (`ui-app/src/features/titlebar/`, 2026-12-01)
 
