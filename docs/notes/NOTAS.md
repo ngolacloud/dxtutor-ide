@@ -2641,7 +2641,7 @@ Percursos guiados para aprender uma linguagem, um framework ou uma ferramenta: l
 | [O cluster de prática do Kubernetes: arrancar, apagar, e avaliar ao vivo](#o-cluster-de-pratica-do-kubernetes-arrancar-apagar-e-avaliar-ao-vivo) | Learning Track › Kubernetes › um passo das unidades 12 a 18 › cartões «Prepare this course» e «Practice cluster» |
 | [Ler uma lição interactiva: correr, ver o erro, seguir a memória](#ler-uma-licao-interactiva-correr-ver-o-erro-seguir-a-memoria) | Learning Track › um curso com lições (o Rust, as primeiras unidades do Go) › o primeiro passo da unidade |
 | [Desafios com pistas e com o que não se pode usar](#desafios-com-pistas-e-com-o-que-nao-se-pode-usar) | Learning Track › um desafio de uma unidade com lição |
-| [Completar o exercício com o Co-Dev (sem pontos)](#completar-o-exercicio-com-o-co-dev-sem-pontos) | Learning Track › um desafio por passar › «✦ Completar com o Co-Dev» · o chat, com o exercício aberto: «completa o exercício» |
+| [Completar o exercício com o Co-Dev (sem pontos)](#completar-o-exercicio-com-o-co-dev-sem-pontos) | Learning Track › um desafio por passar › «✦ Completar com o Co-Dev» · o chat, com o exercício aberto: «completa o exercício», «delega ao Co-Dev escrever o código no editor», «implementa a função» |
 
 ### Escolher o que aprender: linguagens e «Frameworks & tools»
 
@@ -2921,13 +2921,13 @@ O desafio diz o que se pede (escrever, corrigir ou completar), o que a resposta 
 
 ### Completar o exercício com o Co-Dev (sem pontos)
 
-**Onde:** Learning Track › um desafio por passar › «✦ Completar com o Co-Dev» · o chat, com o exercício aberto: «completa o exercício»
+**Onde:** Learning Track › um desafio por passar › «✦ Completar com o Co-Dev» · o chat, com o exercício aberto: «completa o exercício», «delega ao Co-Dev escrever o código no editor», «implementa a função»
 
 O Co-Dev escreve o que falta no editor do exercício, bloco a bloco, para aceitares ou rejeitares; depois carregas em «Submit» como sempre. Se os testes ocultos passarem com blocos do Co-Dev, avanças para o passo seguinte, mas o passo vale 0 pontos. «Tentar sozinho» volta ao código inicial e passar sem ajuda dá os pontos.
 
 **Como usar**
 
-1. Abre um desafio e carrega em «✦ Completar com o Co-Dev» (ou escreve no chat «completa o exercício»).
+1. Abre um desafio e carrega em «✦ Completar com o Co-Dev» (ou pede no chat: «completa o exercício», «escreve o código no editor», «implementa a função»; uma pergunta — porquê, explica, dica — vai para o tutor).
 2. Os blocos aparecem no editor: «Aceitar» ou «Rejeitar» cada um.
 3. Carrega em «Submit»: com os testes a passar, «Continue →» abre o passo seguinte.
 4. Para ganhar os pontos, carrega em «Tentar sozinho» e resolve sem ajuda.

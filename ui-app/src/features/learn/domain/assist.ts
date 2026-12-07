@@ -63,13 +63,16 @@ export function stillOpen(p: Progress): boolean {
   return !p.done || p.redo;
 }
 
-/** Um pedido no chat que quer o exercício completo («completa o exercício», «resolve isto», «finish the exercise»).
- *  Uma pergunta sobre o exercício (porquê, explica, dica) não conta. */
+/** Um pedido no chat que quer o código do exercício escrito pelo Co-Dev («completa o exercício», «resolve isto»,
+ *  «delega ao Co-Dev escrever o código no editor», «implementa a função», «write the code»). Uma pergunta sobre o
+ *  exercício (porquê, explica, dica) e um pedido para NÃO o fazer não contam. */
 export function asksToComplete(text: string): boolean {
-  const t = text.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
+  const t = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
   if (!t || t.length > 200) return false;
-  if (/\b(porque|explica|explain|why|dica|hint|ajuda-me a perceber|como funciona|how does)\b/.test(t)) return false;
-  const verb = /\b(complet\w*|termin\w*|acab\w*|resolv\w*|faz(e|er)?|escrev\w*|finish\w*|complete|solve|do|write)\b/;
-  const object = /\b(exercicio|exercise|desafio|challenge|isto|isso|o que falta|what'?s missing|the rest|o resto|this|it)\b/;
+  if (/\b(porque|explica\w*|explain\w*|why|dica|hint|ajuda-me a perceber|como funciona|how does|what is|what does|o que e)\b/.test(t)) return false;
+  if (/^(o que|what|qual|which|como|how|onde|where|quando|when)\b/.test(t)) return false;
+  if (/\b(nao|nunca|don'?t|do not|never)\b/.test(t)) return false;
+  const verb = /\b(complet\w*|termin\w*|acab\w*|resolv\w*|faz(e|er|es)?|escrev\w*|implement\w*|deleg\w*|preench\w*|codific\w*|cri[ae]\w*|ger[ae]\w*|finish\w*|solve|do|write|fill|create|generate)\b/;
+  const object = /\b(exercicios?|exercises?|desafios?|challenges?|isto|isso|o que falta|what'?s missing|the rest|o resto|this|it|codigo|code|funca?o|funcoes|function|metodo|method|solucao|solution|resposta|answer|programa|program|editor)\b/;
   return verb.test(t) && object.test(t);
 }

@@ -246,10 +246,10 @@ export const LEARN_NOTES: FeatureNotes = {
     },
     {
       title: "Completar o exercício com o Co-Dev (sem pontos)",
-      where: ["Learning Track › um desafio por passar › «✦ Completar com o Co-Dev»", "o chat, com o exercício aberto: «completa o exercício»"],
+      where: ["Learning Track › um desafio por passar › «✦ Completar com o Co-Dev»", "o chat, com o exercício aberto: «completa o exercício», «delega ao Co-Dev escrever o código no editor», «implementa a função»"],
       what: "O Co-Dev escreve o que falta no editor do exercício, bloco a bloco, para aceitares ou rejeitares; depois carregas em «Submit» como sempre. Se os testes ocultos passarem com blocos do Co-Dev, avanças para o passo seguinte, mas o passo vale 0 pontos. «Tentar sozinho» volta ao código inicial e passar sem ajuda dá os pontos.",
       howTo: [
-        "Abre um desafio e carrega em «✦ Completar com o Co-Dev» (ou escreve no chat «completa o exercício»).",
+        "Abre um desafio e carrega em «✦ Completar com o Co-Dev» (ou pede no chat: «completa o exercício», «escreve o código no editor», «implementa a função»; uma pergunta — porquê, explica, dica — vai para o tutor).",
         "Os blocos aparecem no editor: «Aceitar» ou «Rejeitar» cada um.",
         "Carrega em «Submit»: com os testes a passar, «Continue →» abre o passo seguinte.",
         "Para ganhar os pontos, carrega em «Tentar sozinho» e resolve sem ajuda.",

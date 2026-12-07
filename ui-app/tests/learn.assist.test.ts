@@ -14,9 +14,13 @@ const project = { main: "src/cart.py", files: { "src/cart.py": "def total(c):\n 
 
 describe("domínio", () => {
   it("o chat: um pedido para completar conta, uma pergunta não", () => {
-    for (const q of ["completa o exercício", "Resolve isto por mim", "termina o exercicio", "faz o que falta", "complete the exercise", "please solve this", "finish it"])
+    for (const q of ["completa o exercício", "Resolve isto por mim", "termina o exercicio", "faz o que falta", "complete the exercise", "please solve this", "finish it",
+      "delega ao Co-Dev escrever o código no editor", "escreve o código no editor", "implementa a função", "co-dev, escreve a solução",
+      "preenche o código que falta", "podes escrever o código?", "write the code", "implement the function", "fill in the code"])
       expect(asksToComplete(q), q).toBe(true);
-    for (const q of ["porque é que o teste falha?", "explica o exercício", "dá-me uma dica", "what is ownership?", "", "olá"])
+    for (const q of ["porque é que o teste falha?", "explica o exercício", "dá-me uma dica", "what is ownership?", "", "olá",
+      "não escrevas o código, quero tentar", "don't write the code", "o que faz esta função?", "como faço o exercício?", "what does this code do?",
+      "o código falha na linha 3"])
       expect(asksToComplete(q), q).toBe(false);
   });
 
@@ -149,6 +153,18 @@ describe("na cadeia real (desktop com um backend falso)", () => {
     click(at("#lt-go"));
     await vi.waitFor(() => expect(LM.LTS.redo[`rust:${STEP}`]).toBeUndefined());
     expect(LM.ltPts()).toBe(before + step.points);
+  }, 60000);
+
+  it("no chat, «delega ao Co-Dev escrever o código no editor» chega ao editor do exercício, não ao chat do tutor", async () => {
+    LM.ltOpen(STEP);
+    await vi.waitFor(() => expect(b.calls.some(([c]) => c === "course_prepare_status")).toBe(true));
+    await new Promise((r) => setTimeout(r, 0));
+    b.answer = (cmd) => (cmd === "learn_complete" ? completion({ code: SOLVED, note: "Formats the greeting." }) : undefined);
+    w.handlePrompt("delega ao Co-Dev escrever o código no editor");
+    await vi.waitFor(() => expect(document.querySelector('[data-action="hunk-accept"]')).not.toBeNull(), { timeout: 20000 });
+    expect(b.calls.filter(([c]) => c === "learn_complete")).toHaveLength(1);
+    expect((at("#ed-ta") as HTMLTextAreaElement).value).toContain('format!("Hello, {name}!")');
+    expect(document.getElementById("ag-msgs")!.textContent).toContain("delega ao Co-Dev escrever o código no editor");
   }, 60000);
 
   it("no chat, com o exercício aberto, «completa o exercício» segue este caminho; uma pergunta e um passo já feito não", () => {
