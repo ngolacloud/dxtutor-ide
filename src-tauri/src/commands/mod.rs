@@ -35,6 +35,7 @@ pub mod pair;
 pub mod panel;
 pub mod platform;
 pub mod plugins;
+pub mod preview;
 pub mod protect;
 pub mod review;
 pub mod runbook;

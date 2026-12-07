@@ -10,7 +10,7 @@ import { replyRule } from "./reply-language";
 export type AskIntent = "chat" | "explain" | "fix" | "change" | "review" | "plan";
 
 export interface AskContext {
-  kind: "selection" | "file" | "hunk" | "problem" | "test" | "lesson" | "issue" | "terminal" | "comment" | "frame" | "panic" | "element";
+  kind: "selection" | "file" | "hunk" | "problem" | "test" | "lesson" | "issue" | "terminal" | "comment" | "frame" | "panic" | "element" | "screenshot";
   /** Short label for the chip (e.g. `lib.rs:12–18`). */
   label: string;
   /** The text the context carries (a selection, a diff, an error). */
@@ -19,11 +19,22 @@ export interface AskContext {
   path?: string;
 }
 
+/** An image for the composer (H5c): PNG/JPEG/GIF/WebP bytes in base64, sent apart from the text. */
+export interface AskImage {
+  name: string;
+  /** base64, without the `data:` prefix */
+  data: string;
+  /** bytes */
+  size: number;
+}
+
 export interface AskRequest {
   intent: AskIntent;
   /** What the human asks; empty → a default question for the intent. */
   text?: string;
   context: AskContext[];
+  /** Images to attach (the composer checks the kind, the size and how many). */
+  images?: AskImage[];
   scope?: "selection" | "file" | "project";
   /** Send at once (true) or leave it in the composer for the human to complete. */
   send?: boolean;

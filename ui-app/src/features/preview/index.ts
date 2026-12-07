@@ -5,7 +5,8 @@
    browser também abre (escreve-se o endereço); as portas só se perguntam no desktop.
    O modo de design (fase 9): o «◎» da barra escolhe um elemento da página e põe-no no compositor do Co-Dev como um
    chip (seletor, código-fonte quando o framework o diz, HTML e estilos). Só aparece ligado quando o inspector que a app
-   injecta nas molduras respondeu (na app desktop). */
+   injecta nas molduras respondeu (na app desktop). A 9b: o «▭» desenha uma região por cima da página e a app
+   fotografa-a (`preview_snapshot`, a parte visível da janela cortada); o PNG vai para o compositor como imagem. */
 
 import { translator } from "../../app/i18n";
 import { bus } from "../../app/bus";
@@ -16,12 +17,13 @@ import { toast } from "../../core";
 import { codevAsk } from "../../app/codev-ask";
 import { closeTab, drawTabs, openTab, tabOf } from "../tabs";
 import { makePreview } from "./application/preview-service";
-import { desktop, tauriExternal, tauriPorts } from "./infrastructure/tauri";
+import { desktop, tauriExternal, tauriPorts, tauriSnapshot } from "./infrastructure/tauri";
 import { listenFrames, os, paletteCommand, pickFrom, workspacePort } from "./infrastructure/legacy-bridge";
 import { makePreviewView } from "./ui/view";
 import { PREVIEW_MESSAGES, type PreviewKey } from "./ui/messages";
 import type { PreviewError } from "./domain/url";
 import { elementContext, elementLabel, type PickedElement } from "./domain/design";
+import { captureName, type Box } from "./domain/capture";
 
 const t = translator(PREVIEW_MESSAGES);
 
@@ -43,7 +45,33 @@ function pickElement(_tab: string, el: PickedElement): void {
   toast(t("designPicked", { label: elementLabel(el) }));
 }
 
-const view = makePreviewView(preview, t, { listen: listenFrames, pick: pickElement });
+const snapshot = tauriSnapshot();
+
+/** A região desenhada vai para o compositor como imagem (a pessoa escreve o pedido e envia). */
+async function captureRegion(tab: string, box: Box, viewport: number): Promise<void> {
+  if (!codevAsk.available()) { toast(t("designNoCodev")); return; }
+  const label = preview.get(tab)?.label || t("tab");
+  try {
+    const shot = await snapshot(box, viewport);
+    void codevAsk.ask({
+      intent: "change",
+      context: [{ kind: "screenshot", label: `${label} · ${shot.width}×${shot.height}`, text: t("ctxShot", { page: label, w: shot.width, h: shot.height }) }],
+      images: [{ name: captureName(label, shot.width, shot.height), data: shot.data, size: shot.bytes }],
+      send: false,
+    });
+    toast(t("shotDone", { w: shot.width, h: shot.height }));
+  } catch (e) {
+    toast(t("shotFailed", { error: String((e as Error)?.message ?? e) }));
+  }
+}
+
+const view = makePreviewView(preview, t, {
+  listen: listenFrames,
+  pick: pickElement,
+  capture: captureRegion,
+  // a fotografia do webview só existe no WebKitGTK (Linux): noutros sistemas o botão não aparece
+  canCapture: () => desktop() && os() === "linux",
+});
 
 const ERR: Record<PreviewError, PreviewKey> = {
   empty: "errEmpty", scheme: "errScheme", credentials: "errCredentials", host: "errHost", port: "errPort", invalid: "errInvalid",

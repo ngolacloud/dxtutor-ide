@@ -11,6 +11,7 @@ import {
 } from "../src/features/preview/domain/design";
 import { makePreview } from "../src/features/preview/application/preview-service";
 import { makePreviewView, type DesignHooks } from "../src/features/preview/ui/view";
+import { captureBox, captureName } from "../src/features/preview/domain/capture";
 import { translator } from "../src/app/i18n";
 import { PREVIEW_MESSAGES } from "../src/features/preview/ui/messages";
 import { bootApp } from "./harness";
@@ -98,7 +99,7 @@ test("the context says where the element is and that its text is the page's, nev
   expect(elementContext({ ...e, source: null }, WORDS, "/w").path).toBeUndefined();
 });
 
-function world() {
+function world(capture?: DesignHooks["capture"], canCapture?: () => boolean) {
   const svc = makePreview({
     ports: { list: () => Promise.resolve([]) },
     workspace: { root: () => "/w", desktop: () => false },
@@ -106,7 +107,12 @@ function world() {
   });
   let handler: ((e: MessageEvent) => void) | null = null;
   const picks: PickedElement[] = [];
-  const hooks: DesignHooks = { listen: (h) => { handler = h; return () => {}; }, pick: (_id, el) => picks.push(el) };
+  const hooks: DesignHooks = {
+    listen: (h) => { handler = h; return () => {}; },
+    pick: (_id, el) => picks.push(el),
+    ...(capture ? { capture } : {}),
+    ...(canCapture ? { canCapture } : {}),
+  };
   document.body.innerHTML = `<div class="ebody"><div class="ebody-scroll" id="ebody"></div></div>`;
   const view = makePreviewView(svc, t, hooks);
   const id = (svc.open("3000") as { id: string }).id;
@@ -162,6 +168,93 @@ test("the view: the button wakes only when the inspector answers, and a pick cou
   w.load();
   expect(w.button().disabled).toBe(true);
   expect(w.sent.at(-1)).toEqual({ type: DESIGN_TAG, cmd: "hello" });
+});
+
+test("the capture region: two points cut to the frame; a click is the whole frame; a tidy file name", () => {
+  const frame = { x: 100, y: 50, width: 800, height: 600 };
+  expect(captureBox({ x: 300, y: 200 }, { x: 302, y: 203 }, frame)).toEqual(frame);
+  expect(captureBox({ x: 400, y: 300 }, { x: 200.4, y: 120.6 }, frame)).toEqual({ x: 200, y: 121, width: 200, height: 179 });
+  // arrastar para fora da moldura corta-se a ela
+  expect(captureBox({ x: 0, y: 0 }, { x: 300, y: 300 }, frame)).toEqual({ x: 100, y: 50, width: 200, height: 250 });
+  // um rectângulo que fica vazio dentro da moldura é a moldura
+  expect(captureBox({ x: 0, y: 0 }, { x: 103, y: 400 }, frame)).toEqual(frame);
+  expect(captureName("http://localhost:3000/admin", 640, 400)).toBe("preview-localhost-3000-admin-640x400.png");
+  expect(captureName("", 1, 2)).toBe("preview-page-1x2.png");
+  expect(captureName("../../etc/passwd", 3, 4)).toBe("preview-etc-passwd-3x4.png");
+});
+
+test("the view: «Capture» draws a region over the page in the app's document and hands it over, or the whole page on a click", async () => {
+  const raf = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = ((f: FrameRequestCallback) => setTimeout(() => f(0), 0)) as typeof requestAnimationFrame;
+  try {
+    const shots: Array<{ id: string; box: unknown; viewport: number; layer: boolean }> = [];
+    let finish: () => void = () => {};
+    const w = world((id, box, viewport) => {
+      shots.push({ id, box, viewport, layer: !!document.querySelector(".pv-region") });
+      return new Promise<void>((r) => { finish = r; });
+    });
+    const shot = () => document.querySelector(".pv-bar .pv-shot") as HTMLButtonElement;
+    expect(shot().disabled).toBe(true);
+    expect(shot().title).toBe(t("shotOff"));
+    w.load();
+    // não depende do inspector: a fotografia é da janela da app
+    expect(shot().disabled).toBe(false);
+    w.frame.getBoundingClientRect = () => ({ left: 10, top: 20, width: 400, height: 300, right: 410, bottom: 320, x: 10, y: 20, toJSON: () => ({}) });
+
+    shot().click();
+    const layer = document.querySelector(".pv-region") as HTMLElement;
+    expect(layer).not.toBeNull();
+    expect(shot().classList.contains("on")).toBe(true);
+    layer.getBoundingClientRect = w.frame.getBoundingClientRect;
+    // Esc cancela sem fotografar
+    layer.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(document.querySelector(".pv-region")).toBeNull();
+    expect(shot().classList.contains("on")).toBe(false);
+
+    shot().click();
+    const l2 = document.querySelector(".pv-region") as HTMLElement;
+    l2.getBoundingClientRect = w.frame.getBoundingClientRect;
+    l2.dispatchEvent(new MouseEvent("mousedown", { clientX: 50, clientY: 60, button: 0, bubbles: true }));
+    l2.dispatchEvent(new MouseEvent("mousemove", { clientX: 250, clientY: 160, bubbles: true }));
+    const sel = l2.querySelector(".pv-sel") as HTMLElement;
+    expect([sel.hidden, sel.style.left, sel.style.top, sel.style.width, sel.style.height]).toEqual([false, "40px", "40px", "200px", "100px"]);
+    l2.dispatchEvent(new MouseEvent("mouseup", { clientX: 250, clientY: 160, button: 0, bubbles: true }));
+    // a camada sai ANTES da fotografia (dois quadros depois)
+    expect(document.querySelector(".pv-region")).toBeNull();
+    await vi.waitFor(() => expect(shots.length).toBe(1));
+    expect(shots).toEqual([{ id: w.id, box: { x: 50, y: 60, width: 200, height: 100 }, viewport: expect.any(Number), layer: false }]);
+    // uma de cada vez
+    expect(shot().disabled).toBe(true);
+    expect(shot().title).toBe(t("shotBusy"));
+    finish();
+    await vi.waitFor(() => expect(shot().disabled).toBe(false));
+
+    // um clique sem arrastar leva a moldura inteira
+    shot().click();
+    const l3 = document.querySelector(".pv-region") as HTMLElement;
+    l3.dispatchEvent(new MouseEvent("mousedown", { clientX: 200, clientY: 200, button: 0, bubbles: true }));
+    l3.dispatchEvent(new MouseEvent("mouseup", { clientX: 201, clientY: 200, button: 0, bubbles: true }));
+    await vi.waitFor(() => expect(shots.length).toBe(2));
+    expect(shots[1].box).toEqual({ x: 10, y: 20, width: 400, height: 300 });
+    finish();
+    await vi.waitFor(() => expect(shot().disabled).toBe(false));
+
+    // escolher um elemento fecha a camada de captura
+    shot().click();
+    expect(document.querySelector(".pv-region")).not.toBeNull();
+    w.say({ type: DESIGN_TAG, kind: "ready", v: 1 });
+    w.button().click();
+    expect(document.querySelector(".pv-region")).toBeNull();
+  } finally {
+    globalThis.requestAnimationFrame = raf;
+  }
+});
+
+test("the view: no «Capture» where the app cannot take the picture (the browser)", () => {
+  world(() => Promise.resolve(), () => false);
+  expect(document.querySelector(".pv-bar .pv-shot")).toBeNull();
+  world();
+  expect(document.querySelector(".pv-bar .pv-shot")).toBeNull();
 });
 
 /** Corre o inspector como o Tauri o injecta (embrulhado numa função) numa janela. */
@@ -270,4 +363,59 @@ test("in the app chain: the picked element goes to the Co-Dev composer, never se
   expect(r.context[0]).toMatchObject({ kind: "element", label: "button#buy" });
   expect(r.context[0].text).toContain("#buy");
   services.preview!.close(id);
+});
+
+test("in the app chain: a captured region goes to the Co-Dev composer as an image, never sent", async () => {
+  const raf = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = ((f: FrameRequestCallback) => setTimeout(() => f(0), 0)) as typeof requestAnimationFrame;
+  const calls: Array<{ cmd: string; args: unknown }> = [];
+  const PNG = "iVBORw0KGgoAAAANSUhEUg==";
+  const fake = {
+    core: {
+      invoke: (cmd: string, args: unknown) => {
+        calls.push({ cmd, args });
+        if (cmd === "preview_snapshot") return Promise.resolve({ width: 200, height: 100, data: PNG, bytes: 17 });
+        if (cmd === "ports_list") return Promise.resolve([]);
+        return Promise.resolve(null);
+      },
+    },
+  };
+  let W: (Window & { __TAURI__?: unknown }) | null = null;
+  try {
+    W = (await bootApp()) as unknown as Window & { __TAURI__?: unknown };
+    W.__TAURI__ = fake;
+    const M = await import("../src/features/preview/index");
+    const { codevAsk } = await import("../src/app/codev-ask");
+    const asked: unknown[] = [];
+    codevAsk.register((r) => { asked.push(r); return Promise.resolve(); }, () => {});
+    expect(M.openPreview("5173")).toBe(true);
+    const frame = document.querySelector("#pv-layer iframe") as HTMLIFrameElement;
+    const cw = frame.contentWindow!;
+    cw.postMessage = (() => {}) as typeof cw.postMessage;
+    const { services } = await import("../src/app/services");
+    const { editorStore } = await import("../src/app/store");
+    const id = editorStore.currentTabId!;
+    M.preview.loaded(id, M.preview.get(id)!.nonce);
+    (frame.onload as (e: Event) => void)(new Event("load"));
+    const shot = document.querySelector(".pv-bar .pv-shot") as HTMLButtonElement;
+    expect(shot).not.toBeNull();
+    shot.click();
+    const layer = document.querySelector(".pv-region") as HTMLElement;
+    layer.dispatchEvent(new MouseEvent("mousedown", { clientX: 5, clientY: 5, button: 0, bubbles: true }));
+    layer.dispatchEvent(new MouseEvent("mouseup", { clientX: 5, clientY: 5, button: 0, bubbles: true }));
+    await vi.waitFor(() => expect(asked.length).toBe(1));
+    const snap = calls.find((c) => c.cmd === "preview_snapshot");
+    expect(snap?.args).toMatchObject({ region: { x: expect.any(Number), y: expect.any(Number) }, viewport: expect.any(Number) });
+    expect(asked.length).toBe(1);
+    const r = asked[0] as { intent: string; send: boolean; context: { kind: string; label: string }[]; images: { name: string; data: string; size: number }[] };
+    expect(r.intent).toBe("change");
+    expect(r.send).toBe(false);
+    expect(r.context[0].kind).toBe("screenshot");
+    expect(r.context[0].label).toContain("200×100");
+    expect(r.images).toEqual([{ name: "preview-localhost-5173-200x100.png", data: PNG, size: 17 }]);
+    services.preview!.close(id);
+  } finally {
+    globalThis.requestAnimationFrame = raf;
+    if (W) delete W.__TAURI__;
+  }
 });

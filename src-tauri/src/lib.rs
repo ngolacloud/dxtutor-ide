@@ -162,6 +162,7 @@ use commands::platform::{
     pr_infra_review, pr_review_submit, queue_handover, queue_items, queue_verify,
 };
 use commands::plugins::{plugin_install, plugin_list, plugin_remove};
+use commands::preview::preview_snapshot;
 use commands::protect::{
     protect_hook_install, protect_hook_plan, protect_learn, secret_scan, secret_scan_allow,
 };
@@ -1326,6 +1327,7 @@ pub fn run() {
             llm_gateway_routes,
             quota_status,
             notify_desktop,
+            preview_snapshot,
             schedules_status,
             schedule_plan,
             schedule_add,
