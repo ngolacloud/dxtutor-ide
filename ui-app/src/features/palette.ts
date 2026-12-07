@@ -28,12 +28,15 @@ export const palState = { idx: 0 };
 export let PITEMS: any[] = [];
 let PAL_TEXT: (q: string) => void = () => {};
 
-interface PalCfg { ph?: string; verb?: string; items?: { l: string }[]; text?: (q: string) => void }
+interface PalCfg { ph?: string; verb?: string; items?: { l: string; match?: string }[]; text?: (q: string) => void }
 function palette(pre: string, cfg?: PalCfg){services.menus!.closeMenus();PAL=cfg||null;const inp=$('#pal-in') as HTMLInputElement|null;$('#pal')!.classList.add('show');if(inp){inp.value=pre||'';inp.placeholder=cfg?(cfg.ph||''):'Nome do ficheiro  ·  > comandos  ·  : linha';}palState.idx=0;palDraw();setTimeout(()=>inp&&inp.focus(),0);}
 export function closePal(){$('#pal')!.classList.remove('show');PAL=null;}
+/* `match` de um item (a paleta de salto): o texto onde cada palavra da pesquisa também se procura, tal qual — uma
+   subsequência de letras num texto comprido apanharia quase tudo */
+function words(q: string,s: string){const h=s.toLowerCase();const t=q.toLowerCase().split(/\s+/).filter(Boolean);return t.length>0&&t.every(w=>h.includes(w));}
 function fuzzy(q: string,s: string){q=q.toLowerCase();s=s.toLowerCase();let i=0;for(const c of s){if(c===q[i])i++;if(i===q.length)return true;}return!q.length;}
 export function palDraw(){const q=($('#pal-in') as HTMLInputElement|null)?.value||'';
-  if(PAL){PITEMS=PAL.items?PAL.items.filter((i: {l: string})=>fuzzy(q,i.l)):[{l:`${PAL.verb||'Confirmar'}: ${q||'…'}`,run:()=>PAL_TEXT(q)}];}
+  if(PAL){PITEMS=PAL.items?PAL.items.filter((i: {l: string; match?: string})=>fuzzy(q,i.l)||(!!i.match&&words(q,i.match))):[{l:`${PAL.verb||'Confirmar'}: ${q||'…'}`,run:()=>PAL_TEXT(q)}];}
   else if(q.startsWith('>')){const f=q.slice(1).trim();PITEMS=CMD.filter(c=>fuzzy(f,c[0])).map(c=>({l:c[0],k:c[1],run:c[2]}));}
   else if(q.startsWith(':')){const n=parseInt(q.slice(1))||1;PITEMS=[{l:'Ir para a linha '+n,run:()=>gotoLine(n)}];}
   else PITEMS=Object.keys(FS).filter(p=>fuzzy(q,short(p))).sort((a,b)=>(a.split('/').pop()||'').localeCompare(b.split('/').pop()||'')).map(p=>({l:p.split('/').pop(),d:short(p),ic:fIcon(p),run:()=>openPath(p)}));

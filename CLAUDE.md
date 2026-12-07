@@ -52,7 +52,7 @@ dependências — só `bash`/`awk`/`grep`). Verifica:
   terminal, mensagens a um agente/par/assistente em curso, ditado, gravações com debounce) e os puros e baratos.
 - **A7–A8** — fronteiras da Clean Architecture das features extraídas (abaixo).
   A var `FEATURES` do `arch-check.sh` lista quais governam (hoje `codev`, `ext`,
-  `codereview`, `scm`, `debug`, `board`, `visualizer`, `infra`, `panel`, `learn`, `arch`, `testing`, `lsp`, `project`, `hood` — o «Under the hood» e o traço reais da A8 — `ops` — o separador Ops da A9 —, `codebase` — Dependencies e Onboarding da A10 —, `comments`, `welcome` — a página de boas-vindas da r23 F6 — `protect` — a protecção de dados da r23 F4a — `vault` — o Vault da r23 F4c — `deploy` — o deploy guiado da r23 F4c2 — e `integration` — o painel «Rever e integrar» da fase 4 do Multi Co-Dev — `editing` — pares, aspas e indentação ao escrever —, `agents` — as CLIs de agentes de outros em terminais do dxtutor —, `sessions` — a barra lateral projecto → checkout → conversa/agente —, `preview` — a pré-visualização localhost —, `inbox` — a caixa «Precisa de ti» —, `schedules` — o painel dos agentes agendados — e `explorer-menu` — o botão direito numa pasta do explorador, com o fluxo do projecto: backlog pelo Co-Dev, Project, conversa, testes, lint, RUN, terminal); cada nova
+  `codereview`, `scm`, `debug`, `board`, `visualizer`, `infra`, `panel`, `learn`, `arch`, `testing`, `lsp`, `project`, `hood` — o «Under the hood» e o traço reais da A8 — `ops` — o separador Ops da A9 —, `codebase` — Dependencies e Onboarding da A10 —, `comments`, `welcome` — a página de boas-vindas da r23 F6 — `protect` — a protecção de dados da r23 F4a — `vault` — o Vault da r23 F4c — `deploy` — o deploy guiado da r23 F4c2 — e `integration` — o painel «Rever e integrar» da fase 4 do Multi Co-Dev — `editing` — pares, aspas e indentação ao escrever —, `agents` — as CLIs de agentes de outros em terminais do dxtutor —, `sessions` — a barra lateral projecto → checkout → conversa/agente —, `preview` — a pré-visualização localhost —, `inbox` — a caixa «Precisa de ti» —, `schedules` — o painel dos agentes agendados —, `jump` — a paleta de salto (Ctrl+Shift+J) — e `explorer-menu` — o botão direito numa pasta do explorador, com o fluxo do projecto: backlog pelo Co-Dev, Project, conversa, testes, lint, RUN, terminal); cada nova
   extracção acrescenta-se lá. A `arch` (Studio de arquitectura de sistema, separador «Architecture»)
   é uma feature nova e tipada, separada do Studio do catálogo cloud (`features/studio.ts`). Nota: desde a U4i do ADR-0004 nenhuma
   feature tem `@ts-nocheck` (os resíduos `infra.ts`/`visualizer.ts` e o interpretador `vzRun`
@@ -1311,6 +1311,26 @@ Fase 10a (Orca/Cursor/T3 só como referência): o painel dos agentes agendados d
   remover e correr agora pedem aprovação (custam crédito ou apagam); pausar/retomar não (voltam a um estado aprovado).
   Modelos só de leitura (`domain/schedules.ts::TEMPLATES`). Relê de 5 em 5 s com o painel aberto.
 - Testes: `cargo test -p dxtutor-ide --lib schedule`, `--test headless_agent`, `tests/schedules.test.ts`.
+
+## A paleta de salto (`ui-app/src/features/jump/`, 2026-12-07)
+
+Fase 11 (Orca/Cursor/T3 só como referência). **Ctrl+Shift+J** (escolha do dono; o Ctrl+J continua a ser o painel
+inferior) ou «Go: Jump To…» na paleta abre a paleta de sempre com tudo para onde se pode ir: as conversas do Co-Dev, os
+agentes externos e as issues à espera (o que a barra «Sessions» mostra, com estado e idade), os separadores do editor,
+as worktrees e os projectos do workspace. Feature tipada (A7/A8), sem comandos novos; no browser também (só separadores).
+- **Não guarda nada:** lê a árvore da barra «Sessions» (`sessions.groups()`, o `buildTree`) e o `editorStore` no acto;
+  `domain/jump.ts` (puro) arruma por ordem — precisa de ti, a trabalhar, separadores, acabado por ver, o resto,
+  worktrees, projectos (só com mais de um; o nome do projecto só aparece nas linhas nesse caso) e, por último, o
+  separador à vista. Cada destino abre pelo dono (`application/jump-service.ts`): conversa/agente → `sessions.open`, issue
+  à espera → o Co-Dev, separador → `show`, worktree → a conversa/agente que lá trabalha ou a vista dos recursos (10b),
+  projecto → passa a ser o actual e mostra a barra «Sessions».
+- **O filtro da paleta** (`features/palette.ts`): uma entrada com `match` também passa quando CADA palavra da pesquisa é
+  um pedaço do `match` (a descrição: tipo, estado, projecto, ramo, caminho) — «src/cart» acha o separador pelo caminho,
+  «web project» o projecto. O fuzzy do rótulo continua (o fuzzy sobre um texto comprido apanhava quase tudo).
+- O xterm deixa passar o Ctrl+Shift+J (`KeyJ` na lista de teclas da app do `terminal-view.ts`). `services.jump.open()`
+  é o que os atalhos chamam.
+- Testes: `tests/jump.test.ts` (domínio, caso de uso com portas falsas e a cadeia real: a tecla, as linhas, o filtro,
+  a escolha) e o e2e `shortcuts`.
 
 ## A barra de título é nossa (`ui-app/src/features/titlebar/`, 2026-12-01)
 
