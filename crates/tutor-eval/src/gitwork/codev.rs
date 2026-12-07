@@ -94,11 +94,11 @@ pub(crate) fn prefix(root: &Path) -> String {
         .unwrap_or_default()
 }
 
-fn worktrees(root: &Path) -> Result<Vec<Worktree>, String> {
+pub(crate) fn worktrees(root: &Path) -> Result<Vec<Worktree>, String> {
     git(root, &["worktree", "list", "--porcelain"]).map(|t| gitx::parse_worktrees(&t, root))
 }
 
-fn same_path(a: &str, b: &Path) -> bool {
+pub(crate) fn same_path(a: &str, b: &Path) -> bool {
     Path::new(a) == b || canon(Path::new(a)) == canon(b)
 }
 
@@ -386,7 +386,7 @@ pub(crate) fn strip<'a>(prefix: &str, p: &'a str) -> Option<&'a str> {
 }
 
 /// Uncommitted changes of a worktree (tracked or new, never ignored), relative to its top.
-fn dirty_files(top: &Path) -> Vec<String> {
+pub(crate) fn dirty_files(top: &Path) -> Vec<String> {
     let Ok(text) = git(top, &["status", "--porcelain=v1", "-z", "-uall"]) else {
         return vec![];
     };
@@ -435,7 +435,7 @@ fn changed_files(root: &Path, top: &Path) -> Vec<Changed> {
     out
 }
 
-fn info_of(root: &Path, key: &str, w: &Worktree) -> WorktreeInfo {
+pub(crate) fn info_of(root: &Path, key: &str, w: &Worktree) -> WorktreeInfo {
     let top = PathBuf::from(&w.path);
     let pre = prefix(root);
     let dir = if pre.is_empty() {
@@ -654,7 +654,7 @@ pub struct Removal {
     pub dirty: Vec<String>,
 }
 
-fn removal_of(root: &Path, w: WorktreeInfo) -> Removal {
+pub(crate) fn removal_of(root: &Path, w: WorktreeInfo) -> Removal {
     let step: Vec<String> = if w.prunable {
         vec!["worktree".into(), "prune".into()]
     } else {
@@ -732,7 +732,7 @@ pub fn remove(
     run_removal(root, r)
 }
 
-fn run_removal(root: &Path, mut r: Removal) -> Result<Removal, String> {
+pub(crate) fn run_removal(root: &Path, mut r: Removal) -> Result<Removal, String> {
     if !r.dirty.is_empty() {
         return Ok(r);
     }

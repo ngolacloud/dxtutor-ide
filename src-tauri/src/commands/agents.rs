@@ -12,7 +12,7 @@ use crate::pty::PtyState;
 use tutor_eval::gitwork::codev::{self, Removal, WorktreeInfo, WorktreePlan};
 
 /// As worktrees dos agentes externos, à parte das do Co-Dev.
-fn base(app: &AppHandle) -> Result<PathBuf, String> {
+pub fn base(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(app
         .path()
         .app_local_data_dir()

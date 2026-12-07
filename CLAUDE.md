@@ -32,7 +32,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 386 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 389 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -1194,6 +1194,25 @@ externo) recebe da árvore principal, além do checkout, o que a PESSOA configur
   falha só se diz, como antes. O `lock` das sessões continua: outra issue espera que esta worktree esteja pronta.
 - Testes: `cargo test -p tutor-eval gitwork::`, `cargo test -p dxtutor-ide worktree_setup codev_worktree agents::`,
   `tests/worktrees.test.ts`, `tests/worktrees.progress.test.ts`, `tests/agents.test.ts` e `tests/codev.worktrees.test.ts`.
+
+### A vista dos recursos e a limpeza (fase 10b, `gitwork::resources`, `src-tauri/src/worktree_resources.rs`, 2026-12-07)
+
+«Worktrees: Manage Worktrees…» abre o `#wt-res` (só desktop: nenhum golden muda) com CADA worktree do repositório
+(`git worktree list`: a principal, as do Co-Dev, as dos agentes — pela pasta de cada um, `codev::repo_dir` — e outras):
+tamanho (`resources::size_of`, sem seguir ligações, ≤ 400 000 entradas → `partial`), alterações por commitar, último
+commit e última mudança (o índice da worktree e os ficheiros por commitar), a issue e a sessão Co-Dev, e os processos
+cujo `cwd` está nela (`/proc`, só Linux, o mais interior ganha; nunca a IDE nem os antepassados). Comandos (389):
+- `worktrees_overview(root)` (só leitura); `worktree_remove(root, path, command, decided_at)`: só uma worktree ligada do
+  `git worktree list`, com o comando aprovado (`resources::remove_path`: `git worktree remove`, nunca `--force`; `prune`
+  sem pasta; alterações por commitar mantêm-na; o ramo fica); recusa com sessão Co-Dev ou processos lá dentro; uma do
+  Co-Dev vai pelo `codev_worktree::remove` (o registo da issue), as outras pelo `board::audited` (`worktree.remove`).
+- `worktree_sleep(root, path, targets: [{pid, start}])`: «adormecer» = SIGTERM só aos processos aprovados, cada um
+  verificado outra vez (pid + hora de arranque do `/proc/<pid>/stat`, ainda lá dentro), espera ≤ 5 s; a worktree fica;
+  auditado (`worktree.sleep`) com as linhas de comando. Fora do Linux recusa.
+- `board::audited`/`board::audit_for` são o auxiliar partilhado («sent» antes — sem ele nada corre — e o resultado);
+  os agendamentos (10a) usam-no também.
+- Testes: `cargo test -p tutor-eval gitwork::resources`, `cargo test -p dxtutor-ide --lib -- worktree_resources`,
+  `tests/worktrees.resources.test.ts`.
 
 ## A caixa «Precisa de ti» (`ui-app/src/features/inbox/`, `commands/notify.rs`, 2026-12-06)
 

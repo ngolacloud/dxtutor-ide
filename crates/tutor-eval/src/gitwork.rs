@@ -22,6 +22,9 @@ pub mod prnew;
 /// Multi Co-Dev, phase 5: pushing an issue branch for a pull request (never forced, never the
 /// default branch, never a remote branch it did not create).
 pub mod publish;
+/// UI phase 10b: every worktree of a repository with what it costs (size, changes, activity) and removing one
+/// by its path (never forced).
+pub mod resources;
 /// Worktrees ready to use: what a new worktree gets from the main tree (links, copies).
 pub mod setup;
 
