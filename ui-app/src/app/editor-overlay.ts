@@ -30,6 +30,13 @@ export interface EditorOverlay {
 
 let overlay: EditorOverlay | null = null;
 let repaint: ((path: string) => void) | null = null;
+/** How the editor shows a file in the shared textarea and maps an edit back (another view with the same editor — the
+ *  Learning Track's exercise — uses it, so the Co-Dev's proposed lines show there too). */
+interface TextView {
+  text(path: string): string;
+  edit(path: string, ta: HTMLTextAreaElement): string | null;
+}
+let textView: TextView | null = null;
 
 export const editorOverlay = {
   set(o: EditorOverlay | null): void {
@@ -43,5 +50,18 @@ export const editorOverlay = {
   /** The overlay: its view of `path` changed. */
   repaint(path: string): void {
     repaint?.(path);
+  },
+  /** The editor: how it shows a file and maps an edit back. */
+  onTextView(v: TextView): void {
+    textView = v;
+  },
+  /** The text the textarea shows for `path` (the file plus the proposed lines; `real` without an editor). */
+  textOf(path: string, real: string): string {
+    return textView ? textView.text(path) : real;
+  },
+  /** The textarea `ta` changed: the new real content of `path`, or `null` (refused: an edit on proposed lines; the
+   *  textarea is put back). */
+  editOf(path: string, ta: HTMLTextAreaElement): string | null {
+    return textView ? textView.edit(path, ta) : ta.value;
   },
 };

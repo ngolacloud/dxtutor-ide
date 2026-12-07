@@ -360,7 +360,7 @@ pub fn clean_message(answer: &str) -> Option<String> {
 }
 
 /// One short request to the cheap model: the text of its answer, the model that answered and the usage.
-fn ask(
+pub(crate) fn ask(
     provider: &dyn Provider,
     model: &str,
     system: &str,
@@ -417,10 +417,11 @@ pub fn draft_with(
     })
 }
 
-/// The provider for a short git job: the model-call policy first, then the provider with its key.
-fn light_provider(
+/// The provider for a short job: the model-call policy first (of `root`, or the open folder), then the provider with
+/// its key.
+pub(crate) fn light_provider(
     config: &Path,
-    root: &Path,
+    root: Option<&Path>,
     provider: &str,
     model: Option<&str>,
 ) -> Result<(std::sync::Arc<dyn Provider>, String), String> {
@@ -430,7 +431,7 @@ fn light_provider(
     }
     let key = crate::keys::resolve(config, provider);
     let host = tutor_llm::chat::ollama_host();
-    let policy = crate::llm_policy::current(Some(root));
+    let policy = crate::llm_policy::current(root);
     policy.check(provider, Some(&host))?;
     let p = crate::codev_agent::make_provider(
         provider,
@@ -451,7 +452,7 @@ pub fn commit_message(
     model: Option<&str>,
 ) -> Result<Draft, String> {
     let c = staged_context(root, paths)?;
-    let (p, model) = light_provider(config, root, provider, model)?;
+    let (p, model) = light_provider(config, Some(root), provider, model)?;
     draft_with(p.as_ref(), provider, &model, &c)
 }
 
@@ -714,7 +715,7 @@ pub fn pr_message(
     model: Option<&str>,
 ) -> Result<PrDraft, String> {
     let c = pr_context(root, base)?;
-    let (p, model) = light_provider(config, root, provider, model)?;
+    let (p, model) = light_provider(config, Some(root), provider, model)?;
     pr_draft_with(p.as_ref(), provider, &model, &c)
 }
 

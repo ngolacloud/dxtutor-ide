@@ -173,6 +173,35 @@ export const submitStep = (stepId: string, code: string, language: string, files
 export const learnRun = (stepId: string, code: string, language: string): Promise<{ ok: boolean; stdout: string; stderr: string }> =>
   invoke("learn_run", { stepId, code, language });
 
+/** O que o Co-Dev escreveu para completar o exercício (`learn_complete`): o ficheiro inteiro, ou os ficheiros
+ *  editáveis que mudou, e o que custou. O backend nunca manda os testes ocultos nem a solução ao modelo. */
+export interface LearnCompletionDto {
+  code: string | null;
+  files: Record<string, string>;
+  ignored: string[];
+  note: string;
+  provider: string;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number | null;
+}
+
+export interface LearnCompleteArgs {
+  stepId: string;
+  language: string;
+  code: string;
+  files?: Record<string, string>;
+  grader?: string;
+  locale: string;
+  provider: string;
+  model: string | null;
+}
+
+/** O Co-Dev completa o exercício aberto: o backend lê o passo do curso instalado e pede ao modelo barato. */
+export const learnComplete = (a: LearnCompleteArgs): Promise<LearnCompletionDto> =>
+  invoke<LearnCompletionDto>("learn_complete", { ...a });
+
 /** Um pacote que a preparação de um curso descarrega: nome, versão (ou requisito/ref git) e origem. */
 export interface CoursePackageDto {
   name: string;

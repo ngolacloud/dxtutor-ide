@@ -32,7 +32,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 390 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 391 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -1688,6 +1688,19 @@ cpp, sql.
   (saídas, diagramas) fica texto. A solução de referência é realçada pela extensão. Sem o segundo argumento o `mdFull` dá o
   HTML de sempre (os outros ecrãs e os goldens). O realce conhece as palavras-chave de cada linguagem dos cursos
   (`LANG_KW`: `func` no Go, `def` no Python…), também no editor. Testes: `tests/syntax.test.ts`, `tests/learn.lessons.test.ts`.
+- **O Co-Dev completa o exercício, sem pontos** (`src-tauri/src/learn_complete.rs`, `learn/domain/assist.ts`,
+  `application/complete-exercise.ts`, 2026-12-07): «✦ Completar com o Co-Dev» num desafio (só desktop), ou «completa o
+  exercício» no chat com o passo aberto (`services.learn.wantsCompletion`/`completeOpen`, antes do `codevEngine.chat`).
+  `learn_complete` (async) lê o passo do curso INSTALADO (`study::find_step`) e manda ao modelo LEVE do fornecedor do
+  Co-Dev (`git_ai::light_provider`) só o enunciado, as dicas, o `forbid`, o código inicial, o actual e o fim da última
+  avaliação falhada — NUNCA os testes ocultos nem a solução (o teste `the_prompt_never_carries…` prova-o); num projecto só
+  os ficheiros editáveis voltam (os outros em `ignored`); uma resposta com o proibido é pedida outra vez uma vez, depois
+  `ANSWER_FORBIDDEN`. A resposta é proposta no editor do exercício pela MESMA revisão de hunks do Co-Dev
+  (`services.proposals.proposeInEditor`; o `editorOverlay.onTextView` deixa a textarea do Learning Track mostrar e editar
+  a proposta) — nada se escreve sem aceitar; depois o aluno carrega em Submit. Um bloco aceite marca o passo `assisted`
+  (`LTS.assisted`): passar vale 0 pontos (`pointsOf`). «Tentar sozinho» volta ao código inicial, tira a ajuda e, num passo
+  já passado, deixa-o aberto (`LTS.redo`) até passar sem ajuda — então ganha os pontos; os passos seguintes continuam
+  desbloqueados. Testes: `cargo test -p dxtutor-ide --lib learn_complete`, `tests/learn.assist.test.ts`.
 - **O treino de escrita compara só as linhas com código** (`learn/domain/drill.ts::drillState`, 2026-12-02): as linhas
   vazias do alvo não contam (nem no «n/N linhas»), uma linha vazia a mais no que se escreveu não desalinha nada, e a
   indentação não conta (tabs ou espaços). O alvo mostra-se com o ✓ ao lado da linha (o `.tl` global do Testing era

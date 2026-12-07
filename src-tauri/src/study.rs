@@ -285,6 +285,17 @@ fn course_of_step<'a>(
     })
 }
 
+/// O curso e o passo `step_id` (na linguagem pedida, se veio uma), entre os cursos instalados.
+pub fn find_step(
+    step_id: &str,
+    language: Option<&str>,
+) -> Result<(Course, tutor_core::Step), StudyError> {
+    let courses = all_courses();
+    course_of_step(&courses, step_id, language)
+        .map(|(c, s)| (c.clone(), s.clone()))
+        .ok_or_else(|| StudyError::StepNotFound(step_id.to_string()))
+}
+
 /// O ambiente de contentor do curso `course_id`, se está instalado com um `.devcontainer/`.
 pub fn course_env_of(course_id: &str) -> Result<Option<crate::course_env::CourseEnv>, StudyError> {
     let Ok(store) = tutor_plugins::Store::open_default() else {
