@@ -10,7 +10,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 7 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 9 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
-- [Project](#project) — 14 acções
+- [Project](#project) — 15 acções
 - [Testes](#testes) — 1 acção
 - [Servidor de linguagem (LSP)](#servidor-de-linguagem-lsp) — 13 acções
 - [Escrever código: pares, aspas e indentação automáticos](#escrever-codigo-pares-aspas-e-indentacao-automaticos) — 1 acção
@@ -1090,6 +1090,7 @@ O Project guarda o trabalho da pasta aberta (issues, sprints, releases, relatór
 | [Co-Dev guiado (porta guiada)](#co-dev-guiado-porta-guiada) | Project › Settings › «Co-Dev guided» |
 | [Ver a especificação (vista «Spec»)](#ver-a-especificacao-vista-spec) | Project › Spec |
 | [Ligar uma issue a requisitos](#ligar-uma-issue-a-requisitos) | Project › painel da issue › «Requirements» |
+| [Ver o processo da issue](#ver-o-processo-da-issue) | Project › painel da issue › secção «Process» |
 | [Aprovação funcional](#aprovacao-funcional) | Project › painel da issue › secção «Functional approval» |
 
 ### Escolher o método
@@ -1432,6 +1433,30 @@ Diz que requisitos da especificação a issue implementa. Contam os que ligas aq
 - O store não verifica que o id existe na especificação (a especificação muda nos ficheiros, a ligação fica): a vista e o painel dizem quando não existe.
 
 <sub>Cobre: `pj-req-add`, `pj-req-del`</sub>
+
+### Ver o processo da issue
+
+**Onde:** Project › painel da issue › secção «Process»
+
+Mostra onde a issue está no percurso requisitos → arquitectura → implementação → testes → documentação → revisão. Cada passo diz se está feito, em curso, por fazer ou se precisa de ti, e porquê: os requisitos que a especificação tem (ou não), as decisões (ADR) que os nomeiam e as regras do arquitecto, as mudanças do Co-Dev e os commits, os testes mudados, a prova do teste primeiro, as corridas dos testes e as verificações da revisão, se a especificação regista o código que mudou, a última revisão, a aprovação funcional e a porta de integração de agora. Nada é estimado: um passo sem dados diz que não há nada gravado.
+
+**Como usar**
+
+1. Abre uma issue no Project: a secção «Process» aparece por baixo de «Requirements».
+2. A faixa de cima diz o estado de cada passo e o próximo por fazer; por baixo, cada passo com o que o compõe (verde: bom; vermelho: a corrigir ou decidir).
+3. «⟳» lê outra vez (depois de uma revisão, de um commit ou de mudar a especificação).
+
+**Fluxo (por dentro)**
+
+1. Ao abrir a issue (e depois de cada operação), o serviço pede `project_issue_process` (só leitura) com a pasta aberta e o projecto do workspace em que a issue está.
+2. O backend junta a issue, os change sets, as linhas `tdd`/`red` do registo de auditoria, as corridas de testes dos commits ligados (`test_results`), a especificação da pasta do projecto (`docs/spec`, `docs/adr`), a revisão de integração mais recente e a porta de agora (só com ramo ou revisão: lê as pontas do git), e a função pura `tutor_board::project::process::process` decide o estado de cada passo.
+
+**Limites**
+
+- As mudanças vêm dos change sets do Co-Dev e dos commits que citam a issue: trabalho feito fora do IDE sem citar a issue não aparece (o passo di-lo).
+- A documentação compara a especificação com as mudanças gravadas; a revisão de integração compara-a com o candidato.
+
+<sub>Cobre: `pj-process-reload`</sub>
 
 ### Aprovação funcional
 

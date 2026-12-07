@@ -105,7 +105,7 @@ use commands::codev_autonomy::{
 };
 use commands::codev_review::{
     codev_review_accept_risk, codev_review_cancel, codev_review_integrate, codev_review_request,
-    codev_review_revoke_risk, codev_review_state,
+    codev_review_revoke_risk, codev_review_state, project_issue_process,
 };
 use commands::codev_worktree::{
     codev_claims, codev_worktree_commit, codev_worktree_create, codev_worktree_file,
@@ -1208,6 +1208,8 @@ pub fn run() {
             codev_review_integrate,
             codev_review_accept_risk,
             codev_review_revoke_risk,
+            // o percurso da issue (requisitos → … → revisão), só leitura
+            project_issue_process,
             // Multi Co-Dev, fase 5 — a autonomia delegada e os pull requests (commands/codev_autonomy.rs)
             codev_autonomy_state,
             codev_autonomy_grant,

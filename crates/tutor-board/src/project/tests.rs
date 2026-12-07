@@ -2724,3 +2724,18 @@ fn the_functional_approval_is_recorded_audited_and_falls_with_the_criteria() {
         "not_found"
     );
 }
+
+#[test]
+fn the_red_runs_of_an_issue_give_their_test_files() {
+    let mut s = store();
+    red_run(&mut s, "PRJ-1", "tests/a_test.rs\ntests/b_test.rs\n");
+    red_run(&mut s, "PRJ-2", "tests/other_test.rs");
+    assert_eq!(
+        s.tdd_reds(ROOT, "PRJ-1").unwrap(),
+        vec![vec![
+            "tests/a_test.rs".to_string(),
+            "tests/b_test.rs".to_string()
+        ]]
+    );
+    assert!(s.tdd_reds(ROOT, "PRJ-9").unwrap().is_empty());
+}

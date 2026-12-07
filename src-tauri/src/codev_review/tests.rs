@@ -1215,3 +1215,87 @@ fn a_high_finding_of_the_security_analysis_stops_the_review_until_a_person_accep
         .iter()
         .any(|(c, o)| c == "review.risk.revoke" && o == "ok"));
 }
+
+/* ───── the issue's process ───── */
+
+#[test]
+fn the_process_of_an_issue_is_read_from_its_specification_review_and_gate() {
+    use tutor_board::project::process::Process;
+    let w = World::new();
+    let step = |p: &Process, id: &str| -> (String, Vec<String>) {
+        let s = p.steps.iter().find(|s| s.id == id).unwrap();
+        (
+            s.state.clone(),
+            s.items.iter().map(|i| i.code.clone()).collect(),
+        )
+    };
+    // nothing recorded but the branch: no specification, no review yet
+    let p = super::process(&w.db, &w.at(), &w.key).unwrap();
+    assert_eq!(p.key, w.key);
+    assert_eq!(
+        step(&p, "requirements"),
+        (
+            "todo".into(),
+            vec!["NO_REQUIREMENT".into(), "NO_SPEC".into()]
+        )
+    );
+    assert_eq!(step(&p, "review").1, ["NO_REVIEW"]);
+
+    // the specification records where paying lives; the issue implements RF-1; a green review
+    std::fs::create_dir_all(w.p().join("docs/spec")).unwrap();
+    std::fs::write(w.p().join("docs/spec/README.md"), "# Loja\n").unwrap();
+    std::fs::write(
+        w.p().join("docs/spec/requirements.md"),
+        "# Requisitos\n\n## RF-1 — Pagar\n\nPrioridade: Must\nCódigo: src/pay.rs\nCritérios:\n- Dado um carrinho, quando pago, então a venda fica paga\n",
+    )
+    .unwrap();
+    g(w.p(), &["add", "docs"]);
+    g(w.p(), &["commit", "-q", "-m", "spec"]);
+    let mut st = ProjectStore::open(&w.db).unwrap();
+    st.apply(
+        &w.root,
+        "Ana",
+        6,
+        serde_json::from_value(
+            json!({"op": "update_issue", "key": w.key, "requirements": ["RF-1"]}),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let r = w.review(reviewer(scripted(vec![
+        verdict_call("v1", all_met()),
+        say("done"),
+    ])));
+    assert_eq!(r.state, "reviewed", "{:?}", r.error);
+    let p = super::process(&w.db, &w.at(), &w.key).unwrap();
+    assert_eq!(
+        step(&p, "requirements"),
+        ("done".into(), vec!["REQ_OK".into()])
+    );
+    assert_eq!(step(&p, "tests"), ("done".into(), vec!["CHECK".into()]));
+    // passing review, no functional approval: the gate is shut on it, and the step says so
+    let (state, codes) = step(&p, "review");
+    assert_eq!(state, "attention");
+    assert_eq!(
+        codes,
+        [
+            "REVIEW",
+            "VERDICT",
+            "FUNCTIONAL_MISSING",
+            "GATE",
+            "GATE",
+            "GATE"
+        ]
+    );
+    let gate = &p.steps[5].items[5];
+    assert_eq!(
+        (gate.subject.as_str(), gate.ok, gate.args[0].as_str()),
+        ("functional", Some(false), "not_recorded")
+    );
+
+    // a person approves: the gate opens and the review step is done
+    w.approve();
+    let p = super::process(&w.db, &w.at(), &w.key).unwrap();
+    assert_eq!(step(&p, "review").0, "done");
+    assert!(super::process(&w.db, &w.at(), "PRJ-404").is_err());
+}
