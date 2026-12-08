@@ -1,13 +1,13 @@
 # Java: From Zero to Confident
 
 The official Java course for the [dxtutor IDE](https://github.com/ngolacloud/dxtutor-ide)
-Learning Track. Modern **Java 21**, in 34 units and 164 steps: from your first program to
+Learning Track. Modern **Java 21**, in 34 units and 159 steps: from your first program to
 collections, classes, interfaces, records and enums, exceptions, generics, lambdas and
 streams, a block of everyday production skills, sealed types and pattern matching,
 executors, `CompletableFuture`, virtual threads, and classic data structures and
 algorithms.
 
-Units 1 to 6 open with an interactive **lesson**, in English and Angolan Portuguese: programs to
+Units 1 to 11 open with an interactive **lesson**, in English and Angolan Portuguese: programs to
 run, programs that fail on purpose so that you learn to read an error, and names and values drawn
 step by step. Then three **challenges** ask you to fix, write and complete a class, judged by
 hidden tests.
