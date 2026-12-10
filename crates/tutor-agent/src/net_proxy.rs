@@ -10,11 +10,70 @@
 
 use std::io::{self, Read, Write};
 use std::net::{TcpListener, TcpStream, ToSocketAddrs};
+#[cfg(unix)]
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+#[cfg(not(unix))]
+use unsupported::{UnixListener, UnixStream};
+
+/// The proxy serves the OS sandbox (bubblewrap, Linux only) over a Unix socket. Elsewhere there is no
+/// such sandbox and these stand-ins never connect: [`Proxy::start`] and the bridge fail with
+/// `Unsupported`, so a session simply runs without the allowlist proxy.
+#[cfg(not(unix))]
+mod unsupported {
+    use std::io;
+    use std::path::Path;
+    use std::time::Duration;
+
+    fn no<T>() -> io::Result<T> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "the network allowlist needs Unix sockets",
+        ))
+    }
+
+    pub struct UnixListener;
+    impl UnixListener {
+        pub fn bind(_: &Path) -> io::Result<UnixListener> {
+            no()
+        }
+        pub fn incoming(&self) -> std::iter::Empty<io::Result<UnixStream>> {
+            std::iter::empty()
+        }
+    }
+
+    pub struct UnixStream;
+    impl UnixStream {
+        pub fn connect(_: &Path) -> io::Result<UnixStream> {
+            no()
+        }
+        pub fn try_clone(&self) -> io::Result<UnixStream> {
+            no()
+        }
+        pub fn shutdown(&self, _: std::net::Shutdown) -> io::Result<()> {
+            no()
+        }
+        pub fn set_read_timeout(&self, _: Option<Duration>) -> io::Result<()> {
+            no()
+        }
+    }
+    impl io::Read for UnixStream {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            no()
+        }
+    }
+    impl io::Write for UnixStream {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            no()
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            no()
+        }
+    }
+}
 
 /// The port the bridge listens on inside the sandbox.
 pub const BRIDGE_PORT: u16 = 3128;
