@@ -20,7 +20,7 @@ serde_norway = "0.9"
 tutor-board = { path = "../tutor-board" }
 serde.workspace = true
 serde_json = "1"
-ureq = { version = "2.12", features = ["json"] }
+ureq = { version = "3.5", features = ["json"] }
 
 # r23 F5b: the PR review plans the PR head in a temporary worktree
 tempfile.workspace = true

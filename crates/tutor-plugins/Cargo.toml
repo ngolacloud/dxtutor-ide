@@ -14,7 +14,7 @@ semver = "1"
 sha2 = "0.10"
 dirs = "7"
 zip = { version = "9", default-features = false, features = ["deflate"] }
-ureq = { version = "2.12" }
+ureq = { version = "3.5" }
 
 [dev-dependencies]
 tempfile.workspace = true

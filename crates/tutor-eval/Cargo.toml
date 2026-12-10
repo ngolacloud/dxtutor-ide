@@ -15,7 +15,7 @@ regex = "1"
 sha2 = "0.10"
 dirs = "7"
 # LSP P3: a language server's pinned GitHub release is downloaded, checked and unpacked here
-ureq = { version = "2.12" }
+ureq = { version = "3.5" }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 flate2 = "1"
 tutor-core = { path = "../tutor-core" }
