@@ -6,7 +6,7 @@
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
-import { isAppKey, themeFromTokens } from "../../panel/ui/terminal-view";
+import { isAppKey, sendAltArrow, themeFromTokens } from "../../panel/ui/terminal-view";
 import type { Agents } from "../application/agents-service";
 import type { AgentRun } from "../domain/agents";
 
@@ -71,7 +71,8 @@ export function makeAgentTerminals(agents: Agents, text: { warn: (r: AgentRun) =
       const c = e.ctrlKey || e.metaKey;
       if (c && e.shiftKey && e.code === "KeyC") { if (term.hasSelection()) document.execCommand("copy"); e.preventDefault(); return false; }
       if (c && e.shiftKey && e.code === "KeyV") { e.preventDefault(); void navigator.clipboard?.readText().then((t) => t && term.paste(t)).catch(() => {}); return false; }
-      return !isAppKey(e);
+      if (isAppKey(e)) return false;
+      return !sendAltArrow(term, e);
     });
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => fitNow(r.id)) : null;
     observer?.observe(host);

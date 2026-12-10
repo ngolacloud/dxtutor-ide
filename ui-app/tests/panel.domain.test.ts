@@ -3,6 +3,7 @@ import { parseOsc633, parseOsc7, unescape633 } from "../src/features/panel/domai
 import { detectLinks, linkCandidates } from "../src/features/panel/domain/links";
 import { counts, filterProblems, fromLsp, groupByFile, mergeLive, ALL } from "../src/features/panel/domain/problems";
 import { portUrl, shortCwd, terminalTitle, duration } from "../src/features/panel/domain/naming";
+import { altArrowSequence } from "../src/features/panel/domain/keys";
 import type { Problem, TerminalMeta } from "../src/features/panel/domain/types";
 
 const P = (file: string, line: number, severity: Problem["severity"], message = "m", source = "rustc"): Problem => ({
@@ -104,4 +105,28 @@ it("RF-A05: as violações das regras do arquitecto entram no Problems, por fich
   const [p] = fromRuleViolations([{ rule: "library:lodash", message: "src/a.ts:1 importa «lodash», uma biblioteca proibida pelo arquitecto", path: "src/a.ts", line: 1 }]);
   expect(p).toMatchObject({ file: "src/a.ts", line: 1, severity: "error", code: "library:lodash", source: "arquitectura" });
   expect(fromRuleViolations([{ rule: "naming:x", message: "m", path: "x", line: null }])[0].line).toBe(1);
+});
+
+// xterm.js 6 deixou de traduzir Alt+setas (#5346): a regra do xterm 5.5 vive em domain/keys.ts
+describe("Alt+setas no terminal", () => {
+  const k = (key: string, m: Partial<Record<"altKey" | "ctrlKey" | "shiftKey" | "metaKey", boolean>> = {}) =>
+    ({ key, altKey: false, ctrlKey: false, shiftKey: false, metaKey: false, ...m });
+  it("Linux e Windows: Alt+seta passa a Ctrl+seta (palavra a palavra na readline)", () => {
+    expect(altArrowSequence(k("ArrowLeft", { altKey: true }), false)).toBe("\x1b[1;5D");
+    expect(altArrowSequence(k("ArrowRight", { altKey: true }), false)).toBe("\x1b[1;5C");
+    expect(altArrowSequence(k("ArrowUp", { altKey: true }), false)).toBe("\x1b[1;5A");
+    expect(altArrowSequence(k("ArrowDown", { altKey: true }), false)).toBe("\x1b[1;5B");
+  });
+  it("macOS: ←/→ dão ESC b / ESC f e ↑/↓ seguem para o xterm", () => {
+    expect(altArrowSequence(k("ArrowLeft", { altKey: true }), true)).toBe("\x1bb");
+    expect(altArrowSequence(k("ArrowRight", { altKey: true }), true)).toBe("\x1bf");
+    expect(altArrowSequence(k("ArrowUp", { altKey: true }), true)).toBeNull();
+  });
+  it("só com Alt sozinho: outra combinação ou outra tecla segue para o xterm", () => {
+    expect(altArrowSequence(k("ArrowLeft"), false)).toBeNull();
+    expect(altArrowSequence(k("ArrowLeft", { altKey: true, shiftKey: true }), false)).toBeNull();
+    expect(altArrowSequence(k("ArrowLeft", { altKey: true, ctrlKey: true }), false)).toBeNull();
+    expect(altArrowSequence(k("ArrowLeft", { altKey: true, metaKey: true }), false)).toBeNull();
+    expect(altArrowSequence(k("b", { altKey: true }), false)).toBeNull();
+  });
 });
