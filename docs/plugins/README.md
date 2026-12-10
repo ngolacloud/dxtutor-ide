@@ -280,7 +280,7 @@ same in Python: the lesson programs run with `python3`, the challenges are grade
 programs run with `node --experimental-transform-types`, so a type error is explained in the text (Node.js strips the
 types without checking them) and the programs that fail on purpose fail at run time; the challenges are graded by hidden
 `dxt.test` cases.
-`courses/java` (`java-u01-hello` to `java-u11-records-enums`, for now) is the same in Java: the lesson programs run with
+`courses/java` (`java-u01-hello` to `java-u16-optional`, for now) is the same in Java: the lesson programs run with
 `java Main.java`, so a compile error stops the whole program before any line runs, and the challenges are graded by
 hidden `test(...)` cases.
 
