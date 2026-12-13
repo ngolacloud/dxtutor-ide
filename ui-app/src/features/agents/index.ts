@@ -13,7 +13,10 @@ import { toast } from "../../core";
 import { openTab, tabOf, closeTab } from "../tabs";
 import { makeAgents } from "./application/agents-service";
 import { runTitle, statusOf, type AgentRun } from "./domain/agents";
-import { tauriAgents, tauriAudit, tauriPty } from "./infrastructure/tauri";
+import { tauriAcp, tauriAgents, tauriAudit, tauriPty } from "./infrastructure/tauri";
+import { makeAcpRuns } from "./application/acp-service";
+import { acpCommand, speaksAcp } from "./domain/acp";
+import { makeAcpViews } from "./ui/acp-view";
 import { desktopApp, paletteCommand, pick, workspacePort } from "./infrastructure/legacy-bridge";
 import { renderStrip } from "./ui/strip-view";
 import { makeAgentTerminals } from "./ui/terminal";
@@ -36,6 +39,25 @@ export const agents = makeAgents({
   copy: (k, p) => t(k as AgentsKey, p),
 });
 
+/* W4: os agentes que falam o Agent Client Protocol escrevem pelo editor (a revisão de hunks do Co-Dev) */
+export const acp = makeAcpRuns({
+  backend: tauriAcp(desktopApp),
+  human: { approve: (r) => requestApproval(r) },
+  choose: (title, options) => pick(title, options),
+  audit: tauriAudit(),
+  workspace: workspacePort,
+  notifier: { toast },
+  copy: (k, p) => t(k as AgentsKey, p),
+  hunks: (session, review) => services.proposals?.externalHunks(session, review) ?? null,
+});
+tauriAcp(desktopApp).onEvent((e) => { void acp.handle(e); });
+const acpViews = makeAcpViews(acp, (k, p) => t(k as AgentsKey, p));
+VIEW.xacp = (tab, host) => acpViews.mount(tab.id, host);
+function openAcp(id: string): void {
+  const r = acp.get(id);
+  if (r) openTab({ id: r.id, title: `${r.label} · ACP`, kind: "xacp" });
+}
+
 const terminals = makeAgentTerminals(agents, {
   warn: (r) => t("tabWarn", { label: r.label }),
   exited: (r) => t("exitedLine", { label: r.label, code: r.code ?? -1 }),
@@ -52,12 +74,14 @@ let installed = false;
 let tick: ReturnType<typeof setInterval> | null = null;
 function draw(): void {
   const runs = agents.runs();
-  renderStrip({ runs, leftovers: agents.leftovers(), canStart: installed && !!workspacePort.root(), now: Date.now(), t });
-  const live = runs.some((r) => r.exitedAt === null);
+  const acpRuns = acp.runs();
+  renderStrip({ runs, acp: acpRuns, leftovers: agents.leftovers(), canStart: installed && !!workspacePort.root(), now: Date.now(), t });
+  const live = runs.some((r) => r.exitedAt === null) || acpRuns.some((r) => !r.stopped);
   if (live && !tick) tick = setInterval(draw, 1000);
   if (!live && tick) { clearInterval(tick); tick = null; }
 }
 agents.onChange(draw);
+acp.onChange(draw);
 
 async function refreshInstalled(): Promise<void> {
   if (!agents.available() || !workspacePort.root()) { installed = false; draw(); return; }
@@ -66,7 +90,7 @@ async function refreshInstalled(): Promise<void> {
 }
 
 /* ───── lançar: que agente, e onde ───── */
-async function startFlow(agentId?: string, where?: "folder" | "worktree"): Promise<void> {
+async function startFlow(agentId?: string, where?: "folder" | "worktree" | "acp"): Promise<void> {
   if (!agents.available() || !workspacePort.root()) { toast(t("needFolder")); return; }
   const clis = await agents.detect();
   const id =
@@ -83,8 +107,15 @@ async function startFlow(agentId?: string, where?: "folder" | "worktree"): Promi
     (await pick(t("pickWhere", { label: cli?.label ?? id }), [
       { id: "folder", label: t("whereFolder"), detail: t("whereFolderD") },
       { id: "worktree", label: t("whereWorktree"), detail: t("whereWorktreeD", { branch: `agent/${id}-N` }) },
+      // W4: pelo editor, quando a CLI fala ACP (o adaptador instalado)
+      ...(cli && speaksAcp(cli) && cli.acp ? [{ id: "acp", label: t("whereAcp"), detail: t("whereAcpD", { command: acpCommand(cli.acp) }) }] : []),
     ]));
   if (!w) return;
+  if (w === "acp") {
+    const r = cli ? await acp.start(cli) : null;
+    if (r) openAcp(r.id);
+    return;
+  }
   let from: string | null = null;
   const root = workspacePort.root();
   if (w === "worktree" && root && services.worktrees) {
@@ -117,6 +148,17 @@ registerActions({
     },
   },
   "agents:clean": { click: (c) => { c.stop(); void agents.removeWorktree(c.on); } },
+  "agents:acp-open": { click: (c) => openAcp(c.on) },
+  "agents:acp-send": { click: (c) => acpViews.send(c.on) },
+  "agents:acp-cancel": { click: (c) => { void acp.cancel(c.on); } },
+  "agents:acp-stop": { click: (c) => { c.stop(); void acp.stop(c.on); } },
+  "agents:acp-dismiss": {
+    click: (c) => {
+      c.stop();
+      if (tabOf(c.on)) closeTab(c.on);
+      acp.dismiss(c.on);
+    },
+  },
 });
 
 paletteCommand(t("cmdStart"), "", () => { void startFlow(); });

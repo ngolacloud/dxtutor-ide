@@ -32,7 +32,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 391 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 397 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -1091,6 +1091,19 @@ chat; 4: pré-visualização localhost e quotas).
   corrida, uma worktree sobrada ou uma CLI instalada numa pasta aberta: no browser e nos goldens não aparece (nenhum
   golden mudou). Paleta: «Agents: Start an Agent…», «Agents: Show Running Agents». `services.agents` é para a barra
   lateral da fase 2.
+- **Pelo editor (W4, `tutor_agent::acp`, `src-tauri/src/acp_host.rs`):** um agente que fala o Agent Client Protocol
+  (o `AgentSpec.acp` do catálogo: `gemini --acp`, `opencode acp`, os adaptadores `claude-agent-acp` e `codex-acp`; o Aider
+  não) corre sem terminal, na pasta aberta (nunca numa worktree). O cliente anuncia `fs.readTextFile`/`fs.writeTextFile` e
+  nenhum terminal; cada `fs/write_text_file` é diffado contra o disco pelo MESMO `HunkTracker` do Co-Dev, vai ao
+  `acp://event` (`{run, kind: update|hunk|permission}`) e a UI dá-o à revisão de hunks do editor como a sessão `acp:<run>`
+  (`codev/index.ts::externalHunks`: as decisões voltam ao `agents_acp_review`, nunca ao backend do Co-Dev); só os blocos
+  aceites são escritos e o agente recebe erro quando nem tudo foi aceite. Fora da pasta, recusado. O `why` é o que o agente
+  escreveu antes da chamada (`acp::Prose`). Permissões (`session/request_permission`) vão à pessoa (`agents_acp_permission`,
+  a paleta com as opções dele; fechar = recusar; nunca «sempre» por ela). Arrancar só com a linha aprovada
+  (`agents_acp_start` com `command`), auditada (`agents.acp.start`). NÃO coberto (dito no diálogo e no separador): o que o
+  agente corre na própria shell, e um agente que ignore a capacidade de ficheiros. Parar recusa o que esperava. Comandos
+  `agents_acp_start/prompt/cancel/review/permission/stop` (397). Testes: `cargo test -p tutor-agent acp --test acp_client`,
+  `cargo test -p dxtutor-ide --lib acp_host` (agentes ACP falsos em Python), `tests/agents.acp.test.ts`.
 - Testes: `cargo test -p dxtutor-ide --lib agents::` (um repositório real: ramo novo, ramo antigo saltado),
   `tests/agents.test.ts` e o passo `agents` do auto-teste (um `claude` FALSO numa pasta `dxtutor-fake-agent` do PATH —
   o `scripts/selftest.sh` põe-no; sem ele o passo não corre, para nunca lançar o verdadeiro).

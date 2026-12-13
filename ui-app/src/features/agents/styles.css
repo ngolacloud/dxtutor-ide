@@ -19,3 +19,28 @@
 .agx-view{display:flex;flex-direction:column;height:100%;min-height:0;background:var(--bg-panel)}
 .agx-warn{flex:none;padding:4px 12px;font-size:11px;color:var(--fg-muted);border-bottom:1px solid var(--border)}
 .agx-term{flex:1;min-height:0;position:relative;padding:4px 0 0 10px}
+
+/* W4: a conversa com um agente pelo Agent Client Protocol (o separador `xacp`) */
+.acp-view{display:flex;flex-direction:column;height:100%;min-height:0;font-size:13px}
+.acp-head{padding:8px 12px 4px;display:flex;gap:8px;align-items:baseline;overflow:hidden}
+.acp-head code{font-size:11px;color:var(--fg-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acp-warn{margin:0 12px 6px;padding:6px 8px;border-left:3px solid var(--yellow);background:var(--bg-side);color:var(--fg-dim);font-size:12px}
+.acp-log{flex:1;min-height:0;overflow:auto;padding:4px 12px}
+.acp-e{margin:6px 0;line-height:1.45}
+.acp-txt{white-space:pre-wrap;word-break:break-word}
+.acp-you{padding:6px 8px;border-radius:6px;background:var(--bg-side)}
+.acp-who{font-size:11px;color:var(--fg-dim)}
+.acp-thought{color:var(--fg-dim);font-style:italic}
+.acp-tool,.acp-pi{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--fg-dim)}
+.acp-tk{font-family:var(--font-mono);font-size:11px}
+.acp-dot{width:7px;height:7px;border-radius:50%;background:var(--fg-dim);flex:none}
+.acp-e.st-in_progress .acp-dot,.acp-pi.st-in_progress .acp-dot{background:var(--accent)}
+.acp-e.st-completed .acp-dot,.acp-pi.st-completed .acp-dot{background:var(--green)}
+.acp-e.st-failed .acp-dot{background:var(--red)}
+.acp-note{font-size:12px;color:var(--fg-dim)}
+.acp-note.err{color:var(--red)}
+.acp-empty{padding:16px 12px;color:var(--fg-dim)}
+.acp-compose{border-top:1px solid var(--border);padding:8px 12px;display:flex;flex-direction:column;gap:6px}
+.acp-in{width:100%;resize:vertical;font:inherit}
+.acp-bar{display:flex;gap:6px;align-items:center;justify-content:flex-end}
+.acp-busy{margin-right:auto;font-size:12px;color:var(--fg-dim)}
