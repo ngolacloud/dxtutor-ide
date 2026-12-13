@@ -277,6 +277,9 @@ impl Tool for Bash {
     fn read_only(&self) -> bool {
         false
     }
+    fn writes_by_process(&self) -> bool {
+        true
+    }
     fn command_preview(&self, input: &Value) -> Option<String> {
         input["command"].as_str().map(String::from)
     }
@@ -377,6 +380,9 @@ impl Tool for Verify {
     }
     fn read_only(&self) -> bool {
         false // corre código do projecto
+    }
+    fn writes_by_process(&self) -> bool {
+        true
     }
     fn command_preview(&self, _input: &Value) -> Option<String> {
         Some(self.command.clone())

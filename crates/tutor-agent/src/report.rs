@@ -320,6 +320,7 @@ mod tests {
                     command: "cargo test".into(),
                     ok: true,
                     summary: "4 passed".into(),
+                    restored: vec![],
                 }],
                 baseline: vec![],
             },

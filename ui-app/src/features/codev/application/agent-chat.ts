@@ -33,6 +33,13 @@ interface Turn {
 
 /** One line for the validation of Auto's provisional changes. */
 function validationNote(e: Extract<AgentEvent, { kind: "validation" }>, copy: CodevCopy): string {
+  const note = validationStatus(e, copy);
+  // W1: what a check wrote was put back — the Dev is told which files
+  const restored = [...new Set([...e.baseline, ...e.checks].flatMap((c) => c.restored ?? []))];
+  return restored.length ? note + " " + copy("validRestored", { files: restored.map((f) => "`" + f + "`").join(", ") }) : note;
+}
+
+function validationStatus(e: Extract<AgentEvent, { kind: "validation" }>, copy: CodevCopy): string {
   const cmds = (e.checks.length ? e.checks : e.baseline).map((c) => "`" + c.command + "`").join(", ");
   switch (e.status) {
     case "running":
