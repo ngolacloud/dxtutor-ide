@@ -74,9 +74,14 @@ pub(crate) fn enterprise_addons(spec: &OdooTest) -> Result<Option<PathBuf>> {
             return missing(format!("`{}` has no `{m}` module.", dir.display()));
         }
         // O Odoo do sandbox corre num subuid do utilizador: só lê o que «outros» podem ler.
-        use std::os::unix::fs::MetadataExt;
-        let others_read =
-            |p: &Path, bits: u32| std::fs::metadata(p).is_ok_and(|m| m.mode() & bits == bits);
+        #[cfg(unix)]
+        let others_read = |p: &Path, bits: u32| {
+            use std::os::unix::fs::MetadataExt;
+            std::fs::metadata(p).is_ok_and(|m| m.mode() & bits == bits)
+        };
+        // Fora do Unix não há bits de «outros»; o Odoo do curso corre no contentor Linux (ADR-0008).
+        #[cfg(not(unix))]
+        let others_read = |p: &Path, _bits: u32| p.exists();
         if !others_read(&dir, 0o005) || !others_read(&manifest, 0o004) {
             return missing(format!(
                 "`{}` is not readable by other users (the sandboxed Odoo runs as a sub-user of yours): \

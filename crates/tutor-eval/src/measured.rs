@@ -14,15 +14,19 @@
 //!    não oferecer fica vazio com uma nota honesta em [`Pipeline::notes`].
 
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Command;
+#[cfg(unix)]
+use std::process::Stdio;
 use std::time::Instant;
 
 use anyhow::{Context, Result};
 
 use crate::runner::{
-    configure_cargo_env, configure_probe_env, install_hardening, read_lossy, run_guarded,
-    scaffold_bin, RunOutput, CARGO_TIMEOUT, POLL_INTERVAL, PROBE_LIMITS, PROBE_TIMEOUT,
+    configure_cargo_env, configure_probe_env, run_guarded, scaffold_bin, RunOutput, CARGO_TIMEOUT,
+    PROBE_LIMITS, PROBE_TIMEOUT,
 };
+#[cfg(unix)]
+use crate::runner::{install_hardening, read_lossy, POLL_INTERVAL};
 
 /// Número de linhas a que truncamos cada representação do pipeline (IR/asm).
 const PIPELINE_MAX_LINES: usize = 600;
@@ -32,11 +36,13 @@ const DISASM_MAX_LINES: usize = 400;
 
 /// Tecto de amostras da série temporal de memória (um programa de 15s a 25ms/amostra
 /// dá ~600; limitamos para não crescer sem fim em casos patológicos).
+#[cfg(unix)]
 const MAX_MEM_SAMPLES: usize = 1024;
 
 /// Lê o RSS (memória residente) do processo em KB a partir de `/proc/<pid>/statm`.
 /// O segundo campo são páginas residentes; multiplica pelo tamanho da página.
 /// Melhor-esforço: devolve `None` se o processo já saiu ou `/proc` não existir.
+#[cfg(unix)]
 fn read_rss_kb(pid: libc::pid_t) -> Option<u64> {
     let data = std::fs::read_to_string(format!("/proc/{pid}/statm")).ok()?;
     let resident_pages: u64 = data.split_whitespace().nth(1)?.parse().ok()?;
@@ -191,19 +197,28 @@ struct MeasuredOutcome {
 
 impl MeasuredOutcome {
     /// Sucesso = não excedeu o tempo e saiu com código 0.
+    #[cfg(unix)]
     fn ok(&self) -> bool {
         !self.timed_out
             && libc::WIFEXITED(self.status_raw)
             && libc::WEXITSTATUS(self.status_raw) == 0
     }
+
+    /// Fora do Unix, `status_raw` é o código de saída do processo.
+    #[cfg(not(unix))]
+    fn ok(&self) -> bool {
+        !self.timed_out && self.status_raw == 0
+    }
 }
 
 /// Converte uma `timeval` do kernel em milissegundos.
+#[cfg(unix)]
 fn timeval_ms(tv: libc::timeval) -> f64 {
     (tv.tv_sec as f64) * 1000.0 + (tv.tv_usec as f64) / 1000.0
 }
 
 /// Traduz o estado cru de `wait4` num código de saída legível.
+#[cfg(unix)]
 fn exit_code_from_status(raw: i32) -> i32 {
     if libc::WIFEXITED(raw) {
         libc::WEXITSTATUS(raw)
@@ -220,6 +235,7 @@ fn exit_code_from_status(raw: i32) -> i32 {
 /// Usa `wait4(pid, …, WNOHANG, …)` num ciclo de sondagem (igual ao `run_guarded`)
 /// para poder impor um timeout de parede: ao exceder, abate o grupo de processos
 /// com `SIGKILL` e reconsolida com um `wait4` bloqueante.
+#[cfg(unix)]
 fn run_measured_binary(bin: &Path, root: &Path) -> Result<MeasuredOutcome> {
     use std::fs::File;
 
@@ -567,6 +583,40 @@ fn truncate_lines(text: &str, max: usize) -> String {
 /// Limpa o stderr do compilador para caber numa nota (trim + tecto de linhas).
 fn trim_notes(stderr: &str) -> String {
     truncate_lines(stderr.trim_end(), 120)
+}
+
+/// Fora do Unix não há `wait4` nem `rusage`: corre o binário com o tempo limite de parede e mede só
+/// o tempo e o código de saída. CPU, memória e I/O ficam a zero, como no caminho do contentor, em vez
+/// de serem inventados.
+#[cfg(not(unix))]
+fn run_measured_binary(bin: &Path, root: &Path) -> Result<MeasuredOutcome> {
+    let mut cmd = Command::new(bin);
+    cmd.current_dir(root);
+    configure_probe_env(&mut cmd, root);
+    let start = Instant::now();
+    let out = run_guarded(cmd, root, "measured", PROBE_TIMEOUT, Some(PROBE_LIMITS))?;
+    let wall_ms = start.elapsed().as_secs_f64() * 1000.0;
+    let exit_code = out.status.and_then(|s| s.code()).unwrap_or(-1);
+    let stderr = if out.timed_out {
+        format!(
+            "{}\nexcedeu o tempo limite ({}s) — foi terminado",
+            out.stderr,
+            PROBE_TIMEOUT.as_secs()
+        )
+    } else {
+        out.stderr
+    };
+    Ok(MeasuredOutcome {
+        timed_out: out.timed_out,
+        status_raw: exit_code,
+        telemetry: Telemetry {
+            wall_ms,
+            exit_code,
+            ..Telemetry::default()
+        },
+        stdout: out.stdout,
+        stderr,
+    })
 }
 
 #[cfg(test)]

@@ -29,6 +29,7 @@
 
 use std::collections::BTreeMap;
 use std::fs::File;
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, ExitStatus, Stdio};
@@ -78,6 +79,7 @@ pub(crate) const PROBE_LIMITS: Rlimits = Rlimits {
 
 /// Limites de `setrlimit` a aplicar no `pre_exec` do processo do aluno.
 #[derive(Debug, Clone, Copy)]
+#[cfg_attr(not(unix), allow(dead_code))]
 pub(crate) struct Rlimits {
     pub(crate) cpu_secs: u64,
     pub(crate) as_bytes: u64,
@@ -726,6 +728,7 @@ pub(crate) fn configure_probe_env(cmd: &mut Command, home: &Path) {
 /// # Safety
 /// `pre_exec` corre no filho entre `fork` e `exec`; o corpo só chama syscalls
 /// async-signal-safe (`setsid`/`setpgid`/`setrlimit`) e não aloca.
+#[cfg(unix)]
 pub(crate) fn install_hardening(cmd: &mut Command, rlimits: Option<Rlimits>) {
     unsafe {
         cmd.pre_exec(move || {
@@ -745,11 +748,17 @@ pub(crate) fn install_hardening(cmd: &mut Command, rlimits: Option<Rlimits>) {
     }
 }
 
+/// Fora do Unix não há `setsid` nem `setrlimit`: o processo corre sem limites e o tempo de parede
+/// é a única guarda (o `run_guarded` mata-o). A avaliação dos cursos corre no contentor Linux do
+/// curso (ADR-0008); isto só serve para a app compilar e correr no Windows.
+#[cfg(not(unix))]
+pub(crate) fn install_hardening(_cmd: &mut Command, _rlimits: Option<Rlimits>) {}
+
 /// O tipo do recurso do `setrlimit`: a glibc tem um seu, o musl usa `c_int` (o avaliador dos cursos,
 /// ADR-0008, compila estático para musl).
-#[cfg(target_env = "gnu")]
+#[cfg(all(unix, target_env = "gnu"))]
 type RlimitResource = libc::__rlimit_resource_t;
-#[cfg(not(target_env = "gnu"))]
+#[cfg(all(unix, not(target_env = "gnu")))]
 type RlimitResource = libc::c_int;
 
 /// Aplica um `setrlimit` (soft == hard). Melhor-esforço: uma falha não deve
@@ -757,6 +766,7 @@ type RlimitResource = libc::c_int;
 ///
 /// # Safety
 /// Chamada apenas de dentro de `pre_exec`.
+#[cfg(unix)]
 unsafe fn set_rlimit(resource: RlimitResource, value: u64) {
     let lim = libc::rlimit {
         rlim_cur: value as libc::rlim_t,
@@ -787,6 +797,7 @@ pub(crate) fn run_guarded(
     install_hardening(&mut cmd, rlimits);
 
     let mut child = cmd.spawn().context("arrancar subprocesso do sandbox")?;
+    #[cfg(unix)]
     let pid = child.id() as libc::pid_t;
     let deadline = Instant::now() + timeout;
 
@@ -796,6 +807,7 @@ pub(crate) fn run_guarded(
             None => {
                 if Instant::now() >= deadline {
                     // Abate todo o grupo (pgid == pid, graças ao setsid) e reconsolida.
+                    #[cfg(unix)]
                     unsafe {
                         libc::killpg(pid, libc::SIGKILL);
                     }
