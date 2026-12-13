@@ -113,7 +113,9 @@ Regra do dono (2026-12-04): o Dev acompanha no editor o que o agente escreve, e 
 mudar uma parte. O `write` só cria ficheiros (num que existe: `REWRITE_REFUSED`, salvo `rewrite: true` + `reason`,
 que pergunta SEMPRE ao humano); com os hunks ligados, o que um `bash` escreve é reposto e proposto como hunks
 (`tutor_agent::bash_review`, chamada `<bash>~n` com `via`), e só fica o aceite; a sessão à vista numa worktree
-segue-se ao vivo, só de leitura (`worktrees.followLive`). Os agentes externos escrevem no disco deles (o ACP é o
+segue-se ao vivo e, desde a W3, decide-se bloco a bloco num separador `codev-wt` sobre o ficheiro da worktree; um ficheiro
+novo vê-se a crescer num separador `codev-new` (`ui/proposal-tab.ts`); cada bloco diz porquê (`PendingCall.why`, a prosa
+do modelo antes da chamada). Os agentes externos escrevem no disco deles (o ACP é o
 caminho). Testes: `cargo test -p tutor-agent bash_review --test hunks_loop --test flow --test tools`.
 
 ### A especificação antes do código (E2, conjunto 20, `tutor_board::project::spec`)

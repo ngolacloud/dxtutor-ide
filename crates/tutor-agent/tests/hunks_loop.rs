@@ -516,3 +516,52 @@ fn what_a_command_writes_is_put_back_and_reviewed_as_hunks() {
     assert_eq!(starts[0]["old"], "2\n");
     assert_eq!(starts[1]["op"], "create");
 }
+
+/// W3: the host is told why the model makes a call — the prose it wrote just before it — so the editor
+/// can say why each block, not only what.
+#[test]
+fn the_call_carries_the_prose_the_model_wrote_before_it() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.txt"), "1\n2\n").unwrap();
+    let call = json!({"type": "tool_use", "id": "e", "name": "edit",
+        "input": {"path": "a.txt", "old_string": "2\n", "new_string": "two\n"}});
+    let a = agent(
+        dir.path(),
+        vec![
+            plain("r", "read", json!({"path": "a.txt"})),
+            (
+                vec![],
+                response(
+                    StopReason::ToolUse,
+                    vec![
+                        json!({"type": "text", "text": "The second line must be a word."}),
+                        call,
+                    ],
+                ),
+            ),
+            end(),
+        ],
+    );
+    let mut t = Transcript::new();
+    let mut whys = vec![];
+    a.run_turn(
+        &mut t,
+        Some(Message::user_text("words")),
+        &mut |_| {},
+        &mut |c: &PendingCall| {
+            whys.push((c.id.clone(), c.why.clone()));
+            Decision::Allow
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        whys,
+        [
+            ("r".to_string(), None),
+            (
+                "e".to_string(),
+                Some("The second line must be a word.".to_string())
+            )
+        ]
+    );
+}

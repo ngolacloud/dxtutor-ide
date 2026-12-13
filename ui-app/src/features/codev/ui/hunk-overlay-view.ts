@@ -44,7 +44,10 @@ function bar(h: HunkState, typing: boolean, paused: boolean, s?: OverlayState): 
         btn("hunk-reject", "Rejeitar") + btn("hunk-override", ts("overrideAdr")) + btn("hunk-explain", "Explicar")
       );
     }
-    return `<span class="hk-tag">Co-Dev</span>` + btn("hunk-accept", "Aceitar", true) + btn("hunk-reject", "Rejeitar") + btn("hunk-explain", "Explicar");
+    // W3: why the block, in the model's words (the human decides knowing what AND why)
+    const why = s?.reviews.find((r) => r.hunks.includes(h.id))?.why;
+    const whyTag = why ? `<span class="hk-why notr" title="${esc(why)}">${esc(why)}</span>` : "";
+    return `<span class="hk-tag">Co-Dev</span>` + whyTag + btn("hunk-accept", "Aceitar", true) + btn("hunk-reject", "Rejeitar") + btn("hunk-explain", "Explicar");
   }
   return `<span class="hk-tag">Co-Dev</span><span class="hk-state">a aguardar decisão…</span>` + btn("hunk-explain", "Explicar");
 }
@@ -62,11 +65,13 @@ export function makeHunkOverlayView(review: HunkReview, translate: (el: HTMLElem
     review.stopFollowing();
   };
 
-  function decorate(_path: string, host: { wrap: HTMLElement; hl: HTMLElement; gut: HTMLElement }, view: VView | null): void {
+  /** `only`: draw the bars of this overlay (a tab with one session's blocks — W3), not the editor's; it is
+   *  not typed at a pace, so it has no Pause/Faster/Stop. */
+  function decorate(_path: string, host: { wrap: HTMLElement; hl: HTMLElement; gut: HTMLElement }, view: VView | null, only?: OverlayState): void {
     host.wrap.querySelectorAll(".hk-bar").forEach((n) => n.remove());
     if (!view) { backButton(); return; }
-    const s = review.state();
-    const active = activeHunk(s);
+    const s = only ?? review.state();
+    const active = only ? null : activeHunk(s);
     for (const b of view.blocks) {
       const h = s.hunks.find((x) => x.id === b.hunk);
       if (!h) continue;

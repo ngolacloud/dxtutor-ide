@@ -52,6 +52,9 @@ export interface WorktreesDeps {
   guard<T>(f: () => Promise<T>): Promise<T>;
   /** Abre um texto só de leitura, ao lado de outro (a tab de diferenças do editor). */
   openReadOnly(abs: string, before: string, after: string, label: string): void;
+  /** W3: abre os blocos de uma sessão numa worktree para os decidir no editor, sobre o ficheiro de lá (`now`: o texto
+   *  dele agora; `""` se ainda não existe). Sem ela, a proposta vê-se só de leitura (`openReadOnly`). */
+  review?(session: string, ref: WorktreeRef, path: string, file: { abs: string; now: string }): void;
   /** Pede um texto ao humano (a mensagem do commit); `null`: cancelou. */
   ask(question: string, initial: string): Promise<string | null>;
   notify(message: string): void;
@@ -194,12 +197,13 @@ export function makeWorktrees(deps: WorktreesDeps) {
 
   /** A proposta de uma revisão de hunks de uma sessão numa worktree, só de leitura: o ficheiro de lá e o
    *  texto com os blocos aplicados (`proposed`, a partir do actual). */
-  async function openProposal(ref: WorktreeRef, path: string, proposed: (now: string) => string): Promise<void> {
+  async function openProposal(ref: WorktreeRef, path: string, proposed: (now: string) => string, session?: string): Promise<void> {
     const root = deps.root();
     if (!root) return;
     try {
       const f = await deps.gateway.file(root, ref.key, path);
       const now = f.now ?? "";
+      if (session && deps.review) return deps.review(session, ref, path, { abs: f.abs, now });
       deps.openReadOnly(f.abs, now, proposed(now), copy("wtProposal", { key: labelOf(ref.key), branch: ref.branch ?? f.branch ?? "?" }));
     } catch (e: unknown) {
       deps.notify(copy("wtNoFile", { key: labelOf(ref.key), path, error: msg(e) }));
@@ -210,7 +214,7 @@ export function makeWorktrees(deps: WorktreesDeps) {
    *  redesenhada a cada bloco. O ficheiro lê-se uma vez por revisão (`forgetLive` quando um bloco é aplicado,
    *  porque o ficheiro de lá mudou); um que ainda não existe é o texto vazio. Sem avisos: seguir não é pedir. */
   const live = new Map<string, Promise<WorktreeFile>>();
-  async function followLive(ref: WorktreeRef, path: string, proposed: (now: string) => string): Promise<void> {
+  async function followLive(ref: WorktreeRef, path: string, proposed: (now: string) => string, session?: string): Promise<void> {
     const root = deps.root();
     if (!root) return;
     const k = `${ref.key}\u0000${path}`;
@@ -222,6 +226,7 @@ export function makeWorktrees(deps: WorktreesDeps) {
     try {
       const file = await f;
       const now = file.now ?? "";
+      if (session && deps.review) return deps.review(session, ref, path, { abs: file.abs, now });
       deps.openReadOnly(file.abs, now, proposed(now), copy("wtProposal", { key: labelOf(ref.key), branch: ref.branch ?? file.branch ?? "?" }));
     } catch {
       live.delete(k);
