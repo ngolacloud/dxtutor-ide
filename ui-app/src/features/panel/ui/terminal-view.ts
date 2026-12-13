@@ -11,6 +11,7 @@ import "@xterm/xterm/css/xterm.css";
 
 import type { TerminalMeta } from "../domain/types";
 import { parseOsc633, parseOsc7 } from "../domain/shell-integration";
+import { altArrowSequence } from "../domain/keys";
 import { detectLinks, linkCandidates } from "../domain/links";
 import { shortCwd, terminalTitle } from "../domain/naming";
 import type { Terminals } from "../application/terminals";
@@ -52,6 +53,10 @@ export function themeFromTokens(): ITheme {
     cursor: css("--accent-hover", "#f08a4b"),
     cursorAccent: css("--bg-panel", "#161618"),
     selectionBackground: light ? "rgba(0,0,0,.18)" : "rgba(255,255,255,.18)",
+    // the xterm.js 6 scroll bar, with the colours of the app's own (`app/styles/base.css`)
+    scrollbarSliderBackground: "rgba(130,130,140,.3)",
+    scrollbarSliderHoverBackground: "rgba(150,150,160,.45)",
+    scrollbarSliderActiveBackground: "rgba(150,150,160,.55)",
     black: light ? "#3b3b3b" : "#1f1f22",
     red: css("--red", "#f1707a"),
     green: css("--green", "#5cc9a7"),
@@ -138,7 +143,7 @@ export function mountTerminalView(deps: {
       lineHeight: 1.15,
       scrollback: 10000,
       theme: themeFromTokens(),
-      overviewRulerWidth: 8,
+      overviewRuler: { width: 8 },
       macOptionIsMeta: true,
       rightClickSelectsWord: true,
       drawBoldTextInBrightColors: false,
@@ -195,7 +200,8 @@ export function mountTerminalView(deps: {
       // Ctrl+C com selecção copia; Ctrl+V cola (o browser trata e o xterm recebe o paste).
       if (c && !e.shiftKey && e.code === "KeyC" && term.hasSelection()) return false;
       if (c && !e.shiftKey && e.code === "KeyV") return false;
-      return !isAppKey(e);
+      if (isAppKey(e)) return false;
+      return !sendAltArrow(term, e);
     });
     term.registerLinkProvider({
       provideLinks(y, cb) {
@@ -360,6 +366,16 @@ export function mountTerminalView(deps: {
 
 /** Atalhos que continuam a ir para a IDE mesmo com o foco no terminal (o resto é da
  *  shell: Ctrl+L, Ctrl+R, Ctrl+K, F10… — como o `commandsToSkipShell` do VS Code). */
+const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+/** Alt+seta: a tradução que o xterm.js 6 deixou de fazer (`domain/keys.ts`). `true` se a tecla foi tratada aqui. */
+export function sendAltArrow(term: Pick<Terminal, "input">, e: KeyboardEvent): boolean {
+  const seq = altArrowSequence(e, IS_MAC);
+  if (!seq) return false;
+  e.preventDefault();
+  term.input(seq, true);
+  return true;
+}
+
 export function isAppKey(e: KeyboardEvent): boolean {
   const c = e.ctrlKey || e.metaKey;
   if (e.key === "F1") return true;

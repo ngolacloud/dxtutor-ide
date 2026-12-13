@@ -27,13 +27,18 @@ jobs:
       - run: npm ci
       # generate_context! do Tauri exige ui-app/dist na compilação — construir a UI antes dos testes
       - run: npm run ui:build
-      - run: npm run ui:test
-      - run: cargo test --locked --workspace
+      # Os testes correm só no Linux, como em cada PR (ci.yml): usam bash, sockets Unix e o bubblewrap.
+      # No Windows e no macOS prova-se que a app se constrói.
+      - if: matrix.os == 'ubuntu-22.04'
+        run: npm run ui:test
+      - if: matrix.os == 'ubuntu-22.04'
+        run: cargo test --locked --workspace
       - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: dxtutor IDE ${{ github.ref_name }}
+          # Só uma tag cria a release (em rascunho); à mão (workflow_dispatch) só constrói.
+          tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+          releaseName: ${{ startsWith(github.ref, 'refs/tags/') && format('dxtutor IDE {0}', github.ref_name) || '' }}
           releaseDraft: true
           args: ${{ matrix.args }}

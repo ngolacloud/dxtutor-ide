@@ -31,7 +31,7 @@ serde_json = "1"
 libc = "0.2"
 # Motor JS embebido (QuickJS). Sem bindgen/clang: usa bindings pré-gerados e compila
 # o QuickJS a partir da fonte com o `cc` do sistema. Sem browser, sem Node.
-rquickjs = "0.9"
+rquickjs = "0.15"
 # Traçador de Rust por instrumentação de código-fonte: parse-se o programa do
 # aluno com `syn`, injectam-se chamadas de traço com `quote` e lê-se a posição
 # (linha) original via `proc-macro2` com `span-locations`.
