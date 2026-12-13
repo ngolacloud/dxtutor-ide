@@ -247,6 +247,10 @@ streaming ──hunk_end──► proposed ──(Manual/Assist)──► review
   com aviso.
 - **D3 → `similar`.**
 - **D4 → depois.** O caminho legado `liveChat` sai quando a A2 estiver a funcionar e o dono confirmar.
+  **W2 (2026-12-14, `docs/v2/AUDIT-harness-2.md` F4):** o `liveChat` fica (é o Co-Dev do browser e dos modelos sem
+  ferramentas nativas), mas deixou de escrever o ficheiro inteiro: o `doTool` propõe SEMPRE no editor
+  (`localProposals`), em todos os modos — onde o modo pergunta o humano decide cada bloco; onde não pergunta os blocos
+  aplicam-se à vista (`propose(…, {auto: true})`, sem barra de revisão), como no Auto do agente v2. Cumpre I1/I2.
 
 Texto original das decisões:
 
