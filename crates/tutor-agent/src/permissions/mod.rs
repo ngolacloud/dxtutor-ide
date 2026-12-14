@@ -684,6 +684,7 @@ mod tests {
             command: command.map(String::from),
             hunks: vec![],
             hook: None,
+            why: None,
         }
     }
     fn bash(cmd: &str) -> PendingCall {

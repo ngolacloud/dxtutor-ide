@@ -805,6 +805,10 @@ impl Tool for McpTool {
     fn read_only(&self) -> bool {
         false
     }
+    /// W1: a local server writes in the project with no hunks; what it changed goes back through the editor.
+    fn writes_by_process(&self) -> bool {
+        true
+    }
     fn run(&self, input: &Value, _ctx: &ToolCtx) -> ToolOutput {
         let Some(c) = &self.client else {
             return ToolOutput::err(format!(

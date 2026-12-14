@@ -67,6 +67,8 @@ export interface ValidationCheck {
   command: string;
   ok: boolean;
   summary: string;
+  /** W1: files the check wrote, put back as they were (the validation never changes the project) */
+  restored?: string[];
 }
 export type HunkEvent =
   | { kind: "hunk_start"; hunk: string; call: string; path: string; op: HunkOp; range: LineRange; base: string | null; old: string }

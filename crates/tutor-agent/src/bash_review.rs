@@ -1,5 +1,7 @@
 //! E1 (the code is written in the editor): what a `bash` changed in the project's files goes back
-//! through the same review as `edit`/`write`.
+//! through the same review as `edit`/`write`. W1 (docs/v2/AUDIT-harness-2.md): the same for every tool that
+//! runs a process ([`crate::tool::Tool::writes_by_process`]: `run_tests`, `lint`, MCP tools) and for the
+//! project's `post_tool` and `stop` hooks.
 //!
 //! With live hunks on ([`crate::agent::Agent::hunks`]), the loop takes a [`Before`] right before a
 //! `bash` runs and, after it, [`changes`] says which files the command wrote. Each text file is put
@@ -220,12 +222,45 @@ pub fn restore(abs: &Path, before: Option<&str>) -> std::io::Result<()> {
     }
 }
 
-/// The note that goes after the command's output: what went to the human and what stayed.
-pub fn note(reviewed: &[String], kept: &[(String, Kept)]) -> String {
-    let mut s = String::from(
-        "\n\n[dxtutor] Este comando mudou ficheiros do projecto. No IDE o código só muda pelo \
-         editor: ",
-    );
+/// W1: who wrote the files — the note to the model and the host's review say it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Writer {
+    /// a shell command (`bash`), or the project's tests or lint (`run_tests`/`lint`)
+    Command,
+    /// an MCP server's tool
+    Mcp,
+    /// a project hook (`post_tool`, `stop`)
+    Hook,
+}
+
+impl Writer {
+    /// The writer of a tool's call: its name says it.
+    pub fn of_tool(name: &str) -> Writer {
+        if name.starts_with("mcp__") {
+            Writer::Mcp
+        } else {
+            Writer::Command
+        }
+    }
+    /// The `via_kind` the review carries to the host.
+    pub fn kind(self) -> &'static str {
+        match self {
+            Writer::Command => "command",
+            Writer::Mcp => "mcp",
+            Writer::Hook => "hook",
+        }
+    }
+}
+
+/// The note that goes after the call's output: what went to the human and what stayed.
+pub fn note(writer: Writer, reviewed: &[String], kept: &[(String, Kept)]) -> String {
+    let who = match writer {
+        Writer::Command => "Este comando mudou",
+        Writer::Mcp => "Esta ferramenta MCP mudou",
+        Writer::Hook => "Um hook do projecto mudou",
+    };
+    let mut s =
+        format!("\n\n[dxtutor] {who} ficheiros do projecto. No IDE o código só muda pelo editor: ");
     if !reviewed.is_empty() {
         s.push_str(
             "estas mudanças foram repostas e propostas ao humano como blocos de linhas, e ficou só \
@@ -236,7 +271,11 @@ pub fn note(reviewed: &[String], kept: &[(String, Kept)]) -> String {
         }
     }
     if !kept.is_empty() {
-        s.push_str("ficaram como o comando as deixou (sem revisão):\n");
+        s.push_str(match writer {
+            Writer::Command => "ficaram como o comando as deixou (sem revisão):\n",
+            Writer::Mcp => "ficaram como a ferramenta as deixou (sem revisão):\n",
+            Writer::Hook => "ficaram como o hook as deixou (sem revisão):\n",
+        });
         for (p, k) in kept {
             s.push_str(&format!("- {p} ({})\n", k.label()));
         }
@@ -245,6 +284,44 @@ pub fn note(reviewed: &[String], kept: &[(String, Kept)]) -> String {
         "Para mudar código usa `edit`/`edit_lines` (e `write` só para ficheiros novos), nunca a \
          shell.",
     );
+    s
+}
+
+/// W1: puts back every text file a process wrote since `before` (the host's validation: nothing to review,
+/// the project must not change). Returns the paths put back; deleted, binary or large files cannot be.
+pub fn put_back(before: &Before, root: &Path) -> Vec<String> {
+    let Some(changed) = changes(before, root) else {
+        return vec![];
+    };
+    let sorted = sort(changed);
+    sorted
+        .review
+        .into_iter()
+        .filter(|(path, old, _)| {
+            crate::sandbox::resolve(root, path)
+                .ok()
+                .is_some_and(|abs| restore(&abs, old.as_deref()).is_ok())
+        })
+        .map(|(path, _, _)| path)
+        .collect()
+}
+
+/// W1: the notice for the human when a `stop` hook (after the turn: the model is not told) changed files.
+pub fn hook_notice(event: &str, reviewed: &[String], kept: &[(String, Kept)]) -> String {
+    let mut s = format!("o hook {event} do projecto mudou ficheiros");
+    if !reviewed.is_empty() {
+        s.push_str(&format!(
+            "; propostos no editor e ficou só o aceite: {}",
+            reviewed.join("; ")
+        ));
+    }
+    if !kept.is_empty() {
+        let k: Vec<String> = kept
+            .iter()
+            .map(|(p, k)| format!("{p} ({})", k.label()))
+            .collect();
+        s.push_str(&format!("; ficaram sem revisão: {}", k.join(", ")));
+    }
     s
 }
 

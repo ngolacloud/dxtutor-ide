@@ -36,7 +36,10 @@ function fakes() {
       },
       current: () => current,
       reveal: (l: number) => log.push(`reveal ${l}`),
-      preview: (p: string, t: string) => log.push(`preview ${p} ${JSON.stringify(t)}`),
+      openNew: (p: string) => {
+        current = p;
+        log.push(`openNew ${p}`);
+      },
     },
     every: (_ms: number, f: () => void) => {
       tick = f;
@@ -107,13 +110,35 @@ describe("the live-hunk use case", () => {
     expect(labels).toEqual(["✓ 1 alteração(ões) aplicada(s)"]);
   });
 
-  it("a new file is previewed, never opened (it is not on disk until accepted)", () => {
-    const { r, log } = fakes();
+  it("W3: a new file is followed live in its own tab, as it is typed, and never opened as a file before it exists", () => {
+    const { r, log, tickNow } = fakes();
+    r.sink.event("s", { kind: "hunk_start", hunk: "w:1", call: "w", path: "src/new.rs", op: "create", range: { start: 1, end: 0 }, base: null, old: "" });
+    expect(log).toContain("openNew src/new.rs");
+    expect(log.some((l) => l.startsWith("open "))).toBe(false);
+    r.sink.event("s", { kind: "hunk_chunk", hunk: "w:1", text: "fn x() {}\nfn y() {}\n" });
+    tickNow();
+    tickNow();
+    // what the tab shows: only what was typed so far, on the line being written
+    const v = r.view("src/new.rs", "")!;
+    expect(v.text.startsWith("fn x")).toBe(true);
+    expect(v.text.length).toBeLessThan("fn x() {}\nfn y() {}\n".length);
+    expect(v.lines.some((l) => l.kind === "new" && l.writing)).toBe(true);
+    expect(log).toContain("repaint src/new.rs");
+    // the tab is not opened again on every tick: it is the one on screen
+    expect(log.filter((l) => l === "openNew src/new.rs")).toHaveLength(1);
+    r.sink.event("s", { kind: "hunk_end", hunk: "w:1", text: "fn x() {}\n", lines: { added: 1, removed: 0 } });
+    r.sink.open("src/new.rs");
+    expect(log.filter((l) => l.startsWith("open "))).toEqual([]);
+  });
+
+  it("W3: once a new file is applied and reloaded, its tab is redrawn (it becomes the file)", async () => {
+    const { r, log, deps } = fakes();
     r.sink.event("s", { kind: "hunk_start", hunk: "w:1", call: "w", path: "src/new.rs", op: "create", range: { start: 1, end: 0 }, base: null, old: "" });
     r.sink.event("s", { kind: "hunk_end", hunk: "w:1", text: "fn x() {}\n", lines: { added: 1, removed: 0 } });
-    expect(log.some((l) => l.startsWith("open"))).toBe(false);
-    r.sink.open("src/new.rs");
-    expect(log).toContain('preview src/new.rs "fn x() {}\\n"');
+    r.sink.event("s", { kind: "hunk_applied", hunk: "w:1", provisional: false, fingerprint: "f" });
+    await vi.waitFor(() => expect(deps.reloadFromDisk).toHaveBeenCalled());
+    await vi.waitFor(() => expect(log.lastIndexOf("repaint src/new.rs")).toBeGreaterThan(log.indexOf("reload")));
+    expect(r.view("src/new.rs", "")).toBeNull();
   });
 
   it("Esc-stop goes to the turn's cancel", () => {
@@ -173,5 +198,85 @@ describe("the real editor draws the proposal", () => {
     hunkReview.sink.event("s", { kind: "hunk_rejected", hunk: "c:1", by: "human", reason: "no" });
     expect(document.querySelectorAll("#ed-hl .l.hk-new").length).toBe(0);
     expect((document.getElementById("ed-ta") as HTMLTextAreaElement).value).toBe(original + "// human");
+  });
+
+  it("W3: each block of a review says why, in the model's own words (never translated)", async () => {
+    const key = Object.keys(w.FS).find((k: string) => k.endsWith("/lib.rs"))!;
+    const rel = key.slice(w.ROOT.length);
+    w.openPath(key);
+    const lines = (w.FS[key].content as string).split("\n");
+    const target = lines.findIndex((l) => l.trim().length > 0);
+    const { hunkReview } = await import("../src/features/codev/index");
+    hunkReview.sink.event("s", start("y:1", rel, target + 1, lines[target] + "\n"));
+    hunkReview.sink.event("s", { kind: "hunk_chunk", hunk: "y:1", text: "// guarded\n" });
+    hunkReview.faster();
+    const why = "The cache evicts the newest entry: pop_front keeps the oldest out.";
+    hunkReview.sink.event("s", { kind: "hunk_review", call: "y", hunks: ["y:1"], reason: "Manual", why });
+    const tag = document.querySelector(".hk-bar .hk-why") as HTMLElement;
+    expect(tag.textContent).toBe(why);
+    expect(tag.title).toBe(why);
+    expect(tag.classList.contains("notr")).toBe(true);
+    hunkReview.sink.event("s", { kind: "hunk_rejected", hunk: "y:1", by: "human", reason: "no" });
+  });
+
+  it("W3: a worktree session's blocks are decided block by block in their own tab, over the worktree's file", async () => {
+    const { hunkReview, openWtReview } = await import("../src/features/codev/index");
+    const ref = { key: "DX-2", branch: "feature/dx-2-pay", path: "/wt/DX-2", dir: "/wt/DX-2" };
+    const ev = (e: AgentEvent) => hunkReview.sink.event("wt-1", e);
+    ev(start("k:1", "src/pay.rs", 2, "b\n"));
+    ev({ kind: "hunk_chunk", hunk: "k:1", text: "B\n" });
+    ev({ kind: "hunk_end", hunk: "k:1", text: "B\n", lines: { added: 1, removed: 1 } });
+    ev({ kind: "hunk_start", hunk: "k:2", call: "k", path: "src/pay.rs", op: "replace", range: { start: 3, end: 3 }, base: "ab", old: "c\n" });
+    ev({ kind: "hunk_end", hunk: "k:2", text: "C\n", lines: { added: 1, removed: 1 } });
+    ev({ kind: "hunk_review", call: "k", hunks: ["k:1", "k:2"], reason: "Manual", why: "Upper case for the ledger." });
+    openWtReview("wt-1", ref, "src/pay.rs", { abs: "/wt/DX-2/src/pay.rs", now: "a\nb\nc\n" });
+    const prop = document.querySelector(".cdv-prop")!;
+    expect(prop).not.toBeNull();
+    expect([...prop.querySelectorAll(".ed-hl .l.hk-old")].map((n) => n.textContent)).toEqual(["b", "c"]);
+    expect([...prop.querySelectorAll(".ed-hl .l.hk-new")].map((n) => n.textContent)).toEqual(["B", "C"]);
+    expect(prop.querySelectorAll(".hk-bar [data-action='hunk-accept']")).toHaveLength(2);
+    expect(prop.querySelector(".hk-bar .hk-why")!.textContent).toBe("Upper case for the ledger.");
+    // the project's own file is never touched by another tree's blocks
+    expect(Object.keys(w.FS).some((k: string) => k.endsWith("/src/pay.rs"))).toBe(false);
+
+    (prop.querySelector(".hk-bar [data-action='hunk-accept']") as HTMLElement).dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    expect(hunkReview.overlayOf("wt-1").hunks.find((h) => h.id === "k:1")!.choice).toBe("accept");
+    vi.advanceTimersByTime(60);
+    expect(document.querySelector(".cdv-prop .hk-bar .hk-state")!.textContent).toContain("accepted");
+    ev({ kind: "hunk_rejected", hunk: "k:1", by: "human", reason: "x" });
+    ev({ kind: "hunk_rejected", hunk: "k:2", by: "human", reason: "x" });
+    vi.advanceTimersByTime(60);
+    expect(document.querySelector(".cdv-prop")).toBeNull();
+    expect(document.querySelector(".cdv-prop-gone")).not.toBeNull();
+  });
+
+  it("W3: a new file grows live in its own tab, with the bars, and becomes the file once accepted", async () => {
+    const { hunkReview } = await import("../src/features/codev/index");
+    const rel = "src/fresh.rs";
+    const key = w.ROOT + rel;
+    expect(w.FS[key]).toBeUndefined();
+    hunkReview.sink.event("s", { kind: "hunk_start", hunk: "n:1", call: "n", path: rel, op: "create", range: { start: 1, end: 0 }, base: null, old: "" });
+    hunkReview.sink.event("s", { kind: "hunk_chunk", hunk: "n:1", text: "fn fresh() {}\n// second line\n" });
+    vi.advanceTimersByTime(200); // a few ticks of typing
+    const tab = document.querySelector(".cdv-prop");
+    expect(tab).not.toBeNull();
+    expect(w.FS[key]).toBeUndefined(); // I1: nothing on disk, nothing in the editor's files
+    const typed = [...document.querySelectorAll(".cdv-prop .ed-hl .l.hk-new")].map((n) => n.textContent).join("\n");
+    expect(typed.length).toBeGreaterThan(0);
+    expect("fn fresh() {}\n// second line".startsWith(typed.replace(/ $/, ""))).toBe(true);
+    expect(document.querySelector(".cdv-prop .ed-hl .l.hk-writing")).not.toBeNull();
+    expect(document.querySelector(".cdv-prop .hk-bar [data-action='hunk-pause']")).not.toBeNull();
+
+    hunkReview.faster();
+    hunkReview.sink.event("s", { kind: "hunk_end", hunk: "n:1", text: "fn fresh() {}\n// second line\n", lines: { added: 2, removed: 0 } });
+    hunkReview.sink.event("s", { kind: "hunk_review", call: "n", hunks: ["n:1"], reason: "Manual" });
+    expect(document.querySelectorAll(".cdv-prop .ed-hl .l.hk-new")).toHaveLength(2);
+    expect(document.querySelector(".cdv-prop .hk-bar [data-action='hunk-accept']")).not.toBeNull();
+
+    // accepted: the backend wrote it, the reload brought it into the editor — the tab becomes the file's
+    w.FS[key] = { content: "fn fresh() {}\n// second line\n", orig: null };
+    hunkReview.sink.event("s", { kind: "hunk_applied", hunk: "n:1", provisional: false, fingerprint: "f" });
+    await vi.waitFor(() => expect(document.querySelector(".cdv-prop")).toBeNull());
+    expect((document.getElementById("ed-ta") as HTMLTextAreaElement).dataset.path).toBe(key);
   });
 });
