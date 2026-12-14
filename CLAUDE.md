@@ -2832,6 +2832,16 @@ repositório não as escreve, por isso não passam pela confiança nem pela aná
 conjunto (o prompt grava-se com a sessão). Os testes unitários do `tutor-agent` não vêem a pasta (`cfg!(test)`); os
 outros usam as variantes `_with` (`system_prompt_with`, `all_skills_with`, `skills_index_with`, `all_commands_with`).
 Testes: `cargo test -p tutor-agent the_persons_`.
+- **Conjunto 24 (`TOOLSET_VERSION` 24):** o `task` ganha `agent` — um agente do projecto (`.dxtutor/agents/<nome>.md`)
+  ou da pessoa (`<pasta da pessoa>/agents/`), com `description`, `tools` (só das de leitura: `read`, `glob`, `grep`,
+  `git_status`, `git_diff`; sem a chave, todas) e o corpo como prompt; o índice vai no system prompt («Agentes»). Um
+  agente do projecto passa pela análise de integridade como uma skill (`agent:<nome>`, retido com um achado alto até
+  a pessoa confiar). A ferramenta `memory` (`tutor_agent::tools::memory`, no fim do conjunto) lê (`list`, `read`) e
+  muda (`save`, `delete`) a memória da PESSOA (`memory/<nome>.md`, ≤ 4 KB, ≤ 40): gravar e apagar perguntam sempre
+  (todos os modos, sem «permitir sempre», como a `ide`), e um texto com um segredo ou um achado alto da integridade é
+  recusado — um repositório não planta uma ordem duradoura pelo modelo. A memória do projecto continua a ser um
+  ficheiro (`write`, pelo editor). Testes: `cargo test -p tutor-agent memory:: agents_are toolset_24
+  saving_the_persons`, `tests/codev.harness.test.ts`.
 
 ## Sub-agentes que escrevem (H5f, `tutor_agent::tools::subwork`, conjunto 17)
 
