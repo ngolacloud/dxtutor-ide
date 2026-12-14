@@ -221,13 +221,21 @@ streaming ──hunk_end──► proposed ──(Manual/Assist)──► review
   (`app/editor-overlay.ts`); sem overlay, o markup do editor não muda.
 - Só o intervalo do hunk fica só de leitura: uma edição humana fora dele vai para o ficheiro real; uma
   edição que toca o hunk é recusada (§8 cumprido).
-- `write` de um **ficheiro novo**: o backend transmite os chunks, mas o editor não abre um ficheiro que
-  ainda não existe no disco (I1). "Ver no editor" mostra-o numa pré-visualização (diff vazio → proposto).
+- `write` de um **ficheiro novo** (W3, 2026-12-14): o ficheiro não existe no disco nem nos ficheiros do editor
+  (I1), por isso abre-se num separador próprio (`codev-new`, `ui/proposal-tab.ts`) que o mostra **enquanto é
+  escrito**, com as mesmas classes de linha e as mesmas barras (Pausar/Mais rápido/Parar, depois Aceitar/Rejeitar);
+  é seguido como qualquer bloco. Aceite e relido do disco, o separador dá lugar ao do ficheiro.
+- Uma sessão numa **worktree** (Multi Co-Dev fase 3) escreve outra árvore: os blocos dela nunca se pintam no
+  ficheiro do projecto. W3: decidem-se no editor, bloco a bloco, num separador `codev-wt` sobre o ficheiro DA
+  WORKTREE (`HunkReview.sessionView`; relido quando um bloco é aplicado lá), em vez da proposta só de leitura.
 - A linha que substitui um bloco de código longo no chat (§7) traz o botão «Ask Co-Dev to make the change»,
   que pede a alteração via `edit_lines`/`edit` (F3.2 do `RF-DELONIX-PLANO.md`).
 - "Explain" usa `codev.ask` com intenção `explain`, respondido directamente pelo modelo (sem turno do
   agente), por isso funciona enquanto o turno espera pela decisão do humano.
-- O campo `why` do `hunk_review` ainda vai vazio (o backend não o preenche).
+- O campo `why` do `hunk_review` (W3) é a prosa que o modelo escreveu logo antes da chamada, na mesma resposta
+  (`tutor_agent::agent::call_reasons`: desde a chamada anterior; um lote de chamadas depois de uma só explicação
+  partilha-a; ≤ 400 caracteres). Chega ao anfitrião em `PendingCall.why` e mostra-se na barra de cada bloco
+  (`.hk-why`, nunca traduzido). Sem prosa, nada.
 - `codev.ask` (A2.4) é o ponto único para o menu do editor, Ctrl+I, o painel e o "Explain" dos hunks; o
   `ltAsk` do Learning Track e o `agentStory` do Board mantêm os caminhos actuais (D4 e as fases seguintes).
 

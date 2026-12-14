@@ -191,6 +191,53 @@ pub struct PendingCall {
     /// H5d: what the project's `pre_tool` hooks said before the human is asked (`None`: nothing).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hook: Option<HookAdvice>,
+    /// W3: why the model makes this call, in its own words — the prose it wrote just before it in the same
+    /// response ([`call_reasons`]); the host shows it on the call's hunks. `None`: it wrote nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+}
+
+/// The longest `why` kept for a call (the start of the prose, cut at a word).
+const WHY_MAX: usize = 400;
+
+/// W3: for each `tool_use` of a response, the text the model wrote before it (since the previous call, or the
+/// last text before it when it wrote nothing in between — a batch of calls after one explanation shares it),
+/// trimmed and at most [`WHY_MAX`] characters.
+pub fn call_reasons(content: &[Value]) -> HashMap<String, String> {
+    let mut out = HashMap::new();
+    let mut last = String::new();
+    let mut since = String::new();
+    for b in content {
+        match b["type"].as_str() {
+            Some("text") => {
+                if let Some(t) = b["text"].as_str() {
+                    since.push_str(t);
+                }
+            }
+            Some("tool_use") => {
+                let fresh = since.trim();
+                if !fresh.is_empty() {
+                    last = clip_why(fresh);
+                }
+                since.clear();
+                if let (Some(id), false) = (b["id"].as_str(), last.is_empty()) {
+                    out.insert(id.to_string(), last.clone());
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+fn clip_why(t: &str) -> String {
+    let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
+    if t.chars().count() <= WHY_MAX {
+        return t;
+    }
+    let cut: String = t.chars().take(WHY_MAX).collect();
+    let at = cut.rfind(' ').unwrap_or(cut.len());
+    format!("{}…", &cut[..at])
 }
 
 /// H5d: a `pre_tool` hook's advice on a call: ask the human (every mode), or no need to ask (never over a
@@ -418,6 +465,8 @@ struct TurnState {
     label: String,
     /// Já se tirou o checkpoint deste turno?
     checkpointed: bool,
+    /// W3: why the model makes each call of the response being run ([`call_reasons`]).
+    why: HashMap<String, String>,
 }
 
 /// S4b: given a call that ran without error (its name and input), a note for its result ([`Agent::advisor`]).
@@ -722,6 +771,7 @@ impl Agent {
         let mut turn_state = TurnState {
             label,
             checkpointed: false,
+            why: HashMap::new(),
         };
         let mut pending: Option<(String, usize)> = None;
         let mut tracker = self
@@ -834,6 +884,7 @@ impl Agent {
                 StopReason::ToolUse => {
                     let invalid: HashMap<String, String> =
                         resp.invalid_tool_inputs.iter().cloned().collect();
+                    turn_state.why = call_reasons(&resp.content);
                     let msg = Message::assistant(resp.content);
                     let calls = msg.tool_uses();
                     transcript.push(msg);
@@ -1051,6 +1102,7 @@ impl Agent {
                 command: tool.command_preview(&c.input),
                 hunks: plan.as_ref().map(|p| p.ids()).unwrap_or_default(),
                 hook,
+                why: turn.why.get(&c.id).cloned(),
             };
             let allowed: Result<(), String> = match (approve(&pending), plan) {
                 (Decision::Deny(why), plan) => {
@@ -1388,6 +1440,7 @@ fn review_writes(
             command: None,
             hunks: plan.ids(),
             hook: None,
+            why: None,
         };
         let (accepted, reasons, provisional) = match approve(&pending) {
             Decision::Allow => (plan.ids().into_iter().collect(), HashMap::new(), false),
@@ -1423,4 +1476,44 @@ fn drop_hunks(tracker: &mut Option<HunkTracker>, reason: &str, events: &mut dyn 
 /// Atalho para hosts: cancela uma sessão (o loop pára no próximo ponto de verificação).
 pub fn cancel(flag: &AtomicBool) {
     flag.store(true, Ordering::Relaxed);
+}
+
+#[cfg(test)]
+mod why_tests {
+    use super::call_reasons;
+    use serde_json::json;
+
+    #[test]
+    fn each_call_gets_the_prose_written_before_it() {
+        let content = vec![
+            json!({"type": "text", "text": "The cache evicts the newest entry.\n\nI'll fix `pop_back`."}),
+            json!({"type": "tool_use", "id": "a", "name": "edit", "input": {}}),
+            json!({"type": "tool_use", "id": "b", "name": "edit", "input": {}}),
+            json!({"type": "text", "text": "  Now a test that guards it.  "}),
+            json!({"type": "tool_use", "id": "c", "name": "write", "input": {}}),
+        ];
+        let w = call_reasons(&content);
+        assert_eq!(
+            w["a"],
+            "The cache evicts the newest entry. I'll fix `pop_back`."
+        );
+        // a batch after one explanation shares it
+        assert_eq!(w["b"], w["a"]);
+        assert_eq!(w["c"], "Now a test that guards it.");
+    }
+
+    #[test]
+    fn no_prose_no_why_and_a_long_one_is_cut_at_a_word() {
+        let w =
+            call_reasons(&[json!({"type": "tool_use", "id": "a", "name": "edit", "input": {}})]);
+        assert!(w.is_empty());
+        let long = "word ".repeat(200);
+        let w = call_reasons(&[
+            json!({"type": "text", "text": long}),
+            json!({"type": "tool_use", "id": "a", "name": "edit", "input": {}}),
+        ]);
+        assert!(w["a"].ends_with('…'));
+        assert!(w["a"].chars().count() <= 401);
+        assert!(!w["a"].contains("wor…"));
+    }
 }

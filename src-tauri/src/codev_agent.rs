@@ -1663,7 +1663,8 @@ pub fn send_with_images(
                 call: call.id.clone(),
                 hunks: call.hunks.clone(),
                 reason,
-                why: None,
+                // W3: the model's own words for the change, so the Dev sees why each block, not only what
+                why: call.why.clone(),
                 violations,
             });
             asked_human.set(true);
@@ -4150,6 +4151,7 @@ mod tests {
             command: Some("make".into()),
             hunks: vec![],
             hook: None,
+            why: None,
         };
         assert!(
             matches!(s.policy.lock().unwrap().decide(&call), Verdict::Ask { .. }),
@@ -4188,6 +4190,7 @@ mod tests {
             command: Some(cmd.into()),
             hunks: vec![],
             hook: None,
+            why: None,
         };
         assert!(matches!(
             s.policy.lock().unwrap().decide(&bash("cargo build")),
@@ -4755,6 +4758,7 @@ mod tests {
             command: None,
             hunks: vec![],
             hook: None,
+            why: None,
         };
         let gate = |c: &PendingCall| guided_gate(&s, c, Verdict::Allow, &HashMap::new());
         let edit = |p: &str| call("edit", serde_json::json!({"path": p}));
@@ -4862,6 +4866,7 @@ mod tests {
             command: None,
             hunks: vec![],
             hook: None,
+            why: None,
         };
         assert_eq!(s.policy.lock().unwrap().decide(&edit), Verdict::Allow);
         set_plan(&id, true).unwrap();
@@ -6204,6 +6209,7 @@ mod tests {
             command: None,
             hunks: hunks.iter().map(|h| h.to_string()).collect(),
             hook: None,
+            why: None,
         };
         let meta = |removed: u32| HunkMeta {
             removed,
@@ -6262,6 +6268,7 @@ mod tests {
             command: None,
             hunks: vec!["e:1".into()],
             hook: None,
+            why: None,
         };
         let metas: HashMap<String, HunkMeta> = [(
             "e:1".to_string(),
@@ -6435,6 +6442,7 @@ mod tests {
             command: None,
             hunks: vec![],
             hook: None,
+            why: None,
         };
         // no people defined: an ADR change still asks (never accepted by Auto alone)
         assert!(matches!(

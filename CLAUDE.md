@@ -115,7 +115,9 @@ Regra do dono (2026-12-04): o Dev acompanha no editor o que o agente escreve, e 
 mudar uma parte. O `write` só cria ficheiros (num que existe: `REWRITE_REFUSED`, salvo `rewrite: true` + `reason`,
 que pergunta SEMPRE ao humano); com os hunks ligados, o que um `bash` escreve é reposto e proposto como hunks
 (`tutor_agent::bash_review`, chamada `<bash>~n` com `via`), e só fica o aceite; a sessão à vista numa worktree
-segue-se ao vivo, só de leitura (`worktrees.followLive`). Os agentes externos escrevem no disco deles (o ACP é o
+segue-se ao vivo e, desde a W3, decide-se bloco a bloco num separador `codev-wt` sobre o ficheiro da worktree; um ficheiro
+novo vê-se a crescer num separador `codev-new` (`ui/proposal-tab.ts`); cada bloco diz porquê (`PendingCall.why`, a prosa
+do modelo antes da chamada). Os agentes externos escrevem no disco deles (o ACP é o
 caminho). **W1 (2026-12-13, `docs/v2/AUDIT-harness-2.md`):** o mesmo para `run_tests`/`lint`, as ferramentas MCP
 (`Tool::writes_by_process`) e os hooks `post_tool`/`stop` (`<id>~h<n>`; a revisão diz quem escreveu: `via_kind`); a
 validação do Auto corre na sandbox da sessão e repõe o que os testes escreveram (`Check.restored`). Ferramenta nova

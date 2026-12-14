@@ -264,6 +264,23 @@ describe("a worktree session followed live (E1)", () => {
   });
 });
 
+describe("a worktree session's blocks decided in the editor (W3)", () => {
+  it("with the session, the proposal opens for review over the worktree's file, never read-only", async () => {
+    const g = gateway();
+    const u = useCase(g);
+    const review = vi.fn();
+    const w = makeWorktrees({ ...u.deps, review });
+    await w.openProposal(REF, "src/pay.rs", (now) => now + "c\n", "sess-1");
+    expect(review).toHaveBeenCalledWith("sess-1", REF, "src/pay.rs", { abs: "/wt/DX-2/src/pay.rs", now: "a\nb\n" });
+    await w.followLive(REF, "src/pay.rs", (now) => now, "sess-1");
+    expect(review).toHaveBeenCalledTimes(2);
+    expect(u.deps.openReadOnly).not.toHaveBeenCalled();
+    // without the session (the old callers) it stays read-only
+    await w.openProposal(REF, "src/pay.rs", (now) => now + "c\n");
+    expect(u.deps.openReadOnly).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("the worktree domain", () => {
   it("narrows the backend's answers", () => {
     expect(parsePlan({ available: true, key: "DX-1", branch: "b", path: "/p", exists: false, newBranch: true, command: "git x", reason: null })).toMatchObject({ command: "git x", newBranch: true });
@@ -300,7 +317,7 @@ describe("a worktree session's hunks", () => {
   it("make the proposal of a file from the session's open blocks", () => {
     const r = makeHunkReview({
       review: vi.fn(async () => undefined), flush: vi.fn(async () => undefined), reloadFromDisk: vi.fn(async () => undefined),
-      editor: { repaint: () => undefined, open: () => undefined, current: () => null, reveal: () => undefined, preview: () => undefined },
+      editor: { repaint: () => undefined, open: () => undefined, current: () => null, reveal: () => undefined, openNew: () => undefined },
       every: () => () => undefined, pace: () => 40, notify: () => undefined, cancel: vi.fn(),
     });
     r.setHidden(() => true);

@@ -444,8 +444,9 @@ export interface HunkReviewDeps {
     current(): string | null;
     /** Scrolls so view line `line` (0-based) is visible. */
     reveal(line: number): void;
-    /** Shows a proposed new file (it does not exist on disk until accepted). */
-    preview(path: string, text: string): void;
+    /** W3 (F6): shows a proposed new file AS IT IS TYPED — it does not exist on disk (nor in the editor's
+     *  files) until accepted, so it is a tab of its own, redrawn by `repaint(path)`. */
+    openNew(path: string): void;
   };
   /** Runs `f` every `ms`; returns how to stop it. */
   every(ms: number, f: () => void): () => void;
