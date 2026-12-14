@@ -572,13 +572,23 @@ impl Agent {
 
     /// H5b: the summary of `messages[..cut]` (as a request would send them), by the session's own model, with no
     /// stream to the UI. `None` when the model gave no text.
-    fn summarize(&self, messages: &[Message], cut: usize) -> Result<Option<String>, ProviderError> {
+    fn summarize(
+        &self,
+        messages: &[Message],
+        cut: usize,
+        keep: Option<&str>,
+    ) -> Result<Option<String>, ProviderError> {
         let mut msgs = request_view(&messages[..cut], None);
+        // H7: what the project's `pre_compact` hooks say the summary must keep
+        let ask = match keep {
+            Some(k) => {
+                format!("{SUMMARY_REQUEST}\n\nThe project also asks the summary to keep:\n{k}")
+            }
+            None => SUMMARY_REQUEST.to_string(),
+        };
         match msgs.last_mut() {
-            Some(m) if m.role == Role::User => m
-                .content
-                .push(json!({"type": "text", "text": SUMMARY_REQUEST})),
-            _ => msgs.push(Message::user_text(SUMMARY_REQUEST)),
+            Some(m) if m.role == Role::User => m.content.push(json!({"type": "text", "text": ask})),
+            _ => msgs.push(Message::user_text(ask)),
         }
         let req = Request {
             model: self.cfg.model.clone(),
@@ -617,7 +627,18 @@ impl Agent {
         if latest_compaction(t.messages()).is_some_and(|(_, _, j)| j >= cut) {
             return None; // nothing new since the last compaction
         }
-        match self.summarize(t.messages(), cut) {
+        let keep = match self.pre_compact("auto", events) {
+            Ok(k) => k,
+            Err(why) => {
+                events(AgentEvent::Notice {
+                    text: format!(
+                        "um hook pre_compact adiou a compactação ({why}): o pedido segue sem ela"
+                    ),
+                });
+                return None;
+            }
+        };
+        match self.summarize(t.messages(), cut, keep.as_deref()) {
             Ok(Some(s)) => {
                 self.last_prompt.store(0, Ordering::Relaxed);
                 events(AgentEvent::Notice {
@@ -641,6 +662,25 @@ impl Agent {
                 });
                 None
             }
+        }
+    }
+
+    /// H7: the project's `pre_compact` hooks: `Ok(what to keep)`, or `Err(why)` when one asks to wait.
+    fn pre_compact(
+        &self,
+        trigger: &str,
+        events: &mut dyn FnMut(AgentEvent),
+    ) -> Result<Option<String>, String> {
+        let Some(h) = &self.hooks else {
+            return Ok(None);
+        };
+        let (outcome, notes) = h.pre_compact(trigger);
+        for text in notes {
+            events(AgentEvent::Notice { text });
+        }
+        match outcome {
+            crate::hooks::PromptOutcome::Allow(keep) => Ok(keep),
+            crate::hooks::PromptOutcome::Block(why) => Err(why),
         }
     }
 
@@ -671,8 +711,20 @@ impl Agent {
             });
             return Ok(outcome);
         }
+        let keep = match self.pre_compact("manual", events) {
+            Ok(k) => k,
+            Err(why) => {
+                events(AgentEvent::Notice {
+                    text: format!("um hook pre_compact recusou a compactação: {why}"),
+                });
+                events(AgentEvent::Done {
+                    outcome: outcome.clone(),
+                });
+                return Ok(outcome);
+            }
+        };
         let summary = self
-            .summarize(t.messages(), n)
+            .summarize(t.messages(), n, keep.as_deref())
             .map_err(AgentError::Provider)?
             .ok_or_else(|| AgentError::UnexpectedStop("the summary came back empty".into()))?;
         t.push(Message::assistant(vec![
@@ -1171,6 +1223,17 @@ impl Agent {
                     }
                     if let Some(fb) = feedback {
                         o.content.push_str(&format!("\n\n[hook do projecto] {fb}"));
+                    }
+                    // H7: a sub-agent ended
+                    if c.name == "task" {
+                        let role = c.input["role"].as_str().unwrap_or("explorer");
+                        let (feedback, notes) = h.subagent_stop(role, &o.content, o.is_error);
+                        for text in notes {
+                            events(AgentEvent::Notice { text });
+                        }
+                        if let Some(fb) = feedback {
+                            o.content.push_str(&format!("\n\n[hook do projecto] {fb}"));
+                        }
                     }
                 }
                 // S4b: what the host's security analysis says of the lines a write put in a file

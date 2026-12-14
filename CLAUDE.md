@@ -2771,6 +2771,11 @@ Testes: `cargo test -p tutor-agent types:: openai:: --test flow`, `cargo test -p
 - **`prompt_submit`** (`{event, prompt}`): exit 2 recusa o pedido antes de tudo (nem a issue começa, nem o modelo é
   chamado: um aviso e o fim do turno); com exit 0, o stdout segue como nota do operador logo a seguir ao pedido. O
   `/compact` não passa por ele.
+- **H7, os eventos que faltavam (paridade com o Claude Desktop):** `subagent_stop` (`match` sobre o papel do `task`;
+  exit 2 junta o stderr ao relatório que o modelo recebe), `pre_compact` (`trigger` `auto`/`manual`; o stdout junta-se às
+  instruções do resumo do cliente — o que tem de sobreviver —, exit 2 recusa o `/compact` e adia a automática: o pedido
+  segue sem ela), `notification` (o Co-Dev espera pela pessoa: blocos para rever, uma decisão, uma pergunta) e
+  `session_end` (a conversa fecha). Estes dois não decidem nada e correm numa thread à parte (nunca atrasam a pergunta).
 Testes: `cargo test -p tutor-agent hooks:: permissions:: --test agent_loop`, `cargo test -p dxtutor-ide
 session_start_and_prompt_submit_hooks`.
 
