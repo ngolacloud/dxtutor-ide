@@ -1923,6 +1923,16 @@ pub fn send_with_images(
         .into(),
     );
     audit(&s, e);
+    // H7: a message that arrived after the turn's last request never reached the model: say so
+    let late = s.agent.take_inbox();
+    if !late.is_empty() {
+        emit(AgentEvent::Notice {
+            text: format!(
+                "o turno acabou antes de ler: «{}» — envia-o outra vez",
+                late.join(" · ")
+            ),
+        });
+    }
     if let Some(done) = held_done.take() {
         emit(done);
     }
@@ -3759,6 +3769,19 @@ pub fn history(id: &str) -> Result<Vec<HistoryItem>, String> {
 }
 
 /// Cancela o turno em curso (o loop pára no próximo ponto de verificação).
+/// H7: a message the person wrote while the session's turn runs. It enters that turn (with the results of the
+/// calls being answered, or as a new message when the model had just finished). `false`: no turn runs — the UI
+/// sends it as a turn of its own.
+pub fn interject(id: &str, text: &str) -> bool {
+    let Ok(s) = get(id) else { return false };
+    let text = text.trim();
+    if text.is_empty() || !s.busy.load(Ordering::SeqCst) {
+        return false;
+    }
+    s.agent.inbox.lock().unwrap().push(text.to_string());
+    true
+}
+
 pub fn cancel(id: &str) -> bool {
     match get(id) {
         Ok(s) => {

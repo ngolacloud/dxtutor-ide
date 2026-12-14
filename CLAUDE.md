@@ -32,7 +32,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 391 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 392 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -314,6 +314,16 @@ O primeiro pedido de uma conversa neste repositório desceu de ~17k para ~7k tok
 - **Ollama**: o agente usa a API nativa (`/api/chat`) com `num_ctx` por degraus (16k→128k); o
   endpoint OpenAI-compatível ignora o `num_ctx` e o contexto por omissão cortava o prompt. Com o esforço «Baixo» manda `think: false`;
   os outros não mandam nada (decide o modelo: um que só sabe raciocinar, como o qwen3:4b, escrevia o raciocínio na resposta).
+
+### Mensagens a meio do turno (H7, `Agent.inbox`, `codev_agent_interject`)
+
+Como no Claude Desktop: com o Co-Dev a trabalhar, o que a pessoa escreve (texto; um `/comando` continua na fila) entra
+no turno em curso — `composer.ts` chama `host.interject` → `agentChat.interject` → `codev_agent_interject` → o
+`Agent.inbox`. O loop tira-as antes de cada pedido seguinte: com os resultados das chamadas (blocos de texto depois dos
+`tool_result`, prefixo `agent::INTERJECTION`) ou, se o modelo tinha acabado (`EndTurn`), como mensagem nova que mantém o
+turno a andar; o aviso «entrou no turno» vai ao chat. Sem turno a correr, `false` e a mensagem vai para a fila; uma que
+chegou depois do último pedido é dita no fim («envia-o outra vez»). Testes: `cargo test -p tutor-agent --test agent_loop
+a_message_written_during_the_turn`, `tests/codev.composer.test.ts`, `tests/codev.agent-chat.test.ts` (H7).
 
 ### Mapa de agentes (`domain/agent-map.ts`, `application/agent-map.ts`, `ui/agent-map-view.ts`)
 
