@@ -88,3 +88,28 @@ Aceitou o levantamento: começa pela W1, e no fim do plano o harness tem de esta
   (`stop-<n>~h<n>`, aviso ao humano), `via_kind` na revisão do anfitrião (`via_label`), e a validação do Auto na sandbox
   da sessão com `Check.restored`. Fica de fora: o servidor MCP remoto (escreve noutra máquina) e o Co-Dev sem blocos
   (CLI/TUI, headless — não há editor).
+
+### Depois da noite de 2026-12-13→14 (um PR por fase, nenhum fundido; o dono valida)
+
+| Item | PR | Prova (testes) | Nunca provado contra o serviço real |
+|---|---|---|---|
+| F1–F3, F7 (W1) | #260 | `bash_review`, `run_checks`, `hunks_loop` | — |
+| F4 — o chat antigo só explica (W2) | #262 | `codev.live-chat`, `codev.tool-executor` | — |
+| F6, o `why`, os blocos de uma worktree no editor (W3) | #264 | `hunks_loop`, `codev.proposal-tab` | — |
+| F5 — agentes externos pelo ACP (W4) | #266 | `acp_client` (um agente ACP falso) | um Claude Code/Gemini CLI/Codex a sério por ACP |
+| Mensagem a meio do turno | #267 | `agent_loop` | — |
+| Hooks `subagent_stop`, `pre_compact`, `notification`, `session_end` | #268 | `hooks::`, `agent_loop` | — |
+| Skills, comandos, instruções e memória da pessoa | #269 | `extensions::`, `context::` | — |
+| `.dxtutor/agents/*.md` no `task` e a ferramenta `memory` (conjunto 24) | #270 | `flow`, `tools::memory` | — |
+| MCP: prompts e recursos | #271 | `mcp::catalog` (servidor falso) | um servidor MCP de terceiros |
+| MCP: elicitação | #275 | `mcp::elicit`, `codev_elicit` | um servidor MCP de terceiros |
+| Pesquisa na web (servidor da Anthropic) | #272 | `anthropic::`, `agent_loop`, `redact` | a API da Anthropic |
+| Ferramentas carregadas a pedido (tool search) | #273 | `anthropic::`, `agent_loop`, `redact` | a API da Anthropic |
+| Contexto de 1M | #276 | `which_claude_models_read_a_million_tokens`, `codev.composer`, e2e `harness` | a API da Anthropic |
+| O agente vê a pré-visualização (`preview`) | #274 | `preview_tool`, passo `previewAgent` do auto-teste (Xvfb) | — |
+| Plugins no formato do Claude Code (marketplace) | #278 (sobre #270) | `plugins::`, `codev_plugins`, `codev.plugins`; lido o `anthropics/claude-plugins-official` (200 entradas) | buscar um plugin na app |
+| Workflows multi-agente com guião | — | — (vários `task` numa resposta já correm em paralelo) | — |
+| Tarefas difíceis e as mesmas no Claude Code (H8a) | #277 | `codev-eval verify` (5 novas, 0 incoerentes) | nenhuma corrida com modelo (gasta crédito: espera o OK) |
+
+Os PRs juntos, com os conflitos resolvidos e as contagens de comandos (404), estão no ramo `integ/harness-2`:
+`ui:build`, `ui:test` (192 ficheiros, 2038 testes), `arch:check`, `cargo fmt`, `cargo test --workspace` (sem falhas).
