@@ -95,11 +95,11 @@ Aceitou o levantamento: começa pela W1, e no fim do plano o harness tem de esta
 |---|---|---|---|
 | F1–F3, F7 (W1) | #260 | `bash_review`, `run_checks`, `hunks_loop` | — |
 | F4 — o chat antigo só explica (W2) | #262 | `codev.live-chat`, `codev.tool-executor` | — |
-| F6, o `why`, os blocos de uma worktree no editor (W3) | #264 | `hunks_loop`, `codev.proposal-tab` | — |
-| F5 — agentes externos pelo ACP (W4) | #266 | `acp_client` (um agente ACP falso) | um Claude Code/Gemini CLI/Codex a sério por ACP |
+| F6, o `why`, os blocos de uma worktree no editor (W3) | #264 | `hunks_loop`, `codev.hunk-review`, `codev.worktrees` | — |
+| F5 — agentes externos pelo ACP (W4) | #266 | `acp_client` (um agente ACP falso), `agents.acp` | um Claude Code/Gemini CLI/Codex a sério por ACP |
 | Mensagem a meio do turno | #267 | `agent_loop` | — |
 | Hooks `subagent_stop`, `pre_compact`, `notification`, `session_end` | #268 | `hooks::`, `agent_loop` | — |
-| Skills, comandos, instruções e memória da pessoa | #269 | `extensions::`, `context::` | — |
+| Skills, comandos, instruções e memória da pessoa | #269 | `extensions::`, `context::` (as instruções da pessoa) | — |
 | `.dxtutor/agents/*.md` no `task` e a ferramenta `memory` (conjunto 24) | #270 | `flow`, `tools::memory` | — |
 | MCP: prompts e recursos | #271 | `mcp::catalog` (servidor falso) | um servidor MCP de terceiros |
 | MCP: elicitação | #275 | `mcp::elicit`, `codev_elicit` | um servidor MCP de terceiros |
