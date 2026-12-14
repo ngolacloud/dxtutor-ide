@@ -57,6 +57,32 @@ describe("propostas locais na cadeia real (harness)", () => {
     expect(CI.hunkReview.state().hunks.filter((h: { status: string }) => h.status === "review")).toEqual([]);
   });
 
+  /* W2 (AUDIT-harness-2 F4): quando o modo não pede, os blocos escrevem-se na mesma no editor e aplicam-se à vista,
+     sem barra de revisão — nunca o ficheiro inteiro por fora do editor */
+  it("auto: os blocos aplicam-se no editor sem revisão, e só as linhas que mudam", async () => {
+    const r = await CI.proposeInEditor(KEY(), NEW, "chat", { auto: true });
+    expect(r).toMatchObject({ applied: 2, rejected: 0, stale: 0, total: 2, before: BASE, after: NEW });
+    expect(w.FS[KEY()].content).toBe(NEW);
+    const st = CI.hunkReview.state();
+    expect(st.reviews).toEqual([]); // nenhuma barra à espera do humano
+    expect(st.hunks.map((h: { op: string; status: string }) => [h.op, h.status])).toEqual([["replace", "applied"], ["insert", "applied"]]);
+  });
+
+  it("o chat antigo no Auto e no Assistido: escreve pelo editor, nunca o ficheiro inteiro por fora", async () => {
+    const AS = (await import("../src/app/store")).agentStore;
+    const CMD = await import("../src/features/codev");
+    for (const mode of ["auto", "assist"]) {
+      AS.mode = mode;
+      w.FS[KEY()] = { content: BASE, orig: BASE };
+      const p = CMD.doTool({ t: "edit", p: KEY(), content: NEW }, document.createElement("div"));
+      await vi.runAllTimersAsync();
+      expect(await p).toBe(true);
+      expect(w.FS[KEY()].content).toBe(NEW);
+      const applied = CI.hunkReview.state().hunks.filter((h: { status: string; path: string }) => h.status === "applied");
+      expect(applied.length, mode).toBeGreaterThanOrEqual(2);
+    }
+  });
+
   it("um ficheiro novo é um bloco «create»; rejeitado, não é criado", async () => {
     const key = w.ROOT + "src/new.rs";
     const p = CI.proposeInEditor(key, "fn n() {}\n", "Co-Dev");
