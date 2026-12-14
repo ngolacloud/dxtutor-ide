@@ -43,7 +43,7 @@ function fakes(answer: string | null = "ADR-0007", fail?: string) {
     askAdr: vi.fn(() => answer),
     flush: vi.fn(async () => undefined),
     reloadFromDisk: vi.fn(async () => undefined),
-    editor: { repaint: () => undefined, open: () => undefined, current: () => null, reveal: () => undefined, preview: () => undefined },
+    editor: { repaint: () => undefined, open: () => undefined, current: () => null, reveal: () => undefined, openNew: () => undefined },
     every: () => () => undefined,
     pace: () => 40,
     notify: (m: string) => log.push(`notify ${m}`),

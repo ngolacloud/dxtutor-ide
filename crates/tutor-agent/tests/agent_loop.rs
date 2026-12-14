@@ -908,3 +908,78 @@ fn the_advisor_notes_the_result_of_a_write_that_ran() {
     assert_eq!(res[0].1, "write:db.py\n\n[segurança] db.py: A05 py-sql");
     assert_eq!(res[1].1, "read:a.rs");
 }
+
+#[test]
+fn a_message_written_during_the_turn_enters_it() {
+    // H7: one arrives while a tool runs → it goes with the results; one arrives while the model writes its final
+    // answer → the turn goes on with it instead of ending
+    let log: Log = Default::default();
+    let shared: Arc<Mutex<Vec<String>>> = Default::default();
+    let inbox = shared.clone();
+    let tool: Arc<dyn Tool> = Arc::new(Probe {
+        name: "read",
+        ro: true,
+        sleep_ms: 0,
+        log: log.clone(),
+        on_run: Some(Arc::new(move |_| {
+            inbox.lock().unwrap().push("  usa tabs  ".into());
+        })),
+    });
+    let mut h = harness(
+        vec![
+            resp(
+                StopReason::ToolUse,
+                vec![call("t1", "read", json!({"x": "a.rs"}))],
+            ),
+            resp(StopReason::EndTurn, vec![text("Feito.")]),
+        ],
+        vec![tool],
+    );
+    h.agent.inbox = shared.clone();
+    let mut t = Transcript::new();
+    let (r, evs) = run(&h, &mut t, Some("lê a.rs"), &mut allow);
+    assert_eq!(r.unwrap(), TurnOutcome::Done { truncated: false });
+    let results = &t.messages()[2];
+    assert_eq!(results.role, Role::User);
+    assert_eq!(results.content[0]["type"], "tool_result");
+    let texts: Vec<&str> = results
+        .content
+        .iter()
+        .filter(|b| b["type"] == "text")
+        .filter_map(|b| b["text"].as_str())
+        .collect();
+    assert_eq!(texts.len(), 1);
+    assert!(texts[0].starts_with(tutor_agent::agent::INTERJECTION));
+    assert!(texts[0].ends_with("\nusa tabs"));
+    // the model saw it in the next request
+    assert_eq!(h.provider.requests()[1].messages[2], *results);
+    assert!(evs
+        .iter()
+        .any(|e| matches!(e, AgentEvent::Notice { text } if text.contains("entrou"))));
+
+    // one waits when the model gives its final answer: the turn goes on with it (blank ones are dropped)
+    let h2 = harness(
+        vec![
+            resp(StopReason::EndTurn, vec![text("Feito.")]),
+            resp(StopReason::EndTurn, vec![text("Testes a verde.")]),
+        ],
+        vec![],
+    );
+    h2.agent
+        .inbox
+        .lock()
+        .unwrap()
+        .push("corre os testes".into());
+    h2.agent.inbox.lock().unwrap().push("   ".into());
+    let mut t2 = Transcript::new();
+    let (r2, _) = run(&h2, &mut t2, Some("faz x"), &mut allow);
+    assert_eq!(r2.unwrap(), TurnOutcome::Done { truncated: false });
+    let roles: Vec<Role> = t2.messages().iter().map(|m| m.role).collect();
+    assert_eq!(
+        roles,
+        [Role::User, Role::Assistant, Role::User, Role::Assistant]
+    );
+    assert!(t2.messages()[2].text().ends_with("\ncorre os testes"));
+    assert_eq!(h2.provider.requests().len(), 2);
+    assert!(h2.agent.inbox.lock().unwrap().is_empty());
+}

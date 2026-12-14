@@ -24,6 +24,10 @@
 //! - `prompt_submit` (payload `{event, prompt}`): exit 2 bloqueia o pedido (o stderr vai ao humano, nada vai ao
 //!   modelo); com exit 0 o stdout segue como nota do operador junto do pedido.
 //!
+//! W1 (docs/v2/AUDIT-harness-2.md): com os blocos ligados, o que um `post_tool` ou um `stop` escreve nos
+//! ficheiros do projecto volta pelo editor, como o de um `bash` ([`crate::bash_review`]): é reposto e proposto
+//! ao humano (chamada `<id>~h<n>`, ou `stop-<n>~h<n>`), e só fica o aceite.
+//!
 //! H7 (paridade com o Claude Desktop, docs/v2/AUDIT-harness-2.md §3):
 //! - `subagent_stop` (`match` sobre o papel; payload `{event, role, result, is_error}`): quando um sub-agente
 //!   (`task`) acaba. Exit 2 junta o stderr ao relatório que o modelo recebe (como o `post_tool`).
@@ -214,6 +218,19 @@ impl Hooks {
     ) -> impl Iterator<Item = &'a Compiled> + 'a {
         list.iter()
             .filter(move |h| h.re.as_ref().is_none_or(|re| re.is_match(tool)))
+    }
+
+    /// W1: the `post_tool` hooks that run after a call of `tool` (their commands; empty = none) — what they
+    /// write goes back through the editor.
+    pub fn post_commands(&self, tool: &str) -> Vec<String> {
+        Self::matching(&self.post, tool)
+            .map(|h| h.command.clone())
+            .collect()
+    }
+
+    /// W1: the `stop` hooks' commands (empty = none).
+    pub fn stop_commands(&self) -> Vec<String> {
+        self.stop.iter().map(|h| h.command.clone()).collect()
     }
 
     /// Antes de o humano ser perguntado (H5d). Um `deny`/exit 2 ganha logo; depois um `ask` ganha a um `allow`.

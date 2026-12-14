@@ -928,19 +928,32 @@ pub struct Check {
     pub ok: bool,
     /// The last meaningful line of the output (or why it did not finish).
     pub summary: String,
+    /// W1: the files the command wrote, put back as they were (the validation never changes the project).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub restored: Vec<String>,
 }
 
-/// Runs each command in the project root (same shell and limits as `run_tests`/`lint`).
-pub fn run_checks(commands: &[String], ctx: &crate::tool::ToolCtx) -> Vec<Check> {
+/// Runs each command in the project root, with the same shell, limits and OS sandbox as `run_tests`/`lint`
+/// (`sandbox`: the session's; `None` where there is none). W1: what a command wrote in the files git sees is
+/// put back afterwards ([`Check::restored`]) — a test run that rewrites a snapshot or a lint with `--fix` does
+/// not change the project behind the editor.
+pub fn run_checks(
+    commands: &[String],
+    ctx: &crate::tool::ToolCtx,
+    sandbox: Option<&crate::os_sandbox::OsSandbox>,
+) -> Vec<Check> {
     commands
         .iter()
         .map(|c| {
-            let r = crate::tools::run_process(
-                crate::tools::shell(c),
-                &ctx.root,
-                crate::tools::MAX_TIMEOUT,
-                ctx,
-            );
+            let before = crate::bash_review::Before::capture(&ctx.root);
+            let cmd = match sandbox {
+                Some(sb) => sb.wrap(&crate::tools::shell(c)),
+                None => crate::tools::shell(c),
+            };
+            let r = crate::tools::run_process(cmd, &ctx.root, crate::tools::MAX_TIMEOUT, ctx);
+            let restored = before
+                .map(|b| crate::bash_review::put_back(&b, &ctx.root))
+                .unwrap_or_default();
             let summary = if r.cancelled {
                 "cancelled".to_string()
             } else if r.timed_out {
@@ -966,6 +979,7 @@ pub fn run_checks(commands: &[String], ctx: &crate::tool::ToolCtx) -> Vec<Check>
                 command: c.clone(),
                 ok: r.ok(),
                 summary,
+                restored,
             }
         })
         .collect()
@@ -2111,11 +2125,60 @@ mod tests {
         assert!(t.take_plan("c", "read", &json!({}), &mut |_| {}).is_none());
     }
 
+    /// W1: the Auto validation never changes the project — what a check wrote is put back and said.
+    #[test]
+    fn run_checks_puts_back_what_a_check_wrote() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let git = |args: &[&str]| {
+            assert!(std::process::Command::new("git")
+                .args(args)
+                .current_dir(root)
+                .env("GIT_AUTHOR_NAME", "t")
+                .env("GIT_AUTHOR_EMAIL", "t@t")
+                .env("GIT_COMMITTER_NAME", "t")
+                .env("GIT_COMMITTER_EMAIL", "t@t")
+                .output()
+                .unwrap()
+                .status
+                .success());
+        };
+        git(&["init", "-q"]);
+        std::fs::write(root.join("snap.txt"), "old\n").unwrap();
+        git(&["add", "."]);
+        git(&["commit", "-qm", "init"]);
+        let ctx = crate::tool::ToolCtx {
+            root: root.to_path_buf(),
+            cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        };
+        let r = run_checks(
+            &["echo new > snap.txt && echo fixed > lint.out && echo 1 passed".into()],
+            &ctx,
+            None,
+        );
+        assert!(r[0].ok);
+        assert_eq!(r[0].summary, "1 passed");
+        assert_eq!(r[0].restored, ["lint.out", "snap.txt"]);
+        assert_eq!(
+            std::fs::read_to_string(root.join("snap.txt")).unwrap(),
+            "old\n"
+        );
+        assert!(!root.join("lint.out").exists());
+        // the event says which, and only when there are some
+        let v = serde_json::to_value(&r[0]).unwrap();
+        assert_eq!(v["restored"], serde_json::json!(["lint.out", "snap.txt"]));
+        assert!(serde_json::to_value(check("x", true))
+            .unwrap()
+            .get("restored")
+            .is_none());
+    }
+
     fn check(command: &str, ok: bool) -> Check {
         Check {
             command: command.into(),
             ok,
             summary: String::new(),
+            restored: vec![],
         }
     }
 
@@ -2142,6 +2205,7 @@ mod tests {
                 "echo boom >&2; exit 3".into(),
             ],
             &ctx,
+            None,
         );
         assert!(r[0].ok);
         assert_eq!(r[0].summary, "4 passed");

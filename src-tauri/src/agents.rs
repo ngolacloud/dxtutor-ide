@@ -24,6 +24,19 @@ pub struct AgentSpec {
     pub program: &'static str,
     /// how to install it, shown when it is missing (text only: dxtutor never runs it)
     pub install: &'static str,
+    /// W4: how the agent speaks the Agent Client Protocol, when it does — then its writes come to the
+    /// editor as hunks ([`crate::acp_host`]) instead of reaching the disk behind the Dev's back
+    pub acp: Option<AcpSpec>,
+}
+
+/// The ACP entry point of an agent: a program (the agent itself with a flag, or its adapter) and its
+/// fixed arguments. Never a command line from the UI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AcpSpec {
+    pub program: &'static str,
+    pub args: &'static [&'static str],
+    /// how to install the adapter when it is a separate program (text only)
+    pub install: &'static str,
 }
 
 /// The agents dxtutor starts. A new one is a row here (and its name in the UI catalogue).
@@ -33,30 +46,51 @@ pub const CATALOG: &[AgentSpec] = &[
         label: "Claude Code",
         program: "claude",
         install: "npm install -g @anthropic-ai/claude-code",
+        acp: Some(AcpSpec {
+            program: "claude-agent-acp",
+            args: &[],
+            install: "npm install -g @zed-industries/claude-agent-acp",
+        }),
     },
     AgentSpec {
         id: "codex-cli",
         label: "Codex CLI",
         program: "codex",
         install: "npm install -g @openai/codex",
+        acp: Some(AcpSpec {
+            program: "codex-acp",
+            args: &[],
+            install: "npm install -g @zed-industries/codex-acp",
+        }),
     },
     AgentSpec {
         id: "gemini-cli",
         label: "Gemini CLI",
         program: "gemini",
         install: "npm install -g @google/gemini-cli",
+        acp: Some(AcpSpec {
+            program: "gemini",
+            args: &["--acp"],
+            install: "npm install -g @google/gemini-cli",
+        }),
     },
     AgentSpec {
         id: "aider",
         label: "Aider",
         program: "aider",
         install: "python3 -m pip install --user aider-install && aider-install",
+        acp: None,
     },
     AgentSpec {
         id: "opencode",
         label: "OpenCode",
         program: "opencode",
         install: "npm install -g opencode-ai",
+        acp: Some(AcpSpec {
+            program: "opencode",
+            args: &["acp"],
+            install: "npm install -g opencode-ai",
+        }),
     },
 ];
 
@@ -75,6 +109,19 @@ pub struct AgentCli {
     pub label: String,
     pub program: String,
     /// the absolute path on the login shell's PATH; `None`: not installed
+    pub found: Option<String>,
+    pub install: String,
+    /// W4: the ACP entry point, when the agent has one
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub acp: Option<AcpCli>,
+}
+
+/// An agent's ACP entry point and where it was found.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpCli {
+    pub program: String,
+    pub args: Vec<String>,
     pub found: Option<String>,
     pub install: String,
 }
@@ -109,6 +156,12 @@ pub fn detect(path: &str) -> Vec<AgentCli> {
             program: s.program.into(),
             found: find_on(path, s.program).map(|p| p.display().to_string()),
             install: s.install.into(),
+            acp: s.acp.map(|a| AcpCli {
+                program: a.program.into(),
+                args: a.args.iter().map(|x| x.to_string()).collect(),
+                found: find_on(path, a.program).map(|p| p.display().to_string()),
+                install: a.install.into(),
+            }),
         })
         .collect()
 }
