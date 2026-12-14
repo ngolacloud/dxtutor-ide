@@ -484,6 +484,8 @@ struct Session {
     /// H1b: the allowlist proxy of this session's sandbox (stops with the session).
     _net_proxy: Option<tutor_agent::net_proxy::Proxy>,
     startup_notices: Vec<String>,
+    /// H7: the MCP servers this session connected, by name — their prompts (`/mcp__…`) and resources (`@mcp:…`)
+    mcp_clients: mcp::catalog::Clients,
     /// Live hunks on ([`StartSpec::review_edits`]).
     review_edits: bool,
     /// The project's test/lint commands: Auto mode validates provisional hunks with them.
@@ -964,6 +966,7 @@ pub fn start(
         session_sandbox(&root, &work_root, &spec, &mut notes, &mut web_domains);
     let mut meta = meta;
     let new_session = log.is_none();
+    let mcp_clients = Mutex::new(mcp::catalog::Clients::new());
     let connected = if meta.toolset >= 3 {
         // a remote server signs in with the OAuth tokens in the keychain; a tool whose definition is
         // not the pinned one (next to the trust store) stays out until the human approves it
@@ -972,6 +975,7 @@ pub fn start(
             sandbox: sandbox.as_deref(),
             pins: pin_file.as_deref(),
             tokens: Some(crate::codev_mcp::os_tokens()),
+            clients: Some(&mcp_clients),
         };
         let (tools, mut n, _) =
             mcp::connect_all_with(&mcp_servers(&root, &spec, &mut notes), &work_root, &opts);
@@ -1170,6 +1174,7 @@ pub fn start(
         flow,
         notes: Mutex::new(first_notes),
         startup_notices: notes,
+        mcp_clients: mcp_clients.into_inner().unwrap_or_default(),
         _net_proxy: net_proxy,
         review_edits: spec.review_edits,
         checks,
@@ -1351,7 +1356,9 @@ pub fn send_with_images(
     // model is not asked): exit 2 refuses it; their output goes with it as an operator note
     let mut hook_note = None;
     if let (Some(q), Some(h)) = (text.as_deref(), s.agent.hooks.as_ref()) {
-        if q.trim() != extensions::COMPACT_COMMAND_LINE {
+        if q.trim() != extensions::COMPACT_COMMAND_LINE
+            && q.trim() != mcp::catalog::LIST_COMMAND_LINE
+        {
             let (outcome, failed) = h.prompt_submit(q);
             for text in failed {
                 (*on_event)(AgentEvent::Notice { text });
@@ -1820,10 +1827,36 @@ pub fn send_with_images(
         text.as_deref().unwrap_or("(repetição do último pedido)"),
         now_ms() as u64,
     ));
+    // H7: an MCP prompt of the session (`/mcp__<server>__<prompt> args`), asked of its server once
+    let mut mcp_prompt = text
+        .as_deref()
+        .and_then(|q| mcp::catalog::expand_prompt(&s.mcp_clients, q));
     let r = match text {
         // H5b: `/compact` summarizes the conversation now (no request to answer)
         Some(q) if q.trim() == extensions::COMPACT_COMMAND_LINE => {
             s.agent.compact_now(&mut t, &mut on_loop_event)
+        }
+        // H7: `/mcp` lists the prompts and resources of the session's MCP servers (for the person)
+        Some(q) if q.trim() == mcp::catalog::LIST_COMMAND_LINE => {
+            emit(AgentEvent::Notice {
+                text: mcp::catalog::listing(&s.mcp_clients),
+            });
+            let outcome = TurnOutcome::Done { truncated: false };
+            emit(AgentEvent::Done {
+                outcome: outcome.clone(),
+            });
+            Ok(outcome)
+        }
+        // H7: an MCP prompt the server could not give is said, and nothing goes to the model
+        Some(_) if matches!(mcp_prompt, Some(Err(_))) => {
+            if let Some(Err(e)) = mcp_prompt.take() {
+                emit(AgentEvent::Notice { text: e });
+            }
+            let outcome = TurnOutcome::Done { truncated: false };
+            emit(AgentEvent::Done {
+                outcome: outcome.clone(),
+            });
+            Ok(outcome)
         }
         Some(q) => {
             // slash commands do projecto (.dxtutor/commands): o modelo recebe o prompt expandido. Um que a análise de
@@ -1836,6 +1869,19 @@ pub fn send_with_images(
                     ),
                 });
             }
+            // H7: an MCP prompt of the session (`/mcp__<server>__<prompt> args`) is the request
+            let q = match mcp_prompt.take() {
+                Some(Ok(prompt)) => prompt,
+                _ => q,
+            };
+            // H7: the resources the person mentioned (`@mcp:<server>:<uri>`) go with it, as data
+            let q = {
+                let (blocks, failed) = mcp::catalog::attach_resources(&s.mcp_clients, &q);
+                for text in failed {
+                    emit(AgentEvent::Notice { text });
+                }
+                format!("{q}{blocks}")
+            };
             let q = match extensions::expand(&s.project_root, &q) {
                 // E3: the host computes the plan from the folder as it is and gives it with the request
                 Some((name, prompt)) if name == extensions::REVERSE_COMMAND => {
@@ -5085,6 +5131,95 @@ mod tests {
             "nothing reached the conversation"
         );
         assert!(!s.busy.load(Ordering::SeqCst));
+        close(&id);
+    }
+
+    /// H7: `/mcp` lists the prompts and resources of the session's MCP servers, and an MCP prompt missing a
+    /// required argument is said to the person — neither reaches the model.
+    #[test]
+    fn mcp_prompts_and_resources_are_the_persons_commands() {
+        let proj = tempfile::tempdir().unwrap();
+        let cfg = tempfile::tempdir().unwrap();
+        let store = cfg.path().join("trusted.json");
+        let root = proj.path();
+        std::fs::create_dir_all(root.join(".dxtutor")).unwrap();
+        std::fs::write(
+            root.join("srv.py"),
+            r#"
+import json, sys
+for line in sys.stdin:
+    m = json.loads(line)
+    if "id" not in m or "method" not in m:
+        continue
+    meth, i = m["method"], m["id"]
+    if meth == "initialize":
+        r = {"protocolVersion": m["params"]["protocolVersion"], "capabilities": {"prompts": {}, "resources": {}}}
+    elif meth == "prompts/list":
+        r = {"prompts": [{"name": "review", "description": "revê um PR", "arguments": [{"name": "pr", "required": True}]}]}
+    elif meth == "resources/list":
+        r = {"resources": [{"uri": "docs://adr/1", "name": "ADR 1"}]}
+    else:
+        sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": i, "error": {"code": -32601, "message": "?"}}) + "\n"); sys.stdout.flush(); continue
+    sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": i, "result": r}) + "\n"); sys.stdout.flush()
+"#,
+        )
+        .unwrap();
+        std::fs::write(
+            root.join(".dxtutor/mcp.json"),
+            format!(
+                r#"{{"mcpServers":{{"docs":{{"command":"python3","args":["-I","{}"]}}}}}}"#,
+                root.join("srv.py").display()
+            ),
+        )
+        .unwrap();
+        let r = root.display().to_string();
+        trust_project_file(&r, "mcp", Some(&store)).unwrap();
+        let spec = StartSpec {
+            root: r.clone(),
+            sessions_base: Some(cfg.path().join("s")),
+            trust_store: Some(store.clone()),
+            sandbox: Some(false),
+            ..Default::default()
+        };
+        let id = start(spec, &key("sk"), None).unwrap();
+        let s = get(&id).unwrap();
+        assert!(
+            s.mcp_clients.contains_key("docs"),
+            "a server with no tools connects"
+        );
+        let mut events = vec![];
+        for q in ["/mcp", "/mcp__docs__review"] {
+            let r = send(
+                &id,
+                Some(q.into()),
+                None,
+                &mut |e| events.push(e),
+                &mut |_| panic!("nothing is asked"),
+            );
+            assert_eq!(r.unwrap(), TurnOutcome::Done { truncated: false });
+        }
+        let notices: Vec<&str> = events
+            .iter()
+            .filter_map(|e| match e {
+                AgentEvent::Notice { text } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            notices
+                .iter()
+                .any(|n| n.contains("/mcp__docs__review <pr> — revê um PR")
+                    && n.contains("@mcp:docs:docs://adr/1")),
+            "{notices:?}"
+        );
+        assert!(
+            notices.iter().any(|n| n.contains("precisa de «pr»")),
+            "{notices:?}"
+        );
+        assert!(
+            s.transcript.lock().unwrap().is_empty(),
+            "nothing reached the model"
+        );
         close(&id);
     }
 
