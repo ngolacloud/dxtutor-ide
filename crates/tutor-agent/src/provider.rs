@@ -93,6 +93,10 @@ pub struct Request {
     pub compaction: bool,
     /// TTL dos breakpoints do system prompt ([`CacheTtl`]).
     pub cache_ttl: CacheTtl,
+    /// H7: the tools (by name) that load only when the model looks them up with Anthropic's tool search server tool
+    /// (`defer_loading`); every definition still goes in the request. Only the Anthropic API has it; the other
+    /// providers send them as always.
+    pub deferred: Vec<String>,
 }
 
 impl Request {
@@ -110,6 +114,7 @@ impl Request {
             resume_paused: false,
             compaction: true,
             cache_ttl: CacheTtl::FiveMinutes,
+            deferred: vec![],
         }
     }
 }
