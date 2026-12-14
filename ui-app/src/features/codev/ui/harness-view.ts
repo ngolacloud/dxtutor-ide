@@ -198,9 +198,9 @@ export function pluginsSection(st: HarnessState): string {
   const offers = st.offers
     ? `<div class="hx-row"><b>${esc(tp("offers", { name: st.offers.name || st.offers.source }))}</b></div>${st.offers.plugins
         .map(
-          (o) =>
+          (o, i) =>
             `<div class="hx-row hx-plugin-offer"><code>${esc(o.name)}</code> <span class="hx-dim">${esc(o.description)}</span> ${
-              o.path ? `<button class="hx-btn" data-action="hx-plugin-offer" data-on="${esc(o.path)}"><span>${esc(tp("pick"))}</span></button>` : `<span class="hx-dim">${esc(tp("elsewhere"))}</span>`
+              o.supported ? `<button class="hx-btn" data-action="hx-plugin-offer" data-on="${i}"><span>${esc(tp("pick"))}</span></button>` : `<span class="hx-dim">${esc(tp("unsupported"))}</span>`
             }</div>`,
         )
         .join("")}`

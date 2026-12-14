@@ -16,7 +16,7 @@ export const CODEV_PLUGIN_MESSAGES = {
     remove: "Remove",
     offers: "Plugins of «{name}»:",
     pick: "Review",
-    elsewhere: "elsewhere — fetch its own repository",
+    unsupported: "a source the IDE does not fetch (a command, or outside the repository)",
     installedWith: "installed despite a high finding: {reason}",
   },
   ptAO: {
@@ -32,7 +32,7 @@ export const CODEV_PLUGIN_MESSAGES = {
     remove: "Remover",
     offers: "Plugins de «{name}»:",
     pick: "Rever",
-    elsewhere: "noutro sítio — busca o repositório dele",
+    unsupported: "uma origem que o IDE não busca (um comando, ou fora do repositório)",
     installedWith: "instalado apesar de um achado alto: {reason}",
   },
 } satisfies Messages<string>;

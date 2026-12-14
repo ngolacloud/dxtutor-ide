@@ -157,9 +157,9 @@ export const mcpApproveTool = (root: string, server: string, tool: string, hash:
 /** H7: the person's plugins, as installed (`{dir, plugins}`). */
 export const listPlugins = (): Promise<unknown> => invoke<unknown>("codev_plugins");
 
-/** H7: fetches a plugin (`owner/repo` or an https:// git URL; `path` = its folder in a marketplace) for review. */
-export const fetchPlugin = (root: string, source: string, path: string | null): Promise<unknown> =>
-  invoke<unknown>("codev_plugin_fetch", { root, source, path });
+/** H7: fetches a plugin (`owner/repo` or an https:// git URL; `path` = its folder, `gitRef` = a branch or tag) for review. */
+export const fetchPlugin = (root: string, source: string, path: string | null, gitRef: string | null = null): Promise<unknown> =>
+  invoke<unknown>("codev_plugin_fetch", { root, source, path, gitRef });
 
 /** H7: installs a fetched plugin — the files reviewed (`fingerprint`); `reason` with a high finding. */
 export const installPlugin = (root: string, staging: string, fingerprint: string, reason: string | null): Promise<unknown> =>

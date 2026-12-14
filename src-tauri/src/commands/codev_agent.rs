@@ -564,6 +564,7 @@ pub async fn codev_plugin_fetch(
     root: String,
     source: String,
     path: Option<String>,
+    git_ref: Option<String>,
 ) -> Result<crate::codev_plugins::Fetched, String> {
     let staging = app
         .path()
@@ -576,6 +577,7 @@ pub async fn codev_plugin_fetch(
         crate::codev_plugins::fetch(
             &source,
             path.as_deref(),
+            git_ref.as_deref(),
             &staging,
             user.as_deref(),
             &crate::codev_plugins::git_clone,

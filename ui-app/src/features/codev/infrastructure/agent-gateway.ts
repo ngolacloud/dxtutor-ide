@@ -55,8 +55,8 @@ export const agentGateway: AgentGateway = {
   mcpSignOut: (root, server) => ipc.mcpSignOut(root, server),
   mcpApproveTool: (root, server, tool, hash) => ipc.mcpApproveTool(root, server, tool, hash),
   plugins: async () => parsePlugins(await ipc.listPlugins()),
-  pluginFetch: async (root, source, path) => {
-    const f = parseFetched(await ipc.fetchPlugin(root, source, path));
+  pluginFetch: async (root, source, path, ref) => {
+    const f = parseFetched(await ipc.fetchPlugin(root, source, path, ref ?? null));
     if (!f) throw new Error("the plugin came back in a form the IDE does not know");
     return f;
   },

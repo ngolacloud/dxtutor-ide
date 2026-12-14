@@ -30,8 +30,14 @@ export interface PluginList {
 export interface PluginOffer {
   name: string;
   description: string;
-  /** the folder in the marketplace (fetch it with this); null = elsewhere, not supported */
+  /** another repository (null = the marketplace's own) */
+  url: string | null;
+  /** the folder in that repository (null = its top) */
   path: string | null;
+  /** the branch or tag */
+  ref: string | null;
+  /** a source the IDE can fetch (never by default: the backend says so) */
+  supported: boolean;
 }
 
 export type FetchedPlugin =
@@ -85,7 +91,18 @@ export function parseFetched(v: unknown): FetchedPlugin | null {
   if (v.kind === "marketplace") {
     const plugins = Array.isArray(v.plugins)
       ? v.plugins.flatMap((p) =>
-          isObj(p) && str(p.name) ? [{ name: p.name, description: str(p.description) ? p.description : "", path: str(p.path) ? p.path : null }] : [],
+          isObj(p) && str(p.name)
+            ? [
+                {
+                  name: p.name,
+                  description: str(p.description) ? p.description : "",
+                  url: str(p.url) ? p.url : null,
+                  path: str(p.path) ? p.path : null,
+                  ref: str(p.ref) ? p.ref : null,
+                  supported: p.supported === true,
+                },
+              ]
+            : [],
         )
       : [];
     return { kind: "marketplace", source: str(v.source) ? v.source : "", name: str(v.name) ? v.name : "", plugins };

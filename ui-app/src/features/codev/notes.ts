@@ -341,7 +341,7 @@ export const CODEV_NOTES: FeatureNotes = {
         "Os carregadores das skills, dos comandos e dos agentes (`tutor_agent::extensions`) juntam os dos plugins activos por baixo dos do projecto e dos teus.",
       ],
       tips: ["Uma skill ou um comando é uma instrução para o modelo em TODOS os projectos: lê o que o diálogo mostra antes de aprovar."],
-      limits: ["Só na app desktop.", "Os hooks, os servidores MCP e os programas de um plugin ficam de fora (o estado di-lo).", "Um plugin de um marketplace que vive noutro repositório busca-se pelo repositório dele."],
+      limits: ["Só na app desktop.", "Os hooks, os servidores MCP e os programas de um plugin ficam de fora (o estado di-lo).", "Um plugin de um marketplace que é um comando, ou uma pasta fora do repositório, não se busca: a lista di-lo."],
       covers: ["codev:hx-plugin-fetch", "codev:hx-plugin-offer", "codev:hx-plugin-remove"],
     },
     {

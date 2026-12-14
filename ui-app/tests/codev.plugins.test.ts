@@ -42,11 +42,22 @@ describe("the shapes", () => {
     expect(f.report.kind).toBe("plugin");
     expect(loadsOf(f.name, f.contents)).toEqual(["/review-kit:summarize", "skill review-kit:pr-review", "agent review-kit:security"]);
     expect(parseFetched({ ...FETCHED, report: { ...REPORT, fingerprint: null } })).toBeNull();
-    expect(parseFetched({ kind: "marketplace", name: "team", plugins: [{ name: "x", path: "plugins/x" }, { name: "y" }] })).toEqual({
+    expect(
+      parseFetched({
+        kind: "marketplace",
+        name: "team",
+        plugins: [{ name: "x", path: "plugins/x", supported: true }, { name: "y" }, { name: "z", url: "https://github.com/o/z.git", ref: "v1", supported: true }],
+      }),
+    ).toEqual({
       kind: "marketplace",
       source: "",
       name: "team",
-      plugins: [{ name: "x", description: "", path: "plugins/x" }, { name: "y", description: "", path: null }],
+      plugins: [
+        { name: "x", description: "", url: null, path: "plugins/x", ref: null, supported: true },
+        // unknown is never fetchable
+        { name: "y", description: "", url: null, path: null, ref: null, supported: false },
+        { name: "z", description: "", url: "https://github.com/o/z.git", path: null, ref: "v1", supported: true },
+      ],
     });
     expect(parseFetched({ kind: "other" })).toBeNull();
   });
@@ -74,7 +85,13 @@ function deps() {
     trust: vi.fn(async () => undefined),
     plugins: vi.fn(async () => parsePlugins({ plugins: [{ name: "review-kit", version: "1.2.0", contents: FETCHED.contents, changed: false, reason: "ours" }] })),
     pluginFetch: vi.fn(async (_r: string, _s: string, path: string | null): Promise<FetchedPlugin> =>
-      path === null && _s === "team/market" ? { kind: "marketplace", source: "https://github.com/team/market.git", name: "team", plugins: [{ name: "review-kit", description: "", path: "plugins/review-kit" }] } : fetched,
+      path === null && _s === "team/market" ? { kind: "marketplace", source: "https://github.com/team/market.git", name: "team", plugins: [
+              { name: "review-kit", description: "", url: null, path: "plugins/review-kit", ref: null, supported: true },
+              { name: "elsewhere", description: "", url: "https://github.com/o/e.git", path: "p/e", ref: "main", supported: true },
+              { name: "cmd", description: "", url: null, path: null, ref: null, supported: false },
+            ],
+          }
+        : fetched,
     ),
     pluginInstall: vi.fn(async () => undefined),
     pluginRemove: vi.fn(async () => true),
@@ -107,15 +124,20 @@ describe("the use case", () => {
     await h.pluginFetch("team/market");
     expect(h.state().offers?.plugins[0].path).toBe("plugins/review-kit");
     expect(approve).not.toHaveBeenCalled();
-    await h.pluginOffer("plugins/review-kit");
-    expect(gateway.pluginFetch).toHaveBeenLastCalledWith("/p", "https://github.com/team/market.git", "plugins/review-kit");
+    await h.pluginOffer(2);
+    expect(gateway.pluginFetch).toHaveBeenCalledTimes(1);
+    await h.pluginOffer(1);
+    expect(gateway.pluginFetch).toHaveBeenLastCalledWith("/p", "https://github.com/o/e.git", "p/e", "main");
+    await h.pluginFetch("team/market");
+    await h.pluginOffer(0);
+    expect(gateway.pluginFetch).toHaveBeenLastCalledWith("/p", "https://github.com/team/market.git", "plugins/review-kit", null);
     expect(gateway.pluginInstall).toHaveBeenCalledWith("/p", "abc123", "sha256:ff", "ours, read it");
     expect(h.state().offers).toBeNull();
     expect(notes.at(-1)).toBe("Plugin «review-kit» installed: it loads from the next conversation.");
     // declined: nothing installed
     approve.mockResolvedValueOnce({ approved: false, reason: "" });
     await h.pluginFetch("o/review-kit");
-    expect(gateway.pluginInstall).toHaveBeenCalledTimes(1);
+    expect(gateway.pluginInstall).toHaveBeenCalledTimes(2);
     // remove asks first
     d.confirm.mockReturnValueOnce(false);
     await h.pluginRemove("review-kit");
@@ -135,7 +157,8 @@ describe("the section", () => {
     host.innerHTML = pluginsSection(h.state());
     expect(host.querySelector("#hx-plugin-src")).not.toBeNull();
     expect(host.querySelector('[data-action="hx-plugin-fetch"]')).not.toBeNull();
-    expect(host.querySelector('[data-action="hx-plugin-offer"]')?.getAttribute("data-on")).toBe("plugins/review-kit");
+    expect([...host.querySelectorAll('[data-action="hx-plugin-offer"]')].map((b) => b.getAttribute("data-on"))).toEqual(["0", "1"]);
+    expect(host.textContent).toContain("a source the IDE does not fetch");
     expect(host.querySelector('[data-action="hx-plugin-remove"]')?.getAttribute("data-on")).toBe("review-kit");
     expect(host.textContent).toContain("/review-kit:summarize");
     expect(host.textContent).toContain("left out: hooks/");

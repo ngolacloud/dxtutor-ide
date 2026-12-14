@@ -88,13 +88,13 @@ export function makeHarness(deps: HarnessDeps) {
   }
 
   /** H7: what was fetched — a marketplace's list, or a plugin reviewed in the approval dialog and installed. */
-  async function fetchPlugin(source: string, path: string | null): Promise<void> {
+  async function fetchPlugin(source: string, path: string | null, ref: string | null = null): Promise<void> {
     const src = source.trim();
     if (!src) return deps.notify(copy("pluginSourceMissing"));
     if (!deps.gateway.pluginFetch || !deps.gateway.pluginInstall || !deps.approve) return;
     let f: FetchedPlugin;
     try {
-      f = await deps.gateway.pluginFetch(deps.root(), src, path);
+      f = await deps.gateway.pluginFetch(deps.root(), src, path, ref);
     } catch (e) {
       return err(e);
     }
@@ -228,8 +228,13 @@ export function makeHarness(deps: HarnessDeps) {
     },
     /** H7: fetches a plugin from `owner/repo` or an https:// git URL (a marketplace lists its plugins). */
     pluginFetch: (source: string): Promise<void> => fetchPlugin(source, null),
-    /** H7: fetches one plugin of the marketplace just listed, by its folder. */
-    pluginOffer: (path: string): Promise<void> => (st.offers ? fetchPlugin(st.offers.source, path) : Promise.resolve()),
+    /** H7: fetches one plugin of the marketplace just listed (by its place in the list): its folder there, or its
+     * own repository. */
+    pluginOffer: (index: number): Promise<void> => {
+      const o = st.offers?.plugins[index];
+      if (!st.offers || !o || !o.supported) return Promise.resolve();
+      return fetchPlugin(o.url ?? st.offers.source, o.path, o.ref);
+    },
     async pluginRemove(name: string): Promise<void> {
       if (!deps.gateway.pluginRemove || !deps.confirm(copy("pluginRemoveConfirm", { name }))) return;
       try {

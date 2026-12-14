@@ -316,7 +316,7 @@ export interface AgentGateway {
   mcpApproveTool?(root: string, server: string, tool: string, hash: string): Promise<void>;
   /** H7: the person's plugins (fetch for review, install what was reviewed, remove). */
   plugins?(): Promise<PluginList>;
-  pluginFetch?(root: string, source: string, path: string | null): Promise<FetchedPlugin>;
+  pluginFetch?(root: string, source: string, path: string | null, ref?: string | null): Promise<FetchedPlugin>;
   pluginInstall?(root: string, staging: string, fingerprint: string, reason: string | null): Promise<void>;
   pluginRemove?(root: string, name: string): Promise<boolean>;
   /** `origin`: the human request (RF-G01); `text: null` («try again») keeps the last one; `images` (H5c) go with the

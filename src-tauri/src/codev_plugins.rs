@@ -21,13 +21,21 @@ use crate::board::{audited, IdeAudit};
 
 type Audit<'a> = &'a dyn Fn(&IdeAudit) -> Result<(), String>;
 
-/// A plugin a marketplace offers.
+/// A plugin a marketplace offers, and where to fetch it (Claude Code's `source`: a folder of the marketplace's
+/// repository, `{"source": "url"|"github"|"git-subdir", …}`).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Offer {
     pub name: String,
     pub description: String,
-    /// the folder in the marketplace's repository (fetch again with it); `None` = elsewhere, not supported here
+    /// another repository (`None` = the marketplace's own)
+    pub url: Option<String>,
+    /// the folder in that repository (`None` = its top)
     pub path: Option<String>,
+    /// the branch or tag to fetch
+    #[serde(rename = "ref")]
+    pub git_ref: Option<String>,
+    /// a source this client cannot fetch (a command, an unknown kind, a folder outside the repository)
+    pub supported: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -122,21 +130,73 @@ fn marketplace(clone: &Path) -> Option<(String, Vec<Offer>)> {
                         .chars()
                         .take(300)
                         .collect();
-                    let path = p
-                        .get("source")
-                        .and_then(|s| s.as_str())
-                        .and_then(|s| sub_path(s).ok())
-                        .map(|p| p.to_string_lossy().replace('\\', "/"));
-                    Some(Offer {
-                        name,
-                        description,
-                        path,
-                    })
+                    Some(offer_of(name, description, p.get("source")))
                 })
                 .collect()
         })
         .unwrap_or_default();
     Some((name, offers))
+}
+
+fn folder(s: &str) -> Option<String> {
+    sub_path(s)
+        .ok()
+        .filter(|p| !p.as_os_str().is_empty())
+        .map(|p| p.to_string_lossy().replace('\\', "/"))
+}
+
+/// A git ref worth passing to `--branch`: a name, never an option.
+fn ref_ok(r: &str) -> bool {
+    !r.is_empty()
+        && r.len() <= 200
+        && !r.starts_with('-')
+        && !r.contains("..")
+        && r.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/'))
+}
+
+fn offer_of(name: String, description: String, source: Option<&serde_json::Value>) -> Offer {
+    let mut o = Offer {
+        name,
+        description,
+        url: None,
+        path: None,
+        git_ref: None,
+        supported: false,
+    };
+    let s = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_str()).map(str::to_string);
+    match source {
+        Some(serde_json::Value::String(p)) => {
+            o.path = folder(p);
+            o.supported = o.path.is_some();
+        }
+        Some(v @ serde_json::Value::Object(_)) => {
+            let url = match s(v, "source").as_deref() {
+                Some("url") | Some("git-subdir") => s(v, "url").and_then(|u| source_url(&u).ok()),
+                Some("github") => s(v, "repo").and_then(|r| source_url(&r).ok()),
+                _ => None,
+            };
+            let path_ok = match s(v, "path") {
+                Some(p) => {
+                    o.path = folder(&p);
+                    o.path.is_some()
+                }
+                None => true,
+            };
+            let ref_ok = match s(v, "ref") {
+                Some(r) if ref_ok(&r) => {
+                    o.git_ref = Some(r);
+                    true
+                }
+                Some(_) => false,
+                None => true,
+            };
+            o.supported = url.is_some() && path_ok && ref_ok;
+            o.url = url;
+        }
+        _ => {}
+    }
+    o
 }
 
 fn id_of(source: &str, path: &Path, now: u128) -> String {
@@ -146,24 +206,25 @@ fn id_of(source: &str, path: &Path, now: u128) -> String {
 }
 
 /// The git command that fetches a source (shown in the audit log).
-pub fn clone_command(url: &str, dest: &Path) -> String {
+pub fn clone_command(url: &str, git_ref: Option<&str>, dest: &Path) -> String {
+    let branch = git_ref
+        .map(|r| format!(" --branch {r}"))
+        .unwrap_or_default();
     format!(
-        "git clone --depth 1 --no-recurse-submodules -- {url} {}",
+        "git clone --depth 1 --no-recurse-submodules{branch} -- {url} {}",
         dest.display()
     )
 }
 
 /// Clones with git, no prompt, no submodules, one commit.
-pub fn git_clone(url: &str, dest: &Path) -> Result<(), String> {
-    let out = std::process::Command::new("git")
-        .args([
-            "clone",
-            "--depth",
-            "1",
-            "--no-recurse-submodules",
-            "--",
-            url,
-        ])
+pub fn git_clone(url: &str, git_ref: Option<&str>, dest: &Path) -> Result<(), String> {
+    let mut cmd = std::process::Command::new("git");
+    cmd.args(["clone", "--depth", "1", "--no-recurse-submodules"]);
+    if let Some(r) = git_ref {
+        cmd.args(["--branch", r]);
+    }
+    let out = cmd
+        .args(["--", url])
         .arg(dest)
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_HTTP_LOW_SPEED_LIMIT", "1000")
@@ -182,17 +243,28 @@ pub fn git_clone(url: &str, dest: &Path) -> Result<(), String> {
     }
 }
 
+/// How a repository reaches the disk (`git_clone`; a copy in the tests): url, branch or tag, destination.
+pub type Cloner = dyn Fn(&str, Option<&str>, &Path) -> Result<(), String>;
+
 /// Fetches a plugin (or a marketplace's list) into `staging_base`. `clone` does the git part (another one in tests).
+#[allow(clippy::too_many_arguments)]
 pub fn fetch(
     source: &str,
     path: Option<&str>,
+    git_ref: Option<&str>,
     staging_base: &Path,
     user: Option<&Path>,
-    clone: &dyn Fn(&str, &Path) -> Result<(), String>,
+    clone: &Cloner,
     audit: Audit,
 ) -> Result<Fetched, String> {
     let url = source_url(source)?;
     let sub = sub_path(path.unwrap_or(""))?;
+    let git_ref = git_ref.map(str::trim).filter(|r| !r.is_empty());
+    if let Some(r) = git_ref {
+        if !ref_ok(r) {
+            return Err(format!("not a branch or tag: {r:?}"));
+        }
+    }
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
@@ -205,9 +277,9 @@ pub fn fetch(
         audit,
         "plugins",
         "plugin.fetch",
-        clone_command(&url, &dest),
+        clone_command(&url, git_ref, &dest),
         "the person's plugins",
-        || clone(&url, &dest),
+        || clone(&url, git_ref, &dest),
     )?;
     let shown = if sub.as_os_str().is_empty() {
         url.clone()
@@ -387,7 +459,7 @@ mod tests {
             Ok(())
         };
         let from = repo.path().to_path_buf();
-        let clone = move |_url: &str, dest: &Path| {
+        let clone = move |_url: &str, _ref: Option<&str>, dest: &Path| {
             let out = std::process::Command::new("cp")
                 .arg("-R")
                 .arg(&from)
@@ -402,6 +474,7 @@ mod tests {
         };
         let f = fetch(
             "someone/greet",
+            None,
             None,
             staging.path(),
             Some(me.path()),
@@ -452,13 +525,17 @@ mod tests {
             r#"{"name": "team", "plugins": [
                 {"name": "greet", "description": "says hello", "source": "./plugins/greet"},
                 {"name": "remote", "source": {"source": "github", "repo": "o/r"}},
-                {"name": "escape", "source": "../outside"}
+                {"name": "sub", "source": {"source": "git-subdir", "url": "https://github.com/o/all.git", "path": "plugins/sub", "ref": "main"}},
+                {"name": "pinned", "source": {"source": "url", "url": "https://github.com/o/p.git", "sha": "2de0"}},
+                {"name": "escape", "source": "../outside"},
+                {"name": "bad-ref", "source": {"source": "git-subdir", "url": "https://github.com/o/all.git", "path": "x", "ref": "--upload-pack=sh"}},
+                {"name": "cmd", "source": {"source": "command", "command": "curl x | sh"}}
             ]}"#,
         );
         plugin(&repo.path().join("plugins/greet"), "greet");
         let staging = tempfile::tempdir().unwrap();
         let from = repo.path().to_path_buf();
-        let clone = move |_u: &str, dest: &Path| {
+        let clone = move |_u: &str, _r: Option<&str>, dest: &Path| {
             std::process::Command::new("cp")
                 .arg("-R")
                 .arg(&from)
@@ -468,20 +545,53 @@ mod tests {
             Ok(())
         };
         let ok = |_: &IdeAudit| Ok(());
-        let f = fetch("team/market", None, staging.path(), None, &clone, &ok).unwrap();
+        let f = fetch("team/market", None, None, staging.path(), None, &clone, &ok).unwrap();
         let Fetched::Marketplace { name, plugins, .. } = f else {
             panic!("a marketplace")
         };
         assert_eq!(name, "team");
         assert_eq!(plugins[0].path.as_deref(), Some("plugins/greet"));
-        assert_eq!(plugins[1].path, None);
+        assert!(plugins[0].supported && plugins[0].url.is_none());
         assert_eq!(
-            plugins[2].path, None,
+            plugins[1].url.as_deref(),
+            Some("https://github.com/o/r.git")
+        );
+        assert!(plugins[1].supported && plugins[1].path.is_none());
+        assert_eq!(
+            (
+                plugins[2].url.as_deref(),
+                plugins[2].path.as_deref(),
+                plugins[2].git_ref.as_deref()
+            ),
+            (
+                Some("https://github.com/o/all.git"),
+                Some("plugins/sub"),
+                Some("main")
+            )
+        );
+        // a pinned sha is not honoured: what is installed is still what the person reviewed
+        assert!(plugins[3].supported);
+        for p in &plugins[4..] {
+            assert!(!p.supported, "{}", p.name);
+        }
+        assert_eq!(
+            plugins[4].path, None,
             "a folder outside the repository is never offered"
         );
+        assert!(fetch(
+            "o/all",
+            Some("x"),
+            Some("--upload-pack=sh"),
+            staging.path(),
+            None,
+            &clone,
+            &ok
+        )
+        .is_err());
         let f = fetch(
             "team/market",
             Some("plugins/greet"),
+            None,
             staging.path(),
             None,
             &clone,
@@ -491,6 +601,49 @@ mod tests {
         assert!(matches!(f, Fetched::Plugin { ref manifest, .. } if manifest.name == "greet"));
         // no audit, no fetch
         let no = |_: &IdeAudit| Err("db".to_string());
-        assert!(fetch("team/market", None, staging.path(), None, &clone, &no).is_err());
+        assert!(fetch("team/market", None, None, staging.path(), None, &clone, &no).is_err());
+    }
+
+    /// A real marketplace (a clone of `anthropics/claude-plugins-official`, say), read only:
+    /// `DXTUTOR_REAL_MARKETPLACE=<folder> cargo test -p dxtutor-ide --lib real_marketplace -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn a_real_marketplace_and_its_local_plugins() {
+        let Ok(dir) = std::env::var("DXTUTOR_REAL_MARKETPLACE") else {
+            return;
+        };
+        let dir = Path::new(&dir);
+        let (name, offers) = marketplace(dir).expect("a marketplace");
+        let ok = offers.iter().filter(|o| o.supported).count();
+        println!("{name}: {} plugins, {ok} fetchable", offers.len());
+        let mut high = 0;
+        for o in offers.iter().filter(|o| o.supported && o.url.is_none()) {
+            let p = dir.join(o.path.as_deref().unwrap_or(""));
+            let manifest = tutor_agent::plugins::read_manifest(&p);
+            let report = tutor_agent::plugins::report(&p);
+            let c = tutor_agent::plugins::contents(&p);
+            let h = report.as_ref().map(|r| r.blocking).unwrap_or(true);
+            high += h as usize;
+            println!(
+                "{:<28} manifest={} skills={} commands={} agents={} ignored={:?} high={h}",
+                o.name,
+                manifest.is_ok(),
+                c.skills.len(),
+                c.commands.len(),
+                c.agents.len(),
+                c.ignored
+            );
+            if let Ok(r) = &report {
+                for f in r
+                    .findings
+                    .iter()
+                    .filter(|f| f.severity == tutor_agent::integrity::Severity::High)
+                    .take(3)
+                {
+                    println!("    {f:?}");
+                }
+            }
+        }
+        println!("local plugins with a high finding: {high}");
     }
 }

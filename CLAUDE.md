@@ -2903,11 +2903,16 @@ projectos. O que traz tem o nome dele à frente (`/plugin:comando`, as skills e 
 baixo do projecto e do que é da pessoa (`extensions::all_*_with`); os agentes só com ferramentas de leitura (os nomes do
 Claude Code, `Read`/`Grep`, lêem-se sem maiúsculas). Hooks, MCP, `bin/` e o resto NUNCA carregam (o `contents.ignored`
 di-lo). Regras, no Rust:
-- **Instalar é a confiança:** `codev_plugin_fetch(root, source, path?)` clona (`https://` ou `dono/repo`, sem
-  credenciais; `git clone --depth 1 --no-recurse-submodules`) para `app_local_data_dir/plugin-staging` e devolve o
+- **Instalar é a confiança:** `codev_plugin_fetch(root, source, path?, gitRef?)` clona (`https://` ou `dono/repo`, sem
+  credenciais; `git clone --depth 1 --no-recurse-submodules [--branch <ref>]`; um ref nunca é uma opção) para `app_local_data_dir/plugin-staging` e devolve o
   manifesto, o conteúdo e o relatório de integridade dos ficheiros que CARREGAM (`integrity::plugin_report`, as regras
   da S1; uma ligação ou um ficheiro por ler é alto) — ou, num marketplace (`.claude-plugin/marketplace.json`), a lista
-  (só pastas do próprio repositório). `codev_plugin_install(root, staging, fingerprint, reason?)` só instala os ficheiros
+  com as origens do Claude Code (`codev_plugins::offer_of`): uma pasta do próprio repositório, `url`, `github` (`repo`)
+  e `git-subdir` (`url` + `path` + `ref`); um `sha` fixado não se cumpre (instala-se o que se reviu), um `command` ou uma
+  pasta fora do repositório não se buscam (`supported: false`). Medido com o `anthropics/claude-plugins-official`: as
+  200 entradas lêem-se e os plugins locais carregam; a S1 dá «alto» a 6 deles por frases que parecem injecção
+  (`<system>` num caminho, «you are now attempting») — instalá-los pede motivo, como deve
+  (`DXTUTOR_REAL_MARKETPLACE=<pasta> cargo test -p dxtutor-ide --lib real_marketplace -- --ignored --nocapture`). `codev_plugin_install(root, staging, fingerprint, reason?)` só instala os ficheiros
   revistos (a cópia sem ligações tem de dar a mesma impressão), um alto pede motivo, e grava a impressão em
   `~/.config/dxtutor/plugins.json`. Um plugin cujos ficheiros mudaram depois deixa de carregar (`plugins::active`) até
   ser instalado outra vez. `codev_plugin_remove`. Buscar, instalar e remover vão ao registo de auditoria antes e com o

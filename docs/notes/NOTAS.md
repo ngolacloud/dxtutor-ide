@@ -499,7 +499,7 @@ Um plugin no formato do Claude Code (.claude-plugin/plugin.json com skills/, com
 
 - Só na app desktop.
 - Os hooks, os servidores MCP e os programas de um plugin ficam de fora (o estado di-lo).
-- Um plugin de um marketplace que vive noutro repositório busca-se pelo repositório dele.
+- Um plugin de um marketplace que é um comando, ou uma pasta fora do repositório, não se busca: a lista di-lo.
 
 <sub>Cobre: `codev:hx-plugin-fetch`, `codev:hx-plugin-offer`, `codev:hx-plugin-remove`</sub>
 
