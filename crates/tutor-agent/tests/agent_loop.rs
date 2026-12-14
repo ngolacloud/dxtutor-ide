@@ -802,6 +802,83 @@ fn a_pre_tool_hook_blocks_before_the_human_is_asked_and_its_advice_reaches_the_p
     assert_eq!(res[1], ("r".into(), "read:b.rs".into(), false));
 }
 
+// ───── H7: subagent_stop and pre_compact hooks ─────
+
+#[cfg(unix)]
+fn hooks_in(json: &str) -> (tempfile::TempDir, Arc<tutor_agent::hooks::Hooks>) {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(d.path().join(".dxtutor")).unwrap();
+    std::fs::write(d.path().join(".dxtutor/hooks.json"), json).unwrap();
+    let h = tutor_agent::hooks::Hooks::load(d.path()).unwrap().unwrap();
+    (d, Arc::new(h))
+}
+
+#[cfg(unix)]
+#[test]
+fn a_subagent_stop_hook_adds_to_the_report_of_its_role() {
+    // the probe's schema has no `role`: the call is the default role, `explorer`
+    let (_d, hooks) = hooks_in(
+        r#"{"subagent_stop":[{"match":"explorer","command":"grep -q '\"result\":\"task:1\"' && { echo 'confirma no código' >&2; exit 2; }"},
+                             {"match":"implementer","command":"echo 'não é este' >&2; exit 2"}]}"#,
+    );
+    let log: Log = Default::default();
+    let mut h = harness(
+        vec![
+            resp(
+                StopReason::ToolUse,
+                vec![call("a", "task", json!({"x": "1"}))],
+            ),
+            resp(StopReason::EndTurn, vec![text("ok")]),
+        ],
+        vec![probe("task", true, 0, &log)],
+    );
+    h.agent.hooks = Some(hooks);
+    let mut t = Transcript::new();
+    run(&h, &mut t, Some("faz"), &mut allow).0.unwrap();
+    let res = results_of(&t.messages()[2]);
+    assert_eq!(res[0].1, "task:1\n\n[hook do projecto] confirma no código");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_pre_compact_hook_shapes_the_summary_or_refuses_compact() {
+    let (_d, keep) = hooks_in(r#"{"pre_compact":[{"command":"echo 'guarda a decisão do RF-3'"}]}"#);
+    let mut h = harness(
+        vec![
+            resp(StopReason::EndTurn, vec![text("Olá.")]),
+            resp(StopReason::EndTurn, vec![text("RESUMO")]),
+        ],
+        vec![],
+    );
+    h.agent.cfg.client_compaction_at = Some(1_000_000);
+    let mut t = Transcript::new();
+    run(&h, &mut t, Some("olá"), &mut allow).0.unwrap();
+    // refused: nothing is summarized, no request
+    let (_d2, no) = hooks_in(
+        r#"{"pre_compact":[{"command":"grep -q manual && { echo 'há uma revisão aberta' >&2; exit 2; }; exit 0"}]}"#,
+    );
+    h.agent.hooks = Some(no);
+    let n = h.provider.requests().len();
+    let mut evs = vec![];
+    h.agent.compact_now(&mut t, &mut |e| evs.push(e)).unwrap();
+    assert_eq!(t.len(), 2);
+    assert_eq!(h.provider.requests().len(), n);
+    assert!(evs.iter().any(
+        |e| matches!(e, AgentEvent::Notice { text } if text.contains("há uma revisão aberta"))
+    ));
+    // kept: the summary request carries what the project asks to keep
+    h.agent.hooks = Some(keep);
+    h.agent.compact_now(&mut t, &mut |_| {}).unwrap();
+    assert_eq!(t.len(), 3);
+    let ask = h.provider.requests().pop().unwrap();
+    assert!(ask
+        .messages
+        .last()
+        .unwrap()
+        .text()
+        .contains("guarda a decisão do RF-3"));
+}
+
 /// S4b: the host's advisor puts its note on the result of a call that ran — never on one that failed nor on
 /// one that did not run — so the model sees it while it writes.
 #[test]

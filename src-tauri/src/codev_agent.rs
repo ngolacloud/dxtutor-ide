@@ -1659,6 +1659,7 @@ pub fn send_with_images(
                 .get(&call.id)
                 .cloned()
                 .unwrap_or_default();
+            notify_hooks(&session, format!("o Co-Dev espera que revejas: {reason}"));
             emit(AgentEvent::HunkReview {
                 call: call.id.clone(),
                 hunks: call.hunks.clone(),
@@ -1690,6 +1691,10 @@ pub fn send_with_images(
             .lock()
             .unwrap()
             .insert(call.id.clone(), (tx, suggested_rule.clone()));
+        notify_hooks(
+            &session,
+            format!("o Co-Dev espera pela tua decisão ({}): {reason}", call.name),
+        );
         on_approval(&ApprovalRequest {
             call: call.clone(),
             reason,
@@ -2772,6 +2777,7 @@ fn settle_flow(s: &Session, emit: &dyn Fn(AgentEvent)) {
     };
     let question = s.flow.question.lock().unwrap().clone();
     if let Some(q) = question {
+        notify_hooks(s, format!("o Co-Dev perguntou: {q}"));
         emit(AgentEvent::Question { text: q.clone() });
         let issue = s.issue_key.lock().unwrap().clone();
         if let Some(k) = &issue {
@@ -3211,6 +3217,19 @@ fn clip_cmd(cmd: &str) -> String {
 }
 
 /// Espera pela decisão da UI, desistindo se a sessão for cancelada.
+/// H7: the project's `notification` hooks — the Co-Dev waits for the person. Off the turn's thread: they decide
+/// nothing and must not delay the question.
+fn notify_hooks(s: &Session, message: String) {
+    let Some(h) = s.agent.hooks.clone().filter(|h| h.has_notification()) else {
+        return;
+    };
+    std::thread::spawn(move || {
+        for n in h.notification(&message) {
+            eprintln!("{n}");
+        }
+    });
+}
+
 fn wait_decision(rx: &mpsc::Receiver<Decision>, cancel: &AtomicBool) -> Decision {
     loop {
         match rx.recv_timeout(Duration::from_millis(200)) {
@@ -3825,6 +3844,14 @@ pub fn close_keeping(id: &str, keep_worktree: bool) -> bool {
     let Some(s) = sessions().lock().unwrap().remove(id) else {
         return false;
     };
+    // H7: the project's session_end hooks (they decide nothing; off the caller's thread)
+    if let Some(h) = s.agent.hooks.clone() {
+        std::thread::spawn(move || {
+            for n in h.session_end("closed") {
+                eprintln!("{n}");
+            }
+        });
+    }
     if let Some(db) = &s.change_log {
         if let Ok(mut st) = tutor_board::project::ProjectStore::open(db) {
             let _ = st.release_session_claims(&claim_scope(&s.project_root).0, &s.id);

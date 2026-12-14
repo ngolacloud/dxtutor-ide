@@ -27,6 +27,16 @@
 //! W1 (docs/v2/AUDIT-harness-2.md): com os blocos ligados, o que um `post_tool` ou um `stop` escreve nos
 //! ficheiros do projecto volta pelo editor, como o de um `bash` ([`crate::bash_review`]): é reposto e proposto
 //! ao humano (chamada `<id>~h<n>`, ou `stop-<n>~h<n>`), e só fica o aceite.
+//!
+//! H7 (paridade com o Claude Desktop, docs/v2/AUDIT-harness-2.md §3):
+//! - `subagent_stop` (`match` sobre o papel; payload `{event, role, result, is_error}`): quando um sub-agente
+//!   (`task`) acaba. Exit 2 junta o stderr ao relatório que o modelo recebe (como o `post_tool`).
+//! - `pre_compact` (payload `{event, trigger: "auto"|"manual"}`): antes de o cliente resumir a conversa. O stdout
+//!   (exit 0) junta-se às instruções do resumo (o que tem de sobreviver); exit 2 adia-a (o stderr diz porquê) —
+//!   numa compactação automática o pedido segue sem ela.
+//! - `notification` (payload `{event, message}`): quando o Co-Dev espera pela pessoa (uma decisão, blocos para
+//!   rever). Não decide nada; corre fora do turno, sem o atrasar.
+//! - `session_end` (payload `{event, reason}`): quando a conversa fecha. Não decide nada.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -63,6 +73,14 @@ struct HookFile {
     session_start: Vec<HookDef>,
     #[serde(default)]
     prompt_submit: Vec<HookDef>,
+    #[serde(default)]
+    subagent_stop: Vec<HookDef>,
+    #[serde(default)]
+    pre_compact: Vec<HookDef>,
+    #[serde(default)]
+    notification: Vec<HookDef>,
+    #[serde(default)]
+    session_end: Vec<HookDef>,
 }
 
 struct Compiled {
@@ -77,6 +95,10 @@ pub struct Hooks {
     stop: Vec<Compiled>,
     session_start: Vec<Compiled>,
     prompt_submit: Vec<Compiled>,
+    subagent_stop: Vec<Compiled>,
+    pre_compact: Vec<Compiled>,
+    notification: Vec<Compiled>,
+    session_end: Vec<Compiled>,
     /// H1: the hooks run inside the project's OS sandbox, like the agent's commands.
     sandbox: Option<Arc<crate::os_sandbox::OsSandbox>>,
 }
@@ -147,6 +169,10 @@ impl Hooks {
             stop: compile(f.stop)?,
             session_start: compile(f.session_start)?,
             prompt_submit: compile(f.prompt_submit)?,
+            subagent_stop: compile(f.subagent_stop)?,
+            pre_compact: compile(f.pre_compact)?,
+            notification: compile(f.notification)?,
+            session_end: compile(f.session_end)?,
             sandbox: None,
         }))
     }
@@ -305,6 +331,87 @@ impl Hooks {
         ((!feedback.is_empty()).then(|| feedback.join("\n")), notes)
     }
 
+    /// H7: a sub-agent (`task`) with the role `role` ended. Feedback for the model (exit 2) and notices.
+    pub fn subagent_stop(
+        &self,
+        role: &str,
+        result: &str,
+        is_error: bool,
+    ) -> (Option<String>, Vec<String>) {
+        let payload = json!({ "event": "subagent_stop", "role": role, "result": result, "is_error": is_error });
+        let (mut feedback, mut notes) = (vec![], vec![]);
+        for h in Self::matching(&self.subagent_stop, role) {
+            let (code, _out, err) = self.run(h, &payload, None);
+            match code {
+                Some(0) => {}
+                Some(2) => feedback.push(err.trim().to_string()),
+                c => notes.push(format!(
+                    "hook subagent_stop «{}» terminou com {c:?}: {}",
+                    h.command,
+                    err.trim()
+                )),
+            }
+        }
+        ((!feedback.is_empty()).then(|| feedback.join("\n")), notes)
+    }
+
+    /// H7: before the client summarizes the conversation (`trigger`: `auto` or `manual`). `Allow(Some(text))`: what
+    /// the summary must keep; `Block(why)`: not now.
+    pub fn pre_compact(&self, trigger: &str) -> (PromptOutcome, Vec<String>) {
+        let payload = json!({ "event": "pre_compact", "trigger": trigger });
+        let (mut keep, mut notes) = (vec![], vec![]);
+        for h in &self.pre_compact {
+            let (code, out, err) = self.run(h, &payload, None);
+            match code {
+                Some(2) => return (PromptOutcome::Block(err.trim().to_string()), notes),
+                Some(0) if !out.trim().is_empty() => keep.push(out.trim().to_string()),
+                Some(0) => {}
+                c => notes.push(format!(
+                    "hook pre_compact «{}» terminou com {c:?}: {}",
+                    h.command,
+                    err.trim()
+                )),
+            }
+        }
+        (
+            PromptOutcome::Allow((!keep.is_empty()).then(|| keep.join("\n\n"))),
+            notes,
+        )
+    }
+
+    /// H7: whether there is a `notification` hook (the host runs it off the turn's thread).
+    pub fn has_notification(&self) -> bool {
+        !self.notification.is_empty()
+    }
+
+    /// H7: the Co-Dev waits for the person. Notices of the hooks that failed.
+    pub fn notification(&self, message: &str) -> Vec<String> {
+        let payload = json!({ "event": "notification", "message": message });
+        self.fire("notification", &self.notification, &payload)
+    }
+
+    /// H7: the conversation closed (`reason`). Notices of the hooks that failed.
+    pub fn session_end(&self, reason: &str) -> Vec<String> {
+        let payload = json!({ "event": "session_end", "reason": reason });
+        self.fire("session_end", &self.session_end, &payload)
+    }
+
+    /// Runs hooks that decide nothing; only the failures are said.
+    fn fire(&self, event: &str, list: &[Compiled], payload: &Value) -> Vec<String> {
+        list.iter()
+            .filter_map(|h| {
+                let (code, _out, err) = self.run(h, payload, None);
+                (code != Some(0)).then(|| {
+                    format!(
+                        "hook {event} «{}» terminou com {code:?}: {}",
+                        h.command,
+                        err.trim()
+                    )
+                })
+            })
+            .collect()
+    }
+
     /// No fim do turno. Devolve as linhas de saída para mostrar como aviso.
     pub fn stop(&self) -> Vec<String> {
         let payload = json!({ "event": "stop" });
@@ -418,6 +525,69 @@ mod tests {
             h.prompt_submit("faz o login").0,
             PromptOutcome::Allow(Some("lembra: testes primeiro".into()))
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn subagent_stop_matches_the_role_and_feeds_the_report() {
+        let (_d, h) = hooks(
+            r#"{"subagent_stop":[{"match":"implementer","command":"grep -q '\"is_error\":false' && { echo 'corre os testes' >&2; exit 2; } || exit 0"},
+                                 {"match":"explorer","command":"exit 5"}]}"#,
+        );
+        let (fb, notes) = h.subagent_stop("implementer", "feito", false);
+        assert_eq!(fb.as_deref(), Some("corre os testes"));
+        assert!(notes.is_empty());
+        assert_eq!(h.subagent_stop("implementer", "falhou", true).0, None);
+        let (fb, notes) = h.subagent_stop("explorer", "x", false);
+        assert_eq!(fb, None, "≠ 2 não dá feedback");
+        assert_eq!(notes.len(), 1);
+        assert_eq!(h.subagent_stop("reviewer", "x", false), (None, vec![]));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn pre_compact_keeps_or_postpones() {
+        let (_d, h) = hooks(
+            r#"{"pre_compact":[{"command":"grep -q manual && { echo 'agora não' >&2; exit 2; }; echo 'guarda o RF-3'"}]}"#,
+        );
+        assert_eq!(
+            h.pre_compact("auto").0,
+            PromptOutcome::Allow(Some("guarda o RF-3".into()))
+        );
+        assert_eq!(
+            h.pre_compact("manual").0,
+            PromptOutcome::Block("agora não".into())
+        );
+        let (_d, none) = hooks(r#"{"stop":[]}"#);
+        assert_eq!(
+            none.pre_compact("auto"),
+            (PromptOutcome::Allow(None), vec![])
+        );
+        assert!(!none.has_notification());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn notification_and_session_end_receive_the_payload() {
+        let (d, h) = hooks(
+            r#"{"notification":[{"command":"cat > notified.json"}],
+                "session_end":[{"command":"cat > ended.json; exit 3"}]}"#,
+        );
+        assert!(h.has_notification());
+        assert!(h.notification("espera por ti").is_empty());
+        let n: Value =
+            serde_json::from_str(&std::fs::read_to_string(d.path().join("notified.json")).unwrap())
+                .unwrap();
+        assert_eq!(
+            n,
+            json!({"event": "notification", "message": "espera por ti"})
+        );
+        let notes = h.session_end("closed");
+        assert_eq!(notes.len(), 1, "a falha diz-se");
+        let e: Value =
+            serde_json::from_str(&std::fs::read_to_string(d.path().join("ended.json")).unwrap())
+                .unwrap();
+        assert_eq!(e, json!({"event": "session_end", "reason": "closed"}));
     }
 
     #[test]
