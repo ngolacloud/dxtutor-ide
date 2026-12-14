@@ -80,6 +80,8 @@ export interface ComposerHost {
   /** Envia um pedido (o `handlePrompt` da feature: slash commands, missões, agente); `images` (H5c): as imagens
    *  anexadas, em base64. */
   send(q: string, images?: Array<{ name: string; data: string }>): void;
+  /** H7: a message written while the Co-Dev works enters the turn in progress (`true`); otherwise it is queued. */
+  interject?(q: string): Promise<boolean>;
   /** Pára a execução em curso (o botão enviar vira parar). */
   stop(): void;
   running(): boolean;
@@ -260,7 +262,9 @@ export function refreshComposer(): void {
         : mic === "busy"
           ? "A transcrever…"
           : running
-            ? "Põe outra mensagem na fila…"
+            ? host?.interject
+              ? "Escreve — entra no turno em curso (um /comando vai para a fila)…"
+              : "Põe outra mensagem na fila…"
             : planNext
               ? "O que queres planear?"
               : "Pede ao Co-Dev…";
@@ -463,6 +467,17 @@ export function submit(): void {
   }
   planNext = false;
   if (host.running()) {
+    // H7: plain text enters the turn in progress; a /command (or no agent to take it) waits in the queue
+    const h = host;
+    if (h.interject && !q.startsWith("/")) {
+      void h.interject(q).then((ok) => {
+        if (!ok) {
+          queue.push(q);
+          refreshComposer();
+        }
+      });
+      return;
+    }
     queue.push(q);
     refreshComposer();
     return;

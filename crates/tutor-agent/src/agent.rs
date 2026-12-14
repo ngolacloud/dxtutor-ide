@@ -12,7 +12,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -195,6 +195,53 @@ pub struct PendingCall {
     /// H5d: what the project's `pre_tool` hooks said before the human is asked (`None`: nothing).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hook: Option<HookAdvice>,
+    /// W3: why the model makes this call, in its own words — the prose it wrote just before it in the same
+    /// response ([`call_reasons`]); the host shows it on the call's hunks. `None`: it wrote nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+}
+
+/// The longest `why` kept for a call (the start of the prose, cut at a word).
+const WHY_MAX: usize = 400;
+
+/// W3: for each `tool_use` of a response, the text the model wrote before it (since the previous call, or the
+/// last text before it when it wrote nothing in between — a batch of calls after one explanation shares it),
+/// trimmed and at most [`WHY_MAX`] characters.
+pub fn call_reasons(content: &[Value]) -> HashMap<String, String> {
+    let mut out = HashMap::new();
+    let mut last = String::new();
+    let mut since = String::new();
+    for b in content {
+        match b["type"].as_str() {
+            Some("text") => {
+                if let Some(t) = b["text"].as_str() {
+                    since.push_str(t);
+                }
+            }
+            Some("tool_use") => {
+                let fresh = since.trim();
+                if !fresh.is_empty() {
+                    last = clip_why(fresh);
+                }
+                since.clear();
+                if let (Some(id), false) = (b["id"].as_str(), last.is_empty()) {
+                    out.insert(id.to_string(), last.clone());
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+fn clip_why(t: &str) -> String {
+    let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
+    if t.chars().count() <= WHY_MAX {
+        return t;
+    }
+    let cut: String = t.chars().take(WHY_MAX).collect();
+    let at = cut.rfind(' ').unwrap_or(cut.len());
+    format!("{}…", &cut[..at])
 }
 
 /// H5d: a `pre_tool` hook's advice on a call: ask the human (every mode), or no need to ask (never over a
@@ -422,6 +469,8 @@ struct TurnState {
     label: String,
     /// Já se tirou o checkpoint deste turno?
     checkpointed: bool,
+    /// W3: why the model makes each call of the response being run ([`call_reasons`]).
+    why: HashMap<String, String>,
 }
 
 /// S4b: given a call that ran without error (its name and input), a note for its result ([`Agent::advisor`]).
@@ -445,7 +494,15 @@ pub struct Agent {
     pub advisor: Option<Advisor>,
     /// H5b: the prompt tokens of the last request (when to compact on the client).
     last_prompt: std::sync::atomic::AtomicU64,
+    /// H7: what the person wrote while the turn ran. Each message enters the turn in progress — after the results
+    /// of the calls being answered, or, when the model had just finished, as a new message that keeps the turn
+    /// going — instead of waiting for the turn to end.
+    pub inbox: Arc<Mutex<Vec<String>>>,
 }
+
+/// H7: how a message written during the turn reaches the model (so it knows it came mid-turn).
+pub const INTERJECTION: &str =
+    "[A pessoa escreveu isto enquanto trabalhavas — tem-no em conta a partir de agora:]";
 
 /// H7: the web searches the server ran inside a response, as the UI shows any tool — a `tool_start` with the query
 /// and a `tool_result` with the results (title — address), or the error code. They already ran: nothing here
@@ -540,6 +597,7 @@ impl Agent {
             hunks: None,
             advisor: None,
             last_prompt: Default::default(),
+            inbox: Default::default(),
         }
     }
 
@@ -627,13 +685,23 @@ impl Agent {
 
     /// H5b: the summary of `messages[..cut]` (as a request would send them), by the session's own model, with no
     /// stream to the UI. `None` when the model gave no text.
-    fn summarize(&self, messages: &[Message], cut: usize) -> Result<Option<String>, ProviderError> {
+    fn summarize(
+        &self,
+        messages: &[Message],
+        cut: usize,
+        keep: Option<&str>,
+    ) -> Result<Option<String>, ProviderError> {
         let mut msgs = request_view(&messages[..cut], None);
+        // H7: what the project's `pre_compact` hooks say the summary must keep
+        let ask = match keep {
+            Some(k) => {
+                format!("{SUMMARY_REQUEST}\n\nThe project also asks the summary to keep:\n{k}")
+            }
+            None => SUMMARY_REQUEST.to_string(),
+        };
         match msgs.last_mut() {
-            Some(m) if m.role == Role::User => m
-                .content
-                .push(json!({"type": "text", "text": SUMMARY_REQUEST})),
-            _ => msgs.push(Message::user_text(SUMMARY_REQUEST)),
+            Some(m) if m.role == Role::User => m.content.push(json!({"type": "text", "text": ask})),
+            _ => msgs.push(Message::user_text(ask)),
         }
         let req = Request {
             model: self.cfg.model.clone(),
@@ -673,7 +741,18 @@ impl Agent {
         if latest_compaction(t.messages()).is_some_and(|(_, _, j)| j >= cut) {
             return None; // nothing new since the last compaction
         }
-        match self.summarize(t.messages(), cut) {
+        let keep = match self.pre_compact("auto", events) {
+            Ok(k) => k,
+            Err(why) => {
+                events(AgentEvent::Notice {
+                    text: format!(
+                        "um hook pre_compact adiou a compactação ({why}): o pedido segue sem ela"
+                    ),
+                });
+                return None;
+            }
+        };
+        match self.summarize(t.messages(), cut, keep.as_deref()) {
             Ok(Some(s)) => {
                 self.last_prompt.store(0, Ordering::Relaxed);
                 events(AgentEvent::Notice {
@@ -697,6 +776,25 @@ impl Agent {
                 });
                 None
             }
+        }
+    }
+
+    /// H7: the project's `pre_compact` hooks: `Ok(what to keep)`, or `Err(why)` when one asks to wait.
+    fn pre_compact(
+        &self,
+        trigger: &str,
+        events: &mut dyn FnMut(AgentEvent),
+    ) -> Result<Option<String>, String> {
+        let Some(h) = &self.hooks else {
+            return Ok(None);
+        };
+        let (outcome, notes) = h.pre_compact(trigger);
+        for text in notes {
+            events(AgentEvent::Notice { text });
+        }
+        match outcome {
+            crate::hooks::PromptOutcome::Allow(keep) => Ok(keep),
+            crate::hooks::PromptOutcome::Block(why) => Err(why),
         }
     }
 
@@ -727,8 +825,20 @@ impl Agent {
             });
             return Ok(outcome);
         }
+        let keep = match self.pre_compact("manual", events) {
+            Ok(k) => k,
+            Err(why) => {
+                events(AgentEvent::Notice {
+                    text: format!("um hook pre_compact recusou a compactação: {why}"),
+                });
+                events(AgentEvent::Done {
+                    outcome: outcome.clone(),
+                });
+                return Ok(outcome);
+            }
+        };
         let summary = self
-            .summarize(t.messages(), n)
+            .summarize(t.messages(), n, keep.as_deref())
             .map_err(AgentError::Provider)?
             .ok_or_else(|| AgentError::UnexpectedStop("the summary came back empty".into()))?;
         t.push(Message::assistant(vec![
@@ -778,6 +888,7 @@ impl Agent {
         let mut turn_state = TurnState {
             label,
             checkpointed: false,
+            why: HashMap::new(),
         };
         let mut pending: Option<(String, usize)> = None;
         let mut tracker = self
@@ -787,7 +898,7 @@ impl Agent {
 
         for _ in 0..self.cfg.max_iterations {
             if self.cancelled() {
-                return Ok(self.finish(TurnOutcome::Cancelled, events, &mut tracker));
+                return Ok(self.finish(TurnOutcome::Cancelled, events, &mut tracker, approve));
             }
             // H5b: a compaction found now stays pending until its answer arrives (it goes into that message)
             if pending.is_none() {
@@ -803,7 +914,7 @@ impl Agent {
             let resp = match self.ask(&req, events, tracker.as_mut()) {
                 Ok(r) => r,
                 Err(ProviderError::Cancelled) => {
-                    return Ok(self.finish(TurnOutcome::Cancelled, events, &mut tracker))
+                    return Ok(self.finish(TurnOutcome::Cancelled, events, &mut tracker, approve))
                 }
                 Err(e) => {
                     drop_hunks(&mut tracker, "the request to the model failed", events);
@@ -854,7 +965,12 @@ impl Agent {
                 StopReason::Refusal => {
                     // pode trazer um tool_use cortado: não entra no histórico, nada corre
                     let details = resp.stop_details.clone();
-                    return Ok(self.finish(TurnOutcome::Refused { details }, events, &mut tracker));
+                    return Ok(self.finish(
+                        TurnOutcome::Refused { details },
+                        events,
+                        &mut tracker,
+                        approve,
+                    ));
                 }
                 StopReason::MaxTokens if has_tools => {
                     drop_hunks(&mut tracker, "the response was cut short", events);
@@ -870,14 +986,25 @@ impl Agent {
                         TurnOutcome::Done { truncated: true },
                         events,
                         &mut tracker,
+                        approve,
                     ));
                 }
                 StopReason::EndTurn | StopReason::StopSequence => {
                     transcript.push(Message::assistant(resp.content));
+                    // H7: the person wrote while the model answered: the turn goes on with it
+                    let late = self.interjections(events);
+                    if !late.is_empty() {
+                        transcript.push(Message {
+                            role: Role::User,
+                            content: late,
+                        });
+                        continue;
+                    }
                     return Ok(self.finish(
                         TurnOutcome::Done { truncated: false },
                         events,
                         &mut tracker,
+                        approve,
                     ));
                 }
                 StopReason::PauseTurn | StopReason::Compaction => {
@@ -888,6 +1015,7 @@ impl Agent {
                 StopReason::ToolUse => {
                     let invalid: HashMap<String, String> =
                         resp.invalid_tool_inputs.iter().cloned().collect();
+                    turn_state.why = call_reasons(&resp.content);
                     let msg = Message::assistant(resp.content);
                     let calls = msg.tool_uses();
                     transcript.push(msg);
@@ -900,9 +1028,17 @@ impl Agent {
                         &mut turn_state,
                         tracker.as_mut(),
                     );
-                    transcript.push(Message::tool_results(&results));
+                    let mut answer = Message::tool_results(&results);
+                    // H7: what the person wrote meanwhile goes with the results
+                    answer.content.extend(self.interjections(events));
+                    transcript.push(answer);
                     if self.cancelled() {
-                        return Ok(self.finish(TurnOutcome::Cancelled, events, &mut tracker));
+                        return Ok(self.finish(
+                            TurnOutcome::Cancelled,
+                            events,
+                            &mut tracker,
+                            approve,
+                        ));
                     }
                     max_tokens = self.cfg.max_tokens;
                 }
@@ -912,7 +1048,75 @@ impl Agent {
                 }
             }
         }
-        Ok(self.finish(TurnOutcome::IterationLimit, events, &mut tracker))
+        Ok(self.finish(TurnOutcome::IterationLimit, events, &mut tracker, approve))
+    }
+
+    /// The project's `post_tool` hooks after a call that ran: their feedback (exit 2) goes with the result,
+    /// and (W1) what they write in the project goes back through the editor, like a `bash`'s.
+    fn post_hooks(
+        &self,
+        call: &crate::types::ToolUse,
+        out: &mut ToolOutput,
+        tracker: Option<&mut HunkTracker>,
+        approve: &mut dyn FnMut(&PendingCall) -> Decision,
+        events: &mut dyn FnMut(AgentEvent),
+    ) {
+        let Some(h) = &self.hooks else { return };
+        let commands = h.post_commands(&call.name);
+        if commands.is_empty() {
+            return;
+        }
+        let before = match (&tracker, &self.hunks) {
+            (Some(_), Some(_)) => crate::bash_review::Before::capture(&self.ctx.root),
+            _ => None,
+        };
+        let (feedback, notes) = h.post_tool(&call.name, &call.input, &out.content, out.is_error);
+        for text in notes {
+            events(AgentEvent::Notice { text });
+        }
+        if let Some(fb) = feedback {
+            out.content
+                .push_str(&format!("\n\n[hook do projecto] {fb}"));
+        }
+        if let (Some(before), Some(t), Some(files)) = (before, tracker, self.hunks.as_deref()) {
+            let writer = crate::bash_review::Writer::Hook;
+            if let Some((reviewed, kept)) = review_writes(
+                &before,
+                &format!("{}~h", call.id),
+                writer,
+                &commands.join(" ; "),
+                t,
+                files,
+                &self.ctx.root,
+                approve,
+                events,
+            ) {
+                out.content
+                    .push_str(&crate::bash_review::note(writer, &reviewed, &kept));
+            }
+        }
+    }
+
+    /// H7: the messages the person wrote during the turn, taken (each once).
+    pub fn take_inbox(&self) -> Vec<String> {
+        std::mem::take(&mut *self.inbox.lock().unwrap())
+            .into_iter()
+            .map(|t| t.trim().to_string())
+            .filter(|t| !t.is_empty())
+            .collect()
+    }
+
+    /// H7: the text blocks of the messages taken, and the notice that they entered the turn.
+    fn interjections(&self, events: &mut dyn FnMut(AgentEvent)) -> Vec<Value> {
+        let got = self.take_inbox();
+        if !got.is_empty() {
+            events(AgentEvent::Notice {
+                text: format!("{} mensagem(ns) tua(s) entrou(aram) no turno", got.len()),
+            });
+        }
+        got.into_iter()
+            .map(|t| json!({"type": "text", "text": format!("{INTERJECTION}\n{t}")}))
+            .collect()
     }
 
     fn finish(
@@ -920,6 +1124,7 @@ impl Agent {
         outcome: TurnOutcome,
         events: &mut dyn FnMut(AgentEvent),
         tracker: &mut Option<HunkTracker>,
+        approve: &mut dyn FnMut(&PendingCall) -> Decision,
     ) -> TurnOutcome {
         // no hunk outlives its turn: the UI must not wait on one
         let reason = match &outcome {
@@ -929,8 +1134,37 @@ impl Agent {
         };
         drop_hunks(tracker, reason, events);
         if let (Some(h), TurnOutcome::Done { .. }) = (&self.hooks, &outcome) {
+            let commands = h.stop_commands();
+            // W1: what a stop hook writes goes back through the editor too
+            let before = match (commands.is_empty(), tracker.is_some(), &self.hunks) {
+                (false, true, Some(_)) => crate::bash_review::Before::capture(&self.ctx.root),
+                _ => None,
+            };
             for text in h.stop() {
                 events(AgentEvent::Notice { text });
+            }
+            if let (Some(before), Some(t), Some(files)) =
+                (before, tracker.as_mut(), self.hunks.as_deref())
+            {
+                let stamp = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_nanos())
+                    .unwrap_or_default();
+                if let Some((reviewed, kept)) = review_writes(
+                    &before,
+                    &format!("stop-{stamp}~h"),
+                    crate::bash_review::Writer::Hook,
+                    &commands.join(" ; "),
+                    t,
+                    files,
+                    &self.ctx.root,
+                    approve,
+                    events,
+                ) {
+                    events(AgentEvent::Notice {
+                        text: crate::bash_review::hook_notice("stop", &reviewed, &kept),
+                    });
+                }
             }
         }
         events(AgentEvent::Done {
@@ -1024,6 +1258,7 @@ impl Agent {
                 command: tool.command_preview(&c.input),
                 hunks: plan.as_ref().map(|p| p.ids()).unwrap_or_default(),
                 hook,
+                why: turn.why.get(&c.id).cloned(),
             };
             let allowed: Result<(), String> = match (approve(&pending), plan) {
                 (Decision::Deny(why), plan) => {
@@ -1139,9 +1374,10 @@ impl Agent {
                 });
             }
             let group = &runnable[k..end];
-            // E1: with live hunks, the tree before a `bash` — what it writes goes back through the editor
+            // E1/W1: with live hunks, the tree before a call that runs a process (`bash`, `run_tests`, `lint`,
+            // an MCP tool) — what it writes goes back through the editor
             let bash_before = if group.len() == 1
-                && group[0].1.name() == "bash"
+                && group[0].1.writes_by_process()
                 && self.hunks.is_some()
                 && tracker.is_some()
             {
@@ -1194,17 +1430,31 @@ impl Agent {
             if let (Some(before), Some(t), Some(files)) =
                 (bash_before, tracker.as_deref_mut(), self.hunks.as_deref())
             {
-                if let Some(note) = review_bash(
+                let (call, tool) = (&calls[group[0].0], &group[0].1);
+                let writer = crate::bash_review::Writer::of_tool(&call.name);
+                let via = tool
+                    .command_preview(&call.input)
+                    .unwrap_or_else(|| call.name.clone());
+                let prefix = format!("{}~", call.id);
+                if let Some((reviewed, kept)) = review_writes(
                     &before,
-                    &calls[group[0].0],
+                    &prefix,
+                    writer,
+                    &via,
                     t,
                     files,
                     &self.ctx.root,
                     approve,
                     events,
                 ) {
-                    results[0].content.push_str(&note);
+                    results[0]
+                        .content
+                        .push_str(&crate::bash_review::note(writer, &reviewed, &kept));
                 }
+            }
+            // the project's post_tool hooks: their feedback goes with the result, what they write through the editor
+            for ((i, _), r) in group.iter().zip(results.iter_mut()) {
+                self.post_hooks(&calls[*i], r, tracker.as_deref_mut(), approve, events);
             }
             for ((i, _), r) in group.iter().zip(results) {
                 out[*i] = Some(r);
@@ -1224,9 +1474,10 @@ impl Agent {
             .zip(ran)
             .map(|((c, o), ran)| {
                 let mut o = o.unwrap_or_else(|| ToolOutput::err("não executada"));
-                // hooks post_tool do projecto: feedback (exit 2) vai junto do resultado
-                if let (true, Some(h)) = (ran, &self.hooks) {
-                    let (feedback, notes) = h.post_tool(&c.name, &c.input, &o.content, o.is_error);
+                // H7: a sub-agent ended — the project's subagent_stop hooks (the post_tool ones ran above, W1)
+                if let (true, Some(h), "task") = (ran, &self.hooks, c.name.as_str()) {
+                    let role = c.input["role"].as_str().unwrap_or("explorer");
+                    let (feedback, notes) = h.subagent_stop(role, &o.content, o.is_error);
                     for text in notes {
                         events(AgentEvent::Notice { text });
                     }
@@ -1302,25 +1553,32 @@ fn run_observed_group(
     })
 }
 
-/// E1: what a `bash` wrote in the project's text files is put back and proposed as hunks, one
-/// review per file (a `write` call `<bash id>~n` for the policy, the host and the editor); only what the
-/// human accepts is written. The note for the model says what happened to each file.
-fn review_bash(
+/// What [`review_writes`] did: each reviewed file's outcome, and the files kept as they were written.
+type Reviewed = (Vec<String>, Vec<(String, crate::bash_review::Kept)>);
+
+/// E1/W1: what a call or a hook wrote in the project's text files is put back and proposed as hunks, one
+/// review per file (a `write` call `<prefix>n` for the policy, the host and the editor, with `via` — the
+/// command, the tool or the hook — and `via_kind`); only what the human accepts is written. Returns what
+/// happened to each reviewed file and the files kept as they were written (`None`: nothing changed).
+#[allow(clippy::too_many_arguments)]
+fn review_writes(
     before: &crate::bash_review::Before,
-    call: &crate::types::ToolUse,
+    prefix: &str,
+    writer: crate::bash_review::Writer,
+    via: &str,
     tracker: &mut HunkTracker,
     files: &crate::tools::FileState,
     root: &std::path::Path,
     approve: &mut dyn FnMut(&PendingCall) -> Decision,
     events: &mut dyn FnMut(AgentEvent),
-) -> Option<String> {
+) -> Option<Reviewed> {
     use crate::bash_review as br;
     let sorted = br::sort(br::changes(before, root)?);
     if sorted.review.is_empty() && sorted.kept.is_empty() {
         return None;
     }
     let mut reviewed = vec![];
-    // every file goes back first: nothing of the command's is on disk while the human decides (I1)
+    // every file goes back first: nothing of the writer's is on disk while the human decides (I1)
     let mut back = vec![];
     for (path, old, new) in sorted.review {
         let abs = match crate::sandbox::resolve(root, &path) {
@@ -1333,22 +1591,23 @@ fn review_bash(
         match br::restore(&abs, old.as_deref()) {
             Ok(()) => back.push((path, abs, old, new)),
             Err(e) => reviewed.push(format!(
-                "{path}: não foi possível repô-lo ({e}); ficou como o comando o deixou"
+                "{path}: não foi possível repô-lo ({e}); ficou como foi escrito"
             )),
         }
     }
     for (n, (path, abs, old, new)) in back.into_iter().enumerate() {
-        let id = format!("{}~{}", call.id, n + 1);
+        let id = format!("{prefix}{}", n + 1);
         let plan = tracker.propose(&id, &abs, old.as_deref(), &new, events);
         let pending = PendingCall {
             id,
             name: "write".into(),
-            // `via`: the command that wrote it (the host says so in the review)
-            input: json!({ "path": path, "content": new, "via": call.input["command"] }),
+            // `via`: who wrote it (the host says so in the review)
+            input: json!({ "path": path, "content": new, "via": via, "via_kind": writer.kind() }),
             read_only: false,
             command: None,
             hunks: plan.ids(),
             hook: None,
+            why: None,
         };
         let (accepted, reasons, provisional) = match approve(&pending) {
             Decision::Allow => (plan.ids().into_iter().collect(), HashMap::new(), false),
@@ -1371,7 +1630,7 @@ fn review_bash(
         tracker.settle(&plan);
         reviewed.push(r.content);
     }
-    Some(br::note(&reviewed, &sorted.kept))
+    Some((reviewed, sorted.kept))
 }
 
 /// Rejects every hunk still open (`by: cancel`).
@@ -1384,4 +1643,44 @@ fn drop_hunks(tracker: &mut Option<HunkTracker>, reason: &str, events: &mut dyn 
 /// Atalho para hosts: cancela uma sessão (o loop pára no próximo ponto de verificação).
 pub fn cancel(flag: &AtomicBool) {
     flag.store(true, Ordering::Relaxed);
+}
+
+#[cfg(test)]
+mod why_tests {
+    use super::call_reasons;
+    use serde_json::json;
+
+    #[test]
+    fn each_call_gets_the_prose_written_before_it() {
+        let content = vec![
+            json!({"type": "text", "text": "The cache evicts the newest entry.\n\nI'll fix `pop_back`."}),
+            json!({"type": "tool_use", "id": "a", "name": "edit", "input": {}}),
+            json!({"type": "tool_use", "id": "b", "name": "edit", "input": {}}),
+            json!({"type": "text", "text": "  Now a test that guards it.  "}),
+            json!({"type": "tool_use", "id": "c", "name": "write", "input": {}}),
+        ];
+        let w = call_reasons(&content);
+        assert_eq!(
+            w["a"],
+            "The cache evicts the newest entry. I'll fix `pop_back`."
+        );
+        // a batch after one explanation shares it
+        assert_eq!(w["b"], w["a"]);
+        assert_eq!(w["c"], "Now a test that guards it.");
+    }
+
+    #[test]
+    fn no_prose_no_why_and_a_long_one_is_cut_at_a_word() {
+        let w =
+            call_reasons(&[json!({"type": "tool_use", "id": "a", "name": "edit", "input": {}})]);
+        assert!(w.is_empty());
+        let long = "word ".repeat(200);
+        let w = call_reasons(&[
+            json!({"type": "text", "text": long}),
+            json!({"type": "tool_use", "id": "a", "name": "edit", "input": {}}),
+        ]);
+        assert!(w["a"].ends_with('…'));
+        assert!(w["a"].chars().count() <= 401);
+        assert!(!w["a"].contains("wor…"));
+    }
 }

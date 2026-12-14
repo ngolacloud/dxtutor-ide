@@ -742,6 +742,23 @@ test("live hunks: opens with reviewEdits, saves before sending, and shows the re
   expect(t.calls).toContain("settled ✓ 1 alteração(ões) aplicada(s)");
 });
 
+test("W1: a validação diz que ficheiros os testes escreveram e foram repostos", async () => {
+  const t = setup();
+  t.setScript(() => {
+    t.emit({
+      kind: "validation",
+      status: "passed",
+      checks: [{ command: "npm test", ok: true, summary: "ok", restored: ["src/__snapshots__/a.snap"] }],
+      baseline: [{ command: "npm test", ok: true, summary: "ok", restored: ["src/__snapshots__/a.snap", "lint.out"] }],
+    });
+    t.emit(done());
+  });
+  await t.chat.send("muda isto");
+  expect(t.calls).toContain(
+    "note validation Validação passou (`npm test`): as alterações provisórias ficam. Os testes/lint escreveram `src/__snapshots__/a.snap`, `lint.out`: repostos como estavam (a validação nunca muda o projecto).",
+  );
+});
+
 test("RF-G06: a pergunta do Co-Dev aparece no chat e o evento é reconhecido", async () => {
   expect(parseAgentEvent({ session: "S1", event: { kind: "question", text: "cursor ou página?" } })).not.toBeNull();
   const t = setup();
@@ -928,4 +945,28 @@ test("H5c: as imagens anexadas seguem com a mensagem para o gateway, e a convers
   await t.chat.send("o que vês?", [{ name: "ecra.png", data: "iVBORw0KGgo=" }]);
   expect(t.gateway.send).toHaveBeenCalledWith("S1", "o que vês?", { kind: "chat" }, [{ name: "ecra.png", data: "iVBORw0KGgo=" }]);
   expect(shown).toEqual(["o que vês?\n\n🖼 ecra.png"]);
+});
+
+test("H7: uma mensagem escrita a meio do turno vai ao turno em curso e aparece como da pessoa; sem turno, não", async () => {
+  const t = setup();
+  const said: string[] = [];
+  (t.deps.presenter as unknown as { userMessage: (q: string) => void }).userMessage = (q: string) => said.push(q);
+  const interject = vi.fn(async () => true);
+  t.gateway.interject = interject;
+  expect(await t.chat.interject("antes de começar")).toBe(false); // no turn yet
+  let finish: () => void = () => undefined;
+  t.setScript(() => {
+    finish = () => t.emit(done());
+  });
+  const turn = t.chat.send("faz x");
+  await new Promise((r) => setTimeout(r, 5));
+  expect(await t.chat.interject("  usa tabs ")).toBe(true);
+  expect(interject).toHaveBeenCalledWith("S1", "usa tabs");
+  expect(said).toEqual(["faz x", "usa tabs"]);
+  interject.mockResolvedValueOnce(false); // the backend had no turn running any more
+  expect(await t.chat.interject("tarde demais")).toBe(false);
+  expect(said).toEqual(["faz x", "usa tabs"]);
+  finish();
+  await turn;
+  expect(await t.chat.interject("depois")).toBe(false);
 });

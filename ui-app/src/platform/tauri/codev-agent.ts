@@ -102,6 +102,8 @@ export const reviewAgentHunks = (sessionId: string, call: string, decisions: Hun
 export const overrideAgentViolation = (sessionId: string, call: string, adr: string): Promise<void> =>
   invoke<void>("codev_agent_override", { sessionId, call, adr });
 
+/** H7: a mensagem escrita com o turno a correr entra nele; `false`: nenhum turno corre. */
+export const interjectAgent = (sessionId: string, text: string): Promise<boolean> => invoke<boolean>("codev_agent_interject", { sessionId, text });
 export const cancelAgent = (sessionId: string): Promise<boolean> => invoke<boolean>("codev_agent_cancel", { sessionId });
 
 export const setAgentMode = (sessionId: string, mode: string): Promise<boolean> =>
@@ -156,3 +158,17 @@ export const mcpSignOut = (root: string, server: string): Promise<void> => invok
 /** Approves the changed definition of an MCP tool — the one reviewed (`hash`). */
 export const mcpApproveTool = (root: string, server: string, tool: string, hash: string): Promise<void> =>
   invoke<void>("codev_mcp_approve_tool", { root, server, tool, hash });
+
+/** H7: the person's plugins, as installed (`{dir, plugins}`). */
+export const listPlugins = (): Promise<unknown> => invoke<unknown>("codev_plugins");
+
+/** H7: fetches a plugin (`owner/repo` or an https:// git URL; `path` = its folder, `gitRef` = a branch or tag) for review. */
+export const fetchPlugin = (root: string, source: string, path: string | null, gitRef: string | null = null): Promise<unknown> =>
+  invoke<unknown>("codev_plugin_fetch", { root, source, path, gitRef });
+
+/** H7: installs a fetched plugin — the files reviewed (`fingerprint`); `reason` with a high finding. */
+export const installPlugin = (root: string, staging: string, fingerprint: string, reason: string | null): Promise<unknown> =>
+  invoke<unknown>("codev_plugin_install", { root, staging, fingerprint, reason });
+
+/** H7: removes an installed plugin. */
+export const removePlugin = (root: string, name: string): Promise<boolean> => invoke<boolean>("codev_plugin_remove", { root, name });

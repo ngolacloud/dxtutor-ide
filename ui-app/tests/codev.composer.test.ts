@@ -209,6 +209,38 @@ test("a trabalhar: o botão pára, Enter põe na fila e a fila sai no fim da exe
   expect(t.$("#cc-queue").hidden).toBe(true);
 });
 
+test("H7: a trabalhar, uma mensagem entra no turno em curso; um /comando ou uma recusa vão para a fila", async () => {
+  const t = setup();
+  const taken: string[] = [];
+  let accept = true;
+  t.host.interject = async (q) => {
+    taken.push(q);
+    return accept;
+  };
+  t.state.running = true;
+  composerRunChanged(true);
+  expect(t.$<HTMLTextAreaElement>("#ag-input").placeholder).toMatch(/entra no turno em curso/);
+  t.type("usa tabs, não espaços");
+  t.enter();
+  await new Promise((r) => setTimeout(r, 0));
+  expect(taken).toEqual(["usa tabs, não espaços"]);
+  expect(t.$("#cc-queue").hidden).toBe(true);
+  t.type("/compact");
+  t.enter();
+  await new Promise((r) => setTimeout(r, 0));
+  expect(taken.length).toBe(1);
+  expect(t.$("#cc-queue").textContent).toBe("1 na fila");
+  accept = false; // the turn had just ended: it waits for the next one
+  t.type("e os testes");
+  t.enter();
+  await new Promise((r) => setTimeout(r, 0));
+  expect(t.$("#cc-queue").textContent).toBe("2 na fila");
+  t.state.running = false;
+  composerRunChanged(false);
+  await new Promise((r) => setTimeout(r, 0));
+  expect(t.sent).toEqual(["/compact"]);
+});
+
 test("modos: o menu muda o modo de aprovação; Plano envia a próxima mensagem com /plano", () => {
   const t = setup();
   t.click("#cc-mode");

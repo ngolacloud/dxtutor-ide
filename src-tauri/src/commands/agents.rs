@@ -150,3 +150,67 @@ pub async fn agents_worktree_remove(
     })
     .await
 }
+
+/// W4: lança o ponto de entrada ACP do agente `agent` na pasta `root` (a aberta) e abre uma sessão. Só corre
+/// se `command` for a linha que a pessoa aprovou (o `agents_detect` mostra-a); cada escrita do agente vem
+/// depois ao editor como hunks, no evento `acp://event`.
+#[tauri::command]
+pub async fn agents_acp_start(
+    app: AppHandle,
+    root: String,
+    agent: String,
+    command: String,
+) -> Result<crate::acp_host::Started, String> {
+    blocking(move || {
+        let (_, _, shown) = crate::acp_host::command_line(&agent, &login_path())?;
+        if shown != command.trim() {
+            return Err(format!(
+                "the command changed since it was approved: {shown}"
+            ));
+        }
+        let emit: crate::acp_host::Emit = std::sync::Arc::new(move |v| {
+            use tauri::Emitter;
+            let _ = app.emit("acp://event", v);
+        });
+        crate::acp_host::start(&agent, Path::new(root.trim()), emit)
+    })
+    .await
+}
+
+/// W4: um pedido ao agente ACP `run`; acaba com o turno (`end_turn`, `cancelled`, `refusal`…).
+#[tauri::command]
+pub async fn agents_acp_prompt(run: String, text: String) -> Result<String, String> {
+    blocking(move || crate::acp_host::prompt(&run, &text)).await
+}
+
+/// W4: cancela o turno do agente ACP `run` (o que esperava pela pessoa é recusado).
+#[tauri::command]
+pub async fn agents_acp_cancel(run: String) -> Result<(), String> {
+    blocking(move || crate::acp_host::cancel(&run)).await
+}
+
+/// W4: a decisão da pessoa sobre os blocos de uma escrita do agente ACP `run`; só os aceites vão ao disco.
+#[tauri::command]
+pub async fn agents_acp_review(
+    run: String,
+    call: String,
+    decisions: Vec<crate::codev_agent::HunkVerdict>,
+) -> Result<(), String> {
+    blocking(move || crate::acp_host::review(&run, &call, &decisions)).await
+}
+
+/// W4: a resposta da pessoa a um pedido de permissão do agente ACP `run` (`option` omisso = recusado).
+#[tauri::command]
+pub async fn agents_acp_permission(
+    run: String,
+    request: String,
+    option: Option<String>,
+) -> Result<(), String> {
+    blocking(move || crate::acp_host::permission(&run, &request, option)).await
+}
+
+/// W4: pára o agente ACP `run` (o processo sai; o que esperava é recusado).
+#[tauri::command]
+pub async fn agents_acp_stop(run: String) -> Result<(), String> {
+    blocking(move || crate::acp_host::stop(&run)).await
+}
