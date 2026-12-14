@@ -12,6 +12,8 @@ export const CODEV_STREAM_MESSAGES = {
     stopReviewLead: "Stopped: the turn left {n} file(s) changed — {files}", stopKeep: "Keep", stopDiscard: "Discard (back to checkpoint {id})",
     applyCode: "Ask Co-Dev to make the change",
     applyAsk: "Make in the editor the change whose code you put in your last reply: change the files with edit_lines or edit (never paste the code in the chat).",
+    newFileTitle: "{name} (new)", newFileGone: "The Co-Dev's proposal for this file is no longer open: it was not created.",
+    wtTabTitle: "{name} · {branch}", wtGone: "No block of this session is open on this file any more: it was decided in the worktree.",
   },
   ptAO: {
     writing: "A escrever", openAt: "Abrir {path} na linha {line}",
@@ -22,6 +24,8 @@ export const CODEV_STREAM_MESSAGES = {
     stopReviewLead: "Parado: o turno deixou {n} ficheiro(s) alterado(s) — {files}", stopKeep: "Manter", stopDiscard: "Descartar (voltar ao checkpoint {id})",
     applyCode: "Pedir ao Co-Dev para fazer a alteração",
     applyAsk: "Faz no editor a alteração cujo código puseste na tua última resposta: muda os ficheiros com edit_lines ou edit (nunca colando o código no chat).",
+    newFileTitle: "{name} (novo)", newFileGone: "A proposta do Co-Dev para este ficheiro já não está aberta: não foi criado.",
+    wtTabTitle: "{name} · {branch}", wtGone: "Já não há blocos desta sessão abertos neste ficheiro: foram decididos na worktree.",
   },
 } satisfies Messages<string>;
 export type CodevStreamKey = keyof typeof CODEV_STREAM_MESSAGES.en;
