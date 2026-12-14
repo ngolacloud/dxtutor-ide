@@ -315,7 +315,9 @@ O primeiro pedido de uma conversa neste repositório desceu de ~17k para ~7k tok
   `bash` 20k caracteres (sobretudo o fim), a rede do loop 30k; cada corte diz como pedir o resto.
 - **Editar sem `read`** (H8, `tools::fs::edit_check`): um `edit` num ficheiro que o modelo viu pela shell (`cat -n`) ou
   num excerto do `grep` passa quando o `old_string` aparece EXACTAMENTE uma vez (a correspondência prova que o texto foi
-  visto); ambíguo, ausente ou `replace_all` pede o `read`. Um ficheiro lido e mudado desde a leitura continua recusado.
+  visto); ambíguo, ausente ou `replace_all` pede o `read`. No `edit_lines` (`hunks::plan_edit_lines`) a prova é uma
+  `anchor` não vazia que coincide com as linhas; inserir sem `read` continua recusado. Um ficheiro lido e mudado desde
+  a leitura continua recusado.
   Medido no H8: 21 edições recusadas e repetidas (≈ 15 % dos tokens de saída) em 4 das 5 tarefas difíceis.
 - **Conjunto 9** (`TOOLSET_VERSION`, hoje 21): `finish_issue` só nas sessões de uma issue, `arch_propose` só
   nas de arquitectura (`SessionMeta.scopes`, gravado; uma retoma usa o gravado). Mudar a descrição
