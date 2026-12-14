@@ -237,6 +237,10 @@ impl Redactor {
             Value::Array(a) => a.iter_mut().map(|x| self.mask_json_count(x)).sum(),
             // an image's bytes (base64) are never text to mask — changing them breaks the image: the source of
             // an image block (`{type: base64, data}`), a data URL (`image_url.url`) and Ollama's `images`
+            // H7: what the web search server tool returned (results with their `encrypted_content`, the citations
+            // of them) came from the server and goes back to it as it came: nothing of this machine is in it, and
+            // changing an encrypted field breaks the conversation
+            Value::Object(o) if server_web_block(o) => 0,
             Value::Object(o) => {
                 let base64_source = o.get("type").and_then(Value::as_str) == Some("base64");
                 o.iter_mut()
@@ -251,6 +255,15 @@ impl Redactor {
             _ => 0,
         }
     }
+}
+
+/// H7: a block the web search server tool produced — its result, or a citation of a result — that goes back to the
+/// server untouched (by the secrets' masking and by the personal data's placeholders).
+pub fn server_web_block(o: &serde_json::Map<String, Value>) -> bool {
+    matches!(
+        o.get("type").and_then(Value::as_str),
+        Some("web_search_tool_result" | "web_search_result_location")
+    )
 }
 
 /* ───── r23 F4 (X02): every outgoing LLM request is filtered ───── */
@@ -368,6 +381,26 @@ mod tests {
         assert_eq!(c[1]["source"]["data"], key);
         assert!(c[2]["image_url"]["url"].as_str().unwrap().ends_with(key));
         assert_eq!(v["messages"][0]["images"][0], key);
+    }
+
+    #[test]
+    fn what_the_web_search_server_tool_returned_goes_back_untouched() {
+        let r = Redactor::new();
+        let key = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123";
+        let result = serde_json::json!({"type": "web_search_tool_result", "tool_use_id": "srv1", "content": [
+            {"type": "web_search_result", "url": "https://x.ao", "title": key, "encrypted_content": key},
+        ]});
+        let cited = serde_json::json!({"type": "web_search_result_location", "url": "https://x.ao",
+            "cited_text": key, "encrypted_index": key});
+        let mut v = serde_json::json!({"messages": [{"content": [
+            result.clone(),
+            {"type": "text", "text": format!("my key {key}"), "citations": [cited.clone()]},
+        ]}]});
+        assert_eq!(r.mask_json_count(&mut v), 1, "only the text written here");
+        let c = &v["messages"][0]["content"];
+        assert_eq!(c[0], result);
+        assert_eq!(c[1]["citations"][0], cited);
+        assert!(!c[1]["text"].as_str().unwrap().contains(key));
     }
 
     #[test]

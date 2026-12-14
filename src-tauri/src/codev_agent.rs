@@ -129,6 +129,10 @@ pub struct StartSpec {
     /// workspace). Its test/lint commands replace `test_cmd`/`lint_cmd`, its instruction files join the
     /// root's, and a chat request may change only its files without asking. Ignored on a resume.
     pub project: Option<String>,
+    /// H7: the person turned web search on — the session gets Anthropic's web search server tool when its provider
+    /// is Claude (the API key's own; never through the organisation's gateway, which may not have it). Saved with the
+    /// session (`scopes`); ignored on a resume.
+    pub web_search: bool,
 }
 
 /// H1: the OS sandbox of a session (`None`: off by the spec, by a trusted project file, or not
@@ -266,6 +270,10 @@ pub fn provider_features(provider: &str) -> ProviderFeatures {
         effort: claude,
     }
 }
+
+/// H7: at most this many web searches in one request to the model (the server tool's `max_uses`): enough to look
+/// a question up from a few angles, not an open-ended crawl ($0.01 each, plus the tokens of their results).
+pub const WEB_SEARCHES_PER_REQUEST: u32 = 5;
 
 /// H5b: when a provider without server compaction compacts on the client (prompt tokens of the last request): a
 /// bit over half of Ollama's largest `num_ctx`, and well before the large contexts of the hosted models fill up.
@@ -901,6 +909,10 @@ pub fn start(
                     spec.lint_cmd.clone().filter(|c| !c.trim().is_empty()),
                 ),
             };
+            let mut scopes = session_scopes(&spec);
+            if spec.web_search && provider == "claude" {
+                scopes.push(session::SCOPE_WEB_SEARCH.to_string());
+            }
             let meta = SessionMeta {
                 id: new_id(),
                 root: root_s.clone(),
@@ -921,7 +933,7 @@ pub fn start(
                 mcp_tools: vec![], // preenchido abaixo, depois de ligar os servidores
                 provider,
                 lang: spec.lang.clone().filter(|l| !l.trim().is_empty()),
-                scopes: session_scopes(&spec),
+                scopes,
                 worktree: worktree.map(|w| w.display().to_string()),
                 project,
             };
@@ -1016,6 +1028,9 @@ pub fn start(
     // the human's review pauses often pass 5 minutes: the prefix (tools + system) lives an hour
     if meta.provider == "claude" {
         acfg.cache_ttl = CacheTtl::OneHour;
+    }
+    if meta.has_web_search() {
+        acfg.web_search = Some(WEB_SEARCHES_PER_REQUEST);
     }
     acfg.system = meta
         .system
@@ -4409,6 +4424,49 @@ mod tests {
         bad.root = other.path().display().to_string();
         assert!(start(bad, &key("sk"), None).is_err());
         assert!(start(spec(Some("../fora".into()), "x"), &key("sk"), None).is_err());
+    }
+
+    #[test]
+    fn web_search_is_the_persons_choice_only_with_claude_and_a_resume_keeps_it() {
+        let proj = tempfile::tempdir().unwrap();
+        let base = tempfile::tempdir().unwrap();
+        let root = proj.path().display().to_string();
+        let spec = |provider: &str, on: bool, resume: Option<String>| StartSpec {
+            root: root.clone(),
+            provider: Some(provider.into()),
+            web_search: on,
+            resume,
+            sessions_base: Some(base.path().to_path_buf()),
+            ..Default::default()
+        };
+        let id = start(spec("claude", true, None), &key("sk"), None).unwrap();
+        assert_eq!(
+            get(&id).unwrap().agent.cfg.web_search,
+            Some(WEB_SEARCHES_PER_REQUEST)
+        );
+        close(&id);
+        // a resume keeps it even when the switch is off now (the request prefix cannot change) ...
+        let rid = start(spec("claude", false, Some(id.clone())), &key("sk"), None).unwrap();
+        assert_eq!(
+            get(&rid).unwrap().agent.cfg.web_search,
+            Some(WEB_SEARCHES_PER_REQUEST)
+        );
+        close(&rid);
+        // ... a conversation started with it off never has it
+        let off = start(spec("claude", false, None), &key("sk"), None).unwrap();
+        assert_eq!(get(&off).unwrap().agent.cfg.web_search, None);
+        close(&off);
+        // and another provider never gets it, whatever the switch says
+        let other = start(spec("ollama", true, None), &key("sk"), None).unwrap();
+        assert_eq!(get(&other).unwrap().agent.cfg.web_search, None);
+        close(&other);
+        // nor a session from before the toolset 9, which "has" every scope
+        let old: SessionMeta = serde_json::from_value(serde_json::json!({
+            "id": "s", "root": "/p", "model": "m", "effort": "high", "system": [],
+            "test_cmd": null, "lint_cmd": null, "compaction": true, "created": 1, "toolset": 8,
+        }))
+        .unwrap();
+        assert!(old.has_scope(session::SCOPE_WEB_SEARCH) && !old.has_web_search());
     }
 
     #[test]

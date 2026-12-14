@@ -260,6 +260,7 @@ test("parse estreita os payloads do IPC e recusa formas desconhecidas", () => {
 
 test("rótulos, resumos e custo", () => {
   expect(describeCall("edit", { path: "src/a.rs" })).toBe("src/a.rs");
+  expect(describeCall("web_search", { query: "tauri 2.12 wry" })).toBe("tauri 2.12 wry");
   expect(describeCall("grep", { pattern: "TODO", glob: "*.ts" })).toBe("/TODO/ *.ts");
   expect(describeCall("bash", {}, "cargo test")).toBe("$ cargo test");
   // H5a: a page read names its URL (and where it continues)
@@ -275,6 +276,8 @@ test("rótulos, resumos e custo", () => {
   expect(costUSD("claude-opus-5-5", u(0, 1_000_000))).toBeCloseTo(20);
   expect(costUSD("claude-opus-5-5", u(0, 0, 1_000_000, 1_000_000))).toBeCloseTo(0.2 + 5);
   expect(costUSD("modelo-desconhecido", u(1, 1))).toBeNull();
+  // H7: each web search of the server's tool is a cent on top of the tokens
+  expect(costUSD("claude-opus-5-5", { ...u(1_000_000, 0), web_search_requests: 3 })).toBeCloseTo(4.03);
   expect(formatUsage("claude-opus-5-5", u(2000, 300, 10_000))).toBe("12k entrada (10k da cache) · 300 saída · $0.016");
 });
 

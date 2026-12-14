@@ -81,12 +81,22 @@ pub const SCOPE_DEBUG: &str = "debug";
 /// Toolset 23 (A2): o conjunto extra das sessões de preço (`/pricing`): a ferramenta `pricing` (factos medidos,
 /// a conta da estimativa e a verificação das fontes de `docs/pricing/estimate.md`).
 pub const SCOPE_PRICING: &str = "pricing";
+/// H7: the session has Anthropic's web search server tool (the person turned it on, and the provider is Claude).
+/// Asked with [`SessionMeta::has_web_search`], never `has_scope`: a session from before the toolset 9 has every
+/// scope, but never had this tool.
+pub const SCOPE_WEB_SEARCH: &str = "web_search";
 
 impl SessionMeta {
     /// Esta sessão tem o conjunto extra `scope`? Antes do toolset 9 todas as sessões tinham
     /// todas as ferramentas, por isso responde sim.
     pub fn has_scope(&self, scope: &str) -> bool {
         self.toolset < 9 || self.scopes.iter().any(|s| s == scope)
+    }
+
+    /// H7: this session's requests carry the web search server tool (decided when it started: a resume keeps it,
+    /// since it is part of the request prefix).
+    pub fn has_web_search(&self) -> bool {
+        self.provider == "claude" && self.scopes.iter().any(|s| s == SCOPE_WEB_SEARCH)
     }
 
     /// A língua em que esta sessão responde ([`crate::context::ReplyLang`]).

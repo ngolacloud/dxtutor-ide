@@ -120,6 +120,9 @@ export interface ComposerHost {
   /** RF-S02: the editor's writing pace (`slow`/`normal`/`fast`/`instant`). */
   writePace?(): string;
   setWritePace?(id: string): void;
+  /** H7: Anthropic's web search for the new conversations (only the Claude provider has it). */
+  webSearch?(): boolean;
+  setWebSearch?(on: boolean): void;
   /** Os modelos que um fornecedor lista ao vivo: os instalados no Ollama local (`provider` omisso ou
    *  `ollama`) ou as rotas do gateway da organização (`gateway`). */
   localModels(provider?: string): Promise<string[]>;
@@ -137,6 +140,7 @@ const P: Record<string, string> = {
   upload: '<path d="M8 11V3M5 6l3-3 3 3M3 11v2h10v-2"/>',
   at: '<circle cx="8" cy="8" r="2.4"/><path d="M10.4 8v1a1.8 1.8 0 0 0 3.6 0V8A6 6 0 1 0 11 13.2"/>',
   file: '<path d="M4 2h5l3 3v9H4z"/><path d="M9 2v3h3"/>',
+  globe: '<circle cx="8" cy="8" r="5.8"/><path d="M2.2 8h11.6M8 2.2c1.7 1.6 2.6 3.6 2.6 5.8S9.7 12.2 8 13.8C6.3 12.2 5.4 10.2 5.4 8S6.3 3.8 8 2.2"/>',
   image: '<rect x="2.5" y="3" width="11" height="10" rx="1.5"/><circle cx="6" cy="6.5" r="1.2"/><path d="m3 12 3.5-3.5 2.5 2.5 2-2 2.5 2.5"/>',
   close: '<path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/>',
   check: '<path d="m3.5 8.5 3 3 6-7"/>',
@@ -352,7 +356,11 @@ function popMarkup(): string {
         "Mencionar ficheiro do projecto",
         "O agente lê-o antes de responder",
         { ic: "at" },
-      )}${popItem("cc-ctx", "", "Incluir o ficheiro activo", "Contexto do editor", { ic: "file", check: host.ctxOn() })}</div>`;
+      )}${popItem("cc-ctx", "", "Incluir o ficheiro activo", "Contexto do editor", { ic: "file", check: host.ctxOn() })}${
+        host.webSearch && host.provider() === "claude"
+          ? popItem("cc-web", "", "Pesquisa na web", "Nas conversas novas · US$ 0,01 por pesquisa", { ic: "globe", check: host.webSearch() })
+          : ""
+      }</div>`;
     case "slash": {
       const list = filterActions(SLASH_ACTIONS, slashFilter);
       slashSel = Math.min(slashSel, Math.max(0, list.length - 1));
@@ -888,6 +896,16 @@ export function composerActions(): ActionTable {
       on: "click",
       run: () => {
         host?.toggleCtx();
+        if (open === "plus") renderPop();
+      },
+    },
+    "cc-web": {
+      on: "click",
+      run: () => {
+        if (!host?.webSearch || !host.setWebSearch) return;
+        const on = !host.webSearch();
+        host.setWebSearch(on);
+        host.toast(on ? "Pesquisa na web ligada: vale para as conversas novas" : "Pesquisa na web desligada nas conversas novas");
         if (open === "plus") renderPop();
       },
     },

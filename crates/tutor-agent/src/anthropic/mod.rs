@@ -27,6 +27,13 @@ pub const BETA_FALLBACKS: &str = "server-side-fallback-2026-07-01";
 /// Beta da compactação no servidor por limiar de tokens.
 pub const BETA_COMPACTION: &str = "compact-2026-01-12";
 /// Modelo por omissão do Co-Dev.
+/// H7: the web search server tool. The basic variant on purpose: the dynamic-filtering ones (`_20260209` and
+/// later) run in a code-execution container whose id would have to be carried across a `pause_turn` and the
+/// turns of the conversation; this one needs nothing but the request.
+pub const WEB_SEARCH_TOOL: &str = "web_search_20250305";
+/// The name the model calls it by (`server_tool_use.name`).
+pub const WEB_SEARCH_NAME: &str = "web_search";
+
 pub const DEFAULT_MODEL: &str = "claude-opus-5-5";
 
 /// Uma mensagem no formato da API. As `system` a meio vão com o conteúdo como texto
@@ -140,19 +147,25 @@ pub fn body(req: &Request) -> Result<Value, ProviderError> {
                 .collect(),
         );
     }
-    if !req.tools.is_empty() {
-        b["tools"] = Value::Array(
-            req.tools
-                .iter()
-                .map(|t| {
-                    let mut d = json!({ "name": t.name, "description": t.description, "input_schema": t.input_schema });
-                    if t.eager {
-                        d["eager_input_streaming"] = Value::Bool(true);
-                    }
-                    d
-                })
-                .collect(),
+    let mut tools: Vec<Value> = req
+        .tools
+        .iter()
+        .map(|t| {
+            let mut d = json!({ "name": t.name, "description": t.description, "input_schema": t.input_schema });
+            if t.eager {
+                d["eager_input_streaming"] = Value::Bool(true);
+            }
+            d
+        })
+        .collect();
+    // after the client tools, always in the same place: the request prefix does not move
+    if let Some(n) = req.web_search {
+        tools.push(
+            json!({ "type": WEB_SEARCH_TOOL, "name": WEB_SEARCH_NAME, "max_uses": n.max(1) }),
         );
+    }
+    if !tools.is_empty() {
+        b["tools"] = Value::Array(tools);
     }
     if req.fallbacks {
         b["fallbacks"] = json!("default");
@@ -383,6 +396,34 @@ mod tests {
         assert_eq!(b["tools"][1]["eager_input_streaming"], true);
         // por omissão, 5 minutos (sem `ttl`)
         assert!(b["system"][1]["cache_control"].get("ttl").is_none());
+    }
+
+    #[test]
+    fn web_search_is_the_last_tool_only_when_the_session_has_it() {
+        let b = body(&req()).unwrap();
+        assert!(b["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|t| t.get("type").is_none()));
+        let mut r = req();
+        r.web_search = Some(5);
+        let b = body(&r).unwrap();
+        let tools = b["tools"].as_array().unwrap();
+        assert_eq!(tools.len(), 3);
+        assert_eq!(tools[0]["name"], "read");
+        assert_eq!(
+            tools[2],
+            json!({"type": WEB_SEARCH_TOOL, "name": "web_search", "max_uses": 5})
+        );
+        // no beta: the server tool is GA
+        assert!(!headers(&Config::new("k"), &r)
+            .iter()
+            .any(|(k, v)| *k == "anthropic-beta" && v.contains("web")));
+        // without client tools it is the only one
+        r.tools.clear();
+        let b = body(&r).unwrap();
+        assert_eq!(b["tools"].as_array().unwrap().len(), 1);
     }
 
     #[test]

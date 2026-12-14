@@ -2758,6 +2758,31 @@ redireccionamento não é seguido (o URL novo é outra chamada, decidida de novo
 leitura» para o loop, para que os sub-agentes (só ferramentas de leitura e sem política) nunca cheguem à rede. Testes:
 `cargo test -p tutor-agent tools::web permissions::`.
 
+### Pesquisar na web (H7, a ferramenta do servidor da Anthropic)
+
+A pessoa liga-a no «+» do compositor («Pesquisa na web», `dx2.webSearch`, desligada por omissão) e vale para as
+conversas NOVAS: o `StartSpec.web_search` só conta com o fornecedor `claude` (a chave da pessoa; nunca pelo gateway da
+organização) e fica gravado na sessão (âmbito `web_search`, `SessionMeta::has_web_search` — nunca o `has_scope`, que dá
+todos os âmbitos às sessões de antes do conjunto 9); uma retoma mantém-no (faz parte do prefixo do pedido). Nenhuma
+versão nova do conjunto de ferramentas: as ferramentas do cliente não mudam.
+- **O pedido** leva, depois das ferramentas do cliente, `{"type": "web_search_20250305", "name": "web_search",
+  "max_uses": 5}` (`anthropic::WEB_SEARCH_TOOL`, `codev_agent::WEB_SEARCHES_PER_REQUEST`). A variante BÁSICA de
+  propósito: as de filtragem dinâmica (`_20260209` e seguintes) correm num contentor de execução de código cujo id teria de
+  passar pelos `pause_turn` e pelos turnos; esta não precisa de nada além do pedido. Sem beta.
+- **O servidor corre a pesquisa**: os blocos `server_tool_use`/`web_search_tool_result` ficam no histórico TAL COMO
+  VIERAM (o acumulador do SSE guarda os tipos que não conhece) e um `pause_turn` retoma como sempre. A UI vê cada
+  pesquisa como uma ferramenta (`agent::web_search_events`: `tool_start` com a `query`, `tool_result` com «N resultados» e
+  «título — endereço», ou o `error_code`); nada corre no IDE.
+- **A redacção e os marcadores de dados pessoais não tocam** nos resultados nem nas citações deles
+  (`redact::server_web_block`: `web_search_tool_result`, `web_search_result_location`): vêm do servidor, voltam a ele, e
+  mudar um `encrypted_content`/`encrypted_index` estraga a conversa. O que o modelo escreve na pesquisa já vai com os
+  marcadores (o e-mail real nunca chega ao motor de pesquisa).
+- **Custo:** `usage.server_tool_use.web_search_requests` → `Usage.web_search_requests`, US$ 0,01 cada por cima dos
+  tokens (`cost::WEB_SEARCH_USD`, `pricing.ts::WEB_SEARCH_USD`); o medidor das corridas sem janela conta-as.
+- Testes: `cargo test -p tutor-agent web_search a_web_search`, `cargo test -p tutor-protect web_search`,
+  `cargo test -p dxtutor-ide --lib web_search_is_the_persons`, `tests/codev.composer.test.ts` (H7),
+  `tests/workspace-projects.test.ts`, `tests/codev.agent-chat.test.ts`.
+
 ## Compactação para todos os fornecedores (H5b, `tutor_agent::agent`, `/compact`)
 
 O Claude compacta no servidor (beta `compact-2026-01-12`); os outros (Codex, Gemini, Ollama) compactam no CLIENTE:

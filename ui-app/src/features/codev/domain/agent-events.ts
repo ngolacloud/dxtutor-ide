@@ -13,6 +13,8 @@ export interface Usage {
   cache_creation_input_tokens: number;
   /** A parte de `cache_creation_input_tokens` escrita com TTL de 1 hora (custa 2× a entrada). */
   cache_creation_1h_input_tokens?: number;
+  /** H7: searches of the web search server tool (each costs $0.01 on top of the tokens). */
+  web_search_requests?: number;
 }
 
 export type StreamEvent =
@@ -217,6 +219,8 @@ export function describeCall(name: string, input: Record<string, unknown>, comma
       const detail = keys.map((k) => (typeof a[k] === "string" || typeof a[k] === "number" ? String(a[k]) : "")).filter(Boolean).join(" ");
       return s("action") + (detail ? ` ${detail}` : "");
     }
+    case "web_search":
+      return s("query");
     case "web_fetch":
       return s("url") + (typeof input.offset === "number" && input.offset > 0 ? ` @${input.offset}` : "");
     case "project_propose":
