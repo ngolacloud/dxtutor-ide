@@ -5,6 +5,10 @@ on:
   workflow_dispatch:
 jobs:
   build:
+    # A tag cria a release em rascunho: o GITHUB_TOKEN do repositório é só de leitura por omissão
+    # (a v0.7.0 construiu nos três sistemas e falhou ao criar a release: «Resource not accessible by integration»).
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -16,6 +20,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # O token pode escrever: não fica no .git/config para os scripts do `npm ci` e do build.
+        with: { persist-credentials: false }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22 }
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
