@@ -117,6 +117,10 @@ pub struct StartSpec {
     /// Toolset 23 (A2): a pricing session (the UI opens one for `/pricing`): it gets the `pricing` tool (measured
     /// facts, the estimate's arithmetic, the check of the estimate's sources). Saved with the session (`scopes`).
     pub pricing: bool,
+    /// H7: the `preview` tool of the desktop app (it asks the window for a screenshot of a localhost page). `Some`
+    /// gives a NEW session the scope `preview` (recorded); a session with the scope resumed without it (the headless
+    /// agent) gets [`crate::preview_tool::PreviewTool::headless`], so its tool list stays the same.
+    pub preview: Option<Arc<dyn Tool>>,
     /// Multi Co-Dev (phase 3): the folder the session works in — the project folder inside a linked
     /// git worktree of `root` on the issue's branch. The adapter resolves it from the app's Co-Dev
     /// worktrees (`tutor_eval::gitwork::codev::find`), never from a path the UI typed; only with
@@ -916,6 +920,9 @@ pub fn start(
             if spec.web_search && provider == "claude" {
                 scopes.push(session::SCOPE_WEB_SEARCH.to_string());
             }
+            if spec.preview.is_some() {
+                scopes.push(session::SCOPE_PREVIEW.to_string());
+            }
             let meta = SessionMeta {
                 id: new_id(),
                 root: root_s.clone(),
@@ -1126,6 +1133,7 @@ pub fn start(
                 Path::new(&place.board),
                 spec.change_log.as_deref(),
             ))
+            .chain(session_preview_tool(&meta, spec.preview.as_ref()))
             .chain(mcp_tools)
             .collect(),
     );
@@ -1279,6 +1287,16 @@ fn session_pricing_tool(
             board.to_path_buf(),
             db.map(Path::to_path_buf),
         )) as Arc<dyn Tool>
+    })
+}
+
+/// H7: the `preview` tool of a session created with it; after the `pricing` tool (the order is fixed). Resumed
+/// without a window, the same tool says it needs one (the request's tool list does not change).
+fn session_preview_tool(meta: &SessionMeta, tool: Option<&Arc<dyn Tool>>) -> Option<Arc<dyn Tool>> {
+    meta.has_preview().then(|| {
+        tool.cloned().unwrap_or_else(|| {
+            Arc::new(crate::preview_tool::PreviewTool::headless()) as Arc<dyn Tool>
+        })
     })
 }
 
@@ -4477,6 +4495,57 @@ mod tests {
         }))
         .unwrap();
         assert!(old.has_scope(session::SCOPE_WEB_SEARCH) && !old.has_web_search());
+    }
+
+    #[test]
+    fn the_preview_tool_enters_new_desktop_sessions_and_a_resume_keeps_it() {
+        let proj = tempfile::tempdir().unwrap();
+        let base = tempfile::tempdir().unwrap().keep();
+        let names = |id: &str| -> Vec<String> {
+            get(id)
+                .unwrap()
+                .agent
+                .tool_defs()
+                .into_iter()
+                .map(|d| d.name)
+                .collect()
+        };
+        let tool: Arc<dyn Tool> = Arc::new(crate::preview_tool::PreviewTool::new(
+            Arc::new(|_| {}),
+            Default::default(),
+        ));
+        let spec = |preview: Option<Arc<dyn Tool>>, resume: Option<String>| StartSpec {
+            root: proj.path().display().to_string(),
+            sessions_base: Some(base.clone()),
+            provider: Some("ollama".into()),
+            model: Some("qwen3:4b".into()),
+            sandbox: Some(false),
+            preview,
+            resume,
+            ..Default::default()
+        };
+        // the desktop app: a new session records the scope and has the tool
+        let id = start(spec(Some(tool.clone()), None), &key("sk"), None).unwrap();
+        assert!(names(&id).iter().any(|n| n == crate::preview_tool::NAME));
+        close(&id);
+        // resumed without a window (the headless agent): the recorded scope gives the same tool list (the tool then
+        // says it needs the window)
+        let rid = start(spec(None, Some(id.clone())), &key("sk"), None).unwrap();
+        let resumed = names(&rid);
+        assert!(resumed.iter().any(|n| n == crate::preview_tool::NAME));
+        close(&rid);
+        // without the desktop (headless, the eval): no tool, no scope
+        let other = start(spec(None, None), &key("sk"), None).unwrap();
+        assert!(!names(&other).iter().any(|n| n == crate::preview_tool::NAME));
+        close(&other);
+        // an older session never gets it, not even through «toolset < 9 had every scope»
+        let meta: SessionMeta = serde_json::from_value(serde_json::json!({
+            "id": "s", "root": "/p", "model": "m", "effort": "high", "system": [],
+            "test_cmd": null, "lint_cmd": null, "compaction": true, "created": 1,
+            "toolset": 8, "scopes": [],
+        }))
+        .unwrap();
+        assert!(session_preview_tool(&meta, Some(&tool)).is_none());
     }
 
     #[test]

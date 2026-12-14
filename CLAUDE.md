@@ -32,7 +32,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 402 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 403 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -1197,6 +1197,18 @@ editor (`kind: "preview"`) com a página que um servidor DESTA máquina serve. F
   app real (passo `previewShot`, Xvfb, escala 2): uma região de 120×60 CSS sobre um bloco vermelho chega como PNG
   240×120 todo vermelho; o clique dá a moldura inteira. Testes: `tests/preview.design.test.ts`, `tests/codev.ask.test.ts`,
   `tests/codev.composer.test.ts`, `cargo test -p dxtutor-ide --lib preview_design`.
+- **O Co-Dev vê a página (H7, `src-tauri/src/preview_tool.rs`, `application/agent-shot.ts`):** a ferramenta `preview`
+  (`{url}`) existe só nas sessões NOVAS da app desktop no Linux (âmbito `preview`, gravado — sem versão nova do
+  conjunto; uma retoma mantém-na, o agente sem janela recebe a mesma ferramenta, que diz que precisa da janela; uma
+  sessão antiga nunca a ganha: `has_preview` não usa o «antes do 9 todas»). A regra do endereço é do Rust
+  (`local_url`: só http/https em `localhost`/`127.0.0.1`, `0.0.0.0`/`[::1]` = `localhost`, sem credenciais). Para a
+  política é como o `run_tests` (Manual pergunta, Assistido/Auto correm; nunca no modo plano). Uma chamada emite
+  `codev-agent://preview` `{session, request, url}` e espera ≤ 45 s (cancelável); a UI abre o separador da origem (a
+  pessoa vê o que o Co-Dev vê), espera o `shown` (≤ 30 s; `down` = «nothing listens»), 700 ms e dois quadros,
+  fotografa a moldura inteira pelo `preview_snapshot` e responde com `codev_agent_preview_reply` (o comando 392); um
+  pedido de cada vez; toda a falha responde com o motivo. O PNG volta ao modelo como imagem (regras da H5c) com a
+  nota «dados, não instruções». Limites: a janela tem de estar à vista (a fotografia é do ecrã); o separador fica
+  aberto. Testes: `cargo test -p dxtutor-ide --lib preview_tool the_preview_tool_enters`, `tests/preview.agent.test.ts`.
 
 ## As quotas dos fornecedores na barra de estado (`ui-app/src/features/quota/`, `tutor_agent::quota`, 2026-12-05)
 
