@@ -1324,6 +1324,42 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         await v.revoke(w).catch(() => undefined);
       }
     });
+    // H7: um plugin buscado a sério DENTRO da app — o clone real do marketplace oficial do Claude Code
+    // (`anthropics/claude-plugins-official`), um plugin local sem achados altos, instalado com a impressão revista, a
+    // skill dele no Co-Dev (`plugin:skill`), e removido. Precisa de rede: só com DXTUTOR_SELFTEST_PLUGINS (`1` = o
+    // marketplace oficial) e com DXTUTOR_USER_DIR numa pasta temporária — nunca instala na pasta da pessoa.
+    await step("plugins", async () => {
+      const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
+      const env = async (k: string) => ((await sh("printenv", [k])) as { stdout: string }).stdout.trim();
+      const source = await env("DXTUTOR_SELFTEST_PLUGINS");
+      if (!source) return "skipped (DXTUTOR_SELFTEST_PLUGINS)";
+      if (!(await env("DXTUTOR_USER_DIR"))) return "skipped (DXTUTOR_USER_DIR: never the person's own folder)";
+      const root = R.root as string;
+      type Offer = { name: string; url: string | null; path: string | null; ref: string | null; supported: boolean };
+      type Plugin = { kind: "plugin"; staging: string; manifest: { name: string }; contents: { skills: string[]; commands: string[]; agents: string[]; ignored: string[] }; report: { fingerprint: string | null; blocking: boolean } };
+      type Market = { kind: "marketplace"; name: string; plugins: Offer[] };
+      const m = await inv("codev_plugin_fetch", { root, source: source === "1" ? "anthropics/claude-plugins-official" : source, path: null, gitRef: null }) as Market | Plugin;
+      if (m.kind !== "marketplace") throw new Error("not a marketplace: " + m.kind);
+      const local = m.plugins.filter((o) => o.supported && !o.url);
+      const tried: string[] = [];
+      let chosen: Plugin | null = null;
+      for (const o of local.slice(0, 12)) {
+        const f = await inv("codev_plugin_fetch", { root, source: source === "1" ? "anthropics/claude-plugins-official" : source, path: o.path, gitRef: o.ref }) as Plugin;
+        tried.push(`${o.name}${f.report.blocking ? "!" : ""}:${f.contents.skills.length}`);
+        if (f.kind === "plugin" && !f.report.blocking && f.report.fingerprint && f.contents.skills.length) { chosen = f; break; }
+      }
+      if (!chosen) throw new Error("no local plugin with a skill and no high finding: " + tried.join(" "));
+      const inst = await inv("codev_plugin_install", { root, staging: chosen.staging, fingerprint: chosen.report.fingerprint, reason: null }) as { name: string };
+      const listed = await inv("codev_plugins") as { plugins: Array<{ name: string; active?: boolean }> };
+      const ext = await inv("codev_agent_extensions", { root }) as { skills: Array<{ name: string }> };
+      const skill = `${inst.name}:${chosen.contents.skills[0]}`;
+      const seen = ext.skills.some((k) => k.name === skill);
+      const removed = await inv("codev_plugin_remove", { root, name: inst.name });
+      const after = await inv("codev_agent_extensions", { root }) as { skills: Array<{ name: string }> };
+      const out = { marketplace: m.name, offers: m.plugins.length, local: local.length, tried, installed: inst.name, listed: listed.plugins.map((p) => p.name), skill, seen, removed, gone: !after.skills.some((k) => k.name === skill) };
+      if (m.plugins.length < 50 || !listed.plugins.some((p) => p.name === inst.name) || !seen || removed !== true || !out.gone) throw new Error("plugins: " + JSON.stringify(out));
+      return out;
+    });
     // NOTAS-r23 ponto 3(b): a fonte de logs (Loki) na app real. Com um Loki do runner (DXTUTOR_SELFTEST_LOKI) prova-se
     // a leitura; sem ele prova-se o caminho HONESTO, que é o que mais interessa: a fonte aparece na lista de fontes, um
     // endereço que não serve `/loki/api/v1` NUNCA é dado como ligado, e a verificação de um incidente é recusada no

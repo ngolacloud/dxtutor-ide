@@ -3063,7 +3063,11 @@ di-lo). Regras, no Rust:
   `ui/plugin-messages.ts`), o diálogo de aprovação partilhado com o que carrega, o que fica de fora e os achados
   (`application/harness.ts::pluginApproval`).
 - Testes: `cargo test -p tutor-agent plugins::`, `cargo test -p dxtutor-ide --lib codev_plugins`,
-  `tests/codev.plugins.test.ts`.
+  `tests/codev.plugins.test.ts`. **Na app real** (rede, sem modelo): o passo `plugins` do auto-teste, com
+  `DXTUTOR_SELFTEST_PLUGINS=1` (o marketplace oficial) e `DXTUTOR_USER_DIR=<pasta temporária>` (sem ela salta: nunca
+  instala na pasta da pessoa) — busca o marketplace, o primeiro plugin local com uma skill e sem achados altos, instala-o
+  com a impressão revista, vê a skill `plugin:nome` no Co-Dev e remove-o (medido a 2026-12-14: 200 ofertas, o
+  `champion-kit`).
 
 ## A ferramenta `ide` e as skills do IDE (H3/H4, `src-tauri/src/ide_tool.rs`, `ide_tool/ops.rs`, `tutor_agent::extensions`)
 
