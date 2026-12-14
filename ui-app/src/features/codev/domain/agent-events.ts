@@ -409,7 +409,8 @@ export interface IntegrityFinding {
 /** What the integrity scan found in one project skill, command, hooks or MCP config
  *  (mirror of `tutor_agent::integrity::Report`). `key` is what `codev_agent_trust` takes. */
 export interface IntegrityReport {
-  kind: "skill" | "command" | "agent" | "hooks" | "mcp";
+  /** `plugin` (H7): the report of a plugin fetched for installing (never in the project's list) */
+  kind: "skill" | "command" | "agent" | "hooks" | "mcp" | "plugin";
   name: string;
   key: string;
   fingerprint: string | null;
@@ -507,7 +508,7 @@ export const mcpNeedsAttention = (s: McpServerInfo): boolean =>
   s.active && (s.pending.length > 0 || (s.transport === "http" && (s.auth === "needs_sign_in" || s.auth === "signed_out")));
 
 const CATEGORIES: IntegrityFinding["category"][] = ["injection", "secrets", "network", "destructive", "obfuscation"];
-const REPORT_KINDS: IntegrityReport["kind"][] = ["skill", "command", "agent", "hooks", "mcp"];
+const REPORT_KINDS: IntegrityReport["kind"][] = ["skill", "command", "agent", "hooks", "mcp", "plugin"];
 
 export function parseIntegrity(v: unknown): IntegrityReport[] {
   if (!Array.isArray(v)) return [];

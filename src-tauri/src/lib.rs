@@ -22,6 +22,7 @@ pub mod codev;
 pub mod codev_agent;
 mod codev_autonomy;
 mod codev_mcp;
+mod codev_plugins;
 mod codev_pr;
 mod codev_review;
 mod codev_security;
@@ -98,7 +99,8 @@ use commands::codev_agent::{
     codev_agent_permissions, codev_agent_review, codev_agent_rewind, codev_agent_save_permissions,
     codev_agent_send, codev_agent_sessions, codev_agent_set_mode, codev_agent_set_plan,
     codev_agent_start, codev_agent_trust, codev_agent_turn_file, codev_mcp_approve_tool,
-    codev_mcp_sign_in, codev_mcp_sign_out,
+    codev_mcp_sign_in, codev_mcp_sign_out, codev_plugin_fetch, codev_plugin_install,
+    codev_plugin_remove, codev_plugins,
 };
 use commands::codev_autonomy::{
     codev_autonomy_grant, codev_autonomy_pause, codev_autonomy_revoke, codev_autonomy_state,
@@ -1184,6 +1186,10 @@ pub fn run() {
             codev_mcp_sign_in,
             codev_mcp_sign_out,
             codev_mcp_approve_tool,
+            codev_plugins,
+            codev_plugin_fetch,
+            codev_plugin_install,
+            codev_plugin_remove,
             // Agentes externos (commands/agents.rs)
             agents_detect,
             agents_spawn,

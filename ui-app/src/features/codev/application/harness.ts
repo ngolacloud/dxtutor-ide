@@ -9,9 +9,10 @@ import type { AgentGateway } from "./ports";
 import { integrityTrustKind, type AgentEvent, type Checkpoint, type ExtensionsStatus, type IntegrityReport, type McpPendingChange, type Permissions, type TrustAsk, type TrustKind } from "../domain/agent-events";
 import { initialRun, reduceRun, turnStarted, type RunState } from "../domain/run-state";
 import { ptCopy, type CodevCopy } from "./messages";
+import { loadsOf, type FetchedPlugin, type PluginList, type PluginOffer } from "../domain/plugins";
 
 export interface HarnessDeps {
-  gateway: Pick<AgentGateway, "available" | "checkpoints" | "rewind" | "permissions" | "savePermissions" | "extensions" | "trust" | "mcpSignIn" | "mcpSignOut" | "mcpApproveTool">;
+  gateway: Pick<AgentGateway, "available" | "checkpoints" | "rewind" | "permissions" | "savePermissions" | "extensions" | "trust" | "mcpSignIn" | "mcpSignOut" | "mcpApproveTool" | "plugins" | "pluginFetch" | "pluginInstall" | "pluginRemove">;
   /** The open agent session, if any. */
   session(): string | null;
   root(): string;
@@ -43,6 +44,10 @@ export interface HarnessState {
   permissions: Permissions | null;
   extensions: ExtensionsStatus | null;
   available: boolean;
+  /** H7: the person's plugins (null: not read yet, or a backend without them) */
+  plugins?: PluginList | null;
+  /** H7: a marketplace just fetched — its plugins to pick from */
+  offers?: { source: string; name: string; plugins: PluginOffer[] } | null;
 }
 
 export function makeHarness(deps: HarnessDeps) {
@@ -73,6 +78,42 @@ export function makeHarness(deps: HarnessDeps) {
     }
   }
 
+  async function refreshPlugins(): Promise<void> {
+    if (!deps.gateway.plugins) return;
+    try {
+      set({ plugins: await deps.gateway.plugins() });
+    } catch (e) {
+      err(e);
+    }
+  }
+
+  /** H7: what was fetched — a marketplace's list, or a plugin reviewed in the approval dialog and installed. */
+  async function fetchPlugin(source: string, path: string | null): Promise<void> {
+    const src = source.trim();
+    if (!src) return deps.notify(copy("pluginSourceMissing"));
+    if (!deps.gateway.pluginFetch || !deps.gateway.pluginInstall || !deps.approve) return;
+    let f: FetchedPlugin;
+    try {
+      f = await deps.gateway.pluginFetch(deps.root(), src, path);
+    } catch (e) {
+      return err(e);
+    }
+    if (f.kind === "marketplace") {
+      set({ offers: { source: f.source || src, name: f.name, plugins: f.plugins } });
+      return deps.notify(copy("pluginMarketplace", { name: f.name || src, n: f.plugins.length }));
+    }
+    const d = await deps.approve(pluginApproval(f, copy));
+    if (!d.approved || !f.report.fingerprint) return;
+    try {
+      await deps.gateway.pluginInstall(deps.root(), f.staging, f.report.fingerprint, d.reason?.trim() || null);
+      set({ offers: null });
+      deps.notify(copy("pluginInstalled", { name: f.name }));
+    } catch (e) {
+      err(e);
+    }
+    await Promise.all([refreshPlugins(), refreshExtensions()]);
+  }
+
   async function refresh(): Promise<void> {
     const available = deps.gateway.available();
     set({ available });
@@ -82,6 +123,7 @@ export function makeHarness(deps: HarnessDeps) {
       refreshCheckpoints(),
       deps.gateway.permissions(root).then((p) => set({ permissions: p }), err),
       deps.gateway.extensions(root).then((x) => set({ extensions: x }), err),
+      refreshPlugins(),
     ]);
   }
 
@@ -184,7 +226,50 @@ export function makeHarness(deps: HarnessDeps) {
       }
       await refreshExtensions();
     },
+    /** H7: fetches a plugin from `owner/repo` or an https:// git URL (a marketplace lists its plugins). */
+    pluginFetch: (source: string): Promise<void> => fetchPlugin(source, null),
+    /** H7: fetches one plugin of the marketplace just listed, by its folder. */
+    pluginOffer: (path: string): Promise<void> => (st.offers ? fetchPlugin(st.offers.source, path) : Promise.resolve()),
+    async pluginRemove(name: string): Promise<void> {
+      if (!deps.gateway.pluginRemove || !deps.confirm(copy("pluginRemoveConfirm", { name }))) return;
+      try {
+        if (await deps.gateway.pluginRemove(deps.root(), name)) deps.notify(copy("pluginRemoved", { name }));
+      } catch (e) {
+        err(e);
+      }
+      await Promise.all([refreshPlugins(), refreshExtensions()]);
+    },
     open: (path: string, line?: number): void => deps.open(path, line),
+  };
+}
+
+/** H7: the approval request of installing a plugin: what loads, what is left out, the files reviewed and every
+ *  finding; a reason when one is high (the backend requires it too). */
+export function pluginApproval(f: Extract<FetchedPlugin, { kind: "plugin" }>, copy: CodevCopy): HarnessApproval {
+  const r = f.report;
+  const high = r.findings.filter((x) => x.severity === "high").length;
+  const items = r.findings.slice(0, MAX_LISTED).map((x) =>
+    copy("integrityItem", { severity: x.severity, category: x.category, file: x.file, line: x.line, excerpt: x.excerpt }),
+  );
+  if (r.findings.length > MAX_LISTED) items.push(`… +${r.findings.length - MAX_LISTED}`);
+  const loads = loadsOf(f.name, f.contents);
+  const note = [copy("pluginNote"), f.replaces ? copy("pluginReplaces") : ""].filter(Boolean).join(" ");
+  return {
+    title: copy("pluginInstallTitle", { name: f.name, version: f.version ? ` ${f.version}` : "" }),
+    command: copy("pluginInstallCommand", {
+      name: f.name,
+      source: f.source,
+      loads: loads.length ? loads.join(", ") : copy("pluginNothing"),
+      ignored: f.contents.ignored.length ? f.contents.ignored.join(", ") : copy("pluginNothing"),
+      files: [...r.files, ...r.unread].join(", "),
+    }),
+    destructive: high > 0,
+    reasonRequired: high > 0,
+    list: {
+      heading: r.findings.length ? copy("pluginHeading", { high, medium: r.findings.length - high }) : copy("pluginClean"),
+      items,
+      note,
+    },
   };
 }
 
@@ -221,7 +306,7 @@ const MAX_LISTED = 40;
  *  is high (the backend requires it too). */
 export function integrityApproval(r: IntegrityReport, copy: CodevCopy): HarnessApproval {
   const high = r.findings.filter((f) => f.severity === "high").length;
-  const what = copy(r.kind === "skill" ? "integritySkill" : r.kind === "command" ? "integrityCommandKind" : r.kind === "agent" ? "integrityAgentKind" : r.kind === "hooks" ? "integrityHooks" : "integrityMcp");
+  const what = copy(r.kind === "skill" ? "integritySkill" : r.kind === "command" ? "integrityCommandKind" : r.kind === "agent" ? "integrityAgentKind" : r.kind === "plugin" ? "integrityPluginKind" : r.kind === "hooks" ? "integrityHooks" : "integrityMcp");
   const items = r.findings.slice(0, MAX_LISTED).map((f) =>
     copy("integrityItem", { severity: f.severity, category: f.category, file: f.file, line: f.line, excerpt: f.excerpt }),
   );

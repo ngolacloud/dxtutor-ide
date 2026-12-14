@@ -13,9 +13,12 @@ import { integrityTrustKind, type IntegrityReport, type McpServerInfo, type Trus
 import { translator } from "../../../app/i18n";
 import { CODEV_MCP_MESSAGES } from "./mcp-messages";
 import { CODEV_INTEGRITY_MESSAGES } from "./integrity-messages";
+import { CODEV_PLUGIN_MESSAGES } from "./plugin-messages";
+import { loadsOf } from "../domain/plugins";
 
 const tm = translator(CODEV_MCP_MESSAGES);
 const ti = translator(CODEV_INTEGRITY_MESSAGES);
+const tp = translator(CODEV_PLUGIN_MESSAGES);
 
 const ago = (ms: number, now: number): string => {
   const m = Math.max(0, Math.round((now - ms) / 60000));
@@ -187,12 +190,49 @@ function extensionsSection(st: HarnessState): string {
   );
 }
 
+/** H7: the person's plugins — fetch one to review, a marketplace's list, and the installed ones. Only with a backend
+ *  that has them (`plugins` read). */
+export function pluginsSection(st: HarnessState): string {
+  const list = st.plugins;
+  if (!list) return "";
+  const offers = st.offers
+    ? `<div class="hx-row"><b>${esc(tp("offers", { name: st.offers.name || st.offers.source }))}</b></div>${st.offers.plugins
+        .map(
+          (o) =>
+            `<div class="hx-row hx-plugin-offer"><code>${esc(o.name)}</code> <span class="hx-dim">${esc(o.description)}</span> ${
+              o.path ? `<button class="hx-btn" data-action="hx-plugin-offer" data-on="${esc(o.path)}"><span>${esc(tp("pick"))}</span></button>` : `<span class="hx-dim">${esc(tp("elsewhere"))}</span>`
+            }</div>`,
+        )
+        .join("")}`
+    : "";
+  const rows = list.plugins.length
+    ? list.plugins
+        .map((p) => {
+          const loads = loadsOf(p.name, p.contents);
+          return `<div class="hx-row hx-plugin"><b>${esc(p.name)}</b>${p.version ? ` <span class="hx-dim">${esc(p.version)}</span>` : ""} ${
+            p.changed ? `<span class="hx-warn">${esc(tp("changed"))}</span>` : `<span class="hx-ok">${esc(tp("loads", { n: loads.length }))}</span>`
+          } <button class="hx-btn" data-action="hx-plugin-remove" data-on="${esc(p.name)}"><span>${esc(tp("remove"))}</span></button></div>
+          <div class="hx-row hx-dim">${esc(p.description)}${p.source ? ` · <code>${esc(p.source)}</code>` : ""}</div>${
+            loads.length ? `<div class="hx-row">${loads.map((l) => `<code>${esc(l)}</code>`).join(" ")}</div>` : ""
+          }${p.contents.ignored.length ? `<div class="hx-row hx-dim">${esc(tp("leftOut", { list: p.contents.ignored.join(", ") }))}</div>` : ""}${
+            p.reason ? `<div class="hx-row hx-warn">${esc(tp("installedWith", { reason: p.reason }))}</div>` : ""
+          }`;
+        })
+        .join("")
+    : `<div class="hx-row hx-dim">${esc(tp("none"))}</div>`;
+  return sec(
+    tp("title"),
+    `<div class="hx-dim">${esc(tp("intro"))}</div>
+     <div class="hx-row"><input class="inp hx-plugin-src" id="hx-plugin-src" placeholder="${esc(tp("placeholder"))}" spellcheck="false"> <button class="hx-btn pri" data-action="hx-plugin-fetch" title="${esc(tp("fetchTitle"))}"><span>${esc(tp("fetch"))}</span></button></div>${offers}${rows}`,
+  );
+}
+
 export function renderHarness(st: HarnessState, model: string, now: number): string {
   if (!st.available) {
     return `<div class="hx-run"><div class="hx-empty"><b>Co-Dev run</b><p>The agent's plan, tasks, checkpoints, permissions and extensions live in the desktop app, with a folder open and a provider with an agent (Claude, Codex, Gemini or Ollama).</p></div></div>`;
   }
   return `<div class="hx-run"><div class="hx-top"><b>Co-Dev run</b>${st.run.running ? `<span class="hx-live">running</span>` : ""}<span class="hx-sp"></span><button class="hx-btn" data-action="hx-refresh"><span>Refresh</span></button></div>
-    <div class="hx-cols"><div class="hx-col">${runSection(st, model)}</div><div class="hx-col">${checkpointsSection(st, now)}${permissionsSection(st)}${extensionsSection(st)}</div></div></div>`;
+    <div class="hx-cols"><div class="hx-col">${runSection(st, model)}</div><div class="hx-col">${checkpointsSection(st, now)}${permissionsSection(st)}${extensionsSection(st)}${pluginsSection(st)}</div></div></div>`;
 }
 
 /** Mounts the tab and repaints it on every change while it is on screen. */
@@ -200,9 +240,9 @@ export function makeHarnessView(state: () => HarnessState, onChange: (f: () => v
   let host: HTMLElement | null = null;
   const paint = (): void => {
     if (!host || !host.isConnected) return;
-    // never repaint under a rule being typed (the textarea would lose its text)
+    // never repaint under a rule or a plugin source being typed (the field would lose its text)
     const a = document.activeElement;
-    if (a && host.contains(a) && a.tagName === "TEXTAREA") return;
+    if (a && host.contains(a) && (a.tagName === "TEXTAREA" || a.tagName === "INPUT")) return;
     host.innerHTML = renderHarness(state(), model(), now());
   };
   onChange(paint);

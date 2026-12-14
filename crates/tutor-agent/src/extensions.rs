@@ -305,6 +305,10 @@ pub fn all_commands_with(root: &Path, user: Option<&Path>) -> Vec<Command> {
         .collect();
     own.extend(mine.iter().map(|c| c.name.clone()));
     v.extend(mine);
+    // H7: the person's plugins (`<plugin>:<name>`)
+    let theirs: Vec<Command> = user.map(crate::plugins::commands).unwrap_or_default();
+    own.extend(theirs.iter().map(|c| c.name.clone()));
+    v.extend(theirs);
     v.extend(
         builtin_commands()
             .into_iter()
@@ -478,7 +482,11 @@ pub fn commands(root: &Path) -> Vec<Command> {
 }
 
 /// The `<name>.md` commands of a folder; `withheld` leaves one out.
-fn read_commands(dir: &Path, user: bool, withheld: impl Fn(&str) -> bool) -> Vec<Command> {
+pub(crate) fn read_commands(
+    dir: &Path,
+    user: bool,
+    withheld: impl Fn(&str) -> bool,
+) -> Vec<Command> {
     let Ok(rd) = std::fs::read_dir(dir) else {
         return vec![];
     };
@@ -574,7 +582,12 @@ pub fn skills(root: &Path) -> Vec<Skill> {
 /// H7: the person's own skills (`<user dir>/skills/<name>/SKILL.md`), by name. Theirs: no trust step (a
 /// repository cannot write them), the same name rules as the project's.
 pub fn user_skills(dir: &Path) -> Vec<Skill> {
-    let Ok(rd) = std::fs::read_dir(dir.join("skills")) else {
+    read_skills(&dir.join("skills"))
+}
+
+/// The `<name>/SKILL.md` skills of a folder, marked as the person's (theirs, or a plugin they installed).
+pub(crate) fn read_skills(dir: &Path) -> Vec<Skill> {
+    let Ok(rd) = std::fs::read_dir(dir) else {
         return vec![];
     };
     let mut v: Vec<Skill> = rd
@@ -628,6 +641,8 @@ pub fn all_skills_with(root: &Path, user: Option<&Path>) -> Vec<Skill> {
         .collect();
     own.extend(mine.iter().map(|s| s.name.clone()));
     v.extend(mine);
+    // H7: the person's plugins (`<plugin>:<name>`)
+    v.extend(user.map(crate::plugins::skills).unwrap_or_default());
     v.extend(
         BUILTIN_SKILLS
             .iter()
@@ -659,7 +674,11 @@ pub struct AgentDef {
     pub user: bool,
 }
 
-fn read_agents(dir: &Path, user: bool, withheld: impl Fn(&str) -> bool) -> Vec<AgentDef> {
+pub(crate) fn read_agents(
+    dir: &Path,
+    user: bool,
+    withheld: impl Fn(&str) -> bool,
+) -> Vec<AgentDef> {
     let Ok(rd) = std::fs::read_dir(dir) else {
         return vec![];
     };
@@ -684,7 +703,7 @@ fn read_agents(dir: &Path, user: bool, withheld: impl Fn(&str) -> bool) -> Vec<A
             let tools: Vec<String> = match get(&kv, "tools") {
                 Some(list) => list
                     .split(',')
-                    .map(|t| t.trim().to_string())
+                    .map(|t| t.trim().to_ascii_lowercase())
                     .filter(|t| AGENT_TOOLS.contains(&t.as_str()))
                     .collect(),
                 None => AGENT_TOOLS.iter().map(|t| t.to_string()).collect(),
@@ -729,6 +748,8 @@ pub fn all_agents_with(root: &Path, user: Option<&Path>) -> Vec<AgentDef> {
             .into_iter()
             .filter(|a| !own.contains(&a.name)),
     );
+    // H7: the person's plugins (`<plugin>:<name>`)
+    v.extend(user.map(crate::plugins::agents).unwrap_or_default());
     v
 }
 

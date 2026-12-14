@@ -325,6 +325,26 @@ export const CODEV_NOTES: FeatureNotes = {
       covers: ["codev:hx-mcp-signin", "codev:hx-mcp-signout", "codev:hx-mcp-review"],
     },
     {
+      title: "Instalar plugins (skills, comandos e agentes de outros)",
+      where: ["Co-Dev › separador «Co-Dev run» › Plugins"],
+      what:
+        "Um plugin no formato do Claude Code (.claude-plugin/plugin.json com skills/, commands/ e agents/) fica na tua pasta (~/.config/dxtutor/plugins) e serve todos os projectos. O que traz tem o nome dele à frente — /plugin:comando, a skill plugin:nome, o agente plugin:nome —, por isso nunca tapa o que é do projecto nem o que é teu. Hooks, servidores MCP e programas do plugin nunca correm.",
+      howTo: [
+        "Escreve dono/repo (do GitHub) ou um URL git https:// e carrega «Buscar e rever».",
+        "Se for um marketplace (.claude-plugin/marketplace.json), aparece a lista: «Rever» num deles.",
+        "O diálogo mostra o que carrega, o que fica de fora, os ficheiros revistos e o que a análise de integridade encontrou. Um achado alto pede um motivo. Aprovar instala-o; a próxima conversa já o tem.",
+        "«Remover» tira-o.",
+      ],
+      flow: [
+        "`codev_plugin_fetch` clona com `git clone --depth 1 --no-recurse-submodules` para a pasta da app e devolve o manifesto, o conteúdo e o relatório de integridade dos ficheiros que carregam (`tutor_agent::plugins::report`). Fica no registo de auditoria antes e com o resultado.",
+        "`codev_plugin_install` só instala se os ficheiros forem os revistos (a impressão digital) e grava-a em ~/.config/dxtutor/plugins.json; se um ficheiro do plugin mudar depois, deixa de carregar até o instalares outra vez. Auditado.",
+        "Os carregadores das skills, dos comandos e dos agentes (`tutor_agent::extensions`) juntam os dos plugins activos por baixo dos do projecto e dos teus.",
+      ],
+      tips: ["Uma skill ou um comando é uma instrução para o modelo em TODOS os projectos: lê o que o diálogo mostra antes de aprovar."],
+      limits: ["Só na app desktop.", "Os hooks, os servidores MCP e os programas de um plugin ficam de fora (o estado di-lo).", "Um plugin de um marketplace que vive noutro repositório busca-se pelo repositório dele."],
+      covers: ["codev:hx-plugin-fetch", "codev:hx-plugin-offer", "codev:hx-plugin-remove"],
+    },
+    {
       title: "Perguntar ao Co-Dev a partir do painel Infra",
       where: [
         "pane Infra › Local › Run › «✦ Perguntar ao Co-Dev» (quando o RUN correu mal)",

@@ -30,6 +30,7 @@ import type { AgentEvent, AgentOrigin, ApprovalRequest, Checkpoint, ExtensionsSt
 import type { LinesCheck, PlanPlace } from "../domain/plan-order";
 import type { LiveSession, SubagentStep } from "../domain/agent-map";
 import type { BacklogProposal } from "../domain/backlog";
+import type { FetchedPlugin, PluginList } from "../domain/plugins";
 
 /** H5c: an image attached to a message — its name and bytes in base64 (the backend reads the type and checks the size). */
 export interface AgentImage {
@@ -313,6 +314,11 @@ export interface AgentGateway {
   mcpSignOut?(root: string, server: string): Promise<void>;
   /** Approves the changed definition of an MCP tool (`hash`: the one the human reviewed). */
   mcpApproveTool?(root: string, server: string, tool: string, hash: string): Promise<void>;
+  /** H7: the person's plugins (fetch for review, install what was reviewed, remove). */
+  plugins?(): Promise<PluginList>;
+  pluginFetch?(root: string, source: string, path: string | null): Promise<FetchedPlugin>;
+  pluginInstall?(root: string, staging: string, fingerprint: string, reason: string | null): Promise<void>;
+  pluginRemove?(root: string, name: string): Promise<boolean>;
   /** `origin`: the human request (RF-G01); `text: null` («try again») keeps the last one; `images` (H5c) go with the
    *  message. */
   send(session: string, text: string | null, origin?: AgentOrigin, images?: AgentImage[]): Promise<void>;

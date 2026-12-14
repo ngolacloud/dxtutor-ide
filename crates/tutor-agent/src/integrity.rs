@@ -402,6 +402,19 @@ fn report(
     }
 }
 
+/// H7: the report of a plugin folder — every file that loads (its manifest, skills, commands, agents). The
+/// trust of a plugin is its installation (`plugins::install`), not the trust store: `store` is `None`.
+pub fn plugin_report(dir: &Path, name: &str, files: Vec<PathBuf>) -> Report {
+    report(
+        dir,
+        "plugin",
+        name.to_string(),
+        format!("plugin:{name}"),
+        files,
+        None,
+    )
+}
+
 /// The trust key of a project skill (by its folder) and of a project command (by its file name).
 pub fn skill_key(folder: &str) -> String {
     format!("skill:{folder}")
