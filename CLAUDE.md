@@ -32,7 +32,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 391 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 402 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -100,7 +100,9 @@ features/codev.ts  RESÍDUO strangler (fora da subárvore): publica os shims win
   `write_file` do chat antigo em Manual/Assistido, o painel Explain / Code review) chama `proposeInEditor`
   (`codev/index.ts`, em `services.proposals`). `domain/proposal.ts` tira do diff os blocos (só as linhas que mudam)
   e `application/local-proposals.ts` dá-os à MESMA revisão de hunks do agente v2 como sessão `local:` — o `review`
-  da composição encaminha essas sessões para lá em vez do backend; no fim só os aceites são escritos. O
+  da composição encaminha essas sessões para lá em vez do backend; no fim só os aceites são escritos. **W2 (2026-12-14):** o
+  chat antigo (`doTool`, browser e modelos sem ferramentas) escreve SEMPRE por aqui, em todos os modos; onde o modo não
+  pergunta, `propose(…, {auto: true})` aplica os blocos à vista, sem barra — nunca o ficheiro inteiro por fora do editor. O
   `hunk_applied` aceita `before` (o texto de antes, para o Ctrl+Z, quando quem escreve já o tem).
 - O resíduo `features/codev.ts` é a excepção explícita: é o monólito a ser
   estrangulado, publica os shims e **não** é governado por A7/A8. Desaparece quando
@@ -113,8 +115,14 @@ Regra do dono (2026-12-04): o Dev acompanha no editor o que o agente escreve, e 
 mudar uma parte. O `write` só cria ficheiros (num que existe: `REWRITE_REFUSED`, salvo `rewrite: true` + `reason`,
 que pergunta SEMPRE ao humano); com os hunks ligados, o que um `bash` escreve é reposto e proposto como hunks
 (`tutor_agent::bash_review`, chamada `<bash>~n` com `via`), e só fica o aceite; a sessão à vista numa worktree
-segue-se ao vivo, só de leitura (`worktrees.followLive`). Os agentes externos escrevem no disco deles (o ACP é o
-caminho). Testes: `cargo test -p tutor-agent bash_review --test hunks_loop --test flow --test tools`.
+segue-se ao vivo e, desde a W3, decide-se bloco a bloco num separador `codev-wt` sobre o ficheiro da worktree; um ficheiro
+novo vê-se a crescer num separador `codev-new` (`ui/proposal-tab.ts`); cada bloco diz porquê (`PendingCall.why`, a prosa
+do modelo antes da chamada). Os agentes externos escrevem no disco deles (o ACP é o
+caminho). **W1 (2026-12-13, `docs/v2/AUDIT-harness-2.md`):** o mesmo para `run_tests`/`lint`, as ferramentas MCP
+(`Tool::writes_by_process`) e os hooks `post_tool`/`stop` (`<id>~h<n>`; a revisão diz quem escreveu: `via_kind`); a
+validação do Auto corre na sandbox da sessão e repõe o que os testes escreveram (`Check.restored`). Ferramenta nova
+que corre um processo no projecto = `writes_by_process() -> true`. Testes: `cargo test -p tutor-agent bash_review
+run_checks --test hunks_loop --test flow --test tools`.
 
 ### A especificação antes do código (E2, conjunto 20, `tutor_board::project::spec`)
 
@@ -314,6 +322,16 @@ O primeiro pedido de uma conversa neste repositório desceu de ~17k para ~7k tok
 - **Ollama**: o agente usa a API nativa (`/api/chat`) com `num_ctx` por degraus (16k→128k); o
   endpoint OpenAI-compatível ignora o `num_ctx` e o contexto por omissão cortava o prompt. Com o esforço «Baixo» manda `think: false`;
   os outros não mandam nada (decide o modelo: um que só sabe raciocinar, como o qwen3:4b, escrevia o raciocínio na resposta).
+
+### Mensagens a meio do turno (H7, `Agent.inbox`, `codev_agent_interject`)
+
+Como no Claude Desktop: com o Co-Dev a trabalhar, o que a pessoa escreve (texto; um `/comando` continua na fila) entra
+no turno em curso — `composer.ts` chama `host.interject` → `agentChat.interject` → `codev_agent_interject` → o
+`Agent.inbox`. O loop tira-as antes de cada pedido seguinte: com os resultados das chamadas (blocos de texto depois dos
+`tool_result`, prefixo `agent::INTERJECTION`) ou, se o modelo tinha acabado (`EndTurn`), como mensagem nova que mantém o
+turno a andar; o aviso «entrou no turno» vai ao chat. Sem turno a correr, `false` e a mensagem vai para a fila; uma que
+chegou depois do último pedido é dita no fim («envia-o outra vez»). Testes: `cargo test -p tutor-agent --test agent_loop
+a_message_written_during_the_turn`, `tests/codev.composer.test.ts`, `tests/codev.agent-chat.test.ts` (H7).
 
 ### Mapa de agentes (`domain/agent-map.ts`, `application/agent-map.ts`, `ui/agent-map-view.ts`)
 
@@ -1091,6 +1109,19 @@ chat; 4: pré-visualização localhost e quotas).
   corrida, uma worktree sobrada ou uma CLI instalada numa pasta aberta: no browser e nos goldens não aparece (nenhum
   golden mudou). Paleta: «Agents: Start an Agent…», «Agents: Show Running Agents». `services.agents` é para a barra
   lateral da fase 2.
+- **Pelo editor (W4, `tutor_agent::acp`, `src-tauri/src/acp_host.rs`):** um agente que fala o Agent Client Protocol
+  (o `AgentSpec.acp` do catálogo: `gemini --acp`, `opencode acp`, os adaptadores `claude-agent-acp` e `codex-acp`; o Aider
+  não) corre sem terminal, na pasta aberta (nunca numa worktree). O cliente anuncia `fs.readTextFile`/`fs.writeTextFile` e
+  nenhum terminal; cada `fs/write_text_file` é diffado contra o disco pelo MESMO `HunkTracker` do Co-Dev, vai ao
+  `acp://event` (`{run, kind: update|hunk|permission}`) e a UI dá-o à revisão de hunks do editor como a sessão `acp:<run>`
+  (`codev/index.ts::externalHunks`: as decisões voltam ao `agents_acp_review`, nunca ao backend do Co-Dev); só os blocos
+  aceites são escritos e o agente recebe erro quando nem tudo foi aceite. Fora da pasta, recusado. O `why` é o que o agente
+  escreveu antes da chamada (`acp::Prose`). Permissões (`session/request_permission`) vão à pessoa (`agents_acp_permission`,
+  a paleta com as opções dele; fechar = recusar; nunca «sempre» por ela). Arrancar só com a linha aprovada
+  (`agents_acp_start` com `command`), auditada (`agents.acp.start`). NÃO coberto (dito no diálogo e no separador): o que o
+  agente corre na própria shell, e um agente que ignore a capacidade de ficheiros. Parar recusa o que esperava. Comandos
+  `agents_acp_start/prompt/cancel/review/permission/stop` (397). Testes: `cargo test -p tutor-agent acp --test acp_client`,
+  `cargo test -p dxtutor-ide --lib acp_host` (agentes ACP falsos em Python), `tests/agents.acp.test.ts`.
 - Testes: `cargo test -p dxtutor-ide --lib agents::` (um repositório real: ramo novo, ramo antigo saltado),
   `tests/agents.test.ts` e o passo `agents` do auto-teste (um `claude` FALSO numa pasta `dxtutor-fake-agent` do PATH —
   o `scripts/selftest.sh` põe-no; sem ele o passo não corre, para nunca lançar o verdadeiro).
@@ -1671,7 +1702,7 @@ cpp, sql.
   linguagem sem plugin.
 - **Lições interactivas** (`tutor_core::lesson`; no Rust, todas as unidades: `u1` a `u26` e as de bases de dados `udb1` a `udb6`; no Go, todas as unidades: `u1` a `u20` e
   `udb1` a `udb6`; no Python, todas as unidades: `py-u01` a `py-u28` e `py-udb1` a `py-udb6`; no TypeScript, todas as unidades:
-  `ts-u01` a `ts-u28` e `ts-udb1` a `ts-udb6`; no Java, por agora `java-u01` a `java-u16`): um passo
+  `ts-u01` a `ts-u28` e `ts-udb1` a `ts-udb6`; no Java, por agora `java-u01` a `java-u21`): um passo
   `concept` com `[[unit.step.lesson]]` (text/note/run/fail/trace/ask/table) abre num leitor a toda a largura no lugar do
   `body`. Cada texto é `{en, pt}` e o curso segue a língua da IDE (`[unit.pt]`, `[unit.step.pt]`, `justification_pt`): o backend manda as
   duas e só o `learn/domain/lesson.ts` (`localizeCourse`) escolhe, ao ler (`course()`; o `LOCALE` ainda não existe no eval).
@@ -2771,6 +2802,11 @@ Testes: `cargo test -p tutor-agent types:: openai:: --test flow`, `cargo test -p
 - **`prompt_submit`** (`{event, prompt}`): exit 2 recusa o pedido antes de tudo (nem a issue começa, nem o modelo é
   chamado: um aviso e o fim do turno); com exit 0, o stdout segue como nota do operador logo a seguir ao pedido. O
   `/compact` não passa por ele.
+- **H7, os eventos que faltavam (paridade com o Claude Desktop):** `subagent_stop` (`match` sobre o papel do `task`;
+  exit 2 junta o stderr ao relatório que o modelo recebe), `pre_compact` (`trigger` `auto`/`manual`; o stdout junta-se às
+  instruções do resumo do cliente — o que tem de sobreviver —, exit 2 recusa o `/compact` e adia a automática: o pedido
+  segue sem ela), `notification` (o Co-Dev espera pela pessoa: blocos para rever, uma decisão, uma pergunta) e
+  `session_end` (a conversa fecha). Estes dois não decidem nada e correm numa thread à parte (nunca atrasam a pergunta).
 Testes: `cargo test -p tutor-agent hooks:: permissions:: --test agent_loop`, `cargo test -p dxtutor-ide
 session_start_and_prompt_submit_hooks`.
 
@@ -2784,6 +2820,28 @@ ou SSE (`sse_messages` lê até à resposta, um pedido do servidor pelo meio é 
 (`url_allowed`). `${env:NOME}` nos cabeçalhos lê-se do ambiente do IDE; uma variável em falta é erro, nunca um
 cabeçalho vazio. A ligação é do IDE, fora da sandbox dos comandos. Sem OAuth por agora. Testes: `cargo test -p
 tutor-agent mcp::` (um servidor HTTP falso: sessão, SSE, cabeçalhos, `DELETE`).
+
+## O que é da pessoa, para todos os projectos (H7, `tutor_agent::context::user_dir`)
+
+Como o `~/.claude` do Claude Code: a pasta da pessoa (`DXTUTOR_USER_DIR`, senão `~/.config/dxtutor`, a do
+`trusted.json`) tem `AGENTS.md`/`CLAUDE.md` (instruções), `memory/*.md` (memória), `skills/<nome>/SKILL.md` e
+`commands/<nome>.md`. As instruções e a memória entram num bloco do system prompt ANTES das do projecto («Instruções da
+pessoa»; as do projecto prevalecem quando chocam, nenhuma sobre a segurança); as skills e os comandos ficam abaixo dos
+do projecto e acima dos do IDE (o mesmo nome: projecto › pessoa › IDE; `Skill.user`/`Command.user`). São da pessoa: um
+repositório não as escreve, por isso não passam pela confiança nem pela análise de integridade. Nenhuma versão nova do
+conjunto (o prompt grava-se com a sessão). Os testes unitários do `tutor-agent` não vêem a pasta (`cfg!(test)`); os
+outros usam as variantes `_with` (`system_prompt_with`, `all_skills_with`, `skills_index_with`, `all_commands_with`).
+Testes: `cargo test -p tutor-agent the_persons_`.
+- **Conjunto 24 (`TOOLSET_VERSION` 24):** o `task` ganha `agent` — um agente do projecto (`.dxtutor/agents/<nome>.md`)
+  ou da pessoa (`<pasta da pessoa>/agents/`), com `description`, `tools` (só das de leitura: `read`, `glob`, `grep`,
+  `git_status`, `git_diff`; sem a chave, todas) e o corpo como prompt; o índice vai no system prompt («Agentes»). Um
+  agente do projecto passa pela análise de integridade como uma skill (`agent:<nome>`, retido com um achado alto até
+  a pessoa confiar). A ferramenta `memory` (`tutor_agent::tools::memory`, no fim do conjunto) lê (`list`, `read`) e
+  muda (`save`, `delete`) a memória da PESSOA (`memory/<nome>.md`, ≤ 4 KB, ≤ 40): gravar e apagar perguntam sempre
+  (todos os modos, sem «permitir sempre», como a `ide`), e um texto com um segredo ou um achado alto da integridade é
+  recusado — um repositório não planta uma ordem duradoura pelo modelo. A memória do projecto continua a ser um
+  ficheiro (`write`, pelo editor). Testes: `cargo test -p tutor-agent memory:: agents_are toolset_24
+  saving_the_persons`, `tests/codev.harness.test.ts`.
 
 ## Sub-agentes que escrevem (H5f, `tutor_agent::tools::subwork`, conjunto 17)
 
@@ -2883,6 +2941,34 @@ em falta é dito e nada vai ao modelo). Um **recurso** é anexado pela pessoa: `
 o texto do `resources/read` num bloco `<mcp-resource>` marcado como dados (≤ 20 000 caracteres, ≤ 5 por mensagem; um
 binário é nomeado, não mostrado). `/mcp` (tratado no anfitrião, como o `/compact`) lista os dois. Testes: `cargo test
 -p tutor-agent mcp::catalog`, `cargo test -p dxtutor-ide --lib mcp_prompts_and_resources`.
+
+## Os plugins da pessoa (H7, `tutor_agent::plugins`, `src-tauri/src/codev_plugins.rs`)
+
+Um plugin no formato do Claude Code (`.claude-plugin/plugin.json`, `skills/<s>/SKILL.md`, `commands/<c>.md`,
+`agents/<a>.md`) instala-se na pasta da pessoa (`~/.config/dxtutor/plugins/<nome>`, `DXTUTOR_USER_DIR`) e serve todos os
+projectos. O que traz tem o nome dele à frente (`/plugin:comando`, as skills e os agentes `plugin:nome`) e entra por
+baixo do projecto e do que é da pessoa (`extensions::all_*_with`); os agentes só com ferramentas de leitura (os nomes do
+Claude Code, `Read`/`Grep`, lêem-se sem maiúsculas). Hooks, MCP, `bin/` e o resto NUNCA carregam (o `contents.ignored`
+di-lo). Regras, no Rust:
+- **Instalar é a confiança:** `codev_plugin_fetch(root, source, path?, gitRef?)` clona (`https://` ou `dono/repo`, sem
+  credenciais; `git clone --depth 1 --no-recurse-submodules [--branch <ref>]`; um ref nunca é uma opção) para `app_local_data_dir/plugin-staging` e devolve o
+  manifesto, o conteúdo e o relatório de integridade dos ficheiros que CARREGAM (`integrity::plugin_report`, as regras
+  da S1; uma ligação ou um ficheiro por ler é alto) — ou, num marketplace (`.claude-plugin/marketplace.json`), a lista
+  com as origens do Claude Code (`codev_plugins::offer_of`): uma pasta do próprio repositório, `url`, `github` (`repo`)
+  e `git-subdir` (`url` + `path` + `ref`); um `sha` fixado não se cumpre (instala-se o que se reviu), um `command` ou uma
+  pasta fora do repositório não se buscam (`supported: false`). Medido com o `anthropics/claude-plugins-official`: as
+  200 entradas lêem-se e os plugins locais carregam; a S1 dá «alto» a 6 deles por frases que parecem injecção
+  (`<system>` num caminho, «you are now attempting») — instalá-los pede motivo, como deve
+  (`DXTUTOR_REAL_MARKETPLACE=<pasta> cargo test -p dxtutor-ide --lib real_marketplace -- --ignored --nocapture`). `codev_plugin_install(root, staging, fingerprint, reason?)` só instala os ficheiros
+  revistos (a cópia sem ligações tem de dar a mesma impressão), um alto pede motivo, e grava a impressão em
+  `~/.config/dxtutor/plugins.json`. Um plugin cujos ficheiros mudaram depois deixa de carregar (`plugins::active`) até
+  ser instalado outra vez. `codev_plugin_remove`. Buscar, instalar e remover vão ao registo de auditoria antes e com o
+  resultado (`plugins`/`plugin.*`); sem auditoria nada corre.
+- **UI** (só desktop): a secção «Plugins» do separador «Co-Dev run» (`ui/harness-view.ts::pluginsSection`, catálogo
+  `ui/plugin-messages.ts`), o diálogo de aprovação partilhado com o que carrega, o que fica de fora e os achados
+  (`application/harness.ts::pluginApproval`).
+- Testes: `cargo test -p tutor-agent plugins::`, `cargo test -p dxtutor-ide --lib codev_plugins`,
+  `tests/codev.plugins.test.ts`.
 
 ## A ferramenta `ide` e as skills do IDE (H3/H4, `src-tauri/src/ide_tool.rs`, `ide_tool/ops.rs`, `tutor_agent::extensions`)
 

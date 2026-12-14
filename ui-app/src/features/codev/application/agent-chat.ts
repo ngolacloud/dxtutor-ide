@@ -33,6 +33,13 @@ interface Turn {
 
 /** One line for the validation of Auto's provisional changes. */
 function validationNote(e: Extract<AgentEvent, { kind: "validation" }>, copy: CodevCopy): string {
+  const note = validationStatus(e, copy);
+  // W1: what a check wrote was put back — the Dev is told which files
+  const restored = [...new Set([...e.baseline, ...e.checks].flatMap((c) => c.restored ?? []))];
+  return restored.length ? note + " " + copy("validRestored", { files: restored.map((f) => "`" + f + "`").join(", ") }) : note;
+}
+
+function validationStatus(e: Extract<AgentEvent, { kind: "validation" }>, copy: CodevCopy): string {
   const cmds = (e.checks.length ? e.checks : e.baseline).map((c) => "`" + c.command + "`").join(", ");
   switch (e.status) {
     case "running":
@@ -632,6 +639,15 @@ export function makeAgentChat(deps: AgentChatDeps) {
     sessionId: (): string | null => session,
     /** Multi Co-Dev: the Project issue this conversation works on (it holds the issue's scope). */
     issueKey: (): string | null => issueKey,
+    /** H7: what the person wrote while the turn runs enters it (shown as theirs); `false`: no turn of this
+     *  conversation runs, or the backend cannot take it — the caller queues it. */
+    async interject(text: string): Promise<boolean> {
+      const q = text.trim();
+      if (!q || !session || !turn || !gateway.interject) return false;
+      const ok = await gateway.interject(session, q).catch(() => false);
+      if (ok) presenter.userMessage(q);
+      return ok;
+    },
     /** Stops the turn in progress (Esc in the editor overlay). */
     cancel(): void {
       if (session) void gateway.cancel(session);
