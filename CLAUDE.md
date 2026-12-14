@@ -114,7 +114,11 @@ mudar uma parte. O `write` só cria ficheiros (num que existe: `REWRITE_REFUSED`
 que pergunta SEMPRE ao humano); com os hunks ligados, o que um `bash` escreve é reposto e proposto como hunks
 (`tutor_agent::bash_review`, chamada `<bash>~n` com `via`), e só fica o aceite; a sessão à vista numa worktree
 segue-se ao vivo, só de leitura (`worktrees.followLive`). Os agentes externos escrevem no disco deles (o ACP é o
-caminho). Testes: `cargo test -p tutor-agent bash_review --test hunks_loop --test flow --test tools`.
+caminho). **W1 (2026-12-13, `docs/v2/AUDIT-harness-2.md`):** o mesmo para `run_tests`/`lint`, as ferramentas MCP
+(`Tool::writes_by_process`) e os hooks `post_tool`/`stop` (`<id>~h<n>`; a revisão diz quem escreveu: `via_kind`); a
+validação do Auto corre na sandbox da sessão e repõe o que os testes escreveram (`Check.restored`). Ferramenta nova
+que corre um processo no projecto = `writes_by_process() -> true`. Testes: `cargo test -p tutor-agent bash_review
+run_checks --test hunks_loop --test flow --test tools`.
 
 ### A especificação antes do código (E2, conjunto 20, `tutor_board::project::spec`)
 

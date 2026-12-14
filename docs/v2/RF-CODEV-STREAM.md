@@ -277,6 +277,12 @@ inteiro para mudar uma parte. Decisão: «recusar sempre».
   aceita; o resultado do `bash` leva uma nota para o modelo. Ficam como o comando os deixou (e a nota
   di-lo): o que o git ignora (build, `node_modules`), binários, ficheiros com mais de 768 KB, ficheiros
   apagados, mais de 30 ficheiros de uma vez, e pastas sem git.
+- **I9 — W1 (2026-12-13, `docs/v2/AUDIT-harness-2.md`): nenhuma escrita fora do editor.** O mesmo vale para toda
+  a ferramenta que corre um processo (`Tool::writes_by_process`: `bash`, `run_tests`, `lint`, as ferramentas MCP) e
+  para os hooks do projecto: o `post_tool` corre logo a seguir à chamada e o que escreve é proposto como `<id>~h<n>`;
+  o `stop`, no fim do turno, como `stop-<n>~h<n>` (o humano é avisado). A revisão leva `via` (o comando, a ferramenta
+  ou o hook) e `via_kind` (`command`/`mcp`/`hook`), e o anfitrião di-lo. A validação do Auto corre os testes/lint na
+  sandbox da sessão e repõe o que eles escreveram (`Check.restored`, dito na nota da validação).
 - **Worktrees:** a sessão à vista numa worktree segue-se ao vivo, só de leitura — o ficheiro que está a
   escrever com os blocos que já chegaram, redesenhado no início e no fim de cada bloco
   (`worktrees.followLive`).

@@ -11,7 +11,7 @@ import { fixedCopy } from "../../../app/i18n-copy";
 export const CODEV_ENGINE_MESSAGES = {
   en: {
     validRunning: "Validating the provisional changes ({cmds})…", validBaseline: "Measuring the baseline before the changes (tests/lint)…",
-    validPassed: "Validation passed ({cmds}): the provisional changes stay.", validFailed: "Validation failed: {list}", validSkipped: "Validation did not run.",
+    validPassed: "Validation passed ({cmds}): the provisional changes stay.", validFailed: "Validation failed: {list}", validSkipped: "Validation did not run.", validRestored: "The checks wrote {files}: put back as they were (the validation never changes the project).",
     checkpointSaved: "Checkpoint {id} saved before the changes — /reverter to go back.",
     stopKept: "Kept — the changes of the stopped turn stay.", stopDiscarded: "Discarded — the files are back as at checkpoint {id}.",
     stopDiscardConfirm: "Discard what the stopped turn changed ({n} file(s)) and go back to checkpoint {id}? The files return to how they were before the request.", servedBy: "Answered by {model} (server fallback).",
@@ -88,7 +88,7 @@ export const CODEV_ENGINE_MESSAGES = {
   },
   ptAO: {
     validRunning: "A validar as alterações provisórias ({cmds})…", validBaseline: "A medir a base antes das alterações (testes/lint)…",
-    validPassed: "Validação passou ({cmds}): as alterações provisórias ficam.", validFailed: "Validação falhou: {list}", validSkipped: "Validação não correu.",
+    validPassed: "Validação passou ({cmds}): as alterações provisórias ficam.", validFailed: "Validação falhou: {list}", validSkipped: "Validação não correu.", validRestored: "Os testes/lint escreveram {files}: repostos como estavam (a validação nunca muda o projecto).",
     checkpointSaved: "Checkpoint {id} guardado antes das alterações — /reverter para voltar atrás.",
     stopKept: "Mantido — as alterações do turno parado ficam.", stopDiscarded: "Descartado — os ficheiros voltaram ao checkpoint {id}.",
     stopDiscardConfirm: "Descartar o que o turno parado alterou ({n} ficheiro(s)) e voltar ao checkpoint {id}? Os ficheiros voltam a como estavam antes do pedido.", servedBy: "Respondido por {model} (fallback do servidor).",
