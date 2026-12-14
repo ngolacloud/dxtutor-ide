@@ -2985,8 +2985,10 @@ requestedSchema}` → `{action: accept|decline|cancel, content?}`, especificaç�
   (`McpClient::connect_full`, `ConnectOptions.elicitor`; a app desktop dá-o em `StartSpec.elicitor`). O agente sem
   janela e a medição não o têm: o pedido continua «não suportado».
 - **As regras são do Rust** (`elicit::parse`/`validate`, puras): só um objecto plano de campos de texto (formatos
-  `email`/`uri`/`date`/`date-time`, comprimentos), número/inteiro (mínimo/máximo), sim/não e escolha (`enum` com
-  `enumNames`); ≤ 20 campos, mensagem ≤ 2000. Um esquema fora disto responde `-32602`. Uma resposta aceite tem de caber
+  `email`/`uri`/`date`/`date-time`, comprimentos), número/inteiro (mínimo/máximo), sim/não, escolha (`enum` com
+  `enumNames`, ou `oneOf` de `{const, title}`) e lista de escolhas (`type: array` com `items.enum` ou `items.anyOf`,
+  `minItems`/`maxItems` — a escolha múltipla da especificação 2025-11-25, que o `server-everything` de referência já
+  pede; no formulário, caixas de marcar); ≤ 20 campos, mensagem ≤ 2000. Um esquema fora disto responde `-32602`. Uma resposta aceite tem de caber
   no formulário (tipos, obrigatórios, limites, escolhas, nenhum campo a mais); se não cabe nunca é enviada (`cancel`).
 - **Transportes:** em stdio, no ciclo do pedido (o tempo da pessoa não conta para o limite da chamada); em HTTP, a
   pergunta chega no fluxo SSE da chamada e é respondida LOGO, num POST à parte com os cabeçalhos da ligação (o servidor
@@ -2999,7 +3001,11 @@ requestedSchema}` → `{action: accept|decline|cancel, content?}`, especificaç�
   `ui/elicit-view.ts`): o diálogo `#mcp-elicit`, um de cada vez, a mensagem do servidor como texto, «Enviar»,
   «Recusar», Esc = Cancelar, e a nota de que o que se envia vai só para esse servidor (nunca palavras-passe).
 - Testes: `cargo test -p tutor-agent mcp::` (o módulo puro; um servidor stdio e um HTTP que perguntam a meio da
-  chamada), `cargo test -p dxtutor-ide --lib codev_elicit`, `tests/codev.elicit.test.ts`.
+  chamada), `cargo test -p dxtutor-ide --lib codev_elicit`, `tests/codev.elicit.test.ts`. **Contra um servidor real**
+  (o `@modelcontextprotocol/server-everything`, sem modelo nem crédito: prompts, recursos, `/mcp__…`, `@mcp:…`, `/mcp`,
+  e as duas ferramentas que pedem elicitação, com todos os tipos de campo): `npm i @modelcontextprotocol/server-everything`
+  numa pasta à parte e `DXTUTOR_REAL_MCP_EVERYTHING=<pasta>/node_modules/.bin/mcp-server-everything cargo test -p
+  tutor-agent --test mcp_real -- --ignored --nocapture`.
 ### Prompts e recursos MCP (H7, `tutor_agent::mcp::catalog`)
 
 Como no Claude Code, sem ferramentas novas para o modelo (o conjunto não muda): o `initialize` guarda as capacidades

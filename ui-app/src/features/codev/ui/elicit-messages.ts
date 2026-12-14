@@ -11,6 +11,8 @@ export const ELICIT_MESSAGES = {
     yes: "Yes",
     missing: "Fill in: {fields}",
     invalid: "Not a number: {fields}",
+    count: "Wrong number of choices: {fields}",
+    pick: "Choose {min} to {max}",
     failed: "Not sent: {error}",
   },
   ptAO: {
@@ -24,6 +26,8 @@ export const ELICIT_MESSAGES = {
     yes: "Sim",
     missing: "Preenche: {fields}",
     invalid: "Não é um número: {fields}",
+    count: "Número de escolhas errado: {fields}",
+    pick: "Escolhe de {min} a {max}",
     failed: "Não foi enviado: {error}",
   },
 } as const;

@@ -40,8 +40,8 @@ test("what the person typed becomes the content", () => {
   expect(collect(f, { email: " a@b.co ", plan: "free", seats: "3", notify: false })).toEqual({
     content: { email: "a@b.co", plan: "free", seats: 3, notify: false },
   });
-  expect(collect(f, { email: "", plan: "free", seats: "", notify: true })).toEqual({ missing: ["Email"], invalid: [] });
-  expect(collect(f, { email: "a@b.co", plan: "free", seats: "2.5", notify: true })).toEqual({ missing: [], invalid: ["Seats"] });
+  expect(collect(f, { email: "", plan: "free", seats: "", notify: true })).toEqual({ missing: ["Email"], invalid: [], count: [] });
+  expect(collect(f, { email: "a@b.co", plan: "free", seats: "2.5", notify: true })).toEqual({ missing: [], invalid: ["Seats"], count: [] });
 });
 
 test("one form at a time; a refused answer keeps the form, a sent one opens the next", async () => {
@@ -109,4 +109,48 @@ test("the dialog: the values are sent, required ones are asked for, Esc cancels"
   await new Promise((r) => setTimeout(r, 0));
   expect(got.at(-1)).toEqual({ action: "cancel" });
   expect(document.getElementById("mcp-elicit")).toBeNull();
+});
+
+// the lists of choices of the 2025-11-25 specification (what the reference `server-everything` asks): Rust sends
+// `multiChoice` with the titled options and `minItems`/`maxItems` in camelCase
+test("a list of choices: checkboxes, the default ticked, too many is said, the values are sent", async () => {
+  const multi = {
+    ...payload,
+    request: "el-m",
+    fields: [
+      {
+        name: "fish",
+        title: "Fish",
+        required: true,
+        default: ["fish-1", "unknown"],
+        kind: { type: "multiChoice", options: [["fish-1", "Tuna"], ["fish-2", "Salmon"], ["fish-3", "Trout"]], minItems: 1, maxItems: 2 },
+      },
+    ],
+  };
+  const f = parseElicitForm(multi)!;
+  expect(f.fields[0].kind).toEqual({ type: "multiChoice", options: [["fish-1", "Tuna"], ["fish-2", "Salmon"], ["fish-3", "Trout"]], minItems: 1, maxItems: 2 });
+  expect(initialValue(f.fields[0])).toEqual(["fish-1"]);
+  expect(collect(f.fields, { fish: [] })).toEqual({ missing: ["Fish"], invalid: [], count: [] });
+  expect(collect(f.fields, { fish: ["fish-1", "fish-2", "fish-3"] })).toEqual({ missing: [], invalid: [], count: ["Fish"] });
+
+  const t = translator(ELICIT_MESSAGES);
+  const got: Array<{ action: string; content?: Record<string, unknown> }> = [];
+  showElicitForm(f, t, async (c) => {
+    got.push(c);
+    return null;
+  });
+  const box = document.getElementById("mcp-elicit")!;
+  const boxes = [...box.querySelectorAll<HTMLInputElement>('[data-field="fish"] input[type=checkbox]')];
+  expect(boxes.map((b) => b.checked)).toEqual([true, false, false]);
+  expect(box.querySelector('[data-field="fish"]')!.textContent).toContain("Choose 1 to 2");
+  const send = [...box.querySelectorAll("button")].find((b) => b.textContent === "Send")!;
+  boxes[1].checked = true;
+  boxes[2].checked = true;
+  send.click();
+  expect(got).toEqual([]);
+  expect(box.querySelector(".el-err")!.textContent).toBe("Wrong number of choices: Fish");
+  boxes[0].checked = false;
+  send.click();
+  await new Promise((r) => setTimeout(r, 0));
+  expect(got).toEqual([{ action: "accept", content: { fish: ["fish-2", "fish-3"] } }]);
 });
