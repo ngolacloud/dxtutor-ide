@@ -100,7 +100,9 @@ features/codev.ts  RESÍDUO strangler (fora da subárvore): publica os shims win
   `write_file` do chat antigo em Manual/Assistido, o painel Explain / Code review) chama `proposeInEditor`
   (`codev/index.ts`, em `services.proposals`). `domain/proposal.ts` tira do diff os blocos (só as linhas que mudam)
   e `application/local-proposals.ts` dá-os à MESMA revisão de hunks do agente v2 como sessão `local:` — o `review`
-  da composição encaminha essas sessões para lá em vez do backend; no fim só os aceites são escritos. O
+  da composição encaminha essas sessões para lá em vez do backend; no fim só os aceites são escritos. **W2 (2026-12-14):** o
+  chat antigo (`doTool`, browser e modelos sem ferramentas) escreve SEMPRE por aqui, em todos os modos; onde o modo não
+  pergunta, `propose(…, {auto: true})` aplica os blocos à vista, sem barra — nunca o ficheiro inteiro por fora do editor. O
   `hunk_applied` aceita `before` (o texto de antes, para o Ctrl+Z, quando quem escreve já o tem).
 - O resíduo `features/codev.ts` é a excepção explícita: é o monólito a ser
   estrangulado, publica os shims e **não** é governado por A7/A8. Desaparece quando

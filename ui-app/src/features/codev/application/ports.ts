@@ -253,8 +253,11 @@ export interface ToolDeps {
   clock: Clock;
   rules: import("../domain/policy").CommandRules;
   mode(): Mode;
-  /** Rever a edição no editor, bloco a bloco (as propostas locais); sem ela, o diálogo «Aprovar edição». */
-  proposals?: { propose(path: string, content: string, reason: string): Promise<{ applied: number; rejected: number; total: number }> };
+  /** A edição escreve-se SEMPRE no editor, bloco a bloco (as propostas locais): o humano decide cada bloco quando o
+   *  modo pede; senão (`auto`) os blocos aplicam-se à vista, como no Auto do agente v2 (W2, AUDIT-harness-2 F4). */
+  proposals: {
+    propose(path: string, content: string, reason: string, opts?: { auto?: boolean }): Promise<{ applied: number; rejected: number; total: number }>;
+  };
 }
 
 /** O agente v2 em Rust (comandos `codev_agent_*` e os seus eventos). */
