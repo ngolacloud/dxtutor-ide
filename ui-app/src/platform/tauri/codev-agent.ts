@@ -37,6 +37,8 @@ export interface StartAgentArgs {
   project?: string | null;
   /** Multi Co-Dev (fase 3): a sessão da issue trabalha na worktree dela (o backend encontra-a; tem de existir). */
   worktree?: boolean;
+  /** H7: Anthropic's web search server tool (only with the Claude provider). Saved with the session. */
+  webSearch?: boolean;
 }
 
 /** Abre uma sessão; devolve o id. Falha se faltar a chave do provedor ou a pasta não existir. */
@@ -59,6 +61,7 @@ export const startAgent = (a: StartAgentArgs): Promise<string> =>
     ...(a.debug ? { debug: true } : {}),
     ...(a.pricing ? { pricing: true } : {}),
     ...(a.worktree ? { worktree: true } : {}),
+    ...(a.webSearch ? { webSearch: true } : {}),
   });
 
 /** As sessões gravadas do projecto (mais recentes primeiro) — `Vec<SessionSummary>`. */

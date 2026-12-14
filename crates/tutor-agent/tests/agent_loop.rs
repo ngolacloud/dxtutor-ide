@@ -831,3 +831,88 @@ fn the_advisor_notes_the_result_of_a_write_that_ran() {
     assert_eq!(res[0].1, "write:db.py\n\n[segurança] db.py: A05 py-sql");
     assert_eq!(res[1].1, "read:a.rs");
 }
+
+#[test]
+fn the_servers_web_searches_reach_the_ui_and_the_history_keeps_their_blocks() {
+    let search = |id: &str, q: &str| json!({"type": "server_tool_use", "id": id, "name": "web_search", "input": {"query": q}});
+    let found = json!({"type": "web_search_tool_result", "tool_use_id": "srv1", "content": [
+        {"type": "web_search_result", "url": "https://v2.tauri.app/release/", "title": "Tauri 2.12 ", "encrypted_content": "Eq1"},
+        {"type": "web_search_result", "url": "https://github.com/tauri-apps/wry", "title": "wry", "encrypted_content": "Eq2"},
+    ]});
+    let failed = json!({"type": "web_search_tool_result", "tool_use_id": "srv2",
+        "content": {"type": "web_search_tool_result_error", "error_code": "max_uses_exceeded"}});
+    let provider = Scripted::new(vec![
+        resp(
+            StopReason::PauseTurn,
+            vec![search("srv1", "tauri 2.12 wry"), found.clone()],
+        ),
+        resp(
+            StopReason::EndTurn,
+            vec![
+                search("srv2", "wry webkitgtk"),
+                failed.clone(),
+                text("a 2.12 é a última"),
+            ],
+        ),
+    ]);
+    let mut cfg = AgentConfig::new("claude-opus-5-5");
+    cfg.web_search = Some(5);
+    let agent = Agent::new(
+        provider.clone(),
+        vec![],
+        cfg,
+        ToolCtx {
+            root: PathBuf::from("/tmp/ws"),
+            cancel: Arc::new(AtomicBool::new(false)),
+        },
+    );
+    let mut t = Transcript::new();
+    let mut evs = vec![];
+    agent
+        .run_turn(
+            &mut t,
+            Some(Message::user_text("que versão do tauri?")),
+            &mut |e| evs.push(e),
+            &mut allow,
+        )
+        .unwrap();
+    let reqs = provider.requests();
+    assert!(reqs.iter().all(|r| r.web_search == Some(5)));
+    assert!(
+        reqs[1].resume_paused,
+        "the paused turn is resumed as it came"
+    );
+    let shown: Vec<(String, String, bool, String)> = evs
+        .iter()
+        .filter_map(|e| match e {
+            AgentEvent::ToolStart { id, name, input } => Some((
+                id.clone(),
+                name.clone(),
+                false,
+                input["query"].as_str().unwrap_or("").to_string(),
+            )),
+            AgentEvent::ToolResult {
+                id,
+                name,
+                is_error,
+                content,
+            } => Some((id.clone(), name.clone(), *is_error, content.clone())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(shown.len(), 4, "{shown:?}");
+    assert_eq!(shown[0].3, "tauri 2.12 wry");
+    assert_eq!(
+        shown[1].3,
+        "2 resultados\n- Tauri 2.12 — https://v2.tauri.app/release/\n- wry — https://github.com/tauri-apps/wry"
+    );
+    assert!(!shown[1].2 && shown[1].1 == "web_search");
+    assert!(shown[3].2 && shown[3].3.contains("max_uses_exceeded"));
+    // nothing ran here, and the history keeps what the server sent, encrypted content included
+    let msgs = t.messages();
+    assert_eq!(msgs[1].content[1], found);
+    assert_eq!(msgs.last().unwrap().content[1], failed);
+    assert!(msgs
+        .iter()
+        .all(|m| m.role != Role::User || m.content.iter().all(|b| b["type"] != "tool_result")));
+}

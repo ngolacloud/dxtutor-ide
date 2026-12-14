@@ -106,7 +106,7 @@ function setup() {
       dict.recording = false;
     },
   };
-  const state = { running: false, mode: "assist", provider: "claude", model: "claude-opus-5-5", effort: "high" as Effort, ctx: true };
+  const state = { running: false, mode: "assist", provider: "claude", model: "claude-opus-5-5", effort: "high" as Effort, ctx: true, web: false };
   const host: ComposerHost = {
     send: (q, images) => {
       sent.push(q);
@@ -132,6 +132,8 @@ function setup() {
     setEffort: (e) => (state.effort = e),
     ctxOn: () => state.ctx,
     toggleCtx: () => (state.ctx = !state.ctx),
+    webSearch: () => state.web,
+    setWebSearch: (on) => (state.web = on),
     projectFiles: () => ["src/lexer.rs"],
     palette: (_ph, items) => items[0].run(),
     newChat: () => sent.push("<new>"),
@@ -271,6 +273,26 @@ test("anexos: mencionar ficheiro do projecto vira chip e entra no pedido; × rem
   t.click('[data-action="cc-do"][data-on="mention"]');
   t.click('[data-action="cc-unattach"]');
   expect(t.$("#cc-atts").hidden).toBe(true);
+});
+
+test("H7: a pesquisa na web liga-se no «+» só com o Claude, e diz que vale para as conversas novas", () => {
+  const t = setup();
+  t.click("#cc-plus");
+  const row = () => t.$('[data-action="cc-web"]');
+  expect(row().textContent).toContain("Pesquisa na web");
+  expect(row().textContent).toContain("US$ 0,01");
+  t.click('[data-action="cc-web"]');
+  expect(t.state.web).toBe(true);
+  expect(t.toasts.at(-1)).toContain("conversas novas");
+  // o menu redesenha-se com a caixa marcada
+  expect(row().querySelector(".cc-ok")).not.toBeNull();
+  t.click('[data-action="cc-web"]');
+  expect(t.state.web).toBe(false);
+  // os outros fornecedores não têm a ferramenta do servidor: nada a ligar
+  t.state.provider = "gemini";
+  t.click("#cc-plus");
+  t.click("#cc-plus");
+  expect(row()).toBeNull();
 });
 
 test("agentes: o chip conta os que trabalham agora e abre o mapa de agentes", () => {

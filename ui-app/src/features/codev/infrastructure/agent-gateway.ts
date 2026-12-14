@@ -33,6 +33,8 @@ export const agentGateway: AgentGateway = {
       ...(o.debug ? { debug: true } : {}),
       ...(o.pricing ? { pricing: true } : {}),
       ...(o.worktree ? { worktree: true } : {}),
+      // H7: the person's choice when the conversation starts (the backend keeps it only with the Claude provider)
+      ...(bridge.webSearch() ? { webSearch: true } : {}),
     }),
   review: (s, call, decisions) => ipc.reviewAgentHunks(s, call, decisions, pairState.driver()),
   override: (s, call, adr) => ipc.overrideAgentViolation(s, call, adr),

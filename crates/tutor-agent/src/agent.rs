@@ -61,6 +61,9 @@ pub struct AgentConfig {
     /// H5b: client compaction for the providers without it on the server — when a request's prompt passes this
     /// many tokens, the start of the conversation is summarized ([`COMPACTION_BLOCK`]). `None`: off (Claude).
     pub client_compaction_at: Option<u64>,
+    /// H7: Anthropic's web search server tool, at most this many searches per request (`None`: off). Its calls and
+    /// results reach the UI as `tool_start`/`tool_result` of `web_search` ([`web_search_events`]).
+    pub web_search: Option<u32>,
 }
 
 impl AgentConfig {
@@ -78,6 +81,7 @@ impl AgentConfig {
             compaction: base.compaction,
             cache_ttl: base.cache_ttl,
             client_compaction_at: None,
+            web_search: None,
         }
     }
 }
@@ -443,12 +447,62 @@ pub struct Agent {
     last_prompt: std::sync::atomic::AtomicU64,
 }
 
+/// H7: the web searches the server ran inside a response, as the UI shows any tool — a `tool_start` with the query
+/// and a `tool_result` with the results (title — address), or the error code. They already ran: nothing here
+/// runs them, and the blocks stay in the history as they came.
+pub fn web_search_events(content: &[Value]) -> Vec<AgentEvent> {
+    let mut out = vec![];
+    for b in content {
+        match b["type"].as_str() {
+            Some("server_tool_use") if b["name"] == "web_search" => {
+                out.push(AgentEvent::ToolStart {
+                    id: b["id"].as_str().unwrap_or_default().to_string(),
+                    name: "web_search".into(),
+                    input: b["input"].clone(),
+                })
+            }
+            Some("web_search_tool_result") => {
+                let id = b["tool_use_id"].as_str().unwrap_or_default().to_string();
+                let (is_error, text) = match &b["content"] {
+                    Value::Array(results) => {
+                        let mut lines = vec![format!("{} resultados", results.len())];
+                        lines.extend(results.iter().map(|r| {
+                            format!(
+                                "- {} — {}",
+                                r["title"].as_str().unwrap_or("").trim(),
+                                r["url"].as_str().unwrap_or("")
+                            )
+                        }));
+                        (false, lines.join("\n"))
+                    }
+                    other => (
+                        true,
+                        format!(
+                            "a pesquisa falhou: {}",
+                            other["error_code"].as_str().unwrap_or("erro desconhecido")
+                        ),
+                    ),
+                };
+                out.push(AgentEvent::ToolResult {
+                    id,
+                    name: "web_search".into(),
+                    is_error,
+                    content: text,
+                });
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 fn add_usage(t: &mut Usage, u: &Usage) {
     t.input_tokens += u.input_tokens;
     t.output_tokens += u.output_tokens;
     t.cache_read_input_tokens += u.cache_read_input_tokens;
     t.cache_creation_input_tokens += u.cache_creation_input_tokens;
     t.cache_creation_1h_input_tokens += u.cache_creation_1h_input_tokens;
+    t.web_search_requests += u.web_search_requests;
 }
 
 /// Corta um resultado demasiado grande, mantendo o início e o fim, e diz ao modelo como
@@ -523,6 +577,7 @@ impl Agent {
             resume_paused,
             compaction: self.cfg.compaction,
             cache_ttl: self.cfg.cache_ttl,
+            web_search: self.cfg.web_search,
         }
     }
 
@@ -592,6 +647,7 @@ impl Agent {
             resume_paused: false,
             compaction: false,
             cache_ttl: self.cfg.cache_ttl,
+            web_search: self.cfg.web_search,
         };
         let cancel = self.ctx.cancel.clone();
         let r = self
@@ -786,6 +842,11 @@ impl Agent {
                 events(AgentEvent::ServedBy {
                     model: resp.model.clone(),
                 });
+            }
+            if resp.stop_reason != StopReason::Refusal {
+                web_search_events(&resp.content)
+                    .into_iter()
+                    .for_each(&mut *events);
             }
             let has_tools = resp.content.iter().any(|b| b["type"] == "tool_use");
 
