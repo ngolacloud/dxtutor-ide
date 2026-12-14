@@ -1779,7 +1779,7 @@ mod tests {
     #[test]
     fn plan_uses_the_tool_checks_and_messages() {
         let ws = Ws::new();
-        ws.put("f", "a\n");
+        ws.put("f", "a\na\n");
         let err = plan_edit(
             &ws.files,
             ws.root(),
@@ -1795,6 +1795,26 @@ mod tests {
         )
         .unwrap_err();
         assert!(err.contains("aparece 2 vezes"), "{err}");
+    }
+
+    #[test]
+    fn an_unread_file_takes_a_hunk_found_exactly_once() {
+        // H8: the agent saw the file through the shell; a unique old_string is the proof, as in the tool
+        let ws = Ws::new();
+        ws.put("f", "a\nb\nc\n");
+        let plan = ws.plan(
+            "edit",
+            json!({"path": "f", "old_string": "b", "new_string": "B"}),
+        );
+        let (out, _) = ws.apply(&plan, &["t:1"]);
+        assert!(!out.is_error, "{}", out.content);
+        assert_eq!(ws.get("f"), "a\nB\nc\n");
+        // applied, the file is known: the next edit is checked against what was written
+        let p = sandbox::resolve(ws.root(), "f").unwrap();
+        assert_eq!(
+            ws.files.seen(&p),
+            Some(FileState::fingerprint(b"a\nB\nc\n"))
+        );
     }
 
     #[test]

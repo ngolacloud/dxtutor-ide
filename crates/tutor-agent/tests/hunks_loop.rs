@@ -371,8 +371,8 @@ fn hunks_of_a_refused_response_are_rejected_before_done() {
 #[test]
 fn an_edit_the_tool_would_refuse_fails_without_asking() {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("x.rs"), "a\n").unwrap();
-    // not read first: the tool's freshness rule refuses it, before any approval
+    std::fs::write(dir.path().join("x.rs"), "a\na\n").unwrap();
+    // not read first and not unique: the tool's freshness rule refuses it, before any approval
     let a = agent(
         dir.path(),
         vec![
