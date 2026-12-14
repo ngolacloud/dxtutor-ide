@@ -30,6 +30,9 @@ pub struct Command {
     /// Comes with the IDE (`/backlog`, `/project`); a project command with the same name wins.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub builtin: bool,
+    /// H7: the person's own (`~/.config/dxtutor/commands`); a project command with the same name wins.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub user: bool,
 }
 
 /// `/backlog <contexto>`: o Co-Dev investiga a pasta e propõe o backlog (`backlog_propose`).
@@ -224,6 +227,7 @@ pub fn builtin_commands() -> Vec<Command> {
                 .into(),
             body: BACKLOG_BODY.into(),
             builtin: true,
+            user: false,
         },
         Command {
             name: SPEC_COMMAND.into(),
@@ -231,6 +235,7 @@ pub fn builtin_commands() -> Vec<Command> {
                 .into(),
             body: SPEC_BODY.into(),
             builtin: true,
+            user: false,
         },
         Command {
             name: REVERSE_COMMAND.into(),
@@ -238,6 +243,7 @@ pub fn builtin_commands() -> Vec<Command> {
                 .into(),
             body: REVERSE_BODY.into(),
             builtin: true,
+            user: false,
         },
         Command {
             name: DEBUG_COMMAND.into(),
@@ -245,6 +251,7 @@ pub fn builtin_commands() -> Vec<Command> {
                 .into(),
             body: DEBUG_BODY.into(),
             builtin: true,
+            user: false,
         },
         Command {
             name: PRICING_COMMAND.into(),
@@ -252,6 +259,7 @@ pub fn builtin_commands() -> Vec<Command> {
                 .into(),
             body: PRICING_BODY.into(),
             builtin: true,
+            user: false,
         },
         Command {
             name: PROJECT_COMMAND.into(),
@@ -259,6 +267,7 @@ pub fn builtin_commands() -> Vec<Command> {
                 .into(),
             body: PROJECT_BODY.into(),
             builtin: true,
+            user: false,
         },
         // H5b: the host answers it (`COMPACT_COMMAND_LINE`); listed so the person finds it
         Command {
@@ -267,6 +276,7 @@ pub fn builtin_commands() -> Vec<Command> {
                 .into(),
             body: String::new(),
             builtin: true,
+            user: false,
         },
     ]
 }
@@ -274,10 +284,23 @@ pub fn builtin_commands() -> Vec<Command> {
 /// H5b: `/compact` — handled by the host (the conversation is summarized now), never expanded into a prompt.
 pub const COMPACT_COMMAND_LINE: &str = "/compact";
 
-/// Os comandos do projecto e, depois, os do IDE que o projecto não substitui.
+/// Os comandos do projecto e, depois, os da pessoa (H7) e os do IDE que o projecto não substitui.
 pub fn all_commands(root: &Path) -> Vec<Command> {
+    all_commands_with(root, crate::context::user_dir().as_deref())
+}
+
+/// [`all_commands`] with the person's folder given.
+pub fn all_commands_with(root: &Path, user: Option<&Path>) -> Vec<Command> {
     let mut v = commands(root);
-    let own: Vec<String> = v.iter().map(|c| c.name.clone()).collect();
+    let mut own: Vec<String> = v.iter().map(|c| c.name.clone()).collect();
+    let mine: Vec<Command> = user
+        .map(|d| read_commands(&d.join("commands"), true, |_| false))
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|c| !own.contains(&c.name))
+        .collect();
+    own.extend(mine.iter().map(|c| c.name.clone()));
+    v.extend(mine);
     v.extend(
         builtin_commands()
             .into_iter()
@@ -295,6 +318,9 @@ pub struct Skill {
     /// Comes with the IDE (H3); a project skill with the same name wins.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub builtin: bool,
+    /// H7: the person's own (`~/.config/dxtutor/skills`), for every project; a project skill with the same name wins.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub user: bool,
     #[serde(skip)]
     pub body: Option<&'static str>,
 }
@@ -441,19 +467,24 @@ fn get<'a>(kv: &'a [(String, String)], k: &str) -> Option<&'a str> {
 /// Os comandos do projecto, por nome. Um com um achado alto da análise de integridade que a pessoa ainda não
 /// confiou fica de fora (`integrity`): nem se expande nem aparece.
 pub fn commands(root: &Path) -> Vec<Command> {
-    let Ok(rd) = std::fs::read_dir(root.join(COMMANDS_DIR)) else {
+    let store = crate::trust::default_store();
+    read_commands(&root.join(COMMANDS_DIR), false, |name| {
+        crate::integrity::command_withheld(root, name, store.as_deref())
+    })
+}
+
+/// The `<name>.md` commands of a folder; `withheld` leaves one out.
+fn read_commands(dir: &Path, user: bool, withheld: impl Fn(&str) -> bool) -> Vec<Command> {
+    let Ok(rd) = std::fs::read_dir(dir) else {
         return vec![];
     };
-    let store = crate::trust::default_store();
     let mut v: Vec<Command> = rd
         .filter_map(Result::ok)
         .map(|e| e.path())
         .filter(|p| p.extension().is_some_and(|x| x == "md"))
         .filter_map(|p| {
             let name = p.file_stem()?.to_string_lossy().to_string();
-            if !valid_name(&name)
-                || crate::integrity::command_withheld(root, &name, store.as_deref())
-            {
+            if !valid_name(&name) || withheld(&name) {
                 return None;
             }
             let text = std::fs::read_to_string(&p).ok()?;
@@ -471,6 +502,7 @@ pub fn commands(root: &Path) -> Vec<Command> {
                 description: description.chars().take(160).collect(),
                 body: body.chars().take(MAX_BODY).collect(),
                 builtin: false,
+                user,
             })
         })
         .collect();
@@ -526,6 +558,7 @@ pub fn skills(root: &Path) -> Vec<Skill> {
                 description,
                 path: p,
                 builtin: false,
+                user: false,
                 body: None,
             })
         })
@@ -534,10 +567,63 @@ pub fn skills(root: &Path) -> Vec<Skill> {
     v
 }
 
-/// The project's skills and then the IDE's that the project does not replace (H3).
+/// H7: the person's own skills (`<user dir>/skills/<name>/SKILL.md`), by name. Theirs: no trust step (a
+/// repository cannot write them), the same name rules as the project's.
+pub fn user_skills(dir: &Path) -> Vec<Skill> {
+    let Ok(rd) = std::fs::read_dir(dir.join("skills")) else {
+        return vec![];
+    };
+    let mut v: Vec<Skill> = rd
+        .filter_map(Result::ok)
+        .map(|e| e.path().join("SKILL.md"))
+        .filter(|p| p.is_file())
+        .filter_map(|p| {
+            let dir = p.parent()?.file_name()?.to_string_lossy().to_string();
+            let text = std::fs::read_to_string(&p).ok()?;
+            if text.len() > MAX_BODY {
+                return None;
+            }
+            let (kv, _) = front_matter(&text);
+            let name = get(&kv, "name").unwrap_or(&dir).to_string();
+            if !valid_name(&name) {
+                return None;
+            }
+            let description = get(&kv, "description")
+                .unwrap_or("")
+                .chars()
+                .take(300)
+                .collect();
+            Some(Skill {
+                name,
+                description,
+                path: p,
+                builtin: false,
+                user: true,
+                body: None,
+            })
+        })
+        .collect();
+    v.sort_by(|a, b| a.name.cmp(&b.name));
+    v
+}
+
+/// The project's skills, then the person's and the IDE's that the project does not replace (H3, H7).
 pub fn all_skills(root: &Path) -> Vec<Skill> {
+    all_skills_with(root, crate::context::user_dir().as_deref())
+}
+
+/// [`all_skills`] with the person's folder given.
+pub fn all_skills_with(root: &Path, user: Option<&Path>) -> Vec<Skill> {
     let mut v = skills(root);
-    let own: Vec<String> = v.iter().map(|s| s.name.clone()).collect();
+    let mut own: Vec<String> = v.iter().map(|s| s.name.clone()).collect();
+    let mine: Vec<Skill> = user
+        .map(user_skills)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|s| !own.contains(&s.name))
+        .collect();
+    own.extend(mine.iter().map(|s| s.name.clone()));
+    v.extend(mine);
     v.extend(
         BUILTIN_SKILLS
             .iter()
@@ -547,6 +633,7 @@ pub fn all_skills(root: &Path) -> Vec<Skill> {
                 description: description.to_string(),
                 path: PathBuf::new(),
                 builtin: true,
+                user: false,
                 body: Some(body),
             }),
     );
@@ -555,7 +642,12 @@ pub fn all_skills(root: &Path) -> Vec<Skill> {
 
 /// O índice das skills para o system prompt (vazio se não houver).
 pub fn skills_index(root: &Path) -> Option<String> {
-    let s = all_skills(root);
+    skills_index_with(root, crate::context::user_dir().as_deref())
+}
+
+/// [`skills_index`] with the person's folder given.
+pub fn skills_index_with(root: &Path, user: Option<&Path>) -> Option<String> {
+    let s = all_skills_with(root, user);
     (!s.is_empty()).then(|| {
         let list: Vec<String> = s
             .iter()
@@ -839,5 +931,53 @@ mod tests {
         assert!(skills_index(&d.path().join("nada"))
             .unwrap()
             .contains("- workspace: "));
+    }
+
+    #[test]
+    fn the_persons_skills_and_commands_fill_in_below_the_projects() {
+        let proj = tempfile::tempdir().unwrap();
+        let me = tempfile::tempdir().unwrap();
+        let skill = |root: &Path, dir: &str, name: &str, desc: &str| {
+            std::fs::create_dir_all(root.join(dir).join(name)).unwrap();
+            std::fs::write(
+                root.join(dir).join(name).join("SKILL.md"),
+                format!("---\nname: {name}\ndescription: {desc}\n---\ncorpo de {desc}"),
+            )
+            .unwrap();
+        };
+        skill(proj.path(), SKILLS_DIR, "deploy", "do projecto");
+        skill(me.path(), "skills", "deploy", "da pessoa");
+        skill(me.path(), "skills", "estilo", "o meu estilo");
+        skill(me.path(), "skills", "workspace", "a minha workspace");
+        let all = all_skills_with(proj.path(), Some(me.path()));
+        let by = |n: &str| all.iter().find(|s| s.name == n).unwrap();
+        assert_eq!(by("deploy").description, "do projecto", "o projecto ganha");
+        assert!(by("estilo").user && !by("estilo").builtin);
+        assert_eq!(
+            by("workspace").description,
+            "a minha workspace",
+            "a pessoa ganha ao IDE"
+        );
+        assert_eq!(all.iter().filter(|s| s.name == "workspace").count(), 1);
+        let idx = skills_index_with(proj.path(), Some(me.path())).unwrap();
+        assert!(idx.contains("- estilo: o meu estilo"));
+        assert_eq!(all_skills_with(proj.path(), None), all_skills(proj.path()));
+        // commands
+        std::fs::create_dir_all(proj.path().join(COMMANDS_DIR)).unwrap();
+        std::fs::write(
+            proj.path().join(COMMANDS_DIR).join("rever.md"),
+            "do projecto",
+        )
+        .unwrap();
+        std::fs::create_dir_all(me.path().join("commands")).unwrap();
+        std::fs::write(me.path().join("commands/rever.md"), "da pessoa").unwrap();
+        std::fs::write(me.path().join("commands/resumo.md"), "resume $ARGUMENTS").unwrap();
+        std::fs::write(me.path().join("commands/debug.md"), "o meu debug").unwrap();
+        let cmds = all_commands_with(proj.path(), Some(me.path()));
+        let c = |n: &str| cmds.iter().find(|c| c.name == n).unwrap();
+        assert_eq!(c("rever").body, "do projecto");
+        assert!(c("resumo").user);
+        assert_eq!(c("debug").body, "o meu debug");
+        assert_eq!(cmds.iter().filter(|c| c.name == "debug").count(), 1);
     }
 }
