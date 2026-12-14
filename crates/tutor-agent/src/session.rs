@@ -81,12 +81,21 @@ pub const SCOPE_DEBUG: &str = "debug";
 /// Toolset 23 (A2): o conjunto extra das sessões de preço (`/pricing`): a ferramenta `pricing` (factos medidos,
 /// a conta da estimativa e a verificação das fontes de `docs/pricing/estimate.md`).
 pub const SCOPE_PRICING: &str = "pricing";
+/// H7: as sessões novas da app desktop (Linux) têm a ferramenta `preview` (fotografar uma página localhost na
+/// pré-visualização). Gravado com a sessão: uma retoma mantém as ferramentas, uma sessão antiga nunca a ganha.
+pub const SCOPE_PREVIEW: &str = "preview";
 
 impl SessionMeta {
     /// Esta sessão tem o conjunto extra `scope`? Antes do toolset 9 todas as sessões tinham
     /// todas as ferramentas, por isso responde sim.
     pub fn has_scope(&self, scope: &str) -> bool {
         self.toolset < 9 || self.scopes.iter().any(|s| s == scope)
+    }
+
+    /// H7: esta sessão tem a ferramenta `preview`? Só quando o âmbito foi gravado (nunca pelo «antes do toolset 9
+    /// todas»: a ferramenta nasceu depois).
+    pub fn has_preview(&self) -> bool {
+        self.scopes.iter().any(|s| s == SCOPE_PREVIEW)
     }
 
     /// A língua em que esta sessão responde ([`crate::context::ReplyLang`]).

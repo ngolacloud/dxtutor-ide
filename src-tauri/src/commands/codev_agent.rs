@@ -85,6 +85,18 @@ pub async fn codev_agent_start(
             serde_json::json!({ "session": sid.get(), "proposal": p }),
         );
     });
+    // H7: the `preview` tool asks this window for a screenshot of a localhost page (`codev-agent://preview`); the
+    // capture is WebKitGTK's, so only on Linux
+    let preview: Option<std::sync::Arc<dyn tutor_agent::tool::Tool>> = cfg!(target_os = "linux")
+        .then(|| {
+            let em = app.clone();
+            std::sync::Arc::new(crate::preview_tool::PreviewTool::new(
+                std::sync::Arc::new(move |v| {
+                    let _ = em.emit("codev-agent://preview", v);
+                }),
+                session_id.clone(),
+            )) as std::sync::Arc<dyn tutor_agent::tool::Tool>
+        });
     // H2: the Project the `ide` tool reads is the session's (known once it starts: a resume keeps its own)
     let board: std::sync::Arc<std::sync::OnceLock<std::path::PathBuf>> = Default::default();
     let project_root = std::path::PathBuf::from(root.trim());
@@ -167,6 +179,7 @@ pub async fn codev_agent_start(
         // H2: the workspace's current project (its commands, instructions and boundaries)
         project,
         worktree,
+        preview,
         ..Default::default()
     };
     let id = tauri::async_runtime::spawn_blocking(move || {
@@ -255,6 +268,27 @@ pub fn codev_agent_send(
             );
         }
     });
+}
+
+/// H7: the window answers the `preview` tool's request `request` — the PNG of the page (base64, with its size) or
+/// why there is none (`error`). `false` when nothing waits for it any more (answered, timed out, cancelled).
+#[tauri::command]
+pub async fn codev_agent_preview_reply(
+    request: String,
+    data: Option<String>,
+    width: Option<u32>,
+    height: Option<u32>,
+    error: Option<String>,
+) -> bool {
+    crate::preview_tool::reply(
+        &request,
+        crate::preview_tool::Reply {
+            data,
+            width,
+            height,
+            error,
+        },
+    )
 }
 
 /// Responde a um pedido de aprovação. `false` se não havia nada pendente com esse id.
