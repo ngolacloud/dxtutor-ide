@@ -121,6 +121,9 @@ pub struct StartSpec {
     /// gives a NEW session the scope `preview` (recorded); a session with the scope resumed without it (the headless
     /// agent) gets [`crate::preview_tool::PreviewTool::headless`], so its tool list stays the same.
     pub preview: Option<Arc<dyn Tool>>,
+    /// H7: who answers the MCP servers' elicitations (the desktop app shows the form to the person); `None` (the
+    /// headless agent, the eval): the capability is not declared.
+    pub elicitor: Option<tutor_agent::mcp::elicit::Elicitor>,
     /// Multi Co-Dev (phase 3): the folder the session works in — the project folder inside a linked
     /// git worktree of `root` on the issue's branch. The adapter resolves it from the app's Co-Dev
     /// worktrees (`tutor_eval::gitwork::codev::find`), never from a path the UI typed; only with
@@ -1000,6 +1003,7 @@ pub fn start(
             pins: pin_file.as_deref(),
             tokens: Some(crate::codev_mcp::os_tokens()),
             clients: Some(&mcp_clients),
+            elicitor: spec.elicitor.clone(),
         };
         let (tools, mut n, _) =
             mcp::connect_all_with(&mcp_servers(&root, &spec, &mut notes), &work_root, &opts);
@@ -3913,6 +3917,8 @@ pub fn interject(id: &str, text: &str) -> bool {
 }
 
 pub fn cancel(id: &str) -> bool {
+    // H7: a form an MCP server opened for this session closes with it
+    crate::codev_elicit::cancel_session(id);
     match get(id) {
         Ok(s) => {
             tutor_agent::agent::cancel(&s.agent.ctx.cancel);
@@ -3927,6 +3933,7 @@ pub fn cancel(id: &str) -> bool {
 /// por commitar (o ramo fica) — senão fica, e a faixa lista-a. Quem chama deve correr isto fora da
 /// thread da interface: espera (pouco) que um turno cancelado pare antes de tocar na worktree.
 pub fn close(id: &str) -> bool {
+    crate::codev_elicit::cancel_session(id);
     close_keeping(id, false)
 }
 

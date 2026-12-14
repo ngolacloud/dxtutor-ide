@@ -172,3 +172,7 @@ export const installPlugin = (root: string, staging: string, fingerprint: string
 
 /** H7: removes an installed plugin. */
 export const removePlugin = (root: string, name: string): Promise<boolean> => invoke<boolean>("codev_plugin_remove", { root, name });
+/** H7: a form an MCP server opened in the middle of a call (`codev-agent://elicit`), and the person's answer. */
+export const onAgentElicit = (h: (payload: unknown) => void): Promise<() => void> => listen("codev-agent://elicit", h);
+export const replyAgentElicit = (root: string, request: string, action: "accept" | "decline" | "cancel", content?: Record<string, unknown>): Promise<boolean> =>
+  invoke<boolean>("codev_agent_elicit_reply", { root, request, action, content: content ?? null });

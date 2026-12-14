@@ -1,0 +1,475 @@
+//! H7 — MCP elicitation (spec 2025-06-18): a server asks the PERSON for a few values in the middle of a tool call
+//! (`elicitation/create` `{message, requestedSchema}`) and gets `{action: accept|decline|cancel, content?}`.
+//!
+//! The client declares the capability only when someone can answer (the desktop app: an [`Elicitor`]); without it a
+//! server's request is answered «not supported», as before. The form is a flat object of primitive fields — text
+//! (with `email`/`uri`/`date`/`date-time`), number/integer, boolean and a list of choices — and both the form and
+//! the answer are checked here: a schema outside that subset is refused (`-32602`), and an accepted answer must fit
+//! the form (types, required fields, limits, choices) or it is not sent. PURE: no I/O.
+
+use std::sync::Arc;
+
+use serde::Serialize;
+use serde_json::{json, Map, Value};
+
+/// At most this many fields, this long a message, this long a text value.
+pub const MAX_FIELDS: usize = 20;
+pub const MAX_MESSAGE: usize = 2000;
+pub const MAX_TEXT: usize = 4000;
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Kind {
+    Text {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        format: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        min_length: Option<u64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        max_length: Option<u64>,
+    },
+    Number {
+        integer: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        minimum: Option<f64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        maximum: Option<f64>,
+    },
+    Boolean,
+    /// the values and, for each, what the person reads
+    Choice {
+        options: Vec<(String, String)>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Field {
+    pub name: String,
+    pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    pub required: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default: Option<Value>,
+    pub kind: Kind,
+}
+
+/// What a server asks: who, why, and the form.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Request {
+    pub server: String,
+    pub message: String,
+    pub fields: Vec<Field>,
+}
+
+/// What the person did.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Answer {
+    Accept(Map<String, Value>),
+    Decline,
+    Cancel,
+}
+
+impl Answer {
+    /// The `elicitation/create` result.
+    pub fn result(&self) -> Value {
+        match self {
+            Answer::Accept(c) => json!({ "action": "accept", "content": c }),
+            Answer::Decline => json!({ "action": "decline" }),
+            Answer::Cancel => json!({ "action": "cancel" }),
+        }
+    }
+}
+
+/// Who answers a server's request (the desktop app shows the form to the person). Blocks until there is an answer.
+pub type Elicitor = Arc<dyn Fn(&Request) -> Answer + Send + Sync>;
+
+fn text_of(v: &Value, max: usize) -> Option<String> {
+    v.as_str()
+        .map(|s| s.trim().chars().take(max).collect::<String>())
+        .filter(|s| !s.is_empty())
+}
+
+/// The request of `server` with `params`, or why it is not one we can show.
+pub fn parse(server: &str, params: &Value) -> Result<Request, String> {
+    let message = text_of(&params["message"], MAX_MESSAGE).ok_or("the request has no message")?;
+    let schema = &params["requestedSchema"];
+    if schema["type"].as_str() != Some("object") {
+        return Err("requestedSchema must be an object".into());
+    }
+    let props = schema["properties"]
+        .as_object()
+        .ok_or("requestedSchema has no properties")?;
+    if props.is_empty() || props.len() > MAX_FIELDS {
+        return Err(format!("between 1 and {MAX_FIELDS} fields"));
+    }
+    let required: Vec<&str> = schema["required"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|v| v.as_str()).collect())
+        .unwrap_or_default();
+    if let Some(r) = required.iter().find(|r| !props.contains_key(**r)) {
+        return Err(format!("required field {r} is not in the form"));
+    }
+    let mut fields = vec![];
+    for (name, p) in props {
+        if name.is_empty() || name.len() > 64 {
+            return Err("a field name of 1 to 64 characters".into());
+        }
+        let num = |k: &str| p.get(k).and_then(|v| v.as_f64());
+        let len = |k: &str| p.get(k).and_then(|v| v.as_u64());
+        let kind = match p["type"].as_str() {
+            Some("string") if p.get("enum").is_some() => {
+                let values: Vec<String> = p["enum"]
+                    .as_array()
+                    .ok_or_else(|| format!("{name}: enum must be a list"))?
+                    .iter()
+                    .map(|v| v.as_str().map(String::from))
+                    .collect::<Option<_>>()
+                    .ok_or_else(|| format!("{name}: only text choices"))?;
+                if values.is_empty() || values.len() > 50 {
+                    return Err(format!("{name}: between 1 and 50 choices"));
+                }
+                let names: Vec<String> = p["enumNames"]
+                    .as_array()
+                    .map(|a| {
+                        a.iter()
+                            .map(|v| v.as_str().unwrap_or("").to_string())
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                Kind::Choice {
+                    options: values
+                        .iter()
+                        .enumerate()
+                        .map(|(i, v)| {
+                            let label = names.get(i).filter(|s| !s.trim().is_empty()).cloned();
+                            (v.clone(), label.unwrap_or_else(|| v.clone()))
+                        })
+                        .collect(),
+                }
+            }
+            Some("string") => {
+                let format = p["format"].as_str().map(String::from);
+                if let Some(f) = &format {
+                    if !["email", "uri", "date", "date-time"].contains(&f.as_str()) {
+                        return Err(format!("{name}: unknown format {f}"));
+                    }
+                }
+                Kind::Text {
+                    format,
+                    min_length: len("minLength"),
+                    max_length: len("maxLength"),
+                }
+            }
+            Some(t @ ("number" | "integer")) => Kind::Number {
+                integer: t == "integer",
+                minimum: num("minimum"),
+                maximum: num("maximum"),
+            },
+            Some("boolean") => Kind::Boolean,
+            other => {
+                return Err(format!(
+                    "{name}: only text, number, integer, boolean and choices (not {})",
+                    other.unwrap_or("a nested value")
+                ))
+            }
+        };
+        fields.push(Field {
+            name: name.clone(),
+            title: text_of(&p["title"], 200).unwrap_or_else(|| name.clone()),
+            description: text_of(&p["description"], 500),
+            required: required.contains(&name.as_str()),
+            default: p.get("default").filter(|d| !d.is_null()).cloned(),
+            kind,
+        });
+    }
+    Ok(Request {
+        server: server.to_string(),
+        message,
+        fields,
+    })
+}
+
+fn date_ok(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 10
+        && b[4] == b'-'
+        && b[7] == b'-'
+        && s[..4].bytes().all(|c| c.is_ascii_digit())
+        && s[5..7].parse::<u8>().is_ok_and(|m| (1..=12).contains(&m))
+        && s[8..10].parse::<u8>().is_ok_and(|d| (1..=31).contains(&d))
+}
+
+fn format_ok(format: &str, s: &str) -> bool {
+    match format {
+        "email" => s.split_once('@').is_some_and(|(a, d)| {
+            !a.is_empty() && d.contains('.') && !s.contains(char::is_whitespace)
+        }),
+        "uri" => s.split_once("://").is_some_and(|(sc, rest)| {
+            !sc.is_empty()
+                && sc
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c))
+                && !rest.is_empty()
+                && !s.contains(char::is_whitespace)
+        }),
+        "date" => date_ok(s),
+        "date-time" => {
+            s.len() >= 16 && date_ok(&s[..10]) && matches!(s.as_bytes()[10], b'T' | b't' | b' ')
+        }
+        _ => true,
+    }
+}
+
+/// The content the person accepted, checked against the form: only its fields, each of its type and within its
+/// limits, every required one present. An empty text of an optional field is left out.
+pub fn validate(req: &Request, content: &Value) -> Result<Map<String, Value>, String> {
+    let given = content.as_object().ok_or("the answer must be an object")?;
+    if let Some(k) = given
+        .keys()
+        .find(|k| !req.fields.iter().any(|f| &f.name == *k))
+    {
+        return Err(format!("{k} is not a field of the form"));
+    }
+    let mut out = Map::new();
+    for f in &req.fields {
+        let v = given.get(&f.name).filter(|v| !v.is_null());
+        let v = match v {
+            Some(Value::String(s))
+                if s.trim().is_empty() && !matches!(f.kind, Kind::Choice { .. }) =>
+            {
+                None
+            }
+            other => other,
+        };
+        let Some(v) = v else {
+            if f.required {
+                return Err(format!("{} is required", f.title));
+            }
+            continue;
+        };
+        let ok = match &f.kind {
+            Kind::Text {
+                format,
+                min_length,
+                max_length,
+            } => {
+                let s = v.as_str().ok_or_else(|| format!("{}: a text", f.title))?;
+                let n = s.chars().count() as u64;
+                if n > MAX_TEXT as u64 || max_length.is_some_and(|m| n > m) {
+                    return Err(format!("{}: too long", f.title));
+                }
+                if min_length.is_some_and(|m| n < m) {
+                    return Err(format!("{}: too short", f.title));
+                }
+                if let Some(fm) = format {
+                    if !format_ok(fm, s.trim()) {
+                        return Err(format!("{}: not a valid {fm}", f.title));
+                    }
+                }
+                Value::String(s.to_string())
+            }
+            Kind::Number {
+                integer,
+                minimum,
+                maximum,
+            } => {
+                let x = v.as_f64().ok_or_else(|| format!("{}: a number", f.title))?;
+                if *integer && x.fract() != 0.0 {
+                    return Err(format!("{}: a whole number", f.title));
+                }
+                if minimum.is_some_and(|m| x < m) || maximum.is_some_and(|m| x > m) {
+                    return Err(format!("{}: out of range", f.title));
+                }
+                if *integer {
+                    json!(x as i64)
+                } else {
+                    json!(x)
+                }
+            }
+            Kind::Boolean => Value::Bool(
+                v.as_bool()
+                    .ok_or_else(|| format!("{}: yes or no", f.title))?,
+            ),
+            Kind::Choice { options } => {
+                let s = v
+                    .as_str()
+                    .ok_or_else(|| format!("{}: one of the choices", f.title))?;
+                if !options.iter().any(|(o, _)| o == s) {
+                    return Err(format!("{}: not one of the choices", f.title));
+                }
+                Value::String(s.to_string())
+            }
+        };
+        out.insert(f.name.clone(), ok);
+    }
+    Ok(out)
+}
+
+/// The JSON-RPC response to a server's `elicitation/create` with `id`: the person's answer (an accepted answer that
+/// does not fit the form is sent as `cancel`), or an error when the form is not one we show.
+pub fn respond(elicitor: &Elicitor, server: &str, id: &Value, params: &Value) -> Value {
+    match parse(server, params) {
+        Ok(req) => {
+            let answer = match elicitor(&req) {
+                Answer::Accept(c) => match validate(&req, &Value::Object(c)) {
+                    Ok(c) => Answer::Accept(c),
+                    Err(_) => Answer::Cancel,
+                },
+                other => other,
+            };
+            json!({ "jsonrpc": "2.0", "id": id, "result": answer.result() })
+        }
+        Err(e) => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32602, "message": e } }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn form() -> Value {
+        json!({
+            "message": "Which account should I use?",
+            "requestedSchema": {
+                "type": "object",
+                "properties": {
+                    "email": {"type": "string", "format": "email", "title": "Email"},
+                    "seats": {"type": "integer", "minimum": 1, "maximum": 10},
+                    "plan": {"type": "string", "enum": ["free", "pro"], "enumNames": ["Free", "Pro"]},
+                    "notify": {"type": "boolean", "default": true},
+                    "note": {"type": "string", "maxLength": 5}
+                },
+                "required": ["email", "plan"]
+            }
+        })
+    }
+
+    #[test]
+    fn a_flat_form_of_primitive_fields_is_read() {
+        let r = parse("crm", &form()).unwrap();
+        assert_eq!(r.server, "crm");
+        assert_eq!(r.fields.len(), 5);
+        let plan = r.fields.iter().find(|f| f.name == "plan").unwrap();
+        assert!(plan.required);
+        assert_eq!(
+            plan.kind,
+            Kind::Choice {
+                options: vec![("free".into(), "Free".into()), ("pro".into(), "Pro".into())]
+            }
+        );
+        let notify = r.fields.iter().find(|f| f.name == "notify").unwrap();
+        assert_eq!(notify.default, Some(json!(true)));
+        assert!(!notify.required);
+    }
+
+    #[test]
+    fn what_is_not_a_flat_form_is_refused() {
+        for (p, why) in [
+            (
+                json!({"requestedSchema": {"type": "object", "properties": {"a": {"type": "string"}}}}),
+                "message",
+            ),
+            (
+                json!({"message": "m", "requestedSchema": {"type": "array"}}),
+                "object",
+            ),
+            (
+                json!({"message": "m", "requestedSchema": {"type": "object", "properties": {"a": {"type": "object"}}}}),
+                "only text",
+            ),
+            (
+                json!({"message": "m", "requestedSchema": {"type": "object", "properties": {"a": {"type": "string", "format": "password"}}}}),
+                "format",
+            ),
+            (
+                json!({"message": "m", "requestedSchema": {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["b"]}}),
+                "required",
+            ),
+            (
+                json!({"message": "m", "requestedSchema": {"type": "object", "properties": {}}}),
+                "fields",
+            ),
+        ] {
+            let e = parse("s", &p).unwrap_err();
+            assert!(e.contains(why), "{e}");
+        }
+    }
+
+    #[test]
+    fn an_answer_must_fit_the_form() {
+        let r = parse("crm", &form()).unwrap();
+        let ok = validate(
+            &r,
+            &json!({"email": "a@b.co", "plan": "pro", "seats": 3.0, "note": ""}),
+        )
+        .unwrap();
+        assert_eq!(ok["seats"], json!(3));
+        assert!(
+            !ok.contains_key("note"),
+            "an empty optional text is left out"
+        );
+        for (c, why) in [
+            (json!({"plan": "pro"}), "required"),
+            (json!({"email": "nope", "plan": "pro"}), "valid email"),
+            (json!({"email": "a@b.co", "plan": "gold"}), "choices"),
+            (
+                json!({"email": "a@b.co", "plan": "pro", "seats": 11}),
+                "range",
+            ),
+            (
+                json!({"email": "a@b.co", "plan": "pro", "seats": 1.5}),
+                "whole",
+            ),
+            (
+                json!({"email": "a@b.co", "plan": "pro", "note": "toolong"}),
+                "too long",
+            ),
+            (
+                json!({"email": "a@b.co", "plan": "pro", "notify": "yes"}),
+                "yes or no",
+            ),
+            (
+                json!({"email": "a@b.co", "plan": "pro", "token": "x"}),
+                "not a field",
+            ),
+        ] {
+            let e = validate(&r, &c).unwrap_err();
+            assert!(e.contains(why), "{c}: {e}");
+        }
+        assert!(format_ok("date", "2026-12-14") && !format_ok("date", "2026-13-01"));
+        assert!(
+            format_ok("date-time", "2026-12-14T08:30:00Z") && format_ok("uri", "https://x.y/z")
+        );
+    }
+
+    #[test]
+    fn the_response_carries_the_persons_answer_or_the_error() {
+        let accept: Elicitor = Arc::new(|r: &Request| {
+            assert_eq!(r.message, "Which account should I use?");
+            let mut m = Map::new();
+            m.insert("email".into(), json!("a@b.co"));
+            m.insert("plan".into(), json!("free"));
+            Answer::Accept(m)
+        });
+        let r = respond(&accept, "crm", &json!(7), &form());
+        assert_eq!(r["id"], 7);
+        assert_eq!(r["result"]["action"], "accept");
+        assert_eq!(r["result"]["content"]["plan"], "free");
+        let decline: Elicitor = Arc::new(|_| Answer::Decline);
+        assert_eq!(
+            respond(&decline, "crm", &json!(1), &form())["result"],
+            json!({"action": "decline"})
+        );
+        // an accepted answer that does not fit is never sent
+        let bad: Elicitor = Arc::new(|_| Answer::Accept(Map::new()));
+        assert_eq!(
+            respond(&bad, "crm", &json!(1), &form())["result"],
+            json!({"action": "cancel"})
+        );
+        let e = respond(&decline, "crm", &json!(2), &json!({"message": "m"}));
+        assert_eq!(e["error"]["code"], -32602);
+    }
+}

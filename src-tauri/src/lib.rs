@@ -22,6 +22,7 @@ pub mod codeintel;
 pub mod codev;
 pub mod codev_agent;
 mod codev_autonomy;
+mod codev_elicit;
 mod codev_mcp;
 mod codev_plugins;
 mod codev_pr;
@@ -98,12 +99,13 @@ use commands::codev::{
 };
 use commands::codev_agent::{
     codev_agent_approve, codev_agent_cancel, codev_agent_checkpoints, codev_agent_close,
-    codev_agent_extensions, codev_agent_history, codev_agent_interject, codev_agent_live,
-    codev_agent_override, codev_agent_permissions, codev_agent_preview_reply, codev_agent_review,
-    codev_agent_rewind, codev_agent_save_permissions, codev_agent_send, codev_agent_sessions,
-    codev_agent_set_mode, codev_agent_set_plan, codev_agent_start, codev_agent_trust,
-    codev_agent_turn_file, codev_mcp_approve_tool, codev_mcp_sign_in, codev_mcp_sign_out,
-    codev_plugin_fetch, codev_plugin_install, codev_plugin_remove, codev_plugins,
+    codev_agent_elicit_reply, codev_agent_extensions, codev_agent_history, codev_agent_interject,
+    codev_agent_live, codev_agent_override, codev_agent_permissions, codev_agent_preview_reply,
+    codev_agent_review, codev_agent_rewind, codev_agent_save_permissions, codev_agent_send,
+    codev_agent_sessions, codev_agent_set_mode, codev_agent_set_plan, codev_agent_start,
+    codev_agent_trust, codev_agent_turn_file, codev_mcp_approve_tool, codev_mcp_sign_in,
+    codev_mcp_sign_out, codev_plugin_fetch, codev_plugin_install, codev_plugin_remove,
+    codev_plugins,
 };
 use commands::codev_autonomy::{
     codev_autonomy_grant, codev_autonomy_pause, codev_autonomy_revoke, codev_autonomy_state,
@@ -1170,6 +1172,7 @@ pub fn run() {
             codev_agent_send,
             codev_agent_approve,
             codev_agent_preview_reply,
+            codev_agent_elicit_reply,
             codev_agent_review,
             codev_agent_override,
             codev_agent_permissions,

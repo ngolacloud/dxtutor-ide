@@ -44,6 +44,10 @@ import { makeSessionView } from "./ui/session-view";
 import { makeCodevsView } from "./ui/codevs-view";
 import { scopeOverlap } from "./infrastructure/scope-gateway";
 import { subscribeBacklogProposals } from "./infrastructure/backlog-gateway";
+import { elicitGateway } from "./infrastructure/elicit-gateway";
+import { makeElicit } from "./application/elicit";
+import { showElicitForm } from "./ui/elicit-view";
+import { ELICIT_MESSAGES } from "./ui/elicit-messages";
 import { bindBacklogActions } from "./ui/backlog-view";
 import { worktreeGateway } from "./infrastructure/worktree-gateway";
 import { makeWorktrees } from "./application/worktrees";
@@ -679,6 +683,16 @@ bindBacklogActions({
   openProject: () => services.project?.openProject("backlog"),
   workOn: (key) => void services.project?.workOn(key),
 });
+
+/* H7: an MCP server of a session asks the person for values in the middle of a call — a form at a time; the answer
+   is checked again in Rust and goes only to that server */
+const elicitT = translator(ELICIT_MESSAGES);
+const elicit = makeElicit({
+  show: (form, decide) => showElicitForm(form, elicitT, decide),
+  reply: (form, action, content) => elicitGateway.reply(bridge.root(), form, action, content),
+  failed: (error) => elicitT("failed", { error }),
+});
+if (elicitGateway.available()) void elicitGateway.subscribe((f) => elicit.ask(f)).catch(() => undefined);
 
 /* ───── low-level transcript/run-control helpers, shared with board.ts ───── */
 export {
