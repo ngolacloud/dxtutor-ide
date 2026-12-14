@@ -802,6 +802,83 @@ fn a_pre_tool_hook_blocks_before_the_human_is_asked_and_its_advice_reaches_the_p
     assert_eq!(res[1], ("r".into(), "read:b.rs".into(), false));
 }
 
+// ───── H7: subagent_stop and pre_compact hooks ─────
+
+#[cfg(unix)]
+fn hooks_in(json: &str) -> (tempfile::TempDir, Arc<tutor_agent::hooks::Hooks>) {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(d.path().join(".dxtutor")).unwrap();
+    std::fs::write(d.path().join(".dxtutor/hooks.json"), json).unwrap();
+    let h = tutor_agent::hooks::Hooks::load(d.path()).unwrap().unwrap();
+    (d, Arc::new(h))
+}
+
+#[cfg(unix)]
+#[test]
+fn a_subagent_stop_hook_adds_to_the_report_of_its_role() {
+    // the probe's schema has no `role`: the call is the default role, `explorer`
+    let (_d, hooks) = hooks_in(
+        r#"{"subagent_stop":[{"match":"explorer","command":"grep -q '\"result\":\"task:1\"' && { echo 'confirma no código' >&2; exit 2; }"},
+                             {"match":"implementer","command":"echo 'não é este' >&2; exit 2"}]}"#,
+    );
+    let log: Log = Default::default();
+    let mut h = harness(
+        vec![
+            resp(
+                StopReason::ToolUse,
+                vec![call("a", "task", json!({"x": "1"}))],
+            ),
+            resp(StopReason::EndTurn, vec![text("ok")]),
+        ],
+        vec![probe("task", true, 0, &log)],
+    );
+    h.agent.hooks = Some(hooks);
+    let mut t = Transcript::new();
+    run(&h, &mut t, Some("faz"), &mut allow).0.unwrap();
+    let res = results_of(&t.messages()[2]);
+    assert_eq!(res[0].1, "task:1\n\n[hook do projecto] confirma no código");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_pre_compact_hook_shapes_the_summary_or_refuses_compact() {
+    let (_d, keep) = hooks_in(r#"{"pre_compact":[{"command":"echo 'guarda a decisão do RF-3'"}]}"#);
+    let mut h = harness(
+        vec![
+            resp(StopReason::EndTurn, vec![text("Olá.")]),
+            resp(StopReason::EndTurn, vec![text("RESUMO")]),
+        ],
+        vec![],
+    );
+    h.agent.cfg.client_compaction_at = Some(1_000_000);
+    let mut t = Transcript::new();
+    run(&h, &mut t, Some("olá"), &mut allow).0.unwrap();
+    // refused: nothing is summarized, no request
+    let (_d2, no) = hooks_in(
+        r#"{"pre_compact":[{"command":"grep -q manual && { echo 'há uma revisão aberta' >&2; exit 2; }; exit 0"}]}"#,
+    );
+    h.agent.hooks = Some(no);
+    let n = h.provider.requests().len();
+    let mut evs = vec![];
+    h.agent.compact_now(&mut t, &mut |e| evs.push(e)).unwrap();
+    assert_eq!(t.len(), 2);
+    assert_eq!(h.provider.requests().len(), n);
+    assert!(evs.iter().any(
+        |e| matches!(e, AgentEvent::Notice { text } if text.contains("há uma revisão aberta"))
+    ));
+    // kept: the summary request carries what the project asks to keep
+    h.agent.hooks = Some(keep);
+    h.agent.compact_now(&mut t, &mut |_| {}).unwrap();
+    assert_eq!(t.len(), 3);
+    let ask = h.provider.requests().pop().unwrap();
+    assert!(ask
+        .messages
+        .last()
+        .unwrap()
+        .text()
+        .contains("guarda a decisão do RF-3"));
+}
+
 /// S4b: the host's advisor puts its note on the result of a call that ran — never on one that failed nor on
 /// one that did not run — so the model sees it while it writes.
 #[test]
@@ -830,4 +907,270 @@ fn the_advisor_notes_the_result_of_a_write_that_ran() {
     let res = results_of(&t.messages()[2]);
     assert_eq!(res[0].1, "write:db.py\n\n[segurança] db.py: A05 py-sql");
     assert_eq!(res[1].1, "read:a.rs");
+}
+
+#[test]
+fn a_message_written_during_the_turn_enters_it() {
+    // H7: one arrives while a tool runs → it goes with the results; one arrives while the model writes its final
+    // answer → the turn goes on with it instead of ending
+    let log: Log = Default::default();
+    let shared: Arc<Mutex<Vec<String>>> = Default::default();
+    let inbox = shared.clone();
+    let tool: Arc<dyn Tool> = Arc::new(Probe {
+        name: "read",
+        ro: true,
+        sleep_ms: 0,
+        log: log.clone(),
+        on_run: Some(Arc::new(move |_| {
+            inbox.lock().unwrap().push("  usa tabs  ".into());
+        })),
+    });
+    let mut h = harness(
+        vec![
+            resp(
+                StopReason::ToolUse,
+                vec![call("t1", "read", json!({"x": "a.rs"}))],
+            ),
+            resp(StopReason::EndTurn, vec![text("Feito.")]),
+        ],
+        vec![tool],
+    );
+    h.agent.inbox = shared.clone();
+    let mut t = Transcript::new();
+    let (r, evs) = run(&h, &mut t, Some("lê a.rs"), &mut allow);
+    assert_eq!(r.unwrap(), TurnOutcome::Done { truncated: false });
+    let results = &t.messages()[2];
+    assert_eq!(results.role, Role::User);
+    assert_eq!(results.content[0]["type"], "tool_result");
+    let texts: Vec<&str> = results
+        .content
+        .iter()
+        .filter(|b| b["type"] == "text")
+        .filter_map(|b| b["text"].as_str())
+        .collect();
+    assert_eq!(texts.len(), 1);
+    assert!(texts[0].starts_with(tutor_agent::agent::INTERJECTION));
+    assert!(texts[0].ends_with("\nusa tabs"));
+    // the model saw it in the next request
+    assert_eq!(h.provider.requests()[1].messages[2], *results);
+    assert!(evs
+        .iter()
+        .any(|e| matches!(e, AgentEvent::Notice { text } if text.contains("entrou"))));
+
+    // one waits when the model gives its final answer: the turn goes on with it (blank ones are dropped)
+    let h2 = harness(
+        vec![
+            resp(StopReason::EndTurn, vec![text("Feito.")]),
+            resp(StopReason::EndTurn, vec![text("Testes a verde.")]),
+        ],
+        vec![],
+    );
+    h2.agent
+        .inbox
+        .lock()
+        .unwrap()
+        .push("corre os testes".into());
+    h2.agent.inbox.lock().unwrap().push("   ".into());
+    let mut t2 = Transcript::new();
+    let (r2, _) = run(&h2, &mut t2, Some("faz x"), &mut allow);
+    assert_eq!(r2.unwrap(), TurnOutcome::Done { truncated: false });
+    let roles: Vec<Role> = t2.messages().iter().map(|m| m.role).collect();
+    assert_eq!(
+        roles,
+        [Role::User, Role::Assistant, Role::User, Role::Assistant]
+    );
+    assert!(t2.messages()[2].text().ends_with("\ncorre os testes"));
+    assert_eq!(h2.provider.requests().len(), 2);
+    assert!(h2.agent.inbox.lock().unwrap().is_empty());
+}
+
+#[test]
+fn the_servers_web_searches_reach_the_ui_and_the_history_keeps_their_blocks() {
+    let search = |id: &str, q: &str| json!({"type": "server_tool_use", "id": id, "name": "web_search", "input": {"query": q}});
+    let found = json!({"type": "web_search_tool_result", "tool_use_id": "srv1", "content": [
+        {"type": "web_search_result", "url": "https://v2.tauri.app/release/", "title": "Tauri 2.12 ", "encrypted_content": "Eq1"},
+        {"type": "web_search_result", "url": "https://github.com/tauri-apps/wry", "title": "wry", "encrypted_content": "Eq2"},
+    ]});
+    let failed = json!({"type": "web_search_tool_result", "tool_use_id": "srv2",
+        "content": {"type": "web_search_tool_result_error", "error_code": "max_uses_exceeded"}});
+    let provider = Scripted::new(vec![
+        resp(
+            StopReason::PauseTurn,
+            vec![search("srv1", "tauri 2.12 wry"), found.clone()],
+        ),
+        resp(
+            StopReason::EndTurn,
+            vec![
+                search("srv2", "wry webkitgtk"),
+                failed.clone(),
+                text("a 2.12 é a última"),
+            ],
+        ),
+    ]);
+    let mut cfg = AgentConfig::new("claude-opus-5-5");
+    cfg.web_search = Some(5);
+    let agent = Agent::new(
+        provider.clone(),
+        vec![],
+        cfg,
+        ToolCtx {
+            root: PathBuf::from("/tmp/ws"),
+            cancel: Arc::new(AtomicBool::new(false)),
+        },
+    );
+    let mut t = Transcript::new();
+    let mut evs = vec![];
+    agent
+        .run_turn(
+            &mut t,
+            Some(Message::user_text("que versão do tauri?")),
+            &mut |e| evs.push(e),
+            &mut allow,
+        )
+        .unwrap();
+    let reqs = provider.requests();
+    assert!(reqs.iter().all(|r| r.web_search == Some(5)));
+    assert!(
+        reqs[1].resume_paused,
+        "the paused turn is resumed as it came"
+    );
+    let shown: Vec<(String, String, bool, String)> = evs
+        .iter()
+        .filter_map(|e| match e {
+            AgentEvent::ToolStart { id, name, input } => Some((
+                id.clone(),
+                name.clone(),
+                false,
+                input["query"].as_str().unwrap_or("").to_string(),
+            )),
+            AgentEvent::ToolResult {
+                id,
+                name,
+                is_error,
+                content,
+            } => Some((id.clone(), name.clone(), *is_error, content.clone())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(shown.len(), 4, "{shown:?}");
+    assert_eq!(shown[0].3, "tauri 2.12 wry");
+    assert_eq!(
+        shown[1].3,
+        "2 resultados\n- Tauri 2.12 — https://v2.tauri.app/release/\n- wry — https://github.com/tauri-apps/wry"
+    );
+    assert!(!shown[1].2 && shown[1].1 == "web_search");
+    assert!(shown[3].2 && shown[3].3.contains("max_uses_exceeded"));
+    // nothing ran here, and the history keeps what the server sent, encrypted content included
+    let msgs = t.messages();
+    assert_eq!(msgs[1].content[1], found);
+    assert_eq!(msgs.last().unwrap().content[1], failed);
+    assert!(msgs
+        .iter()
+        .all(|m| m.role != Role::User || m.content.iter().all(|b| b["type"] != "tool_result")));
+}
+
+#[test]
+fn a_deferred_tool_found_by_the_servers_search_runs_like_any_other() {
+    let log: Log = Default::default();
+    let found = json!({"type": "tool_search_tool_result", "tool_use_id": "srv1", "content": {
+        "type": "tool_search_tool_search_result",
+        "tool_references": [{"type": "tool_reference", "tool_name": "jira_issue"}]}});
+    let failed = json!({"type": "tool_search_tool_result", "tool_use_id": "srv2", "content": {
+        "type": "tool_search_tool_result_error", "error_code": "unavailable"}});
+    let provider = Scripted::new(vec![
+        resp(
+            StopReason::ToolUse,
+            vec![
+                json!({"type": "server_tool_use", "id": "srv1", "name": "tool_search_tool_bm25", "input": {"query": "jira issue"}}),
+                found.clone(),
+                call("t1", "jira_issue", json!({"x": "DX-1"})),
+            ],
+        ),
+        resp(
+            StopReason::EndTurn,
+            vec![
+                json!({"type": "server_tool_use", "id": "srv2", "name": "tool_search_tool_bm25", "input": {"query": "slack"}}),
+                failed,
+                text("feito"),
+            ],
+        ),
+    ]);
+    let mut cfg = AgentConfig::new("claude-opus-5-5");
+    cfg.deferred = vec!["jira_issue".into()];
+    let agent = Agent::new(
+        provider.clone(),
+        vec![probe("jira_issue", true, 0, &log)],
+        cfg,
+        ToolCtx {
+            root: PathBuf::from("/tmp/ws"),
+            cancel: Arc::new(AtomicBool::new(false)),
+        },
+    );
+    let mut t = Transcript::new();
+    let mut evs = vec![];
+    agent
+        .run_turn(
+            &mut t,
+            Some(Message::user_text("abre a issue")),
+            &mut |e| evs.push(e),
+            &mut allow,
+        )
+        .unwrap();
+    assert!(provider
+        .requests()
+        .iter()
+        .all(|r| r.deferred == ["jira_issue".to_string()]));
+    let shown: Vec<(String, String, bool, String)> = evs
+        .iter()
+        .filter_map(|e| match e {
+            AgentEvent::ToolStart { id, name, input } => Some((
+                id.clone(),
+                name.clone(),
+                false,
+                input["query"].as_str().unwrap_or("").to_string(),
+            )),
+            AgentEvent::ToolResult {
+                id,
+                name,
+                is_error,
+                content,
+            } => Some((id.clone(), name.clone(), *is_error, content.clone())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        shown[0],
+        (
+            "srv1".into(),
+            "tool_search".into(),
+            false,
+            "jira issue".into()
+        )
+    );
+    assert_eq!(
+        shown[1],
+        (
+            "srv1".into(),
+            "tool_search".into(),
+            false,
+            "1 ferramentas: jira_issue".into()
+        )
+    );
+    // the discovered tool ran here, as any tool
+    assert_eq!(shown[2].1, "jira_issue");
+    assert!(log
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|l| l.0.contains("jira_issue")));
+    assert!(shown
+        .iter()
+        .any(|s| s.1 == "tool_search" && s.2 && s.3.contains("unavailable")));
+    // the search's blocks stay in the history as they came, and no tool_result answers a server call
+    assert_eq!(t.messages()[1].content[1], found);
+    assert!(t
+        .messages()
+        .iter()
+        .flat_map(|m| m.content.iter())
+        .all(|b| b["tool_use_id"] != "srv1" || b["type"] == "tool_search_tool_result"));
 }

@@ -39,6 +39,7 @@ pub async fn codev_agent_start(
     pricing: Option<bool>,
     project: Option<String>,
     worktree: Option<bool>,
+    web_search: Option<bool>,
 ) -> Result<String, String> {
     let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
     // Multi Co-Dev (fase 3): a sessão da issue trabalha na worktree dela — a que a app criou (com
@@ -85,6 +86,18 @@ pub async fn codev_agent_start(
             serde_json::json!({ "session": sid.get(), "proposal": p }),
         );
     });
+    // H7: the `preview` tool asks this window for a screenshot of a localhost page (`codev-agent://preview`); the
+    // capture is WebKitGTK's, so only on Linux
+    let preview: Option<std::sync::Arc<dyn tutor_agent::tool::Tool>> = cfg!(target_os = "linux")
+        .then(|| {
+            let em = app.clone();
+            std::sync::Arc::new(crate::preview_tool::PreviewTool::new(
+                std::sync::Arc::new(move |v| {
+                    let _ = em.emit("codev-agent://preview", v);
+                }),
+                session_id.clone(),
+            )) as std::sync::Arc<dyn tutor_agent::tool::Tool>
+        });
     // H7: an MCP server may ask the person for values in the middle of a call: the form is shown in this window
     let em = app.clone();
     let elicitor = crate::codev_elicit::elicitor(
@@ -176,6 +189,9 @@ pub async fn codev_agent_start(
         // H2: the workspace's current project (its commands, instructions and boundaries)
         project,
         worktree,
+        // H7: the person's switch (kept only with the Claude provider; saved with the session)
+        web_search: web_search.unwrap_or(false),
+        preview,
         elicitor: Some(elicitor),
         ..Default::default()
     };
@@ -267,6 +283,27 @@ pub fn codev_agent_send(
     });
 }
 
+/// H7: the window answers the `preview` tool's request `request` — the PNG of the page (base64, with its size) or
+/// why there is none (`error`). `false` when nothing waits for it any more (answered, timed out, cancelled).
+#[tauri::command]
+pub async fn codev_agent_preview_reply(
+    request: String,
+    data: Option<String>,
+    width: Option<u32>,
+    height: Option<u32>,
+    error: Option<String>,
+) -> bool {
+    crate::preview_tool::reply(
+        &request,
+        crate::preview_tool::Reply {
+            data,
+            width,
+            height,
+            error,
+        },
+    )
+}
+
 /// H7: the person answers the form an MCP server opened (`request`): `accept` with `content`, `decline` or `cancel`.
 /// The answer is checked against the form in Rust (one that does not fit is refused with the reason, and the form
 /// stays open); the decision goes to the audit log of `root` — the server and the field names, never the values.
@@ -350,6 +387,15 @@ pub fn codev_agent_override(session_id: String, call: String, adr: String) -> Re
 #[tauri::command]
 pub fn codev_agent_set_mode(session_id: String, mode: String) -> bool {
     codev_agent::set_mode(&session_id, &mode)
+}
+
+/// H7: uma mensagem escrita com o turno a correr entra nesse turno. `false`: nenhum turno corre (a UI manda-a
+/// como um turno seu).
+#[tauri::command]
+pub async fn codev_agent_interject(session_id: String, text: String) -> bool {
+    tauri::async_runtime::spawn_blocking(move || codev_agent::interject(&session_id, &text))
+        .await
+        .unwrap_or(false)
 }
 
 /// Cancela o turno em curso (botão Parar).
@@ -577,6 +623,96 @@ pub async fn codev_mcp_approve_tool(
             &hash,
             &audit,
         )
+    })
+    .await
+}
+
+/// H7: the person's plugins (`~/.config/dxtutor/plugins`), as installed, with what each brings and whether its files
+/// are still the ones installed. Read only.
+#[tauri::command]
+pub async fn codev_plugins() -> Result<serde_json::Value, String> {
+    mcp_blocking(move || {
+        let user = tutor_agent::context::user_dir();
+        let list = user
+            .as_deref()
+            .map(tutor_agent::plugins::status)
+            .unwrap_or_default();
+        Ok(serde_json::json!({
+            "dir": user.map(|u| u.join(tutor_agent::plugins::DIR).display().to_string()),
+            "plugins": list,
+        }))
+    })
+    .await
+}
+
+fn plugin_user_dir() -> Result<std::path::PathBuf, String> {
+    tutor_agent::context::user_dir().ok_or_else(|| "no HOME for the person's plugins".to_string())
+}
+
+/// H7: fetches a plugin (`https://` git URL or `owner/repo`; `path` = its folder in a marketplace) into the app's
+/// staging folder and answers with its manifest, contents and integrity report — nothing is installed. Audited.
+#[tauri::command]
+pub async fn codev_plugin_fetch(
+    app: tauri::AppHandle,
+    root: String,
+    source: String,
+    path: Option<String>,
+    git_ref: Option<String>,
+) -> Result<crate::codev_plugins::Fetched, String> {
+    let staging = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("plugin-staging");
+    mcp_blocking(move || {
+        let audit = mcp_audit(&app, &root);
+        let user = tutor_agent::context::user_dir();
+        crate::codev_plugins::fetch(
+            &source,
+            path.as_deref(),
+            git_ref.as_deref(),
+            &staging,
+            user.as_deref(),
+            &crate::codev_plugins::git_clone,
+            &audit,
+        )
+    })
+    .await
+}
+
+/// H7: installs a fetched plugin — only the files the person reviewed (`fingerprint`); a high finding needs
+/// `reason`. Audited before and with the result.
+#[tauri::command]
+pub async fn codev_plugin_install(
+    app: tauri::AppHandle,
+    root: String,
+    staging: String,
+    fingerprint: String,
+    reason: Option<String>,
+) -> Result<tutor_agent::plugins::Installed, String> {
+    mcp_blocking(move || {
+        let audit = mcp_audit(&app, &root);
+        crate::codev_plugins::install(
+            &plugin_user_dir()?,
+            &staging,
+            &fingerprint,
+            reason.as_deref(),
+            &audit,
+        )
+    })
+    .await
+}
+
+/// H7: removes an installed plugin. Audited before and with the result.
+#[tauri::command]
+pub async fn codev_plugin_remove(
+    app: tauri::AppHandle,
+    root: String,
+    name: String,
+) -> Result<bool, String> {
+    mcp_blocking(move || {
+        let audit = mcp_audit(&app, &root);
+        crate::codev_plugins::remove(&plugin_user_dir()?, &name, &audit)
     })
     .await
 }
