@@ -2807,6 +2807,14 @@ chega a um fornecedor. O corte (`compaction_cut`) mantém a última mensagem da 
 resultados (um resultado segue a sua chamada); um resumo novo é feito sobre a vista do anterior (cumulativo). O
 `/compact` (comando do IDE, tratado no `send`, nunca expandido) resume tudo já; no Claude diz que o servidor o faz.
 Testes: `cargo test -p tutor-agent --test agent_loop` (`…compacted_on_the_client…`, `compact_now_…`).
+- **Contexto longo (H7):** no «+» do compositor, só com o Claude num modelo de 1M (`codev_agent::million_context`:
+  Fable/Mythos, Haiku ≥ 5, Opus/Sonnet ≥ 4.6; a UI repete a regra em `run-state.ts::millionContext`, que também dá o
+  `contextWindow`), «Contexto longo (1M)» (LS `dx2.longContext`) faz as conversas NOVAS compactarem perto dos 800k tokens
+  (`LONG_CONTEXT_COMPACT_AT`, o `trigger` `input_tokens` do `compact_20260112`; mínimo 50k) em vez dos 150k do servidor.
+  É da pessoa (cada pedido custa mais) e grava-se com a sessão (âmbito `long_context`): uma retoma mantém-no; um
+  modelo de 200K nunca o recebe (recusaria o pedido antes). Testes: `cargo test -p tutor-agent
+  a_long_context_session`, `cargo test -p dxtutor-ide --lib long_context million`, `tests/codev.composer.test.ts`,
+  `tests/codev.harness.test.ts`.
 
 ## Imagens na conversa (H5c, `tutor_agent::types::Image`, conjunto 16)
 

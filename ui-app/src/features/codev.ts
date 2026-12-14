@@ -493,6 +493,8 @@ const composerHost: ComposerHost = {
   setWritePace: (id) => bridge.setWritePace(id),
   webSearch: () => bridge.webSearch(),
   setWebSearch: (on) => bridge.setWebSearch(on),
+  longContext: () => bridge.longContext(),
+  setLongContext: (on) => bridge.setLongContext(on),
   setDictationLang: (l) => bridge.setDictationLang(l),
   // o gateway: as rotas da chave dele (o backend usa a pasta aberta que o desktop lhe deu)
   localModels: (p) => (!isDesktop() ? Promise.resolve([]) : p === "gateway" ? providersClient().gatewayRoutes(null) : ollamaModels()),

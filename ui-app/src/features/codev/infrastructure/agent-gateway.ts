@@ -36,6 +36,8 @@ export const agentGateway: AgentGateway = {
       ...(o.worktree ? { worktree: true } : {}),
       // H7: the person's choice when the conversation starts (the backend keeps it only with the Claude provider)
       ...(bridge.webSearch() ? { webSearch: true } : {}),
+      // H7: the person's choice in the composer; the backend keeps it only for Claude with a 1M model
+      ...(o.provider === "claude" && bridge.longContext() ? { longContext: true } : {}),
     }),
   review: (s, call, decisions) => ipc.reviewAgentHunks(s, call, decisions, pairState.driver()),
   override: (s, call, adr) => ipc.overrideAgentViolation(s, call, adr),

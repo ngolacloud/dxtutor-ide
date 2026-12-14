@@ -67,6 +67,8 @@ pub struct AgentConfig {
     /// H7: the tools (by name) that load on demand through Anthropic's tool search ([`Request::deferred`]); the
     /// searches reach the UI as `tool_start`/`tool_result` of `tool_search` ([`server_tool_events`]).
     pub deferred: Vec<String>,
+    /// H7: the server's compaction threshold (`None`: its default) — a long-context session ([`crate::session`]).
+    pub compaction_at: Option<u64>,
 }
 
 impl AgentConfig {
@@ -86,6 +88,7 @@ impl AgentConfig {
             client_compaction_at: None,
             web_search: None,
             deferred: vec![],
+            compaction_at: None,
         }
     }
 }
@@ -690,6 +693,7 @@ impl Agent {
             fallbacks: self.cfg.fallbacks,
             resume_paused,
             compaction: self.cfg.compaction,
+            compaction_at: self.cfg.compaction_at,
             cache_ttl: self.cfg.cache_ttl,
             web_search: self.cfg.web_search,
             deferred: self.cfg.deferred.clone(),
@@ -771,6 +775,7 @@ impl Agent {
             fallbacks: self.cfg.fallbacks,
             resume_paused: false,
             compaction: false,
+            compaction_at: None,
             cache_ttl: self.cfg.cache_ttl,
             web_search: self.cfg.web_search,
             deferred: self.cfg.deferred.clone(),

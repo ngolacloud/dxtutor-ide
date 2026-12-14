@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { contextPct, contextWindow, initialRun, parseSteps, reduceRun, turnStarted } from "../src/features/codev/domain/run-state";
+import { contextPct, contextWindow, initialRun, millionContext, parseSteps, reduceRun, turnStarted } from "../src/features/codev/domain/run-state";
 import { integrityApproval, makeHarness, mcpApproval, type HarnessApproval } from "../src/features/codev/application/harness";
 import { CODEV_ENGINE_MESSAGES } from "../src/features/codev/application/messages";
 import { translator } from "../src/app/i18n";
@@ -36,9 +36,15 @@ describe("the run, folded from the events", () => {
     expect(s.todos).toEqual([{ content: "fix", status: "in_progress" }, { content: "test", status: "pending" }]);
     expect(s.subagents).toEqual([{ id: "a", role: "reviewer", description: "review the diff", state: "done" }]);
     expect(s.context).toEqual({ input: 40_000, output: 40 });
-    expect(contextPct(s, "claude-opus-5-5")).toBe(20);
+    expect(contextPct(s, "claude-haiku-4-5")).toBe(20);
+    expect(contextPct(s, "claude-opus-5-5")).toBe(4);
     expect(contextPct(s, "qwen2.5-coder:14b")).toBeNull();
     expect(contextWindow("gemini-2.5-flash")).toBe(1_048_576);
+    // H7: the Claude models that read 1M tokens (the same rule as `codev_agent::million_context`)
+    for (const m of ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2", "claude-mythos-5-2", "claude-opus-4-6", "claude-sonnet-4-6"])
+      expect([m, contextWindow(m)]).toEqual([m, 1_000_000]);
+    for (const m of ["claude-haiku-4-5", "claude-sonnet-4-5", "claude-opus-4-20250514", "claude-3-5-sonnet-20241022"]) expect([m, contextWindow(m)]).toEqual([m, 200_000]);
+    expect(millionContext("gpt-4.1")).toBe(false);
     expect(s.report?.title).toBe("corrige");
     expect(reduceRun(s, { kind: "done", outcome: { type: "done", truncated: false } }).running).toBe(false);
     expect(parseSteps("nope")).toEqual([]);
@@ -135,7 +141,7 @@ describe("the «Co-Dev run» tab", () => {
     const host = document.createElement("div");
     host.innerHTML = renderHarness(h.state(), "claude-opus-5-5", 1_700_000_600_000);
     expect(host.querySelector('[data-action="hx-open"]')?.getAttribute("data-on")).toBe("src/lib.rs|5");
-    expect(host.textContent).toContain("10,000 tokens in context of 200,000 (5%)");
+    expect(host.textContent).toContain("10,000 tokens in context of 1,000,000 (1%)");
     expect(host.querySelector('[data-action="hx-rewind"][data-on="1|1"]')?.textContent).toBe("Rewind to here");
     expect((host.querySelector('textarea[name="allow"]') as HTMLTextAreaElement).value).toBe("edit");
     expect(host.querySelector('[data-action="hx-trust"][data-on="hooks"]')).not.toBeNull();

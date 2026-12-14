@@ -26,6 +26,8 @@ pub const API_VERSION: &str = "2026-10-21";
 pub const BETA_FALLBACKS: &str = "server-side-fallback-2026-07-01";
 /// Beta da compactação no servidor por limiar de tokens.
 pub const BETA_COMPACTION: &str = "compact-2026-01-12";
+/// The smallest threshold the server takes for the compaction trigger.
+pub const MIN_COMPACTION_AT: u64 = 50_000;
 /// Modelo por omissão do Co-Dev.
 /// H7: the web search server tool. The basic variant on purpose: the dynamic-filtering ones (`_20260209` and
 /// later) run in a code-execution container whose id would have to be carried across a `pause_turn` and the
@@ -182,8 +184,13 @@ pub fn body(req: &Request) -> Result<Value, ProviderError> {
         b["fallbacks"] = json!("default");
     }
     if req.compaction {
-        // limiar por omissão do servidor (150k tokens de entrada)
-        b["context_management"] = json!({ "edits": [{ "type": "compact_20260112" }] });
+        // limiar por omissão do servidor (150k tokens de entrada); H7: uma sessão de contexto longo pede outro (o
+        // servidor não aceita menos de 50k)
+        let mut edit = json!({ "type": "compact_20260112" });
+        if let Some(at) = req.compaction_at {
+            edit["trigger"] = json!({ "type": "input_tokens", "value": at.max(MIN_COMPACTION_AT) });
+        }
+        b["context_management"] = json!({ "edits": [edit] });
     }
     Ok(b)
 }
@@ -556,6 +563,25 @@ mod tests {
             b["context_management"],
             json!({"edits": [{"type": "compact_20260112"}]})
         );
+    }
+
+    #[test]
+    fn a_long_context_session_moves_the_compaction_threshold() {
+        let mut r = req();
+        r.compaction_at = Some(800_000);
+        assert_eq!(
+            body(&r).unwrap()["context_management"],
+            json!({"edits": [{"type": "compact_20260112", "trigger": {"type": "input_tokens", "value": 800_000}}]})
+        );
+        // never under the server's minimum
+        r.compaction_at = Some(10);
+        assert_eq!(
+            body(&r).unwrap()["context_management"]["edits"][0]["trigger"]["value"],
+            50_000
+        );
+        // without compaction, no threshold either
+        r.compaction = false;
+        assert!(body(&r).unwrap().get("context_management").is_none());
     }
 
     #[test]

@@ -497,6 +497,29 @@ test("RF-S02: o menu «/» muda a velocidade de escrita", () => {
   expect(pace).toBe("slow"); // the palette in the test harness runs the first item
 });
 
+test("H7: «Contexto longo» só com o Claude num modelo de 1M; liga e desliga", () => {
+  const t = setup();
+  let long = false;
+  t.host.longContext = () => long;
+  t.host.setLongContext = (on) => (long = on);
+  t.click("#cc-plus");
+  expect(t.$('[data-action="cc-long"]').textContent).toContain("Contexto longo (1M)");
+  expect(t.$('[data-action="cc-long"] .cc-ok')).toBeNull();
+  t.click('[data-action="cc-long"]');
+  expect(long).toBe(true);
+  expect(t.$('[data-action="cc-long"] .cc-ok')).not.toBeNull(); // the menu redraws with the check
+  t.click("#cc-plus");
+  // a 200K Claude model and another provider: no switch (the backend would ignore it anyway)
+  t.state.model = "claude-haiku-4-5";
+  t.click("#cc-plus");
+  expect(t.$('[data-action="cc-long"]')).toBeNull();
+  t.click("#cc-plus");
+  t.state.provider = "gemini";
+  t.state.model = "gemini-2.5-flash";
+  t.click("#cc-plus");
+  expect(t.$('[data-action="cc-long"]')).toBeNull();
+});
+
 /* ───── H5c: images ───── */
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 1]);

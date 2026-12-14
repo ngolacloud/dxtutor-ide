@@ -94,11 +94,27 @@ export const turnStarted = (s: RunState): RunState => ({ ...s, running: true, su
 /** The model's context window, when known (tokens). Unknown models (local Ollama) → null. */
 export function contextWindow(model: string): number | null {
   const m = model.toLowerCase();
-  if (m.startsWith("claude")) return 200_000;
+  if (m.startsWith("claude")) return millionContext(m) ? 1_000_000 : 200_000;
   if (m.startsWith("gpt-4.1")) return 1_047_576;
   if (m.startsWith("gpt-4o") || m.startsWith("gpt-codex") || m.startsWith("o3") || m.startsWith("o4")) return 128_000;
   if (m.startsWith("gemini-2") || m.startsWith("gemini-pro")) return 1_048_576;
   return null;
+}
+
+/** H7: whether a Claude model reads a 1M-token context (Fable/Mythos, Haiku ≥ 5, Opus/Sonnet ≥ 4.6) — the same rule
+ *  as `codev_agent::million_context` in the Rust, which decides whether a long-context conversation may start. */
+export function millionContext(model: string): boolean {
+  const rest = model.trim().toLowerCase().replace(/^claude-/, "");
+  if (rest === model.trim().toLowerCase()) return false;
+  if (rest.startsWith("fable") || rest.startsWith("mythos")) return true;
+  const [family, maj, min] = rest.split("-");
+  const major = /^\d+$/.test(maj ?? "") ? Number(maj) : NaN;
+  if (Number.isNaN(major)) return false;
+  // a minor has one or two digits; an 8-digit date suffix is not a version
+  const minor = min && /^\d{1,2}$/.test(min) ? Number(min) : 0;
+  if (family === "haiku") return major >= 5;
+  if (family === "opus" || family === "sonnet") return major >= 5 || (major === 4 && minor >= 6);
+  return false;
 }
 
 /** Share of the window in use (0–100), or null when the window is unknown or nothing ran. */
