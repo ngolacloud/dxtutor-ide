@@ -64,6 +64,9 @@ pub struct AgentConfig {
     /// H7: Anthropic's web search server tool, at most this many searches per request (`None`: off). Its calls and
     /// results reach the UI as `tool_start`/`tool_result` of `web_search` ([`web_search_events`]).
     pub web_search: Option<u32>,
+    /// H7: the tools (by name) that load on demand through Anthropic's tool search ([`Request::deferred`]); the
+    /// searches reach the UI as `tool_start`/`tool_result` of `tool_search` ([`server_tool_events`]).
+    pub deferred: Vec<String>,
 }
 
 impl AgentConfig {
@@ -82,6 +85,7 @@ impl AgentConfig {
             cache_ttl: base.cache_ttl,
             client_compaction_at: None,
             web_search: None,
+            deferred: vec![],
         }
     }
 }
@@ -553,6 +557,58 @@ pub fn web_search_events(content: &[Value]) -> Vec<AgentEvent> {
     out
 }
 
+/// H7: the tool searches the server ran inside a response, as the UI shows any tool — a `tool_start` of `tool_search`
+/// with the query and a `tool_result` with the tools it loaded, or the error code. They already ran: nothing here
+/// runs them, and the blocks stay in the history as they came.
+pub fn server_tool_events(content: &[Value]) -> Vec<AgentEvent> {
+    let mut out = vec![];
+    for b in content {
+        match b["type"].as_str() {
+            Some("server_tool_use") if b["name"] == "tool_search_tool_bm25" => {
+                out.push(AgentEvent::ToolStart {
+                    id: b["id"].as_str().unwrap_or_default().to_string(),
+                    name: "tool_search".into(),
+                    input: b["input"].clone(),
+                })
+            }
+            Some("tool_search_tool_result") => {
+                let c = &b["content"];
+                let (is_error, text) = match c["tool_references"].as_array() {
+                    Some(refs) if c["type"] == "tool_search_tool_search_result" => {
+                        let names: Vec<&str> = refs
+                            .iter()
+                            .filter_map(|r| r["tool_name"].as_str())
+                            .collect();
+                        (
+                            false,
+                            if names.is_empty() {
+                                "nenhuma ferramenta".to_string()
+                            } else {
+                                format!("{} ferramentas: {}", names.len(), names.join(", "))
+                            },
+                        )
+                    }
+                    _ => (
+                        true,
+                        format!(
+                            "a procura falhou: {}",
+                            c["error_code"].as_str().unwrap_or("erro desconhecido")
+                        ),
+                    ),
+                };
+                out.push(AgentEvent::ToolResult {
+                    id: b["tool_use_id"].as_str().unwrap_or_default().to_string(),
+                    name: "tool_search".into(),
+                    is_error,
+                    content: text,
+                });
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 fn add_usage(t: &mut Usage, u: &Usage) {
     t.input_tokens += u.input_tokens;
     t.output_tokens += u.output_tokens;
@@ -636,6 +692,7 @@ impl Agent {
             compaction: self.cfg.compaction,
             cache_ttl: self.cfg.cache_ttl,
             web_search: self.cfg.web_search,
+            deferred: self.cfg.deferred.clone(),
         }
     }
 
@@ -716,6 +773,7 @@ impl Agent {
             compaction: false,
             cache_ttl: self.cfg.cache_ttl,
             web_search: self.cfg.web_search,
+            deferred: self.cfg.deferred.clone(),
         };
         let cancel = self.ctx.cancel.clone();
         let r = self
@@ -956,6 +1014,9 @@ impl Agent {
             }
             if resp.stop_reason != StopReason::Refusal {
                 web_search_events(&resp.content)
+                    .into_iter()
+                    .chain(server_tool_events(&resp.content))
+                    .collect::<Vec<_>>()
                     .into_iter()
                     .for_each(&mut *events);
             }

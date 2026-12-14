@@ -96,6 +96,10 @@ pub struct Request {
     /// H7: Anthropic's web search server tool, with at most this many searches per request (`None`: off).
     /// Only the Anthropic API has it; the other providers ignore it.
     pub web_search: Option<u32>,
+    /// H7: the tools (by name) that load only when the model looks them up with Anthropic's tool search server tool
+    /// (`defer_loading`); every definition still goes in the request. Only the Anthropic API has it; the other
+    /// providers send them as always.
+    pub deferred: Vec<String>,
 }
 
 impl Request {
@@ -114,6 +118,7 @@ impl Request {
             compaction: true,
             cache_ttl: CacheTtl::FiveMinutes,
             web_search: None,
+            deferred: vec![],
         }
     }
 }

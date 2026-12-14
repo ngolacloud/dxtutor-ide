@@ -274,6 +274,9 @@ pub fn provider_features(provider: &str) -> ProviderFeatures {
 /// H7: at most this many web searches in one request to the model (the server tool's `max_uses`): enough to look
 /// a question up from a few angles, not an open-ended crawl ($0.01 each, plus the tokens of their results).
 pub const WEB_SEARCHES_PER_REQUEST: u32 = 5;
+/// H7: from this many MCP tools a new Claude session defers them (Anthropic's tool search loads the ones the model looks
+/// up): below it, their definitions cost less than a search round; at it, they start to crowd the choice of tools.
+pub const DEFER_MCP_TOOLS_AT: usize = 10;
 
 /// H5b: when a provider without server compaction compacts on the client (prompt tokens of the last request): a
 /// bit over half of Ollama's largest `num_ctx`, and well before the large contexts of the hosted models fill up.
@@ -1000,6 +1003,10 @@ pub fn start(
     };
     if new_session && meta.toolset >= 3 {
         meta.mcp_tools = connected.iter().map(|(d, _)| d.clone()).collect();
+        // H7: many MCP tools would weigh on every request — with Claude they load when the model looks them up
+        if meta.provider == "claude" && meta.mcp_tools.len() >= DEFER_MCP_TOOLS_AT {
+            meta.scopes.push(session::SCOPE_DEFERRED_TOOLS.to_string());
+        }
     }
     let mcp_tools: Vec<Arc<dyn Tool>> = meta
         .mcp_tools
@@ -1031,6 +1038,9 @@ pub fn start(
     }
     if meta.has_web_search() {
         acfg.web_search = Some(WEB_SEARCHES_PER_REQUEST);
+    }
+    if meta.has_deferred_tools() {
+        acfg.deferred = meta.mcp_tools.iter().map(|d| d.exposed.clone()).collect();
     }
     acfg.system = meta
         .system
@@ -5174,6 +5184,81 @@ mod tests {
             &|_| Ok(())
         )
         .is_err());
+    }
+
+    /// H7: a new Claude session that connected many MCP tools defers them (tool search); fewer, another provider, or a
+    /// session that did not defer when it started (a resume) keep every definition loaded.
+    #[cfg(unix)]
+    #[test]
+    fn many_mcp_tools_load_on_demand_in_a_claude_session() {
+        let proj = tempfile::tempdir().unwrap();
+        let cfg = tempfile::tempdir().unwrap();
+        let server = cfg.path().join("srv.py");
+        std::fs::write(
+            &server,
+            r#"import json, sys
+n = int(sys.argv[1])
+for line in sys.stdin:
+    m = json.loads(line)
+    if "id" not in m:
+        continue
+    if m["method"] == "initialize":
+        r = {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "f", "version": "1"}}
+    elif m["method"] == "tools/list":
+        r = {"tools": [{"name": "t%d" % i, "description": "tool %d" % i, "inputSchema": {"type": "object"}} for i in range(n)]}
+    else:
+        r = {}
+    print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}), flush=True)
+"#,
+        )
+        .unwrap();
+        let start_with = |provider: &str, tools: usize, resume: Option<String>| {
+            let mcp = cfg.path().join(format!("mcp-{tools}.json"));
+            std::fs::write(
+                &mcp,
+                serde_json::json!({"mcpServers": {"many": {"command": "python3", "args": [server.display().to_string(), tools.to_string()]}}})
+                    .to_string(),
+            )
+            .unwrap();
+            let id = start(
+                StartSpec {
+                    root: proj.path().display().to_string(),
+                    provider: Some(provider.into()),
+                    user_mcp: Some(mcp),
+                    sandbox: Some(false),
+                    resume,
+                    sessions_base: Some(cfg.path().join("s")),
+                    ..Default::default()
+                },
+                &key("sk"),
+                None,
+            )
+            .unwrap();
+            let deferred = get(&id).unwrap().agent.cfg.deferred.clone();
+            close(&id);
+            (id, deferred)
+        };
+        let (id, deferred) = start_with("claude", DEFER_MCP_TOOLS_AT, None);
+        assert_eq!(deferred.len(), DEFER_MCP_TOOLS_AT);
+        assert!(deferred.iter().all(|n| n.contains("t")), "{deferred:?}");
+        // a resume keeps the decision it started with (the request prefix cannot change)
+        assert_eq!(
+            start_with("claude", 3, Some(id)).1.len(),
+            DEFER_MCP_TOOLS_AT
+        );
+        assert!(start_with("claude", DEFER_MCP_TOOLS_AT - 1, None)
+            .1
+            .is_empty());
+        assert!(start_with("ollama", DEFER_MCP_TOOLS_AT + 5, None)
+            .1
+            .is_empty());
+        // and a session from before the toolset 9, which "has" every scope, never deferred anything
+        let old: SessionMeta = serde_json::from_value(serde_json::json!({
+            "id": "s", "root": "/p", "model": "m", "effort": "high", "system": [],
+            "test_cmd": null, "lint_cmd": null, "compaction": true, "created": 1, "toolset": 8,
+        }))
+        .unwrap();
+        assert!(old.has_scope(session::SCOPE_DEFERRED_TOOLS) && !old.has_deferred_tools());
     }
 
     #[test]

@@ -237,10 +237,10 @@ impl Redactor {
             Value::Array(a) => a.iter_mut().map(|x| self.mask_json_count(x)).sum(),
             // an image's bytes (base64) are never text to mask — changing them breaks the image: the source of
             // an image block (`{type: base64, data}`), a data URL (`image_url.url`) and Ollama's `images`
-            // H7: what the web search server tool returned (results with their `encrypted_content`, the citations
-            // of them) came from the server and goes back to it as it came: nothing of this machine is in it, and
-            // changing an encrypted field breaks the conversation
-            Value::Object(o) if server_web_block(o) => 0,
+            // H7: what a server tool returned (web search results with their `encrypted_content` and the citations of
+            // them, the tools a search loaded) came from the server and goes back to it as it came: nothing of this
+            // machine is in it, and changing an encrypted field breaks the conversation
+            Value::Object(o) if server_web_block(o) || server_tool_block(o) => 0,
             Value::Object(o) => {
                 let base64_source = o.get("type").and_then(Value::as_str) == Some("base64");
                 o.iter_mut()
@@ -264,6 +264,12 @@ pub fn server_web_block(o: &serde_json::Map<String, Value>) -> bool {
         o.get("type").and_then(Value::as_str),
         Some("web_search_tool_result" | "web_search_result_location")
     )
+}
+
+/// H7: a block a server tool produced (the result of a tool search) that goes back to the server untouched — by the
+/// secrets' masking and by the personal data's placeholders.
+pub fn server_tool_block(o: &serde_json::Map<String, Value>) -> bool {
+    o.get("type").and_then(Value::as_str) == Some("tool_search_tool_result")
 }
 
 /* ───── r23 F4 (X02): every outgoing LLM request is filtered ───── */
@@ -401,6 +407,17 @@ mod tests {
         assert_eq!(c[0], result);
         assert_eq!(c[1]["citations"][0], cited);
         assert!(!c[1]["text"].as_str().unwrap().contains(key));
+    }
+
+    #[test]
+    fn what_a_tool_search_returned_goes_back_untouched() {
+        let r = Redactor::new();
+        let key = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123";
+        let result = serde_json::json!({"type": "tool_search_tool_result", "tool_use_id": "srv1", "content": {
+            "type": "tool_search_tool_search_result", "tool_references": [{"type": "tool_reference", "tool_name": key}]}});
+        let mut v = serde_json::json!({"messages": [{"content": [result.clone(), {"type": "text", "text": key}]}]});
+        assert_eq!(r.mask_json_count(&mut v), 1, "only the text");
+        assert_eq!(v["messages"][0]["content"][0], result);
     }
 
     #[test]

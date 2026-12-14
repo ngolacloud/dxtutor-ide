@@ -85,6 +85,10 @@ pub const SCOPE_PRICING: &str = "pricing";
 /// Asked with [`SessionMeta::has_web_search`], never `has_scope`: a session from before the toolset 9 has every
 /// scope, but never had this tool.
 pub const SCOPE_WEB_SEARCH: &str = "web_search";
+/// H7: the session's MCP tools load on demand through Anthropic's tool search (a Claude session that connected many of
+/// them). Asked with [`SessionMeta::has_deferred_tools`], never `has_scope`: a session from before the toolset 9 has
+/// every scope, but never deferred anything.
+pub const SCOPE_DEFERRED_TOOLS: &str = "deferred_tools";
 
 impl SessionMeta {
     /// Esta sessão tem o conjunto extra `scope`? Antes do toolset 9 todas as sessões tinham
@@ -97,6 +101,12 @@ impl SessionMeta {
     /// since it is part of the request prefix).
     pub fn has_web_search(&self) -> bool {
         self.provider == "claude" && self.scopes.iter().any(|s| s == SCOPE_WEB_SEARCH)
+    }
+
+    /// H7: this session's MCP tools are deferred (decided when it started: a resume keeps it, since it is part of the
+    /// request prefix).
+    pub fn has_deferred_tools(&self) -> bool {
+        self.provider == "claude" && self.scopes.iter().any(|s| s == SCOPE_DEFERRED_TOOLS)
     }
 
     /// A língua em que esta sessão responde ([`crate::context::ReplyLang`]).

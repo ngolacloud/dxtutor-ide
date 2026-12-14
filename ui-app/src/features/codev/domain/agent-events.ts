@@ -220,6 +220,7 @@ export function describeCall(name: string, input: Record<string, unknown>, comma
       return s("action") + (detail ? ` ${detail}` : "");
     }
     case "web_search":
+    case "tool_search":
       return s("query");
     case "web_fetch":
       return s("url") + (typeof input.offset === "number" && input.offset > 0 ? ` @${input.offset}` : "");

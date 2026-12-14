@@ -2967,6 +2967,26 @@ o texto do `resources/read` num bloco `<mcp-resource>` marcado como dados (≤ 2
 binário é nomeado, não mostrado). `/mcp` (tratado no anfitrião, como o `/compact`) lista os dois. Testes: `cargo test
 -p tutor-agent mcp::catalog`, `cargo test -p dxtutor-ide --lib mcp_prompts_and_resources`.
 
+### Ferramentas MCP carregadas a pedido (H7, a procura de ferramentas do servidor da Anthropic)
+
+Uma sessão NOVA com o fornecedor `claude` que liga `DEFER_MCP_TOOLS_AT` (10) ou mais ferramentas MCP difere-as: todas as
+definições continuam a ir em cada pedido, mas com `defer_loading: true`, e o pedido ganha, depois das ferramentas do
+cliente, `{"type": "tool_search_tool_bm25_20251119", "name": "tool_search_tool_bm25"}` (`anthropic::TOOL_SEARCH_TOOL`;
+GA, sem beta). O modelo procura em linguagem natural, o servidor carrega as que encontrou e a chamada a uma delas é um
+`tool_use` como outro qualquer (corre no IDE, pela política de sempre). Regras:
+- A decisão fica gravada (âmbito `deferred_tools`, `SessionMeta::has_deferred_tools` — nunca o `has_scope`); uma retoma
+  mantém-na mesmo que o servidor anuncie agora menos ferramentas (o prefixo do pedido não muda). Menos de 10, outro
+  fornecedor, ou uma sessão que não diferiu ao começar: tudo carregado, como antes. Nenhuma versão nova do conjunto.
+- As ferramentas do próprio Co-Dev nunca são diferidas (são as mais usadas, e um pedido com tudo diferido é recusado); a
+  ferramenta de procura só vai quando há alguma diferida.
+- Os blocos `server_tool_use`/`tool_search_tool_result` ficam no histórico tal como vieram; nenhum `tool_result` responde
+  a um `srvtoolu_…`. A UI vê cada procura como a ferramenta `tool_search` (`agent::server_tool_events`: a `query`, depois
+  «N ferramentas: a, b» ou o `error_code`). A redacção e os marcadores de dados pessoais não tocam no resultado
+  (`redact::server_tool_block`). A procura não é cobrada à parte; as definições carregadas contam como entrada.
+- Testes: `cargo test -p tutor-agent deferred a_deferred_tool`, `cargo test -p tutor-protect tool_search`,
+  `cargo test -p dxtutor-ide --lib many_mcp_tools` (um servidor MCP falso com 10 e com 9 ferramentas),
+  `tests/codev.agent-chat.test.ts`.
+
 ## Os plugins da pessoa (H7, `tutor_agent::plugins`, `src-tauri/src/codev_plugins.rs`)
 
 Um plugin no formato do Claude Code (`.claude-plugin/plugin.json`, `skills/<s>/SKILL.md`, `commands/<c>.md`,

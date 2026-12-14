@@ -497,6 +497,7 @@ pub fn pseudonymize_json(v: &mut Value) -> Outcome {
             let ty = obj.get("type").and_then(Value::as_str).unwrap_or("");
             if matches!(ty, "thinking" | "redacted_thinking")
                 || crate::redact::server_web_block(obj)
+                || crate::redact::server_tool_block(obj)
             {
                 return Outcome::default();
             }

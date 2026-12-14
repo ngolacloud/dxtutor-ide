@@ -1068,3 +1068,109 @@ fn the_servers_web_searches_reach_the_ui_and_the_history_keeps_their_blocks() {
         .iter()
         .all(|m| m.role != Role::User || m.content.iter().all(|b| b["type"] != "tool_result")));
 }
+
+#[test]
+fn a_deferred_tool_found_by_the_servers_search_runs_like_any_other() {
+    let log: Log = Default::default();
+    let found = json!({"type": "tool_search_tool_result", "tool_use_id": "srv1", "content": {
+        "type": "tool_search_tool_search_result",
+        "tool_references": [{"type": "tool_reference", "tool_name": "jira_issue"}]}});
+    let failed = json!({"type": "tool_search_tool_result", "tool_use_id": "srv2", "content": {
+        "type": "tool_search_tool_result_error", "error_code": "unavailable"}});
+    let provider = Scripted::new(vec![
+        resp(
+            StopReason::ToolUse,
+            vec![
+                json!({"type": "server_tool_use", "id": "srv1", "name": "tool_search_tool_bm25", "input": {"query": "jira issue"}}),
+                found.clone(),
+                call("t1", "jira_issue", json!({"x": "DX-1"})),
+            ],
+        ),
+        resp(
+            StopReason::EndTurn,
+            vec![
+                json!({"type": "server_tool_use", "id": "srv2", "name": "tool_search_tool_bm25", "input": {"query": "slack"}}),
+                failed,
+                text("feito"),
+            ],
+        ),
+    ]);
+    let mut cfg = AgentConfig::new("claude-opus-5-5");
+    cfg.deferred = vec!["jira_issue".into()];
+    let agent = Agent::new(
+        provider.clone(),
+        vec![probe("jira_issue", true, 0, &log)],
+        cfg,
+        ToolCtx {
+            root: PathBuf::from("/tmp/ws"),
+            cancel: Arc::new(AtomicBool::new(false)),
+        },
+    );
+    let mut t = Transcript::new();
+    let mut evs = vec![];
+    agent
+        .run_turn(
+            &mut t,
+            Some(Message::user_text("abre a issue")),
+            &mut |e| evs.push(e),
+            &mut allow,
+        )
+        .unwrap();
+    assert!(provider
+        .requests()
+        .iter()
+        .all(|r| r.deferred == ["jira_issue".to_string()]));
+    let shown: Vec<(String, String, bool, String)> = evs
+        .iter()
+        .filter_map(|e| match e {
+            AgentEvent::ToolStart { id, name, input } => Some((
+                id.clone(),
+                name.clone(),
+                false,
+                input["query"].as_str().unwrap_or("").to_string(),
+            )),
+            AgentEvent::ToolResult {
+                id,
+                name,
+                is_error,
+                content,
+            } => Some((id.clone(), name.clone(), *is_error, content.clone())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        shown[0],
+        (
+            "srv1".into(),
+            "tool_search".into(),
+            false,
+            "jira issue".into()
+        )
+    );
+    assert_eq!(
+        shown[1],
+        (
+            "srv1".into(),
+            "tool_search".into(),
+            false,
+            "1 ferramentas: jira_issue".into()
+        )
+    );
+    // the discovered tool ran here, as any tool
+    assert_eq!(shown[2].1, "jira_issue");
+    assert!(log
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|l| l.0.contains("jira_issue")));
+    assert!(shown
+        .iter()
+        .any(|s| s.1 == "tool_search" && s.2 && s.3.contains("unavailable")));
+    // the search's blocks stay in the history as they came, and no tool_result answers a server call
+    assert_eq!(t.messages()[1].content[1], found);
+    assert!(t
+        .messages()
+        .iter()
+        .flat_map(|m| m.content.iter())
+        .all(|b| b["tool_use_id"] != "srv1" || b["type"] == "tool_search_tool_result"));
+}

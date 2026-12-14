@@ -261,6 +261,7 @@ test("parse estreita os payloads do IPC e recusa formas desconhecidas", () => {
 test("rótulos, resumos e custo", () => {
   expect(describeCall("edit", { path: "src/a.rs" })).toBe("src/a.rs");
   expect(describeCall("web_search", { query: "tauri 2.12 wry" })).toBe("tauri 2.12 wry");
+  expect(describeCall("tool_search", { query: "jira issue" })).toBe("jira issue");
   expect(describeCall("grep", { pattern: "TODO", glob: "*.ts" })).toBe("/TODO/ *.ts");
   expect(describeCall("bash", {}, "cargo test")).toBe("$ cargo test");
   // H5a: a page read names its URL (and where it continues)
