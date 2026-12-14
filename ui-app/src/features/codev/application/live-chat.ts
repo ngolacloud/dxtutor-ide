@@ -84,7 +84,7 @@ ${af ? `\nFicheiro activo (${workspace.shortPath(af)}):\n${fs[af].content.slice(
       },
       {
         name: "write_file",
-        description: "Cria ou substitui um ficheiro com o conteúdo completo indicado. Pode exigir aprovação humana.",
+        description: "Cria ou muda um ficheiro com o conteúdo completo indicado. No editor só mudam as linhas diferentes, à vista do humano, que as aceita quando o modo pede.",
         inputSchema: { type: "object", properties: { path: { type: "string" }, content: { type: "string" } }, required: ["path", "content"] },
         execute: async ({ path, content }: { path: string; content: string }) => {
           harness.check(workspace.normalizePath(path));

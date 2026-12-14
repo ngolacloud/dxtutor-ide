@@ -253,8 +253,11 @@ export interface ToolDeps {
   clock: Clock;
   rules: import("../domain/policy").CommandRules;
   mode(): Mode;
-  /** Rever a edição no editor, bloco a bloco (as propostas locais); sem ela, o diálogo «Aprovar edição». */
-  proposals?: { propose(path: string, content: string, reason: string): Promise<{ applied: number; rejected: number; total: number }> };
+  /** A edição escreve-se SEMPRE no editor, bloco a bloco (as propostas locais): o humano decide cada bloco quando o
+   *  modo pede; senão (`auto`) os blocos aplicam-se à vista, como no Auto do agente v2 (W2, AUDIT-harness-2 F4). */
+  proposals: {
+    propose(path: string, content: string, reason: string, opts?: { auto?: boolean }): Promise<{ applied: number; rejected: number; total: number }>;
+  };
 }
 
 /** O agente v2 em Rust (comandos `codev_agent_*` e os seus eventos). */
@@ -441,8 +444,9 @@ export interface HunkReviewDeps {
     current(): string | null;
     /** Scrolls so view line `line` (0-based) is visible. */
     reveal(line: number): void;
-    /** Shows a proposed new file (it does not exist on disk until accepted). */
-    preview(path: string, text: string): void;
+    /** W3 (F6): shows a proposed new file AS IT IS TYPED — it does not exist on disk (nor in the editor's
+     *  files) until accepted, so it is a tab of its own, redrawn by `repaint(path)`. */
+    openNew(path: string): void;
   };
   /** Runs `f` every `ms`; returns how to stop it. */
   every(ms: number, f: () => void): () => void;

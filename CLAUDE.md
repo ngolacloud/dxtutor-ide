@@ -100,7 +100,9 @@ features/codev.ts  RESÍDUO strangler (fora da subárvore): publica os shims win
   `write_file` do chat antigo em Manual/Assistido, o painel Explain / Code review) chama `proposeInEditor`
   (`codev/index.ts`, em `services.proposals`). `domain/proposal.ts` tira do diff os blocos (só as linhas que mudam)
   e `application/local-proposals.ts` dá-os à MESMA revisão de hunks do agente v2 como sessão `local:` — o `review`
-  da composição encaminha essas sessões para lá em vez do backend; no fim só os aceites são escritos. O
+  da composição encaminha essas sessões para lá em vez do backend; no fim só os aceites são escritos. **W2 (2026-12-14):** o
+  chat antigo (`doTool`, browser e modelos sem ferramentas) escreve SEMPRE por aqui, em todos os modos; onde o modo não
+  pergunta, `propose(…, {auto: true})` aplica os blocos à vista, sem barra — nunca o ficheiro inteiro por fora do editor. O
   `hunk_applied` aceita `before` (o texto de antes, para o Ctrl+Z, quando quem escreve já o tem).
 - O resíduo `features/codev.ts` é a excepção explícita: é o monólito a ser
   estrangulado, publica os shims e **não** é governado por A7/A8. Desaparece quando
@@ -113,8 +115,14 @@ Regra do dono (2026-12-04): o Dev acompanha no editor o que o agente escreve, e 
 mudar uma parte. O `write` só cria ficheiros (num que existe: `REWRITE_REFUSED`, salvo `rewrite: true` + `reason`,
 que pergunta SEMPRE ao humano); com os hunks ligados, o que um `bash` escreve é reposto e proposto como hunks
 (`tutor_agent::bash_review`, chamada `<bash>~n` com `via`), e só fica o aceite; a sessão à vista numa worktree
-segue-se ao vivo, só de leitura (`worktrees.followLive`). Os agentes externos escrevem no disco deles (o ACP é o
-caminho). Testes: `cargo test -p tutor-agent bash_review --test hunks_loop --test flow --test tools`.
+segue-se ao vivo e, desde a W3, decide-se bloco a bloco num separador `codev-wt` sobre o ficheiro da worktree; um ficheiro
+novo vê-se a crescer num separador `codev-new` (`ui/proposal-tab.ts`); cada bloco diz porquê (`PendingCall.why`, a prosa
+do modelo antes da chamada). Os agentes externos escrevem no disco deles (o ACP é o
+caminho). **W1 (2026-12-13, `docs/v2/AUDIT-harness-2.md`):** o mesmo para `run_tests`/`lint`, as ferramentas MCP
+(`Tool::writes_by_process`) e os hooks `post_tool`/`stop` (`<id>~h<n>`; a revisão diz quem escreveu: `via_kind`); a
+validação do Auto corre na sandbox da sessão e repõe o que os testes escreveram (`Check.restored`). Ferramenta nova
+que corre um processo no projecto = `writes_by_process() -> true`. Testes: `cargo test -p tutor-agent bash_review
+run_checks --test hunks_loop --test flow --test tools`.
 
 ### A especificação antes do código (E2, conjunto 20, `tutor_board::project::spec`)
 
@@ -1684,7 +1692,7 @@ cpp, sql.
   linguagem sem plugin.
 - **Lições interactivas** (`tutor_core::lesson`; no Rust, todas as unidades: `u1` a `u26` e as de bases de dados `udb1` a `udb6`; no Go, todas as unidades: `u1` a `u20` e
   `udb1` a `udb6`; no Python, todas as unidades: `py-u01` a `py-u28` e `py-udb1` a `py-udb6`; no TypeScript, todas as unidades:
-  `ts-u01` a `ts-u28` e `ts-udb1` a `ts-udb6`; no Java, por agora `java-u01` a `java-u16`): um passo
+  `ts-u01` a `ts-u28` e `ts-udb1` a `ts-udb6`; no Java, por agora `java-u01` a `java-u21`): um passo
   `concept` com `[[unit.step.lesson]]` (text/note/run/fail/trace/ask/table) abre num leitor a toda a largura no lugar do
   `body`. Cada texto é `{en, pt}` e o curso segue a língua da IDE (`[unit.pt]`, `[unit.step.pt]`, `justification_pt`): o backend manda as
   duas e só o `learn/domain/lesson.ts` (`localizeCourse`) escolhe, ao ler (`course()`; o `LOCALE` ainda não existe no eval).

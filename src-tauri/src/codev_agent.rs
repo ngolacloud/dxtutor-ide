@@ -488,6 +488,8 @@ struct Session {
     review_edits: bool,
     /// The project's test/lint commands: Auto mode validates provisional hunks with them.
     checks: Vec<String>,
+    /// W1: the session's OS sandbox — the Auto validation runs the checks in it, like `run_tests`/`lint`.
+    sandbox: Option<Arc<tutor_agent::os_sandbox::OsSandbox>>,
     /// tool_use_id → the hunks of a call waiting in `hunk_review`.
     review: Mutex<HashMap<String, Vec<String>>>,
     /// Where accepted hunks are recorded, and for which issue (A5, RF-CODEV-STREAM §9).
@@ -1173,6 +1175,7 @@ pub fn start(
         _net_proxy: net_proxy,
         review_edits: spec.review_edits,
         checks,
+        sandbox: sandbox.clone(),
         review: Mutex::new(HashMap::new()),
         change_log: spec.change_log.clone(),
         issue_key: Mutex::new(spec.issue_key.clone().filter(|k| !k.trim().is_empty())),
@@ -1608,7 +1611,11 @@ pub fn send_with_images(
                             checks: vec![],
                             baseline: vec![],
                         });
-                        let b = hunks::run_checks(&session.checks, &session.agent.ctx);
+                        let b = hunks::run_checks(
+                            &session.checks,
+                            &session.agent.ctx,
+                            session.sandbox.as_deref(),
+                        );
                         auto.borrow_mut().baseline = Some(b);
                     }
                     return Decision::Hunks {
@@ -1626,11 +1633,11 @@ pub fn send_with_images(
                     reason
                 }
             };
-            // E1: a change a `bash` wrote (put back and proposed): the review says which command
+            // E1/W1: a change a command, an MCP tool or a hook wrote (put back and proposed): the review says who
             let reason = match call.input.get("via").and_then(|v| v.as_str()) {
-                Some(cmd) => format!(
-                    "o comando `{}` mudou este ficheiro — {reason}",
-                    clip_cmd(cmd)
+                Some(via) => format!(
+                    "{} — {reason}",
+                    via_label(call.input.get("via_kind").and_then(|v| v.as_str()), via)
                 ),
                 None => reason,
             };
@@ -1656,7 +1663,8 @@ pub fn send_with_images(
                 call: call.id.clone(),
                 hunks: call.hunks.clone(),
                 reason,
-                why: None,
+                // W3: the model's own words for the change, so the Dev sees why each block, not only what
+                why: call.why.clone(),
                 violations,
             });
             asked_human.set(true);
@@ -2804,7 +2812,7 @@ fn settle_flow(s: &Session, emit: &dyn Fn(AgentEvent)) {
             None => "a issue está em Review".to_string(),
         };
         if !s.checks.is_empty() {
-            let checks = hunks::run_checks(&s.checks, &s.agent.ctx);
+            let checks = hunks::run_checks(&s.checks, &s.agent.ctx, s.sandbox.as_deref());
             let passed = checks.iter().all(|c| c.ok);
             let summary = checks
                 .iter()
@@ -2974,7 +2982,7 @@ fn validate(s: &Session, turn: AutoTurn, emit: &dyn Fn(AgentEvent)) {
         checks: vec![],
         baseline: baseline.clone(),
     });
-    let after = hunks::run_checks(&s.checks, &s.agent.ctx);
+    let after = hunks::run_checks(&s.checks, &s.agent.ctx, s.sandbox.as_deref());
     let broken = hunks::broke(&baseline, &after);
     if broken.is_empty() {
         emit(AgentEvent::Validation {
@@ -3170,6 +3178,16 @@ fn session_system(root: &Path, review_edits: bool, lang: ReplyLang) -> Vec<(Stri
         }
     }
     v
+}
+
+/// E1/W1: who changed a file that comes back for review (`via_kind`: `command`, `mcp`, `hook`; a session from
+/// before W1 has none — it was a `bash`).
+fn via_label(kind: Option<&str>, via: &str) -> String {
+    match kind {
+        Some("mcp") => format!("a ferramenta MCP `{}` mudou este ficheiro", clip_cmd(via)),
+        Some("hook") => format!("o hook do projecto `{}` mudou este ficheiro", clip_cmd(via)),
+        _ => format!("o comando `{}` mudou este ficheiro", clip_cmd(via)),
+    }
 }
 
 /// A command as it goes in a review's reason: one line, at most 80 characters.
@@ -3870,6 +3888,27 @@ mod tests {
         move |_| Some(k.to_string())
     }
 
+    /// W1: the review of a file that comes back says who wrote it (a session from before W1 has no kind).
+    #[test]
+    fn the_review_says_who_wrote_the_file() {
+        assert_eq!(
+            via_label(Some("command"), "cargo fmt"),
+            "o comando `cargo fmt` mudou este ficheiro"
+        );
+        assert_eq!(
+            via_label(None, "sed -i x a.txt"),
+            "o comando `sed -i x a.txt` mudou este ficheiro"
+        );
+        assert_eq!(
+            via_label(Some("mcp"), "mcp__fs__write_file"),
+            "a ferramenta MCP `mcp__fs__write_file` mudou este ficheiro"
+        );
+        assert_eq!(
+            via_label(Some("hook"), "npx prettier --write a.ts"),
+            "o hook do projecto `npx prettier --write a.ts` mudou este ficheiro"
+        );
+    }
+
     #[test]
     fn providers_models_and_feature_matrix() {
         assert_eq!(
@@ -4112,6 +4151,7 @@ mod tests {
             command: Some("make".into()),
             hunks: vec![],
             hook: None,
+            why: None,
         };
         assert!(
             matches!(s.policy.lock().unwrap().decide(&call), Verdict::Ask { .. }),
@@ -4150,6 +4190,7 @@ mod tests {
             command: Some(cmd.into()),
             hunks: vec![],
             hook: None,
+            why: None,
         };
         assert!(matches!(
             s.policy.lock().unwrap().decide(&bash("cargo build")),
@@ -4717,6 +4758,7 @@ mod tests {
             command: None,
             hunks: vec![],
             hook: None,
+            why: None,
         };
         let gate = |c: &PendingCall| guided_gate(&s, c, Verdict::Allow, &HashMap::new());
         let edit = |p: &str| call("edit", serde_json::json!({"path": p}));
@@ -4824,6 +4866,7 @@ mod tests {
             command: None,
             hunks: vec![],
             hook: None,
+            why: None,
         };
         assert_eq!(s.policy.lock().unwrap().decide(&edit), Verdict::Allow);
         set_plan(&id, true).unwrap();
@@ -5279,7 +5322,7 @@ mod tests {
             .checkpoints
             .as_ref()
             .expect("a git repo has checkpoints");
-        let baseline = hunks::run_checks(&s.checks, &s.agent.ctx);
+        let baseline = hunks::run_checks(&s.checks, &s.agent.ctx, s.sandbox.as_deref());
         assert!(baseline[0].ok);
         let cp = cps.snapshot("turn").unwrap();
         std::fs::write(d.path().join("a.txt"), "bad\n").unwrap(); // the provisional hunk
@@ -5317,7 +5360,7 @@ mod tests {
     fn auto_validation_keeps_changes_that_break_nothing() {
         let (d, id) = auto_repo("grep -q ok a.txt");
         let s = get(&id).unwrap();
-        let baseline = hunks::run_checks(&s.checks, &s.agent.ctx);
+        let baseline = hunks::run_checks(&s.checks, &s.agent.ctx, s.sandbox.as_deref());
         std::fs::write(d.path().join("a.txt"), "ok, better\n").unwrap();
         let mut evs = vec![];
         let sink = RefCell::new(&mut evs);
@@ -6166,6 +6209,7 @@ mod tests {
             command: None,
             hunks: hunks.iter().map(|h| h.to_string()).collect(),
             hook: None,
+            why: None,
         };
         let meta = |removed: u32| HunkMeta {
             removed,
@@ -6224,6 +6268,7 @@ mod tests {
             command: None,
             hunks: vec!["e:1".into()],
             hook: None,
+            why: None,
         };
         let metas: HashMap<String, HunkMeta> = [(
             "e:1".to_string(),
@@ -6397,6 +6442,7 @@ mod tests {
             command: None,
             hunks: vec![],
             hook: None,
+            why: None,
         };
         // no people defined: an ADR change still asks (never accepted by Auto alone)
         assert!(matches!(

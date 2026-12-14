@@ -29,6 +29,8 @@ import { makeAgentChat } from "./application/agent-chat";
 import { agentGateway } from "./infrastructure/agent-gateway";
 import { makeHunkReview } from "./application/hunk-review";
 import { makeHunkOverlayView } from "./ui/hunk-overlay-view";
+import { makeProposalTab } from "./ui/proposal-tab";
+import { hlLines } from "../syntax";
 import { editorOverlay } from "../../app/editor-overlay";
 import type { VView } from "./domain/hunk-overlay";
 import { makeHarness } from "./application/harness";
@@ -170,7 +172,7 @@ const mode = (): Mode => bridge.monolith.mode as Mode;
 /* ───── wire the use cases ───── */
 const doTool = makeDoTool({ workspace, terminal, providers, notifier, presenter, gate, clock, rules, mode, copy,
   /* em Manual/Assistido a edição é revista no editor, bloco a bloco */
-  proposals: { propose: (p, content, reason) => proposeInEditor(p, content, reason) } });
+  proposals: { propose: (p, content, reason, opts) => proposeInEditor(p, content, reason, opts) } });
 
 const liveChat = makeLiveChat({
   replyLanguage,
@@ -225,14 +227,17 @@ export const hunkReview = makeHunkReview({
   flush: () => bridge.flushSave(),
   reloadFromDisk: () => bridge.reloadDisk(),
   editor: {
-    repaint: (rel) => editorOverlay.repaint(bridge.root() + rel),
+    repaint: (rel) => {
+      editorOverlay.repaint(bridge.root() + rel);
+      repaintNew(rel);
+    },
     open: (rel) => bridge.openPath(bridge.root() + rel),
     current: () => {
       const t = bridge.tabOf(bridge.monolith.currentTabId);
       return t && t.path ? relPath(t.path) : null;
     },
     reveal: (line) => reveal(line),
-    preview: (rel, text) => bridge.openDiff(bridge.root() + rel, "", text, "ficheiro novo proposto pelo Co-Dev"),
+    openNew: (rel) => openNewFile(rel),
   },
   every: (ms, f) => {
     const id = setInterval(f, ms);
@@ -252,9 +257,9 @@ export const localProposals = makeLocalProposals({
   flush: () => bridge.flushSave(),
 });
 /** Review `content` for the file `key` (an editor/FS key) in the editor, block by block. */
-export function proposeInEditor(key: string, content: string, reason: string): Promise<ProposalResult> {
+export function proposeInEditor(key: string, content: string, reason: string, opts: { auto?: boolean } = {}): Promise<ProposalResult> {
   const pre = bridge.root();
-  return localProposals.propose(key.startsWith(pre) ? key.slice(pre.length) : key, content, reason);
+  return localProposals.propose(key.startsWith(pre) ? key.slice(pre.length) : key, content, reason, opts);
 }
 
 /* W4: an external agent over the Agent Client Protocol (features/agents) writes through the same live review:
@@ -287,6 +292,100 @@ codevUndo.setRel(relPath);
 hunkReview.readFrom((rel) => bridge.files()[bridge.root() + rel]?.content ?? null);
 const hunkView = makeHunkOverlayView(hunkReview, (el) => bridge.translate(el));
 reveal = hunkView.reveal;
+
+/* W3 (docs/v2/AUDIT-harness-2.md F6): a new file is followed live in a tab of its own (`codev-new`) — it is not
+   in the editor's files until the human accepts it. Once accepted (and reloaded), the tab becomes the file's. */
+const newFiles = makeProposalTab({
+  view: (rel) => hunkReview.view(rel, ""),
+  decorate: (rel, host, v) => hunkView.decorate(rel, host, v),
+  highlight: (lines, ext) => hlLines(lines, ext),
+  gone: () => streamText("newFileGone"),
+});
+const newTabId = (rel: string): string => "new:" + bridge.root() + rel;
+function openNewFile(rel: string): void {
+  const name = rel.split("/").pop() ?? rel;
+  bridge.openTab({ id: newTabId(rel), title: streamText("newFileTitle", { name }), kind: "codev-new", path: bridge.root() + rel });
+}
+function repaintNew(rel: string): void {
+  const id = newTabId(rel);
+  if (bridge.monolith.currentTabId !== id) return;
+  const host = document.getElementById("ebody");
+  if (host && newFiles.paint(rel, host)) return;
+  // accepted: the file is in the editor now — its own tab takes the place of the proposal
+  if (bridge.files()[bridge.root() + rel]) {
+    bridge.closeTab(id);
+    bridge.openPath(bridge.root() + rel);
+  }
+}
+
+/* W3: the blocks of a session in a worktree are decided in the editor too, block by block — over the worktree's
+   file (another tree: never drawn on the project's own file), in a tab of their own (`codev-wt`). */
+interface WtReview {
+  session: string;
+  ref: WorktreeRef;
+  rel: string;
+  abs: string;
+  /** the worktree's file now ("" when it does not exist yet) */
+  now: string;
+}
+const wtReviews = new Map<string, WtReview>();
+const wtTabId = (key: string, rel: string): string => `wt:${key}:${rel}`;
+const wtTabs = makeProposalTab({
+  view: (id) => {
+    const r = wtReviews.get(id);
+    return r ? hunkReview.sessionView(r.session, r.rel, r.now) : null;
+  },
+  decorate: (id, host, v) => {
+    const r = wtReviews.get(id);
+    if (r) hunkView.decorate(r.rel, host, v, hunkReview.overlayOf(r.session));
+  },
+  highlight: (lines, ext) => hlLines(lines, ext),
+  gone: () => streamText("wtGone"),
+});
+export function openWtReview(session: string, ref: WorktreeRef, rel: string, file: { abs: string; now: string }): void {
+  const id = wtTabId(ref.key, rel);
+  wtReviews.set(id, { session, ref, rel, abs: file.abs, now: file.now });
+  const name = rel.split("/").pop() ?? rel;
+  const branch = ref.branch ?? ref.key;
+  if (bridge.monolith.currentTabId === id) return repaintWt();
+  bridge.openTab({ id, title: streamText("wtTabTitle", { name, branch }), kind: "codev-wt", path: file.abs });
+}
+let wtQueued = false;
+/** Redraws the worktree review on screen (a session's blocks change with every event: at most every 50 ms). */
+function repaintWt(): void {
+  if (wtQueued) return;
+  wtQueued = true;
+  setTimeout(() => {
+    wtQueued = false;
+    const id = bridge.monolith.currentTabId;
+    const host = document.getElementById("ebody");
+    if (id && host && wtReviews.has(id)) wtTabs.paint(id, host);
+  }, 50);
+}
+/** A block was applied over there: the worktree's file changed — read it again for the open reviews of `session`. */
+function rereadWt(session: string): void {
+  const root = bridge.diskRoot();
+  if (!root) return;
+  for (const r of wtReviews.values()) {
+    if (r.session !== session) continue;
+    void worktreeGateway
+      .file(root, r.ref.key, r.rel)
+      .then((f) => {
+        r.now = f.now ?? "";
+        repaintWt();
+      })
+      .catch(() => undefined);
+  }
+}
+hunkReview.onChange(() => {
+  if (wtReviews.has(bridge.monolith.currentTabId ?? "")) repaintWt();
+});
+VIEW["codev-wt"] = (t, host) => {
+  wtTabs.paint(t.id, host);
+};
+VIEW["codev-new"] = (t, host) => {
+  newFiles.paint(relPath(t.path ?? ""), host);
+};
 editorOverlay.set({
   view: (p, real) => hunkReview.view(relPath(p), real),
   edit: (p, v, next, real) => hunkReview.edit(relPath(p), v as VView, next, real),
@@ -358,6 +457,7 @@ export const worktrees = makeWorktrees({
   audit: (root, entry, project) => audits.record(root, entry, project),
   guard: (f) => (services.protect ? services.protect.guard(f) : f()),
   openReadOnly: (abs, before, after, label) => bridge.openDiff(abs, before, after, label),
+  review: (session, ref, rel, file) => openWtReview(session, ref, rel, file),
   ask: async (q, initial) => bridge.prompt(q, initial),
   notify: (m) => bridge.toast(m),
   /* fase 5b (features/worktrees, que avalia depois: lido no acto) */
@@ -384,13 +484,16 @@ export const codevSessions = makeCodevSessions({
     const followWorktree = (s: string, e: AgentEvent): void => {
       const wt = ctx.worktree();
       if (!wt) return;
-      if (e.kind === "hunk_applied" || e.kind === "done") return worktrees.forgetLive(wt.key);
+      if (e.kind === "hunk_applied" || e.kind === "done") {
+        worktrees.forgetLive(wt.key);
+        return rereadWt(s);
+      }
       if (e.kind === "hunk_start") livePath = e.path;
       if ((e.kind !== "hunk_start" && e.kind !== "hunk_end") || !livePath || liveTimer || !ctx.selected()) return;
       const path = livePath;
       liveTimer = setTimeout(() => {
         liveTimer = null;
-        void worktrees.followLive(wt, path, (now) => hunkReview.proposal(s, path, now));
+        void worktrees.followLive(wt, path, (now) => hunkReview.proposal(s, path, now), s);
       }, 150);
     };
     const view = makeSessionView(
@@ -446,11 +549,11 @@ export const codevSessions = makeCodevSessions({
           pairState.codevOut(e);
           followWorktree(s, e);
         },
-        // fase 3: os blocos de uma sessão numa worktree são de outra árvore — vêem-se só de leitura
+        // fase 3: os blocos de uma sessão numa worktree são de outra árvore — W3: decidem-se no separador `codev-wt`
         open: (path) => {
           const wt = ctx.worktree();
           const session = chat.sessionId();
-          if (wt && session) void worktrees.openProposal(wt, path, (now) => hunkReview.proposal(session, path, now));
+          if (wt && session) void worktrees.openProposal(wt, path, (now) => hunkReview.proposal(session, path, now), session);
           else hunkReview.sink.open(path);
         },
       },
