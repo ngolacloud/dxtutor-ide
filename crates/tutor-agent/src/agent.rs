@@ -61,6 +61,8 @@ pub struct AgentConfig {
     /// H5b: client compaction for the providers without it on the server — when a request's prompt passes this
     /// many tokens, the start of the conversation is summarized ([`COMPACTION_BLOCK`]). `None`: off (Claude).
     pub client_compaction_at: Option<u64>,
+    /// H7: the server's compaction threshold (`None`: its default) — a long-context session ([`crate::session`]).
+    pub compaction_at: Option<u64>,
 }
 
 impl AgentConfig {
@@ -78,6 +80,7 @@ impl AgentConfig {
             compaction: base.compaction,
             cache_ttl: base.cache_ttl,
             client_compaction_at: None,
+            compaction_at: None,
         }
     }
 }
@@ -522,6 +525,7 @@ impl Agent {
             fallbacks: self.cfg.fallbacks,
             resume_paused,
             compaction: self.cfg.compaction,
+            compaction_at: self.cfg.compaction_at,
             cache_ttl: self.cfg.cache_ttl,
         }
     }
@@ -591,6 +595,7 @@ impl Agent {
             fallbacks: self.cfg.fallbacks,
             resume_paused: false,
             compaction: false,
+            compaction_at: None,
             cache_ttl: self.cfg.cache_ttl,
         };
         let cancel = self.ctx.cancel.clone();

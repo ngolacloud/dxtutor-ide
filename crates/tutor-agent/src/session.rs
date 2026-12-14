@@ -81,12 +81,21 @@ pub const SCOPE_DEBUG: &str = "debug";
 /// Toolset 23 (A2): o conjunto extra das sessões de preço (`/pricing`): a ferramenta `pricing` (factos medidos,
 /// a conta da estimativa e a verificação das fontes de `docs/pricing/estimate.md`).
 pub const SCOPE_PRICING: &str = "pricing";
+/// H7: uma conversa de contexto longo (escolha da pessoa, só com o Claude): o servidor compacta mais tarde, usando
+/// mais da janela de 1M. Gravado com a sessão: uma retoma mantém-no.
+pub const SCOPE_LONG_CONTEXT: &str = "long_context";
 
 impl SessionMeta {
     /// Esta sessão tem o conjunto extra `scope`? Antes do toolset 9 todas as sessões tinham
     /// todas as ferramentas, por isso responde sim.
     pub fn has_scope(&self, scope: &str) -> bool {
         self.toolset < 9 || self.scopes.iter().any(|s| s == scope)
+    }
+
+    /// H7: uma conversa de contexto longo? Só com o Claude e só quando o âmbito foi gravado (nunca pelo «antes do
+    /// toolset 9 todas»).
+    pub fn has_long_context(&self) -> bool {
+        self.provider == "claude" && self.scopes.iter().any(|s| s == SCOPE_LONG_CONTEXT)
     }
 
     /// A língua em que esta sessão responde ([`crate::context::ReplyLang`]).

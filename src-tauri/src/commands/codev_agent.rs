@@ -39,6 +39,7 @@ pub async fn codev_agent_start(
     pricing: Option<bool>,
     project: Option<String>,
     worktree: Option<bool>,
+    long_context: Option<bool>,
 ) -> Result<String, String> {
     let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
     // Multi Co-Dev (fase 3): a sessão da issue trabalha na worktree dela — a que a app criou (com
@@ -167,6 +168,8 @@ pub async fn codev_agent_start(
         // H2: the workspace's current project (its commands, instructions and boundaries)
         project,
         worktree,
+        // H7: the person's choice in the composer — the server compacts later (most of the 1M window)
+        long_context: long_context.unwrap_or(false),
         ..Default::default()
     };
     let id = tauri::async_runtime::spawn_blocking(move || {

@@ -139,6 +139,21 @@ export const setWritePace = (v: string): void => {
     /* armazenamento indisponível: vale só nesta execução */
   }
 };
+/** H7: a long-context Claude conversation (`dx2.longContext`): the new conversations compact near 800k tokens. */
+export const longContext = (): boolean => {
+  try {
+    return localStorage.getItem("dx2.longContext") === "true";
+  } catch {
+    return false;
+  }
+};
+export const setLongContext = (on: boolean): void => {
+  try {
+    localStorage.setItem("dx2.longContext", on ? "true" : "false");
+  } catch {
+    /* armazenamento indisponível: vale só nesta execução */
+  }
+};
 export const dictationLang = (): string | null => {
   try {
     return localStorage.getItem("dx2.dictationLang");

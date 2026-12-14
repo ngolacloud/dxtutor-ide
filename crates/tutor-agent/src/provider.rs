@@ -91,6 +91,9 @@ pub struct Request {
     /// Compactação no servidor quando o contexto cresce (beta `compact-2026-01-12`): os
     /// blocos `compaction` devolvidos ficam no histórico e o servidor ignora o que vem antes.
     pub compaction: bool,
+    /// H7: the input tokens at which the server compacts (`None`: its default, 150k). A long-context session asks
+    /// for more of the 1M window (the person's choice: every request then carries more context).
+    pub compaction_at: Option<u64>,
     /// TTL dos breakpoints do system prompt ([`CacheTtl`]).
     pub cache_ttl: CacheTtl,
 }
@@ -109,6 +112,7 @@ impl Request {
             fallbacks: true,
             resume_paused: false,
             compaction: true,
+            compaction_at: None,
             cache_ttl: CacheTtl::FiveMinutes,
         }
     }

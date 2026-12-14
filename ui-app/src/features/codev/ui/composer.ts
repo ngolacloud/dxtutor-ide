@@ -42,6 +42,7 @@ import {
   type Effort,
   type SlashAction,
 } from "../domain/composer";
+import { millionContext } from "../domain/run-state";
 import type { DictationPort } from "../application/ports";
 import { bus } from "../../../app/bus";
 import { PATH_DRAG, parsePathDrag } from "../../../app/drag";
@@ -118,6 +119,9 @@ export interface ComposerHost {
   /** RF-S02: the editor's writing pace (`slow`/`normal`/`fast`/`instant`). */
   writePace?(): string;
   setWritePace?(id: string): void;
+  /** H7: a long-context conversation with Claude (the new conversations compact near 800k tokens, not 150k). */
+  longContext?(): boolean;
+  setLongContext?(on: boolean): void;
   /** Os modelos que um fornecedor lista ao vivo: os instalados no Ollama local (`provider` omisso ou
    *  `ollama`) ou as rotas do gateway da organização (`gateway`). */
   localModels(provider?: string): Promise<string[]>;
@@ -338,6 +342,15 @@ function modelCards(): string {
   )}${popItem("cc-do", "settings", "Definições de modelos", "", { ic: "gear" })}</div>`;
 }
 
+/** H7: the long-context switch, only with Claude and a model that reads 1M tokens. */
+function longContextItem(h: ComposerHost): string {
+  if (!h.longContext || h.provider() !== "claude" || !millionContext(h.model())) return "";
+  return popItem("cc-long", "", "Contexto longo (1M)", "Conversas novas: compacta perto dos 800k tokens, não aos 150k. Cada pedido custa mais", {
+    ic: "context",
+    check: h.longContext(),
+  });
+}
+
 function popMarkup(): string {
   if (!host) return "";
   switch (open) {
@@ -348,7 +361,7 @@ function popMarkup(): string {
         "Mencionar ficheiro do projecto",
         "O agente lê-o antes de responder",
         { ic: "at" },
-      )}${popItem("cc-ctx", "", "Incluir o ficheiro activo", "Contexto do editor", { ic: "file", check: host.ctxOn() })}</div>`;
+      )}${popItem("cc-ctx", "", "Incluir o ficheiro activo", "Contexto do editor", { ic: "file", check: host.ctxOn() })}${longContextItem(host)}</div>`;
     case "slash": {
       const list = filterActions(SLASH_ACTIONS, slashFilter);
       slashSel = Math.min(slashSel, Math.max(0, list.length - 1));
@@ -873,6 +886,14 @@ export function composerActions(): ActionTable {
       on: "click",
       run: () => {
         host?.toggleCtx();
+        if (open === "plus") renderPop();
+      },
+    },
+    "cc-long": {
+      on: "click",
+      run: () => {
+        if (!host?.setLongContext || !host.longContext) return;
+        host.setLongContext(!host.longContext());
         if (open === "plus") renderPop();
       },
     },

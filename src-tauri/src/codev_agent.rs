@@ -117,6 +117,9 @@ pub struct StartSpec {
     /// Toolset 23 (A2): a pricing session (the UI opens one for `/pricing`): it gets the `pricing` tool (measured
     /// facts, the estimate's arithmetic, the check of the estimate's sources). Saved with the session (`scopes`).
     pub pricing: bool,
+    /// H7: the person asked for a long-context conversation (only with Claude): the server compacts at
+    /// [`LONG_CONTEXT_COMPACT_AT`] instead of its 150k. Saved with the session (`scopes`).
+    pub long_context: bool,
     /// Multi Co-Dev (phase 3): the folder the session works in — the project folder inside a linked
     /// git worktree of `root` on the issue's branch. The adapter resolves it from the app's Co-Dev
     /// worktrees (`tutor_eval::gitwork::codev::find`), never from a path the UI typed; only with
@@ -897,10 +900,16 @@ pub fn start(
                     spec.lint_cmd.clone().filter(|c| !c.trim().is_empty()),
                 ),
             };
+            // H7: a long-context conversation, when the person asked for it and the provider compacts on the server
+            let mut long_scopes = session_scopes(&spec);
+            let model = resolve_model(&provider, spec.model.as_deref());
+            if spec.long_context && provider == "claude" && million_context(&model) {
+                long_scopes.push(session::SCOPE_LONG_CONTEXT.to_string());
+            }
             let meta = SessionMeta {
                 id: new_id(),
                 root: root_s.clone(),
-                model: resolve_model(&provider, spec.model.as_deref()),
+                model,
                 effort: parse_effort(spec.effort.as_deref()).as_str().to_string(),
                 system: session_system_for(
                     &base,
@@ -917,7 +926,7 @@ pub fn start(
                 mcp_tools: vec![], // preenchido abaixo, depois de ligar os servidores
                 provider,
                 lang: spec.lang.clone().filter(|l| !l.trim().is_empty()),
-                scopes: session_scopes(&spec),
+                scopes: long_scopes,
                 worktree: worktree.map(|w| w.display().to_string()),
                 project,
             };
@@ -1007,6 +1016,9 @@ pub fn start(
     acfg.effort = parse_effort(Some(&meta.effort));
     acfg.compaction = meta.compaction;
     acfg.client_compaction_at = client_compaction_at(&meta.provider);
+    if meta.has_long_context() {
+        acfg.compaction_at = Some(LONG_CONTEXT_COMPACT_AT);
+    }
     // the human's review pauses often pass 5 minutes: the prefix (tools + system) lives an hour
     if meta.provider == "claude" {
         acfg.cache_ttl = CacheTtl::OneHour;
@@ -1222,6 +1234,40 @@ fn session_scopes(spec: &StartSpec) -> Vec<String> {
         v.push(session::SCOPE_PRICING.to_string());
     }
     v
+}
+
+/// H7: where a long-context Claude conversation compacts (input tokens): most of the 1M window, with room for the
+/// answer and the next turn's results. Every request then carries up to this much context — the person's choice.
+pub const LONG_CONTEXT_COMPACT_AT: u64 = 800_000;
+
+/// H7: whether a Claude model reads a 1M-token context (Fable/Mythos, Haiku ≥ 5, Opus/Sonnet ≥ 4.6). A model with
+/// 200K would refuse the request long before an 800k trigger, so a long-context conversation needs one of these.
+/// The UI's `contextWindow` follows the same rule.
+pub fn million_context(model: &str) -> bool {
+    let m = model.trim().to_ascii_lowercase();
+    let Some(rest) = m.strip_prefix("claude-") else {
+        return false;
+    };
+    if rest.starts_with("fable") || rest.starts_with("mythos") {
+        return true;
+    }
+    let mut parts = rest.split('-');
+    let family = parts.next().unwrap_or("");
+    let major: u32 = match parts.next().and_then(|p| p.parse().ok()) {
+        Some(n) => n,
+        None => return false,
+    };
+    // a minor has one or two digits; an 8-digit date suffix is not a version
+    let minor: u32 = parts
+        .next()
+        .filter(|p| p.len() <= 2)
+        .and_then(|p| p.parse().ok())
+        .unwrap_or(0);
+    match family {
+        "haiku" => major >= 5,
+        "opus" | "sonnet" => major >= 5 || (major == 4 && minor >= 6),
+        _ => false,
+    }
 }
 
 /// A1 (toolset 22): the `debug` tool of a debugging session, run in the session's sandbox; after the host tools
@@ -3905,6 +3951,77 @@ mod tests {
         assert!(make_provider("gemini", Some(" ".into()), None, None, None).is_err());
         assert!(make_provider("ollama", None, Some("http://box:11434"), None, None).is_ok());
         assert!(make_provider("mistral", Some("k".into()), None, None, None).is_err());
+    }
+
+    #[test]
+    fn a_long_context_conversation_is_the_persons_choice_only_with_claude_and_a_resume_keeps_it() {
+        let proj = tempfile::tempdir().unwrap();
+        let base = tempfile::tempdir().unwrap().keep();
+        let spec = |provider: &str, long: bool, resume: Option<String>| StartSpec {
+            root: proj.path().display().to_string(),
+            sessions_base: Some(base.clone()),
+            provider: Some(provider.into()),
+            sandbox: Some(false),
+            long_context: long,
+            resume,
+            ..Default::default()
+        };
+        let at = |id: &str| get(id).unwrap().agent.cfg.compaction_at;
+        let id = start(spec("claude", true, None), &key("sk"), None).unwrap();
+        assert_eq!(at(&id), Some(LONG_CONTEXT_COMPACT_AT));
+        close(&id);
+        // a resume keeps what was recorded, whatever the UI says now
+        let rid = start(spec("claude", false, Some(id.clone())), &key("sk"), None).unwrap();
+        assert_eq!(at(&rid), Some(LONG_CONTEXT_COMPACT_AT));
+        close(&rid);
+        // off by default; never with a provider that has no server compaction
+        let plain = start(spec("claude", false, None), &key("sk"), None).unwrap();
+        assert_eq!(at(&plain), None);
+        close(&plain);
+        let local = start(spec("ollama", true, None), &key("sk"), None).unwrap();
+        assert_eq!(at(&local), None);
+        close(&local);
+        // a 200K model would refuse the request long before 800k: it stays at the server's default
+        let small = start(
+            StartSpec {
+                model: Some("claude-haiku-4-5".into()),
+                ..spec("claude", true, None)
+            },
+            &key("sk"),
+            None,
+        )
+        .unwrap();
+        assert_eq!(at(&small), None);
+        close(&small);
+    }
+
+    #[test]
+    fn which_claude_models_read_a_million_tokens() {
+        for m in [
+            "claude-opus-5-5",
+            "claude-sonnet-5-5",
+            "claude-haiku-5-5",
+            "claude-fable-5-2",
+            "claude-mythos-5-2",
+            "claude-opus-4-6",
+            "claude-sonnet-4-6",
+            "claude-opus-4-8",
+            "Claude-Opus-5",
+        ] {
+            assert!(million_context(m), "{m}");
+        }
+        for m in [
+            "claude-haiku-4-5",
+            "claude-sonnet-4-5",
+            "claude-opus-4-1",
+            "claude-opus-4-20250514",
+            "claude-3-5-sonnet-20241022",
+            "gpt-4.1",
+            "",
+            "claude-",
+        ] {
+            assert!(!million_context(m), "{m}");
+        }
     }
 
     #[test]
