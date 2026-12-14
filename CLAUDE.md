@@ -2985,8 +2985,10 @@ requestedSchema}` → `{action: accept|decline|cancel, content?}`, especificaç�
   (`McpClient::connect_full`, `ConnectOptions.elicitor`; a app desktop dá-o em `StartSpec.elicitor`). O agente sem
   janela e a medição não o têm: o pedido continua «não suportado».
 - **As regras são do Rust** (`elicit::parse`/`validate`, puras): só um objecto plano de campos de texto (formatos
-  `email`/`uri`/`date`/`date-time`, comprimentos), número/inteiro (mínimo/máximo), sim/não e escolha (`enum` com
-  `enumNames`); ≤ 20 campos, mensagem ≤ 2000. Um esquema fora disto responde `-32602`. Uma resposta aceite tem de caber
+  `email`/`uri`/`date`/`date-time`, comprimentos), número/inteiro (mínimo/máximo), sim/não, escolha (`enum` com
+  `enumNames`, ou `oneOf` de `{const, title}`) e lista de escolhas (`type: array` com `items.enum` ou `items.anyOf`,
+  `minItems`/`maxItems` — a escolha múltipla da especificação 2025-11-25, que o `server-everything` de referência já
+  pede; no formulário, caixas de marcar); ≤ 20 campos, mensagem ≤ 2000. Um esquema fora disto responde `-32602`. Uma resposta aceite tem de caber
   no formulário (tipos, obrigatórios, limites, escolhas, nenhum campo a mais); se não cabe nunca é enviada (`cancel`).
 - **Transportes:** em stdio, no ciclo do pedido (o tempo da pessoa não conta para o limite da chamada); em HTTP, a
   pergunta chega no fluxo SSE da chamada e é respondida LOGO, num POST à parte com os cabeçalhos da ligação (o servidor
@@ -2999,7 +3001,11 @@ requestedSchema}` → `{action: accept|decline|cancel, content?}`, especificaç�
   `ui/elicit-view.ts`): o diálogo `#mcp-elicit`, um de cada vez, a mensagem do servidor como texto, «Enviar»,
   «Recusar», Esc = Cancelar, e a nota de que o que se envia vai só para esse servidor (nunca palavras-passe).
 - Testes: `cargo test -p tutor-agent mcp::` (o módulo puro; um servidor stdio e um HTTP que perguntam a meio da
-  chamada), `cargo test -p dxtutor-ide --lib codev_elicit`, `tests/codev.elicit.test.ts`.
+  chamada), `cargo test -p dxtutor-ide --lib codev_elicit`, `tests/codev.elicit.test.ts`. **Contra um servidor real**
+  (o `@modelcontextprotocol/server-everything`, sem modelo nem crédito: prompts, recursos, `/mcp__…`, `@mcp:…`, `/mcp`,
+  e as duas ferramentas que pedem elicitação, com todos os tipos de campo): `npm i @modelcontextprotocol/server-everything`
+  numa pasta à parte e `DXTUTOR_REAL_MCP_EVERYTHING=<pasta>/node_modules/.bin/mcp-server-everything cargo test -p
+  tutor-agent --test mcp_real -- --ignored --nocapture`.
 ### Prompts e recursos MCP (H7, `tutor_agent::mcp::catalog`)
 
 Como no Claude Code, sem ferramentas novas para o modelo (o conjunto não muda): o `initialize` guarda as capacidades
@@ -3057,7 +3063,11 @@ di-lo). Regras, no Rust:
   `ui/plugin-messages.ts`), o diálogo de aprovação partilhado com o que carrega, o que fica de fora e os achados
   (`application/harness.ts::pluginApproval`).
 - Testes: `cargo test -p tutor-agent plugins::`, `cargo test -p dxtutor-ide --lib codev_plugins`,
-  `tests/codev.plugins.test.ts`.
+  `tests/codev.plugins.test.ts`. **Na app real** (rede, sem modelo): o passo `plugins` do auto-teste, com
+  `DXTUTOR_SELFTEST_PLUGINS=1` (o marketplace oficial) e `DXTUTOR_USER_DIR=<pasta temporária>` (sem ela salta: nunca
+  instala na pasta da pessoa) — busca o marketplace, o primeiro plugin local com uma skill e sem achados altos, instala-o
+  com a impressão revista, vê a skill `plugin:nome` no Co-Dev e remove-o (medido a 2026-12-14: 200 ofertas, o
+  `champion-kit`).
 
 ## A ferramenta `ide` e as skills do IDE (H3/H4, `src-tauri/src/ide_tool.rs`, `ide_tool/ops.rs`, `tutor_agent::extensions`)
 

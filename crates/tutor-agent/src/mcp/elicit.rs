@@ -18,7 +18,11 @@ pub const MAX_MESSAGE: usize = 2000;
 pub const MAX_TEXT: usize = 4000;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(tag = "type", rename_all = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum Kind {
     Text {
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -39,6 +43,14 @@ pub enum Kind {
     /// the values and, for each, what the person reads
     Choice {
         options: Vec<(String, String)>,
+    },
+    /// several of the values (a list), between `min_items` and `max_items` of them
+    MultiChoice {
+        options: Vec<(String, String)>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        min_items: Option<u64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        max_items: Option<u64>,
     },
 }
 
@@ -92,6 +104,58 @@ fn text_of(v: &Value, max: usize) -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
+/// The choices of a field (or of a list's `items`): `enum` (with the old `enumNames` for what the person reads) or
+/// the titled form of the 2025-11-25 specification, `oneOf`/`anyOf` of `{const, title}`.
+fn options_of(name: &str, p: &Value) -> Result<Vec<(String, String)>, String> {
+    let options: Vec<(String, String)> = if let Some(e) = p.get("enum") {
+        let values: Vec<String> = e
+            .as_array()
+            .ok_or_else(|| format!("{name}: enum must be a list"))?
+            .iter()
+            .map(|v| v.as_str().map(String::from))
+            .collect::<Option<_>>()
+            .ok_or_else(|| format!("{name}: only text choices"))?;
+        let names: Vec<String> = p["enumNames"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .map(|v| v.as_str().unwrap_or("").to_string())
+                    .collect()
+            })
+            .unwrap_or_default();
+        values
+            .iter()
+            .enumerate()
+            .map(|(i, v)| {
+                let label = names.get(i).filter(|s| !s.trim().is_empty()).cloned();
+                (v.clone(), label.unwrap_or_else(|| v.clone()))
+            })
+            .collect()
+    } else {
+        let list = p
+            .get("oneOf")
+            .or_else(|| p.get("anyOf"))
+            .and_then(|v| v.as_array())
+            .ok_or_else(|| format!("{name}: choices need enum, oneOf or anyOf"))?;
+        list.iter()
+            .map(|o| {
+                let v = o["const"].as_str()?.to_string();
+                let label = text_of(&o["title"], 200).unwrap_or_else(|| v.clone());
+                Some((v, label))
+            })
+            .collect::<Option<_>>()
+            .ok_or_else(|| format!("{name}: each choice is a text const with a title"))?
+    };
+    if options.is_empty() || options.len() > 50 {
+        return Err(format!("{name}: between 1 and 50 choices"));
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    if !options.iter().all(|(v, _)| seen.insert(v.as_str())) {
+        return Err(format!("{name}: a choice appears twice"));
+    }
+    Ok(options)
+}
+
 /// The request of `server` with `params`, or why it is not one we can show.
 pub fn parse(server: &str, params: &Value) -> Result<Request, String> {
     let message = text_of(&params["message"], MAX_MESSAGE).ok_or("the request has no message")?;
@@ -120,36 +184,9 @@ pub fn parse(server: &str, params: &Value) -> Result<Request, String> {
         let num = |k: &str| p.get(k).and_then(|v| v.as_f64());
         let len = |k: &str| p.get(k).and_then(|v| v.as_u64());
         let kind = match p["type"].as_str() {
-            Some("string") if p.get("enum").is_some() => {
-                let values: Vec<String> = p["enum"]
-                    .as_array()
-                    .ok_or_else(|| format!("{name}: enum must be a list"))?
-                    .iter()
-                    .map(|v| v.as_str().map(String::from))
-                    .collect::<Option<_>>()
-                    .ok_or_else(|| format!("{name}: only text choices"))?;
-                if values.is_empty() || values.len() > 50 {
-                    return Err(format!("{name}: between 1 and 50 choices"));
-                }
-                let names: Vec<String> = p["enumNames"]
-                    .as_array()
-                    .map(|a| {
-                        a.iter()
-                            .map(|v| v.as_str().unwrap_or("").to_string())
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                Kind::Choice {
-                    options: values
-                        .iter()
-                        .enumerate()
-                        .map(|(i, v)| {
-                            let label = names.get(i).filter(|s| !s.trim().is_empty()).cloned();
-                            (v.clone(), label.unwrap_or_else(|| v.clone()))
-                        })
-                        .collect(),
-                }
-            }
+            Some("string") if p.get("enum").is_some() || p.get("oneOf").is_some() => Kind::Choice {
+                options: options_of(name, p)?,
+            },
             Some("string") => {
                 let format = p["format"].as_str().map(String::from);
                 if let Some(f) = &format {
@@ -169,9 +206,23 @@ pub fn parse(server: &str, params: &Value) -> Result<Request, String> {
                 maximum: num("maximum"),
             },
             Some("boolean") => Kind::Boolean,
+            Some("array") => {
+                let options = options_of(name, &p["items"])?;
+                let (min_items, max_items) = (len("minItems"), len("maxItems"));
+                if min_items.zip(max_items).is_some_and(|(a, b)| a > b)
+                    || min_items.is_some_and(|a| a as usize > options.len())
+                {
+                    return Err(format!("{name}: minItems/maxItems that no answer fits"));
+                }
+                Kind::MultiChoice {
+                    options,
+                    min_items,
+                    max_items,
+                }
+            }
             other => {
                 return Err(format!(
-                    "{name}: only text, number, integer, boolean and choices (not {})",
+                    "{name}: only text, number, integer, boolean, choices and lists of choices (not {})",
                     other.unwrap_or("a nested value")
                 ))
             }
@@ -242,6 +293,7 @@ pub fn validate(req: &Request, content: &Value) -> Result<Map<String, Value>, St
             {
                 None
             }
+            Some(Value::Array(a)) if a.is_empty() => None,
             other => other,
         };
         let Some(v) = v else {
@@ -301,6 +353,34 @@ pub fn validate(req: &Request, content: &Value) -> Result<Map<String, Value>, St
                     return Err(format!("{}: not one of the choices", f.title));
                 }
                 Value::String(s.to_string())
+            }
+            Kind::MultiChoice {
+                options,
+                min_items,
+                max_items,
+            } => {
+                let a = v
+                    .as_array()
+                    .ok_or_else(|| format!("{}: a list of the choices", f.title))?;
+                let mut picked: Vec<String> = vec![];
+                for x in a {
+                    let s = x
+                        .as_str()
+                        .filter(|s| options.iter().any(|(o, _)| o == s))
+                        .ok_or_else(|| format!("{}: not one of the choices", f.title))?;
+                    if picked.iter().any(|p| p == s) {
+                        return Err(format!("{}: a choice twice", f.title));
+                    }
+                    picked.push(s.to_string());
+                }
+                let n = picked.len() as u64;
+                if min_items.is_some_and(|m| n < m) {
+                    return Err(format!("{}: too few choices", f.title));
+                }
+                if max_items.is_some_and(|m| n > m) {
+                    return Err(format!("{}: too many choices", f.title));
+                }
+                json!(picked)
             }
         };
         out.insert(f.name.clone(), ok);
@@ -471,5 +551,91 @@ mod tests {
         );
         let e = respond(&decline, "crm", &json!(2), &json!({"message": "m"}));
         assert_eq!(e["error"]["code"], -32602);
+    }
+
+    /// The selects of the 2025-11-25 specification, as the reference `server-everything` sends them: titled single
+    /// choice (`oneOf`), lists of choices with and without titles (`items.enum`, `items.anyOf`), `minItems`/`maxItems`.
+    #[test]
+    fn the_selects_of_the_newer_specification_are_read_and_checked() {
+        let params = json!({
+            "message": "Pick",
+            "requestedSchema": {"type": "object", "required": ["hero"], "properties": {
+                "hero": {"type": "string", "title": "Hero", "oneOf": [
+                    {"const": "hero-1", "title": "Superman"}, {"const": "hero-2", "title": "Green Lantern"}],
+                    "default": "hero-1"},
+                "tools": {"type": "array", "title": "Instruments", "minItems": 1, "maxItems": 2,
+                    "items": {"type": "string", "enum": ["Guitar", "Piano", "Drums"]}, "default": ["Guitar"]},
+                "fish": {"type": "array", "title": "Fish",
+                    "items": {"anyOf": [{"const": "fish-1", "title": "Tuna"}, {"const": "fish-2", "title": "Salmon"}]}}
+            }}
+        });
+        let r = parse("everything", &params).unwrap();
+        let by = |n: &str| r.fields.iter().find(|f| f.name == n).unwrap().kind.clone();
+        assert_eq!(
+            by("hero"),
+            Kind::Choice {
+                options: vec![
+                    ("hero-1".into(), "Superman".into()),
+                    ("hero-2".into(), "Green Lantern".into())
+                ]
+            }
+        );
+        assert_eq!(
+            by("tools"),
+            Kind::MultiChoice {
+                options: ["Guitar", "Piano", "Drums"]
+                    .map(|s| (s.into(), s.into()))
+                    .to_vec(),
+                min_items: Some(1),
+                max_items: Some(2)
+            }
+        );
+        assert!(
+            matches!(by("fish"), Kind::MultiChoice { ref options, .. } if options[1] == ("fish-2".into(), "Salmon".into()))
+        );
+        // the wire form of a list of choices
+        let wire = serde_json::to_value(&r.fields[2].kind).unwrap();
+        assert_eq!(wire["type"], "multiChoice");
+        assert_eq!(wire["minItems"], 1);
+
+        let ok = validate(
+            &r,
+            &json!({"hero": "hero-2", "tools": ["Piano", "Guitar"], "fish": []}),
+        )
+        .unwrap();
+        assert_eq!(ok["tools"], json!(["Piano", "Guitar"]));
+        assert!(
+            !ok.contains_key("fish"),
+            "an empty optional list is left out"
+        );
+        for (bad, why) in [
+            (json!({"hero": "Superman"}), "not one of the choices"),
+            (
+                json!({"hero": "hero-1", "tools": ["Piano", "Drums", "Guitar"]}),
+                "too many",
+            ),
+            (
+                json!({"hero": "hero-1", "tools": ["Piano", "Piano"]}),
+                "twice",
+            ),
+            (
+                json!({"hero": "hero-1", "tools": ["Harp"]}),
+                "not one of the choices",
+            ),
+            (json!({"hero": "hero-1", "tools": "Piano"}), "a list"),
+        ] {
+            let e = validate(&r, &bad).unwrap_err();
+            assert!(e.contains(why), "{bad}: {e}");
+        }
+        // a list of anything else, or limits no answer fits, is still refused
+        for props in [
+            json!({"x": {"type": "array", "items": {"type": "string"}}}),
+            json!({"x": {"type": "array", "minItems": 3, "items": {"enum": ["a", "b"]}}}),
+            json!({"x": {"type": "string", "oneOf": [{"const": "a"}, {"const": "a"}]}}),
+        ] {
+            let p =
+                json!({"message": "m", "requestedSchema": {"type": "object", "properties": props}});
+            assert!(parse("s", &p).is_err(), "{props}");
+        }
     }
 }

@@ -3,7 +3,7 @@
    nunca HTML), um campo por valor e Enviar / Recusar / Cancelar (Esc = Cancelar). Texto por `textContent`. O
    caso de uso decide o que fazer com a resposta; a vista só a lê e mostra o erro. */
 
-import { collect, initialValue, type ElicitField, type ElicitForm } from "../domain/elicit";
+import { collect, initialValue, type ElicitField, type ElicitForm, type ElicitRaw } from "../domain/elicit";
 import type { ElicitKey } from "./elicit-messages";
 
 type T = (k: ElicitKey, p?: Record<string, string | number>) => string;
@@ -20,8 +20,38 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text?: stri
   return e;
 }
 
-function input(f: ElicitField, t: T): HTMLInputElement | HTMLSelectElement {
+/** Uma lista de escolhas: uma caixa de marcar por valor, num grupo que diz os valores marcados. */
+function checklist(f: ElicitField, options: Array<[string, string]>, t: T): HTMLFieldSetElement {
+  const init = initialValue(f);
+  const picked = new Set(Array.isArray(init) ? init : []);
+  const g = el("fieldset", "el-multi");
+  for (const [v, label] of options) {
+    const row = el("label", "el-opt");
+    const c = el("input");
+    c.type = "checkbox";
+    c.value = v;
+    c.checked = picked.has(v);
+    row.append(c, el("span", "", label));
+    g.append(row);
+  }
+  if (f.kind.type === "multiChoice" && (f.kind.minItems !== undefined || f.kind.maxItems !== undefined)) {
+    g.append(el("span", "el-desc", t("pick", { min: f.kind.minItems ?? 0, max: f.kind.maxItems ?? options.length })));
+  }
+  return g;
+}
+
+type Control = HTMLInputElement | HTMLSelectElement | HTMLFieldSetElement;
+
+function valueOf(c: Control): ElicitRaw {
+  if (c instanceof HTMLFieldSetElement) {
+    return [...c.querySelectorAll<HTMLInputElement>("input[type=checkbox]")].filter((i) => i.checked).map((i) => i.value);
+  }
+  return c instanceof HTMLInputElement && c.type === "checkbox" ? c.checked : c.value;
+}
+
+function input(f: ElicitField, t: T): Control {
   const k = f.kind;
+  if (k.type === "multiChoice") return checklist(f, k.options, t);
   const init = initialValue(f);
   if (k.type === "choice") {
     const s = el("select", "inp");
@@ -67,9 +97,9 @@ export function showElicitForm(form: ElicitForm, t: T, decide: (c: ElicitChoice)
   const inner = el("div", "dlg-box appr-box");
   const msg = el("p", "el-msg", form.message);
   inner.append(el("h2", "", t("title", { server: form.server })), el("p", "appr-lede", t("lede")), msg);
-  const inputs = new Map<string, HTMLInputElement | HTMLSelectElement>();
+  const inputs = new Map<string, Control>();
   for (const f of form.fields) {
-    const row = el("label", "el-row");
+    const row = el(f.kind.type === "multiChoice" ? "div" : "label", "el-row");
     const head = el("span", "el-title", f.title);
     if (f.required) head.append(el("em", "el-req", ` · ${t("required")}`));
     const ctl = input(f, t);
@@ -117,18 +147,21 @@ export function showElicitForm(form: ElicitForm, t: T, decide: (c: ElicitChoice)
   bCancel.onclick = () => void run({ action: "cancel" });
   bDecline.onclick = () => void run({ action: "decline" });
   bSend.onclick = () => {
-    const raw: Record<string, string | boolean> = {};
-    for (const [name, c] of inputs) raw[name] = c instanceof HTMLInputElement && c.type === "checkbox" ? c.checked : c.value;
+    const raw: Record<string, ElicitRaw> = {};
+    for (const [name, c] of inputs) raw[name] = valueOf(c);
     const r = collect(form.fields, raw);
     if ("content" in r) {
       void run({ action: "accept", content: r.content });
       return;
     }
-    err.textContent = [r.missing.length ? t("missing", { fields: r.missing.join(", ") }) : "", r.invalid.length ? t("invalid", { fields: r.invalid.join(", ") }) : ""]
+    err.textContent = [r.missing.length ? t("missing", { fields: r.missing.join(", ") }) : "", r.invalid.length ? t("invalid", { fields: r.invalid.join(", ") }) : "", r.count.length ? t("count", { fields: r.count.join(", ") }) : ""]
       .filter(Boolean)
       .join(" · ");
     err.hidden = false;
   };
-  setTimeout(() => (inputs.values().next().value ?? bSend).focus(), 0);
+  setTimeout(() => {
+    const first = inputs.values().next().value;
+    (first instanceof HTMLFieldSetElement ? first.querySelector("input") : first ?? bSend)?.focus();
+  }, 0);
   return close;
 }
