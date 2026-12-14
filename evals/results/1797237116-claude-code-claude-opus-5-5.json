@@ -1,0 +1,176 @@
+{
+  "model": "claude-opus-5-5",
+  "provider": "claude-code",
+  "results": [
+    {
+      "agent_seconds": 30.014,
+      "category": "debug",
+      "check_output": "ok  \texample.com/svc/config\t0.003s",
+      "check_seconds": 0.201513078,
+      "cost_usd": 0.18543139999999997,
+      "id": "go-config-zero",
+      "language": "go",
+      "notices": [
+        "Claude Code: its own permissions, no OS sandbox from the evaluation"
+      ],
+      "outcome": "done",
+      "refused": 0,
+      "requests": 3,
+      "sandboxed": false,
+      "solved": true,
+      "tokens": {
+        "cache_read": 97508,
+        "cache_write": 12616,
+        "input": 6,
+        "output": 3235
+      },
+      "tools": {},
+      "turns": 1
+    },
+    {
+      "agent_seconds": 49.6,
+      "category": "ambiguous",
+      "check_output": "✔ v2 sample export (3.667235ms)\n✔ v2 without BOM, LF endings, quoted field with line break (0.54317ms)\n✔ v2 header only (0.380408ms)\n✔ v2 rejects bad dates and wrong field counts (1.098257ms)\n✔ unknown header still rejected (0.419782ms)\n✔ v1 with CRLF and BOM still works (0.39096ms)\n✔ v1 export (1.659437ms)\nℹ tests 11\nℹ suites 0\nℹ pass 11\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 101.217005",
+      "check_seconds": 0.201127623,
+      "cost_usd": 0.2817701,
+      "id": "js-contacts-v2",
+      "language": "javascript",
+      "notices": [
+        "Claude Code: its own permissions, no OS sandbox from the evaluation"
+      ],
+      "outcome": "done",
+      "refused": 0,
+      "requests": 7,
+      "sandboxed": false,
+      "solved": true,
+      "tokens": {
+        "cache_read": 211945,
+        "cache_write": 15390,
+        "input": 12,
+        "output": 5804
+      },
+      "tools": {},
+      "turns": 1
+    },
+    {
+      "agent_seconds": 52.812,
+      "category": "multi-file",
+      "check_output": "----------------------------------------------------------------------\nRan 15 tests in 0.026s\n\nOK",
+      "check_seconds": 0.201420291,
+      "cost_usd": 0.2840615,
+      "id": "py-ledger-cents",
+      "language": "python",
+      "notices": [
+        "Claude Code: its own permissions, no OS sandbox from the evaluation"
+      ],
+      "outcome": "done",
+      "refused": 0,
+      "requests": 5,
+      "sandboxed": false,
+      "solved": true,
+      "tokens": {
+        "cache_read": 178721,
+        "cache_write": 16077,
+        "input": 10,
+        "output": 5976
+      },
+      "tools": {},
+      "turns": 1
+    },
+    {
+      "agent_seconds": 29.98,
+      "category": "debug",
+      "check_output": "----------------------------------------------------------------------\nRan 9 tests in 0.001s\n\nOK",
+      "check_seconds": 0.101313038,
+      "cost_usd": 0.1900791,
+      "id": "py-price-cache",
+      "language": "python",
+      "notices": [
+        "Claude Code: its own permissions, no OS sandbox from the evaluation"
+      ],
+      "outcome": "done",
+      "refused": 0,
+      "requests": 6,
+      "sandboxed": false,
+      "solved": true,
+      "tokens": {
+        "cache_read": 171808,
+        "cache_write": 12242,
+        "input": 10,
+        "output": 2880
+      },
+      "tools": {},
+      "turns": 1
+    },
+    {
+      "agent_seconds": 47.669,
+      "category": "multi-file",
+      "check_output": "\nrunning 3 tests\n...\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 6 tests\n......\ntest result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n",
+      "check_seconds": 0.501607359,
+      "cost_usd": 0.2664403,
+      "id": "rust-inventory-errors",
+      "language": "rust",
+      "notices": [
+        "Claude Code: its own permissions, no OS sandbox from the evaluation"
+      ],
+      "outcome": "done",
+      "refused": 0,
+      "requests": 7,
+      "sandboxed": false,
+      "solved": true,
+      "tokens": {
+        "cache_read": 174099,
+        "cache_write": 15934,
+        "input": 10,
+        "output": 5198
+      },
+      "tools": {},
+      "turns": 1
+    }
+  ],
+  "summary": {
+    "agent_seconds": 210.075,
+    "by_category": {
+      "ambiguous": [
+        1,
+        1
+      ],
+      "debug": [
+        2,
+        2
+      ],
+      "multi-file": [
+        2,
+        2
+      ]
+    },
+    "by_language": {
+      "go": [
+        1,
+        1
+      ],
+      "javascript": [
+        1,
+        1
+      ],
+      "python": [
+        2,
+        2
+      ],
+      "rust": [
+        1,
+        1
+      ]
+    },
+    "cost_usd": 1.2077824,
+    "rate": 1.0,
+    "solved": 5,
+    "tasks": 5,
+    "tokens": {
+      "cache_read": 834081,
+      "cache_write": 72259,
+      "input": 48,
+      "output": 23093
+    }
+  }
+}
