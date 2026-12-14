@@ -321,6 +321,8 @@ export interface AgentGateway {
   send(session: string, text: string | null, origin?: AgentOrigin, images?: AgentImage[]): Promise<void>;
   approve(session: string, toolUseId: string, allow: boolean, reason?: string, remember?: boolean): Promise<boolean>;
   cancel(session: string): Promise<boolean>;
+  /** H7: a message written while the turn runs enters it; `false`: no turn runs (send it as a turn of its own). */
+  interject?(session: string, text: string): Promise<boolean>;
   setMode(session: string, mode: string): Promise<boolean>;
   /** Fase 3: com `keepWorktree`, a worktree da sessão fica (a mesma issue recomeça nela). */
   close(session: string, keepWorktree?: boolean): Promise<boolean>;

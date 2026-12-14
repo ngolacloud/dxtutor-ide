@@ -652,6 +652,8 @@ export const codevEngine = {
   agentStory: (s: { id: string; title: string; type: string; pts: number; note?: string }): Promise<void> | null =>
     agentChat().available() ? agentChat().story(s) : null,
   agentAvailable: (): boolean => agentChat().available(),
+  /** H7: a message written while the visible conversation's turn runs enters it. */
+  agentInterject: (q: string): Promise<boolean> => (agentChat().available() ? agentChat().interject(q) : Promise.resolve(false)),
   /** F4: «Work on it with Co-Dev» sends the issue's exact prompt (from `project_issue_prompt`). Multi Co-Dev
    *  (phase 2): another issue opens another session — only when its scope overlaps no running issue's. */
   agentIssue: (r: { key: string; text: string; scope: string[]; template: string; project?: string }): Promise<boolean> | null =>

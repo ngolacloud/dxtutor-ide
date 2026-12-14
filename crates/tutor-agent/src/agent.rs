@@ -12,7 +12,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -490,7 +490,15 @@ pub struct Agent {
     pub advisor: Option<Advisor>,
     /// H5b: the prompt tokens of the last request (when to compact on the client).
     last_prompt: std::sync::atomic::AtomicU64,
+    /// H7: what the person wrote while the turn ran. Each message enters the turn in progress — after the results
+    /// of the calls being answered, or, when the model had just finished, as a new message that keeps the turn
+    /// going — instead of waiting for the turn to end.
+    pub inbox: Arc<Mutex<Vec<String>>>,
 }
+
+/// H7: how a message written during the turn reaches the model (so it knows it came mid-turn).
+pub const INTERJECTION: &str =
+    "[A pessoa escreveu isto enquanto trabalhavas — tem-no em conta a partir de agora:]";
 
 fn add_usage(t: &mut Usage, u: &Usage) {
     t.input_tokens += u.input_tokens;
@@ -535,6 +543,7 @@ impl Agent {
             hunks: None,
             advisor: None,
             last_prompt: Default::default(),
+            inbox: Default::default(),
         }
     }
 
@@ -869,6 +878,15 @@ impl Agent {
                 }
                 StopReason::EndTurn | StopReason::StopSequence => {
                     transcript.push(Message::assistant(resp.content));
+                    // H7: the person wrote while the model answered: the turn goes on with it
+                    let late = self.interjections(events);
+                    if !late.is_empty() {
+                        transcript.push(Message {
+                            role: Role::User,
+                            content: late,
+                        });
+                        continue;
+                    }
                     return Ok(self.finish(
                         TurnOutcome::Done { truncated: false },
                         events,
@@ -897,7 +915,10 @@ impl Agent {
                         &mut turn_state,
                         tracker.as_mut(),
                     );
-                    transcript.push(Message::tool_results(&results));
+                    let mut answer = Message::tool_results(&results);
+                    // H7: what the person wrote meanwhile goes with the results
+                    answer.content.extend(self.interjections(events));
+                    transcript.push(answer);
                     if self.cancelled() {
                         return Ok(self.finish(
                             TurnOutcome::Cancelled,
@@ -961,6 +982,28 @@ impl Agent {
                     .push_str(&crate::bash_review::note(writer, &reviewed, &kept));
             }
         }
+    }
+
+    /// H7: the messages the person wrote during the turn, taken (each once).
+    pub fn take_inbox(&self) -> Vec<String> {
+        std::mem::take(&mut *self.inbox.lock().unwrap())
+            .into_iter()
+            .map(|t| t.trim().to_string())
+            .filter(|t| !t.is_empty())
+            .collect()
+    }
+
+    /// H7: the text blocks of the messages taken, and the notice that they entered the turn.
+    fn interjections(&self, events: &mut dyn FnMut(AgentEvent)) -> Vec<Value> {
+        let got = self.take_inbox();
+        if !got.is_empty() {
+            events(AgentEvent::Notice {
+                text: format!("{} mensagem(ns) tua(s) entrou(aram) no turno", got.len()),
+            });
+        }
+        got.into_iter()
+            .map(|t| json!({"type": "text", "text": format!("{INTERJECTION}\n{t}")}))
+            .collect()
     }
 
     fn finish(

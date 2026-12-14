@@ -943,3 +943,27 @@ test("H5c: as imagens anexadas seguem com a mensagem para o gateway, e a convers
   expect(t.gateway.send).toHaveBeenCalledWith("S1", "o que vês?", { kind: "chat" }, [{ name: "ecra.png", data: "iVBORw0KGgo=" }]);
   expect(shown).toEqual(["o que vês?\n\n🖼 ecra.png"]);
 });
+
+test("H7: uma mensagem escrita a meio do turno vai ao turno em curso e aparece como da pessoa; sem turno, não", async () => {
+  const t = setup();
+  const said: string[] = [];
+  (t.deps.presenter as unknown as { userMessage: (q: string) => void }).userMessage = (q: string) => said.push(q);
+  const interject = vi.fn(async () => true);
+  t.gateway.interject = interject;
+  expect(await t.chat.interject("antes de começar")).toBe(false); // no turn yet
+  let finish: () => void = () => undefined;
+  t.setScript(() => {
+    finish = () => t.emit(done());
+  });
+  const turn = t.chat.send("faz x");
+  await new Promise((r) => setTimeout(r, 5));
+  expect(await t.chat.interject("  usa tabs ")).toBe(true);
+  expect(interject).toHaveBeenCalledWith("S1", "usa tabs");
+  expect(said).toEqual(["faz x", "usa tabs"]);
+  interject.mockResolvedValueOnce(false); // the backend had no turn running any more
+  expect(await t.chat.interject("tarde demais")).toBe(false);
+  expect(said).toEqual(["faz x", "usa tabs"]);
+  finish();
+  await turn;
+  expect(await t.chat.interject("depois")).toBe(false);
+});

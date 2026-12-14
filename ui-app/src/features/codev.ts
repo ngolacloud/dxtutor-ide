@@ -458,6 +458,7 @@ function exportConversation() {
 }
 const composerHost: ComposerHost = {
   send: (q, images) => handlePrompt(q, images),
+  interject: (q) => codevEngine.agentInterject(q),
   stop: () => agCtl('stop'),
   // o compositor monta antes de o app.ts criar RUN/PROV: tolera-os ainda por definir
   running: () => !!bridge.run()?.active,
