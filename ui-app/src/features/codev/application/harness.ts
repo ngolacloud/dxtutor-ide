@@ -135,7 +135,7 @@ export function makeHarness(deps: HarnessDeps) {
         const d = await deps.approve(integrityApproval(report, copy));
         if (!d.approved) return;
         ask = { reason: d.reason?.trim() || undefined, fingerprint: report.fingerprint };
-      } else if (kind.startsWith("skill:") || kind.startsWith("command:")) {
+      } else if (kind.startsWith("skill:") || kind.startsWith("command:") || kind.startsWith("agent:")) {
         return; // nothing to review: they load without a trust
       } else if (!deps.confirm(copy(kind === "hooks" ? "trustHooksConfirm" : kind === "mcp" ? "trustMcpConfirm" : kind === "llm" ? "trustLlmConfirm" : kind === "permissions" ? "trustPermissionsConfirm" : "trustSandboxConfirm"))) return;
       try {
@@ -221,7 +221,7 @@ const MAX_LISTED = 40;
  *  is high (the backend requires it too). */
 export function integrityApproval(r: IntegrityReport, copy: CodevCopy): HarnessApproval {
   const high = r.findings.filter((f) => f.severity === "high").length;
-  const what = copy(r.kind === "skill" ? "integritySkill" : r.kind === "command" ? "integrityCommandKind" : r.kind === "hooks" ? "integrityHooks" : "integrityMcp");
+  const what = copy(r.kind === "skill" ? "integritySkill" : r.kind === "command" ? "integrityCommandKind" : r.kind === "agent" ? "integrityAgentKind" : r.kind === "hooks" ? "integrityHooks" : "integrityMcp");
   const items = r.findings.slice(0, MAX_LISTED).map((f) =>
     copy("integrityItem", { severity: f.severity, category: f.category, file: f.file, line: f.line, excerpt: f.excerpt }),
   );

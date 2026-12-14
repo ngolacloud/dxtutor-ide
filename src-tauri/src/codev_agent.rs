@@ -3663,7 +3663,9 @@ fn trust_key(kind: &str) -> Result<String, String> {
         "sandbox" => tutor_agent::os_sandbox::CONFIG_FILE.to_string(),
         "llm" => tutor_llm::gateway::PROJECT_FILE.to_string(),
         "permissions" => Rules::PROJECT_REL.to_string(),
-        k if k.starts_with("skill:") || k.starts_with("command:") => k.to_string(),
+        k if k.starts_with("skill:") || k.starts_with("command:") || k.starts_with("agent:") => {
+            k.to_string()
+        }
         other => return Err(format!("tipo desconhecido: {other}")),
     })
 }
@@ -3683,7 +3685,9 @@ pub fn trust_reviewed(
     let store = store.ok_or("sem HOME para guardar a confiança")?;
     let root_p = Path::new(root.trim());
     let report = tutor_agent::integrity::report_for(root_p, &key, Some(store));
-    if (key.starts_with("skill:") || key.starts_with("command:")) && report.is_none() {
+    if (key.starts_with("skill:") || key.starts_with("command:") || key.starts_with("agent:"))
+        && report.is_none()
+    {
         return Err(format!("{key}: não existe neste projecto"));
     }
     let fp = tutor_agent::integrity::fingerprint_of(root_p, &key)

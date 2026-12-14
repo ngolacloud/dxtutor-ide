@@ -381,6 +381,13 @@ pub fn system_prompt_with(root: &Path, user: Option<&Path>, lang: ReplyLang) -> 
             cache: false,
         });
     }
+    // H7 (toolset 24): the agents the `task` tool can run
+    if let Some(ag) = crate::extensions::agents_index_with(root, user) {
+        v.push(SystemBlock {
+            text: ag,
+            cache: false,
+        });
+    }
     if let Some(last) = v.last_mut() {
         last.cache = true;
     }

@@ -554,6 +554,15 @@ impl Policy {
                 suggested_rule: None,
             };
         }
+        // H7 (toolset 24): saving or deleting the person's memory changes every project's prompt — always theirs
+        // (every mode, no «allow always»; listing and reading were allowed above)
+        if call.name == crate::tools::memory::NAME {
+            return Verdict::Ask {
+                reason: crate::tools::memory::reason(&call.input),
+                dangerous: false,
+                suggested_rule: None,
+            };
+        }
         // H1: a command outside the OS sandbox is always the human's (every mode, no «allow always»)
         if call.name == "bash"
             && call.input.get("unsandboxed").and_then(|v| v.as_bool()) == Some(true)
@@ -756,6 +765,35 @@ mod tests {
             None,
         );
         assert_eq!(kind(&pol(Mode::Auto, rules).decide(&create)), "allow");
+    }
+
+    #[test]
+    fn saving_the_persons_memory_is_always_theirs_and_reading_runs() {
+        let save = call(
+            "memory",
+            false,
+            json!({"action": "save", "name": "estilo", "text": "respostas curtas"}),
+            None,
+        );
+        let mut rules = Rules::default();
+        rules.allow.push("memory".into());
+        for m in [Mode::Manual, Mode::Assist, Mode::Auto] {
+            let Verdict::Ask {
+                reason,
+                suggested_rule,
+                ..
+            } = pol(m, rules.clone()).decide(&save)
+            else {
+                panic!("{m:?}: a gravação pergunta sempre")
+            };
+            assert!(reason.contains("respostas curtas") && reason.contains("todos os projectos"));
+            assert!(suggested_rule.is_none(), "no «allow always»");
+        }
+        let read = call("memory", true, json!({"action": "list"}), None);
+        assert_eq!(
+            kind(&pol(Mode::Manual, Rules::default()).decide(&read)),
+            "allow"
+        );
     }
 
     #[test]
