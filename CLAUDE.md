@@ -2821,6 +2821,18 @@ ou SSE (`sse_messages` lê até à resposta, um pedido do servidor pelo meio é 
 cabeçalho vazio. A ligação é do IDE, fora da sandbox dos comandos. Sem OAuth por agora. Testes: `cargo test -p
 tutor-agent mcp::` (um servidor HTTP falso: sessão, SSE, cabeçalhos, `DELETE`).
 
+## O que é da pessoa, para todos os projectos (H7, `tutor_agent::context::user_dir`)
+
+Como o `~/.claude` do Claude Code: a pasta da pessoa (`DXTUTOR_USER_DIR`, senão `~/.config/dxtutor`, a do
+`trusted.json`) tem `AGENTS.md`/`CLAUDE.md` (instruções), `memory/*.md` (memória), `skills/<nome>/SKILL.md` e
+`commands/<nome>.md`. As instruções e a memória entram num bloco do system prompt ANTES das do projecto («Instruções da
+pessoa»; as do projecto prevalecem quando chocam, nenhuma sobre a segurança); as skills e os comandos ficam abaixo dos
+do projecto e acima dos do IDE (o mesmo nome: projecto › pessoa › IDE; `Skill.user`/`Command.user`). São da pessoa: um
+repositório não as escreve, por isso não passam pela confiança nem pela análise de integridade. Nenhuma versão nova do
+conjunto (o prompt grava-se com a sessão). Os testes unitários do `tutor-agent` não vêem a pasta (`cfg!(test)`); os
+outros usam as variantes `_with` (`system_prompt_with`, `all_skills_with`, `skills_index_with`, `all_commands_with`).
+Testes: `cargo test -p tutor-agent the_persons_`.
+
 ## Sub-agentes que escrevem (H5f, `tutor_agent::tools::subwork`, conjunto 17)
 
 O `task` ganha o papel `implementer`: o sub-agente trabalha numa worktree git temporária feita de uma FOTOGRAFIA do

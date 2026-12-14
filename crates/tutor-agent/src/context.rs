@@ -14,6 +14,23 @@ use crate::provider::SystemBlock;
 /// Ficheiros de instruções do projecto, por ordem (os mais gerais primeiro).
 /// Pasta da memória do projecto (todos os `.md`, por ordem alfabética).
 pub const MEMORY_DIR: &str = ".dxtutor/memory";
+/// H7: the person's own instruction files, in [`user_dir`] — for every project, below the project's.
+pub const USER_INSTRUCTION_FILES: &[&str] = &["AGENTS.md", "CLAUDE.md"];
+
+/// H7: the person's own folder for the Co-Dev — instructions, skills (`skills/<name>/SKILL.md`) and memory
+/// (`memory/*.md`) that follow them to every project, like `~/.claude` in Claude Code. `DXTUTOR_USER_DIR`, else
+/// `~/.config/dxtutor` (the folder of the `trusted.json`). Never inside a project: a repository cannot write it.
+/// The crate's own unit tests see none (their results must not depend on the machine).
+pub fn user_dir() -> Option<std::path::PathBuf> {
+    if cfg!(test) {
+        return None;
+    }
+    if let Some(d) = std::env::var_os("DXTUTOR_USER_DIR").filter(|d| !d.is_empty()) {
+        return Some(d.into());
+    }
+    let home = std::env::var_os("HOME").filter(|h| !h.is_empty())?;
+    Some(std::path::PathBuf::from(home).join(".config/dxtutor"))
+}
 pub const INSTRUCTION_FILES: &[&str] =
     &["AGENTS.md", "CLAUDE.md", "DELONIX.md", ".dxtutor/regras.md"];
 /// Tamanho máximo de cada ficheiro de instruções incluído. As instruções vão em TODOS os
@@ -271,31 +288,60 @@ pub fn project_instructions(root: &Path) -> Option<String> {
         push_file(&mut out, "instructions", name, &text);
     }
     // memória do projecto: .dxtutor/memory/*.md
-    if let Ok(rd) = std::fs::read_dir(root.join(MEMORY_DIR)) {
-        let mut files: Vec<_> = rd
-            .filter_map(Result::ok)
-            .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|x| x == "md"))
-            .collect();
-        files.sort();
-        for p in files {
-            let Ok(text) = std::fs::read_to_string(&p) else {
-                continue;
-            };
-            if text.trim().is_empty() {
-                continue;
-            }
-            let name = format!(
-                "{MEMORY_DIR}/{}",
-                p.file_name().unwrap_or_default().to_string_lossy()
-            );
-            push_file(&mut out, "memory", &name, &text);
-        }
-    }
+    push_memory(&mut out, &root.join(MEMORY_DIR), MEMORY_DIR);
     (!out.is_empty()).then(|| {
         format!(
             "Instruções do projecto (escritas pela equipa; seguem-se ao núcleo acima e \
              prevalecem sobre preferências gerais, nunca sobre a segurança):{out}"
+        )
+    })
+}
+
+/// The `*.md` of a memory folder, by name, each as a `memory` file labelled `{label}/<name>`.
+fn push_memory(out: &mut String, dir: &Path, label: &str) {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut files: Vec<_> = rd
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "md") && p.is_file())
+        .collect();
+    files.sort();
+    for p in files {
+        let Ok(text) = std::fs::read_to_string(&p) else {
+            continue;
+        };
+        if text.trim().is_empty() {
+            continue;
+        }
+        let name = format!(
+            "{label}/{}",
+            p.file_name().unwrap_or_default().to_string_lossy()
+        );
+        push_file(out, "memory", &name, &text);
+    }
+}
+
+/// H7: the person's own instructions and memory ([`user_dir`]), for every project. They come BEFORE the
+/// project's, and the project's win where the two disagree (the team's rules are the project's).
+pub fn user_instructions(dir: &Path) -> Option<String> {
+    let mut out = String::new();
+    for name in USER_INSTRUCTION_FILES {
+        let Ok(text) = std::fs::read_to_string(dir.join(name)) else {
+            continue;
+        };
+        if text.trim().is_empty() {
+            continue;
+        }
+        push_file(&mut out, "instructions", &format!("~/{name}"), &text);
+    }
+    push_memory(&mut out, &dir.join("memory"), "~/memory");
+    (!out.is_empty()).then(|| {
+        format!(
+            "Instruções da pessoa (as dela, para todos os projectos; só ela as muda — fora do \
+             projecto, não as tentes ler nem escrever; as do projecto, abaixo, prevalecem quando \
+             chocam, e nenhuma prevalece sobre a segurança):{out}"
         )
     })
 }
@@ -308,17 +354,28 @@ pub fn system_prompt(root: &Path) -> Vec<SystemBlock> {
 /// O system prompt de uma sessão nova: núcleo + instruções do projecto, com o breakpoint
 /// de cache no fim (cobre ferramentas + system).
 pub fn system_prompt_in(root: &Path, lang: ReplyLang) -> Vec<SystemBlock> {
+    system_prompt_with(root, user_dir().as_deref(), lang)
+}
+
+/// [`system_prompt_in`] with the person's folder given (`None` = no personal instructions, skills nor memory).
+pub fn system_prompt_with(root: &Path, user: Option<&Path>, lang: ReplyLang) -> Vec<SystemBlock> {
     let mut v = vec![SystemBlock {
         text: core_prompt_in(lang),
         cache: false,
     }];
+    if let Some(u) = user.and_then(user_instructions) {
+        v.push(SystemBlock {
+            text: u,
+            cache: false,
+        });
+    }
     if let Some(p) = project_instructions(root) {
         v.push(SystemBlock {
             text: p,
             cache: false,
         });
     }
-    if let Some(sk) = crate::extensions::skills_index(root) {
+    if let Some(sk) = crate::extensions::skills_index_with(root, user) {
         v.push(SystemBlock {
             text: sk,
             cache: false,
@@ -484,5 +541,38 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         std::fs::write(d.path().join("AGENTS.md"), "regra").unwrap();
         assert_eq!(system_prompt(d.path()), system_prompt(d.path()));
+    }
+
+    #[test]
+    fn the_persons_instructions_and_memory_come_before_the_projects() {
+        let proj = tempfile::tempdir().unwrap();
+        let me = tempfile::tempdir().unwrap();
+        std::fs::write(proj.path().join("AGENTS.md"), "regra do projecto").unwrap();
+        std::fs::write(me.path().join("AGENTS.md"), "respostas curtas").unwrap();
+        std::fs::create_dir_all(me.path().join("memory")).unwrap();
+        std::fs::write(me.path().join("memory/b.md"), "uso pnpm").unwrap();
+        std::fs::write(me.path().join("memory/a.md"), "sou de Luanda").unwrap();
+        std::fs::write(me.path().join("memory/x.txt"), "ignorado").unwrap();
+        let s = system_prompt_with(proj.path(), Some(me.path()), ReplyLang::Pt);
+        assert_eq!(s.len(), 4, "núcleo, pessoa, projecto, skills");
+        let mine = &s[1].text;
+        assert!(mine.starts_with("Instruções da pessoa"));
+        assert!(mine.contains("<instructions file=\"~/AGENTS.md\">\nrespostas curtas"));
+        assert!(mine.find("~/memory/a.md").unwrap() < mine.find("~/memory/b.md").unwrap());
+        assert!(!mine.contains("ignorado"));
+        assert!(s[2].text.contains("regra do projecto"));
+        assert!(s[3].cache && !s[1].cache, "o breakpoint fica no fim");
+        // without the person's folder, or with an empty one: the prompt of before
+        let none = system_prompt_with(proj.path(), None, ReplyLang::Pt);
+        let empty = tempfile::tempdir().unwrap();
+        assert_eq!(
+            system_prompt_with(proj.path(), Some(empty.path()), ReplyLang::Pt),
+            none
+        );
+        assert_eq!(
+            none,
+            system_prompt(proj.path()),
+            "os testes não vêem a máquina"
+        );
     }
 }
