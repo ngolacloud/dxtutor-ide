@@ -6,7 +6,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 
 ## Índice
 
-- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 16 acções
+- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 17 acções
 - [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 7 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 9 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
@@ -57,6 +57,7 @@ Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o fich
 | [Usar o gateway de IA da organização](#usar-o-gateway-de-ia-da-organizacao) | Definições › «Gateway de IA da organização» e o cartão «Gateway» dos modelos e provedores · chat do Co-Dev › lista de modelos (com o Gateway activo, as rotas) |
 | [Análise de integridade das skills, comandos, hooks e MCP do projecto](#analise-de-integridade-das-skills-comandos-hooks-e-mcp-do-projecto) | separador «Co-Dev run» › «MCP and hooks» › «Análise de integridade» · chat do Co-Dev › «/comandos» (diz o que está retido e o que tem achados) |
 | [Servidores MCP remotos: entrar com OAuth e rever ferramentas que mudaram](#servidores-mcp-remotos-entrar-com-oauth-e-rever-ferramentas-que-mudaram) | separador «Co-Dev run» › «MCP and hooks» (as linhas de cada servidor remoto ou com ferramentas à espera) · chat do Co-Dev › «/comandos» (diz quais precisam de atenção) |
+| [Instalar plugins (skills, comandos e agentes de outros)](#instalar-plugins-skills-comandos-e-agentes-de-outros) | Co-Dev › separador «Co-Dev run» › Plugins |
 | [Perguntar ao Co-Dev a partir do painel Infra](#perguntar-ao-co-dev-a-partir-do-painel-infra) | pane Infra › Local › Run › «✦ Perguntar ao Co-Dev» (quando o RUN correu mal) · pane Infra › Ambientes › o ✦ de um ambiente e o de um workload que caiu · pane Infra › «✦ Propor …» por baixo do que falta (dev container, Compose, manifestos, .dxtutor/deploy.json, runbooks, SLO) · pane Infra › Co-Dev › «✦ Rever a infraestrutura» |
 | [Comentar linhas de um diff para o Co-Dev](#comentar-linhas-de-um-diff-para-o-co-dev) | painel «Diferenças do turno» ao lado do editor (o «Ver diferenças» do fim de um turno) › passar o ponteiro numa linha · separador de diferenças do editor (HEAD ↔ área de trabalho, ou uma proposta) › passar o ponteiro numa linha |
 | [Arrastar ficheiros e pastas para o compositor](#arrastar-ficheiros-e-pastas-para-o-compositor) | explorador › arrastar um ficheiro ou uma pasta › largar no compositor do Co-Dev |
@@ -470,6 +471,37 @@ Um servidor MCP pode estar noutra máquina («url» no mcp.json, transporte Stre
 - Uma ferramenta que desaparece do servidor simplesmente sai; a aprovação vale para as conversas novas (uma conversa retomada continua sem a ferramenta retida).
 
 <sub>Cobre: `codev:hx-mcp-signin`, `codev:hx-mcp-signout`, `codev:hx-mcp-review`</sub>
+
+### Instalar plugins (skills, comandos e agentes de outros)
+
+**Onde:** Co-Dev › separador «Co-Dev run» › Plugins
+
+Um plugin no formato do Claude Code (.claude-plugin/plugin.json com skills/, commands/ e agents/) fica na tua pasta (~/.config/dxtutor/plugins) e serve todos os projectos. O que traz tem o nome dele à frente — /plugin:comando, a skill plugin:nome, o agente plugin:nome —, por isso nunca tapa o que é do projecto nem o que é teu. Hooks, servidores MCP e programas do plugin nunca correm.
+
+**Como usar**
+
+1. Escreve dono/repo (do GitHub) ou um URL git https:// e carrega «Buscar e rever».
+2. Se for um marketplace (.claude-plugin/marketplace.json), aparece a lista: «Rever» num deles.
+3. O diálogo mostra o que carrega, o que fica de fora, os ficheiros revistos e o que a análise de integridade encontrou. Um achado alto pede um motivo. Aprovar instala-o; a próxima conversa já o tem.
+4. «Remover» tira-o.
+
+**Fluxo (por dentro)**
+
+1. `codev_plugin_fetch` clona com `git clone --depth 1 --no-recurse-submodules` para a pasta da app e devolve o manifesto, o conteúdo e o relatório de integridade dos ficheiros que carregam (`tutor_agent::plugins::report`). Fica no registo de auditoria antes e com o resultado.
+2. `codev_plugin_install` só instala se os ficheiros forem os revistos (a impressão digital) e grava-a em ~/.config/dxtutor/plugins.json; se um ficheiro do plugin mudar depois, deixa de carregar até o instalares outra vez. Auditado.
+3. Os carregadores das skills, dos comandos e dos agentes (`tutor_agent::extensions`) juntam os dos plugins activos por baixo dos do projecto e dos teus.
+
+**Dicas**
+
+- Uma skill ou um comando é uma instrução para o modelo em TODOS os projectos: lê o que o diálogo mostra antes de aprovar.
+
+**Limites**
+
+- Só na app desktop.
+- Os hooks, os servidores MCP e os programas de um plugin ficam de fora (o estado di-lo).
+- Um plugin de um marketplace que é um comando, ou uma pasta fora do repositório, não se busca: a lista di-lo.
+
+<sub>Cobre: `codev:hx-plugin-fetch`, `codev:hx-plugin-offer`, `codev:hx-plugin-remove`</sub>
 
 ### Perguntar ao Co-Dev a partir do painel Infra
 

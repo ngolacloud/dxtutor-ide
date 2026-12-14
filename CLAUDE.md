@@ -32,7 +32,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 398 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 402 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -2930,6 +2930,34 @@ O cliente MCP fala stdio (servidor local, na sandbox H1) e Streamable HTTP (`{"u
   descoberta → registo → PKCE verificado → renovação → «precisa de entrar»; uma descrição mudada retida até ser
   aprovada, em HTTP e em stdio; as regras do URL), `cargo test -p dxtutor-ide codev_mcp`, `tests/codev.harness.test.ts`
   e o caso MCP de `tests/codev.agent-chat.test.ts`.
+
+## Os plugins da pessoa (H7, `tutor_agent::plugins`, `src-tauri/src/codev_plugins.rs`)
+
+Um plugin no formato do Claude Code (`.claude-plugin/plugin.json`, `skills/<s>/SKILL.md`, `commands/<c>.md`,
+`agents/<a>.md`) instala-se na pasta da pessoa (`~/.config/dxtutor/plugins/<nome>`, `DXTUTOR_USER_DIR`) e serve todos os
+projectos. O que traz tem o nome dele à frente (`/plugin:comando`, as skills e os agentes `plugin:nome`) e entra por
+baixo do projecto e do que é da pessoa (`extensions::all_*_with`); os agentes só com ferramentas de leitura (os nomes do
+Claude Code, `Read`/`Grep`, lêem-se sem maiúsculas). Hooks, MCP, `bin/` e o resto NUNCA carregam (o `contents.ignored`
+di-lo). Regras, no Rust:
+- **Instalar é a confiança:** `codev_plugin_fetch(root, source, path?, gitRef?)` clona (`https://` ou `dono/repo`, sem
+  credenciais; `git clone --depth 1 --no-recurse-submodules [--branch <ref>]`; um ref nunca é uma opção) para `app_local_data_dir/plugin-staging` e devolve o
+  manifesto, o conteúdo e o relatório de integridade dos ficheiros que CARREGAM (`integrity::plugin_report`, as regras
+  da S1; uma ligação ou um ficheiro por ler é alto) — ou, num marketplace (`.claude-plugin/marketplace.json`), a lista
+  com as origens do Claude Code (`codev_plugins::offer_of`): uma pasta do próprio repositório, `url`, `github` (`repo`)
+  e `git-subdir` (`url` + `path` + `ref`); um `sha` fixado não se cumpre (instala-se o que se reviu), um `command` ou uma
+  pasta fora do repositório não se buscam (`supported: false`). Medido com o `anthropics/claude-plugins-official`: as
+  200 entradas lêem-se e os plugins locais carregam; a S1 dá «alto» a 6 deles por frases que parecem injecção
+  (`<system>` num caminho, «you are now attempting») — instalá-los pede motivo, como deve
+  (`DXTUTOR_REAL_MARKETPLACE=<pasta> cargo test -p dxtutor-ide --lib real_marketplace -- --ignored --nocapture`). `codev_plugin_install(root, staging, fingerprint, reason?)` só instala os ficheiros
+  revistos (a cópia sem ligações tem de dar a mesma impressão), um alto pede motivo, e grava a impressão em
+  `~/.config/dxtutor/plugins.json`. Um plugin cujos ficheiros mudaram depois deixa de carregar (`plugins::active`) até
+  ser instalado outra vez. `codev_plugin_remove`. Buscar, instalar e remover vão ao registo de auditoria antes e com o
+  resultado (`plugins`/`plugin.*`); sem auditoria nada corre.
+- **UI** (só desktop): a secção «Plugins» do separador «Co-Dev run» (`ui/harness-view.ts::pluginsSection`, catálogo
+  `ui/plugin-messages.ts`), o diálogo de aprovação partilhado com o que carrega, o que fica de fora e os achados
+  (`application/harness.ts::pluginApproval`).
+- Testes: `cargo test -p tutor-agent plugins::`, `cargo test -p dxtutor-ide --lib codev_plugins`,
+  `tests/codev.plugins.test.ts`.
 
 ## A ferramenta `ide` e as skills do IDE (H3/H4, `src-tauri/src/ide_tool.rs`, `ide_tool/ops.rs`, `tutor_agent::extensions`)
 

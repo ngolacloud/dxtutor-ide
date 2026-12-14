@@ -316,7 +316,7 @@ describe("the integrity scan in the «Co-Dev run» tab", () => {
   ];
 
   it("parses the reports; an unknown severity is high, never ok; a malformed one is dropped", () => {
-    const r = parseIntegrity([...wire, { kind: "plugin", key: "x", name: "x" }, { kind: "skill", name: "s", key: "skill:s", findings: [{ rule: "r", file: "f", severity: "??" }] }]);
+    const r = parseIntegrity([...wire, { kind: "widget", key: "x", name: "x" }, { kind: "skill", name: "s", key: "skill:s", findings: [{ rule: "r", file: "f", severity: "??" }] }]);
     expect(r.map((x) => x.key)).toEqual(["skill:deploy", "command:tidy", "skill:ok", ".dxtutor/hooks.json", "skill:s"]);
     expect(r[4].findings[0].severity).toBe("high");
     expect(r[4].blocking).toBe(true);

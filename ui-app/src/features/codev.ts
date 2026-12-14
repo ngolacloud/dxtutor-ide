@@ -420,6 +420,10 @@ const ACTIONS: ActionTable = {
   /* MCP: sign in to a remote server, sign out, review a tool's changed definition (data-on = server|tool) */
   "hx-mcp-signin": { on: "click", run: (e) => void codevRun.mcpSignIn(e.on) },
   "hx-mcp-signout": { on: "click", run: (e) => void codevRun.mcpSignOut(e.on) },
+  // H7: the person's plugins
+  "hx-plugin-fetch": { on: "click", run: () => void codevRun.pluginFetch((document.getElementById("hx-plugin-src") as HTMLInputElement | null)?.value ?? "") },
+  "hx-plugin-offer": { on: "click", run: (e) => void codevRun.pluginOffer(Number(e.on)) },
+  "hx-plugin-remove": { on: "click", run: (e) => void codevRun.pluginRemove(e.on) },
   "hx-mcp-review": { on: "click", run: (e) => { const i = e.on.indexOf('|'); if (i > 0) void codevRun.mcpReview(e.on.slice(0, i), e.on.slice(i + 1)); } },
   "hunk-explain": {
     on: "click",

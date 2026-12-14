@@ -40,6 +40,7 @@ pub mod net_proxy;
 pub mod openai;
 pub mod os_sandbox;
 pub mod permissions;
+pub mod plugins;
 pub mod provider;
 pub mod quota;
 pub mod redact;
