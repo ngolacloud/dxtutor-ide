@@ -32,7 +32,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 391 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 392 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -2872,6 +2872,31 @@ O cliente MCP fala stdio (servidor local, na sandbox H1) e Streamable HTTP (`{"u
   descoberta → registo → PKCE verificado → renovação → «precisa de entrar»; uma descrição mudada retida até ser
   aprovada, em HTTP e em stdio; as regras do URL), `cargo test -p dxtutor-ide codev_mcp`, `tests/codev.harness.test.ts`
   e o caso MCP de `tests/codev.agent-chat.test.ts`.
+
+
+### A elicitação MCP (H7, `tutor_agent::mcp::elicit`, `src-tauri/src/codev_elicit.rs`)
+
+Um servidor MCP pode pedir à PESSOA alguns valores a meio de uma chamada (`elicitation/create` `{message,
+requestedSchema}` → `{action: accept|decline|cancel, content?}`, especificação 2025-06-18).
+- **Só com quem responda:** o cliente declara a capacidade `elicitation` no `initialize` só com um `Elicitor`
+  (`McpClient::connect_full`, `ConnectOptions.elicitor`; a app desktop dá-o em `StartSpec.elicitor`). O agente sem
+  janela e a medição não o têm: o pedido continua «não suportado».
+- **As regras são do Rust** (`elicit::parse`/`validate`, puras): só um objecto plano de campos de texto (formatos
+  `email`/`uri`/`date`/`date-time`, comprimentos), número/inteiro (mínimo/máximo), sim/não e escolha (`enum` com
+  `enumNames`); ≤ 20 campos, mensagem ≤ 2000. Um esquema fora disto responde `-32602`. Uma resposta aceite tem de caber
+  no formulário (tipos, obrigatórios, limites, escolhas, nenhum campo a mais); se não cabe nunca é enviada (`cancel`).
+- **Transportes:** em stdio, no ciclo do pedido (o tempo da pessoa não conta para o limite da chamada); em HTTP, a
+  pergunta chega no fluxo SSE da chamada e é respondida LOGO, num POST à parte com os cabeçalhos da ligação (o servidor
+  espera pela resposta antes de acabar o fluxo); numa resposta JSON, depois dela.
+- **Na app** (`codev_elicit`): o `elicitor` da sessão emite `codev-agent://elicit` `{session, request, server, message,
+  fields}` e espera ≤ 10 min (nada = `cancel`); `codev_agent_elicit_reply(root, request, action, content)` (o comando
+  392) valida a resposta outra vez — recusada, o motivo volta ao formulário, que fica aberto — e grava a decisão no
+  registo de auditoria (`mcp`/`elicit.<acção>`: o servidor e os NOMES dos campos, nunca os valores). Cancelar ou fechar
+  a sessão cancela os formulários dela. Na UI (`codev/domain/elicit.ts`, `application/elicit.ts`,
+  `ui/elicit-view.ts`): o diálogo `#mcp-elicit`, um de cada vez, a mensagem do servidor como texto, «Enviar»,
+  «Recusar», Esc = Cancelar, e a nota de que o que se envia vai só para esse servidor (nunca palavras-passe).
+- Testes: `cargo test -p tutor-agent mcp::` (o módulo puro; um servidor stdio e um HTTP que perguntam a meio da
+  chamada), `cargo test -p dxtutor-ide --lib codev_elicit`, `tests/codev.elicit.test.ts`.
 
 ## A ferramenta `ide` e as skills do IDE (H3/H4, `src-tauri/src/ide_tool.rs`, `ide_tool/ops.rs`, `tutor_agent::extensions`)
 

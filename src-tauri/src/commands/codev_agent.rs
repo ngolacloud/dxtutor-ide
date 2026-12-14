@@ -85,6 +85,15 @@ pub async fn codev_agent_start(
             serde_json::json!({ "session": sid.get(), "proposal": p }),
         );
     });
+    // H7: an MCP server may ask the person for values in the middle of a call: the form is shown in this window
+    let em = app.clone();
+    let elicitor = crate::codev_elicit::elicitor(
+        std::sync::Arc::new(move |v| {
+            let _ = em.emit("codev-agent://elicit", v);
+        }),
+        session_id.clone(),
+        crate::codev_elicit::WAIT,
+    );
     // H2: the Project the `ide` tool reads is the session's (known once it starts: a resume keeps its own)
     let board: std::sync::Arc<std::sync::OnceLock<std::path::PathBuf>> = Default::default();
     let project_root = std::path::PathBuf::from(root.trim());
@@ -167,6 +176,7 @@ pub async fn codev_agent_start(
         // H2: the workspace's current project (its commands, instructions and boundaries)
         project,
         worktree,
+        elicitor: Some(elicitor),
         ..Default::default()
     };
     let id = tauri::async_runtime::spawn_blocking(move || {
@@ -255,6 +265,43 @@ pub fn codev_agent_send(
             );
         }
     });
+}
+
+/// H7: the person answers the form an MCP server opened (`request`): `accept` with `content`, `decline` or `cancel`.
+/// The answer is checked against the form in Rust (one that does not fit is refused with the reason, and the form
+/// stays open); the decision goes to the audit log of `root` — the server and the field names, never the values.
+/// `false` when no form waits any more.
+#[tauri::command]
+pub async fn codev_agent_elicit_reply(
+    app: tauri::AppHandle,
+    root: String,
+    request: String,
+    action: String,
+    content: Option<serde_json::Value>,
+) -> Result<bool, String> {
+    let Some(d) = crate::codev_elicit::reply(&request, &action, content.as_ref())? else {
+        return Ok(false);
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let entry = crate::board::IdeAudit {
+            feature: "mcp".into(),
+            action: format!("elicit.{}", d.action),
+            command: if d.fields.is_empty() {
+                format!("{}: {}", d.server, d.action)
+            } else {
+                format!("{}: {} ({})", d.server, d.action, d.fields.join(", "))
+            },
+            scope: Some(d.server.clone()),
+            approved: d.action == "accept",
+            reason: None,
+            outcome: Some("ok".into()),
+            decided_at: None,
+        };
+        let _ = crate::board::record_ide_audit(&app, &root, &entry);
+    })
+    .await
+    .map_err(|e| format!("audit task failed: {e}"))?;
+    Ok(true)
 }
 
 /// Responde a um pedido de aprovação. `false` se não havia nada pendente com esse id.

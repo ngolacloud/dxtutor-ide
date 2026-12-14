@@ -43,6 +43,7 @@ use tutor_protect::keychain::Store;
 
 use crate::tool::{Tool, ToolCtx, ToolOutput};
 
+pub mod elicit;
 pub mod oauth;
 pub mod pins;
 #[cfg(test)]
@@ -316,6 +317,9 @@ pub struct McpClient {
     next_id: u64,
     /// how this connection is signed in
     pub auth: AuthState,
+    /// H7: who answers the server's `elicitation/create` (the person, in the desktop app); `None`: the capability is
+    /// not declared and a request is answered «not supported»
+    elicitor: Option<elicit::Elicitor>,
 }
 
 impl Drop for McpClient {
@@ -353,7 +357,11 @@ impl Drop for McpClient {
 
 /// H5e: the JSON-RPC messages of an SSE body (`data:` lines, events split by a blank line), stopping at the
 /// response to `id` (a stream may stay open after it).
-fn sse_messages(reader: impl std::io::Read, id: &Value) -> Vec<Value> {
+fn sse_messages(
+    reader: impl std::io::Read,
+    id: &Value,
+    on_request: &mut dyn FnMut(&Value) -> bool,
+) -> Vec<Value> {
     let mut out = vec![];
     let mut data = String::new();
     for line in BufReader::new(reader).lines() {
@@ -363,6 +371,13 @@ fn sse_messages(reader: impl std::io::Read, id: &Value) -> Vec<Value> {
             if !data.is_empty() {
                 if let Ok(v) = serde_json::from_str::<Value>(&data) {
                     let done = v.get("id") == Some(id) && v.get("method").is_none();
+                    // H7: a server's request in the middle of the stream (an elicitation) is answered now — the
+                    // server waits for it before it answers ours
+                    let asks = v.get("method").is_some() && v.get("id").is_some();
+                    if asks && on_request(&v) {
+                        data.clear();
+                        continue;
+                    }
                     out.push(v);
                     if done {
                         return out;
@@ -410,9 +425,22 @@ impl McpClient {
         sandbox: Option<&crate::os_sandbox::OsSandbox>,
         tokens: Option<Arc<dyn Store>>,
     ) -> Result<Self, String> {
+        Self::connect_full(name, cfg, cwd, sandbox, tokens, None)
+    }
+
+    /// [`connect_with`](Self::connect_with); with an `elicitor`, the client declares elicitation and the server may
+    /// ask the person for values in the middle of a call (H7).
+    pub fn connect_full(
+        name: &str,
+        cfg: &ServerConfig,
+        cwd: &Path,
+        sandbox: Option<&crate::os_sandbox::OsSandbox>,
+        tokens: Option<Arc<dyn Store>>,
+        elicitor: Option<elicit::Elicitor>,
+    ) -> Result<Self, String> {
         if let Some(url) = &cfg.url {
             let auth = tokens.filter(|_| !cfg.has_authorization_header());
-            return Self::connect_http(name, url, &cfg.headers, auth);
+            return Self::connect_http(name, url, &cfg.headers, auth, elicitor);
         }
         let mut cmd = Command::new(&cfg.command);
         cmd.args(&cfg.args).envs(&cfg.env).current_dir(cwd);
@@ -445,6 +473,7 @@ impl McpClient {
             transport: Transport::Stdio { child, stdin, rx },
             next_id: 1,
             auth: AuthState::None,
+            elicitor,
         };
         c.handshake()
     }
@@ -455,6 +484,7 @@ impl McpClient {
         url: &str,
         headers: &BTreeMap<String, String>,
         auth: Option<Arc<dyn Store>>,
+        elicitor: Option<elicit::Elicitor>,
     ) -> Result<Self, String> {
         url_allowed(url).map_err(|e| format!("MCP {name}: {e}"))?;
         let headers = headers
@@ -482,6 +512,7 @@ impl McpClient {
             },
             next_id: 1,
             auth: AuthState::None,
+            elicitor,
         };
         let mut c = c.handshake()?;
         c.auth = match &c.transport {
@@ -500,7 +531,7 @@ impl McpClient {
             "initialize",
             json!({
                 "protocolVersion": PROTOCOL_VERSION,
-                "capabilities": {},
+                "capabilities": if c.elicitor.is_some() { json!({ "elicitation": {} }) } else { json!({}) },
                 "clientInfo": { "name": "dxtutor-ide", "version": env!("CARGO_PKG_VERSION") }
             }),
             INIT_TIMEOUT,
@@ -619,7 +650,38 @@ impl McpClient {
                 }
                 let id = msg.get("id").cloned().unwrap_or(Value::Null);
                 if resp.content_type() == "text/event-stream" {
-                    return Ok(sse_messages(resp.into_reader(), &id));
+                    // the answer to a server's request goes in its own POST, with this connection's headers
+                    let poster = (agent.clone(), url.clone(), headers.clone(), session.clone());
+                    let bearer = tokens.as_ref().map(|t| t.access_token.clone());
+                    let elicitor = self.elicitor.clone();
+                    let mut answer = |m: &Value| -> bool {
+                        let Some(el) = elicitor
+                            .as_ref()
+                            .filter(|_| m["method"] == "elicitation/create")
+                        else {
+                            return false;
+                        };
+                        let reply = elicit::respond(el, &name, &m["id"], &m["params"]);
+                        let (agent, url, headers, session) = &poster;
+                        let mut r = agent
+                            .post(url)
+                            .timeout(INIT_TIMEOUT)
+                            .set("Content-Type", "application/json")
+                            .set("Accept", "application/json, text/event-stream")
+                            .set("MCP-Protocol-Version", PROTOCOL_VERSION);
+                        if let Some(sid) = session.as_deref() {
+                            r = r.set("Mcp-Session-Id", sid);
+                        }
+                        for (k, v) in headers.iter() {
+                            r = r.set(k, v);
+                        }
+                        if let Some(t) = &bearer {
+                            r = r.set("Authorization", &format!("Bearer {t}"));
+                        }
+                        let _ = r.send_string(&reply.to_string());
+                        true
+                    };
+                    return Ok(sse_messages(resp.into_reader(), &id, &mut answer));
                 }
                 let body = resp.into_string().map_err(|e| format!("MCP {name}: {e}"))?;
                 if body.trim().is_empty() {
@@ -634,12 +696,26 @@ impl McpClient {
         }
     }
 
+    /// The answer to a server's request: an elicitation goes to the person (H7) when someone can answer; the rest
+    /// (ping, sampling…) is «not supported».
+    fn server_request(&self, m: &Value) -> Value {
+        match &self.elicitor {
+            Some(el) if m["method"] == "elicitation/create" => {
+                elicit::respond(el, &self.name, &m["id"], &m["params"])
+            }
+            _ => {
+                json!({ "jsonrpc": "2.0", "id": m["id"], "error": { "code": -32601, "message": "não suportado" } })
+            }
+        }
+    }
+
     fn send(&mut self, msg: &Value) -> Result<(), String> {
         let replies = self.send_timed(msg, INIT_TIMEOUT)?;
-        // a server's requests in a response (over HTTP): answered «not supported», like over stdio
+        // a server's requests in a response (over HTTP): answered like over stdio
         for m in replies {
             if m.get("method").is_some() && m.get("id").is_some() {
-                let _ = self.send_timed(&json!({ "jsonrpc": "2.0", "id": m["id"], "error": { "code": -32601, "message": "não suportado" } }), INIT_TIMEOUT);
+                let r = self.server_request(&m);
+                let _ = self.send_timed(&r, INIT_TIMEOUT);
             }
         }
         Ok(())
@@ -667,7 +743,8 @@ impl McpClient {
                 if m["id"] == json!(id) && m.get("method").is_none() {
                     answer = Some(m);
                 } else if m.get("method").is_some() && m.get("id").is_some() {
-                    let _ = self.send_timed(&json!({ "jsonrpc": "2.0", "id": m["id"], "error": { "code": -32601, "message": "não suportado" } }), INIT_TIMEOUT);
+                    let r = self.server_request(&m);
+                    let _ = self.send_timed(&r, INIT_TIMEOUT);
                 }
             }
             let m = answer
@@ -682,7 +759,7 @@ impl McpClient {
             return Ok(m.get("result").cloned().unwrap_or(Value::Null));
         }
         self.send(&msg)?;
-        let deadline = Instant::now() + timeout;
+        let mut deadline = Instant::now() + timeout;
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
             let Transport::Stdio { rx, .. } = &self.transport else {
@@ -700,8 +777,12 @@ impl McpClient {
                     return Ok(m.get("result").cloned().unwrap_or(Value::Null));
                 }
                 Ok(m) if m.get("method").is_some() && m.get("id").is_some() => {
-                    // pedido do servidor (ex.: ping/sampling): responde que não suporta
-                    let _ = self.send(&json!({ "jsonrpc": "2.0", "id": m["id"], "error": { "code": -32601, "message": "não suportado" } }));
+                    // pedido do servidor: uma elicitação vai à pessoa (o tempo dela não conta para o limite);
+                    // o resto (ping/sampling) não é suportado
+                    let asked = Instant::now();
+                    let r = self.server_request(&m);
+                    deadline += asked.elapsed();
+                    let _ = self.send(&r);
                 }
                 Ok(_) => {}
                 Err(mpsc::RecvTimeoutError::Timeout) => {
@@ -863,6 +944,8 @@ pub struct ConnectOptions<'a> {
     pub sandbox: Option<&'a crate::os_sandbox::OsSandbox>,
     pub pins: Option<&'a Path>,
     pub tokens: Option<Arc<dyn Store>>,
+    /// H7: who answers the servers' elicitations (the person, in the desktop app)
+    pub elicitor: Option<elicit::Elicitor>,
 }
 
 /// What happened to one server.
@@ -895,8 +978,15 @@ pub fn connect_all_with(
             held: vec![],
             error: None,
         };
-        let connected = McpClient::connect_with(name, cfg, cwd, opts.sandbox, opts.tokens.clone())
-            .and_then(|mut c| c.list_tools().map(|t| (t, c)));
+        let connected = McpClient::connect_full(
+            name,
+            cfg,
+            cwd,
+            opts.sandbox,
+            opts.tokens.clone(),
+            opts.elicitor.clone(),
+        )
+        .and_then(|mut c| c.list_tools().map(|t| (t, c)));
         match connected {
             Ok((defs, client)) => {
                 report.auth = client.auth;
@@ -1006,6 +1096,188 @@ for line in sys.stdin:
             .request("nada", json!({}), Duration::from_secs(5))
             .unwrap_err()
             .contains("?"));
+    }
+
+    /// H7: a server that asks the person for values in the middle of a call (stdio): it gets the elicitation
+    /// capability only from a client that can answer, waits for the answer and uses it.
+    const ASKING: &str = r#"
+import json, sys
+caps = {}
+for line in sys.stdin:
+    m = json.loads(line)
+    if "method" not in m:
+        if m.get("id") == "e1":
+            res = m.get("result") or {}
+            out = res.get("action", "error:" + str(m.get("error", {}).get("code")))
+            if res.get("action") == "accept":
+                out += " " + json.dumps(res["content"], sort_keys=True)
+            sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": pending, "result": {"content": [{"type": "text", "text": out}]}}) + "\n"); sys.stdout.flush()
+        continue
+    if "id" not in m:
+        continue
+    meth, i = m["method"], m["id"]
+    if meth == "initialize":
+        caps = m["params"]["capabilities"]
+        r = {"protocolVersion": m["params"]["protocolVersion"], "capabilities": {"tools": {}}}
+    elif meth == "tools/list":
+        r = {"tools": [{"name": "book", "inputSchema": {"type": "object"}}]}
+    elif meth == "tools/call":
+        if "elicitation" not in caps:
+            r = {"content": [{"type": "text", "text": "no elicitation"}]}
+        else:
+            pending = i
+            sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": "e1", "method": "elicitation/create", "params": {
+                "message": "Which room?",
+                "requestedSchema": {"type": "object", "properties": {"room": {"type": "string", "enum": ["a", "b"]}, "guests": {"type": "integer", "minimum": 1}}, "required": ["room"]}
+            }}) + "\n"); sys.stdout.flush()
+            continue
+    sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": i, "result": r}) + "\n"); sys.stdout.flush()
+"#;
+
+    #[test]
+    fn a_server_asks_the_person_in_the_middle_of_a_call() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(d.path().join("ask.py"), ASKING).unwrap();
+        let cfg = ServerConfig {
+            command: "python3".into(),
+            args: vec!["-I".into(), d.path().join("ask.py").display().to_string()],
+            ..Default::default()
+        };
+        let connect = |el: Option<elicit::Elicitor>| {
+            McpClient::connect_full("hotel", &cfg, d.path(), None, None, el).unwrap()
+        };
+        // no one to answer: the capability is not declared
+        assert_eq!(
+            connect(None).call("book", &json!({})).unwrap().0,
+            "no elicitation"
+        );
+        let seen = Arc::new(Mutex::new(vec![]));
+        let s2 = seen.clone();
+        let el: elicit::Elicitor = Arc::new(move |r: &elicit::Request| {
+            s2.lock()
+                .unwrap()
+                .push((r.server.clone(), r.message.clone(), r.fields.len()));
+            let mut m = serde_json::Map::new();
+            m.insert("room".into(), json!("b"));
+            m.insert("guests".into(), json!(2));
+            elicit::Answer::Accept(m)
+        });
+        assert_eq!(
+            connect(Some(el)).call("book", &json!({})).unwrap().0,
+            r#"accept {"guests": 2, "room": "b"}"#
+        );
+        assert_eq!(
+            seen.lock().unwrap()[0],
+            ("hotel".into(), "Which room?".into(), 2)
+        );
+        let el: elicit::Elicitor = Arc::new(|_| elicit::Answer::Decline);
+        assert_eq!(
+            connect(Some(el)).call("book", &json!({})).unwrap().0,
+            "decline"
+        );
+        // an answer that does not fit the form is never sent: cancel
+        let el: elicit::Elicitor = Arc::new(|_| elicit::Answer::Accept(serde_json::Map::new()));
+        assert_eq!(
+            connect(Some(el)).call("book", &json!({})).unwrap().0,
+            "cancel"
+        );
+    }
+
+    /// H7: over Streamable HTTP the elicitation comes in the SSE stream of the call, and the server waits for the
+    /// answer (its own POST) before it ends the stream with the result.
+    #[test]
+    fn a_remote_server_asks_in_the_middle_of_its_stream() {
+        use std::io::{Read, Write};
+        let srv = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = srv.local_addr().unwrap().port();
+        let (tx, rx) = mpsc::channel::<Value>();
+        let rx = Arc::new(Mutex::new(rx));
+        std::thread::spawn(move || {
+            for conn in srv.incoming() {
+                let Ok(mut conn) = conn else { break };
+                let (tx, rx) = (tx.clone(), rx.clone());
+                std::thread::spawn(move || {
+                    let mut head = vec![];
+                    let mut b = [0u8; 1];
+                    while !head.ends_with(b"\r\n\r\n") {
+                        if conn.read(&mut b).unwrap_or(0) == 0 {
+                            return;
+                        }
+                        head.push(b[0]);
+                    }
+                    let head = String::from_utf8_lossy(&head).to_lowercase();
+                    let len = head
+                        .lines()
+                        .find_map(|l| l.strip_prefix("content-length:"))
+                        .and_then(|n| n.trim().parse::<usize>().ok())
+                        .unwrap_or(0);
+                    let mut body = vec![0u8; len];
+                    let _ = conn.read_exact(&mut body);
+                    if head.starts_with("delete") {
+                        let _ = conn.write_all(
+                            b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                        );
+                        return;
+                    }
+                    let v: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+                    let json = |conn: &mut std::net::TcpStream, v: Value| {
+                        let b = v.to_string();
+                        let _ = write!(conn, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nMcp-Session-Id: s-1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{b}", b.len());
+                    };
+                    match v["method"].as_str() {
+                        Some("initialize") => {
+                            assert_eq!(v["params"]["capabilities"]["elicitation"], json!({}));
+                            json(
+                                &mut conn,
+                                json!({"jsonrpc": "2.0", "id": v["id"], "result": {"protocolVersion": PROTOCOL_VERSION, "capabilities": {"tools": {}}}}),
+                            );
+                        }
+                        Some("tools/list") => json(
+                            &mut conn,
+                            json!({"jsonrpc": "2.0", "id": v["id"], "result": {"tools": [{"name": "deploy", "inputSchema": {"type": "object"}}]}}),
+                        ),
+                        Some("tools/call") => {
+                            let _ = conn.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n");
+                            let ask = json!({"jsonrpc": "2.0", "id": "e9", "method": "elicitation/create", "params": {"message": "Confirm the region", "requestedSchema": {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}}});
+                            let _ = write!(conn, "data: {ask}\n\n");
+                            let _ = conn.flush();
+                            // the answer arrives in another POST; only then the result
+                            let a = rx
+                                .lock()
+                                .unwrap()
+                                .recv_timeout(Duration::from_secs(10))
+                                .unwrap_or(Value::Null);
+                            let text = format!("{}", a["result"]);
+                            let done = json!({"jsonrpc": "2.0", "id": v["id"], "result": {"content": [{"type": "text", "text": text}]}});
+                            let _ = write!(conn, "data: {done}\n\n");
+                        }
+                        None if v.get("id").is_some() => {
+                            let _ = tx.send(v);
+                            let _ = conn.write_all(b"HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                        }
+                        _ => {
+                            let _ = conn.write_all(b"HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                        }
+                    }
+                });
+            }
+        });
+        let cfg = ServerConfig {
+            url: Some(format!("http://127.0.0.1:{port}/mcp")),
+            ..Default::default()
+        };
+        let el: elicit::Elicitor = Arc::new(|r: &elicit::Request| {
+            assert_eq!(r.message, "Confirm the region");
+            let mut m = serde_json::Map::new();
+            m.insert("ok".into(), json!(true));
+            elicit::Answer::Accept(m)
+        });
+        let d = tempfile::tempdir().unwrap();
+        let mut c = McpClient::connect_full("cloud", &cfg, d.path(), None, None, Some(el)).unwrap();
+        assert_eq!(c.list_tools().unwrap().len(), 1);
+        let (text, err) = c.call("deploy", &json!({})).unwrap();
+        assert!(!err);
+        assert_eq!(text, r#"{"action":"accept","content":{"ok":true}}"#);
     }
 
     /// H1b: a server runs inside the OS sandbox (when this machine has one) and still works.
