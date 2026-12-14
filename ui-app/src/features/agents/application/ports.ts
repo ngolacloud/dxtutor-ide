@@ -76,3 +76,25 @@ export interface NotifierPort {
 }
 
 export type Copy = (key: string, params?: Record<string, string | number>) => string;
+
+/** W4: o que o backend diz quando um agente ACP começa. */
+export interface AcpStarted {
+  run: string;
+  agent: string;
+  label: string;
+  command: string;
+  root: string;
+  agentInfo?: unknown;
+}
+
+/** W4: os comandos `agents_acp_*` e o evento `acp://event`. */
+export interface AcpBackend {
+  available(): boolean;
+  start(root: string, agent: string, command: string): Promise<AcpStarted>;
+  prompt(run: string, text: string): Promise<string>;
+  cancel(run: string): Promise<void>;
+  review(run: string, call: string, decisions: Array<{ hunk: string; accept: boolean; reason?: string }>): Promise<void>;
+  permission(run: string, request: string, option: string | null): Promise<void>;
+  stop(run: string): Promise<void>;
+  onEvent(cb: (e: unknown) => void): void;
+}

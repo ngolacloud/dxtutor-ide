@@ -9,6 +9,7 @@ mod exec;
 pub mod flow;
 mod fs;
 mod git;
+pub mod memory;
 mod search;
 pub mod subwork;
 pub mod web;
@@ -176,7 +177,10 @@ pub fn coding_tools(opts: &ToolsetOptions) -> Vec<Arc<dyn Tool>> {
 /// 23 = A2: as sessões de preço (`/pricing`) ganham a ferramenta `pricing` do anfitrião (factos medidos da pasta,
 ///      a conta da estimativa — PERT, taxas, contingência, margem, imposto, assinatura — e a verificação das fontes
 ///      do documento da estimativa); as outras ficam iguais.
-pub const TOOLSET_VERSION: u32 = 23;
+/// 24 = H7: o `task` ganha `agent` (um agente do projecto, `.dxtutor/agents/<nome>.md`, ou da pessoa: o prompt e
+///      as ferramentas de leitura dele) e chega a `memory` (a memória da pessoa, para todos os projectos: ler corre,
+///      gravar e apagar perguntam sempre).
+pub const TOOLSET_VERSION: u32 = 24;
 
 /// O estado partilhado entre as ferramentas de fluxo e a sessão.
 #[derive(Clone, Default)]
@@ -236,6 +240,7 @@ pub fn agent_tools(
                 spec,
                 roles: version >= 5,
                 implementer: version >= 17,
+                agents: version >= 24,
             }));
         }
     }
@@ -273,6 +278,10 @@ pub fn agent_tools(
     // toolset 15 (H5a): read a web page — at the end, so the toolset 14 prefix stays byte for byte
     if version >= 15 {
         v.push(Arc::new(web::WebFetch));
+    }
+    // toolset 24 (H7): the person's memory — at the end, so the toolset 23 prefix stays (but for the `task` schema)
+    if version >= 24 {
+        v.push(Arc::new(memory::Memory::of_user()));
     }
     v
 }

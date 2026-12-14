@@ -48,6 +48,8 @@ export interface ReviewState {
   violations?: RuleViolation[];
   /** the accepted ADR the architect overrode them with */
   overriddenBy?: string;
+  /** W3: why the model makes the change, in its own words (the prose before the call) */
+  why?: string;
 }
 
 export interface ValidationState {
@@ -113,7 +115,7 @@ export function reduceOverlay(s: OverlayState, e: AgentEvent): OverlayState {
       return {
         ...s,
         hunks: s.hunks.map((h) => (e.hunks.includes(h.id) && isOpen(h) ? { ...h, status: "review" as const } : h)),
-        reviews: [...s.reviews.filter((r) => r.call !== e.call), { call: e.call, hunks: e.hunks, reason: e.reason, ...(e.violations?.length ? { violations: e.violations } : {}) }],
+        reviews: [...s.reviews.filter((r) => r.call !== e.call), { call: e.call, hunks: e.hunks, reason: e.reason, ...(e.violations?.length ? { violations: e.violations } : {}), ...(e.why ? { why: e.why } : {}) }],
       };
     case "hunk_applied": {
       const done = s.hunks.find((h) => h.id === e.hunk);

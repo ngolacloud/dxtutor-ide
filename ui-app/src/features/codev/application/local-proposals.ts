@@ -47,8 +47,9 @@ export function makeLocalProposals(deps: LocalProposalDeps) {
   const pending = new Map<string, Pending>();
 
   /** Shows `content` as a proposal for `rel` in the editor; resolves when every block is decided.
-   *  Nothing to change → resolves at once with `total: 0`. */
-  function propose(rel: string, content: string, reason: string): Promise<ProposalResult> {
+   *  Nothing to change → resolves at once with `total: 0`. W2: `auto` (the mode does not ask) — the blocks
+   *  are still typed in the editor, then applied at once (no review bar), like the agent v2's Auto. */
+  function propose(rel: string, content: string, reason: string, opts: { auto?: boolean } = {}): Promise<ProposalResult> {
     const base = deps.read(rel);
     const create = base === null;
     const hunks = create
@@ -65,7 +66,8 @@ export function makeLocalProposals(deps: LocalProposalDeps) {
         deps.emit(session, { kind: "hunk_chunk", hunk: ids[i], text: h.text } as AgentEvent);
         deps.emit(session, { kind: "hunk_end", hunk: ids[i], text: h.text, lines: { added: h.added, removed: h.removed } } as AgentEvent);
       });
-      deps.emit(session, { kind: "hunk_review", call, hunks: ids, reason } as AgentEvent);
+      if (opts.auto) void settle(session, pending.get(session)!, ids.map(() => true));
+      else deps.emit(session, { kind: "hunk_review", call, hunks: ids, reason } as AgentEvent);
     });
   }
 
@@ -73,8 +75,12 @@ export function makeLocalProposals(deps: LocalProposalDeps) {
   async function review(session: string, call: string, decisions: { hunk: string; accept: boolean }[]): Promise<void> {
     const p = pending.get(session);
     if (!p || p.call !== call) throw new Error("this proposal is gone");
+    await settle(session, p, p.ids.map((id) => decisions.find((d) => d.hunk === id)?.accept === true));
+  }
+
+  /** Writes the accepted blocks (only them), saves, settles every hunk and resolves the proposal. */
+  async function settle(session: string, p: Pending, accepted: boolean[]): Promise<void> {
     pending.delete(session);
-    const accepted = p.ids.map((id) => decisions.find((d) => d.hunk === id)?.accept === true);
     const before = deps.read(p.rel) ?? "";
     let after = before;
     let stale: number[] = [];

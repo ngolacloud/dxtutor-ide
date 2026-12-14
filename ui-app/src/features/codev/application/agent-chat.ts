@@ -33,6 +33,13 @@ interface Turn {
 
 /** One line for the validation of Auto's provisional changes. */
 function validationNote(e: Extract<AgentEvent, { kind: "validation" }>, copy: CodevCopy): string {
+  const note = validationStatus(e, copy);
+  // W1: what a check wrote was put back — the Dev is told which files
+  const restored = [...new Set([...e.baseline, ...e.checks].flatMap((c) => c.restored ?? []))];
+  return restored.length ? note + " " + copy("validRestored", { files: restored.map((f) => "`" + f + "`").join(", ") }) : note;
+}
+
+function validationStatus(e: Extract<AgentEvent, { kind: "validation" }>, copy: CodevCopy): string {
   const cmds = (e.checks.length ? e.checks : e.baseline).map((c) => "`" + c.command + "`").join(", ");
   switch (e.status) {
     case "running":
@@ -506,7 +513,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
           list: flagged.map((r) => `\`${r.key}\` (${r.findings.length})`).join(", "),
         }));
       }
-      lines.push("`/plano <pedido>` · `/reverter` · `/retomar` · `/comandos`");
+      lines.push("`/plano <pedido>` · `/reverter` · `/retomar` · `/comandos` · `/mcp`");
       presenter.assistantText(card, lines.join("\n\n"));
       const pending: Array<{ l: string; v: TrustKind | "" }> = [];
       // a config with a high finding is trusted only in Co-Dev run, where the findings are shown and a reason asked
@@ -632,6 +639,15 @@ export function makeAgentChat(deps: AgentChatDeps) {
     sessionId: (): string | null => session,
     /** Multi Co-Dev: the Project issue this conversation works on (it holds the issue's scope). */
     issueKey: (): string | null => issueKey,
+    /** H7: what the person wrote while the turn runs enters it (shown as theirs); `false`: no turn of this
+     *  conversation runs, or the backend cannot take it — the caller queues it. */
+    async interject(text: string): Promise<boolean> {
+      const q = text.trim();
+      if (!q || !session || !turn || !gateway.interject) return false;
+      const ok = await gateway.interject(session, q).catch(() => false);
+      if (ok) presenter.userMessage(q);
+      return ok;
+    },
     /** Stops the turn in progress (Esc in the editor overlay). */
     cancel(): void {
       if (session) void gateway.cancel(session);
