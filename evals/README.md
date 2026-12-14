@@ -29,6 +29,30 @@ on the login shell's PATH: `cargo`, `python3`, `node` (≥ 22), `go`, `make`, `b
 3. When the agent finishes, `hidden/` is copied in (over anything with the same name) and `check` runs; exit 0 =
    solved.
 
+### The hard tasks and Claude Code (H8)
+
+Five tasks the saturated suite lacked (category `multi-file`, `debug` or `ambiguous`): `py-ledger-cents` (money as
+integer cents through a whole package, from an issue in `docs/`), `rust-inventory-errors` (a typed error enum across
+the modules of a crate), `go-config-zero` (only the symptom: a zero in the environment is ignored), `py-price-cache`
+(only the support ticket: prices in the wrong currency for a few minutes) and `js-contacts-v2` (a new export format
+described only in `docs/` and a sample file). Each passes `verify`.
+
+The same tasks run with Claude Code, on equal terms (the same prepared project, the hidden tests decide):
+
+```sh
+# the Co-Dev and Claude Code on the hard tasks (spends credit — only with the owner's OK)
+cargo run -p dxtutor-ide --example codev-eval -- run --category multi-file,debug,ambiguous --model claude-opus-5-5
+cargo run -p dxtutor-ide --example codev-eval -- claude-code --category multi-file,debug,ambiguous \
+    --model claude-opus-5-5 --effort high --budget 2
+```
+
+`claude-code` runs `claude -p <prompt> --output-format json` in each project with edits and the listed tools allowed
+(`acceptEdits`, `eval::claude_code::ALLOWED_TOOLS`), only the project's settings (`--setting-sources project`, no MCP
+servers) and no saved session, and writes `results/<time>-claude-code-<model>.{json,md}` with the same columns (cost
+and tokens from its JSON result). The person's `~/.claude/CLAUDE.md` and memory may still load: for a clean
+comparison run it with a `HOME` that holds only the credentials. It is proved end to end with a fake `claude`
+(`cargo test -p dxtutor-ide --lib eval::claude_code`), never with a model.
+
 ## A task
 
 ```

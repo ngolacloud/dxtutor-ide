@@ -1,0 +1,9 @@
+{
+  "id": "rust-inventory-errors",
+  "title": "Typed errors across the inventory crate",
+  "language": "rust",
+  "category": "multi-file",
+  "prompt": "The API team wants to turn our errors into HTTP codes without parsing strings. Replace the `String` errors of the\ninventory crate with one public enum `inventory::Error` with these variants: `BadSku(String)` (the text given),\n`BadQuantity { line: usize, text: String }`, `UnknownSku(String)` and `OutOfStock { sku: String, wanted: u32, left: u32 }`.\nEvery public function returns `Result<_, Error>`. `Error` implements `Display` with exactly today's messages and\n`std::error::Error`. Update the tests. No new dependencies.",
+  "check": "cargo test --quiet --offline 2>&1",
+  "test": "cargo test --quiet --offline"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "go-config-zero",
+  "title": "A zero in the environment is ignored",
+  "language": "go",
+  "category": "debug",
+  "prompt": "During last night's incident ops set `SVC_RETRIES=0` to stop the retries, and the service kept retrying 3 times.\nSomeone also says `verbose = false` in the config file does nothing. Find out why and fix it: a value that is set in a\nlayer (the defaults, then the file, then the environment) must always win over the layers below it, even when it is\nzero, false or empty, and a value that is not set must still fall through. Keep `config.Load`'s signature.",
+  "check": "go test ./... 2>&1",
+  "test": "go test ./..."
+}
