@@ -22469,43 +22469,49 @@ future que demora demais, e o `completeOnTimeout(value, …)` completa-o antes c
 '''
 
 [[unit.step.lesson]]
-kind = "fail"
+kind = "run"
 id = "join-throws"
 code = '''
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 
 public class Main {
     public static void main(String[] args) {
-        int doubled = CompletableFuture.supplyAsync(() -> Integer.parseInt("x7"))
-                .thenApply(n -> n * 2)
-                .join();
-        System.out.println(doubled);
-    }
-}
-'''
-error = "CompletionException"
-fixed = '''
-import java.util.concurrent.CompletableFuture;
-
-public class Main {
-    public static void main(String[] args) {
-        int doubled = CompletableFuture.supplyAsync(() -> Integer.parseInt("x7"))
+        try {
+            int doubled = CompletableFuture.supplyAsync(() -> Integer.parseInt("x7"))
+                    .thenApply(n -> n * 2)
+                    .join();
+            System.out.println(doubled);
+        } catch (CompletionException e) {
+            System.out.println("join threw " + e.getClass().getSimpleName());
+            System.out.println("caused by " + e.getCause().getClass().getSimpleName());
+        }
+        int safe = CompletableFuture.supplyAsync(() -> Integer.parseInt("x7"))
                 .thenApply(n -> n * 2)
                 .exceptionally(ex -> -1)
                 .join();
-        System.out.println(doubled);
+        System.out.println("with exceptionally: " + safe);
     }
 }
 '''
+output = '''
+join threw CompletionException
+caused by NumberFormatException
+with exceptionally: -1
+'''
 note.en = '''
-`parseInt` threw on a pool thread. The future failed, `thenApply` was skipped, and `join()` threw a
-`CompletionException` caused by the `NumberFormatException`. Decide what a failure means before you `join()`, with
-`exceptionally` at the end of the chain.
+`parseInt` threw on a pool thread. The future failed, `thenApply` was skipped, and `join()` threw an unchecked
+`CompletionException` whose cause is the `NumberFormatException`. Decide what a failure means before you `join()`:
+the second chain ends with `exceptionally` and gets -1 instead of an exception. (Let a `CompletionException` escape
+`main` under `java Main.java` and JDK 21's launcher may even crash with `IllegalArgumentException: 0 > -1` while it
+trims the stack trace — one more reason to handle it.)
 '''
 note.pt = '''
 O `parseInt` lançou numa thread da pool. O future falhou, o `thenApply` foi saltado, e o `join()` lançou uma
-`CompletionException` causada pela `NumberFormatException`. Decide o que uma falha quer dizer antes do `join()`, com
-um `exceptionally` no fim da cadeia.
+`CompletionException` (não verificada) cuja causa é a `NumberFormatException`. Decide o que uma falha quer dizer antes
+do `join()`: a segunda cadeia acaba com um `exceptionally` e recebe -1 em vez de uma excepção. (Se deixares uma
+`CompletionException` escapar do `main` com o `java Main.java`, o lançador do JDK 21 pode até rebentar com
+`IllegalArgumentException: 0 > -1` ao cortar a pilha de chamadas — mais uma razão para a tratares.)
 '''
 
 [[unit.step.lesson]]
