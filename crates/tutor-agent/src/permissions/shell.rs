@@ -377,8 +377,18 @@ fn unwrap(words: &[String]) -> (Vec<String>, Option<String>) {
     }
 }
 
-/// Um caminho (palavra ou alvo de redirecção) que sai da raiz do projecto?
-fn escapes(root: &Path, p: &str) -> bool {
+/// Where a command runs: the project's root and whether its `/tmp` is a private, throwaway one (the OS
+/// sandbox mounts a `tmpfs` there, so writing to it touches nothing of the person's).
+#[derive(Clone, Copy)]
+struct At<'a> {
+    root: &'a Path,
+    private_tmp: bool,
+}
+
+/// Um caminho (palavra ou alvo de redirecção) que sai da raiz do projecto? Com a `/tmp` privada da sandbox,
+/// o que fica debaixo dela não sai (menos a pasta do proxy de rede, que é do IDE).
+fn escapes(at: At, p: &str) -> bool {
+    let root = at.root;
     if p.starts_with('~') || p.starts_with("$HOME") {
         return true;
     }
@@ -400,13 +410,16 @@ fn escapes(root: &Path, p: &str) -> bool {
             other => out.push(other.as_os_str()),
         }
     }
+    if at.private_tmp && out.starts_with("/tmp") && !out.starts_with(crate::net_proxy::INSIDE_DIR) {
+        return false;
+    }
     !out.starts_with(root)
 }
 
 /// What a simple command reads from outside the project ([`Assessment::reads_outside`]). A word counts
 /// as a path when it is one for sure (`/…`, `~`, `$HOME`, or with `..`): a plain word is relative to the
 /// project.
-fn note_outside_reads(words: &[String], inputs: &[String], root: &Path, out: &mut Assessment) {
+fn note_outside_reads(words: &[String], inputs: &[String], at: At, out: &mut Assessment) {
     let (w, _) = unwrap(words);
     let looks_like_path = |a: &str| {
         a.starts_with('/') || a.starts_with('~') || a.starts_with("$HOME") || a.contains("..")
@@ -414,7 +427,7 @@ fn note_outside_reads(words: &[String], inputs: &[String], root: &Path, out: &mu
     let seen = |p: &str, out: &mut Assessment| {
         if looks_like_path(p)
             && !is_dev_sink(p)
-            && escapes(root, p)
+            && escapes(at, p)
             && !out.reads_outside.iter().any(|x| x == p)
         {
             out.reads_outside.push(p.to_string());
@@ -688,14 +701,14 @@ fn irreversible(words: &[String]) -> Option<String> {
     None
 }
 
-fn assess_simple(words: &[String], redirects: &[String], root: &Path, out: &mut Assessment) {
+fn assess_simple(words: &[String], redirects: &[String], at: At, out: &mut Assessment) {
     for r in redirects {
         if touches_control_files(r) {
             out.raise(
                 Risk::Dangerous,
                 format!("escreve em {r} (permissões/hooks)"),
             );
-        } else if !is_dev_sink(r) && escapes(root, r) {
+        } else if !is_dev_sink(r) && escapes(at, r) {
             out.raise(Risk::Dangerous, format!("escreve fora do projecto: {r}"));
         } else if !is_dev_sink(r) {
             out.raise(Risk::Unknown, format!("escreve no ficheiro {r}"));
@@ -746,7 +759,7 @@ fn assess_simple(words: &[String], redirects: &[String], root: &Path, out: &mut 
             a == "-c" || (a.starts_with('-') && a.ends_with('c') && !a.starts_with("--"))
         }) {
             if let Some(script) = args.get(i + 1) {
-                out.merge(assess(script, root));
+                out.merge(assess_at(script, at));
                 return;
             }
         }
@@ -786,7 +799,7 @@ fn assess_simple(words: &[String], redirects: &[String], root: &Path, out: &mut 
         if let Some(p) = args
             .iter()
             .filter(|a| !a.starts_with('-'))
-            .find(|a| escapes(root, a) && !is_dev_sink(a))
+            .find(|a| escapes(at, a) && !is_dev_sink(a))
         {
             return out.raise(
                 Risk::Dangerous,
@@ -810,7 +823,7 @@ fn assess_simple(words: &[String], redirects: &[String], root: &Path, out: &mut 
             }
         }
         "unlink" => out.raise(Risk::Dangerous, "apaga um ficheiro"),
-        "git" => assess_git(args, root, out),
+        "git" => assess_git(args, at.root, out),
         "find" => {
             if args
                 .iter()
@@ -827,7 +840,7 @@ fn assess_simple(words: &[String], redirects: &[String], root: &Path, out: &mut 
                     .cloned()
                     .collect();
                 let mut sub = Assessment::new();
-                assess_simple(&inner, &[], root, &mut sub);
+                assess_simple(&inner, &[], at, &mut sub);
                 out.merge(sub);
                 out.raise(Risk::Unknown, "find -exec corre um comando por ficheiro");
             }
@@ -989,6 +1002,28 @@ fn assess_git(args: &[String], root: &Path, out: &mut Assessment) {
 
 /// Classifica `cmd`, que vai correr com `root` como directório de trabalho.
 pub fn assess(cmd: &str, root: &Path) -> Assessment {
+    assess_at(
+        cmd,
+        At {
+            root,
+            private_tmp: false,
+        },
+    )
+}
+
+/// [`assess`] for a command that runs in the OS sandbox, whose `/tmp` is private: a scratch file there
+/// (`mkdir -p /tmp/x`, `> /tmp/out`) is not «outside the project».
+pub fn assess_sandboxed(cmd: &str, root: &Path) -> Assessment {
+    assess_at(
+        cmd,
+        At {
+            root,
+            private_tmp: true,
+        },
+    )
+}
+
+fn assess_at(cmd: &str, at: At) -> Assessment {
     let mut a = Assessment::new();
     if cmd.trim().is_empty() {
         a.raise(Risk::Unknown, "comando vazio");
@@ -1002,7 +1037,7 @@ pub fn assess(cmd: &str, root: &Path) -> Assessment {
         a.raise(Risk::Unknown, "heredoc (conteúdo não verificado)");
     }
     for s in &p.substitutions {
-        a.merge(assess(s, root));
+        a.merge(assess_at(s, at));
     }
     for pipe in &p.pipelines {
         // descarregar e executar: curl/wget … | sh/python/…
@@ -1036,8 +1071,8 @@ pub fn assess(cmd: &str, root: &Path) -> Assessment {
             }
         }
         for s in pipe {
-            assess_simple(&s.words, &s.redirects, root, &mut a);
-            note_outside_reads(&s.words, &s.inputs, root, &mut a);
+            assess_simple(&s.words, &s.redirects, at, &mut a);
+            note_outside_reads(&s.words, &s.inputs, at, &mut a);
         }
     }
     a

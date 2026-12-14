@@ -313,6 +313,12 @@ O primeiro pedido de uma conversa neste repositório desceu de ~17k para ~7k tok
   tem de saber SEMPRE vai no início deste ficheiro.
 - **Resultados**: `read` dá 500 linhas sem `limit` (28 KB no máximo), `grep` 150 linhas com o total,
   `bash` 20k caracteres (sobretudo o fim), a rede do loop 30k; cada corte diz como pedir o resto.
+- **Editar sem `read`** (H8, `tools::fs::edit_check`): um `edit` num ficheiro que o modelo viu pela shell (`cat -n`) ou
+  num excerto do `grep` passa quando o `old_string` aparece EXACTAMENTE uma vez (a correspondência prova que o texto foi
+  visto); ambíguo, ausente ou `replace_all` pede o `read`. No `edit_lines` (`hunks::plan_edit_lines`) a prova é uma
+  `anchor` não vazia que coincide com as linhas; inserir sem `read` continua recusado. Um ficheiro lido e mudado desde
+  a leitura continua recusado.
+  Medido no H8: 21 edições recusadas e repetidas (≈ 15 % dos tokens de saída) em 4 das 5 tarefas difíceis.
 - **Conjunto 9** (`TOOLSET_VERSION`, hoje 21): `finish_issue` só nas sessões de uma issue, `arch_propose` só
   nas de arquitectura (`SessionMeta.scopes`, gravado; uma retoma usa o gravado). Mudar a descrição
   de uma ferramenta muda o prefixo das sessões antigas: vai sempre atrás de uma versão nova.
@@ -2687,6 +2693,9 @@ O `bash`, o `run_tests`/`lint` e os hooks do projecto correm dentro do bubblewra
 - todo o disco só de leitura; graváveis: a pasta do projecto, uma `/tmp` privada, as pastas git de uma worktree e as
   caches das toolchains (`~/.cache`, `~/.cargo/registry`, `~/go/pkg`, `~/.npm`…). Dentro do projecto, `.git/hooks`,
   `.git/config` e `.dxtutor/` ficam só de leitura (`.dxtutor/memory/` é do agente);
+- a `/tmp` é um `tmpfs` da sandbox: para a política (`permissions::assess_sandboxed`), um ficheiro de rascunho lá
+  (`mkdir -p /tmp/x`, `> /tmp/out`) não é «fora do projecto» — menos a pasta do proxy (`/tmp/.dxtutor-net`); sem
+  sandbox, ou com `unsandboxed: true`, a `/tmp` é da pessoa e pergunta como antes;
 - credenciais escondidas (`~/.ssh`, `~/.aws`, `~/.kube`, `~/.config/gh`, o `keys.json` do IDE, o `XDG_RUNTIME_DIR` com o
   bus do keychain, `.netrc`, `.git-credentials`, `.npmrc`…) e variáveis com cara de credencial removidas do ambiente;
 - **rede desligada** (`--unshare-net`, só loopback) e PID próprio, morto com o IDE.
