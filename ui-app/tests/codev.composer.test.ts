@@ -106,7 +106,7 @@ function setup() {
       dict.recording = false;
     },
   };
-  const state = { running: false, mode: "assist", provider: "claude", model: "claude-opus-5-5", effort: "high" as Effort, ctx: true };
+  const state = { running: false, mode: "assist", provider: "claude", model: "claude-opus-5-5", effort: "high" as Effort, ctx: true, web: false };
   const host: ComposerHost = {
     send: (q, images) => {
       sent.push(q);
@@ -132,6 +132,8 @@ function setup() {
     setEffort: (e) => (state.effort = e),
     ctxOn: () => state.ctx,
     toggleCtx: () => (state.ctx = !state.ctx),
+    webSearch: () => state.web,
+    setWebSearch: (on) => (state.web = on),
     projectFiles: () => ["src/lexer.rs"],
     palette: (_ph, items) => items[0].run(),
     newChat: () => sent.push("<new>"),
@@ -207,6 +209,38 @@ test("a trabalhar: o botão pára, Enter põe na fila e a fila sai no fim da exe
   expect(t.$("#cc-queue").hidden).toBe(true);
 });
 
+test("H7: a trabalhar, uma mensagem entra no turno em curso; um /comando ou uma recusa vão para a fila", async () => {
+  const t = setup();
+  const taken: string[] = [];
+  let accept = true;
+  t.host.interject = async (q) => {
+    taken.push(q);
+    return accept;
+  };
+  t.state.running = true;
+  composerRunChanged(true);
+  expect(t.$<HTMLTextAreaElement>("#ag-input").placeholder).toMatch(/entra no turno em curso/);
+  t.type("usa tabs, não espaços");
+  t.enter();
+  await new Promise((r) => setTimeout(r, 0));
+  expect(taken).toEqual(["usa tabs, não espaços"]);
+  expect(t.$("#cc-queue").hidden).toBe(true);
+  t.type("/compact");
+  t.enter();
+  await new Promise((r) => setTimeout(r, 0));
+  expect(taken.length).toBe(1);
+  expect(t.$("#cc-queue").textContent).toBe("1 na fila");
+  accept = false; // the turn had just ended: it waits for the next one
+  t.type("e os testes");
+  t.enter();
+  await new Promise((r) => setTimeout(r, 0));
+  expect(t.$("#cc-queue").textContent).toBe("2 na fila");
+  t.state.running = false;
+  composerRunChanged(false);
+  await new Promise((r) => setTimeout(r, 0));
+  expect(t.sent).toEqual(["/compact"]);
+});
+
 test("modos: o menu muda o modo de aprovação; Plano envia a próxima mensagem com /plano", () => {
   const t = setup();
   t.click("#cc-mode");
@@ -271,6 +305,26 @@ test("anexos: mencionar ficheiro do projecto vira chip e entra no pedido; × rem
   t.click('[data-action="cc-do"][data-on="mention"]');
   t.click('[data-action="cc-unattach"]');
   expect(t.$("#cc-atts").hidden).toBe(true);
+});
+
+test("H7: a pesquisa na web liga-se no «+» só com o Claude, e diz que vale para as conversas novas", () => {
+  const t = setup();
+  t.click("#cc-plus");
+  const row = () => t.$('[data-action="cc-web"]');
+  expect(row().textContent).toContain("Pesquisa na web");
+  expect(row().textContent).toContain("US$ 0,01");
+  t.click('[data-action="cc-web"]');
+  expect(t.state.web).toBe(true);
+  expect(t.toasts.at(-1)).toContain("conversas novas");
+  // o menu redesenha-se com a caixa marcada
+  expect(row().querySelector(".cc-ok")).not.toBeNull();
+  t.click('[data-action="cc-web"]');
+  expect(t.state.web).toBe(false);
+  // os outros fornecedores não têm a ferramenta do servidor: nada a ligar
+  t.state.provider = "gemini";
+  t.click("#cc-plus");
+  t.click("#cc-plus");
+  expect(row()).toBeNull();
 });
 
 test("agentes: o chip conta os que trabalham agora e abre o mapa de agentes", () => {
@@ -441,6 +495,29 @@ test("RF-S02: o menu «/» muda a velocidade de escrita", () => {
   expect(t.$("#cc-pop .cc-list").textContent).toContain("Velocidade de escrita no editor");
   f.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   expect(pace).toBe("slow"); // the palette in the test harness runs the first item
+});
+
+test("H7: «Contexto longo» só com o Claude num modelo de 1M; liga e desliga", () => {
+  const t = setup();
+  let long = false;
+  t.host.longContext = () => long;
+  t.host.setLongContext = (on) => (long = on);
+  t.click("#cc-plus");
+  expect(t.$('[data-action="cc-long"]').textContent).toContain("Contexto longo (1M)");
+  expect(t.$('[data-action="cc-long"] .cc-ok')).toBeNull();
+  t.click('[data-action="cc-long"]');
+  expect(long).toBe(true);
+  expect(t.$('[data-action="cc-long"] .cc-ok')).not.toBeNull(); // the menu redraws with the check
+  t.click("#cc-plus");
+  // a 200K Claude model and another provider: no switch (the backend would ignore it anyway)
+  t.state.model = "claude-haiku-4-5";
+  t.click("#cc-plus");
+  expect(t.$('[data-action="cc-long"]')).toBeNull();
+  t.click("#cc-plus");
+  t.state.provider = "gemini";
+  t.state.model = "gemini-2.5-flash";
+  t.click("#cc-plus");
+  expect(t.$('[data-action="cc-long"]')).toBeNull();
 });
 
 /* ───── H5c: images ───── */

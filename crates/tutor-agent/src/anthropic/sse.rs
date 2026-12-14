@@ -95,6 +95,13 @@ fn merge_usage(u: &mut Usage, v: &Value) {
         u.cache_creation_input_tokens = x;
     }
     if let Some(x) = v
+        .get("server_tool_use")
+        .and_then(|s| s.get("web_search_requests"))
+        .and_then(Value::as_u64)
+    {
+        u.web_search_requests = x;
+    }
+    if let Some(x) = v
         .get("cache_creation")
         .and_then(|c| c.get("ephemeral_1h_input_tokens"))
         .and_then(Value::as_u64)
@@ -391,6 +398,33 @@ mod tests {
         assert_eq!(u.cache_creation_input_tokens, 7000);
         assert_eq!(u.cache_creation_1h_input_tokens, 6000);
         assert_eq!(u.output_tokens, 2);
+    }
+
+    #[test]
+    fn a_web_search_comes_back_as_its_blocks_and_counts_its_searches() {
+        let events = [
+            r#"{"type":"message_start","message":{"id":"m","model":"claude-opus-5-5","usage":{"input_tokens":5}}}"#,
+            r#"{"type":"content_block_start","index":0,"content_block":{"type":"server_tool_use","id":"srvtoolu_1","name":"web_search","input":{}}}"#,
+            r#"{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"query\":\"tauri 2.12\"}"}}"#,
+            r#"{"type":"content_block_stop","index":0}"#,
+            r#"{"type":"content_block_start","index":1,"content_block":{"type":"web_search_tool_result","tool_use_id":"srvtoolu_1","content":[{"type":"web_search_result","url":"https://v2.tauri.app","title":"Tauri 2","encrypted_content":"EqgfCioIARgB","page_age":null}]}}"#,
+            r#"{"type":"content_block_stop","index":1}"#,
+            r#"{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":9,"server_tool_use":{"web_search_requests":1}}}"#,
+        ];
+        let mut acc = Accumulator::new();
+        for e in events {
+            acc.on_data(e, &mut |_| true).unwrap();
+        }
+        let r = acc.finish().unwrap();
+        assert_eq!(r.usage.web_search_requests, 1);
+        assert_eq!(r.content[0]["type"], "server_tool_use");
+        assert_eq!(r.content[0]["input"]["query"], "tauri 2.12");
+        // the result goes back to the server exactly as it came (the encrypted content included)
+        assert_eq!(
+            r.content[1]["content"][0]["encrypted_content"],
+            "EqgfCioIARgB"
+        );
+        assert!(r.invalid_tool_inputs.is_empty());
     }
 
     #[test]

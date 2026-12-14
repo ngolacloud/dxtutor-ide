@@ -5,6 +5,7 @@
    único sítio da feature que toca no window (regra A8). */
 
 import { parseTurnFile } from "../domain/turn-diff";
+import { parseFetched, parsePlugins } from "../domain/plugins";
 import * as ipc from "../../../platform/tauri/codev-agent";
 import { pairState } from "../../../app/pair-state";
 import { isDesktop } from "../../../platform/tauri/core";
@@ -33,6 +34,10 @@ export const agentGateway: AgentGateway = {
       ...(o.debug ? { debug: true } : {}),
       ...(o.pricing ? { pricing: true } : {}),
       ...(o.worktree ? { worktree: true } : {}),
+      // H7: the person's choice when the conversation starts (the backend keeps it only with the Claude provider)
+      ...(bridge.webSearch() ? { webSearch: true } : {}),
+      // H7: the person's choice in the composer; the backend keeps it only for Claude with a 1M model
+      ...(o.provider === "claude" && bridge.longContext() ? { longContext: true } : {}),
     }),
   review: (s, call, decisions) => ipc.reviewAgentHunks(s, call, decisions, pairState.driver()),
   override: (s, call, adr) => ipc.overrideAgentViolation(s, call, adr),
@@ -53,9 +58,18 @@ export const agentGateway: AgentGateway = {
   mcpSignIn: async (root, server) => void (await ipc.mcpSignIn(root, server)),
   mcpSignOut: (root, server) => ipc.mcpSignOut(root, server),
   mcpApproveTool: (root, server, tool, hash) => ipc.mcpApproveTool(root, server, tool, hash),
+  plugins: async () => parsePlugins(await ipc.listPlugins()),
+  pluginFetch: async (root, source, path, ref) => {
+    const f = parseFetched(await ipc.fetchPlugin(root, source, path, ref ?? null));
+    if (!f) throw new Error("the plugin came back in a form the IDE does not know");
+    return f;
+  },
+  pluginInstall: async (root, staging, fingerprint, reason) => void (await ipc.installPlugin(root, staging, fingerprint, reason)),
+  pluginRemove: (root, name) => ipc.removePlugin(root, name),
   send: (s, text, origin, images) => ipc.sendAgent(s, text, origin, images),
   approve: (s, id, allow, reason, remember) => ipc.approveAgent(s, id, allow, reason, remember, pairState.driver()),
   cancel: (s) => ipc.cancelAgent(s),
+  interject: (s, text) => ipc.interjectAgent(s, text),
   setMode: (s, mode) => ipc.setAgentMode(s, mode),
   close: (s, keepWorktree) => ipc.closeAgent(s, keepWorktree),
   async subscribe(h) {

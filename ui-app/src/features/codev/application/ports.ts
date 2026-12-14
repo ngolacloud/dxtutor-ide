@@ -30,6 +30,7 @@ import type { AgentEvent, AgentOrigin, ApprovalRequest, Checkpoint, ExtensionsSt
 import type { LinesCheck, PlanPlace } from "../domain/plan-order";
 import type { LiveSession, SubagentStep } from "../domain/agent-map";
 import type { BacklogProposal } from "../domain/backlog";
+import type { FetchedPlugin, PluginList } from "../domain/plugins";
 
 /** H5c: an image attached to a message — its name and bytes in base64 (the backend reads the type and checks the size). */
 export interface AgentImage {
@@ -253,8 +254,11 @@ export interface ToolDeps {
   clock: Clock;
   rules: import("../domain/policy").CommandRules;
   mode(): Mode;
-  /** Rever a edição no editor, bloco a bloco (as propostas locais); sem ela, o diálogo «Aprovar edição». */
-  proposals?: { propose(path: string, content: string, reason: string): Promise<{ applied: number; rejected: number; total: number }> };
+  /** A edição escreve-se SEMPRE no editor, bloco a bloco (as propostas locais): o humano decide cada bloco quando o
+   *  modo pede; senão (`auto`) os blocos aplicam-se à vista, como no Auto do agente v2 (W2, AUDIT-harness-2 F4). */
+  proposals: {
+    propose(path: string, content: string, reason: string, opts?: { auto?: boolean }): Promise<{ applied: number; rejected: number; total: number }>;
+  };
 }
 
 /** O agente v2 em Rust (comandos `codev_agent_*` e os seus eventos). */
@@ -313,11 +317,18 @@ export interface AgentGateway {
   mcpSignOut?(root: string, server: string): Promise<void>;
   /** Approves the changed definition of an MCP tool (`hash`: the one the human reviewed). */
   mcpApproveTool?(root: string, server: string, tool: string, hash: string): Promise<void>;
+  /** H7: the person's plugins (fetch for review, install what was reviewed, remove). */
+  plugins?(): Promise<PluginList>;
+  pluginFetch?(root: string, source: string, path: string | null, ref?: string | null): Promise<FetchedPlugin>;
+  pluginInstall?(root: string, staging: string, fingerprint: string, reason: string | null): Promise<void>;
+  pluginRemove?(root: string, name: string): Promise<boolean>;
   /** `origin`: the human request (RF-G01); `text: null` («try again») keeps the last one; `images` (H5c) go with the
    *  message. */
   send(session: string, text: string | null, origin?: AgentOrigin, images?: AgentImage[]): Promise<void>;
   approve(session: string, toolUseId: string, allow: boolean, reason?: string, remember?: boolean): Promise<boolean>;
   cancel(session: string): Promise<boolean>;
+  /** H7: a message written while the turn runs enters it; `false`: no turn runs (send it as a turn of its own). */
+  interject?(session: string, text: string): Promise<boolean>;
   setMode(session: string, mode: string): Promise<boolean>;
   /** Fase 3: com `keepWorktree`, a worktree da sessão fica (a mesma issue recomeça nela). */
   close(session: string, keepWorktree?: boolean): Promise<boolean>;
@@ -441,8 +452,9 @@ export interface HunkReviewDeps {
     current(): string | null;
     /** Scrolls so view line `line` (0-based) is visible. */
     reveal(line: number): void;
-    /** Shows a proposed new file (it does not exist on disk until accepted). */
-    preview(path: string, text: string): void;
+    /** W3 (F6): shows a proposed new file AS IT IS TYPED — it does not exist on disk (nor in the editor's
+     *  files) until accepted, so it is a tab of its own, redrawn by `repaint(path)`. */
+    openNew(path: string): void;
   };
   /** Runs `f` every `ms`; returns how to stop it. */
   every(ms: number, f: () => void): () => void;

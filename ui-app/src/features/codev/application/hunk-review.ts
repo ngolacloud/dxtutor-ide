@@ -86,13 +86,16 @@ export function makeHunkReview(deps: HunkReviewDeps) {
     if (before) follow(before.path);
   }
 
+  /** A new file the Co-Dev is proposing (not on disk, nor in the editor, until it is accepted). */
+  const creating = (path: string): boolean => state.hunks.some((h) => h.path === path && isOpen(h) && h.op === "create");
+
   /** Keeps the hunk being written on screen while the human follows Co-Dev. */
   function follow(path: string): void {
     if (!following) return;
-    // a new file is not on disk (nor in the editor) until it is accepted
-    if (state.hunks.some((h) => h.path === path && isOpen(h) && h.op === "create")) return;
-    if (deps.editor.current() !== path) deps.editor.open(path);
-    const v = viewOf(path);
+    // W3 (F6): a new file is followed too, in its own tab, as it is typed
+    const isNew = creating(path);
+    if (deps.editor.current() !== path) (isNew ? deps.editor.openNew : deps.editor.open)(path);
+    const v = isNew ? view(path, "") : viewOf(path);
     const line = v?.lines.findIndex((l) => l.writing) ?? -1;
     if (line >= 0) deps.editor.reveal(line);
   }
@@ -119,12 +122,20 @@ export function makeHunkReview(deps: HunkReviewDeps) {
     return r.real;
   }
 
+  /** Files created by an applied hunk: redrawn once the reload brought them into the editor. */
+  const created = new Set<string>();
+
   function queueReload(): void {
     if (reloadQueued) return;
     reloadQueued = true;
     queueMicrotask(() => {
       reloadQueued = false;
-      deps.reloadFromDisk().catch(() => undefined);
+      const made = [...created];
+      created.clear();
+      deps
+        .reloadFromDisk()
+        .catch(() => undefined)
+        .then(() => made.forEach((p) => deps.editor.repaint(p)));
     });
   }
 
@@ -160,6 +171,7 @@ export function makeHunkReview(deps: HunkReviewDeps) {
       const h = overlay(s).hunks.find((x) => x.id === e.hunk);
       const before = e.before !== undefined ? e.before : h ? realOf(h.path) : null;
       if (h && before !== null) deps.applied?.(h.path, before);
+      if (h?.op === "create") created.add(h.path);
       queueReload();
     }
     if (e.kind === "hunk_applied" || (e.kind === "validation" && e.status !== "running")) deps.recorded?.();
@@ -241,8 +253,7 @@ export function makeHunkReview(deps: HunkReviewDeps) {
     decideAll,
     open: (path) => {
       following = true;
-      const created = state.hunks.find((h) => h.path === path && isOpen(h) && h.op === "create");
-      if (created) deps.editor.preview(path, created.text);
+      if (creating(path)) deps.editor.openNew(path);
       else deps.editor.open(path);
     },
     onSettled: (call, f) => settled.set(call, f),
@@ -319,6 +330,15 @@ export function makeHunkReview(deps: HunkReviewDeps) {
       const hs = (states.get(session)?.hunks ?? []).filter((h) => h.path === path && isOpen(h));
       return applyEdits(real, hs.map((h) => ({ start: h.start, end: h.end, text: h.text })));
     },
+    /** W3: one session's view of `path` over `real` (a worktree's file) — everything received shown: a session that
+     *  is not drawn in the editor's files is not typed at a pace. `null` when none of its blocks of `path` is open. */
+    sessionView(session: string, path: string, real: string): VView | null {
+      const st = states.get(session);
+      if (!st || !st.hunks.some((h) => h.path === path && isOpen(h))) return null;
+      return virtualView(real, path, revealAll(st));
+    },
+    /** One session's overlay (its blocks and reviews), for the bars of a tab that draws only it. */
+    overlayOf: (session: string): OverlayState => overlay(session),
     /** The session closed: its hunks go away (whatever it left open was refused by the backend). */
     forget(session: string): void {
       if (!states.delete(session)) return;

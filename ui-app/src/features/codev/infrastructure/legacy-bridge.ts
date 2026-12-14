@@ -139,6 +139,21 @@ export const setWritePace = (v: string): void => {
     /* armazenamento indisponível: vale só nesta execução */
   }
 };
+/** H7: a long-context Claude conversation (`dx2.longContext`): the new conversations compact near 800k tokens. */
+export const longContext = (): boolean => {
+  try {
+    return localStorage.getItem("dx2.longContext") === "true";
+  } catch {
+    return false;
+  }
+};
+export const setLongContext = (on: boolean): void => {
+  try {
+    localStorage.setItem("dx2.longContext", on ? "true" : "false");
+  } catch {
+    /* armazenamento indisponível: vale só nesta execução */
+  }
+};
 export const dictationLang = (): string | null => {
   try {
     return localStorage.getItem("dx2.dictationLang");
@@ -158,6 +173,23 @@ export const setDictationLang = (v: string): void => {
 export const speechRecognition = (): unknown => {
   const w = window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+};
+
+/** H7: the person turned Anthropic's web search on for the Co-Dev (off by default); it counts for the conversations that
+ *  start after the change — a running one keeps what it started with (the tool is part of the request prefix). */
+export const webSearch = (): boolean => {
+  try {
+    return localStorage.getItem("dx2.webSearch") === "true";
+  } catch {
+    return false;
+  }
+};
+export const setWebSearch = (on: boolean): void => {
+  try {
+    localStorage.setItem("dx2.webSearch", on ? "true" : "false");
+  } catch {
+    /* armazenamento indisponível: vale só nesta execução */
+  }
 };
 
 export const agentV2Enabled = (): boolean => {

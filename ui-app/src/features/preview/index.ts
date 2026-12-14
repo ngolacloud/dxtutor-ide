@@ -17,7 +17,8 @@ import { toast } from "../../core";
 import { codevAsk } from "../../app/codev-ask";
 import { closeTab, drawTabs, openTab, tabOf } from "../tabs";
 import { makePreview } from "./application/preview-service";
-import { desktop, tauriExternal, tauriPorts, tauriSnapshot } from "./infrastructure/tauri";
+import { desktop, listenAgentShots, tauriAgentReply, tauriExternal, tauriPorts, tauriSnapshot } from "./infrastructure/tauri";
+import { makeAgentShot, parseAgentShotRequest } from "./application/agent-shot";
 import { listenFrames, os, paletteCommand, pickFrom, workspacePort } from "./infrastructure/legacy-bridge";
 import { makePreviewView } from "./ui/view";
 import { PREVIEW_MESSAGES, type PreviewKey } from "./ui/messages";
@@ -114,7 +115,41 @@ async function pickServer(): Promise<void> {
 
 paletteCommand(t("cmdOpen"), "", () => { void pickServer(); });
 
+/* H7: a ferramenta `preview` do Co-Dev — o pedido abre o separador (a pessoa vê o que o Co-Dev vê) e a moldura inteira
+   é fotografada quando a página carregou. Só na app desktop no Linux (a fotografia é do WebKitGTK; o Rust só dá a
+   ferramenta às sessões de lá). */
+/** Depois do `load`, o tempo para a página se desenhar (fontes, o primeiro render de um framework). */
+const AGENT_SETTLE_MS = 700;
+const agentShot = makeAgentShot({
+  open: (url) => {
+    const r = preview.open(url);
+    if (!r.ok) return null;
+    openTab({ id: r.id, title: preview.get(r.id)?.label || t("tab"), kind: "preview" });
+    return r.id;
+  },
+  state: (id) => {
+    const p = preview.get(id);
+    return p ? { state: p.state, port: p.port } : null;
+  },
+  onChange: (f) => preview.onChange(f),
+  frame: (id) => view.frameBox(id),
+  settle: async () => {
+    await new Promise((r) => setTimeout(r, AGENT_SETTLE_MS));
+    await view.settle();
+  },
+  snapshot: (box, viewport) => snapshot(box, viewport),
+  reply: tauriAgentReply(),
+  notify: (url) => toast(t("agentLooking", { url })),
+});
+if (desktop() && os() === "linux") {
+  void listenAgentShots((payload) => {
+    const req = parseAgentShotRequest(payload);
+    if (req) void agentShot.handle(req);
+  }).catch(() => undefined);
+}
+
 services.preview = {
   open: (url?: string) => openPreview(url),
   close: (id: string) => { if (tabOf(id)) closeTab(id); },
+  look: desktop() && os() === "linux" ? (url: string) => agentShot.look(url) : undefined,
 };
