@@ -2931,6 +2931,17 @@ O cliente MCP fala stdio (servidor local, na sandbox H1) e Streamable HTTP (`{"u
   aprovada, em HTTP e em stdio; as regras do URL), `cargo test -p dxtutor-ide codev_mcp`, `tests/codev.harness.test.ts`
   e o caso MCP de `tests/codev.agent-chat.test.ts`.
 
+### Prompts e recursos MCP (H7, `tutor_agent::mcp::catalog`)
+
+Como no Claude Code, sem ferramentas novas para o modelo (o conjunto não muda): o `initialize` guarda as capacidades
+(`McpClient.caps`) e um servidor só de prompts/recursos (sem `tools`) também liga; a sessão guarda os clientes por nome
+(`ConnectOptions.clients` → `Session.mcp_clients`). Um **prompt** é um comando da pessoa: `/mcp__<servidor>__<prompt>
+args` manda o texto do `prompts/get` (os argumentos pela ordem das palavras, o último fica com o resto; um obrigatório
+em falta é dito e nada vai ao modelo). Um **recurso** é anexado pela pessoa: `@mcp:<servidor>:<uri>` na mensagem junta
+o texto do `resources/read` num bloco `<mcp-resource>` marcado como dados (≤ 20 000 caracteres, ≤ 5 por mensagem; um
+binário é nomeado, não mostrado). `/mcp` (tratado no anfitrião, como o `/compact`) lista os dois. Testes: `cargo test
+-p tutor-agent mcp::catalog`, `cargo test -p dxtutor-ide --lib mcp_prompts_and_resources`.
+
 ## Os plugins da pessoa (H7, `tutor_agent::plugins`, `src-tauri/src/codev_plugins.rs`)
 
 Um plugin no formato do Claude Code (`.claude-plugin/plugin.json`, `skills/<s>/SKILL.md`, `commands/<c>.md`,

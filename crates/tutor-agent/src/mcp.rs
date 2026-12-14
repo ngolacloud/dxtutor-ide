@@ -43,6 +43,7 @@ use tutor_protect::keychain::Store;
 
 use crate::tool::{Tool, ToolCtx, ToolOutput};
 
+pub mod catalog;
 pub mod oauth;
 pub mod pins;
 #[cfg(test)]
@@ -316,6 +317,8 @@ pub struct McpClient {
     next_id: u64,
     /// how this connection is signed in
     pub auth: AuthState,
+    /// H7: what the server said it offers in `initialize` (`prompts`, `resources`, `tools`)
+    pub caps: Value,
 }
 
 impl Drop for McpClient {
@@ -445,6 +448,7 @@ impl McpClient {
             transport: Transport::Stdio { child, stdin, rx },
             next_id: 1,
             auth: AuthState::None,
+            caps: Value::Null,
         };
         c.handshake()
     }
@@ -482,6 +486,7 @@ impl McpClient {
             },
             next_id: 1,
             auth: AuthState::None,
+            caps: Value::Null,
         };
         let mut c = c.handshake()?;
         c.auth = match &c.transport {
@@ -496,7 +501,7 @@ impl McpClient {
 
     fn handshake(mut self) -> Result<Self, String> {
         let c = &mut self;
-        c.request(
+        let r = c.request(
             "initialize",
             json!({
                 "protocolVersion": PROTOCOL_VERSION,
@@ -505,6 +510,7 @@ impl McpClient {
             }),
             INIT_TIMEOUT,
         )?;
+        c.caps = r["capabilities"].clone();
         c.notify("notifications/initialized", json!({}))?;
         Ok(self)
     }
@@ -867,6 +873,8 @@ pub struct ConnectOptions<'a> {
     pub sandbox: Option<&'a crate::os_sandbox::OsSandbox>,
     pub pins: Option<&'a Path>,
     pub tokens: Option<Arc<dyn Store>>,
+    /// H7: every server that connected, by name — its prompts and resources are reached through it
+    pub clients: Option<&'a Mutex<catalog::Clients>>,
 }
 
 /// What happened to one server.
@@ -900,7 +908,12 @@ pub fn connect_all_with(
             error: None,
         };
         let connected = McpClient::connect_with(name, cfg, cwd, opts.sandbox, opts.tokens.clone())
-            .and_then(|mut c| c.list_tools().map(|t| (t, c)));
+            .and_then(|mut c| match c.list_tools() {
+                Ok(t) => Ok((t, c)),
+                // H7: a server of prompts or resources only (no `tools` capability) still connects
+                Err(_) if c.caps.get("tools").is_none() && c.caps.is_object() => Ok((vec![], c)),
+                Err(e) => Err(e),
+            });
         match connected {
             Ok((defs, client)) => {
                 report.auth = client.auth;
@@ -931,6 +944,9 @@ pub fn connect_all_with(
                     None => defs,
                 };
                 let client = Arc::new(Mutex::new(client));
+                if let Some(all) = opts.clients {
+                    all.lock().unwrap().insert(name.clone(), client.clone());
+                }
                 tools.extend(defs.into_iter().map(|d| (d, client.clone())));
             }
             Err(e) => {
