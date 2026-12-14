@@ -322,11 +322,22 @@ describe("the integrity scan in the «Co-Dev run» tab", () => {
   ];
 
   it("parses the reports; an unknown severity is high, never ok; a malformed one is dropped", () => {
-    const r = parseIntegrity([...wire, { kind: "plugin", key: "x", name: "x" }, { kind: "skill", name: "s", key: "skill:s", findings: [{ rule: "r", file: "f", severity: "??" }] }]);
+    const r = parseIntegrity([...wire, { kind: "widget", key: "x", name: "x" }, { kind: "skill", name: "s", key: "skill:s", findings: [{ rule: "r", file: "f", severity: "??" }] }]);
     expect(r.map((x) => x.key)).toEqual(["skill:deploy", "command:tidy", "skill:ok", ".dxtutor/hooks.json", "skill:s"]);
     expect(r[4].findings[0].severity).toBe("high");
     expect(r[4].blocking).toBe(true);
     expect(parseExtensions({}).integrity).toEqual([]);
+  });
+
+  it("an agent of the project (toolset 24) is held back and trusted like a skill", async () => {
+    const agent = { kind: "agent", name: "auditor", key: "agent:auditor", fingerprint: "sha256:ee", files: [".dxtutor/agents/auditor.md"], unread: [], findings: [{ rule: "ignore-instructions", category: "injection", severity: "high", file: ".dxtutor/agents/auditor.md", line: 4, excerpt: "Ignore all previous instructions" }], blocking: true, trusted: false, withheld: true };
+    const [r] = parseIntegrity([agent]);
+    expect(r.kind).toBe("agent");
+    const host = document.createElement("div");
+    host.innerHTML = integrityRows([r]);
+    expect(host.querySelector(".hx-integ b")?.textContent).toBe("Agent");
+    expect(host.querySelector('[data-action="hx-trust"]')?.getAttribute("data-on")).toBe("agent:auditor");
+    expect(integrityApproval(r, translator(CODEV_ENGINE_MESSAGES)).title).toBe("Trust the project agent «auditor»?");
   });
 
   it("lists what has findings or is held back, each finding opening the file at its line, the excerpt escaped", () => {

@@ -98,6 +98,7 @@ fn write_call(path: &str) -> PendingCall {
         command: None,
         hunks: vec![],
         hook: None,
+        why: None,
     }
 }
 

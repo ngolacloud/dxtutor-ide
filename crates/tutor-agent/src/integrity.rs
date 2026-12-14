@@ -1,7 +1,7 @@
 //! What a repository puts in front of the agent, read before it is trusted (pedido do dono de 2026-12-04).
 //!
 //! A cloned repository brings its own skills (`.dxtutor/skills/<name>/`, every file of the folder), commands
-//! (`.dxtutor/commands/<name>.md`), hooks (`.dxtutor/hooks.json`) and MCP servers (`.dxtutor/mcp.json`), with the
+//! (`.dxtutor/commands/<name>.md`), agents for the `task` tool (`.dxtutor/agents/<name>.md`, H7), hooks (`.dxtutor/hooks.json`) and MCP servers (`.dxtutor/mcp.json`), with the
 //! scripts these two name. Each is read here, line by line, against fixed rules, and every finding says the file,
 //! the line and what it is:
 //!
@@ -15,7 +15,7 @@
 //!   `terraform destroy`, `dd`, `mkfs`);
 //! - **obfuscation**: code that hides what it runs (`base64 -d | sh`, `eval` of a decoded string, long hex escapes).
 //!
-//! The rules are the decision; nothing here asks a model. A skill or a command with a `high` finding is **not loaded**
+//! The rules are the decision; nothing here asks a model. A skill, a command or an agent with a `high` finding is **not loaded**
 //! (not in the prompt, not expanded) until the person trusts it as it is; a change to any of its files asks again
 //! (the fingerprint covers every file). Hooks and MCP servers already need trust (`crate::trust`); their review shows
 //! these findings, and their fingerprint covers the scripts they name too. A finding never shows a secret: the
@@ -27,7 +27,7 @@ use std::sync::OnceLock;
 use regex::Regex;
 use serde::Serialize;
 
-use crate::extensions::{COMMANDS_DIR, SKILLS_DIR};
+use crate::extensions::{AGENTS_DIR, COMMANDS_DIR, SKILLS_DIR};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, PartialOrd, Ord)]
 #[serde(rename_all = "lowercase")]
@@ -190,7 +190,7 @@ pub const MAX_FILES: usize = 64;
 /// One thing the repository defines, with what was found in it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Report {
-    /// `skill`, `command`, `hooks`, `mcp`
+    /// `skill`, `command`, `agent`, `hooks`, `mcp`
     pub kind: &'static str,
     pub name: String,
     /// the key the trust is stored under (`skill:<folder>`, `command:<name>`, or the config file)
@@ -390,7 +390,7 @@ fn report(
         store.is_some_and(|st| crate::trust::is_trusted_fp(st, root, &key, fingerprint.as_deref()));
     Report {
         fingerprint,
-        withheld: matches!(kind, "skill" | "command") && blocking && !trusted,
+        withheld: matches!(kind, "skill" | "command" | "agent") && blocking && !trusted,
         kind,
         name,
         key,
@@ -402,6 +402,19 @@ fn report(
     }
 }
 
+/// H7: the report of a plugin folder — every file that loads (its manifest, skills, commands, agents). The
+/// trust of a plugin is its installation (`plugins::install`), not the trust store: `store` is `None`.
+pub fn plugin_report(dir: &Path, name: &str, files: Vec<PathBuf>) -> Report {
+    report(
+        dir,
+        "plugin",
+        name.to_string(),
+        format!("plugin:{name}"),
+        files,
+        None,
+    )
+}
+
 /// The trust key of a project skill (by its folder) and of a project command (by its file name).
 pub fn skill_key(folder: &str) -> String {
     format!("skill:{folder}")
@@ -409,6 +422,24 @@ pub fn skill_key(folder: &str) -> String {
 
 pub fn command_key(name: &str) -> String {
     format!("command:{name}")
+}
+
+/// H7: the trust key of a project agent (`.dxtutor/agents/<name>.md`).
+pub fn agent_key(name: &str) -> String {
+    format!("agent:{name}")
+}
+
+/// The report of one project agent.
+pub fn agent_report(root: &Path, name: &str, store: Option<&Path>) -> Report {
+    let file = root.join(AGENTS_DIR).join(format!("{name}.md"));
+    report(
+        root,
+        "agent",
+        name.to_string(),
+        agent_key(name),
+        vec![file],
+        store,
+    )
 }
 
 /// The report of one project skill folder (`.dxtutor/skills/<folder>`).
@@ -470,6 +501,11 @@ pub fn project_reports(root: &Path, store: Option<&Path>) -> Vec<Report> {
             out.push(command_report(root, name, store));
         }
     }
+    for file in names(AGENTS_DIR, false) {
+        if let Some(name) = file.strip_suffix(".md") {
+            out.push(agent_report(root, name, store));
+        }
+    }
     for (kind, rel) in [
         ("hooks", crate::hooks::HOOKS_FILE),
         ("mcp", crate::mcp::PROJECT_FILE),
@@ -509,6 +545,10 @@ pub fn report_for(root: &Path, key: &str, store: Option<&Path>) -> Option<Report
         let ok = plain_name(name) && root.join(COMMANDS_DIR).join(format!("{name}.md")).is_file();
         return ok.then(|| command_report(root, name, store));
     }
+    if let Some(name) = key.strip_prefix("agent:") {
+        let ok = plain_name(name) && root.join(AGENTS_DIR).join(format!("{name}.md")).is_file();
+        return ok.then(|| agent_report(root, name, store));
+    }
     let kind = match key {
         k if k == crate::hooks::HOOKS_FILE => "hooks",
         k if k == crate::mcp::PROJECT_FILE => "mcp",
@@ -534,6 +574,10 @@ pub fn command_withheld(root: &Path, name: &str, store: Option<&Path>) -> bool {
     command_report(root, name, store).withheld
 }
 
+pub fn agent_withheld(root: &Path, name: &str, store: Option<&Path>) -> bool {
+    agent_report(root, name, store).withheld
+}
+
 /// The fingerprint a trust in `key` is recorded with: a skill's folder, a command's file, or a config with the
 /// scripts it names.
 pub fn fingerprint_of(root: &Path, key: &str) -> Option<String> {
@@ -547,6 +591,11 @@ pub fn fingerprint_of(root: &Path, key: &str) -> Option<String> {
             return None;
         }
         vec![root.join(COMMANDS_DIR).join(format!("{name}.md"))]
+    } else if let Some(name) = key.strip_prefix("agent:") {
+        if !plain_name(name) {
+            return None;
+        }
+        vec![root.join(AGENTS_DIR).join(format!("{name}.md"))]
     } else if let Some(b) = config_bundle(root, key) {
         b
     } else {

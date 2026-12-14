@@ -213,6 +213,9 @@ pub struct Task {
     pub roles: bool,
     /// Toolset 17 (H5f): the role `implementer` writes — in a worktree of its own (`subwork`), never in the project.
     pub implementer: bool,
+    /// Toolset 24 (H7): `agent` names one of the project's or the person's agents (`.dxtutor/agents/<name>.md`): its
+    /// prompt and its read tools, in place of a role.
+    pub agents: bool,
 }
 
 const IMPLEMENTER_PROMPT: &str = "És um sub-agente implementador do Co-Dev do dxtutor IDE. Trabalhas numa cópia \
@@ -284,11 +287,16 @@ impl Tool for Task {
                 "additionalProperties": false
             });
         }
-        json!({
+        let mut schema = json!({
             "type": "object",
             "properties": {
                 "description": {"type": "string", "description": "3-6 palavras"},
                 "prompt": {"type": "string", "description": "o que fazer, com o contexto necessário"},
+                "agent": if self.agents {
+                    json!({"type": "string", "description": "o nome de um agente do projecto ou da pessoa (listados no system prompt): o prompt e as ferramentas dele, no lugar do role"})
+                } else {
+                    Value::Null
+                },
                 "role": if self.implementer {
                     json!({
                         "enum": ["explorer", "reviewer", "tester", "architect", "implementer"],
@@ -303,7 +311,13 @@ impl Tool for Task {
             },
             "required": ["description", "prompt"],
             "additionalProperties": false
-        })
+        });
+        if !self.agents {
+            if let Some(p) = schema["properties"].as_object_mut() {
+                p.remove("agent");
+            }
+        }
+        schema
     }
     fn read_only(&self) -> bool {
         true
@@ -323,8 +337,30 @@ impl Tool for Task {
         progress: &(dyn Fn(SubagentStep) + Sync),
     ) -> ToolOutput {
         let prompt = input["prompt"].as_str().unwrap_or_default();
+        // toolset 24 (H7): one of the project's or the person's agents — its prompt and its read tools
+        let agent = match input["agent"]
+            .as_str()
+            .map(str::trim)
+            .filter(|a| self.agents && !a.is_empty())
+        {
+            None => None,
+            Some(name) => {
+                let all = crate::extensions::all_agents(&ctx.root);
+                match all.iter().find(|a| a.name == name) {
+                    Some(a) => Some(a.clone()),
+                    None => {
+                        let names: Vec<&str> = all.iter().map(|a| a.name.as_str()).collect();
+                        return ToolOutput::err(if names.is_empty() {
+                            format!("não há o agente «{name}»: este projecto e a pessoa não definem agentes")
+                        } else {
+                            format!("não há o agente «{name}»; há: {}", names.join(", "))
+                        });
+                    }
+                }
+            }
+        };
         // H5f: an implementer works in a worktree of its own, with the file tools
-        let implementer = self.implementer && input["role"] == "implementer";
+        let implementer = agent.is_none() && self.implementer && input["role"] == "implementer";
         let work = if implementer {
             match super::subwork::SubWork::start(&ctx.root) {
                 Ok(w) => Some(w),
@@ -336,7 +372,9 @@ impl Tool for Task {
         let tools: Vec<Arc<dyn Tool>> = coding_tools(&ToolsetOptions::default())
             .into_iter()
             .filter(|t| {
-                if implementer {
+                if let Some(a) = &agent {
+                    t.read_only() && a.tools.iter().any(|n| n == t.name())
+                } else if implementer {
                     IMPLEMENTER_TOOLS.contains(&t.name())
                 } else {
                     t.read_only()
@@ -346,18 +384,26 @@ impl Tool for Task {
         let mut cfg = AgentConfig::new(self.spec.model.clone());
         cfg.effort = self.spec.effort;
         cfg.max_iterations = 30;
-        let role = if self.roles {
-            input["role"].as_str().unwrap_or("explorer")
+        let role = if let Some(a) = &agent {
+            format!("agent:{}", a.name)
+        } else if self.roles {
+            input["role"].as_str().unwrap_or("explorer").to_string()
         } else {
-            "explorer"
+            "explorer".to_string()
         };
-        progress(SubagentStep::Started {
-            role: role.to_string(),
-        });
-        let brief = if implementer {
-            IMPLEMENTER_PROMPT
+        progress(SubagentStep::Started { role: role.clone() });
+        let brief = if let Some(a) = &agent {
+            format!(
+                "És um sub-agente do Co-Dev do dxtutor IDE, com o papel que o projecto definiu abaixo. Só tens \
+                 ferramentas de leitura ({}): nada do que fazes muda o projecto. Responde com um relatório curto e \
+                 factual, com caminhos e linhas.\n\n{}",
+                a.tools.join(", "),
+                a.prompt
+            )
+        } else if implementer {
+            IMPLEMENTER_PROMPT.to_string()
         } else {
-            role_brief(role)
+            role_brief(&role).to_string()
         };
         cfg.system = vec![SystemBlock {
             text: format!("{brief} {}", self.spec.lang.reply_rule()),

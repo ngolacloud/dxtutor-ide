@@ -29,6 +29,17 @@ pub const BETA_COMPACTION: &str = "compact-2026-01-12";
 /// The smallest threshold the server takes for the compaction trigger.
 pub const MIN_COMPACTION_AT: u64 = 50_000;
 /// Modelo por omissão do Co-Dev.
+/// H7: the web search server tool. The basic variant on purpose: the dynamic-filtering ones (`_20260209` and
+/// later) run in a code-execution container whose id would have to be carried across a `pause_turn` and the
+/// turns of the conversation; this one needs nothing but the request.
+pub const WEB_SEARCH_TOOL: &str = "web_search_20250305";
+/// The name the model calls it by (`server_tool_use.name`).
+pub const WEB_SEARCH_NAME: &str = "web_search";
+/// H7: the tool search server tool (natural-language queries), present whenever a tool is deferred. GA, no beta.
+pub const TOOL_SEARCH_TOOL: &str = "tool_search_tool_bm25_20251119";
+/// The name the model calls it by (`server_tool_use.name`).
+pub const TOOL_SEARCH_NAME: &str = "tool_search_tool_bm25";
+
 pub const DEFAULT_MODEL: &str = "claude-opus-5-5";
 
 /// Uma mensagem no formato da API. As `system` a meio vão com o conteúdo como texto
@@ -142,19 +153,32 @@ pub fn body(req: &Request) -> Result<Value, ProviderError> {
                 .collect(),
         );
     }
-    if !req.tools.is_empty() {
-        b["tools"] = Value::Array(
-            req.tools
-                .iter()
-                .map(|t| {
-                    let mut d = json!({ "name": t.name, "description": t.description, "input_schema": t.input_schema });
-                    if t.eager {
-                        d["eager_input_streaming"] = Value::Bool(true);
-                    }
-                    d
-                })
-                .collect(),
+    let mut tools: Vec<Value> = req
+        .tools
+        .iter()
+        .map(|t| {
+            let mut d = json!({ "name": t.name, "description": t.description, "input_schema": t.input_schema });
+            if t.eager {
+                d["eager_input_streaming"] = Value::Bool(true);
+            }
+            if req.deferred.contains(&t.name) {
+                d["defer_loading"] = Value::Bool(true);
+            }
+            d
+        })
+        .collect();
+    // after the client tools, always in the same place: the request prefix does not move. The tool search comes
+    // only when something is deferred (a request with every tool deferred is refused), and is never deferred itself
+    if tools.iter().any(|t| t["defer_loading"] == true) {
+        tools.push(json!({ "type": TOOL_SEARCH_TOOL, "name": TOOL_SEARCH_NAME }));
+    }
+    if let Some(n) = req.web_search {
+        tools.push(
+            json!({ "type": WEB_SEARCH_TOOL, "name": WEB_SEARCH_NAME, "max_uses": n.max(1) }),
         );
+    }
+    if !tools.is_empty() {
+        b["tools"] = Value::Array(tools);
     }
     if req.fallbacks {
         b["fallbacks"] = json!("default");
@@ -390,6 +414,78 @@ mod tests {
         assert_eq!(b["tools"][1]["eager_input_streaming"], true);
         // por omissão, 5 minutos (sem `ttl`)
         assert!(b["system"][1]["cache_control"].get("ttl").is_none());
+    }
+
+    #[test]
+    fn web_search_is_the_last_tool_only_when_the_session_has_it() {
+        let b = body(&req()).unwrap();
+        assert!(b["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|t| t.get("type").is_none()));
+        let mut r = req();
+        r.web_search = Some(5);
+        let b = body(&r).unwrap();
+        let tools = b["tools"].as_array().unwrap();
+        assert_eq!(tools.len(), 3);
+        assert_eq!(tools[0]["name"], "read");
+        assert_eq!(
+            tools[2],
+            json!({"type": WEB_SEARCH_TOOL, "name": "web_search", "max_uses": 5})
+        );
+        // no beta: the server tool is GA
+        assert!(!headers(&Config::new("k"), &r)
+            .iter()
+            .any(|(k, v)| *k == "anthropic-beta" && v.contains("web")));
+        // without client tools it is the only one
+        r.tools.clear();
+        let b = body(&r).unwrap();
+        assert_eq!(b["tools"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn deferred_tools_carry_defer_loading_and_bring_the_search_tool() {
+        let b = body(&req()).unwrap();
+        assert!(b["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|t| t.get("defer_loading").is_none() && t.get("type").is_none()));
+        let mut r = req();
+        r.deferred = vec!["write".into(), "not_a_tool".into()];
+        let b = body(&r).unwrap();
+        let tools = b["tools"].as_array().unwrap();
+        assert_eq!(tools.len(), 3);
+        assert!(tools[0].get("defer_loading").is_none());
+        assert_eq!(tools[1]["name"], "write");
+        assert_eq!(tools[1]["defer_loading"], true);
+        // every definition still goes; the search tool comes last and is never deferred itself
+        assert!(tools[1].get("input_schema").is_some());
+        assert_eq!(
+            tools[2],
+            json!({"type": TOOL_SEARCH_TOOL, "name": "tool_search_tool_bm25"})
+        );
+        assert!(!headers(&Config::new("k"), &r)
+            .iter()
+            .any(|(k, v)| *k == "anthropic-beta" && v.contains("tool")));
+        // nothing that exists deferred: no search tool
+        r.deferred = vec!["not_a_tool".into()];
+        assert_eq!(body(&r).unwrap()["tools"].as_array().unwrap().len(), 2);
+        // with both server tools: the tool search, then the web search
+        r.deferred = vec!["write".into()];
+        r.web_search = Some(5);
+        let b = body(&r).unwrap();
+        let names: Vec<&str> = b["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            names,
+            ["read", "write", "tool_search_tool_bm25", "web_search"]
+        );
     }
 
     #[test]
