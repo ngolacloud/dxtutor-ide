@@ -739,6 +739,23 @@ test("live hunks: opens with reviewEdits, saves before sending, and shows the re
   expect(t.calls).toContain("settled ✓ 1 alteração(ões) aplicada(s)");
 });
 
+test("W1: a validação diz que ficheiros os testes escreveram e foram repostos", async () => {
+  const t = setup();
+  t.setScript(() => {
+    t.emit({
+      kind: "validation",
+      status: "passed",
+      checks: [{ command: "npm test", ok: true, summary: "ok", restored: ["src/__snapshots__/a.snap"] }],
+      baseline: [{ command: "npm test", ok: true, summary: "ok", restored: ["src/__snapshots__/a.snap", "lint.out"] }],
+    });
+    t.emit(done());
+  });
+  await t.chat.send("muda isto");
+  expect(t.calls).toContain(
+    "note validation Validação passou (`npm test`): as alterações provisórias ficam. Os testes/lint escreveram `src/__snapshots__/a.snap`, `lint.out`: repostos como estavam (a validação nunca muda o projecto).",
+  );
+});
+
 test("RF-G06: a pergunta do Co-Dev aparece no chat e o evento é reconhecido", async () => {
   expect(parseAgentEvent({ session: "S1", event: { kind: "question", text: "cursor ou página?" } })).not.toBeNull();
   const t = setup();

@@ -172,7 +172,7 @@ const mode = (): Mode => bridge.monolith.mode as Mode;
 /* ───── wire the use cases ───── */
 const doTool = makeDoTool({ workspace, terminal, providers, notifier, presenter, gate, clock, rules, mode, copy,
   /* em Manual/Assistido a edição é revista no editor, bloco a bloco */
-  proposals: { propose: (p, content, reason) => proposeInEditor(p, content, reason) } });
+  proposals: { propose: (p, content, reason, opts) => proposeInEditor(p, content, reason, opts) } });
 
 const liveChat = makeLiveChat({
   replyLanguage,
@@ -255,9 +255,9 @@ export const localProposals = makeLocalProposals({
   flush: () => bridge.flushSave(),
 });
 /** Review `content` for the file `key` (an editor/FS key) in the editor, block by block. */
-export function proposeInEditor(key: string, content: string, reason: string): Promise<ProposalResult> {
+export function proposeInEditor(key: string, content: string, reason: string, opts: { auto?: boolean } = {}): Promise<ProposalResult> {
   const pre = bridge.root();
-  return localProposals.propose(key.startsWith(pre) ? key.slice(pre.length) : key, content, reason);
+  return localProposals.propose(key.startsWith(pre) ? key.slice(pre.length) : key, content, reason, opts);
 }
 services.proposals = { proposeInEditor };
 
