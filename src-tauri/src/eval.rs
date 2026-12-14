@@ -26,6 +26,8 @@ use tutor_agent::{AgentEvent, TurnOutcome};
 
 use crate::codev_agent::{self, StartSpec};
 
+pub mod claude_code;
+
 /// One task of the suite.
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -573,6 +575,12 @@ mod tests {
         let langs: std::collections::BTreeSet<&str> =
             ts.iter().map(|t| t.language.as_str()).collect();
         assert!(langs.len() >= 4, "{langs:?}");
+        // H8: the hard ones — changes across files, a symptom to debug, a request that needs the docs
+        let hard = ts
+            .iter()
+            .filter(|t| ["multi-file", "debug", "ambiguous"].contains(&t.category.as_str()))
+            .count();
+        assert!(hard >= 5, "{hard} hard tasks");
     }
 
     #[test]

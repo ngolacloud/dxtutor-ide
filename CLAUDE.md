@@ -2912,7 +2912,9 @@ Python, JavaScript, Go e DevOps/Platform, só com a biblioteca padrão) com o ME
 uma vez com «decide tu»), e escreve em `evals/results/` a taxa de resolvidas, tokens, custo e tempo por tarefa. Cada
 fase do `docs/v2/AUDIT-harness.md` mede-se contra a última linha de base. `verify` (sem modelo) prova cada tarefa: por
 resolver falha a verificação, com a solução de referência passa — uma tarefa nova só entra com o `verify` verde. Ver
-`evals/README.md`.
+`evals/README.md`. H8: as tarefas difíceis (`--category multi-file,debug,ambiguous`: várias pastas, só o sintoma, a
+especificação nos `docs/`) e o subcomando `claude-code`, que corre as MESMAS tarefas no Claude Code (`claude -p`, só as
+definições do projecto; `eval::claude_code`, provado com um `claude` falso) — os dois gastam crédito: só com o OK do dono.
 
 ## Boas-vindas e walkthroughs (`ui-app/src/features/welcome/`, r23 F6)
 

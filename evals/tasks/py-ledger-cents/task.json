@@ -1,0 +1,9 @@
+{
+  "id": "py-ledger-cents",
+  "title": "Money as integer cents across the ledger package",
+  "language": "python",
+  "category": "multi-file",
+  "prompt": "Finance reports that some monthly totals are a cent off (docs/issue-412.md has the details). Money must be\ninteger cents end to end in the `ledger` package: read the issue, change the model, the parser, the store, the report\nand the command line, and update the tests that use the old API. Keep the command line's output format.",
+  "check": "python3 -m unittest discover -s tests -q 2>&1",
+  "test": "python3 -m unittest discover -s tests -q"
+}
