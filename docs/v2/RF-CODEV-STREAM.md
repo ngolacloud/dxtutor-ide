@@ -221,13 +221,21 @@ streaming ──hunk_end──► proposed ──(Manual/Assist)──► review
   (`app/editor-overlay.ts`); sem overlay, o markup do editor não muda.
 - Só o intervalo do hunk fica só de leitura: uma edição humana fora dele vai para o ficheiro real; uma
   edição que toca o hunk é recusada (§8 cumprido).
-- `write` de um **ficheiro novo**: o backend transmite os chunks, mas o editor não abre um ficheiro que
-  ainda não existe no disco (I1). "Ver no editor" mostra-o numa pré-visualização (diff vazio → proposto).
+- `write` de um **ficheiro novo** (W3, 2026-12-14): o ficheiro não existe no disco nem nos ficheiros do editor
+  (I1), por isso abre-se num separador próprio (`codev-new`, `ui/proposal-tab.ts`) que o mostra **enquanto é
+  escrito**, com as mesmas classes de linha e as mesmas barras (Pausar/Mais rápido/Parar, depois Aceitar/Rejeitar);
+  é seguido como qualquer bloco. Aceite e relido do disco, o separador dá lugar ao do ficheiro.
+- Uma sessão numa **worktree** (Multi Co-Dev fase 3) escreve outra árvore: os blocos dela nunca se pintam no
+  ficheiro do projecto. W3: decidem-se no editor, bloco a bloco, num separador `codev-wt` sobre o ficheiro DA
+  WORKTREE (`HunkReview.sessionView`; relido quando um bloco é aplicado lá), em vez da proposta só de leitura.
 - A linha que substitui um bloco de código longo no chat (§7) traz o botão «Ask Co-Dev to make the change»,
   que pede a alteração via `edit_lines`/`edit` (F3.2 do `RF-DELONIX-PLANO.md`).
 - "Explain" usa `codev.ask` com intenção `explain`, respondido directamente pelo modelo (sem turno do
   agente), por isso funciona enquanto o turno espera pela decisão do humano.
-- O campo `why` do `hunk_review` ainda vai vazio (o backend não o preenche).
+- O campo `why` do `hunk_review` (W3) é a prosa que o modelo escreveu logo antes da chamada, na mesma resposta
+  (`tutor_agent::agent::call_reasons`: desde a chamada anterior; um lote de chamadas depois de uma só explicação
+  partilha-a; ≤ 400 caracteres). Chega ao anfitrião em `PendingCall.why` e mostra-se na barra de cada bloco
+  (`.hk-why`, nunca traduzido). Sem prosa, nada.
 - `codev.ask` (A2.4) é o ponto único para o menu do editor, Ctrl+I, o painel e o "Explain" dos hunks; o
   `ltAsk` do Learning Track e o `agentStory` do Board mantêm os caminhos actuais (D4 e as fases seguintes).
 
@@ -247,6 +255,10 @@ streaming ──hunk_end──► proposed ──(Manual/Assist)──► review
   com aviso.
 - **D3 → `similar`.**
 - **D4 → depois.** O caminho legado `liveChat` sai quando a A2 estiver a funcionar e o dono confirmar.
+  **W2 (2026-12-14, `docs/v2/AUDIT-harness-2.md` F4):** o `liveChat` fica (é o Co-Dev do browser e dos modelos sem
+  ferramentas nativas), mas deixou de escrever o ficheiro inteiro: o `doTool` propõe SEMPRE no editor
+  (`localProposals`), em todos os modos — onde o modo pergunta o humano decide cada bloco; onde não pergunta os blocos
+  aplicam-se à vista (`propose(…, {auto: true})`, sem barra de revisão), como no Auto do agente v2. Cumpre I1/I2.
 
 Texto original das decisões:
 
@@ -277,6 +289,12 @@ inteiro para mudar uma parte. Decisão: «recusar sempre».
   aceita; o resultado do `bash` leva uma nota para o modelo. Ficam como o comando os deixou (e a nota
   di-lo): o que o git ignora (build, `node_modules`), binários, ficheiros com mais de 768 KB, ficheiros
   apagados, mais de 30 ficheiros de uma vez, e pastas sem git.
+- **I9 — W1 (2026-12-13, `docs/v2/AUDIT-harness-2.md`): nenhuma escrita fora do editor.** O mesmo vale para toda
+  a ferramenta que corre um processo (`Tool::writes_by_process`: `bash`, `run_tests`, `lint`, as ferramentas MCP) e
+  para os hooks do projecto: o `post_tool` corre logo a seguir à chamada e o que escreve é proposto como `<id>~h<n>`;
+  o `stop`, no fim do turno, como `stop-<n>~h<n>` (o humano é avisado). A revisão leva `via` (o comando, a ferramenta
+  ou o hook) e `via_kind` (`command`/`mcp`/`hook`), e o anfitrião di-lo. A validação do Auto corre os testes/lint na
+  sandbox da sessão e repõe o que eles escreveram (`Check.restored`, dito na nota da validação).
 - **Worktrees:** a sessão à vista numa worktree segue-se ao vivo, só de leitura — o ficheiro que está a
   escrever com os blocos que já chegaram, redesenhado no início e no fim de cada bloco
   (`worktrees.followLive`).

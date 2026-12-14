@@ -99,6 +99,8 @@ export const reviewAgentHunks = (sessionId: string, call: string, decisions: Hun
 export const overrideAgentViolation = (sessionId: string, call: string, adr: string): Promise<void> =>
   invoke<void>("codev_agent_override", { sessionId, call, adr });
 
+/** H7: a mensagem escrita com o turno a correr entra nele; `false`: nenhum turno corre. */
+export const interjectAgent = (sessionId: string, text: string): Promise<boolean> => invoke<boolean>("codev_agent_interject", { sessionId, text });
 export const cancelAgent = (sessionId: string): Promise<boolean> => invoke<boolean>("codev_agent_cancel", { sessionId });
 
 export const setAgentMode = (sessionId: string, mode: string): Promise<boolean> =>

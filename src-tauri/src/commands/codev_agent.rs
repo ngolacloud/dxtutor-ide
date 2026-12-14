@@ -305,6 +305,15 @@ pub fn codev_agent_set_mode(session_id: String, mode: String) -> bool {
     codev_agent::set_mode(&session_id, &mode)
 }
 
+/// H7: uma mensagem escrita com o turno a correr entra nesse turno. `false`: nenhum turno corre (a UI manda-a
+/// como um turno seu).
+#[tauri::command]
+pub async fn codev_agent_interject(session_id: String, text: String) -> bool {
+    tauri::async_runtime::spawn_blocking(move || codev_agent::interject(&session_id, &text))
+        .await
+        .unwrap_or(false)
+}
+
 /// Cancela o turno em curso (botão Parar).
 #[tauri::command]
 pub fn codev_agent_cancel(session_id: String) -> bool {
