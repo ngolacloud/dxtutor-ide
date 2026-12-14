@@ -3,6 +3,8 @@
    terminal do dxtutor. O que se sabe de um agente vem do backend (`agents_detect`); aqui ficam o estado de cada
    corrida, o tempo, a ordem e o pedido de aprovação. Sem DOM, sem window, sem Tauri. */
 
+import type { AcpCli } from "./acp";
+
 /** Uma CLI do catálogo do backend e onde está. */
 export interface AgentCli {
   id: string;
@@ -11,6 +13,8 @@ export interface AgentCli {
   /** o caminho no PATH da shell de login; `null`: não instalada */
   found: string | null;
   install: string;
+  /** W4: o ponto de entrada do Agent Client Protocol, quando o agente o tem (as escritas vêm ao editor) */
+  acp?: AcpCli | null;
 }
 
 /** A worktree em que um agente trabalha (só quando a pessoa a pediu). */

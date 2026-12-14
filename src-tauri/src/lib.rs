@@ -10,6 +10,7 @@
 //! the curated gabarito when they passed. `request_hint` uses the offline-safe
 //! provider when no API key is present.
 
+mod acp_host;
 pub mod agent;
 mod agents;
 pub mod arch_rules;
@@ -76,8 +77,9 @@ use commands::agent::{
     arch_scaffold_preview, arch_validate,
 };
 use commands::agents::{
-    agents_detect, agents_spawn, agents_worktree_create, agents_worktree_plan,
-    agents_worktree_remove, agents_worktrees,
+    agents_acp_cancel, agents_acp_permission, agents_acp_prompt, agents_acp_review,
+    agents_acp_start, agents_acp_stop, agents_detect, agents_spawn, agents_worktree_create,
+    agents_worktree_plan, agents_worktree_remove, agents_worktrees,
 };
 use commands::assistant::{
     assistant_cancel, assistant_chat, assistant_chat_stream, assistant_models, get_diagnostics,
@@ -1192,6 +1194,13 @@ pub fn run() {
             agents_worktree_create,
             agents_worktrees,
             agents_worktree_remove,
+            // W4: agentes externos pelo Agent Client Protocol, a escrever pelo editor
+            agents_acp_start,
+            agents_acp_prompt,
+            agents_acp_cancel,
+            agents_acp_review,
+            agents_acp_permission,
+            agents_acp_stop,
             // Multi Co-Dev, fase 3 — worktrees e reservas de ficheiros (commands/codev_worktree.rs)
             codev_worktree_plan,
             codev_worktree_create,
@@ -1462,6 +1471,7 @@ pub fn run() {
             // LSP P6: the language servers end the way the protocol asks (shutdown, exit), reaped
             if let tauri::RunEvent::Exit = event {
                 lsp::shutdown_all(app);
+                acp_host::stop_all();
             }
         });
 }
