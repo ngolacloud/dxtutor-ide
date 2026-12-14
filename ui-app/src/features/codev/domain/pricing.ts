@@ -22,6 +22,9 @@ export const PRICES: Record<string, Price> = {
   "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheRead: 0.01 },
 };
 
+/** H7: one search of Anthropic's web search server tool ($10 per 1,000), as `WEB_SEARCH_USD` in `cost.rs`. */
+export const WEB_SEARCH_USD = 0.01;
+
 /** Custo em dólares, ou `null` se o modelo não estiver na tabela. */
 export function costUSD(model: string, u: Usage): number | null {
   const p = PRICES[model];
@@ -35,7 +38,8 @@ export function costUSD(model: string, u: Usage): number | null {
       u.cache_read_input_tokens * p.cacheRead +
       write5m * p.input * 1.25 +
       write1h * p.input * 2) /
-    M
+      M +
+    (u.web_search_requests ?? 0) * WEB_SEARCH_USD
   );
 }
 

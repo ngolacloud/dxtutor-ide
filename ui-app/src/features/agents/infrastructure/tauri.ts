@@ -5,7 +5,7 @@
 import { invoke, isDesktop, listen, type Invoker } from "../../../platform/tauri/core";
 import { auditClient } from "../../../platform/tauri/audit";
 import type { AgentCli } from "../domain/agents";
-import type { AgentsBackend, AuditPort, PtyPort, Removal, WorktreeInfo, WorktreePlan } from "../application/ports";
+import type { AcpBackend, AcpStarted, AgentsBackend, AuditPort, PtyPort, Removal, WorktreeInfo, WorktreePlan } from "../application/ports";
 
 export const tauriAgents = (desktop: () => boolean, inv: Invoker = invoke): AgentsBackend => ({
   available: () => isDesktop() && desktop(),
@@ -41,3 +41,18 @@ export const tauriAudit = (inv: Invoker = invoke): AuditPort => {
   const c = auditClient(inv);
   return { record: (root, e) => c.record(root, { feature: "agents", ...e }) };
 };
+
+/** W4: os agentes externos pelo Agent Client Protocol (`agents_acp_*`, `acp://event`). */
+export const tauriAcp = (desktop: () => boolean, inv: Invoker = invoke): AcpBackend => ({
+  available: () => isDesktop() && desktop(),
+  start: (root, agent, command) => inv<AcpStarted>("agents_acp_start", { root, agent, command }),
+  prompt: (run, text) => inv<string>("agents_acp_prompt", { run, text }),
+  cancel: (run) => inv<void>("agents_acp_cancel", { run }),
+  review: (run, call, decisions) => inv<void>("agents_acp_review", { run, call, decisions }),
+  permission: (run, request, option) => inv<void>("agents_acp_permission", { run, request, option }),
+  stop: (run) => inv<void>("agents_acp_stop", { run }),
+  onEvent: (cb) => {
+    if (!isDesktop()) return;
+    listen("acp://event", cb).catch(() => {});
+  },
+});

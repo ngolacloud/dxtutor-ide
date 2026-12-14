@@ -160,6 +160,23 @@ export const speechRecognition = (): unknown => {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 };
 
+/** H7: the person turned Anthropic's web search on for the Co-Dev (off by default); it counts for the conversations that
+ *  start after the change — a running one keeps what it started with (the tool is part of the request prefix). */
+export const webSearch = (): boolean => {
+  try {
+    return localStorage.getItem("dx2.webSearch") === "true";
+  } catch {
+    return false;
+  }
+};
+export const setWebSearch = (on: boolean): void => {
+  try {
+    localStorage.setItem("dx2.webSearch", on ? "true" : "false");
+  } catch {
+    /* armazenamento indisponível: vale só nesta execução */
+  }
+};
+
 export const agentV2Enabled = (): boolean => {
   try {
     return localStorage.getItem("dx2.codevLegacy") !== "true";

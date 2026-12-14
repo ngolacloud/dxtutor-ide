@@ -41,45 +41,29 @@ export function makeDoTool(deps: ToolDeps) {
         return true;
       }
       const s = workspace.diffStat(old, nw);
-      const d = presenter.toolEdit(host, {
+      presenter.toolEdit(host, {
         create: old == null,
         shortPath: workspace.shortPath(t.p!),
         add: s.add,
         del: s.del,
         onDiff: () => workspace.openDiff(t.p!, old || "", nw, "proposta do Co-Dev"),
       });
-      /* com o editor à mão, a edição escreve-se nele: só as linhas que mudam, no sítio, e o humano aceita ou
-         rejeita cada bloco (as mesmas hunks do agente v2); o que aceitou já ficou escrito */
-      if (approvalFor(mode, { kind: "edit" }, rules) === "ask" && deps.proposals) {
-        const r = await deps.proposals.propose(t.p!, nw, "proposta do Co-Dev");
-        if (!r.applied) {
-          notifier.log("humano", copy("rejectedEditLog", { path: workspace.shortPath(t.p!) }));
-          return false;
-        }
-        presenter.trackFile(t.p!);
-        providers.trackUsage(providers.provFor(role || "code"), 900 + s.add * 40);
-        notifier.log(providers.speakerLabel(role || "code"), (old == null ? "criou " : "editou ") + workspace.shortPath(t.p!) + ` (${r.applied}/${r.total} blocos aceites)`);
-        return true;
+      /* W2 (AUDIT-harness-2 F4): a edição escreve-se SEMPRE no editor — só as linhas que mudam, no sítio, nunca o
+         ficheiro inteiro. Quando o modo pede, o humano aceita ou rejeita cada bloco (as mesmas hunks do agente v2);
+         quando não pede, os blocos aplicam-se à vista, como no Auto do agente v2. Só fica escrito o que foi aceite. */
+      const ask = approvalFor(mode, { kind: "edit" }, rules) === "ask";
+      const r = await deps.proposals.propose(t.p!, nw, "proposta do Co-Dev", { auto: !ask });
+      if (!r.applied) {
+        notifier.log("humano", copy("rejectedEditLog", { path: workspace.shortPath(t.p!) }));
+        return false;
       }
-      if (approvalFor(mode, { kind: "edit" }, rules) === "ask") {
-        const v = await gate.ask(d, [
-          { l: "Aprovar edição", v: 1, pri: 1, done: "✓ aprovada por ti" },
-          { l: "Rejeitar", v: 0, done: "✗ rejeitada por ti" },
-        ]);
-        if (!v) {
-          notifier.log("humano", copy("rejectedEditLog", { path: workspace.shortPath(t.p!) }));
-          return false;
-        }
-      }
-      workspace.write(t.p!, nw);
       presenter.trackFile(t.p!);
-      workspace.openTab({ id: t.p!, title: t.p!.split("/").pop(), kind: "file", path: t.p! }, false);
       providers.trackUsage(providers.provFor(role || "code"), 900 + s.add * 40);
       notifier.log(
         providers.speakerLabel(role || "code"),
-        (old == null ? "criou " : "editou ") + workspace.shortPath(t.p!) + ` (+${s.add} −${s.del})`,
+        (old == null ? "criou " : "editou ") + workspace.shortPath(t.p!) + ` (${r.applied}/${r.total} blocos aceites)`,
       );
-      await clock.beat(360, signal);
+      if (!ask) await clock.beat(360, signal);
       return true;
     }
 

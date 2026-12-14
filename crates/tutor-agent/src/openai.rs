@@ -478,6 +478,7 @@ impl Accumulator {
                 cache_read_input_tokens: cached,
                 cache_creation_input_tokens: 0,
                 cache_creation_1h_input_tokens: 0,
+                web_search_requests: 0,
             };
             go(emit(StreamEvent::Usage(self.usage)))?;
         }
@@ -1015,7 +1016,8 @@ mod tests {
                 output_tokens: 40,
                 cache_read_input_tokens: 1000,
                 cache_creation_input_tokens: 0,
-                cache_creation_1h_input_tokens: 0
+                cache_creation_1h_input_tokens: 0,
+                web_search_requests: 0,
             }
         );
         assert!(evs.contains(&StreamEvent::BlockStart {

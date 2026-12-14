@@ -93,6 +93,9 @@ pub struct Request {
     pub compaction: bool,
     /// TTL dos breakpoints do system prompt ([`CacheTtl`]).
     pub cache_ttl: CacheTtl,
+    /// H7: Anthropic's web search server tool, with at most this many searches per request (`None`: off).
+    /// Only the Anthropic API has it; the other providers ignore it.
+    pub web_search: Option<u32>,
     /// H7: the tools (by name) that load only when the model looks them up with Anthropic's tool search server tool
     /// (`defer_loading`); every definition still goes in the request. Only the Anthropic API has it; the other
     /// providers send them as always.
@@ -114,6 +117,7 @@ impl Request {
             resume_paused: false,
             compaction: true,
             cache_ttl: CacheTtl::FiveMinutes,
+            web_search: None,
             deferred: vec![],
         }
     }
@@ -159,6 +163,9 @@ pub struct Usage {
     /// A parte de `cache_creation_input_tokens` escrita com TTL de 1 hora
     /// (`usage.cache_creation.ephemeral_1h_input_tokens`): custa 2× a entrada, não 1,25×.
     pub cache_creation_1h_input_tokens: u64,
+    /// H7: searches the server's web search tool ran (`usage.server_tool_use.web_search_requests`),
+    /// billed apart from the tokens.
+    pub web_search_requests: u64,
 }
 
 /// A resposta completa de um pedido.

@@ -129,6 +129,10 @@ pub struct StartSpec {
     /// workspace). Its test/lint commands replace `test_cmd`/`lint_cmd`, its instruction files join the
     /// root's, and a chat request may change only its files without asking. Ignored on a resume.
     pub project: Option<String>,
+    /// H7: the person turned web search on — the session gets Anthropic's web search server tool when its provider
+    /// is Claude (the API key's own; never through the organisation's gateway, which may not have it). Saved with the
+    /// session (`scopes`); ignored on a resume.
+    pub web_search: bool,
 }
 
 /// H1: the OS sandbox of a session (`None`: off by the spec, by a trusted project file, or not
@@ -267,6 +271,9 @@ pub fn provider_features(provider: &str) -> ProviderFeatures {
     }
 }
 
+/// H7: at most this many web searches in one request to the model (the server tool's `max_uses`): enough to look
+/// a question up from a few angles, not an open-ended crawl ($0.01 each, plus the tokens of their results).
+pub const WEB_SEARCHES_PER_REQUEST: u32 = 5;
 /// H7: from this many MCP tools a new Claude session defers them (Anthropic's tool search loads the ones the model looks
 /// up): below it, their definitions cost less than a search round; at it, they start to crowd the choice of tools.
 pub const DEFER_MCP_TOOLS_AT: usize = 10;
@@ -488,10 +495,14 @@ struct Session {
     /// H1b: the allowlist proxy of this session's sandbox (stops with the session).
     _net_proxy: Option<tutor_agent::net_proxy::Proxy>,
     startup_notices: Vec<String>,
+    /// H7: the MCP servers this session connected, by name — their prompts (`/mcp__…`) and resources (`@mcp:…`)
+    mcp_clients: mcp::catalog::Clients,
     /// Live hunks on ([`StartSpec::review_edits`]).
     review_edits: bool,
     /// The project's test/lint commands: Auto mode validates provisional hunks with them.
     checks: Vec<String>,
+    /// W1: the session's OS sandbox — the Auto validation runs the checks in it, like `run_tests`/`lint`.
+    sandbox: Option<Arc<tutor_agent::os_sandbox::OsSandbox>>,
     /// tool_use_id → the hunks of a call waiting in `hunk_review`.
     review: Mutex<HashMap<String, Vec<String>>>,
     /// Where accepted hunks are recorded, and for which issue (A5, RF-CODEV-STREAM §9).
@@ -901,6 +912,10 @@ pub fn start(
                     spec.lint_cmd.clone().filter(|c| !c.trim().is_empty()),
                 ),
             };
+            let mut scopes = session_scopes(&spec);
+            if spec.web_search && provider == "claude" {
+                scopes.push(session::SCOPE_WEB_SEARCH.to_string());
+            }
             let meta = SessionMeta {
                 id: new_id(),
                 root: root_s.clone(),
@@ -921,7 +936,7 @@ pub fn start(
                 mcp_tools: vec![], // preenchido abaixo, depois de ligar os servidores
                 provider,
                 lang: spec.lang.clone().filter(|l| !l.trim().is_empty()),
-                scopes: session_scopes(&spec),
+                scopes,
                 worktree: worktree.map(|w| w.display().to_string()),
                 project,
             };
@@ -968,6 +983,7 @@ pub fn start(
         session_sandbox(&root, &work_root, &spec, &mut notes, &mut web_domains);
     let mut meta = meta;
     let new_session = log.is_none();
+    let mcp_clients = Mutex::new(mcp::catalog::Clients::new());
     let connected = if meta.toolset >= 3 {
         // a remote server signs in with the OAuth tokens in the keychain; a tool whose definition is
         // not the pinned one (next to the trust store) stays out until the human approves it
@@ -976,6 +992,7 @@ pub fn start(
             sandbox: sandbox.as_deref(),
             pins: pin_file.as_deref(),
             tokens: Some(crate::codev_mcp::os_tokens()),
+            clients: Some(&mcp_clients),
         };
         let (tools, mut n, _) =
             mcp::connect_all_with(&mcp_servers(&root, &spec, &mut notes), &work_root, &opts);
@@ -1018,6 +1035,9 @@ pub fn start(
     // the human's review pauses often pass 5 minutes: the prefix (tools + system) lives an hour
     if meta.provider == "claude" {
         acfg.cache_ttl = CacheTtl::OneHour;
+    }
+    if meta.has_web_search() {
+        acfg.web_search = Some(WEB_SEARCHES_PER_REQUEST);
     }
     if meta.has_deferred_tools() {
         acfg.deferred = meta.mcp_tools.iter().map(|d| d.exposed.clone()).collect();
@@ -1181,9 +1201,11 @@ pub fn start(
         flow,
         notes: Mutex::new(first_notes),
         startup_notices: notes,
+        mcp_clients: mcp_clients.into_inner().unwrap_or_default(),
         _net_proxy: net_proxy,
         review_edits: spec.review_edits,
         checks,
+        sandbox: sandbox.clone(),
         review: Mutex::new(HashMap::new()),
         change_log: spec.change_log.clone(),
         issue_key: Mutex::new(spec.issue_key.clone().filter(|k| !k.trim().is_empty())),
@@ -1362,7 +1384,9 @@ pub fn send_with_images(
     // model is not asked): exit 2 refuses it; their output goes with it as an operator note
     let mut hook_note = None;
     if let (Some(q), Some(h)) = (text.as_deref(), s.agent.hooks.as_ref()) {
-        if q.trim() != extensions::COMPACT_COMMAND_LINE {
+        if q.trim() != extensions::COMPACT_COMMAND_LINE
+            && q.trim() != mcp::catalog::LIST_COMMAND_LINE
+        {
             let (outcome, failed) = h.prompt_submit(q);
             for text in failed {
                 (*on_event)(AgentEvent::Notice { text });
@@ -1619,7 +1643,11 @@ pub fn send_with_images(
                             checks: vec![],
                             baseline: vec![],
                         });
-                        let b = hunks::run_checks(&session.checks, &session.agent.ctx);
+                        let b = hunks::run_checks(
+                            &session.checks,
+                            &session.agent.ctx,
+                            session.sandbox.as_deref(),
+                        );
                         auto.borrow_mut().baseline = Some(b);
                     }
                     return Decision::Hunks {
@@ -1637,11 +1665,11 @@ pub fn send_with_images(
                     reason
                 }
             };
-            // E1: a change a `bash` wrote (put back and proposed): the review says which command
+            // E1/W1: a change a command, an MCP tool or a hook wrote (put back and proposed): the review says who
             let reason = match call.input.get("via").and_then(|v| v.as_str()) {
-                Some(cmd) => format!(
-                    "o comando `{}` mudou este ficheiro — {reason}",
-                    clip_cmd(cmd)
+                Some(via) => format!(
+                    "{} — {reason}",
+                    via_label(call.input.get("via_kind").and_then(|v| v.as_str()), via)
                 ),
                 None => reason,
             };
@@ -1663,11 +1691,13 @@ pub fn send_with_images(
                 .get(&call.id)
                 .cloned()
                 .unwrap_or_default();
+            notify_hooks(&session, format!("o Co-Dev espera que revejas: {reason}"));
             emit(AgentEvent::HunkReview {
                 call: call.id.clone(),
                 hunks: call.hunks.clone(),
                 reason,
-                why: None,
+                // W3: the model's own words for the change, so the Dev sees why each block, not only what
+                why: call.why.clone(),
                 violations,
             });
             asked_human.set(true);
@@ -1693,6 +1723,10 @@ pub fn send_with_images(
             .lock()
             .unwrap()
             .insert(call.id.clone(), (tx, suggested_rule.clone()));
+        notify_hooks(
+            &session,
+            format!("o Co-Dev espera pela tua decisão ({}): {reason}", call.name),
+        );
         on_approval(&ApprovalRequest {
             call: call.clone(),
             reason,
@@ -1831,10 +1865,36 @@ pub fn send_with_images(
         text.as_deref().unwrap_or("(repetição do último pedido)"),
         now_ms() as u64,
     ));
+    // H7: an MCP prompt of the session (`/mcp__<server>__<prompt> args`), asked of its server once
+    let mut mcp_prompt = text
+        .as_deref()
+        .and_then(|q| mcp::catalog::expand_prompt(&s.mcp_clients, q));
     let r = match text {
         // H5b: `/compact` summarizes the conversation now (no request to answer)
         Some(q) if q.trim() == extensions::COMPACT_COMMAND_LINE => {
             s.agent.compact_now(&mut t, &mut on_loop_event)
+        }
+        // H7: `/mcp` lists the prompts and resources of the session's MCP servers (for the person)
+        Some(q) if q.trim() == mcp::catalog::LIST_COMMAND_LINE => {
+            emit(AgentEvent::Notice {
+                text: mcp::catalog::listing(&s.mcp_clients),
+            });
+            let outcome = TurnOutcome::Done { truncated: false };
+            emit(AgentEvent::Done {
+                outcome: outcome.clone(),
+            });
+            Ok(outcome)
+        }
+        // H7: an MCP prompt the server could not give is said, and nothing goes to the model
+        Some(_) if matches!(mcp_prompt, Some(Err(_))) => {
+            if let Some(Err(e)) = mcp_prompt.take() {
+                emit(AgentEvent::Notice { text: e });
+            }
+            let outcome = TurnOutcome::Done { truncated: false };
+            emit(AgentEvent::Done {
+                outcome: outcome.clone(),
+            });
+            Ok(outcome)
         }
         Some(q) => {
             // slash commands do projecto (.dxtutor/commands): o modelo recebe o prompt expandido. Um que a análise de
@@ -1847,6 +1907,19 @@ pub fn send_with_images(
                     ),
                 });
             }
+            // H7: an MCP prompt of the session (`/mcp__<server>__<prompt> args`) is the request
+            let q = match mcp_prompt.take() {
+                Some(Ok(prompt)) => prompt,
+                _ => q,
+            };
+            // H7: the resources the person mentioned (`@mcp:<server>:<uri>`) go with it, as data
+            let q = {
+                let (blocks, failed) = mcp::catalog::attach_resources(&s.mcp_clients, &q);
+                for text in failed {
+                    emit(AgentEvent::Notice { text });
+                }
+                format!("{q}{blocks}")
+            };
             let q = match extensions::expand(&s.project_root, &q) {
                 // E3: the host computes the plan from the folder as it is and gives it with the request
                 Some((name, prompt)) if name == extensions::REVERSE_COMMAND => {
@@ -1934,6 +2007,16 @@ pub fn send_with_images(
         .into(),
     );
     audit(&s, e);
+    // H7: a message that arrived after the turn's last request never reached the model: say so
+    let late = s.agent.take_inbox();
+    if !late.is_empty() {
+        emit(AgentEvent::Notice {
+            text: format!(
+                "o turno acabou antes de ler: «{}» — envia-o outra vez",
+                late.join(" · ")
+            ),
+        });
+    }
     if let Some(done) = held_done.take() {
         emit(done);
     }
@@ -2765,6 +2848,7 @@ fn settle_flow(s: &Session, emit: &dyn Fn(AgentEvent)) {
     };
     let question = s.flow.question.lock().unwrap().clone();
     if let Some(q) = question {
+        notify_hooks(s, format!("o Co-Dev perguntou: {q}"));
         emit(AgentEvent::Question { text: q.clone() });
         let issue = s.issue_key.lock().unwrap().clone();
         if let Some(k) = &issue {
@@ -2815,7 +2899,7 @@ fn settle_flow(s: &Session, emit: &dyn Fn(AgentEvent)) {
             None => "a issue está em Review".to_string(),
         };
         if !s.checks.is_empty() {
-            let checks = hunks::run_checks(&s.checks, &s.agent.ctx);
+            let checks = hunks::run_checks(&s.checks, &s.agent.ctx, s.sandbox.as_deref());
             let passed = checks.iter().all(|c| c.ok);
             let summary = checks
                 .iter()
@@ -2985,7 +3069,7 @@ fn validate(s: &Session, turn: AutoTurn, emit: &dyn Fn(AgentEvent)) {
         checks: vec![],
         baseline: baseline.clone(),
     });
-    let after = hunks::run_checks(&s.checks, &s.agent.ctx);
+    let after = hunks::run_checks(&s.checks, &s.agent.ctx, s.sandbox.as_deref());
     let broken = hunks::broke(&baseline, &after);
     if broken.is_empty() {
         emit(AgentEvent::Validation {
@@ -3183,6 +3267,16 @@ fn session_system(root: &Path, review_edits: bool, lang: ReplyLang) -> Vec<(Stri
     v
 }
 
+/// E1/W1: who changed a file that comes back for review (`via_kind`: `command`, `mcp`, `hook`; a session from
+/// before W1 has none — it was a `bash`).
+fn via_label(kind: Option<&str>, via: &str) -> String {
+    match kind {
+        Some("mcp") => format!("a ferramenta MCP `{}` mudou este ficheiro", clip_cmd(via)),
+        Some("hook") => format!("o hook do projecto `{}` mudou este ficheiro", clip_cmd(via)),
+        _ => format!("o comando `{}` mudou este ficheiro", clip_cmd(via)),
+    }
+}
+
 /// A command as it goes in a review's reason: one line, at most 80 characters.
 fn clip_cmd(cmd: &str) -> String {
     let line = cmd.lines().next().unwrap_or_default();
@@ -3194,6 +3288,19 @@ fn clip_cmd(cmd: &str) -> String {
 }
 
 /// Espera pela decisão da UI, desistindo se a sessão for cancelada.
+/// H7: the project's `notification` hooks — the Co-Dev waits for the person. Off the turn's thread: they decide
+/// nothing and must not delay the question.
+fn notify_hooks(s: &Session, message: String) {
+    let Some(h) = s.agent.hooks.clone().filter(|h| h.has_notification()) else {
+        return;
+    };
+    std::thread::spawn(move || {
+        for n in h.notification(&message) {
+            eprintln!("{n}");
+        }
+    });
+}
+
 fn wait_decision(rx: &mpsc::Receiver<Decision>, cancel: &AtomicBool) -> Decision {
     loop {
         match rx.recv_timeout(Duration::from_millis(200)) {
@@ -3674,7 +3781,9 @@ fn trust_key(kind: &str) -> Result<String, String> {
         "sandbox" => tutor_agent::os_sandbox::CONFIG_FILE.to_string(),
         "llm" => tutor_llm::gateway::PROJECT_FILE.to_string(),
         "permissions" => Rules::PROJECT_REL.to_string(),
-        k if k.starts_with("skill:") || k.starts_with("command:") => k.to_string(),
+        k if k.starts_with("skill:") || k.starts_with("command:") || k.starts_with("agent:") => {
+            k.to_string()
+        }
         other => return Err(format!("tipo desconhecido: {other}")),
     })
 }
@@ -3694,7 +3803,9 @@ pub fn trust_reviewed(
     let store = store.ok_or("sem HOME para guardar a confiança")?;
     let root_p = Path::new(root.trim());
     let report = tutor_agent::integrity::report_for(root_p, &key, Some(store));
-    if (key.starts_with("skill:") || key.starts_with("command:")) && report.is_none() {
+    if (key.starts_with("skill:") || key.starts_with("command:") || key.starts_with("agent:"))
+        && report.is_none()
+    {
         return Err(format!("{key}: não existe neste projecto"));
     }
     let fp = tutor_agent::integrity::fingerprint_of(root_p, &key)
@@ -3770,6 +3881,19 @@ pub fn history(id: &str) -> Result<Vec<HistoryItem>, String> {
 }
 
 /// Cancela o turno em curso (o loop pára no próximo ponto de verificação).
+/// H7: a message the person wrote while the session's turn runs. It enters that turn (with the results of the
+/// calls being answered, or as a new message when the model had just finished). `false`: no turn runs — the UI
+/// sends it as a turn of its own.
+pub fn interject(id: &str, text: &str) -> bool {
+    let Ok(s) = get(id) else { return false };
+    let text = text.trim();
+    if text.is_empty() || !s.busy.load(Ordering::SeqCst) {
+        return false;
+    }
+    s.agent.inbox.lock().unwrap().push(text.to_string());
+    true
+}
+
 pub fn cancel(id: &str) -> bool {
     match get(id) {
         Ok(s) => {
@@ -3795,6 +3919,14 @@ pub fn close_keeping(id: &str, keep_worktree: bool) -> bool {
     let Some(s) = sessions().lock().unwrap().remove(id) else {
         return false;
     };
+    // H7: the project's session_end hooks (they decide nothing; off the caller's thread)
+    if let Some(h) = s.agent.hooks.clone() {
+        std::thread::spawn(move || {
+            for n in h.session_end("closed") {
+                eprintln!("{n}");
+            }
+        });
+    }
     if let Some(db) = &s.change_log {
         if let Ok(mut st) = tutor_board::project::ProjectStore::open(db) {
             let _ = st.release_session_claims(&claim_scope(&s.project_root).0, &s.id);
@@ -3879,6 +4011,27 @@ mod tests {
 
     fn key(k: &'static str) -> impl Fn(&str) -> Option<String> {
         move |_| Some(k.to_string())
+    }
+
+    /// W1: the review of a file that comes back says who wrote it (a session from before W1 has no kind).
+    #[test]
+    fn the_review_says_who_wrote_the_file() {
+        assert_eq!(
+            via_label(Some("command"), "cargo fmt"),
+            "o comando `cargo fmt` mudou este ficheiro"
+        );
+        assert_eq!(
+            via_label(None, "sed -i x a.txt"),
+            "o comando `sed -i x a.txt` mudou este ficheiro"
+        );
+        assert_eq!(
+            via_label(Some("mcp"), "mcp__fs__write_file"),
+            "a ferramenta MCP `mcp__fs__write_file` mudou este ficheiro"
+        );
+        assert_eq!(
+            via_label(Some("hook"), "npx prettier --write a.ts"),
+            "o hook do projecto `npx prettier --write a.ts` mudou este ficheiro"
+        );
     }
 
     #[test]
@@ -4123,6 +4276,7 @@ mod tests {
             command: Some("make".into()),
             hunks: vec![],
             hook: None,
+            why: None,
         };
         assert!(
             matches!(s.policy.lock().unwrap().decide(&call), Verdict::Ask { .. }),
@@ -4161,6 +4315,7 @@ mod tests {
             command: Some(cmd.into()),
             hunks: vec![],
             hook: None,
+            why: None,
         };
         assert!(matches!(
             s.policy.lock().unwrap().decide(&bash("cargo build")),
@@ -4279,6 +4434,49 @@ mod tests {
         bad.root = other.path().display().to_string();
         assert!(start(bad, &key("sk"), None).is_err());
         assert!(start(spec(Some("../fora".into()), "x"), &key("sk"), None).is_err());
+    }
+
+    #[test]
+    fn web_search_is_the_persons_choice_only_with_claude_and_a_resume_keeps_it() {
+        let proj = tempfile::tempdir().unwrap();
+        let base = tempfile::tempdir().unwrap();
+        let root = proj.path().display().to_string();
+        let spec = |provider: &str, on: bool, resume: Option<String>| StartSpec {
+            root: root.clone(),
+            provider: Some(provider.into()),
+            web_search: on,
+            resume,
+            sessions_base: Some(base.path().to_path_buf()),
+            ..Default::default()
+        };
+        let id = start(spec("claude", true, None), &key("sk"), None).unwrap();
+        assert_eq!(
+            get(&id).unwrap().agent.cfg.web_search,
+            Some(WEB_SEARCHES_PER_REQUEST)
+        );
+        close(&id);
+        // a resume keeps it even when the switch is off now (the request prefix cannot change) ...
+        let rid = start(spec("claude", false, Some(id.clone())), &key("sk"), None).unwrap();
+        assert_eq!(
+            get(&rid).unwrap().agent.cfg.web_search,
+            Some(WEB_SEARCHES_PER_REQUEST)
+        );
+        close(&rid);
+        // ... a conversation started with it off never has it
+        let off = start(spec("claude", false, None), &key("sk"), None).unwrap();
+        assert_eq!(get(&off).unwrap().agent.cfg.web_search, None);
+        close(&off);
+        // and another provider never gets it, whatever the switch says
+        let other = start(spec("ollama", true, None), &key("sk"), None).unwrap();
+        assert_eq!(get(&other).unwrap().agent.cfg.web_search, None);
+        close(&other);
+        // nor a session from before the toolset 9, which "has" every scope
+        let old: SessionMeta = serde_json::from_value(serde_json::json!({
+            "id": "s", "root": "/p", "model": "m", "effort": "high", "system": [],
+            "test_cmd": null, "lint_cmd": null, "compaction": true, "created": 1, "toolset": 8,
+        }))
+        .unwrap();
+        assert!(old.has_scope(session::SCOPE_WEB_SEARCH) && !old.has_web_search());
     }
 
     #[test]
@@ -4728,6 +4926,7 @@ mod tests {
             command: None,
             hunks: vec![],
             hook: None,
+            why: None,
         };
         let gate = |c: &PendingCall| guided_gate(&s, c, Verdict::Allow, &HashMap::new());
         let edit = |p: &str| call("edit", serde_json::json!({"path": p}));
@@ -4835,6 +5034,7 @@ mod tests {
             command: None,
             hunks: vec![],
             hook: None,
+            why: None,
         };
         assert_eq!(s.policy.lock().unwrap().decide(&edit), Verdict::Allow);
         set_plan(&id, true).unwrap();
@@ -5174,6 +5374,95 @@ for line in sys.stdin:
         close(&id);
     }
 
+    /// H7: `/mcp` lists the prompts and resources of the session's MCP servers, and an MCP prompt missing a
+    /// required argument is said to the person — neither reaches the model.
+    #[test]
+    fn mcp_prompts_and_resources_are_the_persons_commands() {
+        let proj = tempfile::tempdir().unwrap();
+        let cfg = tempfile::tempdir().unwrap();
+        let store = cfg.path().join("trusted.json");
+        let root = proj.path();
+        std::fs::create_dir_all(root.join(".dxtutor")).unwrap();
+        std::fs::write(
+            root.join("srv.py"),
+            r#"
+import json, sys
+for line in sys.stdin:
+    m = json.loads(line)
+    if "id" not in m or "method" not in m:
+        continue
+    meth, i = m["method"], m["id"]
+    if meth == "initialize":
+        r = {"protocolVersion": m["params"]["protocolVersion"], "capabilities": {"prompts": {}, "resources": {}}}
+    elif meth == "prompts/list":
+        r = {"prompts": [{"name": "review", "description": "revê um PR", "arguments": [{"name": "pr", "required": True}]}]}
+    elif meth == "resources/list":
+        r = {"resources": [{"uri": "docs://adr/1", "name": "ADR 1"}]}
+    else:
+        sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": i, "error": {"code": -32601, "message": "?"}}) + "\n"); sys.stdout.flush(); continue
+    sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": i, "result": r}) + "\n"); sys.stdout.flush()
+"#,
+        )
+        .unwrap();
+        std::fs::write(
+            root.join(".dxtutor/mcp.json"),
+            format!(
+                r#"{{"mcpServers":{{"docs":{{"command":"python3","args":["-I","{}"]}}}}}}"#,
+                root.join("srv.py").display()
+            ),
+        )
+        .unwrap();
+        let r = root.display().to_string();
+        trust_project_file(&r, "mcp", Some(&store)).unwrap();
+        let spec = StartSpec {
+            root: r.clone(),
+            sessions_base: Some(cfg.path().join("s")),
+            trust_store: Some(store.clone()),
+            sandbox: Some(false),
+            ..Default::default()
+        };
+        let id = start(spec, &key("sk"), None).unwrap();
+        let s = get(&id).unwrap();
+        assert!(
+            s.mcp_clients.contains_key("docs"),
+            "a server with no tools connects"
+        );
+        let mut events = vec![];
+        for q in ["/mcp", "/mcp__docs__review"] {
+            let r = send(
+                &id,
+                Some(q.into()),
+                None,
+                &mut |e| events.push(e),
+                &mut |_| panic!("nothing is asked"),
+            );
+            assert_eq!(r.unwrap(), TurnOutcome::Done { truncated: false });
+        }
+        let notices: Vec<&str> = events
+            .iter()
+            .filter_map(|e| match e {
+                AgentEvent::Notice { text } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            notices
+                .iter()
+                .any(|n| n.contains("/mcp__docs__review <pr> — revê um PR")
+                    && n.contains("@mcp:docs:docs://adr/1")),
+            "{notices:?}"
+        );
+        assert!(
+            notices.iter().any(|n| n.contains("precisa de «pr»")),
+            "{notices:?}"
+        );
+        assert!(
+            s.transcript.lock().unwrap().is_empty(),
+            "nothing reached the model"
+        );
+        close(&id);
+    }
+
     #[test]
     fn mode_notes_name_the_mode() {
         assert!(mode_note(Mode::Manual).contains("Manual"));
@@ -5365,7 +5654,7 @@ for line in sys.stdin:
             .checkpoints
             .as_ref()
             .expect("a git repo has checkpoints");
-        let baseline = hunks::run_checks(&s.checks, &s.agent.ctx);
+        let baseline = hunks::run_checks(&s.checks, &s.agent.ctx, s.sandbox.as_deref());
         assert!(baseline[0].ok);
         let cp = cps.snapshot("turn").unwrap();
         std::fs::write(d.path().join("a.txt"), "bad\n").unwrap(); // the provisional hunk
@@ -5403,7 +5692,7 @@ for line in sys.stdin:
     fn auto_validation_keeps_changes_that_break_nothing() {
         let (d, id) = auto_repo("grep -q ok a.txt");
         let s = get(&id).unwrap();
-        let baseline = hunks::run_checks(&s.checks, &s.agent.ctx);
+        let baseline = hunks::run_checks(&s.checks, &s.agent.ctx, s.sandbox.as_deref());
         std::fs::write(d.path().join("a.txt"), "ok, better\n").unwrap();
         let mut evs = vec![];
         let sink = RefCell::new(&mut evs);
@@ -6252,6 +6541,7 @@ for line in sys.stdin:
             command: None,
             hunks: hunks.iter().map(|h| h.to_string()).collect(),
             hook: None,
+            why: None,
         };
         let meta = |removed: u32| HunkMeta {
             removed,
@@ -6310,6 +6600,7 @@ for line in sys.stdin:
             command: None,
             hunks: vec!["e:1".into()],
             hook: None,
+            why: None,
         };
         let metas: HashMap<String, HunkMeta> = [(
             "e:1".to_string(),
@@ -6483,6 +6774,7 @@ for line in sys.stdin:
             command: None,
             hunks: vec![],
             hook: None,
+            why: None,
         };
         // no people defined: an ADR change still asks (never accepted by Auto alone)
         assert!(matches!(

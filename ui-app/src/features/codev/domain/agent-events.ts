@@ -13,6 +13,8 @@ export interface Usage {
   cache_creation_input_tokens: number;
   /** A parte de `cache_creation_input_tokens` escrita com TTL de 1 hora (custa 2× a entrada). */
   cache_creation_1h_input_tokens?: number;
+  /** H7: searches of the web search server tool (each costs $0.01 on top of the tokens). */
+  web_search_requests?: number;
 }
 
 export type StreamEvent =
@@ -67,6 +69,8 @@ export interface ValidationCheck {
   command: string;
   ok: boolean;
   summary: string;
+  /** W1: files the check wrote, put back as they were (the validation never changes the project) */
+  restored?: string[];
 }
 export type HunkEvent =
   | { kind: "hunk_start"; hunk: string; call: string; path: string; op: HunkOp; range: LineRange; base: string | null; old: string }
@@ -215,6 +219,7 @@ export function describeCall(name: string, input: Record<string, unknown>, comma
       const detail = keys.map((k) => (typeof a[k] === "string" || typeof a[k] === "number" ? String(a[k]) : "")).filter(Boolean).join(" ");
       return s("action") + (detail ? ` ${detail}` : "");
     }
+    case "web_search":
     case "tool_search":
       return s("query");
     case "web_fetch":
@@ -389,7 +394,7 @@ export function callDiff(name: string, input: Record<string, unknown>): { path: 
 }
 
 /** Os ficheiros do projecto que só contam depois de o humano confiar neles (`codev_agent_trust`). */
-export type TrustKind = "hooks" | "mcp" | "sandbox" | "llm" | "permissions" | `skill:${string}` | `command:${string}`;
+export type TrustKind = "hooks" | "mcp" | "sandbox" | "llm" | "permissions" | `skill:${string}` | `command:${string}` | `agent:${string}`;
 
 /** What the person decided when trusting (S1): the reason (the backend requires it when the integrity scan found
  *  something high) and the fingerprint of what they reviewed (a change since is refused). */
@@ -411,7 +416,8 @@ export interface IntegrityFinding {
 /** What the integrity scan found in one project skill, command, hooks or MCP config
  *  (mirror of `tutor_agent::integrity::Report`). `key` is what `codev_agent_trust` takes. */
 export interface IntegrityReport {
-  kind: "skill" | "command" | "hooks" | "mcp";
+  /** `plugin` (H7): the report of a plugin fetched for installing (never in the project's list) */
+  kind: "skill" | "command" | "agent" | "hooks" | "mcp" | "plugin";
   name: string;
   key: string;
   fingerprint: string | null;
@@ -509,7 +515,7 @@ export const mcpNeedsAttention = (s: McpServerInfo): boolean =>
   s.active && (s.pending.length > 0 || (s.transport === "http" && (s.auth === "needs_sign_in" || s.auth === "signed_out")));
 
 const CATEGORIES: IntegrityFinding["category"][] = ["injection", "secrets", "network", "destructive", "obfuscation"];
-const REPORT_KINDS: IntegrityReport["kind"][] = ["skill", "command", "hooks", "mcp"];
+const REPORT_KINDS: IntegrityReport["kind"][] = ["skill", "command", "agent", "hooks", "mcp", "plugin"];
 
 export function parseIntegrity(v: unknown): IntegrityReport[] {
   if (!Array.isArray(v)) return [];
