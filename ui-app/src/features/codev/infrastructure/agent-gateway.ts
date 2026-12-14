@@ -65,6 +65,7 @@ export const agentGateway: AgentGateway = {
   send: (s, text, origin, images) => ipc.sendAgent(s, text, origin, images),
   approve: (s, id, allow, reason, remember) => ipc.approveAgent(s, id, allow, reason, remember, pairState.driver()),
   cancel: (s) => ipc.cancelAgent(s),
+  interject: (s, text) => ipc.interjectAgent(s, text),
   setMode: (s, mode) => ipc.setAgentMode(s, mode),
   close: (s, keepWorktree) => ipc.closeAgent(s, keepWorktree),
   async subscribe(h) {
