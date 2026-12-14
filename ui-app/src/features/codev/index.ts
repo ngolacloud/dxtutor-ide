@@ -211,6 +211,8 @@ export const hunkReview = makeHunkReview({
   review: (s, call, d) =>
     localProposals.isLocal(s)
       ? localProposals.review(s, call, d)
+      : external.has(s)
+      ? external.get(s)!(call, d)
       : s === MIRROR
       ? Promise.reject(new Error("Estes hunks são do Co-Dev do anfitrião: decide-os quem conduz, do lado dele."))
       : agentGateway.review(s, call, pairState.canDrive() ? d : d.map((x) => ({ hunk: x.hunk, accept: false, reason: "na sessão PairCode só quem conduz aceita" }))),
@@ -259,7 +261,26 @@ export function proposeInEditor(key: string, content: string, reason: string, op
   const pre = bridge.root();
   return localProposals.propose(key.startsWith(pre) ? key.slice(pre.length) : key, content, reason, opts);
 }
-services.proposals = { proposeInEditor };
+
+/* W4: an external agent over the Agent Client Protocol (features/agents) writes through the same live review:
+   its hunk events are drawn in the editor and the decisions go back to it, never to the Co-Dev's backend. */
+type HunkDecisions = Array<{ hunk: string; accept: boolean; reason?: string }>;
+const external = new Map<string, (call: string, d: HunkDecisions) => Promise<void>>();
+/** Opens the live review to the session `session` (`acp:<run>`); `review` receives its decisions. */
+export function externalHunks(session: string, review: (call: string, d: HunkDecisions) => Promise<void>) {
+  external.set(session, review);
+  return {
+    /** one hunk event as the backend sent it (`AgentEvent` JSON); anything else is ignored */
+    event: (raw: unknown) => {
+      const ev = parseAgentEvent({ session, event: raw });
+      if (ev) hunkReview.sink.event(session, ev.event);
+    },
+    close: () => {
+      external.delete(session);
+    },
+  };
+}
+services.proposals = { proposeInEditor, externalHunks };
 
 /* RF-S09: in a PairCode session the guest mirrors the host's live hunks (read-only there: the
    decisions belong to the host's agent session) */
