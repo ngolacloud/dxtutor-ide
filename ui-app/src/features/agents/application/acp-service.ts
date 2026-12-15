@@ -2,7 +2,9 @@
    Começar (o comando EXACTO no diálogo partilhado, auditado antes e com o resultado; sem auditoria não corre),
    conversar (um pedido de cada vez; a transcrição das `session/update`), responder às permissões que o agente pede
    (a pessoa escolhe uma das opções que ele ofereceu; fechar = recusar) e parar. As escritas do agente NÃO passam
-   por aqui: vão do backend à revisão de hunks do editor (`hunks`), e as decisões voltam ao backend por ela. */
+   por aqui: vão do backend à revisão de hunks do editor (`hunks`), e as decisões voltam ao backend por ela — também
+   as edições que ele escreve sozinho (o pedido de permissão com o diff vira revisão no backend). Os avisos
+   (`notice`) dizem o que não se pôde rever. */
 
 import { acpCommand, parsePermission, reduceUpdate, stopNote, type AcpRun } from "../domain/acp";
 import type { AgentCli } from "../domain/agents";
@@ -48,7 +50,7 @@ export function makeAcpRuns(d: AcpDeps) {
       title: d.copy("acpApproveTitle", { label: cli.label }),
       command,
       scope,
-      list: { heading: d.copy("acpHeading"), items: [d.copy("acpWrites"), d.copy("acpShell"), d.copy("acpOutside")] },
+      list: { heading: d.copy("acpHeading"), items: [d.copy("acpWrites"), d.copy("acpOwnEdits"), d.copy("acpShell"), d.copy("acpOutside")] },
     });
     const entry = { action: "agents.acp.start", command, scope, approved: decision.approved, reason: decision.reason || d.copy("outsidePolicy"), decidedAt: decision.decidedAt };
     try { await d.audit.record(root, entry); } catch (e) { d.notifier.toast(d.copy("noAudit", { error: String(e) })); return null; }
@@ -79,6 +81,12 @@ export function makeAcpRuns(d: AcpDeps) {
     set(id, (r) => ({ ...r, lastAt: now() }));
     if (e.kind === "update") set(id, (r) => ({ ...r, entries: reduceUpdate(r.entries, e.update) }));
     else if (e.kind === "hunk") reviews.get(id)?.event(e.event);
+    else if (e.kind === "notice") {
+      // o backend diz o que não pôde rever: uma edição sem pergunta, ou uma que não ficou como foi aceite
+      const path = typeof e.path === "string" ? e.path : "";
+      if (e.code === "edit_unreviewed") note(id, d.copy("acpEditUnreviewed", { path }), "error");
+      else if (e.code === "edit_differs") note(id, d.copy("acpEditDiffers", { path }), "error");
+    }
     else if (e.kind === "permission") {
       const p = parsePermission(e);
       if (!p) return;

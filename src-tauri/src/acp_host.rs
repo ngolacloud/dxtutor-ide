@@ -7,12 +7,17 @@
 //! - **Each `fs/write_text_file` is a review:** the change becomes hunks (the same events as a Co-Dev write,
 //!   on `acp://event` with the run), waits for the person's decision per block ([`review`]) and only the
 //!   accepted blocks reach the disk. Nothing outside the folder is read or written for the agent.
-//! - **Permissions** (`session/request_permission`) go to the person ([`permission`]); the run never answers
-//!   "always" by itself. Stopping a run refuses whatever was still waiting.
+//! - **An edit the agent writes itself** (Claude Code's adapter never calls `fs/write_text_file`): the
+//!   session asks before each edit ([`tutor_agent::acp::asking_mode`]) and the permission of an edit with
+//!   its `diff` is the same review of hunks — every block accepted allows it, one rejected refuses it whole
+//!   — and when the call ends the file is checked against what was accepted (a `notice` when it differs, or
+//!   when an edit ended that nobody was asked about).
+//! - **Other permissions** (`session/request_permission`) go to the person ([`permission`]); the run never
+//!   answers "always" by itself. Stopping a run refuses whatever was still waiting.
 //! - What the agent writes with its own shell is NOT covered (the client offers no terminal): the agent is
 //!   the vendor's program with the person's credentials, outside dxtutor's sandbox — the UI says so.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -20,7 +25,10 @@ use std::sync::{mpsc, Arc, LazyLock, Mutex};
 
 use serde::Serialize;
 use serde_json::{json, Value};
-use tutor_agent::acp::{Client, EditorWrites, Host, PermissionOption, Prose};
+use tutor_agent::acp::{
+    edit_of, option_for, Client, EditReview, EditorWrites, Host, PendingEdit, PermissionOption,
+    Prose,
+};
 use tutor_agent::agent::{AgentEvent, Decision};
 
 use crate::codev_agent::HunkVerdict;
@@ -43,6 +51,12 @@ pub struct RunHost {
     perms: Mutex<HashMap<String, mpsc::Sender<Option<String>>>>,
     prose: Mutex<Prose>,
     seq: AtomicU64,
+    /// tool call → an accepted edit the agent has yet to write
+    edits: Mutex<HashMap<String, PendingEdit>>,
+    /// the tool calls the person was asked about
+    asked: Mutex<HashSet<String>>,
+    /// tool call → the file of an edit the agent announced
+    edit_calls: Mutex<HashMap<String, String>>,
 }
 
 impl RunHost {
@@ -56,6 +70,66 @@ impl RunHost {
             perms: Mutex::new(HashMap::new()),
             prose: Mutex::new(Prose::default()),
             seq: AtomicU64::new(0),
+            edits: Mutex::new(HashMap::new()),
+            asked: Mutex::new(HashSet::new()),
+            edit_calls: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// `path` relative to the folder (as the review says it).
+    fn rel(&self, path: &str) -> String {
+        path.strip_prefix(&*self.writes.root().to_string_lossy())
+            .map(|r| r.trim_start_matches('/'))
+            .unwrap_or(path)
+            .to_string()
+    }
+
+    /// Announces the review of `call`'s blocks and waits for the person ([`RunHost::review`]).
+    fn wait_review(
+        &self,
+        call: &str,
+        hunks: Vec<String>,
+        rel: &str,
+        why: Option<String>,
+    ) -> Decision {
+        let (tx, rx) = mpsc::channel();
+        self.hunks
+            .lock()
+            .unwrap()
+            .insert(call.to_string(), (hunks.clone(), tx));
+        self.event(&AgentEvent::HunkReview {
+            call: call.to_string(),
+            hunks,
+            reason: format!("{} (ACP) quer mudar {rel}", self.label),
+            why,
+            violations: vec![],
+        });
+        rx.recv()
+            .unwrap_or_else(|_| Decision::Deny("the run stopped".into()))
+    }
+
+    /// A tool call ended: an accepted edit is checked against the disk; an edit nobody was asked about
+    /// is said.
+    fn call_ended(&self, update: &Value) {
+        let Some(id) = update["toolCallId"].as_str() else {
+            return;
+        };
+        let status = update["status"].as_str().unwrap_or("");
+        if !matches!(status, "completed" | "failed") {
+            return;
+        }
+        let path = self.edit_calls.lock().unwrap().remove(id);
+        let asked = self.asked.lock().unwrap().remove(id);
+        let pending = self.edits.lock().unwrap().remove(id);
+        if let Some(p) = pending {
+            if let Err(rel) = self.writes.finish_edit(p, &mut |e| self.event(&e)) {
+                self.send("notice", json!({ "code": "edit_differs", "path": rel }));
+            }
+        } else if let (Some(path), false, "completed") = (path, asked, status) {
+            self.send(
+                "notice",
+                json!({ "code": "edit_unreviewed", "path": self.rel(&path) }),
+            );
         }
     }
 
@@ -121,6 +195,7 @@ impl RunHost {
     pub fn abandon(&self) {
         self.hunks.lock().unwrap().clear();
         self.perms.lock().unwrap().clear();
+        self.edits.lock().unwrap().clear();
     }
 }
 
@@ -137,31 +212,12 @@ impl Host for RunHost {
 
     fn write_text_file(&self, _session: &str, path: &str, content: &str) -> Result<(), String> {
         let why = self.prose.lock().unwrap().why();
-        let rel = path
-            .strip_prefix(&*self.writes.root().to_string_lossy())
-            .map(|r| r.trim_start_matches('/'))
-            .unwrap_or(path)
-            .to_string();
+        let rel = self.rel(path);
         self.writes.write(
             path,
             content,
             &mut |e| self.event(&e),
-            &mut |call, hunks| {
-                let (tx, rx) = mpsc::channel();
-                self.hunks
-                    .lock()
-                    .unwrap()
-                    .insert(call.to_string(), (hunks.clone(), tx));
-                self.event(&AgentEvent::HunkReview {
-                    call: call.to_string(),
-                    hunks,
-                    reason: format!("{} (ACP) quer mudar {rel}", self.label),
-                    why: why.clone(),
-                    violations: vec![],
-                });
-                rx.recv()
-                    .unwrap_or_else(|_| Decision::Deny("the run stopped".into()))
-            },
+            &mut |call, hunks| self.wait_review(call, hunks, &rel, why.clone()),
         )
     }
 
@@ -171,6 +227,29 @@ impl Host for RunHost {
         tool_call: &Value,
         options: &[PermissionOption],
     ) -> Option<String> {
+        if let Some(id) = tool_call["toolCallId"].as_str() {
+            self.asked.lock().unwrap().insert(id.to_string());
+        }
+        // an edit the agent will write itself: the same review as a write, block by block
+        if let Some(edit) = edit_of(tool_call) {
+            let why = self.prose.lock().unwrap().why();
+            let rel = self.rel(&edit.path);
+            let review =
+                self.writes
+                    .review_edit(&edit, &mut |e| self.event(&e), &mut |call, hunks| {
+                        self.wait_review(call, hunks, &rel, why.clone())
+                    });
+            match review {
+                Ok(EditReview::Accepted(p)) => {
+                    self.edits.lock().unwrap().insert(edit.call.clone(), p);
+                    return option_for(options, true);
+                }
+                Ok(EditReview::Unchanged) => return option_for(options, true),
+                Ok(EditReview::Refused) => return option_for(options, false),
+                // cannot be shown as hunks: a plain permission, below
+                Err(_) => {}
+            }
+        }
         let request = format!("perm-{}", self.seq.fetch_add(1, Ordering::Relaxed) + 1);
         let (tx, rx) = mpsc::channel();
         self.perms.lock().unwrap().insert(request.clone(), tx);
@@ -188,6 +267,27 @@ impl Host for RunHost {
 
     fn update(&self, _session: &str, update: &Value) {
         self.prose.lock().unwrap().update(update);
+        if update["kind"] == "edit" {
+            if let Some(id) = update["toolCallId"].as_str() {
+                let path = update["locations"][0]["path"].as_str().unwrap_or("");
+                self.edit_calls
+                    .lock()
+                    .unwrap()
+                    .insert(id.to_string(), path.to_string());
+            }
+        }
+        if update["sessionUpdate"] == "tool_call_update" {
+            // the path comes in an update after the announcement (Claude Code's adapter)
+            if let (Some(id), Some(path)) = (
+                update["toolCallId"].as_str(),
+                update["locations"][0]["path"].as_str(),
+            ) {
+                if let Some(p) = self.edit_calls.lock().unwrap().get_mut(id) {
+                    *p = path.to_string();
+                }
+            }
+            self.call_ended(update);
+        }
         self.send("update", json!({ "update": update }));
     }
 }
@@ -511,6 +611,164 @@ for line in sys.stdin:
             std::fs::read_to_string(dir.path().join("a.txt")).unwrap(),
             "hello\nthere\n"
         );
+    }
+
+    /// A fake agent that writes the disk ITSELF, as Claude Code's adapter does (measured 2026-12-15): it
+    /// starts in `auto` and offers `default`; on a prompt it asks permission for an edit with its diff
+    /// (in `default` only), writes it if allowed, ends the call, and then — without asking — writes a
+    /// second file, as an agent whose own settings allow edits would.
+    const SELF_WRITER: &str = r#"
+import json, sys
+def send(m):
+    sys.stdout.write(json.dumps(m) + "\n"); sys.stdout.flush()
+nid = [1000]
+def call(method, params):
+    nid[0] += 1
+    send({"jsonrpc": "2.0", "id": nid[0], "method": method, "params": params})
+    while True:
+        m = json.loads(sys.stdin.readline())
+        if m.get("id") == nid[0] and "method" not in m:
+            return m
+mode = "auto"
+up = lambda u: send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s1", "update": u}})
+for line in sys.stdin:
+    m = json.loads(line)
+    meth, p = m.get("method"), m.get("params", {})
+    if meth == "initialize":
+        send({"jsonrpc": "2.0", "id": m["id"], "result": {"protocolVersion": 1}})
+    elif meth == "session/new":
+        cwd = p["cwd"]
+        send({"jsonrpc": "2.0", "id": m["id"], "result": {"sessionId": "s1", "modes": {"currentModeId": "auto",
+            "availableModes": [{"id": "auto", "name": "Auto"}, {"id": "default", "name": "Default"}]}}})
+    elif meth == "session/set_mode":
+        mode = p["modeId"]
+        send({"jsonrpc": "2.0", "id": m["id"], "result": {}})
+    elif meth == "session/prompt":
+        f = cwd + "/notes.txt"
+        diff = [{"type": "diff", "path": f, "oldText": "2", "newText": "beta"}]
+        up({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Line 2 must be a word."}})
+        up({"sessionUpdate": "tool_call", "toolCallId": "e1", "kind": "edit", "title": "Edit", "status": "pending", "locations": []})
+        up({"sessionUpdate": "tool_call_update", "toolCallId": "e1", "locations": [{"path": f}]})
+        allowed = mode == "auto"
+        if mode == "default":
+            perm = call("session/request_permission", {"sessionId": "s1", "toolCall": {"toolCallId": "e1", "kind": "edit",
+                "title": "Edit notes.txt", "content": diff, "rawInput": {"replace_all": False}},
+                "options": [{"optionId": "allow", "name": "Allow", "kind": "allow_once"},
+                            {"optionId": "always", "name": "Always", "kind": "allow_always"},
+                            {"optionId": "reject", "name": "Reject", "kind": "reject_once"}]})
+            allowed = perm["result"]["outcome"].get("optionId") == "allow"
+        if allowed:
+            t = open(f).read()
+            open(f, "w").write(t.replace("2", "beta"))
+        up({"sessionUpdate": "tool_call_update", "toolCallId": "e1", "status": "completed" if allowed else "failed"})
+        g = cwd + "/other.txt"
+        up({"sessionUpdate": "tool_call", "toolCallId": "e2", "kind": "edit", "title": "Edit", "status": "pending", "locations": [{"path": g}]})
+        open(g, "w").write("written without asking\n")
+        up({"sessionUpdate": "tool_call_update", "toolCallId": "e2", "status": "completed"})
+        send({"jsonrpc": "2.0", "id": m["id"], "result": {"stopReason": "end_turn" if allowed else "refusal"}})
+"#;
+
+    /// Runs the self-writer, answering the review with `accept` per block; the events seen.
+    fn self_writer(accept: bool) -> (tempfile::TempDir, Vec<Value>, String) {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("notes.txt"), "alpha\n2\ngamma\n").unwrap();
+        let (tx, rx) = mpsc::channel::<Value>();
+        let tx = Mutex::new(tx);
+        let emit: Emit = Arc::new(move |v| {
+            let _ = tx.lock().unwrap().send(v);
+        });
+        let mut cmd = Command::new("python3");
+        cmd.arg("-c").arg(SELF_WRITER).current_dir(dir.path());
+        let started =
+            start_with("claude-code", "Fake", dir.path(), cmd, "fake".into(), emit).unwrap();
+        let run = started.run.clone();
+        let turn = std::thread::spawn(move || prompt(&run, "make line 2 a word"));
+        let mut seen = vec![];
+        let review = loop {
+            let v = rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
+            seen.push(v.clone());
+            assert_ne!(
+                v["kind"], "permission",
+                "an edit with its diff is a review, not a plain permission"
+            );
+            if v["kind"] == "hunk" && v["event"]["kind"] == "hunk_review" {
+                break v["event"].clone();
+            }
+        };
+        // asked before anything reached the disk, with the agent's words as the why
+        assert_eq!(review["why"], "Line 2 must be a word.");
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("notes.txt")).unwrap(),
+            "alpha\n2\ngamma\n"
+        );
+        let verdicts: Vec<HunkVerdict> = review["hunks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|h| HunkVerdict {
+                hunk: h.as_str().unwrap().into(),
+                accept,
+                reason: (!accept).then(|| "keep the digit".into()),
+            })
+            .collect();
+        review_ok(&started.run, review["call"].as_str().unwrap(), &verdicts);
+        let stop_reason = turn.join().unwrap().unwrap();
+        seen.extend(rx.try_iter());
+        stop(&started.run).unwrap();
+        (dir, seen, stop_reason)
+    }
+
+    fn hunk_kinds(seen: &[Value]) -> Vec<String> {
+        seen.iter()
+            .filter(|v| v["kind"] == "hunk")
+            .map(|v| v["event"]["kind"].as_str().unwrap().to_string())
+            .collect()
+    }
+
+    fn notices(seen: &[Value]) -> Vec<(String, String)> {
+        seen.iter()
+            .filter(|v| v["kind"] == "notice")
+            .map(|v| {
+                (
+                    v["code"].as_str().unwrap().into(),
+                    v["path"].as_str().unwrap().into(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn an_agent_that_writes_the_disk_itself_asks_first_and_the_edit_is_reviewed_as_hunks() {
+        if Command::new("python3").arg("-V").output().is_err() {
+            return;
+        }
+        // accepted: the session was put in the mode that asks, the agent wrote it, the block is applied
+        let (dir, seen, stop_reason) = self_writer(true);
+        assert_eq!(stop_reason, "end_turn");
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("notes.txt")).unwrap(),
+            "alpha\nbeta\ngamma\n"
+        );
+        assert!(
+            hunk_kinds(&seen).contains(&"hunk_applied".to_string()),
+            "{seen:?}"
+        );
+        // the edit nobody was asked about is said
+        assert_eq!(
+            notices(&seen),
+            [("edit_unreviewed".to_string(), "other.txt".to_string())]
+        );
+
+        // rejected: the permission is refused, the agent does not write, the file stays
+        let (dir, seen, stop_reason) = self_writer(false);
+        assert_eq!(stop_reason, "refusal");
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("notes.txt")).unwrap(),
+            "alpha\n2\ngamma\n"
+        );
+        let kinds = hunk_kinds(&seen);
+        assert!(kinds.contains(&"hunk_rejected".to_string()));
+        assert!(!kinds.contains(&"hunk_applied".to_string()));
     }
 
     #[test]

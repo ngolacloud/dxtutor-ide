@@ -49,7 +49,7 @@ pub const CATALOG: &[AgentSpec] = &[
         acp: Some(AcpSpec {
             program: "claude-agent-acp",
             args: &[],
-            install: "npm install -g @zed-industries/claude-agent-acp",
+            install: "npm install -g @agentclientprotocol/claude-agent-acp",
         }),
     },
     AgentSpec {
@@ -60,7 +60,7 @@ pub const CATALOG: &[AgentSpec] = &[
         acp: Some(AcpSpec {
             program: "codex-acp",
             args: &[],
-            install: "npm install -g @zed-industries/codex-acp",
+            install: "npm install -g @agentclientprotocol/codex-acp",
         }),
     },
     AgentSpec {
