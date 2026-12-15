@@ -2803,6 +2803,12 @@ versão nova do conjunto de ferramentas: as ferramentas do cliente não mudam.
 - Testes: `cargo test -p tutor-agent web_search a_web_search`, `cargo test -p tutor-protect web_search`,
   `cargo test -p dxtutor-ide --lib web_search_is_the_persons`, `tests/codev.composer.test.ts` (H7),
   `tests/workspace-projects.test.ts`, `tests/codev.agent-chat.test.ts`.
+- **Contra a API real** (`tests/anthropic_real.rs`, ignorado; gasta crédito, só a pedido): `DXTUTOR_REAL_ANTHROPIC=1
+  cargo test -p tutor-agent --test anthropic_real -- --ignored --nocapture --test-threads=1` — a chave vem do
+  `ANTHROPIC_API_KEY` ou do keychain (`llm:claude`). O loop verdadeiro com o provedor verdadeiro: a pesquisa web, uma
+  ferramenta diferida encontrada, carregada e chamada, e o limiar de 800k aceite. Medido a 2026-12-15 com o
+  `claude-opus-5-5`: os três passam, ~US$ 0,09 (a pesquisa ~US$ 0,08). Que o servidor compacta MESMO aos 800k não se
+  prova aqui (seria uma conversa de 800k tokens).
 
 ## Compactação para todos os fornecedores (H5b, `tutor_agent::agent`, `/compact`)
 
@@ -3044,7 +3050,7 @@ GA, sem beta). O modelo procura em linguagem natural, o servidor carrega as que 
   (`redact::server_tool_block`). A procura não é cobrada à parte; as definições carregadas contam como entrada.
 - Testes: `cargo test -p tutor-agent deferred a_deferred_tool`, `cargo test -p tutor-protect tool_search`,
   `cargo test -p dxtutor-ide --lib many_mcp_tools` (um servidor MCP falso com 10 e com 9 ferramentas),
-  `tests/codev.agent-chat.test.ts`.
+  `tests/codev.agent-chat.test.ts`; contra a API real, o `tests/anthropic_real.rs` (ver «Pesquisar na web»).
 
 ## Os plugins da pessoa (H7, `tutor_agent::plugins`, `src-tauri/src/codev_plugins.rs`)
 
