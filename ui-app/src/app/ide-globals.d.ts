@@ -8,7 +8,7 @@ export interface AppMenuItem { l?: string; k?: string; act?: () => unknown; sub?
 export type AppCmd = [string, string, () => unknown];
 export interface AppMenu { t: string; items?: AppMenuItem[] }
 declare global {
-  interface Window { claude?: { use: (k: string) => Promise<typeof SAMPLE> }; vsxCmds: () => void }
+  interface Window { claude?: { use: (k: string) => Promise<typeof SAMPLE> } }
   const $$: (s: string) => HTMLElement[];
   const genBacklog: () => void;
   const hoodCmd: () => void;

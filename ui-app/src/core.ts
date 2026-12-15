@@ -98,15 +98,6 @@ declare global {
     symbols: (p: string) => Array<{ k: string; n: string; line: number }>;
     selText: () => string;
     updateAgentUI: () => void;
-    /* feature `ext` (motor migrado de v6.ts, @ts-nocheck): pane «Extensions» (Open VSX).
-       A feature é agora dona de todo o motor (catálogo EXT, estado instalado EXS,
-       instalar/remover/alternar, comandos, VSIX, formatador) e publica-o no window;
-       v6 retém só os shims (RP.ext/VIEW.extd) e lê o motor por fachada vsxOn/vsxFmt/
-       vsxCmds. Estas decls documentam a superfície window partilhada. */
-    EXS: any;
-    extAll: () => any[];
-    extRow: (x: any) => string;
-    renderExtPane: () => void;
     SD: any;
     setMode: (m: string) => void;
     /* feature `infra` (migrada de v5.ts base + v6.ts decoração): pane «Infra» (runtime
@@ -119,12 +110,6 @@ declare global {
        o diff, o `cat` do terminal e o outline — em app.ts e em v5.ts/v6.ts —
        resolvem-no por nome livre. */
     hlLine: (s: string, ext: string, inBlock?: boolean) => string;
-    /* feature `ext`, Fase 4 (ADR-0005): contribuições declarativas de extensões VS Code.
-       O editor pede o realce TextMate do documento, a expansão de snippets (Tab) e o
-       toggle de comentário (Ctrl+/); ausentes no harness, por isso opcionais. */
-    vsxHighlight?: (ext: string, lines: string[], path?: string) => string[] | null;
-    vsxSnippet?: (ta: HTMLTextAreaElement, path: string) => boolean;
-    vsxToggleComment?: (ta: HTMLTextAreaElement, path: string, block?: boolean) => boolean;
     /* feature `palette` (migrada de app.ts): paleta de comandos / quick open. O estado
        é window-backed porque o resíduo boot/keydown de app.ts o lê por nome livre:
        boot usa PIDX/PITEMS + palDraw/palRun, o keydown usa closePal. */

@@ -1,5 +1,5 @@
 /* ═════════ dxtutor IDE — feature `ext` (Open VSX): legacy bridge (ADR-0002, Fase 1) ═════════
-   O ÚNICO ficheiro da feature `ext` autorizado a ler ou escrever `window.*`.
+   O ÚNICO ficheiro da feature `ext` autorizado a ler `window.*` (desde a U7p7 do ADR-0004 já não escreve nada lá).
    `features/ext.ts` importa tudo o que precisa daqui (em vez de usar nomes globais
    livres), por isso passa a tipar-se em estrito como o `core.ts` — sem `@ts-nocheck`.
 
@@ -17,26 +17,11 @@
    do bridge»). */
 
 import { toast, rerender } from "../../../core";
-import type { ExsState } from "../domain/types";
 import { desktopPorts } from "../../../app/desktop";
 import { services } from "../../../app/services";
 export { toast, rerender };
 
 const G = window as unknown as Record<string, any>;
-
-/* ───── estado instalado, window-backed (`window.EXS`) ─────
-   As formas puras (`ExtItem`/`ExsState`/`ExtCmd`) vivem agora em `../domain/types`
-   (Fase 2); aqui só se toca no `window` que as transporta. */
-/** Estabelece (uma vez, no eval de `ext.ts`) e devolve `window.EXS` com os defaults,
- *  preservando o já existente. Eager de propósito: a rede de segurança lê `w.EXS`
- *  logo após o boot, sem render; a hidratação de `LS` é que fica preguiçosa em `ext.ts`. */
-export const initExs = (): ExsState => {
-  const w = window as unknown as { EXS?: ExsState };
-  /* nasce vazio: o rust-analyzer «bundled» nunca foi instalado (ADR-0006, R6b) */
-  w.EXS = w.EXS && w.EXS.inst ? w.EXS : { inst: {}, vsix: [], builtin: {} };
-  if (!w.EXS.builtin) w.EXS.builtin = {};
-  return w.EXS;
-};
 
 /* ───── armazenamento persistente (`LS`, dono do monólito; leitura preguiçosa em ext.ts) ───── */
 export const lsGet = <T>(key: string, def: T): T => G.LS.get(key, def);
@@ -93,10 +78,3 @@ export const publishJSZipLoader = (): void => {
 };
 /** Invoca o carregador ligado (respeita a porta desktop). */
 export const callLoadJSZip = (): Promise<JSZipLib> => jszipLoader!();
-
-/* ───── publicação da superfície pública da feature no `window` ─────
-   Os nomes reais resolvem os `onclick` inline (escopo global) e as chamadas do resíduo
-   @ts-nocheck de `v6.ts`; os shims de `v6` (RP.ext/VIEW.extd) delegam nestes. */
-export const publish = (surface: Record<string, unknown>): void => {
-  Object.assign(window, surface);
-};

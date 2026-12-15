@@ -44,6 +44,7 @@ import { reviewFindings, explainCmd, renderCreviewView, renderHoodView } from ".
 import { dxRun, dxStop, stackState } from "../../features/stack";
 import { diagnostics } from "../../features/diagnostics";
 import { renderTestPane } from "../../features/testing/index";
+import { EXS, extInstall, extRemove } from "../../features/ext";
 
 /* r23 F2: the cache of the brief's acceptance test, with its bug (eviction takes the newest end) */
 const LRU_SRC = `use std::collections::{HashMap, VecDeque};
@@ -1751,7 +1752,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // tema (só contribuições declarativas, VSIX pequeno), ver o tema aplicável e desinstalar. Sem
     // rede, diz-se (não é uma falha da app).
     await step("extensions", async () => {
-      const W = window as unknown as { EXS: { inst: Record<string, unknown>; vsix: Array<{ id: string; contrib?: { themes: string[] } }> }; extInstall: (id: string) => Promise<void>; extRemove: (id: string) => void; renderExtPane: () => void; PANE: string };
+      const W = { EXS, extInstall, extRemove }; // ADR-0004 U7p7: por import, já não pelo window
       let hits: Array<{ id: string; downloads: number }> = [];
       try { hits = await (await import("../tauri/extensions")).searchOpenVsx("rust-analyzer", 3); } catch (e) { return { offline: String((e as Error).message || e).slice(0, 120) }; }
       const id = "dracula-theme.theme-dracula";

@@ -7,11 +7,12 @@ import { bootApp } from "./harness";
 import { vsixZip, type VsixId } from "./fixtures/vsix";
 
 let w: any;
+let X: typeof import("../src/features/ext");
 let DP: any;
 
 beforeEach(async () => {
-  delete (window as any).EXS;
   w = await bootApp();
+  X = await import("../src/features/ext"); // a superfície da feature, fresca da cadeia do bootApp (U7p7: já não no window)
   DP = (await import("../src/app/desktop")).desktopPorts;
 }, 60_000); // o primeiro arranque transforma a app inteira: com a máquina carregada passa dos 15 s
 
@@ -22,7 +23,7 @@ afterEach(() => {
 async function installVsix(id: VsixId): Promise<void> {
   DP.ext = { loadJSZip: async () => ({ loadAsync: async () => vsixZip(id) }) };
   vi.spyOn(w, "toast").mockImplementation(() => {});
-  await w.loadVsix(new Uint8Array());
+  await X.loadVsix(new Uint8Array());
 }
 
 const lang = () => document.getElementById("st-lang")!.textContent;
@@ -46,7 +47,7 @@ describe("LSP P4 — uma linguagem só de um VSIX no editor", () => {
 
     await installVsix("mrmlnc.vscode-apache");
     expect(seen).toEqual([1]);
-    expect(w.EXS.vsix[0]).toMatchObject({ id: "mrmlnc.vscode-apache", contrib: { grammars: ["apacheconf"], languages: ["apacheconf"], warnings: [] } });
+    expect(X.EXS.vsix[0]).toMatchObject({ id: "mrmlnc.vscode-apache", contrib: { grammars: ["apacheconf"], languages: ["apacheconf"], warnings: [] } });
     w.openPath(KEY);
     expect(lang()).toBe("Apache");
     expect(hl(0)).toBe('<span class="cm"># regras</span>');
@@ -60,13 +61,13 @@ describe("LSP P4 — uma linguagem só de um VSIX no editor", () => {
 
     // a página da extensão: nova no editor, sem servidor
     const host = document.createElement("div");
-    w.renderExtd({ ext: "mrmlnc.vscode-apache" }, host);
+    X.renderExtd({ ext: "mrmlnc.vscode-apache" }, host);
     const text = host.textContent || "";
     expect(text).toContain("Language Apache (apacheconf) — new in the editor");
     expect(text).toContain(".htaccess");
     expect(text).toContain("No language server");
 
-    w.extRemove("mrmlnc.vscode-apache");
+    X.extRemove("mrmlnc.vscode-apache");
     expect(seen).toEqual([1, 0]);
     w.FS[KEY].content = "# regras\nRewriteEngine On\n";
     w.openPath(KEY);
@@ -85,10 +86,10 @@ describe("LSP P4 — uma linguagem só de um VSIX no editor", () => {
     w.FS[KEY] = { content: "Listen 80\n" };
     w.openPath(KEY);
     expect(lang()).toBe("Apache");
-    w.extToggle("mrmlnc.vscode-apache");
+    X.extToggle("mrmlnc.vscode-apache");
     w.openPath(KEY);
     expect(lang()).toBe("Texto");
-    w.extToggle("mrmlnc.vscode-apache");
+    X.extToggle("mrmlnc.vscode-apache");
     w.openPath(KEY);
     expect(lang()).toBe("Apache");
   });
@@ -96,7 +97,7 @@ describe("LSP P4 — uma linguagem só de um VSIX no editor", () => {
   it("Go: a página diz que o go.mod passa a ter o gopls e o go.asm não; o go.mod tem nome e realce", async () => {
     await installVsix("golang.go");
     const host = document.createElement("div");
-    w.renderExtd({ ext: "golang.go" }, host);
+    X.renderExtd({ ext: "golang.go" }, host);
     const rows = [...host.querySelectorAll(".rowline")].map((r) => r.textContent || "");
     const at = (id: string) => rows.findIndex((r) => r.includes(`(${id})`));
     expect(rows[at("go")]).toContain("already a dxtutor language");
