@@ -143,7 +143,6 @@ ${af ? `\nFicheiro activo (${workspace.shortPath(af)}):\n${fs[af].content.slice(
       });
       presenter.assistantText(c, r.text || "(sem texto)");
       messages.push({ role: "assistant", content: r.text || "" });
-      deps.setLiveOk();
       providers.trackUsage("claude", Math.round((sys.length + q.length + (r.text || "").length) / 4));
     } catch (e: any) {
       messages.pop();

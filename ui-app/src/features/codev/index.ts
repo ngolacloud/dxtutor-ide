@@ -193,9 +193,6 @@ const liveChat = makeLiveChat({
     const p = bridge.root() + ".dxtutor/regras.md";
     return fs[p] ? fs[p].content : "";
   },
-  setLiveOk: () => {
-    bridge.monolith.liveOk = true;
-  },
   refresh: () => {
     bridge.refresh();
   },

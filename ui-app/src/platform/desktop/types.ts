@@ -81,7 +81,6 @@ declare global {
   const use: (p: string, tok: number) => void;
   const goPane: (p: string) => void;
   let SAMPLE: ((input: string | SampleMsg[], o?: SampleOpts) => Promise<any>) | null;
-  let LIVE_OK: boolean;
   // Globais function-declaradas (vivem no window): re-atribuíveis a partir do módulo.
   var termRefreshPrompt: () => void;
   var card: (w: string, html: string) => { el: HTMLElement; bd: HTMLElement; tools: HTMLElement };

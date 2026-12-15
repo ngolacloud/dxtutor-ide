@@ -1,6 +1,6 @@
 # ADR-0004 — Migração da ui-app para Clean Architecture (Etapa 4 do MIGRATION)
 
-- **Estado:** aceite (recomendações do §9 aceites a 2026-11-23); U0–U3 feitas, U4 feita (U4a–U4j5: o v5/v6 e o app.ts já não existem; nenhum ficheiro com @ts-nocheck); U5 feita (U5a–U5e: 0 handlers inline, `script-src` sem `'unsafe-inline'`); U6 em curso (U6a–U6c; falta o texto dos módulos ainda em desenvolvimento noutras sessões); U7 feita no que não depende de outras sessões (U7a–U7o: 286 → 130 pela medida antiga); U7p em curso nas features paradas, com a medida corrigida (291 no início → 129 depois da U7p10, contando as superfícies `publish({…})` e as escritas por fachada que a antiga não via; o que falta e quem o desbloqueia está em «U7 — fecho»)
+- **Estado:** aceite (recomendações do §9 aceites a 2026-11-23); U0–U3 feitas, U4 feita (U4a–U4j5: o v5/v6 e o app.ts já não existem; nenhum ficheiro com @ts-nocheck); U5 feita (U5a–U5e: 0 handlers inline, `script-src` sem `'unsafe-inline'`); U6 em curso (U6a–U6c; falta o texto dos módulos ainda em desenvolvimento noutras sessões); U7 feita no que não depende de outras sessões (U7a–U7o: 286 → 130 pela medida antiga); U7p em curso nas features paradas, com a medida corrigida (291 no início → 126 depois da U7p11, contando as superfícies `publish({…})` e as escritas por fachada que a antiga não via; o que falta e quem o desbloqueia está em «U7 — fecho»)
 - **Data:** 2026-11-23
 - **Decisor:** responsável do projecto
 - **Relacionado:** `MIGRATION.md` §6–§7 (Etapa 4 «UI»: estado por proprietário, bootstrap,
@@ -1206,7 +1206,7 @@ U6: uma a duas cada. U7: uma. Cada fase fecha com commit próprio e verificaçã
   | Lidos por várias features de outras sessões | `DXR` `openTab` `openPath` `md` `tabOf` `goPane` `run` `runTask` `setPanelTab` `RP` `VIEW` `LS` `show` `refresh` `palette` `save` `toast` `short` `symbols` `focusAgent` `composeServices` `log` `P` `rel` `svg` `SAMPLE` `use` `ask` `has` `paintEd` `CMD` `dxRun` `dxStop` | o conjunto das sessões listadas no inventário (cada nome tem 2–11 leitores) |
   | Decorados ou trocados em tempo de execução | `promptHTML` (o PairCode decora-o), `drawProblems` (a ponte do painel publica a versão real), `openIssue` (o golden do quadro troca-o), `gotoLine` (o teste de cablagem troca-o), `GSEL` (escrito pela ponte do scm) | o decorador passa a porta (U4h) / o teste troca a porta |
   | Lidos por e2e ou pelo harness | `toggleSide` (e2e do PairCode), `setMode` e `$$` (e2e de arranque), `setLocale` (e2e de língua), `connected` (e2e do PairCode), `checkpoint` (e2e do harness), `trNode` (harness dos goldens), `EXS` (testes da ext) | mudar o e2e/harness a ler pelo módulo |
-  | Dinâmicos ou com contrato próprio | `boot`…`boot6`, `i18nBoot` (o `startup.ts` chama `window[passo]`); `openLesson`/`nextLesson` (stub de argumentos); `LIVE_OK` (dois escritores); `$` (o `boot.ts` é a base window-backed) | decisão própria (fora da U7) |
+  | Dinâmicos ou com contrato próprio | `boot`…`boot6`, `i18nBoot` (o `startup.ts` chama `window[passo]`); `$` (o `boot.ts` é a base window-backed); o `openLesson`/`nextLesson` saíram na U7p10 e o `LIVE_OK` na U7p11 | decisão própria (fora da U7) |
 
   Os 22 nomes que só o dono lia saíram na U7o (abaixo), excepto os `boot`…`boot6` (dinâmicos).
   O método que serviu (U7e–U7n): o scanner de globais (leitores por nome livre, `window.X`/fachada, `callGlobal`,
@@ -1352,3 +1352,11 @@ U6: uma a duas cada. U7: uma. Cada fase fecha com commit próprio e verificaçã
   `openLesson(...(nextLesson()||LCUR))` passa a `openLesson()` e o `nextLesson` e o `LCUR` saem (nenhum outro
   leitor). O e2e corre o comando da paleta «Tutor: Continuar a aprender», como o shortcuts.e2e já faz pelo `CMD`. Saem as
   declarações globais (`ide-globals.d.ts`) e o `features/learn.ts` da lista do A9 (36). Globais publicadas 131 → 129.
+
+  **U7p11 — o `LIVE_OK` (2026-12-16).** A tabela do fecho deixava-o para uma «decisão própria» por ter dois escritores;
+  medido agora, tem TRÊS escritores e NENHUM leitor: o `router.ts` punha-o a `false` ao avaliar, a ponte do Co-Dev a
+  `true` depois de cada resposta do chat ao vivo (`setLiveOk`, porta do `live-chat`) e o `platform/desktop/llm.ts` a
+  `true` ao instalar o `SAMPLE`. Nenhum código, teste, e2e, `index.html` nem o backend o lê (por nome livre, `window.X`,
+  fachada ou literal). Sai inteiro: a escrita do `router.ts`, o `set liveOk` da ponte, a porta `setLiveOk` e a sua
+  chamada, a escrita do desktop e as declarações (`core.ts`, `platform/desktop/types.ts`). O `features/router.ts` deixa
+  de publicar e sai da lista do A9 (35). Globais publicadas 129 → 126 (a medida conta cada escrita: as três saem).

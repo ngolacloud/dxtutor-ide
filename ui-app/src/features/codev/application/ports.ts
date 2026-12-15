@@ -475,7 +475,6 @@ export interface LiveDeps {
   chat: ChatStore;
   modeLabel(): string;
   projectRules(): string;
-  setLiveOk(): void;
   refresh(): void;
   tool: (t: RuntimeTool, host: ToolHost, role?: string, signal?: AbortSignal) => Promise<unknown>;
   /** A língua da interface: o modelo responde nela (`domain/reply-language`); sem ela, português. */
