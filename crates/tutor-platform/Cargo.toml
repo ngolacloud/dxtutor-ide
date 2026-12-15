@@ -10,7 +10,7 @@ authors.workspace = true
 tutor-protect = { path = "../tutor-protect" }
 # r23 F4c2: the deploy's drift check reads the IaC (tutor_eval::iac)
 tutor-eval = { path = "../tutor-eval" }
-sha2 = "0.10"
+sha2 = "0.11"
 # r23 F5a: the runbooks' read-only allowlist builds on the agent's shell classifier
 tutor-agent = { path = "../tutor-agent" }
 regex = "1"
