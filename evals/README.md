@@ -135,3 +135,19 @@ Code 2.1.332, `--effort high --budget 2`), 2026-12-14, `develop` at `b0d38906`, 
 - `requests` is the Co-Dev's model requests and Claude Code's `num_turns`; Claude Code reads more from the cache per
   request (834k in 28 requests against 713k in 55): its system prompt is larger.
 - Claude Code ran with the person's `HOME`; their `~/.claude/CLAUDE.md` holds only a commit-message rule.
+
+After #283 (an `edit`/`edit_lines` proved by a unique match, `/tmp` scratch in the sandbox), always on a cold cache:
+
+| Run | Requests | Output | Cost | s |
+|---|---|---|---|---|
+| `1797248362` (#283, 2026-12-14) | 40 | 31.4k | $1.19 | 313 |
+| `1797321599` (`develop` 14e4cc5f, 2026-12-15) | 41 | 28.4k | $1.10 | 262 |
+| `1797322667` (+ one prompt line: batch the checks, do not re-run what passed) | 38 | 29.2k | $1.11 | 312 |
+
+- 5/5 every time; no edit refused for want of a `read`. Two runs of the same code differ by ~1 request and ~$0.09.
+- What is left against Claude Code (28 requests, $1.21) is verification the model chooses: reproducing the bug before
+  fixing it, proving with `git stash` that the new tests fail on the old code, comparing the old and new output, and
+  re-running tests or clippy in a request of their own.
+- The prompt line changed that a little (Go and Rust checked in one command) but the saving was within the noise, so it
+  was not kept: each line of the core prompt is paid on every request.
+- Compare runs only cold against cold: the system prompt's cache lives an hour, and a run inside it looked $0.25 cheaper.
