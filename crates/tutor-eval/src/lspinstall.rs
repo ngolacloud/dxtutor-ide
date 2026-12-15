@@ -534,7 +534,15 @@ pub fn http_fetch(url: &str, w: &mut dyn Write) -> Result<(), String> {
 pub fn sha256_file(p: &Path) -> Result<String, String> {
     let mut f = std::fs::File::open(p).map_err(|e| e.to_string())?;
     let mut h = Sha256::new();
-    std::io::copy(&mut f, &mut h).map_err(|e| e.to_string())?;
+    // sha2 0.11: the hasher is no longer an io::Write
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let n = std::io::Read::read(&mut f, &mut buf).map_err(|e| e.to_string())?;
+        if n == 0 {
+            break;
+        }
+        h.update(&buf[..n]);
+    }
     Ok(hex(&h.finalize()))
 }
 
@@ -693,6 +701,24 @@ mod tests {
     use super::*;
     use crate::langreg::{parse, registry, validate};
     use std::ffi::OsString;
+
+    /// The file is read in pieces (sha2 0.11 has no io::Write): the known vector, and a file larger than
+    /// one piece hashes as its bytes do at once.
+    #[test]
+    fn a_file_hashes_as_its_bytes() {
+        let d = tempfile::tempdir().unwrap();
+        let abc = d.path().join("abc");
+        std::fs::write(&abc, "abc").unwrap();
+        assert_eq!(
+            sha256_file(&abc).unwrap(),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        let big = d.path().join("big");
+        let bytes: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
+        std::fs::write(&big, &bytes).unwrap();
+        assert_eq!(sha256_file(&big).unwrap(), hex(&Sha256::digest(&bytes)));
+        assert!(sha256_file(&d.path().join("none")).is_err());
+    }
 
     /// A fake package manager: a script that records its arguments (one per line) and exits 0.
     fn fake(dir: &Path, name: &str) -> PathBuf {

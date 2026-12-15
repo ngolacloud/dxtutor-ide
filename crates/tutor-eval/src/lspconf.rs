@@ -536,8 +536,14 @@ pub fn file_digest(path: &Path) -> String {
     let digest: String = match std::fs::File::open(path) {
         Ok(mut f) => {
             let mut h = Sha256::new();
-            if std::io::copy(&mut f, &mut h).is_err() {
-                return String::new();
+            // sha2 0.11: the hasher is no longer an io::Write
+            let mut buf = [0u8; 64 * 1024];
+            loop {
+                match std::io::Read::read(&mut f, &mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => h.update(&buf[..n]),
+                    Err(_) => return String::new(),
+                }
             }
             h.finalize().iter().map(|b| format!("{b:02x}")).collect()
         }
