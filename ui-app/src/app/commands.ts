@@ -1,5 +1,5 @@
 /* ═════════ comandos e menus do IDE (ADR-0004, U4j5c) ═════════
-   A paleta de comandos (`CMD`), a barra de menus (`buildMenus`) e o fallback do Tutor (`LCUR`), que viviam
+   A paleta de comandos (`CMD`), a barra de menus (`buildMenus`) que viviam
    no app.ts — movidos sem mudar, na mesma posição do main.ts (logo antes do app/boot-steps.ts). O `CMD`
    lê o `THEMES` e guarda várias acções por valor ao avaliar (como antes). Dissolvem-se quando cada
    feature registar os seus comandos (U7). */
@@ -10,6 +10,7 @@ import { codevAsk } from "./codev-ask";
 import { openWelcome, pickWalkthrough } from "../features/welcome/index";
 import { openCodevRun } from "../features/codev/index";
 import { GIT_COMMANDS } from "../features/scm/extras";
+import { openLesson } from "../features/learn"; /* avalia antes (main.ts): o import não muda a ordem (U7p10) */
 import { openHoodReal, openTrace } from "../features/hood/index";
 import { openOps, openPlatform } from "../features/ops/index";
 import { openVault } from "../features/vault/index";
@@ -65,10 +66,9 @@ export function buildMenus(){MENUS.length=0;MENUS.push(
   {t:'Help',items:[{l:'Bem-vindo',act:cmd('Ajuda: Bem-vindo')},{l:'O que mudou e porquê',act:openAnalysis},{l:'Atalhos de teclado',act:openSettings},{sep:1},{l:'Sobre',act:()=>toast(tcm('about'))}]});}
 
 /* ───── Tutor ───── */
-export let LCUR: [string, string]=['rust','own'];/* fallback constante dos call-sites vivos (welcome/CMD/MENUS): nextLesson()||LCUR */
 
 /* comandos da camada v3 (Projecto, Git, Gitflow, Tutor) */
 CMD.push(['Projecto: Studio de arquitectura','',openStudio],['Projecto: Quadro (kanban)','',openBoard],['Projecto: Gerar backlog a partir do Studio','',genBacklog],['Projecto: Executar Sprint 1','',()=>runSprint(0)],['Projecto: Executar Sprint 2','',()=>runSprint(1)],['Projecto: Nova issue…','',newIssue],['Equipa: Assistentes e harness','',()=>openTeam()],['Equipa: Escolher assistente da conversa…','',pickAgent],
-  ['Git: Grafo de commits','',()=>openGraph()],...GIT_COMMANDS.map(([l,f])=>[l,'',f] as [string,string,()=>void]),['Hood: Machine Code per Line (real)','',openHoodReal],['Visualize: Trace the Real Execution','',openTrace],['Ops: IaC Plan, Kubernetes and Cloud','',openOps],['Platform: My Queue','',()=>openPlatform('home')],['Platform: Review an Infrastructure PR…','',()=>openPlatform('review')],['Platform: Incidents','',()=>openPlatform('incidents')],['Vault: Secrets, Sign-in and Dynamic Credentials','',openVault],['Protect: Install the Pre-commit Hook…','',()=>{if(services.protect)void services.protect.installHook();else toast(tcm('hookDesktopOnly'));}],['Deploy: Guided Deploy to Staging or Production','',()=>openDeploy()],['Project: Dependencies (outdated and vulnerable)','',openDeps],['Project: Onboarding Map','',openOnboarding],['Debug: Attach to a Process…','',()=>{void dbgAttach();}],['Debug: Debug Test…','',()=>{void dbgTest();}],['Debug: Record and Replay Test…','',()=>{void dbgRecordTest();}],['Debug: Run to Cursor','',()=>{void dbgRunToCursor();}],['Debug: Step Out','',()=>{void dbgStepOut();}],['Debug: Restart','',()=>{void dbgRestart();}],['Gitflow: Iniciar feature…','',()=>gfPrompt('feature')],['Gitflow: Iniciar fix…','',()=>gfPrompt('fix')],['Gitflow: Iniciar release…','',()=>gfPrompt('release')],['Gitflow: Finalizar ramo actual','',()=>gfFinish()?toast('Ramo finalizado'):toast('Não estás num ramo de gitflow')],['Tutor: Continuar a aprender','',()=>{goPane('tutor');openLesson(...(nextLesson()||LCUR));}]);
+  ['Git: Grafo de commits','',()=>openGraph()],...GIT_COMMANDS.map(([l,f])=>[l,'',f] as [string,string,()=>void]),['Hood: Machine Code per Line (real)','',openHoodReal],['Visualize: Trace the Real Execution','',openTrace],['Ops: IaC Plan, Kubernetes and Cloud','',openOps],['Platform: My Queue','',()=>openPlatform('home')],['Platform: Review an Infrastructure PR…','',()=>openPlatform('review')],['Platform: Incidents','',()=>openPlatform('incidents')],['Vault: Secrets, Sign-in and Dynamic Credentials','',openVault],['Protect: Install the Pre-commit Hook…','',()=>{if(services.protect)void services.protect.installHook();else toast(tcm('hookDesktopOnly'));}],['Deploy: Guided Deploy to Staging or Production','',()=>openDeploy()],['Project: Dependencies (outdated and vulnerable)','',openDeps],['Project: Onboarding Map','',openOnboarding],['Debug: Attach to a Process…','',()=>{void dbgAttach();}],['Debug: Debug Test…','',()=>{void dbgTest();}],['Debug: Record and Replay Test…','',()=>{void dbgRecordTest();}],['Debug: Run to Cursor','',()=>{void dbgRunToCursor();}],['Debug: Step Out','',()=>{void dbgStepOut();}],['Debug: Restart','',()=>{void dbgRestart();}],['Gitflow: Iniciar feature…','',()=>gfPrompt('feature')],['Gitflow: Iniciar fix…','',()=>gfPrompt('fix')],['Gitflow: Iniciar release…','',()=>gfPrompt('release')],['Gitflow: Finalizar ramo actual','',()=>gfFinish()?toast('Ramo finalizado'):toast('Não estás num ramo de gitflow')],['Tutor: Continuar a aprender','',()=>{goPane('tutor');openLesson();}]);
 
 Object.assign(window, { CMD });

@@ -13,10 +13,8 @@ declare global {
   const genBacklog: () => void;
   const hoodCmd: () => void;
   const newIssue: () => void;
-  const nextLesson: () => [string, string] | null;
   const openBoard: () => void;
   const openGraph: (h?: string) => void;
-  const openLesson: (lang: string, id: string) => void;
   const runSprint: (s: number) => unknown;
   const runTask: (c: string) => unknown;
   const selText: () => string;

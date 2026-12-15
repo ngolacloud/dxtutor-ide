@@ -40,7 +40,12 @@ async function open(page: Page, locale: string): Promise<void> {
   await page.addInitScript(fakeBackend, { locale, course: COURSE });
   await page.goto("/index.html");
   await page.waitForFunction(() => document.querySelectorAll("#activity .act").length > 5);
-  await page.evaluate(() => (window as unknown as { openLesson(): void }).openLesson());
+  /* o comando da paleta «Tutor: Continuar a aprender» (o `openLesson` já não está no window desde a U7p10) */
+  await page.evaluate(() => {
+    const cmd = (window as unknown as { CMD: [string, string, () => void][] }).CMD.find((c) => c[0] === "Tutor: Continuar a aprender");
+    if (!cmd) throw new Error("no Tutor command in the palette");
+    cmd[2]();
+  });
   await expect(page.locator(".lb header h2")).toBeVisible();
 }
 
