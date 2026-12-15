@@ -5,12 +5,9 @@
    sério — SEM `@ts-nocheck`. O regex de palavras-chave (`KW`) é módulo-local;
    ninguém fora daqui o usa.
 
-   Shim transitório: publica `hlLine` no `window` porque o residual invoca-o por
-   nome livre — o editor (`paintEd`), a vista de diff, o `cat` do terminal e o
-   outline em `app.ts`, mais `v5.ts`/`v6.ts`, resolvem-no como global. GOTCHA C:
-   mover a def REMOVE a def de topo do monólito, por isso a entrada `hlLine` saiu
-   também do `Object.assign(window,…)` do `app.ts` (senão ReferenceError travava
-   o chunk). */
+   Desde a U7p8 do ADR-0004 o `hlLine` já não se publica no `window`: quem o usa
+   (editor, diff, `cat` do terminal, visualizador, Learning Track, revisão da
+   equipa, Code review) importa-o daqui. */
 
 import { esc, type CodeHl } from "../core";
 
@@ -211,7 +208,3 @@ const PLAIN = new Set(["", "text", "txt", "plain", "plaintext", "output", "conso
  *  e os comentários de bloco seguem de linha em linha. */
 export const fenceHl: CodeHl = (code, lang) =>
   PLAIN.has(lang) ? esc(code) : hlLines(code.split("\n"), extOfLang(lang)).join("\n");
-
-/* ── publicação transitória no window (shim para o residual) ──
-   paintEd/diff/cat/outline (app.ts) e v5.ts/v6.ts resolvem hlLine por nome livre. */
-window.hlLine = hlLine;

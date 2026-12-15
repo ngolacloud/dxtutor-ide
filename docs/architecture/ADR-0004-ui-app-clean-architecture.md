@@ -1,6 +1,6 @@
 # ADR-0004 — Migração da ui-app para Clean Architecture (Etapa 4 do MIGRATION)
 
-- **Estado:** aceite (recomendações do §9 aceites a 2026-11-23); U0–U3 feitas, U4 feita (U4a–U4j5: o v5/v6 e o app.ts já não existem; nenhum ficheiro com @ts-nocheck); U5 feita (U5a–U5e: 0 handlers inline, `script-src` sem `'unsafe-inline'`); U6 em curso (U6a–U6c; falta o texto dos módulos ainda em desenvolvimento noutras sessões); U7 feita no que não depende de outras sessões (U7a–U7o: 286 → 130 pela medida antiga); U7p em curso nas features paradas, com a medida corrigida (291 no início → 135 depois da U7p7, contando as superfícies `publish({…})` e as escritas por fachada que a antiga não via; o que falta e quem o desbloqueia está em «U7 — fecho»)
+- **Estado:** aceite (recomendações do §9 aceites a 2026-11-23); U0–U3 feitas, U4 feita (U4a–U4j5: o v5/v6 e o app.ts já não existem; nenhum ficheiro com @ts-nocheck); U5 feita (U5a–U5e: 0 handlers inline, `script-src` sem `'unsafe-inline'`); U6 em curso (U6a–U6c; falta o texto dos módulos ainda em desenvolvimento noutras sessões); U7 feita no que não depende de outras sessões (U7a–U7o: 286 → 130 pela medida antiga); U7p em curso nas features paradas, com a medida corrigida (291 no início → 133 depois da U7p8, contando as superfícies `publish({…})` e as escritas por fachada que a antiga não via; o que falta e quem o desbloqueia está em «U7 — fecho»)
 - **Data:** 2026-11-23
 - **Decisor:** responsável do projecto
 - **Relacionado:** `MIGRATION.md` §6–§7 (Etapa 4 «UI»: estado por proprietário, bootstrap,
@@ -1326,3 +1326,12 @@ U6: uma a duas cada. U7: uma. Cada fase fecha com commit próprio e verificaçã
   (`core.ts`, `ide-globals.d.ts`) e, no editor, a fachada `PE` que ficou sem uso. Saem da lista do A9 o
   `features/ext.ts` e a sua ponte (42). Ordem de avaliação igual (só o registo; quem lê `services.ext` chama-o no
   acto). Globais publicadas 158 → 135.
+
+  **U7p8 — os publicadores de um só nome: `syntax` e `checkpoint` (2026-12-15).** O `hlLine` (realce de uma linha)
+  deixa de ir ao `window`: quem o lia por nome livre ou por fachada — o `cat` do terminal, a vista de diff, o
+  visualizador, o Learning Track, a revisão da equipa (`RV.hlLine`) e a ponte do Code review (`G.hlLine`, que passa a
+  reexportar o da `syntax`) — importa-o de `features/syntax.ts`, que não tem estado (só depende do `core`). O
+  `checkpoint` passa a export e o auto-teste importa-o (era o único leitor; o Co-Dev já restaurava pelo
+  `services.checkpoint`). Saem as declarações globais (`core.ts`, `pair.ts`, `platform/desktop/types.ts`). Leitores
+  dinâmicos (`callGlobal`, `globalCalls`, `EACT`, e2e) — nenhum. Saem da lista do A9 o `features/syntax.ts` e o
+  `features/checkpoint.ts` (40). Globais publicadas 135 → 133.

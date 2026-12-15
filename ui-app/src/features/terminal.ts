@@ -7,6 +7,7 @@
    a porta desktop (U4h3). */
 
 import { esc } from "../core";
+import { hlLine } from "./syntax";
 import { translator } from "../app/i18n";
 import { TERMINAL_MESSAGES } from "./terminal.messages";
 import { EMULATED_TERMINAL_MESSAGES } from "./emulated-terminal-messages";

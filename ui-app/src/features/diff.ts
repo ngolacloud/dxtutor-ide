@@ -18,6 +18,7 @@
    runtime. Do core importa-se só o que é dono de lá (`esc`). */
 
 import { esc } from "../core";
+import { hlLine } from "./syntax";
 import { VIEW } from "../app/store/registry";
 import { registerActions, callGlobal } from "../app/actions";
 import { diffLines, diffStat } from "./diff/domain/diff";

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bootApp } from "./harness";
 import { bindCompletionHooks } from "../src/features/lsp/ui/completion-hooks";
 import { completionItems } from "../src/features/lsp/domain/completion";
+import { hlLine } from "../src/features/syntax";
 
 type W = Window & Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any -- a janela do harness
 let w: W;
@@ -66,7 +67,7 @@ describe("realce sem extensão: a gramática que vem com o dxtutor", () => {
 
   it("uma linguagem sem gramática do dxtutor fica com o realce de sempre", () => {
     open("src/main.rs", "fn main() {}\n");
-    expect(document.querySelector("#ed-hl > .l")!.innerHTML).toBe(w.hlLine("fn main() {}", "rs"));
+    expect(document.querySelector("#ed-hl > .l")!.innerHTML).toBe(hlLine("fn main() {}", "rs"));
   });
 });
 
