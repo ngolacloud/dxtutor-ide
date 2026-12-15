@@ -10,6 +10,6 @@ tutor-core = { path = "../tutor-core" }
 tutor-eval = { path = "../tutor-eval" }
 tutor-llm = { path = "../tutor-llm" }
 anyhow.workspace = true
-ratatui = "0.29"
+ratatui = "0.30"
 crossterm = "0.28"
 tui-textarea = "0.7"
