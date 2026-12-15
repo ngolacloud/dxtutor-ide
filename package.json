@@ -1,6 +1,6 @@
 {
   "name": "dxtutor-ide",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "private": true,
   "description": "dxtutor IDE — desktop app (Tauri 2 + Rust) for the Co-Dev prototype",
   "type": "module",
