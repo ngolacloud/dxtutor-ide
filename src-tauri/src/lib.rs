@@ -10,6 +10,7 @@
 //! the curated gabarito when they passed. `request_hint` uses the offline-safe
 //! provider when no API key is present.
 
+mod acp_host;
 pub mod agent;
 mod agents;
 pub mod arch_rules;
@@ -21,7 +22,9 @@ pub mod codeintel;
 pub mod codev;
 pub mod codev_agent;
 mod codev_autonomy;
+mod codev_elicit;
 mod codev_mcp;
+mod codev_plugins;
 mod codev_pr;
 mod codev_review;
 mod codev_security;
@@ -49,6 +52,7 @@ pub mod pair;
 mod place;
 pub mod ports;
 mod preview_design;
+mod preview_tool;
 mod pricing_tool;
 pub mod problems;
 mod procs;
@@ -76,8 +80,9 @@ use commands::agent::{
     arch_scaffold_preview, arch_validate,
 };
 use commands::agents::{
-    agents_detect, agents_spawn, agents_worktree_create, agents_worktree_plan,
-    agents_worktree_remove, agents_worktrees,
+    agents_acp_cancel, agents_acp_permission, agents_acp_prompt, agents_acp_review,
+    agents_acp_start, agents_acp_stop, agents_detect, agents_spawn, agents_worktree_create,
+    agents_worktree_plan, agents_worktree_remove, agents_worktrees,
 };
 use commands::assistant::{
     assistant_cancel, assistant_chat, assistant_chat_stream, assistant_models, get_diagnostics,
@@ -94,11 +99,13 @@ use commands::codev::{
 };
 use commands::codev_agent::{
     codev_agent_approve, codev_agent_cancel, codev_agent_checkpoints, codev_agent_close,
-    codev_agent_extensions, codev_agent_history, codev_agent_live, codev_agent_override,
-    codev_agent_permissions, codev_agent_review, codev_agent_rewind, codev_agent_save_permissions,
-    codev_agent_send, codev_agent_sessions, codev_agent_set_mode, codev_agent_set_plan,
-    codev_agent_start, codev_agent_trust, codev_agent_turn_file, codev_mcp_approve_tool,
-    codev_mcp_sign_in, codev_mcp_sign_out,
+    codev_agent_elicit_reply, codev_agent_extensions, codev_agent_history, codev_agent_interject,
+    codev_agent_live, codev_agent_override, codev_agent_permissions, codev_agent_preview_reply,
+    codev_agent_review, codev_agent_rewind, codev_agent_save_permissions, codev_agent_send,
+    codev_agent_sessions, codev_agent_set_mode, codev_agent_set_plan, codev_agent_start,
+    codev_agent_trust, codev_agent_turn_file, codev_mcp_approve_tool, codev_mcp_sign_in,
+    codev_mcp_sign_out, codev_plugin_fetch, codev_plugin_install, codev_plugin_remove,
+    codev_plugins,
 };
 use commands::codev_autonomy::{
     codev_autonomy_grant, codev_autonomy_pause, codev_autonomy_revoke, codev_autonomy_state,
@@ -1164,11 +1171,14 @@ pub fn run() {
             codev_agent_start,
             codev_agent_send,
             codev_agent_approve,
+            codev_agent_preview_reply,
+            codev_agent_elicit_reply,
             codev_agent_review,
             codev_agent_override,
             codev_agent_permissions,
             codev_agent_save_permissions,
             codev_agent_cancel,
+            codev_agent_interject,
             codev_agent_close,
             codev_agent_set_mode,
             codev_agent_sessions,
@@ -1184,6 +1194,10 @@ pub fn run() {
             codev_mcp_sign_in,
             codev_mcp_sign_out,
             codev_mcp_approve_tool,
+            codev_plugins,
+            codev_plugin_fetch,
+            codev_plugin_install,
+            codev_plugin_remove,
             // Agentes externos (commands/agents.rs)
             agents_detect,
             agents_spawn,
@@ -1191,6 +1205,13 @@ pub fn run() {
             agents_worktree_create,
             agents_worktrees,
             agents_worktree_remove,
+            // W4: agentes externos pelo Agent Client Protocol, a escrever pelo editor
+            agents_acp_start,
+            agents_acp_prompt,
+            agents_acp_cancel,
+            agents_acp_review,
+            agents_acp_permission,
+            agents_acp_stop,
             // Multi Co-Dev, fase 3 — worktrees e reservas de ficheiros (commands/codev_worktree.rs)
             codev_worktree_plan,
             codev_worktree_create,
@@ -1461,6 +1482,7 @@ pub fn run() {
             // LSP P6: the language servers end the way the protocol asks (shutdown, exit), reaped
             if let tauri::RunEvent::Exit = event {
                 lsp::shutdown_all(app);
+                acp_host::stop_all();
             }
         });
 }

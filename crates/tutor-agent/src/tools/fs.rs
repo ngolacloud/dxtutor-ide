@@ -183,7 +183,22 @@ pub(crate) fn edit_check(
         return Err("old_string e new_string são iguais: nada a mudar".into());
     }
     let p = sandbox::resolve(root, given)?;
-    let cur = check_fresh(state, &p, given)?;
+    let cur = match state.seen(&p) {
+        Some(_) => check_fresh(state, &p, given)?,
+        // H8: never read with `read` (seen through a `cat` in the shell, a `grep` excerpt): an `old_string`
+        // found exactly once proves the text was seen, so the change goes on; anything less asks for a
+        // read. A file read before and changed since is still refused by `check_fresh` (the case above).
+        None => {
+            let cur = std::fs::read(&p).map_err(|e| format!("{given}: {e}"))?;
+            if all || String::from_utf8_lossy(&cur).matches(old).count() != 1 {
+                return Err(format!(
+                    "{given}: lê o ficheiro com `read` antes de o alterar (sem leitura, só um \
+                     old_string que apareça uma única vez)"
+                ));
+            }
+            cur
+        }
+    };
     let text = String::from_utf8_lossy(&cur).to_string();
     let n = text.matches(old).count();
     if n == 0 {

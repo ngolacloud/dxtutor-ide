@@ -307,8 +307,11 @@ fn a_quarter_of_four_pods_is_one_canary_pod_behind_the_service_that_already_fron
     // selector (app: web) is still matched, which is what splits the traffic
     // the label is on the Deployment and on its pods; the version is an annotation
     assert_eq!(doc.matches(&format!("{LABEL}: ")).count(), 2, "{doc}");
+    // (a version of only digits is a number to YAML, so it is written quoted: the test repository's commit decides)
+    let ver = &p.version[..12];
     assert!(
-        doc.contains(&format!("{}: {}", super::super::ANN_VER, &p.version[..12])),
+        doc.contains(&format!("{}: {ver}", super::super::ANN_VER))
+            || doc.contains(&format!("{}: '{ver}'", super::super::ANN_VER)),
         "{doc}"
     );
     assert!(doc.contains("app: web"), "{doc}");

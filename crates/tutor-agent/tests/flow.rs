@@ -873,7 +873,75 @@ fn toolset_9_offers_finish_issue_only_to_issue_sessions_and_keeps_8_as_it_was() 
         pick(19, "bash").description()
     );
     assert!(pick(19, "bash").description().contains("Nunca alteres"));
-    assert_eq!(tutor_agent::tools::TOOLSET_VERSION, 23);
+    // toolset 24 (H7): `memory` at the end; `task` gains `agent` (its test is below)
+    let mut n24 = n15.clone();
+    n24.push("memory".to_string());
+    assert_eq!(names(&tools(24, true)), n24);
+    assert_eq!(names(&tools(23, true)), n15);
+    assert_eq!(tutor_agent::tools::TOOLSET_VERSION, 24);
+}
+
+/// H7 (toolset 24): `task` runs one of the project's agents — its prompt and only the read tools it names; an
+/// unknown name says which exist; toolset 23 keeps the schema it had.
+#[test]
+fn toolset_24_task_runs_a_project_agent_with_its_prompt_and_read_tools() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(d.path().join(".dxtutor/agents")).unwrap();
+    std::fs::write(
+        d.path().join(".dxtutor/agents/auditor.md"),
+        "---\nname: auditor\ndescription: revê as migrações\ntools: read, grep, bash, edit\n---\nRevê as migrações SQL e diz o que pode perder dados.",
+    )
+    .unwrap();
+    let child = scripted(vec![step(
+        StopReason::EndTurn,
+        vec![text("Nada perde dados.")],
+    )]);
+    let spec = SubagentSpec {
+        provider: child.clone(),
+        model: "m".into(),
+        effort: Effort::Low,
+        lang: tutor_agent::context::ReplyLang::Pt,
+    };
+    let task_of = |v: u32| {
+        agent_tools(
+            &ToolsetOptions::default(),
+            v,
+            &FlowState::default(),
+            Some(spec.clone()),
+            vec![],
+        )
+        .into_iter()
+        .find(|t| t.name() == "task")
+        .unwrap()
+    };
+    assert!(task_of(23).input_schema()["properties"]
+        .get("agent")
+        .is_none());
+    assert_eq!(
+        task_of(24).input_schema()["properties"]["agent"]["type"],
+        "string"
+    );
+    let task = task_of(24);
+    let out = task.run(
+        &json!({"description": "migrações", "prompt": "Revê db/", "agent": "auditor"}),
+        &ctx(d.path()),
+    );
+    assert!(!out.is_error, "{}", out.content);
+    assert!(out.content.starts_with("Nada perde dados."));
+    let seen = child.seen.lock().unwrap();
+    let child_tools: Vec<String> = seen[0].tools.iter().map(|t| t.name.clone()).collect();
+    assert_eq!(child_tools, ["read", "grep"], "bash e edit nunca");
+    assert!(seen[0].system[0].text.contains("Revê as migrações SQL"));
+    drop(seen);
+    let miss = task.run(
+        &json!({"description": "x", "prompt": "y", "agent": "nada"}),
+        &ctx(d.path()),
+    );
+    assert!(
+        miss.is_error && miss.content.contains("há: auditor"),
+        "{}",
+        miss.content
+    );
 }
 
 #[test]

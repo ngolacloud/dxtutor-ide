@@ -415,5 +415,22 @@ export function makePreviewView(svc: PreviewService, t: T, design?: DesignHooks)
     if (active === id) sync(null);
   }
 
-  return { mount, sync, drop, place, arm: (id: string, on: boolean) => arm(id, on), capture: (id: string) => startDrawing(id) };
+  /** H7: a moldura do separador `id` à vista (píxeis CSS do webview) e a largura dele, para a fotografia que o Co-Dev
+   *  pediu; `null` quando não se vê (outro separador, escondida, sem tamanho). */
+  function frameBox(id: string): { box: Box; viewport: number } | null {
+    const f = frames.get(id);
+    if (!f || active !== id || f.wrap.hidden || f.iframe.hidden) return null;
+    const r = f.iframe.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return null;
+    const box = { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) };
+    return { box, viewport: document.documentElement.clientWidth };
+  }
+
+  return {
+    mount, sync, drop, place, frameBox,
+    arm: (id: string, on: boolean) => arm(id, on),
+    capture: (id: string) => startDrawing(id),
+    /** dois quadros (o que a pintura ainda deve ao ecrã) */
+    settle: twoFrames,
+  };
 }

@@ -84,7 +84,7 @@ export interface Services {
   /** o runner ao vivo do separador «Tests» do painel (features/testing, só no desktop): o «Accept & test» do Code review */
   tests: Pick<typeof Testing, "runLive">;
   /** propostas de ficheiro inteiro revistas no editor, bloco a bloco (features/codev/index.ts): o painel Explain / Code review */
-  proposals: Pick<typeof CodevIndex, "proposeInEditor">;
+  proposals: Pick<typeof CodevIndex, "proposeInEditor" | "externalHunks">;
   /** r23 F4c2: o deploy guiado (features/deploy, que avalia depois da infra): o «Promote»/«Redeploy» abrem-no */
   deploy: { open: (env: string) => void; recent: () => DeployRecord[]; subscribe: (f: () => void) => () => void };
   /** o separador Ops e a actividade Platform (features/ops, que avalia depois da infra): o «Ops ›» de um ambiente no
@@ -123,7 +123,13 @@ export interface Services {
   };
   /** a pré-visualização localhost (features/preview): abre o separador de um endereço desta máquina (o «Preview»
    *  das portas do Services e do cartão Run); sem endereço, um vazio para o escrever */
-  preview: { open: (url?: string) => boolean; close: (id: string) => void };
+  preview: {
+    open: (url?: string) => boolean;
+    close: (id: string) => void;
+    /** H7: o que a ferramenta `preview` do Co-Dev vê nesse endereço (abre o separador, espera, fotografa); só no
+     *  desktop Linux */
+    look?: (url: string) => Promise<{ data?: string; width?: number; height?: number; error?: string }>;
+  };
   /** as conversas do Co-Dev abertas, as issues à espera e as worktrees do Co-Dev, para a barra lateral «Sessions»
    *  (features/codev regista; a barra lê no acto) */
   codevWork: {

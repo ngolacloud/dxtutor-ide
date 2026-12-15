@@ -29,6 +29,30 @@ on the login shell's PATH: `cargo`, `python3`, `node` (≥ 22), `go`, `make`, `b
 3. When the agent finishes, `hidden/` is copied in (over anything with the same name) and `check` runs; exit 0 =
    solved.
 
+### The hard tasks and Claude Code (H8)
+
+Five tasks the saturated suite lacked (category `multi-file`, `debug` or `ambiguous`): `py-ledger-cents` (money as
+integer cents through a whole package, from an issue in `docs/`), `rust-inventory-errors` (a typed error enum across
+the modules of a crate), `go-config-zero` (only the symptom: a zero in the environment is ignored), `py-price-cache`
+(only the support ticket: prices in the wrong currency for a few minutes) and `js-contacts-v2` (a new export format
+described only in `docs/` and a sample file). Each passes `verify`.
+
+The same tasks run with Claude Code, on equal terms (the same prepared project, the hidden tests decide):
+
+```sh
+# the Co-Dev and Claude Code on the hard tasks (spends credit — only with the owner's OK)
+cargo run -p dxtutor-ide --example codev-eval -- run --category multi-file,debug,ambiguous --model claude-opus-5-5
+cargo run -p dxtutor-ide --example codev-eval -- claude-code --category multi-file,debug,ambiguous \
+    --model claude-opus-5-5 --effort high --budget 2
+```
+
+`claude-code` runs `claude -p <prompt> --output-format json` in each project with edits and the listed tools allowed
+(`acceptEdits`, `eval::claude_code::ALLOWED_TOOLS`), only the project's settings (`--setting-sources project`, no MCP
+servers) and no saved session, and writes `results/<time>-claude-code-<model>.{json,md}` with the same columns (cost
+and tokens from its JSON result). The person's `~/.claude/CLAUDE.md` and memory may still load: for a clean
+comparison run it with a `HOME` that holds only the credentials. It is proved end to end with a fake `claude`
+(`cargo test -p dxtutor-ide --lib eval::claude_code`), never with a model.
+
 ## A task
 
 ```
@@ -88,3 +112,26 @@ No loss in quality. The +$0.45, at the price table of `tutor_agent::cost`:
 - **Prefix:** it did grow, ~1.3k tokens per request (cache reads per request 6.0k → 7.3k), which costs $0.06 over the run.
 - `ide` was used only in the SRE task (4 calls; `incident.open` refused, as designed); `web_fetch` and `task` never.
 - The three DevOps tasks and `platform-tf-secret` refuse one command each, as in the baseline.
+
+## H8 — the hard tasks against Claude Code
+
+`results/1797236744-claude-opus-5-5.md` (the Co-Dev) and `results/1797237116-claude-code-claude-opus-5-5.md` (Claude
+Code 2.1.332, `--effort high --budget 2`), 2026-12-14, `develop` at `b0d38906`, both `claude-opus-5-5`: **5 of 5 each**.
+
+| Task | Co-Dev: requests / output / cost / s | Claude Code: requests / output / cost / s |
+|---|---|---|
+| go-config-zero | 12 / 9654 / $0.36 / 92 | 3 / 3235 / $0.19 / 30 |
+| js-contacts-v2 | 9 / 8191 / $0.30 / 66 | 7 / 5804 / $0.28 / 50 |
+| py-ledger-cents | 13 / 10318 / $0.38 / 92 | 5 / 5976 / $0.28 / 53 |
+| py-price-cache | 10 / 3134 / $0.11 / 33 | 6 / 2880 / $0.19 / 30 |
+| rust-inventory-errors | 11 / 10176 / $0.38 / 83 | 7 / 5198 / $0.27 / 48 |
+| **Total** | **55 / 41473 / $1.53 / 366** | **28 / 23093 / $1.21 / 210** |
+
+- Same quality; the Co-Dev costs +26 % and takes +74 % of the time. Almost all of it is output tokens (41k against 23k).
+- The Co-Dev changes code in many small `edit` calls (21 in `rust-inventory-errors`, 11 in `py-ledger-cents`, 9 + 5
+  `edit_lines` in `go-config-zero`); Claude Code's tool counts are not in its JSON result.
+- The Co-Dev ran every command in the OS sandbox and had 6 calls refused by the policy (0–2 per task); Claude Code ran
+  none sandboxed, with `acceptEdits`, and had none refused.
+- `requests` is the Co-Dev's model requests and Claude Code's `num_turns`; Claude Code reads more from the cache per
+  request (834k in 28 requests against 713k in 55): its system prompt is larger.
+- Claude Code ran with the person's `HOME`; their `~/.claude/CLAUDE.md` holds only a commit-message rule.

@@ -22,6 +22,7 @@
 //! - **sem assistant prefill**: um pedido cuja última mensagem é do assistente é
 //!   recusado antes de sair ([`anthropic::body`]) — dá 400 nos modelos actuais.
 
+pub mod acp;
 pub mod agent;
 pub mod anthropic;
 pub mod bash_review;
@@ -39,6 +40,7 @@ pub mod net_proxy;
 pub mod openai;
 pub mod os_sandbox;
 pub mod permissions;
+pub mod plugins;
 pub mod provider;
 pub mod quota;
 pub mod redact;

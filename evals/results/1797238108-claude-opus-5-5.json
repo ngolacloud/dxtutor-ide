@@ -1,0 +1,202 @@
+{
+  "model": "claude-opus-5-5",
+  "provider": "claude",
+  "results": [
+    {
+      "agent_seconds": 64.575727411,
+      "category": "debug",
+      "check_output": "ok  \texample.com/svc/config\t0.003s",
+      "check_seconds": 0.300835615,
+      "cost_usd": 0.23031759999999998,
+      "id": "go-config-zero",
+      "language": "go",
+      "notices": [],
+      "outcome": "done",
+      "refused": 1,
+      "requests": 9,
+      "sandboxed": true,
+      "solved": true,
+      "tokens": {
+        "cache_read": 117153,
+        "cache_write": 11947,
+        "input": 18,
+        "output": 7354
+      },
+      "tools": {
+        "bash": 2,
+        "edit_lines": 8,
+        "grep": 1,
+        "read": 5
+      },
+      "turns": 1
+    },
+    {
+      "agent_seconds": 62.349556341,
+      "category": "ambiguous",
+      "check_output": "✔ acceptance: v1 still works, with CRLF and a BOM (0.913545ms)\n✔ acceptance: bad input says where (0.658073ms)\n✔ v1 export (1.5548ms)\n✔ v2 export: the CRM's sample file (0.831612ms)\n✔ v2 export: line break inside a quoted field, LF endings, no BOM (3.604966ms)\n✔ v2 export: rejects bad dates, wrong field counts and unterminated quotes (1.005517ms)\n✔ v1 export still works with a BOM and CRLF (0.280456ms)\nℹ tests 9\nℹ suites 0\nℹ pass 9\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 79.32432",
+      "check_seconds": 0.200738041,
+      "cost_usd": 0.22396520000000003,
+      "id": "js-contacts-v2",
+      "language": "javascript",
+      "notices": [],
+      "outcome": "done",
+      "refused": 1,
+      "requests": 9,
+      "sandboxed": true,
+      "solved": true,
+      "tokens": {
+        "cache_read": 100041,
+        "cache_write": 9757,
+        "input": 18,
+        "output": 7755
+      },
+      "tools": {
+        "bash": 1,
+        "edit": 2,
+        "edit_lines": 3,
+        "glob": 1,
+        "grep": 1,
+        "read": 6,
+        "run_tests": 1
+      },
+      "turns": 1
+    },
+    {
+      "agent_seconds": 73.864965294,
+      "category": "multi-file",
+      "check_output": "----------------------------------------------------------------------\nRan 15 tests in 0.015s\n\nOK",
+      "check_seconds": 0.100660049,
+      "cost_usd": 0.2632232,
+      "id": "py-ledger-cents",
+      "language": "python",
+      "notices": [],
+      "outcome": "done",
+      "refused": 1,
+      "requests": 10,
+      "sandboxed": true,
+      "solved": true,
+      "tokens": {
+        "cache_read": 129766,
+        "cache_write": 12070,
+        "input": 20,
+        "output": 8842
+      },
+      "tools": {
+        "bash": 3,
+        "edit": 4,
+        "edit_lines": 2,
+        "glob": 1,
+        "read": 2,
+        "run_tests": 1
+      },
+      "turns": 1
+    },
+    {
+      "agent_seconds": 36.467802697,
+      "category": "debug",
+      "check_output": "----------------------------------------------------------------------\nRan 10 tests in 0.001s\n\nOK",
+      "check_seconds": 0.100660464,
+      "cost_usd": 0.1219202,
+      "id": "py-price-cache",
+      "language": "python",
+      "notices": [],
+      "outcome": "done",
+      "refused": 0,
+      "requests": 9,
+      "sandboxed": true,
+      "solved": true,
+      "tokens": {
+        "cache_read": 91341,
+        "cache_write": 6096,
+        "input": 18,
+        "output": 3655
+      },
+      "tools": {
+        "bash": 3,
+        "edit": 2,
+        "edit_lines": 1,
+        "grep": 1,
+        "read": 6,
+        "run_tests": 1
+      },
+      "turns": 1
+    },
+    {
+      "agent_seconds": 56.724129152,
+      "category": "multi-file",
+      "check_output": "\nrunning 3 tests\n...\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 5 tests\n.....\ntest result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n",
+      "check_seconds": 0.400979699,
+      "cost_usd": 0.19709720000000003,
+      "id": "rust-inventory-errors",
+      "language": "rust",
+      "notices": [],
+      "outcome": "done",
+      "refused": 0,
+      "requests": 7,
+      "sandboxed": true,
+      "solved": true,
+      "tokens": {
+        "cache_read": 82631,
+        "cache_write": 9747,
+        "input": 14,
+        "output": 6589
+      },
+      "tools": {
+        "bash": 1,
+        "edit": 11,
+        "edit_lines": 1,
+        "glob": 1,
+        "read": 6,
+        "run_tests": 1,
+        "suggest": 1,
+        "write": 1
+      },
+      "turns": 1
+    }
+  ],
+  "summary": {
+    "agent_seconds": 293.982180895,
+    "by_category": {
+      "ambiguous": [
+        1,
+        1
+      ],
+      "debug": [
+        2,
+        2
+      ],
+      "multi-file": [
+        2,
+        2
+      ]
+    },
+    "by_language": {
+      "go": [
+        1,
+        1
+      ],
+      "javascript": [
+        1,
+        1
+      ],
+      "python": [
+        2,
+        2
+      ],
+      "rust": [
+        1,
+        1
+      ]
+    },
+    "cost_usd": 1.0365234,
+    "rate": 1.0,
+    "solved": 5,
+    "tasks": 5,
+    "tokens": {
+      "cache_read": 520932,
+      "cache_write": 49617,
+      "input": 88,
+      "output": 34195
+    }
+  }
+}

@@ -91,8 +91,18 @@ pub struct Request {
     /// Compactação no servidor quando o contexto cresce (beta `compact-2026-01-12`): os
     /// blocos `compaction` devolvidos ficam no histórico e o servidor ignora o que vem antes.
     pub compaction: bool,
+    /// H7: the input tokens at which the server compacts (`None`: its default, 150k). A long-context session asks
+    /// for more of the 1M window (the person's choice: every request then carries more context).
+    pub compaction_at: Option<u64>,
     /// TTL dos breakpoints do system prompt ([`CacheTtl`]).
     pub cache_ttl: CacheTtl,
+    /// H7: Anthropic's web search server tool, with at most this many searches per request (`None`: off).
+    /// Only the Anthropic API has it; the other providers ignore it.
+    pub web_search: Option<u32>,
+    /// H7: the tools (by name) that load only when the model looks them up with Anthropic's tool search server tool
+    /// (`defer_loading`); every definition still goes in the request. Only the Anthropic API has it; the other
+    /// providers send them as always.
+    pub deferred: Vec<String>,
 }
 
 impl Request {
@@ -109,7 +119,10 @@ impl Request {
             fallbacks: true,
             resume_paused: false,
             compaction: true,
+            compaction_at: None,
             cache_ttl: CacheTtl::FiveMinutes,
+            web_search: None,
+            deferred: vec![],
         }
     }
 }
@@ -154,6 +167,9 @@ pub struct Usage {
     /// A parte de `cache_creation_input_tokens` escrita com TTL de 1 hora
     /// (`usage.cache_creation.ephemeral_1h_input_tokens`): custa 2× a entrada, não 1,25×.
     pub cache_creation_1h_input_tokens: u64,
+    /// H7: searches the server's web search tool ran (`usage.server_tool_use.web_search_requests`),
+    /// billed apart from the tokens.
+    pub web_search_requests: u64,
 }
 
 /// A resposta completa de um pedido.

@@ -96,15 +96,28 @@ fn read_numbers_lines_and_pages_large_files() {
 fn edit_requires_a_prior_read_and_a_unique_match() {
     let w = ws();
     w.put("src/lib.rs", "fn a() {}\nfn b() {}\nfn a2() {}\n");
+    // without a `read`, only an old_string found exactly once (it proves the text was seen); not
+    // an ambiguous one, a missing one, nor replace_all
+    for bad in [
+        json!({"path": "src/lib.rs", "old_string": "fn a", "new_string": "fn z"}),
+        json!({"path": "src/lib.rs", "old_string": "nada disto", "new_string": "x"}),
+        json!({"path": "src/lib.rs", "old_string": "fn b() {}", "new_string": "fn b() { 1 }", "replace_all": true}),
+    ] {
+        let r = w.call("edit", bad);
+        assert!(
+            r.is_error && r.content.contains("antes de o alterar"),
+            "{}",
+            r.content
+        );
+    }
+    assert_eq!(w.get("src/lib.rs"), "fn a() {}\nfn b() {}\nfn a2() {}\n");
     let r = w.call(
         "edit",
-        json!({"path": "src/lib.rs", "old_string": "fn b() {}", "new_string": "fn b() { 1 }"}),
+        json!({"path": "src/lib.rs", "old_string": "fn a2() {}", "new_string": "fn a3() {}"}),
     );
-    assert!(
-        r.is_error && r.content.contains("antes de o alterar"),
-        "{}",
-        r.content
-    );
+    assert!(!r.is_error, "{}", r.content);
+    assert_eq!(w.get("src/lib.rs"), "fn a() {}\nfn b() {}\nfn a3() {}\n");
+    w.put("src/lib.rs", "fn a() {}\nfn b() {}\nfn a2() {}\n");
 
     w.call("read", json!({"path": "src/lib.rs"}));
     let r = w.call(

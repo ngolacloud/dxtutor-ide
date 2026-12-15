@@ -628,7 +628,19 @@ pub fn plan_edit_lines(
 ) -> Result<(PathBuf, Option<u64>, Vec<Change>), String> {
     let given = input["path"].as_str().unwrap_or_default();
     let abs = crate::sandbox::resolve(root, given)?;
-    let cur = crate::tools::check_fresh(files, &abs, given)?;
+    let anchor = input["anchor"].as_str().unwrap_or_default();
+    // H8: never read with `read` (seen through a `cat -n` in the shell), a non-blank anchor that matches
+    // the lines proves they were seen, as a unique `old_string` does for `edit`; an insert has no proof
+    let unread = files.seen(&abs).is_none();
+    let read_first = || format!("{given}: lê o ficheiro com `read` antes de o alterar");
+    let cur = if unread {
+        if anchor.trim().is_empty() {
+            return Err(read_first());
+        }
+        std::fs::read(&abs).map_err(|e| format!("{given}: {e}"))?
+    } else {
+        crate::tools::check_fresh(files, &abs, given)?
+    };
     let text = std::str::from_utf8(&cur)
         .map_err(|_| format!("{given} não é UTF-8: não o altero linha a linha (diz ao humano)"))?;
     let start = input["start"].as_u64().unwrap_or(0) as usize;
@@ -638,9 +650,15 @@ pub fn plan_edit_lines(
         start,
         end,
         input["new_text"].as_str().unwrap_or_default(),
-        input["anchor"].as_str().unwrap_or_default(),
+        anchor,
     )
-    .map_err(|e| format!("{given}: {e}"))?;
+    .map_err(|e| {
+        if unread {
+            read_first()
+        } else {
+            format!("{given}: {e}")
+        }
+    })?;
     Ok((abs, Some(FileState::fingerprint(&cur)), vec![change]))
 }
 
@@ -928,19 +946,32 @@ pub struct Check {
     pub ok: bool,
     /// The last meaningful line of the output (or why it did not finish).
     pub summary: String,
+    /// W1: the files the command wrote, put back as they were (the validation never changes the project).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub restored: Vec<String>,
 }
 
-/// Runs each command in the project root (same shell and limits as `run_tests`/`lint`).
-pub fn run_checks(commands: &[String], ctx: &crate::tool::ToolCtx) -> Vec<Check> {
+/// Runs each command in the project root, with the same shell, limits and OS sandbox as `run_tests`/`lint`
+/// (`sandbox`: the session's; `None` where there is none). W1: what a command wrote in the files git sees is
+/// put back afterwards ([`Check::restored`]) — a test run that rewrites a snapshot or a lint with `--fix` does
+/// not change the project behind the editor.
+pub fn run_checks(
+    commands: &[String],
+    ctx: &crate::tool::ToolCtx,
+    sandbox: Option<&crate::os_sandbox::OsSandbox>,
+) -> Vec<Check> {
     commands
         .iter()
         .map(|c| {
-            let r = crate::tools::run_process(
-                crate::tools::shell(c),
-                &ctx.root,
-                crate::tools::MAX_TIMEOUT,
-                ctx,
-            );
+            let before = crate::bash_review::Before::capture(&ctx.root);
+            let cmd = match sandbox {
+                Some(sb) => sb.wrap(&crate::tools::shell(c)),
+                None => crate::tools::shell(c),
+            };
+            let r = crate::tools::run_process(cmd, &ctx.root, crate::tools::MAX_TIMEOUT, ctx);
+            let restored = before
+                .map(|b| crate::bash_review::put_back(&b, &ctx.root))
+                .unwrap_or_default();
             let summary = if r.cancelled {
                 "cancelled".to_string()
             } else if r.timed_out {
@@ -966,6 +997,7 @@ pub fn run_checks(commands: &[String], ctx: &crate::tool::ToolCtx) -> Vec<Check>
                 command: c.clone(),
                 ok: r.ok(),
                 summary,
+                restored,
             }
         })
         .collect()
@@ -1765,7 +1797,7 @@ mod tests {
     #[test]
     fn plan_uses_the_tool_checks_and_messages() {
         let ws = Ws::new();
-        ws.put("f", "a\n");
+        ws.put("f", "a\na\n");
         let err = plan_edit(
             &ws.files,
             ws.root(),
@@ -1781,6 +1813,43 @@ mod tests {
         )
         .unwrap_err();
         assert!(err.contains("aparece 2 vezes"), "{err}");
+    }
+
+    #[test]
+    fn an_unread_file_takes_a_hunk_found_exactly_once() {
+        // H8: the agent saw the file through the shell; a unique old_string is the proof, as in the tool
+        let ws = Ws::new();
+        ws.put("f", "a\nb\nc\n");
+        let plan = ws.plan(
+            "edit",
+            json!({"path": "f", "old_string": "b", "new_string": "B"}),
+        );
+        let (out, _) = ws.apply(&plan, &["t:1"]);
+        assert!(!out.is_error, "{}", out.content);
+        assert_eq!(ws.get("f"), "a\nB\nc\n");
+        // edit_lines: a non-blank anchor that matches is the proof; an insert, a blank or a wrong anchor is not
+        ws.put("g", "1\n2\n3\n");
+        let lines = |start: u64, end: u64, anchor: &str| {
+            plan_edit_lines(
+                &ws.files,
+                ws.root(),
+                &json!({"path": "g", "start": start, "end": end, "new_text": "x", "anchor": anchor}),
+            )
+        };
+        assert!(lines(2, 2, "2").is_ok());
+        for (s, e, a) in [(2, 1, ""), (2, 2, "  "), (2, 2, "9")] {
+            let err = lines(s, e, a).unwrap_err();
+            assert!(
+                err.contains("lê o ficheiro com `read`"),
+                "{s}-{e} {a:?}: {err}"
+            );
+        }
+        // applied, the file is known: the next edit is checked against what was written
+        let p = sandbox::resolve(ws.root(), "f").unwrap();
+        assert_eq!(
+            ws.files.seen(&p),
+            Some(FileState::fingerprint(b"a\nB\nc\n"))
+        );
     }
 
     #[test]
@@ -2111,11 +2180,60 @@ mod tests {
         assert!(t.take_plan("c", "read", &json!({}), &mut |_| {}).is_none());
     }
 
+    /// W1: the Auto validation never changes the project — what a check wrote is put back and said.
+    #[test]
+    fn run_checks_puts_back_what_a_check_wrote() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let git = |args: &[&str]| {
+            assert!(std::process::Command::new("git")
+                .args(args)
+                .current_dir(root)
+                .env("GIT_AUTHOR_NAME", "t")
+                .env("GIT_AUTHOR_EMAIL", "t@t")
+                .env("GIT_COMMITTER_NAME", "t")
+                .env("GIT_COMMITTER_EMAIL", "t@t")
+                .output()
+                .unwrap()
+                .status
+                .success());
+        };
+        git(&["init", "-q"]);
+        std::fs::write(root.join("snap.txt"), "old\n").unwrap();
+        git(&["add", "."]);
+        git(&["commit", "-qm", "init"]);
+        let ctx = crate::tool::ToolCtx {
+            root: root.to_path_buf(),
+            cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        };
+        let r = run_checks(
+            &["echo new > snap.txt && echo fixed > lint.out && echo 1 passed".into()],
+            &ctx,
+            None,
+        );
+        assert!(r[0].ok);
+        assert_eq!(r[0].summary, "1 passed");
+        assert_eq!(r[0].restored, ["lint.out", "snap.txt"]);
+        assert_eq!(
+            std::fs::read_to_string(root.join("snap.txt")).unwrap(),
+            "old\n"
+        );
+        assert!(!root.join("lint.out").exists());
+        // the event says which, and only when there are some
+        let v = serde_json::to_value(&r[0]).unwrap();
+        assert_eq!(v["restored"], serde_json::json!(["lint.out", "snap.txt"]));
+        assert!(serde_json::to_value(check("x", true))
+            .unwrap()
+            .get("restored")
+            .is_none());
+    }
+
     fn check(command: &str, ok: bool) -> Check {
         Check {
             command: command.into(),
             ok,
             summary: String::new(),
+            restored: vec![],
         }
     }
 
@@ -2142,6 +2260,7 @@ mod tests {
                 "echo boom >&2; exit 3".into(),
             ],
             &ctx,
+            None,
         );
         assert!(r[0].ok);
         assert_eq!(r[0].summary, "4 passed");
@@ -2226,8 +2345,10 @@ mod tests {
         let files = FileState::default();
         std::fs::write(d.path().join("a.txt"), "x\ny\n").unwrap();
         let input = serde_json::json!({"path": "a.txt", "start": 2, "end": 2, "new_text": "Y", "anchor": "y"});
+        // not read yet: an insert has no proof (a matching anchor would be one, H8)
+        let insert = serde_json::json!({"path": "a.txt", "start": 2, "end": 1, "new_text": "Y", "anchor": ""});
         assert!(
-            plan_edit_lines(&files, d.path(), &input).is_err(),
+            plan_edit_lines(&files, d.path(), &insert).is_err(),
             "not read yet"
         );
         files.record(&d.path().join("a.txt"), b"x\ny\n");

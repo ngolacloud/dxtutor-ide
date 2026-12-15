@@ -92,9 +92,10 @@ test("the «Co-Dev run» tab: plan with files, tasks, reviewer, context, report,
   await expect(tab.locator('[data-action="hx-open"]')).toHaveText("src/lib.rs:3");
   await expect(tab.locator(".hx-todos li")).toHaveCount(2);
   await expect(tab.locator(".hx-role.r-reviewer")).toHaveText("reviewer");
-  await expect(tab).toContainText("30,000 tokens in context of 200,000 (15%)");
+  // the active model is Claude Opus 5.5, which reads a million tokens (H7)
+  await expect(tab).toContainText("30,000 tokens in context of 1,000,000 (3%)");
   const [bar, fill] = await Promise.all([tab.locator(".hx-gauge").boundingBox(), tab.locator(".hx-gauge-fill").boundingBox()]);
-  expect(Math.round((fill!.width / bar!.width) * 100)).toBeGreaterThanOrEqual(13);
+  expect(Math.round((fill!.width / bar!.width) * 100)).toBeGreaterThanOrEqual(2);
   expect(fill!.height).toBeGreaterThan(3); // the fill is actually visible
   await expect(tab.locator(".hx-report")).toContainText("src/lib.rs");
   await expect(tab.locator('textarea[name="allow"]')).toHaveValue("edit");

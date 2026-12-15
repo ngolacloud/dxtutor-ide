@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-pub use shell::{assess, Assessment, Risk};
+pub use shell::{assess, assess_sandboxed, Assessment, Risk};
 pub use tutor_llm::policy::CoDevMode as Mode;
 use tutor_llm::policy::{approval_for, Action, Approval};
 
@@ -477,7 +477,16 @@ impl Policy {
     }
 
     fn decide_rules(&self, call: &PendingCall) -> Verdict {
-        let a = call.command.as_deref().map(|c| assess(c, &self.root));
+        // in the OS sandbox `/tmp` is private: a scratch file there is not outside the project
+        let in_sandbox =
+            self.sandboxed && call.input.get("unsandboxed").and_then(|v| v.as_bool()) != Some(true);
+        let a = call.command.as_deref().map(|c| {
+            if in_sandbox {
+                assess_sandboxed(c, &self.root)
+            } else {
+                assess(c, &self.root)
+            }
+        });
         if let Some(reason) = self.denied(call, a.as_ref()) {
             return Verdict::Deny { reason };
         }
@@ -550,6 +559,15 @@ impl Policy {
         if call.name == "ide" {
             return Verdict::Ask {
                 reason: ide_action_reason(&call.input),
+                dangerous: false,
+                suggested_rule: None,
+            };
+        }
+        // H7 (toolset 24): saving or deleting the person's memory changes every project's prompt — always theirs
+        // (every mode, no «allow always»; listing and reading were allowed above)
+        if call.name == crate::tools::memory::NAME {
+            return Verdict::Ask {
+                reason: crate::tools::memory::reason(&call.input),
                 dangerous: false,
                 suggested_rule: None,
             };
@@ -675,6 +693,7 @@ mod tests {
             command: command.map(String::from),
             hunks: vec![],
             hook: None,
+            why: None,
         }
     }
     fn bash(cmd: &str) -> PendingCall {
@@ -756,6 +775,35 @@ mod tests {
             None,
         );
         assert_eq!(kind(&pol(Mode::Auto, rules).decide(&create)), "allow");
+    }
+
+    #[test]
+    fn saving_the_persons_memory_is_always_theirs_and_reading_runs() {
+        let save = call(
+            "memory",
+            false,
+            json!({"action": "save", "name": "estilo", "text": "respostas curtas"}),
+            None,
+        );
+        let mut rules = Rules::default();
+        rules.allow.push("memory".into());
+        for m in [Mode::Manual, Mode::Assist, Mode::Auto] {
+            let Verdict::Ask {
+                reason,
+                suggested_rule,
+                ..
+            } = pol(m, rules.clone()).decide(&save)
+            else {
+                panic!("{m:?}: a gravação pergunta sempre")
+            };
+            assert!(reason.contains("respostas curtas") && reason.contains("todos os projectos"));
+            assert!(suggested_rule.is_none(), "no «allow always»");
+        }
+        let read = call("memory", true, json!({"action": "list"}), None);
+        assert_eq!(
+            kind(&pol(Mode::Manual, Rules::default()).decide(&read)),
+            "allow"
+        );
     }
 
     #[test]
@@ -1009,6 +1057,41 @@ mod tests {
         let mut sb = pol(Mode::Auto, Rules::default());
         sb.sandboxed = true;
         assert_eq!(sb.decide(&bash("cat /etc/os-release")), Verdict::Allow);
+    }
+
+    #[test]
+    fn in_the_sandbox_tmp_is_a_scratch_folder() {
+        // H8: `mkdir -p /tmp/p` was refused as «outside the project», but the sandbox's /tmp is a tmpfs
+        let mut sb = pol(Mode::Auto, Rules::default());
+        sb.sandboxed = true;
+        for c in [
+            "mkdir -p /tmp/l412",
+            "echo x > /tmp/out.txt",
+            "cp src/a.rs /tmp/a.rs && cat /tmp/a.rs",
+            "mkdir -p /tmp/p && cat > /tmp/p/t.rs <<'EOF'\nfn main(){}\nEOF\nrustc -o /tmp/p/t /tmp/p/t.rs",
+        ] {
+            assert_eq!(sb.decide(&bash(c)), Verdict::Allow, "{c}");
+        }
+        // what is not the private /tmp still asks: the IDE's proxy folder, a way out, the home, deleting
+        for c in [
+            "mkdir -p /tmp/.dxtutor-net/x",
+            "cp a.txt /tmp/../etc/x",
+            "touch ~/x",
+            "echo x > /var/tmp/x",
+            "rm -rf /tmp/p",
+        ] {
+            assert_eq!(kind(&sb.decide(&bash(c))), "ask!", "{c}");
+        }
+        // without the sandbox (or for a command run outside it) /tmp is the person's: it asks as before
+        let plain = pol(Mode::Auto, Rules::default());
+        assert_eq!(kind(&plain.decide(&bash("mkdir -p /tmp/l412"))), "ask!");
+        let out = call(
+            "bash",
+            false,
+            json!({"command": "mkdir -p /tmp/l412", "unsandboxed": true}),
+            Some("mkdir -p /tmp/l412"),
+        );
+        assert_eq!(kind(&sb.decide(&out)), "ask!");
     }
 
     #[test]

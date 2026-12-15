@@ -81,12 +81,50 @@ pub const SCOPE_DEBUG: &str = "debug";
 /// Toolset 23 (A2): o conjunto extra das sessões de preço (`/pricing`): a ferramenta `pricing` (factos medidos,
 /// a conta da estimativa e a verificação das fontes de `docs/pricing/estimate.md`).
 pub const SCOPE_PRICING: &str = "pricing";
+/// H7: the session has Anthropic's web search server tool (the person turned it on, and the provider is Claude).
+/// Asked with [`SessionMeta::has_web_search`], never `has_scope`: a session from before the toolset 9 has every
+/// scope, but never had this tool.
+pub const SCOPE_WEB_SEARCH: &str = "web_search";
+/// H7: the session's MCP tools load on demand through Anthropic's tool search (a Claude session that connected many of
+/// them). Asked with [`SessionMeta::has_deferred_tools`], never `has_scope`: a session from before the toolset 9 has
+/// every scope, but never deferred anything.
+pub const SCOPE_DEFERRED_TOOLS: &str = "deferred_tools";
+/// H7: as sessões novas da app desktop (Linux) têm a ferramenta `preview` (fotografar uma página localhost na
+/// pré-visualização). Gravado com a sessão: uma retoma mantém as ferramentas, uma sessão antiga nunca a ganha.
+pub const SCOPE_PREVIEW: &str = "preview";
+/// H7: uma conversa de contexto longo (escolha da pessoa, só com o Claude): o servidor compacta mais tarde, usando
+/// mais da janela de 1M. Gravado com a sessão: uma retoma mantém-no.
+pub const SCOPE_LONG_CONTEXT: &str = "long_context";
 
 impl SessionMeta {
     /// Esta sessão tem o conjunto extra `scope`? Antes do toolset 9 todas as sessões tinham
     /// todas as ferramentas, por isso responde sim.
     pub fn has_scope(&self, scope: &str) -> bool {
         self.toolset < 9 || self.scopes.iter().any(|s| s == scope)
+    }
+
+    /// H7: this session's requests carry the web search server tool (decided when it started: a resume keeps it,
+    /// since it is part of the request prefix).
+    pub fn has_web_search(&self) -> bool {
+        self.provider == "claude" && self.scopes.iter().any(|s| s == SCOPE_WEB_SEARCH)
+    }
+
+    /// H7: this session's MCP tools are deferred (decided when it started: a resume keeps it, since it is part of the
+    /// request prefix).
+    pub fn has_deferred_tools(&self) -> bool {
+        self.provider == "claude" && self.scopes.iter().any(|s| s == SCOPE_DEFERRED_TOOLS)
+    }
+
+    /// H7: esta sessão tem a ferramenta `preview`? Só quando o âmbito foi gravado (nunca pelo «antes do toolset 9
+    /// todas»: a ferramenta nasceu depois).
+    pub fn has_preview(&self) -> bool {
+        self.scopes.iter().any(|s| s == SCOPE_PREVIEW)
+    }
+
+    /// H7: uma conversa de contexto longo? Só com o Claude e só quando o âmbito foi gravado (nunca pelo «antes do
+    /// toolset 9 todas»).
+    pub fn has_long_context(&self) -> bool {
+        self.provider == "claude" && self.scopes.iter().any(|s| s == SCOPE_LONG_CONTEXT)
     }
 
     /// A língua em que esta sessão responde ([`crate::context::ReplyLang`]).

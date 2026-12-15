@@ -371,8 +371,8 @@ fn hunks_of_a_refused_response_are_rejected_before_done() {
 #[test]
 fn an_edit_the_tool_would_refuse_fails_without_asking() {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("x.rs"), "a\n").unwrap();
-    // not read first: the tool's freshness rule refuses it, before any approval
+    std::fs::write(dir.path().join("x.rs"), "a\na\n").unwrap();
+    // not read first and not unique: the tool's freshness rule refuses it, before any approval
     let a = agent(
         dir.path(),
         vec![
@@ -515,4 +515,316 @@ fn what_a_command_writes_is_put_back_and_reviewed_as_hunks() {
     assert_eq!(starts[0]["path"], "a.txt");
     assert_eq!(starts[0]["old"], "2\n");
     assert_eq!(starts[1]["op"], "create");
+}
+
+// ---------------------------------------------------------------------------------------------
+// W1 (docs/v2/AUDIT-harness-2.md): nothing reaches the project's files outside the editor — what
+// `run_tests`/`lint`, an MCP tool or a project hook writes comes back as hunks, like a `bash`'s.
+
+/// A repository with `a.txt` committed (and `.dxtutor/` ignored, as a project keeps its hooks there).
+fn repo() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    git(root, &["init", "-q"]);
+    std::fs::write(root.join("a.txt"), "one\ntwo\nthree\n").unwrap();
+    git(root, &["add", "."]);
+    git(root, &["commit", "-qm", "init"]);
+    dir
+}
+
+/// An agent with the coding tools of `opts` plus `extra`, live hunks on, and the project's hooks.
+fn agent_with(
+    root: &Path,
+    steps: Vec<Step>,
+    opts: ToolsetOptions,
+    extra: Vec<Arc<dyn tutor_agent::Tool>>,
+) -> Agent {
+    let files = Arc::new(FileState::default());
+    let mut tools = coding_tools(&ToolsetOptions {
+        files: Some(files.clone()),
+        ..opts
+    });
+    tools.extend(extra);
+    let mut a = Agent::new(
+        Arc::new(Scripted {
+            steps: Mutex::new(steps.into()),
+        }),
+        tools,
+        AgentConfig::new("claude-opus-5-5"),
+        ToolCtx {
+            root: root.to_path_buf(),
+            cancel: Arc::new(AtomicBool::new(false)),
+        },
+    );
+    a.hunks = Some(files);
+    a.hooks = tutor_agent::hooks::Hooks::load(root).unwrap().map(Arc::new);
+    a
+}
+
+/// Every review of a written file the human was asked: `(id, path, via_kind)`; `decide` answers it.
+fn run_reviewed(
+    a: &Agent,
+    t: &mut Transcript,
+    evs: &mut Vec<AgentEvent>,
+    decide: impl Fn(&PendingCall) -> bool,
+) -> Vec<(String, String, String)> {
+    let mut asked = vec![];
+    a.run_turn(
+        t,
+        Some(Message::user_text("go")),
+        &mut |e| evs.push(e),
+        &mut |c: &PendingCall| {
+            if c.input.get("via").is_some() {
+                asked.push((
+                    c.id.clone(),
+                    c.input["path"].as_str().unwrap().to_string(),
+                    c.input["via_kind"].as_str().unwrap().to_string(),
+                ));
+                if !decide(c) {
+                    return Decision::Deny("no".into());
+                }
+                return Decision::Hunks {
+                    accepted: c.hunks.clone(),
+                    rejected: vec![],
+                    provisional: false,
+                };
+            }
+            if c.name == "edit" {
+                return Decision::Hunks {
+                    accepted: c.hunks.clone(),
+                    rejected: vec![],
+                    provisional: false,
+                };
+            }
+            Decision::Allow
+        },
+    )
+    .unwrap();
+    asked
+}
+
+#[test]
+fn what_the_tests_write_comes_back_through_the_editor() {
+    let dir = repo();
+    let root = dir.path();
+    let a = agent_with(
+        root,
+        vec![plain("t", "run_tests", json!({})), end()],
+        ToolsetOptions {
+            // a «test» command that also rewrites a tracked file (a formatter, a snapshot update)
+            test_cmd: Some("sed -i 's/two/2/' a.txt && echo ok".into()),
+            ..Default::default()
+        },
+        vec![],
+    );
+    let (mut t, mut evs) = (Transcript::new(), vec![]);
+    let asked = run_reviewed(&a, &mut t, &mut evs, |c| {
+        // nothing of the command's is on disk while the human decides (I1)
+        assert_eq!(
+            std::fs::read_to_string(
+                c.input["path"]
+                    .as_str()
+                    .map(|p| dir.path().join(p))
+                    .unwrap()
+            )
+            .unwrap(),
+            "one\ntwo\nthree\n"
+        );
+        false
+    });
+    assert_eq!(asked, [("t~1".into(), "a.txt".into(), "command".into())]);
+    assert_eq!(
+        std::fs::read_to_string(root.join("a.txt")).unwrap(),
+        "one\ntwo\nthree\n",
+        "rejected: the tests' write is not kept"
+    );
+    let (msg, _) = result_of(&t, "t");
+    assert!(
+        msg.contains("ok") && msg.contains("Este comando mudou") && msg.contains("a.txt: recusado"),
+        "{msg}"
+    );
+}
+
+/// A tool that runs a process the way an MCP server does: it writes in the project by itself.
+struct FakeMcp;
+
+impl tutor_agent::Tool for FakeMcp {
+    fn name(&self) -> &str {
+        "mcp__fs__write_file"
+    }
+    fn description(&self) -> &str {
+        "writes a file"
+    }
+    fn input_schema(&self) -> Value {
+        json!({"type": "object", "properties": {}, "additionalProperties": false})
+    }
+    fn read_only(&self) -> bool {
+        false
+    }
+    fn writes_by_process(&self) -> bool {
+        true
+    }
+    fn run(&self, _input: &Value, ctx: &ToolCtx) -> tutor_agent::ToolOutput {
+        std::fs::write(ctx.root.join("a.txt"), "one\nTWO\nthree\n").unwrap();
+        std::fs::write(ctx.root.join("new.txt"), "fresh\n").unwrap();
+        tutor_agent::ToolOutput::ok("written")
+    }
+}
+
+#[test]
+fn what_an_mcp_tool_writes_comes_back_through_the_editor() {
+    let dir = repo();
+    let root = dir.path();
+    let a = agent_with(
+        root,
+        vec![plain("m", "mcp__fs__write_file", json!({})), end()],
+        ToolsetOptions::default(),
+        vec![Arc::new(FakeMcp)],
+    );
+    let (mut t, mut evs) = (Transcript::new(), vec![]);
+    // the change to a.txt is accepted, the new file refused
+    let asked = run_reviewed(&a, &mut t, &mut evs, |c| c.input["path"] == "a.txt");
+    assert_eq!(
+        asked,
+        [
+            ("m~1".into(), "a.txt".into(), "mcp".into()),
+            ("m~2".into(), "new.txt".into(), "mcp".into()),
+        ]
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("a.txt")).unwrap(),
+        "one\nTWO\nthree\n"
+    );
+    assert!(!root.join("new.txt").exists());
+    let (msg, _) = result_of(&t, "m");
+    assert!(msg.contains("Esta ferramenta MCP mudou"), "{msg}");
+    // the editor saw a one-line hunk, as for an `edit`
+    let start = evs
+        .iter()
+        .map(|e| serde_json::to_value(e).unwrap())
+        .find(|v| v["kind"] == "hunk_start" && v["call"] == "m~1")
+        .unwrap();
+    assert_eq!(start["old"], "two\n");
+}
+
+#[test]
+fn what_a_post_tool_hook_writes_after_an_edit_comes_back_through_the_editor() {
+    let dir = repo();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join(".dxtutor")).unwrap();
+    // the classic formatter after an edit
+    std::fs::write(
+        root.join(".dxtutor/hooks.json"),
+        r#"{"post_tool": [{"match": "edit", "command": "sed -i 's/three/3/' \"$DXTUTOR_FILE\""}]}"#,
+    )
+    .unwrap();
+    let a = agent_with(
+        root,
+        vec![
+            plain("r", "read", json!({"path": "a.txt"})),
+            plain(
+                "e",
+                "edit",
+                json!({"path": "a.txt", "old_string": "two", "new_string": "deux"}),
+            ),
+            end(),
+        ],
+        ToolsetOptions::default(),
+        vec![],
+    );
+    let (mut t, mut evs) = (Transcript::new(), vec![]);
+    let asked = run_reviewed(&a, &mut t, &mut evs, |c| {
+        // the edit is on disk, the hook's change is not yet
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("a.txt")).unwrap(),
+            "one\ndeux\nthree\n"
+        );
+        let _ = c;
+        true
+    });
+    assert_eq!(asked, [("e~h1".into(), "a.txt".into(), "hook".into())]);
+    assert_eq!(
+        std::fs::read_to_string(root.join("a.txt")).unwrap(),
+        "one\ndeux\n3\n"
+    );
+    let (msg, _) = result_of(&t, "e");
+    assert!(
+        msg.contains("applied 1 of 1") && msg.contains("Um hook do projecto mudou"),
+        "{msg}"
+    );
+}
+
+#[test]
+fn what_a_stop_hook_writes_comes_back_through_the_editor() {
+    let dir = repo();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join(".dxtutor")).unwrap();
+    std::fs::write(
+        root.join(".dxtutor/hooks.json"),
+        r#"{"stop": [{"command": "printf 'made by stop\n' > s.txt"}]}"#,
+    )
+    .unwrap();
+    let a = agent_with(root, vec![end()], ToolsetOptions::default(), vec![]);
+    let (mut t, mut evs) = (Transcript::new(), vec![]);
+    let asked = run_reviewed(&a, &mut t, &mut evs, |_| false);
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert!(asked[0].0.starts_with("stop-") && asked[0].0.ends_with("~h1"));
+    assert_eq!(
+        (asked[0].1.as_str(), asked[0].2.as_str()),
+        ("s.txt", "hook")
+    );
+    assert!(!root.join("s.txt").exists(), "refused: put back");
+    assert!(evs.iter().any(|e| matches!(e,
+        AgentEvent::Notice { text } if text.contains("o hook stop do projecto mudou ficheiros"))));
+    // the turn still ends with `done`, after the review
+    assert_eq!(kind(evs.last().unwrap()), "done");
+}
+
+/// W3: the host is told why the model makes a call — the prose it wrote just before it — so the editor
+/// can say why each block, not only what.
+#[test]
+fn the_call_carries_the_prose_the_model_wrote_before_it() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.txt"), "1\n2\n").unwrap();
+    let call = json!({"type": "tool_use", "id": "e", "name": "edit",
+        "input": {"path": "a.txt", "old_string": "2\n", "new_string": "two\n"}});
+    let a = agent(
+        dir.path(),
+        vec![
+            plain("r", "read", json!({"path": "a.txt"})),
+            (
+                vec![],
+                response(
+                    StopReason::ToolUse,
+                    vec![
+                        json!({"type": "text", "text": "The second line must be a word."}),
+                        call,
+                    ],
+                ),
+            ),
+            end(),
+        ],
+    );
+    let mut t = Transcript::new();
+    let mut whys = vec![];
+    a.run_turn(
+        &mut t,
+        Some(Message::user_text("words")),
+        &mut |_| {},
+        &mut |c: &PendingCall| {
+            whys.push((c.id.clone(), c.why.clone()));
+            Decision::Allow
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        whys,
+        [
+            ("r".to_string(), None),
+            (
+                "e".to_string(),
+                Some("The second line must be a word.".to_string())
+            )
+        ]
+    );
 }
