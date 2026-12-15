@@ -12,7 +12,7 @@ tutor-protect = { path = "../tutor-protect", default-features = false }
 # r23 F4a: the built-in IaC rules (iacfind)
 regex = "1"
 # r23 F4b: a reviewed plan is kept under its SHA-256
-sha2 = "0.10"
+sha2 = "0.11"
 dirs = "7"
 # LSP P3: a language server's pinned GitHub release is downloaded, checked and unpacked here
 ureq = { version = "2.12" }

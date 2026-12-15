@@ -11,7 +11,7 @@ tutor-core = { path = "../tutor-core" }
 serde.workspace = true
 serde_json = "1"
 semver = "1"
-sha2 = "0.10"
+sha2 = "0.11"
 dirs = "7"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 ureq = { version = "2.12" }
