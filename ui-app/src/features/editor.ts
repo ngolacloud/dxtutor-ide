@@ -110,7 +110,7 @@ function renderFileView(t:{path:string},host:HTMLElement){const f=FS[t.path];hos
     if(e.key==='Tab'&&!e.shiftKey&&window.vsxSnippet&&window.vsxSnippet(ta,t.path)){e.preventDefault();(ta.oninput as any)();return;}
     if((e.ctrlKey||e.metaKey)&&e.key==='/'&&window.vsxToggleComment&&window.vsxToggleComment(ta,t.path)){e.preventDefault();(ta.oninput as any)();return;}
     /* LSP P5: Toggle Block Comment — Ctrl+Shift+A (o do VS Code no Linux; fora do editor continua a abrir o assistente) ou Shift+Alt+A */
-    if(isBlockCommentKey(e)){e.preventDefault();if(window.vsxToggleComment&&window.vsxToggleComment(ta,t.path,true))ta.oninput?.(new Event('input'));else toast(fallbackCopy('noBlockComment',{lang:languageFor(t.path,ta.value)?.name||fallbackCopy('plainText')}));return;}
+    if(isBlockCommentKey(e)){e.preventDefault();if(window.vsxToggleComment&&window.vsxToggleComment(ta,t.path,true))ta.oninput?.(new InputEvent('input'));else toast(fallbackCopy('noBlockComment',{lang:languageFor(t.path,ta.value)?.name||fallbackCopy('plainText')}));return;}
     /* pares e aspas, a indentação do Enter, o `}` no nível do `{`, o Tab com a unidade do ficheiro (feature `editing`) */
     if(autoEditKey(ta,e,{path:t.path}))return;
     if(e.key==='Tab'){e.preventDefault();if(!document.execCommand('insertText',false,'    '))ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end');(ta.oninput as any)();}};
