@@ -249,7 +249,7 @@ export const prompt = (message: string, initial = ""): string | null => window.p
 /* ───── workspace / diagnostics / tests ───── */
 export const shortPath = (p: string): string => window.short(p);
 export const normalizePath = (p: string): string => services.workspace!.norm(p);
-export const fIcon = (p: string): string => window.fIcon(p);
+export const fIcon = (p: string): string => services.explorer!.fIcon(p);
 export const fileDiffStat = (a: string | null, b: string): { add: number; del: number } => diffStat(a, b);
 export const termExec = (v: string): { ok: boolean; sum?: string } | undefined => services.terminal!.termExec(v) as { ok: boolean; sum?: string } | undefined;
 /** Desktop com pasta real: corre o comando a sério (bridge `DXR.exec`) — o `ok` vem do

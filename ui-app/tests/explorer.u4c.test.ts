@@ -26,10 +26,10 @@ it("syncTree reconstrói a árvore a partir do FS: pastas primeiro, por nome", a
 });
 
 it("fIcon escolhe o ícone pela extensão", () => {
-  expect(w.fIcon("a/lib.rs")).toContain('class="ic x-rs"');
-  expect(w.fIcon("README.md")).toContain('class="ic x-md"');
-  expect(w.fIcon("db/001.sql")).toContain('class="ic x-sql"');
-  expect(w.fIcon("Makefile")).toContain('class="ic x-"');
+  expect(EM.fIcon("a/lib.rs")).toContain('class="ic x-rs"');
+  expect(EM.fIcon("README.md")).toContain('class="ic x-md"');
+  expect(EM.fIcon("db/001.sql")).toContain('class="ic x-sql"');
+  expect(EM.fIcon("Makefile")).toContain('class="ic x-"');
 });
 
 it("sel deixa uma só linha seleccionada", () => {
@@ -43,7 +43,7 @@ it("sem pasta aberta: a árvore fica vazia e o explorador mostra o estado vazio 
   WSM.resetWorkspace();
   EM.syncTree();
   expect((await import("../src/boot")).TREE.projects.children).toEqual({});
-  w.buildExplorer();
+  EM.buildExplorer();
   const tree = document.querySelector("#exp-sections .tree")!;
   expect(tree.textContent).toContain("No folder open.");
   expect(tree.querySelector(".row")).toBeNull();
@@ -56,7 +56,7 @@ it("sem pasta aberta no desktop: «Abrir pasta…» chama o DXR.open", () => {
   try {
     WSM.resetWorkspace();
     EM.syncTree();
-    w.buildExplorer();
+    EM.buildExplorer();
     const btn = document.querySelector("#exp-sections .tree button") as HTMLButtonElement;
     expect(btn.textContent).toBe("Abrir pasta…");
     btn.click();
@@ -70,7 +70,7 @@ it("fase 8: ficheiros e pastas arrastam-se com o caminho (para o compositor do C
   const { PATH_DRAG, parsePathDrag } = await import("../src/app/drag");
   w.FS["dxtutor/zz/novo.rs"] = { content: "", orig: null };
   EM.syncTree();
-  w.buildExplorer();
+  EM.buildExplorer();
   const drag = (row: HTMLElement) => {
     const data: Record<string, string> = {};
     const dt = { setData: (k: string, v: string) => (data[k] = v), effectAllowed: "" };

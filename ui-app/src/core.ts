@@ -51,7 +51,6 @@ declare global {
        leaves migrados (resolvidos por nome livre: `onclick="replaceAll()"` e o comando
        Todo Tree em v6.ts chamam `doSearch`) + delegação do pane. */
     FS: Record<string, { content: string; orig: string | null }>;
-    fIcon: (p: string) => string;
     refresh: (fromEd?: boolean, force?: boolean) => unknown;
     /* feature `debug`: os breakpoints (`BPS`, window-backed) e o pane (RP.debug →
        window.renderDebugPane). A sessão simulada (`DBG`) e os lançadores saíram (ADR-0006, R1c2). */
@@ -90,10 +89,9 @@ declare global {
        VIEW.hood ficam shim em v6.ts). As restantes peças (curFile/explainCmd/reviewCmd/
        hoodCmd/reviewFindings) são publicadas por `Object.assign(window,…)` sem entrada
        aqui — só o resíduo @ts-nocheck de v6.ts as chama por nome livre. As entradas
-       abaixo são fachadas que a feature CONSOME doutras features/do monólito: `symbols`
-       (explorer.ts), `selText` (editor.ts), `updateAgentUI` (codev.ts), `composeServices`
+       abaixo são fachadas que a feature CONSOME doutras features/do monólito (o `symbols` lê-se por
+       `services.explorer` desde a U7p12): `selText` (editor.ts), `updateAgentUI` (codev.ts), `composeServices`
        (stack.ts). */
-    symbols: (p: string) => Array<{ k: string; n: string; line: number }>;
     selText: () => string;
     updateAgentUI: () => void;
     SD: any;

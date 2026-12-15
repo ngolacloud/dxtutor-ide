@@ -56,8 +56,8 @@ export interface Services {
   shell: Pick<typeof Shell, "hydrate" | "setVar" | "badges" | "getVar">;
   /** fechar os menus (features/menus.ts): o boot, a paleta e o shell (U7h) */
   menus: Pick<typeof Menus, "closeMenus" | "buildMenubar">;
-  /** a árvore e o Outline (features/explorer.ts): os separadores e o workspace, que avaliam antes (U7l) */
-  explorer: Pick<typeof Explorer, "syncTree" | "drawOutline" | "markActive">;
+  /** a árvore, o Outline, os símbolos e os ícones (features/explorer.ts): quem avalia antes (U7l, U7p12) */
+  explorer: Pick<typeof Explorer, "syncTree" | "drawOutline" | "markActive" | "buildExplorer" | "symbols" | "fIcon">;
   /** o comando do terminal com a porta desktop (features/terminal.ts), da ponte do Co-Dev (U7m) */
   terminal: Pick<typeof Terminal, "termExec" | "echo" | "echoCmd" | "newInput">;
   /** os temas (features/theme.ts), lidos pelo config ao restaurar (U7m) */

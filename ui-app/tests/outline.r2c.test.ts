@@ -16,7 +16,7 @@ beforeEach(async () => {
   w = await bootApp();
   calls = [];
   LX = w.ROOT + "crates/lexer/src/lib.rs";
-  w.buildExplorer(); // o arranque (que monta o Explorer com o #outline) não corre no harness
+  (await import("../src/features/explorer")).buildExplorer(); // a da cadeia do bootApp (U7p12); o arranque (que monta o Explorer com o #outline) não corre no harness
 });
 
 afterEach(() => {
