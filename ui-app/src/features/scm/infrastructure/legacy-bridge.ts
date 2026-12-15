@@ -91,7 +91,7 @@ export const termRefreshPrompt = (): void => G.termRefreshPrompt();
 export const panes = (): Record<string, () => void> => G.RP;
 
 /* ───── acções disparadas pelos onclick inline do pane (resolvidas no acto) ───── */
-export const openDiff = (p: string): void => G.openDiff(p);
+export const openDiff = (p: string): void => services.diff!.openDiff(p);
 export const openPath = (p: string): void => G.openPath(p);
 
 /* ───── publicação da superfície pública da feature no `window` ─────
@@ -133,7 +133,7 @@ export const rootKey = (): string => (typeof G.ROOT === "string" ? G.ROOT : "");
 /** O `discard` publicado (o do motor: repõe o ficheiro do último commit) de uma chave do FS. */
 export const decoratedDiscard = (p: string): void => services.scm!.discard(p);
 /** Abre o diff de um ficheiro (caminho relativo à pasta). */
-export const openDiffRel = (rel: string): void => G.openDiff(rootKey() + rel);
+export const openDiffRel = (rel: string): void => services.diff!.openDiff(rootKey() + rel);
 /** Abre um ficheiro (caminho relativo à pasta) numa linha. */
 export const openRel = (rel: string, line?: number): void => (G.openPath as (p: string, l?: number) => void)((G.ROOT as string) + rel, line);
 

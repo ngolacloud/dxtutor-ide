@@ -1,6 +1,6 @@
 # ADR-0004 — Migração da ui-app para Clean Architecture (Etapa 4 do MIGRATION)
 
-- **Estado:** aceite (recomendações do §9 aceites a 2026-11-23); U0–U3 feitas, U4 feita (U4a–U4j5: o v5/v6 e o app.ts já não existem; nenhum ficheiro com @ts-nocheck); U5 feita (U5a–U5e: 0 handlers inline, `script-src` sem `'unsafe-inline'`); U6 em curso (U6a–U6c; falta o texto dos módulos ainda em desenvolvimento noutras sessões); U7 feita no que não depende de outras sessões (U7a–U7o: 286 → 130 pela medida antiga); U7p em curso nas features paradas, com a medida corrigida (291 no início → 133 depois da U7p8, contando as superfícies `publish({…})` e as escritas por fachada que a antiga não via; o que falta e quem o desbloqueia está em «U7 — fecho»)
+- **Estado:** aceite (recomendações do §9 aceites a 2026-11-23); U0–U3 feitas, U4 feita (U4a–U4j5: o v5/v6 e o app.ts já não existem; nenhum ficheiro com @ts-nocheck); U5 feita (U5a–U5e: 0 handlers inline, `script-src` sem `'unsafe-inline'`); U6 em curso (U6a–U6c; falta o texto dos módulos ainda em desenvolvimento noutras sessões); U7 feita no que não depende de outras sessões (U7a–U7o: 286 → 130 pela medida antiga); U7p em curso nas features paradas, com a medida corrigida (291 no início → 131 depois da U7p9, contando as superfícies `publish({…})` e as escritas por fachada que a antiga não via; o que falta e quem o desbloqueia está em «U7 — fecho»)
 - **Data:** 2026-11-23
 - **Decisor:** responsável do projecto
 - **Relacionado:** `MIGRATION.md` §6–§7 (Etapa 4 «UI»: estado por proprietário, bootstrap,
@@ -1335,3 +1335,12 @@ U6: uma a duas cada. U7: uma. Cada fase fecha com commit próprio e verificaçã
   `services.checkpoint`). Saem as declarações globais (`core.ts`, `pair.ts`, `platform/desktop/types.ts`). Leitores
   dinâmicos (`callGlobal`, `globalCalls`, `EACT`, e2e) — nenhum. Saem da lista do A9 o `features/syntax.ts` e o
   `features/checkpoint.ts` (40). Globais publicadas 135 → 133.
+
+  **U7p9 — os publicadores de um só nome: `tasks` e `diff` (2026-12-15).** O `openIssue` (a vista de uma issue do
+  quadro Tasks) e o `openDiff` (o separador de diferenças) deixam de ir ao `window`. Os leitores são pontes de
+  features que avaliam ANTES do dono no `main.ts` (o quadro, o Source Control, o Co-Dev e o Project), por isso não
+  importam: o dono regista-se em `services.tasks`/`services.diff` (tipados por `import type`) e as pontes chamam-nos no
+  acto. A acção `tasks:openIssue` chama a função local. Nenhuma declaração global, nenhum `callGlobal`/`globalCalls`,
+  `EACT` nem e2e os nomeava; os testes que os trocavam no `window` passam a trocá-los no `services` da cadeia do
+  `bootApp` (ou importam a função). Saem da lista do A9 o `features/tasks.ts` e o `features/diff.ts` (37). Globais
+  publicadas 133 → 131.

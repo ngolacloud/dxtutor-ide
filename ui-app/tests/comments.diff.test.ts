@@ -115,7 +115,7 @@ afterEach(() => vi.restoreAllMocks());
 describe("separador de diferenças", () => {
   it("o botão segue a linha; clicar abre a caixa por baixo; Shift+clique alarga; Ctrl+Enter junta", async () => {
     const key = w.ROOT + "src/main.rs";
-    w.openDiff(key, "a\nb\nc\n", "a\nB\nC\nc\n", "proposta");
+    (await import("../src/features/diff")).openDiff(key, "a\nb\nc\n", "a\nB\nC\nc\n", "proposta");
     const box = document.querySelector<HTMLElement>(".diff[data-dc-path]")!;
     expect(box.dataset.dcPath).toBe(key);
     const rows = Array.from(box.querySelectorAll<HTMLElement>(".dl[data-dc]"));
@@ -147,8 +147,8 @@ describe("separador de diferenças", () => {
     expect(box.querySelectorAll(".dc-sel")).toHaveLength(0);
   });
 
-  it("Esc fecha sem juntar nada; sem Co-Dev não há botão", () => {
-    w.openDiff(w.ROOT + "x.rs", "a\n", "b\n", "p");
+  it("Esc fecha sem juntar nada; sem Co-Dev não há botão", async () => {
+    (await import("../src/features/diff")).openDiff(w.ROOT + "x.rs", "a\n", "b\n", "p");
     const row = document.querySelector<HTMLElement>(".dl[data-dc]")!;
     move(row);
     click(document.querySelector("#dc-btn button")!);

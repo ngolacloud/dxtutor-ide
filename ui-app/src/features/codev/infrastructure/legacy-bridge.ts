@@ -225,7 +225,7 @@ export const tabOf = (id: string | null): CodevTab | undefined => G.tabOf(id);
    `arguments.length`, and the Phase 0 characterization tests assert exact call arity. */
 export const openTab = (...args: [t: Partial<CodevTab> & { id: string }, act?: boolean]): void => G.openTab(...args);
 export const closeTab = (id: string): void => services.tabs!.closeTab(id);
-export const openDiff = (...args: [p: string, a?: string, b?: string, label?: string]): void => G.openDiff(...args);
+export const openDiff = (...args: [p: string, a?: string, b?: string, label?: string]): void => services.diff!.openDiff(...args);
 export const openPath = (...args: [p: string, line?: number]): void => G.openPath(...args);
 /** A yes/no question to the human (the harness: rewind, trust). */
 export const confirm = (message: string): boolean => window.confirm(message);

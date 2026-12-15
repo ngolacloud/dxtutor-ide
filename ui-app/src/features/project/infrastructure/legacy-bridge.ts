@@ -12,6 +12,7 @@ import { isDesktop } from "../../../platform/tauri/core";
 import type { CodevPort, Commit, Dialog, Git, IssuePrompt, Notifier, Workspace } from "../application/ports";
 import { codevIssue } from "../../../app/codev-issue";
 import type { Issue, Project } from "../domain/types";
+import { services } from "../../../app/services";
 
 const G = window as unknown as {
   DXR?: {
@@ -24,7 +25,6 @@ const G = window as unknown as {
   };
   openTab?: (t: { id: string; title: string; kind: string }) => void;
   ROOT?: string;
-  openDiff?: (p: string) => void;
   openPath?: (p: string, line?: number) => void;
   toast?: (m: string) => void;
   checkout?: (branch: string, create?: boolean) => unknown;
@@ -114,4 +114,4 @@ export async function saveEditor(): Promise<void> {
 }
 
 /** RF-B08: the diff of a file of the open folder (path relative to it), as Source Control opens it. */
-export const openDiff = (rel: string): void => G.openDiff?.((G.ROOT ?? "") + rel);
+export const openDiff = (rel: string): void => services.diff?.openDiff((G.ROOT ?? "") + rel);

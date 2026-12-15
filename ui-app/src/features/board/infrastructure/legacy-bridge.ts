@@ -178,7 +178,7 @@ export interface DlgOpts {
 export const harness = (): Harness => HARN as Harness;
 export const reviewIssue = (id: string): void => reviewIssueImpl(id);
 export const codeGuard = (what: string): boolean => codeGuardImpl(what);
-export const openIssue = (id: string): void => G.openIssue(id);
+export const openIssue = (id: string): void => services.tasks!.openIssue(id);
 export const studioNodes = (): StudioNode[] => G.SD.nodes;
 export const saveSD = (): void => saveSDImpl();
 export const dlg = (o: DlgOpts): void => coreDlg(o);  /* o diálogo é do core (era window.dlg do v6.ts; ADR-0004, U4g7) */
