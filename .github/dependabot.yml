@@ -11,6 +11,16 @@ updates:
     groups:
       cargo-minor:
         update-types: [minor, patch]
+    # O Tauri 2.13 falhou o auto-teste fora do ecrã (o passo `preview`, 3 em 3; 2026-12-07) e fica na 2.12 até
+    # se medir outra vez com um wry mais novo. Os quatro sobem juntos (o CLI recusa versões desencontradas), por
+    # isso ficam os quatro de fora: o tauri 2.13 pede o tauri-build 2.8, e o tauri-plugin-dialog 2.9 pede o tauri 2.13.
+    ignore:
+      - dependency-name: tauri
+        versions: [">= 2.13.0, < 2.14.0"]
+      - dependency-name: tauri-build
+        versions: [">= 2.8.0, < 2.9.0"]
+      - dependency-name: tauri-plugin-dialog
+        versions: [">= 2.9.0, < 2.10.0"]
   - package-ecosystem: npm
     directory: /
     target-branch: develop
@@ -19,6 +29,12 @@ updates:
     groups:
       npm-minor:
         update-types: [minor, patch]
+    # O par npm do Tauri 2.13 (ver o cargo acima).
+    ignore:
+      - dependency-name: "@tauri-apps/api"
+        versions: [">= 2.13.0, < 2.14.0"]
+      - dependency-name: "@tauri-apps/cli"
+        versions: [">= 2.13.0, < 2.14.0"]
   - package-ecosystem: github-actions
     directory: /
     target-branch: develop
