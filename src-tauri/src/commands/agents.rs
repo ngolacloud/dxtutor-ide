@@ -5,6 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
+use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
 use crate::agents;
@@ -41,8 +42,11 @@ pub async fn agents_detect() -> Result<Vec<agents::AgentCli>, String> {
     blocking(|| Ok(agents::detect(&login_path()))).await
 }
 
-/// Lança o agente `agent` no terminal `id`, na pasta `cwd` (a aberta ou uma worktree de agente dela).
+/// Lança o agente `agent` no terminal `id`, na pasta `cwd` (a aberta ou uma worktree de agente dela). A saída vai
+/// pelo `on_data`, um canal só deste terminal (em lotes de poucos milissegundos), nunca pelo `pty://data` global; o
+/// código de saída vem no fim do mesmo canal.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn agents_spawn(
     app: AppHandle,
     state: State<'_, PtyState>,
@@ -51,6 +55,7 @@ pub async fn agents_spawn(
     cols: u16,
     agent: String,
     cwd: String,
+    on_data: Channel<crate::pty::ChannelMsg>,
 ) -> Result<String, String> {
     let s = agents::spec(&agent)?;
     let program = agents::find_on(&login_path(), s.program)
@@ -59,7 +64,7 @@ pub async fn agents_spawn(
     if !dir.is_absolute() || !dir.is_dir() {
         return Err(format!("not a folder: {cwd}"));
     }
-    crate::pty::spawn_agent(app, state, id, rows, cols, &program, s.label, dir)?;
+    crate::pty::spawn_agent(app, state, id, rows, cols, &program, s.label, dir, on_data)?;
     Ok(program.display().to_string())
 }
 
