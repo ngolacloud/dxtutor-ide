@@ -157,6 +157,20 @@ test("a turn: one prompt at a time, the updates, a permission the person picks, 
   expect(w.acp.get("acp-1")).toBeUndefined();
 });
 
+test("an edit the backend could not review is said in the transcript", async () => {
+  const w = world();
+  await w.acp.start(CLI);
+  expect(w.approvals[0].list!.items.join(" ")).toMatch(/ask first/);
+  await w.acp.handle({ run: "acp-1", kind: "notice", code: "edit_unreviewed", path: "other.txt" });
+  await w.acp.handle({ run: "acp-1", kind: "notice", code: "edit_differs", path: "notes.txt" });
+  await w.acp.handle({ run: "acp-1", kind: "notice", code: "unknown", path: "x" });
+  const notes = w.acp.get("acp-1")!.entries.filter((e) => e.kind === "note");
+  expect(notes).toEqual([
+    { kind: "note", text: expect.stringMatching(/^other\.txt: the agent changed this file without asking/), tone: "error" },
+    { kind: "note", text: expect.stringMatching(/^notes\.txt: what the agent wrote is not what you accepted/), tone: "error" },
+  ]);
+});
+
 test("the tab keeps what is being typed while the transcript redraws, and Ctrl+Enter sends", async () => {
   const w = world();
   await w.acp.start(CLI);

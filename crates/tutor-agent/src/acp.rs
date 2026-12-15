@@ -16,9 +16,17 @@
 //! - [`Prose`]: the agent's own words before each tool call — the `why` of its blocks (as W3 does for
 //!   the Co-Dev).
 //!
+//! - An agent that writes the disk ITSELF (measured on 2026-12-15: Claude Code's adapter never calls
+//!   `fs/write_text_file`, and starts in a mode that asks nothing): a new session is put in the mode that
+//!   asks before each edit ([`asking_mode`]), and the edit it asks permission for — its `diff` — is shown as
+//!   the same hunks ([`EditorWrites::review_edit`]); every block accepted allows it, one rejected refuses it
+//!   whole, and when the call ends the file is checked against what was accepted
+//!   ([`EditorWrites::finish_edit`]).
+//!
 //! What this does NOT cover (said in the audit): an agent that runs a shell command writes with it (the
-//! client offers no terminal, so the agent runs it itself), and an agent that ignores the client's
-//! file-system capability writes the disk directly. The agent is the vendor's program with the person's
+//! client offers no terminal, so the agent runs it itself), and an agent that writes the disk directly
+//! without asking (its own settings may allow edits without a question): the host says so when such an
+//! edit ends. The agent is the vendor's program with the person's
 //! credentials, outside dxtutor's sandbox — the UI says so when it starts.
 
 use std::collections::{HashMap, HashSet};
@@ -210,16 +218,27 @@ impl Client {
         }
     }
 
-    /// `session/new` in `cwd` (absolute), without MCP servers: the session id.
+    /// `session/new` in `cwd` (absolute), without MCP servers: the session id. When the agent offers a
+    /// mode that asks before each edit ([`asking_mode`]) and does not start in it, the session is put in
+    /// it — an agent that writes the disk itself (Claude Code's adapter does) then asks first, and the
+    /// host shows the edit as hunks ([`edit_of`]). A switch the agent refuses fails the session.
     pub fn new_session(&self, cwd: &Path) -> Result<String, String> {
         let r = self.request(
             "session/new",
             json!({"cwd": cwd.display().to_string(), "mcpServers": []}),
         )?;
-        r["sessionId"]
+        let session = r["sessionId"]
             .as_str()
             .map(str::to_string)
-            .ok_or_else(|| "the agent did not give a session id".into())
+            .ok_or_else(|| "the agent did not give a session id".to_string())?;
+        if let Some(mode) = asking_mode(&r) {
+            self.request(
+                "session/set_mode",
+                json!({"sessionId": session, "modeId": mode}),
+            )
+            .map_err(|e| format!("the agent did not switch to the mode «{mode}», which asks before each edit: {e}"))?;
+        }
+        Ok(session)
     }
 
     /// `session/prompt` with a text: the `stopReason` (blocks for the whole turn).
@@ -553,6 +572,246 @@ impl EditorWrites {
     }
 }
 
+/// The session modes that ask the person before each edit, by agent: Claude Code's adapter calls its
+/// `default` (it starts in `auto`, which asks nothing).
+const ASKING_MODES: &[&str] = &["default"];
+
+/// The mode to switch a new session to (its `session/new` answer), when the agent offers one that asks
+/// before each edit and is not in it yet.
+pub fn asking_mode(new_session: &Value) -> Option<String> {
+    let modes = &new_session["modes"];
+    let current = modes["currentModeId"].as_str().unwrap_or("");
+    let offered: Vec<&str> = modes["availableModes"]
+        .as_array()?
+        .iter()
+        .filter_map(|m| m["id"].as_str())
+        .collect();
+    ASKING_MODES
+        .iter()
+        .find(|m| offered.contains(m))
+        .filter(|m| **m != current)
+        .map(|m| m.to_string())
+}
+
+/// An edit the agent asks permission for (`session/request_permission` of a tool call of kind `edit`
+/// with `diff` content): the agent will write it itself, so the host reviews it before answering.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AgentEdit {
+    pub call: String,
+    /// absolute, as the protocol says
+    pub path: String,
+    /// `(oldText, newText)` in order: `oldText` is the whole file, or a piece found in it, or `None` (a new
+    /// file)
+    pub diffs: Vec<(Option<String>, String)>,
+    /// every occurrence of each `oldText` (Claude Code's `replace_all`)
+    pub replace_all: bool,
+}
+
+/// The edit in a permission's tool call, when it is one dxtutor can show as hunks: kind `edit`, at least
+/// one `diff`, all on the same file. Anything else (a delete, a move, two files) goes to the person as a
+/// plain permission.
+pub fn edit_of(tool_call: &Value) -> Option<AgentEdit> {
+    if tool_call["kind"].as_str() != Some("edit") {
+        return None;
+    }
+    let diffs: Vec<&Value> = tool_call["content"]
+        .as_array()?
+        .iter()
+        .filter(|c| c["type"] == "diff")
+        .collect();
+    let path = diffs.first()?["path"].as_str()?.to_string();
+    if diffs
+        .iter()
+        .any(|d| d["path"].as_str() != Some(path.as_str()))
+    {
+        return None;
+    }
+    Some(AgentEdit {
+        call: tool_call["toolCallId"].as_str().unwrap_or("").to_string(),
+        path,
+        diffs: diffs
+            .iter()
+            .map(|d| {
+                (
+                    d["oldText"].as_str().map(str::to_string),
+                    d["newText"].as_str().unwrap_or("").to_string(),
+                )
+            })
+            .collect(),
+        replace_all: tool_call["rawInput"]["replace_all"] == true,
+    })
+}
+
+/// What the file will hold after the edit (`current`: the file now, `None` when it does not exist). An
+/// `oldText` that is the whole file replaces it; otherwise it must be found exactly once (every time,
+/// with `replace_all`) — anything else cannot be shown as hunks, and the error says why.
+pub fn edit_result(
+    current: Option<&str>,
+    diffs: &[(Option<String>, String)],
+    replace_all: bool,
+) -> Result<String, String> {
+    let mut text = current.map(str::to_string);
+    for (old, new) in diffs {
+        text = Some(match (text, old) {
+            (None, None) => new.clone(),
+            (None, Some(_)) => return Err("the file does not exist".into()),
+            (Some(t), None) if t.is_empty() => new.clone(),
+            (Some(_), None) => return Err("the file already exists".into()),
+            (Some(t), Some(o)) if t == *o => new.clone(),
+            (Some(_), Some(o)) if o.is_empty() => return Err("an empty piece to replace".into()),
+            (Some(t), Some(o)) => match t.matches(o.as_str()).count() {
+                0 => return Err("the text to replace is not in the file".into()),
+                1 => t.replacen(o.as_str(), new, 1),
+                _ if replace_all => t.replace(o.as_str(), new),
+                n => return Err(format!("the text to replace appears {n} times")),
+            },
+        });
+    }
+    text.ok_or_else(|| "no change".into())
+}
+
+/// The person's answer to an edit the agent will write itself.
+pub enum EditReview {
+    /// every block accepted: allow it, and [`EditorWrites::finish_edit`] when the call ends
+    Accepted(PendingEdit),
+    /// a block was rejected: the edit is refused whole (the agent writes all of it or nothing)
+    Refused,
+    /// the edit changes nothing
+    Unchanged,
+}
+
+/// An accepted edit the agent has yet to write.
+pub struct PendingEdit {
+    plan: crate::hunks::Plan,
+    original: Option<String>,
+    expected: String,
+}
+
+impl EditorWrites {
+    /// An edit the agent asks permission for, shown as the hunks of a write ([`HunkTracker::propose`], the
+    /// same events) and decided by `decide`; nothing is written here (the agent writes it once allowed).
+    /// `Err` when it cannot be shown as hunks (outside the folder, a piece not found once): then it is a
+    /// plain permission.
+    pub fn review_edit(
+        &self,
+        edit: &AgentEdit,
+        events: &mut dyn FnMut(AgentEvent),
+        decide: &mut dyn FnMut(&str, Vec<String>) -> Decision,
+    ) -> Result<EditReview, String> {
+        let abs = self.resolve(&edit.path)?;
+        let original = match std::fs::read(&abs) {
+            Ok(b) => Some(String::from_utf8(b).map_err(|_| "not a text file".to_string())?),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(format!("{}: {e}", edit.path)),
+        };
+        let expected = edit_result(original.as_deref(), &edit.diffs, edit.replace_all)?;
+        if original.as_deref() == Some(expected.as_str()) {
+            return Ok(EditReview::Unchanged);
+        }
+        let call = format!("acp-{}", self.seq.fetch_add(1, Ordering::Relaxed) + 1);
+        let plan = self.tracker.lock().unwrap().propose(
+            &call,
+            &abs,
+            original.as_deref(),
+            &expected,
+            events,
+        );
+        if plan.hunks.is_empty() {
+            return Ok(EditReview::Unchanged);
+        }
+        let all = plan.ids();
+        let rejected: Vec<(String, String)> = match decide(&call, all.clone()) {
+            Decision::Allow => vec![],
+            Decision::Hunks {
+                accepted, rejected, ..
+            } => {
+                let mut r = rejected;
+                for h in &all {
+                    if !accepted.contains(h) && !r.iter().any(|(id, _)| id == h) {
+                        r.push((h.clone(), "no decision".into()));
+                    }
+                }
+                r
+            }
+            Decision::Deny(why) => all.iter().map(|h| (h.clone(), why.clone())).collect(),
+        };
+        if rejected.is_empty() {
+            return Ok(EditReview::Accepted(PendingEdit {
+                plan,
+                original,
+                expected,
+            }));
+        }
+        // all or nothing: the agent's edit is one write
+        for h in &all {
+            let reason = rejected
+                .iter()
+                .find(|(id, _)| id == h)
+                .map(|(_, r)| r.clone())
+                .unwrap_or_else(|| {
+                    "the agent writes its edit whole, and another block of it was rejected".into()
+                });
+            events(AgentEvent::HunkRejected {
+                hunk: h.clone(),
+                by: RejectedBy::Human,
+                reason,
+            });
+        }
+        self.tracker.lock().unwrap().settle(&plan);
+        Ok(EditReview::Refused)
+    }
+
+    /// The call of an accepted edit ended: the blocks are applied when the file holds what the person
+    /// accepted; rejected when the agent did not write it; stale — and an `Err` saying so — when the file
+    /// holds something else.
+    pub fn finish_edit(
+        &self,
+        pending: PendingEdit,
+        events: &mut dyn FnMut(AgentEvent),
+    ) -> Result<(), String> {
+        let PendingEdit {
+            plan,
+            original,
+            expected,
+        } = pending;
+        let now = std::fs::read(&plan.abs)
+            .ok()
+            .map(|b| String::from_utf8_lossy(&b).to_string());
+        let r = if now.as_deref() == Some(expected.as_str()) {
+            self.files.record(&plan.abs, expected.as_bytes());
+            let fingerprint =
+                crate::hunks::fingerprint_hex(FileState::fingerprint(expected.as_bytes()));
+            for h in &plan.hunks {
+                events(AgentEvent::HunkApplied {
+                    hunk: h.id.clone(),
+                    provisional: false,
+                    fingerprint: fingerprint.clone(),
+                });
+            }
+            Ok(())
+        } else if now == original {
+            for h in &plan.hunks {
+                events(AgentEvent::HunkRejected {
+                    hunk: h.id.clone(),
+                    by: RejectedBy::Human,
+                    reason: "the agent did not write the edit".into(),
+                });
+            }
+            Ok(())
+        } else {
+            for h in &plan.hunks {
+                events(AgentEvent::HunkStale {
+                    hunk: h.id.clone(),
+                    path: plan.path.clone(),
+                });
+            }
+            Err(plan.path.clone())
+        };
+        self.tracker.lock().unwrap().settle(&plan);
+        r
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -582,6 +841,171 @@ mod tests {
         assert_eq!(option_for(&opts, false).as_deref(), Some("r1"));
         assert_eq!(option_for(&opts[..1], true).as_deref(), Some("aa"));
         assert_eq!(option_for(&opts[..1], false), None);
+    }
+
+    #[test]
+    fn a_session_goes_to_the_mode_that_asks_before_each_edit() {
+        let r = |cur: &str| {
+            json!({"sessionId": "s", "modes": {"currentModeId": cur, "availableModes": [
+            {"id": "auto", "name": "Auto"}, {"id": "default", "name": "Default"}, {"id": "plan", "name": "Plan"}]}})
+        };
+        assert_eq!(asking_mode(&r("auto")).as_deref(), Some("default"));
+        assert_eq!(asking_mode(&r("default")), None);
+        // no modes, or none that asks: nothing to switch
+        assert_eq!(asking_mode(&json!({"sessionId": "s"})), None);
+        assert_eq!(
+            asking_mode(&json!({"modes": {"currentModeId": "a", "availableModes": [{"id": "a"}]}})),
+            None
+        );
+    }
+
+    #[test]
+    fn an_edit_permission_is_read_from_its_tool_call() {
+        // as Claude Code's adapter asks it (measured, 0.117.1)
+        let tc = json!({"toolCallId": "toolu_1", "kind": "edit", "title": "Edit notes.txt",
+            "content": [{"type": "diff", "path": "/p/notes.txt", "oldText": "alpha\n2\ngamma", "newText": "alpha\nbeta\ngamma"}],
+            "rawInput": {"file_path": "/p/notes.txt", "old_string": "alpha\n2\ngamma", "new_string": "alpha\nbeta\ngamma", "replace_all": false}});
+        let e = edit_of(&tc).unwrap();
+        assert_eq!(e.call, "toolu_1");
+        assert_eq!(e.path, "/p/notes.txt");
+        assert_eq!(
+            e.diffs,
+            [(Some("alpha\n2\ngamma".into()), "alpha\nbeta\ngamma".into())]
+        );
+        assert!(!e.replace_all);
+        // not an edit, no diff, or two files: a plain permission
+        assert!(edit_of(&json!({"kind": "execute", "content": []})).is_none());
+        assert!(edit_of(&json!({"kind": "edit", "content": []})).is_none());
+        let two = json!({"kind": "edit", "content": [
+            {"type": "diff", "path": "/p/a", "newText": "x"}, {"type": "diff", "path": "/p/b", "newText": "y"}]});
+        assert!(edit_of(&two).is_none());
+    }
+
+    #[test]
+    fn the_result_of_an_edit_is_computed_or_refused() {
+        let d = |o: Option<&str>, n: &str| vec![(o.map(str::to_string), n.to_string())];
+        // a piece found once, the whole file, a new file
+        assert_eq!(
+            edit_result(Some("a\n2\nc\n"), &d(Some("2"), "b"), false).unwrap(),
+            "a\nb\nc\n"
+        );
+        assert_eq!(
+            edit_result(Some("x\n"), &d(Some("x\n"), "y\n"), false).unwrap(),
+            "y\n"
+        );
+        assert_eq!(
+            edit_result(None, &d(None, "new\n"), false).unwrap(),
+            "new\n"
+        );
+        // twice: only with replace_all
+        assert!(edit_result(Some("a a"), &d(Some("a"), "b"), false)
+            .unwrap_err()
+            .contains("2 times"));
+        assert_eq!(
+            edit_result(Some("a a"), &d(Some("a"), "b"), true).unwrap(),
+            "b b"
+        );
+        // what cannot be placed
+        assert!(edit_result(Some("abc"), &d(Some("z"), "y"), false).is_err());
+        assert!(edit_result(None, &d(Some("z"), "y"), false).is_err());
+        assert!(edit_result(Some("abc"), &d(None, "y"), false).is_err());
+        // several pieces, in order
+        let two = vec![
+            (Some("a".into()), "b".into()),
+            (Some("b c".into()), "d".into()),
+        ];
+        assert_eq!(edit_result(Some("a c"), &two, false).unwrap(), "d");
+    }
+
+    #[test]
+    fn an_edit_the_agent_writes_itself_is_reviewed_as_hunks() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let file = root.join("n.txt");
+        std::fs::write(&file, "alpha\n2\ngamma\n").unwrap();
+        let w = EditorWrites::new(&root);
+        let edit = AgentEdit {
+            call: "t1".into(),
+            path: file.display().to_string(),
+            diffs: vec![(Some("2".into()), "beta".into())],
+            replace_all: false,
+        };
+        let accept = |_: &str, hunks: Vec<String>| Decision::Hunks {
+            accepted: hunks,
+            rejected: vec![],
+            provisional: false,
+        };
+
+        // accepted: nothing written by dxtutor; applied once the agent wrote exactly that
+        let mut evs = vec![];
+        let r = w
+            .review_edit(&edit, &mut |e| evs.push(e), &mut |c, h| accept(c, h))
+            .unwrap();
+        let EditReview::Accepted(p) = r else {
+            panic!("not accepted")
+        };
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "alpha\n2\ngamma\n");
+        assert!(evs
+            .iter()
+            .any(|e| matches!(e, AgentEvent::HunkStart { .. })));
+        std::fs::write(&file, "alpha\nbeta\ngamma\n").unwrap();
+        let mut done = vec![];
+        w.finish_edit(p, &mut |e| done.push(e)).unwrap();
+        assert!(matches!(done[..], [AgentEvent::HunkApplied { .. }]));
+
+        // the agent wrote something else: stale, and said
+        std::fs::write(&file, "alpha\n2\ngamma\n").unwrap();
+        let EditReview::Accepted(p) = w
+            .review_edit(&edit, &mut |_| {}, &mut |c, h| accept(c, h))
+            .unwrap()
+        else {
+            panic!("not accepted")
+        };
+        std::fs::write(&file, "something else\n").unwrap();
+        let mut done = vec![];
+        assert!(w.finish_edit(p, &mut |e| done.push(e)).is_err());
+        assert!(matches!(done[..], [AgentEvent::HunkStale { .. }]));
+
+        // a rejected block refuses the edit whole
+        std::fs::write(&file, "alpha\n2\ngamma\n").unwrap();
+        let two = AgentEdit {
+            diffs: vec![(Some("alpha\n2\ngamma".into()), "ALPHA\n2\nGAMMA".into())],
+            ..edit.clone()
+        };
+        let mut evs = vec![];
+        let r = w
+            .review_edit(&two, &mut |e| evs.push(e), &mut |_, h| Decision::Hunks {
+                accepted: vec![h[0].clone()],
+                rejected: vec![(h[1].clone(), "keep gamma".into())],
+                provisional: false,
+            })
+            .unwrap();
+        assert!(matches!(r, EditReview::Refused));
+        let rejected: Vec<String> = evs
+            .iter()
+            .filter_map(|e| match e {
+                AgentEvent::HunkRejected { reason, .. } => Some(reason.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(rejected.len(), 2);
+        assert!(rejected.contains(&"keep gamma".to_string()));
+
+        // outside the folder, or a piece not found once: a plain permission
+        let outside = AgentEdit {
+            path: "/etc/hostname".into(),
+            ..edit.clone()
+        };
+        assert!(w
+            .review_edit(&outside, &mut |_| {}, &mut |c, h| accept(c, h))
+            .is_err());
+        let missing = AgentEdit {
+            diffs: vec![(Some("zzz".into()), "y".into())],
+            ..edit
+        };
+        assert!(w
+            .review_edit(&missing, &mut |_| {}, &mut |c, h| accept(c, h))
+            .is_err());
     }
 
     #[test]

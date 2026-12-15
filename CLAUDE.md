@@ -1124,10 +1124,20 @@ chat; 4: pré-visualização localhost e quotas).
   aceites são escritos e o agente recebe erro quando nem tudo foi aceite. Fora da pasta, recusado. O `why` é o que o agente
   escreveu antes da chamada (`acp::Prose`). Permissões (`session/request_permission`) vão à pessoa (`agents_acp_permission`,
   a paleta com as opções dele; fechar = recusar; nunca «sempre» por ela). Arrancar só com a linha aprovada
-  (`agents_acp_start` com `command`), auditada (`agents.acp.start`). NÃO coberto (dito no diálogo e no separador): o que o
-  agente corre na própria shell, e um agente que ignore a capacidade de ficheiros. Parar recusa o que esperava. Comandos
+  (`agents_acp_start` com `command`), auditada (`agents.acp.start`). **Um agente que escreve o disco ele próprio**
+  (medido a 2026-12-15: o `claude-agent-acp` 0.117.1 NUNCA chama o `fs/write_text_file` e começa no modo `auto`, que não
+  pergunta nada): a sessão nova passa ao modo que pergunta antes de cada edição (`acp::asking_mode`, `session/set_mode`
+  `default`; recusado = a sessão não abre) e o pedido de permissão de uma edição com o seu `diff` vira a MESMA revisão de
+  hunks (`acp::edit_of`/`edit_result`, `EditorWrites::review_edit`; um `oldText` encontrado uma vez, ou o ficheiro
+  inteiro, senão é uma permissão simples): tudo aceite = `allow_once`, um bloco recusado recusa a edição inteira (o agente
+  escreve-a toda de uma vez); quando a chamada acaba, `finish_edit` confere o disco (`hunk_applied`; outra coisa =
+  `hunk_stale` + aviso `notice` `edit_differs`), e uma edição que acabou sem ninguém ser perguntado (as definições do
+  agente deixam) é dita (`notice` `edit_unreviewed`). NÃO coberto (dito no diálogo e no separador): o que o agente corre
+  na própria shell, e o que ele edita sem perguntar (só se diz depois). Parar recusa o que esperava. Comandos
   `agents_acp_start/prompt/cancel/review/permission/stop` (397). Testes: `cargo test -p tutor-agent acp --test acp_client`,
-  `cargo test -p dxtutor-ide --lib acp_host` (agentes ACP falsos em Python), `tests/agents.acp.test.ts`.
+  `cargo test -p dxtutor-ide --lib acp_host` (agentes ACP falsos em Python, um deles que escreve sozinho como o do
+  Claude), `tests/agents.acp.test.ts`. **Com o agente real** (a conta da pessoa: gasta crédito): `DXTUTOR_REAL_ACP=<o
+  comando do adaptador> cargo test -p tutor-agent --test acp_real -- --ignored --nocapture --test-threads=1`.
 - Testes: `cargo test -p dxtutor-ide --lib agents::` (um repositório real: ramo novo, ramo antigo saltado),
   `tests/agents.test.ts` e o passo `agents` do auto-teste (um `claude` FALSO numa pasta `dxtutor-fake-agent` do PATH —
   o `scripts/selftest.sh` põe-no; sem ele o passo não corre, para nunca lançar o verdadeiro).
