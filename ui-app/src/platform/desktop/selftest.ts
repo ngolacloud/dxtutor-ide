@@ -1016,6 +1016,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const seen: string[] = [];
       const off = await listen("iac://stage", (payload) => { const p = payload as { dir: string; stage: { id: string; status: string } }; if (p.dir === dir) seen.push(`${p.stage.id}:${p.stage.status}`); });
       const main = ROOT + dir + "/main.tf", extra = ROOT + dir + "/extra.tf";
+      const modDir = "iac-selftest-mod", modMain = ROOT + modDir + "/main.tf", modApp = ROOT + modDir + "/app/main.tf", modInner = ROOT + modDir + "/app/inner/main.tf";
       writeFile(main, 'resource "terraform_data" "a" {\n  input = "v1"\n}\n\nresource "terraform_data" "b" {\n  input = terraform_data.a.output\n}\n');
       flushSave(); await idle();
       try {
@@ -1037,7 +1038,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const audited = rows.some((r) => r.origin === "ide" && r.tool === "iac" && r.call === "risk.accept" && r.reason === "self-test fixture");
         const stateRead = await inv("read_text_file", { path: root.replace(/\/$/, "") + `/${dir}/terraform.tfstate` }).then(() => "read", (e) => String(e));
         const out = {
-          helm: null as unknown,
+          helm: null as unknown, modules: null as unknown,
           statuses, hints, events: seen.length, blocked1: r1.blocked, add: r1.plan?.add, dependents: r1.plan?.changes.find((c) => c.address === "terraform_data.a")?.dependents,
           applyCmd: a1.command.replace(a1.planFile, "<plan>"), code, resources: st.resources.map((r) => r.address), ids: st.resources.every((r) => !!r.id), backend: st.backend,
           blocked2: r2.blockers, refused: refused.slice(0, 90), finding: f && `${f.file}:${f.line} ${f.rule}`, blocked3: r3.blocked, audited,
@@ -1059,14 +1060,27 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const helmOk = h.kind === "helm" && h.plan === null && hApply !== "offered"
           && h.stages.map((st2) => st2.id).join(",") === "lint,template,checkov,trivy,conftest"
           && (helmMissing || (hs.template === "ok" && h.stages.find((st2) => st2.id === "template")!.summary.startsWith("1 object")));
-        if (!ok || !helmOk) throw new Error("iac: " + JSON.stringify(out));
+        // ADR-0013 S6.4: the blast radius follows what a module call is passed to the resources inside that use it
+        // (the plan of a real local module, a nested one inside), and keeps the module as a whole
+        writeFile(modMain, 'resource "terraform_data" "db" {\n  input = "v1"\n}\n\nmodule "app" {\n  source  = "./app"\n  db_host = terraform_data.db.input\n}\n');
+        writeFile(modApp, 'variable "db_host" {\n  type = string\n}\n\nresource "terraform_data" "web" {\n  input = var.db_host\n}\n\nmodule "inner" {\n  source = "./inner"\n  host   = var.db_host\n}\n');
+        writeFile(modInner, 'variable "host" {\n  type = string\n}\n\nresource "terraform_data" "deep" {\n  input = var.host\n}\n');
+        flushSave(); await idle();
+        const m = await op.pipeline(root, modDir, null);
+        const modDeps = m.plan?.changes.find((c) => c.address === "terraform_data.db")?.dependents ?? [];
+        out.modules = { plan: m.stages.find((st2) => st2.id === "plan")?.status, dependents: modDeps };
+        const modOk = ["module.app", "module.app.terraform_data.web", "module.app.module.inner.terraform_data.deep"].every((x) => modDeps.includes(x))
+          && !modDeps.some((x) => x.includes("var."));
+        if (!ok || !helmOk || !modOk) throw new Error("iac: " + JSON.stringify(out));
         return out;
       } finally {
         off();
         delete FS[main]; delete FS[extra];
         delete FS[ROOT + dir + "/Chart.yaml"]; delete FS[ROOT + dir + "/templates/cm.yaml"];
+        delete FS[modMain]; delete FS[modApp]; delete FS[modInner];
         flushSave(); await idle();
         await sh("rm", ["-rf", dir]);
+        await sh("rm", ["-rf", modDir]);
       }
     });
     // r23 F4c: o Vault na app real, contra um Vault dev que o runner arranca (DXTUTOR_SELFTEST_VAULT) e com um serviço de
