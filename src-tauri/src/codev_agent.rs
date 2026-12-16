@@ -1135,6 +1135,8 @@ pub fn start(
             files: files.clone(),
             issue: meta.has_scope(session::SCOPE_ISSUE),
             sandbox: sandbox.clone(),
+            // toolset 25: a long file read whole gives its start and its symbols (older sessions keep their read)
+            outliner: Some(crate::codeintel::read_outliner()),
             ..Default::default()
         },
         meta.toolset,

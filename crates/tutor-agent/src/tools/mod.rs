@@ -24,6 +24,22 @@ use crate::tool::Tool;
 
 pub use exec::{run_process, run_process_io, shell, ExecOutcome, MAX_TIMEOUT};
 pub(crate) use fs::{check_fresh, edit_check, write_check};
+pub use fs::{MAP_HEAD_LINES, MAP_OVER_LINES};
+
+/// Toolset 25: the symbols of a file — its path relative to the root and its text — with their 1-based line
+/// ranges, as the host's syntax map gives them (`tutor-agent` does not parse languages). With it, a `read` of a
+/// long file without `offset`/`limit` gives the start of the file and this map instead of 500 lines.
+#[derive(Clone)]
+pub struct Outliner(pub Arc<OutlineFn>);
+
+/// `(path relative to the root, text) → symbols`.
+pub type OutlineFn = dyn Fn(&str, &str) -> Vec<crate::issue_prompt::Symbol> + Send + Sync;
+
+impl std::fmt::Debug for Outliner {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Outliner")
+    }
+}
 
 /// Impressão digital do conteúdo de cada ficheiro tal como o agente o viu pela última vez.
 #[derive(Default, Debug)]
@@ -80,6 +96,9 @@ pub struct ToolsetOptions {
     pub issue: bool,
     /// H1: the OS sandbox `bash` and `run_tests`/`lint` run in (`None`: not available here).
     pub sandbox: Option<Arc<crate::os_sandbox::OsSandbox>>,
+    /// Toolset 25: the host's syntax map, for the map of a long file in `read` (`None`: `read` pages as before —
+    /// the TUI/CLI and the sub-agents, which read for the session).
+    pub outliner: Option<Outliner>,
 }
 
 impl Default for ToolsetOptions {
@@ -92,6 +111,7 @@ impl Default for ToolsetOptions {
             version: TOOLSET_VERSION,
             issue: false,
             sandbox: None,
+            outliner: None,
         }
     }
 }
@@ -106,6 +126,12 @@ pub fn coding_tools(opts: &ToolsetOptions) -> Vec<Arc<dyn Tool>> {
             state: state.clone(),
             v9: opts.version >= 9,
             images: opts.version >= 16,
+            // toolset 25: a long file read whole gives its start and its symbols (only with the host's map)
+            map: if opts.version >= 25 {
+                opts.outliner.clone()
+            } else {
+                None
+            },
         }),
         Arc::new(search::Glob),
         Arc::new(search::Grep),
@@ -180,7 +206,10 @@ pub fn coding_tools(opts: &ToolsetOptions) -> Vec<Arc<dyn Tool>> {
 /// 24 = H7: o `task` ganha `agent` (um agente do projecto, `.dxtutor/agents/<nome>.md`, ou da pessoa: o prompt e
 ///      as ferramentas de leitura dele) e chega a `memory` (a memória da pessoa, para todos os projectos: ler corre,
 ///      gravar e apagar perguntam sempre).
-pub const TOOLSET_VERSION: u32 = 24;
+/// 25 = o `read` de um ficheiro com mais de 500 linhas, sem `offset`/`limit`, devolve o início e o mapa dos símbolos
+///      (cada um com o intervalo de linhas, pelo mapa sintáctico do anfitrião) em vez das primeiras 500 linhas; o
+///      modelo lê depois só o intervalo de que precisa. A descrição do `read` di-lo (só onde o anfitrião dá o mapa).
+pub const TOOLSET_VERSION: u32 = 25;
 
 /// O estado partilhado entre as ferramentas de fluxo e a sessão.
 #[derive(Clone, Default)]
