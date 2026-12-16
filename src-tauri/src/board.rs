@@ -787,7 +787,7 @@ pub fn issue_prompt_from(
         criteria: i.acceptance.iter().map(|c| c.text.clone()).collect(),
         scope: i.scope.clone(),
         previous_failure,
-        links: issue_links(&p, i, &detail),
+        links: issue_links(&p, i, &detail, dir),
         method: Some(methodology(&p, i, now_ms())),
         requirements: issue_requirement_refs(i, Path::new(root)),
     };
@@ -892,12 +892,14 @@ fn methodology(
 }
 
 /// Where the issue lives in the project, for the prompt (backlog phase 1, Q3): its branch, epic,
-/// dependencies (title and state), the commits linked to it (newest first) and the files of its
-/// change sets (most recent first, each once). The prompt caps each list.
+/// dependencies (title and state), the commits linked to it (newest first) and the files changed for
+/// it — those of its change sets (most recent first) and then, Q3 phase 3, those the linked commits
+/// really changed under `dir` (git's diff; outside a repository, none), each once. The prompt caps each list.
 fn issue_links(
     p: &tutor_board::project::Project,
     i: &tutor_board::project::Issue,
     detail: &tutor_board::project::IssueDetail,
+    dir: &Path,
 ) -> tutor_agent::issue_prompt::IssueLinks {
     use tutor_agent::issue_prompt::{CommitRef, DepRef, IssueLinks};
     let deps = i
@@ -912,7 +914,7 @@ fn issue_links(
             }
         })
         .collect();
-    let commits = i
+    let commits: Vec<CommitRef> = i
         .links
         .iter()
         .filter(|l| l.kind == "commit")
@@ -925,6 +927,14 @@ fn issue_links(
     for c in &detail.change_sets {
         if !files.contains(&c.path) {
             files.push(c.path.clone());
+        }
+    }
+    let shas: Vec<String> = commits.iter().map(|c| c.sha.clone()).collect();
+    if !shas.is_empty() {
+        for f in tutor_eval::gitwork::commit_files_under(dir, &shas).unwrap_or_default() {
+            if !files.contains(&f) {
+                files.push(f);
+            }
         }
     }
     IssueLinks {
@@ -1699,6 +1709,93 @@ mod tests {
             k(2)
         );
         assert!(r.text.contains(&expected), "{}", r.text);
+    }
+
+    /// Q3 phase 3: the files of the issue are also those its linked commits really changed (git's diff), after its
+    /// change sets and each once; in a project of a workspace, relative to it and only its own.
+    #[test]
+    fn the_issue_prompt_lists_the_files_of_the_linked_commits() {
+        use std::process::Command;
+        let d = tempfile::tempdir().unwrap();
+        let g = |a: &[&str]| {
+            let o = Command::new("git")
+                .arg("-C")
+                .arg(d.path())
+                .args(a)
+                .output()
+                .unwrap();
+            assert!(
+                o.status.success(),
+                "git {a:?}: {}",
+                String::from_utf8_lossy(&o.stderr)
+            );
+            String::from_utf8_lossy(&o.stdout).trim().to_string()
+        };
+        g(&["init", "-q", "-b", "main"]);
+        g(&["config", "user.email", "t@example.test"]);
+        g(&["config", "user.name", "T"]);
+        let web = d.path().join("apps/web");
+        std::fs::create_dir_all(web.join("src")).unwrap();
+        std::fs::write(web.join("src/cart.rs"), "c\n").unwrap();
+        std::fs::write(d.path().join("README.md"), "r\n").unwrap();
+        g(&["add", "-A"]);
+        g(&["commit", "-qm", "feat: cart"]);
+        let sha = g(&["rev-parse", "HEAD"]);
+        for (dir, root, expect) in [
+            (
+                d.path().to_path_buf(),
+                d.path().display().to_string(),
+                "tests/cart.rs, README.md, apps/web/src/cart.rs",
+            ),
+            (
+                web.clone(),
+                web.display().to_string(),
+                "tests/cart.rs, src/cart.rs",
+            ),
+        ] {
+            let mut st = ProjectStore::in_memory().unwrap();
+            let prefix = st.load(&root, 1).unwrap().key_prefix;
+            let key = format!("{prefix}-1");
+            let op = |v: serde_json::Value| -> tutor_board::project::Op {
+                serde_json::from_value(v).unwrap()
+            };
+            st.apply(
+                &root,
+                "ana",
+                2,
+                op(serde_json::json!({"op": "create_issue", "title": "Cart"})),
+            )
+            .unwrap();
+            st.apply(
+                &root,
+                "ana",
+                3,
+                op(serde_json::json!({"op": "link_commits", "commits": [
+                    {"hash": sha, "subject": format!("feat: cart ({key})"), "at": 10}
+                ]})),
+            )
+            .unwrap();
+            st.record_change_set(
+                &root,
+                &tutor_board::project::NewChangeSet {
+                    session: "s".into(),
+                    call: "c".into(),
+                    hunk: "h".into(),
+                    path: "tests/cart.rs".into(),
+                    start: 1,
+                    end: 2,
+                    added: 1,
+                    removed: 0,
+                    decided_by: "human".into(),
+                    issue_key: Some(key.clone()),
+                },
+                20,
+            )
+            .unwrap();
+            let r = issue_prompt_from(&st, &root, &dir, &key, Some("en")).unwrap();
+            let want = format!("Files already changed for this issue: {expect}\n");
+            assert!(r.text.contains(&want), "{want}\n---\n{}", r.text);
+        }
     }
 
     #[test]

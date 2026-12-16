@@ -764,10 +764,26 @@ pub fn branch_files(root: &Path, branch: &str) -> Result<Vec<String>, String> {
 /// The files the given commits changed (`git show --name-only`), each once, sorted; commits that
 /// do not exist are skipped. At most 200 commits are read.
 pub fn commit_files(root: &Path, shas: &[String]) -> Result<Vec<String>, String> {
+    shown_files(root, shas, false)
+}
+
+/// Like [`commit_files`], but the paths are relative to `dir` and only the files under it count
+/// (`--relative`): for a folder that is not the top of its repository — a project of a workspace —
+/// the same paths its change sets use (Q3 phase 3).
+pub fn commit_files_under(dir: &Path, shas: &[String]) -> Result<Vec<String>, String> {
+    shown_files(dir, shas, true)
+}
+
+fn shown_files(dir: &Path, shas: &[String], relative: bool) -> Result<Vec<String>, String> {
     let mut files = std::collections::BTreeSet::new();
     for sha in shas.iter().take(200) {
         let r = gitx::check_rev(sha)?;
-        if let Ok(text) = git(root, &["show", "--name-only", "--format=", r, "--"]) {
+        let mut args = vec!["show", "--name-only", "--format="];
+        if relative {
+            args.push("--relative");
+        }
+        args.extend([r, "--"]);
+        if let Ok(text) = git(dir, &args) {
             files.extend(name_lines(&text));
         }
     }
@@ -1600,6 +1616,32 @@ mod tests {
             vec!["g.txt", "h.txt"]
         );
         assert!(commit_files(d.path(), &["-p".into()]).is_err());
+    }
+
+    /// Q3 phase 3: from a folder inside the repository, a commit's files are relative to it and only its own.
+    #[test]
+    fn the_files_of_commits_under_a_folder() {
+        let d = repo();
+        std::fs::create_dir_all(d.path().join("apps/web/src")).unwrap();
+        std::fs::write(d.path().join("apps/web/src/cart.rs"), "c\n").unwrap();
+        std::fs::write(d.path().join("top.txt"), "t\n").unwrap();
+        g(d.path(), &["add", "-A"]);
+        g(d.path(), &["commit", "-qm", "feat: cart"]);
+        let sha = out(d.path(), &["rev-parse", "HEAD"]).unwrap();
+        let web = d.path().join("apps/web");
+        assert_eq!(
+            commit_files_under(&web, std::slice::from_ref(&sha)).unwrap(),
+            vec!["src/cart.rs"]
+        );
+        assert_eq!(
+            commit_files_under(d.path(), std::slice::from_ref(&sha)).unwrap(),
+            vec!["apps/web/src/cart.rs", "top.txt"]
+        );
+        assert_eq!(
+            commit_files(&web, &[sha]).unwrap(),
+            vec!["apps/web/src/cart.rs", "top.txt"]
+        );
+        assert!(commit_files_under(&web, &["--output=x".into()]).is_err());
     }
 
     #[test]
