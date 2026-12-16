@@ -1,6 +1,6 @@
 # ADR-0004 — Migração da ui-app para Clean Architecture (Etapa 4 do MIGRATION)
 
-- **Estado:** aceite (recomendações do §9 aceites a 2026-11-23); U0–U3 feitas, U4 feita (U4a–U4j5: o v5/v6 e o app.ts já não existem; nenhum ficheiro com @ts-nocheck); U5 feita (U5a–U5e: 0 handlers inline, `script-src` sem `'unsafe-inline'`); U6 em curso (U6a–U6c; falta o texto dos módulos ainda em desenvolvimento noutras sessões); U7 feita no que não depende de outras sessões (U7a–U7o: 286 → 130 pela medida antiga); U7p em curso nas features paradas, com a medida corrigida (291 no início → 131 depois da U7p9, contando as superfícies `publish({…})` e as escritas por fachada que a antiga não via; o que falta e quem o desbloqueia está em «U7 — fecho»)
+- **Estado:** aceite (recomendações do §9 aceites a 2026-11-23); U0–U3 feitas, U4 feita (U4a–U4j5: o v5/v6 e o app.ts já não existem; nenhum ficheiro com @ts-nocheck); U5 feita (U5a–U5e: 0 handlers inline, `script-src` sem `'unsafe-inline'`); U6 em curso (U6a–U6c; falta o texto dos módulos ainda em desenvolvimento noutras sessões); U7 feita no que não depende de outras sessões (U7a–U7o: 286 → 130 pela medida antiga); U7p em curso nas features paradas, com a medida corrigida (291 no início → 129 depois da U7p10, contando as superfícies `publish({…})` e as escritas por fachada que a antiga não via; o que falta e quem o desbloqueia está em «U7 — fecho»)
 - **Data:** 2026-11-23
 - **Decisor:** responsável do projecto
 - **Relacionado:** `MIGRATION.md` §6–§7 (Etapa 4 «UI»: estado por proprietário, bootstrap,
@@ -1344,3 +1344,11 @@ U6: uma a duas cada. U7: uma. Cada fase fecha com commit próprio e verificaçã
   `EACT` nem e2e os nomeava; os testes que os trocavam no `window` passam a trocá-los no `services` da cadeia do
   `bootApp` (ou importam a função). Saem da lista do A9 o `features/tasks.ts` e o `features/diff.ts` (37). Globais
   publicadas 133 → 131.
+
+  **U7p10 — o Learning Track: `openLesson` e `nextLesson` (2026-12-16).** Os leitores eram a paleta
+  (`app/commands.ts`), o menu «Projecto › Tutor» (`app/boot-steps.ts`) e o e2e `learn-lesson`. Os dois módulos avaliam
+  DEPOIS do `features/learn.ts` no `main.ts`, por isso importam o `openLesson` (nenhuma ordem muda). O `nextLesson`
+  devolvia sempre `[0,0]` e o `openLesson` ignorava os argumentos (retoma o passo actual, `ltResume`): a chamada
+  `openLesson(...(nextLesson()||LCUR))` passa a `openLesson()` e o `nextLesson` e o `LCUR` saem (nenhum outro
+  leitor). O e2e corre o comando da paleta «Tutor: Continuar a aprender», como o shortcuts.e2e já faz pelo `CMD`. Saem as
+  declarações globais (`ide-globals.d.ts`) e o `features/learn.ts` da lista do A9 (36). Globais publicadas 131 → 129.

@@ -2,7 +2,7 @@
    Os passos de arranque que viviam no app.ts — movidos sem mudar, na mesma posição do main.ts (logo
    depois do app/commands.ts). O src/startup.ts chama-os por ordem (`boot();…boot7();i18nBoot()`)
    depois de todos os donos publicarem os seus. Ajustam ACTS/MENUS/CMD, que se dissolvem quando
-   cada feature registar os seus comandos (U7). O CMD, o buildMenus e o LCUR importam-se do
+   cada feature registar os seus comandos (U7). O CMD e o buildMenus importam-se do
    app/commands.ts: são as mesmas ligações locais que estes passos usavam no app.ts. */
 import { setVar, hydrate, log, mkRz, badges } from "../features/shell";
 import { openArch } from "../features/arch/index";
@@ -11,13 +11,13 @@ import { showOnStartup as showWelcomeOnStartup, STORAGE_KEY as WELCOME_STORAGE_K
 import { LS } from "./store/storage";
 import { services } from "./services";
 import { openCodevRun } from "../features/codev/index";
-import { CMD, buildMenus, LCUR } from "./commands";
+import { CMD, buildMenus } from "./commands";
 import { buildDocker, ACTS, OVERFLOW } from "../boot";
 import type { AppCmd, AppMenu } from "./ide-globals";
 import { translator } from "./i18n";
 import { BOOT_MESSAGES } from "./boot-steps.messages";
 import { loadTeam, HT, HARN, MORD, applyTemplate, openTeam, agentPill } from "../features/team";
-import { ltResume, ltOnboard } from "../features/learn";
+import { ltResume, ltOnboard, openLesson } from "../features/learn";
 import { loadSD, openStudio, setDrift } from "../features/studio";
 import { closePal, palDraw, palRun, PITEMS, palState } from "../features/palette";
 import { loadCfg } from "./store/config";
@@ -67,7 +67,7 @@ function boot3(){loadTeam();SD=loadSD();
   /* o #pill-agent nasce no compositor (features/codev/ui/composer.ts); só se cria aqui se faltar */
   if(!$('#pill-agent'))$('.comp-bar')!.insertAdjacentHTML('afterbegin',`<button class="pill" id="pill-agent" title="${txt("assistantForThisConversation")}" data-action="chrome:pickAgent"></button>`);agentPill();
   $('#st-lang')!.insertAdjacentHTML('beforebegin',`<button class="si opt" id="st-blame" title="${txt("lastCommitThatTouched")}"></button>`);
-  MENUS.splice(7,0,{t:'Projecto',items:[{l:'Studio de arquitectura',act:openStudio},{l:'Quadro (kanban)',act:openBoard},{l:'Gerar backlog a partir do Studio',act:genBacklog},{sep:1},{l:'Equipa e harness',act:()=>openTeam()},{l:'Grafo de commits',act:()=>openGraph()},{l:'Gitflow',sub:[{l:'Iniciar feature…',act:()=>gfPrompt('feature')},{l:'Iniciar fix…',act:()=>gfPrompt('fix')},{l:'Iniciar release…',act:()=>gfPrompt('release')},{l:'Finalizar ramo actual',act:()=>gfFinish()}]},{sep:1},{l:'Tutor',act:()=>{goPane('tutor');openLesson(...(nextLesson()||LCUR));}}]});$('#menubar')!.innerHTML='';buildMenubar();
+  MENUS.splice(7,0,{t:'Projecto',items:[{l:'Studio de arquitectura',act:openStudio},{l:'Quadro (kanban)',act:openBoard},{l:'Gerar backlog a partir do Studio',act:genBacklog},{sep:1},{l:'Equipa e harness',act:()=>openTeam()},{l:'Grafo de commits',act:()=>openGraph()},{l:'Gitflow',sub:[{l:'Iniciar feature…',act:()=>gfPrompt('feature')},{l:'Iniciar fix…',act:()=>gfPrompt('fix')},{l:'Iniciar release…',act:()=>gfPrompt('release')},{l:'Finalizar ramo actual',act:()=>gfFinish()}]},{sep:1},{l:'Tutor',act:()=>{goPane('tutor');openLesson();}}]});$('#menubar')!.innerHTML='';buildMenubar();
   refresh(false,true);show(cur);badges();}
 function boot4(){const ci=CMD.findIndex(c=>c[0]==='Ajuda: O que mudou e porquê');if(ci>=0)CMD.splice(ci,1);
   CMD.push(['Learning Track: Continue','',ltResume],['Learning Track: Change language or level…','',()=>ltOnboard(1)],['Project: RUN the whole stack','Ctrl+F5',runProject],['Project: Stop the stack','',dxStop],['Preferences: Language — English','',()=>setLocale('en')],['Preferences: Language — Português (Angola)','',()=>setLocale('ptAO')]);
