@@ -32,7 +32,7 @@ beforeEach(async () => {
   infra = await import("../src/features/infra");
   w.ENVS.rtOn = true; w.ENVS.k8sOn = true; INF.setK8s(null);
   INF.ENVX.ctx = { staging: "", production: "" }; INF.ENVX.ns = { staging: "dxtutor-staging", production: "dxtutor" };
-  INF.ENVX.st = { staging: null, production: null }; INF.ENVX.hist = []; INF.ENVX.sec = null;
+  INF.ENVX.st = { staging: null, production: null }; INF.ENVX.sec = null;
 });
 
 afterEach(() => {
@@ -69,7 +69,7 @@ describe("no browser (sem cluster)", () => {
     INF.promote("staging");
     expect(toast).toHaveBeenCalledWith(expect.stringMatching(/precisa da app desktop/));
     expect(document.getElementById("dlg")?.classList.contains("show") ?? false).toBe(false);
-    expect(INF.ENVX.hist).toEqual([]);
+    expect(INF.ENVX).not.toHaveProperty("hist");
     expect(INF.ENVX.st.staging).toBe(null);
   });
 });
