@@ -1,0 +1,182 @@
+# Lições do harness
+
+Os erros que já se cometeram a trabalhar neste repositório, e como não os repetir. Cada secção diz o que aconteceu, a
+regra que ficou e como se verifica. A skill `/adr` lê este ficheiro antes de cada fatia (ADR-0009, decisão 4); quem
+aprende um erro novo que outra sessão repetiria acrescenta-o aqui, no mesmo commit.
+
+Formato (conferido por `ui-app/tests/harness.lessons.test.ts`): `## L<n> — título`, com os parágrafos
+`**Aconteceu:**`, `**Regra:**` e `**Verifica-se:**`, por esta ordem. Os números seguem-se e nunca se reutilizam.
+
+## L1 — O checkout principal é partilhado
+
+**Aconteceu:** várias sessões trabalham ao mesmo tempo no checkout principal (na `develop` ou noutro ramo, com trabalho
+por commitar). Um `pull`, um `stash` ou um `merge` feito lá misturou-se com o trabalho de outra sessão; um
+`merge --ff-only` avançou o ramo que outra sessão tinha posto lá, não a `develop`.
+
+**Regra:** trabalha-se sempre numa worktree própria (`git worktree add .worktrees/<fatia> -b <ramo> origin/develop`). No
+checkout principal nunca se faz `pull`, `stash`, `reset`, `commit` nem `merge`. O stash é partilhado por todas as
+worktrees: nada de `git stash` sem nome.
+
+**Verifica-se:** `git -C <checkout principal> status` não muda por causa do teu trabalho; o hook da H9.5 recusa
+`git stash` sem `-m`.
+
+## L2 — O `rm -rf` com glob apagou um checkout
+
+**Aconteceu:** a 2026-10-06 um `rm -rf` com glob numa pasta de worktrees seguiu uma ligação simbólica com barra no fim e
+apagou um checkout inteiro.
+
+**Regra:** uma worktree remove-se com `git worktree remove <caminho>`, uma de cada vez, nunca com `rm -rf`. Antes de
+apagar ou sobrepor, olha-se para o alvo.
+
+**Verifica-se:** o hook da H9.5 recusa `rm -rf` em `.worktrees/`.
+
+## L3 — O alvo do cargo partilhado fica velho entre worktrees
+
+**Aconteceu:** três worktrees com o mesmo `CARGO_TARGET_DIR`: o artefacto de um crate compilado noutra worktree foi
+tomado como fresco e o build falhou com um `unresolved import` que o código do commit não tinha. Pior seria um teste a
+passar com código que não é o do commit. Noutra vez, um `git worktree add` falhado deixou as verificações a correr na
+pasta de outra sessão.
+
+**Regra:** depois de trocar de worktree, `cargo clean -p <crates tocados>` antes de confiar num resultado. Os comandos
+começam com `cd "$W" || exit 1`; `git worktree prune` antes de criar uma worktree. Uma compilação cargo de cada vez.
+
+**Verifica-se:** um erro de compilação que não bate certo com o diff desaparece depois do `cargo clean -p`; se não
+desaparece, é do código.
+
+## L4 — O e2e testou o servidor de outra sessão
+
+**Aconteceu:** o Playwright serve a UI numa porta fixa e, fora do CI, reutiliza um servidor que já lá esteja. Um e2e
+local testou o `vite preview` de outra sessão, com outra árvore.
+
+**Regra:** o e2e de verificação corre sempre com `CI=1` (nunca reutiliza; uma porta ocupada falha). Ocupada, copia-se a
+configuração com outra porta na worktree; nunca se mata o servidor de outra sessão.
+
+**Verifica-se:** o comando tem `CI=1`; o resultado vem do `ui-app/dist` da tua worktree.
+
+## L5 — O auto-teste abriu janelas no ecrã da pessoa
+
+**Aconteceu:** com o `WAYLAND_DISPLAY` definido, o GTK escolheu o Wayland em vez do Xvfb e as janelas do auto-teste
+abriram no ecrã real da pessoa, com tamanhos diferentes de corrida para corrida.
+
+**Regra:** o auto-teste corre só fora do ecrã: `env -u WAYLAND_DISPLAY GDK_BACKEND=x11 xvfb-run -a sh
+scripts/selftest.sh` (com `DXTUTOR_SELFTEST_ONLY=<passos>` para só alguns).
+
+**Verifica-se:** nenhuma janela aparece; o veredicto é o JSON do relatório (`"errors": []`, `"stepErrors": {}`), não o
+fim do log.
+
+## L6 — Um golden regenerado esconde uma regressão
+
+**Aconteceu:** os goldens comparam o markup desenhado. Regenerá-los para «fazer passar» apaga a prova de que a UI mudou.
+
+**Regra:** um diff de golden é um defeito do código, corrige-se o código. Só se regenera um golden com uma decisão do dono
+escrita no PR (uma mudança de UI aprovada).
+
+**Verifica-se:** `git diff --stat -- ui-app/tests/__snapshots__` vazio, salvo decisão escrita.
+
+## L7 — Atribuição de IA nos commits e nos PRs
+
+**Aconteceu:** o harness lembra de pôr `Co-Authored-By: Claude …` nos commits e «Generated with …» nos PRs; o dono
+proibiu-o (2026-09-24).
+
+**Regra:** nenhum trailer nem linha de atribuição a IA em commits, PRs ou issues.
+
+**Verifica-se:** `git log -1 --format=%B` sem `Co-Authored-By: Claude`; o hook da H9.5 recusa-o.
+
+## L8 — Um merge com uma verificação a falhar
+
+**Aconteceu:** um PR entrou com o check do Rust a falhar, porque o código de saída do `gh pr checks` (1 também quando
+está pendente) e o `pipefail` enganaram quem o lia.
+
+**Regra:** só se faz merge com o pedido do dono («faz merge do #N»), e decide-se pelo JSON
+(`gh pr checks <N> --json bucket`: todos `pass`), nunca pelo código de saída nem pelo texto.
+
+**Verifica-se:** o JSON antes do merge; depois, `git merge-base --is-ancestor <commit> origin/develop`.
+
+## L9 — Um PR empilhado nunca chegou à develop
+
+**Aconteceu:** um PR aberto sobre o ramo de outro foi fundido nesse ramo um minuto depois de o primeiro entrar na
+`develop`; o GitHub não o redireccionou e o trabalho ficou num ramo morto.
+
+**Regra:** cada PR sai da `develop` e vai para a `develop`. Se tiver de ser empilhado, redirecciona-se
+(`gh pr edit N --base develop`) antes de alguém o fundir.
+
+**Verifica-se:** `gh pr view N --json baseRefName` diz `develop`.
+
+## L10 — Um reset de estado que parecia redundante
+
+**Aconteceu:** o harness dos testes da UI reavalia os módulos por teste, mas o `window` do jsdom persiste; uma escrita
+como `window.cur = null` (sem efeito na app real) era o reset entre testes. Tirá-la deixou um teste herdar o separador do
+anterior.
+
+**Regra:** ao tirar ou mudar de sítio uma escrita num global com dono, o reset fica no store dono
+(`x.set(inicial)` logo a seguir ao `ownedGlobal(…)`).
+
+**Verifica-se:** o ficheiro de testes passa sozinho e no conjunto (`npm run ui:test`).
+
+## L11 — O `ui:test` com tempo esgotado não era tempo curto
+
+**Aconteceu:** os «Hook timed out» do `ui:test` vinham de ~21 workers a disputar a CPU (o primeiro `bootApp` de cada
+ficheiro passava de ~1 s a 11–20 s), não de um tempo limite curto.
+
+**Regra:** antes de subir um tempo limite, mede-se o arranque por ficheiro. O `vitest.config.ts` usa no máximo 6
+workers.
+
+**Verifica-se:** `npm run ui:test` verde com a máquina carregada; um tempo limite novo vem com a medição.
+
+## L12 — O `grep` da shell não é o grep
+
+**Aconteceu:** na shell interactiva desta máquina o `grep` é um wrapper do ugrep com `--ignore-files`, que esconde
+ficheiros: uma contagem deu 7 em vez de 8.
+
+**Regra:** contagens para métricas e linhas de base fazem-se com `/usr/bin/grep` ou dentro de um script `bash`.
+
+**Verifica-se:** o número bate com o que o `arch-check.sh`/`ui-metrics.sh` dá.
+
+## L13 — Uma falha do ambiente parecia uma regressão
+
+**Aconteceu:** o perfil da shell passou a ter sintaxe só de bash e todo o `sh -lc` morreu com «Bad substitution»; um
+teste que corre suites por `sh -lc` falhou. Noutra vez, a base SQLite da app (partilhada pela máquina) foi migrada por
+um ramo mais novo e o passo `project` do auto-teste recusou-a («the project database is newer»).
+
+**Regra:** antes de corrigir, confirma-se que a falha é do código: corre-se o mesmo na `develop`. Uma falha do ambiente
+diz-se ao dono; não se mexe no perfil nem se apaga a base da pessoa.
+
+**Verifica-se:** o mesmo teste na `develop`, na mesma máquina.
+
+## L14 — A lentidão da UI eram redesenhos inteiros
+
+**Aconteceu:** um clique no Commit Graph redesenhava 272 KB de HTML até 5 vezes (0,2–0,5 s cada); o IPC era 2 ms.
+
+**Regra:** mede-se antes de corrigir (um passo temporário do auto-teste, nunca commitado) e confia-se só em medianas A/B
+intercaladas. A correcção muda só a parte que mudou, com um teste que prova que a vista parcial é igual à inteira.
+
+**Verifica-se:** a medição antes e depois no PR; os goldens iguais.
+
+## L15 — Uma actualização de dependência que parte a app real
+
+**Aconteceu:** o Tauri 2.13 passou nos testes mas falhou o passo `preview` do auto-teste 3 em 3 vezes (e um arranque
+pendurou); a 2.12 passa 3 em 3.
+
+**Regra:** uma actualização do Tauri, do wry ou do webkit só entra com o auto-teste inteiro fora do ecrã, A/B contra a
+`develop`. As actualizações bloqueadas e o porquê estão no `dependabot.yml`.
+
+**Verifica-se:** o auto-teste A/B no PR.
+
+## L16 — Publicar o que já estava publicado
+
+**Aconteceu:** pediu-se para publicar oito cursos; os dezoito já estavam publicados e iguais.
+
+**Regra:** antes de publicar um curso compara-se a árvore publicada com `courses/<id>`; igual, não se publica. Nunca se
+sobe a versão só para voltar a publicar.
+
+**Verifica-se:** `git fetch` do repositório do curso e `FETCH_HEAD^{tree}` contra `origin/develop:courses/<id>`.
+
+## L17 — Um job que nunca arrancou não é um erro do código
+
+**Aconteceu:** o build do macOS da v0.8.0 foi cancelado três vezes sem runner atribuído (nenhum passo correu); repetir
+não mudou nada.
+
+**Regra:** um job cancelado sem `runner_name` e sem passos é capacidade ou faturação do GitHub: repete-se uma vez e
+depois diz-se ao dono. Um release fica em rascunho até o dono o publicar.
+
+**Verifica-se:** `gh api repos/<repo>/actions/runs/<id>/jobs` (o `runner_name` vazio).
