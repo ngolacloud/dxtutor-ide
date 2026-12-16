@@ -1,0 +1,11 @@
+[package]
+name = "logq"
+version = "0.4.2"
+edition = "2021"
+description = "Query structured log files from the command line"
+publish = false
+
+[dependencies]
+
+# its own workspace: never part of the dxtutor-ide one
+[workspace]

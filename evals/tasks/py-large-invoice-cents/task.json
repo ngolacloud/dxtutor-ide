@@ -1,0 +1,9 @@
+{
+  "id": "py-large-invoice-cents",
+  "title": "Invoices a cent off against the ledger, in a larger billing package",
+  "language": "python",
+  "category": "large",
+  "prompt": "Finance says some invoices are a cent off against the accounting ledger (docs/issues/087-cent-off.md has the\nexamples and the accounting rule). Find the cause in the `billing` package and fix it so every invoice follows that\nrule. Keep the package's public API and do not change how discounts are computed.",
+  "check": "python3 -m unittest discover -s tests -q 2>&1",
+  "test": "python3 -m unittest discover -s tests -q"
+}
