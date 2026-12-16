@@ -9,12 +9,9 @@
    codev.ts). `gfAsk` propõe fechar o ramo gitflow aberto depois de uma missão
    entregue — só se não houver alterações por commitar.
 
-   Shim transitório: publica checkpoint/restoreCkpt/gfAsk no window, porque o
-   resíduo (CMD «Restaurar último checkpoint», onclick inline nos painéis
-   Co-Dev/scm, e o motor de missões em features/codev.ts) resolve-os por nome
-   livre. GOTCHA C: as defs saíram do monólito `app.ts`, por isso a entrada
-   checkpoint/restoreCkpt/gfAsk saiu também do Object.assign(window,…) de
-   app.ts (senão ReferenceError travava o chunk). */
+   Nada daqui se publica no `window` (o último, `checkpoint`, saiu na U7p8 do
+   ADR-0004): quem os usa importa-os, e a ponte do Co-Dev restaura pelo registo
+   `services.checkpoint`. */
 
 import { $, esc, hhmm, log, toast } from "../core";
 import { translator } from "../app/i18n";
@@ -28,7 +25,7 @@ const txt = translator(CHECKPOINT_MESSAGES);
 let CID = 0;
 
 /** Tira uma fotografia de FS+GIT+BRANCH, identificada por `label`; devolve o id. */
-function checkpoint(label: string): number {
+export function checkpoint(label: string): number {
   const c = { id: ++CID, label, t: hhmm(), fs: JSON.stringify(FS), git: JSON.stringify(GIT), br: BRANCH };
   CKPT.unshift(c);
   log("checkpoint", label);
@@ -76,6 +73,5 @@ export async function gfAsk(host: HTMLElement, M: GfAskMission): Promise<void> {
   }
 }
 
-Object.assign(window, { checkpoint });
 /* a ponte do Co-Dev (avalia antes) restaura pelo registo (ADR-0004, U7h) */
 services.checkpoint = { restoreCkpt };

@@ -58,8 +58,8 @@ export const selLine = (): number => {
 };
 
 /* ───── o painel de documento (Explain · Code review) ───── */
-/** Realce de uma linha (o `hlLine` do editor, publicado por `features/syntax.ts`). */
-export const hlLine = (s: string, ext: string): string => (typeof G.hlLine === "function" ? G.hlLine(s, ext) : s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`));
+/** Realce de uma linha (o `hlLine` do editor, de `features/syntax.ts`). */
+export { hlLine } from "../../syntax";
 /** Escreve um ficheiro do workspace pelo editor (o autosave do desktop leva-o ao disco). */
 export const writeFile = (p: string, content: string): void => window.writeFile(p, content);
 /** Há um modelo pronto: no desktop, o amostrador real e algum provider ligado; no browser, o Claude ao vivo. */

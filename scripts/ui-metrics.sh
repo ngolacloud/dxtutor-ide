@@ -65,7 +65,8 @@ facade_writes() {
 # baseline subida UMA vez, de propósito, no início da U7p (119 → 291): a medida antiga não via as superfícies nem as
 # fachadas (ADR-0004, «U7p — correcção da medida»). Daqui para a frente só desce.
 # U7p7 (2026-12-15): a superfície `publish({…})` da feature `ext` e o `window.EXS` saíram (158 → 135).
-metric "globais publicadas no window (U3/U4/U7)" 135 0 \
+# U7p8 (2026-12-15): o `hlLine` da syntax e o `checkpoint` saíram (135 → 133).
+metric "globais publicadas no window (U3/U4/U7)" 133 0 \
   "$(( $(window_assigns) + $(published_names) + $(surface_names) + $(facade_writes) ))"
 # só atributos de verdade (o valor abre com aspas, escapadas ou não): a prosa — p.ex. o achado da
 # revisão «<img src=x onerror=…>» — não conta (U5e)

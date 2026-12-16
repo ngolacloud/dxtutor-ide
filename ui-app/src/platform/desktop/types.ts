@@ -91,7 +91,5 @@ declare global {
   var gfFinish: (b?: string, author?: string) => CommitNode | null;
   var updateAgentUI: (...a: any[]) => void;
   var JSZip: unknown;
-  // Donas de features/checkpoint.ts, lidas por nome livre pelo selftest (passo `checkpoint`).
-  var checkpoint: (label: string) => number;
   // Donas de features/codereview.ts, lidas pelo selftest (passo `codereview`).
 }

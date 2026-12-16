@@ -13,7 +13,7 @@
    onclicks inline); LTS é const mutado em sítio; LT_SUB é local (só a feature o escreve). */
 
 import { $, esc, svg, mdFull } from "../core";
-import { fenceHl, hlLines } from "./syntax";
+import { fenceHl, hlLine, hlLines } from "./syntax";
 import { VIEW } from "../app/store/registry";
 import { EVALUATION_LANGUAGES, LANGUAGE_CATALOG, findLanguage, findSubject, languageCards, subjectCards } from "./learn/domain/catalog";
 import { baseName, isReadonly, projectPaths, projectSubmission } from "./learn/domain/project";
