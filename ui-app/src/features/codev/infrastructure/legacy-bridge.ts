@@ -68,7 +68,7 @@ export const sample = (): ((input: string | SampleMsg[], o?: SampleOpts) => Prom
 /* ───── read-only containers owned by other modules (fresh getter, never aliased at import time) ───── */
 export const providers = (): Record<string, Prov> => prov();
 export const chat = (): { role: string; content: string }[] => agentStore.chat;
-export const agents = (): Record<string, { n: string; d: string; col: string; paths: string[] }> => window.AGENTS;
+export const agents = (): Record<string, { n: string; d: string; col: string; paths: string[] }> => services.team!.AGENTS;
 export const backlog = (): { issues: any[] } => window.BL;
 export const stages = (): Array<[string, string]> => window.STAGES;
 export const studioDesign = (): { nodes: Array<{ st: string }> } => window.SD;

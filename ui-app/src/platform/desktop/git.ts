@@ -115,7 +115,8 @@ commit(msg, author, _commit) {
   if (!r) return r;
   flushSave();
   const rels = list.map(relOf);
-  const by = author && AGENTS[author] ? AGENTS[author].n : null;
+  const agents = services.team!.AGENTS;
+  const by = author && agents[author] ? agents[author].n : null;
   enqueue(async () => {
     /* r23 F3 (UI-SCM-10): what is already in the index (hunks staged in the pane, or by hand) is committed as it
        is — the files staged whole join it, and without any, nothing else is added (like VS Code) */

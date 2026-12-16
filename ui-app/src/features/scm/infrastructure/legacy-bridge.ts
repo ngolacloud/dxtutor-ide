@@ -70,7 +70,7 @@ export const decoratedMerge = (src: string, author?: string): Commit | null => s
 
 /* ───── sistema de ficheiros virtual + agentes (catálogo de autores) ───── */
 export const files = (): Record<string, FileEntry> => G.FS;
-export const agents = (): Record<string, { n: string; col: string }> => G.AGENTS;
+export const agents = (): Record<string, { n: string; col: string }> => services.team!.AGENTS;
 
 /* ───── helpers de apresentação do monólito (ícone/caminho curto/tempo relativo) ───── */
 export const fIcon = (path: string): string => services.explorer!.fIcon(path);

@@ -73,7 +73,6 @@ declare global {
   const LS: { get: (k: string, d?: any) => any; set: (k: string, v: unknown) => void };
   const PROV: Record<string, Prov>;
   const ENVS: Envs;
-  const AGENTS: Record<string, { n: string }>;
   var ACTIVE: string;
   const rel: (t: number) => string;
   const changes: () => string[];

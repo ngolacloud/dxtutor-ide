@@ -79,7 +79,6 @@ declare global {
        (AGENTS) continuam donos do monólito/board.ts/team.ts; nfmt é do core (import). TK/
        STC/ownerName/openIssue/advice/costAvg/usd são agora donos da própria feature. */
     BL: any;
-    AGENTS: Record<string, any>;
     STAGES: Array<[string, string]>;
     /* feature `team` (motor do harness de projecto, migrado de v5.ts): `applyTemplate`
        é reatribuído por inteiro por v6.ts (como dxRun/dxStop/setMode em app.ts), por

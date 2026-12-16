@@ -1,6 +1,6 @@
 # ADR-0004 — Migração da ui-app para Clean Architecture (Etapa 4 do MIGRATION)
 
-- **Estado:** aceite (recomendações do §9 aceites a 2026-11-23); U0–U3 feitas, U4 feita (U4a–U4j5: o v5/v6 e o app.ts já não existem; nenhum ficheiro com @ts-nocheck); U5 feita (U5a–U5e: 0 handlers inline, `script-src` sem `'unsafe-inline'`); U6 em curso (U6a–U6c; falta o texto dos módulos ainda em desenvolvimento noutras sessões); U7 feita no que não depende de outras sessões (U7a–U7o: 286 → 130 pela medida antiga); U7p em curso nas features paradas, com a medida corrigida (291 no início → 123 depois da U7p12, contando as superfícies `publish({…})` e as escritas por fachada que a antiga não via; o que falta e quem o desbloqueia está em «U7 — fecho»)
+- **Estado:** aceite (recomendações do §9 aceites a 2026-11-23); U0–U3 feitas, U4 feita (U4a–U4j5: o v5/v6 e o app.ts já não existem; nenhum ficheiro com @ts-nocheck); U5 feita (U5a–U5e: 0 handlers inline, `script-src` sem `'unsafe-inline'`); U6 em curso (U6a–U6c; falta o texto dos módulos ainda em desenvolvimento noutras sessões); U7 feita no que não depende de outras sessões (U7a–U7o: 286 → 130 pela medida antiga); U7p em curso nas features paradas, com a medida corrigida (291 no início → 122 depois da U7p13, contando as superfícies `publish({…})` e as escritas por fachada que a antiga não via; o que falta e quem o desbloqueia está em «U7 — fecho»)
 - **Data:** 2026-11-23
 - **Decisor:** responsável do projecto
 - **Relacionado:** `MIGRATION.md` §6–§7 (Etapa 4 «UI»: estado por proprietário, bootstrap,
@@ -1368,3 +1368,12 @@ U6: uma a duas cada. U7: uma. Cada fase fecha com commit próprio e verificaçã
   (`core.ts`, `pair.ts`) e os campos das fachadas. Os testes importam o módulo da cadeia do `bootApp`. Nenhum
   `callGlobal`/`globalCalls`, `EACT` nem e2e os nomeava. O `features/explorer.ts` sai da lista do A9 (34). Globais
   publicadas 126 → 123.
+
+  **U7p13 — a equipa do harness, `AGENTS` (2026-12-16).** O objecto é um só (os escopos mudam-se no sítio, nunca se
+  troca a referência), por isso sai do `window` sem mudar quem o vê: o `features/team.ts` exporta-o e regista-o no
+  `services.team`, que já existia (U7h). Os leitores que avaliam ANTES do `team.ts` (as tarefas, as pontes do Source
+  Control e do Co-Dev) e os que vêm depois (a ponte do quadro, o `platform/desktop/git.ts` — nome livre — e o
+  auto-teste) chamam o `services.team!.AGENTS` no acto; a fachada `TA` do `team.ts` deixa de o ter. Saem as declarações
+  (`core.ts`, `platform/desktop/types.ts`). Os testes importam o módulo da cadeia do `bootApp`. Nenhum
+  `callGlobal`/`globalCalls`, `EACT`, e2e, `index.html` nem o backend o nomeava (o `AGENTS.md` do Rust é outra coisa). O
+  `features/team.ts` sai da lista do A9 (33). Globais publicadas 123 → 122.
