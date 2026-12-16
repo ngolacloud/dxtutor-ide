@@ -1,6 +1,9 @@
 # ADR-0002 — Clean Architecture para a feature Co-Dev (`features/codev/`), piloto de extracção do monólito `ui-app`
 
-- **Estado:** aceite (decisão de arquitectura); execução ainda não começou
+- **Estado:** aceite e executado — as Fases 0–5 do plano estão feitas (tabela «Plano de execução»), e o mesmo
+  procedimento serviu às extracções seguintes (codereview, scm, debug, board, visualizer, infra) e às features que já
+  nasceram em camadas; o `arch-check` (A7/A8) governa-as todas. O que resta do monólito da UI é do ADR-0004.
+  Fechado a 2026-12-15 (a linha antiga dizia «execução ainda não começou»).
 - **Data:** 2026-11-19
 - **Decisor:** responsável do projecto (angolardevops)
 - **Contexto do commit:** `effcbd47720dc341ea463158118e6dc38fc3f52d` (branch `develop`)
