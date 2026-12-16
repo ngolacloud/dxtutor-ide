@@ -1099,7 +1099,10 @@ aberta ou numa worktree só delas, com estado e idade. Fase 1 de 4 (2: barra lat
 chat; 4: pré-visualização localhost e quotas).
 - **Regras no Rust:** só correm os programas do `agents::CATALOG` (ids que nunca são os dos fornecedores do Co-Dev),
   achados no PATH da shell de login; a UI manda o id, nunca uma linha de comando. `pty::spawn_agent` lança-o num PTY
-  com o ambiente da shell de login e a máscara SEM retenção (é interactivo). A worktree é a do `gitwork::codev` noutra
+  com o ambiente da shell de login e a máscara SEM retenção (é interactivo); a saída vai por um `Channel` só desse
+  terminal (`on_data` do `agents_spawn`; `pty::Coalescer` junta os pedaços de 5 ms numa mensagem) e o código de saída
+  vai no fim do MESMO canal (`{exit}`: uma mensagem de canal com mais de 8 KB chega por um `fetch`, depois de um evento
+  emitido mais tarde) — nunca pelo `pty://data` global, que acorda todos os ouvintes da página. A worktree é a do `gitwork::codev` noutra
   base (`app_local_data_dir/agent-worktrees`, à parte das dos Co-Devs), num ramo NOVO `agent/<agente>-<n>`:
   `agents::next_key` salta as worktrees e os ramos que existem (um ramo antigo nunca é reaproveitado); criar só corre o
   comando aprovado; remover nunca força e o ramo fica. Comandos `agents_detect`, `agents_spawn`, `agents_worktree_plan`,
