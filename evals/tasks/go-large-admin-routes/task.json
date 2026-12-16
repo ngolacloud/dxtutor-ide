@@ -1,0 +1,9 @@
+{
+  "id": "go-large-admin-routes",
+  "title": "Close the back office to non-admins, in a larger API",
+  "language": "go",
+  "category": "large",
+  "prompt": "Security review SEC-112 (docs/security/SEC-112.md) found that a support agent could download every customer's\ndata from the back office. Fix the API as the review requires. Keep the router's public API (`router.New`,\n`router.Default`, `Route`) and the support desk's own routes.",
+  "check": "go test ./... 2>&1",
+  "test": "go test ./..."
+}

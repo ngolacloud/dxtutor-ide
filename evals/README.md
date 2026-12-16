@@ -83,6 +83,24 @@ an IaC plan to read), and long sessions that need compaction.
 While writing the suite, three runs showed that hidden tests must not share names with the tests an agent writes:
 Go acceptance tests live in an external `_test` package, and every hidden test uses names of its own.
 
+## The larger codebases (category `large`)
+
+Three tasks where the code to change sits deep in a file of 500+ lines, among several folders, and the request only
+gives the symptom and points at a document: `py-large-invoice-cents` (a `billing` package, ~1.7k lines; the tax of a
+line is rounded through a float, in the 539-line `pricing/tax.py`), `go-large-admin-routes` (an HTTP API, ~2.4k lines;
+back-office routes open to support in the 677-line route table, and the router must enforce the rule itself) and
+`rust-large-logq-until` (a log-query crate; `--until DAY` leaves out that day, deep in the 751-line `query/filter.rs`).
+They exist to measure what the earlier tasks (77 lines at most, no `task` call in any run) cannot: the map of a long
+file read whole, and read-only sub-agents. Each passes `verify`.
+
+```sh
+cargo run -p dxtutor-ide --example codev-eval -- run --category large --model claude-opus-5-5 [--light-subagents]
+```
+
+GOTCHA: `check` inherits the environment. With a `CARGO_TARGET_DIR` set, the unsolved and the solved copies of a Rust
+task share one target and cargo may take the other copy's build as fresh (seen while writing these): run the eval
+without it (`env -u CARGO_TARGET_DIR …`).
+
 ## H1 — the OS sandbox
 
 `results/1795744169-claude-opus-5-5.md`: the same 32 tasks with every command of the agent inside the bubblewrap

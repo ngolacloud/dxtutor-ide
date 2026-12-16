@@ -1,0 +1,9 @@
+{
+  "id": "rust-large-logq-until",
+  "title": "`--until DAY` drops that day, in a larger crate",
+  "language": "rust",
+  "category": "large",
+  "prompt": "Users of `logq` say `--until 2026-03-04` leaves out the entries logged on March 4th itself, and that\n`--since 2026-03-04 --until 2026-03-04` is refused, although docs/usage.md says both bounds are inclusive and a day\nmeans the whole day. Find the cause and fix it so the tool does what the manual says. Keep the crate's public API.",
+  "check": "cargo test --quiet --offline 2>&1",
+  "test": "cargo test --quiet --offline"
+}

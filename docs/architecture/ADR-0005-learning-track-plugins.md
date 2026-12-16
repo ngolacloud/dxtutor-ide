@@ -1,7 +1,9 @@
 # ADR-0005 — Learning Track em plugins de curso (10 linguagens, texto de conceitos, VS Code)
 
-- **Estado:** aceite; Fases 1–4 implementadas (branch `feat/learning-plugins`); emendado a
-  2026-11-26 (frameworks e ferramentas, passos de projecto — ver «Emenda» no fim)
+- **Estado:** aceite; Fases 1–4 implementadas e publicadas; emendado a 2026-11-26 (frameworks e ferramentas, passos
+  de projecto) e a 2026-11-29 (lições interactivas, cursos nas duas línguas). A avaliação passou toda para o
+  devcontainer do curso no ADR-0008, que substitui o que aqui se diz de cursos embutidos, do JSON da UI e da sandbox
+  própria. Revisto a 2026-12-15: o que ficou «para as fases seguintes» está marcado na emenda.
 - **Data:** 2026-11-23
 - **Decisor:** responsável do projecto
 - **Relacionado:** `ADR-0002` (Clean Architecture das features), `IPC-MATRIX.md` §10d,
@@ -93,7 +95,8 @@ ainda não tiver avaliador, a UI mostra o erro do backend.
 
 1. **Formato + loader + CLI + docs.** Feito: tutor-core, tutor-plugins, `dxt plugin`, 3
    comandos Tauri, UI, guia de autoria, template.
-2. **Rust/Go como plugins oficiais.** Feito (falta publicar nos repositórios):
+2. **Rust/Go como plugins oficiais.** Feito e publicado (`ngolacloud/dxtutor-course-rust` e `-go`; o embutido e o JSON
+   da UI descritos a seguir saíram no ADR-0008):
    - A fonte única passa a ser `courses/<id>/` (plugin completo). O `tutor-core` embute esse TOML
      (`include_str!`). O JSON da UI é gerado por `scripts/sync-ui-courses.py`, e o teste
      `tutor-core/tests/ui_json.rs` falha se divergirem. Os TOML antigos em
@@ -315,17 +318,25 @@ configuração).
 
 ### Fica para as fases seguintes (pontos de extensão deixados)
 
-- **Endurecimento do contentor** (memória, pids, `cap-drop`, só leitura) no `ContainerSpec`.
+Estado a 2026-12-15 entre parênteses rectos.
+
+- **Endurecimento do contentor** (memória, pids, `cap-drop`, só leitura) no `ContainerSpec`. [Feito de outra forma no
+  ADR-0008: o avaliador corre com `run --rm -i --network none`, o curso só de leitura, e a prática de contentores com
+  `--cap-drop=ALL`, `--network=none` e limites.]
 - **Imagens de curso** (Django, Odoo com PostgreSQL, Dxjs com o `cdn` vendido, Rust com registo
   e `target` aquecidos) e tempos maiores: o descritor já tem `image`, `network`,
   `container_timeout_secs`; um descritor de framework (ex. `django`) declara o seu
-  `project_test_cmd`.
+  `project_test_cmd`. [Feito: o `.devcontainer/` de cada curso, ADR-0008 F2–F3e.]
 - **A sandbox das ferramentas** (Docker/Podman aninhados, kind sobre Podman rootless com um
-  `KUBECONFIG` próprio, Delonix) e os seus avaliadores.
-- **Os 8 cursos**, cada um com `dxt plugin test courses/<id>` a 0 falhas antes de entrar.
+  `KUBECONFIG` próprio, Delonix) e os seus avaliadores. [Feito de outra forma: o kind e a sandbox Podman saíram
+  (ADR-0008 F4c); os comandos de contentores vão à IDE (`engine_proxy` → `tutor_course_env::practice`) e o cluster de
+  prática é o do Delonix.]
+- **Os 8 cursos**, cada um com `dxt plugin test courses/<id>` a 0 falhas antes de entrar. [Feito e publicado.]
 - Um passo de projecto que crie ficheiros novos (hoje o passo traz todos os ficheiros) e passos
-  de projecto nas outras linguagens (falta-lhes o `project_test_cmd`).
-- O `dxt plugin test` dizer as versões das ferramentas usadas (auditoria, ponto 5).
+  de projecto nas outras linguagens (falta-lhes o `project_test_cmd`). [Em aberto, sem curso que o peça: os passos de
+  projecto existem em Python, TypeScript e Rust; nas outras linguagens entram quando um curso precisar.]
+- O `dxt plugin test` dizer as versões das ferramentas usadas (auditoria, ponto 5). [Feito: `version_cmd` dos
+  descritores.]
 
 
 ## Emenda de 2026-11-29 — lições interactivas e cursos nas duas línguas

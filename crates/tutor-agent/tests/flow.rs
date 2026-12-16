@@ -878,7 +878,9 @@ fn toolset_9_offers_finish_issue_only_to_issue_sessions_and_keeps_8_as_it_was() 
     n24.push("memory".to_string());
     assert_eq!(names(&tools(24, true)), n24);
     assert_eq!(names(&tools(23, true)), n15);
-    assert_eq!(tutor_agent::tools::TOOLSET_VERSION, 24);
+    // toolset 25: the same tools (only the `read` of a long file changes, with an outliner — tests/tools.rs)
+    assert_eq!(names(&tools(25, true)), n24);
+    assert_eq!(tutor_agent::tools::TOOLSET_VERSION, 25);
 }
 
 /// H7 (toolset 24): `task` runs one of the project's agents — its prompt and only the read tools it names; an
