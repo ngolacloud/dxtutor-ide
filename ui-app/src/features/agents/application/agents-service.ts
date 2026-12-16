@@ -4,6 +4,7 @@
    corre fora da política e da sandbox do dxtutor — e vai ao registo de auditoria antes e com o resultado; sem
    auditoria não corre. O terminal (o xterm) é da vista: o caso de uso só lhe dá o tamanho e os eventos. */
 
+import { makeBacklog, type Backlog } from "../domain/backlog";
 import { isActivity, ordered, startCommand, terminalId, type AgentCli, type AgentRun, type AgentWorktree } from "../domain/agents";
 import type { AgentsBackend, ApprovalPort, AuditPort, Copy, NotifierPort, PtyPort, WorkspacePort, WorktreeInfo, WorktreePlan } from "./ports";
 
@@ -54,7 +55,7 @@ export function makeAgents(d: AgentsDeps) {
   const changed = new Set<() => void>();
   const data = new Set<DataListener>();
   /* o que o terminal escreveu antes de a vista o mostrar (e para a voltar a desenhar): o fim, até BACKLOG */
-  const backlog = new Map<string, string>();
+  const backlog = new Map<string, Backlog>();
   const BACKLOG = 512 * 1024;
   const emit = (): void => changed.forEach((f) => f());
 
@@ -62,8 +63,9 @@ export function makeAgents(d: AgentsDeps) {
     const r = runs.get(id);
     if (!r) return;
     if (isActivity(s)) r.lastOutputAt = now();
-    const b = (backlog.get(id) ?? "") + s;
-    backlog.set(id, b.length > BACKLOG ? b.slice(-BACKLOG) : b);
+    let b = backlog.get(id);
+    if (!b) backlog.set(id, (b = makeBacklog(BACKLOG)));
+    b.push(s);
     data.forEach((f) => f(id, s));
   });
   d.pty.onExit((id, code) => {
@@ -218,7 +220,11 @@ export function makeAgents(d: AgentsDeps) {
     leftovers,
     runs: (): AgentRun[] => ordered([...runs.values()]),
     get: (id: string): AgentRun | undefined => runs.get(id),
-    backlog: (id: string): string => backlog.get(id) ?? "",
+    backlog: (id: string): string => backlog.get(id)?.text() ?? "",
+    /** quantos caracteres o terminal `id` já escreveu (uma marca para o `since`) */
+    received: (id: string): number => backlog.get(id)?.received() ?? 0,
+    /** o que o terminal escreveu depois da marca; `null` quando parte disso já saiu do registo */
+    since: (id: string, mark: number): string | null => backlog.get(id)?.since(mark) ?? (mark === 0 ? "" : null),
     write: (id: string, s: string) => d.pty.write(id, s),
     resize: (id: string, rows: number, cols: number) => d.pty.resize(id, rows, cols),
     onChange: (f: () => void) => { changed.add(f); return () => changed.delete(f); },

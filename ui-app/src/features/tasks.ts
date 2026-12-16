@@ -13,7 +13,8 @@
    (newIssue/openBoard/openIssue/openStudio/saveTK/RP.tasks/delegate/…) no
    `window` ao clicar.
 
-   Shim transitório: publica `renderTasksPane`/`renderIssueView`/`openIssue`/
+   (U7p9: o `openIssue` já não vai ao `window` — o quadro lê-o por `services.tasks`.)
+   Shim transitório: publica `renderTasksPane`/`renderIssueView`/
    `TK`/`saveTK`/`STC`; regista ela própria `RP.tasks` e `VIEW.issue` (ADR-0004, U4g1 —
    antes eram shims no v6.ts). F4.9 (RF-T04, bloco 4 dos RF restantes): o quadro mede tokens,
    tempo e correcções; os dólares que vinham de uma taxa fixa por provedor (`RATE`, «example
@@ -56,7 +57,7 @@ function costAvg(agent: string): { tok: number; att: number } | null {
 
 /** Conselho de delegação ("tu"/"mistura"/"agente") para uma issue, com os tokens medidos. */
 function advice(it: any): [string, string] {
-  const AGENTS = window.AGENTS;
+  const AGENTS = services.team!.AGENTS;
   if (services.team!.isHuman("code")) return ["you", "In this project code stays with you."];
   if (it.agent === "arq" || /ADR/.test(it.title)) return ["you", "Architecture is your call: let the Architect draft, you decide."];
   const a = costAvg(it.agent), h = it.pts * MIN_PER_PT;
@@ -73,10 +74,10 @@ const saveTK = () => LS.set("tk6", TK);
 const STC: Record<string, string> = { backlog: "var(--fg-muted)", todo: "var(--blue)", dev: "var(--yellow)", test: "var(--purple)", func: "var(--accent)", done: "var(--green)" };
 
 function ownerName(i: any): string {
-  return i.owner === "you" ? "You" : window.AGENTS[i.agent].n;
+  return i.owner === "you" ? "You" : services.team!.AGENTS[i.agent].n;
 }
 
-function openIssue(id: string): void {
+export function openIssue(id: string): void {
   openTab({ id: "issue:" + id, title: id, kind: "issue", issue: id });
 }
 
@@ -84,7 +85,7 @@ function openIssue(id: string): void {
  *  à espera de validação e os grupos por estágio. */
 function renderTasksPane(): void {
   hydrate();
-  const BL = window.BL, STAGES = window.STAGES, AGENTS = window.AGENTS;
+  const BL = window.BL, STAGES = window.STAGES, AGENTS = services.team!.AGENTS;
   const el = $("#pane-tasks"), xs = BL.issues.filter((i: any) => (TK.sprint < 0 || i.sprint === TK.sprint) && (TK.who === "all" || (TK.who === "you" ? i.owner === "you" : i.agent === TK.who && i.owner !== "you"))),
     pts = xs.reduce((a: number, i: any) => a + i.pts, 0), dn = xs.filter((i: any) => i.stage === "done").reduce((a: number, i: any) => a + i.pts, 0), tok = xs.reduce((a: number, i: any) => a + (i.cost ? i.cost.tok : 0), 0), wait = xs.filter((i: any) => i.stage === "func");
   if (!el) return;
@@ -100,7 +101,7 @@ function renderTasksPane(): void {
 /** Renderiza a vista de detalhe duma issue (`VIEW.issue`): fluxo, dono, conselho de
  *  delegação com custo estimado, custo real medido, testes e explicação. */
 function renderIssueView(t: any, host: HTMLElement): void {
-  const BL = window.BL, STAGES = window.STAGES, AGENTS = window.AGENTS;
+  const BL = window.BL, STAGES = window.STAGES, AGENTS = services.team!.AGENTS;
   const i = BL.issues.find((x: any) => x.id === t.issue);
   if (!i) { host.innerHTML = '<div class="empty">Issue not found.</div>'; return; }
   const si = STAGES.findIndex((s: [string, string]) => s[0] === i.stage), ad = advice(i), c = i.cost;
@@ -123,7 +124,8 @@ function renderIssueView(t: any, host: HTMLElement): void {
 RP.tasks = renderTasksPane;
 VIEW.issue = renderIssueView;
 
-Object.assign(window, { openIssue,});
+/* o `openIssue` já não se publica (U7p9): o quadro lê-o por `services.tasks`. */
+services.tasks = { openIssue };
 
 /* ── acções do pane e da vista (ADR-0004, U5b) ── eram `onclick="…"`/`onchange="…"` inline, que
    resolviam o TK/BL/RP/cur/PANE e as funções no window ao clicar; as acções fazem o mesmo, no acto. */
@@ -135,7 +137,7 @@ registerActions({
   "tasks:sprint": { click: (c) => { TK.sprint = Number(c.on); saveTK(); TW.RP.tasks(); } },
   "tasks:who": { change: (c) => { TK.who = c.value; saveTK(); TW.RP.tasks(); } },
   "tasks:group": { click: (c) => { const [k, v] = args<[string, boolean]>(c); TK.open[k] = v; saveTK(); TW.RP.tasks(); } },
-  "tasks:openIssue": { click: (c) => void callGlobal("openIssue", c.on) },
+  "tasks:openIssue": { click: (c) => openIssue(c.on) },
   "tasks:giveBack": { click: (c) => { issue(c.on).owner = null; callGlobal("show", TW.cur); } },
   "tasks:takeIt": { click: (c) => { issue(c.on).owner = "you"; callGlobal("show", TW.cur); if (TW.PANE === "tasks") TW.RP.tasks(); } },
   "tasks:delegate": { click: (c) => void callGlobal("delegate", c.on) },

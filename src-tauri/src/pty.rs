@@ -14,11 +14,13 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
+use std::time::Duration;
 
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use serde::Serialize;
+use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::shell_integration;
@@ -153,11 +155,126 @@ pub fn shells_from(
     out
 }
 
-/// Open a PTY, spawn `cmd` on its slave, stream its output, and store the session under
-/// `id` (replacing a previous one with the same id).
 /// What runs when a terminal ends (r23 F4c: revoke its Vault lease).
 type OnExit = Option<Box<dyn FnOnce(&AppHandle) + Send>>;
 
+/// Where a terminal's output goes. `Event` is the global `pty://data` event — every listener in the page
+/// is woken for every chunk of every terminal and filters by id. `Channel` is a channel of this terminal
+/// only, which only its own view hears; the chunks of a few milliseconds go together in one message
+/// ([`Coalescer`]). The external agents use it: an agent's CLI redraws its screen in many small writes.
+pub(crate) enum Out {
+    Event,
+    Channel(Channel<ChannelMsg>),
+}
+
+/// A message of a terminal's own channel: its output (a string), or, last, how it ended (`{"exit": code}`).
+/// The end goes down the same channel because the channel keeps its messages in order and an event does not
+/// keep order with it (a message over 8 KB reaches the page by a fetch, after a later event).
+#[derive(Clone, Serialize, Debug, PartialEq)]
+#[serde(untagged)]
+pub enum ChannelMsg {
+    Data(String),
+    Exit { exit: i64 },
+}
+
+/// How long the first chunk of a batch waits for the next ones. A key's echo arrives this much later (a
+/// terminal redraws at 60 Hz, a frame is 16 ms); a busy agent sends one message per window instead of one
+/// per read.
+pub const BATCH_WINDOW: Duration = Duration::from_millis(5);
+
+#[derive(Default)]
+struct Pending {
+    text: String,
+    closed: bool,
+}
+
+/// Joins the text pushed within [`BATCH_WINDOW`] into one send, in order, on its own thread (a PTY read
+/// blocks: the reader cannot time a batch itself). [`Coalescer::finish`] sends what is left and waits, so
+/// whatever is sent after it (the exit) comes after the last output.
+pub struct Coalescer {
+    shared: Arc<(Mutex<Pending>, Condvar)>,
+    sender: Option<thread::JoinHandle<()>>,
+}
+
+impl Coalescer {
+    pub fn start(window: Duration, send: impl Fn(String) + Send + 'static) -> Self {
+        let shared = Arc::new((Mutex::new(Pending::default()), Condvar::new()));
+        let s = shared.clone();
+        let sender = thread::spawn(move || {
+            let (lock, cv) = &*s;
+            loop {
+                let Ok(mut p) = lock.lock() else { return };
+                while p.text.is_empty() && !p.closed {
+                    p = match cv.wait(p) {
+                        Ok(p) => p,
+                        Err(_) => return,
+                    };
+                }
+                if p.text.is_empty() {
+                    return; // closed, nothing left
+                }
+                // let the rest of the burst arrive; closing ends the wait (the batch goes now)
+                let deadline = std::time::Instant::now() + window;
+                while !p.closed {
+                    let left = deadline.saturating_duration_since(std::time::Instant::now());
+                    if left.is_zero() {
+                        break;
+                    }
+                    p = match cv.wait_timeout(p, left) {
+                        Ok((p, _)) => p,
+                        Err(_) => return,
+                    };
+                }
+                let text = std::mem::take(&mut p.text);
+                drop(p);
+                send(text);
+            }
+        });
+        Self {
+            shared,
+            sender: Some(sender),
+        }
+    }
+
+    pub fn push(&self, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        let (lock, cv) = &*self.shared;
+        if let Ok(mut p) = lock.lock() {
+            // only the first chunk of a batch wakes the sender; the rest wait for the window
+            let first = p.text.is_empty();
+            p.text.push_str(text);
+            if first {
+                cv.notify_one();
+            }
+        }
+    }
+
+    /// Send what is pending and wait for the sender to end.
+    pub fn finish(mut self) {
+        self.close();
+    }
+
+    fn close(&mut self) {
+        if let Ok(mut p) = self.shared.0.lock() {
+            p.closed = true;
+        }
+        self.shared.1.notify_one();
+        if let Some(h) = self.sender.take() {
+            let _ = h.join();
+        }
+    }
+}
+
+impl Drop for Coalescer {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
+/// Open a PTY, spawn `cmd` on its slave, stream its output to `out`, and store the session under
+/// `id` (replacing a previous one with the same id).
 #[allow(clippy::too_many_arguments)]
 fn spawn_with_command(
     app: AppHandle,
@@ -169,6 +286,7 @@ fn spawn_with_command(
     shell: String,
     on_exit: OnExit,
     hold: bool,
+    out: Out,
 ) -> Result<(), String> {
     let pair = native_pty_system()
         .openpty(PtySize {
@@ -223,6 +341,27 @@ fn spawn_with_command(
         } else {
             tutor_protect::stream::Masker::new()
         };
+        let (batch, end) = match out {
+            Out::Event => (None, None),
+            Out::Channel(ch) => {
+                let c = ch.clone();
+                let b = Coalescer::start(BATCH_WINDOW, move |text| {
+                    let _ = c.send(ChannelMsg::Data(text));
+                });
+                (Some(b), Some(ch))
+            }
+        };
+        let send = |data: String| {
+            if data.is_empty() {
+                return;
+            }
+            match &batch {
+                Some(b) => b.push(&data),
+                None => {
+                    let _ = app.emit("pty://data", DataEvent { id: &id, data });
+                }
+            }
+        };
         loop {
             match reader.read(&mut buf) {
                 Ok(0) | Err(_) => break,
@@ -232,25 +371,18 @@ fn spawn_with_command(
                     if cut == 0 {
                         continue;
                     }
-                    let data = mask.push(&String::from_utf8_lossy(&carry[..cut]));
+                    send(mask.push(&String::from_utf8_lossy(&carry[..cut])));
                     carry.drain(..cut);
-                    let _ = app.emit("pty://data", DataEvent { id: &id, data });
                 }
             }
         }
         if !carry.is_empty() {
-            let data = mask.push(&String::from_utf8_lossy(&carry));
-            let _ = app.emit("pty://data", DataEvent { id: &id, data });
+            send(mask.push(&String::from_utf8_lossy(&carry)));
         }
-        let rest = mask.flush();
-        if !rest.is_empty() {
-            let _ = app.emit(
-                "pty://data",
-                DataEvent {
-                    id: &id,
-                    data: rest,
-                },
-            );
+        send(mask.flush());
+        // the last output reaches the view before the exit does
+        if let Some(b) = batch {
+            b.finish();
         }
         let code = child.wait().map(|s| i64::from(s.exit_code())).unwrap_or(-1);
         if let Ok(mut map) = app.state::<PtyState>().0.lock() {
@@ -260,6 +392,9 @@ fn spawn_with_command(
         }
         if let Some(f) = on_exit {
             f(&app);
+        }
+        if let Some(ch) = end {
+            let _ = ch.send(ChannelMsg::Exit { exit: code });
         }
         let _ = app.emit("pty://exit", ExitEvent { id: &id, code });
     });
@@ -377,14 +512,26 @@ pub async fn pty_spawn(
     if let Some(d) = dir {
         cmd.cwd(d);
     }
-    spawn_with_command(app, state, id, rows, cols, cmd, label, on_exit, is_task)
+    spawn_with_command(
+        app,
+        state,
+        id,
+        rows,
+        cols,
+        cmd,
+        label,
+        on_exit,
+        is_task,
+        Out::Event,
+    )
 }
 
 /// Spawn an external agent's `program` (resolved by `crate::agents`, never a line from the UI) on a PTY
 /// as terminal `id`, in `cwd`, with the login shell's environment (the agent finds its node, its
 /// credentials and the project's tools as in the person's own terminal). Interactive: its output is
-/// masked as it comes (no hold — the agent redraws its screen a key at a time), and its exit code
-/// arrives in `pty://exit` like any terminal's.
+/// masked as it comes (no hold — the agent redraws its screen a key at a time) and goes, in batches,
+/// down this terminal's own `channel` (never the global `pty://data`), and its exit code last on the
+/// same channel (and in `pty://exit`, like any terminal's).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn spawn_agent(
     app: AppHandle,
@@ -395,6 +542,7 @@ pub(crate) fn spawn_agent(
     program: &std::path::Path,
     label: &str,
     cwd: &std::path::Path,
+    channel: Channel<ChannelMsg>,
 ) -> Result<(), String> {
     let mut cmd = CommandBuilder::new(program);
     cmd.env_clear();
@@ -413,6 +561,7 @@ pub(crate) fn spawn_agent(
         label.to_string(),
         None,
         false,
+        Out::Channel(channel),
     )
 }
 
@@ -449,6 +598,7 @@ pub async fn pty_spawn_in_session(
         format!("{program} (container)"),
         None,
         false,
+        Out::Event,
     )
 }
 
@@ -583,6 +733,71 @@ impl Drop for Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn collecting() -> (Arc<Mutex<Vec<String>>>, impl Fn(String) + Send + 'static) {
+        let got = Arc::new(Mutex::new(Vec::new()));
+        let g = got.clone();
+        (got, move |s| g.lock().unwrap().push(s))
+    }
+
+    #[test]
+    fn a_burst_goes_in_one_message_in_order() {
+        let (got, send) = collecting();
+        let c = Coalescer::start(Duration::from_millis(200), send);
+        for i in 0..50 {
+            c.push(&format!("{i},"));
+        }
+        c.finish();
+        let got = got.lock().unwrap();
+        let want: String = (0..50).map(|i| format!("{i},")).collect();
+        assert_eq!(got.concat(), want);
+        assert_eq!(
+            got.len(),
+            1,
+            "a burst inside the window is one message: {got:?}"
+        );
+    }
+
+    #[test]
+    fn output_apart_in_time_goes_in_separate_messages() {
+        let (got, send) = collecting();
+        let c = Coalescer::start(Duration::from_millis(2), send);
+        c.push("a");
+        thread::sleep(Duration::from_millis(60));
+        c.push("b");
+        thread::sleep(Duration::from_millis(60));
+        c.finish();
+        assert_eq!(*got.lock().unwrap(), vec!["a".to_string(), "b".to_string()]);
+    }
+
+    #[test]
+    fn finish_sends_what_is_left_before_it_returns() {
+        let (got, send) = collecting();
+        // a window longer than the test: only finish can send it
+        let c = Coalescer::start(Duration::from_secs(30), send);
+        let t = std::time::Instant::now();
+        c.push("last line");
+        c.push("");
+        c.finish();
+        assert_eq!(*got.lock().unwrap(), vec!["last line".to_string()]);
+        // the sender is in its window: closing ends it at once
+        assert!(t.elapsed() < Duration::from_secs(5), "finish ends the wait");
+    }
+
+    #[test]
+    fn a_channel_message_is_the_text_or_the_exit() {
+        let data = serde_json::to_string(&ChannelMsg::Data("a\u{1b}[0m".into())).unwrap();
+        assert_eq!(data, r#""a\u001b[0m""#);
+        let exit = serde_json::to_string(&ChannelMsg::Exit { exit: 3 }).unwrap();
+        assert_eq!(exit, r#"{"exit":3}"#);
+    }
+
+    #[test]
+    fn nothing_pushed_sends_nothing() {
+        let (got, send) = collecting();
+        Coalescer::start(Duration::from_millis(1), send).finish();
+        assert!(got.lock().unwrap().is_empty());
+    }
 
     #[test]
     fn utf8_boundary_carries_a_split_character() {

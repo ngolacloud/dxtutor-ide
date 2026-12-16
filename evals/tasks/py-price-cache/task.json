@@ -1,0 +1,9 @@
+{
+  "id": "py-price-cache",
+  "title": "Prices shown in the wrong currency for a few minutes",
+  "language": "python",
+  "category": "debug",
+  "prompt": "Support ticket #2231: \"After a customer in Lisbon opens a product page, customers in Luanda see that product's\nprice with a dollar sign but the amount in euros. A few minutes later it is right again.\" Find the cause in the `shop`\npackage and fix it. Do not remove the caching: the exchange-rate API is slow and billed per call.",
+  "check": "python3 -m unittest discover -s tests -q 2>&1",
+  "test": "python3 -m unittest discover -s tests -q"
+}

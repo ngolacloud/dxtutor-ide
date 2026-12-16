@@ -25,7 +25,7 @@ import { tauriRulesGateway } from "../../features/arch/infrastructure/tauri";
 import { gfAsk } from "../../features/checkpoint";
 import { sdAdd } from "../../features/studio";
 import { saveTeam } from "../../features/team";
-import { restoreCkpt } from "../../features/checkpoint";
+import { checkpoint, restoreCkpt } from "../../features/checkpoint";
 import { STOP, provState } from "../../features/codev";
 import { agentStore } from "../../app/store";
 import { renderRemotePane } from "../../features/remote";
@@ -44,6 +44,7 @@ import { reviewFindings, explainCmd, renderCreviewView, renderHoodView } from ".
 import { dxRun, dxStop, stackState } from "../../features/stack";
 import { diagnostics } from "../../features/diagnostics";
 import { renderTestPane } from "../../features/testing/index";
+import { EXS, extInstall, extRemove } from "../../features/ext";
 
 /* r23 F2: the cache of the brief's acceptance test, with its bug (eviction takes the newest end) */
 const LRU_SRC = `use std::collections::{HashMap, VecDeque};
@@ -755,13 +756,13 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // `run` dá um frontend na raiz) e o .dxtutor/team.json do projecto manda; gravar a equipa
     // escreve-o no disco.
     await step("team", async () => {
-      const G = window as unknown as { AGENTS: Record<string, { paths: string[]; cmds: string[] }>; saveTeam: () => void };
+      const AGENTS = services.team!.AGENTS;
       writeFile(ROOT + ".dxtutor/team.json", JSON.stringify({ agents: { qa: { paths: ["e2e/**"], cmds: ["npm run e2e"] } } }) + "\n");
       flushSave(); await idle();
       document.dispatchEvent(new CustomEvent("dx:workspace", { detail: { root: R.root } }));
       await new Promise(r => setTimeout(r, 300));
-      const fe = G.AGENTS.fe.paths.slice(), qa = G.AGENTS.qa.paths.slice();
-      G.AGENTS.db.paths = ["sql/**"]; saveTeam(); flushSave(); await idle();
+      const fe = AGENTS.fe.paths.slice(), qa = AGENTS.qa.paths.slice();
+      AGENTS.db.paths = ["sql/**"]; saveTeam(); flushSave(); await idle();
       const onDisk = (await sh("cat", [".dxtutor/team.json"])).stdout;
       return { fe, qa, savedToDisk: /"sql\/\*\*"/.test(onDisk) };
     });
@@ -1324,6 +1325,42 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         await v.revoke(w).catch(() => undefined);
       }
     });
+    // H7: um plugin buscado a sério DENTRO da app — o clone real do marketplace oficial do Claude Code
+    // (`anthropics/claude-plugins-official`), um plugin local sem achados altos, instalado com a impressão revista, a
+    // skill dele no Co-Dev (`plugin:skill`), e removido. Precisa de rede: só com DXTUTOR_SELFTEST_PLUGINS (`1` = o
+    // marketplace oficial) e com DXTUTOR_USER_DIR numa pasta temporária — nunca instala na pasta da pessoa.
+    await step("plugins", async () => {
+      const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
+      const env = async (k: string) => ((await sh("printenv", [k])) as { stdout: string }).stdout.trim();
+      const source = await env("DXTUTOR_SELFTEST_PLUGINS");
+      if (!source) return "skipped (DXTUTOR_SELFTEST_PLUGINS)";
+      if (!(await env("DXTUTOR_USER_DIR"))) return "skipped (DXTUTOR_USER_DIR: never the person's own folder)";
+      const root = R.root as string;
+      type Offer = { name: string; url: string | null; path: string | null; ref: string | null; supported: boolean };
+      type Plugin = { kind: "plugin"; staging: string; manifest: { name: string }; contents: { skills: string[]; commands: string[]; agents: string[]; ignored: string[] }; report: { fingerprint: string | null; blocking: boolean } };
+      type Market = { kind: "marketplace"; name: string; plugins: Offer[] };
+      const m = await inv("codev_plugin_fetch", { root, source: source === "1" ? "anthropics/claude-plugins-official" : source, path: null, gitRef: null }) as Market | Plugin;
+      if (m.kind !== "marketplace") throw new Error("not a marketplace: " + m.kind);
+      const local = m.plugins.filter((o) => o.supported && !o.url);
+      const tried: string[] = [];
+      let chosen: Plugin | null = null;
+      for (const o of local.slice(0, 12)) {
+        const f = await inv("codev_plugin_fetch", { root, source: source === "1" ? "anthropics/claude-plugins-official" : source, path: o.path, gitRef: o.ref }) as Plugin;
+        tried.push(`${o.name}${f.report.blocking ? "!" : ""}:${f.contents.skills.length}`);
+        if (f.kind === "plugin" && !f.report.blocking && f.report.fingerprint && f.contents.skills.length) { chosen = f; break; }
+      }
+      if (!chosen) throw new Error("no local plugin with a skill and no high finding: " + tried.join(" "));
+      const inst = await inv("codev_plugin_install", { root, staging: chosen.staging, fingerprint: chosen.report.fingerprint, reason: null }) as { name: string };
+      const listed = await inv("codev_plugins") as { plugins: Array<{ name: string; active?: boolean }> };
+      const ext = await inv("codev_agent_extensions", { root }) as { skills: Array<{ name: string }> };
+      const skill = `${inst.name}:${chosen.contents.skills[0]}`;
+      const seen = ext.skills.some((k) => k.name === skill);
+      const removed = await inv("codev_plugin_remove", { root, name: inst.name });
+      const after = await inv("codev_agent_extensions", { root }) as { skills: Array<{ name: string }> };
+      const out = { marketplace: m.name, offers: m.plugins.length, local: local.length, tried, installed: inst.name, listed: listed.plugins.map((p) => p.name), skill, seen, removed, gone: !after.skills.some((k) => k.name === skill) };
+      if (m.plugins.length < 50 || !listed.plugins.some((p) => p.name === inst.name) || !seen || removed !== true || !out.gone) throw new Error("plugins: " + JSON.stringify(out));
+      return out;
+    });
     // NOTAS-r23 ponto 3(b): a fonte de logs (Loki) na app real. Com um Loki do runner (DXTUTOR_SELFTEST_LOKI) prova-se
     // a leitura; sem ele prova-se o caminho HONESTO, que é o que mais interessa: a fonte aparece na lista de fontes, um
     // endereço que não serve `/loki/api/v1` NUNCA é dado como ligado, e a verificação de um incidente é recusada no
@@ -1715,7 +1752,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // tema (só contribuições declarativas, VSIX pequeno), ver o tema aplicável e desinstalar. Sem
     // rede, diz-se (não é uma falha da app).
     await step("extensions", async () => {
-      const W = window as unknown as { EXS: { inst: Record<string, unknown>; vsix: Array<{ id: string; contrib?: { themes: string[] } }> }; extInstall: (id: string) => Promise<void>; extRemove: (id: string) => void; renderExtPane: () => void; PANE: string };
+      const W = { EXS, extInstall, extRemove }; // ADR-0004 U7p7: por import, já não pelo window
       let hits: Array<{ id: string; downloads: number }> = [];
       try { hits = await (await import("../tauri/extensions")).searchOpenVsx("rust-analyzer", 3); } catch (e) { return { offline: String((e as Error).message || e).slice(0, 120) }; }
       const id = "dracula-theme.theme-dracula";
@@ -1961,6 +1998,48 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     } finally {
       codevAsk.ask = original;
       if (id) services.preview?.close(id);
+      await stop();
+    }
+  });
+  /* H7: o que a ferramenta `preview` do Co-Dev vê — o separador abre, a página carrega, a moldura inteira é fotografada;
+     uma porta sem servidor diz porquê; o comando da resposta está registado (nada espera por um pedido inventado) */
+  await step("previewAgent", async () => {
+    const look = services.preview?.look;
+    if (!look) throw new Error("services.preview.look is missing on Linux");
+    const port = 51000 + Math.floor(Math.random() * 2000);
+    const page = `<!doctype html><title>agent</title><style>html,body{margin:0;background:rgb(0,0,255)}#red{position:absolute;left:0;top:0;width:160px;height:100px;background:rgb(255,0,0)}</style><body><div id="red"></div>`;
+    const up = await sh("bash", ["-c", 'd=$(mktemp -d) && printf "%s" "$1" > "$d/index.html" && cd "$d" && { nohup python3 -m http.server "$2" --bind 127.0.0.1 >/dev/null 2>&1 & echo $! > "$d/pid"; } && for i in $(seq 50); do (echo > /dev/tcp/127.0.0.1/$2) 2>/dev/null && { echo "$d"; exit 0; }; sleep 0.1; done; echo "$d"; exit 1', "_", page, String(port)]);
+    const dir = up.stdout.trim().split("\n").pop() ?? "";
+    const stop = () => sh("sh", ["-c", '[ -f "$1/pid" ] && kill "$(cat "$1/pid")"; rm -rf "$1"', "_", dir]).catch(() => undefined);
+    const { editorStore } = await import("../../app/store/editor");
+    let id: string | null = null;
+    try {
+      if (up.code !== 0) throw new Error("the test server did not start");
+      const r = await look(`http://127.0.0.1:${port}/`);
+      id = editorStore.currentTabId;
+      if (!r.data) throw new Error(`no image: ${r.error ?? "?"}`);
+      const bin = atob(r.data);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const bmp = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+      const c = document.createElement("canvas");
+      c.width = bmp.width; c.height = bmp.height;
+      const g = c.getContext("2d")!;
+      g.drawImage(bmp, 0, 0);
+      const at = (fx: number, fy: number) => Array.from(g.getImageData(Math.floor(fx * (bmp.width - 1)), Math.floor(fy * (bmp.height - 1)), 1, 1).data.slice(0, 3));
+      const shot = { w: bmp.width, h: bmp.height, said: [r.width, r.height], topLeft: at(0.01, 0.01), middle: at(0.6, 0.6), png: r.data.startsWith("iVBORw0KGgo"), tab: editorStore.tabs.find((t) => t.id === id)?.kind };
+      const red = (p: number[]) => p[0] > 200 && p[1] < 60 && p[2] < 60;
+      const blue = (p: number[]) => p[2] > 200 && p[0] < 60 && p[1] < 60;
+      if (!shot.png || shot.w !== r.width || shot.h !== r.height || !red(shot.topLeft) || !blue(shot.middle) || shot.tab !== "preview") throw new Error(`the shot: ${JSON.stringify(shot)}`);
+      // a port where nothing listens: the reason, not an image
+      const down = await look(`http://127.0.0.1:${port + 1}/`);
+      if (down.data || !/nothing listens/.test(down.error ?? "")) throw new Error(`the down port: ${JSON.stringify(down)}`);
+      const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
+      const nobody = await inv("codev_agent_preview_reply", { request: "selftest-nobody", data: null, width: null, height: null, error: "x" });
+      if (nobody !== false) throw new Error(`a reply nobody waits for: ${String(nobody)}`);
+      return { shot, down: down.error, nobody };
+    } finally {
+      for (const t of [...editorStore.tabs]) if (t.kind === "preview") services.preview?.close(t.id);
       await stop();
     }
   });

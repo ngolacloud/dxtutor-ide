@@ -127,8 +127,6 @@ declare global {
   // Helpers do monólito (app.ts) publicados no window, usados por nome livre pelas features-folha.
   const short: (p: string) => string;
   const extOf: (p: string) => string;
-  const hlLine: (s: string, ext: string) => string;
-  const fIcon: (p: string) => string;
   var openTab: (t: Partial<Tab> & { id: string }, act?: boolean) => void;
   var gotoLine: (n: number) => void;
   var connected: () => string[];

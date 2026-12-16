@@ -6,7 +6,7 @@
 
    Fronteira: a feature DETÉM os perfis (`CAPL` rótulos de capacidade, `CAP` matriz
    provedor×capacidade, `TASKP` pesos por tipo de tarefa), a cache (`ROUTE_CACHE`),
-   o estado `LIVE_OK` (amostragem ao vivo disponível) e as funções `rankModels`
+   e as funções `rankModels`
    (ordena provedores ligados para uma tarefa) e `routeModel` (escolhe o modelo —
    fixado no harness, heurística por perfil, ou pergunta ao LLM via `SAMPLE`).
 
@@ -23,12 +23,11 @@
    escopo GLOBAL em runtime. Nada é lido ansiosamente no eval: os globais que o motor
    consome do monólito (`connected`, `AGENTS`, `ACTIVE`, `PROV`, `SAMPLE`) só são
    tocados DENTRO das funções, chamadas depois do arranque e do Object.assign de
-   `app.ts`. `window.LIVE_OK=false` inicializa-se aqui (router carrega antes de app.ts
-   e de bridge.ts, que o põe a `true` quando a amostragem ao vivo fica disponível). */
+   `app.ts`. O antigo `window.LIVE_OK` (escrito aqui, pelo Co-Dev e pelo desktop, nunca lido) saiu na
+   U7p11 do ADR-0004. */
 
 import { rankProviders } from "./router/domain/model-routing";
 
-window.LIVE_OK=false;
 /* perfis e pontuação: domain/model-routing.ts (puro, testado); aqui só o lado com efeitos */
 export function rankModels(task: string){return rankProviders(task,connected());}
 

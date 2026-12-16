@@ -107,10 +107,10 @@ function renderFileView(t:{path:string},host:HTMLElement){const f=FS[t.path];hos
     /* refazer: Ctrl+Shift+Z ou Ctrl+Y (o WebKitGTK não os liga sozinho) */
     if((e.ctrlKey||e.metaKey)&&!e.altKey&&((e.shiftKey&&e.key.toLowerCase()==='z')||(!e.shiftKey&&e.key.toLowerCase()==='y'))){e.preventDefault();undoRedo(true);return;}
     /* Fase 4: snippets e toggle de comentário das extensões VS Code instaladas (feature `ext`). */
-    if(e.key==='Tab'&&!e.shiftKey&&window.vsxSnippet&&window.vsxSnippet(ta,t.path)){e.preventDefault();(ta.oninput as any)();return;}
-    if((e.ctrlKey||e.metaKey)&&e.key==='/'&&window.vsxToggleComment&&window.vsxToggleComment(ta,t.path)){e.preventDefault();(ta.oninput as any)();return;}
+    if(e.key==='Tab'&&!e.shiftKey&&services.ext?.snippet(ta,t.path)){e.preventDefault();(ta.oninput as any)();return;}
+    if((e.ctrlKey||e.metaKey)&&e.key==='/'&&services.ext?.toggleComment(ta,t.path)){e.preventDefault();(ta.oninput as any)();return;}
     /* LSP P5: Toggle Block Comment — Ctrl+Shift+A (o do VS Code no Linux; fora do editor continua a abrir o assistente) ou Shift+Alt+A */
-    if(isBlockCommentKey(e)){e.preventDefault();if(window.vsxToggleComment&&window.vsxToggleComment(ta,t.path,true))ta.oninput?.(new Event('input'));else toast(fallbackCopy('noBlockComment',{lang:languageFor(t.path,ta.value)?.name||fallbackCopy('plainText')}));return;}
+    if(isBlockCommentKey(e)){e.preventDefault();if(services.ext?.toggleComment(ta,t.path,true))ta.oninput?.(new InputEvent('input'));else toast(fallbackCopy('noBlockComment',{lang:languageFor(t.path,ta.value)?.name||fallbackCopy('plainText')}));return;}
     /* pares e aspas, a indentação do Enter, o `}` no nível do `{`, o Tab com a unidade do ficheiro (feature `editing`) */
     if(autoEditKey(ta,e,{path:t.path}))return;
     if(e.key==='Tab'){e.preventDefault();if(!document.execCommand('insertText',false,'    '))ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end');(ta.oninput as any)();}};
@@ -214,7 +214,7 @@ function paintEd(p:string){lastPainted=p;editHistory.observe(p,FS[p].content);co
      realce é do documento inteiro (com estado entre linhas); senão, a gramática que o dxtutor traz
      para a linguagem (LSP P5: incremental; uma linha ainda por fazer fica com o realce de sempre);
      senão, o realce de sempre. */
-  const tm:Array<string|undefined>|null=(window.vsxHighlight?window.vsxHighlight(ext,lines,p):null)??fallbackHighlighter.highlight(p,lines,repaintLater(p));
+  const tm:Array<string|undefined>|null=(services.ext?services.ext.highlight(ext,lines,p):null)??fallbackHighlighter.highlight(p,lines,repaintLater(p));
   /* só se pergunta quando uma linha fica com o realce de sempre (com uma gramática, nunca) */
   let bsv:Uint8Array|null=null;const bs=()=>bsv??=blockStartsOf(text,lines,ext);
   const hRow=(i:number)=>`<div class="l${dg[i+1]?' d-'+dg[i+1]:''}${hk(i)}">${drawn[i]?(tm?.[i]??hlCached(lines[i],ext,bs()[i]===1))||' ':''}</div>`;
@@ -242,11 +242,6 @@ function selText(){const ta=$('#ed-ta') as HTMLTextAreaElement|null;return ta?ta
    (renderFileView/oninput) usam a base, por isso estas marcas só aparecem quando alguém
    chama o `window.paintEd` — desde a extracção do editor (923a2a5); antes, no app.ts, o
    paintEd era `window.paintEd` e as chamadas internas passavam pela versão decorada. */
-const PE = window as unknown as {
-  dbgBreaks: Set<string>;
-  dbgCurrent?: () => { path: string; line: number } | null;
-  builtinOn: (key: string) => boolean;
-};
 function paintEdFull(p: string): void {
   paintEd(p);
   const gut = $('#ed-gut'), hl = $('#ed-hl'); if (!gut || !hl) return;
@@ -259,7 +254,7 @@ function paintEdFull(p: string): void {
   if (cur && cur.path === p && ls[cur.line - 1]) { ls[cur.line - 1].classList.add('dbg-cur'); if (gs[cur.line - 1]) gs[cur.line - 1].classList.add('dbg-cur'); }
   /* A7: os valores das variáveis no fim das linhas acima da paragem (app/inline-values.ts) */
   const iv = inlineValues.of(p); if (iv) Object.entries(iv).forEach(([n, vs]) => { const l = ls[+n - 1]; if (l) for (const v of Array.isArray(vs) ? vs : [vs]) l.insertAdjacentHTML('beforeend', typeof v === 'string' ? `<span class="dv-inline">${esc(v)}</span>` : `<span class="dv-inline${v.cls ? ' ' + v.cls : ''}">${esc(v.text)}</span>`); });
-  if (PE.builtinOn('inline-diagnostics')) { /* «Inline diagnostics», do dxtutor (era o Error Lens a fingir — ADR-0006, R6b) */ const seen: Record<number, 1> = {}; services.diagnostics!.diagnostics().filter((x) => x.p === p).forEach((x) => { if (seen[x.line]) return; seen[x.line] = 1; const l = ls[x.line - 1]; if (l) l.insertAdjacentHTML('beforeend', `<span class="el ${x.sev}">  ${esc(x.msg)}</span>`); }); }
+  if (services.ext?.builtinOn('inline-diagnostics')) { /* «Inline diagnostics», do dxtutor (era o Error Lens a fingir — ADR-0006, R6b) */ const seen: Record<number, 1> = {}; services.diagnostics!.diagnostics().filter((x) => x.p === p).forEach((x) => { if (seen[x.line]) return; seen[x.line] = 1; const l = ls[x.line - 1]; if (l) l.insertAdjacentHTML('beforeend', `<span class="el ${x.sev}">  ${esc(x.msg)}</span>`); }); }
 }
 
 /* o último commit que tocou no ficheiro activo, na barra de estado (ADR-0004, U4j4a — era do app.ts). O stLang

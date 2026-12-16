@@ -41,7 +41,7 @@ strip_comments() {
 }
 
 # Baseline esperada (Etapa 0 — MIGRATION §2/§3). Actualizar DELIBERADAMENTE.
-EXPECT_TOTAL=391
+EXPECT_TOTAL=404
 # @ts-nocheck: contamos a DIRECTIVA real (linha-comentário `// @ts-nocheck`), não
 # a palavra por substring (A6 antigo contava 24 com `grep -rl`, inflado por 13
 # ficheiros que só a mencionam em prosa/JSDoc). Baseline = 0 desde a U4j5b do ADR-0004
@@ -203,7 +203,14 @@ EXPECT_TSNOCHECK=0
 # O percurso da issue (requisitos → arquitectura → implementação → testes → documentação → revisão):
 # commands/codev_review.rs ganha project_issue_process (6→7): 389 + 1 = 390.
 # O Co-Dev completa o exercício do Learning Track: commands/study.rs ganha learn_complete (16→17): 390 + 1 = 391.
-declare -A EXPECT_PER_FILE=( [lib.rs]=0 [commands/review.rs]=3 [commands/codeintel.rs]=10 [commands/tests.rs]=8 [commands/git.rs]=43 [commands/codev.rs]=5 [commands/codev_agent.rs]=22 [commands/codev_worktree.rs]=9 [commands/agents.rs]=6 [commands/codev_review.rs]=7 [commands/codev_autonomy.rs]=6 [commands/dictation.rs]=4 [commands/search.rs]=6 [commands/agent.rs]=16 [commands/assistant.rs]=8 [commands/debug_cmds.rs]=36 [commands/hood.rs]=3 [commands/ops.rs]=6 [commands/codebase.rs]=2 [commands/devcontainer.rs]=8 [commands/sandbox.rs]=3 [commands/scaffold.rs]=3 [commands/pair.rs]=4 [commands/plugins.rs]=3 [commands/study.rs]=17 [commands/missions.rs]=4 [bridge.rs]=16 [fsops.rs]=4 [lsp.rs]=29 [pty.rs]=7 [commands/panel.rs]=2 [commands/protect.rs]=5 [commands/iac.rs]=3 [commands/vault.rs]=10 [commands/deploy.rs]=7 [commands/runbook.rs]=6 [commands/platform.rs]=11 [commands/metrics.rs]=6 [commands/lsp_install.rs]=2 [commands/llm_policy.rs]=3 [commands/notify.rs]=1 [commands/preview.rs]=1 [commands/git_ai.rs]=2 [commands/schedules.rs]=6 [commands/worktree_resources.rs]=3 [board.rs]=25 )
+# W4 (agentes externos pelo Agent Client Protocol, a escrever pelo editor): commands/agents.rs ganha agents_acp_start,
+# agents_acp_prompt, agents_acp_cancel, agents_acp_review, agents_acp_permission e agents_acp_stop (6→12): 391 + 6 = 397.
+# H7 (paridade): a mensagem escrita a meio do turno entra nele — commands/codev_agent.rs ganha codev_agent_interject (22→23): 397 + 1 = 398.
+# H7 (plugins da pessoa): commands/codev_agent.rs ganha codev_plugins, codev_plugin_fetch, codev_plugin_install e
+# codev_plugin_remove (23→27): 398 + 4 = 402.
+# H7 (a ferramenta preview do Co-Dev): commands/codev_agent.rs ganha codev_agent_preview_reply (27→28): 402 + 1 = 403.
+# H7 (a elicitação MCP): commands/codev_agent.rs ganha codev_agent_elicit_reply (28→29): 403 + 1 = 404.
+declare -A EXPECT_PER_FILE=( [lib.rs]=0 [commands/review.rs]=3 [commands/codeintel.rs]=10 [commands/tests.rs]=8 [commands/git.rs]=43 [commands/codev.rs]=5 [commands/codev_agent.rs]=29 [commands/codev_worktree.rs]=9 [commands/agents.rs]=12 [commands/codev_review.rs]=7 [commands/codev_autonomy.rs]=6 [commands/dictation.rs]=4 [commands/search.rs]=6 [commands/agent.rs]=16 [commands/assistant.rs]=8 [commands/debug_cmds.rs]=36 [commands/hood.rs]=3 [commands/ops.rs]=6 [commands/codebase.rs]=2 [commands/devcontainer.rs]=8 [commands/sandbox.rs]=3 [commands/scaffold.rs]=3 [commands/pair.rs]=4 [commands/plugins.rs]=3 [commands/study.rs]=17 [commands/missions.rs]=4 [bridge.rs]=16 [fsops.rs]=4 [lsp.rs]=29 [pty.rs]=7 [commands/panel.rs]=2 [commands/protect.rs]=5 [commands/iac.rs]=3 [commands/vault.rs]=10 [commands/deploy.rs]=7 [commands/runbook.rs]=6 [commands/platform.rs]=11 [commands/metrics.rs]=6 [commands/lsp_install.rs]=2 [commands/llm_policy.rs]=3 [commands/notify.rs]=1 [commands/preview.rs]=1 [commands/git_ai.rs]=2 [commands/schedules.rs]=6 [commands/worktree_resources.rs]=3 [board.rs]=25 )
 
 echo "== A1 · comandos registados em generate_handler! =="
 # Extrai o bloco generate_handler!, remove comentários //, apanha os identificadores
@@ -381,14 +388,14 @@ echo "== A9 · só os ficheiros da lista publicam no window (fecho da U7) =="
 A9_ALLOW="
   app/boot-steps.ts app/commands.ts app/globals.ts app/store/agent.ts app/store/config.ts
   app/store/registry.ts app/store/storage.ts boot.ts features/board.ts
-  features/board/infrastructure/legacy-bridge.ts features/checkpoint.ts features/codereview.ts
+  features/board/infrastructure/legacy-bridge.ts features/codereview.ts
   features/codereview/infrastructure/legacy-bridge.ts features/codev.ts
   features/codev/infrastructure/legacy-bridge.ts features/debug/infrastructure/legacy-bridge.ts
-  features/diff.ts features/editor.ts features/explorer.ts features/ext.ts
-  features/ext/infrastructure/legacy-bridge.ts features/i18n.ts features/infra.ts features/learn.ts
-  features/palette.ts features/panel/index.ts features/router.ts features/scm.ts
-  features/scm/infrastructure/legacy-bridge.ts features/shell.ts features/studio.ts features/syntax.ts
-  features/tabs.ts features/tasks.ts features/team.ts features/terminal.ts
+  features/editor.ts
+  features/i18n.ts features/infra.ts
+  features/palette.ts features/panel/index.ts features/scm.ts
+  features/scm/infrastructure/legacy-bridge.ts features/shell.ts features/studio.ts
+  features/tabs.ts features/terminal.ts
   features/testing/infrastructure/legacy-bridge.ts features/visualizer.ts
   features/visualizer/infrastructure/legacy-bridge.ts features/workspace.ts pair.ts
   platform/desktop/context.ts platform/desktop/selftest.ts

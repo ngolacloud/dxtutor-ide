@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use serde_json::{json, Value};
 
-use super::{looks_binary, FileState};
+use super::{looks_binary, FileState, Outliner};
 use crate::sandbox;
 use crate::tool::{Tool, ToolCtx, ToolOutput};
 
@@ -18,6 +18,12 @@ pub const READ_DEFAULT_LINES: usize = 500;
 pub const READ_MAX_BYTES: usize = 28_000;
 /// Linhas mais longas são cortadas (minificados, dados).
 const LINE_MAX_CHARS: usize = 2000;
+/// Toolset 25: a file with more lines than this, read without `offset`/`limit`, gives its map (when the host has one).
+pub const MAP_OVER_LINES: usize = READ_DEFAULT_LINES;
+/// Toolset 25: the lines of the start of a file that go with its map (the module doc, the imports).
+pub const MAP_HEAD_LINES: usize = 40;
+/// Toolset 25: at most this many symbols in a map (the rest is counted).
+const MAP_MAX_SYMBOLS: usize = 300;
 
 pub struct Read {
     pub state: Arc<FileState>,
@@ -27,13 +33,29 @@ pub struct Read {
     pub v9: bool,
     /// Toolset 16 (H5c): an image (PNG, JPEG, GIF, WebP) comes back as an image for the model to look at.
     pub images: bool,
+    /// Toolset 25: the host's syntax map. A file of more than [`MAP_OVER_LINES`] lines read without
+    /// `offset`/`limit` gives its first [`MAP_HEAD_LINES`] lines and its symbols with their line ranges, and
+    /// the model reads only the range it needs. The map does not count as reading the file: an edit still
+    /// needs the lines (a ranged `read`, or an `old_string` found exactly once).
+    pub map: Option<Outliner>,
 }
+
+/// The description of `read` with the map (toolset 25, the hosts that give one).
+const DESCRIPTION_MAP: &str = "Lê um ficheiro de texto do projecto, com números de linha. Um ficheiro até 500 \
+linhas vem inteiro. Num maior, sem `offset`/`limit`, vêm as primeiras 40 linhas e o mapa dos símbolos (funções, \
+métodos, tipos) com o intervalo de linhas de cada um: lê depois só o intervalo de que precisas, com `offset` \
+(1 = primeira linha) e `limit` (até 2000). Lê sempre as linhas que vais editar antes de as alterar. Uma imagem \
+(PNG, JPEG, GIF ou WebP, até 3,75 MB) volta como imagem, para a veres (um ecrã, um diagrama, um erro numa \
+captura).";
 
 impl Tool for Read {
     fn name(&self) -> &str {
         "read"
     }
     fn description(&self) -> &str {
+        if self.map.is_some() {
+            return DESCRIPTION_MAP;
+        }
         if self.images {
             return concat!(
                 "Lê um ficheiro de texto do projecto, com números de linha: por omissão as primeiras \
@@ -101,9 +123,25 @@ impl Tool for Read {
                 bytes.len()
             ));
         }
-        self.state.record(&p, &bytes);
         let text = String::from_utf8_lossy(&bytes);
         let total = text.lines().count();
+        // toolset 25: a long file read whole gives its start and its map; reading it is the next call, on a range
+        let ranged = !input["offset"].is_null() || !input["limit"].is_null();
+        if let Some(m) = self
+            .map
+            .as_ref()
+            .filter(|_| !ranged && total > MAP_OVER_LINES)
+        {
+            let rel = p
+                .strip_prefix(&ctx.root)
+                .map(|r| r.to_string_lossy().into_owned())
+                .unwrap_or_else(|_| given.to_string());
+            let syms = (m.0)(&rel, &text);
+            if !syms.is_empty() {
+                return ToolOutput::ok(file_map(given, &text, total, &syms));
+            }
+        }
+        self.state.record(&p, &bytes);
         let offset = input["offset"].as_u64().unwrap_or(1).max(1) as usize;
         let limit = input["limit"]
             .as_u64()
@@ -121,15 +159,7 @@ impl Tool for Read {
         let mut out = String::new();
         let mut shown = 0;
         for (i, line) in text.lines().enumerate().skip(offset - 1).take(limit) {
-            let line = if line.chars().count() > LINE_MAX_CHARS {
-                format!(
-                    "{}…[linha cortada]",
-                    line.chars().take(LINE_MAX_CHARS).collect::<String>()
-                )
-            } else {
-                line.to_string()
-            };
-            let row = format!("{:>6}\t{}\n", i + 1, line);
+            let row = numbered(i + 1, line);
             if out.len() + row.len() > READ_MAX_BYTES {
                 break;
             }
@@ -146,6 +176,62 @@ impl Tool for Read {
         }
         ToolOutput::ok(out)
     }
+}
+
+/// One numbered line of a `read`, cut when it is too long.
+fn numbered(n: usize, line: &str) -> String {
+    if line.chars().count() > LINE_MAX_CHARS {
+        format!(
+            "{n:>6}\t{}…[linha cortada]\n",
+            line.chars().take(LINE_MAX_CHARS).collect::<String>()
+        )
+    } else {
+        format!("{n:>6}\t{line}\n")
+    }
+}
+
+/// Toolset 25: the start of a long file and where its symbols are, sorted by line (at most [`MAP_MAX_SYMBOLS`],
+/// the rest counted), inside [`READ_MAX_BYTES`].
+fn file_map(given: &str, text: &str, total: usize, syms: &[crate::issue_prompt::Symbol]) -> String {
+    let mut out = String::new();
+    for (i, line) in text.lines().enumerate().take(MAP_HEAD_LINES) {
+        out.push_str(&numbered(i + 1, line));
+    }
+    out.push_str(&format!(
+        "…[{given} tem {total} linhas: acima as primeiras {MAP_HEAD_LINES}, abaixo o mapa dos símbolos (linhas \
+         início–fim). Lê só o intervalo de que precisas, com offset/limit (ex.: offset=120, limit=60), ou procura \
+         com `grep`.]\nsímbolos:\n"
+    ));
+    let mut v: Vec<&crate::issue_prompt::Symbol> = syms
+        .iter()
+        .filter(|s| s.start >= 1 && s.start <= total)
+        .collect();
+    v.sort_by_key(|s| (s.start, s.end));
+    let mut shown = 0;
+    for s in &v {
+        let range = if s.end > s.start {
+            format!("{}–{}", s.start, s.end.min(total))
+        } else {
+            s.start.to_string()
+        };
+        let row = if s.kind.is_empty() {
+            format!("  {range} {}\n", s.name)
+        } else {
+            format!("  {range} {} {}\n", s.kind, s.name)
+        };
+        if shown >= MAP_MAX_SYMBOLS || out.len() + row.len() > READ_MAX_BYTES - 64 {
+            break;
+        }
+        out.push_str(&row);
+        shown += 1;
+    }
+    if shown < v.len() {
+        out.push_str(&format!(
+            "  … (+{} símbolos: procura-os com `grep`)\n",
+            v.len() - shown
+        ));
+    }
+    out
 }
 
 /// Recusa mexer num ficheiro existente que o agente não leu, ou que mudou desde a leitura.
@@ -183,7 +269,22 @@ pub(crate) fn edit_check(
         return Err("old_string e new_string são iguais: nada a mudar".into());
     }
     let p = sandbox::resolve(root, given)?;
-    let cur = check_fresh(state, &p, given)?;
+    let cur = match state.seen(&p) {
+        Some(_) => check_fresh(state, &p, given)?,
+        // H8: never read with `read` (seen through a `cat` in the shell, a `grep` excerpt): an `old_string`
+        // found exactly once proves the text was seen, so the change goes on; anything less asks for a
+        // read. A file read before and changed since is still refused by `check_fresh` (the case above).
+        None => {
+            let cur = std::fs::read(&p).map_err(|e| format!("{given}: {e}"))?;
+            if all || String::from_utf8_lossy(&cur).matches(old).count() != 1 {
+                return Err(format!(
+                    "{given}: lê o ficheiro com `read` antes de o alterar (sem leitura, só um \
+                     old_string que apareça uma única vez)"
+                ));
+            }
+            cur
+        }
+    };
     let text = String::from_utf8_lossy(&cur).to_string();
     let n = text.matches(old).count();
     if n == 0 {

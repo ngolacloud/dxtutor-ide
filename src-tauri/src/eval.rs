@@ -26,6 +26,8 @@ use tutor_agent::{AgentEvent, TurnOutcome};
 
 use crate::codev_agent::{self, StartSpec};
 
+pub mod claude_code;
+
 /// One task of the suite.
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -236,6 +238,8 @@ pub struct RunConfig {
     pub scratch: PathBuf,
     /// Follow-up turns after a question (`ask_human`).
     pub max_followups: u32,
+    /// The read-only sub-agents on the provider's light model (`StartSpec.light_subagents`).
+    pub light_subagents: bool,
 }
 
 /// The tokens of a run, summed over its requests.
@@ -356,6 +360,7 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
             work: true,
         })],
         unguided: true,
+        light_subagents: cfg.light_subagents,
         ollama_host: Some(tutor_llm::chat::ollama_host()),
         lang: Some("en".into()),
         ..Default::default()
@@ -394,8 +399,8 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
                 AgentEvent::Usage { request, .. } => meter.request(&request),
                 AgentEvent::Subagent {
                     call,
-                    step: tutor_agent::tool::SubagentStep::Usage { turn },
-                } => meter.subagent(&call, &turn),
+                    step: tutor_agent::tool::SubagentStep::Usage { turn, model },
+                } => meter.subagent_on(&call, &turn, model.as_deref()),
                 AgentEvent::ToolStart { name, .. } => *r.tools.entry(name).or_default() += 1,
                 AgentEvent::Question { .. } => question = true,
                 AgentEvent::Notice { text } => r.notices.push(text),
@@ -573,6 +578,12 @@ mod tests {
         let langs: std::collections::BTreeSet<&str> =
             ts.iter().map(|t| t.language.as_str()).collect();
         assert!(langs.len() >= 4, "{langs:?}");
+        // H8: the hard ones — changes across files, a symptom to debug, a request that needs the docs
+        let hard = ts
+            .iter()
+            .filter(|t| ["multi-file", "debug", "ambiguous"].contains(&t.category.as_str()))
+            .count();
+        assert!(hard >= 5, "{hard} hard tasks");
     }
 
     #[test]

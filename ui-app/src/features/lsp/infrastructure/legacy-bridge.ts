@@ -8,6 +8,7 @@
    `window` NO ACTO (a pasta abre de forma assíncrona). */
 
 import { toast, esc } from "../../../core";
+import { services } from "../../../app/services";
 import { translator } from "../../../app/i18n";
 import { positionToOffset } from "../domain/positions";
 import { LSP_OVERRIDE_MESSAGES } from "../application/override-messages";
@@ -28,7 +29,6 @@ interface Globals {
   stPos?: () => void;
   writeFile?: (key: string, content: string) => void;
   show?: (id: string | null) => void;
-  vsxFmt?: () => void;
   CMD?: [string, string, () => void, string?][];
 }
 const G = window as unknown as Globals;
@@ -82,7 +82,7 @@ export const editor: EditorPort = {
     // como uma edição: o editor actualiza o FS, repinta, e o servidor recebe o didChange
     ta.dispatchEvent(new Event("input", { bubbles: true }));
   },
-  builtinFormat: () => G.vsxFmt?.(),
+  builtinFormat: () => services.ext?.format(),
   /* a faixa no topo da vista do ficheiro (antes do `.ed`): o servidor em falta, ou um servidor que o
      projecto pede e espera pela aprovação (`kind: "approval"`, com «Review…») */
   notice: (key, n, onDismiss, acts) => {

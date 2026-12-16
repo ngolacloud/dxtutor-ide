@@ -70,10 +70,10 @@ export const decoratedMerge = (src: string, author?: string): Commit | null => s
 
 /* ───── sistema de ficheiros virtual + agentes (catálogo de autores) ───── */
 export const files = (): Record<string, FileEntry> => G.FS;
-export const agents = (): Record<string, { n: string; col: string }> => G.AGENTS;
+export const agents = (): Record<string, { n: string; col: string }> => services.team!.AGENTS;
 
 /* ───── helpers de apresentação do monólito (ícone/caminho curto/tempo relativo) ───── */
-export const fIcon = (path: string): string => G.fIcon(path);
+export const fIcon = (path: string): string => services.explorer!.fIcon(path);
 export const short = (path: string): string => G.short(path);
 export const rel = (t: number): string => G.rel(t);
 
@@ -91,7 +91,7 @@ export const termRefreshPrompt = (): void => G.termRefreshPrompt();
 export const panes = (): Record<string, () => void> => G.RP;
 
 /* ───── acções disparadas pelos onclick inline do pane (resolvidas no acto) ───── */
-export const openDiff = (p: string): void => G.openDiff(p);
+export const openDiff = (p: string): void => services.diff!.openDiff(p);
 export const openPath = (p: string): void => G.openPath(p);
 
 /* ───── publicação da superfície pública da feature no `window` ─────
@@ -133,7 +133,7 @@ export const rootKey = (): string => (typeof G.ROOT === "string" ? G.ROOT : "");
 /** O `discard` publicado (o do motor: repõe o ficheiro do último commit) de uma chave do FS. */
 export const decoratedDiscard = (p: string): void => services.scm!.discard(p);
 /** Abre o diff de um ficheiro (caminho relativo à pasta). */
-export const openDiffRel = (rel: string): void => G.openDiff(rootKey() + rel);
+export const openDiffRel = (rel: string): void => services.diff!.openDiff(rootKey() + rel);
 /** Abre um ficheiro (caminho relativo à pasta) numa linha. */
 export const openRel = (rel: string, line?: number): void => (G.openPath as (p: string, l?: number) => void)((G.ROOT as string) + rel, line);
 

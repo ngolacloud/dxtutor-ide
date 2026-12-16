@@ -7,8 +7,7 @@
 //! The messages themselves (files, cursor, control, WebRTC signalling) are opaque JSON for the UI.
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine};
-use chacha20poly1305::aead::rand_core::RngCore;
-use chacha20poly1305::aead::{Aead, AeadCore, KeyInit, OsRng};
+use chacha20poly1305::aead::{Aead, Generate, KeyInit};
 use chacha20poly1305::{ChaCha20Poly1305, Key, Nonce};
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
@@ -59,14 +58,13 @@ pub struct Crypto(ChaCha20Poly1305);
 
 impl Crypto {
     pub fn new(key: &[u8]) -> Result<Self, String> {
-        if key.len() != 32 {
-            return Err("the token key has the wrong size".into());
-        }
-        Ok(Self(ChaCha20Poly1305::new(Key::from_slice(key))))
+        let key = Key::try_from(key).map_err(|_| "the token key has the wrong size".to_string())?;
+        Ok(Self(ChaCha20Poly1305::new(&key)))
     }
     /// nonce (12 bytes) followed by the ciphertext and tag
     pub fn seal(&self, plain: &[u8]) -> Vec<u8> {
-        let n = ChaCha20Poly1305::generate_nonce(&mut OsRng);
+        // a fresh random nonce from the system RNG for every frame (getrandom; panics only if the OS RNG fails)
+        let n = Nonce::generate();
         let mut out = n.to_vec();
         out.extend(self.0.encrypt(&n, plain).expect("chacha20poly1305 encrypt"));
         out
@@ -76,7 +74,7 @@ impl Crypto {
             return None;
         }
         let (n, c) = data.split_at(12);
-        self.0.decrypt(Nonce::from_slice(n), c).ok()
+        self.0.decrypt(&Nonce::try_from(n).ok()?, c).ok()
     }
 }
 
@@ -138,8 +136,7 @@ impl Pair {
     /// Starts hosting. Returns the token to give to the other developer.
     pub async fn host(&self, name: &str, port: Option<u16>, ev: Events) -> Result<String, String> {
         self.stop();
-        let mut key = [0u8; 32];
-        OsRng.fill_bytes(&mut key);
+        let key = Key::generate();
         let crypto = Arc::new(Crypto::new(&key)?);
         let want = port.unwrap_or(DEFAULT_PORT);
         let listener = match TcpListener::bind(("0.0.0.0", want)).await {

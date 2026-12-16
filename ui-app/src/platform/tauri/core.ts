@@ -43,3 +43,16 @@ export async function listen(event: string, handler: (payload: unknown) => void)
   const off = await tauri.event.listen(event, (e) => handler(e.payload));
   return typeof off === "function" ? (off as () => void) : () => {};
 }
+
+/**
+ * Um canal de mensagens do Rust para esta página (`tauri::ipc::Channel`): passa-se como argumento de um comando e
+ * só quem o criou recebe o que o Rust lhe manda, pela ordem em que foi enviado — ao contrário de um evento, que
+ * acorda todos os que o ouvem. Devolve `null` fora do desktop (ou num IPC sem canais).
+ */
+export function channel<T>(onMessage: (message: T) => void): unknown {
+  const core = window.__TAURI__?.core as { Channel?: new () => { onmessage: (m: T) => void } } | undefined;
+  if (!core?.Channel) return null;
+  const ch = new core.Channel();
+  ch.onmessage = onMessage;
+  return ch;
+}

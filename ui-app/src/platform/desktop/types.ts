@@ -73,7 +73,6 @@ declare global {
   const LS: { get: (k: string, d?: any) => any; set: (k: string, v: unknown) => void };
   const PROV: Record<string, Prov>;
   const ENVS: Envs;
-  const AGENTS: Record<string, { n: string }>;
   var ACTIVE: string;
   const rel: (t: number) => string;
   const changes: () => string[];
@@ -81,7 +80,6 @@ declare global {
   const use: (p: string, tok: number) => void;
   const goPane: (p: string) => void;
   let SAMPLE: ((input: string | SampleMsg[], o?: SampleOpts) => Promise<any>) | null;
-  let LIVE_OK: boolean;
   // Globais function-declaradas (vivem no window): re-atribuíveis a partir do módulo.
   var termRefreshPrompt: () => void;
   var card: (w: string, html: string) => { el: HTMLElement; bd: HTMLElement; tools: HTMLElement };
@@ -91,7 +89,5 @@ declare global {
   var gfFinish: (b?: string, author?: string) => CommitNode | null;
   var updateAgentUI: (...a: any[]) => void;
   var JSZip: unknown;
-  // Donas de features/checkpoint.ts, lidas por nome livre pelo selftest (passo `checkpoint`).
-  var checkpoint: (label: string) => number;
   // Donas de features/codereview.ts, lidas pelo selftest (passo `codereview`).
 }

@@ -2,7 +2,7 @@
    As portas em escuta (`ports_list`, o mesmo do Services) e o browser do sistema (pelo `exec`, como o painel). Sem
    `window` (o cliente tipado é que o toca, fora da subárvore). */
 
-import { invoke, isDesktop, type Invoker } from "../../../platform/tauri/core";
+import { invoke, isDesktop, listen, type Invoker } from "../../../platform/tauri/core";
 import { parsePreviewUrl, type SeenPort } from "../domain/url";
 import type { ExternalPort, PortsPort } from "../application/ports";
 
@@ -31,3 +31,16 @@ export interface SnapshotResult { width: number; height: number; data: string; b
 export const tauriSnapshot = (inv: Invoker = invoke) =>
   (region: { x: number; y: number; width: number; height: number }, viewport: number): Promise<SnapshotResult> =>
     inv<SnapshotResult>("preview_snapshot", { region, viewport });
+
+/** H7: os pedidos da ferramenta `preview` do Co-Dev e a resposta (a imagem, ou o motivo). */
+export const listenAgentShots = (handler: (payload: unknown) => void): Promise<() => void> =>
+  listen("codev-agent://preview", handler);
+export const tauriAgentReply = (inv: Invoker = invoke) =>
+  (request: string, r: { data?: string; width?: number; height?: number; error?: string }): Promise<boolean> =>
+    inv<boolean>("codev_agent_preview_reply", {
+      request,
+      data: r.data ?? null,
+      width: r.width ?? null,
+      height: r.height ?? null,
+      error: r.error ?? null,
+    });

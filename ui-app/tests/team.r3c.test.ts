@@ -41,7 +41,8 @@ describe(".dxtutor/team.json", () => {
 describe("na cadeia real", () => {
   let w: any;
   let TMod: any; // eslint-disable-line @typescript-eslint/no-explicit-any — o módulo da cadeia do bootApp (U7e)
-  beforeEach(async () => { w = await bootApp(); TMod = await import("../src/features/team"); });
+  let TasksMod: any; // eslint-disable-line @typescript-eslint/no-explicit-any — o módulo da cadeia do bootApp (U7p9)
+  beforeEach(async () => { w = await bootApp(); TMod = await import("../src/features/team"); TasksMod = await import("../src/features/tasks"); });
   afterEach(() => { delete w.DXR; });
 
   const open = () => document.dispatchEvent(new window.CustomEvent("dx:workspace", { detail: { root: "/proj" } }));
@@ -50,16 +51,16 @@ describe("na cadeia real", () => {
     w.DXR = { root: "/proj", projectCmd: (k: string) => (k === "test" ? { cmd: "cargo test" } : null) };
     w.writeFile(w.ROOT + ".dxtutor/team.json", JSON.stringify({ agents: { qa: { paths: ["e2e/**"], cmds: ["npm run e2e"] } } }));
     open();
-    expect(w.AGENTS.be.paths).toEqual(expect.arrayContaining(["crates/**", "Cargo.toml"])); // a fixture tem crates/ e um Cargo.toml na raiz
-    expect(w.AGENTS.be.cmds).toEqual(["cargo test"]);
-    expect(w.AGENTS.qa.paths).toEqual(["e2e/**"]);
-    expect(w.AGENTS.qa.cmds).toEqual(["npm run e2e"]);
+    expect(TMod.AGENTS.be.paths).toEqual(expect.arrayContaining(["crates/**", "Cargo.toml"])); // a fixture tem crates/ e um Cargo.toml na raiz
+    expect(TMod.AGENTS.be.cmds).toEqual(["cargo test"]);
+    expect(TMod.AGENTS.qa.paths).toEqual(["e2e/**"]);
+    expect(TMod.AGENTS.qa.cmds).toEqual(["npm run e2e"]);
     expect(TMod.inScope("qa", w.ROOT + "e2e/login.spec.ts")).toBe(true);
   });
 
   it("com pasta, gravar a equipa escreve .dxtutor/team.json no projecto", () => {
     w.DXR = { root: "/proj" };
-    w.AGENTS.db.paths = ["sql/**"];
+    TMod.AGENTS.db.paths = ["sql/**"];
     TMod.saveTeam();
     const saved = parseTeamJson(w.FS[w.ROOT + ".dxtutor/team.json"].content)!;
     expect(saved.db.paths).toEqual(["sql/**"]);
@@ -76,7 +77,7 @@ describe("na cadeia real", () => {
 
   it("Tasks: sem custo medido, o conselho não inventa tokens nem dólares", () => {
     const it = w.mkIssue({ title: "Lista", agent: "be", sprint: 0, stage: "todo" });
-    w.openIssue(it.id);
+    TasksMod.openIssue(it.id);
     const t = document.body.textContent || "";
     expect(t).toMatch(/no measured cost for Backend in this project yet/);
     expect(t).not.toMatch(/≈1\.2k tokens|≈\d[\d.]*k? tokens · ~\$/);
@@ -86,7 +87,7 @@ describe("na cadeia real", () => {
     const it = w.mkIssue({ title: "Paginar", agent: "be", sprint: 0, stage: "dev" });
     // um backlog antigo ainda traz `usd` (da taxa fixa): já não aparece em lado nenhum
     it.cost = { tok: 12345, usd: 0.19, sec: 3, runs: 1, by: { claude: 12345 } };
-    w.openIssue(it.id);
+    TasksMod.openIssue(it.id);
     const view = document.body.textContent || "";
     expect(view).toContain("12.3k");
     expect(view).not.toMatch(/Estimated spend|example values|\$0\.19/);
@@ -98,7 +99,7 @@ describe("na cadeia real", () => {
     expect(pane.querySelector(`.tk-row[data-on="${it.id}"] .tk-c`)?.textContent).toBe("12.3k");
     // o conselho usa os tokens medidos, sem dólares
     const other = w.mkIssue({ title: "Outra", agent: "be", sprint: 0, stage: "todo", pts: it.pts });
-    w.openIssue(other.id);
+    TasksMod.openIssue(other.id);
     expect(document.body.textContent).toMatch(/Delegate: ≈[\d.]+k? tokens vs ~\d+ min of yours/);
     expect(document.body.textContent).not.toMatch(/tokens · ~\$/);
   });

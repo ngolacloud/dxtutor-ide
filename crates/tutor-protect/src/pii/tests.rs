@@ -160,6 +160,24 @@ fn a_request_body_keeps_images_and_the_signed_reasoning() {
 }
 
 #[test]
+fn the_web_search_results_are_the_servers_and_get_no_placeholders() {
+    let result = serde_json::json!({"type": "web_search_tool_result", "tool_use_id": "srv1", "content": [
+        {"type": "web_search_result", "url": "https://loja.ao", "title": "contacto: vendas@loja.ao", "encrypted_content": "Eq"},
+    ]});
+    let mut v = serde_json::json!({"messages": [{"role": "assistant", "content": [
+        result.clone(),
+        {"type": "text", "text": "escreve a vendas@loja.ao", "citations": [
+            {"type": "web_search_result_location", "url": "https://loja.ao", "cited_text": "vendas@loja.ao", "encrypted_index": "Eq"}
+        ]},
+    ]}]});
+    let o = pseudonymize_json(&mut v);
+    assert_eq!(o.replaced, 1, "only the text");
+    let c = &v["messages"][0]["content"];
+    assert_eq!(c[0], result);
+    assert_eq!(c[1]["citations"][0]["cited_text"], "vendas@loja.ao");
+}
+
+#[test]
 fn a_streamed_answer_is_restored_wherever_it_is_cut() {
     let (text, _) = pseudonymize("Escreve a pedro@loja.ao e a +244 924 000 111.");
     let want = restore(&text);

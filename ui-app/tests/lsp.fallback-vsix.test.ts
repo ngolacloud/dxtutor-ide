@@ -5,13 +5,14 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { bootApp } from "./harness";
 import { vsixZip } from "./fixtures/vsix";
 
-let w: any; // eslint-disable-line @typescript-eslint/no-explicit-any -- a janela do harness
+let w: any;
+let X: typeof import("../src/features/ext"); // eslint-disable-line @typescript-eslint/no-explicit-any -- a janela do harness
 let DP: any; // eslint-disable-line @typescript-eslint/no-explicit-any
 let FB: typeof import("../src/features/lsp/fallback");
 
 beforeEach(async () => {
-  delete (window as any).EXS; // eslint-disable-line @typescript-eslint/no-explicit-any
   w = await bootApp();
+  X = await import("../src/features/ext"); // a superfície da feature, fresca da cadeia do bootApp (U7p7: já não no window)
   DP = (await import("../src/app/desktop")).desktopPorts;
   FB = await import("../src/features/lsp/fallback");
   vi.spyOn(w, "toast").mockImplementation(() => {});
@@ -21,7 +22,7 @@ afterEach(() => vi.restoreAllMocks());
 type Zip = { file: (p: string) => { async: () => Promise<string> } | null; files: Record<string, unknown> };
 async function install(zip: Zip): Promise<void> {
   DP.ext = { loadJSZip: async () => ({ loadAsync: async () => zip }) };
-  await w.loadVsix(new Uint8Array());
+  await X.loadVsix(new Uint8Array());
 }
 const row = (n: number) => document.querySelectorAll("#ed-hl .l")[n].innerHTML;
 

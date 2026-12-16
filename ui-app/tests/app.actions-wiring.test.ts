@@ -41,9 +41,9 @@ describe("cablagem das acções partilhadas (U5b)", () => {
     for (const v of ["studio", "team", "graph", "welcome"]) { const h = host(); w.VIEW[v]({ id: v, kind: v }, h); assertWired(h); }
   });
 
-  it("tasks: o filtro de sprint escreve TK.sprint (número) e redesenha", () => {
+  it("tasks: o filtro de sprint escreve TK.sprint (número) e redesenha", async () => {
     /* os botões de sprint vêm do backlog (ADR-0006, R3c): sem issues só há «All» */
-    const agent = Object.keys(w.AGENTS).find((k) => k !== "lead" && k !== "tutor")!;
+    const agent = Object.keys((await import("../src/features/team")).AGENTS).find((k) => k !== "lead" && k !== "tutor")!;
     w.BL.issues.push({ id: "DX-1", title: "x", type: "feature", pts: 1, stage: "todo", sprint: 0, agent, attempts: 0, tests: [], res: "", note: "" });
     w.RP.tasks();
     click(document.querySelector('#pane-tasks [data-action="tasks:sprint"][data-on="0"]'));

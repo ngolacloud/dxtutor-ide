@@ -1,9 +1,8 @@
 /* ═════════ dxtutor IDE — feature: Team / harness (equipa de assistentes) ═════════
    Motor invertido de `app.ts` (3ª/4ª inversão, como scm/debug/ext). O mais entrelaçado:
    `AGENTS` é DECORADO por app.ts (Object.assign(AGENTS.be,…)) e LIDO por board.ts/codev.ts
-   e pelo router → window-backing obrigatório. A feature avalia ANTES de app.ts; `AGENTS`
-   nasce `const AGENTS=(window.AGENTS={…})` (literal puro, sem reads eager) para que a
-   decoração e os ~43 usos externos resolvam o MESMO objecto global. `agentStore.persona='lead'` (desde a U7i do ADR-0004 no dono, sem o window)
+   e pelo router. Desde a U7p13 do ADR-0004 o `AGENTS` já não está no window: é um export, e quem
+   avalia antes deste módulo lê-o pelo `services.team` no acto (o objecto é um só, mudado no sítio). `agentStore.persona='lead'` (desde a U7i do ADR-0004 no dono, sem o window)
    inicializa o assistente activo. Globais do resíduo (short/norm/palette/$/esc/PROV/CAPL/
    CAP/TASKP/rankModels/show/cur) resolvem por window em runtime (@ts-nocheck, late-binding).
 
@@ -21,7 +20,7 @@
    o v5/v6 aplicavam com estes dados vivem agora nos donos das funções (U4g3/U4g4): o board.ts
    (revisão/explicação/codeGuard no runner) e o codev.ts (tecto do setMode, direitos no doTool;
    o codeGuard no runMission saiu com o motor de missões, ADR-0006 R1b); o `codeGuard` e o arranque do `explain` vivem aqui. O
-   `applyTemplate` publica-se como `window.applyTemplate=` (base + o acerto do `explain`, que
+   `applyTemplate` é um export (base + o acerto do `explain`, que
    era a decoração do v6). ALWAYS/AG0 ficam léxicos (só usados
    aqui dentro). `RUN`/`DECS` não tinham contrato ambiente em pair.ts — acrescentados; `BL`
    lê-se via `window.BL` como tasks.ts já fazia (sem novo ambiente). */
@@ -37,6 +36,7 @@ import { translator } from "../app/i18n";
 import { TEAM_MESSAGES } from "./team.messages";
 import { services } from "../app/services";
 import { diffLines } from "./diff/domain/diff";
+import { hlLine } from "./syntax";
 import { TEAM_DESKTOP_MESSAGES } from "./team.desktop-messages";
 import { agentStore } from "../app/store";
 import { MODES, DECS } from "./codev";
@@ -47,7 +47,7 @@ const mdk = translator(TEAM_DESKTOP_MESSAGES);
 interface Agent { n: string; d: string; col: string; paths: string[]; cmds: string[]; task: string; model: string; max: number }
 // cores em var(--token) do tema (theme.ts) em vez de hex fixo — mudam ao trocar de tema;
 // excepção: `be` fica no hex de marca do Rust (cor da linguagem no GitHub), não é um token de tema.
-const AGENTS: Record<string, Agent> = (window.AGENTS = {
+export const AGENTS: Record<string, Agent> = {
   lead:{n:'Co-Dev',d:'Orquestrador: decompõe, delega e integra',col:'var(--accent)',paths:[],cmds:[],task:'arch',model:'auto',max:20},
   arq:{n:'Arquitecto',d:'Requisitos, arquitectura, ADRs e backlog',col:'var(--accent-hover)',paths:[],cmds:[],task:'arch',model:'auto',max:4},
   be:{n:'Backend',d:'Serviços, APIs e lógica do backend',col:'#dea584',paths:[],cmds:[],task:'code',model:'auto',max:6},
@@ -55,7 +55,7 @@ const AGENTS: Record<string, Agent> = (window.AGENTS = {
   fe:{n:'Frontend',d:'Interface e Design System',col:'var(--blue)',paths:[],cmds:[],task:'ui',model:'auto',max:6},
   qa:{n:'QA',d:'Testes automáticos',col:'var(--yellow)',paths:[],cmds:[],task:'test',model:'auto',max:6},
   ops:{n:'Plataforma',d:'Infra, CI/CD e deploy',col:'var(--purple)',paths:[],cmds:[],task:'ops',model:'auto',max:4},
-  tutor:{n:'Tutor',d:'Explica e orienta; nunca escreve por ti',col:'var(--cyan)',paths:[],cmds:[],task:'teach',model:'auto',max:0}});
+  tutor:{n:'Tutor',d:'Explica e orienta; nunca escreve por ti',col:'var(--cyan)',paths:[],cmds:[],task:'teach',model:'auto',max:0}};
 /* os escopos (onde escreve, que comandos corre) vêm do projecto (ADR-0006, R3c): sem pasta, os
    padrões genéricos; ao abrir uma pasta, derivados da estrutura dela (applyProjectTeam) e o
    `.dxtutor/team.json` do projecto por cima. Eram os do projecto de demonstração. */
@@ -224,12 +224,12 @@ function teamView(t: unknown, host: HTMLElement): void {
 const RV = window as unknown as {
   BL: { issues: { id: string; title: string; branch?: string | null; stage: string }[] };
   GIT: { trees: Record<string, Record<string, string>> };
-  extOf: (p: string) => string; hlLine: (l: string, ext: string) => string; short: (p: string) => string;
+  extOf: (p: string) => string; short: (p: string) => string;
 };
 /** A revisão de uma issue: o diff do ramo contra o develop, com «Validate and merge». */
 function reviewView(t: Tab, host: HTMLElement): void {
   const it = RV.BL.issues.find((i) => i.id === t.issue), GIT = RV.GIT, tr = it && GIT.trees[it.branch as string], dv = GIT.trees.develop, files = tr ? Object.keys(tr).filter((p) => tr[p] !== dv[p]) : [];
-  host.innerHTML = `<div class="diff"><div class="diff-h"><b style="color:var(--fg)" class="notr">${it ? esc(it.id + ' · ' + it.title) : ''}</b><span class="tag notr">${it ? esc(it.branch || '') : ''} → develop</span><span class="sp" style="flex:1"></span>${it && it.stage === 'func' ? `<button class="mini pri" data-action="team:approve" data-on="${esc(it.id)}">${msg("validateAndMerge")}</button><button class="mini" data-action="team:reject" data-on="${esc(it.id)}">${msg("reject")}</button>` : ''}</div>${files.length ? files.map((p) => { const d = diffLines(dv[p] || '', (tr as Record<string, string>)[p]), ext = RV.extOf(p); return `<div class="diff-h" style="padding-top:14px"><b style="color:var(--accent-hover)">${esc(RV.short(p))}</b><span style="color:var(--green)">+${d.filter((x) => x[0] === '+').length}</span><span style="color:var(--red)">−${d.filter((x) => x[0] === '-').length}</span></div>` + d.map((x) => `<div class="dl ${x[0] === '+' ? 'add' : x[0] === '-' ? 'del' : ''}"><span class="n">${x[2]}</span><span class="n">${x[3]}</span><span class="s">${x[0]}</span><span>${RV.hlLine(x[1], ext) || ' '}</span></div>`).join(''); }).join('') : '<div class="sec-empty">Nothing to review: the branch was already merged or has no changes.</div>'}</div>`;
+  host.innerHTML = `<div class="diff"><div class="diff-h"><b style="color:var(--fg)" class="notr">${it ? esc(it.id + ' · ' + it.title) : ''}</b><span class="tag notr">${it ? esc(it.branch || '') : ''} → develop</span><span class="sp" style="flex:1"></span>${it && it.stage === 'func' ? `<button class="mini pri" data-action="team:approve" data-on="${esc(it.id)}">${msg("validateAndMerge")}</button><button class="mini" data-action="team:reject" data-on="${esc(it.id)}">${msg("reject")}</button>` : ''}</div>${files.length ? files.map((p) => { const d = diffLines(dv[p] || '', (tr as Record<string, string>)[p]), ext = RV.extOf(p); return `<div class="diff-h" style="padding-top:14px"><b style="color:var(--accent-hover)">${esc(RV.short(p))}</b><span style="color:var(--green)">+${d.filter((x) => x[0] === '+').length}</span><span style="color:var(--red)">−${d.filter((x) => x[0] === '-').length}</span></div>` + d.map((x) => `<div class="dl ${x[0] === '+' ? 'add' : x[0] === '-' ? 'del' : ''}"><span class="n">${x[2]}</span><span class="n">${x[3]}</span><span class="s">${x[0]}</span><span>${hlLine(x[1], ext) || ' '}</span></div>`).join(''); }).join('') : '<div class="sec-empty">Nothing to review: the branch was already merged or has no changes.</div>'}</div>`;
 }
 VIEW.team = teamView;
 VIEW.review = reviewView;
@@ -245,7 +245,7 @@ export function codeGuard(what: string): boolean {
 }
 
 /* o harness que o Co-Dev e as tarefas lêem (ADR-0004, U7h): avaliam antes deste módulo, por isso usam o registo */
-services.team = { HARN, MORD, RIGHTS, RIGHT_RE, isHuman, harnessCheck, harnessCmd, agentSys, agentPill, openTeam, reviewIssue, pickAgent };
+services.team = { AGENTS, HARN, MORD, RIGHTS, RIGHT_RE, isHuman, harnessCheck, harnessCmd, agentSys, agentPill, openTeam, reviewIssue, pickAgent };
 
 /* O HARN hidrata do LS logo ao carregar (o LS nasce em app/store, antes de tudo): quem o lê
    directamente — o tecto no setMode, o boot5, as políticas do board — vê já os valores
@@ -257,7 +257,6 @@ hydrateHarn();
    as acções fazem o mesmo, no acto. */
 const TA = window as unknown as {
   LS: { set: (k: string, v: unknown) => void }; ROOT: string; cur: unknown;
-  AGENTS: Record<string, { paths: string[]; cmds: string[]; model: string; max: number }>;
 };
 const lines = (v: string): string[] => v.split('\n').map((s) => s.trim()).filter(Boolean);
 registerActions({
@@ -268,10 +267,10 @@ registerActions({
   "team:explain": { click: () => { HARN.explain = !HARN.explain; TA.LS.set('harn5', HARN); services.tabs!.rerender('team'); } },
   "team:probe": { input: (c) => void scopeProbe(c.value) },
   "team:talk": { click: (c) => { agentStore.persona = c.on; agentPill(); callGlobal('show', TA.cur); } },
-  "team:paths": { change: (c) => { TA.AGENTS[c.on].paths = lines(c.value); saveTeam(); } },
-  "team:cmds": { change: (c) => { TA.AGENTS[c.on].cmds = lines(c.value); saveTeam(); } },
-  "team:model": { change: (c) => { TA.AGENTS[c.on].model = c.value; saveTeam(); } },
-  "team:max": { change: (c) => { TA.AGENTS[c.on].max = +c.value; saveTeam(); } },
+  "team:paths": { change: (c) => { AGENTS[c.on].paths = lines(c.value); saveTeam(); } },
+  "team:cmds": { change: (c) => { AGENTS[c.on].cmds = lines(c.value); saveTeam(); } },
+  "team:model": { change: (c) => { AGENTS[c.on].model = c.value; saveTeam(); } },
+  "team:max": { change: (c) => { AGENTS[c.on].max = +c.value; saveTeam(); } },
   "team:approve": { click: (c) => { callGlobal('approveIssue', c.on); services.tabs!.closeTab('review'); } },
   "team:reject": { click: (c) => void callGlobal('rejectIssue', c.on) },
   "team:runTests": { click: () => void callGlobal('handlePrompt', '/test') },

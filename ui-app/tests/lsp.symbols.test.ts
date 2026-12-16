@@ -226,7 +226,7 @@ describe("símbolos — Outline pela porta desktopPorts.outline", () => {
     vi.useFakeTimers();
     w = await bootApp();
     desktopPorts = (await import("../src/app/desktop")).desktopPorts as Record<string, any>;
-    w.buildExplorer();
+    (await import("../src/features/explorer")).buildExplorer(); // a da cadeia do bootApp (U7p12)
     w.DXR = { root: "/proj" };
   });
   afterEach(() => {

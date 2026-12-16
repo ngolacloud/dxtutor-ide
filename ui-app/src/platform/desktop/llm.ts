@@ -269,14 +269,13 @@ async function desktopSample(input: string | SampleMsg[], o: SampleOpts = {}) {
   return { text: total, provider: k, inputTokens: tin, outputTokens: tout };
 }
 SAMPLE = desktopSample;
-LIVE_OK = true;
 /** UI prov-key → campo da config real (camelCase). Ollama não tem chave (é local). */
 const CFG_FIELD: Record<string, "anthropicKey" | "openaiKey" | "geminiKey" | "gatewayKey"> = { claude: "anthropicKey", codex: "openaiKey", gemini: "geminiKey", gateway: "gatewayKey" };
 /* a porta desktop do Co-Dev (ADR-0004, U4h5): o codev.ts consulta-a no updateAgentUI/testProv que
    publica e o app.ts no provState/VIEW.settings — antes eram reatribuídos no `window`. Corpos
    iguais; a versão simulada chega como último argumento (o provState/testProv reais nunca a
-   usaram; o updateAgentUI real deixa de passar argumentos à base, que não os lê). O SAMPLE e o
-   LIVE_OK acima são estado que o desktop configura, não decorações. */
+   usaram; o updateAgentUI real deixa de passar argumentos à base, que não os lê). O SAMPLE acima
+   é estado que o desktop configura, não uma decoração. */
 const codevLlm: CodevDesktop = {
 provState(k) { return !allowedBy(POLICY, k) ? gtxt("blocked") : PROV[k].local ? "local" : R.keys[k] ? "live" : "no key"; },
 updateAgentUI(_updateAgentUI) {

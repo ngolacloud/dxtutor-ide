@@ -7,6 +7,7 @@
 import { esc } from "../../../core";
 import { age, runTitle, statusOf, type AgentRun } from "../domain/agents";
 import type { WorktreeInfo } from "../application/ports";
+import type { AcpRun } from "../domain/acp";
 import type { AgentsKey } from "./messages";
 
 type T = (k: AgentsKey, p?: Record<string, string | number>) => string;
@@ -31,9 +32,19 @@ function kept(w: WorktreeInfo, t: T): string {
 }
 
 /** Desenha (ou tira) a faixa. `canStart`: há uma CLI instalada e uma pasta aberta. */
-export function renderStrip(o: { runs: AgentRun[]; leftovers: WorktreeInfo[]; canStart: boolean; now: number; t: T }): void {
+/** W4: um agente ACP (a conversa num separador; as escritas no editor). */
+function acpCard(r: AcpRun, now: number, t: T): string {
+  const st = r.stopped ? "done" : r.busy ? "working" : "quiet";
+  const action = r.stopped
+    ? `<button class="agx-x" data-action="agents:acp-dismiss" data-on="${esc(r.id)}" title="${esc(t("dismiss"))}" aria-label="${esc(t("dismiss"))}">✕</button>`
+    : `<button class="agx-x" data-action="agents:acp-stop" data-on="${esc(r.id)}" title="${esc(t("stop"))}" aria-label="${esc(t("stop"))}">■</button>`;
+  return `<span class="agx-card st-${st}"><button class="agx-pick" data-action="agents:acp-open" data-on="${esc(r.id)}" title="${esc(r.command)}"><span class="agx-dot"></span><span class="agx-l notr">${esc(r.label)}</span><span class="agx-m">${esc(t("acpTag"))} · ${esc(age(r.startedAt, now))}</span></button>${action}</span>`;
+}
+
+export function renderStrip(o: { runs: AgentRun[]; acp?: AcpRun[]; leftovers: WorktreeInfo[]; canStart: boolean; now: number; t: T }): void {
   let host = document.getElementById(ID);
-  if (!o.runs.length && !o.leftovers.length && !o.canStart) {
+  const acp = o.acp ?? [];
+  if (!o.runs.length && !acp.length && !o.leftovers.length && !o.canStart) {
     host?.remove();
     return;
   }
@@ -49,6 +60,7 @@ export function renderStrip(o: { runs: AgentRun[]; leftovers: WorktreeInfo[]; ca
   host.innerHTML =
     `<span class="agx-h">${esc(o.t("strip"))}</span>` +
     o.runs.map((r) => card(r, o.now, o.t)).join("") +
+    acp.map((r) => acpCard(r, o.now, o.t)).join("") +
     o.leftovers.map((w) => kept(w, o.t)).join("") +
     (o.canStart ? `<button class="agx-add" data-action="agents:start" title="${esc(o.t("start"))}">${esc(o.t("startShort"))}</button>` : "");
 }

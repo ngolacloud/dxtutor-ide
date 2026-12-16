@@ -27,7 +27,8 @@ const has = (p: string, re: RegExp) => !!FS[p] && re.test(FS[p].content);
    `drawProblems` pelos problemas reais do workspace (cargo check, tsc, eslint…).
    Com «YAML checks» ligado (funcionalidade do dxtutor no pane Extensions; era a extensão YAML a
    fingir — ADR-0006, R6b): tabs na indentação e Deployments k8s sem resources, lidos do conteúdo real dos ficheiros. Era a decoração do v6.ts (ADR-0004, U4g5). */
-const builtinOn = (key: string): boolean => (window as unknown as { builtinOn: (key: string) => boolean }).builtinOn(key);
+/** as funcionalidades do dxtutor (`features/ext.ts`, que regista `services.ext`; U7p7 do ADR-0004) */
+const builtinOn = (key: string): boolean => !!services.ext?.builtinOn(key);
 type Diag = { p: string; line: number; sev: string; msg: string };
 const diagnosticsBase = function (): Diag[] {
   const d: { p: string; line: number; sev: string; msg: string }[] = [];

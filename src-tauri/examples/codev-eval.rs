@@ -3,8 +3,10 @@
 //!
 //! ```text
 //! cargo run -p dxtutor-ide --example codev-eval -- verify [--only id,id]
-//! cargo run -p dxtutor-ide --example codev-eval -- run [--only id,id] [--provider claude] [--model M]
+//! cargo run -p dxtutor-ide --example codev-eval -- run [--only id,id] [--provider claude] [--model M] [--light-subagents]
 //!                                                     [--effort high] [--out evals/results] [--followups 1]
+//! cargo run -p dxtutor-ide --example codev-eval -- claude-code [--only id,id] [--model M] [--effort E]
+//!                                                     [--budget USD] [--claude PATH] [--out evals/results]
 //! ```
 //! `verify` needs no model: each task's unsolved project must fail its check and the reference
 //! solution must pass it. `run` spends tokens: the keys come from the keychain, the app's `keys.json`
@@ -41,6 +43,11 @@ fn main() {
     if let Some(only) = arg(&args, "--only") {
         let ids: Vec<&str> = only.split(',').map(str::trim).collect();
         tasks.retain(|t| ids.contains(&t.id.as_str()));
+    }
+    // H8: `--category multi-file,debug,ambiguous` picks the hard tasks
+    if let Some(cats) = arg(&args, "--category") {
+        let cats: Vec<&str> = cats.split(',').map(str::trim).collect();
+        tasks.retain(|t| cats.contains(&t.category.as_str()));
     }
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -80,6 +87,7 @@ fn main() {
                 max_followups: arg(&args, "--followups")
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(1),
+                light_subagents: args.iter().any(|a| a == "--light-subagents"),
             };
             let model = dxtutor_ide_lib::codev_agent::resolve_model(&provider, model.as_deref());
             let mut results = vec![];
@@ -111,8 +119,56 @@ fn main() {
             let _ = std::fs::write(out.join(eval::report_name(stamp, &model, "md")), &md);
             println!("{md}\nprojects and sessions kept in {}", scratch.display());
         }
+        Some("claude-code") => {
+            // H8: the same tasks with Claude Code (spends credit on the person's account)
+            let model = dxtutor_ide_lib::codev_agent::resolve_model(
+                "claude",
+                arg(&args, "--model").as_deref(),
+            );
+            let cfg = eval::claude_code::ClaudeCodeConfig {
+                program: arg(&args, "--claude")
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| "claude".into()),
+                model: model.clone(),
+                effort: arg(&args, "--effort"),
+                budget_usd: arg(&args, "--budget").and_then(|v| v.parse().ok()),
+                scratch: scratch.clone(),
+                timeout: arg(&args, "--timeout")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(1800),
+            };
+            let mut results = vec![];
+            for t in &tasks {
+                eprintln!("… {}", t.id);
+                let r = eval::claude_code::run_task(t, &cfg);
+                eprintln!(
+                    "{} {} — {} · {} requests · {} out tokens · {}",
+                    if r.solved { "✅" } else { "✗ " },
+                    r.id,
+                    r.outcome,
+                    r.requests,
+                    r.tokens.output,
+                    r.cost_usd.map_or("—".into(), |c| format!("${c:.3}"))
+                );
+                results.push(r);
+            }
+            let s = eval::summarize(&results);
+            let out = arg(&args, "--out")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| root.join("evals/results"));
+            let _ = std::fs::create_dir_all(&out);
+            let name = format!("claude-code-{model}");
+            let json = serde_json::json!({ "model": model, "provider": "claude-code", "summary": s, "results": results });
+            let _ = std::fs::write(
+                out.join(eval::report_name(stamp, &name, "json")),
+                serde_json::to_string_pretty(&json).unwrap(),
+            );
+            let md = eval::markdown(&name, &results, &s);
+            let _ = std::fs::write(out.join(eval::report_name(stamp, &name, "md")), &md);
+            println!("{md}\nprojects kept in {}", scratch.display());
+        }
         _ => {
-            eprintln!("usage: codev-eval verify|run [--only id,id] [--provider P] [--model M] [--effort E] [--out DIR]");
+            eprintln!("usage: codev-eval verify|run|claude-code [--only id,id] [--provider P] [--model M] [--effort E] [--out DIR]");
             std::process::exit(2);
         }
     }

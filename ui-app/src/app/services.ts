@@ -11,6 +11,8 @@ import type * as I18n from "../features/i18n";
 import type * as Workspace from "../features/workspace";
 import type * as Tabs from "../features/tabs";
 import type * as Checkpoint from "../features/checkpoint";
+import type * as Tasks from "../features/tasks";
+import type * as Diff from "../features/diff";
 import type * as Studio from "../features/studio";
 import type * as Shell from "../features/shell";
 import type * as Menus from "../features/menus";
@@ -20,6 +22,7 @@ import type * as Theme from "../features/theme";
 import type * as Infra from "../features/infra";
 import type * as Scm from "../features/scm";
 import type * as Diagnostics from "../features/diagnostics";
+import type * as Ext from "../features/ext";
 import type * as Project from "../features/project/index";
 import type * as Protect from "../features/protect/index";
 import type * as Testing from "../features/testing/index";
@@ -32,7 +35,7 @@ export interface Services {
   /** o Learning Track (features/learn.ts), lido pelo pane do tutor, que avalia antes */
   learn: Pick<typeof Learn, "LTS" | "saveLT" | "LT_BADGE" | "course" | "ltUnits" | "ltDone" | "ltSeq" | "ltPts" | "stars" | "ltOnboard" | "ltOpen" | "wantsCompletion" | "completeOpen">;
   /** o harness do projecto (features/team.ts): o Co-Dev (o resíduo e a ponte) e as tarefas lêem-no (U7h) */
-  team: Pick<typeof Team, "HARN" | "MORD" | "RIGHTS" | "RIGHT_RE" | "isHuman" | "harnessCheck" | "harnessCmd" | "agentSys" | "agentPill" | "openTeam" | "reviewIssue" | "pickAgent">;
+  team: Pick<typeof Team, "AGENTS" | "HARN" | "MORD" | "RIGHTS" | "RIGHT_RE" | "isHuman" | "harnessCheck" | "harnessCmd" | "agentSys" | "agentPill" | "openTeam" | "reviewIssue" | "pickAgent">;
   /** a sentinela e as regras de comandos, o routing e as Definições (features/codev.ts): a ponte do Co-Dev e a conta (U7h) */
   codev: Pick<typeof Codev, "STOP" | "SAFE" | "DANGER" | "provFor" | "who" | "openSettings" | "MODES" | "ROUTE" | "provState" | "agCtl" | "openManager">;
   /** as línguas da interface (features/i18n.ts), lidas pela secção Language das Definições (U7h) */
@@ -43,14 +46,18 @@ export interface Services {
   tabs: Pick<typeof Tabs, "miniOff" | "closeTab" | "rerender" | "EACT">;
   /** restaurar um checkpoint (features/checkpoint.ts), da ponte do Co-Dev (U7h) */
   checkpoint: Pick<typeof Checkpoint, "restoreCkpt">;
+  /** abrir a vista de uma issue do quadro Tasks (features/tasks.ts), do quadro (U7p9) */
+  tasks: Pick<typeof Tasks, "openIssue">;
+  /** abrir o separador de diferenças (features/diff.ts): Source Control, Co-Dev e Project (U7p9) */
+  diff: Pick<typeof Diff, "openDiff">;
   /** abrir o Studio (features/studio.ts), da ponte do Co-Dev e das tarefas (U7h) */
   studio: Pick<typeof Studio, "openStudio" | "TECH" | "KIND" | "isApp" | "sl">;
   /** o layout (features/shell.ts): o boot, os separadores e a ponte do Co-Dev (U7h) */
   shell: Pick<typeof Shell, "hydrate" | "setVar" | "badges" | "getVar">;
   /** fechar os menus (features/menus.ts): o boot, a paleta e o shell (U7h) */
   menus: Pick<typeof Menus, "closeMenus" | "buildMenubar">;
-  /** a árvore e o Outline (features/explorer.ts): os separadores e o workspace, que avaliam antes (U7l) */
-  explorer: Pick<typeof Explorer, "syncTree" | "drawOutline" | "markActive">;
+  /** a árvore, o Outline, os símbolos e os ícones (features/explorer.ts): quem avalia antes (U7l, U7p12) */
+  explorer: Pick<typeof Explorer, "syncTree" | "drawOutline" | "markActive" | "buildExplorer" | "symbols" | "fIcon">;
   /** o comando do terminal com a porta desktop (features/terminal.ts), da ponte do Co-Dev (U7m) */
   terminal: Pick<typeof Terminal, "termExec" | "echo" | "echoCmd" | "newInput">;
   /** os temas (features/theme.ts), lidos pelo config ao restaurar (U7m) */
@@ -84,7 +91,7 @@ export interface Services {
   /** o runner ao vivo do separador «Tests» do painel (features/testing, só no desktop): o «Accept & test» do Code review */
   tests: Pick<typeof Testing, "runLive">;
   /** propostas de ficheiro inteiro revistas no editor, bloco a bloco (features/codev/index.ts): o painel Explain / Code review */
-  proposals: Pick<typeof CodevIndex, "proposeInEditor">;
+  proposals: Pick<typeof CodevIndex, "proposeInEditor" | "externalHunks">;
   /** r23 F4c2: o deploy guiado (features/deploy, que avalia depois da infra): o «Promote»/«Redeploy» abrem-no */
   deploy: { open: (env: string) => void; recent: () => DeployRecord[]; subscribe: (f: () => void) => () => void };
   /** o separador Ops e a actividade Platform (features/ops, que avalia depois da infra): o «Ops ›» de um ambiente no
@@ -99,6 +106,17 @@ export interface Services {
   /** LSP P5: o Shift+Alt+F do editor é do formatador do servidor de linguagem (features/lsp, só desktop com pasta), que
    *  cai no «Format Document» do dxtutor quando não há servidor; os atalhos globais, que avaliam antes, perguntam-lhe */
   lspFormat: { handles: () => boolean };
+  /** as extensões (features/ext.ts, U7p7): as funcionalidades do dxtutor ligadas, o «Format Document», os comandos das
+   *  extensões e as contribuições da Fase 4 (realce, snippets, comentário) — lidos pelo editor, pelos diagnósticos,
+   *  pelos atalhos, pela ponte do LSP e pelo arranque */
+  ext: {
+    builtinOn: typeof Ext.isBuiltinOn;
+    format: () => void;
+    cmds: () => void;
+    highlight: typeof Ext.vsxHighlight;
+    snippet: typeof Ext.vsxSnippet;
+    toggleComment: typeof Ext.vsxToggleComment;
+  };
   /** Multi Co-Dev (fase 4): o que o painel de revisão precisa do Co-Dev (features/codev/index.ts) — o provedor e o
    *  modelo com que o revisor corre, e fechar a sessão de uma issue integrada (as reservas e a worktree saem pelas
    *  regras da fase 3) */
@@ -123,7 +141,13 @@ export interface Services {
   };
   /** a pré-visualização localhost (features/preview): abre o separador de um endereço desta máquina (o «Preview»
    *  das portas do Services e do cartão Run); sem endereço, um vazio para o escrever */
-  preview: { open: (url?: string) => boolean; close: (id: string) => void };
+  preview: {
+    open: (url?: string) => boolean;
+    close: (id: string) => void;
+    /** H7: o que a ferramenta `preview` do Co-Dev vê nesse endereço (abre o separador, espera, fotografa); só no
+     *  desktop Linux */
+    look?: (url: string) => Promise<{ data?: string; width?: number; height?: number; error?: string }>;
+  };
   /** as conversas do Co-Dev abertas, as issues à espera e as worktrees do Co-Dev, para a barra lateral «Sessions»
    *  (features/codev regista; a barra lê no acto) */
   codevWork: {

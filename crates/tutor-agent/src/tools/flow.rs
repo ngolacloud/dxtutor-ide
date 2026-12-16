@@ -199,6 +199,11 @@ impl Tool for ExitPlan {
 pub struct SubagentSpec {
     pub provider: Arc<dyn Provider>,
     pub model: String,
+    /// The provider's light model (Haiku, a Flash), for the sub-agents that only investigate — explorer, tester,
+    /// architect — the way the IDE writes commit messages with it. The reviewer, the implementer and the project's
+    /// agents keep `model`. `None`: every sub-agent runs on `model` (the person turned it off, or the provider has no
+    /// lighter model). The step `usage` names it, so whoever counts the cost prices it right.
+    pub light_model: Option<String>,
     pub effort: Effort,
     /// Língua em que o sub-agente responde (a da sessão: a interface quando ela começou).
     pub lang: crate::context::ReplyLang,
@@ -213,6 +218,9 @@ pub struct Task {
     pub roles: bool,
     /// Toolset 17 (H5f): the role `implementer` writes — in a worktree of its own (`subwork`), never in the project.
     pub implementer: bool,
+    /// Toolset 24 (H7): `agent` names one of the project's or the person's agents (`.dxtutor/agents/<name>.md`): its
+    /// prompt and its read tools, in place of a role.
+    pub agents: bool,
 }
 
 const IMPLEMENTER_PROMPT: &str = "És um sub-agente implementador do Co-Dev do dxtutor IDE. Trabalhas numa cópia \
@@ -250,6 +258,24 @@ uma, explicando porquê. Não alteras nada: só tens ferramentas de leitura.",
     }
 }
 
+/// The roles that only investigate: they run on the light model when the session has one. The reviewer judges the
+/// changes (a weaker model misses defects), an implementer writes and a project's agent is the project's choice — they
+/// keep the session's model.
+pub const LIGHT_ROLES: &[&str] = &["explorer", "tester", "architect"];
+
+/// What a sub-agent on the light model is also told: the Co-Dev acts on its report (an `edit` needs the exact text), so
+/// the code it cites is copied, never paraphrased.
+const LIGHT_QUOTE: &str = "Quando citas código, copia as linhas tal como estão no ficheiro (sem as resumir nem \
+reescrever), com o caminho e o número de cada linha: o Co-Dev usa-as para editar. Diz o que não leste.";
+
+/// The light model a sub-agent of `role` runs on, if any.
+fn light_model_for(spec: &SubagentSpec, role: &str) -> Option<String> {
+    spec.light_model
+        .as_ref()
+        .filter(|m| !m.trim().is_empty() && **m != spec.model && LIGHT_ROLES.contains(&role))
+        .cloned()
+}
+
 const SUBAGENT_PROMPT: &str = "És um sub-agente de investigação do Co-Dev do dxtutor IDE. \
 Tens só ferramentas de leitura (read, glob, grep, git_status, git_diff). Investiga o que te \
 pedem no projecto e responde com um relatório curto e factual: o que encontraste, com \
@@ -284,11 +310,16 @@ impl Tool for Task {
                 "additionalProperties": false
             });
         }
-        json!({
+        let mut schema = json!({
             "type": "object",
             "properties": {
                 "description": {"type": "string", "description": "3-6 palavras"},
                 "prompt": {"type": "string", "description": "o que fazer, com o contexto necessário"},
+                "agent": if self.agents {
+                    json!({"type": "string", "description": "o nome de um agente do projecto ou da pessoa (listados no system prompt): o prompt e as ferramentas dele, no lugar do role"})
+                } else {
+                    Value::Null
+                },
                 "role": if self.implementer {
                     json!({
                         "enum": ["explorer", "reviewer", "tester", "architect", "implementer"],
@@ -303,7 +334,13 @@ impl Tool for Task {
             },
             "required": ["description", "prompt"],
             "additionalProperties": false
-        })
+        });
+        if !self.agents {
+            if let Some(p) = schema["properties"].as_object_mut() {
+                p.remove("agent");
+            }
+        }
+        schema
     }
     fn read_only(&self) -> bool {
         true
@@ -323,8 +360,30 @@ impl Tool for Task {
         progress: &(dyn Fn(SubagentStep) + Sync),
     ) -> ToolOutput {
         let prompt = input["prompt"].as_str().unwrap_or_default();
+        // toolset 24 (H7): one of the project's or the person's agents — its prompt and its read tools
+        let agent = match input["agent"]
+            .as_str()
+            .map(str::trim)
+            .filter(|a| self.agents && !a.is_empty())
+        {
+            None => None,
+            Some(name) => {
+                let all = crate::extensions::all_agents(&ctx.root);
+                match all.iter().find(|a| a.name == name) {
+                    Some(a) => Some(a.clone()),
+                    None => {
+                        let names: Vec<&str> = all.iter().map(|a| a.name.as_str()).collect();
+                        return ToolOutput::err(if names.is_empty() {
+                            format!("não há o agente «{name}»: este projecto e a pessoa não definem agentes")
+                        } else {
+                            format!("não há o agente «{name}»; há: {}", names.join(", "))
+                        });
+                    }
+                }
+            }
+        };
         // H5f: an implementer works in a worktree of its own, with the file tools
-        let implementer = self.implementer && input["role"] == "implementer";
+        let implementer = agent.is_none() && self.implementer && input["role"] == "implementer";
         let work = if implementer {
             match super::subwork::SubWork::start(&ctx.root) {
                 Ok(w) => Some(w),
@@ -336,28 +395,41 @@ impl Tool for Task {
         let tools: Vec<Arc<dyn Tool>> = coding_tools(&ToolsetOptions::default())
             .into_iter()
             .filter(|t| {
-                if implementer {
+                if let Some(a) = &agent {
+                    t.read_only() && a.tools.iter().any(|n| n == t.name())
+                } else if implementer {
                     IMPLEMENTER_TOOLS.contains(&t.name())
                 } else {
                     t.read_only()
                 }
             })
             .collect();
-        let mut cfg = AgentConfig::new(self.spec.model.clone());
+        let role = if let Some(a) = &agent {
+            format!("agent:{}", a.name)
+        } else if self.roles {
+            input["role"].as_str().unwrap_or("explorer").to_string()
+        } else {
+            "explorer".to_string()
+        };
+        let light = light_model_for(&self.spec, &role);
+        let mut cfg = AgentConfig::new(light.clone().unwrap_or_else(|| self.spec.model.clone()));
         cfg.effort = self.spec.effort;
         cfg.max_iterations = 30;
-        let role = if self.roles {
-            input["role"].as_str().unwrap_or("explorer")
+        progress(SubagentStep::Started { role: role.clone() });
+        let brief = if let Some(a) = &agent {
+            format!(
+                "És um sub-agente do Co-Dev do dxtutor IDE, com o papel que o projecto definiu abaixo. Só tens \
+                 ferramentas de leitura ({}): nada do que fazes muda o projecto. Responde com um relatório curto e \
+                 factual, com caminhos e linhas.\n\n{}",
+                a.tools.join(", "),
+                a.prompt
+            )
+        } else if implementer {
+            IMPLEMENTER_PROMPT.to_string()
+        } else if light.is_some() {
+            format!("{} {LIGHT_QUOTE}", role_brief(&role))
         } else {
-            "explorer"
-        };
-        progress(SubagentStep::Started {
-            role: role.to_string(),
-        });
-        let brief = if implementer {
-            IMPLEMENTER_PROMPT
-        } else {
-            role_brief(role)
+            role_brief(&role).to_string()
         };
         cfg.system = vec![SystemBlock {
             text: format!("{brief} {}", self.spec.lang.reply_rule()),
@@ -382,7 +454,10 @@ impl Tool for Task {
                         turn.input_tokens + turn.cache_read_input_tokens,
                         turn.output_tokens,
                     );
-                    progress(SubagentStep::Usage { turn });
+                    progress(SubagentStep::Usage {
+                        turn,
+                        model: light.clone(),
+                    });
                 }
                 crate::agent::AgentEvent::ToolStart { id, name, input } => {
                     progress(SubagentStep::ToolStart { id, name, input })
@@ -442,7 +517,11 @@ impl Tool for Task {
         }
         match r {
             Ok(_) if !report.trim().is_empty() => ToolOutput::ok(format!(
-                "{report}\n\n[sub-agente: {} mensagens, {} tokens de entrada, {} de saída]",
+                "{report}\n\n[sub-agente{}: {} mensagens, {} tokens de entrada, {} de saída]",
+                light
+                    .as_deref()
+                    .map(|m| format!(" ({m})"))
+                    .unwrap_or_default(),
                 t.len(),
                 usage.0,
                 usage.1

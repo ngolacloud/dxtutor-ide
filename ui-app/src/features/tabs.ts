@@ -33,7 +33,6 @@ import { runProject } from "../app/run-keys";
 interface LegacyGlobals {
   FS: Record<string, { content: string; orig: string | null }>;
   short: (p: string) => string;
-  fIcon: (name: string) => string;
   gotoLine: (line: number) => void;
   show: (id: string | null) => void;
 }
@@ -77,7 +76,7 @@ function setActive(id: string): void {
 }
 
 function tabIc(t: Tab): string {
-  if (t.kind === "file") return G.fIcon(t.title);
+  if (t.kind === "file") return services.explorer!.fIcon(t.title);
   if (t.kind === "lt") return `<span class="ic acc">${svg("book")}</span>`;
   const m: Record<string, string> = {
     agent: "sparkle",

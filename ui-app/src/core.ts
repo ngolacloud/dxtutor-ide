@@ -51,7 +51,6 @@ declare global {
        leaves migrados (resolvidos por nome livre: `onclick="replaceAll()"` e o comando
        Todo Tree em v6.ts chamam `doSearch`) + delegação do pane. */
     FS: Record<string, { content: string; orig: string | null }>;
-    fIcon: (p: string) => string;
     refresh: (fromEd?: boolean, force?: boolean) => unknown;
     /* feature `debug`: os breakpoints (`BPS`, window-backed) e o pane (RP.debug →
        window.renderDebugPane). A sessão simulada (`DBG`) e os lançadores saíram (ADR-0006, R1c2). */
@@ -70,8 +69,6 @@ declare global {
     commitGit: (msg?: string, author?: string) => unknown;
     renderScmPane: () => void;
     /* feature `diff`: corpo do renderer da tab `diff` (VIEW.diff → window.renderDiffView). */
-    /* feature `router`: amostragem ao vivo disponível (router inicializa; bridge põe a true). */
-    LIVE_OK: boolean;
     /* feature `changelog` (harvest da ui-next): vista «O que mudou e porquê» = timeline
        git. A fonte de dados é window-resolved para a bridge poder trocar o simulado
        (GIT.c/COMMITS, dono = scm.ts) pelo real (git_log/git_show) em desktop. O residual
@@ -82,7 +79,6 @@ declare global {
        (AGENTS) continuam donos do monólito/board.ts/team.ts; nfmt é do core (import). TK/
        STC/ownerName/openIssue/advice/costAvg/usd são agora donos da própria feature. */
     BL: any;
-    AGENTS: Record<string, any>;
     STAGES: Array<[string, string]>;
     /* feature `team` (motor do harness de projecto, migrado de v5.ts): `applyTemplate`
        é reatribuído por inteiro por v6.ts (como dxRun/dxStop/setMode em app.ts), por
@@ -92,21 +88,11 @@ declare global {
        VIEW.hood ficam shim em v6.ts). As restantes peças (curFile/explainCmd/reviewCmd/
        hoodCmd/reviewFindings) são publicadas por `Object.assign(window,…)` sem entrada
        aqui — só o resíduo @ts-nocheck de v6.ts as chama por nome livre. As entradas
-       abaixo são fachadas que a feature CONSOME doutras features/do monólito: `symbols`
-       (explorer.ts), `selText` (editor.ts), `updateAgentUI` (codev.ts), `composeServices`
+       abaixo são fachadas que a feature CONSOME doutras features/do monólito (o `symbols` lê-se por
+       `services.explorer` desde a U7p12): `selText` (editor.ts), `updateAgentUI` (codev.ts), `composeServices`
        (stack.ts). */
-    symbols: (p: string) => Array<{ k: string; n: string; line: number }>;
     selText: () => string;
     updateAgentUI: () => void;
-    /* feature `ext` (motor migrado de v6.ts, @ts-nocheck): pane «Extensions» (Open VSX).
-       A feature é agora dona de todo o motor (catálogo EXT, estado instalado EXS,
-       instalar/remover/alternar, comandos, VSIX, formatador) e publica-o no window;
-       v6 retém só os shims (RP.ext/VIEW.extd) e lê o motor por fachada vsxOn/vsxFmt/
-       vsxCmds. Estas decls documentam a superfície window partilhada. */
-    EXS: any;
-    extAll: () => any[];
-    extRow: (x: any) => string;
-    renderExtPane: () => void;
     SD: any;
     setMode: (m: string) => void;
     /* feature `infra` (migrada de v5.ts base + v6.ts decoração): pane «Infra» (runtime
@@ -115,16 +101,6 @@ declare global {
        continuam window-backed por causa de bridge.ts/stack.ts; ENVS/RTN/KCTX/k8sDocs e
        ENVL/ENVX/envHealth/envState/openObserve nascem e vivem em features/infra.ts). */
     ENVS: any;
-    /* feature `syntax` (migrada de app.ts): realce de uma linha. O editor (paintEd),
-       o diff, o `cat` do terminal e o outline — em app.ts e em v5.ts/v6.ts —
-       resolvem-no por nome livre. */
-    hlLine: (s: string, ext: string, inBlock?: boolean) => string;
-    /* feature `ext`, Fase 4 (ADR-0005): contribuições declarativas de extensões VS Code.
-       O editor pede o realce TextMate do documento, a expansão de snippets (Tab) e o
-       toggle de comentário (Ctrl+/); ausentes no harness, por isso opcionais. */
-    vsxHighlight?: (ext: string, lines: string[], path?: string) => string[] | null;
-    vsxSnippet?: (ta: HTMLTextAreaElement, path: string) => boolean;
-    vsxToggleComment?: (ta: HTMLTextAreaElement, path: string, block?: boolean) => boolean;
     /* feature `palette` (migrada de app.ts): paleta de comandos / quick open. O estado
        é window-backed porque o resíduo boot/keydown de app.ts o lê por nome livre:
        boot usa PIDX/PITEMS + palDraw/palRun, o keydown usa closePal. */

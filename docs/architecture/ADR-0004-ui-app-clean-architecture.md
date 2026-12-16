@@ -1,6 +1,6 @@
 # ADR-0004 — Migração da ui-app para Clean Architecture (Etapa 4 do MIGRATION)
 
-- **Estado:** aceite (recomendações do §9 aceites a 2026-11-23); U0–U3 feitas, U4 feita (U4a–U4j5: o v5/v6 e o app.ts já não existem; nenhum ficheiro com @ts-nocheck); U5 feita (U5a–U5e: 0 handlers inline, `script-src` sem `'unsafe-inline'`); U6 em curso (U6a–U6c; falta o texto dos módulos ainda em desenvolvimento noutras sessões); U7 feita no que não depende de outras sessões (U7a–U7o: 286 → 130 pela medida antiga); U7p em curso nas features paradas, com a medida corrigida (291 no início → 161 depois da U7p6, contando as superfícies `publish({…})` e as escritas por fachada que a antiga não via; o que falta e quem o desbloqueia está em «U7 — fecho»)
+- **Estado:** aceite (recomendações do §9 aceites a 2026-11-23); U0–U3 feitas, U4 feita (U4a–U4j5: o v5/v6 e o app.ts já não existem; nenhum ficheiro com @ts-nocheck); U5 feita (U5a–U5e: 0 handlers inline, `script-src` sem `'unsafe-inline'`); U6 em curso (U6a–U6c; falta o texto dos módulos ainda em desenvolvimento noutras sessões); U7 feita no que não depende de outras sessões (U7a–U7o: 286 → 130 pela medida antiga); U7p em curso nas features paradas, com a medida corrigida (291 no início → 122 depois da U7p13, contando as superfícies `publish({…})` e as escritas por fachada que a antiga não via; o que falta e quem o desbloqueia está em «U7 — fecho»)
 - **Data:** 2026-11-23
 - **Decisor:** responsável do projecto
 - **Relacionado:** `MIGRATION.md` §6–§7 (Etapa 4 «UI»: estado por proprietário, bootstrap,
@@ -1206,7 +1206,7 @@ U6: uma a duas cada. U7: uma. Cada fase fecha com commit próprio e verificaçã
   | Lidos por várias features de outras sessões | `DXR` `openTab` `openPath` `md` `tabOf` `goPane` `run` `runTask` `setPanelTab` `RP` `VIEW` `LS` `show` `refresh` `palette` `save` `toast` `short` `symbols` `focusAgent` `composeServices` `log` `P` `rel` `svg` `SAMPLE` `use` `ask` `has` `paintEd` `CMD` `dxRun` `dxStop` | o conjunto das sessões listadas no inventário (cada nome tem 2–11 leitores) |
   | Decorados ou trocados em tempo de execução | `promptHTML` (o PairCode decora-o), `drawProblems` (a ponte do painel publica a versão real), `openIssue` (o golden do quadro troca-o), `gotoLine` (o teste de cablagem troca-o), `GSEL` (escrito pela ponte do scm) | o decorador passa a porta (U4h) / o teste troca a porta |
   | Lidos por e2e ou pelo harness | `toggleSide` (e2e do PairCode), `setMode` e `$$` (e2e de arranque), `setLocale` (e2e de língua), `connected` (e2e do PairCode), `checkpoint` (e2e do harness), `trNode` (harness dos goldens), `EXS` (testes da ext) | mudar o e2e/harness a ler pelo módulo |
-  | Dinâmicos ou com contrato próprio | `boot`…`boot6`, `i18nBoot` (o `startup.ts` chama `window[passo]`); `openLesson`/`nextLesson` (stub de argumentos); `LIVE_OK` (dois escritores); `$` (o `boot.ts` é a base window-backed) | decisão própria (fora da U7) |
+  | Dinâmicos ou com contrato próprio | `boot`…`boot6`, `i18nBoot` (o `startup.ts` chama `window[passo]`); `$` (o `boot.ts` é a base window-backed); o `openLesson`/`nextLesson` saíram na U7p10 e o `LIVE_OK` na U7p11 | decisão própria (fora da U7) |
 
   Os 22 nomes que só o dono lia saíram na U7o (abaixo), excepto os `boot`…`boot6` (dinâmicos).
   O método que serviu (U7e–U7n): o scanner de globais (leitores por nome livre, `window.X`/fachada, `callGlobal`,
@@ -1314,3 +1314,66 @@ U6: uma a duas cada. U7: uma. Cada fase fecha com commit próprio e verificaçã
   Uma verificação nova confirma que nenhum `callGlobal`/`globalCalls` nem entrada do `EACT` aponta para um nome que já
   não esteja publicado. Fica o `PAIR` (o PairCode, fora do âmbito). Saem da lista do A9 cinco ficheiros (43). Ordem
   de avaliação igual (só o registo, sem efeitos). Globais publicadas 176 → 161.
+  **U7p7 — a ext (2026-12-15).** Sai a superfície inteira do `features/ext.ts` (22 nomes: `EXS`, `saveExt`, `extOn`,
+  `extAll`, `extCmds`, `extInstall`, `extRemove`, `extToggle`, `builtinOn`, `rerExt`, `extRow`, `loadVsix`, `formatDoc`,
+  `renderExtPane`, `renderExtd`, os aliases `vsxFmt`/`vsxCmds` e as contribuições da Fase 4 `vsxHighlight`,
+  `vsxSnippet`, `vsxToggleComment`, `vsxApplyTheme`, `vsxInstallOpenVsx`) e o `window.EXS` que a ponte escrevia: o
+  estado instalado passa a ser do módulo (os `onclick` inline que o exigiam já não existem desde a R6b do ADR-0006). Os
+  nomes passam a exports, e o que outras features chamam no acto vai para `services.ext` (`builtinOn`, `format`,
+  `cmds`, `highlight`, `snippet`, `toggleComment`): o editor (realce, Tab, Ctrl+/, Error Lens), os diagnósticos (YAML),
+  os atalhos e a ponte do LSP (Shift+Alt+F) e o arranque (os comandos das extensões na paleta). O auto-teste importa a
+  feature. Leitores dinâmicos (`callGlobal`, `globalCalls`, `EACT`, e2e) — nenhum. Saem as declarações globais
+  (`core.ts`, `ide-globals.d.ts`) e, no editor, a fachada `PE` que ficou sem uso. Saem da lista do A9 o
+  `features/ext.ts` e a sua ponte (42). Ordem de avaliação igual (só o registo; quem lê `services.ext` chama-o no
+  acto). Globais publicadas 158 → 135.
+
+  **U7p8 — os publicadores de um só nome: `syntax` e `checkpoint` (2026-12-15).** O `hlLine` (realce de uma linha)
+  deixa de ir ao `window`: quem o lia por nome livre ou por fachada — o `cat` do terminal, a vista de diff, o
+  visualizador, o Learning Track, a revisão da equipa (`RV.hlLine`) e a ponte do Code review (`G.hlLine`, que passa a
+  reexportar o da `syntax`) — importa-o de `features/syntax.ts`, que não tem estado (só depende do `core`). O
+  `checkpoint` passa a export e o auto-teste importa-o (era o único leitor; o Co-Dev já restaurava pelo
+  `services.checkpoint`). Saem as declarações globais (`core.ts`, `pair.ts`, `platform/desktop/types.ts`). Leitores
+  dinâmicos (`callGlobal`, `globalCalls`, `EACT`, e2e) — nenhum. Saem da lista do A9 o `features/syntax.ts` e o
+  `features/checkpoint.ts` (40). Globais publicadas 135 → 133.
+
+  **U7p9 — os publicadores de um só nome: `tasks` e `diff` (2026-12-15).** O `openIssue` (a vista de uma issue do
+  quadro Tasks) e o `openDiff` (o separador de diferenças) deixam de ir ao `window`. Os leitores são pontes de
+  features que avaliam ANTES do dono no `main.ts` (o quadro, o Source Control, o Co-Dev e o Project), por isso não
+  importam: o dono regista-se em `services.tasks`/`services.diff` (tipados por `import type`) e as pontes chamam-nos no
+  acto. A acção `tasks:openIssue` chama a função local. Nenhuma declaração global, nenhum `callGlobal`/`globalCalls`,
+  `EACT` nem e2e os nomeava; os testes que os trocavam no `window` passam a trocá-los no `services` da cadeia do
+  `bootApp` (ou importam a função). Saem da lista do A9 o `features/tasks.ts` e o `features/diff.ts` (37). Globais
+  publicadas 133 → 131.
+
+  **U7p10 — o Learning Track: `openLesson` e `nextLesson` (2026-12-16).** Os leitores eram a paleta
+  (`app/commands.ts`), o menu «Projecto › Tutor» (`app/boot-steps.ts`) e o e2e `learn-lesson`. Os dois módulos avaliam
+  DEPOIS do `features/learn.ts` no `main.ts`, por isso importam o `openLesson` (nenhuma ordem muda). O `nextLesson`
+  devolvia sempre `[0,0]` e o `openLesson` ignorava os argumentos (retoma o passo actual, `ltResume`): a chamada
+  `openLesson(...(nextLesson()||LCUR))` passa a `openLesson()` e o `nextLesson` e o `LCUR` saem (nenhum outro
+  leitor). O e2e corre o comando da paleta «Tutor: Continuar a aprender», como o shortcuts.e2e já faz pelo `CMD`. Saem as
+  declarações globais (`ide-globals.d.ts`) e o `features/learn.ts` da lista do A9 (36). Globais publicadas 131 → 129.
+
+  **U7p11 — o `LIVE_OK` (2026-12-16).** A tabela do fecho deixava-o para uma «decisão própria» por ter dois escritores;
+  medido agora, tem TRÊS escritores e NENHUM leitor: o `router.ts` punha-o a `false` ao avaliar, a ponte do Co-Dev a
+  `true` depois de cada resposta do chat ao vivo (`setLiveOk`, porta do `live-chat`) e o `platform/desktop/llm.ts` a
+  `true` ao instalar o `SAMPLE`. Nenhum código, teste, e2e, `index.html` nem o backend o lê (por nome livre, `window.X`,
+  fachada ou literal). Sai inteiro: a escrita do `router.ts`, o `set liveOk` da ponte, a porta `setLiveOk` e a sua
+  chamada, a escrita do desktop e as declarações (`core.ts`, `platform/desktop/types.ts`). O `features/router.ts` deixa
+  de publicar e sai da lista do A9 (35). Globais publicadas 129 → 126 (a medida conta cada escrita: as três saem).
+
+  **U7p12 — o explorador: `buildExplorer`, `symbols`, `fIcon` (2026-12-16).** Os leitores avaliam ANTES do
+  `features/explorer.ts` no `main.ts` (a pesquisa, a ponte do Code review, a do Source Control, a do Co-Dev, a paleta,
+  os separadores e o workspace), por isso não importam: o `services.explorer`, que já existia (U7l), passa a dar os três
+  e eles chamam-no no acto (antes: nome livre, `window.X` ou as fachadas `G`/`RW`). Saem as declarações globais
+  (`core.ts`, `pair.ts`) e os campos das fachadas. Os testes importam o módulo da cadeia do `bootApp`. Nenhum
+  `callGlobal`/`globalCalls`, `EACT` nem e2e os nomeava. O `features/explorer.ts` sai da lista do A9 (34). Globais
+  publicadas 126 → 123.
+
+  **U7p13 — a equipa do harness, `AGENTS` (2026-12-16).** O objecto é um só (os escopos mudam-se no sítio, nunca se
+  troca a referência), por isso sai do `window` sem mudar quem o vê: o `features/team.ts` exporta-o e regista-o no
+  `services.team`, que já existia (U7h). Os leitores que avaliam ANTES do `team.ts` (as tarefas, as pontes do Source
+  Control e do Co-Dev) e os que vêm depois (a ponte do quadro, o `platform/desktop/git.ts` — nome livre — e o
+  auto-teste) chamam o `services.team!.AGENTS` no acto; a fachada `TA` do `team.ts` deixa de o ter. Saem as declarações
+  (`core.ts`, `platform/desktop/types.ts`). Os testes importam o módulo da cadeia do `bootApp`. Nenhum
+  `callGlobal`/`globalCalls`, `EACT`, e2e, `index.html` nem o backend o nomeava (o `AGENTS.md` do Rust é outra coisa). O
+  `features/team.ts` sai da lista do A9 (33). Globais publicadas 123 → 122.

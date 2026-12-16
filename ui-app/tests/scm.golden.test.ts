@@ -134,11 +134,12 @@ describe("caracterização do motor — política gitflow (isFlow) e autores (au
     expect(SCMM.isFlow("feat/learning-paths")).toBe(false); // feat/ não é feature/
   });
 
-  it("authorOf: 'w' é You; desconhecido devolve o próprio nome; agente conhecido vem de AGENTS", () => {
+  it("authorOf: 'w' é You; desconhecido devolve o próprio nome; agente conhecido vem de AGENTS", async () => {
     expect(SCMM.authorOf("w")).toEqual({ n: "You", col: "#8a8f9c" });
     expect(SCMM.authorOf("")).toEqual({ n: "You", col: "#8a8f9c" });
     expect(SCMM.authorOf("convidado")).toEqual({ n: "convidado", col: "#8a8f9c" });
-    const agentKey = Object.keys(w.AGENTS)[0];
-    expect(SCMM.authorOf(agentKey)).toEqual({ n: w.AGENTS[agentKey].n, col: w.AGENTS[agentKey].col });
+    const { AGENTS } = await import("../src/features/team"); // a equipa da cadeia do bootApp (U7p13: já não está no window)
+    const agentKey = Object.keys(AGENTS)[0];
+    expect(SCMM.authorOf(agentKey)).toEqual({ n: AGENTS[agentKey].n, col: AGENTS[agentKey].col });
   });
 });

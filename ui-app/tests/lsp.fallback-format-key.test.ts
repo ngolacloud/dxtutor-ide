@@ -13,10 +13,10 @@ it("a tecla é do servidor; o «Format Document» do dxtutor só corre quando el
   w.openPath(key);
   const ta = document.getElementById("ed-ta") as HTMLTextAreaElement;
   const press = () => ta.dispatchEvent(new KeyboardEvent("keydown", { key: "F", code: "KeyF", shiftKey: true, altKey: true, bubbles: true, cancelable: true }));
-  const builtin = vi.spyOn(w, "vsxFmt");
+  const builtin = vi.spyOn(services.ext!, "format"); // U7p7: o «Format Document» do dxtutor está em services.ext
   let outcome: "formatted" | "fallback" = "formatted";
   const formatAt = vi.fn(async () => outcome);
-  bindFormatHooks({ formatAt, builtinFormat: () => w.vsxFmt(), enabled: () => true });
+  bindFormatHooks({ formatAt, builtinFormat: () => services.ext!.format(), enabled: () => true });
   services.lspFormat = { handles: () => true };
   press();
   await new Promise((r) => setTimeout(r, 0));

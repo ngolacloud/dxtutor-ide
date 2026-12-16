@@ -3,7 +3,7 @@
    (dados COURSES no topo + motor/vista em baixo), muda-se INTEIRO para cá. @ts-nocheck como
    as outras features-motor. DETÉM: COURSES (conteúdo), estado LTS/ONB/LT_SUB/LT_* , o motor
    (course/ltUnits/dk/ltDone/ltFind/ltPath/ltSeq/ltPts/stars/ltOnboard/ltStart/ltResume/
-   ltOpen/openLesson/nextLesson/drillState/ltRes/ltGo/ltAsk) e o corpo da vista (renderLtView).
+   ltOpen/openLesson/drillState/ltRes/ltGo/ltAsk) e o corpo da vista (renderLtView).
    CONSUMIDORES por global: features/tutor.ts (pane renderTutorPane lê LTS/course/ltPts/…),
    features/visualizer.ts (decora VIEW.lt + lê LTS), features/welcome.ts (chama ltResume), e em
    app.ts os shims `RP.tutor`(→renderTutorPane, já lá) e `VIEW.lt`(→renderLtView). A secção
@@ -13,7 +13,7 @@
    onclicks inline); LTS é const mutado em sítio; LT_SUB é local (só a feature o escreve). */
 
 import { $, esc, svg, mdFull } from "../core";
-import { fenceHl, hlLines } from "./syntax";
+import { fenceHl, hlLine, hlLines } from "./syntax";
 import { VIEW } from "../app/store/registry";
 import { EVALUATION_LANGUAGES, LANGUAGE_CATALOG, findLanguage, findSubject, languageCards, subjectCards } from "./learn/domain/catalog";
 import { baseName, isReadonly, projectPaths, projectSubmission } from "./learn/domain/project";
@@ -362,7 +362,7 @@ function ltOpen(id:string){hydrateLT();const f=ltFind(id);if(!f)return;const{u,s
   const p=ltPath(s);
   if(!FS[p])FS[p]={content:s.kind==='concept'?`// ${s.title}\n//\n// Read the concept on the right, then press Continue.\n`:s.kind==='challenge'?s.starter.replace(/^\n/,''):'',orig:null};
   const old=tabOf('lt');if(old&&cur==='lt'){Object.assign(old,{title:ltTabTitle(s),path:p});show('lt');}else openTab({id:'lt',title:ltTabTitle(s),kind:'lt',path:p});if(PANE==='tutor')RP.tutor();}
-function openLesson(){ltResume();}function nextLesson(){return[0,0];}
+export function openLesson(){ltResume();}
 
 /* ───── corpo da vista (editor + painel do passo); app.ts mantém o shim VIEW.lt ───── */
 export function renderLtView(t:any,host:HTMLElement){hydrateLT();const f=ltFind(LTS.cur);if(!f){host.innerHTML='<div class="empty">Open a step from the Learning Track.</div>';return;}const p=t.path;
@@ -468,7 +468,7 @@ function ltAsk(){const{s}=ltFind(LTS.cur)!;agentStore.persona='tutor';agentPill(
   else{user(`Tutor, I need help with "${s.title}".`);card('tutor',`<div class="notr">${md(s.intro)}</div><p style="color:var(--fg-dim)">${txt("withClaudeLiveThe")}</p>`);}}
 
 /* ── publicar no window: tutor.ts/visualizer.ts/v5.ts e os shims de app.ts lêem por global ── */
-Object.assign(window, { openLesson, nextLesson });
+/* o `openLesson` já não se publica (U7p10): a paleta e o menu importam-no; o `nextLesson` (devolvia sempre [0,0]) saiu. */
 /* a API que o pane do tutor lê (ADR-0004, U7g): o tutor avalia antes deste módulo, por isso não o importa — usa o registo */
 services.learn = { LTS, saveLT, LT_BADGE, course, ltUnits, ltDone, ltSeq, ltPts, stars, ltOnboard, ltOpen, wantsCompletion, completeOpen };
 export { LTS, saveLT, LT_BADGE, course, ltUnits, ltDone, ltSeq, ltPts, stars, ltOnboard, ltOpen, wantsCompletion, completeOpen };

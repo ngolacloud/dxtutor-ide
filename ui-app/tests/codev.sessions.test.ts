@@ -209,7 +209,7 @@ describe("live hunks per session", () => {
       review: vi.fn(async (s: string, call: string) => void log.push(`review ${s} ${call}`)),
       flush: vi.fn(async () => undefined),
       reloadFromDisk: vi.fn(async () => undefined),
-      editor: { repaint: () => undefined, open: (p: string) => log.push(`open ${p}`), current: () => null, reveal: () => undefined, preview: () => undefined },
+      editor: { repaint: () => undefined, open: (p: string) => log.push(`open ${p}`), current: () => null, reveal: () => undefined, openNew: () => undefined },
       every: () => () => undefined,
       pace: () => 40,
       notify: (m: string) => log.push(`notify ${m}`),

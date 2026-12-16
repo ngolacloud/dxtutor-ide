@@ -167,7 +167,7 @@ fn fingerprint(c: &RunConfig) -> String {
         h.update([0]);
         h.update(d.excerpt.as_bytes());
     }
-    format!("{:x}", h.finalize())
+    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
 fn base(id: String, kind: Kind, label: String, cwd: &str, command: String) -> RunConfig {

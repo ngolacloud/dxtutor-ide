@@ -19,6 +19,9 @@ pub const PRICES: &[(&str, f64, f64, f64)] = &[
     ("claude-haiku-5-5", 0.1, 0.5, 0.01),
 ];
 
+/// H7: one search of the web search server tool ($10 per 1,000), on top of the tokens its results add.
+pub const WEB_SEARCH_USD: f64 = 0.01;
+
 /// Cost in dollars, or `None` when the model is not in the table.
 pub fn cost_usd(model: &str, u: &Usage) -> Option<f64> {
     let (_, input, output, cache_read) = PRICES.iter().find(|p| p.0 == model)?;
@@ -33,7 +36,8 @@ pub fn cost_usd(model: &str, u: &Usage) -> Option<f64> {
             + u.cache_read_input_tokens as f64 * cache_read
             + write_5m as f64 * input * 1.25
             + write_1h as f64 * input * 2.0)
-            / m,
+            / m
+            + u.web_search_requests as f64 * WEB_SEARCH_USD,
     )
 }
 
@@ -67,11 +71,17 @@ impl Meter {
 
     /// The running total of the sub-agent of the call `call` (it uses the run's model).
     pub fn subagent(&mut self, call: &str, turn: &Usage) {
+        self.subagent_on(call, turn, None)
+    }
+
+    /// The running total of the sub-agent of the call `call`, priced at `model` — the light model a read-only
+    /// sub-agent may run on — or, with `None`, at the run's.
+    pub fn subagent_on(&mut self, call: &str, turn: &Usage, model: Option<&str>) {
         let before = self
             .subagents
             .insert(call.to_string(), *turn)
             .unwrap_or_default();
-        self.add(&Usage {
+        let delta = Usage {
             input_tokens: turn.input_tokens.saturating_sub(before.input_tokens),
             output_tokens: turn.output_tokens.saturating_sub(before.output_tokens),
             cache_read_input_tokens: turn
@@ -83,17 +93,28 @@ impl Meter {
             cache_creation_1h_input_tokens: turn
                 .cache_creation_1h_input_tokens
                 .saturating_sub(before.cache_creation_1h_input_tokens),
-        });
+            web_search_requests: turn
+                .web_search_requests
+                .saturating_sub(before.web_search_requests),
+        };
+        let model = model.unwrap_or(&self.model).to_string();
+        self.add_on(&delta, &model);
     }
 
     fn add(&mut self, u: &Usage) {
+        let model = self.model.clone();
+        self.add_on(u, &model);
+    }
+
+    fn add_on(&mut self, u: &Usage, model: &str) {
         let t = &mut self.usage;
         t.input_tokens += u.input_tokens;
         t.output_tokens += u.output_tokens;
         t.cache_read_input_tokens += u.cache_read_input_tokens;
         t.cache_creation_input_tokens += u.cache_creation_input_tokens;
         t.cache_creation_1h_input_tokens += u.cache_creation_1h_input_tokens;
-        match cost_usd(&self.model, u) {
+        t.web_search_requests += u.web_search_requests;
+        match cost_usd(model, u) {
             Some(c) => self.spent += c,
             None => self.unpriced = true,
         }
@@ -113,6 +134,27 @@ impl Meter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_web_search_costs_a_cent_on_top_of_its_tokens() {
+        let u = Usage {
+            input_tokens: 1_000_000,
+            web_search_requests: 3,
+            ..Default::default()
+        };
+        let c = cost_usd("claude-opus-5-5", &u).unwrap();
+        assert!((c - 4.03).abs() < 1e-9, "{c}");
+        let mut m = Meter::new("claude-opus-5-5");
+        m.request(&u);
+        m.subagent(
+            "t",
+            &Usage {
+                web_search_requests: 2,
+                ..Default::default()
+            },
+        );
+        assert_eq!(m.usage.web_search_requests, 5);
+    }
 
     #[test]
     fn the_meter_counts_the_subagents_running_total_once() {
@@ -140,6 +182,22 @@ mod tests {
     }
 
     #[test]
+    fn a_subagent_on_the_light_model_is_priced_at_it() {
+        let u = |i| Usage {
+            input_tokens: i,
+            ..Default::default()
+        };
+        let mut m = Meter::new("claude-opus-5-5");
+        m.request(&u(1_000_000)); // $4
+        m.subagent_on("t1", &u(1_000_000), Some("claude-haiku-5-5")); // $0.10, not $4
+        m.subagent_on("t1", &u(2_000_000), Some("claude-haiku-5-5")); // 1M more at Haiku
+        m.subagent_on("t2", &u(1_000_000), None); // a reviewer: the run's model
+        let c = m.cost_usd().unwrap();
+        assert!((c - 8.2).abs() < 1e-9, "{c}");
+        assert_eq!(m.usage.input_tokens, 4_000_000);
+    }
+
+    #[test]
     fn real_tokens_give_the_cost_and_unknown_models_none() {
         let u = Usage {
             input_tokens: 10_000,
@@ -147,6 +205,7 @@ mod tests {
             cache_read_input_tokens: 100_000,
             cache_creation_input_tokens: 4_000,
             cache_creation_1h_input_tokens: 0,
+            web_search_requests: 0,
         };
         // 10k×4 + 2k×20 + 100k×0.2 + 4k×4×1.25 = 40k + 40k + 20k + 20k = 120k / 1M
         let c = cost_usd("claude-opus-5-5", &u).unwrap();
@@ -162,6 +221,7 @@ mod tests {
             cache_read_input_tokens: 0,
             cache_creation_input_tokens: 10_000,
             cache_creation_1h_input_tokens: 6_000,
+            web_search_requests: 0,
         };
         // 4k × 4 × 1.25 + 6k × 4 × 2 = 20k + 48k = 68k / 1M
         let c = cost_usd("claude-opus-5-5", &u).unwrap();

@@ -21,10 +21,9 @@ import { bootApp, golden } from "./harness";
  * toast e o polling de arranque — não há relógio a caracterizar.
  *
  * Isolamento: `isolate:true` do vitest é por FICHEIRO; dentro deste ficheiro os
- * testes partilham `window`. Como `EXS` é window-backed (`window.EXS`),
- * apaga-se antes de cada boot para o estado inicial ser limpo. (O `LS` do app
- * não persiste neste jsdom — localStorage sem clear/getItem reais —, por isso
- * não há fuga por LS; só por `window.EXS`.)
+ * testes partilham `window`. O estado instalado (`EXS`) é do módulo desde a U7p7
+ * do ADR-0004 (antes era `window.EXS`): cada `bootApp` reavalia a feature e ele
+ * nasce limpo; o `localStorage.clear()` tira o `ext7` que um teste gravou.
  *
  * Nota: chamamos `renderExtPane()`/`renderExtd()` DIRECTAMENTE (não via
  * `RP.ext`/`VIEW.extd`), tal como o golden do Co-Dev chama `renderCodevPane()`:
@@ -32,13 +31,14 @@ import { bootApp, golden } from "./harness";
  * a versão morta de app.ts — a função a extrair é a de ext.ts. */
 
 let w: any;
+let X: typeof import("../src/features/ext");
 let DP: any; // eslint-disable-line @typescript-eslint/no-explicit-any — o desktopPorts da cadeia do bootApp (U7k)
 
 beforeEach(async () => {
   vi.useFakeTimers();
   localStorage.clear(); // o estado instalado (ext7) não passa de um teste para o outro
-  delete (window as any).EXS;
   w = await bootApp();
+  X = await import("../src/features/ext"); // a superfície da feature, fresca da cadeia do bootApp (U7p7: já não no window)
   DP = (await import("../src/app/desktop")).desktopPorts;
 });
 
@@ -59,56 +59,56 @@ function fakeJSZip(pkg: Record<string, unknown>) {
 
 describe("goldens de DOM — pane de extensões e tab de detalhe", () => {
   it("#pane-ext no browser: nada instalado, recomendadas pela pilha do projecto, funcionalidades do dxtutor", () => {
-    w.renderExtPane();
+    X.renderExtPane();
     expect(golden(document.getElementById("pane-ext")!)).toMatchSnapshot();
   });
 
   it("tab de detalhe — uma recomendação ainda por instalar", () => {
-    const id = w.extAll().find((x: any) => x.why)!.id;
+    const id = X.extAll().find((x: any) => x.why)!.id;
     const host = document.createElement("div");
-    w.renderExtd({ ext: id }, host);
+    X.renderExtd({ ext: id }, host);
     expect(golden(host)).toMatchSnapshot();
   });
 
   it("tab de detalhe — id inexistente (extensão removida)", () => {
     const host = document.createElement("div");
-    w.renderExtd({ ext: "nobody.nothing" }, host);
+    X.renderExtd({ ext: "nobody.nothing" }, host);
     expect(golden(host)).toMatchSnapshot();
   });
 });
 
 describe("o pane real (ADR-0006, R6b)", () => {
   it("estado inicial: nada instalado, nenhuma extensão «bundled»; as funcionalidades nascem desligadas", () => {
-    expect(w.EXS).toEqual({ inst: {}, vsix: [], builtin: {} });
+    expect(X.EXS).toEqual({ inst: {}, vsix: [], builtin: {} });
     expect(w.EXT).toBeUndefined();
-    expect(w.builtinOn("inline-diagnostics")).toBe(false);
-    expect(w.builtinOn("yaml")).toBe(false);
+    expect(X.isBuiltinOn("inline-diagnostics")).toBe(false);
+    expect(X.isBuiltinOn("yaml")).toBe(false);
   });
 
   it("as recomendações são ids reais do Open VSX escolhidos pela pilha do projecto", () => {
-    const rec = w.extAll().filter((x: any) => x.why).map((x: any) => x.id);
+    const rec = X.extAll().filter((x: any) => x.why).map((x: any) => x.id);
     expect(rec.length).toBeGreaterThan(0);
     expect(rec.every((id: string) => /^[\w-]+\.[\w-]+$/.test(id))).toBe(true);
-    w.renderExtPane();
+    X.renderExtPane();
     expect(document.querySelector("#pane-ext")!.textContent).toMatch(/Recommended for this project/);
   });
 
   it("no browser, Install diz que precisa da app desktop e não instala nada", async () => {
     const toast = vi.spyOn(w, "toast");
-    w.renderExtPane();
+    X.renderExtPane();
     click(document.querySelector('#pane-ext [data-action="ext-install"]')!);
     await vi.waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/needs the desktop app/)));
-    expect(w.EXS.inst).toEqual({});
+    expect(X.EXS.inst).toEqual({});
   });
 
   it("no desktop, Install descarrega o VSIX do Open VSX e instala-o (com os comandos na paleta)", async () => {
     const calls: string[] = [];
     w.__TAURI__ = { core: { invoke: async (cmd: string, a: any) => { calls.push(cmd + ":" + (a.id || a.query)); return btoa("PK"); } } };
     fakeJSZip({ publisher: "rust-lang", name: "rust-analyzer", displayName: "rust-analyzer", version: "0.4.1", contributes: { commands: [{ title: "Restart server", category: "rust-analyzer", command: "ra.restart" }] } });
-    await w.extInstall("rust-lang.rust-analyzer");
+    await X.extInstall("rust-lang.rust-analyzer");
     expect(calls).toEqual(["vsix_fetch_open_vsx:rust-lang.rust-analyzer"]);
-    expect(w.EXS.inst["rust-lang.rust-analyzer"]).toEqual({ on: 1 });
-    expect(w.EXS.vsix[0]).toMatchObject({ id: "rust-lang.rust-analyzer", ver: "0.4.1", vsix: 1 });
+    expect(X.EXS.inst["rust-lang.rust-analyzer"]).toEqual({ on: 1 });
+    expect(X.EXS.vsix[0]).toMatchObject({ id: "rust-lang.rust-analyzer", ver: "0.4.1", vsix: 1 });
     expect(w.CMD.some((c: any) => c[0] === "rust-analyzer: Restart server" && c[3] === "ext")).toBe(true);
   });
 
@@ -116,7 +116,7 @@ describe("o pane real (ADR-0006, R6b)", () => {
     const calls: string[] = [];
     w.__TAURI__ = { core: { invoke: async (cmd: string, a: any) => { calls.push(cmd + ":" + a.query); return [{ id: "golang.go", name: "Go", publisher: "golang", description: "Rich Go language support", version: "0.1.0", downloads: 1234567, verified: true }]; } } };
     w.PANE = "ext";
-    w.renderExtPane();
+    X.renderExtPane();
     const qi = document.getElementById("ex-q") as HTMLInputElement;
     qi.value = "go"; qi.oninput!(new Event("input"));
     expect(document.querySelector("#pane-ext")!.textContent).toMatch(/Searching Open VSX/);
@@ -128,19 +128,19 @@ describe("o pane real (ADR-0006, R6b)", () => {
   });
 
   it("toggle e remover agem sobre um VSIX instalado", () => {
-    w.EXS.vsix.push({ id: "acme.demo", n: "Demo", pub: "acme", d: "", ctx: [], vsix: 1 });
-    w.EXS.inst["acme.demo"] = { on: 1 };
-    w.extToggle("acme.demo");
-    expect(w.EXS.inst["acme.demo"].on).toBe(false);
-    w.extRemove("acme.demo");
-    expect(w.EXS.inst["acme.demo"]).toBeUndefined();
-    expect(w.EXS.vsix).toEqual([]);
+    X.EXS.vsix.push({ id: "acme.demo", n: "Demo", pub: "acme", d: "", ctx: [], vsix: 1 });
+    X.EXS.inst["acme.demo"] = { on: 1 };
+    X.extToggle("acme.demo");
+    expect(X.EXS.inst["acme.demo"].on).toBe(false);
+    X.extRemove("acme.demo");
+    expect(X.EXS.inst["acme.demo"]).toBeUndefined();
+    expect(X.EXS.vsix).toEqual([]);
   });
 
   it("as funcionalidades do dxtutor ligam-se no pane (diagnósticos na linha)", () => {
-    w.renderExtPane();
+    X.renderExtPane();
     click(document.querySelector('#pane-ext [data-action="builtin-toggle"][data-on="inline-diagnostics"]')!);
-    expect(w.builtinOn("inline-diagnostics")).toBe(true);
+    expect(X.isBuiltinOn("inline-diagnostics")).toBe(true);
   });
 
   /* LSP P5 (mudança deliberada): a indentação passa a seguir o estilo do PRÓPRIO ficheiro (antes: tabs → 4 espaços
@@ -150,15 +150,15 @@ describe("o pane real (ADR-0006, R6b)", () => {
     w.FS["scratch.ts"] = { content: "const a=1   \n\tb\n\n\n" };
     w.openTab({ id: "f:scratch.ts", path: "scratch.ts", kind: "file", title: "scratch.ts" }, false);
     (window as any).cur = "f:scratch.ts";
-    w.formatDoc();
+    X.formatDoc();
     expect(w.FS["scratch.ts"].content).toBe("const a=1\n\tb\n");
     w.FS["scratch.ts"].content = "if (x) {\n    a();\n    c();\n\tb();\n}";
-    w.formatDoc();
+    X.formatDoc();
     expect(w.FS["scratch.ts"].content).toBe("if (x) {\n    a();\n    c();\n    b();\n}\n");
   });
 
   it("formatDoc sem ficheiro aberto não altera nada nem rebenta (guarda)", () => {
     (window as any).cur = null;
-    expect(() => w.formatDoc()).not.toThrow();
+    expect(() => X.formatDoc()).not.toThrow();
   });
 });

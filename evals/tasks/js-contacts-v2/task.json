@@ -1,0 +1,9 @@
+{
+  "id": "js-contacts-v2",
+  "title": "Import the CRM's new export format",
+  "language": "javascript",
+  "category": "ambiguous",
+  "prompt": "The CRM changed its contacts export and our import now fails on the new files. Make `importContacts` accept them\ntoo, without breaking the old ones. What the new format looks like is in docs/ and samples/.",
+  "check": "node --test 2>&1",
+  "test": "node --test"
+}

@@ -57,7 +57,6 @@ export const monolith = {
   get theme(): string { return layoutStore.theme; },
   get activeAgent(): string { return agentStore.persona; },
   set author(v: string) { window.AUTHOR = v; },
-  set liveOk(v: boolean) { window.LIVE_OK = v; },
 };
 
 /** Claude-ao-vivo sampler; `null` when no live backend is wired for this view. */
@@ -69,7 +68,7 @@ export const sample = (): ((input: string | SampleMsg[], o?: SampleOpts) => Prom
 /* ───── read-only containers owned by other modules (fresh getter, never aliased at import time) ───── */
 export const providers = (): Record<string, Prov> => prov();
 export const chat = (): { role: string; content: string }[] => agentStore.chat;
-export const agents = (): Record<string, { n: string; d: string; col: string; paths: string[] }> => window.AGENTS;
+export const agents = (): Record<string, { n: string; d: string; col: string; paths: string[] }> => services.team!.AGENTS;
 export const backlog = (): { issues: any[] } => window.BL;
 export const stages = (): Array<[string, string]> => window.STAGES;
 export const studioDesign = (): { nodes: Array<{ st: string }> } => window.SD;
@@ -139,6 +138,37 @@ export const setWritePace = (v: string): void => {
     /* armazenamento indisponível: vale só nesta execução */
   }
 };
+/** H7: a long-context Claude conversation (`dx2.longContext`): the new conversations compact near 800k tokens. */
+export const longContext = (): boolean => {
+  try {
+    return localStorage.getItem("dx2.longContext") === "true";
+  } catch {
+    return false;
+  }
+};
+export const setLongContext = (on: boolean): void => {
+  try {
+    localStorage.setItem("dx2.longContext", on ? "true" : "false");
+  } catch {
+    /* armazenamento indisponível: vale só nesta execução */
+  }
+};
+/** The read-only sub-agents (explorer, tester, architect) on the provider's light model (`dx2.lightSubagents`); on by
+ *  default, like the person chose nothing yet. */
+export const lightSubagents = (): boolean => {
+  try {
+    return localStorage.getItem("dx2.lightSubagents") !== "false";
+  } catch {
+    return true;
+  }
+};
+export const setLightSubagents = (on: boolean): void => {
+  try {
+    localStorage.setItem("dx2.lightSubagents", on ? "true" : "false");
+  } catch {
+    /* armazenamento indisponível: vale só nesta execução */
+  }
+};
 export const dictationLang = (): string | null => {
   try {
     return localStorage.getItem("dx2.dictationLang");
@@ -158,6 +188,23 @@ export const setDictationLang = (v: string): void => {
 export const speechRecognition = (): unknown => {
   const w = window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+};
+
+/** H7: the person turned Anthropic's web search on for the Co-Dev (off by default); it counts for the conversations that
+ *  start after the change — a running one keeps what it started with (the tool is part of the request prefix). */
+export const webSearch = (): boolean => {
+  try {
+    return localStorage.getItem("dx2.webSearch") === "true";
+  } catch {
+    return false;
+  }
+};
+export const setWebSearch = (on: boolean): void => {
+  try {
+    localStorage.setItem("dx2.webSearch", on ? "true" : "false");
+  } catch {
+    /* armazenamento indisponível: vale só nesta execução */
+  }
 };
 
 export const agentV2Enabled = (): boolean => {
@@ -193,7 +240,7 @@ export const tabOf = (id: string | null): CodevTab | undefined => G.tabOf(id);
    `arguments.length`, and the Phase 0 characterization tests assert exact call arity. */
 export const openTab = (...args: [t: Partial<CodevTab> & { id: string }, act?: boolean]): void => G.openTab(...args);
 export const closeTab = (id: string): void => services.tabs!.closeTab(id);
-export const openDiff = (...args: [p: string, a?: string, b?: string, label?: string]): void => G.openDiff(...args);
+export const openDiff = (...args: [p: string, a?: string, b?: string, label?: string]): void => services.diff!.openDiff(...args);
 export const openPath = (...args: [p: string, line?: number]): void => G.openPath(...args);
 /** A yes/no question to the human (the harness: rewind, trust). */
 export const confirm = (message: string): boolean => window.confirm(message);
@@ -202,7 +249,7 @@ export const prompt = (message: string, initial = ""): string | null => window.p
 /* ───── workspace / diagnostics / tests ───── */
 export const shortPath = (p: string): string => window.short(p);
 export const normalizePath = (p: string): string => services.workspace!.norm(p);
-export const fIcon = (p: string): string => window.fIcon(p);
+export const fIcon = (p: string): string => services.explorer!.fIcon(p);
 export const fileDiffStat = (a: string | null, b: string): { add: number; del: number } => diffStat(a, b);
 export const termExec = (v: string): { ok: boolean; sum?: string } | undefined => services.terminal!.termExec(v) as { ok: boolean; sum?: string } | undefined;
 /** Desktop com pasta real: corre o comando a sério (bridge `DXR.exec`) — o `ok` vem do

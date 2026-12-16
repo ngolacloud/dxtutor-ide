@@ -112,4 +112,20 @@ test("codev_agent_start declares every argument the adapter sends", async () => 
   const declared = [...signature.matchAll(/^\s*(\w+):/gm)].map((m) => m[1].replace(/_(\w)/g, (_, c: string) => c.toUpperCase()));
   expect(declared).toContain("worktree");
   expect(Object.keys(args).filter((k) => !declared.includes(k))).toEqual([]);
+  // H7: the person's web search switch goes with every new conversation, and only when on
+  localStorage.setItem("dx2.webSearch", "true");
+  await agentGateway.start({ root: "/w/shop", provider: "claude", model: "m", effort: "high", testCmd: null, lintCmd: null, mode: "manual" });
+  const [, on] = invoke.mock.calls[1] as unknown as [string, Record<string, unknown>];
+  expect(on.webSearch).toBe(true);
+  expect(declared).toContain("webSearch");
+  localStorage.removeItem("dx2.webSearch");
+  await agentGateway.start({ root: "/w/shop", provider: "claude", model: "m", effort: "high", testCmd: null, lintCmd: null, mode: "manual" });
+  expect((invoke.mock.calls[2] as unknown as [string, Record<string, unknown>])[1]).not.toHaveProperty("webSearch");
+  // the light sub-agents: on by default (nothing stored), off only when the person turned them off
+  expect(declared).toContain("lightSubagents");
+  expect((invoke.mock.calls[2] as unknown as [string, Record<string, unknown>])[1].lightSubagents).toBe(true);
+  localStorage.setItem("dx2.lightSubagents", "false");
+  await agentGateway.start({ root: "/w/shop", provider: "claude", model: "m", effort: "high", testCmd: null, lintCmd: null, mode: "manual" });
+  expect((invoke.mock.calls[3] as unknown as [string, Record<string, unknown>])[1]).not.toHaveProperty("lightSubagents");
+  localStorage.removeItem("dx2.lightSubagents");
 });

@@ -23,6 +23,7 @@
    consumidores — i18n/startup/onclick inline — migrarem). ADR-0004, U4i2: tipado (era
    @ts-nocheck) — só anotações, casts e declarações: o JavaScript emitido é o mesmo. */
 import { $, esc, svg, show, toast } from "../core";
+import { hlLine } from "./syntax";
 import { publish } from "./visualizer/infrastructure/legacy-bridge";
 import { vzErr, vzLex } from "./visualizer/domain/lexer";
 import { vzParse } from "./visualizer/domain/parser";

@@ -75,6 +75,13 @@ pub trait Tool: Send + Sync {
     fn mutates_files(&self) -> bool {
         !self.read_only()
     }
+    /// W1 (docs/v2/AUDIT-harness-2.md): corre um processo — a shell, os testes ou o lint do projecto, um
+    /// servidor MCP — que pode escrever ficheiros do projecto sem passar pelos blocos. Com os blocos ligados,
+    /// o loop fotografa a árvore antes da chamada e o que ela escreveu volta pelo editor
+    /// ([`crate::bash_review`]). Por omissão: não.
+    fn writes_by_process(&self) -> bool {
+        false
+    }
     /// Entradas grandes (conteúdo de ficheiros): liga `eager_input_streaming`.
     fn eager_input(&self) -> bool {
         false
@@ -133,6 +140,11 @@ pub enum SubagentStep {
         name: String,
         is_error: bool,
     },
-    /// Tokens acumulados do sub-agente até aqui (o total do seu turno).
-    Usage { turn: Usage },
+    /// Tokens acumulados do sub-agente até aqui (o total do seu turno), e o modelo em que correu quando não é o da
+    /// sessão (o modelo leve de um sub-agente só de leitura): quem conta o custo cobra-os a esse preço.
+    Usage {
+        turn: Usage,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        model: Option<String>,
+    },
 }

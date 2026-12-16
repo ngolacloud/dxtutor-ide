@@ -171,6 +171,29 @@ mod tests {
 /// symbols, or the syntax map as a fallback) — the plan then says `src/lib.rs: 40–52 (fn parse)`.
 pub struct OutlineTool;
 
+/// Toolset 25: the map a `read` of a long file gives the agent — the syntax map only (never a language
+/// server: a read must not start one, nor wait for it), with each symbol's kind as the `outline` tool says it.
+/// Empty for a file whose language the map does not know: the `read` then pages as before.
+pub fn read_outliner() -> tutor_agent::tools::Outliner {
+    tutor_agent::tools::Outliner(std::sync::Arc::new(|rel: &str, code: &str| {
+        let Some(lang) = outline_lang(rel) else {
+            return Vec::new();
+        };
+        codemap::outline(code, lang)
+            .into_iter()
+            .map(|s| tutor_agent::issue_prompt::Symbol {
+                kind: serde_json::to_value(s.kind)
+                    .ok()
+                    .and_then(|v| v.as_str().map(str::to_string))
+                    .unwrap_or_default(),
+                name: s.name,
+                start: s.start_line as usize,
+                end: s.end_line as usize,
+            })
+            .collect()
+    }))
+}
+
 /// The outline language of a file (`None`: not a source file the map knows). From the language
 /// registry (`languages/registry.json`, the `outline` of the file's language).
 pub fn outline_lang(path: &str) -> Option<&'static str> {
@@ -253,6 +276,20 @@ impl tutor_agent::Tool for OutlineTool {
 mod outline_tool_tests {
     use super::*;
     use tutor_agent::Tool;
+
+    #[test]
+    fn the_read_map_gives_the_symbols_of_a_known_language_and_nothing_else() {
+        let m = read_outliner();
+        let code = "pub fn parse(s: &str) -> usize {\n    s.len()\n}\n\nstruct Lexer {\n    pos: usize,\n}\n";
+        let syms = (m.0)("src/lib.rs", code);
+        let parse = syms
+            .iter()
+            .find(|s| s.name == "parse")
+            .expect("parse in the map");
+        assert_eq!((parse.start, parse.end), (1, 3));
+        assert!(!parse.kind.is_empty());
+        assert!((m.0)("notes.txt", "fn parse() {}\n").is_empty());
+    }
 
     #[test]
     fn the_agent_gets_each_symbol_with_its_line_range() {

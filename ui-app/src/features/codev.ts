@@ -420,6 +420,10 @@ const ACTIONS: ActionTable = {
   /* MCP: sign in to a remote server, sign out, review a tool's changed definition (data-on = server|tool) */
   "hx-mcp-signin": { on: "click", run: (e) => void codevRun.mcpSignIn(e.on) },
   "hx-mcp-signout": { on: "click", run: (e) => void codevRun.mcpSignOut(e.on) },
+  // H7: the person's plugins
+  "hx-plugin-fetch": { on: "click", run: () => void codevRun.pluginFetch((document.getElementById("hx-plugin-src") as HTMLInputElement | null)?.value ?? "") },
+  "hx-plugin-offer": { on: "click", run: (e) => void codevRun.pluginOffer(Number(e.on)) },
+  "hx-plugin-remove": { on: "click", run: (e) => void codevRun.pluginRemove(e.on) },
   "hx-mcp-review": { on: "click", run: (e) => { const i = e.on.indexOf('|'); if (i > 0) void codevRun.mcpReview(e.on.slice(0, i), e.on.slice(i + 1)); } },
   "hunk-explain": {
     on: "click",
@@ -458,6 +462,7 @@ function exportConversation() {
 }
 const composerHost: ComposerHost = {
   send: (q, images) => handlePrompt(q, images),
+  interject: (q) => codevEngine.agentInterject(q),
   stop: () => agCtl('stop'),
   // o compositor monta antes de o app.ts criar RUN/PROV: tolera-os ainda por definir
   running: () => !!bridge.run()?.active,
@@ -486,6 +491,12 @@ const composerHost: ComposerHost = {
   dictationLang: () => parseDictationLang(bridge.dictationLang()),
   writePace: () => bridge.writePace() ?? "normal",
   setWritePace: (id) => bridge.setWritePace(id),
+  webSearch: () => bridge.webSearch(),
+  setWebSearch: (on) => bridge.setWebSearch(on),
+  longContext: () => bridge.longContext(),
+  setLongContext: (on) => bridge.setLongContext(on),
+  lightSubagents: () => bridge.lightSubagents(),
+  setLightSubagents: (on) => bridge.setLightSubagents(on),
   setDictationLang: (l) => bridge.setDictationLang(l),
   // o gateway: as rotas da chave dele (o backend usa a pasta aberta que o desktop lhe deu)
   localModels: (p) => (!isDesktop() ? Promise.resolve([]) : p === "gateway" ? providersClient().gatewayRoutes(null) : ollamaModels()),
