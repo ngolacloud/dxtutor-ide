@@ -20,6 +20,7 @@ import type * as Theme from "../features/theme";
 import type * as Infra from "../features/infra";
 import type * as Scm from "../features/scm";
 import type * as Diagnostics from "../features/diagnostics";
+import type * as Ext from "../features/ext";
 import type * as Project from "../features/project/index";
 import type * as Protect from "../features/protect/index";
 import type * as Testing from "../features/testing/index";
@@ -99,6 +100,17 @@ export interface Services {
   /** LSP P5: o Shift+Alt+F do editor é do formatador do servidor de linguagem (features/lsp, só desktop com pasta), que
    *  cai no «Format Document» do dxtutor quando não há servidor; os atalhos globais, que avaliam antes, perguntam-lhe */
   lspFormat: { handles: () => boolean };
+  /** as extensões (features/ext.ts, U7p7): as funcionalidades do dxtutor ligadas, o «Format Document», os comandos das
+   *  extensões e as contribuições da Fase 4 (realce, snippets, comentário) — lidos pelo editor, pelos diagnósticos,
+   *  pelos atalhos, pela ponte do LSP e pelo arranque */
+  ext: {
+    builtinOn: typeof Ext.isBuiltinOn;
+    format: () => void;
+    cmds: () => void;
+    highlight: typeof Ext.vsxHighlight;
+    snippet: typeof Ext.vsxSnippet;
+    toggleComment: typeof Ext.vsxToggleComment;
+  };
   /** Multi Co-Dev (fase 4): o que o painel de revisão precisa do Co-Dev (features/codev/index.ts) — o provedor e o
    *  modelo com que o revisor corre, e fechar a sessão de uma issue integrada (as reservas e a worktree saem pelas
    *  regras da fase 3) */

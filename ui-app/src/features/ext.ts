@@ -3,31 +3,30 @@
    por A7/A8). Faz três coisas: (1) é a raiz de COMPOSIÇÃO que liga o bridge (infra) ao
    motor (application) — constrói os adaptadores das portas e injecta-os em
    `makeExtEngine`; (2) é DONO do DOM — `renderExtPane`, `renderExtd` (VIEW.extd),
-   `extRow` e o re-render `rerExt`; (3) publica a superfície pública no `window`.
+   `extRow` e o re-render `rerExt`; (3) exporta a superfície e regista em `services.ext` o que o
+   editor, os diagnósticos, os atalhos, o LSP e o arranque lêem no acto (ADR-0004, U7p7: nada no `window`).
 
    Fase 3 (ADR-0002): os casos de uso do motor — `extAll/extOn/extCmds/saveExt/
    extInstall/extRemove/extToggle/loadVsix/formatDoc` — saíram daqui para
    `ext/application/ext-engine.ts`, puros e com deps injectadas por porta
    (`ext/application/ports.ts`). Este ficheiro deixou de os conter: só os COMPÕE (com
-   os adaptadores do bridge) e os RE-PUBLICA. Do core importam-se só os helpers puros
+   os adaptadores do bridge) e os EXPORTA. Do core importam-se só os helpers puros
    (`$`, `hd`, `svg`, `esc`). Tudo o que é do monólito resolve-se em runtime através do
    bridge (app.ts/v5/v6 avaliam DEPOIS desta feature).
 
    Chaves do padrão (iguais a Debug/BPS):
-   (1) estado mutável é window-backed — `EXS` vem de `bridge.initExs()` que estabelece
-       `window.EXS` — porque os `onclick="…extToggle(…)/extInstall(…)/extRemove(…)/
-       loadVsix(…)"` inline resolvem no escopo GLOBAL ao clicar; o motor muta esse
-       mesmo objecto através da porta `InstalledState` (`state.read()`);
+   (1) o estado instalado `EXS` é deste módulo (até à U7p7 vivia em `window.EXS`, por causa dos
+       `onclick` inline que já não existem); o motor muta esse mesmo objecto através da porta
+       `InstalledState` (`state.read()`);
    (2) nada de leitura global ANSIOSA no eval: `EXS` nasce com os defaults e hidrata de
        `LS` PREGUIÇOSAMENTE (`hydrateExs`, guard-once dentro da porta `state.read()`) —
        obrigatório porque este módulo avalia antes de `app.ts` publicar `LS`;
    (3) `RP.ext`/`VIEW.extd` são registados por este módulo (ADR-0004, U4g1): os registos
        `RP`/`VIEW` nascem em app/store/registry.ts, antes das features (antes nasciam
        no app.ts e o v6 mantinha os shims);
-   (4) o resíduo de v6 (decorações diagnostics/paintEd/keydown + arranque) lê o motor
-       por fachadas-alias sem o substring migrado (o `vsxOn` saiu na R6b do ADR-0006: o editor e os
-       diagnósticos lêem `window.builtinOn(key)`),
-       `window.vsxFmt()` (=formatDoc), `window.vsxCmds()` (=extCmds). */
+   (4) quem avalia noutra altura (o editor, os diagnósticos, os atalhos, a ponte do LSP, o arranque)
+       chama `services.ext` no acto: `builtinOn(key)`, `format()` (=formatDoc), `cmds()` (=extCmds),
+       `highlight`/`snippet`/`toggleComment` (as contribuições da Fase 4). */
 
 import { $, hd, svg, esc } from "../core";
 import { RP, VIEW } from "../app/store/registry";
@@ -42,10 +41,10 @@ import { bindActions } from "./ext/ui/actions";
 import { languageConflicts, toggleLineComment, type ExtensionContributions } from "./ext/domain/contributions";
 import { contributedServerOf, languageById, languageFor, serverOf, useContributed } from "./lsp/domain/registry";
 import { bus } from "../app/bus";
+import { services } from "../app/services";
 import { toggleBlockComment, toggleLinesWithBlock } from "./lsp/domain/comments";
 import { formatFallback } from "./lsp/fallback";
 import {
-  initExs,
   lsGet,
   lsSet,
   commands,
@@ -63,7 +62,6 @@ import {
   toast,
   callLoadJSZip,
   publishJSZipLoader,
-  publish,
 } from "./ext/infrastructure/legacy-bridge";
 import { translator } from "../app/i18n";
 import { EXT_MESSAGES } from "./ext/ui/messages";
@@ -81,10 +79,9 @@ const OVSX: { q: string; items: ExtItem[]; loading: boolean; err: string } = { q
 let ovsxT: ReturnType<typeof setTimeout> | undefined, ovsxSeq = 0;
 const recs = (): ExtItem[] => recommendationsFor(projectContext().map(c => c[0]), id => !!EXS.inst[id]);
 
-/* ── estado instalado: window-backed (mutado por inline onclick no escopo global),
-   nasce vazio e hidrata de LS preguiçosamente (app.ts ainda não correu). A chave passa a
+/* ── estado instalado: deste módulo, nasce vazio (o rust-analyzer «bundled» nunca foi instalado — ADR-0006, R6b) e hidrata de LS preguiçosamente (app.ts ainda não correu). A chave passa a
    `ext7`: a `ext6` misturava o catálogo fixo com os VSIX reais — migra-se uma vez. ── */
-const EXS: ExsState = initExs();
+export const EXS: ExsState = { inst: {}, vsix: [], builtin: {} };
 let _exsHydrated = false;
 function hydrateExs(){
   if(_exsHydrated) return; _exsHydrated = true;
@@ -95,7 +92,7 @@ function hydrateExs(){
   }catch{ /* LS inválido: fica vazio */ }
 }
 /** Uma funcionalidade do dxtutor está ligada? (lida pelo editor, pelos diagnósticos e pelos atalhos). */
-const isBuiltinOn = (key: string): boolean => { hydrateExs(); return builtinOn(EXS, key); };
+export const isBuiltinOn = (key: string): boolean => { hydrateExs(); return builtinOn(EXS, key); };
 
 /** Filtro de pesquisa do pane «Extensions» — estado-folha, dono desta feature. */
 let EXQ = "";
@@ -161,7 +158,7 @@ useContributed(() => {
 const fileLanguage = (path: string, content: string | null) => languageFor(path, content);
 
 /** Tab no editor: expande o snippet cujo prefixo acaba no cursor. `true` se expandiu. */
-function vsxSnippet(ta: HTMLTextAreaElement, path: string): boolean {
+export function vsxSnippet(ta: HTMLTextAreaElement, path: string): boolean {
   if (ta.selectionStart !== ta.selectionEnd) return false;
   const v = ta.value, pos = ta.selectionStart;
   const lineStart = v.lastIndexOf("\n", pos - 1) + 1;
@@ -178,7 +175,7 @@ function vsxSnippet(ta: HTMLTextAreaElement, path: string): boolean {
 
 /** Ctrl+/ no editor: comenta/descomenta as linhas da selecção; com `block` (Ctrl+Shift+A, LSP P5), o
  *  Toggle Block Comment. `true` se mudou; `false` se a linguagem não tem esse comentário. */
-function vsxToggleComment(ta: HTMLTextAreaElement, path: string, block = false): boolean {
+export function vsxToggleComment(ta: HTMLTextAreaElement, path: string, block = false): boolean {
   /* a linguagem do ficheiro (pelo nome — `Dockerfile`, `Makefile` —, pela extensão ou pelo shebang; uma
      linguagem de um VSIX também, LSP P4); os marcadores do language-configuration de uma extensão instalada,
      senão os do registo (`lineComment`, `blockComment` — LSP P5) */
@@ -200,7 +197,7 @@ function vsxToggleComment(ta: HTMLTextAreaElement, path: string, block = false):
 let contribRestored = false;
 /** Realce do documento com a gramática TextMate da linguagem, se alguma extensão a trouxer. A linguagem é
  *  a do ficheiro `path` (pelo nome ou pela primeira linha, LSP P4); sem caminho, a da extensão `ext`. */
-function vsxHighlight(ext: string, lines: string[], path?: string): string[] | null {
+export function vsxHighlight(ext: string, lines: string[], path?: string): string[] | null {
   if (!contribRestored) {
     contribRestored = true;
     contrib.restore();
@@ -210,7 +207,7 @@ function vsxHighlight(ext: string, lines: string[], path?: string): string[] | n
 }
 
 /** Aplica um tema de cor de uma extensão (ou `null` para o tema do dxtutor) e repinta. */
-function vsxApplyTheme(label: string | null) {
+export function vsxApplyTheme(label: string | null) {
   contrib.applyTheme(label);
   toast(label ? `Color theme: ${label}` : "Color theme: dxtutor default");
   rerExt();
@@ -239,18 +236,18 @@ const engine = makeExtEngine({
   /* LSP P5: o «Format Document» sem servidor só faz o que é seguro, e diz o quê */
   formatter: { format: (path, text) => formatFallback(path, text) },
 });
-const { extAll, extOn, extCmds, saveExt, extInstall, extRemove, extToggle, loadVsix, formatDoc } = engine;
+export const { extAll, extOn, extCmds, saveExt, extInstall, extRemove, extToggle, loadVsix, formatDoc } = engine;
 
 /* ── re-render da UI de extensões (dono do DOM): injectado no motor como `rerender`. ── */
-function rerExt(){ if(pane()==='ext')panes().ext();rerender('extd');refresh(true);const t=tabOf(cur());if(t&&t.kind==='file'&&t.path)paintEd(t.path); }
+export function rerExt(){ if(pane()==='ext')panes().ext();rerender('extd');refresh(true);const t=tabOf(cur());if(t&&t.kind==='file'&&t.path)paintEd(t.path); }
 const extIcon = (x: ExtItem, big = false) => `<span class="ex-ic${big ? " big" : ""}" style="background:hsl(${[...x.id].reduce((a,c)=>a+c.charCodeAt(0),0)%360} 45% 45%)">${esc(x.n.charAt(0))}</span>`;
 const nfmt = (n: number) => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n);
-function extRow(x: ExtItem){ const i=EXS.inst[x.id];
+export function extRow(x: ExtItem){ const i=EXS.inst[x.id];
   const meta=x.remote?` · ${nfmt(x.remote.downloads)} downloads${x.remote.verified?' · verified':''}`:x.vsix?' · VSIX':'';
   return `<div class="ex-row" data-action="ext-open" data-on="${esc(x.id)}">${extIcon(x)}<div class="ex-t"><b class="notr">${esc(x.n)}</b><small class="notr">${esc(x.why || x.d)}</small><span class="notr">${esc(x.pub)}${meta}</span></div>${i?`<button class="mini" data-action="ext-toggle" data-on="${esc(x.id)}">${i.on?'Disable':'Enable'}</button>`:`<button class="mini pri" data-action="ext-install" data-on="${esc(x.id)}">Install</button>`}</div>`; }
 
 /* ── corpo do tab de detalhe (VIEW.extd) — publicado; v6 mantém o shim. ── */
-function renderExtd(t: { ext?: string }, host: HTMLElement){ hydrateExs(); const x=extAll().find(e=>e.id===t.ext);if(!x){host.innerHTML='<div class="empty">Extension removed.</div>';return;}const i=EXS.inst[x.id];
+export function renderExtd(t: { ext?: string }, host: HTMLElement){ hydrateExs(); const x=extAll().find(e=>e.id===t.ext);if(!x){host.innerHTML='<div class="empty">Extension removed.</div>';return;}const i=EXS.inst[x.id];
   const about = x.vsix && x.contrib ? contribSection(x)
     : x.vsix ? `<h2>What this extension adds here</h2><div class="adv mix">${svg('bulb')}<div>Installed from a VSIX. Its own JavaScript does not run: there is no VS Code extension host in dxtutor.</div></div>`
     : `<h2>Before you install</h2><div class="adv mix">${svg('bulb')}<div>${x.why ? `Recommended because of this project: ${esc(x.why)}. ` : ''}Installing downloads the VSIX from Open VSX${isDesktop() ? '' : ' (in the desktop app)'}. dxtutor applies what it contributes declaratively — colour themes, TextMate grammars, snippets, language settings, and a known language server when it is on your PATH; its JavaScript does not run.</div></div>`;
@@ -308,7 +305,7 @@ function openVsxRow(): string {
 }
 
 /** Instala pelo id escrito na caixa (o mesmo caminho do botão Install: descarrega o VSIX real). */
-async function vsxInstallOpenVsx(): Promise<void> {
+export async function vsxInstallOpenVsx(): Promise<void> {
   const input = $("#ovsx-id") as HTMLInputElement | null;
   const id = (input ? input.value : "").trim();
   if (!id) { toast("Type an extension id, e.g. llvm-vs-code-extensions.vscode-clangd"); return; }
@@ -330,7 +327,7 @@ function searchSoon(q: string): void {
 }
 
 /** Renderiza o pane «Extensions»: pesquisa, instaladas, recomendadas, Open VSX e as funcionalidades do dxtutor. */
-function renderExtPane(){
+export function renderExtPane(){
   hydrateExs();
   const el = $("#pane-ext"), q = EXQ.toLowerCase(), desk = isDesktop();
   const { inst, rec, rest } = sectionsFor(EXS.vsix, recs(), OVSX.items, id => !!EXS.inst[id], q);
@@ -354,17 +351,17 @@ function renderExtPane(){
 RP.ext = renderExtPane;
 VIEW.extd = (t, host) => renderExtd(t as { ext?: string }, host);
 
-/* ── publicação no window (via bridge) ──
-   Nomes reais (resolvem os onclick inline e as chamadas do resíduo @ts-nocheck de v6).
-   Aliases sem o substring migrado p/ as decorações de v6 (diagnostics/paintEd/keydown/
-   arranque) lerem o motor: vsxFmt=formatDoc, vsxCmds=extCmds; builtinOn = as funcionalidades do dxtutor. */
-publish({
-  EXS, saveExt, extOn, extAll, extCmds, extInstall, extRemove, extToggle, builtinOn: isBuiltinOn,
-  rerExt, extRow, loadVsix, formatDoc, renderExtPane, renderExtd,
-  vsxFmt: formatDoc, vsxCmds: extCmds,
-  // Fase 4: contribuições declarativas — o editor (paintEd/Tab/Ctrl+/) chama-as por global.
-  vsxHighlight, vsxSnippet, vsxToggleComment, vsxApplyTheme, vsxInstallOpenVsx,
-});
+/* ── o que outras features lêem no acto (ADR-0004, U7p7: antes era a superfície `publish({…})` no window) ──
+   O editor (realce, Tab, Ctrl+/, Error Lens), os diagnósticos (YAML), os atalhos e a ponte do LSP (Shift+Alt+F)
+   e o arranque (os comandos das extensões na paleta). Os testes importam o módulo fresco do `bootApp`. */
+services.ext = {
+  builtinOn: isBuiltinOn,
+  format: () => formatDoc(),
+  cmds: () => extCmds(),
+  highlight: (ext, lines, path) => vsxHighlight(ext, lines, path),
+  snippet: (ta, path) => vsxSnippet(ta, path),
+  toggleComment: (ta, path, block) => vsxToggleComment(ta, path, block),
+};
 
 /* Fase 4: os botões novos usam o listener delegado (data-action), não onclick inline. */
 bindActions({

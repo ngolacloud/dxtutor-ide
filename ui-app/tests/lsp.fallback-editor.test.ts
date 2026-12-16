@@ -59,7 +59,7 @@ describe("realce sem extensão: a gramática que vem com o dxtutor", () => {
   it("a gramática de uma extensão instalada ganha à do dxtutor", async () => {
     open("src/calc.py", PY);
     await FB.fallbackHighlighter.idle();
-    vi.spyOn(w, "vsxHighlight").mockImplementation(((_ext: string, lines: string[]) => lines.map(() => '<span class="ty">vsx</span>')) as never);
+    vi.spyOn((await import("../src/app/services")).services.ext!, "highlight").mockImplementation(((_ext: string, lines: string[]) => lines.map(() => '<span class="ty">vsx</span>')) as never);
     w.paintEd(w.ROOT + "src/calc.py");
     expect(document.querySelector("#ed-hl > .l")!.innerHTML).toBe('<span class="ty">vsx</span>');
   });

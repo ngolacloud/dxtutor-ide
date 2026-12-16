@@ -1,6 +1,6 @@
 # ADR-0004 — Migração da ui-app para Clean Architecture (Etapa 4 do MIGRATION)
 
-- **Estado:** aceite (recomendações do §9 aceites a 2026-11-23); U0–U3 feitas, U4 feita (U4a–U4j5: o v5/v6 e o app.ts já não existem; nenhum ficheiro com @ts-nocheck); U5 feita (U5a–U5e: 0 handlers inline, `script-src` sem `'unsafe-inline'`); U6 em curso (U6a–U6c; falta o texto dos módulos ainda em desenvolvimento noutras sessões); U7 feita no que não depende de outras sessões (U7a–U7o: 286 → 130 pela medida antiga); U7p em curso nas features paradas, com a medida corrigida (291 no início → 161 depois da U7p6, contando as superfícies `publish({…})` e as escritas por fachada que a antiga não via; o que falta e quem o desbloqueia está em «U7 — fecho»)
+- **Estado:** aceite (recomendações do §9 aceites a 2026-11-23); U0–U3 feitas, U4 feita (U4a–U4j5: o v5/v6 e o app.ts já não existem; nenhum ficheiro com @ts-nocheck); U5 feita (U5a–U5e: 0 handlers inline, `script-src` sem `'unsafe-inline'`); U6 em curso (U6a–U6c; falta o texto dos módulos ainda em desenvolvimento noutras sessões); U7 feita no que não depende de outras sessões (U7a–U7o: 286 → 130 pela medida antiga); U7p em curso nas features paradas, com a medida corrigida (291 no início → 135 depois da U7p7, contando as superfícies `publish({…})` e as escritas por fachada que a antiga não via; o que falta e quem o desbloqueia está em «U7 — fecho»)
 - **Data:** 2026-11-23
 - **Decisor:** responsável do projecto
 - **Relacionado:** `MIGRATION.md` §6–§7 (Etapa 4 «UI»: estado por proprietário, bootstrap,
@@ -1314,3 +1314,15 @@ U6: uma a duas cada. U7: uma. Cada fase fecha com commit próprio e verificaçã
   Uma verificação nova confirma que nenhum `callGlobal`/`globalCalls` nem entrada do `EACT` aponta para um nome que já
   não esteja publicado. Fica o `PAIR` (o PairCode, fora do âmbito). Saem da lista do A9 cinco ficheiros (43). Ordem
   de avaliação igual (só o registo, sem efeitos). Globais publicadas 176 → 161.
+  **U7p7 — a ext (2026-12-15).** Sai a superfície inteira do `features/ext.ts` (22 nomes: `EXS`, `saveExt`, `extOn`,
+  `extAll`, `extCmds`, `extInstall`, `extRemove`, `extToggle`, `builtinOn`, `rerExt`, `extRow`, `loadVsix`, `formatDoc`,
+  `renderExtPane`, `renderExtd`, os aliases `vsxFmt`/`vsxCmds` e as contribuições da Fase 4 `vsxHighlight`,
+  `vsxSnippet`, `vsxToggleComment`, `vsxApplyTheme`, `vsxInstallOpenVsx`) e o `window.EXS` que a ponte escrevia: o
+  estado instalado passa a ser do módulo (os `onclick` inline que o exigiam já não existem desde a R6b do ADR-0006). Os
+  nomes passam a exports, e o que outras features chamam no acto vai para `services.ext` (`builtinOn`, `format`,
+  `cmds`, `highlight`, `snippet`, `toggleComment`): o editor (realce, Tab, Ctrl+/, Error Lens), os diagnósticos (YAML),
+  os atalhos e a ponte do LSP (Shift+Alt+F) e o arranque (os comandos das extensões na paleta). O auto-teste importa a
+  feature. Leitores dinâmicos (`callGlobal`, `globalCalls`, `EACT`, e2e) — nenhum. Saem as declarações globais
+  (`core.ts`, `ide-globals.d.ts`) e, no editor, a fachada `PE` que ficou sem uso. Saem da lista do A9 o
+  `features/ext.ts` e a sua ponte (42). Ordem de avaliação igual (só o registo; quem lê `services.ext` chama-o no
+  acto). Globais publicadas 158 → 135.
