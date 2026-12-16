@@ -2333,7 +2333,7 @@ Diz que fontes estão ligadas: o CI/CD pelo `gh` (só leitura), as métricas pel
 **Como usar**
 
 1. Para o CI/CD, instala o GitHub CLI e corre `gh auth login`.
-2. Para as métricas, cria `.dxtutor/metrics.json` com o URL do Prometheus e a autenticação: `none`, `keychain` (depois «Set token…», que guarda o token no keychain do sistema) ou `vault` (o token lido de um caminho KV no Vault).
+2. Para as métricas, cria `.dxtutor/metrics.json` com o URL do Prometheus e a autenticação: `none`, `keychain` (depois «Set token…», que guarda o token no keychain do sistema) ou `vault` (o token lido de um caminho KV no Vault). Se o Prometheus está atrás de um proxy com autenticação básica, acrescenta `"username"` à autenticação `keychain` ou `vault`: o segredo passa a ser a palavra-passe (guardada com «Set token…» ou lida do Vault) e o nome do utilizador fica no ficheiro.
 3. Os SLOs ficam em `.dxtutor/slo.json`, revistos em PR como o código: por serviço, o objectivo (p. ex. 99,9), a janela (`30d`) e as consultas PromQL de erros e de total, com `$window` onde vai o intervalo; `deployments` diz que Deployments o SLO cobre.
 4. Para os logs, acrescenta o `loki` ao mesmo `.dxtutor/metrics.json` (URL e autenticação, como no Prometheus; o token fica no keychain na conta do URL do Loki).
 5. Que streams são de um serviço di-lo o `.dxtutor/slo.json`, ao lado do SLO: o `logs` é o selector LogQL (p. ex. `{app="web"}`) e o `logErrors`, opcional, o filtro de linha de um erro (p. ex. `|= "level=error"`).

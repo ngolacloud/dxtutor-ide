@@ -3,7 +3,9 @@
 //!
 //! - **Where:** `.dxtutor/metrics.json` — the URL and how to authenticate: `none` (a local Prometheus or a
 //!   port-forward), `keychain` (a bearer token kept in the OS keychain, set from Ops) or `vault` (a KV v2 key read
-//!   here, in the backend: the token never reaches the UI and joins the redaction).
+//!   here, in the backend: the token never reaches the UI and joins the redaction). With a `username` (ADR-0015, a
+//!   Prometheus or Loki behind a proxy with basic auth), the same secret is the PASSWORD and the request carries
+//!   `Authorization: Basic …`; the user name is not a secret and lives in the file.
 //! - **SLOs:** `.dxtutor/slo.json`, reviewed in pull requests like the code: per service, the objective (percent),
 //!   the window (`30d`) and two PromQL queries — the errors and the total — with `$window` where the range goes.
 //! - **Error budget:** `1 − error_ratio / (1 − objective)` over the window (negative = overspent); the burn rate is
@@ -28,7 +30,7 @@ pub const METRICS_FILE: &str = ".dxtutor/metrics.json";
 pub const SLO_FILE: &str = ".dxtutor/slo.json";
 
 /// The configuration hint shown wherever the source is not configured.
-pub const CONFIGURE_HINT: &str = "Create .dxtutor/metrics.json: {\"prometheus\": {\"url\": \"http://localhost:9090\", \"auth\": {\"kind\": \"none\"}}} — auth kind \"keychain\" (set the token in Ops › Data sources) or \"vault\" (addr, mount, path, field)";
+pub const CONFIGURE_HINT: &str = "Create .dxtutor/metrics.json: {\"prometheus\": {\"url\": \"http://localhost:9090\", \"auth\": {\"kind\": \"none\"}}} — auth kind \"keychain\" (set the token in Ops › Data sources) or \"vault\" (addr, mount, path, field); add \"username\" to either for basic auth (the secret is then the password)";
 
 // ───── configuration ─────
 
@@ -66,9 +68,14 @@ pub struct Endpoint {
 pub enum Auth {
     #[default]
     None,
-    /// a bearer token in the OS keychain (account [`token_account`])
-    Keychain,
-    /// a bearer token in Vault KV v2, read with the Vault session of the keychain
+    /// a bearer token in the OS keychain (account [`token_account`]); with `username`, that secret is the password
+    /// of basic auth
+    Keychain {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        username: Option<String>,
+    },
+    /// a bearer token in Vault KV v2, read with the Vault session of the keychain; with `username`, the password of
+    /// basic auth
     Vault {
         addr: String,
         #[serde(default)]
@@ -76,6 +83,8 @@ pub enum Auth {
         mount: String,
         path: String,
         field: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        username: Option<String>,
     },
 }
 
@@ -83,9 +92,64 @@ impl Auth {
     pub fn kind(&self) -> &'static str {
         match self {
             Auth::None => "none",
-            Auth::Keychain => "keychain",
+            Auth::Keychain { .. } => "keychain",
             Auth::Vault { .. } => "vault",
         }
+    }
+
+    /// The user name of basic auth, when the endpoint uses it.
+    pub fn username(&self) -> Option<&str> {
+        match self {
+            Auth::None => None,
+            Auth::Keychain { username } | Auth::Vault { username, .. } => username.as_deref(),
+        }
+    }
+}
+
+/// RFC 7617: the user-id of basic auth cannot hold a colon (it separates the password) nor control characters, and
+/// an empty one says nothing.
+fn check_username(u: &str) -> Result<(), String> {
+    if u.is_empty() {
+        return Err("the basic auth username is empty".into());
+    }
+    if u.contains(':') {
+        return Err("the basic auth username cannot contain «:»".into());
+    }
+    if u.chars().any(char::is_control) {
+        return Err("the basic auth username has a control character".into());
+    }
+    Ok(())
+}
+
+/// Standard base64 with padding (RFC 4648 §4), for the `Basic` credentials.
+fn base64(bytes: &[u8]) -> String {
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for c in bytes.chunks(3) {
+        let n = (u32::from(c[0]) << 16)
+            | (u32::from(*c.get(1).unwrap_or(&0)) << 8)
+            | u32::from(*c.get(2).unwrap_or(&0));
+        out.push(A[(n >> 18) as usize & 63] as char);
+        out.push(A[(n >> 12) as usize & 63] as char);
+        out.push(if c.len() > 1 {
+            A[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if c.len() > 2 {
+            A[n as usize & 63] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
+/// The `Authorization` value for a secret: `Bearer <token>`, or `Basic base64(user:password)` with a user name.
+fn authorization(username: Option<&str>, secret: &str) -> String {
+    match username {
+        Some(u) => format!("Basic {}", base64(format!("{u}:{secret}").as_bytes())),
+        None => format!("Bearer {secret}"),
     }
 }
 
@@ -258,12 +322,20 @@ fn off(notes: impl Into<String>, hint: Option<&str>) -> Unconnected {
 pub struct Api {
     pub url: String,
     pub auth: &'static str,
+    /// the user name of basic auth (not a secret); `None`: the secret, if any, is a bearer token
+    pub username: Option<String>,
     token: Option<String>,
 }
 
 impl std::fmt::Debug for Api {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Api({}, auth {})", self.url, self.auth)
+        write!(
+            f,
+            "Api({}, auth {}, basic {})",
+            self.url,
+            self.auth,
+            self.username.is_some()
+        )
     }
 }
 
@@ -271,9 +343,13 @@ impl std::fmt::Debug for Api {
 pub fn connect(store: &dyn Store, ep: &Endpoint, what: &str) -> Result<Api, Unconnected> {
     let url = check_url(&ep.url)
         .map_err(|e| off(format!("{METRICS_FILE}: {what}: {e}"), Some(CONFIGURE_HINT)))?;
+    if let Some(u) = ep.auth.username() {
+        check_username(u)
+            .map_err(|e| off(format!("{METRICS_FILE}: {what}: {e}"), Some(CONFIGURE_HINT)))?;
+    }
     let token = match &ep.auth {
         Auth::None => None,
-        Auth::Keychain => match store.get(&token_account(&url)) {
+        Auth::Keychain { .. } => match store.get(&token_account(&url)) {
             Ok(Some(t)) => Some(t),
             Ok(None) => {
                 return Err(off(
@@ -289,6 +365,7 @@ pub fn connect(store: &dyn Store, ep: &Endpoint, what: &str) -> Result<Api, Unco
             mount,
             path,
             field,
+            ..
         } => {
             let t = vault::Target::new(addr, namespace.as_deref()).map_err(|e| off(e, None))?;
             match vault::credential(store, &t, mount, path, field) {
@@ -308,16 +385,32 @@ pub fn connect(store: &dyn Store, ep: &Endpoint, what: &str) -> Result<Api, Unco
     Ok(Api {
         url,
         auth: ep.auth.kind(),
+        username: ep.auth.username().map(String::from),
         token,
     })
 }
 
 impl Api {
+    /// Where the secret comes from, for the source's line: `" (token in the keychain)"`, or, with basic auth,
+    /// `" (basic auth as <user>, password from Vault)"`; empty without one.
+    pub fn secret_note(&self) -> String {
+        let from = match self.auth {
+            "keychain" => "in the keychain",
+            "vault" => "from Vault",
+            _ => return String::new(),
+        };
+        match &self.username {
+            Some(u) => format!(" (basic auth as {u}, password {from})"),
+            None => format!(" (token {from})"),
+        }
+    }
+
     /// For tests and callers that built the URL themselves.
     pub fn plain(url: &str) -> Api {
         Api {
             url: url.trim_end_matches('/').to_string(),
             auth: "none",
+            username: None,
             token: None,
         }
     }
@@ -349,7 +442,12 @@ impl Api {
             r = r.query(k, v);
         }
         if let Some(t) = &self.token {
-            r = r.set("Authorization", &format!("Bearer {t}"));
+            let value = authorization(self.username.as_deref(), t);
+            // the encoded credentials are as secret as the password: an echo of the header is masked too
+            if self.username.is_some() {
+                tutor_protect::redact::learn_values([value["Basic ".len()..].to_string()]);
+            }
+            r = r.set("Authorization", &value);
         }
         let mask = |s: String| tutor_protect::redact::current().mask(&s);
         let body: Value = match r.call() {
@@ -453,11 +551,7 @@ pub fn source(store: &dyn Store, root: &Path) -> Source {
                 "Prometheus {} at {}, read-only{}",
                 l.version,
                 l.prom.url,
-                match l.prom.auth {
-                    "keychain" => " (token in the keychain)",
-                    "vault" => " (token from Vault)",
-                    _ => "",
-                }
+                l.prom.secret_note()
             )),
             notes: String::new(),
             hint: None,

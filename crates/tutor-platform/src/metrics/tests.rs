@@ -188,6 +188,11 @@ fn the_token_comes_from_the_keychain_and_never_shows() {
 /// A real Prometheus (when it is on the PATH), scraping itself: its own query API is the service — the bad
 /// queries are the errors.
 fn real_prometheus() -> Option<(Child, String, tempfile::TempDir)> {
+    real_prometheus_with(None)
+}
+
+/// The same, with a `--web.config.file` (basic auth); `web` is its YAML.
+fn real_prometheus_with(web: Option<&str>) -> Option<(Child, String, tempfile::TempDir)> {
     let on = Command::new("sh")
         .args(["-c", "command -v prometheus"])
         .output()
@@ -207,7 +212,15 @@ fn real_prometheus() -> Option<(Child, String, tempfile::TempDir)> {
         format!("global: {{scrape_interval: 1s, evaluation_interval: 1s}}\nscrape_configs:\n  - job_name: self\n    static_configs: [{{targets: [\"127.0.0.1:{port}\"]}}]\n"),
     )
     .unwrap();
-    let child = Command::new("prometheus")
+    let mut cmd = Command::new("prometheus");
+    if let Some(w) = web {
+        std::fs::write(d.path().join("web.yml"), w).unwrap();
+        cmd.arg(format!(
+            "--web.config.file={}",
+            d.path().join("web.yml").display()
+        ));
+    }
+    let child = cmd
         .arg(format!(
             "--config.file={}",
             d.path().join("prom.yml").display()
@@ -273,4 +286,145 @@ fn a_real_prometheus() {
     assert!(b.exhausted && b.remaining.unwrap() < 0.0, "{b:?}");
     // kube-state-metrics is not there: said so
     assert!(capacity(&p, &CapacityCfg::default()).is_err());
+}
+
+#[test]
+fn base64_and_the_basic_credentials_follow_the_rfcs() {
+    // RFC 4648 §10
+    for (i, o) in [
+        ("", ""),
+        ("f", "Zg=="),
+        ("fo", "Zm8="),
+        ("foo", "Zm9v"),
+        ("foob", "Zm9vYg=="),
+        ("fooba", "Zm9vYmE="),
+        ("foobar", "Zm9vYmFy"),
+    ] {
+        assert_eq!(base64(i.as_bytes()), o, "{i}");
+    }
+    // RFC 7617 §2
+    assert_eq!(
+        authorization(Some("Aladdin"), "open sesame"),
+        "Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ=="
+    );
+    assert_eq!(authorization(None, "t0k"), "Bearer t0k");
+    // the user-id cannot hold a colon nor control characters, and an empty one says nothing
+    assert!(check_username("grafana").is_ok());
+    for bad in ["", "a:b", "a\nb"] {
+        assert!(check_username(bad).is_err(), "{bad:?}");
+    }
+}
+
+#[test]
+fn the_auth_without_a_username_reads_and_writes_as_before() {
+    let a: Auth = serde_json::from_str(r#"{"kind": "keychain"}"#).unwrap();
+    assert_eq!(a, Auth::Keychain { username: None });
+    assert_eq!(serde_json::to_string(&a).unwrap(), r#"{"kind":"keychain"}"#);
+    let v: Auth = serde_json::from_str(r#"{"kind": "vault", "addr": "https://v", "mount": "kv", "path": "p", "field": "f", "username": "grafana"}"#).unwrap();
+    assert_eq!((v.kind(), v.username()), ("vault", Some("grafana")));
+}
+
+/// ADR-0015: a Prometheus behind a proxy with basic auth — the keychain's secret is the password, the user name is in
+/// the file, and neither the password nor the encoded pair ever shows.
+#[test]
+fn basic_auth_uses_the_keychain_password_and_never_shows() {
+    let want = format!("Basic {}", base64(b"grafana:pa55-w0rd-basic"));
+    let w = want.clone();
+    let url = fake(move |path, _, auth| {
+        if auth != w {
+            return (
+                401,
+                "{\"status\":\"error\",\"errorType\":\"unauthorized\",\"error\":\"no\"}".into(),
+            );
+        }
+        match path {
+            "/api/v1/status/buildinfo" => (200, BUILD.into()),
+            _ => (200, vector(1.0)),
+        }
+    });
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(d.path().join(".dxtutor")).unwrap();
+    let write = |user: &str| {
+        std::fs::write(
+            d.path().join(METRICS_FILE),
+            format!(r#"{{"prometheus": {{"url": "{url}", "auth": {{"kind": "keychain", "username": "{user}"}}}}}}"#),
+        )
+        .unwrap()
+    };
+    write("grafana");
+    let store = MemStore::default();
+    set_token(&store, &url, "pa55-w0rd-basic").unwrap();
+    let l = live(&store, d.path()).unwrap();
+    assert_eq!(
+        (l.prom.auth, l.prom.username.as_deref()),
+        ("keychain", Some("grafana"))
+    );
+    assert!(!format!("{l:?}").contains("pa55"));
+    let s = source(&store, d.path());
+    assert_eq!(
+        s.via.unwrap(),
+        format!("Prometheus 3.16.0 at {url}, read-only (basic auth as grafana, password in the keychain)")
+    );
+    // the encoded pair joined the redaction, like the password
+    let m = tutor_protect::redact::current().mask(&format!("Authorization: {want}"));
+    assert!(!m.contains(&want["Basic ".len()..]), "{m}");
+    // a wrong user name: the server refuses, and the refusal says so without the secret
+    write("other");
+    let u = live(&store, d.path()).unwrap_err();
+    assert!(
+        u.notes.contains("401") && !u.notes.contains("pa55"),
+        "{u:?}"
+    );
+    // a user name with a colon is refused before any request
+    write("a:b");
+    let u = live(&store, d.path()).unwrap_err();
+    assert!(u.notes.contains("cannot contain «:»"), "{u:?}");
+}
+
+/// ADR-0015: a real Prometheus with basic auth (`--web.config.file`): without the credentials it answers 401, with
+/// the user name from the file and the password from the keychain it is connected. The hash is bcrypt of the test
+/// password `pa55-w0rd-basic` (cost 5), fixed here so the test needs nothing but `prometheus`.
+#[test]
+fn a_real_prometheus_with_basic_auth() {
+    const WEB: &str = "basic_auth_users:\n  grafana: $2b$05$Rj7S8f3Zuuad505WgKeA0uhcoOfnZtnGGRzYnzHPDevpftnC4WyE.\n";
+    let Some((mut child, url, _d)) = real_prometheus_with(Some(WEB)) else {
+        eprintln!("skipped: no prometheus");
+        return;
+    };
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(d.path().join(".dxtutor")).unwrap();
+    let write = |auth: &str| {
+        std::fs::write(
+            d.path().join(METRICS_FILE),
+            format!(r#"{{"prometheus": {{"url": "{url}", "auth": {auth}}}}}"#),
+        )
+        .unwrap()
+    };
+    let store = MemStore::default();
+    set_token(&store, &url, "pa55-w0rd-basic").unwrap();
+    // wait until it serves (a 401 is serving)
+    let t0 = Instant::now();
+    write(r#"{"kind": "none"}"#);
+    let mut plain = live(&store, d.path());
+    while plain
+        .as_ref()
+        .err()
+        .is_some_and(|u| u.notes.contains("not reachable"))
+        && t0.elapsed() < Duration::from_secs(60)
+    {
+        std::thread::sleep(Duration::from_millis(300));
+        plain = live(&store, d.path());
+    }
+    let u = plain.unwrap_err();
+    assert!(u.notes.contains("401"), "without credentials: {u:?}");
+    // the same password as a bearer token is refused too
+    write(r#"{"kind": "keychain"}"#);
+    assert!(live(&store, d.path()).unwrap_err().notes.contains("401"));
+    // basic auth: connected, and a query answers
+    write(r#"{"kind": "keychain", "username": "grafana"}"#);
+    let l = live(&store, d.path()).unwrap();
+    assert!(l.version.starts_with('3'), "{}", l.version);
+    assert_eq!(l.prom.scalar("1", None).unwrap(), Some(1.0));
+    let _ = child.kill();
+    let _ = child.wait();
 }
