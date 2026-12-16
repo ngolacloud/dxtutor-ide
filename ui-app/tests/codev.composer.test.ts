@@ -520,6 +520,28 @@ test("H7: «Contexto longo» só com o Claude num modelo de 1M; liga e desliga",
   expect(t.$('[data-action="cc-long"]')).toBeNull();
 });
 
+test("«Sub-agentes leves» só com um fornecedor que tem modelo leve; liga e desliga", () => {
+  const t = setup();
+  let light = true;
+  t.host.lightSubagents = () => light;
+  t.host.setLightSubagents = (on) => (light = on);
+  t.click("#cc-plus");
+  expect(t.$('[data-action="cc-light"]').textContent).toContain("Sub-agentes leves");
+  expect(t.$('[data-action="cc-light"] .cc-ok')).not.toBeNull(); // on by default
+  t.click('[data-action="cc-light"]');
+  expect(light).toBe(false);
+  expect(t.$('[data-action="cc-light"] .cc-ok')).toBeNull();
+  t.click("#cc-plus");
+  t.state.provider = "gemini";
+  t.state.model = "gemini-2.5-pro";
+  t.click("#cc-plus");
+  expect(t.$('[data-action="cc-light"]')).not.toBeNull();
+  t.click("#cc-plus");
+  t.state.provider = "ollama"; // the same model would run them: no switch
+  t.click("#cc-plus");
+  expect(t.$('[data-action="cc-light"]')).toBeNull();
+});
+
 /* ───── H5c: images ───── */
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 1]);

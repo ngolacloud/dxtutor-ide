@@ -154,6 +154,22 @@ export const setLongContext = (on: boolean): void => {
     /* armazenamento indisponível: vale só nesta execução */
   }
 };
+/** The read-only sub-agents (explorer, tester, architect) on the provider's light model (`dx2.lightSubagents`); on by
+ *  default, like the person chose nothing yet. */
+export const lightSubagents = (): boolean => {
+  try {
+    return localStorage.getItem("dx2.lightSubagents") !== "false";
+  } catch {
+    return true;
+  }
+};
+export const setLightSubagents = (on: boolean): void => {
+  try {
+    localStorage.setItem("dx2.lightSubagents", on ? "true" : "false");
+  } catch {
+    /* armazenamento indisponível: vale só nesta execução */
+  }
+};
 export const dictationLang = (): string | null => {
   try {
     return localStorage.getItem("dx2.dictationLang");

@@ -366,8 +366,8 @@ pub fn run(a: &Args, prompt: &str, emit: &mut dyn FnMut(&Value)) -> Outcome {
                     AgentEvent::Usage { request, .. } => meter.request(&request),
                     AgentEvent::Subagent {
                         call,
-                        step: SubagentStep::Usage { turn },
-                    } => meter.subagent(&call, &turn),
+                        step: SubagentStep::Usage { turn, model },
+                    } => meter.subagent_on(&call, &turn, model.as_deref()),
                     AgentEvent::Question { .. } => question = true,
                     AgentEvent::Notice { text } => out.notices.push(text),
                     _ => return,

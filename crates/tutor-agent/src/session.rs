@@ -95,6 +95,10 @@ pub const SCOPE_PREVIEW: &str = "preview";
 /// H7: uma conversa de contexto longo (escolha da pessoa, só com o Claude): o servidor compacta mais tarde, usando
 /// mais da janela de 1M. Gravado com a sessão: uma retoma mantém-no.
 pub const SCOPE_LONG_CONTEXT: &str = "long_context";
+/// Os sub-agentes que só investigam (`task` explorer/tester/architect) correm no modelo leve do mesmo fornecedor
+/// (escolha da pessoa, ligada por omissão na app). Gravado com a sessão: uma retoma mantém-no, uma sessão antiga nunca o
+/// ganha.
+pub const SCOPE_LIGHT_SUBAGENTS: &str = "light_subagents";
 
 impl SessionMeta {
     /// Esta sessão tem o conjunto extra `scope`? Antes do toolset 9 todas as sessões tinham
@@ -125,6 +129,12 @@ impl SessionMeta {
     /// toolset 9 todas»).
     pub fn has_long_context(&self) -> bool {
         self.provider == "claude" && self.scopes.iter().any(|s| s == SCOPE_LONG_CONTEXT)
+    }
+
+    /// Os sub-agentes que só investigam correm no modelo leve? Só quando o âmbito foi gravado (nunca pelo «antes do
+    /// toolset 9 todas»).
+    pub fn has_light_subagents(&self) -> bool {
+        self.scopes.iter().any(|s| s == SCOPE_LIGHT_SUBAGENTS)
     }
 
     /// A língua em que esta sessão responde ([`crate::context::ReplyLang`]).

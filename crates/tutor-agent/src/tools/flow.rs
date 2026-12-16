@@ -199,6 +199,11 @@ impl Tool for ExitPlan {
 pub struct SubagentSpec {
     pub provider: Arc<dyn Provider>,
     pub model: String,
+    /// The provider's light model (Haiku, a Flash), for the sub-agents that only investigate — explorer, tester,
+    /// architect — the way the IDE writes commit messages with it. The reviewer, the implementer and the project's
+    /// agents keep `model`. `None`: every sub-agent runs on `model` (the person turned it off, or the provider has no
+    /// lighter model). The step `usage` names it, so whoever counts the cost prices it right.
+    pub light_model: Option<String>,
     pub effort: Effort,
     /// Língua em que o sub-agente responde (a da sessão: a interface quando ela começou).
     pub lang: crate::context::ReplyLang,
@@ -251,6 +256,24 @@ interessam ao pedido, com caminhos de ficheiros. Propõe até três opções de 
 uma, explicando porquê. Não alteras nada: só tens ferramentas de leitura.",
         _ => SUBAGENT_PROMPT,
     }
+}
+
+/// The roles that only investigate: they run on the light model when the session has one. The reviewer judges the
+/// changes (a weaker model misses defects), an implementer writes and a project's agent is the project's choice — they
+/// keep the session's model.
+pub const LIGHT_ROLES: &[&str] = &["explorer", "tester", "architect"];
+
+/// What a sub-agent on the light model is also told: the Co-Dev acts on its report (an `edit` needs the exact text), so
+/// the code it cites is copied, never paraphrased.
+const LIGHT_QUOTE: &str = "Quando citas código, copia as linhas tal como estão no ficheiro (sem as resumir nem \
+reescrever), com o caminho e o número de cada linha: o Co-Dev usa-as para editar. Diz o que não leste.";
+
+/// The light model a sub-agent of `role` runs on, if any.
+fn light_model_for(spec: &SubagentSpec, role: &str) -> Option<String> {
+    spec.light_model
+        .as_ref()
+        .filter(|m| !m.trim().is_empty() && **m != spec.model && LIGHT_ROLES.contains(&role))
+        .cloned()
 }
 
 const SUBAGENT_PROMPT: &str = "És um sub-agente de investigação do Co-Dev do dxtutor IDE. \
@@ -381,9 +404,6 @@ impl Tool for Task {
                 }
             })
             .collect();
-        let mut cfg = AgentConfig::new(self.spec.model.clone());
-        cfg.effort = self.spec.effort;
-        cfg.max_iterations = 30;
         let role = if let Some(a) = &agent {
             format!("agent:{}", a.name)
         } else if self.roles {
@@ -391,6 +411,10 @@ impl Tool for Task {
         } else {
             "explorer".to_string()
         };
+        let light = light_model_for(&self.spec, &role);
+        let mut cfg = AgentConfig::new(light.clone().unwrap_or_else(|| self.spec.model.clone()));
+        cfg.effort = self.spec.effort;
+        cfg.max_iterations = 30;
         progress(SubagentStep::Started { role: role.clone() });
         let brief = if let Some(a) = &agent {
             format!(
@@ -402,6 +426,8 @@ impl Tool for Task {
             )
         } else if implementer {
             IMPLEMENTER_PROMPT.to_string()
+        } else if light.is_some() {
+            format!("{} {LIGHT_QUOTE}", role_brief(&role))
         } else {
             role_brief(&role).to_string()
         };
@@ -428,7 +454,10 @@ impl Tool for Task {
                         turn.input_tokens + turn.cache_read_input_tokens,
                         turn.output_tokens,
                     );
-                    progress(SubagentStep::Usage { turn });
+                    progress(SubagentStep::Usage {
+                        turn,
+                        model: light.clone(),
+                    });
                 }
                 crate::agent::AgentEvent::ToolStart { id, name, input } => {
                     progress(SubagentStep::ToolStart { id, name, input })
@@ -488,7 +517,11 @@ impl Tool for Task {
         }
         match r {
             Ok(_) if !report.trim().is_empty() => ToolOutput::ok(format!(
-                "{report}\n\n[sub-agente: {} mensagens, {} tokens de entrada, {} de saída]",
+                "{report}\n\n[sub-agente{}: {} mensagens, {} tokens de entrada, {} de saída]",
+                light
+                    .as_deref()
+                    .map(|m| format!(" ({m})"))
+                    .unwrap_or_default(),
                 t.len(),
                 usage.0,
                 usage.1

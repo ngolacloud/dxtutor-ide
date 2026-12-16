@@ -71,11 +71,17 @@ impl Meter {
 
     /// The running total of the sub-agent of the call `call` (it uses the run's model).
     pub fn subagent(&mut self, call: &str, turn: &Usage) {
+        self.subagent_on(call, turn, None)
+    }
+
+    /// The running total of the sub-agent of the call `call`, priced at `model` — the light model a read-only
+    /// sub-agent may run on — or, with `None`, at the run's.
+    pub fn subagent_on(&mut self, call: &str, turn: &Usage, model: Option<&str>) {
         let before = self
             .subagents
             .insert(call.to_string(), *turn)
             .unwrap_or_default();
-        self.add(&Usage {
+        let delta = Usage {
             input_tokens: turn.input_tokens.saturating_sub(before.input_tokens),
             output_tokens: turn.output_tokens.saturating_sub(before.output_tokens),
             cache_read_input_tokens: turn
@@ -90,10 +96,17 @@ impl Meter {
             web_search_requests: turn
                 .web_search_requests
                 .saturating_sub(before.web_search_requests),
-        });
+        };
+        let model = model.unwrap_or(&self.model).to_string();
+        self.add_on(&delta, &model);
     }
 
     fn add(&mut self, u: &Usage) {
+        let model = self.model.clone();
+        self.add_on(u, &model);
+    }
+
+    fn add_on(&mut self, u: &Usage, model: &str) {
         let t = &mut self.usage;
         t.input_tokens += u.input_tokens;
         t.output_tokens += u.output_tokens;
@@ -101,7 +114,7 @@ impl Meter {
         t.cache_creation_input_tokens += u.cache_creation_input_tokens;
         t.cache_creation_1h_input_tokens += u.cache_creation_1h_input_tokens;
         t.web_search_requests += u.web_search_requests;
-        match cost_usd(&self.model, u) {
+        match cost_usd(model, u) {
             Some(c) => self.spent += c,
             None => self.unpriced = true,
         }
@@ -166,6 +179,22 @@ mod tests {
         let mut x = Meter::new("qwen3");
         x.request(&u(1, 1));
         assert!(x.cost_usd().is_none() && !x.over(Some(0.0)));
+    }
+
+    #[test]
+    fn a_subagent_on_the_light_model_is_priced_at_it() {
+        let u = |i| Usage {
+            input_tokens: i,
+            ..Default::default()
+        };
+        let mut m = Meter::new("claude-opus-5-5");
+        m.request(&u(1_000_000)); // $4
+        m.subagent_on("t1", &u(1_000_000), Some("claude-haiku-5-5")); // $0.10, not $4
+        m.subagent_on("t1", &u(2_000_000), Some("claude-haiku-5-5")); // 1M more at Haiku
+        m.subagent_on("t2", &u(1_000_000), None); // a reviewer: the run's model
+        let c = m.cost_usd().unwrap();
+        assert!((c - 8.2).abs() < 1e-9, "{c}");
+        assert_eq!(m.usage.input_tokens, 4_000_000);
     }
 
     #[test]

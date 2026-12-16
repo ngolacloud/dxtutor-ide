@@ -238,6 +238,8 @@ pub struct RunConfig {
     pub scratch: PathBuf,
     /// Follow-up turns after a question (`ask_human`).
     pub max_followups: u32,
+    /// The read-only sub-agents on the provider's light model (`StartSpec.light_subagents`).
+    pub light_subagents: bool,
 }
 
 /// The tokens of a run, summed over its requests.
@@ -358,6 +360,7 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
             work: true,
         })],
         unguided: true,
+        light_subagents: cfg.light_subagents,
         ollama_host: Some(tutor_llm::chat::ollama_host()),
         lang: Some("en".into()),
         ..Default::default()
@@ -396,8 +399,8 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
                 AgentEvent::Usage { request, .. } => meter.request(&request),
                 AgentEvent::Subagent {
                     call,
-                    step: tutor_agent::tool::SubagentStep::Usage { turn },
-                } => meter.subagent(&call, &turn),
+                    step: tutor_agent::tool::SubagentStep::Usage { turn, model },
+                } => meter.subagent_on(&call, &turn, model.as_deref()),
                 AgentEvent::ToolStart { name, .. } => *r.tools.entry(name).or_default() += 1,
                 AgentEvent::Question { .. } => question = true,
                 AgentEvent::Notice { text } => r.notices.push(text),

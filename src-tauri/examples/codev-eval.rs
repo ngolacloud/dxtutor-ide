@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! cargo run -p dxtutor-ide --example codev-eval -- verify [--only id,id]
-//! cargo run -p dxtutor-ide --example codev-eval -- run [--only id,id] [--provider claude] [--model M]
+//! cargo run -p dxtutor-ide --example codev-eval -- run [--only id,id] [--provider claude] [--model M] [--light-subagents]
 //!                                                     [--effort high] [--out evals/results] [--followups 1]
 //! cargo run -p dxtutor-ide --example codev-eval -- claude-code [--only id,id] [--model M] [--effort E]
 //!                                                     [--budget USD] [--claude PATH] [--out evals/results]
@@ -87,6 +87,7 @@ fn main() {
                 max_followups: arg(&args, "--followups")
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(1),
+                light_subagents: args.iter().any(|a| a == "--light-subagents"),
             };
             let model = dxtutor_ide_lib::codev_agent::resolve_model(&provider, model.as_deref());
             let mut results = vec![];

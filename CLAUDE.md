@@ -320,6 +320,16 @@ O primeiro pedido de uma conversa neste repositório desceu de ~17k para ~7k tok
   linhas (ou o `old_string` único da H8). Sem símbolos, linguagem desconhecida, ficheiro curto ou sessão < 25: como antes.
   A ideia é a do plugin «shunt» (Spotify): não pagar a leitura de um ficheiro inteiro para achar uma função. Testes:
   `cargo test -p tutor-agent --test tools a_long_file the_map_leaves`, `cargo test -p dxtutor-ide --lib the_read_map`.
+- **Sub-agentes leves** (`tools::flow::light_model_for`, `codev_agent::subagent_light_model`): os papéis do `task` que só
+  procuram (`explorer`, `tester`, `architect`; nunca o `reviewer`, o `implementer` nem um agente do projecto) correm no
+  modelo LEVE do mesmo fornecedor (`git_ai::light_model`: Haiku no Claude, um Flash no Gemini; o Ollama e o gateway não
+  têm outro), com a instrução de copiar as linhas citadas tal como estão, com caminho e número. É da pessoa: o «+» do
+  compositor («Sub-agentes leves», LS `dx2.lightSubagents`, ligado por omissão) vale para as conversas NOVAS e grava-se
+  com a sessão (âmbito `light_subagents`; uma retoma mantém-no, uma sessão antiga nunca o ganha). O uso diz o modelo
+  (`SubagentStep::Usage.model`) e o `Meter::subagent_on` cobra-o ao preço dele. Nenhuma versão nova do conjunto (a
+  descrição do `task` não mudou). A ideia é a do plugin «shunt» (Spotify). Medir: `codev-eval run --light-subagents`.
+  Testes: `cargo test -p tutor-agent --test flow an_explorer_runs`, `cargo test -p tutor-agent cost::`,
+  `cargo test -p dxtutor-ide --lib light_subagents`, `tests/codev.composer.test.ts`, `tests/workspace-projects.test.ts`.
 - **Editar sem `read`** (H8, `tools::fs::edit_check`): um `edit` num ficheiro que o modelo viu pela shell (`cat -n`) ou
   num excerto do `grep` passa quando o `old_string` aparece EXACTAMENTE uma vez (a correspondência prova que o texto foi
   visto); ambíguo, ausente ou `replace_all` pede o `read`. No `edit_lines` (`hunks::plan_edit_lines`) a prova é uma
