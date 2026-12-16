@@ -140,6 +140,8 @@ commit(msg, author, _commit) {
     }
     gitAi.committed();
     await syncGit();
+    /* ADR-0014 P2: the commit links to its issues by its branch too (Rust reads HEAD; never creates a Project) */
+    void services.project?.linkHead();
     say(c.stdout.split("\n")[0]);
   });
   return r;

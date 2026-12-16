@@ -405,6 +405,21 @@ export function makeProjectService(deps: ProjectDeps) {
         deps.notify.toast(parseError(e).message);
       }
     },
+    /** ADR-0014 P2: the app made a commit — it is linked to the issues its subject or its branch's name cites
+     *  (`feature/DXT-12-…`) and to the issue with that branch recorded. Only with a Project in the folder: the backend
+     *  never creates one. The Project on screen follows; a closed one reads it on the next open. */
+    async linkHead(): Promise<void> {
+      const r = root();
+      if (!r || !deps.gateway.available() || !deps.gateway.linkHead) return;
+      try {
+        const p = parseProject(await deps.gateway.linkHead(r));
+        if (!p || st.status !== "ready" || root() !== r) return;
+        set({ project: p });
+        if (st.selected) void loadDetail(st.selected);
+      } catch (e: unknown) {
+        deps.notify.toast(parseError(e).message);
+      }
+    },
     /** Creates the issue's branch with the exact git command and records it on the issue. */
     async createBranch(key: string): Promise<void> {
       const i = issue(key);

@@ -390,6 +390,98 @@ fn commits_citing_a_key_are_linked_once() {
     );
 }
 
+/// Q3 phase 2: a commit made on a branch is linked to the issue its name cites, or to the issue that has
+/// the branch recorded, even when its subject cites nothing; and a folder without a Project gets none.
+#[test]
+fn a_commit_is_linked_by_its_branch_and_never_creates_a_project() {
+    let mut s = store();
+    let a = create(&mut s, "cart", T0); // DXT-1
+    let b = create(&mut s, "total", T0); // DXT-2
+    s.apply(
+        ROOT,
+        "W",
+        T0,
+        op(serde_json::json!({"op": "update_issue", "key": b, "branch": "topic/totals"})),
+    )
+    .unwrap();
+    let commits = vec![
+        Commit {
+            hash: "aaa1111111".into(),
+            subject: "wip".into(),
+            at: T0 + H,
+            branch: Some("feature/DXT-1-cart".into()),
+        },
+        Commit {
+            hash: "bbb2222222".into(),
+            subject: "sum the lines".into(),
+            at: T0 + H,
+            branch: Some("topic/totals".into()),
+        },
+        Commit {
+            hash: "ccc3333333".into(),
+            subject: "DXT-1 again".into(),
+            at: T0 + H,
+            branch: Some("feature/DXT-1-cart".into()),
+        },
+        Commit {
+            hash: "ddd4444444".into(),
+            subject: "unrelated".into(),
+            at: T0 + H,
+            branch: Some("main".into()),
+        },
+    ];
+    let p = s
+        .link_commits_if_project(ROOT, "W", T0 + H, commits.clone())
+        .unwrap()
+        .expect("the Project exists");
+    let refs = |k: &str| -> Vec<String> {
+        let mut v: Vec<String> = p
+            .issues
+            .iter()
+            .find(|i| i.key == k)
+            .unwrap()
+            .links
+            .iter()
+            .map(|l| l.reference.clone())
+            .collect();
+        v.sort();
+        v
+    };
+    assert_eq!(
+        refs(&a),
+        vec!["aaa1111111", "ccc3333333"],
+        "the branch's key, and the subject's key once"
+    );
+    assert_eq!(
+        refs(&b),
+        vec!["bbb2222222"],
+        "the branch recorded on the issue"
+    );
+    // a folder without a Project: nothing is created
+    assert!(s
+        .link_commits_if_project("/elsewhere", "W", T0 + H, commits)
+        .unwrap()
+        .is_none());
+    assert!(s.read("/elsewhere").unwrap().is_none());
+    // the subject alone still links, as before (no branch)
+    let p = s
+        .apply(
+            ROOT,
+            "W",
+            T0 + H,
+            op(serde_json::json!({"op": "link_commits", "commits": [{"hash": "eee5555555", "subject": "DXT-2 done", "at": T0 + H}]})),
+        )
+        .unwrap();
+    assert!(p
+        .issues
+        .iter()
+        .find(|i| i.key == b)
+        .unwrap()
+        .links
+        .iter()
+        .any(|l| l.reference == "eee5555555"));
+}
+
 #[test]
 fn change_sets_are_linked_to_their_issue() {
     let mut s = store();

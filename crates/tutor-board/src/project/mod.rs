@@ -496,6 +496,10 @@ pub struct Commit {
     pub hash: String,
     pub subject: String,
     pub at: i64,
+    /// The branch the commit was made on (Q3 phase 2): its name may cite the key (`feature/DXT-12-…`), or
+    /// be the branch recorded on an issue. Without it, only the subject links.
+    #[serde(default)]
+    pub branch: Option<String>,
 }
 
 /// `None` → leave as is; `Some(None)` → clear; `Some(Some(v))` → set.
@@ -726,7 +730,8 @@ pub enum Op {
     DismissProposal {
         id: i64,
     },
-    /// Commits whose subject cites issue keys (read from `git log`) are linked to them.
+    /// Commits whose subject cites issue keys (read from `git log`) are linked to them, and a commit
+    /// made on a branch to the issue its name cites or that has it recorded (Q3 phase 2).
     LinkCommits {
         commits: Vec<Commit>,
     },
@@ -1476,6 +1481,22 @@ impl ProjectStore {
             }
         }
         Ok(v)
+    }
+
+    /// Q3 phase 2: links `commits` to their issues only when `root` already has a Project — a commit in a
+    /// folder without one never creates it. `None` when there is no Project.
+    pub fn link_commits_if_project(
+        &mut self,
+        root: &str,
+        actor: &str,
+        now: i64,
+        commits: Vec<Commit>,
+    ) -> Result<Option<Project>, ProjectError> {
+        if self.read(root)?.is_none() {
+            return Ok(None);
+        }
+        self.apply(root, actor, now, Op::LinkCommits { commits })
+            .map(Some)
     }
 
     /// The Project of `root` if it has one; unlike [`Self::load`], never creates it.
@@ -2967,7 +2988,24 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
             )?;
             let re = regex_lite(&prefix);
             for cm in commits {
-                for key in re(&cm.subject) {
+                let mut keys = re(&cm.subject);
+                if let Some(b) = cm
+                    .branch
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|b| !b.is_empty())
+                {
+                    keys.extend(re(b));
+                    let mut q =
+                        c.prepare("SELECT key FROM issues WHERE root = ?1 AND branch = ?2")?;
+                    let recorded = q.query_map(params![root, b], |r| r.get::<_, String>(0))?;
+                    for k in recorded {
+                        keys.push(k?);
+                    }
+                }
+                let mut seen = std::collections::HashSet::new();
+                keys.retain(|k| seen.insert(k.clone()));
+                for key in keys {
                     let exists: bool = c
                         .query_row(
                             "SELECT 1 FROM issues WHERE root = ?1 AND key = ?2",

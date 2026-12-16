@@ -84,6 +84,8 @@ export interface Services {
     workOn(key: string): Promise<void>;
     /** Multi Co-Dev (phase 4): reads the Project again, when it is open (an integration moved an issue) */
     refresh(): void;
+    /** ADR-0014 P2: the app made a commit — link it to its issues by subject and branch (only with a Project) */
+    linkHead(): Promise<void>;
   };
   /** r23 F4a: um commit da UI que o secret scan bloqueou pergunta ao humano (features/protect, que avalia depois);
    *  e o hook de pre-commit (endurecimento r23), pedido pela paleta */

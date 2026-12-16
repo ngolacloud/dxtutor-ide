@@ -530,6 +530,31 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (out.moved !== "progress" || out.refused !== "step" || out.overridable !== true || !out.activity.includes("moved") || out.usageTurns !== 0 || out.changeSets !== 0 || !out.template) throw new Error("project store: " + JSON.stringify(out));
       return out;
     });
+    // ADR-0014 P2: a commit the app makes on an issue's branch is linked to it by the branch's name (the subject cites
+    // nothing); a folder without a Project gets nothing (`null`). Through the real commit of the pane and the real command.
+    await step("projectLinkHead", async () => {
+      const pc = projectClient();
+      const root = R.root as string;
+      const p1 = (await pc.apply(root, { op: "create_issue", title: "selftest link" })) as { issues: Array<{ key: string; title: string }> };
+      const key = p1.issues.find((i) => i.title === "selftest link")!.key;
+      const noProject = await pc.linkHead(root + "/notes");
+      const b = gfStart("feature", `${key}-link`); await idle();
+      const branch = (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim();
+      writeFile(ROOT + "notes/link.txt", "linked by branch\n"); flushSave(); commit("selftest: linked by its branch"); await idle(); await idle();
+      const head = (await git("rev-parse", "HEAD")).stdout.trim();
+      type L = { issues: Array<{ key: string; links: Array<{ kind: string; ref: string; title: string }> }> };
+      let links: Array<{ kind: string; ref: string; title: string }> = [];
+      for (let i = 0; i < 50 && !links.length; i++) {
+        links = ((await pc.load(root)) as L).issues.find((x) => x.key === key)?.links ?? [];
+        if (!links.length) await new Promise((r) => setTimeout(r, 100));
+      }
+      gfFinish(b); await idle(); await idle();
+      await pc.apply(root, { op: "delete_issue", key });
+      const out = { key, branch, noProject, links: links.map((l) => ({ kind: l.kind, ref: l.ref.slice(0, 12), title: l.title })), head: head.slice(0, 12) };
+      if (noProject !== null || links.length !== 1 || links[0].ref !== head || links[0].title !== "selftest: linked by its branch" || !branch.toLowerCase().includes(key.toLowerCase()))
+        throw new Error("project link by branch: " + JSON.stringify(out));
+      return out;
+    });
     // feature `infra` (migrada de v5.ts nesta sessão para features/infra.ts): prova que
     // o motor de runtime/K8s/dev-container ficou correctamente ligado depois da
     // migração — rtConnect/k8sConnect (reais aqui, pela via REAL deste ficheiro) não
