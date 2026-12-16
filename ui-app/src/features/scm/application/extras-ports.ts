@@ -18,7 +18,9 @@ export interface HunksPort {
 }
 
 /** The undo snapshots (r23 F3, UI-SCM-12): the shape of `git_undo_*`. */
-export interface UndoEntryData { id: number; label: string; at: number; head: string | null; headSha: string | null; refs: Array<{ name: string; sha: string }>; index: string | null; worktree: string | null }
+export interface UndoEntryData { id: number; label: string; at: number; head: string | null; headSha: string | null; refs: Array<{ name: string; sha: string }>; index: string | null; worktree: string | null;
+  /** ADR-0013 S6.3: the untracked files the snapshot kept, and the ones over the ceiling (not kept, with why) */
+  untracked?: string | null; untrackedFiles?: string[]; untrackedSkipped?: string[] }
 export interface UndoPlanData { entry: UndoEntryData; commands: string[][]; display: string }
 export interface UndoPort {
   snapshot(root: string, label: string): Promise<UndoEntryData>;
