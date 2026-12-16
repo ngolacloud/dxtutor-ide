@@ -1,6 +1,8 @@
 # ADR-0003 — Harness v2 do Co-Dev: loop de agente em Rust com tool use nativo
 
-- **Estado:** aceite (recomendações do §11 aceites); F0–F8 feitas (F4–F8 por validar à mão no desktop)
+- **Estado:** aceite (recomendações do §11 aceites); F0–F8 feitas e ultrapassadas pelo harness H0–H8 e W1–W4
+  (`docs/v2/AUDIT-harness.md`, `AUDIT-harness-2.md`). Por fechar só a validação à mão no desktop das F4–F8, que é do
+  dono (revisto a 2026-12-15).
 - **Data:** 2026-11-23
 - **Decisor:** responsável do projecto (angolardevops)
 - **Relacionado:** `ADR-0002` (camadas da feature Co-Dev na UI, que a F4 reutiliza);
@@ -161,6 +163,10 @@ Todas correm na raiz do projecto e passam pelo `ensure_within` do hotfix (symlin
   com `codev_agent_approve(session, toolUseId, decisão, lembrar?)`.
 - **Fecho de superfície:** quando o loop estiver em Rust, `exec`/`run_shell`/`write_text_file`
   deixam de aceitar caminhos e programas arbitrários vindos do webview (pendente desde o hotfix).
+  **Resolvido na S5 (`docs/v2/AUDIT-security.md`, 2026-12-04):** o `write_text_file` e os outros cinco comandos que
+  escreviam qualquer caminho saíram; os caminhos de todos os comandos têm de estar numa pasta que a pessoa abriu
+  (`grants::guarded`). O `exec`, o `run_shell` e o terminal ficam, por decisão, a shell da pessoa — a barreira contra
+  um script é o CSP (`script-src 'self'`, sem handlers inline) e o `esc` do texto que vem de fora.
 
 ## 8. Contexto, sessão e custo
 
@@ -211,7 +217,7 @@ Cada fase é um PR independente, com testes, e o CI tem de passar.
 | **F5 Contexto e sessão** ✅ | System prompt cacheado, AGENTS.md/CLAUDE.md, sessões JSONL e retoma, compactação, custo | Cache hit a partir do 2.º turno (medido); retoma após reinício |
 | **F6 Plano → entrega** ✅ | Plan mode, todos↔Board, checkpoints e rewind, revisão de diffs, sub-agentes | Cenário guiado ponta-a-ponta num repositório de teste |
 | **F7 Ecossistema** ✅ | Cliente MCP (stdio/http), hooks (antes/depois de ferramenta, fim de turno), slash commands e skills em `.dxtutor/` | Servidor MCP de exemplo ligado; hook que bloqueia uma ferramenta |
-| **F8 Outros provedores** | Adaptador OpenAI-compatível (Codex, Gemini, Ollama) com tool calls; o protocolo de fences fica só como fallback para modelos sem tools | Testes com fixtures por provedor; matriz de funcionalidades na UI |
+| **F8 Outros provedores** ✅ | Adaptador OpenAI-compatível (Codex, Gemini, Ollama) com tool calls; o protocolo de fences fica só como fallback para modelos sem tools | Testes com fixtures por provedor; matriz de funcionalidades na UI |
 
 **F0 a F4 são o núcleo** e já substituem o harness actual. F5 a F8 levam-no à paridade.
 
@@ -281,7 +287,7 @@ Cada fase é um PR independente, com testes, e o CI tem de passar.
   do projecto em `.dxtutor/memory/*.md` (lida no arranque; a pasta deixa de ser protegida,
   o resto de `.dxtutor/` continua). As sessões gravam a versão do conjunto de ferramentas
   (`toolset`), para as anteriores à F6 retomarem com o conjunto com que começaram.
-  **Pendente de decisão:** ligar as tarefas ao Board — o Board guarda *user stories* (papel,
+  **Decidido na F7 (opção 2, abaixo):** ligar as tarefas ao Board — o Board guarda *user stories* (papel,
   critérios de aceitação, pontos, sprint), não passos de execução; a correspondência é
   uma decisão de produto. **`lsp_diagnostics`** continua adiado (F7).
 

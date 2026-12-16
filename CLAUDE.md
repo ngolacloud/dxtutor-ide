@@ -313,13 +313,20 @@ O primeiro pedido de uma conversa neste repositório desceu de ~17k para ~7k tok
   tem de saber SEMPRE vai no início deste ficheiro.
 - **Resultados**: `read` dá 500 linhas sem `limit` (28 KB no máximo), `grep` 150 linhas com o total,
   `bash` 20k caracteres (sobretudo o fim), a rede do loop 30k; cada corte diz como pedir o resto.
+- **O mapa de um ficheiro longo** (conjunto 25, `tools::fs::file_map`, `codeintel::read_outliner`): um `read` sem
+  `offset`/`limit` de um ficheiro com mais de 500 linhas numa linguagem que o mapa sintáctico conhece (`codemap::outline`,
+  nunca o LSP) devolve as primeiras 40 linhas e os símbolos com o intervalo de linhas de cada um (≤ 300), e o modelo lê
+  depois só o intervalo de que precisa. O mapa NÃO conta como leitura (`FileState` não o regista): editar pede ler as
+  linhas (ou o `old_string` único da H8). Sem símbolos, linguagem desconhecida, ficheiro curto ou sessão < 25: como antes.
+  A ideia é a do plugin «shunt» (Spotify): não pagar a leitura de um ficheiro inteiro para achar uma função. Testes:
+  `cargo test -p tutor-agent --test tools a_long_file the_map_leaves`, `cargo test -p dxtutor-ide --lib the_read_map`.
 - **Editar sem `read`** (H8, `tools::fs::edit_check`): um `edit` num ficheiro que o modelo viu pela shell (`cat -n`) ou
   num excerto do `grep` passa quando o `old_string` aparece EXACTAMENTE uma vez (a correspondência prova que o texto foi
   visto); ambíguo, ausente ou `replace_all` pede o `read`. No `edit_lines` (`hunks::plan_edit_lines`) a prova é uma
   `anchor` não vazia que coincide com as linhas; inserir sem `read` continua recusado. Um ficheiro lido e mudado desde
   a leitura continua recusado.
   Medido no H8: 21 edições recusadas e repetidas (≈ 15 % dos tokens de saída) em 4 das 5 tarefas difíceis.
-- **Conjunto 9** (`TOOLSET_VERSION`, hoje 21): `finish_issue` só nas sessões de uma issue, `arch_propose` só
+- **Conjunto 9** (`TOOLSET_VERSION`, hoje 25): `finish_issue` só nas sessões de uma issue, `arch_propose` só
   nas de arquitectura (`SessionMeta.scopes`, gravado; uma retoma usa o gravado). Mudar a descrição
   de uma ferramenta muda o prefixo das sessões antigas: vai sempre atrás de uma versão nova.
 - **Cache**: o breakpoint do system prompt do Claude vive 1 hora (escrita a 2×, as pausas de revisão
@@ -1099,7 +1106,10 @@ aberta ou numa worktree só delas, com estado e idade. Fase 1 de 4 (2: barra lat
 chat; 4: pré-visualização localhost e quotas).
 - **Regras no Rust:** só correm os programas do `agents::CATALOG` (ids que nunca são os dos fornecedores do Co-Dev),
   achados no PATH da shell de login; a UI manda o id, nunca uma linha de comando. `pty::spawn_agent` lança-o num PTY
-  com o ambiente da shell de login e a máscara SEM retenção (é interactivo). A worktree é a do `gitwork::codev` noutra
+  com o ambiente da shell de login e a máscara SEM retenção (é interactivo); a saída vai por um `Channel` só desse
+  terminal (`on_data` do `agents_spawn`; `pty::Coalescer` junta os pedaços de 5 ms numa mensagem) e o código de saída
+  vai no fim do MESMO canal (`{exit}`: uma mensagem de canal com mais de 8 KB chega por um `fetch`, depois de um evento
+  emitido mais tarde) — nunca pelo `pty://data` global, que acorda todos os ouvintes da página. A worktree é a do `gitwork::codev` noutra
   base (`app_local_data_dir/agent-worktrees`, à parte das dos Co-Devs), num ramo NOVO `agent/<agente>-<n>`:
   `agents::next_key` salta as worktrees e os ramos que existem (um ramo antigo nunca é reaproveitado); criar só corre o
   comando aprovado; remover nunca força e o ramo fica. Comandos `agents_detect`, `agents_spawn`, `agents_worktree_plan`,
