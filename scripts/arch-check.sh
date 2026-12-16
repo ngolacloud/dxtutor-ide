@@ -391,7 +391,7 @@ A9_ALLOW="
   features/board/infrastructure/legacy-bridge.ts features/codereview.ts
   features/codereview/infrastructure/legacy-bridge.ts features/codev.ts
   features/codev/infrastructure/legacy-bridge.ts features/debug/infrastructure/legacy-bridge.ts
-  features/editor.ts features/explorer.ts
+  features/editor.ts
   features/i18n.ts features/infra.ts
   features/palette.ts features/panel/index.ts features/scm.ts
   features/scm/infrastructure/legacy-bridge.ts features/shell.ts features/studio.ts

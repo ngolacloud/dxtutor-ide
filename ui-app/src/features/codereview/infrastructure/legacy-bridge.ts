@@ -49,7 +49,7 @@ export const liveChat = (q: string): void => G.liveChat(q);
 export const diagnostics = (): { p: string; line: number; sev: string; msg: string }[] => services.diagnostics!.diagnostics();
 
 /* ───── símbolos do ficheiro / selecção do editor (tipados em `core.ts`) ───── */
-export const symbols = (p: string): Array<{ k: string; n: string; line: number }> => window.symbols(p);
+export const symbols = (p: string): Array<{ k: string; n: string; line: number }> => services.explorer!.symbols(p);
 export const selText = (): string => window.selText();
 /** A linha (1-based) onde começa a selecção do editor (1 sem editor). */
 export const selLine = (): number => {

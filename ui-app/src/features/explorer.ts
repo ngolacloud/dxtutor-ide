@@ -52,7 +52,7 @@ function renderLevel(obj:Record<string,any>,host:HTMLElement,depth:number,path:s
         else kids.insertAdjacentHTML('beforeend',`<div class="sec-empty" style="padding:2px 0 2px ${pad+28}px">${txd("emptyFolder")}</div>`);}};
     kids.style.display='none';row.onclick=e=>{e.stopPropagation();sel(row);expand(!row.classList.contains('open'));};if(open)expand(true);
   }else row.onclick=e=>{e.stopPropagation();if(node.path)openPath(node.path);};});}
-function buildExplorer(){const host=$('#exp-sections');if(!host)return;host.innerHTML='';
+export function buildExplorer(){const host=$('#exp-sections');if(!host)return;host.innerHTML='';
   const sec=(lbl:string,open:boolean,flex?:number)=>{const s=document.createElement('div');s.className='section'+(flex?' flexible':'');const h=document.createElement('div');h.className='sec-hd'+(open?' open':'');h.innerHTML=`<span class="chev">${svg('chev')}</span><span class="lbl">${lbl}</span>`;
     const b=document.createElement('div');b.className='sec-body'+(open?' show':'');h.onclick=()=>{h.classList.toggle('open');b.classList.toggle('show');SECOPEN[lbl]=b.classList.contains('show');};s.append(h,b);host.appendChild(s);return b;};
   const tb=sec('projects',SECOPEN.projects!==false,1),tree=document.createElement('div');tree.className='tree';tb.appendChild(tree);renderLevel(TREE.projects.children,tree,0,['projects']);
@@ -64,7 +64,7 @@ function noFolder(host:HTMLElement){const d=document.createElement('div');d.clas
   const b=document.createElement('button');b.className='mini pri';b.style.margin='4px 0 0 12px';b.textContent='Abrir pasta…';b.addEventListener('click',()=>dxr.open!());host.appendChild(b);}
 function markActive(){$$('#exp-sections .row.sel').forEach(x=>x.classList.remove('sel'));const t=tabOf(cur);if(t&&t.path){const r=$(`#exp-sections .row[data-path="${esc(t.path)}"]`);if(r)r.classList.add('sel');}}
 export function collapseAll(){workspaceStore.openDirs.clear();Object.values(TREE.projects.children).forEach(n=>{(n as any).open=false;});buildExplorer();}
-function symbols(p:string){const f=FS[p];if(!f)return[];const out:{k:string;n:string;line:number}[]=[];f.content.split('\n').forEach((l,i)=>{const m=l.match(/^\s*(?:pub\s+)?(?:async\s+)?(fn|struct|enum|trait|impl|function|CREATE TABLE|CREATE INDEX)\s+(?:.*?\bfor\s+)?([A-Za-z_]\w*)/)||l.match(/^(#{1,3})\s+(.+)/)||l.match(/^(export)\s+(?:async\s+)?(?:function|const)\s+(\w+)/);if(m)out.push({k:m[1].replace('CREATE ','').toLowerCase(),n:m[2],line:i+1});});return out;}
+export function symbols(p:string){const f=FS[p];if(!f)return[];const out:{k:string;n:string;line:number}[]=[];f.content.split('\n').forEach((l,i)=>{const m=l.match(/^\s*(?:pub\s+)?(?:async\s+)?(fn|struct|enum|trait|impl|function|CREATE TABLE|CREATE INDEX)\s+(?:.*?\bfor\s+)?([A-Za-z_]\w*)/)||l.match(/^(#{1,3})\s+(.+)/)||l.match(/^(export)\s+(?:async\s+)?(?:function|const)\s+(\w+)/);if(m)out.push({k:m[1].replace('CREATE ','').toLowerCase(),n:m[2],line:i+1});});return out;}
 /* ───── Outline real (ADR-0006, R2c) ─────
    No desktop com pasta aberta, os símbolos de um ficheiro de código vêm do backend
    (`file_outline`: servidor de língua quando há, senão `syn`/scanner sintáctico). Cada
@@ -185,7 +185,7 @@ function syncTree(): void {
 }
 
 /** O ícone de um ficheiro pela extensão (Rust, Markdown, SQL; o resto genérico). */
-function fIcon(p: string): string {
+export function fIcon(p: string): string {
   const e = (window as unknown as { extOf: (p: string) => string }).extOf(p);
   return `<span class="ic x-${e}">${svg(e === "rs" ? "rust" : e === "md" ? "book" : e === "sql" ? "volume" : "file")}</span>`;
 }
@@ -201,6 +201,6 @@ export interface OutlineDesktop { covers(p: string): boolean; symbols(p: string)
 const syncTreePublished = (): void => { const d = desktopPorts.explorer; if (d) d.syncTree(syncTree); else syncTree(); };
 /* a versão com a porta (U4h5b) é a que se exporta e regista: o arranque importa-a; os separadores e o workspace (avaliam antes) usam o registo (ADR-0004, U7l) */
 export { syncTreePublished as syncTree, drawOutline, markActive };
-services.explorer = { syncTree: syncTreePublished, drawOutline, markActive };
-Object.assign(window, { buildExplorer, symbols, fIcon });
+/* o `buildExplorer`, o `symbols` e o `fIcon` já não se publicam (U7p12): quem avalia antes lê-os aqui. */
+services.explorer = { syncTree: syncTreePublished, drawOutline, markActive, buildExplorer, symbols, fIcon };
 

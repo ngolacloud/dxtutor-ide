@@ -69,7 +69,8 @@ facade_writes() {
 # U7p9 (2026-12-15): o `openIssue` das tasks e o `openDiff` do diff saíram (133 → 131).
 # U7p10 (2026-12-16): o `openLesson` e o `nextLesson` do Learning Track saíram (131 → 129).
 # U7p11 (2026-12-16): o `LIVE_OK` (três escritas, nenhum leitor) saiu (129 → 126).
-metric "globais publicadas no window (U3/U4/U7)" 126 0 \
+# U7p12 (2026-12-16): o `buildExplorer`, o `symbols` e o `fIcon` do explorador saíram (126 → 123).
+metric "globais publicadas no window (U3/U4/U7)" 123 0 \
   "$(( $(window_assigns) + $(published_names) + $(surface_names) + $(facade_writes) ))"
 # só atributos de verdade (o valor abre com aspas, escapadas ou não): a prosa — p.ex. o achado da
 # revisão «<img src=x onerror=…>» — não conta (U5e)
