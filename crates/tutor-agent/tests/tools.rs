@@ -92,6 +92,158 @@ fn read_numbers_lines_and_pages_large_files() {
 
 // ───── edit / write ─────
 
+/// Toolset 25: a session whose host gives a syntax map (here: a `fn <name>` line starts a symbol that runs to the
+/// line before the next one, or to the end).
+fn ws_with_map(version: u32) -> Ws {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = ToolCtx {
+        root: dir.path().to_path_buf(),
+        cancel: Arc::new(AtomicBool::new(false)),
+    };
+    let outliner = tutor_agent::tools::Outliner(Arc::new(|rel: &str, code: &str| {
+        if !rel.ends_with(".rs") {
+            return Vec::new();
+        }
+        let lines: Vec<&str> = code.lines().collect();
+        let starts: Vec<(usize, String)> = lines
+            .iter()
+            .enumerate()
+            .filter_map(|(i, l)| {
+                l.strip_prefix("fn ")
+                    .map(|r| (i + 1, r.split('(').next().unwrap_or_default().to_string()))
+            })
+            .collect();
+        starts
+            .iter()
+            .enumerate()
+            .map(|(k, (start, name))| tutor_agent::issue_prompt::Symbol {
+                name: name.clone(),
+                kind: "function".into(),
+                start: *start,
+                end: starts.get(k + 1).map(|n| n.0 - 1).unwrap_or(lines.len()),
+            })
+            .collect()
+    }));
+    let opts = ToolsetOptions {
+        version,
+        outliner: Some(outliner),
+        ..Default::default()
+    };
+    Ws {
+        dir,
+        tools: coding_tools(&opts),
+        ctx,
+    }
+}
+
+/// A long Rust file: a header, then `fns` functions of 20 lines each, every body the same line.
+fn long_rs(fns: usize) -> String {
+    let mut s = String::from("//! header\nuse std::fmt;\n");
+    for i in 0..fns {
+        s.push_str(&format!("fn f{i}() {{\n"));
+        for _ in 0..18 {
+            s.push_str("    let same = 1;\n");
+        }
+        s.push_str("}\n");
+    }
+    s
+}
+
+#[test]
+fn a_long_file_read_whole_gives_its_start_and_its_map() {
+    let w = ws_with_map(25);
+    w.put("src/lib.rs", &long_rs(40)); // 802 lines
+    let r = w.call("read", json!({"path": "src/lib.rs"}));
+    assert!(!r.is_error, "{}", r.content);
+    assert!(r.content.contains("     1\t//! header\n"), "{}", r.content);
+    assert!(r
+        .content
+        .contains(&format!("    {}\t", tutor_agent::tools::MAP_HEAD_LINES)));
+    assert!(
+        !r.content
+            .contains(&format!("    {}\t", tutor_agent::tools::MAP_HEAD_LINES + 1)),
+        "only the start of the file: {}",
+        r.content
+    );
+    assert!(r.content.contains("tem 802 linhas"), "{}", r.content);
+    assert!(r.content.contains("  3–22 function f0\n"), "{}", r.content);
+    assert!(
+        r.content.contains("  783–802 function f39\n"),
+        "{}",
+        r.content
+    );
+    assert!(
+        r.content.len() < 4_000,
+        "the map is small: {} bytes",
+        r.content.len()
+    );
+
+    // the map is not a read: an `old_string` that is not unique still asks for the lines
+    let e = w.call(
+        "edit",
+        json!({"path": "src/lib.rs", "old_string": "    let same = 1;", "new_string": "    let same = 2;"}),
+    );
+    assert!(
+        e.is_error && e.content.contains("lê o ficheiro"),
+        "{}",
+        e.content
+    );
+
+    // the range the model asks for comes as before, and counts as a read
+    let r = w.call(
+        "read",
+        json!({"path": "src/lib.rs", "offset": 783, "limit": 20}),
+    );
+    assert!(r.content.contains("   783\tfn f39() {"), "{}", r.content);
+    let e = w.call(
+        "edit",
+        json!({"path": "src/lib.rs", "old_string": "fn f39() {", "new_string": "fn f39_renamed() {"}),
+    );
+    assert!(!e.is_error, "{}", e.content);
+}
+
+#[test]
+fn the_map_leaves_short_files_unknown_languages_and_older_sessions_as_they_were() {
+    let w = ws_with_map(25);
+    // up to MAP_OVER_LINES lines a file comes whole
+    w.put("src/small.rs", &long_rs(24)); // 482 lines
+    let r = w.call("read", json!({"path": "src/small.rs"}));
+    assert!(
+        r.content.contains("   482\t}") && !r.content.contains("símbolos:"),
+        "{}",
+        r.content
+    );
+    // a language the map does not know pages as before
+    w.put("notes.txt", &"linha\n".repeat(900));
+    let r = w.call("read", json!({"path": "notes.txt"}));
+    assert!(
+        r.content.contains("   500\tlinha") && r.content.contains("de 900"),
+        "{}",
+        r.content
+    );
+    // a session of toolset 24 keeps its read and its description
+    let old = ws_with_map(24);
+    old.put("src/lib.rs", &long_rs(40));
+    let r = old.call("read", json!({"path": "src/lib.rs"}));
+    assert!(
+        r.content.contains("   500\t") && !r.content.contains("símbolos:"),
+        "{}",
+        r.content
+    );
+    let desc = |w: &Ws| {
+        w.tools
+            .iter()
+            .find(|t| t.name() == "read")
+            .unwrap()
+            .description()
+            .to_string()
+    };
+    assert!(!desc(&old).contains("mapa dos símbolos"));
+    assert!(desc(&w).contains("mapa dos símbolos"));
+    // without the host's map (the TUI/CLI, the sub-agents) the description and the read are the old ones
+    assert!(!desc(&ws()).contains("mapa dos símbolos"));
+}
+
 #[test]
 fn edit_requires_a_prior_read_and_a_unique_match() {
     let w = ws();
