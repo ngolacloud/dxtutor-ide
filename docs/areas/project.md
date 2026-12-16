@@ -1,0 +1,88 @@
+# Project: /backlog, /project, métodos e métricas
+
+> Parte do `CLAUDE.md`, lida quando a tarefa toca esta área (`tutor_board::project`, métodos (Scrum/XP/Kanban), relatórios e insights). As regras e os invariantes
+> de todo o repositório continuam no `CLAUDE.md` (ADR-0009 H9.6).
+
+## `/backlog` e `/project`: o backlog e o Project feitos pelo Co-Dev (conjunto 11)
+
+O backlog nasce da pasta seleccionada (código, README, desenho) ou de um pedido, e vai para o Project — nunca para o
+quadro Tasks. Duas skills embutidas (`tutor_agent::extensions::builtin_commands`; um `.dxtutor/commands/<nome>.md` com
+o mesmo nome substitui-as) e duas ferramentas do anfitrião (`src-tauri/src/backlog.rs`), só nas sessões de backlog
+(`StartSpec.backlog`, âmbito `backlog`, `TOOLSET_VERSION` 11 — as outras sessões ficam iguais):
+- **`/backlog <contexto>`**: o Co-Dev investiga a pasta e chama `backlog_propose` (não é só de leitura: em Manual o
+  humano permite-a). As regras são do Rust (`tutor_board::project::backlog::validate`): critérios em
+  Dado/Quando/Então, história nas stories, âmbito com ficheiros reais (relativos, dentro da pasta; um ficheiro novo com
+  o caminho que vai ter), dependências sem ciclos — o que sai dele pode ficar Ready. Os problemas voltam ao modelo; um
+  rascunho bom grava-se em `.dxtutor/backlog.json` e aparece no chat (`backlog://proposal`).
+- **`/project <contexto>`** (na mesma sessão, se aberta): `project_propose` (só leitura) lê o ficheiro e valida o plano
+  (`validate_plan`: método, iteração, sprints por ordem com as dependências antes, capacidade). O cartão oferece «Create
+  the Project» e «Create and approve Ready»; o diálogo partilhado confirma, e `project_create_from_backlog` cria tudo
+  numa transacção (`ProjectStore::create_from_backlog`), só se o ficheiro ainda for o do plano (`hash`), auditado antes
+  e com o resultado. Uma issue cujo título o projecto já tem não é criada outra vez. Ready só com o papel (PO/Tech Lead)
+  e só às issues a que não falta mais nada (a aprovação cobre os itens da DoR do projecto). Depois, cada issue Ready
+  tem «Work on it with Co-Dev» (o prompt da issue, `project_issue_prompt`, com o âmbito e o código; um ficheiro do
+  âmbito que ainda não existe diz «cria-o»).
+- **O que já está construído (conjunto 18, `TOOLSET_VERSION` 18):** o `backlog_propose` das sessões novas aceita
+  `done: {files, tests, note}` numa issue (o do 11 recusa-o; uma sessão do 11 retoma com a ferramenta de antes). As
+  regras são do Rust: `validate` (pelo menos um ficheiro, sem globs, uma construída só depende de construídas, nunca
+  numa sprint do plano) e `check_evidence` contra a pasta (os ficheiros existem; os testes existem e são ficheiros de
+  teste, `methods::is_test_change`). O cartão mostra-as à parte com a evidência e uma caixa (marcada) para as criar em
+  Done; o diálogo de aprovação lista-as. Com `done`, o `project_create_from_backlog` pede o papel (PO/Tech Lead, como
+  um Done), volta a conferir a evidência, marca os critérios e a DoD e move-as `todo → done` com a actividade
+  `imported`; os relatórios não as contam no tempo de ciclo (`reports::Hist.imported`). Sem `done`, ficam em To do
+  com a evidência na descrição.
+- **O Studio**: o «Generate backlog & delegate» (e a paleta, e o quadro vazio) com o agente manda `/backlog` com o
+  desenho (`board/domain/backlog-context.ts`: componente, tecnologia, pasta, estado, ligações); sem agente (browser)
+  fica o gerador antigo do quadro Tasks.
+- Testes: `cargo test -p tutor-board backlog`, `cargo test -p dxtutor-ide backlog`, `cargo test -p tutor-agent`
+  (`the_ide_commands_expand…`, `a_scope_file_that_does_not_exist_yet…`), `tests/codev.backlog.test.ts`,
+  `tests/project.backlog.test.ts` e o caso do conjunto 11 em `tests/codev.agent-chat.test.ts`.
+
+## Cada método muda as regras, e o Co-Dev segue-as (Project, Board B)
+
+As regras vivem no Rust: `tutor_board::project::methods` (puro: defaults por método, a mudança de método,
+`is_test_change`) e o `move_check`/`capacity_rule`/`tdd_gap` do `project/mod.rs`. Toda a regra é ultrapassável com
+um motivo, gravado como `override` («excepção (código): motivo») na actividade da issue.
+- **Método:** escolher um aplica os seus valores (iteração, WIP de `progress`/`review`/`accept`, sugestões de DoR/DoD,
+  na língua pedida) SÓ onde a definição ainda é a do método anterior (uma DoR/DoD vazia nunca é do utilizador). O
+  `project_method_preview` (só leitura) mostra o que muda e o que fica; o `settings` com `method` aplica a mesma
+  mudança, e os campos do mesmo op ganham depois dela. GOTCHA-testes: escolher Scrum/XP passa a trazer itens de DoR —
+  um teste que só quer as verificações fixas passa `"dor": []`.
+- **Kanban:** um `expedite` entra numa coluna exactamente no limite de WIP (no máximo um acima dele; a actividade
+  di-lo); o quadro ordena cada coluna por classe de serviço (`cardOrder`). Sem capacidade nem DoR nas mudanças.
+- **Scrum, XP, Scrum + XP:** capacidade da sprint (`capacity`) em `plan_issue`, `create_issue` com sprint e
+  `update_issue` com pontos — recusa só quando a mudança acrescenta pontos e passa a capacidade; fechar uma sprint e
+  passar o resto à seguinte não é recusado. A DoR do projecto marca-se por issue (`issues.dor_done`, migração 17,
+  como a `dod_done`): entra na prontidão (`DoR: «item»`) e na saída de To Do.
+- **XP, Scrum + XP — teste primeiro:** de Em curso para Review, uma issue com change sets do Co-Dev precisa de uma
+  linha `tdd`/`red` do registo de auditoria (o anfitrião grava-a no primeiro `run_tests` que FALHOU com só testes
+  mudados — `tdd_observe`) cujos ficheiros de teste estejam nas alterações aceites. Trabalho só humano não é verificado.
+- **Co-Dev:** a issue passa a Em curso pela mudança normal quando a sessão COMEÇA mesmo (`codev_agent::send`, que
+  bloqueia o pedido se o Project recusar — uma sessão da fase 2 pode esperar pelos ficheiros de outra); se o WIP de Em
+  curso já a recusaria, a UI pergunta antes o motivo (`startWipRefusal`) e move-a como `override`. O `codev_finished` usa o `move_check` (WIP, um passo, teste primeiro) e,
+  recusado, deixa a issue onde está com uma entrada `held`. O prompt tem o bloco «Método» (`methodology_block`, um
+  marcador `{{metodologia}}`; ≈ 150 tokens no máximo). Conjunto de ferramentas 10: o `finish_issue` responde a cada
+  item da DoD (o anfitrião dá-a em `FlowState.dod`) e o store recusa a Review a um relatório com `dod` incompleto; as
+  sessões do conjunto 9 retomam com o esquema antigo.
+- Testes: `cargo test -p tutor-board` (`methods::`, e os `…method…`/`capacity`/`expedite`/`dor`/`codev_finished`/
+  `test_first` do `project::tests`), `cargo test -p tutor-agent` (`issue_prompt`, `finish_v10`), os `codev_agent::tests`
+  de início, `held` e passo vermelho, e `tests/project.methods.test.ts`.
+
+## Métricas honestas e insights do Project (Board A)
+
+Os relatórios da sprint já não reescrevem o passado. A migração 16 da base do Project grava o histórico: `sprint_scope`
+(cada issue que entra/sai de uma sprint — criada nela, `PlanIssue`, transitada no `CloseSprint`, apagada — com a
+estimativa desse momento), `estimate_changes` (antigo → novo; a actividade diz `estimativa 3 → 8`), `sprint_snapshots`
+(`start` no `StartSprint` = o compromisso; `close` no `CloseSprint`, antes da transição) e `sprints.started_at`/`closed_at`;
+`projects.history_since` diz quando o registo começou. O `TestsRun` passou a registar o `blocked` quando bloqueia. Quem
+mexe na sprint ou nos pontos de uma issue usa `record_scope`/`record_replan` e grava o `estimate_changes` (no `mod.rs`).
+`reports.rs` reconstrói cada dia (membros, estimativa e estado desse dia; uma issue já Done no início não conta): o
+burndown (ideal a partir do comprometido), o burnup (âmbito + feito) e a velocidade comprometido vs feito (das
+fotografias, sobrevive à transição). Nada é preenchido para trás: uma sprint começada antes da migração é `partial`
+(sem compromisso; antes do registo, o âmbito e as estimativas são os de hoje). `insights.rs` é PURO: previsão do fim
+(ritmo dos últimos ≤5 dias, pelo burnup), mudança de âmbito, sem estimativa, fiabilidade do compromisso, cartões
+envelhecidos (vs p85 do ciclo), bloqueios, custo por ponto/derrapagem (auditoria `turn`) e retrabalho (testes); cada
+um com gravidade, código, parâmetros e chaves, ou um `Withheld` com o que falta (nunca adivinha). A UI tem a frase de
+cada código em `ui/reports-messages.ts` (en + ptAO) e desenha-os em `ui/reports-view.ts`; uma chave abre a issue
+(`pj-open`). Testes: `cargo test -p tutor-board` (`insights::`, `tests::sprint_scope_…`, `the_burndown_…`,
+`velocity_…`, `a_sprint_started_before_…`, `schema::tests`) e `tests/project.reports.test.ts`.

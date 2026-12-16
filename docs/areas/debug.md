@@ -1,0 +1,112 @@
+# Run and Debug, o depurador real e o rr
+
+> Parte do `CLAUDE.md`, lida quando a tarefa toca esta área (`features/debug/`, `dapc`, `dbgtools`, `rr`). As regras e os invariantes
+> de todo o repositório continuam no `CLAUDE.md` (ADR-0009 H9.6).
+
+## Quarta feature extraída: Run and Debug (`ui-app/src/features/debug/`)
+
+Quarta aplicação do procedimento `extract-feature` (ADR-0002, Fases 0–4 concluídas).
+Mesmas camadas e regra de dependências:
+
+```
+features/debug/
+  domain/          breakpoints.ts (bpKey/bpLine/bpPath). PURO.
+  application/     ports.ts + debug-engine.ts (makeDebugEngine: startDebug/dbgStep/dbgStop/
+                   toggleBp, deps injectadas; store/editor/shell/view/notifier).
+  ui/              actions.ts (1 listener delegado: data-action + data-on; chave própria).
+  infrastructure/  legacy-bridge.ts — ÚNICO ficheiro que toca window.*.
+features/debug.ts  RESÍDUO strangler + raiz de composição: DONO do estado (BPS, window-
+                   backed) e do DOM (drawDbg/refreshDbg/renderDebugPane); compõe o motor
+                   com os adaptadores do bridge, tem a tabela ACTIONS, e re-publica os shims
+                   window.* (keydown/menus de v6 + a fachada dbgBreaks que o editor lê).
+```
+
+Governada pelas mesmas A7/A8 (está em `FEATURES`). Como o scm, o markup vive no
+resíduo `features/debug.ts` e `ui/` só tem `actions.ts`. **Depuração real (ADR-0006, R4;
+as sessões simuladas saíram na R1c2):** o motor é o gdb do backend (`debug_*`, adaptador
+`infrastructure/tauri.ts`). F5 escolhe o programa (num projecto/workspace Cargo, `cargo
+build` e o binário em `target/debug/` — `domain/session.ts::cargoTargets`; noutro, o
+caminho do executável), lança o gdb, põe os breakpoints do gutter e corre; parado, o pane
+mostra onde, as variáveis locais e a pilha, o editor pinta a linha (`dbgCurrent`), e
+Continue/Step over (F10)/Step into (F11)/Stop (Shift+F5) seguem para o gdb. Sem gdb, di-lo
+(com o que instalar). Os containers `#pane-debug`/`#pc-dbg` nascem no `boot6` (no `app/boot-steps.ts`
+desde a U4j5c; o arranque não corre no harness) e são reproduzidos como fixtures no golden.
+Rede de segurança em `tests/debug.golden.test.ts` (goldens do pane/assistente sem sessão e
+com breakpoints, a sessão real com IPC falso — construir, lançar, breakpoints, parar,
+variáveis, passo, fim —, sem gdb, sem binários, erro do gdb, e o dispatch dos breakpoints)
+e `tests/debug.domain.test.ts` (domínio puro).
+
+### Depurador real da r23 F2a (`features/debug/`, `tutor_eval::dapc`)
+
+O que o adaptador sabe fazer vem do `initialize` (`dapc::SessionCaps` no `LaunchInfo.caps`) e o que o host
+sabe fazer do `debug_capabilities` (adaptador; `timeTravel` com o motivo: Linux, rr, gdb, `perf_event_paranoid`
+≤ 1), perguntado uma vez ao abrir a pasta. A barra flutuante (`ui/toolbar.ts`, `#dbg-tb`, arrastável) mostra só
+os controlos que funcionam (`domain/caps.ts::toolbarFor`) e lista os outros com o motivo; o lldb-dap não tem
+`restartFrame` nem `stepBack`, por isso «Restart frame» e andar para trás ficam escondidos até ao rr (F2b).
+Regras:
+- Comandos novos: `debug_run_to` (breakpoint temporário + continue), `debug_restart_frame`, `debug_data_breakpoints`
+  (`dataBreakpointInfo` + `setDataBreakpoints`; o lldb-dap pára com `reason: "breakpoint"` e `description: "watchpoint N"`),
+  `debug_read_memory`, `debug_exception_filters` (só os que o adaptador oferece; o panic do Rust continua a ser o
+  breakpoint de função `rust_panic`) e `debug_test_targets` (`tutor_eval::testbins`: `cargo test --no-run
+  --message-format=json` + `--list --format terse`; lança com `--exact <teste> --nocapture`). `debug_launch` ganhou `args`
+  e `debug_evaluate` o `context` (`repl` na consola: o lldb responde `(int) $0 = 3`).
+- A consola diz «may run code»: o DAP não garante avaliação sem efeitos (decisão Q5 do AUDIT-r23). As definições
+  de excepção são o panic e os filtros do adaptador; «`Err` por `?`» não existe.
+- Triggered e grupos: o DAP não os tem; o cliente só envia um breakpoint com `trigger` depois de o programa parar
+  no trigger (`armed`, por sessão) e não envia os de um grupo desligado (`bpActive`). Guardam-se na base do
+  Project (migração 9: `breakpoints.trigger_on`, `grp`); o resto das definições (watches, grupos desligados, Just My
+  Code, filtros, histórico da consola) no LS por pasta (`dbgcfg:<root>`).
+- Parado numa biblioteca (um panic pára no `rust_panic`), o Just My Code selecciona o primeiro frame do projecto; o
+  `dbgCurrent` e as inline values seguem o frame seleccionado. O pânico lê-se da saída do programa
+  (`domain/exception.ts`) e o cartão `#dbg-exc` vive na `.ed-wrap` por baixo da linha. O Co-Dev recebe os
+  contextos `frame` e `panic` (decisão Q3).
+- GOTCHA-ordem: o `dx:workspace` do debug pergunta as capacidades num `setTimeout(0)` — o quadro carrega primeiro
+  (`board.persist.test`) — e a sessão gdb não faz chamadas novas (`debug.golden.test` fixa a sequência).
+- Testes: `cargo test -p tutor-eval dapc testbins dap::` (sessões reais com o lldb-dap e um projecto Cargo real),
+  `tests/debug.r23.test.ts` e o passo `debugR23` do auto-teste (o teste da cache LRU do brief falha no depurador, a
+  correcção `pop_front`, run to cursor, e passa).
+
+### O F5 encontra o depurador e o programa (D1, `tutor_eval::dbgtools`/`dbgtargets`)
+
+- **O depurador** procura-se no PATH da shell de login (o `setup` dá-o: `dbgtools::set_search_path(lsp::login_path)`;
+  a app aberta pelo lançador não via o `lldb-dap` do swiftly nem o de `~/.local/bin`), em nomes com versão
+  (`lldb-dap-18`, o do Ubuntu) e em `/usr/lib/llvm-*/bin`, `~/.local/share/swiftly/bin` e no LLVM do Homebrew; o gdb e o
+  rr pelo mesmo PATH. O `debug_capabilities` diz onde os encontrou (`adapterPath`, `gdbPath`) e o que instala os que
+  faltam neste sistema (`install`, pelo `/etc/os-release`: apt/dnf/pacman/zypper, `xcode-select` no macOS). O painel
+  mostra-o (`ui/tools-view.ts`: os comandos com «Copiar» — o dxtutor nunca corre um `sudo` — e «Verificar de novo», que
+  pergunta outra vez ao host); só com o gdb diz o que o lldb-dap acrescenta.
+- **O programa:** `debug_targets(root)` lista o que se pode depurar — os binários e exemplos de cada pacote Cargo da pasta
+  (`cargo metadata --no-deps`, até 2 níveis: workspaces, subpastas, `CARGO_TARGET_DIR`), os pacotes `main` de cada
+  módulo Go (`go list`, construídos com `-gcflags=all=-N -l` para `app_local_data_dir/debug-bin/<hash>`) ou, sem nada
+  disso, os executáveis ELF/Mach-O da pasta. Um só = esse; vários = a pessoa escolhe; nenhum = pergunta o caminho a dizer
+  que não encontrou nada. `debug_build(root, id)` constrói pelo id com o comando do backend (a UI nunca manda um), no
+  ambiente da shell de login. Python e o `dlv` do Go ficam para uma fase seguinte.
+- Testes: `cargo test -p tutor-eval dbgtools dbgtargets` (um workspace Cargo real), `tests/debug.find.test.ts`,
+  `tests/debug.golden.test.ts` (a sessão real agora lista e constrói pelo backend).
+
+### Gravar e reproduzir da r23 F2b (`tutor_eval::rr`, `dapc::DapSession::replay`)
+
+O rr grava (`rr record --bind-to-cpu=<primeiro núcleo P>`: num Intel híbrido o contador de saltos que o rr usa só
+existe na PMU `cpu_core`; o rr < 5.9 não conhece o Meteor Lake) e serve a gravação (`rr replay -s 0`); o gdb em
+modo DAP (`gdb -i dap -x <rr gdbinit>`, `attach {program, target}`) conduz a reprodução pelo mesmo `dapc`. O
+`debug_capabilities` faz uma gravação de teste uma vez por execução (`rr::probe`): sem ela, `rr-cannot-record`
+com as palavras do rr. Medido no spike e nos testes reais (`dapc::tests::real_replay_with_rr`):
+- O gdb 15 em DAP NÃO tem `stepBack`/`reverseContinue`: andar para trás é a consola (`reverse-next`, `-step`,
+  `-finish`, `-continue`); a posição é o `when`/`when-ticks` do rr; o `seek-ticks` do rr precisa de
+  `extended-remote` (o `attach` do DAP liga com `target remote`), por isso viajar é um breakpoint temporário no
+  sítio da paragem (frame 0) — ou, para uma escrita, o watchpoint no endereço (`*(0x… as *mut usize)`), porque um
+  watchpoint pára a meio da linha — até o momento bater.
+- GOTCHA-ticks: os ticks do rr são POR THREAD (medido: recuar até antes da thread do teste salta de 1179 para
+  118907). Um momento é `(evento, ticks)`: o evento é global e, dentro dele, só corre uma thread.
+- GOTCHA-SIGPIPE: o `rr replay` escreve a saída do programa reproduzido no SEU stdout; fechar esse pipe mata o rr
+  no primeiro `printf` («Remote connection closed»). O `ReplayServer` drena-o sempre e manda as linhas à consola.
+- O panic: o gdb só resolve `__rustc::rust_panic` (o lldb `rust_panic`); o «parar em panic» envia os dois.
+- Um watchpoint (`watch -l`) vigia o ENDEREÇO: antes da função começar e depois de sair, outro código usa-o; as
+  consultas contam uma escrita enquanto o frame dono da variável está na pilha (a escrita pode estar num método
+  chamado: `c.order` muda dentro de `VecDeque::push_back` via `&mut self`) e param quando ele sai; nunca dão
+  `continue` no fim da gravação (fecha a ligação do rr). Só pára quando o valor MUDA. O valor lê-se por `print *$N` (o `&expr` guardado), porque onde se escreve o nome
+  pode não existir (`self` em vez de `c`). Para trás, a paragem mostra o valor de antes: as mudanças registam-se
+  no caminho para a frente.
+- A reprodução começa, para o humano, em `main` (um breakpoint-guarda); no fim, `continue` fica no fim.
+- Um erro numa consulta ou viagem não fecha a reprodução (`guarded(…, keep)`).
+- Testes: `cargo test -p tutor-eval -- rr:: dapc::`, `tests/debug.rr.test.ts` e o passo `debugRR` do auto-teste.

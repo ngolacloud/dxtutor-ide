@@ -1,0 +1,33 @@
+# Novo projecto (templates do Delonix)
+
+> Parte do `CLAUDE.md`, lida quando a tarefa toca esta área (`crates/tutor-scaffold`, `features/newproject/`). As regras e os invariantes
+> de todo o repositório continuam no `CLAUDE.md` (ADR-0009 H9.6).
+
+## Novo projecto: os templates do Delonix (`crates/tutor-scaffold`, `ui-app/src/features/newproject/`)
+
+O mesmo princípio do `delonix init -t`, com os mesmos templates: **13** (Rust, Go, Node.js, FastAPI, Django, NestJS,
+Next.js, Laravel, nginx, Apache httpd, HAProxy, Odoo, WordPress), cada um um projecto completo (código, testes,
+Dockerfile, compose, CI, ADRs, runbooks, dotfiles).
+- **Fonte:** `templates/projects/` é uma CÓPIA de `bins/delonix/templates` do Delonix, feita por
+  `scripts/sync-delonix-templates.sh` (lê o `origin/develop` do checkout do Delonix com `git archive`; o commit fica em
+  `templates/projects/SOURCE`). Não se editam aqui: muda-se no Delonix e corre-se o script.
+- **Regras no Rust** (`tutor-scaffold`, as do `scaffold.rs` do Delonix): nome = etiqueta DNS; versão simples dentro do
+  `versions=` do `template.meta`; tokens `__NAME__`/`__MODULE__`/`__PORT__`/`__TLS_PORT__`/`__TEMPLATE_VERSION__`/
+  `__DISTROLESS_REGISTRY__` nos conteúdos e nos caminhos; `.env.tmpl` → `.env` 0600 com `__SECRET_<NOME>__` aleatório
+  (o mesmo nome, o mesmo valor) e `{random32}`; pasta nova ou vazia; lockfile pelo gestor de pacotes se existir;
+  `git init` em `main` e commit `chore: scaffold`. O `build.rs` embute os ficheiros (com o bit de execução). Um template
+  novo vindo do Delonix precisa de uma linha no `CATALOG` (o teste `every_template_has_a_catalog_row…` reprova-o).
+- **Comandos** (`commands/scaffold.rs`): `project_templates`, `project_new_plan` (o que vai acontecer; não escreve) e
+  `project_new` (cria, auditado no projecto novo antes e com o resultado).
+- **Fases e dependências (2026-12-02):** `project_new` instala as dependências com o comando do backend
+  (`tutor_scaffold::install_command`: `cargo fetch`, `go mod download`, `uv sync`, `pnpm install`, `composer install …`;
+  escreve o lockfile, que entra no primeiro commit), mostrado no diálogo de aprovação; com `install: false` só gera o
+  lockfile, como antes. Cada fase (`files`, `secrets`, `install`, `git`; a UI junta `open`) vai por `scaffold://progress`
+  e a saída da instalação por `scaffold://output`; corre no seu grupo de processos (o `killpg` aos 15 min leva os filhos,
+  que seguravam os pipes). Passo `newproject` do auto-teste (o último: abre o projecto novo como workspace). O certificado local (`tls/`) dos templates
+  com HTTPS não é gerado: o resumo diz como.
+- **UI** (`features/newproject`, governada por A7/A8): um modal como o do Learning Track (Linguagens, Frameworks,
+  Servidores web, Aplicações), o formulário (nome, pasta, versão), o diálogo de aprovação partilhado e a pasta aberta
+  logo como workspace. Entradas: Boas-vindas › Começar › «Novo projecto…», File › New Project…, paleta «File: New Project…».
+- Testes: `cargo test -p tutor-scaffold` (nenhum token sobra em nenhum template, segredos, modos, git), `cargo test -p
+  dxtutor-ide scaffold`, `tests/newproject.test.ts`.
