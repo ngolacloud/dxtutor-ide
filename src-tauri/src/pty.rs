@@ -540,11 +540,13 @@ pub(crate) fn spawn_agent(
     rows: u16,
     cols: u16,
     program: &std::path::Path,
+    args: &[String],
     label: &str,
     cwd: &std::path::Path,
     channel: Channel<ChannelMsg>,
 ) -> Result<(), String> {
     let mut cmd = CommandBuilder::new(program);
+    cmd.args(args);
     cmd.env_clear();
     for (k, v) in crate::shellenv::get() {
         cmd.env(k, v);

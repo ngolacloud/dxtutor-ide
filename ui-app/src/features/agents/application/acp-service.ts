@@ -6,7 +6,7 @@
    as edições que ele escreve sozinho (o pedido de permissão com o diff vira revisão no backend). Os avisos
    (`notice`) dizem o que não se pôde rever. */
 
-import { acpCommand, parsePermission, reduceUpdate, stopNote, type AcpRun } from "../domain/acp";
+import { acpCommand, parseAuthRefusal, parsePermission, reduceUpdate, stopNote, type AcpRun } from "../domain/acp";
 import type { AgentCli } from "../domain/agents";
 import type { AcpBackend, ApprovalPort, AuditPort, Copy, NotifierPort, WorkspacePort } from "./ports";
 
@@ -21,6 +21,10 @@ export interface AcpDeps {
   copy: Copy;
   /** abre a revisão de hunks do editor à sessão `acp:<run>`; as decisões vão a `review` */
   hunks(session: string, review: (call: string, d: Array<{ hunk: string; accept: boolean; reason?: string }>) => Promise<void>): { event(raw: unknown): void; close(): void } | null;
+  /** ADR-0010 A1: abre a entrada na conta do programa do agente num terminal (`agents.signIn`) */
+  signIn?(agent: string): Promise<void>;
+  /** ADR-0010 A1: a CLI do agente, para tentar outra vez (`agents.detect`) */
+  cliOf?(agent: string): Promise<AgentCli | undefined>;
   now?: () => number;
 }
 
@@ -36,6 +40,24 @@ export function makeAcpRuns(d: AcpDeps) {
   };
   const note = (id: string, text: string, tone: "info" | "error" = "info"): void =>
     set(id, (r) => ({ ...r, entries: [...r.entries, { kind: "note", text, tone }] }));
+
+  let authSeq = 0;
+  /** ADR-0010 A1: o agente pediu a entrada na conta ao abrir — fica uma conversa parada com o pedido, para a pessoa
+   *  entrar no programa dele e tentar outra vez. Uma de cada vez por agente. */
+  function needsSignIn(cli: AgentCli, command: string, root: string, error: unknown): AcpRun | null {
+    const auth = parseAuthRefusal(error, { agent: cli.id, label: cli.label });
+    if (!auth) return null;
+    for (const [id, r] of runs) if (r.agent === cli.id && r.auth && r.stopped) runs.delete(id);
+    const t = now();
+    const run: AcpRun = {
+      id: `acp-auth-${cli.id}-${++authSeq}`, agent: cli.id, label: cli.label, command, root, startedAt: t, lastAt: t,
+      busy: false, stopped: true, auth,
+      entries: [{ kind: "note", text: d.copy("acpAuthNote", { label: cli.label, message: auth.message }), tone: "error" }],
+    };
+    runs.set(run.id, run);
+    emit();
+    return run;
+  }
 
   /** Começa o ponto de entrada ACP de `cli` na pasta aberta. */
   async function start(cli: AgentCli): Promise<AcpRun | null> {
@@ -60,6 +82,8 @@ export function makeAcpRuns(d: AcpDeps) {
       started = await d.backend.start(root, cli.id, command);
     } catch (e) {
       void d.audit.record(root, { ...entry, outcome: "failed", reason: String(e) }).catch(() => {});
+      const waiting = needsSignIn(cli, command, root, e);
+      if (waiting) return waiting;
       d.notifier.toast(d.copy("startFailed", { label: cli.label, error: String(e) }));
       return null;
     }
@@ -111,11 +135,38 @@ export function makeAcpRuns(d: AcpDeps) {
       const n = stopNote(reason);
       if (n) note(id, d.copy("acpStopReason", { reason: n }));
     } catch (e) {
-      note(id, String(e), "error");
-      set(id, (x) => ({ ...x, stopped: /exited/.test(String(e)) ? true : x.stopped }));
+      const auth = parseAuthRefusal(e, { agent: r.agent, label: r.label });
+      if (auth) {
+        // a entrada caducou a meio da conversa: a pessoa entra outra vez e reenvia
+        note(id, d.copy("acpAuthNote", { label: r.label, message: auth.message }), "error");
+        set(id, (x) => ({ ...x, auth }));
+      } else {
+        note(id, String(e), "error");
+        set(id, (x) => ({ ...x, stopped: /exited/.test(String(e)) ? true : x.stopped }));
+      }
     } finally {
       set(id, (x) => ({ ...x, busy: false }));
     }
+  }
+
+  /** ADR-0010 A1: «Entrar no <programa>» — abre a entrada na conta do próprio programa num terminal. */
+  async function signIn(id: string): Promise<void> {
+    const r = runs.get(id);
+    if (!r?.auth || !d.signIn) return;
+    await d.signIn(r.agent);
+  }
+
+  /** ADR-0010 A1: «Tentar outra vez» — com a conversa parada à espera da entrada, abre-a de novo (outra aprovação: o
+   *  arranque é auditado como sempre); com a conversa viva, só tira o aviso (a pessoa reenvia o pedido). */
+  async function retry(id: string): Promise<AcpRun | null> {
+    const r = runs.get(id);
+    if (!r?.auth) return null;
+    if (!r.stopped) { set(id, (x) => ({ ...x, auth: null })); return r; }
+    const cli = await d.cliOf?.(r.agent);
+    if (!cli) { d.notifier.toast(d.copy("unknown", { agent: r.agent })); return null; }
+    const next = await start(cli);
+    if (next && next.id !== id) { runs.delete(id); emit(); }
+    return next;
   }
 
   async function cancel(id: string): Promise<void> {
@@ -135,6 +186,8 @@ export function makeAcpRuns(d: AcpDeps) {
     start,
     handle,
     prompt,
+    signIn,
+    retry,
     cancel,
     stop,
     runs: (): AcpRun[] => [...runs.values()],

@@ -24,7 +24,7 @@ export const tauriAgents = (desktop: () => boolean, inv: Invoker = invoke): Agen
   spawn: (r) => {
     const onData = channel<unknown>((m) => deliver(r.id, m));
     if (!onData) return Promise.reject(new Error("IPC without channels: agents_spawn"));
-    return inv<string>("agents_spawn", { id: r.id, rows: r.rows, cols: r.cols, agent: r.agent, cwd: r.cwd, onData });
+    return inv<string>("agents_spawn", { id: r.id, rows: r.rows, cols: r.cols, agent: r.agent, cwd: r.cwd, login: r.login ?? null, onData });
   },
   worktreePlan: (root, agent, from) => inv<WorktreePlan>("agents_worktree_plan", { root, agent, from: from ?? null }),
   worktreeCreate: (root, key, command, from) => inv<WorktreeInfo>("agents_worktree_create", { root, key, command, from: from ?? null }),

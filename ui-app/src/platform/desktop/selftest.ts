@@ -1806,6 +1806,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     await step("run", () => runProbe());
     await step("infraProject", () => infraProjectProbe());
     await step("agents", () => agentsProbe());
+    await step("acpAuth", () => acpAuthProbe());
   }
   /* o botão direito numa pasta do explorador (features/explorer-menu): na raiz, um projecto do workspace, as entradas do
      fluxo do projecto; «Abrir no terminal» abre uma shell nessa pasta */
@@ -2233,6 +2234,62 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (!sx || !/st-failed/.test(sxClass) || !sxBranch.includes(run.worktree.branch) || !sxOpened) throw new Error("agents (sessions sidebar): " + JSON.stringify(out));
     if (!cmd || !/worktree add -b agent\/claude-code-\d+ -- /.test(cmd) || !cmd.includes("dxtutor-fake-agent/claude") || !term || !ready || !answered || !exited || run.code !== 3 || !/st-failed/.test(card) || !same || !branch || inTree !== "yes" || !/worktree remove -- /.test(removeCmd ?? "") || !gone)
       throw new Error("agents: " + JSON.stringify(out));
+    return out;
+  }
+
+  /* ADR-0010 A1: um agente ACP que pede a entrada na conta. Um `gemini` FALSO (na pasta `dxtutor-fake-agent` do PATH —
+     nunca o verdadeiro, que usaria a conta da pessoa) recusa a sessão com o -32000 do ACP até um ficheiro-marca existir;
+     sem argumentos (a entrada do catálogo do Gemini CLI) «entra» e cria-a. O passo conduz a UI como uma pessoa: começa
+     (aprovação), vê o cartão de entrada com as formas que o agente oferece, carrega em «Entrar» (aprovação da linha do
+     catálogo, o terminal com o programa do fabricante), em «Tentar outra vez» (outra aprovação, a sessão abre) e confere
+     que o dxtutor NUNCA chamou o `authenticate` (o agente regista as chamadas). Sem o falso no PATH, diz porquê. */
+  async function acpAuthProbe(): Promise<unknown> {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    const approve = async () => {
+      const ok = await wait(() => !!document.querySelector("#approval .appr-cmd"), 10000);
+      const cmd = document.querySelector("#approval .appr-cmd")?.textContent ?? "";
+      (document.querySelector("#approval #appr-ok") as HTMLElement | null)?.click();
+      await wait(() => !document.querySelector("#approval .appr-cmd"), 3000);
+      return ok ? cmd : null;
+    };
+    const { agents, acp } = await import("../../features/agents/index");
+    const cli = (await agents.detect(true)).find((c) => c.id === "gemini-cli");
+    if (!cli?.found || !cli.found.includes("/dxtutor-fake-agent/")) return { skipped: "no fake ACP agent on the PATH (a dxtutor-fake-agent/gemini)", found: cli?.found ?? null };
+    const fakeDir = cli.found.replace(/\/gemini$/, "");
+    const started = acp.start(cli);
+    const startCmd = await approve();
+    const r0 = await started;
+    if (!r0) throw new Error("acpAuth: no run " + JSON.stringify({ startCmd }));
+    const openAcp = async (id: string) => {
+      await wait(() => !!document.querySelector(`#ag-agents [data-action="agents:acp-open"][data-on="${id}"]`), 3000);
+      document.querySelector<HTMLElement>(`#ag-agents [data-action="agents:acp-open"][data-on="${id}"]`)?.click();
+    };
+    await openAcp(r0.id);
+    const card = await wait(() => !!document.querySelector("#ebody .acp-auth"), 5000);
+    const html = document.querySelector("#ebody .acp-auth")?.innerHTML ?? "";
+    const methods = html.includes("Log in with your account");
+    const login = document.querySelector<HTMLElement>('#ebody .acp-auth [data-action="agents:acp-login"]');
+    login?.click();
+    const loginCmd = await approve();
+    const signedIn = await wait(() => agents.runs().some((x) => x.agent === "gemini-cli" && agents.backlog(x.id).includes("signed in")), 10000);
+    const loginRun = agents.runs().find((x) => x.agent === "gemini-cli");
+    const loginExited = await wait(() => loginRun?.exitedAt != null, 10000);
+    await openAcp(r0.id);
+    await wait(() => !!document.querySelector('#ebody .acp-auth [data-action="agents:acp-retry"]'), 3000);
+    document.querySelector<HTMLElement>('#ebody .acp-auth [data-action="agents:acp-retry"]')?.click();
+    const retryCmd = await approve();
+    const live = await wait(() => acp.runs().some((x) => x.id !== r0.id && x.agent === "gemini-cli" && !x.stopped && !x.auth), 10000);
+    const r1 = acp.runs().find((x) => x.id !== r0.id && x.agent === "gemini-cli");
+    const oldGone = !acp.get(r0.id);
+    if (r1) await acp.stop(r1.id);
+    if (loginRun) agents.dismiss(loginRun.id);
+    const calls = (await sh("sh", ["-c", `cat '${fakeDir}/calls' 2>/dev/null; true`])).stdout.trim().split("\n");
+    const neverAuth = !calls.includes("authenticate");
+    const out = { startCmd, auth: r0.auth, card, methods, loginCmd, signedIn, loginExited, loginCode: loginRun?.code, retryCmd, live, oldGone, calls };
+    if (!startCmd?.includes("dxtutor-fake-agent/gemini --acp") || !r0.stopped || r0.auth?.agent !== "gemini-cli" || !card || !methods
+      || !/dxtutor-fake-agent\/gemini$/.test(loginCmd ?? "") || !signedIn || !loginExited || loginRun?.code !== 0
+      || !retryCmd?.includes("--acp") || !live || !oldGone || !neverAuth || !calls.includes("session/new"))
+      throw new Error("acpAuth: " + JSON.stringify(out));
     return out;
   }
 

@@ -50,6 +50,45 @@ export interface AcpRun {
   lastAt: number;
   /** parado pela pessoa ou porque o agente saiu */
   stopped: boolean;
+  /** ADR-0010 A1: o agente disse que a pessoa tem de entrar na conta (ao abrir, ou a meio da conversa) */
+  auth?: AuthRefusal | null;
+}
+
+/** ADR-0010 A1: o que o backend diz quando o agente pede a entrada na conta (`ACP_AUTH_REQUIRED: {…}`). */
+export interface AuthRefusal {
+  agent: string;
+  label: string;
+  /** as palavras do agente */
+  message: string;
+  /** as formas de entrar que o agente diz ter (só se mostram: quem entra é a pessoa, no programa dele) */
+  methods: { id: string; name: string; description?: string }[];
+}
+
+export const AUTH_REQUIRED_PREFIX = "ACP_AUTH_REQUIRED: ";
+
+/** Lê uma recusa por falta de entrada na conta; `null` quando o erro é outro. Um erro com o prefixo mas sem o objecto
+ *  (de um backend mais antigo) ainda conta, com as palavras do agente. */
+export function parseAuthRefusal(error: unknown, fallback: { agent: string; label: string }): AuthRefusal | null {
+  const s = String(error instanceof Error ? error.message : error ?? "").replace(/^Error:\s*/, "");
+  const at = s.indexOf(AUTH_REQUIRED_PREFIX);
+  if (at < 0) return null;
+  const rest = s.slice(at + AUTH_REQUIRED_PREFIX.length);
+  try {
+    const o = JSON.parse(rest) as Record<string, unknown>;
+    const methods = Array.isArray(o.methods)
+      ? (o.methods as Record<string, unknown>[])
+          .filter((m) => typeof m.id === "string")
+          .map((m) => ({ id: String(m.id), name: String(m.name ?? m.id), ...(typeof m.description === "string" ? { description: m.description } : {}) }))
+      : [];
+    return {
+      agent: typeof o.agent === "string" ? o.agent : fallback.agent,
+      label: typeof o.label === "string" ? o.label : fallback.label,
+      message: typeof o.message === "string" ? o.message : "",
+      methods,
+    };
+  } catch {
+    return { ...fallback, message: rest, methods: [] };
+  }
 }
 
 /** O máximo de linhas guardadas (as mais antigas saem). */
