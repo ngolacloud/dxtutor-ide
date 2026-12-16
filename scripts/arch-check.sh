@@ -464,6 +464,33 @@ else
 fi
 
 echo
+echo "== A11 · o CSP fecha a porta da shell a um script (ADR-0013 S6.5) =="
+# O terminal, o `exec` e o `run_shell` são a shell da pessoa: um script que chegue à página faz o que ela faz. A barreira
+# é o CSP (só os scripts da própria app, nenhum inline, nenhum `eval`) e só a janela da app fala com o backend. Medido na
+# app pelo passo `csp` do auto-teste; aqui, que ninguém a alarga sem se ver.
+conf=src-tauri/tauri.conf.json
+a11=""
+csp=$(grep -oE '"csp"[[:space:]]*:[[:space:]]*"[^"]*"' "$conf")
+script_src=$(printf '%s\n' "$csp" | grep -oE "script-src[^;\"]*" | sed 's/[[:space:]]*$//')
+[ "$script_src" = "script-src 'self'" ] || a11="$a11       script-src devia ser só 'self' e é: ${script_src:-(nenhum)}\n"
+frame_src=$(printf '%s\n' "$csp" | grep -oE "frame-src[^;\"]*" | sed 's/^frame-src//')
+set -f
+for src in $frame_src; do
+  printf '%s\n' "$src" | grep -qE '^https?://(localhost|127\.0\.0\.1):\*$' || a11="$a11       frame-src com uma origem que não é desta máquina: $src\n"
+done
+set +f
+[ -n "$csp" ] || a11="$a11       sem CSP em $conf\n"
+for cap in src-tauri/capabilities/*.json; do
+  grep -qE '"remote"[[:space:]]*:' "$cap" && a11="$a11       $cap dá o IPC a páginas remotas (\"remote\")\n"
+  grep -qE '"windows"[[:space:]]*:[[:space:]]*\[[[:space:]]*"main"[[:space:]]*\]' "$cap" || a11="$a11       $cap não é só da janela main\n"
+done
+if [ -z "$a11" ]; then
+  pass "script-src 'self', frame-src só desta máquina, o IPC só na janela main"
+else
+  bad "o CSP ou as capacidades abrem a página a um script de fora:"; printf '%b' "$a11"
+fi
+
+echo
 if [ "$fail" -eq 0 ]; then
   printf '\033[32march-check: TODAS AS VERIFICAÇÕES VERDES\033[0m\n'
 else
