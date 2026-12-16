@@ -33,7 +33,7 @@ import { renderRunPane } from "../../features/run";
 import { renderSearchPane } from "../../features/search";
 import { renderAccountPane } from "../../features/account";
 import { renderGraphView, graphScreen } from "../../features/scm/graph-screen";
-import { rtConnect, k8sConnect, dxDeploy, drawRemote, dcAttach, dcDetach, OBS, openObserve, ENVX, envState, devc, pDc, KCTX } from "../../features/infra";
+import { rtConnect, k8sConnect, dxDeploy, drawRemote, dcAttach, dcDetach, OBS, openObserve, ENVX, envState, devc, pDc, KCTX, hydrateEnvs } from "../../features/infra";
 import { stage, gitMerge } from "../../features/scm";
 import { hunks, undo, merge3, sync, launchpad, composer } from "../../features/scm/extras";
 import { setLanes } from "../../features/scm/infrastructure/legacy-bridge";
@@ -1712,24 +1712,41 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // ambientes (ADR-0006, R5c1): o kubectl real, mas NUNCA contra os clusters do utilizador — um
     // kubeconfig temporário com um contexto cujo servidor não responde. Prova a leitura real dos
     // contextos, o erro de ler um namespace e o apply por stdin a falhar sem inventar nada.
+    // The kubeconfig points at a temporary file with one context (dx-selftest) and a server that does not answer
+    // (127.0.0.1:9): the contexts are read, the cluster is not reachable, and the read/apply fail on the connection —
+    // never «context does not exist» (that was the saved kubeconfig of an earlier run winning the lazy hydration).
+    // The person's saved Infra settings (`dx2.env5`, the real app's storage) come back as they were.
     await step("environments", async () => {
-      const W = window as unknown as { ENVS: { kube: string; ctx: string; ns: string; k8sOn: boolean }; ENVX: { ctx: Record<string, string>; ns: Record<string, string>; hist: unknown[] }; KCTX: string[]; k8sConnect: () => Promise<void>; envState: (e: string) => unknown; promote: (e: string) => void };
+      const W = window as unknown as { ENVS: { kube: string; ctx: string; ns: string; k8sOn: boolean } };
+      hydrateEnvs();
+      const saved = localStorage.getItem("dx2.env5");
       const kc = (await sh("mktemp", [])).stdout.trim();
       const cfg = "apiVersion: v1\nkind: Config\nclusters:\n- name: dx-selftest\n  cluster:\n    server: https://127.0.0.1:9\n    insecure-skip-tls-verify: true\ncontexts:\n- name: dx-selftest\n  context:\n    cluster: dx-selftest\n    user: dx-selftest\n    namespace: dx\nusers:\n- name: dx-selftest\n  user:\n    token: x\ncurrent-context: dx-selftest\n";
       await sh("sh", ["-c", 'cat > "$1"', "sh", kc], { stdin: cfg });
-      const prev = { kube: W.ENVS.kube, ctx: W.ENVS.ctx, on: W.ENVS.k8sOn };
-      W.ENVS.kube = kc; W.ENVS.k8sOn = false;
-      await k8sConnect();
-      const contexts = [...KCTX];
-      const cluster = desktopPorts.infra?.cluster;
-      let readErr = "";
-      try { await cluster!.read({ env: "staging", ctx: "dx-selftest", ns: "dx" }); } catch (e) { readErr = String((e as Error).message || e).slice(0, 120); }
-      const applied = await cluster!.apply({ env: "staging", ctx: "dx-selftest", ns: "dx" }, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: dx-selftest\n", "abc1234");
-      ENVX.ctx.staging = "dx-selftest";
-      const res = { contexts, connected: W.ENVS.k8sOn, readErr, applied, staging: envState("staging"), hist: ENVX.hist.length };
-      W.ENVS.kube = prev.kube; W.ENVS.ctx = prev.ctx; W.ENVS.k8sOn = prev.on; ENVX.ctx.staging = "";
-      await sh("rm", ["-f", kc]);
-      return res;
+      const prev = { kube: W.ENVS.kube, ctx: W.ENVS.ctx, on: W.ENVS.k8sOn, rKube: R.kube };
+      try {
+        W.ENVS.kube = kc; W.ENVS.k8sOn = false;
+        await k8sConnect();
+        const contexts = [...KCTX];
+        const cluster = desktopPorts.infra?.cluster;
+        let readErr = "";
+        try { await cluster!.read({ env: "staging", ctx: "dx-selftest", ns: "dx" }); } catch (e) { readErr = String((e as Error).message || e).slice(0, 160); }
+        const applied = await cluster!.apply({ env: "staging", ctx: "dx-selftest", ns: "dx" }, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: dx-selftest\n", "abc1234");
+        ENVX.ctx.staging = "dx-selftest";
+        const res = { contexts, kubeKept: W.ENVS.kube === kc, connected: W.ENVS.k8sOn, readErr, applied, staging: envState("staging"), hist: ENVX.hist.length };
+        const bad: string[] = [];
+        if (contexts.length !== 1 || contexts[0] !== "dx-selftest") bad.push("the temporary kubeconfig's contexts were not read");
+        if (!res.kubeKept) bad.push("the kubeconfig was replaced while connecting");
+        if (res.connected) bad.push("a cluster that does not answer was connected");
+        if (!readErr || /does not exist/.test(readErr)) bad.push("the read did not reach the temporary context");
+        if (applied !== false) bad.push("an apply to a cluster that does not answer did not fail");
+        if (bad.length) throw new Error(bad.join("; ") + " — " + JSON.stringify(res));
+        return res;
+      } finally {
+        W.ENVS.kube = prev.kube; W.ENVS.ctx = prev.ctx; W.ENVS.k8sOn = prev.on; R.kube = prev.rKube; ENVX.ctx.staging = "";
+        if (saved === null) localStorage.removeItem("dx2.env5"); else localStorage.setItem("dx2.env5", saved);
+        await sh("rm", ["-f", kc]);
+      }
     });
     // Studio (ADR-0006, R6a): sem desenho semeado; o desenho guarda-se no projecto, em
     // .dxtutor/studio.json (autosave para o disco), e volta ao reabrir a pasta.
@@ -2315,6 +2332,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const text = () => pane()?.textContent?.replace(/\s+/g, " ") ?? "";
     const tmp = (await sh("mktemp", ["-d"], { cwd: R.info.home })).stdout.trim();
     const kc = (await sh("mktemp", [], { cwd: R.info.home })).stdout.trim();
+    hydrateEnvs();
+    /* the person's saved Infra settings: this step's kubeconfig is temporary and must never stay saved */
+    const savedEnv = localStorage.getItem("dx2.env5");
     const prevKube = W.ENVS.kube, prevRKube = R.kube, prevPoint = { ctx: W.ENVS.ctx, ns: W.ENVS.ns, on: W.ENVS.k8sOn }, prevStaging = { ctx: ENVX.ctx.staging ?? "", ns: ENVX.ns.staging ?? "" };
     const out: Record<string, unknown> = {};
     try {
@@ -2403,6 +2423,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       return out;
     } finally {
       W.ENVS.kube = prevKube; R.kube = prevRKube; W.ENVS.ctx = prevPoint.ctx; W.ENVS.ns = prevPoint.ns; W.ENVS.k8sOn = prevPoint.on;
+      if (savedEnv === null) localStorage.removeItem("dx2.env5"); else localStorage.setItem("dx2.env5", savedEnv);
       const mem = W.LS.get<Record<string, unknown>>("infra-targets", {});
       if (mem && tmp in mem) { delete mem[tmp]; W.LS.set("infra-targets", mem); }
       if (R.root !== original) { await R.open!(original); await wait(() => R.root === original, 20000); }
