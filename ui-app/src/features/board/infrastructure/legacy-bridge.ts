@@ -75,7 +75,7 @@ export const stages = (): Stage[] => G.STAGES;
 
 /* ───── sistema de ficheiros virtual + catálogo de agentes/provedores/tarefas ───── */
 export const files = (): Record<string, FileEntry> => G.FS;
-export const agents = (): Record<string, Agent> => G.AGENTS;
+export const agents = (): Record<string, Agent> => services.team!.AGENTS;
 export const provs = (): Record<string, Prov> => G.PROV;
 export const taskProfiles = (): Record<string, { l: string }> => TASKP;
 

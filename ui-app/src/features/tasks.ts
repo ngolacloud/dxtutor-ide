@@ -57,7 +57,7 @@ function costAvg(agent: string): { tok: number; att: number } | null {
 
 /** Conselho de delegação ("tu"/"mistura"/"agente") para uma issue, com os tokens medidos. */
 function advice(it: any): [string, string] {
-  const AGENTS = window.AGENTS;
+  const AGENTS = services.team!.AGENTS;
   if (services.team!.isHuman("code")) return ["you", "In this project code stays with you."];
   if (it.agent === "arq" || /ADR/.test(it.title)) return ["you", "Architecture is your call: let the Architect draft, you decide."];
   const a = costAvg(it.agent), h = it.pts * MIN_PER_PT;
@@ -74,7 +74,7 @@ const saveTK = () => LS.set("tk6", TK);
 const STC: Record<string, string> = { backlog: "var(--fg-muted)", todo: "var(--blue)", dev: "var(--yellow)", test: "var(--purple)", func: "var(--accent)", done: "var(--green)" };
 
 function ownerName(i: any): string {
-  return i.owner === "you" ? "You" : window.AGENTS[i.agent].n;
+  return i.owner === "you" ? "You" : services.team!.AGENTS[i.agent].n;
 }
 
 export function openIssue(id: string): void {
@@ -85,7 +85,7 @@ export function openIssue(id: string): void {
  *  à espera de validação e os grupos por estágio. */
 function renderTasksPane(): void {
   hydrate();
-  const BL = window.BL, STAGES = window.STAGES, AGENTS = window.AGENTS;
+  const BL = window.BL, STAGES = window.STAGES, AGENTS = services.team!.AGENTS;
   const el = $("#pane-tasks"), xs = BL.issues.filter((i: any) => (TK.sprint < 0 || i.sprint === TK.sprint) && (TK.who === "all" || (TK.who === "you" ? i.owner === "you" : i.agent === TK.who && i.owner !== "you"))),
     pts = xs.reduce((a: number, i: any) => a + i.pts, 0), dn = xs.filter((i: any) => i.stage === "done").reduce((a: number, i: any) => a + i.pts, 0), tok = xs.reduce((a: number, i: any) => a + (i.cost ? i.cost.tok : 0), 0), wait = xs.filter((i: any) => i.stage === "func");
   if (!el) return;
@@ -101,7 +101,7 @@ function renderTasksPane(): void {
 /** Renderiza a vista de detalhe duma issue (`VIEW.issue`): fluxo, dono, conselho de
  *  delegação com custo estimado, custo real medido, testes e explicação. */
 function renderIssueView(t: any, host: HTMLElement): void {
-  const BL = window.BL, STAGES = window.STAGES, AGENTS = window.AGENTS;
+  const BL = window.BL, STAGES = window.STAGES, AGENTS = services.team!.AGENTS;
   const i = BL.issues.find((x: any) => x.id === t.issue);
   if (!i) { host.innerHTML = '<div class="empty">Issue not found.</div>'; return; }
   const si = STAGES.findIndex((s: [string, string]) => s[0] === i.stage), ad = advice(i), c = i.cost;

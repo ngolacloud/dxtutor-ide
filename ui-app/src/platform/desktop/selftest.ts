@@ -756,13 +756,13 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // `run` dá um frontend na raiz) e o .dxtutor/team.json do projecto manda; gravar a equipa
     // escreve-o no disco.
     await step("team", async () => {
-      const G = window as unknown as { AGENTS: Record<string, { paths: string[]; cmds: string[] }>; saveTeam: () => void };
+      const AGENTS = services.team!.AGENTS;
       writeFile(ROOT + ".dxtutor/team.json", JSON.stringify({ agents: { qa: { paths: ["e2e/**"], cmds: ["npm run e2e"] } } }) + "\n");
       flushSave(); await idle();
       document.dispatchEvent(new CustomEvent("dx:workspace", { detail: { root: R.root } }));
       await new Promise(r => setTimeout(r, 300));
-      const fe = G.AGENTS.fe.paths.slice(), qa = G.AGENTS.qa.paths.slice();
-      G.AGENTS.db.paths = ["sql/**"]; saveTeam(); flushSave(); await idle();
+      const fe = AGENTS.fe.paths.slice(), qa = AGENTS.qa.paths.slice();
+      AGENTS.db.paths = ["sql/**"]; saveTeam(); flushSave(); await idle();
       const onDisk = (await sh("cat", [".dxtutor/team.json"])).stdout;
       return { fe, qa, savedToDisk: /"sql\/\*\*"/.test(onDisk) };
     });

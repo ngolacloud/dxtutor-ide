@@ -395,7 +395,7 @@ A9_ALLOW="
   features/i18n.ts features/infra.ts
   features/palette.ts features/panel/index.ts features/scm.ts
   features/scm/infrastructure/legacy-bridge.ts features/shell.ts features/studio.ts
-  features/tabs.ts features/team.ts features/terminal.ts
+  features/tabs.ts features/terminal.ts
   features/testing/infrastructure/legacy-bridge.ts features/visualizer.ts
   features/visualizer/infrastructure/legacy-bridge.ts features/workspace.ts pair.ts
   platform/desktop/context.ts platform/desktop/selftest.ts

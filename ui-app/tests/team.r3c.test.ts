@@ -51,16 +51,16 @@ describe("na cadeia real", () => {
     w.DXR = { root: "/proj", projectCmd: (k: string) => (k === "test" ? { cmd: "cargo test" } : null) };
     w.writeFile(w.ROOT + ".dxtutor/team.json", JSON.stringify({ agents: { qa: { paths: ["e2e/**"], cmds: ["npm run e2e"] } } }));
     open();
-    expect(w.AGENTS.be.paths).toEqual(expect.arrayContaining(["crates/**", "Cargo.toml"])); // a fixture tem crates/ e um Cargo.toml na raiz
-    expect(w.AGENTS.be.cmds).toEqual(["cargo test"]);
-    expect(w.AGENTS.qa.paths).toEqual(["e2e/**"]);
-    expect(w.AGENTS.qa.cmds).toEqual(["npm run e2e"]);
+    expect(TMod.AGENTS.be.paths).toEqual(expect.arrayContaining(["crates/**", "Cargo.toml"])); // a fixture tem crates/ e um Cargo.toml na raiz
+    expect(TMod.AGENTS.be.cmds).toEqual(["cargo test"]);
+    expect(TMod.AGENTS.qa.paths).toEqual(["e2e/**"]);
+    expect(TMod.AGENTS.qa.cmds).toEqual(["npm run e2e"]);
     expect(TMod.inScope("qa", w.ROOT + "e2e/login.spec.ts")).toBe(true);
   });
 
   it("com pasta, gravar a equipa escreve .dxtutor/team.json no projecto", () => {
     w.DXR = { root: "/proj" };
-    w.AGENTS.db.paths = ["sql/**"];
+    TMod.AGENTS.db.paths = ["sql/**"];
     TMod.saveTeam();
     const saved = parseTeamJson(w.FS[w.ROOT + ".dxtutor/team.json"].content)!;
     expect(saved.db.paths).toEqual(["sql/**"]);
