@@ -143,6 +143,20 @@ pub struct StartSpec {
     /// is Claude (the API key's own; never through the organisation's gateway, which may not have it). Saved with the
     /// session (`scopes`); ignored on a resume.
     pub web_search: bool,
+    /// The person's choice (on by default in the app): the sub-agents that only investigate (`task` explorer, tester,
+    /// architect) run on the provider's light model ([`crate::git_ai::light_model`]). Saved with the session (`scopes`)
+    /// when the provider has a lighter model; ignored on a resume.
+    pub light_subagents: bool,
+}
+
+/// The light model of the session's read-only sub-agents: the provider's (Haiku, a Flash) when the session recorded the
+/// person's choice and it is not the session's own model.
+pub(crate) fn subagent_light_model(meta: &SessionMeta) -> Option<String> {
+    if !meta.has_light_subagents() {
+        return None;
+    }
+    let m = crate::git_ai::light_model(&meta.provider, Some(&meta.model));
+    (m != meta.model).then_some(m)
 }
 
 /// H1: the OS sandbox of a session (`None`: off by the spec, by a trusted project file, or not
@@ -931,6 +945,11 @@ pub fn start(
             }
             // H7: a long-context conversation, when the person asked for it and the provider compacts on the server
             let model = resolve_model(&provider, spec.model.as_deref());
+            // the read-only sub-agents on the light model, when the provider has one lighter than the session's
+            if spec.light_subagents && crate::git_ai::light_model(&provider, Some(&model)) != model
+            {
+                scopes.push(session::SCOPE_LIGHT_SUBAGENTS.to_string());
+            }
             if spec.long_context && provider == "claude" && million_context(&model) {
                 scopes.push(session::SCOPE_LONG_CONTEXT.to_string());
             }
@@ -1125,6 +1144,7 @@ pub fn start(
     let subagent = SubagentSpec {
         provider: provider.clone(),
         model: meta.model.clone(),
+        light_model: subagent_light_model(&meta),
         effort: acfg.effort,
         lang: meta.lang(),
     };
@@ -4185,6 +4205,76 @@ mod tests {
         close(&small);
     }
 
+    /// The read-only sub-agents run on the light model only when the person left the switch on and the provider has a
+    /// lighter model than the session's; a resume keeps what was recorded.
+    #[test]
+    fn light_subagents_are_recorded_only_when_the_provider_has_a_lighter_model() {
+        let proj = tempfile::tempdir().unwrap();
+        let base = tempfile::tempdir().unwrap().keep();
+        let root = proj.path().display().to_string();
+        let spec =
+            |provider: &str, model: Option<&str>, on: bool, resume: Option<String>| StartSpec {
+                root: root.clone(),
+                sessions_base: Some(base.clone()),
+                provider: Some(provider.into()),
+                model: model.map(str::to_string),
+                sandbox: Some(false),
+                light_subagents: on,
+                resume,
+                ..Default::default()
+            };
+        let meta = |id: &str| {
+            let (m, _, _) =
+                session::SessionLog::open(&session::project_dir(&base, &root), id).unwrap();
+            m
+        };
+        let id = start(
+            spec("claude", Some("claude-opus-5-5"), true, None),
+            &key("sk"),
+            None,
+        )
+        .unwrap();
+        close(&id);
+        assert_eq!(
+            subagent_light_model(&meta(&id)).as_deref(),
+            Some("claude-haiku-5-5")
+        );
+        // a resume keeps it, whatever the switch says now
+        let rid = start(
+            spec("claude", None, false, Some(id.clone())),
+            &key("sk"),
+            None,
+        )
+        .unwrap();
+        close(&rid);
+        assert!(meta(&rid).has_light_subagents());
+        // off: nothing recorded
+        let off = start(
+            spec("claude", Some("claude-opus-5-5"), false, None),
+            &key("sk"),
+            None,
+        )
+        .unwrap();
+        close(&off);
+        assert_eq!(subagent_light_model(&meta(&off)), None);
+        // no lighter model: already on Haiku, or Ollama/gateway (the same model would run them)
+        for (p, m) in [
+            ("claude", Some("claude-haiku-5-5")),
+            ("ollama", Some("qwen3:4b")),
+        ] {
+            let s = start(spec(p, m, true, None), &key("sk"), None).unwrap();
+            close(&s);
+            assert!(!meta(&s).has_light_subagents(), "{p}");
+        }
+        // a session from before the switch, which «has» every scope, never runs them on another model
+        let old: SessionMeta = serde_json::from_value(serde_json::json!({
+            "id": "s", "root": "/p", "model": "claude-opus-5-5", "effort": "high", "system": [],
+            "test_cmd": null, "lint_cmd": null, "compaction": true, "created": 1, "toolset": 8,
+        }))
+        .unwrap();
+        assert_eq!(subagent_light_model(&old), None);
+    }
+
     #[test]
     fn which_claude_models_read_a_million_tokens() {
         for m in [
@@ -5020,6 +5110,7 @@ mod tests {
         let subagent = || SubagentSpec {
             provider: Arc::new(tutor_agent::anthropic::Anthropic::new(Config::new("k"))),
             model: "claude-opus-5-5".into(),
+            light_model: None,
             effort: Effort::High,
             lang: ReplyLang::Pt,
         };

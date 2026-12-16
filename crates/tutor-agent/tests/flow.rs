@@ -84,6 +84,7 @@ fn toolset_versions_keep_old_sessions_byte_compatible() {
     let spec = SubagentSpec {
         provider: scripted(vec![]),
         model: "m".into(),
+        light_model: None,
         effort: Effort::Low,
         lang: tutor_agent::context::ReplyLang::Pt,
     };
@@ -184,6 +185,7 @@ fn task_runs_a_read_only_subagent_and_returns_its_report() {
     let spec = SubagentSpec {
         provider: child.clone(),
         model: "claude-opus-5-5".into(),
+        light_model: None,
         effort: Effort::Low,
         lang: tutor_agent::context::ReplyLang::Pt,
     };
@@ -254,6 +256,7 @@ fn an_implementer_writes_in_its_own_worktree_and_returns_a_patch() {
     let spec = SubagentSpec {
         provider: child.clone(),
         model: "claude-opus-5-5".into(),
+        light_model: None,
         effort: Effort::Low,
         lang: tutor_agent::context::ReplyLang::Pt,
     };
@@ -306,6 +309,7 @@ fn an_implementer_writes_in_its_own_worktree_and_returns_a_patch() {
     let dummy = || SubagentSpec {
         provider: scripted(vec![]),
         model: "m".into(),
+        light_model: None,
         effort: Effort::Low,
         lang: tutor_agent::context::ReplyLang::Pt,
     };
@@ -352,6 +356,7 @@ fn the_loop_streams_the_subagent_progress_tagged_with_the_task_call() {
     let spec = SubagentSpec {
         provider: child,
         model: "claude-opus-5-5".into(),
+        light_model: None,
         effort: Effort::Low,
         lang: tutor_agent::context::ReplyLang::Pt,
     };
@@ -394,6 +399,93 @@ fn the_loop_streams_the_subagent_progress_tagged_with_the_task_call() {
     // o total do turno do sub-agente: dois pedidos de 7 + 3
     assert_eq!(steps[4]["step"]["turn"]["input_tokens"], 14);
     assert_eq!(steps[4]["step"]["turn"]["output_tokens"], 6);
+}
+
+/// The read-only roles that look things up run on the light model, with the brief to quote lines exactly; the
+/// reviewer keeps the session's model (a judgement, not a lookup). The usage says which model it was.
+#[test]
+fn an_explorer_runs_on_the_light_model_and_a_reviewer_does_not() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(d.path().join("lexer.rs"), "fn tokenize() {}\n").unwrap();
+    let run = |role: &str| {
+        let child = scripted(vec![step(
+            StopReason::EndTurn,
+            vec![text("em lexer.rs:1.")],
+        )]);
+        let parent = scripted(vec![
+            step(
+                StopReason::ToolUse,
+                vec![tool(
+                    "t1",
+                    "task",
+                    json!({"description": "onde", "prompt": "Encontra tokenize.", "role": role}),
+                )],
+            ),
+            step(StopReason::EndTurn, vec![text("feito")]),
+        ]);
+        let spec = SubagentSpec {
+            provider: child.clone(),
+            model: "claude-opus-5-5".into(),
+            light_model: Some("claude-haiku-5-5".into()),
+            effort: Effort::Low,
+            lang: tutor_agent::context::ReplyLang::Pt,
+        };
+        let tools = agent_tools(
+            &ToolsetOptions::default(),
+            5,
+            &FlowState::default(),
+            Some(spec),
+            vec![],
+        );
+        let agent = Agent::new(
+            parent,
+            tools,
+            AgentConfig::new("claude-opus-5-5"),
+            ctx(d.path()),
+        );
+        let mut evs = vec![];
+        agent
+            .run_turn(
+                &mut Transcript::new(),
+                Some(Message::user_text("onde?")),
+                &mut |e| evs.push(e),
+                &mut |_| Decision::Allow,
+            )
+            .unwrap();
+        let seen = child.seen.lock().unwrap().clone();
+        let usage: Vec<Value> = evs
+            .iter()
+            .filter(|e| matches!(e, AgentEvent::Subagent { .. }))
+            .map(|e| serde_json::to_value(e).unwrap())
+            .filter(|s| s["step"]["type"] == "usage")
+            .collect();
+        let report = evs
+            .iter()
+            .find_map(|e| match e {
+                AgentEvent::ToolResult { id, content, .. } if id == "t1" => Some(content.clone()),
+                _ => None,
+            })
+            .unwrap();
+        (seen, usage, report)
+    };
+    let (seen, usage, report) = run("explorer");
+    assert_eq!(seen[0].model, "claude-haiku-5-5");
+    let system: String = seen[0].system.iter().map(|b| b.text.clone()).collect();
+    assert!(
+        system.contains("copia as linhas tal como estão"),
+        "{system}"
+    );
+    assert_eq!(usage.last().unwrap()["step"]["model"], "claude-haiku-5-5");
+    assert!(
+        report.contains("[sub-agente (claude-haiku-5-5)"),
+        "{report}"
+    );
+    let (seen, usage, report) = run("reviewer");
+    assert_eq!(seen[0].model, "claude-opus-5-5");
+    let system: String = seen[0].system.iter().map(|b| b.text.clone()).collect();
+    assert!(!system.contains("copia as linhas tal como estão"));
+    assert!(usage.last().unwrap()["step"].get("model").is_none());
+    assert!(report.contains("[sub-agente: "), "{report}");
 }
 
 #[test]
@@ -574,6 +666,7 @@ fn toolset_5_adds_plan_steps_and_subagent_roles_and_keeps_4_as_it_was() {
     let spec = SubagentSpec {
         provider: scripted(vec![]),
         model: "m".into(),
+        light_model: None,
         effort: Effort::Low,
         lang: tutor_agent::context::ReplyLang::Pt,
     };
@@ -901,6 +994,7 @@ fn toolset_24_task_runs_a_project_agent_with_its_prompt_and_read_tools() {
     let spec = SubagentSpec {
         provider: child.clone(),
         model: "m".into(),
+        light_model: None,
         effort: Effort::Low,
         lang: tutor_agent::context::ReplyLang::Pt,
     };

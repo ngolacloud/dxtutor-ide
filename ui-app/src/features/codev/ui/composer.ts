@@ -127,6 +127,9 @@ export interface ComposerHost {
   /** H7: a long-context conversation with Claude (the new conversations compact near 800k tokens, not 150k). */
   longContext?(): boolean;
   setLongContext?(on: boolean): void;
+  /** The read-only sub-agents on the provider's light model (new conversations; Claude and Gemini have one). */
+  lightSubagents?(): boolean;
+  setLightSubagents?(on: boolean): void;
   /** Os modelos que um fornecedor lista ao vivo: os instalados no Ollama local (`provider` omisso ou
    *  `ollama`) ou as rotas do gateway da organização (`gateway`). */
   localModels(provider?: string): Promise<string[]>;
@@ -359,6 +362,15 @@ function longContextItem(h: ComposerHost): string {
   });
 }
 
+/** The light sub-agents switch, only with a provider that has a lighter model (`git_ai::light_model`). */
+function lightSubagentsItem(h: ComposerHost): string {
+  if (!h.lightSubagents || !["claude", "gemini"].includes(h.provider())) return "";
+  return popItem("cc-light", "", "Sub-agentes leves", "Conversas novas: os que só lêem (explorar, testes, arquitectura) usam o modelo leve", {
+    ic: "context",
+    check: h.lightSubagents(),
+  });
+}
+
 function popMarkup(): string {
   if (!host) return "";
   switch (open) {
@@ -373,7 +385,7 @@ function popMarkup(): string {
         host.webSearch && host.provider() === "claude"
           ? popItem("cc-web", "", "Pesquisa na web", "Nas conversas novas · US$ 0,01 por pesquisa", { ic: "globe", check: host.webSearch() })
           : ""
-      }${longContextItem(host)}</div>`;
+      }${longContextItem(host)}${lightSubagentsItem(host)}</div>`;
     case "slash": {
       const list = filterActions(SLASH_ACTIONS, slashFilter);
       slashSel = Math.min(slashSel, Math.max(0, list.length - 1));
@@ -927,6 +939,14 @@ export function composerActions(): ActionTable {
       run: () => {
         if (!host?.setLongContext || !host.longContext) return;
         host.setLongContext(!host.longContext());
+        if (open === "plus") renderPop();
+      },
+    },
+    "cc-light": {
+      on: "click",
+      run: () => {
+        if (!host?.setLightSubagents || !host.lightSubagents) return;
+        host.setLightSubagents(!host.lightSubagents());
         if (open === "plus") renderPop();
       },
     },

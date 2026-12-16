@@ -41,6 +41,8 @@ export interface StartAgentArgs {
   webSearch?: boolean;
   /** H7: a long-context conversation (Claude with a 1M model only; the backend decides and records it). */
   longContext?: boolean;
+  /** The read-only sub-agents on the provider's light model (the backend decides and records it). */
+  lightSubagents?: boolean;
 }
 
 /** Abre uma sessão; devolve o id. Falha se faltar a chave do provedor ou a pasta não existir. */
@@ -65,6 +67,7 @@ export const startAgent = (a: StartAgentArgs): Promise<string> =>
     ...(a.worktree ? { worktree: true } : {}),
     ...(a.webSearch ? { webSearch: true } : {}),
     ...(a.longContext ? { longContext: true } : {}),
+    ...(a.lightSubagents ? { lightSubagents: true } : {}),
   });
 
 /** As sessões gravadas do projecto (mais recentes primeiro) — `Vec<SessionSummary>`. */

@@ -140,6 +140,11 @@ pub enum SubagentStep {
         name: String,
         is_error: bool,
     },
-    /// Tokens acumulados do sub-agente até aqui (o total do seu turno).
-    Usage { turn: Usage },
+    /// Tokens acumulados do sub-agente até aqui (o total do seu turno), e o modelo em que correu quando não é o da
+    /// sessão (o modelo leve de um sub-agente só de leitura): quem conta o custo cobra-os a esse preço.
+    Usage {
+        turn: Usage,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        model: Option<String>,
+    },
 }

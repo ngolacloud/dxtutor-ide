@@ -38,6 +38,8 @@ export const agentGateway: AgentGateway = {
       ...(bridge.webSearch() ? { webSearch: true } : {}),
       // H7: the person's choice in the composer; the backend keeps it only for Claude with a 1M model
       ...(o.provider === "claude" && bridge.longContext() ? { longContext: true } : {}),
+      // the read-only sub-agents on the light model (the backend keeps it only when the provider has a lighter one)
+      ...(bridge.lightSubagents() ? { lightSubagents: true } : {}),
     }),
   review: (s, call, decisions) => ipc.reviewAgentHunks(s, call, decisions, pairState.driver()),
   override: (s, call, adr) => ipc.overrideAgentViolation(s, call, adr),
