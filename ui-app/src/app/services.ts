@@ -11,6 +11,8 @@ import type * as I18n from "../features/i18n";
 import type * as Workspace from "../features/workspace";
 import type * as Tabs from "../features/tabs";
 import type * as Checkpoint from "../features/checkpoint";
+import type * as Tasks from "../features/tasks";
+import type * as Diff from "../features/diff";
 import type * as Studio from "../features/studio";
 import type * as Shell from "../features/shell";
 import type * as Menus from "../features/menus";
@@ -44,6 +46,10 @@ export interface Services {
   tabs: Pick<typeof Tabs, "miniOff" | "closeTab" | "rerender" | "EACT">;
   /** restaurar um checkpoint (features/checkpoint.ts), da ponte do Co-Dev (U7h) */
   checkpoint: Pick<typeof Checkpoint, "restoreCkpt">;
+  /** abrir a vista de uma issue do quadro Tasks (features/tasks.ts), do quadro (U7p9) */
+  tasks: Pick<typeof Tasks, "openIssue">;
+  /** abrir o separador de diferenças (features/diff.ts): Source Control, Co-Dev e Project (U7p9) */
+  diff: Pick<typeof Diff, "openDiff">;
   /** abrir o Studio (features/studio.ts), da ponte do Co-Dev e das tarefas (U7h) */
   studio: Pick<typeof Studio, "openStudio" | "TECH" | "KIND" | "isApp" | "sl">;
   /** o layout (features/shell.ts): o boot, os separadores e a ponte do Co-Dev (U7h) */

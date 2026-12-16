@@ -188,10 +188,11 @@ describe("políticas compostas pelo board (ADR-0004, U4g3)", () => {
     expect(ES.tabs.some((t: any) => t.id === "review" && t.issue === it.id)).toBe(true);
   });
 
-  it("dono humano: delegar uma issue tua não a move", () => {
+  it("dono humano: delegar uma issue tua não a move", async () => {
     const it = w.mkIssue({ title: "mine", agent: "lead", sprint: 0, stage: "todo", custom: true });
     it.owner = "you";
-    w.openIssue = () => {}; // a vista de issue não interessa aqui
+    const { services } = await import("../src/app/services"); // a da cadeia do bootApp (U7p9)
+    services.tasks = { openIssue: () => {} }; // a vista de issue não interessa aqui
     w.BL.view = -1; const host = renderInto();
     click(host.querySelector(`[data-action="delegate"][data-on="${it.id}"]`)!);
     expect(it.stage).toBe("todo");

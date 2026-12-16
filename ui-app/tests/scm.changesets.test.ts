@@ -223,7 +223,8 @@ describe("ligação", () => {
     // the repainted pane shows it in the message box (the message is set before staging repaints)
     expect((document.getElementById("scm-msg") as HTMLInputElement).value).toBe("Paginate the list (DX-7)");
     const opened: string[] = [];
-    w.openDiff = (p: string) => opened.push(p);
+    const { services } = await import("../src/app/services"); // a da cadeia do bootApp (U7p9)
+    services.diff = { openDiff: (p: string) => { opened.push(p); } };
     (document.querySelector('#pane-scm [data-action="gx-cs-open"]') as HTMLElement).click();
     expect(opened).toEqual(["/proj/src/a.rs"]);
   });

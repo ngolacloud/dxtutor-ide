@@ -7,7 +7,8 @@
    Fronteira: a feature é DONA destas quatro peças. Os CONSUMIDORES ficam no monólito
    e lêem por nome livre (global): `diffLines` (v5.ts — diff de revisão), `diffStat`/
    `diffLines` (app.ts terminal — `XC.git diff`), `openDiff` (rows do pane SCM em
-   app.ts e features/scm.ts, mais o Co-Dev em features/codev.ts). `VIEW.diff` nasce
+   app.ts e features/scm.ts, mais o Co-Dev em features/codev.ts; desde a U7p9 do ADR-0004 o
+   `openDiff` lê-se por `services.diff`, não pelo `window`). `VIEW.diff` nasce
    em app.ts (registo de kinds de tab) e fica lá como SHIM:
    `VIEW.diff=(t,host)=>window.renderDiffView(t,host)`.
 
@@ -22,6 +23,7 @@ import { hlLine } from "./syntax";
 import { VIEW } from "../app/store/registry";
 import { registerActions, callGlobal } from "../app/actions";
 import { diffLines, diffStat } from "./diff/domain/diff";
+import { services } from "../app/services";
 
 /* ───── matemática do diff: dona é domain/diff.ts (pura, testada); aqui só se consome ───── */
 
@@ -30,12 +32,13 @@ function renderDiffView(tab: unknown, host: HTMLElement){const t=tab as { fixed?
   host.innerHTML=`<div class="diff" data-dc-path="${esc(t.path)}" data-dc-src="${esc(t.label||'HEAD ↔ área de trabalho')}"><div class="diff-h"><b style="color:var(--fg)">${esc(short(t.path))}</b><span class="tag">${esc(t.label||'HEAD ↔ área de trabalho')}</span><span style="color:var(--green)">+${s.add}</span><span style="color:var(--red)">−${s.del}</span><button class="mini" data-action="diff:open" data-on="${esc(t.path)}">Abrir ficheiro</button></div>${d.length?d.map(x=>`<div class="dl ${x[0]==='+'?'add':x[0]==='-'?'del':''}" data-dc="${x[0]==='+'?'add':x[0]==='-'?'del':'ctx'}|${x[2]}|${x[3]}"><span class="n">${x[2]}</span><span class="n">${x[3]}</span><span class="s">${x[0]}</span><span class="dc-code">${hlLine(x[1] as string,ext)||' '}</span></div>`).join(''):'<div class="sec-empty">Sem diferenças.</div>'}</div>`;}
 
 /* ───── lançador de tab diff ───── */
-function openDiff(p: string, a?: string, b?: string, label?: string){const fixed=a!==undefined;openTab({id:(fixed?'prop:':'diff:')+p,title:p.split('/').pop()+(fixed?' (proposta)':' (diff)'),kind:'diff',path:p,fixed,a,b,label});}
+export function openDiff(p: string, a?: string, b?: string, label?: string){const fixed=a!==undefined;openTab({id:(fixed?'prop:':'diff:')+p,title:p.split('/').pop()+(fixed?' (proposta)':' (diff)'),kind:'diff',path:p,fixed,a,b,label});}
 
 /* ── publicação no window: nomes que o resíduo (app.ts terminal/v5.ts/codev.ts) e
    os onclick inline resolvem como globais. VIEW.diff (app.ts) delega em
    renderDiffView (shim, no registo de kinds de tab). ── */
-Object.assign(window, { openDiff });
+/* o `openDiff` já não se publica (U7p9): o Source Control, o Co-Dev e o Project lêem-no por `services.diff`. */
+services.diff = { openDiff };
 /* registo da vista pela própria feature (ADR-0004, U4j2 — era um shim no app.ts) */
 VIEW.diff = renderDiffView;
 
