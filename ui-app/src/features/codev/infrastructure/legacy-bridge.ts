@@ -57,7 +57,6 @@ export const monolith = {
   get theme(): string { return layoutStore.theme; },
   get activeAgent(): string { return agentStore.persona; },
   set author(v: string) { window.AUTHOR = v; },
-  set liveOk(v: boolean) { window.LIVE_OK = v; },
 };
 
 /** Claude-ao-vivo sampler; `null` when no live backend is wired for this view. */

@@ -70,8 +70,6 @@ declare global {
     commitGit: (msg?: string, author?: string) => unknown;
     renderScmPane: () => void;
     /* feature `diff`: corpo do renderer da tab `diff` (VIEW.diff → window.renderDiffView). */
-    /* feature `router`: amostragem ao vivo disponível (router inicializa; bridge põe a true). */
-    LIVE_OK: boolean;
     /* feature `changelog` (harvest da ui-next): vista «O que mudou e porquê» = timeline
        git. A fonte de dados é window-resolved para a bridge poder trocar o simulado
        (GIT.c/COMMITS, dono = scm.ts) pelo real (git_log/git_show) em desktop. O residual
