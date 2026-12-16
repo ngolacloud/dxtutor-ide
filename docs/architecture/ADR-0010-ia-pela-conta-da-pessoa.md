@@ -1,0 +1,85 @@
+# ADR-0010 — A IA pela conta da pessoa (ACP como motor do Co-Dev) e a validação ao vivo do Co-Dev
+
+- **Estado:** aceite (2026-12-16); por começar (a seguir ao ADR-0009)
+- **Data:** 2026-12-16
+- **Decisor:** responsável do projecto
+- **Relacionado:** ADR-0003 (o harness v2; a validação ao vivo das F4–F8 passou para aqui), `docs/v2/AUDIT-harness-2.md`
+  (W4, as validações com serviços reais), `crates/tutor-agent/src/acp.rs`, `src-tauri/src/acp_host.rs`,
+  `src-tauri/src/agents.rs`
+
+## Contexto
+
+O Co-Dev fala com os modelos por chave de API (Anthropic, OpenAI, Gemini), pelo Ollama local ou pelo gateway da
+organização. Quem tem uma assinatura do Claude Code ou usa o Gemini CLI com a sua conta não tem uma conta de API, e
+pediu (2026-12-16) para usar essa conta no dxtutor.
+
+O dxtutor já corre esses programas (W4): o cliente ACP (`tutor_agent::acp`) arranca o programa do catálogo
+(`claude-agent-acp`, `gemini --acp`, `codex-acp`, `opencode acp`) e as escritas dele passam pela revisão de hunks do
+editor. Mas é um separador à parte, não o painel do Co-Dev, e falta-lhe: a entrada na conta (o `initialize` não lê os
+`authMethods` nem trata o `auth_required`), a capacidade `terminal` (anuncia `"terminal": false`, por isso os comandos
+do agente correm na shell dele, fora da sandbox e da política) e as ferramentas do dxtutor (o `session/new` manda
+`"mcpServers": []`).
+
+**As regras dos fabricantes** (lidas a 2026-12-16 nas páginas oficiais da Anthropic): é permitido que a pessoa entre
+com a sua assinatura no binário do Claude Code **tal como é publicado**; não é permitido que um terceiro ofereça a
+entrada na conta do Claude.ai dentro da sua aplicação, encaminhe pedidos pelas credenciais de um plano em nome da
+pessoa, nem recolha, guarde ou intermedeie as credenciais ou os tokens de sessão — a entrada tem de acabar no fluxo da
+própria Anthropic. Os produtos feitos com o Agent SDK não podem oferecer a entrada do Claude.ai nem os limites do plano
+sem aprovação prévia. Uma notícia de 2026-05-13 fala de um crédito mensal do Agent SDK nos planos: não está nas páginas
+oficiais lidas, por isso não conta até se confirmar na página de suporte da Anthropic. As regras do Gemini CLI (Google)
+e do Codex CLI (OpenAI) ainda não foram lidas.
+
+## Decisão
+
+1. **O motor do painel do Co-Dev pode ser um agente ACP com a conta da pessoa** — «Claude Code (a tua conta)», «Gemini
+   CLI (a tua conta)» — ao lado dos fornecedores por chave. A conversa, a revisão de hunks, as aprovações, a auditoria, a
+   faixa de sessões e a caixa «Precisa de ti» são as mesmas.
+2. **O dxtutor nunca entra na conta por ninguém.** Não lê, não guarda, não passa e não mostra tokens de outro programa.
+   Quando o agente diz que precisa de entrar, o dxtutor abre o próprio programa do fabricante num terminal do dxtutor (o
+   comando vem do catálogo, nunca da UI) e a pessoa entra lá, no fluxo do fabricante. Os programas correm tal como são
+   publicados: o dxtutor não os modifica, não os empacota e não os pré-instala.
+3. **Antes de uma versão com isto ligado, os termos confirmam-se por escrito** (fatia A0, do dono): o artigo de suporte
+   da Anthropic sobre o Agent SDK com um plano, as regras do Gemini CLI e as do Codex CLI. Até lá a escolha existe só
+   com o interruptor «experimental» e diz à pessoa que corre o programa do fabricante com a conta dela.
+4. **O que o agente faz passa pelo dxtutor sempre que o protocolo o permite:** os ficheiros pelo editor (já feito), os
+   comandos pela capacidade `terminal` do cliente (na sandbox e com a política da sessão), as ferramentas do dxtutor
+   (`ide`, `spec`, `preview`, só leitura primeiro) por um servidor MCP local passado no `session/new`. O que um agente
+   faz pelos próprios meios (a shell dele, editar sem perguntar) diz-se, como hoje no W4.
+
+## Âmbito
+
+Dentro: a escolha do motor no compositor, a entrada pela conta no programa do fabricante, a capacidade `terminal`, as
+ferramentas do dxtutor por MCP, a quota quando o agente a disser, e a validação ao vivo do Co-Dev que estava no
+ADR-0003 (F4–F8) e no AUDIT-harness-2 (serviços reais, Gemini/Codex ACP, e2e com modelo real).
+Fora: ler o uso do plano a partir dos ficheiros de outro programa (decisão de 2026-12-05), o Aider (não fala ACP),
+oferecer a entrada da conta a partir de uma página do dxtutor.
+
+## Fatias
+
+| Id | O quê | Testes | App real | e2e | Ao vivo | Estado |
+|---|---|---|---|---|---|---|
+| A0 | Os termos: Anthropic (artigo de suporte do Agent SDK com um plano), Google (Gemini CLI), OpenAI (Codex CLI); a conclusão e as ligações escritas aqui | não se aplica | não se aplica | não se aplica | **dono**: ler e decidir | por fazer |
+| A1 | Entrar na conta: o `initialize` lê os `authMethods`; um `auth_required` (ou um erro de autenticação) vira «precisas de entrar no <programa>» e o botão abre o comando de entrada do catálogo num terminal do dxtutor; depois, «Tentar outra vez» volta a abrir a sessão | agente ACP falso que pede autenticação (`acp_host`), `tests/agents.acp.test.ts` | passo `acpAuth` com o agente falso | não se aplica | A6 | por fazer |
+| A2 | O motor no painel: o compositor oferece os agentes ACP instalados; a conversa usa o presenter, a revisão de hunks e as aprovações do Co-Dev; a sessão aparece na faixa, nas «Sessions» e na caixa «Precisa de ti»; o custo diz «na tua conta» | `tests/codev.acp-engine.test.ts`, `cargo test -p dxtutor-ide --lib acp_host` | passo `acpEngine` com o agente falso | um e2e com o agente falso (mensagem → hunk → aceitar) | A6 | por fazer |
+| A3 | A capacidade `terminal`: medir primeiro se `claude-agent-acp`, `gemini --acp` e `codex-acp` a usam; se sim, `terminal/create` corre na sandbox da sessão (`OsSandbox::wrap`) com a política (Manual pergunta, Auto corre o que a política deixa) e a saída mascarada; se não, dizê-lo no separador e no ADR com a versão medida | `cargo test -p tutor-agent --test acp_client` (terminal), política | passo `acpTerminal` | não se aplica | A6 (a medição) | por fazer |
+| A4 | As ferramentas do dxtutor para o agente: `dxtutor-ide mcp-serve` (stdio) com as acções de leitura da `ide` e o `spec.*`, passado no `session/new`; cada chamada pela política e pela auditoria | `cargo test -p dxtutor-ide mcp_serve`, um cliente MCP de teste | passo `acpMcp` | não se aplica | A6 | por fazer |
+| A5 | A validação ao vivo herdada do Co-Dev com chave (ADR-0003 F4–F8, AUDIT-harness-2): hooks, MCP remoto com OAuth, elicitação, pesquisa web, plugins, compactação, contexto longo — a checklist abaixo, com limites | não se aplica | não se aplica | não se aplica | **dono**, com limites | por fazer |
+| A6 | A validação ao vivo com as CLIs reais da pessoa: instalar `claude-agent-acp` e `gemini`, entrar pela conta, e as corridas curtas da checklist | não se aplica | não se aplica | não se aplica | **dono**, com limites | por fazer |
+
+## Validação ao vivo (com limites: poucas corridas curtas, na quota do plano, nunca crédito de API sem o OK do dono)
+
+- [ ] A6.1 Claude Code: entrar pelo `claude` num terminal do dxtutor; uma conversa no painel que muda uma linha; o hunk
+      revisto e aceite; a auditoria tem a linha. Anotar o uso que o plano mostrou.
+- [ ] A6.2 Gemini CLI: o mesmo.
+- [ ] A6.3 Um agente a pedir um comando: a política perguntou (Manual) e o comando correu na sandbox (A3), ou o
+      separador disse que o agente o correu fora.
+- [ ] A6.4 Uma ferramenta do dxtutor (`spec.check`) chamada pelo agente (A4).
+- [ ] A5.1–A5.n As funcionalidades do ADR-0003 F4–F8 e da H7 com um modelo real, uma corrida curta cada, com a data e o
+      custo escritos (a lista exacta faz-se no início da A5 a partir do AUDIT-harness-2 §«validações»).
+
+## Riscos
+
+- Os termos mudarem ou não permitirem o uso: a A0 é a porta; sem ela, nada sai numa versão.
+- Um adaptador mudar o comportamento entre versões (o `claude-agent-acp` 0.117.1 escreve o disco sozinho): cada fatia
+  diz a versão medida, e os testes com agentes falsos fixam o contrato do nosso lado.
+- Confundir «a tua conta» com o custo do dxtutor: o painel diz de quem é a conta e que o uso conta no plano da pessoa.

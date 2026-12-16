@@ -1,5 +1,6 @@
 # ADR-0008 — Os cursos correm no devcontainer do curso, não na IDE
 
+- **Estado (2026-12-16):** histórico — fechado a 2026-12-16 (índice em [README](README.md)). O estado abaixo é o da data em que fechou.
 - **Estado:** aceite (2026-11-28). F1 e F2 implementadas (o curso de Python 2.0.0 é o primeiro com `.devcontainer/`); F3 feita (F3a–F3e); F4a feita (a IDE só avalia no contentor do curso) e F4c feita (saiu o caminho antigo). Todas as fases feitas: fechado (revisto a 2026-12-15).
 - **Substitui em parte:** o ADR-0005 (onde e como se avalia um curso). Os plugins de curso continuam a
   ser dados num repositório `ngolacloud/dxtutor-course-<id>`; muda quem os corre.

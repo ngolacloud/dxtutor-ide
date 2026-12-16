@@ -1,5 +1,6 @@
 # ADR-0005 — Learning Track em plugins de curso (10 linguagens, texto de conceitos, VS Code)
 
+- **Estado (2026-12-16):** histórico — fechado a 2026-12-16 (índice em [README](README.md)). O estado abaixo é o da data em que fechou.
 - **Estado:** aceite; Fases 1–4 implementadas e publicadas; emendado a 2026-11-26 (frameworks e ferramentas, passos
   de projecto) e a 2026-11-29 (lições interactivas, cursos nas duas línguas). A avaliação passou toda para o
   devcontainer do curso no ADR-0008, que substitui o que aqui se diz de cursos embutidos, do JSON da UI e da sandbox

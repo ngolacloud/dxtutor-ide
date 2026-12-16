@@ -1,5 +1,6 @@
 # ADR-0002 — Clean Architecture para a feature Co-Dev (`features/codev/`), piloto de extracção do monólito `ui-app`
 
+- **Estado (2026-12-16):** histórico — fechado a 2026-12-16 (índice em [README](README.md)); a limpeza que falta no backend é do [ADR-0012](ADR-0012-backend-limpo.md). O estado abaixo é o da data em que fechou.
 - **Estado:** aceite e executado — as Fases 0–5 do plano estão feitas (tabela «Plano de execução»), e o mesmo
   procedimento serviu às extracções seguintes (codereview, scm, debug, board, visualizer, infra) e às features que já
   nasceram em camadas; o `arch-check` (A7/A8) governa-as todas. O que resta do monólito da UI é do ADR-0004.
