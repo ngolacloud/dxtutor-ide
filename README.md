@@ -123,7 +123,7 @@ scripts/pairtest.sh    duas instâncias emparelhadas, com câmara e microfone fa
 
 ## Teste de fumo
 
-`sh scripts/selftest.sh` (em Linux sem ecrã: `xvfb-run sh scripts/selftest.sh`) cria um repositório temporário, abre-o na aplicação, grava um ficheiro, faz um commit, corre um gitflow completo e o terminal, e imprime o relatório e o grafo resultante.
+`sh scripts/selftest.sh` cria um repositório temporário, abre-o na aplicação e percorre os passos do auto-teste; no Linux corre sempre fora do ecrã (dentro do `xvfb-run`, sem `WAYLAND_DISPLAY`; `--on-screen` para usar o ecrã) e acaba com o veredicto lido do relatório JSON (0 passou, 1 falhou, 3 um passo pedido não correu). `--only passo,passo` corre só esses (`--list` mostra os nomes), `--report FICHEIRO` guarda o relatório, `--no-build` usa o binário que já existe.
 
 `sh scripts/pairtest.sh` abre duas instâncias na mesma máquina. Testa a entrada com o token, o modo só-leitura, o seguimento, o pedido e a aceitação de controlo, a edição do convidado gravada no disco do anfitrião, o terminal partilhado e o vídeo e áudio nos dois sentidos.
 
