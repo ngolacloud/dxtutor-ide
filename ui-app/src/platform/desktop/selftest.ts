@@ -263,6 +263,10 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       await undo.refresh();
       const snap = undo.entries()[0];
       const headAfterCommit = (await git("rev-parse", "HEAD")).stdout.trim();
+      /* ADR-0013 S6.3: um ficheiro NÃO seguido (escrito à mão no disco, fora do editor) antes do undo — a fotografia que
+         o undo tira antes de repor guarda-o, e o plano dessa fotografia repõe-no com um `git restore` */
+      const loose = "notes/untracked-s63.txt";
+      await sh("sh", ["-c", `mkdir -p notes && printf 'my work, never added\\n' > '${loose}'`], { cwd: R.root as string });
       const p = undo.undo(snap?.id ?? -1);
       const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 50)); return f(); };
       const dialog = await wait(() => !!document.querySelector("#approval .appr-cmd"), 5000);
@@ -272,8 +276,16 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const headNow = (await git("rev-parse", "HEAD")).stdout.trim();
       const rows = await projectClient().audit(R.root as string, null) as Array<{ origin: string; tool: string | null; call: string | null; outcome: string | null }>;
       const audited = rows.filter((r) => r.origin === "ide" && r.tool === "scm" && r.call === "git.undo").map((r) => r.outcome);
+      await undo.refresh();
+      const kept = undo.entries()[0];
+      const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<{ display: string }>;
+      const keptPlan = kept ? await inv("git_undo_plan", { root: R.root, id: kept.id }) : null;
+      const stillThere = (await sh("sh", ["-c", `cat '${loose}' 2>/dev/null; true`], { cwd: R.root as string })).stdout;
+      await sh("rm", ["-f", loose], { cwd: R.root as string });
       delete FS[key]; flushSave(); await idle();
-      return { snapLabel: snap?.label ?? null, committed: headAfterCommit !== headBefore, dialog, showsCommands: /git (symbolic-ref|update-ref|read-tree)/.test(shown), ok, headRestored: headNow === headBefore, audited };
+      const untracked = { kept: kept?.untrackedFiles ?? null, stillThere: stillThere.includes("my work"), restoresIt: !!keptPlan?.display.includes(`git restore --source=`) && !!keptPlan?.display.includes(loose) };
+      if (!untracked.kept?.includes(loose) || !untracked.stillThere || !untracked.restoresIt) throw new Error("undo (untracked, S6.3): " + JSON.stringify(untracked));
+      return { snapLabel: snap?.label ?? null, committed: headAfterCommit !== headBefore, dialog, showsCommands: /git (symbolic-ref|update-ref|read-tree)/.test(shown), ok, headRestored: headNow === headBefore, audited, untracked };
     });
     // r23 F3 (UI-SCM-13): um merge com conflito pelo IDE já não é abortado — abre o separador do merge a três com a
     // base, a nossa e a deles; resolver escreve e faz stage; concluir corre a verificação do projecto e, aprovado no
