@@ -19,6 +19,8 @@ features em Clean Architecture (`ui-app/src/features/codev/`,
 | **Dependências sem vulnerabilidades** | `cargo deny --locked check advisories sources` + `npm audit --audit-level=high` (o `security.yml`) |
 | App completa (embute a UI em compile-time) | `npm run dev` / `npm run build` |
 | **Guarda dos comandos do Claude Code** | `bash scripts/claude-guard.test.sh` (o hook do `.claude/settings.json` recusa `rm -rf` em `.worktrees/`, `git stash` sem nome, atribuição a IA e `push` forçado, e pergunta antes dos scripts `prod-*`; ADR-0009 H9.5) |
+| **Auto-teste na app real, fora do ecrã** | `sh scripts/selftest.sh [--only passo,passo]` (veredicto do JSON: 0 passou, 1 falhou, 3 um passo pedido não correu; ADR-0009 H9.4) |
+| **Só o que a mudança pede** | `scripts/verify.sh` (`--plan` mostra, `--base REF`, `--e2e`, `--clean`; ADR-0009 H9.3) |
 
 O `ui:test` usa no máximo 6 workers (`ui-app/vitest.config.ts`, medido em 2026-12-03): com ~21 o 1.º `bootApp` de
 cada ficheiro passava de ~1 s para 11–20 s e dava falhas por tempo limite com a máquina carregada; mais workers só
