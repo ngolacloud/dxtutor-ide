@@ -591,7 +591,7 @@ Um ficheiro ou uma pasta largados no compositor viram um chip de menção: o Co-
 
 O trabalho de um Co-Dev só entra no ramo por omissão quando três condições valem ao mesmo tempo, para o código tal como está agora: as verificações obrigatórias do projecto passaram exactamente na árvore que ia entrar, o revisor Co-Dev confirmou cada critério de aceitação com evidência, e o responsável registou a aprovação funcional para os critérios actuais. O painel mostra as três com a sua evidência e só deixa integrar quando todas valem — e quem decide é o backend, outra vez, no momento do clique.
 
-<sub>Código: `ui-app/src/features/integration/`, `src-tauri/src/codev_review.rs`, `src-tauri/src/commands/codev_review.rs`, `crates/tutor-board/src/project/integration.rs`, `crates/tutor-eval/src/gitwork/integrate.rs`, `crates/tutor-eval/src/secscan.rs`, `src-tauri/src/codev_autonomy.rs`, `src-tauri/src/codev_pr.rs`, `src-tauri/src/commands/codev_autonomy.rs`, `crates/tutor-board/src/project/autonomy.rs`, `crates/tutor-eval/src/gitwork/publish.rs` · revisto em 2026-12-05</sub>
+<sub>Código: `ui-app/src/features/integration/`, `src-tauri/src/codev_review.rs`, `src-tauri/src/commands/codev_review.rs`, `crates/tutor-board/src/project/integration.rs`, `crates/tutor-eval/src/gitwork/integrate.rs`, `crates/tutor-eval/src/secscan.rs`, `src-tauri/src/codev_autonomy.rs`, `src-tauri/src/codev_pr.rs`, `src-tauri/src/commands/codev_autonomy.rs`, `crates/tutor-board/src/project/autonomy.rs`, `crates/tutor-eval/src/gitwork/publish.rs` · revisto em 2026-12-16</sub>
 
 | Acção | Onde |
 |---|---|
@@ -663,7 +663,7 @@ Funde o ramo da issue na ponta actual do ramo por omissão numa worktree tempor�
 
 **Onde:** Painel «Rever e integrar» › condição 1 › «Security analysis of the change»
 
-Cada revisão analisa a segurança da alteração antes do revisor (OWASP Top 10:2025): as regras do dxtutor nas linhas acrescentadas, os scanners instalados (ruff, gosec, semgrep com as regras do projecto) e as vulnerabilidades conhecidas dos pacotes que a alteração acrescenta ou actualiza (cargo-audit, npm audit ou trivy). Um achado alto bloqueia a porta; um verificador de dependências em falta ou que falha também é um achado alto — nunca passa a verde.
+Cada revisão analisa a segurança da alteração antes do revisor (OWASP Top 10:2025): as regras do dxtutor nas linhas acrescentadas, os scanners instalados (ruff, gosec, semgrep com as regras do projecto) e as vulnerabilidades conhecidas dos pacotes que a alteração acrescenta ou actualiza (cargo-audit, npm audit, pip-audit para um requirements com versões fixas, ou o osv-scanner — que lê um módulo Go pelo go.mod — ou o trivy). Um achado alto bloqueia a porta; um verificador de dependências em falta ou que falha também é um achado alto — nunca passa a verde; e uma vulnerabilidade sem gravidade conhecida (o pip-audit nunca a dá) conta como alta.
 
 **Como usar**
 

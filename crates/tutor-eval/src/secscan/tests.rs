@@ -526,3 +526,171 @@ fn the_lines_a_write_call_puts_in_a_file() {
     assert!(call_lines("read", &json!({"path": "a.py"}), None).is_none());
     assert!(call_lines("write", &json!({"content": "x"}), None).is_none());
 }
+
+/// ADR-0013 S6.2: pip-audit's JSON, as a list or under `dependencies`; no severity, so each one is high.
+#[test]
+fn pip_audit_results_in_both_shapes_and_counted_high() {
+    let pkg = json!({"name": "jinja2", "version": "3.1.2", "vulns": [
+        {"id": "GHSA-h5c8-rqwp-cp95", "fix_versions": ["3.1.3"], "aliases": ["CVE-2024-22195"], "description": "xmlattr allows keys with spaces\nmore"}
+    ]});
+    let clean = json!({"name": "idna", "version": "3.7", "vulns": []});
+    for v in [
+        json!([pkg, clean]),
+        json!({"dependencies": [pkg, clean], "fixes": []}),
+    ] {
+        let got = parse_pip_audit(&v);
+        assert_eq!(got.len(), 1, "{got:?}");
+        let (id, name, ver, sev, title, fixed) = &got[0];
+        assert_eq!(
+            (id.as_str(), name.as_str(), ver.as_str(), sev.as_str()),
+            ("GHSA-h5c8-rqwp-cp95", "jinja2", "3.1.2", "high")
+        );
+        assert!(
+            title.starts_with("xmlattr allows keys with spaces")
+                && title.contains("counted as high")
+        );
+        assert_eq!(fixed, &vec!["3.1.3".to_string()]);
+    }
+    assert!(parse_pip_audit(&json!({"error": "x"})).is_empty());
+}
+
+/// osv-scanner's JSON: only the lock asked about; the severity from the group's CVSS, else the advisory's, else high.
+#[test]
+fn osv_scanner_results_of_one_lock_with_their_severity() {
+    let v = json!({"results": [
+        {"source": {"path": "/r/app/poetry.lock", "type": "lockfile"}, "packages": [
+            {"package": {"name": "django", "version": "4.2.0", "ecosystem": "PyPI"},
+             "vulnerabilities": [
+                {"id": "GHSA-a", "summary": "SQL injection", "affected": [{"ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "4.2.14"}]}]}]},
+                {"id": "GHSA-b", "summary": "ReDoS", "database_specific": {"severity": "MODERATE"}},
+                {"id": "GHSA-c", "summary": "no severity anywhere"}
+             ],
+             "groups": [{"ids": ["GHSA-a", "CVE-1"], "max_severity": "9.8"}, {"ids": ["GHSA-b"], "max_severity": ""}]}
+        ]},
+        {"source": {"path": "/r/other/poetry.lock.bak", "type": "lockfile"}, "packages": [
+            {"package": {"name": "x", "version": "1"}, "vulnerabilities": [{"id": "GHSA-z"}], "groups": []}
+        ]}
+    ]});
+    let got = parse_osv(&v, "poetry.lock");
+    let sev: Vec<(&str, &str)> = got.iter().map(|x| (x.0.as_str(), x.3.as_str())).collect();
+    assert_eq!(
+        sev,
+        vec![("GHSA-a", "high"), ("GHSA-b", "medium"), ("GHSA-c", "high")]
+    );
+    assert_eq!(got[0].5, vec!["4.2.14".to_string()]);
+    assert_eq!((got[0].1.as_str(), got[0].2.as_str()), ("django", "4.2.0"));
+}
+
+/// A real candidate: a pinned requirements file goes to pip-audit (pins only: `--no-deps --disable-pip`), a Go module
+/// to osv-scanner by its go.mod; only the packages the change adds count; a tool that fails is high.
+#[test]
+fn a_candidate_python_and_go_locks_use_pip_audit_and_osv_scanner() {
+    let (d, base) = repo();
+    std::fs::write(
+        d.path().join("requirements.txt"),
+        "jinja2==3.1.2\nidna==3.7  # pinned\n",
+    )
+    .unwrap();
+    std::fs::create_dir_all(d.path().join("svc")).unwrap();
+    std::fs::write(
+        d.path().join("svc/go.mod"),
+        "module x\n\ngo 1.22\n\nrequire golang.org/x/net v0.17.0\n",
+    )
+    .unwrap();
+    std::fs::write(
+        d.path().join("svc/go.sum"),
+        "golang.org/x/net v0.17.0 h1:abc=\ngolang.org/x/net v0.17.0/go.mod h1:def=\n",
+    )
+    .unwrap();
+    git(d.path(), &["add", "-A"]);
+    git(d.path(), &["commit", "-qm", "deps"]);
+    let head = git(d.path(), &["rev-parse", "HEAD"]);
+    let bin = tempfile::tempdir().unwrap();
+    let pip = json!([
+        {"name": "jinja2", "version": "3.1.2", "vulns": [{"id": "GHSA-h5c8", "fix_versions": ["3.1.3"], "aliases": [], "description": "xmlattr"}]},
+        {"name": "idna", "version": "3.7", "vulns": []}
+    ]);
+    let osv = json!({"results": [{"source": {"path": "go.mod", "type": "lockfile"}, "packages": [
+        {"package": {"name": "golang.org/x/net", "version": "0.17.0", "ecosystem": "Go"},
+         "vulnerabilities": [{"id": "GO-2024-2687", "summary": "HTTP/2 CONTINUATION flood", "affected": [{"ranges": [{"events": [{"introduced": "0"}, {"fixed": "0.23.0"}]}]}]}],
+         "groups": [{"ids": ["GO-2024-2687"], "max_severity": "5.3"}]}
+    ]}]});
+    let log = bin.path().join("calls");
+    let pip_bin = bin.path().join("pip-audit");
+    let osv_bin = bin.path().join("osv-scanner");
+    tutor_testkit::write_exec(
+        &pip_bin,
+        &format!("#!/bin/sh\necho \"pip-audit $* @ $(basename \"$PWD\")\" >> '{}'\ncat <<'J'\n{pip}\nJ\nexit 1\n", log.display()),
+    );
+    tutor_testkit::write_exec(
+        &osv_bin,
+        &format!("#!/bin/sh\necho \"osv-scanner $* @ $(basename \"$PWD\")\" >> '{}'\ncat <<'J'\n{osv}\nJ\nexit 1\n", log.display()),
+    );
+    let has = |p: &str| p == "pip-audit" || p == "osv-scanner";
+    let fake = |p: &str| match p {
+        "pip-audit" => Command::new(&pip_bin),
+        "osv-scanner" => Command::new(&osv_bin),
+        _ => Command::new(p),
+    };
+    let r = scan(&Ctx {
+        git_dir: d.path(),
+        tree: d.path(),
+        base: &base,
+        commit: &head,
+        cmd: &fake,
+        has: &has,
+    });
+    let calls = std::fs::read_to_string(&log).unwrap();
+    assert!(
+        calls.contains("pip-audit -r requirements.txt --no-deps --disable-pip --format json --progress-spinner off"),
+        "{calls}"
+    );
+    assert!(
+        calls.contains("osv-scanner scan --format json -L go.mod @ svc"),
+        "{calls}"
+    );
+    let sca: Vec<(&str, &str, &str)> = r
+        .findings
+        .iter()
+        .filter(|f| f.category == "A03")
+        .map(|f| (f.source.as_str(), f.rule.as_str(), f.severity.as_str()))
+        .collect();
+    assert!(sca.contains(&("pip-audit", "GHSA-h5c8", "high")), "{sca:?}");
+    assert!(
+        sca.contains(&("osv-scanner", "GO-2024-2687", "medium")),
+        "{sca:?}"
+    );
+    // the Cargo.lock did not change: skipped, not checked
+    assert!(
+        !r.findings.iter().any(|f| f.file == "Cargo.lock"),
+        "{:?}",
+        r.findings
+    );
+    // a tool that fails (not 0/1) is a high finding, never a pass
+    let broken = |p: &str| {
+        let mut c = Command::new("sh");
+        if p == "pip-audit" || p == "osv-scanner" {
+            c.args(["-c", "echo 'database unreachable' >&2; exit 127"]);
+        }
+        c
+    };
+    let r = scan(&Ctx {
+        git_dir: d.path(),
+        tree: d.path(),
+        base: &base,
+        commit: &head,
+        cmd: &broken,
+        has: &has,
+    });
+    let failed: Vec<&str> = r
+        .findings
+        .iter()
+        .filter(|f| f.rule == "sca-failed")
+        .map(|f| f.file.as_str())
+        .collect();
+    assert_eq!(failed.len(), 2, "{:?}", r.findings);
+    assert!(r
+        .findings
+        .iter()
+        .any(|f| f.rule == "sca-failed" && f.message.contains("database unreachable")));
+}
