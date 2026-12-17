@@ -83,7 +83,9 @@ metric "script-src com 'unsafe-inline' no CSP (U5)" 0 0 \
   "$(grep -oE "script-src[^;]*'unsafe-inline'" src-tauri/tauri.conf.json | count)"
 # pares de texto do motor de tradução (features/i18n.ts, PAIRS): os textos novos nascem com chave (U6b) — o motor
 # só encolhe, à medida que os textos passam a catálogos e os pares deixam de ter quem os use
-metric "pares de texto do motor de tradução (U6)" 927 0 \
+# ADR-0011 C2a (2026-12-16): os 258 pares cujos dois textos já não estão em nenhum código, index.html, Rust,
+# curso, registo ou template (só no motor ou num catálogo) saíram para tests/fixtures/i18n-pruned-pairs.json (927 → 669).
+metric "pares de texto do motor de tradução (U6)" 669 0 \
   "$(( $(grep -o '"\], \["' "$SRC/features/i18n.ts" | count) + 1 ))"
 metric "invoke cru inv(\"…\") fora de platform/ (U2)" 0 0 \
   "$(grep -rhoE '\binv\("' "$SRC" --include=*.ts --exclude-dir=platform | count)"

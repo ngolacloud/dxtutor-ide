@@ -310,5 +310,1037 @@
 [
 "✓ Validar e fazer merge",
 "✓ Validate and merge"
+],
+[
+"Acrescenta um critério e carrega Enter",
+"Add a criterion and press Enter"
+],
+[
+"Inicia uma sprint para ver o burndown.",
+"Start a sprint to see its burndown."
+],
+[
+"modo Auto sem validação automática (comando de testes ou lint e repositório git): revês cada alteração neste turno",
+"Auto mode without automatic validation (a test or lint command and a git repository): you review each change this turn"
+],
+[
+"aceite — à espera das outras",
+"accepted — waiting for the others"
+],
+[
+"rejeitada — à espera das outras",
+"rejected — waiting for the others"
+],
+[
+"✗ alterações rejeitadas",
+"✗ changes rejected"
+],
+[
+"A medir a base antes das alterações (testes/lint)…",
+"Measuring the baseline before the changes (tests/lint)…"
+],
+[
+"Validação não correu.",
+"Validation did not run."
+],
+[
+"Correr os testes deste ficheiro",
+"Run this file's tests"
+],
+[
+"Descobrir de novo",
+"Discover again"
+],
+[
+"A descobrir os testes do projecto…",
+"Discovering the project's tests…"
+],
+[
+"Saída · suite completa",
+"Output · whole suite"
+],
+[
+"Os valores locais vêm da ligação do compose. Os valores de staging e produção ficam em memória só nesta sessão e nunca são gravados no disco.",
+"Local values come from the compose wiring. Staging and production values stay in memory for this session only and are never saved to disk."
+],
+[
+"Aprende uma linguagem passo a passo, ou desenha uma arquitectura e deixa uma equipa de assistentes construí-la: backlog, ramos, testes, contentores — e depois corre tudo com um só comando.",
+"Learn a language step by step, or design an architecture and let a team of assistants build it: backlog, branches, tests, containers — then run everything with one command."
+],
+[
+"Rust e Go, do zero à confiança",
+"Rust and Go, from zero to confident"
+],
+[
+"Do desenho à stack em execução",
+"From design to a running stack"
+],
+[
+"Desenhar com componentes AWS, Azure, GCP e open source",
+"Design with AWS, Azure, GCP and open-source components"
+],
+[
+"Sprints, issues e testes automáticos",
+"Sprints, issues and automatic tests"
+],
+[
+"Assistentes, harness e router de modelos",
+"Assistants, harness and model router"
+],
+[
+"Ramos, merges e gitflow",
+"Branches, merges and gitflow"
+],
+[
+"Construir e arrancar todos os serviços",
+"Build and start every service"
+],
+[
+"Missão: histórico de conversas persistente",
+"Mission: persistent chat history"
+],
+[
+"Conselho, auto-avaliação e correcção",
+"Council, self-evaluation and correction"
+],
+[
+"Decisões, checkpoints e uso",
+"Decisions, checkpoints and usage"
+],
+[
+"Modelos e autonomia",
+"Models and autonomy"
+],
+[
+"Provedores, routing, modos, idioma",
+"Providers, routing, modes, language"
+],
+[
+"· emulado ·",
+"· emulated ·"
+],
+[
+"Histórico de conversas persistente",
+"Persistent chat history"
+],
+[
+"Requisitos → BD → Repository → UI → testes. Inclui uma auto-correcção.",
+"Requirements → DB → Repository → UI → tests. Includes one self-correction."
+],
+[
+"Três provedores propõem; o juiz escolhe a melhor.",
+"Three providers propose; the judge picks the best."
+],
+[
+"nesta vista as missões são guionadas; a ligação ao vivo ao Claude activa-se quando o artefacto é aberto em claude.ai.",
+"in this view the missions are scripted; the live link to Claude turns on when the artifact is opened in claude.ai."
+],
+[
+"@ sem ficheiro",
+"@ no file"
+],
+[
+"Lint do Design System",
+"Design System lint"
+],
+[
+"Co-Dev: Assistido",
+"Co-Dev: Assisted"
+],
+[
+"Escreve para procurar no workspace dxtutor.",
+"Type to search the dxtutor workspace."
+],
+[
+"✓ Commit em develop",
+"✓ Commit to develop"
+],
+[
+"Gitflow — próximo passo",
+"Gitflow — next step"
+],
+[
+"Configurações de arranque do workspace. Cada uma corre no terminal integrado.",
+"Launch configurations for the workspace. Each one runs in the integrated terminal."
+],
+[
+"Compilar todos os crates",
+"Build every crate"
+],
+[
+"Testes do lexer",
+"Lexer tests"
+],
+[
+"Testes do store",
+"Store tests"
+],
+[
+"Servidor de desenvolvimento",
+"Development server"
+],
+[
+"Ir para o erro",
+"Go to the error"
+],
+[
+"O resultado é calculado a partir do conteúdo actual dos ficheiros.",
+"The result is computed from the current content of the files."
+],
+[
+"Linguagem e qualidade",
+"Language and quality"
+],
+[
+"diagnósticos Rust",
+"Rust diagnostics"
+],
+[
+"Configurar provedores…",
+"Configure providers…"
+],
+[
+"Crates Rust e comandos Tauri",
+"Rust crates and Tauri commands"
+],
+[
+"Ainda sem missões. Experimenta uma das demonstrações no painel do Co-Dev.",
+"No missions yet. Try one of the demos in the Co-Dev panel."
+],
+[
+"Abrir Definições",
+"Open Settings"
+],
+[
+"Uso e missões",
+"Usage and missions"
+],
+[
+"ligado · este protótipo",
+"connected · this prototype"
+],
+[
+"Ligações remotas reais dependem do backend da aplicação.",
+"Real remote connections depend on the application backend."
+],
+[
+"Missões de demonstração",
+"Demo missions"
+],
+[
+"Co-Dev: Missão — histórico de conversas",
+"Co-Dev: Mission — chat history"
+],
+[
+"Tarefa: cargo test",
+"Task: cargo test"
+],
+[
+"Tarefa: cargo build",
+"Task: cargo build"
+],
+[
+"Tarefa: dx lint",
+"Task: dx lint"
+],
+[
+"Preferências: Tema — Grafite laranja",
+"Preferences: Theme — Graphite orange"
+],
+[
+"Preferências: Tema — Slate índigo",
+"Preferences: Theme — Slate indigo"
+],
+[
+"Preferências: Tema — Papel claro",
+"Preferences: Theme — Light paper"
+],
+[
+"Repor protótipo (estado inicial)",
+"Reset prototype (initial state)"
+],
+[
+"Criar: …",
+"Create: …"
+],
+[
+"Nome da feature (ex.: exportar-relatorio)",
+"Feature name (e.g. export-report)"
+],
+[
+"Iniciar feature: …",
+"Start feature: …"
+],
+[
+"Iniciar release: …",
+"Start release: …"
+],
+[
+"Criar issue: …",
+"Create issue: …"
+],
+[
+"Idioma predefinido da interface.",
+"Default language of the interface."
+],
+[
+"Limiar para entregar",
+"Threshold to deliver"
+],
+[
+"abaixo disto o Co-Dev corrige em vez de entregar",
+"below this Co-Dev fixes instead of delivering"
+],
+[
+"Tentativas de correcção",
+"Correction attempts"
+],
+[
+"Rubrica do juiz",
+"Judge's rubric"
+],
+[
+"Ainda sem missões.",
+"No missions yet."
+],
+[
+"Correr a demonstração",
+"Run the demo"
+],
+[
+"Registo de decisões",
+"Decision log"
+],
+[
+"Sem decisões registadas.",
+"No decisions recorded."
+],
+[
+"Planeador, Juiz",
+"Planner, Judge"
+],
+[
+"Repor desenho",
+"Reset design"
+],
+[
+"Pode escrever:",
+"May write:"
+],
+[
+"Nada em execução",
+"Nothing is running"
+],
+[
+"push simulado ✓",
+"simulated push ✓"
+],
+[
+"foo: comando não encontrado",
+"foo: command not found"
+],
+[
+"Entender requisitos",
+"Understand requirements"
+],
+[
+"planeador · claude",
+"planner · claude"
+],
+[
+"A ler as regras do projecto, os ADRs e o código relevante…",
+"Reading the project rules, the ADRs and the relevant code…"
+],
+[
+"move o iterador",
+"moves the iterator"
+],
+[
+"O crate lexer compila",
+"The lexer crate compiles"
+],
+[
+"O comportamento mantém-se",
+"Behaviour is preserved"
+],
+[
+"a assinatura pública de",
+"the public signature of"
+],
+[
+"Clarificar",
+"Clarify"
+],
+[
+"Posso alterar a assinatura pública de tokenize()?",
+"May I change the public signature of tokenize()?"
+],
+[
+"Não — manter a API",
+"No — keep the API"
+],
+[
+"a correcção é interna à função",
+"the fix is internal to the function"
+],
+[
+"Sim — devolver um iterador",
+"Yes — return an iterator"
+],
+[
+"mais idiomático, mas quebra quem usa o crate",
+"more idiomatic, but breaks users of the crate"
+],
+[
+"decidido por ti",
+"decided by you"
+],
+[
+"Conselho de modelos",
+"Council of models"
+],
+[
+"juiz · claude",
+"judge · claude"
+],
+[
+"Proposta A · Claude",
+"Proposal A · Claude"
+],
+[
+"Emprestar o iterador com by_ref()",
+"Borrow the iterator with by_ref()"
+],
+[
+"Uma linha alterada: o ciclo consome o iterador por referência e ele continua válido para o peek() final.",
+"One line changed: the loop consumes the iterator by reference and it stays valid for the final peek()."
+],
+[
+"Proposta B · Codex",
+"Proposal B · Codex"
+],
+[
+"Reescrever com while let",
+"Rewrite with while let"
+],
+[
+"Proposta C · Ollama",
+"Proposal C · Ollama"
+],
+[
+"Clonar o iterador",
+"Clone the iterator"
+],
+[
+"Compila, mas o original fica por consumir: o peek() final deixa de detectar o fim da entrada.",
+"It compiles, but the original is never consumed: the final peek() no longer detects the end of the input."
+],
+[
+"Juiz a avaliar as propostas",
+"Judge scoring the proposals"
+],
+[
+"★ Escolher a proposta A",
+"★ Choose proposal A"
+],
+[
+"Escolher a proposta B",
+"Choose proposal B"
+],
+[
+"Escolher a proposta C",
+"Choose proposal C"
+],
+[
+"✓ escolhida por ti: proposta C",
+"✓ chosen by you: proposal C"
+],
+[
+"Planear e executar",
+"Plan and execute"
+],
+[
+"programador · codex",
+"coder · codex"
+],
+[
+"Plano · Clonar o iterador",
+"Plan · Clone the iterator"
+],
+[
+"Clonar o iterador no ciclo",
+"Clone the iterator in the loop"
+],
+[
+"✓ plano aprovado por ti",
+"✓ plan approved by you"
+],
+[
+"Aprovar edição",
+"Approve edit"
+],
+[
+"Verificar e auto-avaliar",
+"Verify and self-evaluate"
+],
+[
+"revisor · gemini",
+"reviewer · gemini"
+],
+[
+"Corro os testes e o lint e pontuo o resultado contra os critérios — quem revê não é quem escreveu.",
+"I run the tests and the lint and score the result against the criteria — the reviewer is not the author."
+],
+[
+"Testes do lexer passam (incl. tokenize_emits_eof)",
+"Lexer tests pass (incl. tokenize_emits_eof)"
+],
+[
+"Alteração mínima e API pública intacta",
+"Minimal change and public API intact"
+],
+[
+"A entrega não passou na minha própria avaliação (",
+"The delivery did not pass my own evaluation ("
+],
+[
+"✗ Testes do lexer passam (incl. tokenize_emits_eof)",
+"✗ Lexer tests pass (incl. tokenize_emits_eof)"
+],
+[
+"Causa: ao clonar, o iterador original nunca é consumido e o",
+"Cause: when cloning, the original iterator is never consumed and the final"
+],
+[
+"final nunca vê o fim.",
+"never sees the end."
+],
+[
+"Correcção: consumir o próprio iterador por referência com",
+"Fix: consume the iterator itself by reference with"
+],
+[
+"Estratégia:",
+"Strategy:"
+],
+[
+"reverter ao checkpoint inicial e refazer com a abordagem mais bem classificada — a decisão anterior estava errada.",
+"revert to the initial checkpoint and redo it with the best-ranked approach — the previous decision was wrong."
+],
+[
+"Aprovar correcção",
+"Approve fix"
+],
+[
+"✓ correcção aprovada por ti",
+"✓ fix approved by you"
+],
+[
+"Refazer com a melhor abordagem",
+"Redo with the best approach"
+],
+[
+"Aplicar by_ref() no ciclo",
+"Apply by_ref() in the loop"
+],
+[
+"Volto a correr tudo depois da correcção.",
+"I run everything again after the fix."
+],
+[
+"— concluído com auto-avaliação",
+"— completed with self-evaluation"
+],
+[
+": o ciclo passa a emprestar o iterador",
+": the loop now borrows the iterator"
+],
+[
+"Ver alterações",
+"View changes"
+],
+[
+"Deixar por commitar",
+"Leave uncommitted"
+],
+[
+"✓ commit aprovado por ti",
+"✓ commit approved by you"
+],
+[
+"fica contigo — exige sempre aprovação humana.",
+"stays with you — it always requires human approval."
+],
+[
+"Quero que as conversas do Co-Dev fiquem guardadas por workspace e apareçam numa lista, das mais recentes para as mais antigas.",
+"I want Co-Dev conversations to be saved per workspace and shown in a list, newest first."
+],
+[
+"O pedido corresponde ao",
+"The request matches"
+],
+[
+"do backlog. Traduzi-o em critérios de aceitação verificáveis antes de escrever código:",
+"in the backlog. I turned it into verifiable acceptance criteria before writing code:"
+],
+[
+"Restrições do projecto",
+"Project constraints"
+],
+[
+"contém SQL",
+"contains SQL"
+],
+[
+"Design System: sem cores fixas; listas no painel lateral",
+"Design System: no fixed colours; lists in the side panel"
+],
+[
+"Onde guardar as conversas?",
+"Where should conversations be stored?"
+],
+[
+"SQLite local, no crate store",
+"Local SQLite, in the store crate"
+],
+[
+"Ficheiro JSON por workspace",
+"JSON file per workspace"
+],
+[
+"simples, mas sem integridade referencial",
+"simple, but without referential integrity"
+],
+[
+"Postgres remoto",
+"Remote Postgres"
+],
+[
+"permite sincronizar, mas viola local-first",
+"allows syncing, but violates local-first"
+],
+[
+"decidido pelo Co-Dev",
+"decided by Co-Dev"
+],
+[
+"Como mostrar o histórico na interface?",
+"How should the history be shown in the interface?"
+],
+[
+"Secção no painel lateral do Co-Dev",
+"Section in the Co-Dev side panel"
+],
+[
+"é o padrão do Design System para listas",
+"it is the Design System pattern for lists"
+],
+[
+"Janela modal",
+"Modal window"
+],
+[
+"Página nova no editor",
+"New page in the editor"
+],
+[
+"ocupa o espaço do código",
+"takes the space of the code"
+],
+[
+"Durante quanto tempo guardar as conversas?",
+"How long should conversations be kept?"
+],
+[
+"reversível: basta mudar a definição",
+"reversible: just change the setting"
+],
+[
+"a base de dados cresce sem limite",
+"the database grows without limit"
+],
+[
+"pode apagar contexto ainda útil",
+"may delete context that is still useful"
+],
+[
+"base: sem regra no projecto — decisão de produto",
+"basis: no project rule — product decision"
+],
+[
+"SQL directo a partir da UI",
+"Direct SQL from the UI"
+],
+[
+"Postgres gerido com sincronização",
+"Managed Postgres with sync"
+],
+[
+"Sem migração nem dependências, mas sem cascata nem ordenação indexada.",
+"No migration or dependencies, but no cascade and no indexed ordering."
+],
+[
+"decidido pelo juiz",
+"decided by the judge"
+],
+[
+"Repository no crate store",
+"Repository in the store crate"
+],
+[
+"Secção «Histórico» na interface",
+"“History” section in the interface"
+],
+[
+"listagem sem ORDER BY — ordem não determinística",
+"listing without ORDER BY — non-deterministic order"
+],
+[
+"— usar token",
+"— use a token"
+],
+[
+"Testes do store passam",
+"Store tests pass"
+],
+[
+"Padrão Repository: trait + implementação",
+"Repository pattern: trait + implementation"
+],
+[
+"BD: integridade referencial com cascata",
+"DB: referential integrity with cascade"
+],
+[
+"Design System: zero cores fixas",
+"Design System: zero fixed colours"
+],
+[
+"BD: índice cobre o filtro e a ordenação",
+"DB: index covers the filter and the ordering"
+],
+[
+"Causa:",
+"Cause:"
+],
+[
+"; o SQLite devolve por ordem de inserção.",
+"; SQLite returns rows in insertion order."
+],
+[
+"Correcção: acrescentar",
+"Fix: add"
+],
+[
+"à query.",
+"to the query."
+],
+[
+"Correcção: fica coberto pela correcção da query.",
+"Fix: covered by the query fix."
+],
+[
+"Causa: usei",
+"Cause: I used"
+],
+[
+"em vez de um token.",
+"instead of a token."
+],
+[
+"Correcção: trocar por",
+"Fix: replace with"
+],
+[
+"Causa: a listagem ordenada faria um varrimento completo da tabela.",
+"Cause: the ordered listing would scan the whole table."
+],
+[
+"Correcção: criar o índice",
+"Fix: create the index"
+],
+[
+"corrigir incrementalmente — a abordagem está certa, os defeitos são locais.",
+"fix incrementally — the approach is right, the defects are local."
+],
+[
+"Correcções",
+"Fixes"
+],
+[
+"Ordenar a listagem por mais recente",
+"Order the listing by most recent"
+],
+[
+"Trocar a cor fixa pelo token --accent",
+"Replace the fixed colour with the --accent token"
+],
+[
+"Criar índice (workspace_id, created_at)",
+"Create index (workspace_id, created_at)"
+],
+[
+"com cascata e índice",
+"with cascade and index"
+],
+[
+"(padrão Repository) no crate",
+"(Repository pattern) in the crate"
+],
+[
+"Secção «Histórico» em",
+"“History” section in"
+],
+[
+", só com tokens do Design System",
+", using Design System tokens only"
+],
+[
+"Decisão registada em",
+"Decision recorded in"
+],
+[
+"— não há nada para corrigir. Usa a paleta (",
+"— there is nothing to fix. Use the palette ("
+],
+[
+"→ «Repor protótipo») para recomeçar.",
+"→ “Reset prototype”) to start over."
+],
+[
+"Protótipo reposto ao estado inicial",
+"Prototype reset to its initial state"
+],
+[
+"pressuposto reversível",
+"reversible assumption"
+],
+[
+"pressuposto a rever",
+"assumption to review"
+],
+[
+"Durante quanto tempo guardar as conversas? →",
+"How long should conversations be kept? →"
+],
+[
+"feito automaticamente:",
+"done automatically:"
+],
+[
+"Correcção incremental",
+"Incremental fix"
+],
+[
+"Que abordagem seguir?",
+"Which approach to follow?"
+],
+[
+"rubrica do juiz",
+"judge's rubric"
+],
+[
+"Clarificação",
+"Clarification"
+],
+[
+"sem regra no projecto — decisão de produto",
+"no project rule — product decision"
+],
+[
+"Transforma o desenho do Studio em backlog e sprints.",
+"Turn the Studio design into a backlog and sprints."
+],
+[
+"Arquitecto a ler o desenho",
+"Architect reading the design"
+],
+[
+"A ler o desenho e as regras do projecto…",
+"Reading the design and the project rules…"
+],
+[
+"Li o desenho:",
+"I read the design:"
+],
+[
+"Quando todas as issues estiverem validadas,",
+"When every issue is validated,"
+],
+[
+"arranca a stack toda.",
+"starts the whole stack."
+],
+[
+"arquitectura e decomposição",
+"architecture and decomposition"
+],
+[
+"Finalizar feature",
+"Finish feature"
+],
+[
+"✖ fora do escopo",
+"✖ out of scope"
+],
+[
+"infra e pipelines",
+"infra and pipelines"
+],
+[
+"— a issue voltou a desenvolvimento. Correcção: add a non-root",
+"— the issue went back to development. Fix: add a non-root"
+],
+[
+"passaram nos testes automáticos e esperam a tua validação funcional.",
+"passed the automatic tests and wait for your functional validation."
+],
+[
+"Rejeitar: …",
+"Reject: …"
+],
+[
+"— a issue voltou a desenvolvimento. Correcção: replace the fixed colour with the",
+"— the issue went back to development. Fix: replace the fixed colour with the"
+],
+[
+"— a issue voltou a desenvolvimento. Correcção: make dependents wait for",
+"— the issue went back to development. Fix: make dependents wait for"
+],
+[
+"· simulado: um browser não consegue arrancar contentores. Na aplicação desktop isto é o verdadeiro",
+"· simulated: a browser cannot start containers. In the desktop app this is the real"
+],
+[
+"Finalizar release",
+"Finish release"
+],
+[
+"Em breve",
+"Coming soon"
+],
+[
+"O ficheiro ainda é igual ao ponto de partida. Escreve primeiro a tua implementação.",
+"The file still equals the starter. Write your implementation first."
+],
+[
+"A ligação ao vivo ao Claude não está disponível nesta vista. As missões guionadas funcionam na mesma:",
+"The live link to Claude is not available in this view. The scripted missions work all the same:"
+],
+[
+"Descreve o que queres construir, corrigir ou rever…",
+"Describe what you want to build, fix or review…"
+],
+[
+"Já há uma missão em curso",
+"A mission is already running"
+],
+[
+"Pára a execução primeiro",
+"Stop the run first"
+],
+[
+"Execução parada a teu pedido. O que já foi alterado continua nos ficheiros; podes restaurar o checkpoint inicial no Gestor de missões.",
+"Run stopped at your request. What was already changed stays in the files; you can restore the initial checkpoint in the Mission manager."
+],
+[
+"corrigida depois",
+"corrected later"
+],
+[
+"Selecciona texto no editor primeiro",
+"Select text in the editor first"
+],
+[
+"Descartar alterações",
+"Discard changes"
+],
+[
+"fora do workspace do protótipo",
+"outside the prototype workspace"
+],
+[
+"Só há um provedor ligado, por isso não há propostas concorrentes — sigo com esta.",
+"Only one provider is connected, so there are no competing proposals — I will go with this one."
+],
+[
+"Não há nenhum provedor ligado. Liga pelo menos um em",
+"No provider is connected. Turn on at least one in"
+],
+[
+"Ainda não. Relê o enunciado ou pede uma pista.",
+"Not yet."
+],
+[
+"Preciso de orientação",
+"I need guidance"
+],
+[
+"Pedir orientação",
+"Ask for guidance"
+],
+[
+"Arq.",
+"Arch."
+],
+[
+"Um IDE com um Co-Dev multi-modelo.",
+"An IDE with a multi-model Co-Dev."
+],
+[
+"sem alterações necessárias",
+"no changes needed"
+],
+[
+"✓ a espera",
+"✓ waiting"
+],
+[
+"Finalizar fix",
+"Finish fix"
+],
+[
+"Finalizar hotfix",
+"Finish hotfix"
+],
+[
+"Iniciar fix: …",
+"Start fix: …"
+],
+[
+"Nome da fix (ex.: exportar-relatorio)",
+"Fix name (e.g. export-report)"
+],
+[
+"Auto-avaliação",
+"Self-evaluation"
+],
+[
+"Auto-correcção",
+"Self-correction"
+],
+[
+"status | add . | commit -m \"msg\" | log | branch | checkout <ramo> | diff | push",
+"status | add . | commit -m \"msg\" | log | branch | checkout <branch> | diff | push"
+],
+[
+"Ciclo explícito com chars.next(). Correcto, mas menos directo de rever.",
+"Explicit loop with chars.next(). Correct, but less direct to review."
+],
+[
+"Ler lib.rs e o erro do compilador",
+"Read lib.rs and the compiler error"
+],
+[
+"Reescrever o ciclo com while let",
+"Rewrite the loop with while let"
+],
+[
+"Correcto, mas reescreve mais linhas.",
+"Correct, but rewrites more lines."
+],
+[
+"Tudo aqui é simulado no browser. Na aplicação desktop, as mesmas duas definições — socket e KUBECONFIG — comandam o runtime e o cluster reais.",
+"Everything here is simulated in the browser. In the desktop app the same two settings — socket and KUBECONFIG — drive the real runtime and cluster."
 ]
 ]
