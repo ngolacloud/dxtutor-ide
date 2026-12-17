@@ -176,24 +176,15 @@ export interface Envs {
   ssh: string[];
 }
 
-/** Um registo do histórico de promoções. */
-export interface PromotionRecord {
-  from: string;
-  to: string;
-  ver?: string;
-  at: number;
-}
-
 /** Estado dos environments (o `ENVX` do features/infra.ts): ambiente corrente, contexto/namespace
- *  por ambiente, segredos, estado deployado por ambiente (lido do cluster, não se guarda),
- *  histórico das promoções. */
+ *  por ambiente, segredos, estado deployado por ambiente (lido do cluster, não se guarda). O histórico das
+ *  promoções saiu (O1 do ADR-0015): ninguém o escrevia desde a R5c1; os deploys ficam no registo do deploy guiado. */
 export interface EnvX {
   cur: string;
   ctx: Record<string, string>;
   ns: Record<string, string>;
   sec: SecretSets | null;
   st: Record<string, EnvState | null>;
-  hist: PromotionRecord[];
 }
 
 /* ───── git (promoções lêem o grafo de commits) ───── */

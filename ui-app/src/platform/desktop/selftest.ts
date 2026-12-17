@@ -1733,7 +1733,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         try { await cluster!.read({ env: "staging", ctx: "dx-selftest", ns: "dx" }); } catch (e) { readErr = String((e as Error).message || e).slice(0, 160); }
         const applied = await cluster!.apply({ env: "staging", ctx: "dx-selftest", ns: "dx" }, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: dx-selftest\n", "abc1234");
         ENVX.ctx.staging = "dx-selftest";
-        const res = { contexts, kubeKept: W.ENVS.kube === kc, connected: W.ENVS.k8sOn, readErr, applied, staging: envState("staging"), hist: ENVX.hist.length };
+        const res = { contexts, kubeKept: W.ENVS.kube === kc, connected: W.ENVS.k8sOn, readErr, applied, staging: envState("staging"), hist: "hist" in ENVX };
         const bad: string[] = [];
         if (contexts.length !== 1 || contexts[0] !== "dx-selftest") bad.push("the temporary kubeconfig's contexts were not read");
         if (!res.kubeKept) bad.push("the kubeconfig was replaced while connecting");

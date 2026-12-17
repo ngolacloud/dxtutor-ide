@@ -46,5 +46,4 @@ export const defaultEnvx = (): EnvX => ({
   ns: { staging: "dxtutor-staging", production: "dxtutor" },
   sec: null,
   st: { staging: null, production: null },
-  hist: [],
 });

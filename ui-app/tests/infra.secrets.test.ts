@@ -41,4 +41,15 @@ describe("environment secrets are never written to localStorage", () => {
     expect(INF.ENVX.cur).toBe("staging");
     expect(JSON.stringify(INF.ENVX.sec)).not.toContain("t0p"); // fresh keys to fill in, not the saved values
   });
+
+  it("drops the promotion history an earlier version saved (ADR-0015 O1)", async () => {
+    localStorage.setItem(KEY, JSON.stringify({ cur: "staging", hist: [{ from: "local", to: "staging", at: 1 }] }));
+    w = await bootApp();
+    INF = await import("../src/features/infra");
+    infra = await import("../src/features/infra");
+    infra.initSecrets();
+    expect(INF.ENVX).not.toHaveProperty("hist");
+    expect(INF.ENVX.cur).toBe("staging");
+    expect(JSON.parse(localStorage.getItem(KEY) || "{}")).not.toHaveProperty("hist");
+  });
 });
