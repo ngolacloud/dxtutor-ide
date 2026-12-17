@@ -1,0 +1,49 @@
+# ADR-0014 — Project, backlog e colaboração (um só backlog, exportar, PairCode)
+
+- **Estado:** aceite em âmbito (2026-12-16); por começar — as fatias detalham-se quando chegar a vez
+- **Data:** 2026-12-16
+- **Decisor:** responsável do projecto
+- **Relacionado:** `docs/v2/QUESTIONS.md` (Q3 fases 2–5, Q6, Q7), `docs/v2/RF-CODEV-STREAM.md` (L239–240, L289–291),
+  `docs/v2/RF-DELONIX-PLANO.md` (L325, L344), `docs/v2/NOTAS-r23.md` §4 (L248), `docs/v2/AUDIT-harness-2.md` (L111)
+
+## Contexto
+
+O Project (`board.sqlite3`) é o backlog a sério; o quadro Tasks antigo (`tasks.sqlite3`, `board_load`/`board_save`,
+`src-tauri/src/board.rs` ~L1161) ainda existe ao lado. A Q3 (fases 2–5) decidiu juntá-los: ligação automática dos
+commits pelo ramo, ficheiros e testes por issue a partir dos commits ligados, a coluna «componente» vinda do Studio, e
+um só backlog. A Q7 deixou a exportação para `.dxtutor/board.json` para depois; a Q6 (onde vivem os desenhos dos
+Studios: ficheiro do projecto ou SQLite) está por responder. Ficaram também: os comentários do Co-Dev ancorados às
+linhas do diff de um PR, os `ltAsk`/`agentStory` e os limites I8 do RF-CODEV-STREAM, os fluxos de vários agentes do
+AUDIT-harness-2, e a validação do PairCode em duas máquinas.
+
+## Decisão
+
+1. Um só backlog: o quadro Tasks passa a ser uma vista sobre o Project e o `tasks.sqlite3` sai (com a migração dos dados
+   que lá estejam, e os comandos fora da `IPC-MATRIX.md`).
+2. A exportação/importação do Project para um ficheiro versionado (`.dxtutor/board.json`), reversível.
+3. A Q6 decide-se no início da fatia que a toca (recomendação: `.dxtutor/` no projecto).
+
+## Fatias (a detalhar quando começar)
+
+| Id | O quê | Estado |
+|---|---|---|
+| P1 | Q6: a decisão do dono sobre os desenhos dos Studios | por fazer (**dono**) |
+| P2… | Q3 fases 2–5, uma por fatia (a última tira o `tasks.sqlite3`) | por fazer |
+| P… | Q7: exportar/importar | por fazer |
+| P… | Comentários do Co-Dev ancorados às linhas do diff de um PR | por fazer |
+| P… | `ltAsk`/`agentStory` e os limites I8 | por fazer |
+| P… | Validação do PairCode em duas máquinas | por fazer (**dono**) |
+
+## Critério de pronto
+
+Um só backlog (sem `tasks.sqlite3`), exportação ida e volta sem perdas, e a validação do PairCode escrita com a data.
+
+## Validação ao vivo
+
+- [ ] PairCode em duas máquinas na mesma rede: abrir, editar a dois, terminal partilhado, sair (o dono, com uma segunda
+      máquina).
+
+## Riscos
+
+Perder dados ao tirar o `tasks.sqlite3`: a migração lê, copia, confere e só depois deixa de ler o antigo (que fica no
+disco).

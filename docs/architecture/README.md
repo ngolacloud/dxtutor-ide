@@ -1,0 +1,52 @@
+# Decisões de arquitectura (ADR) do dxtutor-ide
+
+Este ficheiro é o índice dos ADR e a regra de quando um está **pronto**. Trabalha-se um ADR com a skill
+`/adr <número>` (ou `/adr` sem número: o próximo da ordem abaixo) — `.claude/skills/adr/SKILL.md`.
+
+## O que é «pronto» (decisão do dono, 2026-12-16)
+
+Uma fatia só fica feita, e um ADR só fecha, com as QUATRO provas escritas na tabela de fatias do próprio ADR:
+
+1. **Testes automáticos** — `npm run ui:build`, `npm run ui:test`, `npm run arch:check` e os `cargo test` dos crates
+   que a fatia toca, verdes; nenhum golden mudado (um golden só muda com decisão do dono, registada).
+2. **A app real, fora do ecrã** — um passo do auto-teste (`platform/desktop/selftest.ts`, corrido com
+   `xvfb-run -a sh scripts/selftest.sh`, sem `WAYLAND_DISPLAY` e com `GDK_BACKEND=x11`) que prova a fatia na app
+   construída. O passo FICA no código (não é um passo temporário que se tira depois).
+3. **e2e** — quando a fatia muda a interface: um teste Playwright (`ui-app/e2e/`, corrido com `CI=1`).
+4. **Ao vivo, pelo dono** — só quando a prova precisa de uma conta, de crédito de modelos ou de hardware que a máquina
+   de desenvolvimento não tem: uma checklist no ADR, corrida pelo dono (ou com o OK dele, com limites), e o resultado
+   escrito com a data.
+
+Uma prova que não se aplica diz-se («não se aplica: só Rust, sem UI»); nunca se deixa vazia. Uma prova que falhou
+fica escrita com o que falhou até ser corrigida.
+
+## Estado
+
+| ADR | Título | Estado |
+|---|---|---|
+| [0001](ADR-0001-ui-app-oficial.md) | A UI oficial é `ui-app/` | histórico (fechado) |
+| [0002](ADR-0002-codev-clean-architecture.md) | Clean Architecture do Co-Dev | histórico (fechado) |
+| [0003](ADR-0003-codev-harness-v2.md) | Harness v2 do Co-Dev | histórico (fechado a 2026-12-16; a validação ao vivo passou para o ADR-0010) |
+| [0004](ADR-0004-ui-app-clean-architecture.md) | Clean Architecture da ui-app | histórico (fechado a 2026-12-16; o que falta passou para o ADR-0011) |
+| [0005](ADR-0005-learning-track-plugins.md) | Learning Track em plugins | histórico (fechado) |
+| [0006](ADR-0006-ide-real.md) | IDE real, sem demonstrações | histórico (fechado) |
+| [0007](ADR-0007-studio-arquitectura-sistema.md) | Studio de arquitectura de sistema | histórico (fechado) |
+| [0008](ADR-0008-cursos-no-devcontainer.md) | Cursos no devcontainer | histórico (fechado) |
+| [0009](ADR-0009-harness-do-projecto.md) | O harness do projecto: `/adr`, verificação, lições | **em curso** |
+| [0010](ADR-0010-ia-pela-conta-da-pessoa.md) | A IA pela conta da pessoa (ACP) e a validação ao vivo do Co-Dev | aceite, por começar |
+| [0011](ADR-0011-fecho-da-ui-limpa.md) | O fecho da UI limpa | aceite, por começar |
+| [0012](ADR-0012-backend-limpo.md) | O backend limpo | aceite, por começar |
+| [0013](ADR-0013-seguranca-residual.md) | A segurança que falta | aceite, por começar |
+| [0014](ADR-0014-project-backlog-colaboracao.md) | Project, backlog e colaboração | aceite, por começar |
+| [0015](ADR-0015-platform-sre.md) | Platform, DevOps e SRE | aceite, por começar |
+| [0016](ADR-0016-depurador-python-go.md) | O depurador para Python e Go | aceite, por começar |
+
+**Ordem** (decisão do dono, 2026-12-16): 0009 → 0010 → 0011 → 0012 → 0013 → 0014 → 0015 → 0016. Uma fatia de outro
+ADR pode passar à frente quando é um defeito que bloqueia o trabalho; diz-se no PR.
+
+## Como se escreve um ADR novo
+
+`ADR-NNNN-<assunto>.md` com, por esta ordem: o cabeçalho (`Estado`, `Data`, `Decisor`, `Relacionado`), Contexto,
+Decisão, Âmbito (dentro e fora), Fatias (tabela: id, o quê, as quatro provas, estado), Validação ao vivo (checklist),
+Riscos. O estado de cada fatia é `por fazer`, `em PR #N` ou `feita (#N, AAAA-MM-DD)`. Um ADR fechado não se reescreve:
+uma mudança de decisão é um ADR novo que o substitui.

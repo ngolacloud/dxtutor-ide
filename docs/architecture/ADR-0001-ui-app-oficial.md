@@ -1,5 +1,6 @@
 # ADR-0001 — A UI oficial do DXTUTOR IDE é `ui-app/`
 
+- **Estado (2026-12-16):** histórico — fechado a 2026-12-16 (índice em [README](README.md)). O estado abaixo é o da data em que fechou.
 - **Estado:** aceite
 - **Data:** 2026-11-17
 - **Decisor:** responsável do projecto (angolardevops)

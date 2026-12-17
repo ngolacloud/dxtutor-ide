@@ -1,0 +1,50 @@
+# ADR-0011 — O fecho da UI limpa (textos por chave, globais, tipos)
+
+- **Estado:** aceite em âmbito (2026-12-16); por começar — as fatias detalham-se quando chegar a vez
+- **Data:** 2026-12-16
+- **Decisor:** responsável do projecto
+- **Relacionado:** ADR-0004 (fechado a 2026-12-16; a U6 e a U7p passaram para aqui), `docs/v2/UI-AUDIT.md`,
+  `docs/architecture/MIGRATION.md` (etapas 5 e 6), `scripts/ui-metrics.sh`, `scripts/arch-check.sh` (A9)
+
+## Contexto
+
+O ADR-0004 tirou o monólito da UI (nenhum `@ts-nocheck`, nenhum handler inline, CSP sem `'unsafe-inline'` nos
+scripts), mas deixou três restos que as outras sessões bloqueavam e que agora estão paradas. Medido no `develop`
+94507284 (2026-12-16, `scripts/ui-metrics.sh`): **927** pares no motor de tradução (`features/i18n.ts`, `PAIRS`),
+**120** globais publicadas no `window` (o baseline ainda diz 122), **7** shims de estado; e, do lint, **201** avisos do
+eslint e **97** `any` fora das pontes. As lacunas da UI ainda abertas estão no `UI-AUDIT.md` (secções L133–135,
+L176–177, L206–209, L246–249, L289–291, L326–331, L375–380, L447–450).
+
+## Decisão
+
+1. Texto novo e texto migrado vivem em catálogos tipados por feature (`translator`); o motor de pares só encolhe, até
+   sair (a U6 do ADR-0004 continua com as mesmas regras e testes).
+2. As globais saem pela tabela «U7 — fecho» do ADR-0004 (dono a dono, por import ou `app/services.ts`); o baseline do
+   `ui-metrics.sh` e a lista `A9_ALLOW` só descem, e descem no mesmo PR que tira o nome.
+3. Os `any` saem das features (ficam só nas pontes `legacy-bridge.ts`), e os avisos do eslint vão a zero com a regra
+   passada a erro no fim.
+4. Nenhum golden muda: estas fatias não mudam o que se vê.
+
+## Fatias (a detalhar quando começar; cada uma com as quatro provas do README)
+
+| Id | O quê | Estado |
+|---|---|---|
+| C1 | Baixar o baseline das globais 122 → 120 (já medido) | por fazer |
+| C2… | U6: um catálogo por feature, do maior número de pares para o menor; cada fatia tira os pares do motor | por fazer |
+| C… | U7p: as linhas da tabela «U7 — fecho», uma razão por fatia | por fazer |
+| C… | Os `any` e os avisos do eslint, por feature; no fim, `no-explicit-any` e o resto a erro | por fazer |
+| C… | As lacunas abertas do `UI-AUDIT.md`, uma por fatia | por fazer |
+
+## Critério de pronto
+
+`PAIRS` vazio e o motor fora; globais e shims no mínimo que a tabela justifica (cada um com o porquê escrito); 0 `any`
+fora das pontes; 0 avisos do eslint; o `UI-AUDIT.md` sem lacunas abertas.
+
+## Validação ao vivo
+
+Não precisa de conta. A prova 2 é o auto-teste inteiro fora do ecrã nas duas línguas (en, ptAO) no fim do ADR.
+
+## Riscos
+
+Uma global lida por um e2e ou por código dinâmico (`callGlobal`, `window[nome]`): procurar os acessos por literal antes
+de a tirar (o método da U7).
