@@ -58,6 +58,9 @@ dependências — só `bash`/`awk`/`grep`). Verifica:
   keychain no arranque deram «not responding» com a máquina carregada). Comando novo nasce `async` (o trabalho bloqueante
   vai num `spawn_blocking` quando é longo). Ficam síncronos só os que dependem da ORDEM de chegada (teclas e tamanho do
   terminal, mensagens a um agente/par/assistente em curso, ditado, gravações com debounce) e os puros e baratos.
+- **A11** — o CSP é a barreira entre um script e a shell da pessoa (o terminal, o `exec` e o `run_shell`): o
+  `script-src` é só `'self'`, o `frame-src` só desta máquina e o IPC só na janela `main` (sem `remote`). O passo `csp` do
+  auto-teste prova-o na app (inline, `eval`, `new Function`, `blob:`, `data:`, `javascript:` — nenhum corre). ADR-0013 S6.5.
 - **A7–A8** — fronteiras da Clean Architecture das features extraídas (abaixo).
   A var `FEATURES` do `arch-check.sh` lista quais governam (hoje `codev`, `ext`,
   `codereview`, `scm`, `debug`, `board`, `visualizer`, `infra`, `panel`, `learn`, `arch`, `testing`, `lsp`, `project`, `hood` — o «Under the hood» e o traço reais da A8 — `ops` — o separador Ops da A9 —, `codebase` — Dependencies e Onboarding da A10 —, `comments`, `welcome` — a página de boas-vindas da r23 F6 — `protect` — a protecção de dados da r23 F4a — `vault` — o Vault da r23 F4c — `deploy` — o deploy guiado da r23 F4c2 — e `integration` — o painel «Rever e integrar» da fase 4 do Multi Co-Dev — `editing` — pares, aspas e indentação ao escrever —, `agents` — as CLIs de agentes de outros em terminais do dxtutor —, `sessions` — a barra lateral projecto → checkout → conversa/agente —, `preview` — a pré-visualização localhost —, `inbox` — a caixa «Precisa de ti» —, `schedules` — o painel dos agentes agendados —, `jump` — a paleta de salto (Ctrl+Shift+J) — e `explorer-menu` — o botão direito numa pasta do explorador, com o fluxo do projecto: backlog pelo Co-Dev, Project, conversa, testes, lint, RUN, terminal); cada nova

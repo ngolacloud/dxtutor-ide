@@ -165,3 +165,12 @@ Uma fase por PR, para o `develop`, a mais grave primeiro.
   terminal (`pty_spawn`), o `exec` e o `run_shell` são a shell da pessoa e continuam a sê-lo — um script que lhes chegue
   faz o que a pessoa faz; contra isso a barreira continua a ser o CSP (`script-src 'self'`, sem handlers inline) e o
   `esc` de todo o texto que vem de fora.
+  **Medido (ADR-0013 S6.5, 2026-12-16):** fechar o `exec` a uma lista de programas não fecha nada — a própria UI corre
+  `sh`/`bash` por ele (28 e 4 chamadas) e o terminal é uma shell. Quem chega ao IPC: só a janela `main` (a capacidade
+  não tem `remote`); a moldura da pré-visualização é de outra origem e não vê o `__TAURI__` (passo `preview`). Na app
+  real, o passo `csp` tenta as seis maneiras de um script entrar na página — um handler inline, um `<script>` inline,
+  `eval`, `new Function`, um `<script>` de `blob:` e de `data:`, um link `javascript:` — e nenhuma corre; com o CSP
+  aberto numa compilação de controlo correm as seis e o passo reprova. O `arch:check` (A11) reprova um `script-src` que
+  não seja só `'self'`, um `frame-src` fora desta máquina e uma capacidade que não seja só da janela `main`. Fica: um
+  bug de LÓGICA da própria app que deixe texto de fora decidir uma linha que vai ao `exec`/`run_shell`/terminal sem
+  passar pela aprovação partilhada — o CSP não o vê; é o que as regras «comando exacto no diálogo, auditado» guardam.

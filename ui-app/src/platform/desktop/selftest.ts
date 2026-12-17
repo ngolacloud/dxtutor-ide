@@ -2115,7 +2115,24 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     document.body.appendChild(b); b.click();
     await new Promise((r) => setTimeout(r, 50));
     const ran = b.dataset.ran === "1"; b.remove();
-    return { inlineHandlers, violations, inlineBlocked: !ran };
+    /* ADR-0013 S6.5: the terminal, `exec` and `run_shell` are the person's shell — a script that reaches this page does
+       what they do. The barrier is the CSP: each way a script could get in is tried, and none may run. */
+    const W = window as unknown as Record<string, unknown>;
+    const tried = (name: string, f: () => void) => { try { f(); } catch { /* blocked by a throw */ } return W[name] === 1; };
+    const evalRan = tried("__cspEval", () => { (0, eval)("globalThis.__cspEval = 1"); });
+    const fnRan = tried("__cspFn", () => { new Function("globalThis.__cspFn = 1")(); });
+    const script = (name: string, el: HTMLScriptElement) => { document.body.appendChild(el); return name; };
+    const inl = document.createElement("script"); inl.textContent = "globalThis.__cspInline = 1"; script("__cspInline", inl);
+    const blobUrl = URL.createObjectURL(new Blob(["globalThis.__cspBlob = 1"], { type: "text/javascript" }));
+    const bl = document.createElement("script"); bl.src = blobUrl; script("__cspBlob", bl);
+    const dt = document.createElement("script"); dt.src = "data:text/javascript,globalThis.__cspData%20%3D%201"; script("__cspData", dt);
+    const a = document.createElement("a"); a.href = "javascript:globalThis.__cspJs = 1"; document.body.appendChild(a); a.click();
+    await new Promise((r) => setTimeout(r, 300));
+    const ranScripts = { eval: evalRan, function: fnRan, inline: W.__cspInline === 1, blob: W.__cspBlob === 1, data: W.__cspData === 1, javascriptUrl: W.__cspJs === 1 };
+    [inl, bl, dt, a].forEach((el) => el.remove()); URL.revokeObjectURL(blobUrl);
+    const out = { inlineHandlers, violations, inlineBlocked: !ran, ranScripts };
+    if (ran || inlineHandlers.length || Object.values(ranScripts).some(Boolean)) throw new Error("csp: " + JSON.stringify(out));
+    return out;
   });
   /* New Project (2026-12-02): cada fase chega à UI enquanto o backend cria (`scaffold://progress`), na app real — um
      nginx (sem dependências) numa pasta temporária. É o último passo: no fim o projecto novo abre-se como workspace. */
