@@ -41,7 +41,9 @@ test("only real text counts as activity, and the command shown is the one that r
 
 /* ───── o caso de uso, com fakes ───── */
 const CLIS: AgentCli[] = [
-  { id: "claude-code", label: "Claude Code", program: "claude", found: "/bin/claude", install: "npm i -g x" },
+  { id: "claude-code", label: "Claude Code", program: "claude", found: "/bin/claude", install: "npm i -g x", login: [] },
+  { id: "codex-cli", label: "Codex CLI", program: "codex", found: "/bin/codex", install: "npm i -g c", login: ["login"] },
+  { id: "opencode", label: "OpenCode", program: "opencode", found: "/bin/opencode", install: "npm i -g o" },
   { id: "aider", label: "Aider", program: "aider", found: null, install: "pip install aider" },
 ];
 function world(o: { approve?: boolean; auditFails?: boolean; plan?: Partial<WorktreePlan>; removal?: Partial<Removal>; listAnswer?: unknown; created?: Partial<WorktreeInfo>; failCreate?: number; creating?: CreatingPort } = {}) {
@@ -57,7 +59,7 @@ function world(o: { approve?: boolean; auditFails?: boolean; plan?: Partial<Work
   const backend: AgentsBackend = {
     available: () => true,
     detect: async () => CLIS,
-    spawn: async (r) => { log.push(`spawn ${r.id} ${r.agent} ${r.cwd}`); return "/bin/claude"; },
+    spawn: async (r) => { log.push(`spawn ${r.id} ${r.agent} ${r.cwd}${r.login !== undefined ? ` login=${r.login}` : ""}`); return "/bin/claude"; },
     worktreePlan: async (_root, agent, from) => (froms.push(from), { available: true, reason: null, key: `${agent}-1`, branch: `agent/${agent}-1`, path: `/data/${agent}-1`, exists: false, newBranch: true, command: "git worktree add -b agent/claude-code-1 -- /data/claude-code-1 abc", ...o.plan }),
     worktreeCreate: async (_root, key, command, from) => { froms.push(from); log.push(`create ${key} ${command}`); if (failures > 0) { failures--; throw new Error("cannot lock ref"); } return { key, path: `/data/${key}`, branch: `agent/${key}`, dirty: [], prunable: false, ...o.created }; },
     worktrees: async () => ("listAnswer" in o ? (o.listAnswer as never) : [{ key: "claude-code-9", path: "/data/claude-code-9", branch: "agent/claude-code-9", dirty: [], prunable: false }]),
@@ -271,4 +273,36 @@ test("phase 5b: a failed worktree waits for the person — trying again runs the
   expect(await stop.agents.start("claude-code", { worktree: true })).toBeNull();
   expect(stop.log.filter((l) => l.startsWith("spawn"))).toEqual([]);
   expect(stop.toasts.at(-1)).toContain("cannot lock ref");
+});
+
+test("ADR-0010 A1: signing in runs the vendor's own program with the catalogue's arguments, approved and audited", async () => {
+  const w = world();
+  const r = await w.agents.signIn("codex-cli");
+  expect(r?.label).toBe("Codex CLI · sign-in");
+  expect(w.log).toEqual([
+    "approve Sign in to Codex CLI in its own program | cd /w/repo && /bin/codex login | folder /w/repo",
+    "audit agents.login true",
+    "spawn agent-codex-cli-1 codex-cli /w/repo login=/bin/codex login",
+    "audit agents.login true ok",
+  ]);
+  // the dialog says who signs in and that dxtutor keeps nothing
+  expect(JSON.stringify(w.lists[0])).toMatch(/does not read, keep or pass on your account's tokens/);
+  expect(String(w.audits[0].reason)).toMatch(/vendor's program/);
+  // Claude Code signs in inside its own program (/login): no arguments
+  await w.agents.signIn("claude-code");
+  expect(w.log).toContain("spawn agent-claude-code-2 claude-code /w/repo login=/bin/claude");
+});
+
+test("ADR-0010 A1: no sign-in without the catalogue's line, without approval or without the audit log", async () => {
+  const none = world();
+  expect(await none.agents.signIn("opencode")).toBeNull();
+  expect(none.toasts[0]).toMatch(/cannot open OpenCode's sign-in/);
+  expect(await none.agents.signIn("aider")).toBeNull();
+  expect(none.log.filter((l) => l.startsWith("spawn"))).toEqual([]);
+  const no = world({ approve: false });
+  expect(await no.agents.signIn("codex-cli")).toBeNull();
+  expect(no.log.filter((l) => l.startsWith("spawn"))).toEqual([]);
+  const blind = world({ auditFails: true });
+  expect(await blind.agents.signIn("codex-cli")).toBeNull();
+  expect(blind.log.filter((l) => l.startsWith("spawn"))).toEqual([]);
 });

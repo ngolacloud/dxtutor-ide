@@ -27,7 +27,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use tutor_agent::acp::{
     edit_of, option_for, Client, EditReview, EditorWrites, Host, PendingEdit, PermissionOption,
-    Prose,
+    Prose, AUTH_REQUIRED_PREFIX,
 };
 use tutor_agent::agent::{AgentEvent, Decision};
 
@@ -297,6 +297,29 @@ pub struct Run {
     pub session: String,
     pub host: Arc<RunHost>,
     client: Client,
+    /// the catalogue id and label (for a sign-in asked in the middle of a conversation)
+    agent: String,
+    label: String,
+    /// the agent's ways to sign in, as `initialize` said
+    methods: Vec<tutor_agent::acp::AuthMethod>,
+}
+
+/// ADR-0010 A1: an error that means «sign in first», for the UI: the prefix and a JSON object with the
+/// agent, its label, the agent's own words and the ways it offers (the UI opens the vendor's program for
+/// the sign-in; dxtutor never signs in itself). Any other error is returned as it came.
+pub fn auth_refusal(
+    agent: &str,
+    label: &str,
+    methods: &[tutor_agent::acp::AuthMethod],
+    error: String,
+) -> String {
+    let Some(message) = error.strip_prefix(AUTH_REQUIRED_PREFIX) else {
+        return error;
+    };
+    format!(
+        "{AUTH_REQUIRED_PREFIX}{}",
+        json!({"agent": agent, "label": label, "message": message, "methods": methods})
+    )
 }
 
 static RUNS: LazyLock<Mutex<HashMap<String, Arc<Run>>>> = LazyLock::new(Default::default);
@@ -350,12 +373,22 @@ pub fn start_with(
     let id = format!("acp-{}", NEXT.fetch_add(1, Ordering::Relaxed) + 1);
     let host = Arc::new(RunHost::new(&id, label, &root, emit));
     let client = Client::spawn(cmd, host.clone())?;
-    let init = client.initialize().inspect_err(|_| client.kill())?;
-    let session = client.new_session(&root).inspect_err(|_| client.kill())?;
+    let init = client
+        .initialize()
+        .inspect_err(|_| client.kill())
+        .map_err(|e| auth_refusal(agent, label, &[], e))?;
+    let methods = tutor_agent::acp::auth_methods(&init);
+    let session = client
+        .new_session(&root)
+        .inspect_err(|_| client.kill())
+        .map_err(|e| auth_refusal(agent, label, &methods, e))?;
     let run = Arc::new(Run {
         session,
         host,
         client,
+        agent: agent.into(),
+        label: label.into(),
+        methods,
     });
     RUNS.lock().unwrap().insert(id.clone(), run);
     Ok(Started {
@@ -393,7 +426,9 @@ fn get(run: &str) -> Result<Arc<Run>, String> {
 /// One prompt; blocks until the turn ends. The stop reason (`end_turn`, `cancelled`, `refusal`…).
 pub fn prompt(run: &str, text: &str) -> Result<String, String> {
     let r = get(run)?;
-    r.client.prompt(&r.session, text)
+    r.client
+        .prompt(&r.session, text)
+        .map_err(|e| auth_refusal(&r.agent, &r.label, &r.methods, e))
 }
 
 pub fn cancel(run: &str) -> Result<(), String> {
@@ -471,6 +506,78 @@ for line in sys.stdin:
         let mut c = Command::new("python3");
         c.arg("-c").arg(FAKE).current_dir(root);
         c
+    }
+
+    /// ADR-0010 A1: an agent that needs a sign-in — it refuses `session/new` (and, once signed in, a
+    /// prompt that says so in its own words) until the file `signed-in` exists in the folder.
+    const NEEDS_SIGN_IN: &str = r#"
+import json, os, sys
+def send(m):
+    sys.stdout.write(json.dumps(m) + "\n"); sys.stdout.flush()
+for line in sys.stdin:
+    m = json.loads(line)
+    meth, p = m.get("method"), m.get("params", {})
+    if meth == "initialize":
+        send({"jsonrpc": "2.0", "id": m["id"], "result": {"protocolVersion": 1,
+            "authMethods": [{"id": "vendor-login", "name": "Log in with your account"}]}})
+    elif meth == "session/new":
+        cwd = p["cwd"]
+        if os.path.exists(os.path.join(cwd, "signed-in")):
+            send({"jsonrpc": "2.0", "id": m["id"], "result": {"sessionId": "s1"}})
+        else:
+            send({"jsonrpc": "2.0", "id": m["id"], "error": {"code": -32000, "message": "Authentication required"}})
+    elif meth == "session/prompt":
+        send({"jsonrpc": "2.0", "id": m["id"], "error": {"code": -32603, "message": "Invalid API key · Please run /login"}})
+"#;
+
+    #[test]
+    fn a_sign_in_is_asked_with_the_agent_and_its_ways_and_never_done_here() {
+        if Command::new("python3").arg("-V").output().is_err() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let cmd = || {
+            let mut c = Command::new("python3");
+            c.arg("-c").arg(NEEDS_SIGN_IN).current_dir(dir.path());
+            c
+        };
+        let emit: Emit = Arc::new(|_| {});
+        let e = start_with(
+            "gemini-cli",
+            "Gemini CLI",
+            dir.path(),
+            cmd(),
+            "fake".into(),
+            emit.clone(),
+        )
+        .unwrap_err();
+        let body: Value =
+            serde_json::from_str(e.strip_prefix(AUTH_REQUIRED_PREFIX).unwrap()).unwrap();
+        assert_eq!(body["agent"], "gemini-cli");
+        assert_eq!(body["label"], "Gemini CLI");
+        assert_eq!(body["message"], "Authentication required");
+        assert_eq!(body["methods"][0]["id"], "vendor-login");
+
+        // signed in (in the vendor's program): the session opens; the token expiring mid-conversation is
+        // the same refusal, with the agent
+        std::fs::write(dir.path().join("signed-in"), "").unwrap();
+        let s = start_with(
+            "gemini-cli",
+            "Gemini CLI",
+            dir.path(),
+            cmd(),
+            "fake".into(),
+            emit,
+        )
+        .unwrap();
+        let e = prompt(&s.run, "hi").unwrap_err();
+        let body: Value =
+            serde_json::from_str(e.strip_prefix(AUTH_REQUIRED_PREFIX).unwrap()).unwrap();
+        assert_eq!(body["agent"], "gemini-cli");
+        assert!(body["message"].as_str().unwrap().contains("/login"));
+        stop(&s.run).unwrap();
+        // any other error goes as it came
+        assert_eq!(auth_refusal("a", "A", &[], "boom".into()), "boom");
     }
 
     #[test]

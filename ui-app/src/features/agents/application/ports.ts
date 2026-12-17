@@ -43,7 +43,8 @@ export interface Removal {
 export interface AgentsBackend {
   available(): boolean;
   detect(): Promise<AgentCli[]>;
-  spawn(r: { id: string; rows: number; cols: number; agent: string; cwd: string }): Promise<string>;
+  /** `login` (ADR-0010 A1): a linha aprovada da entrada na conta; o backend só a corre se for a do catálogo */
+  spawn(r: { id: string; rows: number; cols: number; agent: string; cwd: string; login?: string }): Promise<string>;
   worktreePlan(root: string, agent: string, from?: string | null): Promise<WorktreePlan>;
   worktreeCreate(root: string, key: string, command: string, from?: string | null): Promise<WorktreeInfo>;
   worktrees(root: string): Promise<WorktreeInfo[]>;

@@ -86,6 +86,67 @@ const METHOD_NOT_FOUND: i64 = -32601;
 const INVALID_PARAMS: i64 = -32602;
 /// JSON-RPC "internal error": the host refused or failed (the message says why).
 const INTERNAL_ERROR: i64 = -32603;
+/// ACP `auth_required`: the agent needs the person to sign in before it opens a session or answers.
+pub const AUTH_REQUIRED: i64 = -32000;
+/// The prefix of an error that means «sign in first» ([`is_auth_error`]); the host and the UI look for it.
+pub const AUTH_REQUIRED_PREFIX: &str = "ACP_AUTH_REQUIRED: ";
+
+/// A way the agent offers to sign in (`initialize` → `authMethods`). dxtutor never calls `authenticate`
+/// itself: the person signs in in the vendor's own program (ADR-0010 A1); these only say what the agent
+/// expects.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct AuthMethod {
+    pub id: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+/// The `authMethods` of an `initialize` answer (those without an id are left out).
+pub fn auth_methods(init: &Value) -> Vec<AuthMethod> {
+    init["authMethods"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|m| {
+                    let id = m["id"].as_str().filter(|s| !s.is_empty())?;
+                    Some(AuthMethod {
+                        id: id.to_string(),
+                        name: m["name"].as_str().unwrap_or(id).to_string(),
+                        description: m["description"].as_str().map(str::to_string),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// An error of the agent that means the person has to sign in: the protocol's `auth_required` code, or a
+/// message that says so in the words the vendors' programs use («Authentication required», «not logged
+/// in», «please run /login», «invalid API key», «401 Unauthorized»).
+pub fn is_auth_error(code: Option<i64>, message: &str) -> bool {
+    if code == Some(AUTH_REQUIRED) {
+        return true;
+    }
+    let m = message.to_lowercase();
+    [
+        "authentication required",
+        "auth required",
+        "not authenticated",
+        "not logged in",
+        "not signed in",
+        "please log in",
+        "please login",
+        "please sign in",
+        "run /login",
+        "/login to",
+        "invalid api key",
+        "invalid x-api-key",
+        "401 unauthorized",
+    ]
+    .iter()
+    .any(|p| m.contains(p))
+}
 
 type Waiter = mpsc::Sender<Result<Value, String>>;
 
@@ -323,10 +384,20 @@ fn dispatch(
             let Some(id) = id.as_u64() else { return };
             if let Some(w) = waiting.lock().unwrap().remove(&id) {
                 let r = match msg.get("error") {
-                    Some(e) => Err(e["message"]
-                        .as_str()
-                        .unwrap_or("the agent answered with an error")
-                        .to_string()),
+                    Some(e) => {
+                        let m = e["message"]
+                            .as_str()
+                            .unwrap_or("the agent answered with an error");
+                        // the data may carry the vendor's own words (Claude Code's adapter puts them there)
+                        let detail = e["data"].as_str().unwrap_or("");
+                        Err(
+                            if is_auth_error(e["code"].as_i64(), &format!("{m} {detail}")) {
+                                format!("{AUTH_REQUIRED_PREFIX}{m}")
+                            } else {
+                                m.to_string()
+                            },
+                        )
+                    }
                     None => Ok(msg.get("result").cloned().unwrap_or(Value::Null)),
                 };
                 let _ = w.send(r);
@@ -815,6 +886,42 @@ impl EditorWrites {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_auth_error_is_the_code_or_the_vendors_words() {
+        assert!(is_auth_error(Some(AUTH_REQUIRED), "anything"));
+        assert!(is_auth_error(
+            Some(-32603),
+            "Invalid API key · Please run /login"
+        ));
+        assert!(is_auth_error(None, "Authentication required"));
+        assert!(is_auth_error(None, "Error: you are not logged in"));
+        assert!(is_auth_error(None, "HTTP 401 Unauthorized"));
+        // a tool failure that only mentions keys or permissions is not a sign-in
+        assert!(!is_auth_error(Some(-32603), "permission denied: a.txt"));
+        assert!(!is_auth_error(
+            None,
+            "the API key field is empty in config.toml"
+        ));
+        assert!(!is_auth_error(
+            None,
+            "unauthorized: cannot write outside the folder"
+        ));
+    }
+
+    #[test]
+    fn the_auth_methods_come_from_initialize() {
+        let init = json!({"authMethods": [
+            {"id": "oauth-personal", "name": "Log in with Google", "description": "In the browser"},
+            {"id": "gemini-api-key"},
+            {"name": "no id"}
+        ]});
+        let m = auth_methods(&init);
+        assert_eq!(m.len(), 2);
+        assert_eq!(m[0].name, "Log in with Google");
+        assert_eq!(m[1].name, "gemini-api-key");
+        assert!(auth_methods(&json!({})).is_empty());
+    }
 
     #[test]
     fn lines_are_sliced_from_one() {

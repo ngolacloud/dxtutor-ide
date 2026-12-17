@@ -82,6 +82,37 @@ chmod +x "$G/gh"
 mkdir -p "$G/dxtutor-fake-agent"
 printf '#!/bin/sh\necho "fake agent ready in $(pwd)"\nread line\necho "agent got: $line"\nexit 3\n' > "$G/dxtutor-fake-agent/claude"
 chmod +x "$G/dxtutor-fake-agent/claude"
+# ADR-0010 A1: a FAKE `gemini` that speaks ACP (`--acp`) and refuses the session until it is «signed in»; with no
+# arguments (the catalogue's sign-in for the Gemini CLI) it signs in. It logs every ACP method it gets: the «acpAuth»
+# step checks dxtutor never called `authenticate`. Never the real one (the step runs only with this one first)
+cat > "$G/dxtutor-fake-agent/gemini.py" <<'PY'
+import json, os, sys
+here = os.path.dirname(os.path.abspath(__file__))
+mark, calls = os.path.join(here, "signed-in"), os.path.join(here, "calls")
+if "--acp" not in sys.argv:
+    print("fake gemini: signing in to your account")
+    open(mark, "w").close()
+    print("signed in")
+    sys.exit(0)
+def send(m):
+    sys.stdout.write(json.dumps(m) + "\n"); sys.stdout.flush()
+for line in sys.stdin:
+    m = json.loads(line)
+    meth, mid = m.get("method"), m.get("id")
+    with open(calls, "a") as f: f.write(str(meth) + "\n")
+    if mid is None: continue
+    if meth == "initialize":
+        send({"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": 1, "agentCapabilities": {},
+            "authMethods": [{"id": "vendor-login", "name": "Log in with your account"}]}})
+    elif meth == "session/new" and os.path.exists(mark):
+        send({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": "s1"}})
+    elif meth == "session/new":
+        send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32000, "message": "Authentication required"}})
+    else:
+        send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "not in the fake"}})
+PY
+printf '#!/bin/sh\nexec python3 -I "%s/dxtutor-fake-agent/gemini.py" "$@"\n' "$G" > "$G/dxtutor-fake-agent/gemini"
+chmod +x "$G/dxtutor-fake-agent/gemini"
 # A app sai com o código dela; o veredicto é o do relatório (uma app que caiu não o escreve).
 PATH="$G/dxtutor-fake-agent:$PATH" DXTUTOR_GH="$G/gh" DXTUTOR_SELFTEST="$T/report.json" DXTUTOR_SELFTEST_ONLY="$ONLY" \
   ./target/debug/dxtutor-ide "$T" || echo "selftest: a app saiu com o código $?" >&2

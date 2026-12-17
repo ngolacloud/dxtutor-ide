@@ -8,7 +8,7 @@ export const AGENTS_NOTES: FeatureNotes = {
   summary:
     "Corre o Claude Code, o Codex CLI, o Gemini CLI, o Aider ou o OpenCode num terminal do dxtutor: na pasta aberta ou numa worktree git só desse agente, num ramo novo. A faixa «Agentes», por cima da conversa do Co-Dev, mostra cada um com o estado e há quanto tempo corre. O agente é o programa do fabricante, com a tua conta: corre fora da política, da sandbox e da redacção do dxtutor, e o diálogo de aprovação di-lo.",
   code: ["src-tauri/src/agents.rs", "src-tauri/src/commands/agents.rs", "src-tauri/src/pty.rs", "src-tauri/src/acp_host.rs", "crates/tutor-agent/src/acp.rs", "ui-app/src/features/agents/"],
-  updated: "2026-12-14",
+  updated: "2026-12-16",
   actions: [
     {
       title: "Lançar um agente",
@@ -86,6 +86,29 @@ export const AGENTS_NOTES: FeatureNotes = {
         "Só na pasta aberta (não numa worktree) e só na app desktop.",
       ],
       covers: ["agents:acp-open", "agents:acp-send", "agents:acp-cancel", "agents:acp-stop", "agents:acp-dismiss"],
+    },
+    {
+      title: "Entrar na tua conta de um agente ACP",
+      where: ["separador do agente ACP › Entrar no <agente>…, Tentar outra vez"],
+      what: "Quando o agente diz que precisas de entrar na tua conta (ao abrir ou a meio da conversa), o separador mostra-o com as formas de entrar que ele oferece. «Entrar no <agente>…» abre o próprio programa do fabricante num terminal do dxtutor, e entras lá, no fluxo dele; depois, «Tentar outra vez» abre a conversa de novo. O dxtutor nunca entra por ti nem lê os tokens da tua conta.",
+      howTo: [
+        "Lança o agente pelo editor (ACP). Se ele pedir a entrada, o separador diz «Entrar no <agente>».",
+        "Carrega em «Entrar no <agente>…» e confirma no diálogo o comando do programa.",
+        "No terminal que abre, entra na tua conta (no Claude Code, escreve /login; no Gemini CLI, escolhe «Login with Google»; no Codex, segue a ligação do codex login).",
+        "Volta ao separador do agente e carrega em «Tentar outra vez».",
+      ],
+      flow: [
+        "O cliente ACP (`tutor_agent::acp`) lê os `authMethods` do `initialize`. Um erro `auth_required` (código −32000), ou um erro com as palavras de um programa que pede a entrada («Authentication required», «Please run /login», «Invalid API key», «401 Unauthorized»), volta como `ACP_AUTH_REQUIRED:`. O `acp_host` junta-lhe o agente, as palavras dele e as formas de entrar.",
+        "O dxtutor nunca chama o `authenticate` do agente: a entrada é sempre no programa do fabricante.",
+        "«Entrar no <agente>…» corre a linha de entrada do catálogo (`agents::login_command`: `claude`, `gemini`, `codex login`, `opencode auth login`) num terminal, pelo `agents_spawn` com `login`. O backend só a corre se for a linha aprovada. Vai à auditoria (`agents.login`) antes e com o resultado; sem auditoria não corre.",
+        "«Tentar outra vez» volta a lançar o agente pelo mesmo caminho de sempre (aprovação e `agents.acp.start`). Numa conversa viva, só tira o aviso, e reenvias o pedido.",
+      ],
+      tips: ["O que o agente fizer depois conta no teu próprio plano, não no do dxtutor."],
+      limits: [
+        "O dxtutor não sabe se a entrada correu bem: quem o diz é o agente, na tentativa seguinte.",
+        "O Aider não fala ACP, por isso não tem esta entrada.",
+      ],
+      covers: ["agents:acp-login", "agents:acp-retry"],
     },
   ],
 };

@@ -27,6 +27,10 @@ pub struct AgentSpec {
     /// W4: how the agent speaks the Agent Client Protocol, when it does — then its writes come to the
     /// editor as hunks ([`crate::acp_host`]) instead of reaching the disk behind the Dev's back
     pub acp: Option<AcpSpec>,
+    /// ADR-0010 A1: the arguments of `program` that let the person sign in to their own account, in the
+    /// vendor's own flow, in a terminal of dxtutor (`[]`: the program itself asks on its first run, or
+    /// with `/login`). dxtutor never reads, keeps or passes the account's tokens.
+    pub login: Option<&'static [&'static str]>,
 }
 
 /// The ACP entry point of an agent: a program (the agent itself with a flag, or its adapter) and its
@@ -51,6 +55,7 @@ pub const CATALOG: &[AgentSpec] = &[
             args: &[],
             install: "npm install -g @agentclientprotocol/claude-agent-acp",
         }),
+        login: Some(&[]),
     },
     AgentSpec {
         id: "codex-cli",
@@ -62,6 +67,7 @@ pub const CATALOG: &[AgentSpec] = &[
             args: &[],
             install: "npm install -g @agentclientprotocol/codex-acp",
         }),
+        login: Some(&["login"]),
     },
     AgentSpec {
         id: "gemini-cli",
@@ -73,6 +79,7 @@ pub const CATALOG: &[AgentSpec] = &[
             args: &["--acp"],
             install: "npm install -g @google/gemini-cli",
         }),
+        login: Some(&[]),
     },
     AgentSpec {
         id: "aider",
@@ -80,6 +87,7 @@ pub const CATALOG: &[AgentSpec] = &[
         program: "aider",
         install: "python3 -m pip install --user aider-install && aider-install",
         acp: None,
+        login: None,
     },
     AgentSpec {
         id: "opencode",
@@ -91,6 +99,7 @@ pub const CATALOG: &[AgentSpec] = &[
             args: &["acp"],
             install: "npm install -g opencode-ai",
         }),
+        login: Some(&["auth", "login"]),
     },
 ];
 
@@ -114,6 +123,9 @@ pub struct AgentCli {
     /// W4: the ACP entry point, when the agent has one
     #[serde(skip_serializing_if = "Option::is_none")]
     pub acp: Option<AcpCli>,
+    /// ADR-0010 A1: the arguments that open the vendor's sign-in (`None`: the agent has none here)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub login: Option<Vec<String>>,
 }
 
 /// An agent's ACP entry point and where it was found.
@@ -162,8 +174,26 @@ pub fn detect(path: &str) -> Vec<AgentCli> {
                 found: find_on(path, a.program).map(|p| p.display().to_string()),
                 install: a.install.into(),
             }),
+            login: s.login.map(|l| l.iter().map(|x| x.to_string()).collect()),
         })
         .collect()
+}
+
+/// ADR-0010 A1: the program and arguments that open `agent`'s sign-in, found on `path`, and the line
+/// the approval shows. Only the catalogue's: the UI names the agent, never a command.
+pub fn login_command(agent: &str, path: &str) -> Result<(PathBuf, Vec<String>, String), String> {
+    let s = spec(agent)?;
+    let args = s
+        .login
+        .ok_or_else(|| format!("{} has no sign-in that dxtutor can open", s.label))?;
+    let program = find_on(path, s.program)
+        .ok_or_else(|| format!("{} is not installed: {}", s.label, s.install))?;
+    let args: Vec<String> = args.iter().map(|x| x.to_string()).collect();
+    let shown = std::iter::once(program.display().to_string())
+        .chain(args.iter().cloned())
+        .collect::<Vec<_>>()
+        .join(" ");
+    Ok((program, args, shown))
 }
 
 /// The branch of an agent worktree.
@@ -237,6 +267,41 @@ mod tests {
         }
         assert!(spec("claude-code").is_ok());
         assert!(spec("rm -rf").is_err());
+    }
+
+    #[test]
+    fn the_sign_in_is_the_vendors_own_program_from_the_catalogue() {
+        let d = tempfile::tempdir().unwrap();
+        let bin = d.path().join("bin");
+        std::fs::create_dir(&bin).unwrap();
+        for p in ["codex", "claude"] {
+            // never run: only found
+            std::fs::write(bin.join(p), "#!/bin/sh\n").unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(bin.join(p), std::fs::Permissions::from_mode(0o755))
+                    .unwrap();
+            }
+        }
+        let path = bin.display().to_string();
+        let (prog, args, shown) = login_command("codex-cli", &path).unwrap();
+        assert_eq!(prog, bin.join("codex"));
+        assert_eq!(args, ["login"]);
+        assert_eq!(shown, format!("{} login", bin.join("codex").display()));
+        // Claude Code signs in with /login inside its own program
+        let (_, args, _) = login_command("claude-code", &path).unwrap();
+        assert!(args.is_empty());
+        // not installed, no sign-in, unknown: refused
+        assert!(login_command("gemini-cli", &path)
+            .unwrap_err()
+            .contains("not installed"));
+        assert!(login_command("aider", &path).is_err());
+        assert!(login_command("sh -c x", &path).is_err());
+        // every agent that speaks ACP can be signed in to
+        for s in CATALOG {
+            assert_eq!(s.acp.is_some(), s.login.is_some(), "{}", s.id);
+        }
     }
 
     #[test]

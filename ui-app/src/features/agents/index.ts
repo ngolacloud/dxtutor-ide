@@ -49,6 +49,9 @@ export const acp = makeAcpRuns({
   notifier: { toast },
   copy: (k, p) => t(k as AgentsKey, p),
   hunks: (session, review) => services.proposals?.externalHunks(session, review) ?? null,
+  // ADR-0010 A1: a entrada na conta é no programa do fabricante, num terminal do dxtutor
+  signIn: async (agent) => { const r = await agents.signIn(agent); if (r) openRun(r); },
+  cliOf: async (agent) => (await agents.detect(true)).find((c) => c.id === agent),
 });
 tauriAcp(desktopApp).onEvent((e) => { void acp.handle(e); });
 const acpViews = makeAcpViews(acp, (k, p) => t(k as AgentsKey, p));
@@ -151,6 +154,16 @@ registerActions({
   "agents:acp-open": { click: (c) => openAcp(c.on) },
   "agents:acp-send": { click: (c) => acpViews.send(c.on) },
   "agents:acp-cancel": { click: (c) => { void acp.cancel(c.on); } },
+  "agents:acp-login": { click: (c) => { void acp.signIn(c.on); } },
+  "agents:acp-retry": {
+    click: (c) => {
+      void acp.retry(c.on).then((r) => {
+        if (!r || r.id === c.on) return;
+        if (tabOf(c.on)) closeTab(c.on);
+        openAcp(r.id);
+      });
+    },
+  },
   "agents:acp-stop": { click: (c) => { c.stop(); void acp.stop(c.on); } },
   "agents:acp-dismiss": {
     click: (c) => {

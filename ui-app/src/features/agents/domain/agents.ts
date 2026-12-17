@@ -15,6 +15,9 @@ export interface AgentCli {
   install: string;
   /** W4: o ponto de entrada do Agent Client Protocol, quando o agente o tem (as escritas vêm ao editor) */
   acp?: AcpCli | null;
+  /** ADR-0010 A1: os argumentos do próprio programa que abrem a entrada na conta (`[]`: ele pergunta ao abrir,
+   *  ou com `/login`); ausente: o dxtutor não sabe abrir a entrada deste agente */
+  login?: string[] | null;
 }
 
 /** A worktree em que um agente trabalha (só quando a pessoa a pediu). */
@@ -82,6 +85,13 @@ export function terminalId(agent: string, n: number): string {
 export function startCommand(cli: AgentCli, cwd: string, worktreeCommand: string | null): string {
   const run = `cd ${quote(cwd)} && ${cli.found ?? cli.program}`;
   return worktreeCommand ? `${worktreeCommand}\n${run}` : run;
+}
+
+/** ADR-0010 A1: a linha da entrada na conta, tal como o backend a compõe (o `agents_spawn` só a corre se for esta);
+ *  `null` quando o agente não tem entrada no catálogo ou não está instalado. */
+export function loginCommand(cli: AgentCli): string | null {
+  if (!cli.login || !cli.found) return null;
+  return [cli.found, ...cli.login].join(" ");
 }
 
 export function quote(s: string): string {
