@@ -994,6 +994,22 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         if (task) { await wait(() => I().text(task.id).split("\n").some(l => l.includes("DATABASE_URL") && !l.includes("Executing task")), 5000); shown = I().text(task.id).split("\n").find(l => l.includes("DATABASE_URL") && !l.includes("Executing task")) || ""; }
         masked = shown.includes("••••") && !shown.includes("s3cr3tpass");
       }
+      /* ADR-0013 S6.6: an interactive shell masks a token that a program writes in two pieces 5 ms apart (two reads
+         of the PTY; before, each piece was masked alone and the whole token showed). The command builds the token, so
+         its echo never holds it. */
+      let split = { masked: false, leaked: true, line: "" };
+      if (R.term) {
+        const I = () => R.term!.inspect();
+        const tid = I().create(R.info.home);
+        await wait(() => /[$#%>] ?$/m.test(I().text(tid)), 10000);
+        I().write(tid, "python3 -c \"import string,sys,time;w=sys.stdout.write;w('token ghp_'+''.join(map(str,range(10))));sys.stdout.flush();time.sleep(0.005);w(string.ascii_lowercase[:10]+string.ascii_uppercase[:10]+' done\\n');sys.stdout.flush()\"\r");
+        /* the echo holds `' done`: the output is the line that starts with `token ` */
+        const outLine = () => I().text(tid).split("\n").find(l => l.startsWith("token ")) ?? "";
+        await wait(() => outLine().includes("done"), 10000);
+        const text = I().text(tid);
+        split = { masked: outLine().trimEnd() === "token •••• done", leaked: text.includes("0123456789") || text.includes("abcdefghij"), line: outLine().trimEnd() };
+        I().kill(tid);
+      }
       // the pre-commit hook (r23 hardening), by the palette's path: the dialog shows the exact file, the backend audits
       // the install before writing; then it is removed again (dxt is not on the self-test's PATH: it would block every
       // commit of the steps that follow, which is what it is for)
@@ -1014,8 +1030,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (viaHook.code === 0) await git("reset", "--hard", "HEAD~1");
       await sh("rm", ["-f", after.path]);
       const hook = { before: before.state, dialog: hookDialog && hookCmd.includes(before.path) && hookCmd.includes("dxt secret-scan --staged"), after: after.state, audited: hookRows, ran: hookRan, text: hookText.slice(0, 120) };
-      const out = { tfError, tfDiag, blockedCode: blocked.code, findings: report?.findings.map(f => `${f.file}:${f.line} ${f.rule}`), leaks, allowedCode: allowed.code, masked, shown: shown.slice(0, 80), hook };
-      if (!tfError || blocked.code === 0 || !report || !report.findings.some(f => f.file === "db.rs" && f.rule === "url-credentials") || leaks || allowed.code !== 0 || !masked) throw new Error("protect: " + JSON.stringify(out));
+      const out = { tfError, tfDiag, blockedCode: blocked.code, findings: report?.findings.map(f => `${f.file}:${f.line} ${f.rule}`), leaks, allowedCode: allowed.code, masked, shown: shown.slice(0, 80), split, hook };
+      if (!tfError || blocked.code === 0 || !report || !report.findings.some(f => f.file === "db.rs" && f.rule === "url-credentials") || leaks || allowed.code !== 0 || !masked || !split.masked || split.leaked) throw new Error("protect: " + JSON.stringify(out));
       if (hook.before !== "missing" || !hook.dialog || hook.after !== "installed" || hook.audited.length < 2 || !hook.ran) throw new Error("protect hook: " + JSON.stringify(out));
       return out;
     });

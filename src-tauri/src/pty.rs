@@ -273,6 +273,32 @@ impl Drop for Coalescer {
     }
 }
 
+/// How a terminal's output is masked on its way out (r23 F4a, ADR-0013 S6.6).
+enum Masking {
+    /// A task: a possible secret's start waits for the next read.
+    Task(tutor_protect::stream::Masker, Box<dyn Fn(String) + Send>),
+    /// An interactive shell: it waits at most `RETAIN`.
+    Shell(tutor_protect::stream::Retaining),
+}
+
+impl Masking {
+    fn push(&mut self, chunk: &str) {
+        match self {
+            Masking::Task(m, send) => send(m.push(chunk)),
+            Masking::Shell(r) => r.push(chunk),
+        }
+    }
+
+    /// Send what is held (the process ended). The shell's release thread is joined: nothing it
+    /// holds a copy of sends after this.
+    fn finish(self) {
+        match self {
+            Masking::Task(mut m, send) => send(m.flush()),
+            Masking::Shell(r) => r.finish(),
+        }
+    }
+}
+
 /// Open a PTY, spawn `cmd` on its slave, stream its output to `out`, and store the session under
 /// `id` (replacing a previous one with the same id).
 #[allow(clippy::too_many_arguments)]
@@ -333,34 +359,44 @@ fn spawn_with_command(
     thread::spawn(move || {
         let mut buf = [0u8; 16384];
         let mut carry: Vec<u8> = Vec::new();
-        // r23 F4a (X04): secrets in the output are masked before they reach the webview
-        // a task holds back a possible secret's start until the next read (a secret split between two
-        // reads is masked too); an interactive shell cannot wait — its echo comes a key at a time
-        let mut mask = if hold {
-            tutor_protect::stream::Masker::holding()
-        } else {
-            tutor_protect::stream::Masker::new()
-        };
-        let (batch, end) = match out {
-            Out::Event => (None, None),
+        // r23 F4a (X04): secrets in the output are masked before they reach the webview.
+        // A task holds back a possible secret's start until the next read; an interactive shell
+        // holds it for at most `RETAIN` (its echo comes a key at a time and cannot wait for a
+        // next read that may never come) — a secret split between two reads is masked in both.
+        let batch = match &out {
+            Out::Event => None,
             Out::Channel(ch) => {
                 let c = ch.clone();
-                let b = Coalescer::start(BATCH_WINDOW, move |text| {
+                Some(Arc::new(Coalescer::start(BATCH_WINDOW, move |text| {
                     let _ = c.send(ChannelMsg::Data(text));
-                });
-                (Some(b), Some(ch))
+                })))
             }
         };
-        let send = |data: String| {
-            if data.is_empty() {
-                return;
-            }
-            match &batch {
-                Some(b) => b.push(&data),
-                None => {
-                    let _ = app.emit("pty://data", DataEvent { id: &id, data });
+        let end = match out {
+            Out::Event => None,
+            Out::Channel(ch) => Some(ch),
+        };
+        let send = {
+            let (app, id, batch) = (app.clone(), id.clone(), batch.clone());
+            move |data: String| {
+                if data.is_empty() {
+                    return;
+                }
+                match &batch {
+                    Some(b) => b.push(&data),
+                    None => {
+                        let _ = app.emit("pty://data", DataEvent { id: &id, data });
+                    }
                 }
             }
+        };
+        let mut mask = if hold {
+            Masking::Task(tutor_protect::stream::Masker::holding(), Box::new(send))
+        } else {
+            Masking::Shell(tutor_protect::stream::Retaining::start(
+                tutor_protect::stream::RETAIN,
+                send,
+            ))
         };
         loop {
             match reader.read(&mut buf) {
@@ -371,18 +407,20 @@ fn spawn_with_command(
                     if cut == 0 {
                         continue;
                     }
-                    send(mask.push(&String::from_utf8_lossy(&carry[..cut])));
+                    mask.push(&String::from_utf8_lossy(&carry[..cut]));
                     carry.drain(..cut);
                 }
             }
         }
         if !carry.is_empty() {
-            send(mask.push(&String::from_utf8_lossy(&carry)));
+            mask.push(&String::from_utf8_lossy(&carry));
         }
-        send(mask.flush());
-        // the last output reaches the view before the exit does
+        // the last output reaches the view before the exit does: what is held, then the batch
+        mask.finish();
         if let Some(b) = batch {
-            b.finish();
+            if let Ok(b) = Arc::try_unwrap(b) {
+                b.finish();
+            }
         }
         let code = child.wait().map(|s| i64::from(s.exit_code())).unwrap_or(-1);
         if let Ok(mut map) = app.state::<PtyState>().0.lock() {
