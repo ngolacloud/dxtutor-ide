@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use rusqlite::{params, Connection};
 
-use crate::{Attempt, Class, Store};
+use crate::{Attempt, Class, Store, StoreError};
 
 /// Armazenamento SQLite. Abre (ou cria) a base e garante o esquema.
 pub struct SqliteStore {
@@ -58,46 +58,40 @@ impl SqliteStore {
 }
 
 impl Store for SqliteStore {
-    fn record_attempt(&mut self, a: Attempt) -> bool {
+    fn record_attempt(&mut self, a: Attempt) -> Result<bool, StoreError> {
         // INSERT OR IGNORE → idempotent on the PRIMARY KEY `id`.
-        let n = self
-            .conn
-            .execute(
-                "INSERT OR IGNORE INTO attempts
+        let n = self.conn.execute(
+            "INSERT OR IGNORE INTO attempts
                    (id, student, unit, version, passed, hints, feedback, ts)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                params![
-                    a.id,
-                    a.student,
-                    a.unit,
-                    a.version,
-                    a.passed as i64,
-                    a.hints_used as i64,
-                    a.feedback,
-                    a.ts,
-                ],
-            )
-            .unwrap_or(0);
-        n > 0
+            params![
+                a.id,
+                a.student,
+                a.unit,
+                a.version,
+                a.passed as i64,
+                a.hints_used as i64,
+                a.feedback,
+                a.ts,
+            ],
+        )?;
+        Ok(n > 0)
     }
 
-    fn attempts_of(&self, student: &str) -> Vec<Attempt> {
-        let mut stmt = match self.conn.prepare(
+    fn attempts_of(&self, student: &str) -> Result<Vec<Attempt>, StoreError> {
+        let mut stmt = self.conn.prepare(
             "SELECT id, student, unit, version, passed, hints, feedback, ts
                FROM attempts WHERE student = ?1 ORDER BY ts DESC",
-        ) {
-            Ok(s) => s,
-            Err(_) => return Vec::new(),
-        };
-        stmt.query_map(params![student], Self::row_to_attempt)
-            .map(|rows| rows.filter_map(Result::ok).collect())
-            .unwrap_or_default()
+        )?;
+        // a row that cannot be read is an error, never dropped
+        let rows = stmt.query_map(params![student], Self::row_to_attempt)?;
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }
 
-    fn class_failures(&self, class: &Class) -> HashMap<String, usize> {
+    fn class_failures(&self, class: &Class) -> Result<HashMap<String, usize>, StoreError> {
         let mut out = HashMap::new();
         if class.students.is_empty() {
-            return out;
+            return Ok(out);
         }
         // Build a parameter list for the enrolled students.
         let placeholders = class
@@ -110,23 +104,20 @@ impl Store for SqliteStore {
             "SELECT unit, COUNT(*) FROM attempts
                WHERE passed = 0 AND student IN ({placeholders}) GROUP BY unit"
         );
-        let mut stmt = match self.conn.prepare(&sql) {
-            Ok(s) => s,
-            Err(_) => return out,
-        };
+        let mut stmt = self.conn.prepare(&sql)?;
         let params: Vec<&dyn rusqlite::ToSql> = class
             .students
             .iter()
             .map(|s| s as &dyn rusqlite::ToSql)
             .collect();
-        if let Ok(rows) = stmt.query_map(params.as_slice(), |r| {
+        let rows = stmt.query_map(params.as_slice(), |r| {
             Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as usize))
-        }) {
-            for (unit, n) in rows.filter_map(Result::ok) {
-                out.insert(unit, n);
-            }
+        })?;
+        for row in rows {
+            let (unit, n) = row?;
+            out.insert(unit, n);
         }
-        out
+        Ok(out)
     }
 }
 
@@ -154,10 +145,14 @@ mod tests {
             attempt("a1", "ana", "u1", false, 1),
             attempt("a2", "rui", "u1", true, 2),
         ];
-        assert_eq!(s.sync(batch.clone()), 2);
-        assert_eq!(s.sync(batch), 0); // re-sync → no duplicates (durable idempotency)
-        assert_eq!(s.attempts_of("ana").len(), 1);
-        assert!(s.attempts_of("ana").iter().all(|a| a.student == "ana"));
+        assert_eq!(s.sync(batch.clone()).unwrap(), 2);
+        assert_eq!(s.sync(batch).unwrap(), 0); // re-sync → no duplicates (durable idempotency)
+        assert_eq!(s.attempts_of("ana").unwrap().len(), 1);
+        assert!(s
+            .attempts_of("ana")
+            .unwrap()
+            .iter()
+            .all(|a| a.student == "ana"));
 
         let class = Class {
             id: "t".into(),
@@ -165,7 +160,40 @@ mod tests {
             teacher: "p".into(),
             students: vec!["ana".into(), "rui".into()],
         };
-        s.record_attempt(attempt("a3", "ana", "loops", false, 3));
-        assert_eq!(s.class_failures(&class).get("loops"), Some(&1));
+        s.record_attempt(attempt("a3", "ana", "loops", false, 3))
+            .unwrap();
+        assert_eq!(s.class_failures(&class).unwrap().get("loops"), Some(&1));
+    }
+
+    /// E12 (B1 do ADR-0012): a failing base is an error, never «already there», «no attempts» or a dropped row.
+    #[test]
+    fn a_failing_base_is_an_error_not_an_answer() {
+        let mut s = SqliteStore::in_memory().unwrap();
+        s.conn.execute_batch("DROP TABLE attempts").unwrap();
+        assert!(s
+            .record_attempt(attempt("a1", "ana", "u1", true, 1))
+            .is_err());
+        assert!(s.sync(vec![attempt("a2", "ana", "u1", true, 2)]).is_err());
+        assert!(s.attempts_of("ana").is_err());
+        let class = Class {
+            id: "t".into(),
+            title: "T".into(),
+            teacher: "p".into(),
+            students: vec!["ana".into()],
+        };
+        assert!(s.class_failures(&class).is_err());
+    }
+
+    #[test]
+    fn a_row_that_cannot_be_read_is_an_error_not_dropped() {
+        let mut s = SqliteStore::in_memory().unwrap();
+        s.record_attempt(attempt("a1", "ana", "u1", true, 1))
+            .unwrap();
+        // a row the store did not write: `ts` is text, not a number
+        s.conn
+            .execute_batch("INSERT INTO attempts VALUES ('a2','ana','u1','v1',1,0,'','yesterday')")
+            .unwrap();
+        let e = s.attempts_of("ana").unwrap_err();
+        assert!(!e.to_string().is_empty());
     }
 }

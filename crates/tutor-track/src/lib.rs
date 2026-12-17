@@ -62,22 +62,46 @@ pub struct Attempt {
     pub ts: i64,
 }
 
+/// Uma falha do armazenamento (a base não abre, a tabela não existe, uma linha não se lê). Nunca se confunde com uma
+/// resposta: antes (E12 do `MIGRATION.md`, B1 do ADR-0012) uma base em falha dizia «já existia», «nenhuma tentativa» ou
+/// descartava a linha em silêncio.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoreError(pub String);
+
+impl std::fmt::Display for StoreError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "progress store: {}", self.0)
+    }
+}
+
+impl std::error::Error for StoreError {}
+
+impl From<rusqlite::Error> for StoreError {
+    fn from(e: rusqlite::Error) -> Self {
+        StoreError(e.to_string())
+    }
+}
+
 /// Contrato de armazenamento — a impl SQLite+sync substitui [`MemStore`] sem mudar a API.
 pub trait Store {
-    /// Regista uma tentativa. Devolve `true` se é nova, `false` se já existia (idempotente).
-    fn record_attempt(&mut self, a: Attempt) -> bool;
-    /// Aplica um lote (sync ao recuperar ligação); devolve o nº de tentativas NOVAS aplicadas.
-    fn sync(&mut self, batch: Vec<Attempt>) -> usize {
-        batch
-            .into_iter()
-            .filter(|a| self.record_attempt(a.clone()))
-            .count()
+    /// Regista uma tentativa. `Ok(true)` se é nova, `Ok(false)` se já existia (idempotente); uma falha da base é `Err`.
+    fn record_attempt(&mut self, a: Attempt) -> Result<bool, StoreError>;
+    /// Aplica um lote (sync ao recuperar ligação); devolve o nº de tentativas NOVAS aplicadas. Pára na primeira falha:
+    /// as anteriores ficaram, e reaplicar o lote inteiro é seguro (idempotente).
+    fn sync(&mut self, batch: Vec<Attempt>) -> Result<usize, StoreError> {
+        let mut applied = 0;
+        for a in batch {
+            if self.record_attempt(a)? {
+                applied += 1;
+            }
+        }
+        Ok(applied)
     }
     /// As tentativas de um aluno, mais recentes primeiro. **Só** as desse aluno (privacidade).
-    fn attempts_of(&self, student: &str) -> Vec<Attempt>;
+    fn attempts_of(&self, student: &str) -> Result<Vec<Attempt>, StoreError>;
     /// Padrões de erro de uma turma para o docente: por unidade, quantas tentativas falharam
     /// (só dos alunos inscritos na turma).
-    fn class_failures(&self, class: &Class) -> HashMap<String, usize>;
+    fn class_failures(&self, class: &Class) -> Result<HashMap<String, usize>, StoreError>;
 }
 
 /// Armazenamento em memória (prática offline + testes).
@@ -93,18 +117,18 @@ impl MemStore {
 }
 
 impl Store for MemStore {
-    fn record_attempt(&mut self, a: Attempt) -> bool {
+    fn record_attempt(&mut self, a: Attempt) -> Result<bool, StoreError> {
         use std::collections::hash_map::Entry;
-        match self.by_id.entry(a.id.clone()) {
+        Ok(match self.by_id.entry(a.id.clone()) {
             Entry::Occupied(_) => false, // idempotente: já aplicada
             Entry::Vacant(v) => {
                 v.insert(a);
                 true
             }
-        }
+        })
     }
 
-    fn attempts_of(&self, student: &str) -> Vec<Attempt> {
+    fn attempts_of(&self, student: &str) -> Result<Vec<Attempt>, StoreError> {
         let mut v: Vec<Attempt> = self
             .by_id
             .values()
@@ -112,10 +136,10 @@ impl Store for MemStore {
             .cloned()
             .collect();
         v.sort_by(|a, b| b.ts.cmp(&a.ts));
-        v
+        Ok(v)
     }
 
-    fn class_failures(&self, class: &Class) -> HashMap<String, usize> {
+    fn class_failures(&self, class: &Class) -> Result<HashMap<String, usize>, StoreError> {
         let enrolled: std::collections::HashSet<&str> =
             class.students.iter().map(String::as_str).collect();
         let mut out: HashMap<String, usize> = HashMap::new();
@@ -124,7 +148,7 @@ impl Store for MemStore {
                 *out.entry(a.unit.clone()).or_insert(0) += 1;
             }
         }
-        out
+        Ok(out)
     }
 }
 
@@ -153,40 +177,56 @@ mod tests {
             attempt("a2", "ana", "u1", true, 2),
         ];
         // First sync applies both.
-        assert_eq!(s.sync(batch.clone()), 2);
+        assert_eq!(s.sync(batch.clone()).unwrap(), 2);
         // Re-syncing the SAME batch (recovered connection) applies NONE — one submission each.
-        assert_eq!(s.sync(batch.clone()), 0);
-        assert_eq!(s.attempts_of("ana").len(), 2);
+        assert_eq!(s.sync(batch.clone()).unwrap(), 0);
+        assert_eq!(s.attempts_of("ana").unwrap().len(), 2);
         // A new attempt in a later batch is applied once.
-        assert_eq!(s.sync(vec![attempt("a3", "ana", "u2", true, 3)]), 1);
-        assert_eq!(s.sync(vec![attempt("a3", "ana", "u2", true, 3)]), 0);
+        assert_eq!(
+            s.sync(vec![attempt("a3", "ana", "u2", true, 3)]).unwrap(),
+            1
+        );
+        assert_eq!(
+            s.sync(vec![attempt("a3", "ana", "u2", true, 3)]).unwrap(),
+            0
+        );
     }
 
     #[test]
     fn a_student_cannot_see_another_students_records() {
         let mut s = MemStore::new();
-        s.record_attempt(attempt("a1", "ana", "u1", true, 1));
-        s.record_attempt(attempt("a2", "rui", "u1", false, 2));
-        let ana = s.attempts_of("ana");
+        s.record_attempt(attempt("a1", "ana", "u1", true, 1))
+            .unwrap();
+        s.record_attempt(attempt("a2", "rui", "u1", false, 2))
+            .unwrap();
+        let ana = s.attempts_of("ana").unwrap();
         assert_eq!(ana.len(), 1);
         assert!(ana.iter().all(|a| a.student == "ana"));
-        assert!(s.attempts_of("rui").iter().all(|a| a.student == "rui"));
+        assert!(s
+            .attempts_of("rui")
+            .unwrap()
+            .iter()
+            .all(|a| a.student == "rui"));
     }
 
     #[test]
     fn class_failures_aggregate_only_enrolled() {
         let mut s = MemStore::new();
-        s.record_attempt(attempt("a1", "ana", "loops", false, 1));
-        s.record_attempt(attempt("a2", "rui", "loops", false, 2));
-        s.record_attempt(attempt("a3", "zed", "loops", false, 3)); // NOT enrolled
-        s.record_attempt(attempt("a4", "ana", "loops", true, 4)); // passed → not a failure
+        s.record_attempt(attempt("a1", "ana", "loops", false, 1))
+            .unwrap();
+        s.record_attempt(attempt("a2", "rui", "loops", false, 2))
+            .unwrap();
+        s.record_attempt(attempt("a3", "zed", "loops", false, 3))
+            .unwrap(); // NOT enrolled
+        s.record_attempt(attempt("a4", "ana", "loops", true, 4))
+            .unwrap(); // passed → not a failure
         let class = Class {
             id: "t1".into(),
             title: "T1".into(),
             teacher: "prof".into(),
             students: vec!["ana".into(), "rui".into()],
         };
-        let f = s.class_failures(&class);
+        let f = s.class_failures(&class).unwrap();
         assert_eq!(f.get("loops"), Some(&2)); // ana + rui failed; zed excluded, pass excluded
     }
 }
