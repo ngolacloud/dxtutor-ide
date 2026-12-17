@@ -205,6 +205,54 @@ pub async fn project_apply(
     Ok(p)
 }
 
+/// The commit at `HEAD` of the repository `dir` is in, with the branch it was made on (none when `HEAD` is
+/// detached). `None` outside a repository or before its first commit.
+fn head_commit(dir: &Path) -> Option<tutor_board::project::Commit> {
+    let git = |args: &[&str]| {
+        std::process::Command::new("git")
+            .args(args)
+            .current_dir(dir)
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim_end().to_string())
+    };
+    let line = git(&["log", "-1", "--format=%H%x00%s%x00%ct"])?;
+    let mut f = line.splitn(3, '\0');
+    let (hash, subject, ct) = (f.next()?, f.next()?, f.next()?);
+    Some(tutor_board::project::Commit {
+        hash: hash.to_string(),
+        subject: subject.to_string(),
+        at: ct.trim().parse::<i64>().ok()? * 1000,
+        branch: git(&["symbolic-ref", "--short", "-q", "HEAD"]).filter(|b| !b.is_empty()),
+    })
+}
+
+/// Q3 phase 2 (ADR-0014 P2): links the commit at `HEAD` of `root` to its issues. See [`project_link_head`].
+fn link_head(
+    store: &mut ProjectStore,
+    root: &str,
+    actor: &str,
+) -> Result<Option<Project>, ProjectError> {
+    let Some(commit) = head_commit(Path::new(root)) else {
+        return Ok(None);
+    };
+    store.link_commits_if_project(root, actor, now_ms(), vec![commit])
+}
+
+/// Q3 phase 2 (ADR-0014 P2): the app calls this after each commit it makes. The commit at `HEAD` is linked
+/// to the issues its subject or its branch's name cites (`feature/DXT-12-…`) and to the issue that has the
+/// branch recorded. Only when the folder already has a Project — a commit never creates one (`None`). The
+/// page sends the folder, never a commit: the commit and the branch are read from git here.
+#[tauri::command]
+pub async fn project_link_head(
+    app: AppHandle,
+    root: String,
+) -> Result<Option<Project>, ProjectError> {
+    let root = root_of(&root)?;
+    link_head(&mut open(&app)?, &root, &actor(&root))
+}
+
 /// O que escolher o método `method` muda nas definições da pasta (Board B): o que passa aos valores
 /// do método e o que fica porque o utilizador o definiu. Não escreve nada — o «settings» com
 /// `method` aplica a mesma mudança. `lang`: a língua das sugestões de DoR/DoD (`pt`, senão inglês).
@@ -1191,6 +1239,72 @@ pub fn board_save(app: AppHandle, root: Option<String>, backlog: Backlog) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Q3 phase 2: the commit at HEAD is linked by its branch; a folder without a Project gets none.
+    #[test]
+    fn the_commit_at_head_is_linked_by_its_branch_and_never_creates_a_project() {
+        use std::process::Command;
+        let d = tempfile::tempdir().unwrap();
+        let g = |a: &[&str]| {
+            let o = Command::new("git")
+                .arg("-C")
+                .arg(d.path())
+                .args(a)
+                .output()
+                .unwrap();
+            assert!(
+                o.status.success(),
+                "git {a:?}: {}",
+                String::from_utf8_lossy(&o.stderr)
+            );
+        };
+        g(&["init", "-q", "-b", "main"]);
+        g(&["config", "user.email", "t@example.test"]);
+        g(&["config", "user.name", "T"]);
+        let root = d.path().display().to_string();
+        let db = tempfile::tempdir().unwrap();
+        let mut st = ProjectStore::open(&db.path().join("board.sqlite3")).unwrap();
+        // before the first commit, and without a Project: nothing
+        assert!(link_head(&mut st, &root, "W").unwrap().is_none());
+        std::fs::write(d.path().join("a.txt"), "1").unwrap();
+        g(&["add", "a.txt"]);
+        g(&["commit", "-q", "-m", "start"]);
+        assert!(link_head(&mut st, &root, "W").unwrap().is_none());
+        assert!(
+            st.read(&root).unwrap().is_none(),
+            "a commit never creates the Project"
+        );
+        // with a Project and an issue, a commit on its branch links even though the subject cites nothing
+        let p = st
+            .apply(
+                &root,
+                "W",
+                now_ms(),
+                serde_json::from_value(serde_json::json!({"op": "create_issue", "title": "cart"}))
+                    .unwrap(),
+            )
+            .unwrap();
+        let key = p.issues[0].key.clone();
+        g(&["checkout", "-q", "-b", &format!("feature/{key}-cart")]);
+        std::fs::write(d.path().join("a.txt"), "2").unwrap();
+        g(&["commit", "-q", "-am", "sum the lines"]);
+        let p = link_head(&mut st, &root, "W")
+            .unwrap()
+            .expect("the Project exists");
+        let links: Vec<&str> = p.issues[0]
+            .links
+            .iter()
+            .map(|l| l.reference.as_str())
+            .collect();
+        assert_eq!(links.len(), 1, "{links:?}");
+        assert_eq!(p.issues[0].links[0].title, "sum the lines");
+        // a detached HEAD has no branch: the subject alone decides
+        g(&["checkout", "-q", "--detach"]);
+        std::fs::write(d.path().join("a.txt"), "3").unwrap();
+        g(&["commit", "-q", "-am", "detached"]);
+        let p = link_head(&mut st, &root, "W").unwrap().unwrap();
+        assert_eq!(p.issues[0].links.len(), 1);
+    }
 
     #[test]
     fn the_sprint_plan_reads_the_folder_the_commits_and_the_branches() {
