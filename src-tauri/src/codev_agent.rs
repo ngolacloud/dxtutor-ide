@@ -5180,9 +5180,18 @@ mod tests {
             after_system, tok(after_system), a_tools, after_tools.len(), tok(a_tools), tok(after_system + a_tools),
             tools_bytes(std::slice::from_ref(&arch)),
         );
+        // The ceiling, not a ratio: the old mechanism reads the same CLAUDE.md, so a smaller file
+        // shrinks both sides (ADR-0009 H9.6 split it into docs/areas/). Measured on 2026-12-16:
+        // 30 528 bytes before the split, 25 557 after; the ceiling leaves room for ~3 KB more.
+        const CEILING: usize = 28 * 1024;
         assert!(
-            after_system + a_tools < (before_system + b_tools) / 2,
-            "the first request must at least halve"
+            after_system + a_tools <= CEILING,
+            "the first request grew to {} bytes (ceiling {CEILING}): move area-only text to docs/areas/",
+            after_system + a_tools
+        );
+        assert!(
+            after_system + a_tools < before_system + b_tools,
+            "the first request must stay smaller than with the old mechanism"
         );
     }
 
