@@ -44,7 +44,8 @@ export function makeInfraEngine(deps: InfraDeps): InfraEngine {
     if (envxHyd) return; envxHyd = true;
     if (Object.keys(persist.get<Record<string, unknown>>("envx6", {}) || {}).length) persist.set("envx6", {});
     const saved = { ...(persist.get<Record<string, unknown>>("envx7", {}) || {}) };
-    delete saved.st; delete saved.sec;
+    /* O1 do ADR-0015: o `hist` (promoções) já não existe; um `envx7` antigo deixa-o aqui e o próximo save não o leva */
+    delete saved.st; delete saved.sec; delete saved.hist;
     Object.assign(state.envx(), saved);
   }
   const saveEnv = (): void => persist.set("env5", state.envs());
