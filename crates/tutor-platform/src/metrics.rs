@@ -434,9 +434,7 @@ impl Api {
     /// against Loki 3.7.11, its `buildinfo` answers the bare object (Prometheus wraps the same path), and
     /// reading it through [`Api::get`] called every real Loki «not connected».
     pub fn get_body(&self, path: &str, params: &[(&str, &str)]) -> Result<Value, String> {
-        let agent = ureq::AgentBuilder::new()
-            .timeout(Duration::from_secs(15))
-            .build();
+        let agent = crate::http::agent(Duration::from_secs(15));
         let mut r = agent.get(&format!("{}{path}", self.url));
         for (k, v) in params {
             r = r.query(k, v);
@@ -447,24 +445,27 @@ impl Api {
             if self.username.is_some() {
                 tutor_protect::redact::learn_values([value["Basic ".len()..].to_string()]);
             }
-            r = r.set("Authorization", &value);
+            r = r.header("Authorization", &value);
         }
         let mask = |s: String| tutor_protect::redact::current().mask(&s);
-        let body: Value = match r.call() {
-            Ok(resp) => resp
-                .into_json()
-                .map_err(|e| format!("{} answered something that is not JSON: {e}", self.url))?,
-            Err(ureq::Error::Status(code, resp)) => {
-                let b: Value = resp.into_json().unwrap_or(Value::Null);
-                let words = b["error"].as_str().unwrap_or("");
-                return Err(mask(if words.is_empty() {
-                    format!("{} answered {code}", self.url)
-                } else {
-                    format!("{} answered {code}: {words}", self.url)
-                }));
-            }
+        let mut resp = match r.call() {
+            Ok(resp) => resp,
             Err(e) => return Err(mask(format!("{} is not reachable: {e}", self.url))),
         };
+        let code = resp.status().as_u16();
+        if code >= 400 {
+            let b: Value = resp.body_mut().read_json().unwrap_or(Value::Null);
+            let words = b["error"].as_str().unwrap_or("");
+            return Err(mask(if words.is_empty() {
+                format!("{} answered {code}", self.url)
+            } else {
+                format!("{} answered {code}: {words}", self.url)
+            }));
+        }
+        let body: Value = resp
+            .body_mut()
+            .read_json()
+            .map_err(|e| format!("{} answered something that is not JSON: {e}", self.url))?;
         Ok(body)
     }
 
