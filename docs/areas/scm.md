@@ -85,8 +85,15 @@ comando `git_*` com as regras do backend, e no fim o `exec` recusa `git`. Já pa
   `git_branch`), a tag do release/hotfix (`git_tag`, anotada; uma tag que existe nunca é movida) e o fim de um ramo do
   gitflow (`git_delete_branch`, `branch -d`, nunca `-D`). Nomes com ar de opção são recusados (`git::ref_arg_ok`); uma
   recusa chega ao aviso com as mesmas palavras de antes («git checkout: …»). `tutor_eval::git`.
+- **O commit e o merge** (`platform/desktop/git.ts`): o commit do pane, do Ctrl+Enter e dos auto-commits
+  (`git_commit_changes(root, message, paths, whole)`: o que já está no índice vai como está — os hunks em stage —, os
+  `paths` que lá não estão juntam-se quando foram postos inteiros ou com o índice vazio, como no VS Code; os trailers do
+  RF-T02 num parágrafo da mensagem; a identidade do git e o secret scan antes, e uma recusa do scan chega ao `guard`
+  partilhado com o mesmo texto de antes; devolve a linha de resumo do git) e o merge do grafo e do gitflow
+  (`git_merge_branch(root, src, message)`: `merge --no-ff -m … -- <ramo>`; em conflito fica a meio e abre o separador
+  Merge, outra falha é desfeita com `merge --abort`). `tutor_eval::git::commit_changes`/`merge_branch`.
 - Testes: `cargo test -p tutor-eval gitwork::opened gitwork::graph git::tests` (repositórios reais) e os passos `open`,
-  `graph` e `gitflow` do auto-teste.
+  `graph`, `commit`, `gitflow`, `merge3`, `scm` e `scmPaneButtons` do auto-teste.
 
 ## A IA nas acções git (fase 7a, `src-tauri/src/git_ai.rs`, `features/scm`, 2026-12-06)
 

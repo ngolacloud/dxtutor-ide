@@ -25,11 +25,11 @@ const failureText = (e: unknown): string => {
 import { services } from "../../app/services";
 
 export function installGit(ctx: DesktopContext): void {
-const { R, gitc, git, gitOk, enqueue, isReal, relOf, say } = ctx;
+const { R, gitc, enqueue, isReal, relOf, say } = ctx;
 /* ADR-0012: the backend runs these (rules in `tutor_eval::git`); a refusal reads like the old `gitOk` one —
    «git <op>: <git's words>» in at most 4 lines — so the toasts do not change */
-const gitRun = async (op: string, call: () => Promise<unknown>): Promise<void> => {
-  try { await call(); } catch (e) {
+const gitRun = async <T>(op: string, call: () => Promise<T>): Promise<T> => {
+  try { return await call(); } catch (e) {
     const out = String((e as { message?: unknown })?.message ?? e).trim();
     throw Object.assign(new Error(("git " + op + ": " + out).trim().split("\n").slice(0, 4).join(" · ")), { output: out });
   }
@@ -90,14 +90,11 @@ function realMerge(src: string, author?: string): CommitNode {
   const dst = BRANCH, m = `Merge ${src} into ${dst}`;
   enqueue(async () => {
     await undo.snapshot(`merge ${src} into ${dst}`);
-    const r = await git("merge", "--no-ff", "-m", m, src);
-    if (r.code !== 0) {
-      /* r23 F3 (UI-SCM-13): conflicts stay in progress and open the three-way merge tab; anything else is undone */
-      const conflicted = (await git("diff", "--name-only", "--diff-filter=U")).stdout.trim() !== "" && (await git("rev-parse", "-q", "--verify", "MERGE_HEAD")).code === 0;
-      if (conflicted) { await reloadDisk(); await syncGit(); void merge3.open(); toast(`merge of ${src} into ${dst} has conflicts — resolve them in the Merge tab`); return; }
-      await git("merge", "--abort");
-      throw new Error(`merge of ${src} into ${dst} failed: ${(r.stderr || r.stdout).trim().split("\n")[0]}`);
-    }
+    /* ADR-0012: the backend merges (`git_merge_branch`, rules in `tutor_eval::git::merge_branch`) — r23 F3
+       (UI-SCM-13): conflicts stay in progress and open the three-way merge tab; anything else is undone */
+    const failed = (e: unknown) => new Error(`merge of ${src} into ${dst} failed: ${String((e as { message?: unknown })?.message ?? e).trim().split("\n")[0]}`);
+    const r = await gitc.mergeBranch(R.root!, src, m).catch((e: unknown) => Promise.reject(failed(e)));
+    if (r.kind === "conflicts") { await reloadDisk(); await syncGit(); void merge3.open(); toast(`merge of ${src} into ${dst} has conflicts — resolve them in the Merge tab`); return; }
     await reloadDisk();
     await syncGit();
   });
@@ -124,18 +121,17 @@ commit(msg, author, _commit) {
     /* r23 F3 (UI-SCM-10): what is already in the index (hunks staged in the pane, or by hand) is committed as it
        is — the files staged whole join it, and without any, nothing else is added (like VS Code) */
     await undo.snapshot(`commit: ${m}`);
-    const inIndex = new Set((await git("diff", "--cached", "--name-only")).stdout.split("\n").map(x => x.trim()).filter(Boolean));
-    const add = rels.filter(p => !inIndex.has((R.prefix || "") + p));
-    if (add.length && (fileStaged || !inIndex.size)) await gitOk("add", "-A", "--", ...add);
-    const a = ["commit", "-m", m];
-    // RF-T02: the model that helped and the issue, as trailers; the author is the human
+    // RF-T02: the model that helped and the issue, as trailers (a paragraph of their own); the author is the human
     const model = by ? agentStore.providers[agentStore.provider]?.model || by : null;
     const trailers = assistTrailers(m, model);
-    if (trailers.length) a.push("-m", trailers.join("\n"));
-    /* r23 F4a (X03): the backend runs the secret scan first; a blocked commit asks the human (with a reason) */
-    let c;
+    const message = trailers.length ? `${m}\n\n${trailers.join("\n")}` : m;
+    /* ADR-0012: the backend commits (`git_commit_changes`): what is already in the index as it is, the files
+       staged whole join it, and without any, the pane's files (like VS Code) — r23 F4a (X03): the secret scan
+       first; a blocked commit asks the human (with a reason) */
+    const run = () => gitRun("commit", () => gitc.commitChanges(R.root!, message, rels, fileStaged));
+    let c: string;
     try {
-      c = await (services.protect ? services.protect.guard(() => gitOk(...a)) : gitOk(...a));
+      c = await (services.protect ? services.protect.guard(run) : run());
     } catch (e) {
       /* UI phase 7a: the refusal stays under the button with «Fix with AI» (the toast of `enqueue` still says it) */
       gitAi.commitFailed(failureText(e), rels);
@@ -145,7 +141,7 @@ commit(msg, author, _commit) {
     await syncGit();
     /* ADR-0014 P2: the commit links to its issues by its branch too (Rust reads HEAD; never creates a Project) */
     void services.project?.linkHead();
-    say(c.stdout.split("\n")[0]);
+    say(c);
   });
   return r;
 },

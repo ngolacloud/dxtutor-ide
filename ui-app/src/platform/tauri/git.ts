@@ -3,6 +3,9 @@
 import { invoke, type Invoker } from "./core";
 
 /** `tutor_eval::git::GitCommit` (o último `max` de `git log --all`, mais recente primeiro). */
+/** como acabou um merge: feito, ou parado nos conflitos (o merge fica a meio) — ADR-0012 */
+export type MergeOutcome = { kind: "merged" } | { kind: "conflicts"; files: string[] };
+
 export interface GitCommit {
   hash: string;
   short: string;
@@ -37,6 +40,12 @@ export const gitClient = (inv: Invoker = invoke) => ({
   tag: (root: string, tag: string, message: string): Promise<void> => inv<void>("git_tag", { root, tag, message }),
   /** apaga um ramo já fundido (`branch -d`, nunca `-D`) — ADR-0012 */
   deleteBranch: (root: string, name: string): Promise<void> => inv<void>("git_delete_branch", { root, name }),
+  /** o commit do Source Control: o índice como está, mais os `paths` (relativos à pasta) inteiros (`whole`) ou com o
+   *  índice vazio; o secret scan antes. Devolve a linha de resumo do git — ADR-0012 */
+  commitChanges: (root: string, message: string, paths: string[], whole: boolean): Promise<string> =>
+    inv<string>("git_commit_changes", { root, message, paths, whole }),
+  /** o merge de um ramo no actual (`merge --no-ff`); em conflito fica a meio, outra falha é desfeita — ADR-0012 */
+  mergeBranch: (root: string, src: string, message: string): Promise<MergeOutcome> => inv<MergeOutcome>("git_merge_branch", { root, src, message }),
   /** o grafo: o ramo actual, os últimos commits de todas as refs com os ficheiros, os ramos e as tags — ADR-0012 */
   graph: (root: string): Promise<GitGraph> => inv<GitGraph>("git_graph", { root }),
   /** a pasta aberta no repositório e o que difere do HEAD debaixo dela (null: não é um repositório) — ADR-0012 */
