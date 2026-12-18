@@ -1533,6 +1533,18 @@ pub fn rollout(
         on(&last_words(&ns.stderr));
     }
     out.ok = ok;
+    // ADR-0015: a long rollout says what kept its credential alive (and what did not)
+    if let Some(c) = &creds {
+        if c.renewals() > 0 {
+            on(&format!(
+                "· the Vault lease was renewed {} time(s) during the rollout",
+                c.renewals()
+            ));
+        }
+        if let Some(e) = c.renew_error() {
+            on(&format!("· the Vault lease could not be renewed: {e}"));
+        }
+    }
     Ok(out)
 }
 

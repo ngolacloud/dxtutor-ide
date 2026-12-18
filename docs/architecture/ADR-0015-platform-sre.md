@@ -25,7 +25,7 @@ adiadas até o dono as reabrir; não se inventa uma fonte de dados.
 | Id | O quê | Estado |
 |---|---|---|
 | O1 | Sair o `ENVX.hist` (já não é escrito) | feita (#329, 2026-12-17) |
-| O… | Renovar o lease do Vault durante um rollout longo | por fazer |
+| O… | Renovar o lease do Vault durante um rollout longo | feita (2026-12-18); a prova com um Vault real e um rollout longo fica para a checklist |
 | O… | Autenticação básica no Prometheus/Loki | feita (#341, 2026-12-17); a prova com o proxy do dono fica para a checklist |
 | O… | Blue-green no deploy guiado | por fazer |
 | O… | Terragrunt no pipeline de IaC | por fazer |

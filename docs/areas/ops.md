@@ -155,6 +155,11 @@ kubeconfig da pessoa: o deploy corre com um token que o motor de segredos do Kub
   alvo; nunca o deixes passar por um `..target.clone()`) e as leituras de conselho do canary chamadas de fora
   (`deploy_canary_status` → `found`/`analyse`); o `found` DENTRO do `remove` corre com ela, é a mesma operação.
 - **Um lease por operação, revogado no `Drop`** (e o ficheiro apagado), mesmo quando a operação falha a meio.
+- **Renovado enquanto a operação corre** (ADR-0015): um rollout de vários Deployments (cada `rollout status` espera até
+  180 s) pode durar mais do que o TTL. Um lease renovável é renovado por uma thread a meio do TTL (`sys/leases/renew`, o
+  mesmo incremento; o token é o da pessoa, lido uma vez), mais cedo depois de uma falha; o `Drop` pára-a ANTES de revogar.
+  O max TTL do papel continua a mandar: quando o Vault já não estende (`lease_duration` 0) a thread acaba. O fim do
+  rollout diz quantas vezes renovou e porque falhou, se falhou. Testes: `cargo test -p tutor-platform keeper_tests`.
 - **A verificação `credentials` vive no passo da Identidade** (`STEP_GATES` na UI), não nas Verificações, e **não é
   dispensável**: sem `kubeCreds` fica `skipped`; o Vault não emitir, ou o cluster recusar o token (`Unauthorized`/`401`/
   `forbidden`), é `failed` e bloqueia — cair no kubeconfig do humano em silêncio é o que isto evita. Um cluster que não

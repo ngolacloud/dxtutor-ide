@@ -745,6 +745,31 @@ pub fn revoke_lease(store: &dyn Store, t: &Target, lease_id: &str) -> Result<(),
     Ok(())
 }
 
+/// The signed-in token for `t`, for work that outlives the borrow of the store (the lease keeper of a
+/// long rollout, ADR-0015): it never leaves this crate.
+pub(crate) fn token_for(store: &dyn Store, t: &Target) -> Result<String, String> {
+    token_of(store, t)
+}
+
+/// Extends a lease by `increment` seconds (`sys/leases/renew`) and returns the TTL Vault granted — less
+/// than asked when the role's max TTL caps it, 0 when nothing is left to extend.
+pub fn renew_lease_with(
+    t: &Target,
+    token: &str,
+    lease_id: &str,
+    increment: u64,
+) -> Result<u64, String> {
+    let v = call(
+        t,
+        Some(token),
+        "PUT",
+        "sys/leases/renew",
+        Some(json!({ "lease_id": lease_id, "increment": increment })),
+    )?
+    .ok_or("Vault no longer has this lease")?;
+    Ok(v["lease_duration"].as_u64().unwrap_or(0))
+}
+
 /// The leases held now (ids).
 pub fn held_leases() -> Vec<String> {
     let mut v: Vec<String> = leases().lock().unwrap().keys().cloned().collect();
