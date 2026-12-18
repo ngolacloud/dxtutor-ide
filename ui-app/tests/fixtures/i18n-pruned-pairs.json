@@ -1342,5 +1342,157 @@
 [
 "Tudo aqui é simulado no browser. Na aplicação desktop, as mesmas duas definições — socket e KUBECONFIG — comandam o runtime e o cluster reais.",
 "Everything here is simulated in the browser. In the desktop app the same two settings — socket and KUBECONFIG — drive the real runtime and cluster."
+],
+[
+"Procurar issues",
+"Search issues"
+],
+[
+"Só as minhas",
+"Only my issues"
+],
+[
+"Faixas",
+"Swimlanes"
+],
+[
+"Sincronizar commits",
+"Sync commits"
+],
+[
+"Ligar os commits que citam chaves de issues",
+"Link the commits that cite issue keys"
+],
+[
+"Ainda não há issues.",
+"No issues yet."
+],
+[
+"Cria a primeira em baixo, ou aceita propostas do Studio no Backlog.",
+"Create the first one below, or accept proposals from the Studio in the Backlog."
+],
+[
+"Nova issue — escreve um título e carrega Enter",
+"New issue — type a title and press Enter"
+],
+[
+"— as propostas esperam aqui até as aceitares ou descartares",
+"— proposals wait here until you accept or dismiss them"
+],
+[
+"Critérios de aceitação",
+"Acceptance criteria"
+],
+[
+"Desenvolvimento",
+"Development"
+],
+[
+"Criar ramo",
+"Create branch"
+],
+[
+"Ainda nenhum commit cita esta issue.",
+"No commits cite this issue yet."
+],
+[
+"Comenta e carrega Enter",
+"Comment and press Enter"
+],
+[
+"O que e porquê",
+"What and why"
+],
+[
+"motivo (vazio = não bloqueada)",
+"reason (empty = not blocked)"
+],
+[
+"Tempo de ciclo",
+"Cycle time"
+],
+[
+"Débito",
+"Throughput"
+],
+[
+"Fluxo cumulativo",
+"Cumulative flow"
+],
+[
+"O que correu bem",
+"What went well"
+],
+[
+"O que melhorar",
+"What to improve"
+],
+[
+"Acrescenta e carrega Enter",
+"Add and press Enter"
+],
+[
+"Enviar as acções para a caixa de entrada",
+"Send the actions to the inbox"
+],
+[
+"Prefixo das chaves",
+"Issue key prefix"
+],
+[
+"Definition of Ready (um item por linha)",
+"Definition of Ready (one item per line)"
+],
+[
+"Definition of Done (um item por linha)",
+"Definition of Done (one item per line)"
+],
+[
+"A abrir o projecto…",
+"Opening the project…"
+],
+[
+"Não foi possível abrir o projecto",
+"Could not open the project"
+],
+[
+"O projecto (issues, sprints, releases e relatórios) fica na base SQLite da app desktop. Abre uma pasta na app desktop para planear e acompanhar o trabalho aqui.",
+"The project (issues, sprints, releases and reports) is stored in the desktop app's SQLite database. Open a folder in the desktop app to plan and track its work here."
+],
+[
+"O backlog está vazio.",
+"The backlog is empty."
+],
+[
+"Ainda nada planeado.",
+"Nothing planned yet."
+],
+[
+"Nova release",
+"New release"
+],
+[
+"Ainda não há releases planeadas.",
+"No releases planned yet."
+],
+[
+"Aparece quando as issues chegam a Feito (de entrar em Em curso até Feito).",
+"Appears once issues reach Done (from entering In Progress to Done)."
+],
+[
+"Issues terminadas por semana, quando a primeira estiver feita.",
+"Issues finished per week, once the first one is done."
+],
+[
+"Precisa de pelo menos dois dias de histórico.",
+"Needs at least two days of history."
+],
+[
+"Pontos terminados por sprint fechada, quando houver uma fechada.",
+"Points finished per closed sprint, once one is closed."
+],
+[
+"A calcular os relatórios a partir do histórico…",
+"Computing the reports from the history…"
 ]
 ]

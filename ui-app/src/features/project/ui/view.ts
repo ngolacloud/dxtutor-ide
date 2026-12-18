@@ -8,10 +8,12 @@
 
 import type { IssueDrift } from "../domain/drift";
 import { translator } from "../../../app/i18n";
+import { PROJECT_VIEW_MESSAGES } from "./view-messages";
 import { PROJECT_DRIFT_MESSAGES } from "./drift-messages";
 import { PROJECT_METHOD_MESSAGES } from "./method-messages";
 const dt = translator(PROJECT_DRIFT_MESSAGES);
 const mt = translator(PROJECT_METHOD_MESSAGES);
+const vt = translator(PROJECT_VIEW_MESSAGES);
 import { esc } from "../../../core";
 import type { ProjectService, ProjectState } from "../application/project-service";
 import {
@@ -112,13 +114,13 @@ function board(st: ProjectState, p: Project, now: number): string {
   const chip = (action: string, on: string, label: string, active: boolean) =>
     `<button class="pj-chip${active ? " on" : ""}" data-action="${action}" data-on="${on}"><span>${label}</span></button>`;
   const tools = `<div class="pj-tools">
-    <input class="pj-search" placeholder="Search issues" value="${esc(st.filters.q)}" data-action="pj-search">
-    ${chip("pj-quick", "mine", "Only my issues", st.filters.quick.includes("mine"))}${chip("pj-quick", "bugs", "Bugs", st.filters.quick.includes("bugs"))}${chip("pj-quick", "blocked", "Blocked", st.filters.quick.includes("blocked"))}
-    <span class="sp"></span><span class="pj-dim">Swimlanes</span>${chip("pj-swim", "epic", "epic", st.swim === "epic")}${chip("pj-swim", "assignee", "assignee", st.swim === "assignee")}${chip("pj-swim", "none", "none", st.swim === "none")}
-    <button class="pj-btn" data-action="pj-sync" title="Link the commits that cite issue keys"><span>Sync commits</span></button>
+    <input class="pj-search" placeholder="${vt("searchIssues")}" value="${esc(st.filters.q)}" data-action="pj-search">
+    ${chip("pj-quick", "mine", vt("onlyMine"), st.filters.quick.includes("mine"))}${chip("pj-quick", "bugs", "Bugs", st.filters.quick.includes("bugs"))}${chip("pj-quick", "blocked", "Blocked", st.filters.quick.includes("blocked"))}
+    <span class="sp"></span><span class="pj-dim">${vt("swimlanes")}</span>${chip("pj-swim", "epic", "epic", st.swim === "epic")}${chip("pj-swim", "assignee", "assignee", st.swim === "assignee")}${chip("pj-swim", "none", "none", st.swim === "none")}
+    <button class="pj-btn" data-action="pj-sync" title="${vt("syncCommitsTitle")}"><span>${vt("syncCommits")}</span></button>
   </div>`;
   if (!p.issues.length) {
-    return tools + `<div class="pj-empty"><b>No issues yet.</b><p>Create the first one below, or accept proposals from the Studio in the Backlog.</p>${newIssue(null)}</div>`;
+    return tools + `<div class="pj-empty"><b>${vt("noIssues")}</b><p>${vt("noIssuesHint")}</p>${newIssue(null)}</div>`;
   }
   const cols = STATES.map((s) => {
     const w = wipOf(p, issues, s);
@@ -134,7 +136,7 @@ function board(st: ProjectState, p: Project, now: number): string {
 }
 
 const newIssue = (sprint: string | null): string =>
-  `<div class="pj-new"><input class="pj-input" placeholder="New issue — type a title and press Enter" data-action="pj-new" data-on="${esc(sprint ?? "")}"></div>`;
+  `<div class="pj-new"><input class="pj-input" placeholder="${vt("newIssue")}" data-action="pj-new" data-on="${esc(sprint ?? "")}"></div>`;
 
 function backlogView(p: Project): string {
   const b = backlog(p);
@@ -153,7 +155,7 @@ function backlogView(p: Project): string {
       <button class="pj-icon" title="Move down" data-action="pj-down" data-on="${esc(i.key)}|${esc(list[k + 2]?.key ?? "")}"${k === list.length - 1 ? " disabled" : ""}>↓</button>
     </div>`;
   const inbox = p.inbox.length
-    ? `<div class="pj-card-box accent"><div class="pj-sec"><span>Inbox</span> <span class="pj-dim">— proposals wait here until you accept or dismiss them</span></div>${p.inbox
+    ? `<div class="pj-card-box accent"><div class="pj-sec"><span>Inbox</span> <span class="pj-dim">${vt("inboxHint")}</span></div>${p.inbox
         .map(
           (x) => `<div class="pj-row"><span class="pj-kind k-${x.kind}">${KIND_MARK[x.kind]}</span><span class="pj-row-t">${esc(x.title)}</span><span class="pj-dim">${esc(x.source)}</span><span class="pj-pts">${x.points ?? "–"}</span>
           <button class="pj-btn pri" data-action="pj-accept" data-on="${x.id}"><span>Accept</span></button><button class="pj-btn" data-action="pj-dismiss" data-on="${x.id}"><span>Dismiss</span></button></div>`,
@@ -164,11 +166,11 @@ function backlogView(p: Project): string {
     .map(
       ({ sprint, issues }) => `<div class="pj-sec"><span>${esc(sprint.name)}</span> <span class="pj-dim">${sprint.state} · ${issues.reduce((n, i) => n + (i.points ?? 0), 0)} pts${
         sprint.capacity ? " of " + sprint.capacity : ""
-      }</span></div>${issues.map((i, k) => row(i, k, issues)).join("") || `<div class="pj-dim pj-pad">Nothing planned yet.</div>`}`,
+      }</span></div>${issues.map((i, k) => row(i, k, issues)).join("") || `<div class="pj-dim pj-pad">${vt("nothingPlanned")}</div>`}`,
     )
     .join("");
   return `${inbox}${sections}<div class="pj-sec"><span>Backlog</span> <span class="pj-dim">${b.unplanned.length} issues · ranked</span></div>${
-    b.unplanned.map((i, k) => row(i, k, b.unplanned)).join("") || `<div class="pj-dim pj-pad">The backlog is empty.</div>`
+    b.unplanned.map((i, k) => row(i, k, b.unplanned)).join("") || `<div class="pj-dim pj-pad">${vt("backlogEmpty")}</div>`
   }${newIssue(null)}`;
 }
 
@@ -225,7 +227,7 @@ function issuePanel(st: ProjectState, p: Project, now: number): string {
       <label><span>Class of service</span>${sel("cos", COS, i.cos)}</label>
       <label><span>Assignee</span>${txt("assignee", i.assignee, "name")}</label><label><span>Pair</span>${txt("pair", i.pair, "name")}</label>
       <label><span>Epic</span>${txt("epic", i.epic, "epic")}</label>
-      <label><span>Blocked</span><input class="pj-input" data-action="pj-field" data-on="blocked" value="${esc(i.blocked ?? "")}" placeholder="reason (empty = not blocked)"></label>
+      <label><span>Blocked</span><input class="pj-input" data-action="pj-field" data-on="blocked" value="${esc(i.blocked ?? "")}" placeholder="${vt("blockedReason")}"></label>
     </div>
     <div class="pj-sec"><span>User story</span></div>
     <div class="pj-grid2">
@@ -239,8 +241,8 @@ function issuePanel(st: ProjectState, p: Project, now: number): string {
     ${processBlock(st, p, fmtDate)}
     <label class="pj-wide"><span>Co-Dev budget (USD) · spent $${i.spentUsd.toFixed(2)}${i.budgetUsd !== null ? ` of $${i.budgetUsd.toFixed(2)}` : ""}</span><input class="pj-input" type="number" min="0" step="0.5" data-action="pj-field" data-on="budget_usd" value="${i.budgetUsd ?? ""}" placeholder="no limit"></label>
     <div class="pj-sec"><span>Description</span></div>
-    <textarea class="pj-input pj-desc" data-action="pj-field" data-on="description" placeholder="What and why">${esc(i.description)}</textarea>
-    <div class="pj-sec"><span>Acceptance criteria</span></div>
+    <textarea class="pj-input pj-desc" data-action="pj-field" data-on="description" placeholder="${vt("whatAndWhy")}">${esc(i.description)}</textarea>
+    <div class="pj-sec"><span>${vt("acceptance")}</span></div>
     ${i.acceptance
       .map(
         (c, k) => `<div class="pj-check"><input type="checkbox"${c.done ? " checked" : ""} data-action="pj-crit" data-on="${k}"><span>${esc(c.text)}</span><button class="pj-icon" title="Remove" data-action="pj-crit-del" data-on="${k}">✕</button></div>`,
@@ -272,13 +274,13 @@ function issuePanel(st: ProjectState, p: Project, now: number): string {
             .join("")}`
         : ""
     }
-    <div class="pj-sec"><span>Development</span></div>
+    <div class="pj-sec"><span>${vt("development")}</span></div>
     <div class="pj-dev">${
       i.branch
         ? `<div><span class="pj-dim">Branch</span> <code>${esc(i.branch)}</code></div>`
-        : `<button class="pj-btn" data-action="pj-branch" title="git checkout -b ${esc(branchName(i))}"><span>Create branch</span></button> <code class="pj-dim">git checkout -b ${esc(branchName(i))}</code>`
+        : `<button class="pj-btn" data-action="pj-branch" title="git checkout -b ${esc(branchName(i))}"><span>${vt("createBranch")}</span></button> <code class="pj-dim">git checkout -b ${esc(branchName(i))}</code>`
     }
-      <div class="pj-dim">${commits.length ? "" : "No commits cite this issue yet."}</div>
+      <div class="pj-dim">${commits.length ? "" : vt("noCommits")}</div>
       ${commits.map((c) => `<div class="pj-li"><code>${esc(c.ref.slice(0, 7))}</code> ${esc(c.title)}</div>`).join("")}
       ${
         d && d.changeSets.length
@@ -295,7 +297,7 @@ function issuePanel(st: ProjectState, p: Project, now: number): string {
       }
       <button class="pj-btn" data-action="pj-audit" title="Every Co-Dev action on this issue: who asked, the mode, who decided and when (JSON)"><span>Export audit log</span></button></div>
     <div class="pj-sec"><span>Activity</span></div>
-    <input class="pj-input" placeholder="Comment and press Enter" data-action="pj-comment">
+    <input class="pj-input" placeholder="${vt("comment")}" data-action="pj-comment">
     ${
       d
         ? d.activity
@@ -313,11 +315,11 @@ function issuePanel(st: ProjectState, p: Project, now: number): string {
 /** The whole tab for the current state. */
 export function renderProject(st: ProjectState, now: number): string {
   if (st.status === "unavailable") {
-    return `<div class="pj"><div class="pj-empty"><b>Project</b><p>The project (issues, sprints, releases and reports) is stored in the desktop app's SQLite database. Open a folder in the desktop app to plan and track its work here.</p></div></div>`;
+    return `<div class="pj"><div class="pj-empty"><b>Project</b><p>${vt("browserOnly")}</p></div></div>`;
   }
-  if (st.status === "error") return `<div class="pj"><div class="pj-empty"><b>Could not open the project</b><p>${esc(st.error ?? "")}</p><button class="pj-btn" data-action="pj-reload"><span>Try again</span></button></div></div>`;
+  if (st.status === "error") return `<div class="pj"><div class="pj-empty"><b>${vt("openFailed")}</b><p>${esc(st.error ?? "")}</p><button class="pj-btn" data-action="pj-reload"><span>Try again</span></button></div></div>`;
   const p = st.project;
-  if (!p) return `<div class="pj"><div class="pj-empty pj-dim">Opening the project…</div></div>`;
+  if (!p) return `<div class="pj"><div class="pj-empty pj-dim">${vt("opening")}</div></div>`;
   const body: Record<View, () => string> = {
     board: () => board(st, p, now),
     backlog: () => backlogView(p),
