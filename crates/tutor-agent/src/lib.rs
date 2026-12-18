@@ -32,6 +32,7 @@ pub mod context;
 pub mod cost;
 pub mod extensions;
 pub mod hooks;
+mod http;
 pub mod hunks;
 pub mod integrity;
 pub mod issue_prompt;
