@@ -34,23 +34,18 @@ const termLine = (t: string, e?: boolean) => ctx.termLine(t, e);
 /* ───── git ───── */
 async function syncGit(): Promise<void> {
   if (!R.git) return;
-  const head = (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim();
-  /* r23 F3: --name-only traz os ficheiros de cada commit (o detalhe do grafo e a pesquisa `file:`); o separador de
-     registo vai à cabeça porque a lista de ficheiros vem depois do formato */
-  const lg = await git("log", "--all", "--date-order", "-n", "400", "--name-only", "--format=%x1e%H%x1f%P%x1f%an%x1f%at%x1f%s");
-  const heads = (await git("for-each-ref", "--format=%(refname:short)%1f%(objectname)", "refs/heads")).stdout.trim().split("\n").filter(Boolean).map(l => l.split("\x1f"));
-  const tags = (await git("for-each-ref", "--format=%(refname:short)%1f%(objectname)%1f%(*objectname)", "refs/tags")).stdout.trim().split("\n").filter(Boolean).map(l => l.split("\x1f"));
+  /* ADR-0012: the backend reads the graph (`git_graph`: rev-parse, `git log --all --name-only`, the branches and the
+     tags) — r23 F3: each commit's files serve the graph's detail and the `file:` search */
+  const G = await gitc.graph(R.root!);
+  const head = G.head;
   const s = (h: string) => h.slice(0, 7), c: Record<string, CommitNode> = {}, order: string[] = [];
-  lg.stdout.split("\x1e").map(x => x.trim()).filter(Boolean).forEach(x => {
-    const [head, ...names] = x.split("\n");
-    const [h, p, a, t, m] = head.split("\x1f");
-    const files = names.map(n => n.trim()).filter(Boolean);
-    c[s(h)] = { h: s(h), m: m || "", p: (p || "").split(" ").filter(Boolean).map(s).filter(Boolean), b: null, a: a || "", t: (+t || 0) * 1000, files };
-    order.push(s(h));
+  G.commits.forEach(x => {
+    c[s(x.hash)] = { h: s(x.hash), m: x.subject, p: x.parents.map(s).filter(Boolean), b: null, a: x.author, t: (x.time || 0) * 1000, files: x.files };
+    order.push(s(x.hash));
   });
   Object.values(c).forEach(x => { x.p = x.p.filter(p => c[p]); });
   const refs: Record<string, string> = {};
-  heads.forEach(([n, h]) => { refs[n] = s(h); });
+  G.branches.forEach(({ name, sha }) => { refs[name] = s(sha); });
   const rank = (n: string) => /^(main|master)$/.test(n) ? 0 : n === "develop" ? 1 : /^(release|hotfix)\//.test(n) ? 2 : 3;
   Object.keys(refs).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).forEach(n => {
     let h: string | undefined = refs[n];
@@ -58,7 +53,7 @@ async function syncGit(): Promise<void> {
   });
   Object.values(c).forEach(x => { if (!x.b) x.b = head; });
   const tg: Record<string, string> = {};
-  tags.forEach(([n, o, d]) => { const h = s(d || o); if (c[h]) tg[h] = n; });
+  G.tags.forEach(({ name, sha }) => { const h = s(sha); if (c[h]) tg[h] = name; });
   const tree: Record<string, string> = {};
   Object.keys(FS).forEach(k => { if (isReal(k) && FS[k].orig != null) tree[k] = FS[k].orig!; });
   const trees: Record<string, Record<string, string>> = {};

@@ -76,7 +76,12 @@ comando `git_*` com as regras do backend, e no fim o `exec` recusa `git`. Já pa
   dela e o `git status --porcelain=v1 -z` debaixo dela (sem o prefixo; o caminho antigo de um rename salta);
   `git_head_texts(root, paths)` dá o texto do `HEAD` de cada caminho num só `git cat-file --batch`, lido em bytes (um
   binário chega com U+FFFD, como o `exec` o dava; um caminho com fim de linha vai sozinho). `tutor_eval::gitwork::opened`.
-- Testes: `cargo test -p tutor-eval gitwork::opened` (um repositório real) e o passo `open` do auto-teste.
+- **O grafo** (`platform/desktop/git.ts`, o `syncGit`): `git_graph(root)` dá o ramo actual (`rev-parse --abbrev-ref
+  HEAD`, mesmo antes do 1.º commit), os últimos 400 commits de todas as refs (`log --all --date-order --name-only`, hashes
+  inteiros, hora em segundos) e os ramos e as tags (`for-each-ref`, uma tag anotada já com o commit).
+  `tutor_eval::gitwork::graph`.
+- Testes: `cargo test -p tutor-eval gitwork::opened gitwork::graph` (repositórios reais) e os passos `open` e `graph` do
+  auto-teste.
 
 ## A IA nas acções git (fase 7a, `src-tauri/src/git_ai.rs`, `features/scm`, 2026-12-06)
 

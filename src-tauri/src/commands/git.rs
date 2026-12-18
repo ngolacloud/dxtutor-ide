@@ -22,6 +22,18 @@ pub async fn git_changes(root: String) -> Result<Vec<tutor_eval::git::GitChange>
         .map_err(|e| format!("git task failed: {e}"))
 }
 
+/// ADR-0012: the commit graph's raw records of the repository `root` is in — the checked-out branch, the last
+/// `tutor_eval::gitwork::graph::MAX_COMMITS` commits of every ref with their files, the branches and the tags
+/// (peeled). Read-only; the page ran `git log` and `git for-each-ref` itself before.
+#[tauri::command]
+pub async fn git_graph(root: String) -> Result<tutor_eval::gitwork::graph::Graph, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        tutor_eval::gitwork::graph::graph(Path::new(&root), tutor_eval::gitwork::graph::MAX_COMMITS)
+    })
+    .await
+    .map_err(|e| format!("git task failed: {e}"))
+}
+
 /// ADR-0012: the opened folder's place in its repository and what differs from `HEAD` under it
 /// (`tutor_eval::gitwork::opened`), or `None` when it is not in a repository. Read-only; the page ran
 /// `git rev-parse` and `git status` itself before.

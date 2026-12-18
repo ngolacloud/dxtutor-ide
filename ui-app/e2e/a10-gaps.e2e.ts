@@ -16,8 +16,6 @@ function fakeBackend(): void {
     const a = args.join(" ");
     if (a === "rev-parse --is-inside-work-tree") return { code: 0, stdout: "true\n", stderr: "" };
     if (a === "rev-parse --abbrev-ref HEAD") return { code: 0, stdout: "develop\n", stderr: "" };
-    if (args[0] === "log") return { code: 0, stdout: `${H}\x1f\x1fAna\x1f1700000000\x1fstart\x1e`, stderr: "" };
-    if (args[0] === "for-each-ref" && a.includes("refs/heads")) return { code: 0, stdout: `develop\x1f${H}\nmain\x1f${H}\n`, stderr: "" };
     return { code: 0, stdout: "", stderr: "" };
   };
   const invoke = async (cmd: string, args: Record<string, unknown> = {}): Promise<unknown> => {
@@ -37,6 +35,7 @@ function fakeBackend(): void {
       case "git_head_texts": return ((args.paths as string[]) || []).map(() => null);
       case "git_changes": return [{ path: "src/main.rs", status: "M", index: " ", work: "M" }, { path: "README.md", status: "M", index: " ", work: "M" }];
       case "git_diff": return args.file === "src/main.rs" ? "diff --git a/src/main.rs b/src/main.rs\n@@ -5 +5 @@\n-    let port = 80;\n+    let port = 8080;\n" : "diff --git a/README.md b/README.md\n@@ -1 +1,2 @@\n # shop\n+Run with cargo run.\n";
+      case "git_graph": return { head: "develop", commits: [{ hash: H, parents: [], author: "Ana", time: 1700000000, subject: "start", files: [] }], branches: [{ name: "develop", sha: H }, { name: "main", sha: H }], tags: [] };
       case "git_stash": return { stashes: [], output: "" };
       case "git_worktree": return [];
       case "debug_available": return true;
