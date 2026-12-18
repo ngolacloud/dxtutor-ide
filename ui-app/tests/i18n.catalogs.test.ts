@@ -33,6 +33,7 @@ import { VISUALIZER_MESSAGES } from "../src/features/visualizer/ui/messages";
 import { WELCOME_MESSAGES } from "../src/features/welcome.messages";
 import { AGENT_TASKS_MESSAGES } from "../src/platform/desktop/agent-tasks.messages";
 import { LLM_MESSAGES } from "../src/platform/desktop/llm.messages";
+import { PROJECT_VIEW_MESSAGES } from "../src/features/project/ui/view-messages";
 
 type W = Window & { trText: (s: string, toEn?: boolean) => string | null; LOCALE: string; RP: Record<string, () => void> } & Record<string, unknown>;
 let w: W;
@@ -76,6 +77,7 @@ const CATALOGS: Record<string, Messages<string>> = {
   welcome: WELCOME_MESSAGES,
   agent_tasks: AGENT_TASKS_MESSAGES,
   llm: LLM_MESSAGES,
+  project_view: PROJECT_VIEW_MESSAGES,
 };
 
 describe("translator", () => {
