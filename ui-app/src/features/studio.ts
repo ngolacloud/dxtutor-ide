@@ -48,7 +48,7 @@ let DRIFT: string | null = null;
 export const setDrift = (v: string | null): void => { DRIFT = v; };
 
 /* helpers locais (gémeos puros dos homónimos do monólito; isolados na feature) */
-const slug = (s: any) => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const slug = (s: unknown) => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const rid = () => Math.random().toString(16).slice(2, 9);
 
 
@@ -58,12 +58,20 @@ const rid = () => Math.random().toString(16).slice(2, 9);
    `.dxtutor/studio.json` (versionável, ao lado do `team.json`), quando há uma pasta aberta; sem
    pasta (browser), no localStorage — numa chave nova (`studio4`), porque a `studio3` guardava o
    desenho semeado. */
-const emptyDesign = (): { nodes: any[]; edges: string[][] } => ({ nodes: [], edges: [] });
+/** Um componente do desenho: a tecnologia do catálogo, o nome, a posição e o estado (`plan`/`wip`/`done`). */
+export interface StudioNode { id: string; tech: string; n: string; x: number; y: number; st: string }
+export interface Design { nodes: StudioNode[]; edges: string[][] }
+/** Um separador do catálogo (APP, OSS, AWS…). */
+interface CloudInfo { l: string; col: string; t: string }
+/** Uma tecnologia do catálogo: o nome, o separador, o tipo (que os geradores lêem no KIND), a porta; a imagem e o
+ *  emulador local para os serviços, o runtime para as aplicações. */
+export interface TechInfo { n: string; cloud: string; kind: string; port: number; img?: string; local?: string; rt?: string }
+const emptyDesign = (): Design => ({ nodes: [], edges: [] });
 const P_STUDIO = () => ROOT + '.dxtutor/studio.json';
 const hasFolder = (): boolean => !!(window as unknown as { DXR?: { root?: string | null } }).DXR?.root;
-const validDesign = (d: any): boolean => !!d && Array.isArray(d.nodes) && Array.isArray(d.edges) && d.nodes.every((n: any) => n && TECH[n.tech]);
+const validDesign = (d: unknown): d is Design => { const x = d as Partial<Design> | null; return !!x && Array.isArray(x.nodes) && Array.isArray(x.edges) && x.nodes.every((n: Partial<StudioNode> | null) => !!n && typeof n.tech === 'string' && !!TECH[n.tech]); };
 /** O desenho guardado: o `.dxtutor/studio.json` da pasta aberta, ou o do localStorage; vazio se não há (ou não é válido). */
-function loadSD(): { nodes: any[]; edges: string[][] } {
+function loadSD(): Design {
   if (hasFolder()) {
     const f = FS[P_STUDIO()];
     if (!f) return emptyDesign();
@@ -88,17 +96,19 @@ document.addEventListener('dx:workspace', () => { SD = loadSD(); SSEL = null; SL
 export function openStudio(){openTab({id:'studio',title:'Studio',kind:'studio'});}
 
 /* ───── catálogo de tecnologias cloud ───── */
-export const CLOUD:Record<string,any>={app:{l:'APP',col:'#dea584',t:'Application runtimes'},oss:{l:'OSS',col:'#5cc9a7',t:'Open source'},aws:{l:'AWS',col:'#ff9900',t:'Amazon Web Services'},azure:{l:'AZURE',col:'#3a96dd',t:'Microsoft Azure'},gcp:{l:'GCP',col:'#ea4335',t:'Google Cloud'}};
+export const CLOUD:Record<string,CloudInfo>={app:{l:'APP',col:'#dea584',t:'Application runtimes'},oss:{l:'OSS',col:'#5cc9a7',t:'Open source'},aws:{l:'AWS',col:'#ff9900',t:'Amazon Web Services'},azure:{l:'AZURE',col:'#3a96dd',t:'Microsoft Azure'},gcp:{l:'GCP',col:'#ea4335',t:'Google Cloud'}};
 const PG='postgres:16-alpine',RD='redis:7-alpine',TF='traefik:v3.1',KC='quay.io/keycloak/keycloak:25.0',RMQ='rabbitmq:3.13-management-alpine',GCE='gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators';
 const mkT=(n:string,cloud:string,kind:string,img:string,port:number,local?:string)=>({n,cloud,kind,img,port,local});
-const TECH:Record<string,any>={
+const TECH:Record<string,TechInfo>={
   'rust-axum':{n:'Rust · Axum',cloud:'app',kind:'app',port:8080,rt:'rust'},'go-http':{n:'Go · net/http',cloud:'app',kind:'app',port:8080,rt:'go'},'node-express':{n:'Node.js · Express',cloud:'app',kind:'app',port:3000,rt:'node'},'py-fastapi':{n:'Python · FastAPI',cloud:'app',kind:'app',port:8000,rt:'python'},'react-vite':{n:'React · Vite',cloud:'app',kind:'web',port:8080,rt:'web'},
   postgres:mkT('PostgreSQL','oss','sql',PG,5432),redis:mkT('Redis','oss','cache',RD,6379),rabbitmq:mkT('RabbitMQ','oss','amqp',RMQ,5672),kafka:mkT('Apache Kafka','oss','kafka','apache/kafka:3.8.0',9092),nats:mkT('NATS','oss','nats','nats:2.10-alpine',4222),minio:mkT('MinIO','oss','s3','minio/minio',9000),traefik:mkT('Traefik','oss','gateway',TF,80),keycloak:mkT('Keycloak','oss','oidc',KC,8080),prometheus:mkT('Prometheus','oss','obs','prom/prometheus:v2.54.1',9090),grafana:mkT('Grafana','oss','obs','grafana/grafana:11.2.0',3000),otel:mkT('OpenTelemetry Collector','oss','otel','otel/opentelemetry-collector:0.108.0',4317),
   'aws-alb':mkT('Application Load Balancer','aws','gateway',TF,80,'Traefik'),'aws-s3':mkT('Amazon S3','aws','s3','minio/minio',9000,'MinIO'),'aws-rds':mkT('Amazon RDS · PostgreSQL','aws','sql',PG,5432,'PostgreSQL'),'aws-dynamodb':mkT('Amazon DynamoDB','aws','dynamo','amazon/dynamodb-local',8000,'DynamoDB Local'),'aws-sqs':mkT('Amazon SQS','aws','sqs','softwaremill/elasticmq-native',9324,'ElasticMQ'),'aws-elasticache':mkT('Amazon ElastiCache · Redis','aws','cache',RD,6379,'Redis'),'aws-cognito':mkT('Amazon Cognito','aws','oidc',KC,8080,'Keycloak (stand-in)'),
   'az-frontdoor':mkT('Azure Front Door','azure','gateway',TF,80,'Traefik'),'az-blob':mkT('Azure Blob Storage','azure','blob','mcr.microsoft.com/azure-storage/azurite',10000,'Azurite'),'az-sql':mkT('Azure SQL Database','azure','mssql','mcr.microsoft.com/mssql/server:2022-latest',1433,'SQL Server 2022'),'az-servicebus':mkT('Azure Service Bus','azure','amqp',RMQ,5672,'RabbitMQ (stand-in)'),'az-redis':mkT('Azure Cache for Redis','azure','cache',RD,6379,'Redis'),'az-entra':mkT('Microsoft Entra ID','azure','oidc',KC,8080,'Keycloak (stand-in)'),
   'gcp-lb':mkT('Cloud Load Balancing','gcp','gateway',TF,80,'Traefik'),'gcp-gcs':mkT('Cloud Storage','gcp','gcs','fsouza/fake-gcs-server',4443,'fake-gcs-server'),'gcp-sql':mkT('Cloud SQL · PostgreSQL','gcp','sql',PG,5432,'PostgreSQL'),'gcp-pubsub':mkT('Pub/Sub','gcp','pubsub',GCE,8085,'Pub/Sub emulator'),'gcp-memorystore':mkT('Memorystore · Redis','gcp','cache',RD,6379,'Redis'),'gcp-firestore':mkT('Firestore','gcp','firestore',GCE,8080,'Firestore emulator')};
-/* tipado como o global que era (Record<string, any>): os geradores indexam-no pelo kind do catálogo (U7p1) */
-const KIND: Record<string, any>={
+/** O que os geradores precisam de cada tipo do catálogo: as variáveis e o comando do contentor, a verificação de saúde,
+ *  o volume, e o que uma aplicação que o usa recebe no ambiente (`wire`). Os geradores indexam-no pelo kind (U7p1). */
+export interface KindInfo { env?: string[]; hc?: string; vol?: string; cmd?: string; wire?: (s: string) => string[] }
+const KIND: Record<string, KindInfo>={
   sql:{env:['POSTGRES_USER: app','POSTGRES_PASSWORD: app','POSTGRES_DB: app'],hc:'pg_isready -U app',vol:'/var/lib/postgresql/data',wire:(s:string)=>[`DATABASE_URL: postgres://app:app@${s}:5432/app`]},
   mssql:{env:['ACCEPT_EULA: "Y"','MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-Change_me_123}'],wire:(s:string)=>[`DATABASE_URL: sqlserver://sa:\${MSSQL_SA_PASSWORD:-Change_me_123}@${s}:1433`]},
   cache:{hc:'redis-cli ping',wire:(s:string)=>[`REDIS_URL: redis://${s}:6379`]},amqp:{hc:'rabbitmq-diagnostics -q ping',wire:(s:string)=>[`AMQP_URL: amqp://guest:guest@${s}:5672`]},
@@ -109,15 +119,15 @@ const KIND: Record<string, any>={
   pubsub:{cmd:'gcloud beta emulators pubsub start --host-port=0.0.0.0:8085',wire:(s:string)=>[`PUBSUB_EMULATOR_HOST: ${s}:8085`]},firestore:{cmd:'gcloud emulators firestore start --host-port=0.0.0.0:8080',wire:(s:string)=>[`FIRESTORE_EMULATOR_HOST: ${s}:8080`]},
   oidc:{cmd:'start-dev',env:['KEYCLOAK_ADMIN: admin','KEYCLOAK_ADMIN_PASSWORD: admin'],wire:(s:string)=>[`OIDC_ISSUER: http://${s}:8080/realms/master`]},otel:{wire:(s:string)=>[`OTEL_EXPORTER_OTLP_ENDPOINT: http://${s}:4317`]},obs:{},
   gateway:{cmd:'--providers.docker=true --providers.docker.exposedbydefault=false --entrypoints.web.address=:80'}};
-const isApp=(n:any)=>['app','web'].includes(TECH[n.tech].kind),sl=(n:any)=>slug(n.n),appDir=(n:any)=>(TECH[n.tech].kind==='web'?'web/':'apps/')+sl(n);
-export function validateDesign(){const f:any[]=[],deg=(id:string)=>SD.edges.filter(e=>e[0]===id||e[1]===id).length,names:Record<string,number>={};
+const isApp=(n:{tech:string})=>['app','web'].includes(TECH[n.tech].kind),sl=(n:{n:string})=>slug(n.n),appDir=(n:{tech:string;n:string})=>(TECH[n.tech].kind==='web'?'web/':'apps/')+sl(n);
+export function validateDesign(){const f:Array<[string,string]>=[],deg=(id:string)=>SD.edges.filter(e=>e[0]===id||e[1]===id).length,names:Record<string,number>={};
   SD.nodes.forEach(n=>{const T=TECH[n.tech];if(names[sl(n)])f.push(['e',`Two components are named “${n.n}”. Names become service names and must be unique.`]);names[sl(n)]=1;if(!deg(n.id))f.push(['w',`“${n.n}” is not connected to anything.`]);
-    if(!isApp(n)&&T.kind!=='gateway'&&T.kind!=='obs'&&deg(n.id)&&!SD.edges.some(e=>e[1]===n.id&&isApp(SD.nodes.find(x=>x.id===e[0]))))f.push(['w',`No application uses “${n.n}”. Draw the arrow from the app to the resource.`]);
+    if(!isApp(n)&&T.kind!=='gateway'&&T.kind!=='obs'&&deg(n.id)&&!SD.edges.some(e=>e[1]===n.id&&isApp(SD.nodes.find(x=>x.id===e[0])!)))f.push(['w',`No application uses “${n.n}”. Draw the arrow from the app to the resource.`]);
     if(T.kind==='web'&&!SD.edges.some(e=>e[1]===n.id&&TECH[SD.nodes.find(x=>x.id===e[0])!.tech].kind==='gateway'))f.push(['w',`“${n.n}” is not behind a gateway, so it will be published directly.`]);});
   if(SD.nodes.filter(n=>TECH[n.tech].kind==='gateway').length>1)f.push(['w','More than one gateway: only the first one is published on port 8080.']);if(!SD.nodes.some(isApp))f.push(['e','The design has no application to build.']);return f;}
 
 /* ───── corpo da vista Studio (o VIEW.studio registado no fim compõe-no com o selector de drift) ───── */
-function renderStudioView(_t:any,host:HTMLElement){host.innerHTML=`<div class="studio"><div class="st-bar"><b style="font-size:14px">Studio</b><button class="mini" id="st-link" data-action="studio:link">${txt("connect")}</button><button class="mini" id="st-clear" title="Remove every component from this design" data-action="studio:clear">Clear design</button><span class="sp"></span><button class="mini pri" data-action="studio:genBacklog">Generate backlog &amp; delegate →</button><button class="mini run" data-action="studio:dxRun">▶ RUN</button></div>
+function renderStudioView(_t:unknown,host:HTMLElement){host.innerHTML=`<div class="studio"><div class="st-bar"><b style="font-size:14px">Studio</b><button class="mini" id="st-link" data-action="studio:link">${txt("connect")}</button><button class="mini" id="st-clear" title="Remove every component from this design" data-action="studio:clear">Clear design</button><span class="sp"></span><button class="mini pri" data-action="studio:genBacklog">Generate backlog &amp; delegate →</button><button class="mini run" data-action="studio:dxRun">▶ RUN</button></div>
   <div class="st-main"><div class="st-cat" id="st-cat"></div><div class="st-canvas"><svg id="st-svg" viewBox="0 0 760 440" preserveAspectRatio="xMinYMin meet"></svg></div><div class="st-insp" id="st-insp"></div></div></div>`;
   const s=$('#st-svg')!;s.onmousedown=e=>{const g=(e.target as Element).closest('[data-n]') as HTMLElement|null;if(!g){SSEL=null;if(SLINK!==null)SLINK='';drawStudio();return;}const id=g.dataset.n!,n=SD.nodes.find(x=>x.id===id)!,r=s.getBoundingClientRect(),k=760/r.width,ox=(e.clientX-r.left)*k-n.x,oy=(e.clientY-r.top)*k-n.y;let moved=false;
     if(SLINK!==null){if(SLINK==='')SLINK=id;else if(SLINK!==id){if(!SD.edges.some(x=>x[0]===SLINK&&x[1]===id))SD.edges.push([SLINK,id]);SLINK=null;saveSD();}drawStudio();return;}
@@ -131,7 +141,7 @@ function drawStudioBase(){const s=$('#st-svg');if(!s)return;const by=(id:string|
   s.innerHTML=`<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--fg-muted)"/></marker><marker id="arp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker><pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="var(--guide)"/></pattern></defs><rect width="760" height="440" fill="url(#grid)"/>${SD.nodes.length?'':'<text x="380" y="214" text-anchor="middle" fill="var(--fg-muted)" font-size="13">Empty design — add components from the catalog on the left.</text>'}${SD.edges.map(edge).join('')}`+
    SD.nodes.map(n=>{const T=TECH[n.tech],C=CLOUD[T.cloud],pl=n.st==='plan',wip=n.st==='wip',on=SSEL===n.id||SLINK===n.id,cut=(x:string,m:number)=>x.length>m?x.slice(0,m-1)+'…':x;
      return `<g data-n="${n.id}" transform="translate(${n.x} ${n.y})" style="cursor:${SLINK!==null?'crosshair':'grab'}"><rect width="${NW}" height="${NH}" rx="10" fill="var(--bg-elevated)" stroke="${on?'var(--accent)':pl?C.col:'var(--border-strong)'}" stroke-width="${on?2:1.3}" ${pl?'stroke-dasharray="6 4"':''}/><rect width="5" height="${NH-16}" y="8" rx="2.5" fill="${C.col}"/><text x="14" y="17" fill="${C.col}" font-size="8.5" font-weight="700" font-family="var(--font-mono)" letter-spacing=".6">${C.l}</text><text x="${NW-10}" y="17" text-anchor="end" fill="${pl?'var(--accent-hover)':wip?'var(--yellow)':'var(--green)'}" font-size="8.5" font-family="var(--font-mono)">${pl?'planned':wip?'in progress':'built'}</text><text x="14" y="34" fill="var(--fg)" font-size="12.5" font-weight="600" font-family="var(--font-ui)">${esc(cut(n.n,19))}</text><text x="14" y="49" fill="var(--fg-muted)" font-size="10" font-family="var(--font-ui)">${esc(cut(T.n,24))}</text></g>`;}).join('');
-  const lb=$('#st-link');if(lb)lb.classList.toggle('pri',SLINK!==null);const n=by(SSEL),ins=$('#st-insp'),fd=validateDesign(),T=n&&TECH[n.tech];
+  const lb=$('#st-link');if(lb)lb.classList.toggle('pri',SLINK!==null);const n=by(SSEL),ins=$('#st-insp'),fd=validateDesign(),T=(n&&TECH[n.tech]) as TechInfo/* lido só com um nó seleccionado */;
   ins!.innerHTML=SLINK!==null?`<h3>${txt("connect2")}</h3><p>${SLINK===''?'Click the component that depends on another.':'Now click what it depends on.'}</p>`:n?`<h3>${txt("component")}</h3><label>${txt("name")}</label><input class="inp" style="margin:0 0 8px;width:100%" value="${esc(n.n)}" data-action="studio:name" data-on="${esc(n.id)}"><label>${txt("technology")}</label><select data-action="studio:tech" data-on="${esc(n.id)}">${Object.entries(CLOUD).map(([c,C])=>`<optgroup label="${C.t}">${Object.entries(TECH).filter(([,x])=>x.cloud===c).map(([k,x])=>`<option value="${k}"${n.tech===k?' selected':''}>${esc(x.n)}</option>`).join('')}</optgroup>`).join('')}</select>
     <div class="st-kv notr"><span>${isApp(n)?'build':'image'}</span><code>${esc(isApp(n)?'./'+appDir(n):T.img)}</code></div><div class="st-kv"><span>port</span><code>${T.port}</code></div>${T.local?`<div class="st-kv"><span>local</span><code class="notr">${esc(T.local)}</code></div>`:''}
     <label>${txt("status")}</label><select data-action="studio:status" data-on="${esc(n.id)}"><option value="plan"${n.st==='plan'?' selected':''}>${txt("planned")}</option><option value="wip"${n.st==='wip'?' selected':''}>${txt("inProgress")}</option><option value="ok"${n.st==='ok'?' selected':''}>${txt("built")}</option></select>
