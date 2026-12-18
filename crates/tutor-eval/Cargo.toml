@@ -15,7 +15,9 @@ regex = "1"
 sha2 = "0.11"
 dirs = "7"
 # LSP P3: a language server's pinned GitHub release is downloaded, checked and unpacked here
-ureq = { version = "2.12" }
+ureq = { version = "3.5", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
+# ureq 3 (ADR-0012): the same crypto as ureq 2 (ring), given to each agent — never aws-lc (C, built with cmake)
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 flate2 = "1"
 tutor-core = { path = "../tutor-core" }
