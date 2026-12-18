@@ -144,6 +144,35 @@ pub async fn git_create_branch(root: String, name: String) -> Result<(), String>
         .map_err(|e| e.to_string())
 }
 
+/// ADR-0012: make the opened folder a repository on `main` (`git init -b main`).
+#[tauri::command]
+pub async fn git_init(root: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || gitops::init(Path::new(&root)))
+        .await
+        .map_err(|e| format!("git task failed: {e}"))?
+        .map_err(|e| e.to_string())
+}
+
+/// ADR-0012: an annotated tag on `HEAD` (the gitflow release/hotfix tag); an existing tag is refused.
+#[tauri::command]
+pub async fn git_tag(root: String, tag: String, message: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        gitops::tag_annotated(Path::new(&root), &tag, &message)
+    })
+    .await
+    .map_err(|e| format!("git task failed: {e}"))?
+    .map_err(|e| e.to_string())
+}
+
+/// ADR-0012: delete a merged branch (`git branch -d`, never `-D`): the end of a gitflow branch.
+#[tauri::command]
+pub async fn git_delete_branch(root: String, name: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || gitops::delete_branch(Path::new(&root), &name))
+        .await
+        .map_err(|e| format!("git task failed: {e}"))?
+        .map_err(|e| e.to_string())
+}
+
 /// Section 5 (daily work): the current git branch at `root` (or a short commit when
 /// detached), for the status bar. `None` → not a repo.
 #[tauri::command]

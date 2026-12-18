@@ -25,6 +25,18 @@ export const gitClient = (inv: Invoker = invoke) => ({
   log: (root: string, max?: number): Promise<GitCommit[]> => inv<GitCommit[]>("git_log", { root, max: max ?? null }),
   show: (root: string, hash: string): Promise<string> => inv<string>("git_show", { root, hash }),
   changes: (root: string): Promise<GitChange[]> => inv<GitChange[]>("git_changes", { root }),
+  /** muda de ramo (`checkout <ramo> --`) */
+  checkout: (root: string, branch: string): Promise<void> => inv<void>("git_checkout", { root, branch }),
+  /** cria o ramo e muda para ele (`checkout -b <ramo> --`) */
+  createBranch: (root: string, name: string): Promise<void> => inv<void>("git_create_branch", { root, name }),
+  /** o ramo actual (ou o commit curto, destacado); null fora de um repositório */
+  branch: (root: string): Promise<string | null> => inv<string | null>("git_branch", { root }),
+  /** `git init -b main` na pasta aberta — ADR-0012 */
+  init: (root: string): Promise<void> => inv<void>("git_init", { root }),
+  /** uma tag anotada no HEAD (a do release/hotfix do gitflow) — ADR-0012 */
+  tag: (root: string, tag: string, message: string): Promise<void> => inv<void>("git_tag", { root, tag, message }),
+  /** apaga um ramo já fundido (`branch -d`, nunca `-D`) — ADR-0012 */
+  deleteBranch: (root: string, name: string): Promise<void> => inv<void>("git_delete_branch", { root, name }),
   /** o grafo: o ramo actual, os últimos commits de todas as refs com os ficheiros, os ramos e as tags — ADR-0012 */
   graph: (root: string): Promise<GitGraph> => inv<GitGraph>("git_graph", { root }),
   /** a pasta aberta no repositório e o que difere do HEAD debaixo dela (null: não é um repositório) — ADR-0012 */

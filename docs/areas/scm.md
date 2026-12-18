@@ -80,8 +80,13 @@ comando `git_*` com as regras do backend, e no fim o `exec` recusa `git`. Já pa
   HEAD`, mesmo antes do 1.º commit), os últimos 400 commits de todas as refs (`log --all --date-order --name-only`, hashes
   inteiros, hora em segundos) e os ramos e as tags (`for-each-ref`, uma tag anotada já com o commit).
   `tutor_eval::gitwork::graph`.
-- Testes: `cargo test -p tutor-eval gitwork::opened gitwork::graph` (repositórios reais) e os passos `open` e `graph` do
-  auto-teste.
+- **O ramo e o repositório** (`platform/desktop/git.ts`): o «git init» (`git_init`, `init -b main`), o checkout e o ramo
+  novo do pane e do gitflow (`git_checkout`/`git_create_branch`, sempre com `--`; o ramo confirma-se depois com
+  `git_branch`), a tag do release/hotfix (`git_tag`, anotada; uma tag que existe nunca é movida) e o fim de um ramo do
+  gitflow (`git_delete_branch`, `branch -d`, nunca `-D`). Nomes com ar de opção são recusados (`git::ref_arg_ok`); uma
+  recusa chega ao aviso com as mesmas palavras de antes («git checkout: …»). `tutor_eval::git`.
+- Testes: `cargo test -p tutor-eval gitwork::opened gitwork::graph git::tests` (repositórios reais) e os passos `open`,
+  `graph` e `gitflow` do auto-teste.
 
 ## A IA nas acções git (fase 7a, `src-tauri/src/git_ai.rs`, `features/scm`, 2026-12-06)
 

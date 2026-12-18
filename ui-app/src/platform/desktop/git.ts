@@ -26,6 +26,14 @@ import { services } from "../../app/services";
 
 export function installGit(ctx: DesktopContext): void {
 const { R, gitc, git, gitOk, enqueue, isReal, relOf, say } = ctx;
+/* ADR-0012: the backend runs these (rules in `tutor_eval::git`); a refusal reads like the old `gitOk` one —
+   «git <op>: <git's words>» in at most 4 lines — so the toasts do not change */
+const gitRun = async (op: string, call: () => Promise<unknown>): Promise<void> => {
+  try { await call(); } catch (e) {
+    const out = String((e as { message?: unknown })?.message ?? e).trim();
+    throw Object.assign(new Error(("git " + op + ": " + out).trim().split("\n").slice(0, 4).join(" · ")), { output: out });
+  }
+};
 const flushSave = () => ctx.flushSave();
 const reloadDisk = () => ctx.reloadDisk();
 const markChanged = () => ctx.markChanged();
@@ -77,7 +85,7 @@ R.syncGit = () => syncGit();
 desktopPorts.changelog = { log: async () => (R.root ? gitc.log(R.root, 30) : []), show: async (hash: string) => (R.root ? gitc.show(R.root, hash) : "") };
 R.termLine = (t, e) => termLine(t, e);
 R.envFor = () => envFor();
-R.gitInit = () => enqueue(async () => { flushSave(); await gitOk("init", "-b", "main"); R.git = true; R.prefix = ""; await markChanged(); await syncGit(); toast("git repository created on main"); });
+R.gitInit = () => enqueue(async () => { flushSave(); await gitRun("init", () => gitc.init(R.root!)); R.git = true; R.prefix = ""; await markChanged(); await syncGit(); toast("git repository created on main"); });
 function realMerge(src: string, author?: string): CommitNode {
   const dst = BRANCH, m = `Merge ${src} into ${dst}`;
   enqueue(async () => {
@@ -151,8 +159,8 @@ checkout(b, create, _checkout) {
   BRANCH = b;
   try { $("#st-branch-l")!.textContent = b; } catch { /* sem status bar */ }
   STAGED.clear();
-  enqueue(async () => { await undo.snapshot(`checkout ${create ? "-b " : ""}${b}`); await gitOk(...(create ? ["checkout", "-b", b] : ["checkout", b])); await reloadDisk(); await syncGit(); })
-    .then(() => { if (R.git) void git("rev-parse", "--abbrev-ref", "HEAD").then(h => { if (h.stdout.trim() !== BRANCH) void syncGit(); }); });
+  enqueue(async () => { await undo.snapshot(`checkout ${create ? "-b " : ""}${b}`); await gitRun("checkout", () => (create ? gitc.createBranch(R.root!, b) : gitc.checkout(R.root!, b))); await reloadDisk(); await syncGit(); })
+    .then(() => { if (R.git) void gitc.branch(R.root!).then(h => { if ((h || "").trim() !== BRANCH) void syncGit(); }); });
   return true;
 },
 gitMerge(src, author, _gitMerge) {
@@ -178,9 +186,9 @@ gfFinish(b, author, _gfFinish) {
   flushSave();
   const rel = /^(release|hotfix)\//.test(bn), tag = "v" + bn.split("/")[1], main = GIT.refs.main ? "main" : GIT.refs.master ? "master" : "main";
   let res: CommitNode | null = null;
-  if (rel) { checkout(main); res = gitMerge(bn, author) as CommitNode | null; enqueue(() => gitOk("tag", "-a", tag, "-m", `Release ${tag}`)); checkout("develop"); gitMerge(bn, author); }
+  if (rel) { checkout(main); res = gitMerge(bn, author) as CommitNode | null; enqueue(() => gitRun("tag", () => gitc.tag(R.root!, tag, `Release ${tag}`))); checkout("develop"); gitMerge(bn, author); }
   else { checkout("develop"); res = gitMerge(bn, author) as CommitNode | null; }
-  enqueue(async () => { await undo.snapshot(`delete branch ${bn}`); await gitOk("branch", "-d", bn); await syncGit(); say(`gitflow: finished ${bn}`); });
+  enqueue(async () => { await undo.snapshot(`delete branch ${bn}`); await gitRun("branch", () => gitc.deleteBranch(R.root!, bn)); await syncGit(); say(`gitflow: finished ${bn}`); });
   return res;
 },
 };
