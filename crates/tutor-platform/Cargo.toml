@@ -20,7 +20,9 @@ serde_norway = "0.9"
 tutor-board = { path = "../tutor-board" }
 serde.workspace = true
 serde_json = "1"
-ureq = { version = "2.12", features = ["json"] }
+ureq = { version = "3.5", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip", "json"] }
+# ureq 3 (ADR-0012): the same crypto as ureq 2 (ring), given to each agent — never aws-lc (C, built with cmake)
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 
 # r23 F5b: the PR review plans the PR head in a temporary worktree
 tempfile.workspace = true

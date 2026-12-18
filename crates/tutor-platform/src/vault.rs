@@ -70,10 +70,6 @@ impl Target {
 
 // ───── HTTP ─────
 
-fn agent(timeout: Duration) -> ureq::Agent {
-    ureq::AgentBuilder::new().timeout(timeout).build()
-}
-
 /// One call to Vault's API with `token` (none: unauthenticated). Vault's error words come back as
 /// the error; a 404 is `Ok(None)`.
 fn call(
@@ -84,44 +80,58 @@ fn call(
     body: Option<Value>,
 ) -> Result<Option<Value>, String> {
     let url = format!("{}/v1/{}", t.addr, path.trim_start_matches('/'));
-    let mut r = agent(Duration::from_secs(10)).request(method, &url);
+    // `LIST` is Vault's own method: ureq 3 sends it only with the request built by hand
+    let mut r = ureq::http::Request::builder().method(method).uri(&url);
     if let Some(tok) = token {
-        r = r.set("X-Vault-Token", tok);
+        r = r.header("X-Vault-Token", tok);
     }
     if let Some(ns) = &t.namespace {
-        r = r.set("X-Vault-Namespace", ns);
+        r = r.header("X-Vault-Namespace", ns);
     }
-    let res = match body {
-        Some(b) => r.send_json(b),
-        None => r.call(),
+    let agent = crate::http::agent(Duration::from_secs(10));
+    let sent = match body {
+        Some(b) => r
+            .header("Content-Type", "application/json; charset=utf-8")
+            .body(serde_json::to_vec(&b).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())
+            .map(|req| agent.run(req)),
+        None => r
+            .body(())
+            .map_err(|e| e.to_string())
+            .map(|req| agent.run(req)),
+    }?;
+    let mut resp = match sent {
+        Ok(resp) => resp,
+        Err(e) => return Err(format!("Vault is not reachable at {}: {e}", t.addr)),
     };
-    match res {
-        Ok(resp) => {
-            let text = resp.into_string().map_err(|e| e.to_string())?;
-            if text.trim().is_empty() {
-                Ok(Some(Value::Null))
-            } else {
-                serde_json::from_str(&text)
-                    .map(Some)
-                    .map_err(|e| format!("Vault answered something that is not JSON: {e}"))
-            }
-        }
-        Err(ureq::Error::Status(404, _)) => Ok(None),
-        Err(ureq::Error::Status(code, resp)) => {
-            let body: Value = resp.into_json().unwrap_or(Value::Null);
-            let words: Vec<String> = body["errors"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|e| e.as_str().map(String::from))
-                .collect();
-            Err(if words.is_empty() {
-                format!("Vault answered {code}")
-            } else {
-                format!("Vault answered {code}: {}", words.join("; "))
-            })
-        }
-        Err(e) => Err(format!("Vault is not reachable at {}: {e}", t.addr)),
+    let code = resp.status().as_u16();
+    if code == 404 {
+        return Ok(None);
+    }
+    if code >= 400 {
+        let body: Value = resp.body_mut().read_json().unwrap_or(Value::Null);
+        let words: Vec<String> = body["errors"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|e| e.as_str().map(String::from))
+            .collect();
+        return Err(if words.is_empty() {
+            format!("Vault answered {code}")
+        } else {
+            format!("Vault answered {code}: {}", words.join("; "))
+        });
+    }
+    let text = resp
+        .body_mut()
+        .read_to_string()
+        .map_err(|e| e.to_string())?;
+    if text.trim().is_empty() {
+        Ok(Some(Value::Null))
+    } else {
+        serde_json::from_str(&text)
+            .map(Some)
+            .map_err(|e| format!("Vault answered something that is not JSON: {e}"))
     }
 }
 
