@@ -32,6 +32,8 @@ import { registerActions, globalCalls, callGlobal, args } from "../app/actions";
 import { translator } from "../app/i18n";
 import { TASKS_MESSAGES } from "./tasks.messages";
 import { services } from "../app/services";
+import type { Tab } from "../app/store/editor";
+import type { Backlog, Issue, TestResult } from "./board/domain/types";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(TASKS_MESSAGES);
 
@@ -45,18 +47,18 @@ function hydrate(): void {
   Object.assign(TK, LS.get("tk6", TK));
 }
 function costAvg(agent: string): { tok: number; att: number } | null {
-  const BL = window.BL;
-  const xs = BL.issues.filter((i: any) => i.cost && i.cost.runs && i.agent === agent);
+  const BL = window.BL as Backlog;
+  const xs = BL.issues.filter((i: Issue) => i.cost && i.cost.runs && i.agent === agent);
   if (!xs.length) return null;
-  const pts = xs.reduce((a: number, i: any) => a + i.pts, 0);
+  const pts = xs.reduce((a: number, i: Issue) => a + i.pts, 0);
   return {
-    tok: xs.reduce((a: number, i: any) => a + i.cost.tok, 0) / pts,
-    att: xs.reduce((a: number, i: any) => a + i.attempts, 0) / xs.length,
+    tok: xs.reduce((a: number, i: Issue) => a + i.cost!.tok, 0) / pts, // the filter above kept only issues with a cost
+    att: xs.reduce((a: number, i: Issue) => a + i.attempts, 0) / xs.length,
   };
 }
 
 /** Conselho de delegação ("tu"/"mistura"/"agente") para uma issue, com os tokens medidos. */
-function advice(it: any): [string, string] {
+function advice(it: Issue): [string, string] {
   const AGENTS = services.team!.AGENTS;
   if (services.team!.isHuman("code")) return ["you", "In this project code stays with you."];
   if (it.agent === "arq" || /ADR/.test(it.title)) return ["you", "Architecture is your call: let the Architect draft, you decide."];
@@ -73,7 +75,7 @@ export const TK: TaskFilter = { sprint: -1, who: "all", open: { backlog: false, 
 const saveTK = () => LS.set("tk6", TK);
 const STC: Record<string, string> = { backlog: "var(--fg-muted)", todo: "var(--blue)", dev: "var(--yellow)", test: "var(--purple)", func: "var(--accent)", done: "var(--green)" };
 
-function ownerName(i: any): string {
+function ownerName(i: Issue): string {
   return i.owner === "you" ? "You" : services.team!.AGENTS[i.agent].n;
 }
 
@@ -85,24 +87,24 @@ export function openIssue(id: string): void {
  *  à espera de validação e os grupos por estágio. */
 function renderTasksPane(): void {
   hydrate();
-  const BL = window.BL, STAGES = window.STAGES, AGENTS = services.team!.AGENTS;
-  const el = $("#pane-tasks"), xs = BL.issues.filter((i: any) => (TK.sprint < 0 || i.sprint === TK.sprint) && (TK.who === "all" || (TK.who === "you" ? i.owner === "you" : i.agent === TK.who && i.owner !== "you"))),
-    pts = xs.reduce((a: number, i: any) => a + i.pts, 0), dn = xs.filter((i: any) => i.stage === "done").reduce((a: number, i: any) => a + i.pts, 0), tok = xs.reduce((a: number, i: any) => a + (i.cost ? i.cost.tok : 0), 0), wait = xs.filter((i: any) => i.stage === "func");
+  const BL = window.BL as Backlog, STAGES = window.STAGES, AGENTS = services.team!.AGENTS;
+  const el = $("#pane-tasks"), xs = BL.issues.filter((i: Issue) => (TK.sprint < 0 || i.sprint === TK.sprint) && (TK.who === "all" || (TK.who === "you" ? i.owner === "you" : i.agent === TK.who && i.owner !== "you"))),
+    pts = xs.reduce((a: number, i: Issue) => a + i.pts, 0), dn = xs.filter((i: Issue) => i.stage === "done").reduce((a: number, i: Issue) => a + i.pts, 0), tok = xs.reduce((a: number, i: Issue) => a + (i.cost ? i.cost.tok : 0), 0), wait = xs.filter((i: Issue) => i.stage === "func");
   if (!el) return;
   el.innerHTML = hd("Tasks", `<button title="New issue" data-action="tasks:newIssue">${svg("plus")}</button><button title="${txt("openTheBoard")}" data-action="tasks:openBoard">${svg("split")}</button>`) + `<div class="sections">
-   <div class="tk-f"><div class="seg" style="grid-template-columns:repeat(auto-fit,minmax(64px,1fr))">${([[-1, "All"]] as Array<[number, string]>).concat([...new Set<number>(BL.issues.map((i: any) => i.sprint))].sort((x, y) => x - y).map((n): [number, string] => [n, "Sprint " + (n + 1)])).map(([s, l]) => `<button class="${TK.sprint === s ? "on" : ""}" data-action="tasks:sprint" data-on="${s}">${l}</button>`).join("")}</div>
-   <select class="inp" style="margin:6px 0 0;width:100%" data-action="tasks:who"><option value="all">Everyone</option><option value="you"${TK.who === "you" ? " selected" : ""}>Assigned to you</option>${Object.entries(AGENTS).filter(([k]) => k !== "lead" && k !== "tutor").map(([k, a]: [string, any]) => `<option value="${k}"${TK.who === k ? " selected" : ""}>${a.n}</option>`).join("")}</select></div>
-   ${BL.issues.length ? `<div class="tk-sum"><div><b>${dn}</b>/${pts} pts<span class="lp-bar"><i style="width:${pts ? dn / pts * 100 : 0}%"></i></span></div><div class="tk-k"><span>${nfmt(tok)} tokens</span><span>${xs.filter((i: any) => i.attempts).length} corrected</span></div></div>` : ""}
+   <div class="tk-f"><div class="seg" style="grid-template-columns:repeat(auto-fit,minmax(64px,1fr))">${([[-1, "All"]] as Array<[number, string]>).concat([...new Set<number>(BL.issues.map((i: Issue) => i.sprint))].sort((x, y) => x - y).map((n): [number, string] => [n, "Sprint " + (n + 1)])).map(([s, l]) => `<button class="${TK.sprint === s ? "on" : ""}" data-action="tasks:sprint" data-on="${s}">${l}</button>`).join("")}</div>
+   <select class="inp" style="margin:6px 0 0;width:100%" data-action="tasks:who"><option value="all">Everyone</option><option value="you"${TK.who === "you" ? " selected" : ""}>Assigned to you</option>${Object.entries(AGENTS).filter(([k]) => k !== "lead" && k !== "tutor").map(([k, a]) => `<option value="${k}"${TK.who === k ? " selected" : ""}>${a.n}</option>`).join("")}</select></div>
+   ${BL.issues.length ? `<div class="tk-sum"><div><b>${dn}</b>/${pts} pts<span class="lp-bar"><i style="width:${pts ? dn / pts * 100 : 0}%"></i></span></div><div class="tk-k"><span>${nfmt(tok)} tokens</span><span>${xs.filter((i: Issue) => i.attempts).length} corrected</span></div></div>` : ""}
    ${wait.length ? `<div class="tk-wait" data-action="tasks:openIssue" data-on="${esc(wait[0].id)}">${svg("bulb")}<span><b>${wait.length}</b> waiting for your validation</span></div>` : ""}
    ${!BL.issues.length ? `<div class="sec-empty">No tasks yet. Design the architecture in the Studio and generate the backlog, or create an issue.</div><button class="btn" data-action="tasks:openStudio">${txt("openTheStudio")}</button><button class="btn ghost" data-action="tasks:newIssue">New issue…</button>` :
-      STAGES.map(([k, l]: [string, string]) => { const ys = xs.filter((i: any) => i.stage === k); if (!ys.length && k !== "func") return ""; const open = TK.open[k] !== false; return `<div class="scm-grp tk-h" data-action="tasks:group" data-on="${esc(JSON.stringify([k, !open]))}"><span class="pdot" style="background:${STC[k]}"></span>${l}<span class="cnt">${ys.length}</span></div>` + (open ? ys.map((i: any) => `<div class="tk-row" data-action="tasks:openIssue" data-on="${esc(i.id)}"><span class="kc-id">${i.id}</span><span class="nm notr">${esc(i.title)}</span><span class="av" title="${ownerName(i)}" style="background:${i.owner === "you" ? "#8a8f9c" : AGENTS[i.agent].col}">${ownerName(i).charAt(0)}</span>${i.cost ? `<span class="tk-c" title="${nfmt(i.cost.tok)} tokens">${nfmt(i.cost.tok)}</span>` : `<span class="tk-c">${i.pts}p</span>`}</div>`).join("") || '<div class="sec-empty">Nothing waiting for you.</div>' : ""); }).join("")}</div>`;
+      STAGES.map(([k, l]: [string, string]) => { const ys = xs.filter((i: Issue) => i.stage === k); if (!ys.length && k !== "func") return ""; const open = TK.open[k] !== false; return `<div class="scm-grp tk-h" data-action="tasks:group" data-on="${esc(JSON.stringify([k, !open]))}"><span class="pdot" style="background:${STC[k]}"></span>${l}<span class="cnt">${ys.length}</span></div>` + (open ? ys.map((i: Issue) => `<div class="tk-row" data-action="tasks:openIssue" data-on="${esc(i.id)}"><span class="kc-id">${i.id}</span><span class="nm notr">${esc(i.title)}</span><span class="av" title="${ownerName(i)}" style="background:${i.owner === "you" ? "#8a8f9c" : AGENTS[i.agent].col}">${ownerName(i).charAt(0)}</span>${i.cost ? `<span class="tk-c" title="${nfmt(i.cost.tok)} tokens">${nfmt(i.cost.tok)}</span>` : `<span class="tk-c">${i.pts}p</span>`}</div>`).join("") || '<div class="sec-empty">Nothing waiting for you.</div>' : ""); }).join("")}</div>`;
 }
 
 /** Renderiza a vista de detalhe duma issue (`VIEW.issue`): fluxo, dono, conselho de
  *  delegação com custo estimado, custo real medido, testes e explicação. */
-function renderIssueView(t: any, host: HTMLElement): void {
-  const BL = window.BL, STAGES = window.STAGES, AGENTS = services.team!.AGENTS;
-  const i = BL.issues.find((x: any) => x.id === t.issue);
+function renderIssueView(t: Tab, host: HTMLElement): void {
+  const BL = window.BL as Backlog, STAGES = window.STAGES, AGENTS = services.team!.AGENTS;
+  const i = BL.issues.find((x: Issue) => x.id === t.issue);
   if (!i) { host.innerHTML = '<div class="empty">Issue not found.</div>'; return; }
   const si = STAGES.findIndex((s: [string, string]) => s[0] === i.stage), ad = advice(i), c = i.cost;
   const PROV = prov();
@@ -111,8 +113,8 @@ function renderIssueView(t: any, host: HTMLElement): void {
    <h2>Ownership</h2><div class="tbl-wrap"><div class="rowline"><span class="av" style="background:${i.owner === "you" ? "#8a8f9c" : AGENTS[i.agent].col}">${ownerName(i).charAt(0)}</span><b>${ownerName(i)}</b><span style="color:var(--fg-muted)">${i.owner === "you" ? "you write it, the assistants review" : AGENTS[i.agent].d}</span><span class="sp"></span>${i.owner === "you" ? `<button class="mini" data-action="tasks:giveBack" data-on="${esc(i.id)}">Give back to ${AGENTS[i.agent].n}</button>` : ["backlog", "todo", "dev"].includes(i.stage) ? `<button class="mini" data-action="tasks:takeIt" data-on="${esc(i.id)}">Take it myself</button>` : ""}</div>
     ${i.branch ? `<div class="rowline"><span>${txt("branch")}</span><code class="notr">${esc(i.branch)}</code><span class="sp"></span>${i.merged ? `<span class="tag live">merged ${i.merged}</span>` : ""}</div>` : ""}</div>
    <h2>Delegate or do it yourself?</h2><div class="adv ${ad[0]}">${svg("bulb")}<div>${ad[1]}<small>Rule of thumb from this project's history; 1 point ≈ ${MIN_PER_PT} min of your time.</small></div></div>
-   <h2>${txt("cost")}</h2><div class="tbl-wrap">${c ? `<div class="rowline"><span>Tokens</span><span class="sp"></span><b>${nfmt(c.tok)}</b></div><div class="rowline"><span>Agent time</span><span class="sp"></span><b>${c.sec.toFixed(1)} s</b><span style="color:var(--fg-muted);font-size:11px">accelerated in the prototype</span></div><div class="rowline"><span>Runs · corrections</span><span class="sp"></span><b>${c.runs} · ${i.attempts}</b></div><div class="rowline"><span>By model</span><span class="sp"></span>${Object.entries(c.by).map(([p, v]: [string, any]) => `<span class="tag"><span class="pdot" style="background:${PROV[p].col}"></span> ${PROV[p].name} ${nfmt(v)}</span>`).join(" ")}</div>` : '<div class="rowline" style="color:var(--fg-muted)">Not run by an assistant yet.</div>'}<div class="rowline" style="color:var(--fg-muted);font-size:11px">The cost in dollars of the Co-Dev turns, at the model's real price, is in the issue panel of the Project.</div></div>
-   ${i.res ? `<h2>Automatic tests</h2><div class="tbl-wrap">${i.res.map((r: any) => `<div class="rowline"><span style="color:${r.ok ? "var(--green)" : "var(--red)"}">${r.ok ? "✓" : "✖"}</span><code class="notr">${esc(r.n)}</code></div>`).join("")}</div>` : ""}
+   <h2>${txt("cost")}</h2><div class="tbl-wrap">${c ? `<div class="rowline"><span>Tokens</span><span class="sp"></span><b>${nfmt(c.tok)}</b></div><div class="rowline"><span>Agent time</span><span class="sp"></span><b>${c.sec.toFixed(1)} s</b><span style="color:var(--fg-muted);font-size:11px">accelerated in the prototype</span></div><div class="rowline"><span>Runs · corrections</span><span class="sp"></span><b>${c.runs} · ${i.attempts}</b></div><div class="rowline"><span>By model</span><span class="sp"></span>${Object.entries(c.by).map(([p, v]) => `<span class="tag"><span class="pdot" style="background:${PROV[p].col}"></span> ${PROV[p].name} ${nfmt(v)}</span>`).join(" ")}</div>` : '<div class="rowline" style="color:var(--fg-muted)">Not run by an assistant yet.</div>'}<div class="rowline" style="color:var(--fg-muted);font-size:11px">The cost in dollars of the Co-Dev turns, at the model's real price, is in the issue panel of the Project.</div></div>
+   ${i.res ? `<h2>Automatic tests</h2><div class="tbl-wrap">${i.res.map((r: TestResult) => `<div class="rowline"><span style="color:${r.ok ? "var(--green)" : "var(--red)"}">${r.ok ? "✓" : "✖"}</span><code class="notr">${esc(r.n)}</code></div>`).join("")}</div>` : ""}
    ${i.explain ? `<h2>Your explanation</h2><div class="adv you">${svg("review")}<div class="notr">${esc(i.explain)}</div></div>` : ""}${i.note ? `<div class="sub" style="margin-top:10px">${esc(i.note)}</div>` : ""}
    <h2>${txt("actions")}</h2><div style="display:flex;gap:8px;flex-wrap:wrap">${["backlog", "todo", "dev"].includes(i.stage) && i.owner !== "you" ? `<button class="mini pri" data-action="tasks:delegate" data-on="${esc(i.id)}">▶ Delegate to ${AGENTS[i.agent].n}</button>` : ""}${i.stage === "dev" && i.owner === "you" ? `<button class="mini pri" data-action="tasks:toTest" data-on="${esc(i.id)}">Send to automatic test</button>` : ""}${i.stage === "func" ? `<button class="mini pri" data-action="tasks:reviewIssue" data-on="${esc(i.id)}">${txt("reviewDiff")}</button><button class="mini" data-action="tasks:rejectIssue" data-on="${esc(i.id)}">${txt("reject")}</button>` : ""}<button class="mini" data-action="tasks:openBoard">${txt("openTheBoard")}</button></div></div>`;
 }
