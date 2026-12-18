@@ -37,7 +37,7 @@ O PR #248 (ureq 2 → 3) não compila sem migrar o código; o `sha2` 0.11 també
 | B… | `lib.rs` só composição | por fazer |
 | B… | O `git` cru da UI → comandos `git_*` (uma área por fatia), e por fim o `exec` recusa `git` | por fazer |
 | B… | `style-src 'self'` e o `dangerousDisableAssetCspModification` | por fazer |
-| B… | ureq 3 (#248), sha2 0.11 | por fazer |
+| B3a–B3d | ureq 3 em todos os crates, com o comportamento do ureq 2 (sem proxy do ambiente, os mesmos redireccionamentos, TLS com ring, JSON compacto; a `web_fetch` com resolvedor próprio), em vez do #248; sha2 0.11 (#288) | feitas (#356–#359, 2026-12-18) |
 
 ## Critério de pronto
 
