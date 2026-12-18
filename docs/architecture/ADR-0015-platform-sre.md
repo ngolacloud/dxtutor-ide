@@ -1,6 +1,6 @@
 # ADR-0015 — Platform, DevOps e SRE (o que falta e a validação com serviços reais)
 
-- **Estado:** aceite em âmbito (2026-12-16); por começar — as fatias detalham-se quando chegar a vez
+- **Estado:** aceite em âmbito (2026-12-16); em curso desde 2026-12-17 — as fatias seguintes detalham-se quando chegar a vez
 - **Data:** 2026-12-16
 - **Decisor:** responsável do projecto
 - **Relacionado:** `docs/v2/NOTAS-r23.md` (§1–§5; L244, L246–247, L251, L326–327, L361–363, L409, L454–456, L490)
@@ -24,9 +24,9 @@ adiadas até o dono as reabrir; não se inventa uma fonte de dados.
 
 | Id | O quê | Estado |
 |---|---|---|
-| O1 | Sair o `ENVX.hist` (já não é escrito) | por fazer |
+| O1 | Sair o `ENVX.hist` (já não é escrito) | feita (#329, 2026-12-17) |
 | O… | Renovar o lease do Vault durante um rollout longo | por fazer |
-| O… | Autenticação básica no Prometheus/Loki | por fazer |
+| O… | Autenticação básica no Prometheus/Loki | feita (#341, 2026-12-17); a prova com o proxy do dono fica para a checklist |
 | O… | Blue-green no deploy guiado | por fazer |
 | O… | Terragrunt no pipeline de IaC | por fazer |
 | O… | A imagem do `dx-secret-check` (construir, publicar, o passo deixa de dizer «não disponível») | por fazer |

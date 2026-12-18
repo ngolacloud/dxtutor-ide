@@ -1,6 +1,6 @@
 # ADR-0014 — Project, backlog e colaboração (um só backlog, exportar, PairCode)
 
-- **Estado:** aceite em âmbito (2026-12-16); por começar — as fatias detalham-se quando chegar a vez
+- **Estado:** aceite em âmbito (2026-12-16); em curso desde 2026-12-17 — as fatias seguintes detalham-se quando chegar a vez
 - **Data:** 2026-12-16
 - **Decisor:** responsável do projecto
 - **Relacionado:** `docs/v2/QUESTIONS.md` (Q3 fases 2–5, Q6, Q7), `docs/v2/RF-CODEV-STREAM.md` (L239–240, L289–291),
@@ -28,7 +28,10 @@ AUDIT-harness-2, e a validação do PairCode em duas máquinas.
 | Id | O quê | Estado |
 |---|---|---|
 | P1 | Q6: a decisão do dono sobre os desenhos dos Studios | por fazer (**dono**) |
-| P2… | Q3 fases 2–5, uma por fatia (a última tira o `tasks.sqlite3`) | por fazer |
+| P2 | Q3 fase 2: os commits da app ligam-se às issues pelo ramo (`project_link_head`) | feita (#339, 2026-12-17) |
+| P3 | Q3 fase 3: o prompt da issue lista os ficheiros dos commits ligados | feita (#345, 2026-12-17) |
+| P2b | Os commits do Co-Dev numa worktree, do Composer e das lanes também se ligam | por fazer |
+| P4… | Q3 fases 4–5, uma por fatia (a última tira o `tasks.sqlite3`) | por fazer |
 | P… | Q7: exportar/importar | por fazer |
 | P… | Comentários do Co-Dev ancorados às linhas do diff de um PR | por fazer |
 | P… | `ltAsk`/`agentStory` e os limites I8 | por fazer |

@@ -1,6 +1,6 @@
 # ADR-0012 — O backend limpo (módulos grandes, git só pelo backend, CSP dos estilos, dependências)
 
-- **Estado:** aceite em âmbito (2026-12-16); por começar — as fatias detalham-se quando chegar a vez
+- **Estado:** aceite em âmbito (2026-12-16); em curso desde 2026-12-17 — as fatias seguintes detalham-se quando chegar a vez
 - **Data:** 2026-12-16
 - **Decisor:** responsável do projecto
 - **Relacionado:** ADR-0002/0006 (fechados), `docs/architecture/ARCHITECTURE.md` (§6, CSP), `docs/v2/AUDIT-r23.md`
@@ -31,12 +31,13 @@ O PR #248 (ureq 2 → 3) não compila sem migrar o código; o `sha2` 0.11 també
 
 | Id | O quê | Estado |
 |---|---|---|
-| B1 | Confirmar a E12 do `MIGRATION.md` (medir; fechar ou criar a fatia) | por fazer |
-| B2… | `codev_agent.rs` por módulos (uma responsabilidade por fatia) | por fazer |
+| B1 | Confirmar a E12 do `MIGRATION.md` (medir; fechar ou criar a fatia) | feita (#330, 2026-12-17): a E12 confirmada e corrigida no `tutor-track` |
+| B2a–B2m | `codev_agent.rs` por módulos, byte a byte: `project_trust`, `file_claims`, `providers`, `issue_flow`, `rule_gates`, `decisions`, `lifecycle`, `budget`, `hunk_gate`, `session_tools`, `turn_end`, `turn_report`, `session_setup` (5639 linhas ficam no pai) | feitas (#337, #338, #342–#344, #346–#353, 2026-12-17) |
+| B2… | O resto do `codev_agent.rs` (o `start`, o `send` e o que só eles usam) até ≈ 1500 linhas | por fazer |
 | B… | `lib.rs` só composição | por fazer |
 | B… | O `git` cru da UI → comandos `git_*` (uma área por fatia), e por fim o `exec` recusa `git` | por fazer |
 | B… | `style-src 'self'` e o `dangerousDisableAssetCspModification` | por fazer |
-| B… | ureq 3 (#248), sha2 0.11 | por fazer |
+| B3a–B3d | ureq 3 em todos os crates, com o comportamento do ureq 2 (sem proxy do ambiente, os mesmos redireccionamentos, TLS com ring, JSON compacto; a `web_fetch` com resolvedor próprio), em vez do #248; sha2 0.11 (#288) | feitas (#356–#359, 2026-12-18) |
 
 ## Critério de pronto
 

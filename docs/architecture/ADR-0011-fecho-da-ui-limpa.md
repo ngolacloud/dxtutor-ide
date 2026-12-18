@@ -1,6 +1,6 @@
 # ADR-0011 — O fecho da UI limpa (textos por chave, globais, tipos)
 
-- **Estado:** aceite em âmbito (2026-12-16); por começar — as fatias detalham-se quando chegar a vez
+- **Estado:** aceite em âmbito (2026-12-16); em curso desde 2026-12-17 — as fatias seguintes detalham-se quando chegar a vez
 - **Data:** 2026-12-16
 - **Decisor:** responsável do projecto
 - **Relacionado:** ADR-0004 (fechado a 2026-12-16; a U6 e a U7p passaram para aqui), `docs/v2/UI-AUDIT.md`,
@@ -29,7 +29,8 @@ L176–177, L206–209, L246–249, L289–291, L326–331, L375–380, L447–4
 
 | Id | O quê | Estado |
 |---|---|---|
-| C1 | Baixar o baseline das globais 122 → 120 (já medido) | por fazer |
+| C1 | Baixar o baseline das globais 122 → 120 (já medido) | feita (#328, 2026-12-17) |
+| C2a | Os 258 pares do motor que nada usa saem (927 → 669; ficam na fixture `i18n-pruned-pairs.json`) | feita (#336, 2026-12-17) |
 | C2… | U6: um catálogo por feature, do maior número de pares para o menor; cada fatia tira os pares do motor | por fazer |
 | C… | U7p: as linhas da tabela «U7 — fecho», uma razão por fatia | por fazer |
 | C… | Os `any` e os avisos do eslint, por feature; no fim, `no-explicit-any` e o resto a erro | por fazer |

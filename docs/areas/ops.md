@@ -22,8 +22,11 @@ O separador IaC do Ops tem Pipeline · Plano · Segurança e política · Drift 
 - **Estado:** endereços, ids, backend, serial, lock e cópia (só no backend local); force-unlock aprovado; `moved` e
   `import` são rascunhos que o Co-Dev escreve nos `.tf`. O editor nunca abre um `.tfstate` (o carregador do workspace
   salta-o, `read_text_file`/`write_text_file`/`write_file` recusam-no, o `openPath` avisa).
-- O plano ganhou módulo, motivo do replace, atributos que o forçam, raio de impacto (do `configuration` do `show -json`;
-  um módulo conta como um todo), argumentos write-only e custo (infracost).
+- O plano ganhou módulo, motivo do replace, atributos que o forçam, raio de impacto (do `configuration` do `show -json`),
+  argumentos write-only e custo (infracost). O raio de impacto entra nos módulos (ADR-0013 S6.4, medido com o `tofu`
+  real): o argumento de um `module_calls` liga ao `var.<nome>` lá dentro, e o `count`/`for_each` contam (vêm em
+  `count_expression`/`for_each_expression`, que se perdiam também na raiz); sem as expressões (os `locals` não vêm no
+  plano), o módulo conta como um todo.
 - **O infracost nunca é interactivo** (o 2.x sem credenciais abre um login no browser, ou um código de dispositivo, e
   espera): sem chave (`INFRACOST_API_KEY`/…, o `token.json` do `infracost auth login` ou o `api_key` do `credentials.yml`
   do HOME que o comando recebe) a etapa é `not_connected` e o infracost NÃO corre (`infracost_signed_in`); com chave corre
@@ -217,6 +220,11 @@ O Prometheus do projecto, só lido (`GET /api/v1/…`). Desbloqueia o portão `s
   `metrics:<url>`, posto pelo Ops com `metrics_token_set` —, ou `vault` — `addr`/`mount`/`path`/`field`, lido no backend por
   `vault::credential`; nenhum comando o devolve e entra na redacção) e `.dxtutor/slo.json` (por serviço: `objective` em
   percentagem, `window`, `errors` e `total` em PromQL com `$window`, `deployments`).
+- **Autenticação básica** (ADR-0015, para um Prometheus/Loki atrás de um proxy): `keychain` e `vault` aceitam um
+  `username` opcional; com ele o mesmo segredo é a palavra-passe e vai `Authorization: Basic` (RFC 7617: sem `:` nem
+  caracteres de controlo no nome, verificado antes de qualquer pedido); o par codificado entra na redacção. Sem
+  `username`, tudo como antes (um ficheiro antigo lê-se e grava-se byte a byte). Provado contra um Prometheus 3.16 real
+  com `--web.config.file` (`cargo test -p tutor-platform metrics`).
 - **Orçamento:** `1 − taxa_de_erro ÷ (1 − objectivo)` na janela; a queima é a taxa da última hora sobre a permitida. Sem
   pedidos, nenhum número (`remaining: null`, «no requests»). Capacidade = pedidos ÷ alocável do kube-state-metrics
   (`capacity.maxPercent`, 85 por omissão); sem essas séries diz que não o encontra.

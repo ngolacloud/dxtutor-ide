@@ -1,6 +1,6 @@
 # ADR-0013 — A segurança que falta (classificador, terminal, análise, raio de impacto, undo)
 
-- **Estado:** aceite em âmbito (2026-12-16); por começar — as fatias detalham-se quando chegar a vez
+- **Estado:** aceite em âmbito (2026-12-16); em curso desde 2026-12-17 — as fatias seguintes detalham-se quando chegar a vez
 - **Data:** 2026-12-16
 - **Decisor:** responsável do projecto
 - **Relacionado:** `docs/v2/AUDIT-security.md` (S4b L146–147, S5 L164–167), `docs/v2/NOTAS-r23.md` §3 (L232, L235–237),
@@ -28,12 +28,13 @@ palavra solta. Nada desliga uma protecção para fazer passar um teste.
 
 | Id | O quê | Estado |
 |---|---|---|
-| S6.1 | `kubectl get deploy` e os outros verbos de leitura de infra deixam de ser «perigosos»; `kubectl rollout`/`apply`/`delete` continuam | por fazer |
-| S6.2 | `clippy` de segurança e `pip-audit`/`osv-scanner` na análise do candidato (achado em falta = alto, como os outros SCA) | por fazer |
-| S6.3 | O undo guarda os ficheiros não seguidos (com tecto de tamanho, dito) | por fazer |
-| S6.4 | O raio de impacto segue os `module_calls` com os valores do plano | por fazer |
-| S6.5 | Medir o risco do `exec`/`run_shell` (quem pode chamar o quê) e fechá-lo ou escrevê-lo | por fazer |
-| S6.6 | A máscara da shell interactiva: medir o caso partido e decidir (aviso, ou retenção curta) | por fazer |
+| S6.1 | `kubectl get deploy` e os outros verbos de leitura de infra deixam de ser «perigosos»; `kubectl rollout`/`apply`/`delete` continuam | feita (#327, 2026-12-17) |
+| S6.2a | `pip-audit`/`osv-scanner` na análise do candidato (achado em falta = alto, como os outros SCA) | feita (#332, 2026-12-17); a corrida real das duas ferramentas fica para a checklist do dono |
+| S6.2b | `clippy` de segurança no candidato: que lints contam e se a revisão compila o candidato | por fazer (**dono**) |
+| S6.3 | O undo guarda os ficheiros não seguidos (com tecto de tamanho, dito) | feita (#331, 2026-12-17) |
+| S6.4 | O raio de impacto segue os `module_calls` com os valores do plano | feita (#334, 2026-12-17) |
+| S6.5 | Medir o risco do `exec`/`run_shell` (quem pode chamar o quê) e fechá-lo ou escrevê-lo | feita (#335, 2026-12-17): o CSP é a barreira, provado pelo passo `csp` e guardado pelo A11 do `arch:check` |
+| S6.6 | A máscara da shell interactiva: medir o caso partido e decidir (aviso, ou retenção curta) | feita (#333, 2026-12-17) |
 
 ## Critério de pronto
 

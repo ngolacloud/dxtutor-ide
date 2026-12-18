@@ -55,7 +55,12 @@ O Commit Graph saiu de `features/graph.ts` para `features/scm/` (`domain/refs.ts
 com testes contra repositórios reais. Regras:
 - Tudo o que muda o repositório fora do editor passa por `approved(…)` (diálogo partilhado + `audit_record`
   antes e com o resultado); o commit, o checkout e o merge locais não pedem aprovação porque o undo os repõe.
-- Antes de cada operação, `undo.snapshot(rótulo)` (refs em `refs/dxtutor/undo/<n>`).
+- Antes de cada operação, `undo.snapshot(rótulo)` (refs em `refs/dxtutor/undo/<n>`). A fotografia guarda também os
+  ficheiros não seguidos que o git não ignora (ADR-0013 S6.3; medido: o `read-tree --reset -u` do restauro escrevia POR
+  CIMA de um e perdia-o), num commit próprio feito com um índice privado (terceiro pai do commit do undo, para o
+  `git gc` o guardar); o restauro devolve-os com `git restore --source=<ele> --worktree` depois da árvore e antes do
+  índice, mostrado na aprovação. Tecto dito no plano (`# not kept …`): 1 MiB por ficheiro, 16 MiB e 1000 ficheiros.
+  Testes: `cargo test -p tutor-eval gitwork` e o passo `undo` do auto-teste.
 - O commit do desktop respeita o índice (hunks em stage); a UI de hunks e o undo só aparecem no desktop com
   repositório, por isso os goldens do pane não mudam.
 - F3b: sync (`git_sync_plan`/`git_sync`, nunca `--force`, o backend só corre o comando aprovado), o módulo

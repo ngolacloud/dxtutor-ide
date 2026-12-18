@@ -18,6 +18,13 @@ dentro do OWASP Top 10). Regras do S1, todas no Rust e com testes:
 - **O git do IDE não corre comandos do `.git/config` de uma pasta recebida:** `tutor_eval::git::harden_process_env` no
   `main` (`core.fsmonitor=false`, `core.pager=cat` por `GIT_CONFIG_COUNT`; o PTY do humano tira-os) e `--no-ext-diff
   --no-textconv` em cada diff/show com patch (um `diff.external` vazio parte o `git diff`). Diff novo do IDE = com as duas.
+- **O verbo de um comando de cluster lê-se depois das opções** (ADR-0013 S6.1, `permissions/shell.rs::verb_of`): o
+  subcomando do `kubectl`/`oc`/`helm` é o primeiro que não é opção nem o valor de uma (`-n`, `--context`,
+  `--kubeconfig`, `--kube-context`…); antes, `kubectl -n prod delete pod x` tomava o namespace pelo verbo e ficava
+  «desconhecido» (o Auto corria-o). Uma lista FECHADA de verbos de leitura (`get`, `describe`, `logs`, `top`… do
+  kubectl; `list`, `status`, `history`, `template`… do helm) só tira a regra da palavra `deploy` — continuam
+  «desconhecidos», não seguros (`kubectl get secret -o yaml` pergunta no Manual). O `rollout` é sempre perigoso.
+  Testes: `cargo test -p tutor-agent --test permissions`, `cargo test -p dxtutor-ide --test headless_agent`.
 - **Dependências (S2):** uma vulnerabilidade publicada bloqueia o PR e põe o develop a vermelho no dia em que sai (o
   `security.yml` corre também todos os dias). Uma excepção no `deny.toml` leva o id, o motivo e a data de revisão; nunca
   se baixa o `--audit-level`. Actions novas entram fixadas por SHA (com a versão em comentário); cargo no CI com
@@ -32,7 +39,10 @@ dentro do OWASP Top 10). Regras do S1, todas no Rust e com testes:
   scan e ANTES do revisor: regras próprias (A04/A05/A08…, por linguagem) só nas linhas que o candidato ACRESCENTA (fora de
   testes e comentários), o ruff `S`, o gosec e o semgrep (só com o `.semgrep.yml` do projecto) quando estão instalados, e
   as vulnerabilidades dos pacotes que ele acrescenta ou actualiza (lock do candidato menos o da base: cargo-audit,
-  `npm audit --package-lock-only` ou trivy). Um verificador de dependências em falta ou que falha é um achado ALTO
+  `npm audit --package-lock-only`, o `pip-audit` para um `requirements*.txt` fixado — só os pins, `--no-deps
+  --disable-pip`, nada se instala —, o `osv-scanner` para os outros locks — um módulo Go pelo `go.mod` — e por fim o
+  trivy; S6.2a). Uma gravidade que a ferramenta não dá conta como ALTA (o pip-audit nunca a dá), e as versões
+  comparam-se sem o `v` inicial (o `v0.17.0` do go.sum contra o `0.17.0` do osv dava um falso «limpo»). Um verificador de dependências em falta ou que falha é um achado ALTO
   (`sca-not-installed`/`sca-failed`), nunca verde. Grava-se em `integration_reviews.security` (migração 24); a porta
   (condição das verificações) diz `security` com os altos não aceites, ou `security_missing` numa revisão de antes.
   Aceitar um risco (`codev_review_accept_risk`): só uma pessoa, com motivo, Tech Lead/Arquitecto/PO quando o `team.json`
@@ -132,9 +142,11 @@ Nenhum segredo sai da máquina, e a regra vive no Rust:
   («NIF», «tel», «telefone»…), e depois em toda a execução. Os segredos continuam mascarados para sempre. Testes:
   `cargo test -p tutor-protect pii redact`, `-p tutor-agent --test anthropic_stream personal`, `-p tutor-llm
   the_assistant_answer`, `tests/protect.test.ts`.
-- **Máscara** (X04): o PTY (`tutor_protect::stream::Masker`) e a saída do depurador. Uma shell interactiva mascara
-  pedaço a pedaço (o eco não pode esperar: um segredo partido entre duas leituras pode passar); uma TAREFA (`pty_spawn`
-  com `command`) retém o fim de uma linha que pode ser o início de um segredo até à leitura seguinte e despeja o resto
+- **Máscara** (X04): o PTY (`tutor_protect::stream::Masker`) e a saída do depurador. Uma shell interactiva não pode
+  esperar pelo pedaço seguinte (o eco vem tecla a tecla, um prompt não tem fim de linha): o `Retaining` (ADR-0013
+  S6.6; medido: um token do GitHub partido entre duas leituras chegava inteiro ao terminal) retém o mesmo fim de linha
+  durante no máximo `RETAIN` (25 ms) e depois mostra-o mascarado sozinho — o resto de uma escrita chega microssegundos
+  depois; duas metades a mais de 25 ms uma da outra ainda podem passar. Uma TAREFA (`pty_spawn` com `command`) retém o fim de uma linha que pode ser o início de um segredo até à leitura seguinte e despeja o resto
   no fim — uma linha que acaba em `:` (um pedido, `Password:`) mostra-se logo.
 - **IaC no editor** (P03/C03): `tutor_eval::iacfind` (regras próprias sobre `.tf`: um argumento com nome de segredo a
   partir de `var.`/literal é erro — fica no state e no plano —; variável secreta sem `sensitive`) entra no scan do

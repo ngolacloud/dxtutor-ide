@@ -180,3 +180,15 @@ não mudou nada.
 depois diz-se ao dono. Um release fica em rascunho até o dono o publicar.
 
 **Verifica-se:** `gh api repos/<repo>/actions/runs/<id>/jobs` (o `runner_name` vazio).
+
+## L18 — O `[^\n]` do grep não é «tudo menos o fim de linha»
+
+**Aconteceu:** ao escrever a regra A11 do `arch-check.sh` (ADR-0013 S6.5), o primeiro padrão usava `[^\n]` para «o
+resto da linha»; no GNU grep isso é «nem `\` nem `n`» e a regra não apanhava o que devia. O wrapper do grep da shell
+interactiva (L12) escondia a diferença; só a mutação corrida com o `/usr/bin/grep` a mostrou.
+
+**Regra:** num padrão de grep o resto da linha é `.*` (o grep já trabalha linha a linha); uma regra nova do
+`arch-check.sh` prova-se pela mutação (estraga-se o ficheiro de propósito e a regra tem de falhar), com
+`/usr/bin/grep`.
+
+**Verifica-se:** a regra falha na mutação e passa no ficheiro verdadeiro, as duas vezes com o `/usr/bin/grep`.
