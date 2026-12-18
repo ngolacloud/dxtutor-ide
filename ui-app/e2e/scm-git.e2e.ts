@@ -24,8 +24,6 @@ function fakeBackend(): void {
     const a = args.join(" ");
     if (a === "rev-parse --is-inside-work-tree") return { code: 0, stdout: "true\n", stderr: "" };
     if (a === "rev-parse --abbrev-ref HEAD") return { code: 0, stdout: "develop\n", stderr: "" };
-    if (args[0] === "log") return { code: 0, stdout: [H.d, H.c, H.b].map((h, i, all) => `${h}\x1f${all[i + 1] || ""}\x1f${commits[i].author}\x1f${commits[i].time}\x1f${commits[i].subject}\x1e`).join(""), stderr: "" };
-    if (args[0] === "for-each-ref" && a.includes("refs/heads")) return { code: 0, stdout: `develop\x1f${H.d}\nmain\x1f${H.b}\n`, stderr: "" };
     return { code: 0, stdout: "", stderr: "" };
   };
   const invoke = async (cmd: string, args: Record<string, unknown> = {}): Promise<unknown> => {
@@ -73,6 +71,13 @@ function fakeBackend(): void {
           remoteBranches: [{ remote: "origin", name: "develop", sha: "ccccccc" }, { remote: "origin", name: "main", sha: "bbbbbbb" }],
           tags: [{ name: "v0.1.0", sha: "bbbbbbb", annotated: true }], stashes: [{ index: 0, message: "On develop: lexer experiment", time: now - 7200 }],
           worktrees: [{ path: "/proj", head: "dddddddd", branch: "develop", current: true }], contributors: [{ name: "Ana", email: "ana@example.com", commits: 2 }, { name: "Rui", email: "rui@example.com", commits: 1 }] };
+      case "git_graph":
+        return {
+          head: "develop",
+          commits: [H.d, H.c, H.b].map((h, i, all) => ({ hash: h, parents: all[i + 1] ? [all[i + 1]] : [], author: commits[i].author, time: commits[i].time, subject: commits[i].subject, files: [] })),
+          branches: [{ name: "develop", sha: H.d }, { name: "main", sha: H.b }],
+          tags: [],
+        };
       case "git_show":
         return `commit ${args.hash}\n\n src/lib.rs | 2 +-\ndiff --git a/src/lib.rs b/src/lib.rs\n`;
       case "git_opened":

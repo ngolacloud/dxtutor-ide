@@ -15,6 +15,9 @@ use crate::gitx::{self, git, Stash, StashOp, Worktree, WorktreeOp};
 
 /// Multi Co-Dev, phase 3: a worktree per Co-Dev issue session.
 pub mod codev;
+/// ADR-0012: the commit graph's raw records (the checked-out branch, the commits with their files, branches
+/// and tags), which the page read through the `exec`.
+pub mod graph;
 /// Multi Co-Dev, phase 4: the reviewed merge of an issue branch into the default branch.
 pub mod integrate;
 /// ADR-0012: the git of the opened folder (its place in the repository, its changes and their `HEAD` text),

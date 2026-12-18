@@ -25,6 +25,8 @@ export const gitClient = (inv: Invoker = invoke) => ({
   log: (root: string, max?: number): Promise<GitCommit[]> => inv<GitCommit[]>("git_log", { root, max: max ?? null }),
   show: (root: string, hash: string): Promise<string> => inv<string>("git_show", { root, hash }),
   changes: (root: string): Promise<GitChange[]> => inv<GitChange[]>("git_changes", { root }),
+  /** o grafo: o ramo actual, os últimos commits de todas as refs com os ficheiros, os ramos e as tags — ADR-0012 */
+  graph: (root: string): Promise<GitGraph> => inv<GitGraph>("git_graph", { root }),
   /** a pasta aberta no repositório e o que difere do HEAD debaixo dela (null: não é um repositório) — ADR-0012 */
   opened: (root: string): Promise<GitOpened | null> => inv<GitOpened | null>("git_opened", { root }),
   /** o texto do HEAD de cada caminho (relativo à pasta), pela ordem; null onde não é um ficheiro no HEAD */
@@ -35,6 +37,15 @@ export const gitClient = (inv: Invoker = invoke) => ({
   clone: (url: string, parentDir: string): Promise<string> => inv<string>("git_clone", { url, parentDir }),
 });
 
+/** `tutor_eval::gitwork::graph::Graph`: `head` é o `rev-parse --abbrev-ref HEAD` (`HEAD` destacado ou antes do
+ *  1.º commit); os commits do mais novo para o mais antigo (hashes inteiros, `time` em segundos); uma tag anotada
+ *  já vem com o commit. */
+export interface GitGraph {
+  head: string;
+  commits: { hash: string; parents: string[]; author: string; time: number; subject: string; files: string[] }[];
+  branches: { name: string; sha: string }[];
+  tags: { name: string; sha: string }[];
+}
 /** `tutor_eval::gitwork::opened::Opened`: o prefixo da pasta no repositório e o `git status` debaixo dela
  *  (`xy` são as duas colunas; `path` relativo à pasta, o novo de um rename). */
 export interface GitOpened { prefix: string; entries: { xy: string; path: string }[] }
