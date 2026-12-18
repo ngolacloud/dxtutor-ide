@@ -259,13 +259,11 @@ function issuePanel(st: ProjectState, p: Project, now: number): string {
     ${
       // RF-B02: the Definition of Ready holds in every method (Co-Dev needs a Ready issue), so the
       // section is always there — not only for Scrum or a project with its own DoR list
-      true
-        ? `<div class="pj-sec"><span>Definition of Ready</span></div><div class="pj-check"><input type="checkbox"${i.ready ? " checked" : ""} data-action="pj-ready"><span>Ready to start${i.readyBy ? ` <span class="pj-dim">(${esc(i.readyBy)})</span>` : ""}</span></div>${missingList(i)}${
+      `<div class="pj-sec"><span>Definition of Ready</span></div><div class="pj-check"><input type="checkbox"${i.ready ? " checked" : ""} data-action="pj-ready"><span>Ready to start${i.readyBy ? ` <span class="pj-dim">(${esc(i.readyBy)})</span>` : ""}</span></div>${missingList(i)}${
             p.dor.length ? `<div class="pj-dim">${esc(mt("dorItems"))}</div>` : ""
           }${p.dor
             .map((t, k) => `<div class="pj-check"><input type="checkbox"${i.dorDone[k] ? " checked" : ""} data-action="pj-dor" data-on="${k}"><span>${esc(t)}</span></div>`)
             .join("")}`
-        : ""
     }
     ${
       p.dod.length

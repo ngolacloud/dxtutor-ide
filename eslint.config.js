@@ -58,6 +58,20 @@ export default tseslint.config(
   ...asWarnings(recommended).map((c) => ({ ...c, files: STRICT_EXCEPT })),
   ...recommended.map((c) => ({ ...c, files: STRICT, ignores: STRICT_EXCEPT })),
   {
+    // ADR-0011: a mesma convenção do perímetro estrito (um `_` à frente = não usado de propósito) no resto da UI
+    files: ["ui-app/src/**/*.ts"],
+    ignores: STRICT,
+    rules: {
+      "@typescript-eslint/no-unused-vars": ["warn", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
+    },
+  },
+  {
+    files: STRICT_EXCEPT,
+    rules: {
+      "@typescript-eslint/no-unused-vars": ["warn", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
+    },
+  },
+  {
     files: STRICT,
     ignores: STRICT_EXCEPT,
     rules: {

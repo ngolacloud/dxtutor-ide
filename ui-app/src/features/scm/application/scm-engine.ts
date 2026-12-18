@@ -97,7 +97,7 @@ export function makeScmEngine(deps: ScmDeps): ScmEngine {
     delete git.refs[b]; delete git.trees[b]; view.refresh(false, true); logger.log("gitflow", `fim de ${b}: merge ${/^(release|hotfix)/.test(b) ? "em main (com tag) e develop" : "em develop"}`); view.rerender("graph"); return m;
   }
 
-  function stage(p: string): void { const st = store.staged(); st.has(p) ? st.delete(p) : st.add(p); view.rerenderPane(); }
+  function stage(p: string): void { const st = store.staged(); if (st.has(p)) st.delete(p); else st.add(p); view.rerenderPane(); }
 
   function discard(p: string): void { const FS = workspace.files(); const f = FS[p]; if (f.orig == null) delete FS[p]; else f.content = f.orig; store.staged().delete(p); view.refresh(); notifier.toast(copy("discarded", { name: p.split("/").pop() ?? p })); }
 
