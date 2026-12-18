@@ -34,7 +34,8 @@ L176–177, L206–209, L246–249, L289–291, L326–331, L375–380, L447–4
 | C2… | U6: um catálogo por feature, do maior número de pares para o menor; cada fatia tira os pares do motor | por fazer |
 | C… | U7p: as linhas da tabela «U7 — fecho», uma razão por fatia | por fazer |
 | C3a | Os avisos do eslint nas features em camadas, fora das pontes (onde o `any` é permitido) e do interpretador do `visualizer`: 0 (201 → 182 no total); a convenção `_` do perímetro estrito vale em toda a UI | feita (#362, 2026-12-18) |
-| C3b | O resíduo `features/learn.ts` tipado pelo domínio (`Course`/`Unit`/`Step`, `Tab`): 29 avisos → 0 (182 → 153 no total) | feita (2026-12-18) |
+| C3b | O resíduo `features/learn.ts` tipado pelo domínio (`Course`/`Unit`/`Step`, `Tab`): 29 avisos → 0 (182 → 153 no total) | feita (#364, 2026-12-18) |
+| C3c | O `features/tasks.ts` tipado pelo domínio do quadro (`Backlog`/`Issue`/`TestResult`, `Tab`): 21 avisos → 0 (153 → 132 no total) | feita (2026-12-18) |
 | C… | Os `any` e os avisos do eslint, por feature; no fim, `no-explicit-any` e o resto a erro | por fazer |
 | C… | As lacunas abertas do `UI-AUDIT.md`, uma por fatia | por fazer |
 
