@@ -144,6 +144,39 @@ pub async fn git_create_branch(root: String, name: String) -> Result<(), String>
         .map_err(|e| e.to_string())
 }
 
+/// ADR-0012: the Source Control commit — the index as it is, plus the pane's `paths` staged whole (`whole`)
+/// or when the index is empty; the secret scan first. Returns git's summary line.
+#[tauri::command]
+pub async fn git_commit_changes(
+    root: String,
+    message: String,
+    paths: Vec<String>,
+    whole: bool,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        gitops::commit_changes(Path::new(&root), &message, &paths, whole)
+    })
+    .await
+    .map_err(|e| format!("git task failed: {e}"))?
+    .map_err(|e| e.to_string())
+}
+
+/// ADR-0012: merge `src` into the current branch with a merge commit; conflicts stay in progress (the
+/// three-way merge tab), any other failure is undone.
+#[tauri::command]
+pub async fn git_merge_branch(
+    root: String,
+    src: String,
+    message: String,
+) -> Result<tutor_eval::git::MergeOutcome, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        gitops::merge_branch(Path::new(&root), &src, &message)
+    })
+    .await
+    .map_err(|e| format!("git task failed: {e}"))?
+    .map_err(|e| e.to_string())
+}
+
 /// ADR-0012: make the opened folder a repository on `main` (`git init -b main`).
 #[tauri::command]
 pub async fn git_init(root: String) -> Result<(), String> {

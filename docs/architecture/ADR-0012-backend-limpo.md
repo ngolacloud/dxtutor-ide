@@ -36,7 +36,9 @@ O PR #248 (ureq 2 → 3) não compila sem migrar o código; o `sha2` 0.11 també
 | B2n | Os testes do pai (`mod tests`, ~3400 linhas) num ficheiro, como os `gateway_tests`/`worktree_tests`: 5639 → 2228 linhas; a mesma lista de 74 testes, iguais tirando o que o `rustfmt` reembrulhou | feita (2026-12-18) |
 | B2… | O resto do `codev_agent.rs` (o `start`, o `send` e o que só eles usam) até ≈ 1500 linhas | por fazer |
 | B… | `lib.rs` só composição | por fazer |
-| B… | O `git` cru da UI → comandos `git_*` (uma área por fatia), e por fim o `exec` recusa `git` | por fazer |
+| B3a–B3c | O `git` cru da UI → comandos `git_*`: a pasta aberta (`git_opened`/`git_head_texts`), o grafo (`git_graph`, #365), o ramo e o repositório (`git_init`/`git_checkout`/`git_create_branch`/`git_tag`/`git_delete_branch`, #366) | feitas (2026-12-18) |
+| B3d | O commit do Source Control (`git_commit_changes`: o índice como está, os ficheiros do painel inteiros ou com o índice vazio, identidade e secret scan) e o merge do grafo e do gitflow (`git_merge_branch`: `--no-ff`, conflitos ficam a meio, o resto desfeito) | feita (2026-12-18) |
+| B3… | O resto do `git` cru (o amend, a continuação de uma operação pausada, o auto-teste, o `git config` do `bridge.ts`), e por fim o `exec` recusa `git` | por fazer |
 | B… | `style-src 'self'` e o `dangerousDisableAssetCspModification` | por fazer |
 | B3a–B3d | ureq 3 em todos os crates, com o comportamento do ureq 2 (sem proxy do ambiente, os mesmos redireccionamentos, TLS com ring, JSON compacto; a `web_fetch` com resolvedor próprio), em vez do #248; sha2 0.11 (#288) | feitas (#356–#359, 2026-12-18) |
 

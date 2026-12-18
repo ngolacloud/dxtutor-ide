@@ -95,6 +95,22 @@ pub fn commit(root: &Path, message: &str) -> Result<(), GitError> {
     git::commit(root, message).map_err(GitError::Git)
 }
 
+/// Caso de uso «commit do Source Control»: o índice como está, mais os ficheiros do painel inteiros ou com o
+/// índice vazio; devolve a linha de resumo do git (ADR-0012).
+pub fn commit_changes(
+    root: &Path,
+    message: &str,
+    paths: &[String],
+    whole: bool,
+) -> Result<String, GitError> {
+    git::commit_changes(root, message, paths, whole).map_err(GitError::Git)
+}
+
+/// Caso de uso «merge de um ramo»: um commit de merge (`--no-ff`); em conflito fica a meio (ADR-0012).
+pub fn merge_branch(root: &Path, src: &str, message: &str) -> Result<git::MergeOutcome, GitError> {
+    git::merge_branch(root, src, message).map_err(GitError::Git)
+}
+
 /// Caso de uso «checkout»: muda para `branch`.
 pub fn checkout(root: &Path, branch: &str) -> Result<(), GitError> {
     git::checkout(root, branch).map_err(GitError::Git)
