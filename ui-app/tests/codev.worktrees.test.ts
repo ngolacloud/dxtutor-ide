@@ -159,6 +159,7 @@ function useCase(g: WorktreeGateway, approved = true) {
     openReadOnly: vi.fn(),
     ask: vi.fn(async () => "DX-2: pay"),
     notify: (m) => notes.push(m),
+    committed: vi.fn(),
   };
   return { w: makeWorktrees(deps), deps, notes };
 }
@@ -228,6 +229,8 @@ describe("the worktrees use case", () => {
     expect(u.deps.guard).toHaveBeenCalled();
     expect(g.commit).toHaveBeenCalledWith("/p", "DX-8", "DX-2: pay");
     expect(u.notes.at(-1)).toContain("1a2b3c4");
+    // ADR-0014 P2b: the backend linked the commit to its issue — the Project on screen reads it again
+    expect(u.deps.committed).toHaveBeenCalledTimes(1);
   });
 
   it("a worktree session's proposal opens read-only next to its file", async () => {

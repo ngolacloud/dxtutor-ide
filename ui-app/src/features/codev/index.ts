@@ -461,6 +461,8 @@ export const worktrees = makeWorktrees({
   review: (session, ref, rel, file) => openWtReview(session, ref, rel, file),
   ask: async (q, initial) => bridge.prompt(q, initial),
   notify: (m) => bridge.toast(m),
+  /* ADR-0014 P2b: the Rust linked the worktree's commit to its issue; the Project on screen reads it again */
+  committed: () => services.project?.refresh(),
   /* fase 5b (features/worktrees, que avalia depois: lido no acto) */
   chooseFrom: (root) => (services.worktrees ? services.worktrees.chooseFrom(root) : Promise.resolve({ from: null })),
   approvalList: (plan) => services.worktrees?.approvalList(plan),

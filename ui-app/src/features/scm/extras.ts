@@ -142,6 +142,7 @@ export const composer = makeComposer({
     laneCommit: (r, b, ps, m) => scanned(() => commitsPort.laneCommit(r, b, ps, m)),
   }, root: () => B.gitRoot(), snapshot: (l) => undo.snapshot(l),
   changed: () => B.reloadFromGit(), lanesOn: () => B.lanesOn(),
+  linked: async (lane) => { await services.project?.linkHead(lane ?? undefined); },
   openTab: () => B.openTab({ id: "git-composer", title: "Commit Composer", kind: "git-composer" }),
   codev: { available: () => codevAsk.available(), ask: (r) => { void codevAsk.ask(r); } },
   toast: (m) => B.toast(m), say,
