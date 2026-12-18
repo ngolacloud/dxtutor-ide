@@ -19,9 +19,12 @@
 
 use anyhow::{anyhow, Result};
 
+use http::SendCompact;
+
 /// Local Dev-Assistant chat (Ollama). Separate from the pedagogical hint providers.
 pub mod chat;
 pub mod gateway;
+mod http;
 
 /// r23 F4a (X02): the body of an outgoing request with its secrets masked (and the count reported
 /// to the app, which shows it and audits it). Every request this crate sends goes through it.
@@ -202,27 +205,29 @@ impl ClaudeProvider {
             ],
         });
 
-        let resp = ureq::post(ENDPOINT)
-            .set("x-api-key", &self.api_key)
-            .set("anthropic-version", ANTHROPIC_VERSION)
-            .set("content-type", "application/json")
-            .send_json(guarded("tutor", body));
+        let resp = http::sent(
+            http::agent(None)
+                .post(ENDPOINT)
+                .header("x-api-key", &self.api_key)
+                .header("anthropic-version", ANTHROPIC_VERSION)
+                .send_compact(&guarded("tutor", body)),
+        );
 
         match resp {
-            Ok(r) => {
+            Ok(mut r) => {
                 let v: serde_json::Value = r
-                    .into_json()
+                    .body_mut()
+                    .read_json()
                     .map_err(|e| anyhow!("resposta ilegível da API: {e}"))?;
                 extract_text(&v).map(|t| tutor_protect::pii::restore(&t))
             }
-            Err(ureq::Error::Status(code, r)) => {
-                let detail = r.into_string().unwrap_or_default();
-                Err(anyhow!(
-                    "a API devolveu HTTP {code}: {}",
-                    truncate(detail.trim(), 300)
-                ))
+            Err(http::Failure::Status(code, detail)) => Err(anyhow!(
+                "a API devolveu HTTP {code}: {}",
+                truncate(detail.trim(), 300)
+            )),
+            Err(http::Failure::Transport(t)) => {
+                Err(anyhow!("falha de rede ao contactar a API: {t}"))
             }
-            Err(ureq::Error::Transport(t)) => Err(anyhow!("falha de rede ao contactar a API: {t}")),
         }
     }
 }

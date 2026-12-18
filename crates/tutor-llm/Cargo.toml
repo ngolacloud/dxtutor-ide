@@ -13,7 +13,9 @@ serde_json = "1"
 # omissão). A feature `json` liga a integração serde_json (send_json/into_json).
 # Evita-se reqwest/tokio de propósito: a TUI é síncrona e a chamada corre numa
 # thread dedicada.
-ureq = { version = "2.12", features = ["json"] }
+ureq = { version = "3.5", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip", "json"] }
+# ureq 3 (ADR-0012): the same crypto as ureq 2 (ring), given to each agent — never aws-lc (C, built with cmake)
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 # r23 F4a (X02): every outgoing request is filtered for secrets
 tutor-protect = { path = "../tutor-protect" }
 

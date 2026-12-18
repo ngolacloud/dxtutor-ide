@@ -346,29 +346,27 @@ impl Policy {
 /// The key goes the way the gateway's API expects it; the URL is validated first.
 pub fn list_routes(gateway: &GatewaySpec, key: &str) -> Result<Vec<String>, String> {
     gateway.validate()?;
-    let mut req = ureq::get(&gateway.models_endpoint()).timeout(std::time::Duration::from_secs(10));
+    use crate::http::Failure;
+    let mut req = crate::http::agent(Some(std::time::Duration::from_secs(10)))
+        .get(&gateway.models_endpoint());
     req = match gateway.api {
         GatewayApi::Anthropic => req
-            .set("x-api-key", key)
-            .set("anthropic-version", crate::ANTHROPIC_VERSION),
-        GatewayApi::Openai => req.set("authorization", &format!("Bearer {key}")),
+            .header("x-api-key", key)
+            .header("anthropic-version", crate::ANTHROPIC_VERSION),
+        GatewayApi::Openai => req.header("authorization", &format!("Bearer {key}")),
     };
-    let resp = match req.call() {
+    let mut resp = match crate::http::sent(req.call()) {
         Ok(r) => r,
-        Err(ureq::Error::Status(401 | 403, _)) => return Err("the gateway refused the key".into()),
-        Err(ureq::Error::Status(code, r)) => {
-            let detail: String = r
-                .into_string()
-                .unwrap_or_default()
-                .chars()
-                .take(300)
-                .collect();
+        Err(Failure::Status(401 | 403, _)) => return Err("the gateway refused the key".into()),
+        Err(Failure::Status(code, said)) => {
+            let detail: String = said.chars().take(300).collect();
             return Err(format!("the gateway returned {code}: {detail}"));
         }
-        Err(ureq::Error::Transport(t)) => return Err(format!("could not reach the gateway: {t}")),
+        Err(Failure::Transport(t)) => return Err(format!("could not reach the gateway: {t}")),
     };
     let body: serde_json::Value = resp
-        .into_json()
+        .body_mut()
+        .read_json()
         .map_err(|e| format!("the gateway's model list is not JSON: {e}"))?;
     let data = body
         .get("data")
