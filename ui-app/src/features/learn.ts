@@ -15,10 +15,11 @@
 import { $, esc, svg, mdFull } from "../core";
 import { fenceHl, hlLine, hlLines } from "./syntax";
 import { VIEW } from "../app/store/registry";
+import type { Tab } from "../app/store/editor";
 import { EVALUATION_LANGUAGES, LANGUAGE_CATALOG, findLanguage, findSubject, languageCards, subjectCards } from "./learn/domain/catalog";
 import { baseName, isReadonly, projectPaths, projectSubmission } from "./learn/domain/project";
 import { drillState as drillMatch } from "./learn/domain/drill";
-import type { CardState, ClusterState, Course, PluginRow, PrepareStatus, Step } from "./learn/domain/types";
+import type { CardState, ClusterState, Course, PluginRow, PrepareStatus, Step, Unit } from "./learn/domain/types";
 import type { Grade } from "./learn/application/ports";
 import { gradeStep, installPlugin, loadCatalog, msg, removePlugin } from "./learn/application/catalog-service";
 import { isNotPrepared, needsPreparing, prepareCourse } from "./learn/application/prepare-service";
@@ -55,7 +56,7 @@ const ta = translator(LEARN_ASSIST_MESSAGES);
    (github.com/ngolacloud/dxtutor-course-<id>, ver docs/plugins/README.md), servidos pelo backend no
    desktop, e avaliam-se no contentor do curso. No browser não há cursos (o selector diz onde se instalam).
    COURSES é mutado em sítio por `refreshCatalog` (nunca reatribuído). */
-const COURSES: Record<string, any> = {};
+const COURSES: Record<string, Course> = {};
 /** Plugins instalados (desktop). */
 let PLUGINS: PluginRow[] = [];
 /** Estado do catálogo: carregado do backend uma vez por sessão (ou após instalar/remover). */
@@ -92,7 +93,7 @@ let LT_CLUSTER_MSG: {text:string;bad:boolean}|null = null;
 interface LTState { lang: string|null; levels: string[]; done: Record<string,number>; open: Record<string,boolean>; show: Record<string,number>; cur: string|null; assisted: Record<string,number>; redo: Record<string,number>; }
 const LTS: LTState = {lang:null,levels:[],done:{},open:{},show:{},cur:null,assisted:{},redo:{}};
 let _ltHyd=false;
-function hydrateLT(){if(_ltHyd)return;_ltHyd=true;try{const s=LS.get('lt3',null);if(s&&typeof s==='object')Object.assign(LTS,s);}catch(e){}LTS.assisted??={};LTS.redo??={};}
+function hydrateLT(){if(_ltHyd)return;_ltHyd=true;try{const s=LS.get('lt3',null);if(s&&typeof s==='object')Object.assign(LTS,s);}catch{/* a gravação estragada: começa do zero */}LTS.assisted??={};LTS.redo??={};}
 const saveLT=()=>LS.set('lt3',LTS);
 /* LT_LANGS (forma antiga {id,n,g}) deriva do catálogo oficial de 10 linguagens; LT_EXT é
    preenchido do catálogo + manifestos dos plugins (mutado em sítio, como COURSES). */
@@ -102,9 +103,9 @@ const LT_EXT:Record<string,string>=Object.fromEntries(LANGUAGE_CATALOG.concat(EV
 export let ONB:{lang:string|null;levels:string[]}={lang:null,levels:[]};
 let LT_SUB:{ok:boolean;why:string;forbidden?:boolean;update?:boolean}|null=null;let LT_HOOD=false;
 /* Os textos do curso na língua da IDE (que só se conhece depois do eval: localiza-se ao ler, uma vez por curso e língua). */
-const LOCALIZED=new WeakMap<object,Record<string,any>>();
-function localized(c:any):any{if(!c)return c;const lang=currentLocale();let by=LOCALIZED.get(c);if(!by)LOCALIZED.set(c,by={});return by[lang]??=localizeCourse(c,lang);}
-const course=()=>{hydrateLT();return localized(COURSES[LTS.lang!]);},ltUnits=()=>{hydrateLT();return course().units.filter((u:any)=>LTS.levels.includes(u.level));},dk=(id:string)=>LTS.lang+':'+id,ltDone=(id:string)=>!!LTS.done[dk(id)];
+const LOCALIZED=new WeakMap<Course,Record<string,Course>>();
+function localized(c:Course):Course{if(!c)return c;const lang=currentLocale();let by=LOCALIZED.get(c);if(!by)LOCALIZED.set(c,by={});return by[lang]??=localizeCourse(c,lang);}
+const course=()=>{hydrateLT();return localized(COURSES[LTS.lang!]);},ltUnits=()=>{hydrateLT();return course().units.filter((u:Unit)=>LTS.levels.includes(u.level));},dk=(id:string)=>LTS.lang+':'+id,ltDone=(id:string)=>!!LTS.done[dk(id)];
 export const ltFind=(id:string|null)=>{for(const u of course().units)for(const s of u.steps)if(s.id===id)return{u,s};return null;};
 /* LTS.lang é a chave do PERCURSO: a linguagem, ou o subject de um framework/ferramenta. A linguagem
    em que o passo se escreve e se avalia é a do curso (`ltLang`). */
@@ -115,17 +116,17 @@ const md=(s:unknown):string=>mdFull(s,fenceHl);
 /** Um ficheiro de código inteiro (a solução de referência), com o realce da sua extensão. */
 const codePre=(code:string,ext:string):string=>`<pre class="notr md-code">${hlLines(code.split('\n'),ext).join('\n')}</pre>`;
 /** O ficheiro aberto de um passo de projecto (o principal por omissão). */
-const ltCurFile=(s:any):string=>{const f=LT_FILE[s.id];return f&&s.project&&f in s.project.files?f:s.project.main;};
+const ltCurFile=(s:Step):string=>{const f=LT_FILE[s.id];return f&&s.project&&f in s.project.files?f:s.project!.main;};
 /** O caminho no workspace de um ficheiro de um passo de projecto. */
-const ltFilePath=(s:any,rel:string)=>services.workspace!.LF(`${LTS.lang}/${s.id}/${rel}`);
-export const ltPath=(s:any)=>s.project?ltFilePath(s,ltCurFile(s)):services.workspace!.LF(`${LTS.lang}/${s.id}.${ltExt()}`);
-const ltTabTitle=(s:any)=>s.project?`${s.id}/${ltCurFile(s)}`:`${s.id}.${ltExt()}`;
-const ltSeq=()=>ltUnits().flatMap((u:any)=>u.steps);
+const ltFilePath=(s:Step,rel:string)=>services.workspace!.LF(`${LTS.lang}/${s.id}/${rel}`);
+export const ltPath=(s:Step)=>s.project?ltFilePath(s,ltCurFile(s)):services.workspace!.LF(`${LTS.lang}/${s.id}.${ltExt()}`);
+const ltTabTitle=(s:Step)=>s.project?`${s.id}/${ltCurFile(s)}`:`${s.id}.${ltExt()}`;
+const ltSeq=()=>ltUnits().flatMap((u:Unit)=>u.steps);
 /** O estado de um passo para os pontos (o Co-Dev completa o exercício: `domain/assist.ts`). */
 const ltProg=(id:string):Progress=>({done:ltDone(id),assisted:!!LTS.assisted[dk(id)],redo:!!LTS.redo[dk(id)]});
-const ltPts=()=>ltSeq().reduce((a:number,s:any)=>a+pointsOf(ltProg(s.id),s.points),0);
+const ltPts=()=>ltSeq().reduce((a:number,s:Step)=>a+pointsOf(ltProg(s.id),s.points),0);
 function stars(d:number,kind?:string){if(kind==='concept'||!d)return'';const n=d<=3?1:d<=7?2:d<=12?3:d<=18?4:5;return `<span class="lt-stars" title="Challenge ${n}/5">${'★'.repeat(n)}<i>${'★'.repeat(5-n)}</i></span>`;}
-function ltOnboard(step:any){hydrateLT();let o=$('#onb');if(!o){document.body.insertAdjacentHTML('beforeend','<div id="onb"></div>');o=$('#onb')!;o.onclick=e=>{if(e.target===o&&LTS.lang)o!.classList.remove('show');};}
+function ltOnboard(step?:number){hydrateLT();let o=$('#onb');if(!o){document.body.insertAdjacentHTML('beforeend','<div id="onb"></div>');o=$('#onb')!;o.onclick=e=>{if(e.target===o&&LTS.lang)o!.classList.remove('show');};}
   ONB_STEP=step===2?2:1;
   if(step===1||!step){ONB={lang:LTS.lang,levels:LTS.levels.slice()};if(CATALOG==='idle')refreshCatalog();
     const canInstall=tauriCourseGateway.available();
@@ -208,7 +209,7 @@ bindActions({
 /* ───── a lição interactiva (blocos): o caso de uso e o redesenho de um bloco de cada vez ───── */
 const LESSONS=makeLessons({gw:tauriCourseGateway,changed:(step,block)=>lbRedraw(step,block)});
 /** Um passo com lição abre num leitor a toda a largura, sem editor. */
-const ltIsLesson=(s:any):boolean=>s.kind==='concept'&&!!s.blocks?.length;
+const ltIsLesson=(s:Step):s is Step&{blocks:Block[]}=>s.kind==='concept'&&!!s.blocks?.length;
 const lbArg=(on:string):[string,number]=>{const i=on.lastIndexOf('|');return[on.slice(0,i),Number(on.slice(i+1))];};
 function lbWith(id:string,run:(s:Step,b:Block)=>void):void{const f=ltFind(LTS.cur),b=f&&ltIsLesson(f.s)?f.s.blocks.find((x:Block)=>x.id===id):null;if(b)run(f!.s,b);}
 const lbView=(s:Step):LessonView=>({state:LESSONS.state(s.id),canRun:LESSONS.canRun(),canExplain:codevAsk.available(),codeOf:b=>LESSONS.codeOf(s.id,b),t:tl,esc,md,hl:l=>hlLine(l,ltExt())});
@@ -311,7 +312,7 @@ function ltUpdateButton():string{
 }
 
 /** A leitura (visão geral da linguagem / conceitos do tópico) abre sozinha no 1.º passo. */
-function ltReadOpen(key:string,f:{u:any;s:any}|null):boolean{
+function ltReadOpen(key:string,f:{u:Unit;s:Step}|null):boolean{
   if(key in LT_READ)return LT_READ[key];
   if(!f)return false;
   return key==='__overview'?ltSeq()[0]===f.s:f.u.id===key&&f.u.steps[0]===f.s;
@@ -319,7 +320,7 @@ function ltReadOpen(key:string,f:{u:any;s:any}|null):boolean{
 
 /** Cartões de leitura: a visão geral da linguagem (1.º passo do curso) e os conceitos do
  *  tópico (unidade). Abrem sozinhos no 1.º passo; o aluno pode abrir/fechar a qualquer altura. */
-function ltReading(f:{u:any;s:any}):string{
+function ltReading(f:{u:Unit;s:Step}):string{
   const c=course(),card=(key:string,title:string,body:string,extra='')=>{const open=ltReadOpen(key,f);
     return `<div class="lt-card lt-read"><button class="lt-read-h" data-action="lt-read" data-on="${esc(key)}"><span>📖 ${esc(title)}</span><small>${open?'Hide':'Read'}</small></button>${open?`<div class="notr lt-read-b">${md(body)}${extra}</div>`:''}</div>`;};
   let h='';
@@ -353,7 +354,7 @@ function ltStart(){hydrateLT();LTS.lang=ONB.lang;LTS.levels=LT_LEVELS.map(l=>l[0
 export function ltResume(){hydrateLT();if(!LTS.lang){goPane('tutor');ltOnboard(1);return;}
   if(!COURSES[LTS.lang]){if(CATALOG!=='ready'){refreshCatalog().then(()=>{if(COURSES[LTS.lang!])ltResume();else{goPane('tutor');ltOnboard(1);}});return;}
     toast(`The ${findLanguage(LTS.lang,PLUGINS)?.name||findSubject(LTS.lang,PLUGINS)?.name||LTS.lang} course is not installed`);goPane('tutor');ltOnboard(1);return;}
-  const s=ltSeq(),id=LTS.cur&&ltFind(LTS.cur)&&s.some((x:any)=>x.id===LTS.cur)?LTS.cur:(s.find((x:any)=>!ltDone(x.id))||s[0]).id;ltOpen(id);}
+  const s=ltSeq(),id=LTS.cur&&ltFind(LTS.cur)&&s.some((x:Step)=>x.id===LTS.cur)?LTS.cur:(s.find((x:Step)=>!ltDone(x.id))||s[0]).id;ltOpen(id);}
 function ltOpen(id:string){hydrateLT();const f=ltFind(id);if(!f)return;const{u,s}=f,i=u.steps.indexOf(s);if(i>0&&!ltDone(u.steps[i-1].id)){toast('Finish the previous step to unlock this one');return;}
   LTS.cur=id;LTS.open[u.id]=true;saveLT();LT_HOOD=false;LT_SUB=null;LT_GRADE=null;if(LT_ASSIST&&LT_ASSIST.step!==id&&!LT_ASSIST.busy)LT_ASSIST=null;
   /* Passo de projecto: cada ficheiro do passo entra no workspace com o seu conteúdo inicial
@@ -365,7 +366,7 @@ function ltOpen(id:string){hydrateLT();const f=ltFind(id);if(!f)return;const{u,s
 export function openLesson(){ltResume();}
 
 /* ───── corpo da vista (editor + painel do passo); app.ts mantém o shim VIEW.lt ───── */
-export function renderLtView(t:any,host:HTMLElement){hydrateLT();const f=ltFind(LTS.cur);if(!f){host.innerHTML='<div class="empty">Open a step from the Learning Track.</div>';return;}const p=t.path;
+export function renderLtView(t:Tab,host:HTMLElement){hydrateLT();const f=ltFind(LTS.cur);if(!f){host.innerHTML='<div class="empty">Open a step from the Learning Track.</div>';return;}const p=t.path!;
   /* Passo de projecto: a lista de ficheiros do passo por cima do editor; o só de leitura abre
      sem se poder mudar (a avaliação usa sempre a cópia do curso). */
   const pj=f.s.project,curRel=pj?ltCurFile(f.s):'',ro=!!pj&&isReadonly(pj,curRel);
@@ -374,9 +375,9 @@ export function renderLtView(t:any,host:HTMLElement){hydrateLT();const f=ltFind(
   host.innerHTML=`<div class="lt"><div class="lt-ed">${files}<div class="lt-bar"><span class="lt-file notr">● ${esc(t.title)}</span><span class="sp"></span><button class="mini" data-action="learn:hood">${txt("underTheHood")}</button><button class="mini pri" id="lt-go" data-action="learn:go"></button></div><div class="lt-scroll"><div class="ed"><div class="ed-gut" id="ed-gut"></div><div class="ed-wrap"><div class="ed-hl" id="ed-hl"></div><textarea id="ed-ta" class="ed-ta" spellcheck="false" wrap="off" autocomplete="off" autocapitalize="off"></textarea></div></div></div></div><div class="lt-res" id="lt-res"></div></div>`;
   /* o texto e as escritas passam pelo editor: com blocos do Co-Dev por decidir, a textarea mostra-os (e não os deixa mudar) */
   const ta=$('#ed-ta') as HTMLTextAreaElement;ta.dataset.path=p;ta.value=editorOverlay.textOf(p,FS[p].content);ta.readOnly=ro;paintEd(p);services.tabs!.miniOff();ta.oninput=()=>{const real=editorOverlay.editOf(p,ta);if(real===null)return;FS[p].content=real;paintEd(p);services.tabs!.miniOff();LT_SUB=null;ltRes();};
-  ta.onkeydown=e=>{const ind=findLanguage(ltLang(),PLUGINS)?.indent??'    ';if(autoEditKey(ta,e,{path:p,fallbackUnit:ind}))return;if(e.key==='Tab'){e.preventDefault();if(!document.execCommand('insertText',false,ind))ta.setRangeText(ind,ta.selectionStart,ta.selectionEnd,'end');(ta.oninput as any)();}};ta.onkeyup=ta.onclick=()=>stPos();ltRes();}
-const tgt=(s:any)=>s.target.replace(/^\n/,'').replace(/\n+$/,'').split('\n');
-function drillState(s:any){return drillMatch(tgt(s),FS[ltPath(s)]?FS[ltPath(s)].content:'');}
+  ta.onkeydown=e=>{const ind=findLanguage(ltLang(),PLUGINS)?.indent??'    ';if(autoEditKey(ta,e,{path:p,fallbackUnit:ind}))return;if(e.key==='Tab'){e.preventDefault();if(!document.execCommand('insertText',false,ind))ta.setRangeText(ind,ta.selectionStart,ta.selectionEnd,'end');(ta.oninput as ()=>void)();}};ta.onkeyup=ta.onclick=()=>stPos();ltRes();}
+const tgt=(s:Step)=>s.target.replace(/^\n/,'').replace(/\n+$/,'').split('\n');
+function drillState(s:Step){return drillMatch(tgt(s),FS[ltPath(s)]?FS[ltPath(s)].content:'');}
 function ltRes(){hydrateLT();const f=ltFind(LTS.cur),el=$('#lt-res'),go=$('#lt-go');if(!f||!el||!go)return;const{s}=f,done=ltDone(s.id),pr=ltProg(s.id),open=stillOpen(pr);let h=`<div class="lt-kind"><span>${s.kind==='concept'?'Concept':s.kind==='drill'?'Drill':s.hintTexts?.length?`<span class="notr">${esc(tl(s.task||'write'))}</span>`:'Challenge'}</span><b>${done&&!pr.redo?'✓ ':''}${s.kind==='challenge'&&pr.assisted?esc(ta("withHelp")):`+${s.points} pts`}</b></div>`;
   h+=ltReading(f);
   h+=ltPrepareCard(course());
@@ -386,7 +387,7 @@ function ltRes(){hydrateLT();const f=ltFind(LTS.cur),el=$('#lt-res'),go=$('#lt-g
   else if(s.kind==='concept'){h+=`<div class="lt-card notr"><h2>${esc(s.title)}</h2>${md(s.body)}</div>`;go.textContent='Continue →';}
   else if(s.kind==='drill'){const d=drillState(s),hide=s.placeholder_policy!=='shown'&&!LTS.show[dk(s.id)]&&!done;if(d.all&&!done){LTS.done[dk(s.id)]=1;saveLT();if(PANE==='tutor')RP.tutor();}const fin=ltDone(s.id);
     h+=`<div class="lt-card"><h2 class="notr">${esc(s.title)}</h2><div class="notr">${md(s.prompt)}</div><div class="lt-prog"><span class="lp-bar" style="flex:1;margin:0"><i style="width:${d.total?d.n/d.total*100:0}%"></i></span><span>${d.n}/${d.total} lines</span>${hide?`<button class="mini" data-action="learn:showTarget" data-on="${esc(dk(s.id))}">Show target</button>`:''}</div>
-      <div class="lt-target notr">${d.T.map((l:any,i:number)=>{if(d.blank[i])return '<div class="tl gap"></div>';const cur=d.cur===i;return `<div class="tl${d.ok[i]?' ok':cur?' cur':''}"><span class="n">${d.ok[i]?'✓':d.num[i]}</span><div><code>${hide&&!d.ok[i]?'· · ·':hlLine(l,ltExt())||'&nbsp;'}</code>${(d.ok[i]||cur)&&s.line_comments&&s.line_comments[i]?`<small>${md(s.line_comments[i]).replace(/^<p>|<\/p>$/g,'')}</small>`:''}</div></div>`;}).join('')}</div></div>`;
+      <div class="lt-target notr">${d.T.map((l:string,i:number)=>{if(d.blank[i])return '<div class="tl gap"></div>';const cur=d.cur===i;return `<div class="tl${d.ok[i]?' ok':cur?' cur':''}"><span class="n">${d.ok[i]?'✓':d.num[i]}</span><div><code>${hide&&!d.ok[i]?'· · ·':hlLine(l,ltExt())||'&nbsp;'}</code>${(d.ok[i]||cur)&&s.line_comments&&s.line_comments[i]?`<small>${md(s.line_comments[i]).replace(/^<p>|<\/p>$/g,'')}</small>`:''}</div></div>`;}).join('')}</div></div>`;
     if(fin)h+=`<div class="lt-card ok"><h3>✓ It matches</h3><div class="notr">${md(s.explanation)}</div><p class="lt-note">The desktop app now runs the program and shows its real output.</p></div>`;go.textContent=fin?'Continue →':'Check ▷';}
   else{
     /* Os testes ocultos ficam no backend e a avaliação é real, no contentor do curso (`submit_step`, ADR-0008).
@@ -404,13 +405,13 @@ function ltRes(){hydrateLT();const f=ltFind(LTS.cur),el=$('#lt-res'),go=$('#lt-g
         h+=`<div class="lt-card"><h3>${txt("referenceSolution")}</h3>${gb.time||gb.space?`<div class="lt-cx"><span>time <b>${esc(gb.time)}</b></span><span>space <b>${esc(gb.space)}</b></span></div>`:''}${gb.solution?codePre(gb.solution.replace(/\n$/,''),ltExt()):''}${Object.keys(gf).map(rel=>`<div class="lt-gfile notr">${esc(rel)}</div>${codePre(gf[rel].replace(/^\n/,'').replace(/\n$/,''),(rel.split('.').pop()||'').toLowerCase())}`).join('')}<div class="notr">${md((currentLocale()==='ptAO'&&gb.justification_pt)||gb.justification)}</div></div>`;}}
     go.textContent=!open?'Continue →':LT_GRADING?'Grading…':'Submit ▷';}
   h+=`<div class="lt-help"><button class="mini" data-action="learn:ask">${txt("askTheTutor")}</button><span>${txt("theTutorExplainsAnd")}</span></div>`;const top=el.scrollTop;el.innerHTML=h;el.scrollTop=top;}
-function ltGo(){const{s}=ltFind(LTS.cur)!,seq=ltSeq(),nx=seq[seq.findIndex((x:any)=>x.id===s.id)+1];
+function ltGo(){const{s}=ltFind(LTS.cur)!,seq=ltSeq(),nx=seq[seq.findIndex((x:Step)=>x.id===s.id)+1];
   if(s.kind==='concept'&&!ltDone(s.id)){LTS.done[dk(s.id)]=1;saveLT();}
   else if(s.kind==='drill'&&!ltDone(s.id)){const d=drillState(s);toast(`${d.n} of ${d.total} lines match — keep typing`);ltRes();return;}
   else if(s.kind==='challenge'&&stillOpen(ltProg(s.id))){if(LT_GRADING)return;
     /* Projecto: vão os ficheiros editáveis (os só de leitura nunca); `code` é o principal. */
     const files=s.project?projectSubmission(s.project,rel=>FS[ltFilePath(s,rel)]?.content):undefined;
-    const code=files?files[s.project.main]:FS[ltPath(s)].content;
+    const code=files?files[s.project!.main]:FS[ltPath(s)].content;
     LT_GRADING=true;LT_SUB=null;LT_GRADE=null;ltRes();
     gradeStep(tauriCourseGateway,s.id,code,ltLang(),files).then(g=>{LT_GRADE={...g,step:s.id};if(g.passed){LTS.done[dk(s.id)]=1;delete LTS.redo[dk(s.id)];saveLT();if(PANE==='tutor')RP.tutor();}})
       .catch(e=>{const ban=/ANSWER_FORBIDDEN: (.+)/.exec(msg(e));
@@ -427,11 +428,11 @@ function ltGo(){const{s}=ltFind(LTS.cur)!,seq=ltSeq(),nx=seq[seq.findIndex((x:an
 /* ───── o Co-Dev completa o exercício (2026-12-07): o backend pede ao modelo (sem os testes nem a solução), os blocos
    aparecem no editor do exercício pela revisão de hunks do Co-Dev, e um passo que passa com algum aceite vale 0 pontos ───── */
 let LT_ASSIST:{step:string;busy:boolean;text:string;bad:boolean;extra?:string}|null=null;
-function ltAssistCard(s:any,pr:Progress):string{
+function ltAssistCard(s:Step,pr:Progress):string{
   if(!tauriCourseGateway.available()||!services.proposals)return '';
   const a=LT_ASSIST&&LT_ASSIST.step===s.id?LT_ASSIST:null,busy=!!a?.busy;
   return `<div class="lt-card lt-assist">${pr.assisted?`<p class="lt-note">${esc(ta("pendingHelp"))}</p>`:''}<div class="lt-assist-row"><button class="mini" data-action="lt-complete"${busy?' disabled':''}>${esc(busy&&!a?.text?ta("completing"):ta("complete"))}</button>${pr.assisted?`<button class="mini" data-action="lt-try" title="${esc(ta("tryYourselfHint"))}"${busy?' disabled':''}>${esc(ta("tryYourself"))}</button>`:''}</div><p class="lt-note">${esc(ta("completeHint"))}</p>${a&&a.text?`<p class="lt-assist-msg${a.bad?' bad':''}">${esc(a.text)}</p>`:''}${a&&a.extra?`<p class="lt-note notr">${esc(a.extra)}</p>`:''}</div>`;}
-const ltKey=(s:any,rel:string)=>rel?ltFilePath(s,rel):ltPath(s);
+const ltKey=(s:Step,rel:string)=>rel?ltFilePath(s,rel):ltPath(s);
 async function ltComplete(say?:(text:string)=>void):Promise<void>{
   hydrateLT();const f=ltFind(LTS.cur);if(!f||f.s.kind!=='challenge')return;const s=f.s,propose=services.proposals?.proposeInEditor;
   if(!propose||(LT_ASSIST&&LT_ASSIST.busy))return;
@@ -443,7 +444,7 @@ async function ltComplete(say?:(text:string)=>void):Promise<void>{
     model:()=>services.codevReview?.reviewer()??null,
     propose:(rel,content,reason)=>{LT_ASSIST={step:s.id,busy:true,text:ta("proposed"),bad:false};ltRes();return propose(ltKey(s,rel),content,reason);},
     show:rel=>{if(rel!==ltCurFile(s))ltPickFile(rel);},
-  },{stepId:s.id,language:ltLang(),locale:currentLocale(),project:s.project,current:rel=>FS[ltKey(s,rel)]?.content??(rel?s.project.files[rel]:''),grader:g},c=>c.note||ta("reason"));
+  },{stepId:s.id,language:ltLang(),locale:currentLocale(),project:s.project,current:rel=>FS[ltKey(s,rel)]?.content??(rel?s.project!.files[rel]:''),grader:g},c=>c.note||ta("reason"));
   const usage=(c:Completion)=>[c.ignored.length?ta("ignored",{files:c.ignored.join(', ')}):'',ta("cost",{model:c.model,tokens:String(c.inputTokens+c.outputTokens),cost:c.costUsd!=null?` · US$ ${c.costUsd.toFixed(4)}`:''})].filter(Boolean).join(' · ');
   let text:string,bad=false,extra='';
   if(out.kind==='no-model'){text=ta("noModel");bad=true;}
