@@ -1,6 +1,7 @@
 # ADR-0009 — O harness do projecto: `/adr`, verificação por caminhos e as lições no repositório
 
-- **Estado:** aceite (2026-12-16); em curso — fatia H9.1 neste PR
+- **Estado:** pronto (2026-12-17): as seis fatias feitas (#320–#325) e a skill `/adr` usada nas fatias dos ADR-0010…0015
+  (cada PR com as quatro provas)
 - **Data:** 2026-12-16
 - **Decisor:** responsável do projecto
 - **Relacionado:** [README](README.md) (a definição de «pronto»), ADR-0001…0008 (fechados nesta data), `CLAUDE.md`,
@@ -48,12 +49,12 @@ harness do Co-Dev (o produto; é o ADR-0010 e os seguintes).
 
 | Id | O quê | Testes | App real | e2e | Ao vivo | Estado |
 |---|---|---|---|---|---|---|
-| H9.1 | Este ADR, o índice com a definição de pronto, os ADR 0010–0016 com o âmbito, o fecho dos 0001–0008, a skill `/adr` | `arch:check`, `ui:test` (o `notes.docs` lê os docs) | não se aplica: só documentos | não se aplica | não se aplica | em PR |
-| H9.2 | `docs/harness/lessons.md`: as lições da memória privada e das notas de fase, uma por secção (o que aconteceu, a regra, a verificação); a skill lê-as | um teste que confere o formato (título, «Regra:», «Verifica-se:») | não se aplica | não se aplica | não se aplica | por fazer |
-| H9.3 | `scripts/verify.sh [--plan] [--base REF]`: dos caminhos mudados desde a base às verificações (ui → `ui:build`+`ui:test`; `crates/X` → `cargo test -p X`; `src-tauri` → `cargo test -p dxtutor-ide --lib`; comandos Tauri → `arch:check`; `courses/<id>` → `dxt plugin test`), um cargo de cada vez, com o resumo no fim | `scripts/verify.test.sh` com árvores falsas: cada caminho dá a verificação certa | não se aplica | não se aplica | não se aplica | por fazer |
-| H9.4 | `scripts/selftest.sh --only <passos>` (o `DXTUTOR_SELFTEST_ONLY` já existe na app) e o veredicto lido do JSON (`errors`, `stepErrors`), já fora do ecrã (`xvfb-run`, sem `WAYLAND_DISPLAY`, `GDK_BACKEND=x11`); a prova 2 de cada fatia corre só o seu passo | o teste do H9.3 cobre a escolha | o próprio script, corrido com um passo | não se aplica | não se aplica | por fazer |
-| H9.5 | Hooks do `.claude/settings.json` (`scripts/claude-guard.sh`): recusam `rm -rf` em `.worktrees/`, `git stash` sem nome, commits/PRs com trailer de IA, `git push --force` e os scripts `prod-*`; nada mais | `scripts/claude-guard.test.sh` (cada comando recusado e um permitido de cada tipo) | não se aplica | não se aplica | não se aplica | por fazer |
-| H9.6 | O `CLAUDE.md` com ≤ 600 linhas de regra e mapa; a descrição de cada área em `docs/areas/*.md`; o início (os 6 KB do Co-Dev) com o que é SEMPRE preciso | `first_request_size` não sobe; um teste que confere que cada ligação do mapa existe | não se aplica | não se aplica | não se aplica | por fazer |
+| H9.1 | Este ADR, o índice com a definição de pronto, os ADR 0010–0016 com o âmbito, o fecho dos 0001–0008, a skill `/adr` | `arch:check`, `ui:test` (o `notes.docs` lê os docs) | não se aplica: só documentos | não se aplica | não se aplica | feita (#320, 2026-12-17) |
+| H9.2 | `docs/harness/lessons.md`: as lições da memória privada e das notas de fase, uma por secção (o que aconteceu, a regra, a verificação); a skill lê-as | um teste que confere o formato (título, «Regra:», «Verifica-se:») | não se aplica | não se aplica | não se aplica | feita (#321, 2026-12-17) |
+| H9.3 | `scripts/verify.sh [--plan] [--base REF]`: dos caminhos mudados desde a base às verificações (ui → `ui:build`+`ui:test`; `crates/X` → `cargo test -p X`; `src-tauri` → `cargo test -p dxtutor-ide --lib`; comandos Tauri → `arch:check`; `courses/<id>` → `dxt plugin test`), um cargo de cada vez, com o resumo no fim | `scripts/verify.test.sh` com árvores falsas: cada caminho dá a verificação certa | não se aplica | não se aplica | não se aplica | feita (#322, 2026-12-17) |
+| H9.4 | `scripts/selftest.sh --only <passos>` (o `DXTUTOR_SELFTEST_ONLY` já existe na app) e o veredicto lido do JSON (`errors`, `stepErrors`), já fora do ecrã (`xvfb-run`, sem `WAYLAND_DISPLAY`, `GDK_BACKEND=x11`); a prova 2 de cada fatia corre só o seu passo | o teste do H9.3 cobre a escolha | o próprio script, corrido com um passo | não se aplica | não se aplica | feita (#323, 2026-12-17) |
+| H9.5 | Hooks do `.claude/settings.json` (`scripts/claude-guard.sh`): recusam `rm -rf` em `.worktrees/`, `git stash` sem nome, commits/PRs com trailer de IA, `git push --force` e os scripts `prod-*`; nada mais | `scripts/claude-guard.test.sh` (cada comando recusado e um permitido de cada tipo) | não se aplica | não se aplica | não se aplica | feita (#324, 2026-12-17) |
+| H9.6 | O `CLAUDE.md` com ≤ 600 linhas de regra e mapa; a descrição de cada área em `docs/areas/*.md`; o início (os 6 KB do Co-Dev) com o que é SEMPRE preciso | `first_request_size` não sobe; um teste que confere que cada ligação do mapa existe | não se aplica | não se aplica | não se aplica | feita (#325, 2026-12-17) |
 
 ## Critério de pronto
 

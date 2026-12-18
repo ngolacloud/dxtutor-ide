@@ -1,6 +1,6 @@
 # ADR-0010 — A IA pela conta da pessoa (ACP como motor do Co-Dev) e a validação ao vivo do Co-Dev
 
-- **Estado:** aceite (2026-12-16); por começar (a seguir ao ADR-0009)
+- **Estado:** aceite (2026-12-16); em curso desde 2026-12-17 (A1 feita)
 - **Data:** 2026-12-16
 - **Decisor:** responsável do projecto
 - **Relacionado:** ADR-0003 (o harness v2; a validação ao vivo das F4–F8 passou para aqui), `docs/v2/AUDIT-harness-2.md`
@@ -59,7 +59,7 @@ oferecer a entrada da conta a partir de uma página do dxtutor.
 | Id | O quê | Testes | App real | e2e | Ao vivo | Estado |
 |---|---|---|---|---|---|---|
 | A0 | Os termos: Anthropic (artigo de suporte do Agent SDK com um plano), Google (Gemini CLI), OpenAI (Codex CLI); a conclusão e as ligações escritas aqui | não se aplica | não se aplica | não se aplica | **dono**: ler e decidir | por fazer |
-| A1 | Entrar na conta: o `initialize` lê os `authMethods`; um `auth_required` (ou um erro de autenticação) vira «precisas de entrar no <programa>» e o botão abre o comando de entrada do catálogo num terminal do dxtutor; depois, «Tentar outra vez» volta a abrir a sessão | agente ACP falso que pede autenticação (`acp_host`), `tests/agents.acp.test.ts` | passo `acpAuth` com o agente falso | não se aplica | A6 | por fazer |
+| A1 | Entrar na conta: o `initialize` lê os `authMethods`; um `auth_required` (ou um erro de autenticação) vira «precisas de entrar no <programa>» e o botão abre o comando de entrada do catálogo num terminal do dxtutor; depois, «Tentar outra vez» volta a abrir a sessão | agente ACP falso que pede autenticação (`acp_host`), `tests/agents.acp.test.ts` | passo `acpAuth` com o agente falso | não se aplica | A6 | feita (#326, 2026-12-17) |
 | A2 | O motor no painel: o compositor oferece os agentes ACP instalados; a conversa usa o presenter, a revisão de hunks e as aprovações do Co-Dev; a sessão aparece na faixa, nas «Sessions» e na caixa «Precisa de ti»; o custo diz «na tua conta» | `tests/codev.acp-engine.test.ts`, `cargo test -p dxtutor-ide --lib acp_host` | passo `acpEngine` com o agente falso | um e2e com o agente falso (mensagem → hunk → aceitar) | A6 | por fazer |
 | A3 | A capacidade `terminal`: medir primeiro se `claude-agent-acp`, `gemini --acp` e `codex-acp` a usam; se sim, `terminal/create` corre na sandbox da sessão (`OsSandbox::wrap`) com a política (Manual pergunta, Auto corre o que a política deixa) e a saída mascarada; se não, dizê-lo no separador e no ADR com a versão medida | `cargo test -p tutor-agent --test acp_client` (terminal), política | passo `acpTerminal` | não se aplica | A6 (a medição) | por fazer |
 | A4 | As ferramentas do dxtutor para o agente: `dxtutor-ide mcp-serve` (stdio) com as acções de leitura da `ide` e o `spec.*`, passado no `session/new`; cada chamada pela política e pela auditoria | `cargo test -p dxtutor-ide mcp_serve`, um cliente MCP de teste | passo `acpMcp` | não se aplica | A6 | por fazer |

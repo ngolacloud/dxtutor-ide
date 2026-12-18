@@ -38,6 +38,22 @@ o mesmo nome substitui-as) e duas ferramentas do anfitrião (`src-tauri/src/back
   (`the_ide_commands_expand…`, `a_scope_file_that_does_not_exist_yet…`), `tests/codev.backlog.test.ts`,
   `tests/project.backlog.test.ts` e o caso do conjunto 11 em `tests/codev.agent-chat.test.ts`.
 
+## Os commits ligados às issues (ADR-0014, Q3 fases 2 e 3)
+
+- **Pelo ramo** (`project_link_head(root)`, `board.rs`): depois de cada commit do desktop (`scmDesktop.commit`: o pane,
+  Ctrl+Enter, os auto-commits) a UI manda só a pasta; o Rust lê o `HEAD` e o ramo e liga o commit às issues que o
+  assunto nomeia, às que o nome do ramo nomeia (`feature/DXT-12-…`, qualquer caixa) e à que tem esse ramo registado.
+  **Um commit nunca cria o Project** (`ProjectStore::link_commits_if_project` lê primeiro; sem Project, `None`). O
+  `Commit.branch` é opcional: o «Sync commits» liga só pelo assunto, como antes. Os commits do Co-Dev numa worktree,
+  do Composer e das lanes vão por outros caminhos e ainda não se ligam (P2b do ADR-0014).
+- **Os ficheiros da issue** (`gitwork::commit_files_under`, `git show --name-only --relative`): o prompt da issue lista,
+  depois dos change sets do Co-Dev, os ficheiros que os commits ligados mudaram de facto, relativos ao projecto e só
+  os dele (no workspace H2); fora de um repositório, ou com um commit desconhecido, nada. Os testes por issue já vinham
+  dos commits ligados (o Process).
+- Testes: `cargo test -p tutor-board` (ramo, ramo registado, assunto, sem Project), `cargo test -p dxtutor-ide --lib
+  board:: issue_prompt` (repositórios reais), `cargo test -p tutor-eval gitwork::`, `tests/project.test.ts` e o passo
+  `projectLinkHead` do auto-teste.
+
 ## Cada método muda as regras, e o Co-Dev segue-as (Project, Board B)
 
 As regras vivem no Rust: `tutor_board::project::methods` (puro: defaults por método, a mudança de método,

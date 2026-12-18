@@ -3,6 +3,16 @@
 > Parte do `CLAUDE.md`, lida quando a tarefa toca esta área (mexer no agente v2 do Co-Dev (`features/codev`, `codev_agent`, `tutor_agent`): E1–E4b, /debug, /pricing, diff do turno, tokens, mensagens a meio do turno, mapa de agentes). As regras e os invariantes
 > de todo o repositório continuam no `CLAUDE.md` (ADR-0009 H9.6).
 
+### O `codev_agent` por módulos (ADR-0012 B2)
+
+O `src-tauri/src/codev_agent.rs` partiu-se por responsabilidades em `src-tauri/src/codev_agent/` (cada um um
+`use super::*;` e só o que o pai usa passa a `pub(super)`): `project_trust` (regras e confiança dos ficheiros do
+projecto), `file_claims` (reservas), `providers`, `issue_flow`, `rule_gates`, `decisions` (aprovar, rever hunks, modo,
+plano), `lifecycle` (histórico, interjeição, cancelar, fechar), `budget`, `hunk_gate`, `session_tools` (o que uma
+sessão nova leva), `turn_end` (o fim do turno e o diff), `turn_report` (o relatório e a validação do Auto) e
+`session_setup` (onde a sessão trabalha e o prompt). O `start`, o `send` e o que só eles usam ficam no pai. Uma
+mudança vai para o módulo do dono; os testes continuam `cargo test -p dxtutor-ide --lib codev_agent`.
+
 ### O código só muda pelo editor (E1, conjunto 19, `docs/v2/RF-CODEV-STREAM.md` §10a)
 
 Regra do dono (2026-12-04): o Dev acompanha no editor o que o agente escreve, e nunca um ficheiro inteiro para

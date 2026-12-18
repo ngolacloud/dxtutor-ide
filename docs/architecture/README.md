@@ -32,13 +32,13 @@ fica escrita com o que falhou até ser corrigida.
 | [0006](ADR-0006-ide-real.md) | IDE real, sem demonstrações | histórico (fechado) |
 | [0007](ADR-0007-studio-arquitectura-sistema.md) | Studio de arquitectura de sistema | histórico (fechado) |
 | [0008](ADR-0008-cursos-no-devcontainer.md) | Cursos no devcontainer | histórico (fechado) |
-| [0009](ADR-0009-harness-do-projecto.md) | O harness do projecto: `/adr`, verificação, lições | **em curso** |
-| [0010](ADR-0010-ia-pela-conta-da-pessoa.md) | A IA pela conta da pessoa (ACP) e a validação ao vivo do Co-Dev | aceite, por começar |
-| [0011](ADR-0011-fecho-da-ui-limpa.md) | O fecho da UI limpa | aceite, por começar |
-| [0012](ADR-0012-backend-limpo.md) | O backend limpo | aceite, por começar |
-| [0013](ADR-0013-seguranca-residual.md) | A segurança que falta | aceite, por começar |
-| [0014](ADR-0014-project-backlog-colaboracao.md) | Project, backlog e colaboração | aceite, por começar |
-| [0015](ADR-0015-platform-sre.md) | Platform, DevOps e SRE | aceite, por começar |
+| [0009](ADR-0009-harness-do-projecto.md) | O harness do projecto: `/adr`, verificação, lições | **pronto** (2026-12-17) |
+| [0010](ADR-0010-ia-pela-conta-da-pessoa.md) | A IA pela conta da pessoa (ACP) e a validação ao vivo do Co-Dev | **em curso** |
+| [0011](ADR-0011-fecho-da-ui-limpa.md) | O fecho da UI limpa | **em curso** |
+| [0012](ADR-0012-backend-limpo.md) | O backend limpo | **em curso** |
+| [0013](ADR-0013-seguranca-residual.md) | A segurança que falta | **em curso** |
+| [0014](ADR-0014-project-backlog-colaboracao.md) | Project, backlog e colaboração | **em curso** |
+| [0015](ADR-0015-platform-sre.md) | Platform, DevOps e SRE | **em curso** |
 | [0016](ADR-0016-depurador-python-go.md) | O depurador para Python e Go | aceite, por começar |
 
 **Ordem** (decisão do dono, 2026-12-16): 0009 → 0010 → 0011 → 0012 → 0013 → 0014 → 0015 → 0016. Uma fatia de outro

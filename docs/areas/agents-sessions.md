@@ -53,6 +53,15 @@ chat; 4: pré-visualização localhost e quotas).
   `cargo test -p dxtutor-ide --lib acp_host` (agentes ACP falsos em Python, um deles que escreve sozinho como o do
   Claude), `tests/agents.acp.test.ts`. **Com o agente real** (a conta da pessoa: gasta crédito): `DXTUTOR_REAL_ACP=<o
   comando do adaptador> cargo test -p tutor-agent --test acp_real -- --ignored --nocapture --test-threads=1`.
+- **Entrar na conta da pessoa (ADR-0010 A1):** um `auth_required` do ACP (-32000), ou as palavras do fabricante («Please
+  run /login», «Invalid API key», «not logged in»…), no `initialize`, `session/new` ou `session/prompt`, dá
+  `ACP_AUTH_REQUIRED: {agent, label, message, methods}` (`acp::is_auth_error`, `auth_methods`). O separador mostra
+  «Entrar no X…» e «Tentar outra vez». Entrar corre num terminal do dxtutor a linha do catálogo (`AgentSpec.login`: o
+  próprio programa e depois `/login` no Claude Code; o programa no Gemini CLI; `codex login`; `opencode auth login`; o
+  Aider não tem) — o Rust reconstrói-a e recusa outra que não a aprovada, com o diálogo partilhado e a auditoria
+  (`agents.login`). **O dxtutor nunca chama `authenticate` nem lê, guarda ou passa os tokens da conta.** Testes: o
+  agente falso que recusa até entrar (`--test acp_client`, `acp_host`), `tests/agents.acp.test.ts` e o passo `acpAuth`
+  do auto-teste (só com o `gemini` falso do `scripts/selftest.sh`).
 - Testes: `cargo test -p dxtutor-ide --lib agents::` (um repositório real: ramo novo, ramo antigo saltado),
   `tests/agents.test.ts` e o passo `agents` do auto-teste (um `claude` FALSO numa pasta `dxtutor-fake-agent` do PATH —
   o `scripts/selftest.sh` põe-no; sem ele o passo não corre, para nunca lançar o verdadeiro).
