@@ -256,10 +256,11 @@ pub struct Anthropic {
 
 impl Anthropic {
     pub fn new(cfg: Config) -> Self {
-        let agent = ureq::AgentBuilder::new()
-            .timeout_connect(Duration::from_secs(15))
-            .timeout_read(cfg.read_timeout)
-            .build();
+        let agent = crate::http::config()
+            .timeout_connect(Some(Duration::from_secs(15)))
+            .timeout_per_read(Some(cfg.read_timeout))
+            .build()
+            .into();
         Anthropic {
             cfg,
             agent,
@@ -275,9 +276,11 @@ impl Anthropic {
         self
     }
 
-    fn note_quota(&self, status: u16, resp: &ureq::Response) {
+    fn note_quota(&self, status: u16, resp: &crate::http::Resp) {
         if let Some(src) = &self.quota {
-            crate::quota::observe(src, status, &|h| resp.header(h).map(str::to_string));
+            crate::quota::observe(src, status, &|h| {
+                crate::http::header(resp, h).map(str::to_string)
+            });
         }
     }
 
@@ -288,25 +291,27 @@ impl Anthropic {
     }
 
     /// Envia o POST, repetindo falhas antes do primeiro byte. Devolve a resposta HTTP 200.
-    fn send(&self, req: &Request, body: &str) -> Result<ureq::Response, ProviderError> {
+    fn send(&self, req: &Request, body: &str) -> Result<crate::http::Resp, ProviderError> {
         // r23 F4a (X02): no secret leaves for the model (once, before the retries)
         let body = &tutor_protect::redact::guard_body("codev", body);
         let mut attempt = 0u32;
         loop {
             let mut r = self.agent.post(&self.cfg.endpoint);
             for (k, v) in headers(&self.cfg, req) {
-                r = r.set(k, &v);
+                r = r.header(k, &v);
             }
-            let (err, retry_after) = match r.send_string(body) {
-                Ok(resp) => {
+            let (err, retry_after) = match r.send(body.as_str()) {
+                Ok(resp) if resp.status().as_u16() < 400 => {
                     self.note_quota(200, &resp);
                     return Ok(resp);
                 }
-                Err(ureq::Error::Status(status, resp)) => {
+                Ok(resp) => {
+                    let status = resp.status().as_u16();
                     self.note_quota(status, &resp);
-                    let should = retry::should_retry(status, resp.header("x-should-retry"));
-                    let after = retry::parse_retry_after(resp.header("retry-after"));
-                    let text = resp.into_string().unwrap_or_default();
+                    let should =
+                        retry::should_retry(status, crate::http::header(&resp, "x-should-retry"));
+                    let after = retry::parse_retry_after(crate::http::header(&resp, "retry-after"));
+                    let text = crate::http::text(resp);
                     let (kind, message) = api_error(&text);
                     let e = ProviderError::Http {
                         status,
@@ -318,7 +323,7 @@ impl Anthropic {
                     }
                     (e, after)
                 }
-                Err(ureq::Error::Transport(t)) => (ProviderError::Transport(t.to_string()), None),
+                Err(t) => (ProviderError::Transport(t.to_string()), None),
             };
             if attempt >= self.cfg.max_retries {
                 return Err(err);
@@ -349,7 +354,7 @@ impl Provider for Anthropic {
         let b = body(req)?;
         crate::provider::restoring(on_event, |on_event| {
             let resp = self.send(req, &b.to_string())?;
-            let reader = std::io::BufReader::new(resp.into_reader());
+            let reader = std::io::BufReader::new(resp.into_body().into_reader());
             sse::parse_stream(reader.lines(), on_event)
         })
     }

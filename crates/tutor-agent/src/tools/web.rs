@@ -222,6 +222,64 @@ fn resolve(host: &str, port: u16, private_ok: bool) -> Result<Vec<SocketAddr>, S
     Ok(addrs)
 }
 
+/// The connection only goes to the addresses [`resolve`] checked: a resolver of our own (ureq 3's `unversioned`
+/// API — a ureq update that changes it fails to build, it never goes back to the plain resolver), no proxy (one
+/// would resolve the name itself; ureq 3 reads it from the environment, ureq 2 here did not), and no redirect
+/// followed: a 3xx comes back as it is.
+fn agent(host: String, private_ok: bool) -> ureq::Agent {
+    let config = ureq::Agent::config_builder()
+        .max_redirects(0)
+        .timeout_connect(Some(Duration::from_secs(10)))
+        .timeout_global(Some(Duration::from_secs(30)))
+        .user_agent("dxtutor-web-fetch/1")
+        .proxy(None)
+        .http_status_as_error(false)
+        .tls_config(tls())
+        .build();
+    ureq::Agent::with_parts(
+        config,
+        ureq::unversioned::transport::DefaultConnector::default(),
+        Checked { host, private_ok },
+    )
+}
+
+/// TLS with ring, as ureq 2 had (ureq 3's default is aws-lc, C built with cmake). rustls 0.23.49 marks ring
+/// deprecated for lacking post-quantum key exchange; switching is the owner's call.
+#[allow(deprecated)]
+fn tls() -> ureq::tls::TlsConfig {
+    ureq::tls::TlsConfig::builder()
+        .unversioned_rustls_crypto_provider(std::sync::Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .build()
+}
+
+/// The resolver of [`agent`]: the name of the URL checked, whatever the request asks for.
+#[derive(Debug)]
+struct Checked {
+    host: String,
+    private_ok: bool,
+}
+
+impl ureq::unversioned::resolver::Resolver for Checked {
+    fn resolve(
+        &self,
+        uri: &ureq::http::Uri,
+        _config: &ureq::config::Config,
+        _timeout: ureq::unversioned::transport::NextTimeout,
+    ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
+        let https = uri.scheme_str() == Some("https");
+        let port = uri.port_u16().unwrap_or(if https { 443 } else { 80 });
+        let addrs = resolve(&self.host, port, self.private_ok)
+            .map_err(|e| ureq::Error::Io(std::io::Error::other(e)))?;
+        let mut out = self.empty();
+        for a in addrs.into_iter().take(16) {
+            out.push(a);
+        }
+        Ok(out)
+    }
+}
+
 fn fetch(url: &str, offset: usize) -> Result<String, String> {
     let host = host_of(url).ok_or("not an http(s) URL (credentials in a URL are not accepted)")?;
     let masked = crate::redact::current().mask(url);
@@ -229,31 +287,25 @@ fn fetch(url: &str, offset: usize) -> Result<String, String> {
         return Err("the URL holds a secret this project knows: not sent".into());
     }
     let private_ok = is_private(&host);
-    let h2 = host.clone();
-    let agent = ureq::AgentBuilder::new()
-        .redirects(0)
-        .timeout_connect(Duration::from_secs(10))
-        .timeout(Duration::from_secs(30))
-        .user_agent("dxtutor-web-fetch/1")
-        .resolver(move |netloc: &str| -> std::io::Result<Vec<SocketAddr>> {
-            let port = netloc
-                .rsplit(':')
-                .next()
-                .and_then(|p| p.parse().ok())
-                .unwrap_or(443);
-            resolve(&h2, port, private_ok).map_err(std::io::Error::other)
-        })
-        .build();
-    let resp = match agent.get(url).call() {
+    let resp = match agent(host, private_ok).get(url).call() {
         Ok(r) => r,
-        Err(ureq::Error::Status(code, r)) => {
-            return Err(format!("{url}: HTTP {code} {}", r.status_text()))
-        }
         Err(e) => return Err(format!("{url}: {e}")),
     };
-    let status = resp.status();
+    if resp.status().as_u16() >= 400 {
+        let s = resp.status();
+        return Err(format!(
+            "{url}: HTTP {} {}",
+            s.as_u16(),
+            s.canonical_reason().unwrap_or("")
+        ));
+    }
+    let status = resp.status().as_u16();
     if (300..400).contains(&status) {
-        let to = resp.header("location").unwrap_or("");
+        let to = resp
+            .headers()
+            .get("location")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("");
         let abs = if to.starts_with("http://") || to.starts_with("https://") {
             to.to_string()
         } else if to.starts_with('/') {
@@ -275,14 +327,21 @@ fn fetch(url: &str, offset: usize) -> Result<String, String> {
             "URL: {url}\nStatus: {status} — redirected to {abs}\nNot followed: call web_fetch with that URL (it is decided again)."
         ));
     }
-    let ct = resp.content_type().to_string();
+    // ureq 2's `content_type()`: the media type without its parameters, `text/plain` when there is none
+    let ct = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.split(';').next().unwrap_or("").trim().to_string())
+        .unwrap_or_else(|| "text/plain".to_string());
     let Some(html) = text_type(&ct) else {
         return Err(format!(
             "{url}: not text ({ct}): only pages and text files are read"
         ));
     };
     let mut body = vec![];
-    resp.into_reader()
+    resp.into_body()
+        .into_reader()
         .take(MAX_BODY)
         .read_to_end(&mut body)
         .map_err(|e| format!("{url}: {e}"))?;
@@ -477,6 +536,13 @@ mod tests {
         assert!(resolve("localhost", port, false)
             .unwrap_err()
             .contains("internal address"));
+        // and the agent goes through that resolver: the connection to a name refused there is never made
+        let e = agent("localhost".into(), false)
+            .get(&format!("http://localhost:{port}/plain"))
+            .call()
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("internal address"), "{e}");
         assert!(!WebFetch.read_only() && !WebFetch.mutates_files());
     }
 }

@@ -340,16 +340,14 @@ impl Drop for McpClient {
                 tokens,
                 ..
             } => {
-                let mut r = agent
-                    .delete(url)
-                    .timeout(Duration::from_secs(3))
-                    .set("Mcp-Session-Id", sid)
-                    .set("MCP-Protocol-Version", PROTOCOL_VERSION);
+                let mut r = crate::http::timed(agent.delete(url.as_str()), Duration::from_secs(3))
+                    .header("Mcp-Session-Id", sid.as_str())
+                    .header("MCP-Protocol-Version", PROTOCOL_VERSION);
                 for (k, v) in headers.iter() {
-                    r = r.set(k, v);
+                    r = r.header(k.as_str(), v.as_str());
                 }
                 if let Some(t) = tokens {
-                    r = r.set("Authorization", &format!("Bearer {}", t.access_token));
+                    r = r.header("Authorization", &format!("Bearer {}", t.access_token));
                 }
                 let _ = r.call();
             }
@@ -496,10 +494,11 @@ impl McpClient {
             .map(|(k, v)| expand_env(v).map(|v| (k.clone(), v)))
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| format!("MCP {name}: {e}"))?;
-        let agent = ureq::AgentBuilder::new()
-            .timeout_connect(Duration::from_secs(10))
+        let agent: ureq::Agent = crate::http::config()
+            .timeout_connect(Some(Duration::from_secs(10)))
             .user_agent(concat!("dxtutor-ide/", env!("CARGO_PKG_VERSION")))
-            .build();
+            .build()
+            .into();
         let has_header = headers
             .iter()
             .any(|(k, _)| k.trim().eq_ignore_ascii_case("authorization"));
@@ -587,23 +586,22 @@ impl McpClient {
                             }
                         }
                     }
-                    let mut r = agent
-                        .post(url)
-                        .timeout(timeout)
-                        .set("Content-Type", "application/json")
-                        .set("Accept", "application/json, text/event-stream")
-                        .set("MCP-Protocol-Version", PROTOCOL_VERSION);
+                    let mut r = crate::http::timed(agent.post(url.as_str()), timeout)
+                        .header("Content-Type", "application/json")
+                        .header("Accept", "application/json, text/event-stream")
+                        .header("MCP-Protocol-Version", PROTOCOL_VERSION);
                     if let Some(sid) = session.as_deref() {
-                        r = r.set("Mcp-Session-Id", sid);
+                        r = r.header("Mcp-Session-Id", sid);
                     }
                     for (k, v) in headers.iter() {
-                        r = r.set(k, v);
+                        r = r.header(k.as_str(), v.as_str());
                     }
                     if let Some(t) = tokens.as_ref() {
-                        r = r.set("Authorization", &format!("Bearer {}", t.access_token));
+                        r = r.header("Authorization", &format!("Bearer {}", t.access_token));
                     }
-                    match r.send_string(&msg.to_string()) {
-                        Err(ureq::Error::Status(401, _)) if auth.is_some() => {
+                    match r.send(msg.to_string()) {
+                        Ok(resp) if resp.status().as_u16() == 401 && auth.is_some() => {
+                            drop(resp);
                             // a token the server no longer takes: refreshed once, then the human signs in
                             if !retried {
                                 retried = true;
@@ -634,28 +632,29 @@ impl McpClient {
                     }
                 };
                 let resp = match sent {
-                    Ok(resp) => resp,
-                    Err(ureq::Error::Status(code, resp)) => {
+                    Ok(resp) if resp.status().as_u16() >= 400 => {
+                        let code = resp.status().as_u16();
                         return Err(format!(
                             "MCP {name}: HTTP {code} {}{}",
-                            resp.status_text(),
+                            resp.status().canonical_reason().unwrap_or(""),
                             if code == 404 && session.is_some() {
                                 " (the server ended the session)"
                             } else {
                                 ""
                             }
-                        ))
+                        ));
                     }
+                    Ok(resp) => resp,
                     Err(e) => return Err(format!("MCP {name}: {e}")),
                 };
-                if let Some(sid) = resp.header("mcp-session-id") {
+                if let Some(sid) = crate::http::header(&resp, "mcp-session-id") {
                     *session = Some(sid.to_string());
                 }
-                if resp.status() == 202 {
+                if resp.status().as_u16() == 202 {
                     return Ok(vec![]);
                 }
                 let id = msg.get("id").cloned().unwrap_or(Value::Null);
-                if resp.content_type() == "text/event-stream" {
+                if crate::http::content_type(&resp) == "text/event-stream" {
                     // the answer to a server's request goes in its own POST, with this connection's headers
                     let poster = (agent.clone(), url.clone(), headers.clone(), session.clone());
                     let bearer = tokens.as_ref().map(|t| t.access_token.clone());
@@ -669,27 +668,33 @@ impl McpClient {
                         };
                         let reply = elicit::respond(el, &name, &m["id"], &m["params"]);
                         let (agent, url, headers, session) = &poster;
-                        let mut r = agent
-                            .post(url)
-                            .timeout(INIT_TIMEOUT)
-                            .set("Content-Type", "application/json")
-                            .set("Accept", "application/json, text/event-stream")
-                            .set("MCP-Protocol-Version", PROTOCOL_VERSION);
+                        let mut r = crate::http::timed(agent.post(url.as_str()), INIT_TIMEOUT)
+                            .header("Content-Type", "application/json")
+                            .header("Accept", "application/json, text/event-stream")
+                            .header("MCP-Protocol-Version", PROTOCOL_VERSION);
                         if let Some(sid) = session.as_deref() {
-                            r = r.set("Mcp-Session-Id", sid);
+                            r = r.header("Mcp-Session-Id", sid);
                         }
                         for (k, v) in headers.iter() {
-                            r = r.set(k, v);
+                            r = r.header(k.as_str(), v.as_str());
                         }
                         if let Some(t) = &bearer {
-                            r = r.set("Authorization", &format!("Bearer {t}"));
+                            r = r.header("Authorization", &format!("Bearer {t}"));
                         }
-                        let _ = r.send_string(&reply.to_string());
+                        let _ = r.send(reply.to_string());
                         true
                     };
-                    return Ok(sse_messages(resp.into_reader(), &id, &mut answer));
+                    return Ok(sse_messages(
+                        resp.into_body().into_reader(),
+                        &id,
+                        &mut answer,
+                    ));
                 }
-                let body = resp.into_string().map_err(|e| format!("MCP {name}: {e}"))?;
+                let mut resp = resp;
+                let body = resp
+                    .body_mut()
+                    .read_to_string()
+                    .map_err(|e| format!("MCP {name}: {e}"))?;
                 if body.trim().is_empty() {
                     return Ok(vec![]);
                 }
