@@ -14,7 +14,9 @@ semver = "1"
 sha2 = "0.11"
 dirs = "7"
 zip = { version = "9", default-features = false, features = ["deflate"] }
-ureq = { version = "2.12" }
+ureq = { version = "3.5", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
+# ureq 3 (ADR-0012): the same crypto as ureq 2 (ring), given to each agent — never aws-lc (C, built with cmake)
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 
 [dev-dependencies]
 tempfile.workspace = true

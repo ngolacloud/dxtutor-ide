@@ -336,17 +336,34 @@ fn read_limited(r: impl Read) -> Result<Vec<u8>, String> {
     Ok(buf)
 }
 
+/// ureq 3 (ADR-0012): TLS with the same crypto ureq 2 used (`ring`, pure Rust and assembly), given to each agent —
+/// never the `aws-lc` default (C built with cmake, also on the Windows and macOS release builds). rustls 0.23.49 marks
+/// `ring` deprecated for lacking post-quantum key exchange; moving to `aws-lc` for it is the owner's call (ADR-0012).
+#[allow(deprecated)]
+fn tls() -> ureq::tls::TlsConfig {
+    ureq::tls::TlsConfig::builder()
+        .unversioned_rustls_crypto_provider(std::sync::Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .build()
+}
+
 fn download(url: &str) -> Result<Vec<u8>, String> {
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(120))
+    // ureq 3 (ADR-0012): as ureq 2 did — no proxy from the environment, at most 5 redirects
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(120)))
         .user_agent(concat!("dxtutor-plugins/", env!("CARGO_PKG_VERSION")))
-        .build();
+        .proxy(None)
+        .max_redirects(5)
+        .tls_config(tls())
+        .build()
+        .into();
     match agent.get(url).call() {
-        Ok(resp) => read_limited(resp.into_reader()),
-        Err(ureq::Error::Status(404, _)) => Err(format!(
+        Ok(resp) => read_limited(resp.into_body().into_reader()),
+        Err(ureq::Error::StatusCode(404)) => Err(format!(
             "{url}: not found (does the repository or tag exist, and is it public?)"
         )),
-        Err(ureq::Error::Status(code, _)) => Err(format!("{url}: HTTP {code}")),
+        Err(ureq::Error::StatusCode(code)) => Err(format!("{url}: HTTP {code}")),
         Err(e) => Err(format!("{url}: {e}")),
     }
 }
