@@ -44,8 +44,10 @@ o mesmo nome substitui-as) e duas ferramentas do anfitrião (`src-tauri/src/back
   Ctrl+Enter, os auto-commits) a UI manda só a pasta; o Rust lê o `HEAD` e o ramo e liga o commit às issues que o
   assunto nomeia, às que o nome do ramo nomeia (`feature/DXT-12-…`, qualquer caixa) e à que tem esse ramo registado.
   **Um commit nunca cria o Project** (`ProjectStore::link_commits_if_project` lê primeiro; sem Project, `None`). O
-  `Commit.branch` é opcional: o «Sync commits» liga só pelo assunto, como antes. Os commits do Co-Dev numa worktree,
-  do Composer e das lanes vão por outros caminhos e ainda não se ligam (P2b do ADR-0014).
+  `Commit.branch` é opcional: o «Sync commits» liga só pelo assunto, como antes. Os commits dos outros caminhos ligam-se
+  pela mesma regra (P2b do ADR-0014): o «Commit» da faixa do Co-Dev numa worktree (`codev_worktree::commit` →
+  `board::link_commit`, com o ramo da worktree) e o Composer e as lanes (`project_link_head(root, lane)`: com uma lane,
+  o Rust lê a ponta e o ramo dela em vez do `HEAD`).
 - **Os ficheiros da issue** (`gitwork::commit_files_under`, `git show --name-only --relative`): o prompt da issue lista,
   depois dos change sets do Co-Dev, os ficheiros que os commits ligados mudaram de facto, relativos ao projecto e só
   os dele (no workspace H2); fora de um repositório, ou com um commit desconhecido, nada. Os testes por issue já vinham
