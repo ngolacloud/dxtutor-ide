@@ -124,10 +124,10 @@ ${af ? `\nFicheiro activo (${workspace.shortPath(af)}):\n${fs[af].content.slice(
         description:
           "Delega um conjunto de alterações de ficheiros a um executor isolado (git worktree de HEAD) e devolve o diff para revisão, SEM tocar na árvore de trabalho. Usa quando queres propor várias edições de uma vez para o humano rever como patch. input: writes = lista de [caminho, conteúdo].",
         inputSchema: { type: "object", properties: { writes: { type: "array" } }, required: ["writes"] },
-        execute: async ({ writes }: { writes: any[] }) => {
+        execute: async ({ writes }: { writes: unknown[] }) => {
           const delegate = harness.delegate();
           if (!delegate) return "delegação isolada indisponível nesta vista (precisa do app desktop com pasta aberta)";
-          const w: [string, string][] = (writes || []).map((x: any) => (Array.isArray(x) ? [String(x[0]), String(x[1])] : [String(x.path), String(x.content)]));
+          const w: [string, string][] = (writes || []).map((x) => (Array.isArray(x) ? [String(x[0]), String(x[1])] : [String((x as { path?: unknown }).path), String((x as { content?: unknown }).content)]));
           const st = await delegate(w);
           presenter.toolLine(h, "delegate_task", st.status);
           return st.status === "done" ? "patch isolado (worktree de HEAD):\n" + st.patch : "falhou: " + (st.error || st.status);
@@ -144,10 +144,11 @@ ${af ? `\nFicheiro activo (${workspace.shortPath(af)}):\n${fs[af].content.slice(
       presenter.assistantText(c, r.text || "(sem texto)");
       messages.push({ role: "assistant", content: r.text || "" });
       providers.trackUsage("claude", Math.round((sys.length + q.length + (r.text || "").length) / 4));
-    } catch (e: any) {
+    } catch (e) {
       messages.pop();
-      const code = e && e.code;
-      presenter.liveError(c, e === presenter.stopValue() || signal.aborted, code, (e && e.message) || code || "erro");
+      const err = e as { code?: string; message?: string } | null | undefined;
+      const code = err ? err.code : undefined;
+      presenter.liveError(c, e === presenter.stopValue() || signal.aborted, code, (err && err.message) || code || "erro");
     } finally {
       presenter.endRun();
       deps.refresh();

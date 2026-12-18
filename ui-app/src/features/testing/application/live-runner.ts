@@ -56,7 +56,7 @@ export function makeLiveRunner(deps: LiveDeps) {
     deps.reveal();
     deps.render(r);
     await deps.save();
-    let code = -1;
+    let code: number;
     try {
       code = await deps.proc.run(command, {
         line: (l) => { if (seq !== my) return; feed(r, l); deps.render(r); },

@@ -598,7 +598,7 @@ export function makeLspClient(d: LspClientDeps): LspClient {
     // Pergunta na DECLARAÇÃO, não no uso: alguns servidores (o kotlin-language-server) num uso
     // devolvem as referências da declaração que o envolve (em `val m = greet()`, as de `m`).
     // Na declaração todos respondem bem; e a declaração entra na lista se o servidor a omitir.
-    let decl: Target | null = null;
+    let decl: Target | null;
     try {
       const def = await d.lsp.definition(p.doc.path, p.line, p.character);
       decl = isIndexing(def) ? null : firstTarget(def);
