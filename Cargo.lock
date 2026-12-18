@@ -5608,11 +5608,12 @@ name = "tutor-llm"
 version = "0.8.0"
 dependencies = [
  "anyhow",
+ "rustls",
  "serde",
  "serde_json",
  "tempfile",
  "tutor-protect",
- "ureq 2.12.1",
+ "ureq 3.6.0",
 ]
 
 [[package]]
