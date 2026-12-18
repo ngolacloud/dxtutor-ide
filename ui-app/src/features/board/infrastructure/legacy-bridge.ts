@@ -111,7 +111,7 @@ export const kindTable = (): Record<string, { hc?: boolean }> => KINDImpl as Rec
 export const cloudTable = (): Record<string, { l: string }> => CLOUD;
 export const isApp = (n: unknown): boolean => isAppImpl(n as never);
 export const nodeSlug = (n: unknown): string => slImpl(n as never);
-export const appDir = (n: unknown): string => appDirImpl(n);
+export const appDir = (n: unknown): string => appDirImpl(n as never);
 
 /* ───── helpers de conversa do Co-Dev (cartões, passos, perguntas, ritmo) ───── */
 export const card = (label: string, html: string): Card => G.card(label, html);
