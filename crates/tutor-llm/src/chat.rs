@@ -7,6 +7,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
+
+use crate::http::{Failure, SendCompact};
 use serde::{Deserialize, Serialize};
 
 const DEFAULT_HOST: &str = "http://localhost:11434";
@@ -454,11 +456,15 @@ pub fn list_providers() -> Vec<ProviderInfo> {
 /// Locally-pulled Ollama models (empty when Ollama is down or has none).
 pub fn ollama_models() -> Vec<String> {
     let url = format!("{}/api/tags", host());
-    let resp = match ureq::get(&url).timeout(Duration::from_secs(3)).call() {
+    let mut resp = match crate::http::sent(
+        crate::http::agent(Some(Duration::from_secs(3)))
+            .get(&url)
+            .call(),
+    ) {
         Ok(r) => r,
         Err(_) => return Vec::new(),
     };
-    let v: serde_json::Value = match resp.into_json() {
+    let v: serde_json::Value = match resp.body_mut().read_json() {
         Ok(v) => v,
         Err(_) => return Vec::new(),
     };
@@ -513,12 +519,16 @@ pub fn ollama_chat(messages: &[ChatMsg], model: Option<&str>) -> Result<ChatRepl
         "stream": false,
     });
 
-    match ureq::post(&url)
-        .timeout(Duration::from_secs(120))
-        .send_json(crate::guarded("assistant", body))
-    {
-        Ok(resp) => {
-            let v: serde_json::Value = resp.into_json().context("parsing Ollama reply")?;
+    match crate::http::sent(
+        crate::http::agent(Some(Duration::from_secs(120)))
+            .post(&url)
+            .send_compact(&crate::guarded("assistant", body)),
+    ) {
+        Ok(mut resp) => {
+            let v: serde_json::Value = resp
+                .body_mut()
+                .read_json()
+                .context("parsing Ollama reply")?;
             let content = tutor_protect::pii::restore(
                 v.get("message")
                     .and_then(|m| m.get("content"))
@@ -535,11 +545,10 @@ pub fn ollama_chat(messages: &[ChatMsg], model: Option<&str>) -> Result<ChatRepl
                 output_tokens: u.output,
             })
         }
-        Err(ureq::Error::Status(code, r)) => {
-            let detail = r.into_string().unwrap_or_default();
+        Err(Failure::Status(code, detail)) => {
             anyhow::bail!("Ollama returned {code}: {detail}");
         }
-        Err(ureq::Error::Transport(t)) => {
+        Err(Failure::Transport(t)) => {
             anyhow::bail!("Could not reach Ollama at {}: {t}", host());
         }
     }
@@ -582,23 +591,23 @@ pub fn ollama_chat_stream(
         },
     });
 
-    let resp = match ureq::post(&url)
-        .timeout(Duration::from_secs(300))
-        .send_json(crate::guarded("assistant", body))
-    {
+    let resp = match crate::http::sent(
+        crate::http::agent(Some(Duration::from_secs(300)))
+            .post(&url)
+            .send_compact(&crate::guarded("assistant", body)),
+    ) {
         Ok(r) => r,
-        Err(ureq::Error::Status(code, r)) => {
-            let detail = r.into_string().unwrap_or_default();
+        Err(Failure::Status(code, detail)) => {
             anyhow::bail!("Ollama returned {code}: {detail}");
         }
-        Err(ureq::Error::Transport(t)) => {
+        Err(Failure::Transport(t)) => {
             anyhow::bail!("Could not reach Ollama at {}: {t}", host());
         }
     };
 
     // Ollama streams NDJSON: one JSON object per line, each with a partial
     // `message.content`, ending with `{"done": true}`.
-    let reader = BufReader::new(resp.into_reader());
+    let reader = BufReader::new(resp.into_body().into_reader());
     let mut full = String::new();
     let mut usage = Usage::default();
     for line in reader.lines() {
@@ -733,24 +742,20 @@ pub fn claude_chat_stream_at(
         body["system"] = serde_json::Value::String(system.clone());
     }
 
-    let mut req = ureq::post(endpoint)
-        .set("x-api-key", api_key)
-        .set("anthropic-version", ANTHROPIC_VERSION)
-        .set("content-type", "application/json")
-        .timeout(Duration::from_secs(600));
+    let mut req = crate::http::agent(Some(Duration::from_secs(600)))
+        .post(endpoint)
+        .header("x-api-key", api_key)
+        .header("anthropic-version", ANTHROPIC_VERSION);
     if let Some(ws) = workspace_id.filter(|w| !w.is_empty()) {
-        req = req.set("anthropic-workspace-id", ws); // required for org-scoped keys
+        req = req.header("anthropic-workspace-id", ws); // required for org-scoped keys
     }
-    let resp = match req.send_json(crate::guarded("assistant", body)) {
+    let resp = match crate::http::sent(req.send_compact(&crate::guarded("assistant", body))) {
         Ok(r) => r,
-        Err(ureq::Error::Status(code, r)) => {
-            let detail = r.into_string().unwrap_or_default();
-            anyhow::bail!("{who} returned {code}: {detail}");
-        }
-        Err(ureq::Error::Transport(t)) => anyhow::bail!("Could not reach {who}: {t}"),
+        Err(Failure::Status(code, detail)) => anyhow::bail!("{who} returned {code}: {detail}"),
+        Err(Failure::Transport(t)) => anyhow::bail!("Could not reach {who}: {t}"),
     };
 
-    let reader = BufReader::new(resp.into_reader());
+    let reader = BufReader::new(resp.into_body().into_reader());
     let mut usage = Usage::default();
     for line in reader.lines() {
         let line = line.context("reading Anthropic SSE")?;
@@ -870,21 +875,18 @@ pub fn openai_chat_stream_at(
         "messages": msgs,
     });
 
-    let resp = match ureq::post(endpoint)
-        .set("authorization", &format!("Bearer {api_key}"))
-        .set("content-type", "application/json")
-        .timeout(Duration::from_secs(300))
-        .send_json(crate::guarded("assistant", body))
-    {
+    let resp = match crate::http::sent(
+        crate::http::agent(Some(Duration::from_secs(300)))
+            .post(endpoint)
+            .header("authorization", &format!("Bearer {api_key}"))
+            .send_compact(&crate::guarded("assistant", body)),
+    ) {
         Ok(r) => r,
-        Err(ureq::Error::Status(code, r)) => {
-            let detail = r.into_string().unwrap_or_default();
-            anyhow::bail!("{who} returned {code}: {detail}");
-        }
-        Err(ureq::Error::Transport(t)) => anyhow::bail!("Could not reach {who}: {t}"),
+        Err(Failure::Status(code, detail)) => anyhow::bail!("{who} returned {code}: {detail}"),
+        Err(Failure::Transport(t)) => anyhow::bail!("Could not reach {who}: {t}"),
     };
 
-    let reader = BufReader::new(resp.into_reader());
+    let reader = BufReader::new(resp.into_body().into_reader());
     let mut full = String::new();
     let mut usage = Usage::default();
     for line in reader.lines() {
@@ -1016,21 +1018,18 @@ pub fn gemini_chat_stream(
     let url = format!(
         "https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse"
     );
-    let resp = match ureq::post(&url)
-        .set("x-goog-api-key", api_key)
-        .set("content-type", "application/json")
-        .timeout(Duration::from_secs(300))
-        .send_json(crate::guarded("assistant", body))
-    {
+    let resp = match crate::http::sent(
+        crate::http::agent(Some(Duration::from_secs(300)))
+            .post(&url)
+            .header("x-goog-api-key", api_key)
+            .send_compact(&crate::guarded("assistant", body)),
+    ) {
         Ok(r) => r,
-        Err(ureq::Error::Status(code, r)) => {
-            let detail = r.into_string().unwrap_or_default();
-            anyhow::bail!("Gemini returned {code}: {detail}");
-        }
-        Err(ureq::Error::Transport(t)) => anyhow::bail!("Could not reach Gemini: {t}"),
+        Err(Failure::Status(code, detail)) => anyhow::bail!("Gemini returned {code}: {detail}"),
+        Err(Failure::Transport(t)) => anyhow::bail!("Could not reach Gemini: {t}"),
     };
 
-    let reader = BufReader::new(resp.into_reader());
+    let reader = BufReader::new(resp.into_body().into_reader());
     let mut full = String::new();
     let mut usage = Usage::default();
     for line in reader.lines() {
