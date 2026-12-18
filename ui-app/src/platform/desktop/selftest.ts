@@ -195,7 +195,18 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const b = gfStart("feature", "selftest-flow"); await idle();
       writeFile(ROOT + "notes/flow.txt", "x\n"); flushSave(); commit("feat: flow"); await idle();
       gfFinish(b); await idle(); await idle();
-      return { branch: (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim(), branches: (await git("branch", "--format=%(refname:short)")).stdout.trim().split("\n"), flowFile: !!FS[ROOT + "notes/flow.txt"] };
+      // ADR-0012: the checkouts, the tag and the branch deletion go through git_* — a release proves the tag
+      const rel = gfStart("release", "9.9.9"); await idle();
+      writeFile(ROOT + "notes/release.txt", "r\n"); flushSave(); commit("chore: release 9.9.9"); await idle();
+      gfFinish(rel); await idle(); await idle(); await idle();
+      const branch = (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim();
+      const branches = (await git("branch", "--format=%(refname:short)")).stdout.trim().split("\n");
+      const relTag = "v" + rel.split("/")[1]; // the gitflow slug: release/9-9-9 → v9-9-9
+      const tag = (await git("cat-file", "-t", relTag)).stdout.trim();
+      if (branch !== "develop") throw new Error(`gitflow ended on ${branch}, not develop`);
+      if (branches.includes(b) || branches.includes(rel)) throw new Error(`a finished gitflow branch stayed: ${branches.join(", ")}`);
+      if (tag !== "tag") throw new Error(`the release tag ${relTag} is not an annotated tag (${tag || "missing"})`);
+      return { branch, branches, tag: relTag, flowFile: !!FS[ROOT + "notes/flow.txt"] };
     });
     // feature `checkpoint` (migrada de app.ts para features/checkpoint.ts nesta sessão):
     // checkpoint/restoreCkpt tiram e repõem uma fotografia de FS+GIT+BRANCH; gfAsk propõe

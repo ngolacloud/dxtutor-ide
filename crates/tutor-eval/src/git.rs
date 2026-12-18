@@ -506,6 +506,29 @@ pub fn create_branch(root: &Path, name: &str) -> Result<(), String> {
     git_mutate(root, &["checkout", "-b", name, "--"])
 }
 
+/// Make the opened folder a repository on `main` (`git init -b main`) — ADR-0012: the page ran it itself.
+pub fn init(root: &Path) -> Result<(), String> {
+    git_mutate(root, &["init", "-q", "-b", "main"])
+}
+
+/// An annotated tag on `HEAD` (`git tag -a <tag> -m <message>`): the gitflow release and hotfix tag. An
+/// existing tag is refused by git, never moved.
+pub fn tag_annotated(root: &Path, tag: &str, message: &str) -> Result<(), String> {
+    if !ref_arg_ok(tag) {
+        return Err(format!("not a tag name: {tag}"));
+    }
+    git_mutate(root, &["tag", "-a", "-m", message, "--", tag])
+}
+
+/// Delete a branch that is merged (`git branch -d`): the end of a gitflow branch. Never `-D`: a branch with
+/// commits that are nowhere else stays, and git says so.
+pub fn delete_branch(root: &Path, name: &str) -> Result<(), String> {
+    if !ref_arg_ok(name) {
+        return Err(format!("not a branch name: {name}"));
+    }
+    git_mutate(root, &["branch", "-d", "--", name])
+}
+
 /// Stage a path (`git add -- <path>`). Returns `Err` with git's stderr on failure.
 pub fn stage(root: &Path, path: &str) -> Result<(), String> {
     git_mutate(root, &["add", "--", path])
@@ -776,6 +799,60 @@ mod tests {
         checkout(d.path(), "main").unwrap();
         assert_eq!(current_branch(d.path()).as_deref(), Some("main"));
         assert!(show(d.path(), "HEAD").contains("f.txt"));
+    }
+
+    #[test]
+    fn init_tag_and_delete_a_merged_branch() {
+        let d = tempfile::tempdir().unwrap();
+        init(d.path()).unwrap();
+        // no commit yet: HEAD names the branch it will be on
+        let head = Command::new("git")
+            .arg("-C")
+            .arg(d.path())
+            .args(["symbolic-ref", "HEAD"])
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&head.stdout).trim(),
+            "refs/heads/main"
+        );
+        let r = repo();
+        let p = r.path();
+        let run = |a: &[&str]| {
+            Command::new("git")
+                .arg("-C")
+                .arg(p)
+                .args(["-c", "user.email=t@t", "-c", "user.name=t"])
+                .args(a)
+                .output()
+                .unwrap()
+        };
+        create_branch(p, "release/1.0").unwrap();
+        std::fs::write(p.join("g.txt"), "g\n").unwrap();
+        run(&["add", "g.txt"]);
+        run(&["commit", "-qm", "g"]);
+        // a branch with commits nowhere else stays: -d, never -D
+        checkout(p, "main").unwrap();
+        assert!(delete_branch(p, "release/1.0").is_err());
+        assert!(run(&["merge", "-q", "--no-ff", "-m", "m", "release/1.0"])
+            .status
+            .success());
+        // the tag needs an identity, like a commit
+        assert!(run(&["config", "user.email", "t@t"]).status.success());
+        assert!(run(&["config", "user.name", "t"]).status.success());
+        tag_annotated(p, "v1.0", "Release v1.0").unwrap();
+        let kind = run(&["cat-file", "-t", "v1.0"]);
+        assert_eq!(String::from_utf8_lossy(&kind.stdout).trim(), "tag");
+        // an existing tag is never moved
+        assert!(tag_annotated(p, "v1.0", "again").is_err());
+        delete_branch(p, "release/1.0").unwrap();
+        assert!(!run(&["rev-parse", "--verify", "-q", "release/1.0"])
+            .status
+            .success());
+        // names that look like options are refused before git runs
+        assert!(tag_annotated(p, "-d", "x").is_err());
+        assert!(delete_branch(p, "-D").is_err());
+        assert!(delete_branch(p, "main main").is_err());
     }
 
     #[test]

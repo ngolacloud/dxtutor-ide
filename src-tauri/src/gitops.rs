@@ -100,6 +100,21 @@ pub fn checkout(root: &Path, branch: &str) -> Result<(), GitError> {
     git::checkout(root, branch).map_err(GitError::Git)
 }
 
+/// Caso de uso «git init»: a pasta aberta passa a repositório em `main` (ADR-0012).
+pub fn init(root: &Path) -> Result<(), GitError> {
+    git::init(root).map_err(GitError::Git)
+}
+
+/// Caso de uso «tag do release»: uma tag anotada no `HEAD`; uma que existe é recusada (ADR-0012).
+pub fn tag_annotated(root: &Path, tag: &str, message: &str) -> Result<(), GitError> {
+    git::tag_annotated(root, tag, message).map_err(GitError::Git)
+}
+
+/// Caso de uso «fim de um ramo»: apaga um ramo já fundido, nunca à força (ADR-0012).
+pub fn delete_branch(root: &Path, name: &str) -> Result<(), GitError> {
+    git::delete_branch(root, name).map_err(GitError::Git)
+}
+
 /// Caso de uso «create branch»: cria (e muda para) o ramo `name`.
 pub fn create_branch(root: &Path, name: &str) -> Result<(), GitError> {
     git::create_branch(root, name).map_err(GitError::Git)
