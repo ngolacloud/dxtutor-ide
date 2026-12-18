@@ -839,6 +839,9 @@ pub fn amend(root: &Path, message: Option<&str>, allow_published: bool) -> Resul
                 .into(),
         );
     }
+    // r23 F4a (X03): an amend is a commit the app makes — what it adds (the index) passes the secret scan first, as
+    // every other one does (the `exec` scanned `git commit --amend` before the amend moved to this function)
+    tutor_protect::scan::guard_commit(root, &tutor_protect::scan::Scope::Staged)?;
     let mut a = vec!["commit", "--amend"];
     match message.map(str::trim).filter(|m| !m.is_empty()) {
         Some(m) => a.extend(["-m", m]),
@@ -1213,6 +1216,31 @@ mod tests {
         assert!(e.contains("desfeito"), "{e}");
         assert_eq!(git(d.path(), &["rev-parse", "HEAD"]).unwrap(), head_before);
         assert!(!d.path().join(".git/rebase-merge").exists());
+    }
+
+    #[test]
+    fn amend_passes_the_secret_scan_first() {
+        let d = repo();
+        commit(d.path(), "Ana", "a.txt", "1\n", "wip");
+        std::fs::write(
+            d.path().join("db.rs"),
+            "const URL: &str = \"postgres://u:p@h\";\n",
+        )
+        .unwrap();
+        assert!(Command::new("git")
+            .arg("-C")
+            .arg(d.path())
+            .args(["add", "db.rs"])
+            .status()
+            .unwrap()
+            .success());
+        let e = amend(d.path(), Some("feat: db"), false).unwrap_err();
+        assert!(e.contains("SECRET_SCAN_BLOCKED:"), "{e}");
+        // nothing was amended
+        assert_eq!(
+            git(d.path(), &["log", "-1", "--format=%s"]).unwrap().trim(),
+            "wip"
+        );
     }
 
     #[test]
