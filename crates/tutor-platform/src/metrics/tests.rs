@@ -253,7 +253,8 @@ fn a_real_prometheus() {
     assert!(p.version().unwrap().starts_with('3') || p.version().is_ok());
     // two waves, so the 400 series exists before it is counted
     let hit = |q: &str| {
-        let _ = ureq::get(&format!("{url}/api/v1/query"))
+        let _ = crate::http::agent(Duration::from_secs(15))
+            .get(&format!("{url}/api/v1/query"))
             .query("query", q)
             .call();
     };
