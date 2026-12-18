@@ -22,10 +22,12 @@ export interface ComposerState { files: ReviewFile[]; drafts: Draft[]; excluded:
 export function makeComposer(deps: {
   git: Pick<GitExtrasPort, "changes" | "worktreeDiff">; commits: CommitPathsPort; root: () => string | null;
   snapshot: (label: string) => Promise<void>; changed: () => Promise<void>; lanesOn: () => boolean; openTab: () => void;
+  /** ADR-0014 P2b: each commit made links to its issues (HEAD, or the lane's tip); never throws */
+  linked: (lane: string | null) => Promise<void>;
   codev: { available(): boolean; ask(r: { intent: "chat"; text: string; context: Array<{ kind: "file"; label: string; text: string }>; send?: boolean }): void };
   toast: (m: string) => void; say: Say;
 }) {
-  const { git, commits, root, snapshot, changed, lanesOn, openTab, codev, toast, say } = deps;
+  const { git, commits, root, snapshot, changed, lanesOn, openTab, codev, toast, say, linked } = deps;
   let st: ComposerState = { files: [], drafts: [], excluded: [], loading: false, busy: false, error: null, done: [] };
   const subs = new Set<() => void>();
   const emit = (): void => { subs.forEach((f) => f()); };
@@ -68,8 +70,10 @@ export function makeComposer(deps: {
         for (const d of ready) {
           const paths = d.files.filter((f) => !st.excluded.includes(f));
           await snapshot(`commit: ${d.message.trim()}`);
-          if (d.lane && lanesOn()) await commits.laneCommit(r, d.lane, paths, d.message.trim());
+          const lane = d.lane && lanesOn() ? d.lane : null;
+          if (lane) await commits.laneCommit(r, lane, paths, d.message.trim());
           else await commits.commitPaths(r, paths, d.message.trim());
+          await linked(lane);
           st.done.push(d.message.trim()); n++;
         }
       } catch (e) { st.error = msg(e); }

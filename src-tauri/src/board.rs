@@ -205,52 +205,112 @@ pub async fn project_apply(
     Ok(p)
 }
 
-/// The commit at `HEAD` of the repository `dir` is in, with the branch it was made on (none when `HEAD` is
-/// detached). `None` outside a repository or before its first commit.
-fn head_commit(dir: &Path) -> Option<tutor_board::project::Commit> {
-    let git = |args: &[&str]| {
-        std::process::Command::new("git")
-            .args(args)
-            .current_dir(dir)
-            .output()
-            .ok()
-            .filter(|o| o.status.success())
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim_end().to_string())
-    };
-    let line = git(&["log", "-1", "--format=%H%x00%s%x00%ct"])?;
+/// The commit `rev` of the repository `dir` is in, made on `branch` (the caller says which: the one checked out
+/// for `HEAD`, the lane's for a lane commit, the worktree's for a Co-Dev worktree). `None` outside a repository,
+/// before its first commit, or when `rev` is not a commit.
+fn commit_info(
+    dir: &Path,
+    rev: &str,
+    branch: Option<String>,
+) -> Option<tutor_board::project::Commit> {
+    if !tutor_eval::git::ref_arg_ok(rev) {
+        return None;
+    }
+    let out = std::process::Command::new("git")
+        .args([
+            "log",
+            "-1",
+            "--format=%H%x00%s%x00%ct",
+            "--end-of-options",
+            rev,
+            "--",
+        ])
+        .current_dir(dir)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())?;
+    let line = String::from_utf8_lossy(&out.stdout).trim_end().to_string();
     let mut f = line.splitn(3, '\0');
     let (hash, subject, ct) = (f.next()?, f.next()?, f.next()?);
     Some(tutor_board::project::Commit {
         hash: hash.to_string(),
         subject: subject.to_string(),
         at: ct.trim().parse::<i64>().ok()? * 1000,
-        branch: git(&["symbolic-ref", "--short", "-q", "HEAD"]).filter(|b| !b.is_empty()),
+        branch: branch.filter(|b| !b.is_empty()),
     })
 }
 
-/// Q3 phase 2 (ADR-0014 P2): links the commit at `HEAD` of `root` to its issues. See [`project_link_head`].
+/// The commit at `HEAD` of the repository `dir` is in, with the branch it was made on (none when `HEAD` is
+/// detached). `None` outside a repository or before its first commit.
+fn head_commit(dir: &Path) -> Option<tutor_board::project::Commit> {
+    let branch = std::process::Command::new("git")
+        .args(["symbolic-ref", "--short", "-q", "HEAD"])
+        .current_dir(dir)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+    commit_info(dir, "HEAD", branch)
+}
+
+/// Q3 phase 2 (ADR-0014 P2): links the commit at `HEAD` of `root` — or, with `lane`, the tip of that branch (a
+/// lane commit is made without a checkout) — to its issues. See [`project_link_head`].
 fn link_head(
     store: &mut ProjectStore,
     root: &str,
     actor: &str,
+    lane: Option<&str>,
 ) -> Result<Option<Project>, ProjectError> {
-    let Some(commit) = head_commit(Path::new(root)) else {
+    let commit = match lane.map(str::trim).filter(|b| !b.is_empty()) {
+        Some(b) if !tutor_eval::git::ref_arg_ok(b) => {
+            return Err(ProjectError {
+                code: "invalid".into(),
+                message: format!("not a branch: {b}"),
+                overridable: false,
+            })
+        }
+        Some(b) => commit_info(
+            Path::new(root),
+            &format!("refs/heads/{b}"),
+            Some(b.to_string()),
+        ),
+        None => head_commit(Path::new(root)),
+    };
+    let Some(commit) = commit else {
         return Ok(None);
     };
     store.link_commits_if_project(root, actor, now_ms(), vec![commit])
 }
 
+/// ADR-0014 P2b: links the commit `sha` that the app made in `dir` (a Co-Dev worktree) on `branch` to the issues
+/// of the Project at `project` — only when that folder has one (never creates it). The commit is already made: a
+/// link that fails is said in the log and never undoes it.
+pub fn link_commit(db: &Path, project: &str, dir: &Path, sha: &str, branch: Option<String>) {
+    let Some(commit) = commit_info(dir, sha, branch) else {
+        return;
+    };
+    let r = ProjectStore::open(db).and_then(|mut st| {
+        st.link_commits_if_project(project, &actor(project), now_ms(), vec![commit])
+            .map_err(|e| e.message)
+    });
+    if let Err(e) = r {
+        eprintln!("[project] linking {sha} to its issues failed: {e}");
+    }
+}
+
 /// Q3 phase 2 (ADR-0014 P2): the app calls this after each commit it makes. The commit at `HEAD` is linked
 /// to the issues its subject or its branch's name cites (`feature/DXT-12-…`) and to the issue that has the
 /// branch recorded. Only when the folder already has a Project — a commit never creates one (`None`). The
-/// page sends the folder, never a commit: the commit and the branch are read from git here.
+/// page sends the folder, never a commit: the commit and the branch are read from git here. A lane commit
+/// (P2b, made on another branch without a checkout) names its branch in `lane`: its tip is the commit.
 #[tauri::command]
 pub async fn project_link_head(
     app: AppHandle,
     root: String,
+    lane: Option<String>,
 ) -> Result<Option<Project>, ProjectError> {
     let root = root_of(&root)?;
-    link_head(&mut open(&app)?, &root, &actor(&root))
+    link_head(&mut open(&app)?, &root, &actor(&root), lane.as_deref())
 }
 
 /// O que escolher o método `method` muda nas definições da pasta (Board B): o que passa aos valores
@@ -1275,11 +1335,11 @@ mod tests {
         let db = tempfile::tempdir().unwrap();
         let mut st = ProjectStore::open(&db.path().join("board.sqlite3")).unwrap();
         // before the first commit, and without a Project: nothing
-        assert!(link_head(&mut st, &root, "W").unwrap().is_none());
+        assert!(link_head(&mut st, &root, "W", None).unwrap().is_none());
         std::fs::write(d.path().join("a.txt"), "1").unwrap();
         g(&["add", "a.txt"]);
         g(&["commit", "-q", "-m", "start"]);
-        assert!(link_head(&mut st, &root, "W").unwrap().is_none());
+        assert!(link_head(&mut st, &root, "W", None).unwrap().is_none());
         assert!(
             st.read(&root).unwrap().is_none(),
             "a commit never creates the Project"
@@ -1298,7 +1358,7 @@ mod tests {
         g(&["checkout", "-q", "-b", &format!("feature/{key}-cart")]);
         std::fs::write(d.path().join("a.txt"), "2").unwrap();
         g(&["commit", "-q", "-am", "sum the lines"]);
-        let p = link_head(&mut st, &root, "W")
+        let p = link_head(&mut st, &root, "W", None)
             .unwrap()
             .expect("the Project exists");
         let links: Vec<&str> = p.issues[0]
@@ -1312,8 +1372,25 @@ mod tests {
         g(&["checkout", "-q", "--detach"]);
         std::fs::write(d.path().join("a.txt"), "3").unwrap();
         g(&["commit", "-q", "-am", "detached"]);
-        let p = link_head(&mut st, &root, "W").unwrap().unwrap();
+        let p = link_head(&mut st, &root, "W", None).unwrap().unwrap();
         assert_eq!(p.issues[0].links.len(), 1);
+        // ADR-0014 P2b: a lane commit is on another branch than HEAD — the lane's tip is the commit
+        let lane = format!("lane/{key}-tidy");
+        g(&["checkout", "-q", "-b", &lane]);
+        std::fs::write(d.path().join("a.txt"), "4").unwrap();
+        g(&["commit", "-q", "-am", "tidy"]);
+        g(&["checkout", "-q", "main"]);
+        let p = link_head(&mut st, &root, "W", Some(&lane))
+            .unwrap()
+            .unwrap();
+        let titles: Vec<&str> = p.issues[0].links.iter().map(|l| l.title.as_str()).collect();
+        assert_eq!(titles.len(), 2, "{titles:?}");
+        assert!(titles.contains(&"tidy"), "{titles:?}");
+        // a lane that is not a branch name is refused; one that does not exist links nothing
+        assert!(link_head(&mut st, &root, "W", Some("--all")).is_err());
+        assert!(link_head(&mut st, &root, "W", Some("no-such-branch"))
+            .unwrap()
+            .is_none());
     }
 
     #[test]

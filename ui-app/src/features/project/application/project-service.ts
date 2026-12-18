@@ -407,12 +407,13 @@ export function makeProjectService(deps: ProjectDeps) {
     },
     /** ADR-0014 P2: the app made a commit — it is linked to the issues its subject or its branch's name cites
      *  (`feature/DXT-12-…`) and to the issue with that branch recorded. Only with a Project in the folder: the backend
-     *  never creates one. The Project on screen follows; a closed one reads it on the next open. */
-    async linkHead(): Promise<void> {
+     *  never creates one. The Project on screen follows; a closed one reads it on the next open. P2b: a lane commit
+     *  names its branch (`lane`) — the backend reads that branch's tip instead of `HEAD`. */
+    async linkHead(lane?: string): Promise<void> {
       const r = root();
       if (!r || !deps.gateway.available() || !deps.gateway.linkHead) return;
       try {
-        const p = parseProject(await deps.gateway.linkHead(r));
+        const p = parseProject(await deps.gateway.linkHead(r, lane));
         if (!p || st.status !== "ready" || root() !== r) return;
         set({ project: p });
         if (st.selected) void loadDetail(st.selected);

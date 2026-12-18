@@ -560,10 +560,29 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         links = ((await pc.load(root)) as L).issues.find((x) => x.key === key)?.links ?? [];
         if (!links.length) await new Promise((r) => setTimeout(r, 100));
       }
+      // ADR-0014 P2b: a lane commit of the Composer goes to another branch without a checkout; its tip is linked
+      const laneBranch = `lane/${key.toLowerCase()}-tidy`;
+      await git("branch", laneBranch);
+      let laneLinked = false, laneSha = "";
+      setLanes(true);
+      try {
+        writeFile(ROOT + "notes/lane.txt", "on the lane\n"); flushSave(); await idle();
+        await composer.load();
+        const d = composer.state().drafts.find((x) => x.files.some((f) => f.endsWith("notes/lane.txt")));
+        if (d) { composer.setMessage(d.id, "docs: selftest on the lane"); composer.setLane(d.id, laneBranch); }
+        await composer.commitAll(); await idle();
+        laneSha = (await git("rev-parse", laneBranch)).stdout.trim();
+        for (let i = 0; i < 50 && !laneLinked; i++) {
+          laneLinked = (((await pc.load(root)) as L).issues.find((x) => x.key === key)?.links ?? []).some((l) => l.ref === laneSha);
+          if (!laneLinked) await new Promise((r) => setTimeout(r, 100));
+        }
+        delete FS[ROOT + "notes/lane.txt"]; flushSave(); await idle();
+      } finally { setLanes(false); }
       gfFinish(b); await idle(); await idle();
+      await git("branch", "-D", laneBranch);
       await pc.apply(root, { op: "delete_issue", key });
-      const out = { key, branch, noProject, links: links.map((l) => ({ kind: l.kind, ref: l.ref.slice(0, 12), title: l.title })), head: head.slice(0, 12) };
-      if (noProject !== null || links.length !== 1 || links[0].ref !== head || links[0].title !== "selftest: linked by its branch" || !branch.toLowerCase().includes(key.toLowerCase()))
+      const out = { key, branch, noProject, links: links.map((l) => ({ kind: l.kind, ref: l.ref.slice(0, 12), title: l.title })), head: head.slice(0, 12), lane: laneSha.slice(0, 12), laneLinked };
+      if (noProject !== null || links.length !== 1 || links[0].ref !== head || links[0].title !== "selftest: linked by its branch" || !branch.toLowerCase().includes(key.toLowerCase()) || !laneLinked)
         throw new Error("project link by branch: " + JSON.stringify(out));
       return out;
     });
@@ -1560,8 +1579,13 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       try {
         await sh("sh", ["-c", `printf 'selftest\n' > "${w.dir}/SELFTEST-WT.txt"`], { cwd: dir });
         const f = await inv("codev_worktree_file", { root, key, path: "SELFTEST-WT.txt" }) as { now: string | null; before: string | null };
-        const sha = await inv("codev_worktree_commit", { root, key, message: `${key}: selftest` }) as string;
+        // ADR-0014 P2b: the subject cites no issue — the Rust links the commit to the issue by the worktree's branch
+        const sha = await inv("codev_worktree_commit", { root, key, message: "selftest on the worktree's branch" }) as string;
         const onBranch = (await sh("git", ["-C", dir, "rev-parse", "--short", w.branch], { cwd: dir })).stdout.trim();
+        type WL = { issues: Array<{ key: string; links: Array<{ ref: string; title: string }> }> };
+        const wtLinks = ((await projectClient().load(root)) as WL).issues.find((i) => i.key === key)?.links ?? [];
+        const linked = wtLinks.some((l) => l.ref.startsWith(sha) && l.title === "selftest on the worktree's branch");
+        if (!linked) throw new Error("worktree commit not linked to its issue: " + JSON.stringify({ sha, wtLinks }));
         const listed = await inv("codev_worktrees", { root }) as Array<{ key: string; session: string | null; remove: string; dirty: string[] }>;
         const mine = listed.find((x) => x.key === key)!;
         const rm = await inv("codev_worktree_remove", { root, key, command: mine.remove, decidedAt: 1 }) as { removed: boolean };
@@ -1571,7 +1595,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         return {
           available: plan.available, command: plan.command.startsWith(`git -C ${dir} worktree add -b ${plan.branch} -- `), wrong, outside,
           mainTreeUntouched: before === after, readBack: f.now === "selftest\n" && f.before === null, committedOnBranch: sha === onBranch,
-          listedWithoutSession: mine.session === null && mine.dirty.length === 0, removed: rm.removed, branchKept, claims: claims.length,
+          listedWithoutSession: mine.session === null && mine.dirty.length === 0, removed: rm.removed, branchKept, claims: claims.length, linked,
         };
       } finally {
         await sh("git", ["-C", dir, "worktree", "remove", "--force", "--", w.dir], { cwd: dir }).catch(() => undefined);

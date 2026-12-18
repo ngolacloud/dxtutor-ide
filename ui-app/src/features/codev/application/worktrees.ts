@@ -58,6 +58,8 @@ export interface WorktreesDeps {
   /** Pede um texto ao humano (a mensagem do commit); `null`: cancelou. */
   ask(question: string, initial: string): Promise<string | null>;
   notify(message: string): void;
+  /** ADR-0014 P2b: a commit was made (the backend linked it to its issue): the Project on screen reads it again */
+  committed?(): void;
   copy?: WorktreeCopy;
   /** fase 5b: de onde começa o ramo novo de uma worktree (`{from: null}` = o HEAD; `null` = fechou sem escolher).
    *  Sem ele, o HEAD. */
@@ -248,6 +250,7 @@ export function makeWorktrees(deps: WorktreesDeps) {
     try {
       const sha = await deps.guard(() => deps.gateway.commit(root, key, m.trim()));
       deps.notify(copy("wtCommitted", { key: label, sha, branch }));
+      deps.committed?.();
     } catch (e: unknown) {
       deps.notify(msg(e));
     }
