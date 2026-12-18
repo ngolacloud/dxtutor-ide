@@ -55,7 +55,9 @@ A página guarda tanto quanto recebe (~1 MB por MB de texto), e o limite era 400
   («load limit reached»), como o limite de ficheiros.
 - **O HEAD dos ficheiros alterados num processo** (`platform/desktop/git-batch.ts`): o `markChanged` pedia um `git show`
   por ficheiro, em série; agora um `git cat-file --batch`. Os tamanhos da resposta são em bytes e o `exec` devolve
-  texto: se não baterem (um blob binário), volta ao `git show` por ficheiro.
+  texto: se não baterem (um blob binário), volta ao `git show` por ficheiro. **Desde o ADR-0012 (2026-12-18)** quem corre o
+  `cat-file --batch` é o backend (`git_head_texts`, `tutor_eval::gitwork::opened`), que lê os bytes: um blob binário já
+  não obriga a voltar ao `git show`, e o `git-batch.ts` saiu.
 - **O auto-teste (85 KB) é um chunk à parte**, carregado só com `DXTUTOR_SELFTEST` — o primeiro `import()` dinâmico da
   app (o CSP `script-src 'self'` aceita-o; o auto-teste prova-o ao arrancar).
 

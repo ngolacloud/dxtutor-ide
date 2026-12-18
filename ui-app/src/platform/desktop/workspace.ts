@@ -10,12 +10,12 @@ import { bus } from "../../app/bus";
 import { editorStore } from "../../app/store/editor";
 import { loadWorkspace } from "../tauri/workspace";
 import type { Workspace } from "./types";
+import type { GitOpened } from "../tauri/git";
 import { desktopPorts } from "../../app/desktop";
 import { registerActions } from "../../app/actions";
 import type { Desktop } from "./types";
 import type { DesktopContext } from "./context";
 import { changedFromDisk, withDiskEol } from "./eol";
-import { catFileRequests, parseCatFileBatch } from "./git-batch";
 import { closeTab } from "../../features/tabs";
 import { workspaceStore } from "../../app/store";
 import { TREE } from "../../boot";
@@ -23,7 +23,7 @@ import { cwd, echo, newInput } from "../../features/terminal";
 import { buildMenubar } from "../../features/menus";
 
 export function installWorkspace(ctx: DesktopContext): void {
-const { R, fsx, git, sh, enqueue, escH, isReal, relOf, say } = ctx;
+const { R, fsx, gitc, enqueue, escH, isReal, relOf, say } = ctx;
 const syncGit = () => ctx.syncGit();
 /* ───── folders and autosave ───── */
 async function openFolder(path?: string): Promise<boolean> {
@@ -37,8 +37,9 @@ async function openFolder(path?: string): Promise<boolean> {
   /* fecha os separadores da pasta anterior (o antigo global TABS estava sempre vazio: não fechava nada) */
   try { editorStore.tabs.filter(t => t.kind === "file" || t.path).map(t => t.id).forEach(id => closeTab(id)); } catch { /* sem tabs */ }
   STAGED.clear(); workspaceStore.openDirs.clear(); workspaceStore.openDirs.add("dxtutor"); cwd.set([R.name!]);
-  R.git = (await git("rev-parse", "--is-inside-work-tree")).code === 0;
-  if (R.git) { R.prefix = (await git("rev-parse", "--show-prefix")).stdout.trim(); await markChanged(); await syncGit(); }
+  const opened = await gitc.opened(R.root!).catch(() => null);
+  R.git = !!opened;
+  if (opened) { R.prefix = opened.prefix; await markChanged(opened); await syncGit(); }
   else { Object.assign(GIT, { c: {}, order: [], refs: {}, trees: {}, base: {}, tags: {} }); COMMITS.length = 0; BRANCH = "no git"; }
   try { const l = $("#st-branch-l"); if (l) l.textContent = BRANCH; } catch { /* sem status bar */ }
   LS.set("dx-last-folder", R.root);
@@ -68,34 +69,25 @@ async function reloadDisk(): Promise<void> {
   refresh(false, true);
   try { const t = tabOf(cur); if (t && t.path) show(cur); } catch { /* sem tab activa */ }
 }
-/* files that differ from HEAD keep HEAD as their "orig", so the SCM view and diffs are real */
-async function markChanged(): Promise<void> {
-  const r = await git("status", "--porcelain=v1", "-z", "--untracked-files=all");
-  if (r.code !== 0) return;
-  const parts = r.stdout.split("\0");
+/* files that differ from HEAD keep HEAD as their "orig", so the SCM view and diffs are real.
+   ADR-0012: the status and the HEAD texts come from the backend (`git_opened`, `git_head_texts`: one
+   `git cat-file --batch`), no longer from `git` run through the `exec`. */
+async function markChanged(known?: GitOpened): Promise<void> {
+  if (!R.root) return;
+  const opened = known ?? await gitc.opened(R.root).catch(() => null);
+  if (!opened) return;
   /* os ficheiros cujo HEAD é preciso: os alterados (o `orig`) e os apagados (voltam ao FS para o diff) */
   const need: { k: string; p: string; deleted: boolean }[] = [];
-  for (let i = 0; i < parts.length; i++) {
-    const e = parts[i];
-    if (!e) continue;
-    const xy = e.slice(0, 2);
-    let p = e.slice(3);
-    if (xy[0] === "R" || xy[0] === "C") i++;
-    if (R.prefix) { if (!p.startsWith(R.prefix)) continue; p = p.slice(R.prefix.length); }
+  for (const { xy, path: p } of opened.entries) {
     const k = ROOT + p;
     if (xy === "??") { if (FS[k]) FS[k].orig = null; continue; }
     if (!FS[k]) { if (xy.includes("D")) need.push({ k, p, deleted: true }); continue; }
     need.push({ k, p, deleted: false });
   }
-  /* P2: todos num só processo (`git cat-file --batch`); se a resposta não servir, um `git show` por ficheiro */
-  const stdin = need.length ? catFileRequests(need.map(n => n.p)) : null;
-  const batch = stdin ? await sh("git", ["cat-file", "--batch"], { stdin }) : null;
-  const heads = batch && batch.code === 0 ? parseCatFileBatch(batch.stdout, need.length) : null;
+  const heads = need.length ? await gitc.headTexts(R.root, need.map(n => n.p)).catch(() => null) : [];
   for (let j = 0; j < need.length; j++) {
-    const { k, p, deleted } = need[j];
-    let head: string | null;
-    if (heads) head = heads[j];
-    else { const h = await git("show", "HEAD:./" + p); head = h.code === 0 ? h.stdout : null; }
+    const { k, deleted } = need[j];
+    const head = heads ? heads[j] ?? null : null;
     if (deleted) { if (head !== null) FS[k] = { content: head, orig: head, _deleted: 1 } as unknown as typeof FS[string]; }
     else FS[k].orig = head;
   }

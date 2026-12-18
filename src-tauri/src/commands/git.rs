@@ -22,6 +22,34 @@ pub async fn git_changes(root: String) -> Result<Vec<tutor_eval::git::GitChange>
         .map_err(|e| format!("git task failed: {e}"))
 }
 
+/// ADR-0012: the opened folder's place in its repository and what differs from `HEAD` under it
+/// (`tutor_eval::gitwork::opened`), or `None` when it is not in a repository. Read-only; the page ran
+/// `git rev-parse` and `git status` itself before.
+#[tauri::command]
+pub async fn git_opened(
+    root: String,
+) -> Result<Option<tutor_eval::gitwork::opened::Opened>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        tutor_eval::gitwork::opened::opened(Path::new(&root))
+    })
+    .await
+    .map_err(|e| format!("git task failed: {e}"))
+}
+
+/// ADR-0012: the `HEAD` text of each path (relative to `root`), in order — `None` where it is not a file in
+/// `HEAD`. One `git cat-file --batch` for them all. Read-only.
+#[tauri::command]
+pub async fn git_head_texts(
+    root: String,
+    paths: Vec<String>,
+) -> Result<Vec<Option<String>>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        tutor_eval::gitwork::opened::heads(Path::new(&root), &paths)
+    })
+    .await
+    .map_err(|e| format!("git task failed: {e}"))
+}
+
 /// SCM write op: add `path` to the index. Runs off the UI thread; surfaces git's stderr.
 #[tauri::command]
 pub async fn git_stage(root: String, path: String) -> Result<(), String> {

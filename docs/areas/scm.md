@@ -68,6 +68,16 @@ com testes contra repositórios reais. Regras:
   `test_results` na base do Project, migração 8, gravada pelo Testing), o Commit Composer (`git_commit_paths`) e as
   lanes (`git_lane_commit`, sem checkout) atrás de «Git: Lanes (experimental) on/off», desligadas por omissão.
 
+### O git da UI pelo backend (ADR-0012, uma área por fatia)
+
+A página ainda corre `git …` pelo `exec` em alguns sítios (`platform/desktop/git.ts`, o auto-teste); cada área passa a um
+comando `git_*` com as regras do backend, e no fim o `exec` recusa `git`. Já passou:
+- **A pasta aberta** (`platform/desktop/workspace.ts`): `git_opened(root)` diz se a pasta está num repositório, o prefixo
+  dela e o `git status --porcelain=v1 -z` debaixo dela (sem o prefixo; o caminho antigo de um rename salta);
+  `git_head_texts(root, paths)` dá o texto do `HEAD` de cada caminho num só `git cat-file --batch`, lido em bytes (um
+  binário chega com U+FFFD, como o `exec` o dava; um caminho com fim de linha vai sozinho). `tutor_eval::gitwork::opened`.
+- Testes: `cargo test -p tutor-eval gitwork::opened` (um repositório real) e o passo `open` do auto-teste.
+
 ## A IA nas acções git (fase 7a, `src-tauri/src/git_ai.rs`, `features/scm`, 2026-12-06)
 
 Fase 7 (Orca/Cursor/T3 só como referência), partida em duas: a 7a (esta) e a 7b (o «Create PR» do Source Control, com

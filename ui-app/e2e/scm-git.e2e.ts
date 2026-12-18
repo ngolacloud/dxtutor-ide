@@ -75,6 +75,10 @@ function fakeBackend(): void {
           worktrees: [{ path: "/proj", head: "dddddddd", branch: "develop", current: true }], contributors: [{ name: "Ana", email: "ana@example.com", commits: 2 }, { name: "Rui", email: "rui@example.com", commits: 1 }] };
       case "git_show":
         return `commit ${args.hash}\n\n src/lib.rs | 2 +-\ndiff --git a/src/lib.rs b/src/lib.rs\n`;
+      case "git_opened":
+        return { prefix: "", entries: [] };
+      case "git_head_texts":
+        return ((args.paths as string[]) || []).map(() => null);
       case "git_changes":
         return [{ path: "src/lib.rs", status: "M" }];
       case "project_change_sets":
