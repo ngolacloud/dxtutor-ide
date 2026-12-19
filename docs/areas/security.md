@@ -118,7 +118,8 @@ Nenhum segredo sai da máquina, e a regra vive no Rust:
   `.env` da pasta aberta (`protect_learn`, ao abrir a pasta). Cada pedido que perdeu segredos chega à UI pelo evento
   `protect://redacted` (contagem na barra de estado, `#st-protect`, e uma linha no registo de auditoria).
 - **Secret scan antes de CADA commit da app** (X03): `tutor_protect::scan::guard_commit` corre no backend, em cada sítio
-  que comita: o `exec` quando é `git commit` (o pane, Ctrl+Enter, o quadro, o amend), o merge/Composer/lanes do
+  que comita: o `exec` quando é `git commit` (o pane, Ctrl+Enter, o quadro), o amend (`gitx::amend`: o índice, antes do
+  `commit --amend`; na página pelo mesmo `guard` do commit), o merge/Composer/lanes do
   `gitwork`, `git::commit`, as regras de arquitectura e o bash do agente (âmbito = todas as mudanças; o agente não tem
   excepção). As regras próprias correm SEMPRE; o gitleaks, se estiver instalado, junta as dele no índice (`tool:
   gitleaks + built-in` — medido: o gitleaks 8.30 não apanha `postgres://u:p@h`, por isso nunca as substitui); ficheiros

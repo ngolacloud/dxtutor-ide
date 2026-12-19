@@ -58,7 +58,8 @@ undo.subscribe(() => { if (active()) B.panes().scm?.(); });
 const withUndo = (g: GitExtrasPort): GitExtrasPort => ({
   ...g,
   stash: async (root, op) => { if (op.op !== "list" && op.op !== "show") await undo.snapshot(`stash ${op.op}`); return g.stash(root, op); },
-  amend: async (root, message, allowPublished) => { await undo.snapshot("amend"); return g.amend(root, message, allowPublished); },
+  /* the backend scans what the amend adds (X03); a refusal asks the person through the shared guard, as a commit does */
+  amend: async (root, message, allowPublished) => { await undo.snapshot("amend"); return scanned(() => g.amend(root, message, allowPublished)); },
 });
 
 export const gitExtras = makeGitExtras({
