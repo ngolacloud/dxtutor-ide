@@ -16,6 +16,7 @@ import { bpActive, isPlain, sessionMarkdown, specsFor, type BpMeta, type VarNode
 import { timeTravelWhy, type HostCaps } from "../domain/caps";
 import { firstUserFrame, isUserFrame } from "../domain/frames";
 import { isPanicStop, panicText, parsePanic } from "../domain/exception";
+import { makeOutputCleaner } from "../domain/output";
 import { historyStep, remember, testArgs, testPicks, type ConsoleLine, type TestPick } from "../domain/console";
 import { addMark, expressionOf, writeMarks } from "../domain/replay";
 import type { AttachTarget, DebugDeps, DebugEngine, DebugSettings, DebugTarget } from "./ports";
@@ -32,6 +33,8 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
   const copy = deps.copy ?? ptCopy;
   const watches: Watch[] = [];
   const output: string[] = [];
+  /* as sequências do terminal saem à entrada: ver domain/output.ts */
+  const outClean = makeOutputCleaner();
   /* the expanded variables: by path (stable across stops — the adapter renumbers the references
      at every stop) and, for the view, by the current stop's references */
   const openPaths = new Set<string>();
@@ -58,7 +61,8 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
   dbg.onOutput?.((id, category, text) => {
     const s = store.session();
     if (!s || s.id !== id || category === "telemetry") return;
-    output.push(text);
+    const clean = outClean.push(text);
+    if (clean) output.push(clean);
     if (output.length > 400) output.splice(0, output.length - 400);
     /* r23 F2: the adapter can deliver the panic's message after the stop: read it when it comes */
     if (s.status === "stopped" && !s.panic && isPanicStop([s.stop?.func ?? "", ...s.stack.map((f) => f.func)])) {
@@ -243,7 +247,7 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
     const info = await (trace && dbg.replay ? dbg.replay(id, trace, program, cwd) : args.length ? dbg.launch(id, program, cwd, args) : dbg.launch(id, program, cwd));
     const engine = info && info.engine === "dap" ? "dap" : "gdb";
     store.setSession({ ...store.session()!, engine, adapter: info ? info.adapter : "gdb", caps: info ? info.caps ?? null : null });
-    output.length = 0;
+    output.length = 0; outClean.reset();
     if (engine === "dap" && dbg.setBreakpoints) {
       for (const file of filesWithBreakpoints()) await sendFile(id, file);
       if ((stopOnPanic || panicThisSession) && dbg.stopOnPanic) await dbg.stopOnPanic(id, true).catch(() => false);
@@ -516,7 +520,7 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
     await guarded(async () => {
       const info = await dbg.attach!(id, target, pid, inside.adapter, root, remoteRoot);
       store.setSession({ ...store.session()!, engine: "dap", adapter: info.adapter });
-      output.length = 0;
+      output.length = 0; outClean.reset();
       for (const file of filesWithBreakpoints()) await sendFile(id, file);
       if (stopOnPanic && dbg.stopOnPanic) await dbg.stopOnPanic(id, true).catch(() => false);
       const s = store.session()!; store.setSession({ ...s, status: "running" }); view.refresh();
