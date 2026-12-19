@@ -1,0 +1,678 @@
+//! One turn of a Co-Dev session (ADR-0012 B2): `send` runs the loop with the host's gates around each call and
+//! settles the issue, the checks and the diff at the end. Moved from `codev_agent.rs` unchanged.
+
+use super::*;
+
+/// Corre um turno **de forma bloqueante** (o adaptador chama isto numa thread).
+/// `text: None` repete a partir do histórico actual (botão «tentar de novo»).
+/// `on_event` recebe os eventos do loop; `on_approval` é chamado quando uma chamada
+/// precisa de decisão humana — a resposta chega por [`approve`].
+pub fn send(
+    id: &str,
+    text: Option<String>,
+    origin: Option<Origin>,
+    on_event: &mut dyn FnMut(AgentEvent),
+    on_approval: &mut dyn FnMut(&ApprovalRequest),
+) -> Result<TurnOutcome, String> {
+    send_with_images(id, text, vec![], origin, on_event, on_approval)
+}
+
+/// H5c: [`send`] with the images the person attached to the message (already sized: `Image::from_bytes`).
+pub fn send_with_images(
+    id: &str,
+    text: Option<String>,
+    images: Vec<tutor_agent::types::Image>,
+    origin: Option<Origin>,
+    on_event: &mut dyn FnMut(AgentEvent),
+    on_approval: &mut dyn FnMut(&ApprovalRequest),
+) -> Result<TurnOutcome, String> {
+    let s = get(id)?;
+    if s.busy.swap(true, Ordering::SeqCst) {
+        return Err("a sessão já está a correr um turno".into());
+    }
+    // H5d: the project's prompt_submit hooks see the request before anything else (an issue is not started, the
+    // model is not asked): exit 2 refuses it; their output goes with it as an operator note
+    let mut hook_note = None;
+    if let (Some(q), Some(h)) = (text.as_deref(), s.agent.hooks.as_ref()) {
+        if q.trim() != extensions::COMPACT_COMMAND_LINE
+            && q.trim() != mcp::catalog::LIST_COMMAND_LINE
+        {
+            let (outcome, failed) = h.prompt_submit(q);
+            for text in failed {
+                (*on_event)(AgentEvent::Notice { text });
+            }
+            match outcome {
+                tutor_agent::hooks::PromptOutcome::Block(why) => {
+                    (*on_event)(AgentEvent::Notice {
+                        text: format!("um hook do projecto recusou este pedido: {why}"),
+                    });
+                    let outcome = TurnOutcome::Done { truncated: false };
+                    (*on_event)(AgentEvent::Done {
+                        outcome: outcome.clone(),
+                    });
+                    s.busy.store(false, Ordering::SeqCst);
+                    return Ok(outcome);
+                }
+                tutor_agent::hooks::PromptOutcome::Allow(note) => hook_note = note,
+            }
+        }
+    }
+    // RF-G01: the turn's human request. A new message brings its own (none → its actions are
+    // blocked); «try again» (`text: None`) answers the same request as before.
+    if text.is_some() {
+        let o = origin.map(|mut o| {
+            o.by = crate::board::actor(&s.project_root.display().to_string());
+            o.scope.retain(|p| !p.trim().is_empty());
+            // H2: a chat (or editor) request in a project's session changes that project's files; outside
+            // it, the policy asks (RF-G03)
+            if o.scope.is_empty() && o.issue.is_none() {
+                if let Some(p) = &s.project {
+                    o.scope = vec![format!("{p}/**")];
+                }
+            }
+            o
+        });
+        // a new request needs its own plan, answers the last question and starts a new issue run
+        s.flow.plan_approved.store(false, Ordering::SeqCst);
+        // E4: a trivial change was approved for the request it came with; a requirement stays
+        {
+            let mut b = s.bound.lock().unwrap();
+            if matches!(*b, Some(crate::ide_tool::WorkBinding::Trivial { .. })) {
+                *b = None;
+            }
+        }
+        *s.flow.question.lock().unwrap() = None;
+        *s.flow.finished.lock().unwrap() = None;
+        s.flow.criteria.lock().unwrap().clear();
+        s.flow.dod.lock().unwrap().clear();
+        let mut o = o;
+        if let Some(k) = o.as_ref().and_then(|o| o.issue.clone()) {
+            *s.issue_key.lock().unwrap() = Some(k.clone());
+            // RF-B02/G01: an issue request counts only when the issue is Ready
+            let project = project_of(&s);
+            let issue = project
+                .as_ref()
+                .and_then(|p| p.issues.iter().find(|i| i.key == k).cloned());
+            // Board B: starting work moves a Ready issue to In progress by the normal move (WIP,
+            // readiness); refused, the request does nothing until the human moves it
+            let started = match &issue {
+                Some(i) if i.missing.is_empty() && i.state == "todo" => {
+                    start_work(&s, &k, o.as_ref())
+                }
+                _ => Ok(()),
+            };
+            match issue {
+                Some(i) if !i.missing.is_empty() => {
+                    (*on_event)(AgentEvent::Notice {
+                        text: format!(
+                            "{k} ainda não está Ready (falta: {}): as acções deste pedido ficam bloqueadas.",
+                            i.missing.join("; ")
+                        ),
+                    });
+                    o = None;
+                }
+                Some(_) if started.is_err() => {
+                    let why = started.err().unwrap_or_default();
+                    (*on_event)(AgentEvent::Notice {
+                        text: format!(
+                            "{k} não passou a Em curso ({why}): as acções deste pedido ficam bloqueadas. Move-a no quadro — com um motivo, se for uma excepção — e pede de novo."
+                        ),
+                    });
+                    o = None;
+                }
+                Some(i) => {
+                    *s.flow.criteria.lock().unwrap() =
+                        i.acceptance.iter().map(|c| c.text.clone()).collect();
+                    *s.flow.dod.lock().unwrap() =
+                        project.as_ref().map(|p| p.dod.clone()).unwrap_or_default();
+                    if let Some(origin) = o.as_mut() {
+                        if origin.scope.is_empty() {
+                            origin.scope = i.scope.clone();
+                        }
+                    }
+                }
+                None => {}
+            }
+        }
+        // RF-T03: the budget of the issue (or its sprint) this request may spend
+        let budget = o
+            .as_ref()
+            .and_then(|o| o.issue.as_deref())
+            .and_then(|k| budget_for(&s, k));
+        if let Some(b) = &budget {
+            if b.left() <= 0.0 {
+                s.busy.store(false, Ordering::SeqCst);
+                return Err(format!(
+                    "O orçamento de {} está esgotado (${:.2} de ${:.2}): aumenta-o para o Co-Dev continuar.",
+                    b.label, b.spent, b.limit
+                ));
+            }
+        }
+        *s.budget.lock().unwrap() = budget;
+        *s.origin.lock().unwrap() = o;
+    }
+    s.policy.lock().unwrap().origin = s.origin.lock().unwrap().clone();
+    s.agent.ctx.cancel.store(false, Ordering::Relaxed);
+    let session = s.clone();
+    // one sink for the loop's events and the host's own (hunk_review, validation): one
+    // channel, in the order things happen (RF-CODEV-STREAM I4)
+    let sink = RefCell::new(on_event);
+    // the turn's report is built from every event the UI sees (HARNESS-07)
+    let turn_log: RefCell<Option<tutor_agent::report::TurnLog>> = RefCell::new(None);
+    let turn_start = std::cell::Cell::new(0usize);
+    let emit = |e: AgentEvent| {
+        if let Some(l) = turn_log.borrow_mut().as_mut() {
+            l.observe(&e);
+        }
+        (**sink.borrow_mut())(e)
+    };
+    let auto = RefCell::new(AutoTurn::default());
+    let held_done: RefCell<Option<AgentEvent>> = RefCell::new(None);
+    let metas: RefCell<HashMap<String, HunkMeta>> = RefCell::new(HashMap::new());
+    // the turn's tokens and model, for the audit log
+    let turn_usage: RefCell<Option<tutor_agent::provider::Usage>> = RefCell::new(None);
+    let served_by: RefCell<Option<String>> = RefCell::new(None);
+    let mut on_loop_event = |e: AgentEvent| {
+        match &e {
+            AgentEvent::Usage { turn, request } => {
+                *turn_usage.borrow_mut() = Some(*turn);
+                // RF-T03: warn at 80%, stop before the limit
+                let model = served_by
+                    .borrow()
+                    .clone()
+                    .unwrap_or_else(|| session.agent.cfg.model.clone());
+                if let (Some(tc), Some(rc)) = (
+                    tutor_agent::cost::cost_usd(&model, turn),
+                    tutor_agent::cost::cost_usd(&model, request),
+                ) {
+                    let check = session
+                        .budget
+                        .lock()
+                        .unwrap()
+                        .as_mut()
+                        .map(|b| budget_check(b, tc, rc));
+                    if let Some((Some(text), stop)) = check {
+                        emit(AgentEvent::Notice { text: text.clone() });
+                        if stop {
+                            session.agent.ctx.cancel.store(true, Ordering::Relaxed);
+                            let mut e = audit_entry(&session, "budget");
+                            e.reason = Some(text);
+                            e.outcome = Some("stopped".into());
+                            audit(&session, e);
+                        }
+                    }
+                }
+            }
+            AgentEvent::ServedBy { model } => *served_by.borrow_mut() = Some(model.clone()),
+            AgentEvent::Checkpoint { id, .. } => {
+                auto.borrow_mut().checkpoint = Some(*id);
+                session
+                    .cp_marks
+                    .lock()
+                    .unwrap()
+                    .insert(*id, turn_start.get());
+            }
+            AgentEvent::HunkStart {
+                hunk,
+                call,
+                path,
+                range,
+                ..
+            } => {
+                metas.borrow_mut().insert(
+                    hunk.clone(),
+                    HunkMeta {
+                        call: call.clone(),
+                        path: path.clone(),
+                        start: range.start as u32,
+                        end: range.end as u32,
+                        ..Default::default()
+                    },
+                );
+            }
+            AgentEvent::HunkEnd { hunk, lines, text } => {
+                if let Some(m) = metas.borrow_mut().get_mut(hunk) {
+                    m.text = text.clone();
+                    m.added = lines.added as u32;
+                    m.removed = lines.removed as u32;
+                }
+            }
+            AgentEvent::HunkApplied {
+                hunk, provisional, ..
+            } => {
+                let m = metas.borrow().get(hunk).cloned().unwrap_or_default();
+                tdd_observe(&session, &e, Some((&m.path, &m.text)));
+                if *provisional {
+                    let mut a = auto.borrow_mut();
+                    a.provisional.push(hunk.clone());
+                    a.provisional_meta.push((hunk.clone(), m));
+                } else {
+                    record_change_sets(&session, &[(hunk.clone(), m)], "human", &emit);
+                }
+            }
+            // `done` waits for Auto's validation and the turn's report (sent after the turn)
+            AgentEvent::Done { .. } => {
+                *held_done.borrow_mut() = Some(e);
+                return;
+            }
+            // RF-G03: a `bash` command may write outside the issue's scope without the policy seeing
+            // the files — the working tree before and after it says what it changed
+            AgentEvent::ToolStart { id, name, .. } if name == "bash" => {
+                bash_scope_start(&session, id)
+            }
+            AgentEvent::ToolResult { id, name, .. } if name == "bash" => {
+                bash_scope_end(&session, id, &mut |n| emit(n))
+            }
+            // Board B: a failing run_tests with only tests changed is the red step of TDD
+            AgentEvent::ToolResult { .. } => {
+                if let Some(tests) = tdd_observe(&session, &e, None) {
+                    let mut a = audit_entry(&session, "tdd");
+                    a.tool = Some("run_tests".into());
+                    a.path = Some(tests);
+                    a.outcome = Some("red".into());
+                    audit(&session, a);
+                }
+            }
+            _ => {}
+        }
+        emit(e);
+    };
+    // did the last decision wait for the human? (who decided, for the audit log)
+    let asked_human = std::cell::Cell::new(false);
+    let mut decide_call = |call: &PendingCall, verdict: Verdict| -> Decision {
+        if session.review_edits && !call.hunks.is_empty() {
+            let mode = session.policy.lock().unwrap().mode;
+            let can_validate = !session.checks.is_empty() && session.agent.checkpoints.is_some();
+            let reason = match hunk_gate(verdict, mode, can_validate) {
+                HunkGate::Deny(reason) => return Decision::Deny(reason),
+                HunkGate::Provisional => {
+                    // the baseline: the checks before the turn's first change
+                    if auto.borrow().baseline.is_none() {
+                        emit(AgentEvent::Validation {
+                            status: ValidationStatus::Running,
+                            checks: vec![],
+                            baseline: vec![],
+                        });
+                        let b = hunks::run_checks(
+                            &session.checks,
+                            &session.agent.ctx,
+                            session.sandbox.as_deref(),
+                        );
+                        auto.borrow_mut().baseline = Some(b);
+                    }
+                    return Decision::Hunks {
+                        accepted: call.hunks.clone(),
+                        rejected: vec![],
+                        provisional: true,
+                    };
+                }
+                HunkGate::Review { reason, degraded } => {
+                    if degraded && !std::mem::replace(&mut auto.borrow_mut().degraded, true) {
+                        emit(AgentEvent::Notice {
+                            text: reason.clone(),
+                        });
+                    }
+                    reason
+                }
+            };
+            // E1/W1: a change a command, an MCP tool or a hook wrote (put back and proposed): the review says who
+            let reason = match call.input.get("via").and_then(|v| v.as_str()) {
+                Some(via) => format!(
+                    "{} — {reason}",
+                    via_label(call.input.get("via_kind").and_then(|v| v.as_str()), via)
+                ),
+                None => reason,
+            };
+            let (tx, rx) = mpsc::channel();
+            session
+                .pending
+                .lock()
+                .unwrap()
+                .insert(call.id.clone(), (tx, None));
+            session
+                .review
+                .lock()
+                .unwrap()
+                .insert(call.id.clone(), call.hunks.clone());
+            let violations = session
+                .violating
+                .lock()
+                .unwrap()
+                .get(&call.id)
+                .cloned()
+                .unwrap_or_default();
+            notify_hooks(&session, format!("o Co-Dev espera que revejas: {reason}"));
+            emit(AgentEvent::HunkReview {
+                call: call.id.clone(),
+                hunks: call.hunks.clone(),
+                reason,
+                // W3: the model's own words for the change, so the Dev sees why each block, not only what
+                why: call.why.clone(),
+                violations,
+            });
+            asked_human.set(true);
+            let d = wait_decision(&rx, &session.agent.ctx.cancel);
+            session.pending.lock().unwrap().remove(&call.id);
+            session.review.lock().unwrap().remove(&call.id);
+            session.violating.lock().unwrap().remove(&call.id);
+            session.overrides.lock().unwrap().remove(&call.id);
+            return d;
+        }
+        let (reason, dangerous, suggested_rule) = match verdict {
+            Verdict::Allow => return Decision::Allow,
+            Verdict::Deny { reason } => return Decision::Deny(reason),
+            Verdict::Ask {
+                reason,
+                dangerous,
+                suggested_rule,
+            } => (reason, dangerous, suggested_rule),
+        };
+        let (tx, rx) = mpsc::channel();
+        session
+            .pending
+            .lock()
+            .unwrap()
+            .insert(call.id.clone(), (tx, suggested_rule.clone()));
+        notify_hooks(
+            &session,
+            format!("o Co-Dev espera pela tua decisão ({}): {reason}", call.name),
+        );
+        on_approval(&ApprovalRequest {
+            call: call.clone(),
+            reason,
+            dangerous,
+            suggested_rule,
+        });
+        asked_human.set(true);
+        let d = wait_decision(&rx, &session.agent.ctx.cancel);
+        session.pending.lock().unwrap().remove(&call.id);
+        d
+    };
+    // every decision on an action goes to the audit log (RF-T01)
+    let mut approve = |call: &PendingCall| -> Decision {
+        let verdict = rewrite_gate(
+            session.policy.lock().unwrap().decide(call),
+            call,
+            &session.agent.ctx.root,
+            &metas.borrow(),
+        );
+        // RF-A03/A04: in the IDE's review a change that breaks the rules reaches the human, in red,
+        // and is accepted only with the architect's override; elsewhere (CLI/TUI) it is refused
+        let verdict = if session.review_edits && !call.hunks.is_empty() {
+            match violations_of(
+                call,
+                &session.project_root,
+                &session.agent.ctx.root,
+                &metas.borrow(),
+            ) {
+                Ok(v) => {
+                    let verdict = review_conformance(verdict, &v);
+                    if !v.is_empty() && !matches!(verdict, Verdict::Deny { .. }) {
+                        session.violating.lock().unwrap().insert(call.id.clone(), v);
+                    }
+                    verdict
+                }
+                Err(reason) => Verdict::Deny { reason },
+            }
+        } else {
+            conformance_gate(
+                verdict,
+                call,
+                &session.project_root,
+                &session.agent.ctx.root,
+                &metas.borrow(),
+            )
+        };
+        let verdict = role_gate(
+            verdict,
+            call,
+            &session.project_root,
+            &session.agent.ctx.root,
+        );
+        // E4: the guided gate — production code only for an issue or a requirement
+        let verdict = guided_gate(&session, call, verdict, &metas.borrow());
+        // Multi Co-Dev (phase 3): a file another open session claimed is refused here
+        let (verdict, claimed_now) = claim_gate(&session, call, verdict);
+        asked_human.set(false);
+        let d = decide_call(call, verdict.clone());
+        if matches!(d, Decision::Allow) {
+            if let Some(b) = binding_asked(&session, call) {
+                *session.bound.lock().unwrap() = Some(b);
+            }
+        }
+        if let Some(path) = &claimed_now {
+            // the write did not happen: the claim it took goes back
+            let refused = match &d {
+                Decision::Deny(_) => true,
+                Decision::Hunks { accepted, .. } => accepted.is_empty(),
+                _ => false,
+            };
+            if refused {
+                release_claim(&session, path);
+            }
+        }
+        let mut e = audit_entry(&session, "call");
+        e.tool = Some(call.name.clone());
+        e.call = Some(call.id.clone());
+        e.path = call
+            .input
+            .get("path")
+            .and_then(|p| p.as_str())
+            .map(str::to_string);
+        let ranges: Vec<String> = call
+            .hunks
+            .iter()
+            .filter_map(|h| {
+                metas
+                    .borrow()
+                    .get(h)
+                    .map(|m| format!("{}-{}", m.start, m.end))
+            })
+            .collect();
+        e.lines = (!ranges.is_empty()).then(|| ranges.join(","));
+        e.command = call.command.clone().or_else(|| {
+            // H4: an `ide` call keeps its action and arguments (compact) in the log
+            (call.name == crate::ide_tool::IDE_TOOL).then(|| {
+                let a = call.input["action"].as_str().unwrap_or("?");
+                let mut s = format!(
+                    "ide {a} {}",
+                    call.input
+                        .get("args")
+                        .map(|v| v.to_string())
+                        .unwrap_or_default()
+                );
+                if s.chars().count() > 500 {
+                    s = s.chars().take(499).collect::<String>() + "…";
+                }
+                s.trim_end().to_string()
+            })
+        });
+        let (verdict_s, reason) = match &verdict {
+            Verdict::Allow => ("allow", None),
+            Verdict::Ask { reason, .. } => ("ask", Some(reason.clone())),
+            Verdict::Deny { reason } => ("deny", Some(reason.clone())),
+        };
+        e.verdict = Some(verdict_s.into());
+        e.outcome = Some(outcome_of(&d).into());
+        e.decided_by = Some(if session.agent.ctx.cancel.load(Ordering::Relaxed) {
+            "cancel".to_string()
+        } else if asked_human.get() {
+            format!("human:{}", e.actor)
+        } else {
+            "policy".to_string()
+        });
+        e.decided_at = Some(now_ms());
+        e.reason = match &d {
+            Decision::Deny(r) => Some(r.clone()),
+            _ => reason,
+        };
+        audit(&session, e);
+        d
+    };
+    let mut t = s.transcript.lock().unwrap();
+    turn_start.set(t.len());
+    *turn_log.borrow_mut() = Some(tutor_agent::report::TurnLog::new(
+        text.as_deref().unwrap_or("(repetição do último pedido)"),
+        now_ms() as u64,
+    ));
+    // H7: an MCP prompt of the session (`/mcp__<server>__<prompt> args`), asked of its server once
+    let mut mcp_prompt = text
+        .as_deref()
+        .and_then(|q| mcp::catalog::expand_prompt(&s.mcp_clients, q));
+    let r = match text {
+        // H5b: `/compact` summarizes the conversation now (no request to answer)
+        Some(q) if q.trim() == extensions::COMPACT_COMMAND_LINE => {
+            s.agent.compact_now(&mut t, &mut on_loop_event)
+        }
+        // H7: `/mcp` lists the prompts and resources of the session's MCP servers (for the person)
+        Some(q) if q.trim() == mcp::catalog::LIST_COMMAND_LINE => {
+            emit(AgentEvent::Notice {
+                text: mcp::catalog::listing(&s.mcp_clients),
+            });
+            let outcome = TurnOutcome::Done { truncated: false };
+            emit(AgentEvent::Done {
+                outcome: outcome.clone(),
+            });
+            Ok(outcome)
+        }
+        // H7: an MCP prompt the server could not give is said, and nothing goes to the model
+        Some(_) if matches!(mcp_prompt, Some(Err(_))) => {
+            if let Some(Err(e)) = mcp_prompt.take() {
+                emit(AgentEvent::Notice { text: e });
+            }
+            let outcome = TurnOutcome::Done { truncated: false };
+            emit(AgentEvent::Done {
+                outcome: outcome.clone(),
+            });
+            Ok(outcome)
+        }
+        Some(q) => {
+            // slash commands do projecto (.dxtutor/commands): o modelo recebe o prompt expandido. Um que a análise de
+            // integridade retém não se expande (o do IDE com o mesmo nome, se houver, sim): a pessoa sabe porquê
+            if let Some(name) = withheld_command(&s.project_root, &q) {
+                emit(AgentEvent::Notice {
+                    text: format!(
+                        "o comando /{name} do projecto tem achados altos na análise de integridade e não foi usado \
+                         até confiares nele (separador «Co-Dev run» ou /comandos)"
+                    ),
+                });
+            }
+            // H7: an MCP prompt of the session (`/mcp__<server>__<prompt> args`) is the request
+            let q = match mcp_prompt.take() {
+                Some(Ok(prompt)) => prompt,
+                _ => q,
+            };
+            // H7: the resources the person mentioned (`@mcp:<server>:<uri>`) go with it, as data
+            let q = {
+                let (blocks, failed) = mcp::catalog::attach_resources(&s.mcp_clients, &q);
+                for text in failed {
+                    emit(AgentEvent::Notice { text });
+                }
+                format!("{q}{blocks}")
+            };
+            let q = match extensions::expand(&s.project_root, &q) {
+                // E3: the host computes the plan from the folder as it is and gives it with the request
+                Some((name, prompt)) if name == extensions::REVERSE_COMMAND => {
+                    format!("{prompt}{}", reverse_plan_note(&spec_folder(&s)))
+                }
+                Some((_, prompt)) => prompt,
+                None => q,
+            };
+            if t.is_empty() {
+                for text in &s.startup_notices {
+                    emit(AgentEvent::Notice { text: text.clone() });
+                }
+            }
+            // H5c: the person's images go with the message, after its text
+            let mut m = Message::user_text(q);
+            m.content.extend(images.iter().map(|i| i.block()));
+            t.push(m);
+            if let Some(n) = hook_note.take() {
+                t.push(Message::system(format!(
+                    "[hook prompt_submit do projecto]\n{n}"
+                )));
+            }
+            // anuncia o modo no primeiro turno e quando muda (mensagem system a meio)
+            let mode = s.policy.lock().unwrap().mode;
+            let mut announced = s.announced.lock().unwrap();
+            if *announced != Some(mode) {
+                *announced = Some(mode);
+                t.push(Message::system(mode_note(mode)));
+            }
+            drop(announced);
+            for n in std::mem::take(&mut *s.notes.lock().unwrap()) {
+                t.push(Message::system(n));
+            }
+            s.agent
+                .run_turn(&mut t, None, &mut on_loop_event, &mut approve)
+        }
+        // «tentar de novo»: continua do histórico, sem nota nova
+        None => s
+            .agent
+            .run_turn(&mut t, None, &mut on_loop_event, &mut approve),
+    };
+    if let Some(log) = s.log.lock().unwrap().as_mut() {
+        let _ = log.sync(&t); // append-only: só as mensagens novas
+    }
+    drop(t);
+    let stopped = matches!(&r, Ok(TurnOutcome::Cancelled));
+    // Auto: validate the provisional changes, then tell the UI the turn is done
+    let turn = auto.take();
+    let turn_checkpoint = turn.checkpoint;
+    if !turn.provisional.is_empty() {
+        validate(&s, turn, &emit);
+    }
+    // RF-G07: after Stop, what was already written stays (after Auto's validation, which may have
+    // undone it) — the human keeps it or drops it, from the chat
+    if stopped {
+        stop_review(&s, turn_checkpoint, &emit);
+    } else {
+        turn_diff(&s, turn_checkpoint, &emit);
+    }
+    settle_flow(&s, &emit);
+    if let Some(log) = turn_log.take() {
+        report_turn(&s, log, &emit);
+    }
+    let usage = turn_usage.take().unwrap_or_default();
+    let model = served_by
+        .take()
+        .unwrap_or_else(|| s.agent.cfg.model.clone());
+    let mut e = audit_entry(&s, "turn");
+    e.tokens_in = Some(
+        (usage.input_tokens + usage.cache_read_input_tokens + usage.cache_creation_input_tokens)
+            as i64,
+    );
+    e.tokens_out = Some(usage.output_tokens as i64);
+    // RF-T04: the cost from the provider's real tokens
+    e.cost_usd = tutor_agent::cost::cost_usd(&model, &usage);
+    e.model = Some(model);
+    e.outcome = Some(
+        match &r {
+            Ok(TurnOutcome::Done { .. }) => "done",
+            Ok(TurnOutcome::Cancelled) => "cancelled",
+            Ok(TurnOutcome::Refused { .. }) => "refused",
+            Ok(TurnOutcome::IterationLimit) => "iteration_limit",
+            Err(_) => "error",
+        }
+        .into(),
+    );
+    audit(&s, e);
+    // H7: a message that arrived after the turn's last request never reached the model: say so
+    let late = s.agent.take_inbox();
+    if !late.is_empty() {
+        emit(AgentEvent::Notice {
+            text: format!(
+                "o turno acabou antes de ler: «{}» — envia-o outra vez",
+                late.join(" · ")
+            ),
+        });
+    }
+    if let Some(done) = held_done.take() {
+        emit(done);
+    }
+    s.busy.store(false, Ordering::SeqCst);
+    r.map_err(|e: AgentError| match &e {
+        AgentError::Provider(p) if openai::is_tools_unsupported(p) => format!("{NO_TOOLS_MARK}{e}"),
+        _ => e.to_string(),
+    })
+}

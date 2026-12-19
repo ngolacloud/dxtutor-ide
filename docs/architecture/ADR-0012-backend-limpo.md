@@ -34,7 +34,8 @@ O PR #248 (ureq 2 → 3) não compila sem migrar o código; o `sha2` 0.11 també
 | B1 | Confirmar a E12 do `MIGRATION.md` (medir; fechar ou criar a fatia) | feita (#330, 2026-12-17): a E12 confirmada e corrigida no `tutor-track` |
 | B2a–B2m | `codev_agent.rs` por módulos, byte a byte: `project_trust`, `file_claims`, `providers`, `issue_flow`, `rule_gates`, `decisions`, `lifecycle`, `budget`, `hunk_gate`, `session_tools`, `turn_end`, `turn_report`, `session_setup` (5639 linhas ficam no pai) | feitas (#337, #338, #342–#344, #346–#353, 2026-12-17) |
 | B2n | Os testes do pai (`mod tests`, ~3400 linhas) num ficheiro, como os `gateway_tests`/`worktree_tests`: 5639 → 2228 linhas; a mesma lista de 74 testes, iguais tirando o que o `rustfmt` reembrulhou | feita (2026-12-18) |
-| B2… | O resto do `codev_agent.rs` (o `start`, o `send` e o que só eles usam) até ≈ 1500 linhas | por fazer |
+| B2o | O turno num módulo (`turn`: o `send`/`send_with_images`) e o que o anfitrião verifica à volta de uma escrita noutro (`write_gates`: os ficheiros que um `bash` mudou contra o âmbito, a porta guiada da E4, a reescrita da E1): 2228 → 1289 linhas no pai, o código igual tirando o `pub(super)` e uma assinatura que o `rustfmt` reembrulhou; os mesmos testes | feita (2026-12-19) |
+| B2… | O `start` e o que só ele usa, se ainda valer a pena (o pai já está abaixo das ≈ 1500 linhas) | por fazer |
 | B… | `lib.rs` só composição | por fazer |
 | B3a–B3c | O `git` cru da UI → comandos `git_*`: a pasta aberta (`git_opened`/`git_head_texts`), o grafo (`git_graph`, #365), o ramo e o repositório (`git_init`/`git_checkout`/`git_create_branch`/`git_tag`/`git_delete_branch`, #366) | feitas (2026-12-18) |
 | B3d | O commit do Source Control (`git_commit_changes`: o índice como está, os ficheiros do painel inteiros ou com o índice vazio, identidade e secret scan) e o merge do grafo e do gitflow (`git_merge_branch`: `--no-ff`, conflitos ficam a meio, o resto desfeito) | feita (2026-12-18) |
