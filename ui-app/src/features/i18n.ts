@@ -226,7 +226,7 @@ function setLocale(l:string){hydrateLocale();window.LOCALE=l;LS.set('locale',l);
   const d=(window as unknown as {DXR?:{flush?:()=>void;idle?:()=>Promise<unknown>}}).DXR;
   Promise.resolve().then(()=>{if(d&&d.flush)d.flush();return d&&d.idle?d.idle():undefined;}).catch(()=>undefined).then(()=>location.reload());}
 function i18nBoot(){hydrateLocale();document.documentElement.lang=LOCALE==='en'?'en':'pt-AO';trNode(document.body);
-  new MutationObserver(ms=>{for(const m of ms){if(m.type==='childList')m.addedNodes.forEach(n=>{const p=(n.nodeType===1?n:n.parentElement) as Element|null;if(p&&!p.closest(TR_SKIP))trNode(n);});else{const p=(m.target.nodeType===1?m.target:m.target.parentElement) as Element|null;if(!p||p.closest(TR_SKIP))continue;m.type==='characterData'?trNode(m.target):trAttrs(m.target);}}}).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['title','placeholder']});}
+  new MutationObserver(ms=>{for(const m of ms){if(m.type==='childList')m.addedNodes.forEach(n=>{const p=(n.nodeType===1?n:n.parentElement) as Element|null;if(p&&!p.closest(TR_SKIP))trNode(n);});else{const p=(m.target.nodeType===1?m.target:m.target.parentElement) as Element|null;if(!p||p.closest(TR_SKIP))continue;if(m.type==='characterData')trNode(m.target);else trAttrs(m.target);}}}).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['title','placeholder']});}
 
 /* ── LOCALE window-backed + hidratação preguiçosa (ver nota no cabeçalho) ── */
 if (window.LOCALE == null) window.LOCALE = "en";
@@ -234,7 +234,7 @@ let _locHyd = false;
 function hydrateLocale() {
   if (_locHyd) return;
   _locHyd = true;
-  try { let l = LS ? LS.get("locale", "en") : "en"; if (!LOCALES.some(x => x[0] === l)) l = "en"; window.LOCALE = l; } catch (e) {}
+  try { let l = LS ? LS.get("locale", "en") : "en"; if (!LOCALES.some(x => x[0] === l)) l = "en"; window.LOCALE = l; } catch { /* sem LS: fica «en» */ }
 }
 
 /* ── publicação no window: nomes que o resíduo (app.ts VIEW.settings/CMD),

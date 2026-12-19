@@ -66,12 +66,6 @@ const txt = translator(INFRA_MESSAGES);
 const txd = translator(INFRA_DESKTOP_MESSAGES);
 const txe = translator(EMULATED_TERMINAL_MESSAGES);
 
-/* globais que este resíduo publica/lê e que o resto do contrato (core.ts) ainda não declara */
-declare global {
-  interface Window {
-  }
-}
-
 /* ═══════════ estado window-backed (o resíduo é dono) ═══════════
    RTN/KCTX/ENVL são constantes do domínio, publicadas (onclick inline + v5/v6
    resolvem-nas por global). DSTY já não é publicada: v6 importa-a por porta tipada
