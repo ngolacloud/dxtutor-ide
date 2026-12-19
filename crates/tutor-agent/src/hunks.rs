@@ -324,6 +324,8 @@ pub struct LineCount {
 #[serde(rename_all = "snake_case")]
 pub enum RejectedBy {
     Human,
+    /// A rule of the project or of the app turned it down; nobody was asked.
+    Rule,
     Validation,
     Cancel,
 }

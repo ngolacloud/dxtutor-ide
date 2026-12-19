@@ -33,8 +33,8 @@ use tutor_agent::tools::flow::SubagentSpec;
 use tutor_agent::tools::{agent_tools, FileState, FlowState, ToolsetOptions, TOOLSET_VERSION};
 use tutor_agent::{trust, Tool};
 use tutor_agent::{
-    Agent, AgentConfig, AgentError, AgentEvent, CacheTtl, Decision, Effort, Message, PendingCall,
-    Provider, SystemBlock, ToolCtx, Transcript, TurnOutcome,
+    Agent, AgentConfig, AgentError, AgentEvent, CacheTtl, Decision, DeniedBy, Effort, Message,
+    PendingCall, Provider, SystemBlock, ToolCtx, Transcript, TurnOutcome,
 };
 
 mod file_claims;
@@ -1250,7 +1250,7 @@ pub fn send_with_images(
             let mode = session.policy.lock().unwrap().mode;
             let can_validate = !session.checks.is_empty() && session.agent.checkpoints.is_some();
             let reason = match hunk_gate(verdict, mode, can_validate) {
-                HunkGate::Deny(reason) => return Decision::Deny(reason),
+                HunkGate::Deny(reason) => return Decision::Deny(DeniedBy::Rule, reason),
                 HunkGate::Provisional => {
                     // the baseline: the checks before the turn's first change
                     if auto.borrow().baseline.is_none() {
@@ -1326,7 +1326,7 @@ pub fn send_with_images(
         }
         let (reason, dangerous, suggested_rule) = match verdict {
             Verdict::Allow => return Decision::Allow,
-            Verdict::Deny { reason } => return Decision::Deny(reason),
+            Verdict::Deny { reason } => return Decision::Deny(DeniedBy::Rule, reason),
             Verdict::Ask {
                 reason,
                 dangerous,
@@ -1409,7 +1409,7 @@ pub fn send_with_images(
         if let Some(path) = &claimed_now {
             // the write did not happen: the claim it took goes back
             let refused = match &d {
-                Decision::Deny(_) => true,
+                Decision::Deny(..) => true,
                 Decision::Hunks { accepted, .. } => accepted.is_empty(),
                 _ => false,
             };
@@ -1469,7 +1469,7 @@ pub fn send_with_images(
         });
         e.decided_at = Some(now_ms());
         e.reason = match &d {
-            Decision::Deny(r) => Some(r.clone()),
+            Decision::Deny(_, r) => Some(r.clone()),
             _ => reason,
         };
         audit(&session, e);
@@ -1999,8 +1999,8 @@ fn audit_entry(s: &Session, event: &str) -> tutor_board::project::AuditEntry {
 fn outcome_of(d: &Decision) -> &'static str {
     match d {
         Decision::Allow => "allowed",
-        Decision::Deny(r) if r == NO_REQUEST => "blocked",
-        Decision::Deny(_) => "denied",
+        Decision::Deny(_, r) if r == NO_REQUEST => "blocked",
+        Decision::Deny(..) => "denied",
         Decision::Hunks {
             accepted, rejected, ..
         } => match (accepted.is_empty(), rejected.is_empty()) {
@@ -2073,7 +2073,7 @@ fn wait_decision(rx: &mpsc::Receiver<Decision>, cancel: &AtomicBool) -> Decision
         match rx.recv_timeout(Duration::from_millis(200)) {
             Ok(d) => return d,
             Err(mpsc::RecvTimeoutError::Timeout) if !cancel.load(Ordering::Relaxed) => continue,
-            Err(_) => return Decision::Deny("cancelado pelo utilizador".into()),
+            Err(_) => return Decision::Deny(DeniedBy::Human, "cancelado pelo utilizador".into()),
         }
     }
 }
