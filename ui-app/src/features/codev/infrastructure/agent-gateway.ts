@@ -5,6 +5,7 @@
    único sítio da feature que toca no window (regra A8). */
 
 import { parseTurnFile } from "../domain/turn-diff";
+import { parseSubagentEvent } from "../domain/agent-map";
 import { parseFetched, parsePlugins } from "../domain/plugins";
 import * as ipc from "../../../platform/tauri/codev-agent";
 import { pairState } from "../../../app/pair-state";
@@ -77,6 +78,9 @@ export const agentGateway: AgentGateway = {
   async subscribe(h) {
     const offs = await Promise.all([
       ipc.onAgentEvent((p) => {
+        // a sub-agent's step is not an event of the turn: it goes to the card of its `task`
+        const sub = p && typeof p === "object" && typeof (p as { session?: unknown }).session === "string" ? parseSubagentEvent((p as { event?: unknown }).event) : null;
+        if (sub) return h.subagent?.((p as { session: string }).session, sub.call, sub.step);
         const m = parseAgentEvent(p);
         if (m) h.event(m.session, m.event);
       }),
