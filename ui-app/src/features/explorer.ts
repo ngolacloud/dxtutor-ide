@@ -1,6 +1,6 @@
 /* ═════════ dxtutor IDE — feature: Explorer (árvore de ficheiros + Outline + novo ficheiro/pasta) ═════════
    Feature-folha da reestruturação por funcionalidade. Detém o subsistema EXPLORER
-   que vivia no monólito `app.ts` (secção `/* explorer *​/`): o renderer recursivo das
+   que vivia no monólito `app.ts` (secção `/* explorer *\/`): o renderer recursivo das
    linhas da árvore (`renderLevel`), a construção do painel inteiro (`buildExplorer` —
    projectos + Outline + Timeline), `markActive`/`collapseAll`, a extracção de símbolos
    (`symbols`), o desenho do Outline (`drawOutline` — no desktop com pasta, pelo backend
@@ -47,7 +47,7 @@ function renderLevel(obj:Record<string,any>,host:HTMLElement,depth:number,path:s
   host.appendChild(row);
   if(node.dir){const kids=document.createElement('div');kids.className='children';const gd=document.createElement('span');gd.className='guide';gd.style.left=(pad+7)+'px';kids.appendChild(gd);host.appendChild(kids);let built=false;
     const expand=(o:boolean)=>{row.classList.toggle('open',o);kids.style.display=o?'block':'none';(row.querySelector('.ic') as HTMLElement).innerHTML=svg(o?'folderOpen':'folder');
-      if(node.dpath){o?workspaceStore.openDirs.add(node.dpath):workspaceStore.openDirs.delete(node.dpath);}else node.open=o;
+      if(node.dpath){if(o)workspaceStore.openDirs.add(node.dpath);else workspaceStore.openDirs.delete(node.dpath);}else node.open=o;
       if(o&&!built){built=true;if(node.children&&Object.keys(node.children).length)renderLevel(node.children,kids,depth+1,path.concat(name));
         else kids.insertAdjacentHTML('beforeend',`<div class="sec-empty" style="padding:2px 0 2px ${pad+28}px">${txd("emptyFolder")}</div>`);}};
     kids.style.display='none';row.onclick=e=>{e.stopPropagation();sel(row);expand(!row.classList.contains('open'));};if(open)expand(true);
