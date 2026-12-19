@@ -27,6 +27,7 @@ window.addEventListener("error", e => R.errors.push(String(e.message || e)));
 window.addEventListener("unhandledrejection", e => R.errors.push("promise: " + String((e.reason && e.reason.message) || e.reason)));
 
 const escH = (s: unknown): string => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] ?? c));
+// eslint-disable-next-line no-control-regex -- the ESC of an ANSI sequence is what it removes
 const ansi = (s: string): string => s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, "");
 const relOf = (p: string): string => (p.startsWith(ROOT) ? p.slice(ROOT.length) : p);
 const isReal = (k: string): boolean => k.startsWith(ROOT) && !k.startsWith(ROOT + "learn/");
