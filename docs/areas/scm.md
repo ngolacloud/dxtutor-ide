@@ -70,8 +70,9 @@ com testes contra repositórios reais. Regras:
 
 ### O git da UI pelo backend (ADR-0012, uma área por fatia)
 
-A página ainda corre `git …` pelo `exec` no auto-teste; cada área passa a um
-comando `git_*` com as regras do backend, e no fim o `exec` recusa `git`. Já passou:
+Cada área passou a um comando `git_*` com as regras do backend, e o `exec` recusa `git` (`GIT_VIA_EXEC`) salvo no
+auto-teste, que verifica o repositório com o próprio git; o A12 do `arch-check` reprova um `git` pelo `exec` escrito na
+página. Uma área nova que precise de git ganha um comando `git_*`. Passaram:
 - **A pasta aberta** (`platform/desktop/workspace.ts`): `git_opened(root)` diz se a pasta está num repositório, o prefixo
   dela e o `git status --porcelain=v1 -z` debaixo dela (sem o prefixo; o caminho antigo de um rename salta);
   `git_head_texts(root, paths)` dá o texto do `HEAD` de cada caminho num só `git cat-file --batch`, lido em bytes (um
