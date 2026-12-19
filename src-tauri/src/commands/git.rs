@@ -177,6 +177,32 @@ pub async fn git_merge_branch(
     .map_err(|e| e.to_string())
 }
 
+/// ADR-0012: the git identity that signs commits — of the folder `root` (its own config, then the global one), or
+/// the global one with no folder (`null`: read from the home folder). Read-only; unset fields are `null`.
+#[tauri::command]
+pub async fn git_identity(root: Option<String>) -> Result<tutor_eval::git::Identity, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = root.unwrap_or_else(|| crate::workspace::expand_home("~"));
+        gitops::identity(Path::new(&dir))
+    })
+    .await
+    .map_err(|e| format!("git task failed: {e}"))
+}
+
+/// The most commits `git_stamps` returns.
+const MAX_STAMPS: usize = 5000;
+
+/// ADR-0012: the last `max` commits of every ref with subject and time (ms), newest first — what the Project links
+/// to issues. Read-only; `max` is 1..=5000.
+#[tauri::command]
+pub async fn git_stamps(root: String, max: usize) -> Result<Vec<tutor_eval::git::Stamp>, String> {
+    let max = max.clamp(1, MAX_STAMPS);
+    tauri::async_runtime::spawn_blocking(move || gitops::stamps(Path::new(&root), max))
+        .await
+        .map_err(|e| format!("git task failed: {e}"))?
+        .map_err(|e| e.to_string())
+}
+
 /// ADR-0012: make the opened folder a repository on `main` (`git init -b main`).
 #[tauri::command]
 pub async fn git_init(root: String) -> Result<(), String> {

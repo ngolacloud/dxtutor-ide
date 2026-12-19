@@ -41,7 +41,7 @@ strip_comments() {
 }
 
 # Baseline esperada (Etapa 0 — MIGRATION §2/§3). Actualizar DELIBERADAMENTE.
-EXPECT_TOTAL=413
+EXPECT_TOTAL=415
 # @ts-nocheck: contamos a DIRECTIVA real (linha-comentário `// @ts-nocheck`), não
 # a palavra por substring (A6 antigo contava 24 com `grep -rl`, inflado por 13
 # ficheiros que só a mencionam em prosa/JSDoc). Baseline = 0 desde a U4j5b do ADR-0004
@@ -215,7 +215,8 @@ EXPECT_TSNOCHECK=0
 # ADR-0012 (o grafo de commits): commands/git.rs ganha git_graph (45→46): 407 + 1 = 408.
 # ADR-0012 (o ramo e o repositório): commands/git.rs ganha git_init, git_tag e git_delete_branch (46→49): 408 + 3 = 411.
 # ADR-0012 (o commit e o merge): commands/git.rs ganha git_commit_changes e git_merge_branch (49→51): 411 + 2 = 413.
-declare -A EXPECT_PER_FILE=( [lib.rs]=0 [commands/review.rs]=3 [commands/codeintel.rs]=10 [commands/tests.rs]=8 [commands/git.rs]=51 [commands/codev.rs]=5 [commands/codev_agent.rs]=29 [commands/codev_worktree.rs]=9 [commands/agents.rs]=12 [commands/codev_review.rs]=7 [commands/codev_autonomy.rs]=6 [commands/dictation.rs]=4 [commands/search.rs]=6 [commands/agent.rs]=16 [commands/assistant.rs]=8 [commands/debug_cmds.rs]=36 [commands/hood.rs]=3 [commands/ops.rs]=6 [commands/codebase.rs]=2 [commands/devcontainer.rs]=8 [commands/sandbox.rs]=3 [commands/scaffold.rs]=3 [commands/pair.rs]=4 [commands/plugins.rs]=3 [commands/study.rs]=17 [commands/missions.rs]=4 [bridge.rs]=16 [fsops.rs]=4 [lsp.rs]=29 [pty.rs]=7 [commands/panel.rs]=2 [commands/protect.rs]=5 [commands/iac.rs]=3 [commands/vault.rs]=10 [commands/deploy.rs]=7 [commands/runbook.rs]=6 [commands/platform.rs]=11 [commands/metrics.rs]=6 [commands/lsp_install.rs]=2 [commands/llm_policy.rs]=3 [commands/notify.rs]=1 [commands/preview.rs]=1 [commands/git_ai.rs]=2 [commands/schedules.rs]=6 [commands/worktree_resources.rs]=3 [board.rs]=26 )
+# ADR-0012 (a identidade e os commits do Project): commands/git.rs ganha git_identity e git_stamps (51→53): 413 + 2 = 415.
+declare -A EXPECT_PER_FILE=( [lib.rs]=0 [commands/review.rs]=3 [commands/codeintel.rs]=10 [commands/tests.rs]=8 [commands/git.rs]=53 [commands/codev.rs]=5 [commands/codev_agent.rs]=29 [commands/codev_worktree.rs]=9 [commands/agents.rs]=12 [commands/codev_review.rs]=7 [commands/codev_autonomy.rs]=6 [commands/dictation.rs]=4 [commands/search.rs]=6 [commands/agent.rs]=16 [commands/assistant.rs]=8 [commands/debug_cmds.rs]=36 [commands/hood.rs]=3 [commands/ops.rs]=6 [commands/codebase.rs]=2 [commands/devcontainer.rs]=8 [commands/sandbox.rs]=3 [commands/scaffold.rs]=3 [commands/pair.rs]=4 [commands/plugins.rs]=3 [commands/study.rs]=17 [commands/missions.rs]=4 [bridge.rs]=16 [fsops.rs]=4 [lsp.rs]=29 [pty.rs]=7 [commands/panel.rs]=2 [commands/protect.rs]=5 [commands/iac.rs]=3 [commands/vault.rs]=10 [commands/deploy.rs]=7 [commands/runbook.rs]=6 [commands/platform.rs]=11 [commands/metrics.rs]=6 [commands/lsp_install.rs]=2 [commands/llm_policy.rs]=3 [commands/notify.rs]=1 [commands/preview.rs]=1 [commands/git_ai.rs]=2 [commands/schedules.rs]=6 [commands/worktree_resources.rs]=3 [board.rs]=26 )
 
 echo "== A1 · comandos registados em generate_handler! =="
 # Extrai o bloco generate_handler!, remove comentários //, apanha os identificadores

@@ -143,11 +143,11 @@ use commands::git::{
     gh_prs, gh_prs_for, gh_runs_for, gh_status, git_amend, git_blame, git_branch, git_branches,
     git_changes, git_checkout, git_clone, git_clone_plan, git_commit, git_commit_changes,
     git_commit_paths, git_compare, git_conflict_stages, git_create_branch, git_delete_branch,
-    git_diff, git_diff_range, git_graph, git_head_texts, git_history, git_hunks, git_init,
-    git_lane_commit, git_log, git_merge, git_merge_branch, git_opened, git_pr_create, git_pr_plan,
-    git_predict_conflicts, git_rebase, git_refs, git_show, git_show_path, git_stage, git_stage_all,
-    git_stage_hunks, git_stash, git_sync, git_sync_plan, git_tag, git_undo_list, git_undo_plan,
-    git_undo_restore, git_undo_snapshot, git_unstage, git_worktree,
+    git_diff, git_diff_range, git_graph, git_head_texts, git_history, git_hunks, git_identity,
+    git_init, git_lane_commit, git_log, git_merge, git_merge_branch, git_opened, git_pr_create,
+    git_pr_plan, git_predict_conflicts, git_rebase, git_refs, git_show, git_show_path, git_stage,
+    git_stage_all, git_stage_hunks, git_stamps, git_stash, git_sync, git_sync_plan, git_tag,
+    git_undo_list, git_undo_plan, git_undo_restore, git_undo_snapshot, git_unstage, git_worktree,
 };
 use commands::git_ai::{git_ai_commit_message, git_ai_pr_message};
 use commands::hood::{hood_line_asm, hood_python_bytecode, measure_growth};
@@ -1112,6 +1112,8 @@ pub fn run() {
             git_delete_branch,
             git_commit_changes,
             git_merge_branch,
+            git_identity,
+            git_stamps,
             git_opened,
             git_head_texts,
             git_diff,

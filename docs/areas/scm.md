@@ -70,7 +70,7 @@ com testes contra repositórios reais. Regras:
 
 ### O git da UI pelo backend (ADR-0012, uma área por fatia)
 
-A página ainda corre `git …` pelo `exec` em alguns sítios (`platform/desktop/git.ts`, o auto-teste); cada área passa a um
+A página ainda corre `git …` pelo `exec` no auto-teste; cada área passa a um
 comando `git_*` com as regras do backend, e no fim o `exec` recusa `git`. Já passou:
 - **A pasta aberta** (`platform/desktop/workspace.ts`): `git_opened(root)` diz se a pasta está num repositório, o prefixo
   dela e o `git status --porcelain=v1 -z` debaixo dela (sem o prefixo; o caminho antigo de um rename salta);
@@ -92,6 +92,10 @@ comando `git_*` com as regras do backend, e no fim o `exec` recusa `git`. Já pa
   partilhado com o mesmo texto de antes; devolve a linha de resumo do git) e o merge do grafo e do gitflow
   (`git_merge_branch(root, src, message)`: `merge --no-ff -m … -- <ramo>`; em conflito fica a meio e abre o separador
   Merge, outra falha é desfeita com `merge --abort`). `tutor_eval::git::commit_changes`/`merge_branch`.
+- **A identidade e os commits do Project**: o pane Conta (`bridge.ts`) e o «meu» do Project lêem quem assina os commits
+  por `git_identity(root)` (`config --get user.name`/`user.email` da pasta, a dela e depois a global; `null` = a pasta
+  pessoal), e o Project liga às issues os commits de `git_stamps(root, max)` (`log --all -n <max>`: hash, assunto, hora em
+  ms; o erro do git fora de um repositório). `tutor_eval::git::identity`/`stamps`.
 - Testes: `cargo test -p tutor-eval gitwork::opened gitwork::graph git::tests` (repositórios reais) e os passos `open`,
   `graph`, `commit`, `gitflow`, `merge3`, `scm` e `scmPaneButtons` do auto-teste.
 

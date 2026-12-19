@@ -16,6 +16,12 @@ export interface GitCommit {
   refs: string[];
 }
 
+/** `tutor_eval::git::Identity`: quem assina os commits (o `user.name`/`user.email`; null onde não está posto). */
+export interface GitIdentity { name: string | null; email: string | null }
+
+/** `tutor_eval::git::Stamp`: um commit como o Project o liga às issues (a hora em milissegundos). */
+export interface GitStamp { hash: string; subject: string; at: number }
+
 /** `tutor_eval::git::GitChange` (porcelain: estado, índice, árvore). */
 export interface GitChange {
   path: string;
@@ -52,6 +58,10 @@ export const gitClient = (inv: Invoker = invoke) => ({
   opened: (root: string): Promise<GitOpened | null> => inv<GitOpened | null>("git_opened", { root }),
   /** o texto do HEAD de cada caminho (relativo à pasta), pela ordem; null onde não é um ficheiro no HEAD */
   headTexts: (root: string, paths: string[]): Promise<(string | null)[]> => inv<(string | null)[]>("git_head_texts", { root, paths }),
+  /** a identidade git da pasta (a dela, senão a global), ou a global sem pasta (null) — ADR-0012 */
+  identity: (root: string | null): Promise<GitIdentity> => inv<GitIdentity>("git_identity", { root }),
+  /** os últimos `max` commits de todos os ramos, com o assunto e a hora, mais recente primeiro — ADR-0012 */
+  stamps: (root: string, max: number): Promise<GitStamp[]> => inv<GitStamp[]>("git_stamps", { root, max }),
   /** o comando exacto e a pasta de um clone, antes da aprovação (r23 F6) */
   clonePlan: (url: string, parentDir: string): Promise<ClonePlan> => inv<ClonePlan>("git_clone_plan", { url, parentDir }),
   /** clona para `parentDir/<nome>` (como o plano mostra) e devolve a pasta nova */
