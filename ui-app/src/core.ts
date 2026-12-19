@@ -20,6 +20,10 @@
  *  mapeada para esta mesma forma, para a vista não distinguir real de simulado. */
 import { agentStore, editorStore, layoutStore } from "./app/store";
 import { services } from "./app/services";
+import type { GitState } from "./features/scm/domain/types";
+import type { Backlog } from "./features/board/domain/types";
+import type { Envs } from "./features/infra/domain/types";
+import type { Design as StudioDesign } from "./features/studio";
 
 export interface ClCommit {
   hash: string;
@@ -62,7 +66,7 @@ declare global {
     STAGED: Set<string>;
     short: (p: string) => string;
     stOf: (p: string) => string;
-    GIT: any;
+    GIT: GitState;
     rel: (t: number) => string;
     /* commit v4 git-aware (módulo-local do monólito), distinto de window.commit (v2):
        o onkeydown Ctrl+Enter do pane scm chama esta fachada. */
@@ -78,7 +82,7 @@ declare global {
        detalhe da issue (VIEW.issue). O backlog (BL), estágios (STAGES) e agentes
        (AGENTS) continuam donos do monólito/board.ts/team.ts; nfmt é do core (import). TK/
        STC/ownerName/openIssue/advice/costAvg/usd são agora donos da própria feature. */
-    BL: any;
+    BL: Backlog;
     STAGES: Array<[string, string]>;
     /* feature `team` (motor do harness de projecto, migrado de v5.ts): `applyTemplate`
        é reatribuído por inteiro por v6.ts (como dxRun/dxStop/setMode em app.ts), por
@@ -93,18 +97,18 @@ declare global {
        (stack.ts). */
     selText: () => string;
     updateAgentUI: () => void;
-    SD: any;
+    SD: StudioDesign;
     setMode: (m: string) => void;
     /* feature `infra` (migrada de v5.ts base + v6.ts decoração): pane «Infra» (runtime
        de contentores, dev container, Kubernetes, environments). Base v5 + decoração v6
        dobradas num só render; a feature é agora dona dos dois motores (DEVC/K8S/STACK
        continuam window-backed por causa de bridge.ts/stack.ts; ENVS/RTN/KCTX/k8sDocs e
        ENVL/ENVX/envHealth/envState/openObserve nascem e vivem em features/infra.ts). */
-    ENVS: any;
+    ENVS: Envs;
     /* feature `palette` (migrada de app.ts): paleta de comandos / quick open. O estado
        é window-backed porque o resíduo boot/keydown de app.ts o lê por nome livre:
        boot usa PIDX/PITEMS + palDraw/palRun, o keydown usa closePal. */
-    palette: (pre?: string, cfg?: any) => void;
+    palette: (pre?: string, cfg?: unknown) => void;
   }
 }
 
