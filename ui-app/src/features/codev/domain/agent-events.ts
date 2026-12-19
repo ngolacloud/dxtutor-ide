@@ -200,6 +200,14 @@ export function describeCall(name: string, input: Record<string, unknown>, comma
   const s = (k: string): string => (str(input[k]) ? (input[k] as string) : "");
   if (command) return "$ " + command;
   switch (name) {
+    // a command the policy let through arrives without its preview: the card still says what runs
+    case "bash":
+      return s("command") ? "$ " + s("command") : "";
+    // a sub-agent: its role (or the project's agent) and what it was asked, in a few words
+    case "task": {
+      const who = s("agent") || s("role");
+      return (who ? who + " · " : "") + (s("description") || s("prompt").split("\n")[0].slice(0, 80));
+    }
     case "read":
     case "edit":
     case "write":
