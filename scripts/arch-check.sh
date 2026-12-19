@@ -497,6 +497,17 @@ else
 fi
 
 echo
+echo "== A12 · a página não corre git pelo exec (ADR-0012 B3) =="
+# O git da UI vai pelos comandos `git_*`, com as regras do backend; o `exec` recusa `git` fora do auto-teste (que verifica o
+# repositório com o próprio git, um leitor independente). Aqui, que ninguém o volte a escrever.
+a12=$(grep -rnE --include='*.ts' "program:[[:space:]]*[\"']git[\"']|\b(sh|exec)\([[:space:]]*[\"']git[\"']" ui-app/src | grep -v '^ui-app/src/platform/desktop/selftest\.ts:' || true)
+if [ -z "$a12" ]; then
+  pass "nenhum git pelo exec fora do auto-teste"
+else
+  bad "git pelo exec (usa um comando git_*):"; printf '%s\n' "$a12" | sed 's/^/       /'
+fi
+
+echo
 if [ "$fail" -eq 0 ]; then
   printf '\033[32march-check: TODAS AS VERIFICAÇÕES VERDES\033[0m\n'
 else

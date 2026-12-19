@@ -1,6 +1,6 @@
 /* ═════════ dxtutor IDE — desktop: o contexto partilhado (ADR-0004, U4h1) ═════════
    O que os módulos desktop partilham: os clientes IPC tipados (platform/tauri), o objecto
-   `R` (publicado como `window.DXR`), os processos (`sh`/`git`/`gitOk`/`stream`), a fila de
+   `R` (publicado como `window.DXR`), os processos (`sh`/`stream`; o git vai pelos comandos `git_*`), a fila de
    escrita (`enqueue`/`idle`) e os utilitários. Era o topo da closure do bridge.ts; o corpo
    é o mesmo, verbatim. Os SERVIÇOS que cada módulo define e os outros usam (`flushSave`,
    `syncGit`, `envFor`, `runInTerm`, …) são lugares tardios no contexto: cada installer
@@ -37,13 +37,6 @@ const say = (m: string) => { try { log("desktop", m); } catch { /* sem painel de
 async function sh(program: string, args: string[], o: { cwd?: string | null; env?: Record<string, string> | null; stdin?: string | null; timeout?: number } = {}): Promise<ExecResult> {
   return shell.exec({ program, args, cwd: o.cwd || R.root, env: o.env || null, stdin: o.stdin || null, timeoutMs: o.timeout || 120000 });
 }
-async function git(...args: string[]): Promise<ExecResult> { return sh("git", args); }
-async function gitOk(...args: string[]): Promise<ExecResult> {
-  const r = await git(...args);
-  /* the message is cut for a toast; the whole output stays on the error (`output`) for whoever reads it (UI phase 7a) */
-  if (r.code !== 0) throw Object.assign(new Error(("git " + args[0] + ": " + (r.stderr || r.stdout)).trim().split("\n").slice(0, 4).join(" · ")), { output: (r.stderr || r.stdout).trim() });
-  return r;
-}
 let Q: Promise<unknown> = Promise.resolve();
 const enqueue = (f: () => unknown) =>
   (Q = Q.then(async () => { R.busy++; try { return await f(); } finally { R.busy--; } })
@@ -65,7 +58,7 @@ R.killCmd = (id) => shell.killShell(id);
 const missing = (n: string) => (): never => { throw new Error("desktop: o serviço " + n + " não foi instalado"); };
 const ctx = {
   T, shell, fsx, gitc, providers, tasks, app, R,
-  escH, ansi, relOf, isReal, base, say, sh, git, gitOk, enqueue, stream,
+  escH, ansi, relOf, isReal, base, say, sh, enqueue, stream,
   /** A fila de escrita no momento da chamada (era a variável `Q` da closure). */
   idle: (): Promise<unknown> => Q,
   /* serviços tardios — preenchidos pelos installers */

@@ -105,7 +105,10 @@ mod tests {
 `;
 
 export async function selftest(ctx: DesktopContext): Promise<void> {
-const { R, sh, git, stream, gitc, providers, tasks, app, idle } = ctx;
+const { R, sh, stream, gitc, providers, tasks, app, idle } = ctx;
+/* the self-test checks what the app did to the repository with git itself, an independent reader: the backend lets
+   `exec` run git only here (`DXTUTOR_SELFTEST`; ADR-0012 B3) */
+const git = (...args: string[]) => sh("git", args);
 const flushSave = () => ctx.flushSave();
 const realTerm = (raw: string) => ctx.realTerm(raw);
 const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSample(i, o);
