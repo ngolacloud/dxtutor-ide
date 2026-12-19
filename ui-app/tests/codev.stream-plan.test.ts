@@ -138,6 +138,19 @@ describe("a vista do chat", () => {
     presenter.endRun();
   });
 
+  it("a sub-agent's progress is one line under its card, replaced on each step, text and never HTML", async () => {
+    const { presenter } = await import("../src/features/codev/ui/chat-view");
+    const card = presenter.thinking("co-dev");
+    const ref = presenter.toolLine(card.tools, "task", "explorer · map") as HTMLElement;
+    presenter.toolProgress!(ref, "explorer · read <b>x</b> · 1 call(s)", false);
+    presenter.toolProgress!(ref, "explorer · 2 call(s) · 3k tokens", false);
+    expect(ref.querySelectorAll(".tprog")).toHaveLength(1);
+    expect(ref.querySelector(".tprog")!.textContent).toBe("⟳ explorer · 2 call(s) · 3k tokens");
+    presenter.toolProgress!(ref, "explorer · 2 call(s) · 3k tokens", true);
+    expect(ref.querySelector(".tprog.done")!.textContent).toBe("explorer · 2 call(s) · 3k tokens");
+    expect(ref.querySelector(".tprog b")).toBeNull();
+  });
+
   it("RF-G07: a barra depois do Stop — os ficheiros, «Keep» e «Discard», e o resultado no lugar dela", async () => {
     const { presenter } = await import("../src/features/codev/ui/chat-view");
     const card = presenter.thinking("co-dev");

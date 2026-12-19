@@ -124,6 +124,7 @@
   /* agente v2 (ADR-0003): razão da aprovação, raciocínio resumido e notas do turno */
   .tool .why{flex-basis:100%;color:var(--fg-muted);font-family:inherit;white-space:normal;overflow-wrap:anywhere;min-width:0}
   .tool .why.bad{color:var(--red)}
+  .tool .tprog{color:var(--fg-dim)}.tool .tprog.done{color:var(--fg-muted)}
   .agent-reason{font-size:12px;color:var(--fg-muted);margin:2px 0 6px}
   .agent-reason summary{cursor:pointer;user-select:none}
   .agent-reason .ar-b{border-left:2px solid var(--border);padding-left:8px;margin-top:4px}

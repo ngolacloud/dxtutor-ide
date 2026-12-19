@@ -668,6 +668,11 @@ fn irreversible(words: &[String]) -> Option<String> {
             .map(String::as_str)
     };
     let name = w.first().map(|n| base(n)).unwrap_or_default();
+    // a program that only reads or prints never deploys or migrates: `ls deploy`, `grep -rn migrate`,
+    // `echo "make deploy"` name the word, they do not run it (none of SAFE runs another program)
+    if SAFE.contains(&name.as_str()) {
+        return None;
+    }
     // deploys — a resource or release called `deploy` read by `kubectl get`/`helm status` is not one (S6.1)
     if !cluster_read(&w, &name)
         && (has("deploy")

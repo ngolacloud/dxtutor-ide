@@ -58,6 +58,7 @@ function setup(choice: unknown = "allow", extra: Partial<AgentChatDeps> = {}) {
       assistantText: (_c: unknown, t: string) => log(`text ${t}`),
       toolRunResult: (_r: unknown, ok: boolean, s: string) => log(`result ${ok} ${s}`),
       toolReason: (_r: unknown, why: string, d: boolean) => log(`reason ${d} ${why}`),
+      toolProgress: (_r: unknown, text: string, d: boolean) => log(`progress ${d} ${text}`),
       agentNote: (_c: unknown, k: string, t: string) => log(`note ${k} ${t}`),
       agentReasoning: (_c: unknown, t: string) => log(`reasoning ${t}`),
       agentTodos: (_c: unknown, todos: Array<{ content: string; status: string }>) =>
@@ -176,6 +177,29 @@ test("aprovação: razão, «Permitir sempre» quando a política sugere regra, 
   expect(t.calls).toContain("result true exit 0 (mais 2 linhas)");
 });
 
+test("a sub-agent works in sight: its card says its role and task, then each step, then the total", async () => {
+  const t = setup();
+  t.setScript(() => {
+    t.emit({ kind: "tool_start", id: "tk1", name: "task", input: { role: "explorer", description: "map the crates", prompt: "…" } });
+    const sub = t.h().subagent!;
+    sub("S1", "tk1", { type: "started", role: "explorer" });
+    sub("S1", "tk1", { type: "tool_start", id: "a", name: "grep", input: { pattern: "fn main" } });
+    sub("S1", "tk1", { type: "usage", turn: { input_tokens: 9000, output_tokens: 500, cache_read_input_tokens: 2500, cache_creation_input_tokens: 0 } });
+    sub("S1", "tk1", { type: "tool_result", id: "a", name: "grep", is_error: false });
+    // another session's sub-agent is not this chat's
+    sub("S9", "tk1", { type: "tool_start", id: "b", name: "read", input: { path: "x" } });
+    t.emit({ kind: "tool_result", id: "tk1", name: "task", is_error: false, content: "the crates are…" });
+    t.emit(done());
+  });
+  await t.chat.send("gera o backlog");
+  expect(t.calls).toContain("toolLine task explorer · map the crates");
+  expect(t.calls).toContain("progress false explorer · a começar…");
+  expect(t.calls).toContain("progress false explorer · grep /fn main/ · 1 chamada(s) · 0 tokens");
+  expect(t.calls).toContain("progress false explorer · 1 chamada(s) · 12k tokens");
+  expect(t.calls).toContain("progress true explorer · 1 chamada(s) · 12k tokens");
+  expect(t.calls.filter((c) => c.includes("read x"))).toEqual([]);
+});
+
 test("piso de segurança: sem «Permitir sempre»; recusar chega ao backend com razão", async () => {
   const t = setup("deny");
   t.setScript(() => {
@@ -271,6 +295,9 @@ test("rótulos, resumos e custo", () => {
   expect(describeCall("ide", { action: "project.issue", args: { key: "SHOP-3" } })).toBe("project.issue SHOP-3");
   expect(describeCall("ide", { action: "runbook.check", args: { path: "runbooks/checkout.md", step: 2 } })).toBe("runbook.check runbooks/checkout.md 2");
   expect(describeCall("ide", { action: "incident.open", args: { title: "checkout 500s", severity: "SEV-2" } })).toBe("incident.open checkout 500s SEV-2");
+  expect(describeCall("bash", { command: "ls -la" })).toBe("$ ls -la");
+  expect(describeCall("task", { role: "reviewer", description: "check the diff" })).toBe("reviewer · check the diff");
+  expect(describeCall("task", { agent: "db-expert", prompt: "look at the schema\nmore" })).toBe("db-expert · look at the schema");
   expect(summarizeResult("\nlinha 1\nlinha 2\n")).toBe("linha 1 (mais 1 linha)");
   // a JSON answer is said by its shape, never by its lone first «{»
   expect(summarizeResult('{\n  "requirements": [],\n  "rules": []\n}')).toBe("{ requirements, rules } · 4 linhas");

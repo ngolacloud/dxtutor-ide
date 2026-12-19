@@ -523,6 +523,19 @@ export const presenter: ChatPresenter = {
     b.onclick = onDiff;
     el(ref).querySelector(".tr")!.appendChild(b);
   },
+  toolProgress(ref: ToolRef, text: string, done: boolean) {
+    const t = el(ref);
+    let p = t.querySelector<HTMLElement>(":scope > .tprog");
+    if (!p) {
+      p = document.createElement("span");
+      p.className = "why tprog";
+      t.appendChild(p);
+    }
+    p.classList.toggle("done", done);
+    // text, never HTML: the tool line carries what the model wrote
+    p.textContent = (done ? "" : "⟳ ") + text;
+    scrollMsgs();
+  },
   toolReason(ref: ToolRef, reason: string, dangerous: boolean) {
     const t = el(ref);
     const w = document.createElement("span");
