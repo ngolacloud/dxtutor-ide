@@ -563,6 +563,71 @@ pub fn require_identity(root: &Path) -> Result<(), String> {
     }
 }
 
+/// The git identity that signs commits at `root` — the repository's config, then the global one; `None` where unset.
+/// Read-only (ADR-0012: the page used to run `git config --get` itself).
+#[derive(Debug, Clone, Default, Serialize, PartialEq, Eq)]
+pub struct Identity {
+    pub name: Option<String>,
+    pub email: Option<String>,
+}
+
+pub fn identity(root: &Path) -> Identity {
+    let get = |k: &str| {
+        git(root, &["config", "--get", k])
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    };
+    Identity {
+        name: get("user.name"),
+        email: get("user.email"),
+    }
+}
+
+/// One commit as the Project links it to issues: hash, subject and the committer time in milliseconds.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct Stamp {
+    pub hash: String,
+    pub subject: String,
+    pub at: i64,
+}
+
+/// The last `max` commits of every ref (`git log --all -n <max>`, newest first) with their subject and time.
+/// Err is git's own message (not a repository, a broken ref) — ADR-0012: the page used to run this `git log`.
+pub fn stamps(root: &Path, max: usize) -> Result<Vec<Stamp>, String> {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args([
+            "log",
+            "--all",
+            "-n",
+            &max.to_string(),
+            "--format=%H%x1f%s%x1f%ct",
+        ])
+        .output()
+        .map_err(|e| format!("git: {e}"))?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(if err.is_empty() {
+            "git log falhou".into()
+        } else {
+            err
+        });
+    }
+    Ok(String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split('\u{1f}').collect();
+            let at = f.get(2)?.trim().parse::<i64>().ok()?;
+            Some(Stamp {
+                hash: f[0].to_string(),
+                subject: f[1].to_string(),
+                at: at * 1000,
+            })
+        })
+        .collect())
+}
+
 /// Commit the staged changes with `message`, as the human (the git identity of the repo).
 pub fn commit(root: &Path, message: &str) -> Result<(), String> {
     if message.trim().is_empty() {
@@ -945,6 +1010,42 @@ mod tests {
         assert!(commit_changes(p, "four", &[], false).is_err());
         assert!(commit_changes(p, "five", &["--all".into()], true).is_err());
         assert!(commit_changes(p, " ", &["b.txt".into()], true).is_err());
+    }
+
+    #[test]
+    fn identity_and_stamps_read_the_repository() {
+        let r = repo();
+        let p = r.path();
+        let run = |a: &[&str]| {
+            assert!(Command::new("git")
+                .arg("-C")
+                .arg(p)
+                .args(a)
+                .output()
+                .unwrap()
+                .status
+                .success());
+        };
+        run(&["config", "user.name", "Ana Repo"]);
+        run(&["config", "user.email", "ana@repo.test"]);
+        let id = identity(p);
+        assert_eq!(id.name.as_deref(), Some("Ana Repo"));
+        assert_eq!(id.email.as_deref(), Some("ana@repo.test"));
+        run(&["checkout", "-qb", "feature/a"]);
+        std::fs::write(p.join("a.txt"), "a\n").unwrap();
+        run(&["add", "a.txt"]);
+        run(&["commit", "-qm", "feat: DX-1 the a; with | punctuation"]);
+        run(&["checkout", "-q", "main"]);
+        // --all: the commit of the other branch is there, newest first, the time in milliseconds
+        let all = stamps(p, 1000).unwrap();
+        assert_eq!(all.len(), 2, "{all:?}");
+        assert_eq!(all[0].subject, "feat: DX-1 the a; with | punctuation");
+        assert_eq!(all[0].hash.len(), 40);
+        assert!(all[0].at > 1_000_000_000_000 && all[0].at % 1000 == 0);
+        assert_eq!(stamps(p, 1).unwrap().len(), 1);
+        // not a repository: git's words
+        let empty = tempfile::tempdir().unwrap();
+        assert!(stamps(empty.path(), 10).is_err());
     }
 
     #[test]

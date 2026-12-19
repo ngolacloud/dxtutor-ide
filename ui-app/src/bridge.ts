@@ -25,7 +25,7 @@ import { mountBuildBadge } from "./app/build-info";
 (() => {
 if (!window.__TAURI__ || !window.__TAURI__.core) return;
 const ctx = createDesktopContext();
-const { R, app, sh } = ctx;
+const { R, app, sh, gitc } = ctx;
 installTerminal(ctx);
 installWorkspace(ctx);
 installGit(ctx);
@@ -48,8 +48,9 @@ void (async () => {
   } catch { /* sem shell */ }
   /* a identidade git (a que assina os commits) para o pane Conta (ADR-0006, R2e1) */
   try {
-    R.gitName = (await sh("git", ["config", "--get", "user.name"], { cwd: R.info.home })).stdout.trim() || undefined;
-    R.gitEmail = (await sh("git", ["config", "--get", "user.email"], { cwd: R.info.home })).stdout.trim() || undefined;
+    const id = await gitc.identity(null);
+    R.gitName = id.name || undefined;
+    R.gitEmail = id.email || undefined;
   } catch { /* sem git */ }
   await ctx.loadKeys();
   try { updateAgentUI(); } catch { /* painel ainda não montado */ }

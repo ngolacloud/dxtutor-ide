@@ -5,7 +5,7 @@
    issue keys) and Co-Dev (the agent works on an issue). Publishes nothing on `window`. */
 
 import { workspaceProjects } from "../../../app/workspace-projects";
-import { shellClient } from "../../../platform/tauri/shell";
+import { gitClient } from "../../../platform/tauri/git";
 import { translator } from "../../../app/i18n";
 import { PROJECT_ENGINE_MESSAGES } from "../application/messages";
 import { isDesktop } from "../../../platform/tauri/core";
@@ -32,7 +32,7 @@ const G = window as unknown as {
   codevAgentAvailable?: () => boolean;
 };
 
-const shell = shellClient();
+const gitc = gitClient();
 let me = "";
 
 export const workspace: Workspace = {
@@ -47,8 +47,7 @@ export const workspace: Workspace = {
 export async function loadMe(root: string): Promise<void> {
   if (!isDesktop()) return;
   try {
-    const r = await shell.exec({ program: "git", args: ["config", "user.name"], cwd: root });
-    me = r.code === 0 ? r.stdout.trim() : "";
+    me = (await gitc.identity(root)).name ?? "";
   } catch {
     me = "";
   }
@@ -63,14 +62,7 @@ export const git: Git = {
   async log(): Promise<Commit[]> {
     const root = G.DXR?.root;
     if (!root) return [];
-    const r = await shell.exec({ program: "git", args: ["log", "--all", "-n", "1000", "--format=%H%x1f%s%x1f%ct"], cwd: root });
-    if (r.code !== 0) throw new Error(r.stderr.trim() || "git log falhou");
-    return r.stdout
-      .split("\n")
-      .filter(Boolean)
-      .map((l) => l.split("\x1f"))
-      .filter((p) => p.length >= 3)
-      .map(([hash, subject, ct]) => ({ hash, subject, at: Number(ct) * 1000 }));
+    return (await gitc.stamps(root, 1000)).map(({ hash, subject, at }) => ({ hash, subject, at }));
   },
 };
 

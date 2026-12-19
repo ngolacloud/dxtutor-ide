@@ -111,6 +111,16 @@ pub fn merge_branch(root: &Path, src: &str, message: &str) -> Result<git::MergeO
     git::merge_branch(root, src, message).map_err(GitError::Git)
 }
 
+/// Caso de uso «identidade»: o `user.name`/`user.email` do repositório (ou o global), só leitura (ADR-0012).
+pub fn identity(root: &Path) -> git::Identity {
+    git::identity(root)
+}
+
+/// Caso de uso «commits do Project»: hash, assunto e hora dos últimos `max` de todos os ramos (ADR-0012).
+pub fn stamps(root: &Path, max: usize) -> Result<Vec<git::Stamp>, GitError> {
+    git::stamps(root, max).map_err(GitError::Git)
+}
+
 /// Caso de uso «checkout»: muda para `branch`.
 pub fn checkout(root: &Path, branch: &str) -> Result<(), GitError> {
     git::checkout(root, branch).map_err(GitError::Git)
