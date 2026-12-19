@@ -67,10 +67,10 @@ describe("a vista do chat", () => {
     presenter.hunkWriting!(card, { path: "a.rs", start: 1, end: 2, place: { kind: "none" } }, () => undefined);
     const rows = [...document.querySelectorAll(".cd-writing")];
     expect(rows.map((r) => r.textContent)).toEqual([
-      "Writing src/<x>.rs 40–52 ahead of the plan: step 2, before src/lexer.rs",
-      "Writing src/lexer.rs 3 step 1 of the plan",
-      "Writing README.md 1–2 not in the plan",
-      "Writing a.rs 1–2",
+      "Writing src/<x>.rs lines 40–52 ahead of the plan: step 2, before src/lexer.rs",
+      "Writing src/lexer.rs line 3 step 1 of the plan",
+      "Writing README.md lines 1–2 not in the plan",
+      "Writing a.rs lines 1–2",
     ]);
     expect(rows[0].querySelector(".cd-writing-path")!.innerHTML).toBe("src/&lt;x&gt;.rs"); // text, never HTML
     expect(rows[0].querySelector(".cd-plan.warn")).not.toBeNull();
@@ -101,6 +101,41 @@ describe("a vista do chat", () => {
     const ref = presenter.toolLine(card.tools, '<button data-action="hx-trust" data-on="hooks">Allow</button>', "x") as HTMLElement;
     expect(ref.querySelector("button")).toBeNull();
     expect(ref.querySelector(".tn")?.textContent).toBe('<button data-action="hx-trust" data-on="hooks">Allow</button>');
+  });
+
+  it("a refusal says why on a line of its own (never cut at the card's edge); a result keeps its line", async () => {
+    const { presenter } = await import("../src/features/codev/ui/chat-view");
+    const card = presenter.thinking("co-dev");
+    const bad = presenter.toolLine(card.tools, "write", "ping.rs") as HTMLElement;
+    const why = "chamada recusada: porta guiada do projecto: ping.rs é código de produção <b>";
+    presenter.toolRunResult(bad, false, why);
+    expect(bad.querySelector(".tr")!.textContent).toBe("✖");
+    expect(bad.querySelector(".why.bad.tres")!.textContent).toBe(why); // text, never HTML
+    expect(bad.querySelector(".why b")).toBeNull();
+    const ok = presenter.toolLine(card.tools, "ide", "spec.show") as HTMLElement;
+    presenter.toolRunResult(ok, true, "{ requirements } · 4 linhas");
+    expect(ok.querySelector(".tr")!.textContent).toBe("✓ { requirements } · 4 linhas");
+    expect(ok.querySelector(".tres")).toBeNull();
+  });
+
+  it("after the decision the run bar no longer says it waits for one", async () => {
+    const { presenter, gate, WAITING } = await import("../src/features/codev/ui/chat-view");
+    presenter.beginRun("Agente Co-Dev");
+    const lbl = () => document.getElementById("rc-lbl")!.textContent;
+    const card = presenter.thinking("co-dev");
+    const ref = presenter.toolLine(card.tools, "bash", "$ rustc x.rs");
+    const first = gate.ask(ref, [{ l: "Permitir", v: 1 }]);
+    const second = gate.ask(ref, [{ l: "Permitir", v: 2 }]);
+    expect(lbl()).toContain(WAITING);
+    const [a, b] = [...document.querySelectorAll<HTMLButtonElement>("#ag-msgs .gate button")];
+    a.click();
+    await first;
+    // another decision is still open: it still waits
+    expect(lbl()).toContain(WAITING);
+    b.click();
+    await second;
+    expect(lbl()).toBe("Agente Co-Dev");
+    presenter.endRun();
   });
 
   it("RF-G07: a barra depois do Stop — os ficheiros, «Keep» e «Discard», e o resultado no lugar dela", async () => {

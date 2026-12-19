@@ -204,11 +204,24 @@ export function agCtl(a: string): void {
   }
 }
 
+/** What the run bar says while a decision waits for the human. */
+export const WAITING = "à espera da tua decisão";
+
 export function waiting(): void {
   const RUN = bridge.run();
-  RUN.label = "à espera da tua decisão";
+  if (RUN.label !== WAITING) RUN.resume = RUN.label;
+  RUN.label = WAITING;
   runLabel();
   bridge.note("O Co-Dev precisa da tua decisão");
+}
+
+/** A decision was taken: the run bar stops saying it waits, unless another decision is still open. */
+export function decided(rs: { label: string; resume?: string; pend: (() => void) | null } = bridge.run()): void {
+  if (rs.label !== WAITING || rs.pend) return;
+  const R = bridge.run();
+  if (rs === R && document.querySelector("#ag-msgs .gate button")) return;
+  rs.label = rs.resume ?? "";
+  if (rs === R) runLabel();
 }
 
 /** A barra de decisão. `rs`: onde fica o «parar» pendente — a execução à vista (`RUN`) ou, numa sessão
@@ -216,7 +229,7 @@ export function waiting(): void {
 export function ask<T>(
   host: ToolHost,
   btns: Array<{ l: string; v: T; pri?: unknown; done?: string }>,
-  rs: { pend: (() => void) | null } = bridge.run(),
+  rs: { pend: (() => void) | null; label: string; resume?: string } = bridge.run(),
   onWait: () => void = waiting,
 ): Promise<T> {
   return new Promise((res, rej) => {
@@ -240,6 +253,8 @@ export function ask<T>(
         if (rs.pend === pend) rs.pend = null;
         const R = bridge.run();
         if (R.pend === pend) R.pend = null;
+        decided(rs);
+        if (rs !== R) decided(R);
         res(b.v);
       };
       bar.appendChild(x);
@@ -260,6 +275,7 @@ export interface RunRecord {
   stop: boolean;
   pend: (() => void) | null;
   label: string;
+  resume?: string;
   t0: number;
   abort: AbortController | null;
 }
@@ -269,13 +285,13 @@ export const idleRun = (): RunRecord => ({ active: false, paused: false, stop: f
 /** A execução à vista (para a guardar quando a sessão sai de vista). */
 export function snapshotRun(): RunRecord {
   const R = bridge.run();
-  return { active: R.active, paused: R.paused, stop: R.stop, pend: R.pend, label: R.label, t0: R.t0, abort: R.abort };
+  return { active: R.active, paused: R.paused, stop: R.stop, pend: R.pend, label: R.label, resume: R.resume, t0: R.t0, abort: R.abort };
 }
 
 /** Põe à vista a execução de uma sessão: a barra, o tempo e o compositor (enviar ↔ parar). */
 export function applyRun(r: RunRecord): void {
   const R = bridge.run();
-  Object.assign(R, { active: r.active, paused: r.paused, stop: r.stop, pend: r.pend, label: r.label, t0: r.t0, abort: r.abort });
+  Object.assign(R, { active: r.active, paused: r.paused, stop: r.stop, pend: r.pend, label: r.label, resume: r.resume, t0: r.t0, abort: r.abort });
   if (!r.active) R.M = null;
   $("#ag-runctl")?.classList.toggle("hidden", !r.active);
   const p = $("#rc-pause");
@@ -296,7 +312,9 @@ export function tl(host: ToolHost, name: string, arg: unknown): HTMLElement {
 
 /* ───── context pill (published; used by the glue's updateAgentUI + live chat) ───── */
 export function ctxPill(): void {
-  const t = bridge.tabOf(bridge.monolith.currentTabId);
+  const tab = bridge.tabOf(bridge.monolith.currentTabId);
+  // a file the Co-Dev proposes is not on disk until accepted: it is no context for a request
+  const t = tab && tab.kind !== "codev-new" ? tab : undefined;
   const pill = $("#pill-ctx");
   if (!pill) return;
   pill.textContent = "@ " + (t && t.path ? t.title : "sem ficheiro");
@@ -352,7 +370,19 @@ export const presenter: ChatPresenter = {
   },
   toolRun: (host, cmd) => tl(host, "$", cmd),
   toolRunResult(ref: ToolRef, ok: boolean, sum: string) {
-    el(ref).querySelector(".tr")!.innerHTML = `<span class="${ok ? "okc" : "bad"}">${ok ? "✓" : "✖"} ${esc(sum || "")}</span>`;
+    const t = el(ref);
+    if (ok) {
+      t.querySelector(".tr")!.innerHTML = `<span class="okc" title="${esc(sum || "")}">✓ ${esc(sum || "")}</span>`;
+      return;
+    }
+    // a refusal or an error says why: on a line of its own, wrapped — never cut off at the card's edge
+    t.querySelector(".tr")!.innerHTML = '<span class="bad">✖</span>';
+    if (sum) {
+      const w = document.createElement("span");
+      w.className = "why bad tres";
+      w.textContent = sum; // text, never HTML
+      t.appendChild(w);
+    }
   },
 
   /* mission cards */
@@ -563,7 +593,7 @@ export const presenter: ChatPresenter = {
     a.title = ts("openAt", { path: info.path, line: info.start });
     a.onclick = (ev) => { ev.preventDefault(); open(); };
     line.appendChild(a);
-    line.append(" " + rangeLabel(info.start, info.end));
+    line.append(" " + (info.end > info.start ? ts("lineRange", { range: rangeLabel(info.start, info.end) }) : ts("lineOne", { n: info.start })));
     const p = info.place;
     if (p.kind !== "none") {
       const tag = document.createElement("span");
@@ -644,6 +674,7 @@ export const presenter: ChatPresenter = {
         done.className = "gdone";
         done.textContent = label;
         bar.replaceChildren(done);
+        decided();
       },
     };
   },

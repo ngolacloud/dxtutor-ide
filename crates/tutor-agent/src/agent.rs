@@ -1392,9 +1392,8 @@ impl Agent {
             match allowed {
                 Ok(()) => runnable.push((i, Arc::clone(tool))),
                 Err(why) => {
-                    out[i] = Some(ToolOutput::err(format!(
-                        "o humano não autorizou esta chamada: {why}"
-                    )));
+                    // the reason says who refused: the human, the policy, the guided gate, a hook…
+                    out[i] = Some(ToolOutput::err(format!("chamada recusada: {why}")));
                 }
             }
         }

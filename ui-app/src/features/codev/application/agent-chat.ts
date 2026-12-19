@@ -218,7 +218,9 @@ export function makeAgentChat(deps: AgentChatDeps) {
         presenter.agentNote?.(t.card, "question", `Pergunta do Co-Dev (responde na próxima mensagem): ${e.text}`);
         break;
       case "tool_result":
-        if (e.name !== "todo_write") presenter.toolRunResult(toolRef(t, e.id, e.name, ""), !e.is_error, summarizeResult(e.content));
+        // an error says why in full (the reason of a refusal is what the human has to read)
+        // a call refused before it ran has no card yet: name it by the file its blocks were for
+        if (e.name !== "todo_write") presenter.toolRunResult(toolRef(t, e.id, e.name, t.hunkPaths.get(e.id) ?? ""), !e.is_error, summarizeResult(e.content, e.is_error ? 600 : 140));
         break;
       case "usage":
         presenter.agentNote?.(t.card, "usage", formatUsage(deps.model(), e.turn));
@@ -264,7 +266,8 @@ export function makeAgentChat(deps: AgentChatDeps) {
       await gateway.approve(s, r.call.id, ok, ok ? undefined : "o humano quer continuar a planear: ajusta o plano");
       return;
     }
-    presenter.toolReason?.(ref, r.reason, r.dangerous);
+    // why the Co-Dev stopped to ask: the line stays after the decision, so it says it was a question
+    presenter.toolReason?.(ref, copy("askedWhy", { reason: r.reason }), r.dangerous);
     const diff = callDiff(r.call.name, r.call.input);
     if (diff && diff.path) {
       presenter.toolDiffLink?.(ref, () => deps.openDiff(diff.path, diff.before, diff.after, "proposta do agente"));
@@ -274,7 +277,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
       { l: "Permitir", v: "allow", pri: true, done: "✓ autorizado por ti" },
     ];
     if (r.suggestedRule && !r.dangerous) {
-      btns.push({ l: "Permitir sempre", v: "always", done: `✓ sempre permitido (${r.suggestedRule})` });
+      btns.push({ l: "Permitir sempre", v: "always", done: copy("allowedAlways", { rule: r.suggestedRule }) });
     }
     btns.push({ l: "Recusar", v: "deny", done: "✗ recusado por ti" });
     // parado enquanto esperava (o gate rejeita) → recusa

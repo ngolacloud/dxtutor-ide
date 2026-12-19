@@ -7,7 +7,7 @@
 
 import type { ApprovalGate, ChatPresenter, ToolHost } from "../application/ports";
 import type { SessionSlotView } from "../application/codev-sessions";
-import { applyRun, ask, card, gate as baseGate, idleRun, presenter as base, runLabel, scrollMsgs, snapshotRun, user, type RunRecord } from "./chat-view";
+import { applyRun, ask, card, decided, gate as baseGate, idleRun, presenter as base, runLabel, scrollMsgs, snapshotRun, user, WAITING, type RunRecord } from "./chat-view";
 import * as bridge from "../infrastructure/legacy-bridge";
 import { swapQueue } from "./composer";
 
@@ -20,7 +20,6 @@ export interface SessionViewOptions {
   changed(): void;
 }
 
-const WAITING = "à espera da tua decisão";
 
 export function makeSessionView(opts: SessionViewOptions, startVisible: boolean): SessionSlotView & { presenter: ChatPresenter; gate: ApprovalGate } {
   let visible = startVisible;
@@ -43,6 +42,7 @@ export function makeSessionView(opts: SessionViewOptions, startVisible: boolean)
     const r = f();
     R.label = label;
     runLabel();
+    if (rec.label !== WAITING) rec.resume = rec.label;
     rec.label = WAITING;
     opts.notify(opts.label());
     opts.changed();
@@ -79,6 +79,7 @@ export function makeSessionView(opts: SessionViewOptions, startVisible: boolean)
         settle(label: string) {
           reviews = Math.max(0, reviews - 1);
           bar.settle(label);
+          if (!visible && !reviews) decided(rec);
           opts.changed();
         },
       };
@@ -93,6 +94,7 @@ export function makeSessionView(opts: SessionViewOptions, startVisible: boolean)
         return p;
       }
       return ask(host, btns, rec, () => {
+        if (rec.label !== WAITING) rec.resume = rec.label;
         rec.label = WAITING;
         opts.notify(opts.label());
         opts.changed();

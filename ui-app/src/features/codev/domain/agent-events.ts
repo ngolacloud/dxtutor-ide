@@ -231,12 +231,31 @@ export function describeCall(name: string, input: Record<string, unknown>, comma
   }
 }
 
+/** A JSON answer said by its shape (`{ items, total }`, `3 itens`): its first line alone is a lone `{`. */
+function jsonShape(content: string): string | null {
+  const t = content.trim();
+  if (!/^[[{]/.test(t)) return null;
+  let v: unknown;
+  try {
+    v = JSON.parse(t);
+  } catch {
+    return null;
+  }
+  if (Array.isArray(v)) return `${v.length} ${v.length === 1 ? "item" : "itens"}`;
+  if (!v || typeof v !== "object") return null;
+  const keys = Object.keys(v);
+  return keys.length ? `{ ${keys.slice(0, 4).join(", ")}${keys.length > 4 ? ", …" : ""} }` : "{}";
+}
+
 /** Uma linha de resumo do resultado de uma ferramenta (o detalhe fica no histórico). */
 export function summarizeResult(content: string, max = 140): string {
-  const first = content.split("\n").find((l) => l.trim() !== "") ?? "";
-  const lines = content.split("\n").filter((l) => l.trim() !== "").length;
+  const rows = content.split("\n").filter((l) => l.trim() !== "");
+  const lines = rows.length;
+  const shape = jsonShape(content);
+  if (shape) return lines > 1 ? `${shape} · ${lines} linhas` : shape;
+  const first = rows[0] ?? "";
   const head = first.length > max ? first.slice(0, max - 1) + "…" : first;
-  return lines > 1 ? `${head} (+${lines - 1} linhas)` : head;
+  return lines > 1 ? `${head} (mais ${lines - 1} ${lines - 1 === 1 ? "linha" : "linhas"})` : head;
 }
 
 /** Texto para o fim de um turno que não terminou normalmente (ou `null` se terminou). */
