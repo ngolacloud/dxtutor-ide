@@ -34,7 +34,7 @@ pub fn approve(
     let d = if allow {
         Decision::Allow
     } else {
-        Decision::Deny(reason.unwrap_or_else(|| "recusado".into()))
+        Decision::Deny(reason.unwrap_or_else(|| "a pessoa recusou".into()))
     };
     tx.send(d).is_ok()
 }

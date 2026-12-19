@@ -223,6 +223,8 @@ export interface RunState {
   stop: boolean;
   pend: (() => void) | null;
   label: string;
+  /** The label to show again once the decision the run waits for is taken. */
+  resume?: string;
   t0: number;
   abort: AbortController | null;
   M: { files: Set<string> } | null;

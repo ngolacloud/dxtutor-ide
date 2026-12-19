@@ -168,12 +168,12 @@ test("aprovação: razão, «Permitir sempre» quando a política sugere regra, 
   });
   await t.chat.send("constrói");
   expect(t.calls).toContain("toolLine bash $ npm run build");
-  expect(t.calls).toContain("reason false npm não está na lista de comandos seguros");
+  expect(t.calls).toContain("reason false Pediu a tua decisão: npm não está na lista de comandos seguros");
   expect(t.gateButtons[0]).toEqual(["Permitir", "Permitir sempre", "Recusar"]);
   expect(t.gateway.approve).toHaveBeenCalledWith("S1", "tu1", true, undefined, true);
   // a mesma linha de ferramenta recebe o resultado (não se duplica)
   expect(t.calls.filter((c) => c.startsWith("toolLine")).length).toBe(1);
-  expect(t.calls).toContain("result true exit 0 (+2 linhas)");
+  expect(t.calls).toContain("result true exit 0 (mais 2 linhas)");
 });
 
 test("piso de segurança: sem «Permitir sempre»; recusar chega ao backend com razão", async () => {
@@ -187,7 +187,7 @@ test("piso de segurança: sem «Permitir sempre»; recusar chega ao backend com 
   });
   await t.chat.send("publica");
   expect(t.gateButtons[0]).toEqual(["Permitir", "Recusar"]);
-  expect(t.calls).toContain("reason true git push: publica no remoto");
+  expect(t.calls).toContain("reason true Pediu a tua decisão: git push: publica no remoto");
   expect(t.gateway.approve).toHaveBeenCalledWith("S1", "x", false, "o humano recusou", false);
 });
 
@@ -271,7 +271,12 @@ test("rótulos, resumos e custo", () => {
   expect(describeCall("ide", { action: "project.issue", args: { key: "SHOP-3" } })).toBe("project.issue SHOP-3");
   expect(describeCall("ide", { action: "runbook.check", args: { path: "runbooks/checkout.md", step: 2 } })).toBe("runbook.check runbooks/checkout.md 2");
   expect(describeCall("ide", { action: "incident.open", args: { title: "checkout 500s", severity: "SEV-2" } })).toBe("incident.open checkout 500s SEV-2");
-  expect(summarizeResult("\nlinha 1\nlinha 2\n")).toBe("linha 1 (+1 linhas)");
+  expect(summarizeResult("\nlinha 1\nlinha 2\n")).toBe("linha 1 (mais 1 linha)");
+  // a JSON answer is said by its shape, never by its lone first «{»
+  expect(summarizeResult('{\n  "requirements": [],\n  "rules": []\n}')).toBe("{ requirements, rules } · 4 linhas");
+  expect(summarizeResult('[1, 2, 3]')).toBe("3 itens");
+  expect(summarizeResult('{"a":1,"b":2,"c":3,"d":4,"e":5}')).toBe("{ a, b, c, d, … }");
+  expect(summarizeResult("{ not json")).toBe("{ not json");
   // Opus 5.5: $4/M entrada, $20/M saída, $0.20/M leitura de cache, escrita 1.25×
   expect(costUSD("claude-opus-5-5", u(1_000_000, 0))).toBeCloseTo(4);
   expect(costUSD("claude-opus-5-5", u(0, 1_000_000))).toBeCloseTo(20);
