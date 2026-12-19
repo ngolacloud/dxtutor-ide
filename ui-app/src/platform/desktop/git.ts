@@ -181,7 +181,7 @@ gfFinish(b, author, _gfFinish) {
   if (!isFlow(bn) || !GIT.refs[bn]) return null;
   flushSave();
   const rel = /^(release|hotfix)\//.test(bn), tag = "v" + bn.split("/")[1], main = GIT.refs.main ? "main" : GIT.refs.master ? "master" : "main";
-  let res: CommitNode | null = null;
+  let res: CommitNode | null;
   if (rel) { checkout(main); res = gitMerge(bn, author) as CommitNode | null; enqueue(() => gitRun("tag", () => gitc.tag(R.root!, tag, `Release ${tag}`))); checkout("develop"); gitMerge(bn, author); }
   else { checkout("develop"); res = gitMerge(bn, author) as CommitNode | null; }
   enqueue(async () => { await undo.snapshot(`delete branch ${bn}`); await gitRun("branch", () => gitc.deleteBranch(R.root!, bn)); await syncGit(); say(`gitflow: finished ${bn}`); });

@@ -1217,7 +1217,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const root = R.root as string, man = ROOT + "deploy/k8s/app.yaml", kc = ROOT + "kubeconfig-deploy.yaml";
       /* no image here: syft/grype on this machine would (rightly) fail an image that does not exist — the image checks are
          covered by `cargo test -p tutor-platform deploy`; this step proves the rollout, the record and the audit */
-      writeFile(man, 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: web-config\ndata:\n  MODE: selftest\n---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: web-env\nstringData:\n  DB_PASSWORD: \"\"\n');
+      writeFile(man, 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: web-config\ndata:\n  MODE: selftest\n---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: web-env\nstringData:\n  DB_PASSWORD: ""\n');
       writeFile(kc, "apiVersion: v1\nkind: Config\nclusters: []\ncontexts: []\nusers: []\n");
       flushSave(); await idle();
       const before = ((await sh("git", ["rev-parse", "HEAD"])) as { stdout: string }).stdout.trim();
@@ -1875,7 +1875,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // rede, diz-se (não é uma falha da app).
     await step("extensions", async () => {
       const W = { EXS, extInstall, extRemove }; // ADR-0004 U7p7: por import, já não pelo window
-      let hits: Array<{ id: string; downloads: number }> = [];
+      let hits: Array<{ id: string; downloads: number }>;
       try { hits = await (await import("../tauri/extensions")).searchOpenVsx("rust-analyzer", 3); } catch (e) { return { offline: String((e as Error).message || e).slice(0, 120) }; }
       const id = "dracula-theme.theme-dracula";
       await W.extInstall(id);

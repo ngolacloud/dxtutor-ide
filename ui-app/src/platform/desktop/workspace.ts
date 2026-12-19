@@ -20,7 +20,7 @@ import { closeTab } from "../../features/tabs";
 import { workspaceStore } from "../../app/store";
 import { TREE } from "../../boot";
 import { cwd, echo, newInput } from "../../features/terminal";
-import { buildMenubar } from "../../features/menus";
+import { buildMenubar, type MenuItem } from "../../features/menus";
 
 export function installWorkspace(ctx: DesktopContext): void {
 const { R, fsx, gitc, enqueue, escH, isReal, relOf, say } = ctx;
@@ -154,14 +154,14 @@ const flushSave = () => ctx.flushSave();
 R.open = p => openFolder(p);
 const closeFolder = () => { flushSave(); void idle().then(() => { LS.set("dx-last-folder", ""); location.reload(); }); };
 R.close = closeFolder;
-function fileItems(): any[] {
+function fileItems(): MenuItem[] {
   const rec = LS.get("dx-recent", []) as string[];
   return [
     { l: "New Project…", act: () => openNewProject() },
     { l: "Open Folder…", k: "Ctrl+O", act: () => openFolder() },
     { l: "Open Recent Folder", sub: rec.length ? rec.map(p => ({ l: p, act: () => openFolder(p) })) : [{ l: "(none yet)" }] },
     { l: "Close Folder", act: closeFolder },
-    { sep: 1 },
+    { sep: true },
   ];
 }
 const fm = MENUS.find(m => m.t === "File");
