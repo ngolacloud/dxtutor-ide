@@ -39,6 +39,7 @@ L176–177, L206–209, L246–249, L289–291, L326–331, L375–380, L447–4
 | C3c | O `features/tasks.ts` tipado pelo domínio do quadro (`Backlog`/`Issue`/`TestResult`, `Tab`): 21 avisos → 0 (153 → 132 no total) | feita (#367, 2026-12-18) |
 | C3d | O `features/studio.ts` com os tipos do catálogo e do desenho (`StudioNode`/`Design`, `TechInfo`, `KindInfo`, `CloudInfo`): 13 avisos → 0 (132 → 119 no total) | feita (#371, 2026-12-18) |
 | C3e | O resíduo `features/codev.ts` sem `any`: os checkpoints com tipo (`Checkpoint`), os provedores, a equipa e o desenho pelos tipos da ponte, e o `backlog()` da ponte tipado: 10 avisos → 0, e 1 da ponte (119 → 108 no total) | feita (2026-12-18) |
+| C3f | O protocolo do PairCode tipado e validado à porta (`app/pair-protocol.ts`: `parsePeerMsg`, uma mensagem fora da forma vai fora inteira) e o `pair.ts` sem os seus `any`: 14 avisos → 1 (o contrato global `VIEW`, que outros ficheiros lêem) e 108 → 95 no total; o `pairtest.sh`, partido desde a S5, volta a correr | feita (2026-12-19) |
 | C… | Os `any` e os avisos do eslint, por feature; no fim, `no-explicit-any` e o resto a erro | por fazer |
 | C… | As lacunas abertas do `UI-AUDIT.md`, uma por fatia | por fazer |
 

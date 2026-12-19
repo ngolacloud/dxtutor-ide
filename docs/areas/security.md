@@ -95,6 +95,15 @@ dentro do OWASP Top 10). Regras do S1, todas no Rust e com testes:
 - Um ref vindo de fora passa por `git::ref_arg_ok` (nunca uma opção) e leva `--`. O browser só abre `https:` (ou `http:`
   desta máquina), sem shell (`commands/vault.rs::open_browser`). Ids de aprovação: `crypto.randomUUID()`. Texto do
   modelo no chat: sempre por `esc`.
+- **O que o par do PairCode manda é lido como dados, à porta** (ADR-0011 C3f, `app/pair-protocol.ts`): cada mensagem do
+  outro computador passa pelo `parsePeerMsg` antes de o `pair.ts` lhe tocar — o tipo (`hello`, `snap`, `files`, `view`,
+  `ctl`, `cmd`, `rtc`, `vf`, `af`…), cada campo com o seu tipo, só os campos que o protocolo lê (um nome numa linha, ≤ 120
+  caracteres; um frame só `data:image/(jpeg|png|webp);base64`; o áudio só base64; o SDP e os candidatos só os campos do
+  WebRTC). Uma mensagem fora disto vai fora INTEIRA (nunca meia aplicada: antes, um ficheiro cujo conteúdo não era texto
+  entrava no editor do convidado) e fica no Output «paircode». Quem pode mandar o quê (só o anfitrião manda o snapshot,
+  só o convidado que conduz um comando) e que caminhos são seguros continuam no `pair.ts`, com o estado da sessão.
+  Testes: `tests/pair.protocol.test.ts`, `tests/pair.sharing.test.ts` e `scripts/pairtest.sh` (duas instâncias da app,
+  `xvfb-run`).
 
 ## Aprovação e auditoria partilhadas (r23 F1, `docs/v2/AUDIT-r23.md`)
 

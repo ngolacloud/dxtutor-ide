@@ -117,6 +117,29 @@ describe("the guest mirrors only the shared tabs", () => {
     await flush();
     expect(titles()).toEqual(["a.rs"]);
   });
+
+  it("drops a message that is not the protocol's, whole (ADR-0011 C3f)", async () => {
+    const R = w.ROOT as string;
+    await w.PAIR.ui.tab("join");
+    (document.getElementById("pair-in") as HTMLTextAreaElement).value = "dxp_token";
+    await w.PAIR.ui.join();
+    status("connected");
+    await flush();
+    msg({ t: "snap", name: "proj", branch: "main", files: { [R + "a.rs"]: "a" }, orig: {}, driver: "host" });
+    await flush();
+    const said: string[] = [];
+    w.log = (_src: string, m: string) => said.push(m);
+    // one file whose content is not text: nothing of the sync applies (before, "b.rs" became an object in the editor)
+    msg({ t: "files", set: { [R + "a.rs"]: "changed", [R + "b.rs"]: { evil: 1 } }, del: [] });
+    // a terminal line that is not text, and a frame that is not an image
+    msg({ t: "term", text: { toString: "x" } });
+    msg({ t: "vf", d: "javascript:alert(1)" });
+    L["pair-msg"]({ payload: "not json" });
+    await flush();
+    expect(w.FS[R + "a.rs"].content).toBe("a");
+    expect(w.FS[R + "b.rs"]).toBeUndefined();
+    expect(said.filter((l) => /not a PairCode message/.test(l)).length).toBe(4);
+  });
 });
 
 describe("the call lives in the side bar", () => {
