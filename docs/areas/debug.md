@@ -41,6 +41,36 @@ com breakpoints, a sessão real com IPC falso — construir, lançar, breakpoint
 variáveis, passo, fim —, sem gdb, sem binários, erro do gdb, e o dispatch dos breakpoints)
 e `tests/debug.domain.test.ts` (domínio puro).
 
+### O pane na linguagem visual da IDE (2026-12-20)
+
+O markup do pane saiu do resíduo para **`ui/pane-view.ts`** (puro: sem DOM, sem `window`; o `debug.ts` prepara
+os dados e compõe). O que mudou, e porquê:
+
+- **Ícones, não glifos.** Os controlos eram `▶ ↷ ↓ ■` (e `⤴ ⏸` no DAP) em texto; passam a ser os MESMOS
+  ícones e nomes da barra flutuante (`dbgx-view.ts::icon`, `DBGX_MESSAGES` `tb-*` + `TOOL_KEYS` no título),
+  com o continuar a verde e o parar a vermelho. Um controlo novo acrescenta-se ao `P` do `dbgx-view` — não
+  se escreve um caractere no markup.
+- **A sessão tem cabeçalho** (`.dbg-ses`): ponto do estado (`pdot st-stopped|st-running|st-starting`), o
+  programa, o estado por extenso e o motor. O `.dbg-engine` ficou lá: é o que o passo `debug` do auto-teste lê.
+- **`.sec-empty` só para vazios de verdade.** Onde o programa parou é conteúdo, num cartão (`.dbg-at`) que
+  leva de volta à linha (`frame 0` no DAP, `open-frame` no gdb); «a arrancar»/«à espera» é uma nota
+  (`.dbg-note`); a mensagem do motor é um aviso (`.dbg-msg`, com as mudanças de linha).
+- **Nenhum estilo inline**: o `style="white-space:pre-wrap"` e o `style="display:flex"` do `×` de cada
+  breakpoint viraram CSS (`.dbg-msg`, `.scm-row .ra.on`) — um `style` no markup vaza para o golden.
+- **Todos os textos por chave.** O pane era bilingue por acidente (`"Parado em"`, `"Sem variáveis locais
+  neste ponto."` em português; `"Variables"`, `"Call stack"`, `"Breakpoints"`, `"Start debugging (F5)"` e os
+  títulos dos botões em inglês, com o resto já no catálogo). Entraram em `DAP_MESSAGES` (en + ptAO), e o
+  «O programa terminou…» do motor em `DEBUG_ENGINE_MESSAGES` (`exited`/`exitedCode`).
+
+GOTCHA-texto-na-língua: um teste ou um passo do auto-teste que procure a frase em português passa a falhar
+quando ela nasce de uma chave (o `LOCALE` nasce `en`). O `selftest` do `debug` aceita as duas línguas; o
+golden assere a inglesa.
+
+Os três goldens do pane foram regenerados DE PROPÓSITO (a mudança visual é o pedido do dono, 2026-12-20) e
+juntou-se o `pane-stopped-gdb`, que faltava — o pane parado não tinha rede. O `tests/debug.pane.test.ts`
+prova o que o golden não prova: as acções nos elementos certos, os botões desligados fora de uma paragem,
+nenhum `style=` de volta, e nenhum texto à mão (o `t` dos testes devolve a chave).
+
 ### Depurador real da r23 F2a (`features/debug/`, `tutor_eval::dapc`)
 
 O que o adaptador sabe fazer vem do `initialize` (`dapc::SessionCaps` no `LaunchInfo.caps`) e o que o host

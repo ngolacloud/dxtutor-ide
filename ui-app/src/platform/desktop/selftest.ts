@@ -872,7 +872,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
       const available = !!(await inv("debug_available"));
       const pane = () => document.getElementById("pane-debug")?.textContent || "";
-      if (!available) { await startDebug(); return { available, saysNoGdb: /O gdb não está instalado/.test(pane()) }; }
+      if (!available) { await startDebug(); return { available, saysNoGdb: /O gdb não está instalado|gdb is not installed/.test(pane()) }; }
       // a member of the root workspace below: its own [workspace] table made cargo refuse («multiple workspace roots»)
       writeFile(ROOT + "dbgself/Cargo.toml", '[package]\nname = "dbgself"\nversion = "0.1.0"\nedition = "2021"\n');
       writeFile(ROOT + "dbgself/src/main.rs", "fn main() {\n    let answer = 40 + 2;\n    println!(\"{answer}\");\n}\n");
@@ -896,7 +896,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const inline = [...document.querySelectorAll("#ed-hl .dv-inline")].map(e => e.textContent).join(" | ");
       if (after) await startDebug(); // continuar até ao fim
       if (breaks.has(bpKeyNow)) toggleBp(ROOT + "dbgself/src/main.rs", 2); // a próxima execução começa limpa
-      return { available, engine, stoppedAt, vars, inline, after, ended: /O programa terminou/.test(pane()), pane: pane().slice(0, 400) };
+      return { available, engine, stoppedAt, vars, inline, after, ended: /O programa terminou|The program ended/.test(pane()), pane: pane().slice(0, 400) };
     });
     // r23 F2 (aceitação do brief): o teste `evicts_least_recently_used` falha no depurador real — «Debug
     // Test…» constrói os testes, depura esse com --exact, pára no panic (Just My Code leva ao frame do

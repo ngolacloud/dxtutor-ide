@@ -21,6 +21,7 @@ export const DEBUG_ENGINE_MESSAGES = {
     openFolder: "Open a folder (File → Open Folder…) to debug the project.",
     waitStop: "Wait for the execution to stop", noSessionF5: "There is no debugging session — F5 to start", noSession: "There is no debugging session",
     ended: "Session ended.",
+    exited: "The program ended.", exitedCode: "The program ended with code {code}.",
     bpWaitsForStop: "The program is running: gdb takes the new breakpoint as soon as it stops.",
   },
   ptAO: {
@@ -39,6 +40,7 @@ export const DEBUG_ENGINE_MESSAGES = {
     openFolder: "Abre uma pasta (File → Open Folder…) para depurar o projecto.",
     waitStop: "Espera que a execução pare", noSessionF5: "Não há uma sessão de depuração — F5 para começar", noSession: "Não há uma sessão de depuração",
     ended: "Sessão terminada.",
+    exited: "O programa terminou.", exitedCode: "O programa terminou com o código {code}.",
     bpWaitsForStop: "O programa está a correr: o gdb recebe o breakpoint novo assim que ele parar.",
   },
 } satisfies Messages<string>;

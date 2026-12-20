@@ -33,7 +33,8 @@ import { makeDebugEngine } from "./debug/application/debug-engine";
 import { tauriDebug, tauriProjectDebug } from "./debug/infrastructure/tauri";
 import { bindActions, type ActionTable } from "./debug/ui/actions";
 import { bpGroups, inlineValues as computeInline, type BpMeta } from "./debug/domain/dap";
-import { bpLabel, bpMenu, dapButtons, dapExtras, dapStopped, outputBlock } from "./debug/ui/dap-view";
+import { bpMenu, dapButtons, dapExtras, dapStopped, outputBlock } from "./debug/ui/dap-view";
+import { bpList, controlBar, gdbStackBlock, localsBlock, paneMessage, paneNote, sessionHead, startBlock, stopCard } from "./debug/ui/pane-view";
 import { DAP_MESSAGES, type DapKey } from "./debug/ui/dap-messages";
 import { DBGX_MESSAGES, type DbgxKey } from "./debug/ui/dbgx-messages";
 import { DEBUG_TOOLS_MESSAGES } from "./debug/ui/tools-messages";
@@ -91,9 +92,12 @@ function dbgCurrent(): { path: string; line: number } | null {
 function drawDbg(): void {
   hydrateBps(); const el = $("#pc-dbg"); if (!el) return;
   const st = SESSION && SESSION.stop;
+  const kv = SESSION && SESSION.locals.length
+    ? `<div class="dbg-kv">${SESSION.locals.slice(0, 8).map((v) => `<span class="k notr">${esc(v.name)}</span><span class="v notr">${esc(v.value)}</span>`).join("")}</div>`
+    : "";
   el.innerHTML = SESSION && st
-    ? `<div class="dbg-empty">${svg("bug")}<div><b>Parado em ${esc(st.func || "?")}</b><p class="notr">${esc((st.file || "").split("/").pop() || "")}:${st.line} · ${esc(st.reason)}</p>${SESSION.locals.length ? `<p class="notr">${SESSION.locals.slice(0, 8).map((v) => `${esc(v.name)} = ${esc(v.value)}`).join("<br>")}</p>` : ""}</div></div>`
-    : `<div class="dbg-empty">${svg("bug")}<div><b>Debug assistant</b><p>${tD(SESSION ? "assistRunning" : "assistIdle")} ${tD("assistDesktop")}</p></div></div>`;
+    ? `<div class="dbg-empty">${svg("bug")}<div><b>${esc(tD("stoppedAt"))} ${esc(st.func || "?")}</b><p class="notr">${esc((st.file || "").split("/").pop() || "")}:${st.line} · ${esc(st.reason)}</p>${kv}</div></div>`
+    : `<div class="dbg-empty">${svg("bug")}<div><b>${esc(tD("assistTitle"))}</b><p>${tD(SESSION ? "assistRunning" : "assistIdle")} ${tD("assistDesktop")}</p></div></div>`;
 }
 function refreshDbg(): void {
   drawDbg(); if (pane() === "debug") panes().debug();
@@ -130,18 +134,16 @@ function renderDebugPane(): void {
   const s = SESSION, st = s && s.stop;
   const dap = !!s && s.engine === "dap", x = engine.extra();
   const ctl = s
-    ? `<div class="dbg-ctl"><button title="Continue (F5)" data-action="continue"${s.status !== "stopped" ? " disabled" : ""}>▶</button><button title="Step over (F10)" data-action="step"${s.status !== "stopped" ? " disabled" : ""}>↷</button><button title="Step into (F11)" data-action="step-into"${s.status !== "stopped" ? " disabled" : ""}>↓</button>${dap ? dapButtons(tD, s) : ""}<button title="Stop (Shift+F5)" data-action="stop">■</button><span class="notr">${esc(s.program.split("/").pop() || s.program)}</span>${dap ? dapExtras(tD, s.adapter || "lldb-dap", x.stopOnPanic) : ""}</div>`
-    : `<button class="btn" data-action="start">Start debugging (F5)</button>${isDesktop() ? `<button class="btn ghost" data-action="attach">${tD("attach")}</button><button class="btn ghost" data-action="dbg-test">${esc(tX("debugTest"))}</button>${x.host?.timeTravel.available ? `<button class="btn ghost" data-action="dbg-record-test">${esc(tX("recordTest"))}</button>` : ""}` : ""}`;
+    ? sessionHead(tD, s, dap) + controlBar(tX, s, dap ? dapExtras(tD, x.stopOnPanic) : "", dap ? dapButtons(tD, s) : "")
+    : startBlock(tD, tX, { desktop: isDesktop(), timeTravel: !!x.host?.timeTravel.available });
   const where = s
     ? s.status === "stopped" && st && dap
-      ? `<div class="sec-empty notr">Parado em <b>${esc(st.func || "?")}</b> · ${esc((st.file || "").split("/").pop() || "")}:${st.line} (${esc(st.reason)})</div>` + dapStopped(tD, s, x, codevAsk.available(), !!projectDebug, { tx: tX, root: root() ?? "", jmc: x.jmc, libOpen: x.libOpen, console: x.console })
+      ? stopCard(tD, st, true) + dapStopped(tD, s, x, codevAsk.available(), !!projectDebug, { tx: tX, root: root() ?? "", jmc: x.jmc, libOpen: x.libOpen, console: x.console })
     : s.status === "stopped" && st
-      ? `<div class="sec-empty notr">Parado em <b>${esc(st.func || "?")}</b> · ${esc((st.file || "").split("/").pop() || "")}:${st.line} (${esc(st.reason)})</div>`
-        + `<div class="scm-grp">Variables<span class="cnt">${s.locals.length}</span></div>${s.locals.map((v) => `<div class="dv"><span class="k notr">${esc(v.name)}</span><span class="v notr">${esc(v.value)}</span></div>`).join("") || '<div class="sec-empty">Sem variáveis locais neste ponto.</div>'}`
-        + `<div class="scm-grp">Call stack</div>${s.stack.map((f, i) => `<div class="dv${i ? "" : " top"}" data-action="open-frame" data-on="${esc(f.file)}:${f.line}"><span class="k notr">${esc(f.func)} · ${esc((f.file || "").split("/").pop() || "")}:${f.line}</span></div>`).join("")}`
-      : `<div class="sec-empty">${tD(s.status === "starting" ? "startingGdb" : "runningWait")}</div>${dap ? outputBlock(tD, x.output) : ""}`
+      ? stopCard(tD, st, false) + localsBlock(tD, s.locals) + gdbStackBlock(tD, s.stack)
+      : paneNote(tD(s.status === "starting" ? "startingGdb" : "runningWait")) + (dap ? outputBlock(tD, x.output) : "")
     : `<div class="sec-empty">${tD("intro")}</div>`;
-  const msg = MSG ? `<div class="sec-empty" style="white-space:pre-wrap">${esc(MSG)}</div>` : "";
+  const msg = MSG ? paneMessage(MSG) : "";
   /* r23 F2: the exception settings (desktop, or in a DAP session) and the breakpoint groups (when there are) */
   const exc = isDesktop() || dap ? exceptionsBlock(tX, x.stopOnPanic, s?.caps?.exceptionFilters ?? [], x.exceptionFilters) : "";
   const groups = groupsBlock(tX, bpGroups(BPMETA.values()), x.groupsOff);
@@ -149,8 +151,8 @@ function renderDebugPane(): void {
   const ci = document.getElementById("dbg-con-in") as HTMLInputElement | null, cv = ci?.value ?? "", cf = !!ci && document.activeElement === ci;
   /* D1: no session and no lldb-dap — what is missing and the command that installs it (desktop: the host is known) */
   const tools = s ? "" : toolsNoticeHtml(tT, toolsNotice(x.host));
-  el.innerHTML = hd("Run and Debug", "") + `<div class="sections">${ctl}${tools}${msg}${where}${exc}
-   <div class="scm-grp">Breakpoints<span class="cnt">${BPS.size}</span></div>${groups}${[...BPS, ...[...BPMETA.keys()].filter((k) => !BPS.has(k))].map((b) => { const l = bpLine(b), p = bpPath(b), m = BPMETA.get(b); return `<div class="scm-row${m && !m.enabled ? " bp-off" : ""}" data-action="open-bp" data-on="${esc(b)}"><span class="bpd${m ? " k-" + (m.logMessage?.trim() ? "log" : m.condition?.trim() || m.hitCondition?.trim() ? "cond" : "plain") : ""}"></span><span class="nm notr">${esc(p.split("/").pop())}</span><span class="pth">line ${l}</span>${bpLabel(tD, m, tX)}<span class="ra" style="display:flex"><button data-action="bp-del" data-on="${esc(b)}">×</button></span></div>`; }).join("") || '<div class="sec-empty">Click the gutter or press <kbd>F9</kbd> to add one.</div>'}</div>`;
+  const bps = [...BPS, ...[...BPMETA.keys()].filter((k) => !BPS.has(k))].map((b) => ({ key: b, file: bpPath(b).split("/").pop() ?? "", line: bpLine(b), meta: BPMETA.get(b) }));
+  el.innerHTML = hd("Run and Debug", "") + `<div class="sections">${ctl}${tools}${msg}${where}${exc}${bpList(tD, tX, bps, groups)}</div>`;
   const ni = document.getElementById("dbg-con-in") as HTMLInputElement | null;
   if (ni && cv) ni.value = cv;
   if (ni && cf) ni.focus();

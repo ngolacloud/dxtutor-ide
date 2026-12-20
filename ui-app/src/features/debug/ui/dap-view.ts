@@ -10,7 +10,7 @@ import { esc } from "../../../core";
 import { bpKind, type BpMeta, type VarNode, type Watch } from "../domain/dap";
 import type { Session } from "../domain/session";
 import type { DapKey } from "./dap-messages";
-import { consoleBlock, dataBpsBlock, memoryBlock, stackBlock, timelineBlock, varActions, type TX } from "./dbgx-view";
+import { consoleBlock, dataBpsBlock, icon, memoryBlock, stackBlock, timelineBlock, varActions, type TX } from "./dbgx-view";
 import type { ConsoleLine } from "../domain/console";
 
 export type T = (k: DapKey, p?: Record<string, string | number>) => string;
@@ -22,12 +22,13 @@ export interface DapMore { tx: TX; root: string; jmc: boolean; libOpen: Readonly
 
 /** The extra buttons of a DAP session (after step into): step out and pause. */
 export function dapButtons(t: T, s: Session): string {
-  return `<button title="${t("stepOut")}" data-action="step-out"${s.status !== "stopped" ? " disabled" : ""}>⤴</button><button title="${t("pause")}" data-action="pause"${s.status === "running" ? "" : " disabled"}>⏸</button>`;
+  return `<button title="${esc(t("stepOut"))}" data-action="step-out"${s.status !== "stopped" ? " disabled" : ""}>${icon("out")}</button>`
+    + `<button title="${esc(t("pause"))}" data-action="pause"${s.status === "running" ? "" : " disabled"}>${icon("pause")}</button>`;
 }
 
 /** After the program's name: «stop on panic» and the engine. */
-export function dapExtras(t: T, adapter: string, stopOnPanic: boolean): string {
-  return `<label class="dbg-panic" title="${t("stopOnPanic")}"><input type="checkbox" data-action="panic"${stopOnPanic ? " checked" : ""}> <span>${t("stopOnPanic")}</span></label><span class="dbg-engine notr">${esc(t("engineDap", { adapter }))}</span>`;
+export function dapExtras(t: T, stopOnPanic: boolean): string {
+  return `<label class="dbg-panic" title="${esc(t("stopOnPanic"))}"><input type="checkbox" data-action="panic"${stopOnPanic ? " checked" : ""}> <span>${esc(t("stopOnPanic"))}</span></label>`;
 }
 
 function varRows(t: T, s: Session, nodes: VarNode[], expanded: Set<number>, depth: number, more?: DapMore): string {
@@ -64,7 +65,7 @@ export function dapStopped(t: T, s: Session, x: DapExtra, canAsk: boolean, canSn
     return why + asks + (s.replay ? timelineBlock(more.tx, s.replay) : "") + threads + `<div class="scm-grp">${t("variables")}</div>${vars}` + (s.memory ? memoryBlock(more.tx, s.memory) : "")
       + stackBlock(more.tx, s, more.root, more.jmc, more.libOpen) + watch + dataBpsBlock(more.tx, s.dataBps ?? []) + consoleBlock(more.tx, x.output, more.console, true);
   }
-  return why + asks + threads + `<div class="scm-grp">${t("variables")}</div>${vars}` + `<div class="scm-grp">Call stack</div>${stack}` + watch + outputBlock(t, x.output);
+  return why + asks + threads + `<div class="scm-grp">${t("variables")}</div>${vars}` + `<div class="scm-grp">${t("callStack")}</div>${stack}` + watch + outputBlock(t, x.output);
 }
 
 export function outputBlock(t: T, out: string[]): string {

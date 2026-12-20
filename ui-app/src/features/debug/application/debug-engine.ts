@@ -157,7 +157,7 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
       await dbg.stop(id).catch(() => undefined);
       pendingGdb.clear();
       store.setSession(null);
-      store.setMessage(st.exited ? `O programa terminou${st.exitCode != null ? ` com o código ${st.exitCode}` : ""}.` : copy("notStopped", { reason: st.reason || copy("noReason") }));
+      store.setMessage(st.exited ? (st.exitCode != null ? copy("exitedCode", { code: st.exitCode }) : copy("exited")) : copy("notStopped", { reason: st.reason || copy("noReason") }));
       view.refresh();
       return;
     }

@@ -19,7 +19,7 @@ import type { DbgxKey } from "./dbgx-messages";
 export type TX = (k: DbgxKey, p?: Record<string, string | number>) => string;
 
 /* 16×16 icons, stroke = currentColor */
-const P: Record<ToolKey | "grip" | "bolt" | "copy" | "spark", string> = {
+const P: Record<ToolKey | "grip" | "bolt" | "copy" | "spark" | "pause", string> = {
   cont: '<path d="M5 3.5v9l7-4.5z" fill="currentColor" stroke="none"/>',
   over: '<path d="M3 9a5 5 0 0 1 10 0"/><path d="M13 5.5V9H9.5"/><circle cx="8" cy="13" r="1.3" fill="currentColor"/>',
   into: '<path d="M8 2v7M5 6.5L8 9.5 11 6.5"/><circle cx="8" cy="13" r="1.3" fill="currentColor"/>',
@@ -30,6 +30,7 @@ const P: Record<ToolKey | "grip" | "bolt" | "copy" | "spark", string> = {
   rframe: '<path d="M3 3v10"/><path d="M13 8a4 4 0 1 1-1.2-2.8"/><path d="M12 2.5v2.8H9.2"/>',
   restart: '<path d="M13 8a5 5 0 1 1-1.5-3.5"/><path d="M12 1.8v3H9"/>',
   stop: '<rect x="4" y="4" width="8" height="8" rx="1" fill="currentColor" stroke="none"/>',
+  pause: '<rect x="4.6" y="3.5" width="2.6" height="9" rx="1" fill="currentColor" stroke="none"/><rect x="8.8" y="3.5" width="2.6" height="9" rx="1" fill="currentColor" stroke="none"/>',
   grip: '<circle cx="6" cy="4" r="1" fill="currentColor"/><circle cx="10" cy="4" r="1" fill="currentColor"/><circle cx="6" cy="8" r="1" fill="currentColor"/><circle cx="10" cy="8" r="1" fill="currentColor"/><circle cx="6" cy="12" r="1" fill="currentColor"/><circle cx="10" cy="12" r="1" fill="currentColor"/>',
   bolt: '<path d="M9 1.5L3.5 9H8l-1 5.5L12.5 7H8z"/>',
   copy: '<rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M3 10.5V3.5C3 3 3.4 2.5 4 2.5h6.5"/>',
@@ -81,14 +82,14 @@ export function stackBlock(t: TX, s: Session, root: string, jmc: boolean, libOpe
     const lib = jmc && !isUserFrame(files[r.index] ?? "", root) ? " lib" : "";
     return `<div class="dv${sel === r.index ? " top" : ""}${lib}" data-action="frame" data-on="${r.index}"><span class="k notr">${esc(f.func)}${f.file ? ` · ${esc(f.file.split("/").pop() || "")}:${f.line}` : ""}</span></div>`;
   }).join("");
-  return `<div class="scm-grp">Call stack<label class="dbg-jmc" title="${esc(t("jmcTitle"))}"><input type="checkbox" data-action="dbg-jmc"${jmc ? " checked" : ""}> ${esc(t("jmc"))}</label></div>${rows}`;
+  return `<div class="scm-grp">${esc(t("callStack"))}<label class="dbg-jmc" title="${esc(t("jmcTitle"))}"><input type="checkbox" data-action="dbg-jmc"${jmc ? " checked" : ""}> ${esc(t("jmc"))}</label></div>${rows}`;
 }
 
 /** The data breakpoints of the session, each with ×. */
 export function dataBpsBlock(t: TX, list: DataBp[]): string {
   if (!list.length) return "";
   return `<div class="scm-grp">${esc(t("dataBps"))}<span class="cnt">${list.length}</span></div>`
-    + list.map((d) => `<div class="scm-row${d.verified ? "" : " bp-off"}"><span class="bpd k-data"></span><span class="nm notr">${esc(d.description)}</span><span class="pth notr">${esc(d.accessType)}</span><span class="ra" style="display:flex"><button data-action="dbg-data-del" data-on="${esc(d.dataId)}">×</button></span></div>`).join("");
+    + list.map((d) => `<div class="scm-row${d.verified ? "" : " bp-off"}"><span class="bpd k-data"></span><span class="nm notr">${esc(d.description)}</span><span class="pth notr">${esc(d.accessType)}</span><span class="ra on"><button data-action="dbg-data-del" data-on="${esc(d.dataId)}">×</button></span></div>`).join("");
 }
 
 /** A variable's bytes as hex rows. */
