@@ -16,8 +16,8 @@ use tutor_agent::context::ReplyLang;
 use tutor_agent::cost::Meter;
 use tutor_agent::tools::{coding_tools, ToolsetOptions};
 use tutor_agent::{
-    Agent, AgentConfig, AgentEvent, Decision, Effort, Message, Provider, SystemBlock, Tool,
-    ToolCtx, Transcript, TurnOutcome,
+    Agent, AgentConfig, AgentEvent, Decision, DeniedBy, Effort, Message, Provider, SystemBlock,
+    Tool, ToolCtx, Transcript, TurnOutcome,
 };
 
 use super::{exit_code, git, outcome_name, Args, Outcome};
@@ -256,7 +256,7 @@ pub fn run_reviewer(
             if READ_TOOLS.contains(&call.name.as_str()) {
                 Decision::Allow
             } else {
-                Decision::Deny("the reviewer only reads".into())
+                Decision::Deny(DeniedBy::Rule, "the reviewer only reads".into())
             }
         },
     );
@@ -280,7 +280,12 @@ pub fn run_reviewer(
                     meter.request(&request);
                 }
             },
-            &mut |_| Decision::Deny("the budget of this review is spent: answer now".into()),
+            &mut |_| {
+                Decision::Deny(
+                    DeniedBy::Rule,
+                    "the budget of this review is spent: answer now".into(),
+                )
+            },
         );
     }
     out.limit = limit;

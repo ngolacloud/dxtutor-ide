@@ -33,8 +33,8 @@ use tutor_agent::tools::flow::SubagentSpec;
 use tutor_agent::tools::{agent_tools, FileState, FlowState, ToolsetOptions, TOOLSET_VERSION};
 use tutor_agent::{trust, Tool};
 use tutor_agent::{
-    Agent, AgentConfig, AgentError, AgentEvent, CacheTtl, Decision, Effort, Message, PendingCall,
-    Provider, SystemBlock, ToolCtx, Transcript, TurnOutcome,
+    Agent, AgentConfig, AgentError, AgentEvent, CacheTtl, Decision, DeniedBy, Effort, Message,
+    PendingCall, Provider, SystemBlock, ToolCtx, Transcript, TurnOutcome,
 };
 
 mod file_claims;
@@ -1063,8 +1063,8 @@ fn audit_entry(s: &Session, event: &str) -> tutor_board::project::AuditEntry {
 fn outcome_of(d: &Decision) -> &'static str {
     match d {
         Decision::Allow => "allowed",
-        Decision::Deny(r) if r == NO_REQUEST => "blocked",
-        Decision::Deny(_) => "denied",
+        Decision::Deny(_, r) if r == NO_REQUEST => "blocked",
+        Decision::Deny(..) => "denied",
         Decision::Hunks {
             accepted, rejected, ..
         } => match (accepted.is_empty(), rejected.is_empty()) {
@@ -1137,7 +1137,7 @@ fn wait_decision(rx: &mpsc::Receiver<Decision>, cancel: &AtomicBool) -> Decision
         match rx.recv_timeout(Duration::from_millis(200)) {
             Ok(d) => return d,
             Err(mpsc::RecvTimeoutError::Timeout) if !cancel.load(Ordering::Relaxed) => continue,
-            Err(_) => return Decision::Deny("cancelado pelo utilizador".into()),
+            Err(_) => return Decision::Deny(DeniedBy::Human, "cancelado pelo utilizador".into()),
         }
     }
 }

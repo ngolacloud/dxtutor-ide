@@ -190,6 +190,7 @@ impl TurnLog {
             for (p, by, why) in &self.rejected {
                 let by = match by {
                     RejectedBy::Human => "rejected",
+                    RejectedBy::Rule => "refused by a rule",
                     RejectedBy::Validation => "rolled back by validation",
                     RejectedBy::Cancel => "cancelled",
                 };

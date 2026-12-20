@@ -26,7 +26,7 @@ use std::path::PathBuf;
 use serde_json::{json, Value};
 use tutor_agent::cost::Meter;
 use tutor_agent::tool::SubagentStep;
-use tutor_agent::{AgentEvent, TurnOutcome};
+use tutor_agent::{AgentEvent, DeniedBy, TurnOutcome};
 
 use crate::codev_agent::{self, StartSpec};
 
@@ -392,12 +392,13 @@ pub fn run(a: &Args, prompt: &str, emit: &mut dyn FnMut(&Value)) -> Outcome {
                 if !allow {
                     refused.push(format!("{}: {}", req.call.name, req.reason));
                 }
-                codev_agent::approve(
+                codev_agent::approve_as(
                     &sid,
                     &req.call.id,
                     allow,
                     (!allow).then(|| format!("{NO_HUMAN} (refused: {})", req.reason)),
                     false,
+                    DeniedBy::Rule,
                 );
             },
         );

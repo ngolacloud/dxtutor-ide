@@ -284,7 +284,7 @@ pub fn send_with_images(
             let mode = session.policy.lock().unwrap().mode;
             let can_validate = !session.checks.is_empty() && session.agent.checkpoints.is_some();
             let reason = match hunk_gate(verdict, mode, can_validate) {
-                HunkGate::Deny(reason) => return Decision::Deny(reason),
+                HunkGate::Deny(reason) => return Decision::Deny(DeniedBy::Rule, reason),
                 HunkGate::Provisional => {
                     // the baseline: the checks before the turn's first change
                     if auto.borrow().baseline.is_none() {
@@ -360,7 +360,7 @@ pub fn send_with_images(
         }
         let (reason, dangerous, suggested_rule) = match verdict {
             Verdict::Allow => return Decision::Allow,
-            Verdict::Deny { reason } => return Decision::Deny(reason),
+            Verdict::Deny { reason } => return Decision::Deny(DeniedBy::Rule, reason),
             Verdict::Ask {
                 reason,
                 dangerous,
@@ -443,7 +443,7 @@ pub fn send_with_images(
         if let Some(path) = &claimed_now {
             // the write did not happen: the claim it took goes back
             let refused = match &d {
-                Decision::Deny(_) => true,
+                Decision::Deny(..) => true,
                 Decision::Hunks { accepted, .. } => accepted.is_empty(),
                 _ => false,
             };
@@ -503,7 +503,7 @@ pub fn send_with_images(
         });
         e.decided_at = Some(now_ms());
         e.reason = match &d {
-            Decision::Deny(r) => Some(r.clone()),
+            Decision::Deny(_, r) => Some(r.clone()),
             _ => reason,
         };
         audit(&session, e);

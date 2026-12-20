@@ -15,6 +15,20 @@ pub fn approve(
     reason: Option<String>,
     remember: bool,
 ) -> bool {
+    approve_as(id, tool_use_id, allow, reason, remember, DeniedBy::Human)
+}
+
+/// O mesmo, dizendo QUEM recusa. Uma corrida sem ninguém ao teclado (o Co-Dev sem janela, as
+/// medições do harness) responde por uma regra, não por uma pessoa: chamar-lhe «o humano»
+/// mandava o modelo pedir outra vez a quem não está lá.
+pub fn approve_as(
+    id: &str,
+    tool_use_id: &str,
+    allow: bool,
+    reason: Option<String>,
+    remember: bool,
+    by: DeniedBy,
+) -> bool {
     let Ok(s) = get(id) else { return false };
     let Some((tx, rule)) = s.pending.lock().unwrap().remove(tool_use_id) else {
         return false;
@@ -34,7 +48,7 @@ pub fn approve(
     let d = if allow {
         Decision::Allow
     } else {
-        Decision::Deny(reason.unwrap_or_else(|| "a pessoa recusou".into()))
+        Decision::Deny(by, reason.unwrap_or_else(|| "a pessoa recusou".into()))
     };
     tx.send(d).is_ok()
 }

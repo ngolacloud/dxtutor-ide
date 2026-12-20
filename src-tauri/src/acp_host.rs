@@ -29,7 +29,7 @@ use tutor_agent::acp::{
     edit_of, option_for, Client, EditReview, EditorWrites, Host, PendingEdit, PermissionOption,
     Prose, AUTH_REQUIRED_PREFIX,
 };
-use tutor_agent::agent::{AgentEvent, Decision};
+use tutor_agent::agent::{AgentEvent, Decision, DeniedBy};
 
 use crate::codev_agent::HunkVerdict;
 
@@ -105,7 +105,7 @@ impl RunHost {
             violations: vec![],
         });
         rx.recv()
-            .unwrap_or_else(|_| Decision::Deny("the run stopped".into()))
+            .unwrap_or_else(|_| Decision::Deny(DeniedBy::Rule, "the run stopped".into()))
     }
 
     /// A tool call ended: an accepted edit is checked against the disk; an edit nobody was asked about
