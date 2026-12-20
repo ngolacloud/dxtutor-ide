@@ -28,7 +28,7 @@ import { EXPLORER_MESSAGES } from "./explorer.messages";
 import { EXPLORER_DESKTOP_MESSAGES } from "./explorer.desktop-messages";
 import { SECOPEN, norm } from "./workspace";
 import { workspaceStore } from "../app/store";
-import { TREE } from "../boot";
+import { TREE, type TreeNode as ExplorerNode } from "../boot";
 import { services } from "../app/services";
 import { PATH_DRAG, pathDragData } from "../app/drag";
 import { drawTimeline } from "./scm";
@@ -37,11 +37,11 @@ import { languageForName, serverOf } from "./lsp/domain/registry";
 const txt = translator(EXPLORER_MESSAGES);
 const txd = translator(EXPLORER_DESKTOP_MESSAGES);
 
-function renderLevel(obj:Record<string,any>,host:HTMLElement,depth:number,path:string[]){Object.keys(obj).forEach(name=>{const node=obj[name],pad=8+depth*12,row=document.createElement('div');
+function renderLevel(obj:Record<string,ExplorerNode>,host:HTMLElement,depth:number,path:string[]){Object.keys(obj).forEach(name=>{const node=obj[name],pad=8+depth*12,row=document.createElement('div');
   let g=node.git||'';if(node.path)g=(stOf(node.path) as string).toLowerCase();else if(node.dpath)g=changes().some(p=>p.startsWith(node.dpath+'/'))?'m':'';
   row.className='row'+(g?' git-'+g:'');row.style.paddingLeft=pad+'px';if(node.path)row.dataset.path=node.path;else if(node.dpath)row.dataset.dpath=node.dpath;
   // fase 8: um ficheiro ou uma pasta arrastam-se para o compositor do Co-Dev (um chip de menção)
-  if(node.path||node.dpath){row.draggable=true;row.addEventListener('dragstart',e=>{const dt=e.dataTransfer;if(!dt)return;const k:string=node.path||node.dpath,r=workspaceStore.root||'';dt.setData(PATH_DRAG,pathDragData({key:k,dir:!node.path}));dt.setData('text/plain',r&&k.startsWith(r)?k.slice(r.length):k);dt.effectAllowed='copy';});}
+  if(node.path||node.dpath){row.draggable=true;row.addEventListener('dragstart',e=>{const dt=e.dataTransfer;if(!dt)return;const k:string=(node.path||node.dpath)!,r=workspaceStore.root||'';dt.setData(PATH_DRAG,pathDragData({key:k,dir:!node.path}));dt.setData('text/plain',r&&k.startsWith(r)?k.slice(r.length):k);dt.effectAllowed='copy';});}
   const open=node.dpath?workspaceStore.openDirs.has(node.dpath):!!node.open;
   row.innerHTML=`<span class="chev${node.dir?'':' leaf'}">${svg('chev')}</span>${node.dir?`<span class="ic folder">${svg(open?'folderOpen':'folder')}</span>`:fIcon(name)}<span class="nm">${esc(name)}</span>${g?(node.dir?'<span class="dot"></span>':`<span class="deco">${g.toUpperCase()}</span>`):''}`;
   host.appendChild(row);
@@ -63,7 +63,7 @@ function noFolder(host:HTMLElement){const d=document.createElement('div');d.clas
   const dxr=(window as unknown as {DXR?:{open?:()=>void}}).DXR;if(!dxr||!dxr.open)return;
   const b=document.createElement('button');b.className='mini pri';b.style.margin='4px 0 0 12px';b.textContent='Abrir pasta…';b.addEventListener('click',()=>dxr.open!());host.appendChild(b);}
 function markActive(){$$('#exp-sections .row.sel').forEach(x=>x.classList.remove('sel'));const t=tabOf(cur);if(t&&t.path){const r=$(`#exp-sections .row[data-path="${esc(t.path)}"]`);if(r)r.classList.add('sel');}}
-export function collapseAll(){workspaceStore.openDirs.clear();Object.values(TREE.projects.children).forEach(n=>{(n as any).open=false;});buildExplorer();}
+export function collapseAll(){workspaceStore.openDirs.clear();Object.values(TREE.projects.children).forEach(n=>{n.open=false;});buildExplorer();}
 export function symbols(p:string){const f=FS[p];if(!f)return[];const out:{k:string;n:string;line:number}[]=[];f.content.split('\n').forEach((l,i)=>{const m=l.match(/^\s*(?:pub\s+)?(?:async\s+)?(fn|struct|enum|trait|impl|function|CREATE TABLE|CREATE INDEX)\s+(?:.*?\bfor\s+)?([A-Za-z_]\w*)/)||l.match(/^(#{1,3})\s+(.+)/)||l.match(/^(export)\s+(?:async\s+)?(?:function|const)\s+(\w+)/);if(m)out.push({k:m[1].replace('CREATE ','').toLowerCase(),n:m[2],line:i+1});});return out;}
 /* ───── Outline real (ADR-0006, R2c) ─────
    No desktop com pasta aberta, os símbolos de um ficheiro de código vêm do backend
