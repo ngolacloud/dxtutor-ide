@@ -386,9 +386,11 @@ export function makeAgentChat(deps: AgentChatDeps) {
 
   /** Envia uma mensagem do utilizador e espera pelo fim do turno. `false` se o modelo não
    *  tem tool calling nativo — quem chama reenvia pelo harness antigo. */
-  async function send(q: string, images?: AgentImage[]): Promise<boolean> {
+  /** `opts.echoed`: the person's message is already in the conversation (ADR-0017: it was shown before the folder
+   *  was made); `opts.text`: what the model receives when it is more than what the person wrote (the IDE context). */
+  async function send(q: string, images?: AgentImage[], opts?: { echoed?: boolean; text?: string }): Promise<boolean> {
     let fallback = false;
-    presenter.userMessage(images?.length ? `${q}\n\n🖼 ${images.map((i) => i.name).join(", ")}` : q);
+    if (!opts?.echoed) presenter.userMessage(images?.length ? `${q}\n\n🖼 ${images.map((i) => i.name).join(", ")}` : q);
     const card = presenter.thinking(deps.speaker());
     presenter.beginRun("Agente Co-Dev");
     deps.run?.turnStarted();
@@ -417,7 +419,8 @@ export function makeAgentChat(deps: AgentChatDeps) {
           .catch(() => undefined)
           .then(() => {
             const origin = issueKey ? { ...originFor(issueKey), ...issueExtra } : originFor(null);
-            return images?.length ? gateway.send(id, q, origin, images) : gateway.send(id, q, origin);
+            const text = opts?.text ?? q;
+            return images?.length ? gateway.send(id, text, origin, images) : gateway.send(id, text, origin);
           })
           .catch((e: unknown) => {
           presenter.liveError(card, false, undefined, e instanceof Error ? e.message : String(e));

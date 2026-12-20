@@ -264,10 +264,16 @@ export interface ToolDeps {
 }
 
 /** O agente v2 em Rust (comandos `codev_agent_*` e os seus eventos). */
+/** ADR-0017: what the agent v2 is missing (see `AgentGateway.missing`). */
+export type AgentMissing = "browser" | "folder" | "provider" | "legacy";
+
 export interface AgentGateway {
   /** Desktop, pasta real aberta, provedor com agente v2 e harness v2 ligado (o antigo fica
    *  atrás de uma flag). */
   available(): boolean;
+  /** ADR-0017: why it is not available — `browser`, `folder` (no folder open), `provider` (no agent provider
+   *  active), `legacy` (the old Co-Dev is on); `null` when it is. Optional: test fakes may leave it out. */
+  missing?(): AgentMissing | null;
   /** RF-A03/A04: the architect's override of a change under review that breaks the rules. */
   override?(session: string, call: string, adr: string): Promise<void>;
   start(o: {

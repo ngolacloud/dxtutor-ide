@@ -2241,6 +2241,42 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       throw new Error("codevProject: " + JSON.stringify(out));
     return out;
   });
+  /* ADR-0017 D2: with no folder open, the Co-Dev makes and opens the project's folder itself — the request names the
+     folder (the local Ollama, or the rule: never a paid model; the agent's turn is not run), the file the window had in
+     memory goes into it, the folder opens as the workspace and the agent v2 becomes available there. A temporary projects
+     folder (never the person's ~/Projects); the folder that was open comes back at the end. */
+  await step("codevAuto", async () => {
+    const { codevEngine } = await import("../../features/codev/index");
+    const { agentStore } = await import("../../app/store");
+    const tmp = (await sh("mktemp", ["-d"], { cwd: R.info.home })).stdout.trim();
+    const home = tmp + "/Projects";
+    const prev = { root: R.root, provider: agentStore.provider, home: localStorage.getItem("dx.codevProjectsHome") };
+    localStorage.setItem("dx.codevProjectsHome", home);
+    agentStore.provider = "ollama";
+    /* no folder open: the window holds one file in memory (what the old chat wrote before there was a folder) */
+    R.root = null;
+    Object.keys(FS).forEach((k) => { if (k.startsWith(ROOT) && !k.startsWith(ROOT + "learn/")) delete FS[k]; });
+    FS[ROOT + "src/lib.rs"] = { content: "pub fn hello() {}\n", orig: null };
+    const availableBefore = codevEngine.agentAvailable();
+    let out: Record<string, unknown>;
+    try {
+      const r = await codevEngine.autoPrepare("cria um CLI em Rust que verifica domínios DNS");
+      const made = r.kind === "opened" ? r.made : null;
+      const cardText = [...document.querySelectorAll("#ag-msgs .cdv-auto-project")].map((e) => e.textContent ?? "").pop() ?? "";
+      const log = made ? (await sh("git", ["-C", made.dir, "log", "--oneline", "-1"])).stdout.trim() : "";
+      out = { kind: r.kind, made, root: R.root, inFs: (FS[ROOT + "src/lib.rs"]?.content ?? null), availableBefore, availableAfter: codevEngine.agentAvailable(), cardText: cardText.slice(0, 200), log };
+    } finally {
+      agentStore.provider = prev.provider;
+      if (prev.home === null) localStorage.removeItem("dx.codevProjectsHome"); else localStorage.setItem("dx.codevProjectsHome", prev.home);
+      if (prev.root) await R.open!(prev.root);
+    }
+    const made = out.made as { dir: string; name: string; files: number } | null;
+    if (out.kind !== "opened" || !made || !made.dir.startsWith(home + "/") || made.files !== 1 || out.root !== made.dir ||
+        out.inFs !== "pub fn hello() {}\n" || out.availableBefore !== false || out.availableAfter !== true ||
+        !String(out.cardText).includes(made.dir) || !/chore: scaffold/.test(String(out.log)))
+      throw new Error("codevAuto: " + JSON.stringify(out));
+    return { ...out, reopened: R.root === prev.root };
+  });
   /* New Project (2026-12-02): cada fase chega à UI enquanto o backend cria (`scaffold://progress`), na app real — um
      nginx (sem dependências) numa pasta temporária. É o último passo: no fim o projecto novo abre-se como workspace. */
   await step("newproject", async () => {

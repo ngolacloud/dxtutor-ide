@@ -271,6 +271,16 @@ a primeira que existe de `~/Projects`, `~/projects`, `~/Code`, `~/code`, `~/work
 (nunca uma pasta com ficheiros), os ficheiros que a janela tinha na memória com os limites do carregador, `git init` em
 `main` (commit `chore: scaffold` só com ficheiros), auditado (`codev`/`project.create`) antes e com o resultado. Testes:
 `cargo test -p dxtutor-ide --lib codev_project grants::` e o passo `codevProject` do auto-teste.
+- **D2, o fluxo** (`domain/auto-project.ts`, `application/auto-project.ts`, `infrastructure/auto-project.ts`,
+  `ui/auto-project-view.ts`): o `chat` do `codev/index.ts`, quando ao agente só falta a pasta
+  (`agentGateway.missing() === "folder"`), chama o `autoProject.prepare` — `codev_project_intent` (o modelo LEVE do
+  fornecedor, ou a regra sem modelo; uma `/comando` precisa sempre), `codev_project_create` com os ficheiros da memória
+  (`memoryFiles`: fora o `learn/`), `DXR.open` e a espera pelo agente — e continua no agente com
+  `send(q, images, {echoed: true, text: continuation(…)})`: a pessoa vê o pedido uma vez, o modelo recebe-o com a pasta e
+  a conversa de antes. Uma pergunta solta vai ao chat sem ferramentas sem criar nada. Os `/backlog`, `/project`,
+  `/plano`, `/debug` e `/pricing` passam pelo `codevEngine.autoProject(q, rerun)`. A pasta dos projectos da pessoa é o
+  `dx.codevProjectsHome` (vazio = a do Rust). Testes: `tests/codev.auto-project.test.ts` e o passo `codevAuto` (nunca um
+  modelo pago: o Ollama local ou a regra; o turno do agente não corre).
 
 ### Mapa de agentes (`domain/agent-map.ts`, `application/agent-map.ts`, `ui/agent-map-view.ts`)
 

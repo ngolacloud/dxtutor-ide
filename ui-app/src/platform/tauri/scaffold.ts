@@ -13,4 +13,14 @@ export const scaffoldClient = (inv: Invoker = invoke) => ({
    *  `scaffold://output`. */
   create: (parent: string, name: string, template: string, version: string | null, install: boolean): Promise<unknown> =>
     inv<unknown>("project_new", { parent, name, template, version, install }),
+  /* ───── ADR-0017: o Co-Dev abre a pasta do projecto sozinho (`commands/scaffold.rs`) ───── */
+  /** A pasta dos projectos (`home` ou a por omissão), se existe e se está autorizada. */
+  codevHome: (home: string | null): Promise<unknown> => inv<unknown>("codev_project_home", { home }),
+  /** Sem pasta aberta, o pedido precisa de um projecto? e o nome da pasta (o modelo leve, ou a regra). */
+  codevIntent: (request: string, context: string, provider: string, model: string | null): Promise<unknown> =>
+    inv<unknown>("codev_project_intent", { request, context, provider, model }),
+  /** Cria `<pasta dos projectos>/<nome>` com os ficheiros da memória e `git init` (a 1.ª vez pergunta pela pasta
+   *  no diálogo nativo); auditado. */
+  codevCreate: (home: string | null, name: string, files: Array<{ path: string; text: string }>): Promise<unknown> =>
+    inv<unknown>("codev_project_create", { home, name, files }),
 });

@@ -223,6 +223,332 @@ fn init_only(dir: &Path, git: &dyn Fn() -> Command) -> String {
     }
 }
 
+/* ───── ADR-0017 D2: does the request need a project, and its name ───── */
+
+/// The longest answer asked for (a line of JSON).
+const INTENT_TOKENS: u32 = 120;
+/// The most of the request and of the conversation sent to the light model.
+const INTENT_REQUEST_MAX: usize = 2_000;
+const INTENT_CONTEXT_MAX: usize = 3_000;
+
+const INTENT_SYSTEM: &str = "You decide whether a request to a coding assistant needs a software project folder. \
+It does when the person asks to create, build, scaffold, implement, write, change or fix code or files, or to plan a \
+backlog for a system. It does not when they only ask a question, ask for an explanation or chat. Also give the folder \
+a short name for the project: lowercase ASCII letters, digits and hyphens, at most 30 characters, from what the project \
+does (e.g. dns-domain-check), never the words of the request such as \"create\" or \"project\". Reply with one line of \
+JSON and nothing else: {\"project\": true|false, \"name\": \"<name>\"}.";
+
+/// What [`intent`] decided.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Intent {
+    /// the request needs a project folder
+    pub project: bool,
+    /// the folder's name (a valid project name)
+    pub name: String,
+    /// `model` (the light model answered) or `guess` (no model, or its answer did not parse)
+    pub source: String,
+    pub provider: String,
+    pub model: String,
+    pub cost_usd: Option<f64>,
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+}
+
+/// `á` → `a`, `ç` → `c`… (the Portuguese and Spanish letters), so that a name keeps its words.
+fn fold(c: char) -> char {
+    match c {
+        'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
+        'é' | 'è' | 'ê' | 'ë' => 'e',
+        'í' | 'ì' | 'î' | 'ï' => 'i',
+        'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
+        'ú' | 'ù' | 'û' | 'ü' => 'u',
+        'ç' => 'c',
+        'ñ' => 'n',
+        c => c,
+    }
+}
+
+/// Words that say nothing about what the project does.
+const FILLER: &[&str] = &[
+    "a",
+    "an",
+    "the",
+    "i",
+    "me",
+    "my",
+    "we",
+    "want",
+    "would",
+    "like",
+    "please",
+    "to",
+    "for",
+    "of",
+    "in",
+    "on",
+    "with",
+    "and",
+    "or",
+    "that",
+    "which",
+    "it",
+    "is",
+    "be",
+    "should",
+    "must",
+    "create",
+    "build",
+    "make",
+    "write",
+    "new",
+    "project",
+    "app",
+    "application",
+    "implement",
+    "develop",
+    "generate",
+    "using",
+    "written",
+    "o",
+    "os",
+    "as",
+    "um",
+    "uma",
+    "uns",
+    "umas",
+    "eu",
+    "quero",
+    "queria",
+    "gostaria",
+    "de",
+    "do",
+    "da",
+    "dos",
+    "das",
+    "em",
+    "no",
+    "na",
+    "nos",
+    "nas",
+    "para",
+    "pra",
+    "por",
+    "com",
+    "e",
+    "ou",
+    "que",
+    "qual",
+    "se",
+    "deve",
+    "ser",
+    "escrito",
+    "escrita",
+    "criar",
+    "cria",
+    "crie",
+    "construir",
+    "constroi",
+    "fazer",
+    "faz",
+    "faca",
+    "escrever",
+    "escreve",
+    "novo",
+    "nova",
+    "projecto",
+    "projeto",
+    "aplicacao",
+    "implementar",
+    "desenvolver",
+    "gerar",
+    "me",
+    "mais",
+    "ainda",
+    "nao",
+    "sim",
+    "seu",
+    "sua",
+    "meu",
+    "minha",
+    "isso",
+    "este",
+    "esta",
+    "esse",
+    "essa",
+    "onde",
+    "como",
+    "ao",
+    "aos",
+    "pelo",
+    "pela",
+    "sobre",
+    "favor",
+    "rust",
+    "go",
+    "python",
+    "typescript",
+    "javascript",
+    "java",
+];
+
+/// A project name from the request's own words (when no model names it).
+pub fn name_of(request: &str) -> String {
+    let folded: String = request
+        .chars()
+        .flat_map(char::to_lowercase)
+        .map(fold)
+        .collect();
+    let words: Vec<&str> = folded
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| w.len() > 1 && !FILLER.contains(w) && !w.starts_with('/'))
+        .take(3)
+        .collect();
+    let name = sc::slug(&words.join("-"));
+    if sc::check_project_name(&name).is_ok() && name != "app" {
+        name
+    } else {
+        "co-dev-project".into()
+    }
+}
+
+/// The verbs and nouns of a request that needs code (pt and en), for when no model answers.
+const BUILD_WORDS: &[&str] = &[
+    "cri",
+    "constr",
+    "faz",
+    "fac",
+    "implement",
+    "escrev",
+    "ger",
+    "desenvolv",
+    "program",
+    "corrig",
+    "adicion",
+    "acrescent",
+    "build",
+    "creat",
+    "make",
+    "writ",
+    "develop",
+    "generat",
+    "scaffold",
+    "fix",
+    "add",
+    "refactor",
+    "projec",
+    "proje",
+    "app",
+    "cli",
+    "api",
+    "site",
+    "sistema",
+    "system",
+    "servic",
+    "backlog",
+];
+
+/// The rule without a model: a request that names building something needs a project.
+pub fn guess(request: &str) -> (bool, String) {
+    let folded: String = request
+        .chars()
+        .flat_map(char::to_lowercase)
+        .map(fold)
+        .collect();
+    let project = folded.starts_with('/')
+        || folded
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|w| BUILD_WORDS.iter().any(|b| w.starts_with(b)));
+    (project, name_of(request))
+}
+
+/// The model's line of JSON (it may come inside a code fence or after a sentence).
+pub fn parse_intent(text: &str) -> Option<(bool, String)> {
+    let start = text.find('{')?;
+    let end = text.rfind('}')?;
+    let v: serde_json::Value = serde_json::from_str(text.get(start..=end)?).ok()?;
+    let project = v.get("project")?.as_bool()?;
+    let name = v.get("name").and_then(|n| n.as_str()).unwrap_or("");
+    let name = sc::slug(&name.chars().map(fold).collect::<String>());
+    let name: String = name
+        .chars()
+        .take(40)
+        .collect::<String>()
+        .trim_end_matches('-')
+        .to_string();
+    Some((project, name))
+}
+
+fn cut(s: &str, max: usize) -> &str {
+    match s.char_indices().nth(max) {
+        Some((i, _)) => &s[..i],
+        None => s,
+    }
+}
+
+/// Asks the light model; any failure falls back to [`guess`] (this never stops the Co-Dev).
+pub fn intent_with(
+    provider: Option<(&dyn tutor_agent::Provider, &str, &str)>,
+    request: &str,
+    context: &str,
+) -> Intent {
+    let (gp, gname) = guess(request);
+    let fallback = |provider: &str, model: &str| Intent {
+        project: gp,
+        name: gname.clone(),
+        source: "guess".into(),
+        provider: provider.into(),
+        model: model.into(),
+        cost_usd: None,
+        input_tokens: 0,
+        output_tokens: 0,
+    };
+    let Some((p, id, model)) = provider else {
+        return fallback("", "");
+    };
+    let mut prompt = format!("Request:\n{}\n", cut(request, INTENT_REQUEST_MAX));
+    if !context.trim().is_empty() {
+        prompt.push_str(&format!(
+            "\nThe conversation so far:\n{}\n",
+            cut(context, INTENT_CONTEXT_MAX)
+        ));
+    }
+    match crate::git_ai::ask(p, model, INTENT_SYSTEM, prompt, INTENT_TOKENS) {
+        Ok((text, used, usage)) => match parse_intent(&text) {
+            Some((project, name)) => Intent {
+                project,
+                name: if sc::check_project_name(&name).is_ok() && name != "app" {
+                    name
+                } else {
+                    gname.clone()
+                },
+                source: "model".into(),
+                provider: id.into(),
+                cost_usd: tutor_agent::cost::cost_usd(&used, &usage),
+                model: used,
+                input_tokens: usage.input_tokens,
+                output_tokens: usage.output_tokens,
+            },
+            None => fallback(id, model),
+        },
+        Err(_) => fallback(id, model),
+    }
+}
+
+/// The whole job for the command: the light model of the Co-Dev's provider, or the rule.
+pub fn intent(
+    config: &Path,
+    request: &str,
+    context: &str,
+    provider: &str,
+    model: Option<&str>,
+) -> Intent {
+    match crate::git_ai::light_provider(config, None, provider, model) {
+        Ok((p, m)) => intent_with(Some((p.as_ref(), provider, &m)), request, context),
+        Err(_) => intent_with(None, request, context),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -340,5 +666,99 @@ mod tests {
         assert!(!h.path().join("x").exists());
         assert!(create(&h.path().join("missing"), "x", &[], &git).is_err());
         assert!(create(Path::new("relative"), "x", &[], &git).is_err());
+    }
+
+    #[test]
+    fn a_name_comes_from_what_the_project_does() {
+        assert_eq!(
+            name_of("quero criar um projecto CLI para consultar DNS públicos"),
+            "cli-consultar-dns"
+        );
+        assert_eq!(name_of("Build a todo API in Go"), "todo-api");
+        assert_eq!(name_of("cria um conversor de moedas"), "conversor-moedas");
+        assert_eq!(name_of("criar projecto"), "co-dev-project");
+    }
+
+    #[test]
+    fn without_a_model_a_request_to_build_needs_a_project_and_a_question_does_not() {
+        assert!(guess("quero criar um projecto CLI em Rust").0);
+        assert!(guess("Add a --json flag").0);
+        assert!(guess("/backlog uma loja").0);
+        assert!(!guess("o que é um trait em Rust?").0);
+        assert!(!guess("explain ownership").0);
+    }
+
+    #[test]
+    fn the_models_answer_is_read_even_inside_a_fence() {
+        assert_eq!(
+            parse_intent("```json\n{\"project\": true, \"name\": \"DNS Domínio Check\"}\n```"),
+            Some((true, "dns-dominio-check".into()))
+        );
+        assert_eq!(
+            parse_intent("{\"project\": false}"),
+            Some((false, "app".into()))
+        );
+        assert_eq!(parse_intent("sure!"), None);
+    }
+
+    /// A model that answers one text and keeps the prompt.
+    struct Fake(std::sync::Mutex<Vec<String>>, &'static str);
+    impl tutor_agent::Provider for Fake {
+        fn stream(
+            &self,
+            req: &tutor_agent::Request,
+            _: &mut dyn FnMut(tutor_agent::StreamEvent) -> bool,
+        ) -> Result<tutor_agent::Response, tutor_agent::ProviderError> {
+            self.0
+                .lock()
+                .unwrap()
+                .push(serde_json::to_string(&req.messages).unwrap());
+            Ok(tutor_agent::Response {
+                id: "m".into(),
+                model: req.model.clone(),
+                content: vec![serde_json::json!({"type": "text", "text": self.1})],
+                stop_reason: tutor_agent::StopReason::EndTurn,
+                stop_details: None,
+                usage: tutor_agent::Usage {
+                    input_tokens: 300,
+                    output_tokens: 20,
+                    ..Default::default()
+                },
+                invalid_tool_inputs: vec![],
+            })
+        }
+    }
+
+    #[test]
+    fn the_light_model_decides_and_a_bad_answer_falls_back_to_the_rule() {
+        let f = Fake(
+            Default::default(),
+            "{\"project\": true, \"name\": \"dns-domain-check\"}",
+        );
+        let i = intent_with(
+            Some((&f, "claude", "claude-haiku-5-5")),
+            "quero um CLI",
+            "you: olá",
+        );
+        assert_eq!(
+            (i.project, i.name.as_str(), i.source.as_str()),
+            (true, "dns-domain-check", "model")
+        );
+        assert_eq!(i.input_tokens, 300);
+        let seen = f.0.lock().unwrap().join("");
+        assert!(
+            seen.contains("quero um CLI") && seen.contains("you: olá"),
+            "{seen}"
+        );
+        let q = Fake(Default::default(), "{\"project\": false, \"name\": \"\"}");
+        assert!(!intent_with(Some((&q, "claude", "m")), "o que é um trait?", "").project);
+        let bad = Fake(Default::default(), "I think so");
+        let i = intent_with(Some((&bad, "claude", "m")), "cria um CLI de DNS", "");
+        assert_eq!((i.project, i.source.as_str()), (true, "guess"));
+        let i = intent_with(None, "cria um CLI de DNS", "");
+        assert_eq!(
+            (i.project, i.name.as_str(), i.source.as_str()),
+            (true, "cli-dns", "guess")
+        );
     }
 }
