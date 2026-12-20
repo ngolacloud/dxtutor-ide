@@ -136,7 +136,8 @@ function extraTools(): Tool[] {
     name: "run_command",
     description: `Runs a shell command in the project folder (${R.root}) and returns exit code, stdout and stderr. Use it for builds, tests, linters and git status. The human may have to approve it.`,
     inputSchema: { type: "object", properties: { command: { type: "string" } }, required: ["command"] },
-    execute: async ({ command }: { command: string }) => {
+    execute: async (input) => {
+      const command = input.command as string;
       const danger = /git push|rm -rf|--force|drop table|mkfs|shutdown/i.test(command);
       if (agentStore.mode !== "auto" || danger) { if (!await askApproval(command)) return "the human denied this command"; }
       flushSave();
@@ -233,7 +234,7 @@ async function desktopSample(input: string | SampleMsg[], o: SampleOpts = {}) {
       const spec = JSON.parse(body) as { tool?: string; input?: unknown };
       const t = tools.find(x => x.name === spec.tool);
       if (!t) return "ferramenta desconhecida: " + (spec.tool || "?");
-      const out = await t.execute(spec.input || {});
+      const out = await t.execute((spec.input || {}) as Record<string, unknown>);
       return `${spec.tool} → ${typeof out === "string" ? out : JSON.stringify(out)}`;
     } catch (e) { return "erro: " + ((e as Error) && (e as Error).message || e); }
   };

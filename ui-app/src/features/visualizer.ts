@@ -40,6 +40,7 @@ import { translator } from "../app/i18n";
 import { VISUALIZER_MESSAGES } from "./visualizer/ui/messages";
 import { md } from "./codev";
 import { services } from "../app/services";
+import { VIEW } from "../app/store/registry";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(VISUALIZER_MESSAGES);
 export {};
@@ -90,7 +91,7 @@ function vzAnswer(){const v=(($('#vz-guess') as HTMLInputElement|null)||({} as {
 function vzPlay(){if(!VZ)return;if(VZ.timer){clearInterval(VZ.timer);VZ.timer=null;vzRender();return;}if(VZ.predict){VZ.predict=false;LS.set('vzpred',false);}if(VZ.i>=VZ.res!.steps.length-1)VZ.i=0;VZ.timer=setInterval(()=>{if(!VZ||VZ.i>=VZ.res!.steps.length-1){clearInterval(VZ.timer!);VZ.timer=null;vzRender();return;}VZ.i++;vzRender();},1300-VZ.speed*115);vzRender();}
 async function vzAsk(){const st=VZ.res!.steps[VZ.i],box=$('#vz-askout')!;if(!SAMPLE||!PROV.claude.on){box.innerHTML='<p>Live answers need Claude, which is available when this page is opened in claude.ai. The notes above are what the model of Rust knows about this step.</p>';return;}
   const fr=st.frames.map(f=>`${f.fn}: `+f.slots.map(s=>`${s.name}: ${s.ty} = ${s.st==='moved'?'(moved)':s.val}`).join(', ')).join(' | '),notes=(VZ.notes[VZ.i]||[]).map(n=>(n.t||'').replace(/<[^>]+>/g,'')).join(' ');
-  box.innerHTML='<span class="spin"></span> thinking…';try{const r=await SAMPLE(`You are a senior Rust engineer teaching. Program:\n${VZ.src}\nCurrent step ${VZ.i+1}, line ${st.line}. Frames: ${fr}. What happened: ${notes}\nExplain what is really happening in memory and on the CPU at this step, and one thing a senior would notice. Be concrete and short (under 120 words). Answer in ${LOCALE==='en'?'English':'Portuguese (Angola)'}.`,{cache:false,modelTier:'quick',onText:({text}: {text: string})=>{box.innerHTML=md(text);}});box.innerHTML=md(r.text);}catch{box.innerHTML='<p>Could not get an answer right now.</p>';}}
+  box.innerHTML='<span class="spin"></span> thinking…';try{const r=await SAMPLE(`You are a senior Rust engineer teaching. Program:\n${VZ.src}\nCurrent step ${VZ.i+1}, line ${st.line}. Frames: ${fr}. What happened: ${notes}\nExplain what is really happening in memory and on the CPU at this step, and one thing a senior would notice. Be concrete and short (under 120 words). Answer in ${LOCALE==='en'?'English':'Portuguese (Angola)'}.`,{cache:false,modelTier:'quick',onText:({text}: {text: string})=>{box.innerHTML=md(text);}});box.innerHTML=md(r.text as string);}catch{box.innerHTML='<p>Could not get an answer right now.</p>';}}
 function vzRender(){const o=$('#viz');if(!o||!VZ)return;const R=VZ.res,n=R?R.steps.length:0,st=R?R.steps[VZ.i]:null,lines=VZ.src.split('\n'),errL=VZ.err?VZ.err.vline:(R&&R.end&&(R.end.comp||R.end.panic)?R.end.line:0);
   const hits: Record<number, number>={};if(R)for(let k=0;k<=VZ.i;k++){const l=R.steps[k].line;hits[l]=(hits[l]||0)+1;}const hmax=Math.max(1,...Object.values(hits));const prevL=R&&VZ.i>0?R.steps[VZ.i-1].line:0;
   const code=lines.map((l,k)=>{const ln=k+1,curL=st&&st.line===ln;return `<div class="vl${curL?' cur':''}${ln===prevL&&!curL?' prev':''}${errL===ln&&(!R||VZ.i===n-1)?' err':''}" id="vl-${ln}"><span class="va">${curL?'▶':''}</span><span class="vn">${ln}</span><span class="vh" title="${hits[ln]||0} time(s) so far"><i style="width:${(hits[ln]||0)/hmax*100}%"></i></span><span class="vc">${hlLine(l,'rs')||' '}</span></div>`;}).join('');
@@ -135,7 +136,7 @@ function boot7(){services.tabs!.EACT.splice(4,0,['film','Visualize','Ctrl+K V','
   const rm=MENUS.find(m=>m.t==='Run');if(rm)rm.items!.splice(2,0,{l:'Visualize Execution',k:'Ctrl+K V',act:vizFromEditor});$('#menubar')!.innerHTML='';services.menus!.buildMenubar();
   CMD.push(['Co-Dev: Visualize Execution','Ctrl+K V',vizFromEditor],...Object.entries(VZS).map(([_k,v])=>['Visualize: '+v[0],'',()=>vizOpen(v[1],v[0])] as [string, string, () => void]));
   const _lt=VIEW.lt;VIEW.lt=(t,host)=>{_lt(t,host);const b=host.querySelector('.lt-bar .mini');if(b&&services.learn!.LTS.lang==='rust')b.insertAdjacentHTML('beforebegin',`<button class="mini" data-action="vz-from-editor" title="Visualize execution (Ctrl+K V)">${svg('film')} Visualize</button>`);};
-  const _hood=VIEW.hood;VIEW.hood=(t,host)=>{_hood(t,host);if(/\.rs$/.test(t.path))host.querySelector('.page h1').insertAdjacentHTML('afterend',`<button class="mini pri" style="margin:4px 0 8px" data-action="vz-hood" data-on="${/fn\s+main\s*\(/.test(FS[t.path].content)?'ed':'sum'}">${svg('film')} Visualize execution step by step</button>`);};
+  const _hood=VIEW.hood;VIEW.hood=(t,host)=>{_hood(t,host);if(/\.rs$/.test(t.path!))host.querySelector('.page h1')!.insertAdjacentHTML('afterend',`<button class="mini pri" style="margin:4px 0 8px" data-action="vz-hood" data-on="${/fn\s+main\s*\(/.test(FS[t.path!].content)?'ed':'sum'}">${svg('film')} Visualize execution step by step</button>`);};
   show(cur!);}
 
 /* ── tabela de acções do overlay (ADR-0002, Fase 4): os efeitos dos antigos onclick/
