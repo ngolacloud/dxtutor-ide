@@ -95,6 +95,32 @@ export const CODEREVIEW_NOTES: FeatureNotes = {
       covers: ["cr:fix-ai"],
     },
     {
+      title: "Rever uma sugestão no código",
+      where: ["documento do Explain › bloco de código com linhas (L12–L20) › «Rever no código»"],
+      what: "Uma sugestão que diz as linhas que substitui leva os números REAIS do ficheiro, o rótulo «L12–L20» abre o ficheiro nessas linhas, e «Rever no código» põe-na no sítio e dá-te a decisão no editor, bloco a bloco — sem pedir nada ao modelo.",
+      howTo: [
+        "No documento do Explain, um bloco com o rótulo «L12–L20» é uma sugestão que sabe onde vai.",
+        "Carrega no rótulo para só ires ver o sítio; carrega em «Rever no código» para a pôr lá.",
+        "No editor, aceita (✓) ou rejeita (✗) cada bloco: só o que aceitares fica escrito.",
+        "O Ctrl+Z desfaz o que aceitaste.",
+      ],
+      flow: [
+        "O pedido do Explain manda o modelo pôr em cada sugestão as linhas que ela substitui, no info do bloco (```rust L12-L20); sem isso, o bloco fica como qualquer outro.",
+        "`domain/suggestion.ts` lê o alvo (do bloco, ou da última linha citada na prosa antes dele) e confere-o contra o ficheiro.",
+        "Antes de escrever, confere se aquelas linhas ainda são as que a explicação viu; se andaram, procura esse texto no ficheiro actual e só avança se o encontrar uma vez.",
+        "O ficheiro com a sugestão no sítio vai para a MESMA revisão de hunks do Co-Dev (`proposeInEditor`); nada se escreve por fora do editor.",
+      ],
+      tips: [
+        "Uma sugestão já aplicada mostra «✓ Aplicado» e não se aplica outra vez.",
+        "Os blocos de comandos e de saída (bash, texto, JSON…) nunca ganham alvo.",
+      ],
+      limits: [
+        "Sem o editor de propostas (no browser) o bloco mostra as linhas reais mas não há «Rever no código».",
+        "Se mexeres no ficheiro depois da explicação e o texto daquelas linhas já não existir, não se escreve nada: pede a explicação outra vez.",
+      ],
+      covers: ["cr:block-review"],
+    },
+    {
       title: "Aplicar uma sugestão do Explain",
       where: ["documento do Explain › bloco de código › «Aplicar»"],
       what: "Integra uma sugestão do Explain no ficheiro e mostra as diferenças para aceitares ou recusares — nada muda no ficheiro sem o teu «Aceitar».",

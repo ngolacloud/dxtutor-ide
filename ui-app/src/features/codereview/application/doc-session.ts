@@ -11,6 +11,7 @@
 import { explainPrompt, reviewPrompt, fixTestsPrompt, applySuggestionPrompt, fitsWhole, type DocLang } from "../domain/prompts";
 import { parseTestOutput, spotsText } from "../domain/test-report";
 import { improvedCode } from "../domain/markdown";
+import { changesSomething, replaceRange, retarget, type Target } from "../domain/suggestion";
 import type { ExplainCard } from "./ports";
 import type { DocCopyKey } from "./messages";
 
@@ -47,6 +48,8 @@ export interface DocState {
   done: boolean;
   /** o trecho do Explain de onde veio («Apply» de uma sugestão), para o marcar como aplicado/feito */
   snippet: string | null;
+  /** o que aconteceu ao último bloco levado ao editor (aceite, recusado, fora do sítio) */
+  blockMsg: string | null;
 }
 
 /** O estado de uma sugestão do Explain: aplicada (sem testes que a validem) ou feita (aplicada e os testes passaram). */
@@ -121,7 +124,7 @@ export function makeDocSession(deps: DocDeps) {
 
   const fresh = (kind: DocKind, path: string, from: number | null): DocState => ({
     id: ++seq, kind, path, from, status: "idle", text: "", error: null,
-    original: files.read(path) ?? "", improved: null, applied: null, test: null, denied: false, back: null, inEditor: false, done: false, snippet: null,
+    original: files.read(path) ?? "", improved: null, applied: null, test: null, denied: false, back: null, inEditor: false, done: false, snippet: null, blockMsg: null,
   });
   const paint = () => { if (state) view.render(state); };
 
@@ -214,6 +217,33 @@ export function makeDocSession(deps: DocDeps) {
     };
     last = run;
     run();
+  }
+
+  /** «Rever no código» num bloco de sugestão: o bloco entra onde ele próprio diz (```rust L12-L20) e
+   *  a decisão é no editor, bloco a bloco — sem pedir nada ao modelo e sem escrever nada por fora.
+   *  Se as linhas já não forem as que a explicação viu, não se escreve: diz-se. */
+  async function reviewBlock(snippet: string, t: Target): Promise<void> {
+    const s = state, ed = deps.editor;
+    if (!s || !ed || s.inEditor) return;
+    const now = files.read(s.path);
+    if (now === null) return;
+    const at = retarget(s.original, now, t);
+    if (!at) { s.blockMsg = copy("blockMoved"); paint(); return; }
+    if (!changesSomething(now, at, snippet)) { s.blockMsg = copy("blockSame"); paint(); return; }
+    s.inEditor = true;
+    s.blockMsg = null;
+    paint();
+    let r: { applied: number; total: number; before: string };
+    try { r = await ed.propose(s.path, replaceRange(now, at, snippet), copy("blockReason")); }
+    catch (e) {
+      if (state === s) { s.inEditor = false; s.blockMsg = copy("blockFailed", { e: e instanceof Error ? e.message : String(e) }); paint(); }
+      return;
+    }
+    if (state !== s) return;
+    s.inEditor = false;
+    if (r.applied) { marks.set(markKey(s.path, snippet), "applied"); s.blockMsg = copy("blockApplied", { n: r.applied, total: r.total }); }
+    else s.blockMsg = copy("blockDenied");
+    paint();
   }
 
   /** «Back»: volta ao documento de onde veio a proposta (o Explain). Nada aplicado é desfeito. */
@@ -332,7 +362,7 @@ export function makeDocSession(deps: DocDeps) {
   }
 
   return {
-    explain, review, regenerate, stop, apply, revert, test, fixTests, applySuggestion, goBack, deny, accept, reviewInEditor,
+    explain, review, regenerate, stop, apply, revert, test, fixTests, applySuggestion, reviewBlock, goBack, deny, accept, reviewInEditor,
     state: (): DocState | null => state,
     /** se uma sugestão do Explain já foi aplicada / feita neste ficheiro */
     markOf: (path: string, code: string): SnippetMark | null => marks.get(markKey(path, code)) ?? null,
