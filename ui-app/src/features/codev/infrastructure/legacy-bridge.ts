@@ -97,6 +97,19 @@ export const projectsHome = (): string | null => {
     return null;
   }
 };
+/** ADR-0017 D3: o diálogo nativo de escolher pasta e abri-la (`DXR.open` sem caminho); `false` cancelado ou sem desktop. */
+export const pickAndOpenFolder = async (): Promise<boolean> =>
+  G.DXR && typeof G.DXR.open === "function" ? !!(await G.DXR.open()) : false;
+/** ADR-0017 D3: muda a pasta dos projectos (`null` volta à por omissão). A autorização é do Rust: o diálogo nativo
+ *  pergunta por ela na 1.ª criação lá dentro. */
+export const setProjectsHome = (path: string | null): void => {
+  try {
+    if (path && path.trim()) localStorage.setItem("dx.codevProjectsHome", path.trim());
+    else localStorage.removeItem("dx.codevProjectsHome");
+  } catch {
+    /* armazenamento indisponível: fica a por omissão */
+  }
+};
 /** Grava o que o editor tem (autosave do desktop) e espera que a escrita termine, para o
  *  backend ler o mesmo que o humano vê. No protótipo não há disco: não faz nada. */
 export const flushSave = async (): Promise<void> => {
@@ -224,6 +237,14 @@ export const agentV2Enabled = (): boolean => {
     return localStorage.getItem("dx2.codevLegacy") !== "true";
   } catch {
     return true;
+  }
+};
+/** ADR-0017 D3: «Usar o agente» — desliga o Co-Dev antigo (a flag `dx2.codevLegacy`). */
+export const enableAgentV2 = (): void => {
+  try {
+    localStorage.removeItem("dx2.codevLegacy");
+  } catch {
+    /* armazenamento indisponível: nada a desligar */
   }
 };
 

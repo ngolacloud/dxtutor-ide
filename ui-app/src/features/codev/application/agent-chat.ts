@@ -8,6 +8,7 @@
 import type { AgentChatDeps, AgentImage, CardRef, ToolRef } from "./ports";
 import { ptCopy, type CodevCopy } from "./messages";
 import type { AgentEvent, ApprovalRequest, TrustKind } from "../domain/agent-events";
+import type { EngineReason } from "../domain/engine-reason";
 import { ago, callDiff, describeCall, describeSession, isNoToolsError, originFor, outcomeNotice, parseTodos, summarizeResult } from "../domain/agent-events";
 import type { BoardStory } from "../domain/agent-events";
 import type { BacklogProposal } from "../domain/backlog";
@@ -666,6 +667,9 @@ export function makeAgentChat(deps: AgentChatDeps) {
 
   return {
     available: (): boolean => gateway.available() && !noTools.has(key()),
+    /** ADR-0017 D3: why the conversation goes on without the agent — the gateway's reason, or `tools` when this
+     *  provider and model have no native tool calling; `null` when the agent is there. */
+    missing: (): EngineReason | null => gateway.missing?.() ?? (noTools.has(key()) ? "tools" : null),
     send,
     resumeMenu,
     plan,

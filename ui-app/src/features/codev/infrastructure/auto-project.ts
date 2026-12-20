@@ -3,7 +3,10 @@
    respostas estreitadas aqui; a pasta dos projectos e o «abrir pasta» vêm do bridge (o único com `window`). */
 
 import { scaffoldClient } from "../../../platform/tauri/scaffold";
+import { fsClient } from "../../../platform/tauri/fs";
+import { readTextFile } from "../../../platform/tauri/arch";
 import type { CreatedProject, MemoryFile, ProjectIntent } from "../domain/auto-project";
+import { isMissingFileError } from "../domain/engine-reason";
 import * as bridge from "./legacy-bridge";
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -20,4 +23,24 @@ export const autoProjectGateway = {
     return { dir, name: str(r?.name), files: typeof r?.files === "number" ? r.files : 0, git: str(r?.git) };
   },
   open: (dir: string): Promise<boolean> => bridge.openFolder(dir),
+  /** D3: the projects folder (the chosen one or the default) and whether it exists / is granted. */
+  home: async (): Promise<{ path: string; exists: boolean; granted: boolean; chosen: boolean }> => {
+    const chosen = bridge.projectsHome();
+    const r = (await scaffoldClient().codevHome(chosen)) as Record<string, unknown>;
+    return { path: str(r?.path), exists: r?.exists === true, granted: r?.granted === true, chosen: !!chosen };
+  },
+  /** D3: the native folder dialog → the new projects folder (`false`: cancelled). */
+  pickHome: async (): Promise<boolean> => {
+    const p = await fsClient().pickFolder();
+    if (!p) return false;
+    bridge.setProjectsHome(p);
+    return true;
+  },
+  resetHome: (): void => bridge.setProjectsHome(null),
+  /** D3: does the open folder have this file? Only «does not exist» says no; any other error lets the agent decide. */
+  fileExists: (path: string): Promise<boolean> =>
+    readTextFile(path).then(
+      () => true,
+      (e: unknown) => !isMissingFileError(e instanceof Error ? e.message : String(e)),
+    ),
 };

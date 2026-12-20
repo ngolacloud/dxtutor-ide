@@ -281,6 +281,19 @@ a primeira que existe de `~/Projects`, `~/projects`, `~/Code`, `~/code`, `~/work
   `/plano`, `/debug` e `/pricing` passam pelo `codevEngine.autoProject(q, rerun)`. A pasta dos projectos da pessoa é o
   `dx.codevProjectsHome` (vazio = a do Rust). Testes: `tests/codev.auto-project.test.ts` e o passo `codevAuto` (nunca um
   modelo pago: o Ollama local ou a regra; o turno do agente não corre).
+- **D3, nunca em silêncio** (`domain/engine-reason.ts`, `ui/engine-reason-view.ts`): o `missing()` do caso de uso do
+  agente junta ao do gateway o `tools` (o modelo sem tool calling nativo). Quando o `chat` recua para o chat antigo, a
+  razão diz-se UMA vez por conversa (`makeNoticeOnce`, zerado no `agentReset`), a seguir à mensagem e antes da resposta,
+  com o botão que a resolve (`engine-fix`: `pickModel`, ligar o agente — tira a flag `dx2.codevLegacy` —, abrir uma
+  pasta; o browser não tem botão). As recusas dos `/comando` (`/plano`, `/backlog`, `/project`, `/debug`, `/pricing`,
+  `/comandos`, `/reverter`, `/retomar`) usam o `codevEngine.whyNot(cmd)` — os textos antigos «precisa da app desktop, com
+  uma pasta… e um provedor…» saíram. O `/project` confere o `.dxtutor/backlog.json` (FS da página, senão
+  `read_text_file`; só «não existe» conta como falta) antes de abrir a sessão: sem ele, o cartão manda ao `/backlog`
+  (`engine-prefill`) sem gastar um turno. A pasta dos projectos está nas Definições, só no desktop (inserida a seguir
+  aos provedores por DOM, para o golden do browser não mudar): `codev_project_home`, «Mudar…» (`pick_folder` → o
+  `dx.codevProjectsHome`; a autorização continua a ser do diálogo nativo na 1.ª criação) e «Usar a por omissão». Testes:
+  `tests/codev.engine-reason.test.ts`, `e2e/codev-engine-reason.e2e.ts` (browser) e o passo `codevAuto` (o `/project`
+  sem backlog, o Co-Dev antigo e o «Usar o agente», a secção das Definições).
 
 ### Mapa de agentes (`domain/agent-map.ts`, `application/agent-map.ts`, `ui/agent-map-view.ts`)
 
