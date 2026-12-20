@@ -192,11 +192,14 @@ pub async fn agents_acp_start(
                 "the command changed since it was approved: {shown}"
             ));
         }
+        let data = crate::board::db_path(&app)
+            .ok()
+            .and_then(|p| p.parent().map(Path::to_path_buf));
         let emit: crate::acp_host::Emit = std::sync::Arc::new(move |v| {
             use tauri::Emitter;
             let _ = app.emit("acp://event", v);
         });
-        crate::acp_host::start(&agent, Path::new(root.trim()), emit)
+        crate::acp_host::start(&agent, Path::new(root.trim()), emit, data.as_deref())
     })
     .await
 }

@@ -105,6 +105,20 @@ for line in sys.stdin:
         send({"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": 1, "agentCapabilities": {},
             "authMethods": [{"id": "vendor-login", "name": "Log in with your account"}]}})
     elif meth == "session/new" and os.path.exists(mark):
+        # ADR-0010 A4: start the stdio MCP servers dxtutor gave, read through its `ide` tool, try an action
+        got = {"servers": m["params"].get("mcpServers", []), "answers": []}
+        for s in got["servers"]:
+            import subprocess
+            srv = subprocess.Popen([s["command"]] + s["args"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+            for x in [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "fake", "version": "1"}}},
+                      {"jsonrpc": "2.0", "method": "notifications/initialized"},
+                      {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+                      {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "ide", "arguments": {"action": "workspace.projects", "args": {}}}},
+                      {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "ide", "arguments": {"action": "incident.open", "args": {"title": "down", "severity": "SEV-1"}}}}]:
+                srv.stdin.write(json.dumps(x) + "\n"); srv.stdin.flush()
+                if "id" in x: got["answers"].append(json.loads(srv.stdout.readline()))
+            srv.stdin.close(); got["exit"] = srv.wait()
+        with open(os.path.join(here, "mcp.json"), "w") as f: f.write(json.dumps(got))
         send({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": "s1"}})
     elif meth == "session/new":
         send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32000, "message": "Authentication required"}})
