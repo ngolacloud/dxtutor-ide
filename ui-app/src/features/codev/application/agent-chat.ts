@@ -82,6 +82,9 @@ export function makeAgentChat(deps: AgentChatDeps) {
   let session: string | null = null;
   /** `provedor|modelo` com que a sessão abriu: se o seletor mudar, abre-se outra. */
   let sessionKey: string | null = null;
+  /** ADR-0017 D4: the folder the session works in — another folder opened (the Co-Dev's new project, or File › Open
+   *  Folder) means another session there; the old one stays with its folder (`/retomar` there). */
+  let sessionRoot: string | null = null;
   /** Provedor+modelo sem tool calling nativo (descoberto no 1.º pedido) → harness antigo. */
   const noTools = new Set<string>();
   const key = (): string => `${deps.provider()}|${deps.model()}`;
@@ -355,8 +358,8 @@ export function makeAgentChat(deps: AgentChatDeps) {
 
   async function ensureSession(firstRequest = ""): Promise<string> {
     await ensureSubscribed();
-    if (session && sessionKey !== key()) {
-      // o seletor de modelo mudou: outra sessão, do mesmo tipo
+    if (session && (sessionKey !== key() || sessionRoot !== deps.workspace.root())) {
+      // o seletor de modelo mudou, ou a pasta: outra sessão, do mesmo tipo
       const b = backlogScope;
       const d = toolScope;
       reset();
@@ -365,6 +368,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
     }
     if (!session) {
       sessionKey = key();
+      sessionRoot = deps.workspace.root();
       session = await gateway.start({
         root: deps.workspace.root(),
         provider: deps.provider(),
@@ -462,6 +466,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
       }
       await ensureSubscribed();
       sessionKey = key();
+      sessionRoot = deps.workspace.root();
       session = await gateway.start({
         root: deps.workspace.root(),
         provider: deps.provider(),

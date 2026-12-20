@@ -73,3 +73,33 @@ export function continuation(q: string, made: CreatedProject, history: string): 
     `${made.dir} and opened it: you work there now, with your tools (read, edit, bash, run_tests).${files}${before}`
   );
 }
+
+/* ───── D4: com uma pasta aberta, «cria um projecto novo…» cria-o ao lado e a conversa muda para ele ───── */
+
+const NEW_PROJECT = [
+  // pt: «um projecto novo», «novo projeto», «uma nova app», «nova aplicação»
+  /\b(nov[oa])\s+(projec?to|app|aplica[cç][aã]o|reposit[oó]rio)\b/,
+  /\b(projec?to|app|aplica[cç][aã]o|reposit[oó]rio)\s+nov[oa]\b/,
+  /\b(projec?to|app|aplica[cç][aã]o)\s+(do|de)\s+zero\b/,
+  // en: «a new project», «new app», «a project from scratch»
+  /\bnew\s+(project|app|application|repo(sitory)?)\b/,
+  /\b(project|app|application)\s+from\s+scratch\b/,
+];
+
+/** O pedido é para começar OUTRO projecto (não mudar o que está aberto)? Só a frase explícita conta: «mete isto no
+ *  projecto» não, «cria um projecto novo para…» sim. Uma `/comando` nunca (corre na pasta aberta). */
+export function wantsNewProject(q: string): boolean {
+  const t = q.trim().toLowerCase();
+  if (!t || t.startsWith("/")) return false;
+  return NEW_PROJECT.some((re) => re.test(t));
+}
+
+/** O que o agente recebe quando o projecto novo nasceu ao lado da pasta que estava aberta: a pasta nova, vazia (nada
+ *  da anterior vem com ela). */
+export function besideContext(q: string, made: CreatedProject, previous: string): string {
+  return (
+    `${q}\n\n[IDE context] The person asked for a new project. The IDE created the project folder ${made.dir} next to ` +
+    `the folder that was open (${previous}) and opened it: you work there now, with your tools (read, edit, bash, ` +
+    `run_tests). It starts empty: nothing of ${previous} is in it.`
+  );
+}

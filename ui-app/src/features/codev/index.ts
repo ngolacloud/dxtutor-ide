@@ -89,7 +89,8 @@ import { makeAutoProject } from "./application/auto-project";
 import { autoProjectGateway } from "./infrastructure/auto-project";
 import { autoProjectStatus } from "./ui/auto-project-view";
 import { CODEV_AUTO_PROJECT_MESSAGES } from "./ui/auto-project-messages";
-import { continuation } from "./domain/auto-project";
+import { besideContext, continuation, wantsNewProject, type CreatedProject } from "./domain/auto-project";
+import { esc } from "../../core";
 import { BACKLOG_DRAFT, makeNoticeOnce, parseEngineReason } from "./domain/engine-reason";
 import { backlogCommand } from "./domain/backlog";
 import { CODEV_ENGINE_REASON_MESSAGES } from "./ui/engine-reason-messages";
@@ -666,6 +667,17 @@ const autoProjectCommand = (q: string, rerun: () => void): boolean => {
  *  aberta na app desktop, o Co-Dev cria-a primeiro (ADR-0017). */
 const chat = async (q: string, images?: AgentImage[]): Promise<void> => {
   const c = agentChat();
+  // D4: with a folder open, «create a new project…» makes it beside and the conversation moves to it
+  if (c.available() && wantsNewProject(q)) {
+    const r = await newProjectBeside(q);
+    if (r.kind === "opened") {
+      await agentChat().send(q, images, { echoed: true, text: besideContext(q, r.made, r.previous) });
+      return;
+    }
+    if (r.kind !== "question") return; // failed, busy or Co-Devs still working (the card says why)
+    if (await agentChat().send(q, images, { echoed: true })) return; // not a new project after all: here
+    return liveChat(q, { echoed: true });
+  }
   if (!c.available() && onlyFolderMissing()) {
     const r = await autoProject.prepare(q, { showUser: true });
     if (r.kind === "opened") {
@@ -688,6 +700,23 @@ const chat = async (q: string, images?: AgentImage[]): Promise<void> => {
   if (await c.send(q, images)) return;
   notice.first("tools"); // the agent said the model has no tools (`noNativeTools`)
   return liveChat(q, { echoed: true }); // o agente já mostrou a mensagem
+};
+
+/** ADR-0017 D4: o projecto novo ao lado da pasta aberta. Nunca com Co-Devs a trabalhar nela (abrir outra pasta
+ *  tirava-lhes o chão): o cartão diz quantos e nada se cria. */
+const newProjectBeside = async (
+  q: string,
+): Promise<{ kind: "opened"; made: CreatedProject; previous: string } | { kind: "question" | "failed" | "busy" | "working" }> => {
+  const previous = bridge.diskRoot() ?? "";
+  const working = codevSessions.slots().filter((s) => s.running).length;
+  if (working) {
+    userBubble(q);
+    chatCard("co-dev", `<div class="cdv-auto-project">${autoProjectT("busyBeside", { n: working, previous: esc(previous) })}</div>`);
+    return { kind: "working" };
+  }
+  await bridge.flushSave().catch(() => undefined); // what the editor shows is on disk before the folder changes
+  const r = await autoProject.prepare(q, { showUser: true, beside: previous });
+  return r.kind === "opened" ? { kind: "opened", made: r.made, previous } : { kind: r.kind };
 };
 
 /* ADR-0017 D3: nunca em silêncio — a razão por que o Co-Dev responde sem ferramentas, uma vez por conversa, com a acção
@@ -765,6 +794,8 @@ export const codevEngine = {
   /** ADR-0017: the first half of the chat path with no folder open (decide, make, open) — the self-test proves it in
    *  the real app without running a model turn. */
   autoPrepare: (q: string) => autoProject.prepare(q, { showUser: true }),
+  /** ADR-0017 D4: the first half of «a new project» with a folder open (make it beside, open it) — for the self-test. */
+  besidePrepare: (q: string) => newProjectBeside(q),
   /** D3: a `/comando` que precisa do agente e não o tem: o que faz e porque não corre aqui, com a acção. */
   whyNot: (command: string): string => {
     const r = agentChat().missing() ?? "browser";

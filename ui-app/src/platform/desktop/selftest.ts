@@ -2295,6 +2295,39 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       throw new Error("codevAuto: " + JSON.stringify(out));
     return { ...out, reopened: R.root === prev.root };
   });
+  /* ADR-0017 D4: com uma pasta aberta, «cria um projecto novo…» cria-o vazio ao lado (na pasta dos projectos), abre-o e
+     a conversa muda para ele; a pasta anterior fica como estava. O Ollama local ou a regra; o turno do agente não corre. */
+  await step("codevBeside", async () => {
+    const { codevEngine } = await import("../../features/codev/index");
+    const { agentStore } = await import("../../app/store");
+    const tmp = (await sh("mktemp", ["-d"], { cwd: R.info.home })).stdout.trim();
+    const home = tmp + "/Projects", shop = tmp + "/loja";
+    await sh("sh", ["-c", `mkdir -p '${shop}' && printf 'loja\n' > '${shop}/README.md'`]);
+    const prev = { root: R.root, provider: agentStore.provider, home: localStorage.getItem("dx.codevProjectsHome") };
+    localStorage.setItem("dx.codevProjectsHome", home);
+    agentStore.provider = "ollama";
+    let out: Record<string, unknown>;
+    try {
+      if (!(await R.open!(shop))) throw new Error("codevBeside: could not open " + shop);
+      const availableBefore = codevEngine.agentAvailable();
+      const r = await codevEngine.besidePrepare("cria um projecto novo para gerir stocks");
+      const made = r.kind === "opened" ? r.made : null;
+      const cardText = [...document.querySelectorAll("#ag-msgs .cdv-auto-project")].map((e) => e.textContent ?? "").pop() ?? "";
+      const gitDir = made ? (await sh("git", ["-C", made.dir, "symbolic-ref", "--short", "HEAD"])).stdout.trim() : "";
+      const shopStill = (await sh("cat", [shop + "/README.md"])).stdout;
+      out = { kind: r.kind, made, root: R.root, readmeInFs: !!FS[ROOT + "README.md"], availableBefore, availableAfter: codevEngine.agentAvailable(), cardText: cardText.slice(0, 300), branch: gitDir, gitDir, shopStill };
+    } finally {
+      agentStore.provider = prev.provider;
+      if (prev.home === null) localStorage.removeItem("dx.codevProjectsHome"); else localStorage.setItem("dx.codevProjectsHome", prev.home);
+      if (prev.root) await R.open!(prev.root);
+    }
+    const made = out.made as { dir: string; files: number; git: string } | null;
+    if (out.kind !== "opened" || !made || !made.dir.startsWith(home + "/") || made.files !== 0 || made.git !== "initialised" || out.gitDir !== "main" ||
+        out.root !== made.dir || out.readmeInFs !== false || out.availableBefore !== true || out.availableAfter !== true ||
+        !String(out.cardText).includes(made.dir) || !String(out.cardText).includes(shop) || out.shopStill !== "loja\n")
+      throw new Error("codevBeside: " + JSON.stringify(out));
+    return { ...out, reopened: R.root === prev.root };
+  });
   /* New Project (2026-12-02): cada fase chega à UI enquanto o backend cria (`scaffold://progress`), na app real — um
      nginx (sem dependências) numa pasta temporária. É o último passo: no fim o projecto novo abre-se como workspace. */
   await step("newproject", async () => {

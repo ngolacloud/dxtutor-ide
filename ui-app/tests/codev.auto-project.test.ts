@@ -2,7 +2,7 @@
    no agente. O domínio (os ficheiros da memória, a conversa, o texto que o agente recebe) e o caso de uso com portas
    falsas: um pedido de código cria e abre; uma pergunta solta não cria nada; uma /comando cria sempre; uma falha diz-se. */
 import { describe, expect, it } from "vitest";
-import { continuation, historyText, isCommand, memoryFiles, requestOf } from "../src/features/codev/domain/auto-project";
+import { besideContext, continuation, historyText, isCommand, memoryFiles, requestOf, wantsNewProject } from "../src/features/codev/domain/auto-project";
 import { makeAutoProject, type AutoProjectPorts } from "../src/features/codev/application/auto-project";
 
 describe("auto-project: domínio", () => {
@@ -121,5 +121,38 @@ describe("auto-project: caso de uso", () => {
     expect((await ap.prepare("cria b", { showUser: true })).kind).toBe("busy");
     release();
     expect((await first).kind).toBe("opened");
+  });
+});
+
+describe("auto-project D4: um projecto novo com uma pasta aberta", () => {
+  it("só a frase explícita de um projecto novo conta; uma /comando nunca", () => {
+    for (const q of ["cria um projecto novo para gerir stocks", "Quero um novo projeto em Go", "começa uma app nova de notas",
+      "faz uma aplicação do zero em Rust", "create a new project for invoices", "start an app from scratch"])
+      expect(wantsNewProject(q), q).toBe(true);
+    for (const q of ["acrescenta a opção --json ao projecto", "o projecto compila?", "add a new endpoint", "renova o token",
+      "/backlog um projecto novo", ""])
+      expect(wantsNewProject(q), q).toBe(false);
+  });
+
+  it("o agente recebe a pasta nova e que nada da anterior vem com ela", () => {
+    const t = besideContext("cria um projecto novo", { dir: "/h/Projects/stocks", name: "stocks", files: 0, git: "initialised" }, "/h/work/loja");
+    expect(t.startsWith("cria um projecto novo\n\n[IDE context]")).toBe(true);
+    expect(t).toContain("/h/Projects/stocks");
+    expect(t).toContain("nothing of /h/work/loja is in it");
+  });
+
+  it("ao lado: nenhum ficheiro da pasta aberta nem a conversa vão para o projecto novo, e o cartão diz as duas pastas", async () => {
+    const { p, log } = ports();
+    const r = await makeAutoProject(p).prepare("cria um projecto novo de stocks", { showUser: true, beside: "/h/work/loja" });
+    expect(r.kind).toBe("opened");
+    expect(log).toEqual([
+      "user:cria um projecto novo de stocks",
+      'status:preparingBeside:{"previous":"/h/work/loja"}',
+      "intent:cria um projecto novo de stocks|",
+      "create:dns-check:",
+      "open:/h/Projects/dns-check",
+      'status:openedBeside:{"dir":"/h/Projects/dns-check","name":"dns-check","previous":"/h/work/loja"}',
+    ]);
+    if (r.kind === "opened") expect(r.history).toBe("");
   });
 });

@@ -425,12 +425,14 @@ export const CODEV_NOTES: FeatureNotes = {
         "Para outra pasta dos projectos: Definições › Pasta dos projectos do Co-Dev › «Mudar…».",
         "Se o cartão disser que o Co-Dev responde sem ferramentas, carrega no botão dele: escolher um modelo com ferramentas, ligar o agente, ou abrir uma pasta.",
         "O «/project» sem backlog diz que primeiro é o «/backlog»: «Escrever /backlog» põe-no no compositor para acrescentares o contexto.",
+        "Com uma pasta aberta, pede «cria um projecto novo para…»: o Co-Dev cria-o vazio na pasta dos projectos, abre-o e continua lá. A conversa anterior fica com a pasta anterior (reabre-a e usa «/retomar»).",
       ],
       flow: [
         "`agentGateway.missing()` diz o que falta ao agente v2 (`browser`, `legacy`, `provider`, `folder`); o caso de uso junta `tools` quando o modelo não tem tool calling nativo (`domain/engine-reason.ts`).",
         "Só a falta de pasta se resolve sozinha: `codev_project_intent` (o modelo leve, ou a regra) decide se é um projecto e o nome, `codev_project_create` cria a pasta auditada (S5: `Purpose::ProjectsHome`) e o `DXR.open` abre-a; o agente recebe o pedido com o contexto do IDE (`domain/auto-project.ts`).",
         "As outras razões dizem-se uma vez por conversa (`makeNoticeOnce`; a nova conversa volta a dizer), antes da resposta do chat antigo; os «/comando» dizem que correm no agente e porquê (`whyNot`).",
         "O «/project» confere `.dxtutor/backlog.json` na página e no disco (`read_text_file`) antes de abrir a sessão: sem ele, não gasta um turno do modelo.",
+        "Com uma pasta aberta, só a frase explícita de um projecto novo (`wantsNewProject`: «projecto novo», «nova app», «do zero», «new project», «from scratch») cria outro, vazio, ao lado (`prepare(…, {beside})`): nada da pasta aberta nem da conversa vai com ele. Com Co-Devs a trabalhar, nada se cria. A sessão do agente guarda a pasta em que nasceu: outra pasta aberta é outra sessão, lá.",
       ],
       tips: [
         "Os ficheiros que o chat antigo escreveu na memória não se perdem: vão para a pasta nova no primeiro pedido.",
@@ -439,7 +441,7 @@ export const CODEV_NOTES: FeatureNotes = {
         "No browser não há disco: o Co-Dev responde e propõe ficheiros, sem os escrever nem correr nada.",
         "A pasta dos projectos nunca é a tua pasta pessoal inteira, e uma pasta com ficheiros nunca é usada para um projecto novo (fica «-2», «-3»…).",
       ],
-      covers: ["codev:auto-project", "codev:engine-fix", "codev:engine-prefill", "codev:engine-home-pick", "codev:engine-home-reset"],
+      covers: ["codev:auto-project", "codev:new-project-beside", "codev:engine-fix", "codev:engine-prefill", "codev:engine-home-pick", "codev:engine-home-reset"],
     },
   ],
 };
