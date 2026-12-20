@@ -29,7 +29,12 @@ build` e o binário em `target/debug/` — `domain/session.ts::cargoTargets`; no
 caminho do executável), lança o gdb, põe os breakpoints do gutter e corre; parado, o pane
 mostra onde, as variáveis locais e a pilha, o editor pinta a linha (`dbgCurrent`), e
 Continue/Step over (F10)/Step into (F11)/Stop (Shift+F5) seguem para o gdb. Sem gdb, di-lo
-(com o que instalar). Os containers `#pane-debug`/`#pc-dbg` nascem no `boot6` (no `app/boot-steps.ts`
+(com o que instalar). **GOTCHA-gdb-a-correr:** a sessão gdb é sequencial (um mutex por sessão, e o MI
+não aceita comandos com o inferior a correr), por isso um breakpoint posto com o programa a correr NÃO
+vai já — fica em `pendingGdb` e entra na paragem seguinte (`flushGdb`, chamado no `applyStop`), com um
+aviso à pessoa; tirá-lo antes disso tira-o da fila, e o fim do programa esvazia-a. Numa sessão DAP o
+ficheiro vai já (`setBreakpoints`), como sempre. Nunca chamar `debug_break` com a sessão a correr: o
+comando bloquearia uma thread do runtime até o programa parar. Os containers `#pane-debug`/`#pc-dbg` nascem no `boot6` (no `app/boot-steps.ts`
 desde a U4j5c; o arranque não corre no harness) e são reproduzidos como fixtures no golden.
 Rede de segurança em `tests/debug.golden.test.ts` (goldens do pane/assistente sem sessão e
 com breakpoints, a sessão real com IPC falso — construir, lançar, breakpoints, parar,
