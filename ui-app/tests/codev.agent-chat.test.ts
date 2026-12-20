@@ -1002,3 +1002,17 @@ test("H7: uma mensagem escrita a meio do turno vai ao turno em curso e aparece c
   await turn;
   expect(await t.chat.interject("depois")).toBe(false);
 });
+
+test("ADR-0017 D4: outra pasta aberta é outra sessão, lá; a mesma pasta continua a mesma", async () => {
+  let root = "/proj";
+  const t = setup("allow", { workspace: { root: () => root } });
+  t.setScript((s) => t.emit(done(), s));
+  await t.chat.send("olá");
+  await t.chat.send("e agora?");
+  expect(t.gateway.start).toHaveBeenCalledTimes(1);
+  root = "/h/Projects/stocks";
+  await t.chat.send("cria o Cargo.toml");
+  expect(t.gateway.start).toHaveBeenCalledTimes(2);
+  expect(t.gateway.start).toHaveBeenLastCalledWith(expect.objectContaining({ root: "/h/Projects/stocks" }));
+  expect(t.gateway.close).toHaveBeenCalledWith("S1");
+});

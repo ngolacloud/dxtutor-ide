@@ -294,6 +294,15 @@ a primeira que existe de `~/Projects`, `~/projects`, `~/Code`, `~/code`, `~/work
   `dx.codevProjectsHome`; a autorização continua a ser do diálogo nativo na 1.ª criação) e «Usar a por omissão». Testes:
   `tests/codev.engine-reason.test.ts`, `e2e/codev-engine-reason.e2e.ts` (browser) e o passo `codevAuto` (o `/project`
   sem backlog, o Co-Dev antigo e o «Usar o agente», a secção das Definições).
+- **D4, um projecto novo com uma pasta aberta**: o `chat`, com o agente disponível, reconhece a frase EXPLÍCITA de um
+  projecto novo (`wantsNewProject`, só regras: nunca um modelo a cada mensagem) e chama o `prepare(q, {beside})` — o
+  projecto nasce vazio na pasta dos projectos (nem os ficheiros da pasta aberta nem a conversa vão com ele), abre-se
+  (depois do `flushSave`) e o agente recebe o pedido com o `besideContext`. Com Co-Devs a trabalhar na pasta aberta
+  nada se cria (abrir outra pasta tirava-lhes o chão). **GOTCHA:** a sessão do agente guarda a pasta em que nasceu
+  (`sessionRoot` no `agent-chat.ts`): antes, abrir outra pasta a meio da conversa deixava o agente a trabalhar na
+  antiga, porque a chave da sessão era só fornecedor+modelo. A barra Sessions é da pasta aberta: a conversa anterior
+  retoma-se reabrindo a pasta dela (`/retomar`). Testes: `codev.auto-project.test.ts`, `codev.agent-chat.test.ts` e o
+  passo `codevBeside`.
 
 ### Mapa de agentes (`domain/agent-map.ts`, `application/agent-map.ts`, `ui/agent-map-view.ts`)
 
