@@ -636,3 +636,92 @@ mod tests {
             .contains(&"install:skipped:go mod download".to_string()));
     }
 }
+
+/* ───── ADR-0017 D1: the folder of a project the Co-Dev starts (`crate::codev_project`) ───── */
+
+/// Where the Co-Dev makes new projects, as the UI shows it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectsHome {
+    /// the folder (absolute)
+    pub path: String,
+    /// it is on disk already
+    pub exists: bool,
+    /// the human allowed it (the Co-Dev creates there without asking again)
+    pub granted: bool,
+}
+
+fn projects_home(home: Option<&str>) -> Result<PathBuf, String> {
+    match home.map(str::trim).filter(|h| !h.is_empty()) {
+        Some(h) if Path::new(h).is_absolute() => Ok(PathBuf::from(h)),
+        Some(h) => Err(format!("{h}: the projects folder must be an absolute path")),
+        None => crate::codev_project::home_folder()
+            .map(|h| crate::codev_project::default_home(&h))
+            .ok_or_else(|| "no home folder (HOME) to put the projects in".into()),
+    }
+}
+
+/// The projects folder by default (or `home`), whether it exists and whether it is allowed.
+#[tauri::command]
+pub async fn codev_project_home(
+    app: AppHandle,
+    home: Option<String>,
+) -> Result<ProjectsHome, String> {
+    use tauri::Manager;
+    let path = projects_home(home.as_deref())?;
+    let granted = app.state::<crate::grants::Grants>().covers(&path);
+    Ok(ProjectsHome {
+        exists: path.is_dir(),
+        path: path.display().to_string(),
+        granted,
+    })
+}
+
+/// Makes `<projects folder>/<name>` (with `-n` when taken), the files the window had in memory
+/// and `git init` on `main`. The projects folder is asked about in the native dialog the first
+/// time (only it is granted); recorded in the audit log before and with the result.
+#[tauri::command]
+pub async fn codev_project_create(
+    app: AppHandle,
+    home: Option<String>,
+    name: String,
+    files: Vec<crate::codev_project::MemoryFile>,
+) -> Result<crate::codev_project::Created, String> {
+    use crate::codev_project as cp;
+    let home = projects_home(home.as_deref())?;
+    // refused before anyone is asked
+    sc::check_project_name(&name)?;
+    cp::check_files(&files)?;
+    crate::grants::ask(&app, &home, crate::grants::Purpose::ProjectsHome).await?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let home = crate::grants::resolve(&home)?;
+        let (dir, _) = cp::free_dir(&home, &name)?;
+        let root = dir.display().to_string();
+        let label = cp::describe(&dir, files.len());
+        let entry = |outcome: Option<&str>, reason: Option<String>| IdeAudit {
+            feature: "codev".into(),
+            action: "project.create".into(),
+            command: label.clone(),
+            scope: Some(root.clone()),
+            approved: true,
+            reason,
+            outcome: outcome.map(String::from),
+            decided_at: None,
+        };
+        // an operation that cannot be recorded does not run
+        record_ide_audit(&app, &root, &entry(None, None)).map_err(|e| e.message)?;
+        let made = cp::create(&home, &name, &files, &|| crate::shellenv::command("git"));
+        let (outcome, reason) = match &made {
+            Ok(c) if c.dir == root => ("ok", None),
+            Ok(c) => (
+                "ok",
+                Some(format!("made {} (the name was taken meanwhile)", c.dir)),
+            ),
+            Err(e) => ("failed", Some(e.clone())),
+        };
+        let _ = record_ide_audit(&app, &root, &entry(Some(outcome), reason));
+        made
+    })
+    .await
+    .map_err(|e| format!("create task failed: {e}"))?
+}

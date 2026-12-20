@@ -2215,6 +2215,32 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (ran || inlineHandlers.length || Object.values(ranScripts).some(Boolean)) throw new Error("csp: " + JSON.stringify(out));
     return out;
   });
+  /* ADR-0017 D1: the folder of a project the Co-Dev starts with no folder open — made in a projects folder that does
+     not exist yet (the self-test answers the native question: it is made and ONLY it is granted), with the files from
+     memory committed on `main`; a taken name gets `-2`; the new folder works with a guarded command without being
+     opened by hand; both made and recorded in the audit log. A temporary folder, never the person's ~/Projects. */
+  await step("codevProject", async () => {
+    const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
+    const tmp = (await sh("mktemp", ["-d"], { cwd: R.info.home })).stdout.trim();
+    const home = tmp + "/Projects";
+    const before = await inv("codev_project_home", { home }) as { path: string; exists: boolean; granted: boolean };
+    const a = await inv("codev_project_create", { home, name: "selftest-dns", files: [{ path: "Cargo.toml", text: "[package]\nname = \"selftest-dns\"\nversion = \"0.1.0\"\n" }, { path: "src/main.rs", text: "fn main() {}\n" }] }) as { dir: string; name: string; files: number; git: string };
+    const b = await inv("codev_project_create", { home, name: "selftest-dns", files: [] }) as { dir: string; name: string; git: string };
+    const after = await inv("codev_project_home", { home }) as { exists: boolean; granted: boolean };
+    let refused = "";
+    try { await inv("codev_project_create", { home, name: "x", files: [{ path: "../escape", text: "" }] }); } catch (e) { refused = String(e).slice(0, 80); }
+    const branch = (await sh("git", ["-C", a.dir, "rev-parse", "--abbrev-ref", "HEAD"])).stdout.trim();
+    const onDisk = (await sh("cat", [a.dir + "/src/main.rs"])).stdout;
+    const projects = await inv("workspace_projects", { root: a.dir }).then(() => "ok", (e) => String(e).slice(0, 80));
+    const rows = (await projectClient().audit(a.dir, null) as Array<{ origin: string; tool: string | null; call: string | null; outcome: string | null }>)
+      .filter((r) => r.tool === "codev" && r.call === "project.create").map((r) => r.outcome ?? "sent");
+    const out = { before, a, b, after, refused, branch, onDisk, projects, rows };
+    if (before.exists || before.granted || a.name !== "selftest-dns" || a.files !== 2 || a.git !== "committed" || b.name !== "selftest-dns-2" ||
+        b.git !== "initialised" || !after.exists || !after.granted || !refused || branch !== "main" || onDisk !== "fn main() {}\n" ||
+        projects !== "ok" || !rows.includes("ok") || !rows.includes("sent"))
+      throw new Error("codevProject: " + JSON.stringify(out));
+    return out;
+  });
   /* New Project (2026-12-02): cada fase chega à UI enquanto o backend cria (`scaffold://progress`), na app real — um
      nginx (sem dependências) numa pasta temporária. É o último passo: no fim o projecto novo abre-se como workspace. */
   await step("newproject", async () => {

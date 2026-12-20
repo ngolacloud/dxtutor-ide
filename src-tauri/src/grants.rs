@@ -35,12 +35,16 @@ const PATH_COMMANDS: &[(&str, &str)] = &[
 
 /// Commands that decide for themselves: `load_workspace`, `git_clone_plan` and
 /// `project_new_plan` ask the human about a folder that is not granted yet; `pick_folder` takes
-/// no folder.
+/// no folder. ADR-0017: `codev_project_create` asks about its projects folder (`home`) itself
+/// (`Purpose::ProjectsHome`) and makes only a new folder inside it; `codev_project_home` only says
+/// whether that folder exists and is granted.
 const OWN_DECISION: &[&str] = &[
     "load_workspace",
     "pick_folder",
     "git_clone_plan",
     "project_new_plan",
+    "codev_project_home",
+    "codev_project_create",
 ];
 
 /// The most folders remembered (the oldest goes first).
@@ -295,6 +299,10 @@ pub enum Purpose {
     Open,
     /// `git_clone_plan` / `project_new_plan`: create a new folder inside it
     CreateIn,
+    /// `codev_project_create` (ADR-0017): the folder where the Co-Dev makes new projects — asked
+    /// about ITSELF (made when it does not exist yet), so that only it is granted, never the
+    /// folder above it (the home folder)
+    ProjectsHome,
 }
 
 /// The folder the question is about: the folder itself to open; for a new folder, the nearest
@@ -305,6 +313,9 @@ pub fn asked_folder(p: &Path, purpose: Purpose) -> Result<PathBuf, String> {
     }
     if purpose == Purpose::Open {
         return std::fs::canonicalize(p).map_err(|e| format!("{}: {e}", p.display()));
+    }
+    if purpose == Purpose::ProjectsHome {
+        return resolve(p);
     }
     let mut at = p.to_path_buf();
     loop {
@@ -331,6 +342,9 @@ pub async fn ask(app: &tauri::AppHandle, p: &Path, purpose: Purpose) -> Result<(
         return Ok(());
     }
     if std::env::var_os("DXTUTOR_SELFTEST").is_some() {
+        if purpose == Purpose::ProjectsHome {
+            make_home(&real)?;
+        }
         return grants.grant(&real).map(|_| ());
     }
     if !grants.begin_asking(&real) {
@@ -341,6 +355,11 @@ pub async fn ask(app: &tauri::AppHandle, p: &Path, purpose: Purpose) -> Result<(
         Purpose::CreateIn => (
             "Create in folder",
             "Let dxtutor create a new folder inside this one?",
+            "Allow",
+        ),
+        Purpose::ProjectsHome => (
+            "Co-Dev projects folder",
+            "Let the Co-Dev create your new projects in this folder (it is made if it does not exist)?",
             "Allow",
         ),
     };
@@ -361,12 +380,26 @@ pub async fn ask(app: &tauri::AppHandle, p: &Path, purpose: Purpose) -> Result<(
             let _ = tx.blocking_send(ok);
         });
     let ok = rx.recv().await.unwrap_or(false);
+    if ok && purpose == Purpose::ProjectsHome {
+        if let Err(e) = make_home(&real) {
+            grants.end_asking(&real, false)?;
+            return Err(e);
+        }
+    }
     grants.end_asking(&real, ok)?;
     if ok {
         Ok(())
     } else {
         Err(refusal(&real.display().to_string()))
     }
+}
+
+/// Makes the projects folder (ADR-0017) once the human allowed it: never through a symlink.
+pub fn make_home(p: &Path) -> Result<(), String> {
+    if std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(format!("{} is a symbolic link", p.display()));
+    }
+    std::fs::create_dir_all(p).map_err(|e| format!("{}: {e}", p.display()))
 }
 
 #[cfg(test)]
