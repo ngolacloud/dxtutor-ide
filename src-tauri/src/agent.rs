@@ -648,4 +648,22 @@ mod tests {
         );
         assert!(!cancel(&id), "cancelar duas vezes devolve false");
     }
+
+    /// F4 gestor de missões: o payload de `arch_scaffold_preview` (== `arch.scaffold()`) é o
+    /// conjunto de ficheiros que a missão delega como patch isolado — inclui o compose.
+    #[test]
+    fn scaffold_preview_payload_has_compose() {
+        use tutor_eval::arch::{Architecture, Component, Kind};
+        let arch = Architecture {
+            components: vec![Component::new("api", "api", Kind::Service)],
+            ..Default::default()
+        };
+        let files = arch.scaffold(); // exactamente o que arch_scaffold_preview devolve
+        assert!(
+            files.iter().any(|(p, _)| p == "docker-compose.yml"),
+            "sem compose: {:?}",
+            files.iter().map(|(p, _)| p).collect::<Vec<_>>()
+        );
+        assert!(files.iter().any(|(p, _)| p == "services/api/Dockerfile"));
+    }
 }
