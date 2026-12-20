@@ -25,6 +25,7 @@ import { pairState } from "./app/pair-state";
 import { parsePeerMsg, type PeerMsg, type PeerMsgOf, type PeerView, type Role } from "./app/pair-protocol";
 import { workspaceStore } from "./app/store";
 import { buildMenubar } from "./features/menus";
+import { VIEW } from "./app/store/registry";
 
 export {};
 
@@ -113,7 +114,6 @@ declare global {
   const cur: string | null;
   const FS: Record<string, FsEntry>;
   const ROOT: string;
-  const VIEW: Record<string, (...a: any[]) => void>; // as vistas de outros ficheiros (o visualizer) dão os seus parâmetros por este contrato
   const MENUS: Menu[];
   const CMD: CmdEntry[];
   const $: (s: string) => HTMLElement | null;
@@ -547,7 +547,7 @@ function drawCaret(v: ViewMsg): void {
   wrap.appendChild(d);
 }
 const _file = VIEW.file;
-VIEW.file = (t: unknown, host: unknown) => {
+VIEW.file = (t, host) => {
   _file(t, host);
   if (live() && !amDriver()) {
     const ta = $("#ed-ta") as HTMLTextAreaElement | null;
