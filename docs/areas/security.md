@@ -72,6 +72,9 @@ dentro do OWASP Top 10). Regras do S1, todas no Rust e com testes:
   também, e o `git_clone`/`project_new` só criam dentro de uma. Recusa = `FOLDER_NOT_OPENED: …`. Comando novo com uma
   pasta ou um caminho livre: o argumento chama-se `root` (ou entra no `PATH_COMMANDS`) — nunca um nome que o guarda não
   conhece. O terminal, o `exec` e o `run_shell` continuam a ser a shell da pessoa (a barreira contra um script é o CSP).
+  **A pasta dos projectos do Co-Dev (ADR-0017):** o `codev_project_create` pergunta pela PRÓPRIA pasta dos projectos
+  (`Purpose::ProjectsHome`: criada se não existe, e só ela fica autorizada — nunca a `~` de cima) e cria lá dentro só uma
+  pasta nova; ele e o `codev_project_home` estão no `OWN_DECISION`.
   Testes: `cargo test -p dxtutor-ide grants::`.
 - **O que o repositório põe à frente do agente é lido antes de ser confiado (`tutor_agent::integrity`, 2026-12-06).**
   Cada ficheiro das skills (`.dxtutor/skills/<pasta>/`, todos) e dos comandos (`.dxtutor/commands/*.md`) do projecto, e o

@@ -262,6 +262,16 @@ turno a andar; o aviso «entrou no turno» vai ao chat. Sem turno a correr, `fal
 chegou depois do último pedido é dita no fim («envia-o outra vez»). Testes: `cargo test -p tutor-agent --test agent_loop
 a_message_written_during_the_turn`, `tests/codev.composer.test.ts`, `tests/codev.agent-chat.test.ts` (H7).
 
+### O Co-Dev abre a pasta do projecto (ADR-0017, `src-tauri/src/codev_project.rs`)
+
+Na app desktop o Co-Dev trabalha sempre numa pasta do disco. Sem pasta aberta, um pedido que precisa de código cria
+`<pasta dos projectos>/<nome>` e a conversa continua lá (D2). A D1 é o Rust: `codev_project_home` (a pasta por omissão:
+a primeira que existe de `~/Projects`, `~/projects`, `~/Code`, `~/code`, `~/workspaces`, `~/src`, senão `~/Projects`) e
+`codev_project_create(home?, name, files)` — o nome do Novo projecto (`check_project_name`), `-2`, `-3`… quando ocupado
+(nunca uma pasta com ficheiros), os ficheiros que a janela tinha na memória com os limites do carregador, `git init` em
+`main` (commit `chore: scaffold` só com ficheiros), auditado (`codev`/`project.create`) antes e com o resultado. Testes:
+`cargo test -p dxtutor-ide --lib codev_project grants::` e o passo `codevProject` do auto-teste.
+
 ### Mapa de agentes (`domain/agent-map.ts`, `application/agent-map.ts`, `ui/agent-map-view.ts`)
 
 O chip «● N agentes» do compositor abre um modal com a sessão da conversa (raiz, à esquerda) e os seus agentes

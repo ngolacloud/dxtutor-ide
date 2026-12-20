@@ -40,6 +40,7 @@ fica escrita com o que falhou até ser corrigida.
 | [0014](ADR-0014-project-backlog-colaboracao.md) | Project, backlog e colaboração | **em curso** |
 | [0015](ADR-0015-platform-sre.md) | Platform, DevOps e SRE | **em curso** |
 | [0016](ADR-0016-depurador-python-go.md) | O depurador para Python e Go | aceite, por começar |
+| [0017](ADR-0017-codev-abre-o-projecto.md) | O Co-Dev abre a pasta do projecto sozinho e a conversa continua | **em curso** (passou à frente: o Co-Dev parava sem pasta aberta, 2026-12-20) |
 
 **Ordem** (decisão do dono, 2026-12-16): 0009 → 0010 → 0011 → 0012 → 0013 → 0014 → 0015 → 0016. Uma fatia de outro
 ADR pode passar à frente quando é um defeito que bloqueia o trabalho; diz-se no PR.
