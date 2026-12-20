@@ -30,7 +30,7 @@ function promptBase(): string {return `<span class="pr"><span>${USER}</span><spa
 window.promptHTML = function(){const d=desktopPorts.terminal;return d?d.promptHTML(promptBase):promptBase();};
 export function newInput(nofocus?:boolean){const t=$('#term'),old=$('#inputwrap');if(old)old.remove();const w=document.createElement('div');w.id='inputwrap';w.className='line inputline';w.innerHTML=promptHTML()+'<input id="cmd" autocomplete="off" spellcheck="false"/>';if(!t)return;t.appendChild(w);const c=$('#cmd');if(c){c.onkeydown=onKey;if(!nofocus)c.focus({preventScroll:true});}scrollTerm();}
 function termRefreshPrompt(){const c=$('#cmd') as HTMLInputElement|null,v=c?c.value:'';newInput(true);const n=$('#cmd') as HTMLInputElement|null;if(n)n.value=v;}
-function termExecBase(v: string): unknown {echoCmd(v);const[cmd,...a]=v.trim().split(/\s+/);let r=null;if((XC as any)[cmd])r=(XC as any)[cmd](a,v);else echo('<span class="er">'+txe('notFound',{cmd:esc(cmd)})+'</span> <span class="dim">'+txe('notFoundNote')+'</span>');newInput(true);return r;}
+function termExecBase(v: string): unknown {echoCmd(v);const[cmd,...a]=v.trim().split(/\s+/);const xc=XC as Record<string,((a:string[],v:string)=>unknown)|undefined>;let r=null;if(xc[cmd])r=xc[cmd]!(a,v);else echo('<span class="er">'+txe('notFound',{cmd:esc(cmd)})+'</span> <span class="dim">'+txe('notFoundNote')+'</span>');newInput(true);return r;}
 /* o comando com a porta desktop (U4h3): exportado e registado — só a ponte do Co-Dev (avalia antes) o usa (ADR-0004, U7m) */
 export const termExec = function(v: string): unknown {const d=desktopPorts.terminal;return d?d.termExec(v,termExecBase):termExecBase(v);};
 /* o stack (avalia antes) escreve no terminal pelo registo (ADR-0004, U7p1) */
