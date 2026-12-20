@@ -74,6 +74,24 @@ browser (não tem disco: diz-o).
 2. «Acrescenta a opção --json.» Esperado: os blocos no editor, os testes a passar, sem pedir para correr nada à mão.
 3. `/backlog` e `/project` na mesma conversa: o Project nasce na pasta nova.
 
+### Resultado (2026-12-20, pedido do dono: «podes validar»)
+
+Na app real, fora do ecrã, com o Claude Sonnet 5.5, o modo Auto (os blocos e os comandos aprovados como uma pessoa) e
+uma pasta dos projectos temporária; um passo temporário do auto-teste, que não ficou no código. **US$ 0,61 no total**
+(tecto de 0,90), 30 pedidos ao modelo.
+
+| Pedido | Resultado |
+|---|---|
+| 1. «quero criar um CLI em Rust que verifica se um domínio está livre…» (sem pasta aberta) | ✓ a pasta `…/Projects/dns-domain-check` nasceu e abriu-se sozinha e a conversa seguiu no agente, que correu `cargo init` e `cargo add`. ✗ **não ficou código** (só `Cargo.toml` e `.gitignore`): a porta guiada (conjunto 21) pede um requisito ou uma issue antes do código de produção, e o turno acabou aí (49 s, US$ 0,06) |
+| 2. «acrescenta a opção --json…» | ✓ escreveu os requisitos (RF-1, RF-2 em `docs/spec/requirements.md`) e o código: `decision.rs`, `dns.rs` (um cliente DNS sem dependências), `output.rs`, `main.rs`; `cargo test`: **25 passaram** (167 s) |
+| 3. `/backlog …` e `/project kanban` | ✓ `.dxtutor/backlog.json` com épicos e issues; as 3 já feitas trazem a evidência (ficheiros e testes); o `/project` propôs o Project com «Create the Project» (não carregado) |
+| 4. «cria um projecto novo para gerir stocks em Go…» | ✓ nasceu e abriu-se `…/Projects/stock-manager-go` ao lado; `go mod init`, `main.go`, `main_test.go`; `go test`: ok (27 s) |
+
+**Achado:** no projecto que o Co-Dev acaba de criar, o primeiro pedido esbarra na porta guiada: o pedido da pessoa é o
+requisito, mas o agente não o escreveu nem ligou nesse turno. Desta vez foi o segundo pedido a construir tudo. Fica
+para decisão do dono: num projecto criado pelo próprio pedido, o Co-Dev escreve o requisito a partir dele e liga-o
+(`work.bind`) no MESMO turno, e o primeiro pedido já dá código.
+
 ## Riscos
 
 - **Criar pastas sem perguntar:** só dentro da pasta dos projectos que a pessoa autorizou uma vez no diálogo nativo;
