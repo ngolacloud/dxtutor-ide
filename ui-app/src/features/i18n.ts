@@ -216,9 +216,12 @@ export function trText(s:string,toEn?:boolean){const m=s.match(/^(\s*)([\s\S]*?)
   if(r==null)for(const[pt,en,ept,pte]of RULES){const re=toEn?pt:ept,rep=toEn?en:pte;if(re&&rep!=null&&re.test(core)){const x=typeof rep==='string'?core.replace(re,rep):core.replace(re,rep);if(x!==core){r=x;break;}}}
   if(r==null&&toEn&&window.__miss&&/[ãõçáéíóúâêôà]|\b(de|do|da|dos|das|em|para|com|não|uma?|os|as|que|por|ao|ficheiros?|ramo|sem|mais)\b/i.test(core))window.__miss.add(core);
   return r==null?null:m[1]+r+m[3];}
-function trAttrs(el:any){for(const a of['title','placeholder']){if(!el.hasAttribute(a))continue;const v=el.getAttribute(a);el._ta=el._ta||{};el._oa=el._oa||{};if(el._ta[a]!==v)el._oa[a]=v;const r=trText(el._oa[a],LOCALE==='en')||el._oa[a];el._ta[a]=r;if(v!==r)el.setAttribute(a,r);}}
-function trNode(n:any){if(n.nodeType===3){const v=n.nodeValue;if(n._t!==v)n._o=v;if(!/[A-Za-zÀ-ÿ]/.test(n._o))return;const r=trText(n._o,LOCALE==='en')||n._o;n._t=r;if(v!==r)n.nodeValue=r;}
-  else if(n.nodeType===1&&!n.matches(TR_SKIP)){trAttrs(n);for(const c of n.childNodes)trNode(c);}}
+/* o texto de origem e o traduzido de cada atributo e de cada nó de texto, guardados no próprio nó */
+type TrEl = Element & { _ta?: Record<string, string>; _oa?: Record<string, string> };
+type TrText = Node & { _t?: string; _o?: string };
+function trAttrs(el:TrEl){for(const a of['title','placeholder']){if(!el.hasAttribute(a))continue;const v=el.getAttribute(a)!;el._ta=el._ta||{};el._oa=el._oa||{};if(el._ta[a]!==v)el._oa[a]=v;const r=trText(el._oa[a],LOCALE==='en')||el._oa[a];el._ta[a]=r;if(v!==r)el.setAttribute(a,r);}}
+function trNode(n:Node){if(n.nodeType===3){const t=n as TrText,v=t.nodeValue!;if(t._t!==v)t._o=v;if(!/[A-Za-zÀ-ÿ]/.test(t._o!))return;const r=trText(t._o!,LOCALE==='en')||t._o!;t._t=r;if(v!==r)t.nodeValue=r;}
+  else if(n.nodeType===1&&!(n as Element).matches(TR_SKIP)){trAttrs(n as TrEl);for(const c of n.childNodes)trNode(c);}}
 /* Mudar de língua recarrega a interface (ADR-0004, U6c lote 3 — decisão do dono): os textos com chave nascem já na
    língua nova e os pares do motor só servem o texto que ainda não tem chave. Antes de recarregar, grava o que o desktop
    tiver por gravar (autosave); a pasta aberta volta a abrir no arranque (dx-last-folder). Era: traduzir no sítio. */
@@ -226,7 +229,7 @@ function setLocale(l:string){hydrateLocale();window.LOCALE=l;LS.set('locale',l);
   const d=(window as unknown as {DXR?:{flush?:()=>void;idle?:()=>Promise<unknown>}}).DXR;
   Promise.resolve().then(()=>{if(d&&d.flush)d.flush();return d&&d.idle?d.idle():undefined;}).catch(()=>undefined).then(()=>location.reload());}
 function i18nBoot(){hydrateLocale();document.documentElement.lang=LOCALE==='en'?'en':'pt-AO';trNode(document.body);
-  new MutationObserver(ms=>{for(const m of ms){if(m.type==='childList')m.addedNodes.forEach(n=>{const p=(n.nodeType===1?n:n.parentElement) as Element|null;if(p&&!p.closest(TR_SKIP))trNode(n);});else{const p=(m.target.nodeType===1?m.target:m.target.parentElement) as Element|null;if(!p||p.closest(TR_SKIP))continue;m.type==='characterData'?trNode(m.target):trAttrs(m.target);}}}).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['title','placeholder']});}
+  new MutationObserver(ms=>{for(const m of ms){if(m.type==='childList')m.addedNodes.forEach(n=>{const p=(n.nodeType===1?n:n.parentElement) as Element|null;if(p&&!p.closest(TR_SKIP))trNode(n);});else{const p=(m.target.nodeType===1?m.target:m.target.parentElement) as Element|null;if(!p||p.closest(TR_SKIP))continue;if(m.type==='characterData')trNode(m.target);else trAttrs(m.target as TrEl);}}}).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['title','placeholder']});}
 
 /* ── LOCALE window-backed + hidratação preguiçosa (ver nota no cabeçalho) ── */
 if (window.LOCALE == null) window.LOCALE = "en";
@@ -234,7 +237,7 @@ let _locHyd = false;
 function hydrateLocale() {
   if (_locHyd) return;
   _locHyd = true;
-  try { let l = LS ? LS.get("locale", "en") : "en"; if (!LOCALES.some(x => x[0] === l)) l = "en"; window.LOCALE = l; } catch (e) {}
+  try { let l = LS ? LS.get("locale", "en") : "en"; if (!LOCALES.some(x => x[0] === l)) l = "en"; window.LOCALE = l; } catch { /* sem LS: fica «en» */ }
 }
 
 /* ── publicação no window: nomes que o resíduo (app.ts VIEW.settings/CMD),

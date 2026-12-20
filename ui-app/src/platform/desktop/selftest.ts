@@ -2424,10 +2424,26 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (loginRun) agents.dismiss(loginRun.id);
     const calls = (await sh("sh", ["-c", `cat '${fakeDir}/calls' 2>/dev/null; true`])).stdout.trim().split("\n");
     const neverAuth = !calls.includes("authenticate");
-    const out = { startCmd, auth: r0.auth, card, methods, loginCmd, signedIn, loginExited, loginCode: loginRun?.code, retryCmd, live, oldGone, calls };
+    /* ADR-0010 A4: the session that opened got the IDE's MCP server (`dxtutor-ide mcp-serve`); the fake started it,
+       read through the `ide` tool (answered), tried an action that asks the person (refused), and both are audited */
+    type McpGot = { servers?: Array<{ command: string; args: string[] }>; answers?: Array<{ result?: { isError?: boolean; serverInfo?: { name?: string }; tools?: Array<{ name: string }> } }>; exit?: number };
+    const mcpRaw = (await sh("sh", ["-c", `cat '${fakeDir}/mcp.json' 2>/dev/null; true`])).stdout.trim();
+    const mcpGot = (mcpRaw ? JSON.parse(mcpRaw) : {}) as McpGot;
+    const rows = await projectClient().audit(R.root as string, null) as Array<{ tool: string | null; call: string | null; outcome: string | null; path: string | null }>;
+    const mcpRows = rows.filter((r) => r.tool === "acp" && (r.call ?? "").startsWith("mcp.")).map((r) => `${r.call}:${r.outcome}:${r.path}`);
+    const a = mcpGot.answers ?? [];
+    const mcp = {
+      server: mcpGot.servers?.[0] ? [mcpGot.servers[0].command, ...mcpGot.servers[0].args].join(" ") : null,
+      name: a[0]?.result?.serverInfo?.name, tool: a[1]?.result?.tools?.[0]?.name, readOk: a[2]?.result?.isError === false,
+      actionRefused: a[3]?.result?.isError === true, exit: mcpGot.exit, rows: mcpRows,
+    };
+    const mcpOk = !!mcp.server && /dxtutor-ide mcp-serve --root /.test(mcp.server) && mcp.server.includes("--agent gemini-cli") && mcp.name === "dxtutor"
+      && mcp.tool === "ide" && mcp.readOk && mcp.actionRefused && mcp.exit === 0
+      && mcpRows.includes("mcp.workspace.projects:ok:agent gemini-cli") && mcpRows.includes("mcp.incident.open:denied:agent gemini-cli");
+    const out = { startCmd, auth: r0.auth, card, methods, loginCmd, signedIn, loginExited, loginCode: loginRun?.code, retryCmd, live, oldGone, calls, mcp };
     if (!startCmd?.includes("dxtutor-fake-agent/gemini --acp") || !r0.stopped || r0.auth?.agent !== "gemini-cli" || !card || !methods
       || !/dxtutor-fake-agent\/gemini$/.test(loginCmd ?? "") || !signedIn || !loginExited || loginRun?.code !== 0
-      || !retryCmd?.includes("--acp") || !live || !oldGone || !neverAuth || !calls.includes("session/new"))
+      || !retryCmd?.includes("--acp") || !live || !oldGone || !neverAuth || !calls.includes("session/new") || !mcpOk)
       throw new Error("acpAuth: " + JSON.stringify(out));
     return out;
   }

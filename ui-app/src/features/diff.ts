@@ -1,6 +1,6 @@
 /* ═════════ dxtutor IDE — feature: Diff (vista de diferenças + matemática do diff) ═════════
    Feature-folha da reestruturação por funcionalidade. Detém o subsistema DIFF que
-   vivia no monólito `app.ts` (secção `/* diff *​/`): a matemática pura do diff
+   vivia no monólito `app.ts` (secção `/* diff *\/`): a matemática pura do diff
    (`diffLines` LCS + `diffStat`), o corpo do renderer da tab `diff` (agora
    `renderDiffView(t,host)`) e o lançador `openDiff`.
 

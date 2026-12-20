@@ -60,7 +60,7 @@ let _bpsHydrated = false;
 /** Restaura os breakpoints persistidos de `LS` uma única vez. Preguiçoso porque este
  *  módulo avalia antes de app.ts definir `LS`; chamado nas entradas (drawDbg/startDebug
  *  /toggleBp/renderDebugPane), garantindo o Set populado antes do primeiro paintEd. */
-function hydrateBps(): void { if (_bpsHydrated) return; _bpsHydrated = true; try { (lsGet<string[]>("bps6", []) || []).forEach((b) => BPS.add(b)); } catch (e) { /* LS ainda não pronto */ } }
+function hydrateBps(): void { if (_bpsHydrated) return; _bpsHydrated = true; try { (lsGet<string[]>("bps6", []) || []).forEach((b) => BPS.add(b)); } catch { /* LS ainda não pronto */ } }
 const saveBps = (): void => lsSet("bps6", [...BPS]);
 /* A7: a condição, a contagem, a mensagem (logpoint) e o on/off de cada breakpoint — `path:linha` → meta;
    no browser em LS, no desktop também na base do projecto (o motor guarda-os por ficheiro) */

@@ -14,7 +14,7 @@ function copySync(text: string): boolean {
   document.body.appendChild(ta);
   ta.select();
   ta.setSelectionRange(0, text.length);
-  let ok = false;
+  let ok: boolean;
   try { ok = document.execCommand("copy"); } catch { ok = false; }
   ta.remove();
   prev?.focus?.({ preventScroll: true });

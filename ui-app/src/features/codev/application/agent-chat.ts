@@ -15,6 +15,7 @@ import { costUSD, formatUsage } from "../domain/pricing";
 import { proseOnly } from "../domain/prose";
 import { parseSteps, type PlanStep } from "../domain/run-state";
 import { linesInPlan, placeInPlan, plannedLabel, plannedLines } from "../domain/plan-order";
+import type { SubagentStep } from "../domain/agent-map";
 
 /** O turno em curso: cartão, segmentos de texto (um por pedido ao modelo), ferramentas. */
 interface Turn {
@@ -29,6 +30,21 @@ interface Turn {
   hunkPaths: Map<string, string>;
   /** RF-G08: blocks of each call outside the lines the plan gave for their file */
   planOutside: Map<string, number>;
+  /** What each sub-agent (`task` call) has done so far, for the line under its card. */
+  subs: Map<string, SubProgress>;
+}
+
+/** A sub-agent's progress: its role, the tool it runs now, how many it called and the tokens it read and wrote. */
+interface SubProgress {
+  role: string;
+  tool: string;
+  calls: number;
+  tokens: number;
+}
+
+/** Tokens as people read them: 950, 12k, 1.2M. */
+function tokensLabel(n: number): string {
+  return n < 1000 ? String(n) : n < 1_000_000 ? `${Math.round(n / 1000)}k` : `${(n / 1_000_000).toFixed(1)}M`;
 }
 
 /** One line for the validation of Auto's provisional changes. */
@@ -218,7 +234,10 @@ export function makeAgentChat(deps: AgentChatDeps) {
         presenter.agentNote?.(t.card, "question", `Pergunta do Co-Dev (responde na próxima mensagem): ${e.text}`);
         break;
       case "tool_result":
-        if (e.name !== "todo_write") presenter.toolRunResult(toolRef(t, e.id, e.name, ""), !e.is_error, summarizeResult(e.content));
+        if (e.name === "task") subProgress(t, e.id, null, true);
+        // an error says why in full (the reason of a refusal is what the human has to read)
+        // a call refused before it ran has no card yet: name it by the file its blocks were for
+        if (e.name !== "todo_write") presenter.toolRunResult(toolRef(t, e.id, e.name, t.hunkPaths.get(e.id) ?? ""), !e.is_error, summarizeResult(e.content, e.is_error ? 600 : 140));
         break;
       case "usage":
         presenter.agentNote?.(t.card, "usage", formatUsage(deps.model(), e.turn));
@@ -239,6 +258,31 @@ export function makeAgentChat(deps: AgentChatDeps) {
         break;
       }
     }
+  }
+
+  /** A sub-agent's step: the card of its `task` says what it does now (the AI never works out of sight). */
+  function onSubagent(s: string, call: string, step: SubagentStep | null): void {
+    const t = turn;
+    if (!t || s !== session) return;
+    subProgress(t, call, step, false);
+  }
+
+  function subProgress(t: Turn, call: string, step: SubagentStep | null, done: boolean): void {
+    const p = t.subs.get(call) ?? { role: "explorer", tool: "", calls: 0, tokens: 0 };
+    if (step?.type === "started") p.role = step.role;
+    else if (step?.type === "tool_start") {
+      p.calls++;
+      p.tool = (step.name + " " + describeCall(step.name, step.input)).trim().slice(0, 90);
+    } else if (step?.type === "tool_result") p.tool = "";
+    else if (step?.type === "usage")
+      p.tokens += step.turn.input_tokens + step.turn.cache_read_input_tokens + step.turn.cache_creation_input_tokens + step.turn.output_tokens;
+    t.subs.set(call, p);
+    // the card is born with the call (`tool_start`, which the loop sends before the sub-agent starts)
+    const ref = t.tools.get(call);
+    if (!ref) return;
+    const args = { role: p.role, tool: p.tool, n: p.calls, tokens: tokensLabel(p.tokens) };
+    const line = done || !p.calls ? copy(done ? "subDone" : "subStarting", args) : copy(p.tool ? "subRunning" : "subDone", args);
+    presenter.toolProgress?.(ref, line, done);
   }
 
   async function onApproval(s: string, r: ApprovalRequest): Promise<void> {
@@ -264,7 +308,8 @@ export function makeAgentChat(deps: AgentChatDeps) {
       await gateway.approve(s, r.call.id, ok, ok ? undefined : "o humano quer continuar a planear: ajusta o plano");
       return;
     }
-    presenter.toolReason?.(ref, r.reason, r.dangerous);
+    // why the Co-Dev stopped to ask: the line stays after the decision, so it says it was a question
+    presenter.toolReason?.(ref, copy("askedWhy", { reason: r.reason }), r.dangerous);
     const diff = callDiff(r.call.name, r.call.input);
     if (diff && diff.path) {
       presenter.toolDiffLink?.(ref, () => deps.openDiff(diff.path, diff.before, diff.after, "proposta do agente"));
@@ -274,7 +319,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
       { l: "Permitir", v: "allow", pri: true, done: "✓ autorizado por ti" },
     ];
     if (r.suggestedRule && !r.dangerous) {
-      btns.push({ l: "Permitir sempre", v: "always", done: `✓ sempre permitido (${r.suggestedRule})` });
+      btns.push({ l: "Permitir sempre", v: "always", done: copy("allowedAlways", { rule: r.suggestedRule }) });
     }
     btns.push({ l: "Recusar", v: "deny", done: "✗ recusado por ti" });
     // parado enquanto esperava (o gate rejeita) → recusa
@@ -302,6 +347,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
         event: onEvent,
         approval: (s, r) => void onApproval(s, r),
         error: onError,
+        subagent: onSubagent,
       });
     }
   }
@@ -357,6 +403,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
           reasoning: "",
           tools: new Map(),
           hunkPaths: new Map(),
+          subs: new Map(),
           planOutside: new Map(),
           finish: () => {
             fallback = !!tt.noTools;

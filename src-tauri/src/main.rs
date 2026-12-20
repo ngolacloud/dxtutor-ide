@@ -11,6 +11,10 @@ fn main() {
     tutor_eval::git::harden_process_env();
     // H6a: `dxtutor-ide agent -p "…"` runs the Co-Dev headless and exits (the window never opens)
     let args: Vec<String> = std::env::args().collect();
+    // ADR-0010 A4: `dxtutor-ide mcp-serve --root DIR` is the MCP server an ACP agent starts for its session
+    if let Some(code) = dxtutor_ide_lib::mcp_serve::from_args(&args) {
+        std::process::exit(code);
+    }
     if let Some(code) = dxtutor_ide_lib::headless::from_args(&args) {
         std::process::exit(code);
     }

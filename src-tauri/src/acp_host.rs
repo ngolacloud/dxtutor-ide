@@ -355,7 +355,8 @@ pub fn command_line(agent: &str, path: &str) -> Result<(PathBuf, Vec<String>, St
     Ok((program, args, shown))
 }
 
-/// Starts `cmd` as the ACP agent `agent` (label `label`) in `root`: initialize, a new session.
+/// Starts `cmd` as the ACP agent `agent` (label `label`) in `root`: initialize, a new session with the MCP
+/// servers `mcp` (ADR-0010 A4: the IDE's own, [`crate::mcp_serve`]).
 pub fn start_with(
     agent: &str,
     label: &str,
@@ -363,6 +364,7 @@ pub fn start_with(
     cmd: Command,
     shown: String,
     emit: Emit,
+    mcp: Vec<tutor_agent::acp::McpStdio>,
 ) -> Result<Started, String> {
     if !root.is_absolute() || !root.is_dir() {
         return Err(format!("not a folder: {}", root.display()));
@@ -379,7 +381,7 @@ pub fn start_with(
         .map_err(|e| auth_refusal(agent, label, &[], e))?;
     let methods = tutor_agent::acp::auth_methods(&init);
     let session = client
-        .new_session(&root)
+        .new_session_with(&root, &mcp)
         .inspect_err(|_| client.kill())
         .map_err(|e| auth_refusal(agent, label, &methods, e))?;
     let run = Arc::new(Run {
@@ -401,8 +403,10 @@ pub fn start_with(
     })
 }
 
-/// Starts the catalogue's ACP entry point of `agent` in `root`, with the login shell's environment.
-pub fn start(agent: &str, root: &Path, emit: Emit) -> Result<Started, String> {
+/// Starts the catalogue's ACP entry point of `agent` in `root`, with the login shell's environment. With `data`
+/// (the app's data folder, where the Project store lives) the session gets the IDE's MCP server: the agent may
+/// read the specification, the Project and git the way the Co-Dev does, every call audited (ADR-0010 A4).
+pub fn start(agent: &str, root: &Path, emit: Emit, data: Option<&Path>) -> Result<Started, String> {
     let env = crate::shellenv::get();
     let path = env.get("PATH").cloned().unwrap_or_default();
     let (program, args, shown) = command_line(agent, &path)?;
@@ -412,7 +416,13 @@ pub fn start(agent: &str, root: &Path, emit: Emit) -> Result<Started, String> {
     for (k, v) in env {
         cmd.env(k, v);
     }
-    start_with(agent, label, root, cmd, shown, emit)
+    let mcp = match (data, std::env::current_exe(), root.canonicalize()) {
+        (Some(data), Ok(exe), Ok(root)) => {
+            vec![crate::mcp_serve::session_server(&exe, &root, data, agent)]
+        }
+        _ => vec![],
+    };
+    start_with(agent, label, root, cmd, shown, emit, mcp)
 }
 
 fn get(run: &str) -> Result<Arc<Run>, String> {
@@ -549,6 +559,7 @@ for line in sys.stdin:
             cmd(),
             "fake".into(),
             emit.clone(),
+            vec![],
         )
         .unwrap_err();
         let body: Value =
@@ -568,6 +579,7 @@ for line in sys.stdin:
             cmd(),
             "fake".into(),
             emit,
+            vec![],
         )
         .unwrap();
         let e = prompt(&s.run, "hi").unwrap_err();
@@ -599,6 +611,7 @@ for line in sys.stdin:
             fake(dir.path()),
             "fake".into(),
             emit,
+            vec![],
         )
         .unwrap();
         assert_eq!(started.agent_info.as_ref().unwrap()["name"], "fake");
@@ -701,6 +714,7 @@ for line in sys.stdin:
             fake(dir.path()),
             "fake".into(),
             emit,
+            vec![],
         )
         .unwrap();
         let run = started.run.clone();
@@ -786,8 +800,16 @@ for line in sys.stdin:
         });
         let mut cmd = Command::new("python3");
         cmd.arg("-c").arg(SELF_WRITER).current_dir(dir.path());
-        let started =
-            start_with("claude-code", "Fake", dir.path(), cmd, "fake".into(), emit).unwrap();
+        let started = start_with(
+            "claude-code",
+            "Fake",
+            dir.path(),
+            cmd,
+            "fake".into(),
+            emit,
+            vec![],
+        )
+        .unwrap();
         let run = started.run.clone();
         let turn = std::thread::spawn(move || prompt(&run, "make line 2 a word"));
         let mut seen = vec![];

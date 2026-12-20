@@ -53,6 +53,12 @@ const TABLE: &[(&str, Risk)] = &[
     ("kubectl rollout status deploy/api", D),
     ("helm -n prod upgrade api ./chart", D),
     ("kubectl get deploy && npm run deploy", D),
+    // …and a program that only reads or prints names the word, it does not deploy
+    ("ls -la deploy", S),
+    ("cat deploy/k8s/app.yaml", S),
+    ("grep -rn deploy docs", S),
+    ("echo make deploy", S),
+    ("ls deploy && npm run deploy", D),
     ("gh pr list", U),
     ("git merge feature/x", U),
     // ── contornos da regex antiga ──

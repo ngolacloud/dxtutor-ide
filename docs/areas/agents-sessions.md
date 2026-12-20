@@ -53,6 +53,15 @@ chat; 4: pré-visualização localhost e quotas).
   `cargo test -p dxtutor-ide --lib acp_host` (agentes ACP falsos em Python, um deles que escreve sozinho como o do
   Claude), `tests/agents.acp.test.ts`. **Com o agente real** (a conta da pessoa: gasta crédito): `DXTUTOR_REAL_ACP=<o
   comando do adaptador> cargo test -p tutor-agent --test acp_real -- --ignored --nocapture --test-threads=1`.
+- **O que o dxtutor sabe, para o agente (ADR-0010 A4, `src-tauri/src/mcp_serve.rs`):** cada `session/new` leva o
+  servidor MCP do IDE (`acp::McpStdio`: `dxtutor-ide mcp-serve --root <pasta> --data <dados da app> --agent <id>`, stdio;
+  o `main.rs` decide antes da janela). Uma só ferramenta, `ide`, com SÓ as acções que lêem (`mcp_serve::allowed`: as do
+  conjunto 13, o `spec.*` e as de nível `Read` do `ide_tool::ops`); o resto (`work.bind`, `incident.open/add/metrics`,
+  `iac.plan`, `deploy.plan`, `runbook.check`) é recusado — um agente de fora não tem aqui o diálogo de aprovação. Cada
+  chamada, recusadas incluídas, é uma linha da auditoria do Project (`acp`/`mcp.<acção>`, `agent <id>`); sem a linha não
+  há resposta. O que volta passa pela redacção e pelos `.env` da pasta (vai para o modelo de outro fabricante). Testes:
+  `cargo test -p dxtutor-ide --lib mcp_serve`, `--test mcp_serve` (o binário real arrancado por um agente ACP falso) e a
+  parte `mcp` do passo `acpAuth` (o `gemini` falso do `selftest.sh` arranca o servidor que recebe).
 - **Entrar na conta da pessoa (ADR-0010 A1):** um `auth_required` do ACP (-32000), ou as palavras do fabricante («Please
   run /login», «Invalid API key», «not logged in»…), no `initialize`, `session/new` ou `session/prompt`, dá
   `ACP_AUTH_REQUIRED: {agent, label, message, methods}` (`acp::is_auth_error`, `auth_methods`). O separador mostra
