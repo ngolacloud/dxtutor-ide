@@ -62,6 +62,16 @@ export function requestOf(q: string): string {
 /** Um pedido que começa por `/` vai ao agente: precisa sempre de uma pasta. */
 export const isCommand = (q: string): boolean => q.trim().startsWith("/");
 
+/** D5: o projecto nasceu deste pedido, por isso o pedido é o primeiro requisito. A porta guiada (E4) continua: o agente
+ *  escreve o RF-1 a partir do pedido e pede a ligação (`work.bind`, que a pessoa aprova) no MESMO turno, em vez de parar
+ *  a perguntar o que já foi dito — medido ao vivo a 2026-12-20: sem isto, o 1.º pedido acabava sem código. */
+export const FIRST_REQUIREMENT =
+  " This project was created for this request, so the request is its first requirement. Before production code, write " +
+  "it as RF-1 in docs/spec/requirements.md (`## RF-1 — <title>`, `Critérios:` in Dado/Quando/Então taken from what " +
+  "was asked; what only the person can decide goes in the requirement as an open question with a reversible " +
+  "assumption — do not stop to ask what the request already says), bind it with `ide` work.bind " +
+  '{"requirement": "RF-1"} (the person approves it in the chat), then build it in this same turn, with tests.';
+
 /** O que o agente recebe: o pedido da pessoa e, por baixo, o contexto do IDE (a pasta nova e a conversa antes dela). */
 export function continuation(q: string, made: CreatedProject, history: string): string {
   const files = made.files ? ` It already has the ${made.files} file(s) the editor had before the folder existed.` : "";
@@ -70,7 +80,7 @@ export function continuation(q: string, made: CreatedProject, history: string): 
     : "";
   return (
     `${q}\n\n[IDE context] The conversation started with no folder open. The IDE created the project folder ` +
-    `${made.dir} and opened it: you work there now, with your tools (read, edit, bash, run_tests).${files}${before}`
+    `${made.dir} and opened it: you work there now, with your tools (read, edit, bash, run_tests).${files}${FIRST_REQUIREMENT}${before}`
   );
 }
 
@@ -100,6 +110,6 @@ export function besideContext(q: string, made: CreatedProject, previous: string)
   return (
     `${q}\n\n[IDE context] The person asked for a new project. The IDE created the project folder ${made.dir} next to ` +
     `the folder that was open (${previous}) and opened it: you work there now, with your tools (read, edit, bash, ` +
-    `run_tests). It starts empty: nothing of ${previous} is in it.`
+    `run_tests). It starts empty: nothing of ${previous} is in it.${FIRST_REQUIREMENT}`
   );
 }
