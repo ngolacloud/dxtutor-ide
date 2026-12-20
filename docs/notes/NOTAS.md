@@ -8,7 +8,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 
 - [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 18 acções
 - [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 7 acções
-- [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 9 acções
+- [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
 - [Project](#project) — 15 acções
 - [Testes](#testes) — 1 acção
@@ -830,6 +830,7 @@ Ajuda a perceber e a melhorar o ficheiro aberto sem sair do editor. O Explain e 
 | [Code review](#code-review) | barra do editor «Code review» · Ctrl+K R · paleta: «Co-Dev: Code Review» |
 | [Revisão com IA](#revisao-com-ia) | painel Code review › separador «Revisão com IA» · tab de Code review › «Rever com IA» |
 | [Corrigir com IA (um achado)](#corrigir-com-ia-um-achado) | cartão de um achado › «Corrigir com IA» |
+| [Rever uma sugestão no código](#rever-uma-sugestao-no-codigo) | documento do Explain › bloco de código com linhas (L12–L20) › «Rever no código» |
 | [Aplicar uma sugestão do Explain](#aplicar-uma-sugestao-do-explain) | documento do Explain › bloco de código › «Aplicar» |
 | [Código melhorado: Rever no editor, Diferenças / Código, Copiar, Aceitar, Recusar, Reverter](#codigo-melhorado-rever-no-editor-diferencas-codigo-copiar-aceitar-recusar-reverter) | cartão «Código melhorado» no painel |
 | [Aceitar e testar: onde quebrou e como corrigir](#aceitar-e-testar-onde-quebrou-e-como-corrigir) | cartão «Código melhorado» › «Aceitar e testar» · «Correr os testes outra vez» |
@@ -940,6 +941,38 @@ Pede ao modelo a correcção de UM achado: a causa, a correcção e o ficheiro i
 1. O pedido foca a linha e o título do achado; o resto é igual à revisão com IA (o ficheiro corrigido no bloco `improved`).
 
 <sub>Cobre: `cr:fix-ai`</sub>
+
+### Rever uma sugestão no código
+
+**Onde:** documento do Explain › bloco de código com linhas (L12–L20) › «Rever no código»
+
+Uma sugestão que diz as linhas que substitui leva os números REAIS do ficheiro, o rótulo «L12–L20» abre o ficheiro nessas linhas, e «Rever no código» põe-na no sítio e dá-te a decisão no editor, bloco a bloco — sem pedir nada ao modelo.
+
+**Como usar**
+
+1. No documento do Explain, um bloco com o rótulo «L12–L20» é uma sugestão que sabe onde vai.
+2. Carrega no rótulo para só ires ver o sítio; carrega em «Rever no código» para a pôr lá.
+3. No editor, aceita (✓) ou rejeita (✗) cada bloco: só o que aceitares fica escrito.
+4. O Ctrl+Z desfaz o que aceitaste.
+
+**Fluxo (por dentro)**
+
+1. O pedido do Explain manda o modelo pôr em cada sugestão as linhas que ela substitui, no info do bloco (```rust L12-L20); sem isso, o bloco fica como qualquer outro.
+2. `domain/suggestion.ts` lê o alvo (do bloco, ou da última linha citada na prosa antes dele) e confere-o contra o ficheiro.
+3. Antes de escrever, confere se aquelas linhas ainda são as que a explicação viu; se andaram, procura esse texto no ficheiro actual e só avança se o encontrar uma vez.
+4. O ficheiro com a sugestão no sítio vai para a MESMA revisão de hunks do Co-Dev (`proposeInEditor`); nada se escreve por fora do editor.
+
+**Dicas**
+
+- Uma sugestão já aplicada mostra «✓ Aplicado» e não se aplica outra vez.
+- Os blocos de comandos e de saída (bash, texto, JSON…) nunca ganham alvo.
+
+**Limites**
+
+- Sem o editor de propostas (no browser) o bloco mostra as linhas reais mas não há «Rever no código».
+- Se mexeres no ficheiro depois da explicação e o texto daquelas linhas já não existir, não se escreve nada: pede a explicação outra vez.
+
+<sub>Cobre: `cr:block-review`</sub>
 
 ### Aplicar uma sugestão do Explain
 

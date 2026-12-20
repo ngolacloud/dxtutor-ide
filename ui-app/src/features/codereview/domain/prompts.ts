@@ -26,7 +26,7 @@ const clip = (s: string) => (s.length > MAX ? s.slice(0, MAX) + "\n… (truncate
 /** O ficheiro cabe inteiro no pedido? Se não, o modelo só vê o princípio e NÃO pode devolvê-lo inteiro
  *  (perderia o fim): os pedidos trocam o bloco `improved` por trechos citando as linhas. */
 export const fitsWhole = (content: string): boolean => content.length <= MAX;
-const PARTIAL = "The file is too large to rewrite here (you only see its beginning): do NOT write the whole file and do NOT use an `improved` block. Show each change as a short fenced snippet that cites the lines it replaces (L12-L20).";
+const PARTIAL = "The file is too large to rewrite here (you only see its beginning): do NOT write the whole file and do NOT use an `improved` block. Show each change as a fenced snippet whose info string is the language followed by the lines it replaces (```rust L12-L20), containing exactly what those lines become.";
 
 export interface ExplainRequest {
   path: string;
@@ -47,7 +47,7 @@ Structure (use these sections, as markdown headings, in this order; skip one onl
 ## How it works — the flow, step by step, citing lines as L12 or L12-L20.
 ## Key pieces — a bullet list of the important functions/types/values, each with its line (L12) and one line on its role.
 ## Watch out — concrete risks, edge cases and bugs, each with its line. Say so if there are none.
-## Suggestions — small, concrete improvements (show short code snippets in fenced blocks with the language).
+## Suggestions — small, concrete improvements. Put each one in a fenced block whose info string is the language followed by the lines it replaces: \`\`\`${fenceLang(r.ext)} L12-L20 (or L12 for a single line). The block is exactly what those lines become — complete and correctly indented, never a fragment or a diff. Leave the range out only when the snippet replaces nothing in this file (a new file, a command, an example).
 
 Be concrete and brief; no filler, no restating the code line by line. ${LANG_RULE[r.lang]}
 
