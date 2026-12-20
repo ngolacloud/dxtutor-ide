@@ -2250,7 +2250,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const { agentStore } = await import("../../app/store");
     const tmp = (await sh("mktemp", ["-d"], { cwd: R.info.home })).stdout.trim();
     const home = tmp + "/Projects";
-    const prev = { root: R.root, provider: agentStore.provider, home: localStorage.getItem("dx.codevProjectsHome") };
+    const prev = { root: R.root, provider: agentStore.provider, home: localStorage.getItem("dx.codevProjectsHome"), legacy: localStorage.getItem("dx2.codevLegacy") };
     localStorage.setItem("dx.codevProjectsHome", home);
     agentStore.provider = "ollama";
     /* no folder open: the window holds one file in memory (what the old chat wrote before there was a folder) */
@@ -2265,7 +2265,22 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const cardText = [...document.querySelectorAll("#ag-msgs .cdv-auto-project")].map((e) => e.textContent ?? "").pop() ?? "";
       const log = made ? (await sh("git", ["-C", made.dir, "log", "--oneline", "-1"])).stdout.trim() : "";
       out = { kind: r.kind, made, root: R.root, inFs: (FS[ROOT + "src/lib.rs"]?.content ?? null), availableBefore, availableAfter: codevEngine.agentAvailable(), cardText: cardText.slice(0, 200), log };
+      /* D3: in the new folder, /project with no backlog says /backlog first — read on disk, no agent turn */
+      const projectFirst = await codevEngine.agentBacklog("/project scrum");
+      const backlogCard = [...document.querySelectorAll("#ag-msgs .cdv-engine-reason")].map((e) => e.textContent ?? "").pop() ?? "";
+      /* D3: the old Co-Dev on → the reason and «Use the agent», which turns it off */
+      localStorage.setItem("dx2.codevLegacy", "true");
+      const legacyAvailable = codevEngine.agentAvailable();
+      const legacyWhy = codevEngine.whyNot("/debug");
+      codevEngine.fixEngine("legacy", () => undefined);
+      const legacyFixed = codevEngine.agentAvailable();
+      /* D3: the projects folder in Settings (now granted: the project was made in it) */
+      const host = document.createElement("div");
+      codevEngine.projectsHome(host);
+      for (let i = 0; i < 50 && !host.querySelector("code"); i++) await new Promise((r2) => setTimeout(r2, 100));
+      out = { ...out, projectFirst, backlogCard: backlogCard.slice(0, 200), legacyAvailable, legacyWhy: legacyWhy.slice(0, 200), legacyFixed, settings: (host.textContent ?? "").slice(0, 300) };
     } finally {
+      if (prev.legacy === null) localStorage.removeItem("dx2.codevLegacy"); else localStorage.setItem("dx2.codevLegacy", prev.legacy);
       agentStore.provider = prev.provider;
       if (prev.home === null) localStorage.removeItem("dx.codevProjectsHome"); else localStorage.setItem("dx.codevProjectsHome", prev.home);
       if (prev.root) await R.open!(prev.root);
@@ -2273,7 +2288,10 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const made = out.made as { dir: string; name: string; files: number } | null;
     if (out.kind !== "opened" || !made || !made.dir.startsWith(home + "/") || made.files !== 1 || out.root !== made.dir ||
         out.inFs !== "pub fn hello() {}\n" || out.availableBefore !== false || out.availableAfter !== true ||
-        !String(out.cardText).includes(made.dir) || !/chore: scaffold/.test(String(out.log)))
+        !String(out.cardText).includes(made.dir) || !/chore: scaffold/.test(String(out.log)) ||
+        out.projectFirst !== true || !String(out.backlogCard).includes(".dxtutor/backlog.json") ||
+        out.legacyAvailable !== false || !/old Co-Dev|Co-Dev antigo/.test(String(out.legacyWhy)) || out.legacyFixed !== true ||
+        !String(out.settings).includes(home) || !/allowed|autorizada/.test(String(out.settings)))
       throw new Error("codevAuto: " + JSON.stringify(out));
     return { ...out, reopened: R.root === prev.root };
   });

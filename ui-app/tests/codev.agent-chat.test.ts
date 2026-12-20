@@ -540,9 +540,12 @@ test("F8: modelo sem tool calling nativo → send devolve false e esse modelo pa
   expect(t.calls.some((c) => c.startsWith("error"))).toBe(false);
   expect(t.gateway.close).toHaveBeenCalledWith("S1");
   expect(t.chat.available()).toBe(false);
+  // ADR-0017 D3: the reason is said, not guessed
+  expect(t.chat.missing()).toBe("tools");
   // outro modelo do mesmo provedor continua no agente
   t.prov.model = "qwen2.5-coder:14b";
   expect(t.chat.available()).toBe(true);
+  expect(t.chat.missing()).toBeNull();
   // um erro normal continua a ser erro (e send devolve true: não há reenvio)
   t.setScript(() => t.h().error("S1", "HTTP 401: chave inválida"));
   expect(await t.chat.send("x")).toBe(true);
@@ -677,8 +680,6 @@ test("/debug is the command, not a word in a sentence", async () => {
   expect(debugCommand("  /debug")).toBe(true);
   expect(debugCommand("/debugger")).toBe(false);
   expect(debugCommand("please /debug this")).toBe(false);
-  const { CODEV_DEBUG_MESSAGES } = await import("../src/features/codev/ui/debug-messages");
-  expect(Object.keys(CODEV_DEBUG_MESSAGES.ptAO)).toEqual(Object.keys(CODEV_DEBUG_MESSAGES.en));
 });
 
 test("conjunto 23 (A2): /pricing abre sempre uma sessão de preço nova; nem a de depuração nem a normal a têm", async () => {
@@ -704,8 +705,6 @@ test("/pricing is the command, not a word in a sentence", async () => {
   expect(pricingCommand(" /pricing")).toBe(true);
   expect(pricingCommand("/pricings")).toBe(false);
   expect(pricingCommand("what about /pricing")).toBe(false);
-  const { CODEV_PRICING_MESSAGES } = await import("../src/features/codev/ui/pricing-messages");
-  expect(Object.keys(CODEV_PRICING_MESSAGES.ptAO)).toEqual(Object.keys(CODEV_PRICING_MESSAGES.en));
 });
 
 test("conjunto 9: a sessão nova é de arquitectura conforme as deps, com o primeiro pedido", async () => {

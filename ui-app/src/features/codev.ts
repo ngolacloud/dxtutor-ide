@@ -44,12 +44,9 @@ import { isDesktop } from "../platform/tauri/core";
 import { currentLocale, translator } from "../app/i18n";
 import { CODEV_ENGINE_MESSAGES } from "./codev/application/messages";
 import { CODEV_CHAT_MESSAGES } from "./codev/ui/chat-messages";
-import { BACKLOG_MESSAGES } from "./codev/ui/backlog-messages";
 import { backlogCommand } from "./codev/domain/backlog";
 import { debugCommand } from "./codev/domain/debug";
-import { CODEV_DEBUG_MESSAGES } from "./codev/ui/debug-messages";
 import { pricingCommand } from "./codev/domain/pricing-command";
-import { CODEV_PRICING_MESSAGES } from "./codev/ui/pricing-messages";
 import { cacheHitPercent } from "./codev/domain/pricing";
 import {
   codevEngine,
@@ -79,9 +76,6 @@ import { services } from "../app/services";
 import type { ChatMessage } from "../app/store/agent";
 
 const tc = translator(CODEV_CHAT_MESSAGES);
-const tb = translator(BACKLOG_MESSAGES);
-const td = translator(CODEV_DEBUG_MESSAGES);
-const tpr = translator(CODEV_PRICING_MESSAGES);
 
 /* ───── dados de config/estado do Co-Dev: exportados; o config e a ponte (avaliam antes) lêem-nos pelo registo (U7j) ───── */
 export const ROLE: Record<string, string> = { plan: 'Planeador', code: 'Programador', review: 'Revisor', judge: 'Juiz', local: 'Privado / offline' };
@@ -212,38 +206,38 @@ function handlePrompt(q: string, images?: Array<{ name: string; data: string }>)
   if (/^\/plano(\s|$)/.test(q)) {
     const pedido = q.replace(/^\/plano\s*/, '');
     if (!pedido) { user(q); card('co-dev', tc('planUsage', { example: `<code>${esc(tc('planExample'))}</code>` })); return; }
-    if (!codevEngine.agentPlan(pedido) && !codevEngine.autoProject(q, () => handlePrompt(q))) { user(q); card('co-dev', tc('needsDesktopPlan')); }
+    if (!codevEngine.agentPlan(pedido) && !codevEngine.autoProject(q, () => handlePrompt(q))) { user(q); card('co-dev', codevEngine.whyNot('/plano')); }
     return;
   }
   if (backlogCommand(q)) {
     // /backlog and /project (toolset 11): a backlog session; the backend expands the command. ADR-0017: with no
     // folder open the Co-Dev makes the project's folder first and runs the command again
-    if (!codevEngine.agentBacklog(q) && !codevEngine.autoProject(q, () => handlePrompt(q))) { user(q); card('co-dev', tb('needsDesktop')); }
+    if (!codevEngine.agentBacklog(q) && !codevEngine.autoProject(q, () => handlePrompt(q))) { user(q); card('co-dev', codevEngine.whyNot(q.trim().split(/\s/)[0])); }
     return;
   }
   if (debugCommand(q)) {
     // /debug (A1, toolset 22): a debugging session with the real debugger; the backend expands the command
-    if (!codevEngine.agentDebug(q) && !codevEngine.autoProject(q, () => handlePrompt(q))) { user(q); card('co-dev', td('needsDesktop')); }
+    if (!codevEngine.agentDebug(q) && !codevEngine.autoProject(q, () => handlePrompt(q))) { user(q); card('co-dev', codevEngine.whyNot('/debug')); }
     return;
   }
   if (pricingCommand(q)) {
     // /pricing (A2, toolset 23): a pricing session with the host's arithmetic; the backend expands the command
-    if (!codevEngine.agentPricing(q) && !codevEngine.autoProject(q, () => handlePrompt(q))) { user(q); card('co-dev', tpr('needsDesktop')); }
+    if (!codevEngine.agentPricing(q) && !codevEngine.autoProject(q, () => handlePrompt(q))) { user(q); card('co-dev', codevEngine.whyNot('/pricing')); }
     return;
   }
   if (q === '/comandos') {
     user(q);
-    if (!codevEngine.agentCommands()) card('co-dev', tc('needsDesktopCommands'));
+    if (!codevEngine.agentCommands()) card('co-dev', codevEngine.whyNot(q));
     return;
   }
   if (q === '/reverter') {
     user(q);
-    if (!codevEngine.agentRewind()) card('co-dev', tc('needsDesktopRewind'));
+    if (!codevEngine.agentRewind()) card('co-dev', codevEngine.whyNot(q));
     return;
   }
   if (q === '/retomar' || q === '/sessoes' || q === '/sessões') {
     user(q);
-    if (!codevEngine.agentResume()) card('co-dev', tc('needsDesktopResume'));
+    if (!codevEngine.agentResume()) card('co-dev', codevEngine.whyNot(q));
     return;
   }
   if (q === '/test' || q === '/lint') {
@@ -336,6 +330,9 @@ export const renderSettingsPage = (_t: unknown, host: HTMLElement): void => {
   <div class="tbl-wrap" style="margin-top:10px"><table class="tbl"><tr><th>Acção</th><th>Manual</th><th>Assistido</th><th>Auto</th></tr>${POLICY.map(r => `<tr><td>${r[0]}</td>${[1, 2, 3].map(i => `<td class="${i - 1 === mi ? 'on' : 'c'}">${r[i]}</td>`).join('')}</tr>`).join('')}</table></div>
   <h2>Aparência</h2><div class="pgrid">${Object.keys(bridge.themes()).map(n => `<button class="pcard${n === bridge.monolith.theme ? ' sel' : ''}" data-action="set-theme" data-on="${esc(n)}"><div class="ph">${n}${n === bridge.monolith.theme ? '<span class="tag acc">activo</span>' : ''}</div></button>`).join('')}</div>
   <h2>Atalhos de teclado</h2><div class="tbl-wrap">${bridge.commands().filter(c => c[1]).map(c => `<div class="rowline"><span>${c[0]}</span><span class="sp"></span><kbd>${c[1]}</kbd></div>`).join('')}</div></div>`;
+  // ADR-0017 D3: a pasta dos projectos do Co-Dev, a seguir aos provedores (só no desktop: o browser não tem disco)
+  const grid = host.querySelector('.pgrid');
+  if (grid && bridge.isDesktop()) { const home = document.createElement('div'); home.className = 'cdv-projects-home-host'; grid.after(home); codevEngine.projectsHome(home); }
 };
 export const renderManagerPage = (_t: unknown, host: HTMLElement): void => {
   const PROV = bridge.providers(); const usage = bridge.usage();
@@ -399,6 +396,11 @@ const ACTIONS: ActionTable = {
   "open-team": { on: "click", run: () => bridge.openTeam() },
   "open-board": { on: "click", run: () => bridge.openBoard() },
   "open-studio": { on: "click", run: () => bridge.openStudio() },
+  /* ADR-0017 D3: the reason the Co-Dev answers without tools, and what solves it; /backlog first; the projects folder */
+  "engine-fix": { on: "click", run: (e) => codevEngine.fixEngine(e.on, pickModel) },
+  "engine-prefill": { on: "click", run: (e) => codevEngine.prefill(e.on) },
+  "engine-home-pick": { on: "click", run: () => codevEngine.pickProjectsHome() },
+  "engine-home-reset": { on: "click", run: () => codevEngine.resetProjectsHome() },
   /* live hunks in the editor (RF-CODEV-STREAM §8) */
   "hunk-accept": { on: "click", run: (e) => hunkReview.decide(e.on, true) },
   "hunk-reject": { on: "click", run: (e) => hunkReview.decide(e.on, false) },

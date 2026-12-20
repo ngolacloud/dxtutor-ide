@@ -3,7 +3,6 @@ import type { Messages } from "../../../app/i18n";
 
 export const BACKLOG_MESSAGES = {
   en: {
-    needsDesktop: "/backlog and /project need the desktop app, with a folder open and a provider with an agent (Claude, Codex, Gemini or Ollama).",
     backlogTitle: "Backlog «{title}»",
     projectTitle: "Project plan for «{title}»",
     counts: "{epics} epics · {issues} issues · {points} points",
@@ -44,7 +43,6 @@ export const BACKLOG_MESSAGES = {
     doneList: "{n} already built, in Done: {keys}",
   },
   ptAO: {
-    needsDesktop: "O /backlog e o /project precisam da app desktop, com uma pasta aberta e um provedor com agente (Claude, Codex, Gemini ou Ollama).",
     backlogTitle: "Backlog «{title}»",
     projectTitle: "Plano do Project para «{title}»",
     counts: "{epics} épicos · {issues} issues · {points} pontos",
