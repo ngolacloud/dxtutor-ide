@@ -47,6 +47,7 @@ mod learn_complete;
 mod llm;
 mod llm_policy;
 mod lsp;
+pub mod mcp_serve;
 pub mod missions;
 pub mod pair;
 mod place;

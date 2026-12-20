@@ -70,6 +70,24 @@ pub trait Host: Send + Sync + 'static {
     fn update(&self, session: &str, update: &Value);
 }
 
+/// A local MCP server for the agent's session (ACP `McpServerStdio`): the agent starts `command` with `args` and
+/// speaks MCP to it over stdio. No environment is passed: what the server needs is on its command line.
+#[derive(Clone, Debug, PartialEq)]
+pub struct McpStdio {
+    pub name: String,
+    pub command: String,
+    pub args: Vec<String>,
+}
+
+/// The params of a `session/new` in `cwd` with the MCP servers `mcp`.
+pub fn new_session_params(cwd: &Path, mcp: &[McpStdio]) -> Value {
+    let servers: Vec<Value> = mcp
+        .iter()
+        .map(|m| json!({"name": m.name, "command": m.command, "args": m.args, "env": []}))
+        .collect();
+    json!({"cwd": cwd.display().to_string(), "mcpServers": servers})
+}
+
 /// One choice of a permission request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -279,15 +297,17 @@ impl Client {
         }
     }
 
-    /// `session/new` in `cwd` (absolute), without MCP servers: the session id. When the agent offers a
+    /// `session/new` in `cwd` (absolute), without MCP servers: [`Client::new_session_with`].
+    pub fn new_session(&self, cwd: &Path) -> Result<String, String> {
+        self.new_session_with(cwd, &[])
+    }
+
+    /// `session/new` in `cwd` (absolute) with the stdio MCP servers `mcp`: the session id. When the agent offers a
     /// mode that asks before each edit ([`asking_mode`]) and does not start in it, the session is put in
     /// it — an agent that writes the disk itself (Claude Code's adapter does) then asks first, and the
     /// host shows the edit as hunks ([`edit_of`]). A switch the agent refuses fails the session.
-    pub fn new_session(&self, cwd: &Path) -> Result<String, String> {
-        let r = self.request(
-            "session/new",
-            json!({"cwd": cwd.display().to_string(), "mcpServers": []}),
-        )?;
+    pub fn new_session_with(&self, cwd: &Path, mcp: &[McpStdio]) -> Result<String, String> {
+        let r = self.request("session/new", new_session_params(cwd, mcp))?;
         let session = r["sessionId"]
             .as_str()
             .map(str::to_string)
@@ -886,6 +906,22 @@ impl EditorWrites {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_session_carries_the_stdio_mcp_servers() {
+        let none = new_session_params(Path::new("/p"), &[]);
+        assert_eq!(none, json!({"cwd": "/p", "mcpServers": []}));
+        let m = McpStdio {
+            name: "dxtutor".into(),
+            command: "/bin/dx".into(),
+            args: vec!["mcp-serve".into(), "--root".into(), "/p".into()],
+        };
+        let v = new_session_params(Path::new("/p"), &[m]);
+        assert_eq!(
+            v["mcpServers"],
+            json!([{"name": "dxtutor", "command": "/bin/dx", "args": ["mcp-serve", "--root", "/p"], "env": []}])
+        );
+    }
 
     #[test]
     fn an_auth_error_is_the_code_or_the_vendors_words() {

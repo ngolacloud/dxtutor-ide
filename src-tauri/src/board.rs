@@ -752,7 +752,7 @@ pub fn record_ide_audit(app: &AppHandle, root: &str, entry: &IdeAudit) -> Result
 /// workspace) or of the workspace's own — also when the project is no folder (it was moved meanwhile), so
 /// that the row is not lost. Who acts and the secrets to mask are always the workspace's, as in the rows the
 /// backend writes for the same operation (`codev_worktree::record`).
-fn record_ide_audit_in(
+pub(crate) fn record_ide_audit_in(
     st: &mut ProjectStore,
     root: &str,
     project: Option<&str>,
