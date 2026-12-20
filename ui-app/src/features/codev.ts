@@ -212,22 +212,23 @@ function handlePrompt(q: string, images?: Array<{ name: string; data: string }>)
   if (/^\/plano(\s|$)/.test(q)) {
     const pedido = q.replace(/^\/plano\s*/, '');
     if (!pedido) { user(q); card('co-dev', tc('planUsage', { example: `<code>${esc(tc('planExample'))}</code>` })); return; }
-    if (!codevEngine.agentPlan(pedido)) { user(q); card('co-dev', tc('needsDesktopPlan')); }
+    if (!codevEngine.agentPlan(pedido) && !codevEngine.autoProject(q, () => handlePrompt(q))) { user(q); card('co-dev', tc('needsDesktopPlan')); }
     return;
   }
   if (backlogCommand(q)) {
-    // /backlog and /project (toolset 11): a backlog session; the backend expands the command
-    if (!codevEngine.agentBacklog(q)) { user(q); card('co-dev', tb('needsDesktop')); }
+    // /backlog and /project (toolset 11): a backlog session; the backend expands the command. ADR-0017: with no
+    // folder open the Co-Dev makes the project's folder first and runs the command again
+    if (!codevEngine.agentBacklog(q) && !codevEngine.autoProject(q, () => handlePrompt(q))) { user(q); card('co-dev', tb('needsDesktop')); }
     return;
   }
   if (debugCommand(q)) {
     // /debug (A1, toolset 22): a debugging session with the real debugger; the backend expands the command
-    if (!codevEngine.agentDebug(q)) { user(q); card('co-dev', td('needsDesktop')); }
+    if (!codevEngine.agentDebug(q) && !codevEngine.autoProject(q, () => handlePrompt(q))) { user(q); card('co-dev', td('needsDesktop')); }
     return;
   }
   if (pricingCommand(q)) {
     // /pricing (A2, toolset 23): a pricing session with the host's arithmetic; the backend expands the command
-    if (!codevEngine.agentPricing(q)) { user(q); card('co-dev', tpr('needsDesktop')); }
+    if (!codevEngine.agentPricing(q) && !codevEngine.autoProject(q, () => handlePrompt(q))) { user(q); card('co-dev', tpr('needsDesktop')); }
     return;
   }
   if (q === '/comandos') {

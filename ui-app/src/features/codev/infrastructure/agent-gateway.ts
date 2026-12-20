@@ -17,6 +17,16 @@ import * as bridge from "./legacy-bridge";
 export const agentGateway: AgentGateway = {
   available: () =>
     isDesktop() && !!bridge.diskRoot() && isAgentProvider(bridge.monolith.activeProvider) && bridge.agentV2Enabled(),
+  missing: () =>
+    !isDesktop()
+      ? "browser"
+      : !bridge.agentV2Enabled()
+        ? "legacy"
+        : !isAgentProvider(bridge.monolith.activeProvider)
+          ? "provider"
+          : !bridge.diskRoot()
+            ? "folder"
+            : null,
   start: (o) =>
     ipc.startAgent({
       root: o.root,

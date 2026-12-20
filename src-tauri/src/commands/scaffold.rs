@@ -725,3 +725,29 @@ pub async fn codev_project_create(
     .await
     .map_err(|e| format!("create task failed: {e}"))?
 }
+
+/// ADR-0017 D2: does a request made with no folder open need a project, and its folder's name — the
+/// light model of the Co-Dev's provider (the model-call policy applies), or a rule when there is no
+/// model or its answer does not parse. Never fails: the Co-Dev must not stop here.
+#[tauri::command]
+pub async fn codev_project_intent(
+    app: AppHandle,
+    request: String,
+    context: Option<String>,
+    provider: String,
+    model: Option<String>,
+) -> Result<crate::codev_project::Intent, String> {
+    use tauri::Manager;
+    let config = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::codev_project::intent(
+            &config,
+            &request,
+            context.as_deref().unwrap_or(""),
+            &provider,
+            model.as_deref(),
+        )
+    })
+    .await
+    .map_err(|e| format!("intent task failed: {e}"))
+}

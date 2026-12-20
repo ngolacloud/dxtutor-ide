@@ -22,7 +22,7 @@ import { changeSetsSignal } from "../../app/change-sets-signal";
 import { parseAgentEvent, type AgentEvent } from "./domain/agent-events";
 /** The session id of the hunks mirrored from the PairCode host (RF-S09). */
 const MIRROR = "pair-mirror";
-import { presenter, gate, beat } from "./ui/chat-view";
+import { presenter, gate, beat, user as userBubble } from "./ui/chat-view";
 import { makeDoTool } from "./application/tool-executor";
 import { makeLiveChat } from "./application/live-chat";
 import { makeAgentChat } from "./application/agent-chat";
@@ -85,6 +85,11 @@ const imageCopy = translator(CODEV_IMAGE_MESSAGES);
 const replyLanguage = currentLocale;
 import type { Decision, Mode } from "./domain/types";
 import { makeTurnDiffPanel } from "./ui/turn-diff-panel";
+import { makeAutoProject } from "./application/auto-project";
+import { autoProjectGateway } from "./infrastructure/auto-project";
+import { autoProjectStatus } from "./ui/auto-project-view";
+import { CODEV_AUTO_PROJECT_MESSAGES } from "./ui/auto-project-messages";
+import { continuation } from "./domain/auto-project";
 
 /* fase 3: o diff de um turno, num painel à direita do editor (um só para todas as conversas) */
 const turnDiffPanel = makeTurnDiffPanel({
@@ -623,11 +628,49 @@ services.codevReview = {
   },
 };
 
+/* ADR-0017 D2: na app desktop sem pasta aberta, o Co-Dev cria e abre a pasta do projecto sozinho e a conversa continua
+   no agente v2 (nunca recua em silêncio para o chat sem ferramentas por falta de uma pasta) */
+const autoProjectT = translator(CODEV_AUTO_PROJECT_MESSAGES);
+const autoProject = makeAutoProject({
+  intent: (request, context) => autoProjectGateway.intent(request, context, bridge.monolith.activeProvider, activeModel() || null),
+  create: (name, files) => autoProjectGateway.create(name, files),
+  open: (dir) => autoProjectGateway.open(dir),
+  ready: () => agentChat().available(),
+  files: () => bridge.files(),
+  root: () => bridge.root(),
+  history: () => bridge.chat(),
+  user: (q) => userBubble(q),
+  status: () => autoProjectStatus(autoProjectT),
+  sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+});
+/** Só falta a pasta: o resto (desktop, fornecedor com agente, o agente v2 ligado) está lá. */
+const onlyFolderMissing = (): boolean => agentGateway.missing?.() === "folder";
+
+/** ADR-0017: a `/comando` que precisa do agente e não tem pasta → cria-a e volta a correr o comando (`rerun`).
+ *  `false` quando falta outra coisa que a pasta (quem chama diz porquê). */
+const autoProjectCommand = (q: string, rerun: () => void): boolean => {
+  if (!onlyFolderMissing()) return false;
+  void autoProject.prepare(q, { showUser: false }).then((r) => {
+    if (r.kind === "opened") rerun();
+  });
+  return true;
+};
+
 /** Conversa livre: o agente v2 quando disponível (desktop + pasta real + Claude/Codex/
  *  Gemini/Ollama), senão o harness antigo (protótipo, a flag `dx2.codevLegacy`, ou um modelo
- *  sem tool calling nativo — descoberto no 1.º pedido, a mensagem é reenviada por aqui). */
+ *  sem tool calling nativo — descoberto no 1.º pedido, a mensagem é reenviada por aqui). Sem pasta
+ *  aberta na app desktop, o Co-Dev cria-a primeiro (ADR-0017). */
 const chat = async (q: string, images?: AgentImage[]): Promise<void> => {
   const c = agentChat();
+  if (!c.available() && onlyFolderMissing()) {
+    const r = await autoProject.prepare(q, { showUser: true });
+    if (r.kind === "opened") {
+      await agentChat().send(q, images, { echoed: true, text: continuation(q, r.made, r.history) });
+      return;
+    }
+    if (r.kind === "question") return liveChat(q, { echoed: true }); // a pergunta solta: respondida sem criar nada
+    return; // falhou (o cartão diz porquê) ou já há uma a preparar
+  }
   // H5c: images go only to the agent v2 (the old harness is text): said, and the text goes on
   if (!c.available()) {
     if (images?.length) bridge.toast(imageCopy("imagesNeedAgent"));
@@ -667,6 +710,11 @@ export const codevEngine = {
   agentDebug: (q: string): Promise<boolean> | null => (agentChat().available() ? codevSessions.debug(q) : null),
   /** `/pricing <context>` (A2, toolset 23): a pricing session. `null` without the agent v2. */
   agentPricing: (q: string): Promise<boolean> | null => (agentChat().available() ? codevSessions.pricing(q) : null),
+  /** ADR-0017: a `/comando` sem pasta aberta → o Co-Dev cria a pasta do projecto e volta a correr o comando. */
+  autoProject: autoProjectCommand,
+  /** ADR-0017: the first half of the chat path with no folder open (decide, make, open) — the self-test proves it in
+   *  the real app without running a model turn. */
+  autoPrepare: (q: string) => autoProject.prepare(q, { showUser: true }),
 };
 
 /* the proposals of `/backlog` and `/project` go to the conversation of the session that made them */

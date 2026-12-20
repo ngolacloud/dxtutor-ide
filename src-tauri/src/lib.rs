@@ -183,7 +183,8 @@ use commands::runbook::{
 };
 use commands::sandbox::{compose_ps, get_sandbox_engine, set_sandbox_engine};
 use commands::scaffold::{
-    codev_project_create, codev_project_home, project_new, project_new_plan, project_templates,
+    codev_project_create, codev_project_home, codev_project_intent, project_new, project_new_plan,
+    project_templates,
 };
 use commands::schedules::{
     schedule_add, schedule_pause, schedule_plan, schedule_remove, schedule_run, schedules_status,
@@ -752,6 +753,7 @@ pub fn run() {
             project_new,
             codev_project_home,
             codev_project_create,
+            codev_project_intent,
             board::project_sprint_plan,
             board::project_scope_overlap,
             board::project_checks,
