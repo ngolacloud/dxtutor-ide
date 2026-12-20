@@ -138,7 +138,9 @@ describe("sessão real (gdb, IPC falso)", () => {
     expect(calls[2][1]).toEqual({ root: "/proj", id: target.id });
     expect(calls[3][1]).toMatchObject({ program: "/proj/target/debug/app", cwd: "/proj" });
     expect(calls[4][1]).toMatchObject({ file: "crates/app/src/main.rs", line: 2 });
-    expect(msg()).toMatch(/Parado em app::main/);
+    // o pane deixou de ter português à mão (2026-12-20): o estado, «Stopped at» e a função vêm do catálogo
+    expect(msg()).toMatch(/Stopped atbreakpoint-hitapp::mainmain\.rs:2/);
+    expect(paneGolden()).toMatchSnapshot("pane-stopped-gdb");
     expect(msg()).toMatch(/x1/); // a variável local
     expect(open).toHaveBeenCalledWith(w.ROOT + "crates/app/src/main.rs", 2);
     expect(DM.dbgCurrent()).toEqual({ path: w.ROOT + "crates/app/src/main.rs", line: 2 });
@@ -150,7 +152,7 @@ describe("sessão real (gdb, IPC falso)", () => {
     await DM.startDebug(); // F5 parado = continuar
     expect(calls.some((c) => c[0] === "debug_continue")).toBe(true);
     expect(calls[calls.length - 1][0]).toBe("debug_stop");
-    expect(msg()).toMatch(/O programa terminou com o código 0/);
+    expect(msg()).toMatch(/The program ended with code 0/);
     expect(DM.dbgCurrent()).toBe(null);
   });
 

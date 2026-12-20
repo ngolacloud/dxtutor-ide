@@ -113,3 +113,42 @@
   .dbg-tools-b{color:var(--fg-dim)}.dbg-tools-w{color:var(--fg-muted);font-size:11px}
   .dbg-inst{display:flex;align-items:center;gap:6px}.dbg-inst code{flex:1;font-family:var(--font-mono);font-size:11.5px;background:var(--bg-base);border:1px solid var(--border);border-radius:5px;padding:2px 6px;user-select:all}
   .dbg-tools .btn{align-self:flex-start}
+
+/* ───── 2026-12-20: o pane «Run and Debug» na linguagem visual do resto da IDE (ui/pane-view.ts) ───── */
+  /* arrancar: o botão principal com o ícone, os outros numa linha */
+  .dbg-start>.btn{display:flex;align-items:center;justify-content:center;gap:7px}
+  .dbg-start-more{display:flex;flex-wrap:wrap;gap:6px;padding:0 10px 2px}
+  .dbg-start-more .btn{display:inline-block;width:auto;margin:0;padding:4px 10px;font-size:12px}
+  /* a sessão: ponto do estado, programa, estado, motor */
+  .dbg-ses{display:flex;align-items:center;gap:7px;margin:8px 10px 0;padding:0 2px;font-size:12px;min-width:0}
+  .dbg-ses .nm{color:var(--fg);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  .dbg-ses .pdot.st-stopped{background:var(--green)}
+  .dbg-ses .pdot.st-running{background:var(--yellow);animation:dbg-beat 1.6s ease-in-out infinite}
+  .dbg-ses .pdot.st-starting{background:var(--fg-muted)}
+  .dbg-ses .dbg-state{font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--fg-dim)}
+  .dbg-ses .dbg-engine{margin-left:auto;flex:none}
+  @keyframes dbg-beat{0%,100%{opacity:1}50%{opacity:.35}}
+  @media (prefers-reduced-motion:reduce){.dbg-ses .pdot.st-running{animation:none}}
+  /* os controlos: os ícones da barra flutuante, com as mesmas cores */
+  .dbg-ctl button{display:grid;place-items:center}
+  .dbg-ctl button:disabled{opacity:.35;cursor:default}
+  .dbg-ctl button:disabled:hover{background:transparent;color:var(--fg-dim)}
+  .dbg-ctl button.pri{color:var(--green)}.dbg-ctl button.red{color:var(--red)}
+  .dbg-ctl .sep{width:1px;height:16px;background:var(--border);margin:0 3px}
+  /* onde parou: conteúdo a sério, não um vazio */
+  .dbg-at{margin:8px 10px 2px;padding:6px 9px;border:1px solid var(--border);border-left:3px solid var(--green);border-radius:7px;background:var(--bg-elevated);cursor:pointer}
+  .dbg-at:hover{border-color:var(--accent)}
+  .dbg-at .h{display:flex;align-items:center;gap:8px}
+  .dbg-at .h .k{font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--fg-dim)}
+  .dbg-at .h .tag{margin-left:auto}
+  .dbg-at .b{display:flex;align-items:baseline;gap:8px;margin-top:3px;min-width:0}
+  .dbg-at .fn{font-family:var(--font-mono);font-size:12px;font-weight:600;color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .dbg-at .at{font-family:var(--font-mono);font-size:11px;color:var(--fg-muted);margin-left:auto;flex:none}
+  /* a mensagem do motor e as notas de estado */
+  .dbg-msg{margin:8px 10px;padding:7px 9px;border:1px solid var(--border);border-left:3px solid var(--fg-muted);border-radius:7px;background:var(--bg-elevated);font-size:12px;line-height:1.5;color:var(--fg-dim);white-space:pre-wrap;word-break:break-word}
+  .dbg-note{padding:6px 12px 8px;font-size:12px;line-height:1.5;color:var(--fg-muted)}
+  /* as acções de uma linha que são A acção da linha (o × de um breakpoint) ficam sempre à vista */
+  .scm-row .ra.on{display:flex}
+  /* os locais no assistente (#pc-dbg), alinhados */
+  .dbg-kv{display:grid;grid-template-columns:max-content 1fr;gap:1px 12px;margin-top:4px;font-family:var(--font-mono);font-size:11.5px}
+  .dbg-kv .k{color:var(--accent-hover)}.dbg-kv .v{color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

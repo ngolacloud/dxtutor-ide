@@ -43,6 +43,7 @@ export const DBGX_MESSAGES = {
     writesNone: "No change to {e} while its function runs.", changesOf: "Changes to {e}", origin: "Where did this come from? (its last write)",
     originAsk: "Last write to…", originAskPh: "Go back to the last write to (an expression in this frame)",
     markStop: "stop", markWrite: "write", markPanic: "panic",
+    callStack: "Call stack",
   },
   ptAO: {
     "tb-rcont": "Continuar para trás", "tb-back": "Passo atrás", "tb-cont": "Continuar", "tb-over": "Passar por cima", "tb-into": "Entrar",
@@ -83,6 +84,7 @@ export const DBGX_MESSAGES = {
     writesNone: "Nenhuma mudança de {e} enquanto a função corre.", changesOf: "Mudanças de {e}", origin: "De onde veio isto? (a última escrita)",
     originAsk: "Última escrita em…", originAskPh: "Voltar à última escrita em (uma expressão neste frame)",
     markStop: "paragem", markWrite: "escrita", markPanic: "panic",
+    callStack: "Pilha de chamadas",
   },
 } satisfies Messages<string>;
 export type DbgxKey = keyof typeof DBGX_MESSAGES.en;

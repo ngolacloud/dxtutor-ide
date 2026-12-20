@@ -21,6 +21,7 @@ export const DEBUG_ENGINE_MESSAGES = {
     openFolder: "Open a folder (File → Open Folder…) to debug the project.",
     waitStop: "Wait for the execution to stop", noSessionF5: "There is no debugging session — F5 to start", noSession: "There is no debugging session",
     ended: "Session ended.",
+    exited: "The program ended.", exitedCode: "The program ended with code {code}.",
   },
   ptAO: {
     noGdb: "O gdb não está instalado: a depuração passo-a-passo usa o gdb (Rust, C, C++). Instala-o (p.ex. «sudo apt install gdb») e tenta de novo.",
@@ -38,6 +39,7 @@ export const DEBUG_ENGINE_MESSAGES = {
     openFolder: "Abre uma pasta (File → Open Folder…) para depurar o projecto.",
     waitStop: "Espera que a execução pare", noSessionF5: "Não há uma sessão de depuração — F5 para começar", noSession: "Não há uma sessão de depuração",
     ended: "Sessão terminada.",
+    exited: "O programa terminou.", exitedCode: "O programa terminou com o código {code}.",
   },
 } satisfies Messages<string>;
 
