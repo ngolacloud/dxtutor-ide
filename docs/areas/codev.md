@@ -303,6 +303,10 @@ a primeira que existe de `~/Projects`, `~/projects`, `~/Code`, `~/code`, `~/work
   antiga, porque a chave da sessão era só fornecedor+modelo. A barra Sessions é da pasta aberta: a conversa anterior
   retoma-se reabrindo a pasta dela (`/retomar`). Testes: `codev.auto-project.test.ts`, `codev.agent-chat.test.ts` e o
   passo `codevBeside`.
+- **D5, o 1.º pedido já dá código**: o projecto que o Co-Dev cria nasce do pedido, por isso o contexto do IDE
+  (`FIRST_REQUIREMENT` em `domain/auto-project.ts`) diz ao agente que o pedido é o RF-1: escreve-o, pede o `work.bind`
+  (a pessoa aprova) e constrói no mesmo turno. **GOTCHA:** sem isto, a porta guiada (E4) parava o 1.º turno a perguntar
+  o que o pedido já dizia, e o projecto ficava só com o `Cargo.toml` (medido ao vivo a 2026-12-20). A porta não mudou.
 
 ### Mapa de agentes (`domain/agent-map.ts`, `application/agent-map.ts`, `ui/agent-map-view.ts`)
 

@@ -37,6 +37,10 @@ describe("auto-project: domínio", () => {
     expect(t).toContain("the 3 file(s)");
     expect(t).toContain("person: olá");
     expect(continuation("x", { dir: "/d", name: "d", files: 0, git: "initialised" }, "")).not.toContain("conversation before");
+    // D5: the request is the new project's first requirement — written and bound in the same turn, the person approves
+    expect(t).toContain("RF-1 in docs/spec/requirements.md");
+    expect(t).toContain('work.bind {"requirement": "RF-1"}');
+    expect(t.indexOf("RF-1")).toBeLessThan(t.indexOf("person: olá")); // the instruction before the old conversation
   });
 });
 
@@ -139,6 +143,7 @@ describe("auto-project D4: um projecto novo com uma pasta aberta", () => {
     expect(t.startsWith("cria um projecto novo\n\n[IDE context]")).toBe(true);
     expect(t).toContain("/h/Projects/stocks");
     expect(t).toContain("nothing of /h/work/loja is in it");
+    expect(t).toContain("this same turn, with tests");
   });
 
   it("ao lado: nenhum ficheiro da pasta aberta nem a conversa vão para o projecto novo, e o cartão diz as duas pastas", async () => {
