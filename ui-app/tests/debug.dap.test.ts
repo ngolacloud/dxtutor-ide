@@ -45,7 +45,7 @@ describe("domínio", () => {
   });
 });
 
-function harness(engineKind: "dap" | "gdb" = "dap") {
+function harness(engineKind: "dap" | "gdb" = "dap", holdRun = false) {
   const calls: Array<[string, unknown[]]> = [];
   const rec = (n: string) => (...a: unknown[]) => { calls.push([n, a]); };
   let session: Session | null = null;
@@ -58,11 +58,14 @@ function harness(engineKind: "dap" | "gdb" = "dap") {
   ];
   let out: ((id: string, c: string, t: string) => void) | null = null;
   let changed = false;
+  /* com `holdRun`, o `run` só volta quando o teste quiser: a sessão fica mesmo em «running» */
+  let release: (() => void) | null = null;
+  const held = holdRun ? new Promise<void>((r) => { release = r; }) : null;
   const dbg: DebugPort = {
     available: async () => true,
     launch: async (...a) => { rec("launch")(...a); return { engine: engineKind, adapter: engineKind === "dap" ? "lldb-dap" : "gdb" }; },
     breakAt: async (...a) => { rec("breakAt")(...a); return 1; },
-    run: async (id) => { rec("run")(id); out?.(id, "stdout", "adding 0+0\n"); return stops.shift()!; },
+    run: async (id) => { rec("run")(id); out?.(id, "stdout", "adding 0+0\n"); if (held) await held; return stops.shift()!; },
     cont: async (id) => { rec("cont")(id); return stops.shift()!; },
     step: async (...a) => { rec("step")(...a); changed = true; return stops.shift()!; },
     locals: async () => [{ name: "i", value: "3" }, { name: "total", value: changed ? "6" : "3" }],
@@ -107,7 +110,7 @@ function harness(engineKind: "dap" | "gdb" = "dap") {
     bpMeta: meta,
     say: (k) => k,
   });
-  return { engine, calls, session: () => session, BPS, meta, project, asked, toasts, picks };
+  return { engine, calls, session: () => session, BPS, meta, project, asked, toasts, picks, releaseRun: () => release?.() };
 }
 
 describe("o motor com DAP", () => {
@@ -197,6 +200,54 @@ describe("o caminho gdb fica como estava", () => {
     expect(h.session()!.engine).toBe("gdb");
     await h.engine.dbgStepOut();
     expect(h.toasts.at(-1)).toBe("needsDap");
+  });
+});
+
+describe("gdb: um breakpoint posto com o programa a correr", () => {
+  /* só microtarefas: tudo o que o motor espera são promessas */
+  const until = async (f: () => boolean): Promise<void> => { for (let i = 0; i < 500 && !f(); i++) await Promise.resolve(); };
+  const breaks = (h: { calls: Array<[string, unknown[]]> }): unknown[][] => h.calls.filter(([n]) => n === "breakAt").map(([, a]) => a.slice(1));
+
+  it("espera pela paragem em vez de se perder em silêncio", async () => {
+    const h = harness("gdb", true);
+    const running = h.engine.startDebug();
+    await until(() => h.session()?.status === "running");
+    expect(breaks(h)).toEqual([["src/main.rs", 5], ["src/main.rs", 9]]);
+
+    h.engine.toggleBp("/R/src/main.rs", 12);
+    expect(h.BPS.has("/R/src/main.rs:12")).toBe(true);
+    expect(breaks(h)).toEqual([["src/main.rs", 5], ["src/main.rs", 9]]);
+    expect(h.toasts.at(-1)).toBe("O programa está a correr: o gdb recebe o breakpoint novo assim que ele parar.");
+
+    h.releaseRun();
+    await running;
+    expect(h.session()?.status).toBe("stopped");
+    expect(breaks(h)).toEqual([["src/main.rs", 5], ["src/main.rs", 9], ["src/main.rs", 12]]);
+  });
+
+  it("um que a pessoa tirou antes da paragem não entra", async () => {
+    const h = harness("gdb", true);
+    const running = h.engine.startDebug();
+    await until(() => h.session()?.status === "running");
+    h.engine.toggleBp("/R/src/main.rs", 12);
+    h.engine.toggleBp("/R/src/main.rs", 12);
+    expect(h.BPS.has("/R/src/main.rs:12")).toBe(false);
+    h.releaseRun();
+    await running;
+    expect(breaks(h)).toEqual([["src/main.rs", 5], ["src/main.rs", 9]]);
+  });
+
+  it("numa sessão DAP a correr o ficheiro vai já, como antes", async () => {
+    const h = harness("dap", true);
+    const running = h.engine.startDebug();
+    await until(() => h.session()?.status === "running");
+    h.engine.toggleBp("/R/src/main.rs", 12);
+    await until(() => h.calls.filter(([n]) => n === "setBreakpoints").length > 1);
+    expect(h.calls.filter(([n]) => n === "setBreakpoints").at(-1)?.[1]).toEqual(["S1", "src/main.rs", [{ line: 5 }, { line: 9, condition: "i == 3" }, { line: 12 }]]);
+    expect(h.toasts).toEqual([]);
+    h.releaseRun();
+    await running;
+    expect(breaks(h)).toEqual([]);
   });
 });
 
