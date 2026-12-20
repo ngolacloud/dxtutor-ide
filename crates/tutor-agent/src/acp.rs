@@ -40,7 +40,7 @@ use std::thread;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::agent::{AgentEvent, Decision};
+use crate::agent::{AgentEvent, Decision, DeniedBy};
 use crate::hunks::{HunkTracker, RejectedBy};
 use crate::tools::FileState;
 
@@ -624,14 +624,19 @@ impl EditorWrites {
                     rejected.into_iter().collect(),
                     provisional,
                 ),
-                Decision::Deny(why) => {
+                Decision::Deny(by, why) => {
                     self.tracker
                         .lock()
                         .unwrap()
-                        .reject(&plan, RejectedBy::Human, &why, events);
-                    return Err(format!(
-                        "the person refused the change to {path} ({why}); the file is unchanged"
-                    ));
+                        .reject(&plan, by.rejected_by(), &why, events);
+                    return Err(match by {
+                        DeniedBy::Human => format!(
+                            "the person refused the change to {path} ({why}); the file is unchanged"
+                        ),
+                        DeniedBy::Rule => format!(
+                            "a rule refused the change to {path}, nobody was asked ({why}); the file is unchanged"
+                        ),
+                    });
                 }
             };
         let mut capture: Vec<AgentEvent> = vec![];
@@ -824,7 +829,7 @@ impl EditorWrites {
                 }
                 r
             }
-            Decision::Deny(why) => all.iter().map(|h| (h.clone(), why.clone())).collect(),
+            Decision::Deny(_, why) => all.iter().map(|h| (h.clone(), why.clone())).collect(),
         };
         if rejected.is_empty() {
             return Ok(EditReview::Accepted(PendingEdit {
@@ -1229,7 +1234,7 @@ mod tests {
 
         // refused: unchanged, and the agent is told
         let r = w.write(&p, "gone\n", &mut |e| evs.push(e), &mut |_, _| {
-            Decision::Deny("no".into())
+            Decision::Deny(DeniedBy::Human, "no".into())
         });
         assert!(r.unwrap_err().contains("unchanged"));
         assert_eq!(

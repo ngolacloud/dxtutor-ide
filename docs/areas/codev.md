@@ -262,6 +262,39 @@ turno a andar; o aviso «entrou no turno» vai ao chat. Sem turno a correr, `fal
 chegou depois do último pedido é dita no fim («envia-o outra vez»). Testes: `cargo test -p tutor-agent --test agent_loop
 a_message_written_during_the_turn`, `tests/codev.composer.test.ts`, `tests/codev.agent-chat.test.ts` (H7).
 
+### O Co-Dev abre a pasta do projecto (ADR-0017, `src-tauri/src/codev_project.rs`)
+
+Na app desktop o Co-Dev trabalha sempre numa pasta do disco. Sem pasta aberta, um pedido que precisa de código cria
+`<pasta dos projectos>/<nome>` e a conversa continua lá (D2). A D1 é o Rust: `codev_project_home` (a pasta por omissão:
+a primeira que existe de `~/Projects`, `~/projects`, `~/Code`, `~/code`, `~/workspaces`, `~/src`, senão `~/Projects`) e
+`codev_project_create(home?, name, files)` — o nome do Novo projecto (`check_project_name`), `-2`, `-3`… quando ocupado
+(nunca uma pasta com ficheiros), os ficheiros que a janela tinha na memória com os limites do carregador, `git init` em
+`main` (commit `chore: scaffold` só com ficheiros), auditado (`codev`/`project.create`) antes e com o resultado. Testes:
+`cargo test -p dxtutor-ide --lib codev_project grants::` e o passo `codevProject` do auto-teste.
+- **D2, o fluxo** (`domain/auto-project.ts`, `application/auto-project.ts`, `infrastructure/auto-project.ts`,
+  `ui/auto-project-view.ts`): o `chat` do `codev/index.ts`, quando ao agente só falta a pasta
+  (`agentGateway.missing() === "folder"`), chama o `autoProject.prepare` — `codev_project_intent` (o modelo LEVE do
+  fornecedor, ou a regra sem modelo; uma `/comando` precisa sempre), `codev_project_create` com os ficheiros da memória
+  (`memoryFiles`: fora o `learn/`), `DXR.open` e a espera pelo agente — e continua no agente com
+  `send(q, images, {echoed: true, text: continuation(…)})`: a pessoa vê o pedido uma vez, o modelo recebe-o com a pasta e
+  a conversa de antes. Uma pergunta solta vai ao chat sem ferramentas sem criar nada. Os `/backlog`, `/project`,
+  `/plano`, `/debug` e `/pricing` passam pelo `codevEngine.autoProject(q, rerun)`. A pasta dos projectos da pessoa é o
+  `dx.codevProjectsHome` (vazio = a do Rust). Testes: `tests/codev.auto-project.test.ts` e o passo `codevAuto` (nunca um
+  modelo pago: o Ollama local ou a regra; o turno do agente não corre).
+- **D3, nunca em silêncio** (`domain/engine-reason.ts`, `ui/engine-reason-view.ts`): o `missing()` do caso de uso do
+  agente junta ao do gateway o `tools` (o modelo sem tool calling nativo). Quando o `chat` recua para o chat antigo, a
+  razão diz-se UMA vez por conversa (`makeNoticeOnce`, zerado no `agentReset`), a seguir à mensagem e antes da resposta,
+  com o botão que a resolve (`engine-fix`: `pickModel`, ligar o agente — tira a flag `dx2.codevLegacy` —, abrir uma
+  pasta; o browser não tem botão). As recusas dos `/comando` (`/plano`, `/backlog`, `/project`, `/debug`, `/pricing`,
+  `/comandos`, `/reverter`, `/retomar`) usam o `codevEngine.whyNot(cmd)` — os textos antigos «precisa da app desktop, com
+  uma pasta… e um provedor…» saíram. O `/project` confere o `.dxtutor/backlog.json` (FS da página, senão
+  `read_text_file`; só «não existe» conta como falta) antes de abrir a sessão: sem ele, o cartão manda ao `/backlog`
+  (`engine-prefill`) sem gastar um turno. A pasta dos projectos está nas Definições, só no desktop (inserida a seguir
+  aos provedores por DOM, para o golden do browser não mudar): `codev_project_home`, «Mudar…» (`pick_folder` → o
+  `dx.codevProjectsHome`; a autorização continua a ser do diálogo nativo na 1.ª criação) e «Usar a por omissão». Testes:
+  `tests/codev.engine-reason.test.ts`, `e2e/codev-engine-reason.e2e.ts` (browser) e o passo `codevAuto` (o `/project`
+  sem backlog, o Co-Dev antigo e o «Usar o agente», a secção das Definições).
+
 ### Mapa de agentes (`domain/agent-map.ts`, `application/agent-map.ts`, `ui/agent-map-view.ts`)
 
 O chip «● N agentes» do compositor abre um modal com a sessão da conversa (raiz, à esquerda) e os seus agentes

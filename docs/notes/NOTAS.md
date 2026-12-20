@@ -6,9 +6,9 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 
 ## Índice
 
-- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 17 acções
+- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 18 acções
 - [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 7 acções
-- [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 9 acções
+- [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
 - [Project](#project) — 15 acções
 - [Testes](#testes) — 1 acção
@@ -40,7 +40,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 
 Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o ficheiro, escreve só as linhas que mudam, no sítio delas (as antigas riscadas, as novas a aparecer), e no fim aceitas ou rejeitas cada bloco com as diferenças à vista. Nada fica no ficheiro sem o teu «Aceitar».
 
-<sub>Código: `ui-app/src/features/codev/application/codev-sessions.ts`, `ui-app/src/features/codev/ui/session-view.ts`, `ui-app/src/features/codev/ui/codevs-view.ts`, `ui-app/src/features/codev/domain/scope-overlap.ts`, `ui-app/src/features/codev/domain/agent-map.ts`, `ui-app/src/features/codev/application/agent-map.ts`, `ui-app/src/features/codev/ui/agent-map-view.ts`, `ui-app/src/features/codev/application/hunk-review.ts`, `ui-app/src/features/codev/application/local-proposals.ts`, `ui-app/src/features/codev/domain/proposal.ts`, `crates/tutor-agent/src/hunks.rs`, `ui-app/src/features/codev/domain/backlog.ts`, `ui-app/src/features/codev/ui/backlog-view.ts`, `src-tauri/src/backlog.rs`, `crates/tutor-board/src/project/backlog.rs`, `ui-app/src/platform/desktop/gateway.ts`, `crates/tutor-llm/src/gateway.rs`, `crates/tutor-board/src/project/spec.rs`, `crates/tutor-board/src/project/reverse.rs`, `src-tauri/src/ide_tool.rs`, `src-tauri/src/debug_tool.rs`, `crates/tutor-eval/src/dapprobe.rs`, `ui-app/src/features/codev/domain/debug.ts`, `src-tauri/src/pricing_tool.rs`, `crates/tutor-board/src/project/pricing.rs`, `ui-app/src/features/codev/domain/pricing-command.ts`, `ui-app/src/features/codev/domain/turn-diff.ts`, `ui-app/src/features/codev/ui/turn-diff-panel.ts`, `crates/tutor-agent/src/checkpoint.rs`, `ui-app/src/features/comments/domain/diff-comment.ts`, `ui-app/src/features/comments/application/diff-comments.ts`, `ui-app/src/features/comments/ui/diff-hooks.ts`, `ui-app/src/features/comments/ui/diff-view.ts`, `ui-app/src/app/drag.ts`, `ui-app/src/features/codev/ui/composer.ts` · revisto em 2026-12-06</sub>
+<sub>Código: `ui-app/src/features/codev/application/codev-sessions.ts`, `ui-app/src/features/codev/ui/session-view.ts`, `ui-app/src/features/codev/ui/codevs-view.ts`, `ui-app/src/features/codev/domain/scope-overlap.ts`, `ui-app/src/features/codev/domain/agent-map.ts`, `ui-app/src/features/codev/application/agent-map.ts`, `ui-app/src/features/codev/ui/agent-map-view.ts`, `ui-app/src/features/codev/application/hunk-review.ts`, `ui-app/src/features/codev/application/local-proposals.ts`, `ui-app/src/features/codev/domain/proposal.ts`, `crates/tutor-agent/src/hunks.rs`, `ui-app/src/features/codev/domain/backlog.ts`, `ui-app/src/features/codev/ui/backlog-view.ts`, `src-tauri/src/backlog.rs`, `crates/tutor-board/src/project/backlog.rs`, `ui-app/src/platform/desktop/gateway.ts`, `crates/tutor-llm/src/gateway.rs`, `crates/tutor-board/src/project/spec.rs`, `crates/tutor-board/src/project/reverse.rs`, `src-tauri/src/ide_tool.rs`, `src-tauri/src/debug_tool.rs`, `crates/tutor-eval/src/dapprobe.rs`, `ui-app/src/features/codev/domain/debug.ts`, `src-tauri/src/pricing_tool.rs`, `crates/tutor-board/src/project/pricing.rs`, `ui-app/src/features/codev/domain/pricing-command.ts`, `ui-app/src/features/codev/domain/turn-diff.ts`, `ui-app/src/features/codev/ui/turn-diff-panel.ts`, `crates/tutor-agent/src/checkpoint.rs`, `ui-app/src/features/comments/domain/diff-comment.ts`, `ui-app/src/features/comments/application/diff-comments.ts`, `ui-app/src/features/comments/ui/diff-hooks.ts`, `ui-app/src/features/comments/ui/diff-view.ts`, `ui-app/src/app/drag.ts`, `ui-app/src/features/codev/ui/composer.ts`, `ui-app/src/features/codev/domain/engine-reason.ts`, `ui-app/src/features/codev/domain/auto-project.ts`, `ui-app/src/features/codev/application/auto-project.ts`, `src-tauri/src/codev_project.rs` · revisto em 2026-12-20</sub>
 
 | Acção | Onde |
 |---|---|
@@ -61,6 +61,7 @@ Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o fich
 | [Perguntar ao Co-Dev a partir do painel Infra](#perguntar-ao-co-dev-a-partir-do-painel-infra) | pane Infra › Local › Run › «✦ Perguntar ao Co-Dev» (quando o RUN correu mal) · pane Infra › Ambientes › o ✦ de um ambiente e o de um workload que caiu · pane Infra › «✦ Propor …» por baixo do que falta (dev container, Compose, manifestos, .dxtutor/deploy.json, runbooks, SLO) · pane Infra › Co-Dev › «✦ Rever a infraestrutura» |
 | [Comentar linhas de um diff para o Co-Dev](#comentar-linhas-de-um-diff-para-o-co-dev) | painel «Diferenças do turno» ao lado do editor (o «Ver diferenças» do fim de um turno) › passar o ponteiro numa linha · separador de diferenças do editor (HEAD ↔ área de trabalho, ou uma proposta) › passar o ponteiro numa linha |
 | [Arrastar ficheiros e pastas para o compositor](#arrastar-ficheiros-e-pastas-para-o-compositor) | explorador › arrastar um ficheiro ou uma pasta › largar no compositor do Co-Dev |
+| [O Co-Dev cria e abre a pasta do projecto, e diz quando trabalha sem ferramentas](#o-co-dev-cria-e-abre-a-pasta-do-projecto-e-diz-quando-trabalha-sem-ferramentas) | chat do Co-Dev, sem pasta aberta › um pedido de código («cria um CLI em Rust que…») ou um «/backlog», «/project», «/plano», «/debug», «/pricing» · chat do Co-Dev › o cartão com a razão › «Escolher modelo», «Usar o agente», «Abrir pasta…» · Definições › Pasta dos projectos do Co-Dev › «Mudar…» / «Usar a por omissão» |
 
 ### Especificar antes do código (/spec)
 
@@ -585,6 +586,38 @@ Um ficheiro ou uma pasta largados no compositor viram um chip de menção: o Co-
 
 <sub>Cobre: `codev:drop-mention`, `explorer:drag-path`</sub>
 
+### O Co-Dev cria e abre a pasta do projecto, e diz quando trabalha sem ferramentas
+
+**Onde:** chat do Co-Dev, sem pasta aberta › um pedido de código («cria um CLI em Rust que…») ou um «/backlog», «/project», «/plano», «/debug», «/pricing» · chat do Co-Dev › o cartão com a razão › «Escolher modelo», «Usar o agente», «Abrir pasta…» · Definições › Pasta dos projectos do Co-Dev › «Mudar…» / «Usar a por omissão»
+
+Na app desktop o Co-Dev trabalha sempre numa pasta do disco. Sem pasta aberta, um pedido de código cria a pasta do projecto na tua pasta dos projectos (com os ficheiros que o editor já tinha e o primeiro commit), abre-a e a mesma conversa continua no agente, com as ferramentas (editar, correr comandos e testes). Uma pergunta solta é respondida sem criar nada. Quando o Co-Dev responde sem ferramentas (no browser, com o Co-Dev antigo ligado, um fornecedor sem agente ou um modelo que não chama ferramentas), diz porquê uma vez por conversa, com o botão que o resolve.
+
+**Como usar**
+
+1. Sem pasta aberta, escreve o que queres construir. O cartão diz a pasta que foi criada; o explorador mostra-a e o Co-Dev continua lá.
+2. Na primeira vez, o diálogo do sistema pergunta se o Co-Dev pode criar projectos na pasta dos projectos (por omissão ~/Projects): só essa pasta fica autorizada.
+3. Para outra pasta dos projectos: Definições › Pasta dos projectos do Co-Dev › «Mudar…».
+4. Se o cartão disser que o Co-Dev responde sem ferramentas, carrega no botão dele: escolher um modelo com ferramentas, ligar o agente, ou abrir uma pasta.
+5. O «/project» sem backlog diz que primeiro é o «/backlog»: «Escrever /backlog» põe-no no compositor para acrescentares o contexto.
+
+**Fluxo (por dentro)**
+
+1. `agentGateway.missing()` diz o que falta ao agente v2 (`browser`, `legacy`, `provider`, `folder`); o caso de uso junta `tools` quando o modelo não tem tool calling nativo (`domain/engine-reason.ts`).
+2. Só a falta de pasta se resolve sozinha: `codev_project_intent` (o modelo leve, ou a regra) decide se é um projecto e o nome, `codev_project_create` cria a pasta auditada (S5: `Purpose::ProjectsHome`) e o `DXR.open` abre-a; o agente recebe o pedido com o contexto do IDE (`domain/auto-project.ts`).
+3. As outras razões dizem-se uma vez por conversa (`makeNoticeOnce`; a nova conversa volta a dizer), antes da resposta do chat antigo; os «/comando» dizem que correm no agente e porquê (`whyNot`).
+4. O «/project» confere `.dxtutor/backlog.json` na página e no disco (`read_text_file`) antes de abrir a sessão: sem ele, não gasta um turno do modelo.
+
+**Dicas**
+
+- Os ficheiros que o chat antigo escreveu na memória não se perdem: vão para a pasta nova no primeiro pedido.
+
+**Limites**
+
+- No browser não há disco: o Co-Dev responde e propõe ficheiros, sem os escrever nem correr nada.
+- A pasta dos projectos nunca é a tua pasta pessoal inteira, e uma pasta com ficheiros nunca é usada para um projecto novo (fica «-2», «-3»…).
+
+<sub>Cobre: `codev:auto-project`, `codev:engine-fix`, `codev:engine-prefill`, `codev:engine-home-pick`, `codev:engine-home-reset`</sub>
+
 ---
 
 ## Rever e integrar (a porta de integração do Multi Co-Dev)
@@ -797,6 +830,7 @@ Ajuda a perceber e a melhorar o ficheiro aberto sem sair do editor. O Explain e 
 | [Code review](#code-review) | barra do editor «Code review» · Ctrl+K R · paleta: «Co-Dev: Code Review» |
 | [Revisão com IA](#revisao-com-ia) | painel Code review › separador «Revisão com IA» · tab de Code review › «Rever com IA» |
 | [Corrigir com IA (um achado)](#corrigir-com-ia-um-achado) | cartão de um achado › «Corrigir com IA» |
+| [Rever uma sugestão no código](#rever-uma-sugestao-no-codigo) | documento do Explain › bloco de código com linhas (L12–L20) › «Rever no código» |
 | [Aplicar uma sugestão do Explain](#aplicar-uma-sugestao-do-explain) | documento do Explain › bloco de código › «Aplicar» |
 | [Código melhorado: Rever no editor, Diferenças / Código, Copiar, Aceitar, Recusar, Reverter](#codigo-melhorado-rever-no-editor-diferencas-codigo-copiar-aceitar-recusar-reverter) | cartão «Código melhorado» no painel |
 | [Aceitar e testar: onde quebrou e como corrigir](#aceitar-e-testar-onde-quebrou-e-como-corrigir) | cartão «Código melhorado» › «Aceitar e testar» · «Correr os testes outra vez» |
@@ -907,6 +941,38 @@ Pede ao modelo a correcção de UM achado: a causa, a correcção e o ficheiro i
 1. O pedido foca a linha e o título do achado; o resto é igual à revisão com IA (o ficheiro corrigido no bloco `improved`).
 
 <sub>Cobre: `cr:fix-ai`</sub>
+
+### Rever uma sugestão no código
+
+**Onde:** documento do Explain › bloco de código com linhas (L12–L20) › «Rever no código»
+
+Uma sugestão que diz as linhas que substitui leva os números REAIS do ficheiro, o rótulo «L12–L20» abre o ficheiro nessas linhas, e «Rever no código» põe-na no sítio e dá-te a decisão no editor, bloco a bloco — sem pedir nada ao modelo.
+
+**Como usar**
+
+1. No documento do Explain, um bloco com o rótulo «L12–L20» é uma sugestão que sabe onde vai.
+2. Carrega no rótulo para só ires ver o sítio; carrega em «Rever no código» para a pôr lá.
+3. No editor, aceita (✓) ou rejeita (✗) cada bloco: só o que aceitares fica escrito.
+4. O Ctrl+Z desfaz o que aceitaste.
+
+**Fluxo (por dentro)**
+
+1. O pedido do Explain manda o modelo pôr em cada sugestão as linhas que ela substitui, no info do bloco (```rust L12-L20); sem isso, o bloco fica como qualquer outro.
+2. `domain/suggestion.ts` lê o alvo (do bloco, ou da última linha citada na prosa antes dele) e confere-o contra o ficheiro.
+3. Antes de escrever, confere se aquelas linhas ainda são as que a explicação viu; se andaram, procura esse texto no ficheiro actual e só avança se o encontrar uma vez.
+4. O ficheiro com a sugestão no sítio vai para a MESMA revisão de hunks do Co-Dev (`proposeInEditor`); nada se escreve por fora do editor.
+
+**Dicas**
+
+- Uma sugestão já aplicada mostra «✓ Aplicado» e não se aplica outra vez.
+- Os blocos de comandos e de saída (bash, texto, JSON…) nunca ganham alvo.
+
+**Limites**
+
+- Sem o editor de propostas (no browser) o bloco mostra as linhas reais mas não há «Rever no código».
+- Se mexeres no ficheiro depois da explicação e o texto daquelas linhas já não existir, não se escreve nada: pede a explicação outra vez.
+
+<sub>Cobre: `cr:block-review`</sub>
 
 ### Aplicar uma sugestão do Explain
 

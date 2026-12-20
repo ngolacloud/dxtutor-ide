@@ -74,6 +74,14 @@
   .cr-copy:hover{border-color:var(--fg-muted);color:var(--fg)}
   .cr-apply-b{color:var(--accent-hover);border-color:var(--accent-soft);background:var(--accent-soft)}
   .cr-apply-b:hover{background:var(--accent);color:#fff;border-color:var(--accent)}
+  /* uma sugestão que diz as linhas que substitui: o rótulo leva ao sítio, o botão leva-a ao editor */
+  .cr-code.at{border-color:var(--accent-soft)}
+  .cr-at,.cr-rev-b{font-size:10.5px;padding:2px 8px;border-radius:5px;border:1px solid var(--border);background:var(--bg-input);color:var(--fg-dim);opacity:.75;transition:opacity .12s,border-color .12s}
+  .cr-code:hover .cr-at,.cr-code:hover .cr-rev-b{opacity:1}
+  .cr-at{font-family:var(--font-mono);color:var(--accent-hover);border-color:var(--accent-soft)}
+  .cr-at:hover{background:var(--accent-soft);border-color:var(--accent)}
+  .cr-rev-b{color:var(--accent-hover);border-color:var(--accent-soft);background:var(--accent-soft)}
+  .cr-rev-b:hover{background:var(--accent);color:#fff;border-color:var(--accent)}
   .cr-diff .cr-cl.add{background:rgba(92,201,167,.10)}.cr-diff .cr-cl.del{background:rgba(241,112,122,.10)}
   .cr-diff .op{width:16px;flex:none;color:var(--fg-muted);user-select:none}
   .cr-diff .add .op{color:var(--green)}.cr-diff .del .op{color:var(--red)}

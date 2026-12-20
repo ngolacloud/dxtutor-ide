@@ -38,6 +38,20 @@ mesma no painel e na tab `creview` (o «Open as tab»); as acções da revisão 
 Os 3 goldens da tab de Code review foram regenerados de propósito nesta mudança (ecrã novo pedido pelo
 dono); os do «Under the hood» não mudaram. Testes: `tests/codereview.doc.test.ts`.
 
+**As sugestões sabem onde vão (2026-12-20).** Uma sugestão do Explain deixou de ser um bloco solto numerado de 1:
+o pedido manda o modelo pôr no info do bloco as linhas que ela substitui (```` ```rust L12-L20 ````), e
+`domain/suggestion.ts` (PURO) lê esse alvo — do info, ou da última linha citada na prosa antes do bloco — e
+confere-o contra o ficheiro. Com alvo, o bloco leva os números REAIS, o rótulo `L12–L20` abre o ficheiro lá
+(`cr:goto`) e «Rever no código» (`cr:block-review`) põe a sugestão no sítio e manda o ficheiro para a MESMA
+revisão de hunks do Co-Dev (`proposeInEditor`): a decisão é no editor, bloco a bloco, **sem pedir nada ao
+modelo** — o «Apply» antigo (`cr:apply-block`, uma ida ao modelo para integrar) fica só para os blocos que não
+dizem o sítio. **GOTCHA-linhas-velhas:** o modelo contou as linhas do ficheiro como ele estava, e a pessoa (ou
+um bloco aceite antes) pode tê-lo mudado — por isso o `retarget` confere o texto que estava naquelas linhas e,
+se andaram, procura-o no ficheiro actual; aparecendo mais do que uma vez, ou nenhuma, **não se escreve nada** e
+diz-se porquê. Um bloco que não é código do ficheiro (`bash`, `text`, `json`, `diff`…) nunca ganha alvo. Nenhum
+golden mudou. Testes: a parte «onde vai uma sugestão» e «view — um bloco que diz onde vai» de
+`tests/codereview.doc.test.ts`.
+
 Nota: ao contrário do Co-Dev,
 o markup (`renderCreviewView`/`renderHoodView`) vive no resíduo de composição
 `features/codereview.ts`, não num `ui/*-view.ts` — por isso `ui/` só tem

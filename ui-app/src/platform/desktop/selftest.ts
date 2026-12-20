@@ -2215,6 +2215,86 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (ran || inlineHandlers.length || Object.values(ranScripts).some(Boolean)) throw new Error("csp: " + JSON.stringify(out));
     return out;
   });
+  /* ADR-0017 D1: the folder of a project the Co-Dev starts with no folder open — made in a projects folder that does
+     not exist yet (the self-test answers the native question: it is made and ONLY it is granted), with the files from
+     memory committed on `main`; a taken name gets `-2`; the new folder works with a guarded command without being
+     opened by hand; both made and recorded in the audit log. A temporary folder, never the person's ~/Projects. */
+  await step("codevProject", async () => {
+    const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
+    const tmp = (await sh("mktemp", ["-d"], { cwd: R.info.home })).stdout.trim();
+    const home = tmp + "/Projects";
+    const before = await inv("codev_project_home", { home }) as { path: string; exists: boolean; granted: boolean };
+    const a = await inv("codev_project_create", { home, name: "selftest-dns", files: [{ path: "Cargo.toml", text: "[package]\nname = \"selftest-dns\"\nversion = \"0.1.0\"\n" }, { path: "src/main.rs", text: "fn main() {}\n" }] }) as { dir: string; name: string; files: number; git: string };
+    const b = await inv("codev_project_create", { home, name: "selftest-dns", files: [] }) as { dir: string; name: string; git: string };
+    const after = await inv("codev_project_home", { home }) as { exists: boolean; granted: boolean };
+    let refused = "";
+    try { await inv("codev_project_create", { home, name: "x", files: [{ path: "../escape", text: "" }] }); } catch (e) { refused = String(e).slice(0, 80); }
+    const branch = (await sh("git", ["-C", a.dir, "rev-parse", "--abbrev-ref", "HEAD"])).stdout.trim();
+    const onDisk = (await sh("cat", [a.dir + "/src/main.rs"])).stdout;
+    const projects = await inv("workspace_projects", { root: a.dir }).then(() => "ok", (e) => String(e).slice(0, 80));
+    const rows = (await projectClient().audit(a.dir, null) as Array<{ origin: string; tool: string | null; call: string | null; outcome: string | null }>)
+      .filter((r) => r.tool === "codev" && r.call === "project.create").map((r) => r.outcome ?? "sent");
+    const out = { before, a, b, after, refused, branch, onDisk, projects, rows };
+    if (before.exists || before.granted || a.name !== "selftest-dns" || a.files !== 2 || a.git !== "committed" || b.name !== "selftest-dns-2" ||
+        b.git !== "initialised" || !after.exists || !after.granted || !refused || branch !== "main" || onDisk !== "fn main() {}\n" ||
+        projects !== "ok" || !rows.includes("ok") || !rows.includes("sent"))
+      throw new Error("codevProject: " + JSON.stringify(out));
+    return out;
+  });
+  /* ADR-0017 D2: with no folder open, the Co-Dev makes and opens the project's folder itself — the request names the
+     folder (the local Ollama, or the rule: never a paid model; the agent's turn is not run), the file the window had in
+     memory goes into it, the folder opens as the workspace and the agent v2 becomes available there. A temporary projects
+     folder (never the person's ~/Projects); the folder that was open comes back at the end. */
+  await step("codevAuto", async () => {
+    const { codevEngine } = await import("../../features/codev/index");
+    const { agentStore } = await import("../../app/store");
+    const tmp = (await sh("mktemp", ["-d"], { cwd: R.info.home })).stdout.trim();
+    const home = tmp + "/Projects";
+    const prev = { root: R.root, provider: agentStore.provider, home: localStorage.getItem("dx.codevProjectsHome"), legacy: localStorage.getItem("dx2.codevLegacy") };
+    localStorage.setItem("dx.codevProjectsHome", home);
+    agentStore.provider = "ollama";
+    /* no folder open: the window holds one file in memory (what the old chat wrote before there was a folder) */
+    R.root = null;
+    Object.keys(FS).forEach((k) => { if (k.startsWith(ROOT) && !k.startsWith(ROOT + "learn/")) delete FS[k]; });
+    FS[ROOT + "src/lib.rs"] = { content: "pub fn hello() {}\n", orig: null };
+    const availableBefore = codevEngine.agentAvailable();
+    let out: Record<string, unknown>;
+    try {
+      const r = await codevEngine.autoPrepare("cria um CLI em Rust que verifica domínios DNS");
+      const made = r.kind === "opened" ? r.made : null;
+      const cardText = [...document.querySelectorAll("#ag-msgs .cdv-auto-project")].map((e) => e.textContent ?? "").pop() ?? "";
+      const log = made ? (await sh("git", ["-C", made.dir, "log", "--oneline", "-1"])).stdout.trim() : "";
+      out = { kind: r.kind, made, root: R.root, inFs: (FS[ROOT + "src/lib.rs"]?.content ?? null), availableBefore, availableAfter: codevEngine.agentAvailable(), cardText: cardText.slice(0, 200), log };
+      /* D3: in the new folder, /project with no backlog says /backlog first — read on disk, no agent turn */
+      const projectFirst = await codevEngine.agentBacklog("/project scrum");
+      const backlogCard = [...document.querySelectorAll("#ag-msgs .cdv-engine-reason")].map((e) => e.textContent ?? "").pop() ?? "";
+      /* D3: the old Co-Dev on → the reason and «Use the agent», which turns it off */
+      localStorage.setItem("dx2.codevLegacy", "true");
+      const legacyAvailable = codevEngine.agentAvailable();
+      const legacyWhy = codevEngine.whyNot("/debug");
+      codevEngine.fixEngine("legacy", () => undefined);
+      const legacyFixed = codevEngine.agentAvailable();
+      /* D3: the projects folder in Settings (now granted: the project was made in it) */
+      const host = document.createElement("div");
+      codevEngine.projectsHome(host);
+      for (let i = 0; i < 50 && !host.querySelector("code"); i++) await new Promise((r2) => setTimeout(r2, 100));
+      out = { ...out, projectFirst, backlogCard: backlogCard.slice(0, 200), legacyAvailable, legacyWhy: legacyWhy.slice(0, 200), legacyFixed, settings: (host.textContent ?? "").slice(0, 300) };
+    } finally {
+      if (prev.legacy === null) localStorage.removeItem("dx2.codevLegacy"); else localStorage.setItem("dx2.codevLegacy", prev.legacy);
+      agentStore.provider = prev.provider;
+      if (prev.home === null) localStorage.removeItem("dx.codevProjectsHome"); else localStorage.setItem("dx.codevProjectsHome", prev.home);
+      if (prev.root) await R.open!(prev.root);
+    }
+    const made = out.made as { dir: string; name: string; files: number } | null;
+    if (out.kind !== "opened" || !made || !made.dir.startsWith(home + "/") || made.files !== 1 || out.root !== made.dir ||
+        out.inFs !== "pub fn hello() {}\n" || out.availableBefore !== false || out.availableAfter !== true ||
+        !String(out.cardText).includes(made.dir) || !/chore: scaffold/.test(String(out.log)) ||
+        out.projectFirst !== true || !String(out.backlogCard).includes(".dxtutor/backlog.json") ||
+        out.legacyAvailable !== false || !/old Co-Dev|Co-Dev antigo/.test(String(out.legacyWhy)) || out.legacyFixed !== true ||
+        !String(out.settings).includes(home) || !/allowed|autorizada/.test(String(out.settings)))
+      throw new Error("codevAuto: " + JSON.stringify(out));
+    return { ...out, reopened: R.root === prev.root };
+  });
   /* New Project (2026-12-02): cada fase chega à UI enquanto o backend cria (`scaffold://progress`), na app real — um
      nginx (sem dependências) numa pasta temporária. É o último passo: no fim o projecto novo abre-se como workspace. */
   await step("newproject", async () => {

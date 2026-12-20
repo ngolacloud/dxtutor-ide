@@ -85,6 +85,31 @@ export const stopSignal = (): unknown => services.codev!.STOP;
 export const root = (): string => G.ROOT;
 /** Caminho absoluto da pasta real aberta no desktop (`null` no protótipo). */
 export const diskRoot = (): string | null => (G.DXR && typeof G.DXR.root === "string" ? G.DXR.root : null);
+/** ADR-0017: abre uma pasta como workspace (`DXR.open`); `false` sem desktop ou quando não abriu. */
+export const openFolder = async (path: string): Promise<boolean> =>
+  G.DXR && typeof G.DXR.open === "function" ? !!(await G.DXR.open(path)) : false;
+/** ADR-0017: a pasta dos projectos que a pessoa escolheu (`null` = a por omissão do Rust). */
+export const projectsHome = (): string | null => {
+  try {
+    const h = localStorage.getItem("dx.codevProjectsHome");
+    return h && h.trim() ? h.trim() : null;
+  } catch {
+    return null;
+  }
+};
+/** ADR-0017 D3: o diálogo nativo de escolher pasta e abri-la (`DXR.open` sem caminho); `false` cancelado ou sem desktop. */
+export const pickAndOpenFolder = async (): Promise<boolean> =>
+  G.DXR && typeof G.DXR.open === "function" ? !!(await G.DXR.open()) : false;
+/** ADR-0017 D3: muda a pasta dos projectos (`null` volta à por omissão). A autorização é do Rust: o diálogo nativo
+ *  pergunta por ela na 1.ª criação lá dentro. */
+export const setProjectsHome = (path: string | null): void => {
+  try {
+    if (path && path.trim()) localStorage.setItem("dx.codevProjectsHome", path.trim());
+    else localStorage.removeItem("dx.codevProjectsHome");
+  } catch {
+    /* armazenamento indisponível: fica a por omissão */
+  }
+};
 /** Grava o que o editor tem (autosave do desktop) e espera que a escrita termine, para o
  *  backend ler o mesmo que o humano vê. No protótipo não há disco: não faz nada. */
 export const flushSave = async (): Promise<void> => {
@@ -212,6 +237,14 @@ export const agentV2Enabled = (): boolean => {
     return localStorage.getItem("dx2.codevLegacy") !== "true";
   } catch {
     return true;
+  }
+};
+/** ADR-0017 D3: «Usar o agente» — desliga o Co-Dev antigo (a flag `dx2.codevLegacy`). */
+export const enableAgentV2 = (): void => {
+  try {
+    localStorage.removeItem("dx2.codevLegacy");
+  } catch {
+    /* armazenamento indisponível: nada a desligar */
   }
 };
 

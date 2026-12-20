@@ -57,7 +57,8 @@ pub mod types;
 pub mod workspace;
 
 pub use agent::{
-    Advisor, Agent, AgentConfig, AgentError, AgentEvent, Decision, PendingCall, TurnOutcome,
+    Advisor, Agent, AgentConfig, AgentError, AgentEvent, Decision, DeniedBy, PendingCall,
+    TurnOutcome,
 };
 pub use provider::{
     BlockKind, CacheTtl, Effort, Provider, ProviderError, Request, Response, StopReason,

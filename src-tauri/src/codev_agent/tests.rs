@@ -490,7 +490,10 @@ fn remember_persists_the_suggested_rule_and_the_floor_never_remembers() {
         .unwrap()
         .insert("t3".into(), (tx, Some("edit".into())));
     assert!(approve(&id, "t3", false, Some("não mexas".into()), true));
-    assert_eq!(rx.recv().unwrap(), Decision::Deny("não mexas".into()));
+    assert_eq!(
+        rx.recv().unwrap(),
+        Decision::Deny(DeniedBy::Human, "não mexas".into())
+    );
     assert!(
         !Rules::load(dir.path(), None, Some(&store))
             .allow
@@ -1676,7 +1679,7 @@ fn approval_waits_for_the_ui_or_gives_up_on_cancel() {
     tx.send(Decision::Allow).unwrap();
     assert_eq!(wait_decision(&rx, &flag), Decision::Allow);
     flag.store(true, Ordering::Relaxed);
-    assert!(matches!(wait_decision(&rx, &flag), Decision::Deny(_)));
+    assert!(matches!(wait_decision(&rx, &flag), Decision::Deny(..)));
 }
 
 #[test]
@@ -2202,8 +2205,14 @@ fn the_ide_requires_a_request_and_logs_turns_and_mode_changes() {
 #[test]
 fn outcomes_for_the_audit_log() {
     assert_eq!(outcome_of(&Decision::Allow), "allowed");
-    assert_eq!(outcome_of(&Decision::Deny(NO_REQUEST.into())), "blocked");
-    assert_eq!(outcome_of(&Decision::Deny("não".into())), "denied");
+    assert_eq!(
+        outcome_of(&Decision::Deny(DeniedBy::Rule, NO_REQUEST.into())),
+        "blocked"
+    );
+    assert_eq!(
+        outcome_of(&Decision::Deny(DeniedBy::Human, "não".into())),
+        "denied"
+    );
     let h = |a: &[&str], r: &[&str]| Decision::Hunks {
         accepted: a.iter().map(|x| x.to_string()).collect(),
         rejected: r.iter().map(|x| (x.to_string(), String::new())).collect(),

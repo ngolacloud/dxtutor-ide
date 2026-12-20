@@ -1,0 +1,764 @@
+//! ADR-0017 D1: the folder of a project the Co-Dev starts when no folder is open.
+//!
+//! In the desktop app the Co-Dev works only in a folder on disk (the agent v2 needs one: the
+//! sandbox, the tests, the checkpoints, the Project). When the person asks for something that needs
+//! code and nothing is open, the Co-Dev makes the folder itself: `<projects folder>/<name>`, with
+//! `git init` on `main` and the files the window already had in memory (what the old chat wrote
+//! before there was a folder), and the UI opens it and the conversation goes on there.
+//!
+//! The rules, here and tested:
+//! - the projects folder is the person's: the first that exists of [`HOME_CANDIDATES`] under the home
+//!   folder, else `~/Projects`; the UI may name another (the Settings). The command asks the human in
+//!   the native dialog the first time (`grants::Purpose::ProjectsHome`: only that folder is granted,
+//!   never the home folder);
+//! - the name is the New Project's (`tutor_scaffold::check_project_name`: a DNS label); a name already
+//!   taken by something that is not an empty folder gets `-2`, `-3`… ([`free_dir`]);
+//! - the files from memory keep the loader's limits ([`check_files`]): relative, no `..`, nothing in
+//!   `.git/`, at most 4000 of at most 768 KB each and 48 MB in all; written as new files only;
+//! - git: `init` on `main`; the commit `chore: scaffold` only when there are files (an empty commit
+//!   would fail and say nothing useful).
+
+use std::path::{Component, Path, PathBuf};
+use std::process::Command;
+
+use serde::{Deserialize, Serialize};
+use tutor_scaffold as sc;
+
+/// The usual places for projects under the home folder, in order: the first that exists is the
+/// projects folder; none → `~/Projects` (made when the human allows it).
+pub const HOME_CANDIDATES: &[&str] = &["Projects", "projects", "Code", "code", "workspaces", "src"];
+
+/// The loader's limits (`workspace::LoadPolicy`): what the window can hold is what may be written.
+pub const MAX_FILES: usize = 4000;
+pub const MAX_FILE_BYTES: usize = 768 * 1024;
+pub const MAX_TOTAL_BYTES: usize = 48 * 1024 * 1024;
+
+/// How many `-n` suffixes are tried before giving up.
+const MAX_SUFFIX: u32 = 99;
+
+/// A file the window had in memory, relative to the project.
+#[derive(Debug, Clone, Deserialize)]
+pub struct MemoryFile {
+    pub path: String,
+    pub text: String,
+}
+
+/// What [`create`] made.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Created {
+    /// the new folder (absolute)
+    pub dir: String,
+    /// its name (the asked one, or with `-n`)
+    pub name: String,
+    /// how many files from memory were written
+    pub files: usize,
+    /// `committed` (with files), `initialised` (empty), `inside_repository`, `needs_author`, or
+    /// `failed: <git's words>` — the folder is made either way
+    pub git: String,
+}
+
+/// The person's home folder (`HOME`, or `USERPROFILE` on Windows).
+pub fn home_folder() -> Option<PathBuf> {
+    ["HOME", "USERPROFILE"]
+        .iter()
+        .filter_map(std::env::var_os)
+        .find(|h| !h.is_empty())
+        .map(PathBuf::from)
+}
+
+/// The projects folder by default, under `home`.
+pub fn default_home(home: &Path) -> PathBuf {
+    HOME_CANDIDATES
+        .iter()
+        .map(|c| home.join(c))
+        .find(|p| p.is_dir())
+        .unwrap_or_else(|| home.join(HOME_CANDIDATES[0]))
+}
+
+/// Is `dir` free for a new project: missing, or an empty folder (never a symlink)?
+fn is_free(dir: &Path) -> bool {
+    match std::fs::symlink_metadata(dir) {
+        Err(_) => true,
+        Ok(m) if m.is_dir() => std::fs::read_dir(dir)
+            .map(|mut d| d.next().is_none())
+            .unwrap_or(false),
+        Ok(_) => false,
+    }
+}
+
+/// The folder for `name` under `home`: `name`, else `name-2`, `name-3`… (the first that is free).
+pub fn free_dir(home: &Path, name: &str) -> Result<(PathBuf, String), String> {
+    sc::check_project_name(name)?;
+    for n in 1..=MAX_SUFFIX {
+        let candidate = if n == 1 {
+            name.to_string()
+        } else {
+            let suffix = format!("-{n}");
+            // still a DNS label: at most 63 characters
+            let keep = name.len().min(63 - suffix.len());
+            format!("{}{suffix}", name[..keep].trim_end_matches('-'))
+        };
+        let dir = home.join(&candidate);
+        if is_free(&dir) {
+            return Ok((dir, candidate));
+        }
+    }
+    Err(format!(
+        "{}: {name} and {MAX_SUFFIX} variants of it are taken — choose another name",
+        home.display()
+    ))
+}
+
+/// The files from memory may be written: relative paths that only go down, nothing in `.git`,
+/// within the loader's limits.
+pub fn check_files(files: &[MemoryFile]) -> Result<(), String> {
+    if files.len() > MAX_FILES {
+        return Err(format!(
+            "{} files: at most {MAX_FILES} are written",
+            files.len()
+        ));
+    }
+    let mut total = 0usize;
+    for f in files {
+        let p = Path::new(&f.path);
+        let parts: Vec<Component> = p.components().collect();
+        let only_down =
+            !parts.is_empty() && parts.iter().all(|c| matches!(c, Component::Normal(_)));
+        if !only_down || f.path.contains('\\') {
+            return Err(format!("{}: not a path inside the project", f.path));
+        }
+        if matches!(parts.first(), Some(Component::Normal(n)) if *n == ".git") {
+            return Err(format!("{}: nothing is written in .git", f.path));
+        }
+        if f.text.len() > MAX_FILE_BYTES {
+            return Err(format!(
+                "{}: {} bytes, at most {MAX_FILE_BYTES}",
+                f.path,
+                f.text.len()
+            ));
+        }
+        total += f.text.len();
+    }
+    if total > MAX_TOTAL_BYTES {
+        return Err(format!("{total} bytes in all, at most {MAX_TOTAL_BYTES}"));
+    }
+    Ok(())
+}
+
+/// The line the audit log and the approval show.
+pub fn describe(dir: &Path, files: usize) -> String {
+    let base = format!("mkdir {} && git init -b main", dir.display());
+    if files == 0 {
+        base
+    } else {
+        format!("{base} (+ {files} files from the editor)")
+    }
+}
+
+/// Makes the project's folder under `home` (which must exist): the files, then git.
+/// `git()` makes a `git` command (the app passes one with the login shell's PATH).
+pub fn create(
+    home: &Path,
+    name: &str,
+    files: &[MemoryFile],
+    git: &dyn Fn() -> Command,
+) -> Result<Created, String> {
+    check_files(files)?;
+    if !home.is_absolute() || !home.is_dir() {
+        return Err(format!(
+            "{}: the projects folder does not exist",
+            home.display()
+        ));
+    }
+    let (dir, name) = free_dir(home, name)?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    for f in files {
+        let to = dir.join(&f.path);
+        if let Some(parent) = to.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+        }
+        use std::io::Write;
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&to)
+            .and_then(|mut w| w.write_all(f.text.as_bytes()))
+            .map_err(|e| format!("{}: {e}", to.display()))?;
+    }
+    let git = if files.is_empty() {
+        init_only(&dir, git)
+    } else {
+        match sc::git_init(&dir, git) {
+            sc::GitOutcome::Committed => "committed".into(),
+            sc::GitOutcome::InsideRepository => "inside_repository".into(),
+            sc::GitOutcome::NeedsAuthor => "needs_author".into(),
+            sc::GitOutcome::Failed { detail } => format!("failed: {detail}"),
+        }
+    };
+    Ok(Created {
+        dir: dir.display().to_string(),
+        name,
+        files: files.len(),
+        git,
+    })
+}
+
+/// `git init` on `main`, nothing committed (an empty folder).
+fn init_only(dir: &Path, git: &dyn Fn() -> Command) -> String {
+    let run = |args: &[&str]| {
+        let mut c = git();
+        c.arg("-C").arg(dir).args(args);
+        c.output().is_ok_and(|o| o.status.success())
+    };
+    if run(&["rev-parse", "--is-inside-work-tree"]) {
+        return "inside_repository".into();
+    }
+    if run(&["init", "--initial-branch=main"])
+        || (run(&["init"]) && run(&["symbolic-ref", "HEAD", "refs/heads/main"]))
+    {
+        "initialised".into()
+    } else {
+        "failed: git init failed".into()
+    }
+}
+
+/* ───── ADR-0017 D2: does the request need a project, and its name ───── */
+
+/// The longest answer asked for (a line of JSON).
+const INTENT_TOKENS: u32 = 120;
+/// The most of the request and of the conversation sent to the light model.
+const INTENT_REQUEST_MAX: usize = 2_000;
+const INTENT_CONTEXT_MAX: usize = 3_000;
+
+const INTENT_SYSTEM: &str = "You decide whether a request to a coding assistant needs a software project folder. \
+It does when the person asks to create, build, scaffold, implement, write, change or fix code or files, or to plan a \
+backlog for a system. It does not when they only ask a question, ask for an explanation or chat. Also give the folder \
+a short name for the project: lowercase ASCII letters, digits and hyphens, at most 30 characters, from what the project \
+does (e.g. dns-domain-check), never the words of the request such as \"create\" or \"project\". Reply with one line of \
+JSON and nothing else: {\"project\": true|false, \"name\": \"<name>\"}.";
+
+/// What [`intent`] decided.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Intent {
+    /// the request needs a project folder
+    pub project: bool,
+    /// the folder's name (a valid project name)
+    pub name: String,
+    /// `model` (the light model answered) or `guess` (no model, or its answer did not parse)
+    pub source: String,
+    pub provider: String,
+    pub model: String,
+    pub cost_usd: Option<f64>,
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+}
+
+/// `á` → `a`, `ç` → `c`… (the Portuguese and Spanish letters), so that a name keeps its words.
+fn fold(c: char) -> char {
+    match c {
+        'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
+        'é' | 'è' | 'ê' | 'ë' => 'e',
+        'í' | 'ì' | 'î' | 'ï' => 'i',
+        'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
+        'ú' | 'ù' | 'û' | 'ü' => 'u',
+        'ç' => 'c',
+        'ñ' => 'n',
+        c => c,
+    }
+}
+
+/// Words that say nothing about what the project does.
+const FILLER: &[&str] = &[
+    "a",
+    "an",
+    "the",
+    "i",
+    "me",
+    "my",
+    "we",
+    "want",
+    "would",
+    "like",
+    "please",
+    "to",
+    "for",
+    "of",
+    "in",
+    "on",
+    "with",
+    "and",
+    "or",
+    "that",
+    "which",
+    "it",
+    "is",
+    "be",
+    "should",
+    "must",
+    "create",
+    "build",
+    "make",
+    "write",
+    "new",
+    "project",
+    "app",
+    "application",
+    "implement",
+    "develop",
+    "generate",
+    "using",
+    "written",
+    "o",
+    "os",
+    "as",
+    "um",
+    "uma",
+    "uns",
+    "umas",
+    "eu",
+    "quero",
+    "queria",
+    "gostaria",
+    "de",
+    "do",
+    "da",
+    "dos",
+    "das",
+    "em",
+    "no",
+    "na",
+    "nos",
+    "nas",
+    "para",
+    "pra",
+    "por",
+    "com",
+    "e",
+    "ou",
+    "que",
+    "qual",
+    "se",
+    "deve",
+    "ser",
+    "escrito",
+    "escrita",
+    "criar",
+    "cria",
+    "crie",
+    "construir",
+    "constroi",
+    "fazer",
+    "faz",
+    "faca",
+    "escrever",
+    "escreve",
+    "novo",
+    "nova",
+    "projecto",
+    "projeto",
+    "aplicacao",
+    "implementar",
+    "desenvolver",
+    "gerar",
+    "me",
+    "mais",
+    "ainda",
+    "nao",
+    "sim",
+    "seu",
+    "sua",
+    "meu",
+    "minha",
+    "isso",
+    "este",
+    "esta",
+    "esse",
+    "essa",
+    "onde",
+    "como",
+    "ao",
+    "aos",
+    "pelo",
+    "pela",
+    "sobre",
+    "favor",
+    "rust",
+    "go",
+    "python",
+    "typescript",
+    "javascript",
+    "java",
+];
+
+/// A project name from the request's own words (when no model names it).
+pub fn name_of(request: &str) -> String {
+    let folded: String = request
+        .chars()
+        .flat_map(char::to_lowercase)
+        .map(fold)
+        .collect();
+    let words: Vec<&str> = folded
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| w.len() > 1 && !FILLER.contains(w) && !w.starts_with('/'))
+        .take(3)
+        .collect();
+    let name = sc::slug(&words.join("-"));
+    if sc::check_project_name(&name).is_ok() && name != "app" {
+        name
+    } else {
+        "co-dev-project".into()
+    }
+}
+
+/// The verbs and nouns of a request that needs code (pt and en), for when no model answers.
+const BUILD_WORDS: &[&str] = &[
+    "cri",
+    "constr",
+    "faz",
+    "fac",
+    "implement",
+    "escrev",
+    "ger",
+    "desenvolv",
+    "program",
+    "corrig",
+    "adicion",
+    "acrescent",
+    "build",
+    "creat",
+    "make",
+    "writ",
+    "develop",
+    "generat",
+    "scaffold",
+    "fix",
+    "add",
+    "refactor",
+    "projec",
+    "proje",
+    "app",
+    "cli",
+    "api",
+    "site",
+    "sistema",
+    "system",
+    "servic",
+    "backlog",
+];
+
+/// The rule without a model: a request that names building something needs a project.
+pub fn guess(request: &str) -> (bool, String) {
+    let folded: String = request
+        .chars()
+        .flat_map(char::to_lowercase)
+        .map(fold)
+        .collect();
+    let project = folded.starts_with('/')
+        || folded
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|w| BUILD_WORDS.iter().any(|b| w.starts_with(b)));
+    (project, name_of(request))
+}
+
+/// The model's line of JSON (it may come inside a code fence or after a sentence).
+pub fn parse_intent(text: &str) -> Option<(bool, String)> {
+    let start = text.find('{')?;
+    let end = text.rfind('}')?;
+    let v: serde_json::Value = serde_json::from_str(text.get(start..=end)?).ok()?;
+    let project = v.get("project")?.as_bool()?;
+    let name = v.get("name").and_then(|n| n.as_str()).unwrap_or("");
+    let name = sc::slug(&name.chars().map(fold).collect::<String>());
+    let name: String = name
+        .chars()
+        .take(40)
+        .collect::<String>()
+        .trim_end_matches('-')
+        .to_string();
+    Some((project, name))
+}
+
+fn cut(s: &str, max: usize) -> &str {
+    match s.char_indices().nth(max) {
+        Some((i, _)) => &s[..i],
+        None => s,
+    }
+}
+
+/// Asks the light model; any failure falls back to [`guess`] (this never stops the Co-Dev).
+pub fn intent_with(
+    provider: Option<(&dyn tutor_agent::Provider, &str, &str)>,
+    request: &str,
+    context: &str,
+) -> Intent {
+    let (gp, gname) = guess(request);
+    let fallback = |provider: &str, model: &str| Intent {
+        project: gp,
+        name: gname.clone(),
+        source: "guess".into(),
+        provider: provider.into(),
+        model: model.into(),
+        cost_usd: None,
+        input_tokens: 0,
+        output_tokens: 0,
+    };
+    let Some((p, id, model)) = provider else {
+        return fallback("", "");
+    };
+    let mut prompt = format!("Request:\n{}\n", cut(request, INTENT_REQUEST_MAX));
+    if !context.trim().is_empty() {
+        prompt.push_str(&format!(
+            "\nThe conversation so far:\n{}\n",
+            cut(context, INTENT_CONTEXT_MAX)
+        ));
+    }
+    match crate::git_ai::ask(p, model, INTENT_SYSTEM, prompt, INTENT_TOKENS) {
+        Ok((text, used, usage)) => match parse_intent(&text) {
+            Some((project, name)) => Intent {
+                project,
+                name: if sc::check_project_name(&name).is_ok() && name != "app" {
+                    name
+                } else {
+                    gname.clone()
+                },
+                source: "model".into(),
+                provider: id.into(),
+                cost_usd: tutor_agent::cost::cost_usd(&used, &usage),
+                model: used,
+                input_tokens: usage.input_tokens,
+                output_tokens: usage.output_tokens,
+            },
+            None => fallback(id, model),
+        },
+        Err(_) => fallback(id, model),
+    }
+}
+
+/// The whole job for the command: the light model of the Co-Dev's provider, or the rule.
+pub fn intent(
+    config: &Path,
+    request: &str,
+    context: &str,
+    provider: &str,
+    model: Option<&str>,
+) -> Intent {
+    match crate::git_ai::light_provider(config, None, provider, model) {
+        Ok((p, m)) => intent_with(Some((p.as_ref(), provider, &m)), request, context),
+        Err(_) => intent_with(None, request, context),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn git() -> Command {
+        let mut c = Command::new("git");
+        c.env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_AUTHOR_NAME", "t")
+            .env("GIT_AUTHOR_EMAIL", "t@t")
+            .env("GIT_COMMITTER_NAME", "t")
+            .env("GIT_COMMITTER_EMAIL", "t@t");
+        c
+    }
+
+    fn file(path: &str, text: &str) -> MemoryFile {
+        MemoryFile {
+            path: path.into(),
+            text: text.into(),
+        }
+    }
+
+    #[test]
+    fn the_projects_folder_is_the_first_usual_one_that_exists() {
+        let h = tempfile::tempdir().unwrap();
+        assert_eq!(default_home(h.path()), h.path().join("Projects"));
+        std::fs::create_dir(h.path().join("code")).unwrap();
+        assert_eq!(default_home(h.path()), h.path().join("code"));
+        std::fs::create_dir(h.path().join("projects")).unwrap();
+        assert_eq!(default_home(h.path()), h.path().join("projects"));
+    }
+
+    #[test]
+    fn a_taken_name_gets_a_suffix_and_an_empty_folder_is_reused() {
+        let h = tempfile::tempdir().unwrap();
+        let (d, n) = free_dir(h.path(), "dns-cli").unwrap();
+        assert_eq!((d, n.as_str()), (h.path().join("dns-cli"), "dns-cli"));
+        std::fs::create_dir(h.path().join("dns-cli")).unwrap();
+        assert_eq!(
+            free_dir(h.path(), "dns-cli").unwrap().1,
+            "dns-cli",
+            "empty: reused"
+        );
+        std::fs::write(h.path().join("dns-cli/x"), "").unwrap();
+        std::fs::write(h.path().join("dns-cli-2"), "a file").unwrap();
+        assert_eq!(free_dir(h.path(), "dns-cli").unwrap().1, "dns-cli-3");
+        let long = "a".repeat(63);
+        std::fs::create_dir(h.path().join(&long)).unwrap();
+        std::fs::write(h.path().join(&long).join("x"), "").unwrap();
+        let (_, n) = free_dir(h.path(), &long).unwrap();
+        assert_eq!(n.len(), 63);
+        assert!(n.ends_with("-2"));
+        assert!(free_dir(h.path(), "Not A Name").is_err());
+    }
+
+    #[test]
+    fn files_from_memory_only_go_down_and_keep_the_limits() {
+        assert!(check_files(&[file("src/main.rs", "fn main(){}")]).is_ok());
+        for bad in [
+            "../x",
+            "/etc/passwd",
+            "a/../../b",
+            ".git/config",
+            "",
+            "a\\..\\b",
+            "./",
+        ] {
+            assert!(check_files(&[file(bad, "")]).is_err(), "{bad}");
+        }
+        assert!(check_files(&[file("big", &"x".repeat(MAX_FILE_BYTES + 1))]).is_err());
+        let many: Vec<MemoryFile> = (0..=MAX_FILES)
+            .map(|i| file(&format!("f{i}"), ""))
+            .collect();
+        assert!(check_files(&many).is_err());
+    }
+
+    #[test]
+    fn a_project_with_the_files_from_memory_is_committed() {
+        let h = tempfile::tempdir().unwrap();
+        let files = [
+            file("Cargo.toml", "[package]\nname = \"dns-cli\"\n"),
+            file("src/check.rs", "pub fn check() {}\n"),
+        ];
+        let c = create(h.path(), "dns-cli", &files, &git).unwrap();
+        assert_eq!(c.files, 2);
+        assert_eq!(c.git, "committed");
+        let dir = PathBuf::from(&c.dir);
+        assert_eq!(
+            std::fs::read_to_string(dir.join("src/check.rs")).unwrap(),
+            "pub fn check() {}\n"
+        );
+        let head = git()
+            .arg("-C")
+            .arg(&dir)
+            .args(["rev-parse", "--abbrev-ref", "HEAD"])
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&head.stdout).trim(), "main");
+    }
+
+    #[test]
+    fn an_empty_project_is_initialised_and_a_second_one_is_another_folder() {
+        let h = tempfile::tempdir().unwrap();
+        let a = create(h.path(), "app", &[], &git).unwrap();
+        assert_eq!(a.git, "initialised");
+        assert!(Path::new(&a.dir).join(".git").is_dir());
+        let b = create(h.path(), "app", &[], &git).unwrap();
+        assert_eq!(b.name, "app-2", "the first is no longer empty (.git)");
+    }
+
+    #[test]
+    fn nothing_is_made_when_the_files_are_refused_or_the_home_is_missing() {
+        let h = tempfile::tempdir().unwrap();
+        assert!(create(h.path(), "x", &[file("../out", "")], &git).is_err());
+        assert!(!h.path().join("x").exists());
+        assert!(create(&h.path().join("missing"), "x", &[], &git).is_err());
+        assert!(create(Path::new("relative"), "x", &[], &git).is_err());
+    }
+
+    #[test]
+    fn a_name_comes_from_what_the_project_does() {
+        assert_eq!(
+            name_of("quero criar um projecto CLI para consultar DNS públicos"),
+            "cli-consultar-dns"
+        );
+        assert_eq!(name_of("Build a todo API in Go"), "todo-api");
+        assert_eq!(name_of("cria um conversor de moedas"), "conversor-moedas");
+        assert_eq!(name_of("criar projecto"), "co-dev-project");
+    }
+
+    #[test]
+    fn without_a_model_a_request_to_build_needs_a_project_and_a_question_does_not() {
+        assert!(guess("quero criar um projecto CLI em Rust").0);
+        assert!(guess("Add a --json flag").0);
+        assert!(guess("/backlog uma loja").0);
+        assert!(!guess("o que é um trait em Rust?").0);
+        assert!(!guess("explain ownership").0);
+    }
+
+    #[test]
+    fn the_models_answer_is_read_even_inside_a_fence() {
+        assert_eq!(
+            parse_intent("```json\n{\"project\": true, \"name\": \"DNS Domínio Check\"}\n```"),
+            Some((true, "dns-dominio-check".into()))
+        );
+        assert_eq!(
+            parse_intent("{\"project\": false}"),
+            Some((false, "app".into()))
+        );
+        assert_eq!(parse_intent("sure!"), None);
+    }
+
+    /// A model that answers one text and keeps the prompt.
+    struct Fake(std::sync::Mutex<Vec<String>>, &'static str);
+    impl tutor_agent::Provider for Fake {
+        fn stream(
+            &self,
+            req: &tutor_agent::Request,
+            _: &mut dyn FnMut(tutor_agent::StreamEvent) -> bool,
+        ) -> Result<tutor_agent::Response, tutor_agent::ProviderError> {
+            self.0
+                .lock()
+                .unwrap()
+                .push(serde_json::to_string(&req.messages).unwrap());
+            Ok(tutor_agent::Response {
+                id: "m".into(),
+                model: req.model.clone(),
+                content: vec![serde_json::json!({"type": "text", "text": self.1})],
+                stop_reason: tutor_agent::StopReason::EndTurn,
+                stop_details: None,
+                usage: tutor_agent::Usage {
+                    input_tokens: 300,
+                    output_tokens: 20,
+                    ..Default::default()
+                },
+                invalid_tool_inputs: vec![],
+            })
+        }
+    }
+
+    #[test]
+    fn the_light_model_decides_and_a_bad_answer_falls_back_to_the_rule() {
+        let f = Fake(
+            Default::default(),
+            "{\"project\": true, \"name\": \"dns-domain-check\"}",
+        );
+        let i = intent_with(
+            Some((&f, "claude", "claude-haiku-5-5")),
+            "quero um CLI",
+            "you: olá",
+        );
+        assert_eq!(
+            (i.project, i.name.as_str(), i.source.as_str()),
+            (true, "dns-domain-check", "model")
+        );
+        assert_eq!(i.input_tokens, 300);
+        let seen = f.0.lock().unwrap().join("");
+        assert!(
+            seen.contains("quero um CLI") && seen.contains("you: olá"),
+            "{seen}"
+        );
+        let q = Fake(Default::default(), "{\"project\": false, \"name\": \"\"}");
+        assert!(!intent_with(Some((&q, "claude", "m")), "o que é um trait?", "").project);
+        let bad = Fake(Default::default(), "I think so");
+        let i = intent_with(Some((&bad, "claude", "m")), "cria um CLI de DNS", "");
+        assert_eq!((i.project, i.source.as_str()), (true, "guess"));
+        let i = intent_with(None, "cria um CLI de DNS", "");
+        assert_eq!(
+            (i.project, i.name.as_str(), i.source.as_str()),
+            (true, "cli-dns", "guess")
+        );
+    }
+}

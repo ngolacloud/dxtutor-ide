@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use tutor_agent::{
-    Agent, AgentConfig, AgentError, AgentEvent, Decision, Message, PendingCall, Provider,
+    Agent, AgentConfig, AgentError, AgentEvent, Decision, DeniedBy, Message, PendingCall, Provider,
     ProviderError, Request, Response, Role, StopReason, StreamEvent, Tool, ToolCtx, ToolOutput,
     Transcript, TurnOutcome, Usage,
 };
@@ -391,7 +391,7 @@ fn invalid_json_bad_schema_unknown_tool_and_denial_never_run() {
     let mut approve = |p: &PendingCall| {
         asked.push(p.id.clone());
         if p.id == "n" {
-            Decision::Deny("não mexas aí".into())
+            Decision::Deny(DeniedBy::Human, "não mexas aí".into())
         } else {
             Decision::Allow
         }
@@ -408,6 +408,55 @@ fn invalid_json_bad_schema_unknown_tool_and_denial_never_run() {
     // só as chamadas válidas chegam à aprovação; só a aprovada correu
     assert_eq!(asked, ["n", "ok"]);
     assert_eq!(log.lock().unwrap().len(), 1);
+}
+
+/// Uma recusa de uma REGRA (a porta guiada da E4, a política, um ficheiro reservado por outra
+/// sessão, uma corrida sem ninguém ao teclado) nunca se anuncia como se a pessoa tivesse dito
+/// que não: ela pode nem ter sido perguntada. Dizer-lhe o contrário manda o modelo pedir outra
+/// vez em vez de seguir o caminho que a própria recusa indica.
+#[test]
+fn a_rule_that_refuses_is_never_announced_as_the_human() {
+    let log: Log = Default::default();
+    let h = harness(
+        vec![
+            resp(
+                StopReason::ToolUse,
+                vec![
+                    call("h", "w", json!({"x": "humano"})),
+                    call("r", "w", json!({"x": "regra"})),
+                ],
+            ),
+            resp(StopReason::EndTurn, vec![text("ok")]),
+        ],
+        vec![probe("w", false, 0, &log)],
+    );
+    let mut approve = |p: &PendingCall| match p.id.as_str() {
+        "h" => Decision::Deny(DeniedBy::Human, "não quero".into()),
+        _ => Decision::Deny(
+            DeniedBy::Rule,
+            "porta guiada do projecto: liga a um requisito".into(),
+        ),
+    };
+    let mut t = Transcript::new();
+    run(&h, &mut t, Some("vai"), &mut approve).0.unwrap();
+
+    let res = results_of(&t.messages()[2]);
+    assert!(res[0].1.contains("o humano não autorizou"), "{}", res[0].1);
+    assert!(res[0].1.contains("não quero"));
+    assert!(
+        res[1].1.contains("uma regra recusou esta chamada"),
+        "{}",
+        res[1].1
+    );
+    assert!(res[1].1.contains("ninguém foi perguntado"));
+    assert!(!res[1].1.contains("o humano não autorizou"));
+    // o motivo da regra chega inteiro: é ele que diz ao modelo o que fazer a seguir
+    assert!(res[1]
+        .1
+        .contains("porta guiada do projecto: liga a um requisito"));
+    assert!(res[0].2 && res[1].2);
+    // nenhuma das duas correu
+    assert!(log.lock().unwrap().is_empty());
 }
 
 #[test]

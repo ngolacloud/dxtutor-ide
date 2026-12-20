@@ -22,6 +22,7 @@ export const DEBUG_ENGINE_MESSAGES = {
     waitStop: "Wait for the execution to stop", noSessionF5: "There is no debugging session — F5 to start", noSession: "There is no debugging session",
     ended: "Session ended.",
     exited: "The program ended.", exitedCode: "The program ended with code {code}.",
+    bpWaitsForStop: "The program is running: gdb takes the new breakpoint as soon as it stops.",
   },
   ptAO: {
     noGdb: "O gdb não está instalado: a depuração passo-a-passo usa o gdb (Rust, C, C++). Instala-o (p.ex. «sudo apt install gdb») e tenta de novo.",
@@ -40,6 +41,7 @@ export const DEBUG_ENGINE_MESSAGES = {
     waitStop: "Espera que a execução pare", noSessionF5: "Não há uma sessão de depuração — F5 para começar", noSession: "Não há uma sessão de depuração",
     ended: "Sessão terminada.",
     exited: "O programa terminou.", exitedCode: "O programa terminou com o código {code}.",
+    bpWaitsForStop: "O programa está a correr: o gdb recebe o breakpoint novo assim que ele parar.",
   },
 } satisfies Messages<string>;
 

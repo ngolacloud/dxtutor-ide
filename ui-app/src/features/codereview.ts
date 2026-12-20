@@ -27,7 +27,7 @@ import { makeReviewEngine } from "./codereview/application/review-engine";
 import { makeDocSession, type DocState } from "./codereview/application/doc-session";
 import { DOC_COPY } from "./codereview/application/messages";
 import { bindActions, type ActionTable } from "./codereview/ui/actions";
-import { docHtml, docBlocks, filterBar, findingCards, scoreRing, extOfLang, type ReviewFindingView, type ReviewUi } from "./codereview/ui/doc-view";
+import { docHtml, docBlocks, docTargets, filterBar, findingCards, scoreRing, extOfLang, type ReviewFindingView, type ReviewUi } from "./codereview/ui/doc-view";
 import { diffLines, MAX_CELLS } from "./diff/domain/diff";
 import { codevAsk } from "../app/codev-ask";
 import { services } from "../app/services";
@@ -474,6 +474,20 @@ const ACTIONS: ActionTable = {
   "cr:apply-block": {
     on: "click",
     run: (e) => { const s = shownDoc(); if (!s) return; const b = docBlocks(s).filter((x) => x.k === "code")[+e.on]; if (b && b.k === "code") { PANEL.codeView = "diff"; session.applySuggestion(b.v, b.lang); } },
+  },
+  /* a sugestão diz as linhas que substitui: vai para o editor, no sítio, e decide-se lá bloco a
+     bloco (abre-se também o ficheiro na linha — a pessoa vê onde é) */
+  "cr:block-review": {
+    on: "click",
+    run: (e) => {
+      const s = shownDoc();
+      if (!s) return;
+      const blocks = docBlocks(s);
+      const i = +e.on, b = blocks.filter((x) => x.k === "code")[i], at = docTargets(s, blocks)[i];
+      if (!b || b.k !== "code" || !at) return;
+      openPath(s.path, at.from);
+      void session.reviewBlock(b.v, at);
+    },
   },
   "cr:back": { on: "click", run: () => session.goBack() },
   "cr:accept": { on: "click", run: () => { void session.accept(); } },

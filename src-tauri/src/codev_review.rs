@@ -30,8 +30,8 @@ use serde_json::{json, Value};
 use tutor_agent::context::ReplyLang;
 use tutor_agent::tools::{coding_tools, ToolsetOptions};
 use tutor_agent::{
-    Agent, AgentConfig, AgentEvent, Decision, Effort, Message, Provider, SystemBlock, Tool,
-    ToolCtx, ToolOutput, Transcript,
+    Agent, AgentConfig, AgentEvent, Decision, DeniedBy, Effort, Message, Provider, SystemBlock,
+    Tool, ToolCtx, ToolOutput, Transcript,
 };
 use tutor_board::project::integration::{
     self as ig, ArchFinding, CheckRun, Evidence, Gate, GateFacts, Review, SecurityScan, Tips,
@@ -1596,7 +1596,7 @@ pub fn run_reviewer(
                 if allowed.iter().any(|n| n == &call.name) {
                     Decision::Allow
                 } else {
-                    Decision::Deny("the reviewer only reads".into())
+                    Decision::Deny(DeniedBy::Rule, "the reviewer only reads".into())
                 }
             },
         );

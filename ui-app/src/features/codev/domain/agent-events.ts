@@ -80,7 +80,7 @@ export type HunkEvent =
   /** `before`: the file's text before the block, when the writer already has it (local proposals write
    *  first); `null` = do not record it again for Ctrl+Z; absent = read it from the editor (the backend). */
   | { kind: "hunk_applied"; hunk: string; provisional: boolean; fingerprint: string; before?: string | null }
-  | { kind: "hunk_rejected"; hunk: string; by: "human" | "validation" | "cancel"; reason: string }
+  | { kind: "hunk_rejected"; hunk: string; by: "human" | "rule" | "validation" | "cancel"; reason: string }
   | { kind: "hunk_stale"; hunk: string; path: string }
   | { kind: "validation"; status: "running" | "passed" | "failed" | "skipped"; checks: ValidationCheck[]; baseline: ValidationCheck[] }
   /** RF-G07: the human stopped the turn and it left these files changed (keep, or back to `checkpoint`). */
@@ -143,7 +143,7 @@ function validHunkEvent(e: Record<string, unknown>): boolean {
     case "hunk_applied":
       return str(e.hunk) && typeof e.provisional === "boolean";
     case "hunk_rejected":
-      return str(e.hunk) && ["human", "validation", "cancel"].includes(e.by as string) && str(e.reason);
+      return str(e.hunk) && ["human", "rule", "validation", "cancel"].includes(e.by as string) && str(e.reason);
     case "hunk_stale":
       return str(e.hunk) && str(e.path);
     case "validation":
