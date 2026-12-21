@@ -57,3 +57,27 @@ projecto (R3c):** os escopos dos assistentes (onde escrevem, que comandos correm
 da estrutura da pasta aberta (`features/team-scopes.ts`, pura) e o `.dxtutor/team.json` do
 projecto manda; gravar a equipa escreve-o lá (sem pasta, no LS). O custo das issues vem do uso
 real do agente (porta `onUsage` do agente v2 → contador de uso e `ctx`).
+
+## A API do quadro saiu do `window` (U7p15, 2026-12-21)
+
+As 14 funções que o `features/board.ts` publicava (`mkIssue`, `openBoard`, `setStage`, `autoTest`, `rejectIssue`,
+`dropIssue`, `newIssue`, `genBacklog`, `genBacklogIssues`, `runIssue`, `delegate`, `runSprint`, `approveIssue`,
+`renderBoardView`) são **exports** do módulo. Só o **estado** continua publicado: `publish({ BL, STAGES })`.
+
+- **Quem avalia DEPOIS do quadro** (a ordem é a do `main.ts`: o quadro é o 65.º) **importa-as**: `app/commands.ts`,
+  `app/boot-steps.ts`, a ponte das boas-vindas, o auto-teste. Um import de um módulo já avaliado não muda a ordem.
+- **Quem avalia ANTES** chama `services.board` **no acto**: as tarefas (49), a ponte do Co-Dev (51), o Studio (61),
+  a equipa (60). Nunca por import — puxava a avaliação do quadro para mais cedo.
+- **`runIssue`/`delegate`/`runSprint`/`approveIssue` exportam-se COMPOSTAS** com as políticas da U4g3
+  (`runIssueCosted`/`delegateOwned`/`runSprintGuarded`/`approveExplained`), que é o que o `window` publicava. Quem
+  precisa da versão base pede-a ao motor (`board/application/board-engine.ts`), não ao módulo.
+- **GOTCHA-porta-trocável:** os pontos de entrada que o markup de OUTRAS features usa — `board:openBoard`,
+  `board:runSprint` e o largar de `board:col` — resolvem a API **no acto pelo `services.board`**, não pela função
+  local. É de propósito: era o `window` que dava esse ponto de troca, e é lá que o `tests/app.actions-wiring.test.ts`
+  a substitui para ver que argumentos lhe chegam. Quem mexer nesses três handlers e os ligar à função local parte
+  esse teste.
+- Os `decoratedRunIssue`/`decoratedApproveIssue`/`decoratedDelegate`/`decoratedRunSprint` da ponte **saíram**: liam
+  `window.X` no acto porque o monólito (app.ts/v5/v6) decorava estes nomes, e desde a U4g3 as políticas compõem-se
+  no `features/board.ts` e mais ninguém decora. As arestas internas chamam as compostas directamente.
+- **Os testes** lêem o módulo, não o `window`: `BMod = await import("../src/features/board")` depois do `bootApp()`
+  (`board.golden`, `board.persist`, `team.r3c`). O `w.BL` continua a valer enquanto o estado for publicado.

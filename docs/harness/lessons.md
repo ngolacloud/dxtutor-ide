@@ -192,3 +192,19 @@ interactiva (L12) escondia a diferença; só a mutação corrida com o `/usr/bin
 `/usr/bin/grep`.
 
 **Verifica-se:** a regra falha na mutação e passa no ficheiro verdadeiro, as duas vezes com o `/usr/bin/grep`.
+
+## L19 — O inventário de leitores de um global não pode excluir o ponto
+
+**Aconteceu:** na U7p15 (as funções do quadro saem do `window`), o inventário dos leitores usou
+`grep -E "(^|[^A-Za-z0-9_$.])<nome>"` para só apanhar o nome LIVRE e não um campo de outro objecto. O ponto na
+classe negada também excluiu `w.mkIssue` — a forma como os testes lêem um global depois do `bootApp` — e dois
+ficheiros de teste (`board.persist`, `team.r3c`) ficaram de fora do plano. O `tsc` passou (são `any`) e só o
+`ui:test` inteiro os apanhou, com `TypeError: w.mkIssue is not a function`.
+
+**Regra:** um global migra-se com DOIS inventários, não um: o do nome livre (com o ponto excluído) e o das leituras
+por objecto — `window.<nome>`, `<fachada>.<nome>` e `w.<nome>` nos testes e no e2e, mais `callGlobal("<nome>"` e
+`globalCalls(…, [… "<nome>" …])`. Antes do commit, o `ui:test` INTEIRO (um subconjunto de ficheiros não chega) e o
+`tsc`, porque nos testes o `w` é `any` e não acusa nada.
+
+**Verifica-se:** `grep -rn "\.<nome>\b" ui-app/src ui-app/tests ui-app/e2e` sem resultados fora do módulo dono, e
+`npm run ui:test` verde.

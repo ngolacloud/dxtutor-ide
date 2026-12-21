@@ -19,6 +19,7 @@ import { BOOT_MESSAGES } from "./boot-steps.messages";
 import { loadTeam, HT, HARN, MORD, applyTemplate, openTeam, agentPill } from "../features/team";
 import { ltResume, ltOnboard, openLesson } from "../features/learn";
 import { loadSD, openStudio, setDrift } from "../features/studio";
+import { openBoard, genBacklog } from "../features/board";
 import { closePal, palDraw, palRun, PITEMS, palState } from "../features/palette";
 import { loadCfg } from "./store/config";
 import { resetWorkspace } from "../features/workspace";

@@ -10,7 +10,8 @@
      approveIssue/rejectIssue/dropIssue/newIssue/openBoard/genBacklog/genBacklogIssues)
      saiu para `features/board/application/board-engine.ts`, com deps injectadas por porta
      (`application/ports.ts`). Este ficheiro COMPÕE o motor com os adaptadores do bridge, é
-     DONO do DOM (renderBoardView) e do estado (BL/STAGES), e RE-PUBLICA a superfície.
+     DONO do DOM (renderBoardView) e do estado (BL/STAGES). A superfície das funções saiu do
+     window na U7p15; só BL/STAGES continuam publicados.
 
    Fronteira (decisão do dono «geradores FICAM»): os GERADORES de projecto (composeYaml/
    appFiles/k8sYaml/cloudMap/k8sInfra) e o catálogo do Studio (TECH/KIND/CLOUD/isApp/sl/
@@ -19,22 +20,24 @@
    revisão e explicação antes de validar, «o código é teu», dono humano, custo medido,
    duplo-clique/custo nos cartões) são compostas aqui desde a U4g3 do ADR-0004.
 
-   Mecânica: avalia ANTES de `app.ts` (ordem do index.html). Publica o estado (via `publish`)
-   e, no fim, as funções — os nomes livres do monólito resolvem no escopo GLOBAL em runtime.
+   Mecânica: avalia ANTES de `app.ts` (ordem do index.html). Publica o estado (via `publish`);
+   as FUNÇÕES saíram do window na U7p15 do ADR-0004 — são exports deste módulo e o registo
+   `services.board` para quem avalia antes.
    Nada é lido ansiosamente no eval (FS/AGENTS/… só são tocados DENTRO das funções, pelo
    bridge, depois do arranque). BL/STAGES são window-backed (o resíduo é dono).
 
-   GOTCHA-decoração: runIssue/delegate/runSprint/approveIssue publicam-se já compostos com
-   as políticas (abaixo), e o bridge.ts ainda decora o runSprint por cima; as arestas
-   internas passam pela porta `orchestration` → versão do window no acto
-   (decoratedRunIssue/decoratedApproveIssue). O VIEW.board regista-se aqui, composto;
+   GOTCHA-decoração: runIssue/delegate/runSprint/approveIssue EXPORTAM-SE já compostos com as
+   políticas (abaixo) e as arestas internas (a porta `orchestration`, a tabela de acções, o
+   `dx` do terminal) chamam essas versões compostas — era a versão do window no acto, pelos
+   `decoratedX` da ponte, que saíram na U7p15 porque mais ninguém as decorava. O VIEW.board regista-se aqui, composto;
    `renderBoardView` (publicado) é o corpo base, que os goldens caracterizam. */
 
 import { $, esc, nfmt } from "../core";
 import { bus } from "../app/bus";
-import { registerActions, globalCalls, callGlobal } from "../app/actions";
+import { registerActions, globalCalls } from "../app/actions";
 import { projectInbox } from "../app/project-inbox";
 import { VIEW } from "../app/store/registry";
+import { services } from "../app/services";
 import type { Backlog, Issue } from "./board/domain/types";
 import { STAGES } from "./board/domain/issue";
 import { inView, points, autoSprint } from "./board/domain/kanban";
@@ -52,7 +55,7 @@ import {
   echo, echoCmd, newInput, setPanelTab, getVar, projectTests, changes, settle, boardRoot,
   openTab, openStudio, palette, refresh,
   toast, log, rerender,
-  decoratedRunIssue, decoratedApproveIssue, decoratedDelegate, decoratedRunSprint, publish,
+  publish,
   harness, reviewIssue, codeGuard, openIssue, studioNodes, saveSD, dlg, usage, commitNotes,
   agentAvailable, agentStory,
 } from "./board/infrastructure/legacy-bridge";
@@ -136,7 +139,7 @@ const engine = makeBoardEngine({
   view: { rerender: (k) => { rerender(k); if (k === "board") saveBoardSoon(); }, refresh: () => refresh(), rerenderCodev: () => { if (pane() === "codev" && panes().codev) panes().codev(); } },
   notifier: { toast: (m) => toast(m), note: (m) => note(m), log: (s, m) => log(s, m) },
   nav: { openTab: (t) => openTab(t), palette: (pre, cfg) => palette(pre, cfg) },
-  orchestration: { runIssue: (it) => decoratedRunIssue(it), approveIssue: (id) => decoratedApproveIssue(id) },
+  orchestration: { runIssue: (it) => runIssueCosted(it), approveIssue: (id) => approveExplained(id) },
 });
 const { mkIssue, setStage, autoTest, runIssue, delegate, runSprint, approveIssue, rejectIssue, dropIssue, newIssue, openBoard, genBacklog: genBacklogBase, genBacklogIssues } = engine;
 
@@ -192,22 +195,22 @@ function renderBoardView(_t: unknown, host: HTMLElement): void {
    resolviam `window.X` ao clicar; reject/new-issue/gen-backlog/view não são decoradas. */
 const ACTIONS: ActionTable = {
   view: { on: "click", run: (e) => { BL.view = +e.on; rerender("board"); } },
-  delegate: { on: "click", run: (e) => decoratedDelegate(e.on) },
+  delegate: { on: "click", run: (e) => delegateOwned(e.on) },
   /* opção 2 do ADR-0003: o «⚡ Agente» é o mesmo que «Delegar» desde a R3a (ADR-0006) — o
      runner corre a issue com o agente real, commita e corre os testes */
-  "agent-story": { on: "click", run: (e) => decoratedDelegate(e.on) },
-  approve: { on: "click", run: (e) => decoratedApproveIssue(e.on) },
+  "agent-story": { on: "click", run: (e) => delegateOwned(e.on) },
+  approve: { on: "click", run: (e) => approveExplained(e.on) },
   reject: { on: "click", run: (e) => rejectIssue(e.on) },
   "new-issue": { on: "click", run: () => newIssue() },
   "open-studio": { on: "click", run: () => openStudio() },
-  "run-sprint": { on: "click", run: (e) => decoratedRunSprint(+e.on) },
+  "run-sprint": { on: "click", run: (e) => runSprintGuarded(+e.on) },
   "gen-backlog": { on: "click", run: () => genBacklog() },
 };
 bindActions(ACTIONS);
-/* `dx test <ISSUE>` e `dx sprint <n>` no terminal (ADR-0004, U4j4a — eram do app.ts): chamam o dropIssue/runSprint
-   PUBLICADOS (o runSprint com as guardas e a porta desktop), como o app.ts chamava pelo global. */
+/* `dx test <ISSUE>` e `dx sprint <n>` no terminal (ADR-0004, U4j4a — eram do app.ts): chamam o dropIssue e o
+   runSprint DESTE módulo (o runSprint com as guardas), que eram os publicados (U7p15). */
 const XCB=XCImport as Record<string, (a: string[], v?: string) => unknown>;
-const _dx=XCB.dx;XCB.dx=(a: string[])=>{if(a[0]==='test'&&a[1]){const it=(window as unknown as { BL: Backlog }).BL.issues.find(i=>i.id.toLowerCase()===a[1].toLowerCase());if(!it){(window as unknown as { echo: (h: string) => void }).echo('<span class="er">issue desconhecida</span>');return;}(window as unknown as { dropIssue: (id: string, st: string) => void }).dropIssue(it.id,'test');return;}if(a[0]==='sprint'){(window as unknown as { runSprint: (s: number) => unknown }).runSprint((+a[1]||1)-1);return;}return _dx(a);};
+const _dx=XCB.dx;XCB.dx=(a: string[])=>{if(a[0]==='test'&&a[1]){const it=BL.issues.find(i=>i.id.toLowerCase()===a[1].toLowerCase());if(!it){echo('<span class="er">issue desconhecida</span>');return;}dropIssue(it.id,'test');return;}if(a[0]==='sprint'){runSprintGuarded((+a[1]||1)-1);return;}return _dx(a);};
 /* redesenha o quadro aberto quando o workspace muda (ADR-0004, U4j4a — era um subscritor do app.ts) */
 bus.on('workspace:changed',({fromEditor:a})=>{if(!a){const t=(window as unknown as { tabOf: (id: string | null) => { kind?: string } | undefined; cur: string | null }).tabOf((window as unknown as { cur: string | null }).cur);if(t&&t.kind==='board'){const top=$('#ebody')!.scrollTop;(window as unknown as { show: (id: string | null) => void }).show((window as unknown as { cur: string | null }).cur);$('#ebody')!.scrollTop=top;}}});
 
@@ -243,7 +246,7 @@ function approveExplained(id: string): void {
       input: "e.g. Adds the orders table with an index on created_at so the list query does not scan the table…",
       ok: "Validate and merge",
       validate: (v) => (v.split(/\s+/).filter(Boolean).length < 8 ? "Write at least one full sentence (8 words or more)." : ""),
-      onOk: (v) => { it.explain = v; decoratedApproveIssue(id); },
+      onOk: (v) => { it.explain = v; approveExplained(id); },
     });
     return;
   }
@@ -310,21 +313,30 @@ function boardView(t: unknown, host: HTMLElement): void {
 }
 VIEW.board = boardView;
 
-/* ── publicação no window (via bridge): estado + funções que o resíduo (app.ts/v5/v6/
-   bridge/pair), os onclick inline e os consumidores (studio/router/codev/tasks) resolvem
-   como globais. runIssue/delegate/runSprint/approveIssue saem já compostos com as
-   políticas acima. ── */
-publish({
-  mkIssue, openBoard, setStage, autoTest, rejectIssue, dropIssue, newIssue, genBacklog, genBacklogIssues,
-  runIssue: runIssueCosted, delegate: delegateOwned, runSprint: runSprintGuarded, approveIssue: approveExplained, renderBoardView,
-});
+/* ── a API do quadro (U7p15: era a superfície `publish({ … })` no window) ──
+   Os nomes saem por EXPORT, com runIssue/delegate/runSprint/approveIssue já compostos com as políticas acima
+   (eram as versões publicadas, que o bridge resolvia no acto por `decoratedX`). Quem avalia DEPOIS importa-os
+   (`app/commands.ts`, `app/boot-steps.ts`, a ponte das boas-vindas, o auto-teste); quem avalia ANTES — as tarefas,
+   a equipa, o Studio e a ponte do Co-Dev — lê-os no acto pelo registo `services.board`. O estado (`BL`/`STAGES`)
+   continua window-backed, para a fatia seguinte. ── */
+export {
+  mkIssue, openBoard, setStage, autoTest, rejectIssue, dropIssue, newIssue, genBacklog, genBacklogIssues, renderBoardView,
+  runIssueCosted as runIssue, delegateOwned as delegate, runSprintGuarded as runSprint, approveExplained as approveIssue,
+};
+services.board = {
+  mkIssue, openBoard, rejectIssue, dropIssue, newIssue, genBacklog,
+  runIssue: runIssueCosted, delegate: delegateOwned, runSprint: runSprintGuarded, approveIssue: approveExplained,
+};
 
 /* o «Review diff» dos cartões e os botões dos cartões do Co-Dev que o motor emite (abrir o quadro/o grafo,
-   correr o sprint) chamam a função publicada, no acto (eram `onclick` inline — ADR-0004, U5c). Vão pelo
-   despachante partilhado, não pela tabela do board. */
+   correr o sprint) chamam a API do quadro, no acto (eram `onclick` inline — ADR-0004, U5c). Vão pelo
+   despachante partilhado, não pela tabela do board.
+   U7p15: estes são os pontos de entrada do markup de OUTRAS features, por isso continuam a resolver a API NO
+   ACTO — agora pelo registo `services.board` em vez do window (é lá que o harness a troca). */
 registerActions({
-  ...globalCalls("board", ["openBoard", "openGraph"]),
-  "board:runSprint": { click: (c) => void callGlobal("runSprint", Number(c.on)) },
+  ...globalCalls("board", ["openGraph"]),
+  "board:openBoard": { click: () => services.board!.openBoard() },
+  "board:runSprint": { click: (c) => services.board!.runSprint(Number(c.on)) },
   "board:reviewIssue": { click: (c) => reviewIssue(c.on) },
 });
 
@@ -336,6 +348,6 @@ registerActions({
   "board:col": {
     dragover: (c) => { c.ev.preventDefault(); c.el.classList.add("over"); },
     dragleave: (c) => c.el.classList.remove("over"),
-    drop: (c) => { c.ev.preventDefault(); c.el.classList.remove("over"); callGlobal("dropIssue", drag(c).getData("text/plain"), c.on); },
+    drop: (c) => { c.ev.preventDefault(); c.el.classList.remove("over"); services.board!.dropIssue(drag(c).getData("text/plain"), c.on); },
   },
 });

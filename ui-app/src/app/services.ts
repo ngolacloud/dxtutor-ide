@@ -12,6 +12,7 @@ import type * as Workspace from "../features/workspace";
 import type * as Tabs from "../features/tabs";
 import type * as Checkpoint from "../features/checkpoint";
 import type * as Tasks from "../features/tasks";
+import type * as Board from "../features/board";
 import type * as Diff from "../features/diff";
 import type * as Studio from "../features/studio";
 import type * as Shell from "../features/shell";
@@ -49,6 +50,10 @@ export interface Services {
   checkpoint: Pick<typeof Checkpoint, "restoreCkpt">;
   /** abrir a vista de uma issue do quadro Tasks (features/tasks.ts), do quadro (U7p9) */
   tasks: Pick<typeof Tasks, "openIssue">;
+  /** o quadro (features/board.ts, U7p15): as tarefas, a equipa, o Studio e a ponte do Co-Dev avaliam antes dele e
+   *  chamam-no no acto. `runIssue`/`delegate`/`runSprint`/`approveIssue` são as versões COMPOSTAS com as políticas
+   *  (o que o window publicava) */
+  board: Pick<typeof Board, "mkIssue" | "openBoard" | "rejectIssue" | "dropIssue" | "newIssue" | "genBacklog" | "runIssue" | "delegate" | "runSprint" | "approveIssue">;
   /** abrir o separador de diferenças (features/diff.ts): Source Control, Co-Dev e Project (U7p9) */
   diff: Pick<typeof Diff, "openDiff">;
   /** abrir o Studio (features/studio.ts), da ponte do Co-Dev e das tarefas (U7h) */
