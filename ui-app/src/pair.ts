@@ -26,6 +26,7 @@ import { parsePeerMsg, type PeerMsg, type PeerMsgOf, type PeerView, type Role } 
 import { workspaceStore } from "./app/store";
 import { buildMenubar } from "./features/menus";
 import { VIEW } from "./app/store/registry";
+import { setPanelTab, toggleSide } from "./features/shell";
 
 export {};
 
@@ -150,7 +151,6 @@ declare global {
   var promptHTML: () => string;
   var show: (id: string | null) => void;
   var openPath: (p: string, line?: number) => void;
-  var setPanelTab: (pt: string, nofocus?: boolean) => void;
   var writeFile: (p: string, content: string) => void;
   var toast: (m: string) => void;
   var log: (src: string, msg: string) => void;

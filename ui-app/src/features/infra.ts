@@ -109,7 +109,7 @@ const {
 export { initSecrets, driftReport, DSTY, ENVL };
 
 /* ═══════════ DOM (resíduo dono): remote + redesenho do pane ═══════════ */
-function drawRemote() { const b = $('.si.remote'); if (!b) return; let s = b.querySelector('span.rl'); if (!s) { b.insertAdjacentHTML('beforeend', '<span class="rl notr"></span>'); s = b.querySelector('span.rl'); } s!.textContent = devc() ? ' Dev Container: dxtutor' : ''; b.onclick = () => goPane('infra'); b.title = 'Infra: runtime, dev container, Kubernetes'; }
+function drawRemote() { const b = $('.si.remote'); if (!b) return; let s = b.querySelector('span.rl'); if (!s) { b.insertAdjacentHTML('beforeend', '<span class="rl notr"></span>'); s = b.querySelector('span.rl'); } s!.textContent = devc() ? ' Dev Container: dxtutor' : ''; b.onclick = () => services.shell!.goPane('infra'); b.title = 'Infra: runtime, dev container, Kubernetes'; }
 function infraDraw() { if (PANE === 'infra') RP.infra(); drawRemote(); }
 
 /** Renderiza o pane «Infra»: base (runtime/dev-container/containers/K8s/remote) e, por

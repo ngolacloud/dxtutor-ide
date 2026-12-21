@@ -351,8 +351,8 @@ export const trackUsage = (providerKey: string, tok: number): void => G.use(prov
 export const save = (): void => window.save();
 export const setTheme = (n: string): void => setThemeImpl(n);
 export const provFor = (role: string): string => services.codev!.provFor(role);
-export const setPanelTab = (...args: [pt: string, nofocus?: boolean]): void => G.setPanelTab(...args);
-export const goToPane = (p: string): void => G.goPane(p);
+export const setPanelTab = (...args: [pt: string, nofocus?: boolean]): void => services.shell!.setPanelTab(...args);
+export const goToPane = (p: string): void => services.shell!.goPane(p);
 export const palette = (...args: [pre?: string, cfg?: unknown]): void => G.palette(...args);
 export const getVar = (k: string): string => services.shell!.getVar(k);
 export const setVar = (k: string, v: string): void => services.shell!.setVar(k, v);

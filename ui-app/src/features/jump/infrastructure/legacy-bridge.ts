@@ -1,13 +1,15 @@
 /* ═════════ feature `jump` — legacy bridge ═════════
    O ÚNICO ficheiro da feature que toca em `window` (A8): a paleta (`palette`), o `CMD` dela, o `show` publicado dos
-   separadores (o composto com a barra de acções), o `goPane` da shell e o `focusAgent` do Co-Dev (a conversa). Lido NO ACTO. */
+   separadores (o composto com a barra de acções) e o `focusAgent` do Co-Dev (a conversa). Lido NO ACTO.
+   O `goPane` já não vem do `window`: a `features/shell` avalia antes desta feature, por isso entra por import (U7p17). */
+
+import { goPane as shellGoPane } from "../../shell";
 
 interface PalItem { l: string; d?: string; ic?: string; match?: string; run: () => void }
 interface Globals {
   palette?: (pre: string, cfg: { ph?: string; items?: PalItem[] }) => void;
   CMD?: [string, string, () => unknown][];
   show?: (id: string | null) => void;
-  goPane?: (p: string) => void;
   focusAgent?: () => void;
 }
 const G = window as unknown as Globals;
@@ -27,6 +29,6 @@ export function pickFrom(title: string, items: PalItem[]): void {
 }
 
 export const showTab = (id: string): void => G.show?.(id);
-export const goPane = (p: string): void => G.goPane?.(p);
+export const goPane = (p: string): void => shellGoPane(p);
 /** Mostra a conversa do Co-Dev (a faixa «Co-Devs» tem as issues à espera). */
 export const focusCodev = (): void => G.focusAgent?.();

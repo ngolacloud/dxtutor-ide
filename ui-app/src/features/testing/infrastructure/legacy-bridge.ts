@@ -5,6 +5,7 @@
    pane activo). Tudo é lido NO ACTO (a feature avalia antes de `app.ts` publicar). */
 
 import { editorStore } from "../../../app/store/editor";
+import { services } from "../../../app/services";
 
 interface Dxr {
   root?: string | null; projectCmd?: (kind: "test" | "lint") => { cmd: string } | null; flush?: () => void; idle?: () => Promise<unknown>;
@@ -57,7 +58,7 @@ export const streamCmd = (line: string, o: { line: (l: string) => void; onId: (i
 };
 export const killCmd = (id: string): Promise<boolean> => dxr()?.killCmd?.(id) ?? Promise.resolve(false);
 /** Mostra um separador do painel inferior (abre o painel se estiver fechado). */
-export const setPanelTab = (pt: string): void => { G.setPanelTab?.(pt, true); };
+export const setPanelTab = (pt: string): void => { services.shell?.setPanelTab(pt, true); };
 /** Os ficheiros do workspace (chave do FS → texto), para encontrar onde um teste está definido. */
 export const workspaceFiles = (): Record<string, string> => {
   const out: Record<string, string> = {};

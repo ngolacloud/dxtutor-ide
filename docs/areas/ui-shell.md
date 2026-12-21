@@ -247,3 +247,26 @@ dono para mais cedo e troca a ordem dos efeitos. Se o dono avalia DEPOIS do leit
 nunca ao avaliar. Nos testes, o módulo vem fresco da cadeia do `bootApp` (`M = await import(…)` depois dele), não do
 `window`. Antes de despublicar um nome, procura também os acessos dinâmicos (`callGlobal("x")`, `globalCalls`,
 `window[nome]`) e os testes de outras sessões que o troquem.
+
+### A navegação de painéis saiu do `window` (U7p17, 2026-12-21)
+
+O `goPane`, o `toggleSide`, o `togglePanel` e o `setPanelTab` são da `features/shell.ts` e já **não** estão no
+`window`. Quem precisa deles escolhe pela ordem de avaliação do `main.ts` (o shell é o 74.º):
+
+- **avalia depois** → `import { goPane } from "./shell"` (o `app/commands.ts`, o `app/boot-steps.ts`, os atalhos, as
+  boas-vindas, o `pair.ts`, as pontes do painel, do runner e do salto, e a camada desktop);
+- **avalia antes** → `services.shell!.goPane(…)`, **no acto** (o `run.ts`, o `stack.ts`, o `learn.ts`, o `scm.ts`, o
+  `infra.ts` e as pontes do debug, do scm, do Co-Dev, da infra, do quadro, do testing e do codebase).
+
+Fica publicado só o `log` (o canal Output), que dezenas de ficheiros chamam por nome livre — fatia própria.
+
+**GOTCHA-porta-trocável:** o `app/chrome-actions.ts` resolve os quatro pelo **registo**, não por import, mesmo
+avaliando depois. É de propósito: é o despachante partilhado dos botões da moldura, e é o `services.shell` que o
+`tests/app.actions.test.ts` troca para ver que botão chamou o quê. Trocá-lo por imports torna o teste impossível de
+escrever sem mexer no módulo.
+
+**GOTCHA-duas-fachadas (lição L20):** o `features/shortcuts.ts` tinha **duas** fachadas do `window` no mesmo
+ficheiro — o `G` no topo e o `KW` setenta linhas abaixo, cada uma com a sua declaração do `goPane`. Uma fachada
+declara os campos que quer, por isso o `tsc` nunca acusa um campo cujo global já saiu: antes de tirar um nome,
+`grep -n "window as" <ficheiro>` e revê **todas**. Quem apanhou o descuido foi um teste de comportamento
+(`lsp.fallback-editor`, Ctrl+Shift+A), e o passo `paneNav` do auto-teste prova agora os três caminhos na app real.
