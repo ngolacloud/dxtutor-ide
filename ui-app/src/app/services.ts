@@ -58,8 +58,9 @@ export interface Services {
   diff: Pick<typeof Diff, "openDiff">;
   /** abrir o Studio (features/studio.ts), da ponte do Co-Dev e das tarefas (U7h) */
   studio: Pick<typeof Studio, "openStudio" | "TECH" | "KIND" | "isApp" | "sl">;
-  /** o layout (features/shell.ts): o boot, os separadores e a ponte do Co-Dev (U7h) */
-  shell: Pick<typeof Shell, "hydrate" | "setVar" | "badges" | "getVar">;
+  /** o layout (features/shell.ts): o boot, os separadores e a ponte do Co-Dev (U7h); a navegação de painéis, de
+   *  quem avalia antes do shell e do despachante partilhado das acções da moldura (U7p17) */
+  shell: Pick<typeof Shell, "hydrate" | "setVar" | "badges" | "getVar" | "goPane" | "toggleSide" | "togglePanel" | "setPanelTab">;
   /** fechar os menus (features/menus.ts): o boot, a paleta e o shell (U7h) */
   menus: Pick<typeof Menus, "closeMenus" | "buildMenubar">;
   /** a árvore, o Outline, os símbolos e os ícones (features/explorer.ts): quem avalia antes (U7l, U7p12) */

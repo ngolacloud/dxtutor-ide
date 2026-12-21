@@ -350,10 +350,10 @@ function ltSubjectInfo(c:Course):string{
 function ltPickFile(rel:string){const f=ltFind(LTS.cur);if(!f||!f.s.project||!(rel in f.s.project.files))return;
   LT_FILE[f.s.id]=rel;const tab=tabOf('lt');if(tab){Object.assign(tab,{title:ltTabTitle(f.s),path:ltPath(f.s)});show('lt');}}
 
-function ltStart(){hydrateLT();LTS.lang=ONB.lang;LTS.levels=LT_LEVELS.map(l=>l[0]).filter(l=>ONB.levels.includes(l));LTS.cur=null;saveLT();const o=$('#onb');if(o)o.classList.remove('show');goPane('tutor');ltResume();}
-export function ltResume(){hydrateLT();if(!LTS.lang){goPane('tutor');ltOnboard(1);return;}
-  if(!COURSES[LTS.lang]){if(CATALOG!=='ready'){refreshCatalog().then(()=>{if(COURSES[LTS.lang!])ltResume();else{goPane('tutor');ltOnboard(1);}});return;}
-    toast(`The ${findLanguage(LTS.lang,PLUGINS)?.name||findSubject(LTS.lang,PLUGINS)?.name||LTS.lang} course is not installed`);goPane('tutor');ltOnboard(1);return;}
+function ltStart(){hydrateLT();LTS.lang=ONB.lang;LTS.levels=LT_LEVELS.map(l=>l[0]).filter(l=>ONB.levels.includes(l));LTS.cur=null;saveLT();const o=$('#onb');if(o)o.classList.remove('show');services.shell!.goPane('tutor');ltResume();}
+export function ltResume(){hydrateLT();if(!LTS.lang){services.shell!.goPane('tutor');ltOnboard(1);return;}
+  if(!COURSES[LTS.lang]){if(CATALOG!=='ready'){refreshCatalog().then(()=>{if(COURSES[LTS.lang!])ltResume();else{services.shell!.goPane('tutor');ltOnboard(1);}});return;}
+    toast(`The ${findLanguage(LTS.lang,PLUGINS)?.name||findSubject(LTS.lang,PLUGINS)?.name||LTS.lang} course is not installed`);services.shell!.goPane('tutor');ltOnboard(1);return;}
   const s=ltSeq(),id=LTS.cur&&ltFind(LTS.cur)&&s.some((x:Step)=>x.id===LTS.cur)?LTS.cur:(s.find((x:Step)=>!ltDone(x.id))||s[0]).id;ltOpen(id);}
 function ltOpen(id:string){hydrateLT();const f=ltFind(id);if(!f)return;const{u,s}=f,i=u.steps.indexOf(s);if(i>0&&!ltDone(u.steps[i-1].id)){toast('Finish the previous step to unlock this one');return;}
   LTS.cur=id;LTS.open[u.id]=true;saveLT();LT_HOOD=false;LT_SUB=null;LT_GRADE=null;if(LT_ASSIST&&LT_ASSIST.step!==id&&!LT_ASSIST.busy)LT_ASSIST=null;

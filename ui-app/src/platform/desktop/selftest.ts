@@ -25,6 +25,7 @@ import { tauriRulesGateway } from "../../features/arch/infrastructure/tauri";
 import { gfAsk } from "../../features/checkpoint";
 import { sdAdd } from "../../features/studio";
 import { saveTeam } from "../../features/team";
+import { goPane, toggleSide, togglePanel, setPanelTab, getVar, setVar, sideOpen } from "../../features/shell";
 /* U7p15: o quadro deixou de publicar as suas funções; o auto-teste chama as exportadas (as COMPOSTAS com as
    políticas, que eram as publicadas) */
 import { mkIssue, delegate } from "../../features/board";
@@ -133,6 +134,36 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (R.errors.length > e0) rep.stepErrors[n] = R.errors.slice(e0);
   };
   await step("ui", () => ({ files: Object.keys(FS).length, menus: MENUS.map(m => m.t), sample: typeof SAMPLE, provState: Object.keys(PROV).map(provState) }));
+  /* U7p17 do ADR-0004: a navegação de painéis saiu do `window`. Prova na app real que os três caminhos continuam a
+     levar ao mesmo sítio: o import (a função chamada directamente), o despachante partilhado da moldura pelo registo
+     (`#tgl-side`, `#tgl-panel`, `#st-prob` → `services.shell`) e os atalhos globais, que eram leitores de uma SEGUNDA
+     fachada do window no mesmo ficheiro (lição L20) — o Ctrl+Shift+A fora do editor é precisamente o que partiu. */
+  await step("paneNav", () => {
+    const side0 = sideOpen(), panel0 = getVar("--panel-h"), pane0 = (window as unknown as { PANE?: string }).PANE ?? "explorer";
+    const shows = (id: string) => !!document.getElementById(id)?.classList.contains("show");
+    const key = (k: string, shift = false) => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: k, ctrlKey: true, shiftKey: shift, bubbles: true }));
+    const click = (sel: string) => { const el = document.querySelector(sel); if (!el) throw new Error("falta " + sel); el.dispatchEvent(new MouseEvent("click", { bubbles: true })); };
+    const out: Record<string, unknown> = {};
+    try {
+      if (!sideOpen()) toggleSide();
+      goPane("scm");
+      out.byImport = shows("pane-scm") && !!document.querySelector('.act.on[data-pane="scm"]');
+      key("G", true); out.shortcutScm = shows("pane-scm");
+      key("A", true); out.shortcutCodev = shows("pane-codev");          /* o que a lição L20 apanhou */
+      click("#tgl-side"); out.chromeSideCloses = !sideOpen();
+      click("#tgl-side"); out.chromeSideOpens = sideOpen();
+      setVar("--panel-h", "0px");
+      click("#st-prob"); out.chromePanelTab = shows("pc-problems") && getVar("--panel-h") !== "0px";
+      togglePanel(); out.panelCloses = getVar("--panel-h") === "0px";
+      setPanelTab("terminal"); out.byImportPanelTab = shows("pc-terminal") && getVar("--panel-h") !== "0px";
+      key("j"); out.shortcutPanel = getVar("--panel-h") === "0px";
+    } finally {
+      setVar("--panel-h", panel0);
+      if (sideOpen() !== side0) toggleSide();
+      goPane(pane0);
+    }
+    return out;
+  });
   await step("exec", async () => (await sh("sh", ["-c", "echo ok"], { cwd: R.info.home })).stdout.trim());
   // Painel inferior real (features/panel): tarefa num PTY com código de saída e UTF-8,
   // shell interactiva num pseudo-terminal (/dev/pts), integração de shell (cwd + comando
@@ -2748,7 +2779,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
      diz-se; voltar à pasta de antes devolve os alvos dela. Nada de −/+, «Delete», socket, Studio nem hosts SSH. */
   async function infraProjectProbe(): Promise<unknown> {
     const original = R.root as string;
-    const W = window as unknown as { goPane: (p: string) => void; ENVS: { kube: string; ctx: string; ns: string; k8sOn: boolean }; LS: { get: <T>(k: string, d: T) => T; set: (k: string, v: unknown) => void } };
+    const W = window as unknown as { ENVS: { kube: string; ctx: string; ns: string; k8sOn: boolean }; LS: { get: <T>(k: string, d: T) => T; set: (k: string, v: unknown) => void } };
     const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
     const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) { RP.infra?.(); await sleep(150); } return f(); };
     const pane = () => document.getElementById("pane-infra");
@@ -2779,7 +2810,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       W.ENVS.kube = kc;
       await R.open!(tmp);
       if (!(await wait(() => R.root === tmp, 20000))) throw new Error("the temporary folder did not open");
-      W.goPane("infra");
+      goPane("infra");
       out.read = await wait(() => text().includes("compose.yaml"), 20000);
       out.text = text().slice(0, 600);
       const p = pane()!;

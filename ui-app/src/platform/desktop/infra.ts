@@ -6,6 +6,7 @@
    `desktopPorts.infra` que os donos consultam (U4h4). */
 
 import type { ExecResult } from "./context";
+import { setPanelTab, goPane } from "../../features/shell";
 import type { StackDesktop } from "../../features/stack";
 import type { InfraDesktop } from "../../features/infra/application/ports";
 import { desktopPorts } from "../../app/desktop";

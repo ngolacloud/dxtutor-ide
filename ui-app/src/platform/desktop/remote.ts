@@ -5,6 +5,7 @@
    `ssh -o BatchMode=yes` (nunca pergunta nem aceita chaves de host às escondidas). */
 
 import { desktopPorts } from "../../app/desktop";
+import { setPanelTab } from "../../features/shell";
 import type { DesktopContext, ExecResult } from "./context";
 import { translator } from "../../app/i18n";
 import { DESKTOP_MESSAGES } from "./desktop-messages";

@@ -17,6 +17,7 @@ import { services } from "../../../app/services";
 import { setProblemsOverride } from "../../diagnostics";
 import { setDrawStackOverride, stackState, dxRun, dxStop } from "../../stack";
 import { agSend } from "../../codev";
+import { setPanelTab as shellSetPanelTab, togglePanel as shellTogglePanel } from "../../shell";
 
 export { esc, svg, toast };
 
@@ -82,8 +83,8 @@ export const openFile = (rel: string, line?: number): void => {
   }
 };
 
-export const setPanelTab = (pt: string, nofocus = true): void => G.setPanelTab(pt, nofocus);
-export const togglePanel = (): void => G.togglePanel();
+export const setPanelTab = (pt: string, nofocus = true): void => shellSetPanelTab(pt, nofocus);
+export const togglePanel = (): void => shellTogglePanel();
 export const panelHidden = (): boolean =>
   getComputedStyle(document.body).getPropertyValue("--panel-h").trim() === "0px" ||
   getComputedStyle(document.documentElement).getPropertyValue("--panel-h").trim() === "0px";

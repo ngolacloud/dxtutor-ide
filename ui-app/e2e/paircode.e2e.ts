@@ -105,7 +105,8 @@ test("the host shares tabs but never private files; the call docks in the side b
 
 test("with the side bar hidden the call lives in the status bar, which brings it back", async ({ page }) => {
   await host(page);
-  await page.evaluate(() => (window as unknown as { toggleSide: () => void }).toggleSide());
+  /* U7p17: o `toggleSide` saiu do window — esconde-se a barra lateral como a pessoa faz, pelo botão da moldura */
+  await page.locator("#tgl-side").click();
   await expect(page.locator("#pair-dock")).toBeHidden();
   await expect(page.locator("#st-pair")).toContainText("show call");
   await page.screenshot({ path: test.info().outputPath("a1-status.png") });

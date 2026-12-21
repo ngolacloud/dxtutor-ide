@@ -3,7 +3,7 @@
    no app.ts — movidos sem mudar, na mesma posição do main.ts (logo antes do app/boot-steps.ts). O `CMD`
    lê o `THEMES` e guarda várias acções por valor ao avaliar (como antes). Dissolvem-se quando cada
    feature registar os seus comandos (U7). */
-import { getVar, sideOpen } from "../features/shell";
+import { getVar, sideOpen, goPane, setPanelTab, toggleSide, togglePanel } from "../features/shell";
 import { short } from "../features/workspace";
 import type { AppCmd, AppMenu } from "./ide-globals";
 import { codevAsk } from "./codev-ask";

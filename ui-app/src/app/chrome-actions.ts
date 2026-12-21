@@ -4,19 +4,23 @@
    tinham `onclick="f(…)"` inline; agora têm `data-action="chrome:f"` (+ `data-on` com o argumento)
    e estas acções chamam a mesma função publicada, no acto. Dissolvem-se quando cada feature for
    dona dos seus botões (U7). */
-import { registerActions, globalCalls, callGlobal } from "./actions";
+import { registerActions, callGlobal } from "./actions";
 import { cycleMode, pickModel, newChat, agCtl, assistantCenter, toggleAgent, openManager } from "../features/codev";
 import { newFile, newFolder, collapseAll } from "../features/explorer";
 import { termClear } from "../features/terminal";
 import { pickAgent } from "../features/team";
 import { toggleNotes } from "../features/notifications";
 import { pickBranch } from "../features/scm";
+import { services } from "./services";
 
 /* U7n: os botões chamam as funções importadas (avaliam todas antes deste módulo); os nomes que módulos de outras
-   sessões ainda lêem no window (toggleSide, togglePanel, refresh, palette, goPane, setPanelTab) continuam a
-   ser chamados pelo publicado, no acto. */
+   sessões ainda lêem no window (refresh, palette) continuam a ser chamados pelo publicado, no acto.
+   U7p17: a navegação de painéis (toggleSide, togglePanel, goPane, setPanelTab) saiu do window e resolve-se aqui
+   pelo registo — NO ACTO, não por import: este é o despachante partilhado, e é a API do registo que os testes
+   (tests/app.actions.test.ts) trocam para ver que botão chamou o quê (GOTCHA-porta-trocável). */
 registerActions({
-  ...globalCalls("chrome", ["toggleSide", "togglePanel"]),
+  "chrome:toggleSide": { click: () => services.shell!.toggleSide() },
+  "chrome:togglePanel": { click: () => services.shell!.togglePanel() },
   "chrome:pickBranch": { click: () => pickBranch() },
   "chrome:toggleAgent": { click: () => toggleAgent() },
   "chrome:newFile": { click: () => newFile() },
@@ -32,7 +36,7 @@ registerActions({
   "chrome:pickAgent": { click: () => pickAgent() },
   "chrome:refresh": { click: () => void callGlobal("refresh", false, true) },
   "chrome:palette": { click: (c) => void callGlobal("palette", c.on) },
-  "chrome:goPane": { click: (c) => void callGlobal("goPane", c.on) },
+  "chrome:goPane": { click: (c) => services.shell!.goPane(String(c.on)) },
   "chrome:agCtl": { click: (c) => agCtl(c.on) },
-  "chrome:setPanelTab": { click: (c) => void callGlobal("setPanelTab", c.on) },
+  "chrome:setPanelTab": { click: (c) => services.shell!.setPanelTab(String(c.on)) },
 });
