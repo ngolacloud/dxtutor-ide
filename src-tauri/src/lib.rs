@@ -205,6 +205,7 @@ use commands::study::{
 use commands::tests::{
     list_tests, run_all_tests, run_path, run_test, run_tests, test_history, test_run, test_runners,
 };
+use commands::update::{app_update_check, app_update_install};
 use commands::vault::{
     vault_dynamic, vault_kv_meta, vault_lease_revoke, vault_login_oidc, vault_login_token,
     vault_renew, vault_reveal_local, vault_reveal_read, vault_revoke, vault_status,
@@ -271,6 +272,8 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        // the IDE's own updates: off (and never asking the network) without the release's public key
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(preview_design::plugin())
         .manage(pty::PtyState::default())
         .manage(lsp::LspState::default())
@@ -637,6 +640,9 @@ pub fn run() {
             llm_gateway_routes,
             quota_status,
             notify_desktop,
+            // ── as actualizações do próprio IDE (commands/update.rs) ──
+            app_update_check,
+            app_update_install,
             preview_snapshot,
             schedules_status,
             schedule_plan,

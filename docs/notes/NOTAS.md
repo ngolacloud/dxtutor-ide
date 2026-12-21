@@ -29,6 +29,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Sessões: projectos, worktrees, conversas do Co-Dev e agentes num só sítio](#sessoes-projectos-worktrees-conversas-do-co-dev-e-agentes-num-so-sitio) — 2 acções
 - [Pré-visualização: a página do teu servidor ao lado do código](#pre-visualizacao-a-pagina-do-teu-servidor-ao-lado-do-codigo) — 3 acções
 - [Quotas dos fornecedores na barra de estado](#quotas-dos-fornecedores-na-barra-de-estado) — 1 acção
+- [Actualizações do dxtutor IDE](#actualizacoes-do-dxtutor-ide) — 1 acção
 - [Worktrees prontas a usar: o que cada worktree nova recebe](#worktrees-prontas-a-usar-o-que-cada-worktree-nova-recebe) — 3 acções
 - [A caixa «Precisa de ti»](#a-caixa-precisa-de-ti) — 2 acções
 - [Agentes agendados: o Co-Dev a trabalhar sozinho, a horas certas](#agentes-agendados-o-co-dev-a-trabalhar-sozinho-a-horas-certas) — 3 acções
@@ -3920,6 +3921,49 @@ O item diz a percentagem gasta da janela mais apertada do fornecedor activo do C
 - O Ollama (local) não tem quota. No browser o item não existe.
 
 <sub>Cobre: `quota:toggle`, `quota:close`, `quota_status`</sub>
+
+---
+
+## Actualizações do dxtutor IDE
+
+O IDE procura sozinho uma versão nova, publicada e assinada, e mostra-a na barra de estado. Instalar é sempre decisão tua: vês o que muda, aprovas, e o IDE descarrega, verifica a assinatura e reinicia.
+
+<sub>Código: `ui-app/src/features/update/`, `src-tauri/src/commands/update.rs`, `.github/workflows/build.yml` · revisto em 2026-12-21</sub>
+
+| Acção | Onde |
+|---|---|
+| [Ver e instalar uma versão nova](#ver-e-instalar-uma-versao-nova) | barra de estado › «Actualizar para …» (antes do ctx) · paleta › «dxtutor: Procurar actualizações» |
+
+### Ver e instalar uma versão nova
+
+**Onde:** barra de estado › «Actualizar para …» (antes do ctx) · paleta › «dxtutor: Procurar actualizações»
+
+Com uma versão nova à vista, a barra de estado mostra-a. Um clique abre a versão, a data e as notas da release, com «Instalar e reiniciar» e «Mais tarde». Instalar pede a aprovação do costume, descarrega com o progresso na barra, verifica a assinatura e reinicia o IDE.
+
+**Como usar**
+
+1. Espera pelo aviso na barra de estado (o IDE pergunta 30 s depois de abrir e de 6 em 6 horas) ou corre «dxtutor: Procurar actualizações» na paleta.
+2. Clica no aviso para ler as notas da versão.
+3. Carrega em «Instalar e reiniciar» e aprova no diálogo. Grava o trabalho antes: o IDE reinicia no fim.
+
+**Fluxo (por dentro)**
+
+1. O `app_update_check` pergunta ao `latest.json` da última release PUBLICADA do repositório no GitHub; uma release em rascunho não conta.
+2. O endereço e a chave pública vêm da build; a página não escolhe nada. Uma build sem chave (desenvolvimento) não pergunta à rede e diz que as actualizações chegam com a próxima release assinada.
+3. O `app_update_install` volta a perguntar, descarrega (evento `update://progress`), verifica a assinatura minisign e a versão que ela assina (`requireSignedVersion`: não se instala uma versão antiga com um número novo), instala e reinicia.
+4. A decisão vai para o registo de auditoria da pasta aberta (`audit_record`, feature `update`, acção `app.update`); uma falha fica com o resultado `failed`.
+
+**Dicas**
+
+- Esc, ✕, «Mais tarde» ou um clique fora fecham o aviso; ele volta na próxima verificação.
+
+**Limites**
+
+- No Linux só o AppImage se actualiza sozinho: um .deb ou .rpm actualiza-se pelo gestor de pacotes do sistema.
+- Sem pasta aberta, a aprovação é pedida mas não há registo de projecto onde a escrever.
+- No browser não existe.
+
+<sub>Cobre: `update:toggle`, `update:close`, `update:install`, `app_update_check`, `app_update_install`</sub>
 
 ---
 

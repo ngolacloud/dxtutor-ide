@@ -39,12 +39,71 @@ jobs:
         run: npm run ui:test
       - if: matrix.os == 'ubuntu-22.04'
         run: cargo test --locked --workspace
+      # O que a release leva conforme os segredos que existem (scripts/release-config.mjs): as actualizações
+      # assinadas e o signCommand do Windows. Este passo só sabe SE cada segredo existe, nunca o valor.
+      - id: conf
+        shell: bash
+        env:
+          OS: ${{ runner.os }}
+          REF: ${{ github.ref }}
+          REQUIRE_SIGNING: ${{ vars.REQUIRE_SIGNING }}
+          UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+          HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          HAS_APPLE: ${{ secrets.APPLE_CERTIFICATE != '' }}
+          HAS_NOTARY: ${{ secrets.APPLE_API_KEY_P8 != '' }}
+          HAS_AZURE: ${{ secrets.AZURE_CLIENT_SECRET != '' }}
+          AZURE_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+        run: node scripts/release-config.mjs
+      # O signCommand do Windows (Azure Artifact Signing); versão fixa, como as Actions
+      - if: matrix.os == 'windows-latest' && steps.conf.outputs.windows_sign == 'true'
+        run: cargo install artifact-signing-cli --version 0.12.0 --locked
       - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Os segredos de assinatura entram SÓ aqui; o release-tauri.sh tira os vazios (o bundler toma uma
+          # variável vazia por definida) e escreve a chave da notarização num ficheiro temporário.
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          # Só uma tag cria a release (em rascunho); à mão (workflow_dispatch) só constrói.
+          tauriScript: bash ./scripts/release-tauri.sh
+          # Só uma tag cria a release (em rascunho); à mão (workflow_dispatch) só constrói. O updater só vê
+          # uma release depois de o dono a publicar (o endpoint é o latest.json da última PUBLICADA).
           tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
           releaseName: ${{ startsWith(github.ref, 'refs/tags/') && format('dxtutor IDE {0}', github.ref_name) || '' }}
           releaseDraft: true
-          args: ${{ matrix.args }}
+          args: ${{ matrix.args }} ${{ steps.conf.outputs.args }}
+      # A prova de que o que sai está assinado (quando há com quê): o Gatekeeper aceita a app e o ticket da
+      # notarização está agrafado.
+      - if: matrix.os == 'macos-latest'
+        shell: bash
+        env:
+          HAS_APPLE: ${{ secrets.APPLE_CERTIFICATE != '' }}
+          HAS_NOTARY: ${{ secrets.APPLE_API_KEY_P8 != '' }}
+        run: |
+          [ "$HAS_APPLE" = true ] || { echo "macOS: sem certificado, a app sai sem assinatura"; exit 0; }
+          app=$(find target -maxdepth 6 -type d -path '*/bundle/macos/*.app' | head -1)
+          codesign --verify --deep --strict --verbose=2 "$app"
+          if [ "$HAS_NOTARY" = true ]; then
+            spctl --assess --type execute --verbose "$app"
+            xcrun stapler validate "$app"
+          fi
+      - if: matrix.os == 'windows-latest' && steps.conf.outputs.windows_sign == 'true'
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem target -Recurse -Include *.exe,*.msi | Where-Object { $_.FullName -match '\\bundle\\' }
+          foreach ($f in $files) {
+            $s = Get-AuthenticodeSignature $f.FullName
+            if ($s.Status -ne 'Valid') { throw "$($f.Name): $($s.Status)" }
+            Write-Host "$($f.Name): $($s.SignerCertificate.Subject)"
+          }
