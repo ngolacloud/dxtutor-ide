@@ -48,6 +48,9 @@ export const CODEV_CHAT_MESSAGES = {
     testSimulated: "— the page cannot call {ep}; the real call is made by the application's backend.",
     textOnly: "{name}: the agent only takes text files for now", providerOffToast: "{name} is turned off — turn it on in Settings",
     hunkWaiting: "{state} — waiting for the others", hunkAccepted: "accepted", hunkRejected: "rejected",
+    questionTitle: "Co-Dev needs a decision from you",
+    questionHint: "Answer in the box below; nothing changes until you do.",
+    questionHintOptions: "Pick an option or answer in the box below; nothing changes until you do.",
   },
   ptAO: {
     theProvider: "O provedor",
@@ -92,6 +95,9 @@ export const CODEV_CHAT_MESSAGES = {
     testSimulated: "— a página não pode chamar {ep}; a chamada real é feita pelo backend da aplicação.",
     textOnly: "{name}: o agente ainda só recebe ficheiros de texto", providerOffToast: "{name} está desligado — liga-o nas Definições",
     hunkWaiting: "{state} — à espera das outras", hunkAccepted: "aceite", hunkRejected: "rejeitada",
+    questionTitle: "O Co-Dev precisa de uma decisão tua",
+    questionHint: "Responde na caixa em baixo; nada muda até responderes.",
+    questionHintOptions: "Escolhe uma opção ou responde na caixa em baixo; nada muda até responderes.",
   },
 } satisfies Messages<string>;
 export type CodevChatKey = keyof typeof CODEV_CHAT_MESSAGES.en;

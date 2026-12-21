@@ -252,6 +252,21 @@ um TECTO de 28 KB (system + ferramentas; medido a 2026-12-16: 30 528 bytes antes
   endpoint OpenAI-compatível ignora o `num_ctx` e o contexto por omissão cortava o prompt. Com o esforço «Baixo» manda `think: false`;
   os outros não mandam nada (decide o modelo: um que só sabe raciocinar, como o qwen3:4b, escrevia o raciocínio na resposta).
 
+### As perguntas do Co-Dev ao humano (RF-G06, `ask_human`, `domain/question.ts`)
+
+O `ask_human` pára o trabalho até à próxima mensagem do humano (a política recusa qualquer alteração entretanto), por
+isso só vale quando há uma decisão que é dele:
+- **Uma pergunta que repete o pedido é recusada** pelo ciclo do agente (`tools::flow::echoes_request`, antes de a
+  ferramenta correr): as mesmas palavras do pedido, ou com mais duas no máximo («queres que …?»), e pelo menos 60 % das
+  palavras do pedido. Um modelo pequeno faz isto (o `llama3.1:8b` devolveu «Continue o trabalho do projecto» ao
+  «continue o trabalho do projecto»); a recusa diz-lhe que o pedido já é a resposta e que continue. Nada fica bloqueado
+  e a pergunta não chega à pessoa. Uma pergunta verdadeira nomeia o que o pedido não tem (as opções, o que falta).
+- **No chat, a pergunta é um cartão próprio** (`.agent-question`: «O Co-Dev precisa de uma decisão tua»), não uma linha
+  das notas. As opções que o backend junta no fim («pergunta (a / b)») viram botões: um clique manda essa opção como a
+  próxima mensagem e desliga os outros. Sem opções, o cartão diz para responder na caixa.
+Testes: `cargo test -p tutor-agent --test flow an_ask_human_that_repeats`, `tests/codev.question.test.ts`,
+`tests/codev.agent-chat.test.ts` (RF-G06).
+
 ### Mensagens a meio do turno (H7, `Agent.inbox`, `codev_agent_interject`)
 
 Como no Claude Desktop: com o Co-Dev a trabalhar, o que a pessoa escreve (texto; um `/comando` continua na fila) entra

@@ -26,6 +26,7 @@ import { translator } from "../../../app/i18n";
 import { CODEV_CHAT_MESSAGES } from "./chat-messages";
 import { CODEV_STREAM_MESSAGES } from "./stream-messages";
 import { CODE_IN_EDITOR } from "../domain/prose";
+import type { AgentQuestion } from "../domain/question";
 import { plannedLabel, rangeLabel, type LinesCheck, type PlanPlace } from "../domain/plan-order";
 import { codevAsk } from "../../../app/codev-ask";
 import { proposalHtml } from "./backlog-view";
@@ -460,6 +461,34 @@ export const presenter: ChatPresenter = {
       notes.appendChild(n);
     }
     n.textContent = text;
+    scrollMsgs();
+  },
+  agentQuestion(ref: CardRef, q: AgentQuestion) {
+    // RF-G06: the agent stopped to ask — a box of its own, with each option as an answer in one click
+    const c = asCard(ref);
+    let box = c.el.querySelector(".agent-question") as HTMLElement | null;
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "agent-question";
+      c.el.querySelector(".bub")!.appendChild(box);
+    }
+    box.innerHTML =
+      `<div class="aq-h">${esc(tc("questionTitle"))}</div><div class="aq-q">${esc(q.question)}</div>` +
+      (q.options.length ? `<div class="aq-opts"></div>` : "") +
+      `<div class="aq-hint">${esc(tc(q.options.length ? "questionHintOptions" : "questionHint"))}</div>`;
+    const opts = box.querySelector(".aq-opts");
+    for (const o of q.options) {
+      const b = document.createElement("button");
+      b.className = "mini aq-opt";
+      b.textContent = o;
+      b.disabled = !codevAsk.available();
+      b.onclick = () => {
+        box!.querySelectorAll<HTMLButtonElement>(".aq-opt").forEach((x) => { x.disabled = true; });
+        b.classList.add("on");
+        void codevAsk.ask({ intent: "chat", text: o, context: [], send: true });
+      };
+      opts!.appendChild(b);
+    }
     scrollMsgs();
   },
   agentTodos(ref: CardRef, todos: Array<{ content: string; status: string }>) {

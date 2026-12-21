@@ -60,6 +60,7 @@ function setup(choice: unknown = "allow", extra: Partial<AgentChatDeps> = {}) {
       toolReason: (_r: unknown, why: string, d: boolean) => log(`reason ${d} ${why}`),
       toolProgress: (_r: unknown, text: string, d: boolean) => log(`progress ${d} ${text}`),
       agentNote: (_c: unknown, k: string, t: string) => log(`note ${k} ${t}`),
+      agentQuestion: (_c: unknown, q: { question: string; options: string[] }) => log(`question ${q.question} [${q.options.join("|")}]`),
       agentReasoning: (_c: unknown, t: string) => log(`reasoning ${t}`),
       agentTodos: (_c: unknown, todos: Array<{ content: string; status: string }>) =>
         log(`todos ${todos.map((x) => `${x.status}:${x.content}`).join("|")}`),
@@ -799,7 +800,15 @@ test("RF-G06: a pergunta do Co-Dev aparece no chat e o evento é reconhecido", a
     t.emit(done());
   });
   await t.chat.send("pagina a API");
-  expect(t.calls).toContain("note question Pergunta do Co-Dev (responde na próxima mensagem): cursor ou página?");
+  expect(t.calls).toContain("question cursor ou página? []");
+  // the options come apart, for the view to show them as answers
+  const t2 = setup();
+  t2.setScript(() => {
+    t2.emit({ kind: "question", text: "Uso clap ou argumentos à mão? (clap / à mão)" });
+    t2.emit(done());
+  });
+  await t2.chat.send("cria o CLI");
+  expect(t2.calls).toContain("question Uso clap ou argumentos à mão? [clap|à mão]");
 });
 
 test("RF-P03: numa sessão PairCode, quem não conduz não aprova — o pedido é recusado com aviso", async () => {
