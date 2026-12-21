@@ -1255,6 +1255,19 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const cStatus = await inv("deploy_canary_status", { root, target: target("staging"), version: plan.version, period: "15m", deployments: ["web"] }) as { verdict: string; found: unknown[]; points: Array<{ id: string; status: string; summary: string }>; abortCommands: string[] };
         const cProm = await inv("deploy_canary_promote", { root, planId: cp0.id, period: "15m", confirm: null, reason: "self-test", waivers: [], canaryWaivers: [] }).then(() => "promoted", (e) => String(e));
         const cAbort = await inv("deploy_canary_abort", { root, target: target("staging"), version: plan.version, reason: "self-test" }).then((g) => `gone:${(g as string[]).join(",")}`, (e) => String(e));
+        /* ADR-0015: o blue-green contra o MESMO kubeconfig vazio. Sem cluster nada se prepara nem muda de lado: o plano vem
+           bloqueado, prepará-lo é recusado antes de qualquer auditoria, o estado diz que o cluster não respondeu (nunca «não
+           há»), mandar o tráfego audita a decisão antes de tentar e falha, e voltar atrás e deitar fora também. Concluir
+           falha antes do rollout, e o registo di-lo. */
+        const said = (x: Promise<unknown>): Promise<string> => x.then((v) => "ok:" + JSON.stringify(v), (e) => String(e));
+        const gPlan = await inv("deploy_green_plan", { planId: cp0.id }) as { blocked: string | null; workloads: unknown[] };
+        const gStart = await said(inv("deploy_green_start", { root, planId: cp0.id, reason: "self-test", waivers: [] }));
+        const gStatus = await said(inv("deploy_green_status", { root, target: target("staging"), period: "15m", deployments: ["web"] }));
+        const gSwitch = await said(inv("deploy_green_switch", { root, planId: cp0.id, confirm: null, reason: "self-test", waivers: [] }));
+        const gProd = await said(inv("deploy_green_switch", { root, planId: prod.id, confirm: null, reason: "x", waivers: [] }));
+        const gBack = await said(inv("deploy_green_back", { root, target: target("staging"), reason: null }));
+        const gDiscard = await said(inv("deploy_green_discard", { root, target: target("staging"), reason: null }));
+        const gFinish = await inv("deploy_green_finish", { root, planId: cp0.id, confirm: null, reason: "self-test", waivers: [] }) as { ok: boolean; failedStep: string | null };
         /* NOTAS-r23 ponto 4: as credenciais curtas do Vault. Declaradas no projecto e sem Vault para as emitir, a
            verificação «credentials» FALHA, bloqueia (nenhuma excepção a levanta) e o rollout é recusado no Rust: nunca
            volta em silêncio ao kubeconfig do humano. Sem as declarar, fica «skipped» (é o plano lá de cima). */
@@ -1278,11 +1291,17 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
           /* começar um canary bloqueado nunca é auditado (nada correu); abortar é auditado ANTES de tentar */
           startAudited: deployCalls.includes("canary-start"), abortAudited: deployCalls.includes("canary-abort"),
         };
+        const green = {
+          blocked: (gPlan.blocked ?? "").slice(0, 60), workloads: gPlan.workloads.length, start: gStart.slice(0, 60), status: gStatus.slice(0, 60),
+          switch: gSwitch.slice(0, 60), prod: gProd.slice(0, 60), back: gBack.slice(0, 60), discard: gDiscard.slice(0, 60), finish: `${gFinish.ok}:${gFinish.failedStep}`,
+          startAudited: deployCalls.includes("green-start"),
+          audited: ["green-switch", "green-switch-failed", "green-back", "green-back-failed", "green-discard", "green-discard-failed", "green-finish", "green-finish-failed"].filter((c) => !deployCalls.includes(c)).join(","),
+        };
         const out = {
           version: plan.version.slice(0, 10), issue: plan.issue, secretsFromVault: plan.secretsFromVault, gates: st, hints: plan.gates.filter((g) => g.status === "not_installed").every((g) => !!g.hint),
           stagingBlockers: plan.blockers, prodBlockers: prod.blockers, prodWaivable: prod.waivable, noConfirm: noConfirm.slice(0, 90), unconfirmed: unconfirmed.slice(0, 90), forced: forced.slice(0, 90),
           rec: { ok: rec.ok, failedStep: rec.failedStep, env: rec.env, issue: rec.issue }, records: recs.map((r) => `${r.env}:${r.ok}`), lines: lines.length, audited,
-          leaked: lines.some((l) => /DB_PASSWORD/.test(l)), canary, creds,
+          leaked: lines.some((l) => /DB_PASSWORD/.test(l)), canary, green, creds,
         };
         if (st.version !== "ok" || st.credentials !== "skipped" || plan.issue !== "SELF-9" || plan.secretsFromVault.join() !== "web-env" || st.admission !== "not_connected" || st["secret-check"] !== "not_connected" || !out.hints
           || plan.blockers.length || !prod.blockers.includes("approver") || prod.waivable.includes("approver") || prod.waivable.includes("staging") || !/blocked by/.test(noConfirm)
@@ -1291,6 +1310,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
           || !canary.blocked || canary.workloads || canary.start === "started" || !/share/.test(canary.badShare)
           || canary.verdict !== "unknown" || canary.found || canary.point !== "pods:not_connected" || canary.abortCommands !== 1
           || !/there is no canary of/.test(canary.promote) || canary.abort === "gone:" || canary.startAudited || !canary.abortAudited
+          || !green.blocked || green.workloads || green.startAudited || green.audited || green.finish !== "false:blue side"
+          || [green.start, green.status, green.switch, green.prod, green.back, green.discard].some((x) => x.startsWith("ok:")) || !/blocked by/.test(green.prod)
           || creds.status !== "failed" || !creds.blocks || creds.waivable || !/credentials/.test(creds.rollout)) throw new Error("deploy: " + JSON.stringify(out));
         return out;
       } finally {
