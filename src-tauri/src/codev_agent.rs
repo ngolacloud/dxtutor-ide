@@ -219,11 +219,11 @@ pub(crate) fn session_sandbox(
         return (None, None);
     }
     match os_sandbox::available() {
-        Ok(bwrap) => {
+        Ok(program) => {
             let home = std::env::var_os("HOME").map(PathBuf::from);
             let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
             let sb = os_sandbox::OsSandbox::for_project(
-                &bwrap,
+                &program,
                 work_root,
                 home.as_deref(),
                 runtime.as_deref(),
