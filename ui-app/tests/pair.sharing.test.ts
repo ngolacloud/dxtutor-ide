@@ -118,6 +118,39 @@ describe("the guest mirrors only the shared tabs", () => {
     expect(titles()).toEqual(["a.rs"]);
   });
 
+  it("every Source Control operation of the guest stops, and says whose machine the git is on", async () => {
+    const R = w.ROOT as string;
+    const { desktopPorts } = await import("../src/app/desktop");
+    const { gitMerge } = await import("../src/features/scm");
+    const ran: string[] = [];
+    const op = (name: string) => (): never => { ran.push(name); return null as never; };
+    desktopPorts.scm = { commit: op("commit"), checkout: op("checkout"), gitMerge: op("gitMerge"), gfStart: op("gfStart"), gfFinish: op("gfFinish") };
+    try {
+      await w.PAIR.ui.tab("join");
+      (document.getElementById("pair-in") as HTMLTextAreaElement).value = "dxp_token";
+      await w.PAIR.ui.join();
+      status("connected");
+      await flush();
+      msg({ t: "hello", name: "Walter" });
+      msg({ t: "snap", name: "proj", branch: "main", files: { [R + "a.rs"]: "a" }, orig: {}, driver: "guest", view: null });
+      await flush();
+      const said: string[] = [];
+      w.toast = (m: string) => { said.push(m); };
+      // the published functions AND the merge, which left `window` in U7p3 and lost the guard with it
+      const results = [w.commit("m"), w.commitGit("m"), w.checkout("main"), gitMerge("main"), w.gfStart("feature", "x"), w.gfFinish()];
+      expect(results.some(Boolean)).toBe(false);
+      expect(said).toHaveLength(6);
+      expect(new Set(said).size).toBe(1);
+      expect(said[0]).toContain("Walter");
+      expect(ran).toEqual([]);
+      // the session ends: the port is asked again
+      status("ended");
+      await flush();
+      gitMerge("main");
+      expect(ran).toEqual(["gitMerge"]);
+    } finally { delete desktopPorts.scm; }
+  });
+
   it("drops a message that is not the protocol's, whole (ADR-0011 C3f)", async () => {
     const R = w.ROOT as string;
     await w.PAIR.ui.tab("join");

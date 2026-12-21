@@ -34,6 +34,11 @@ quando `store.repo()` — no desktop `DXR.git` (a pasta aberta é um repo), no b
 Sem repo, commit/checkout/merge/gitflow recusam com aviso e o pane diz-o (com `git init` no
 desktop com pasta); com repo, o motor é o espelho optimista e o git real vem da porta
 `desktopPorts.scm` (platform/desktop/git.ts; o `syncGit` reconstrói o DAG do `git log`).
+**Numa sessão PairCode, o git é do anfitrião:** as seis operações publicadas (`commit`, `commitGit`, checkout, merge,
+início e fim do gitflow) perguntam ao `pairState.gitAt()` antes de tudo o resto e, no convidado, param e dizem em que
+máquina corre o git. Não se volta a guardar isto trocando nomes no `window` (era assim até 2026-12-21): quem os chama por
+dentro não passa por lá, e um nome que sai do `window` perde o guarda sem nada falhar. O repositório do convidado
+nunca esteve em risco (`R.root`/`R.git` ficam vazios durante a sessão); o que se perdia era a explicação.
 GOTCHA-commit: o botão «Commit» usa o commit v2 (`window.commit`); o Ctrl+Enter e os
 auto-commits (board, terminal, agentes) usam o v4 git-aware (`window.commitGit`); no desktop
 OS DOIS passam pela porta (commit real), tal como checkout/gitMerge/gfStart/gfFinish. As
