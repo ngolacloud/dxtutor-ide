@@ -116,8 +116,8 @@ function fakes(opts: { approve?: boolean; analysis?: CanaryAnalysis; gate?: Gate
     records: async () => [REC("staging", true)],
     onOutput: (f) => { out = f; },
     canaryPlan: async (planId, share, period) => { calls.push(`canaryPlan ${planId} ${share} ${period}`); return CPLAN(planId, share, period); },
-    canaryStart: async (root, planId, share, period, reason) => {
-      calls.push(`canaryStart ${root} ${planId} ${share} ${period} ${reason}`);
+    canaryStart: async (root, planId, share, period, reason, waivers) => {
+      calls.push(`canaryStart ${root} ${planId} ${share} ${period} ${reason} ${JSON.stringify(waivers)}`);
       out?.(planId, "deployment.apps/web-dxt-canary created");
       return CPLAN(planId, share, period);
     },
@@ -201,7 +201,7 @@ describe("o adaptador Tauri", () => {
     await port.rollout("/p", "id1", "production", "why", [{ gate: "slo", reason: "r" }]);
     await port.records("/p", ["abcdef1"]);
     await port.canaryPlan("id1", 25, "15m");
-    await port.canaryStart("/p", "id1", 25, "15m", "why");
+    await port.canaryStart("/p", "id1", 25, "15m", "why", [{ gate: "slo", reason: "r" }]);
     await port.canaryStatus("/p", { env: "staging", context: "c", namespace: "n" }, "abc", "15m", ["web"]);
     await port.canaryPromote("/p", "id1", "15m", null, "why", [], [{ gate: "errors", reason: "r" }]);
     await port.canaryAbort("/p", { env: "staging", context: "c", namespace: "n" }, "abc", "why");
@@ -217,7 +217,7 @@ describe("o adaptador Tauri", () => {
       ["deploy_rollout", { root: "/p", planId: "id1", confirm: "production", reason: "why", waivers: [{ gate: "slo", reason: "r" }] }],
       ["deploy_records", { root: "/p", shas: ["abcdef1"] }],
       ["deploy_canary_plan", { planId: "id1", share: 25, period: "15m" }],
-      ["deploy_canary_start", { root: "/p", planId: "id1", share: 25, period: "15m", reason: "why" }],
+      ["deploy_canary_start", { root: "/p", planId: "id1", share: 25, period: "15m", reason: "why", waivers: [{ gate: "slo", reason: "r" }] }],
       ["deploy_canary_status", { root: "/p", target: { env: "staging", context: "c", namespace: "n" }, version: "abc", period: "15m", deployments: ["web"] }],
       ["deploy_canary_promote", { root: "/p", planId: "id1", period: "15m", confirm: null, reason: "why", waivers: [], canaryWaivers: [{ gate: "errors", reason: "r" }] }],
       ["deploy_canary_abort", { root: "/p", target: { env: "staging", context: "c", namespace: "n" }, version: "abc", reason: "why" }],
@@ -308,11 +308,25 @@ describe("o canary (NOTAS-r23 ponto 4)", () => {
     // o diálogo partilhado leva os comandos EXACTOS do plano, e começar um canary não é destrutivo
     expect([f.confirms.at(-1)!.destructive, f.confirms.at(-1)!.reasonRequired, f.confirms.at(-1)!.confirmText]).toEqual([undefined, undefined, undefined]);
     expect(f.confirms.at(-1)!.command).toContain("web-dxt-canary (1 of 4 pods)");
-    expect(f.calls).toContain("canaryStart /proj plan-staging 10 1h release 1.4 for SHOP-7");
+    expect(f.calls).toContain("canaryStart /proj plan-staging 10 1h release 1.4 for SHOP-7 []");
     expect(f.d.state().lines).toEqual(["deployment.apps/web-dxt-canary created"]);
     // e logo a análise do que está a correr
     expect(f.calls.at(-1)).toBe("canaryStatus /proj staging 0123456789abcdef 1h web");
     expect(f.d.state().analysis?.verdict).toBe("healthy");
+  });
+
+  it("em produção o canary vê-se com o plano bloqueado e começa com as excepções dadas, à vista no diálogo", async () => {
+    const f = fakes();
+    await f.d.plan("production");
+    await f.d.setStrategy("canary");
+    expect(f.d.state()).toMatchObject({ error: null, canary: { env: "production" } });
+    await f.d.startCanary();
+    expect(f.calls.some((c) => c.startsWith("canaryStart"))).toBe(false);
+    for (const gate of ["sbom", "signature", "vulns", "secret-check", "slo"]) { f.texts.push(`no ${gate} source yet`); await f.d.waive(gate); }
+    await f.d.startCanary();
+    expect(f.confirms.at(-1)!.command).toContain("waivedList");
+    expect(f.confirms.at(-1)!.command).toContain("slo (no slo source yet)");
+    expect(f.calls.find((c) => c.startsWith("canaryStart"))).toContain('{"gate":"slo","reason":"no slo source yet"}');
   });
 
   it("promover pede a porta outra vez; um ponto que bloqueia prende-a até ter excepção com motivo", async () => {

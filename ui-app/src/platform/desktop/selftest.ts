@@ -1253,7 +1253,10 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         // o rollout acima gastou o plano (um plano serve uma vez): o canary pede o seu
         const cp0 = await inv("deploy_plan", { root, target: target("staging") }) as { id: string };
         const cPlan = await inv("deploy_canary_plan", { planId: cp0.id, share: 25, period: "15m" }) as { blocked: string | null; workloads: unknown[]; askedShare: number };
-        const cStart = await inv("deploy_canary_start", { root, planId: cp0.id, share: 25, period: "15m", reason: "self-test" }).then(() => "started", (e) => String(e));
+        const cStart = await inv("deploy_canary_start", { root, planId: cp0.id, share: 25, period: "15m", reason: "self-test", waivers: [] }).then(() => "started", (e) => String(e));
+        // em produção o plano do canary vê-se com o deploy bloqueado, e começá-lo conta com as excepções dadas (antes ignorava-as)
+        const cProd = await inv("deploy_canary_plan", { planId: prod.id, share: 25, period: "15m" }).then((p) => (p as { env: string }).env, (e) => String(e));
+        const cProdStart = await inv("deploy_canary_start", { root, planId: prod.id, share: 25, period: "15m", reason: "self-test", waivers }).then(() => "started", (e) => String(e));
         const cBad = await inv("deploy_canary_plan", { planId: cp0.id, share: 90, period: "15m" }).then(() => "planned", (e) => String(e));
         const cStatus = await inv("deploy_canary_status", { root, target: target("staging"), version: plan.version, period: "15m", deployments: ["web"] }) as { verdict: string; found: unknown[]; points: Array<{ id: string; status: string; summary: string }>; abortCommands: string[] };
         const cProm = await inv("deploy_canary_promote", { root, planId: cp0.id, period: "15m", confirm: null, reason: "self-test", waivers: [], canaryWaivers: [] }).then(() => "promoted", (e) => String(e));
@@ -1288,7 +1291,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const audited = ["rollout", "rollout-failed"].every((c) => rows.some((r) => r.origin === "ide" && r.tool === "deploy" && r.call === c));
         const deployCalls = rows.filter((r) => r.origin === "ide" && r.tool === "deploy").map((r) => r.call ?? "");
         const canary = {
-          blocked: (cPlan.blocked ?? "").slice(0, 60), workloads: cPlan.workloads.length, start: cStart.slice(0, 90), badShare: cBad.slice(0, 60),
+          blocked: (cPlan.blocked ?? "").slice(0, 60), workloads: cPlan.workloads.length, start: cStart.slice(0, 90), prod: cProd.slice(0, 60), prodStart: cProdStart.slice(0, 90), badShare: cBad.slice(0, 60),
           verdict: cStatus.verdict, found: cStatus.found.length, point: cStatus.points.map((x) => `${x.id}:${x.status}`).join(","),
           abortCommands: cStatus.abortCommands.length, promote: cProm.slice(0, 60), abort: cAbort.slice(0, 60),
           /* começar um canary bloqueado nunca é auditado (nada correu); abortar é auditado ANTES de tentar */
@@ -1310,7 +1313,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
           || plan.blockers.length || !prod.blockers.includes("approver") || prod.waivable.includes("approver") || prod.waivable.includes("staging") || !/blocked by/.test(noConfirm)
           || !/^.*blocked by: [a-z, -]*approver/.test(unconfirmed) || !/approver cannot be waived/.test(forced) || rec.ok || rec.failedStep !== "namespace"
           || !recs.some((r) => r.env === "staging" && !r.ok) || !audited || out.leaked
-          || !canary.blocked || canary.workloads || canary.start === "started" || !/share/.test(canary.badShare)
+          || !canary.blocked || canary.workloads || canary.start === "started" || canary.prod !== "production"
+          || !/blocked by: [a-z, -]*approver/.test(canary.prodStart) || waivers.some((w) => canary.prodStart.includes(w.gate)) || !/share/.test(canary.badShare)
           || canary.verdict !== "unknown" || canary.found || canary.point !== "pods:not_connected" || canary.abortCommands !== 1
           || !/there is no canary of/.test(canary.promote) || canary.abort === "gone:" || canary.startAudited || !canary.abortAudited
           || !green.blocked || green.workloads || green.startAudited || green.audited || green.finish !== "false:blue side"

@@ -157,15 +157,16 @@ export function makeDeploy(deps: { deploy: DeployPort; world: WorldPort; human: 
     const p = st.plan, cp = st.canary, root = world.root();
     if (!p || !cp || !root || st.busy || cp.blocked) return;
     if (stillBlocking(p, st.waivers).length) return;
+    const waived = givenWaivers(p);
     const d = await human.approve({
       title: say("canaryApproveWhat", { v: p.version.slice(0, 10), env: p.env }),
-      command: cp.commands.join("\n"),
+      command: cp.commands.join("\n") + waivedNote(waived),
       scope: say("scope", { ctx: p.context, ns: p.namespace }),
     });
     if (!d.approved) return;
     st.busy = "canary"; st.lines = []; st.error = null; emit();
     try {
-      st.canary = await deploy.canaryStart(root, p.id, st.share, st.period, d.reason || null);
+      st.canary = await deploy.canaryStart(root, p.id, st.share, st.period, d.reason || null, waived);
       human.toast(say("canaryStarted", { env: p.env }));
     } catch (e) { st.error = msg(e); }
     st.busy = null; emit();
@@ -244,6 +245,8 @@ export function makeDeploy(deps: { deploy: DeployPort; world: WorldPort; human: 
      backend's rules, asked again there at each step. ── */
 
   const givenWaivers = (p: DeployPlan) => Object.entries(st.waivers).filter(([g]) => p.waivable.includes(g)).map(([gate, reason]) => ({ gate, reason }));
+  /** The waived checks and their reasons, under the commands of the dialog. */
+  const waivedNote = (w: Array<{ gate: string; reason: string }>): string => (w.length ? `\n# ${say("waivedList", { l: w.map((x) => `${x.gate} (${x.reason})`).join(", ") })}` : "");
 
   /** What the green side would be, and whether the cluster already has one. Reads only. */
   async function planGreen(): Promise<void> {
@@ -273,7 +276,7 @@ export function makeDeploy(deps: { deploy: DeployPort; world: WorldPort; human: 
     const prod = o.gated && p.env === "production", waived = o.gated ? givenWaivers(p) : [];
     const d = await human.approve({
       title: say(o.title, { v: p.version.slice(0, 10), env: p.env }),
-      command: o.commands.join("\n") + (waived.length ? `\n# ${say("waivedList", { l: waived.map((w) => `${w.gate} (${w.reason})`).join(", ") })}` : ""),
+      command: o.commands.join("\n") + waivedNote(waived),
       scope: say("scope", { ctx: p.context, ns: p.namespace }),
       destructive: prod, reasonRequired: prod, confirmText: prod ? "production" : undefined,
     });
