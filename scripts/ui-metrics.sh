@@ -65,6 +65,9 @@ facade_writes() {
 # baseline subida UMA vez, de propósito, no início da U7p (119 → 291): a medida antiga não via as superfícies nem as
 # fachadas (ADR-0004, «U7p — correcção da medida»). Daqui para a frente só desce.
 # U7p7 (2026-12-15): a superfície `publish({…})` da feature `ext` e o `window.EXS` saíram (158 → 135).
+# U7p15 (2026-12-21): as 14 funções da superfície do `board` saíram (120 → 103; 14 da superfície e 3 falsos
+# positivos da medida que as mesmas edições levaram: um `window.X=f` dentro de um comentário e dois `it.X =`
+# contados como fachada porque o `dx` do terminal declarava `const it=(window as …)`).
 # U7p8 (2026-12-15): o `hlLine` da syntax e o `checkpoint` saíram (135 → 133).
 # U7p9 (2026-12-15): o `openIssue` das tasks e o `openDiff` do diff saíram (133 → 131).
 # U7p10 (2026-12-16): o `openLesson` e o `nextLesson` do Learning Track saíram (131 → 129).
@@ -72,7 +75,7 @@ facade_writes() {
 # U7p12 (2026-12-16): o `buildExplorer`, o `symbols` e o `fIcon` do explorador saíram (126 → 123).
 # U7p13 (2026-12-16): a equipa do harness (`AGENTS`) saiu (123 → 122).
 # C1 do ADR-0011 (2026-12-16): a medida no develop 94507284 já dava 120 com o baseline em 122; o baseline acompanha-a.
-metric "globais publicadas no window (U3/U4/U7)" 120 0 \
+metric "globais publicadas no window (U3/U4/U7)" 103 0 \
   "$(( $(window_assigns) + $(published_names) + $(surface_names) + $(facade_writes) ))"
 # só atributos de verdade (o valor abre com aspas, escapadas ou não): a prosa — p.ex. o achado da
 # revisão «<img src=x onerror=…>» — não conta (U5e)

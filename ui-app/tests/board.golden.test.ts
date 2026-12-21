@@ -25,6 +25,7 @@ import { bootApp, golden } from "./harness";
 let w: any;
 let STORE: any, ES: any, ES_A: any; // eslint-disable-line @typescript-eslint/no-explicit-any — os stores da cadeia do bootApp (U7i)
 let TMod: any; // eslint-disable-line @typescript-eslint/no-explicit-any — o módulo da cadeia do bootApp (U7h)
+let BMod: any; // eslint-disable-line @typescript-eslint/no-explicit-any — o módulo do quadro: as funções saíram do window (U7p15)
 
 /** Projecção serializável de uma issue: os campos que a LÓGICA DO BOARD decide
  *  (agente/pts/sprint/stage/testes) + os caminhos que `gen()` constrói. O CONTEÚDO
@@ -60,6 +61,8 @@ beforeEach(async () => {
   (window as any).BL = undefined;
   w = await bootApp();
   TMod = await import("../src/features/team");
+  // U7p15: mkIssue/delegate/genBacklogIssues/renderBoardView são exports do módulo, já não globais
+  BMod = await import("../src/features/board");
   STORE = await import("../src/app/store");
   ES = STORE.editorStore;
   ES_A = STORE.agentStore;
@@ -75,7 +78,7 @@ describe("golden de DOM — Quadro (renderBoardView)", () => {
   it("backlog vazio: empty state (desenhar no Studio / gerar)", () => {
     expect(w.BL.issues).toEqual([]);
     const host = document.createElement("div");
-    w.renderBoardView(null, host);
+    BMod.renderBoardView(null, host);
     expect(golden(host)).toMatchSnapshot("board-empty");
   });
 
@@ -83,7 +86,7 @@ describe("golden de DOM — Quadro (renderBoardView)", () => {
     seedRichBoard();
     w.BL.view = -1;
     const host = document.createElement("div");
-    w.renderBoardView(null, host);
+    BMod.renderBoardView(null, host);
     expect(golden(host)).toMatchSnapshot("board-all");
   });
 
@@ -91,7 +94,7 @@ describe("golden de DOM — Quadro (renderBoardView)", () => {
     seedRichBoard();
     w.BL.view = 0;
     const host = document.createElement("div");
-    w.renderBoardView(null, host);
+    BMod.renderBoardView(null, host);
     expect(golden(host)).toMatchSnapshot("board-sprint0");
   });
 });
@@ -105,7 +108,7 @@ describe("dispatch delegado (data-action) — Fase 4", () => {
   const click = (el: Element) => el.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
   function renderInto(): HTMLElement {
     const host = document.createElement("div"); host.id = "board-host"; document.body.appendChild(host);
-    w.renderBoardView(null, host); return host;
+    BMod.renderBoardView(null, host); return host;
   }
 
   it("view: clicar «Sprint 1» muda BL.view e re-renderiza", () => {
@@ -119,7 +122,7 @@ describe("dispatch delegado (data-action) — Fase 4", () => {
   /* ADR-0006, R3a: «Delegar» corre a issue com o agente real (aqui, falso): ramo gitflow →
      o agente escreve → commit do que mudou → testes do projecto → validação funcional. */
   it("delegate: com agente, cria o ramo, o agente implementa, commita e passa nos testes do projecto → func", async () => {
-    const it = w.mkIssue({ title: "Lista de encomendas", agent: "be", sprint: 0, stage: "todo" });
+    const it = BMod.mkIssue({ title: "Lista de encomendas", agent: "be", sprint: 0, stage: "todo" });
     const story = vi.fn(async () => { w.writeFile(w.ROOT + "src/orders.rs", "pub fn list() {}\n"); });
     w.codevAgentAvailable = () => true;
     w.codevAgentStory = story;
@@ -138,12 +141,12 @@ describe("dispatch delegado (data-action) — Fase 4", () => {
   });
 
   it("delegate: o agente não mudou nada → fica em dev com a nota, sem commit", async () => {
-    const it = w.mkIssue({ title: "nada", agent: "be", sprint: 0, stage: "todo" });
+    const it = BMod.mkIssue({ title: "nada", agent: "be", sprint: 0, stage: "todo" });
     w.codevAgentAvailable = () => true;
     w.codevAgentStory = async () => {};
     const before = w.GIT.order.length;
     try {
-      await w.delegate(it.id);
+      await BMod.delegate(it.id);
       expect(it.stage).toBe("dev");
       expect(it.note).toBe("o agente não alterou ficheiros");
       expect(w.GIT.order.length).toBe(before);
@@ -151,14 +154,14 @@ describe("dispatch delegado (data-action) — Fase 4", () => {
   });
 
   it("delegate: sem agente (browser), di-lo e não mexe na issue", async () => {
-    const it = w.mkIssue({ title: "sem agente", agent: "be", sprint: 0, stage: "todo" });
-    await w.delegate(it.id);
+    const it = BMod.mkIssue({ title: "sem agente", agent: "be", sprint: 0, stage: "todo" });
+    await BMod.delegate(it.id);
     expect(it.stage).toBe("todo");
     expect(document.getElementById("ag-msgs")!.textContent).toMatch(/There is no agent available/);
   });
 
   it("approve: clicar «Validar» numa issue func já revista → done (gfFinish + setStage)", () => {
-    const it = w.mkIssue({ title: "val", agent: "be", sprint: 0, stage: "func", res: [{ n: "t", ok: true }] });
+    const it = BMod.mkIssue({ title: "val", agent: "be", sprint: 0, stage: "func", res: [{ n: "t", ok: true }] });
     // O harness por omissão pede a revisão do diff antes de validar (HARN.review). Desde a
     // U4g3 do ADR-0004 essa política é composta pelo board.ts e entra no harness de testes
     // (antes vivia no v5.ts, fora dele) — a issue tem de estar revista, como na app real.
@@ -175,11 +178,11 @@ describe("políticas compostas pelo board (ADR-0004, U4g3)", () => {
   const click = (el: Element) => el.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
   function renderInto(): HTMLElement {
     const host = document.createElement("div"); host.id = "board-host"; document.body.appendChild(host);
-    w.renderBoardView(null, host); return host;
+    BMod.renderBoardView(null, host); return host;
   }
 
   it("revisão antes de validar: «Validar» sem revisão abre a revisão e a issue fica em func", () => {
-    const it = w.mkIssue({ title: "rev", agent: "be", sprint: 0, stage: "func", res: [{ n: "t", ok: true }] });
+    const it = BMod.mkIssue({ title: "rev", agent: "be", sprint: 0, stage: "func", res: [{ n: "t", ok: true }] });
     expect(TMod.HARN.review).toBe(true);
     w.BL.view = -1; const host = renderInto();
     click(host.querySelector(`[data-action="approve"][data-on="${it.id}"]`)!);
@@ -189,7 +192,7 @@ describe("políticas compostas pelo board (ADR-0004, U4g3)", () => {
   });
 
   it("dono humano: delegar uma issue tua não a move", async () => {
-    const it = w.mkIssue({ title: "mine", agent: "lead", sprint: 0, stage: "todo", custom: true });
+    const it = BMod.mkIssue({ title: "mine", agent: "lead", sprint: 0, stage: "todo", custom: true });
     it.owner = "you";
     const { services } = await import("../src/app/services"); // a da cadeia do bootApp (U7p9)
     services.tasks = { openIssue: () => {} }; // a vista de issue não interessa aqui
@@ -204,13 +207,13 @@ describe("caracterização do motor — produtor Studio→backlog (a extrair)", 
     // O seed deixa os 8 componentes do design em estado `plan`. Decompomos todos.
     const plan = w.SD.nodes.filter((n: any) => n.st === "plan");
     expect(plan.length).toBe(8);
-    const made = w.genBacklogIssues(plan);
+    const made = BMod.genBacklogIssues(plan);
     expect(made.map(projectIssue)).toMatchSnapshot("genBacklogIssues-seed");
   });
 
   it("mkIssue: ids sequenciais (DX-seq) e defaults da fábrica", () => {
-    const a = w.mkIssue({ title: "primeira", agent: "be" });
-    const b = w.mkIssue({ title: "segunda", agent: "fe", type: "fix", pts: 8, stage: "todo" });
+    const a = BMod.mkIssue({ title: "primeira", agent: "be" });
+    const b = BMod.mkIssue({ title: "segunda", agent: "fe", type: "fix", pts: 8, stage: "todo" });
     expect(projectIssue(a)).toMatchSnapshot("mkIssue-default");
     expect(projectIssue(b)).toMatchSnapshot("mkIssue-override");
     expect(a.id).toBe("DX-11");

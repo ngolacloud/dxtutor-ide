@@ -16,12 +16,13 @@
    `window.x` não tipa. Cada acessor exportado tem mesmo assim uma assinatura concreta
    e não-`any`.
 
-   GOTCHA-decoração (particularidade do board): `runIssue`/`delegate`/`runSprint`/
-   `approveIssue` são DECORADAS em runtime pelo monólito (app.ts infra, v5.ts codeGuard/
-   review, v6.ts custo/ownership): `const _x=window.X; window.X=function(){…;_x(…)}`. Por
-   isso as arestas internas (delegate→runIssue, runSprint→runIssue, dropIssue→approveIssue)
-   têm de chamar a versão DECORADA — resolvem-se por `window.*` no ACTO (late-binding),
-   via `decoratedRunIssue`/`decoratedApproveIssue` abaixo, nunca pela função local base. */
+   GOTCHA-decoração (particularidade do board), RESOLVIDA na U7p15: `runIssue`/`delegate`/
+   `runSprint`/`approveIssue` eram DECORADAS em runtime pelo monólito (app.ts infra, v5.ts
+   codeGuard/review, v6.ts custo/ownership), por isso as arestas internas liam `window.*` no
+   ACTO, pelos `decoratedX` daqui. Desde a U4g3 as políticas compõem-se no `features/board.ts`
+   e mais ninguém decora estes nomes: as arestas internas chamam lá as versões compostas
+   (`runIssueCosted`/`approveExplained`/`delegateOwned`/`runSprintGuarded`) e os `decoratedX`
+   saíram com a superfície publicada. */
 
 import { toast, log, rerender, dlg as coreDlg } from "../../../core";
 import type {
@@ -153,17 +154,6 @@ export const openGraph = (sel?: string): void => G.openGraph(sel);
 export const openStudio = (): void => openStudioImpl();
 export const palette = (pre: string, cfg?: PalCfg): void => G.palette(pre, cfg);
 export const refresh = (): void => G.refresh();
-
-/* ───── GOTCHA-decoração: resolvem a versão DECORADA por window no ACTO ─────
-   As arestas internas do motor (delegate/runSprint→runIssue, dropIssue→approveIssue) e os
-   handlers de acção do pane (data-action delegate/run-sprint/approve) têm de acertar na
-   versão que o monólito (app.ts/v5/v6) decorou, não na função local base — tal como os
-   `onclick` inline antigos resolviam `window.X` ao clicar. `delegate`/`runSprint` são
-   async; descartamos a promessa (fire-and-forget, como o onclick fazia). */
-export const decoratedRunIssue = (it: Issue): Promise<void> => G.runIssue(it);
-export const decoratedApproveIssue = (id: string): void => { G.approveIssue(id); };
-export const decoratedDelegate = (id: string): void => { G.delegate(id); };
-export const decoratedRunSprint = (s: number): void => { G.runSprint(s); };
 
 /* ───── colaboradores das políticas que decoram o runner (ADR-0004, U4g3) ─────
    O harness do projecto (HARN, reviewIssue, codeGuard — features/team.ts), a vista de

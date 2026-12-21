@@ -10,10 +10,14 @@ type W = Window & Record<string, any>; // eslint-disable-line @typescript-eslint
 let w: W;
 let TKM: any; // eslint-disable-line @typescript-eslint/no-explicit-any — o módulo da cadeia do bootApp (U7f)
 let hasAction: (n: string) => boolean;
+/* U7p15: o quadro deixou de publicar no window; a API que o despachante partilhado chama NO ACTO é a do
+   registo, e é lá que este teste a troca para observar o que lhe chega */
+let services: Partial<import("../src/app/services").Services>;
 
 beforeEach(async () => {
   w = (await bootApp()) as W;
   TKM = await import("../src/features/tasks");
+  ({ services } = await import("../src/app/services"));
   ({ hasAction } = await import("../src/app/actions"));
   const side = document.querySelector(".side")!;
   for (const p of ["tasks", "tutor", "search", "test", "run", "remote", "account"])
@@ -99,9 +103,9 @@ describe("cablagem das acções partilhadas (U5b)", () => {
     expect(document.querySelectorAll('#onb [data-action="learn:level"]').length).toBeGreaterThan(0);
   });
 
-  it("board (U5c): os botões que o motor emite chamam a função publicada, com o sprint como número", () => {
+  it("board (U5c): os botões que o motor emite chamam a API registada, com o sprint como número", () => {
     const calls: unknown[][] = [];
-    w.runSprint = (...a: unknown[]) => calls.push(["runSprint", ...a]);
+    services.board = { ...services.board!, runSprint: (...a: unknown[]) => calls.push(["runSprint", ...a]) } as typeof services.board;
     w.openGraph = (...a: unknown[]) => calls.push(["openGraph", ...a]);
     document.body.insertAdjacentHTML("beforeend", `<div class="gate"><button id="rs" class="gb" data-action="board:runSprint" data-on="0"></button><button id="og" class="gb" data-action="board:openGraph"></button></div>`);
     click(document.getElementById("rs"));
@@ -121,7 +125,7 @@ describe("cablagem das acções partilhadas (U5b)", () => {
 
   it("board (U5d): arrastar um cartão para outra coluna marca a coluna e chama o dropIssue com o id e o estágio", () => {
     const drops: unknown[][] = [];
-    w.dropIssue = (...a: unknown[]) => drops.push(a);
+    services.board = { ...services.board!, dropIssue: (...a: unknown[]) => drops.push(a) } as typeof services.board;
     document.body.insertAdjacentHTML("beforeend", `<div class="kcol" id="c1" data-action="board:col" data-on="dev"><div class="kc" id="k1" draggable="true" data-action="board:card" data-on="DX-7"><span id="kt">t</span></div></div>`);
     const store: Record<string, string> = {};
     const dt = { setData: (k: string, v: string) => { store[k] = v; }, getData: (k: string) => store[k] };
