@@ -209,22 +209,28 @@ por objecto — `window.<nome>`, `<fachada>.<nome>` e `w.<nome>` nos testes e no
 **Verifica-se:** `grep -rn "\.<nome>\b" ui-app/src ui-app/tests ui-app/e2e` sem resultados fora do módulo dono, e
 `npm run ui:test` verde.
 
-## L20 — «database is locked» no auto-teste com a máquina cheia não é uma regressão
+## L20 — «database is locked» no auto-teste: mede antes de acusar o ramo
 
 **Aconteceu:** a provar a U7p18 com a U7p17 por cima, o `selftest.sh --only paneNav,board,team,project,ui,panel`
-deu `project: FAIL: database is locked` e o passo `board` degradado (`persisted: null`), com a máquina a `load
-average` 17–23 (duas outras sessões a correr `cargo test -j4 --workspace`). A leitura imediata — «o par de fatias
-partiu o Project» — estava errada: `--only board` passa, `--only project` passa, e o mesmo par falha. Cada corrida
-tem o seu `XDG_DATA_HOME`, logo não havia base partilhada nem instância pendurada (`pgrep dxtutor-ide` vazio). Com
-a carga a descer para ~14, a MESMA árvore passou duas vezes, e a árvore de controlo (só a fatia anterior) também.
-O `busy_timeout` do SQLite é de 5 s (`tutor_board::project::tune`): com a CPU disputada por dezenas de processos,
-uma escrita pode não ganhar a vez dentro desses 5 s e o comando devolve `database is locked`.
+deu `project: FAIL: database is locked` e o passo `board` degradado (`persisted: null`, `reloaded: null`). A
+leitura imediata — «o par de fatias partiu o Project» — estava errada: `--only board` sozinho passa, `--only
+project` sozinho passa, o par falhou com a máquina a `load average` 17–23 (duas outras sessões a correr `cargo test
+-j4 --workspace`), e com a carga a ~14 o MESMO par passou duas vezes, tal como a árvore de controlo (a fatia
+anterior, reconstruída). Cada corrida tem o seu `XDG_DATA_HOME` e o `pgrep dxtutor-ide` estava vazio, logo não havia
+base partilhada nem instância pendurada. O erro cai na PRIMEIRA abertura da base da corrida (o `pc.load` é a
+primeira linha do passo, e o `board` tropeça no `tasks.sqlite3`, também novo); outra sessão mediu, com quatro
+threads a chamar `ProjectStore::open` numa base nova, pelo menos uma falha em 35 de 40 rondas, sempre em ≤ 1 ms —
+portanto é a abertura e não o `busy_timeout` de 5 s a esgotar-se. A carga só muda quem chega primeiro; a correcção
+é do backend da primeira abertura, não da fatia.
 
-**Regra:** um FAIL de base de dados no auto-teste prova-se antes de se chamar regressão. Primeiro olha-se a carga
-(`uptime`/`/proc/loadavg`) e os processos (`pgrep -a -f 'dxtutor-ide|Xvfb|cargo'`); depois corre-se o passo
-sozinho, o par outra vez, e o mesmo par numa árvore de controlo (a fatia anterior, já provada). Só se o par falhar
-com a máquina calma e a controlo passar é que é defeito do código. O veredicto de uma fatia mede-se com a máquina
-em repouso — com outras sessões a compilar, um `database is locked` diz respeito à máquina, não ao ramo.
+**Regra:** um FAIL de base de dados no auto-teste prova-se antes de se chamar regressão: olha-se a carga
+(`/proc/loadavg`) e os processos (`pgrep -a -f 'dxtutor-ide|Xvfb|cargo'`), corre-se o passo sozinho, o par outra
+vez, e o mesmo par numa árvore de controlo já provada. Só é defeito da fatia se o par falhar com a máquina calma e
+a controlo passar. E o veredicto lê-se no relatório, não no fim do log: aquela corrida tinha `"errors": []` e
+`"stepErrors": {}` com `"project": "FAIL: database is locked"` DENTRO do valor do passo, e o `board` ao lado nem
+falhou — devolveu `persisted: null`, porque o quadro antigo engole o erro da base. Um passo que devolve nulos onde
+antes devolvia valores é o mesmo defeito a passar sem levantar a mão.
 
-**Verifica-se:** `cut -d' ' -f1-3 /proc/loadavg` antes de cada corrida de prova, e o par de passos repetido com a
-carga baixa (`--only board,project`), em VERDICTO: PASSOU, na árvore da fatia e na de controlo.
+**Verifica-se:** `cut -d' ' -f1-3 /proc/loadavg` antes de cada corrida de prova; o par repetido com a carga baixa
+(`--only board,project`) em VERDICTO: PASSOU na árvore da fatia e na de controlo; e os VALORES dos passos lidos no
+`report.json` (`persisted`, `reloaded`, as asserções do passo), não só o `errors`/`stepErrors`.
