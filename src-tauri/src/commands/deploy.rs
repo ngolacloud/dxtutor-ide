@@ -92,6 +92,22 @@ pub struct Waiver {
     pub reason: String,
 }
 
+/// The waivers as the rules read them: the check and the reason.
+pub(super) fn pairs(w: &[Waiver]) -> Vec<(String, String)> {
+    w.iter()
+        .map(|x| (x.gate.clone(), x.reason.clone()))
+        .collect()
+}
+
+/// `label` with what was waived and why, as the audit log keeps it.
+pub(super) fn waived(label: String, w: &[(String, String)]) -> String {
+    if w.is_empty() {
+        return label;
+    }
+    let l: Vec<String> = w.iter().map(|(g, r)| format!("{g} ({r})")).collect();
+    format!("{label} · waived: {}", l.join(", "))
+}
+
 /// Rolls a plan out: production needs `confirm` = `production` (typed) and a reason; the plan is checked
 /// again (blockers, waivers, HEAD, manifests); the decision goes to the audit log first, the rollout's
 /// lines arrive as `deploy://output`, and the result is recorded (project base) and audited.
@@ -130,32 +146,21 @@ pub(super) async fn roll(
     waivers: Vec<Waiver>,
     way: Way,
 ) -> Result<tutor_board::project::deploys::DeployRecord, String> {
-    let w: Vec<(String, String)> = waivers
-        .iter()
-        .map(|x| (x.gate.clone(), x.reason.clone()))
-        .collect();
+    let w = pairs(&waivers);
     let (plan, _, target, _) = deploy::check(&plan_id, &tools(), &w)?;
     let reason = reason
         .map(|r| r.trim().to_string())
         .filter(|r| !r.is_empty());
     deploy::confirmed(&plan.env, confirm.as_deref(), reason.as_deref())?;
-    let label = format!(
-        "deploy {} to {} ({}/{}){}",
-        &plan.version[..plan.version.len().min(12)],
-        plan.env,
-        plan.context,
-        plan.namespace,
-        if w.is_empty() {
-            String::new()
-        } else {
-            format!(
-                " · waived: {}",
-                w.iter()
-                    .map(|(g, r)| format!("{g} ({r})"))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            )
-        }
+    let label = waived(
+        format!(
+            "deploy {} to {} ({}/{})",
+            &plan.version[..plan.version.len().min(12)],
+            plan.env,
+            plan.context,
+            plan.namespace,
+        ),
+        &w,
     );
     let label = match &way {
         Way::Canary(a, cw) => format!(
@@ -308,7 +313,8 @@ pub async fn deploy_canary_plan(
     period: String,
 ) -> Result<deploy::canary::CanaryPlan, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let (p, root, target, manifests) = deploy::check(&plan_id, &tools(), &[])?;
+        // the plan only shows; what blocks it — and what was waived — is asked again by the start
+        let (p, root, target, manifests) = deploy::kept(&plan_id)?;
         deploy::canary::plan(
             &tools(),
             &p,
@@ -334,13 +340,15 @@ pub async fn deploy_canary_start(
     share: u8,
     period: String,
     reason: Option<String>,
+    waivers: Vec<Waiver>,
 ) -> Result<deploy::canary::CanaryPlan, String> {
     let reason = reason
         .map(|r| r.trim().to_string())
         .filter(|r| !r.is_empty());
-    let (id, pd) = (plan_id.clone(), period.clone());
+    let w = pairs(&waivers);
+    let (id, pd, given) = (plan_id.clone(), period.clone(), w.clone());
     let (cp, root_p, target) = tauri::async_runtime::spawn_blocking(move || {
-        let (p, root, target, manifests) = deploy::check(&id, &tools(), &[])?;
+        let (p, root, target, manifests) = deploy::check(&id, &tools(), &given)?;
         let cp = deploy::canary::plan(&tools(), &p, &root, &target, &manifests, share, pd.trim())?;
         Ok::<_, String>((cp, root, target))
     })
@@ -366,6 +374,7 @@ pub async fn deploy_canary_start(
             .collect::<Vec<_>>()
             .join(", ")
     );
+    let label = waived(label, &w);
     crate::board::audit_backend(
         &app,
         &root,
@@ -454,10 +463,7 @@ pub async fn deploy_canary_promote(
         .iter()
         .map(|x| (x.gate.clone(), x.reason.clone()))
         .collect();
-    let w: Vec<(String, String)> = waivers
-        .iter()
-        .map(|x| (x.gate.clone(), x.reason.clone()))
-        .collect();
+    let w = pairs(&waivers);
     let (id, pd, cw2) = (plan_id.clone(), period.clone(), cw.clone());
     let analysis = tauri::async_runtime::spawn_blocking(move || {
         let (p, root, target, _) = deploy::check(&id, &tools(), &w)?;
@@ -554,4 +560,22 @@ pub async fn deploy_canary_abort(
         None,
     );
     gone
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_audited_label_says_what_was_waived_and_why() {
+        let w = pairs(&[Waiver {
+            gate: "slo".into(),
+            reason: "no source yet".into(),
+        }]);
+        assert_eq!(
+            waived("canary of abc".into(), &w),
+            "canary of abc · waived: slo (no source yet)"
+        );
+        assert_eq!(waived("canary of abc".into(), &[]), "canary of abc");
+    }
 }

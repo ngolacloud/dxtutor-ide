@@ -13,7 +13,7 @@ export const tauriDeploy = (inv: Invoker = invoke, on: Listen = (e, f) => (isDes
   rollout: (root, planId, confirm, reason, waivers) => inv<DeployRecord>("deploy_rollout", { root, planId, confirm, reason, waivers }),
   records: (root, shas) => inv<DeployRecord[]>("deploy_records", { root, shas }),
   canaryPlan: (planId, share, period) => inv<CanaryPlan>("deploy_canary_plan", { planId, share, period }),
-  canaryStart: (root, planId, share, period, reason) => inv<CanaryPlan>("deploy_canary_start", { root, planId, share, period, reason }),
+  canaryStart: (root, planId, share, period, reason, waivers) => inv<CanaryPlan>("deploy_canary_start", { root, planId, share, period, reason, waivers }),
   canaryStatus: (root, target, version, period, deployments) => inv<CanaryAnalysis>("deploy_canary_status", { root, target, version, period, deployments }),
   canaryPromote: (root, planId, period, confirm, reason, waivers, canaryWaivers) => inv<DeployRecord>("deploy_canary_promote", { root, planId, period, confirm, reason, waivers, canaryWaivers }),
   canaryAbort: (root, target, version, reason) => inv<string[]>("deploy_canary_abort", { root, target, version, reason }),

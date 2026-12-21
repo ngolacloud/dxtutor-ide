@@ -9,7 +9,7 @@ export interface DeployPort {
   onOutput(f: (planId: string, line: string) => void): void;
   /* the canary (NOTAS-r23 point 4) */
   canaryPlan(planId: string, share: number, period: string): Promise<CanaryPlan>;
-  canaryStart(root: string, planId: string, share: number, period: string, reason: string | null): Promise<CanaryPlan>;
+  canaryStart(root: string, planId: string, share: number, period: string, reason: string | null, waivers: Array<{ gate: string; reason: string }>): Promise<CanaryPlan>;
   canaryStatus(root: string, target: TargetArg, version: string, period: string, deployments: string[]): Promise<CanaryAnalysis>;
   canaryPromote(root: string, planId: string, period: string, confirm: string | null, reason: string | null, waivers: Array<{ gate: string; reason: string }>, canaryWaivers: Array<{ gate: string; reason: string }>): Promise<DeployRecord>;
   canaryAbort(root: string, target: TargetArg, version: string, reason: string | null): Promise<string[]>;
