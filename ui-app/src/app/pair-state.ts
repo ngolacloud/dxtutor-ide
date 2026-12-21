@@ -11,6 +11,8 @@ export interface PairView {
   driver: "host" | "guest";
   /** This machine's role. */
   me: "host" | "guest";
+  /** The other person's name. */
+  peer: string;
 }
 
 let read: (() => PairView | null) | null = null;
@@ -50,6 +52,12 @@ export const pairState = {
   /** `pair.ts` (on the guest): an event from the host's Co-Dev. */
   codevIn(e: unknown): void {
     codevReceive?.(e);
+  },
+  /** Whose machine holds the git of this session, when it is not this one (the guest works on the host's
+   *  repository): the Source Control operations stop there and say it. */
+  gitAt(): string | null {
+    const v = pairState.view();
+    return v && v.me === "guest" ? v.peer : null;
   },
   /** Who drives, for the audit log (`null` outside a session). */
   driver(): string | null {

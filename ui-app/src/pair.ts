@@ -182,7 +182,7 @@ const myName = () => R.user || "me";
 const other = (r: Role): Role => (r === "host" ? "guest" : "host");
 const amDriver = () => !!P.role && P.driver === P.role;
 /* RF-P03/P04: Co-Dev and the Project read who drives (no window global) */
-pairState.register(() => (P.role ? { inSession: P.state === "connected", driver: P.driver, me: P.role } : null));
+pairState.register(() => (P.role ? { inSession: P.state === "connected", driver: P.driver, me: P.role, peer: P.peerName } : null));
 /* RF-S09: the host mirrors Co-Dev's live hunks to the guest (same stream, same highlight) */
 pairState.registerCodevSend((e) => { if (P.role === "host" && P.state === "connected") void send({ t: "codev", e }); });
 const live = () => P.state === "connected";
@@ -645,18 +645,7 @@ window.run = function (raw?: string) {
   return _run(raw);
 };
 let applyingCmd = false;
-/* git stays on the host's machine */
-(["commit", "checkout", "gitMerge", "gfStart", "gfFinish"] as const).forEach(n => {
-  const W = window as unknown as Record<string, unknown>, f = W[n];
-  if (typeof f !== "function") return;
-  W[n] = function (this: unknown, ...a: unknown[]) {
-    if (P.role === "guest" && live()) {
-      toast(`git runs on ${P.peerName}'s machine — use the shared terminal while you drive`);
-      return null;
-    }
-    return f.apply(this, a);
-  };
-});
+/* git stays on the host's machine: the Source Control operations ask `pairState.gitAt()` (features/scm.ts) */
 
 /* ───── video call (WebRTC; signalling inside PairCode) ───── */
 async function startCall(): Promise<void> {
