@@ -194,6 +194,8 @@ pub async fn codev_agent_start(
         // H7: the person's switch (kept only with the Claude provider; saved with the session)
         web_search: web_search.unwrap_or(false),
         preview,
+        // H8: every new session of the desktop app can drive a browser on localhost (on every system)
+        browser: true,
         elicitor: Some(elicitor),
         // H7: the person's choice in the composer — the server compacts later (most of the 1M window)
         long_context: long_context.unwrap_or(false),

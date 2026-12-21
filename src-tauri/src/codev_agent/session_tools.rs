@@ -103,6 +103,13 @@ pub(super) fn session_preview_tool(
     })
 }
 
+/// H8: the `browser` tool of a session created with it; after the `preview` tool (the order is fixed). The browser
+/// starts on the tool's first call and closes with the session.
+pub(super) fn session_browser_tool(meta: &SessionMeta) -> Option<Arc<dyn Tool>> {
+    meta.has_browser()
+        .then(|| Arc::new(tutor_agent::browser::BrowserTool::new()) as Arc<dyn Tool>)
+}
+
 /// Multi Co-Dev (phase 3): the worktree a new issue session works in must be a linked worktree of the
 /// project's own repository (never the project folder itself, never another repository).
 pub(super) fn worktree_of(root: &Path, w: &Path, issue: Option<&str>) -> Result<PathBuf, String> {

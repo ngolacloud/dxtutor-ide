@@ -120,6 +120,11 @@ o comando EXACTO e vai para o registo de auditoria.
 - **`audit_record`** (`board.rs`, cliente `platform/tauri/audit.ts`) — a mesma tabela do registo do
   Co-Dev, origem `ide` (`tool` = feature, `call` = acção, `path` = onde). Quem e quando decide-os o
   backend; os segredos mascaram-se no Rust. A aprovação que não se consegue auditar não corre.
+- **O browser do agente** (`tutor_agent::browser`, H8) só chega a esta máquina: a regra é do próprio Chromium (proxy
+  morto para tudo menos o loopback, nenhum nome resolvido além de `localhost`, WebRTC só pelo proxy), por isso nem um
+  link ou um script da página sai. Perfil descartável (sem os cookies e logins da pessoa), transferências recusadas, um
+  `confirm`/`prompt` recusado, refs num mundo isolado que a página não vê. Testado com o browser real
+  (`the_real_browser_never_leaves_this_machine`).
 
 ## Protecção de dados (r23 F4a, `crates/tutor-protect`, `ui-app/src/features/protect/`)
 

@@ -273,3 +273,21 @@ filtrar por uma métrica só serve para OLHAR um número, nunca para dar a fatia
 
 **Verifica-se:** `npm run arch:check | tail -16` (as oito métricas e as duas linhas de veredicto) antes de cada
 commit, e `echo $?` quando o output é longo.
+
+## L24 — Um browser sem janela só se prova com o browser verdadeiro
+
+**Aconteceu:** a ferramenta `browser` (H8) tinha os testes unitários verdes (as moradas, as acções, as teclas, o
+`snapshot`, o protocolo com um browser falso em memória) e falhava em quatro sítios no primeiro teste com o Chromium a
+sério: a regra `--host-resolver-rules=MAP * ~NOTFOUND` também apanha os IP literais, por isso bloqueava o próprio
+`127.0.0.1`; o Chrome recusa a porta 1 (`ERR_UNSAFE_PORT`) antes de se ligar; um `confirm` da página deixava o
+`Input.dispatchMouseEvent` à espera do fim do diálogo, e o clique esgotava os 20 s; o `mouseWheel` do protocolo
+espera por quadros que um browser sem ecrã nunca desenha. Além disso, um `frameStartedLoading` antigo na fila fazia
+esperar 30 s por uma carga que já tinha acabado.
+
+**Regra:** o que fala com um programa de fora (um browser, um servidor de linguagem, um depurador) só fica pronto com
+um teste contra o programa verdadeiro, que se salta só quando ele não existe na máquina e o diz (`SKIPPED`). Os
+eventos que respondem a uma acção esquecem-se antes de ela começar, e um diálogo que bloqueia a página responde-se
+quando chega, não depois da chamada.
+
+**Verifica-se:** `cargo test -p tutor-agent --lib browser -- --nocapture` com um Chromium (`DXTUTOR_BROWSER`), pelo
+pipe e pela porta (`DXTUTOR_BROWSER_PORT=1`): nenhum passo demora mais de 1 s, nenhum processo nem perfil fica.

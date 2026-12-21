@@ -92,6 +92,9 @@ pub const SCOPE_DEFERRED_TOOLS: &str = "deferred_tools";
 /// H7: as sessões novas da app desktop (Linux) têm a ferramenta `preview` (fotografar uma página localhost na
 /// pré-visualização). Gravado com a sessão: uma retoma mantém as ferramentas, uma sessão antiga nunca a ganha.
 pub const SCOPE_PREVIEW: &str = "preview";
+/// H8: as sessões novas da app desktop têm a ferramenta `browser` (um Chromium desta máquina que abre, clica e escreve
+/// em páginas localhost). Gravado com a sessão: uma retoma mantém as ferramentas, uma sessão antiga nunca a ganha.
+pub const SCOPE_BROWSER: &str = "browser";
 /// H7: uma conversa de contexto longo (escolha da pessoa, só com o Claude): o servidor compacta mais tarde, usando
 /// mais da janela de 1M. Gravado com a sessão: uma retoma mantém-no.
 pub const SCOPE_LONG_CONTEXT: &str = "long_context";
@@ -123,6 +126,11 @@ impl SessionMeta {
     /// todas»: a ferramenta nasceu depois).
     pub fn has_preview(&self) -> bool {
         self.scopes.iter().any(|s| s == SCOPE_PREVIEW)
+    }
+
+    /// H8: esta sessão tem a ferramenta `browser`? Só quando o âmbito foi gravado (como a `preview`).
+    pub fn has_browser(&self) -> bool {
+        self.scopes.iter().any(|s| s == SCOPE_BROWSER)
     }
 
     /// H7: uma conversa de contexto longo? Só com o Claude e só quando o âmbito foi gravado (nunca pelo «antes do

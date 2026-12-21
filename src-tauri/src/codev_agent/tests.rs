@@ -665,6 +665,50 @@ fn the_preview_tool_enters_new_desktop_sessions_and_a_resume_keeps_it() {
 }
 
 #[test]
+fn the_browser_tool_enters_new_desktop_sessions_and_a_resume_keeps_it() {
+    let proj = tempfile::tempdir().unwrap();
+    let base = tempfile::tempdir().unwrap().keep();
+    let names = |id: &str| -> Vec<String> {
+        get(id)
+            .unwrap()
+            .agent
+            .tool_defs()
+            .into_iter()
+            .map(|d| d.name)
+            .collect()
+    };
+    let spec = |browser: bool, resume: Option<String>| StartSpec {
+        root: proj.path().display().to_string(),
+        sessions_base: Some(base.clone()),
+        provider: Some("ollama".into()),
+        model: Some("qwen3:4b".into()),
+        sandbox: Some(false),
+        browser,
+        resume,
+        ..Default::default()
+    };
+    let id = start(spec(true, None), &key("sk"), None).unwrap();
+    assert!(names(&id).iter().any(|n| n == tutor_agent::browser::NAME));
+    close(&id);
+    // resumed by the headless agent (no window): the recorded scope keeps the tool, which needs no window
+    let rid = start(spec(false, Some(id.clone())), &key("sk"), None).unwrap();
+    assert!(names(&rid).iter().any(|n| n == tutor_agent::browser::NAME));
+    close(&rid);
+    let other = start(spec(false, None), &key("sk"), None).unwrap();
+    assert!(!names(&other)
+        .iter()
+        .any(|n| n == tutor_agent::browser::NAME));
+    close(&other);
+    let meta: SessionMeta = serde_json::from_value(serde_json::json!({
+        "id": "s", "root": "/p", "model": "m", "effort": "high", "system": [],
+        "test_cmd": null, "lint_cmd": null, "compaction": true, "created": 1,
+        "toolset": 8, "scopes": [],
+    }))
+    .unwrap();
+    assert!(session_browser_tool(&meta).is_none());
+}
+
+#[test]
 fn the_debug_tool_enters_only_debugging_sessions_of_toolset_22() {
     let spec = StartSpec {
         debug: true,
