@@ -184,7 +184,14 @@ guarda a uma porta do scm. Ficam também o `stOf` e o `openGraph`, que o `blame`
 
 **Defeito (encontrado na U7p16a, não corrigido lá):** esse guarda percorre
 `["commit", "checkout", "gitMerge", "gfStart", "gfFinish"]` e só decora cada um `if (typeof f === "function")`. Desde
-a U7p3 o `gitMerge` saiu do `window` (é export e `services.scm`), por isso o `forEach` salta-o **em silêncio**: num
-PairCode ao vivo, um convidado volta a poder correr um merge na **sua própria** máquina (pelo Commit Graph ou pelo
-`dx merge`), no repositório que tem aberto — e os dois lados divergem sem aviso. Quem fizer a U7p16b fecha-o com a
-porta; antes disso, é uma decisão do dono.
+a U7p3 o `gitMerge` saiu do `window` (é export e `services.scm`), por isso o `forEach` salta-o **em silêncio**.
+
+**Medido o efeito: não é um buraco de segurança.** Ao entrar na sessão, o `enterRemote` do `pair.ts` põe
+`R.root = null` e `R.git = false`; o `repo()` da ponte (`G.DXR ? !!G.DXR.git : G.REPO === true`) dá falso na app
+desktop, a porta desktop cai no motor em memória (`if (!R.git) return _gitMerge(…)`) e o `noRepo()` recusa. O que se
+perdeu é a **mensagem**: em vez de «o git corre na máquina do \<par\> — usa o terminal partilhado enquanto
+conduzes», o convidado recebe o «sem repositório» genérico. No browser (sem `DXR`, `REPO === true`) o merge ainda
+mexeria no espelho em memória do convidado e dessincronizava a vista partilhada.
+
+O problema de fundo fica: **um nome que sai do `window` deixa qualquer decorador que o procure lá mudo, sem erro
+nenhum** — é isso que o `if (typeof f === "function")` esconde.

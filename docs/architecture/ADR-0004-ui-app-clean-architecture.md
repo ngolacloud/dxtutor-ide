@@ -1395,9 +1395,13 @@ U6: uma a duas cada. U7: uma. Cada fase fecha com commit próprio e verificaçã
   **Defeito encontrado, NÃO corrigido aqui (reporta-se, ADR-0002/regra 3):** esse guarda do `pair.ts` percorre
   `["commit", "checkout", "gitMerge", "gfStart", "gfFinish"]` e, para cada um, só o decora `if (typeof f ===
   "function")`. Desde a U7p3 o `gitMerge` já não está no `window` (é export e `services.scm`), por isso o `forEach`
-  salta-o em silêncio. O guarda corre no lado do CONVIDADO (`P.role === "guest" && live()`), e o que ele recusa é o
-  git local do convidado, porque o repositório que conta é o do anfitrião: sem ele, **num PairCode ao vivo um
-  convidado volta a poder correr um merge na SUA própria máquina** (pelo Commit Graph ou pelo `dx merge`), no
-  repositório que tem aberto, e os dois lados divergem sem ninguém dizer nada. O `if` que devia proteger de um nome
-  mal escrito está a esconder uma regressão. A U7p16b resolve-o ao pôr o guarda numa porta do scm, e entretanto o dono decide se quer a correcção
+  salta-o em silêncio. **Medido o efeito real: NÃO é um buraco de segurança.** O guarda corre no lado do CONVIDADO
+  (`P.role === "guest" && live()`), e ao entrar na sessão o `enterRemote` do `pair.ts` põe `R.root = null` e
+  `R.git = false`; com isso o `repo()` da ponte do scm (`G.DXR ? !!G.DXR.git : G.REPO === true`) dá falso na app
+  desktop, a porta desktop cai no motor em memória (`if (!R.git) return _gitMerge(…)`) e o `noRepo()` do motor
+  recusa. O que a decoração dava e se perdeu é a MENSAGEM: em vez de «o git corre na máquina do <par> — usa o
+  terminal partilhado enquanto conduzes», o convidado recebe o «sem repositório» genérico. No browser (sem `DXR`,
+  com `REPO === true`) o merge do convidado ainda mexeria no espelho em memória dele e dessincronizava a vista
+  partilhada — é esse o resto do efeito. O `if (typeof f === "function")` continua a ser o problema de fundo: um
+  nome que sai do `window` deixa o decorador mudo, sem erro nenhum. A U7p16b resolve-o ao pôr o guarda numa porta do scm, e entretanto o dono decide se quer a correcção
   antes disso.
