@@ -12,6 +12,8 @@
 //!   its `diff` is the same review of hunks — every block accepted allows it, one rejected refuses it whole
 //!   — and when the call ends the file is checked against what was accepted (a `notice` when it differs, or
 //!   when an edit ended that nobody was asked about).
+//! - **Every decision about blocks is audited** ([`crate::acp_audit`], ADR-0010 A2b) before anything reaches the
+//!   disk; a change whose row cannot be written is refused.
 //! - **Other permissions** (`session/request_permission`) go to the person ([`permission`]); the run never
 //!   answers "always" by itself. Stopping a run refuses whatever was still waiting.
 //! - What the agent writes with its own shell is NOT covered (the client offers no terminal): the agent is
@@ -31,10 +33,17 @@ use tutor_agent::acp::{
 };
 use tutor_agent::agent::{AgentEvent, Decision, DeniedBy};
 
+use crate::acp_audit::{ReviewLog, Reviewed};
 use crate::codev_agent::HunkVerdict;
 
 /// Where a run's events go (the app emits them on `acp://event`; the tests collect them).
 pub type Emit = Arc<dyn Fn(Value) + Send + Sync>;
+
+/// What a run tells the IDE: its events, and the audit of the decisions about its blocks.
+pub struct Wires {
+    pub emit: Emit,
+    pub log: ReviewLog,
+}
 
 /// A write waiting for the person: its blocks and where the decision goes.
 type Waiting = (Vec<String>, mpsc::Sender<Decision>);
@@ -45,6 +54,9 @@ pub struct RunHost {
     label: String,
     writes: EditorWrites,
     emit: Emit,
+    log: ReviewLog,
+    /// block → its lines, until the review it belongs to is decided
+    ranges: Mutex<HashMap<String, String>>,
     /// call → (its hunks, where the decision goes)
     hunks: Mutex<HashMap<String, Waiting>>,
     /// permission request id → where the chosen option goes
@@ -60,12 +72,14 @@ pub struct RunHost {
 }
 
 impl RunHost {
-    pub fn new(run: &str, label: &str, root: &Path, emit: Emit) -> Self {
+    pub fn new(run: &str, label: &str, root: &Path, wires: Wires) -> Self {
         RunHost {
             run: run.into(),
             label: label.into(),
             writes: EditorWrites::new(root),
-            emit,
+            emit: wires.emit,
+            log: wires.log,
+            ranges: Mutex::new(HashMap::new()),
             hunks: Mutex::new(HashMap::new()),
             perms: Mutex::new(HashMap::new()),
             prose: Mutex::new(Prose::default()),
@@ -84,14 +98,20 @@ impl RunHost {
             .to_string()
     }
 
-    /// Announces the review of `call`'s blocks and waits for the person ([`RunHost::review`]).
+    /// Announces the review of `call`'s blocks, waits for the person ([`RunHost::review`]) and records what was
+    /// decided: without the row the change is refused. `whole`: the agent writes the edit itself, all or nothing.
     fn wait_review(
         &self,
         call: &str,
         hunks: Vec<String>,
         rel: &str,
         why: Option<String>,
+        whole: bool,
     ) -> Decision {
+        let lines: Vec<String> = {
+            let mut ranges = self.ranges.lock().unwrap();
+            hunks.iter().filter_map(|h| ranges.remove(h)).collect()
+        };
         let (tx, rx) = mpsc::channel();
         self.hunks
             .lock()
@@ -104,8 +124,22 @@ impl RunHost {
             why,
             violations: vec![],
         });
-        rx.recv()
-            .unwrap_or_else(|_| Decision::Deny(DeniedBy::Rule, "the run stopped".into()))
+        let decision = rx
+            .recv()
+            .unwrap_or_else(|_| Decision::Deny(DeniedBy::Rule, "the run stopped".into()));
+        let lines = (!lines.is_empty()).then(|| lines.join(","));
+        let Some(row) = Reviewed::of(rel, lines, &decision, whole) else {
+            return decision;
+        };
+        match (self.log)(&row) {
+            Ok(()) => decision,
+            // a stopped run is refused already
+            Err(_) if row.cancelled => decision,
+            Err(e) => Decision::Deny(
+                DeniedBy::Rule,
+                format!("the audit log could not record the decision: {e}"),
+            ),
+        }
     }
 
     /// A tool call ended: an accepted edit is checked against the disk; an edit nobody was asked about
@@ -142,6 +176,12 @@ impl RunHost {
     }
 
     fn event(&self, e: &AgentEvent) {
+        if let AgentEvent::HunkStart { hunk, range, .. } = e {
+            self.ranges
+                .lock()
+                .unwrap()
+                .insert(hunk.clone(), format!("{}-{}", range.start, range.end));
+        }
         self.send("hunk", json!({ "event": e }));
     }
 
@@ -217,7 +257,7 @@ impl Host for RunHost {
             path,
             content,
             &mut |e| self.event(&e),
-            &mut |call, hunks| self.wait_review(call, hunks, &rel, why.clone()),
+            &mut |call, hunks| self.wait_review(call, hunks, &rel, why.clone(), false),
         )
     }
 
@@ -237,7 +277,7 @@ impl Host for RunHost {
             let review =
                 self.writes
                     .review_edit(&edit, &mut |e| self.event(&e), &mut |call, hunks| {
-                        self.wait_review(call, hunks, &rel, why.clone())
+                        self.wait_review(call, hunks, &rel, why.clone(), true)
                     });
             match review {
                 Ok(EditReview::Accepted(p)) => {
@@ -363,7 +403,7 @@ pub fn start_with(
     root: &Path,
     cmd: Command,
     shown: String,
-    emit: Emit,
+    wires: Wires,
     mcp: Vec<tutor_agent::acp::McpStdio>,
 ) -> Result<Started, String> {
     if !root.is_absolute() || !root.is_dir() {
@@ -373,7 +413,7 @@ pub fn start_with(
         .canonicalize()
         .map_err(|e| format!("{}: {e}", root.display()))?;
     let id = format!("acp-{}", NEXT.fetch_add(1, Ordering::Relaxed) + 1);
-    let host = Arc::new(RunHost::new(&id, label, &root, emit));
+    let host = Arc::new(RunHost::new(&id, label, &root, wires));
     let client = Client::spawn(cmd, host.clone())?;
     let init = client
         .initialize()
@@ -422,7 +462,9 @@ pub fn start(agent: &str, root: &Path, emit: Emit, data: Option<&Path>) -> Resul
         }
         _ => vec![],
     };
-    start_with(agent, label, root, cmd, shown, emit, mcp)
+    // the folder as the Project store knows it (the path the person opened)
+    let log = crate::acp_audit::project_log(agent, root, data);
+    start_with(agent, label, root, cmd, shown, Wires { emit, log }, mcp)
 }
 
 fn get(run: &str) -> Result<Arc<Run>, String> {
@@ -479,6 +521,19 @@ pub fn stop_all() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    type Rows = Arc<Mutex<Vec<Reviewed>>>;
+
+    /// The wires of a test run: its events to `emit`, its audit rows collected.
+    fn wires(emit: Emit) -> (Wires, Rows) {
+        let rows = Rows::default();
+        let r = rows.clone();
+        let log: ReviewLog = Arc::new(move |x| {
+            r.lock().unwrap().push(x.clone());
+            Ok(())
+        });
+        (Wires { emit, log }, rows)
+    }
 
     /// A fake ACP agent: answers initialize/session/new, and on a prompt explains itself, writes a file
     /// through the client, asks a permission, and ends the turn with what the client answered.
@@ -558,7 +613,7 @@ for line in sys.stdin:
             dir.path(),
             cmd(),
             "fake".into(),
-            emit.clone(),
+            wires(emit.clone()).0,
             vec![],
         )
         .unwrap_err();
@@ -578,7 +633,7 @@ for line in sys.stdin:
             dir.path(),
             cmd(),
             "fake".into(),
-            emit,
+            wires(emit).0,
             vec![],
         )
         .unwrap();
@@ -604,13 +659,14 @@ for line in sys.stdin:
         let emit: Emit = Arc::new(move |v| {
             let _ = tx.lock().unwrap().send(v);
         });
+        let (wires, rows) = wires(emit);
         let started = start_with(
             "claude-code",
             "Fake",
             dir.path(),
             fake(dir.path()),
             "fake".into(),
-            emit,
+            wires,
             vec![],
         )
         .unwrap();
@@ -644,8 +700,9 @@ for line in sys.stdin:
             .iter()
             .map(|h| h.as_str().unwrap().to_string())
             .collect();
-        // an unknown block is refused and the review keeps waiting
+        // an unknown block is refused and the review keeps waiting; nothing decided, nothing recorded
         assert!(review_err(&started.run, &call, "nope"));
+        assert!(rows.lock().unwrap().is_empty());
         let verdicts: Vec<HunkVerdict> = hunks
             .iter()
             .map(|h| HunkVerdict {
@@ -674,6 +731,14 @@ for line in sys.stdin:
             std::fs::read_to_string(dir.path().join("a.txt")).unwrap(),
             "hello\nworld\n"
         );
+        // ADR-0010 A2b: the decision is one row of the audit log
+        let rows = rows.lock().unwrap().clone();
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(
+            (rows[0].path.as_str(), rows[0].outcome, rows[0].rejected),
+            ("a.txt", "allowed", 0)
+        );
+        assert_eq!(rows[0].lines.as_deref(), Some("2-2"));
         stop(&started.run).unwrap();
         assert!(prompt(&started.run, "again").is_err());
     }
@@ -707,13 +772,14 @@ for line in sys.stdin:
         let emit: Emit = Arc::new(move |v| {
             let _ = tx.lock().unwrap().send(v);
         });
+        let (wires, rows) = wires(emit);
         let started = start_with(
             "claude-code",
             "Fake",
             dir.path(),
             fake(dir.path()),
             "fake".into(),
-            emit,
+            wires,
             vec![],
         )
         .unwrap();
@@ -732,6 +798,65 @@ for line in sys.stdin:
             std::fs::read_to_string(dir.path().join("a.txt")).unwrap(),
             "hello\nthere\n"
         );
+        let rows = rows.lock().unwrap();
+        assert!(rows.len() == 1 && rows[0].cancelled && rows[0].outcome == "denied");
+    }
+
+    #[test]
+    fn a_decision_that_cannot_be_recorded_changes_nothing() {
+        if Command::new("python3").arg("-V").output().is_err() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.txt"), "hello\nthere\n").unwrap();
+        let (tx, rx) = mpsc::channel::<Value>();
+        let tx = Mutex::new(tx);
+        let emit: Emit = Arc::new(move |v| {
+            let _ = tx.lock().unwrap().send(v);
+        });
+        let log: ReviewLog = Arc::new(|_| Err("disk full".into()));
+        let started = start_with(
+            "claude-code",
+            "Fake",
+            dir.path(),
+            fake(dir.path()),
+            "fake".into(),
+            Wires { emit, log },
+            vec![],
+        )
+        .unwrap();
+        let run = started.run.clone();
+        let turn = std::thread::spawn(move || prompt(&run, "fix it"));
+        let mut rejected = None;
+        // everything accepted, but the row is not written: the block is refused, with the reason
+        loop {
+            let v = rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
+            let e = &v["event"];
+            if e["kind"] == "hunk_review" {
+                let hunks = e["hunks"].as_array().unwrap();
+                let all: Vec<HunkVerdict> = hunks
+                    .iter()
+                    .map(|h| HunkVerdict {
+                        hunk: h.as_str().unwrap().into(),
+                        accept: true,
+                        reason: None,
+                    })
+                    .collect();
+                review_ok(&started.run, e["call"].as_str().unwrap(), &all);
+            } else if e["kind"] == "hunk_rejected" {
+                rejected = e["reason"].as_str().map(str::to_string);
+            } else if v["kind"] == "permission" {
+                permission(&started.run, v["request"].as_str().unwrap(), None).unwrap();
+                break;
+            }
+        }
+        assert_eq!(turn.join().unwrap().unwrap(), "refusal");
+        assert!(rejected.unwrap().contains("disk full"));
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("a.txt")).unwrap(),
+            "hello\nthere\n"
+        );
+        stop(&started.run).unwrap();
     }
 
     /// A fake agent that writes the disk ITSELF, as Claude Code's adapter does (measured 2026-12-15): it
@@ -790,7 +915,7 @@ for line in sys.stdin:
 "#;
 
     /// Runs the self-writer, answering the review with `accept` per block; the events seen.
-    fn self_writer(accept: bool) -> (tempfile::TempDir, Vec<Value>, String) {
+    fn self_writer(accept: bool) -> (tempfile::TempDir, Vec<Value>, String, Vec<Reviewed>) {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("notes.txt"), "alpha\n2\ngamma\n").unwrap();
         let (tx, rx) = mpsc::channel::<Value>();
@@ -800,13 +925,14 @@ for line in sys.stdin:
         });
         let mut cmd = Command::new("python3");
         cmd.arg("-c").arg(SELF_WRITER).current_dir(dir.path());
+        let (wires, rows) = wires(emit);
         let started = start_with(
             "claude-code",
             "Fake",
             dir.path(),
             cmd,
             "fake".into(),
-            emit,
+            wires,
             vec![],
         )
         .unwrap();
@@ -844,7 +970,8 @@ for line in sys.stdin:
         let stop_reason = turn.join().unwrap().unwrap();
         seen.extend(rx.try_iter());
         stop(&started.run).unwrap();
-        (dir, seen, stop_reason)
+        let rows = rows.lock().unwrap().clone();
+        (dir, seen, stop_reason, rows)
     }
 
     fn hunk_kinds(seen: &[Value]) -> Vec<String> {
@@ -872,7 +999,7 @@ for line in sys.stdin:
             return;
         }
         // accepted: the session was put in the mode that asks, the agent wrote it, the block is applied
-        let (dir, seen, stop_reason) = self_writer(true);
+        let (dir, seen, stop_reason, rows) = self_writer(true);
         assert_eq!(stop_reason, "end_turn");
         assert_eq!(
             std::fs::read_to_string(dir.path().join("notes.txt")).unwrap(),
@@ -882,6 +1009,11 @@ for line in sys.stdin:
             hunk_kinds(&seen).contains(&"hunk_applied".to_string()),
             "{seen:?}"
         );
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(
+            (rows[0].path.as_str(), rows[0].outcome),
+            ("notes.txt", "allowed")
+        );
         // the edit nobody was asked about is said
         assert_eq!(
             notices(&seen),
@@ -889,7 +1021,7 @@ for line in sys.stdin:
         );
 
         // rejected: the permission is refused, the agent does not write, the file stays
-        let (dir, seen, stop_reason) = self_writer(false);
+        let (dir, seen, stop_reason, rows) = self_writer(false);
         assert_eq!(stop_reason, "refusal");
         assert_eq!(
             std::fs::read_to_string(dir.path().join("notes.txt")).unwrap(),
@@ -898,6 +1030,10 @@ for line in sys.stdin:
         let kinds = hunk_kinds(&seen);
         assert!(kinds.contains(&"hunk_rejected".to_string()));
         assert!(!kinds.contains(&"hunk_applied".to_string()));
+        assert_eq!(
+            (rows[0].outcome, rows[0].reason.as_deref()),
+            ("denied", Some("keep the digit"))
+        );
     }
 
     #[test]

@@ -71,6 +71,11 @@ chat; 4: pré-visualização localhost e quotas).
   (`agents.login`). **O dxtutor nunca chama `authenticate` nem lê, guarda ou passa os tokens da conta.** Testes: o
   agente falso que recusa até entrar (`--test acp_client`, `acp_host`), `tests/agents.acp.test.ts` e o passo `acpAuth`
   do auto-teste (só com o `gemini` falso do `scripts/selftest.sh`).
+- **Cada decisão sobre os blocos fica na auditoria (ADR-0010 A2b, `src-tauri/src/acp_audit.rs`):** `acp`/`hunks.review`
+  com o ficheiro, `agent <id>: N accepted, M rejected`, o desfecho (`allowed`, `partial`, `denied`) e quem decidiu. A
+  linha escreve-se ANTES de o texto aceite chegar ao disco; se a base não abre, a alteração é recusada (só uma corrida
+  parada, que não escreve nada, segue sem ela). Vale para o separador e para o Co-Dev: o ponto é o `wait_review` do
+  `acp_host`. Um host novo passa o `Wires { emit, log }`. A resposta a uma permissão simples ainda não tem linha.
 - **O Co-Dev num agente da conta (ADR-0010 A2, `codev/application/acp-engine.ts`):** com o interruptor «Agentes da tua
   conta (experimental)» (`dx2.codevAcp`) o menu do modelo oferece os agentes instalados que falam ACP; escolhido um
   (`dx2.codevEngine`), `routedGateway` abre as conversas simples nele (`codev-acp:<run>`) e as que precisam das
