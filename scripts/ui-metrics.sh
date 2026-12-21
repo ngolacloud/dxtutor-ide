@@ -69,6 +69,8 @@ facade_writes() {
 # na develop; 14 da superfície e 3 falsos
 # positivos da medida que as mesmas edições levaram: um `window.X=f` dentro de um comentário e dois `it.X =`
 # contados como fachada porque o `dx` do terminal declarava `const it=(window as …)`).
+# U7p16a (2026-12-21): o `gitInit`, o `changes`, o `commitGit` e o `renderScmPane` saíram da superfície do scm
+# (92 → 88, medido com a U7p15 já na develop; sozinha dava 109 → 105).
 # U7p8 (2026-12-15): o `hlLine` da syntax e o `checkpoint` saíram (135 → 133).
 # U7p9 (2026-12-15): o `openIssue` das tasks e o `openDiff` do diff saíram (133 → 131).
 # U7p10 (2026-12-16): o `openLesson` e o `nextLesson` do Learning Track saíram (131 → 129).
@@ -77,7 +79,7 @@ facade_writes() {
 # U7p13 (2026-12-16): a equipa do harness (`AGENTS`) saiu (123 → 122).
 # C1 do ADR-0011 (2026-12-16): a medida no develop 94507284 já dava 120 com o baseline em 122; o baseline acompanha-a.
 # U7p14 (2026-12-21): o editor e o prompt do terminal pelo registo, e cinco nomes sem leitor, saíram (120 → 109).
-metric "globais publicadas no window (U3/U4/U7)" 92 0 \
+metric "globais publicadas no window (U3/U4/U7)" 88 0 \
   "$(( $(window_assigns) + $(published_names) + $(surface_names) + $(facade_writes) ))"
 # só atributos de verdade (o valor abre com aspas, escapadas ou não): a prosa — p.ex. o achado da
 # revisão «<img src=x onerror=…>» — não conta (U5e)

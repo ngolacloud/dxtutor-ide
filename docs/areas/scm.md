@@ -157,3 +157,41 @@ O separador «Create pull request» (`kind: "git-pr"`; paleta «Git: Create Pull
 - Testes: `cargo test -p tutor-eval gitwork::prnew` (um remoto bare local e um `gh` falso: a base empilhada sugerida, o
   push de exactamente o commit planeado, o upstream, o corpo mascarado, as recusas sem nada no remoto, o segredo que pára
   o push, o push que precisaria de força), `cargo test -p dxtutor-ide --lib git_ai` e `tests/scm.pr-new.test.ts`.
+
+## A superfície do scm está a sair do `window` (U7p16a, 2026-12-21)
+
+O `features/scm.ts` publicava dez nomes. Saíram quatro — **`gitInit`, `changes`, `commitGit`, `renderScmPane`** — e
+ficaram seis.
+
+- **Quem avalia DEPOIS do scm** (ordem do `main.ts`: o scm é o 46.º) **importa-os**: `features/workspace.ts`,
+  `features/shell.ts` (o contador do pane), `features/explorer.ts`, `features/termgit.ts`, a ponte do quadro,
+  `platform/desktop/git.ts` e o auto-teste.
+- **Quem avalia ANTES** usa o registo: a ponte do Code review (44) chama `services.scm!.changes()` no acto.
+- O `commitGit` exportado é a versão **publicada** (a que passa pela porta desktop), não a base do motor.
+
+**GOTCHA-declarações-em-dois-sítios.** Um global do scm pode estar declarado em três sítios diferentes, e o
+`app/ide-globals.d.ts` **não** é um deles: o `interface Window` do `core.ts`, um `const` solto no
+`platform/desktop/types.ts` e, no caso do `commitGit`, um `var` no `pair.ts`. É por isso que cinco módulos chamavam
+`changes()` como nome livre e o `tsc` não dizia nada. Antes de tirar um nome do `window`, procura-o nos três e corre o
+`npm run ui:test` **inteiro** — nos testes o `w` é `any` e um `w.<nome>` em falta só rebenta em execução.
+
+### O que falta (U7p16b) e um defeito por decidir
+
+Ficam no `window` o `commit`, o `checkout`, o `gfStart` e o `gfFinish` porque o **`pair.ts` troca-os lá**: é o guarda
+do PairCode que, numa sessão ao vivo, recusa o git **local do convidado** («o git corre na máquina do anfitrião» é o que
+o aviso diz — o repositório que conta é o do anfitrião). O guarda corre no lado do convidado. Tirá-los exige passar esse
+guarda a uma porta do scm. Ficam também o `stOf` e o `openGraph`, que o `blame` do editor lê por fachada.
+
+**Defeito (encontrado na U7p16a, não corrigido lá):** esse guarda percorre
+`["commit", "checkout", "gitMerge", "gfStart", "gfFinish"]` e só decora cada um `if (typeof f === "function")`. Desde
+a U7p3 o `gitMerge` saiu do `window` (é export e `services.scm`), por isso o `forEach` salta-o **em silêncio**.
+
+**Medido o efeito: não é um buraco de segurança.** Ao entrar na sessão, o `enterRemote` do `pair.ts` põe
+`R.root = null` e `R.git = false`; o `repo()` da ponte (`G.DXR ? !!G.DXR.git : G.REPO === true`) dá falso na app
+desktop, a porta desktop cai no motor em memória (`if (!R.git) return _gitMerge(…)`) e o `noRepo()` recusa. O que se
+perdeu é a **mensagem**: em vez de «o git corre na máquina do \<par\> — usa o terminal partilhado enquanto
+conduzes», o convidado recebe o «sem repositório» genérico. No browser (sem `DXR`, `REPO === true`) o merge ainda
+mexeria no espelho em memória do convidado e dessincronizava a vista partilhada.
+
+O problema de fundo fica: **um nome que sai do `window` deixa qualquer decorador que o procure lá mudo, sem erro
+nenhum** — é isso que o `if (typeof f === "function")` esconde.

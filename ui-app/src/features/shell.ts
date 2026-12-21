@@ -20,6 +20,8 @@ import { scrollTerm } from "./terminal";
 import { services } from "../app/services";
 import { openSettings } from "./codev";
 import { ACTS, OVERFLOW } from "../boot";
+/* U7p16a: o contador do Source Control vinha de `window.changes()`; o scm avalia antes do shell */
+import { changes } from "./scm";
 
 interface Act {
   ic: string;
@@ -38,7 +40,6 @@ interface OverflowItem {
 }
 interface LegacyGlobals {
   scrollTerm: () => void;
-  changes: () => string[];
   BL: { issues: { stage: string }[] };
 }
 const G = window as unknown as LegacyGlobals;
@@ -63,7 +64,7 @@ function badges(): void {
       b.style.display = v ? "grid" : "none";
     }
   };
-  set("scm", G.changes().length || "");
+  set("scm", changes().length || "");
   set("codev", agentStore.run && agentStore.run.active ? "●" : "");
   /* Tasks: issues à espera de validação. Era a decoração do v6.ts (ADR-0004, U4g5) — o badges
      não tem chamadas internas, por isso dobra-se aqui. (O contador do Debug contava os

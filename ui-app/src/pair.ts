@@ -128,7 +128,6 @@ declare global {
   // pela feature `checkpoint` (gfAsk) e por v5.ts/board.ts. `v`/`pri` são polimórficos
   // (número 0/1 ou o próprio candidato escolhido): quem lê a resposta estreita-a.
   const ask: (host: HTMLElement, btns: Array<{ l: string; v: unknown; pri?: unknown; done?: string }>) => Promise<unknown>;
-  var commitGit: (msg?: string, author?: string) => { h: string; n: number } | null; // var: o bridge.ts liga-o ao git real (ADR-0006, R1d)
   const setMode: (m: string) => void;
   // Globais do i18n (i18n.ts): LOCALE window-backed (var → também em window.LOCALE);
   // __seen/__miss são instrumentação opcional de tradução (podem não existir).

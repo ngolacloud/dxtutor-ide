@@ -75,7 +75,8 @@ export interface Services {
   /** o runtime, o desenho do pane e o contexto do projecto (features/infra.ts): o stack, a equipa e a ponte da ext (U7p2) */
   infra: Pick<typeof Infra, "needRt" | "infraDraw" | "projectContext" | "infraRunChanged">;
   /** o merge publicado (a porta desktop), o discard e as cores das faixas (features/scm.ts): a ponte do scm, que avalia antes (U7p3) */
-  scm: Pick<typeof Scm, "gitMerge" | "discard" | "LANE">;
+  /** U7p16a: o `changes` junta-se-lhes — a ponte do Code review avalia ANTES do scm */
+  scm: Pick<typeof Scm, "gitMerge" | "discard" | "LANE" | "changes">;
   /** os problemas (features/diagnostics.ts, com o painel real por cima no desktop): o editor, o workspace e os geradores (U7p6) */
   diagnostics: Pick<typeof Diagnostics, "diagnostics" | "drawProblems" | "has">;
   /** o atalho «a tecla é da shell» do terminal real (o painel, só no desktop): os atalhos globais (U7p6) */

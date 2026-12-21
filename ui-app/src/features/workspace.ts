@@ -3,7 +3,8 @@
    (`writeFile` — cria as pastas na árvore e redesenha pelo `refresh`) e repor o
    workspace vazio (`resetWorkspace`) com um repositório git simulado novo. Vivia no app.ts (@ts-nocheck);
    aqui é tipada, sobre o dono dos ficheiros (`workspaceStore`). O que ainda é de outras
-   partes do monólito (`refresh`, `STAGED`, `gitInit`) lê-se pela fachada `G`. */
+   partes do monólito (`refresh`, `STAGED`) lê-se pela fachada `G`. O `gitInit` saiu do window na U7p16a:
+   vem por import (o `features/scm.ts` avalia antes deste módulo, por isso a ordem não muda). */
 
 import { workspaceStore } from "../app/store/workspace";
 import { $ } from "../core";
@@ -13,11 +14,11 @@ import { drawTabs } from "./tabs";
 import { services } from "../app/services";
 import { badges, hydrate } from "./shell";
 import { editorStore } from "../app/store";
+import { gitInit } from "./scm";
 
 const G = window as unknown as {
   refresh: (fromEd?: boolean, force?: boolean) => void;
   STAGED: Set<string>;
-  gitInit: () => void;
 };
 
 /** Escreve (ou cria) o ficheiro `p`; um ficheiro novo abre as pastas até ele na árvore. */
@@ -42,7 +43,7 @@ function resetWorkspace(): void {
   const FS = workspaceStore.files;
   Object.keys(FS).forEach((k) => delete FS[k]);
   G.STAGED.clear();
-  G.gitInit();
+  gitInit();
 }
 
 
