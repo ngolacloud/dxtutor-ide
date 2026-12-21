@@ -50,12 +50,15 @@ describe("persist (domínio puro): quadro da UI ↔ tutor_board::Backlog", () =>
 describe("o quadro na cadeia real, com IPC falso", () => {
   let w: any;
   let calls: Array<[string, any]>;
+  // U7p15: o `mkIssue` é um export do quadro, já não um global
+  let BMod: any; // eslint-disable-line @typescript-eslint/no-explicit-any — o módulo da cadeia do bootApp
   let stored: Record<string, BacklogDto | null>;
   const openFolder = (root: string) => { w.DXR = { root }; document.dispatchEvent(new window.CustomEvent("dx:workspace", { detail: { root } })); };
 
   beforeEach(async () => {
     vi.useFakeTimers();
     w = await bootApp();
+    BMod = await import("../src/features/board");
     calls = []; stored = {};
     w.__TAURI__ = { core: { invoke: async (cmd: string, a: any) => {
       calls.push([cmd, a]);
@@ -67,7 +70,7 @@ describe("o quadro na cadeia real, com IPC falso", () => {
   afterEach(() => { delete w.__TAURI__; delete w.DXR; vi.useRealTimers(); });
 
   it("no browser não fala com o backend", async () => {
-    w.mkIssue({ title: "x", agent: "be" });
+    BMod.mkIssue({ title: "x", agent: "be" });
     document.body.click();
     await vi.advanceTimersByTimeAsync(500);
     expect(calls).toEqual([]);
@@ -84,14 +87,14 @@ describe("o quadro na cadeia real, com IPC falso", () => {
 
   it("grava depois de uma mudança (e só se mudou); nunca antes de carregar", async () => {
     w.DXR = { root: "/proj" };
-    w.mkIssue({ title: "antes de carregar", agent: "be" });
+    BMod.mkIssue({ title: "antes de carregar", agent: "be" });
     document.body.click();
     await vi.advanceTimersByTimeAsync(500);
     expect(calls.filter((c) => c[0] === "board_save")).toEqual([]); // a pasta ainda não foi carregada
     openFolder("/proj");
     await vi.advanceTimersByTimeAsync(0);
     expect(w.BL.issues).toEqual([]); // o quadro é o da pasta (vazio), não o da sessão
-    w.mkIssue({ title: "Nova", agent: "fe", stage: "todo" });
+    BMod.mkIssue({ title: "Nova", agent: "fe", stage: "todo" });
     document.body.click();
     await vi.advanceTimersByTimeAsync(500);
     const saves = calls.filter((c) => c[0] === "board_save");
@@ -106,7 +109,7 @@ describe("o quadro na cadeia real, com IPC falso", () => {
   it("trocar de pasta não grava o quadro de uma sobre a outra", async () => {
     openFolder("/a");
     await vi.advanceTimersByTimeAsync(0);
-    w.mkIssue({ title: "de A", agent: "be" });
+    BMod.mkIssue({ title: "de A", agent: "be" });
     document.body.click();
     await vi.advanceTimersByTimeAsync(500);
     openFolder("/b");

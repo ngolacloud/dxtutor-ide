@@ -275,8 +275,8 @@ registerActions({
   "team:cmds": { change: (c) => { AGENTS[c.on].cmds = lines(c.value); saveTeam(); } },
   "team:model": { change: (c) => { AGENTS[c.on].model = c.value; saveTeam(); } },
   "team:max": { change: (c) => { AGENTS[c.on].max = +c.value; saveTeam(); } },
-  "team:approve": { click: (c) => { callGlobal('approveIssue', c.on); services.tabs!.closeTab('review'); } },
-  "team:reject": { click: (c) => void callGlobal('rejectIssue', c.on) },
+  "team:approve": { click: (c) => { services.board!.approveIssue(c.on); services.tabs!.closeTab('review'); } },
+  "team:reject": { click: (c) => void services.board!.rejectIssue(c.on) },
   "team:runTests": { click: () => void callGlobal('handlePrompt', '/test') },
   "team:openTeam": { click: () => openTeam() },
 });

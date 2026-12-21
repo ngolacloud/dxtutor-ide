@@ -25,6 +25,9 @@ import { tauriRulesGateway } from "../../features/arch/infrastructure/tauri";
 import { gfAsk } from "../../features/checkpoint";
 import { sdAdd } from "../../features/studio";
 import { saveTeam } from "../../features/team";
+/* U7p15: o quadro deixou de publicar as suas funções; o auto-teste chama as exportadas (as COMPOSTAS com as
+   políticas, que eram as publicadas) */
+import { mkIssue, delegate } from "../../features/board";
 import { checkpoint, restoreCkpt } from "../../features/checkpoint";
 import { STOP, provState } from "../../features/codev";
 import { agentStore } from "../../app/store";
@@ -802,13 +805,13 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
       writeFile(ROOT + ".dxtutor/commands.json", JSON.stringify({ test: "python3 -m unittest -k test_soma test_dx_selftest" }) + "\n");
       commit("chore: comandos do projecto para o selftest"); await idle(); await idle();
-      const G = window as unknown as { mkIssue: (o: Record<string, unknown>) => { id: string; stage: string; branch: string | null; note: string }; delegate: (id: string) => Promise<void>; codevAgentAvailable?: unknown; codevAgentStory?: unknown };
+      const G = window as unknown as { codevAgentAvailable?: unknown; codevAgentStory?: unknown };
       const prevA = G.codevAgentAvailable, prevS = G.codevAgentStory;
       G.codevAgentAvailable = () => true;
       G.codevAgentStory = async () => { writeFile(ROOT + "src/board_selftest.py", "def ok():\n    return True\n"); flushSave(); await idle(); };
       try {
-        const it = G.mkIssue({ title: "Selftest do board", agent: "be", sprint: 0, stage: "todo" });
-        await G.delegate(it.id);
+        const it = mkIssue({ title: "Selftest do board", agent: "be", sprint: 0, stage: "todo" });
+        await delegate(it.id);
         await wait(() => it.stage === "func" || it.stage === "dev", 60000);
         await idle(); await idle();
         const log = (await git("log", "--all", "--format=%s")).stdout;

@@ -42,7 +42,8 @@ describe("na cadeia real", () => {
   let w: any;
   let TMod: any; // eslint-disable-line @typescript-eslint/no-explicit-any — o módulo da cadeia do bootApp (U7e)
   let TasksMod: any; // eslint-disable-line @typescript-eslint/no-explicit-any — o módulo da cadeia do bootApp (U7p9)
-  beforeEach(async () => { w = await bootApp(); TMod = await import("../src/features/team"); TasksMod = await import("../src/features/tasks"); });
+  let BMod: any; // eslint-disable-line @typescript-eslint/no-explicit-any — o quadro: o `mkIssue` saiu do window (U7p15)
+  beforeEach(async () => { w = await bootApp(); TMod = await import("../src/features/team"); TasksMod = await import("../src/features/tasks"); BMod = await import("../src/features/board"); });
   afterEach(() => { delete w.DXR; });
 
   const open = () => document.dispatchEvent(new window.CustomEvent("dx:workspace", { detail: { root: "/proj" } }));
@@ -67,8 +68,8 @@ describe("na cadeia real", () => {
   });
 
   it("Tasks: os filtros de sprint vêm do backlog (não «Sprint 1/2» fixos)", () => {
-    w.mkIssue({ title: "a", agent: "be", sprint: 0 });
-    w.mkIssue({ title: "b", agent: "be", sprint: 2 });
+    BMod.mkIssue({ title: "a", agent: "be", sprint: 0 });
+    BMod.mkIssue({ title: "b", agent: "be", sprint: 2 });
     if (!document.getElementById("pane-tasks")) document.querySelector(".side")!.insertAdjacentHTML("beforeend", '<div class="pane" id="pane-tasks"></div>'); // nasce no boot6, que não corre no harness
     w.RP.tasks();
     const labels = [...document.querySelectorAll("#pane-tasks .tk-f .seg button")].map((b) => b.textContent);
@@ -76,7 +77,7 @@ describe("na cadeia real", () => {
   });
 
   it("Tasks: sem custo medido, o conselho não inventa tokens nem dólares", () => {
-    const it = w.mkIssue({ title: "Lista", agent: "be", sprint: 0, stage: "todo" });
+    const it = BMod.mkIssue({ title: "Lista", agent: "be", sprint: 0, stage: "todo" });
     TasksMod.openIssue(it.id);
     const t = document.body.textContent || "";
     expect(t).toMatch(/no measured cost for Backend in this project yet/);
@@ -84,7 +85,7 @@ describe("na cadeia real", () => {
   });
 
   it("F4.9: com custo medido, o quadro antigo mostra tokens e não dólares de uma taxa fixa", () => {
-    const it = w.mkIssue({ title: "Paginar", agent: "be", sprint: 0, stage: "dev" });
+    const it = BMod.mkIssue({ title: "Paginar", agent: "be", sprint: 0, stage: "dev" });
     // um backlog antigo ainda traz `usd` (da taxa fixa): já não aparece em lado nenhum
     it.cost = { tok: 12345, usd: 0.19, sec: 3, runs: 1, by: { claude: 12345 } };
     TasksMod.openIssue(it.id);
@@ -98,7 +99,7 @@ describe("na cadeia real", () => {
     expect(pane.textContent).not.toContain("$");
     expect(pane.querySelector(`.tk-row[data-on="${it.id}"] .tk-c`)?.textContent).toBe("12.3k");
     // o conselho usa os tokens medidos, sem dólares
-    const other = w.mkIssue({ title: "Outra", agent: "be", sprint: 0, stage: "todo", pts: it.pts });
+    const other = BMod.mkIssue({ title: "Outra", agent: "be", sprint: 0, stage: "todo", pts: it.pts });
     TasksMod.openIssue(other.id);
     expect(document.body.textContent).toMatch(/Delegate: ≈[\d.]+k? tokens vs ~\d+ min of yours/);
     expect(document.body.textContent).not.toMatch(/tokens · ~\$/);

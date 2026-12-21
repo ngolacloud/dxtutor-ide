@@ -10,12 +10,8 @@ export interface AppMenu { t: string; items?: AppMenuItem[] }
 declare global {
   interface Window { claude?: { use: (k: string) => Promise<typeof SAMPLE> } }
   const $$: (s: string) => HTMLElement[];
-  const genBacklog: () => void;
   const hoodCmd: () => void;
-  const newIssue: () => void;
-  const openBoard: () => void;
   const openGraph: (h?: string) => void;
-  const runSprint: (s: number) => unknown;
   const runTask: (c: string) => unknown;
   const setLocale: (l: string) => void;
   const togglePanel: () => void;

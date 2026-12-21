@@ -1,7 +1,7 @@
 # ADR-0004 — Migração da ui-app para Clean Architecture (Etapa 4 do MIGRATION)
 
 - **Estado (2026-12-16):** histórico — fechado a 2026-12-16 (índice em [README](README.md)); a U6 (textos por chave) e a U7p (globais) passaram para o [ADR-0011](ADR-0011-fecho-da-ui-limpa.md). O estado abaixo é o da data em que fechou.
-- **Estado:** aceite (recomendações do §9 aceites a 2026-11-23); U0–U3 feitas, U4 feita (U4a–U4j5: o v5/v6 e o app.ts já não existem; nenhum ficheiro com @ts-nocheck); U5 feita (U5a–U5e: 0 handlers inline, `script-src` sem `'unsafe-inline'`); U6 em curso (U6a–U6c; falta o texto dos módulos ainda em desenvolvimento noutras sessões); U7 feita no que não depende de outras sessões (U7a–U7o: 286 → 130 pela medida antiga); U7p em curso nas features paradas, com a medida corrigida (291 no início → 116 depois da U7p16a, contando as superfícies `publish({…})` e as escritas por fachada que a antiga não via; o que falta e quem o desbloqueia está em «U7 — fecho»)
+- **Estado:** aceite (recomendações do §9 aceites a 2026-11-23); U0–U3 feitas, U4 feita (U4a–U4j5: o v5/v6 e o app.ts já não existem; nenhum ficheiro com @ts-nocheck); U5 feita (U5a–U5e: 0 handlers inline, `script-src` sem `'unsafe-inline'`); U6 em curso (U6a–U6c; falta o texto dos módulos ainda em desenvolvimento noutras sessões); U7 feita no que não depende de outras sessões (U7a–U7o: 286 → 130 pela medida antiga); U7p em curso nas features paradas, com a medida corrigida (291 no início → 88 depois da U7p16a, contando as superfícies `publish({…})` e as escritas por fachada que a antiga não via; o que falta e quem o desbloqueia está em «U7 — fecho»)
 - **Data:** 2026-11-23
 - **Decisor:** responsável do projecto
 - **Relacionado:** `MIGRATION.md` §6–§7 (Etapa 4 «UI»: estado por proprietário, bootstrap,
@@ -1378,6 +1378,27 @@ U6: uma a duas cada. U7: uma. Cada fase fecha com commit próprio e verificaçã
   (`core.ts`, `platform/desktop/types.ts`). Os testes importam o módulo da cadeia do `bootApp`. Nenhum
   `callGlobal`/`globalCalls`, `EACT`, e2e, `index.html` nem o backend o nomeava (o `AGENTS.md` do Rust é outra coisa). O
   `features/team.ts` sai da lista do A9 (33). Globais publicadas 123 → 122.
+  **U7p15 — o quadro: as 14 funções da superfície (2026-12-21).** A superfície `publish({ … })` do
+  `features/board.ts` tinha 16 nomes; saem as 14 FUNÇÕES (`mkIssue`, `openBoard`, `setStage`, `autoTest`,
+  `rejectIssue`, `dropIssue`, `newIssue`, `genBacklog`, `genBacklogIssues`, `runIssue`, `delegate`, `runSprint`,
+  `approveIssue`, `renderBoardView`) e ficam o `BL` e o `STAGES` — o ESTADO window-backed, lido pelas pontes do
+  Co-Dev e do shell e pelas tarefas, que é a fatia seguinte. As quatro funções compostas com as políticas da U4g3
+  (`runIssueCosted`/`delegateOwned`/`runSprintGuarded`/`approveExplained`) exportam-se com o nome publicado, por
+  isso quem as chama continua a apanhar as políticas. Quem avalia DEPOIS do `features/board.ts` importa-as
+  (`app/commands.ts` e `app/boot-steps.ts` — eram nomes livres declarados no `app/ide-globals.d.ts`, que perde
+  quatro declarações —, a ponte das boas-vindas e o auto-teste); quem avalia ANTES chama o registo novo
+  `services.board` no acto (as tarefas, a equipa, o Studio e a ponte do Co-Dev). Os pontos de entrada que o markup
+  de OUTRAS features usa (`board:openBoard`, `board:runSprint`, o largar de `board:col`) continuam a resolver a API
+  no ACTO, agora pelo registo — é lá que o `app.actions-wiring.test.ts` a troca para ver o que lhe chega, como
+  trocava o `window`. Nenhum nome de acção muda, por isso o markup é o mesmo: zero diff de golden. Os `decoratedX`
+  da ponte do quadro saem: liam a versão do `window` no acto porque o monólito a decorava, e desde a U4g3 mais
+  ninguém a decora — as arestas internas (a porta `orchestration`, a tabela de acções do pane, o `dx test`/`dx
+  sprint` do terminal) chamam as compostas directamente. O e2e da língua abria o quadro por `window.openBoard`:
+  passa a clicar um botão com `data-action="board:openBoard"`, o mesmo caminho dos cartões do Co-Dev. Globais
+  publicadas 109 → 92 (medido com a U7p14 já na develop): 14 da superfície e 3 FALSOS POSITIVOS que as mesmas edições levaram — um `window.X=f`
+  dentro de um comentário da ponte e dois `it.X =` que contavam como escrita por fachada porque o `dx` do terminal
+  declarava `const it=(window as …).BL.issues.find(…)`. O `features/board.ts` continua na lista do A9 (publica o
+  estado).
   **U7p16a — o Source Control: `gitInit`, `changes`, `commitGit`, `renderScmPane` (2026-12-21).** A superfície do
   `features/scm.ts` tinha dez nomes; saem estes quatro, por exports (o `commitGit` é a versão PUBLICADA, com a porta
   desktop) e, para o `changes`, também pelo `services.scm` — a ponte do Code review avalia ANTES do scm (44 contra 46).
@@ -1388,7 +1409,8 @@ U6: uma a duas cada. U7: uma. Cada fase fecha com commit próprio e verificaçã
   é por isso que o `tsc` aceitava os nomes livres em cinco módulos que o primeiro inventário não viu. Os testes lêem o
   módulo (`SCMM`), e o harness dos goldens também (chamava `w.gitInit()` dentro do `bootApp`). O `boot.e2e.ts` tinha o
   `renderScmPane` na lista de «globais de que o resto da app depende»: em vez do nome, passa a abrir o pane do Source
-  Control e a exigir que ele tenha desenhado — prova melhor com menos acoplamento. Globais publicadas 120 → 116.
+  Control e a exigir que ele tenha desenhado — prova melhor com menos acoplamento. Globais publicadas 92 → 88
+  (medido com a U7p15 já na `develop`; sozinha a fatia dava 109 → 105).
   **FICAM para a U7p16b** o `commit`, o `checkout`, o `gfStart` e o `gfFinish` — o `pair.ts` TROCA-OS no `window`
   (o guarda «o git corre na máquina do anfitrião» do PairCode) e tirá-los exige passar esse guarda a porta — e o
   `stOf`/`openGraph`, que o `blame` do editor lê por fachada (e o editor está em mãos noutra sessão).

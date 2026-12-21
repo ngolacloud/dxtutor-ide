@@ -22,6 +22,7 @@ import { edCmd } from "../features/editor";
 import { stepTab, closeTab } from "../features/tabs";
 import { restoreCkpt } from "../features/checkpoint";
 import { openStudio } from "../features/studio";
+import { openBoard, genBacklog, newIssue, runSprint } from "../features/board";
 import { translator } from "./i18n";
 import { services } from "./services";
 import { COMMANDS_MESSAGES, THEME_LABEL } from "./commands-messages";
