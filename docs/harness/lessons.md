@@ -274,7 +274,7 @@ filtrar por uma métrica só serve para OLHAR um número, nunca para dar a fatia
 **Verifica-se:** `npm run arch:check | tail -16` (as oito métricas e as duas linhas de veredicto) antes de cada
 commit, e `echo $?` quando o output é longo.
 
-## L24 — Um browser sem janela só se prova com o browser verdadeiro
+## L23 — Um browser sem janela só se prova com o browser verdadeiro
 
 **Aconteceu:** a ferramenta `browser` (H8) tinha os testes unitários verdes (as moradas, as acções, as teclas, o
 `snapshot`, o protocolo com um browser falso em memória) e falhava em quatro sítios no primeiro teste com o Chromium a
