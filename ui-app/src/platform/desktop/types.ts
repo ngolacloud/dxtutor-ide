@@ -77,7 +77,6 @@ declare global {
   const ENVS: Envs;
   var ACTIVE: string;
   const rel: (t: number) => string;
-  const changes: () => string[];
   const stOf: (p: string) => unknown;
   const use: (p: string, tok: number) => void;
   const goPane: (p: string) => void;

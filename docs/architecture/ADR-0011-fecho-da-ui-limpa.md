@@ -33,6 +33,8 @@ L176–177, L206–209, L246–249, L289–291, L326–331, L375–380, L447–4
 | C2a | Os 258 pares do motor que nada usa saem (927 → 669; ficam na fixture `i18n-pruned-pairs.json`) | feita (#336, 2026-12-17) |
 | C2b | U6 no Project: os 38 pares do quadro, do backlog, das releases e dos relatórios passam ao catálogo `project/ui/view-messages.ts` (669 → 631) | feita (2026-12-18) |
 | C2… | U6: um catálogo por feature, do maior número de pares para o menor; cada fatia tira os pares do motor | por fazer |
+| U7p16a | O Source Control: `gitInit`, `changes`, `commitGit` e `renderScmPane` saem do `window` (exports; o `changes` também no `services.scm`, que a ponte do Code review lê no acto). Globais publicadas 120 → 116 | em PR #NNN |
+| U7p16b | O resto da superfície do scm: `commit`, `checkout`, `gfStart`, `gfFinish` (o guarda do PairCode «o git corre na máquina do anfitrião» passa a porta do scm — e com ele fecha-se o buraco do `gitMerge`, que o guarda deixou de cobrir desde a U7p3) e `stOf`/`openGraph` (o `blame` do editor) | por fazer |
 | C… | U7p: as linhas da tabela «U7 — fecho», uma razão por fatia | por fazer |
 | C3a | Os avisos do eslint nas features em camadas, fora das pontes (onde o `any` é permitido) e do interpretador do `visualizer`: 0 (201 → 182 no total); a convenção `_` do perímetro estrito vale em toda a UI | feita (#362, 2026-12-18) |
 | C3b | O resíduo `features/learn.ts` tipado pelo domínio (`Course`/`Unit`/`Step`, `Tab`): 29 avisos → 0 (182 → 153 no total) | feita (#364, 2026-12-18) |

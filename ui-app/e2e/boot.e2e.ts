@@ -36,9 +36,13 @@ test("arranca sem erros e desenha a estrutura principal", async ({ page }) => {
   // os globais de que o resto da app depende existem (a ordem das tags foi respeitada)
   const globals = await page.evaluate(() => {
     const w = window as unknown as Record<string, unknown>;
-    return ["svg", "goPane", "palette", "handlePrompt", "updateAgentUI", "setMode", "renderScmPane"].filter((k) => typeof w[k] !== "function");
+    return ["svg", "goPane", "palette", "handlePrompt", "updateAgentUI", "setMode"].filter((k) => typeof w[k] !== "function");
   });
   expect(globals, "globais em falta").toEqual([]);
+  /* U7p16a: o `renderScmPane` saiu do window; o que prova que o pane do Source Control está composto é o que ele
+     desenhou — o `RP.scm` corre-o quando o pane abre. */
+  await page.locator('.act[data-pane="scm"]').click();
+  await expect(page.locator("#pane-scm .gf-s, #pane-scm .sec-empty, #pane-scm .scm-row").first(), "o pane do Source Control desenhou").toBeVisible();
   await page.screenshot({ path: test.info().outputPath("arranque.png") });
   expect(errors).toEqual([]);
 });

@@ -32,7 +32,8 @@ export interface ReviewTab { id?: string; title?: string; kind?: string; path?: 
 export const tabOf = (id: string | null): ReviewTab | null => G.tabOf(id);
 export const short = (p: string): string => window.short(p);
 export const extOf = (p: string): string => G.extOf(p);
-export const changes = (): string[] => window.changes();
+/* U7p16a: o scm avalia DEPOIS desta feature (46 contra 44), por isso vem pelo registo, no acto */
+export const changes = (): string[] => services.scm!.changes();
 /* Rest-tuple: `openTab(t)` tem de chegar ao monólito como UM argumento, não
    `openTab(t, undefined)` (a caracterização da Fase 0 fixa a aridade exacta). */
 export const openTab = (...args: [t: ReviewTab & { id: string }, act?: boolean]): void => G.openTab(...args);

@@ -62,16 +62,11 @@ declare global {
        Dados/helpers donos do monólito, lidos por fachada; estado primitivo (BRANCH,
        COMMIT_MSG) é window-backed (nomes livres do monólito aliasam estas props). */
     BRANCH: string;
-    changes: () => string[];
     STAGED: Set<string>;
     short: (p: string) => string;
     stOf: (p: string) => string;
     GIT: GitState;
     rel: (t: number) => string;
-    /* commit v4 git-aware (módulo-local do monólito), distinto de window.commit (v2):
-       o onkeydown Ctrl+Enter do pane scm chama esta fachada. */
-    commitGit: (msg?: string, author?: string) => unknown;
-    renderScmPane: () => void;
     /* feature `diff`: corpo do renderer da tab `diff` (VIEW.diff → window.renderDiffView). */
     /* feature `changelog` (harvest da ui-next): vista «O que mudou e porquê» = timeline
        git. A fonte de dados é window-resolved para a bridge poder trocar o simulado

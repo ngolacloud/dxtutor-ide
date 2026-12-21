@@ -1,7 +1,7 @@
 # ADR-0004 — Migração da ui-app para Clean Architecture (Etapa 4 do MIGRATION)
 
 - **Estado (2026-12-16):** histórico — fechado a 2026-12-16 (índice em [README](README.md)); a U6 (textos por chave) e a U7p (globais) passaram para o [ADR-0011](ADR-0011-fecho-da-ui-limpa.md). O estado abaixo é o da data em que fechou.
-- **Estado:** aceite (recomendações do §9 aceites a 2026-11-23); U0–U3 feitas, U4 feita (U4a–U4j5: o v5/v6 e o app.ts já não existem; nenhum ficheiro com @ts-nocheck); U5 feita (U5a–U5e: 0 handlers inline, `script-src` sem `'unsafe-inline'`); U6 em curso (U6a–U6c; falta o texto dos módulos ainda em desenvolvimento noutras sessões); U7 feita no que não depende de outras sessões (U7a–U7o: 286 → 130 pela medida antiga); U7p em curso nas features paradas, com a medida corrigida (291 no início → 122 depois da U7p13, contando as superfícies `publish({…})` e as escritas por fachada que a antiga não via; o que falta e quem o desbloqueia está em «U7 — fecho»)
+- **Estado:** aceite (recomendações do §9 aceites a 2026-11-23); U0–U3 feitas, U4 feita (U4a–U4j5: o v5/v6 e o app.ts já não existem; nenhum ficheiro com @ts-nocheck); U5 feita (U5a–U5e: 0 handlers inline, `script-src` sem `'unsafe-inline'`); U6 em curso (U6a–U6c; falta o texto dos módulos ainda em desenvolvimento noutras sessões); U7 feita no que não depende de outras sessões (U7a–U7o: 286 → 130 pela medida antiga); U7p em curso nas features paradas, com a medida corrigida (291 no início → 116 depois da U7p16a, contando as superfícies `publish({…})` e as escritas por fachada que a antiga não via; o que falta e quem o desbloqueia está em «U7 — fecho»)
 - **Data:** 2026-11-23
 - **Decisor:** responsável do projecto
 - **Relacionado:** `MIGRATION.md` §6–§7 (Etapa 4 «UI»: estado por proprietário, bootstrap,
@@ -1378,3 +1378,24 @@ U6: uma a duas cada. U7: uma. Cada fase fecha com commit próprio e verificaçã
   (`core.ts`, `platform/desktop/types.ts`). Os testes importam o módulo da cadeia do `bootApp`. Nenhum
   `callGlobal`/`globalCalls`, `EACT`, e2e, `index.html` nem o backend o nomeava (o `AGENTS.md` do Rust é outra coisa). O
   `features/team.ts` sai da lista do A9 (33). Globais publicadas 123 → 122.
+  **U7p16a — o Source Control: `gitInit`, `changes`, `commitGit`, `renderScmPane` (2026-12-21).** A superfície do
+  `features/scm.ts` tinha dez nomes; saem estes quatro, por exports (o `commitGit` é a versão PUBLICADA, com a porta
+  desktop) e, para o `changes`, também pelo `services.scm` — a ponte do Code review avalia ANTES do scm (44 contra 46).
+  Os outros leitores avaliam todos depois e importam: o `workspace.ts` (`gitInit`), o `shell.ts` (o contador do pane),
+  o explorador, o `termgit.ts`, a ponte do quadro, o `platform/desktop/git.ts` e o auto-teste. Saem as declarações do
+  global: `changes` e `stOf` estavam em DOIS sítios (o `interface Window` do `core.ts` e um `const` solto no
+  `platform/desktop/types.ts`), e o `commitGit` tinha ainda um `var` no `pair.ts`; o `ide-globals.d.ts` não os tinha —
+  é por isso que o `tsc` aceitava os nomes livres em cinco módulos que o primeiro inventário não viu. Os testes lêem o
+  módulo (`SCMM`), e o harness dos goldens também (chamava `w.gitInit()` dentro do `bootApp`). O `boot.e2e.ts` tinha o
+  `renderScmPane` na lista de «globais de que o resto da app depende»: em vez do nome, passa a abrir o pane do Source
+  Control e a exigir que ele tenha desenhado — prova melhor com menos acoplamento. Globais publicadas 120 → 116.
+  **FICAM para a U7p16b** o `commit`, o `checkout`, o `gfStart` e o `gfFinish` — o `pair.ts` TROCA-OS no `window`
+  (o guarda «o git corre na máquina do anfitrião» do PairCode) e tirá-los exige passar esse guarda a porta — e o
+  `stOf`/`openGraph`, que o `blame` do editor lê por fachada (e o editor está em mãos noutra sessão).
+  **Defeito encontrado, NÃO corrigido aqui (reporta-se, ADR-0002/regra 3):** esse guarda do `pair.ts` percorre
+  `["commit", "checkout", "gitMerge", "gfStart", "gfFinish"]` e, para cada um, só o decora `if (typeof f ===
+  "function")`. Desde a U7p3 o `gitMerge` já não está no `window` (é export e `services.scm`), por isso o `forEach`
+  salta-o em silêncio: **num PairCode ao vivo, um convidado volta a poder correr um merge na máquina do anfitrião**
+  (pelo Commit Graph ou pelo `dx merge`). O `if` que devia proteger de um nome mal escrito está a esconder uma
+  regressão. A U7p16b resolve-o ao pôr o guarda numa porta do scm, e entretanto o dono decide se quer a correcção
+  antes disso.

@@ -27,6 +27,8 @@ import { translator } from "../app/i18n";
 import { EXPLORER_MESSAGES } from "./explorer.messages";
 import { EXPLORER_DESKTOP_MESSAGES } from "./explorer.desktop-messages";
 import { SECOPEN, norm } from "./workspace";
+/* U7p16a: o `changes` do motor scm vem por import (o scm avalia antes do explorador) */
+import { changes } from "./scm";
 import { workspaceStore } from "../app/store";
 import { TREE, type TreeNode as ExplorerNode } from "../boot";
 import { services } from "../app/services";

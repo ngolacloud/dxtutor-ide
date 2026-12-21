@@ -35,6 +35,8 @@ import { TASKP } from "../../router/domain/model-routing";
 import { agentStore } from "../../../app/store";
 import { echo as echoImpl, echoCmd as echoCmdImpl, newInput as newInputImpl } from "../../terminal";
 import { note as noteImpl } from "../../notifications";
+/* U7p16a: o motor scm deixou de publicar estes dois; o scm avalia antes do quadro (46 contra 65) */
+import { changes as scmChanges, commitGit as scmCommitGit } from "../../scm";
 import { services } from "../../../app/services";
 export { toast, log, rerender };
 export type { Backlog, Stage, Issue, Design, TechSpec };
@@ -66,8 +68,8 @@ export const agentStory = (s: { id: string; title: string; type: string; pts: nu
   typeof G.codevAgentStory === "function" ? ((G.codevAgentStory(s) as Promise<void> | null) ?? null) : null;
 /** A pasta aberta no desktop (a chave do backlog no backend); null sem pasta e no browser. */
 export const boardRoot = (): string | null => (G.DXR && G.DXR.root) || null;
-/** Os ficheiros com alterações por commitar (motor scm). */
-export const changes = (): string[] => G.changes();
+/** Os ficheiros com alterações por commitar (motor scm). U7p16a: por import (o scm avalia antes do quadro). */
+export const changes = (): string[] => scmChanges();
 /** Espera pela fila de operações do desktop (git, gravação no disco): `DXR.idle()`, duas vezes
  *  para apanhar o que a primeira volta acrescentou (ex.: o reread depois do checkout). */
 export const settle = async (): Promise<void> => { const d = G.DXR; if (d && typeof d.idle === "function") { await d.idle(); await d.idle(); } };
@@ -97,7 +99,7 @@ export const git = (): GitRefs => G.GIT;
 export const staged = (): Set<string> => G.STAGED;
 export const gfStart = (kind: string, name: string): string => G.gfStart(kind, name);
 export const gfFinish = (b?: string, a?: string): { h: string } | null => G.gfFinish(b, a);
-export const commitGit = (msg: string, a?: string): { h: string } | null => G.commitGit(msg, a);
+export const commitGit = (msg: string, a?: string): { h: string } | null => scmCommitGit(msg, a);
 export const checkout = (b: string, create?: boolean): void => { G.checkout(b, create); };
 export const stOf = (p: string): string => G.stOf(p);
 

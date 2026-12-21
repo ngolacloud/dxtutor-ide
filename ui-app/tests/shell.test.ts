@@ -52,7 +52,7 @@ it("badges conta as alterações por commitar e marca a execução do Co-Dev", a
   agentStore.run.active = false;
   SHM.badges();
   expect($('.act[data-pane="codev"] .badge').style.display).toBe("none");
-  const n = w.changes().length;
+  const n = (await import("../src/features/scm")).changes().length;
   expect($('.act[data-pane="scm"] .badge').textContent).toBe(n ? String(n) : "");
 });
 
