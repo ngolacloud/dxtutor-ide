@@ -208,3 +208,21 @@ por objecto — `window.<nome>`, `<fachada>.<nome>` e `w.<nome>` nos testes e no
 
 **Verifica-se:** `grep -rn "\.<nome>\b" ui-app/src ui-app/tests ui-app/e2e` sem resultados fora do módulo dono, e
 `npm run ui:test` verde.
+
+## L20 — Um `grep` ao output de uma prova esconde o veredicto dela
+
+**Aconteceu:** na C2d (os rótulos dos menus passam a catálogo) o passo novo do auto-teste lia a língua com uma
+fachada do window (`const w = window as …; w.LOCALE = loc;`) para reconstruir a barra nas duas línguas. Duas escritas
+por fachada contam na métrica «globais publicadas» do `ui-metrics.sh` (desde a correcção da medida da U7p), que
+passou de 88 para 90. Localmente não vi: corri o `npm run arch:check` filtrado por `grep -E 'pares de texto|nenhuma
+métrica'`, para só ver a métrica da fatia, e a linha vermelha das globais ficou de fora do filtro. O CI apanhou-o com
+«uma métrica subiu — a migração não pode recuar» e o PR ficou vermelho com tudo verde «em casa».
+
+**Regra:** a prova corre-se INTEIRA e lê-se o veredicto, não um `grep` do que se espera ver. Nos comandos que
+terminam com uma linha de veredicto (`arch-check: TODAS AS VERIFICAÇÕES VERDES`, `ui-metrics: nenhuma métrica
+subiu`, `VEREDICTO:` do auto-teste), ou se mostra o fim do output (`| tail -16`) ou se usa o código de saída —
+filtrar por uma métrica só serve para OLHAR um número, nunca para dar a fatia por provada. E um passo do auto-teste
+é código da UI como outro qualquer: não escreve no `window`, nem por fachada, nem «só para o teste».
+
+**Verifica-se:** `npm run arch:check | tail -16` (as oito métricas e as duas linhas de veredicto) antes de cada
+commit, e `echo $?` quando o output é longo.

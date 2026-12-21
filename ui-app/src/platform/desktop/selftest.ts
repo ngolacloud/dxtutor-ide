@@ -27,6 +27,8 @@ import { sdAdd } from "../../features/studio";
 import { saveTeam } from "../../features/team";
 /* ADR-0011 C2d: os rótulos da barra de menus vêm de um catálogo por chave — o auto-teste reconstrói-os nas duas línguas */
 import { buildMenus } from "../../app/commands";
+import { MENUS_MESSAGES } from "../../app/menus-messages";
+import { currentLocale } from "../../app/i18n";
 /* U7p15: o quadro deixou de publicar as suas funções; o auto-teste chama as exportadas (as COMPOSTAS com as
    políticas, que eram as publicadas) */
 import { mkIssue, delegate } from "../../features/board";
@@ -135,25 +137,33 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (R.errors.length > e0) rep.stepErrors[n] = R.errors.slice(e0);
   };
   await step("ui", () => ({ files: Object.keys(FS).length, menus: MENUS.map(m => m.t), sample: typeof SAMPLE, provState: Object.keys(PROV).map(provState) }));
-  /* ADR-0011 C2d: a barra de menus já não depende do motor de tradução — o `buildMenus` desenha na língua da
-     interface. Reconstrói-a nas duas línguas e confirma os rótulos com chave (e que o Explorer, igual nas duas,
-     fica como está). Mudar de língua recarrega a app, por isso aqui mexe-se só no `LOCALE` e repõe-se. */
+  /* ADR-0011 C2d: a barra de menus já não depende do motor de tradução — os rótulos vêm do catálogo
+     `app/menus-messages.ts`. Aqui prova-se que o `buildMenus` desenha a língua ACTUAL da interface (sem tocar no
+     `LOCALE`: mudar de língua recarrega a app, e uma escrita no window fazia subir a métrica das globais) e que a
+     barra do desktop, que é outra, fica reposta. O pt-AO prova-se no `locale.e2e.ts`, que recarrega a app. */
   await step("menuTexts", () => {
-    const w = window as unknown as { LOCALE?: string };
-    const was = w.LOCALE, menusBefore = MENUS.slice(), titlesBefore = menusBefore.map(m => m.t);
-    const labels = (loc: string): string[] => { w.LOCALE = loc; buildMenus(); return MENUS.flatMap(m => (m.items as Array<{ l?: string }>).map(i => i.l ?? "")); };
-    const en = labels("en"), pt = labels("ptAO");
+    const loc = currentLocale();
+    const menusBefore = MENUS.slice(), titlesBefore = menusBefore.map(m => m.t);
+    buildMenus();
+    /* os rótulos incluem os dos submenus (Preferências › Definições/Tema) */
+    type MItem = { l?: string; sub?: MItem[] };
+    const flat = (items: MItem[]): string[] => items.flatMap(i => [i.l ?? "", ...(i.sub ? flat(i.sub) : [])]);
+    const labels = MENUS.flatMap(m => flat(m.items as MItem[]));
     /* o desktop tem a SUA barra (Project, Pair): repõe-se a de antes, não a do `buildMenus` */
-    w.LOCALE = was; MENUS.length = 0; MENUS.push(...menusBefore); services.menus?.buildMenubar();
+    MENUS.length = 0; MENUS.push(...menusBefore); services.menus?.buildMenubar();
+    const keys = Object.keys(MENUS_MESSAGES[loc]) as Array<keyof typeof MENUS_MESSAGES["en"]>;
+    const missing = keys.filter(k => !labels.includes(MENUS_MESSAGES[loc][k]));
     const out = {
-      en: ["New file…", "Keyboard shortcuts", "Co-Dev settings", "Next problem"].every(l => en.includes(l)),
-      pt: ["Novo ficheiro…", "Atalhos de teclado", "Definições do Co-Dev", "Próximo problema"].every(l => pt.includes(l)),
-      sameInBoth: en.includes("Explorer") && pt.includes("Explorer"),
-      noLeftoverEn: !pt.includes("New file…") && !pt.includes("Keyboard shortcuts"),
-      restored: w.LOCALE === was && MENUS.map(m => m.t).join("|") === titlesBefore.join("|"),
-      count: en.length,
+      locale: loc,
+      keys: keys.length,
+      fromCatalog: missing.length === 0,
+      missing,
+      /* um rótulo igual nas duas línguas continua literal */
+      sameInBoth: labels.includes("Explorer"),
+      restored: MENUS.map(m => m.t).join("|") === titlesBefore.join("|"),
+      count: labels.length,
     };
-    if (!out.en || !out.pt || !out.sameInBoth || !out.noLeftoverEn || !out.restored || out.count < 40) throw new Error("menu texts: " + JSON.stringify(out));
+    if (!out.fromCatalog || !out.sameInBoth || !out.restored || out.keys < 40 || out.count < 40) throw new Error("menu texts: " + JSON.stringify(out));
     return out;
   });
   await step("exec", async () => (await sh("sh", ["-c", "echo ok"], { cwd: R.info.home })).stdout.trim());
