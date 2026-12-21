@@ -58,6 +58,7 @@ function setup(choice: unknown = "allow", extra: Partial<AgentChatDeps> = {}) {
       assistantText: (_c: unknown, t: string) => log(`text ${t}`),
       toolRunResult: (_r: unknown, ok: boolean, s: string) => log(`result ${ok} ${s}`),
       toolReason: (_r: unknown, why: string, d: boolean) => log(`reason ${d} ${why}`),
+      toolProgress: (_r: unknown, text: string, d: boolean) => log(`progress ${d} ${text}`),
       agentNote: (_c: unknown, k: string, t: string) => log(`note ${k} ${t}`),
       agentReasoning: (_c: unknown, t: string) => log(`reasoning ${t}`),
       agentTodos: (_c: unknown, todos: Array<{ content: string; status: string }>) =>
@@ -168,12 +169,35 @@ test("aprovação: razão, «Permitir sempre» quando a política sugere regra, 
   });
   await t.chat.send("constrói");
   expect(t.calls).toContain("toolLine bash $ npm run build");
-  expect(t.calls).toContain("reason false npm não está na lista de comandos seguros");
+  expect(t.calls).toContain("reason false Pediu a tua decisão: npm não está na lista de comandos seguros");
   expect(t.gateButtons[0]).toEqual(["Permitir", "Permitir sempre", "Recusar"]);
   expect(t.gateway.approve).toHaveBeenCalledWith("S1", "tu1", true, undefined, true);
   // a mesma linha de ferramenta recebe o resultado (não se duplica)
   expect(t.calls.filter((c) => c.startsWith("toolLine")).length).toBe(1);
-  expect(t.calls).toContain("result true exit 0 (+2 linhas)");
+  expect(t.calls).toContain("result true exit 0 (mais 2 linhas)");
+});
+
+test("a sub-agent works in sight: its card says its role and task, then each step, then the total", async () => {
+  const t = setup();
+  t.setScript(() => {
+    t.emit({ kind: "tool_start", id: "tk1", name: "task", input: { role: "explorer", description: "map the crates", prompt: "…" } });
+    const sub = t.h().subagent!;
+    sub("S1", "tk1", { type: "started", role: "explorer" });
+    sub("S1", "tk1", { type: "tool_start", id: "a", name: "grep", input: { pattern: "fn main" } });
+    sub("S1", "tk1", { type: "usage", turn: { input_tokens: 9000, output_tokens: 500, cache_read_input_tokens: 2500, cache_creation_input_tokens: 0 } });
+    sub("S1", "tk1", { type: "tool_result", id: "a", name: "grep", is_error: false });
+    // another session's sub-agent is not this chat's
+    sub("S9", "tk1", { type: "tool_start", id: "b", name: "read", input: { path: "x" } });
+    t.emit({ kind: "tool_result", id: "tk1", name: "task", is_error: false, content: "the crates are…" });
+    t.emit(done());
+  });
+  await t.chat.send("gera o backlog");
+  expect(t.calls).toContain("toolLine task explorer · map the crates");
+  expect(t.calls).toContain("progress false explorer · a começar…");
+  expect(t.calls).toContain("progress false explorer · grep /fn main/ · 1 chamada(s) · 0 tokens");
+  expect(t.calls).toContain("progress false explorer · 1 chamada(s) · 12k tokens");
+  expect(t.calls).toContain("progress true explorer · 1 chamada(s) · 12k tokens");
+  expect(t.calls.filter((c) => c.includes("read x"))).toEqual([]);
 });
 
 test("piso de segurança: sem «Permitir sempre»; recusar chega ao backend com razão", async () => {
@@ -187,7 +211,7 @@ test("piso de segurança: sem «Permitir sempre»; recusar chega ao backend com 
   });
   await t.chat.send("publica");
   expect(t.gateButtons[0]).toEqual(["Permitir", "Recusar"]);
-  expect(t.calls).toContain("reason true git push: publica no remoto");
+  expect(t.calls).toContain("reason true Pediu a tua decisão: git push: publica no remoto");
   expect(t.gateway.approve).toHaveBeenCalledWith("S1", "x", false, "o humano recusou", false);
 });
 
@@ -271,7 +295,15 @@ test("rótulos, resumos e custo", () => {
   expect(describeCall("ide", { action: "project.issue", args: { key: "SHOP-3" } })).toBe("project.issue SHOP-3");
   expect(describeCall("ide", { action: "runbook.check", args: { path: "runbooks/checkout.md", step: 2 } })).toBe("runbook.check runbooks/checkout.md 2");
   expect(describeCall("ide", { action: "incident.open", args: { title: "checkout 500s", severity: "SEV-2" } })).toBe("incident.open checkout 500s SEV-2");
-  expect(summarizeResult("\nlinha 1\nlinha 2\n")).toBe("linha 1 (+1 linhas)");
+  expect(describeCall("bash", { command: "ls -la" })).toBe("$ ls -la");
+  expect(describeCall("task", { role: "reviewer", description: "check the diff" })).toBe("reviewer · check the diff");
+  expect(describeCall("task", { agent: "db-expert", prompt: "look at the schema\nmore" })).toBe("db-expert · look at the schema");
+  expect(summarizeResult("\nlinha 1\nlinha 2\n")).toBe("linha 1 (mais 1 linha)");
+  // a JSON answer is said by its shape, never by its lone first «{»
+  expect(summarizeResult('{\n  "requirements": [],\n  "rules": []\n}')).toBe("{ requirements, rules } · 4 linhas");
+  expect(summarizeResult('[1, 2, 3]')).toBe("3 itens");
+  expect(summarizeResult('{"a":1,"b":2,"c":3,"d":4,"e":5}')).toBe("{ a, b, c, d, … }");
+  expect(summarizeResult("{ not json")).toBe("{ not json");
   // Opus 5.5: $4/M entrada, $20/M saída, $0.20/M leitura de cache, escrita 1.25×
   expect(costUSD("claude-opus-5-5", u(1_000_000, 0))).toBeCloseTo(4);
   expect(costUSD("claude-opus-5-5", u(0, 1_000_000))).toBeCloseTo(20);
@@ -508,9 +540,12 @@ test("F8: modelo sem tool calling nativo → send devolve false e esse modelo pa
   expect(t.calls.some((c) => c.startsWith("error"))).toBe(false);
   expect(t.gateway.close).toHaveBeenCalledWith("S1");
   expect(t.chat.available()).toBe(false);
+  // ADR-0017 D3: the reason is said, not guessed
+  expect(t.chat.missing()).toBe("tools");
   // outro modelo do mesmo provedor continua no agente
   t.prov.model = "qwen2.5-coder:14b";
   expect(t.chat.available()).toBe(true);
+  expect(t.chat.missing()).toBeNull();
   // um erro normal continua a ser erro (e send devolve true: não há reenvio)
   t.setScript(() => t.h().error("S1", "HTTP 401: chave inválida"));
   expect(await t.chat.send("x")).toBe(true);
@@ -645,8 +680,6 @@ test("/debug is the command, not a word in a sentence", async () => {
   expect(debugCommand("  /debug")).toBe(true);
   expect(debugCommand("/debugger")).toBe(false);
   expect(debugCommand("please /debug this")).toBe(false);
-  const { CODEV_DEBUG_MESSAGES } = await import("../src/features/codev/ui/debug-messages");
-  expect(Object.keys(CODEV_DEBUG_MESSAGES.ptAO)).toEqual(Object.keys(CODEV_DEBUG_MESSAGES.en));
 });
 
 test("conjunto 23 (A2): /pricing abre sempre uma sessão de preço nova; nem a de depuração nem a normal a têm", async () => {
@@ -672,8 +705,6 @@ test("/pricing is the command, not a word in a sentence", async () => {
   expect(pricingCommand(" /pricing")).toBe(true);
   expect(pricingCommand("/pricings")).toBe(false);
   expect(pricingCommand("what about /pricing")).toBe(false);
-  const { CODEV_PRICING_MESSAGES } = await import("../src/features/codev/ui/pricing-messages");
-  expect(Object.keys(CODEV_PRICING_MESSAGES.ptAO)).toEqual(Object.keys(CODEV_PRICING_MESSAGES.en));
 });
 
 test("conjunto 9: a sessão nova é de arquitectura conforme as deps, com o primeiro pedido", async () => {
@@ -970,4 +1001,18 @@ test("H7: uma mensagem escrita a meio do turno vai ao turno em curso e aparece c
   finish();
   await turn;
   expect(await t.chat.interject("depois")).toBe(false);
+});
+
+test("ADR-0017 D4: outra pasta aberta é outra sessão, lá; a mesma pasta continua a mesma", async () => {
+  let root = "/proj";
+  const t = setup("allow", { workspace: { root: () => root } });
+  t.setScript((s) => t.emit(done(), s));
+  await t.chat.send("olá");
+  await t.chat.send("e agora?");
+  expect(t.gateway.start).toHaveBeenCalledTimes(1);
+  root = "/h/Projects/stocks";
+  await t.chat.send("cria o Cargo.toml");
+  expect(t.gateway.start).toHaveBeenCalledTimes(2);
+  expect(t.gateway.start).toHaveBeenLastCalledWith(expect.objectContaining({ root: "/h/Projects/stocks" }));
+  expect(t.gateway.close).toHaveBeenCalledWith("S1");
 });

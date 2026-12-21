@@ -10,8 +10,10 @@
 //!   rules (`.semgrep.yml`, `.semgrep/`; the registry's need the network). One that is missing is said as
 //!   `not_installed`, never as passed.
 //! - **Dependencies**: for each lock file the change touches, the packages it adds or upgrades (compared with
-//!   the base) are checked with the ecosystem's tool (`cargo audit`, `npm audit`) or trivy. No tool, or a
-//!   tool that fails, is itself a `high` finding: an unchecked dependency never passes silently.
+//!   the base) are checked with the ecosystem's tool (`cargo audit`, `npm audit`, `pip-audit` for a pinned
+//!   `requirements*.txt`), else osv-scanner (any lock it reads; a Go module by its `go.mod`), else trivy. No tool, or
+//!   a tool that fails, is itself a `high` finding: an unchecked dependency never passes silently. A vulnerability
+//!   whose severity the tool does not give (pip-audit never does) counts as `high` (ADR-0013 S6.2).
 //!
 //! Every finding has a stable key (the rule, the file and the TEXT of the line, not its number), so an
 //! accepted risk survives lines moving above it, and a changed line is a new finding.
@@ -32,7 +34,7 @@ use sha2::{Digest, Sha256};
 pub struct SecFinding {
     /// stable: `sec:<source>:<rule>:<file>:<hash of the line>` (`sec:sca:<id>:<package>` for a vulnerability)
     pub key: String,
-    /// `dxtutor` (our rules), `ruff`, `gosec`, `semgrep`, `cargo-audit`, `npm-audit`, `trivy`
+    /// `dxtutor` (our rules), `ruff`, `gosec`, `semgrep`, `cargo-audit`, `npm-audit`, `pip-audit`, `osv-scanner`, `trivy`
     pub source: String,
     pub rule: String,
     /// OWASP Top 10:2025, `A01`…`A10`
@@ -676,6 +678,132 @@ pub fn parse_trivy(v: &Value, target: &str) -> Vec<Vuln> {
     out
 }
 
+/// Parses `pip-audit --format json`: a list of `{name, version, vulns}`, or (other versions) an object with that list
+/// under `dependencies`. pip-audit gives no severity: each vulnerability counts as `high`.
+pub fn parse_pip_audit(v: &Value) -> Vec<Vuln> {
+    let deps = v
+        .as_array()
+        .or_else(|| v["dependencies"].as_array())
+        .cloned()
+        .unwrap_or_default();
+    let mut out = vec![];
+    for d in deps {
+        let (name, version) = (
+            d["name"].as_str().unwrap_or("").to_string(),
+            d["version"].as_str().unwrap_or("").to_string(),
+        );
+        for x in d["vulns"].as_array().cloned().unwrap_or_default() {
+            let desc = x["description"].as_str().unwrap_or("");
+            out.push((
+                x["id"].as_str().unwrap_or("").into(),
+                name.clone(),
+                version.clone(),
+                "high".into(),
+                format!(
+                    "{} (pip-audit gives no severity: counted as high)",
+                    first_line(desc)
+                ),
+                strings(&x["fix_versions"]),
+            ));
+        }
+    }
+    out
+}
+
+fn first_line(s: &str) -> String {
+    s.lines().next().unwrap_or("").chars().take(200).collect()
+}
+
+fn strings(v: &Value) -> Vec<String> {
+    v.as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The severity of an osv-scanner vulnerability: the group's `max_severity` (a CVSS score), else the advisory's
+/// `database_specific.severity`; unknown counts as `high` — never as low.
+fn osv_severity(vuln: &Value, groups: &[Value]) -> String {
+    let id = vuln["id"].as_str().unwrap_or("");
+    let score = groups
+        .iter()
+        .find(|g| {
+            g["ids"]
+                .as_array()
+                .is_some_and(|ids| ids.iter().any(|i| i.as_str() == Some(id)))
+        })
+        .and_then(|g| {
+            g["max_severity"]
+                .as_str()
+                .and_then(|s| s.parse::<f64>().ok())
+                .or_else(|| g["max_severity"].as_f64())
+        });
+    if let Some(s) = score {
+        return if s >= 7.0 {
+            "high"
+        } else if s >= 4.0 {
+            "medium"
+        } else {
+            "low"
+        }
+        .into();
+    }
+    match vuln["database_specific"]["severity"]
+        .as_str()
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        Some("critical" | "high") => "high".into(),
+        Some("moderate" | "medium") => "medium".into(),
+        Some("low") => "low".into(),
+        _ => "high".into(),
+    }
+}
+
+/// Parses `osv-scanner scan --format json -L <lock>`, keeping the results of the lock file `target`.
+pub fn parse_osv(v: &Value, target: &str) -> Vec<Vuln> {
+    let mut out = vec![];
+    for r in v["results"].as_array().cloned().unwrap_or_default() {
+        let path = r["source"]["path"].as_str().unwrap_or("");
+        if !(path == target || path.ends_with(&format!("/{target}"))) {
+            continue;
+        }
+        for p in r["packages"].as_array().cloned().unwrap_or_default() {
+            let groups = p["groups"].as_array().cloned().unwrap_or_default();
+            let (name, version) = (
+                p["package"]["name"].as_str().unwrap_or("").to_string(),
+                p["package"]["version"].as_str().unwrap_or("").to_string(),
+            );
+            for x in p["vulnerabilities"].as_array().cloned().unwrap_or_default() {
+                let mut fixed: Vec<String> = vec![];
+                for a in x["affected"].as_array().cloned().unwrap_or_default() {
+                    for rg in a["ranges"].as_array().cloned().unwrap_or_default() {
+                        for e in rg["events"].as_array().cloned().unwrap_or_default() {
+                            if let Some(f) = e["fixed"].as_str() {
+                                if !fixed.iter().any(|x| x == f) {
+                                    fixed.push(f.into());
+                                }
+                            }
+                        }
+                    }
+                }
+                out.push((
+                    x["id"].as_str().unwrap_or("").into(),
+                    name.clone(),
+                    version.clone(),
+                    osv_severity(&x, &groups),
+                    first_line(x["summary"].as_str().unwrap_or("")),
+                    fixed,
+                ));
+            }
+        }
+    }
+    out
+}
+
 fn sev_of(s: &str) -> &'static str {
     match s {
         "critical" | "high" => "high",
@@ -747,6 +875,43 @@ fn dependencies(c: &Ctx, changed: &[String], out: &mut SecReport) {
                     }
                 }),
             )
+        } else if kind == "python" && name.starts_with("requirements") && (c.has)("pip-audit") {
+            // only the pins: nothing is installed nor resolved
+            let mut cmd = (c.cmd)("pip-audit");
+            cmd.args([
+                "-r",
+                name,
+                "--no-deps",
+                "--disable-pip",
+                "--format",
+                "json",
+                "--progress-spinner",
+                "off",
+            ]);
+            (
+                "pip-audit".into(),
+                output(cmd, &dir).and_then(|(code, so, se)| match code {
+                    0 | 1 => serde_json::from_str::<Value>(&so)
+                        .map(|v| parse_pip_audit(&v))
+                        .map_err(|_| last_line(&se)),
+                    _ => Err(last_line(&se)),
+                }),
+            )
+        } else if (c.has)("osv-scanner") && (kind != "go" || dir.join("go.mod").is_file()) {
+            // osv-scanner reads a Go module by its go.mod, not the go.sum
+            let lock = if kind == "go" { "go.mod" } else { name };
+            let mut cmd = (c.cmd)("osv-scanner");
+            cmd.args(["scan", "--format", "json", "-L", lock]);
+            (
+                "osv-scanner".into(),
+                output(cmd, &dir).and_then(|(code, so, se)| match code {
+                    0 | 1 => serde_json::from_str::<Value>(&so)
+                        .map(|v| parse_osv(&v, lock))
+                        .map_err(|_| last_line(&se)),
+                    128 => Err(format!("osv-scanner found no packages in {lock}")),
+                    _ => Err(last_line(&se)),
+                }),
+            )
         } else if (c.has)("trivy") {
             let mut cmd = (c.cmd)("trivy");
             cmd.args([
@@ -769,9 +934,10 @@ fn dependencies(c: &Ctx, changed: &[String], out: &mut SecReport) {
             )
         } else {
             let hint = match kind {
-                "cargo" => "cargo install cargo-audit (or trivy)",
-                "npm" => "npm (or trivy)",
-                _ => "trivy (aquasecurity.github.io/trivy)",
+                "cargo" => "cargo install cargo-audit (or osv-scanner, or trivy)",
+                "npm" => "npm (or osv-scanner, or trivy)",
+                "python" => "pipx install pip-audit (or osv-scanner, or trivy)",
+                _ => "osv-scanner (google.github.io/osv-scanner) or trivy",
             };
             out.tools.push(tool(
                 &format!("dependencies · {path}"),
@@ -799,7 +965,10 @@ fn dependencies(c: &Ctx, changed: &[String], out: &mut SecReport) {
                 for (id, pkg, ver, sev, title, fixed) in list {
                     let counts = match &new {
                         Some(n) => n.iter().any(|(np, nv)| {
-                            np.eq_ignore_ascii_case(&pkg) && (ver.is_empty() || nv == &ver)
+                            // a Go module is `v0.17.0` in the go.sum and `0.17.0` in osv-scanner
+                            np.eq_ignore_ascii_case(&pkg)
+                                && (ver.is_empty()
+                                    || nv.trim_start_matches('v') == ver.trim_start_matches('v'))
                         }),
                         None => true,
                     };

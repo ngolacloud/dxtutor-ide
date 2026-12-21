@@ -93,7 +93,7 @@ function applyProjectTeam(): void {
 document.addEventListener('dx:workspace', () => applyProjectTeam());
 /** Grava a equipa: com pasta aberta, no projecto (`.dxtutor/team.json`, versionável); sem pasta, no LS. */
 export function saveTeam(){const dxr=(window as unknown as {DXR?:{root?:string|null}}).DXR;if(dxr&&dxr.root){writeFile(ROOT+'.dxtutor/team.json',teamJsonKeeping(AGENTS,FS[ROOT+'.dxtutor/team.json']?.content));return;}LS.set('team3',Object.fromEntries(Object.entries(AGENTS).map(([k,a])=>[k,{paths:a.paths,cmds:a.cmds,model:a.model,max:a.max}])));}
-export function loadTeam(){const t=LS.get('team3',null);if(t)Object.keys(AGENTS).forEach(k=>{if(t[k]){['paths','cmds'].forEach(f=>{if(Array.isArray(t[k][f]))(AGENTS[k] as any)[f]=t[k][f];});if(t[k].model)AGENTS[k].model=t[k].model;if(t[k].max!=null)AGENTS[k].max=t[k].max;}});}
+export function loadTeam(){const t=LS.get<Record<string,{paths?:string[];cmds?:string[];model?:string;max?:number}>|null>('team3',null);if(t)Object.keys(AGENTS).forEach(k=>{if(t[k]){(['paths','cmds'] as const).forEach(f=>{if(Array.isArray(t[k][f]))AGENTS[k][f]=t[k][f];});if(t[k].model)AGENTS[k].model=t[k].model;if(t[k].max!=null)AGENTS[k].max=t[k].max;}});}
 export function pickAgent(){palette('',{ph:'Com que assistente queres falar?',items:Object.entries(AGENTS).map(([k,a])=>({l:a.n,d:a.d,run:()=>{agentStore.persona=k;agentPill();toast('Assistente: '+a.n);}}))});}
 export function agentPill(){const p=$('#pill-agent');if(p){p.innerHTML=`<span class="pdot" style="background:${AGENTS[agentStore.persona].col}"></span>${AGENTS[agentStore.persona].n}`;}}
 function scopeProbe(v:string){const o=$('#probe-out');if(!o)return;if(!v.trim()){o.textContent='';return;}const who=Object.keys(AGENTS).filter(k=>k!=='lead'&&inScope(k,services.workspace!.norm(v)));o.innerHTML=who.length?mdk('canWrite',{who:who.map(k=>`<b style="color:${AGENTS[k].col}">${AGENTS[k].n}</b>`).join(', ')}):mdk('noSpecialist');}
@@ -111,14 +111,18 @@ export const RIGHTS: Record<string, string> = { code: 'Writing code', arch: 'Arc
 export const RIGHT_RE: Record<string, RegExp> = { arch: /\.dxtutor\/arquitectura\//, schema: /db\/migrations\/|\/migrations\//, deps: /(Cargo\.toml|package\.json|go\.mod|requirements\.txt)$/ };
 const ALWAYS = ['merge', 'release', 'deploy', 'push'];
 export const MORD = ['manual', 'assist', 'auto'];
-export const HT: Record<string, any> = {
+/** Um template de harness: o tecto e o modo, a nota mínima, os direitos do humano e, se os tiver, os escopos dos assistentes. */
+interface HarnessTemplate { n: string; d: string; ceiling: string; mode: string; thresh: number; human: string[]; agents?: Record<string, Partial<Pick<Agent, 'paths' | 'cmds'>>> }
+export const HT: Record<string, HarnessTemplate> = {
   study: { n: 'Study', d: 'You write every line. The assistants explain, hint and review — they never edit files.', ceiling: 'manual', mode: 'manual', thresh: 85, human: ['code', 'arch', 'schema', 'deps'] },
   pair: { n: 'Pair programming', d: 'The assistants propose and edit inside their scope; you decide architecture, schema and dependencies.', ceiling: 'assist', mode: 'assist', thresh: 85, human: ['arch', 'schema', 'deps'] },
   cloud: { n: 'Cloud-native team', d: 'Assistants run whole issues on feature branches. You approve the architecture, review every merge and trigger deploys.', ceiling: 'auto', mode: 'assist', thresh: 85, human: ['arch'] },
   critical: { n: 'Critical systems', d: 'For regulated or safety-relevant code. Every edit is approved one by one, the bar is higher and nothing runs unattended.', ceiling: 'manual', mode: 'manual', thresh: 95, human: ['arch', 'schema', 'deps'] },
   erp: { n: 'ERP module (Odoo)', d: 'One module at a time: models, views, security and migrations each have an owner; upgrades are yours to run.', ceiling: 'assist', mode: 'assist', thresh: 90, human: ['arch', 'schema', 'deps'], agents: { be: { paths: ['addons/*/models/**', 'addons/*/controllers/**', 'addons/*/wizard/**'], cmds: ['pytest'] }, fe: { paths: ['addons/*/views/**', 'addons/*/static/**', 'addons/*/report/**'] }, db: { paths: ['addons/*/migrations/**', 'addons/*/security/**', 'addons/*/data/**'] }, qa: { paths: ['addons/*/tests/**'], cmds: ['pytest'] }, ops: { paths: ['docker-compose.yml', 'deploy/**', '.devcontainer/**'] } } },
 };
-export const HARN: Record<string, any> = { tpl: 'pair', ceiling: 'assist', human: ['arch', 'schema', 'deps'], review: true };
+/** O harness do projecto: o template, o tecto da autonomia, o que é do humano, a revisão do diff e o «explain before validating». */
+interface ProjectHarness { tpl: string; ceiling: string; human: string[]; review: boolean; explain?: boolean }
+export const HARN: ProjectHarness = { tpl: 'pair', ceiling: 'assist', human: ['arch', 'schema', 'deps'], review: true };
 const AG0 = JSON.parse(JSON.stringify(AGENTS));
 /* HARN nasce com os defaults; `LS.get` só é chamado DENTRO de hydrateHarn (guard-once),
    porque team.ts avalia ANTES de app.ts — que é quem define `LS` (padrão hidratação
@@ -172,19 +176,19 @@ function toggleRight(r: string) {
   hydrateHarn();
   if (ALWAYS.includes(r)) return;
   const i = HARN.human.indexOf(r);
-  i < 0 ? HARN.human.push(r) : HARN.human.splice(i, 1);
+  if (i < 0) HARN.human.push(r); else HARN.human.splice(i, 1);
   LS.set('harn5', HARN);
   if (FS[ROOT + '.dxtutor/harness.toml']) writeFile(ROOT + '.dxtutor/harness.toml', harnessToml());
   services.tabs!.rerender('team');
 }
 function authorship() {
   let h = 0, a = 0;
-  GIT.order.forEach((x: string) => { const c = GIT.c[x]; if (!c.files.length) return; c.a === 'w' ? h++ : a++; });
-  const dh = DECS.filter((d: any) => d.by === 'humano').length;
+  GIT.order.forEach((x: string) => { const c = GIT.c[x]; if (!c.files.length) return; if (c.a === 'w') h++; else a++; });
+  const dh = DECS.filter((d) => d.by === 'humano').length;
   return { h, a, dh, da: DECS.length - dh };
 }
 export function reviewIssue(id: string) {
-  const it = window.BL.issues.find((i: any) => i.id === id);
+  const it = RV.BL.issues.find((i) => i.id === id);
   if (!it) return;
   it.reviewed = true;
   openTab({ id: 'review', title: 'Review ' + it.id, kind: 'review', issue: id });
@@ -222,7 +226,7 @@ function teamView(t: unknown, host: HTMLElement): void {
   if (row) row.insertAdjacentHTML('afterend', `<div class="rowline"><span>Explain the change in your own words before validating</span><span class="sp"></span><span style="color:var(--fg-muted);font-size:11.5px">on in Study and Critical systems</span><button class="sw${HARN.explain ? ' on' : ''}" data-action="team:explain"></button></div>`);
 }
 const RV = window as unknown as {
-  BL: { issues: { id: string; title: string; branch?: string | null; stage: string }[] };
+  BL: { issues: { id: string; title: string; branch?: string | null; stage: string; reviewed?: boolean }[] };
   GIT: { trees: Record<string, Record<string, string>> };
   extOf: (p: string) => string; short: (p: string) => string;
 };

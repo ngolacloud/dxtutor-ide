@@ -527,11 +527,16 @@ pub fn commit(
     key: &str,
     message: &str,
 ) -> Result<(String, String, String), String> {
-    let at = match wt::find(Path::new(root), base, key) {
-        Ok(Some(w)) => issue_of(db, root, &w),
-        _ => Place::workspace(root),
+    let found = wt::find(Path::new(root), base, key).ok().flatten();
+    let at = match &found {
+        Some(w) => issue_of(db, root, w),
+        None => Place::workspace(root),
     };
     let r = wt::commit(Path::new(root), base, key, message);
+    // ADR-0014 P2b: the commit links to the issue on the worktree's branch (only with a Project; never creates one)
+    if let (Ok(sha), Some(w)) = (&r, &found) {
+        crate::board::link_commit(db, &at.board, Path::new(&w.path), sha, w.branch.clone());
+    }
     let shown = format!("git commit -m {:?} (worktree of {key})", message.trim());
     let _ = record(
         db,
@@ -725,9 +730,17 @@ mod tests {
         assert!(file(&base, &root, &key, "infra/terraform.tfstate").is_err());
         // a change, committed by the human on the issue's branch
         std::fs::write(Path::new(&info.dir).join("a.rs"), "fn a() { 1 }\n").unwrap();
-        let (sha, board, issue) = commit(&db, &base, &root, &key, &format!("{key}: pay")).unwrap();
+        // (the subject cites no issue: ADR-0014 P2b links it by the worktree's branch)
+        let (sha, board, issue) = commit(&db, &base, &root, &key, "pay with the card").unwrap();
         assert_eq!((board, issue), (root.clone(), key.clone()));
         assert_eq!(g(Path::new(&root), &["rev-parse", "--short", &want]), sha);
+        let i = store(&db).unwrap().load(&root, 4).unwrap().issues[0].clone();
+        let linked: Vec<&str> = i.links.iter().map(|l| l.title.as_str()).collect();
+        assert_eq!(
+            linked,
+            ["pay with the card"],
+            "the worktree's commit is linked to its issue"
+        );
         // cleaned up with the approved command; the branch stays
         let rm = wt::remove_plan(Path::new(&root), &base, &key).unwrap();
         let gone = remove(&db, &base, &root, &key, &rm.command, None).unwrap();

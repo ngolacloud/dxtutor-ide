@@ -156,7 +156,7 @@ test("F3.4 at 1440×900: the line being written, the written block, the margin m
 
   // F3.2: the chat says where it writes, with a link to the file; the code block left out has its button
   const writing = page.locator("#ag-msgs .cd-writing");
-  await expect(writing).toContainText(/(Writing|A escrever) src\/lib\.rs \d/);
+  await expect(writing).toContainText(/(Writing|A escrever) src\/lib\.rs (lines?|linhas?) \d/);
   await expect(page.locator("#ag-msgs .cd-apply")).toBeVisible();
 
   // the written block, waiting for the decision

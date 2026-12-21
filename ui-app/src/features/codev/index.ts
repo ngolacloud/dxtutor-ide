@@ -22,7 +22,7 @@ import { changeSetsSignal } from "../../app/change-sets-signal";
 import { parseAgentEvent, type AgentEvent } from "./domain/agent-events";
 /** The session id of the hunks mirrored from the PairCode host (RF-S09). */
 const MIRROR = "pair-mirror";
-import { presenter, gate, beat } from "./ui/chat-view";
+import { presenter, gate, beat, user as userBubble, card as chatCard } from "./ui/chat-view";
 import { makeDoTool } from "./application/tool-executor";
 import { makeLiveChat } from "./application/live-chat";
 import { makeAgentChat } from "./application/agent-chat";
@@ -85,6 +85,16 @@ const imageCopy = translator(CODEV_IMAGE_MESSAGES);
 const replyLanguage = currentLocale;
 import type { Decision, Mode } from "./domain/types";
 import { makeTurnDiffPanel } from "./ui/turn-diff-panel";
+import { makeAutoProject } from "./application/auto-project";
+import { autoProjectGateway } from "./infrastructure/auto-project";
+import { autoProjectStatus } from "./ui/auto-project-view";
+import { CODEV_AUTO_PROJECT_MESSAGES } from "./ui/auto-project-messages";
+import { besideContext, continuation, wantsNewProject, type CreatedProject } from "./domain/auto-project";
+import { esc } from "../../core";
+import { BACKLOG_DRAFT, makeNoticeOnce, parseEngineReason } from "./domain/engine-reason";
+import { backlogCommand } from "./domain/backlog";
+import { CODEV_ENGINE_REASON_MESSAGES } from "./ui/engine-reason-messages";
+import { engineReasonHtml, projectNeedsBacklogHtml, projectsHomeHtml } from "./ui/engine-reason-view";
 
 /* fase 3: o diff de um turno, num painel à direita do editor (um só para todas as conversas) */
 const turnDiffPanel = makeTurnDiffPanel({
@@ -461,6 +471,8 @@ export const worktrees = makeWorktrees({
   review: (session, ref, rel, file) => openWtReview(session, ref, rel, file),
   ask: async (q, initial) => bridge.prompt(q, initial),
   notify: (m) => bridge.toast(m),
+  /* ADR-0014 P2b: the Rust linked the worktree's commit to its issue; the Project on screen reads it again */
+  committed: () => services.project?.refresh(),
   /* fase 5b (features/worktrees, que avalia depois: lido no acto) */
   chooseFrom: (root) => (services.worktrees ? services.worktrees.chooseFrom(root) : Promise.resolve({ from: null })),
   approvalList: (plan) => services.worktrees?.approvalList(plan),
@@ -621,18 +633,127 @@ services.codevReview = {
   },
 };
 
+/* ADR-0017 D2: na app desktop sem pasta aberta, o Co-Dev cria e abre a pasta do projecto sozinho e a conversa continua
+   no agente v2 (nunca recua em silêncio para o chat sem ferramentas por falta de uma pasta) */
+const autoProjectT = translator(CODEV_AUTO_PROJECT_MESSAGES);
+const autoProject = makeAutoProject({
+  intent: (request, context) => autoProjectGateway.intent(request, context, bridge.monolith.activeProvider, activeModel() || null),
+  create: (name, files) => autoProjectGateway.create(name, files),
+  open: (dir) => autoProjectGateway.open(dir),
+  ready: () => agentChat().available(),
+  files: () => bridge.files(),
+  root: () => bridge.root(),
+  history: () => bridge.chat(),
+  user: (q) => userBubble(q),
+  status: () => autoProjectStatus(autoProjectT),
+  sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+});
+/** Só falta a pasta: o resto (desktop, fornecedor com agente, o agente v2 ligado) está lá. */
+const onlyFolderMissing = (): boolean => agentGateway.missing?.() === "folder";
+
+/** ADR-0017: a `/comando` que precisa do agente e não tem pasta → cria-a e volta a correr o comando (`rerun`).
+ *  `false` quando falta outra coisa que a pasta (quem chama diz porquê). */
+const autoProjectCommand = (q: string, rerun: () => void): boolean => {
+  if (!onlyFolderMissing()) return false;
+  void autoProject.prepare(q, { showUser: false }).then((r) => {
+    if (r.kind === "opened") rerun();
+  });
+  return true;
+};
+
 /** Conversa livre: o agente v2 quando disponível (desktop + pasta real + Claude/Codex/
  *  Gemini/Ollama), senão o harness antigo (protótipo, a flag `dx2.codevLegacy`, ou um modelo
- *  sem tool calling nativo — descoberto no 1.º pedido, a mensagem é reenviada por aqui). */
+ *  sem tool calling nativo — descoberto no 1.º pedido, a mensagem é reenviada por aqui). Sem pasta
+ *  aberta na app desktop, o Co-Dev cria-a primeiro (ADR-0017). */
 const chat = async (q: string, images?: AgentImage[]): Promise<void> => {
   const c = agentChat();
+  // D4: with a folder open, «create a new project…» makes it beside and the conversation moves to it
+  if (c.available() && wantsNewProject(q)) {
+    const r = await newProjectBeside(q);
+    if (r.kind === "opened") {
+      await agentChat().send(q, images, { echoed: true, text: besideContext(q, r.made, r.previous) });
+      return;
+    }
+    if (r.kind !== "question") return; // failed, busy or Co-Devs still working (the card says why)
+    if (await agentChat().send(q, images, { echoed: true })) return; // not a new project after all: here
+    return liveChat(q, { echoed: true });
+  }
+  if (!c.available() && onlyFolderMissing()) {
+    const r = await autoProject.prepare(q, { showUser: true });
+    if (r.kind === "opened") {
+      await agentChat().send(q, images, { echoed: true, text: continuation(q, r.made, r.history) });
+      return;
+    }
+    if (r.kind === "question") return liveChat(q, { echoed: true }); // a pergunta solta: respondida sem criar nada
+    return; // falhou (o cartão diz porquê) ou já há uma a preparar
+  }
   // H5c: images go only to the agent v2 (the old harness is text): said, and the text goes on
   if (!c.available()) {
     if (images?.length) bridge.toast(imageCopy("imagesNeedAgent"));
-    return liveChat(q);
+    // D3: never in silence — the first time in this conversation, why there are no tools and what solves it
+    const r = c.missing();
+    if (!r || !notice.first(r)) return liveChat(q);
+    userBubble(q);
+    chatCard("co-dev", engineReasonHtml(reasonT, r, reasonParams()));
+    return liveChat(q, { echoed: true });
   }
   if (await c.send(q, images)) return;
+  notice.first("tools"); // the agent said the model has no tools (`noNativeTools`)
   return liveChat(q, { echoed: true }); // o agente já mostrou a mensagem
+};
+
+/** ADR-0017 D4: o projecto novo ao lado da pasta aberta. Nunca com Co-Devs a trabalhar nela (abrir outra pasta
+ *  tirava-lhes o chão): o cartão diz quantos e nada se cria. */
+const newProjectBeside = async (
+  q: string,
+): Promise<{ kind: "opened"; made: CreatedProject; previous: string } | { kind: "question" | "failed" | "busy" | "working" }> => {
+  const previous = bridge.diskRoot() ?? "";
+  const working = codevSessions.slots().filter((s) => s.running).length;
+  if (working) {
+    userBubble(q);
+    chatCard("co-dev", `<div class="cdv-auto-project">${autoProjectT("busyBeside", { n: working, previous: esc(previous) })}</div>`);
+    return { kind: "working" };
+  }
+  await bridge.flushSave().catch(() => undefined); // what the editor shows is on disk before the folder changes
+  const r = await autoProject.prepare(q, { showUser: true, beside: previous });
+  return r.kind === "opened" ? { kind: "opened", made: r.made, previous } : { kind: r.kind };
+};
+
+/* ADR-0017 D3: nunca em silêncio — a razão por que o Co-Dev responde sem ferramentas, uma vez por conversa, com a acção
+   que a resolve; o `/project` sem backlog manda ao `/backlog`; a pasta dos projectos nas Definições */
+const reasonT = translator(CODEV_ENGINE_REASON_MESSAGES);
+const notice = makeNoticeOnce();
+const reasonParams = (): { provider: string; model: string } => {
+  const k = bridge.monolith.activeProvider;
+  const p = (bridge.providers() as unknown as Record<string, { name?: string }>)[k];
+  return { provider: p?.name || k, model: activeModel() || k };
+};
+/** `.dxtutor/backlog.json` no FS da página ou, se a página ainda não o releu, no disco. */
+const hasBacklogDraft = async (): Promise<boolean> => {
+  if (bridge.files()[bridge.root() + BACKLOG_DRAFT]) return true;
+  const disk = bridge.diskRoot();
+  return disk ? autoProjectGateway.fileExists(`${disk.replace(/[\\/]+$/, "")}/${BACKLOG_DRAFT}`) : true;
+};
+const backlogOrDraftFirst = async (q: string): Promise<boolean> => {
+  if (backlogCommand(q) === "project" && !(await hasBacklogDraft())) {
+    userBubble(q);
+    chatCard("co-dev", projectNeedsBacklogHtml(reasonT, BACKLOG_DRAFT));
+    return true;
+  }
+  return codevSessions.backlog(q);
+};
+/** A secção das Definições (só no desktop): lê a pasta dos projectos e redesenha-se depois de mudar. */
+const projectsHomeSection = (host: HTMLElement): void => {
+  if (!bridge.isDesktop()) return;
+  const draw = (home: Parameters<typeof projectsHomeHtml>[1]): void => {
+    host.innerHTML = projectsHomeHtml(reasonT, home);
+  };
+  draw(null);
+  void autoProjectGateway.home().then(draw, () => draw(null));
+};
+const redrawProjectsHome = (): void => {
+  const host = document.querySelector<HTMLElement>(".cdv-projects-home-host");
+  if (host) projectsHomeSection(host);
 };
 
 /* ───── the wired engine (codev.ts publishes these onto window) ───── */
@@ -642,7 +763,10 @@ export const codevEngine = {
   chat,
   /** A modebar mudou: vale para todas as sessões abertas (o modo é um só). */
   agentModeChanged: (mode: string): void => codevSessions.chats().forEach((c) => c.modeChanged(mode)),
-  agentReset: (): void => codevSessions.resetCurrent(),
+  agentReset: (): void => {
+    notice.reset();
+    codevSessions.resetCurrent();
+  },
   /** `/retomar`: lista e retoma uma conversa anterior do agente v2 (se disponível). */
   agentResume: (): Promise<void> | null => (agentChat().available() ? agentChat().resumeMenu() : null),
   /** `/plano <pedido>` e `/reverter` (agente v2). */
@@ -660,11 +784,42 @@ export const codevEngine = {
   agentIssue: (r: { key: string; text: string; scope: string[]; template: string; project?: string }): Promise<boolean> | null =>
     agentChat().available() ? codevSessions.issue(r) : null,
   /** `/backlog <contexto>` and `/project <contexto>` (toolset 11): a backlog session. `null` without the agent v2. */
-  agentBacklog: (q: string): Promise<boolean> | null => (agentChat().available() ? codevSessions.backlog(q) : null),
+  agentBacklog: (q: string): Promise<boolean> | null => (agentChat().available() ? backlogOrDraftFirst(q) : null),
   /** `/debug <symptom>` (A1, toolset 22): a debugging session with the real debugger. `null` without the agent v2. */
   agentDebug: (q: string): Promise<boolean> | null => (agentChat().available() ? codevSessions.debug(q) : null),
   /** `/pricing <context>` (A2, toolset 23): a pricing session. `null` without the agent v2. */
   agentPricing: (q: string): Promise<boolean> | null => (agentChat().available() ? codevSessions.pricing(q) : null),
+  /** ADR-0017: a `/comando` sem pasta aberta → o Co-Dev cria a pasta do projecto e volta a correr o comando. */
+  autoProject: autoProjectCommand,
+  /** ADR-0017: the first half of the chat path with no folder open (decide, make, open) — the self-test proves it in
+   *  the real app without running a model turn. */
+  autoPrepare: (q: string) => autoProject.prepare(q, { showUser: true }),
+  /** ADR-0017 D4: the first half of «a new project» with a folder open (make it beside, open it) — for the self-test. */
+  besidePrepare: (q: string) => newProjectBeside(q),
+  /** D3: a `/comando` que precisa do agente e não o tem: o que faz e porque não corre aqui, com a acção. */
+  whyNot: (command: string): string => {
+    const r = agentChat().missing() ?? "browser";
+    notice.first(r);
+    return engineReasonHtml(reasonT, r, { ...reasonParams(), command });
+  },
+  /** D3: o botão da razão — ligar o agente ou abrir uma pasta (escolher o modelo é do resíduo: `pickModel`). */
+  fixEngine: (on: string, pickModel: () => void): void => {
+    const r = parseEngineReason(on);
+    if (r === "provider" || r === "tools") pickModel();
+    else if (r === "legacy") {
+      bridge.enableAgentV2();
+      bridge.toast(reasonT("agentOn"));
+    } else if (r === "folder") void bridge.pickAndOpenFolder();
+  },
+  /** D3: «Escrever /backlog» — o texto no compositor, para a pessoa acrescentar o contexto. */
+  prefill: (text: string): void => composerAsk(text, [], false),
+  /** D3: a pasta dos projectos nas Definições (o host é preenchido de forma assíncrona; só no desktop). */
+  projectsHome: projectsHomeSection,
+  pickProjectsHome: (): void => void autoProjectGateway.pickHome().then((ok) => ok && redrawProjectsHome()),
+  resetProjectsHome: (): void => {
+    autoProjectGateway.resetHome();
+    redrawProjectsHome();
+  },
 };
 
 /* the proposals of `/backlog` and `/project` go to the conversation of the session that made them */

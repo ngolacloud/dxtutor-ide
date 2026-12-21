@@ -22,6 +22,46 @@ pub async fn git_changes(root: String) -> Result<Vec<tutor_eval::git::GitChange>
         .map_err(|e| format!("git task failed: {e}"))
 }
 
+/// ADR-0012: the commit graph's raw records of the repository `root` is in — the checked-out branch, the last
+/// `tutor_eval::gitwork::graph::MAX_COMMITS` commits of every ref with their files, the branches and the tags
+/// (peeled). Read-only; the page ran `git log` and `git for-each-ref` itself before.
+#[tauri::command]
+pub async fn git_graph(root: String) -> Result<tutor_eval::gitwork::graph::Graph, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        tutor_eval::gitwork::graph::graph(Path::new(&root), tutor_eval::gitwork::graph::MAX_COMMITS)
+    })
+    .await
+    .map_err(|e| format!("git task failed: {e}"))
+}
+
+/// ADR-0012: the opened folder's place in its repository and what differs from `HEAD` under it
+/// (`tutor_eval::gitwork::opened`), or `None` when it is not in a repository. Read-only; the page ran
+/// `git rev-parse` and `git status` itself before.
+#[tauri::command]
+pub async fn git_opened(
+    root: String,
+) -> Result<Option<tutor_eval::gitwork::opened::Opened>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        tutor_eval::gitwork::opened::opened(Path::new(&root))
+    })
+    .await
+    .map_err(|e| format!("git task failed: {e}"))
+}
+
+/// ADR-0012: the `HEAD` text of each path (relative to `root`), in order — `None` where it is not a file in
+/// `HEAD`. One `git cat-file --batch` for them all. Read-only.
+#[tauri::command]
+pub async fn git_head_texts(
+    root: String,
+    paths: Vec<String>,
+) -> Result<Vec<Option<String>>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        tutor_eval::gitwork::opened::heads(Path::new(&root), &paths)
+    })
+    .await
+    .map_err(|e| format!("git task failed: {e}"))
+}
+
 /// SCM write op: add `path` to the index. Runs off the UI thread; surfaces git's stderr.
 #[tauri::command]
 pub async fn git_stage(root: String, path: String) -> Result<(), String> {
@@ -99,6 +139,94 @@ pub async fn git_checkout(root: String, branch: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn git_create_branch(root: String, name: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || gitops::create_branch(Path::new(&root), &name))
+        .await
+        .map_err(|e| format!("git task failed: {e}"))?
+        .map_err(|e| e.to_string())
+}
+
+/// ADR-0012: the Source Control commit — the index as it is, plus the pane's `paths` staged whole (`whole`)
+/// or when the index is empty; the secret scan first. Returns git's summary line.
+#[tauri::command]
+pub async fn git_commit_changes(
+    root: String,
+    message: String,
+    paths: Vec<String>,
+    whole: bool,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        gitops::commit_changes(Path::new(&root), &message, &paths, whole)
+    })
+    .await
+    .map_err(|e| format!("git task failed: {e}"))?
+    .map_err(|e| e.to_string())
+}
+
+/// ADR-0012: merge `src` into the current branch with a merge commit; conflicts stay in progress (the
+/// three-way merge tab), any other failure is undone.
+#[tauri::command]
+pub async fn git_merge_branch(
+    root: String,
+    src: String,
+    message: String,
+) -> Result<tutor_eval::git::MergeOutcome, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        gitops::merge_branch(Path::new(&root), &src, &message)
+    })
+    .await
+    .map_err(|e| format!("git task failed: {e}"))?
+    .map_err(|e| e.to_string())
+}
+
+/// ADR-0012: the git identity that signs commits — of the folder `root` (its own config, then the global one), or
+/// the global one with no folder (`null`: read from the home folder). Read-only; unset fields are `null`.
+#[tauri::command]
+pub async fn git_identity(root: Option<String>) -> Result<tutor_eval::git::Identity, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = root.unwrap_or_else(|| crate::workspace::expand_home("~"));
+        gitops::identity(Path::new(&dir))
+    })
+    .await
+    .map_err(|e| format!("git task failed: {e}"))
+}
+
+/// The most commits `git_stamps` returns.
+const MAX_STAMPS: usize = 5000;
+
+/// ADR-0012: the last `max` commits of every ref with subject and time (ms), newest first — what the Project links
+/// to issues. Read-only; `max` is 1..=5000.
+#[tauri::command]
+pub async fn git_stamps(root: String, max: usize) -> Result<Vec<tutor_eval::git::Stamp>, String> {
+    let max = max.clamp(1, MAX_STAMPS);
+    tauri::async_runtime::spawn_blocking(move || gitops::stamps(Path::new(&root), max))
+        .await
+        .map_err(|e| format!("git task failed: {e}"))?
+        .map_err(|e| e.to_string())
+}
+
+/// ADR-0012: make the opened folder a repository on `main` (`git init -b main`).
+#[tauri::command]
+pub async fn git_init(root: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || gitops::init(Path::new(&root)))
+        .await
+        .map_err(|e| format!("git task failed: {e}"))?
+        .map_err(|e| e.to_string())
+}
+
+/// ADR-0012: an annotated tag on `HEAD` (the gitflow release/hotfix tag); an existing tag is refused.
+#[tauri::command]
+pub async fn git_tag(root: String, tag: String, message: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        gitops::tag_annotated(Path::new(&root), &tag, &message)
+    })
+    .await
+    .map_err(|e| format!("git task failed: {e}"))?
+    .map_err(|e| e.to_string())
+}
+
+/// ADR-0012: delete a merged branch (`git branch -d`, never `-D`): the end of a gitflow branch.
+#[tauri::command]
+pub async fn git_delete_branch(root: String, name: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || gitops::delete_branch(Path::new(&root), &name))
         .await
         .map_err(|e| format!("git task failed: {e}"))?
         .map_err(|e| e.to_string())

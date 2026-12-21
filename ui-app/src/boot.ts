@@ -165,7 +165,9 @@ document.addEventListener('click',()=>services.menus!.closeMenus());
 /* ═════════ EXPLORER (tree + sections) ═════════ */
 /* a árvore nasce vazia: o syncTree (features/explorer.ts) preenche-a com a pasta aberta (ADR-0006, R1a) */
 /* lidos por import (ADR-0004, U7j — eram window.ACTS/OVERFLOW/TREE) */
-export const TREE: { projects: { dir?: number; open?: number; children: Record<string, any> } }={projects:{dir:1,open:1,children:{}}};
+/** Um nó da árvore do explorador: uma pasta (`dir`, `children`, `dpath` no desktop) ou um ficheiro (`path`). */
+export interface TreeNode { dir?: number; open?: number | boolean; git?: string; path?: string; dpath?: string; children?: Record<string, TreeNode> }
+export const TREE: { projects: { dir?: number; open?: number; children: Record<string, TreeNode> } }={projects:{dir:1,open:1,children:{}}};
 
 /* o editor de demonstração v1 (DOCS, renderTabs/renderDocs/renderMinimap, agentShell, welcome) saiu: as
    features tabs/editor/codev são as donas (ADR-0006, R1a). Fica o atalho de teclado dos controlos de execução. */

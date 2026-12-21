@@ -8,6 +8,7 @@
 
 import { esc } from "../../../core";
 import { parseMarkdown, withoutImproved, type Block, type Inline } from "../domain/markdown";
+import { blockTargets, lineCount, targetLabel, type Target } from "../domain/suggestion";
 import type { DocState } from "../application/doc-session";
 import type { DiffRow } from "../../diff/domain/diff";
 import type { DocMsgKey } from "./doc-messages";
@@ -36,23 +37,31 @@ function inl(xs: Inline[]): string {
   }).join("");
 }
 
-/** Um bloco de código com números de linha, realce e «Copy». `idx` identifica-o para a cópia. */
-export function codeBlock(code: string, ext: string, hl: Hl, t: T, idx: number | null, from = 1, mark: number | null = null, canApply = false, applied: "applied" | "done" | null = null): string {
+/** Um bloco de código com números de linha, realce e «Copy». `idx` identifica-o para a cópia.
+ *  `o.at`: as linhas do ficheiro que a sugestão substitui — as linhas do bloco levam os números
+ *  REAIS e o rótulo leva ao sítio; `o.canReview`, o botão que a leva ao editor para se decidir lá. */
+export function codeBlock(code: string, ext: string, hl: Hl, t: T, idx: number | null, from = 1, mark: number | null = null, canApply = false, applied: "applied" | "done" | null = null, o: { at?: Target | null; canReview?: boolean } = {}): string {
   const rows = code.split("\n");
   if (rows.length > 1 && rows[rows.length - 1] === "") rows.pop();
-  const body = rows.map((l, i) => `<div class="cr-cl${mark === i + from ? " mark" : ""}"><span class="ln">${i + from}</span><span class="tx">${hl(l, ext) || " "}</span></div>`).join("");
+  const start = o.at ? o.at.from : from;
+  const body = rows.map((l, i) => `<div class="cr-cl${mark === i + start ? " mark" : ""}"><span class="ln">${i + start}</span><span class="tx">${hl(l, ext) || " "}</span></div>`).join("");
   const copy = idx === null ? "" : `<button class="cr-copy" data-action="cr:copy-block" data-on="${idx}" title="${esc(t("copy"))}">${esc(t("copy"))}</button>`;
-  /* uma sugestão já aplicada não se aplica outra vez: mostra o estado (feita = validada pelos testes) */
-  const apply = idx === null || !canApply ? ""
-    : applied ? `<span class="cr-mark-b ${applied}" title="${esc(t(applied === "done" ? "doneMarkTip" : "appliedMarkTip"))}">${esc(t(applied === "done" ? "doneMark" : "appliedMark"))}</span>`
-    : `<button class="cr-apply-b" data-action="cr:apply-block" data-on="${idx}" title="${esc(t("applyBlockTip"))}">${esc(t("applyBlock"))}</button>`;
-  return `<div class="cr-code notr">${idx === null ? "" : `<span class="cr-code-acts">${apply}${copy}</span>`}${body}</div>`;
+  const where = o.at ? `<button class="cr-at" data-action="cr:goto" data-on="${o.at.from}" title="${esc(t("blockAtTip"))}">${esc(targetLabel(o.at))}</button>` : "";
+  const review = o.at && o.canReview && idx !== null && !applied ? `<button class="cr-rev-b" data-action="cr:block-review" data-on="${idx}" title="${esc(t("blockReviewTip"))}">${esc(t("blockReview"))}</button>` : "";
+  /* uma sugestão já aplicada não se aplica outra vez: mostra o estado (feita = validada pelos testes).
+     O selo vale por si — também num bloco que se decide no editor, onde não há «Apply» pelo modelo. */
+  const seal = applied ? `<span class="cr-mark-b ${applied}" title="${esc(t(applied === "done" ? "doneMarkTip" : "appliedMarkTip"))}">${esc(t(applied === "done" ? "doneMark" : "appliedMark"))}</span>` : "";
+  const apply = idx === null || !canApply || applied ? "" : `<button class="cr-apply-b" data-action="cr:apply-block" data-on="${idx}" title="${esc(t("applyBlockTip"))}">${esc(t("applyBlock"))}</button>`;
+  /* com alvo, a decisão é no editor (a sugestão sabe onde vai): o «Apply» pelo modelo fica para os
+     blocos que não dizem o sítio */
+  const acts = `<span class="cr-code-acts">${where}${seal || review || apply}${copy}</span>`;
+  return `<div class="cr-code notr${o.at ? " at" : ""}">${idx === null ? "" : acts}${body}</div>`;
 }
 
 /** Blocos que não são código do ficheiro (comandos, saída): sem «Apply». */
 const NOT_CODE = new Set(["", "text", "txt", "bash", "sh", "shell", "console", "output", "plaintext", "diff", "json", "toml", "yaml", "yml", "markdown", "md"]);
 
-export function markdownHtml(blocks: Block[], hl: Hl, t: T, canApply = false, markOf: (code: string) => "applied" | "done" | null = () => null): string {
+export function markdownHtml(blocks: Block[], hl: Hl, t: T, canApply = false, markOf: (code: string) => "applied" | "done" | null = () => null, targets: (Target | null)[] = [], canReview = false): string {
   let codeIdx = 0;
   return blocks.map((b) => {
     switch (b.k) {
@@ -67,7 +76,8 @@ export function markdownHtml(blocks: Block[], hl: Hl, t: T, canApply = false, ma
       case "table":
         return `<div class="cr-tblw"><table class="cr-tbl"><thead><tr>${b.head.map((c) => `<th>${inl(c)}</th>`).join("")}</tr></thead><tbody>${b.rows.map((r) => `<tr>${r.map((c) => `<td>${inl(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
       case "code":
-        { const can = canApply && !b.open && !NOT_CODE.has(b.lang); return codeBlock(b.v, extOfLang(b.lang), hl, t, codeIdx++, 1, null, can, can ? markOf(b.v) : null); }
+        { const i = codeIdx++, can = canApply && !b.open && !NOT_CODE.has(b.lang), at = NOT_CODE.has(b.lang) ? null : targets[i] ?? null;
+          return codeBlock(b.v, extOfLang(b.lang), hl, t, i, 1, null, can, can || at ? markOf(b.v) : null, { at, canReview }); }
     }
   }).join("");
 }
@@ -75,6 +85,12 @@ export function markdownHtml(blocks: Block[], hl: Hl, t: T, canApply = false, ma
 /** Os blocos de código do documento, pela ordem (o «Copy» de cada um usa o índice). */
 export function docBlocks(s: DocState): Block[] {
   return parseMarkdown(s.status === "done" && s.improved ? withoutImproved(s.text) : s.text);
+}
+
+/** Onde vai cada bloco de código do documento (pela MESMA ordem do «Copy»): as linhas do ficheiro
+ *  que ele substitui, lidas do próprio bloco ou da prosa antes dele, ou `null`. */
+export function docTargets(s: DocState, blocks: Block[] = docBlocks(s)): (Target | null)[] {
+  return blockTargets(blocks, lineCount(s.original));
 }
 
 /* ───── o documento (Explain, revisão com IA, correcção) ───── */
@@ -156,14 +172,18 @@ function improvedCard(s: DocState, ui: DocUi, hl: Hl, t: T, ext: string, diff: D
 }
 
 export function docHtml(s: DocState, ui: DocUi, hl: Hl, t: T, ext: string, diff: DiffRow[] | null, ic: Icon, ctx: DocCtx): string {
+  const blocks = ui.view === "markdown" ? [] : docBlocks(s);
   const md = ui.view === "markdown"
     ? `<pre class="cr-raw notr">${esc(s.text)}</pre>`
-    : `<div class="cr-md">${markdownHtml(docBlocks(s), hl, t, ctx.canApply && (s.kind === "explain") && s.status !== "streaming", ctx.markOf)}</div>`;
+    : `<div class="cr-md">${markdownHtml(blocks, hl, t, ctx.canApply && (s.kind === "explain") && s.status !== "streaming", ctx.markOf, s.status === "streaming" ? [] : docTargets(s, blocks), ctx.canEditor)}</div>`;
   const back = s.back ? `<div class="cr-back"><button class="lnk" data-action="cr:back">${esc(t("back"))}</button></div>` : "";
   const writing = s.status === "streaming" ? `<div class="cr-writing"><span class="cr-dot"></span>${esc(t("writing"))}</div>` : "";
   const imp = s.status !== "streaming" && s.improved && diff ? improvedCard(s, ui, hl, t, ext, diff, ic, ctx) : "";
   const denied = s.denied ? `<div class="cr-note">${esc(t("denied"))}</div>` : "";
-  return `${back}${statusNote(s, t)}${s.text ? md : ""}${writing}${imp}${denied}`;
+  /* o bloco que foi ao editor: a correr, e o que lhe aconteceu (aceite, recusado, fora do sítio) */
+  const blk = s.inEditor && !s.improved ? `<div class="cr-note run"><span class="cr-spin"></span>${esc(t("inEditor"))}</div>`
+    : s.blockMsg ? `<div class="cr-note notr">${esc(s.blockMsg)}</div>` : "";
+  return `${back}${statusNote(s, t)}${blk}${s.text ? md : ""}${writing}${imp}${denied}`;
 }
 
 /* ───── a revisão interactiva (achados das regras) ───── */

@@ -15,8 +15,14 @@ use crate::gitx::{self, git, Stash, StashOp, Worktree, WorktreeOp};
 
 /// Multi Co-Dev, phase 3: a worktree per Co-Dev issue session.
 pub mod codev;
+/// ADR-0012: the commit graph's raw records (the checked-out branch, the commits with their files, branches
+/// and tags), which the page read through the `exec`.
+pub mod graph;
 /// Multi Co-Dev, phase 4: the reviewed merge of an issue branch into the default branch.
 pub mod integrate;
+/// ADR-0012: the git of the opened folder (its place in the repository, its changes and their `HEAD` text),
+/// which the page read through the `exec`.
+pub mod opened;
 /// UI phase 7b: a pull request a person opens from the Source Control (stacked on another one, or not).
 pub mod prnew;
 /// Multi Co-Dev, phase 5: pushing an issue branch for a pull request (never forced, never the
@@ -427,6 +433,17 @@ pub fn stage_hunks(
 const UNDO_NS: &str = "refs/dxtutor/undo/";
 const UNDO_KEEP: usize = 50;
 const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+/// The ceiling of the untracked files a snapshot keeps (ADR-0013 S6.3): a file over 1 MiB, past 16 MiB in all or past
+/// 1000 files is not kept, and the restore's plan names it.
+const UNTRACKED_FILE_MAX: u64 = 1024 * 1024;
+const UNTRACKED_TOTAL_MAX: u64 = 16 * 1024 * 1024;
+const UNTRACKED_COUNT_MAX: usize = 1000;
+const UNDO_AUTHOR: [(&str, &str); 4] = [
+    ("GIT_AUTHOR_NAME", "dxtutor"),
+    ("GIT_AUTHOR_EMAIL", "undo@dxtutor.invalid"),
+    ("GIT_COMMITTER_NAME", "dxtutor"),
+    ("GIT_COMMITTER_EMAIL", "undo@dxtutor.invalid"),
+];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -454,6 +471,16 @@ pub struct UndoEntry {
     pub index: Option<String>,
     /// `git stash create` of the working tree (`None` when it was clean)
     pub worktree: Option<String>,
+    /// a commit with the untracked files git does not ignore (`git stash create` leaves them out; ADR-0013 S6.3).
+    /// `None`: there were none, or the snapshot is older than this
+    #[serde(default)]
+    pub untracked: Option<String>,
+    /// the files in [`Self::untracked`]
+    #[serde(default)]
+    pub untracked_files: Vec<String>,
+    /// the untracked files over the ceiling, with why: NOT kept
+    #[serde(default)]
+    pub untracked_skipped: Vec<String>,
 }
 
 /// The exact git commands a restore runs (shown in the approval dialog, then run as they are).
@@ -503,9 +530,83 @@ fn undo_refs(root: &Path) -> Result<Vec<(u32, String)>, String> {
     Ok(v)
 }
 
+fn mib(n: u64) -> String {
+    format!("{:.1} MiB", n as f64 / (1024.0 * 1024.0))
+}
+
+/// The untracked files git does not ignore, kept as a commit (through an index of its own: the person's index does
+/// not change), within the ceiling. Returns the commit, the files it has and the ones left out, with why.
+struct Untracked {
+    commit: Option<String>,
+    files: Vec<String>,
+    skipped: Vec<String>,
+}
+
+fn untracked_commit(root: &Path) -> Result<Untracked, String> {
+    let listed = git(root, &["ls-files", "--others", "--exclude-standard", "-z"])?;
+    let mut files: Vec<&str> = listed.split('\0').filter(|p| !p.is_empty()).collect();
+    files.sort_unstable();
+    let (mut kept, mut skipped) = (Vec::new(), Vec::new());
+    let mut total = 0u64;
+    for p in files {
+        let Ok(meta) = std::fs::symlink_metadata(root.join(p)) else {
+            continue;
+        };
+        if !(meta.is_file() || meta.file_type().is_symlink()) {
+            skipped.push(format!("{p} (not a file)"));
+        } else if meta.len() > UNTRACKED_FILE_MAX {
+            skipped.push(format!(
+                "{p} ({} > {})",
+                mib(meta.len()),
+                mib(UNTRACKED_FILE_MAX)
+            ));
+        } else if kept.len() >= UNTRACKED_COUNT_MAX {
+            skipped.push(format!("{p} (past {UNTRACKED_COUNT_MAX} files)"));
+        } else if total + meta.len() > UNTRACKED_TOTAL_MAX {
+            skipped.push(format!("{p} (past {} in all)", mib(UNTRACKED_TOTAL_MAX)));
+        } else {
+            total += meta.len();
+            kept.push(p.to_string());
+        }
+    }
+    if kept.is_empty() {
+        return Ok(Untracked {
+            commit: None,
+            files: kept,
+            skipped,
+        });
+    }
+    let rel = git(root, &["rev-parse", "--git-path", "dxtutor-undo.index"])?;
+    let index = root.join(rel.trim());
+    let _ = std::fs::remove_file(&index);
+    let ix = index.display().to_string();
+    let made = (|| -> Result<String, String> {
+        let env = [("GIT_INDEX_FILE", ix.as_str())];
+        for chunk in kept.chunks(200) {
+            let mut a: Vec<&str> = vec!["update-index", "--add", "--"];
+            a.extend(chunk.iter().map(String::as_str));
+            gitx::run(root, &a, &env)?;
+        }
+        let tree = gitx::run(root, &["write-tree"], &env)?.trim().to_string();
+        Ok(gitx::run(
+            root,
+            &["commit-tree", &tree, "-m", "dxtutor undo: untracked files"],
+            &UNDO_AUTHOR,
+        )?
+        .trim()
+        .to_string())
+    })();
+    let _ = std::fs::remove_file(&index);
+    Ok(Untracked {
+        commit: Some(made?),
+        files: kept,
+        skipped,
+    })
+}
+
 /// Records the repository's state before `label` and returns it. Kept as a commit under
-/// `refs/dxtutor/undo/<n>` whose tree is the index and whose parents are HEAD and the working-tree
-/// stash, so `git gc` keeps everything a restore needs. The newest 50 are kept.
+/// `refs/dxtutor/undo/<n>` whose tree is the index and whose parents are HEAD, the working-tree stash and the untracked
+/// files' commit, so `git gc` keeps everything a restore needs. The newest 50 are kept.
 pub fn undo_snapshot(root: &Path, label: &str) -> Result<UndoEntry, String> {
     let label: String = label
         .chars()
@@ -541,6 +642,11 @@ pub fn undo_snapshot(root: &Path, label: &str) -> Result<UndoEntry, String> {
     } else {
         None
     };
+    let Untracked {
+        commit: untracked,
+        files: untracked_files,
+        skipped: untracked_skipped,
+    } = untracked_commit(root)?;
     let existing = undo_refs(root)?;
     let id = existing.last().map(|(n, _)| n + 1).unwrap_or(1);
     let entry = UndoEntry {
@@ -552,6 +658,9 @@ pub fn undo_snapshot(root: &Path, label: &str) -> Result<UndoEntry, String> {
         refs,
         index: index.clone(),
         worktree: worktree.clone(),
+        untracked: untracked.clone(),
+        untracked_files,
+        untracked_skipped,
     };
     let json = serde_json::to_string(&entry).map_err(|e| e.to_string())?;
     let tree = match &index {
@@ -560,18 +669,12 @@ pub fn undo_snapshot(root: &Path, label: &str) -> Result<UndoEntry, String> {
             .unwrap_or_else(|| EMPTY_TREE.to_string()),
     };
     let mut args: Vec<String> = vec!["commit-tree".into(), tree, "-m".into(), json];
-    for p in [head_sha, worktree].into_iter().flatten() {
+    for p in [head_sha, worktree, untracked].into_iter().flatten() {
         args.push("-p".into());
         args.push(p);
     }
     let a: Vec<&str> = args.iter().map(String::as_str).collect();
-    let env = [
-        ("GIT_AUTHOR_NAME", "dxtutor"),
-        ("GIT_AUTHOR_EMAIL", "undo@dxtutor.invalid"),
-        ("GIT_COMMITTER_NAME", "dxtutor"),
-        ("GIT_COMMITTER_EMAIL", "undo@dxtutor.invalid"),
-    ];
-    let commit = gitx::run(root, &a, &env)?.trim().to_string();
+    let commit = gitx::run(root, &a, &UNDO_AUTHOR)?.trim().to_string();
     git(root, &["update-ref", &format!("{UNDO_NS}{id}"), &commit])?;
     if existing.len() + 1 > UNDO_KEEP {
         for (n, _) in existing.iter().take(existing.len() + 1 - UNDO_KEEP) {
@@ -608,8 +711,9 @@ fn q(s: &str) -> String {
 
 /// What restoring snapshot `id` will run: put every recorded branch and tag back, HEAD back on its
 /// branch (or detached at its commit), the working tree back to the stash (or to HEAD when it was
-/// clean) and the index back to its tree. Branches created after the snapshot are left alone;
-/// untracked files are not touched.
+/// clean), the untracked files it kept back in place (ADR-0013 S6.3; the index does not change for them) and the index
+/// back to its tree. Branches created after the snapshot are left alone; an untracked file created after it is not
+/// touched, unless the restore writes a recorded file over it — then the snapshot the restore takes first keeps it.
 pub fn undo_plan(root: &Path, id: u32) -> Result<UndoPlan, String> {
     let entry = undo_list(root)?
         .into_iter()
@@ -642,10 +746,24 @@ pub fn undo_plan(root: &Path, id: u32) -> Result<UndoPlan, String> {
         .map(|w| format!("{w}^{{tree}}"))
         .unwrap_or_else(|| sha.clone());
     cmds.push(vec!["read-tree".into(), "--reset".into(), "-u".into(), wt]);
+    if let Some(u) = entry
+        .untracked
+        .as_ref()
+        .filter(|_| !entry.untracked_files.is_empty())
+    {
+        let mut c: Vec<String> = vec![
+            "restore".into(),
+            format!("--source={u}"),
+            "--worktree".into(),
+            "--".into(),
+        ];
+        c.extend(entry.untracked_files.iter().cloned());
+        cmds.push(c);
+    }
     if let Some(ix) = &entry.index {
         cmds.push(vec!["read-tree".into(), ix.clone()]);
     }
-    let display = cmds
+    let mut display = cmds
         .iter()
         .map(|c| {
             format!(
@@ -655,6 +773,9 @@ pub fn undo_plan(root: &Path, id: u32) -> Result<UndoPlan, String> {
         })
         .collect::<Vec<_>>()
         .join("\n");
+    for f in &entry.untracked_skipped {
+        display.push_str(&format!("\n# not kept (untracked, over the ceiling): {f}"));
+    }
     Ok(UndoPlan {
         entry,
         commands: cmds,
@@ -764,10 +885,26 @@ pub fn branch_files(root: &Path, branch: &str) -> Result<Vec<String>, String> {
 /// The files the given commits changed (`git show --name-only`), each once, sorted; commits that
 /// do not exist are skipped. At most 200 commits are read.
 pub fn commit_files(root: &Path, shas: &[String]) -> Result<Vec<String>, String> {
+    shown_files(root, shas, false)
+}
+
+/// Like [`commit_files`], but the paths are relative to `dir` and only the files under it count
+/// (`--relative`): for a folder that is not the top of its repository — a project of a workspace —
+/// the same paths its change sets use (Q3 phase 3).
+pub fn commit_files_under(dir: &Path, shas: &[String]) -> Result<Vec<String>, String> {
+    shown_files(dir, shas, true)
+}
+
+fn shown_files(dir: &Path, shas: &[String], relative: bool) -> Result<Vec<String>, String> {
     let mut files = std::collections::BTreeSet::new();
     for sha in shas.iter().take(200) {
         let r = gitx::check_rev(sha)?;
-        if let Ok(text) = git(root, &["show", "--name-only", "--format=", r, "--"]) {
+        let mut args = vec!["show", "--name-only", "--format="];
+        if relative {
+            args.push("--relative");
+        }
+        args.extend([r, "--"]);
+        if let Ok(text) = git(dir, &args) {
             files.extend(name_lines(&text));
         }
     }
@@ -1528,6 +1665,92 @@ mod tests {
         assert!(undo_plan(d.path(), 99).is_err());
     }
 
+    /// ADR-0013 S6.3: an untracked file (not ignored) is part of what a snapshot keeps, and a restore never loses one.
+    #[test]
+    fn undo_keeps_the_untracked_files() {
+        let d = repo();
+        commit(d.path(), "a.txt", "one\n", "feat: one");
+        std::fs::write(d.path().join("new.txt"), "my work, never added\n").unwrap();
+        std::fs::create_dir_all(d.path().join("src")).unwrap();
+        std::fs::write(d.path().join("src/mod.rs"), "pub fn f() {}\n").unwrap();
+        std::fs::write(d.path().join(".gitignore"), "target/\n").unwrap();
+        std::fs::create_dir_all(d.path().join("target")).unwrap();
+        std::fs::write(d.path().join("target/out.bin"), "build output\n").unwrap();
+        let snap = undo_snapshot(d.path(), "discard").unwrap();
+        assert_eq!(
+            snap.untracked_files,
+            vec![".gitignore", "new.txt", "src/mod.rs"],
+            "the ignored ones are not kept"
+        );
+        // an operation lost them
+        std::fs::remove_file(d.path().join("new.txt")).unwrap();
+        std::fs::remove_dir_all(d.path().join("src")).unwrap();
+        let plan = undo_plan(d.path(), snap.id).unwrap();
+        assert!(
+            plan.display.contains("git restore --source="),
+            "{}",
+            plan.display
+        );
+        undo_restore(d.path(), snap.id).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(d.path().join("new.txt")).unwrap(),
+            "my work, never added\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(d.path().join("src/mod.rs")).unwrap(),
+            "pub fn f() {}\n"
+        );
+        // they come back untracked: the index is the one recorded
+        assert_eq!(out(d.path(), &["diff", "--cached", "--name-only"]), None);
+    }
+
+    /// ADR-0013 S6.3, measured: the restore's `read-tree --reset -u` writes over an untracked file in its way. The
+    /// snapshot the restore takes first keeps it, so undoing the undo brings it back.
+    #[test]
+    fn an_untracked_file_a_restore_writes_over_comes_back_with_the_undo_of_the_undo() {
+        let d = repo();
+        commit(d.path(), "a.txt", "v1\n", "feat: a");
+        let snap = undo_snapshot(d.path(), "rm a").unwrap();
+        g(d.path(), &["rm", "-q", "a.txt"]);
+        g(d.path(), &["commit", "-q", "-m", "chore: rm a"]);
+        std::fs::write(d.path().join("a.txt"), "MY UNTRACKED WORK\n").unwrap();
+        let before = undo_restore(d.path(), snap.id).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(d.path().join("a.txt")).unwrap(),
+            "v1\n"
+        );
+        assert_eq!(before.untracked_files, vec!["a.txt"]);
+        undo_restore(d.path(), before.id).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(d.path().join("a.txt")).unwrap(),
+            "MY UNTRACKED WORK\n"
+        );
+    }
+
+    /// The ceiling is said: a file over it is not kept, and the plan names it.
+    #[test]
+    fn an_untracked_file_over_the_ceiling_is_named_not_kept() {
+        let d = repo();
+        commit(d.path(), "a.txt", "one\n", "feat: one");
+        std::fs::write(d.path().join("small.txt"), "kept\n").unwrap();
+        std::fs::write(
+            d.path().join("big.bin"),
+            vec![7u8; (UNTRACKED_FILE_MAX + 1) as usize],
+        )
+        .unwrap();
+        let snap = undo_snapshot(d.path(), "op").unwrap();
+        assert_eq!(snap.untracked_files, vec!["small.txt"]);
+        assert_eq!(snap.untracked_skipped.len(), 1);
+        assert!(
+            snap.untracked_skipped[0].starts_with("big.bin"),
+            "{:?}",
+            snap.untracked_skipped
+        );
+        let plan = undo_plan(d.path(), snap.id).unwrap();
+        assert!(plan.display.contains("# not kept"), "{}", plan.display);
+        assert!(plan.display.contains("big.bin"), "{}", plan.display);
+    }
+
     #[test]
     fn undo_keeps_the_newest_fifty() {
         let d = repo();
@@ -1600,6 +1823,32 @@ mod tests {
             vec!["g.txt", "h.txt"]
         );
         assert!(commit_files(d.path(), &["-p".into()]).is_err());
+    }
+
+    /// Q3 phase 3: from a folder inside the repository, a commit's files are relative to it and only its own.
+    #[test]
+    fn the_files_of_commits_under_a_folder() {
+        let d = repo();
+        std::fs::create_dir_all(d.path().join("apps/web/src")).unwrap();
+        std::fs::write(d.path().join("apps/web/src/cart.rs"), "c\n").unwrap();
+        std::fs::write(d.path().join("top.txt"), "t\n").unwrap();
+        g(d.path(), &["add", "-A"]);
+        g(d.path(), &["commit", "-qm", "feat: cart"]);
+        let sha = out(d.path(), &["rev-parse", "HEAD"]).unwrap();
+        let web = d.path().join("apps/web");
+        assert_eq!(
+            commit_files_under(&web, std::slice::from_ref(&sha)).unwrap(),
+            vec!["src/cart.rs"]
+        );
+        assert_eq!(
+            commit_files_under(d.path(), std::slice::from_ref(&sha)).unwrap(),
+            vec!["apps/web/src/cart.rs", "top.txt"]
+        );
+        assert_eq!(
+            commit_files(&web, &[sha]).unwrap(),
+            vec!["apps/web/src/cart.rs", "top.txt"]
+        );
+        assert!(commit_files_under(&web, &["--output=x".into()]).is_err());
     }
 
     #[test]

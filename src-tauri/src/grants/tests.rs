@@ -208,3 +208,32 @@ fn a_new_folder_is_made_only_inside_an_opened_one() {
     assert!(asked_folder(&parent.join("a"), Purpose::Open).is_err());
     assert!(asked_folder(Path::new("relative"), Purpose::CreateIn).is_err());
 }
+
+#[test]
+fn the_projects_folder_is_asked_about_itself_never_the_folder_above() {
+    let t = tempfile::tempdir().unwrap();
+    let real = std::fs::canonicalize(t.path()).unwrap();
+    let home = t.path().join("Projects");
+    // missing: the question is about Projects itself, not about the home folder above it
+    assert_eq!(
+        asked_folder(&home, Purpose::ProjectsHome).unwrap(),
+        real.join("Projects")
+    );
+    assert_eq!(asked_folder(&home, Purpose::CreateIn).unwrap(), real);
+    make_home(&real.join("Projects")).unwrap();
+    let g = Grants::in_memory();
+    g.grant(&real.join("Projects")).unwrap();
+    assert!(g.covers(&real.join("Projects/dns-cli")));
+    assert!(
+        !g.covers(&real.join("other")),
+        "only the projects folder is granted"
+    );
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&real, real.join("link")).unwrap();
+        assert!(
+            make_home(&real.join("link")).is_err(),
+            "never through a symlink"
+        );
+    }
+}

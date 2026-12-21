@@ -45,7 +45,7 @@ read-only sobre código de produção; só se acrescentou documentação e
 | E09 | Crates misturam contratos e implementações | ✅ confirmado (dimensão) | `tutor-eval` 27 fich./12 k linhas; §2 |
 | E10 | `build` = só `tauri build`, sem `beforeBuildCommand`; release não corre `ui:build` | ✅ confirmado | `package.json`, `tauri.conf.json`, `build.yml` |
 | E11 | CI só em tags `v*`/manual; `cargo test` em `src-tauri`; sem suites frontend | ✅ confirmado | `.github/workflows/build.yml` |
-| E12 | `tutor-track` converte erros em `false`/vazio/linhas descartadas | 🟡 a confirmar (Etapa 3) | `sqlite.rs` (349 linhas) — só 1 sinal óbvio (`unwrap_or(0)`); auditar na extracção |
+| E12 | `tutor-track` converte erros em `false`/vazio/linhas descartadas | ✅ confirmado e corrigido (B1 do ADR-0012, 2026-12-16) | `sqlite.rs`: `record_attempt` dava «já existia» (`unwrap_or(0)`), `attempts_of`/`class_failures` davam vazio e descartavam linhas (`filter_map(Result::ok)`). O `Store` devolve agora `Result<_, StoreError>`; testes `a_failing_base_is_an_error_not_an_answer` e `a_row_that_cannot_be_read_is_an_error_not_dropped`. O crate ainda não tem consumidor (UI-AUDIT: o progresso do Learning Track está no LS `lt3`) |
 | E13 | Handlers inline; `unsafe-inline`; `dangerousDisableAssetCspModification: true` | ✅ confirmado | `tauri.conf.json:22–23`; onclick inline em `codev.ts`(27), `app.ts`(23)… |
 | E14 | `bridge.ts` decide aprovação de ferramentas no frontend | ✅ confirmado (presença) | `bridge.ts`; política a mover p/ backend (Etapa 5) |
 | E15 | Workspaces/ADRs simulados em strings do produto | ✅ confirmado (são dados) | caminhos `desktop/src/…` em conteúdo |
@@ -170,8 +170,7 @@ Cada etapa = uma sessão (`.claude/sessions/develop.md`).
 
 - **cargo/testes Rust não corridos** na Etapa 0 (custo). Primeira execução na
   Etapa 1/3; registar falhas preexistentes então.
-- **E12** (erros SQLite → vazio/false) requer leitura detalhada de
-  `tutor-track/src/sqlite.rs` + `tutor-board` na Etapa 3.
+- **E12** (erros SQLite → vazio/false): confirmado e corrigido no `tutor-track` (B1 do ADR-0012, 2026-12-16).
 - Selftest GUI headless tem limites conhecidos (uma corrida curta, janela real
   no desktop); PairCode/LLM ao vivo validam-se na máquina do utilizador.
 

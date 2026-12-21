@@ -3,11 +3,11 @@
 // e a vista do separador (a caixa de texto sobrevive a cada actualização).
 import { afterEach, beforeEach, describe, expect, it, test, vi } from "vitest";
 import { bootApp } from "./harness";
-import { acpCommand, MAX_ENTRIES, parsePermission, reduceUpdate, speaksAcp, stopNote, type AcpEntry } from "../src/features/agents/domain/acp";
+import { acpCommand, MAX_ENTRIES, parseAuthRefusal, parsePermission, reduceUpdate, speaksAcp, stopNote, type AcpEntry } from "../src/features/agents/domain/acp";
 import { makeAcpRuns } from "../src/features/agents/application/acp-service";
 import type { AcpBackend } from "../src/features/agents/application/ports";
 import type { AgentCli } from "../src/features/agents/domain/agents";
-import { makeAcpViews, transcriptHtml } from "../src/features/agents/ui/acp-view";
+import { authHtml, makeAcpViews, transcriptHtml } from "../src/features/agents/ui/acp-view";
 import { translator } from "../src/app/i18n";
 import { AGENTS_MESSAGES, type AgentsKey } from "../src/features/agents/ui/messages";
 
@@ -55,7 +55,10 @@ test("the command approved is the one the backend runs, and only installed entry
   expect(speaksAcp({ ...CLI, acp: null })).toBe(false);
 });
 
-function world(o: { approve?: boolean; auditFails?: boolean; startFails?: boolean; choose?: string | null } = {}) {
+function world(o: { approve?: boolean; auditFails?: boolean; startFails?: boolean; choose?: string | null; startErrors?: string[]; promptError?: string } = {}) {
+  const startErrors = [...(o.startErrors ?? [])];
+  const signIns: string[] = [];
+  let n = 0;
   const log: string[] = [];
   const audits: Record<string, unknown>[] = [];
   const toasts: string[] = [];
@@ -68,9 +71,15 @@ function world(o: { approve?: boolean; auditFails?: boolean; startFails?: boolea
     start: async (root, agent, command) => {
       log.push(`start ${root} ${agent} ${command}`);
       if (o.startFails) throw new Error("the agent exited: boom");
-      return { run: "acp-1", agent, label: "Gemini CLI", command, root };
+      const err = startErrors.shift();
+      if (err) throw new Error(err);
+      return { run: `acp-${++n}`, agent, label: "Gemini CLI", command, root };
     },
-    prompt: (run, text) => { log.push(`prompt ${run} ${text}`); return new Promise((r) => { finishTurn = r; }); },
+    prompt: (run, text) => {
+      log.push(`prompt ${run} ${text}`);
+      if (o.promptError) return Promise.reject(new Error(o.promptError));
+      return new Promise((r) => { finishTurn = r; });
+    },
     cancel: async (run) => { log.push(`cancel ${run}`); },
     review: async (run, call, d) => { log.push(`review ${run} ${call} ${d.map((x) => `${x.hunk}:${x.accept}`).join(",")}`); },
     permission: async (run, request, option) => { log.push(`permission ${run} ${request} ${option}`); },
@@ -86,9 +95,11 @@ function world(o: { approve?: boolean; auditFails?: boolean; startFails?: boolea
     notifier: { toast: (m) => toasts.push(m) },
     copy: tt,
     hunks: (session, review) => { log.push(`hunks ${session}`); reviewer = review; return { event: (e) => hunkEvents.push(e), close: () => log.push(`close ${session}`) }; },
+    signIn: async (agent) => { signIns.push(agent); },
+    cliOf: async (agent) => (agent === CLI.id ? CLI : undefined),
     now: () => 1000,
   });
-  return { acp, log, audits, toasts, hunkEvents, approvals, review: () => reviewer!, finish: (r: string) => finishTurn(r) };
+  return { acp, log, audits, toasts, hunkEvents, approvals, signIns, review: () => reviewer!, finish: (r: string) => finishTurn(r) };
 }
 
 test("starting asks with the exact command, audits before and with the result, and opens the editor review", async () => {
@@ -226,4 +237,57 @@ describe("ACP hunks in the real review (harness)", () => {
     expect(w.FS[w.ROOT + "src/a.rs"].content).toBe("fn a() {}\n");
     h.close();
   });
+});
+
+const REFUSAL = 'ACP_AUTH_REQUIRED: {"agent":"gemini-cli","label":"Gemini CLI","message":"Authentication required","methods":[{"id":"oauth-personal","name":"Log in with Google"}]}';
+
+test("ADR-0010 A1: a sign-in refusal is read with the agent, its words and its ways; other errors are not", () => {
+  const fb = { agent: "x", label: "X" };
+  expect(parseAuthRefusal(new Error(REFUSAL), fb)).toEqual({
+    agent: "gemini-cli", label: "Gemini CLI", message: "Authentication required", methods: [{ id: "oauth-personal", name: "Log in with Google" }],
+  });
+  expect(parseAuthRefusal("ACP_AUTH_REQUIRED: Please run /login", fb)).toEqual({ agent: "x", label: "X", message: "Please run /login", methods: [] });
+  expect(parseAuthRefusal(new Error("the agent exited: boom"), fb)).toBeNull();
+  expect(parseAuthRefusal(undefined, fb)).toBeNull();
+});
+
+test("ADR-0010 A1: an agent that asks for a sign-in waits for the person, who signs in in its program and tries again", async () => {
+  const w = world({ startErrors: [REFUSAL] });
+  const r = await w.acp.start(CLI);
+  expect(r).toMatchObject({ agent: "gemini-cli", stopped: true, auth: { message: "Authentication required" } });
+  expect(r!.id).toMatch(/^acp-auth-gemini-cli-/);
+  // no toast: the tab says it; no editor review was opened for a session that never started
+  expect(w.toasts).toEqual([]);
+  expect(w.log.filter((l) => l.startsWith("hunks"))).toEqual([]);
+  expect(w.audits.map((a) => a.outcome)).toEqual([undefined, "failed"]);
+  const html = authHtml(r!, tt);
+  expect(html).toContain('data-action="agents:acp-login"');
+  expect(html).toContain('data-action="agents:acp-retry"');
+  expect(html).toMatch(/never signs in for you/);
+  expect(html).toContain("Log in with Google");
+  expect(html).toMatch(/Login with Google/); // the Gemini CLI hint
+
+  await w.acp.signIn(r!.id);
+  expect(w.signIns).toEqual(["gemini-cli"]);
+  // signed in: trying again starts it the usual way (a new approval and audit), and the waiting card goes
+  const next = await w.acp.retry(r!.id);
+  expect(next?.id).toBe("acp-1");
+  expect(w.approvals).toHaveLength(2);
+  expect(w.acp.get(r!.id)).toBeUndefined();
+  expect(w.acp.runs().map((x) => x.id)).toEqual(["acp-1"]);
+});
+
+test("ADR-0010 A1: a sign-in that expires mid-conversation keeps the run and only says it", async () => {
+  const w = world({ promptError: REFUSAL });
+  await w.acp.start(CLI);
+  await w.acp.prompt("acp-1", "hi");
+  const r = w.acp.get("acp-1")!;
+  expect(r.stopped).toBe(false);
+  expect(r.busy).toBe(false);
+  expect(r.auth?.agent).toBe("gemini-cli");
+  expect(r.entries.at(-1)).toMatchObject({ kind: "note", tone: "error" });
+  // trying again on a live run only clears the request: the person sends the prompt again
+  expect((await w.acp.retry("acp-1"))?.id).toBe("acp-1");
+  expect(w.acp.get("acp-1")!.auth).toBeNull();
+  expect(w.approvals).toHaveLength(1);
 });

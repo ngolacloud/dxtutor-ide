@@ -120,11 +120,7 @@ pub fn source(store: &dyn Store, root: &Path) -> Source {
                     "Loki {} at {}, read-only{}",
                     l.version,
                     l.api.url,
-                    match l.api.auth {
-                        "keychain" => " (token in the keychain)",
-                        "vault" => " (token from Vault)",
-                        _ => "",
-                    }
+                    l.api.secret_note()
                 )),
                 notes: if n == 0 {
                     format!("no service in {SLO_FILE} declares a log selector")

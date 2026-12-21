@@ -572,6 +572,85 @@ fn current_branch(root: &Path) -> Option<String> {
         .map(str::to_string)
 }
 
+/// The options of `kubectl`/`oc`/`helm` whose value is the NEXT word (`-n prod`, `--context prod`): the subcommand is
+/// found past them (ADR-0013 S6.1 — before, `kubectl -n prod delete pod x` took `prod` for the verb and escaped).
+const VALUE_OPTIONS: &[&str] = &[
+    "-n",
+    "--namespace",
+    "--context",
+    "--cluster",
+    "--user",
+    "--kubeconfig",
+    "-s",
+    "--server",
+    "--token",
+    "--as",
+    "--as-group",
+    "--as-uid",
+    "--certificate-authority",
+    "--client-certificate",
+    "--client-key",
+    "--cache-dir",
+    "--tls-server-name",
+    "--request-timeout",
+    "--kube-context",
+    "--kube-apiserver",
+    "--kube-token",
+    "--kube-as-user",
+    "--kube-as-group",
+    "--kube-ca-file",
+    "--registry-config",
+    "--repository-config",
+    "--repository-cache",
+];
+
+/// The subcommand of `tool` in the (lowercase) words: the first word after it that is neither an option nor the value
+/// of one of [`VALUE_OPTIONS`].
+fn verb_of<'a>(w: &'a [String], tool: &str) -> Option<&'a str> {
+    let i = w
+        .iter()
+        .position(|a| a == tool || a.ends_with(&format!("/{tool}")))?;
+    let mut rest = w[i + 1..].iter();
+    while let Some(a) = rest.next() {
+        if a.starts_with('-') {
+            if !a.contains('=') && VALUE_OPTIONS.contains(&a.as_str()) {
+                rest.next();
+            }
+            continue;
+        }
+        return Some(a.as_str());
+    }
+    None
+}
+
+/// The verbs that only READ the cluster (a closed list, ADR-0013 S6.1): with one of them, a resource called `deploy`
+/// (`kubectl get deploy`) is not a deploy. An unknown verb is not here, and keeps asking.
+const KUBECTL_READS: &[&str] = &[
+    "get",
+    "describe",
+    "logs",
+    "top",
+    "explain",
+    "events",
+    "api-resources",
+    "api-versions",
+    "version",
+    "cluster-info",
+];
+const HELM_READS: &[&str] = &[
+    "list", "ls", "status", "get", "history", "show", "template", "lint", "search", "version",
+    "env",
+];
+
+/// Whether the command only reads the cluster, by its program and verb (`kubectl get`, `helm status`…).
+fn cluster_read(w: &[String], name: &str) -> bool {
+    match name {
+        "kubectl" | "oc" => verb_of(w, name).is_some_and(|v| KUBECTL_READS.contains(&v)),
+        "helm" => verb_of(w, name).is_some_and(|v| HELM_READS.contains(&v)),
+        _ => false,
+    }
+}
+
 /// The shared branches: a merge into one of them always asks (RF-G05).
 const SHARED_BRANCHES: &[&str] = &["main", "master", "develop", "staging", "production"];
 
@@ -589,10 +668,16 @@ fn irreversible(words: &[String]) -> Option<String> {
             .map(String::as_str)
     };
     let name = w.first().map(|n| base(n)).unwrap_or_default();
-    // deploys
-    if has("deploy")
-        || w.iter()
-            .any(|a| a == "deploy:prod" || a.starts_with("deploy:"))
+    // a program that only reads or prints never deploys or migrates: `ls deploy`, `grep -rn migrate`,
+    // `echo "make deploy"` name the word, they do not run it (none of SAFE runs another program)
+    if SAFE.contains(&name.as_str()) {
+        return None;
+    }
+    // deploys — a resource or release called `deploy` read by `kubectl get`/`helm status` is not one (S6.1)
+    if !cluster_read(&w, &name)
+        && (has("deploy")
+            || w.iter()
+                .any(|a| a == "deploy:prod" || a.starts_with("deploy:")))
     {
         return Some("faz deploy".into());
     }
@@ -601,7 +686,7 @@ fn irreversible(words: &[String]) -> Option<String> {
     {
         return Some(format!("{name}: deploy/alteração de infraestrutura"));
     }
-    if let Some(sub) = after("helm") {
+    if let Some(sub) = verb_of(&w, "helm") {
         if matches!(
             sub,
             "install" | "upgrade" | "uninstall" | "delete" | "rollback"
@@ -609,7 +694,7 @@ fn irreversible(words: &[String]) -> Option<String> {
             return Some(format!("helm {sub}: altera o cluster"));
         }
     }
-    if let Some(sub) = after("kubectl") {
+    if let Some(sub) = verb_of(&w, "kubectl").or_else(|| verb_of(&w, "oc")) {
         if matches!(
             sub,
             "apply"
@@ -731,6 +816,7 @@ fn assess_simple(words: &[String], redirects: &[String], at: At, out: &mut Asses
         .unwrap_or("");
     let joined = w.join(" ");
     let lower = joined.to_ascii_lowercase();
+    let lowered: Vec<String> = w.iter().map(|x| x.to_ascii_lowercase()).collect();
 
     if name.contains('$') || name.contains("(…)") {
         return out.raise(Risk::Unknown, "o nome do comando é dinâmico");
@@ -866,8 +952,14 @@ fn assess_simple(words: &[String], redirects: &[String], at: At, out: &mut Asses
                 Risk::Dangerous,
                 format!("{name} {sub}: apaga contentores/imagens/volumes"),
             ),
-        "kubectl" if matches!(sub, "delete" | "drain" | "replace") => {
-            out.raise(Risk::Dangerous, format!("kubectl {sub}"))
+        "kubectl" | "oc"
+            if matches!(
+                verb_of(&lowered, &name),
+                Some("delete" | "drain" | "replace")
+            ) =>
+        {
+            let v = verb_of(&lowered, &name).unwrap_or_default();
+            out.raise(Risk::Dangerous, format!("{name} {v}"))
         }
         "terraform" | "tofu" if matches!(sub, "destroy" | "apply") => {
             out.raise(Risk::Dangerous, format!("{name} {sub}"))

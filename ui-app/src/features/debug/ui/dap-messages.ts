@@ -22,6 +22,11 @@ export const DAP_MESSAGES = {
     assistRunning: "Running…", assistIdle: "No debugging session. Put breakpoints in the gutter (F9) and press F5: gdb runs the program and stops at them.",
     assistDesktop: "With a folder open in the desktop app, this panel also shows the commands that failed and the workspace errors.",
     startingGdb: "Starting gdb…", runningWait: "Running — waiting for a breakpoint or for the program to end…",
+    /* 2026-12-20: o pane era bilingue por acidente (metade em português no markup) — estes textos faltavam */
+    startDebug: "Start debugging (F5)", stateStopped: "Stopped", stateRunning: "Running", stateStarting: "Starting",
+    stoppedAt: "Stopped at", goToLine: "Go to this line", callStack: "Call stack", breakpoints: "Breakpoints",
+    noLocals: "No local variables at this point.", atLine: "line {n}", noBreakpoints: "Click the gutter or press {key} to add one.",
+    assistTitle: "Debug assistant",
     intro: "Step-by-step debugging with gdb (Rust, C, C++): in a Cargo project it builds and runs the binary; otherwise it asks for the executable. Put breakpoints in the gutter or with F9.",
   },
   ptAO: {
@@ -43,6 +48,10 @@ export const DAP_MESSAGES = {
     assistRunning: "A executar…", assistIdle: "Sem sessão de depuração. Põe breakpoints no gutter (F9) e carrega em F5: o gdb corre o programa e pára neles.",
     assistDesktop: "Com uma pasta aberta na app desktop, este painel mostra também os comandos que falharam e os erros do workspace.",
     startingGdb: "A arrancar o gdb…", runningWait: "A executar — à espera de um breakpoint ou do fim do programa…",
+    startDebug: "Começar a depurar (F5)", stateStopped: "Parado", stateRunning: "A correr", stateStarting: "A arrancar",
+    stoppedAt: "Parado em", goToLine: "Ir para esta linha", callStack: "Pilha de chamadas", breakpoints: "Breakpoints",
+    noLocals: "Sem variáveis locais neste ponto.", atLine: "linha {n}", noBreakpoints: "Clica no gutter ou carrega em {key} para acrescentar um.",
+    assistTitle: "Assistente de depuração",
     intro: "Depuração passo-a-passo com o gdb (Rust, C, C++): num projecto Cargo constrói e corre o binário; noutro, pergunta pelo executável. Põe breakpoints no gutter ou com F9.",
   },
 } satisfies Messages<string>;

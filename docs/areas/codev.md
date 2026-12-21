@@ -1,0 +1,319 @@
+# Co-Dev: o editor, a especificação, a porta guiada, o depurador e os tokens
+
+> Parte do `CLAUDE.md`, lida quando a tarefa toca esta área (mexer no agente v2 do Co-Dev (`features/codev`, `codev_agent`, `tutor_agent`): E1–E4b, /debug, /pricing, diff do turno, tokens, mensagens a meio do turno, mapa de agentes). As regras e os invariantes
+> de todo o repositório continuam no `CLAUDE.md` (ADR-0009 H9.6).
+
+### O `codev_agent` por módulos (ADR-0012 B2)
+
+O `src-tauri/src/codev_agent.rs` partiu-se por responsabilidades em `src-tauri/src/codev_agent/` (cada um um
+`use super::*;` e só o que o pai usa passa a `pub(super)`): `project_trust` (regras e confiança dos ficheiros do
+projecto), `file_claims` (reservas), `providers`, `issue_flow`, `rule_gates`, `decisions` (aprovar, rever hunks, modo,
+plano), `lifecycle` (histórico, interjeição, cancelar, fechar), `budget`, `hunk_gate`, `session_tools` (o que uma
+sessão nova leva), `turn_end` (o fim do turno e o diff), `turn_report` (o relatório e a validação do Auto) e
+`session_setup` (onde a sessão trabalha e o prompt). O `start`, o `send` e o que só eles usam ficam no pai. Uma
+mudança vai para o módulo do dono; os testes continuam `cargo test -p dxtutor-ide --lib codev_agent`.
+
+### O código só muda pelo editor (E1, conjunto 19, `docs/v2/RF-CODEV-STREAM.md` §10a)
+
+Regra do dono (2026-12-04): o Dev acompanha no editor o que o agente escreve, e nunca um ficheiro inteiro para
+mudar uma parte. O `write` só cria ficheiros (num que existe: `REWRITE_REFUSED`, salvo `rewrite: true` + `reason`,
+que pergunta SEMPRE ao humano); com os hunks ligados, o que um `bash` escreve é reposto e proposto como hunks
+(`tutor_agent::bash_review`, chamada `<bash>~n` com `via`), e só fica o aceite; a sessão à vista numa worktree
+segue-se ao vivo e, desde a W3, decide-se bloco a bloco num separador `codev-wt` sobre o ficheiro da worktree; um ficheiro
+novo vê-se a crescer num separador `codev-new` (`ui/proposal-tab.ts`); cada bloco diz porquê (`PendingCall.why`, a prosa
+do modelo antes da chamada). Os agentes externos escrevem no disco deles (o ACP é o
+caminho). **W1 (2026-12-13, `docs/v2/AUDIT-harness-2.md`):** o mesmo para `run_tests`/`lint`, as ferramentas MCP
+(`Tool::writes_by_process`) e os hooks `post_tool`/`stop` (`<id>~h<n>`; a revisão diz quem escreveu: `via_kind`); a
+validação do Auto corre na sandbox da sessão e repõe o que os testes escreveram (`Check.restored`). Ferramenta nova
+que corre um processo no projecto = `writes_by_process() -> true`. Testes: `cargo test -p tutor-agent bash_review
+run_checks --test hunks_loop --test flow --test tools`.
+
+### A especificação antes do código (E2, conjunto 20, `tutor_board::project::spec`)
+
+Engenharia, não vibe coding (decisão do dono, 2026-12-04): requisitos, regras, qualidade e decisões são ficheiros
+do projecto, revistos como código. `docs/spec/README.md` (o produto e o `## Contexto`: mercado, moeda, público,
+modelo de venda, onde corre, dados pessoais), `requirements.md` (`## RF-n — título`, `Prioridade:` MoSCoW, `Estado:`,
+`Regras:`, `Código:` — onde vive —, `Critérios:` em Dado/Quando/Então), `business-rules.md` (`RN-n`), `quality.md`
+(`RNF-n`: `Característica:` ISO/IEC 25010, `Métrica:`, `Verificação:`), `constraints.md` (`RT-n`) e
+`docs/adr/NNNN-*.md` (`Estado:`, Contexto, Decisão, Consequências). Chaves em português ou inglês.
+- **As regras são do Rust** (`spec::check`): ids únicos e no ficheiro do seu tipo, referências que existem, critérios
+  GWT, prioridade, característica/métrica/verificação, ADR com estado e secções, `Código:` de um RF implementado que
+  existe. O que só o humano sabe é `gap` (contexto por responder, prioridade em falta), nunca um palpite.
+- **Rastreio** (`spec::trace`): de um caminho, os RF cujo `Código:` o cobre, as RN que seguem e os OUTROS requisitos
+  que seguem as mesmas RN (onde a mudança pode partir algo) — e os ADR que os nomeiam.
+- **Co-Dev:** a `ide` do conjunto 20 (`IdeTool.spec`, `host_tools_v20` no lugar da 14) tem `spec.check`, `spec.show` e
+  `spec.trace` (este junta as issues do Project que nomeiam os ids); lê a especificação da árvore em que a sessão
+  trabalha (uma worktree, no Multi Co-Dev). O `/spec <contexto>` (comando embutido) pergunta primeiro, num só
+  `ask_human` (mercado, moeda, público, venda, onde corre, dados pessoais e a lei, metas de qualidade), e escreve só em
+  `docs/spec`/`docs/adr`, pelo editor (E1); o `/backlog` passa a nomear o RF de cada issue; a skill `specification`
+  diz para fazer `spec.trace` antes de mudar código. A vista na UI e a ligação issue↔RF (E2b), o reverso (E3) e a
+  porta guiada (E4) estão abaixo.
+- Testes: `cargo test -p tutor-board spec::`, `cargo test -p dxtutor-ide --lib ide_tool host_tools`,
+  `cargo test -p tutor-agent extensions::`.
+
+### A vista «Spec» e a ligação issue↔requisito (E2b, `spec::view`, `project_spec`)
+
+- **A vista** (separador «Spec» do Project, em todos os métodos; `features/project/domain/spec.ts`, `ui/spec-view.ts`,
+  catálogo `ui/spec-messages.ts`) desenha o `project_spec(root)` (só leitura; sem Project na pasta não o cria): a
+  especificação, os problemas do `spec::check` (cada um abre o ficheiro na linha), uma tabela por tipo (id, título,
+  prioridade, estado, código, critérios, `inferido`) e as issues de cada item — ligadas à mão ou que o nomeiam no texto
+  (`spec::view`, pela regra de `issue_requirements`). Lê ao abrir a vista, depois de cada operação e no «Reload»; a
+  leitura mais nova ganha.
+- **A ligação** é `update_issue` com `requirements` (coluna `issues.requirements`, migração 23): o store só aceita ids
+  `RF-n`/`RNF-n`/`RN-n`/`RT-n` (maiúsculas, sem repetidos; `requirement_ids`), não que existam na especificação (ela
+  muda nos ficheiros; a UI diz quando um não existe). Os requisitos de uma issue são os ligados e depois os que o
+  título, a história, a descrição e os critérios nomeiam (`issue_requirements`; a UI repete a regra em
+  `issueRequirementIds`). A revisão de integração (E4b) usa os ligados (`GateData.requirements`) mais os do texto.
+- **O prompt da issue leva-os** (`board::issue_requirement_refs` → `IssueData.requirements`, secção `{{requisitos}}`
+  entre os critérios e o método; um template do projecto sem o marcador recebe-a por cima do código): cada requisito
+  com o título, a prioridade, `inferido`, o `Código:`, os critérios (≤ 8) e os itens que segue (RN/RNF/RT/ADR, com o
+  título), lidos do `docs/spec` da pasta do PROJECTO no momento; um id que a especificação não tem diz-se («confirma com
+  `ask_human`»). No máximo 6 requisitos, linhas de 300 caracteres. Sem requisitos, nada (o custo das outras issues não
+  muda). O revisor de integração continua a receber os seus pelo `spec_note`.
+- Testes: `cargo test -p tutor-board migration_23 an_issue_links_the_requirements the_view_joins`,
+  `cargo test -p tutor-agent issue_prompt`, `cargo test -p dxtutor-ide --lib the_prompt_carries_the_issue_requirements`,
+  `tests/project.spec.test.ts`.
+
+### O processo da issue (`tutor_board::project::process`, `project_issue_process`)
+
+A secção «Process» do painel da issue mostra o percurso requisitos → arquitectura → implementação → testes →
+documentação → revisão, cada passo com o estado (`done`, `doing`, `attention`, `todo`) e os itens que o compõem (um
+código, bom/mau/só dito, o assunto e os argumentos; a frase é do catálogo `ui/process-messages.ts`). **Nada é
+estimado:** um passo sem dados diz que não há nada gravado; trabalho fora do IDE que não cita a issue não aparece.
+- **A regra é pura, no Rust** (`process::process(&Facts)`): requisitos (`issue_requirements` contra a especificação da
+  pasta do PROJECTO — existe, tem critérios, não é só inferido), arquitectura (os ADR que a issue ou os requisitos
+  nomeiam, e as regras do arquitecto da revisão mais recente), implementação (change sets, commits que a citam, ramo,
+  a coluna), testes (ficheiros de teste mudados, a prova do teste primeiro pelas linhas `tdd`/`red` —
+  `ProjectStore::tdd_reds` — quando o método a pede, a corrida mais recente dos commits ligados e as verificações da
+  revisão), documentação (`spec::follow` sobre os change sets, com o prefixo do projecto tirado no workspace H2) e
+  revisão (estado, veredicto, alta de segurança, aprovação funcional e a porta `integration::gate` de agora).
+- **O comando** `project_issue_process(root, key, project?)` (só leitura, async; `codev_review::process`) junta os
+  factos; a porta só se pergunta com ramo ou revisão (lê as pontas do git: `codev_review::facts`/`gate_of`). A UI
+  lê-o com o detalhe da issue (e depois de cada operação; «⟳» lê outra vez); uma resposta para outra issue não pinta;
+  um estado desconhecido lê-se como `todo` e um código desconhecido mostra-se como veio, nunca como bom.
+- Testes: `cargo test -p tutor-board process:: the_red_runs_of_an_issue`, `cargo test -p dxtutor-ide --lib
+  the_process_of_an_issue`, `tests/project.process.test.ts`.
+
+### A especificação do código que já existe (E3, `tutor_board::project::reverse`, `/reverse`)
+
+O reverso (a ideia da engenharia reversa para especificações — crédito ao projecto Reversa só pela ideia; nada do
+texto dele) é nativo e não precisa de outro conjunto de ferramentas: o `/reverse <contexto>` é um comando embutido e,
+ao expandi-lo, o `codev_agent::send` junta-lhe o plano que o anfitrião calcula da pasta em que a sessão trabalha
+(`reverse_plan_note`: `project_files` + tamanhos, `spec::load`, preços do `tutor_agent::cost::PRICES`).
+- **O plano é puro** (`reverse::plan`): as unidades (pastas debaixo dos contentores `src`/`crates`/`apps`…, divididas
+  enquanto passam de 60 ficheiros, no máximo 40; testes, vendored e gerados não contam), as fases — `scout`
+  (`docs/spec/README.md`), `modules` (`docs/spec/modules/<unidade>.md`), `rules` (RN e RF com o `Código:` real),
+  `architecture` (`docs/spec/architecture.md`, Mermaid de contexto e contentores, que o Studio importa), `quality`
+  (RNF, RT e ADR `Proposto`) e `review` (`spec.check` sem erros) —, as feitas (deduzidas dos ficheiros: parar e voltar
+  a escrever `/reverse` continua onde ficou) e a estimativa (intervalo de tokens e dólares por modelo) do que falta.
+- **O pedido** manda mostrar o plano e perguntar (`ask_human`, uma vez) antes de ler, fazer UMA fase por turno e parar,
+  escrever só documentos (pelo editor, E1), e marcar o que só se deduziu com `Confiança: inferida`, que o `spec.check`
+  dá como lacuna `INFERRED` até uma pessoa o confirmar.
+- Testes: `cargo test -p tutor-board reverse:: spec::`, `cargo test -p tutor-agent extensions::`,
+  `cargo test -p dxtutor-ide --lib the_reverse_plan extensions_status`.
+
+### A porta guiada (E4, conjunto 21, `codev_agent::guided_gate`)
+
+Regra do dono (2026-12-04): o Co-Dev muda código de PRODUÇÃO só para uma issue ou um requisito. Por projecto, ligada
+por omissão (`projects.guided`, migração 21; `Op::Settings{guided}`; caixa «Co-Dev guided» nas Settings do Project).
+- **A regra é do Rust:** no `send`, depois da política, das regras do arquitecto e dos papéis e ANTES das reservas, o
+  `guided_gate` recusa uma escrita (ou os hunks de um `bash`) num ficheiro de produção (`reverse::is_production`:
+  código-fonte que não é teste, documento, gerado nem vendored) quando a conversa não tem issue (`policy.origin.issue`)
+  nem ligação, e a recusa diz ao modelo o caminho: `spec.trace`/`spec.show`, `ask_human`, escrever o requisito em
+  `docs/spec/requirements.md`, `work.bind`. Testes e documentos mudam sem isto. Explain e Learning Track não passam
+  pelo Co-Dev: não são afectados.
+- **`ide` `work.bind`** (só no conjunto 21, `IdeTool.work`, `host_tools_v21`; o 20 passa a `toolset == 20`): pergunta
+  SEMPRE ao humano (não é leitura). `{"requirement": "RF-n"}` só se o requisito existir na especificação da árvore da
+  sessão (`spec_folder`: a worktree, no Multi Co-Dev) e tiver critérios — a ligação vale para a conversa;
+  `{"trivial": "<motivo>"}` (≤ 300 caracteres) vale só para o pedido actual (o `send` limpa-a). Os dois de uma vez, ou
+  nenhum, são recusados. A pergunta mostra o requisito e os critérios, ou o motivo; a decisão vai para a auditoria.
+- **Quem não é guiado:** uma sessão de conjunto < 21 (retoma como era), o projecto com a caixa desligada, e o Co-Dev
+  sem janela e as medições do harness (`StartSpec.unguided`: ninguém responde ao `work.bind`).
+- **A revisão de integração confirma que a especificação acompanhou a mudança (E4b, `spec::follow`, pura):** com a porta
+  ligada e um `docs/spec`, lido como o candidato o tem (a pasta do projecto na worktree temporária), cada achado fecha a
+  1.ª condição da porta (código `spec`, como uma regra do arquitecto partida) e o revisor não corre: `REQUIREMENT_MISSING`
+  (a issue nomeia — título, descrição, critérios — um `RF` que não existe), `CODE_NOT_RECORDED` (o `RF` da issue não cobre
+  nenhum ficheiro de produção mudado; diz-se uma vez, não um `UNTRACED` por ficheiro), `UNTRACED` (produção que nenhum
+  requisito cobre) e `SPEC_ERROR` (um erro do `spec::check` num ficheiro da especificação que a mudança tocou, ou num item
+  que lhe diz respeito). Ficam em `integration_reviews.spec` (migração 22; as revisões antigas têm `[]`). O revisor recebe
+  os requisitos que a mudança toca, com os critérios (`spec_note`), e um critério cumprido à custa de contradizer um
+  deles é `not_met`. A especificação lê-se no momento da revisão: ligar a porta depois não torna velha uma revisão feita.
+- Testes: `cargo test -p tutor-board guided migration_21 migration_22 is_production the_specification_follows
+  a_specification_that_did_not`, `cargo test -p dxtutor-ide --lib the_guided_gate toolset_21 host_tools
+  the_review_asks_that_the_specification`, `tests/project.gate.test.ts`, `tests/integration.test.ts`.
+
+### O depurador do Co-Dev (A1, conjunto 22, `/debug`, `tutor_eval::dapprobe`, `src-tauri/src/debug_tool.rs`)
+
+`/debug <sintoma>` abre SEMPRE uma conversa nova de depuração (`StartSpec.debug` → âmbito `debug`, gravado; a UI:
+`agent-chat.ts::debug`, `codev-sessions.ts::debug`, `domain/debug.ts`). O comando embutido (`extensions::DEBUG_COMMAND`;
+um `.dxtutor/commands/debug.md` substitui-o) é o método: reproduzir (um teste que falha; sem reprodução não se corrige),
+2–3 hipóteses, prová-las no depurador, a causa com a prova, a correcção no editor com o teste que a guarda, `run_tests`.
+- **A ferramenta `debug`** só existe nas sessões de depuração do conjunto ≥ 22 (`codev_agent::session_debug_tool`, depois
+  das ferramentas do anfitrião — ordem fixa); as outras conversas não pagam a definição. É construída DENTRO do `start`
+  porque usa a sandbox da sessão. Para a política é como o `run_tests` (corre código do projecto: Manual pergunta,
+  Assistido/Auto correm, «permitir sempre» serve; não cria checkpoint).
+- **Uma chamada = uma corrida** (`dapprobe::probe`, sobre o `dapc` do depurador do IDE): o `lldb-dap` arranca embrulhado
+  no bwrap da sessão (`OsSandbox::wrap`; medido: o ptrace funciona com `--unshare-pid`/`--unshare-net`), com o ambiente
+  da shell de login; breakpoints (≤ 10, com `condition`/`hit`), breakpoints de função (≤ 5; `rust_panic`) e expressões
+  (≤ 10); em cada paragem até `max_stops` (3, no máximo 10) guarda a pilha (8 do topo + até 6 do projecto mais abaixo,
+  com «…» no salto), as variáveis (um nível de filhos) e as expressões; depois termina o programa. Um vigia termina-o
+  passado o `timeout_secs` (60, 5–300) ou se a pessoa cancelar. Numa paragem fora do projecto (um panic na biblioteca)
+  as variáveis e expressões lêem-se no primeiro frame do projecto (o «Just My Code»).
+- **`test`** (Rust): `cargo test --no-run --message-format=json` na sandbox, `--list` de cada binário e
+  `dapprobe::pick_test` (o nome inteiro, ou o único que acaba em `::<nome>`; ambíguo ou ausente diz quais); corre com
+  `--exact <teste> --nocapture` na pasta do pacote. **`program`**: um executável dentro da pasta da sessão (canónico).
+  Caminhos com `..` que saiam dela são recusados (`debug_tool::inside`).
+- GOTCHA-lldb (medido com o lldb-dap do swiftly, LLVM 21): as variáveis Rust lêem-se bem, mas as EXPRESSÕES são à C — uma
+  fatia ou um Vec é `v.data_ptr[0]`/`v.length` (`v[0]` falha); a descrição da ferramenta e o `/debug` dizem-no. No frame do
+  `rust_panic` (biblioteca sem informação de depuração) o lldb devolve `<error>`: por isso o «Just My Code».
+- Testes: `cargo test -p tutor-eval dapprobe` (um programa C real: condição, variáveis, expressões, `max_stops`, o fim
+  por tempo), `cargo test -p dxtutor-ide debug_tool the_debug_tool_enters` (a aceitação: um projecto Cargo com um bug, o
+  teste depurado pelo nome DENTRO da sandbox, a paragem condicional com o valor errado e o panic lido no frame do teste;
+  salta sem lldb-dap ou cargo) e o caso do conjunto 22 em `tests/codev.agent-chat.test.ts`.
+
+### O preço do software (A2, conjunto 23, `/pricing`, `tutor_board::project::pricing`, `src-tauri/src/pricing_tool.rs`)
+
+`/pricing <contexto>` abre SEMPRE uma conversa nova de preço (âmbito `pricing`, `StartSpec.pricing`; a UI encaminha-o
+como o `/debug`, `codevEngine.agentPricing`). A skill embutida é o método: medir (`facts`), perguntar UMA vez
+(`ask_human`: quem paga, mercado e moeda, modelo de venda, taxas, margem, imposto, custos mensais, prazo), dimensionar
+(pontos do Project; o que não tem estimativa leva uma marcada `suposição`), pesquisar só o que falta com `web_fetch`
+(`pesquisa <URL> <AAAA-MM-DD>`; nunca um número de memória como pesquisa), fazer a conta com `estimate` (o modelo NUNCA
+a faz), escrever `docs/pricing/estimate.md` com `write` e verificá-lo com `check`. Regras (no Rust, puras, com testes):
+- `facts`: a especificação (requisitos por MoSCoW — `spec::priority`/`spec::built` —, critérios, os sem issue), o
+  Project (pontos por estado, abertos sem estimativa, velocidade dos sprints fechados por `reports::compute`; uma leitura
+  NUNCA cria o Project) e o código (linhas de produção e de testes, `reverse::is_production`).
+- `estimate`: horas por ponto em três valores (PERT: `(baixo + 4×provável + alto) ÷ 6`) OU da velocidade (`pessoas × h/dia × dias úteis
+  ÷ pontos por iteração`: o máximo dá o baixo, a média o provável, o mínimo o alto); taxa média = Σ taxa × parte (as
+  partes somam 1); custo = mão-de-obra × (1 + contingência) + extras; preço = custo ÷ (1 − margem) — margem SOBRE O
+  PREÇO, ≤ 95 %; imposto por cima; assinatura = (preço ÷ meses + mensais ÷ (1 − margem)) ÷ clientes × (1 + imposto).
+  Todos os erros de entrada de uma vez; devolve baixo/esperado/alto com as fórmulas.
+- `check`: cada linha de uma tabela com coluna «Fonte»/«Source» diz `medido`, `pessoa`, `pesquisa` (com URL e data, não
+  futura; mais de um ano = aviso) ou `suposição` (lista para a pessoa confirmar); sem tabela = erro. Lê só dentro da pasta.
+- A ferramenta é só de leitura (corre sem perguntar, também no modo plano); só nas sessões de preço do conjunto 23.
+- Testes: `cargo test -p tutor-board pricing`, `cargo test -p dxtutor-ide pricing`, `cargo test -p tutor-agent
+  extensions`, `tests/codev.agent-chat.test.ts` (conjunto 23).
+
+### O diff de um turno no chat (fase 3 do chat, `turn_diff`, `Checkpoints::turn_diff`, `features/codev/ui/turn-diff-panel.ts`)
+
+No fim de um turno que mudou ficheiros (não parado: esse é o `stop_review`), o anfitrião (`codev_agent::turn_diff`,
+depois da validação do Auto) compara o checkpoint do turno com a árvore de trabalho escrita AGORA como objecto git
+(`write-tree` com um índice temporário: o índice e os ramos do humano não mudam) e emite `AgentEvent::TurnDiff
+{checkpoint, tree, files: [{path, status A|M|D, added, removed (null = binário)}], more}` (no máximo 300 ficheiros). O
+cartão diz «N ficheiros alterados +A −R · Ver diferenças»; o painel `#td-side` vive na `.ebody` à direita do editor
+(classe `.td-split`, var `--td-w`, arrastável; como o `#cr-side` do Code review, por cima dele) e pede cada ficheiro a
+`codev_agent_turn_file(session, checkpoint, tree, path)` → `FileDiff {patch, before, after, binary, truncated}` (512 KB
+por lado; o `tree` tem de ser um id de árvore, o caminho relativo e sem `..`). O diff é o DESSE turno mesmo depois de
+outros mudarem os ficheiros; «Lado a lado» usa o `openDiff` do editor. Sem git, nada. Testes: `cargo test -p tutor-agent
+checkpoint`, `cargo test -p dxtutor-ide a_turn_that_changed`, `tests/codev.turn-diff.test.ts` e o caso da fase 3 em
+`tests/codev.agent-chat.test.ts`.
+
+### Tokens do agente v2 (fase 1)
+
+O primeiro pedido de uma conversa neste repositório desceu de ~17k para ~7k tokens
+(`cargo test -p dxtutor-ide --lib first_request_size -- --nocapture` mede-o). Desde a H9.6 do ADR-0009 o teste tem
+um TECTO de 28 KB (system + ferramentas; medido a 2026-12-16: 30 528 bytes antes de o `CLAUDE.md` se partir em
+`docs/areas/`, 25 557 depois): se o passar, o texto só de uma área sai do `CLAUDE.md`. Regras:
+- **Instruções do projecto** (`tutor_agent::context`): cada ficheiro até 12 KB entra inteiro; maior,
+  entra o início (~6 KB, cortado no fim de uma linha) e o índice dos títulos com o número da linha,
+  e o modelo lê a secção com `read` quando a tarefa lhe toca. O total é 32 KB. Logo, o que o Co-Dev
+  tem de saber SEMPRE vai no início do `CLAUDE.md` (o resto vive em `docs/areas/`, que o modelo lê quando precisa).
+- **Resultados**: `read` dá 500 linhas sem `limit` (28 KB no máximo), `grep` 150 linhas com o total,
+  `bash` 20k caracteres (sobretudo o fim), a rede do loop 30k; cada corte diz como pedir o resto.
+- **O mapa de um ficheiro longo** (conjunto 25, `tools::fs::file_map`, `codeintel::read_outliner`): um `read` sem
+  `offset`/`limit` de um ficheiro com mais de 500 linhas numa linguagem que o mapa sintáctico conhece (`codemap::outline`,
+  nunca o LSP) devolve as primeiras 40 linhas e os símbolos com o intervalo de linhas de cada um (≤ 300), e o modelo lê
+  depois só o intervalo de que precisa. O mapa NÃO conta como leitura (`FileState` não o regista): editar pede ler as
+  linhas (ou o `old_string` único da H8). Sem símbolos, linguagem desconhecida, ficheiro curto ou sessão < 25: como antes.
+  A ideia é a do plugin «shunt» (Spotify): não pagar a leitura de um ficheiro inteiro para achar uma função. Testes:
+  `cargo test -p tutor-agent --test tools a_long_file the_map_leaves`, `cargo test -p dxtutor-ide --lib the_read_map`.
+- **Sub-agentes leves** (`tools::flow::light_model_for`, `codev_agent::subagent_light_model`): os papéis do `task` que só
+  procuram (`explorer`, `tester`, `architect`; nunca o `reviewer`, o `implementer` nem um agente do projecto) correm no
+  modelo LEVE do mesmo fornecedor (`git_ai::light_model`: Haiku no Claude, um Flash no Gemini; o Ollama e o gateway não
+  têm outro), com a instrução de copiar as linhas citadas tal como estão, com caminho e número. É da pessoa: o «+» do
+  compositor («Sub-agentes leves», LS `dx2.lightSubagents`, ligado por omissão) vale para as conversas NOVAS e grava-se
+  com a sessão (âmbito `light_subagents`; uma retoma mantém-no, uma sessão antiga nunca o ganha). O uso diz o modelo
+  (`SubagentStep::Usage.model`) e o `Meter::subagent_on` cobra-o ao preço dele. Nenhuma versão nova do conjunto (a
+  descrição do `task` não mudou). A ideia é a do plugin «shunt» (Spotify). Medir: `codev-eval run --light-subagents`.
+  Testes: `cargo test -p tutor-agent --test flow an_explorer_runs`, `cargo test -p tutor-agent cost::`,
+  `cargo test -p dxtutor-ide --lib light_subagents`, `tests/codev.composer.test.ts`, `tests/workspace-projects.test.ts`.
+- **Editar sem `read`** (H8, `tools::fs::edit_check`): um `edit` num ficheiro que o modelo viu pela shell (`cat -n`) ou
+  num excerto do `grep` passa quando o `old_string` aparece EXACTAMENTE uma vez (a correspondência prova que o texto foi
+  visto); ambíguo, ausente ou `replace_all` pede o `read`. No `edit_lines` (`hunks::plan_edit_lines`) a prova é uma
+  `anchor` não vazia que coincide com as linhas; inserir sem `read` continua recusado. Um ficheiro lido e mudado desde
+  a leitura continua recusado.
+  Medido no H8: 21 edições recusadas e repetidas (≈ 15 % dos tokens de saída) em 4 das 5 tarefas difíceis.
+- **Conjunto 9** (`TOOLSET_VERSION`, hoje 25): `finish_issue` só nas sessões de uma issue, `arch_propose` só
+  nas de arquitectura (`SessionMeta.scopes`, gravado; uma retoma usa o gravado). Mudar a descrição
+  de uma ferramenta muda o prefixo das sessões antigas: vai sempre atrás de uma versão nova.
+- **Cache**: o breakpoint do system prompt do Claude vive 1 hora (escrita a 2×, as pausas de revisão
+  passam dos 5 min); o custo conta as escritas de 1 h à parte (`cost.rs`, `pricing.ts`). O `ctx` da
+  barra de estado mostra a percentagem lida da cache e o título o custo da conversa.
+- **Ollama**: o agente usa a API nativa (`/api/chat`) com `num_ctx` por degraus (16k→128k); o
+  endpoint OpenAI-compatível ignora o `num_ctx` e o contexto por omissão cortava o prompt. Com o esforço «Baixo» manda `think: false`;
+  os outros não mandam nada (decide o modelo: um que só sabe raciocinar, como o qwen3:4b, escrevia o raciocínio na resposta).
+
+### Mensagens a meio do turno (H7, `Agent.inbox`, `codev_agent_interject`)
+
+Como no Claude Desktop: com o Co-Dev a trabalhar, o que a pessoa escreve (texto; um `/comando` continua na fila) entra
+no turno em curso — `composer.ts` chama `host.interject` → `agentChat.interject` → `codev_agent_interject` → o
+`Agent.inbox`. O loop tira-as antes de cada pedido seguinte: com os resultados das chamadas (blocos de texto depois dos
+`tool_result`, prefixo `agent::INTERJECTION`) ou, se o modelo tinha acabado (`EndTurn`), como mensagem nova que mantém o
+turno a andar; o aviso «entrou no turno» vai ao chat. Sem turno a correr, `false` e a mensagem vai para a fila; uma que
+chegou depois do último pedido é dita no fim («envia-o outra vez»). Testes: `cargo test -p tutor-agent --test agent_loop
+a_message_written_during_the_turn`, `tests/codev.composer.test.ts`, `tests/codev.agent-chat.test.ts` (H7).
+
+### O Co-Dev abre a pasta do projecto (ADR-0017, `src-tauri/src/codev_project.rs`)
+
+Na app desktop o Co-Dev trabalha sempre numa pasta do disco. Sem pasta aberta, um pedido que precisa de código cria
+`<pasta dos projectos>/<nome>` e a conversa continua lá (D2). A D1 é o Rust: `codev_project_home` (a pasta por omissão:
+a primeira que existe de `~/Projects`, `~/projects`, `~/Code`, `~/code`, `~/workspaces`, `~/src`, senão `~/Projects`) e
+`codev_project_create(home?, name, files)` — o nome do Novo projecto (`check_project_name`), `-2`, `-3`… quando ocupado
+(nunca uma pasta com ficheiros), os ficheiros que a janela tinha na memória com os limites do carregador, `git init` em
+`main` (commit `chore: scaffold` só com ficheiros), auditado (`codev`/`project.create`) antes e com o resultado. Testes:
+`cargo test -p dxtutor-ide --lib codev_project grants::` e o passo `codevProject` do auto-teste.
+- **D2, o fluxo** (`domain/auto-project.ts`, `application/auto-project.ts`, `infrastructure/auto-project.ts`,
+  `ui/auto-project-view.ts`): o `chat` do `codev/index.ts`, quando ao agente só falta a pasta
+  (`agentGateway.missing() === "folder"`), chama o `autoProject.prepare` — `codev_project_intent` (o modelo LEVE do
+  fornecedor, ou a regra sem modelo; uma `/comando` precisa sempre), `codev_project_create` com os ficheiros da memória
+  (`memoryFiles`: fora o `learn/`), `DXR.open` e a espera pelo agente — e continua no agente com
+  `send(q, images, {echoed: true, text: continuation(…)})`: a pessoa vê o pedido uma vez, o modelo recebe-o com a pasta e
+  a conversa de antes. Uma pergunta solta vai ao chat sem ferramentas sem criar nada. Os `/backlog`, `/project`,
+  `/plano`, `/debug` e `/pricing` passam pelo `codevEngine.autoProject(q, rerun)`. A pasta dos projectos da pessoa é o
+  `dx.codevProjectsHome` (vazio = a do Rust). Testes: `tests/codev.auto-project.test.ts` e o passo `codevAuto` (nunca um
+  modelo pago: o Ollama local ou a regra; o turno do agente não corre).
+- **D3, nunca em silêncio** (`domain/engine-reason.ts`, `ui/engine-reason-view.ts`): o `missing()` do caso de uso do
+  agente junta ao do gateway o `tools` (o modelo sem tool calling nativo). Quando o `chat` recua para o chat antigo, a
+  razão diz-se UMA vez por conversa (`makeNoticeOnce`, zerado no `agentReset`), a seguir à mensagem e antes da resposta,
+  com o botão que a resolve (`engine-fix`: `pickModel`, ligar o agente — tira a flag `dx2.codevLegacy` —, abrir uma
+  pasta; o browser não tem botão). As recusas dos `/comando` (`/plano`, `/backlog`, `/project`, `/debug`, `/pricing`,
+  `/comandos`, `/reverter`, `/retomar`) usam o `codevEngine.whyNot(cmd)` — os textos antigos «precisa da app desktop, com
+  uma pasta… e um provedor…» saíram. O `/project` confere o `.dxtutor/backlog.json` (FS da página, senão
+  `read_text_file`; só «não existe» conta como falta) antes de abrir a sessão: sem ele, o cartão manda ao `/backlog`
+  (`engine-prefill`) sem gastar um turno. A pasta dos projectos está nas Definições, só no desktop (inserida a seguir
+  aos provedores por DOM, para o golden do browser não mudar): `codev_project_home`, «Mudar…» (`pick_folder` → o
+  `dx.codevProjectsHome`; a autorização continua a ser do diálogo nativo na 1.ª criação) e «Usar a por omissão». Testes:
+  `tests/codev.engine-reason.test.ts`, `e2e/codev-engine-reason.e2e.ts` (browser) e o passo `codevAuto` (o `/project`
+  sem backlog, o Co-Dev antigo e o «Usar o agente», a secção das Definições).
+- **D4, um projecto novo com uma pasta aberta**: o `chat`, com o agente disponível, reconhece a frase EXPLÍCITA de um
+  projecto novo (`wantsNewProject`, só regras: nunca um modelo a cada mensagem) e chama o `prepare(q, {beside})` — o
+  projecto nasce vazio na pasta dos projectos (nem os ficheiros da pasta aberta nem a conversa vão com ele), abre-se
+  (depois do `flushSave`) e o agente recebe o pedido com o `besideContext`. Com Co-Devs a trabalhar na pasta aberta
+  nada se cria (abrir outra pasta tirava-lhes o chão). **GOTCHA:** a sessão do agente guarda a pasta em que nasceu
+  (`sessionRoot` no `agent-chat.ts`): antes, abrir outra pasta a meio da conversa deixava o agente a trabalhar na
+  antiga, porque a chave da sessão era só fornecedor+modelo. A barra Sessions é da pasta aberta: a conversa anterior
+  retoma-se reabrindo a pasta dela (`/retomar`). Testes: `codev.auto-project.test.ts`, `codev.agent-chat.test.ts` e o
+  passo `codevBeside`.
+- **D5, o 1.º pedido já dá código**: o projecto que o Co-Dev cria nasce do pedido, por isso o contexto do IDE
+  (`FIRST_REQUIREMENT` em `domain/auto-project.ts`) diz ao agente que o pedido é o RF-1: escreve-o, pede o `work.bind`
+  (a pessoa aprova) e constrói no mesmo turno. **GOTCHA:** sem isto, a porta guiada (E4) parava o 1.º turno a perguntar
+  o que o pedido já dizia, e o projecto ficava só com o `Cargo.toml` (medido ao vivo a 2026-12-20). A porta não mudou.
+
+### Mapa de agentes (`domain/agent-map.ts`, `application/agent-map.ts`, `ui/agent-map-view.ts`)
+
+O chip «● N agentes» do compositor abre um modal com a sessão da conversa (raiz, à esquerda) e os seus agentes
+(à direita). O modelo é «sessões e os seus sub-agentes»: a loja ouve o `codev-agent://event` de TODAS as sessões
+(a conversa só segue a sua) e pede `codev_agent_live` ao abrir; numa sprint, cada Co-Dev de uma issue é uma
+sessão-agente com os sub-agentes por baixo. O progresso de um `task` chega como `{kind: "subagent", call, step}`
+(`tutor_agent::tool::SubagentStep`: `started`/`tool_start`/`tool_result`/`usage`), emitido pelo loop porque o
+`Task` diz `reports_progress()`; o resultado da chamada continua a ser o relatório. Só no desktop; os goldens
+não mostram o compositor. Testes: `tests/codev.agent-map.test.ts`, `cargo test -p tutor-agent --test flow`.

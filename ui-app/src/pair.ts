@@ -14,7 +14,6 @@
 import type { Invoker } from "./platform/tauri/core";
 import { pairClient } from "./platform/tauri/pair";
 import { shellClient } from "./platform/tauri/shell";
-import { fsClient } from "./platform/tauri/fs";
 import { appClient } from "./platform/tauri/app";
 import { bus } from "./app/bus";
 import { registerActions } from "./app/actions";
@@ -23,8 +22,10 @@ import { editorStore } from "./app/store/editor";
 import { drawTabs, closeTab } from "./features/tabs";
 import { scrollTerm, cwd, echo, newInput } from "./features/terminal";
 import { pairState } from "./app/pair-state";
+import { parsePeerMsg, type PeerMsg, type PeerMsgOf, type PeerView, type Role } from "./app/pair-protocol";
 import { workspaceStore } from "./app/store";
 import { buildMenubar } from "./features/menus";
+import { VIEW } from "./app/store/registry";
 
 export {};
 
@@ -33,15 +34,9 @@ interface Tab { id: string; title?: string; kind?: string; path?: string; fixed?
 interface MenuItem { l: string; k?: string; act?: () => unknown }
 interface Menu { t: string; items?: MenuItem[] }
 type CmdEntry = [string, string, () => unknown];
-type Role = "host" | "guest";
 
-/** Mensagem do canal PairCode — `t` discrimina; os campos variam por tipo (IPC, sem schema). */
-interface Msg { t: string; [k: string]: any }
-
-interface ViewMsg {
-  path: string | null; top: number; line: number; col: number;
-  tab?: string | null; kind?: string | null; who?: string;
-}
+/** Where the driver is (the PairCode protocol's view, `app/pair-protocol.ts`). */
+type ViewMsg = PeerView;
 
 interface DxrInfo { pairtest?: string; selftest?: string; version?: string; os?: string; home?: string }
 /** O objecto R do bridge.js (window.DXR) — só os campos que o PairCode usa. */
@@ -53,8 +48,8 @@ interface Dxr {
 
 interface TauriEvent { payload: unknown }
 interface TauriLike { event: { listen(n: string, f: (e: TauriEvent) => void): Promise<unknown> } }
-interface TauriFull extends TauriLike { core: { invoke(cmd: string, args?: Record<string, unknown>): Promise<any> } }
-type Inv = (cmd: string, args?: Record<string, unknown>) => Promise<any>;
+interface TauriFull extends TauriLike { core: { invoke(cmd: string, args?: Record<string, unknown>): Promise<unknown> } }
+type Inv = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
 /* In the browser build there is no network: pair-sim.js supplies a scripted peer with the same messages. */
 interface PairSim { T: TauriLike; inv: Inv; R: Dxr; media(): MediaStream | null }
 
@@ -88,8 +83,8 @@ interface PairState {
   // preenchidos depois do arranque da sessão/chamada
   peerRtc?: boolean;
   peerView?: ViewMsg;
-  peerAv?: Msg | null;
-  ask?: Msg | null;
+  peerAv?: PeerMsgOf<"av"> | null;
+  ask?: PeerMsgOf<"ctl-req"> | null;
   mode?: "rtc" | "relay";
   frames?: number;
   audioIn?: number;
@@ -119,7 +114,6 @@ declare global {
   const cur: string | null;
   const FS: Record<string, FsEntry>;
   const ROOT: string;
-  const VIEW: Record<string, (...a: any[]) => void>;
   const MENUS: Menu[];
   const CMD: CmdEntry[];
   const $: (s: string) => HTMLElement | null;
@@ -130,11 +124,11 @@ declare global {
   var openTab: (t: Partial<Tab> & { id: string }, act?: boolean) => void;
   var gotoLine: (n: number) => void;
   var connected: () => string[];
-  const palette: (pre?: string, cfg?: any) => void;
+  const palette: (pre?: string, cfg?: unknown) => void;
   // `ask` (dono = features/codev.ts): porta de aprovação humana — lido por nome livre
   // pela feature `checkpoint` (gfAsk) e por v5.ts/board.ts. `v`/`pri` são polimórficos
-  // (número 0/1 ou o próprio candidato escolhido), por isso ficam `any`.
-  const ask: (host: HTMLElement, btns: Array<{ l: string; v: any; pri?: any; done?: string }>) => Promise<any>;
+  // (número 0/1 ou o próprio candidato escolhido): quem lê a resposta estreita-a.
+  const ask: (host: HTMLElement, btns: Array<{ l: string; v: unknown; pri?: unknown; done?: string }>) => Promise<unknown>;
   var commitGit: (msg?: string, author?: string) => { h: string; n: number } | null; // var: o bridge.ts liga-o ao git real (ADR-0006, R1d)
   const setMode: (m: string) => void;
   // Globais do i18n (i18n.ts): LOCALE window-backed (var → também em window.LOCALE);
@@ -178,7 +172,7 @@ if (SIM ? !window.__PAIRSIM__ : !window.DXR) return;
 const T: TauriLike = SIM ? window.__PAIRSIM__!.T : window.__TAURI__!;
 const inv: Inv = SIM ? window.__PAIRSIM__!.inv : (c, a) => window.__TAURI__!.core.invoke(c, a || {});
 /* clientes IPC tipados (platform/tauri — ADR-0004, U2) sobre o `inv` injectado (real ou simulação) */
-const pairc = pairClient(inv as Invoker), shellc = shellClient(inv as Invoker), fsc = fsClient(inv as Invoker), appc = appClient(inv as Invoker);
+const pairc = pairClient(inv as Invoker), shellc = shellClient(inv as Invoker), appc = appClient(inv as Invoker);
 const R: Dxr = SIM ? window.__PAIRSIM__!.R : window.DXR!;
 const escH = (s: unknown): string =>
   String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c] ?? c));
@@ -194,7 +188,7 @@ const amDriver = () => !!P.role && P.driver === P.role;
 /* RF-P03/P04: Co-Dev and the Project read who drives (no window global) */
 pairState.register(() => (P.role ? { inSession: P.state === "connected", driver: P.driver, me: P.role } : null));
 /* RF-S09: the host mirrors Co-Dev's live hunks to the guest (same stream, same highlight) */
-pairState.registerCodevSend((e) => { if (P.role === "host" && P.state === "connected") void send({ t: "codev", e } as unknown as Msg); });
+pairState.registerCodevSend((e) => { if (P.role === "host" && P.state === "connected") void send({ t: "codev", e }); });
 const live = () => P.state === "connected";
 /* ───── what the host shares (UI-PAIR-01) ─────
    Private paths never leave the host's machine: the filter is applied to what is SENT (the
@@ -276,7 +270,7 @@ tabMarks.set(
   },
 );
 
-function send(o: Msg): Promise<void> {
+function send(o: PeerMsg): Promise<void> {
   if (!live()) return Promise.resolve();
   return pairc.send(JSON.stringify(o)).catch(e => say(String(e)));
 }
@@ -335,25 +329,26 @@ void T.event.listen("pair-status", e => {
   } else if (s.state === "idle") { /* nada a fazer */ }
   drawPanel(); drawDock(); drawStatus();
 });
+/* ADR-0011 C3f: what the other machine sends is checked at the door (`parsePeerMsg`); a message that is not one of
+   the protocol's shapes is dropped whole, never half applied */
 void T.event.listen("pair-msg", e => {
-  let m: Msg;
-  try { m = JSON.parse(String(e.payload)); } catch { return; }
+  const m = parsePeerMsg(String(e.payload));
+  if (!m) { say("dropped a message that is not a PairCode message"); return; }
   handle(m).catch(err => say("message " + m.t + ": " + err));
 });
 
-async function handle(m: Msg): Promise<void> {
-  if ((m as { t: string }).t === "codev") {
-    // RF-S09: the host's Co-Dev writes; the guest's editor shows it live, read-only
-    if (P.role === "guest") pairState.codevIn((m as unknown as { e: unknown }).e);
-    return;
-  }
+async function handle(m: PeerMsg): Promise<void> {
   switch (m.t) {
+    case "codev":
+      // RF-S09: the host's Co-Dev writes; the guest's editor shows it live, read-only
+      if (P.role === "guest") pairState.codevIn(m.e);
+      break;
     case "hello":
-      P.peerName = m.name || P.peerName; P.peerRtc = !!m.rtc;
+      P.peerName = m.name || P.peerName; P.peerRtc = m.rtc;
       toast(`${P.peerName} joined — PairCode`); say(P.peerName + " joined");
       drawAll(); void startCall(); break;
     /* frames de vídeo do par: só data-URLs de imagem em base64 (o valor vai para <img src>) */
-    case "vf": if (isFrame(m.d)) onFrame(m.d); break;
+    case "vf": onFrame(m.d); break;
     case "af": onAudio(m.d); break;
     /* o snapshot do workspace só flui anfitrião → convidado; no anfitrião seria o convidado a
        substituir-lhe a vista (e a soltar-lhe o R.root) */
@@ -363,10 +358,10 @@ async function handle(m: Msg): Promise<void> {
     case "files": if (P.role === "guest" || P.driver === "guest") applyFiles(m); break;
     /* os separadores partilhados pelo anfitrião (UI-PAIR-02): só chegam caminhos do snapshot */
     case "tabs":
-      if (P.role === "guest" && Array.isArray(m.tabs)) applyTabs((m.tabs as unknown[]).filter((p): p is string => typeof p === "string" && !!FS[p]));
+      if (P.role === "guest") applyTabs(m.tabs.filter(p => !!FS[p]));
       break;
     case "view":
-      P.peerView = m as unknown as ViewMsg;
+      P.peerView = m;
       if (!amDriver()) applyView(P.peerView);
       break;
     case "ctl-req": askControl(m); break;
@@ -374,7 +369,6 @@ async function handle(m: Msg): Promise<void> {
        a conduzir; nunca um convidado a tomá-lo para si (o "cmd" a seguir correria no shell do
        anfitrião). O convidado aceita o que o anfitrião decidir (dar ou retomar). */
     case "ctl":
-      if (m.driver !== "host" && m.driver !== "guest") break;
       if (P.role === "host" && !(P.driver === "guest" && m.driver === "host")) break;
       P.driver = m.driver; P.pendingReq = false;
       try { show(cur); } catch { /* */ }
@@ -389,7 +383,7 @@ async function handle(m: Msg): Promise<void> {
     /* commands from the guest run through the host's own terminal (no pair.js, isto era um
        wrapper sobre handle; o guarda é o mesmo — fora dele a mensagem é ignorada) */
     case "cmd":
-      if (P.role === "host" && P.driver === "guest" && typeof m.line === "string") {
+      if (P.role === "host" && P.driver === "guest") {
         setPanelTab("terminal", true);
         applyingCmd = true;
         try { await window.run(m.line); } finally { applyingCmd = false; }
@@ -417,15 +411,15 @@ function sendSnapshot(): void {
   void send({ t: "snap", name: R.name || "workspace", branch: BRANCH, files: P.sent, orig, driver: P.driver, view: sharedView(viewNow()) });
   sendTabs(true);
 }
-function enterRemote(m: Msg): void {
+function enterRemote(m: PeerMsgOf<"snap">): void {
   if (!P.backup) {
-    try { R.flush && R.flush(); } catch { /* */ }
+    try { R.flush?.(); } catch { /* */ }
     P.backup = { fs: Object.assign({}, FS), root: R.root, name: R.name, git: R.git, branch: BRANCH, cwd: cwd.get().slice() };
   }
   R.root = null; R.git = false; R.remote = true; R.name = m.name;
   try { openTabs().filter(t => t.kind === "file" || t.path).map(t => t.id).forEach(id => closeTab(id)); } catch { /* */ }
   Object.keys(FS).forEach(k => { if (!k.startsWith(ROOT + "learn/")) delete FS[k]; });
-  Object.entries(m.files as Record<string, string>).forEach(([k, c]) => { FS[k] = { content: c, orig: k in m.orig ? m.orig[k] : c }; });
+  Object.entries(m.files).forEach(([k, c]) => { FS[k] = { content: c, orig: k in m.orig ? m.orig[k] : c }; });
   P.sent = Object.assign({}, m.files);
   BRANCH = m.branch || "remote";
   try { $("#st-branch-l")!.textContent = BRANCH; } catch { /* */ }
@@ -453,7 +447,7 @@ function leaveRemote(): void {
   try { $("#st-branch-l")!.textContent = BRANCH; } catch { /* */ }
   document.title = (R.name ? R.name + " — " : "") + "dxtutor IDE";
   refresh(false, true);
-  if (R.root) { R.reloadDisk && void R.reloadDisk(); }
+  if (R.root) void R.reloadDisk?.();
   const t = $("#term");
   if (t) { t.innerHTML = ""; newInput(true); }
 }
@@ -474,24 +468,22 @@ function syncOut(): void {
 }
 /* caminhos que um par nunca escreve/apaga no anfitrião: .git/ (hooks = execução no próximo
    commit), segmentos ".." ou vazios, absolutos e caracteres de controlo. */
+const hasControl = (k: string): boolean => [...k].some(ch => ch.charCodeAt(0) < 0x20);
 const unsafeRemotePath = (k: string): boolean =>
-  typeof k !== "string" || /[\0-\x1f]/.test(k) || k.startsWith("/") || /^[A-Za-z]:/.test(k) ||
+  typeof k !== "string" || hasControl(k) || k.startsWith("/") || /^[A-Za-z]:/.test(k) ||
   k.split(/[\\/]/).some(seg => seg === ".." || seg === "." || seg.toLowerCase() === ".git");
-const isFrame = (d: unknown): d is string =>
-  typeof d === "string" && d.length < 4_000_000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(d);
-function applyFiles(m: Msg): void {
+function applyFiles(m: PeerMsgOf<"files">): void {
   if (P.role === "host") {
-    const set = (m.set && typeof m.set === "object" ? m.set : {}) as Record<string, unknown>;
     /* nem caminhos privados: o convidado não os conhece, e não os cria nem apaga (UI-PAIR-01) */
-    const bad = Object.keys(set).filter(k => unsafeRemotePath(k) || typeof set[k] !== "string" || isPrivate(k))
-      .concat(((Array.isArray(m.del) ? m.del : []) as unknown[]).filter(k => unsafeRemotePath(k as string) || isPrivate(k as string)) as string[]);
+    const bad = Object.keys(m.set).filter(k => unsafeRemotePath(k) || isPrivate(k))
+      .concat(m.del.filter(k => unsafeRemotePath(k) || isPrivate(k)));
     if (bad.length) { say("blocked remote edit: " + bad.slice(0, 3).join(", ")); toast("PairCode: edição remota bloqueada (" + bad.length + " caminho(s) não permitidos)"); return; }
   }
   applying = true;
   try {
     const t = tabOf(cur), open = t && t.path;
     let touched = false;
-    Object.entries((m.set || {}) as Record<string, string>).forEach(([k, c]) => {
+    Object.entries(m.set).forEach(([k, c]) => {
       if (FS[k]) FS[k].content = c;
       else {
         FS[k] = { content: c, orig: null };
@@ -502,7 +494,7 @@ function applyFiles(m: Msg): void {
       if (k === open) touched = true;
     });
     /* um ficheiro que deixou de ser partilhado (ou foi apagado) fecha também o seu separador */
-    ((m.del || []) as string[]).forEach(k => { delete FS[k]; delete P.sent[k]; if (P.role === "guest" && tabOf(k)) { try { closeTab(k); } catch { /* */ } } });
+    m.del.forEach(k => { delete FS[k]; delete P.sent[k]; if (P.role === "guest" && tabOf(k)) { try { closeTab(k); } catch { /* */ } } });
     if (touched && !amDriver()) {
       const eb = $("#ebody"), top = eb ? eb.scrollTop : 0;
       refresh(false, true); show(cur);
@@ -531,7 +523,7 @@ window.setInterval(() => {
   const v = sharedView(viewNow()), k = JSON.stringify(v);
   if (k === P.lastView) return;
   P.lastView = k;
-  void send(Object.assign({ t: "view", who: P.role }, v));
+  void send({ t: "view", ...v, who: P.role ?? undefined });
 }, 200);
 function applyView(v: ViewMsg, force?: boolean): void {
   if (!P.follow && !force) return;
@@ -555,7 +547,7 @@ function drawCaret(v: ViewMsg): void {
   wrap.appendChild(d);
 }
 const _file = VIEW.file;
-VIEW.file = (t: unknown, host: unknown) => {
+VIEW.file = (t, host) => {
   _file(t, host);
   if (live() && !amDriver()) {
     const ta = $("#ed-ta") as HTMLTextAreaElement | null;
@@ -584,7 +576,7 @@ function nudge(): void {
 function requestControl(): void {
   if (!live() || amDriver()) return;
   P.pendingReq = true;
-  void send({ t: "ctl-req", from: P.role, name: myName() });
+  void send({ t: "ctl-req", from: P.role ?? undefined, name: myName() });
   toast(`Asked ${P.peerName} for control…`);
   drawAll();
 }
@@ -604,7 +596,7 @@ function takeBack(): void {
   toast("You took control back");
   drawAll();
 }
-function askControl(m: Msg): void {
+function askControl(m: PeerMsgOf<"ctl-req">): void {
   if (!amDriver()) { void send({ t: "ctl-deny" }); return; }
   P.ask = m;
   drawDock();
@@ -623,17 +615,18 @@ if (term) new MutationObserver(ms => {
   if (P.role !== "host" || !live()) return;
   ms.forEach(m => m.addedNodes.forEach(n => {
     if (n.nodeType === 1 && (n as HTMLElement).id !== "inputwrap" && (n as HTMLElement).classList.contains("line"))
-      void send({ t: "term", text: n.textContent, err: !!(n as HTMLElement).querySelector(".er") });
+      void send({ t: "term", text: n.textContent ?? "", err: !!(n as HTMLElement).querySelector(".er") });
   }));
 }).observe(term, { childList: true });
-function mirrorLine(m: Msg): void {
+function mirrorLine(m: PeerMsgOf<"term">): void {
   const t = $("#term");
   if (!t) return;
   const d = document.createElement("div");
   d.className = "line";
   d.innerHTML = m.err ? '<span class="er">' + escH(m.text) + "</span>" : escH(m.text);
   const w = $("#inputwrap");
-  w ? t.insertBefore(d, w) : t.appendChild(d);
+  if (w) t.insertBefore(d, w);
+  else t.appendChild(d);
   scrollTerm();
 }
 const _promptHTML = promptHTML;
@@ -658,9 +651,9 @@ window.run = function (raw?: string) {
 let applyingCmd = false;
 /* git stays on the host's machine */
 (["commit", "checkout", "gitMerge", "gfStart", "gfFinish"] as const).forEach(n => {
-  const f = (window as any)[n];
+  const W = window as unknown as Record<string, unknown>, f = W[n];
   if (typeof f !== "function") return;
-  (window as any)[n] = function (this: unknown, ...a: unknown[]) {
+  W[n] = function (this: unknown, ...a: unknown[]) {
     if (P.role === "guest" && live()) {
       toast(`git runs on ${P.peerName}'s machine — use the shared terminal while you drive`);
       return null;
@@ -719,9 +712,9 @@ async function offer(): Promise<void> {
   if (!pc) return;
   const o = await pc.createOffer();
   await pc.setLocalDescription(o);
-  void send({ t: "rtc", sdp: pc.localDescription });
+  void send({ t: "rtc", sdp: pc.localDescription ?? undefined });
 }
-async function onRtc(m: Msg): Promise<void> {
+async function onRtc(m: PeerMsgOf<"rtc">): Promise<void> {
   await P.callReady;
   const pc = P.rtc;
   if (!pc) return;
@@ -730,7 +723,7 @@ async function onRtc(m: Msg): Promise<void> {
     if (m.sdp.type === "offer") {
       const a = await pc.createAnswer();
       await pc.setLocalDescription(a);
-      void send({ t: "rtc", sdp: pc.localDescription });
+      void send({ t: "rtc", sdp: pc.localDescription ?? undefined });
     }
     for (const c of P.cands.splice(0)) await pc.addIceCandidate(c).catch(() => { /* */ });
   } else if (m.cand) {
@@ -1105,7 +1098,10 @@ void (async () => {
       await start();
       togglePrivate(ROOT + "notes/");
       openPath(ROOT + "main.rs");
-      await fsc.writeFile(dir, "token.txt", P.token as string);
+      /* the token goes to the guest through the test's own folder, which no one opened in the IDE (since the folder
+         grants of the S5 `write_file` refuses it): the same `exec` the guest reads it back with */
+      const wrote = await shellc.exec({ program: "sh", args: ["-c", "cat > token.txt"], cwd: dir, stdin: P.token as string });
+      if (wrote.code !== 0) throw new Error("token.txt: " + wrote.stderr.trim());
       if (slow) openPanel();
       return (P.token as string).slice(0, 12) + "…";
     });

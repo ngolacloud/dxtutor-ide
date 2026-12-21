@@ -7,7 +7,10 @@ use std::process::Command;
 use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
-use tutor_agent::acp::{option_for, Client, EditorWrites, Host, PermissionOption, Prose};
+use tutor_agent::acp::{
+    auth_methods, option_for, Client, EditorWrites, Host, PermissionOption, Prose,
+    AUTH_REQUIRED_PREFIX,
+};
 use tutor_agent::{AgentEvent, Decision};
 
 /// The fake agent: on `session/prompt` it explains, reads `a.txt`, asks to run a command, writes `a.txt`
@@ -192,4 +195,63 @@ fn an_agent_that_exits_fails_the_waiting_request_with_its_stderr() {
         e.contains("exited") && e.contains("please sign in first"),
         "{e}"
     );
+}
+
+/// ADR-0010 A1: an agent that needs the person to sign in. It offers its ways in `initialize` and refuses
+/// `session/new` with `auth_required` until the file `signed-in` exists in the folder — what the vendor's
+/// own program leaves behind when the person signs in there.
+const NEEDS_SIGN_IN: &str = r#"
+import json, os, sys
+def send(m):
+    sys.stdout.write(json.dumps(m) + "\n"); sys.stdout.flush()
+for line in sys.stdin:
+    m = json.loads(line)
+    meth, mid, p = m.get("method"), m.get("id"), m.get("params", {})
+    if meth == "initialize":
+        send({"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": 1, "agentCapabilities": {},
+            "authMethods": [{"id": "vendor-login", "name": "Log in with your account", "description": "Run the vendor's program"}]}})
+    elif meth == "authenticate":
+        send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32603, "message": "dxtutor must never call authenticate"}})
+    elif meth == "session/new":
+        if os.path.exists(os.path.join(p["cwd"], "signed-in")):
+            send({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": "s1"}})
+        else:
+            send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32000, "message": "Authentication required"}})
+"#;
+
+#[test]
+fn an_agent_that_needs_a_sign_in_says_so_and_works_after_it() {
+    if python().is_none() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let spawn = || {
+        let host = Arc::new(TestHost {
+            files: EditorWrites::new(&root),
+            prose: Mutex::new(Prose::default()),
+            updates: Mutex::new(vec![]),
+            events: Mutex::new(vec![]),
+            whys: Mutex::new(vec![]),
+            asked: Mutex::new(vec![]),
+        });
+        let mut cmd = Command::new("python3");
+        cmd.arg("-c").arg(NEEDS_SIGN_IN).current_dir(&root);
+        Client::spawn(cmd, host).unwrap()
+    };
+    let c = spawn();
+    let init = c.initialize().unwrap();
+    let methods = auth_methods(&init);
+    assert_eq!(methods.len(), 1);
+    assert_eq!(methods[0].id, "vendor-login");
+    let e = c.new_session(&root).unwrap_err();
+    assert!(e.starts_with(AUTH_REQUIRED_PREFIX), "{e}");
+    assert!(e.ends_with("Authentication required"), "{e}");
+    drop(c);
+
+    // the person signed in in the vendor's program: a new connection opens the session
+    std::fs::write(root.join("signed-in"), "").unwrap();
+    let c = spawn();
+    c.initialize().unwrap();
+    assert_eq!(c.new_session(&root).unwrap(), "s1");
 }

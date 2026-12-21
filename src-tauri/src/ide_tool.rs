@@ -9,7 +9,7 @@
 //! description and the schema of 13 stay byte for byte, so its request prefix never changes. Toolset 20 (E2,
 //! `spec`) adds the specification's reads: `spec.check`, `spec.show`, `spec.trace` (`tutor_board::project::spec`).
 
-mod ops;
+pub(crate) mod ops;
 
 use std::path::{Path, PathBuf};
 

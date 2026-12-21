@@ -1,5 +1,6 @@
 # ADR-0006 — IDE real: fim dos dados de demonstração
 
+- **Estado (2026-12-16):** histórico — fechado a 2026-12-16 (índice em [README](README.md)); a limpeza que falta no backend é do [ADR-0012](ADR-0012-backend-limpo.md). O estado abaixo é o da data em que fechou.
 - **Estado:** aceite (2026-11-23); R1 feita (R0, R1b, R1a, R1c1, R1c2 e R1d; verificada no desktop); R2 feita (R2a–R2e2; verificada no desktop); R3 feita (R3a–R3c; verificada no desktop); R4 feita (sem gdb nesta máquina: verificada com IPC falso e o caminho honesto no desktop); R5 feita (R5a–R5c2; verificada no desktop — os ambientes com um kubeconfig temporário, nunca os clusters do utilizador); R6 feita (R6a–R6c; verificada no desktop)
 - **Data:** 2026-11-23
 - **Decisor:** responsável do projecto

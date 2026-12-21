@@ -33,7 +33,7 @@ import { renderRunPane } from "../../features/run";
 import { renderSearchPane } from "../../features/search";
 import { renderAccountPane } from "../../features/account";
 import { renderGraphView, graphScreen } from "../../features/scm/graph-screen";
-import { rtConnect, k8sConnect, dxDeploy, drawRemote, dcAttach, dcDetach, OBS, openObserve, ENVX, envState, devc, pDc, KCTX } from "../../features/infra";
+import { rtConnect, k8sConnect, dxDeploy, drawRemote, dcAttach, dcDetach, OBS, openObserve, ENVX, envState, devc, pDc, KCTX, hydrateEnvs } from "../../features/infra";
 import { stage, gitMerge } from "../../features/scm";
 import { hunks, undo, merge3, sync, launchpad, composer } from "../../features/scm/extras";
 import { setLanes } from "../../features/scm/infrastructure/legacy-bridge";
@@ -105,7 +105,10 @@ mod tests {
 `;
 
 export async function selftest(ctx: DesktopContext): Promise<void> {
-const { R, sh, git, stream, gitc, providers, tasks, app, idle } = ctx;
+const { R, sh, stream, gitc, providers, tasks, app, idle } = ctx;
+/* the self-test checks what the app did to the repository with git itself, an independent reader: the backend lets
+   `exec` run git only here (`DXTUTOR_SELFTEST`; ADR-0012 B3) */
+const git = (...args: string[]) => sh("git", args);
 const flushSave = () => ctx.flushSave();
 const realTerm = (raw: string) => ctx.realTerm(raw);
 const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSample(i, o);
@@ -195,7 +198,18 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const b = gfStart("feature", "selftest-flow"); await idle();
       writeFile(ROOT + "notes/flow.txt", "x\n"); flushSave(); commit("feat: flow"); await idle();
       gfFinish(b); await idle(); await idle();
-      return { branch: (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim(), branches: (await git("branch", "--format=%(refname:short)")).stdout.trim().split("\n"), flowFile: !!FS[ROOT + "notes/flow.txt"] };
+      // ADR-0012: the checkouts, the tag and the branch deletion go through git_* — a release proves the tag
+      const rel = gfStart("release", "9.9.9"); await idle();
+      writeFile(ROOT + "notes/release.txt", "r\n"); flushSave(); commit("chore: release 9.9.9"); await idle();
+      gfFinish(rel); await idle(); await idle(); await idle();
+      const branch = (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim();
+      const branches = (await git("branch", "--format=%(refname:short)")).stdout.trim().split("\n");
+      const relTag = "v" + rel.split("/")[1]; // the gitflow slug: release/9-9-9 → v9-9-9
+      const tag = (await git("cat-file", "-t", relTag)).stdout.trim();
+      if (branch !== "develop") throw new Error(`gitflow ended on ${branch}, not develop`);
+      if (branches.includes(b) || branches.includes(rel)) throw new Error(`a finished gitflow branch stayed: ${branches.join(", ")}`);
+      if (tag !== "tag") throw new Error(`the release tag ${relTag} is not an annotated tag (${tag || "missing"})`);
+      return { branch, branches, tag: relTag, flowFile: !!FS[ROOT + "notes/flow.txt"] };
     });
     // feature `checkpoint` (migrada de app.ts para features/checkpoint.ts nesta sessão):
     // checkpoint/restoreCkpt tiram e repõem uma fotografia de FS+GIT+BRANCH; gfAsk propõe
@@ -263,6 +277,10 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       await undo.refresh();
       const snap = undo.entries()[0];
       const headAfterCommit = (await git("rev-parse", "HEAD")).stdout.trim();
+      /* ADR-0013 S6.3: um ficheiro NÃO seguido (escrito à mão no disco, fora do editor) antes do undo — a fotografia que
+         o undo tira antes de repor guarda-o, e o plano dessa fotografia repõe-no com um `git restore` */
+      const loose = "notes/untracked-s63.txt";
+      await sh("sh", ["-c", `mkdir -p notes && printf 'my work, never added\\n' > '${loose}'`], { cwd: R.root as string });
       const p = undo.undo(snap?.id ?? -1);
       const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 50)); return f(); };
       const dialog = await wait(() => !!document.querySelector("#approval .appr-cmd"), 5000);
@@ -272,8 +290,16 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const headNow = (await git("rev-parse", "HEAD")).stdout.trim();
       const rows = await projectClient().audit(R.root as string, null) as Array<{ origin: string; tool: string | null; call: string | null; outcome: string | null }>;
       const audited = rows.filter((r) => r.origin === "ide" && r.tool === "scm" && r.call === "git.undo").map((r) => r.outcome);
+      await undo.refresh();
+      const kept = undo.entries()[0];
+      const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<{ display: string }>;
+      const keptPlan = kept ? await inv("git_undo_plan", { root: R.root, id: kept.id }) : null;
+      const stillThere = (await sh("sh", ["-c", `cat '${loose}' 2>/dev/null; true`], { cwd: R.root as string })).stdout;
+      await sh("rm", ["-f", loose], { cwd: R.root as string });
       delete FS[key]; flushSave(); await idle();
-      return { snapLabel: snap?.label ?? null, committed: headAfterCommit !== headBefore, dialog, showsCommands: /git (symbolic-ref|update-ref|read-tree)/.test(shown), ok, headRestored: headNow === headBefore, audited };
+      const untracked = { kept: kept?.untrackedFiles ?? null, stillThere: stillThere.includes("my work"), restoresIt: !!keptPlan?.display.includes(`git restore --source=`) && !!keptPlan?.display.includes(loose) };
+      if (!untracked.kept?.includes(loose) || !untracked.stillThere || !untracked.restoresIt) throw new Error("undo (untracked, S6.3): " + JSON.stringify(untracked));
+      return { snapLabel: snap?.label ?? null, committed: headAfterCommit !== headBefore, dialog, showsCommands: /git (symbolic-ref|update-ref|read-tree)/.test(shown), ok, headRestored: headNow === headBefore, audited, untracked };
     });
     // r23 F3 (UI-SCM-13): um merge com conflito pelo IDE já não é abortado — abre o separador do merge a três com a
     // base, a nossa e a deles; resolver escreve e faz stage; concluir corre a verificação do projecto e, aprovado no
@@ -528,6 +554,50 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       await pc.apply(root, { op: "delete_issue", key });
       const out = { empty: p0.issues.length === 0, moved: p2.issues.find((i) => i.key === key)?.state, refused: refused.code, overridable: refused.overridable, activity: detail.activity.map((a) => a.kind), usageTurns: detail.usage?.turns, changeSets: sets.length, template: prompt.source === "builtin" && !!prompt.template?.includes("{{id}}") };
       if (out.moved !== "progress" || out.refused !== "step" || out.overridable !== true || !out.activity.includes("moved") || out.usageTurns !== 0 || out.changeSets !== 0 || !out.template) throw new Error("project store: " + JSON.stringify(out));
+      return out;
+    });
+    // ADR-0014 P2: a commit the app makes on an issue's branch is linked to it by the branch's name (the subject cites
+    // nothing); a folder without a Project gets nothing (`null`). Through the real commit of the pane and the real command.
+    await step("projectLinkHead", async () => {
+      const pc = projectClient();
+      const root = R.root as string;
+      const p1 = (await pc.apply(root, { op: "create_issue", title: "selftest link" })) as { issues: Array<{ key: string; title: string }> };
+      const key = p1.issues.find((i) => i.title === "selftest link")!.key;
+      const noProject = await pc.linkHead(root + "/notes");
+      const b = gfStart("feature", `${key}-link`); await idle();
+      const branch = (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim();
+      writeFile(ROOT + "notes/link.txt", "linked by branch\n"); flushSave(); commit("selftest: linked by its branch"); await idle(); await idle();
+      const head = (await git("rev-parse", "HEAD")).stdout.trim();
+      type L = { issues: Array<{ key: string; links: Array<{ kind: string; ref: string; title: string }> }> };
+      let links: Array<{ kind: string; ref: string; title: string }> = [];
+      for (let i = 0; i < 50 && !links.length; i++) {
+        links = ((await pc.load(root)) as L).issues.find((x) => x.key === key)?.links ?? [];
+        if (!links.length) await new Promise((r) => setTimeout(r, 100));
+      }
+      // ADR-0014 P2b: a lane commit of the Composer goes to another branch without a checkout; its tip is linked
+      const laneBranch = `lane/${key.toLowerCase()}-tidy`;
+      await git("branch", laneBranch);
+      let laneLinked = false, laneSha = "";
+      setLanes(true);
+      try {
+        writeFile(ROOT + "notes/lane.txt", "on the lane\n"); flushSave(); await idle();
+        await composer.load();
+        const d = composer.state().drafts.find((x) => x.files.some((f) => f.endsWith("notes/lane.txt")));
+        if (d) { composer.setMessage(d.id, "docs: selftest on the lane"); composer.setLane(d.id, laneBranch); }
+        await composer.commitAll(); await idle();
+        laneSha = (await git("rev-parse", laneBranch)).stdout.trim();
+        for (let i = 0; i < 50 && !laneLinked; i++) {
+          laneLinked = (((await pc.load(root)) as L).issues.find((x) => x.key === key)?.links ?? []).some((l) => l.ref === laneSha);
+          if (!laneLinked) await new Promise((r) => setTimeout(r, 100));
+        }
+        delete FS[ROOT + "notes/lane.txt"]; flushSave(); await idle();
+      } finally { setLanes(false); }
+      gfFinish(b); await idle(); await idle();
+      await git("branch", "-D", laneBranch);
+      await pc.apply(root, { op: "delete_issue", key });
+      const out = { key, branch, noProject, links: links.map((l) => ({ kind: l.kind, ref: l.ref.slice(0, 12), title: l.title })), head: head.slice(0, 12), lane: laneSha.slice(0, 12), laneLinked };
+      if (noProject !== null || links.length !== 1 || links[0].ref !== head || links[0].title !== "selftest: linked by its branch" || !branch.toLowerCase().includes(key.toLowerCase()) || !laneLinked)
+        throw new Error("project link by branch: " + JSON.stringify(out));
       return out;
     });
     // feature `infra` (migrada de v5.ts nesta sessão para features/infra.ts): prova que
@@ -802,7 +872,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
       const available = !!(await inv("debug_available"));
       const pane = () => document.getElementById("pane-debug")?.textContent || "";
-      if (!available) { await startDebug(); return { available, saysNoGdb: /O gdb não está instalado/.test(pane()) }; }
+      if (!available) { await startDebug(); return { available, saysNoGdb: /O gdb não está instalado|gdb is not installed/.test(pane()) }; }
       // a member of the root workspace below: its own [workspace] table made cargo refuse («multiple workspace roots»)
       writeFile(ROOT + "dbgself/Cargo.toml", '[package]\nname = "dbgself"\nversion = "0.1.0"\nedition = "2021"\n');
       writeFile(ROOT + "dbgself/src/main.rs", "fn main() {\n    let answer = 40 + 2;\n    println!(\"{answer}\");\n}\n");
@@ -826,7 +896,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const inline = [...document.querySelectorAll("#ed-hl .dv-inline")].map(e => e.textContent).join(" | ");
       if (after) await startDebug(); // continuar até ao fim
       if (breaks.has(bpKeyNow)) toggleBp(ROOT + "dbgself/src/main.rs", 2); // a próxima execução começa limpa
-      return { available, engine, stoppedAt, vars, inline, after, ended: /O programa terminou/.test(pane()), pane: pane().slice(0, 400) };
+      return { available, engine, stoppedAt, vars, inline, after, ended: /O programa terminou|The program ended/.test(pane()), pane: pane().slice(0, 400) };
     });
     // r23 F2 (aceitação do brief): o teste `evicts_least_recently_used` falha no depurador real — «Debug
     // Test…» constrói os testes, depura esse com --exact, pára no panic (Just My Code leva ao frame do
@@ -982,6 +1052,22 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         if (task) { await wait(() => I().text(task.id).split("\n").some(l => l.includes("DATABASE_URL") && !l.includes("Executing task")), 5000); shown = I().text(task.id).split("\n").find(l => l.includes("DATABASE_URL") && !l.includes("Executing task")) || ""; }
         masked = shown.includes("••••") && !shown.includes("s3cr3tpass");
       }
+      /* ADR-0013 S6.6: an interactive shell masks a token that a program writes in two pieces 5 ms apart (two reads
+         of the PTY; before, each piece was masked alone and the whole token showed). The command builds the token, so
+         its echo never holds it. */
+      let split = { masked: false, leaked: true, line: "" };
+      if (R.term) {
+        const I = () => R.term!.inspect();
+        const tid = I().create(R.info.home);
+        await wait(() => /[$#%>] ?$/m.test(I().text(tid)), 10000);
+        I().write(tid, "python3 -c \"import string,sys,time;w=sys.stdout.write;w('token ghp_'+''.join(map(str,range(10))));sys.stdout.flush();time.sleep(0.005);w(string.ascii_lowercase[:10]+string.ascii_uppercase[:10]+' done\\n');sys.stdout.flush()\"\r");
+        /* the echo holds `' done`: the output is the line that starts with `token ` */
+        const outLine = () => I().text(tid).split("\n").find(l => l.startsWith("token ")) ?? "";
+        await wait(() => outLine().includes("done"), 10000);
+        const text = I().text(tid);
+        split = { masked: outLine().trimEnd() === "token •••• done", leaked: text.includes("0123456789") || text.includes("abcdefghij"), line: outLine().trimEnd() };
+        I().kill(tid);
+      }
       // the pre-commit hook (r23 hardening), by the palette's path: the dialog shows the exact file, the backend audits
       // the install before writing; then it is removed again (dxt is not on the self-test's PATH: it would block every
       // commit of the steps that follow, which is what it is for)
@@ -1002,8 +1088,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (viaHook.code === 0) await git("reset", "--hard", "HEAD~1");
       await sh("rm", ["-f", after.path]);
       const hook = { before: before.state, dialog: hookDialog && hookCmd.includes(before.path) && hookCmd.includes("dxt secret-scan --staged"), after: after.state, audited: hookRows, ran: hookRan, text: hookText.slice(0, 120) };
-      const out = { tfError, tfDiag, blockedCode: blocked.code, findings: report?.findings.map(f => `${f.file}:${f.line} ${f.rule}`), leaks, allowedCode: allowed.code, masked, shown: shown.slice(0, 80), hook };
-      if (!tfError || blocked.code === 0 || !report || !report.findings.some(f => f.file === "db.rs" && f.rule === "url-credentials") || leaks || allowed.code !== 0 || !masked) throw new Error("protect: " + JSON.stringify(out));
+      const out = { tfError, tfDiag, blockedCode: blocked.code, findings: report?.findings.map(f => `${f.file}:${f.line} ${f.rule}`), leaks, allowedCode: allowed.code, masked, shown: shown.slice(0, 80), split, hook };
+      if (!tfError || blocked.code === 0 || !report || !report.findings.some(f => f.file === "db.rs" && f.rule === "url-credentials") || leaks || allowed.code !== 0 || !masked || !split.masked || split.leaked) throw new Error("protect: " + JSON.stringify(out));
       if (hook.before !== "missing" || !hook.dialog || hook.after !== "installed" || hook.audited.length < 2 || !hook.ran) throw new Error("protect hook: " + JSON.stringify(out));
       return out;
     });
@@ -1016,6 +1102,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const seen: string[] = [];
       const off = await listen("iac://stage", (payload) => { const p = payload as { dir: string; stage: { id: string; status: string } }; if (p.dir === dir) seen.push(`${p.stage.id}:${p.stage.status}`); });
       const main = ROOT + dir + "/main.tf", extra = ROOT + dir + "/extra.tf";
+      const modDir = "iac-selftest-mod", modMain = ROOT + modDir + "/main.tf", modApp = ROOT + modDir + "/app/main.tf", modInner = ROOT + modDir + "/app/inner/main.tf";
       writeFile(main, 'resource "terraform_data" "a" {\n  input = "v1"\n}\n\nresource "terraform_data" "b" {\n  input = terraform_data.a.output\n}\n');
       flushSave(); await idle();
       try {
@@ -1037,7 +1124,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const audited = rows.some((r) => r.origin === "ide" && r.tool === "iac" && r.call === "risk.accept" && r.reason === "self-test fixture");
         const stateRead = await inv("read_text_file", { path: root.replace(/\/$/, "") + `/${dir}/terraform.tfstate` }).then(() => "read", (e) => String(e));
         const out = {
-          helm: null as unknown,
+          helm: null as unknown, modules: null as unknown,
           statuses, hints, events: seen.length, blocked1: r1.blocked, add: r1.plan?.add, dependents: r1.plan?.changes.find((c) => c.address === "terraform_data.a")?.dependents,
           applyCmd: a1.command.replace(a1.planFile, "<plan>"), code, resources: st.resources.map((r) => r.address), ids: st.resources.every((r) => !!r.id), backend: st.backend,
           blocked2: r2.blockers, refused: refused.slice(0, 90), finding: f && `${f.file}:${f.line} ${f.rule}`, blocked3: r3.blocked, audited,
@@ -1059,14 +1146,27 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const helmOk = h.kind === "helm" && h.plan === null && hApply !== "offered"
           && h.stages.map((st2) => st2.id).join(",") === "lint,template,checkov,trivy,conftest"
           && (helmMissing || (hs.template === "ok" && h.stages.find((st2) => st2.id === "template")!.summary.startsWith("1 object")));
-        if (!ok || !helmOk) throw new Error("iac: " + JSON.stringify(out));
+        // ADR-0013 S6.4: the blast radius follows what a module call is passed to the resources inside that use it
+        // (the plan of a real local module, a nested one inside), and keeps the module as a whole
+        writeFile(modMain, 'resource "terraform_data" "db" {\n  input = "v1"\n}\n\nmodule "app" {\n  source  = "./app"\n  db_host = terraform_data.db.input\n}\n');
+        writeFile(modApp, 'variable "db_host" {\n  type = string\n}\n\nresource "terraform_data" "web" {\n  input = var.db_host\n}\n\nmodule "inner" {\n  source = "./inner"\n  host   = var.db_host\n}\n');
+        writeFile(modInner, 'variable "host" {\n  type = string\n}\n\nresource "terraform_data" "deep" {\n  input = var.host\n}\n');
+        flushSave(); await idle();
+        const m = await op.pipeline(root, modDir, null);
+        const modDeps = m.plan?.changes.find((c) => c.address === "terraform_data.db")?.dependents ?? [];
+        out.modules = { plan: m.stages.find((st2) => st2.id === "plan")?.status, dependents: modDeps };
+        const modOk = ["module.app", "module.app.terraform_data.web", "module.app.module.inner.terraform_data.deep"].every((x) => modDeps.includes(x))
+          && !modDeps.some((x) => x.includes("var."));
+        if (!ok || !helmOk || !modOk) throw new Error("iac: " + JSON.stringify(out));
         return out;
       } finally {
         off();
         delete FS[main]; delete FS[extra];
         delete FS[ROOT + dir + "/Chart.yaml"]; delete FS[ROOT + dir + "/templates/cm.yaml"];
+        delete FS[modMain]; delete FS[modApp]; delete FS[modInner];
         flushSave(); await idle();
         await sh("rm", ["-rf", dir]);
+        await sh("rm", ["-rf", modDir]);
       }
     });
     // r23 F4c: o Vault na app real, contra um Vault dev que o runner arranca (DXTUTOR_SELFTEST_VAULT) e com um serviço de
@@ -1117,7 +1217,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const root = R.root as string, man = ROOT + "deploy/k8s/app.yaml", kc = ROOT + "kubeconfig-deploy.yaml";
       /* no image here: syft/grype on this machine would (rightly) fail an image that does not exist — the image checks are
          covered by `cargo test -p tutor-platform deploy`; this step proves the rollout, the record and the audit */
-      writeFile(man, 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: web-config\ndata:\n  MODE: selftest\n---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: web-env\nstringData:\n  DB_PASSWORD: \"\"\n');
+      writeFile(man, 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: web-config\ndata:\n  MODE: selftest\n---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: web-env\nstringData:\n  DB_PASSWORD: ""\n');
       writeFile(kc, "apiVersion: v1\nkind: Config\nclusters: []\ncontexts: []\nusers: []\n");
       flushSave(); await idle();
       const before = ((await sh("git", ["rev-parse", "HEAD"])) as { stdout: string }).stdout.trim();
@@ -1493,8 +1593,13 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       try {
         await sh("sh", ["-c", `printf 'selftest\n' > "${w.dir}/SELFTEST-WT.txt"`], { cwd: dir });
         const f = await inv("codev_worktree_file", { root, key, path: "SELFTEST-WT.txt" }) as { now: string | null; before: string | null };
-        const sha = await inv("codev_worktree_commit", { root, key, message: `${key}: selftest` }) as string;
+        // ADR-0014 P2b: the subject cites no issue — the Rust links the commit to the issue by the worktree's branch
+        const sha = await inv("codev_worktree_commit", { root, key, message: "selftest on the worktree's branch" }) as string;
         const onBranch = (await sh("git", ["-C", dir, "rev-parse", "--short", w.branch], { cwd: dir })).stdout.trim();
+        type WL = { issues: Array<{ key: string; links: Array<{ ref: string; title: string }> }> };
+        const wtLinks = ((await projectClient().load(root)) as WL).issues.find((i) => i.key === key)?.links ?? [];
+        const linked = wtLinks.some((l) => l.ref.startsWith(sha) && l.title === "selftest on the worktree's branch");
+        if (!linked) throw new Error("worktree commit not linked to its issue: " + JSON.stringify({ sha, wtLinks }));
         const listed = await inv("codev_worktrees", { root }) as Array<{ key: string; session: string | null; remove: string; dirty: string[] }>;
         const mine = listed.find((x) => x.key === key)!;
         const rm = await inv("codev_worktree_remove", { root, key, command: mine.remove, decidedAt: 1 }) as { removed: boolean };
@@ -1504,7 +1609,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         return {
           available: plan.available, command: plan.command.startsWith(`git -C ${dir} worktree add -b ${plan.branch} -- `), wrong, outside,
           mainTreeUntouched: before === after, readBack: f.now === "selftest\n" && f.before === null, committedOnBranch: sha === onBranch,
-          listedWithoutSession: mine.session === null && mine.dirty.length === 0, removed: rm.removed, branchKept, claims: claims.length,
+          listedWithoutSession: mine.session === null && mine.dirty.length === 0, removed: rm.removed, branchKept, claims: claims.length, linked,
         };
       } finally {
         await sh("git", ["-C", dir, "worktree", "remove", "--force", "--", w.dir], { cwd: dir }).catch(() => undefined);
@@ -1712,24 +1817,41 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // ambientes (ADR-0006, R5c1): o kubectl real, mas NUNCA contra os clusters do utilizador — um
     // kubeconfig temporário com um contexto cujo servidor não responde. Prova a leitura real dos
     // contextos, o erro de ler um namespace e o apply por stdin a falhar sem inventar nada.
+    // The kubeconfig points at a temporary file with one context (dx-selftest) and a server that does not answer
+    // (127.0.0.1:9): the contexts are read, the cluster is not reachable, and the read/apply fail on the connection —
+    // never «context does not exist» (that was the saved kubeconfig of an earlier run winning the lazy hydration).
+    // The person's saved Infra settings (`dx2.env5`, the real app's storage) come back as they were.
     await step("environments", async () => {
-      const W = window as unknown as { ENVS: { kube: string; ctx: string; ns: string; k8sOn: boolean }; ENVX: { ctx: Record<string, string>; ns: Record<string, string>; hist: unknown[] }; KCTX: string[]; k8sConnect: () => Promise<void>; envState: (e: string) => unknown; promote: (e: string) => void };
+      const W = window as unknown as { ENVS: { kube: string; ctx: string; ns: string; k8sOn: boolean } };
+      hydrateEnvs();
+      const saved = localStorage.getItem("dx2.env5");
       const kc = (await sh("mktemp", [])).stdout.trim();
       const cfg = "apiVersion: v1\nkind: Config\nclusters:\n- name: dx-selftest\n  cluster:\n    server: https://127.0.0.1:9\n    insecure-skip-tls-verify: true\ncontexts:\n- name: dx-selftest\n  context:\n    cluster: dx-selftest\n    user: dx-selftest\n    namespace: dx\nusers:\n- name: dx-selftest\n  user:\n    token: x\ncurrent-context: dx-selftest\n";
       await sh("sh", ["-c", 'cat > "$1"', "sh", kc], { stdin: cfg });
-      const prev = { kube: W.ENVS.kube, ctx: W.ENVS.ctx, on: W.ENVS.k8sOn };
-      W.ENVS.kube = kc; W.ENVS.k8sOn = false;
-      await k8sConnect();
-      const contexts = [...KCTX];
-      const cluster = desktopPorts.infra?.cluster;
-      let readErr = "";
-      try { await cluster!.read({ env: "staging", ctx: "dx-selftest", ns: "dx" }); } catch (e) { readErr = String((e as Error).message || e).slice(0, 120); }
-      const applied = await cluster!.apply({ env: "staging", ctx: "dx-selftest", ns: "dx" }, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: dx-selftest\n", "abc1234");
-      ENVX.ctx.staging = "dx-selftest";
-      const res = { contexts, connected: W.ENVS.k8sOn, readErr, applied, staging: envState("staging"), hist: ENVX.hist.length };
-      W.ENVS.kube = prev.kube; W.ENVS.ctx = prev.ctx; W.ENVS.k8sOn = prev.on; ENVX.ctx.staging = "";
-      await sh("rm", ["-f", kc]);
-      return res;
+      const prev = { kube: W.ENVS.kube, ctx: W.ENVS.ctx, on: W.ENVS.k8sOn, rKube: R.kube };
+      try {
+        W.ENVS.kube = kc; W.ENVS.k8sOn = false;
+        await k8sConnect();
+        const contexts = [...KCTX];
+        const cluster = desktopPorts.infra?.cluster;
+        let readErr = "";
+        try { await cluster!.read({ env: "staging", ctx: "dx-selftest", ns: "dx" }); } catch (e) { readErr = String((e as Error).message || e).slice(0, 160); }
+        const applied = await cluster!.apply({ env: "staging", ctx: "dx-selftest", ns: "dx" }, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: dx-selftest\n", "abc1234");
+        ENVX.ctx.staging = "dx-selftest";
+        const res = { contexts, kubeKept: W.ENVS.kube === kc, connected: W.ENVS.k8sOn, readErr, applied, staging: envState("staging"), hist: "hist" in ENVX };
+        const bad: string[] = [];
+        if (contexts.length !== 1 || contexts[0] !== "dx-selftest") bad.push("the temporary kubeconfig's contexts were not read");
+        if (!res.kubeKept) bad.push("the kubeconfig was replaced while connecting");
+        if (res.connected) bad.push("a cluster that does not answer was connected");
+        if (!readErr || /does not exist/.test(readErr)) bad.push("the read did not reach the temporary context");
+        if (applied !== false) bad.push("an apply to a cluster that does not answer did not fail");
+        if (bad.length) throw new Error(bad.join("; ") + " — " + JSON.stringify(res));
+        return res;
+      } finally {
+        W.ENVS.kube = prev.kube; W.ENVS.ctx = prev.ctx; W.ENVS.k8sOn = prev.on; R.kube = prev.rKube; ENVX.ctx.staging = "";
+        if (saved === null) localStorage.removeItem("dx2.env5"); else localStorage.setItem("dx2.env5", saved);
+        await sh("rm", ["-f", kc]);
+      }
     });
     // Studio (ADR-0006, R6a): sem desenho semeado; o desenho guarda-se no projecto, em
     // .dxtutor/studio.json (autosave para o disco), e volta ao reabrir a pasta.
@@ -1753,7 +1875,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // rede, diz-se (não é uma falha da app).
     await step("extensions", async () => {
       const W = { EXS, extInstall, extRemove }; // ADR-0004 U7p7: por import, já não pelo window
-      let hits: Array<{ id: string; downloads: number }> = [];
+      let hits: Array<{ id: string; downloads: number }>;
       try { hits = await (await import("../tauri/extensions")).searchOpenVsx("rust-analyzer", 3); } catch (e) { return { offline: String((e as Error).message || e).slice(0, 120) }; }
       const id = "dracula-theme.theme-dracula";
       await W.extInstall(id);
@@ -1806,6 +1928,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     await step("run", () => runProbe());
     await step("infraProject", () => infraProjectProbe());
     await step("agents", () => agentsProbe());
+    await step("acpAuth", () => acpAuthProbe());
   }
   /* o botão direito numa pasta do explorador (features/explorer-menu): na raiz, um projecto do workspace, as entradas do
      fluxo do projecto; «Abrir no terminal» abre uma shell nessa pasta */
@@ -2073,7 +2196,137 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     document.body.appendChild(b); b.click();
     await new Promise((r) => setTimeout(r, 50));
     const ran = b.dataset.ran === "1"; b.remove();
-    return { inlineHandlers, violations, inlineBlocked: !ran };
+    /* ADR-0013 S6.5: the terminal, `exec` and `run_shell` are the person's shell — a script that reaches this page does
+       what they do. The barrier is the CSP: each way a script could get in is tried, and none may run. */
+    const W = window as unknown as Record<string, unknown>;
+    const tried = (name: string, f: () => void) => { try { f(); } catch { /* blocked by a throw */ } return W[name] === 1; };
+    const evalRan = tried("__cspEval", () => { (0, eval)("globalThis.__cspEval = 1"); });
+    const fnRan = tried("__cspFn", () => { new Function("globalThis.__cspFn = 1")(); });
+    const script = (name: string, el: HTMLScriptElement) => { document.body.appendChild(el); return name; };
+    const inl = document.createElement("script"); inl.textContent = "globalThis.__cspInline = 1"; script("__cspInline", inl);
+    const blobUrl = URL.createObjectURL(new Blob(["globalThis.__cspBlob = 1"], { type: "text/javascript" }));
+    const bl = document.createElement("script"); bl.src = blobUrl; script("__cspBlob", bl);
+    const dt = document.createElement("script"); dt.src = "data:text/javascript,globalThis.__cspData%20%3D%201"; script("__cspData", dt);
+    const a = document.createElement("a"); a.href = "javascript:globalThis.__cspJs = 1"; document.body.appendChild(a); a.click();
+    await new Promise((r) => setTimeout(r, 300));
+    const ranScripts = { eval: evalRan, function: fnRan, inline: W.__cspInline === 1, blob: W.__cspBlob === 1, data: W.__cspData === 1, javascriptUrl: W.__cspJs === 1 };
+    [inl, bl, dt, a].forEach((el) => el.remove()); URL.revokeObjectURL(blobUrl);
+    const out = { inlineHandlers, violations, inlineBlocked: !ran, ranScripts };
+    if (ran || inlineHandlers.length || Object.values(ranScripts).some(Boolean)) throw new Error("csp: " + JSON.stringify(out));
+    return out;
+  });
+  /* ADR-0017 D1: the folder of a project the Co-Dev starts with no folder open — made in a projects folder that does
+     not exist yet (the self-test answers the native question: it is made and ONLY it is granted), with the files from
+     memory committed on `main`; a taken name gets `-2`; the new folder works with a guarded command without being
+     opened by hand; both made and recorded in the audit log. A temporary folder, never the person's ~/Projects. */
+  await step("codevProject", async () => {
+    const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
+    const tmp = (await sh("mktemp", ["-d"], { cwd: R.info.home })).stdout.trim();
+    const home = tmp + "/Projects";
+    const before = await inv("codev_project_home", { home }) as { path: string; exists: boolean; granted: boolean };
+    const a = await inv("codev_project_create", { home, name: "selftest-dns", files: [{ path: "Cargo.toml", text: "[package]\nname = \"selftest-dns\"\nversion = \"0.1.0\"\n" }, { path: "src/main.rs", text: "fn main() {}\n" }] }) as { dir: string; name: string; files: number; git: string };
+    const b = await inv("codev_project_create", { home, name: "selftest-dns", files: [] }) as { dir: string; name: string; git: string };
+    const after = await inv("codev_project_home", { home }) as { exists: boolean; granted: boolean };
+    let refused = "";
+    try { await inv("codev_project_create", { home, name: "x", files: [{ path: "../escape", text: "" }] }); } catch (e) { refused = String(e).slice(0, 80); }
+    const branch = (await sh("git", ["-C", a.dir, "rev-parse", "--abbrev-ref", "HEAD"])).stdout.trim();
+    const onDisk = (await sh("cat", [a.dir + "/src/main.rs"])).stdout;
+    const projects = await inv("workspace_projects", { root: a.dir }).then(() => "ok", (e) => String(e).slice(0, 80));
+    const rows = (await projectClient().audit(a.dir, null) as Array<{ origin: string; tool: string | null; call: string | null; outcome: string | null }>)
+      .filter((r) => r.tool === "codev" && r.call === "project.create").map((r) => r.outcome ?? "sent");
+    const out = { before, a, b, after, refused, branch, onDisk, projects, rows };
+    if (before.exists || before.granted || a.name !== "selftest-dns" || a.files !== 2 || a.git !== "committed" || b.name !== "selftest-dns-2" ||
+        b.git !== "initialised" || !after.exists || !after.granted || !refused || branch !== "main" || onDisk !== "fn main() {}\n" ||
+        projects !== "ok" || !rows.includes("ok") || !rows.includes("sent"))
+      throw new Error("codevProject: " + JSON.stringify(out));
+    return out;
+  });
+  /* ADR-0017 D2: with no folder open, the Co-Dev makes and opens the project's folder itself — the request names the
+     folder (the local Ollama, or the rule: never a paid model; the agent's turn is not run), the file the window had in
+     memory goes into it, the folder opens as the workspace and the agent v2 becomes available there. A temporary projects
+     folder (never the person's ~/Projects); the folder that was open comes back at the end. */
+  await step("codevAuto", async () => {
+    const { codevEngine } = await import("../../features/codev/index");
+    const { agentStore } = await import("../../app/store");
+    const tmp = (await sh("mktemp", ["-d"], { cwd: R.info.home })).stdout.trim();
+    const home = tmp + "/Projects";
+    const prev = { root: R.root, provider: agentStore.provider, home: localStorage.getItem("dx.codevProjectsHome"), legacy: localStorage.getItem("dx2.codevLegacy") };
+    localStorage.setItem("dx.codevProjectsHome", home);
+    agentStore.provider = "ollama";
+    /* no folder open: the window holds one file in memory (what the old chat wrote before there was a folder) */
+    R.root = null;
+    Object.keys(FS).forEach((k) => { if (k.startsWith(ROOT) && !k.startsWith(ROOT + "learn/")) delete FS[k]; });
+    FS[ROOT + "src/lib.rs"] = { content: "pub fn hello() {}\n", orig: null };
+    const availableBefore = codevEngine.agentAvailable();
+    let out: Record<string, unknown>;
+    try {
+      const r = await codevEngine.autoPrepare("cria um CLI em Rust que verifica domínios DNS");
+      const made = r.kind === "opened" ? r.made : null;
+      const cardText = [...document.querySelectorAll("#ag-msgs .cdv-auto-project")].map((e) => e.textContent ?? "").pop() ?? "";
+      const log = made ? (await sh("git", ["-C", made.dir, "log", "--oneline", "-1"])).stdout.trim() : "";
+      out = { kind: r.kind, made, root: R.root, inFs: (FS[ROOT + "src/lib.rs"]?.content ?? null), availableBefore, availableAfter: codevEngine.agentAvailable(), cardText: cardText.slice(0, 200), log };
+      /* D3: in the new folder, /project with no backlog says /backlog first — read on disk, no agent turn */
+      const projectFirst = await codevEngine.agentBacklog("/project scrum");
+      const backlogCard = [...document.querySelectorAll("#ag-msgs .cdv-engine-reason")].map((e) => e.textContent ?? "").pop() ?? "";
+      /* D3: the old Co-Dev on → the reason and «Use the agent», which turns it off */
+      localStorage.setItem("dx2.codevLegacy", "true");
+      const legacyAvailable = codevEngine.agentAvailable();
+      const legacyWhy = codevEngine.whyNot("/debug");
+      codevEngine.fixEngine("legacy", () => undefined);
+      const legacyFixed = codevEngine.agentAvailable();
+      /* D3: the projects folder in Settings (now granted: the project was made in it) */
+      const host = document.createElement("div");
+      codevEngine.projectsHome(host);
+      for (let i = 0; i < 50 && !host.querySelector("code"); i++) await new Promise((r2) => setTimeout(r2, 100));
+      out = { ...out, projectFirst, backlogCard: backlogCard.slice(0, 200), legacyAvailable, legacyWhy: legacyWhy.slice(0, 200), legacyFixed, settings: (host.textContent ?? "").slice(0, 300) };
+    } finally {
+      if (prev.legacy === null) localStorage.removeItem("dx2.codevLegacy"); else localStorage.setItem("dx2.codevLegacy", prev.legacy);
+      agentStore.provider = prev.provider;
+      if (prev.home === null) localStorage.removeItem("dx.codevProjectsHome"); else localStorage.setItem("dx.codevProjectsHome", prev.home);
+      if (prev.root) await R.open!(prev.root);
+    }
+    const made = out.made as { dir: string; name: string; files: number } | null;
+    if (out.kind !== "opened" || !made || !made.dir.startsWith(home + "/") || made.files !== 1 || out.root !== made.dir ||
+        out.inFs !== "pub fn hello() {}\n" || out.availableBefore !== false || out.availableAfter !== true ||
+        !String(out.cardText).includes(made.dir) || !/chore: scaffold/.test(String(out.log)) ||
+        out.projectFirst !== true || !String(out.backlogCard).includes(".dxtutor/backlog.json") ||
+        out.legacyAvailable !== false || !/old Co-Dev|Co-Dev antigo/.test(String(out.legacyWhy)) || out.legacyFixed !== true ||
+        !String(out.settings).includes(home) || !/allowed|autorizada/.test(String(out.settings)))
+      throw new Error("codevAuto: " + JSON.stringify(out));
+    return { ...out, reopened: R.root === prev.root };
+  });
+  /* ADR-0017 D4: com uma pasta aberta, «cria um projecto novo…» cria-o vazio ao lado (na pasta dos projectos), abre-o e
+     a conversa muda para ele; a pasta anterior fica como estava. O Ollama local ou a regra; o turno do agente não corre. */
+  await step("codevBeside", async () => {
+    const { codevEngine } = await import("../../features/codev/index");
+    const { agentStore } = await import("../../app/store");
+    const tmp = (await sh("mktemp", ["-d"], { cwd: R.info.home })).stdout.trim();
+    const home = tmp + "/Projects", shop = tmp + "/loja";
+    await sh("sh", ["-c", `mkdir -p '${shop}' && printf 'loja\n' > '${shop}/README.md'`]);
+    const prev = { root: R.root, provider: agentStore.provider, home: localStorage.getItem("dx.codevProjectsHome") };
+    localStorage.setItem("dx.codevProjectsHome", home);
+    agentStore.provider = "ollama";
+    let out: Record<string, unknown>;
+    try {
+      if (!(await R.open!(shop))) throw new Error("codevBeside: could not open " + shop);
+      const availableBefore = codevEngine.agentAvailable();
+      const r = await codevEngine.besidePrepare("cria um projecto novo para gerir stocks");
+      const made = r.kind === "opened" ? r.made : null;
+      const cardText = [...document.querySelectorAll("#ag-msgs .cdv-auto-project")].map((e) => e.textContent ?? "").pop() ?? "";
+      const gitDir = made ? (await sh("git", ["-C", made.dir, "symbolic-ref", "--short", "HEAD"])).stdout.trim() : "";
+      const shopStill = (await sh("cat", [shop + "/README.md"])).stdout;
+      out = { kind: r.kind, made, root: R.root, readmeInFs: !!FS[ROOT + "README.md"], availableBefore, availableAfter: codevEngine.agentAvailable(), cardText: cardText.slice(0, 300), branch: gitDir, gitDir, shopStill };
+    } finally {
+      agentStore.provider = prev.provider;
+      if (prev.home === null) localStorage.removeItem("dx.codevProjectsHome"); else localStorage.setItem("dx.codevProjectsHome", prev.home);
+      if (prev.root) await R.open!(prev.root);
+    }
+    const made = out.made as { dir: string; files: number; git: string } | null;
+    if (out.kind !== "opened" || !made || !made.dir.startsWith(home + "/") || made.files !== 0 || made.git !== "initialised" || out.gitDir !== "main" ||
+        out.root !== made.dir || out.readmeInFs !== false || out.availableBefore !== true || out.availableAfter !== true ||
+        !String(out.cardText).includes(made.dir) || !String(out.cardText).includes(shop) || out.shopStill !== "loja\n")
+      throw new Error("codevBeside: " + JSON.stringify(out));
+    return { ...out, reopened: R.root === prev.root };
   });
   /* New Project (2026-12-02): cada fase chega à UI enquanto o backend cria (`scaffold://progress`), na app real — um
      nginx (sem dependências) numa pasta temporária. É o último passo: no fim o projecto novo abre-se como workspace. */
@@ -2236,6 +2489,78 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     return out;
   }
 
+  /* ADR-0010 A1: um agente ACP que pede a entrada na conta. Um `gemini` FALSO (na pasta `dxtutor-fake-agent` do PATH —
+     nunca o verdadeiro, que usaria a conta da pessoa) recusa a sessão com o -32000 do ACP até um ficheiro-marca existir;
+     sem argumentos (a entrada do catálogo do Gemini CLI) «entra» e cria-a. O passo conduz a UI como uma pessoa: começa
+     (aprovação), vê o cartão de entrada com as formas que o agente oferece, carrega em «Entrar» (aprovação da linha do
+     catálogo, o terminal com o programa do fabricante), em «Tentar outra vez» (outra aprovação, a sessão abre) e confere
+     que o dxtutor NUNCA chamou o `authenticate` (o agente regista as chamadas). Sem o falso no PATH, diz porquê. */
+  async function acpAuthProbe(): Promise<unknown> {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    const approve = async () => {
+      const ok = await wait(() => !!document.querySelector("#approval .appr-cmd"), 10000);
+      const cmd = document.querySelector("#approval .appr-cmd")?.textContent ?? "";
+      (document.querySelector("#approval #appr-ok") as HTMLElement | null)?.click();
+      await wait(() => !document.querySelector("#approval .appr-cmd"), 3000);
+      return ok ? cmd : null;
+    };
+    const { agents, acp } = await import("../../features/agents/index");
+    const cli = (await agents.detect(true)).find((c) => c.id === "gemini-cli");
+    if (!cli?.found || !cli.found.includes("/dxtutor-fake-agent/")) return { skipped: "no fake ACP agent on the PATH (a dxtutor-fake-agent/gemini)", found: cli?.found ?? null };
+    const fakeDir = cli.found.replace(/\/gemini$/, "");
+    const started = acp.start(cli);
+    const startCmd = await approve();
+    const r0 = await started;
+    if (!r0) throw new Error("acpAuth: no run " + JSON.stringify({ startCmd }));
+    const openAcp = async (id: string) => {
+      await wait(() => !!document.querySelector(`#ag-agents [data-action="agents:acp-open"][data-on="${id}"]`), 3000);
+      document.querySelector<HTMLElement>(`#ag-agents [data-action="agents:acp-open"][data-on="${id}"]`)?.click();
+    };
+    await openAcp(r0.id);
+    const card = await wait(() => !!document.querySelector("#ebody .acp-auth"), 5000);
+    const html = document.querySelector("#ebody .acp-auth")?.innerHTML ?? "";
+    const methods = html.includes("Log in with your account");
+    const login = document.querySelector<HTMLElement>('#ebody .acp-auth [data-action="agents:acp-login"]');
+    login?.click();
+    const loginCmd = await approve();
+    const signedIn = await wait(() => agents.runs().some((x) => x.agent === "gemini-cli" && agents.backlog(x.id).includes("signed in")), 10000);
+    const loginRun = agents.runs().find((x) => x.agent === "gemini-cli");
+    const loginExited = await wait(() => loginRun?.exitedAt != null, 10000);
+    await openAcp(r0.id);
+    await wait(() => !!document.querySelector('#ebody .acp-auth [data-action="agents:acp-retry"]'), 3000);
+    document.querySelector<HTMLElement>('#ebody .acp-auth [data-action="agents:acp-retry"]')?.click();
+    const retryCmd = await approve();
+    const live = await wait(() => acp.runs().some((x) => x.id !== r0.id && x.agent === "gemini-cli" && !x.stopped && !x.auth), 10000);
+    const r1 = acp.runs().find((x) => x.id !== r0.id && x.agent === "gemini-cli");
+    const oldGone = !acp.get(r0.id);
+    if (r1) await acp.stop(r1.id);
+    if (loginRun) agents.dismiss(loginRun.id);
+    const calls = (await sh("sh", ["-c", `cat '${fakeDir}/calls' 2>/dev/null; true`])).stdout.trim().split("\n");
+    const neverAuth = !calls.includes("authenticate");
+    /* ADR-0010 A4: the session that opened got the IDE's MCP server (`dxtutor-ide mcp-serve`); the fake started it,
+       read through the `ide` tool (answered), tried an action that asks the person (refused), and both are audited */
+    type McpGot = { servers?: Array<{ command: string; args: string[] }>; answers?: Array<{ result?: { isError?: boolean; serverInfo?: { name?: string }; tools?: Array<{ name: string }> } }>; exit?: number };
+    const mcpRaw = (await sh("sh", ["-c", `cat '${fakeDir}/mcp.json' 2>/dev/null; true`])).stdout.trim();
+    const mcpGot = (mcpRaw ? JSON.parse(mcpRaw) : {}) as McpGot;
+    const rows = await projectClient().audit(R.root as string, null) as Array<{ tool: string | null; call: string | null; outcome: string | null; path: string | null }>;
+    const mcpRows = rows.filter((r) => r.tool === "acp" && (r.call ?? "").startsWith("mcp.")).map((r) => `${r.call}:${r.outcome}:${r.path}`);
+    const a = mcpGot.answers ?? [];
+    const mcp = {
+      server: mcpGot.servers?.[0] ? [mcpGot.servers[0].command, ...mcpGot.servers[0].args].join(" ") : null,
+      name: a[0]?.result?.serverInfo?.name, tool: a[1]?.result?.tools?.[0]?.name, readOk: a[2]?.result?.isError === false,
+      actionRefused: a[3]?.result?.isError === true, exit: mcpGot.exit, rows: mcpRows,
+    };
+    const mcpOk = !!mcp.server && /dxtutor-ide mcp-serve --root /.test(mcp.server) && mcp.server.includes("--agent gemini-cli") && mcp.name === "dxtutor"
+      && mcp.tool === "ide" && mcp.readOk && mcp.actionRefused && mcp.exit === 0
+      && mcpRows.includes("mcp.workspace.projects:ok:agent gemini-cli") && mcpRows.includes("mcp.incident.open:denied:agent gemini-cli");
+    const out = { startCmd, auth: r0.auth, card, methods, loginCmd, signedIn, loginExited, loginCode: loginRun?.code, retryCmd, live, oldGone, calls, mcp };
+    if (!startCmd?.includes("dxtutor-fake-agent/gemini --acp") || !r0.stopped || r0.auth?.agent !== "gemini-cli" || !card || !methods
+      || !/dxtutor-fake-agent\/gemini$/.test(loginCmd ?? "") || !signedIn || !loginExited || loginRun?.code !== 0
+      || !retryCmd?.includes("--acp") || !live || !oldGone || !neverAuth || !calls.includes("session/new") || !mcpOk)
+      throw new Error("acpAuth: " + JSON.stringify(out));
+    return out;
+  }
+
   async function runProbe(): Promise<unknown> {
     const original = R.root as string;
     const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -2315,6 +2640,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const text = () => pane()?.textContent?.replace(/\s+/g, " ") ?? "";
     const tmp = (await sh("mktemp", ["-d"], { cwd: R.info.home })).stdout.trim();
     const kc = (await sh("mktemp", [], { cwd: R.info.home })).stdout.trim();
+    hydrateEnvs();
+    /* the person's saved Infra settings: this step's kubeconfig is temporary and must never stay saved */
+    const savedEnv = localStorage.getItem("dx2.env5");
     const prevKube = W.ENVS.kube, prevRKube = R.kube, prevPoint = { ctx: W.ENVS.ctx, ns: W.ENVS.ns, on: W.ENVS.k8sOn }, prevStaging = { ctx: ENVX.ctx.staging ?? "", ns: ENVX.ns.staging ?? "" };
     const out: Record<string, unknown> = {};
     try {
@@ -2403,6 +2731,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       return out;
     } finally {
       W.ENVS.kube = prevKube; R.kube = prevRKube; W.ENVS.ctx = prevPoint.ctx; W.ENVS.ns = prevPoint.ns; W.ENVS.k8sOn = prevPoint.on;
+      if (savedEnv === null) localStorage.removeItem("dx2.env5"); else localStorage.setItem("dx2.env5", savedEnv);
       const mem = W.LS.get<Record<string, unknown>>("infra-targets", {});
       if (mem && tmp in mem) { delete mem[tmp]; W.LS.set("infra-targets", mem); }
       if (R.root !== original) { await R.open!(original); await wait(() => R.root === original, 20000); }

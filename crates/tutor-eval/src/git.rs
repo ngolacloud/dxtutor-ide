@@ -506,6 +506,29 @@ pub fn create_branch(root: &Path, name: &str) -> Result<(), String> {
     git_mutate(root, &["checkout", "-b", name, "--"])
 }
 
+/// Make the opened folder a repository on `main` (`git init -b main`) — ADR-0012: the page ran it itself.
+pub fn init(root: &Path) -> Result<(), String> {
+    git_mutate(root, &["init", "-q", "-b", "main"])
+}
+
+/// An annotated tag on `HEAD` (`git tag -a <tag> -m <message>`): the gitflow release and hotfix tag. An
+/// existing tag is refused by git, never moved.
+pub fn tag_annotated(root: &Path, tag: &str, message: &str) -> Result<(), String> {
+    if !ref_arg_ok(tag) {
+        return Err(format!("not a tag name: {tag}"));
+    }
+    git_mutate(root, &["tag", "-a", "-m", message, "--", tag])
+}
+
+/// Delete a branch that is merged (`git branch -d`): the end of a gitflow branch. Never `-D`: a branch with
+/// commits that are nowhere else stays, and git says so.
+pub fn delete_branch(root: &Path, name: &str) -> Result<(), String> {
+    if !ref_arg_ok(name) {
+        return Err(format!("not a branch name: {name}"));
+    }
+    git_mutate(root, &["branch", "-d", "--", name])
+}
+
 /// Stage a path (`git add -- <path>`). Returns `Err` with git's stderr on failure.
 pub fn stage(root: &Path, path: &str) -> Result<(), String> {
     git_mutate(root, &["add", "--", path])
@@ -540,11 +563,121 @@ pub fn require_identity(root: &Path) -> Result<(), String> {
     }
 }
 
+/// The git identity that signs commits at `root` — the repository's config, then the global one; `None` where unset.
+/// Read-only (ADR-0012: the page used to run `git config --get` itself).
+#[derive(Debug, Clone, Default, Serialize, PartialEq, Eq)]
+pub struct Identity {
+    pub name: Option<String>,
+    pub email: Option<String>,
+}
+
+pub fn identity(root: &Path) -> Identity {
+    let get = |k: &str| {
+        git(root, &["config", "--get", k])
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    };
+    Identity {
+        name: get("user.name"),
+        email: get("user.email"),
+    }
+}
+
+/// One commit as the Project links it to issues: hash, subject and the committer time in milliseconds.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct Stamp {
+    pub hash: String,
+    pub subject: String,
+    pub at: i64,
+}
+
+/// The last `max` commits of every ref (`git log --all -n <max>`, newest first) with their subject and time.
+/// Err is git's own message (not a repository, a broken ref) — ADR-0012: the page used to run this `git log`.
+pub fn stamps(root: &Path, max: usize) -> Result<Vec<Stamp>, String> {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args([
+            "log",
+            "--all",
+            "-n",
+            &max.to_string(),
+            "--format=%H%x1f%s%x1f%ct",
+        ])
+        .output()
+        .map_err(|e| format!("git: {e}"))?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(if err.is_empty() {
+            "git log falhou".into()
+        } else {
+            err
+        });
+    }
+    Ok(String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split('\u{1f}').collect();
+            let at = f.get(2)?.trim().parse::<i64>().ok()?;
+            Some(Stamp {
+                hash: f[0].to_string(),
+                subject: f[1].to_string(),
+                at: at * 1000,
+            })
+        })
+        .collect())
+}
+
 /// Commit the staged changes with `message`, as the human (the git identity of the repo).
 pub fn commit(root: &Path, message: &str) -> Result<(), String> {
     if message.trim().is_empty() {
         return Err("empty commit message".into());
     }
+    commit_index(root, message).map(|_| ())
+}
+
+/// The commit of the Source Control pane (ADR-0012), the rule it had in the page: what is already in the
+/// index (hunks staged in the pane, or by hand) is committed as it is; the `paths` (relative to `root`, the
+/// files the pane commits) that are not in it yet join it when they were staged whole (`whole`) or when the
+/// index is empty — never otherwise (like VS Code). Then [`commit`]'s rules: a message, the human's identity
+/// and the secret scan of the index. Returns git's summary line (`[main 1a2b3c4] …`).
+pub fn commit_changes(
+    root: &Path,
+    message: &str,
+    paths: &[String],
+    whole: bool,
+) -> Result<String, String> {
+    if message.trim().is_empty() {
+        return Err("empty commit message".into());
+    }
+    if let Some(p) = paths.iter().find(|p| p.starts_with('-')) {
+        return Err(format!("not a path: {p}"));
+    }
+    // the index names paths from the top of the repository; `root` may be a folder inside it
+    let prefix = git(root, &["rev-parse", "--show-prefix"])
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default();
+    let in_index: std::collections::HashSet<String> =
+        git(root, &["diff", "--cached", "--name-only"])
+            .unwrap_or_default()
+            .lines()
+            .map(|l| l.trim().to_string())
+            .filter(|l| !l.is_empty())
+            .collect();
+    let add: Vec<&str> = paths
+        .iter()
+        .filter(|p| !in_index.contains(&format!("{prefix}{p}")))
+        .map(String::as_str)
+        .collect();
+    if !add.is_empty() && (whole || in_index.is_empty()) {
+        let mut args = vec!["add", "-A", "--"];
+        args.extend(add);
+        git_mutate(root, &args)?;
+    }
+    commit_index(root, message)
+}
+
+fn commit_index(root: &Path, message: &str) -> Result<String, String> {
     require_identity(root)?;
     // r23 F4a (X03): the secret scan before every commit the app makes
     tutor_protect::scan::guard_commit(root, &tutor_protect::scan::Scope::Staged)?;
@@ -554,11 +687,65 @@ pub fn commit(root: &Path, message: &str) -> Result<(), String> {
         .args(["commit", "-m", message])
         .output()
         .map_err(|e| format!("could not start git: {e}"))?;
+    let stdout = String::from_utf8_lossy(&out.stdout);
     if out.status.success() {
-        Ok(())
+        Ok(stdout.lines().next().unwrap_or("").to_string())
     } else {
-        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+        // a hook may say why on stdout
+        let err = String::from_utf8_lossy(&out.stderr);
+        Err(if err.trim().is_empty() {
+            stdout.trim()
+        } else {
+            err.trim()
+        }
+        .to_string())
     }
+}
+
+/// How [`merge_branch`] ended.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum MergeOutcome {
+    /// the merge commit was made
+    Merged,
+    /// stopped in conflicts: the merge stays in progress for the three-way merge tab
+    Conflicts { files: Vec<String> },
+}
+
+/// Merge `src` into the current branch with a merge commit (`merge --no-ff -m message -- src`; ADR-0012, the
+/// gitflow and the graph). Conflicts leave the merge in progress; any other failure is undone
+/// (`merge --abort`) and returned with git's first line.
+pub fn merge_branch(root: &Path, src: &str, message: &str) -> Result<MergeOutcome, String> {
+    if !ref_arg_ok(src) {
+        return Err(format!("not a branch name: {src}"));
+    }
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["merge", "--no-ff", "-m", message, "--", src])
+        .output()
+        .map_err(|e| format!("could not start git: {e}"))?;
+    if out.status.success() {
+        return Ok(MergeOutcome::Merged);
+    }
+    let files: Vec<String> = git(root, &["diff", "--name-only", "--diff-filter=U"])
+        .unwrap_or_default()
+        .lines()
+        .map(|l| l.trim().to_string())
+        .filter(|l| !l.is_empty())
+        .collect();
+    let merging = git(root, &["rev-parse", "-q", "--verify", "MERGE_HEAD"]).is_some();
+    if !files.is_empty() && merging {
+        return Ok(MergeOutcome::Conflicts { files });
+    }
+    let _ = git_mutate(root, &["merge", "--abort"]);
+    let err = String::from_utf8_lossy(&out.stderr);
+    let why = if err.trim().is_empty() {
+        String::from_utf8_lossy(&out.stdout).to_string()
+    } else {
+        err.to_string()
+    };
+    Err(why.trim().lines().next().unwrap_or("").to_string())
 }
 
 /// Run a mutating `git -C root <args>`, surfacing stderr on failure.
@@ -776,6 +963,199 @@ mod tests {
         checkout(d.path(), "main").unwrap();
         assert_eq!(current_branch(d.path()).as_deref(), Some("main"));
         assert!(show(d.path(), "HEAD").contains("f.txt"));
+    }
+
+    #[test]
+    fn the_pane_commit_keeps_the_index_and_adds_whole_files() {
+        let r = repo();
+        let p = r.path();
+        let run = |a: &[&str]| {
+            let o = Command::new("git")
+                .arg("-C")
+                .arg(p)
+                .args(a)
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&o.stdout).to_string()
+        };
+        run(&["config", "user.email", "t@t"]);
+        run(&["config", "user.name", "t"]);
+        std::fs::write(p.join("f.txt"), "b\n").unwrap();
+        std::fs::write(p.join("n.txt"), "n\n").unwrap();
+        run(&["add", "f.txt"]);
+        // something staged by hand and nothing whole: only the index is committed
+        let line = commit_changes(p, "one", &["f.txt".into(), "n.txt".into()], false).unwrap();
+        assert!(line.contains("one"), "{line}");
+        assert_eq!(run(&["show", "--name-only", "--format="]).trim(), "f.txt");
+        // an empty index takes the pane's files, deletions included
+        std::fs::remove_file(p.join("f.txt")).unwrap();
+        commit_changes(p, "two", &["f.txt".into(), "n.txt".into()], false).unwrap();
+        let files = run(&["show", "--name-status", "--format="]);
+        assert!(
+            files.contains("D\tf.txt") && files.contains("A\tn.txt"),
+            "{files}"
+        );
+        // whole files join what is already staged
+        std::fs::write(p.join("a.txt"), "a\n").unwrap();
+        std::fs::write(p.join("b.txt"), "b\n").unwrap();
+        run(&["add", "a.txt"]);
+        commit_changes(p, "three\n\nIssue: DX-1", &["b.txt".into()], true).unwrap();
+        let files = run(&["show", "--name-only", "--format="]);
+        assert!(
+            files.contains("a.txt") && files.contains("b.txt"),
+            "{files}"
+        );
+        assert!(run(&["log", "-1", "--format=%B"]).contains("Issue: DX-1"));
+        // nothing to commit is git's refusal; an option for a path, an empty message: refused before git
+        assert!(commit_changes(p, "four", &[], false).is_err());
+        assert!(commit_changes(p, "five", &["--all".into()], true).is_err());
+        assert!(commit_changes(p, " ", &["b.txt".into()], true).is_err());
+    }
+
+    #[test]
+    fn identity_and_stamps_read_the_repository() {
+        let r = repo();
+        let p = r.path();
+        let run = |a: &[&str]| {
+            assert!(Command::new("git")
+                .arg("-C")
+                .arg(p)
+                .args(a)
+                .output()
+                .unwrap()
+                .status
+                .success());
+        };
+        run(&["config", "user.name", "Ana Repo"]);
+        run(&["config", "user.email", "ana@repo.test"]);
+        let id = identity(p);
+        assert_eq!(id.name.as_deref(), Some("Ana Repo"));
+        assert_eq!(id.email.as_deref(), Some("ana@repo.test"));
+        run(&["checkout", "-qb", "feature/a"]);
+        std::fs::write(p.join("a.txt"), "a\n").unwrap();
+        run(&["add", "a.txt"]);
+        run(&["commit", "-qm", "feat: DX-1 the a; with | punctuation"]);
+        run(&["checkout", "-q", "main"]);
+        // --all: the commit of the other branch is there, newest first, the time in milliseconds
+        let all = stamps(p, 1000).unwrap();
+        assert_eq!(all.len(), 2, "{all:?}");
+        assert_eq!(all[0].subject, "feat: DX-1 the a; with | punctuation");
+        assert_eq!(all[0].hash.len(), 40);
+        assert!(all[0].at > 1_000_000_000_000 && all[0].at % 1000 == 0);
+        assert_eq!(stamps(p, 1).unwrap().len(), 1);
+        // not a repository: git's words
+        let empty = tempfile::tempdir().unwrap();
+        assert!(stamps(empty.path(), 10).is_err());
+    }
+
+    #[test]
+    fn merge_branch_merges_stops_on_conflicts_and_undoes_the_rest() {
+        let r = repo();
+        let p = r.path();
+        let run = |a: &[&str]| {
+            let o = Command::new("git")
+                .arg("-C")
+                .arg(p)
+                .args(a)
+                .output()
+                .unwrap();
+            assert!(
+                o.status.success(),
+                "{a:?}: {}",
+                String::from_utf8_lossy(&o.stderr)
+            );
+        };
+        run(&["config", "user.email", "t@t"]);
+        run(&["config", "user.name", "t"]);
+        run(&["checkout", "-qb", "feature/x"]);
+        std::fs::write(p.join("x.txt"), "x\n").unwrap();
+        run(&["add", "x.txt"]);
+        run(&["commit", "-qm", "x"]);
+        run(&["checkout", "-q", "main"]);
+        assert_eq!(
+            merge_branch(p, "feature/x", "Merge feature/x into main"),
+            Ok(MergeOutcome::Merged)
+        );
+        let parents = Command::new("git")
+            .arg("-C")
+            .arg(p)
+            .args(["log", "-1", "--format=%P"])
+            .output()
+            .unwrap();
+        let line = String::from_utf8_lossy(&parents.stdout).to_string();
+        assert_eq!(line.split_whitespace().count(), 2, "{line}"); // two parents: --no-ff
+                                                                  // a conflict stays in progress, with the files
+        run(&["checkout", "-qb", "feature/y"]);
+        std::fs::write(p.join("f.txt"), "y\n").unwrap();
+        run(&["commit", "-qam", "y"]);
+        run(&["checkout", "-q", "main"]);
+        std::fs::write(p.join("f.txt"), "m\n").unwrap();
+        run(&["commit", "-qam", "m"]);
+        assert_eq!(
+            merge_branch(p, "feature/y", "Merge feature/y into main"),
+            Ok(MergeOutcome::Conflicts {
+                files: vec!["f.txt".into()]
+            })
+        );
+        run(&["merge", "--abort"]);
+        // an unknown branch fails with git's words and leaves nothing in progress; an option is not a branch
+        assert!(merge_branch(p, "nope", "Merge nope").is_err());
+        assert!(!p.join(".git/MERGE_HEAD").exists());
+        assert!(merge_branch(p, "--abort", "m").is_err());
+    }
+
+    #[test]
+    fn init_tag_and_delete_a_merged_branch() {
+        let d = tempfile::tempdir().unwrap();
+        init(d.path()).unwrap();
+        // no commit yet: HEAD names the branch it will be on
+        let head = Command::new("git")
+            .arg("-C")
+            .arg(d.path())
+            .args(["symbolic-ref", "HEAD"])
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&head.stdout).trim(),
+            "refs/heads/main"
+        );
+        let r = repo();
+        let p = r.path();
+        let run = |a: &[&str]| {
+            Command::new("git")
+                .arg("-C")
+                .arg(p)
+                .args(["-c", "user.email=t@t", "-c", "user.name=t"])
+                .args(a)
+                .output()
+                .unwrap()
+        };
+        create_branch(p, "release/1.0").unwrap();
+        std::fs::write(p.join("g.txt"), "g\n").unwrap();
+        run(&["add", "g.txt"]);
+        run(&["commit", "-qm", "g"]);
+        // a branch with commits nowhere else stays: -d, never -D
+        checkout(p, "main").unwrap();
+        assert!(delete_branch(p, "release/1.0").is_err());
+        assert!(run(&["merge", "-q", "--no-ff", "-m", "m", "release/1.0"])
+            .status
+            .success());
+        // the tag needs an identity, like a commit
+        assert!(run(&["config", "user.email", "t@t"]).status.success());
+        assert!(run(&["config", "user.name", "t"]).status.success());
+        tag_annotated(p, "v1.0", "Release v1.0").unwrap();
+        let kind = run(&["cat-file", "-t", "v1.0"]);
+        assert_eq!(String::from_utf8_lossy(&kind.stdout).trim(), "tag");
+        // an existing tag is never moved
+        assert!(tag_annotated(p, "v1.0", "again").is_err());
+        delete_branch(p, "release/1.0").unwrap();
+        assert!(!run(&["rev-parse", "--verify", "-q", "release/1.0"])
+            .status
+            .success());
+        // names that look like options are refused before git runs
+        assert!(tag_annotated(p, "-d", "x").is_err());
+        assert!(delete_branch(p, "-D").is_err());
+        assert!(delete_branch(p, "main main").is_err());
     }
 
     #[test]

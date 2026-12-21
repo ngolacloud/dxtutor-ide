@@ -1,8 +1,69 @@
 #!/usr/bin/env sh
-# Smoke test: opens a throw-away git repo in the app, checks autosave, commit, gitflow and the terminal,
-# writes a JSON report and quits. Needs a display (on a headless Linux box: xvfb-run sh scripts/selftest.sh).
+# Auto-teste da app real: abre um repositório git descartável na app, percorre os passos do
+# ui-app/src/platform/desktop/selftest.ts, a app escreve um relatório JSON e sai; no fim o veredicto
+# (scripts/selftest-verdict.py) diz se passou. ADR-0009 H9.4.
+#
+#   sh scripts/selftest.sh [--only passo,passo] [--report FICHEIRO] [--list] [--on-screen] [--no-build]
+#
+#   --only       só esses passos (os outros ficam `skipped`); um nome que o selftest.ts não tem é recusado ANTES de
+#                compilar, e um passo pedido que não correu dá o código 3 (não prova nada).
+#   --report     copia o relatório para esse ficheiro (por omissão fica na pasta temporária, cujo caminho se diz).
+#   --list       os nomes dos passos, e sai.
+#   --on-screen  corre no ecrã actual. Por omissão, no Linux, corre FORA do ecrã: dentro do xvfb-run, sem
+#                WAYLAND_DISPLAY e com GDK_BACKEND=x11 (só o xvfb-run não chega: a janela abria no Wayland da pessoa).
+#   --no-build   não corre o `cargo build` (usa o binário que já está em target/debug).
+#
+# Saída: 0 passou; 1 falhou; 2 uso; 3 um passo pedido não correu.
 set -e
-cd "$(dirname "$0")/.."
+CALLER=$(pwd)
+SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
+cd "$(dirname "$SELF")/.."
+STEPS_TS=ui-app/src/platform/desktop/selftest.ts
+
+ONLY=""; REPORT=""; ONSCREEN=0; BUILD=1; LIST=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --only) shift; ONLY="${1:-}"; [ -n "$ONLY" ] || { echo "selftest: --only precisa de passos" >&2; exit 2; } ;;
+    --only=*) ONLY="${1#--only=}" ;;
+    --report) shift; REPORT="${1:-}"; [ -n "$REPORT" ] || { echo "selftest: --report precisa de um ficheiro" >&2; exit 2; } ;;
+    --report=*) REPORT="${1#--report=}" ;;
+    --on-screen) ONSCREEN=1 ;;
+    --no-build) BUILD=0 ;;
+    --list) LIST=1 ;;
+    -h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "selftest: opção desconhecida: $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+case "$REPORT" in ""|/*) ;; *) REPORT="$CALLER/$REPORT" ;; esac
+
+# Os passos que o selftest.ts tem: step("nome", …).
+known_steps() { grep -oE 'step\("[A-Za-z0-9_-]+"' "$STEPS_TS" | sed 's/^step("//; s/"$//' | awk '!seen[$0]++'; }
+if [ "$LIST" = 1 ]; then known_steps; exit 0; fi
+if [ -n "$ONLY" ]; then
+  KNOWN=$(known_steps)
+  bad=""
+  for s in $(printf '%s' "$ONLY" | tr ',' ' '); do
+    printf '%s\n' "$KNOWN" | grep -qxF -- "$s" || bad="$bad $s"
+  done
+  if [ -n "$bad" ]; then
+    echo "selftest: passos que o $STEPS_TS não tem:$bad (sh scripts/selftest.sh --list)" >&2
+    exit 2
+  fi
+fi
+
+# Fora do ecrã (lição L5 de docs/harness/lessons.md): entra uma vez no xvfb-run e corre-se a si próprio lá dentro.
+if [ "$ONSCREEN" = 0 ] && [ -z "${DXTUTOR_SELFTEST_OFFSCREEN:-}" ] && [ "$(uname -s)" = Linux ]; then
+  if ! command -v xvfb-run >/dev/null 2>&1; then
+    echo "selftest: sem xvfb-run não se corre fora do ecrã (instala o xvfb, ou --on-screen para usar o ecrã actual)" >&2
+    exit 2
+  fi
+  set -- ${ONLY:+--only "$ONLY"} ${REPORT:+--report "$REPORT"}
+  [ "$BUILD" = 0 ] && set -- "$@" --no-build
+  exec env -u WAYLAND_DISPLAY GDK_BACKEND=x11 DXTUTOR_SELFTEST_OFFSCREEN=1 xvfb-run -a sh "$SELF" "$@"
+fi
+
 T=$(mktemp -d)
 git -C "$T" init -q -b main
 git -C "$T" config user.email selftest@example.com
@@ -10,7 +71,7 @@ git -C "$T" config user.name selftest
 printf 'fn main() {}\n' > "$T/main.rs"
 git -C "$T" add . && git -C "$T" commit -qm "chore: initial"
 git -C "$T" branch develop
-cargo build -q -p dxtutor-ide
+[ "$BUILD" = 1 ] && cargo build -q -p dxtutor-ide
 # Multi Co-Dev phase 5: a fake gh for the app's pull requests (never the real GitHub): it logs any call and fails;
 # the «autonomy» step checks it was never reached (the gate stays closed without a model)
 G=$(mktemp -d)
@@ -21,7 +82,55 @@ chmod +x "$G/gh"
 mkdir -p "$G/dxtutor-fake-agent"
 printf '#!/bin/sh\necho "fake agent ready in $(pwd)"\nread line\necho "agent got: $line"\nexit 3\n' > "$G/dxtutor-fake-agent/claude"
 chmod +x "$G/dxtutor-fake-agent/claude"
-PATH="$G/dxtutor-fake-agent:$PATH" DXTUTOR_GH="$G/gh" DXTUTOR_SELFTEST="$T/report.json" ./target/debug/dxtutor-ide "$T"
-cat "$T/report.json"
-echo
-git -C "$T" log --all --oneline --graph
+# ADR-0010 A1: a FAKE `gemini` that speaks ACP (`--acp`) and refuses the session until it is «signed in»; with no
+# arguments (the catalogue's sign-in for the Gemini CLI) it signs in. It logs every ACP method it gets: the «acpAuth»
+# step checks dxtutor never called `authenticate`. Never the real one (the step runs only with this one first)
+cat > "$G/dxtutor-fake-agent/gemini.py" <<'PY'
+import json, os, sys
+here = os.path.dirname(os.path.abspath(__file__))
+mark, calls = os.path.join(here, "signed-in"), os.path.join(here, "calls")
+if "--acp" not in sys.argv:
+    print("fake gemini: signing in to your account")
+    open(mark, "w").close()
+    print("signed in")
+    sys.exit(0)
+def send(m):
+    sys.stdout.write(json.dumps(m) + "\n"); sys.stdout.flush()
+for line in sys.stdin:
+    m = json.loads(line)
+    meth, mid = m.get("method"), m.get("id")
+    with open(calls, "a") as f: f.write(str(meth) + "\n")
+    if mid is None: continue
+    if meth == "initialize":
+        send({"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": 1, "agentCapabilities": {},
+            "authMethods": [{"id": "vendor-login", "name": "Log in with your account"}]}})
+    elif meth == "session/new" and os.path.exists(mark):
+        # ADR-0010 A4: start the stdio MCP servers dxtutor gave, read through its `ide` tool, try an action
+        got = {"servers": m["params"].get("mcpServers", []), "answers": []}
+        for s in got["servers"]:
+            import subprocess
+            srv = subprocess.Popen([s["command"]] + s["args"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+            for x in [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "fake", "version": "1"}}},
+                      {"jsonrpc": "2.0", "method": "notifications/initialized"},
+                      {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+                      {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "ide", "arguments": {"action": "workspace.projects", "args": {}}}},
+                      {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "ide", "arguments": {"action": "incident.open", "args": {"title": "down", "severity": "SEV-1"}}}}]:
+                srv.stdin.write(json.dumps(x) + "\n"); srv.stdin.flush()
+                if "id" in x: got["answers"].append(json.loads(srv.stdout.readline()))
+            srv.stdin.close(); got["exit"] = srv.wait()
+        with open(os.path.join(here, "mcp.json"), "w") as f: f.write(json.dumps(got))
+        send({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": "s1"}})
+    elif meth == "session/new":
+        send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32000, "message": "Authentication required"}})
+    else:
+        send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "not in the fake"}})
+PY
+printf '#!/bin/sh\nexec python3 -I "%s/dxtutor-fake-agent/gemini.py" "$@"\n' "$G" > "$G/dxtutor-fake-agent/gemini"
+chmod +x "$G/dxtutor-fake-agent/gemini"
+# A app sai com o código dela; o veredicto é o do relatório (uma app que caiu não o escreve).
+PATH="$G/dxtutor-fake-agent:$PATH" DXTUTOR_GH="$G/gh" DXTUTOR_SELFTEST="$T/report.json" DXTUTOR_SELFTEST_ONLY="$ONLY" \
+  ./target/debug/dxtutor-ide "$T" || echo "selftest: a app saiu com o código $?" >&2
+if [ -n "$REPORT" ] && [ -f "$T/report.json" ]; then cp "$T/report.json" "$REPORT"; fi
+echo "relatório: ${REPORT:-$T/report.json}"
+set +e
+python3 scripts/selftest-verdict.py "$T/report.json" "$ONLY"

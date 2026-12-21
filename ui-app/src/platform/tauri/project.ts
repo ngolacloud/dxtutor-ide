@@ -12,6 +12,10 @@ export const projectClient = (inv: Invoker = invoke) => ({
   apply: (root: string, op: Record<string, unknown>, workspace?: string | null): Promise<unknown> =>
     inv<unknown>("project_apply", { root, op, ...(workspace && workspace !== root ? { workspace } : {}) }),
   issue: (root: string, key: string): Promise<unknown> => inv<unknown>("project_issue", { root, key }),
+  /** ADR-0014 P2: links the commit at `HEAD` of `root` (read from git in Rust, with its branch) to the issues its subject
+   *  or branch name cites; `null` without a Project in the folder (none is created). P2b: a lane commit (made on another
+   *  branch without a checkout) names its branch in `lane` — its tip is the commit. */
+  linkHead: (root: string, lane?: string): Promise<unknown> => inv<unknown>("project_link_head", { root, ...(lane ? { lane } : {}) }),
   reports: (root: string): Promise<unknown> => inv<unknown>("project_reports", { root }),
   /** O prompt exacto com que a issue vai ao Co-Dev (RF-B03): template do projecto ou embutido. */
   /** H2: `workspace` — the open folder the paths of the issue are relative to (the Project's may be inside it). */

@@ -304,7 +304,7 @@ fn browser(w: Arc<Mutex<World>>, base: String) -> impl Fn(&str) -> Result<(), St
         std::thread::spawn(move || {
             // a request with another state is not this sign-in: ignored
             let stray = ureq::get(&format!("{red}?code=evil&state=nope")).call();
-            assert!(matches!(stray, Err(ureq::Error::Status(400, _))));
+            assert!(matches!(stray, Err(ureq::Error::StatusCode(400))));
             let _ = ureq::get(&format!(
                 "{red}?code=code-1&state={}",
                 oauth::escape(&state)

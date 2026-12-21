@@ -149,6 +149,70 @@ fn a_headless_run_writes_refuses_what_needs_a_human_and_answers() {
     assert!(second.contains("No human is available"), "{second}");
 }
 
+/// ADR-0013 S6.1, in the real binary: `kubectl get deploy` is a read (Auto runs it) and a `delete` past a global option
+/// (`kubectl -n prod delete pod`) changes the cluster (refused: nobody is there to approve it). The `kubectl` is a FAKE in
+/// the project (it only prints what it got): no cluster is ever reached.
+#[test]
+fn a_cluster_read_runs_and_a_cluster_change_past_an_option_is_refused() {
+    let (port, seen) = fake_ollama(vec![
+        serde_json::json!({"role": "assistant", "content": "", "tool_calls": [
+            {"function": {"name": "bash", "arguments": {"command": "./bin/kubectl get deploy"}}},
+            {"function": {"name": "bash", "arguments": {"command": "./bin/kubectl -n prod delete pod api-0"}}}
+        ]}),
+        serde_json::json!({"role": "assistant", "content": "Li os deployments; não apaguei o pod."}),
+    ]);
+    let home = tempfile::tempdir().unwrap();
+    let proj = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(proj.path().join("bin")).unwrap();
+    tutor_testkit::write_exec(
+        &proj.path().join("bin/kubectl"),
+        "#!/bin/sh\necho \"fake-kubectl: $*\"\necho \"$*\" >> \"$(dirname \"$0\")/calls\"\n",
+    );
+    let out = Command::new(bin_path())
+        .args([
+            "agent",
+            "-p",
+            "vê os deployments e apaga o pod api-0",
+            "--provider",
+            "ollama",
+            "--model",
+            "fake",
+            "--output",
+            "json",
+        ])
+        .current_dir(proj.path())
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+        .env("HOME", home.path())
+        .env("DXTUTOR_CONFIG_DIR", home.path().join("cfg"))
+        .env("DXTUTOR_DATA_DIR", home.path().join("data"))
+        .env("OLLAMA_HOST", format!("http://127.0.0.1:{port}"))
+        .env("DXTUTOR_KEYCHAIN_SERVICE", "dxtutor-headless-test")
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "stdout: {stdout}\nstderr: {stderr}"
+    );
+    let v: serde_json::Value =
+        serde_json::from_str(&stdout).unwrap_or_else(|e| panic!("{e}: {stdout}"));
+    // the read ran, the delete never reached the (fake) kubectl
+    let calls = std::fs::read_to_string(proj.path().join("bin/calls")).unwrap_or_default();
+    assert_eq!(calls.trim(), "get deploy", "{calls:?}\n{stdout}");
+    let refused = v["refused"].as_array().unwrap();
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert!(
+        refused[0].as_str().unwrap().contains("delete"),
+        "{refused:?}"
+    );
+    let seen = seen.lock().unwrap();
+    let second = seen[1]["messages"].to_string();
+    assert!(second.contains("fake-kubectl: get deploy"), "{second}");
+}
+
 #[test]
 fn usage_errors_exit_2() {
     let home = tempfile::tempdir().unwrap();

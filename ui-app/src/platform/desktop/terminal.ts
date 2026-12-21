@@ -22,7 +22,7 @@ function termLine(text: string, err?: boolean): void {
   d.className = "line";
   d.innerHTML = err ? '<span class="er">' + escH(text) + "</span>" : escH(text);
   const w = $("#inputwrap");
-  w ? t.insertBefore(d, w) : t.appendChild(d);
+  if (w) t.insertBefore(d, w); else t.appendChild(d);
   while (t.childElementCount > 6000) t.removeChild(t.firstChild!);
   scrollTerm();
 }

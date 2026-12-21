@@ -626,10 +626,11 @@ pub struct OpenAiCompat {
 
 impl OpenAiCompat {
     pub fn new(cfg: Config) -> Self {
-        let agent = ureq::AgentBuilder::new()
-            .timeout_connect(Duration::from_secs(15))
-            .timeout_read(cfg.read_timeout)
-            .build();
+        let agent = crate::http::config()
+            .timeout_connect(Some(Duration::from_secs(15)))
+            .timeout_per_read(Some(cfg.read_timeout))
+            .build()
+            .into();
         OpenAiCompat {
             cfg,
             agent,
@@ -650,13 +651,15 @@ impl OpenAiCompat {
         self
     }
 
-    fn note_quota(&self, status: u16, resp: &ureq::Response) {
+    fn note_quota(&self, status: u16, resp: &crate::http::Resp) {
         if let Some(src) = &self.quota {
-            crate::quota::observe(src, status, &|h| resp.header(h).map(str::to_string));
+            crate::quota::observe(src, status, &|h| {
+                crate::http::header(resp, h).map(str::to_string)
+            });
         }
     }
 
-    fn send(&self, body: &str) -> Result<ureq::Response, ProviderError> {
+    fn send(&self, body: &str) -> Result<crate::http::Resp, ProviderError> {
         // r23 F4a (X02): no secret leaves for the model (once, before the retries)
         let body = &tutor_protect::redact::guard_body("codev", body);
         let mut attempt = 0;
@@ -664,21 +667,23 @@ impl OpenAiCompat {
             let mut r = self
                 .agent
                 .post(&self.cfg.endpoint)
-                .set("content-type", "application/json")
-                .set("accept", "text/event-stream");
+                .header("content-type", "application/json")
+                .header("accept", "text/event-stream");
             if let Some(k) = self.cfg.api_key.as_deref().filter(|k| !k.trim().is_empty()) {
-                r = r.set("authorization", &format!("Bearer {}", k.trim()));
+                r = r.header("authorization", &format!("Bearer {}", k.trim()));
             }
-            let (err, after) = match r.send_string(body) {
-                Ok(resp) => {
+            let (err, after) = match r.send(body.as_str()) {
+                Ok(resp) if resp.status().as_u16() < 400 => {
                     self.note_quota(200, &resp);
                     return Ok(resp);
                 }
-                Err(ureq::Error::Status(status, resp)) => {
+                Ok(resp) => {
+                    let status = resp.status().as_u16();
                     self.note_quota(status, &resp);
-                    let should = retry::should_retry(status, resp.header("x-should-retry"));
-                    let after = retry::parse_retry_after(resp.header("retry-after"));
-                    let text = resp.into_string().unwrap_or_default();
+                    let should =
+                        retry::should_retry(status, crate::http::header(&resp, "x-should-retry"));
+                    let after = retry::parse_retry_after(crate::http::header(&resp, "retry-after"));
+                    let text = crate::http::text(resp);
                     // OpenAI/Ollama: {"error":{"message","type"}}; Gemini compat: [{"error":{…}}]
                     let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
                     let e = if v.is_array() {
@@ -706,7 +711,7 @@ impl OpenAiCompat {
                     }
                     (err, after)
                 }
-                Err(ureq::Error::Transport(t)) => (ProviderError::Transport(t.to_string()), None),
+                Err(t) => (ProviderError::Transport(t.to_string()), None),
             };
             if attempt >= self.cfg.max_retries {
                 return Err(err);
@@ -727,12 +732,12 @@ impl Provider for OpenAiCompat {
             if self.cfg.native_ollama {
                 let b = ollama_body(req, &self.cfg)?;
                 let resp = self.send(&b.to_string())?;
-                let reader = std::io::BufReader::new(resp.into_reader());
+                let reader = std::io::BufReader::new(resp.into_body().into_reader());
                 return parse_ollama_stream(reader.lines(), on_event);
             }
             let b = body(req, &self.cfg)?;
             let resp = self.send(&b.to_string())?;
-            let reader = std::io::BufReader::new(resp.into_reader());
+            let reader = std::io::BufReader::new(resp.into_body().into_reader());
             parse_stream(reader.lines(), on_event)
         })
     }

@@ -80,7 +80,7 @@ export type HunkEvent =
   /** `before`: the file's text before the block, when the writer already has it (local proposals write
    *  first); `null` = do not record it again for Ctrl+Z; absent = read it from the editor (the backend). */
   | { kind: "hunk_applied"; hunk: string; provisional: boolean; fingerprint: string; before?: string | null }
-  | { kind: "hunk_rejected"; hunk: string; by: "human" | "validation" | "cancel"; reason: string }
+  | { kind: "hunk_rejected"; hunk: string; by: "human" | "rule" | "validation" | "cancel"; reason: string }
   | { kind: "hunk_stale"; hunk: string; path: string }
   | { kind: "validation"; status: "running" | "passed" | "failed" | "skipped"; checks: ValidationCheck[]; baseline: ValidationCheck[] }
   /** RF-G07: the human stopped the turn and it left these files changed (keep, or back to `checkpoint`). */
@@ -143,7 +143,7 @@ function validHunkEvent(e: Record<string, unknown>): boolean {
     case "hunk_applied":
       return str(e.hunk) && typeof e.provisional === "boolean";
     case "hunk_rejected":
-      return str(e.hunk) && ["human", "validation", "cancel"].includes(e.by as string) && str(e.reason);
+      return str(e.hunk) && ["human", "rule", "validation", "cancel"].includes(e.by as string) && str(e.reason);
     case "hunk_stale":
       return str(e.hunk) && str(e.path);
     case "validation":
@@ -200,6 +200,14 @@ export function describeCall(name: string, input: Record<string, unknown>, comma
   const s = (k: string): string => (str(input[k]) ? (input[k] as string) : "");
   if (command) return "$ " + command;
   switch (name) {
+    // a command the policy let through arrives without its preview: the card still says what runs
+    case "bash":
+      return s("command") ? "$ " + s("command") : "";
+    // a sub-agent: its role (or the project's agent) and what it was asked, in a few words
+    case "task": {
+      const who = s("agent") || s("role");
+      return (who ? who + " · " : "") + (s("description") || s("prompt").split("\n")[0].slice(0, 80));
+    }
     case "read":
     case "edit":
     case "write":
@@ -231,12 +239,31 @@ export function describeCall(name: string, input: Record<string, unknown>, comma
   }
 }
 
+/** A JSON answer said by its shape (`{ items, total }`, `3 itens`): its first line alone is a lone `{`. */
+function jsonShape(content: string): string | null {
+  const t = content.trim();
+  if (!/^[[{]/.test(t)) return null;
+  let v: unknown;
+  try {
+    v = JSON.parse(t);
+  } catch {
+    return null;
+  }
+  if (Array.isArray(v)) return `${v.length} ${v.length === 1 ? "item" : "itens"}`;
+  if (!v || typeof v !== "object") return null;
+  const keys = Object.keys(v);
+  return keys.length ? `{ ${keys.slice(0, 4).join(", ")}${keys.length > 4 ? ", …" : ""} }` : "{}";
+}
+
 /** Uma linha de resumo do resultado de uma ferramenta (o detalhe fica no histórico). */
 export function summarizeResult(content: string, max = 140): string {
-  const first = content.split("\n").find((l) => l.trim() !== "") ?? "";
-  const lines = content.split("\n").filter((l) => l.trim() !== "").length;
+  const rows = content.split("\n").filter((l) => l.trim() !== "");
+  const lines = rows.length;
+  const shape = jsonShape(content);
+  if (shape) return lines > 1 ? `${shape} · ${lines} linhas` : shape;
+  const first = rows[0] ?? "";
   const head = first.length > max ? first.slice(0, max - 1) + "…" : first;
-  return lines > 1 ? `${head} (+${lines - 1} linhas)` : head;
+  return lines > 1 ? `${head} (mais ${lines - 1} ${lines - 1 === 1 ? "linha" : "linhas"})` : head;
 }
 
 /** Texto para o fim de um turno que não terminou normalmente (ou `null` se terminou). */

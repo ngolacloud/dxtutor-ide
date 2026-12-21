@@ -282,12 +282,15 @@ pub fn config_address(address: &str) -> String {
     out
 }
 
-/// The resource a reference names (`aws_s3_bucket.b.arn` → `aws_s3_bucket.b`, `data.x.y.id` →
-/// `data.x.y`, `module.m.out` → `module.m`; `var.`/`local.`/`each.`… → none), under `prefix`.
+/// The node a reference names (`aws_s3_bucket.b.arn` → `aws_s3_bucket.b`, `data.x.y.id` →
+/// `data.x.y`, `module.m.out` → `module.m`, `var.v` → the module's variable `var.v`;
+/// `local.`/`each.`… → none), under `prefix`. A variable is a node of the graph only, never a dependent
+/// shown ([`is_variable`]): it carries what a module call passes in to the resources that use it.
 fn referenced(reference: &str, prefix: &str) -> Option<String> {
     let r = config_address(reference);
     let parts: Vec<&str> = r.split('.').collect();
     let own = match parts.as_slice() {
+        ["var", v, ..] => format!("var.{v}"),
         ["var" | "local" | "each" | "count" | "self" | "path" | "terraform", ..] => return None,
         ["module", m, ..] => format!("module.{m}"),
         ["data", t, n, ..] => format!("data.{t}.{n}"),
@@ -295,6 +298,28 @@ fn referenced(reference: &str, prefix: &str) -> Option<String> {
         _ => return None,
     };
     Some(format!("{prefix}{own}"))
+}
+
+/// Is this node a module's variable (`var.v`, `module.m.var.v`)?
+fn is_variable(node: &str) -> bool {
+    let mut rest = node;
+    while let Some(r) = rest.strip_prefix("module.") {
+        match r.split_once('.') {
+            Some((_, after)) => rest = after,
+            None => return false,
+        }
+    }
+    rest.starts_with("var.")
+}
+
+/// The references of a resource or a module call: its arguments and its `count`/`for_each`, which
+/// the plan keeps outside the `expressions` (measured with OpenTofu: `count_expression`).
+fn refs_of(block: &Value) -> Vec<String> {
+    let mut refs = vec![];
+    collect_refs(&block["expressions"], &mut refs);
+    collect_refs(&block["count_expression"], &mut refs);
+    collect_refs(&block["for_each_expression"], &mut refs);
+    refs
 }
 
 fn collect_refs(v: &Value, out: &mut Vec<String>) {
@@ -318,6 +343,11 @@ fn collect_refs(v: &Value, out: &mut Vec<String>) {
 /// The configuration's edges, from `show -json`'s `configuration`: for each resource (and module
 /// call) the resources it references, and the write-only arguments it sets. Addresses are
 /// configuration addresses, with their module prefix.
+///
+/// A module call is a dependent as a whole of what it is passed (the plan does not show a module's
+/// `locals`, so a resource that takes a variable through a local cannot be seen: the whole module
+/// keeps the radius from ever showing less), and each argument also reaches, through the module's
+/// variable, the resources inside that use it (ADR-0013 S6.4), down nested calls.
 #[derive(Default)]
 struct ConfigGraph {
     /// dependency → its direct dependents
@@ -328,8 +358,7 @@ struct ConfigGraph {
 fn walk_module(m: &Value, prefix: &str, g: &mut ConfigGraph) {
     for r in m["resources"].as_array().into_iter().flatten() {
         let addr = format!("{prefix}{}", r["address"].as_str().unwrap_or(""));
-        let mut refs = vec![];
-        collect_refs(&r["expressions"], &mut refs);
+        let mut refs = refs_of(r);
         for d in r["depends_on"].as_array().into_iter().flatten() {
             if let Some(d) = d.as_str() {
                 refs.push(d.to_string());
@@ -352,12 +381,22 @@ fn walk_module(m: &Value, prefix: &str, g: &mut ConfigGraph) {
     }
     for (name, call) in m["module_calls"].as_object().into_iter().flatten() {
         let me = format!("{prefix}module.{name}");
-        let mut refs = vec![];
-        collect_refs(&call["expressions"], &mut refs);
-        for dep in refs.iter().filter_map(|x| referenced(x, prefix)) {
+        let mut edge = |dep: String, to: &str| {
             let e = g.dependents.entry(dep).or_default();
-            if !e.contains(&me) {
-                e.push(me.clone());
+            if !e.iter().any(|x| x == to) {
+                e.push(to.to_string());
+            }
+        };
+        for dep in refs_of(call).iter().filter_map(|x| referenced(x, prefix)) {
+            edge(dep, &me);
+        }
+        // each argument reaches the module's variable of the same name
+        for (arg, expr) in call["expressions"].as_object().into_iter().flatten() {
+            let mut refs = vec![];
+            collect_refs(expr, &mut refs);
+            let var = format!("{me}.var.{arg}");
+            for dep in refs.iter().filter_map(|x| referenced(x, prefix)) {
+                edge(dep, &var);
             }
         }
         walk_module(&call["module"], &format!("{me}."), g);
@@ -398,6 +437,7 @@ impl ConfigGraph {
                 }
             }
         }
+        seen.retain(|x| !is_variable(x));
         seen.sort();
         seen
     }

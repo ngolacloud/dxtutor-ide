@@ -75,6 +75,7 @@ services.project = {
     projectService.select(key);
     await projectService.work(key);
   },
+  linkHead: (lane?: string) => projectService.linkHead(lane),
   refresh: () => {
     if (projectService.state().status !== "idle") void projectService.open();
   },

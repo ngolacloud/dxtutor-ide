@@ -26,6 +26,32 @@ function entryHtml(e: AcpEntry, t: T): string {
   }
 }
 
+/** ADR-0010 A1: o que dizer a quem tem de entrar, por agente (a frase de cada programa). */
+const LOGIN_HINT: Record<string, string> = {
+  "claude-code": "loginHintClaude",
+  "gemini-cli": "loginHintGemini",
+  "codex-cli": "loginHintCodex",
+  opencode: "loginHintOpencode",
+};
+
+/** ADR-0010 A1: o pedido de entrada na conta — quem entra é a pessoa, no programa do fabricante. */
+export function authHtml(r: AcpRun, t: T): string {
+  const a = r.auth;
+  if (!a) return "";
+  const hint = LOGIN_HINT[r.agent];
+  const methods = a.methods.length
+    ? `<div class="acp-auth-m">${esc(t("acpAuthMethods"))} <span class="notr">${a.methods.map((m) => esc(m.name)).join(" · ")}</span></div>`
+    : "";
+  return (
+    `<div class="acp-auth"><b>${esc(t("acpAuthTitle", { label: r.label }))}</b>` +
+    `<div>${esc(t("acpAuthBody", { label: r.label }))}</div>` +
+    (hint ? `<div>${esc(t(hint))}</div>` : "") +
+    methods +
+    `<div class="acp-auth-bar"><button class="btn" data-action="agents:acp-login" data-on="${esc(r.id)}">${esc(t("acpSignIn", { label: r.label }))}</button>` +
+    `<button class="mini" data-action="agents:acp-retry" data-on="${esc(r.id)}">${esc(t("acpRetry"))}</button></div></div>`
+  );
+}
+
 export function transcriptHtml(r: AcpRun, t: T): string {
   const body = r.entries.map((e) => entryHtml(e, t)).join("");
   return body || `<div class="acp-empty">${esc(t("acpEmpty", { label: r.label }))}</div>`;
@@ -42,6 +68,7 @@ export function makeAcpViews(acp: AcpRuns, t: T) {
     const stick = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
     log.innerHTML = transcriptHtml(r, t);
     if (stick) log.scrollTop = log.scrollHeight;
+    el.querySelector<HTMLElement>(".acp-authbox")!.innerHTML = authHtml(r, t);
     el.querySelector<HTMLElement>(".acp-busy")!.textContent = r.stopped ? t("acpStopped") : r.busy ? t("acpBusy") : "";
     el.querySelector<HTMLButtonElement>('[data-action="agents:acp-send"]')!.disabled = r.busy || r.stopped;
     el.querySelector<HTMLButtonElement>('[data-action="agents:acp-cancel"]')!.disabled = !r.busy;
@@ -65,6 +92,7 @@ export function makeAcpViews(acp: AcpRuns, t: T) {
       `<div class="acp-head"><b class="notr">${esc(r.label)}</b> <code class="notr" title="${esc(r.root)}">${esc(r.command)}</code></div>` +
       `<div class="acp-warn">${esc(t("acpWarn", { label: r.label }))}</div>` +
       `<div class="acp-log"></div>` +
+      `<div class="acp-authbox"></div>` +
       `<div class="acp-compose"><textarea class="acp-in" rows="3" placeholder="${esc(t("acpPlaceholder", { label: r.label }))}"></textarea>` +
       `<div class="acp-bar"><span class="acp-busy"></span>` +
       `<button class="mini" data-action="agents:acp-cancel" data-on="${esc(r.id)}">${esc(t("acpCancel"))}</button>` +

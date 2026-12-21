@@ -1,5 +1,6 @@
 # ADR-0003 — Harness v2 do Co-Dev: loop de agente em Rust com tool use nativo
 
+- **Estado (2026-12-16):** histórico — fechado a 2026-12-16 (índice em [README](README.md)); a validação ao vivo das F4–F8 passou para o [ADR-0010](ADR-0010-ia-pela-conta-da-pessoa.md). O estado abaixo é o da data em que fechou.
 - **Estado:** aceite (recomendações do §11 aceites); F0–F8 feitas e ultrapassadas pelo harness H0–H8 e W1–W4
   (`docs/v2/AUDIT-harness.md`, `AUDIT-harness-2.md`). Por fechar só a validação à mão no desktop das F4–F8, que é do
   dono (revisto a 2026-12-15).

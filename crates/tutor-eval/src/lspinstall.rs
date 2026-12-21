@@ -514,18 +514,34 @@ impl<W: Write> Write for Hashing<W> {
 /// Fetches `url` into `w` (redirects followed — GitHub sends release assets to its CDN).
 pub type Fetch<'a> = &'a dyn Fn(&str, &mut dyn Write) -> Result<(), String>;
 
+/// ureq 3 (ADR-0012): TLS with the same crypto ureq 2 used (`ring`, pure Rust and assembly), given to each agent —
+/// never the `aws-lc` default (C built with cmake, also on the Windows and macOS release builds). rustls 0.23.49 marks
+/// `ring` deprecated for lacking post-quantum key exchange; moving to `aws-lc` for it is the owner's call (ADR-0012).
+#[allow(deprecated)]
+fn tls() -> ureq::tls::TlsConfig {
+    ureq::tls::TlsConfig::builder()
+        .unversioned_rustls_crypto_provider(std::sync::Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .build()
+}
+
 /// [`Fetch`] over HTTP(S), with time limits.
 pub fn http_fetch(url: &str, w: &mut dyn Write) -> Result<(), String> {
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(std::time::Duration::from_secs(30))
-        .timeout_read(std::time::Duration::from_secs(120))
-        .redirects(8)
-        .build();
+    // ureq 3 (ADR-0012): as ureq 2 did — no proxy from the environment
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_connect(Some(std::time::Duration::from_secs(30)))
+        .timeout_per_read(Some(std::time::Duration::from_secs(120)))
+        .max_redirects(8)
+        .proxy(None)
+        .tls_config(tls())
+        .build()
+        .into();
     let resp = agent
         .get(url)
         .call()
         .map_err(|e| format!("download failed: {e}"))?;
-    let mut r = resp.into_reader().take(MAX_DOWNLOAD + 1);
+    let mut r = resp.into_body().into_reader().take(MAX_DOWNLOAD + 1);
     std::io::copy(&mut r, w).map_err(|e| format!("download failed: {e}"))?;
     Ok(())
 }
@@ -698,6 +714,21 @@ pub fn install_release(
 
 #[cfg(test)]
 mod tests {
+
+    /// ureq 3 (ADR-0012): TLS with the `ring` provider against a real https server (GitHub, which also redirects a
+    /// release asset to its CDN). Uses the network, so only on request:
+    /// `cargo test -p tutor-eval --lib -- --ignored https_through_ring`.
+    #[test]
+    #[ignore]
+    fn https_through_ring() {
+        let mut out = Vec::new();
+        http_fetch(
+            "https://github.com/rust-lang/rust-analyzer/releases/download/2024-01-01/rust-analyzer-x86_64-unknown-linux-gnu.gz",
+            &mut out,
+        )
+        .expect("a real https download through ring");
+        assert!(out.len() > 1_000_000, "{} bytes", out.len());
+    }
     use super::*;
     use crate::langreg::{parse, registry, validate};
     use std::ffi::OsString;

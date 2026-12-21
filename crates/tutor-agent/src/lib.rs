@@ -32,6 +32,7 @@ pub mod context;
 pub mod cost;
 pub mod extensions;
 pub mod hooks;
+mod http;
 pub mod hunks;
 pub mod integrity;
 pub mod issue_prompt;
@@ -56,7 +57,8 @@ pub mod types;
 pub mod workspace;
 
 pub use agent::{
-    Advisor, Agent, AgentConfig, AgentError, AgentEvent, Decision, PendingCall, TurnOutcome,
+    Advisor, Agent, AgentConfig, AgentError, AgentEvent, Decision, DeniedBy, PendingCall,
+    TurnOutcome,
 };
 pub use provider::{
     BlockKind, CacheTtl, Effort, Provider, ProviderError, Request, Response, StopReason,

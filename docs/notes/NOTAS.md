@@ -6,9 +6,9 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 
 ## Índice
 
-- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 17 acções
+- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 18 acções
 - [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 7 acções
-- [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 9 acções
+- [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
 - [Project](#project) — 15 acções
 - [Testes](#testes) — 1 acção
@@ -25,7 +25,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [A barra de título: minimizar, maximizar, fechar, arrastar e redimensionar](#a-barra-de-titulo-minimizar-maximizar-fechar-arrastar-e-redimensionar) — 2 acções
 - [Personalizar o layout: o que a moldura mostra e onde fica cada parte](#personalizar-o-layout-o-que-a-moldura-mostra-e-onde-fica-cada-parte) — 3 acções
 - [Botão direito numa pasta do explorador: o fluxo do projecto à mão](#botao-direito-numa-pasta-do-explorador-o-fluxo-do-projecto-a-mao) — 2 acções
-- [Agentes externos: outras CLIs de código ao lado do Co-Dev](#agentes-externos-outras-clis-de-codigo-ao-lado-do-co-dev) — 3 acções
+- [Agentes externos: outras CLIs de código ao lado do Co-Dev](#agentes-externos-outras-clis-de-codigo-ao-lado-do-co-dev) — 4 acções
 - [Sessões: projectos, worktrees, conversas do Co-Dev e agentes num só sítio](#sessoes-projectos-worktrees-conversas-do-co-dev-e-agentes-num-so-sitio) — 2 acções
 - [Pré-visualização: a página do teu servidor ao lado do código](#pre-visualizacao-a-pagina-do-teu-servidor-ao-lado-do-codigo) — 3 acções
 - [Quotas dos fornecedores na barra de estado](#quotas-dos-fornecedores-na-barra-de-estado) — 1 acção
@@ -40,7 +40,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 
 Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o ficheiro, escreve só as linhas que mudam, no sítio delas (as antigas riscadas, as novas a aparecer), e no fim aceitas ou rejeitas cada bloco com as diferenças à vista. Nada fica no ficheiro sem o teu «Aceitar».
 
-<sub>Código: `ui-app/src/features/codev/application/codev-sessions.ts`, `ui-app/src/features/codev/ui/session-view.ts`, `ui-app/src/features/codev/ui/codevs-view.ts`, `ui-app/src/features/codev/domain/scope-overlap.ts`, `ui-app/src/features/codev/domain/agent-map.ts`, `ui-app/src/features/codev/application/agent-map.ts`, `ui-app/src/features/codev/ui/agent-map-view.ts`, `ui-app/src/features/codev/application/hunk-review.ts`, `ui-app/src/features/codev/application/local-proposals.ts`, `ui-app/src/features/codev/domain/proposal.ts`, `crates/tutor-agent/src/hunks.rs`, `ui-app/src/features/codev/domain/backlog.ts`, `ui-app/src/features/codev/ui/backlog-view.ts`, `src-tauri/src/backlog.rs`, `crates/tutor-board/src/project/backlog.rs`, `ui-app/src/platform/desktop/gateway.ts`, `crates/tutor-llm/src/gateway.rs`, `crates/tutor-board/src/project/spec.rs`, `crates/tutor-board/src/project/reverse.rs`, `src-tauri/src/ide_tool.rs`, `src-tauri/src/debug_tool.rs`, `crates/tutor-eval/src/dapprobe.rs`, `ui-app/src/features/codev/domain/debug.ts`, `src-tauri/src/pricing_tool.rs`, `crates/tutor-board/src/project/pricing.rs`, `ui-app/src/features/codev/domain/pricing-command.ts`, `ui-app/src/features/codev/domain/turn-diff.ts`, `ui-app/src/features/codev/ui/turn-diff-panel.ts`, `crates/tutor-agent/src/checkpoint.rs`, `ui-app/src/features/comments/domain/diff-comment.ts`, `ui-app/src/features/comments/application/diff-comments.ts`, `ui-app/src/features/comments/ui/diff-hooks.ts`, `ui-app/src/features/comments/ui/diff-view.ts`, `ui-app/src/app/drag.ts`, `ui-app/src/features/codev/ui/composer.ts` · revisto em 2026-12-06</sub>
+<sub>Código: `ui-app/src/features/codev/application/codev-sessions.ts`, `ui-app/src/features/codev/ui/session-view.ts`, `ui-app/src/features/codev/ui/codevs-view.ts`, `ui-app/src/features/codev/domain/scope-overlap.ts`, `ui-app/src/features/codev/domain/agent-map.ts`, `ui-app/src/features/codev/application/agent-map.ts`, `ui-app/src/features/codev/ui/agent-map-view.ts`, `ui-app/src/features/codev/application/hunk-review.ts`, `ui-app/src/features/codev/application/local-proposals.ts`, `ui-app/src/features/codev/domain/proposal.ts`, `crates/tutor-agent/src/hunks.rs`, `ui-app/src/features/codev/domain/backlog.ts`, `ui-app/src/features/codev/ui/backlog-view.ts`, `src-tauri/src/backlog.rs`, `crates/tutor-board/src/project/backlog.rs`, `ui-app/src/platform/desktop/gateway.ts`, `crates/tutor-llm/src/gateway.rs`, `crates/tutor-board/src/project/spec.rs`, `crates/tutor-board/src/project/reverse.rs`, `src-tauri/src/ide_tool.rs`, `src-tauri/src/debug_tool.rs`, `crates/tutor-eval/src/dapprobe.rs`, `ui-app/src/features/codev/domain/debug.ts`, `src-tauri/src/pricing_tool.rs`, `crates/tutor-board/src/project/pricing.rs`, `ui-app/src/features/codev/domain/pricing-command.ts`, `ui-app/src/features/codev/domain/turn-diff.ts`, `ui-app/src/features/codev/ui/turn-diff-panel.ts`, `crates/tutor-agent/src/checkpoint.rs`, `ui-app/src/features/comments/domain/diff-comment.ts`, `ui-app/src/features/comments/application/diff-comments.ts`, `ui-app/src/features/comments/ui/diff-hooks.ts`, `ui-app/src/features/comments/ui/diff-view.ts`, `ui-app/src/app/drag.ts`, `ui-app/src/features/codev/ui/composer.ts`, `ui-app/src/features/codev/domain/engine-reason.ts`, `ui-app/src/features/codev/domain/auto-project.ts`, `ui-app/src/features/codev/application/auto-project.ts`, `src-tauri/src/codev_project.rs` · revisto em 2026-12-20</sub>
 
 | Acção | Onde |
 |---|---|
@@ -61,6 +61,7 @@ Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o fich
 | [Perguntar ao Co-Dev a partir do painel Infra](#perguntar-ao-co-dev-a-partir-do-painel-infra) | pane Infra › Local › Run › «✦ Perguntar ao Co-Dev» (quando o RUN correu mal) · pane Infra › Ambientes › o ✦ de um ambiente e o de um workload que caiu · pane Infra › «✦ Propor …» por baixo do que falta (dev container, Compose, manifestos, .dxtutor/deploy.json, runbooks, SLO) · pane Infra › Co-Dev › «✦ Rever a infraestrutura» |
 | [Comentar linhas de um diff para o Co-Dev](#comentar-linhas-de-um-diff-para-o-co-dev) | painel «Diferenças do turno» ao lado do editor (o «Ver diferenças» do fim de um turno) › passar o ponteiro numa linha · separador de diferenças do editor (HEAD ↔ área de trabalho, ou uma proposta) › passar o ponteiro numa linha |
 | [Arrastar ficheiros e pastas para o compositor](#arrastar-ficheiros-e-pastas-para-o-compositor) | explorador › arrastar um ficheiro ou uma pasta › largar no compositor do Co-Dev |
+| [O Co-Dev cria e abre a pasta do projecto, e diz quando trabalha sem ferramentas](#o-co-dev-cria-e-abre-a-pasta-do-projecto-e-diz-quando-trabalha-sem-ferramentas) | chat do Co-Dev, sem pasta aberta › um pedido de código («cria um CLI em Rust que…») ou um «/backlog», «/project», «/plano», «/debug», «/pricing» · chat do Co-Dev › o cartão com a razão › «Escolher modelo», «Usar o agente», «Abrir pasta…» · Definições › Pasta dos projectos do Co-Dev › «Mudar…» / «Usar a por omissão» |
 
 ### Especificar antes do código (/spec)
 
@@ -585,13 +586,47 @@ Um ficheiro ou uma pasta largados no compositor viram um chip de menção: o Co-
 
 <sub>Cobre: `codev:drop-mention`, `explorer:drag-path`</sub>
 
+### O Co-Dev cria e abre a pasta do projecto, e diz quando trabalha sem ferramentas
+
+**Onde:** chat do Co-Dev, sem pasta aberta › um pedido de código («cria um CLI em Rust que…») ou um «/backlog», «/project», «/plano», «/debug», «/pricing» · chat do Co-Dev › o cartão com a razão › «Escolher modelo», «Usar o agente», «Abrir pasta…» · Definições › Pasta dos projectos do Co-Dev › «Mudar…» / «Usar a por omissão»
+
+Na app desktop o Co-Dev trabalha sempre numa pasta do disco. Sem pasta aberta, um pedido de código cria a pasta do projecto na tua pasta dos projectos (com os ficheiros que o editor já tinha e o primeiro commit), abre-a e a mesma conversa continua no agente, com as ferramentas (editar, correr comandos e testes). Uma pergunta solta é respondida sem criar nada. Quando o Co-Dev responde sem ferramentas (no browser, com o Co-Dev antigo ligado, um fornecedor sem agente ou um modelo que não chama ferramentas), diz porquê uma vez por conversa, com o botão que o resolve.
+
+**Como usar**
+
+1. Sem pasta aberta, escreve o que queres construir. O cartão diz a pasta que foi criada; o explorador mostra-a e o Co-Dev continua lá.
+2. Na primeira vez, o diálogo do sistema pergunta se o Co-Dev pode criar projectos na pasta dos projectos (por omissão ~/Projects): só essa pasta fica autorizada.
+3. Para outra pasta dos projectos: Definições › Pasta dos projectos do Co-Dev › «Mudar…».
+4. Se o cartão disser que o Co-Dev responde sem ferramentas, carrega no botão dele: escolher um modelo com ferramentas, ligar o agente, ou abrir uma pasta.
+5. O «/project» sem backlog diz que primeiro é o «/backlog»: «Escrever /backlog» põe-no no compositor para acrescentares o contexto.
+6. Com uma pasta aberta, pede «cria um projecto novo para…»: o Co-Dev cria-o vazio na pasta dos projectos, abre-o e continua lá. A conversa anterior fica com a pasta anterior (reabre-a e usa «/retomar»).
+
+**Fluxo (por dentro)**
+
+1. `agentGateway.missing()` diz o que falta ao agente v2 (`browser`, `legacy`, `provider`, `folder`); o caso de uso junta `tools` quando o modelo não tem tool calling nativo (`domain/engine-reason.ts`).
+2. Só a falta de pasta se resolve sozinha: `codev_project_intent` (o modelo leve, ou a regra) decide se é um projecto e o nome, `codev_project_create` cria a pasta auditada (S5: `Purpose::ProjectsHome`) e o `DXR.open` abre-a; o agente recebe o pedido com o contexto do IDE (`domain/auto-project.ts`).
+3. As outras razões dizem-se uma vez por conversa (`makeNoticeOnce`; a nova conversa volta a dizer), antes da resposta do chat antigo; os «/comando» dizem que correm no agente e porquê (`whyNot`).
+4. O «/project» confere `.dxtutor/backlog.json` na página e no disco (`read_text_file`) antes de abrir a sessão: sem ele, não gasta um turno do modelo.
+5. Com uma pasta aberta, só a frase explícita de um projecto novo (`wantsNewProject`: «projecto novo», «nova app», «do zero», «new project», «from scratch») cria outro, vazio, ao lado (`prepare(…, {beside})`): nada da pasta aberta nem da conversa vai com ele. Com Co-Devs a trabalhar, nada se cria. A sessão do agente guarda a pasta em que nasceu: outra pasta aberta é outra sessão, lá.
+
+**Dicas**
+
+- Os ficheiros que o chat antigo escreveu na memória não se perdem: vão para a pasta nova no primeiro pedido.
+
+**Limites**
+
+- No browser não há disco: o Co-Dev responde e propõe ficheiros, sem os escrever nem correr nada.
+- A pasta dos projectos nunca é a tua pasta pessoal inteira, e uma pasta com ficheiros nunca é usada para um projecto novo (fica «-2», «-3»…).
+
+<sub>Cobre: `codev:auto-project`, `codev:new-project-beside`, `codev:engine-fix`, `codev:engine-prefill`, `codev:engine-home-pick`, `codev:engine-home-reset`</sub>
+
 ---
 
 ## Rever e integrar (a porta de integração do Multi Co-Dev)
 
 O trabalho de um Co-Dev só entra no ramo por omissão quando três condições valem ao mesmo tempo, para o código tal como está agora: as verificações obrigatórias do projecto passaram exactamente na árvore que ia entrar, o revisor Co-Dev confirmou cada critério de aceitação com evidência, e o responsável registou a aprovação funcional para os critérios actuais. O painel mostra as três com a sua evidência e só deixa integrar quando todas valem — e quem decide é o backend, outra vez, no momento do clique.
 
-<sub>Código: `ui-app/src/features/integration/`, `src-tauri/src/codev_review.rs`, `src-tauri/src/commands/codev_review.rs`, `crates/tutor-board/src/project/integration.rs`, `crates/tutor-eval/src/gitwork/integrate.rs`, `crates/tutor-eval/src/secscan.rs`, `src-tauri/src/codev_autonomy.rs`, `src-tauri/src/codev_pr.rs`, `src-tauri/src/commands/codev_autonomy.rs`, `crates/tutor-board/src/project/autonomy.rs`, `crates/tutor-eval/src/gitwork/publish.rs` · revisto em 2026-12-05</sub>
+<sub>Código: `ui-app/src/features/integration/`, `src-tauri/src/codev_review.rs`, `src-tauri/src/commands/codev_review.rs`, `crates/tutor-board/src/project/integration.rs`, `crates/tutor-eval/src/gitwork/integrate.rs`, `crates/tutor-eval/src/secscan.rs`, `src-tauri/src/codev_autonomy.rs`, `src-tauri/src/codev_pr.rs`, `src-tauri/src/commands/codev_autonomy.rs`, `crates/tutor-board/src/project/autonomy.rs`, `crates/tutor-eval/src/gitwork/publish.rs` · revisto em 2026-12-16</sub>
 
 | Acção | Onde |
 |---|---|
@@ -663,7 +698,7 @@ Funde o ramo da issue na ponta actual do ramo por omissão numa worktree tempor�
 
 **Onde:** Painel «Rever e integrar» › condição 1 › «Security analysis of the change»
 
-Cada revisão analisa a segurança da alteração antes do revisor (OWASP Top 10:2025): as regras do dxtutor nas linhas acrescentadas, os scanners instalados (ruff, gosec, semgrep com as regras do projecto) e as vulnerabilidades conhecidas dos pacotes que a alteração acrescenta ou actualiza (cargo-audit, npm audit ou trivy). Um achado alto bloqueia a porta; um verificador de dependências em falta ou que falha também é um achado alto — nunca passa a verde.
+Cada revisão analisa a segurança da alteração antes do revisor (OWASP Top 10:2025): as regras do dxtutor nas linhas acrescentadas, os scanners instalados (ruff, gosec, semgrep com as regras do projecto) e as vulnerabilidades conhecidas dos pacotes que a alteração acrescenta ou actualiza (cargo-audit, npm audit, pip-audit para um requirements com versões fixas, ou o osv-scanner — que lê um módulo Go pelo go.mod — ou o trivy). Um achado alto bloqueia a porta; um verificador de dependências em falta ou que falha também é um achado alto — nunca passa a verde; e uma vulnerabilidade sem gravidade conhecida (o pip-audit nunca a dá) conta como alta.
 
 **Como usar**
 
@@ -797,6 +832,7 @@ Ajuda a perceber e a melhorar o ficheiro aberto sem sair do editor. O Explain e 
 | [Code review](#code-review) | barra do editor «Code review» · Ctrl+K R · paleta: «Co-Dev: Code Review» |
 | [Revisão com IA](#revisao-com-ia) | painel Code review › separador «Revisão com IA» · tab de Code review › «Rever com IA» |
 | [Corrigir com IA (um achado)](#corrigir-com-ia-um-achado) | cartão de um achado › «Corrigir com IA» |
+| [Rever uma sugestão no código](#rever-uma-sugestao-no-codigo) | documento do Explain › bloco de código com linhas (L12–L20) › «Rever no código» |
 | [Aplicar uma sugestão do Explain](#aplicar-uma-sugestao-do-explain) | documento do Explain › bloco de código › «Aplicar» |
 | [Código melhorado: Rever no editor, Diferenças / Código, Copiar, Aceitar, Recusar, Reverter](#codigo-melhorado-rever-no-editor-diferencas-codigo-copiar-aceitar-recusar-reverter) | cartão «Código melhorado» no painel |
 | [Aceitar e testar: onde quebrou e como corrigir](#aceitar-e-testar-onde-quebrou-e-como-corrigir) | cartão «Código melhorado» › «Aceitar e testar» · «Correr os testes outra vez» |
@@ -907,6 +943,38 @@ Pede ao modelo a correcção de UM achado: a causa, a correcção e o ficheiro i
 1. O pedido foca a linha e o título do achado; o resto é igual à revisão com IA (o ficheiro corrigido no bloco `improved`).
 
 <sub>Cobre: `cr:fix-ai`</sub>
+
+### Rever uma sugestão no código
+
+**Onde:** documento do Explain › bloco de código com linhas (L12–L20) › «Rever no código»
+
+Uma sugestão que diz as linhas que substitui leva os números REAIS do ficheiro, o rótulo «L12–L20» abre o ficheiro nessas linhas, e «Rever no código» põe-na no sítio e dá-te a decisão no editor, bloco a bloco — sem pedir nada ao modelo.
+
+**Como usar**
+
+1. No documento do Explain, um bloco com o rótulo «L12–L20» é uma sugestão que sabe onde vai.
+2. Carrega no rótulo para só ires ver o sítio; carrega em «Rever no código» para a pôr lá.
+3. No editor, aceita (✓) ou rejeita (✗) cada bloco: só o que aceitares fica escrito.
+4. O Ctrl+Z desfaz o que aceitaste.
+
+**Fluxo (por dentro)**
+
+1. O pedido do Explain manda o modelo pôr em cada sugestão as linhas que ela substitui, no info do bloco (```rust L12-L20); sem isso, o bloco fica como qualquer outro.
+2. `domain/suggestion.ts` lê o alvo (do bloco, ou da última linha citada na prosa antes dele) e confere-o contra o ficheiro.
+3. Antes de escrever, confere se aquelas linhas ainda são as que a explicação viu; se andaram, procura esse texto no ficheiro actual e só avança se o encontrar uma vez.
+4. O ficheiro com a sugestão no sítio vai para a MESMA revisão de hunks do Co-Dev (`proposeInEditor`); nada se escreve por fora do editor.
+
+**Dicas**
+
+- Uma sugestão já aplicada mostra «✓ Aplicado» e não se aplica outra vez.
+- Os blocos de comandos e de saída (bash, texto, JSON…) nunca ganham alvo.
+
+**Limites**
+
+- Sem o editor de propostas (no browser) o bloco mostra as linhas reais mas não há «Rever no código».
+- Se mexeres no ficheiro depois da explicação e o texto daquelas linhas já não existir, não se escreve nada: pede a explicação outra vez.
+
+<sub>Cobre: `cr:block-review`</sub>
 
 ### Aplicar uma sugestão do Explain
 
@@ -2333,7 +2401,7 @@ Diz que fontes estão ligadas: o CI/CD pelo `gh` (só leitura), as métricas pel
 **Como usar**
 
 1. Para o CI/CD, instala o GitHub CLI e corre `gh auth login`.
-2. Para as métricas, cria `.dxtutor/metrics.json` com o URL do Prometheus e a autenticação: `none`, `keychain` (depois «Set token…», que guarda o token no keychain do sistema) ou `vault` (o token lido de um caminho KV no Vault).
+2. Para as métricas, cria `.dxtutor/metrics.json` com o URL do Prometheus e a autenticação: `none`, `keychain` (depois «Set token…», que guarda o token no keychain do sistema) ou `vault` (o token lido de um caminho KV no Vault). Se o Prometheus está atrás de um proxy com autenticação básica, acrescenta `"username"` à autenticação `keychain` ou `vault`: o segredo passa a ser a palavra-passe (guardada com «Set token…» ou lida do Vault) e o nome do utilizador fica no ficheiro.
 3. Os SLOs ficam em `.dxtutor/slo.json`, revistos em PR como o código: por serviço, o objectivo (p. ex. 99,9), a janela (`30d`) e as consultas PromQL de erros e de total, com `$window` onde vai o intervalo; `deployments` diz que Deployments o SLO cobre.
 4. Para os logs, acrescenta o `loki` ao mesmo `.dxtutor/metrics.json` (URL e autenticação, como no Prometheus; o token fica no keychain na conta do URL do Loki).
 5. Que streams são de um serviço di-lo o `.dxtutor/slo.json`, ao lado do SLO: o `logs` é o selector LogQL (p. ex. `{app="web"}`) e o `logErrors`, opcional, o filtro de linha de um erro (p. ex. `|= "level=error"`).
@@ -3405,13 +3473,14 @@ Abre o quadro do Project desse projecto, começa uma conversa nova do Co-Dev nel
 
 Corre o Claude Code, o Codex CLI, o Gemini CLI, o Aider ou o OpenCode num terminal do dxtutor: na pasta aberta ou numa worktree git só desse agente, num ramo novo. A faixa «Agentes», por cima da conversa do Co-Dev, mostra cada um com o estado e há quanto tempo corre. O agente é o programa do fabricante, com a tua conta: corre fora da política, da sandbox e da redacção do dxtutor, e o diálogo de aprovação di-lo.
 
-<sub>Código: `src-tauri/src/agents.rs`, `src-tauri/src/commands/agents.rs`, `src-tauri/src/pty.rs`, `src-tauri/src/acp_host.rs`, `crates/tutor-agent/src/acp.rs`, `ui-app/src/features/agents/` · revisto em 2026-12-14</sub>
+<sub>Código: `src-tauri/src/agents.rs`, `src-tauri/src/commands/agents.rs`, `src-tauri/src/pty.rs`, `src-tauri/src/acp_host.rs`, `crates/tutor-agent/src/acp.rs`, `ui-app/src/features/agents/` · revisto em 2026-12-16</sub>
 
 | Acção | Onde |
 |---|---|
 | [Lançar um agente](#lancar-um-agente) | faixa «Agentes» › + Agente · paleta › Agents: Lançar um Agente… |
 | [Parar um agente e limpar a worktree](#parar-um-agente-e-limpar-a-worktree) | faixa «Agentes» › ■ (parar), ✕ (tirar da lista), Limpar |
 | [Lançar um agente pelo editor (ACP)](#lancar-um-agente-pelo-editor-acp) | faixa «Agentes» › + Agente › Pelo editor (ACP) · paleta › Agents: Lançar um Agente… › Pelo editor (ACP) |
+| [Entrar na tua conta de um agente ACP](#entrar-na-tua-conta-de-um-agente-acp) | separador do agente ACP › Entrar no <agente>…, Tentar outra vez |
 
 ### Lançar um agente
 
@@ -3513,6 +3582,37 @@ Os agentes que falam o Agent Client Protocol (o Gemini CLI, o OpenCode, e o Clau
 - Só na pasta aberta (não numa worktree) e só na app desktop.
 
 <sub>Cobre: `agents:acp-open`, `agents:acp-send`, `agents:acp-cancel`, `agents:acp-stop`, `agents:acp-dismiss`</sub>
+
+### Entrar na tua conta de um agente ACP
+
+**Onde:** separador do agente ACP › Entrar no <agente>…, Tentar outra vez
+
+Quando o agente diz que precisas de entrar na tua conta (ao abrir ou a meio da conversa), o separador mostra-o com as formas de entrar que ele oferece. «Entrar no <agente>…» abre o próprio programa do fabricante num terminal do dxtutor, e entras lá, no fluxo dele; depois, «Tentar outra vez» abre a conversa de novo. O dxtutor nunca entra por ti nem lê os tokens da tua conta.
+
+**Como usar**
+
+1. Lança o agente pelo editor (ACP). Se ele pedir a entrada, o separador diz «Entrar no <agente>».
+2. Carrega em «Entrar no <agente>…» e confirma no diálogo o comando do programa.
+3. No terminal que abre, entra na tua conta (no Claude Code, escreve /login; no Gemini CLI, escolhe «Login with Google»; no Codex, segue a ligação do codex login).
+4. Volta ao separador do agente e carrega em «Tentar outra vez».
+
+**Fluxo (por dentro)**
+
+1. O cliente ACP (`tutor_agent::acp`) lê os `authMethods` do `initialize`. Um erro `auth_required` (código −32000), ou um erro com as palavras de um programa que pede a entrada («Authentication required», «Please run /login», «Invalid API key», «401 Unauthorized»), volta como `ACP_AUTH_REQUIRED:`. O `acp_host` junta-lhe o agente, as palavras dele e as formas de entrar.
+2. O dxtutor nunca chama o `authenticate` do agente: a entrada é sempre no programa do fabricante.
+3. «Entrar no <agente>…» corre a linha de entrada do catálogo (`agents::login_command`: `claude`, `gemini`, `codex login`, `opencode auth login`) num terminal, pelo `agents_spawn` com `login`. O backend só a corre se for a linha aprovada. Vai à auditoria (`agents.login`) antes e com o resultado; sem auditoria não corre.
+4. «Tentar outra vez» volta a lançar o agente pelo mesmo caminho de sempre (aprovação e `agents.acp.start`). Numa conversa viva, só tira o aviso, e reenvias o pedido.
+
+**Dicas**
+
+- O que o agente fizer depois conta no teu próprio plano, não no do dxtutor.
+
+**Limites**
+
+- O dxtutor não sabe se a entrada correu bem: quem o diz é o agente, na tentativa seguinte.
+- O Aider não fala ACP, por isso não tem esta entrada.
+
+<sub>Cobre: `agents:acp-login`, `agents:acp-retry`</sub>
 
 ---
 

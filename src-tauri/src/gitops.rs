@@ -95,9 +95,50 @@ pub fn commit(root: &Path, message: &str) -> Result<(), GitError> {
     git::commit(root, message).map_err(GitError::Git)
 }
 
+/// Caso de uso «commit do Source Control»: o índice como está, mais os ficheiros do painel inteiros ou com o
+/// índice vazio; devolve a linha de resumo do git (ADR-0012).
+pub fn commit_changes(
+    root: &Path,
+    message: &str,
+    paths: &[String],
+    whole: bool,
+) -> Result<String, GitError> {
+    git::commit_changes(root, message, paths, whole).map_err(GitError::Git)
+}
+
+/// Caso de uso «merge de um ramo»: um commit de merge (`--no-ff`); em conflito fica a meio (ADR-0012).
+pub fn merge_branch(root: &Path, src: &str, message: &str) -> Result<git::MergeOutcome, GitError> {
+    git::merge_branch(root, src, message).map_err(GitError::Git)
+}
+
+/// Caso de uso «identidade»: o `user.name`/`user.email` do repositório (ou o global), só leitura (ADR-0012).
+pub fn identity(root: &Path) -> git::Identity {
+    git::identity(root)
+}
+
+/// Caso de uso «commits do Project»: hash, assunto e hora dos últimos `max` de todos os ramos (ADR-0012).
+pub fn stamps(root: &Path, max: usize) -> Result<Vec<git::Stamp>, GitError> {
+    git::stamps(root, max).map_err(GitError::Git)
+}
+
 /// Caso de uso «checkout»: muda para `branch`.
 pub fn checkout(root: &Path, branch: &str) -> Result<(), GitError> {
     git::checkout(root, branch).map_err(GitError::Git)
+}
+
+/// Caso de uso «git init»: a pasta aberta passa a repositório em `main` (ADR-0012).
+pub fn init(root: &Path) -> Result<(), GitError> {
+    git::init(root).map_err(GitError::Git)
+}
+
+/// Caso de uso «tag do release»: uma tag anotada no `HEAD`; uma que existe é recusada (ADR-0012).
+pub fn tag_annotated(root: &Path, tag: &str, message: &str) -> Result<(), GitError> {
+    git::tag_annotated(root, tag, message).map_err(GitError::Git)
+}
+
+/// Caso de uso «fim de um ramo»: apaga um ramo já fundido, nunca à força (ADR-0012).
+pub fn delete_branch(root: &Path, name: &str) -> Result<(), GitError> {
+    git::delete_branch(root, name).map_err(GitError::Git)
 }
 
 /// Caso de uso «create branch»: cria (e muda para) o ramo `name`.

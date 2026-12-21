@@ -83,7 +83,11 @@ const annotate = (kc: string, ns: string, ver: string, names: string[]) => names
 /* ───── o pane Containers (ADR-0006, R5a): os contentores e as imagens reais do runtime ligado ─────
    `docker`/`podman ps -a` e `images` em JSON (o docker escreve um objecto por linha; o podman um
    array), com o socket do pane Infra. Sem runtime ligado, di-lo. */
-const jsonRows = (s: string): any[] => { const t = s.trim(); if (!t) return []; try { return t.startsWith("[") ? JSON.parse(t) : t.split("\n").filter(Boolean).map(l => JSON.parse(l)); } catch { return []; } };
+/** O que o `docker`/`podman` dizem de um contentor, de uma imagem e de um serviço do Compose (só os campos que se lêem). */
+interface ContainerRow { Names?: string[] | string; Name?: string; ID?: string; Image?: string; State?: string; Status?: string }
+interface ImageRow { Repository?: string; Tag?: string; Names?: string[]; Id?: string; ID?: string; Size?: number | string }
+interface ComposeRow { Service?: string; Name?: string; Image?: string; Health?: string; State?: string; Publishers?: { PublishedPort?: number }[] }
+const jsonRows = <T,>(s: string): T[] => { const t = s.trim(); if (!t) return []; try { return t.startsWith("[") ? JSON.parse(t) : t.split("\n").filter(Boolean).map(l => JSON.parse(l)); } catch { return []; } };
 const human = (n: unknown): string => { if (typeof n !== "number") return String(n ?? ""); const u = ["B", "KB", "MB", "GB"]; let v = n, i = 0; while (v >= 1000 && i < 3) { v /= 1000; i++; } return v.toFixed(v < 10 && i ? 1 : 0) + " " + u[i]; };
 async function drawContainers(): Promise<void> {
   const host = document.getElementById("dk-containers"), imgs = document.getElementById("dk-images");
@@ -95,11 +99,11 @@ async function drawContainers(): Promise<void> {
     sh(rtBin(), ["images", "--format", "json"], { env: envFor(), timeout: 20000 }).catch((e): ExecResult => ({ code: -1, stdout: "", stderr: String(e) })),
   ]);
   if (ps.code !== 0) { host.innerHTML = `<div class="sec-empty" style="color:var(--red)">${escH(String(ps.stderr || "o runtime não respondeu").trim().split("\n")[0])}</div>`; imgs.innerHTML = ""; return; }
-  const rows = jsonRows(ps.stdout).map((c: any) => ({ name: Array.isArray(c.Names) ? c.Names[0] : String(c.Names || c.Name || c.ID || ""), image: String(c.Image || ""), state: String(c.State || "").toLowerCase(), status: String(c.Status || c.State || "") }));
+  const rows = jsonRows<ContainerRow>(ps.stdout).map((c) => ({ name: Array.isArray(c.Names) ? c.Names[0] : String(c.Names || c.Name || c.ID || ""), image: String(c.Image || ""), state: String(c.State || "").toLowerCase(), status: String(c.Status || c.State || "") }));
   host.innerHTML = rows.length
     ? rows.map(c => `<div class="row dk-row sub" title="${escH(c.image)}"><span class="ct-dot" style="background:${c.state === "running" ? "var(--green)" : "var(--fg-muted)"}"></span><span class="nm dk-fixed notr">${escH(c.name)}</span><span class="pth dk-path notr">${escH(c.image)} · ${escH(c.status)}</span></div>`).join("")
     : `<div class="sec-empty">${tdk("noContainers")}</div>`;
-  const irows = im.code === 0 ? jsonRows(im.stdout).map((x: any) => ({ name: x.Repository ? `${x.Repository}:${x.Tag}` : Array.isArray(x.Names) && x.Names[0] ? x.Names[0] : String(x.Id || x.ID || "").slice(0, 19), size: human(x.Size) })) : [];
+  const irows = im.code === 0 ? jsonRows<ImageRow>(im.stdout).map((x) => ({ name: x.Repository ? `${x.Repository}:${x.Tag}` : Array.isArray(x.Names) && x.Names[0] ? x.Names[0] : String(x.Id || x.ID || "").slice(0, 19), size: human(x.Size) })) : [];
   imgs.innerHTML = irows.length
     ? irows.map(x => `<div class="row dk-row"><span class="nm notr">${escH(x.name)}</span><span class="pth notr">${escH(x.size)}</span></div>`).join("")
     : `<div class="sec-empty">${tdk("noImages")}</div>`;
@@ -110,10 +114,10 @@ R.readStack = () => readStack();
 async function readStack(): Promise<void> {
   const r = await sh(rtBin(), ["compose", "ps", "--format", "json"], { env: envFor(), timeout: 30000 });
   if (r.code !== 0) return;
-  let rows: any[] = [];
+  let rows: ComposeRow[] = [];
   const s = r.stdout.trim();
   try { rows = s.startsWith("[") ? JSON.parse(s) : s.split("\n").filter(Boolean).map(l => JSON.parse(l)); } catch { /* formato inesperado */ }
-  setStackState(rows.length ? rows.map(x => { const pub = (x.Publishers || []).find((p: any) => p.PublishedPort); return { name: x.Service || x.Name, src: x.Image || "", url: pub ? `http://localhost:${pub.PublishedPort}` : "internal", state: x.Health || x.State || "" }; }) : null);
+  setStackState(rows.length ? rows.map(x => { const pub = (x.Publishers || []).find((p) => p.PublishedPort); return { name: (x.Service || x.Name) as string, src: x.Image || "", url: pub ? `http://localhost:${pub.PublishedPort}` : "internal", state: x.Health || x.State || "" }; }) : null);
   drawStack(); void drawContainers();
 }
 /* as portas desktop do stack e da infra (ADR-0004, U4h4): o features/stack.ts consulta

@@ -203,6 +203,26 @@ describe("ligação", () => {
     expect(pane.textContent).not.toContain("Co-Dev change sets");
   });
 
+  it("o amend passa pelo guard do secret scan, como um commit (X03)", async () => {
+    const { gitExtras } = await import("../src/features/scm/extras");
+    const { services } = await import("../src/app/services");
+    const guarded: string[] = [];
+    const before = services.protect;
+    services.protect = { ...(before ?? {}), guard: async <T,>(f: () => Promise<T>): Promise<T> => { guarded.push("guard"); return f(); } } as typeof services.protect;
+    const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
+      git_amend: () => "abc1234", audit_record: () => null, git_undo_snapshot: () => ({ id: 1 }),
+    };
+    w.__TAURI__ = { core: { invoke: async (cmd: string, args: Record<string, unknown>) => { ipc.push([cmd, args]); if (!handlers[cmd]) throw new Error("comando inesperado: " + cmd); return handlers[cmd](args); } } };
+    w.palette = (_pre: string, cfg: { text?: (q: string) => void }) => cfg.text?.("feat: a");
+    const p = gitExtras.amend();
+    await vi.waitFor(() => expect(document.querySelector("#approval #appr-ok")).not.toBeNull());
+    (document.querySelector("#approval #appr-ok") as HTMLElement).click();
+    await p;
+    services.protect = before;
+    expect(guarded).toEqual(["guard"]);
+    expect(ipc.filter(([c]) => c === "git_amend").map(([, a]) => a)).toEqual([{ root: "/proj", message: "feat: a", allowPublished: false }]);
+  });
+
   it("o separador do histórico: commits, diff, quem conhece e o blame por idade", async () => {
     const { gitExtras } = await import("../src/features/scm/extras");
     const host = document.createElement("div");

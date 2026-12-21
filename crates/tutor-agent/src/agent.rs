@@ -260,11 +260,33 @@ pub enum HookAdvice {
     Allow { reason: String },
 }
 
+/// Quem recusou uma chamada. Uma regra nunca se diz «o humano»: a pessoa pode não ter sido
+/// sequer perguntada (a porta guiada, a política, um ficheiro reservado por outra sessão, o
+/// modo plano, uma corrida sem ninguém ao teclado), e dizer-lhe o contrário manda-a — e manda o
+/// modelo — pedir outra vez em vez de seguir o caminho que a recusa indica.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeniedBy {
+    /// A pessoa respondeu que não (ou cancelou).
+    Human,
+    /// Uma regra do projecto ou da app; ninguém foi perguntado.
+    Rule,
+}
+
+impl DeniedBy {
+    /// Como se regista um hunk que foi recusado assim.
+    pub fn rejected_by(self) -> RejectedBy {
+        match self {
+            DeniedBy::Human => RejectedBy::Human,
+            DeniedBy::Rule => RejectedBy::Rule,
+        }
+    }
+}
+
 /// A decisão sobre uma chamada (modo de aprovação: F3; aqui é o anfitrião que decide).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Decision {
     Allow,
-    Deny(String),
+    Deny(DeniedBy, String),
     /// For a call with hunks: apply only `accepted`; the others are rejected, with the
     /// reason in `rejected` when there is one. `provisional`: Auto mode, which validation
     /// may still undo (RF-CODEV-STREAM §5).
@@ -1326,17 +1348,17 @@ impl Agent {
                 hook,
                 why: turn.why.get(&c.id).cloned(),
             };
-            let allowed: Result<(), String> = match (approve(&pending), plan) {
-                (Decision::Deny(why), plan) => {
+            let allowed: Result<(), (DeniedBy, String)> = match (approve(&pending), plan) {
+                (Decision::Deny(denied_by, why), plan) => {
                     if let (Some(p), Some(t)) = (&plan, tracker.as_deref_mut()) {
                         let by = if self.cancelled() {
                             RejectedBy::Cancel
                         } else {
-                            RejectedBy::Human
+                            denied_by.rejected_by()
                         };
                         t.reject(p, by, &why, events);
                     }
-                    Err(why)
+                    Err((denied_by, why))
                 }
                 (Decision::Allow, Some(plan)) => {
                     let accepted = plan.ids().into_iter().collect();
@@ -1379,11 +1401,14 @@ impl Agent {
                     None,
                 ) => {
                     if accepted.is_empty() {
-                        Err(rejected
-                            .into_iter()
-                            .next()
-                            .map(|(_, r)| r)
-                            .unwrap_or_else(|| "recusado".into()))
+                        Err((
+                            DeniedBy::Human,
+                            rejected
+                                .into_iter()
+                                .next()
+                                .map(|(_, r)| r)
+                                .unwrap_or_else(|| "recusado".into()),
+                        ))
                     } else {
                         Ok(())
                     }
@@ -1391,10 +1416,17 @@ impl Agent {
             };
             match allowed {
                 Ok(()) => runnable.push((i, Arc::clone(tool))),
-                Err(why) => {
-                    out[i] = Some(ToolOutput::err(format!(
-                        "o humano não autorizou esta chamada: {why}"
-                    )));
+                Err((by, why)) => {
+                    out[i] = Some(ToolOutput::err(match by {
+                        DeniedBy::Human => {
+                            format!("o humano não autorizou esta chamada: {why}")
+                        }
+                        // dizer que foi o humano mandava o modelo pedir outra vez em vez de
+                        // seguir o caminho que a própria recusa indica
+                        DeniedBy::Rule => format!(
+                            "uma regra recusou esta chamada, e ninguém foi perguntado: {why}"
+                        ),
+                    }));
                 }
             }
         }
@@ -1686,8 +1718,8 @@ fn review_writes(
                 rejected.into_iter().collect(),
                 provisional,
             ),
-            Decision::Deny(why) => {
-                tracker.reject(&plan, RejectedBy::Human, &why, events);
+            Decision::Deny(by, why) => {
+                tracker.reject(&plan, by.rejected_by(), &why, events);
                 reviewed.push(format!("{path}: recusado, ficou como estava ({why})"));
                 continue;
             }

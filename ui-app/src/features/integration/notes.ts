@@ -20,7 +20,7 @@ export const INTEGRATION_NOTES: FeatureNotes = {
     "crates/tutor-board/src/project/autonomy.rs",
     "crates/tutor-eval/src/gitwork/publish.rs",
   ],
-  updated: "2026-12-05",
+  updated: "2026-12-16",
   actions: [
     {
       title: "Abrir o painel «Rever e integrar»",
@@ -74,7 +74,7 @@ export const INTEGRATION_NOTES: FeatureNotes = {
       title: "Ler a análise de segurança e aceitar um risco",
       where: ["Painel «Rever e integrar» › condição 1 › «Security analysis of the change»"],
       what:
-        "Cada revisão analisa a segurança da alteração antes do revisor (OWASP Top 10:2025): as regras do dxtutor nas linhas acrescentadas, os scanners instalados (ruff, gosec, semgrep com as regras do projecto) e as vulnerabilidades conhecidas dos pacotes que a alteração acrescenta ou actualiza (cargo-audit, npm audit ou trivy). Um achado alto bloqueia a porta; um verificador de dependências em falta ou que falha também é um achado alto — nunca passa a verde.",
+        "Cada revisão analisa a segurança da alteração antes do revisor (OWASP Top 10:2025): as regras do dxtutor nas linhas acrescentadas, os scanners instalados (ruff, gosec, semgrep com as regras do projecto) e as vulnerabilidades conhecidas dos pacotes que a alteração acrescenta ou actualiza (cargo-audit, npm audit, pip-audit para um requirements com versões fixas, ou o osv-scanner — que lê um módulo Go pelo go.mod — ou o trivy). Um achado alto bloqueia a porta; um verificador de dependências em falta ou que falha também é um achado alto — nunca passa a verde; e uma vulnerabilidade sem gravidade conhecida (o pip-audit nunca a dá) conta como alta.",
       howTo: [
         "Corrige o achado no ramo da issue e pede a revisão outra vez — é o caminho normal.",
         "Se o risco for aceitável, escolhe por quantos dias (7, 14 ou 30) e carrega em «Accept risk…»: o diálogo de aprovação pede um motivo. Depois pede a revisão outra vez: o achado aceite já não bloqueia.",

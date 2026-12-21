@@ -204,6 +204,8 @@ export interface ChatPresenter {
   agentNote?(ref: CardRef, key: string, text: string): void;
   /** Porque é que uma chamada pede aprovação (`dangerous`: piso de segurança). */
   toolReason?(ref: ToolRef, reason: string, dangerous: boolean): void;
+  /** What a sub-agent (`task`) is doing now: one line under its card, replaced on every step. */
+  toolProgress?(ref: ToolRef, text: string, done: boolean): void;
   /** A lista de tarefas do agente (substitui a anterior no cartão). */
   agentTodos?(ref: CardRef, todos: Todo[]): void;
   /** O plano proposto (markdown), dentro do pedido de aprovação. */
@@ -262,10 +264,16 @@ export interface ToolDeps {
 }
 
 /** O agente v2 em Rust (comandos `codev_agent_*` e os seus eventos). */
+/** ADR-0017: what the agent v2 is missing (see `AgentGateway.missing`). */
+export type AgentMissing = "browser" | "folder" | "provider" | "legacy";
+
 export interface AgentGateway {
   /** Desktop, pasta real aberta, provedor com agente v2 e harness v2 ligado (o antigo fica
    *  atrás de uma flag). */
   available(): boolean;
+  /** ADR-0017: why it is not available — `browser`, `folder` (no folder open), `provider` (no agent provider
+   *  active), `legacy` (the old Co-Dev is on); `null` when it is. Optional: test fakes may leave it out. */
+  missing?(): AgentMissing | null;
   /** RF-A03/A04: the architect's override of a change under review that breaks the rules. */
   override?(session: string, call: string, adr: string): Promise<void>;
   start(o: {
@@ -337,6 +345,8 @@ export interface AgentGateway {
     event(session: string, e: AgentEvent): void;
     approval(session: string, r: ApprovalRequest): void;
     error(session: string, message: string): void;
+    /** A step of a sub-agent of a `task` call (`{kind: "subagent", call, step}`). */
+    subagent?(session: string, call: string, step: SubagentStep): void;
   }): Promise<() => void>;
 }
 

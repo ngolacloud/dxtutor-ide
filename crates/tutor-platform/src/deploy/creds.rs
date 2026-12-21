@@ -25,8 +25,16 @@
 //!   click.
 //! - **A declared credential that Vault cannot issue fails the check**, and `credentials` is not
 //!   waivable: falling back to the human's kubeconfig in silence is what this feature prevents.
+//! - **A renewable lease is kept alive while the operation runs** (ADR-0015): a rollout of many
+//!   Deployments (each `rollout status` waits up to 180 s) can outlast a short TTL, and a token that
+//!   expires mid-rollout leaves half of it applied. A keeper thread renews the lease at half its TTL
+//!   (`sys/leases/renew`, the same increment), sooner after a failure, and stops before the lease is
+//!   revoked. Vault's max TTL still caps it: when nothing is left to extend, the keeper stops.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -55,6 +63,81 @@ pub struct Session<'a> {
     file: Option<tempfile::TempPath>,
     vault: vault::Target,
     store: &'a dyn Store,
+    keeper: Option<Keeper>,
+}
+
+/// The thread that renews a lease while its [`Session`] lives.
+struct Keeper {
+    stop: Arc<(Mutex<bool>, Condvar)>,
+    renewals: Arc<AtomicU32>,
+    error: Arc<Mutex<Option<String>>>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Keeper {
+    fn stop(&mut self) {
+        let (flag, cv) = &*self.stop;
+        *flag.lock().unwrap() = true;
+        cv.notify_all();
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+    }
+}
+
+/// When to renew a lease of `ttl` seconds: at half of it, and never more often than once a second.
+pub(crate) fn renew_after(ttl: u64) -> Duration {
+    Duration::from_millis(ttl.saturating_mul(500).max(1000))
+}
+
+/// Starts renewing the lease, when it can be renewed and has a TTL.
+fn keep(v: &vault::Target, token: String, lease: &vault::Lease) -> Option<Keeper> {
+    if !lease.renewable || lease.ttl == 0 {
+        return None;
+    }
+    let stop = Arc::new((Mutex::new(false), Condvar::new()));
+    let renewals = Arc::new(AtomicU32::new(0));
+    let error = Arc::new(Mutex::new(None));
+    let (s, n, e) = (stop.clone(), renewals.clone(), error.clone());
+    let (v, id, increment) = (v.clone(), lease.lease_id.clone(), lease.ttl);
+    let thread = std::thread::spawn(move || {
+        let mut ttl = increment;
+        loop {
+            let (flag, cv) = &*s;
+            let guard = flag.lock().unwrap();
+            let (guard, _) = cv
+                .wait_timeout_while(guard, renew_after(ttl), |stopped| !*stopped)
+                .unwrap();
+            if *guard {
+                return;
+            }
+            drop(guard);
+            match vault::renew_lease_with(&v, &token, &id, increment) {
+                Ok(0) => {
+                    // the role's max TTL is reached: the lease ends when it ends
+                    *e.lock().unwrap() =
+                        Some("Vault cannot extend the lease further (its max TTL)".into());
+                    return;
+                }
+                Ok(granted) => {
+                    n.fetch_add(1, Ordering::SeqCst);
+                    *e.lock().unwrap() = None;
+                    ttl = granted;
+                }
+                Err(err) => {
+                    // try again sooner, while the token still works
+                    *e.lock().unwrap() = Some(err);
+                    ttl = (ttl / 2).max(2);
+                }
+            }
+        }
+    });
+    Some(Keeper {
+        stop,
+        renewals,
+        error,
+        thread: Some(thread),
+    })
 }
 
 impl Session<'_> {
@@ -73,10 +156,26 @@ impl Session<'_> {
     pub fn account(&self) -> &str {
         &self.account
     }
+    /// How many times the lease was renewed while this session ran.
+    pub fn renewals(&self) -> u32 {
+        self.keeper
+            .as_ref()
+            .map_or(0, |k| k.renewals.load(Ordering::SeqCst))
+    }
+    /// Why the last renewal failed, when it did (cleared by the next one that works).
+    pub fn renew_error(&self) -> Option<String> {
+        self.keeper
+            .as_ref()
+            .and_then(|k| k.error.lock().unwrap().clone())
+    }
 }
 
 impl Drop for Session<'_> {
     fn drop(&mut self) {
+        // no renewal may race the revocation
+        if let Some(k) = self.keeper.as_mut() {
+            k.stop();
+        }
         // the operation ended: the token stops working now, not when its TTL runs out
         let _ = vault::revoke_lease(self.store, &self.vault, &self.lease.lease_id);
     }
@@ -206,7 +305,12 @@ fn issue<'a>(
         file: None,
         vault: v,
         store: t.store,
+        keeper: None,
     };
+    // the token that asked for the lease renews it (read once: the thread outlives no borrow)
+    if let Ok(token) = vault::token_for(t.store, &s.vault) {
+        s.keeper = keep(&s.vault, token, &s.lease);
+    }
     let (_, env) = vault::lease_env(&s.lease.lease_id)
         .ok_or("the credentials Vault issued are no longer held")?;
     let token = token_of(&env)?;
@@ -340,4 +444,101 @@ pub fn gate<'a>(
         ));
     }
     (g, Some(s))
+}
+
+#[cfg(test)]
+mod keeper_tests {
+    use super::*;
+    use crate::deploy::tests::fake_vault;
+    use std::time::Instant;
+
+    fn lease(ttl: u64, renewable: bool) -> vault::Lease {
+        vault::Lease {
+            lease_id: "kubernetes/creds/shop-deployer/abc".into(),
+            ttl,
+            renewable,
+            fields: vec![],
+            env: vec![],
+        }
+    }
+
+    fn renews(seen: &Mutex<Vec<String>>) -> usize {
+        seen.lock()
+            .unwrap()
+            .iter()
+            .filter(|l| l.as_str() == "PUT /v1/sys/leases/renew")
+            .count()
+    }
+
+    #[test]
+    fn a_lease_is_renewed_at_half_its_ttl_and_stops_when_asked() {
+        assert_eq!(renew_after(3600), Duration::from_secs(1800));
+        assert_eq!(renew_after(1), Duration::from_secs(1));
+        assert_eq!(renew_after(0), Duration::from_secs(1));
+        let (vt, seen) = fake_vault(|method, path| match (method, path) {
+            ("PUT", "/v1/sys/leases/renew") => {
+                (200, r#"{"lease_duration":2,"renewable":true}"#.into())
+            }
+            _ => (204, "{}".into()),
+        });
+        let mut k =
+            keep(&vt, "hvs.ana".into(), &lease(2, true)).expect("a renewable lease is kept");
+        let until = Instant::now() + Duration::from_secs(6);
+        while k.renewals.load(Ordering::SeqCst) < 2 && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(
+            k.renewals.load(Ordering::SeqCst) >= 2,
+            "{:?}",
+            seen.lock().unwrap()
+        );
+        assert!(k.error.lock().unwrap().is_none());
+        let started = Instant::now();
+        k.stop();
+        // stopping does not wait for the next renewal
+        assert!(started.elapsed() < Duration::from_millis(500));
+        let after = renews(&seen);
+        std::thread::sleep(Duration::from_millis(1500));
+        assert_eq!(renews(&seen), after, "renewed after it was stopped");
+    }
+
+    #[test]
+    fn a_failed_renewal_is_kept_and_vaults_max_ttl_ends_the_keeper() {
+        // Vault no longer holds it: the error is recorded and it tries again
+        let (vt, _) = fake_vault(|_, _| (400, r#"{"errors":["lease not found"]}"#.into()));
+        let mut k = keep(&vt, "hvs.ana".into(), &lease(2, true)).unwrap();
+        let until = Instant::now() + Duration::from_secs(4);
+        while k.error.lock().unwrap().is_none() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(k.error.lock().unwrap().is_some());
+        assert_eq!(k.renewals.load(Ordering::SeqCst), 0);
+        k.stop();
+
+        // the max TTL is reached: nothing more to extend, the thread ends by itself
+        let (vt, seen) = fake_vault(|_, _| (200, r#"{"lease_duration":0}"#.into()));
+        let mut k = keep(&vt, "hvs.ana".into(), &lease(1, true)).unwrap();
+        let t = k.thread.take().unwrap();
+        let until = Instant::now() + Duration::from_secs(4);
+        while !t.is_finished() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(t.is_finished());
+        assert_eq!(renews(&seen), 1);
+        assert!(k
+            .error
+            .lock()
+            .unwrap()
+            .as_deref()
+            .unwrap_or("")
+            .contains("max TTL"));
+    }
+
+    #[test]
+    fn a_lease_that_cannot_be_renewed_is_not_kept() {
+        let (vt, seen) = fake_vault(|_, _| (200, "{}".into()));
+        assert!(keep(&vt, "hvs.ana".into(), &lease(3600, false)).is_none());
+        assert!(keep(&vt, "hvs.ana".into(), &lease(0, true)).is_none());
+        assert!(seen.lock().unwrap().is_empty());
+    }
 }

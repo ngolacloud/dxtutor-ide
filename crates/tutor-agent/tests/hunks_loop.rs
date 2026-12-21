@@ -11,8 +11,9 @@ use serde_json::{json, Value};
 use tutor_agent::provider::BlockKind;
 use tutor_agent::tools::{coding_tools, FileState, ToolsetOptions};
 use tutor_agent::{
-    Agent, AgentConfig, AgentEvent, Decision, Message, PendingCall, Provider, ProviderError,
-    Request, Response, StopReason, StreamEvent, ToolCtx, Transcript, TurnOutcome, Usage,
+    Agent, AgentConfig, AgentEvent, Decision, DeniedBy, Message, PendingCall, Provider,
+    ProviderError, Request, Response, StopReason, StreamEvent, ToolCtx, Transcript, TurnOutcome,
+    Usage,
 };
 
 /// One model reply: the stream events it sends, then the assembled response.
@@ -312,7 +313,7 @@ fn a_denied_edit_leaves_the_file_and_rejects_its_hunks() {
         &mut |e| evs.push(e),
         &mut |c: &PendingCall| {
             if c.name == "edit" {
-                Decision::Deny("not this approach".into())
+                Decision::Deny(DeniedBy::Human, "not this approach".into())
             } else {
                 Decision::Allow
             }
@@ -462,7 +463,7 @@ fn what_a_command_writes_is_put_back_and_reviewed_as_hunks() {
                     c.hunks.clone(),
                 ));
                 if c.input["path"] == "n.txt" {
-                    return Decision::Deny("not this one".into());
+                    return Decision::Deny(DeniedBy::Human, "not this one".into());
                 }
                 return Decision::Hunks {
                     accepted: c.hunks.clone(),
@@ -581,7 +582,7 @@ fn run_reviewed(
                     c.input["via_kind"].as_str().unwrap().to_string(),
                 ));
                 if !decide(c) {
-                    return Decision::Deny("no".into());
+                    return Decision::Deny(DeniedBy::Human, "no".into());
                 }
                 return Decision::Hunks {
                     accepted: c.hunks.clone(),

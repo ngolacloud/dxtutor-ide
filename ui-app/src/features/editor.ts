@@ -1,6 +1,6 @@
 /* ═════════ dxtutor IDE — feature: Editor (vista de edição de ficheiros + barra de estado) ═════════
    Feature-folha da reestruturação por funcionalidade. Detém o subsistema EDITOR que
-   vivia no monólito `app.ts` (secção `/* editor de ficheiros *​/`): o corpo do renderer
+   vivia no monólito `app.ts` (secção `/* editor de ficheiros *\/`): o corpo do renderer
    da tab `file` (agora `renderFileView(t,host)`: textarea/gutter/realce, liga
    oninput→paintEd+refresh, onkeydown Tab, onkeyup/onclick/onfocus→stPos), o pintor
    `paintEd` (gutter + realce `hlLine` + minimapa a partir de `diagnostics`), e os
@@ -91,7 +91,7 @@ function revealCaret(ta: HTMLTextAreaElement): void {
 
 /* ───── corpo do renderer da tab `file` (era VIEW.file no monólito) ───── */
 function renderFileView(t:{path:string},host:HTMLElement){const f=FS[t.path];host.innerHTML=`<div class="ed"><div class="ed-gut" id="ed-gut"></div><div class="ed-wrap"><div class="ed-hl" id="ed-hl"></div><textarea id="ed-ta" class="ed-ta" spellcheck="false" wrap="off" autocomplete="off" autocapitalize="off"></textarea></div></div>`;
-  const ta=$('#ed-ta') as (HTMLTextAreaElement & { _t?: any })|null;if(!ta)return;ta.dataset.path=t.path;ta.value=syncView(t.path);editHistory.observe(t.path,f.content);paintEd(t.path);
+  const ta=$('#ed-ta') as (HTMLTextAreaElement & { _t?: ReturnType<typeof setTimeout> })|null;if(!ta)return;ta.dataset.path=t.path;ta.value=syncView(t.path);editHistory.observe(t.path,f.content);paintEd(t.path);
   ta.addEventListener('beforeinput',()=>{selBefore=[ta.selectionStart,ta.selectionEnd];});
   ta.oninput=()=>{codevUndo.forget(t.path);const v=VIEWS.get(t.path),ov=editorOverlay.get();
     if(v&&ov){const real=ov.edit(t.path,v,ta.value,f.content);
@@ -107,13 +107,13 @@ function renderFileView(t:{path:string},host:HTMLElement){const f=FS[t.path];hos
     /* refazer: Ctrl+Shift+Z ou Ctrl+Y (o WebKitGTK não os liga sozinho) */
     if((e.ctrlKey||e.metaKey)&&!e.altKey&&((e.shiftKey&&e.key.toLowerCase()==='z')||(!e.shiftKey&&e.key.toLowerCase()==='y'))){e.preventDefault();undoRedo(true);return;}
     /* Fase 4: snippets e toggle de comentário das extensões VS Code instaladas (feature `ext`). */
-    if(e.key==='Tab'&&!e.shiftKey&&services.ext?.snippet(ta,t.path)){e.preventDefault();(ta.oninput as any)();return;}
-    if((e.ctrlKey||e.metaKey)&&e.key==='/'&&services.ext?.toggleComment(ta,t.path)){e.preventDefault();(ta.oninput as any)();return;}
+    if(e.key==='Tab'&&!e.shiftKey&&services.ext?.snippet(ta,t.path)){e.preventDefault();ta.oninput?.(new InputEvent('input'));return;}
+    if((e.ctrlKey||e.metaKey)&&e.key==='/'&&services.ext?.toggleComment(ta,t.path)){e.preventDefault();ta.oninput?.(new InputEvent('input'));return;}
     /* LSP P5: Toggle Block Comment — Ctrl+Shift+A (o do VS Code no Linux; fora do editor continua a abrir o assistente) ou Shift+Alt+A */
     if(isBlockCommentKey(e)){e.preventDefault();if(services.ext?.toggleComment(ta,t.path,true))ta.oninput?.(new InputEvent('input'));else toast(fallbackCopy('noBlockComment',{lang:languageFor(t.path,ta.value)?.name||fallbackCopy('plainText')}));return;}
     /* pares e aspas, a indentação do Enter, o `}` no nível do `{`, o Tab com a unidade do ficheiro (feature `editing`) */
     if(autoEditKey(ta,e,{path:t.path}))return;
-    if(e.key==='Tab'){e.preventDefault();if(!document.execCommand('insertText',false,'    '))ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end');(ta.oninput as any)();}};
+    if(e.key==='Tab'){e.preventDefault();if(!document.execCommand('insertText',false,'    '))ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end');ta.oninput?.(new InputEvent('input'));}};
   ta.onkeyup=ta.onclick=ta.onfocus=()=>stPos();
   bus.emit('editor:file-view',{path:t.path});/* quem decora a vista do ficheiro (p.ex. o aviso de servidor de linguagem em falta) repõe-se aqui */}
 
@@ -229,7 +229,7 @@ function gotoLine(n:number){const ta=$('#ed-ta') as HTMLTextAreaElement|null;if(
 function stPos(){const ta=$('#ed-ta') as HTMLTextAreaElement|null,el=$('#st-pos');if(!el)return;if(!ta){el.textContent='';return;}const b=ta.value.slice(0,ta.selectionStart).split('\n');el.textContent=`Ln ${b.length}, Col ${b[b.length-1].length+1}`;annotateLine();}
 /* o nome da linguagem vem do registo de linguagens (pelo nome do ficheiro, a extensão ou o shebang) */
 function stLang(){const t=tabOf(cur);$('#st-lang')!.textContent=t&&t.path?(languageFor(t.path,FS[t.path]?.content)?.name||'Texto'):'';stPos();}
-export function edCmd(c:string){const ta=$('#ed-ta') as HTMLTextAreaElement|null;if(!ta){toast('Abre um ficheiro primeiro');return;}ta.focus();if(c==='selectAll')ta.select();else if(c==='line'){const b=ta.value.slice(0,ta.selectionStart).split('\n').length;gotoLine(b);}else if(c==='undo'||c==='redo')undoRedo(c==='redo');else{document.execCommand(c);(ta.oninput as any)();}}
+export function edCmd(c:string){const ta=$('#ed-ta') as HTMLTextAreaElement|null;if(!ta){toast('Abre um ficheiro primeiro');return;}ta.focus();if(c==='selectAll')ta.select();else if(c==='line'){const b=ta.value.slice(0,ta.selectionStart).split('\n').length;gotoLine(b);}else if(c==='undo'||c==='redo')undoRedo(c==='redo');else{document.execCommand(c);ta.oninput?.(new InputEvent('input'));}}
 function selText(){const ta=$('#ed-ta') as HTMLTextAreaElement|null;return ta?ta.value.slice(ta.selectionStart,ta.selectionEnd):'';}
 
 /* ── publicação no window: nomes que o resíduo (app.ts refresh/show, v6.ts error-lens,

@@ -63,6 +63,15 @@ pub fn expand_path(path: String) -> String {
     workspace::expand_home(&path)
 }
 
+/// ADR-0012 B3: git from the page goes through the `git_*` commands (the rules live in the backend), never through
+/// `exec`. Only the self-test runs it raw, to check the repository the app changed with an independent reader. This is a
+/// structure rule, not a security boundary (`sh -c` still runs anything; the barrier against a script is the CSP).
+pub(crate) fn git_refused(program: &str, selftest: bool) -> bool {
+    let name = program.rsplit(['/', '\\']).next().unwrap_or(program);
+    let name = name.to_ascii_lowercase();
+    !selftest && (name == "git" || name == "git.exe")
+}
+
 #[tauri::command]
 pub async fn exec(
     program: String,
@@ -72,6 +81,11 @@ pub async fn exec(
     stdin: Option<String>,
     timeout_ms: Option<u64>,
 ) -> Result<procs::ExecOut, String> {
+    if git_refused(&program, std::env::var_os("DXTUTOR_SELFTEST").is_some()) {
+        return Err(
+            "GIT_VIA_EXEC: git runs through the git_* commands (ADR-0012), not exec".into(),
+        );
+    }
     tauri::async_runtime::spawn_blocking(move || {
         // r23 F4a (X03): a `git commit` the UI runs (the pane, Ctrl+Enter, the board, an amend)
         // passes the secret scan first; blocked, it fails like git would, with the report
@@ -268,5 +282,34 @@ pub fn selftest_report(app: AppHandle, report: serde_json::Value) {
             serde_json::to_string_pretty(&report).unwrap_or_default(),
         );
         app.exit(0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::git_refused;
+
+    #[test]
+    fn exec_refuses_git_outside_the_self_test() {
+        for p in [
+            "git",
+            "/usr/bin/git",
+            "C:\\Program Files\\Git\\cmd\\git.exe",
+            "GIT",
+            "Git.Exe",
+        ] {
+            assert!(git_refused(p, false), "{p}");
+            assert!(!git_refused(p, true), "{p} in the self-test");
+        }
+        for p in [
+            "sh",
+            "gitleaks",
+            "git-lfs",
+            "kubectl",
+            "/opt/git/bin/tofu",
+            "cat",
+        ] {
+            assert!(!git_refused(p, false), "{p}");
+        }
     }
 }

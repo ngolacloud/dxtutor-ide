@@ -7,8 +7,8 @@
    vários; noutro projecto, o caminho do executável), lança o gdb na pasta, põe os breakpoints
    do gutter e corre. Quando pára, a vista abre o ficheiro na linha e mostra as variáveis locais
    e a pilha que o gdb dá; Continue/Step over/Step into/Stop seguem para o gdb. Um breakpoint
-   acrescentado durante a sessão vai para o gdb. Sem gdb, di-lo (com o que instalar); nada é
-   simulado. Uma operação de cada vez (o gdb é sequencial). */
+   acrescentado durante a sessão vai para o gdb assim que ele esteja parado. Sem gdb, di-lo (com
+   o que instalar); nada é simulado. Uma operação de cada vez (o gdb é sequencial). */
 
 import { bpKey, bpLine, bpPath } from "../domain/breakpoints";
 import { cargoTargets, fsKeyFor, relOf, type Session, type Stop } from "../domain/session";
@@ -16,6 +16,7 @@ import { bpActive, isPlain, sessionMarkdown, specsFor, type BpMeta, type VarNode
 import { timeTravelWhy, type HostCaps } from "../domain/caps";
 import { firstUserFrame, isUserFrame } from "../domain/frames";
 import { isPanicStop, panicText, parsePanic } from "../domain/exception";
+import { makeOutputCleaner } from "../domain/output";
 import { historyStep, remember, testArgs, testPicks, type ConsoleLine, type TestPick } from "../domain/console";
 import { addMark, expressionOf, writeMarks } from "../domain/replay";
 import type { AttachTarget, DebugDeps, DebugEngine, DebugSettings, DebugTarget } from "./ports";
@@ -32,6 +33,8 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
   const copy = deps.copy ?? ptCopy;
   const watches: Watch[] = [];
   const output: string[] = [];
+  /* as sequências do terminal saem à entrada: ver domain/output.ts */
+  const outClean = makeOutputCleaner();
   /* the expanded variables: by path (stable across stops — the adapter renumbers the references
      at every stop) and, for the view, by the current stop's references */
   const openPaths = new Set<string>();
@@ -47,6 +50,8 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
   const groupsOff = new Set<string>();
   /** the triggers hit in this session (`path:line`): the breakpoints waiting on them are armed */
   const armed = new Set<string>();
+  /** gdb: os breakpoints postos com o programa a correr, à espera da paragem seguinte (`flushGdb`) */
+  const pendingGdb = new Set<string>();
   let jmc = true;
   const libOpen = new Set<number>();
   const excFilters = new Set<string>();
@@ -58,7 +63,8 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
   dbg.onOutput?.((id, category, text) => {
     const s = store.session();
     if (!s || s.id !== id || category === "telemetry") return;
-    output.push(text);
+    const clean = outClean.push(text);
+    if (clean) output.push(clean);
     if (output.length > 400) output.splice(0, output.length - 400);
     /* r23 F2: the adapter can deliver the panic's message after the stop: read it when it comes */
     if (s.status === "stopped" && !s.panic && isPanicStop([s.stop?.func ?? "", ...s.stack.map((f) => f.func)])) {
@@ -149,8 +155,9 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
     if (!s || s.id !== id) return;
     if (st.exited || !st.stopped) {
       await dbg.stop(id).catch(() => undefined);
+      pendingGdb.clear();
       store.setSession(null);
-      store.setMessage(st.exited ? `O programa terminou${st.exitCode != null ? ` com o código ${st.exitCode}` : ""}.` : copy("notStopped", { reason: st.reason || copy("noReason") }));
+      store.setMessage(st.exited ? (st.exitCode != null ? copy("exitedCode", { code: st.exitCode }) : copy("exited")) : copy("notStopped", { reason: st.reason || copy("noReason") }));
       view.refresh();
       return;
     }
@@ -168,6 +175,7 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
     store.setMessage(st.reason === "end-of-recording" ? say("replayEnd") : "");
     await replayMark(id, panic ? "panic" : "stop", `${st.func}${st.line ? ` · ${st.file.split("/").pop()}:${st.line}` : ""}`);
     await arm(id, st);
+    await flushGdb(id);
     const f = stack[sel], at = f && sel > 0 ? f : { file: st.file, line: st.line };
     const key = fsKeyFor(at.file, root, workspace.fsRoot());
     if (key && workspace.content(key) != null) editor.openPath(key, at.line);
@@ -185,6 +193,18 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
     const marks = addMark(s.replay.marks, { event: position.event, ticks: position.ticks, kind, file: at?.file ?? "", line: at?.line ?? 0, label, ...(s.stop?.watch ? { watch: s.stop.watch } : {}) });
     const cur = store.session();
     if (cur && cur.id === id && cur.replay) store.setSession({ ...cur, replay: { ...cur.replay, position, marks } });
+  }
+
+  /** gdb: os breakpoints que esperavam pela paragem entram agora (ver `toggleBp`). Um que a pessoa
+   *  entretanto tirou do gutter não entra. Só o caminho gdb enche a fila, por isso numa sessão DAP
+   *  isto não faz nada. */
+  async function flushGdb(id: string): Promise<void> {
+    const waiting = [...pendingGdb];
+    pendingGdb.clear();
+    for (const k of waiting) {
+      if (!store.breakpoints().has(k)) continue;
+      await dbg.breakAt(id, relOf(bpPath(k), workspace.fsRoot()), +bpLine(k)).catch(fail);
+    }
   }
 
   /** A stop on a breakpoint arms the ones that wait for it (sent to the adapter from now on). */
@@ -237,13 +257,13 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
   async function launchSession(program: string, args: string[], cwd: string, panic = false, trace?: string): Promise<void> {
     panicThisSession = panic;
     const id = deps.newId();
-    armed.clear(); libOpen.clear(); consoleLines.length = 0;
+    armed.clear(); pendingGdb.clear(); libOpen.clear(); consoleLines.length = 0;
     store.setSession({ id, program, status: "starting", stop: null, locals: [], stack: [], args, cwd, stops: 0, panicOnStart: panic, ...(trace ? { replay: { trace, position: null, marks: [] } } : {}) }); store.setMessage(""); view.refresh();
     /* r23 F2b: a recording is replayed (rr + gdb) instead of launched */
     const info = await (trace && dbg.replay ? dbg.replay(id, trace, program, cwd) : args.length ? dbg.launch(id, program, cwd, args) : dbg.launch(id, program, cwd));
     const engine = info && info.engine === "dap" ? "dap" : "gdb";
     store.setSession({ ...store.session()!, engine, adapter: info ? info.adapter : "gdb", caps: info ? info.caps ?? null : null });
-    output.length = 0;
+    output.length = 0; outClean.reset();
     if (engine === "dap" && dbg.setBreakpoints) {
       for (const file of filesWithBreakpoints()) await sendFile(id, file);
       if ((stopOnPanic || panicThisSession) && dbg.stopOnPanic) await dbg.stopOnPanic(id, true).catch(() => false);
@@ -280,13 +300,17 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
     if (adding) BPS.add(k); else BPS.delete(k);
     store.save(); view.refresh();
     const t = editor.currentTab(); if (t && t.path === p) editor.paintEd(p);
-    /* durante a sessão, um breakpoint novo vai já para o gdb (tirar um precisa do número do gdb:
-       fica para a próxima sessão) */
-    if (!adding) meta.delete(k);
+    /* durante a sessão, um breakpoint novo vai já para o gdb — parado; com o programa a correr o
+       gdb não o aceita (a sessão é sequencial), por isso fica à espera da paragem seguinte em vez de
+       se perder em silêncio. Tirar um precisa do número do gdb: fica para a próxima sessão. */
+    if (!adding) { meta.delete(k); pendingGdb.delete(k); }
     void persist(p);
     const s = store.session();
     if (isDap(s) && dbg.setBreakpoints) void sendFile(s!.id, p).catch(fail);
-    else if (adding && s && s.status === "stopped") void dbg.breakAt(s.id, relOf(p, workspace.fsRoot()), l).catch(fail);
+    else if (adding && s) {
+      if (s.status === "stopped") void dbg.breakAt(s.id, relOf(p, workspace.fsRoot()), l).catch(fail);
+      else { pendingGdb.add(k); notifier.toast(copy("bpWaitsForStop")); }
+    }
   }
 
   /* ───── A7: what a DAP session adds ───── */
@@ -516,7 +540,7 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
     await guarded(async () => {
       const info = await dbg.attach!(id, target, pid, inside.adapter, root, remoteRoot);
       store.setSession({ ...store.session()!, engine: "dap", adapter: info.adapter });
-      output.length = 0;
+      output.length = 0; outClean.reset();
       for (const file of filesWithBreakpoints()) await sendFile(id, file);
       if (stopOnPanic && dbg.stopOnPanic) await dbg.stopOnPanic(id, true).catch(() => false);
       const s = store.session()!; store.setSession({ ...s, status: "running" }); view.refresh();

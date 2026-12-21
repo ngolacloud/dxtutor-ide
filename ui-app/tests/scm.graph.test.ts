@@ -662,14 +662,15 @@ describe("o Commit Composer (UI-SCM-14) e as lanes (UI-SCM-11)", () => {
   });
 
   function fake(lanes = false) {
-    const commits: string[] = [], snaps: string[] = [], asked: unknown[] = [];
+    const commits: string[] = [], snaps: string[] = [], asked: unknown[] = [], links: Array<string | null> = [];
     const c = makeComposer({
       git: { changes: async () => [{ path: "src/a.rs", status: "M" }, { path: "README.md", status: "M" }], worktreeDiff: async () => "+x\n-y\n+z" },
       commits: { commitPaths: async (_r, p, m) => { commits.push(`HEAD:${m}:${p}`); return "abc1234"; }, laneCommit: async (_r, b, p, m) => { commits.push(`${b}:${m}:${p}`); return "def5678"; } },
       root: () => "/w", snapshot: async (l) => { snaps.push(l); }, changed: async () => {}, lanesOn: () => lanes, openTab: () => {},
+      linked: async (lane) => { links.push(lane); },
       codev: { available: () => true, ask: (r) => asked.push(r) }, toast: () => {}, say: (k, p) => (p ? `${k} ${JSON.stringify(p)}` : k),
     });
-    return { c, commits, snaps, asked };
+    return { c, commits, snaps, asked, links };
   }
 
   it("carrega as alterações; só os rascunhos prontos entram, por ordem, cada um com os seus ficheiros e uma fotografia antes", async () => {
@@ -682,6 +683,7 @@ describe("o Commit Composer (UI-SCM-14) e as lanes (UI-SCM-11)", () => {
     expect(await f.c.commitAll()).toBe(1);
     expect(f.commits).toEqual(["HEAD:feat(src): parse digits:src/a.rs"]);
     expect(f.snaps).toEqual(["commit: feat(src): parse digits"]);
+    expect(f.links).toEqual([null]); // ADR-0014 P2b: the commit at HEAD links to its issues
     expect(docs.message).toBe("docs: ");
     f.c.askCodev();
     expect(f.asked[0]).toMatchObject({ intent: "chat", send: false });
@@ -695,6 +697,7 @@ describe("o Commit Composer (UI-SCM-14) e as lanes (UI-SCM-11)", () => {
     f.c.setLane(src.id, "develop");
     await f.c.commitAll();
     expect(f.commits).toEqual(["develop:fix(src): on the lane:src/a.rs"]);
+    expect(f.links).toEqual(["develop"]); // ADR-0014 P2b: the lane's tip is the commit that links
     const d = document.createElement("div");
     await f.c.load();
     d.innerHTML = renderComposer(((k: string) => k) as never, f.c.state(), { canAsk: true, lanes: true, branches: ["main", "develop"], current: "main", problem: (x) => f.c.problem(x) });

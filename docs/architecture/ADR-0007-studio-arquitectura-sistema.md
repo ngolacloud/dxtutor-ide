@@ -1,5 +1,6 @@
 # ADR-0007 — Studio de arquitectura de sistema
 
+- **Estado (2026-12-16):** histórico — fechado a 2026-12-16 (índice em [README](README.md)). O estado abaixo é o da data em que fechou.
 - **Estado:** aceite (2026-11-24), implementado nas fases F0–F7.
 - **Contexto de origem:** pedido para o Studio conseguir desenhar os diagramas de
   arquitectura interna do Delonix e do Seiva, tomando como referência visual a imagem

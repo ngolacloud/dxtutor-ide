@@ -58,7 +58,8 @@ undo.subscribe(() => { if (active()) B.panes().scm?.(); });
 const withUndo = (g: GitExtrasPort): GitExtrasPort => ({
   ...g,
   stash: async (root, op) => { if (op.op !== "list" && op.op !== "show") await undo.snapshot(`stash ${op.op}`); return g.stash(root, op); },
-  amend: async (root, message, allowPublished) => { await undo.snapshot("amend"); return g.amend(root, message, allowPublished); },
+  /* the backend scans what the amend adds (X03); a refusal asks the person through the shared guard, as a commit does */
+  amend: async (root, message, allowPublished) => { await undo.snapshot("amend"); return scanned(() => g.amend(root, message, allowPublished)); },
 });
 
 export const gitExtras = makeGitExtras({
@@ -142,6 +143,7 @@ export const composer = makeComposer({
     laneCommit: (r, b, ps, m) => scanned(() => commitsPort.laneCommit(r, b, ps, m)),
   }, root: () => B.gitRoot(), snapshot: (l) => undo.snapshot(l),
   changed: () => B.reloadFromGit(), lanesOn: () => B.lanesOn(),
+  linked: async (lane) => { await services.project?.linkHead(lane ?? undefined); },
   openTab: () => B.openTab({ id: "git-composer", title: "Commit Composer", kind: "git-composer" }),
   codev: { available: () => codevAsk.available(), ask: (r) => { void codevAsk.ask(r); } },
   toast: (m) => B.toast(m), say,

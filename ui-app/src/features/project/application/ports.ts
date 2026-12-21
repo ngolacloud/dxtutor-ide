@@ -11,6 +11,9 @@ export interface ProjectGateway {
   /** `workspace` (H2): the open folder, when the Project is the one of a project inside it. */
   apply(root: string, op: Record<string, unknown>, workspace?: string): Promise<unknown>;
   issue(root: string, key: string): Promise<unknown>;
+  /** ADR-0014 P2: links the commit at `HEAD` to its issues by subject and branch (`project_link_head`); `null` when the
+   *  folder has no Project — none is created. P2b: `lane`, the branch a lane commit went to (its tip is the commit). */
+  linkHead?(root: string, lane?: string): Promise<unknown>;
   reports(root: string): Promise<unknown>;
   /** The exact prompt the issue goes to Co-Dev with (RF-B03): `{text, lang, source, version, tokens}`. */
   issuePrompt?(root: string, key: string): Promise<unknown>;

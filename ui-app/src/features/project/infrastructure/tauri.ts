@@ -14,6 +14,7 @@ export const tauriProjectGateway: ProjectGateway = {
   load: (root) => client.load(root),
   apply: (root, op, workspace) => client.apply(root, op, workspace),
   issue: (root, key) => client.issue(root, key),
+  linkHead: (root, lane) => client.linkHead(root, lane),
   reports: (root) => client.reports(root),
   audit: (root, issue) => client.audit(root, issue),
   issuePrompt: (root, key) => client.issuePrompt(root, key, workspaceProjects.root()),

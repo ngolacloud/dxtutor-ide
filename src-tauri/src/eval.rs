@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use tutor_agent::{AgentEvent, TurnOutcome};
+use tutor_agent::{AgentEvent, DeniedBy, TurnOutcome};
 
 use crate::codev_agent::{self, StartSpec};
 
@@ -412,12 +412,13 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
                 if !allow {
                     refused += 1;
                 }
-                codev_agent::approve(
+                codev_agent::approve_as(
                     &sid,
                     &req.call.id,
                     allow,
                     (!allow).then(|| format!("{} (refused: {})", NO_HUMAN, req.reason)),
                     false,
+                    DeniedBy::Rule,
                 );
             },
         );

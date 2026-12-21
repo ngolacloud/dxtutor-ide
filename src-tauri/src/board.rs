@@ -205,6 +205,114 @@ pub async fn project_apply(
     Ok(p)
 }
 
+/// The commit `rev` of the repository `dir` is in, made on `branch` (the caller says which: the one checked out
+/// for `HEAD`, the lane's for a lane commit, the worktree's for a Co-Dev worktree). `None` outside a repository,
+/// before its first commit, or when `rev` is not a commit.
+fn commit_info(
+    dir: &Path,
+    rev: &str,
+    branch: Option<String>,
+) -> Option<tutor_board::project::Commit> {
+    if !tutor_eval::git::ref_arg_ok(rev) {
+        return None;
+    }
+    let out = std::process::Command::new("git")
+        .args([
+            "log",
+            "-1",
+            "--format=%H%x00%s%x00%ct",
+            "--end-of-options",
+            rev,
+            "--",
+        ])
+        .current_dir(dir)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())?;
+    let line = String::from_utf8_lossy(&out.stdout).trim_end().to_string();
+    let mut f = line.splitn(3, '\0');
+    let (hash, subject, ct) = (f.next()?, f.next()?, f.next()?);
+    Some(tutor_board::project::Commit {
+        hash: hash.to_string(),
+        subject: subject.to_string(),
+        at: ct.trim().parse::<i64>().ok()? * 1000,
+        branch: branch.filter(|b| !b.is_empty()),
+    })
+}
+
+/// The commit at `HEAD` of the repository `dir` is in, with the branch it was made on (none when `HEAD` is
+/// detached). `None` outside a repository or before its first commit.
+fn head_commit(dir: &Path) -> Option<tutor_board::project::Commit> {
+    let branch = std::process::Command::new("git")
+        .args(["symbolic-ref", "--short", "-q", "HEAD"])
+        .current_dir(dir)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+    commit_info(dir, "HEAD", branch)
+}
+
+/// Q3 phase 2 (ADR-0014 P2): links the commit at `HEAD` of `root` — or, with `lane`, the tip of that branch (a
+/// lane commit is made without a checkout) — to its issues. See [`project_link_head`].
+fn link_head(
+    store: &mut ProjectStore,
+    root: &str,
+    actor: &str,
+    lane: Option<&str>,
+) -> Result<Option<Project>, ProjectError> {
+    let commit = match lane.map(str::trim).filter(|b| !b.is_empty()) {
+        Some(b) if !tutor_eval::git::ref_arg_ok(b) => {
+            return Err(ProjectError {
+                code: "invalid".into(),
+                message: format!("not a branch: {b}"),
+                overridable: false,
+            })
+        }
+        Some(b) => commit_info(
+            Path::new(root),
+            &format!("refs/heads/{b}"),
+            Some(b.to_string()),
+        ),
+        None => head_commit(Path::new(root)),
+    };
+    let Some(commit) = commit else {
+        return Ok(None);
+    };
+    store.link_commits_if_project(root, actor, now_ms(), vec![commit])
+}
+
+/// ADR-0014 P2b: links the commit `sha` that the app made in `dir` (a Co-Dev worktree) on `branch` to the issues
+/// of the Project at `project` — only when that folder has one (never creates it). The commit is already made: a
+/// link that fails is said in the log and never undoes it.
+pub fn link_commit(db: &Path, project: &str, dir: &Path, sha: &str, branch: Option<String>) {
+    let Some(commit) = commit_info(dir, sha, branch) else {
+        return;
+    };
+    let r = ProjectStore::open(db).and_then(|mut st| {
+        st.link_commits_if_project(project, &actor(project), now_ms(), vec![commit])
+            .map_err(|e| e.message)
+    });
+    if let Err(e) = r {
+        eprintln!("[project] linking {sha} to its issues failed: {e}");
+    }
+}
+
+/// Q3 phase 2 (ADR-0014 P2): the app calls this after each commit it makes. The commit at `HEAD` is linked
+/// to the issues its subject or its branch's name cites (`feature/DXT-12-…`) and to the issue that has the
+/// branch recorded. Only when the folder already has a Project — a commit never creates one (`None`). The
+/// page sends the folder, never a commit: the commit and the branch are read from git here. A lane commit
+/// (P2b, made on another branch without a checkout) names its branch in `lane`: its tip is the commit.
+#[tauri::command]
+pub async fn project_link_head(
+    app: AppHandle,
+    root: String,
+    lane: Option<String>,
+) -> Result<Option<Project>, ProjectError> {
+    let root = root_of(&root)?;
+    link_head(&mut open(&app)?, &root, &actor(&root), lane.as_deref())
+}
+
 /// O que escolher o método `method` muda nas definições da pasta (Board B): o que passa aos valores
 /// do método e o que fica porque o utilizador o definiu. Não escreve nada — o «settings» com
 /// `method` aplica a mesma mudança. `lang`: a língua das sugestões de DoR/DoD (`pt`, senão inglês).
@@ -644,7 +752,7 @@ pub fn record_ide_audit(app: &AppHandle, root: &str, entry: &IdeAudit) -> Result
 /// workspace) or of the workspace's own — also when the project is no folder (it was moved meanwhile), so
 /// that the row is not lost. Who acts and the secrets to mask are always the workspace's, as in the rows the
 /// backend writes for the same operation (`codev_worktree::record`).
-fn record_ide_audit_in(
+pub(crate) fn record_ide_audit_in(
     st: &mut ProjectStore,
     root: &str,
     project: Option<&str>,
@@ -787,7 +895,7 @@ pub fn issue_prompt_from(
         criteria: i.acceptance.iter().map(|c| c.text.clone()).collect(),
         scope: i.scope.clone(),
         previous_failure,
-        links: issue_links(&p, i, &detail),
+        links: issue_links(&p, i, &detail, dir),
         method: Some(methodology(&p, i, now_ms())),
         requirements: issue_requirement_refs(i, Path::new(root)),
     };
@@ -892,12 +1000,14 @@ fn methodology(
 }
 
 /// Where the issue lives in the project, for the prompt (backlog phase 1, Q3): its branch, epic,
-/// dependencies (title and state), the commits linked to it (newest first) and the files of its
-/// change sets (most recent first, each once). The prompt caps each list.
+/// dependencies (title and state), the commits linked to it (newest first) and the files changed for
+/// it — those of its change sets (most recent first) and then, Q3 phase 3, those the linked commits
+/// really changed under `dir` (git's diff; outside a repository, none), each once. The prompt caps each list.
 fn issue_links(
     p: &tutor_board::project::Project,
     i: &tutor_board::project::Issue,
     detail: &tutor_board::project::IssueDetail,
+    dir: &Path,
 ) -> tutor_agent::issue_prompt::IssueLinks {
     use tutor_agent::issue_prompt::{CommitRef, DepRef, IssueLinks};
     let deps = i
@@ -912,7 +1022,7 @@ fn issue_links(
             }
         })
         .collect();
-    let commits = i
+    let commits: Vec<CommitRef> = i
         .links
         .iter()
         .filter(|l| l.kind == "commit")
@@ -925,6 +1035,14 @@ fn issue_links(
     for c in &detail.change_sets {
         if !files.contains(&c.path) {
             files.push(c.path.clone());
+        }
+    }
+    let shas: Vec<String> = commits.iter().map(|c| c.sha.clone()).collect();
+    if !shas.is_empty() {
+        for f in tutor_eval::gitwork::commit_files_under(dir, &shas).unwrap_or_default() {
+            if !files.contains(&f) {
+                files.push(f);
+            }
         }
     }
     IssueLinks {
@@ -1191,6 +1309,89 @@ pub fn board_save(app: AppHandle, root: Option<String>, backlog: Backlog) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Q3 phase 2: the commit at HEAD is linked by its branch; a folder without a Project gets none.
+    #[test]
+    fn the_commit_at_head_is_linked_by_its_branch_and_never_creates_a_project() {
+        use std::process::Command;
+        let d = tempfile::tempdir().unwrap();
+        let g = |a: &[&str]| {
+            let o = Command::new("git")
+                .arg("-C")
+                .arg(d.path())
+                .args(a)
+                .output()
+                .unwrap();
+            assert!(
+                o.status.success(),
+                "git {a:?}: {}",
+                String::from_utf8_lossy(&o.stderr)
+            );
+        };
+        g(&["init", "-q", "-b", "main"]);
+        g(&["config", "user.email", "t@example.test"]);
+        g(&["config", "user.name", "T"]);
+        let root = d.path().display().to_string();
+        let db = tempfile::tempdir().unwrap();
+        let mut st = ProjectStore::open(&db.path().join("board.sqlite3")).unwrap();
+        // before the first commit, and without a Project: nothing
+        assert!(link_head(&mut st, &root, "W", None).unwrap().is_none());
+        std::fs::write(d.path().join("a.txt"), "1").unwrap();
+        g(&["add", "a.txt"]);
+        g(&["commit", "-q", "-m", "start"]);
+        assert!(link_head(&mut st, &root, "W", None).unwrap().is_none());
+        assert!(
+            st.read(&root).unwrap().is_none(),
+            "a commit never creates the Project"
+        );
+        // with a Project and an issue, a commit on its branch links even though the subject cites nothing
+        let p = st
+            .apply(
+                &root,
+                "W",
+                now_ms(),
+                serde_json::from_value(serde_json::json!({"op": "create_issue", "title": "cart"}))
+                    .unwrap(),
+            )
+            .unwrap();
+        let key = p.issues[0].key.clone();
+        g(&["checkout", "-q", "-b", &format!("feature/{key}-cart")]);
+        std::fs::write(d.path().join("a.txt"), "2").unwrap();
+        g(&["commit", "-q", "-am", "sum the lines"]);
+        let p = link_head(&mut st, &root, "W", None)
+            .unwrap()
+            .expect("the Project exists");
+        let links: Vec<&str> = p.issues[0]
+            .links
+            .iter()
+            .map(|l| l.reference.as_str())
+            .collect();
+        assert_eq!(links.len(), 1, "{links:?}");
+        assert_eq!(p.issues[0].links[0].title, "sum the lines");
+        // a detached HEAD has no branch: the subject alone decides
+        g(&["checkout", "-q", "--detach"]);
+        std::fs::write(d.path().join("a.txt"), "3").unwrap();
+        g(&["commit", "-q", "-am", "detached"]);
+        let p = link_head(&mut st, &root, "W", None).unwrap().unwrap();
+        assert_eq!(p.issues[0].links.len(), 1);
+        // ADR-0014 P2b: a lane commit is on another branch than HEAD — the lane's tip is the commit
+        let lane = format!("lane/{key}-tidy");
+        g(&["checkout", "-q", "-b", &lane]);
+        std::fs::write(d.path().join("a.txt"), "4").unwrap();
+        g(&["commit", "-q", "-am", "tidy"]);
+        g(&["checkout", "-q", "main"]);
+        let p = link_head(&mut st, &root, "W", Some(&lane))
+            .unwrap()
+            .unwrap();
+        let titles: Vec<&str> = p.issues[0].links.iter().map(|l| l.title.as_str()).collect();
+        assert_eq!(titles.len(), 2, "{titles:?}");
+        assert!(titles.contains(&"tidy"), "{titles:?}");
+        // a lane that is not a branch name is refused; one that does not exist links nothing
+        assert!(link_head(&mut st, &root, "W", Some("--all")).is_err());
+        assert!(link_head(&mut st, &root, "W", Some("no-such-branch"))
+            .unwrap()
+            .is_none());
+    }
 
     #[test]
     fn the_sprint_plan_reads_the_folder_the_commits_and_the_branches() {
@@ -1699,6 +1900,93 @@ mod tests {
             k(2)
         );
         assert!(r.text.contains(&expected), "{}", r.text);
+    }
+
+    /// Q3 phase 3: the files of the issue are also those its linked commits really changed (git's diff), after its
+    /// change sets and each once; in a project of a workspace, relative to it and only its own.
+    #[test]
+    fn the_issue_prompt_lists_the_files_of_the_linked_commits() {
+        use std::process::Command;
+        let d = tempfile::tempdir().unwrap();
+        let g = |a: &[&str]| {
+            let o = Command::new("git")
+                .arg("-C")
+                .arg(d.path())
+                .args(a)
+                .output()
+                .unwrap();
+            assert!(
+                o.status.success(),
+                "git {a:?}: {}",
+                String::from_utf8_lossy(&o.stderr)
+            );
+            String::from_utf8_lossy(&o.stdout).trim().to_string()
+        };
+        g(&["init", "-q", "-b", "main"]);
+        g(&["config", "user.email", "t@example.test"]);
+        g(&["config", "user.name", "T"]);
+        let web = d.path().join("apps/web");
+        std::fs::create_dir_all(web.join("src")).unwrap();
+        std::fs::write(web.join("src/cart.rs"), "c\n").unwrap();
+        std::fs::write(d.path().join("README.md"), "r\n").unwrap();
+        g(&["add", "-A"]);
+        g(&["commit", "-qm", "feat: cart"]);
+        let sha = g(&["rev-parse", "HEAD"]);
+        for (dir, root, expect) in [
+            (
+                d.path().to_path_buf(),
+                d.path().display().to_string(),
+                "tests/cart.rs, README.md, apps/web/src/cart.rs",
+            ),
+            (
+                web.clone(),
+                web.display().to_string(),
+                "tests/cart.rs, src/cart.rs",
+            ),
+        ] {
+            let mut st = ProjectStore::in_memory().unwrap();
+            let prefix = st.load(&root, 1).unwrap().key_prefix;
+            let key = format!("{prefix}-1");
+            let op = |v: serde_json::Value| -> tutor_board::project::Op {
+                serde_json::from_value(v).unwrap()
+            };
+            st.apply(
+                &root,
+                "ana",
+                2,
+                op(serde_json::json!({"op": "create_issue", "title": "Cart"})),
+            )
+            .unwrap();
+            st.apply(
+                &root,
+                "ana",
+                3,
+                op(serde_json::json!({"op": "link_commits", "commits": [
+                    {"hash": sha, "subject": format!("feat: cart ({key})"), "at": 10}
+                ]})),
+            )
+            .unwrap();
+            st.record_change_set(
+                &root,
+                &tutor_board::project::NewChangeSet {
+                    session: "s".into(),
+                    call: "c".into(),
+                    hunk: "h".into(),
+                    path: "tests/cart.rs".into(),
+                    start: 1,
+                    end: 2,
+                    added: 1,
+                    removed: 0,
+                    decided_by: "human".into(),
+                    issue_key: Some(key.clone()),
+                },
+                20,
+            )
+            .unwrap();
+            let r = issue_prompt_from(&st, &root, &dir, &key, Some("en")).unwrap();
+            let want = format!("Files already changed for this issue: {expect}\n");
+            assert!(r.text.contains(&want), "{want}\n---\n{}", r.text);
+        }
     }
 
     #[test]

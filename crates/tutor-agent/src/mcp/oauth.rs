@@ -160,27 +160,49 @@ fn same_origin(a: &str, b: &str) -> bool {
     matches!((split(a), split(b)), (Some((x, _)), Some((y, _))) if x == y)
 }
 
+/// No redirect followed (a 3xx comes back as it is, and is not JSON): every address is checked by
+/// `url_allowed` before it is asked.
 fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(10))
-        .timeout(HTTP_TIMEOUT)
-        .redirects(0)
+    crate::http::config()
+        .timeout_connect(Some(Duration::from_secs(10)))
+        .timeout_global(Some(HTTP_TIMEOUT))
+        .max_redirects(0)
         .user_agent(concat!("dxtutor-ide/", env!("CARGO_PKG_VERSION")))
         .build()
+        .into()
+}
+
+/// The answer, or `HTTP <code>` and the answer for a 4xx/5xx (ureq 2's `Error::Status`), or the transport error.
+fn answered(r: Result<crate::http::Resp, ureq::Error>) -> Result<crate::http::Resp, Answer> {
+    match r {
+        Ok(resp) if resp.status().as_u16() >= 400 => {
+            Err(Answer::Status(resp.status().as_u16(), Box::new(resp)))
+        }
+        Ok(resp) => Ok(resp),
+        Err(e) => Err(Answer::Transport(e)),
+    }
+}
+
+enum Answer {
+    Status(u16, Box<crate::http::Resp>),
+    Transport(ureq::Error),
 }
 
 fn get_json(agent: &ureq::Agent, url: &str) -> Result<Value, String> {
     url_allowed(url)?;
-    let r = agent
-        .get(url)
-        .set("Accept", "application/json")
-        .set("MCP-Protocol-Version", PROTOCOL_VERSION)
-        .call()
-        .map_err(|e| match e {
-            ureq::Error::Status(c, _) => format!("{url}: HTTP {c}"),
-            e => format!("{url}: {e}"),
-        })?;
-    r.into_json::<Value>()
+    let mut r = answered(
+        agent
+            .get(url)
+            .header("Accept", "application/json")
+            .header("MCP-Protocol-Version", PROTOCOL_VERSION)
+            .call(),
+    )
+    .map_err(|e| match e {
+        Answer::Status(c, _) => format!("{url}: HTTP {c}"),
+        Answer::Transport(e) => format!("{url}: {e}"),
+    })?;
+    r.body_mut()
+        .read_json::<Value>()
         .map_err(|e| format!("{url}: not JSON ({e})"))
 }
 
@@ -314,18 +336,22 @@ fn register(
         "response_types": ["code"],
         "token_endpoint_auth_method": "none",
     });
-    let v: Value = match agent
-        .post(endpoint)
-        .set("Accept", "application/json")
-        .send_json(body)
-    {
-        Ok(r) => r
-            .into_json()
+    // compact JSON, as ureq 2's `send_json` sent it (ureq 3's pretty-prints)
+    let v: Value = match answered(
+        agent
+            .post(endpoint)
+            .header("Accept", "application/json")
+            .content_type("application/json")
+            .send(body.to_string()),
+    ) {
+        Ok(mut r) => r
+            .body_mut()
+            .read_json()
             .map_err(|e| format!("registration: not JSON ({e})"))?,
-        Err(ureq::Error::Status(c, r)) => {
-            return Err(format!("registration refused: HTTP {c}{}", oauth_error(r)))
+        Err(Answer::Status(c, r)) => {
+            return Err(format!("registration refused: HTTP {c}{}", oauth_error(*r)))
         }
-        Err(e) => return Err(format!("registration: {e}")),
+        Err(Answer::Transport(e)) => return Err(format!("registration: {e}")),
     };
     let id = v["client_id"]
         .as_str()
@@ -338,8 +364,8 @@ fn register(
 }
 
 /// The server's `error` and `error_description`, never more (a body could echo a token).
-fn oauth_error(r: ureq::Response) -> String {
-    let v: Value = r.into_json().unwrap_or(Value::Null);
+fn oauth_error(mut r: crate::http::Resp) -> String {
+    let v: Value = r.body_mut().read_json().unwrap_or(Value::Null);
     let mut s = String::new();
     if let Some(e) = v["error"].as_str() {
         s.push_str(&format!(" ({e}"));
@@ -511,19 +537,21 @@ fn token_request(
     form: &[(&str, &str)],
 ) -> Result<Value, String> {
     url_allowed(endpoint)?;
-    match agent
-        .post(endpoint)
-        .set("Accept", "application/json")
-        .send_form(form)
-    {
-        Ok(r) => r
-            .into_json::<Value>()
+    match answered(
+        agent
+            .post(endpoint)
+            .header("Accept", "application/json")
+            .send_form(form.iter().copied()),
+    ) {
+        Ok(mut r) => r
+            .body_mut()
+            .read_json::<Value>()
             .map_err(|e| format!("token endpoint: not JSON ({e})")),
-        Err(ureq::Error::Status(c, r)) => Err(format!(
+        Err(Answer::Status(c, r)) => Err(format!(
             "the token endpoint refused: HTTP {c}{}",
-            oauth_error(r)
+            oauth_error(*r)
         )),
-        Err(e) => Err(format!("token endpoint: {e}")),
+        Err(Answer::Transport(e)) => Err(format!("token endpoint: {e}")),
     }
 }
 
@@ -584,28 +612,28 @@ pub struct SignedIn {
 fn probe(agent: &ureq::Agent, url: &str, headers: &[(String, String)]) -> Option<String> {
     let mut r = agent
         .post(url)
-        .set("Content-Type", "application/json")
-        .set("Accept", "application/json, text/event-stream")
-        .set("MCP-Protocol-Version", PROTOCOL_VERSION);
+        .header("Content-Type", "application/json")
+        .header("Accept", "application/json, text/event-stream")
+        .header("MCP-Protocol-Version", PROTOCOL_VERSION);
     for (k, v) in headers {
-        r = r.set(k, v);
+        r = r.header(k.as_str(), v.as_str());
     }
     let msg = json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {
         "protocolVersion": PROTOCOL_VERSION, "capabilities": {},
         "clientInfo": { "name": "dxtutor-ide", "version": env!("CARGO_PKG_VERSION") } } });
-    match r.send_string(&msg.to_string()) {
-        Err(ureq::Error::Status(401, resp)) => Some(
-            resp.header("www-authenticate")
+    match answered(r.send(msg.to_string())) {
+        Err(Answer::Status(401, resp)) => Some(
+            crate::http::header(&resp, "www-authenticate")
                 .unwrap_or("Bearer")
                 .to_string(),
         ),
         Ok(resp) => {
             // a server that let us in opened a session: close it
-            if let Some(sid) = resp.header("mcp-session-id") {
+            if let Some(sid) = crate::http::header(&resp, "mcp-session-id") {
                 let _ = agent
                     .delete(url)
-                    .set("Mcp-Session-Id", sid)
-                    .set("MCP-Protocol-Version", PROTOCOL_VERSION)
+                    .header("Mcp-Session-Id", sid)
+                    .header("MCP-Protocol-Version", PROTOCOL_VERSION)
                     .call();
             }
             None

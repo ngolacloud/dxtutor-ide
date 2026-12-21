@@ -151,6 +151,38 @@ describe("the Project use case", () => {
     expect(d.codev.work).toHaveBeenCalledWith(expect.objectContaining({ key: "PRJ-1" }), expect.objectContaining({ root: "/proj" }));
   });
 
+  it("a commit of the app is linked by the backend; the Project on screen follows, and none is created (ADR-0014 P2)", async () => {
+    const { d, toasts } = deps();
+    let answer: unknown = null;
+    const linkHead = vi.fn(async () => answer);
+    d.gateway.linkHead = linkHead;
+    const s = makeProjectService(d);
+    // before the Project is open: the backend is asked, nothing on screen changes
+    await s.linkHead();
+    expect(linkHead).toHaveBeenCalledWith("/proj", undefined);
+    expect(s.state().project).toBeNull();
+    await s.open();
+    const before = s.state().project;
+    // no Project in the folder: `null`, nothing changes
+    await s.linkHead();
+    expect(s.state().project).toBe(before);
+    answer = raw({ keyPrefix: "LNK" });
+    await s.linkHead();
+    expect(s.state().project?.keyPrefix).toBe("LNK");
+    // P2b: a lane commit names its branch
+    await s.linkHead("lane/LNK-1");
+    expect(linkHead).toHaveBeenLastCalledWith("/proj", "lane/LNK-1");
+    // a real error says so
+    d.gateway.linkHead = vi.fn(async () => { throw { code: "db", message: "a base não abriu", overridable: false }; });
+    await s.linkHead();
+    expect(toasts).toEqual(["a base não abriu"]);
+    // outside the desktop app the backend is never asked
+    const off = deps({ gateway: { ...deps().d.gateway, available: () => false, linkHead } });
+    linkHead.mockClear();
+    await makeProjectService(off.d).linkHead();
+    expect(linkHead).not.toHaveBeenCalled();
+  });
+
   it("selecting an issue loads its history", async () => {
     const { d } = deps();
     const s = makeProjectService(d);

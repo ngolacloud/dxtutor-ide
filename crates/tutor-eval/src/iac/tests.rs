@@ -144,6 +144,113 @@ fn the_plan_knows_modules_replacements_blast_radius_and_write_only_arguments() {
     );
 }
 
+/// ADR-0013 S6.4: what a module call is passed reaches, through the module's variable, the resources
+/// inside that use it (also by `count`), and further down a nested call; the module stays a dependent
+/// as a whole (a `local` inside is not in the plan), and a variable is never shown.
+#[test]
+fn the_blast_radius_follows_a_module_call_inside() {
+    let plan = json!({
+        "resource_changes": [
+            {"address": "terraform_data.db", "change": {"actions": ["update"], "before": {"input": "v1"}, "after": {"input": "v2"}}}
+        ],
+        "configuration": {"root_module": {
+            "resources": [
+                {"address": "terraform_data.db", "expressions": {"input": {"constant_value": "v1"}}},
+                {"address": "terraform_data.lb", "expressions": {"input": {"references": ["module.app.web_id", "module.app"]}}},
+                {"address": "terraform_data.counted", "expressions": {}, "count_expression": {"references": ["terraform_data.db.input", "terraform_data.db"]}}
+            ],
+            "module_calls": {
+                "app": {"expressions": {"db_host": {"references": ["terraform_data.db.input", "terraform_data.db"]}, "other": {"constant_value": "x"}},
+                    "module": {
+                        "resources": [
+                            {"address": "terraform_data.web", "expressions": {"input": {"references": ["var.db_host"]}}},
+                            {"address": "terraform_data.cache", "expressions": {"input": {"references": ["local.host"]}}},
+                            {"address": "terraform_data.spare", "expressions": {"input": {"constant_value": "x"}}, "count_expression": {"references": ["var.db_host"]}},
+                            {"address": "terraform_data.unrelated", "expressions": {"input": {"references": ["var.other"]}}}
+                        ],
+                        "module_calls": {"inner": {"expressions": {"host": {"references": ["var.db_host"]}},
+                            "module": {"resources": [{"address": "terraform_data.deep", "expressions": {"input": {"references": ["var.host"]}}}]}}}
+                    }},
+                "quiet": {"expressions": {"name": {"constant_value": "q"}},
+                    "module": {"resources": [{"address": "terraform_data.q", "expressions": {"input": {"references": ["var.name"]}}}]}}
+            }
+        }}
+    });
+    let (changes, _) = ops::parse_plan(&plan.to_string()).unwrap();
+    assert_eq!(
+        changes[0].dependents,
+        vec![
+            "module.app",
+            "module.app.module.inner",
+            "module.app.module.inner.terraform_data.deep",
+            "module.app.terraform_data.spare",
+            "module.app.terraform_data.web",
+            "terraform_data.counted",
+            "terraform_data.lb",
+        ]
+    );
+}
+
+/// The same with the plan OpenTofu really writes (a local module, a nested one, `count` and a
+/// `local` inside).
+#[test]
+fn the_blast_radius_follows_a_real_module_call() {
+    let Some(tool) = ["tofu", "terraform"].into_iter().find(|t| on_path(t)) else {
+        eprintln!("skipped: no tofu/terraform");
+        return;
+    };
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path();
+    std::fs::create_dir_all(root.join("app/inner")).unwrap();
+    std::fs::write(
+        root.join("main.tf"),
+        "resource \"terraform_data\" \"db\" {\n  input = \"v1\"\n}\n\nmodule \"app\" {\n  source  = \"./app\"\n  db_host = terraform_data.db.input\n}\n\nresource \"terraform_data\" \"lb\" {\n  input = module.app.web_id\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("app/main.tf"),
+        "variable \"db_host\" {}\n\nlocals {\n  host = var.db_host\n}\n\nresource \"terraform_data\" \"web\" {\n  input = var.db_host\n}\n\nresource \"terraform_data\" \"cache\" {\n  input = local.host\n}\n\nresource \"terraform_data\" \"spare\" {\n  count = length(var.db_host) > 0 ? 1 : 0\n  input = \"x\"\n}\n\nmodule \"inner\" {\n  source = \"./inner\"\n  host   = var.db_host\n}\n\noutput \"web_id\" {\n  value = terraform_data.web.id\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("app/inner/main.tf"),
+        "variable \"host\" {}\n\nresource \"terraform_data\" \"deep\" {\n  input = var.host\n}\n",
+    )
+    .unwrap();
+    let run = |args: &[&str]| {
+        let o = Command::new(tool)
+            .args(args)
+            .current_dir(root)
+            .env("TF_IN_AUTOMATION", "1")
+            .output()
+            .unwrap();
+        assert!(
+            o.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
+        String::from_utf8_lossy(&o.stdout).into_owned()
+    };
+    run(&["init", "-input=false", "-no-color"]);
+    run(&["plan", "-input=false", "-no-color", "-out=p.bin"]);
+    let (changes, _) = ops::parse_plan(&run(&["show", "-json", "p.bin"])).unwrap();
+    let db = changes
+        .iter()
+        .find(|c| c.address == "terraform_data.db")
+        .unwrap();
+    assert_eq!(
+        db.dependents,
+        vec![
+            "module.app",
+            "module.app.module.inner",
+            "module.app.module.inner.terraform_data.deep",
+            "module.app.terraform_data.spare",
+            "module.app.terraform_data.web",
+            "terraform_data.lb",
+        ]
+    );
+}
+
 #[test]
 fn a_finding_key_survives_moving_the_line() {
     let d = tempfile::tempdir().unwrap();

@@ -44,7 +44,9 @@ pub async fn agents_detect() -> Result<Vec<agents::AgentCli>, String> {
 
 /// Lança o agente `agent` no terminal `id`, na pasta `cwd` (a aberta ou uma worktree de agente dela). A saída vai
 /// pelo `on_data`, um canal só deste terminal (em lotes de poucos milissegundos), nunca pelo `pty://data` global; o
-/// código de saída vem no fim do mesmo canal.
+/// código de saída vem no fim do mesmo canal. Com `login` (ADR-0010 A1), corre a ENTRADA NA CONTA do programa do
+/// fabricante (os argumentos do catálogo, `agents::login_command`) e só se `login` for a linha que a pessoa aprovou:
+/// a pessoa entra no fluxo do próprio fabricante; o dxtutor não lê nem guarda nada da conta.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn agents_spawn(
@@ -55,16 +57,33 @@ pub async fn agents_spawn(
     cols: u16,
     agent: String,
     cwd: String,
+    login: Option<String>,
     on_data: Channel<crate::pty::ChannelMsg>,
 ) -> Result<String, String> {
     let s = agents::spec(&agent)?;
-    let program = agents::find_on(&login_path(), s.program)
-        .ok_or_else(|| format!("{} is not installed: {}", s.label, s.install))?;
+    let (program, args) = match login {
+        None => (
+            agents::find_on(&login_path(), s.program)
+                .ok_or_else(|| format!("{} is not installed: {}", s.label, s.install))?,
+            vec![],
+        ),
+        Some(approved) => {
+            let (program, args, shown) = agents::login_command(&agent, &login_path())?;
+            if shown != approved.trim() {
+                return Err(format!(
+                    "the command changed since it was approved: {shown}"
+                ));
+            }
+            (program, args)
+        }
+    };
     let dir = Path::new(cwd.trim());
     if !dir.is_absolute() || !dir.is_dir() {
         return Err(format!("not a folder: {cwd}"));
     }
-    crate::pty::spawn_agent(app, state, id, rows, cols, &program, s.label, dir, on_data)?;
+    crate::pty::spawn_agent(
+        app, state, id, rows, cols, &program, &args, s.label, dir, on_data,
+    )?;
     Ok(program.display().to_string())
 }
 
@@ -173,11 +192,14 @@ pub async fn agents_acp_start(
                 "the command changed since it was approved: {shown}"
             ));
         }
+        let data = crate::board::db_path(&app)
+            .ok()
+            .and_then(|p| p.parent().map(Path::to_path_buf));
         let emit: crate::acp_host::Emit = std::sync::Arc::new(move |v| {
             use tauri::Emitter;
             let _ = app.emit("acp://event", v);
         });
-        crate::acp_host::start(&agent, Path::new(root.trim()), emit)
+        crate::acp_host::start(&agent, Path::new(root.trim()), emit, data.as_deref())
     })
     .await
 }

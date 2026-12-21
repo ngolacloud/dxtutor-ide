@@ -46,7 +46,7 @@ export function applyEdit(ta: HTMLTextAreaElement, ed: Edit): void {
     return;
   }
   ta.setSelectionRange(ed.from, ed.to);
-  let done = false;
+  let done: boolean;
   try {
     done = ed.insert ? document.execCommand("insertText", false, ed.insert) : document.execCommand("delete");
   } catch {

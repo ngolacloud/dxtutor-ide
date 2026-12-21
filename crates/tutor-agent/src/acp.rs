@@ -40,7 +40,7 @@ use std::thread;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::agent::{AgentEvent, Decision};
+use crate::agent::{AgentEvent, Decision, DeniedBy};
 use crate::hunks::{HunkTracker, RejectedBy};
 use crate::tools::FileState;
 
@@ -70,6 +70,24 @@ pub trait Host: Send + Sync + 'static {
     fn update(&self, session: &str, update: &Value);
 }
 
+/// A local MCP server for the agent's session (ACP `McpServerStdio`): the agent starts `command` with `args` and
+/// speaks MCP to it over stdio. No environment is passed: what the server needs is on its command line.
+#[derive(Clone, Debug, PartialEq)]
+pub struct McpStdio {
+    pub name: String,
+    pub command: String,
+    pub args: Vec<String>,
+}
+
+/// The params of a `session/new` in `cwd` with the MCP servers `mcp`.
+pub fn new_session_params(cwd: &Path, mcp: &[McpStdio]) -> Value {
+    let servers: Vec<Value> = mcp
+        .iter()
+        .map(|m| json!({"name": m.name, "command": m.command, "args": m.args, "env": []}))
+        .collect();
+    json!({"cwd": cwd.display().to_string(), "mcpServers": servers})
+}
+
 /// One choice of a permission request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -86,6 +104,67 @@ const METHOD_NOT_FOUND: i64 = -32601;
 const INVALID_PARAMS: i64 = -32602;
 /// JSON-RPC "internal error": the host refused or failed (the message says why).
 const INTERNAL_ERROR: i64 = -32603;
+/// ACP `auth_required`: the agent needs the person to sign in before it opens a session or answers.
+pub const AUTH_REQUIRED: i64 = -32000;
+/// The prefix of an error that means «sign in first» ([`is_auth_error`]); the host and the UI look for it.
+pub const AUTH_REQUIRED_PREFIX: &str = "ACP_AUTH_REQUIRED: ";
+
+/// A way the agent offers to sign in (`initialize` → `authMethods`). dxtutor never calls `authenticate`
+/// itself: the person signs in in the vendor's own program (ADR-0010 A1); these only say what the agent
+/// expects.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct AuthMethod {
+    pub id: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+/// The `authMethods` of an `initialize` answer (those without an id are left out).
+pub fn auth_methods(init: &Value) -> Vec<AuthMethod> {
+    init["authMethods"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|m| {
+                    let id = m["id"].as_str().filter(|s| !s.is_empty())?;
+                    Some(AuthMethod {
+                        id: id.to_string(),
+                        name: m["name"].as_str().unwrap_or(id).to_string(),
+                        description: m["description"].as_str().map(str::to_string),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// An error of the agent that means the person has to sign in: the protocol's `auth_required` code, or a
+/// message that says so in the words the vendors' programs use («Authentication required», «not logged
+/// in», «please run /login», «invalid API key», «401 Unauthorized»).
+pub fn is_auth_error(code: Option<i64>, message: &str) -> bool {
+    if code == Some(AUTH_REQUIRED) {
+        return true;
+    }
+    let m = message.to_lowercase();
+    [
+        "authentication required",
+        "auth required",
+        "not authenticated",
+        "not logged in",
+        "not signed in",
+        "please log in",
+        "please login",
+        "please sign in",
+        "run /login",
+        "/login to",
+        "invalid api key",
+        "invalid x-api-key",
+        "401 unauthorized",
+    ]
+    .iter()
+    .any(|p| m.contains(p))
+}
 
 type Waiter = mpsc::Sender<Result<Value, String>>;
 
@@ -218,15 +297,17 @@ impl Client {
         }
     }
 
-    /// `session/new` in `cwd` (absolute), without MCP servers: the session id. When the agent offers a
+    /// `session/new` in `cwd` (absolute), without MCP servers: [`Client::new_session_with`].
+    pub fn new_session(&self, cwd: &Path) -> Result<String, String> {
+        self.new_session_with(cwd, &[])
+    }
+
+    /// `session/new` in `cwd` (absolute) with the stdio MCP servers `mcp`: the session id. When the agent offers a
     /// mode that asks before each edit ([`asking_mode`]) and does not start in it, the session is put in
     /// it — an agent that writes the disk itself (Claude Code's adapter does) then asks first, and the
     /// host shows the edit as hunks ([`edit_of`]). A switch the agent refuses fails the session.
-    pub fn new_session(&self, cwd: &Path) -> Result<String, String> {
-        let r = self.request(
-            "session/new",
-            json!({"cwd": cwd.display().to_string(), "mcpServers": []}),
-        )?;
+    pub fn new_session_with(&self, cwd: &Path, mcp: &[McpStdio]) -> Result<String, String> {
+        let r = self.request("session/new", new_session_params(cwd, mcp))?;
         let session = r["sessionId"]
             .as_str()
             .map(str::to_string)
@@ -323,10 +404,20 @@ fn dispatch(
             let Some(id) = id.as_u64() else { return };
             if let Some(w) = waiting.lock().unwrap().remove(&id) {
                 let r = match msg.get("error") {
-                    Some(e) => Err(e["message"]
-                        .as_str()
-                        .unwrap_or("the agent answered with an error")
-                        .to_string()),
+                    Some(e) => {
+                        let m = e["message"]
+                            .as_str()
+                            .unwrap_or("the agent answered with an error");
+                        // the data may carry the vendor's own words (Claude Code's adapter puts them there)
+                        let detail = e["data"].as_str().unwrap_or("");
+                        Err(
+                            if is_auth_error(e["code"].as_i64(), &format!("{m} {detail}")) {
+                                format!("{AUTH_REQUIRED_PREFIX}{m}")
+                            } else {
+                                m.to_string()
+                            },
+                        )
+                    }
                     None => Ok(msg.get("result").cloned().unwrap_or(Value::Null)),
                 };
                 let _ = w.send(r);
@@ -533,14 +624,19 @@ impl EditorWrites {
                     rejected.into_iter().collect(),
                     provisional,
                 ),
-                Decision::Deny(why) => {
+                Decision::Deny(by, why) => {
                     self.tracker
                         .lock()
                         .unwrap()
-                        .reject(&plan, RejectedBy::Human, &why, events);
-                    return Err(format!(
-                        "the person refused the change to {path} ({why}); the file is unchanged"
-                    ));
+                        .reject(&plan, by.rejected_by(), &why, events);
+                    return Err(match by {
+                        DeniedBy::Human => format!(
+                            "the person refused the change to {path} ({why}); the file is unchanged"
+                        ),
+                        DeniedBy::Rule => format!(
+                            "a rule refused the change to {path}, nobody was asked ({why}); the file is unchanged"
+                        ),
+                    });
                 }
             };
         let mut capture: Vec<AgentEvent> = vec![];
@@ -733,7 +829,7 @@ impl EditorWrites {
                 }
                 r
             }
-            Decision::Deny(why) => all.iter().map(|h| (h.clone(), why.clone())).collect(),
+            Decision::Deny(_, why) => all.iter().map(|h| (h.clone(), why.clone())).collect(),
         };
         if rejected.is_empty() {
             return Ok(EditReview::Accepted(PendingEdit {
@@ -815,6 +911,58 @@ impl EditorWrites {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_session_carries_the_stdio_mcp_servers() {
+        let none = new_session_params(Path::new("/p"), &[]);
+        assert_eq!(none, json!({"cwd": "/p", "mcpServers": []}));
+        let m = McpStdio {
+            name: "dxtutor".into(),
+            command: "/bin/dx".into(),
+            args: vec!["mcp-serve".into(), "--root".into(), "/p".into()],
+        };
+        let v = new_session_params(Path::new("/p"), &[m]);
+        assert_eq!(
+            v["mcpServers"],
+            json!([{"name": "dxtutor", "command": "/bin/dx", "args": ["mcp-serve", "--root", "/p"], "env": []}])
+        );
+    }
+
+    #[test]
+    fn an_auth_error_is_the_code_or_the_vendors_words() {
+        assert!(is_auth_error(Some(AUTH_REQUIRED), "anything"));
+        assert!(is_auth_error(
+            Some(-32603),
+            "Invalid API key · Please run /login"
+        ));
+        assert!(is_auth_error(None, "Authentication required"));
+        assert!(is_auth_error(None, "Error: you are not logged in"));
+        assert!(is_auth_error(None, "HTTP 401 Unauthorized"));
+        // a tool failure that only mentions keys or permissions is not a sign-in
+        assert!(!is_auth_error(Some(-32603), "permission denied: a.txt"));
+        assert!(!is_auth_error(
+            None,
+            "the API key field is empty in config.toml"
+        ));
+        assert!(!is_auth_error(
+            None,
+            "unauthorized: cannot write outside the folder"
+        ));
+    }
+
+    #[test]
+    fn the_auth_methods_come_from_initialize() {
+        let init = json!({"authMethods": [
+            {"id": "oauth-personal", "name": "Log in with Google", "description": "In the browser"},
+            {"id": "gemini-api-key"},
+            {"name": "no id"}
+        ]});
+        let m = auth_methods(&init);
+        assert_eq!(m.len(), 2);
+        assert_eq!(m[0].name, "Log in with Google");
+        assert_eq!(m[1].name, "gemini-api-key");
+        assert!(auth_methods(&json!({})).is_empty());
+    }
 
     #[test]
     fn lines_are_sliced_from_one() {
@@ -1086,7 +1234,7 @@ mod tests {
 
         // refused: unchanged, and the agent is told
         let r = w.write(&p, "gone\n", &mut |e| evs.push(e), &mut |_, _| {
-            Decision::Deny("no".into())
+            Decision::Deny(DeniedBy::Human, "no".into())
         });
         assert!(r.unwrap_err().contains("unchanged"));
         assert_eq!(

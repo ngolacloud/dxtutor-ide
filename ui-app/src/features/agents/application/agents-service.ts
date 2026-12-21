@@ -5,7 +5,7 @@
    auditoria não corre. O terminal (o xterm) é da vista: o caso de uso só lhe dá o tamanho e os eventos. */
 
 import { makeBacklog, type Backlog } from "../domain/backlog";
-import { isActivity, ordered, startCommand, terminalId, type AgentCli, type AgentRun, type AgentWorktree } from "../domain/agents";
+import { isActivity, loginCommand, ordered, quote, startCommand, terminalId, type AgentCli, type AgentRun, type AgentWorktree } from "../domain/agents";
 import type { AgentsBackend, ApprovalPort, AuditPort, Copy, NotifierPort, PtyPort, WorkspacePort, WorktreeInfo, WorktreePlan } from "./ports";
 
 /** O motivo de uma entrada do setup ficar de fora → a chave do texto. */
@@ -169,6 +169,46 @@ export function makeAgents(d: AgentsDeps) {
     return run;
   }
 
+  /** ADR-0010 A1: abre a entrada na conta do PRÓPRIO programa do fabricante num terminal, na pasta aberta (aprovada
+   *  e auditada como um arranque). A pessoa entra lá, no fluxo do fabricante; o dxtutor não lê nem guarda nada. */
+  async function signIn(agent: string, o: { rows?: number; cols?: number } = {}): Promise<AgentRun | null> {
+    const root = d.workspace.root();
+    if (!d.backend.available() || !root) { d.notifier.toast(d.copy("needFolder")); return null; }
+    const cli = (await detect(true)).find((c) => c.id === agent);
+    if (!cli) { d.notifier.toast(d.copy("unknown", { agent })); return null; }
+    if (!cli.found) { d.notifier.toast(d.copy("missing", { label: cli.label, install: cli.install })); return null; }
+    const line = loginCommand(cli);
+    if (!line) { d.notifier.toast(d.copy("loginNone", { label: cli.label })); return null; }
+    const command = `cd ${quote(root)} && ${line}`;
+    const scope = d.copy("scopeFolder", { path: root });
+    const decision = await d.human.approve({
+      title: d.copy("loginApproveTitle", { label: cli.label }),
+      command,
+      scope,
+      list: { heading: d.copy("loginHeading"), items: [d.copy("loginVendor", { label: cli.label }), d.copy("loginNoTokens"), d.copy("loginPlan")] },
+    });
+    const entry = { action: "agents.login", command, scope, approved: decision.approved, reason: decision.reason || d.copy("loginReason"), decidedAt: decision.decidedAt };
+    try { await d.audit.record(root, entry); } catch (e) { d.notifier.toast(d.copy("noAudit", { error: String(e) })); return null; }
+    if (!decision.approved) return null;
+    const id = terminalId(agent, ++seq);
+    const t = now();
+    const run: AgentRun = { id, agent, label: d.copy("loginTab", { label: cli.label }), cwd: root, worktree: null, startedAt: t, lastOutputAt: t, exitedAt: null, code: null };
+    runs.set(id, run);
+    try {
+      await d.backend.spawn({ id, rows: o.rows ?? 30, cols: o.cols ?? 100, agent, cwd: root, login: line });
+    } catch (e) {
+      runs.delete(id);
+      backlog.delete(id);
+      void d.audit.record(root, { ...entry, outcome: "failed", reason: String(e) }).catch(() => {});
+      d.notifier.toast(d.copy("startFailed", { label: cli.label, error: String(e) }));
+      emit();
+      return null;
+    }
+    void d.audit.record(root, { ...entry, outcome: "ok" }).catch(() => {});
+    emit();
+    return run;
+  }
+
   async function stop(id: string): Promise<void> {
     const r = runs.get(id);
     if (r && r.exitedAt === null) await d.pty.kill(id).catch(() => false);
@@ -212,6 +252,7 @@ export function makeAgents(d: AgentsDeps) {
     available: () => d.backend.available(),
     detect,
     start,
+    signIn,
     stop,
     dismiss,
     removeWorktree,

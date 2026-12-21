@@ -8,9 +8,11 @@ import type { ProjectState } from "../application/project-service";
 import { METHOD_INFO, sprintLoad } from "../domain/board";
 import { METHODS, STATES, type FieldChange, type Method, type MethodChange, type Project, type Reports } from "../domain/types";
 import { translator } from "../../../app/i18n";
+import { PROJECT_VIEW_MESSAGES } from "./view-messages";
 import { PROJECT_METHOD_MESSAGES } from "./method-messages";
 
 const mt = translator(PROJECT_METHOD_MESSAGES);
+const vt = translator(PROJECT_VIEW_MESSAGES);
 const RULES: Record<Method, "rulesKanban" | "rulesScrum" | "rulesXp" | "rulesScrumxp"> = {
   kanban: "rulesKanban",
   scrum: "rulesScrum",
@@ -79,30 +81,30 @@ function releases(p: Project): string {
         <button class="pj-icon" title="Delete" data-action="pj-rel-del" data-on="${esc(r.version)}">✕</button></div>`;
     })
     .join("");
-  return `<div class="pj-card-box"><div class="pj-sec"><span>New release</span></div><div class="pj-form" data-action="pj-form" data-on="release">
+  return `<div class="pj-card-box"><div class="pj-sec"><span>${vt("newRelease")}</span></div><div class="pj-form" data-action="pj-form" data-on="release">
     <input class="pj-input" name="version" placeholder="Version (e.g. 0.9.0)"><input class="pj-input" type="date" name="date">
     <input class="pj-input" name="goal" placeholder="Goal"><input class="pj-input" name="epic" placeholder="Epic it delivers (optional)">
     <button class="pj-btn pri" data-action="pj-submit" data-on="release"><span>Create</span></button></div></div>${
-    rows || `<div class="pj-empty pj-dim">No releases planned yet.</div>`
+    rows || `<div class="pj-empty pj-dim">${vt("noReleases")}</div>`
   }`;
 }
 
 function reports(p: Project, r: Reports | null): string {
-  if (!r) return `<div class="pj-dim pj-pad">Computing the reports from the history…</div>`;
+  if (!r) return `<div class="pj-dim pj-pad">${vt("computing")}</div>`;
   const cycle = chartCard(
-    "Cycle time",
+    vt("cycleTime"),
     r.cycle.length
       ? `<div class="pj-dim"><span>median ${r.cycleMedian ?? "–"} days · 85% within ${r.cycleP85 ?? "–"} days</span></div>${bars(r.cycle.slice(-20).map((c) => c.days), r.cycle.slice(-20).map((c) => c.key), "pj-bar")}`
       : "",
-    "Appears once issues reach Done (from entering In Progress to Done).",
+    vt("cycleEmpty"),
   );
   const thr = chartCard(
-    "Throughput",
+    vt("throughput"),
     r.throughput.length ? bars(r.throughput.map((w) => w.done), r.throughput.map((w) => fmt(w.start)), "pj-bar alt") : "",
-    "Issues finished per week, once the first one is done.",
+    vt("throughputEmpty"),
   );
   const cfd = chartCard(
-    "Cumulative flow",
+    vt("cumulativeFlow"),
     r.cfd.length >= 2
       ? (() => {
           const totals = r.cfd.map((d) => d.counts.reduce((a, b) => a + b, 0));
@@ -116,12 +118,12 @@ function reports(p: Project, r: Reports | null): string {
           return `<svg class="pj-chart" viewBox="0 0 ${W} ${Hc}">${layers.join("")}</svg><div class="pj-legend">${STATES.map((s) => `<span class="pj-key-dot s-${s}"></span><span>${esc(METHOD_INFO[p.method].labels[s])}</span>`).join(" ")}</div>`;
         })()
       : "",
-    "Needs at least two days of history.",
+    vt("cfdEmpty"),
   );
   const box = METHOD_INFO[p.method].box;
   const bd = chartCard("Burndown", r.burndown ? burndownBody(p, r.burndown, r.historySince) : "", box ? `Start a ${box.toLowerCase()} to see its burndown.` : "");
   const bu = chartCard(burnupTitle(), r.burndown ? burnupBody(r.burndown) : "", burnupEmpty());
-  const vel = chartCard("Velocity", velocityBody(r.velocity), "Points finished per closed sprint, once one is closed.");
+  const vel = chartCard("Velocity", velocityBody(r.velocity), vt("velocityEmpty"));
   const ins = insightsPanel(p, r.insights, r.withheld);
   const order = p.method === "kanban" ? [ins, cfd, cycle, thr] : [ins, bd, bu, vel, cfd, cycle, thr];
   return `<div class="pj-reports">${order.join("")}</div>`;
@@ -131,10 +133,10 @@ function retro(p: Project): string {
   const col = (kind: "good" | "improve" | "action", title: string) => `<div class="pj-card-box"><div class="pj-sec r-${kind}"><span>${title}</span></div>${p.retro
     .filter((n) => n.kind === kind)
     .map((n) => `<div class="pj-check"><span>${esc(n.text)}</span><button class="pj-icon" title="Remove" data-action="pj-retro-del" data-on="${n.id}">✕</button></div>`)
-    .join("")}<input class="pj-input" placeholder="Add and press Enter" data-action="pj-retro-add" data-on="${kind}"></div>`;
+    .join("")}<input class="pj-input" placeholder="${vt("retroAdd")}" data-action="pj-retro-add" data-on="${kind}"></div>`;
   const actions = p.retro.filter((n) => n.kind === "action").length;
-  return `<div class="pj-retro">${col("good", "What went well")}${col("improve", "What to improve")}${col("action", "Actions")}</div>${
-    actions ? `<button class="pj-btn" data-action="pj-retro-backlog"><span>Send the actions to the inbox</span></button>` : ""
+  return `<div class="pj-retro">${col("good", vt("wentWell"))}${col("improve", vt("toImprove"))}${col("action", "Actions")}</div>${
+    actions ? `<button class="pj-btn" data-action="pj-retro-backlog"><span>${vt("retroToInbox")}</span></button>` : ""
   }`;
 }
 
@@ -175,13 +177,13 @@ function settings(st: ProjectState, p: Project): string {
     (m) => `<button class="pj-methodcard${p.method === m ? " on" : ""}" data-action="pj-method" data-on="${m}"><b>${esc(METHOD_INFO[m].name)}</b><span class="pj-dim">${esc(METHOD_INFO[m].desc)}</span><span class="pj-dim pj-rules">${esc(mt(RULES[m]))}</span></button>`,
   ).join("")}</div>${st.methodPreview ? methodPreviewBox(p, st.methodPreview) : ""}</div>
   <div class="pj-card-box"><div class="pj-form" data-action="pj-form" data-on="settings">
-    <label><span>Issue key prefix</span><input class="pj-input" name="key_prefix" value="${esc(p.keyPrefix)}"></label>
+    <label><span>${vt("keyPrefix")}</span><input class="pj-input" name="key_prefix" value="${esc(p.keyPrefix)}"></label>
     <label><span>Iteration length (days)</span><input class="pj-input" type="number" min="1" max="60" name="iter_days" value="${p.iterDays}"></label>
     ${STATES.filter((s) => s !== "todo" && s !== "done")
       .map((s) => `<label><span>WIP limit · ${esc(METHOD_INFO[p.method].labels[s])}</span><input class="pj-input" type="number" min="0" name="wip_${s}" value="${p.wip[s] ?? ""}" placeholder="no limit"></label>`)
       .join("")}
-    <label class="wide"><span>Definition of Ready (one item per line)</span><textarea class="pj-input" name="dor" rows="4">${esc(p.dor.join("\n"))}</textarea></label>
-    <label class="wide"><span>Definition of Done (one item per line)</span><textarea class="pj-input" name="dod" rows="4">${esc(p.dod.join("\n"))}</textarea></label>
+    <label class="wide"><span>${vt("dorField")}</span><textarea class="pj-input" name="dor" rows="4">${esc(p.dor.join("\n"))}</textarea></label>
+    <label class="wide"><span>${vt("dodField")}</span><textarea class="pj-input" name="dod" rows="4">${esc(p.dod.join("\n"))}</textarea></label>
     <label class="wide"><span>${esc(gt("checksLabel"))}</span><textarea class="pj-input notr" name="checks" rows="3" placeholder="${esc(testCommand ? `tests: ${testCommand}` : "tests: cargo test")}">${esc(checksText(p.checks))}</textarea><span class="pj-dim">${esc(gt("checksHint"))}${checksNote ? ` ${esc(checksNote)}` : ""}</span></label>
     <label class="wide pj-check"><span><input type="checkbox" name="guided"${p.guided ? " checked" : ""}> ${esc(gt("guidedLabel"))}</span><span class="pj-dim">${esc(gt("guidedHint"))}</span></label>
     <button class="pj-btn pri" data-action="pj-submit" data-on="settings"><span>Save</span></button></div></div>`;

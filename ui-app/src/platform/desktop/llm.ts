@@ -136,7 +136,8 @@ function extraTools(): Tool[] {
     name: "run_command",
     description: `Runs a shell command in the project folder (${R.root}) and returns exit code, stdout and stderr. Use it for builds, tests, linters and git status. The human may have to approve it.`,
     inputSchema: { type: "object", properties: { command: { type: "string" } }, required: ["command"] },
-    execute: async ({ command }: { command: string }) => {
+    execute: async (input) => {
+      const command = input.command as string;
       const danger = /git push|rm -rf|--force|drop table|mkfs|shutdown/i.test(command);
       if (agentStore.mode !== "auto" || danger) { if (!await askApproval(command)) return "the human denied this command"; }
       flushSave();
@@ -233,7 +234,7 @@ async function desktopSample(input: string | SampleMsg[], o: SampleOpts = {}) {
       const spec = JSON.parse(body) as { tool?: string; input?: unknown };
       const t = tools.find(x => x.name === spec.tool);
       if (!t) return "ferramenta desconhecida: " + (spec.tool || "?");
-      const out = await t.execute(spec.input || {});
+      const out = await t.execute((spec.input || {}) as Record<string, unknown>);
       return `${spec.tool} → ${typeof out === "string" ? out : JSON.stringify(out)}`;
     } catch (e) { return "erro: " + ((e as Error) && (e as Error).message || e); }
   };
@@ -299,15 +300,15 @@ settings(t, host, _settings) {
      insere a secção «Language» (também .pgrid/.pcard) antes dela, e ligar pela posição
      deixava os campos de chave sem handler (colar a chave não gravava nada). Cada cartão
      identifica o seu provedor pelo data-on do «Testar ligação», não pela ordem. */
-  const grid = [...host.querySelectorAll(".pgrid")].find((g: any) => g.querySelector("input[type=password]"));
-  grid && grid.querySelectorAll(".pcard").forEach((cd: any) => {
+  const grid = [...host.querySelectorAll(".pgrid")].find((g) => g.querySelector("input[type=password]"));
+  if (grid) grid.querySelectorAll(".pcard").forEach((cd) => {
     const k = (cd.querySelector('[data-action="test-prov"]') as HTMLElement | null)?.dataset.on ?? "";
     if (!PROV[k]) return;
     // Capacidades honestas do backend (streaming/cancel/disponível) por baixo de cada provider.
     const cap = PROVCAPS.find(c => c.id === STREAM_PROV[k]);
     const pd = cd.querySelector(".pd");
     if (pd && cap) pd.innerHTML = `<span class="tag ${cap.available ? "live" : ""}">${cap.available ? "disponível" : (PROV[k].local ? "inactivo" : "sem chave")}</span> ${[cap.streaming && "streaming", cap.cancel && "cancelável"].filter(Boolean).join(" · ")} — ${escH(cap.note)}`;
-    const inp = cd.querySelector("input[type=password]");
+    const inp = cd.querySelector<HTMLInputElement>("input[type=password]");
     if (!inp || PROV[k].local) return;
     inp.placeholder = R.keys[k] ? "guardada ✓ — escreve para substituir" : "cola a chave da API";
     inp.onchange = async () => {

@@ -25,7 +25,15 @@ const failureText = (e: unknown): string => {
 import { services } from "../../app/services";
 
 export function installGit(ctx: DesktopContext): void {
-const { R, gitc, git, gitOk, enqueue, isReal, relOf, say } = ctx;
+const { R, gitc, enqueue, isReal, relOf, say } = ctx;
+/* ADR-0012: the backend runs these (rules in `tutor_eval::git`); a refusal reads like the old `gitOk` one —
+   «git <op>: <git's words>» in at most 4 lines — so the toasts do not change */
+const gitRun = async <T>(op: string, call: () => Promise<T>): Promise<T> => {
+  try { return await call(); } catch (e) {
+    const out = String((e as { message?: unknown })?.message ?? e).trim();
+    throw Object.assign(new Error(("git " + op + ": " + out).trim().split("\n").slice(0, 4).join(" · ")), { output: out });
+  }
+};
 const flushSave = () => ctx.flushSave();
 const reloadDisk = () => ctx.reloadDisk();
 const markChanged = () => ctx.markChanged();
@@ -34,23 +42,18 @@ const termLine = (t: string, e?: boolean) => ctx.termLine(t, e);
 /* ───── git ───── */
 async function syncGit(): Promise<void> {
   if (!R.git) return;
-  const head = (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim();
-  /* r23 F3: --name-only traz os ficheiros de cada commit (o detalhe do grafo e a pesquisa `file:`); o separador de
-     registo vai à cabeça porque a lista de ficheiros vem depois do formato */
-  const lg = await git("log", "--all", "--date-order", "-n", "400", "--name-only", "--format=%x1e%H%x1f%P%x1f%an%x1f%at%x1f%s");
-  const heads = (await git("for-each-ref", "--format=%(refname:short)%1f%(objectname)", "refs/heads")).stdout.trim().split("\n").filter(Boolean).map(l => l.split("\x1f"));
-  const tags = (await git("for-each-ref", "--format=%(refname:short)%1f%(objectname)%1f%(*objectname)", "refs/tags")).stdout.trim().split("\n").filter(Boolean).map(l => l.split("\x1f"));
+  /* ADR-0012: the backend reads the graph (`git_graph`: rev-parse, `git log --all --name-only`, the branches and the
+     tags) — r23 F3: each commit's files serve the graph's detail and the `file:` search */
+  const G = await gitc.graph(R.root!);
+  const head = G.head;
   const s = (h: string) => h.slice(0, 7), c: Record<string, CommitNode> = {}, order: string[] = [];
-  lg.stdout.split("\x1e").map(x => x.trim()).filter(Boolean).forEach(x => {
-    const [head, ...names] = x.split("\n");
-    const [h, p, a, t, m] = head.split("\x1f");
-    const files = names.map(n => n.trim()).filter(Boolean);
-    c[s(h)] = { h: s(h), m: m || "", p: (p || "").split(" ").filter(Boolean).map(s).filter(Boolean), b: null, a: a || "", t: (+t || 0) * 1000, files };
-    order.push(s(h));
+  G.commits.forEach(x => {
+    c[s(x.hash)] = { h: s(x.hash), m: x.subject, p: x.parents.map(s).filter(Boolean), b: null, a: x.author, t: (x.time || 0) * 1000, files: x.files };
+    order.push(s(x.hash));
   });
   Object.values(c).forEach(x => { x.p = x.p.filter(p => c[p]); });
   const refs: Record<string, string> = {};
-  heads.forEach(([n, h]) => { refs[n] = s(h); });
+  G.branches.forEach(({ name, sha }) => { refs[name] = s(sha); });
   const rank = (n: string) => /^(main|master)$/.test(n) ? 0 : n === "develop" ? 1 : /^(release|hotfix)\//.test(n) ? 2 : 3;
   Object.keys(refs).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).forEach(n => {
     let h: string | undefined = refs[n];
@@ -58,7 +61,7 @@ async function syncGit(): Promise<void> {
   });
   Object.values(c).forEach(x => { if (!x.b) x.b = head; });
   const tg: Record<string, string> = {};
-  tags.forEach(([n, o, d]) => { const h = s(d || o); if (c[h]) tg[h] = n; });
+  G.tags.forEach(({ name, sha }) => { const h = s(sha); if (c[h]) tg[h] = name; });
   const tree: Record<string, string> = {};
   Object.keys(FS).forEach(k => { if (isReal(k) && FS[k].orig != null) tree[k] = FS[k].orig!; });
   const trees: Record<string, Record<string, string>> = {};
@@ -82,19 +85,16 @@ R.syncGit = () => syncGit();
 desktopPorts.changelog = { log: async () => (R.root ? gitc.log(R.root, 30) : []), show: async (hash: string) => (R.root ? gitc.show(R.root, hash) : "") };
 R.termLine = (t, e) => termLine(t, e);
 R.envFor = () => envFor();
-R.gitInit = () => enqueue(async () => { flushSave(); await gitOk("init", "-b", "main"); R.git = true; R.prefix = ""; await markChanged(); await syncGit(); toast("git repository created on main"); });
+R.gitInit = () => enqueue(async () => { flushSave(); await gitRun("init", () => gitc.init(R.root!)); R.git = true; R.prefix = ""; await markChanged(); await syncGit(); toast("git repository created on main"); });
 function realMerge(src: string, author?: string): CommitNode {
   const dst = BRANCH, m = `Merge ${src} into ${dst}`;
   enqueue(async () => {
     await undo.snapshot(`merge ${src} into ${dst}`);
-    const r = await git("merge", "--no-ff", "-m", m, src);
-    if (r.code !== 0) {
-      /* r23 F3 (UI-SCM-13): conflicts stay in progress and open the three-way merge tab; anything else is undone */
-      const conflicted = (await git("diff", "--name-only", "--diff-filter=U")).stdout.trim() !== "" && (await git("rev-parse", "-q", "--verify", "MERGE_HEAD")).code === 0;
-      if (conflicted) { await reloadDisk(); await syncGit(); void merge3.open(); toast(`merge of ${src} into ${dst} has conflicts — resolve them in the Merge tab`); return; }
-      await git("merge", "--abort");
-      throw new Error(`merge of ${src} into ${dst} failed: ${(r.stderr || r.stdout).trim().split("\n")[0]}`);
-    }
+    /* ADR-0012: the backend merges (`git_merge_branch`, rules in `tutor_eval::git::merge_branch`) — r23 F3
+       (UI-SCM-13): conflicts stay in progress and open the three-way merge tab; anything else is undone */
+    const failed = (e: unknown) => new Error(`merge of ${src} into ${dst} failed: ${String((e as { message?: unknown })?.message ?? e).trim().split("\n")[0]}`);
+    const r = await gitc.mergeBranch(R.root!, src, m).catch((e: unknown) => Promise.reject(failed(e)));
+    if (r.kind === "conflicts") { await reloadDisk(); await syncGit(); void merge3.open(); toast(`merge of ${src} into ${dst} has conflicts — resolve them in the Merge tab`); return; }
     await reloadDisk();
     await syncGit();
   });
@@ -121,18 +121,17 @@ commit(msg, author, _commit) {
     /* r23 F3 (UI-SCM-10): what is already in the index (hunks staged in the pane, or by hand) is committed as it
        is — the files staged whole join it, and without any, nothing else is added (like VS Code) */
     await undo.snapshot(`commit: ${m}`);
-    const inIndex = new Set((await git("diff", "--cached", "--name-only")).stdout.split("\n").map(x => x.trim()).filter(Boolean));
-    const add = rels.filter(p => !inIndex.has((R.prefix || "") + p));
-    if (add.length && (fileStaged || !inIndex.size)) await gitOk("add", "-A", "--", ...add);
-    const a = ["commit", "-m", m];
-    // RF-T02: the model that helped and the issue, as trailers; the author is the human
+    // RF-T02: the model that helped and the issue, as trailers (a paragraph of their own); the author is the human
     const model = by ? agentStore.providers[agentStore.provider]?.model || by : null;
     const trailers = assistTrailers(m, model);
-    if (trailers.length) a.push("-m", trailers.join("\n"));
-    /* r23 F4a (X03): the backend runs the secret scan first; a blocked commit asks the human (with a reason) */
-    let c;
+    const message = trailers.length ? `${m}\n\n${trailers.join("\n")}` : m;
+    /* ADR-0012: the backend commits (`git_commit_changes`): what is already in the index as it is, the files
+       staged whole join it, and without any, the pane's files (like VS Code) — r23 F4a (X03): the secret scan
+       first; a blocked commit asks the human (with a reason) */
+    const run = () => gitRun("commit", () => gitc.commitChanges(R.root!, message, rels, fileStaged));
+    let c: string;
     try {
-      c = await (services.protect ? services.protect.guard(() => gitOk(...a)) : gitOk(...a));
+      c = await (services.protect ? services.protect.guard(run) : run());
     } catch (e) {
       /* UI phase 7a: the refusal stays under the button with «Fix with AI» (the toast of `enqueue` still says it) */
       gitAi.commitFailed(failureText(e), rels);
@@ -140,7 +139,9 @@ commit(msg, author, _commit) {
     }
     gitAi.committed();
     await syncGit();
-    say(c.stdout.split("\n")[0]);
+    /* ADR-0014 P2: the commit links to its issues by its branch too (Rust reads HEAD; never creates a Project) */
+    void services.project?.linkHead();
+    say(c);
   });
   return r;
 },
@@ -154,8 +155,8 @@ checkout(b, create, _checkout) {
   BRANCH = b;
   try { $("#st-branch-l")!.textContent = b; } catch { /* sem status bar */ }
   STAGED.clear();
-  enqueue(async () => { await undo.snapshot(`checkout ${create ? "-b " : ""}${b}`); await gitOk(...(create ? ["checkout", "-b", b] : ["checkout", b])); await reloadDisk(); await syncGit(); })
-    .then(() => { if (R.git) void git("rev-parse", "--abbrev-ref", "HEAD").then(h => { if (h.stdout.trim() !== BRANCH) void syncGit(); }); });
+  enqueue(async () => { await undo.snapshot(`checkout ${create ? "-b " : ""}${b}`); await gitRun("checkout", () => (create ? gitc.createBranch(R.root!, b) : gitc.checkout(R.root!, b))); await reloadDisk(); await syncGit(); })
+    .then(() => { if (R.git) void gitc.branch(R.root!).then(h => { if ((h || "").trim() !== BRANCH) void syncGit(); }); });
   return true;
 },
 gitMerge(src, author, _gitMerge) {
@@ -180,10 +181,10 @@ gfFinish(b, author, _gfFinish) {
   if (!isFlow(bn) || !GIT.refs[bn]) return null;
   flushSave();
   const rel = /^(release|hotfix)\//.test(bn), tag = "v" + bn.split("/")[1], main = GIT.refs.main ? "main" : GIT.refs.master ? "master" : "main";
-  let res: CommitNode | null = null;
-  if (rel) { checkout(main); res = gitMerge(bn, author) as CommitNode | null; enqueue(() => gitOk("tag", "-a", tag, "-m", `Release ${tag}`)); checkout("develop"); gitMerge(bn, author); }
+  let res: CommitNode | null;
+  if (rel) { checkout(main); res = gitMerge(bn, author) as CommitNode | null; enqueue(() => gitRun("tag", () => gitc.tag(R.root!, tag, `Release ${tag}`))); checkout("develop"); gitMerge(bn, author); }
   else { checkout("develop"); res = gitMerge(bn, author) as CommitNode | null; }
-  enqueue(async () => { await undo.snapshot(`delete branch ${bn}`); await gitOk("branch", "-d", bn); await syncGit(); say(`gitflow: finished ${bn}`); });
+  enqueue(async () => { await undo.snapshot(`delete branch ${bn}`); await gitRun("branch", () => gitc.deleteBranch(R.root!, bn)); await syncGit(); say(`gitflow: finished ${bn}`); });
   return res;
 },
 };

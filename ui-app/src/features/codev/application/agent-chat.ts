@@ -8,6 +8,7 @@
 import type { AgentChatDeps, AgentImage, CardRef, ToolRef } from "./ports";
 import { ptCopy, type CodevCopy } from "./messages";
 import type { AgentEvent, ApprovalRequest, TrustKind } from "../domain/agent-events";
+import type { EngineReason } from "../domain/engine-reason";
 import { ago, callDiff, describeCall, describeSession, isNoToolsError, originFor, outcomeNotice, parseTodos, summarizeResult } from "../domain/agent-events";
 import type { BoardStory } from "../domain/agent-events";
 import type { BacklogProposal } from "../domain/backlog";
@@ -15,6 +16,7 @@ import { costUSD, formatUsage } from "../domain/pricing";
 import { proseOnly } from "../domain/prose";
 import { parseSteps, type PlanStep } from "../domain/run-state";
 import { linesInPlan, placeInPlan, plannedLabel, plannedLines } from "../domain/plan-order";
+import type { SubagentStep } from "../domain/agent-map";
 
 /** O turno em curso: cartão, segmentos de texto (um por pedido ao modelo), ferramentas. */
 interface Turn {
@@ -29,6 +31,21 @@ interface Turn {
   hunkPaths: Map<string, string>;
   /** RF-G08: blocks of each call outside the lines the plan gave for their file */
   planOutside: Map<string, number>;
+  /** What each sub-agent (`task` call) has done so far, for the line under its card. */
+  subs: Map<string, SubProgress>;
+}
+
+/** A sub-agent's progress: its role, the tool it runs now, how many it called and the tokens it read and wrote. */
+interface SubProgress {
+  role: string;
+  tool: string;
+  calls: number;
+  tokens: number;
+}
+
+/** Tokens as people read them: 950, 12k, 1.2M. */
+function tokensLabel(n: number): string {
+  return n < 1000 ? String(n) : n < 1_000_000 ? `${Math.round(n / 1000)}k` : `${(n / 1_000_000).toFixed(1)}M`;
 }
 
 /** One line for the validation of Auto's provisional changes. */
@@ -65,6 +82,9 @@ export function makeAgentChat(deps: AgentChatDeps) {
   let session: string | null = null;
   /** `provedor|modelo` com que a sessão abriu: se o seletor mudar, abre-se outra. */
   let sessionKey: string | null = null;
+  /** ADR-0017 D4: the folder the session works in — another folder opened (the Co-Dev's new project, or File › Open
+   *  Folder) means another session there; the old one stays with its folder (`/retomar` there). */
+  let sessionRoot: string | null = null;
   /** Provedor+modelo sem tool calling nativo (descoberto no 1.º pedido) → harness antigo. */
   const noTools = new Set<string>();
   const key = (): string => `${deps.provider()}|${deps.model()}`;
@@ -218,7 +238,10 @@ export function makeAgentChat(deps: AgentChatDeps) {
         presenter.agentNote?.(t.card, "question", `Pergunta do Co-Dev (responde na próxima mensagem): ${e.text}`);
         break;
       case "tool_result":
-        if (e.name !== "todo_write") presenter.toolRunResult(toolRef(t, e.id, e.name, ""), !e.is_error, summarizeResult(e.content));
+        if (e.name === "task") subProgress(t, e.id, null, true);
+        // an error says why in full (the reason of a refusal is what the human has to read)
+        // a call refused before it ran has no card yet: name it by the file its blocks were for
+        if (e.name !== "todo_write") presenter.toolRunResult(toolRef(t, e.id, e.name, t.hunkPaths.get(e.id) ?? ""), !e.is_error, summarizeResult(e.content, e.is_error ? 600 : 140));
         break;
       case "usage":
         presenter.agentNote?.(t.card, "usage", formatUsage(deps.model(), e.turn));
@@ -239,6 +262,31 @@ export function makeAgentChat(deps: AgentChatDeps) {
         break;
       }
     }
+  }
+
+  /** A sub-agent's step: the card of its `task` says what it does now (the AI never works out of sight). */
+  function onSubagent(s: string, call: string, step: SubagentStep | null): void {
+    const t = turn;
+    if (!t || s !== session) return;
+    subProgress(t, call, step, false);
+  }
+
+  function subProgress(t: Turn, call: string, step: SubagentStep | null, done: boolean): void {
+    const p = t.subs.get(call) ?? { role: "explorer", tool: "", calls: 0, tokens: 0 };
+    if (step?.type === "started") p.role = step.role;
+    else if (step?.type === "tool_start") {
+      p.calls++;
+      p.tool = (step.name + " " + describeCall(step.name, step.input)).trim().slice(0, 90);
+    } else if (step?.type === "tool_result") p.tool = "";
+    else if (step?.type === "usage")
+      p.tokens += step.turn.input_tokens + step.turn.cache_read_input_tokens + step.turn.cache_creation_input_tokens + step.turn.output_tokens;
+    t.subs.set(call, p);
+    // the card is born with the call (`tool_start`, which the loop sends before the sub-agent starts)
+    const ref = t.tools.get(call);
+    if (!ref) return;
+    const args = { role: p.role, tool: p.tool, n: p.calls, tokens: tokensLabel(p.tokens) };
+    const line = done || !p.calls ? copy(done ? "subDone" : "subStarting", args) : copy(p.tool ? "subRunning" : "subDone", args);
+    presenter.toolProgress?.(ref, line, done);
   }
 
   async function onApproval(s: string, r: ApprovalRequest): Promise<void> {
@@ -264,7 +312,8 @@ export function makeAgentChat(deps: AgentChatDeps) {
       await gateway.approve(s, r.call.id, ok, ok ? undefined : "o humano quer continuar a planear: ajusta o plano");
       return;
     }
-    presenter.toolReason?.(ref, r.reason, r.dangerous);
+    // why the Co-Dev stopped to ask: the line stays after the decision, so it says it was a question
+    presenter.toolReason?.(ref, copy("askedWhy", { reason: r.reason }), r.dangerous);
     const diff = callDiff(r.call.name, r.call.input);
     if (diff && diff.path) {
       presenter.toolDiffLink?.(ref, () => deps.openDiff(diff.path, diff.before, diff.after, "proposta do agente"));
@@ -274,7 +323,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
       { l: "Permitir", v: "allow", pri: true, done: "✓ autorizado por ti" },
     ];
     if (r.suggestedRule && !r.dangerous) {
-      btns.push({ l: "Permitir sempre", v: "always", done: `✓ sempre permitido (${r.suggestedRule})` });
+      btns.push({ l: "Permitir sempre", v: "always", done: copy("allowedAlways", { rule: r.suggestedRule }) });
     }
     btns.push({ l: "Recusar", v: "deny", done: "✗ recusado por ti" });
     // parado enquanto esperava (o gate rejeita) → recusa
@@ -302,14 +351,15 @@ export function makeAgentChat(deps: AgentChatDeps) {
         event: onEvent,
         approval: (s, r) => void onApproval(s, r),
         error: onError,
+        subagent: onSubagent,
       });
     }
   }
 
   async function ensureSession(firstRequest = ""): Promise<string> {
     await ensureSubscribed();
-    if (session && sessionKey !== key()) {
-      // o seletor de modelo mudou: outra sessão, do mesmo tipo
+    if (session && (sessionKey !== key() || sessionRoot !== deps.workspace.root())) {
+      // o seletor de modelo mudou, ou a pasta: outra sessão, do mesmo tipo
       const b = backlogScope;
       const d = toolScope;
       reset();
@@ -318,6 +368,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
     }
     if (!session) {
       sessionKey = key();
+      sessionRoot = deps.workspace.root();
       session = await gateway.start({
         root: deps.workspace.root(),
         provider: deps.provider(),
@@ -340,9 +391,11 @@ export function makeAgentChat(deps: AgentChatDeps) {
 
   /** Envia uma mensagem do utilizador e espera pelo fim do turno. `false` se o modelo não
    *  tem tool calling nativo — quem chama reenvia pelo harness antigo. */
-  async function send(q: string, images?: AgentImage[]): Promise<boolean> {
+  /** `opts.echoed`: the person's message is already in the conversation (ADR-0017: it was shown before the folder
+   *  was made); `opts.text`: what the model receives when it is more than what the person wrote (the IDE context). */
+  async function send(q: string, images?: AgentImage[], opts?: { echoed?: boolean; text?: string }): Promise<boolean> {
     let fallback = false;
-    presenter.userMessage(images?.length ? `${q}\n\n🖼 ${images.map((i) => i.name).join(", ")}` : q);
+    if (!opts?.echoed) presenter.userMessage(images?.length ? `${q}\n\n🖼 ${images.map((i) => i.name).join(", ")}` : q);
     const card = presenter.thinking(deps.speaker());
     presenter.beginRun("Agente Co-Dev");
     deps.run?.turnStarted();
@@ -357,6 +410,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
           reasoning: "",
           tools: new Map(),
           hunkPaths: new Map(),
+          subs: new Map(),
           planOutside: new Map(),
           finish: () => {
             fallback = !!tt.noTools;
@@ -370,7 +424,8 @@ export function makeAgentChat(deps: AgentChatDeps) {
           .catch(() => undefined)
           .then(() => {
             const origin = issueKey ? { ...originFor(issueKey), ...issueExtra } : originFor(null);
-            return images?.length ? gateway.send(id, q, origin, images) : gateway.send(id, q, origin);
+            const text = opts?.text ?? q;
+            return images?.length ? gateway.send(id, text, origin, images) : gateway.send(id, text, origin);
           })
           .catch((e: unknown) => {
           presenter.liveError(card, false, undefined, e instanceof Error ? e.message : String(e));
@@ -411,6 +466,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
       }
       await ensureSubscribed();
       sessionKey = key();
+      sessionRoot = deps.workspace.root();
       session = await gateway.start({
         root: deps.workspace.root(),
         provider: deps.provider(),
@@ -616,6 +672,9 @@ export function makeAgentChat(deps: AgentChatDeps) {
 
   return {
     available: (): boolean => gateway.available() && !noTools.has(key()),
+    /** ADR-0017 D3: why the conversation goes on without the agent — the gateway's reason, or `tools` when this
+     *  provider and model have no native tool calling; `null` when the agent is there. */
+    missing: (): EngineReason | null => gateway.missing?.() ?? (noTools.has(key()) ? "tools" : null),
     send,
     resumeMenu,
     plan,

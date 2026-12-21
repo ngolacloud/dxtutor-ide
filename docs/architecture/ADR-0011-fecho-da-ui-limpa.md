@@ -1,0 +1,64 @@
+# ADR-0011 — O fecho da UI limpa (textos por chave, globais, tipos)
+
+- **Estado:** aceite em âmbito (2026-12-16); em curso desde 2026-12-17 — as fatias seguintes detalham-se quando chegar a vez
+- **Data:** 2026-12-16
+- **Decisor:** responsável do projecto
+- **Relacionado:** ADR-0004 (fechado a 2026-12-16; a U6 e a U7p passaram para aqui), `docs/v2/UI-AUDIT.md`,
+  `docs/architecture/MIGRATION.md` (etapas 5 e 6), `scripts/ui-metrics.sh`, `scripts/arch-check.sh` (A9)
+
+## Contexto
+
+O ADR-0004 tirou o monólito da UI (nenhum `@ts-nocheck`, nenhum handler inline, CSP sem `'unsafe-inline'` nos
+scripts), mas deixou três restos que as outras sessões bloqueavam e que agora estão paradas. Medido no `develop`
+94507284 (2026-12-16, `scripts/ui-metrics.sh`): **927** pares no motor de tradução (`features/i18n.ts`, `PAIRS`),
+**120** globais publicadas no `window` (o baseline ainda diz 122), **7** shims de estado; e, do lint, **201** avisos do
+eslint e **97** `any` fora das pontes. As lacunas da UI ainda abertas estão no `UI-AUDIT.md` (secções L133–135,
+L176–177, L206–209, L246–249, L289–291, L326–331, L375–380, L447–450).
+
+## Decisão
+
+1. Texto novo e texto migrado vivem em catálogos tipados por feature (`translator`); o motor de pares só encolhe, até
+   sair (a U6 do ADR-0004 continua com as mesmas regras e testes).
+2. As globais saem pela tabela «U7 — fecho» do ADR-0004 (dono a dono, por import ou `app/services.ts`); o baseline do
+   `ui-metrics.sh` e a lista `A9_ALLOW` só descem, e descem no mesmo PR que tira o nome.
+3. Os `any` saem das features (ficam só nas pontes `legacy-bridge.ts`), e os avisos do eslint vão a zero com a regra
+   passada a erro no fim.
+4. Nenhum golden muda: estas fatias não mudam o que se vê.
+
+## Fatias (a detalhar quando começar; cada uma com as quatro provas do README)
+
+| Id | O quê | Estado |
+|---|---|---|
+| C1 | Baixar o baseline das globais 122 → 120 (já medido) | feita (#328, 2026-12-17) |
+| C2a | Os 258 pares do motor que nada usa saem (927 → 669; ficam na fixture `i18n-pruned-pairs.json`) | feita (#336, 2026-12-17) |
+| C2b | U6 no Project: os 38 pares do quadro, do backlog, das releases e dos relatórios passam ao catálogo `project/ui/view-messages.ts` (669 → 631) | feita (2026-12-18) |
+| C2… | U6: um catálogo por feature, do maior número de pares para o menor; cada fatia tira os pares do motor | por fazer |
+| C… | U7p: as linhas da tabela «U7 — fecho», uma razão por fatia | por fazer |
+| C3a | Os avisos do eslint nas features em camadas, fora das pontes (onde o `any` é permitido) e do interpretador do `visualizer`: 0 (201 → 182 no total); a convenção `_` do perímetro estrito vale em toda a UI | feita (#362, 2026-12-18) |
+| C3b | O resíduo `features/learn.ts` tipado pelo domínio (`Course`/`Unit`/`Step`, `Tab`): 29 avisos → 0 (182 → 153 no total) | feita (#364, 2026-12-18) |
+| C3c | O `features/tasks.ts` tipado pelo domínio do quadro (`Backlog`/`Issue`/`TestResult`, `Tab`): 21 avisos → 0 (153 → 132 no total) | feita (#367, 2026-12-18) |
+| C3d | O `features/studio.ts` com os tipos do catálogo e do desenho (`StudioNode`/`Design`, `TechInfo`, `KindInfo`, `CloudInfo`): 13 avisos → 0 (132 → 119 no total) | feita (#371, 2026-12-18) |
+| C3e | O resíduo `features/codev.ts` sem `any`: os checkpoints com tipo (`Checkpoint`), os provedores, a equipa e o desenho pelos tipos da ponte, e o `backlog()` da ponte tipado: 10 avisos → 0, e 1 da ponte (119 → 108 no total) | feita (2026-12-18) |
+| C3f | O protocolo do PairCode tipado e validado à porta (`app/pair-protocol.ts`: `parsePeerMsg`, uma mensagem fora da forma vai fora inteira) e o `pair.ts` sem os seus `any`: 14 avisos → 1 (o contrato global `VIEW`, que outros ficheiros lêem) e 108 → 95 no total; o `pairtest.sh`, partido desde a S5, volta a correr | feita (2026-12-19) |
+| C3g | O `features/team.ts` tipado (o template e o harness do projecto com tipo, a revisão de uma issue pela ponta tipada do `BL`, as decisões pelo `Decision`; dois ternários soltos passam a `if`) e as regex do `features/stack.ts` com os espaços contados (`/^ {4}\S/`, a mesma regex; o `stack.compose.test.ts` novo fixa o que o `composeServices` tira e passa com o código antigo e o novo): 14 avisos → 0 e 95 → 81 no total | feita (2026-12-19) |
+| C3h | A camada desktop (`platform/desktop`) sem os seus avisos: o que o `docker`/`podman` dizem de um contentor, de uma imagem e de um serviço do Compose com tipo (`ContainerRow`/`ImageRow`/`ComposeRow`), os itens do menu File como `MenuItem`, os cartões dos provedores como elementos do DOM, dois ternários soltos e duas atribuições inúteis fora, o `\x1b` do `ansi` com a razão: 15 avisos → 0 (ficam os 5 das declarações globais do `types.ts`, lidas pela app inteira — fatia à parte) e 81 → 66 no total | feita (2026-12-19) |
+| C3i | Os globais do `core.ts` com o tipo do dono (`GIT` → `GitState` do scm, `BL` → `Backlog` do quadro, `ENVS` → `Envs` da infra, `SD` → o `Design` do Studio, por `import type`, que não muda a ordem de avaliação; o `cfg` da paleta `unknown`): o `tsc` não encontrou nenhum uso fora dos tipos; o `editor.ts` chama o `oninput` como a linha do comentário em bloco já fazia, o temporizador com o seu tipo e o espaço de largura zero do comentário como `*\/`; o `tutor.ts` lê as unidades e os passos pelo tipo do `services.learn`: 15 avisos → 0 e 66 → 51 no total | feita (2026-12-19) |
+| C3j | Tudo o que não é `no-explicit-any`: o interpretador do visualizador (`const` onde nada reatribui, o `return comp(…)` que diz ao eslint que o `case` não continua, dois `if (…) {}` sem efeito e valores iniciais que nunca se liam fora; as sentinelas U+0000/U+0001 do `fmt` ficam, com o motivo ao lado da regex) — os 20 goldens do visualizador iguais —, o `catch` sem variável onde não se usava, dois ternários soltos como `if`/`else`, o espaço de largura zero dos comentários do `diff.ts`/`explorer.ts` como `*\/`, o `<\/script>` de um template literal (a mesma string) e a declaração vazia de `Window` da infra: 51 → 26 avisos, todos `no-explicit-any` (as fachadas das pontes e os globais do desktop) | feita (2026-12-19) |
+| C3k | Os `any` fora das pontes e das declarações globais: a árvore do explorador com o seu tipo (`TreeNode` do `boot.ts`, lido pelo `renderLevel` e pelo «Collapse All»), as marcas da tradução guardadas nos nós (`TrEl`/`TrText` do `i18n.ts`), os itens da paleta (`PalItem`), os comandos do terminal emulado por nome e as linhas do Infra pelo tipo que o motor já dá (`StackItem`, `K8sState`, `EnvState`): 26 → 15 avisos, todos das fachadas `G` das pontes, do contrato `VIEW` do `pair.ts` e das declarações globais do `platform/desktop/types.ts` | feita (2026-12-19) |
+| C3l | As declarações globais sem `any`: o `LS.get` genérico (`<T>(k, d?: T) => T`; o `loadTeam` diz o que o `team3` guarda), o sampler devolve `SampleOutput` (o texto e o que o provedor junta), a ferramenta do chat antigo recebe o `input` como `Record<string, unknown>` (o `run_command` lê o `command` dele), o `updateAgentUI` com `unknown[]`; o `VIEW` global do `pair.ts` sai — o `visualizer.ts` e o `pair.ts` lêem o do `app/store/registry` por import (o mesmo objecto, já avaliado no primeiro import do `main.ts`), com o tipo `ViewRenderer`: 26 → 20 avisos no `develop` (com a C3k, 15 → 9), os que restam são as fachadas `G` das pontes | feita (2026-12-20) |
+| C… | Os `any` e os avisos do eslint, por feature; no fim, `no-explicit-any` e o resto a erro | por fazer |
+| C… | As lacunas abertas do `UI-AUDIT.md`, uma por fatia | por fazer |
+
+## Critério de pronto
+
+`PAIRS` vazio e o motor fora; globais e shims no mínimo que a tabela justifica (cada um com o porquê escrito); 0 `any`
+fora das pontes; 0 avisos do eslint; o `UI-AUDIT.md` sem lacunas abertas.
+
+## Validação ao vivo
+
+Não precisa de conta. A prova 2 é o auto-teste inteiro fora do ecrã nas duas línguas (en, ptAO) no fim do ADR.
+
+## Riscos
+
+Uma global lida por um e2e ou por código dinâmico (`callGlobal`, `window[nome]`): procurar os acessos por literal antes
+de a tirar (o método da U7).

@@ -18,9 +18,11 @@ export interface GitState {
 }
 export interface Prov { name: string; model: string; ep?: string; on?: boolean; local?: boolean; col?: string }
 export interface Envs { rt: string; rtOn: boolean; sock: Record<string, string>; kube: string; k8sOn: boolean; ctx: string; ns: string }
-export interface Tool { name: string; description?: string; inputSchema?: Record<string, unknown>; execute: (input: any) => unknown }
+export interface Tool { name: string; description?: string; inputSchema?: Record<string, unknown>; execute: (input: Record<string, unknown>) => unknown }
 export interface SampleOpts { tools?: Tool[]; signal?: AbortSignal | null; onText?: (x: { text: string }) => void; step?: string | null; cache?: boolean; modelTier?: string; modelHint?: string }
 export interface SampleMsg { role: string; content?: unknown }
+/** O que o sampler devolve: o texto da resposta e o que o provedor junta (tokens, provedor). */
+export interface SampleOutput { text?: string; [k: string]: unknown }
 
 /** O objecto R exposto como window.DXR — tem de continuar atribuível ao Dxr que o pair.ts declara. */
 /** Resultado real de um comando corrido pelo Co-Dev: `ok` vem do código de saída. */
@@ -70,7 +72,7 @@ declare global {
   const STAGED: Set<string>;
   const GIT: GitState;
   const COMMITS: { h: string; m: string }[];
-  const LS: { get: (k: string, d?: any) => any; set: (k: string, v: unknown) => void };
+  const LS: { get: <T = unknown>(k: string, d?: T) => T; set: (k: string, v: unknown) => void };
   const PROV: Record<string, Prov>;
   const ENVS: Envs;
   var ACTIVE: string;
@@ -79,7 +81,7 @@ declare global {
   const stOf: (p: string) => unknown;
   const use: (p: string, tok: number) => void;
   const goPane: (p: string) => void;
-  let SAMPLE: ((input: string | SampleMsg[], o?: SampleOpts) => Promise<any>) | null;
+  let SAMPLE: ((input: string | SampleMsg[], o?: SampleOpts) => Promise<SampleOutput>) | null;
   // Globais function-declaradas (vivem no window): re-atribuíveis a partir do módulo.
   var termRefreshPrompt: () => void;
   var card: (w: string, html: string) => { el: HTMLElement; bd: HTMLElement; tools: HTMLElement };
@@ -87,7 +89,7 @@ declare global {
   var checkout: (b: string, create?: boolean) => boolean;
   var gfStart: (kind: string, name: string) => string;
   var gfFinish: (b?: string, author?: string) => CommitNode | null;
-  var updateAgentUI: (...a: any[]) => void;
+  var updateAgentUI: (...a: unknown[]) => void;
   var JSZip: unknown;
   // Donas de features/codereview.ts, lidas pelo selftest (passo `codereview`).
 }

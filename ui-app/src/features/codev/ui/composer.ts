@@ -248,7 +248,7 @@ export function refreshComposer(): void {
   const ag = el("cc-agents");
   if (ag) {
     const live = agentCount;
-    ag.innerHTML = `<span class="cc-dot${live ? " live" : ""}"></span><span class="cc-agn">${live}</span><span class="cc-agl">${live} ${live === 1 ? "agente" : "agentes"}</span>`;
+    ag.innerHTML = `<span class="cc-dot${live ? " live" : ""}"></span><span class="cc-agn">${live || ""}</span><span class="cc-agl">${live} ${live === 1 ? "agente" : "agentes"}</span>`;
   }
   const q = el("cc-queue");
   if (q) {
@@ -270,11 +270,12 @@ export function refreshComposer(): void {
           ? "A transcrever…"
           : running
             ? host?.interject
-              ? "Escreve — entra no turno em curso (um /comando vai para a fila)…"
+              ? "Escreve — entra no turno em curso…"
               : "Põe outra mensagem na fila…"
             : planNext
               ? "O que queres planear?"
               : "Pede ao Co-Dev…";
+  if (i) i.title = running && host?.interject ? "Uma mensagem entra no turno em curso; um /comando vai para a fila." : "";
   for (const k of ["plus", "slash", "model"]) el("cc-" + k)?.classList.toggle("on", open === k);
 }
 

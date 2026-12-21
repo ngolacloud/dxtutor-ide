@@ -41,7 +41,7 @@ strip_comments() {
 }
 
 # Baseline esperada (Etapa 0 — MIGRATION §2/§3). Actualizar DELIBERADAMENTE.
-EXPECT_TOTAL=404
+EXPECT_TOTAL=418
 # @ts-nocheck: contamos a DIRECTIVA real (linha-comentário `// @ts-nocheck`), não
 # a palavra por substring (A6 antigo contava 24 com `grep -rl`, inflado por 13
 # ficheiros que só a mencionam em prosa/JSDoc). Baseline = 0 desde a U4j5b do ADR-0004
@@ -210,7 +210,15 @@ EXPECT_TSNOCHECK=0
 # codev_plugin_remove (23→27): 398 + 4 = 402.
 # H7 (a ferramenta preview do Co-Dev): commands/codev_agent.rs ganha codev_agent_preview_reply (27→28): 402 + 1 = 403.
 # H7 (a elicitação MCP): commands/codev_agent.rs ganha codev_agent_elicit_reply (28→29): 403 + 1 = 404.
-declare -A EXPECT_PER_FILE=( [lib.rs]=0 [commands/review.rs]=3 [commands/codeintel.rs]=10 [commands/tests.rs]=8 [commands/git.rs]=43 [commands/codev.rs]=5 [commands/codev_agent.rs]=29 [commands/codev_worktree.rs]=9 [commands/agents.rs]=12 [commands/codev_review.rs]=7 [commands/codev_autonomy.rs]=6 [commands/dictation.rs]=4 [commands/search.rs]=6 [commands/agent.rs]=16 [commands/assistant.rs]=8 [commands/debug_cmds.rs]=36 [commands/hood.rs]=3 [commands/ops.rs]=6 [commands/codebase.rs]=2 [commands/devcontainer.rs]=8 [commands/sandbox.rs]=3 [commands/scaffold.rs]=3 [commands/pair.rs]=4 [commands/plugins.rs]=3 [commands/study.rs]=17 [commands/missions.rs]=4 [bridge.rs]=16 [fsops.rs]=4 [lsp.rs]=29 [pty.rs]=7 [commands/panel.rs]=2 [commands/protect.rs]=5 [commands/iac.rs]=3 [commands/vault.rs]=10 [commands/deploy.rs]=7 [commands/runbook.rs]=6 [commands/platform.rs]=11 [commands/metrics.rs]=6 [commands/lsp_install.rs]=2 [commands/llm_policy.rs]=3 [commands/notify.rs]=1 [commands/preview.rs]=1 [commands/git_ai.rs]=2 [commands/schedules.rs]=6 [commands/worktree_resources.rs]=3 [board.rs]=25 )
+# ADR-0014 P2 (os commits ligam-se pelo ramo): board.rs ganha project_link_head (25→26): 404 + 1 = 405.
+# ADR-0012 (o git cru da UI → comandos git_*, a pasta aberta): commands/git.rs ganha git_opened e git_head_texts (43→45): 405 + 2 = 407.
+# ADR-0012 (o grafo de commits): commands/git.rs ganha git_graph (45→46): 407 + 1 = 408.
+# ADR-0012 (o ramo e o repositório): commands/git.rs ganha git_init, git_tag e git_delete_branch (46→49): 408 + 3 = 411.
+# ADR-0012 (o commit e o merge): commands/git.rs ganha git_commit_changes e git_merge_branch (49→51): 411 + 2 = 413.
+# ADR-0012 (a identidade e os commits do Project): commands/git.rs ganha git_identity e git_stamps (51→53): 413 + 2 = 415.
+# ADR-0017 D1 (o Co-Dev abre a pasta do projecto): commands/scaffold.rs ganha codev_project_home e codev_project_create (3→5): 415 + 2 = 417.
+# ADR-0017 D2 (o fluxo automático): commands/scaffold.rs ganha codev_project_intent (5→6): 417 + 1 = 418.
+declare -A EXPECT_PER_FILE=( [lib.rs]=0 [commands/review.rs]=3 [commands/codeintel.rs]=10 [commands/tests.rs]=8 [commands/git.rs]=53 [commands/codev.rs]=5 [commands/codev_agent.rs]=29 [commands/codev_worktree.rs]=9 [commands/agents.rs]=12 [commands/codev_review.rs]=7 [commands/codev_autonomy.rs]=6 [commands/dictation.rs]=4 [commands/search.rs]=6 [commands/agent.rs]=16 [commands/assistant.rs]=8 [commands/debug_cmds.rs]=36 [commands/hood.rs]=3 [commands/ops.rs]=6 [commands/codebase.rs]=2 [commands/devcontainer.rs]=8 [commands/sandbox.rs]=3 [commands/scaffold.rs]=6 [commands/pair.rs]=4 [commands/plugins.rs]=3 [commands/study.rs]=17 [commands/missions.rs]=4 [bridge.rs]=16 [fsops.rs]=4 [lsp.rs]=29 [pty.rs]=7 [commands/panel.rs]=2 [commands/protect.rs]=5 [commands/iac.rs]=3 [commands/vault.rs]=10 [commands/deploy.rs]=7 [commands/runbook.rs]=6 [commands/platform.rs]=11 [commands/metrics.rs]=6 [commands/lsp_install.rs]=2 [commands/llm_policy.rs]=3 [commands/notify.rs]=1 [commands/preview.rs]=1 [commands/git_ai.rs]=2 [commands/schedules.rs]=6 [commands/worktree_resources.rs]=3 [board.rs]=26 )
 
 echo "== A1 · comandos registados em generate_handler! =="
 # Extrai o bloco generate_handler!, remove comentários //, apanha os identificadores
@@ -461,6 +469,44 @@ if [ -z "$a10bad" ] && [ -z "$a10stale" ]; then
 else
   [ -n "$a10bad" ] && { bad "comando síncrono novo (corre na thread da UI) — torna-o async:"; printf "$a10bad"; }
   [ -n "$a10stale" ] && { bad "já é async — tira-o da lista SYNC_ALLOW em scripts/arch-check.sh:"; printf "$a10stale"; }
+fi
+
+echo
+echo "== A11 · o CSP fecha a porta da shell a um script (ADR-0013 S6.5) =="
+# O terminal, o `exec` e o `run_shell` são a shell da pessoa: um script que chegue à página faz o que ela faz. A barreira
+# é o CSP (só os scripts da própria app, nenhum inline, nenhum `eval`) e só a janela da app fala com o backend. Medido na
+# app pelo passo `csp` do auto-teste; aqui, que ninguém a alarga sem se ver.
+conf=src-tauri/tauri.conf.json
+a11=""
+csp=$(grep -oE '"csp"[[:space:]]*:[[:space:]]*"[^"]*"' "$conf")
+script_src=$(printf '%s\n' "$csp" | grep -oE "script-src[^;\"]*" | sed 's/[[:space:]]*$//')
+[ "$script_src" = "script-src 'self'" ] || a11="$a11       script-src devia ser só 'self' e é: ${script_src:-(nenhum)}\n"
+frame_src=$(printf '%s\n' "$csp" | grep -oE "frame-src[^;\"]*" | sed 's/^frame-src//')
+set -f
+for src in $frame_src; do
+  printf '%s\n' "$src" | grep -qE '^https?://(localhost|127\.0\.0\.1):\*$' || a11="$a11       frame-src com uma origem que não é desta máquina: $src\n"
+done
+set +f
+[ -n "$csp" ] || a11="$a11       sem CSP em $conf\n"
+for cap in src-tauri/capabilities/*.json; do
+  grep -qE '"remote"[[:space:]]*:' "$cap" && a11="$a11       $cap dá o IPC a páginas remotas (\"remote\")\n"
+  grep -qE '"windows"[[:space:]]*:[[:space:]]*\[[[:space:]]*"main"[[:space:]]*\]' "$cap" || a11="$a11       $cap não é só da janela main\n"
+done
+if [ -z "$a11" ]; then
+  pass "script-src 'self', frame-src só desta máquina, o IPC só na janela main"
+else
+  bad "o CSP ou as capacidades abrem a página a um script de fora:"; printf '%b' "$a11"
+fi
+
+echo
+echo "== A12 · a página não corre git pelo exec (ADR-0012 B3) =="
+# O git da UI vai pelos comandos `git_*`, com as regras do backend; o `exec` recusa `git` fora do auto-teste (que verifica o
+# repositório com o próprio git, um leitor independente). Aqui, que ninguém o volte a escrever.
+a12=$(grep -rnE --include='*.ts' "program:[[:space:]]*[\"']git[\"']|\b(sh|exec)\([[:space:]]*[\"']git[\"']" ui-app/src | grep -v '^ui-app/src/platform/desktop/selftest\.ts:' || true)
+if [ -z "$a12" ]; then
+  pass "nenhum git pelo exec fora do auto-teste"
+else
+  bad "git pelo exec (usa um comando git_*):"; printf '%s\n' "$a12" | sed 's/^/       /'
 fi
 
 echo
