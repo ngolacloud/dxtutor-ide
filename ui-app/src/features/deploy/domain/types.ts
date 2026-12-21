@@ -43,6 +43,26 @@ export interface CanaryAnalysis {
   abortCommands: string[]; notes: string;
 }
 
+/* ── the blue-green (ADR-0015): the whole new version beside the one that serves, then the traffic moves at once ── */
+/** How a workload's traffic moves: one label of the Services' selector, with its two values. */
+export interface GreenSwitch { key: string; blue: string; green: string; services: string[] }
+export interface GreenWorkload { deployment: string; green: string; replicas: number; switch: GreenSwitch; doc: string }
+export interface GreenPlan {
+  planId: string; env: string; context: string; namespace: string; version: string;
+  workloads: GreenWorkload[]; refusals: CanaryRefusal[];
+  /** what the manifests hold besides these Deployments: it only goes out on finish */
+  notIncluded: string[]; commands: string[]; blocked: string | null;
+}
+export interface GreenFound { green: string; deployment: string; version: string; desired: number; ready: number; restarts: number; podStates: string[]; services: string[]; traffic: "blue" | "green" | "mixed" | string }
+export interface GreenState {
+  env: string; namespace: string; found: GreenFound[];
+  /** waiting: the traffic is on the version that was serving; live: on the new one */
+  phase: "none" | "waiting" | "live" | "mixed" | string;
+  ready: boolean; points: CanaryPoint[];
+  /** the exact commands of each next step (from the backend, never written here) */
+  switchCommands: string[]; backCommands: string[]; finishCommands: string[]; discardCommands: string[];
+}
+
 /** Where a deploy goes, as the backend takes it. */
 export interface TargetArg {
   env: string; context: string; namespace: string; kubeconfig?: string | null;
