@@ -44,6 +44,7 @@ import { isDesktop } from "../platform/tauri/core";
 import { currentLocale, translator } from "../app/i18n";
 import { CODEV_ENGINE_MESSAGES } from "./codev/application/messages";
 import { CODEV_CHAT_MESSAGES } from "./codev/ui/chat-messages";
+import { CODEV_SETTINGS_MESSAGES } from "./codev/ui/settings-messages";
 import { backlogCommand } from "./codev/domain/backlog";
 import { debugCommand } from "./codev/domain/debug";
 import { pricingCommand } from "./codev/domain/pricing-command";
@@ -76,15 +77,17 @@ import { services } from "../app/services";
 import type { ChatMessage } from "../app/store/agent";
 
 const tc = translator(CODEV_CHAT_MESSAGES);
+const ts = translator(CODEV_SETTINGS_MESSAGES);
 
 /* ───── dados de config/estado do Co-Dev: exportados; o config e a ponte (avaliam antes) lêem-nos pelo registo (U7j) ───── */
 export const ROLE: Record<string, string> = { plan: 'Planeador', code: 'Programador', review: 'Revisor', judge: 'Juiz', local: 'Privado / offline' };
-export const ROLE_D: Record<string, string> = { plan: 'requisitos, arquitectura, plano', code: 'escreve e edita código', review: 'testes, lint, auto-avaliação', judge: 'escolhe entre propostas', local: 'autocomplete e dados sensíveis' };
+/** O que cada papel faz, na língua da interface (lido ao desenhar). */
+const roleDesc = (r: string): string => { const k = ({ plan: 'rolePlanD', code: 'roleCodeD', review: 'roleReviewD', judge: 'roleJudgeD', local: 'roleLocalD' } as const)[r]; return k ? ts(k) : ''; };
 export const ROUTE: Record<string, string> = { plan: 'claude', code: 'codex', review: 'gemini', judge: 'claude', local: 'ollama' };
 export const MODES: Record<string, { l: string; d: string }> = {
-  manual: { l: 'Manual', d: 'Tu decides tudo: respostas, proposta, plano, cada edição e cada comando.' },
-  assist: { l: 'Assistido', d: 'O Co-Dev decide o que é seguro e reversível; pergunta-te quando a confiança é baixa.' },
-  auto: { l: 'Auto', d: 'Autónomo de ponta a ponta, com auto-avaliação e correcção. Só pára para push e acções destrutivas.' },
+  manual: { l: 'Manual', get d() { return ts('modeManualD'); } },
+  assist: { l: 'Assistido', get d() { return ts('modeAssistD'); } },
+  auto: { l: 'Auto', get d() { return ts('modeAutoD'); } },
 };
 /* as decisões e os checkpoints: lidos por import (ADR-0004, U7j — eram window.DECS/window.CKPT) */
 export const DECS = DECS_ARR;
@@ -141,15 +144,15 @@ async function harnessDoTool(t: DoToolArgs[0], host: DoToolArgs[1], role?: DoToo
 }
 window.setMode = function (m) { if (HS().MORD.indexOf(m) > HS().MORD.indexOf(HS().HARN.ceiling)) { bridge.toast(`This project's harness caps autonomy at ${MODES[HS().HARN.ceiling].l}`); return; } bridge.monolith.mode = m; bridge.save(); bridge.toast('Modo ' + MODES[m].l); const t = bridge.tabOf(bridge.monolith.currentTabId); if (t && t.kind === 'settings') bridge.show(bridge.monolith.currentTabId!); };
 function cycleMode() { const k = Object.keys(MODES); window.setMode(k[(k.indexOf(bridge.monolith.mode) + 1) % k.length]); }
-function pickModel() { bridge.palette('', { ph: 'Modelo para a conversa…', items: Object.entries(bridge.providers()).map(([k, p]) => ({ l: `${p.name} — ${p.model}`, d: p.on ? bridge.provState(k) : 'desligado', run: () => { if (!p.on) { bridge.toast(p.name + ' está desligado — liga-o nas Definições'); return; } bridge.monolith.activeProvider = k; bridge.save(); } })) }); }
+function pickModel() { bridge.palette('', { ph: ts('pickModel'), items: Object.entries(bridge.providers()).map(([k, p]) => ({ l: `${p.name} — ${p.model}`, d: p.on ? bridge.provState(k) : 'desligado', run: () => { if (!p.on) { bridge.toast(p.name + ' está desligado — liga-o nas Definições'); return; } bridge.monolith.activeProvider = k; bridge.save(); } })) }); }
 function toggleProv(k: string) { const p = bridge.providers(); p[k].on = !p[k].on; bridge.save(); agentStore.providerChanged(k); const panes = bridge.panes(); if (panes[bridge.monolith.pane]) panes[bridge.monolith.pane](); const t = bridge.tabOf(bridge.monolith.currentTabId); if (t && t.kind === 'settings') bridge.show(bridge.monolith.currentTabId!); }
 function newChat() {
-  if (bridge.run().active) { bridge.toast('Pára a missão primeiro'); return; }
+  if (bridge.run().active) { bridge.toast(ts('stopFirst')); return; }
   bridge.chat().length = 0;
   codevEngine.agentReset();
   resetComposer();
-  $('#ag-msgs')!.innerHTML = `<div class="intro" id="ag-intro"><div class="i-t">Co-Dev</div><div class="i-s">Entendo requisitos, proponho arquitectura, escrevo, testo, avalio o meu próprio trabalho e corrijo-o — contigo a orientar.</div>
-  <button class="chip" data-action="handle-prompt" data-on="Explica o ficheiro activo e aponta riscos de arquitectura."><b>Explica o ficheiro activo</b><small>Pergunta livre — respondida pelo Claude ao vivo.</small></button>
+  $('#ag-msgs')!.innerHTML = `<div class="intro" id="ag-intro"><div class="i-t">Co-Dev</div><div class="i-s">${ts('introS')}</div>
+  <button class="chip" data-action="handle-prompt" data-on="Explica o ficheiro activo e aponta riscos de arquitectura."><b>${ts('introExplain')}</b><small>${ts('introFree')}</small></button>
   <div class="i-n" id="live-note"></div></div>`; window.updateAgentUI();
 }
 
@@ -167,7 +170,7 @@ function drawCtx(): void {
   if (!st) return;
   const hit = CTX.cacheIn ? cacheHitPercent(CTX.cacheIn, CTX.cacheRead) : null;
   st.textContent = CTX.turns && CTX.last ? 'ctx ' + fmtTok(CTX.last) + (hit !== null ? ' · ' + tc('ctxCacheShort', { pct: hit }) : '') : '';
-  let title = !CTX.turns ? 'Contexto usado na conversa' : CTX.last
+  let title = !CTX.turns ? ts('ctxUsed') : CTX.last
     ? tc('ctxLast', { in: CTX.last, out: CTX.lastOut, inTotal: CTX.inTotal, outTotal: CTX.outTotal, turns: CTX.turns })
     : tc('ctxNoUsage');
   if (hit !== null) title += '\n' + tc('ctxCache', { pct: hit, read: CTX.cacheRead, write: CTX.cacheWrite });
@@ -316,20 +319,21 @@ codevIssue.register((r) => codevEngine.agentIssue(r));
 export function openSettings() { bridge.openTab({ id: 'settings', title: 'Definições', kind: 'settings' }); }
 function openManager() { bridge.openTab({ id: 'manager', title: 'Gestor de missões', kind: 'manager' }); }
 export function openAnalysis() { bridge.openTab({ id: 'analysis', title: tc('analysisTitle'), kind: 'analysis' }); }
-function testProvBase(k: string, btn: HTMLElement): void { btn.textContent = 'a testar…'; setTimeout(() => { btn.textContent = 'Testar ligação'; const o = btn.parentElement!.querySelector('.pd')!; const PROV = bridge.providers(); o.innerHTML = k === 'claude' ? (bridge.sample() ? '<span style="color:var(--green)">✓ ao vivo</span> ' + tc('testLive') : tc('testLiveOff')) : `<span style="color:var(--yellow)">simulado</span> ${tc('testSimulated', { ep: esc(PROV[k].ep) })}`; }, 500); }
+function testProvBase(k: string, btn: HTMLElement): void { btn.textContent = ts('testing'); setTimeout(() => { btn.textContent = ts('test'); const o = btn.parentElement!.querySelector('.pd')!; const PROV = bridge.providers(); o.innerHTML = k === 'claude' ? (bridge.sample() ? '<span style="color:var(--green)">✓ ao vivo</span> ' + tc('testLive') : tc('testLiveOff')) : `<span style="color:var(--yellow)">simulado</span> ${tc('testSimulated', { ep: esc(PROV[k].ep) })}`; }, 500); }
 const testProv = function (k: string, btn: HTMLElement): unknown { const d = desktopPorts.codev; return d && d.testProv ? d.testProv(k, btn, testProvBase) : testProvBase(k, btn); };
-const POLICY = [['Responder a perguntas de clarificação', 'tu', 'Co-Dev se confiança ≥ 80%; senão pergunta', 'Co-Dev; abaixo de 80% assume a opção reversível e assinala'], ['Escolher entre propostas dos modelos', 'tu, com recomendação do juiz', 'juiz', 'juiz'], ['Aprovar o plano', 'tu', 'automático', 'automático'], ['Editar ficheiros', 'aprovas cada edição', 'automático, com diff', 'automático, com diff'], ['Terminal: testes, build, lint', 'aprovas', 'automático', 'automático'], ['Terminal: outros comandos', 'aprovas', 'aprovas', 'automático'], ['Corrigir depois de falhar a auto-avaliação', 'aprovas', 'automático (máx. 2)', 'automático (máx. 2)'], ['Commit local', 'aprovas', 'aprovas', 'automático'], ['Push e acções destrutivas', 'aprovas', 'aprovas', 'aprovas — sempre']];
+/* a tabela da autonomia: a acção e quem decide em cada modo (as chaves do catálogo) */
+const POLICY = [['polClarify', 'polYou', 'polIfSure', 'polAssume'], ['polProposals', 'polYouJudge', 'polJudge', 'polJudge'], ['polPlan', 'polYou', 'polAuto', 'polAuto'], ['polEdit', 'polEachEdit', 'polAutoDiff', 'polAutoDiff'], ['polTests', 'polApprove', 'polAuto', 'polAuto'], ['polCommands', 'polApprove', 'polApprove', 'polAuto'], ['polFix', 'polApprove', 'polAutoMax', 'polAutoMax'], ['polCommit', 'polApprove', 'polApprove', 'polAuto'], ['polPush', 'polApprove', 'polApprove', 'polAlways']] as const;
 export const renderSettingsPage = (_t: unknown, host: HTMLElement): void => {
   const mi = Object.keys(MODES).indexOf(bridge.monolith.mode); const PROV = bridge.providers();
-  host.innerHTML = `<div class="page"><h1>Definições</h1><div class="sub">Guardadas neste browser. Chaves e endpoints reais ficam no keychain da aplicação — aqui servem para mostrar o contrato.</div>
-  <h2>Modelos e provedores</h2><div class="pgrid">${Object.entries(PROV).map(([k, p]) => `<div class="pcard"><div class="ph"><span class="pdot${p.on ? '' : ' off'}" style="background:${p.col}"></span>${p.name}<span class="tag ${k === 'claude' && bridge.sample() ? 'live' : ''}">${bridge.provState(k)}</span><button class="sw${p.on ? ' on' : ''}" title="Ligar / desligar" data-action="toggle-prov" data-on="${esc(k)}"></button></div>
-    <div><label>Modelo</label><input value="${esc(p.model)}" data-action="set-prov-model" data-on="${esc(k)}"></div><div><label>Endpoint</label><input value="${esc(p.ep)}" data-action="set-prov-ep" data-on="${esc(k)}"></div>
-    <div><label>${p.local ? 'Chave (não é necessária)' : 'Chave de API'}</label><input type="password" placeholder="${p.local ? '—' : 'guardada no keychain'}" ${p.local ? 'disabled' : ''}></div><button class="mini" data-action="test-prov" data-on="${esc(k)}">Testar ligação</button><div class="pd"></div></div>`).join('')}</div>
-  <h2>Routing por papel</h2><div class="tbl-wrap">${Object.keys(ROUTE).map(r => `<div class="rowline"><span class="pdot" style="background:${PROV[bridge.provFor(r)].col}"></span><b>${ROLE[r]}</b><span style="color:var(--fg-muted)">${ROLE_D[r]}</span><span class="sp"></span><select style="width:150px" data-action="set-route" data-on="${esc(r)}">${Object.entries(PROV).map(([k, p]) => `<option value="${k}"${ROUTE[r] === k ? ' selected' : ''}>${p.name}${p.on ? '' : ' (desligado)'}</option>`).join('')}</select></div>`).join('')}</div><div class="sub" style="margin-top:8px">Se o provedor de um papel estiver desligado, o Co-Dev recorre ao primeiro que estiver ligado.</div>
-  <h2>Autonomia</h2><div class="pgrid">${Object.entries(MODES).map(([k, m]) => `<button class="pcard${k === bridge.monolith.mode ? ' sel' : ''}" data-action="set-mode" data-on="${esc(k)}"><div class="ph">${m.l}${k === bridge.monolith.mode ? '<span class="tag acc">activo</span>' : ''}</div><div class="pd">${m.d}</div></button>`).join('')}</div>
-  <div class="tbl-wrap" style="margin-top:10px"><table class="tbl"><tr><th>Acção</th><th>Manual</th><th>Assistido</th><th>Auto</th></tr>${POLICY.map(r => `<tr><td>${r[0]}</td>${[1, 2, 3].map(i => `<td class="${i - 1 === mi ? 'on' : 'c'}">${r[i]}</td>`).join('')}</tr>`).join('')}</table></div>
-  <h2>Aparência</h2><div class="pgrid">${Object.keys(bridge.themes()).map(n => `<button class="pcard${n === bridge.monolith.theme ? ' sel' : ''}" data-action="set-theme" data-on="${esc(n)}"><div class="ph">${n}${n === bridge.monolith.theme ? '<span class="tag acc">activo</span>' : ''}</div></button>`).join('')}</div>
-  <h2>Atalhos de teclado</h2><div class="tbl-wrap">${bridge.commands().filter(c => c[1]).map(c => `<div class="rowline"><span>${c[0]}</span><span class="sp"></span><kbd>${c[1]}</kbd></div>`).join('')}</div></div>`;
+  host.innerHTML = `<div class="page"><h1>${ts('settingsH')}</h1><div class="sub">${ts('settingsSub')}</div>
+  <h2>${ts('providersH')}</h2><div class="pgrid">${Object.entries(PROV).map(([k, p]) => `<div class="pcard"><div class="ph"><span class="pdot${p.on ? '' : ' off'}" style="background:${p.col}"></span>${p.name}<span class="tag ${k === 'claude' && bridge.sample() ? 'live' : ''}">${bridge.provState(k)}</span><button class="sw${p.on ? ' on' : ''}" title="${ts('toggle')}" data-action="toggle-prov" data-on="${esc(k)}"></button></div>
+    <div><label>${ts('model')}</label><input value="${esc(p.model)}" data-action="set-prov-model" data-on="${esc(k)}"></div><div><label>Endpoint</label><input value="${esc(p.ep)}" data-action="set-prov-ep" data-on="${esc(k)}"></div>
+    <div><label>${ts(p.local ? 'keyLocal' : 'keyApi')}</label><input type="password" placeholder="${p.local ? '—' : ts('keyStored')}" ${p.local ? 'disabled' : ''}></div><button class="mini" data-action="test-prov" data-on="${esc(k)}">${ts('test')}</button><div class="pd"></div></div>`).join('')}</div>
+  <h2>${ts('routingH')}</h2><div class="tbl-wrap">${Object.keys(ROUTE).map(r => `<div class="rowline"><span class="pdot" style="background:${PROV[bridge.provFor(r)].col}"></span><b>${ROLE[r]}</b><span style="color:var(--fg-muted)">${roleDesc(r)}</span><span class="sp"></span><select style="width:150px" data-action="set-route" data-on="${esc(r)}">${Object.entries(PROV).map(([k, p]) => `<option value="${k}"${ROUTE[r] === k ? ' selected' : ''}>${p.name}${p.on ? '' : ' (desligado)'}</option>`).join('')}</select></div>`).join('')}</div><div class="sub" style="margin-top:8px">${ts('routingSub')}</div>
+  <h2>${ts('autonomyH')}</h2><div class="pgrid">${Object.entries(MODES).map(([k, m]) => `<button class="pcard${k === bridge.monolith.mode ? ' sel' : ''}" data-action="set-mode" data-on="${esc(k)}"><div class="ph">${m.l}${k === bridge.monolith.mode ? `<span class="tag acc">${ts('active')}</span>` : ''}</div><div class="pd">${m.d}</div></button>`).join('')}</div>
+  <div class="tbl-wrap" style="margin-top:10px"><table class="tbl"><tr><th>${ts('action')}</th><th>Manual</th><th>${ts('assisted')}</th><th>Auto</th></tr>${POLICY.map(r => `<tr><td>${ts(r[0])}</td>${[1, 2, 3].map(i => `<td class="${i - 1 === mi ? 'on' : 'c'}">${ts(r[i])}</td>`).join('')}</tr>`).join('')}</table></div>
+  <h2>${ts('themeH')}</h2><div class="pgrid">${Object.keys(bridge.themes()).map(n => `<button class="pcard${n === bridge.monolith.theme ? ' sel' : ''}" data-action="set-theme" data-on="${esc(n)}"><div class="ph">${n}${n === bridge.monolith.theme ? `<span class="tag acc">${ts('active')}</span>` : ''}</div></button>`).join('')}</div>
+  <h2>${ts('shortcutsH')}</h2><div class="tbl-wrap">${bridge.commands().filter(c => c[1]).map(c => `<div class="rowline"><span>${c[0]}</span><span class="sp"></span><kbd>${c[1]}</kbd></div>`).join('')}</div></div>`;
   // ADR-0017 D3: a pasta dos projectos do Co-Dev, a seguir aos provedores (só no desktop: o browser não tem disco)
   const grid = host.querySelector('.pgrid');
   if (grid && bridge.isDesktop()) { const home = document.createElement('div'); home.className = 'cdv-projects-home-host'; grid.after(home); codevEngine.projectsHome(home);
@@ -338,9 +342,9 @@ export const renderSettingsPage = (_t: unknown, host: HTMLElement): void => {
 };
 export const renderManagerPage = (_t: unknown, host: HTMLElement): void => {
   const PROV = bridge.providers(); const usage = bridge.usage();
-  host.innerHTML = `<div class="page"><h1>Gestor de missões</h1><div class="sub">Tudo o que o Co-Dev fez, decidiu e pode desfazer.</div>
-  <h2>Checkpoints</h2><div class="tbl-wrap">${CKPT.map((c) => `<div class="rowline"><span style="color:var(--fg-muted);font-family:var(--font-mono);font-size:11px">${c.t}</span><span>${esc(c.label)}</span><span class="sp"></span><button class="mini" data-action="restore-ckpt" data-on="${c.id}">Restaurar ficheiros</button></div>`).join('') || '<div class="rowline" style="color:var(--fg-muted)">Criados antes de cada missão e de cada correcção.</div>'}</div>
-  <h2>Uso por provedor <span style="text-transform:none;letter-spacing:0;font-weight:400">(estimativa)</span></h2><div class="tbl-wrap">${Object.entries(PROV).map(([k, p]) => `<div class="rowline"><span class="pdot${p.on ? '' : ' off'}" style="background:${p.col}"></span><b>${p.name}</b><span style="color:var(--fg-muted)">${Object.keys(ROUTE).filter(r => ROUTE[r] === k).map(r => ROLE[r]).join(', ') || 'sem papel'}</span><span class="sp"></span><span>${usage[k].calls} chamadas · ${(usage[k].tok / 1000).toFixed(1)}k tokens</span></div>`).join('')}</div></div>`;
+  host.innerHTML = `<div class="page"><h1>${ts('managerH')}</h1><div class="sub">${ts('managerSub')}</div>
+  <h2>Checkpoints</h2><div class="tbl-wrap">${CKPT.map((c) => `<div class="rowline"><span style="color:var(--fg-muted);font-family:var(--font-mono);font-size:11px">${c.t}</span><span>${esc(c.label)}</span><span class="sp"></span><button class="mini" data-action="restore-ckpt" data-on="${c.id}">${ts('restoreFiles')}</button></div>`).join('') || `<div class="rowline" style="color:var(--fg-muted)">${ts('noCkpt')}</div>`}</div>
+  <h2>${ts('usageH')} <span style="text-transform:none;letter-spacing:0;font-weight:400">${ts('estimate')}</span></h2><div class="tbl-wrap">${Object.entries(PROV).map(([k, p]) => `<div class="rowline"><span class="pdot${p.on ? '' : ' off'}" style="background:${p.col}"></span><b>${p.name}</b><span style="color:var(--fg-muted)">${Object.keys(ROUTE).filter(r => ROUTE[r] === k).map(r => ROLE[r]).join(', ') || ts('noRole')}</span><span class="sp"></span><span>${ts('calls', { n: usage[k].calls, k: (usage[k].tok / 1000).toFixed(1) })}</span></div>`).join('')}</div></div>`;
 };
 /* A antiga página estática
    `renderAnalysisPage` («O que mudou e porquê» = comparação auto-elogiosa com VS Code/
@@ -357,9 +361,9 @@ export function renderCodevPane(): void {
   const kn = Object.keys(fs).filter(p => p.includes("/.dxtutor/")).sort();
   const el = $("#pane-codev");
   if (!el) return;
-  el.innerHTML = hd("Co-Dev", `<button title="Gestor de missões" data-action="open-manager">${svg("graph")}</button><button title="Definições" data-action="open-settings">${svg("settings")}</button>`) + `<div class="sections">
-   <div class="scm-grp">Conhecimento do projecto<span class="cnt">${kn.length}</span></div>${kn.map(p => `<div class="scm-row" data-action="open-path" data-on="${esc(p)}">${bridge.fIcon(p)}<span class="nm" style="max-width:none">${esc((p.split("/").pop() as string).replace(".md", ""))}</span></div>`).join("")}
-   <div class="scm-grp">Checkpoints<span class="cnt">${CKPT.length}</span></div>${CKPT.slice(0, 6).map((c) => `<div class="scm-row" style="cursor:default"><span class="ic">${svg("history")}</span><span class="nm">${esc(c.label)}</span><span class="ra" style="display:flex"><button title="Restaurar" data-action="restore-ckpt" data-on="${c.id}">↶</button></span></div>`).join("") || '<div class="sec-empty">Criados automaticamente antes de cada missão e de cada correcção.</div>'}
+  el.innerHTML = hd("Co-Dev", `<button title="${ts('managerH')}" data-action="open-manager">${svg("graph")}</button><button title="${ts('settingsH')}" data-action="open-settings">${svg("settings")}</button>`) + `<div class="sections">
+   <div class="scm-grp">${ts('knowledgeH')}<span class="cnt">${kn.length}</span></div>${kn.map(p => `<div class="scm-row" data-action="open-path" data-on="${esc(p)}">${bridge.fIcon(p)}<span class="nm" style="max-width:none">${esc((p.split("/").pop() as string).replace(".md", ""))}</span></div>`).join("")}
+   <div class="scm-grp">Checkpoints<span class="cnt">${CKPT.length}</span></div>${CKPT.slice(0, 6).map((c) => `<div class="scm-row" style="cursor:default"><span class="ic">${svg("history")}</span><span class="nm">${esc(c.label)}</span><span class="ra" style="display:flex"><button title="${ts('restore')}" data-action="restore-ckpt" data-on="${c.id}">↶</button></span></div>`).join("") || `<div class="sec-empty">${ts('noCkptAuto')}</div>`}
    <div class="scm-grp">Routing</div>${Object.keys(ROUTE).map(r => `<div class="kv"><span class="pdot" style="background:${PROV[bridge.provFor(r)].col}"></span>${ROLE[r]}<span class="v">${PROV[bridge.provFor(r)].name}</span></div>`).join("")}</div>`;
   // ── decoração v4 (Equipa / Backlog / Studio) ──
   const sec = $("#pane-codev .sections");
