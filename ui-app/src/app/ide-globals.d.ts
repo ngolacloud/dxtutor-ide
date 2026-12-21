@@ -17,7 +17,6 @@ declare global {
   const openGraph: (h?: string) => void;
   const runSprint: (s: number) => unknown;
   const runTask: (c: string) => unknown;
-  const selText: () => string;
   const setLocale: (l: string) => void;
   const togglePanel: () => void;
   const toggleSide: () => void;

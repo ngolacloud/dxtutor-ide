@@ -394,12 +394,11 @@ echo "== A9 · só os ficheiros da lista publicam no window (fecho da U7) =="
 # import, pelo store ou pelo registo `app/services.ts`. A lista só encolhe — quando um ficheiro deixa de publicar,
 # sai daqui (o A9 avisa).
 A9_ALLOW="
-  app/boot-steps.ts app/commands.ts app/globals.ts app/store/agent.ts app/store/config.ts
+  app/boot-steps.ts app/commands.ts app/store/agent.ts app/store/config.ts
   app/store/registry.ts app/store/storage.ts boot.ts features/board.ts
   features/board/infrastructure/legacy-bridge.ts features/codereview.ts
   features/codereview/infrastructure/legacy-bridge.ts features/codev.ts
   features/codev/infrastructure/legacy-bridge.ts features/debug/infrastructure/legacy-bridge.ts
-  features/editor.ts
   features/i18n.ts features/infra.ts
   features/palette.ts features/panel/index.ts features/scm.ts
   features/scm/infrastructure/legacy-bridge.ts features/shell.ts features/studio.ts

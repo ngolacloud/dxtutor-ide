@@ -33,8 +33,9 @@ describe("browser (sem pasta)", () => {
     expect(calls).toEqual([]);
   });
 
-  it("clicar num símbolo vai para a linha (sem onclick inline)", () => {
-    const go = vi.spyOn(w, "gotoLine").mockImplementation(() => {});
+  it("clicar num símbolo vai para a linha (sem onclick inline)", async () => {
+    const { services } = await import("../src/app/services");
+    const go = vi.spyOn(services.editor!, "gotoLine").mockImplementation(() => {});
     w.openPath(LX);
     const hit = outline().querySelector<HTMLElement>(".s-hit")!;
     expect(hit.getAttribute("onclick")).toBe(null);

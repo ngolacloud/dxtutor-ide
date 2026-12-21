@@ -33,7 +33,6 @@ import { runProject } from "../app/run-keys";
 interface LegacyGlobals {
   FS: Record<string, { content: string; orig: string | null }>;
   short: (p: string) => string;
-  gotoLine: (line: number) => void;
   show: (id: string | null) => void;
 }
 const G = window as unknown as LegacyGlobals;
@@ -63,7 +62,7 @@ function openPath(p: string, line?: number): void {
     return;
   }
   openTab({ id: p, title: p.split("/").pop() as string, kind: "file", path: p });
-  if (line) G.gotoLine(line);
+  if (line) services.editor!.gotoLine(line);
 }
 
 function openFile(name: string): void {

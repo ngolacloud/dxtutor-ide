@@ -1,6 +1,7 @@
 // U4d1 (ADR-0004): a «shell» da janela em features/shell.ts.
 import { beforeEach, expect, it, vi } from "vitest";
 import { bootApp } from "./harness";
+import { hd } from "../src/core";
 
 let w: Window & Record<string, any>;
 let SHM: any; // eslint-disable-line @typescript-eslint/no-explicit-any — o módulo da cadeia do bootApp (U7f)
@@ -58,5 +59,5 @@ it("badges conta as alterações por commitar e marca a execução do Co-Dev", a
 
 it("buildActivity desenha um botão por ACTS; hd é o cabeçalho partilhado do core", async () => {
   expect(document.querySelectorAll("#activity .act").length).toBe((await import("../src/boot")).ACTS.length);
-  expect(w.hd("Título", "<b>x</b>")).toBe('<div class="side-hd"><span class="t">Título</span><span class="acts"><b>x</b></span></div>');
+  expect(hd("Título", "<b>x</b>")).toBe('<div class="side-hd"><span class="t">Título</span><span class="acts"><b>x</b></span></div>');
 });

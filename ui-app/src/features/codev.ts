@@ -60,7 +60,6 @@ import {
   runState,
   runLabel,
   agCtl,
-  waiting,
   ask,
   tl,
   hunkReview,
@@ -190,7 +189,7 @@ function newChatWithCtx() { _newChatBase(); Object.assign(CTX, { turns: 0, last:
 
 /* publica no window os helpers de transcript/UI (donos agora do chat-view) + a cola local
    de modos/providers, p/ o resíduo app.ts, os onclick inline e as outras features (board) */
-Object.assign(window, { user, card, waiting, ask });
+Object.assign(window, { user, card, ask });
 
 /* o doTool com o gate de direitos do harness acima: exportado (ADR-0004, U7k — era publicado no window, que só os
    testes liam). O motor de missões guionadas e os cenários de demonstração foram removidos (ADR-0006, R1b). */
