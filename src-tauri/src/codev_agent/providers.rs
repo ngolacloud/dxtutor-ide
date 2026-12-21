@@ -98,7 +98,8 @@ pub fn default_model(provider: &str) -> &'static str {
     match provider {
         "codex" => "gpt-4.1",
         "gemini" => "gemini-2.5-flash",
-        "ollama" => "qwen2.5-coder:14b",
+        // a Qwen with native tool calls: `qwen2.5-coder` writes the call as JSON text and the agent never acts
+        "ollama" => "qwen3.5:9b",
         // the gateway has routes, not models: the person picks one (no default)
         "gateway" => "",
         _ => anthropic::DEFAULT_MODEL,

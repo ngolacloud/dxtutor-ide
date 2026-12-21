@@ -530,7 +530,7 @@ const PROV: Record<string, { name: string; vendor: string; model: string; ep: st
   claude:{name:'Claude',vendor:'Anthropic',model:'claude-opus-5-5',ep:'https://api.anthropic.com',on:true,col:'var(--accent-hover)'},
   gemini:{name:'Gemini',vendor:'Google',model:'gemini-pro',ep:'https://generativelanguage.googleapis.com',on:true,col:'var(--blue)'},
   codex:{name:'Codex',vendor:'OpenAI',model:'gpt-codex',ep:'https://api.openai.com',on:true,col:'var(--green)'},
-  ollama:{name:'Ollama',vendor:'local',model:'qwen2.5-coder:14b',ep:'http://localhost:11434',on:true,local:true,col:'var(--purple)'},
+  ollama:{name:'Ollama',vendor:'local',model:'qwen3.5:9b',ep:'http://localhost:11434',on:true,local:true,col:'var(--purple)'},
 };
 const CHAT: unknown[]=[];
 const RUN={active:false,paused:false,stop:false,pend:null,abort:null,label:'',t0:0};

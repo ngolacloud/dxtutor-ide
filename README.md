@@ -44,7 +44,7 @@ As chaves ficam em `keys.json` na pasta de configuração da aplicação (só le
 | Gemini | `GEMINI_API_KEY` | endpoint compatível com OpenAI da Google |
 | Ollama | — (local, `http://localhost:11434`) | OpenAI Chat Completions |
 
-O modelo e o endpoint de cada provedor editam-se nas Definições (por omissão: `claude-opus-5-5`, `gpt-4.1`, `gemini-2.5-flash`, `qwen2.5-coder:14b`).
+O modelo e o endpoint de cada provedor editam-se nas Definições (por omissão: `claude-opus-5-5`, `gpt-4.1`, `gemini-2.5-flash`, `qwen3.5:9b`).
 
 ## O que é real e o que continua a ser protótipo
 
@@ -191,7 +191,8 @@ A CSP só permite scripts da própria aplicação; o protótipo usa scripts e ha
   visível, compactação automática de conversas longas e fallback do servidor; a primeira
   resposta de outro provedor diz o que falta. Modelos do Ollama sem suporte a ferramentas
   (ex.: `gemma2:2b`) passam sozinhos ao modo de texto; para o agente completo usa um com
-  ferramentas (`qwen2.5-coder`, `llama3.1`, `qwen3`).
+  chamadas de ferramentas nativas (`qwen3.5:9b`, o de omissão, `qwen3`, `llama3.1`). O `qwen2.5-coder` diz que as
+  tem, mas escreve a chamada como texto JSON e o agente não age.
 - **Board → agente.** Num cartão do Board, «⚡ Agente» entrega a issue ao Co-Dev: investiga,
   propõe um plano para aprovares e implementa.
 - **Voltar ao harness antigo do Co-Dev.** Na consola da página:
