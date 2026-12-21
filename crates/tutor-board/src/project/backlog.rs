@@ -574,17 +574,10 @@ pub fn validate_plan(d: &Draft, plan: &Plan) -> Vec<String> {
     p
 }
 
-/// The description an issue is created with: the draft's, and the Studio component it implements.
+/// The description an issue is created with: the draft's, and the evidence of one already built. The Studio
+/// component goes to its own column (ADR-0014 P4a).
 fn description_of(i: &DraftIssue, lang: &str) -> String {
-    let c = i.component.trim();
     let mut parts: Vec<String> = vec![i.description.trim().to_string()];
-    if !c.is_empty() {
-        parts.push(if lang == "pt" {
-            format!("Componente do Studio: {c}")
-        } else {
-            format!("Studio component: {c}")
-        });
-    }
     if let Some(e) = &i.done {
         parts.push(evidence_text(e, lang));
     }
@@ -742,7 +735,7 @@ impl ProjectStore {
                 (_, s) => s,
             };
             tx.execute(
-                "UPDATE issues SET story_as = ?3, story_want = ?4, story_so = ?5, scope = ?6, deps = ?7, updated = ?8 WHERE root = ?1 AND key = ?2",
+                "UPDATE issues SET story_as = ?3, story_want = ?4, story_so = ?5, scope = ?6, deps = ?7, updated = ?8, component = ?9 WHERE root = ?1 AND key = ?2",
                 params![
                     root,
                     keys[r],
@@ -751,7 +744,8 @@ impl ProjectStore {
                     i.story_so.trim(),
                     json(&scope),
                     json(&deps),
-                    now
+                    now,
+                    i.component.trim()
                 ],
             )?;
         }
@@ -1157,16 +1151,28 @@ mod tests {
     }
 
     #[test]
-    fn the_component_goes_into_the_description() {
-        let mut i = issue("B1", "x");
-        i.component = "orders-api".into();
-        i.description = "Build it.".into();
+    fn the_component_goes_into_its_own_column() {
+        let mut s = ProjectStore::in_memory().unwrap();
+        let mut d = draft();
+        d.issues[0].component = " orders-api ".into();
+        d.issues[0].description = "Build it.".into();
+        s.create_from_backlog("/w", "ana", 1, &d, &Plan::default(), "en", false, false)
+            .unwrap();
+        let p = s.load("/w", 2).unwrap();
+        let i = p
+            .issues
+            .iter()
+            .find(|i| i.title == d.issues[0].title)
+            .unwrap();
         assert_eq!(
-            description_of(&i, "pt"),
-            "Build it.\n\nComponente do Studio: orders-api"
+            (i.component.as_str(), i.description.as_str()),
+            ("orders-api", "Build it.")
         );
-        i.description.clear();
-        assert_eq!(description_of(&i, "en"), "Studio component: orders-api");
+        assert!(p
+            .issues
+            .iter()
+            .filter(|x| x.key != i.key)
+            .all(|x| x.component.is_empty()));
     }
 
     fn built(r: &str, title: &str, files: &[&str], tests: &[&str]) -> DraftIssue {

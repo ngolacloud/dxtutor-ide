@@ -105,6 +105,8 @@ pub struct Issue {
     pub assignee: String,
     pub pair: String,
     pub epic: String,
+    /// The Studio component it implements (ADR-0014 P4a, migration 25); empty: none.
+    pub component: String,
     pub cos: String,
     pub blocked: Option<String>,
     pub rank: f64,
@@ -576,6 +578,9 @@ pub enum Op {
         pair: Option<String>,
         #[serde(default)]
         epic: Option<String>,
+        /// The Studio component it implements; empty: none.
+        #[serde(default)]
+        component: Option<String>,
         #[serde(default)]
         cos: Option<String>,
         #[serde(default, deserialize_with = "double")]
@@ -2234,6 +2239,7 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
             assignee,
             pair,
             epic,
+            component,
             cos,
             blocked,
             ready,
@@ -2326,6 +2332,10 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
             if let Some(e) = &epic {
                 set("epic", e)?;
                 changed.push("épico");
+            }
+            if let Some(v) = &component {
+                set("component", &v.trim())?;
+                changed.push("componente");
             }
             if let Some(v) = &cos {
                 one_of(v, &COS, "classe de serviço")?;
@@ -3474,7 +3484,7 @@ fn read_project(c: &Connection, root: &str) -> Result<Project, ProjectError> {
     let mut st = c.prepare(
         "SELECT key, title, kind, priority, points, assignee, pair, epic, cos, blocked, rank, state, sprint, ready, description, branch, dod_done, created, updated,
                 story_as, story_want, story_so, scope, deps, ready_by, attempts, criteria_report, template_version, budget_usd,
-                functional_by, functional_at, functional_note, dor_done, requirements
+                functional_by, functional_at, functional_note, dor_done, requirements, component
          FROM issues WHERE root = ?1 ORDER BY rank, key",
     )?;
     let issues = st
@@ -3490,6 +3500,7 @@ fn read_project(c: &Connection, root: &str) -> Result<Project, ProjectError> {
                 assignee: r.get(5)?,
                 pair: r.get(6)?,
                 epic: r.get(7)?,
+                component: r.get(34)?,
                 cos: r.get(8)?,
                 blocked: r.get(9)?,
                 rank: r.get(10)?,
