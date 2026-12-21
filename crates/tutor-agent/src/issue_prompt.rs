@@ -279,7 +279,7 @@ pub fn methodology_block(m: &Methodology, lang: &str) -> String {
 pub struct IssueLinks {
     pub branch: Option<String>,
     pub epic: String,
-    /// The Studio component the issue belongs to (none is stored yet: phase 4).
+    /// The Studio component the issue implements (`issues.component`, ADR-0014 P4a).
     pub component: Option<String>,
     /// The issues that must be Done first, with their title and state.
     pub deps: Vec<DepRef>,

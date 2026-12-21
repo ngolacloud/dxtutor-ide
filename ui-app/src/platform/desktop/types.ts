@@ -76,13 +76,11 @@ declare global {
   const PROV: Record<string, Prov>;
   const ENVS: Envs;
   var ACTIVE: string;
-  const rel: (t: number) => string;
   const stOf: (p: string) => unknown;
   const use: (p: string, tok: number) => void;
   const goPane: (p: string) => void;
   let SAMPLE: ((input: string | SampleMsg[], o?: SampleOpts) => Promise<SampleOutput>) | null;
   // Globais function-declaradas (vivem no window): re-atribuíveis a partir do módulo.
-  var termRefreshPrompt: () => void;
   var card: (w: string, html: string) => { el: HTMLElement; bd: HTMLElement; tools: HTMLElement };
   var commit: (msg?: string, author?: string) => unknown;
   var checkout: (b: string, create?: boolean) => boolean;

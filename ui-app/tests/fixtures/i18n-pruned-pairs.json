@@ -1494,5 +1494,205 @@
 [
 "A calcular os relatórios a partir do histórico…",
 "Computing the reports from the history…"
+],
+[
+"O Co-Dev decide o que é seguro e reversível; pergunta-te quando a confiança é baixa.",
+"Co-Dev decides what is safe and reversible; it asks you when confidence is low."
+],
+[
+"Entendo requisitos, proponho arquitectura, escrevo, testo, avalio o meu próprio trabalho e corrijo-o — contigo a orientar.",
+"I understand requirements, propose architecture, write, test, evaluate my own work and fix it — with you steering."
+],
+[
+"Explica o ficheiro activo",
+"Explain the active file"
+],
+[
+"Pergunta livre — respondida pelo Claude ao vivo.",
+"Free question — answered by Claude live."
+],
+[
+"Criados automaticamente antes de cada missão e de cada correcção.",
+"Created automatically before each mission and each correction."
+],
+[
+"Modelo para a conversa…",
+"Model for the conversation…"
+],
+[
+"Guardadas neste browser. Chaves e endpoints reais ficam no keychain da aplicação — aqui servem para mostrar o contrato.",
+"Saved in this browser. Real keys and endpoints live in the application keychain — here they only show the contract."
+],
+[
+"Modelos e provedores",
+"Models and providers"
+],
+[
+"Ligar / desligar",
+"Turn on / off"
+],
+[
+"Chave de API",
+"API key"
+],
+[
+"guardada no keychain",
+"stored in the keychain"
+],
+[
+"Chave (não é necessária)",
+"Key (not needed)"
+],
+[
+"Routing por papel",
+"Routing by role"
+],
+[
+"requisitos, arquitectura, plano",
+"requirements, architecture, plan"
+],
+[
+"escreve e edita código",
+"writes and edits code"
+],
+[
+"testes, lint, auto-avaliação",
+"tests, lint, self-evaluation"
+],
+[
+"escolhe entre propostas",
+"chooses between proposals"
+],
+[
+"autocomplete e dados sensíveis",
+"autocomplete and sensitive data"
+],
+[
+"Se o provedor de um papel estiver desligado, o Co-Dev recorre ao primeiro que estiver ligado.",
+"If the provider for a role is off, Co-Dev falls back to the first one that is on."
+],
+[
+"Autonomia",
+"Autonomy"
+],
+[
+"Tu decides tudo: respostas, proposta, plano, cada edição e cada comando.",
+"You decide everything: answers, proposal, plan, every edit and every command."
+],
+[
+"Autónomo de ponta a ponta, com auto-avaliação e correcção. Só pára para push e acções destrutivas.",
+"Autonomous end to end, with self-evaluation and correction. It only stops for push and destructive actions."
+],
+[
+"Responder a perguntas de clarificação",
+"Answer clarification questions"
+],
+[
+"Co-Dev se confiança ≥ #%; senão pergunta",
+"Co-Dev if confidence ≥ #%; otherwise it asks"
+],
+[
+"Co-Dev; abaixo de #% assume a opção reversível e assinala",
+"Co-Dev; below #% it takes the reversible option and flags it"
+],
+[
+"Escolher entre propostas dos modelos",
+"Choose between the models' proposals"
+],
+[
+"tu, com recomendação do juiz",
+"you, with the judge's recommendation"
+],
+[
+"juiz",
+"judge"
+],
+[
+"Aprovar o plano",
+"Approve the plan"
+],
+[
+"automático",
+"automatic"
+],
+[
+"Editar ficheiros",
+"Edit files"
+],
+[
+"aprovas cada edição",
+"you approve each edit"
+],
+[
+"automático, com diff",
+"automatic, with diff"
+],
+[
+"Terminal: testes, build, lint",
+"Terminal: tests, build, lint"
+],
+[
+"aprovas",
+"you approve"
+],
+[
+"Terminal: outros comandos",
+"Terminal: other commands"
+],
+[
+"Corrigir depois de falhar a auto-avaliação",
+"Fix after failing self-evaluation"
+],
+[
+"automático (máx. #)",
+"automatic (max. #)"
+],
+[
+"Commit local",
+"Local commit"
+],
+[
+"Push e acções destrutivas",
+"Push and destructive actions"
+],
+[
+"aprovas — sempre",
+"you approve — always"
+],
+[
+"Tudo o que o Co-Dev fez, decidiu e pode desfazer.",
+"Everything Co-Dev did, decided and can undo."
+],
+[
+"Criados antes de cada missão e de cada correcção.",
+"Created before each mission and each correction."
+],
+[
+"Uso por provedor",
+"Usage by provider"
+],
+[
+"# chamadas · #k tokens",
+"# calls · #k tokens"
+],
+[
+"Restaurar ficheiros",
+"Restore files"
+],
+[
+"Restaurar",
+"Restore"
+],
+[
+"Pára a missão primeiro",
+"Stop the mission first"
+],
+[
+"sem papel",
+"no role"
+],
+[
+"(estimativa)",
+"(estimate)"
 ]
 ]

@@ -71,7 +71,7 @@ async function syncGit(): Promise<void> {
   COMMITS.length = 0;
   order.slice(0, 6).forEach(h => COMMITS.push({ h, m: c[h].m }));
   try { $("#st-branch-l")!.textContent = BRANCH; } catch { /* sem status bar */ }
-  try { termRefreshPrompt(); } catch { /* sem terminal */ }
+  try { services.terminal!.termRefreshPrompt(); } catch { /* sem terminal */ }
   try { rerender("graph"); } catch { /* sem graph */ }
   refresh(false, true);
 }

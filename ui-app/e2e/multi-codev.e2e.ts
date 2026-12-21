@@ -9,7 +9,7 @@
 
    Phase 3 (`{ worktrees: true }`): the folder is a git repository, so a second issue gets its own worktree
    after the shared approval dialog (the exact command), starts even when it overlaps (the claims decide),
-   its hunks stay out of the editor (the review bar names its branch and opens the proposal read-only), and
+   its hunks are decided in a tab of their own, named after the branch, and never over the main tree's file, and
    the strip shows the branch and, after it closes, the worktree left without a session. */
 import { test, expect, type Page } from "@playwright/test";
 
@@ -217,7 +217,7 @@ test("two Co-Devs at once: a session per issue, the strip switches the chat and 
   await expect(page.locator("#ag-codevs")).toHaveCount(0);
 });
 
-test("phase 3: a second Co-Dev gets its own worktree (approved), starts despite an overlap, and its hunks stay out of the editor", async ({ page }) => {
+test("phase 3: a second Co-Dev gets its own worktree (approved), starts despite an overlap, and its hunks stay out of the main tree's file", async ({ page }) => {
   await boot(page, { worktrees: true });
   await page.locator('#activity .act[title="Project"]').click();
 
@@ -239,12 +239,21 @@ test("phase 3: a second Co-Dev gets its own worktree (approved), starts despite 
   expect((await calls(page, "codev_agent_start"))[1]).toMatchObject({ issue: "DX-2", worktree: true });
   await expect(page.locator("#ag-msgs")).toContainText("Working on DX-2");
   await expect(page.locator("#ag-codevs .cdv-card.sel .cdv-wt")).toHaveText("⎇ feature/dx-2-pay");
-  // its hunks are another tree's: the review bar names the branch, the editor shows none
+  // its hunks are another tree's: the review bar names the branch and (W3) they are decided in the worktree's own tab
   await expect(page.locator("#ag-msgs .hk-where")).toContainText("feature/dx-2-pay");
-  await expect(page.locator(".hk-bar [data-action='hunk-accept']")).toHaveCount(0);
+  await expect(page.locator(".tab.active")).toContainText("pay.rs · feature/dx-2-pay");
+  await expect(page.locator(".hk-bar [data-action='hunk-accept']")).toHaveCount(1);
   // E1: the session in view is followed live — the file it is writing is read once and shown read-only
   await expect.poll(async () => (await calls(page, "codev_worktree_file")).length).toBe(1);
   expect((await calls(page, "codev_worktree_file"))[0]).toEqual({ root: "/proj", key: "DX-2", path: "src/b/pay.rs" });
+  // the main tree's file at the same path is not the one it writes: opened, it shows the text on disk and no bar
+  await page.evaluate(() => {
+    const w = window as unknown as { FS: Record<string, unknown>; openPath: (p: string) => void };
+    w.openPath(Object.keys(w.FS).find((k) => k.endsWith("src/b/pay.rs"))!);
+  });
+  await expect(page.locator(".tab.active")).not.toContainText("feature/dx-2-pay");
+  await expect(page.locator("#ed-ta")).toHaveValue("pub fn pay() {}\n");
+  await expect(page.locator(".hk-bar")).toHaveCount(0);
   await page.locator("#ag-msgs .hk-gate .gb").nth(2).click();
   await expect.poll(async () => (await calls(page, "codev_worktree_file")).length).toBe(2);
   expect((await calls(page, "codev_worktree_file"))[1]).toEqual({ root: "/proj", key: "DX-2", path: "src/b/pay.rs" });

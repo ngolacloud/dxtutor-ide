@@ -19,5 +19,12 @@ export function bindActions(d: Deploy): void {
     "deploy:canary-unwaive": { click: (c) => { c.stop(); d.unwaiveCanary(c.on); } },
     "deploy:promote": { click: () => { void d.promoteCanary(); } },
     "deploy:abort": { click: () => { void d.abortCanary(); } },
+    /* the blue-green (ADR-0015) */
+    "deploy:green-start": { click: () => { void d.startGreen(); } },
+    "deploy:green-refresh": { click: () => { void d.refreshGreen(); } },
+    "deploy:green-switch": { click: () => { void d.switchGreen(); } },
+    "deploy:green-back": { click: () => { void d.backGreen(); } },
+    "deploy:green-finish": { click: () => { void d.finishGreen(); } },
+    "deploy:green-discard": { click: () => { void d.discardGreen(); } },
   });
 }

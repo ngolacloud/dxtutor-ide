@@ -66,7 +66,6 @@ declare global {
     short: (p: string) => string;
     stOf: (p: string) => string;
     GIT: GitState;
-    rel: (t: number) => string;
     /* feature `diff`: corpo do renderer da tab `diff` (VIEW.diff → window.renderDiffView). */
     /* feature `changelog` (harvest da ui-next): vista «O que mudou e porquê» = timeline
        git. A fonte de dados é window-resolved para a bridge poder trocar o simulado
@@ -88,9 +87,8 @@ declare global {
        hoodCmd/reviewFindings) são publicadas por `Object.assign(window,…)` sem entrada
        aqui — só o resíduo @ts-nocheck de v6.ts as chama por nome livre. As entradas
        abaixo são fachadas que a feature CONSOME doutras features/do monólito (o `symbols` lê-se por
-       `services.explorer` desde a U7p12): `selText` (editor.ts), `updateAgentUI` (codev.ts), `composeServices`
+       `services.explorer` desde a U7p12 e o `selText` por `services.editor` desde a U7p14): `updateAgentUI` (codev.ts), `composeServices`
        (stack.ts). */
-    selText: () => string;
     updateAgentUI: () => void;
     SD: StudioDesign;
     setMode: (m: string) => void;

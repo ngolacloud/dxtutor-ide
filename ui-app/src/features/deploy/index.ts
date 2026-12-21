@@ -37,7 +37,14 @@ export const deploy = makeDeploy({
 });
 
 let host: HTMLElement | null = null;
-const paint = (): void => { if (host && host.isConnected) host.innerHTML = renderDeploy(t, deploy.state(), isDesktop() && !!B.root()); };
+/** Redesenha sem perder o sítio: o `.dp` é quem tem o scroll, e cada linha do rollout e cada passo o recriam. */
+const paint = (): void => {
+  if (!host || !host.isConnected) return;
+  const top = host.querySelector(".dp")?.scrollTop ?? 0;
+  host.innerHTML = renderDeploy(t, deploy.state(), isDesktop() && !!B.root());
+  const dp = host.querySelector(".dp");
+  if (dp && top) dp.scrollTop = top;
+};
 VIEW.deploy = (_t, h) => { host = h; paint(); if (isDesktop()) void deploy.loadRecent(); };
 deploy.subscribe(paint);
 bindActions(deploy);

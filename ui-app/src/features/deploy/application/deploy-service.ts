@@ -5,9 +5,11 @@
    rolls out (lines arrive as they come) and records it. No DOM, no window.
    The canary (NOTAS-r23 point 4) is the Strategy step made real: the backend says what can be canaried and
    with what share, starting it touches no stable workload, the analysis says what its pods and the
-   project's metrics are doing, and promote/abort are two more approved, audited steps. */
-import { canaryBlocking, stillBlocking } from "../domain/rules";
-import type { CanaryAnalysis, CanaryPlan, DeployPlan, DeployRecord } from "../domain/types";
+   project's metrics are doing, and promote/abort are two more approved, audited steps.
+   The blue-green (ADR-0015): the whole new version beside the one that serves, without traffic; the switch, the way
+   back, the finish and the discard are each approved with the backend's own commands. */
+import { canaryBlocking, greenCan, stillBlocking, STRATEGIES, type Strategy } from "../domain/rules";
+import type { CanaryAnalysis, CanaryPlan, DeployPlan, DeployRecord, GreenPlan, GreenState } from "../domain/types";
 import type { DeployPort, HumanPort, WorldPort } from "./ports";
 
 export type Say = (key: string, params?: Record<string, string | number>) => string;
@@ -15,7 +17,7 @@ export type Say = (key: string, params?: Record<string, string | number>) => str
 export interface DeployState {
   env: string | null;
   plan: DeployPlan | null;
-  busy: "plan" | "rollout" | "canary" | null;
+  busy: "plan" | "rollout" | "canary" | "green" | null;
   error: string | null;
   waivers: Record<string, string>;
   lines: string[];
@@ -24,7 +26,7 @@ export interface DeployState {
   recent: DeployRecord[];
   open: string | null;
   /* ── the canary (NOTAS-r23 point 4) ── */
-  strategy: "rolling" | "canary";
+  strategy: Strategy;
   /** the share asked for; each workload gets the share its pod counts allow */
   share: number;
   period: string;
@@ -33,6 +35,11 @@ export interface DeployState {
   /** it is running: what its pods and the project's metrics say */
   analysis: CanaryAnalysis | null;
   canaryWaivers: Record<string, string>;
+  /* ── the blue-green (ADR-0015) ── */
+  /** what the green side of this plan would be — null until the strategy is blue-green */
+  green: GreenPlan | null;
+  /** the green side as the cluster has it, and the commands of each next step */
+  greenState: GreenState | null;
 }
 
 const msg = (e: unknown): string => (e instanceof Error ? e.message : typeof e === "object" && e && "message" in e ? String((e as { message: unknown }).message) : String(e));
@@ -42,14 +49,15 @@ export function makeDeploy(deps: { deploy: DeployPort; world: WorldPort; human: 
   const st: DeployState = {
     env: null, plan: null, busy: null, error: null, waivers: {}, lines: [], record: null, recent: [], open: null,
     strategy: "rolling", share: 25, period: "15m", canary: null, analysis: null, canaryWaivers: {},
+    green: null, greenState: null,
   };
   const subs = new Set<() => void>();
   const emit = (): void => { subs.forEach((f) => f()); };
 
   deploy.onOutput((id, line) => {
-    // a canary's abort has no plan behind it (the cluster is the truth), so it sends an empty id
+    // a canary's abort and a blue-green's way back have no plan behind them (the cluster is the truth), so they send an empty id
     const mine = st.plan && (id === st.plan.id || id === "");
-    if (mine && (st.busy === "rollout" || st.busy === "canary")) { st.lines.push(line); emit(); }
+    if (mine && st.busy !== null && st.busy !== "plan") { st.lines.push(line); emit(); }
   });
 
   async function loadRecent(): Promise<void> {
@@ -63,12 +71,13 @@ export function makeDeploy(deps: { deploy: DeployPort; world: WorldPort; human: 
   async function plan(env: string): Promise<void> {
     const root = world.root();
     if (!root || st.busy) return;
-    Object.assign(st, { env, plan: null, busy: "plan", error: null, waivers: {}, lines: [], record: null, open: null, canary: null, analysis: null, canaryWaivers: {} });
+    Object.assign(st, { env, plan: null, busy: "plan", error: null, waivers: {}, lines: [], record: null, open: null, canary: null, analysis: null, canaryWaivers: {}, green: null, greenState: null });
     emit();
     try { st.plan = await deploy.plan(root, world.target(env)); }
     catch (e) { st.error = msg(e); }
     st.busy = null; emit();
     if (st.plan && st.strategy === "canary") await planCanary();
+    if (st.plan && st.strategy === "blue-green") await planGreen();
   }
   function open(env: string): void { world.openTab(); void plan(env); }
 
@@ -120,12 +129,12 @@ export function makeDeploy(deps: { deploy: DeployPort; world: WorldPort; human: 
   }
 
   async function setStrategy(s: string): Promise<void> {
-    const want = s === "canary" ? "canary" : "rolling";
-    if (st.strategy === want) return;
-    st.strategy = want;
-    if (want === "rolling") { st.canary = null; st.analysis = null; st.canaryWaivers = {}; emit(); return; }
+    const want = STRATEGIES.find((x) => x === s) ?? "rolling";
+    if (st.strategy === want || st.busy) return;
+    Object.assign(st, { strategy: want, canary: null, analysis: null, canaryWaivers: {}, green: null, greenState: null });
     emit();
-    await planCanary();
+    if (want === "canary") await planCanary();
+    if (want === "blue-green") await planGreen();
   }
 
   async function setShare(v: string): Promise<void> {
@@ -140,6 +149,7 @@ export function makeDeploy(deps: { deploy: DeployPort; world: WorldPort; human: 
     st.period = v.trim(); emit();
     if (st.analysis) { await refreshCanary(); return; }
     if (st.strategy === "canary") await planCanary();
+    if (st.strategy === "blue-green") await refreshGreen();
   }
 
   /** Starts the canary: the shared dialog with the exact commands. The stable workload is not touched. */
@@ -230,12 +240,118 @@ export function makeDeploy(deps: { deploy: DeployPort; world: WorldPort; human: 
     st.busy = null; emit();
   }
 
+  /* ── the blue-green. What may have a green side, when the traffic moves and what may be deleted are the
+     backend's rules, asked again there at each step. ── */
+
+  const givenWaivers = (p: DeployPlan) => Object.entries(st.waivers).filter(([g]) => p.waivable.includes(g)).map(([gate, reason]) => ({ gate, reason }));
+
+  /** What the green side would be, and whether the cluster already has one. Reads only. */
+  async function planGreen(): Promise<void> {
+    const p = st.plan;
+    if (!p) return;
+    st.error = null;
+    const [plan] = await Promise.all([deploy.greenPlan(p.id).catch((e) => { st.error = msg(e); return null; }), refreshGreen()]);
+    if (st.plan !== p || st.strategy !== "blue-green") return;
+    st.green = plan; emit();
+  }
+
+  async function refreshGreen(): Promise<void> {
+    const p = st.plan, root = world.root();
+    if (!p || !root) return;
+    try {
+      const s = await deploy.greenStatus(root, world.target(p.env), st.period, p.deployments);
+      if (st.plan === p && st.strategy === "blue-green") st.greenState = s;
+    } catch (e) { st.error = msg(e); st.greenState = null; }
+    emit();
+  }
+
+  /** One approved step: the dialog with the backend's commands, the call, and the cluster read again. */
+  async function greenStep<R>(o: { title: string; commands: string[]; gated: boolean; busy?: "green" | "rollout"; run: (root: string, p: DeployPlan, confirm: string | null, reason: string | null) => Promise<R>; done: (r: R, p: DeployPlan) => void }): Promise<void> {
+    const p = st.plan, root = world.root();
+    if (!p || !root || st.busy) return;
+    if (o.gated && stillBlocking(p, st.waivers).length) return;
+    const prod = o.gated && p.env === "production", waived = o.gated ? givenWaivers(p) : [];
+    const d = await human.approve({
+      title: say(o.title, { v: p.version.slice(0, 10), env: p.env }),
+      command: o.commands.join("\n") + (waived.length ? `\n# ${say("waivedList", { l: waived.map((w) => `${w.gate} (${w.reason})`).join(", ") })}` : ""),
+      scope: say("scope", { ctx: p.context, ns: p.namespace }),
+      destructive: prod, reasonRequired: prod, confirmText: prod ? "production" : undefined,
+    });
+    if (!d.approved) return;
+    st.busy = o.busy ?? "green"; st.lines = []; st.error = null; emit();
+    let failed: string | null = null;
+    try { o.done(await o.run(root, p, prod ? "production" : null, d.reason || null), p); }
+    catch (e) { failed = msg(e); }
+    st.busy = null; emit();
+    // a step that failed half-way is exactly when the cluster has to be read again
+    await refreshGreen();
+    if (failed) { st.error = failed; emit(); }
+  }
+
+  /** Prepares the green side. Nothing that serves is touched. */
+  async function startGreen(): Promise<void> {
+    const g = st.green;
+    if (!g || g.blocked || !greenCan(st.greenState, g.version).start) return;
+    await greenStep({
+      title: "greenStartWhat", commands: g.commands, gated: true,
+      run: (root, p, _c, reason) => deploy.greenStart(root, p.id, reason, givenWaivers(p)),
+      done: (r, p) => { st.green = r; human.toast(say("greenPrepared", { env: p.env })); },
+    });
+  }
+
+  /** Sends all the traffic to the green side (production: typed, with a reason). */
+  async function switchGreen(): Promise<void> {
+    const s = st.greenState, p = st.plan;
+    if (!s || !p || !greenCan(s, p.version).switch) return;
+    await greenStep({
+      title: "greenSwitchWhat", commands: s.switchCommands, gated: true,
+      run: (root, q, c, reason) => deploy.greenSwitch(root, q.id, c, reason, givenWaivers(q)),
+      done: (_r, q) => human.toast(say("greenSwitched", { env: q.env })),
+    });
+  }
+
+  /** Sends the traffic back. No gate and no typed word: it returns to what was serving. */
+  async function backGreen(): Promise<void> {
+    const s = st.greenState, p = st.plan;
+    if (!s || !p || !greenCan(s, p.version).back) return;
+    await greenStep({
+      title: "greenBackWhat", commands: s.backCommands, gated: false,
+      run: (root, q, _c, reason) => deploy.greenBack(root, world.target(q.env), reason),
+      done: (r) => human.toast(say("greenWentBack", { l: r.join(", ") || "—" })),
+    });
+  }
+
+  /** The workload itself goes to the new version with the traffic on green; then green is deleted. */
+  async function finishGreen(): Promise<void> {
+    const s = st.greenState, p = st.plan;
+    if (!s || !p || !greenCan(s, p.version).finish) return;
+    await greenStep({
+      title: "greenFinishWhat", commands: [...s.finishCommands, ...p.commands, ...s.discardCommands], gated: true, busy: "rollout",
+      run: (root, q, c, reason) => deploy.greenFinish(root, q.id, c, reason, givenWaivers(q)),
+      done: (r, q) => { st.record = r; human.toast(say(r.ok ? "deployedOk" : "deployedFailed", { env: q.env, step: r.failedStep ?? "" })); },
+    });
+    void loadRecent();
+  }
+
+  async function discardGreen(): Promise<void> {
+    const s = st.greenState, p = st.plan;
+    if (!s || !p || !greenCan(s, p.version).discard) return;
+    await greenStep({
+      title: "greenDiscardWhat", commands: s.discardCommands, gated: false,
+      run: (root, q, _c, reason) => deploy.greenDiscard(root, world.target(q.env), reason),
+      done: (r) => human.toast(say("greenDiscarded", { l: r.join(", ") || "—" })),
+    });
+    // the plan said «name-taken» while it existed
+    if (!st.error && !st.record) await planGreen();
+  }
+
   return {
     state: (): DeployState => st,
     subscribe: (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; },
     open, plan, waive, unwaive, rollout, loadRecent,
     setStrategy, setShare, setPeriod, planCanary, startCanary, refreshCanary, promoteCanary, abortCanary,
     waiveCanary, unwaiveCanary,
+    planGreen, refreshGreen, startGreen, switchGreen, backGreen, finishGreen, discardGreen,
     toggle: (id: string) => { st.open = st.open === id ? null : id; emit(); },
     recent: (): DeployRecord[] => st.recent,
   };

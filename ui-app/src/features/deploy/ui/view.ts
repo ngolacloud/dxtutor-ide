@@ -2,9 +2,9 @@
    Eight steps, each with its checks and their status («not installed» / «not connected» never green); waivers with a
    reason; the exact commands; the rollout's lines; the record. Actions: data-action="deploy:…" + data-on. No window. */
 import { esc } from "../../../core";
-import { PERIODS, SHARES, canaryBlocking, foundLine, gateTone, preflightGates, pct, secretGates, short, stepTone, stepGates, stillBlocking, STEPS, workloadShare, type Step } from "../domain/rules";
+import { PERIODS, SHARES, canaryBlocking, foundLine, gateTone, greenCan, greenFoundLine, greenOther, greenWorkloadLine, preflightGates, pct, secretGates, short, stepTone, stepGates, stillBlocking, STEPS, workloadShare, type Step } from "../domain/rules";
 import type { DeployState } from "../application/deploy-service";
-import type { CanaryAnalysis, DeployPlan, DeployRecord, Gate, GateStatus } from "../domain/types";
+import type { CanaryAnalysis, CanaryPoint, DeployPlan, DeployRecord, Gate, GateStatus, GreenState } from "../domain/types";
 import type { DeployKey } from "./messages";
 
 export type T = (k: DeployKey, p?: Record<string, string | number>) => string;
@@ -38,34 +38,43 @@ function stepBody(t: T, s: Step, st: DeployState, p: DeployPlan): string {
         + (left.length ? `<div class="dp-verdict bad">${esc(t("blockedBy", { l: left.join(", ") }))}</div>` : `<div class="dp-verdict ok">${t("ready")}</div>`)
         + `<div class="dp-bar">${st.strategy === "canary"
           ? canaryBar(t, st, p, left.length > 0)
+          : st.strategy === "blue-green"
+          ? greenBar(t, st, p, left.length > 0)
           : btn("rollout", st.busy === "rollout" ? t("deploying") : t("deploy"), "", p.env === "production" ? "btn danger" : "btn", !!left.length || st.busy !== null || !!st.record)}</div>`;
     }
     case "rollout": return (st.analysis && st.analysis.found.length ? canaryView(t, st, st.analysis) : "")
+      + (st.greenState && st.greenState.found.length ? greenView(t, p, st.greenState) : "")
       + (st.lines.length ? `<pre class="dp-out notr">${esc(st.lines.join("\n"))}</pre>` : "");
     case "record": return st.record ? recRow(t, st.record) : "";
   }
 }
 
-const opt = (on: string, label: string, hint: string, chosen: boolean, off = false): string =>
-  `<label class="dp-opt${off ? " off" : ""}"${off ? "" : ` data-action="deploy:strategy" data-on="${esc(on)}"`}>`
+const opt = (on: string, label: string, hint: string, chosen: boolean): string =>
+  `<label class="dp-opt" data-action="deploy:strategy" data-on="${esc(on)}">`
   + `<input type="radio"${chosen ? " checked" : ""} disabled> ${label}<span class="dp-dim">${esc(hint)}</span></label>`;
 
-/** The Strategy step: rolling or canary (blue-green is not built), and what the canary would be. */
+const periodPicks = (t: T, st: DeployState): string =>
+  `<div class="dp-kv"><span>${t("period")}</span><span>${PERIODS.map((x) => btn("period", x, x, x === st.period ? "dp-mini on" : "dp-mini")).join("")}</span></div>`;
+const refusals = (t: T, rs: Array<{ deployment: string; code: string; why: string }>): string =>
+  rs.map((r) => `<div class="dp-gate g-warn"><span class="dp-st notr">${esc(r.code)}</span><span class="dp-dim notr">${esc(t("canaryRefused", { d: r.deployment, why: r.why }))}</span></div>`).join("");
+
+/** The Strategy step: rolling, canary or blue-green, and what the chosen one would do. */
 function strategyBody(t: T, st: DeployState): string {
   const chosen = st.strategy;
   const head = opt("rolling", t("rolling"), t("rollingWhat"), chosen === "rolling")
     + opt("canary", t("canary"), t("canaryWhat"), chosen === "canary")
-    + opt("blue-green", t("blueGreen"), "", false, true);
+    + opt("blue-green", t("blueGreen"), t("blueGreenWhat"), chosen === "blue-green");
+  if (chosen === "blue-green") return head + periodPicks(t, st) + `<div class="dp-dim">${t("greenHow")}</div>` + greenPlanView(t, st);
   if (chosen !== "canary") return head;
   const picks = `<div class="dp-kv"><span>${t("share")}</span><span>${SHARES.map((s) => btn("share", `${s}%`, String(s), s === st.share ? "dp-mini on" : "dp-mini")).join("")}</span></div>`
-    + `<div class="dp-kv"><span>${t("period")}</span><span>${PERIODS.map((x) => btn("period", x, x, x === st.period ? "dp-mini on" : "dp-mini")).join("")}</span></div>`;
+    + periodPicks(t, st);
   const cp = st.canary;
   const body = !cp
     ? `<div class="dp-dim">${t("canaryPlanning")}</div>`
     : cp.blocked
       ? `<div class="dp-verdict bad">${esc(t("canaryBlocked", { why: cp.blocked }))}</div>`
       : cp.workloads.map((w) => `<div class="dp-kv"><span class="notr">${esc(w.deployment)}</span><span class="notr">${esc(t("canaryOf", { canary: w.canary, share: workloadShare(w), service: w.service }))}</span></div>`).join("")
-        + (cp.refusals.length ? cp.refusals.map((r) => `<div class="dp-gate g-warn"><span class="dp-st notr">${esc(r.code)}</span><span class="dp-dim notr">${esc(t("canaryRefused", { d: r.deployment, why: r.why }))}</span></div>`).join("") : "")
+        + refusals(t, cp.refusals)
         + (cp.notCanaried.length ? `<div class="dp-dim notr">${esc(t("canaryNotCanaried", { l: cp.notCanaried.join(", ") }))}</div>` : "")
         + `<pre class="dp-cmds notr">${esc(cp.commands.join("\n"))}</pre>`;
   return head + picks + `<div class="dp-dim">${t("canaryNoRouting")}</div>` + body;
@@ -100,6 +109,48 @@ function canaryView(t: T, st: DeployState, a: CanaryAnalysis): string {
   const held = canaryBlocking(a, st.canaryWaivers);
   const verdict = `<div class="dp-verdict ${a.verdict === "healthy" ? "ok" : "bad"}">${t("canaryRunning")} · ${t(VERDICT[a.verdict] ?? "vUnknown")}${a.found.length ? ` · ${esc(pct(a.found.reduce((n, f) => n + f.ready, 0) / Math.max(1, a.found.reduce((n, f) => n + f.desired, 0))))}` : ""}</div>`;
   return verdict + rows + points + (held.length ? `<div class="dp-dim">${esc(t("canaryHeld", { l: held.join(", ") }))}</div>` : "");
+}
+
+const PHASE: Record<string, DeployKey> = { waiting: "phWaiting", live: "phLive", mixed: "phMixed" };
+
+/** What the green side would be — or, when the cluster already has one, where to look. */
+function greenPlanView(t: T, st: DeployState): string {
+  const s = st.greenState, g = st.green;
+  if (s && s.found.length) return `<div class="dp-verdict ok">${t(PHASE[s.phase] ?? "phMixed")}</div>`;
+  if (!g) return st.error ? "" : `<div class="dp-dim">${t("canaryPlanning")}</div>`;
+  if (g.blocked) return `<div class="dp-verdict bad">${esc(t("greenBlocked", { why: g.blocked }))}</div>` + refusals(t, g.refusals);
+  return g.workloads.map((w) => `<div class="dp-kv"><span class="notr">${esc(w.deployment)}</span><span class="notr">${esc(greenWorkloadLine(w))}</span></div>`).join("")
+    + refusals(t, g.refusals)
+    + (g.notIncluded.length ? `<div class="dp-dim notr">${esc(t("greenNotIncluded", { l: g.notIncluded.join(", ") }))}</div>` : "")
+    + `<pre class="dp-cmds notr">${esc(g.commands.join("\n"))}</pre>`;
+}
+
+/** The next steps, by where the traffic is. */
+function greenBar(t: T, st: DeployState, p: DeployPlan, blocked: boolean): string {
+  const s = st.greenState, can = greenCan(s, p.version), idle = st.busy === null;
+  if (!s || !s.found.length) {
+    const ok = !!s && !!st.green && !st.green.blocked && !blocked && idle && !st.record;
+    return btn("green-start", st.busy === "green" ? t("greenPreparing") : t("greenStart"), "", "btn", !ok);
+  }
+  const strong = p.env === "production" ? "btn danger" : "btn";
+  return (s.phase !== "live" ? btn("green-switch", t("greenSwitch"), "", strong, !can.switch || blocked || !idle)
+      : btn("green-finish", st.busy === "rollout" ? t("deploying") : t("greenFinish"), "", strong, !can.finish || blocked || !idle || !!st.record))
+    + (can.back ? btn("green-back", t("greenBack"), "", "btn ghost", !idle) : "")
+    + (can.discard ? btn("green-discard", t("greenDiscard"), "", "btn ghost", !idle) : "")
+    + btn("green-refresh", t("canaryRefresh"), "", "btn ghost", !idle);
+}
+
+const pointRow = (t: T, pt: CanaryPoint): string =>
+  `<div class="dp-gate g-${pt.status === "ok" ? "ok" : pt.status === "failed" ? "blocked" : "warn"}"><span class="dp-st">${t(ST[pt.status])}</span><b class="notr">${esc(pt.id)}</b><span class="dp-dim notr">${esc(pt.summary)}</span></div>`
+  + (pt.detail ? `<div class="dp-gd"><pre class="notr">${esc(pt.detail)}</pre></div>` : "");
+
+/** The green side, in the Rollout step: where the traffic is, its pods and what the metrics say. */
+function greenView(t: T, p: DeployPlan, s: GreenState): string {
+  const other = greenOther(s, p.version);
+  return `<div class="dp-verdict ${s.ready && !other ? "ok" : "bad"}">${t(PHASE[s.phase] ?? "phMixed")}</div>`
+    + (other ? `<div class="dp-verdict bad">${esc(t("greenOtherVersion", { v: other }))}</div>` : "")
+    + s.found.map((f) => `<div class="dp-kv"><span class="notr">${esc(f.deployment)}</span><span class="notr">${esc(greenFoundLine(f))}</span></div>`).join("")
+    + s.points.map((pt) => pointRow(t, pt)).join("");
 }
 
 function recRow(t: T, r: DeployRecord): string {

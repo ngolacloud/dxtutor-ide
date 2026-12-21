@@ -66,8 +66,8 @@ facade_writes() {
 # fachadas (ADR-0004, «U7p — correcção da medida»). Daqui para a frente só desce.
 # U7p7 (2026-12-15): a superfície `publish({…})` da feature `ext` e o `window.EXS` saíram (158 → 135).
 # U7p16a (2026-12-21): o `gitInit`, o `changes`, o `commitGit` e o `renderScmPane` saíram da superfície do scm
-# (120 → 116). Há fatias irmãs a descer o mesmo número ao mesmo tempo (U7p14, U7p15): a última a entrar mede
-# outra vez com `bash scripts/ui-metrics.sh` e escreve o número conjunto.
+# (109 → 105, medido depois da U7p14 entrar na develop). A U7p15 (#405) desce o mesmo número por outros nomes:
+# a que entrar depois mede outra vez com `bash scripts/ui-metrics.sh` e escreve o número conjunto.
 # U7p8 (2026-12-15): o `hlLine` da syntax e o `checkpoint` saíram (135 → 133).
 # U7p9 (2026-12-15): o `openIssue` das tasks e o `openDiff` do diff saíram (133 → 131).
 # U7p10 (2026-12-16): o `openLesson` e o `nextLesson` do Learning Track saíram (131 → 129).
@@ -75,7 +75,8 @@ facade_writes() {
 # U7p12 (2026-12-16): o `buildExplorer`, o `symbols` e o `fIcon` do explorador saíram (126 → 123).
 # U7p13 (2026-12-16): a equipa do harness (`AGENTS`) saiu (123 → 122).
 # C1 do ADR-0011 (2026-12-16): a medida no develop 94507284 já dava 120 com o baseline em 122; o baseline acompanha-a.
-metric "globais publicadas no window (U3/U4/U7)" 116 0 \
+# U7p14 (2026-12-21): o editor e o prompt do terminal pelo registo, e cinco nomes sem leitor, saíram (120 → 109).
+metric "globais publicadas no window (U3/U4/U7)" 105 0 \
   "$(( $(window_assigns) + $(published_names) + $(surface_names) + $(facade_writes) ))"
 # só atributos de verdade (o valor abre com aspas, escapadas ou não): a prosa — p.ex. o achado da
 # revisão «<img src=x onerror=…>» — não conta (U5e)
@@ -89,7 +90,8 @@ metric "script-src com 'unsafe-inline' no CSP (U5)" 0 0 \
 # ADR-0011 C2a (2026-12-16): os 258 pares cujos dois textos já não estão em nenhum código, index.html, Rust,
 # curso, registo ou template (só no motor ou num catálogo) saíram para tests/fixtures/i18n-pruned-pairs.json (927 → 669).
 # ADR-0011 C2b: os 38 do quadro, do backlog, das releases e dos relatórios do Project passaram ao catálogo PROJECT_VIEW_MESSAGES (669 → 631).
-metric "pares de texto do motor de tradução (U6)" 631 0 \
+# ADR-0011 C2c: os 50 das Definições, do Gestor de missões, dos modos e da entrada do Co-Dev passaram ao catálogo CODEV_SETTINGS_MESSAGES (631 → 581).
+metric "pares de texto do motor de tradução (U6)" 581 0 \
   "$(( $(grep -o '"\], \["' "$SRC/features/i18n.ts" | count) + 1 ))"
 metric "invoke cru inv(\"…\") fora de platform/ (U2)" 0 0 \
   "$(grep -rhoE '\binv\("' "$SRC" --include=*.ts --exclude-dir=platform | count)"

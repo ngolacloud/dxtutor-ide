@@ -104,21 +104,31 @@ pub async fn deploy_rollout(
     reason: Option<String>,
     waivers: Vec<Waiver>,
 ) -> Result<tutor_board::project::deploys::DeployRecord, String> {
-    roll(app, root, plan_id, confirm, reason, waivers, None).await
+    roll(app, root, plan_id, confirm, reason, waivers, Way::Rolling).await
 }
 
-/// The rollout both the plain deploy and a canary's promote go through: the plan checked again, the
-/// human's decision audited BEFORE anything runs, the lines as they come, the record, and the result
-/// audited. `canary`: the analysis that let the promote through and the waivers it needed — then the
-/// canary is deleted after the stable workload is on the new version.
-async fn roll(
+/// What the rollout ends: nothing before it, a canary, or a blue-green switch.
+pub(super) enum Way {
+    Rolling,
+    /// the analysis that let the promote through and the waivers it needed; the canary is deleted after the
+    /// stable workload is on the new version
+    Canary(Box<deploy::canary::Analysis>, Vec<(String, String)>),
+    /// the blue side is brought to the new version with the traffic on green, the Services return to it, and
+    /// only then the green side is deleted
+    Green,
+}
+
+/// The rollout the plain deploy, a canary's promote and a blue-green's finish go through: the plan checked
+/// again, the human's decision audited BEFORE anything runs, the lines as they come, the record, and the
+/// result audited.
+pub(super) async fn roll(
     app: AppHandle,
     root: String,
     plan_id: String,
     confirm: Option<String>,
     reason: Option<String>,
     waivers: Vec<Waiver>,
-    canary: Option<(deploy::canary::Analysis, Vec<(String, String)>)>,
+    way: Way,
 ) -> Result<tutor_board::project::deploys::DeployRecord, String> {
     let w: Vec<(String, String)> = waivers
         .iter()
@@ -147,8 +157,8 @@ async fn roll(
             )
         }
     );
-    let label = match &canary {
-        Some((a, cw)) => format!(
+    let label = match &way {
+        Way::Canary(a, cw) => format!(
             "{label} · promoting the canary ({}{})",
             a.verdict,
             if cw.is_empty() {
@@ -163,12 +173,13 @@ async fn roll(
                 )
             }
         ),
-        None => label,
+        Way::Green => format!("{label} · finishing the blue-green"),
+        Way::Rolling => label,
     };
-    let action = if canary.is_some() {
-        "canary-promote"
-    } else {
-        "rollout"
+    let action = match &way {
+        Way::Canary(..) => "canary-promote",
+        Way::Green => "green-finish",
+        Way::Rolling => "rollout",
     };
     crate::board::audit_backend(&app, &root, "deploy", action, &label, reason.as_deref()).map_err(
         |e| {
@@ -180,13 +191,28 @@ async fn roll(
     )?;
     let app2 = app.clone();
     let id = plan_id.clone();
+    let green = matches!(way, Way::Green);
     let result = tauri::async_runtime::spawn_blocking(move || {
-        deploy::rollout(&id, &tools(), &w, &mut |line| {
+        let mut on = |line: &str| {
             let _ = app2.emit(
                 "deploy://output",
                 serde_json::json!({"planId": id, "line": line}),
             );
-        })
+        };
+        if green {
+            let (p, root, target, manifests) = deploy::check(&id, &tools(), &w)?;
+            if let Err(e) = deploy::green::settle(&tools(), &p, &root, &target, &manifests, &mut on)
+            {
+                on(&e);
+                return Ok(deploy::Rollout {
+                    plan: p,
+                    waivers: w.clone(),
+                    ok: false,
+                    failed_step: Some("blue side".into()),
+                });
+            }
+        }
+        deploy::rollout(&id, &tools(), &w, &mut on)
     })
     .await
     .map_err(|e| format!("deploy task failed: {e}"))??;
@@ -215,36 +241,41 @@ async fn roll(
         reason: reason.clone(),
         ..Default::default()
     };
-    // the canary goes only after the stable workload is on the new version; if the rollout failed it
-    // STAYS, because it is still serving its share and the human may want to abort it on purpose
-    if canary.is_some() && result.ok {
+    // the canary (or the green side) goes only after the stable workload is on the new version; if the rollout
+    // failed it STAYS, because it may still be serving and taking it away is the human's decision
+    if result.ok && !matches!(way, Way::Rolling) {
         let (app2, root2) = (app.clone(), root.clone());
         let (target, version) = (target.clone(), result.plan.version.clone());
         let gone = tauri::async_runtime::spawn_blocking(move || {
-            deploy::canary::remove(
-                &tools(),
-                &PathBuf::from(root2.trim()),
-                &target,
-                &version,
-                &mut |l| {
-                    let _ = app2.emit(
-                        "deploy://output",
-                        serde_json::json!({"planId": plan_id, "line": l}),
-                    );
-                },
-            )
+            let root = PathBuf::from(root2.trim());
+            let mut on = |l: &str| {
+                let _ = app2.emit(
+                    "deploy://output",
+                    serde_json::json!({"planId": plan_id, "line": l}),
+                );
+            };
+            if green {
+                deploy::green::discard(&tools(), &root, &target, &mut on)
+            } else {
+                deploy::canary::remove(&tools(), &root, &target, &version, &mut on)
+            }
         })
         .await
         .map_err(|e| format!("deploy task failed: {e}"))?;
+        let (what, done) = if green {
+            ("green side", "green-removed")
+        } else {
+            ("canary", "canary-removed")
+        };
         let _ = crate::board::audit_backend(
             &app,
             &root,
             "deploy",
-            "canary-removed",
+            done,
             &match &gone {
-                Ok(names) if names.is_empty() => "no canary left to delete".to_string(),
+                Ok(names) if names.is_empty() => format!("no {what} left to delete"),
                 Ok(names) => names.join(", "),
-                Err(e) => format!("the canary is still there: {e}"),
+                Err(e) => format!("the {what} is still there: {e}"),
             },
             None,
         );
@@ -450,7 +481,7 @@ pub async fn deploy_canary_promote(
         confirm,
         reason,
         waivers,
-        Some((analysis, cw)),
+        Way::Canary(Box::new(analysis), cw),
     )
     .await
 }

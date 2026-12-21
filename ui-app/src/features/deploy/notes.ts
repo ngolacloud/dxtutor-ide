@@ -6,8 +6,8 @@ export const DEPLOY_NOTES: FeatureNotes = {
   title: "Deploy guiado — staging e produção",
   summary:
     "Staging e produção mudam-se só pelo deploy guiado: oito passos (destino, identidade, segredos, verificações, estratégia, aprovar, rollout, registo), cada verificação com o seu estado, e o bloqueio decidido no backend. Os segredos não viajam com os manifestos: o cluster lê-os do Vault.",
-  code: ["crates/tutor-platform/src/deploy.rs", "src-tauri/src/commands/deploy.rs", "crates/tutor-board/src/project/deploys.rs", "ui-app/src/features/deploy/"],
-  updated: "2026-12-03",
+  code: ["crates/tutor-platform/src/deploy.rs", "src-tauri/src/commands/deploy.rs", "src-tauri/src/commands/deploy_green.rs", "crates/tutor-board/src/project/deploys.rs", "ui-app/src/features/deploy/"],
+  updated: "2026-12-21",
   actions: [
     {
       title: "Planear um deploy",
@@ -27,7 +27,7 @@ export const DEPLOY_NOTES: FeatureNotes = {
         "Com `kubeCreds` declarado, o backend pede ao Vault uma credencial curta para o cluster (`<mount>/creds/<role>`) e TODAS as chamadas ao cluster — as verificações, incluindo o ensaio da política de admissão, o rollout e o canary — correm com ela, num kubeconfig temporário 0600 que leva o teu cluster e o certificado dele mas nunca a tua credencial; o token nunca vai na linha de comandos. No fim da operação a credencial é revogada e o ficheiro apagado. Os comandos que aprovas continuam a nomear o teu kubeconfig.",
         "A verificação «credentials» nunca tem excepção: o Vault não emitir, ou o cluster recusar o token, bloqueia o deploy — voltar à tua identidade em silêncio é precisamente o que isto evita. Sem `kubeCreds`, fica «ignorada» e o deploy corre com o teu kubeconfig, como antes.",
       ],
-      limits: ["Blue-green ainda não.", "O `dx-secret-check` aparece «não disponível» até a imagem existir."],
+      limits: ["O `dx-secret-check` aparece «não disponível» até a imagem existir."],
       covers: ["deploy:plan", "deploy:toggle", "cmd:Deploy: Guided Deploy to Staging or Production"],
     },
     {
@@ -70,6 +70,31 @@ export const DEPLOY_NOTES: FeatureNotes = {
         "Sem fonte de métricas, a análise diz só o que os pods dizem.",
       ],
       covers: ["deploy:strategy", "deploy:share", "deploy:period", "deploy:canary-start", "deploy:canary-refresh", "deploy:canary-waive", "deploy:canary-unwaive", "deploy:promote", "deploy:abort"],
+    },
+    {
+      title: "Blue-green: as duas versões lado a lado",
+      where: ["Deploy › Estratégia › «Blue-green»", "Deploy › Aprovar"],
+      what: "Põe a versão nova INTEIRA (`<nome>-dxt-green`, com tantos pods como a que está a servir) ao lado da actual, sem receber tráfego. Quando está pronta, mandas todo o tráfego de uma vez — e, se correr mal, volta tudo atrás de uma vez.",
+      howTo: [
+        "Em «Estratégia» escolhe «Blue-green»; vês o que vai ser preparado, por que Services passa o tráfego e o que não pode, com o motivo.",
+        "«Preparar a versão nova…» cria-a ao lado e espera que fique pronta: ninguém a usa ainda.",
+        "«Mandar o tráfego…» muda os Services para ela (em produção pede motivo e «production»). O painel mostra os pods e a taxa de erro do serviço.",
+        "«Voltar atrás…» devolve o tráfego à versão que estava a servir; está sempre disponível enquanto não concluíres.",
+        "«Concluir…» passa o próprio workload para a versão nova, devolve-lhe o tráfego e apaga a cópia. «Deitar fora…» apaga a versão preparada, só quando não está a servir.",
+      ],
+      flow: [
+        "O tráfego muda por UM rótulo do selector do Service: os pods da versão nova nascem com outro valor nesse rótulo, por isso nenhum Service lhes manda nada até tu mandares.",
+        "Só muda com todos os pods prontos e da versão deste plano — nenhuma excepção abre isso. Cada mudança confirma primeiro o valor que substitui; se um Service falhar, os que já tinham mudado voltam atrás.",
+        "Ao concluir, os manifestos saem com o tráfego ainda na versão nova (todos menos esses Services); só com o workload pronto é que os Services voltam para ele, e só depois a cópia é apagada. Se falhar a meio, o tráfego fica onde está.",
+        "O backend recusa, com o motivo: um workload sem Deployment a servir ou sem Service, Services sem um rótulo em comum, um NetworkPolicy que escolhe os pods por esse rótulo, um volume persistente (duas versões a escrever), outro workload atrás do mesmo Service, um canary a correr ou o nome já usado.",
+        "O cluster é a verdade: a versão preparada encontra-se pelo rótulo `dxtutor.io/green`, mesmo depois de fechar e abrir a IDE. Cada passo vai ao registo de auditoria antes e com o resultado.",
+      ],
+      limits: [
+        "Precisa de espaço no cluster para o dobro dos pods enquanto dura.",
+        "O registo do deploy (histórico, coluna «environments» do commit) escreve-se ao concluir; mandar o tráfego fica na auditoria.",
+        "Aplicar os manifestos por outra via a meio devolve o tráfego à versão que estava a servir.",
+      ],
+      covers: ["deploy:green-start", "deploy:green-switch", "deploy:green-back", "deploy:green-finish", "deploy:green-discard", "deploy:green-refresh"],
     },
   ],
 };

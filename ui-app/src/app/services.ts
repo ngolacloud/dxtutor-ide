@@ -18,6 +18,7 @@ import type * as Shell from "../features/shell";
 import type * as Menus from "../features/menus";
 import type * as Explorer from "../features/explorer";
 import type * as Terminal from "../features/terminal";
+import type * as Editor from "../features/editor";
 import type * as Theme from "../features/theme";
 import type * as Infra from "../features/infra";
 import type * as Scm from "../features/scm";
@@ -58,8 +59,12 @@ export interface Services {
   menus: Pick<typeof Menus, "closeMenus" | "buildMenubar">;
   /** a árvore, o Outline, os símbolos e os ícones (features/explorer.ts): quem avalia antes (U7l, U7p12) */
   explorer: Pick<typeof Explorer, "syncTree" | "drawOutline" | "markActive" | "buildExplorer" | "symbols" | "fIcon">;
-  /** o comando do terminal com a porta desktop (features/terminal.ts), da ponte do Co-Dev (U7m) */
-  terminal: Pick<typeof Terminal, "termExec" | "echo" | "echoCmd" | "newInput">;
+  /** o comando do terminal com a porta desktop (features/terminal.ts), da ponte do Co-Dev (U7m); o prompt outra vez, da
+   *  ponte do scm e do checkpoint (U7p14) */
+  terminal: Pick<typeof Terminal, "termExec" | "echo" | "echoCmd" | "newInput" | "termRefreshPrompt">;
+  /** o pintor (com os breakpoints e a linha do depurador), o ir para a linha, a posição na barra de estado e a selecção
+   *  (features/editor.ts): quem avalia antes dele e as pontes (U7p14) */
+  editor: Pick<typeof Editor, "gotoLine" | "stPos" | "selText"> & { paintEd: typeof Editor.paintEdFull };
   /** os temas (features/theme.ts), lidos pelo config ao restaurar (U7m) */
   theme: Pick<typeof Theme, "THEMES">;
   /** o runtime, o desenho do pane e o contexto do projecto (features/infra.ts): o stack, a equipa e a ponte da ext (U7p2) */

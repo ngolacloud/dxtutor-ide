@@ -12,7 +12,7 @@
    (`ACTS`/`OVERFLOW`, `getVar`/`setVar`, `hydrate`, `closeMenus`, `scrollTerm`,
    `openSettings`, `changes`) lê-se em runtime pela fachada `G`. */
 
-import { $, $$, hd, svg, toast, esc, hhmm } from "../core";
+import { $, $$, svg, toast, esc, hhmm } from "../core";
 import { agentStore } from "../app/store/agent";
 import { layoutStore } from "../app/store/layout";
 import { RP } from "../app/store/registry";
@@ -203,7 +203,7 @@ function mkRz(el: HTMLElement, v: string, base: number, min: number, max: number
 }
 
 /* publicação transitória no window (o monólito, o v6 e os onclick inline usam por nome) */
-Object.assign(window, { hd, log, goPane, toggleSide, togglePanel, setPanelTab });
+Object.assign(window, { log, goPane, toggleSide, togglePanel, setPanelTab });
 
 export { RP, setVar, getVar, hydrate, log, badges, sideOpen, setPane, goPane, toggleSide, togglePanel, setPanelTab, buildActivity, openOverflow, mkRz };
 /* o que o boot, os separadores e a ponte do Co-Dev lêem — avaliam antes (ADR-0004, U7h) */

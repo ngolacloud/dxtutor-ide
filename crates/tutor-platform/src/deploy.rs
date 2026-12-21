@@ -16,7 +16,7 @@
 //! - **The rule** ([`blockers`]): a failed check always blocks; in production «not installed» and «not
 //!   connected» block too, unless waived with a reason. It is checked again when the rollout starts,
 //!   with the HEAD, the manifests and the plan's age.
-//! - **Rollout:** rolling (canary/blue-green later): the namespace, `kubectl apply -f -` of the
+//! - **Rollout:** rolling ([`canary`] and [`green`] are the other two strategies): the namespace, `kubectl apply -f -` of the
 //!   manifests without the Secrets, the version annotation, `rollout status` of each Deployment.
 
 use std::collections::HashMap;
@@ -37,6 +37,7 @@ use crate::vault;
 pub mod canary;
 // NOTAS-r23 point 4: the short-lived cluster credentials Vault issues for an environment
 pub mod creds;
+pub mod green;
 
 pub use creds::KubeCreds;
 
@@ -507,7 +508,7 @@ pub struct DeployPlan {
     /// the `Secret` objects not applied (the cluster reads them from Vault)
     pub secrets_from_vault: Vec<String>,
     pub gates: Vec<Gate>,
-    /// `rolling` (canary and blue-green come later)
+    /// `rolling`: what [`rollout`] does (a [`canary`] and a [`green`] end in it)
     pub strategy: String,
     pub blockers: Vec<String>,
     pub waivable: Vec<String>,
@@ -1374,6 +1375,22 @@ pub struct Rollout {
     /// the waived checks and their reasons
     pub waivers: Vec<(String, String)>,
     pub failed_step: Option<String>,
+}
+
+/// A kept plan as it is, with no verdict: to show what a strategy would do (reads only). Whatever writes goes
+/// through [`check`].
+pub fn kept(id: &str) -> Result<(DeployPlan, PathBuf, Target, String), String> {
+    let all = plans().lock().unwrap();
+    let k = all
+        .get(id)
+        .filter(|k| k.at.elapsed() <= PLAN_TTL)
+        .ok_or("this plan is no longer kept: plan the deploy again")?;
+    Ok((
+        k.plan.clone(),
+        k.root.clone(),
+        k.target.clone(),
+        k.manifests.clone(),
+    ))
 }
 
 /// The plan a rollout would use, checked again: still kept, same HEAD, same manifests, and not blocked

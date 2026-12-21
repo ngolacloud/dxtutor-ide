@@ -84,7 +84,7 @@ export function boardIssues(p: Project, f: Filters): Issue[] {
   const q = f.q.trim().toLowerCase();
   return p.issues.filter((i) => {
     if (sprint && i.sprint !== sprint.id) return false;
-    if (q && !`${i.key} ${i.title} ${i.epic} ${i.assignee}`.toLowerCase().includes(q)) return false;
+    if (q && !`${i.key} ${i.title} ${i.epic} ${i.component} ${i.assignee}`.toLowerCase().includes(q)) return false;
     if (f.quick.includes("mine") && i.assignee !== f.me && i.pair !== f.me) return false;
     if (f.quick.includes("bugs") && i.kind !== "bug") return false;
     if (f.quick.includes("blocked") && !i.blocked) return false;

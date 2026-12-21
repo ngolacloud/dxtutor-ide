@@ -46,7 +46,7 @@ export interface OpenTabArg { id: string; title?: string; kind?: string; ext?: s
 export const openTab = (...args: [t: OpenTabArg, act?: boolean]): void => G.openTab(...args);
 
 /* ───── editor / diagnósticos / contexto de projecto ───── */
-export const paintEd = (path: string): void => G.paintEd(path);
+export const paintEd = (path: string): void => services.editor!.paintEd(path);
 export const extOf = (path: string): string => G.extOf(path);
 export const projectContext = (): Array<[string, string]> => services.infra!.projectContext() as Array<[string, string]>;
 export const refresh = (...args: [fromEd?: boolean, force?: boolean]): unknown => window.refresh(...args);

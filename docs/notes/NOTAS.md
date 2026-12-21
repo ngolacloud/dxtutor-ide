@@ -10,7 +10,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 7 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
-- [Project](#project) — 15 acções
+- [Project](#project) — 16 acções
 - [Testes](#testes) — 1 acção
 - [Servidor de linguagem (LSP)](#servidor-de-linguagem-lsp) — 13 acções
 - [Escrever código: pares, aspas e indentação automáticos](#escrever-codigo-pares-aspas-e-indentacao-automaticos) — 1 acção
@@ -18,7 +18,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Ops — infraestrutura, Kubernetes, runbooks e evidências](#ops-infraestrutura-kubernetes-runbooks-e-evidencias) — 12 acções
 - [Platform — a minha fila, revisão de PR de infra e incidentes](#platform-a-minha-fila-revisao-de-pr-de-infra-e-incidentes) — 3 acções
 - [Vault — segredos, sessão e credenciais dinâmicas](#vault-segredos-sessao-e-credenciais-dinamicas) — 3 acções
-- [Deploy guiado — staging e produção](#deploy-guiado-staging-e-producao) — 4 acções
+- [Deploy guiado — staging e produção](#deploy-guiado-staging-e-producao) — 5 acções
 - [Learning Track](#learning-track) — 10 acções
 - [Novo projecto: um projecto completo a partir dos templates do Delonix](#novo-projecto-um-projecto-completo-a-partir-dos-templates-do-delonix) — 1 acção
 - [RUN: correr o projecto como ele diz que corre](#run-correr-o-projecto-como-ele-diz-que-corre) — 5 acções
@@ -1215,6 +1215,7 @@ O Project guarda o trabalho da pasta aberta (issues, sprints, releases, relatór
 | [Definition of Ready do projecto, por issue](#definition-of-ready-do-projecto-por-issue) | Project › painel da issue › secção «Definition of Ready» |
 | [Capacidade da sprint](#capacidade-da-sprint) | Project › Planning › «Add to …» e o cartão da sprint · Project › Backlog › a selecção da sprint |
 | [Mover uma issue (regras do método)](#mover-uma-issue-regras-do-metodo) | Project › Board (arrastar o cartão) · Project › painel da issue › botões de estado |
+| [Componente do Studio na issue](#componente-do-studio-na-issue) | Project › painel da issue › campo «Component» |
 | [Trabalhar com o Co-Dev no método](#trabalhar-com-o-co-dev-no-metodo) | Project › painel da issue › «Work on it with Co-Dev» |
 | [Co-Devs da sprint](#co-devs-da-sprint) | Project › Planning › cartão da sprint, campo «Co-Devs» |
 | [Plano paralelo](#plano-paralelo) | Project › Planning › cartão da sprint, botão «Parallel plan» |
@@ -1326,6 +1327,29 @@ Cada mudança de coluna passa pelas regras do método: um passo de cada vez, lim
 - O trabalho feito à mão, sem alterações do Co-Dev, não tem como provar o teste primeiro: não é verificado.
 
 <sub>Cobre: `pj-col`, `pj-move`</sub>
+
+### Componente do Studio na issue
+
+**Onde:** Project › painel da issue › campo «Component»
+
+Diz a que componente do desenho (Studio de arquitectura) a issue pertence. O backlog gerado a partir do Studio preenche-o; podes mudá-lo no painel da issue. O Co-Dev recebe-o no prompt, com o ramo, o épico e os ficheiros, e a pesquisa do quadro também o encontra.
+
+**Como usar**
+
+1. Abre a issue.
+2. Escreve o nome do componente no campo «Component» (vazio = nenhum).
+
+**Fluxo (por dentro)**
+
+1. O campo manda `update_issue` com `component` (coluna `issues.component`, migração 25); o `/backlog` grava nela o `component` de cada issue do rascunho, que antes ia como uma linha da descrição.
+2. A migração 25 copiou para a coluna a linha «Componente do Studio: …» das issues que já existiam, sem mexer na descrição.
+3. O bloco «Ligações da issue» do prompt (`project_issue_prompt`) escreve «Componente: …».
+
+**Limites**
+
+- É um nome livre: mudar o nome de um componente no Studio não muda as issues.
+
+<sub>Cobre: `pj-field`</sub>
 
 ### Trabalhar com o Co-Dev no método
 
@@ -2656,7 +2680,7 @@ Pede a um motor de segredos (ex.: `database`) credenciais de curta duração. O 
 
 Staging e produção mudam-se só pelo deploy guiado: oito passos (destino, identidade, segredos, verificações, estratégia, aprovar, rollout, registo), cada verificação com o seu estado, e o bloqueio decidido no backend. Os segredos não viajam com os manifestos: o cluster lê-os do Vault.
 
-<sub>Código: `crates/tutor-platform/src/deploy.rs`, `src-tauri/src/commands/deploy.rs`, `crates/tutor-board/src/project/deploys.rs`, `ui-app/src/features/deploy/` · revisto em 2026-12-03</sub>
+<sub>Código: `crates/tutor-platform/src/deploy.rs`, `src-tauri/src/commands/deploy.rs`, `src-tauri/src/commands/deploy_green.rs`, `crates/tutor-board/src/project/deploys.rs`, `ui-app/src/features/deploy/` · revisto em 2026-12-21</sub>
 
 | Acção | Onde |
 |---|---|
@@ -2664,6 +2688,7 @@ Staging e produção mudam-se só pelo deploy guiado: oito passos (destino, iden
 | [Excepções com motivo](#excepcoes-com-motivo) | Deploy › Verificações › «Waive…» |
 | [Fazer o deploy](#fazer-o-deploy) | Deploy › Aprovar › «Deploy…» |
 | [Canary: uma parte dos pods primeiro](#canary-uma-parte-dos-pods-primeiro) | Deploy › Estratégia › «Canary» · Deploy › Aprovar › «Começar o canary…» |
+| [Blue-green: as duas versões lado a lado](#blue-green-as-duas-versoes-lado-a-lado) | Deploy › Estratégia › «Blue-green» · Deploy › Aprovar |
 
 ### Planear um deploy
 
@@ -2689,7 +2714,6 @@ Verifica tudo antes de mudar o que quer que seja: a versão (o commit em HEAD, s
 
 **Limites**
 
-- Blue-green ainda não.
 - O `dx-secret-check` aparece «não disponível» até a imagem existir.
 
 <sub>Cobre: `deploy:plan`, `deploy:toggle`, `cmd:Deploy: Guided Deploy to Staging or Production`</sub>
@@ -2755,6 +2779,36 @@ Em vez de passar o workload inteiro de uma vez, põe a versão nova num Deployme
 - Sem fonte de métricas, a análise diz só o que os pods dizem.
 
 <sub>Cobre: `deploy:strategy`, `deploy:share`, `deploy:period`, `deploy:canary-start`, `deploy:canary-refresh`, `deploy:canary-waive`, `deploy:canary-unwaive`, `deploy:promote`, `deploy:abort`</sub>
+
+### Blue-green: as duas versões lado a lado
+
+**Onde:** Deploy › Estratégia › «Blue-green» · Deploy › Aprovar
+
+Põe a versão nova INTEIRA (`<nome>-dxt-green`, com tantos pods como a que está a servir) ao lado da actual, sem receber tráfego. Quando está pronta, mandas todo o tráfego de uma vez — e, se correr mal, volta tudo atrás de uma vez.
+
+**Como usar**
+
+1. Em «Estratégia» escolhe «Blue-green»; vês o que vai ser preparado, por que Services passa o tráfego e o que não pode, com o motivo.
+2. «Preparar a versão nova…» cria-a ao lado e espera que fique pronta: ninguém a usa ainda.
+3. «Mandar o tráfego…» muda os Services para ela (em produção pede motivo e «production»). O painel mostra os pods e a taxa de erro do serviço.
+4. «Voltar atrás…» devolve o tráfego à versão que estava a servir; está sempre disponível enquanto não concluíres.
+5. «Concluir…» passa o próprio workload para a versão nova, devolve-lhe o tráfego e apaga a cópia. «Deitar fora…» apaga a versão preparada, só quando não está a servir.
+
+**Fluxo (por dentro)**
+
+1. O tráfego muda por UM rótulo do selector do Service: os pods da versão nova nascem com outro valor nesse rótulo, por isso nenhum Service lhes manda nada até tu mandares.
+2. Só muda com todos os pods prontos e da versão deste plano — nenhuma excepção abre isso. Cada mudança confirma primeiro o valor que substitui; se um Service falhar, os que já tinham mudado voltam atrás.
+3. Ao concluir, os manifestos saem com o tráfego ainda na versão nova (todos menos esses Services); só com o workload pronto é que os Services voltam para ele, e só depois a cópia é apagada. Se falhar a meio, o tráfego fica onde está.
+4. O backend recusa, com o motivo: um workload sem Deployment a servir ou sem Service, Services sem um rótulo em comum, um NetworkPolicy que escolhe os pods por esse rótulo, um volume persistente (duas versões a escrever), outro workload atrás do mesmo Service, um canary a correr ou o nome já usado.
+5. O cluster é a verdade: a versão preparada encontra-se pelo rótulo `dxtutor.io/green`, mesmo depois de fechar e abrir a IDE. Cada passo vai ao registo de auditoria antes e com o resultado.
+
+**Limites**
+
+- Precisa de espaço no cluster para o dobro dos pods enquanto dura.
+- O registo do deploy (histórico, coluna «environments» do commit) escreve-se ao concluir; mandar o tráfego fica na auditoria.
+- Aplicar os manifestos por outra via a meio devolve o tráfego à versão que estava a servir.
+
+<sub>Cobre: `deploy:green-start`, `deploy:green-switch`, `deploy:green-back`, `deploy:green-finish`, `deploy:green-discard`, `deploy:green-refresh`</sub>
 
 ---
 

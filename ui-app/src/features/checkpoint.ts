@@ -44,7 +44,7 @@ export function restoreCkpt(id: number, silent?: boolean): void {
   if (el) el.textContent = BRANCH;
   STAGED.clear();
   refresh(false, true);
-  termRefreshPrompt();
+  services.terminal!.termRefreshPrompt();
   log("checkpoint", "restaurado: " + c.label);
   if (!silent) toast("Restaurado: " + c.label);
 }

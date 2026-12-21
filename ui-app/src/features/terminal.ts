@@ -29,12 +29,12 @@ import { desktopPorts } from "../app/desktop"; // marca o ficheiro como MÓDULO 
 function promptBase(): string {return `<span class="pr"><span>${USER}</span><span class="at">@</span><span>${HOST}</span><span class="at">:</span><span class="pth">${cwd.get().join('/')}</span><span class="br"> (${esc(BRANCH)})</span><span class="at">$</span></span> `;}
 window.promptHTML = function(){const d=desktopPorts.terminal;return d?d.promptHTML(promptBase):promptBase();};
 export function newInput(nofocus?:boolean){const t=$('#term'),old=$('#inputwrap');if(old)old.remove();const w=document.createElement('div');w.id='inputwrap';w.className='line inputline';w.innerHTML=promptHTML()+'<input id="cmd" autocomplete="off" spellcheck="false"/>';if(!t)return;t.appendChild(w);const c=$('#cmd');if(c){c.onkeydown=onKey;if(!nofocus)c.focus({preventScroll:true});}scrollTerm();}
-function termRefreshPrompt(){const c=$('#cmd') as HTMLInputElement|null,v=c?c.value:'';newInput(true);const n=$('#cmd') as HTMLInputElement|null;if(n)n.value=v;}
+export function termRefreshPrompt(){const c=$('#cmd') as HTMLInputElement|null,v=c?c.value:'';newInput(true);const n=$('#cmd') as HTMLInputElement|null;if(n)n.value=v;}
 function termExecBase(v: string): unknown {echoCmd(v);const[cmd,...a]=v.trim().split(/\s+/);const xc=XC as Record<string,((a:string[],v:string)=>unknown)|undefined>;let r=null;if(xc[cmd])r=xc[cmd]!(a,v);else echo('<span class="er">'+txe('notFound',{cmd:esc(cmd)})+'</span> <span class="dim">'+txe('notFoundNote')+'</span>');newInput(true);return r;}
 /* o comando com a porta desktop (U4h3): exportado e registado — só a ponte do Co-Dev (avalia antes) o usa (ADR-0004, U7m) */
 export const termExec = function(v: string): unknown {const d=desktopPorts.terminal;return d?d.termExec(v,termExecBase):termExecBase(v);};
 /* o stack (avalia antes) escreve no terminal pelo registo (ADR-0004, U7p1) */
-services.terminal = { termExec, echo, echoCmd, newInput };
+services.terminal = { termExec, echo, echoCmd, newInput, termRefreshPrompt };
 export const XC={
   help(){echo(`<span class="ac">${txt("files")}</span>  <span class="ok">ls</span> <span class="ok">cd</span> <span class="ok">pwd</span> <span class="ok">cat</span> <span class="ok">tree</span>\n<span class="ac">git</span>        <span class="ok">git</span> status | add . | commit -m "msg" | log | branch | checkout &lt;ramo&gt; | diff\n<span class="ac">co-dev</span>     <span class="ok">dx</span> status | modo manual|assist|auto\n<span class="ac">outros</span>     <span class="ok">echo</span> <span class="ok">whoami</span> <span class="ok">date</span> <span class="ok">history</span> <span class="ok">clear</span>`);},
   cat(a:string[]){if(!a[0]){echo('<span class="er">'+txe('catMissing')+'</span>');return;}const rel=cwd.get().slice(4).concat(a[0].split('/')).join('/');const p=FS[rel]?rel:Object.keys(FS).find(k=>k.endsWith('/'+a[0].split('/').pop()));if(!p){echo('<span class="er">'+txe('catNotFound',{file:esc(a[0])})+'</span>');return;}echo(FS[p].content.split('\n').map(l=>hlLine(l,extOf(p))).join('\n'));},
@@ -45,8 +45,6 @@ export const XC={
     if(s==='modo'&&MODES[a[1]]){setMode(a[1]);echo('modo: '+MODES[a[1]].l);return;}
     echo('<span class="dim">dx: status | modo manual|assist|auto</span>');},
 };
-
-Object.assign(window, { termRefreshPrompt });
 
 /* ═════════ U4e (ADR-0004): o terminal emulado de base (era do boot.ts) ═════════
    Os primitivos do ciclo de input (`echo`/`echoCmd`/`scrollTerm`/`termClear`/`termNew`/
@@ -277,4 +275,4 @@ const runPublished = (raw?: string): unknown => { const d = desktopPorts.termina
  *  `termExec` PUBLICADO, que consulta a porta desktop (tarefa num PTY na app). */
 function runTask(c: string): unknown { TG.setPanelTab('terminal'); return termExec(c); }
 
-Object.assign(window, { complete, run: runPublished, runTask });
+Object.assign(window, { run: runPublished, runTask });

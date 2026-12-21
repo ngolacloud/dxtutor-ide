@@ -192,6 +192,26 @@ describe("the Project use case", () => {
   });
 });
 
+describe("ADR-0014 P4a: the issue's Studio component", () => {
+  it("comes from the store (a snapshot without it has none), is searched and is edited in the panel", async () => {
+    const r = raw();
+    (r.issues[0] as Record<string, unknown>).component = "lexer-core";
+    const p = parseProject(r)!;
+    expect(p.issues.map((i) => i.component)).toEqual(["lexer-core", "", ""]);
+    expect(boardIssues(p, { q: "Lexer-Core", quick: [], me: "" }).map((i) => i.key)).toEqual(["PRJ-1"]);
+    const { d } = deps();
+    d.gateway.load = async () => r;
+    const s = makeProjectService(d);
+    await s.open();
+    s.select("PRJ-1");
+    await vi.waitFor(() => expect(s.state().detail).not.toBeNull());
+    const host = document.createElement("div");
+    host.innerHTML = renderProject(s.state(), NOW);
+    const input = host.querySelector<HTMLInputElement>('.pj-issue [data-action="pj-field"][data-on="component"]')!;
+    expect(input.value).toBe("lexer-core");
+  });
+});
+
 describe("the Project markup", () => {
   it("draws the method's columns, WIP over the limit, cards and the inbox count", async () => {
     const { d } = deps();

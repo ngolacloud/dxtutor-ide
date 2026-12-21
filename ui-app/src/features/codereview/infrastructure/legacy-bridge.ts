@@ -51,7 +51,7 @@ export const diagnostics = (): { p: string; line: number; sev: string; msg: stri
 
 /* ───── símbolos do ficheiro / selecção do editor (tipados em `core.ts`) ───── */
 export const symbols = (p: string): Array<{ k: string; n: string; line: number }> => services.explorer!.symbols(p);
-export const selText = (): string => window.selText();
+export const selText = (): string => services.editor!.selText();
 /** A linha (1-based) onde começa a selecção do editor (1 sem editor). */
 export const selLine = (): number => {
   const ta = document.getElementById("ed-ta") as HTMLTextAreaElement | null;

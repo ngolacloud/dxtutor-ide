@@ -6,6 +6,7 @@ import { bootApp } from "./harness";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let w: any;
+let ED: NonNullable<typeof import("../src/app/services").services.editor>; // o editor da cadeia do bootApp (U7p14)
 const KEY = () => w.ROOT + "crates/lexer/src/lib.rs";
 const ta = () => document.getElementById("ed-ta") as HTMLTextAreaElement;
 const gut = () => document.getElementById("ed-gut")!;
@@ -24,7 +25,7 @@ function fromScratch(back?: () => void): { gut: string; hl: string } {
   w.show(w.cur);
   if (back) {
     back();
-    w.paintEd(ta().dataset.path);
+    ED.paintEd(ta().dataset.path!);
   }
   const after = { gut: gut().innerHTML, hl: hl().innerHTML };
   expect(before).toEqual(after);
@@ -33,6 +34,7 @@ function fromScratch(back?: () => void): { gut: string; hl: string } {
 
 beforeEach(async () => {
   w = await bootApp();
+  ED = (await import("../src/app/services")).services.editor!;
   w.LS.set("bps6", []); // the breakpoints are kept in LS, which outlives a test in this jsdom
   w.openPath(KEY());
 });
@@ -70,14 +72,14 @@ describe("o editor pinta só as linhas que mudaram", () => {
   it("as marcas por cima das linhas (breakpoints) seguem o estado depois de uma edição", async () => {
     const { toggleBp } = await import("../src/features/debug");
     toggleBp(KEY(), 2);
-    w.paintEd(KEY());
+    ED.paintEd(KEY());
     expect(gut().children[1].classList.contains("bp")).toBe(true);
     const lines = ta().value.split("\n");
     type([...lines.slice(0, 5), "// nova", ...lines.slice(5)].join("\n"));
-    w.paintEd(KEY());
+    ED.paintEd(KEY());
     expect([...gut().querySelectorAll(".bp")].map((e) => e.textContent)).toEqual(["2"]);
     toggleBp(KEY(), 2);
-    w.paintEd(KEY());
+    ED.paintEd(KEY());
     expect(gut().querySelectorAll(".bp")).toHaveLength(0);
     expect(gut().children[1].hasAttribute("class")).toBe(false);
     fromScratch();
@@ -130,7 +132,7 @@ describe("num ficheiro grande, só as linhas à vista levam o realce", () => {
     const now = { gut: [...gut().children].map((e) => e.outerHTML), hl: [...hl().children].map((e) => e.outerHTML) };
     const sc = document.getElementById("ebody")!;
     Object.defineProperty(sc, "clientHeight", { configurable: true, get: () => 0 });
-    w.paintEd(BIG());
+    ED.paintEd(BIG());
     const full = { gut: [...gut().children].map((e) => e.outerHTML), hl: [...hl().children].map((e) => e.outerHTML) };
     for (const i of [...range(0, 100), ...range(470, 550), 900]) {
       expect(now.hl[i]).toBe(full.hl[i]);
@@ -141,14 +143,14 @@ describe("num ficheiro grande, só as linhas à vista levam o realce", () => {
   it("um breakpoint numa linha fora da vista marca a linha vazia, e segue-a quando aparece", async () => {
     const { toggleBp } = await import("../src/features/debug");
     toggleBp(BIG(), 700);
-    w.paintEd(BIG());
+    ED.paintEd(BIG());
     expect(gut().children[699].classList.contains("bp")).toBe(true);
     expect(gut().children[699].textContent).toBe("");
     scrollTo(690 * 22);
     expect(gut().children[699].textContent).toBe("700");
     expect([...gut().querySelectorAll(".bp")].map((e) => [...gut().children].indexOf(e))).toEqual([699]);
     toggleBp(BIG(), 700);
-    w.paintEd(BIG());
+    ED.paintEd(BIG());
   });
 
   it("escrever numa linha à vista troca só essa linha", () => {
@@ -174,7 +176,7 @@ describe("num ficheiro grande, só as linhas à vista levam o realce", () => {
     const now = [...hl().children].map((e) => e.outerHTML);
     const sc = document.getElementById("ebody")!;
     Object.defineProperty(sc, "clientHeight", { configurable: true, get: () => 0 });
-    w.paintEd(BIG());
+    ED.paintEd(BIG());
     const full = [...hl().children].map((e) => e.outerHTML);
     for (const i of has) expect(now[i]).toBe(full[i]);
   });
