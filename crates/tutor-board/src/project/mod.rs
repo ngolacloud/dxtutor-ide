@@ -858,11 +858,8 @@ static MIGRATED: std::sync::OnceLock<
 /// can lose the last commits, never corrupt the base), and a 5 s `busy_timeout` (two writers wait their turn
 /// instead of failing with `SQLITE_BUSY`). `journal_mode=WAL` is kept in the file.
 pub fn tune(conn: &Connection) -> Result<(), String> {
-    conn.busy_timeout(std::time::Duration::from_secs(5))
-        .map_err(|e| e.to_string())?;
-    let mode: String = conn
-        .query_row("PRAGMA journal_mode=WAL", [], |r| r.get(0))
-        .map_err(|e| e.to_string())?;
+    conn.busy_timeout(BUSY_WAIT).map_err(|e| e.to_string())?;
+    let mode = switch_to_wal(conn).map_err(|e| e.to_string())?;
     if !mode.eq_ignore_ascii_case("wal") && !mode.eq_ignore_ascii_case("memory") {
         return Err(format!(
             "SQLite would not switch to WAL (journal_mode={mode})"
@@ -870,6 +867,27 @@ pub fn tune(conn: &Connection) -> Result<(), String> {
     }
     conn.pragma_update(None, "synchronous", "NORMAL")
         .map_err(|e| e.to_string())
+}
+
+/// How long a connection waits for another one's write.
+const BUSY_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// The switch of a NEW file to WAL is the one step SQLite refuses at once, without the `busy_timeout`, while
+/// another connection is on the file (the app's start: several commands open the base together). It is tried
+/// again for as long as a write would wait; once the file is in WAL it needs no lock.
+fn switch_to_wal(conn: &Connection) -> rusqlite::Result<String> {
+    let until = std::time::Instant::now() + BUSY_WAIT;
+    loop {
+        match conn.query_row("PRAGMA journal_mode=WAL", [], |r| r.get(0)) {
+            Err(e)
+                if e.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseBusy)
+                    && std::time::Instant::now() < until =>
+            {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            r => return r,
+        }
+    }
 }
 
 impl ProjectStore {

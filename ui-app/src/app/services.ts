@@ -18,6 +18,7 @@ import type * as Studio from "../features/studio";
 import type * as Shell from "../features/shell";
 import type * as Menus from "../features/menus";
 import type * as Explorer from "../features/explorer";
+import type * as Palette from "../features/palette";
 import type * as Terminal from "../features/terminal";
 import type * as Editor from "../features/editor";
 import type * as Theme from "../features/theme";
@@ -53,7 +54,7 @@ export interface Services {
   /** o quadro (features/board.ts, U7p15): as tarefas, a equipa, o Studio e a ponte do Co-Dev avaliam antes dele e
    *  chamam-no no acto. `runIssue`/`delegate`/`runSprint`/`approveIssue` são as versões COMPOSTAS com as políticas
    *  (o que o window publicava) */
-  board: Pick<typeof Board, "mkIssue" | "openBoard" | "rejectIssue" | "dropIssue" | "newIssue" | "genBacklog" | "runIssue" | "delegate" | "runSprint" | "approveIssue">;
+  board: Pick<typeof Board, "mkIssue" | "openBoard" | "rejectIssue" | "dropIssue" | "newIssue" | "genBacklog" | "runIssue" | "delegate" | "runSprint" | "approveIssue" | "BL" | "STAGES">;
   /** abrir o separador de diferenças (features/diff.ts): Source Control, Co-Dev e Project (U7p9) */
   diff: Pick<typeof Diff, "openDiff">;
   /** abrir o Studio (features/studio.ts), da ponte do Co-Dev e das tarefas (U7h) */
@@ -63,6 +64,9 @@ export interface Services {
   shell: Pick<typeof Shell, "hydrate" | "setVar" | "badges" | "getVar" | "goPane" | "toggleSide" | "togglePanel" | "setPanelTab">;
   /** fechar os menus (features/menus.ts): o boot, a paleta e o shell (U7h) */
   menus: Pick<typeof Menus, "closeMenus" | "buildMenubar">;
+  /** a paleta de comandos (features/palette.ts, U7p19): as pontes do debug, do scm, do Co-Dev, do quadro e do Ops, o
+   *  scm, a equipa, o quadro, os projectos do workspace e as acções da moldura avaliam antes dela e abrem-na no acto */
+  palette: { open: typeof Palette.palette };
   /** a árvore, o Outline, os símbolos e os ícones (features/explorer.ts): quem avalia antes (U7l, U7p12) */
   explorer: Pick<typeof Explorer, "syncTree" | "drawOutline" | "markActive" | "buildExplorer" | "symbols" | "fIcon">;
   /** o comando do terminal com a porta desktop (features/terminal.ts), da ponte do Co-Dev (U7m); o prompt outra vez, da

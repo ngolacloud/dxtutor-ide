@@ -8,7 +8,8 @@
 import { esc } from "../core";
 import { isDesktop } from "../platform/tauri/core";
 import { workspaceProjects as fetchProjects } from "../platform/tauri/projects";
-import { callGlobal, registerActions } from "./actions";
+import { registerActions } from "./actions";
+import { services } from "./services"; /* U7p19: a paleta já não está no window; lê-se no acto (este módulo avalia antes dela) */
 
 export interface WsProject {
   name: string;
@@ -116,7 +117,7 @@ export const workspaceProjects = {
 registerActions({
   "workspace:pickProject": {
     click: () =>
-      void callGlobal("palette", "", {
+      services.palette!.open("", {
         ph: "Work in which project of this workspace?",
         items: projects.map((p) => ({ l: p.name, d: `${p.path === "." ? "(root)" : p.path}${p.language ? ` · ${p.language}` : ""}`, run: () => workspaceProjects.select(p.path) })),
       }),

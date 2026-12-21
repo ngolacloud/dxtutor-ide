@@ -55,7 +55,6 @@ import {
   echo, echoCmd, newInput, setPanelTab, getVar, projectTests, changes, settle, boardRoot,
   openTab, openStudio, palette, refresh,
   toast, log, rerender,
-  publish,
   harness, reviewIssue, codeGuard, openIssue, studioNodes, saveSD, dlg, usage, commitNotes,
   agentAvailable, agentStory,
 } from "./board/infrastructure/legacy-bridge";
@@ -70,10 +69,11 @@ import { XC as XCImport } from "./terminal";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(BOARD_MESSAGES);
 
-/* estado — window-backed (publicado via bridge; onclick inline `BL.view=…` resolve em
-   window.BL no escopo global). STAGES vem do domínio puro e publica-se para o monólito/v6. */
+/* estado — a feature é dona. Era window-backed (publicado pela ponte, porque os onclick inline resolviam
+   `window.BL` no escopo global); desde a U7p18 do ADR-0004 o `BL` é um objecto do módulo e quem o lê recebe a MESMA
+   referência: por import quem avalia depois do quadro (o shell, o auto-teste e os testes), pelo `services.board`
+   quem avalia antes (as tarefas, a equipa e a ponte do Co-Dev). O `STAGES` vem do domínio puro. */
 const BL: Backlog = { issues: [], seq: 11, mig: 3, adr: 4, view: -1 };
-publish({ BL, STAGES });
 
 /* ───── o backlog por pasta (ADR-0006, R3b) ─────
    No desktop com pasta aberta, o quadro vem do backend (`board_load`, um backlog por pasta,
@@ -317,15 +317,18 @@ VIEW.board = boardView;
    Os nomes saem por EXPORT, com runIssue/delegate/runSprint/approveIssue já compostos com as políticas acima
    (eram as versões publicadas, que o bridge resolvia no acto por `decoratedX`). Quem avalia DEPOIS importa-os
    (`app/commands.ts`, `app/boot-steps.ts`, a ponte das boas-vindas, o auto-teste); quem avalia ANTES — as tarefas,
-   a equipa, o Studio e a ponte do Co-Dev — lê-os no acto pelo registo `services.board`. O estado (`BL`/`STAGES`)
-   continua window-backed, para a fatia seguinte. ── */
+   a equipa, o Studio e a ponte do Co-Dev — lê-os no acto pelo registo `services.board`. Desde a U7p18 o ESTADO
+   (`BL`/`STAGES`) sai pelos mesmos dois caminhos: o `BL` exportado é a MESMA referência que o módulo muta, por isso
+   quem o importa vê sempre o backlog a sério. ── */
 export {
   mkIssue, openBoard, setStage, autoTest, rejectIssue, dropIssue, newIssue, genBacklog, genBacklogIssues, renderBoardView,
   runIssueCosted as runIssue, delegateOwned as delegate, runSprintGuarded as runSprint, approveExplained as approveIssue,
+  BL, STAGES,
 };
 services.board = {
   mkIssue, openBoard, rejectIssue, dropIssue, newIssue, genBacklog,
   runIssue: runIssueCosted, delegate: delegateOwned, runSprint: runSprintGuarded, approveIssue: approveExplained,
+  BL, STAGES,
 };
 
 /* o «Review diff» dos cartões e os botões dos cartões do Co-Dev que o motor emite (abrir o quadro/o grafo,

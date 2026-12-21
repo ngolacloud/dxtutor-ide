@@ -1694,5 +1694,49 @@
 [
 "(estimativa)",
 "(estimate)"
+],
+[
+"Abrir recente",
+"Open recent"
+],
+[
+"Fechar separador",
+"Close tab"
+],
+[
+"Procurar nos ficheiros",
+"Search in files"
+],
+[
+"Substituir nos ficheiros",
+"Replace in files"
+],
+[
+"Seleccionar tudo",
+"Select all"
+],
+[
+"Seleccionar linha",
+"Select line"
+],
+[
+"Paleta de comandos…",
+"Command palette…"
+],
+[
+"Próximo problema",
+"Next problem"
+],
+[
+"Separador seguinte",
+"Next tab"
+],
+[
+"Separador anterior",
+"Previous tab"
+],
+[
+"Definições do Co-Dev",
+"Co-Dev settings"
 ]
 ]

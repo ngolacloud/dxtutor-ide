@@ -573,12 +573,19 @@ pub fn refuse_newer(conn: &Connection) -> Result<u32, String> {
 }
 
 /// Brings the base to [`SCHEMA_VERSION`]. A base newer than this code is refused rather
-/// than written with an older model.
+/// than written with an older model. Several connections may get here together (the app's start, two windows):
+/// each step takes the write lock first and reads the version again under it, so a step runs once and the
+/// others wait for it.
 pub fn migrate(conn: &mut Connection) -> Result<(), String> {
-    let from = refuse_newer(conn)?;
-    for (i, sql) in MIGRATIONS.iter().enumerate().skip(from as usize) {
-        let v = i as u32 + 1;
-        let tx = conn.transaction().map_err(|e| e.to_string())?;
+    while refuse_newer(conn)? < SCHEMA_VERSION {
+        let tx = conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
+        let from = refuse_newer(&tx)?;
+        let Some(sql) = MIGRATIONS.get(from as usize) else {
+            break; // another connection finished while this one waited
+        };
+        let v = from + 1;
         if v == 1 {
             set_legacy_aside(&tx).map_err(|e| format!("migration 1 (legacy board): {e}"))?;
         }

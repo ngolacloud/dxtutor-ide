@@ -21,7 +21,6 @@
 import { agentStore, editorStore, layoutStore } from "./app/store";
 import { services } from "./app/services";
 import type { GitState } from "./features/scm/domain/types";
-import type { Backlog } from "./features/board/domain/types";
 import type { Envs } from "./features/infra/domain/types";
 import type { Design as StudioDesign } from "./features/studio";
 
@@ -73,11 +72,9 @@ declare global {
        (menu Help + paleta) delega o render por nome (VIEW.analysis → renderChangelogPage). */
     COMMITS: Array<{ h: string; m: string }>;
     /* feature `tasks` (migrada de v6.ts): pane «Tasks» (backlog/sprints) + vista de
-       detalhe da issue (VIEW.issue). O backlog (BL), estágios (STAGES) e agentes
-       (AGENTS) continuam donos do monólito/board.ts/team.ts; nfmt é do core (import). TK/
-       STC/ownerName/openIssue/advice/costAvg/usd são agora donos da própria feature. */
-    BL: Backlog;
-    STAGES: Array<[string, string]>;
+       detalhe da issue (VIEW.issue). O backlog (BL) e os estágios (STAGES) saíram do window na U7p18
+       (import do `features/board`, ou `services.board` para quem avalia antes dele); os agentes (AGENTS) são do
+       `services.team`; nfmt é do core (import). TK/STC/ownerName/openIssue/advice/costAvg/usd são da própria feature. */
     /* feature `team` (motor do harness de projecto, migrado de v5.ts): `applyTemplate`
        é reatribuído por inteiro por v6.ts (como dxRun/dxStop/setMode em app.ts), por
        isso fica `window.applyTemplate=` directo em vez de `export`/`Object.assign`. */
@@ -98,10 +95,6 @@ declare global {
        continuam window-backed por causa de bridge.ts/stack.ts; ENVS/RTN/KCTX/k8sDocs e
        ENVL/ENVX/envHealth/envState/openObserve nascem e vivem em features/infra.ts). */
     ENVS: Envs;
-    /* feature `palette` (migrada de app.ts): paleta de comandos / quick open. O estado
-       é window-backed porque o resíduo boot/keydown de app.ts o lê por nome livre:
-       boot usa PIDX/PITEMS + palDraw/palRun, o keydown usa closePal. */
-    palette: (pre?: string, cfg?: unknown) => void;
   }
 }
 

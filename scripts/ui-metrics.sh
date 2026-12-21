@@ -71,6 +71,8 @@ facade_writes() {
 # contados como fachada porque o `dx` do terminal declarava `const it=(window as …)`).
 # U7p17 (2026-12-21): a navegação de painéis do shell (`goPane`, `toggleSide`, `togglePanel`, `setPanelTab`) saiu
 # (88 → 84); fica o `log`, com leitores por nome livre em dezenas de ficheiros (fatia própria).
+# U7p18 (2026-12-21): o estado do quadro (`BL`, `STAGES`) saiu (84 → 82) e o `features/board.ts` deixou de
+# publicar seja o que for (saiu da lista A9_ALLOW).
 # U7p16a (2026-12-21): o `gitInit`, o `changes`, o `commitGit` e o `renderScmPane` saíram da superfície do scm
 # (92 → 88, medido com a U7p15 já na develop; sozinha dava 109 → 105).
 # U7p8 (2026-12-15): o `hlLine` da syntax e o `checkpoint` saíram (135 → 133).
@@ -81,7 +83,7 @@ facade_writes() {
 # U7p13 (2026-12-16): a equipa do harness (`AGENTS`) saiu (123 → 122).
 # C1 do ADR-0011 (2026-12-16): a medida no develop 94507284 já dava 120 com o baseline em 122; o baseline acompanha-a.
 # U7p14 (2026-12-21): o editor e o prompt do terminal pelo registo, e cinco nomes sem leitor, saíram (120 → 109).
-metric "globais publicadas no window (U3/U4/U7)" 84 0 \
+metric "globais publicadas no window (U3/U4/U7)" 81 0 \
   "$(( $(window_assigns) + $(published_names) + $(surface_names) + $(facade_writes) ))"
 # só atributos de verdade (o valor abre com aspas, escapadas ou não): a prosa — p.ex. o achado da
 # revisão «<img src=x onerror=…>» — não conta (U5e)
@@ -101,7 +103,9 @@ metric "script-src com 'unsafe-inline' no CSP (U5)" 0 0 \
 # curso, registo ou template (só no motor ou num catálogo) saíram para tests/fixtures/i18n-pruned-pairs.json (927 → 669).
 # ADR-0011 C2b: os 38 do quadro, do backlog, das releases e dos relatórios do Project passaram ao catálogo PROJECT_VIEW_MESSAGES (669 → 631).
 # ADR-0011 C2c: os 50 das Definições, do Gestor de missões, dos modos e da entrada do Co-Dev passaram ao catálogo CODEV_SETTINGS_MESSAGES (631 → 581).
-metric "pares de texto do motor de tradução (U6)" 581 0 \
+# ADR-0011 C2d: os 40 rótulos da barra de menus passaram ao catálogo MENUS_MESSAGES; 11 pares saem do motor (581 → 570), os
+# outros 29 ficam porque o mesmo texto ainda aparece noutro código (o boot, o index.html, outras features).
+metric "pares de texto do motor de tradução (U6)" 570 0 \
   "$(( $(grep -o '"\], \["' "$SRC/features/i18n.ts" | count) + 1 ))"
 metric "invoke cru inv(\"…\") fora de platform/ (U2)" 0 0 \
   "$(grep -rhoE '\binv\("' "$SRC" --include=*.ts --exclude-dir=platform | count)"

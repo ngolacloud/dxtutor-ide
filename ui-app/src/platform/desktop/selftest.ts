@@ -24,11 +24,18 @@ import { tauriVault } from "../../features/vault/infrastructure/tauri";
 import { tauriRulesGateway } from "../../features/arch/infrastructure/tauri";
 import { gfAsk } from "../../features/checkpoint";
 import { sdAdd } from "../../features/studio";
-import { saveTeam } from "../../features/team";
+import { saveTeam, pickAgent } from "../../features/team";
 import { goPane, toggleSide, togglePanel, setPanelTab, getVar, setVar, sideOpen } from "../../features/shell";
+/* U7p19: a paleta saiu do window — o auto-teste importa-a, como quem avalia depois dela */
+import { palette, closePal } from "../../features/palette";
+/* ADR-0011 C2d: os rótulos da barra de menus vêm de um catálogo por chave — o auto-teste reconstrói-os nas duas línguas */
+import { buildMenus } from "../../app/commands";
+import { MENUS_MESSAGES } from "../../app/menus-messages";
+import { currentLocale } from "../../app/i18n";
 /* U7p15: o quadro deixou de publicar as suas funções; o auto-teste chama as exportadas (as COMPOSTAS com as
    políticas, que eram as publicadas) */
-import { mkIssue, delegate } from "../../features/board";
+import { mkIssue, delegate, BL } from "../../features/board";
+import { badges } from "../../features/shell";
 import { checkpoint, restoreCkpt } from "../../features/checkpoint";
 import { STOP, provState } from "../../features/codev";
 import { agentStore } from "../../app/store";
@@ -133,6 +140,32 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     try { rep.steps[n] = await f(); } catch (e) { rep.steps[n] = "FAIL: " + ((e as Error) && (e as Error).message || e); }
     if (R.errors.length > e0) rep.stepErrors[n] = R.errors.slice(e0);
   };
+  /* U7p19: a porta da paleta já não é o `window`. Prova os três caminhos na app real: o import (a tecla dos atalhos
+     e o `palette` que este ficheiro importa), o registo de quem avalia antes dela (a equipa, pela sua função) e o
+     despachante da moldura (`app/chrome-actions`, que a lê no registo de propósito), mais o Escape que a fecha. */
+  await step("paletteDoor", () => {
+    const shown = (): boolean => !!document.getElementById("pal")?.classList.contains("show");
+    const items = (): string[] => [...document.querySelectorAll("#pal-list .pi")].map(e => (e.textContent || "").trim());
+    const key = (k: string, shift = false): boolean => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: k, ctrlKey: true, shiftKey: shift, bubbles: true }));
+    const out: Record<string, unknown> = { noGlobal: (window as unknown as { palette?: unknown }).palette === undefined };
+    closePal();
+    palette(">");
+    out.byImport = shown() && items().length > 0;
+    closePal();
+    key("P", true);
+    out.byShortcut = shown() && items().length > 0;
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    out.escapeCloses = !shown();
+    pickAgent();
+    out.byRegistry = shown() && items().length > 0;
+    closePal();
+    (document.querySelector(".cmd-center") as HTMLElement | null)?.click();
+    out.byChrome = shown();
+    closePal();
+    out.closed = !shown();
+    if (Object.values(out).some(v => v !== true)) throw new Error("palette door: " + JSON.stringify(out));
+    return out;
+  });
   await step("ui", () => ({ files: Object.keys(FS).length, menus: MENUS.map(m => m.t), sample: typeof SAMPLE, provState: Object.keys(PROV).map(provState) }));
   /* U7p17 do ADR-0004: a navegação de painéis saiu do `window`. Prova na app real que os três caminhos continuam a
      levar ao mesmo sítio: o import (a função chamada directamente), o despachante partilhado da moldura pelo registo
@@ -162,6 +195,35 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (sideOpen() !== side0) toggleSide();
       goPane(pane0);
     }
+    return out;
+  });
+  /* ADR-0011 C2d: a barra de menus já não depende do motor de tradução — os rótulos vêm do catálogo
+     `app/menus-messages.ts`. Aqui prova-se que o `buildMenus` desenha a língua ACTUAL da interface (sem tocar no
+     `LOCALE`: mudar de língua recarrega a app, e uma escrita no window fazia subir a métrica das globais) e que a
+     barra do desktop, que é outra, fica reposta. O pt-AO prova-se no `locale.e2e.ts`, que recarrega a app. */
+  await step("menuTexts", () => {
+    const loc = currentLocale();
+    const menusBefore = MENUS.slice(), titlesBefore = menusBefore.map(m => m.t);
+    buildMenus();
+    /* os rótulos incluem os dos submenus (Preferências › Definições/Tema) */
+    type MItem = { l?: string; sub?: MItem[] };
+    const flat = (items: MItem[]): string[] => items.flatMap(i => [i.l ?? "", ...(i.sub ? flat(i.sub) : [])]);
+    const labels = MENUS.flatMap(m => flat(m.items as MItem[]));
+    /* o desktop tem a SUA barra (Project, Pair): repõe-se a de antes, não a do `buildMenus` */
+    MENUS.length = 0; MENUS.push(...menusBefore); services.menus?.buildMenubar();
+    const keys = Object.keys(MENUS_MESSAGES[loc]) as Array<keyof typeof MENUS_MESSAGES["en"]>;
+    const missing = keys.filter(k => !labels.includes(MENUS_MESSAGES[loc][k]));
+    const out = {
+      locale: loc,
+      keys: keys.length,
+      fromCatalog: missing.length === 0,
+      missing,
+      /* um rótulo igual nas duas línguas continua literal */
+      sameInBoth: labels.includes("Explorer"),
+      restored: MENUS.map(m => m.t).join("|") === titlesBefore.join("|"),
+      count: labels.length,
+    };
+    if (!out.fromCatalog || !out.sameInBoth || !out.restored || out.keys < 40 || out.count < 40) throw new Error("menu texts: " + JSON.stringify(out));
     return out;
   });
   await step("exec", async () => (await sh("sh", ["-c", "echo ok"], { cwd: R.info.home })).stdout.trim());
@@ -850,13 +912,25 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         await new Promise(r => setTimeout(r, 900));
         const inv = window.__TAURI__!.core.invoke as (c: string, a: Record<string, unknown>) => Promise<{ stories: Array<{ id: string; stage: string; meta?: { agent?: string } }> } | null>;
         const saved = await inv("board_load", { root: R.root });
+        if (!saved?.stories.some(x => x.id === it.id)) throw new Error(`the board was not saved: board_load has no ${it.id}`);
         const st = saved?.stories.find(x => x.id === it.id);
-        const BLw = (window as unknown as { BL: { issues: Array<{ id: string; stage: string }> } }).BL;
+        const BLw = BL;
         BLw.issues.length = 0;
         document.dispatchEvent(new CustomEvent("dx:workspace", { detail: { root: R.root } }));
         await wait(() => BLw.issues.some(x => x.id === it.id), 5000);
+        /* U7p18 do ADR-0004: o `BL` saiu do `window`. Prova que os dois caminhos chegam ao MESMO backlog:
+           o badge do Tasks é do `features/shell.ts`, que IMPORTA o `BL` (avalia depois do quadro), e o pane Tasks é
+           do `features/tasks.ts`, que o lê pelo registo `services.board` (avalia antes). */
+        const reloaded = BLw.issues.find(x => x.id === it.id);
+        if (reloaded) reloaded.stage = "func";
+        badges();
+        const badge = (document.querySelector('.act[data-pane="tasks"] .badge') as HTMLElement | null)?.textContent ?? "";
+        RP.tasks?.();
+        const inTasksPane = (document.getElementById("pane-tasks")?.textContent ?? "").includes(it.id);
+        if (reloaded) reloaded.stage = st?.stage ?? reloaded.stage;
         return { stage: it.stage, note: it.note, branch: it.branch, committed: log.includes(`feat: Selftest do board (${it.id})`), head: (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim(),
-          persisted: st ? { stage: st.stage, agent: st.meta?.agent } : null, reloaded: BLw.issues.find(x => x.id === it.id)?.stage ?? null };
+          persisted: st ? { stage: st.stage, agent: st.meta?.agent } : null, reloaded: reloaded?.stage ?? null,
+          badgeFromImport: badge, inTasksPaneFromRegistry: inTasksPane };
       } finally { G.codevAgentAvailable = prevA; G.codevAgentStory = prevS; }
     });
     // equipa (ADR-0006, R3c): os escopos vêm da estrutura da pasta (o package.json do passo

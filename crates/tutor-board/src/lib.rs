@@ -105,8 +105,28 @@ impl BoardStore {
         Self::from_conn(Connection::open_in_memory()?)
     }
 
-    fn from_conn(conn: Connection) -> rusqlite::Result<Self> {
-        conn.execute_batch(
+    fn from_conn(mut conn: Connection) -> rusqlite::Result<Self> {
+        // up to date (every open but the first): nothing to write
+        if !Self::has_meta(&conn)? {
+            Self::create(&mut conn)?;
+        }
+        Ok(Self { conn })
+    }
+
+    /// The `stories` table with its last column: the newest shape of this base.
+    fn has_meta(conn: &Connection) -> rusqlite::Result<bool> {
+        let mut st = conn.prepare("PRAGMA table_info(stories)")?;
+        let names = st
+            .query_map([], |r| r.get::<_, String>(1))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(names.iter().any(|n| n == "meta"))
+    }
+
+    /// Creates the tables or brings an older base forward, under the write lock: of several connections opening
+    /// it together, the first does it and the others find it done.
+    fn create(conn: &mut Connection) -> rusqlite::Result<()> {
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        tx.execute_batch(
             "CREATE TABLE IF NOT EXISTS boards (
                 root     TEXT PRIMARY KEY,
                 problem  TEXT NOT NULL,
@@ -139,17 +159,10 @@ impl BoardStore {
             CREATE INDEX IF NOT EXISTS idx_stories_root ON stories(root);",
         )?;
         // Migração aditiva (ADR-0006, R3b): bases criadas antes da coluna `meta` ganham-na.
-        let has_meta = {
-            let mut st = conn.prepare("PRAGMA table_info(stories)")?;
-            let names = st
-                .query_map([], |r| r.get::<_, String>(1))?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
-            names.iter().any(|n| n == "meta")
-        };
-        if !has_meta {
-            conn.execute_batch("ALTER TABLE stories ADD COLUMN meta TEXT")?;
+        if !Self::has_meta(&tx)? {
+            tx.execute_batch("ALTER TABLE stories ADD COLUMN meta TEXT")?;
         }
-        Ok(Self { conn })
+        tx.commit()
     }
 
     /// Grava o backlog de `root` de forma ATÓMICA e IDEMPOTENTE: apaga o estado anterior desta

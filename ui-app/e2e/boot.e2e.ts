@@ -38,9 +38,14 @@ test("arranca sem erros e desenha a estrutura principal", async ({ page }) => {
   // actividade e exige que o pane dele apareça; é prova melhor do que a existência do nome.
   const globals = await page.evaluate(() => {
     const w = window as unknown as Record<string, unknown>;
-    return ["svg", "palette", "handlePrompt", "updateAgentUI", "setMode"].filter((k) => typeof w[k] !== "function");
+    return ["svg", "handlePrompt", "updateAgentUI", "setMode"].filter((k) => typeof w[k] !== "function");
   });
   expect(globals, "globais em falta").toEqual([]);
+  /* U7p19: a `palette` saiu do window — o que prova que a porta está composta é a tecla abrir a paleta com itens
+     (o `shortcuts.e2e.ts` corre as 31 teclas anunciadas; aqui basta uma). */
+  await page.keyboard.press("Control+Shift+P");
+  await expect(page.locator("#pal.show #pal-list .pi").first(), "a paleta abriu com comandos").toBeVisible();
+  await page.keyboard.press("Escape");
   /* U7p16a: o `renderScmPane` saiu do window; o que prova que o pane do Source Control está composto é o que ele
      desenhou — o `RP.scm` corre-o quando o pane abre. */
   await page.locator('.act[data-pane="scm"]').click();

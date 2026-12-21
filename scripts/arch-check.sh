@@ -396,12 +396,12 @@ echo "== A9 · só os ficheiros da lista publicam no window (fecho da U7) =="
 # sai daqui (o A9 avisa).
 A9_ALLOW="
   app/boot-steps.ts app/commands.ts app/store/agent.ts app/store/config.ts
-  app/store/registry.ts app/store/storage.ts boot.ts features/board.ts
+  app/store/registry.ts app/store/storage.ts boot.ts
   features/board/infrastructure/legacy-bridge.ts features/codereview.ts
   features/codereview/infrastructure/legacy-bridge.ts features/codev.ts
   features/codev/infrastructure/legacy-bridge.ts features/debug/infrastructure/legacy-bridge.ts
   features/i18n.ts features/infra.ts
-  features/palette.ts features/panel/index.ts features/scm.ts
+  features/panel/index.ts features/scm.ts
   features/scm/infrastructure/legacy-bridge.ts features/shell.ts features/studio.ts
   features/tabs.ts features/terminal.ts
   features/testing/infrastructure/legacy-bridge.ts features/visualizer.ts

@@ -35,6 +35,7 @@ import { AGENT_TASKS_MESSAGES } from "../src/platform/desktop/agent-tasks.messag
 import { LLM_MESSAGES } from "../src/platform/desktop/llm.messages";
 import { PROJECT_VIEW_MESSAGES } from "../src/features/project/ui/view-messages";
 import { CODEV_SETTINGS_MESSAGES } from "../src/features/codev/ui/settings-messages";
+import { MENUS_MESSAGES } from "../src/app/menus-messages";
 
 type W = Window & { trText: (s: string, toEn?: boolean) => string | null; LOCALE: string; RP: Record<string, () => void> } & Record<string, unknown>;
 let w: W;
@@ -86,6 +87,7 @@ const CATALOGS: Record<string, Messages<string>> = {
   llm: LLM_MESSAGES,
   project_view: PROJECT_VIEW_MESSAGES,
   codev_settings: CODEV_SETTINGS_MESSAGES,
+  menus: MENUS_MESSAGES,
 };
 
 describe("translator", () => {

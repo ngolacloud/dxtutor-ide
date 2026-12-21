@@ -1,14 +1,13 @@
 /* ═════════ feature `worktrees` — legacy bridge ═════════
-   O ÚNICO ficheiro da feature que toca em `window` (A8): a pasta aberta da app desktop (`DXR.root`), a paleta e o
-   `CMD` dela.
+   O ÚNICO ficheiro da feature que toca em `window` (A8): a pasta aberta da app desktop (`DXR.root`) e o `CMD` da
+   paleta (a paleta em si vem por import — U7p19).
    Lido NO ACTO (o desktop avalia depois). */
+import { palette } from "../../palette";
 import type { WorkspacePort } from "../application/ports";
 
-interface PalItem { l: string; d?: string; run: () => void }
 interface Globals {
   DXR?: { root?: string };
   CMD?: [string, string, () => unknown][];
-  palette?: (pre: string, cfg: { ph?: string; items?: PalItem[] }) => void;
 }
 const G = window as unknown as Globals;
 
@@ -28,8 +27,9 @@ export function pick(title: string, items: { id: string; label: string; detail?:
   return new Promise((res) => {
     let settled = false;
     const done = (v: string | null): void => { if (!settled) { settled = true; res(v); } };
-    if (!G.palette) { done(null); return; }
-    G.palette("", { ph: title, items: items.map((i) => ({ l: i.label, d: i.detail, run: () => done(i.id) })) });
+    /* U7p19: a paleta vem por import; o que pode faltar é o overlay da moldura (uma página sem `#pal`) */
+    if (!document.getElementById("pal")) { done(null); return; }
+    palette("", { ph: title, items: items.map((i) => ({ l: i.label, d: i.detail, run: () => done(i.id) })) });
     const watch = setInterval(() => {
       if (settled) { clearInterval(watch); return; }
       const pal = document.getElementById("pal");

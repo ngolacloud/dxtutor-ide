@@ -23,10 +23,13 @@ Code e o Co-Dev (`/debug`) passam a valer nessas linguagens. Os extras entram de
 
 | Id | O quê | Estado |
 |---|---|---|
-| D1 | Python com o `debugpy` (encontrar, lançar, testes do pytest/unittest pelo nome) | por fazer |
-| D2 | Go com o `dlv dap` (os alvos do `go list` já construídos com `-N -l`; testes pelo nome) | por fazer |
-| D3 | O `/debug` do Co-Dev nas duas | por fazer |
-| D… | Os extras do brief, um por fatia | por fazer |
+| D1 | Python com o `debugpy` (encontrar, lançar, testes do pytest/unittest pelo nome) | por fazer (**dono**: instalar o `debugpy`) |
+| D2 | Go com o `dlv dap` (os alvos do `go list` já construídos com `-N -l`; testes pelo nome) | por fazer (**dono**: instalar o `dlv`) |
+| D3 | O `/debug` do Co-Dev nas duas | por fazer (depois da D1 e da D2) |
+| D4 | Watches fixos no código e «condition insights» | por fazer |
+| D5 | Parallel Stacks, vistas de deque, layout de memória e heap | por fazer |
+| D6 | Com o rr: valores previstos, cadeia de causas, «reconstruir e reproduzir até ao passo n» | por fazer |
+| D7 | Anexar a um processo ou a um contentor; js-debug e java-debug (vinham do `UI-AUDIT.md`) | por fazer |
 
 ## Critério de pronto
 

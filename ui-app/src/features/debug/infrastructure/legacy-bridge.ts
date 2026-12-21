@@ -1,5 +1,6 @@
 import { copyText as copyShared } from "../../../app/clipboard";
 import { services } from "../../../app/services";
+import type { PalCfg } from "../../palette";
 /* ═════════ feature `debug` (Run and Debug): legacy bridge (ADR-0002, Fase 1) ═════════
    O ÚNICO ficheiro da feature `debug` autorizado a ler ou escrever `window.*`.
    `features/debug.ts` (e o motor em `application/`, por portas) importa daqui em vez de
@@ -49,13 +50,14 @@ export const exec = async (cmd: string): Promise<{ ok: boolean; out: string }> =
   const r = await d.exec(cmd);
   return { ok: !!r.ok, out: String(r.out ?? r.sum ?? "") };
 };
+/* U7p19: a paleta no acto pelo registo (o depurador avalia antes dela); os tipos por `import type` */
 /** A paleta: escolher de uma lista, ou escrever um texto. Resolve com null se a paleta fechar
  *  sem escolha (senão o motor ficava à espera para sempre). */
-function palettePromise(cfg: (done: (v: string) => void) => Record<string, unknown>): Promise<string | null> {
+function palettePromise(cfg: (done: (v: string) => void) => PalCfg): Promise<string | null> {
   return new Promise((res) => {
     let settled = false;
     const done = (v: string): void => { if (!settled) { settled = true; res(v); } };
-    G.palette("", cfg(done));
+    services.palette!.open("", cfg(done));
     const watch = setInterval(() => {
       if (settled) { clearInterval(watch); return; }
       const pal = document.getElementById("pal");
