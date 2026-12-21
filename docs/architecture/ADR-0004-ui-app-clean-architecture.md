@@ -1,7 +1,7 @@
 # ADR-0004 — Migração da ui-app para Clean Architecture (Etapa 4 do MIGRATION)
 
 - **Estado (2026-12-16):** histórico — fechado a 2026-12-16 (índice em [README](README.md)); a U6 (textos por chave) e a U7p (globais) passaram para o [ADR-0011](ADR-0011-fecho-da-ui-limpa.md). O estado abaixo é o da data em que fechou.
-- **Estado:** aceite (recomendações do §9 aceites a 2026-11-23); U0–U3 feitas, U4 feita (U4a–U4j5: o v5/v6 e o app.ts já não existem; nenhum ficheiro com @ts-nocheck); U5 feita (U5a–U5e: 0 handlers inline, `script-src` sem `'unsafe-inline'`); U6 em curso (U6a–U6c; falta o texto dos módulos ainda em desenvolvimento noutras sessões); U7 feita no que não depende de outras sessões (U7a–U7o: 286 → 130 pela medida antiga); U7p em curso nas features paradas, com a medida corrigida (291 no início → 88 depois da U7p16a, contando as superfícies `publish({…})` e as escritas por fachada que a antiga não via; o que falta e quem o desbloqueia está em «U7 — fecho»)
+- **Estado:** aceite (recomendações do §9 aceites a 2026-11-23); U0–U3 feitas, U4 feita (U4a–U4j5: o v5/v6 e o app.ts já não existem; nenhum ficheiro com @ts-nocheck); U5 feita (U5a–U5e: 0 handlers inline, `script-src` sem `'unsafe-inline'`); U6 em curso (U6a–U6c; falta o texto dos módulos ainda em desenvolvimento noutras sessões); U7 feita no que não depende de outras sessões (U7a–U7o: 286 → 130 pela medida antiga); U7p em curso nas features paradas, com a medida corrigida (291 no início → 87 depois da U7p19, contando as superfícies `publish({…})` e as escritas por fachada que a antiga não via; o que falta e quem o desbloqueia está em «U7 — fecho»)
 - **Data:** 2026-11-23
 - **Decisor:** responsável do projecto
 - **Relacionado:** `MIGRATION.md` §6–§7 (Etapa 4 «UI»: estado por proprietário, bootstrap,
@@ -1427,3 +1427,20 @@ U6: uma a duas cada. U7: uma. Cada fase fecha com commit próprio e verificaçã
   partilhada — é esse o resto do efeito. O `if (typeof f === "function")` continua a ser o problema de fundo: um
   nome que sai do `window` deixa o decorador mudo, sem erro nenhum. A U7p16b resolve-o ao pôr o guarda numa porta do scm, e entretanto o dono decide se quer a correcção
   antes disso.
+  **U7p19 — a paleta de comandos (2026-12-21).** O `features/palette.ts` publicava um só nome, a `palette`, mas era
+  a porta de QUINZE módulos: a paleta é o campo de texto e a lista de escolha de meia app (novo ficheiro e nova
+  pasta, mudar de ramo, iniciar uma gitflow, escolher assistente, o endereço do Vault, o deploy, a tarefa do RUN, o
+  agente externo, a worktree de onde parte o ramo, o salto, as boas-vindas, o depurador, o Ops e o projecto do
+  workspace). Quem avalia DEPOIS dela (posição 71 no `main.ts`) importa-a: os atalhos (F1, Ctrl+Shift+P, Ctrl+P,
+  Ctrl+G — a fachada `KW` perde a `palette`), o explorador (`newFile`/`newFolder`), os comandos e os menus
+  (`app/commands.ts`), as pontes das boas-vindas, do Vault, do deploy, do runner, dos agentes, das worktrees e do
+  salto, e o próprio auto-teste. Quem avalia ANTES chama-a no acto pelo registo `services.palette.open`: as pontes
+  do depurador (42), do scm (45), do Co-Dev (50), do Ops (55) e do quadro (64), e o `app/workspace-projects.ts`, que
+  qualquer uma delas puxa. O despachante da moldura (`app/chrome-actions.ts`) também lê pelo registo, de propósito —
+  é a porta que o teste das acções troca (GOTCHA-porta-trocável da U7p17). Os tipos `PalItem`/`PalCfg` passam a ser
+  os da paleta: as pontes do scm e do quadro declaravam cópias com o `run` opcional e agora re-exportam os dela por
+  `import type` (que não muda a ordem de avaliação). Saem as duas declarações do global (o `interface Window` do
+  `core.ts` e o `const` do contrato ambiente do `pair.ts`) e o `features/palette.ts` sai da lista do A9. Três testes
+  liam a porta pelo `window` (`w.palette = …`): o das acções passa a trocar o registo, e os outros dois — o amend do
+  `scm.git-extras` e o ponto de partida das worktrees — passam a usar a paleta REAL (escrevem no `#pal-in` e correm
+  o item com `palDraw`/`palRun`), que prova mais com menos encenação. Globais publicadas 88 → 87.

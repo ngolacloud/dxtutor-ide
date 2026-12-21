@@ -1,10 +1,12 @@
 /* ═════════ feature `jump` — legacy bridge ═════════
-   O ÚNICO ficheiro da feature que toca em `window` (A8): a paleta (`palette`), o `CMD` dela, o `show` publicado dos
+   O ÚNICO ficheiro da feature que toca em `window` (A8): o `CMD` da paleta (a paleta em si vem por import —
+   U7p19), o `show` publicado dos
    separadores (o composto com a barra de acções), o `goPane` da shell e o `focusAgent` do Co-Dev (a conversa). Lido NO ACTO. */
 
-interface PalItem { l: string; d?: string; ic?: string; match?: string; run: () => void }
+import { palette } from "../../palette";
+import type { PalItem } from "../../palette";
+
 interface Globals {
-  palette?: (pre: string, cfg: { ph?: string; items?: PalItem[] }) => void;
   CMD?: [string, string, () => unknown][];
   show?: (id: string | null) => void;
   goPane?: (p: string) => void;
@@ -23,7 +25,7 @@ export function paletteCommand(label: string, keys: string, run: () => void): vo
 
 /** A paleta como lista de escolhas; o filtro procura no título e no que o descreve (`match`). */
 export function pickFrom(title: string, items: PalItem[]): void {
-  G.palette?.("", { ph: title, items });
+  palette("", { ph: title, items });
 }
 
 export const showTab = (id: string): void => G.show?.(id);

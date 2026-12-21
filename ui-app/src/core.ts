@@ -98,10 +98,6 @@ declare global {
        continuam window-backed por causa de bridge.ts/stack.ts; ENVS/RTN/KCTX/k8sDocs e
        ENVL/ENVX/envHealth/envState/openObserve nascem e vivem em features/infra.ts). */
     ENVS: Envs;
-    /* feature `palette` (migrada de app.ts): paleta de comandos / quick open. O estado
-       é window-backed porque o resíduo boot/keydown de app.ts o lê por nome livre:
-       boot usa PIDX/PITEMS + palDraw/palRun, o keydown usa closePal. */
-    palette: (pre?: string, cfg?: unknown) => void;
   }
 }
 

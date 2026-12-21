@@ -11,9 +11,10 @@ import { termClear } from "../features/terminal";
 import { pickAgent } from "../features/team";
 import { toggleNotes } from "../features/notifications";
 import { pickBranch } from "../features/scm";
+import { services } from "./services";
 
 /* U7n: os botões chamam as funções importadas (avaliam todas antes deste módulo); os nomes que módulos de outras
-   sessões ainda lêem no window (toggleSide, togglePanel, refresh, palette, goPane, setPanelTab) continuam a
+   sessões ainda lêem no window (toggleSide, togglePanel, refresh, goPane, setPanelTab) continuam a
    ser chamados pelo publicado, no acto. */
 registerActions({
   ...globalCalls("chrome", ["toggleSide", "togglePanel"]),
@@ -31,7 +32,8 @@ registerActions({
   "chrome:toggleNotes": { click: () => toggleNotes() },
   "chrome:pickAgent": { click: () => pickAgent() },
   "chrome:refresh": { click: () => void callGlobal("refresh", false, true) },
-  "chrome:palette": { click: (c) => void callGlobal("palette", c.on) },
+  /* U7p19: a paleta sai do window; aqui lê-se pelo registo de propósito — o teste das acções troca a porta */
+  "chrome:palette": { click: (c) => services.palette!.open(String(c.on ?? "")) },
   "chrome:goPane": { click: (c) => void callGlobal("goPane", c.on) },
   "chrome:agCtl": { click: (c) => agCtl(c.on) },
   "chrome:setPanelTab": { click: (c) => void callGlobal("setPanelTab", c.on) },

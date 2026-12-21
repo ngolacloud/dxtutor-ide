@@ -108,13 +108,18 @@ describe("moldura do IDE (index.html) — U5a", () => {
     expect(document.querySelectorAll("[onclick],[onchange],[oninput]").length).toBe(0);
     const W = w as unknown as Record<string, unknown>;
     const calls: string[] = [];
-    for (const f of ["toggleSide", "togglePanel", "refresh", "palette", "goPane", "setPanelTab"])
+    for (const f of ["toggleSide", "togglePanel", "refresh", "goPane", "setPanelTab"])
       W[f] = (...a: unknown[]) => calls.push(`${f}(${a.map((x) => JSON.stringify(x)).join(",")})`);
+    /* U7p19: a paleta saiu do window — a moldura abre-a pelo registo, e é lá que o teste troca a porta */
+    const { services } = await import("../src/app/services");
+    const palBefore = services.palette;
+    services.palette = { open: (...a: unknown[]) => calls.push(`palette(${a.filter((x) => x !== undefined).map((x) => JSON.stringify(x)).join(",")})`) } as typeof services.palette;
     const clickSel = (s: string) => click(document.querySelector(s)!);
     clickSel(".cmd-center"); clickSel("#tgl-side"); clickSel("#tgl-panel"); clickSel('.tb-ic[data-ic="account"]');
     clickSel('#pane-explorer [data-ic="refresh"]'); clickSel("#st-prob"); clickSel("#st-tests"); clickSel("#st-pos");
     expect(calls).toEqual(['palette("")', "toggleSide()", "togglePanel()", 'goPane("account")',
       "refresh(false,true)", 'setPanelTab("problems")', 'goPane("test")', 'palette(":")']);
+    services.palette = palBefore;
   });
 
   it("os botões das funções importadas (U7n) fazem o efeito da função: Co-Dev, execução, modo e sino", async () => {

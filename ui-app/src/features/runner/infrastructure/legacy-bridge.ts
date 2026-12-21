@@ -1,7 +1,9 @@
 /* ═════════ feature `runner` — legacy bridge ═════════
    O ÚNICO ficheiro da feature que toca em `window` (A8): a app desktop (`DXR`: a pasta, gravar, os terminais de
-   tarefa do painel), a paleta, o `LS` e o `CMD` da paleta. Lido NO ACTO (o desktop e o painel avaliam depois). */
+   tarefa do painel), o `LS` e o `CMD` da paleta (a paleta em si vem por import — U7p19). Lido NO ACTO (o desktop e
+   o painel avaliam depois). */
 
+import { palette } from "../../palette";
 import type { MemoryPort, PickerPort, ProcPort, TerminalPort, WorkspacePort } from "../application/ports";
 import { linkCandidates } from "../../panel/domain/links";
 
@@ -11,7 +13,6 @@ interface Term {
   stopTask?: (label: string) => Promise<boolean>;
   focusTask?: (label: string) => boolean;
 }
-interface PalItem { l: string; d?: string; run: () => void }
 interface Globals {
   DXR?: {
     root?: string; flush?: () => void; idle?: () => Promise<unknown>; term?: Term; info?: { home?: string };
@@ -22,7 +23,6 @@ interface Globals {
   ROOT?: string;
   openPath?: (key: string, line?: number) => void;
   setPanelTab?: (pt: string, nofocus?: boolean) => void;
-  palette?: (pre: string, cfg: { ph?: string; items?: PalItem[] }) => void;
   LS?: { get: <T>(k: string, d: T) => T; set: (k: string, v: unknown) => void };
   CMD?: [string, string, () => unknown][];
 }
@@ -51,8 +51,9 @@ export const palettePicker: PickerPort = {
   choose: (title, items) => new Promise((res) => {
     let settled = false;
     const done = (v: string | null): void => { if (!settled) { settled = true; res(v); } };
-    if (!G.palette) { done(null); return; }
-    G.palette("", { ph: title, items: items.map((i) => ({ l: i.label, d: i.detail, run: () => done(i.id) })) });
+    /* U7p19: a paleta vem por import; o que pode faltar é o overlay da moldura (uma página sem `#pal`) */
+    if (!document.getElementById("pal")) { done(null); return; }
+    palette("", { ph: title, items: items.map((i) => ({ l: i.label, d: i.detail, run: () => done(i.id) })) });
     const watch = setInterval(() => {
       if (settled) { clearInterval(watch); return; }
       const pal = document.getElementById("pal");

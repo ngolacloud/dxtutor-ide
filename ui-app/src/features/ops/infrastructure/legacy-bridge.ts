@@ -1,10 +1,12 @@
 /* ═════════ feature `ops` — legacy bridge (A9) ═════════
    O ÚNICO ficheiro da feature `ops` que toca em `window`: a pasta aberta (DXR), para onde o pane Infra
    aponta o kubectl (ENVS: kubeconfig, contexto, namespace, ligado ou não), correr um comando num
-   terminal de tarefa, a paleta e os avisos. Tudo lido NO ACTO. */
+   terminal de tarefa e os avisos. Tudo lido NO ACTO. A paleta vem do registo (U7p19). */
 
 import { toast } from "../../../core";
+import { services } from "../../../app/services"; /* U7p19: a paleta no acto pelo registo (o Ops avalia antes dela) */
 import type { KubeTarget } from "../domain/types";
+import type { PalCfg } from "../../palette";
 
 interface Globals {
   DXR?: { root?: string | null };
@@ -13,7 +15,6 @@ interface Globals {
   openPath: (p: string, line?: number) => void;
   ROOT?: string;
   FS?: Record<string, { content: string; orig?: string }>;
-  palette: (pre: string, cfg: { ph?: string; verb?: string; text?: (q: string) => void }) => void;
   openTab: (t: { id: string; title: string; kind: string }) => void;
 }
 const G = window as unknown as Globals;
@@ -41,7 +42,7 @@ export const openFile = (rel: string, line: number): void => G.openPath((G.ROOT 
 export const textPrompt = (ph: string, initial = ""): Promise<string | null> =>
   new Promise((res) => {
     let done = false;
-    G.palette(initial, { ph, verb: "OK", text: (q) => { done = true; res(q); } });
+    services.palette!.open(initial, { ph, verb: "OK", text: (q) => { done = true; res(q); } } as PalCfg);
     const watch = setInterval(() => { const pal = document.getElementById("pal"); if (done) { clearInterval(watch); return; } if (!pal || !pal.classList.contains("show")) { clearInterval(watch); res(null); } }, 300);
   });
 export const notify = (m: string): void => toast(m);

@@ -24,7 +24,9 @@ import { tauriVault } from "../../features/vault/infrastructure/tauri";
 import { tauriRulesGateway } from "../../features/arch/infrastructure/tauri";
 import { gfAsk } from "../../features/checkpoint";
 import { sdAdd } from "../../features/studio";
-import { saveTeam } from "../../features/team";
+import { saveTeam, pickAgent } from "../../features/team";
+/* U7p19: a paleta saiu do window — o auto-teste importa-a, como quem avalia depois dela */
+import { palette, closePal } from "../../features/palette";
 /* U7p15: o quadro deixou de publicar as suas funções; o auto-teste chama as exportadas (as COMPOSTAS com as
    políticas, que eram as publicadas) */
 import { mkIssue, delegate } from "../../features/board";
@@ -132,6 +134,32 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     try { rep.steps[n] = await f(); } catch (e) { rep.steps[n] = "FAIL: " + ((e as Error) && (e as Error).message || e); }
     if (R.errors.length > e0) rep.stepErrors[n] = R.errors.slice(e0);
   };
+  /* U7p19: a porta da paleta já não é o `window`. Prova os três caminhos na app real: o import (a tecla dos atalhos
+     e o `palette` que este ficheiro importa), o registo de quem avalia antes dela (a equipa, pela sua função) e o
+     despachante da moldura (`app/chrome-actions`, que a lê no registo de propósito), mais o Escape que a fecha. */
+  await step("paletteDoor", () => {
+    const shown = (): boolean => !!document.getElementById("pal")?.classList.contains("show");
+    const items = (): string[] => [...document.querySelectorAll("#pal-list .pi")].map(e => (e.textContent || "").trim());
+    const key = (k: string, shift = false): boolean => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: k, ctrlKey: true, shiftKey: shift, bubbles: true }));
+    const out: Record<string, unknown> = { noGlobal: (window as unknown as { palette?: unknown }).palette === undefined };
+    closePal();
+    palette(">");
+    out.byImport = shown() && items().length > 0;
+    closePal();
+    key("P", true);
+    out.byShortcut = shown() && items().length > 0;
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    out.escapeCloses = !shown();
+    pickAgent();
+    out.byRegistry = shown() && items().length > 0;
+    closePal();
+    (document.querySelector(".cmd-center") as HTMLElement | null)?.click();
+    out.byChrome = shown();
+    closePal();
+    out.closed = !shown();
+    if (Object.values(out).some(v => v !== true)) throw new Error("palette door: " + JSON.stringify(out));
+    return out;
+  });
   await step("ui", () => ({ files: Object.keys(FS).length, menus: MENUS.map(m => m.t), sample: typeof SAMPLE, provState: Object.keys(PROV).map(provState) }));
   await step("exec", async () => (await sh("sh", ["-c", "echo ok"], { cwd: R.info.home })).stdout.trim());
   // Painel inferior real (features/panel): tarefa num PTY com código de saída e UTF-8,

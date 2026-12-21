@@ -25,10 +25,10 @@ export { toast, log, rerender };
 const G = window as unknown as Record<string, any>;
 
 /* Configuração da paleta de comandos (concern de UI/infra, não de domínio): o que
-   `gfPrompt` (entrada de texto) e `pickBranch` (lista de itens) lhe passam. Espelha,
-   em forma mais rica, o `PalCfg` solto de `features/palette.ts`. */
-export interface PalItem { l: string; d?: string; run?: () => void }
-export interface PalCfg { ph?: string; verb?: string; items?: PalItem[]; text?: (q: string) => void }
+   `gfPrompt` (entrada de texto) e `pickBranch` (lista de itens) lhe passam. Desde a U7p19 são OS tipos da
+   `features/palette.ts` (a paleta saiu do window; os tipos vêm por `import type`, que não muda a ordem). */
+import type { PalItem, PalCfg } from "../../palette";
+export type { PalItem, PalCfg };
 
 /* ───── estado git/scm: window-backed (o resíduo do monólito e as camadas
    v5/v6/bridge/pair aliasam estes nomes livres como globais). Os objectos (GIT/
@@ -83,7 +83,7 @@ export interface OpenTabArg { id: string; title?: string; kind?: string; path?: 
 /* Rest-tuple: `openTab(t)` chega ao monólito como UM argumento (os goldens da Fase 0
    fixam a aridade exacta das chamadas). */
 export const openTab = (...args: [t: OpenTabArg, act?: boolean]): void => G.openTab(...args);
-export const palette = (pre: string, cfg?: PalCfg): void => G.palette(pre, cfg);
+export const palette = (pre: string, cfg?: PalCfg): void => services.palette!.open(pre, cfg);
 export const refresh = (...args: [fromEd?: boolean, force?: boolean]): unknown => G.refresh(...args);
 export const termRefreshPrompt = (): void => services.terminal!.termRefreshPrompt();
 

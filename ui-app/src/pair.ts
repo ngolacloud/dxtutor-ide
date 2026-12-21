@@ -123,7 +123,6 @@ declare global {
   const extOf: (p: string) => string;
   var openTab: (t: Partial<Tab> & { id: string }, act?: boolean) => void;
   var connected: () => string[];
-  const palette: (pre?: string, cfg?: unknown) => void;
   // `ask` (dono = features/codev.ts): porta de aprovação humana — lido por nome livre
   // pela feature `checkpoint` (gfAsk) e por v5.ts/board.ts. `v`/`pri` são polimórficos
   // (número 0/1 ou o próprio candidato escolhido): quem lê a resposta estreita-a.
