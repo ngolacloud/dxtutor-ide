@@ -10,6 +10,7 @@
 //! the curated gabarito when they passed. `request_hint` uses the offline-safe
 //! provider when no API key is present.
 
+mod acp_audit;
 mod acp_host;
 pub mod agent;
 mod agents;

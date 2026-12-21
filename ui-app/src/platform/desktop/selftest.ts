@@ -2622,13 +2622,16 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const msgs = document.getElementById("ag-msgs")?.textContent ?? "";
       const audited = (await acpRows()).length - audit0;
       const okRow = (await acpRows()).some((r) => r.includes("dxtutor-fake-agent/gemini --acp") && /"ok"/.test(r));
+      /* ADR-0010 A2b: the decision about the blocks is a row of its own, with the agent and the file */
+      const reviewRow = (await projectClient().audit(root, null) as Array<{ tool: string | null; call: string | null; path: string | null; outcome: string | null; command: string | null }>)
+        .filter((r) => r.tool === "acp" && r.call === "hunks.review" && r.path === "hello.txt").map((r) => `${r.outcome}: ${r.command}`).pop() ?? null;
       const slot = codevSessions.slots().find((x) => x.selected);
       const inSessions = (services.codevWork?.slots() ?? []).length;
       out = {
         offAccount, settings, offered, menu: menu.slice(0, 200), chip, cmdOk, startCmd, asked, gateText, inReview, before, after, ended,
         prompt: prompt.prompt?.map((p) => p.text).join(" ")?.slice(0, 200), perm: prompt.perm, writeErr: prompt.write?.error ?? null,
         account: /tua conta|your account/.test(msgs), fakeText: msgs.includes("Fake gemini: writing hello.txt."),
-        audited, okRow, slot: slot ? { session: slot.session, running: slot.running } : null, inSessions,
+        audited, okRow, reviewRow, slot: slot ? { session: slot.session, running: slot.running } : null, inSessions,
       };
     } finally {
       codevEngine.agentReset();
@@ -2640,7 +2643,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (out.offAccount !== null || !/Gemini/.test(String(out.settings)) || !out.offered || !/tua conta|your account/.test(String(out.chip))
       || !out.cmdOk || !String(out.startCmd).includes("dxtutor-fake-agent/gemini --acp") || !out.asked || !out.inReview || out.before !== ""
       || out.after !== "hello from the fake agent\n" || !out.ended || !String(out.prompt).includes("hello.txt") || (out.perm as { optionId?: string } | undefined)?.optionId !== "y"
-      || out.writeErr !== null || !out.account || !out.fakeText || (out.audited as number) < 2 || !out.okRow
+      || out.writeErr !== null || !out.account || !out.fakeText || (out.audited as number) < 2 || !out.okRow || out.reviewRow !== "allowed: agent gemini-cli: 1 accepted, 0 rejected"
       || !String((out.slot as { session?: string } | null)?.session ?? "").startsWith("codev-acp:") || (out.inSessions as number) < 1)
       throw new Error("acpEngine: " + JSON.stringify(out));
     return out;
