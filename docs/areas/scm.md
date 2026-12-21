@@ -177,13 +177,14 @@ ficaram seis.
 
 ### O que falta (U7p16b) e um defeito por decidir
 
-Ficam no `window` o `commit`, o `checkout`, o `gfStart` e o `gfFinish` porque o **`pair.ts` troca-os lá** — é o guarda
-«o git corre na máquina do anfitrião» do PairCode, que recusa a operação a um convidado numa sessão ao vivo. Tirá-los
-exige passar esse guarda a uma porta do scm. Ficam também o `stOf` e o `openGraph`, que o `blame` do editor lê por
-fachada.
+Ficam no `window` o `commit`, o `checkout`, o `gfStart` e o `gfFinish` porque o **`pair.ts` troca-os lá**: é o guarda
+do PairCode que, numa sessão ao vivo, recusa o git **local do convidado** («o git corre na máquina do anfitrião» é o que
+o aviso diz — o repositório que conta é o do anfitrião). O guarda corre no lado do convidado. Tirá-los exige passar esse
+guarda a uma porta do scm. Ficam também o `stOf` e o `openGraph`, que o `blame` do editor lê por fachada.
 
 **Defeito (encontrado na U7p16a, não corrigido lá):** esse guarda percorre
 `["commit", "checkout", "gitMerge", "gfStart", "gfFinish"]` e só decora cada um `if (typeof f === "function")`. Desde
 a U7p3 o `gitMerge` saiu do `window` (é export e `services.scm`), por isso o `forEach` salta-o **em silêncio**: num
-PairCode ao vivo, um convidado volta a poder correr um merge na máquina do anfitrião (pelo Commit Graph ou pelo
-`dx merge`). Quem fizer a U7p16b fecha-o com a porta; antes disso, é uma decisão do dono.
+PairCode ao vivo, um convidado volta a poder correr um merge na **sua própria** máquina (pelo Commit Graph ou pelo
+`dx merge`), no repositório que tem aberto — e os dois lados divergem sem aviso. Quem fizer a U7p16b fecha-o com a
+porta; antes disso, é uma decisão do dono.

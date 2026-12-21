@@ -1395,7 +1395,9 @@ U6: uma a duas cada. U7: uma. Cada fase fecha com commit próprio e verificaçã
   **Defeito encontrado, NÃO corrigido aqui (reporta-se, ADR-0002/regra 3):** esse guarda do `pair.ts` percorre
   `["commit", "checkout", "gitMerge", "gfStart", "gfFinish"]` e, para cada um, só o decora `if (typeof f ===
   "function")`. Desde a U7p3 o `gitMerge` já não está no `window` (é export e `services.scm`), por isso o `forEach`
-  salta-o em silêncio: **num PairCode ao vivo, um convidado volta a poder correr um merge na máquina do anfitrião**
-  (pelo Commit Graph ou pelo `dx merge`). O `if` que devia proteger de um nome mal escrito está a esconder uma
-  regressão. A U7p16b resolve-o ao pôr o guarda numa porta do scm, e entretanto o dono decide se quer a correcção
+  salta-o em silêncio. O guarda corre no lado do CONVIDADO (`P.role === "guest" && live()`), e o que ele recusa é o
+  git local do convidado, porque o repositório que conta é o do anfitrião: sem ele, **num PairCode ao vivo um
+  convidado volta a poder correr um merge na SUA própria máquina** (pelo Commit Graph ou pelo `dx merge`), no
+  repositório que tem aberto, e os dois lados divergem sem ninguém dizer nada. O `if` que devia proteger de um nome
+  mal escrito está a esconder uma regressão. A U7p16b resolve-o ao pôr o guarda numa porta do scm, e entretanto o dono decide se quer a correcção
   antes disso.
