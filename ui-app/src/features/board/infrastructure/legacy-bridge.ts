@@ -56,10 +56,11 @@ export interface PalItem { l: string; d?: string; run?: () => void }
 export interface PalCfg { ph?: string; verb?: string; text?: (q: string) => void; items?: PalItem[] }
 export interface OpenTabArg { id: string; title?: string; kind?: string }
 
-/* ───── estado window-backed: o resíduo publica os objectos (BL/STAGES) via `publish`;
-   os onclick inline (`BL.view=…`) e as camadas v5/v6 aliasam estes nomes como globais,
-   por isso o motor e o resíduo partilham a MESMA referência através destes getters. ───── */
-export const backlog = (): Backlog => G.BL;
+/* ───── o estado do quadro: o resíduo é dono e regista-o (`services.board`), e estes getters devolvem a MESMA
+   referência, lida NO ACTO. Era window-backed (`G.BL`), porque os onclick inline (`BL.view=…`) e as camadas v5/v6
+   aliasavam os nomes como globais; saiu do `window` na U7p18 do ADR-0004. O registo e não um import porque o
+   resíduo IMPORTA esta ponte: um import ao contrário fechava o ciclo. ───── */
+export const backlog = (): Backlog => services.board!.BL;
 /** Opção 2 (ADR-0003): o agente Co-Dev v2 está disponível (desktop + pasta real + provedor com agente, F8)? */
 export const agentAvailable = (): boolean => typeof G.codevAgentAvailable === "function" && !!G.codevAgentAvailable();
 /** Lança o agente Co-Dev, em modo plano, com o pedido de uma issue: a promessa resolve no fim da
@@ -74,7 +75,7 @@ export const changes = (): string[] => scmChanges();
 /** Espera pela fila de operações do desktop (git, gravação no disco): `DXR.idle()`, duas vezes
  *  para apanhar o que a primeira volta acrescentou (ex.: o reread depois do checkout). */
 export const settle = async (): Promise<void> => { const d = G.DXR; if (d && typeof d.idle === "function") { await d.idle(); await d.idle(); } };
-export const stages = (): Stage[] => G.STAGES;
+export const stages = (): Stage[] => services.board!.STAGES as Stage[];
 
 /* ───── sistema de ficheiros virtual + catálogo de agentes/provedores/tarefas ───── */
 export const files = (): Record<string, FileEntry> => G.FS;
@@ -177,9 +178,5 @@ export const dlg = (o: DlgOpts): void => coreDlg(o);  /* o diálogo é do core (
 export const usage = (): Record<string, { tok: number }> => agentStore.usage;
 export const commitNotes = (): Record<string, { note?: string }> => G.GIT.c;
 
-/* ───── publicação da superfície pública no `window` ─────
-   Os nomes reais resolvem os `onclick` inline (escopo global), os decoradores de
-   app.ts/v5/v6 e os consumidores (studio/router/codev/tasks) que resolvem por global. */
-export const publish = (surface: Record<string, unknown>): void => {
-  Object.assign(window, surface);
-};
+/* A publicação da superfície no `window` desapareceu: as funções saíram na U7p15 e o estado (`BL`/`STAGES`) na
+   U7p18. Esta ponte já não escreve no `window` — saiu da lista `A9_ALLOW` do `arch-check.sh`. */

@@ -188,7 +188,7 @@ function authorship() {
   return { h, a, dh, da: DECS.length - dh };
 }
 export function reviewIssue(id: string) {
-  const it = RV.BL.issues.find((i) => i.id === id);
+  const it = services.board!.BL.issues.find((i) => i.id === id);
   if (!it) return;
   it.reviewed = true;
   openTab({ id: 'review', title: 'Review ' + it.id, kind: 'review', issue: id });
@@ -226,13 +226,12 @@ function teamView(t: unknown, host: HTMLElement): void {
   if (row) row.insertAdjacentHTML('afterend', `<div class="rowline"><span>Explain the change in your own words before validating</span><span class="sp"></span><span style="color:var(--fg-muted);font-size:11.5px">on in Study and Critical systems</span><button class="sw${HARN.explain ? ' on' : ''}" data-action="team:explain"></button></div>`);
 }
 const RV = window as unknown as {
-  BL: { issues: { id: string; title: string; branch?: string | null; stage: string; reviewed?: boolean }[] };
   GIT: { trees: Record<string, Record<string, string>> };
   extOf: (p: string) => string; short: (p: string) => string;
 };
 /** A revisão de uma issue: o diff do ramo contra o develop, com «Validate and merge». */
 function reviewView(t: Tab, host: HTMLElement): void {
-  const it = RV.BL.issues.find((i) => i.id === t.issue), GIT = RV.GIT, tr = it && GIT.trees[it.branch as string], dv = GIT.trees.develop, files = tr ? Object.keys(tr).filter((p) => tr[p] !== dv[p]) : [];
+  const it = services.board!.BL.issues.find((i) => i.id === t.issue), GIT = RV.GIT, tr = it && GIT.trees[it.branch as string], dv = GIT.trees.develop, files = tr ? Object.keys(tr).filter((p) => tr[p] !== dv[p]) : [];
   host.innerHTML = `<div class="diff"><div class="diff-h"><b style="color:var(--fg)" class="notr">${it ? esc(it.id + ' · ' + it.title) : ''}</b><span class="tag notr">${it ? esc(it.branch || '') : ''} → develop</span><span class="sp" style="flex:1"></span>${it && it.stage === 'func' ? `<button class="mini pri" data-action="team:approve" data-on="${esc(it.id)}">${msg("validateAndMerge")}</button><button class="mini" data-action="team:reject" data-on="${esc(it.id)}">${msg("reject")}</button>` : ''}</div>${files.length ? files.map((p) => { const d = diffLines(dv[p] || '', (tr as Record<string, string>)[p]), ext = RV.extOf(p); return `<div class="diff-h" style="padding-top:14px"><b style="color:var(--accent-hover)">${esc(RV.short(p))}</b><span style="color:var(--green)">+${d.filter((x) => x[0] === '+').length}</span><span style="color:var(--red)">−${d.filter((x) => x[0] === '-').length}</span></div>` + d.map((x) => `<div class="dl ${x[0] === '+' ? 'add' : x[0] === '-' ? 'del' : ''}"><span class="n">${x[2]}</span><span class="n">${x[3]}</span><span class="s">${x[0]}</span><span>${hlLine(x[1], ext) || ' '}</span></div>`).join(''); }).join('') : '<div class="sec-empty">Nothing to review: the branch was already merged or has no changes.</div>'}</div>`;
 }
 VIEW.team = teamView;

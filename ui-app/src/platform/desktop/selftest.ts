@@ -28,7 +28,8 @@ import { saveTeam } from "../../features/team";
 import { goPane, toggleSide, togglePanel, setPanelTab, getVar, setVar, sideOpen } from "../../features/shell";
 /* U7p15: o quadro deixou de publicar as suas funções; o auto-teste chama as exportadas (as COMPOSTAS com as
    políticas, que eram as publicadas) */
-import { mkIssue, delegate } from "../../features/board";
+import { mkIssue, delegate, BL } from "../../features/board";
+import { badges } from "../../features/shell";
 import { checkpoint, restoreCkpt } from "../../features/checkpoint";
 import { STOP, provState } from "../../features/codev";
 import { agentStore } from "../../app/store";
@@ -852,12 +853,23 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const saved = await inv("board_load", { root: R.root });
         if (!saved?.stories.some(x => x.id === it.id)) throw new Error(`the board was not saved: board_load has no ${it.id}`);
         const st = saved?.stories.find(x => x.id === it.id);
-        const BLw = (window as unknown as { BL: { issues: Array<{ id: string; stage: string }> } }).BL;
+        const BLw = BL;
         BLw.issues.length = 0;
         document.dispatchEvent(new CustomEvent("dx:workspace", { detail: { root: R.root } }));
         await wait(() => BLw.issues.some(x => x.id === it.id), 5000);
+        /* U7p18 do ADR-0004: o `BL` saiu do `window`. Prova que os dois caminhos chegam ao MESMO backlog:
+           o badge do Tasks é do `features/shell.ts`, que IMPORTA o `BL` (avalia depois do quadro), e o pane Tasks é
+           do `features/tasks.ts`, que o lê pelo registo `services.board` (avalia antes). */
+        const reloaded = BLw.issues.find(x => x.id === it.id);
+        if (reloaded) reloaded.stage = "func";
+        badges();
+        const badge = (document.querySelector('.act[data-pane="tasks"] .badge') as HTMLElement | null)?.textContent ?? "";
+        RP.tasks?.();
+        const inTasksPane = (document.getElementById("pane-tasks")?.textContent ?? "").includes(it.id);
+        if (reloaded) reloaded.stage = st?.stage ?? reloaded.stage;
         return { stage: it.stage, note: it.note, branch: it.branch, committed: log.includes(`feat: Selftest do board (${it.id})`), head: (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim(),
-          persisted: st ? { stage: st.stage, agent: st.meta?.agent } : null, reloaded: BLw.issues.find(x => x.id === it.id)?.stage ?? null };
+          persisted: st ? { stage: st.stage, agent: st.meta?.agent } : null, reloaded: reloaded?.stage ?? null,
+          badgeFromImport: badge, inTasksPaneFromRegistry: inTasksPane };
       } finally { G.codevAgentAvailable = prevA; G.codevAgentStory = prevS; }
     });
     // equipa (ADR-0006, R3c): os escopos vêm da estrutura da pasta (o package.json do passo

@@ -48,11 +48,33 @@ describe("cablagem das acções partilhadas (U5b)", () => {
   it("tasks: o filtro de sprint escreve TK.sprint (número) e redesenha", async () => {
     /* os botões de sprint vêm do backlog (ADR-0006, R3c): sem issues só há «All» */
     const agent = Object.keys((await import("../src/features/team")).AGENTS).find((k) => k !== "lead" && k !== "tutor")!;
-    w.BL.issues.push({ id: "DX-1", title: "x", type: "feature", pts: 1, stage: "todo", sprint: 0, agent, attempts: 0, tests: [], res: "", note: "" });
+    /* U7p18: o backlog saiu do `window` — vem do módulo do quadro, da cadeia deste `bootApp` */
+    (await import("../src/features/board")).BL.issues.push({ id: "DX-1", title: "x", type: "feature", pts: 1, stage: "todo", sprint: 0, agent, attempts: 0, tests: [], res: "", note: "" } as never);
     w.RP.tasks();
     click(document.querySelector('#pane-tasks [data-action="tasks:sprint"][data-on="0"]'));
     expect(TKM.TK.sprint).toBe(0);
     expect(document.querySelector('#pane-tasks [data-action="tasks:sprint"][data-on="0"]')!.classList.contains("on")).toBe(true);
+  });
+
+  /* U7p18: o «Take it myself»/«Give back» escreve e apaga o dono da issue. Era a única acção que punha
+     `owner = null` por uma fachada solta (o domínio diz `owner?: string`); passou a `delete`, e nenhum teste a
+     cobria. O `toBacklogDto` trata os dois igual, por isso o que conta é o que fica na issue e no DTO. */
+  it("tasks: «Take it myself» põe o dono em you e «Give back» tira-o — e o DTO não guarda nenhum dos dois estados vazios", async () => {
+    const BMod = await import("../src/features/board");
+    const { toBacklogDto } = await import("../src/features/board/domain/persist");
+    const agent = Object.keys((await import("../src/features/team")).AGENTS).find((k) => k !== "lead" && k !== "tutor")!;
+    const it0 = BMod.mkIssue({ title: "dono", agent, sprint: 0, stage: "todo" });
+    const view = host();
+    w.VIEW.issue({ id: "issue", kind: "issue", issue: it0.id }, view);
+    click(view.querySelector(`[data-action="tasks:takeIt"][data-on="${it0.id}"]`));
+    expect(BMod.BL.issues.find((i) => i.id === it0.id)!.owner).toBe("you");
+    expect(toBacklogDto(BMod.BL).stories.find((s) => s.id === it0.id)!.meta).toMatchObject({ owner: "you" });
+    const view2 = host();
+    w.VIEW.issue({ id: "issue", kind: "issue", issue: it0.id }, view2);
+    click(view2.querySelector(`[data-action="tasks:giveBack"][data-on="${it0.id}"]`));
+    const back = BMod.BL.issues.find((i) => i.id === it0.id)!;
+    expect("owner" in back).toBe(false);
+    expect(Object.keys(toBacklogDto(BMod.BL).stories.find((s) => s.id === it0.id)!.meta ?? {})).not.toContain("owner");
   });
 
   it("studio: o separador do catálogo escreve SCAT e o «Connect» alterna SLINK", async () => {

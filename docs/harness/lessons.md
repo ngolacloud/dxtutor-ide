@@ -226,3 +226,28 @@ exerce o comportamento, não a compilação.
 
 **Verifica-se:** `grep -c "window as" <ficheiro>` dá o número de fachadas a rever, e `npm run ui:test` verde.
 
+## L21 — «database is locked» no auto-teste: mede antes de acusar o ramo
+
+**Aconteceu:** a provar a U7p18 com a U7p17 por cima, o `selftest.sh --only paneNav,board,team,project,ui,panel`
+deu `project: FAIL: database is locked` e o passo `board` degradado (`persisted: null`, `reloaded: null`). A
+leitura imediata — «o par de fatias partiu o Project» — estava errada: `--only board` sozinho passa, `--only
+project` sozinho passa, o par falhou com a máquina a `load average` 17–23 (duas outras sessões a correr `cargo test
+-j4 --workspace`), e com a carga a ~14 o MESMO par passou duas vezes, tal como a árvore de controlo (a fatia
+anterior, reconstruída). Cada corrida tem o seu `XDG_DATA_HOME` e o `pgrep dxtutor-ide` estava vazio, logo não havia
+base partilhada nem instância pendurada. O erro cai na PRIMEIRA abertura da base da corrida (o `pc.load` é a
+primeira linha do passo, e o `board` tropeça no `tasks.sqlite3`, também novo); outra sessão mediu, com quatro
+threads a chamar `ProjectStore::open` numa base nova, pelo menos uma falha em 35 de 40 rondas, sempre em ≤ 1 ms —
+portanto é a abertura e não o `busy_timeout` de 5 s a esgotar-se. A carga só muda quem chega primeiro; a correcção
+é do backend da primeira abertura, não da fatia.
+
+**Regra:** um FAIL de base de dados no auto-teste prova-se antes de se chamar regressão: olha-se a carga
+(`/proc/loadavg`) e os processos (`pgrep -a -f 'dxtutor-ide|Xvfb|cargo'`), corre-se o passo sozinho, o par outra
+vez, e o mesmo par numa árvore de controlo já provada. Só é defeito da fatia se o par falhar com a máquina calma e
+a controlo passar. E o veredicto lê-se no relatório, não no fim do log: aquela corrida tinha `"errors": []` e
+`"stepErrors": {}` com `"project": "FAIL: database is locked"` DENTRO do valor do passo, e o `board` ao lado nem
+falhou — devolveu `persisted: null`, porque o quadro antigo engole o erro da base. Um passo que devolve nulos onde
+antes devolvia valores é o mesmo defeito a passar sem levantar a mão.
+
+**Verifica-se:** `cut -d' ' -f1-3 /proc/loadavg` antes de cada corrida de prova; o par repetido com a carga baixa
+(`--only board,project`) em VERDICTO: PASSOU na árvore da fatia e na de controlo; e os VALORES dos passos lidos no
+`report.json` (`persisted`, `reloaded`, as asserções do passo), não só o `errors`/`stepErrors`.

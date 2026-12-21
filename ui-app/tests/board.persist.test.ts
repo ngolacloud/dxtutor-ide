@@ -81,8 +81,8 @@ describe("o quadro na cadeia real, com IPC falso", () => {
     openFolder("/proj");
     await vi.advanceTimersByTimeAsync(0);
     expect(calls[0]).toEqual(["board_load", { root: "/proj" }]);
-    expect(w.BL.issues.map((i: any) => [i.id, i.title, i.agent])).toEqual([["DX-7", "Login", "be"]]);
-    expect(w.BL.seq).toBe(8);
+    expect(BMod.BL.issues.map((i: any) => [i.id, i.title, i.agent])).toEqual([["DX-7", "Login", "be"]]);
+    expect(BMod.BL.seq).toBe(8);
   });
 
   it("grava depois de uma mudança (e só se mudou); nunca antes de carregar", async () => {
@@ -93,7 +93,7 @@ describe("o quadro na cadeia real, com IPC falso", () => {
     expect(calls.filter((c) => c[0] === "board_save")).toEqual([]); // a pasta ainda não foi carregada
     openFolder("/proj");
     await vi.advanceTimersByTimeAsync(0);
-    expect(w.BL.issues).toEqual([]); // o quadro é o da pasta (vazio), não o da sessão
+    expect(BMod.BL.issues).toEqual([]); // o quadro é o da pasta (vazio), não o da sessão
     BMod.mkIssue({ title: "Nova", agent: "fe", stage: "todo" });
     document.body.click();
     await vi.advanceTimersByTimeAsync(500);
@@ -118,6 +118,6 @@ describe("o quadro na cadeia real, com IPC falso", () => {
     await vi.advanceTimersByTimeAsync(500);
     expect(stored["/a"]!.stories.map((s) => s.want)).toEqual(["de A"]);
     expect(stored["/b"]).toBeUndefined();
-    expect(w.BL.issues).toEqual([]);
+    expect(BMod.BL.issues).toEqual([]);
   });
 });

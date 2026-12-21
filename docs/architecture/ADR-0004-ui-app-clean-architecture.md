@@ -1,7 +1,7 @@
 # ADR-0004 — Migração da ui-app para Clean Architecture (Etapa 4 do MIGRATION)
 
 - **Estado (2026-12-16):** histórico — fechado a 2026-12-16 (índice em [README](README.md)); a U6 (textos por chave) e a U7p (globais) passaram para o [ADR-0011](ADR-0011-fecho-da-ui-limpa.md). O estado abaixo é o da data em que fechou.
-- **Estado:** aceite (recomendações do §9 aceites a 2026-11-23); U0–U3 feitas, U4 feita (U4a–U4j5: o v5/v6 e o app.ts já não existem; nenhum ficheiro com @ts-nocheck); U5 feita (U5a–U5e: 0 handlers inline, `script-src` sem `'unsafe-inline'`); U6 em curso (U6a–U6c; falta o texto dos módulos ainda em desenvolvimento noutras sessões); U7 feita no que não depende de outras sessões (U7a–U7o: 286 → 130 pela medida antiga); U7p em curso nas features paradas, com a medida corrigida (291 no início → 84 depois da U7p17, contando as superfícies `publish({…})` e as escritas por fachada que a antiga não via; o que falta e quem o desbloqueia está em «U7 — fecho»)
+- **Estado:** aceite (recomendações do §9 aceites a 2026-11-23); U0–U3 feitas, U4 feita (U4a–U4j5: o v5/v6 e o app.ts já não existem; nenhum ficheiro com @ts-nocheck); U5 feita (U5a–U5e: 0 handlers inline, `script-src` sem `'unsafe-inline'`); U6 em curso (U6a–U6c; falta o texto dos módulos ainda em desenvolvimento noutras sessões); U7 feita no que não depende de outras sessões (U7a–U7o: 286 → 130 pela medida antiga); U7p em curso nas features paradas, com a medida corrigida (291 no início → 82 depois da U7p18, contando as superfícies `publish({…})` e as escritas por fachada que a antiga não via; o que falta e quem o desbloqueia está em «U7 — fecho»)
 - **Data:** 2026-11-23
 - **Decisor:** responsável do projecto
 - **Relacionado:** `MIGRATION.md` §6–§7 (Etapa 4 «UI»: estado por proprietário, bootstrap,
@@ -1442,3 +1442,15 @@ U6: uma a duas cada. U7: uma. Cada fase fecha com commit próprio e verificaçã
   porque o teste seguinte já CLICA em cada item da barra de actividade e exige o pane dele. Globais publicadas
   88 → 84. **Lição L20:** o `features/shortcuts.ts` tinha DUAS fachadas do `window` (`G` e `KW`, 70 linhas abaixo),
   e o `tsc` não acusa um campo de fachada que já saiu do `window` — quem apanhou foi um teste de comportamento.
+
+  **U7p18 — o estado do quadro: `BL` e `STAGES` (2026-12-21).** Os dois nomes que a U7p15 deixou de pé. O `BL` é um
+  objecto que o módulo muta, por isso quem o importa vê sempre o backlog a sério — a mesma referência que o
+  `publish({ BL, STAGES })` punha no `window`. Pela ordem do `main.ts`: o `features/shell.ts` (74) e o auto-teste
+  importam; as tarefas (48), a ponte do Co-Dev (50) e a equipa (59) lêem pelo `services.board`, que ganha os dois
+  nomes; e a PRÓPRIA ponte do quadro passa a lê-los pelo registo e não por import, porque é o resíduo que a importa
+  (um import ao contrário fechava o ciclo). Saem as duas declarações do `interface Window` do `core.ts` — e com elas
+  o `import type { Backlog }` que o core só tinha para isso. **O `features/board.ts` deixa de publicar seja o que
+  for e sai da lista `A9_ALLOW`**, e a função `publish` da ponte desaparece. Um detalhe de tipos que valeu a pena: o
+  «devolver a issue» escrevia `owner = null` pela fachada solta (`owner: string | null`), mas o domínio diz
+  `owner?: string`; passa a `delete`, que o `toBacklogDto` já trata igual (`v !== undefined && v !== null`). Globais
+  publicadas 84 → 82.
