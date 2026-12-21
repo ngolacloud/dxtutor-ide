@@ -8,7 +8,7 @@ features em Clean Architecture (`ui-app/src/features/codev/`,
 
 ## Como se trabalha: `/adr` (ADR-0009, 2026-12-16)
 
-O trabalho que falta vive em ADRs (`docs/architecture/README.md`: a ordem 0009 → 0016 e a definição de «pronto» —
+O trabalho que falta está na fila `docs/architecture/PENDENTES.md` e nos ADRs (`docs/architecture/README.md`: a definição de «pronto» —
 testes automáticos, passo do auto-teste na app real fora do ecrã, e2e quando há UI, checklist ao vivo do dono quando
 precisa de conta/crédito/hardware). A skill `/adr [n]` (`.claude/skills/adr/SKILL.md`) leva um ADR até lá, uma fatia
 por PR para a `develop`, numa worktree própria, sem trailers de IA e sem merge. Os ADR-0001…0008 são histórico.
@@ -250,6 +250,8 @@ O IDE tem de ser leve e nunca travar a máquina. Regras medidas (amostragem da t
 - `docs/architecture/ADR-0006-ide-real.md` — o fim dos dados de demonstração e cada feature no backend real (R0–R6).
 - `docs/architecture/ADR-0007-studio-arquitectura-sistema.md` — o Studio de arquitectura de sistema (painéis, grupos, setas, Mermaid, o agente propõe).
 - `docs/architecture/ADR-0008-cursos-no-devcontainer.md` — a avaliação dos cursos no devcontainer do curso (`dxtutor-grade`), nada embutido na IDE.
+- `docs/architecture/PENDENTES.md` — a fila única do que falta: o que se começa já, o que espera pelo dono, o que está travado.
+- `docs/architecture/ADR-0017`…`ADR-0019` — o Co-Dev abre o projecto; as lacunas da UI; os cursos em lições.
 - `docs/architecture/README.md` — o índice dos ADRs, a ordem e a definição de «pronto».
 - `docs/architecture/ADR-0009-harness-do-projecto.md` — `/adr`, a verificação por caminhos, as lições, os hooks.
 - `docs/architecture/ADR-0010-ia-pela-conta-da-pessoa.md` — o ACP como motor do Co-Dev com a conta da pessoa.
