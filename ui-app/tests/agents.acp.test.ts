@@ -175,10 +175,12 @@ test("an edit the backend could not review is said in the transcript", async () 
   await w.acp.handle({ run: "acp-1", kind: "notice", code: "edit_unreviewed", path: "other.txt" });
   await w.acp.handle({ run: "acp-1", kind: "notice", code: "edit_differs", path: "notes.txt" });
   await w.acp.handle({ run: "acp-1", kind: "notice", code: "unknown", path: "x" });
+  await w.acp.handle({ run: "acp-1", kind: "notice", code: "permission_unrecorded", path: "cargo test", error: "disk full" });
   const notes = w.acp.get("acp-1")!.entries.filter((e) => e.kind === "note");
   expect(notes).toEqual([
     { kind: "note", text: expect.stringMatching(/^other\.txt: the agent changed this file without asking/), tone: "error" },
     { kind: "note", text: expect.stringMatching(/^notes\.txt: what the agent wrote is not what you accepted/), tone: "error" },
+    { kind: "note", text: expect.stringMatching(/^«cargo test» was refused: .*disk full/), tone: "error" },
   ]);
 });
 

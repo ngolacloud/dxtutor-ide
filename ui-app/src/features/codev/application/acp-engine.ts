@@ -50,7 +50,7 @@ export interface AcpEngineAgent {
 export type AcpEngineKey =
   | "acpApproveTitle" | "acpHeading" | "acpWrites" | "acpOwnEdits" | "acpShell" | "acpOutside" | "scopeFolder"
   | "outsidePolicy" | "noAudit" | "startFailed" | "missing" | "unknown" | "acpAuthNote"
-  | "acpEditUnreviewed" | "acpEditDiffers" | "acpAccount" | "acpAsks" | "acpOnlyAlways";
+  | "acpEditUnreviewed" | "acpEditDiffers" | "acpNotRecorded" | "acpAccount" | "acpAsks" | "acpOnlyAlways";
 
 export interface AcpEngineDeps {
   backend: AcpEngineBackend;
@@ -99,6 +99,8 @@ export function makeAcpEngine(d: AcpEngineDeps) {
       const path = typeof e.path === "string" ? e.path : "";
       const key = e.code === "edit_unreviewed" ? "acpEditUnreviewed" : e.code === "edit_differs" ? "acpEditDiffers" : null;
       if (key) event(s, { kind: "notice", text: d.copy(key, { path }) });
+      // A2c: a permissão dada que a auditoria não registou não chega ao agente
+      else if (e.code === "permission_unrecorded") event(s, { kind: "notice", text: d.copy("acpNotRecorded", { title: path, error: String(e.error ?? "") }) });
     } else if (e.kind === "permission") {
       const p = acpPermission(e);
       if (!p) return;

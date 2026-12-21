@@ -1,16 +1,86 @@
 //! ADR-0010 A2b: the audit row of each decision about the blocks an ACP agent wants to write
 //! ([`crate::acp_host`]) — the agent, the file, the lines, what was accepted and who decided — in the same log
 //! as the Co-Dev's own writes. The row is written BEFORE the accepted blocks reach the disk (or the agent is
-//! allowed to write them); when it cannot be written, the change is refused.
+//! allowed to write them); when it cannot be written, the change is refused. A2c: the same for the answer to a
+//! plain permission (running a command, a fetch): recorded before the agent gets it, or it is refused.
 
 use std::path::Path;
 use std::sync::Arc;
 
+use serde_json::Value;
+use tutor_agent::acp::PermissionOption;
 use tutor_agent::agent::Decision;
 use tutor_board::project::{AuditEntry, ProjectStore};
 
 /// Where the rows go (the Project store; the tests collect them). `Err`: not recorded.
-pub type ReviewLog = Arc<dyn Fn(&Reviewed) -> Result<(), String> + Send + Sync>;
+pub type DecisionLog = Arc<dyn Fn(&Decided) -> Result<(), String> + Send + Sync>;
+
+/// What a person decided about an agent.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Decided {
+    /// the blocks of an edit
+    Review(Reviewed),
+    /// a plain permission
+    Permission(Answered),
+}
+
+/// One answered `session/request_permission` that was not an edit shown as blocks.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Answered {
+    /// the kind the agent gives it (`execute`, `fetch`…)
+    pub kind: String,
+    pub title: String,
+    /// the command of a call that runs one
+    pub command: Option<String>,
+    /// relative to the folder
+    pub path: Option<String>,
+    /// the option chosen, by its name and kind (`Allow (allow_once)`); `None`: none of them
+    pub option: Option<String>,
+    pub allowed: bool,
+    /// the run stopped before anyone answered
+    pub cancelled: bool,
+}
+
+impl Answered {
+    /// The row of the answer to the permission for `call`. `title`: the one the call was announced with, for a
+    /// request that does not repeat it. `path` is already relative.
+    pub fn of(
+        call: &Value,
+        title: Option<String>,
+        path: Option<String>,
+        option: Option<&PermissionOption>,
+        cancelled: bool,
+    ) -> Answered {
+        let text = |v: &Value| {
+            v.as_str()
+                .filter(|s| !s.trim().is_empty())
+                .map(str::to_string)
+        };
+        let input = &call["rawInput"]["command"];
+        Answered {
+            kind: text(&call["kind"]).unwrap_or_else(|| "other".into()),
+            title: text(&call["title"]).or(title).unwrap_or_default(),
+            // a line, or the program and its arguments
+            command: text(input).or_else(|| {
+                let words: Vec<&str> = input.as_array()?.iter().filter_map(Value::as_str).collect();
+                (!words.is_empty()).then(|| words.join(" "))
+            }),
+            path,
+            option: option.map(|o| format!("{} ({})", o.name, o.kind)),
+            // a kind this version does not know lets something happen, for all it can tell
+            allowed: option.is_some_and(|o| !o.kind.starts_with("reject")),
+            cancelled,
+        }
+    }
+
+    fn outcome(&self) -> &'static str {
+        if self.allowed {
+            "allowed"
+        } else {
+            "denied"
+        }
+    }
+}
 
 /// One decided review.
 #[derive(Debug, Clone, PartialEq)]
@@ -77,17 +147,19 @@ impl Reviewed {
     }
 }
 
-/// The row as the log keeps it: `acp`/`hunks.review`, beside the agent's `acp`/`mcp.<action>`. The secrets are
-/// masked here (a reason is free text, a file may be named after anything).
+/// The row as the log keeps it: `acp`/`hunks.review` or `acp`/`permission`, beside the agent's
+/// `acp`/`mcp.<action>`. The secrets are masked here (a reason, a title and a command are free text, a file may
+/// be named after anything).
 fn entry(
     agent: &str,
-    r: &Reviewed,
+    d: &Decided,
     actor: &str,
     now: i64,
     redactor: &tutor_agent::redact::Redactor,
 ) -> AuditEntry {
-    let clip = |s: &str| redactor.mask(&s.chars().take(2000).collect::<String>());
-    AuditEntry {
+    // masked first: cutting could leave half a secret, which no longer looks like one
+    let clip = |s: &str| redactor.mask(s).chars().take(2000).collect::<String>();
+    let base = AuditEntry {
         at: now,
         session: format!("acp:{agent}"),
         event: "call".into(),
@@ -95,29 +167,57 @@ fn entry(
         actor: actor.to_string(),
         mode: "manual".into(),
         tool: Some("acp".into()),
-        call: Some("hunks.review".into()),
-        path: Some(clip(&r.path)),
-        lines: r.lines.clone(),
-        command: Some(format!(
-            "agent {agent}: {} accepted, {} rejected",
-            r.accepted, r.rejected
-        )),
         verdict: Some("ask".into()),
-        outcome: Some(r.outcome.into()),
-        decided_by: Some(if r.cancelled {
+        decided_at: Some(now),
+        ..AuditEntry::default()
+    };
+    let by = |cancelled: bool| {
+        Some(if cancelled {
             "cancel".into()
         } else {
             format!("human:{actor}")
-        }),
-        decided_at: Some(now),
-        reason: r.reason.as_deref().map(clip),
-        ..AuditEntry::default()
+        })
+    };
+    match d {
+        Decided::Review(r) => AuditEntry {
+            call: Some("hunks.review".into()),
+            path: Some(clip(&r.path)),
+            lines: r.lines.clone(),
+            command: Some(format!(
+                "agent {agent}: {} accepted, {} rejected",
+                r.accepted, r.rejected
+            )),
+            outcome: Some(r.outcome.into()),
+            decided_by: by(r.cancelled),
+            reason: r.reason.as_deref().map(clip),
+            ..base
+        },
+        Decided::Permission(p) => {
+            // the answer first: a long command never pushes it out of the row
+            let mut what = format!(
+                "agent {agent}: {} → {} «{}»",
+                p.kind,
+                p.option.as_deref().unwrap_or("no option"),
+                p.title
+            );
+            if let Some(c) = p.command.as_deref().filter(|c| !p.title.contains(*c)) {
+                what.push_str(&format!(": {c}"));
+            }
+            AuditEntry {
+                call: Some("permission".into()),
+                path: p.path.as_deref().map(clip),
+                command: Some(clip(&what)),
+                outcome: Some(p.outcome().into()),
+                decided_by: by(p.cancelled),
+                ..base
+            }
+        }
     }
 }
 
 /// The log of the runs of `agent` in `root`: the folder's Project store in the app's data folder `data`.
 /// Without a data folder nothing can be recorded, so every change is refused.
-pub fn project_log(agent: &str, root: &Path, data: Option<&Path>) -> ReviewLog {
+pub fn project_log(agent: &str, root: &Path, data: Option<&Path>) -> DecisionLog {
     let agent = agent.to_string();
     let root = root.display().to_string();
     let db = data.map(|d| d.join("board.sqlite3"));
@@ -186,7 +286,10 @@ mod tests {
         .unwrap();
         let log = project_log("gemini-cli", root.path(), Some(data.path()));
         let d = hunks(&["1"], &[("2", "it prints s3cr3t-of-the-folder")]);
-        log(&Reviewed::of("src/a.rs", Some("3-4,9-9".into()), &d, false).unwrap()).unwrap();
+        let review = |p: &str, lines: Option<String>| {
+            Decided::Review(Reviewed::of(p, lines, &d, false).unwrap())
+        };
+        log(&review("src/a.rs", Some("3-4,9-9".into()))).unwrap();
         let st = ProjectStore::open(&data.path().join("board.sqlite3")).unwrap();
         let rows = st.audit(&root.path().display().to_string(), None).unwrap();
         assert_eq!(rows.len(), 1);
@@ -205,6 +308,83 @@ mod tests {
         assert!(!r.reason.as_deref().unwrap().contains("s3cr3t"), "{r:?}");
         // no data folder: nothing can be recorded
         let none = project_log("gemini-cli", root.path(), None);
-        assert!(none(&Reviewed::of("a", None, &d, false).unwrap()).is_err());
+        assert!(none(&review("a", None)).is_err());
+    }
+
+    fn option(name: &str, kind: &str) -> PermissionOption {
+        serde_json::from_value(serde_json::json!({ "optionId": "o", "name": name, "kind": kind }))
+            .unwrap()
+    }
+
+    #[test]
+    fn a_permission_says_what_was_asked_and_the_answer() {
+        let call = serde_json::json!({ "toolCallId": "t", "kind": "execute", "title": "Run the tests",
+            "rawInput": { "command": ["bash", "-lc", "cargo test"] } });
+        let once = option("Allow", "allow_once");
+        let a = Answered::of(&call, None, None, Some(&once), false);
+        assert_eq!(a.command.as_deref(), Some("bash -lc cargo test"));
+        assert!(a.allowed);
+        // an "always" is said as such; a refusal, a dismissal and a stopped run are all denied
+        let always = option("Always", "allow_always");
+        assert_eq!(
+            Answered::of(&call, None, None, Some(&always), false).option,
+            Some("Always (allow_always)".into())
+        );
+        let no = option("Reject", "reject_once");
+        assert!(!Answered::of(&call, None, None, Some(&no), false).allowed);
+        let odd = option("Go on", "allow_for_an_hour");
+        assert!(Answered::of(&call, None, None, Some(&odd), false).allowed);
+        let unknown = option("Go on", "proceed");
+        assert!(Answered::of(&call, None, None, Some(&unknown), false).allowed);
+        assert!(!Answered::of(&call, None, None, None, true).allowed);
+        // a request that only names the call takes the title it was announced with
+        let bare = serde_json::json!({ "toolCallId": "t" });
+        let b = Answered::of(&bare, Some("Fetch a page".into()), None, None, false);
+        assert_eq!(
+            (b.kind.as_str(), b.title.as_str()),
+            ("other", "Fetch a page")
+        );
+    }
+
+    #[test]
+    fn the_permission_row_has_no_secrets_and_keeps_the_answer_of_a_long_command() {
+        let (root, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        std::fs::write(
+            root.path().join(".env"),
+            "DB_PASSWORD=s3cr3t-of-the-folder\n",
+        )
+        .unwrap();
+        let log = project_log("claude-code", root.path(), Some(data.path()));
+        // the secret sits across the cut
+        let line = format!(
+            "psql {} s3cr3t-of-the-folder {}",
+            "x".repeat(1920),
+            "y".repeat(500)
+        );
+        let call = serde_json::json!({ "kind": "execute", "title": "Run a query", "rawInput": { "command": line } });
+        let once = option("Allow", "allow_once");
+        log(&Decided::Permission(Answered::of(
+            &call,
+            None,
+            None,
+            Some(&once),
+            false,
+        )))
+        .unwrap();
+        let st = ProjectStore::open(&data.path().join("board.sqlite3")).unwrap();
+        let rows = st.audit(&root.path().display().to_string(), None).unwrap();
+        let r = &rows[0];
+        assert_eq!(
+            (r.tool.as_deref(), r.call.as_deref(), r.outcome.as_deref()),
+            (Some("acp"), Some("permission"), Some("allowed"))
+        );
+        let c = r.command.as_deref().unwrap();
+        assert!(
+            c.starts_with("agent claude-code: execute → Allow (allow_once) «Run a query»: psql "),
+            "{c}"
+        );
+        assert!(!c.contains("s3cr3t"), "{c}");
+        assert!(c.chars().count() <= 2000);
+        assert!(r.decided_by.as_deref().unwrap().starts_with("human:"));
     }
 }

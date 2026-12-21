@@ -110,6 +110,8 @@ export function makeAcpRuns(d: AcpDeps) {
       const path = typeof e.path === "string" ? e.path : "";
       if (e.code === "edit_unreviewed") note(id, d.copy("acpEditUnreviewed", { path }), "error");
       else if (e.code === "edit_differs") note(id, d.copy("acpEditDiffers", { path }), "error");
+      // A2c: a permissão dada que a auditoria não registou não chega ao agente
+      else if (e.code === "permission_unrecorded") note(id, d.copy("acpNotRecorded", { title: path, error: String(e.error ?? "") }), "error");
     }
     else if (e.kind === "permission") {
       const p = parsePermission(e);
