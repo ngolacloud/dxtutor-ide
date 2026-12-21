@@ -26,6 +26,7 @@ import { openBoard, genBacklog, newIssue, runSprint } from "../features/board";
 import { translator } from "./i18n";
 import { services } from "./services";
 import { COMMANDS_MESSAGES, THEME_LABEL } from "./commands-messages";
+import { MENUS_MESSAGES } from "./menus-messages";
 import { agentStore, layoutStore } from "./store";
 import { openTeam, pickAgent } from "../features/team";
 import { nextProblem } from "../features/diagnostics";
@@ -35,6 +36,8 @@ import { termClear } from "../features/terminal";
 import { gfPrompt, pickBranch } from "../features/scm";
 
 const tcm = translator(COMMANDS_MESSAGES);
+/* ADR-0011 C2d: os rótulos da barra de menus por chave (os iguais nas duas línguas ficam literais) */
+const tmn = translator(MENUS_MESSAGES);
 
 /* O global MENUS (declarado em pair.ts) não conhece os separadores/submenus que se constroem aqui:
    neste módulo vê-se com o tipo completo. Declaração só de tipo: continua a resolver o global no acto. */
@@ -56,15 +59,15 @@ export const CMD: AppCmd[]=[
   ['Ajuda: Bem-vindo','',()=>openTab({id:'welcome',title:'Bem-vindo',kind:'welcome'})],['Ajuda: O que mudou e porquê','',()=>openAnalysis()]];
 const cmd=(l: string)=>()=>CMD.find(c=>c[0]===l)![2]();
 export function buildMenus(){MENUS.length=0;MENUS.push(
-  {t:'File',get items(){return[{l:'Novo ficheiro…',act:newFile},{l:'Nova pasta…',act:newFolder},{sep:1},{l:'Abrir ficheiro…',k:'Ctrl+P',act:()=>palette('')},{l:'Abrir recente',sub:Object.keys(FS).filter(p=>/\.(rs|ts|sql)$/.test(p)).slice(0,6).map(p=>({l:short(p),act:()=>openPath(p)}))},{sep:1},{l:'Guardar',k:'Ctrl+S',act:()=>toast('Auto Save activo — já está guardado')},{sep:1},{l:'Preferências',sub:[{l:'Definições',k:'Ctrl+,',act:openSettings},{l:'Tema',sub:Object.keys(THEMES).map(n=>({l:n,on:n===layoutStore.theme,act:()=>setTheme(n)}))}]},{sep:1},{l:'Fechar separador',act:()=>cur&&closeTab(cur)}];}},
-  {t:'Edit',items:[{l:'Anular',k:'Ctrl+Z',act:()=>edCmd('undo')},{l:'Refazer',k:'Ctrl+Y',act:()=>edCmd('redo')},{sep:1},{l:'Procurar nos ficheiros',k:'Ctrl+Shift+F',act:cmd('Ver: Pesquisa')},{l:'Substituir nos ficheiros',act:()=>{goPane('search');$('#s-r')!.focus();}}]},
-  {t:'Selection',items:[{l:'Seleccionar tudo',k:'Ctrl+A',act:()=>edCmd('selectAll')},{l:'Seleccionar linha',act:()=>edCmd('line')},{sep:1},{l:'Enviar selecção ao Co-Dev',k:'Ctrl+I',act:()=>codevAsk.fromEditor()}]},
-  {t:'View',get items(){return[{l:'Paleta de comandos…',k:'Ctrl+Shift+P',act:()=>palette('>')},{sep:1},{l:'Explorer',k:'Ctrl+Shift+E',act:()=>goPane('explorer')},{l:'Pesquisa',k:'Ctrl+Shift+F',act:cmd('Ver: Pesquisa')},{l:'Source Control',k:'Ctrl+Shift+G',act:()=>goPane('scm')},{l:'Testing',act:()=>goPane('test')},{l:'Co-Dev',k:'Ctrl+Shift+A',act:()=>goPane('codev')},{sep:1},{l:'Barra lateral',k:'Ctrl+B',on:sideOpen(),act:toggleSide},{l:'Painel inferior',k:'Ctrl+J',on:getVar('--panel-h')!=='0px',act:togglePanel},{l:'Painel do Co-Dev',on:getVar('--agent-w')!=='0px'||!!tabOf('agent'),act:toggleAgent},{sep:1},{l:'Terminal',k:'Ctrl+`',act:()=>setPanelTab('terminal')},{l:'Problemas',k:'Ctrl+Shift+M',act:()=>setPanelTab('problems')},{l:'Output do Co-Dev',act:()=>setPanelTab('output')}];}},
-  {t:'Go',items:[{l:'Ir para ficheiro…',k:'Ctrl+P',act:()=>palette('')},{l:'Ir para a linha…',k:'Ctrl+G',act:()=>palette(':')},{l:'Próximo problema',k:'F8',act:()=>nextProblem()},{sep:1},{l:'Separador seguinte',act:()=>stepTab(1)},{l:'Separador anterior',act:()=>stepTab(-1)}]},
+  {t:'File',get items(){return[{l:tmn('newFileDots'),act:newFile},{l:tmn('newFolderDots'),act:newFolder},{sep:1},{l:tmn('openFileDots'),k:'Ctrl+P',act:()=>palette('')},{l:tmn('openRecent'),sub:Object.keys(FS).filter(p=>/\.(rs|ts|sql)$/.test(p)).slice(0,6).map(p=>({l:short(p),act:()=>openPath(p)}))},{sep:1},{l:tmn('save'),k:'Ctrl+S',act:()=>toast('Auto Save activo — já está guardado')},{sep:1},{l:tmn('preferences'),sub:[{l:tmn('settings'),k:'Ctrl+,',act:openSettings},{l:tmn('theme'),sub:Object.keys(THEMES).map(n=>({l:n,on:n===layoutStore.theme,act:()=>setTheme(n)}))}]},{sep:1},{l:tmn('closeTab'),act:()=>cur&&closeTab(cur)}];}},
+  {t:'Edit',items:[{l:tmn('undo'),k:'Ctrl+Z',act:()=>edCmd('undo')},{l:tmn('redo'),k:'Ctrl+Y',act:()=>edCmd('redo')},{sep:1},{l:tmn('searchInFiles'),k:'Ctrl+Shift+F',act:cmd('Ver: Pesquisa')},{l:tmn('replaceInFiles'),act:()=>{goPane('search');$('#s-r')!.focus();}}]},
+  {t:'Selection',items:[{l:tmn('selectAll'),k:'Ctrl+A',act:()=>edCmd('selectAll')},{l:tmn('selectLine'),act:()=>edCmd('line')},{sep:1},{l:tmn('sendSelectionToCoDev'),k:'Ctrl+I',act:()=>codevAsk.fromEditor()}]},
+  {t:'View',get items(){return[{l:tmn('commandPaletteDots'),k:'Ctrl+Shift+P',act:()=>palette('>')},{sep:1},{l:'Explorer',k:'Ctrl+Shift+E',act:()=>goPane('explorer')},{l:tmn('search'),k:'Ctrl+Shift+F',act:cmd('Ver: Pesquisa')},{l:'Source Control',k:'Ctrl+Shift+G',act:()=>goPane('scm')},{l:'Testing',act:()=>goPane('test')},{l:'Co-Dev',k:'Ctrl+Shift+A',act:()=>goPane('codev')},{sep:1},{l:tmn('sidebar'),k:'Ctrl+B',on:sideOpen(),act:toggleSide},{l:tmn('bottomPanel'),k:'Ctrl+J',on:getVar('--panel-h')!=='0px',act:togglePanel},{l:tmn('coDevPanel'),on:getVar('--agent-w')!=='0px'||!!tabOf('agent'),act:toggleAgent},{sep:1},{l:'Terminal',k:'Ctrl+`',act:()=>setPanelTab('terminal')},{l:tmn('problems'),k:'Ctrl+Shift+M',act:()=>setPanelTab('problems')},{l:tmn('coDevOutput'),act:()=>setPanelTab('output')}];}},
+  {t:'Go',items:[{l:tmn('goToFileDots'),k:'Ctrl+P',act:()=>palette('')},{l:tmn('goToLineDots'),k:'Ctrl+G',act:()=>palette(':')},{l:tmn('nextProblem'),k:'F8',act:()=>nextProblem()},{sep:1},{l:tmn('nextTab'),act:()=>stepTab(1)},{l:tmn('previousTab'),act:()=>stepTab(-1)}]},
   {t:'Run',items:[{l:'Run Project…',act:()=>goPane('run')},{l:'Run Tests',act:()=>goPane('test')}]},
-  {t:'Co-Dev',get items(){return[{l:tcm('toggleChatMenu'),k:'Ctrl+L',act:()=>toggleChat()},{l:'Focar a conversa',act:()=>focusAgent()},{l:'Nova conversa',act:newChat},{l:'Execução, checkpoints e permissões',act:openCodevRun},{l:'Escolher modelo…',act:pickModel},{sep:1},...Object.entries(MODES).map(([k,m])=>({l:'Modo '+m.l,on:k===agentStore.mode,act:()=>setMode(k)})),{sep:1},{l:'Gestor de missões',act:openManager},{l:'Conhecimento do projecto',act:()=>goPane('codev')},{l:'Definições do Co-Dev',act:openSettings}];}},
-  {t:'Terminal',items:[{l:'Mostrar terminal',k:'Ctrl+`',act:()=>setPanelTab('terminal')},{l:'Limpar',act:()=>termClear()}]},
-  {t:'Help',items:[{l:'Bem-vindo',act:cmd('Ajuda: Bem-vindo')},{l:'O que mudou e porquê',act:openAnalysis},{l:'Atalhos de teclado',act:openSettings},{sep:1},{l:'Sobre',act:()=>toast(tcm('about'))}]});}
+  {t:'Co-Dev',get items(){return[{l:tcm('toggleChatMenu'),k:'Ctrl+L',act:()=>toggleChat()},{l:tmn('focusTheConversation'),act:()=>focusAgent()},{l:tmn('newConversation'),act:newChat},{l:tmn('runCheckpointsAndPermissions'),act:openCodevRun},{l:tmn('chooseModelDots'),act:pickModel},{sep:1},...Object.entries(MODES).map(([k,m])=>({l:'Modo '+m.l,on:k===agentStore.mode,act:()=>setMode(k)})),{sep:1},{l:tmn('missionManager'),act:openManager},{l:tmn('projectKnowledge'),act:()=>goPane('codev')},{l:tmn('coDevSettings'),act:openSettings}];}},
+  {t:'Terminal',items:[{l:tmn('showTerminal'),k:'Ctrl+`',act:()=>setPanelTab('terminal')},{l:tmn('clear'),act:()=>termClear()}]},
+  {t:'Help',items:[{l:tmn('welcome'),act:cmd('Ajuda: Bem-vindo')},{l:'O que mudou e porquê',act:openAnalysis},{l:tmn('keyboardShortcuts'),act:openSettings},{sep:1},{l:tmn('about'),act:()=>toast(tcm('about'))}]});}
 
 /* ───── Tutor ───── */
 

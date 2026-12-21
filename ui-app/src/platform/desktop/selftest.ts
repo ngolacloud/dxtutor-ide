@@ -25,6 +25,8 @@ import { tauriRulesGateway } from "../../features/arch/infrastructure/tauri";
 import { gfAsk } from "../../features/checkpoint";
 import { sdAdd } from "../../features/studio";
 import { saveTeam } from "../../features/team";
+/* ADR-0011 C2d: os rótulos da barra de menus vêm de um catálogo por chave — o auto-teste reconstrói-os nas duas línguas */
+import { buildMenus } from "../../app/commands";
 /* U7p15: o quadro deixou de publicar as suas funções; o auto-teste chama as exportadas (as COMPOSTAS com as
    políticas, que eram as publicadas) */
 import { mkIssue, delegate } from "../../features/board";
@@ -133,6 +135,27 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (R.errors.length > e0) rep.stepErrors[n] = R.errors.slice(e0);
   };
   await step("ui", () => ({ files: Object.keys(FS).length, menus: MENUS.map(m => m.t), sample: typeof SAMPLE, provState: Object.keys(PROV).map(provState) }));
+  /* ADR-0011 C2d: a barra de menus já não depende do motor de tradução — o `buildMenus` desenha na língua da
+     interface. Reconstrói-a nas duas línguas e confirma os rótulos com chave (e que o Explorer, igual nas duas,
+     fica como está). Mudar de língua recarrega a app, por isso aqui mexe-se só no `LOCALE` e repõe-se. */
+  await step("menuTexts", () => {
+    const w = window as unknown as { LOCALE?: string };
+    const was = w.LOCALE, menusBefore = MENUS.slice(), titlesBefore = menusBefore.map(m => m.t);
+    const labels = (loc: string): string[] => { w.LOCALE = loc; buildMenus(); return MENUS.flatMap(m => (m.items as Array<{ l?: string }>).map(i => i.l ?? "")); };
+    const en = labels("en"), pt = labels("ptAO");
+    /* o desktop tem a SUA barra (Project, Pair): repõe-se a de antes, não a do `buildMenus` */
+    w.LOCALE = was; MENUS.length = 0; MENUS.push(...menusBefore); services.menus?.buildMenubar();
+    const out = {
+      en: ["New file…", "Keyboard shortcuts", "Co-Dev settings", "Next problem"].every(l => en.includes(l)),
+      pt: ["Novo ficheiro…", "Atalhos de teclado", "Definições do Co-Dev", "Próximo problema"].every(l => pt.includes(l)),
+      sameInBoth: en.includes("Explorer") && pt.includes("Explorer"),
+      noLeftoverEn: !pt.includes("New file…") && !pt.includes("Keyboard shortcuts"),
+      restored: w.LOCALE === was && MENUS.map(m => m.t).join("|") === titlesBefore.join("|"),
+      count: en.length,
+    };
+    if (!out.en || !out.pt || !out.sameInBoth || !out.noLeftoverEn || !out.restored || out.count < 40) throw new Error("menu texts: " + JSON.stringify(out));
+    return out;
+  });
   await step("exec", async () => (await sh("sh", ["-c", "echo ok"], { cwd: R.info.home })).stdout.trim());
   // Painel inferior real (features/panel): tarefa num PTY com código de saída e UTF-8,
   // shell interactiva num pseudo-terminal (/dev/pts), integração de shell (cwd + comando
