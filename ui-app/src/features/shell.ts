@@ -20,6 +20,7 @@ import { scrollTerm } from "./terminal";
 import { services } from "../app/services";
 import { openSettings } from "./codev";
 import { ACTS, OVERFLOW } from "../boot";
+import { BL } from "./board";
 /* U7p16a: o contador do Source Control vinha de `window.changes()`; o scm avalia antes do shell */
 import { changes } from "./scm";
 
@@ -38,12 +39,6 @@ interface OverflowItem {
   pane?: string;
   sep?: boolean;
 }
-interface LegacyGlobals {
-  scrollTerm: () => void;
-  BL: { issues: { stage: string }[] };
-}
-const G = window as unknown as LegacyGlobals;
-
 /* ───── variáveis CSS do layout, ícones por data-ic e o canal Output (ADR-0004, U4j3 — eram do app.ts) ───── */
 const setVar = (k: string, v: string): void => document.body.style.setProperty(k, v);
 const getVar = (k: string): string => getComputedStyle(document.body).getPropertyValue(k).trim();
@@ -70,7 +65,7 @@ function badges(): void {
      não tem chamadas internas, por isso dobra-se aqui. (O contador do Debug contava os
      lançadores de crash dos ambientes simulados; saiu com eles, ADR-0006 R1c2.) */
   const b = $('.act[data-pane="tasks"] .badge') as HTMLElement | null;
-  if (b) { const n = G.BL.issues.filter((i) => i.stage === "func").length; b.textContent = String(n || ""); b.style.display = n ? "grid" : "none"; }
+  if (b) { const n = BL.issues.filter((i) => i.stage === "func").length; b.textContent = String(n || ""); b.style.display = n ? "grid" : "none"; }
 }
 
 /** Abre o painel lateral `p`; com `tgl === true`, clicar no activo recolhe a barra. */

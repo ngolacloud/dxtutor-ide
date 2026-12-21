@@ -48,7 +48,8 @@ describe("cablagem das acções partilhadas (U5b)", () => {
   it("tasks: o filtro de sprint escreve TK.sprint (número) e redesenha", async () => {
     /* os botões de sprint vêm do backlog (ADR-0006, R3c): sem issues só há «All» */
     const agent = Object.keys((await import("../src/features/team")).AGENTS).find((k) => k !== "lead" && k !== "tutor")!;
-    w.BL.issues.push({ id: "DX-1", title: "x", type: "feature", pts: 1, stage: "todo", sprint: 0, agent, attempts: 0, tests: [], res: "", note: "" });
+    /* U7p18: o backlog saiu do `window` — vem do módulo do quadro, da cadeia deste `bootApp` */
+    (await import("../src/features/board")).BL.issues.push({ id: "DX-1", title: "x", type: "feature", pts: 1, stage: "todo", sprint: 0, agent, attempts: 0, tests: [], res: "", note: "" } as never);
     w.RP.tasks();
     click(document.querySelector('#pane-tasks [data-action="tasks:sprint"][data-on="0"]'));
     expect(TKM.TK.sprint).toBe(0);

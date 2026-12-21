@@ -33,7 +33,7 @@ import { translator } from "../app/i18n";
 import { TASKS_MESSAGES } from "./tasks.messages";
 import { services } from "../app/services";
 import type { Tab } from "../app/store/editor";
-import type { Backlog, Issue, TestResult } from "./board/domain/types";
+import type { Issue, TestResult } from "./board/domain/types";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(TASKS_MESSAGES);
 
@@ -47,7 +47,7 @@ function hydrate(): void {
   Object.assign(TK, LS.get("tk6", TK));
 }
 function costAvg(agent: string): { tok: number; att: number } | null {
-  const BL = window.BL as Backlog;
+  const BL = services.board!.BL;
   const xs = BL.issues.filter((i: Issue) => i.cost && i.cost.runs && i.agent === agent);
   if (!xs.length) return null;
   const pts = xs.reduce((a: number, i: Issue) => a + i.pts, 0);
@@ -87,7 +87,7 @@ export function openIssue(id: string): void {
  *  à espera de validação e os grupos por estágio. */
 function renderTasksPane(): void {
   hydrate();
-  const BL = window.BL as Backlog, STAGES = window.STAGES, AGENTS = services.team!.AGENTS;
+  const BL = services.board!.BL, STAGES = services.board!.STAGES, AGENTS = services.team!.AGENTS;
   const el = $("#pane-tasks"), xs = BL.issues.filter((i: Issue) => (TK.sprint < 0 || i.sprint === TK.sprint) && (TK.who === "all" || (TK.who === "you" ? i.owner === "you" : i.agent === TK.who && i.owner !== "you"))),
     pts = xs.reduce((a: number, i: Issue) => a + i.pts, 0), dn = xs.filter((i: Issue) => i.stage === "done").reduce((a: number, i: Issue) => a + i.pts, 0), tok = xs.reduce((a: number, i: Issue) => a + (i.cost ? i.cost.tok : 0), 0), wait = xs.filter((i: Issue) => i.stage === "func");
   if (!el) return;
@@ -103,7 +103,7 @@ function renderTasksPane(): void {
 /** Renderiza a vista de detalhe duma issue (`VIEW.issue`): fluxo, dono, conselho de
  *  delegação com custo estimado, custo real medido, testes e explicação. */
 function renderIssueView(t: Tab, host: HTMLElement): void {
-  const BL = window.BL as Backlog, STAGES = window.STAGES, AGENTS = services.team!.AGENTS;
+  const BL = services.board!.BL, STAGES = services.board!.STAGES, AGENTS = services.team!.AGENTS;
   const i = BL.issues.find((x: Issue) => x.id === t.issue);
   if (!i) { host.innerHTML = '<div class="empty">Issue not found.</div>'; return; }
   const si = STAGES.findIndex((s: [string, string]) => s[0] === i.stage), ad = advice(i), c = i.cost;
@@ -131,8 +131,8 @@ services.tasks = { openIssue };
 
 /* ── acções do pane e da vista (ADR-0004, U5b) ── eram `onclick="…"`/`onchange="…"` inline, que
    resolviam o TK/BL/RP/cur/PANE e as funções no window ao clicar; as acções fazem o mesmo, no acto. */
-const TW = window as unknown as { TK: TaskFilter; RP: Record<string, () => void>; BL: { issues: { id: string; owner: string | null }[] }; cur: unknown; PANE: string };
-const issue = (id: string) => TW.BL.issues.find((x) => x.id === id)!;
+const TW = window as unknown as { TK: TaskFilter; RP: Record<string, () => void>; cur: unknown; PANE: string };
+const issue = (id: string) => services.board!.BL.issues.find((x) => x.id === id)!;
 registerActions({
   "tasks:newIssue": { click: () => services.board!.newIssue() },
   "tasks:openBoard": { click: () => services.board!.openBoard() },
@@ -141,7 +141,7 @@ registerActions({
   "tasks:who": { change: (c) => { TK.who = c.value; saveTK(); TW.RP.tasks(); } },
   "tasks:group": { click: (c) => { const [k, v] = args<[string, boolean]>(c); TK.open[k] = v; saveTK(); TW.RP.tasks(); } },
   "tasks:openIssue": { click: (c) => openIssue(c.on) },
-  "tasks:giveBack": { click: (c) => { issue(c.on).owner = null; callGlobal("show", TW.cur); } },
+  "tasks:giveBack": { click: (c) => { delete issue(c.on).owner; callGlobal("show", TW.cur); } },
   "tasks:takeIt": { click: (c) => { issue(c.on).owner = "you"; callGlobal("show", TW.cur); if (TW.PANE === "tasks") TW.RP.tasks(); } },
   "tasks:delegate": { click: (c) => void services.board!.delegate(c.on) },
   "tasks:toTest": { click: (c) => void services.board!.dropIssue(c.on, "test") },

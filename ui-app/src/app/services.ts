@@ -53,7 +53,7 @@ export interface Services {
   /** o quadro (features/board.ts, U7p15): as tarefas, a equipa, o Studio e a ponte do Co-Dev avaliam antes dele e
    *  chamam-no no acto. `runIssue`/`delegate`/`runSprint`/`approveIssue` são as versões COMPOSTAS com as políticas
    *  (o que o window publicava) */
-  board: Pick<typeof Board, "mkIssue" | "openBoard" | "rejectIssue" | "dropIssue" | "newIssue" | "genBacklog" | "runIssue" | "delegate" | "runSprint" | "approveIssue">;
+  board: Pick<typeof Board, "mkIssue" | "openBoard" | "rejectIssue" | "dropIssue" | "newIssue" | "genBacklog" | "runIssue" | "delegate" | "runSprint" | "approveIssue" | "BL" | "STAGES">;
   /** abrir o separador de diferenças (features/diff.ts): Source Control, Co-Dev e Project (U7p9) */
   diff: Pick<typeof Diff, "openDiff">;
   /** abrir o Studio (features/studio.ts), da ponte do Co-Dev e das tarefas (U7h) */

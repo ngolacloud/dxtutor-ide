@@ -81,3 +81,24 @@ As 14 funções que o `features/board.ts` publicava (`mkIssue`, `openBoard`, `se
   no `features/board.ts` e mais ninguém decora. As arestas internas chamam as compostas directamente.
 - **Os testes** lêem o módulo, não o `window`: `BMod = await import("../src/features/board")` depois do `bootApp()`
   (`board.golden`, `board.persist`, `team.r3c`). O `w.BL` continua a valer enquanto o estado for publicado.
+
+### O estado do quadro saiu do `window` (U7p18, 2026-12-21)
+
+O `BL` (o backlog) e o `STAGES` já não estão no `window`: são exports do `features/board.ts` e entradas do
+`services.board`. O `BL` é um **objecto que o módulo muta** — quem o importa vê sempre o backlog a sério, é a mesma
+referência que o `publish({ BL, STAGES })` punha no `window`.
+
+- **Importam** (avaliam depois do quadro, 64): o `features/shell.ts` (o contador de issues à espera de validação, no
+  badge do Tasks) e o auto-teste.
+- **Lêem pelo registo, no acto** (avaliam antes): o `features/tasks.ts` (48), a ponte do Co-Dev (50) e o
+  `features/team.ts` (59).
+- **A ponte do quadro também lê pelo registo**, não por import: é o resíduo que importa a ponte, e um import ao
+  contrário fechava o ciclo.
+
+Com isto o `features/board.ts` **não publica nada** e saiu da lista `A9_ALLOW` do `arch-check.sh`; a função
+`publish` da ponte desapareceu.
+
+**GOTCHA-owner-nulo:** o «devolver a issue» (`tasks:giveBack`) escrevia `owner = null` através de uma fachada solta
+que declarava `owner: string | null`. O domínio diz `owner?: string`, e sem a fachada o `tsc` recusa: passa a
+`delete it.owner`. É equivalente, porque o `toBacklogDto` nunca guardou nenhum dos dois
+(`v !== undefined && v !== null`) e os filtros comparam `=== "you"`.

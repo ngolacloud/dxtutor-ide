@@ -69,8 +69,8 @@ export const sample = (): ((input: string | SampleMsg[], o?: SampleOpts) => Prom
 export const providers = (): Record<string, Prov> => prov();
 export const chat = (): { role: string; content: string }[] => agentStore.chat;
 export const agents = (): Record<string, { n: string; d: string; col: string; paths: string[] }> => services.team!.AGENTS;
-export const backlog = (): { issues: Array<{ stage: string }> } => window.BL;
-export const stages = (): Array<[string, string]> => window.STAGES;
+export const backlog = (): { issues: Array<{ stage: string }> } => services.board!.BL;
+export const stages = (): Array<[string, string]> => services.board!.STAGES;
 export const studioDesign = (): { nodes: Array<{ st: string }> } => window.SD;
 export const themes = (): Record<string, Record<string, string>> => THEMES;
 export const modes = (): Record<string, { l: string; d: string }> => services.codev!.MODES;
