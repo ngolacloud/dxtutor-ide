@@ -443,5 +443,36 @@ export const CODEV_NOTES: FeatureNotes = {
       ],
       covers: ["codev:auto-project", "codev:new-project-beside", "codev:engine-fix", "codev:engine-prefill", "codev:engine-home-pick", "codev:engine-home-reset"],
     },
+    {
+      title: "O Co-Dev num agente da tua conta (experimental)",
+      where: [
+        "Definições › Agentes da tua conta (experimental) › «Permitir os agentes da minha conta»",
+        "compositor do Co-Dev › chip do modelo › A tua conta (experimental) › o agente instalado",
+      ],
+      what:
+        "Com o interruptor ligado, uma conversa do Co-Dev pode correr num agente instalado que fala o Agent Client Protocol (Claude Code, Gemini CLI, Codex…), com a tua conta, sem chave de API no dxtutor. A conversa é a mesma: o texto e as ferramentas do agente aparecem no chat, cada ficheiro que ele escreve chega ao editor como blocos (só o que aceitas vai para o disco), e os pedidos de permissão são os botões «Permitir» / «Recusar». O uso conta no teu plano, não como custo do dxtutor.",
+      howTo: [
+        "Liga o interruptor nas Definições: a secção diz os agentes instalados que falam ACP.",
+        "No chip do modelo, escolhe o agente em «A tua conta (experimental)»: o chip passa a dizer «<agente> · a tua conta» e a próxima conversa corre nele.",
+        "Na primeira mensagem o diálogo partilhado mostra o comando exacto que vai correr, na pasta aberta: aprova-o para começar.",
+        "Para voltar ao agente v2, escolhe um modelo no mesmo menu.",
+      ],
+      flow: [
+        "`routedGateway` (application/acp-engine.ts) escolhe o motor quando a sessão começa: com um agente da conta escolhido (`dx2.codevEngine`, só com `dx2.codevAcp`), as conversas simples vão ao `makeAcpEngine`; depois, cada sessão vai a quem a abriu.",
+        "O arranque é o do separador de agentes: `agents_acp_start` com a linha do catálogo (`acpCommand`), o diálogo partilhado e a auditoria `agents.acp.start` antes e com o resultado — sem auditoria não corre. A sessão é `codev-acp:<corrida>`.",
+        "As `session/update` do `acp://event` viram eventos do Co-Dev (`domain/acp-engine.ts`: texto, raciocínio, ferramentas `acp_<kind>`, plano); os blocos vão à revisão do editor por `externalHunks`; o fim do turno é o `stopReason` do `agents_acp_prompt`.",
+        "Uma permissão responde-se com a opção de uma vez (`allow_once`/`reject_once`); «sempre» nunca é a resposta do dxtutor (sem «uma vez», recusa e a conversa diz porquê).",
+      ],
+      tips: [
+        "A conversa num agente da conta aparece na faixa dos Co-Devs, nas «Sessions» e na caixa «Precisa de ti» como as outras.",
+      ],
+      limits: [
+        "Só na app desktop, com uma pasta aberta.",
+        "As sessões que precisam das ferramentas do dxtutor (/backlog, /project, /debug, /pricing, uma issue, uma worktree, a arquitectura, «/retomar») continuam no agente v2.",
+        "O programa do agente corre fora da política, da sandbox e da redacção do dxtutor; os comandos que ele corre sozinho não passam pela revisão de blocos.",
+        "O dxtutor não mede o uso do teu plano: o contador de custo não conta estas conversas.",
+      ],
+      covers: ["codev:engine-acp-toggle", "codev:cc-account"],
+    },
   ],
 };

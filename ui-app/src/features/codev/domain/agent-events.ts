@@ -235,7 +235,8 @@ export function describeCall(name: string, input: Record<string, unknown>, comma
     case "project_propose":
       return `${s("method") || "—"} · ${Array.isArray(input.sprints) ? input.sprints.length : 0} sprints`;
     default:
-      return "";
+      // ADR-0010 A2: a tool of an agent of the person's account (ACP) — its own title says what it does
+      return name.startsWith("acp_") ? s("description") || s("path") : "";
   }
 }
 

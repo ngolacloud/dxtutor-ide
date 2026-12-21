@@ -332,7 +332,9 @@ export const renderSettingsPage = (_t: unknown, host: HTMLElement): void => {
   <h2>Atalhos de teclado</h2><div class="tbl-wrap">${bridge.commands().filter(c => c[1]).map(c => `<div class="rowline"><span>${c[0]}</span><span class="sp"></span><kbd>${c[1]}</kbd></div>`).join('')}</div></div>`;
   // ADR-0017 D3: a pasta dos projectos do Co-Dev, a seguir aos provedores (só no desktop: o browser não tem disco)
   const grid = host.querySelector('.pgrid');
-  if (grid && bridge.isDesktop()) { const home = document.createElement('div'); home.className = 'cdv-projects-home-host'; grid.after(home); codevEngine.projectsHome(home); }
+  if (grid && bridge.isDesktop()) { const home = document.createElement('div'); home.className = 'cdv-projects-home-host'; grid.after(home); codevEngine.projectsHome(home);
+    // ADR-0010 A2: o interruptor «Agentes da tua conta (experimental)»
+    const acp = document.createElement('div'); acp.className = 'cdv-acp-engine-host'; home.after(acp); codevEngine.acpSettings(acp); }
 };
 export const renderManagerPage = (_t: unknown, host: HTMLElement): void => {
   const PROV = bridge.providers(); const usage = bridge.usage();
@@ -401,6 +403,8 @@ const ACTIONS: ActionTable = {
   "engine-prefill": { on: "click", run: (e) => codevEngine.prefill(e.on) },
   "engine-home-pick": { on: "click", run: () => codevEngine.pickProjectsHome() },
   "engine-home-reset": { on: "click", run: () => codevEngine.resetProjectsHome() },
+  /* ADR-0010 A2: the agents of the person's account (experimental) */
+  "engine-acp-toggle": { on: "change", run: (e) => codevEngine.toggleAcp((e.el as HTMLInputElement).checked) },
   /* live hunks in the editor (RF-CODEV-STREAM §8) */
   "hunk-accept": { on: "click", run: (e) => hunkReview.decide(e.on, true) },
   "hunk-reject": { on: "click", run: (e) => hunkReview.decide(e.on, false) },
@@ -477,7 +481,10 @@ const composerHost: ComposerHost = {
   provider: () => bridge.monolith.activeProvider,
   model: () => bridge.providers()?.[bridge.monolith.activeProvider]?.model ?? '',
   providers: () => Object.entries(bridge.providers() ?? {}).map(([key, p]) => ({ key, name: p.name, model: p.model, on: !!p.on })),
-  selectModel: (p, m) => { const all = bridge.providers(); all[p].model = m; bridge.monolith.activeProvider = p; bridge.save(); agentStore.providerChanged(p); },
+  selectModel: (p, m) => { const all = bridge.providers(); all[p].model = m; bridge.monolith.activeProvider = p; bridge.save(); codevEngine.selectAccount(''); agentStore.providerChanged(p); },
+  // ADR-0010 A2: the agents of the person's account (only with the «experimental» switch on, in the desktop app)
+  account: () => codevEngine.account(),
+  selectAccount: (id) => { codevEngine.selectAccount(id); refreshComposer(); },
   effort: () => parseEffort(bridge.effort()),
   setEffort: (e) => { bridge.setEffort(e); refreshComposer(); },
   ctxOn: () => bridge.monolith.contextEnabled,

@@ -239,6 +239,42 @@ export const agentV2Enabled = (): boolean => {
     return true;
   }
 };
+/** ADR-0010 A2 (decisão 3): o interruptor «experimental» das Definições — sem ele o compositor não oferece os agentes
+ *  da conta da pessoa e nenhuma conversa corre neles. */
+export const acpEngineOn = (): boolean => {
+  try {
+    return localStorage.getItem("dx2.codevAcp") === "true";
+  } catch {
+    return false;
+  }
+};
+export const setAcpEngineOn = (on: boolean): void => {
+  try {
+    if (on) localStorage.setItem("dx2.codevAcp", "true");
+    else {
+      localStorage.removeItem("dx2.codevAcp");
+      localStorage.removeItem("dx2.codevEngine");
+    }
+  } catch {
+    /* armazenamento indisponível: vale só nesta execução */
+  }
+};
+/** ADR-0010 A2: o agente da conta da pessoa escolhido no compositor (`""`: o agente v2 com o modelo escolhido). */
+export const codevEngine = (): string => {
+  try {
+    return acpEngineOn() ? (localStorage.getItem("dx2.codevEngine") ?? "") : "";
+  } catch {
+    return "";
+  }
+};
+export const setCodevEngine = (id: string): void => {
+  try {
+    if (id) localStorage.setItem("dx2.codevEngine", id);
+    else localStorage.removeItem("dx2.codevEngine");
+  } catch {
+    /* armazenamento indisponível */
+  }
+};
 /** ADR-0017 D3: «Usar o agente» — desliga o Co-Dev antigo (a flag `dx2.codevLegacy`). */
 export const enableAgentV2 = (): void => {
   try {

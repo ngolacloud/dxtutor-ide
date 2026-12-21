@@ -127,6 +127,11 @@ export interface ComposerHost {
   /** H7: a long-context conversation with Claude (the new conversations compact near 800k tokens, not 150k). */
   longContext?(): boolean;
   setLongContext?(on: boolean): void;
+  /** ADR-0010 A2: the installed agents of the person's account (ACP), when the «experimental» switch is on — a section
+   *  of the model menu; `chip`: the label of the chosen one (the model chip shows it instead of the model). */
+  account?(): { title: string; hint: string; items: Array<{ id: string; label: string; desc: string }>; current: string; chip: string | null } | null;
+  /** ADR-0010 A2: run the new conversations on this agent of the person's account (`""`: back to the model). */
+  selectAccount?(id: string): void;
   /** The read-only sub-agents on the provider's light model (new conversations; Claude and Gemini have one). */
   lightSubagents?(): boolean;
   setLightSubagents?(on: boolean): void;
@@ -228,7 +233,8 @@ export function refreshComposer(): void {
   const model = el("cc-model");
   if (model) {
     const eff = supportsEffort(prov) ? ` <span class="cc-dim">${EFFORT_LABEL[host.effort()]}</span>` : "";
-    model.innerHTML = `${esc(modelLabel(prov, effectiveModel(host.model())))}${eff}`;
+    const chip = host.account?.()?.chip;
+    model.innerHTML = chip ? esc(chip) : `${esc(modelLabel(prov, effectiveModel(host.model())))}${eff}`;
   }
   const mode = el("cc-mode");
   if (mode) {
@@ -335,17 +341,25 @@ function catalogOf(p: ProviderChoice): Array<{ id: string; label: string; desc: 
 function modelCards(): string {
   if (!host) return "";
   const prov = host.provider();
-  const cur = effectiveModel(host.model());
+  const acc = host.account?.() ?? null;
+  const onAccount = !!acc?.current;
+  const cur = onAccount ? "" : effectiveModel(host.model());
   const me = host.providers().find((p) => p.key === prov);
   const rows = me
     ? catalogOf(me).map((m) =>
         popItem("cc-model", `${prov}|${m.id}`, m.label, m.recommended ? `${m.desc} · recomendado` : m.desc, { check: m.id === cur, sel: m.id === cur }),
       )
     : [];
+  // ADR-0010 A2: the agents of the person's account, only when the host offers them (never in the browser)
+  const account = acc?.items.length
+    ? `<div class="cc-sep"></div><div class="cc-gh cc-title" title="${esc(acc.hint)}">${esc(acc.title)}</div><div class="cc-list">${acc.items
+        .map((a) => popItem("cc-account", a.id, a.label, a.desc, { check: a.id === acc.current, sel: a.id === acc.current }))
+        .join("")}</div>`
+    : "";
   const effort = supportsEffort(prov) ? `${effortRow()}<div class="cc-foot">O esforço vale para novas conversas.${prov === "ollama" ? ` ${esc(te("ollamaEffort"))}` : ""}</div>` : "";
   const title = me ? `Modelos ${me.name}` : "Escolhe um modelo";
   const empty = !rows.length ? `<div class="cc-empty">${prov === "ollama" ? "Sem modelos instalados no Ollama (ex.: <code>ollama pull qwen2.5-coder</code>)." : prov === "gateway" ? "Sem rotas — confirma o URL e a chave do gateway nas Definições." : "Sem modelos."}</div>` : "";
-  return `<div class="cc-menu"><div class="cc-gh cc-title">${esc(title)}</div><div class="cc-list">${rows.join("")}${empty}</div>${effort}<div class="cc-sep"></div>${popItem(
+  return `<div class="cc-menu"><div class="cc-gh cc-title">${esc(title)}</div><div class="cc-list">${rows.join("")}${empty}</div>${effort}${account}<div class="cc-sep"></div>${popItem(
     "cc-do",
     "providers",
     "Outros provedores…",
@@ -963,6 +977,13 @@ export function composerActions(): ActionTable {
           return;
         }
         host.selectModel(p, m);
+        close();
+      },
+    },
+    "cc-account": {
+      on: "click",
+      run: (e) => {
+        host?.selectAccount?.(e.on);
         close();
       },
     },

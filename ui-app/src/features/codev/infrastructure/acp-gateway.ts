@@ -1,0 +1,34 @@
+/* ═══════════ Co-Dev — adaptador: o backend ACP para o motor da conversa (ADR-0010 A2) ═══════════
+   Os mesmos comandos `agents_acp_*` e o mesmo `acp://event` do separador de agentes (features/agents), e o catálogo
+   das CLIs (`agents_detect`): só as que falam ACP e estão instaladas entram no compositor. O comando é a linha do
+   catálogo que o backend aceita (`acpCommand`); a UI nunca o compõe de outra forma. */
+
+import { acpCommand, parseAuthRefusal } from "../../agents/domain/acp";
+import type { AgentCli } from "../../agents/domain/agents";
+import { tauriAcp, tauriAgents } from "../../agents/infrastructure/tauri";
+import type { AcpEngineAgent, AcpEngineBackend } from "../application/acp-engine";
+import * as bridge from "./legacy-bridge";
+
+export const acpBackend: AcpEngineBackend = tauriAcp(() => !!bridge.diskRoot());
+
+const toAgent = (c: AgentCli): AcpEngineAgent | null =>
+  c.acp ? { id: c.id, label: c.label, command: c.acp.found ? acpCommand(c.acp) : null, install: c.acp.install } : null;
+
+let known: AcpEngineAgent[] = [];
+let loading: Promise<AcpEngineAgent[]> | null = null;
+
+/** As CLIs que falam ACP (instaladas ou não); a 1.ª chamada pergunta ao backend, as outras lêem o que veio. */
+export function acpAgents(force = false): Promise<AcpEngineAgent[]> {
+  if (!bridge.isDesktop()) return Promise.resolve([]);
+  if (!loading || force)
+    loading = tauriAgents(() => true)
+      .detect()
+      .then((list) => (known = (Array.isArray(list) ? list : []).map(toAgent).filter((a): a is AcpEngineAgent => !!a)))
+      .catch(() => (known = []));
+  return loading;
+}
+/** O que já se sabe, sem esperar (o compositor desenha-se de forma síncrona). */
+export const acpAgentsKnown = (): AcpEngineAgent[] => known;
+export const acpAgent = async (id: string): Promise<AcpEngineAgent | null> => (await acpAgents(true)).find((a) => a.id === id) ?? null;
+export const acpAuthMessage = (error: unknown, a: AcpEngineAgent): string | null =>
+  parseAuthRefusal(error, { agent: a.id, label: a.label })?.message ?? null;

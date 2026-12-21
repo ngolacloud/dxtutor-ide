@@ -652,3 +652,35 @@ test("largar: um ficheiro e uma pasta do explorador viram chips de menção; o p
     "revê\n\nFicheiros mencionados (lê-os antes de responder): src/lexer.rs\n\nPastas mencionadas (vê o que têm antes de responder): src/ui/",
   );
 });
+
+test("ADR-0010 A2: os agentes da conta da pessoa entram no menu do modelo só quando o anfitrião os dá", () => {
+  const t = setup();
+  // sem `account` (o browser, o interruptor desligado): o menu é o de sempre
+  t.click("#cc-model");
+  expect(document.querySelector('[data-action="cc-account"]')).toBeNull();
+  t.click("#cc-model");
+  const acc = { current: "" };
+  const h = t.host as ComposerHost;
+  h.account = () => ({
+    title: "A tua conta (experimental)",
+    hint: "fora da política do dxtutor",
+    items: [{ id: "gemini", label: "Gemini CLI", desc: "usa o teu plano · não é custo do dxtutor" }],
+    current: acc.current,
+    chip: acc.current ? "Gemini CLI · a tua conta" : null,
+  });
+  h.selectAccount = (id) => {
+    acc.current = id;
+    refreshComposer();
+  };
+  t.click("#cc-model");
+  expect(t.$("#cc-pop").textContent).toContain("A tua conta (experimental)");
+  expect(t.$("#cc-pop").textContent).toContain("não é custo do dxtutor");
+  t.click('[data-action="cc-account"][data-on="gemini"]');
+  expect(acc.current).toBe("gemini");
+  expect(t.$("#cc-pop").hidden).toBe(true);
+  // o chip diz em que agente corre a conversa, e nenhum modelo fica marcado
+  expect(t.$("#cc-model").textContent).toBe("Gemini CLI · a tua conta");
+  t.click("#cc-model");
+  expect(document.querySelector('[data-action="cc-account"][data-on="gemini"].sel')).not.toBeNull();
+  expect(document.querySelector('[data-action="cc-model"].sel')).toBeNull();
+});

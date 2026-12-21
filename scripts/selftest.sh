@@ -96,6 +96,17 @@ if "--acp" not in sys.argv:
     sys.exit(0)
 def send(m):
     sys.stdout.write(json.dumps(m) + "\n"); sys.stdout.flush()
+# ADR-0010 A2: a request to dxtutor (a write, a permission) and its answer
+nid, cwd = [1000], [None]
+def call(method, params):
+    nid[0] += 1
+    send({"jsonrpc": "2.0", "id": nid[0], "method": method, "params": params})
+    while True:
+        r = json.loads(sys.stdin.readline())
+        if r.get("id") == nid[0] and "method" not in r:
+            return r
+def update(u):
+    send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s1", "update": u}})
 for line in sys.stdin:
     m = json.loads(line)
     meth, mid = m.get("method"), m.get("id")
@@ -119,7 +130,19 @@ for line in sys.stdin:
                 if "id" in x: got["answers"].append(json.loads(srv.stdout.readline()))
             srv.stdin.close(); got["exit"] = srv.wait()
         with open(os.path.join(here, "mcp.json"), "w") as f: f.write(json.dumps(got))
+        cwd[0] = m["params"].get("cwd")
         send({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": "s1"}})
+    elif meth == "session/prompt" and cwd[0]:
+        # ADR-0010 A2 («acpEngine»): the Co-Dev conversation on this agent — text, a permission, a reviewed write
+        update({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Fake gemini: writing hello.txt."}})
+        update({"sessionUpdate": "tool_call", "toolCallId": "t1", "kind": "edit", "title": "Write hello.txt", "status": "pending"})
+        perm = call("session/request_permission", {"sessionId": "s1", "toolCall": {"toolCallId": "t2", "kind": "execute", "title": "run the tests"},
+            "options": [{"optionId": "always", "name": "Always", "kind": "allow_always"}, {"optionId": "y", "name": "Allow", "kind": "allow_once"}, {"optionId": "n", "name": "Reject", "kind": "reject_once"}]})
+        w = call("fs/write_text_file", {"sessionId": "s1", "path": cwd[0] + "/hello.txt", "content": "hello from the fake agent\n"})
+        update({"sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "completed" if "error" not in w else "failed"})
+        with open(os.path.join(here, "prompt.json"), "w") as f:
+            f.write(json.dumps({"prompt": m["params"].get("prompt"), "perm": perm.get("result", {}).get("outcome", {}), "write": w}))
+        send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})
     elif meth == "session/new":
         send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32000, "message": "Authentication required"}})
     else:
