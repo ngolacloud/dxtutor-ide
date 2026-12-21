@@ -1,7 +1,7 @@
 # ADR-0004 — Migração da ui-app para Clean Architecture (Etapa 4 do MIGRATION)
 
 - **Estado (2026-12-16):** histórico — fechado a 2026-12-16 (índice em [README](README.md)); a U6 (textos por chave) e a U7p (globais) passaram para o [ADR-0011](ADR-0011-fecho-da-ui-limpa.md). O estado abaixo é o da data em que fechou.
-- **Estado:** aceite (recomendações do §9 aceites a 2026-11-23); U0–U3 feitas, U4 feita (U4a–U4j5: o v5/v6 e o app.ts já não existem; nenhum ficheiro com @ts-nocheck); U5 feita (U5a–U5e: 0 handlers inline, `script-src` sem `'unsafe-inline'`); U6 em curso (U6a–U6c; falta o texto dos módulos ainda em desenvolvimento noutras sessões); U7 feita no que não depende de outras sessões (U7a–U7o: 286 → 130 pela medida antiga); U7p em curso nas features paradas, com a medida corrigida (291 no início → 103 depois da U7p15, contando as superfícies `publish({…})` e as escritas por fachada que a antiga não via; o que falta e quem o desbloqueia está em «U7 — fecho»)
+- **Estado:** aceite (recomendações do §9 aceites a 2026-11-23); U0–U3 feitas, U4 feita (U4a–U4j5: o v5/v6 e o app.ts já não existem; nenhum ficheiro com @ts-nocheck); U5 feita (U5a–U5e: 0 handlers inline, `script-src` sem `'unsafe-inline'`); U6 em curso (U6a–U6c; falta o texto dos módulos ainda em desenvolvimento noutras sessões); U7 feita no que não depende de outras sessões (U7a–U7o: 286 → 130 pela medida antiga); U7p em curso nas features paradas, com a medida corrigida (291 no início → 92 depois da U7p15, contando as superfícies `publish({…})` e as escritas por fachada que a antiga não via; o que falta e quem o desbloqueia está em «U7 — fecho»)
 - **Data:** 2026-11-23
 - **Decisor:** responsável do projecto
 - **Relacionado:** `MIGRATION.md` §6–§7 (Etapa 4 «UI»: estado por proprietário, bootstrap,
@@ -1395,7 +1395,7 @@ U6: uma a duas cada. U7: uma. Cada fase fecha com commit próprio e verificaçã
   ninguém a decora — as arestas internas (a porta `orchestration`, a tabela de acções do pane, o `dx test`/`dx
   sprint` do terminal) chamam as compostas directamente. O e2e da língua abria o quadro por `window.openBoard`:
   passa a clicar um botão com `data-action="board:openBoard"`, o mesmo caminho dos cartões do Co-Dev. Globais
-  publicadas 120 → 103: 14 da superfície e 3 FALSOS POSITIVOS que as mesmas edições levaram — um `window.X=f`
+  publicadas 109 → 92 (medido com a U7p14 já na develop): 14 da superfície e 3 FALSOS POSITIVOS que as mesmas edições levaram — um `window.X=f`
   dentro de um comentário da ponte e dois `it.X =` que contavam como escrita por fachada porque o `dx` do terminal
   declarava `const it=(window as …).BL.issues.find(…)`. O `features/board.ts` continua na lista do A9 (publica o
   estado).
