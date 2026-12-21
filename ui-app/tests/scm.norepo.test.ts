@@ -26,7 +26,7 @@ afterEach(() => {
 /** Sem repositório: desliga o espelho e repõe o modelo vazio (o que a app tem ao arrancar). */
 function noRepo(): void {
   w.REPO = false;
-  w.gitInit();
+  SCMM.gitInit();
 }
 
 const click = (el: Element) => el.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
@@ -44,7 +44,7 @@ describe("sem repositório git", () => {
 
   it("golden: no browser, o pane diz que não há repositório (sem lista de ramos/commits)", () => {
     noRepo();
-    w.renderScmPane();
+    SCMM.renderScmPane();
     expect(golden(document.getElementById("pane-scm")!)).toMatchSnapshot("pane-no-repo-browser");
   });
 
@@ -52,7 +52,7 @@ describe("sem repositório git", () => {
     noRepo();
     const gitInit = vi.fn();
     w.DXR = { root: "/tmp/proj", git: false, gitInit };
-    w.renderScmPane();
+    SCMM.renderScmPane();
     expect(golden(document.getElementById("pane-scm")!)).toMatchSnapshot("pane-no-repo-folder");
     click(document.querySelector('#pane-scm [data-action="git-init"]')!);
     expect(gitInit).toHaveBeenCalledTimes(1);
@@ -61,7 +61,7 @@ describe("sem repositório git", () => {
   it("commit/checkout/merge/gitflow recusam com aviso e não inventam commits nem ramos", () => {
     noRepo();
     const toast = vi.spyOn(w, "toast");
-    expect(w.commitGit("feat: x")).toBe(null);
+    expect(SCMM.commitGit("feat: x")).toBe(null);
     expect(w.commit("feat: x")).toBe(null);
     expect(w.checkout("develop")).toBe(false);
     expect(w.checkout("feature/x", true)).toBe(false);

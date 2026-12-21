@@ -341,7 +341,7 @@ export const recordUsage = (p: string, tok: number): void => G.use(p, tok);
 export const harnessCmd = (c: string): void => services.team!.harnessCmd(c);
 export const agentSys = (): string => services.team!.agentSys();
 export const openTeam = (): void => services.team!.openTeam();
-export const openBoard = (): void => G.openBoard();
+export const openBoard = (): void => services.board!.openBoard();
 export const openStudio = (): void => services.studio!.openStudio();
 
 /* ───── misc monolith helpers ───── */

@@ -53,12 +53,12 @@ afterEach(() => {
 describe("golden de DOM — Source Control (renderScmPane)", () => {
   it("develop semeado (gitflow em develop, ficheiros sujos do seed)", () => {
     expect(w.BRANCH).toBe("develop");
-    w.renderScmPane();
+    SCMM.renderScmPane();
     expect(paneGolden()).toMatchSnapshot();
   });
 
   it("com ficheiro em stage (grupo Staged + botão «staged»)", () => {
-    const first = w.changes()[0];
+    const first = SCMM.changes()[0];
     expect(first).toBeTruthy();
     SCMM.stage(first); // alterna STAGED e re-renderiza o pane
     expect(paneGolden()).toMatchSnapshot();
@@ -67,14 +67,14 @@ describe("golden de DOM — Source Control (renderScmPane)", () => {
   it("ramo feature/ (próximo passo gitflow = finalizar feature)", () => {
     w.gfStart("feature", "demo");
     expect(w.BRANCH).toBe("feature/demo");
-    w.renderScmPane();
+    SCMM.renderScmPane();
     expect(paneGolden()).toMatchSnapshot();
   });
 
   it("ramo main (próximo passo gitflow = só releases/hotfixes)", () => {
     w.checkout("main");
     expect(w.BRANCH).toBe("main");
-    w.renderScmPane();
+    SCMM.renderScmPane();
     expect(paneGolden()).toMatchSnapshot();
   });
 });
@@ -99,7 +99,7 @@ describe("caracterização do motor — graphLayout (atribuição de lanes a ext
 
 describe("caracterização do motor — árvore de trabalho (changes/stOf)", () => {
   it("changes() do workspace semeado: lista ordenada e estável", () => {
-    expect(w.changes()).toMatchSnapshot();
+    expect(SCMM.changes()).toMatchSnapshot();
   });
 
   it("stOf: '' limpo, 'M' modificado, 'U' novo, '' para /learn/ e ausente", () => {
@@ -117,7 +117,7 @@ describe("caracterização do motor — árvore de trabalho (changes/stOf)", () 
   it("changes() só inclui caminhos com estado e exclui /learn/", () => {
     w.FS["x/mod.ts"] = { content: "b", orig: "a" };
     w.FS["x/learn/p.ts"] = { content: "d", orig: null };
-    const ch = w.changes();
+    const ch = SCMM.changes();
     expect(ch).toContain("x/mod.ts");
     expect(ch).not.toContain("x/learn/p.ts");
   });

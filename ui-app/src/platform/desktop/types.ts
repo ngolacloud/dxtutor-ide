@@ -76,7 +76,6 @@ declare global {
   const PROV: Record<string, Prov>;
   const ENVS: Envs;
   var ACTIVE: string;
-  const changes: () => string[];
   const stOf: (p: string) => unknown;
   const use: (p: string, tok: number) => void;
   const goPane: (p: string) => void;

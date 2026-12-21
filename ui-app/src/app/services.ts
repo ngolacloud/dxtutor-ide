@@ -12,6 +12,7 @@ import type * as Workspace from "../features/workspace";
 import type * as Tabs from "../features/tabs";
 import type * as Checkpoint from "../features/checkpoint";
 import type * as Tasks from "../features/tasks";
+import type * as Board from "../features/board";
 import type * as Diff from "../features/diff";
 import type * as Studio from "../features/studio";
 import type * as Shell from "../features/shell";
@@ -49,6 +50,10 @@ export interface Services {
   checkpoint: Pick<typeof Checkpoint, "restoreCkpt">;
   /** abrir a vista de uma issue do quadro Tasks (features/tasks.ts), do quadro (U7p9) */
   tasks: Pick<typeof Tasks, "openIssue">;
+  /** o quadro (features/board.ts, U7p15): as tarefas, a equipa, o Studio e a ponte do Co-Dev avaliam antes dele e
+   *  chamam-no no acto. `runIssue`/`delegate`/`runSprint`/`approveIssue` são as versões COMPOSTAS com as políticas
+   *  (o que o window publicava) */
+  board: Pick<typeof Board, "mkIssue" | "openBoard" | "rejectIssue" | "dropIssue" | "newIssue" | "genBacklog" | "runIssue" | "delegate" | "runSprint" | "approveIssue">;
   /** abrir o separador de diferenças (features/diff.ts): Source Control, Co-Dev e Project (U7p9) */
   diff: Pick<typeof Diff, "openDiff">;
   /** abrir o Studio (features/studio.ts), da ponte do Co-Dev e das tarefas (U7h) */
@@ -70,7 +75,8 @@ export interface Services {
   /** o runtime, o desenho do pane e o contexto do projecto (features/infra.ts): o stack, a equipa e a ponte da ext (U7p2) */
   infra: Pick<typeof Infra, "needRt" | "infraDraw" | "projectContext" | "infraRunChanged">;
   /** o merge publicado (a porta desktop), o discard e as cores das faixas (features/scm.ts): a ponte do scm, que avalia antes (U7p3) */
-  scm: Pick<typeof Scm, "gitMerge" | "discard" | "LANE">;
+  /** U7p16a: o `changes` junta-se-lhes — a ponte do Code review avalia ANTES do scm */
+  scm: Pick<typeof Scm, "gitMerge" | "discard" | "LANE" | "changes">;
   /** os problemas (features/diagnostics.ts, com o painel real por cima no desktop): o editor, o workspace e os geradores (U7p6) */
   diagnostics: Pick<typeof Diagnostics, "diagnostics" | "drawProblems" | "has">;
   /** o atalho «a tecla é da shell» do terminal real (o painel, só no desktop): os atalhos globais (U7p6) */

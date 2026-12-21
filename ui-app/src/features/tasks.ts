@@ -28,7 +28,7 @@
 
 import { $, hd, svg, esc, prov, nfmt } from "../core";
 import { RP, VIEW } from "../app/store/registry";
-import { registerActions, globalCalls, callGlobal, args } from "../app/actions";
+import { registerActions, callGlobal, args } from "../app/actions";
 import { translator } from "../app/i18n";
 import { TASKS_MESSAGES } from "./tasks.messages";
 import { services } from "../app/services";
@@ -134,7 +134,8 @@ services.tasks = { openIssue };
 const TW = window as unknown as { TK: TaskFilter; RP: Record<string, () => void>; BL: { issues: { id: string; owner: string | null }[] }; cur: unknown; PANE: string };
 const issue = (id: string) => TW.BL.issues.find((x) => x.id === id)!;
 registerActions({
-  ...globalCalls("tasks", ["newIssue", "openBoard"]),
+  "tasks:newIssue": { click: () => services.board!.newIssue() },
+  "tasks:openBoard": { click: () => services.board!.openBoard() },
   "tasks:openStudio": { click: () => services.studio!.openStudio() },
   "tasks:sprint": { click: (c) => { TK.sprint = Number(c.on); saveTK(); TW.RP.tasks(); } },
   "tasks:who": { change: (c) => { TK.who = c.value; saveTK(); TW.RP.tasks(); } },
@@ -142,8 +143,8 @@ registerActions({
   "tasks:openIssue": { click: (c) => openIssue(c.on) },
   "tasks:giveBack": { click: (c) => { issue(c.on).owner = null; callGlobal("show", TW.cur); } },
   "tasks:takeIt": { click: (c) => { issue(c.on).owner = "you"; callGlobal("show", TW.cur); if (TW.PANE === "tasks") TW.RP.tasks(); } },
-  "tasks:delegate": { click: (c) => void callGlobal("delegate", c.on) },
-  "tasks:toTest": { click: (c) => void callGlobal("dropIssue", c.on, "test") },
+  "tasks:delegate": { click: (c) => void services.board!.delegate(c.on) },
+  "tasks:toTest": { click: (c) => void services.board!.dropIssue(c.on, "test") },
   "tasks:reviewIssue": { click: (c) => services.team!.reviewIssue(c.on) },
-  "tasks:rejectIssue": { click: (c) => void callGlobal("rejectIssue", c.on) },
+  "tasks:rejectIssue": { click: (c) => void services.board!.rejectIssue(c.on) },
 });

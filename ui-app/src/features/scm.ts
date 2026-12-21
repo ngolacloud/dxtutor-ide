@@ -32,7 +32,7 @@
 
    GOTCHA-commit preservado: o BOTÃO «Commit» usa `onclick="commit()"` → `window.commit`
    (v2, só FS+COMMITS). O onkeydown Ctrl+Enter e os auto-commits do monólito (co-dev,
-   terminal, agentes) usam o commit v4 git-aware → publicado como `window.commitGit`. */
+   terminal, agentes) usam o commit v4 git-aware → exportado como `commitGit` (U7p16a; era `window.commitGit`). */
 
 import { $, hd, svg, esc } from "../core";
 import { RP } from "../app/store/registry";
@@ -219,19 +219,25 @@ const ACTIONS: ActionTable = {
 /* A4 (docs/v2/UI-AUDIT.md item 9): as acções `gx-*` do trabalho git novo (features/scm/extras.ts) */
 bindActions({ ...ACTIONS, ...GIT_ACTIONS });
 
-/* ── publicação no window (via bridge): nomes que o resíduo (app.ts/v5/v6/bridge/
-   pair) e os consumidores VIEW.graph/XC.git/checkpoint resolvem como globais. RP.scm
-   (app.ts) delega em renderScmPane (lazy, no switch de pane). `commit` v2 (botão) e
-   `commitGit` v4 git-aware ficam distintos (GOTCHA-commit). ── */
+/* ── publicação no window (via bridge): o que ainda resolve como global. RP.scm (app.ts) delega em
+   renderScmPane (lazy, no switch de pane). `commit` v2 (botão) e `commitGit` v4 git-aware ficam
+   distintos (GOTCHA-commit).
+   U7p16a (2026-12-21): saíram o `gitInit`, o `changes`, o `commitGit` e o `renderScmPane` (exports abaixo,
+   e o `changes` também no `services.scm` para a ponte do Code review, que avalia antes). FICAM aqui o
+   `commit`, o `checkout`, o `gfStart` e o `gfFinish` — o `pair.ts` TROCA-OS no window para o guarda «o git
+   corre na máquina do anfitrião» — e o `stOf`/`openGraph`, que o `blame` do editor lê por fachada. Saem na
+   U7p16b, com o guarda do PairCode a passar a porta. ── */
 publish({
-  commitGit: commitGitPublished, commit: commitPublished, checkout: checkoutPublished, gfFinish: gfFinishPublished,
-  gitInit, stOf, changes, gfStart: gfStartPublished, openGraph, renderScmPane,
+  commit: commitPublished, checkout: checkoutPublished, gfFinish: gfFinishPublished,
+  stOf, gfStart: gfStartPublished, openGraph,
 });
 /* lidos por import desde a U7p3 do ADR-0004 (a ponte do scm, que avalia antes, usa o registo): o gitMerge exportado é o
-   publicado de antes (a porta desktop), o gitflow encadeia-o pela porta flow; o COMMIT_MSG e o GSEL são da ponte */
+   publicado de antes (a porta desktop), o gitflow encadeia-o pela porta flow; o COMMIT_MSG e o GSEL são da ponte.
+   U7p16a: mais o gitInit, o changes, o commitGit (a versão PUBLICADA, com a porta desktop) e o renderScmPane */
 export { gitMergePublished as gitMerge, authorOf, isFlow, gfPrompt, gfGuide, pickBranch, drawTimeline, graphLayout, stage, discard, LANE };
+export { commitGitPublished as commitGit, gitInit, changes, renderScmPane };
 export { commitMsg, setCommitMsg, graphSel, setGraphSel } from "./scm/infrastructure/legacy-bridge";
-services.scm = { gitMerge: gitMergePublished, discard, LANE };
+services.scm = { gitMerge: gitMergePublished, discard, LANE, changes };
 
 /* registo da vista pela própria feature (ADR-0004, U4j2 — era um shim no app.ts) */
 RP.scm = renderScmPane;

@@ -39,7 +39,8 @@ export async function bootApp(): Promise<typeof window> {
   const w = window as any;
   (await import("../src/features/workspace")).resetWorkspace();
   applySampleWorkspace(w); // o projecto-exemplo é dado de teste (ADR-0006, R1a)
-  w.gitInit(); // o modelo git de um workspace sem repositório (vazio)
+  // U7p16a: o `gitInit` é um export do scm, já não um global
+  (await import("../src/features/scm")).gitInit();
   applySampleHistory(w); // o histórico do projecto-exemplo + espelho ligado, como se a pasta fosse um repo (ADR-0006, R1d)
   applySampleDesign(w); // o desenho do Studio do projecto-exemplo é dado de teste (ADR-0006, R6a)
   return window;

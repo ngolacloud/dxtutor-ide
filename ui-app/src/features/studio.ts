@@ -31,7 +31,7 @@
 
 import { $, esc } from "../core";
 import { VIEW } from "../app/store/registry";
-import { registerActions, globalCalls } from "../app/actions";
+import { registerActions } from "../app/actions";
 import { driftReport, DSTY, ENVL } from "./infra";
 import { translator } from "../app/i18n";
 import { STUDIO_MESSAGES } from "./studio.messages";
@@ -171,7 +171,7 @@ function drawStudio(): void { drawStudioBase(); paintDrift(); }
 const node = (id: string) => SD.nodes.find((x) => x.id === id)!;
 const save = (): void => { saveSD(); drawStudio(); };
 registerActions({
-  ...globalCalls('studio', ['genBacklog']),
+  'studio:genBacklog': { click: () => void services.board!.genBacklog() },
   'studio:dxRun': { click: () => void dxRun() },
   'studio:link': { click: () => { SLINK = SLINK === null ? '' : null; drawStudio(); } },
   'studio:clear': { click: () => { SD = emptyDesign(); SSEL = null; SLINK = null; save(); } },

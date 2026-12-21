@@ -16,12 +16,13 @@
    `window.x` não tipa. Cada acessor exportado tem mesmo assim uma assinatura concreta
    e não-`any`.
 
-   GOTCHA-decoração (particularidade do board): `runIssue`/`delegate`/`runSprint`/
-   `approveIssue` são DECORADAS em runtime pelo monólito (app.ts infra, v5.ts codeGuard/
-   review, v6.ts custo/ownership): `const _x=window.X; window.X=function(){…;_x(…)}`. Por
-   isso as arestas internas (delegate→runIssue, runSprint→runIssue, dropIssue→approveIssue)
-   têm de chamar a versão DECORADA — resolvem-se por `window.*` no ACTO (late-binding),
-   via `decoratedRunIssue`/`decoratedApproveIssue` abaixo, nunca pela função local base. */
+   GOTCHA-decoração (particularidade do board), RESOLVIDA na U7p15: `runIssue`/`delegate`/
+   `runSprint`/`approveIssue` eram DECORADAS em runtime pelo monólito (app.ts infra, v5.ts
+   codeGuard/review, v6.ts custo/ownership), por isso as arestas internas liam `window.*` no
+   ACTO, pelos `decoratedX` daqui. Desde a U4g3 as políticas compõem-se no `features/board.ts`
+   e mais ninguém decora estes nomes: as arestas internas chamam lá as versões compostas
+   (`runIssueCosted`/`approveExplained`/`delegateOwned`/`runSprintGuarded`) e os `decoratedX`
+   saíram com a superfície publicada. */
 
 import { toast, log, rerender, dlg as coreDlg } from "../../../core";
 import type {
@@ -35,6 +36,8 @@ import { TASKP } from "../../router/domain/model-routing";
 import { agentStore } from "../../../app/store";
 import { echo as echoImpl, echoCmd as echoCmdImpl, newInput as newInputImpl } from "../../terminal";
 import { note as noteImpl } from "../../notifications";
+/* U7p16a: o motor scm deixou de publicar estes dois; o scm avalia antes do quadro (46 contra 65) */
+import { changes as scmChanges, commitGit as scmCommitGit } from "../../scm";
 import { services } from "../../../app/services";
 export { toast, log, rerender };
 export type { Backlog, Stage, Issue, Design, TechSpec };
@@ -66,8 +69,8 @@ export const agentStory = (s: { id: string; title: string; type: string; pts: nu
   typeof G.codevAgentStory === "function" ? ((G.codevAgentStory(s) as Promise<void> | null) ?? null) : null;
 /** A pasta aberta no desktop (a chave do backlog no backend); null sem pasta e no browser. */
 export const boardRoot = (): string | null => (G.DXR && G.DXR.root) || null;
-/** Os ficheiros com alterações por commitar (motor scm). */
-export const changes = (): string[] => G.changes();
+/** Os ficheiros com alterações por commitar (motor scm). U7p16a: por import (o scm avalia antes do quadro). */
+export const changes = (): string[] => scmChanges();
 /** Espera pela fila de operações do desktop (git, gravação no disco): `DXR.idle()`, duas vezes
  *  para apanhar o que a primeira volta acrescentou (ex.: o reread depois do checkout). */
 export const settle = async (): Promise<void> => { const d = G.DXR; if (d && typeof d.idle === "function") { await d.idle(); await d.idle(); } };
@@ -97,7 +100,7 @@ export const git = (): GitRefs => G.GIT;
 export const staged = (): Set<string> => G.STAGED;
 export const gfStart = (kind: string, name: string): string => G.gfStart(kind, name);
 export const gfFinish = (b?: string, a?: string): { h: string } | null => G.gfFinish(b, a);
-export const commitGit = (msg: string, a?: string): { h: string } | null => G.commitGit(msg, a);
+export const commitGit = (msg: string, a?: string): { h: string } | null => scmCommitGit(msg, a);
 export const checkout = (b: string, create?: boolean): void => { G.checkout(b, create); };
 export const stOf = (p: string): string => G.stOf(p);
 
@@ -153,17 +156,6 @@ export const openGraph = (sel?: string): void => G.openGraph(sel);
 export const openStudio = (): void => openStudioImpl();
 export const palette = (pre: string, cfg?: PalCfg): void => G.palette(pre, cfg);
 export const refresh = (): void => G.refresh();
-
-/* ───── GOTCHA-decoração: resolvem a versão DECORADA por window no ACTO ─────
-   As arestas internas do motor (delegate/runSprint→runIssue, dropIssue→approveIssue) e os
-   handlers de acção do pane (data-action delegate/run-sprint/approve) têm de acertar na
-   versão que o monólito (app.ts/v5/v6) decorou, não na função local base — tal como os
-   `onclick` inline antigos resolviam `window.X` ao clicar. `delegate`/`runSprint` são
-   async; descartamos a promessa (fire-and-forget, como o onclick fazia). */
-export const decoratedRunIssue = (it: Issue): Promise<void> => G.runIssue(it);
-export const decoratedApproveIssue = (id: string): void => { G.approveIssue(id); };
-export const decoratedDelegate = (id: string): void => { G.delegate(id); };
-export const decoratedRunSprint = (s: number): void => { G.runSprint(s); };
 
 /* ───── colaboradores das políticas que decoram o runner (ADR-0004, U4g3) ─────
    O harness do projecto (HARN, reviewIssue, codeGuard — features/team.ts), a vista de

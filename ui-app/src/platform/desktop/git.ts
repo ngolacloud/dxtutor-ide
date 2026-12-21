@@ -12,7 +12,7 @@ import { agentStore } from "../../app/store/agent";
 import { assistTrailers } from "../../features/scm/domain/trailers";
 import type { DesktopContext } from "./context";
 import { rerender } from "../../features/tabs";
-import { gitMerge, isFlow, commitMsg } from "../../features/scm";
+import { gitMerge, isFlow, commitMsg, changes } from "../../features/scm";
 import { undo, merge3, gitAi } from "../../features/scm/extras";
 
 /** What a failed commit said, whole: the backend's error under a refusal (`cause`), git's full output (`output`). */
