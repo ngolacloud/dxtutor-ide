@@ -30,6 +30,8 @@ import "../features/notifications.css";
 import "../features/scm/styles.css";
 import "../features/scm/graph.css";
 import "../features/studio.css";
+/* o Studio de arquitectura: afina as regras .st-* do studio.css, por isso depois delas */
+import "../features/arch/styles.css";
 import "../features/board/styles.css";
 import "../features/learn/styles.css";
 import "../features/ext/styles.css";
@@ -67,3 +69,5 @@ import "../features/worktrees/styles.css";
 import "../features/inbox/styles.css";
 import "../features/schedules/styles.css";
 import "../features/jump/styles.css";
+/* as utilitárias ganham pela prioridade (!important), não pela posição */
+import "./styles/util.css";

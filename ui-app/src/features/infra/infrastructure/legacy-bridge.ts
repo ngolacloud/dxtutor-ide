@@ -77,7 +77,7 @@ export const lsGet = <T,>(k: string, d: T): T => G.LS.get(k, d);
 export const lsSet = (k: string, v: unknown): void => { G.LS.set(k, v); };
 
 /* ───── navegação / separadores / painel / diálogo ───── */
-export const goPane = (p: string): void => { G.goPane(p); };
+export const goPane = (p: string): void => { services.shell!.goPane(p); };
 export const openPath = (p: string): void => { G.openPath(p); };
 export const openTab = (t: OpenTabArg): void => { G.openTab(t); };
 export const dlg = (cfg: DlgCfg): void => { coreDlg(cfg); };  /* o diálogo é do core (era window.dlg do v6.ts; ADR-0004, U4g7) */
@@ -86,7 +86,7 @@ export const dlg = (cfg: DlgCfg): void => { coreDlg(cfg); };  /* o diálogo é d
 export const echo = (html: string): void => { echoImpl(html); };
 export const echoCmd = (cmd: string): void => { echoCmdImpl(cmd); };
 export const newInput = (nofocus?: boolean): void => { newInputImpl(nofocus); };
-export const setPanelTab = (tab: string, nofocus?: boolean): void => { G.setPanelTab(tab, nofocus); };
+export const setPanelTab = (tab: string, nofocus?: boolean): void => { services.shell!.setPanelTab(tab, nofocus); };
 export const getVar = (k: string): string => services.shell!.getVar(k);
 
 /* ───── estado da vista + notificações ───── */

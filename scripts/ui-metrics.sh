@@ -69,7 +69,9 @@ facade_writes() {
 # na develop; 14 da superfície e 3 falsos
 # positivos da medida que as mesmas edições levaram: um `window.X=f` dentro de um comentário e dois `it.X =`
 # contados como fachada porque o `dx` do terminal declarava `const it=(window as …)`).
-# U7p18 (2026-12-21): o estado do quadro (`BL`, `STAGES`) saiu (88 → 86) e o `features/board.ts` deixou de
+# U7p17 (2026-12-21): a navegação de painéis do shell (`goPane`, `toggleSide`, `togglePanel`, `setPanelTab`) saiu
+# (88 → 84); fica o `log`, com leitores por nome livre em dezenas de ficheiros (fatia própria).
+# U7p18 (2026-12-21): o estado do quadro (`BL`, `STAGES`) saiu (84 → 82) e o `features/board.ts` deixou de
 # publicar seja o que for (saiu da lista A9_ALLOW).
 # U7p16a (2026-12-21): o `gitInit`, o `changes`, o `commitGit` e o `renderScmPane` saíram da superfície do scm
 # (92 → 88, medido com a U7p15 já na develop; sozinha dava 109 → 105).
@@ -81,12 +83,17 @@ facade_writes() {
 # U7p13 (2026-12-16): a equipa do harness (`AGENTS`) saiu (123 → 122).
 # C1 do ADR-0011 (2026-12-16): a medida no develop 94507284 já dava 120 com o baseline em 122; o baseline acompanha-a.
 # U7p14 (2026-12-21): o editor e o prompt do terminal pelo registo, e cinco nomes sem leitor, saíram (120 → 109).
-metric "globais publicadas no window (U3/U4/U7)" 86 0 \
+metric "globais publicadas no window (U3/U4/U7)" 82 0 \
   "$(( $(window_assigns) + $(published_names) + $(surface_names) + $(facade_writes) ))"
 # só atributos de verdade (o valor abre com aspas, escapadas ou não): a prosa — p.ex. o achado da
 # revisão «<img src=x onerror=…>» — não conta (U5e)
 metric "handlers inline on*=\"…\" (U5)" 0 0 \
   "$(grep -rhoE '[[:space:]]on(click|dblclick|change|input|keydown|keyup|submit|mousedown|mouseup|contextmenu|blur|focus|dragstart|dragover|dragleave|drop|load|error)=\\?["'"'"']' "$SRC" "$UI/index.html" | count)"
+# ADR-0012 B6: atributos `style="…"` no markup que a app desenha. A 0, o CSP passa a `style-src 'self'`. Um valor fixo é
+# uma classe (da feature, ou `u-*` do app/styles/util.css); um calculado põe-se no elemento (`el.style.x = …`, que o CSP
+# deixa). B6a (2026-12-21): o Studio de arquitectura (338 → 291).
+metric "atributos style=\"…\" no markup (B6)" 291 0 \
+  "$({ grep -rhoE '[ `]style="' "$SRC" --include=*.ts; grep -oE ' style="' "$UI/index.html"; } | count)"
 # o CSP da app desktop sem 'unsafe-inline' no script-src (U5e): os handlers inline voltariam a ser precisos
 metric "script-src com 'unsafe-inline' no CSP (U5)" 0 0 \
   "$(grep -oE "script-src[^;]*'unsafe-inline'" src-tauri/tauri.conf.json | count)"

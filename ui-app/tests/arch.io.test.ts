@@ -57,7 +57,7 @@ describe("SVG autónomo", () => {
     expect(svg).not.toMatch(/ data-[a-z]+=/);
     expect(svg).not.toContain("arch-grid");
     expect(svg).not.toContain('stroke="transparent"');
-    expect(svg).not.toContain("cursor:");
+    expect(svg).not.toMatch(/cursor[:=]/);
     expect(svg).toContain('fill="#101010"'); // o fundo vem do tema
     expect(svg).toContain('stroke="#00ff88"'); // as setas de dados (verde do tema)
     expect(svg).toContain(">Kubernetes</text>");

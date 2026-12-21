@@ -78,7 +78,7 @@ export const short = (path: string): string => G.short(path);
 export const rel = (t: number): string => relCore(t);
 
 /* ───── navegação / separadores / paleta / terminal / refresh ───── */
-export const goPane = (p: string): void => G.goPane(p);
+export const goPane = (p: string): void => services.shell!.goPane(p);
 export interface OpenTabArg { id: string; title?: string; kind?: string; path?: string }
 /* Rest-tuple: `openTab(t)` chega ao monólito como UM argumento (os goldens da Fase 0
    fixam a aridade exacta das chamadas). */

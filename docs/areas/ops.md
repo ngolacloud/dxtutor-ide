@@ -125,6 +125,9 @@ pod, atrás do Service que já serve o workload. Regras, todas no Rust:
   um ponto sem dados prende a promoção (excepção com motivo); em staging avisa. `may_promote` decide.
 - **O cluster é a verdade:** encontram-se pelo rótulo `dxtutor.io/canary=<12 hex da versão>` (sobrevive a fechar a IDE).
   Começar/promover/abortar: diálogo partilhado + auditoria antes e com o resultado.
+- **As excepções contam também ao começar** (2026-12-21): o plano do canary lê-se com o deploy bloqueado (`deploy::kept`,
+  só mostra) e o `_start` passa pela porta com as excepções dadas, que ficam no diálogo e na auditoria. Antes ignorava-as:
+  em produção, com uma verificação dispensada, não se conseguia começar um canary.
 - GOTCHA-ETXTBSY (medido aqui, 1 em ~10 corridas de `cargo test -p tutor-platform`): num binário de teste com várias
   threads, escrever um executável falso e correr-se logo dá «Text file busy» — o `fork` de outra thread herda o
   descritor de escrita ainda aberto e o `execve` recusa enquanto esse filho viver. Todo o programa falso dos testes

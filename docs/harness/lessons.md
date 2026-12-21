@@ -209,7 +209,24 @@ por objecto — `window.<nome>`, `<fachada>.<nome>` e `w.<nome>` nos testes e no
 **Verifica-se:** `grep -rn "\.<nome>\b" ui-app/src ui-app/tests ui-app/e2e` sem resultados fora do módulo dono, e
 `npm run ui:test` verde.
 
-## L20 — «database is locked» no auto-teste: mede antes de acusar o ramo
+## L20 — Um ficheiro pode ter DUAS fachadas do `window`
+
+**Aconteceu:** na U7p17 (a navegação de painéis sai do `window`), o inventário procurou `G.<nome>` — o nome que a
+convenção dá à fachada — e trocou os três `G.goPane` do `features/shortcuts.ts`. O ficheiro tinha uma SEGUNDA
+fachada, `KW`, declarada 70 linhas abaixo, com o `goPane`, o `setPanelTab`, o `toggleSide` e o `togglePanel` dela;
+esses ficaram a ler um `window` já sem os nomes. O `tsc` passou (a fachada declara os campos, e eles continuavam a
+existir no tipo) e o `arch:check` também; quem acusou foi um teste de comportamento —
+`lsp.fallback-editor`, «fora do editor, Ctrl+Shift+A continua a abrir o assistente», com o pane em `explorer` em vez
+de `codev`.
+
+**Regra:** o inventário de um global não procura pelo nome da fachada, procura pelas fachadas: num ficheiro, todas as
+declarações `window as` primeiro (`grep -n "window as"`), e só depois o nome do global em cada uma. Uma fachada
+declara os campos que quer, por isso o `tsc` NUNCA acusa um campo que já saiu do `window` — a prova é um teste que
+exerce o comportamento, não a compilação.
+
+**Verifica-se:** `grep -c "window as" <ficheiro>` dá o número de fachadas a rever, e `npm run ui:test` verde.
+
+## L21 — «database is locked» no auto-teste: mede antes de acusar o ramo
 
 **Aconteceu:** a provar a U7p18 com a U7p17 por cima, o `selftest.sh --only paneNav,board,team,project,ui,panel`
 deu `project: FAIL: database is locked` e o passo `board` degradado (`persisted: null`, `reloaded: null`). A

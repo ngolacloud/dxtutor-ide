@@ -238,7 +238,10 @@ describe("o minimapa e a linha WIP", () => {
     const key = w.ROOT + "wip.txt";
     w.FS[key] = { content: "new", orig: "old" };
     const panes: string[] = [];
-    w.goPane = (p: string) => panes.push(p);
+    /* a U7p17 tirou o `goPane` do window: a ponte do scm lê-o no registo (o scm avalia antes do shell) */
+    const { services } = await import("../src/app/services");
+    const realGoPane = services.shell!.goPane;
+    services.shell!.goPane = ((p: string) => panes.push(p)) as typeof realGoPane;
     try {
       const h = document.createElement("div");
       document.body.appendChild(h);
@@ -253,7 +256,7 @@ describe("o minimapa e a linha WIP", () => {
       const M = await import("../src/features/scm");
       expect(M.graphSel()).toBe("b1");
     } finally {
-      delete w.FS[key]; delete w.DXR; delete w.__TAURI__; delete w.goPane;
+      delete w.FS[key]; delete w.DXR; delete w.__TAURI__; services.shell!.goPane = realGoPane;
       Object.assign(w.GIT, { c: {}, order: [], refs: {}, tags: {} });
     }
   });

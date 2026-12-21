@@ -4,6 +4,7 @@
 
 import type { MemoryPort, PickerPort, ProcPort, TerminalPort, WorkspacePort } from "../application/ports";
 import { linkCandidates } from "../../panel/domain/links";
+import { setPanelTab as shellSetPanelTab } from "../../shell";
 
 interface Term {
   runTask: (line: string, o?: { env?: Record<string, string>; cwd?: string; label?: string; onData?: (data: string) => void }) => Promise<number>;
@@ -21,7 +22,6 @@ interface Globals {
   FS?: Record<string, unknown>;
   ROOT?: string;
   openPath?: (key: string, line?: number) => void;
-  setPanelTab?: (pt: string, nofocus?: boolean) => void;
   palette?: (pre: string, cfg: { ph?: string; items?: PalItem[] }) => void;
   LS?: { get: <T>(k: string, d: T) => T; set: (k: string, v: unknown) => void };
   CMD?: [string, string, () => unknown][];
@@ -77,7 +77,7 @@ export const procPort: ProcPort = {
   kill: async (id) => (await G.DXR?.killCmd?.(id)) ?? false,
 };
 
-export const setPanelTab = (pt: string): void => G.setPanelTab?.(pt, true);
+export const setPanelTab = (pt: string): void => shellSetPanelTab(pt, true);
 
 /** Abre um `ficheiro:linha` do registo: relativo à pasta do comando, depois à raiz; só ficheiros do workspace. */
 export function openLogLink(path: string, line: number | undefined, cwd: string | null): boolean {

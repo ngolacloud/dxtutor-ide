@@ -27,10 +27,10 @@ export interface EditorTab { path?: string; kind?: string }
 /** O separador actualmente activo (`tabOf(cur)`), ou `null`. */
 export const currentTab = (): EditorTab | null => G.tabOf(G.cur) ?? null;
 export const pane = (): string => G.PANE;
-export const goPane = (p: string): void => G.goPane(p);
+export const goPane = (p: string): void => services.shell!.goPane(p);
 export const openPath = (p: string, line?: number): void => G.openPath(p, line);
 export const paintEd = (p: string): void => services.editor!.paintEd(p);
-export const setPanelTab = (pt: string, nofocus?: boolean): void => G.setPanelTab(pt, nofocus);
+export const setPanelTab = (pt: string, nofocus?: boolean): void => services.shell!.setPanelTab(pt, nofocus);
 export const panes = (): Record<string, () => void> => G.RP;
 
 /* ───── a pasta aberta, o FS e um comando na pasta (ADR-0006, R4) ───── */

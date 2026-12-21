@@ -197,9 +197,13 @@ function mkRz(el: HTMLElement, v: string, base: number, min: number, max: number
   };
 }
 
-/* publicação transitória no window (o monólito, o v6 e os onclick inline usam por nome) */
-Object.assign(window, { log, goPane, toggleSide, togglePanel, setPanelTab });
+/* publicação transitória no window: já só o `log` (o canal Output), que 69 sítios chamam por nome livre — fatia
+   própria. O `goPane`, o `toggleSide`, o `togglePanel` e o `setPanelTab` saíram na U7p17 do ADR-0004: quem avalia
+   depois do shell importa-os, quem avalia antes (as features e as pontes até ao `board`) lê-os pelo
+   `services.shell`, e o despachante partilhado (`app/chrome-actions.ts`) também — é lá que os testes trocam a API. */
+Object.assign(window, { log });
 
 export { RP, setVar, getVar, hydrate, log, badges, sideOpen, setPane, goPane, toggleSide, togglePanel, setPanelTab, buildActivity, openOverflow, mkRz };
-/* o que o boot, os separadores e a ponte do Co-Dev lêem — avaliam antes (ADR-0004, U7h) */
-services.shell = { hydrate, setVar, badges, getVar };
+/* o que o boot, os separadores e a ponte do Co-Dev lêem — avaliam antes (ADR-0004, U7h); a navegação de painéis
+   junta-se-lhes na U7p17 (o `goPane`, o `toggleSide`, o `togglePanel` e o `setPanelTab`) */
+services.shell = { hydrate, setVar, badges, getVar, goPane, toggleSide, togglePanel, setPanelTab };

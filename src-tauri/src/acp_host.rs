@@ -33,16 +33,16 @@ use tutor_agent::acp::{
 };
 use tutor_agent::agent::{AgentEvent, Decision, DeniedBy};
 
-use crate::acp_audit::{ReviewLog, Reviewed};
+use crate::acp_audit::{Answered, Decided, DecisionLog, Reviewed};
 use crate::codev_agent::HunkVerdict;
 
 /// Where a run's events go (the app emits them on `acp://event`; the tests collect them).
 pub type Emit = Arc<dyn Fn(Value) + Send + Sync>;
 
-/// What a run tells the IDE: its events, and the audit of the decisions about its blocks.
+/// What a run tells the IDE: its events, and the audit of what the person decided about the agent.
 pub struct Wires {
     pub emit: Emit,
-    pub log: ReviewLog,
+    pub log: DecisionLog,
 }
 
 /// A write waiting for the person: its blocks and where the decision goes.
@@ -54,7 +54,7 @@ pub struct RunHost {
     label: String,
     writes: EditorWrites,
     emit: Emit,
-    log: ReviewLog,
+    log: DecisionLog,
     /// block → its lines, until the review it belongs to is decided
     ranges: Mutex<HashMap<String, String>>,
     /// call → (its hunks, where the decision goes)
@@ -69,6 +69,8 @@ pub struct RunHost {
     asked: Mutex<HashSet<String>>,
     /// tool call → the file of an edit the agent announced
     edit_calls: Mutex<HashMap<String, String>>,
+    /// tool call → the title it was announced with, until it ends
+    titles: Mutex<HashMap<String, String>>,
 }
 
 impl RunHost {
@@ -87,6 +89,7 @@ impl RunHost {
             edits: Mutex::new(HashMap::new()),
             asked: Mutex::new(HashSet::new()),
             edit_calls: Mutex::new(HashMap::new()),
+            titles: Mutex::new(HashMap::new()),
         }
     }
 
@@ -131,10 +134,11 @@ impl RunHost {
         let Some(row) = Reviewed::of(rel, lines, &decision, whole) else {
             return decision;
         };
-        match (self.log)(&row) {
+        let cancelled = row.cancelled;
+        match (self.log)(&Decided::Review(row)) {
             Ok(()) => decision,
             // a stopped run is refused already
-            Err(_) if row.cancelled => decision,
+            Err(_) if cancelled => decision,
             Err(e) => Decision::Deny(
                 DeniedBy::Rule,
                 format!("the audit log could not record the decision: {e}"),
@@ -152,6 +156,7 @@ impl RunHost {
         if !matches!(status, "completed" | "failed") {
             return;
         }
+        self.titles.lock().unwrap().remove(id);
         let path = self.edit_calls.lock().unwrap().remove(id);
         let asked = self.asked.lock().unwrap().remove(id);
         let pending = self.edits.lock().unwrap().remove(id);
@@ -297,16 +302,44 @@ impl Host for RunHost {
             "permission",
             json!({ "request": request, "toolCall": tool_call, "options": options }),
         );
-        let chosen = rx.recv().ok().flatten()?;
+        let answer = rx.recv();
         // only an option the agent offered, and never an "always" the person did not pick
-        options
-            .iter()
-            .any(|o| o.option_id == chosen)
-            .then_some(chosen)
+        let picked = answer.as_ref().ok().and_then(|a| a.as_ref());
+        let chosen = picked.and_then(|id| options.iter().find(|o| &o.option_id == id));
+        let id = tool_call["toolCallId"].as_str().unwrap_or("");
+        let row = Answered::of(
+            tool_call,
+            self.titles.lock().unwrap().get(id).cloned(),
+            tool_call["locations"][0]["path"]
+                .as_str()
+                .map(|p| self.rel(p)),
+            chosen,
+            answer.is_err(),
+        );
+        let (allowed, title) = (row.allowed, row.title.clone());
+        match (self.log)(&Decided::Permission(row)) {
+            Err(error) if allowed => {
+                // the protocol gives a refusal no words: the person is told
+                self.send(
+                    "notice",
+                    json!({ "code": "permission_unrecorded", "path": title, "error": error }),
+                );
+                options
+                    .iter()
+                    .find(|o| o.kind == "reject_once")
+                    .map(|o| o.option_id.clone())
+            }
+            // a refusal lets nothing happen, recorded or not
+            _ => chosen.map(|o| o.option_id.clone()),
+        }
     }
 
     fn update(&self, _session: &str, update: &Value) {
         self.prose.lock().unwrap().update(update);
+        if let (Some(id), Some(title)) = (update["toolCallId"].as_str(), update["title"].as_str()) {
+            let mut titles = self.titles.lock().unwrap();
+            titles.insert(id.to_string(), title.to_string());
+        }
         if update["kind"] == "edit" {
             if let Some(id) = update["toolCallId"].as_str() {
                 let path = update["locations"][0]["path"].as_str().unwrap_or("");
@@ -522,17 +555,29 @@ pub fn stop_all() {
 mod tests {
     use super::*;
 
-    type Rows = Arc<Mutex<Vec<Reviewed>>>;
+    type Rows = Arc<Mutex<Vec<Decided>>>;
 
     /// The wires of a test run: its events to `emit`, its audit rows collected.
     fn wires(emit: Emit) -> (Wires, Rows) {
         let rows = Rows::default();
         let r = rows.clone();
-        let log: ReviewLog = Arc::new(move |x| {
+        let log: DecisionLog = Arc::new(move |x| {
             r.lock().unwrap().push(x.clone());
             Ok(())
         });
         (Wires { emit, log }, rows)
+    }
+
+    /// The rows of the decisions about blocks, and those of the plain permissions.
+    fn split(rows: &Rows) -> (Vec<Reviewed>, Vec<Answered>) {
+        let (mut r, mut p) = (vec![], vec![]);
+        for d in rows.lock().unwrap().iter() {
+            match d {
+                Decided::Review(x) => r.push(x.clone()),
+                Decided::Permission(x) => p.push(x.clone()),
+            }
+        }
+        (r, p)
     }
 
     /// A fake ACP agent: answers initialize/session/new, and on a prompt explains itself, writes a file
@@ -732,8 +777,15 @@ for line in sys.stdin:
             "hello\nworld\n"
         );
         // ADR-0010 A2b: the decision is one row of the audit log
-        let rows = rows.lock().unwrap().clone();
+        let (rows, permissions) = split(&rows);
         assert_eq!(rows.len(), 1, "{rows:?}");
+        // and A2c: so is the answer to the permission
+        assert_eq!(permissions.len(), 1, "{permissions:?}");
+        let p = &permissions[0];
+        assert_eq!(
+            (p.title.as_str(), p.option.as_deref(), p.allowed),
+            ("run tests", Some("Allow (allow_once)"), true)
+        );
         assert_eq!(
             (rows[0].path.as_str(), rows[0].outcome, rows[0].rejected),
             ("a.txt", "allowed", 0)
@@ -798,7 +850,7 @@ for line in sys.stdin:
             std::fs::read_to_string(dir.path().join("a.txt")).unwrap(),
             "hello\nthere\n"
         );
-        let rows = rows.lock().unwrap();
+        let (rows, _) = split(&rows);
         assert!(rows.len() == 1 && rows[0].cancelled && rows[0].outcome == "denied");
     }
 
@@ -814,7 +866,7 @@ for line in sys.stdin:
         let emit: Emit = Arc::new(move |v| {
             let _ = tx.lock().unwrap().send(v);
         });
-        let log: ReviewLog = Arc::new(|_| Err("disk full".into()));
+        let log: DecisionLog = Arc::new(|_| Err("disk full".into()));
         let started = start_with(
             "claude-code",
             "Fake",
@@ -828,7 +880,8 @@ for line in sys.stdin:
         let run = started.run.clone();
         let turn = std::thread::spawn(move || prompt(&run, "fix it"));
         let mut rejected = None;
-        // everything accepted, but the row is not written: the block is refused, with the reason
+        // everything accepted, but no row is written: the block is refused, with the reason, and so is the
+        // permission the person gives (the agent gets the "no" it offered; the person is told)
         loop {
             let v = rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
             let e = &v["event"];
@@ -846,7 +899,14 @@ for line in sys.stdin:
             } else if e["kind"] == "hunk_rejected" {
                 rejected = e["reason"].as_str().map(str::to_string);
             } else if v["kind"] == "permission" {
-                permission(&started.run, v["request"].as_str().unwrap(), None).unwrap();
+                let request = v["request"].as_str().unwrap();
+                permission(&started.run, request, Some("y".into())).unwrap();
+            } else if v["kind"] == "notice" {
+                assert_eq!(v["code"], "permission_unrecorded");
+                assert_eq!(
+                    (&v["path"], &v["error"]),
+                    (&json!("run tests"), &json!("disk full"))
+                );
                 break;
             }
         }
@@ -970,7 +1030,8 @@ for line in sys.stdin:
         let stop_reason = turn.join().unwrap().unwrap();
         seen.extend(rx.try_iter());
         stop(&started.run).unwrap();
-        let rows = rows.lock().unwrap().clone();
+        let (rows, permissions) = split(&rows);
+        assert!(permissions.is_empty(), "{permissions:?}");
         (dir, seen, stop_reason, rows)
     }
 

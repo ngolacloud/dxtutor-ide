@@ -45,6 +45,7 @@ import { makeScmEngine } from "./scm/application/scm-engine";
 import { SCM_ENGINE_MESSAGES } from "./scm/application/messages";
 import type { CommitResult, MergeResult } from "./scm/application/ports";
 import { desktopPorts } from "../app/desktop";
+import { pairState } from "../app/pair-state";
 import { bindActions, type ActionTable } from "./scm/ui/actions";
 import { translator } from "../app/i18n";
 import { SCM_MESSAGES } from "./scm/ui/messages";
@@ -57,7 +58,7 @@ const tse = translator(SCM_ENGINE_MESSAGES);
 import {
   toast, log, rerender,
   files, agents, fIcon, short, rel,
-  goPane, openTab, palette, refresh, termRefreshPrompt, panes,
+  openTab, palette, refresh, termRefreshPrompt, panes,
   branch, setBranch, commitMsg, setCommitMsg, setGraphSel, author,
   openDiff, openPath, publish,
   repo, desktopFolder, gitInitFolder, decoratedCheckout, decoratedMerge,
@@ -110,7 +111,7 @@ const { gitInit, commit, commitV2, checkout, gitMerge, gfStart, gfFinish, stage,
     rerender: (kind) => rerender(kind),
     rerenderPane: () => panes().scm(),
     drawTimeline: () => drawTimeline(),
-    focusCommitInput: () => { goPane("scm"); const i = $("#scm-msg"); if (i) i.focus(); },
+    focusCommitInput: () => { services.shell!.goPane("scm"); const i = $("#scm-msg"); if (i) i.focus(); },
   },
   terminal: { refreshPrompt: () => termRefreshPrompt() },
   clock: { now: () => Date.now() },
@@ -127,14 +128,18 @@ const { gitInit, commit, commitV2, checkout, gitMerge, gfStart, gfFinish, stage,
    no desktop a porta refaz a operação com os globais publicados. Desde o ADR-0006 (R1d, «git
    só real») o motor encadeia esse checkout/merge pela porta `flow`, ligada às versões
    publicadas, e sem repositório recusa em vez de inventar commits. */
-const commitPublished = (msg?: string, author?: string): CommitResult | null => { const d = desktopPorts.scm; return d ? d.commit(msg, author, commitV2) : commitV2(msg); };
+/* PairCode: o convidado trabalha no repositório do anfitrião, por isso estas operações param aqui e dizem-no. Antes
+   era o `pair.ts` a trocá-las no `window`: os botões do pane, a paleta e o gitflow, que as chamam por dentro, nunca lá
+   passavam, e o `gitMerge` deixou de passar quando saiu do `window` (U7p3). */
+const atHost = (): boolean => { const peer = pairState.gitAt(); if (peer === null) return false; toast(tse("gitAtHost", { peer })); return true; };
+const commitPublished = (msg?: string, author?: string): CommitResult | null => { if (atHost()) return null; const d = desktopPorts.scm; return d ? d.commit(msg, author, commitV2) : commitV2(msg); };
 /* o commit v4 git-aware (board, terminal, agentes) passa pela MESMA porta que o botão: no
    desktop com repo, commit real (antes ficava só no espelho em memória — ADR-0006, R1d). */
-const commitGitPublished = (msg?: string, author?: string): CommitResult | null => { const d = desktopPorts.scm; return d ? d.commit(msg, author, commit) : commit(msg, author); };
-const checkoutPublished = (b: string, create?: boolean): boolean => { const d = desktopPorts.scm; return d ? d.checkout(b, create, checkout) : checkout(b, create); };
-const gitMergePublished = (src: string, author?: string): MergeResult | null => { const d = desktopPorts.scm; return d ? d.gitMerge(src, author, gitMerge) : gitMerge(src, author); };
-const gfStartPublished = (kind: string, name: string): string => { const d = desktopPorts.scm; return d ? d.gfStart(kind, name, gfStart) : gfStart(kind, name); };
-const gfFinishPublished = (b?: string, author?: string): MergeResult | null => { const d = desktopPorts.scm; return d ? d.gfFinish(b, author, gfFinish) : gfFinish(b, author); };
+const commitGitPublished = (msg?: string, author?: string): CommitResult | null => { if (atHost()) return null; const d = desktopPorts.scm; return d ? d.commit(msg, author, commit) : commit(msg, author); };
+const checkoutPublished = (b: string, create?: boolean): boolean => { if (atHost()) return false; const d = desktopPorts.scm; return d ? d.checkout(b, create, checkout) : checkout(b, create); };
+const gitMergePublished = (src: string, author?: string): MergeResult | null => { if (atHost()) return null; const d = desktopPorts.scm; return d ? d.gitMerge(src, author, gitMerge) : gitMerge(src, author); };
+const gfStartPublished = (kind: string, name: string): string => { if (atHost()) return ""; const d = desktopPorts.scm; return d ? d.gfStart(kind, name, gfStart) : gfStart(kind, name); };
+const gfFinishPublished = (b?: string, author?: string): MergeResult | null => { if (atHost()) return null; const d = desktopPorts.scm; return d ? d.gfFinish(b, author, gfFinish) : gfFinish(b, author); };
 
 /* ───── UI que abre a paleta (prompts gitflow / mudar de ramo) — chama o motor ───── */
 function gfPrompt(kind: FlowKind): void {
@@ -219,9 +224,9 @@ bindActions({ ...ACTIONS, ...GIT_ACTIONS });
    distintos (GOTCHA-commit).
    U7p16a (2026-12-21): saíram o `gitInit`, o `changes`, o `commitGit` e o `renderScmPane` (exports abaixo,
    e o `changes` também no `services.scm` para a ponte do Code review, que avalia antes). FICAM aqui o
-   `commit`, o `checkout`, o `gfStart` e o `gfFinish` — o `pair.ts` TROCA-OS no window para o guarda «o git
-   corre na máquina do anfitrião» — e o `stOf`/`openGraph`, que o `blame` do editor lê por fachada. Saem na
-   U7p16b, com o guarda do PairCode a passar a porta. ── */
+   `commit`, o `checkout`, o `gfStart` e o `gfFinish` (o guarda do PairCode está nas versões
+   publicadas, `atHost`, e já não os prende) e o `stOf`/`openGraph`, que o `blame` do editor lê por fachada. Saem na
+   U7p16b. ── */
 publish({
   commit: commitPublished, checkout: checkoutPublished, gfFinish: gfFinishPublished,
   stOf, gfStart: gfStartPublished, openGraph,

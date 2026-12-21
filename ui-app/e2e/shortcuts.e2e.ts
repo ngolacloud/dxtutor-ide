@@ -19,11 +19,12 @@ async function boot(page: Page): Promise<void> {
  *  Pesquisa na barra lateral, para os atalhos que precisam de um ficheiro ou que abrem o Explorer se verem. */
 async function withFile(page: Page): Promise<void> {
   await page.evaluate(() => {
-    const w = window as unknown as { FS: Record<string, { content: string; orig: string | null }>; openPath: (p: string) => void; goPane: (p: string) => void };
+    const w = window as unknown as { FS: Record<string, { content: string; orig: string | null }>; openPath: (p: string) => void };
     w.FS["/demo/src/main.rs"] = { content: "fn main() {\n    let x = 1;\n    println!(\"{x}\");\n}\n", orig: null };
     w.openPath("/demo/src/main.rs");
-    w.goPane("search");
   });
+  /* U7p17: o `goPane` saiu do window — a Pesquisa abre-se pelo item da barra de actividade, como a pessoa faz */
+  await page.locator('#activity .act[data-pane="search"]').first().click();
   await page.locator("#ed-ta").click();
   await page.keyboard.press("Control+Home");
   await page.keyboard.press("ArrowDown");

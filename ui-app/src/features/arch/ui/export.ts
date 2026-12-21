@@ -31,7 +31,7 @@ export function standaloneSvg(d: Design, vars: Record<string, string>): { svg: s
     .replace(/<rect [^>]*fill="url\(#arch-grid\)"\/>/, "")
     .replace(/<path [^>]*stroke="transparent"[^>]*\/>/g, "")
     .replace(/ data-[a-z]+="[^"]*"/g, "")
-    .replace(/ style="cursor:[^"]*"/g, "")
+    .replace(/ cursor="[^"]*"/g, "")
     .replace(/var\((--[a-z-]+)\)/g, (_, n: string) => value(n));
   const out = `<?xml version="1.0" encoding="UTF-8"?>\n` +
     `<svg xmlns="http://www.w3.org/2000/svg" width="${b.w}" height="${b.h}" viewBox="${b.x} ${b.y} ${b.w} ${b.h}">` +

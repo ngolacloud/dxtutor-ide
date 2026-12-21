@@ -136,7 +136,7 @@ export const scrollMsgs = (): void => scrollMsgsImpl();
 export const echo = (html: string): void => echoImpl(html);
 export const echoCmd = (cmd: string): void => echoCmdImpl(cmd);
 export const newInput = (nofocus?: boolean): void => newInputImpl(nofocus);
-export const setPanelTab = (tab: string, nofocus?: boolean): void => G.setPanelTab(tab, nofocus);
+export const setPanelTab = (tab: string, nofocus?: boolean): void => services.shell!.setPanelTab(tab, nofocus);
 export const getVar = (k: string): string => services.shell!.getVar(k);
 /** Testes e lint do projecto aberto pelos comandos detectados (`DXR.projectCmd`), corridos a sério
  *  (`DXR.exec`, código de saída real). Sem desktop ou sem pasta, não há testes: `[]`. */

@@ -103,13 +103,18 @@ describe("despachante partilhado", () => {
 });
 
 describe("moldura do IDE (index.html) — U5a", () => {
-  it("não tem handlers inline; os botões dos nomes publicados chamam a função do window, com o mesmo argumento", async () => {
+  it("não tem handlers inline; os botões chamam a função certa, com o mesmo argumento (window ou registo)", async () => {
     const w = await bootApp();
     expect(document.querySelectorAll("[onclick],[onchange],[oninput]").length).toBe(0);
     const W = w as unknown as Record<string, unknown>;
     const calls: string[] = [];
-    for (const f of ["toggleSide", "togglePanel", "refresh", "palette", "goPane", "setPanelTab"])
-      W[f] = (...a: unknown[]) => calls.push(`${f}(${a.map((x) => JSON.stringify(x)).join(",")})`);
+    const spy = (f: string) => (...a: unknown[]) => calls.push(`${f}(${a.map((x) => JSON.stringify(x)).join(",")})`);
+    /* o `refresh` e o `palette` ainda são nomes do window; a navegação de painéis saiu dele na U7p17 e troca-se
+       no registo `services.shell`, que é por onde o despachante da moldura a resolve no acto */
+    for (const f of ["refresh", "palette"]) W[f] = spy(f);
+    const { services } = await import("../src/app/services");
+    services.shell = { ...services.shell!, toggleSide: spy("toggleSide"), togglePanel: spy("togglePanel"),
+      goPane: spy("goPane") as typeof services.shell.goPane, setPanelTab: spy("setPanelTab") as typeof services.shell.setPanelTab };
     const clickSel = (s: string) => click(document.querySelector(s)!);
     clickSel(".cmd-center"); clickSel("#tgl-side"); clickSel("#tgl-panel"); clickSel('.tb-ic[data-ic="account"]');
     clickSel('#pane-explorer [data-ic="refresh"]'); clickSel("#st-prob"); clickSel("#st-tests"); clickSel("#st-pos");

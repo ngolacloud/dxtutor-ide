@@ -5,6 +5,7 @@
    que o features/terminal.ts consulta (U4h3). */
 
 import type { RunOpts } from "./context";
+import { setPanelTab } from "../../features/shell";
 import type { TerminalDesktop } from "../../features/terminal";
 import { desktopPorts } from "../../app/desktop";
 import type { DesktopContext } from "./context";

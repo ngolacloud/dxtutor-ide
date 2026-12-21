@@ -17,6 +17,7 @@ import { projectsClient, type ProjectInfo } from "../platform/tauri/projects";
 import { commandsFor, type ProjectFiles } from "./run-commands";
 import { translator } from "../app/i18n";
 import { RUN_MESSAGES } from "./run.messages";
+import { services } from "../app/services";
 
 const txr = translator(RUN_MESSAGES);
 
@@ -27,7 +28,6 @@ interface Globals {
   ROOT: string;
   PANE: string;
   runTask: (cmd: string) => unknown;
-  setPanelTab: (t: string) => void;
 }
 const G = window as unknown as Globals;
 const root = (): string | null => G.DXR?.root ?? null;
@@ -54,7 +54,7 @@ function load(r: string): void {
 /** Corre `cmd` na pasta `cwd`: num terminal de tarefa (PTY) quando há, senão com `cd`. */
 function runIn(cmd: string, cwd: string): void {
   const t = G.DXR?.term;
-  if (t && t.runTask) { G.setPanelTab("terminal"); void t.runTask(cmd, { cwd, label: cmd }); return; }
+  if (t && t.runTask) { services.shell!.setPanelTab("terminal"); void t.runTask(cmd, { cwd, label: cmd }); return; }
   G.runTask(cwd && cwd !== root() ? `cd '${cwd.replace(/'/g, "'\\''")}' && ${cmd}` : cmd);
 }
 

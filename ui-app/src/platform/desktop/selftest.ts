@@ -25,6 +25,7 @@ import { tauriRulesGateway } from "../../features/arch/infrastructure/tauri";
 import { gfAsk } from "../../features/checkpoint";
 import { sdAdd } from "../../features/studio";
 import { saveTeam } from "../../features/team";
+import { goPane, toggleSide, togglePanel, setPanelTab, getVar, setVar, sideOpen } from "../../features/shell";
 /* U7p15: o quadro deixou de publicar as suas funções; o auto-teste chama as exportadas (as COMPOSTAS com as
    políticas, que eram as publicadas) */
 import { mkIssue, delegate, BL } from "../../features/board";
@@ -134,6 +135,36 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (R.errors.length > e0) rep.stepErrors[n] = R.errors.slice(e0);
   };
   await step("ui", () => ({ files: Object.keys(FS).length, menus: MENUS.map(m => m.t), sample: typeof SAMPLE, provState: Object.keys(PROV).map(provState) }));
+  /* U7p17 do ADR-0004: a navegação de painéis saiu do `window`. Prova na app real que os três caminhos continuam a
+     levar ao mesmo sítio: o import (a função chamada directamente), o despachante partilhado da moldura pelo registo
+     (`#tgl-side`, `#tgl-panel`, `#st-prob` → `services.shell`) e os atalhos globais, que eram leitores de uma SEGUNDA
+     fachada do window no mesmo ficheiro (lição L20) — o Ctrl+Shift+A fora do editor é precisamente o que partiu. */
+  await step("paneNav", () => {
+    const side0 = sideOpen(), panel0 = getVar("--panel-h"), pane0 = (window as unknown as { PANE?: string }).PANE ?? "explorer";
+    const shows = (id: string) => !!document.getElementById(id)?.classList.contains("show");
+    const key = (k: string, shift = false) => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: k, ctrlKey: true, shiftKey: shift, bubbles: true }));
+    const click = (sel: string) => { const el = document.querySelector(sel); if (!el) throw new Error("falta " + sel); el.dispatchEvent(new MouseEvent("click", { bubbles: true })); };
+    const out: Record<string, unknown> = {};
+    try {
+      if (!sideOpen()) toggleSide();
+      goPane("scm");
+      out.byImport = shows("pane-scm") && !!document.querySelector('.act.on[data-pane="scm"]');
+      key("G", true); out.shortcutScm = shows("pane-scm");
+      key("A", true); out.shortcutCodev = shows("pane-codev");          /* o que a lição L20 apanhou */
+      click("#tgl-side"); out.chromeSideCloses = !sideOpen();
+      click("#tgl-side"); out.chromeSideOpens = sideOpen();
+      setVar("--panel-h", "0px");
+      click("#st-prob"); out.chromePanelTab = shows("pc-problems") && getVar("--panel-h") !== "0px";
+      togglePanel(); out.panelCloses = getVar("--panel-h") === "0px";
+      setPanelTab("terminal"); out.byImportPanelTab = shows("pc-terminal") && getVar("--panel-h") !== "0px";
+      key("j"); out.shortcutPanel = getVar("--panel-h") === "0px";
+    } finally {
+      setVar("--panel-h", panel0);
+      if (sideOpen() !== side0) toggleSide();
+      goPane(pane0);
+    }
+    return out;
+  });
   await step("exec", async () => (await sh("sh", ["-c", "echo ok"], { cwd: R.info.home })).stdout.trim());
   // Painel inferior real (features/panel): tarefa num PTY com código de saída e UTF-8,
   // shell interactiva num pseudo-terminal (/dev/pts), integração de shell (cwd + comando
@@ -1265,7 +1296,10 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         // o rollout acima gastou o plano (um plano serve uma vez): o canary pede o seu
         const cp0 = await inv("deploy_plan", { root, target: target("staging") }) as { id: string };
         const cPlan = await inv("deploy_canary_plan", { planId: cp0.id, share: 25, period: "15m" }) as { blocked: string | null; workloads: unknown[]; askedShare: number };
-        const cStart = await inv("deploy_canary_start", { root, planId: cp0.id, share: 25, period: "15m", reason: "self-test" }).then(() => "started", (e) => String(e));
+        const cStart = await inv("deploy_canary_start", { root, planId: cp0.id, share: 25, period: "15m", reason: "self-test", waivers: [] }).then(() => "started", (e) => String(e));
+        // em produção o plano do canary vê-se com o deploy bloqueado, e começá-lo conta com as excepções dadas (antes ignorava-as)
+        const cProd = await inv("deploy_canary_plan", { planId: prod.id, share: 25, period: "15m" }).then((p) => (p as { env: string }).env, (e) => String(e));
+        const cProdStart = await inv("deploy_canary_start", { root, planId: prod.id, share: 25, period: "15m", reason: "self-test", waivers }).then(() => "started", (e) => String(e));
         const cBad = await inv("deploy_canary_plan", { planId: cp0.id, share: 90, period: "15m" }).then(() => "planned", (e) => String(e));
         const cStatus = await inv("deploy_canary_status", { root, target: target("staging"), version: plan.version, period: "15m", deployments: ["web"] }) as { verdict: string; found: unknown[]; points: Array<{ id: string; status: string; summary: string }>; abortCommands: string[] };
         const cProm = await inv("deploy_canary_promote", { root, planId: cp0.id, period: "15m", confirm: null, reason: "self-test", waivers: [], canaryWaivers: [] }).then(() => "promoted", (e) => String(e));
@@ -1300,7 +1334,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const audited = ["rollout", "rollout-failed"].every((c) => rows.some((r) => r.origin === "ide" && r.tool === "deploy" && r.call === c));
         const deployCalls = rows.filter((r) => r.origin === "ide" && r.tool === "deploy").map((r) => r.call ?? "");
         const canary = {
-          blocked: (cPlan.blocked ?? "").slice(0, 60), workloads: cPlan.workloads.length, start: cStart.slice(0, 90), badShare: cBad.slice(0, 60),
+          blocked: (cPlan.blocked ?? "").slice(0, 60), workloads: cPlan.workloads.length, start: cStart.slice(0, 90), prod: cProd.slice(0, 60), prodStart: cProdStart.slice(0, 90), badShare: cBad.slice(0, 60),
           verdict: cStatus.verdict, found: cStatus.found.length, point: cStatus.points.map((x) => `${x.id}:${x.status}`).join(","),
           abortCommands: cStatus.abortCommands.length, promote: cProm.slice(0, 60), abort: cAbort.slice(0, 60),
           /* começar um canary bloqueado nunca é auditado (nada correu); abortar é auditado ANTES de tentar */
@@ -1322,7 +1356,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
           || plan.blockers.length || !prod.blockers.includes("approver") || prod.waivable.includes("approver") || prod.waivable.includes("staging") || !/blocked by/.test(noConfirm)
           || !/^.*blocked by: [a-z, -]*approver/.test(unconfirmed) || !/approver cannot be waived/.test(forced) || rec.ok || rec.failedStep !== "namespace"
           || !recs.some((r) => r.env === "staging" && !r.ok) || !audited || out.leaked
-          || !canary.blocked || canary.workloads || canary.start === "started" || !/share/.test(canary.badShare)
+          || !canary.blocked || canary.workloads || canary.start === "started" || canary.prod !== "production"
+          || !/blocked by: [a-z, -]*approver/.test(canary.prodStart) || waivers.some((w) => canary.prodStart.includes(w.gate)) || !/share/.test(canary.badShare)
           || canary.verdict !== "unknown" || canary.found || canary.point !== "pods:not_connected" || canary.abortCommands !== 1
           || !/there is no canary of/.test(canary.promote) || canary.abort === "gone:" || canary.startAudited || !canary.abortAudited
           || !green.blocked || green.workloads || green.startAudited || green.audited || green.finish !== "false:blue side"
@@ -2662,7 +2697,10 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const audited = (await acpRows()).length - audit0;
       const okRow = (await acpRows()).some((r) => r.includes("dxtutor-fake-agent/gemini --acp") && /"ok"/.test(r));
       /* ADR-0010 A2b: the decision about the blocks is a row of its own, with the agent and the file */
-      const reviewRow = (await projectClient().audit(root, null) as Array<{ tool: string | null; call: string | null; path: string | null; outcome: string | null; command: string | null }>)
+      const decided = await projectClient().audit(root, null) as Array<{ tool: string | null; call: string | null; path: string | null; outcome: string | null; command: string | null; decidedBy: string | null }>;
+      /* A2c: so is the answer to the plain permission, with what was asked and the option */
+      const permRow = decided.filter((r) => r.tool === "acp" && r.call === "permission").map((r) => `${r.outcome}: ${r.command} by ${(r.decidedBy ?? "").split(":")[0]}`).pop() ?? null;
+      const reviewRow = decided
         .filter((r) => r.tool === "acp" && r.call === "hunks.review" && r.path === "hello.txt").map((r) => `${r.outcome}: ${r.command}`).pop() ?? null;
       const slot = codevSessions.slots().find((x) => x.selected);
       const inSessions = (services.codevWork?.slots() ?? []).length;
@@ -2670,7 +2708,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         offAccount, settings, offered, menu: menu.slice(0, 200), chip, cmdOk, startCmd, asked, gateText, inReview, before, after, ended,
         prompt: prompt.prompt?.map((p) => p.text).join(" ")?.slice(0, 200), perm: prompt.perm, writeErr: prompt.write?.error ?? null,
         account: /tua conta|your account/.test(msgs), fakeText: msgs.includes("Fake gemini: writing hello.txt."),
-        audited, okRow, reviewRow, slot: slot ? { session: slot.session, running: slot.running } : null, inSessions,
+        audited, okRow, reviewRow, permRow, slot: slot ? { session: slot.session, running: slot.running } : null, inSessions,
       };
     } finally {
       codevEngine.agentReset();
@@ -2683,6 +2721,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       || !out.cmdOk || !String(out.startCmd).includes("dxtutor-fake-agent/gemini --acp") || !out.asked || !out.inReview || out.before !== ""
       || out.after !== "hello from the fake agent\n" || !out.ended || !String(out.prompt).includes("hello.txt") || (out.perm as { optionId?: string } | undefined)?.optionId !== "y"
       || out.writeErr !== null || !out.account || !out.fakeText || (out.audited as number) < 2 || !out.okRow || out.reviewRow !== "allowed: agent gemini-cli: 1 accepted, 0 rejected"
+      || out.permRow !== "allowed: agent gemini-cli: execute → Allow (allow_once) «run the tests» by human"
       || !String((out.slot as { session?: string } | null)?.session ?? "").startsWith("codev-acp:") || (out.inSessions as number) < 1)
       throw new Error("acpEngine: " + JSON.stringify(out));
     return out;
@@ -2760,7 +2799,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
      diz-se; voltar à pasta de antes devolve os alvos dela. Nada de −/+, «Delete», socket, Studio nem hosts SSH. */
   async function infraProjectProbe(): Promise<unknown> {
     const original = R.root as string;
-    const W = window as unknown as { goPane: (p: string) => void; ENVS: { kube: string; ctx: string; ns: string; k8sOn: boolean }; LS: { get: <T>(k: string, d: T) => T; set: (k: string, v: unknown) => void } };
+    const W = window as unknown as { ENVS: { kube: string; ctx: string; ns: string; k8sOn: boolean }; LS: { get: <T>(k: string, d: T) => T; set: (k: string, v: unknown) => void } };
     const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
     const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) { RP.infra?.(); await sleep(150); } return f(); };
     const pane = () => document.getElementById("pane-infra");
@@ -2791,7 +2830,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       W.ENVS.kube = kc;
       await R.open!(tmp);
       if (!(await wait(() => R.root === tmp, 20000))) throw new Error("the temporary folder did not open");
-      W.goPane("infra");
+      goPane("infra");
       out.read = await wait(() => text().includes("compose.yaml"), 20000);
       out.text = text().slice(0, 600);
       const p = pane()!;

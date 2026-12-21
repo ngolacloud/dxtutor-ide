@@ -1,7 +1,7 @@
 # ADR-0004 — Migração da ui-app para Clean Architecture (Etapa 4 do MIGRATION)
 
 - **Estado (2026-12-16):** histórico — fechado a 2026-12-16 (índice em [README](README.md)); a U6 (textos por chave) e a U7p (globais) passaram para o [ADR-0011](ADR-0011-fecho-da-ui-limpa.md). O estado abaixo é o da data em que fechou.
-- **Estado:** aceite (recomendações do §9 aceites a 2026-11-23); U0–U3 feitas, U4 feita (U4a–U4j5: o v5/v6 e o app.ts já não existem; nenhum ficheiro com @ts-nocheck); U5 feita (U5a–U5e: 0 handlers inline, `script-src` sem `'unsafe-inline'`); U6 em curso (U6a–U6c; falta o texto dos módulos ainda em desenvolvimento noutras sessões); U7 feita no que não depende de outras sessões (U7a–U7o: 286 → 130 pela medida antiga); U7p em curso nas features paradas, com a medida corrigida (291 no início → 86 depois da U7p18, contando as superfícies `publish({…})` e as escritas por fachada que a antiga não via; o que falta e quem o desbloqueia está em «U7 — fecho»)
+- **Estado:** aceite (recomendações do §9 aceites a 2026-11-23); U0–U3 feitas, U4 feita (U4a–U4j5: o v5/v6 e o app.ts já não existem; nenhum ficheiro com @ts-nocheck); U5 feita (U5a–U5e: 0 handlers inline, `script-src` sem `'unsafe-inline'`); U6 em curso (U6a–U6c; falta o texto dos módulos ainda em desenvolvimento noutras sessões); U7 feita no que não depende de outras sessões (U7a–U7o: 286 → 130 pela medida antiga); U7p em curso nas features paradas, com a medida corrigida (291 no início → 82 depois da U7p18, contando as superfícies `publish({…})` e as escritas por fachada que a antiga não via; o que falta e quem o desbloqueia está em «U7 — fecho»)
 - **Data:** 2026-11-23
 - **Decisor:** responsável do projecto
 - **Relacionado:** `MIGRATION.md` §6–§7 (Etapa 4 «UI»: estado por proprietário, bootstrap,
@@ -1427,6 +1427,22 @@ U6: uma a duas cada. U7: uma. Cada fase fecha com commit próprio e verificaçã
   partilhada — é esse o resto do efeito. O `if (typeof f === "function")` continua a ser o problema de fundo: um
   nome que sai do `window` deixa o decorador mudo, sem erro nenhum. A U7p16b resolve-o ao pôr o guarda numa porta do scm, e entretanto o dono decide se quer a correcção
   antes disso.
+  **U7p17 — a navegação de painéis: `goPane`, `toggleSide`, `togglePanel`, `setPanelTab` (2026-12-21).** Quatro dos
+  cinco nomes que o `features/shell.ts` ainda publicava saem; fica o `log` (o canal Output), chamado por nome livre
+  em dezenas de ficheiros — fatia própria. O shell avalia no meio do `main.ts` (74), por isso a fatia usa as DUAS
+  saídas da U7p: quem avalia DEPOIS importa (`app/commands.ts`, `app/boot-steps.ts`, `features/shortcuts.ts`,
+  `features/welcome`, o `pair.ts`, as pontes do painel, do runner e do salto, e a camada desktop —
+  `platform/desktop/infra.ts`, `terminal.ts`, `remote.ts`); quem avalia ANTES lê no acto pelo `services.shell`, que
+  ganha os quatro nomes (`features/run.ts`, `stack.ts`, `learn.ts`, `scm.ts`, `infra.ts` e as pontes do debug, do
+  scm, do Co-Dev, da infra, do quadro, do testing e do codebase). O despachante partilhado `app/chrome-actions.ts`
+  também vai pelo registo, de propósito: é lá que o `tests/app.actions.test.ts` troca a API para ver que botão
+  chamou o quê (a mesma GOTCHA-porta-trocável da U7p15). Saem as declarações do global, que estavam em TRÊS sítios
+  outra vez: o `const goPane` do `platform/desktop/types.ts`, o `var setPanelTab` do `pair.ts` e o `togglePanel`/
+  `toggleSide` do `app/ide-globals.d.ts`. O `boot.e2e.ts` tinha o `goPane` na lista de globais obrigatórios: sai,
+  porque o teste seguinte já CLICA em cada item da barra de actividade e exige o pane dele. Globais publicadas
+  88 → 84. **Lição L20:** o `features/shortcuts.ts` tinha DUAS fachadas do `window` (`G` e `KW`, 70 linhas abaixo),
+  e o `tsc` não acusa um campo de fachada que já saiu do `window` — quem apanhou foi um teste de comportamento.
+
   **U7p18 — o estado do quadro: `BL` e `STAGES` (2026-12-21).** Os dois nomes que a U7p15 deixou de pé. O `BL` é um
   objecto que o módulo muta, por isso quem o importa vê sempre o backlog a sério — a mesma referência que o
   `publish({ BL, STAGES })` punha no `window`. Pela ordem do `main.ts`: o `features/shell.ts` (74) e o auto-teste
@@ -1437,4 +1453,4 @@ U6: uma a duas cada. U7: uma. Cada fase fecha com commit próprio e verificaçã
   for e sai da lista `A9_ALLOW`**, e a função `publish` da ponte desaparece. Um detalhe de tipos que valeu a pena: o
   «devolver a issue» escrevia `owner = null` pela fachada solta (`owner: string | null`), mas o domínio diz
   `owner?: string`; passa a `delete`, que o `toBacklogDto` já trata igual (`v !== undefined && v !== null`). Globais
-  publicadas 88 → 86.
+  publicadas 84 → 82.

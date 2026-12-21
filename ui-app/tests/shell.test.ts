@@ -28,17 +28,17 @@ it("setPane mostra o painel, marca o botão, chama o renderer de RP e actualiza 
   SHM.setPane("__teste", true);
   expect(SHM.getVar("--side-w")).toBe("0px");
   // e abrir outro painel volta a abri-la
-  w.goPane("scm");
+  SHM.goPane("scm");
   expect(SHM.getVar("--side-w")).toBe("250px");
   expect(document.querySelector('.act.on[data-pane="scm"]')).not.toBeNull();
 });
 
 it("togglePanel/setPanelTab: abre o painel inferior e mostra o separador pedido", () => {
   SHM.setVar("--panel-h", "0px");
-  w.setPanelTab("problems", true);
+  SHM.setPanelTab("problems", true);
   expect(SHM.getVar("--panel-h")).toBe("230px");
   expect($("#pc-problems").classList.contains("show")).toBe(true);
-  w.togglePanel();
+  SHM.togglePanel();
   expect(SHM.getVar("--panel-h")).toBe("0px");
 });
 

@@ -10,13 +10,7 @@ use std::path::PathBuf;
 use tauri::{AppHandle, Emitter};
 use tutor_platform::deploy::{self, green, Target};
 
-use super::deploy::{roll, tools, TargetArg, Waiver, Way};
-
-fn pairs(w: &[Waiver]) -> Vec<(String, String)> {
-    w.iter()
-        .map(|x| (x.gate.clone(), x.reason.clone()))
-        .collect()
-}
+use super::deploy::{pairs, roll, tools, waived, TargetArg, Waiver, Way};
 
 fn given(reason: Option<String>) -> Option<String> {
     reason
@@ -113,6 +107,7 @@ pub async fn deploy_green_start(
         ),
         &target,
     );
+    let label = waived(label, &pairs(&waivers));
     audit_first(&app, &root, "green-start", &label, given(reason).as_deref())?;
     let (mut on, gp2) = (lines(&app, &plan_id), gp.clone());
     let r = blocking(move || green::start(&tools(), &gp2, &root_p, &target, &mut on)).await;
@@ -164,6 +159,7 @@ pub async fn deploy_green_switch(
         ),
         &target,
     );
+    let label = waived(label, &pairs(&waivers));
     audit_first(&app, &root, "green-switch", &label, reason.as_deref())?;
     let mut on = lines(&app, &plan_id);
     let r = blocking(move || green::switch(&tools(), &root_p, &target, &p.version, &mut on)).await;
