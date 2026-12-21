@@ -240,8 +240,9 @@ threads a chamar `ProjectStore::open` numa base nova, pelo menos uma falha em 35
 portanto é a abertura e não o `busy_timeout` de 5 s a esgotar-se. A carga só muda quem chega primeiro; a correcção
 é do backend da primeira abertura, não da fatia.
 
-**Corrigido** no #418: a passagem a WAL repete-se e as migrações correm sob o lock de escrita; o passo `board` passou a
-falhar quando o quadro não fica gravado.
+**Corrigido em parte** no #418: a recusa imediata (≤ 1 ms) e as migrações repetidas acabaram, e o passo `board` passou a
+falhar quando o quadro não fica gravado. Com a máquina muito carregada (carga 38, disco saturado) o passo `project` ainda
+falhou uma vez em três corridas simultâneas: é a fatia B8 do ADR-0012, ainda sem causa provada.
 
 **Regra:** um FAIL de base de dados no auto-teste prova-se antes de se chamar regressão: olha-se a carga
 (`/proc/loadavg`) e os processos (`pgrep -a -f 'dxtutor-ide|Xvfb|cargo'`), corre-se o passo sozinho, o par outra
