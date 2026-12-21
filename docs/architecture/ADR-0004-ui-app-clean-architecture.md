@@ -1454,3 +1454,22 @@ U6: uma a duas cada. U7: uma. Cada fase fecha com commit próprio e verificaçã
   «devolver a issue» escrevia `owner = null` pela fachada solta (`owner: string | null`), mas o domínio diz
   `owner?: string`; passa a `delete`, que o `toBacklogDto` já trata igual (`v !== undefined && v !== null`). Globais
   publicadas 84 → 82.
+
+  **U7p19 — a paleta de comandos (2026-12-21).** O `features/palette.ts` publicava um só nome, a `palette`, mas era
+  a porta de QUINZE módulos: a paleta é o campo de texto e a lista de escolha de meia app (novo ficheiro e nova
+  pasta, mudar de ramo, iniciar uma gitflow, escolher assistente, o endereço do Vault, o deploy, a tarefa do RUN, o
+  agente externo, a worktree de onde parte o ramo, o salto, as boas-vindas, o depurador, o Ops e o projecto do
+  workspace). Quem avalia DEPOIS dela (posição 71 no `main.ts`) importa-a: os atalhos (F1, Ctrl+Shift+P, Ctrl+P,
+  Ctrl+G — a fachada `KW` perde a `palette`), o explorador (`newFile`/`newFolder`), os comandos e os menus
+  (`app/commands.ts`), as pontes das boas-vindas, do Vault, do deploy, do runner, dos agentes, das worktrees e do
+  salto, e o próprio auto-teste. Quem avalia ANTES chama-a no acto pelo registo `services.palette.open`: as pontes
+  do depurador (42), do scm (45), do Co-Dev (50), do Ops (55) e do quadro (64), e o `app/workspace-projects.ts`, que
+  qualquer uma delas puxa. O despachante da moldura (`app/chrome-actions.ts`) também lê pelo registo, de propósito —
+  é a porta que o teste das acções troca (GOTCHA-porta-trocável da U7p17). Os tipos `PalItem`/`PalCfg` passam a ser
+  os da paleta: as pontes do scm e do quadro declaravam cópias com o `run` opcional e agora re-exportam os dela por
+  `import type` (que não muda a ordem de avaliação). Saem as duas declarações do global (o `interface Window` do
+  `core.ts` e o `const` do contrato ambiente do `pair.ts`) e o `features/palette.ts` sai da lista do A9. Três testes
+  liam a porta pelo `window` (`w.palette = …`): o das acções passa a trocar o registo, e os outros dois — o amend do
+  `scm.git-extras` e o ponto de partida das worktrees — passam a usar a paleta REAL (escrevem no `#pal-in` e correm
+  o item com `palDraw`/`palRun`), que prova mais com menos encenação. Globais
+  publicadas 82 → 81.

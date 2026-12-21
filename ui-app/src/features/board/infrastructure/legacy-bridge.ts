@@ -52,8 +52,9 @@ export interface GitRefs { refs: Record<string, string> }
 export interface FileEntry { content: string }
 export interface Card { tools: HTMLElement; bd: HTMLElement }
 export interface AskBtn { l: string; v: number; pri?: number; done?: string }
-export interface PalItem { l: string; d?: string; run?: () => void }
-export interface PalCfg { ph?: string; verb?: string; text?: (q: string) => void; items?: PalItem[] }
+/* U7p19: os tipos da paleta são os dela (vêm por `import type`, que não muda a ordem de avaliação) */
+import type { PalItem, PalCfg } from "../../palette";
+export type { PalItem, PalCfg };
 export interface OpenTabArg { id: string; title?: string; kind?: string }
 
 /* ───── o estado do quadro: o resíduo é dono e regista-o (`services.board`), e estes getters devolvem a MESMA
@@ -155,7 +156,7 @@ export const projectTests = async (): Promise<Array<{ n: string; ok: boolean }>>
 export const openTab = (t: OpenTabArg): void => G.openTab(t);
 export const openGraph = (sel?: string): void => G.openGraph(sel);
 export const openStudio = (): void => openStudioImpl();
-export const palette = (pre: string, cfg?: PalCfg): void => G.palette(pre, cfg);
+export const palette = (pre: string, cfg?: PalCfg): void => services.palette!.open(pre, cfg);
 export const refresh = (): void => G.refresh();
 
 /* ───── colaboradores das políticas que decoram o runner (ADR-0004, U4g3) ─────

@@ -29,9 +29,9 @@ export let PITEMS: PalItem[] = [];
 let PAL_TEXT: (q: string) => void = () => {};
 
 /** Uma linha da paleta: o rótulo, a descrição, a tecla, o ícone, o texto onde também se procura e o que faz. */
-interface PalItem { l: string; d?: string; k?: string; ic?: string; match?: string; run: () => void }
-interface PalCfg { ph?: string; verb?: string; items?: PalItem[]; text?: (q: string) => void }
-function palette(pre: string, cfg?: PalCfg){services.menus!.closeMenus();PAL=cfg||null;const inp=$('#pal-in') as HTMLInputElement|null;$('#pal')!.classList.add('show');if(inp){inp.value=pre||'';inp.placeholder=cfg?(cfg.ph||''):'Nome do ficheiro  ·  > comandos  ·  : linha';}palState.idx=0;palDraw();setTimeout(()=>inp&&inp.focus(),0);}
+export interface PalItem { l: string; d?: string; k?: string; ic?: string; match?: string; run: () => void }
+export interface PalCfg { ph?: string; verb?: string; items?: PalItem[]; text?: (q: string) => void }
+export function palette(pre: string, cfg?: PalCfg){services.menus!.closeMenus();PAL=cfg||null;const inp=$('#pal-in') as HTMLInputElement|null;$('#pal')!.classList.add('show');if(inp){inp.value=pre||'';inp.placeholder=cfg?(cfg.ph||''):'Nome do ficheiro  ·  > comandos  ·  : linha';}palState.idx=0;palDraw();setTimeout(()=>inp&&inp.focus(),0);}
 export function closePal(){$('#pal')!.classList.remove('show');PAL=null;}
 /* `match` de um item (a paleta de salto): o texto onde cada palavra da pesquisa também se procura, tal qual — uma
    subsequência de letras num texto comprido apanharia quase tudo */
@@ -47,8 +47,9 @@ export function palDraw(){const q=($('#pal-in') as HTMLInputElement|null)?.value
   const on=$('#pal-list .on');if(on&&on.scrollIntoView)on.scrollIntoView({block:'nearest'});}
 export function palRun(i: number){const it=PITEMS[i];if(!it)return;if(PAL&&PAL.text)PAL_TEXT=PAL.text;closePal();it.run();}
 
-/* ── publicação no window ──
-   palette/closePal/palDraw/palRun são chamados por nome livre de muitos pontos
-   (CMD, menus, newFile/newFolder, onclicks inline) e pelo resíduo boot/keydown
-   de app.ts (via window.*); fuzzy é um matcher puro partilhado. */
-Object.assign(window, { palette,});
+/* ── quem abre a paleta ── (U7p19: já não se publica no window)
+   Quem avalia DEPOIS deste módulo (os atalhos, as boas-vindas, os comandos e os menus, o arranque, o painel, o
+   Vault, o deploy, o runner, os agentes, as worktrees, o salto e o explorador) importa a `palette`; quem avalia
+   ANTES (as pontes do debug, do scm, do Co-Dev, do quadro e do Ops, o scm, a equipa, o quadro, os projectos do
+   workspace e as acções da moldura) chama-a no acto pelo registo. */
+services.palette = { open: palette };

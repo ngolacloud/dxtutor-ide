@@ -109,17 +109,20 @@ describe("moldura do IDE (index.html) — U5a", () => {
     const W = w as unknown as Record<string, unknown>;
     const calls: string[] = [];
     const spy = (f: string) => (...a: unknown[]) => calls.push(`${f}(${a.map((x) => JSON.stringify(x)).join(",")})`);
-    /* o `refresh` e o `palette` ainda são nomes do window; a navegação de painéis saiu dele na U7p17 e troca-se
-       no registo `services.shell`, que é por onde o despachante da moldura a resolve no acto */
-    for (const f of ["refresh", "palette"]) W[f] = spy(f);
+    /* o `refresh` ainda é um nome do window; a navegação de painéis (U7p17) e a paleta (U7p19) saíram dele e trocam-se
+       no registo, que é por onde o despachante da moldura as resolve no acto */
+    W.refresh = spy("refresh");
     const { services } = await import("../src/app/services");
     services.shell = { ...services.shell!, toggleSide: spy("toggleSide"), togglePanel: spy("togglePanel"),
       goPane: spy("goPane") as typeof services.shell.goPane, setPanelTab: spy("setPanelTab") as typeof services.shell.setPanelTab };
+    const palBefore = services.palette;
+    services.palette = { open: (...a: unknown[]) => calls.push(`palette(${a.filter((x) => x !== undefined).map((x) => JSON.stringify(x)).join(",")})`) } as typeof services.palette;
     const clickSel = (s: string) => click(document.querySelector(s)!);
     clickSel(".cmd-center"); clickSel("#tgl-side"); clickSel("#tgl-panel"); clickSel('.tb-ic[data-ic="account"]');
     clickSel('#pane-explorer [data-ic="refresh"]'); clickSel("#st-prob"); clickSel("#st-tests"); clickSel("#st-pos");
     expect(calls).toEqual(['palette("")', "toggleSide()", "togglePanel()", 'goPane("account")',
       "refresh(false,true)", 'setPanelTab("problems")', 'goPane("test")', 'palette(":")']);
+    services.palette = palBefore;
   });
 
   it("os botões das funções importadas (U7n) fazem o efeito da função: Co-Dev, execução, modo e sino", async () => {

@@ -270,3 +270,31 @@ ficheiro — o `G` no topo e o `KW` setenta linhas abaixo, cada uma com a sua de
 declara os campos que quer, por isso o `tsc` nunca acusa um campo cujo global já saiu: antes de tirar um nome,
 `grep -n "window as" <ficheiro>` e revê **todas**. Quem apanhou o descuido foi um teste de comportamento
 (`lsp.fallback-editor`, Ctrl+Shift+A), e o passo `paneNav` do auto-teste prova agora os três caminhos na app real.
+
+## A porta da paleta (`features/palette.ts`, ADR-0011 U7p19, 2026-12-21)
+
+A paleta é a porta de quinze módulos: o campo de texto do «novo ficheiro»/«nova pasta», a lista de ramos, o nome de
+uma gitflow, o assistente, o endereço do Vault, a tarefa do RUN, o agente externo, o ramo de onde parte uma worktree,
+o salto, as boas-vindas, o depurador, o Ops e o projecto do workspace. **Já não está no `window`.** Quem a abre:
+
+- **por import** — quem avalia DEPOIS dela (posição 71 do `main.ts`): os atalhos, o explorador, o `app/commands.ts`
+  (os comandos e os menus), as pontes das boas-vindas, do Vault, do deploy, do runner, dos agentes, das worktrees e do
+  salto, e o auto-teste. `import { palette } from "…/palette"`.
+- **pelo registo, no acto** — quem avalia ANTES: as pontes do depurador (42), do scm (45), do Co-Dev (50), do Ops (55)
+  e do quadro (64), e o `app/workspace-projects.ts` (qualquer uma delas o puxa). `services.palette!.open(pre, cfg)`.
+- O resíduo de uma feature continua a passar pela PONTE dela (`features/scm.ts` chama o `palette` que a sua ponte
+  exporta), que por sua vez resolve pelo registo: a feature tem uma porta só.
+
+**GOTCHA-porta-trocável:** o despachante da moldura (`app/chrome-actions.ts`) lê pelo registo mesmo avaliando depois,
+porque é a porta que o `app.actions.test.ts` troca para gravar as chamadas dos botões fixos.
+
+**GOTCHA-teste-com-paleta-real:** um teste que fazia `w.palette = …` já não intercepta nada. Ou troca
+`services.palette` (só vale para quem lê pelo registo), ou — melhor — usa a paleta REAL depois do `bootApp`: escreve
+em `#pal-in`, corre `palDraw()` e escolhe com `palRun(i)` (lista: `PITEMS`, ou os `.pi` do `#pal-list`). É o que o
+amend do `scm.git-extras` e o ponto de partida das worktrees fazem.
+
+**GOTCHA-guarda-do-overlay:** as pontes que devolviam `null` quando não havia `window.palette` passam a olhar para o
+overlay (`if (!document.getElementById("pal"))`): o que pode faltar numa página é a moldura, não a função.
+
+Prova na app real: passo `paletteDoor` do auto-teste (o import, a tecla Ctrl+Shift+P, o registo pela equipa, o botão
+da moldura, o Escape a fechar e o nome fora do `window`).

@@ -213,8 +213,13 @@ describe("ligação", () => {
       git_amend: () => "abc1234", audit_record: () => null, git_undo_snapshot: () => ({ id: 1 }),
     };
     w.__TAURI__ = { core: { invoke: async (cmd: string, args: Record<string, unknown>) => { ipc.push([cmd, args]); if (!handlers[cmd]) throw new Error("comando inesperado: " + cmd); return handlers[cmd](args); } } };
-    w.palette = (_pre: string, cfg: { text?: (q: string) => void }) => cfg.text?.("feat: a");
+    /* U7p19: a paleta é a real (saiu do window): escreve-se a mensagem e confirma-se o primeiro item */
+    const Pal = await import("../src/features/palette");
     const p = gitExtras.amend();
+    await vi.waitFor(() => expect(document.getElementById("pal")!.classList.contains("show")).toBe(true));
+    (document.getElementById("pal-in") as HTMLInputElement).value = "feat: a";
+    Pal.palDraw();
+    Pal.palRun(0);
     await vi.waitFor(() => expect(document.querySelector("#approval #appr-ok")).not.toBeNull());
     (document.querySelector("#approval #appr-ok") as HTMLElement).click();
     await p;

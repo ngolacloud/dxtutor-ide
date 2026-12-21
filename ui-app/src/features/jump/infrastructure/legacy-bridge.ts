@@ -1,13 +1,14 @@
 /* ═════════ feature `jump` — legacy bridge ═════════
-   O ÚNICO ficheiro da feature que toca em `window` (A8): a paleta (`palette`), o `CMD` dela, o `show` publicado dos
-   separadores (o composto com a barra de acções) e o `focusAgent` do Co-Dev (a conversa). Lido NO ACTO.
-   O `goPane` já não vem do `window`: a `features/shell` avalia antes desta feature, por isso entra por import (U7p17). */
+   O ÚNICO ficheiro da feature que toca em `window` (A8): o `CMD` da paleta, o `show` publicado dos separadores (o
+   composto com a barra de acções) e o `focusAgent` do Co-Dev (a conversa). Lido NO ACTO.
+   A paleta (U7p19) e o `goPane` da shell (U7p17) já não vêm do `window`: avaliam antes desta feature e entram por import. */
 
 import { goPane as shellGoPane } from "../../shell";
 
-interface PalItem { l: string; d?: string; ic?: string; match?: string; run: () => void }
+import { palette } from "../../palette";
+import type { PalItem } from "../../palette";
+
 interface Globals {
-  palette?: (pre: string, cfg: { ph?: string; items?: PalItem[] }) => void;
   CMD?: [string, string, () => unknown][];
   show?: (id: string | null) => void;
   focusAgent?: () => void;
@@ -25,7 +26,7 @@ export function paletteCommand(label: string, keys: string, run: () => void): vo
 
 /** A paleta como lista de escolhas; o filtro procura no título e no que o descreve (`match`). */
 export function pickFrom(title: string, items: PalItem[]): void {
-  G.palette?.("", { ph: title, items });
+  palette("", { ph: title, items });
 }
 
 export const showTab = (id: string): void => G.show?.(id);

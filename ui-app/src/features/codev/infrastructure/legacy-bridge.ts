@@ -31,6 +31,7 @@ import { services } from "../../../app/services";
 import { diffStat } from "../../diff/domain/diff";
 import { THEMES, setTheme as setThemeImpl } from "../../theme";
 import { note as noteImpl } from "../../notifications";
+import type { PalCfg } from "../../palette";
 
 const G = window as unknown as Record<string, any>;
 
@@ -353,7 +354,8 @@ export const setTheme = (n: string): void => setThemeImpl(n);
 export const provFor = (role: string): string => services.codev!.provFor(role);
 export const setPanelTab = (...args: [pt: string, nofocus?: boolean]): void => services.shell!.setPanelTab(...args);
 export const goToPane = (p: string): void => services.shell!.goPane(p);
-export const palette = (...args: [pre?: string, cfg?: unknown]): void => G.palette(...args);
+/* U7p19: a paleta no acto pelo registo (o Co-Dev avalia antes dela) */
+export const palette = (...args: [pre?: string, cfg?: unknown]): void => services.palette!.open(args[0] ?? "", args[1] as PalCfg | undefined);
 export const getVar = (k: string): string => services.shell!.getVar(k);
 export const setVar = (k: string, v: string): void => services.shell!.setVar(k, v);
 export const note = (m: string): void => noteImpl(m);

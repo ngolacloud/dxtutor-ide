@@ -23,6 +23,7 @@ import { stepTab, closeTab } from "../features/tabs";
 import { restoreCkpt } from "../features/checkpoint";
 import { openStudio } from "../features/studio";
 import { openBoard, genBacklog, newIssue, runSprint } from "../features/board";
+import { palette } from "../features/palette"; /* U7p19: a paleta avalia antes (main.ts) — o import não muda a ordem */
 import { translator } from "./i18n";
 import { services } from "./services";
 import { COMMANDS_MESSAGES, THEME_LABEL } from "./commands-messages";
