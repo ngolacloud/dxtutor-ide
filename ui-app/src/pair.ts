@@ -122,7 +122,6 @@ declare global {
   const short: (p: string) => string;
   const extOf: (p: string) => string;
   var openTab: (t: Partial<Tab> & { id: string }, act?: boolean) => void;
-  var gotoLine: (n: number) => void;
   var connected: () => string[];
   const palette: (pre?: string, cfg?: unknown) => void;
   // `ask` (dono = features/codev.ts): porta de aprovação humana — lido por nome livre
@@ -139,11 +138,9 @@ declare global {
   // Estado do desenho do Studio (studio.ts), window-backed (var → também em window.X);
   // o resíduo/onclicks inline e generators.ts escrevem/lêem por global.
   var SD: { nodes: Array<{ id: string; tech: string; n: string; x: number; y: number; st: string }>; edges: string[][] };
-  // Globais lidos pela feature Learning Track (learn.ts). mdFull/paintEd/miniOff/stPos/
+  // Globais lidos pela feature Learning Track (learn.ts). mdFull/miniOff/
   // user/liveChat/agentPill/focusAgent/RP/LF/PANE vivem em app.ts (@ts-nocheck) e são
   // publicados no window; ONB/LT_HOOD são donos de learn.ts (window-backed → var).
-  const paintEd: (p: string) => void;
-  const stPos: () => void;
   const user: (msg: string) => void;
   const liveChat: (msg: string) => void;
   const focusAgent: (x?: boolean) => void;

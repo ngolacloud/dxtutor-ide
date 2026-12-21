@@ -72,7 +72,8 @@ facade_writes() {
 # U7p12 (2026-12-16): o `buildExplorer`, o `symbols` e o `fIcon` do explorador saíram (126 → 123).
 # U7p13 (2026-12-16): a equipa do harness (`AGENTS`) saiu (123 → 122).
 # C1 do ADR-0011 (2026-12-16): a medida no develop 94507284 já dava 120 com o baseline em 122; o baseline acompanha-a.
-metric "globais publicadas no window (U3/U4/U7)" 120 0 \
+# U7p14 (2026-12-21): o editor e o prompt do terminal pelo registo, e cinco nomes sem leitor, saíram (120 → 109).
+metric "globais publicadas no window (U3/U4/U7)" 109 0 \
   "$(( $(window_assigns) + $(published_names) + $(surface_names) + $(facade_writes) ))"
 # só atributos de verdade (o valor abre com aspas, escapadas ou não): a prosa — p.ex. o achado da
 # revisão «<img src=x onerror=…>» — não conta (U5e)

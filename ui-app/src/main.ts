@@ -31,7 +31,6 @@ import "./app/styles";
 import "./app/actions";
 import "./app/store";
 import "./boot";
-import "./app/globals";
 import "./features/theme";
 import "./features/notifications";
 import "./features/remote";

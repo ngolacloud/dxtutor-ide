@@ -20,7 +20,7 @@
    `const`/`function` solta (não em `interface Window`), logo `window.x` não tipa.
    Cada acessor exportado tem mesmo assim uma assinatura concreta e não-`any`. */
 
-import { toast, log, rerender, writeFile, svg, esc, show, dlg as coreDlg } from "../../../core";
+import { toast, log, rerender, writeFile, svg, esc, show, dlg as coreDlg, rel as relCore } from "../../../core";
 import type {
   Design, Files, Envs, EnvX, K8sState, Commit, TechSpec, KindSpec, DesignNode,
   Devc, StackItem, ComposeSvc, DlgCfg, OpenTabArg,
@@ -92,7 +92,7 @@ export const getVar = (k: string): string => services.shell!.getVar(k);
 /* ───── estado da vista + notificações ───── */
 export const drawStack = (): void => { drawStackImpl(); };
 export const note = (m: string): void => { noteImpl(m); };
-export const rel = (at: number): string => G.rel(at);
+export const rel = (at: number): string => relCore(at);
 
 
 /* ───── o painel do projecto aberto (I2) ───── */

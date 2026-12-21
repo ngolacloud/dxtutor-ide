@@ -16,7 +16,7 @@
    concreta e não-`any` — o `any` fica confinado a este ficheiro (regra «zero any fora
    do bridge»). */
 
-import { toast, log, rerender } from "../../../core";
+import { toast, log, rerender, rel as relCore } from "../../../core";
 import { editorStore } from "../../../app/store/editor";
 import type { Commit, GitState, FileEntry, Author } from "../domain/types";
 import { services } from "../../../app/services";
@@ -75,7 +75,7 @@ export const agents = (): Record<string, { n: string; col: string }> => services
 /* ───── helpers de apresentação do monólito (ícone/caminho curto/tempo relativo) ───── */
 export const fIcon = (path: string): string => services.explorer!.fIcon(path);
 export const short = (path: string): string => G.short(path);
-export const rel = (t: number): string => G.rel(t);
+export const rel = (t: number): string => relCore(t);
 
 /* ───── navegação / separadores / paleta / terminal / refresh ───── */
 export const goPane = (p: string): void => G.goPane(p);
@@ -85,7 +85,7 @@ export interface OpenTabArg { id: string; title?: string; kind?: string; path?: 
 export const openTab = (...args: [t: OpenTabArg, act?: boolean]): void => G.openTab(...args);
 export const palette = (pre: string, cfg?: PalCfg): void => G.palette(pre, cfg);
 export const refresh = (...args: [fromEd?: boolean, force?: boolean]): unknown => G.refresh(...args);
-export const termRefreshPrompt = (): void => G.termRefreshPrompt();
+export const termRefreshPrompt = (): void => services.terminal!.termRefreshPrompt();
 
 /* ───── registo de panes (RP.scm re-render disparado por stage) ───── */
 export const panes = (): Record<string, () => void> => G.RP;
