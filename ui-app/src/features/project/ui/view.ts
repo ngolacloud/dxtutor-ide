@@ -226,7 +226,7 @@ function issuePanel(st: ProjectState, p: Project, now: number): string {
       <label><span>Points</span><input class="pj-input" type="number" min="0" data-action="pj-field" data-on="points" value="${i.points ?? ""}"></label>
       <label><span>Class of service</span>${sel("cos", COS, i.cos)}</label>
       <label><span>Assignee</span>${txt("assignee", i.assignee, "name")}</label><label><span>Pair</span>${txt("pair", i.pair, "name")}</label>
-      <label><span>Epic</span>${txt("epic", i.epic, "epic")}</label>
+      <label><span>Epic</span>${txt("epic", i.epic, "epic")}</label><label><span>Component</span>${txt("component", i.component, "orders-api")}</label>
       <label><span>Blocked</span><input class="pj-input" data-action="pj-field" data-on="blocked" value="${esc(i.blocked ?? "")}" placeholder="${vt("blockedReason")}"></label>
     </div>
     <div class="pj-sec"><span>User story</span></div>

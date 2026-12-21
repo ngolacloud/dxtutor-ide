@@ -537,6 +537,17 @@ const MIGRATIONS: &[&str] = &[
     // for the reviews that exist: the gate asks them to review again). Accepted security risks reuse
     // `iac_accepted` (kind `security`).
     "ALTER TABLE integration_reviews ADD COLUMN security TEXT NOT NULL DEFAULT 'null';",
+    // 25 — ADR-0014 P4a: the Studio component the issue implements. The issues created from a backlog before this
+    // kept it as a line of the description («Studio component: x»): it is copied to the column, and the description
+    // stays as it was.
+    "ALTER TABLE issues ADD COLUMN component TEXT NOT NULL DEFAULT '';
+    UPDATE issues SET component = substr(char(10) || description || char(10),
+        instr(char(10) || description, char(10) || 'Studio component: ') + 19)
+        WHERE instr(char(10) || description, char(10) || 'Studio component: ') > 0;
+    UPDATE issues SET component = substr(char(10) || description || char(10),
+        instr(char(10) || description, char(10) || 'Componente do Studio: ') + 23)
+        WHERE component = '' AND instr(char(10) || description, char(10) || 'Componente do Studio: ') > 0;
+    UPDATE issues SET component = trim(substr(component, 1, instr(component, char(10)) - 1)) WHERE component <> '';",
 ];
 
 /// The schema version this code expects.
@@ -904,6 +915,58 @@ mod tests {
             )
             .unwrap();
         assert_eq!(r, "[]");
-        assert_eq!(SCHEMA_VERSION, 24);
+        assert_eq!(SCHEMA_VERSION, 25);
+    }
+
+    #[test]
+    fn migration_25_takes_the_component_from_the_description_and_leaves_the_description() {
+        let mut c = Connection::open_in_memory().unwrap();
+        c.execute_batch("CREATE TABLE schema_version (version INTEGER NOT NULL)")
+            .unwrap();
+        for (i, sql) in MIGRATIONS.iter().take(24).enumerate() {
+            c.execute_batch(sql).unwrap();
+            c.execute(
+                "INSERT INTO schema_version (version) VALUES (?1)",
+                params![i as u32 + 1],
+            )
+            .unwrap();
+        }
+        let rows = [
+            (
+                "P-1",
+                "Build it.\n\nStudio component: orders-api",
+                "orders-api",
+            ),
+            (
+                "P-2",
+                "Componente do Studio: Serviço de encomendas\n\nJá construída — ficheiros: a.rs",
+                "Serviço de encomendas",
+            ),
+            (
+                "P-3",
+                "See the Studio component: it is not a line of its own",
+                "",
+            ),
+            ("P-4", "", ""),
+        ];
+        for (k, d, _) in rows {
+            c.execute(
+                "INSERT INTO issues (root, key, title, kind, priority, rank, state, description, created, updated)
+                 VALUES ('/p', ?1, 't', 'story', 'medium', 0, 'todo', ?2, 1, 1)",
+                params![k, d],
+            )
+            .unwrap();
+        }
+        migrate(&mut c).unwrap();
+        for (k, d, want) in rows {
+            let got: (String, String) = c
+                .query_row(
+                    "SELECT component, description FROM issues WHERE key = ?1",
+                    [k],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .unwrap();
+            assert_eq!(got, (want.to_string(), d.to_string()), "{k}");
+        }
     }
 }

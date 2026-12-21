@@ -1048,7 +1048,7 @@ fn issue_links(
     IssueLinks {
         branch: i.branch.clone(),
         epic: i.epic.clone(),
-        component: None,
+        component: Some(i.component.clone()).filter(|c| !c.is_empty()),
         deps,
         commits,
         files,
@@ -1859,7 +1859,7 @@ mod tests {
         .unwrap();
         st.apply(&root, "ana", 3, op(serde_json::json!({"op": "create_issue", "title": "Paginate the orders", "epic": "Orders"})))
             .unwrap();
-        st.apply(&root, "ana", 4, op(serde_json::json!({"op": "update_issue", "key": k(2), "branch": "feature/paginate", "deps": [k(1)]})))
+        st.apply(&root, "ana", 4, op(serde_json::json!({"op": "update_issue", "key": k(2), "branch": "feature/paginate", "component": " orders-api ", "deps": [k(1)]})))
             .unwrap();
         st.apply(
             &root,
@@ -1892,7 +1892,7 @@ mod tests {
         }
         let r = issue_prompt_from(&st, &root, d.path(), &k(2), Some("en")).unwrap();
         let expected = format!(
-            "# Issue links\nBranch: feature/paginate\nEpic: Orders\nDepends on: {} Order model (todo)\n\
+            "# Issue links\nBranch: feature/paginate\nEpic: Orders\nComponent: orders-api\nDepends on: {} Order model (todo)\n\
              Linked commits:\n- bbbbbbb fix: last page ({})\n- aaaaaaa feat: page size ({})\n\
              Files already changed for this issue: src/api.rs, tests/api.rs\n",
             k(1),

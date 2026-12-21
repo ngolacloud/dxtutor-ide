@@ -10,7 +10,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 7 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
-- [Project](#project) — 15 acções
+- [Project](#project) — 16 acções
 - [Testes](#testes) — 1 acção
 - [Servidor de linguagem (LSP)](#servidor-de-linguagem-lsp) — 13 acções
 - [Escrever código: pares, aspas e indentação automáticos](#escrever-codigo-pares-aspas-e-indentacao-automaticos) — 1 acção
@@ -1215,6 +1215,7 @@ O Project guarda o trabalho da pasta aberta (issues, sprints, releases, relatór
 | [Definition of Ready do projecto, por issue](#definition-of-ready-do-projecto-por-issue) | Project › painel da issue › secção «Definition of Ready» |
 | [Capacidade da sprint](#capacidade-da-sprint) | Project › Planning › «Add to …» e o cartão da sprint · Project › Backlog › a selecção da sprint |
 | [Mover uma issue (regras do método)](#mover-uma-issue-regras-do-metodo) | Project › Board (arrastar o cartão) · Project › painel da issue › botões de estado |
+| [Componente do Studio na issue](#componente-do-studio-na-issue) | Project › painel da issue › campo «Component» |
 | [Trabalhar com o Co-Dev no método](#trabalhar-com-o-co-dev-no-metodo) | Project › painel da issue › «Work on it with Co-Dev» |
 | [Co-Devs da sprint](#co-devs-da-sprint) | Project › Planning › cartão da sprint, campo «Co-Devs» |
 | [Plano paralelo](#plano-paralelo) | Project › Planning › cartão da sprint, botão «Parallel plan» |
@@ -1326,6 +1327,29 @@ Cada mudança de coluna passa pelas regras do método: um passo de cada vez, lim
 - O trabalho feito à mão, sem alterações do Co-Dev, não tem como provar o teste primeiro: não é verificado.
 
 <sub>Cobre: `pj-col`, `pj-move`</sub>
+
+### Componente do Studio na issue
+
+**Onde:** Project › painel da issue › campo «Component»
+
+Diz a que componente do desenho (Studio de arquitectura) a issue pertence. O backlog gerado a partir do Studio preenche-o; podes mudá-lo no painel da issue. O Co-Dev recebe-o no prompt, com o ramo, o épico e os ficheiros, e a pesquisa do quadro também o encontra.
+
+**Como usar**
+
+1. Abre a issue.
+2. Escreve o nome do componente no campo «Component» (vazio = nenhum).
+
+**Fluxo (por dentro)**
+
+1. O campo manda `update_issue` com `component` (coluna `issues.component`, migração 25); o `/backlog` grava nela o `component` de cada issue do rascunho, que antes ia como uma linha da descrição.
+2. A migração 25 copiou para a coluna a linha «Componente do Studio: …» das issues que já existiam, sem mexer na descrição.
+3. O bloco «Ligações da issue» do prompt (`project_issue_prompt`) escreve «Componente: …».
+
+**Limites**
+
+- É um nome livre: mudar o nome de um componente no Studio não muda as issues.
+
+<sub>Cobre: `pj-field`</sub>
 
 ### Trabalhar com o Co-Dev no método
 

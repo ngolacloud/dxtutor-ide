@@ -524,6 +524,7 @@ mod tests {
             assignee: String::new(),
             pair: String::new(),
             epic: String::new(),
+            component: String::new(),
             cos: "standard".into(),
             blocked: None,
             rank: 1.0,

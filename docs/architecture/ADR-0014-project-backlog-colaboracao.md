@@ -31,7 +31,8 @@ AUDIT-harness-2, e a validação do PairCode em duas máquinas.
 | P2 | Q3 fase 2: os commits da app ligam-se às issues pelo ramo (`project_link_head`) | feita (#339, 2026-12-17) |
 | P3 | Q3 fase 3: o prompt da issue lista os ficheiros dos commits ligados | feita (#345, 2026-12-17) |
 | P2b | Os commits do Co-Dev numa worktree, do Composer e das lanes também se ligam | feita (#355, 2026-12-18) |
-| P4… | Q3 fases 4–5, uma por fatia (a última tira o `tasks.sqlite3`) | por fazer |
+| P4a | Q3 fase 4: a coluna «componente» na issue (`issues.component`, migração 25): o `/backlog` grava-a, o painel edita-a, o prompt leva-a; as issues que já existiam trazem-na da descrição | em PR #403: `tutor-board` 161/161 (a migração 25 e a coluna no `/backlog`), ui:test 2177/2177, e2e `project` 2/2, auto-teste `project`, `projectLinkHead` e `codevProject` PASS numa base isolada |
+| P4b… | Q3 fase 5: o quadro Tasks passa a vista sobre o Project e sai o `tasks.sqlite3`, uma por fatia | por fazer |
 | P… | Q7: exportar/importar | por fazer |
 | P… | Comentários do Co-Dev ancorados às linhas do diff de um PR | por fazer |
 | P… | `ltAsk`/`agentStory` e os limites I8 | por fazer |

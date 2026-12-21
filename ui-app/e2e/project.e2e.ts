@@ -142,6 +142,11 @@ test("the Project activity: create, drag a card one step, the issue panel and th
   await page.locator('.pj-card[data-on="PRJ-2"]').click();
   await expect(page.locator(".pj-issue")).toBeVisible();
   await expect(page.locator(".pj-issue .pj-act").first()).toContainText("production is down");
+  // ADR-0014 P4a: the Studio component is a field of the issue, stored in its own column
+  const component = page.locator('.pj-issue [data-action="pj-field"][data-on="component"]');
+  await component.fill("orders-api");
+  await component.press("Tab");
+  await expect.poll(() => sent(page, "update_issue")).toEqual([{ op: "update_issue", key: "PRJ-2", component: "orders-api" }]);
   // RF-B08: what Co-Dev used on it, and its change set opens the diff
   await expect(page.locator(".pj-issue .pj-usage")).toContainText("2 turns in 1 session");
   await expect(page.locator(".pj-issue .pj-usage")).toContainText("5.4k in / 900 out tokens · $0.12");
