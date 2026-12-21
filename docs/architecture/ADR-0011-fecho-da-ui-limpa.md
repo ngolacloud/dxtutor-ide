@@ -32,6 +32,7 @@ L176–177, L206–209, L246–249, L289–291, L326–331, L375–380, L447–4
 | C1 | Baixar o baseline das globais 122 → 120 (já medido) | feita (#328, 2026-12-17) |
 | C2a | Os 258 pares do motor que nada usa saem (927 → 669; ficam na fixture `i18n-pruned-pairs.json`) | feita (#336, 2026-12-17) |
 | C2b | U6 no Project: os 38 pares do quadro, do backlog, das releases e dos relatórios passam ao catálogo `project/ui/view-messages.ts` (669 → 631) | feita (2026-12-18) |
+| C2c | U6 no Co-Dev: os textos das Definições, da tabela da autonomia, do Gestor de missões, dos modos e da entrada passam ao catálogo `codev/ui/settings-messages.ts` (63 chaves); 50 pares saem do motor (631 → 581), os outros 13 ficam porque outras vistas ainda os usam | em PR #402: ui:test 2178/2178, zero diff de golden; e2e `locale` 1/1 (o arranque e as Definições em pt-AO); auto-teste `ui`, `providers`, `account` e `acpEngine` PASS. A língua guardada passa a ler-se quando o `i18n.ts` avalia: um texto por chave desenhado no arranque saía em inglês com a IDE em pt-AO |
 | C2… | U6: um catálogo por feature, do maior número de pares para o menor; cada fatia tira os pares do motor | por fazer |
 | C… | U7p: as linhas da tabela «U7 — fecho», uma razão por fatia | por fazer |
 | C3a | Os avisos do eslint nas features em camadas, fora das pontes (onde o `any` é permitido) e do interpretador do `visualizer`: 0 (201 → 182 no total); a convenção `_` do perímetro estrito vale em toda a UI | feita (#362, 2026-12-18) |

@@ -86,7 +86,8 @@ metric "script-src com 'unsafe-inline' no CSP (U5)" 0 0 \
 # ADR-0011 C2a (2026-12-16): os 258 pares cujos dois textos já não estão em nenhum código, index.html, Rust,
 # curso, registo ou template (só no motor ou num catálogo) saíram para tests/fixtures/i18n-pruned-pairs.json (927 → 669).
 # ADR-0011 C2b: os 38 do quadro, do backlog, das releases e dos relatórios do Project passaram ao catálogo PROJECT_VIEW_MESSAGES (669 → 631).
-metric "pares de texto do motor de tradução (U6)" 631 0 \
+# ADR-0011 C2c: os 50 das Definições, do Gestor de missões, dos modos e da entrada do Co-Dev passaram ao catálogo CODEV_SETTINGS_MESSAGES (631 → 581).
+metric "pares de texto do motor de tradução (U6)" 581 0 \
   "$(( $(grep -o '"\], \["' "$SRC/features/i18n.ts" | count) + 1 ))"
 metric "invoke cru inv(\"…\") fora de platform/ (U2)" 0 0 \
   "$(grep -rhoE '\binv\("' "$SRC" --include=*.ts --exclude-dir=platform | count)"

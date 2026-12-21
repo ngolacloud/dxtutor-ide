@@ -34,6 +34,7 @@ import { WELCOME_MESSAGES } from "../src/features/welcome.messages";
 import { AGENT_TASKS_MESSAGES } from "../src/platform/desktop/agent-tasks.messages";
 import { LLM_MESSAGES } from "../src/platform/desktop/llm.messages";
 import { PROJECT_VIEW_MESSAGES } from "../src/features/project/ui/view-messages";
+import { CODEV_SETTINGS_MESSAGES } from "../src/features/codev/ui/settings-messages";
 
 type W = Window & { trText: (s: string, toEn?: boolean) => string | null; LOCALE: string; RP: Record<string, () => void> } & Record<string, unknown>;
 let w: W;
@@ -43,10 +44,16 @@ beforeEach(async () => { w = (await bootApp()) as unknown as W; w.LOCALE = "en";
 /* os pares que saíram do motor por já só servirem texto migrado (U6c lote 3) — continuam a provar os catálogos */
 const PRUNED_PT2EN = new Map((PRUNED as [string, string][]).map(([pt, en]) => [pt, en]));
 const PRUNED_EN2PT = new Map((PRUNED as [string, string][]).map(([pt, en]) => [en, pt]));
-const toEn = (s: string) => I18.trText(s, true) ?? PRUNED_PT2EN.get(s) ?? s;
-const toPt = (s: string) => I18.trText(s, false) ?? PRUNED_EN2PT.get(s) ?? s;
+/* um par podado com «#» vale para qualquer número, pela ordem — a mesma regra do `trText` */
+const pruned = (m: Map<string, string>, s: string) => {
+  const nums: string[] = [], k = s.replace(/\d+(?:[.,]\d+)?/g, (x) => { nums.push(x); return "#"; });
+  let i = 0;
+  return m.get(s) ?? (nums.length ? m.get(k)?.replace(/#/g, () => nums[i++]) : undefined);
+};
+const toEn = (s: string) => I18.trText(s, true) ?? pruned(PRUNED_PT2EN, s) ?? s;
+const toPt = (s: string) => I18.trText(s, false) ?? pruned(PRUNED_EN2PT, s) ?? s;
 /* parâmetros de exemplo para as entradas com {nome} */
-const SAMPLE: Record<string, Record<string, string>> = { commit: { staged: " (staged)", branch: "develop" } };
+const SAMPLE: Record<string, Record<string, string>> = { commit: { staged: " (staged)", branch: "develop" }, calls: { n: "3", k: "1.2" } };
 /* os catálogos de texto MIGRADO (valores tirados do motor) — cada entrada tem de ser um par do motor */
 const CATALOGS: Record<string, Messages<string>> = {
   scm: SCM_MESSAGES,
@@ -78,6 +85,7 @@ const CATALOGS: Record<string, Messages<string>> = {
   agent_tasks: AGENT_TASKS_MESSAGES,
   llm: LLM_MESSAGES,
   project_view: PROJECT_VIEW_MESSAGES,
+  codev_settings: CODEV_SETTINGS_MESSAGES,
 };
 
 describe("translator", () => {
