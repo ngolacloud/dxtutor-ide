@@ -75,7 +75,11 @@ chat; 4: pré-visualização localhost e quotas).
   com o ficheiro, `agent <id>: N accepted, M rejected`, o desfecho (`allowed`, `partial`, `denied`) e quem decidiu. A
   linha escreve-se ANTES de o texto aceite chegar ao disco; se a base não abre, a alteração é recusada (só uma corrida
   parada, que não escreve nada, segue sem ela). Vale para o separador e para o Co-Dev: o ponto é o `wait_review` do
-  `acp_host`. Um host novo passa o `Wires { emit, log }`. A resposta a uma permissão simples ainda não tem linha.
+  `acp_host`. Um host novo passa o `Wires { emit, log }`.
+- **A resposta a uma permissão simples também (A2c):** `acp`/`permission`, com o tipo, a opção escolhida (um «sempre» diz-se
+  como tal), o título, o comando (`rawInput.command`) e o ficheiro. Escreve-se ANTES de a resposta chegar ao agente: se não
+  se puder escrever, um «sim» passa a «não» (o `reject_once` do agente, senão cancelado) e a conversa di-lo
+  (`permission_unrecorded`); um «não» segue. Os segredos tapam-se antes de cortar o texto, para o corte não deixar meio.
 - **O Co-Dev num agente da conta (ADR-0010 A2, `codev/application/acp-engine.ts`):** com o interruptor «Agentes da tua
   conta (experimental)» (`dx2.codevAcp`) o menu do modelo oferece os agentes instalados que falam ACP; escolhido um
   (`dx2.codevEngine`), `routedGateway` abre as conversas simples nele (`codev-acp:<run>`) e as que precisam das

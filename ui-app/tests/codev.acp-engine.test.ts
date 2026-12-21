@@ -173,7 +173,11 @@ test("os blocos vão à revisão do editor e as decisões voltam à corrida; os 
   expect(r.calls).toContain('review r1 call-1 [{"hunk":"h1","accept":true}]');
   r.emit({ run: "r1", kind: "notice", code: "edit_unreviewed", path: "src/a.rs" });
   r.emit({ run: "r1", kind: "notice", code: "outro", path: "src/b.rs" });
-  expect(r.events).toEqual([[s, { kind: "notice", text: 'acpEditUnreviewed {"path":"src/a.rs"}' }]]);
+  r.emit({ run: "r1", kind: "notice", code: "permission_unrecorded", path: "run the tests", error: "disk full" });
+  expect(r.events).toEqual([
+    [s, { kind: "notice", text: 'acpEditUnreviewed {"path":"src/a.rs"}' }],
+    [s, { kind: "notice", text: 'acpNotRecorded {"title":"run the tests","error":"disk full"}' }],
+  ]);
 });
 
 test("um pedido de permissão é o «Permitir / Recusar» da conversa, respondido com a opção de uma vez", async () => {
