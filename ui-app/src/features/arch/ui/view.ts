@@ -70,16 +70,16 @@ function panelSvg(title: string, color: string, r: Rect): string {
 
 function groupSvg(g: DesignGroup, r: Rect, color: string, selected: boolean, body: boolean): string {
   if (body) {
-    return `<g data-g="${esc(g.id)}" style="cursor:move"><rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="10" fill="#000" fill-opacity="0.001"${selected ? ` stroke="${ACCENT}" stroke-width="1.5" stroke-dasharray="2 3"` : ""}/>` +
-      (selected ? `<rect data-gr="${esc(g.id)}" x="${r.x + r.w - 11}" y="${r.y + r.h - 11}" width="11" height="11" rx="2" fill="${ACCENT}" style="cursor:nwse-resize"/>` : "") + `</g>`;
+    return `<g data-g="${esc(g.id)}" cursor="move"><rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="10" fill="#000" fill-opacity="0.001"${selected ? ` stroke="${ACCENT}" stroke-width="1.5" stroke-dasharray="2 3"` : ""}/>` +
+      (selected ? `<rect data-gr="${esc(g.id)}" x="${r.x + r.w - 11}" y="${r.y + r.h - 11}" width="11" height="11" rx="2" fill="${ACCENT}" cursor="nwse-resize"/>` : "") + `</g>`;
   }
   const stroke = selected ? ACCENT : color;
   const pill = pillRect(g.label, r), pw = pill.w, cx = r.x + r.w / 2;
-  return `<g data-g="${esc(g.id)}" style="cursor:move">` +
+  return `<g data-g="${esc(g.id)}" cursor="move">` +
     `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="10" fill="#000" fill-opacity="0.001" stroke="${stroke}" stroke-width="${selected ? 2 : 1.3}"${g.style === "dashed" ? ' stroke-dasharray="6 4"' : ""}/>` +
     `<rect x="${cx - pw / 2}" y="${r.y - 10}" width="${pw}" height="20" rx="10" fill="var(--bg-elevated)" stroke="${stroke}" stroke-width="1.2"/>` +
     `<text x="${cx}" y="${r.y + 4}" text-anchor="middle" fill="var(--fg)" font-size="10.5" font-weight="700" font-family="var(--font-ui)">${esc(g.label)}</text>` +
-    (selected ? `<rect data-gr="${esc(g.id)}" x="${r.x + r.w - 11}" y="${r.y + r.h - 11}" width="11" height="11" rx="2" fill="${ACCENT}" style="cursor:nwse-resize"/>` : "") +
+    (selected ? `<rect data-gr="${esc(g.id)}" x="${r.x + r.w - 11}" y="${r.y + r.h - 11}" width="11" height="11" rx="2" fill="${ACCENT}" cursor="nwse-resize"/>` : "") +
     `</g>`;
 }
 
@@ -87,7 +87,7 @@ function nodeSvg(d: Design, n: DesignNode, r: Rect, selected: boolean, linking: 
   const color = nodeColor(d, n);
   const stroke = selected ? ACCENT : "var(--border-strong)";
   const cursor = linking ? "crosshair" : "grab";
-  const head = `<g data-n="${esc(n.id)}" transform="translate(${r.x} ${r.y})" style="cursor:${cursor}">`;
+  const head = `<g data-n="${esc(n.id)}" transform="translate(${r.x} ${r.y})" cursor="${cursor}">`;
   if (n.kind === "kernel") {
     return head + `<rect width="${r.w}" height="${r.h}" rx="8" fill="var(--bg-hover)" stroke="${stroke}" stroke-width="${selected ? 2 : 1.2}"/>` +
       icon(KIND_ICON.kernel, 12, (r.h - 18) / 2, 18, "var(--fg-dim)") +
@@ -117,7 +117,7 @@ function edgeSvg(d: Design, c: ArchConnection, i: number, route: Route, labelAt:
   const dPath = [...pts.slice(0, -1), tip].map((p, k) => `${k ? "L" : "M"}${p.x} ${p.y}`).join("");
   const { color, dash, label } = edgeLook(d, c);
   const sw = selected ? 2.6 : 1.5;
-  let out = `<g data-e="${i}" style="cursor:pointer"><path d="${dPath}" fill="none" stroke="transparent" stroke-width="12"/>` +
+  let out = `<g data-e="${i}" cursor="pointer"><path d="${dPath}" fill="none" stroke="transparent" stroke-width="12"/>` +
     `<path d="${dPath}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ""} marker-end="url(#${marker(color)})"/>`;
   if (label && labelAt) {
     out += `<text x="${labelAt.x}" y="${labelAt.y + 3.5}" text-anchor="middle" fill="${color === MUTED ? "var(--fg-dim)" : color}" font-size="${LABEL_PX}" font-family="var(--font-mono)" paint-order="stroke" stroke="var(--bg-base)" stroke-width="3">${esc(label)}</text>`;
@@ -191,7 +191,7 @@ export function makeArchView({ studio, rules, root, savesToProject }: ArchViewDe
 
   const catBtn = (k: ArchKind): string =>
     `<button class="st-tech" data-action="arch-add" data-on="${k}" title="Add a ${KIND_LABEL[k]} (inside the selected group, if any)">` +
-    `<svg width="16" height="16" viewBox="0 0 16 16" style="flex:none">${icon(KIND_ICON[k], 0, 0, 16, isEventKind(k) ? KIND_COLOR[k] : "var(--fg-dim)", 1.6)}</svg>${KIND_LABEL[k]}<i>＋</i></button>`;
+    `<svg class="u-noflex" width="16" height="16" viewBox="0 0 16 16">${icon(KIND_ICON[k], 0, 0, 16, isEventKind(k) ? KIND_COLOR[k] : "var(--fg-dim)", 1.6)}</svg>${KIND_LABEL[k]}<i>＋</i></button>`;
 
   function renderShell(): void {
     if (!host) return;
@@ -199,7 +199,7 @@ export function makeArchView({ studio, rules, root, savesToProject }: ArchViewDe
   <div class="st-bar" data-arch-bar></div>
   <div class="st-main">
     <div class="st-cat"><div class="st-ct">System</div>${SYSTEM_KINDS.map(catBtn).join("")}
-      <div class="st-ct" style="margin-top:10px">Events</div>${EVENT_KINDS.map(catBtn).join("")}</div>
+      <div class="st-ct u-mt10">Events</div>${EVENT_KINDS.map(catBtn).join("")}</div>
     <div class="st-canvas"><svg data-arch-svg></svg></div>
     <div class="st-insp" data-arch-insp></div>
   </div>
@@ -215,8 +215,8 @@ export function makeArchView({ studio, rules, root, savesToProject }: ArchViewDe
     const canvas = q<HTMLElement>(".st-canvas");
     if (canvas) canvas.style.outline = s.proposal ? "2px dashed var(--accent)" : "";
     if (s.proposal) {
-      bar.innerHTML = `<b style="font-size:14px">Architecture</b>
-    <span style="color:var(--accent)">Co-Dev proposes: <b>${esc(s.proposal.title)}</b>${s.showCurrent ? " · showing your current design" : ""}</span>
+      bar.innerHTML = `<b class="u-fs14">Architecture</b>
+    <span class="u-accent">Co-Dev proposes: <b>${esc(s.proposal.title)}</b>${s.showCurrent ? " · showing your current design" : ""}</span>
     <span class="sp"></span>
     <button class="mini" data-action="arch-peek">${s.showCurrent ? "Show the proposal" : "Show current design"}</button>
     <button class="mini" data-action="arch-discard">Discard</button>
@@ -224,7 +224,7 @@ export function makeArchView({ studio, rules, root, savesToProject }: ArchViewDe
       return;
     }
     const scaffold = !d.components.length || hasEventKinds(d);
-    bar.innerHTML = `<b style="font-size:14px">Architecture</b>
+    bar.innerHTML = `<b class="u-fs14">Architecture</b>
     <button class="mini${s.linking !== null ? " pri" : ""}" data-action="arch-link">⤳ Connect</button>
     <button class="mini" data-action="arch-add-group" title="A dashed boundary (inside the selected group, if any)">＋ Group</button>
     <button class="mini" data-action="arch-add-view" title="Side-by-side comparison (at most two panels)">＋ Panel</button>
@@ -278,24 +278,24 @@ export function makeArchView({ studio, rules, root, savesToProject }: ArchViewDe
       const list = s.written.length
         ? s.written.map((p) => `<div class="st-f ok"><span>✓</span><div><code>${esc(p)}</code></div></div>`).join("")
         : `<div class="st-f"><span>·</span><div>Nothing written: every file already existed.</div></div>`;
-      return `<h3 style="margin-top:14px">Scaffold · ${s.written.length} written</h3>${list}`;
+      return `<h3 class="u-mt14">Scaffold · ${s.written.length} written</h3>${list}`;
     }
     if (s.preview) {
       const list = s.preview.length
         ? s.preview.map(([p]) => `<div class="st-f"><span>·</span><div><code>${esc(p)}</code></div></div>`).join("")
         : `<div class="st-f w"><span>⚠</span><div>Nothing to generate: the design has errors or no live components.</div></div>`;
-      return `<h3 style="margin-top:14px">Preview · ${s.preview.length} files</h3><p>Nothing has been written yet.</p>${list}`;
+      return `<h3 class="u-mt14">Preview · ${s.preview.length} files</h3><p>Nothing has been written yet.</p>${list}`;
     }
     return "";
   }
 
   const field = (label: string, html: string): string => `<label>${label}</label>${html}`;
   const input = (action: string, on: string, value: string, ph = ""): string =>
-    `<input class="inp" style="margin:0 0 4px;width:100%" data-action="${action}" data-on="${esc(on)}" value="${esc(value)}"${ph ? ` placeholder="${esc(ph)}"` : ""}>`;
+    `<input class="inp arch-in" data-action="${action}" data-on="${esc(on)}" value="${esc(value)}"${ph ? ` placeholder="${esc(ph)}"` : ""}>`;
   const area = (action: string, on: string, value: string, rows: number, mono = false, ph = ""): string =>
-    `<textarea class="inp" rows="${rows}" style="margin:0 0 4px;width:100%;resize:vertical${mono ? ";font-family:var(--font-mono);font-size:11px" : ""}" data-action="${action}" data-on="${esc(on)}"${ph ? ` placeholder="${esc(ph)}"` : ""}>${esc(value)}</textarea>`;
+    `<textarea class="inp arch-in arch-area${mono ? " arch-mono" : ""}" rows="${rows}" data-action="${action}" data-on="${esc(on)}"${ph ? ` placeholder="${esc(ph)}"` : ""}>${esc(value)}</textarea>`;
   const check = (action: string, on: string, checked: boolean, label: string): string =>
-    `<label style="text-transform:none;letter-spacing:0;font-size:12px;color:var(--fg)"><input type="checkbox" data-action="${action}" data-on="${esc(on)}"${checked ? " checked" : ""}> ${label}</label>`;
+    `<label class="arch-chk"><input type="checkbox" data-action="${action}" data-on="${esc(on)}"${checked ? " checked" : ""}> ${label}</label>`;
 
   function nodeInspector(d: Design, n: DesignNode): string {
     const name = (id: string): string => findNode(d, id)?.name.split("\n")[0] ?? id;
@@ -303,7 +303,7 @@ export function makeArchView({ studio, rules, root, savesToProject }: ArchViewDe
       `<optgroup label="Events">${EVENT_KINDS.map((k) => opt(k, KIND_LABEL[k], n.kind === k)).join("")}</optgroup>`;
     const groups = opt("", "— none —", !n.group) + d.groups.map((g) => opt(g.id, groupPath(d, g.id), n.group === g.id)).join("");
     const conns = d.connections.map((c, i) => (c.from === n.id || c.to === n.id)
-      ? `<div class="st-e"><a data-action="arch-sel-edge" data-on="${i}" style="cursor:pointer">${esc(name(c.from))} → ${esc(name(c.to))}${c.relation ? ` (${esc(c.relation)})` : c.label ? ` (${esc(c.label)})` : ""}</a><button data-action="arch-del-conn" data-on="${i}" title="Remove">×</button></div>`
+      ? `<div class="st-e"><a class="u-pointer" data-action="arch-sel-edge" data-on="${i}">${esc(name(c.from))} → ${esc(name(c.to))}${c.relation ? ` (${esc(c.relation)})` : c.label ? ` (${esc(c.label)})` : ""}</a><button data-action="arch-del-conn" data-on="${i}" title="Remove">×</button></div>`
       : "").join("") || "<p>No connections.</p>";
     return `<h3>Component</h3>` +
       field("Name", area("arch-name", n.id, n.name, 2)) +
@@ -313,7 +313,7 @@ export function makeArchView({ studio, rules, root, savesToProject }: ArchViewDe
       field("Code", area("arch-code", n.id, n.code ?? "", 2, true, "e.g. delonix run nginx")) +
       field("Source", input("arch-source", n.id, n.source ?? "", "file or crate where it is confirmed")) +
       field("Connections", conns) +
-      `<button class="mini" style="margin-top:10px" data-action="arch-del" data-on="${esc(n.id)}">Delete component</button>`;
+      `<button class="mini u-mt10" data-action="arch-del" data-on="${esc(n.id)}">Delete component</button>`;
   }
 
   function groupInspector(d: Design, g: DesignGroup): string {
@@ -331,9 +331,9 @@ export function makeArchView({ studio, rules, root, savesToProject }: ArchViewDe
       (!g.parent && d.views.length ? field("Panel", `<select data-action="arch-group-view" data-on="${esc(g.id)}">${panels}</select>`) : "") +
       field("Source", input("arch-group-source", g.id, g.source ?? "", "module or crate where it is confirmed")) +
       `<div class="st-kv"><span>components</span><code>${members}</code></div>` +
-      (isPanelBody(d, g) ? `<p style="margin-top:8px">This group has the panel's name, so it is the panel's body: its border is not drawn and dragging it moves the panel. Rename it to show it as a boundary.</p>` : "") +
-      `<p style="margin-top:8px">With the group selected, the components you add go inside it. Drag cards in and out of it; drag the corner to resize.</p>` +
-      `<button class="mini" style="margin-top:6px" data-action="arch-group-del" data-on="${esc(g.id)}">Delete group</button>`;
+      (isPanelBody(d, g) ? `<p class="u-mt8">This group has the panel's name, so it is the panel's body: its border is not drawn and dragging it moves the panel. Rename it to show it as a boundary.</p>` : "") +
+      `<p class="u-mt8">With the group selected, the components you add go inside it. Drag cards in and out of it; drag the corner to resize.</p>` +
+      `<button class="mini u-mt6" data-action="arch-group-del" data-on="${esc(g.id)}">Delete group</button>`;
   }
 
   function edgeInspector(d: Design, c: ArchConnection, i: number): string {
@@ -348,7 +348,7 @@ export function makeArchView({ studio, rules, root, savesToProject }: ArchViewDe
       field("Protocol", `<select data-action="arch-edge-protocol" data-on="${i}">${protos}</select>`) +
       field("Label", input("arch-edge-label", String(i), c.label ?? "", "only when the meaning is not obvious")) +
       field("Source", input("arch-edge-source", String(i), c.source ?? "", "file where the call is confirmed")) +
-      `<button class="mini" style="margin-top:10px" data-action="arch-del-conn" data-on="${i}">Delete connection</button>`;
+      `<button class="mini u-mt10" data-action="arch-del-conn" data-on="${i}">Delete connection</button>`;
   }
 
   function proposalInspector(): string {
@@ -363,7 +363,7 @@ export function makeArchView({ studio, rules, root, savesToProject }: ArchViewDe
       `<div class="st-kv"><span>arrows</span><code>${d.connections.length}</code></div>` +
       `<div class="st-kv"><span>groups</span><code>${d.groups.length}</code></div>` +
       `<div class="st-kv"><span>panels</span><code>${d.views.length}</code></div>` +
-      `<h3 style="margin-top:14px">Validation${errors ? ` · ${errors} error(s)` : ""}</h3>${findings}`;
+      `<h3 class="u-mt14">Validation${errors ? ` · ${errors} error(s)` : ""}</h3>${findings}`;
   }
 
   function ioInspector(): string {
@@ -375,16 +375,16 @@ export function makeArchView({ studio, rules, root, savesToProject }: ArchViewDe
     const result = (s.ioError ? `<div class="st-f e"><span>✖</span><div>${esc(s.ioError)}</div></div>` : "") +
       (s.ioMessage ? `<div class="st-f ok"><span>✓</span><div>${esc(s.ioMessage)}</div></div>` : "") +
       s.importWarnings.map((w) => `<div class="st-f w"><span>⚠</span><div>${esc(w)}</div></div>`).join("") +
-      (s.mdBlocks ?? []).map((b, i) => `<button class="st-tech" data-action="arch-import-block" data-on="${i}"><span style="font-family:var(--font-mono);font-size:11px">${esc(b.label)}</span><i>⇣</i></button>`).join("");
+      (s.mdBlocks ?? []).map((b, i) => `<button class="st-tech" data-action="arch-import-block" data-on="${i}"><span class="arch-mono">${esc(b.label)}</span><i>⇣</i></button>`).join("");
     const sample = 'graph TB\n  subgraph HOST["Host Linux"]\n    CLI["delonix"] -- "fork" --> SHIM["log shim"]\n  end';
     return `<h3>Export</h3><p>${where}</p>` +
-      `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${btn("svg", "SVG")}${btn("png", "PNG")}${btn("mermaid", "Mermaid")}${btn("json", "Design file")}</div>` +
+      `<div class="arch-row arch-row8">${btn("svg", "SVG")}${btn("png", "PNG")}${btn("mermaid", "Mermaid")}${btn("json", "Design file")}</div>` +
       result +
-      `<h3 style="margin-top:14px">Import Mermaid</h3><p>A <code>graph</code> or <code>flowchart</code>, with <code>subgraph</code>. Parsed by the Rust backend; the result is laid out top to bottom.</p>` +
-      `<textarea class="inp" data-arch-mermaid rows="7" style="width:100%;resize:vertical;font-family:var(--font-mono);font-size:11px" placeholder="${esc(sample)}"></textarea>` +
-      `<button class="mini" style="margin-top:6px" data-action="arch-import-mermaid">Import</button>` +
-      `<h3 style="margin-top:14px">Open from the project</h3><p>A <code>.arch.json</code> design file, a <code>.mmd</code>, or a Markdown file with Mermaid diagrams (e.g. <code>ARCHITECTURE.md</code>).</p>` +
-      `<input class="inp" data-arch-open style="width:100%;margin:0 0 6px" value="docs/architecture/"><button class="mini" data-action="arch-open">Open</button>`;
+      `<h3 class="u-mt14">Import Mermaid</h3><p>A <code>graph</code> or <code>flowchart</code>, with <code>subgraph</code>. Parsed by the Rust backend; the result is laid out top to bottom.</p>` +
+      `<textarea class="inp arch-area arch-mono" data-arch-mermaid rows="7" placeholder="${esc(sample)}"></textarea>` +
+      `<button class="mini u-mt6" data-action="arch-import-mermaid">Import</button>` +
+      `<h3 class="u-mt14">Open from the project</h3><p>A <code>.arch.json</code> design file, a <code>.mmd</code>, or a Markdown file with Mermaid diagrams (e.g. <code>ARCHITECTURE.md</code>).</p>` +
+      `<input class="inp arch-in6" data-arch-open value="docs/architecture/"><button class="mini" data-action="arch-open">Open</button>`;
   }
 
   /* ───── as regras do arquitecto e os ADR (F5.2/F5.5) ───── */
@@ -396,12 +396,12 @@ export function makeArchView({ studio, rules, root, savesToProject }: ArchViewDe
     const can = !!r.doc?.canEdit;
     const dis = can ? "" : " disabled";
     const txt = (action: string, on: string, value: string, ph: string): string =>
-      `<input class="inp" style="margin:0 0 4px;width:100%" data-action="${action}" data-on="${esc(on)}" value="${esc(value)}" placeholder="${esc(ph)}"${dis}>`;
+      `<input class="inp arch-in" data-action="${action}" data-on="${esc(on)}" value="${esc(value)}" placeholder="${esc(ph)}"${dis}>`;
     const note = r.doc?.note ? `<div class="st-f${can ? "" : " w"}"><span>${can ? "·" : "⚠"}</span><div>${esc(r.doc.note)}</div></div>` : "";
     const status = (r.error ? r.error.split("\n").map((e) => `<div class="st-f e"><span>✖</span><div>${esc(e)}</div></div>`).join("") : "") +
       (r.message ? `<div class="st-f ok"><span>✓</span><div>${esc(r.message)}</div></div>` : "");
     const layers = r.draft.layers.map((l, i) =>
-      `<div class="arch-rl" style="border-left:3px solid var(--accent);padding-left:8px;margin:8px 0">` +
+      `<div class="arch-rl arch-card">` +
       field("Layer", txt("arch-rl-name", String(i), l.name, "domain")) +
       field("Paths", txt("arch-rl-paths", String(i), joinList(l.paths), "src/domain/**")) +
       check("arch-rl-free", String(i), l.mayUse === null, "May depend on any layer").replace("<input", `<input${dis}`) +
@@ -409,36 +409,36 @@ export function makeArchView({ studio, rules, root, savesToProject }: ArchViewDe
       (can ? `<button class="mini" data-action="arch-rl-del" data-on="${i}">Remove layer</button>` : "") + `</div>`).join("") ||
       `<p>No layers yet. Draw a group of kind «Layer» for each one and its arrows, then use <b>Layers from the drawing</b>.</p>`;
     const naming = r.draft.naming.map((n, i) =>
-      `<div style="margin:6px 0">${txt("arch-rl-naming-paths", String(i), joinList(n.paths), "src/**/*.rs")}${txt("arch-rl-naming-pattern", String(i), n.pattern, "^[a-z0-9_]+\\.rs$")}` +
+      `<div class="u-my6">${txt("arch-rl-naming-paths", String(i), joinList(n.paths), "src/**/*.rs")}${txt("arch-rl-naming-pattern", String(i), n.pattern, "^[a-z0-9_]+\\.rs$")}` +
       (can ? `<button class="mini" data-action="arch-rl-naming-del" data-on="${i}">Remove</button>` : "") + `</div>`).join("");
     const exceptions = r.draft.exceptions.map((x, i) =>
-      `<div style="margin:6px 0">${txt("arch-rl-exc-adr", String(i), x.adr, "ADR-0007")}${txt("arch-rl-exc-rule", String(i), x.rule, "library:moment")}` +
+      `<div class="u-my6">${txt("arch-rl-exc-adr", String(i), x.adr, "ADR-0007")}${txt("arch-rl-exc-rule", String(i), x.rule, "library:moment")}` +
       (can ? `<button class="mini" data-action="arch-rl-exc-del" data-on="${i}">Remove</button>` : "") + `</div>`).join("");
     const adrs = r.adrs.map((a) =>
       `<div class="st-f${a.accepted ? " ok" : ""}"><span>${a.accepted ? "✓" : "·"}</span><div><b>${esc(a.id)}</b> ${esc(a.title)} <code>${esc(a.status || "no status")}</code>` +
       (!a.accepted && can ? ` <button class="mini" data-action="arch-adr-accept" data-on="${esc(a.path)}">Accept</button>` : "") + `</div></div>`).join("") ||
       `<p>No ADRs in <code>docs/adr/</code>, <code>docs/decisions/</code> or <code>docs/architecture/ADR-*</code>.</p>`;
     const commit = r.changed.length
-      ? `<h3 style="margin-top:14px">Commit</h3><p>Changed here: ${r.changed.map((p) => `<code>${esc(p)}</code>`).join(", ")}. The commit takes only these files.</p><button class="mini pri" data-action="arch-rl-commit"${dis}>Commit…</button>`
+      ? `<h3 class="u-mt14">Commit</h3><p>Changed here: ${r.changed.map((p) => `<code>${esc(p)}</code>`).join(", ")}. The commit takes only these files.</p><button class="mini pri" data-action="arch-rl-commit"${dis}>Commit…</button>`
       : "";
     return head + note + status +
-      `<h3 style="margin-top:14px">Layers</h3>${layers}` +
-      (can ? `<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="mini" data-action="arch-rl-add">＋ Layer</button><button class="mini" data-action="arch-rl-from" title="A layer for each group of kind «Layer»; the arrows between them say who may use whom">Layers from the drawing</button></div>` : "") +
-      `<h3 style="margin-top:14px">Libraries</h3>` +
+      `<h3 class="u-mt14">Layers</h3>${layers}` +
+      (can ? `<div class="arch-row"><button class="mini" data-action="arch-rl-add">＋ Layer</button><button class="mini" data-action="arch-rl-from" title="A layer for each group of kind «Layer»; the arrows between them say who may use whom">Layers from the drawing</button></div>` : "") +
+      `<h3 class="u-mt14">Libraries</h3>` +
       field("Forbidden", txt("arch-rl-lib", "forbidden", joinList(r.draft.libraries.forbidden), "lodash, moment")) +
       field("Approved (only these, when set)", txt("arch-rl-lib", "approved", joinList(r.draft.libraries.approved), "any")) +
-      `<h3 style="margin-top:14px">File names</h3>${naming}` + (can ? `<button class="mini" data-action="arch-rl-naming-add">＋ Naming rule</button>` : "") +
-      `<h3 style="margin-top:14px">Exceptions (need an accepted ADR)</h3>${exceptions}` + (can ? `<button class="mini" data-action="arch-rl-exc-add">＋ Exception</button>` : "") +
-      `<div style="margin-top:12px"><button class="mini pri" data-action="arch-rl-save"${can ? "" : " disabled"}>Save rules${r.dirty ? " •" : ""}</button></div>` +
-      `<h3 style="margin-top:14px">ADRs</h3>${adrs}` + commit;
+      `<h3 class="u-mt14">File names</h3>${naming}` + (can ? `<button class="mini" data-action="arch-rl-naming-add">＋ Naming rule</button>` : "") +
+      `<h3 class="u-mt14">Exceptions (need an accepted ADR)</h3>${exceptions}` + (can ? `<button class="mini" data-action="arch-rl-exc-add">＋ Exception</button>` : "") +
+      `<div class="u-mt12"><button class="mini pri" data-action="arch-rl-save"${can ? "" : " disabled"}>Save rules${r.dirty ? " •" : ""}</button></div>` +
+      `<h3 class="u-mt14">ADRs</h3>${adrs}` + commit;
   }
 
   function panelsBlock(d: Design): string {
     if (!d.views.length) return `<p>Use <b>＋ Panel</b> for a side-by-side comparison: the known system on the left, ours on the right.</p>`;
     return d.views.map((v) =>
-      `<div style="border-left:3px solid ${esc(v.color)};padding-left:8px;margin:8px 0">` +
+      `<div class="arch-card" data-arch-color="${esc(v.color)}">` +
       input("arch-view-title", v.id, v.title) +
-      `<label>Colour</label><input type="color" data-action="arch-view-color" data-on="${esc(v.id)}" value="${esc(v.color)}" style="width:44px;height:22px;border:0;background:none">` +
+      `<label>Colour</label><input class="arch-color" type="color" data-action="arch-view-color" data-on="${esc(v.id)}" value="${esc(v.color)}">` +
       check("arch-view-daemonless", v.id, v.daemonless, "Claims to be daemonless") +
       check("arch-view-strict", v.id, v.strict, "Strict: every box and arrow has a source") +
       `<button class="mini" data-action="arch-view-del" data-on="${esc(v.id)}">Remove panel</button></div>`).join("");
@@ -462,13 +462,15 @@ export function makeArchView({ studio, rules, root, savesToProject }: ArchViewDe
     const r = root();
     ins.innerHTML = notice + `<h3>Design</h3><p>Add components, drag them, and use <b>Connect</b> to draw the arrows. Groups are dashed boundaries; panels put two systems side by side.</p>` +
       `<p>Validation and the scaffold always come from the Rust backend.</p>` +
-      `<h3 style="margin-top:14px">Validation</h3>${validationBlock()}` +
-      `<div class="st-kv" style="margin-top:12px"><span>components</span><code>${d.components.length}</code></div>` +
+      `<h3 class="u-mt14">Validation</h3>${validationBlock()}` +
+      `<div class="st-kv u-mt12"><span>components</span><code>${d.components.length}</code></div>` +
       `<div class="st-kv"><span>connections</span><code>${d.connections.length}</code></div>` +
       `<div class="st-kv"><span>groups</span><code>${d.groups.length}</code></div>` +
       `<div class="st-kv"><span>target</span><code>${esc(r ?? "no folder open")}</code></div>` +
-      `<h3 style="margin-top:14px">Panels</h3>${panelsBlock(d)}` +
+      `<h3 class="u-mt14">Panels</h3>${panelsBlock(d)}` +
       resultBlock();
+    // the colour the person chose for each panel: set on the element (the CSP leaves no `style` attribute)
+    ins.querySelectorAll<HTMLElement>("[data-arch-color]").forEach((el) => { el.style.borderLeftColor = el.dataset.archColor ?? ""; });
   }
 
   /* ── interacção do canvas: seleccionar, ligar, arrastar, redimensionar ── */

@@ -218,6 +218,11 @@ quando duas regras com a mesma especificidade em ficheiros diferentes disputam a
 elemento. Um ramo que ainda edite o `public/styles.css` dá conflito modificado/apagado ao juntar-se:
 mantém-se o apagado e as regras novas vão para o ficheiro do dono.
 
+**Nada de `style="…"` novo no markup** (ADR-0012 B6; a métrica do `ui-metrics.sh` só desce): um valor fixo é uma classe
+da feature, ou uma `u-*` do `app/styles/util.css` quando é o afinar de um só elemento; um valor calculado põe-se no
+elemento depois de o desenhar (`el.style.x = …`); num SVG, o `cursor` é um atributo de apresentação. Para provar que uma
+conversão não muda nada, comparam-se no Chromium os estilos calculados de cada elemento, antes e depois.
+
 ## Textos por chave (`ui-app/src/app/i18n.ts`, ADR-0004 U6b)
 
 Texto novo da interface nasce com chave: um catálogo tipado por feature (`en` + `ptAO`, dados puros — p.ex.

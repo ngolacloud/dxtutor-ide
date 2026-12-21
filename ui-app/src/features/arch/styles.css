@@ -1,0 +1,12 @@
+/* ═════════ feature `arch` — o Studio de arquitectura de sistema (ADR-0012 B…) ═════════
+   O que estava em atributos `style`; o resto do Studio usa as regras `.st-*` do features/studio.css. */
+.arch-studio .arch-in { margin: 0 0 4px; width: 100%; }
+.arch-studio .arch-in6 { margin: 0 0 6px; width: 100%; }
+.arch-studio .arch-area { width: 100%; resize: vertical; }
+.arch-studio .arch-mono { font-family: var(--font-mono); font-size: 11px; }
+.arch-studio .st-insp label.arch-chk { text-transform: none; letter-spacing: 0; font-size: 12px; color: var(--fg); }
+.arch-studio .arch-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.arch-studio .arch-row8 { margin-bottom: 8px; }
+/* um painel ou uma camada: a cor do painel é da pessoa e o view.ts põe-na (borderLeftColor) */
+.arch-studio .arch-card { border-left: 3px solid var(--accent); padding-left: 8px; margin: 8px 0; }
+.arch-studio .st-insp input.arch-color { width: 44px; height: 22px; border: 0; background: none; }

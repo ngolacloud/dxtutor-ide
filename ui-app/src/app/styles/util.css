@@ -1,0 +1,15 @@
+/* ═════════ classes utilitárias (ADR-0012 B…: o CSP sem `style-src 'unsafe-inline'`) ═════════
+   Cada uma é um valor que estava num atributo `style="…"`. O `!important` é o que lhes dá a prioridade que o
+   atributo tinha: ganhar às regras da feature. Só para afinar UM elemento; um padrão que se repete numa feature
+   é uma classe dela. Um elemento que o código mostra/esconde ou move por `el.style.x` não leva daqui uma classe
+   com essa propriedade (o `!important` ganhava-lhe). */
+.u-noflex { flex: none !important; }
+.u-mt6 { margin-top: 6px !important; }
+.u-mt8 { margin-top: 8px !important; }
+.u-mt10 { margin-top: 10px !important; }
+.u-mt12 { margin-top: 12px !important; }
+.u-mt14 { margin-top: 14px !important; }
+.u-my6 { margin: 6px 0 !important; }
+.u-fs14 { font-size: 14px !important; }
+.u-accent { color: var(--accent) !important; }
+.u-pointer { cursor: pointer !important; }
