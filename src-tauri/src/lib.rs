@@ -10,6 +10,7 @@
 //! the curated gabarito when they passed. `request_hint` uses the offline-safe
 //! provider when no API key is present.
 
+mod acp_audit;
 mod acp_host;
 pub mod agent;
 mod agents;
@@ -134,6 +135,10 @@ use commands::debug_cmds::{
 use commands::deploy::{
     deploy_canary_abort, deploy_canary_plan, deploy_canary_promote, deploy_canary_start,
     deploy_canary_status, deploy_plan, deploy_rollout,
+};
+use commands::deploy_green::{
+    deploy_green_back, deploy_green_discard, deploy_green_finish, deploy_green_plan,
+    deploy_green_start, deploy_green_status, deploy_green_switch,
 };
 use commands::devcontainer::{
     devcontainer_exec, devcontainer_info, devcontainer_session_down, devcontainer_session_exec,
@@ -674,6 +679,13 @@ pub fn run() {
             deploy_canary_status,
             deploy_canary_promote,
             deploy_canary_abort,
+            deploy_green_plan,
+            deploy_green_start,
+            deploy_green_status,
+            deploy_green_switch,
+            deploy_green_back,
+            deploy_green_finish,
+            deploy_green_discard,
             runbook_list,
             runbook_parse,
             runbook_step,

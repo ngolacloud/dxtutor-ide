@@ -35,6 +35,8 @@ export interface Issue {
   assignee: string;
   pair: string;
   epic: string;
+  /** The Studio component it implements (ADR-0014 P4a); empty: none. */
+  component: string;
   cos: Cos;
   blocked: string | null;
   rank: number;
@@ -306,6 +308,7 @@ function parseIssue(o: Record<string, unknown>): Issue {
     assignee: str(o.assignee),
     pair: str(o.pair),
     epic: str(o.epic),
+    component: str(o.component),
     cos: oneOf(o.cos, COS, "standard"),
     blocked: strOrNull(o.blocked),
     rank: num(o.rank),

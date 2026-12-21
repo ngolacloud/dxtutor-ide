@@ -1,7 +1,7 @@
 /* ═══════════ feature `deploy` — domain: the wizard's pure rules (r23 F4c2) ═══════════
    The rule that blocks lives in Rust (`tutor_platform::deploy::blockers`, checked again at the rollout);
    this mirrors it only to enable the button and word the state. PURE. */
-import type { CanaryAnalysis, CanaryFound, CanaryWorkload, DeployPlan, Gate } from "./types";
+import type { CanaryAnalysis, CanaryFound, CanaryWorkload, DeployPlan, Gate, GreenFound, GreenState, GreenWorkload } from "./types";
 
 export const STEPS = ["target", "identity", "secrets", "preflight", "strategy", "approve", "rollout", "record"] as const;
 export type Step = (typeof STEPS)[number];
@@ -56,3 +56,20 @@ export const foundLine = (f: CanaryFound): string =>
 /** What still holds the promote with these waivers (a waiver needs a reason, and must be allowed). */
 export const canaryBlocking = (a: CanaryAnalysis | null, waived: Record<string, string>): string[] =>
   !a || !a.found.length ? ["none"] : a.blockers.filter((b) => !(a.waivable.includes(b) && (waived[b] ?? "").trim().length >= 3));
+
+/* ── the blue-green's pure bits (ADR-0015). The rules live in `deploy::green` (`may_switch`, `may_finish`, `discard`),
+   asked again in Rust at each step; these only enable the buttons. ── */
+export const STRATEGIES = ["rolling", "canary", "blue-green"] as const;
+export type Strategy = (typeof STRATEGIES)[number];
+
+/** «web-dxt-green · 3 · web (app)» : the side, its pods, the Services that will move and by which label. */
+export const greenWorkloadLine = (w: GreenWorkload): string => `${w.green} · ${w.replicas} · ${w.switch.services.join(", ")} (${w.switch.key})`;
+export const greenFoundLine = (f: GreenFound): string =>
+  `${f.green}: ${f.ready}/${f.desired}${f.restarts ? ` · ${f.restarts} restart(s)` : ""}${f.podStates.length ? ` · ${f.podStates.join(", ")}` : ""}`;
+
+/** A green side of another version: it is discarded, never switched to. */
+export const greenOther = (s: GreenState, version: string): string | null => s.found.find((f) => !version.startsWith(f.version))?.version ?? null;
+export const greenCan = (s: GreenState | null, version: string): { start: boolean; switch: boolean; back: boolean; finish: boolean; discard: boolean } => {
+  const phase = s?.phase ?? "none", mine = !!s && s.found.length > 0 && s.ready && !greenOther(s, version);
+  return { start: phase === "none", switch: mine && (phase === "waiting" || phase === "mixed"), back: phase === "live" || phase === "mixed", finish: mine && phase === "live", discard: phase === "waiting" };
+};

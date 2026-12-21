@@ -2,7 +2,7 @@
    O ÚNICO ficheiro da subárvore `features/lsp/` autorizado a ler `window.*` (A8 do
    arch-check). Lê o workspace aberto pelo desktop (`DXR.root`), o prefixo das chaves
    (`ROOT`), o `FS` em memória e o separador activo (`cur` + `tabOf`); chama o pintor
-   publicado (`paintEd`), o `openPath`, o `writeFile` (edições do rename; o autosave leva-as ao
+   do registo (`services.editor.paintEd`), o `openPath`, o `writeFile` (edições do rename; o autosave leva-as ao
    disco) e o `show` (volta a mostrar o ficheiro activo); acrescenta o «Go to Symbol» ao `CMD` da
    paleta. Não publica nada no `window`. Acessores lêem
    `window` NO ACTO (a pasta abre de forma assíncrona). */
@@ -24,9 +24,7 @@ interface Globals {
   FS?: Record<string, { content: string } | undefined>;
   cur?: string | null;
   tabOf?: (id: string | null) => Tab | null | undefined;
-  paintEd?: (key: string) => void;
   openPath?: (key: string, line?: number) => void;
-  stPos?: () => void;
   writeFile?: (key: string, content: string) => void;
   show?: (id: string | null) => void;
   CMD?: [string, string, () => void, string?][];
@@ -55,7 +53,7 @@ export const workspace: WorkspacePort = {
 
 export const editor: EditorPort = {
   repaint: (key) => {
-    if (fileKeyOfTab(G.cur ?? null) === key && document.getElementById("ed-ta")) G.paintEd?.(key);
+    if (fileKeyOfTab(G.cur ?? null) === key && document.getElementById("ed-ta")) services.editor?.paintEd(key);
   },
   open: (key, line, character) => {
     G.openPath?.(key, line);
@@ -64,7 +62,7 @@ export const editor: EditorPort = {
     const o = positionToOffset(ta.value, { line: line - 1, character });
     ta.focus({ preventScroll: true });
     ta.setSelectionRange(o, o);
-    G.stPos?.();
+    services.editor?.stPos();
   },
   notify: (message) => toast(message),
   writeFile: (key, text) => G.writeFile?.(key, text),

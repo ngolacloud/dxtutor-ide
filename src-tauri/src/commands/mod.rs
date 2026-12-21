@@ -19,6 +19,7 @@ pub mod codev_review;
 pub mod codev_worktree;
 pub mod debug_cmds;
 pub mod deploy;
+pub mod deploy_green;
 pub mod devcontainer;
 pub mod dictation;
 pub mod git;

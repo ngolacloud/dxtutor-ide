@@ -67,7 +67,6 @@ declare global {
     short: (p: string) => string;
     stOf: (p: string) => string;
     GIT: GitState;
-    rel: (t: number) => string;
     /* commit v4 git-aware (módulo-local do monólito), distinto de window.commit (v2):
        o onkeydown Ctrl+Enter do pane scm chama esta fachada. */
     commitGit: (msg?: string, author?: string) => unknown;
@@ -93,9 +92,8 @@ declare global {
        hoodCmd/reviewFindings) são publicadas por `Object.assign(window,…)` sem entrada
        aqui — só o resíduo @ts-nocheck de v6.ts as chama por nome livre. As entradas
        abaixo são fachadas que a feature CONSOME doutras features/do monólito (o `symbols` lê-se por
-       `services.explorer` desde a U7p12): `selText` (editor.ts), `updateAgentUI` (codev.ts), `composeServices`
+       `services.explorer` desde a U7p12 e o `selText` por `services.editor` desde a U7p14): `updateAgentUI` (codev.ts), `composeServices`
        (stack.ts). */
-    selText: () => string;
     updateAgentUI: () => void;
     SD: StudioDesign;
     setMode: (m: string) => void;

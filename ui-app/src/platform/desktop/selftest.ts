@@ -550,13 +550,16 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       try { await pc.apply(root, { op: "move", key, to: "done" }); } catch (e) { refused = e as typeof refused; }
       const detail = (await pc.issue(root, key)) as { activity: Array<{ kind: string }>; usage?: { turns: number } };
       // RF-B04 (bloco 4): o prompt traz o texto do template, de onde «Edit template» parte
-      const prompt = (await pc.issuePrompt(root, key)) as { source?: string; template?: string };
+      // ADR-0014 P4a: the Studio component is a column of the issue, and the prompt names it
+      const p3 = (await pc.apply(root, { op: "update_issue", key, component: "orders-api" })) as { issues: Array<{ key: string; component?: string }> };
+      const component = p3.issues.find((i) => i.key === key)?.component;
+      const prompt = (await pc.issuePrompt(root, key)) as { source?: string; template?: string; text?: string };
       // RF-E08/B08 (bloco 1 dos RF restantes): the change sets since the last commit (none in a fresh
       // folder) and the issue's Co-Dev usage (no turns yet), through the real commands
       const sets = await tauriGitExtras().changeSets(root);
       await pc.apply(root, { op: "delete_issue", key });
-      const out = { empty: p0.issues.length === 0, moved: p2.issues.find((i) => i.key === key)?.state, refused: refused.code, overridable: refused.overridable, activity: detail.activity.map((a) => a.kind), usageTurns: detail.usage?.turns, changeSets: sets.length, template: prompt.source === "builtin" && !!prompt.template?.includes("{{id}}") };
-      if (out.moved !== "progress" || out.refused !== "step" || out.overridable !== true || !out.activity.includes("moved") || out.usageTurns !== 0 || out.changeSets !== 0 || !out.template) throw new Error("project store: " + JSON.stringify(out));
+      const out = { empty: p0.issues.length === 0, moved: p2.issues.find((i) => i.key === key)?.state, refused: refused.code, overridable: refused.overridable, activity: detail.activity.map((a) => a.kind), usageTurns: detail.usage?.turns, changeSets: sets.length, template: prompt.source === "builtin" && !!prompt.template?.includes("{{id}}"), component, inPrompt: /^(Component|Componente): orders-api$/m.test(prompt.text ?? "") };
+      if (out.component !== "orders-api" || !out.inPrompt || out.moved !== "progress" || out.refused !== "step" || out.overridable !== true || !out.activity.includes("moved") || out.usageTurns !== 0 || out.changeSets !== 0 || !out.template) throw new Error("project store: " + JSON.stringify(out));
       return out;
     });
     // ADR-0014 P2: a commit the app makes on an issue's branch is linked to it by the branch's name (the subject cites
@@ -1255,6 +1258,19 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const cStatus = await inv("deploy_canary_status", { root, target: target("staging"), version: plan.version, period: "15m", deployments: ["web"] }) as { verdict: string; found: unknown[]; points: Array<{ id: string; status: string; summary: string }>; abortCommands: string[] };
         const cProm = await inv("deploy_canary_promote", { root, planId: cp0.id, period: "15m", confirm: null, reason: "self-test", waivers: [], canaryWaivers: [] }).then(() => "promoted", (e) => String(e));
         const cAbort = await inv("deploy_canary_abort", { root, target: target("staging"), version: plan.version, reason: "self-test" }).then((g) => `gone:${(g as string[]).join(",")}`, (e) => String(e));
+        /* ADR-0015: o blue-green contra o MESMO kubeconfig vazio. Sem cluster nada se prepara nem muda de lado: o plano vem
+           bloqueado, prepará-lo é recusado antes de qualquer auditoria, o estado diz que o cluster não respondeu (nunca «não
+           há»), mandar o tráfego audita a decisão antes de tentar e falha, e voltar atrás e deitar fora também. Concluir
+           falha antes do rollout, e o registo di-lo. */
+        const said = (x: Promise<unknown>): Promise<string> => x.then((v) => "ok:" + JSON.stringify(v), (e) => String(e));
+        const gPlan = await inv("deploy_green_plan", { planId: cp0.id }) as { blocked: string | null; workloads: unknown[] };
+        const gStart = await said(inv("deploy_green_start", { root, planId: cp0.id, reason: "self-test", waivers: [] }));
+        const gStatus = await said(inv("deploy_green_status", { root, target: target("staging"), period: "15m", deployments: ["web"] }));
+        const gSwitch = await said(inv("deploy_green_switch", { root, planId: cp0.id, confirm: null, reason: "self-test", waivers: [] }));
+        const gProd = await said(inv("deploy_green_switch", { root, planId: prod.id, confirm: null, reason: "x", waivers: [] }));
+        const gBack = await said(inv("deploy_green_back", { root, target: target("staging"), reason: null }));
+        const gDiscard = await said(inv("deploy_green_discard", { root, target: target("staging"), reason: null }));
+        const gFinish = await inv("deploy_green_finish", { root, planId: cp0.id, confirm: null, reason: "self-test", waivers: [] }) as { ok: boolean; failedStep: string | null };
         /* NOTAS-r23 ponto 4: as credenciais curtas do Vault. Declaradas no projecto e sem Vault para as emitir, a
            verificação «credentials» FALHA, bloqueia (nenhuma excepção a levanta) e o rollout é recusado no Rust: nunca
            volta em silêncio ao kubeconfig do humano. Sem as declarar, fica «skipped» (é o plano lá de cima). */
@@ -1278,11 +1294,17 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
           /* começar um canary bloqueado nunca é auditado (nada correu); abortar é auditado ANTES de tentar */
           startAudited: deployCalls.includes("canary-start"), abortAudited: deployCalls.includes("canary-abort"),
         };
+        const green = {
+          blocked: (gPlan.blocked ?? "").slice(0, 60), workloads: gPlan.workloads.length, start: gStart.slice(0, 60), status: gStatus.slice(0, 60),
+          switch: gSwitch.slice(0, 60), prod: gProd.slice(0, 60), back: gBack.slice(0, 60), discard: gDiscard.slice(0, 60), finish: `${gFinish.ok}:${gFinish.failedStep}`,
+          startAudited: deployCalls.includes("green-start"),
+          audited: ["green-switch", "green-switch-failed", "green-back", "green-back-failed", "green-discard", "green-discard-failed", "green-finish", "green-finish-failed"].filter((c) => !deployCalls.includes(c)).join(","),
+        };
         const out = {
           version: plan.version.slice(0, 10), issue: plan.issue, secretsFromVault: plan.secretsFromVault, gates: st, hints: plan.gates.filter((g) => g.status === "not_installed").every((g) => !!g.hint),
           stagingBlockers: plan.blockers, prodBlockers: prod.blockers, prodWaivable: prod.waivable, noConfirm: noConfirm.slice(0, 90), unconfirmed: unconfirmed.slice(0, 90), forced: forced.slice(0, 90),
           rec: { ok: rec.ok, failedStep: rec.failedStep, env: rec.env, issue: rec.issue }, records: recs.map((r) => `${r.env}:${r.ok}`), lines: lines.length, audited,
-          leaked: lines.some((l) => /DB_PASSWORD/.test(l)), canary, creds,
+          leaked: lines.some((l) => /DB_PASSWORD/.test(l)), canary, green, creds,
         };
         if (st.version !== "ok" || st.credentials !== "skipped" || plan.issue !== "SELF-9" || plan.secretsFromVault.join() !== "web-env" || st.admission !== "not_connected" || st["secret-check"] !== "not_connected" || !out.hints
           || plan.blockers.length || !prod.blockers.includes("approver") || prod.waivable.includes("approver") || prod.waivable.includes("staging") || !/blocked by/.test(noConfirm)
@@ -1291,6 +1313,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
           || !canary.blocked || canary.workloads || canary.start === "started" || !/share/.test(canary.badShare)
           || canary.verdict !== "unknown" || canary.found || canary.point !== "pods:not_connected" || canary.abortCommands !== 1
           || !/there is no canary of/.test(canary.promote) || canary.abort === "gone:" || canary.startAudited || !canary.abortAudited
+          || !green.blocked || green.workloads || green.startAudited || green.audited || green.finish !== "false:blue side"
+          || [green.start, green.status, green.switch, green.prod, green.back, green.discard].some((x) => x.startsWith("ok:")) || !/blocked by/.test(green.prod)
           || creds.status !== "failed" || !creds.blocks || creds.waivable || !/credentials/.test(creds.rollout)) throw new Error("deploy: " + JSON.stringify(out));
         return out;
       } finally {
@@ -2625,13 +2649,16 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const msgs = document.getElementById("ag-msgs")?.textContent ?? "";
       const audited = (await acpRows()).length - audit0;
       const okRow = (await acpRows()).some((r) => r.includes("dxtutor-fake-agent/gemini --acp") && /"ok"/.test(r));
+      /* ADR-0010 A2b: the decision about the blocks is a row of its own, with the agent and the file */
+      const reviewRow = (await projectClient().audit(root, null) as Array<{ tool: string | null; call: string | null; path: string | null; outcome: string | null; command: string | null }>)
+        .filter((r) => r.tool === "acp" && r.call === "hunks.review" && r.path === "hello.txt").map((r) => `${r.outcome}: ${r.command}`).pop() ?? null;
       const slot = codevSessions.slots().find((x) => x.selected);
       const inSessions = (services.codevWork?.slots() ?? []).length;
       out = {
         offAccount, settings, offered, menu: menu.slice(0, 200), chip, cmdOk, startCmd, asked, gateText, inReview, before, after, ended,
         prompt: prompt.prompt?.map((p) => p.text).join(" ")?.slice(0, 200), perm: prompt.perm, writeErr: prompt.write?.error ?? null,
         account: /tua conta|your account/.test(msgs), fakeText: msgs.includes("Fake gemini: writing hello.txt."),
-        audited, okRow, slot: slot ? { session: slot.session, running: slot.running } : null, inSessions,
+        audited, okRow, reviewRow, slot: slot ? { session: slot.session, running: slot.running } : null, inSessions,
       };
     } finally {
       codevEngine.agentReset();
@@ -2643,7 +2670,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (out.offAccount !== null || !/Gemini/.test(String(out.settings)) || !out.offered || !/tua conta|your account/.test(String(out.chip))
       || !out.cmdOk || !String(out.startCmd).includes("dxtutor-fake-agent/gemini --acp") || !out.asked || !out.inReview || out.before !== ""
       || out.after !== "hello from the fake agent\n" || !out.ended || !String(out.prompt).includes("hello.txt") || (out.perm as { optionId?: string } | undefined)?.optionId !== "y"
-      || out.writeErr !== null || !out.account || !out.fakeText || (out.audited as number) < 2 || !out.okRow
+      || out.writeErr !== null || !out.account || !out.fakeText || (out.audited as number) < 2 || !out.okRow || out.reviewRow !== "allowed: agent gemini-cli: 1 accepted, 0 rejected"
       || !String((out.slot as { session?: string } | null)?.session ?? "").startsWith("codev-acp:") || (out.inSessions as number) < 1)
       throw new Error("acpEngine: " + JSON.stringify(out));
     return out;

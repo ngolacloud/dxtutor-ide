@@ -10,6 +10,7 @@ import { hlLine } from "../src/features/syntax";
 
 type W = Window & Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any -- a janela do harness
 let w: W;
+let ED: NonNullable<typeof import("../src/app/services").services.editor>; // o editor da cadeia do bootApp (U7p14)
 let FB: typeof import("../src/features/lsp/fallback");
 
 const PY = "import os\n\n\ndef compute_total(values):\n    # soma\n    return sum(values)\n";
@@ -29,6 +30,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 beforeEach(async () => {
   w = (await bootApp()) as unknown as W;
+  ED = (await import("../src/app/services")).services.editor!;
   FB = await import("../src/features/lsp/fallback");
 });
 afterEach(() => {
@@ -61,7 +63,7 @@ describe("realce sem extensão: a gramática que vem com o dxtutor", () => {
     open("src/calc.py", PY);
     await FB.fallbackHighlighter.idle();
     vi.spyOn((await import("../src/app/services")).services.ext!, "highlight").mockImplementation(((_ext: string, lines: string[]) => lines.map(() => '<span class="ty">vsx</span>')) as never);
-    w.paintEd(w.ROOT + "src/calc.py");
+    ED.paintEd(w.ROOT + "src/calc.py");
     expect(document.querySelector("#ed-hl > .l")!.innerHTML).toBe('<span class="ty">vsx</span>');
   });
 

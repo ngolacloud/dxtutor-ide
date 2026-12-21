@@ -98,6 +98,20 @@ export const PROJECT_NOTES: FeatureNotes = {
       covers: ["pj-col", "pj-move"],
     },
     {
+      title: "Componente do Studio na issue",
+      where: ["Project › painel da issue › campo «Component»"],
+      what:
+        "Diz a que componente do desenho (Studio de arquitectura) a issue pertence. O backlog gerado a partir do Studio preenche-o; podes mudá-lo no painel da issue. O Co-Dev recebe-o no prompt, com o ramo, o épico e os ficheiros, e a pesquisa do quadro também o encontra.",
+      howTo: ["Abre a issue.", "Escreve o nome do componente no campo «Component» (vazio = nenhum)."],
+      flow: [
+        "O campo manda `update_issue` com `component` (coluna `issues.component`, migração 25); o `/backlog` grava nela o `component` de cada issue do rascunho, que antes ia como uma linha da descrição.",
+        "A migração 25 copiou para a coluna a linha «Componente do Studio: …» das issues que já existiam, sem mexer na descrição.",
+        "O bloco «Ligações da issue» do prompt (`project_issue_prompt`) escreve «Componente: …».",
+      ],
+      limits: ["É um nome livre: mudar o nome de um componente no Studio não muda as issues."],
+      covers: ["pj-field"],
+    },
+    {
       title: "Trabalhar com o Co-Dev no método",
       where: ["Project › painel da issue › «Work on it with Co-Dev»"],
       what:

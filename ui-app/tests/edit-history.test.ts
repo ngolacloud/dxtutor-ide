@@ -56,6 +56,7 @@ describe("o histórico (puro)", () => {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let w: any;
+let ED: NonNullable<typeof import("../src/app/services").services.editor>; // o editor da cadeia do bootApp (U7p14)
 const KEY = () => w.ROOT + "crates/lexer/src/lib.rs";
 const ta = () => document.getElementById("ed-ta") as HTMLTextAreaElement;
 function type(next: string, caret = next.length): void {
@@ -74,6 +75,7 @@ const key = (k: string, o: KeyboardEventInit = {}) => {
 describe("no editor: Ctrl+Z, Ctrl+Shift+Z e Ctrl+Y", () => {
   beforeEach(async () => {
     w = await bootApp();
+    ED = (await import("../src/app/services")).services.editor!;
     w.openPath(KEY());
   });
 
@@ -105,7 +107,7 @@ describe("no editor: Ctrl+Z, Ctrl+Shift+Z e Ctrl+Y", () => {
   it("uma mudança feita por outro caminho (o Co-Dev, o disco) também se anula", () => {
     const orig = w.FS[KEY()].content as string;
     w.FS[KEY()].content = orig.replace("pub", "pub(crate)");
-    w.paintEd(KEY());
+    ED.paintEd(KEY());
     key("z");
     expect(w.FS[KEY()].content).toBe(orig);
   });

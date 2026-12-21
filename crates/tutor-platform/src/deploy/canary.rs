@@ -127,7 +127,12 @@ pub struct Analysis {
     pub notes: String,
 }
 
-fn kube_json(t: &Tools, target: &Target, root: &Path, args: &[&str]) -> Result<Json, String> {
+pub(super) fn kube_json(
+    t: &Tools,
+    target: &Target,
+    root: &Path,
+    args: &[&str],
+) -> Result<Json, String> {
     let o = kubectl(t, target, args, root, None);
     if o.code != 0 {
         let e = format!("{}{}", o.stderr.trim(), o.stdout.trim());
@@ -138,7 +143,7 @@ fn kube_json(t: &Tools, target: &Target, root: &Path, args: &[&str]) -> Result<J
 }
 
 /// `spec.template.metadata.labels` of a Deployment document.
-fn pod_labels(v: &serde_norway::Value) -> BTreeMap<String, String> {
+pub(super) fn pod_labels(v: &serde_norway::Value) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     let labels = v
         .get("spec")
@@ -157,7 +162,7 @@ fn pod_labels(v: &serde_norway::Value) -> BTreeMap<String, String> {
 
 /// The namespace's Services, each with its selector; a Service without a selector (an ExternalName, or one
 /// with hand-made Endpoints) selects nothing and is left out.
-fn services(
+pub(super) fn services(
     t: &Tools,
     target: &Target,
     root: &Path,
@@ -200,12 +205,15 @@ fn service_for(
         .map(|(n, _)| n.clone())
 }
 
-fn canary_doc(
+/// The Deployment of `v` under another name, with `replicas` pods and `label` = the version on it and on its
+/// pods — the canary's, and the green side's of [`super::green`].
+pub(super) fn side_doc(
     v: &serde_norway::Value,
-    canary: &str,
+    name: &str,
     replicas: u32,
+    label: &str,
     version: &str,
-) -> Result<String, String> {
+) -> Result<serde_norway::Value, String> {
     use serde_norway::{Mapping, Value};
     let mut v = v.clone();
     let m = v
@@ -216,7 +224,7 @@ fn canary_doc(
         .or_insert_with(|| Value::Mapping(Mapping::new()))
         .as_mapping_mut()
         .ok_or("metadata is not a mapping")?;
-    meta.insert(Value::from("name"), Value::from(canary));
+    meta.insert(Value::from("name"), Value::from(name));
     // the namespace comes from the command (`-n`), never from the document
     meta.remove(Value::from("namespace"));
     let labels = meta
@@ -224,7 +232,7 @@ fn canary_doc(
         .or_insert_with(|| Value::Mapping(Mapping::new()))
         .as_mapping_mut()
         .ok_or("metadata.labels is not a mapping")?;
-    labels.insert(Value::from(LABEL), Value::from(version));
+    labels.insert(Value::from(label), Value::from(version));
     let anns = meta
         .entry(Value::from("annotations"))
         .or_insert_with(|| Value::Mapping(Mapping::new()))
@@ -250,8 +258,17 @@ fn canary_doc(
         .or_insert_with(|| Value::Mapping(Mapping::new()))
         .as_mapping_mut()
         .ok_or("spec.template.metadata.labels is not a mapping")?;
-    tmpl_labels.insert(Value::from(LABEL), Value::from(version));
-    serde_norway::to_string(&v)
+    tmpl_labels.insert(Value::from(label), Value::from(version));
+    Ok(v)
+}
+
+fn canary_doc(
+    v: &serde_norway::Value,
+    canary: &str,
+    replicas: u32,
+    version: &str,
+) -> Result<String, String> {
+    serde_norway::to_string(&side_doc(v, canary, replicas, LABEL, version)?)
         .map_err(|e| format!("the canary manifest could not be written: {e}"))
 }
 
@@ -560,6 +577,54 @@ pub fn start(
     Ok(())
 }
 
+/// The pods of one Deployment in a `get pods` answer: how many are ready, the restarts, and the states the
+/// cluster words as a problem.
+pub(super) fn pods_of(pods: &Json, deployment: &str) -> (u32, u32, Vec<String>) {
+    let mut ready = 0;
+    let mut restarts = 0;
+    let mut states: Vec<String> = vec![];
+    for p in pods["items"].as_array().into_iter().flatten() {
+        let owned = p["metadata"]["ownerReferences"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|o| {
+                o["name"]
+                    .as_str()
+                    .is_some_and(|n| n.starts_with(&format!("{deployment}-")))
+            });
+        if !owned {
+            continue;
+        }
+        let conds = p["status"]["conditions"].as_array();
+        let is_ready = conds
+            .into_iter()
+            .flatten()
+            .any(|c| c["type"].as_str() == Some("Ready") && c["status"].as_str() == Some("True"));
+        if is_ready {
+            ready += 1;
+        }
+        for c in p["status"]["containerStatuses"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            restarts += c["restartCount"].as_u64().unwrap_or(0) as u32;
+            if let Some(r) = c["state"]["waiting"]["reason"].as_str() {
+                if !states.contains(&r.to_string()) {
+                    states.push(r.to_string());
+                }
+            }
+            if let Some(r) = c["state"]["terminated"]["reason"].as_str() {
+                if r != "Completed" && !states.contains(&r.to_string()) {
+                    states.push(r.to_string());
+                }
+            }
+        }
+    }
+    (ready, restarts, states)
+}
+
 /// The canaries of this version in the namespace, as the CLUSTER has them (so one left behind by an IDE
 /// that was closed is found too), with their pods.
 pub fn found(t: &Tools, root: &Path, target: &Target, version: &str) -> Result<Vec<Found>, String> {
@@ -604,47 +669,7 @@ pub fn found(t: &Tools, root: &Path, target: &Target, version: &str) -> Result<V
             .to_string();
         let deployment = canary.strip_suffix(SUFFIX).unwrap_or(&canary).to_string();
         let desired = d["spec"]["replicas"].as_u64().unwrap_or(0) as u32;
-        let mut ready = 0;
-        let mut restarts = 0;
-        let mut states: Vec<String> = vec![];
-        for p in pods["items"].as_array().into_iter().flatten() {
-            let owned = p["metadata"]["ownerReferences"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .any(|o| {
-                    o["name"]
-                        .as_str()
-                        .is_some_and(|n| n.starts_with(&format!("{canary}-")))
-                });
-            if !owned {
-                continue;
-            }
-            let conds = p["status"]["conditions"].as_array();
-            let is_ready = conds.into_iter().flatten().any(|c| {
-                c["type"].as_str() == Some("Ready") && c["status"].as_str() == Some("True")
-            });
-            if is_ready {
-                ready += 1;
-            }
-            for c in p["status"]["containerStatuses"]
-                .as_array()
-                .into_iter()
-                .flatten()
-            {
-                restarts += c["restartCount"].as_u64().unwrap_or(0) as u32;
-                if let Some(r) = c["state"]["waiting"]["reason"].as_str() {
-                    if !states.contains(&r.to_string()) {
-                        states.push(r.to_string());
-                    }
-                }
-                if let Some(r) = c["state"]["terminated"]["reason"].as_str() {
-                    if r != "Completed" && !states.contains(&r.to_string()) {
-                        states.push(r.to_string());
-                    }
-                }
-            }
-        }
+        let (ready, restarts, states) = pods_of(&pods, &canary);
         out.push(Found {
             canary,
             deployment,
@@ -754,7 +779,8 @@ pub fn analyse(
         },
     );
     // errors, from the project's metrics source
-    a.points.push(errors_point(t, root, period, deployments));
+    a.points
+        .push(errors_point(t, root, period, deployments, true));
     let failed: Vec<String> = a
         .points
         .iter()
@@ -787,7 +813,16 @@ pub fn analyse(
     a
 }
 
-fn errors_point(t: &Tools, root: &Path, period: &str, deployments: &[String]) -> Point {
+/// The error rate the project's metrics give over the period. `canary`: read the canary alone when the project
+/// declares how; otherwise the Service as a whole (which, after a blue-green switch, IS the new version).
+pub(super) fn errors_point(
+    t: &Tools,
+    root: &Path,
+    period: &str,
+    deployments: &[String],
+    canary: bool,
+) -> Point {
+    let split = canary;
     let l = match crate::metrics::live(t.store, root) {
         Ok(l) => l,
         Err(u) => {
@@ -795,7 +830,8 @@ fn errors_point(t: &Tools, root: &Path, period: &str, deployments: &[String]) ->
                 id: "errors".into(),
                 status: Status::NotConnected,
                 summary: if u.notes == "not connected" {
-                    "no metrics source connected: nothing reads what the canary is doing".into()
+                    "no metrics source connected: nothing reads what the new version is doing"
+                        .into()
                 } else {
                     format!("metrics: {}", u.notes)
                 },
@@ -823,7 +859,11 @@ fn errors_point(t: &Tools, root: &Path, period: &str, deployments: &[String]) ->
     let (mut lines, mut queries, mut over, mut unknown) = (vec![], vec![], vec![], vec![]);
     for s in mine {
         let allowed = 1.0 - s.objective / 100.0;
-        let canary = s.canary_errors.as_deref().zip(s.canary_total.as_deref());
+        let canary = s
+            .canary_errors
+            .as_deref()
+            .zip(s.canary_total.as_deref())
+            .filter(|_| split);
         let (q_err, q_tot, whose) = match canary {
             Some((e, tt)) => (e, tt, "the canary"),
             None => (
@@ -853,7 +893,7 @@ fn errors_point(t: &Tools, root: &Path, period: &str, deployments: &[String]) ->
                         }
                     }
                 }
-                if canary.is_none() {
+                if split && canary.is_none() {
                     lines.push(format!(
                         "{}: these numbers are both versions — declare canaryErrors and canaryTotal in {} to read the canary alone",
                         s.name,

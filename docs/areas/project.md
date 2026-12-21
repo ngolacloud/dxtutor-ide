@@ -52,6 +52,10 @@ o mesmo nome substitui-as) e duas ferramentas do anfitrião (`src-tauri/src/back
   depois dos change sets do Co-Dev, os ficheiros que os commits ligados mudaram de facto, relativos ao projecto e só
   os dele (no workspace H2); fora de um repositório, ou com um commit desconhecido, nada. Os testes por issue já vinham
   dos commits ligados (o Process).
+- **O componente do Studio** (P4a, Q3 fase 4): `issues.component` (migração 25, que copiou a linha «Componente do
+  Studio: …» das descrições antigas e as deixou como estavam). Preenche-o o `/backlog` (`DraftIssue.component`) ou o
+  campo «Component» do painel (`update_issue`); vai no bloco «Ligações da issue» do prompt. É um nome livre: o desenho
+  vive fora do Project (Q6).
 - Testes: `cargo test -p tutor-board` (ramo, ramo registado, assunto, sem Project), `cargo test -p dxtutor-ide --lib
   board:: issue_prompt` (repositórios reais), `cargo test -p tutor-eval gitwork::`, `tests/project.test.ts` e o passo
   `projectLinkHead` do auto-teste.

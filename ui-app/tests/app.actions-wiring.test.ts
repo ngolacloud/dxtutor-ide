@@ -64,10 +64,11 @@ describe("cablagem das acções partilhadas (U5b)", () => {
     expect(SM.SLINK).toBe("");
   });
 
-  it("os payloads de várias partes chegam com os mesmos tipos (caminho + linha numérica)", () => {
+  it("os payloads de várias partes chegam com os mesmos tipos (caminho + linha numérica)", async () => {
     const calls: unknown[][] = [];
     w.openPath = (...a: unknown[]) => calls.push(a);
-    w.gotoLine = (...a: unknown[]) => calls.push(["gotoLine", ...a]);
+    const { services } = await import("../src/app/services");
+    services.editor!.gotoLine = (...a: unknown[]) => { calls.push(["gotoLine", ...a]); };
     /* os resultados da pesquisa e o Outline têm listeners próprios desde o ADR-0006 (R2b/R2c, data-p/data-on;
        provados em search.r2b.test.ts e outline.r2c.test.ts): aqui fica o caminho+linha do Problems */
     document.body.insertAdjacentHTML("beforeend", `<div class="prob" data-action="diagnostics:open" data-on='["dxtutor/src/lib.rs",12]'></div>`);

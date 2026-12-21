@@ -101,7 +101,7 @@ Oito passos — Destino, Identidade, Segredos, Verificações, Estratégia, Apro
   (trivy/grype), secrets, secret-check (`dx-secret-check`: «not available» até a imagem existir), drift (IaC do
   ambiente: `iac::drift`), admission (`apply --dry-run=server`), slo («not connected»), window (janelas UTC), migrations,
   staging (produção: saudável e com esta versão) e approver.
-- Rollout (rolling, ou o canary abaixo; blue-green depois): namespace, `apply -f -` sem os Secrets, anotação
+- Rollout (rolling, ou o canary e o blue-green abaixo): namespace, `apply -f -` sem os Secrets, anotação
   `dxtutor.io/version`, `rollout status`; linhas pelo `deploy://output`. Auditado antes e com o resultado; registo na
   base do Project (migração 11, `deploys`), que alimenta a coluna «environments» do ciclo de vida do commit (F3).
 - Testes: `cargo test -p tutor-platform deploy` (kubectl e gh falsos por scripts, repositório git real),
@@ -136,6 +136,26 @@ pod, atrás do Service que já serve o workload. Regras, todas no Rust:
   deploy::canary` (cluster falso: a aceitação de 1 pod em 4, cada recusa, o veredicto, o abort), `tests/deploy.test.ts`
   e o passo `deploy` do auto-teste (sem cluster: o plano bloqueado, começar recusado SEM auditoria, promover recusado
   por não haver canary, e o abort auditado antes de tentar).
+
+### Blue-green (ADR-0015, `tutor_platform::deploy::green`)
+
+A versão nova inteira num Deployment à parte (`<nome>-dxt-green`, com os pods que o blue tem agora), igual ao manifesto
+salvo UM rótulo dos pods: um que todos os Services em frente do workload seleccionam, com outro valor (`<valor>-dxt-green`).
+Sem tráfego até o humano o mandar, e o tráfego muda por um campo do selector. Regras, todas no Rust:
+- **Mandar o tráfego** (`may_switch`): todos os pods prontos e da versão do plano, sem excepção possível, e a porta do
+  deploy (produção: motivo e `production`). O patch leva um `test` do valor que substitui; se um Service falha, os que já
+  mudaram voltam. **Voltar atrás** não tem porta nem plano. **Deitar fora** é recusado enquanto algum Service lhe manda
+  tráfego (lido dos próprios Services, não da anotação).
+- **Concluir** (`Way::Green` do `roll`): `settle` — com o tráfego no green, `apply` de tudo menos os Services mudados,
+  espera pelo blue, os Services voltam — e só depois o `rollout` normal (que regista) e o apagar do green. Uma falha no
+  `settle` fica no registo como passo «blue side» e o tráfego fica no green.
+- **Recusas** (`Refusal`): `no-stable`, `no-service`, `no-label`, `network-policy` (também quando não se lêem),
+  `label-too-long`, `shared-volume`, `other-workload`, `other-namespace`, `name-taken`, `canary-running`, `bad-manifest`.
+- **O cluster é a verdade:** rótulo `dxtutor.io/green=<12 hex>` e a anotação `dxtutor.io/green-switch` (validada: o que não
+  são nomes do Kubernetes nunca chega a um comando).
+- O plano mostra-se com o `deploy::kept` (sem veredicto: só lê); o que escreve passa pelo `check` com as excepções.
+- Comandos: `commands/deploy_green.rs` (7). Testes: `cargo test -p tutor-platform deploy::green` (cluster falso que GUARDA o
+  estado: a ordem prova-se), `tests/deploy.test.ts` e o passo `deploy` do auto-teste (sem cluster).
 
 ### Credenciais curtas do Vault para o cluster (NOTAS-r23 ponto 4, `tutor_platform::deploy::creds`)
 

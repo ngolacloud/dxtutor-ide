@@ -13,7 +13,6 @@ declare global {
   const hoodCmd: () => void;
   const openGraph: (h?: string) => void;
   const runTask: (c: string) => unknown;
-  const selText: () => string;
   const setLocale: (l: string) => void;
   const togglePanel: () => void;
   const toggleSide: () => void;

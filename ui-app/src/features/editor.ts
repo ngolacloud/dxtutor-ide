@@ -6,12 +6,9 @@
    `paintEd` (gutter + realce `hlLine` + minimapa a partir de `diagnostics`), e os
    ajudantes da barra de estado `gotoLine`/`stPos`/`stLang`/`edCmd`/`selText`.
 
-   Fronteira: a feature é DONA destas sete peças. Os CONSUMIDORES ficam no monólito e
-   lêem por nome livre (global): `paintEd` (app.ts `refresh` + v6.ts error-lens),
-   `gotoLine` (outline/diagnósticos-openPath/palette/menus), `stLang`/`stPos`
-   (app.ts `show`/`refresh`), `edCmd`/`selText` (menus Edit/Selection + v6). `VIEW.file`
-   nasce em app.ts (registo de kinds de tab) e fica lá como SHIM:
-   `VIEW.file=(t,host)=>window.renderFileView(t,host)`.
+   Fronteira: a feature é DONA destas sete peças e já não publica nada no `window` (ADR-0011, U7p14). Quem avalia
+   antes dela (workspace, separadores, paleta, explorador) e as pontes lêem `paintEd`/`gotoLine`/`stPos`/`selText`
+   pelo registo `services.editor`, no acto; os outros importam-nas.
 
    Decorador: app.ts envolve `stLang` com `blame` (secção v3). Como `stLang` passa a ser
    `window.stLang`, essa reatribuição fica window-backed e envolve a função da feature.
@@ -225,12 +222,12 @@ function paintEd(p:string){lastPainted=p;editHistory.observe(p,FS[p].content);co
   const ov=editorOverlay.get(),wrap=$('#ed-hl')!.parentElement;if(ov&&wrap)ov.decorate(p,{wrap,hl:$('#ed-hl')!,gut:$('#ed-gut')!},v??null);annotateLine();}
 
 /* ───── ajudantes da barra de estado ───── */
-function gotoLine(n:number){const ta=$('#ed-ta') as HTMLTextAreaElement|null;if(!ta)return;const ls=ta.value.split('\n');n=Math.max(1,Math.min(ls.length,n|0));let o=0;for(let i=0;i<n-1;i++)o+=ls[i].length+1;ta.focus({preventScroll:true});ta.setSelectionRange(o,o+ls[n-1].length);$('#ebody')!.scrollTop=Math.max(0,(n-1)*22-90);stPos();}
-function stPos(){const ta=$('#ed-ta') as HTMLTextAreaElement|null,el=$('#st-pos');if(!el)return;if(!ta){el.textContent='';return;}const b=ta.value.slice(0,ta.selectionStart).split('\n');el.textContent=`Ln ${b.length}, Col ${b[b.length-1].length+1}`;annotateLine();}
+export function gotoLine(n:number){const ta=$('#ed-ta') as HTMLTextAreaElement|null;if(!ta)return;const ls=ta.value.split('\n');n=Math.max(1,Math.min(ls.length,n|0));let o=0;for(let i=0;i<n-1;i++)o+=ls[i].length+1;ta.focus({preventScroll:true});ta.setSelectionRange(o,o+ls[n-1].length);$('#ebody')!.scrollTop=Math.max(0,(n-1)*22-90);stPos();}
+export function stPos(){const ta=$('#ed-ta') as HTMLTextAreaElement|null,el=$('#st-pos');if(!el)return;if(!ta){el.textContent='';return;}const b=ta.value.slice(0,ta.selectionStart).split('\n');el.textContent=`Ln ${b.length}, Col ${b[b.length-1].length+1}`;annotateLine();}
 /* o nome da linguagem vem do registo de linguagens (pelo nome do ficheiro, a extensão ou o shebang) */
 function stLang(){const t=tabOf(cur);$('#st-lang')!.textContent=t&&t.path?(languageFor(t.path,FS[t.path]?.content)?.name||'Texto'):'';stPos();}
 export function edCmd(c:string){const ta=$('#ed-ta') as HTMLTextAreaElement|null;if(!ta){toast('Abre um ficheiro primeiro');return;}ta.focus();if(c==='selectAll')ta.select();else if(c==='line'){const b=ta.value.slice(0,ta.selectionStart).split('\n').length;gotoLine(b);}else if(c==='undo'||c==='redo')undoRedo(c==='redo');else{document.execCommand(c);ta.oninput?.(new InputEvent('input'));}}
-function selText(){const ta=$('#ed-ta') as HTMLTextAreaElement|null;return ta?ta.value.slice(ta.selectionStart,ta.selectionEnd):'';}
+export function selText(){const ta=$('#ed-ta') as HTMLTextAreaElement|null;return ta?ta.value.slice(ta.selectionStart,ta.selectionEnd):'';}
 
 /* ── publicação no window: nomes que o resíduo (app.ts refresh/show, v6.ts error-lens,
    outline/diagnósticos/palette/menus) e os onclick inline resolvem como globais.
@@ -240,9 +237,9 @@ function selText(){const ta=$('#ed-ta') as HTMLTextAreaElement|null;return ta?ta
    Error Lens.
    BUG PRÉ-EXISTENTE (reportado, não corrigido aqui): as chamadas internas do editor
    (renderFileView/oninput) usam a base, por isso estas marcas só aparecem quando alguém
-   chama o `window.paintEd` — desde a extracção do editor (923a2a5); antes, no app.ts, o
+   chama o `services.editor.paintEd` (era `window.paintEd`) — desde a extracção do editor (923a2a5); antes, no app.ts, o
    paintEd era `window.paintEd` e as chamadas internas passavam pela versão decorada. */
-function paintEdFull(p: string): void {
+export function paintEdFull(p: string): void {
   paintEd(p);
   const gut = $('#ed-gut'), hl = $('#ed-hl'); if (!gut || !hl) return;
   /* breakpoints, the debugger line and Error Lens use real line numbers: skipped while the overlay shows proposed lines */
@@ -276,7 +273,8 @@ function blame(): void{const BG=window as unknown as { GIT: { order: string[]; c
 function stLangWithBlame(): void { stLang(); blame(); }
 /* e corre a cada mudança do workspace (era o fim do subscritor do app.ts) */
 bus.on('workspace:changed',()=>{blame();});
-Object.assign(window, { paintEd: paintEdFull, gotoLine, stPos, blame, selText });
+/* quem avalia antes do editor, e as pontes, lêem-no pelo registo (ADR-0011, U7p14 — eram globais no window) */
+services.editor = { paintEd: paintEdFull, gotoLine, stPos, selText };
 /* registo da vista pela própria feature (ADR-0004, U4j2 — era um shim no app.ts) */
 VIEW.file = (t, host) => renderFileView(t as { path: string }, host);
 

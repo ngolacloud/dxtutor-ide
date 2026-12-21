@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { gateTone, preflightGates, secretGates, stepGates, stepTone, stillBlocking } from "../src/features/deploy/domain/rules";
 import { makeDeploy } from "../src/features/deploy/application/deploy-service";
 import type { ApprovalRequest, DeployPort } from "../src/features/deploy/application/ports";
-import type { CanaryAnalysis, CanaryPlan, DeployPlan, DeployRecord, Gate } from "../src/features/deploy/domain/types";
+import type { CanaryAnalysis, CanaryPlan, DeployPlan, DeployRecord, Gate, GreenPlan, GreenState } from "../src/features/deploy/domain/types";
 import { tauriDeploy } from "../src/features/deploy/infrastructure/tauri";
 import { renderDeploy } from "../src/features/deploy/ui/view";
 import { envStage, lifecycleOf } from "../src/features/scm/domain/lifecycle";
@@ -12,7 +12,9 @@ import { envStage, lifecycleOf } from "../src/features/scm/domain/lifecycle";
  * «production» escrito), o rollout com as linhas e o registo; e o registo no ciclo de vida do commit (F3).
  * O canary (NOTAS-r23 ponto 4): o passo «Estratégia» a sério — o plano diz o que pode ser canary e com que fatia
  * (por número de pods), começá-lo não toca no workload estável, a análise diz o que os pods e as métricas dizem, e
- * promover/abortar são dois passos aprovados. Nenhum comando se escreve aqui: vêm todos do backend. */
+ * promover/abortar são dois passos aprovados.
+ * O blue-green (ADR-0015): a versão nova nasce sem tráfego; mandar o tráfego, voltar atrás, concluir e deitar fora são
+ * passos aprovados, cada um só quando o estado do cluster o permite. Nenhum comando se escreve aqui: vêm todos do backend. */
 
 const g = (id: string, status: Gate["status"], summary = ""): Gate => ({ id, status, summary, detail: "", hint: status === "not_installed" ? `install ${id}` : null });
 const PLAN = (env: string): DeployPlan => {
@@ -46,6 +48,22 @@ const ANA = (verdict: string, blockers: string[], waivable: string[]): CanaryAna
   abortCommands: ["kubectl --context kind-dev -n shop delete deploy -l dxtutor.io/canary=v-0123456789"], notes: "",
 });
 
+/* o que o backend diria do lado green de «web» (3 pods, um Service) */
+const K = "kubectl --context kind-dev -n shop";
+const GPLAN = (planId: string, blocked: string | null = null): GreenPlan => ({
+  planId, env: planId.endsWith("production") ? "production" : "staging", context: "kind-dev", namespace: "shop", version: "0123456789abcdef",
+  workloads: blocked ? [] : [{ deployment: "web", green: "web-dxt-green", replicas: 3, switch: { key: "app", blue: "web", green: "web-dxt-green", services: ["web"] }, doc: "apiVersion: apps/v1\n" }],
+  refusals: blocked ? [{ deployment: "web", code: "shared-volume", why: "web mounts a persistent volume" }] : [], notIncluded: ["Service/web"],
+  commands: [`${K} apply -f -   # web-dxt-green`, `${K} rollout status deploy/web-dxt-green --timeout=180s`], blocked,
+});
+const GSTATE = (phase: string, o: { ready?: boolean; version?: string } = {}): GreenState => ({
+  env: "staging", namespace: "shop", phase, ready: o.ready ?? true,
+  found: phase === "none" ? [] : [{ green: "web-dxt-green", deployment: "web", version: o.version ?? "0123456789ab", desired: 3, ready: o.ready === false ? 2 : 3, restarts: 0, podStates: [], services: ["web"], traffic: phase === "live" ? "green" : "blue" }],
+  points: phase === "none" ? [] : [{ id: "pods", status: o.ready === false ? "failed" : "ok", summary: "web-dxt-green: 3/3 ready", detail: "" }],
+  switchCommands: phase === "waiting" ? [`${K} patch svc web TO-GREEN`] : [], backCommands: phase === "live" ? [`${K} patch svc web TO-BLUE`] : [],
+  finishCommands: phase === "live" ? [`${K} apply -f -   # all but the switched Service(s)`] : [], discardCommands: [`${K} delete deploy web-dxt-green --wait=true`],
+});
+
 describe("domínio", () => {
   it("o que ainda bloqueia com as excepções, e o tom de cada verificação e de cada passo", () => {
     const p = PLAN("production");
@@ -72,7 +90,8 @@ describe("domínio", () => {
   });
 });
 
-function fakes(opts: { approve?: boolean; analysis?: CanaryAnalysis; gate?: Gate } = {}) {
+function fakes(opts: { approve?: boolean; analysis?: CanaryAnalysis; gate?: Gate; phase?: string; greenBlocked?: string; ready?: boolean; greenVersion?: string; greenFails?: string } = {}) {
+  let phase = opts.phase ?? "none";
   const calls: string[] = [];
   const confirms: ApprovalRequest[] = [];
   const toasts: string[] = [];
@@ -108,6 +127,13 @@ function fakes(opts: { approve?: boolean; analysis?: CanaryAnalysis; gate?: Gate
       return REC(planId.endsWith("production") ? "production" : "staging", true);
     },
     canaryAbort: async (root, target, version, reason) => { calls.push(`canaryAbort ${root} ${target.env} ${version} ${reason}`); return ["web-dxt-canary"]; },
+    greenPlan: async (planId) => { calls.push(`greenPlan ${planId}`); return GPLAN(planId, opts.greenBlocked ?? null); },
+    greenStart: async (root, planId, reason, waivers) => { calls.push(`greenStart ${root} ${planId} ${reason} ${JSON.stringify(waivers)}`); out?.(planId, "deployment.apps/web-dxt-green created"); phase = "waiting"; return GPLAN(planId); },
+    greenStatus: async (root, target, period, deployments) => { calls.push(`greenStatus ${root} ${target.env} ${period} ${deployments.join(",")}`); return GSTATE(phase, { ready: opts.ready, version: opts.greenVersion }); },
+    greenSwitch: async (root, planId, confirm, reason, waivers) => { calls.push(`greenSwitch ${root} ${planId} ${confirm} ${reason} ${JSON.stringify(waivers)}`); if (opts.greenFails) throw new Error(opts.greenFails); phase = "live"; },
+    greenBack: async (root, target, reason) => { calls.push(`greenBack ${root} ${target.env} ${reason}`); out?.("", "service/web patched"); phase = "waiting"; return ["web"]; },
+    greenFinish: async (root, planId, confirm, reason, waivers) => { calls.push(`greenFinish ${root} ${planId} ${confirm} ${reason} ${JSON.stringify(waivers)}`); phase = "none"; return REC("staging", true); },
+    greenDiscard: async (root, target, reason) => { calls.push(`greenDiscard ${root} ${target.env} ${reason}`); phase = "none"; return ["web-dxt-green"]; },
   };
   let tabs = 0;
   const d = makeDeploy({
@@ -179,6 +205,13 @@ describe("o adaptador Tauri", () => {
     await port.canaryStatus("/p", { env: "staging", context: "c", namespace: "n" }, "abc", "15m", ["web"]);
     await port.canaryPromote("/p", "id1", "15m", null, "why", [], [{ gate: "errors", reason: "r" }]);
     await port.canaryAbort("/p", { env: "staging", context: "c", namespace: "n" }, "abc", "why");
+    await port.greenPlan("id1");
+    await port.greenStart("/p", "id1", "why", []);
+    await port.greenStatus("/p", { env: "staging", context: "c", namespace: "n" }, "15m", ["web"]);
+    await port.greenSwitch("/p", "id1", "production", "why", []);
+    await port.greenBack("/p", { env: "staging", context: "c", namespace: "n" }, null);
+    await port.greenFinish("/p", "id1", null, "why", []);
+    await port.greenDiscard("/p", { env: "staging", context: "c", namespace: "n" }, null);
     expect(seen).toEqual([
       ["deploy_plan", { root: "/p", target: { env: "staging", context: "c", namespace: "n" } }],
       ["deploy_rollout", { root: "/p", planId: "id1", confirm: "production", reason: "why", waivers: [{ gate: "slo", reason: "r" }] }],
@@ -188,6 +221,13 @@ describe("o adaptador Tauri", () => {
       ["deploy_canary_status", { root: "/p", target: { env: "staging", context: "c", namespace: "n" }, version: "abc", period: "15m", deployments: ["web"] }],
       ["deploy_canary_promote", { root: "/p", planId: "id1", period: "15m", confirm: null, reason: "why", waivers: [], canaryWaivers: [{ gate: "errors", reason: "r" }] }],
       ["deploy_canary_abort", { root: "/p", target: { env: "staging", context: "c", namespace: "n" }, version: "abc", reason: "why" }],
+      ["deploy_green_plan", { planId: "id1" }],
+      ["deploy_green_start", { root: "/p", planId: "id1", reason: "why", waivers: [] }],
+      ["deploy_green_status", { root: "/p", target: { env: "staging", context: "c", namespace: "n" }, period: "15m", deployments: ["web"] }],
+      ["deploy_green_switch", { root: "/p", planId: "id1", confirm: "production", reason: "why", waivers: [] }],
+      ["deploy_green_back", { root: "/p", target: { env: "staging", context: "c", namespace: "n" }, reason: null }],
+      ["deploy_green_finish", { root: "/p", planId: "id1", confirm: null, reason: "why", waivers: [] }],
+      ["deploy_green_discard", { root: "/p", target: { env: "staging", context: "c", namespace: "n" }, reason: null }],
     ]);
     const got: string[] = [];
     port.onOutput((id, l) => got.push(`${id}:${l}`));
@@ -314,9 +354,9 @@ describe("o canary (NOTAS-r23 ponto 4)", () => {
     const draw = (): void => { host.innerHTML = renderDeploy(t as never, f.d.state(), true); };
     await f.d.plan("staging");
     draw();
-    // rolling é o que está escolhido; blue-green não existe e não é clicável
+    // rolling é o que está escolhido; as outras duas estão à mão
     expect(host.querySelector('[data-action="deploy:strategy"][data-on="rolling"] input')?.hasAttribute("checked")).toBe(true);
-    expect(host.querySelector('[data-action="deploy:strategy"][data-on="blue-green"]')).toBeNull();
+    expect(host.querySelector('[data-action="deploy:strategy"][data-on="blue-green"]')).not.toBeNull();
     expect(host.querySelector('[data-action="deploy:rollout"]')).not.toBeNull();
     await f.d.setStrategy("canary");
     draw();
@@ -341,5 +381,109 @@ describe("o canary (NOTAS-r23 ponto 4)", () => {
     draw();
     expect(host.querySelector('[data-action="deploy:promote"]')?.hasAttribute("disabled")).toBe(false);
     expect(host.querySelector(".dp-gate.g-waived")).not.toBeNull();
+  });
+});
+
+describe("o blue-green (ADR-0015)", () => {
+  const t = (k: string, p?: Record<string, string | number>) => (p ? `${k}:${Object.values(p).join(",")}` : k);
+  const seen = (f: ReturnType<typeof fakes>): { text: string; acts: string[]; on: string[] } => {
+    const host = document.createElement("div");
+    host.innerHTML = renderDeploy(t as never, f.d.state(), true);
+    const bs = [...host.querySelectorAll<HTMLButtonElement>('[data-action^="deploy:green-"]')];
+    const name = (b: HTMLButtonElement): string => b.dataset.action!.replace("deploy:green-", "");
+    return { text: host.textContent ?? "", acts: bs.map(name), on: bs.filter((b) => !b.disabled).map(name) };
+  };
+
+  it("o percurso inteiro: preparar sem tráfego, mandar o tráfego, voltar atrás, mandar outra vez e concluir", async () => {
+    const f = fakes();
+    await f.d.plan("staging");
+    await f.d.setStrategy("blue-green");
+    expect(f.calls.slice(-2).sort()).toEqual(["greenPlan plan-staging", "greenStatus /proj staging 15m web"]);
+    expect(seen(f).text).toContain("web-dxt-green · 3 · web (app)");
+    expect(seen(f).text).toContain("greenNotIncluded:Service/web");
+    // o deploy de uma vez deu lugar ao blue-green
+    expect([seen(f).on, seen(f).text.includes("deploy:rollout")]).toEqual([["start"], false]);
+    // nenhum passo fora da vez corre, nem por chamada directa
+    for (const step of [f.d.switchGreen, f.d.backGreen, f.d.finishGreen, f.d.discardGreen]) await step();
+    expect(f.confirms).toHaveLength(0);
+
+    await f.d.startGreen();
+    expect(f.confirms.at(-1)).toMatchObject({ command: GPLAN("plan-staging").commands.join("\n"), destructive: false, confirmText: undefined });
+    expect(f.d.state().lines).toEqual(["deployment.apps/web-dxt-green created"]);
+    expect(seen(f).on).toEqual(["switch", "discard", "refresh"]);
+    expect(seen(f).text).toContain("phWaiting");
+
+    await f.d.switchGreen();
+    expect(f.confirms.at(-1)!.command).toBe(`${K} patch svc web TO-GREEN`);
+    expect(seen(f).on).toEqual(["finish", "back", "refresh"]);
+    // com o tráfego nela, a versão nova não se deita fora
+    await f.d.discardGreen();
+    expect(f.calls.some((c) => c.startsWith("greenDiscard"))).toBe(false);
+
+    await f.d.backGreen();
+    expect(f.confirms.at(-1)!.command).toBe(`${K} patch svc web TO-BLUE`);
+    expect(f.d.state().lines).toEqual(["service/web patched"]);
+    expect(f.d.state().greenState?.phase).toBe("waiting");
+
+    await f.d.switchGreen();
+    await f.d.finishGreen();
+    // o diálogo leva tudo o que vai correr, pela ordem: o blue com o tráfego no green, o rollout, e só depois a limpeza
+    const cmd = f.confirms.at(-1)!.command;
+    expect(cmd.indexOf("all but the switched")).toBeLessThan(cmd.indexOf("without the Secrets"));
+    expect(cmd.trimEnd().endsWith("delete deploy web-dxt-green --wait=true")).toBe(true);
+    expect(f.d.state().record?.ok).toBe(true);
+    expect(f.d.state().greenState?.phase).toBe("none");
+  });
+
+  it("produção: motivo e «production» escrito para mandar o tráfego; voltar atrás nunca espera", async () => {
+    const f = fakes({ phase: "waiting" });
+    await f.d.plan("production");
+    await f.d.setStrategy("blue-green");
+    await f.d.switchGreen();
+    expect(f.confirms).toHaveLength(0);
+    for (const gate of ["sbom", "signature", "vulns", "secret-check", "slo"]) { f.texts.push("reason here"); await f.d.waive(gate); }
+    await f.d.switchGreen();
+    expect(f.confirms.at(-1)).toMatchObject({ destructive: true, reasonRequired: true, confirmText: "production" });
+    expect(f.calls.find((c) => c.startsWith("greenSwitch"))).toContain("plan-production production release 1.4 for SHOP-7 [{");
+    f.d.unwaive("sbom");
+    await f.d.backGreen();
+    expect(f.confirms.at(-1)).toMatchObject({ destructive: false, reasonRequired: false, confirmText: undefined });
+    expect(f.calls.some((c) => c.startsWith("greenBack /proj production"))).toBe(true);
+  });
+
+  it("sem os pods todos prontos, ou com outra versão preparada, o tráfego não muda", async () => {
+    const slow = fakes({ phase: "waiting", ready: false });
+    await slow.d.plan("staging");
+    await slow.d.setStrategy("blue-green");
+    expect(seen(slow).on).toEqual(["discard", "refresh"]);
+    await slow.d.switchGreen();
+    expect(slow.confirms).toHaveLength(0);
+    const other = fakes({ phase: "waiting", greenVersion: "ffff00001111" });
+    await other.d.plan("staging");
+    await other.d.setStrategy("blue-green");
+    expect(seen(other).text).toContain("greenOtherVersion:ffff00001111");
+    expect(seen(other).on).toEqual(["discard", "refresh"]);
+    // deitá-la fora volta a pedir o plano (o nome já está livre)
+    await other.d.discardGreen();
+    expect(other.toasts.at(-1)).toContain("web-dxt-green");
+    expect(seen(other).on).toEqual(["start"]);
+  });
+
+  it("um passo que falha diz porquê e volta a ler o cluster; o que não pode ter green diz-se", async () => {
+    const f = fakes({ phase: "waiting", greenFails: "the Service web was not changed" });
+    await f.d.plan("staging");
+    await f.d.setStrategy("blue-green");
+    await f.d.switchGreen();
+    expect(f.calls.at(-1)).toMatch(/^greenStatus/);
+    expect(f.d.state()).toMatchObject({ error: "the Service web was not changed", busy: null });
+    const b = fakes({ greenBlocked: "no workload can have a green side" });
+    await b.d.plan("staging");
+    await b.d.setStrategy("blue-green");
+    expect([seen(b).on, seen(b).text.includes("shared-volume"), seen(b).text.includes("greenBlocked:")]).toEqual([[], true, true]);
+    await b.d.startGreen();
+    expect(b.confirms).toHaveLength(0);
+    // voltar ao rolling limpa tudo
+    await b.d.setStrategy("rolling");
+    expect([b.d.state().green, b.d.state().greenState]).toEqual([null, null]);
   });
 });
