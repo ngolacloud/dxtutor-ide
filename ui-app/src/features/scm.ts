@@ -224,9 +224,9 @@ bindActions({ ...ACTIONS, ...GIT_ACTIONS });
    distintos (GOTCHA-commit).
    U7p16a (2026-12-21): saíram o `gitInit`, o `changes`, o `commitGit` e o `renderScmPane` (exports abaixo,
    e o `changes` também no `services.scm` para a ponte do Code review, que avalia antes). FICAM aqui o
-   `commit`, o `checkout`, o `gfStart` e o `gfFinish` — o `pair.ts` TROCA-OS no window para o guarda «o git
-   corre na máquina do anfitrião» — e o `stOf`/`openGraph`, que o `blame` do editor lê por fachada. Saem na
-   U7p16b, com o guarda do PairCode a passar a porta. ── */
+   `commit`, o `checkout`, o `gfStart` e o `gfFinish` (o guarda do PairCode está nas versões
+   publicadas, `atHost`, e já não os prende) e o `stOf`/`openGraph`, que o `blame` do editor lê por fachada. Saem na
+   U7p16b. ── */
 publish({
   commit: commitPublished, checkout: checkoutPublished, gfFinish: gfFinishPublished,
   stOf, gfStart: gfStartPublished, openGraph,

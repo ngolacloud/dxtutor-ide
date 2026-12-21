@@ -121,7 +121,7 @@ describe("the guest mirrors only the shared tabs", () => {
   it("every Source Control operation of the guest stops, and says whose machine the git is on", async () => {
     const R = w.ROOT as string;
     const { desktopPorts } = await import("../src/app/desktop");
-    const { gitMerge } = await import("../src/features/scm");
+    const { gitMerge, commitGit } = await import("../src/features/scm");
     const ran: string[] = [];
     const op = (name: string) => (): never => { ran.push(name); return null as never; };
     desktopPorts.scm = { commit: op("commit"), checkout: op("checkout"), gitMerge: op("gitMerge"), gfStart: op("gfStart"), gfFinish: op("gfFinish") };
@@ -136,8 +136,8 @@ describe("the guest mirrors only the shared tabs", () => {
       await flush();
       const said: string[] = [];
       w.toast = (m: string) => { said.push(m); };
-      // the published functions AND the merge, which left `window` in U7p3 and lost the guard with it
-      const results = [w.commit("m"), w.commitGit("m"), w.checkout("main"), gitMerge("main"), w.gfStart("feature", "x"), w.gfFinish()];
+      // the functions still on `window` AND those that left it (the merge lost the old guard that way, in U7p3)
+      const results = [w.commit("m"), commitGit("m"), w.checkout("main"), gitMerge("main"), w.gfStart("feature", "x"), w.gfFinish()];
       expect(results.some(Boolean)).toBe(false);
       expect(said).toHaveLength(6);
       expect(new Set(said).size).toBe(1);

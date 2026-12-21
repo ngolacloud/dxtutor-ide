@@ -180,23 +180,16 @@ ficaram seis.
 `changes()` como nome livre e o `tsc` não dizia nada. Antes de tirar um nome do `window`, procura-o nos três e corre o
 `npm run ui:test` **inteiro** — nos testes o `w` é `any` e um `w.<nome>` em falta só rebenta em execução.
 
-### O que falta (U7p16b) e um defeito por decidir
+### O que falta (U7p16b)
 
-Ficam no `window` o `commit`, o `checkout`, o `gfStart` e o `gfFinish` porque o **`pair.ts` troca-os lá**: é o guarda
-do PairCode que, numa sessão ao vivo, recusa o git **local do convidado** («o git corre na máquina do anfitrião» é o que
-o aviso diz — o repositório que conta é o do anfitrião). O guarda corre no lado do convidado. Tirá-los exige passar esse
-guarda a uma porta do scm. Ficam também o `stOf` e o `openGraph`, que o `blame` do editor lê por fachada.
+Ficam no `window` o `commit`, o `checkout`, o `gfStart` e o `gfFinish`, e o `stOf` e o `openGraph`, que o `blame` do
+editor lê por fachada. O `pair.ts` já não os prende: o guarda do PairCode está nas versões publicadas
+(`pairState.gitAt()`, acima), e já não os troca no `window`.
 
-**Defeito (encontrado na U7p16a, não corrigido lá):** esse guarda percorre
-`["commit", "checkout", "gitMerge", "gfStart", "gfFinish"]` e só decora cada um `if (typeof f === "function")`. Desde
-a U7p3 o `gitMerge` saiu do `window` (é export e `services.scm`), por isso o `forEach` salta-o **em silêncio**.
-
-**Medido o efeito: não é um buraco de segurança.** Ao entrar na sessão, o `enterRemote` do `pair.ts` põe
-`R.root = null` e `R.git = false`; o `repo()` da ponte (`G.DXR ? !!G.DXR.git : G.REPO === true`) dá falso na app
-desktop, a porta desktop cai no motor em memória (`if (!R.git) return _gitMerge(…)`) e o `noRepo()` recusa. O que se
-perdeu é a **mensagem**: em vez de «o git corre na máquina do \<par\> — usa o terminal partilhado enquanto
-conduzes», o convidado recebe o «sem repositório» genérico. No browser (sem `DXR`, `REPO === true`) o merge ainda
-mexeria no espelho em memória do convidado e dessincronizava a vista partilhada.
+**O defeito que lá havia (corrigido em 2026-12-21, #410):** o guarda antigo só trocava um nome `if (typeof f ===
+"function")`; desde a U7p3 o `gitMerge` já não estava no `window` e o ciclo saltava-o em silêncio. Nunca foi um buraco de
+segurança (na sessão o convidado tem `R.root = null` e o motor recusa); perdia-se a mensagem, e no browser (sem `DXR`) o
+merge mexia no espelho em memória do convidado.
 
 O problema de fundo fica: **um nome que sai do `window` deixa qualquer decorador que o procure lá mudo, sem erro
 nenhum** — é isso que o `if (typeof f === "function")` esconde.
