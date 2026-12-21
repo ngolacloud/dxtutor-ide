@@ -47,9 +47,9 @@ Tudo o que é preciso está no repositório: esta skill serve de qualquer conta 
   vez), nada de `push --force`, nada dos scripts `prod-*`/`smoke-prod-*`.
 - O alvo do cargo é partilhado entre worktrees: depois de trocar de ramo, `cargo clean -p <crate tocado>` antes de
   confiar num resultado. Uma compilação cargo de cada vez (a máquina tem outras sessões).
-- Uma worktree nova precisa de `npm ci`, de `mkdir -p ../.target && ln -s ../.target target` (o alvo partilhado) e de `npm run ui:build` ANTES do
-  primeiro `cargo build`: o Tauri embute o `ui-app/dist`, e um `dist` vazio dá uma janela branca. Antes de remover a
-  worktree: `rm <worktree>/target` (é uma ligação; nunca `rm -rf`).
+- Uma worktree nova precisa de `npm ci`, de `mkdir -p ../.target && ln -s ../.target target` (o alvo partilhado) e de
+  `npm run ui:build` ANTES do primeiro `cargo build`: o Tauri embute o `ui-app/dist`, e um `dist` vazio dá uma janela
+  branca. Antes de remover a worktree: `rm <worktree>/target` (é uma ligação; nunca `rm -rf`).
 - `node`/`npm` via nvm: `export NVM_DIR="$HOME/.nvm"; . "$NVM_DIR/nvm.sh"`.
 
 ## 2. Fazer
