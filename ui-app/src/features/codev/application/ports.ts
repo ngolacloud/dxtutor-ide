@@ -379,6 +379,9 @@ export interface AgentChatDeps {
   model(): string;
   mode(): string;
   speaker(): string;
+  /** ADR-0010 A2: the agent of the person's account the conversation runs on (`""`: the agent v2) — another one is
+   *  another session. */
+  engine?(): string;
   /** Segundos desde a época (relógio injectado para os testes). */
   nowSecs(): number;
   /** Abre um diff (antes/depois) numa tab do editor. */

@@ -71,6 +71,14 @@ chat; 4: pré-visualização localhost e quotas).
   (`agents.login`). **O dxtutor nunca chama `authenticate` nem lê, guarda ou passa os tokens da conta.** Testes: o
   agente falso que recusa até entrar (`--test acp_client`, `acp_host`), `tests/agents.acp.test.ts` e o passo `acpAuth`
   do auto-teste (só com o `gemini` falso do `scripts/selftest.sh`).
+- **O Co-Dev num agente da conta (ADR-0010 A2, `codev/application/acp-engine.ts`):** com o interruptor «Agentes da tua
+  conta (experimental)» (`dx2.codevAcp`) o menu do modelo oferece os agentes instalados que falam ACP; escolhido um
+  (`dx2.codevEngine`), `routedGateway` abre as conversas simples nele (`codev-acp:<run>`) e as que precisam das
+  ferramentas do dxtutor no agente v2. Os mesmos `agents_acp_*`, o mesmo arranque aprovado e auditado. **GOTCHA:** o
+  `acp://event` tem dois ouvintes (o separador e o Co-Dev): cada um ignora as corridas que não abriu — um terceiro tem
+  de fazer o mesmo. Uma permissão responde-se com `allow_once`/`reject_once`, nunca «sempre»; o uso não é medido (sem
+  `usage`), e a conversa diz no 1.º turno que conta no plano da pessoa. Testes: `tests/codev.acp-engine.test.ts`,
+  `e2e/codev-acp-engine.e2e.ts` e o passo `acpEngine` (o `gemini` falso responde ao `session/prompt`).
 - Testes: `cargo test -p dxtutor-ide --lib agents::` (um repositório real: ramo novo, ramo antigo saltado),
   `tests/agents.test.ts` e o passo `agents` do auto-teste (um `claude` FALSO numa pasta `dxtutor-fake-agent` do PATH —
   o `scripts/selftest.sh` põe-no; sem ele o passo não corre, para nunca lançar o verdadeiro).

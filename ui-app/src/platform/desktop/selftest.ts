@@ -1929,6 +1929,10 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     await step("infraProject", () => infraProjectProbe());
     await step("agents", () => agentsProbe());
     await step("acpAuth", () => acpAuthProbe());
+    /* ADR-0010 A2: a conversa do Co-Dev num agente da conta da pessoa (o `gemini` falso, ACP) — o interruptor
+       «experimental», a escolha no compositor, o arranque aprovado e auditado, a permissão de uma vez, a escrita
+       revista no editor (só o aceite vai ao disco), o aviso «na tua conta» e a conversa na faixa das sessões */
+    await step("acpEngine", () => acpEngineProbe());
   }
   /* o botão direito numa pasta do explorador (features/explorer-menu): na raiz, um projecto do workspace, as entradas do
      fluxo do projecto; «Abrir no terminal» abre uma shell nessa pasta */
@@ -2558,6 +2562,87 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       || !/dxtutor-fake-agent\/gemini$/.test(loginCmd ?? "") || !signedIn || !loginExited || loginRun?.code !== 0
       || !retryCmd?.includes("--acp") || !live || !oldGone || !neverAuth || !calls.includes("session/new") || !mcpOk)
       throw new Error("acpAuth: " + JSON.stringify(out));
+    return out;
+  }
+
+  async function acpEngineProbe(): Promise<unknown> {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    const { agents } = await import("../../features/agents/index");
+    const cli = (await agents.detect(true)).find((c) => c.id === "gemini-cli");
+    if (!cli?.found || !cli.found.includes("/dxtutor-fake-agent/")) return { skipped: "no fake ACP agent on the PATH (a dxtutor-fake-agent/gemini)", found: cli?.found ?? null };
+    const fakeDir = cli.found.replace(/\/gemini$/, "");
+    // the fake opens a session only «signed in» (the «acpAuth» step may not have run): its own sign-in, no arguments
+    await sh(cli.found, [], { cwd: fakeDir });
+    const { codevEngine, codevSessions, hunkReview } = await import("../../features/codev/index");
+    const { services } = await import("../../app/services");
+    const root = R.root as string;
+    const prev = { acp: localStorage.getItem("dx2.codevAcp"), engine: localStorage.getItem("dx2.codevEngine") };
+    let out: Record<string, unknown>;
+    try {
+      /* off: no section in the composer */
+      codevEngine.toggleAcp(false);
+      const offAccount = codevEngine.account();
+      /* the switch in Settings (desktop only): turning it on, the composer offers the installed ACP agents */
+      const set = document.createElement("div");
+      set.className = "cdv-acp-engine-host";
+      document.body.appendChild(set);
+      codevEngine.acpSettings(set);
+      await wait(() => !!set.querySelector('[data-action="engine-acp-toggle"]'), 3000);
+      const toggle = set.querySelector<HTMLInputElement>('[data-action="engine-acp-toggle"]');
+      if (toggle) { toggle.checked = true; toggle.dispatchEvent(new Event("change", { bubbles: true })); }
+      await wait(() => /gemini/i.test(set.textContent ?? ""), 5000);
+      const settings = (set.textContent ?? "").slice(0, 400);
+      set.remove();
+      await wait(() => !!codevEngine.account()?.items.some((a) => a.id === "gemini-cli"), 5000);
+      (document.getElementById("cc-model") as HTMLElement | null)?.click();
+      const offered = await wait(() => !!document.querySelector('[data-action="cc-account"][data-on="gemini-cli"]'), 3000);
+      const menu = (document.getElementById("cc-pop")?.textContent ?? "").slice(0, 600);
+      document.querySelector<HTMLElement>('[data-action="cc-account"][data-on="gemini-cli"]')?.click();
+      const chip = document.getElementById("cc-model")?.textContent ?? "";
+      /* a new conversation, on the agent of the person's account */
+      codevEngine.agentReset();
+      const acpRows = async () => (await projectClient().audit(root, null) as unknown[]).map((r) => JSON.stringify(r)).filter((r) => r.includes("agents.acp.start"));
+      const audit0 = (await acpRows()).length;
+      const turn = codevEngine.chat("escreve hello.txt com uma saudação");
+      const cmdOk = await wait(() => !!document.querySelector("#approval .appr-cmd"), 10000);
+      const startCmd = document.querySelector("#approval .appr-cmd")?.textContent ?? "";
+      (document.querySelector("#approval #appr-ok") as HTMLElement | null)?.click();
+      /* the agent asks a permission: the «Permitir / Recusar» of the conversation */
+      const asked = await wait(() => !!document.querySelector("#ag-msgs .gate .gb.pri"), 15000);
+      const gateText = document.querySelector("#ag-msgs .gate")?.closest(".tool, .msg, div")?.textContent?.slice(0, 300) ?? "";
+      document.querySelector<HTMLElement>("#ag-msgs .gate .gb.pri")?.click();
+      /* the write comes to the editor as blocks: accepted, it reaches the disk */
+      const inReview = await wait(() => hunkReview.state().hunks.some((h) => h.path === "hello.txt" && h.status === "review"), 15000);
+      const before = (await sh("sh", ["-c", `cat '${root}/hello.txt' 2>/dev/null; true`])).stdout;
+      for (const h of hunkReview.state().hunks.filter((x) => x.path === "hello.txt" && x.status === "review")) hunkReview.decide(h.id, true);
+      const ended = await Promise.race([turn.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 20000))]);
+      const after = (await sh("sh", ["-c", `cat '${root}/hello.txt' 2>/dev/null; true`])).stdout;
+      const said = (await sh("sh", ["-c", `cat '${fakeDir}/prompt.json' 2>/dev/null; true`])).stdout.trim();
+      const prompt = (said ? JSON.parse(said) : {}) as { prompt?: Array<{ text?: string }>; perm?: { optionId?: string }; write?: { error?: unknown } };
+      const msgs = document.getElementById("ag-msgs")?.textContent ?? "";
+      const audited = (await acpRows()).length - audit0;
+      const okRow = (await acpRows()).some((r) => r.includes("dxtutor-fake-agent/gemini --acp") && /"ok"/.test(r));
+      const slot = codevSessions.slots().find((x) => x.selected);
+      const inSessions = (services.codevWork?.slots() ?? []).length;
+      out = {
+        offAccount, settings, offered, menu: menu.slice(0, 200), chip, cmdOk, startCmd, asked, gateText, inReview, before, after, ended,
+        prompt: prompt.prompt?.map((p) => p.text).join(" ")?.slice(0, 200), perm: prompt.perm, writeErr: prompt.write?.error ?? null,
+        account: /tua conta|your account/.test(msgs), fakeText: msgs.includes("Fake gemini: writing hello.txt."),
+        audited, okRow, slot: slot ? { session: slot.session, running: slot.running } : null, inSessions,
+      };
+    } finally {
+      codevEngine.agentReset();
+      if (prev.acp === null) localStorage.removeItem("dx2.codevAcp"); else localStorage.setItem("dx2.codevAcp", prev.acp);
+      if (prev.engine === null) localStorage.removeItem("dx2.codevEngine"); else localStorage.setItem("dx2.codevEngine", prev.engine);
+      await sh("sh", ["-c", `rm -f '${root}/hello.txt' '${fakeDir}/prompt.json'`]);
+      await R.open!(root);
+    }
+    if (out.offAccount !== null || !/Gemini/.test(String(out.settings)) || !out.offered || !/tua conta|your account/.test(String(out.chip))
+      || !out.cmdOk || !String(out.startCmd).includes("dxtutor-fake-agent/gemini --acp") || !out.asked || !out.inReview || out.before !== ""
+      || out.after !== "hello from the fake agent\n" || !out.ended || !String(out.prompt).includes("hello.txt") || (out.perm as { optionId?: string } | undefined)?.optionId !== "y"
+      || out.writeErr !== null || !out.account || !out.fakeText || (out.audited as number) < 2 || !out.okRow
+      || !String((out.slot as { session?: string } | null)?.session ?? "").startsWith("codev-acp:") || (out.inSessions as number) < 1)
+      throw new Error("acpEngine: " + JSON.stringify(out));
     return out;
   }
 

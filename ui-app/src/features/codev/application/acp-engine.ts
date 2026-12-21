@@ -1,0 +1,278 @@
+/* ═══════════ Co-Dev — caso de uso: um agente ACP como motor da conversa (ADR-0010 A2) ═══════════
+   A pessoa escolhe no compositor um agente instalado que fala o Agent Client Protocol (o programa do fabricante, com a
+   conta DELA): a conversa do Co-Dev passa a correr nele. Daqui sai uma `AgentGateway` como a do agente v2, por isso a
+   conversa, a faixa, as «Sessions» e a caixa «Precisa de ti» não mudam: os eventos do agente traduzem-se para os do
+   Co-Dev (`domain/acp-engine`), as escritas chegam ao editor como blocos (a mesma revisão: só o aceite vai ao disco) e
+   os pedidos de permissão são os botões «Permitir» / «Recusar» da conversa.
+
+   Começar é o mesmo que no separador de agentes: o comando EXACTO no diálogo partilhado, auditado antes e com o
+   resultado (sem auditoria não corre). O uso conta no plano da pessoa: o dxtutor não o mede nem o cobra (nada de
+   `usage`), e a conversa diz-lho no 1.º turno. O que este motor não tem (retomar, pontos de restauro, regras de
+   permissão do dxtutor) responde vazio; as sessões com ferramentas do dxtutor ficam no agente v2 (`routedGateway`). */
+
+import { acpApproval, acpDone, acpOption, acpPermission, acpRunOf, acpSession, acpUpdateEvents, isAcpSession, type AcpPermissionAsk, type AcpToolInfo } from "../domain/acp-engine";
+import type { AgentEvent, ApprovalRequest, Permissions } from "../domain/agent-events";
+import type { AgentGateway, AgentMissing } from "./ports";
+
+type Decisions = Array<{ hunk: string; accept: boolean; reason?: string }>;
+
+/** A linha do registo de auditoria do arranque (a mesma acção do separador de agentes). */
+export interface AcpAudit {
+  action: "agents.acp.start";
+  command: string;
+  scope: string;
+  approved: boolean;
+  reason: string;
+  decidedAt: number;
+  outcome?: "ok" | "failed";
+}
+
+/** Os comandos `agents_acp_*` e o evento `acp://event` (o mesmo backend do separador de agentes). */
+export interface AcpEngineBackend {
+  available(): boolean;
+  start(root: string, agent: string, command: string): Promise<{ run: string; label: string; command: string; root: string }>;
+  prompt(run: string, text: string): Promise<string>;
+  cancel(run: string): Promise<void>;
+  review(run: string, call: string, decisions: Decisions): Promise<void>;
+  permission(run: string, request: string, option: string | null): Promise<void>;
+  stop(run: string): Promise<void>;
+  onEvent(cb: (e: unknown) => void): void;
+}
+
+/** Um agente instalado que fala ACP: `command` é a linha do catálogo que o backend aceita (`null`: não está instalado). */
+export interface AcpEngineAgent {
+  id: string;
+  label: string;
+  command: string | null;
+  install: string;
+}
+
+export type AcpEngineKey =
+  | "acpApproveTitle" | "acpHeading" | "acpWrites" | "acpOwnEdits" | "acpShell" | "acpOutside" | "scopeFolder"
+  | "outsidePolicy" | "noAudit" | "startFailed" | "missing" | "unknown" | "acpAuthNote"
+  | "acpEditUnreviewed" | "acpEditDiffers" | "acpAccount" | "acpAsks" | "acpOnlyAlways";
+
+export interface AcpEngineDeps {
+  backend: AcpEngineBackend;
+  agent(id: string): Promise<AcpEngineAgent | null>;
+  approve(r: { title: string; command: string; scope: string; list: { heading: string; items: string[] } }): Promise<{ approved: boolean; reason: string; decidedAt: number }>;
+  /** o registo de auditoria (`audit_record`): sem ele, o agente não arranca */
+  audit(root: string, entry: AcpAudit): Promise<void>;
+  /** a revisão de blocos do editor para a sessão (`services.proposals.externalHunks`) */
+  hunks(session: string, review: (call: string, d: Decisions) => Promise<void>): { event(raw: unknown): void; close(): void } | null;
+  /** «entra no programa»: a mensagem de um arranque recusado por falta de conta (`null`: não é isso) */
+  authRefusal?(error: unknown, agent: AcpEngineAgent): string | null;
+  copy(key: AcpEngineKey, params?: Record<string, string | number>): string;
+}
+
+interface Run {
+  run: string;
+  agent: string;
+  label: string;
+  tools: Map<string, AcpToolInfo>;
+  asks: Map<string, AcpPermissionAsk>;
+  review: { event(raw: unknown): void; close(): void } | null;
+  turns: number;
+  busy: boolean;
+}
+
+type Handlers = Parameters<AgentGateway["subscribe"]>[0];
+/** o erro que a conversa mostra, com o de baixo (`cause`) para quem depura */
+const withCause = (message: string, cause: unknown): Error => Object.assign(new Error(message), { cause });
+
+export function makeAcpEngine(d: AcpEngineDeps) {
+  const runs = new Map<string, Run>();
+  const handlers = new Set<Handlers>();
+  let listening = false;
+  const event = (s: string, e: AgentEvent): void => handlers.forEach((h) => h.event(s, e));
+  const approval = (s: string, r: ApprovalRequest): void => handlers.forEach((h) => h.approval(s, r));
+
+  /** Um evento `acp://event`; os das corridas do separador de agentes (ou de outra conversa) não são daqui. */
+  function handle(raw: unknown): void {
+    const e = (raw ?? {}) as Record<string, unknown>;
+    const r = typeof e.run === "string" ? runs.get(e.run) : undefined;
+    if (!r) return;
+    const s = acpSession(r.run);
+    if (e.kind === "update") for (const ev of acpUpdateEvents(e.update, r.tools)) event(s, ev);
+    else if (e.kind === "hunk") r.review?.event(e.event);
+    else if (e.kind === "notice") {
+      const path = typeof e.path === "string" ? e.path : "";
+      const key = e.code === "edit_unreviewed" ? "acpEditUnreviewed" : e.code === "edit_differs" ? "acpEditDiffers" : null;
+      if (key) event(s, { kind: "notice", text: d.copy(key, { path }) });
+    } else if (e.kind === "permission") {
+      const p = acpPermission(e);
+      if (!p) return;
+      r.asks.set(p.request, p);
+      approval(s, acpApproval(p, d.copy("acpAsks", { label: r.label, title: p.title })));
+    }
+  }
+
+  function listen(): void {
+    if (listening) return;
+    listening = true;
+    d.backend.onEvent(handle);
+  }
+
+  const of = (session: string): Run => {
+    const r = runs.get(acpRunOf(session));
+    if (!r) throw new Error(`sessão ACP desconhecida: ${session}`);
+    return r;
+  };
+
+  async function start(root: string, id: string): Promise<string> {
+    if (!d.backend.available() || !root) throw new Error("o agente pela tua conta precisa da app desktop com uma pasta aberta");
+    const a = await d.agent(id);
+    if (!a) throw new Error(d.copy("unknown", { agent: id }));
+    if (!a.command) throw new Error(d.copy("missing", { label: a.label, install: a.install }));
+    const command = a.command;
+    const scope = d.copy("scopeFolder", { path: root });
+    const decision = await d.approve({
+      title: d.copy("acpApproveTitle", { label: a.label }),
+      command,
+      scope,
+      list: { heading: d.copy("acpHeading"), items: [d.copy("acpWrites"), d.copy("acpOwnEdits"), d.copy("acpShell"), d.copy("acpOutside")] },
+    });
+    const entry: AcpAudit = { action: "agents.acp.start", command, scope, approved: decision.approved, reason: decision.reason || d.copy("outsidePolicy"), decidedAt: decision.decidedAt };
+    try {
+      await d.audit(root, entry);
+    } catch (e) {
+      throw withCause(d.copy("noAudit", { error: String(e) }), e);
+    }
+    if (!decision.approved) throw new Error(d.copy("startFailed", { label: a.label, error: decision.reason || "recusado" }));
+    listen();
+    let started: Awaited<ReturnType<AcpEngineBackend["start"]>>;
+    try {
+      started = await d.backend.start(root, a.id, command);
+    } catch (e) {
+      void d.audit(root, { ...entry, outcome: "failed", reason: String(e) }).catch(() => {});
+      const auth = d.authRefusal?.(e, a);
+      throw withCause(auth ? d.copy("acpAuthNote", { label: a.label, message: auth }) : d.copy("startFailed", { label: a.label, error: String(e) }), e);
+    }
+    void d.audit(root, { ...entry, outcome: "ok" }).catch(() => {});
+    const session = acpSession(started.run);
+    const r: Run = { run: started.run, agent: a.id, label: started.label || a.label, tools: new Map(), asks: new Map(), review: null, turns: 0, busy: false };
+    r.review = d.hunks(session, (call, decisions) => d.backend.review(r.run, call, decisions));
+    runs.set(r.run, r);
+    return session;
+  }
+
+  async function send(session: string, text: string | null): Promise<void> {
+    const r = of(session);
+    const q = (text ?? "").trim();
+    if (!q) throw new Error("o agente pela tua conta não repete o último pedido: escreve-o outra vez");
+    if (r.busy) throw new Error("o agente ainda está a responder: espera pelo fim do turno ou interrompe-o");
+    r.busy = true;
+    // ADR-0010 D3: o uso conta no plano da pessoa, nunca como custo do dxtutor
+    if (r.turns++ === 0) event(session, { kind: "notice", text: d.copy("acpAccount", { label: r.label }) });
+    try {
+      const reason = await d.backend.prompt(r.run, q);
+      event(session, acpDone(reason));
+    } finally {
+      r.busy = false;
+      r.tools.clear();
+    }
+  }
+
+  async function approve(session: string, request: string, allow: boolean): Promise<boolean> {
+    const r = of(session);
+    const p = r.asks.get(request);
+    if (!p) return false;
+    r.asks.delete(request);
+    const option = acpOption(p.options, allow);
+    if (allow && !option) event(session, { kind: "notice", text: d.copy("acpOnlyAlways", { label: r.label, title: p.title }) });
+    await d.backend.permission(r.run, request, option);
+    return true;
+  }
+
+  async function close(session: string): Promise<boolean> {
+    const r = runs.get(acpRunOf(session));
+    if (!r) return false;
+    runs.delete(r.run);
+    r.review?.close();
+    try {
+      await d.backend.stop(r.run);
+    } catch {
+      /* já tinha saído */
+    }
+    return true;
+  }
+
+  const gateway: AgentGateway = {
+    available: () => d.backend.available(),
+    missing: (): AgentMissing | null => (d.backend.available() ? null : "browser"),
+    start: (o) => start(o.root, o.provider.replace(/^acp:/, "")),
+    review: (s, call, decisions) => d.backend.review(of(s).run, call, decisions),
+    sessions: async () => [],
+    history: async () => [],
+    setPlan: async () => undefined,
+    checkpoints: async () => [],
+    rewind: () => Promise.reject(new Error("o agente pela tua conta não tem pontos de restauro do dxtutor: usa o Source Control")),
+    permissions: async (): Promise<Permissions> => ({
+      project: { allow: [], deny: [] }, projectTrusted: false, user: { allow: [], deny: [] }, folder: { allow: [], deny: [] },
+      projectFile: "", userFile: null, folderFile: null,
+    }),
+    savePermissions: () => Promise.reject(new Error("as permissões deste agente são as do programa dele")),
+    extensions: () => Promise.reject(new Error("as extensões deste agente são as do programa dele")),
+    trust: () => Promise.reject(new Error("as extensões deste agente são as do programa dele")),
+    send: (s, text) => send(s, text),
+    approve: (s, id, allow) => approve(s, id, allow),
+    cancel: async (s) => {
+      const r = runs.get(acpRunOf(s));
+      if (!r) return false;
+      await d.backend.cancel(r.run);
+      return true;
+    },
+    setMode: async () => false,
+    close: (s) => close(s),
+    async subscribe(h) {
+      listen();
+      handlers.add(h);
+      return () => {
+        handlers.delete(h);
+      };
+    },
+  };
+
+  return {
+    gateway,
+    /** uma sessão deste motor */
+    owns: (session: string | null | undefined): boolean => isAcpSession(session) && runs.has(acpRunOf(session as string)),
+    /** para o separador de agentes e os testes: o evento como o backend o mandou */
+    handle,
+  };
+}
+
+export type AcpEngine = ReturnType<typeof makeAcpEngine>;
+
+/** As sessões que o agente ACP não serve: as que levam ferramentas do dxtutor (`ide`, `backlog_propose`,
+ *  `arch_propose`, o depurador, os preços, a worktree e a issue) — essas ficam no agente v2. */
+export function needsDxtutorTools(o: Parameters<AgentGateway["start"]>[0]): boolean {
+  return !!(o.backlog || o.debug || o.pricing || o.architecture || o.worktree || o.issue || o.resume);
+}
+
+/** A porta que a conversa usa: o agente ACP escolhido (quando há um) para as conversas simples, o agente v2 para o
+ *  resto; depois de começar, cada sessão vai a quem a abriu. */
+export function routedGateway(v2: AgentGateway, acp: AcpEngine, engine: () => string | null, acpReady: () => AgentMissing | null): AgentGateway {
+  const by = (s: string): AgentGateway => (acp.owns(s) ? acp.gateway : v2);
+  return {
+    ...v2,
+    available: () => (engine() ? acpReady() === null : v2.available()),
+    missing: () => (engine() ? acpReady() : (v2.missing?.() ?? null)),
+    start: (o) => (engine() && !needsDxtutorTools(o) ? acp.gateway.start({ ...o, provider: `acp:${engine()}` }) : v2.start(o)),
+    review: (s, call, decisions) => by(s).review(s, call, decisions),
+    history: (s) => by(s).history(s),
+    setPlan: (s, on) => by(s).setPlan(s, on),
+    checkpoints: (s) => by(s).checkpoints(s),
+    rewind: (s, cp, conv) => by(s).rewind(s, cp, conv),
+    send: (s, text, origin, images) => by(s).send(s, text, origin, images),
+    approve: (s, id, allow, reason, remember) => by(s).approve(s, id, allow, reason, remember),
+    cancel: (s) => by(s).cancel(s),
+    setMode: (s, mode) => by(s).setMode(s, mode),
+    close: (s, keep) => by(s).close(s, keep),
+    interject: (s, text) => (acp.owns(s) ? Promise.resolve(false) : (v2.interject?.(s, text) ?? Promise.resolve(false))),
+    async subscribe(h) {
+      const offs = await Promise.all([v2.subscribe(h), acp.gateway.subscribe(h)]);
+      return () => offs.forEach((f) => f());
+    },
+  };
+}

@@ -54,6 +54,11 @@ import { makeWorktrees } from "./application/worktrees";
 import { CODEV_WORKTREE_MESSAGES } from "./application/worktree-messages";
 import { branchLabel, type WorktreeRef } from "./domain/worktrees";
 import { requestApproval } from "../../app/approval";
+import { makeAcpEngine, routedGateway } from "./application/acp-engine";
+import { acpAgent, acpAgents, acpAgentsKnown, acpAuthMessage, acpBackend } from "./infrastructure/acp-gateway";
+import { AGENTS_MESSAGES, type AgentsKey } from "../agents/ui/messages";
+import { CODEV_ACP_MESSAGES, type CodevAcpKey } from "./ui/acp-engine-messages";
+import { acpSettingsHtml } from "./ui/acp-engine-view";
 import { auditClient } from "../../platform/tauri/audit";
 import { VIEW } from "../../app/store/registry";
 import type {
@@ -293,6 +298,52 @@ export function externalHunks(session: string, review: (call: string, d: HunkDec
 }
 services.proposals = { proposeInEditor, externalHunks };
 
+/* ADR-0010 A2: a conversa pode correr num agente da conta da pessoa (ACP), com o interruptor «experimental» ligado —
+   a mesma revisão de blocos (`externalHunks`), o arranque aprovado e auditado como no separador de agentes. */
+const acpT = translator(CODEV_ACP_MESSAGES);
+const agentsT = translator(AGENTS_MESSAGES);
+const acpAudits = auditClient();
+export const acpEngine = makeAcpEngine({
+  backend: acpBackend,
+  agent: acpAgent,
+  approve: (r) => requestApproval(r),
+  audit: (root, e) => acpAudits.record(root, { feature: "codev", ...e }),
+  hunks: (s, review) => externalHunks(s, review),
+  authRefusal: acpAuthMessage,
+  copy: (k, p) => (k in CODEV_ACP_MESSAGES.en ? acpT(k as CodevAcpKey, p) : agentsT(k as AgentsKey, p)),
+});
+/** O agente da conta escolhido (`null`: o agente v2), só quando ainda está instalado. */
+const accountEngine = (): string | null => bridge.codevEngine() || null;
+const accountLabel = (id: string): string => acpAgentsKnown().find((a) => a.id === id)?.label ?? id;
+const codevGateway = routedGateway(agentGateway, acpEngine, accountEngine, () => (!bridge.isDesktop() ? "browser" : !bridge.diskRoot() ? "folder" : null));
+/** O compositor: a secção dos agentes da conta (só com o interruptor ligado, no desktop). */
+export const accountChoices = () => {
+  if (!bridge.acpEngineOn() || !bridge.isDesktop()) return null;
+  if (!acpAgentsKnown().length) void acpAgents();
+  const current = bridge.codevEngine();
+  return {
+    title: acpT("section"),
+    hint: acpT("sectionHint"),
+    items: acpAgentsKnown()
+      .filter((a) => a.command)
+      .map((a) => ({ id: a.id, label: a.label, desc: acpT("pickHint") })),
+    current,
+    chip: current ? acpT("chip", { label: accountLabel(current) }) : null,
+  };
+};
+export const selectAccount = (id: string): void => bridge.setCodevEngine(id);
+// the composer draws the menu at once: with the switch on, the installed agents are read when the app opens
+if (bridge.acpEngineOn() && bridge.isDesktop()) void acpAgents();
+/** As Definições: o interruptor (o host é preenchido depois de ler as CLIs instaladas; só no desktop). */
+const acpSettingsSection = (host: HTMLElement): void => {
+  if (!bridge.isDesktop()) return;
+  const draw = (list: string[] | null): void => {
+    host.innerHTML = acpSettingsHtml(acpT, bridge.acpEngineOn(), list);
+  };
+  draw(null);
+  void acpAgents(true).then((all) => draw(all.filter((a) => a.command).map((a) => a.label)), () => draw([]));
+};
+
 /* RF-S09: in a PairCode session the guest mirrors the host's live hunks (read-only there: the
    decisions belong to the host's agent session) */
 pairState.onCodev((e) => {
@@ -521,7 +572,8 @@ export const codevSessions = makeCodevSessions({
     const chat = makeAgentChat({
       copy,
       confirm: (m) => bridge.confirm(m),
-      gateway: agentGateway,
+      gateway: codevGateway,
+      engine: () => bridge.codevEngine(),
       presenter: view.presenter,
       gate: view.gate,
       verify,
@@ -535,7 +587,10 @@ export const codevSessions = makeCodevSessions({
         return (active && active.model) || "";
       },
       mode: () => bridge.monolith.mode,
-      speaker: () => bridge.agents()[bridge.monolith.activeAgent].n.toLowerCase() + " · agente",
+      speaker: () => {
+        const e = bridge.codevEngine();
+        return e ? acpT("speaker", { label: accountLabel(e) }) : bridge.agents()[bridge.monolith.activeAgent].n.toLowerCase() + " · agente";
+      },
       nowSecs: () => Math.floor(Date.now() / 1000),
       openDiff: (path, before, after, label) => bridge.openDiff(bridge.root() + path, before, after, label),
       /* fase 3: «Ver diferenças» no fim do turno abre o painel ao lado do editor */
@@ -649,7 +704,7 @@ const autoProject = makeAutoProject({
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
 });
 /** Só falta a pasta: o resto (desktop, fornecedor com agente, o agente v2 ligado) está lá. */
-const onlyFolderMissing = (): boolean => agentGateway.missing?.() === "folder";
+const onlyFolderMissing = (): boolean => codevGateway.missing?.() === "folder";
 
 /** ADR-0017: a `/comando` que precisa do agente e não tem pasta → cria-a e volta a correr o comando (`rerun`).
  *  `false` quando falta outra coisa que a pasta (quem chama diz porquê). */
@@ -820,6 +875,16 @@ export const codevEngine = {
     autoProjectGateway.resetHome();
     redrawProjectsHome();
   },
+  /** ADR-0010 A2: o interruptor «Agentes da tua conta (experimental)» das Definições (só no desktop). */
+  acpSettings: acpSettingsSection,
+  toggleAcp: (on: boolean): void => {
+    bridge.setAcpEngineOn(on);
+    const host = document.querySelector<HTMLElement>(".cdv-acp-engine-host");
+    if (host) acpSettingsSection(host);
+  },
+  /** o compositor: os agentes da conta e a escolha */
+  account: accountChoices,
+  selectAccount,
 };
 
 /* the proposals of `/backlog` and `/project` go to the conversation of the session that made them */

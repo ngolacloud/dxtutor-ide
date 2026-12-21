@@ -87,7 +87,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
   let sessionRoot: string | null = null;
   /** Provedor+modelo sem tool calling nativo (descoberto no 1.º pedido) → harness antigo. */
   const noTools = new Set<string>();
-  const key = (): string => `${deps.provider()}|${deps.model()}`;
+  const key = (): string => `${deps.provider()}|${deps.model()}${deps.engine ? `|${deps.engine()}` : ""}`;
   let turn: Turn | null = null;
   /* RF-S08 (F3.3): the plan `exit_plan` proposed in this session and the files written since it */
   let planSteps: PlanStep[] = [];
