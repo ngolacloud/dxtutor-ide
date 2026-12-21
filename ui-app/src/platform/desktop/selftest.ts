@@ -850,6 +850,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         await new Promise(r => setTimeout(r, 900));
         const inv = window.__TAURI__!.core.invoke as (c: string, a: Record<string, unknown>) => Promise<{ stories: Array<{ id: string; stage: string; meta?: { agent?: string } }> } | null>;
         const saved = await inv("board_load", { root: R.root });
+        if (!saved?.stories.some(x => x.id === it.id)) throw new Error(`the board was not saved: board_load has no ${it.id}`);
         const st = saved?.stories.find(x => x.id === it.id);
         const BLw = (window as unknown as { BL: { issues: Array<{ id: string; stage: string }> } }).BL;
         BLw.issues.length = 0;
