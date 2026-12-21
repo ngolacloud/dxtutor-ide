@@ -298,3 +298,19 @@ overlay (`if (!document.getElementById("pal"))`): o que pode faltar numa página
 
 Prova na app real: passo `paletteDoor` do auto-teste (o import, a tecla Ctrl+Shift+P, o registo pela equipa, o botão
 da moldura, o Escape a fechar e o nome fora do `window`).
+
+## A barra de menus é texto por chave (ADR-0011 C2d, 2026-12-21)
+
+Os 40 rótulos do `buildMenus` (`app/commands.ts`) vêm do catálogo `app/menus-messages.ts` (`tmn("chave")`); os que são
+iguais nas duas línguas (Explorer, Source Control, Testing, Co-Dev, Terminal, Run Project…, Run Tests) ficam literais,
+porque não há nada para traduzir. Mudar de língua **recarrega a interface** (decisão do dono, U6c), por isso o
+`buildMenus` desenha sempre na língua certa e não é preciso reconstruir a barra ao trocar.
+
+**GOTCHA-menus-do-desktop:** o `buildMenus` faz `MENUS.length = 0` e põe a barra do BROWSER (File, Edit, Selection,
+View, Go, Run, Co-Dev, Terminal, Help). No desktop a barra é outra (File, Edit, View, Run, Co-Dev, Project, Pair,
+Help): quem chamar `buildMenus` para inspeccionar tem de guardar o `MENUS` de antes e repô-lo — é o que o passo
+`menuTexts` do auto-teste faz, e a sua asserção `restored` prova-o.
+
+Um rótulo que ainda aparece noutro código (o `boot.ts`, o `index.html`, outra feature) mantém o par no motor de
+tradução: o catálogo resolve a barra, o motor continua a servir o outro sítio. Por isso a métrica dos pares desce
+menos do que o número de chaves.

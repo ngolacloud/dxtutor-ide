@@ -240,6 +240,9 @@ threads a chamar `ProjectStore::open` numa base nova, pelo menos uma falha em 35
 portanto é a abertura e não o `busy_timeout` de 5 s a esgotar-se. A carga só muda quem chega primeiro; a correcção
 é do backend da primeira abertura, não da fatia.
 
+**Corrigido** no #418: a passagem a WAL repete-se e as migrações correm sob o lock de escrita; o passo `board` passou a
+falhar quando o quadro não fica gravado.
+
 **Regra:** um FAIL de base de dados no auto-teste prova-se antes de se chamar regressão: olha-se a carga
 (`/proc/loadavg`) e os processos (`pgrep -a -f 'dxtutor-ide|Xvfb|cargo'`), corre-se o passo sozinho, o par outra
 vez, e o mesmo par numa árvore de controlo já provada. Só é defeito da fatia se o par falhar com a máquina calma e
@@ -251,3 +254,21 @@ antes devolvia valores é o mesmo defeito a passar sem levantar a mão.
 **Verifica-se:** `cut -d' ' -f1-3 /proc/loadavg` antes de cada corrida de prova; o par repetido com a carga baixa
 (`--only board,project`) em VERDICTO: PASSOU na árvore da fatia e na de controlo; e os VALORES dos passos lidos no
 `report.json` (`persisted`, `reloaded`, as asserções do passo), não só o `errors`/`stepErrors`.
+
+## L22 — Um `grep` ao output de uma prova esconde o veredicto dela
+
+**Aconteceu:** na C2d (os rótulos dos menus passam a catálogo) o passo novo do auto-teste lia a língua com uma
+fachada do window (`const w = window as …; w.LOCALE = loc;`) para reconstruir a barra nas duas línguas. Duas escritas
+por fachada contam na métrica «globais publicadas» do `ui-metrics.sh` (desde a correcção da medida da U7p), que
+passou de 88 para 90. Localmente não vi: corri o `npm run arch:check` filtrado por `grep -E 'pares de texto|nenhuma
+métrica'`, para só ver a métrica da fatia, e a linha vermelha das globais ficou de fora do filtro. O CI apanhou-o com
+«uma métrica subiu — a migração não pode recuar» e o PR ficou vermelho com tudo verde «em casa».
+
+**Regra:** a prova corre-se INTEIRA e lê-se o veredicto, não um `grep` do que se espera ver. Nos comandos que
+terminam com uma linha de veredicto (`arch-check: TODAS AS VERIFICAÇÕES VERDES`, `ui-metrics: nenhuma métrica
+subiu`, `VEREDICTO:` do auto-teste), ou se mostra o fim do output (`| tail -16`) ou se usa o código de saída —
+filtrar por uma métrica só serve para OLHAR um número, nunca para dar a fatia por provada. E um passo do auto-teste
+é código da UI como outro qualquer: não escreve no `window`, nem por fachada, nem «só para o teste».
+
+**Verifica-se:** `npm run arch:check | tail -16` (as oito métricas e as duas linhas de veredicto) antes de cada
+commit, e `echo $?` quando o output é longo.

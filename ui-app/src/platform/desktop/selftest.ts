@@ -28,6 +28,10 @@ import { saveTeam, pickAgent } from "../../features/team";
 import { goPane, toggleSide, togglePanel, setPanelTab, getVar, setVar, sideOpen } from "../../features/shell";
 /* U7p19: a paleta saiu do window — o auto-teste importa-a, como quem avalia depois dela */
 import { palette, closePal } from "../../features/palette";
+/* ADR-0011 C2d: os rótulos da barra de menus vêm de um catálogo por chave — o auto-teste reconstrói-os nas duas línguas */
+import { buildMenus } from "../../app/commands";
+import { MENUS_MESSAGES } from "../../app/menus-messages";
+import { currentLocale } from "../../app/i18n";
 /* U7p15: o quadro deixou de publicar as suas funções; o auto-teste chama as exportadas (as COMPOSTAS com as
    políticas, que eram as publicadas) */
 import { mkIssue, delegate, BL } from "../../features/board";
@@ -191,6 +195,35 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (sideOpen() !== side0) toggleSide();
       goPane(pane0);
     }
+    return out;
+  });
+  /* ADR-0011 C2d: a barra de menus já não depende do motor de tradução — os rótulos vêm do catálogo
+     `app/menus-messages.ts`. Aqui prova-se que o `buildMenus` desenha a língua ACTUAL da interface (sem tocar no
+     `LOCALE`: mudar de língua recarrega a app, e uma escrita no window fazia subir a métrica das globais) e que a
+     barra do desktop, que é outra, fica reposta. O pt-AO prova-se no `locale.e2e.ts`, que recarrega a app. */
+  await step("menuTexts", () => {
+    const loc = currentLocale();
+    const menusBefore = MENUS.slice(), titlesBefore = menusBefore.map(m => m.t);
+    buildMenus();
+    /* os rótulos incluem os dos submenus (Preferências › Definições/Tema) */
+    type MItem = { l?: string; sub?: MItem[] };
+    const flat = (items: MItem[]): string[] => items.flatMap(i => [i.l ?? "", ...(i.sub ? flat(i.sub) : [])]);
+    const labels = MENUS.flatMap(m => flat(m.items as MItem[]));
+    /* o desktop tem a SUA barra (Project, Pair): repõe-se a de antes, não a do `buildMenus` */
+    MENUS.length = 0; MENUS.push(...menusBefore); services.menus?.buildMenubar();
+    const keys = Object.keys(MENUS_MESSAGES[loc]) as Array<keyof typeof MENUS_MESSAGES["en"]>;
+    const missing = keys.filter(k => !labels.includes(MENUS_MESSAGES[loc][k]));
+    const out = {
+      locale: loc,
+      keys: keys.length,
+      fromCatalog: missing.length === 0,
+      missing,
+      /* um rótulo igual nas duas línguas continua literal */
+      sameInBoth: labels.includes("Explorer"),
+      restored: MENUS.map(m => m.t).join("|") === titlesBefore.join("|"),
+      count: labels.length,
+    };
+    if (!out.fromCatalog || !out.sameInBoth || !out.restored || out.keys < 40 || out.count < 40) throw new Error("menu texts: " + JSON.stringify(out));
     return out;
   });
   await step("exec", async () => (await sh("sh", ["-c", "echo ok"], { cwd: R.info.home })).stdout.trim());
