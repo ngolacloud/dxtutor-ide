@@ -27,7 +27,7 @@ adiadas até o dono as reabrir; não se inventa uma fonte de dados.
 | O1 | Sair o `ENVX.hist` (já não é escrito) | feita (#329, 2026-12-17) |
 | O… | Renovar o lease do Vault durante um rollout longo | feita (2026-12-18); a prova com um Vault real e um rollout longo fica para a checklist |
 | O… | Autenticação básica no Prometheus/Loki | feita (#341, 2026-12-17); a prova com o proxy do dono fica para a checklist |
-| O… | Blue-green no deploy guiado: a versão nova inteira sem tráfego, o tráfego muda por um rótulo do selector do Service, voltar atrás sem porta, concluir com o tráfego no green (`tutor_platform::deploy::green`, 7 comandos) | em PR #407 (tutor-platform 69/69; ui:test 2180/2180 sem diff de golden; e2e `deploy-green` e `ops`; auto-teste isolado `ui,deploy` PASSOU); a prova com um cluster real fica para a checklist |
+| O… | Blue-green no deploy guiado: a versão nova inteira sem tráfego, o tráfego muda por um rótulo do selector do Service, voltar atrás sem porta, concluir com o tráfego no green (`tutor_platform::deploy::green`, 7 comandos) | feita (#407, 2026-12-21; tutor-platform 69/69; ui:test 2180/2180 sem diff de golden; e2e `deploy-green` e `ops`; auto-teste isolado `ui,deploy` PASSOU); a prova com um cluster real fica para a checklist |
 | O… | Terragrunt no pipeline de IaC | por fazer |
 | O… | A imagem do `dx-secret-check` (construir, publicar, o passo deixa de dizer «não disponível») | por fazer |
 | O… | «Golden paths»: a definição (dono) e depois o separador | por fazer (**dono**) |
