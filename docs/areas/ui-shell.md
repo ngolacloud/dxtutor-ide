@@ -16,6 +16,11 @@ só, em tokens, e o `tests/visual-scale.test.ts` reprova um número solto:
   minúscula: a regra `::first-letter` do `base.css` põe a primeira letra grande (uma classe de título nova entra lá).
 - **Acento plano:** `--accent-grad` é a cor `--accent` sem gradiente e as sombras `--sh-acc`/`--sh-card` são discretas; um tema
   só redefine as cores.
+- **Estados vazios:** centrados no espaço que ocupam (a entrada do Co-Dev, o editor sem separadores, o Studio e o painel
+  inferior), com um título e uma frase que diz o que aparece ali ou o que fazer a seguir. Texto em catálogo. Nas árvores
+  das barras laterais ficam alinhados com as linhas.
+- **Definições** (`codev/ui/settings-view.ts`): uma categoria de cada vez, uma linha por opção. Uma opção nova entra numa
+  categoria, com uma frase que diz o que faz; `openSettings("models")` abre na certa.
 - **Foco do teclado** comum no `base.css`, com `:where` (peso zero): uma feature pode afiná-lo, nunca tirá-lo.
 
 ## A camada desktop (`ui-app/src/platform/desktop/`, ADR-0004 U4h)

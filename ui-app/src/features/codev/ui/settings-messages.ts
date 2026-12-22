@@ -50,9 +50,6 @@ export const CODEV_SETTINGS_MESSAGES = {
     restore: "Restore",
     stopFirst: "Stop the mission first",
     pickModel: "Model for the conversation…",
-    introS: "I understand requirements, propose architecture, write, test, evaluate my own work and fix it — with you steering.",
-    introExplain: "Explain the active file",
-    introFree: "Free question — answered by Claude live.",
     ctxUsed: "Context used by the conversation",
   },
   ptAO: {
@@ -101,9 +98,6 @@ export const CODEV_SETTINGS_MESSAGES = {
     restore: "Restaurar",
     stopFirst: "Pára a missão primeiro",
     pickModel: "Modelo para a conversa…",
-    introS: "Entendo requisitos, proponho arquitectura, escrevo, testo, avalio o meu próprio trabalho e corrijo-o — contigo a orientar.",
-    introExplain: "Explica o ficheiro activo",
-    introFree: "Pergunta livre — respondida pelo Claude ao vivo.",
     ctxUsed: "Contexto usado na conversa",
   },
 } satisfies Messages<string>;

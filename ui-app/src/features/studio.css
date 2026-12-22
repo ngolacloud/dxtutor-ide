@@ -2,7 +2,8 @@
   /* studio */
   .studio{display:flex;flex-direction:column;height:100%}
   .st-main{flex:1;min-height:0;display:flex}
-  .st-canvas{flex:1;overflow:auto;background:var(--bg-base)}
+  .st-canvas{flex:1;overflow:auto;background:var(--bg-base);position:relative}
+  .st-empty{position:absolute;inset:0;display:grid;place-items:center;margin:0;padding:0 24px;text-align:center;text-wrap:balance;color:var(--fg-muted);font-size:var(--fs-base);line-height:1.6;pointer-events:none}.st-empty[hidden]{display:none}
   #st-svg{display:block;user-select:none;width:100%;min-width:560px;max-width:1150px;height:auto}
   .st-insp{width:230px;flex:none;border-left:1px solid var(--seam);padding:14px;font-size:var(--fs-base);line-height:1.55;overflow:auto;color:var(--fg-dim)}
   .st-insp h3{font-size:var(--fs-md);color:var(--fg-dim);margin-bottom:10px}

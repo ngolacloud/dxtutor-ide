@@ -45,6 +45,7 @@ import { currentLocale, translator } from "../app/i18n";
 import { CODEV_ENGINE_MESSAGES } from "./codev/application/messages";
 import { CODEV_CHAT_MESSAGES } from "./codev/ui/chat-messages";
 import { CODEV_SETTINGS_MESSAGES } from "./codev/ui/settings-messages";
+import { CODEV_INTRO_MESSAGES } from "./codev/ui/intro-messages";
 import { SETTINGS_PAGE_MESSAGES } from "./codev/ui/settings-page-messages";
 import { filterShortcuts, settingsCat, settingsPageHtml, showSettingsCat, type SettingsCat } from "./codev/ui/settings-view";
 import { COMMANDS_MESSAGES, THEME_LABEL } from "../app/commands-messages";
@@ -80,6 +81,7 @@ import { services } from "../app/services";
 import type { ChatMessage } from "../app/store/agent";
 
 const tc = translator(CODEV_CHAT_MESSAGES);
+const ti = translator(CODEV_INTRO_MESSAGES);
 const ts = translator(CODEV_SETTINGS_MESSAGES);
 const tp = translator(SETTINGS_PAGE_MESSAGES);
 const tcm = translator(COMMANDS_MESSAGES);
@@ -157,8 +159,8 @@ function newChat() {
   bridge.chat().length = 0;
   codevEngine.agentReset();
   resetComposer();
-  $('#ag-msgs')!.innerHTML = `<div class="intro" id="ag-intro"><div class="i-t">Co-Dev</div><div class="i-s">${ts('introS')}</div>
-  <button class="chip" data-action="handle-prompt" data-on="Explica o ficheiro activo e aponta riscos de arquitectura."><b>${ts('introExplain')}</b><small>${ts('introFree')}</small></button>
+  $('#ag-msgs')!.innerHTML = `<div class="intro" id="ag-intro"><div class="i-t">Co-Dev</div><div class="i-s">${ti('lead')}</div>
+  <button class="chip" data-action="handle-prompt" data-on="Explica o ficheiro activo e aponta riscos de arquitectura."><b>${ti('explain')}</b><small>${ti('explainSub')}</small></button>
   <div class="i-n" id="live-note"></div></div>`; window.updateAgentUI();
 }
 

@@ -21,6 +21,7 @@ import { bus } from "../app/bus";
 import { VIEW } from "../app/store/registry";
 import { translator } from "../app/i18n";
 import { isStateFile } from "./protect/domain/report";
+import { TABS_MESSAGES } from "./tabs.messages";
 import { PROTECT_MESSAGES } from "./protect/ui/messages";
 import { registerActions, callGlobal } from "../app/actions";
 import { services } from "../app/services";
@@ -137,6 +138,10 @@ function miniOff(): void {
 }
 
 /** Mostra o separador `id` (`null` = nenhum: o ecrã vazio com os atalhos). */
+const tt = translator(TABS_MESSAGES);
+/** Os atalhos do editor vazio, por ordem de uso. */
+const START_KEYS = [["goFile", "Ctrl+P"], ["commands", "Ctrl+Shift+P"], ["codev", "Ctrl+L"], ["terminal", "Ctrl+`"]] as const;
+
 function show(id: string | null): void {
   const t = tabOf(id),
     host = $("#ebody") as HTMLElement;
@@ -149,7 +154,7 @@ function show(id: string | null): void {
     drawTabs();
     miniOff();
     ($("#breadcrumbs") as HTMLElement).innerHTML = "";
-    host.innerHTML = `<div class="empty"><div><b style="color:var(--fg-dim);font-size:14px">dxtutor IDE</b><br><kbd>Ctrl+P</kbd> ir para ficheiro &nbsp; <kbd>Ctrl+Shift+P</kbd> comandos<br><kbd>Ctrl+L</kbd> falar com o Co-Dev &nbsp; <kbd>Ctrl+\`</kbd> terminal</div></div>`;
+    host.innerHTML = `<div class="empty"><div class="ed-start"><b>dxtutor IDE</b>${START_KEYS.map(([k, keys]) => `<span>${tt(k)}</span><kbd>${keys}</kbd>`).join("")}</div></div>`;
     services.explorer!.drawOutline();
     stLang();
     return;
