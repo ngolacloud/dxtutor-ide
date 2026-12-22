@@ -137,6 +137,25 @@ pub async fn agents_options_save(
     blocking(move || crate::agents_setup::choose(&agent, options)).await
 }
 
+/// ADR-0010 C3: um agente ACP da própria pessoa. Sem `command` só diz a linha exacta que passará a correr (o plano, para
+/// a aprovação); com ele guarda o agente, se a linha ainda for essa. Fica na configuração da pessoa, nunca num projecto.
+#[tauri::command]
+pub async fn agents_own_save(
+    label: String,
+    program: String,
+    args: Vec<String>,
+    command: Option<String>,
+) -> Result<crate::agents_setup::OwnPlan, String> {
+    blocking(move || crate::agents_setup::own_save(&label, &program, args, command.as_deref()))
+        .await
+}
+
+/// ADR-0010 C3: esquece um agente que a pessoa acrescentou (o programa fica onde está).
+#[tauri::command]
+pub async fn agents_own_remove(agent: String) -> Result<(), String> {
+    blocking(move || crate::agents_setup::own_remove(&agent)).await
+}
+
 /// A worktree nova para o agente `agent` no repositório `root`: o nome, o ramo novo `agent/<nome>` e os
 /// comandos exactos. SÓ LEITURA.
 #[tauri::command]

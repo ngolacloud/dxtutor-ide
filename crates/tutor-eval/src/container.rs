@@ -40,11 +40,12 @@
 //! As imagens em falta puxam-se uma vez com `delonix pull <imagem>` (o próprio
 //! `delonix run` também as puxa à primeira, mas preferimos puxar explicitamente).
 
+use std::collections::HashSet;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
@@ -351,7 +352,7 @@ fn delonix_bin() -> PathBuf {
             return cand;
         }
     }
-    PathBuf::from("delonix")
+    on_search_path(PathBuf::from("delonix"))
 }
 
 /// Resolve um binário simples a partir de uma variável de ambiente (p.ex.
@@ -362,7 +363,7 @@ fn bin_from_env(env: &str, fallback: &str) -> PathBuf {
             return PathBuf::from(p);
         }
     }
-    PathBuf::from(fallback)
+    on_search_path(PathBuf::from(fallback))
 }
 
 /// O binário do CLI de cada motor de container.
@@ -375,19 +376,120 @@ fn engine_bin(engine: SandboxEngine) -> PathBuf {
     }
 }
 
+/// The engine's CLI, with the search `PATH` in its environment: it starts helpers of its own (Docker's credential
+/// helper, on every pull), which an app opened from the launcher does not have on its `PATH`.
+fn engine_command(bin: &Path) -> Command {
+    let mut c = Command::new(bin);
+    let path = crate::dbgtools::search_path();
+    if !path.is_empty() {
+        c.env("PATH", path);
+    }
+    c
+}
+
+/// `name` in the search `PATH` (the login shell's in the desktop app, the process's elsewhere), else `name` itself.
+fn on_search_path(name: PathBuf) -> PathBuf {
+    if name.components().count() > 1 {
+        return name;
+    }
+    std::env::split_paths(&crate::dbgtools::search_path())
+        .map(|d| d.join(&name))
+        .find(|c| c.is_file())
+        .unwrap_or(name)
+}
+
+/// The container engine to use when nobody chose one: Delonix, else Docker, else Podman, the first that is installed.
+/// With none, Delonix, whose absence is then said when code has to run. Never the host: that would drop the isolation.
+fn first_installed(installed: impl Fn(SandboxEngine) -> bool) -> SandboxEngine {
+    [
+        SandboxEngine::Delonix,
+        SandboxEngine::Docker,
+        SandboxEngine::Podman,
+    ]
+    .into_iter()
+    .find(|e| installed(*e))
+    .unwrap_or(SandboxEngine::Delonix)
+}
+
+/// Moves the desktop's default (Delonix, set at start) to the engine this machine has. A choice made meanwhile, or
+/// through [`ENGINE_ENV`], stays. Looks in the login shell's `PATH`: not for the UI thread.
+pub fn settle_default_engine() -> SandboxEngine {
+    let found = first_installed(engine_available);
+    let _ = RUNTIME_ENGINE.compare_exchange(
+        ENGINE_DELONIX,
+        engine_to_code(found),
+        Ordering::Relaxed,
+        Ordering::Relaxed,
+    );
+    current_engine()
+}
+
+/// How long the first download of an image may take (`rust:1-slim` is about 1 GB).
+const PULL_TIMEOUT: Duration = Duration::from_secs(15 * 60);
+
+/// Downloads `image` when the engine does not have it, before the run and outside its time limit: `run` would do it by
+/// itself, inside a limit meant for the program (15 s for Python), and say that the program was too slow.
+fn ensure_image(engine: SandboxEngine, bin: &Path, image: &str) -> Result<()> {
+    static SEEN: OnceLock<Mutex<HashSet<(u8, String)>>> = OnceLock::new();
+    if !matches!(engine, SandboxEngine::Docker | SandboxEngine::Podman) {
+        return Ok(());
+    }
+    let key = (engine_to_code(engine), image.to_string());
+    let seen = SEEN.get_or_init(Default::default);
+    if seen.lock().unwrap().contains(&key) {
+        return Ok(());
+    }
+    let have = engine_command(bin)
+        .args(["image", "inspect", image])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map_err(|e| start_error(engine, bin, e))?
+        .success();
+    if !have {
+        let err = tempfile::NamedTempFile::new().context("criar ficheiro de captura do pull")?;
+        let mut child = engine_command(bin)
+            .args(["pull", image])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::from(err.reopen()?))
+            .spawn()
+            .map_err(|e| start_error(engine, bin, e))?;
+        let deadline = Instant::now() + PULL_TIMEOUT;
+        let status = loop {
+            if let Some(s) = child.try_wait().context("sondar o pull da imagem")? {
+                break s;
+            }
+            if Instant::now() >= deadline {
+                let _ = child.kill();
+                let _ = child.wait();
+                anyhow::bail!(
+                    "{} did not finish downloading {image} in {} minutes",
+                    engine_name(engine),
+                    PULL_TIMEOUT.as_secs() / 60
+                );
+            }
+            std::thread::sleep(POLL_INTERVAL);
+        };
+        if !status.success() {
+            anyhow::bail!(
+                "{} could not download {image}: {}",
+                engine_name(engine),
+                read_lossy(err.path()).trim()
+            );
+        }
+    }
+    seen.lock().unwrap().insert(key);
+    Ok(())
+}
+
 /// `true` se o `bin` existe (caminho absoluto) ou é localizável no `PATH`.
 fn bin_available(bin: &Path) -> bool {
     if bin.is_absolute() {
         return bin.is_file();
     }
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            if dir.join(bin).is_file() {
-                return true;
-            }
-        }
-    }
-    false
+    std::env::split_paths(&crate::dbgtools::search_path()).any(|dir| dir.join(bin).is_file())
 }
 
 /// `true` se o CLI do `engine` parece disponível. Serve para portões de teste.
@@ -404,13 +506,28 @@ pub fn delonix_available() -> bool {
     engine_available(SandboxEngine::Delonix)
 }
 
+/// Why the engine's CLI did not start. The one the person can act on (it is not installed) says so and names the way
+/// out: the message goes to the screen as it is.
+fn start_error(engine: SandboxEngine, bin: &Path, e: std::io::Error) -> anyhow::Error {
+    let name = engine_name(engine);
+    if e.kind() == std::io::ErrorKind::NotFound {
+        return anyhow::anyhow!(
+            "{name} is not installed ({}): this code runs in a container of that engine. Install it, or \
+             Docker or Podman (dxtutor uses the one it finds when it starts), or start dxtutor with {ENGINE_ENV}=host \
+             to run without a container",
+            bin.display()
+        );
+    }
+    anyhow::Error::new(e).context(format!("arrancar `{name} run` ({})", bin.display()))
+}
+
 /// Constrói uma imagem a partir de um `dockerfile` (com `context` como contexto de build)
 /// e etiqueta-a como `tag`, usando o CLI do motor activo (`<engine> build -t tag -f
 /// dockerfile context`). Devolve a saída combinada; erro em falha de build.
 pub fn build_image(context: &Path, dockerfile: &Path, tag: &str) -> Result<String> {
     let engine = container_engine();
     let bin = engine_bin(engine);
-    let out = Command::new(&bin)
+    let out = engine_command(&bin)
         .arg("build")
         .arg("-t")
         .arg(tag)
@@ -458,7 +575,7 @@ pub fn session_up(root: &Path, image: &str) -> Result<String> {
 pub fn session_up_with_ports(root: &Path, image: &str, ports: &[u16]) -> Result<String> {
     let bin = engine_bin(container_engine());
     let name = session_name(root);
-    let _ = Command::new(&bin).args(["rm", "-f", &name]).output(); // best-effort cleanup
+    let _ = engine_command(&bin).args(["rm", "-f", &name]).output(); // best-effort cleanup
     let workdir = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
     let mount = format!("{}:/work", workdir.display());
     let mut args: Vec<String> = ["run", "-d", "--name", &name, "-v", &mount, "-w", "/work"]
@@ -467,7 +584,7 @@ pub fn session_up_with_ports(root: &Path, image: &str, ports: &[u16]) -> Result<
         .collect();
     args.extend(session_port_args(ports));
     args.extend([image, "sh", "-c", "sleep infinity"].map(String::from));
-    let out = Command::new(&bin)
+    let out = engine_command(&bin)
         .args(&args)
         .output()
         .with_context(|| format!("falha a lançar `{} run`", bin.display()))?;
@@ -497,7 +614,7 @@ fn session_port_args(ports: &[u16]) -> Vec<String> {
 /// Corre um comando dentro da sessão em curso (`exec`), preservando o estado do container.
 pub fn session_exec(name: &str, cmd: &str) -> Result<RunOutput> {
     let bin = engine_bin(container_engine());
-    let out = Command::new(&bin)
+    let out = engine_command(&bin)
         .args(["exec", name, "sh", "-lc", cmd])
         .output()
         .with_context(|| format!("falha a lançar `{} exec`", bin.display()))?;
@@ -514,7 +631,7 @@ pub fn session_exec(name: &str, cmd: &str) -> Result<RunOutput> {
 /// correr.
 pub fn session_running(name: &str) -> bool {
     let bin = engine_bin(container_engine());
-    Command::new(&bin)
+    engine_command(&bin)
         .args(["exec", name, "true"])
         .output()
         .map(|o| o.status.success())
@@ -606,7 +723,7 @@ pub fn session_exec_command(root: &Path, program: &str) -> (String, Vec<String>)
 /// Pára e remove a sessão (`rm -f`).
 pub fn session_down(name: &str) -> Result<()> {
     let bin = engine_bin(container_engine());
-    let out = Command::new(&bin)
+    let out = engine_command(&bin)
         .args(["rm", "-f", name])
         .output()
         .with_context(|| format!("falha a lançar `{} rm`", bin.display()))?;
@@ -653,7 +770,7 @@ impl Drop for ContainerGuard {
         if matches!(self.engine, SandboxEngine::Host) {
             return;
         }
-        let _ = Command::new(&self.bin)
+        let _ = engine_command(&self.bin)
             .args(["rm", "-f", &self.name])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -665,7 +782,7 @@ impl Drop for ContainerGuard {
 /// Abate um container em execução (no timeout), de forma específica do motor.
 fn kill_container(engine: SandboxEngine, bin: &Path, name: &str) {
     let run = |args: &[&str]| {
-        let _ = Command::new(bin)
+        let _ = engine_command(bin)
             .args(args)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -711,6 +828,9 @@ fn kill_container(engine: SandboxEngine, bin: &Path, name: &str) {
 pub fn run_in_container(spec: ContainerSpec) -> Result<RunOutput> {
     let engine = container_engine();
     let bin = engine_bin(engine);
+    if !spec.limits.pull_never {
+        ensure_image(engine, &bin, &spec.image)?;
+    }
     let name = unique_name();
 
     // A limpeza é instalada JÁ: se qualquer passo abaixo falhar (ou houver pânico),
@@ -738,7 +858,7 @@ pub fn run_in_container(spec: ContainerSpec) -> Result<RunOutput> {
     let out_file = File::create(&out_path).context("criar ficheiro de stdout do container")?;
     let err_file = File::create(&err_path).context("criar ficheiro de stderr do container")?;
 
-    let mut cmd = Command::new(&bin);
+    let mut cmd = engine_command(&bin);
     cmd.arg("run");
     // docker/podman: `--rm` É auto-remove. delonix: a remoção é feita pelo guard.
     if matches!(engine, SandboxEngine::Docker | SandboxEngine::Podman) {
@@ -773,9 +893,7 @@ pub fn run_in_container(spec: ContainerSpec) -> Result<RunOutput> {
     cmd.stdout(Stdio::from(out_file));
     cmd.stderr(Stdio::from(err_file));
 
-    let mut child = cmd
-        .spawn()
-        .with_context(|| format!("arrancar `{} run` ({})", engine_name(engine), bin.display()))?;
+    let mut child = cmd.spawn().map_err(|e| start_error(engine, &bin, e))?;
     let deadline = Instant::now() + spec.timeout;
 
     let (timed_out, status) = loop {
@@ -972,6 +1090,45 @@ mod tests {
             ["-p", "8080:8080", "-p", "5432:5432"]
         );
         assert!(session_port_args(&[]).is_empty());
+    }
+
+    #[test]
+    fn the_default_engine_is_the_first_installed_and_never_the_host() {
+        use SandboxEngine::*;
+        let pick = |have: &[SandboxEngine]| first_installed(|e| have.contains(&e));
+        assert_eq!(pick(&[Podman, Docker, Delonix]), Delonix);
+        assert_eq!(pick(&[Podman, Docker]), Docker);
+        assert_eq!(pick(&[Podman]), Podman);
+        assert_eq!(pick(&[Host]), Delonix);
+    }
+
+    /// Downloads the images on the first run.
+    #[test]
+    #[ignore = "precisa do Docker ou do Podman a correr, e de rede na primeira vez"]
+    fn an_image_that_is_missing_is_downloaded_before_the_run() {
+        let engine = first_installed(|e| e != SandboxEngine::Delonix && engine_available(e));
+        let bin = engine_bin(engine);
+        for lang in ["python", "rust"] {
+            ensure_image(engine, &bin, image_for(lang).unwrap()).unwrap();
+        }
+        let e = ensure_image(engine, &bin, "localhost:1/dxtutor-nothing:none").unwrap_err();
+        assert!(e.to_string().contains("could not download"), "{e}");
+    }
+
+    #[test]
+    fn an_engine_that_is_not_installed_says_so_and_names_the_way_out() {
+        use std::io::{Error, ErrorKind};
+        let bin = Path::new("delonix");
+        let said = start_error(SandboxEngine::Delonix, bin, ErrorKind::NotFound.into()).to_string();
+        assert!(said.starts_with("delonix is not installed"), "{said}");
+        assert!(
+            said.contains(ENGINE_ENV) && said.contains("Docker"),
+            "{said}"
+        );
+        // anything else keeps its own cause
+        let other = start_error(SandboxEngine::Docker, bin, Error::other("boom"));
+        assert!(!other.to_string().contains("not installed"));
+        assert!(format!("{other:#}").contains("boom"));
     }
 
     #[test]

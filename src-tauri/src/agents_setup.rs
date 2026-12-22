@@ -59,6 +59,9 @@ pub fn installer(
         }
         other => return Err(format!("unknown part to install: {other:?}")),
     };
+    if recipe.command.is_empty() {
+        return Err(format!("{} is installed by you, not by dxtutor", s.label));
+    }
     if approved.trim() != recipe.command {
         return Err(format!(
             "the command changed since it was approved: {recipe}"
@@ -113,7 +116,11 @@ pub fn check(agent: &str) -> Result<Check, String> {
 fn check_in(agent: &str, env: &HashMap<String, String>, wait: Duration) -> Result<Check, String> {
     let s = crate::agents::spec(agent)?;
     let path = env.get("PATH").map(String::as_str).unwrap_or("");
-    let Some(program) = crate::agents::find_on(path, s.program) else {
+    // C3: the person approved the line of their own agent, not `--version`: it is never run for that
+    let found = (!is_own_id(s.id))
+        .then(|| crate::agents::find_on(path, s.program))
+        .flatten();
+    let Some(program) = found else {
         return Ok(Check {
             agent: s.id.into(),
             version: None,
@@ -322,6 +329,9 @@ fn handshake(agent: &str, client: &Client, dir: &Path) -> Result<Tested, String>
 struct Store {
     /// agent → option → value
     options: BTreeMap<String, BTreeMap<String, String>>,
+    /// C3: the agents the person added
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    own: Vec<Own>,
 }
 
 static STORE: OnceLock<PathBuf> = OnceLock::new();
@@ -384,6 +394,221 @@ fn choose_in(file: &Path, agent: &str, options: BTreeMap<String, String>) -> Res
     } else {
         s.options.insert(id.into(), options);
     }
+    save(file, &s)
+}
+
+// ───── the person's own agents (C3) ─────
+
+/// An agent the person added: a program of theirs that speaks the Agent Client Protocol. It lives in the person's file,
+/// never in a project's (a repository must not be able to add a program that dxtutor runs), and has no environment of
+/// its own (it would be a place to leave keys in clear).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Own {
+    pub id: String,
+    pub label: String,
+    /// a name looked up on the PATH, or an absolute path
+    pub program: String,
+    pub args: Vec<String>,
+}
+
+/// What adding an agent runs from then on: the exact line, to approve.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct OwnPlan {
+    pub id: String,
+    pub command: String,
+    pub saved: bool,
+}
+
+const OWN_MAX: usize = 20;
+
+/// Whether `id` has the form of an agent the person added.
+pub fn is_own_id(id: &str) -> bool {
+    id.strip_prefix(crate::agents::OWN_PREFIX).is_some_and(|s| {
+        !s.is_empty()
+            && s.len() <= 24
+            && !s.starts_with('-')
+            && !s.ends_with('-')
+            && s.chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    })
+}
+
+/// The agents the person added, as the catalogue describes its own. One that this version would not accept is left out:
+/// the file may have been written by hand.
+pub fn own_specs() -> Vec<&'static crate::agents::AgentSpec> {
+    let Some(s) = STORE.get().and_then(|f| load(f).ok()) else {
+        return vec![];
+    };
+    s.own
+        .iter()
+        .filter(|o| is_own_id(&o.id) && check_own(&o.label, &o.program, &o.args).is_ok())
+        .take(OWN_MAX)
+        .map(interned)
+        .collect()
+}
+
+/// One `&'static` per distinct agent (the rest of the app holds the catalogue's by reference); it only grows when the
+/// person adds another.
+fn interned(o: &Own) -> &'static crate::agents::AgentSpec {
+    static KNOWN: Mutex<Vec<(Own, &'static crate::agents::AgentSpec)>> = Mutex::new(Vec::new());
+    let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, s)) = known.iter().find(|(k, _)| k == o) {
+        return s;
+    }
+    let text = |s: &str| -> &'static str { Box::leak(s.to_string().into_boxed_str()) };
+    let args: Vec<&'static str> = o.args.iter().map(|a| text(a)).collect();
+    let program = text(&o.program);
+    let s: &'static crate::agents::AgentSpec = Box::leak(Box::new(crate::agents::AgentSpec {
+        id: text(&o.id),
+        label: text(&o.label),
+        program,
+        install: crate::agents::NO_RECIPE,
+        acp: Some(crate::agents::AcpSpec {
+            program,
+            args: Box::leak(args.into_boxed_slice()),
+            install: crate::agents::NO_RECIPE,
+        }),
+        login: Some(&[]),
+        signed_in: None,
+    }));
+    known.push((o.clone(), s));
+    s
+}
+
+/// What the person may add. The line they approve is the program and the arguments joined by spaces, so none of them
+/// may have one: what is read is then exactly what runs. No shell reads it.
+fn check_own(label: &str, program: &str, args: &[String]) -> Result<(), String> {
+    let plain = |s: &str| {
+        !s.is_empty() && s.len() <= 300 && !s.chars().any(|c| c.is_whitespace() || c.is_control())
+    };
+    if label.trim() != label
+        || label.is_empty()
+        || label.chars().count() > 40
+        || label.chars().any(char::is_control)
+    {
+        return Err("the name has 1 to 40 characters".into());
+    }
+    let absolute = Path::new(program).is_absolute();
+    if !plain(program) || (!absolute && program.contains(['/', '\\'])) {
+        return Err(
+            "the program is a name on your PATH or an absolute path, without spaces".into(),
+        );
+    }
+    if args.len() > 20 || !args.iter().all(|a| plain(a)) {
+        return Err("up to 20 arguments, each without spaces".into());
+    }
+    let line = format!("{program} {}", args.join(" "));
+    if tutor_agent::redact::Redactor::default().mask(&line) != line {
+        return Err("an argument looks like a key: the agent keeps its own credentials".into());
+    }
+    Ok(())
+}
+
+/// `own-` and the letters and digits of `label`.
+fn own_id(label: &str) -> Result<String, String> {
+    let mut s = String::new();
+    for c in label.to_lowercase().chars() {
+        if c.is_ascii_alphanumeric() {
+            s.push(c);
+        } else if !s.is_empty() && !s.ends_with('-') {
+            s.push('-');
+        }
+        if s.len() == 24 {
+            break;
+        }
+    }
+    let id = format!("{}{}", crate::agents::OWN_PREFIX, s.trim_end_matches('-'));
+    if is_own_id(&id) {
+        Ok(id)
+    } else {
+        Err("the name needs a letter from a to z or a digit".into())
+    }
+}
+
+/// Adds an agent of the person. Without `approved`, only says the line it will run; with it, keeps the agent when that
+/// is still the line.
+pub fn own_save(
+    label: &str,
+    program: &str,
+    args: Vec<String>,
+    approved: Option<&str>,
+) -> Result<OwnPlan, String> {
+    let file = STORE.get().ok_or("the app has no settings folder")?;
+    own_save_in(
+        file,
+        label,
+        program,
+        args,
+        approved,
+        &crate::agents::search_path(),
+    )
+}
+
+fn own_save_in(
+    file: &Path,
+    label: &str,
+    program: &str,
+    args: Vec<String>,
+    approved: Option<&str>,
+    path: &str,
+) -> Result<OwnPlan, String> {
+    let (label, program) = (label.trim(), program.trim());
+    check_own(label, program, &args)?;
+    let id = own_id(label)?;
+    let found = crate::agents::find_on(path, program)
+        .ok_or_else(|| format!("{program} was not found, or is not a program"))?;
+    let command = std::iter::once(found.display().to_string())
+        .chain(args.iter().cloned())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+    let mut s = load(file)?;
+    if s.own.iter().any(|o| o.id == id) {
+        return Err(format!("there is already an agent named {label}"));
+    }
+    if s.own.len() >= OWN_MAX {
+        return Err(format!("up to {OWN_MAX} agents of your own"));
+    }
+    let Some(approved) = approved else {
+        return Ok(OwnPlan {
+            id,
+            command,
+            saved: false,
+        });
+    };
+    if approved.trim() != command {
+        return Err(format!(
+            "the command changed since it was approved: {command}"
+        ));
+    }
+    s.own.push(Own {
+        id: id.clone(),
+        label: label.into(),
+        program: program.into(),
+        args,
+    });
+    save(file, &s)?;
+    Ok(OwnPlan {
+        id,
+        command,
+        saved: true,
+    })
+}
+
+/// Forgets an agent of the person and what they chose for it. The program stays where it is.
+pub fn own_remove(id: &str) -> Result<(), String> {
+    own_remove_in(STORE.get().ok_or("the app has no settings folder")?, id)
+}
+
+fn own_remove_in(file: &Path, id: &str) -> Result<(), String> {
+    let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+    let mut s = load(file)?;
+    let before = s.own.len();
+    s.own.retain(|o| o.id != id);
+    if s.own.len() == before {
+        return Err(format!("not an agent you added: {id:?}"));
+    }
+    s.options.remove(id);
     save(file, &s)
 }
 
@@ -584,5 +809,113 @@ for line in sys.stdin:
         std::fs::write(&f, "{ not json").unwrap();
         assert!(choose_in(&f, "codex-cli", one("model", "b")).is_err());
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "{ not json");
+    }
+
+    fn strs(a: &[&str]) -> Vec<String> {
+        a.iter().map(|x| x.to_string()).collect()
+    }
+
+    #[test]
+    fn an_agent_of_the_person_is_kept_only_with_the_line_they_approved() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("acp-agents.json");
+        program(d.path(), "my-acp", "exit 0");
+        let path = d.path().display().to_string();
+        let save = |label: &str, program: &str, args: &[&str], ok: Option<&str>| {
+            own_save_in(&f, label, program, strs(args), ok, &path)
+        };
+        let line = format!("{path}/my-acp serve --acp");
+        // asking for the line keeps nothing
+        let p = save(" My Agent ", "my-acp", &["serve", "--acp"], None).unwrap();
+        assert_eq!(
+            (p.id.as_str(), &p.command, p.saved),
+            ("own-my-agent", &line, false)
+        );
+        assert!(!f.exists());
+        // another line than the one it would run
+        for bad in ["my-acp serve --acp", &format!("{line} --yolo"), ""] {
+            assert!(save("My Agent", "my-acp", &["serve", "--acp"], Some(bad))
+                .unwrap_err()
+                .contains("changed since it was approved"));
+        }
+        assert!(!f.exists());
+        assert!(
+            save("My Agent", "my-acp", &["serve", "--acp"], Some(&line))
+                .unwrap()
+                .saved
+        );
+        assert_eq!(
+            std::fs::metadata(&f).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        // the same name again never replaces what was approved
+        assert!(save("my agent", "my-acp", &[], None)
+            .unwrap_err()
+            .contains("already"));
+        let s = load(&f).unwrap();
+        let spec = interned(&s.own[0]);
+        assert_eq!(
+            (spec.id, spec.program, spec.label),
+            ("own-my-agent", "my-acp", "My Agent")
+        );
+        assert_eq!(spec.acp.unwrap().args, ["serve", "--acp"]);
+        assert!(std::ptr::eq(spec, interned(&s.own[0])));
+        // removing it forgets its choices; one that is not theirs is not removed
+        let mut with = s.clone();
+        with.options.insert(
+            "own-my-agent".into(),
+            BTreeMap::from([("model".into(), "x".into())]),
+        );
+        super::save(&f, &with).unwrap();
+        assert!(own_remove_in(&f, "claude-code").is_err());
+        own_remove_in(&f, "own-my-agent").unwrap();
+        assert_eq!(load(&f).unwrap(), Store::default());
+    }
+
+    #[test]
+    fn what_is_read_is_what_runs_and_no_key_is_kept() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("acp-agents.json");
+        program(d.path(), "my-acp", "exit 0");
+        std::fs::write(d.path().join("text"), "not a program").unwrap();
+        let path = d.path().display().to_string();
+        let save = |label: &str, program: &str, args: &[&str]| {
+            own_save_in(&f, label, program, strs(args), None, &path)
+        };
+        assert!(save("ok", &format!("{path}/my-acp"), &[]).is_ok());
+        for (label, program, args) in [
+            ("", "my-acp", &[][..]),
+            ("a\nb", "my-acp", &[]),
+            ("ação ".repeat(20).as_str(), "my-acp", &[]),
+            ("«»", "my-acp", &[]),
+            ("x", "", &[]),
+            ("x", "./my-acp", &[]),
+            ("x", "../my-acp", &[]),
+            ("x", "my-acp --flag", &[]),
+            ("x", "text", &[]),
+            ("x", "nope", &[]),
+            ("x", "my-acp", &["a b"]),
+            ("x", "my-acp", &[""]),
+            ("x", "my-acp", &["a\u{a0}b"]),
+            (
+                "x",
+                "my-acp",
+                &["--key=sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"],
+            ),
+        ] {
+            assert!(
+                save(label, program, args).is_err(),
+                "{label:?} {program:?} {args:?}"
+            );
+        }
+        for (id, ok) in [
+            ("own-a", true),
+            ("own-", false),
+            ("own-A", false),
+            ("own-a/b", false),
+            ("claude-code", false),
+        ] {
+            assert_eq!(is_own_id(id), ok, "{id}");
+        }
     }
 }

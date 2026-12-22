@@ -18,7 +18,9 @@
 .agx-add:hover{color:var(--fg);border-color:var(--accent)}
 .agx-view{display:flex;flex-direction:column;height:100%;min-height:0;background:var(--bg-panel)}
 .agx-warn{flex:none;padding:4px 12px;font-size:11px;color:var(--fg-muted);border-bottom:1px solid var(--border)}
-.agx-term{flex:1;min-height:0;position:relative;padding:4px 0 0 10px}
+/* overflow: o xterm ainda largo (antes do ajuste) punha barras de deslocamento no #ebody, o ajuste tirava-as, e o
+   terminal media-se em ciclo entre as duas larguras */
+.agx-term{flex:1;min-height:0;position:relative;overflow:hidden;padding:4px 0 0 10px}
 
 /* W4: a conversa com um agente pelo Agent Client Protocol (o separador `xacp`) */
 .acp-view{display:flex;flex-direction:column;height:100%;min-height:0;font-size:13px}
@@ -66,3 +68,10 @@
 .page .agx-opt select{width:auto;max-width:260px}
 .agx-more{margin:12px 0 6px;font-size:11.5px;font-weight:600;color:var(--fg-muted)}
 .agx-foot{margin-top:8px}
+/* C3: acrescentar um agente da própria pessoa */
+.agx-own{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
+.agx-own label{display:flex;flex-direction:column;gap:4px;flex:1 1 140px;min-width:0;font-size:11.5px;color:var(--fg-muted)}
+.agx-own .agx-own-line{flex:3 1 260px}
+.agx-own input{width:100%;padding:5px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg-input);color:var(--fg);font-size:12px}
+.agx-own input:focus-visible{border-color:var(--accent);outline:none}
+.agx-own-line input{font-family:var(--font-mono);font-size:12px}
