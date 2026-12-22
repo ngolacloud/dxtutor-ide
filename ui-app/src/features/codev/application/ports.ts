@@ -188,7 +188,9 @@ export interface ChatPresenter {
   toolNoChange(host: ToolHost, shortPath: string): void;
   toolEdit(host: ToolHost, o: { create: boolean; shortPath: string; add: number; del: number; onDiff: () => void }): ToolRef;
   toolRun(host: ToolHost, cmd: string): ToolRef;
-  toolRunResult(ref: ToolRef, ok: boolean, sum: string): void;
+  /** `quiet`: an error the agent gets back to correct itself (a bad input, a stale read, a rule's refusal) — shown
+   *  discreetly, folded to one line, as it asks nothing of the human. */
+  toolRunResult(ref: ToolRef, ok: boolean, sum: string, opts?: { quiet?: boolean }): void;
 
   /* live chat */
   providerOff(name: string): void;

@@ -241,9 +241,10 @@ export function makeAgentChat(deps: AgentChatDeps) {
         break;
       case "tool_result":
         if (e.name === "task") subProgress(t, e.id, null, true);
-        // an error says why in full (the reason of a refusal is what the human has to read)
+        // an error goes back to the model, which corrects itself: kept whole but quiet, folded to one line (it asks
+        // nothing of the human — a red ✖ on every slip read as a decision to take, 2026-12-22)
         // a call refused before it ran has no card yet: name it by the file its blocks were for
-        if (e.name !== "todo_write") presenter.toolRunResult(toolRef(t, e.id, e.name, t.hunkPaths.get(e.id) ?? ""), !e.is_error, summarizeResult(e.content, e.is_error ? 600 : 140));
+        if (e.name !== "todo_write") presenter.toolRunResult(toolRef(t, e.id, e.name, t.hunkPaths.get(e.id) ?? ""), !e.is_error, summarizeResult(e.content, e.is_error ? 600 : 140), { quiet: e.is_error });
         break;
       case "usage":
         presenter.agentNote?.(t.card, "usage", formatUsage(deps.model(), e.turn));

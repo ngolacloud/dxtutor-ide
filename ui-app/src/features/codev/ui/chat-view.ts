@@ -370,10 +370,24 @@ export const presenter: ChatPresenter = {
     return d;
   },
   toolRun: (host, cmd) => tl(host, "$", cmd),
-  toolRunResult(ref: ToolRef, ok: boolean, sum: string) {
+  toolRunResult(ref: ToolRef, ok: boolean, sum: string, opts?: { quiet?: boolean }) {
     const t = el(ref);
     if (ok) {
       t.querySelector(".tr")!.innerHTML = `<span class="okc" title="${esc(sum || "")}">✓ ${esc(sum || "")}</span>`;
+      return;
+    }
+    if (opts?.quiet) {
+      // the agent's own slip, sent back for it to correct: grey, one line, the whole reason a click away
+      t.classList.add("quiet");
+      t.querySelector(".tr")!.innerHTML = '<span class="qmark">✕</span>';
+      if (sum) {
+        const w = document.createElement("span");
+        w.className = "why quiet tres";
+        w.textContent = sum; // text, never HTML
+        w.title = sum;
+        w.onclick = () => w.classList.toggle("open");
+        t.appendChild(w);
+      }
       return;
     }
     // a refusal or an error says why: on a line of its own, wrapped — never cut off at the card's edge

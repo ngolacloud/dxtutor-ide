@@ -118,6 +118,22 @@ describe("a vista do chat", () => {
     expect(ok.querySelector(".tres")).toBeNull();
   });
 
+  it("an error the agent corrects itself is quiet: grey, folded to one line, opened with a click", async () => {
+    const { presenter } = await import("../src/features/codev/ui/chat-view");
+    const card = presenter.thinking("co-dev");
+    const line = presenter.toolLine(card.tools, "edit", "src/lib.rs") as HTMLElement;
+    const why = "src/lib.rs: old_string e new_string são iguais: nada a mudar <b>";
+    presenter.toolRunResult(line, false, why, { quiet: true });
+    expect(line.classList.contains("quiet")).toBe(true);
+    expect(line.querySelector(".bad")).toBeNull(); // no red
+    expect(line.querySelector(".tr")!.textContent).toBe("✕");
+    const w = line.querySelector(".why.quiet") as HTMLElement;
+    expect(w.textContent).toBe(why); // whole, as text
+    expect(w.querySelector("b")).toBeNull();
+    w.click();
+    expect(w.classList.contains("open")).toBe(true);
+  });
+
   it("after the decision the run bar no longer says it waits for one", async () => {
     const { presenter, gate, WAITING } = await import("../src/features/codev/ui/chat-view");
     presenter.beginRun("Agente Co-Dev");
