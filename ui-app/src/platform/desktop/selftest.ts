@@ -2069,6 +2069,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
        «experimental», a escolha no compositor, o arranque aprovado e auditado, a permissão de uma vez, a escrita
        revista no editor (só o aceite vai ao disco), o aviso «na tua conta» e a conversa na faixa das sessões */
     await step("acpEngine", () => acpEngineProbe());
+    /* 2026-12-22: o agente da conta muda um ficheiro pela PRÓPRIA shell (como o Claude Code fez ao dono): o que o
+       comando escreveu é reposto e volta como blocos no editor; o agente lê-o no pedido seguinte */
+    await step("acpShell", () => acpShellProbe());
   }
   /* o botão direito numa pasta do explorador (features/explorer-menu): na raiz, um projecto do workspace, as entradas do
      fluxo do projecto; «Abrir no terminal» abre uma shell nessa pasta */
@@ -2768,7 +2771,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const inSessions = (services.codevWork?.slots() ?? []).length;
       out = {
         offAccount, settings, offered, menu: menu.slice(0, 200), chip, cmdOk, startCmd, asked, gateText, inReview, before, after, ended,
-        prompt: prompt.prompt?.map((p) => p.text).join(" ")?.slice(0, 200), perm: prompt.perm, writeErr: prompt.write?.error ?? null,
+        prompt: prompt.prompt?.map((p) => p.text).join(" ")?.slice(-200), perm: prompt.perm,
+        ideContext: /^\[dxtutor\] You are running inside the dxtutor IDE/.test(prompt.prompt?.[0]?.text ?? "") && (prompt.prompt?.[0]?.text ?? "").includes(root), writeErr: prompt.write?.error ?? null,
         account: /tua conta|your account/.test(msgs), fakeText: msgs.includes("Fake gemini: writing hello.txt."),
         audited, okRow, reviewRow, permRow, slot: slot ? { session: slot.session, running: slot.running } : null, inSessions,
       };
@@ -2782,10 +2786,64 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (out.offAccount !== null || !/Gemini/.test(String(out.settings)) || !out.offered || !/tua conta|your account/.test(String(out.chip))
       || !out.cmdOk || !String(out.startCmd).includes("dxtutor-fake-agent/gemini --acp") || !out.asked || !out.inReview || out.before !== ""
       || out.after !== "hello from the fake agent\n" || !out.ended || !String(out.prompt).includes("hello.txt") || (out.perm as { optionId?: string } | undefined)?.optionId !== "y"
-      || out.writeErr !== null || !out.account || !out.fakeText || (out.audited as number) < 2 || !out.okRow || out.reviewRow !== "allowed: agent gemini-cli: 1 accepted, 0 rejected"
+      || out.writeErr !== null || !out.ideContext || !out.account || !out.fakeText || (out.audited as number) < 2 || !out.okRow || out.reviewRow !== "allowed: agent gemini-cli: 1 accepted, 0 rejected"
       || out.permRow !== "allowed: agent gemini-cli: execute → Allow (allow_once) «run the tests» by human"
       || !String((out.slot as { session?: string } | null)?.session ?? "").startsWith("codev-acp:") || (out.inSessions as number) < 1)
       throw new Error("acpEngine: " + JSON.stringify(out));
+    return out;
+  }
+
+  async function acpShellProbe(): Promise<unknown> {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    const { agents } = await import("../../features/agents/index");
+    const cli = (await agents.detect(true)).find((c) => c.id === "gemini-cli");
+    if (!cli?.found || !cli.found.includes("/dxtutor-fake-agent/")) return { skipped: "no fake ACP agent on the PATH (a dxtutor-fake-agent/gemini)", found: cli?.found ?? null };
+    const fakeDir = cli.found.replace(/\/gemini$/, "");
+    await sh(cli.found, [], { cwd: fakeDir });
+    const { codevEngine, hunkReview } = await import("../../features/codev/index");
+    const root = R.root as string;
+    const prev = { acp: localStorage.getItem("dx2.codevAcp"), engine: localStorage.getItem("dx2.codevEngine") };
+    const cat = async (f: string) => (await sh("sh", ["-c", `cat '${f}' 2>/dev/null; true`])).stdout;
+    let out: Record<string, unknown>;
+    try {
+      codevEngine.toggleAcp(true);
+      localStorage.setItem("dx2.codevEngine", "gemini-cli");
+      codevEngine.agentReset();
+      const turn = codevEngine.chat("SHELLWRITE muda o shell.txt");
+      await wait(() => !!document.querySelector("#approval #appr-ok"), 10000);
+      (document.querySelector("#approval #appr-ok") as HTMLElement | null)?.click();
+      /* the agent asks to run its command: allowed once */
+      const asked = await wait(() => !!document.querySelector("#ag-msgs .gate .gb.pri"), 15000);
+      document.querySelector<HTMLElement>("#ag-msgs .gate .gb.pri")?.click();
+      /* the command wrote shell.txt itself: put back (gone) and proposed as blocks */
+      const inReview = await wait(() => hunkReview.state().hunks.some((h) => h.path === "shell.txt" && h.status === "review"), 15000);
+      const before = await cat(`${root}/shell.txt`);
+      for (const h of hunkReview.state().hunks.filter((x) => x.path === "shell.txt" && x.status === "review")) hunkReview.decide(h.id, true);
+      const ended = await Promise.race([turn.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 20000))]);
+      const after = await cat(`${root}/shell.txt`);
+      const msgs = document.getElementById("ag-msgs")?.textContent ?? "";
+      /* the next prompt: the agent hears what dxtutor did, before the person's words */
+      const turn2 = codevEngine.chat("e agora?");
+      const ended2 = await Promise.race([turn2.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 20000))]);
+      const p2 = (await cat(`${fakeDir}/prompt2.json`)).trim();
+      const next = ((p2 ? JSON.parse(p2) : {}) as { prompt?: Array<{ text?: string }> }).prompt?.[0]?.text ?? "";
+      const decided = await projectClient().audit(root, null) as Array<{ tool: string | null; call: string | null; path: string | null; outcome: string | null; command: string | null }>;
+      const reviewRow = decided.filter((r) => r.tool === "acp" && r.call === "hunks.review" && r.path === "shell.txt").map((r) => `${r.outcome}: ${r.command}`).pop() ?? null;
+      out = {
+        asked, inReview, before, after, ended, ended2, reviewRow,
+        said: /shell\.txt: (it was put back|foi reposto)/.test(msgs),
+        next: next.slice(0, 300), noted: next.startsWith("[dxtutor] Your shell command") && next.includes("- shell.txt: every block accepted") && next.endsWith("e agora?"),
+      };
+    } finally {
+      codevEngine.agentReset();
+      if (prev.acp === null) localStorage.removeItem("dx2.codevAcp"); else localStorage.setItem("dx2.codevAcp", prev.acp);
+      if (prev.engine === null) localStorage.removeItem("dx2.codevEngine"); else localStorage.setItem("dx2.codevEngine", prev.engine);
+      await sh("sh", ["-c", `rm -f '${root}/shell.txt' '${fakeDir}/prompt.json' '${fakeDir}/prompt2.json'`]);
+      await R.open!(root);
+    }
+    if (!out.asked || !out.inReview || out.before !== "" || out.after !== "written by the shell\n" || !out.ended || !out.ended2
+      || out.reviewRow !== "allowed: agent gemini-cli: 1 accepted, 0 rejected" || !out.said || !out.noted)
+      throw new Error("acpShell: " + JSON.stringify(out));
     return out;
   }
 

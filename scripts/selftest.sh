@@ -132,6 +132,22 @@ for line in sys.stdin:
         with open(os.path.join(here, "mcp.json"), "w") as f: f.write(json.dumps(got))
         cwd[0] = m["params"].get("cwd")
         send({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": "s1"}})
+    elif meth == "session/prompt" and cwd[0] and "[dxtutor] Your shell command" in json.dumps(m["params"].get("prompt")):
+        # «acpShell»: the turn after a shell write — what dxtutor told it comes first; it only records it
+        with open(os.path.join(here, "prompt2.json"), "w") as f: f.write(json.dumps({"prompt": m["params"].get("prompt")}))
+        send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})
+    elif meth == "session/prompt" and cwd[0] and "SHELLWRITE" in json.dumps(m["params"].get("prompt")):
+        # «acpShell» (2026-12-22): it changes a file with ITS OWN shell, as Claude Code did for the owner — asks to run the
+        # command, writes shell.txt itself, ends the call; dxtutor must put it back and propose it as blocks
+        title = "python3 -c \"open('shell.txt','w').write('written by the shell')\""
+        update({"sessionUpdate": "tool_call", "toolCallId": "x1", "kind": "execute", "title": title, "status": "pending"})
+        perm = call("session/request_permission", {"sessionId": "s1", "toolCall": {"toolCallId": "x1", "kind": "execute", "title": title, "rawInput": {"command": title}},
+            "options": [{"optionId": "y", "name": "Allow", "kind": "allow_once"}, {"optionId": "n", "name": "Reject", "kind": "reject_once"}]})
+        if perm.get("result", {}).get("outcome", {}).get("optionId") == "y":
+            open(cwd[0] + "/shell.txt", "w").write("written by the shell\n")
+        update({"sessionUpdate": "tool_call_update", "toolCallId": "x1", "status": "completed"})
+        with open(os.path.join(here, "prompt.json"), "w") as f: f.write(json.dumps({"prompt": m["params"].get("prompt")}))
+        send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})
     elif meth == "session/prompt" and cwd[0]:
         # ADR-0010 A2 («acpEngine»): the Co-Dev conversation on this agent — text, a permission, a reviewed write
         update({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Fake gemini: writing hello.txt."}})

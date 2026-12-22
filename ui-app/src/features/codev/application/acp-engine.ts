@@ -10,7 +10,7 @@
    `usage`), e a conversa diz-lho no 1.º turno. O que este motor não tem (retomar, pontos de restauro, regras de
    permissão do dxtutor) responde vazio; as sessões com ferramentas do dxtutor ficam no agente v2 (`routedGateway`). */
 
-import { acpApproval, acpDone, acpOption, acpPermission, acpRunOf, acpSession, acpUpdateEvents, isAcpSession, type AcpPermissionAsk, type AcpToolInfo } from "../domain/acp-engine";
+import { acpApproval, acpDone, acpOption, acpPermission, acpPromptText, acpRunOf, acpSession, acpUpdateEvents, isAcpSession, type AcpPermissionAsk, type AcpToolInfo } from "../domain/acp-engine";
 import type { AgentEvent, ApprovalRequest, Permissions } from "../domain/agent-events";
 import type { AgentGateway, AgentMissing } from "./ports";
 
@@ -50,7 +50,8 @@ export interface AcpEngineAgent {
 export type AcpEngineKey =
   | "acpApproveTitle" | "acpHeading" | "acpWrites" | "acpOwnEdits" | "acpShell" | "acpOutside" | "scopeFolder"
   | "outsidePolicy" | "noAudit" | "startFailed" | "missing" | "unknown" | "acpAuthNote"
-  | "acpEditUnreviewed" | "acpEditDiffers" | "acpNotRecorded" | "acpAccount" | "acpAsks" | "acpOnlyAlways";
+  | "acpEditUnreviewed" | "acpEditDiffers" | "acpNotRecorded" | "acpAccount" | "acpAsks" | "acpOnlyAlways"
+  | "acpShellReviewed" | "acpEditPutBack" | "acpShellKept" | "acpShellUnreviewable";
 
 export interface AcpEngineDeps {
   backend: AcpEngineBackend;
@@ -67,6 +68,8 @@ export interface AcpEngineDeps {
 
 interface Run {
   run: string;
+  /** a pasta aberta (o contexto do 1.º turno diz-lha) */
+  root: string;
   agent: string;
   label: string;
   tools: Map<string, AcpToolInfo>;
@@ -101,6 +104,12 @@ export function makeAcpEngine(d: AcpEngineDeps) {
       if (key) event(s, { kind: "notice", text: d.copy(key, { path }) });
       // A2c: a permissão dada que a auditoria não registou não chega ao agente
       else if (e.code === "permission_unrecorded") event(s, { kind: "notice", text: d.copy("acpNotRecorded", { title: path, error: String(e.error ?? "") }) });
+      // 2026-12-22: o que a shell do agente escreveu foi reposto e proposto em blocos (ou não pôde ser)
+      else if (e.code === "shell_reviewed") {
+        const kept = String(e.kept ?? "");
+        if (path) event(s, { kind: "notice", text: d.copy(e.by === "edit" ? "acpEditPutBack" : "acpShellReviewed", { path }) });
+        if (kept) event(s, { kind: "notice", text: d.copy("acpShellKept", { kept }) });
+      } else if (e.code === "shell_unreviewable") event(s, { kind: "notice", text: d.copy("acpShellUnreviewable") });
     } else if (e.kind === "permission") {
       const p = acpPermission(e);
       if (!p) return;
@@ -152,7 +161,7 @@ export function makeAcpEngine(d: AcpEngineDeps) {
     }
     void d.audit(root, { ...entry, outcome: "ok" }).catch(() => {});
     const session = acpSession(started.run);
-    const r: Run = { run: started.run, agent: a.id, label: started.label || a.label, tools: new Map(), asks: new Map(), review: null, turns: 0, busy: false };
+    const r: Run = { run: started.run, root: started.root || root, agent: a.id, label: started.label || a.label, tools: new Map(), asks: new Map(), review: null, turns: 0, busy: false };
     r.review = d.hunks(session, (call, decisions) => d.backend.review(r.run, call, decisions));
     runs.set(r.run, r);
     return session;
@@ -165,9 +174,11 @@ export function makeAcpEngine(d: AcpEngineDeps) {
     if (r.busy) throw new Error("o agente ainda está a responder: espera pelo fim do turno ou interrompe-o");
     r.busy = true;
     // ADR-0010 D3: o uso conta no plano da pessoa, nunca como custo do dxtutor
-    if (r.turns++ === 0) event(session, { kind: "notice", text: d.copy("acpAccount", { label: r.label }) });
+    const first = r.turns++ === 0;
+    if (first) event(session, { kind: "notice", text: d.copy("acpAccount", { label: r.label }) });
     try {
-      const reason = await d.backend.prompt(r.run, q);
+      // 2026-12-22: no 1.º turno o agente sabe que corre no IDE (editar pela ferramenta dele, não pela shell; o `ide`)
+      const reason = await d.backend.prompt(r.run, acpPromptText(r.root, q, first));
       event(session, acpDone(reason));
     } finally {
       r.busy = false;
