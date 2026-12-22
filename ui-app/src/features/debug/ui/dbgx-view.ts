@@ -118,7 +118,7 @@ export const perfTipText = (t: TX, ms: number | undefined): string | null => (ms
 
 /** The exception helper card: the panic, left/right of an assertion, the stack's top frames
  *  (no cause chain without a recording), and its actions. */
-export function exceptionCardHtml(t: TX, p: Panic, frames: Array<{ level: number; func: string; file: string; line: number }>, canAsk: boolean, rr: { canReplay: boolean; inReplay: boolean } = { canReplay: false, inReplay: false }): string {
+export function exceptionCardHtml(t: TX, p: Panic, frames: Array<{ level: number; func: string; file: string; line: number }>, canAsk: boolean, rr: { canReplay: boolean; inReplay: boolean } = { canReplay: false, inReplay: false }, canInvestigate = false): string {
   const lr = p.left !== undefined
     ? `<div class="lr"><span>${esc(t("panicLeft"))}</span><code>${esc(p.left)}</code><span>${esc(t("panicRight"))}</span><code>${esc(p.right ?? "")}</code></div>`
     : "";
@@ -126,7 +126,7 @@ export function exceptionCardHtml(t: TX, p: Panic, frames: Array<{ level: number
   return `<div class="h">${icon("bolt", 14)}<b>${esc(t("panic"))}</b><span class="notr">${esc(t("panicThread", { thread: p.thread }))}</span><button data-action="dbg-exc-close" title="${esc(t("close"))}">×</button></div>`
     + `<div class="msg notr">${esc(p.message)}</div>${lr}`
     + `<div class="chain"><div class="k">${esc(t("panicNoChain"))}</div>${stack}</div>`
-    + `<div class="acts">${rr.inReplay ? `<button data-action="dbg-origin-ask">↶ ${esc(t("originAsk"))}</button>` : rr.canReplay ? `<button data-action="dbg-replay-run">${icon("back", 13)} ${esc(t("replayRun"))}</button>` : ""}${canAsk ? `<button class="ai" data-action="dbg-ask-panic">${icon("spark", 13)} ${esc(t("askPanicBtn"))}</button>` : ""}<button data-action="dbg-copy-panic">${icon("copy", 13)} ${esc(t("copy"))}</button></div>`;
+    + `<div class="acts">${canInvestigate ? `<button class="ai" data-action="dbg-investigate">${icon("spark", 13)} ${esc(t("investigateBtn"))}</button>` : ""}${rr.inReplay ? `<button data-action="dbg-origin-ask">↶ ${esc(t("originAsk"))}</button>` : rr.canReplay ? `<button data-action="dbg-replay-run">${icon("back", 13)} ${esc(t("replayRun"))}</button>` : ""}${canAsk ? `<button class="ai" data-action="dbg-ask-panic">${icon("spark", 13)} ${esc(t("askPanicBtn"))}</button>` : ""}<button data-action="dbg-copy-panic">${icon("copy", 13)} ${esc(t("copy"))}</button></div>`;
 }
 
 /** The recording's timeline: the bar with the marks (stops, writes, the panic) and «now», the

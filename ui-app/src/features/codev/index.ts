@@ -930,6 +930,8 @@ export const codevEngine = {
   agentBacklog: (q: string): Promise<boolean> | null => (agentChat().available() ? backlogOrDraftFirst(q) : null),
   /** `/debug <symptom>` (A1, toolset 22): a debugging session with the real debugger. `null` without the agent v2. */
   agentDebug: (q: string): Promise<boolean> | null => (agentChat().available() ? codevSessions.debug(q) : null),
+  /** ADR-0020 L3: a `/debug` asked from the debugger, never over a conversation that is going on. */
+  agentInvestigate: (q: string): Promise<boolean> | null => (agentChat().available() ? codevSessions.investigate(q) : null),
   /** `/pricing <context>` (A2, toolset 23): a pricing session. `null` without the agent v2. */
   agentPricing: (q: string): Promise<boolean> | null => (agentChat().available() ? codevSessions.pricing(q) : null),
   /** ADR-0017: a `/comando` sem pasta aberta → o Co-Dev cria a pasta do projecto e volta a correr o comando. */

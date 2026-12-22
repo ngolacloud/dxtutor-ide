@@ -106,7 +106,7 @@ function drawDbg(): void {
   el.innerHTML = built
     ? assistBuildFailed(tD, built.head, built.out, parseBuildErrors(built.out), codevAsk.available())
     : SESSION
-    ? assistSession(tD, tX, SESSION, FEED, { codev: codevAsk.available(), now: performance.now(), wall: Date.now() })
+    ? assistSession(tD, tX, SESSION, FEED, { codev: codevAsk.available(), investigate: codevAsk.canInvestigate(), now: performance.now(), wall: Date.now() })
     : FEED.length ? assistEnded(tD, FEED, { now: performance.now(), wall: Date.now() }) : assistEmpty(tD, svg("bug"));
   const f = document.getElementById("dbg-feed"); if (f) f.scrollTop = f.scrollHeight;
 }
@@ -133,7 +133,7 @@ function drawExceptionCard(): void {
   const key = at ? fsKeyFor(at.file, r, fsRoot()) : null;
   if (!at || key !== t.path) { renderExceptionCard(null, 0); return; }
   const rr = { canReplay: !!engine.extra().host?.timeTravel.available, inReplay: !!s!.replay };
-  renderExceptionCard(exceptionCardHtml(tX, p, user, codevAsk.available(), rr), at.line);
+  renderExceptionCard(exceptionCardHtml(tX, p, user, codevAsk.available(), rr, codevAsk.canInvestigate()), at.line);
 }
 
 /** Renderiza o pane «Run and Debug»: os controlos e o estado da sessão (onde parou, variáveis,
@@ -149,7 +149,7 @@ function renderDebugPane(): void {
     : startBlock(tD, tX, { desktop: isDesktop(), timeTravel: !!x.host?.timeTravel.available });
   const where = s
     ? s.status === "stopped" && st && dap
-      ? stopCard(tD, st, true) + dapStopped(tD, s, x, codevAsk.available(), !!projectDebug, { tx: tX, root: root() ?? "", jmc: x.jmc, libOpen: x.libOpen, console: x.console })
+      ? stopCard(tD, st, true) + dapStopped(tD, s, x, codevAsk.available(), !!projectDebug, { tx: tX, root: root() ?? "", jmc: x.jmc, libOpen: x.libOpen, console: x.console, investigate: codevAsk.canInvestigate() })
     : s.status === "stopped" && st
       ? stopCard(tD, st, false) + localsBlock(tD, s.locals) + gdbStackBlock(tD, s.stack)
       : paneNote(tD(s.status === "starting" ? "startingGdb" : "runningWait")) + (dap ? outputBlock(tD, x.output) : "")
@@ -187,7 +187,8 @@ const engine = makeDebugEngine({
   notifier: { toast: (m) => toast(m) },
   newId: () => "dbg-" + Date.now().toString(36),
   ...(projectDebug ? { project: projectDebug } : {}),
-  codev: { available: () => codevAsk.available(), ask: (r) => { void codevAsk.ask(r); } },
+  codev: { available: () => codevAsk.available(), ask: (r) => { void codevAsk.ask(r); },
+    investigator: { available: () => codevAsk.canInvestigate(), start: (q) => codevAsk.investigate(q) } },
   bpMeta: BPMETA,
   say: sayD,
   kubeTarget: () => kubeTarget(),
@@ -351,6 +352,7 @@ const ACTIONS: ActionTable = {
     ] });
   } },
   "dbg-ask-panic": { on: "click", run: () => engine.askPanic() },
+  "dbg-investigate": { on: "click", run: () => { void engine.investigate(); } },
   "dbg-copy-panic": { on: "click", run: () => engine.copyPanic() },
   /* r23 F2b: record and replay */
   "dbg-record-test": { on: "click", run: () => { void engine.recordTest(); } },

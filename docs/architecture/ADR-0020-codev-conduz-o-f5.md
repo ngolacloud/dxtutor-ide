@@ -1,6 +1,6 @@
 # ADR-0020 — O Co-Dev conduz o depurador do F5
 
-- **Estado:** em curso (2026-12-22); L1 feita (#464), L2 em PR #484
+- **Estado:** em curso (2026-12-22); L1 (#464) e L2 (#484) feitas, L3 em PR
 - **Data:** 2026-12-22
 - **Decisor:** responsável do projecto
 - **Relacionado:** `docs/areas/debug.md`, `docs/areas/codev.md` (o depurador do Co-Dev, A1), ADR-0016 (Python e Go),
@@ -51,8 +51,8 @@ pelo mesmo motor dos botões, por isso aparece no editor e no pane, e a pessoa p
 | Id | O quê | Testes automáticos | Auto-teste na app | e2e | Ao vivo (dono) | Estado |
 |---|---|---|---|---|---|---|
 | L1 | A ferramenta `debugger` conduz a sessão do F5 (as 9 acções), o pane mostra que é o Co-Dev, o `start` pergunta sempre, o `/debug` novo usa-a | `cargo test -p dxtutor-ide --lib live_debug_tool the_debugger_enters the_debug_tool_enters`, `cargo test -p tutor-agent --lib the_debugger_start extensions::`, `tests/debug.agent.test.ts` | passo `codevDebugger`: os pedidos chegam pelo evento real e correm no lldb-dap real (o breakpoint no gutter, o teste da LRU pelo nome sem a paleta, a paragem com o pane a dizer «Co-Dev», o `eval` na consola, um passo, o panic, o `stop`) | não se aplica: só na app desktop (o evento e o comando são do Tauri) | um `/debug` real com o Claude num projecto com um bug: o Co-Dev põe o breakpoint, lança, encontra o valor errado, corrige e o teste passa — à vista no editor | feita (#464, 2026-12-22; já com a `develop`: `ui:test` 2290/2290, zero diff de golden; `arch:check` verde; os `cargo test` da linha verdes; no macOS, `sh scripts/selftest.sh --only ui,debug,debugR23,codevDebugger` PASSOU, com o `codevDebugger` inteiro no lldb-dap. O passo `debug` tem de ir no `--only`: é ele que cria o membro `dbgself` do workspace, e sem ele o `cargo` recusa-o e a lista de testes não abre). Falta a prova ao vivo do dono |
-| L2 | O ciclo inteiro sem a pessoa a empurrar: depois da correcção, recompilar, `start` outra vez e confirmar que a paragem que estava errada está certa; o diff do turno junta os passos de depuração | `tests/debug.agent.test.ts` («o ciclo inteiro»), `tests/codev.turn-diff.test.ts`, `tests/codev.agent-chat.test.ts`, `cargo test -p dxtutor-ide --lib live_debug_tool` | passo `codevDebugCycle` (`--only ui,debug,debugR23,codevDebugger,codevDebugCycle`): na LRU com o bug lê `c.order.head` = 0, chega ao panic, corrige com uma linha a mais, relança com a sessão aberta, o breakpoint segue a linha, o valor passa a 1 com o de antes ao lado, e a corrida acaba com o código 0 | não se aplica: só na app desktop | um `/debug` real com o Claude: depois da correcção, relança e confirma sem lho pedires; «Ver diferenças» mostra os passos | em PR #484 (2026-12-22: `ui:test` 2343/2343, zero diff de golden; `arch:check` e os `cargo test` da linha verdes; auto-teste PASSOU no macOS com os cinco passos). Falta a prova ao vivo do dono |
-| L3 | Do F5 para o agente: «Co-Dev, investiga daqui» numa paragem ou num panic abre um `/debug` que pega na sessão aberta (não uma fotografia) | — | — | — | — | por fazer |
+| L2 | O ciclo inteiro sem a pessoa a empurrar: depois da correcção, recompilar, `start` outra vez e confirmar que a paragem que estava errada está certa; o diff do turno junta os passos de depuração | `tests/debug.agent.test.ts` («o ciclo inteiro»), `tests/codev.turn-diff.test.ts`, `tests/codev.agent-chat.test.ts`, `cargo test -p dxtutor-ide --lib live_debug_tool` | passo `codevDebugCycle` (`--only ui,debug,debugR23,codevDebugger,codevDebugCycle`): na LRU com o bug lê `c.order.head` = 0, chega ao panic, corrige com uma linha a mais, relança com a sessão aberta, o breakpoint segue a linha, o valor passa a 1 com o de antes ao lado, e a corrida acaba com o código 0 | não se aplica: só na app desktop | um `/debug` real com o Claude: depois da correcção, relança e confirma sem lho pedires; «Ver diferenças» mostra os passos | feita (#484, 2026-12-22; `ui:test` 2343/2343, zero diff de golden; `arch:check` e os `cargo test` da linha verdes; auto-teste PASSOU no macOS com os cinco passos). Falta a prova ao vivo do dono |
+| L3 | Do F5 para o agente: «Co-Dev, investiga daqui» numa paragem ou num panic abre um `/debug` que pega na sessão aberta (não uma fotografia) | `tests/debug.agent.test.ts` («investiga daqui»), `tests/codev.sessions.test.ts`, `tests/debug.feed.test.ts`, `tests/debug.r23.test.ts`, `cargo test -p dxtutor-ide --lib live_debug_tool` | passo `codevInvestigate` (`--only ui,debug,debugR23,codevInvestigate`): a pessoa lança o teste da LRU pela paleta e pára; o botão real entrega a sessão e abre o `/debug` (o pedido fica num registo falso: nenhum turno do modelo corre); o Co-Dev lê o estado e o valor errado, chega ao panic (o cartão tem o botão), corrige e relança por cima da sessão da pessoa; o valor muda e acaba com o código 0 | não se aplica: só na app desktop | parar um F5 teu num bug, carregar em «Co-Dev, investiga daqui» e deixar o Claude encontrar, corrigir e confirmar | @@ |
 | L4 | O que falta para o depurador parecer interactivo: o valor ao passar o rato no editor (`evaluate` com `hover`), mudar uma variável (`setVariable`), o Restart com recompilação | — | — | — | — | por fazer |
 | L5 | Python e Go no `debugger` (depende da D1–D3 do ADR-0016: o `debugpy` e o `dlv`) | — | — | — | — | por fazer (dono: instalar) |
 
@@ -69,6 +69,19 @@ pelo mesmo motor dos botões, por isso aparece no editor e no pane, e a pessoa p
   de mudar. O ciclo dá-se sem a pessoa pedir cada passo, mas não sem ela aprovar cada arranque.
 - **O diff do turno** (`domain/debug-steps.ts`) mostra os passos dobrados por cima dos ficheiros. Vivem no turno, como o
   próprio diff: uma conversa retomada não os volta a mostrar.
+
+## Como a L3 entrega a sessão
+
+- **A sessão viva, não uma cópia:** o botão marca a sessão como entregue (`agent-driver.ts::handOver`) e abre um `/debug`
+  cujo pedido diz só onde parou. Os valores e a mensagem do panic chegam ao modelo pelo `state`, marcados como dados do
+  programa, nunca como palavras da pessoa.
+- **Depois da correcção pode relançá-la:** a L2 recusa sempre fechar a sessão da pessoa; aqui foi ela que a entregou. O
+  `state` diz ao Co-Dev que teste ou alvo a lançou (`agent-runs.ts::launchedBy`), e só um `start` desse mesmo a fecha e
+  relança, com a aprovação de sempre. Um processo anexado, uma gravação ou um programa de fora da pasta não se relançam.
+- **A conversa à vista nunca se perde:** com uma sessão, uma issue ou um turno a correr, abre-se outra conversa. Um segundo
+  clique com a investigação a correr só o diz.
+- **O botão só aparece onde funciona:** na app desktop com o agente disponível. «Ask Co-Dev about this stop» fica, para uma
+  explicação sem mexer na sessão.
 
 ## Limites da L1 (escritos para a L2–L4)
 

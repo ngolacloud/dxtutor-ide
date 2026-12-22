@@ -289,6 +289,30 @@ fn plain_value(v: &str) -> String {
     }
 }
 
+/// L3: the session is the person's, and they handed it over: it is not to be launched again before the fix, and this is
+/// how to do it after.
+fn describe_handed(s: &Value, out: &mut Vec<String>) {
+    let h = &s["handed"];
+    if !h.is_object() {
+        return;
+    }
+    let again = [("test", str_of(h, "test")), ("target", str_of(h, "target"))]
+        .into_iter()
+        .find(|(_, v)| !v.is_empty());
+    out.push(format!(
+        "The person launched this session and handed it to you: investigate from this stop, without `start`. {}",
+        match again {
+            Some((k, v)) => format!(
+                "After the fix, `start` with `{k}`: `{}` launches it again.",
+                cut(v, MAX_VALUE)
+            ),
+            None => "It cannot be launched again from here (an attached process or a recording): after the fix, \
+                     prove it with a test."
+                .into(),
+        }
+    ));
+}
+
 /// L2: a run after the first of the same program — which it is, the breakpoints that followed their lines, how the
 /// run before ended, and the values to read again.
 fn describe_cycle(s: &Value, out: &mut Vec<String>) {
@@ -371,6 +395,7 @@ pub fn describe(action: &str, s: &Value) -> String {
         }),
         _ => out.push("No debugging session: `start` one.".into()),
     }
+    describe_handed(s, &mut out);
     describe_cycle(s, &mut out);
     let msg = str_of(s, "message");
     if !msg.is_empty() {
@@ -691,6 +716,23 @@ mod tests {
         ] {
             assert_eq!(plain_value(v), p);
         }
+    }
+
+    #[test]
+    fn a_session_handed_over_says_how_to_launch_it_again() {
+        let mut s = stopped();
+        assert!(!describe("state", &s).contains("handed it to you"));
+        s["handed"] = json!({"test": "cart::tests::total"});
+        let t = describe("state", &s);
+        assert!(t.contains("without `start`"), "{t}");
+        assert!(
+            t.contains("`start` with `test`: `cart::tests::total`"),
+            "{t}"
+        );
+        s["handed"] = json!({"target": "bin:shop"});
+        assert!(describe("state", &s).contains("`start` with `target`: `bin:shop`"));
+        s["handed"] = json!({});
+        assert!(describe("state", &s).contains("cannot be launched again"));
     }
 
     #[test]

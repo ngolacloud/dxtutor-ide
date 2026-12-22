@@ -43,6 +43,12 @@ function fakes(clash: Record<string, Array<{ other: string; paths: string[]; tot
           session = null;
           issueKey = null;
         }),
+        debug: vi.fn(async (q: string) => {
+          if (session) log.push(`close ${session}`);
+          session = `S${++n}`;
+          log.push(`debug ${q} ${session}`);
+          return true;
+        }),
         modeChanged: vi.fn(),
       } as unknown as AgentChat;
       const view = {
@@ -104,6 +110,21 @@ describe("several Co-Dev sessions", () => {
     expect(t.s.selectSession("S2")).toBe(true);
     expect(t.s.sessionId()).toBe("S2");
     expect(t.s.selectSession("nope")).toBe(false);
+  });
+
+  it("ADR-0020 L3: «investigate from here» uses an empty conversation, and never closes one that is going on", async () => {
+    const t = fakes();
+    await t.s.investigate("/debug a");
+    expect(t.made).toHaveLength(1);
+    await t.s.investigate("/debug b");
+    expect(t.made.map((m) => m.log.filter((l) => /^(debug|close)/.test(l)))).toEqual([["debug /debug a S1"], ["debug /debug b S2"]]);
+    expect(t.s.sessionId()).toBe("S2");
+    // a first turn still opening its session counts as going on
+    const u = fakes();
+    u.made[0].view.running = () => true;
+    await u.s.investigate("/debug c");
+    expect(u.made).toHaveLength(2);
+    expect(u.made[0].log).toEqual(["hide"]);
   });
 
   it("the same key in another project of the workspace is another issue, checked in its own project", async () => {

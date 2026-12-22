@@ -8,7 +8,7 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 | # | Fatia | ADR | O que é | Ainda por fazer se |
 |---|---|---|---|---|
-| 0 | L3 → L4 | [0020](ADR-0020-codev-conduz-o-f5.md) | O Co-Dev conduz o F5: «investiga daqui», hover e `setVariable` (pedido do dono, 2026-12-22, passa à frente) | a linha do ADR |
+| 0 | L4 | [0020](ADR-0020-codev-conduz-o-f5.md) | O Co-Dev conduz o F5: o valor ao passar o rato, `setVariable` e o Restart com recompilação (pedido do dono, 2026-12-22, passa à frente) | a linha do ADR |
 | 1 | U7p16b | [0011](ADR-0011-fecho-da-ui-limpa.md) | `commit`, `checkout`, `gfStart`, `gfFinish`, `stOf`, `openGraph` saem do `window` | `docs/areas/scm.md` tem «O que falta (U7p16b)» |
 | 2 | U7p21 → U7p27 | 0011 | As outras globais, dono a dono (80 hoje) | `bash scripts/ui-metrics.sh` dá mais de 0 globais |
 | 3 | B6b, B6c | [0012](ADR-0012-backend-limpo.md) | Os `style="…"` das vistas SEM golden (291 no total hoje) | a métrica B6 do `ui-metrics.sh` |

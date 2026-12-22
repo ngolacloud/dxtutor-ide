@@ -18,7 +18,7 @@ export type T = (k: DapKey, p?: Record<string, string | number>) => string;
 export interface DapExtra { watches: Watch[]; output: string[]; stopOnPanic: boolean; expanded: Set<number> }
 
 /** r23 F2: what the stopped view adds when the composition gives it (the older callers do not). */
-export interface DapMore { tx: TX; root: string; jmc: boolean; libOpen: ReadonlySet<number>; console: ConsoleLine[] }
+export interface DapMore { tx: TX; root: string; jmc: boolean; libOpen: ReadonlySet<number>; console: ConsoleLine[]; investigate?: boolean }
 
 /** The extra buttons of a DAP session (after step into): step out and pause. */
 export function dapButtons(t: T, s: Session): string {
@@ -62,7 +62,7 @@ export function dapStopped(t: T, s: Session, x: DapExtra, canAsk: boolean, canSn
     + `<input class="inp dbg-watch-in" data-action="watch-add" placeholder="${t("addWatch")}">`;
   const st = s.stop;
   const why = st && st.description ? `<div class="sec-empty notr dbg-why">${esc(st.description)}</div>` : "";
-  const asks = `<div class="dbg-acts">${canAsk ? `<button class="btn ghost dbg-ai" data-action="ask-explain">${t("askExplain")}</button><button class="btn ghost dbg-ai" data-action="ask-test">${t("askTest")}</button>` : ""}${canSnapshot ? `<button class="btn ghost" data-action="snapshot">${t("snapshot")}</button>` : ""}</div>`;
+  const asks = `<div class="dbg-acts">${more?.investigate ? `<button class="btn dbg-ai" data-action="dbg-investigate" title="${esc(t("investigateTitle"))}">${t("investigate")}</button>` : ""}${canAsk ? `<button class="btn ghost dbg-ai" data-action="ask-explain">${t("askExplain")}</button><button class="btn ghost dbg-ai" data-action="ask-test">${t("askTest")}</button>` : ""}${canSnapshot ? `<button class="btn ghost" data-action="snapshot">${t("snapshot")}</button>` : ""}</div>`;
   if (more) {
     return why + asks + (s.replay ? timelineBlock(more.tx, s.replay) : "") + threads + `<div class="scm-grp">${t("variables")}</div>${vars}` + (s.memory ? memoryBlock(more.tx, s.memory) : "")
       + stackBlock(more.tx, s, more.root, more.jmc, more.libOpen) + watch + dataBpsBlock(more.tx, s.dataBps ?? []) + consoleBlock(more.tx, x.output, more.console, true);
