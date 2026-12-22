@@ -184,3 +184,9 @@
   .dbg-p:disabled{opacity:.4;cursor:default}.dbg-p:disabled:hover{border-color:var(--border)}
   .dbg-empty .mini{display:inline-flex;align-items:center;gap:6px}
   @media (max-width:900px){.dbg{grid-template-columns:1fr}.dbg-side{border-left:0;border-top:1px solid var(--seam)}}
+
+/* 2026-12-22: a compilação do F5 falhou — os erros como entradas do diário, cada uma abre a linha no editor */
+.dbg-focus.red{color:var(--red);border-color:color-mix(in srgb,var(--red) 40%,transparent)}
+.dbg-err{display:flex;width:100%;text-align:left;font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.dbg-err:hover,.dbg-err:focus-visible{background:var(--bg-hover);outline:none}
+.dbg-feed .dbg-out{margin:6px 0 4px;max-height:260px}

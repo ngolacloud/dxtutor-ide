@@ -35,6 +35,7 @@ export const DAP_MESSAGES = {
     feedRunning: "{program} is running — waiting for a breakpoint or for the end.",
     feedEnded: "{msg}", feedStopped: "The session was stopped.",
     nowAt: "Now at", nowRunning: "Now running", session: "Session", stopsN: "{n} stops", next: "Next", sessionEnded: "The session ended — this is what happened.", feedClear: "Clear and show the failed commands",
+    kError: "Error", buildFailedTitle: "The build failed —", buildErrors1: "1 error — click it to open the line in the editor:", buildErrorsN: "{n} errors — click one to open the line in the editor:", buildRetry: "Try again", buildAskFix: "Ask Co-Dev to fix the build", buildAskText: "The build failed before debugging. Fix these compile errors:",
     intro: "Step-by-step debugging with lldb-dap or gdb (Rust, C, C++): in a Cargo project it builds and runs the binary; otherwise it asks for the executable. Put breakpoints in the gutter or with F9.",
   },
   ptAO: {
@@ -67,6 +68,7 @@ export const DAP_MESSAGES = {
     feedRunning: "{program} está a correr — à espera de um breakpoint ou do fim.",
     feedEnded: "{msg}", feedStopped: "A sessão foi parada.",
     nowAt: "Agora em", nowRunning: "Agora a correr", session: "Sessão", stopsN: "{n} paragens", next: "A seguir", sessionEnded: "A sessão acabou — foi isto que aconteceu.", feedClear: "Limpar e mostrar os comandos que falharam",
+    kError: "Erro", buildFailedTitle: "A compilação falhou —", buildErrors1: "1 erro — clica nele para abrir a linha no editor:", buildErrorsN: "{n} erros — clica num para abrir a linha no editor:", buildRetry: "Tentar de novo", buildAskFix: "Pedir ao Co-Dev para corrigir a compilação", buildAskText: "A compilação falhou antes de depurar. Corrige estes erros de compilação:",
     intro: "Depuração passo-a-passo com o lldb-dap ou o gdb (Rust, C, C++): num projecto Cargo constrói e corre o binário; noutro, pergunta pelo executável. Põe breakpoints no gutter ou com F9.",
   },
 } satisfies Messages<string>;

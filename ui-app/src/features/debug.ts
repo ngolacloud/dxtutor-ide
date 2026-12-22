@@ -39,7 +39,7 @@ import { DAP_MESSAGES, type DapKey } from "./debug/ui/dap-messages";
 import { DBGX_MESSAGES, type DbgxKey } from "./debug/ui/dbgx-messages";
 import { DEBUG_TOOLS_MESSAGES } from "./debug/ui/tools-messages";
 import { toolsNoticeHtml } from "./debug/ui/tools-view";
-import { assistEmpty, assistEnded, assistSession } from "./debug/ui/assist-view";
+import { assistBuildFailed, assistEmpty, assistEnded, assistSession } from "./debug/ui/assist-view";
 import { feedMark, feedPush, feedStep, type FeedEntry, type FeedMark } from "./debug/domain/feed";
 import { exceptionCardHtml, exceptionsBlock, groupsBlock, perfTipText, toolbarHtml } from "./debug/ui/dbgx-view";
 import { bindConsoleKeys, renderExceptionCard, renderToolbar } from "./debug/ui/toolbar";
@@ -51,6 +51,7 @@ import { bus } from "../app/bus";
 import { DEBUG_ENGINE_MESSAGES } from "./debug/application/messages";
 import { translator } from "../app/i18n";
 import { codevAsk } from "../app/codev-ask";
+import { parseBuildErrors, splitBuildMessage } from "./debug/domain/build-errors";
 import { inlineValues } from "../app/inline-values";
 import { isDesktop } from "../platform/tauri/core";
 import {
@@ -99,7 +100,11 @@ function drawDbg(): void {
   if (SESSION && !FEED_MARK) FEED = []; /* uma sessão nova começa um diário novo */
   FEED = feedPush(FEED, feedStep(FEED_MARK, SESSION, performance.now(), MSG));
   FEED_MARK = feedMark(SESSION);
-  el.innerHTML = SESSION
+  /* 2026-12-22: o F5 compilou e falhou — os erros aqui, não só no pane lateral (senão o F5 parecia não fazer nada) */
+  const built = !SESSION ? splitBuildMessage(MSG) : null;
+  el.innerHTML = built
+    ? assistBuildFailed(tD, built.head, built.out, parseBuildErrors(built.out), codevAsk.available())
+    : SESSION
     ? assistSession(tD, tX, SESSION, FEED, { codev: codevAsk.available(), now: performance.now(), wall: Date.now() })
     : FEED.length ? assistEnded(tD, FEED, { now: performance.now(), wall: Date.now() }) : assistEmpty(tD, svg("bug"));
   const f = document.getElementById("dbg-feed"); if (f) f.scrollTop = f.scrollHeight;
@@ -320,7 +325,15 @@ const ACTIONS: ActionTable = {
   "dbg-group": { on: "click", run: (e) => { void engine.toggleGroup(e.on); } },
   "dbg-exc-close": { on: "click", run: () => renderExceptionCard(null, 0) },
   /* 2026-12-22: limpar o diário da sessão acabada (o painel volta ao assistente dos comandos falhados) */
-  "dbg-feed-clear": { on: "click", run: () => { FEED = []; FEED_MARK = null; drawDbg(); } },
+  "dbg-feed-clear": { on: "click", run: () => { FEED = []; FEED_MARK = null; MSG = ""; refreshDbg(); } },
+  "dbg-build-fix": { on: "click", run: () => {
+    const b = splitBuildMessage(MSG); if (!b) return;
+    const errs = parseBuildErrors(b.out);
+    void codevAsk.ask({ intent: "fix", text: tD("buildAskText"), send: true, context: [
+      { kind: "problem", label: b.head.slice(0, 60), text: b.out },
+      ...errs.slice(0, 5).map((e) => ({ kind: "problem" as const, label: `${e.file.split("/").pop()}:${e.line}`, text: e.msg, path: e.file })),
+    ] });
+  } },
   "dbg-ask-panic": { on: "click", run: () => engine.askPanic() },
   "dbg-copy-panic": { on: "click", run: () => engine.copyPanic() },
   /* r23 F2b: record and replay */
