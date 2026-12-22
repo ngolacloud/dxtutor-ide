@@ -242,7 +242,9 @@ portanto é a abertura e não o `busy_timeout` de 5 s a esgotar-se. A carga só 
 
 **Corrigido em parte** no #418: a recusa imediata (≤ 1 ms) e as migrações repetidas acabaram, e o passo `board` passou a
 falhar quando o quadro não fica gravado. Com a máquina muito carregada (carga 38, disco saturado) o passo `project` ainda
-falhou uma vez em três corridas simultâneas: é a fatia B8 do ADR-0012, ainda sem causa provada.
+falhou uma vez em três corridas simultâneas. **O resto era a B8 do ADR-0012:** aí sim, os 5 s esgotavam-se, porque o
+SQLite faz `fsync` com a base trancada ao passar a WAL e ao fechar a última ligação. Provou-se sem saturar a máquina, com
+um VFS de teste cujo `xSync` dorme (`crates/tutor-board/tests/first_open_slow_disk.rs`); a abertura espera agora 60 s.
 
 **Regra:** um FAIL de base de dados no auto-teste prova-se antes de se chamar regressão: olha-se a carga
 (`/proc/loadavg`) e os processos (`pgrep -a -f 'dxtutor-ide|Xvfb|cargo'`), corre-se o passo sozinho, o par outra
