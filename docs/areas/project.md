@@ -45,6 +45,13 @@ o mesmo nome substitui-as) e duas ferramentas do anfitrião (`src-tauri/src/back
 - **O cartão marca só o que foge ao normal:** a prioridade média e os «0 dias» não aparecem; o tipo está no ícone, sem
   risca lateral. Os textos novos nascem no `ui/board-messages.ts` (o `view-messages.ts` só tem os que vieram do motor).
 
+## O backlog, o planeamento e os relatórios (2026-12-23)
+
+- O nome da secção (`.pj-sec`) é o texto em destaque; os números ao lado ficam em cinzento. Só os botões que decidem são laranja.
+- «ready» aparece só numa issue em To Do: depois disso já não decide nada. As etiquetas são um fundo leve, sem moldura, e num
+  cartão estreito passam para a linha de baixo.
+- Os gráficos vão dois a dois; uma barra tem no máximo 32 unidades e, no Velocity, o feito é verde como na legenda (`legendRow`).
+
 ## O painel da issue (`ui/issue-view.ts`, 2026-12-22)
 
 - **Ao lado do quadro, nunca por cima:** o `.pj` é um contentor CSS (`pj`). Até 1200 px com o painel aberto as colunas

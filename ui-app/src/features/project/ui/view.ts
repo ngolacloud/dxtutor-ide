@@ -123,13 +123,13 @@ function backlogView(p: Project): string {
           .join("")}</select>`;
   const row = (i: Issue, k: number, list: Issue[]) => `<div class="pj-row" data-action="pj-open" data-on="${esc(i.key)}">
       <span class="pj-kind k-${i.kind}">${KIND_MARK[i.kind]}</span><span class="pj-key">${esc(i.key)}</span><span class="pj-row-t">${esc(i.title)}</span>
-      ${i.ready ? `<span class="pj-flag ok"><span>ready</span></span>` : ""}<span class="pj-pts">${i.points ?? "–"}</span>
+      ${i.ready && i.state === "todo" ? `<span class="pj-flag ok"><span>ready</span></span>` : ""}<span class="pj-pts">${i.points ?? "–"}</span>
       <span class="pj-state">${esc(METHOD_INFO[p.method].labels[i.state])}</span>${sprintOpts(i)}
       <button class="pj-icon" title="Move up" data-action="pj-up" data-on="${esc(i.key)}|${esc(list[k - 1]?.key ?? "")}"${k === 0 ? " disabled" : ""}>↑</button>
       <button class="pj-icon" title="Move down" data-action="pj-down" data-on="${esc(i.key)}|${esc(list[k + 2]?.key ?? "")}"${k === list.length - 1 ? " disabled" : ""}>↓</button>
     </div>`;
   const inbox = p.inbox.length
-    ? `<div class="pj-card-box accent"><div class="pj-sec"><span>Inbox</span> <span class="pj-dim">${vt("inboxHint")}</span></div>${p.inbox
+    ? `<div class="pj-card-box"><div class="pj-sec"><span>Inbox</span> <span class="pj-dim">${vt("inboxHint")}</span></div>${p.inbox
         .map(
           (x) => `<div class="pj-row"><span class="pj-kind k-${x.kind}">${KIND_MARK[x.kind]}</span><span class="pj-row-t">${esc(x.title)}</span><span class="pj-dim">${esc(x.source)}</span><span class="pj-pts">${x.points ?? "–"}</span>
           <button class="pj-btn pri" data-action="pj-accept" data-on="${x.id}"><span>Accept</span></button><button class="pj-btn" data-action="pj-dismiss" data-on="${x.id}"><span>Dismiss</span></button></div>`,

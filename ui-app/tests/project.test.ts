@@ -276,6 +276,20 @@ describe("the Project markup", () => {
     expect([...host.querySelectorAll(".pj-age")].some((e) => e.textContent === "0d")).toBe(false);
   });
 
+  it("the backlog only says «ready» where it still decides something: an issue in To Do", async () => {
+    const { d } = deps();
+    const r = raw() as { issues: Array<{ ready: boolean }> };
+    r.issues[2].ready = true;
+    d.gateway.load = async () => r;
+    const s = makeProjectService(d);
+    await s.open();
+    s.setView("backlog");
+    const host = document.createElement("div");
+    host.innerHTML = renderProject(s.state(), NOW);
+    const flagged = [...host.querySelectorAll(".pj-row")].filter((e) => e.querySelector(".pj-flag.ok")).map((e) => e.querySelector(".pj-key")!.textContent);
+    expect(flagged).toEqual(["PRJ-3"]);
+  });
+
   it("a project without issues shows the next step, not filters with nothing to filter", async () => {
     const { d } = deps();
     d.gateway.load = async () => ({ ...(raw() as object), issues: [] });
