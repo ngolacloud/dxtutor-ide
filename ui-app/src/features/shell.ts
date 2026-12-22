@@ -61,7 +61,7 @@ function badges(): void {
      não tem chamadas internas, por isso dobra-se aqui. (O contador do Debug contava os
      lançadores de crash dos ambientes simulados; saiu com eles, ADR-0006 R1c2.) */
   const b = $('.act[data-pane="tasks"] .badge') as HTMLElement | null;
-  if (b) { const n = BL.issues.filter((i) => i.stage === "func").length; b.textContent = String(n || ""); b.style.display = n ? "grid" : "none"; }
+  if (b) { const n = BL.issues.filter((i) => i.stage === "func").length + (services.project?.tasks?.()?.waiting.length ?? 0); b.textContent = String(n || ""); b.style.display = n ? "grid" : "none"; }
 }
 
 /** Abre o painel lateral `p`; com `tgl === true`, clicar no activo recolhe a barra. */

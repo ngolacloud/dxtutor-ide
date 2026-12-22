@@ -63,6 +63,8 @@ function fakeBackend(): void {
         return { anthropicKey: "sk-e2e" };
       case "list_providers":
         return [];
+      case "project_peek": // the folder has a Project once something is in it
+        return snapshot().issues.length ? snapshot() : null;
       case "project_load":
         return snapshot();
       case "project_apply":
@@ -166,6 +168,22 @@ test("the Project activity: create, drag a card one step, the issue panel and th
   await expect(page.locator(".pt-scope")).toContainText("Issue PRJ-2");
   await page.locator('.pj-issue [data-action="pj-diff"][data-on="src/iter.rs"]').click();
   await expect(page.locator(".tab.active")).toContainText("iter.rs");
+});
+
+test("the Tasks pane lists the Project's issues and opens them there", async ({ page }) => {
+  await boot(page);
+  await page.locator('#activity .act[data-pane="tasks"]').click();
+  await expect(page.locator("#pane-tasks")).toContainText(/No tasks yet|Ainda não há/);
+  await page.locator('#activity .act[title="Project"]').click();
+  const add = page.locator('.pj-new [data-action="pj-new"]').first();
+  await add.fill("Tokenize numbers");
+  await add.press("Enter");
+  await expect(page.locator(".pj-card")).toHaveCount(1);
+  await page.locator('#activity .act[data-pane="tasks"]').click();
+  const row = page.locator('#pane-tasks .tk-row[data-on="PRJ-1"]');
+  await expect(row).toContainText("Tokenize numbers");
+  await row.click();
+  await expect(page.locator(".pj-issue")).toBeVisible();
 });
 
 test("reports without history say what they need; Studio proposals wait in the inbox", async ({ page }) => {

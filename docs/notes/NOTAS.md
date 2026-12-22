@@ -9,7 +9,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 23 acções
 - [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 7 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
-- [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
+- [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 3 acções
 - [Project](#project) — 18 acções
 - [Testes](#testes) — 2 acções
 - [Servidor de linguagem (LSP)](#servidor-de-linguagem-lsp) — 13 acções
@@ -1277,12 +1277,38 @@ Abre uma tab que mostra o que acontece ao ficheiro por baixo: as fases do compil
 
 O backlog da actividade Tasks e o quadro kanban: as issues de cada sprint, que o agente implementa quando as delegas. **Cada issue pertence a um projecto**: o quadro vive com a pasta aberta (gravado por pasta, na app desktop) e, sem pasta, não se criam issues.
 
-<sub>Código: `ui-app/src/features/board.ts`, `ui-app/src/features/board/application/board-engine.ts`, `ui-app/src/features/board/domain/persist.ts`, `src-tauri/src/board.rs` · revisto em 2026-11-26</sub>
+<sub>Código: `ui-app/src/features/board.ts`, `ui-app/src/features/board/application/board-engine.ts`, `ui-app/src/features/board/domain/persist.ts`, `src-tauri/src/board.rs` · revisto em 2026-12-23</sub>
 
 | Acção | Onde |
 |---|---|
+| [Ver as issues do Project no painel Tasks](#ver-as-issues-do-project-no-painel-tasks) | ícone Tasks da barra de actividade, com uma pasta que tenha um Project |
 | [Nova issue](#nova-issue) | botão «+ Issue» do quadro · «+» e «New issue…» do painel Tasks · paleta: «Projecto: Nova issue…» |
 | [Gerar backlog a partir do Studio](#gerar-backlog-a-partir-do-studio) | botão «Generate backlog & delegate →» do Studio · botão do quadro vazio · menu Projecto · paleta: «Projecto: Gerar backlog a partir do Studio» |
+
+### Ver as issues do Project no painel Tasks
+
+**Onde:** ícone Tasks da barra de actividade, com uma pasta que tenha um Project
+
+O painel mostra as issues do Project da pasta, agrupadas pelo estado, com os pontos feitos e as que esperam pela tua validação.
+
+**Como usar**
+
+1. Abre a pasta do projecto e carrega em Tasks (Ctrl+Shift+T).
+2. Carrega no nome de um estado para o recolher ou abrir. As feitas começam recolhidas.
+3. Carrega numa issue para a abrir no Project, onde a mudas.
+
+**Fluxo (por dentro)**
+
+1. O painel pede a lista por `services.project.tasks()`, que lê o Project com o `project_peek`. Esta leitura nunca cria um Project.
+2. Relê depois de cada mudança no Project e, ao desenhar, se a última leitura tiver mais de 2 segundos.
+3. As issues que só existem no quadro antigo aparecem por baixo, em «Quadro antigo».
+
+**Limites**
+
+- No painel só se lê: o estado, o dono e o resto mudam-se no Project.
+- «Nova issue» ainda cria no quadro antigo, e não no Project.
+
+<sub>Cobre: `tasks:openProjectIssue`</sub>
 
 ### Nova issue
 

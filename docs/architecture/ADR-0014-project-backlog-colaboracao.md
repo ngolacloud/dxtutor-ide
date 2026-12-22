@@ -32,7 +32,10 @@ AUDIT-harness-2, e a validação do PairCode em duas máquinas.
 | P3 | Q3 fase 3: o prompt da issue lista os ficheiros dos commits ligados | feita (#345, 2026-12-17) |
 | P2b | Os commits do Co-Dev numa worktree, do Composer e das lanes também se ligam | feita (#355, 2026-12-18) |
 | P4a | Q3 fase 4: a coluna «componente» na issue (`issues.component`, migração 25): o `/backlog` grava-a, o painel edita-a, o prompt leva-a; as issues que já existiam trazem-na da descrição | feita (#403, 2026-12-21): `tutor-board` 161/161 (a migração 25 e a coluna no `/backlog`), ui:test 2177/2177, e2e `project` 2/2, auto-teste `project`, `projectLinkHead` e `codevProject` PASS numa base isolada |
-| P4b | Q3 fase 5: o quadro Tasks lê e escreve no Project (as issues já lá estão); os dados do `tasks.sqlite3` copiam-se uma vez, conferem-se, e o ficheiro antigo fica no disco sem ser lido; saem o `board_load`/`board_save` e a linha deles na `IPC-MATRIX.md`. Parte-se em fatias: ler, escrever, migrar e tirar | por fazer |
+| P4b1 | Q3 fase 5, ler: o painel Tasks lista as issues do Project, por estado e com os nomes do método, e um clique abre-as lá; o contador do ícone soma as que estão à espera de validação. A leitura nunca cria o Project (`project_peek`; o `project_load` cria-o). As issues do `tasks.sqlite3` ficam por baixo, como «Quadro antigo», e nada se copia de um lado para o outro | em PR (2026-12-23): `tests/tasks.project.test.ts`, `tutor-board` (`reading_the_project_of_a_folder_never_creates_it`), passo `tasksProject` do auto-teste e caso novo no e2e `project` (os dois escritos em macOS e por correr) |
+| P4b2 | Escrever: «Nova issue», o estado, o dono e o «Delegar» do painel e do quadro mudam o Project pelas regras dele (WIP, DoR, DoD, papéis) | por fazer |
+| P4b3 | Migrar: as issues do `tasks.sqlite3` copiam-se uma vez para o Project, conferem-se, e o ficheiro antigo fica no disco sem ser lido | por fazer |
+| P4b4 | Tirar: saem o `board_load`/`board_save`, o `BoardStore` e as linhas deles na `IPC-MATRIX.md` | por fazer |
 | P5 | Q7: exportar e importar o Project em `.dxtutor/board.json`, ida e volta sem perdas | por fazer |
 | P6 | Comentários do Co-Dev ancorados às linhas do diff de um PR | por fazer |
 | P7 | `ltAsk`/`agentStory` e os limites I8 | por fazer |

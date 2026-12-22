@@ -903,6 +903,31 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (out.red !== "progress" || out.green !== "accept" || out.none !== "progress") throw new Error("project testing: " + JSON.stringify(out));
       return out;
     });
+    // ADR-0014 P4b1: the Tasks pane lists the Project's issues, from the real store; reading never creates a Project
+    await step("tasksProject", async () => {
+      const pc = projectClient();
+      const root = R.root as string;
+      const none = await pc.peek(root + "/notes");
+      const again = await pc.peek(root + "/notes");
+      if (none !== null || again !== null) throw new Error("project_peek created a Project in a folder without one");
+      const made = (await pc.apply(root, { op: "create_issue", title: "selftest tasks pane" })) as { issues: Array<{ key: string; title: string }> };
+      const key = made.issues.find((i) => i.title === "selftest tasks pane")!.key;
+      const row = (): HTMLElement | null => document.querySelector(`#pane-tasks .tk-row[data-action="tasks:openProjectIssue"][data-on="${key}"]`);
+      try {
+        goPane("tasks");
+        services.project!.refresh();
+        for (let i = 0; i < 50 && !row(); i++) await new Promise((r) => setTimeout(r, 100));
+        if (!row()) throw new Error(`the Tasks pane does not list ${key}`);
+        row()!.click();
+        for (let i = 0; i < 50 && !document.querySelector(".pj-issue"); i++) await new Promise((r) => setTimeout(r, 100));
+        if (!document.querySelector(".pj-issue")) throw new Error("the row did not open the issue in the Project");
+      } finally {
+        await pc.apply(root, { op: "delete_issue", key });
+        services.project!.refresh();
+        goPane("explorer");
+      }
+      return { key };
+    });
     // ADR-0014 P2: a commit the app makes on an issue's branch is linked to it by the branch's name (the subject cites
     // nothing); a folder without a Project gets nothing (`null`). Through the real commit of the pane and the real command.
     await step("projectLinkHead", async () => {

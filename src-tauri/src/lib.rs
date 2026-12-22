@@ -821,6 +821,7 @@ pub fn run() {
             board::board_load,
             board::board_save,
             board::project_load,
+            board::project_peek,
             board::project_apply,
             board::project_link_head,
             board::project_test_issue,

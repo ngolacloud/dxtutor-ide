@@ -101,6 +101,14 @@ pub async fn project_load(app: AppHandle, root: String) -> Result<Project, Proje
     open(&app)?.load(&root, now_ms())
 }
 
+/// ADR-0014 P4b1: o Project da pasta, ou `null` se ela não tem nenhum — ao contrário do `project_load`, nunca o
+/// cria. É a leitura do painel Tasks, que se abre em qualquer pasta.
+#[tauri::command]
+pub async fn project_peek(app: AppHandle, root: String) -> Result<Option<Project>, ProjectError> {
+    let root = root_of(&root)?;
+    open(&app)?.read(&root)
+}
+
 /// Aplica uma operação (`{op: "move", key, to, reason?}`, `{op: "create_issue", …}`, …) de
 /// forma atómica e devolve o projecto depois dela. Uma regra violada devolve o erro com o
 /// `code` da regra e `overridable`.

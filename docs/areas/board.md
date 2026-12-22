@@ -102,3 +102,20 @@ Com isto o `features/board.ts` **não publica nada** e saiu da lista `A9_ALLOW` 
 que declarava `owner: string | null`. O domínio diz `owner?: string`, e sem a fachada o `tsc` recusa: passa a
 `delete it.owner`. É equivalente, porque o `toBacklogDto` nunca guardou nenhum dos dois
 (`v !== undefined && v !== null`) e os filtros comparam `=== "you"`.
+
+## O painel Tasks lê o Project (ADR-0014 P4b1, 2026-12-23)
+
+O painel tem duas fontes até à P4b4: as issues do **Project** em cima e as do **quadro antigo** (`BL`, `tasks.sqlite3`)
+por baixo, com esse nome. Sem Project na pasta, ou com um vazio, o painel é o de sempre.
+
+- **Quem lê é a feature `project`** (`application/task-feed.ts`, `domain/task-list.ts`), por `services.project.tasks()`;
+  quem desenha é o `features/tasks.ts` (`projectTasks`). O clique vai a `services.project.openIssue(key)`.
+- **GOTCHA — ler não pode criar:** o `project_load` insere o Project se ele não existir. O painel abre-se em qualquer
+  pasta, por isso lê pelo `project_peek` (`ProjectStore::read`), que devolve `null`.
+- **GOTCHA — nunca pôr issues do Project no `BL`:** o `board_save` grava o `BL` inteiro no `tasks.sqlite3`, e as issues
+  ficavam em dois sítios. São duas listas até à migração (P4b3).
+- **Quando relê:** depois de cada operação do Project na janela, ao mudar de pasta ou de projecto do workspace, e ao
+  desenhar o painel se a última leitura tem mais de 2 s (o Co-Dev e a porta de integração movem issues no backend). Só
+  redesenha se a lista mudou, senão o desenho e a leitura chamavam-se um ao outro.
+- «Nova issue» ainda cria no quadro antigo: passa para o Project na P4b2.
+- Testes: `tests/tasks.project.test.ts`, passo `tasksProject` do auto-teste, `e2e/project.e2e.ts`.

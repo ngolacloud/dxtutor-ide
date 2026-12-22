@@ -31,6 +31,7 @@ import type * as Protect from "../features/protect/index";
 import type * as Testing from "../features/testing/index";
 import type * as CodevIndex from "../features/codev/index";
 import type { DeployRecord } from "../features/deploy/domain/types";
+import type { TaskList } from "../features/project/domain/task-list";
 import type { BacklogCreated, BacklogCreateRequest } from "../features/project/domain/backlog";
 import type { RunCard } from "../features/panel/domain/run-card";
 
@@ -99,6 +100,10 @@ export interface Services {
     createFromBacklog(o: BacklogCreateRequest): Promise<BacklogCreated | null>;
     /** hands a Project issue to Co-Dev («Work on it with Co-Dev») */
     workOn(key: string): Promise<void>;
+    /** ADR-0014 P4b1: the issues of the folder's Project for the Tasks pane; `null` without a Project or without issues */
+    tasks(): TaskList | null;
+    /** opens the Project on an issue */
+    openIssue(key: string): Promise<void>;
     /** Multi Co-Dev (phase 4): reads the Project again, when it is open (an integration moved an issue) */
     refresh(): void;
     /** ADR-0014 P2: the app made a commit — link it to its issues by subject and branch (only with a Project); P2b: a

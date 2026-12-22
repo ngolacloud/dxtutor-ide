@@ -6,15 +6,17 @@
 
 import { services } from "../../app/services";
 import { workspaceProjects } from "../../app/workspace-projects";
-import { VIEW } from "../../app/store/registry";
+import { RP, VIEW } from "../../app/store/registry";
+import { layoutStore } from "../../app/store/layout";
 import { makeProjectService } from "./application/project-service";
+import { makeTaskFeed } from "./application/task-feed";
 import { makeProjectView } from "./ui/view";
 import { bindActions, type ActionEvent, type ActionTable } from "./ui/actions";
 import { commitProjectFile, tauriProjectGateway, writeProjectFile } from "./infrastructure/tauri";
 import { codev, dialog, git, loadMe, notify, openAt, openDiff, openProjectFile, openTab, saveEditor, workspace } from "./infrastructure/legacy-bridge";
 import { problemsScope } from "../../app/problems-scope";
 import type { QuickFilter, Swim, View } from "./domain/board";
-import type { Method, State } from "./domain/types";
+import { parseError, type Method, type State } from "./domain/types";
 import { parseCodevs } from "./domain/plan";
 import { parseChecks } from "./domain/gate";
 import { projectInbox } from "../../app/project-inbox";
@@ -65,6 +67,27 @@ export function openProject(sub?: View): void {
   if (sub) projectService.setView(sub);
   openTab({ id: "project", title: "Project", kind: "project" });
 }
+/* ADR-0014 P4b1: the Tasks pane lists the Project's issues. It reads them here and draws them itself (features/tasks.ts). */
+const tasks = makeTaskFeed({
+  available: () => tauriProjectGateway.available(),
+  root: () => workspace.root(),
+  peek: (r) => tauriProjectGateway.peek!(r),
+  now: () => Date.now(),
+  changed: () => {
+    services.shell?.badges();
+    if (layoutStore.pane === "tasks") RP.tasks?.();
+  },
+  failed: (e) => services.shell?.log("project", copy("tasksReadFail", { error: parseError(e).message })),
+});
+/* every operation on the Project gives the service another snapshot: the pane reads the store again */
+let lastProject = projectService.state().project;
+projectService.onChange(() => {
+  const p = projectService.state().project;
+  if (p === lastProject) return;
+  lastProject = p;
+  void tasks.refresh();
+});
+
 /* the Welcome walkthroughs open it; they evaluate before this module (r23 F6). Co-Dev's `/project` card creates the
    Project from the backlog and hands an issue to Co-Dev through it (Co-Dev evaluates before this module too). */
 services.project = {
@@ -76,7 +99,14 @@ services.project = {
     await projectService.work(key);
   },
   linkHead: (lane?: string) => projectService.linkHead(lane),
+  tasks: () => tasks.current(),
+  openIssue: async (key) => {
+    openProject("board");
+    if (projectService.state().status !== "ready") await projectService.open();
+    projectService.select(key);
+  },
   refresh: () => {
+    void tasks.refresh();
     if (projectService.state().status !== "idle") void projectService.open();
   },
 };
@@ -275,6 +305,7 @@ projectInbox.register(async (items) => {
 
 /* H2: another project of the workspace picked (status bar): the board is that project's */
 workspaceProjects.onChange(() => {
+  void tasks.refresh();
   if (projectService.state().status !== "idle") void projectService.open();
 });
 
