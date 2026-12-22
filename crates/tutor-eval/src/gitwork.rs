@@ -13,6 +13,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::gitx::{self, git, Stash, StashOp, Worktree, WorktreeOp};
 
+/// ADR-0018 G4: the commit that broke a test, found with `git bisect` in a temporary worktree.
+pub mod bisect;
 /// Multi Co-Dev, phase 3: a worktree per Co-Dev issue session.
 pub mod codev;
 /// ADR-0012: the commit graph's raw records (the checked-out branch, the commits with their files, branches

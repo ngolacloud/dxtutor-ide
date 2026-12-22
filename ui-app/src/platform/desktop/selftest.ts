@@ -52,7 +52,7 @@ import { renderAccountPane } from "../../features/account";
 import { renderGraphView, graphScreen } from "../../features/scm/graph-screen";
 import { rtConnect, k8sConnect, dxDeploy, drawRemote, dcAttach, dcDetach, OBS, openObserve, ENVX, envState, devc, pDc, KCTX, hydrateEnvs } from "../../features/infra";
 import { stage, gitMerge, changes, commit, checkout, gfStart, gfFinish } from "../../features/scm";
-import { hunks, undo, merge3, sync, launchpad, composer } from "../../features/scm/extras";
+import { hunks, undo, bisect, merge3, sync, launchpad, composer } from "../../features/scm/extras";
 import { setLanes } from "../../features/scm/infrastructure/legacy-bridge";
 import { clLog, clShow } from "../../features/changelog";
 import { gitCmd } from "../../features/termgit";
@@ -547,6 +547,44 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     });
     // r23 F3 (UI-SCM-12): o undo contra o git real — um commit pelo IDE tira a fotografia antes; desfazê-lo passa pelo
     // diálogo de aprovação (com os comandos exactos), repõe o HEAD e fica no registo de auditoria.
+    /* ADR-0018 G4: o commit que partiu um teste. Um ramo com quatro commits (o terceiro parte o teste) e a procura pela
+       janela: o formulário, a aprovação com os comandos exactos, a resposta e a auditoria. A pasta aberta fica igual e
+       não sobra nenhuma worktree. */
+    await step("bisect", async () => {
+      const root = R.root as string, branch = "selftest-bisect", dir = "bisect-self";
+      const run = async (s: string) => { const r = await sh("sh", ["-c", s], { cwd: root }); if (r.code) throw new Error(r.stderr || s); return r.stdout.trim(); };
+      const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 50)); return f(); };
+      const files = `mkdir -p ${dir}/tests && : > ${dir}/tests/__init__.py && : > ${dir}/requirements.txt && printf 'import unittest\nfrom n import N\n\n\nclass T(unittest.TestCase):\n    def test_n(self):\n        self.assertLess(N, 2)\n' > ${dir}/test_n.py`;
+      const list = async () => (await git("worktree", "list")).stdout.trim().split("\n").length;
+      const trees = await list();
+      try {
+        await run(`W=$(mktemp -d) && git worktree add -q -b ${branch} "$W/w" && (cd "$W/w" && ${files} && for i in 0 1 2 3; do echo "N = $i" > ${dir}/n.py; git add ${dir} && git -c user.name=Selftest -c user.email=selftest@example.com commit -q -m "n $i" || exit 1; done) && git worktree remove "$W/w"`);
+        await run(`${files} && echo 'N = 3' > ${dir}/n.py`);
+        const before = await run("git status --porcelain=v2 --branch");
+        await bisect.open();
+        const host = () => document.querySelector(".bs") as HTMLElement | null;
+        const put = (id: string, v: string) => { const el = document.getElementById(id) as HTMLInputElement; el.value = v; el.dispatchEvent(new Event(el.tagName === "SELECT" ? "change" : "input", { bubbles: true })); };
+        const form = await wait(() => !!host()?.querySelector(`#bs-runner option[value="unittest:${dir}"]`), 15000);
+        put("bs-good", `${branch}~3`); put("bs-bad", branch); put("bs-runner", `unittest:${dir}`);
+        (host()?.querySelector('[data-action="gx-bs-run"]') as HTMLElement | null)?.click();
+        const dialog = await wait(() => !!document.querySelector("#approval .appr-cmd"), 10000);
+        const shown = document.querySelector("#approval .appr-cmd")?.textContent ?? "";
+        (document.querySelector("#approval #appr-ok") as HTMLElement | null)?.click();
+        await wait(() => bisect.state().busy === null, 60000);
+        const s = bisect.state(), want = await run(`git rev-parse ${branch}~1`);
+        const rows = await projectClient().audit(root, null) as Array<{ tool: string | null; call: string | null; outcome: string | null }>;
+        const out = {
+          form, dialog, command: shown.includes("git bisect start ") && shown.includes("git worktree add --detach"),
+          found: s.search?.outcome?.commits[0]?.sha === want, tested: s.search?.tried.length ?? 0, error: s.error,
+          answer: host()?.querySelector(".bs-found .gx-subj")?.textContent ?? "",
+          audited: rows.filter(r => r.tool === "scm" && r.call === "git.bisect").map(r => r.outcome),
+          untouched: before === await run("git status --porcelain=v2 --branch"), worktrees: await list() - trees,
+        };
+        closeTab("git-bisect");
+        if (!out.form || !out.dialog || !out.command || !out.found || out.answer !== "n 2" || !out.audited.includes("ok") || !out.untouched || out.worktrees !== 0) throw new Error("bisect: " + JSON.stringify(out));
+        return out;
+      } finally { await sh("sh", ["-c", `rm -r ${dir}; git branch -D ${branch}`], { cwd: root }); }
+    });
     await step("undo", async () => {
       const key = ROOT + "notes/undo.txt";
       const headBefore = (await git("rev-parse", "HEAD")).stdout.trim();

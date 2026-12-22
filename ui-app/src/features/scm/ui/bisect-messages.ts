@@ -1,0 +1,46 @@
+/* Textos do «commit que partiu um teste» (ADR-0018 G4) — nascem com chave (ADR-0004, U6b). */
+import type { Messages } from "../../../app/i18n";
+
+export const BISECT_MESSAGES = {
+  en: {
+    bisectTitle: "Find the commit that broke a test",
+    bisectLede: "Give a commit where the test passed and one where it fails. The tests run on the commits in between until one is left. It happens in a temporary folder: your files, branch and uncommitted work stay as they are.",
+    bisectGood: "Passed at", bisectGoodPh: "a tag, a branch, HEAD~20 or a commit", bisectBad: "Fails at", bisectRunner: "Tests",
+    bisectTest: "Only this test", bisectTestPh: "empty: every test", bisectTestHint: "One test is faster, and another failure cannot mislead the search. Write its name as the test tool takes it.",
+    bisectRun: "Search…", bisectStop: "Stop", bisectStopping: "Stopping after this test…", bisectPlanning: "Waiting for approval…",
+    bisectNoRunner: "No test tool to run in this folder.", bisectNeedGood: "Say where the test passed.", bisectNeedBad: "Say where the test fails.",
+    bisectApprove: "Search for the commit that broke the test", bisectScope: "{good} … {bad} · {n} commit(s) · about {k} test run(s)",
+    "bisectPhase-checkBad": "Confirming that it fails at {h}", "bisectPhase-checkGood": "Confirming that it passes at {h}", "bisectPhase-search": "Testing {h}", bisectLeft: "{n} commit(s) left",
+    "bisectVerdict-good": "passes", "bisectVerdict-bad": "fails", "bisectVerdict-skip": "did not run",
+    bisectFound: "This commit broke it", bisectCandidates: "One of these commits broke it: the tests did not run on the others, so the search cannot go further.",
+    bisectBadPasses: "The test passes at the commit where you said it fails. Check the test name, or whether it only fails with your uncommitted changes.",
+    bisectBadDidNotRun: "The test did not run at the commit where you said it fails, so there is nothing to search for. Check the test name and that the project builds.",
+    bisectGoodFails: "The test already fails at the commit where you said it passed. Pick an earlier one.",
+    bisectUnconfirmed: "The test did not run at the «passed» commit: that end is your word, not confirmed.",
+    bisectExplain: "✦ Explain this commit", bisectStopped: "Search stopped. The temporary folder is removed.", bisectSeconds: "{s} s",
+    "bisectToast-found": "Found: {h}", "bisectToast-candidates": "{n} candidate commits", "bisectToast-badPasses": "The test passes at the «fails» commit",
+    "bisectToast-badDidNotRun": "The test did not run", "bisectToast-goodFails": "The test already fails at the «passed» commit",
+    askBisect: "`git bisect` says that commit {h} is the first where the test fails. The failure: {m}\nExplain which change in it causes the failure, and propose the smallest fix.",
+  },
+  ptAO: {
+    bisectTitle: "Encontrar o commit que partiu um teste",
+    bisectLede: "Indica um commit em que o teste passava e outro em que falha. Os testes correm nos commits do meio até sobrar um. Tudo se passa numa pasta temporária: os teus ficheiros, o ramo e o que não está commitado ficam como estão.",
+    bisectGood: "Passava em", bisectGoodPh: "uma etiqueta, um ramo, HEAD~20 ou um commit", bisectBad: "Falha em", bisectRunner: "Testes",
+    bisectTest: "Só este teste", bisectTestPh: "vazio: todos os testes", bisectTestHint: "Um só teste é mais rápido, e outra falha não engana a procura. Escreve o nome como a ferramenta de testes o recebe.",
+    bisectRun: "Procurar…", bisectStop: "Parar", bisectStopping: "Pára no fim deste teste…", bisectPlanning: "À espera da aprovação…",
+    bisectNoRunner: "Nenhuma ferramenta de testes para correr nesta pasta.", bisectNeedGood: "Diz onde o teste passava.", bisectNeedBad: "Diz onde o teste falha.",
+    bisectApprove: "Procurar o commit que partiu o teste", bisectScope: "{good} … {bad} · {n} commit(s) · cerca de {k} corrida(s) dos testes",
+    "bisectPhase-checkBad": "A confirmar que falha em {h}", "bisectPhase-checkGood": "A confirmar que passa em {h}", "bisectPhase-search": "A testar {h}", bisectLeft: "faltam {n} commit(s)",
+    "bisectVerdict-good": "passa", "bisectVerdict-bad": "falha", "bisectVerdict-skip": "não correu",
+    bisectFound: "Foi este commit que o partiu", bisectCandidates: "Foi um destes commits que o partiu: nos outros os testes não correram, e a procura não consegue ir mais longe.",
+    bisectBadPasses: "O teste passa no commit em que disseste que falha. Confirma o nome do teste, ou se só falha com as alterações por commitar.",
+    bisectBadDidNotRun: "O teste não correu no commit em que disseste que falha, por isso não há o que procurar. Confirma o nome do teste e que o projecto compila.",
+    bisectGoodFails: "O teste já falha no commit em que disseste que passava. Escolhe um anterior.",
+    bisectUnconfirmed: "O teste não correu no commit em que «passava»: essa ponta é a tua palavra, não foi confirmada.",
+    bisectExplain: "✦ Explicar este commit", bisectStopped: "Procura parada. A pasta temporária é apagada.", bisectSeconds: "{s} s",
+    "bisectToast-found": "Encontrado: {h}", "bisectToast-candidates": "{n} commits candidatos", "bisectToast-badPasses": "O teste passa no commit em que devia falhar",
+    "bisectToast-badDidNotRun": "O teste não correu", "bisectToast-goodFails": "O teste já falha no commit em que devia passar",
+    askBisect: "O `git bisect` diz que o commit {h} é o primeiro em que o teste falha. A falha: {m}\nExplica que alteração dele causa a falha e propõe a correcção mais pequena.",
+  },
+} satisfies Messages<string>;
+export type BisectKey = keyof (typeof BISECT_MESSAGES)["en"];

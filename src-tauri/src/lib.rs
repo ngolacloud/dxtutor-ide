@@ -163,6 +163,7 @@ use commands::git::{
     git_undo_list, git_undo_plan, git_undo_restore, git_undo_snapshot, git_unstage, git_worktree,
 };
 use commands::git_ai::{git_ai_commit_message, git_ai_pr_message};
+use commands::git_bisect::{git_bisect_plan, git_bisect_start, git_bisect_step, git_bisect_stop};
 use commands::hood::{hood_line_asm, hood_python_bytecode, measure_growth};
 use commands::iac::{iac_apply_command, iac_pipeline_run, iac_state};
 use commands::llm_policy::{llm_gateway_routes, llm_policy_status, quota_status};
@@ -490,6 +491,10 @@ pub fn run() {
             git_conflict_stages,
             git_sync_plan,
             git_sync,
+            git_bisect_plan,
+            git_bisect_start,
+            git_bisect_step,
+            git_bisect_stop,
             git_pr_plan,
             git_pr_create,
             gh_status,
