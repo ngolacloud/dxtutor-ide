@@ -243,7 +243,8 @@ mantém-se o apagado e as regras novas vão para o ficheiro do dono.
 
 **Nada de `style="…"` novo no markup** (ADR-0012 B6; a métrica do `ui-metrics.sh` só desce): um valor fixo é uma classe
 da feature, ou uma `u-*` do `app/styles/util.css` quando é o afinar de um só elemento; um valor calculado põe-se no
-elemento depois de o desenhar (`el.style.x = …`); num SVG, o `cursor` é um atributo de apresentação. Para provar que uma
+elemento depois de o desenhar (`el.style.x = …`, ou um `data-sty-bg|fg|w|c` no markup e o `applyDrawnStyles(host)` do
+`app/drawn-styles.ts` logo a seguir ao `innerHTML`); num SVG, o `cursor` é um atributo de apresentação. Para provar que uma
 conversão não muda nada, comparam-se no Chromium os estilos calculados de cada elemento, antes e depois.
 
 ## Textos por chave (`ui-app/src/app/i18n.ts`, ADR-0004 U6b)
