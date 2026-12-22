@@ -1233,6 +1233,27 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const got = await wait(() => names().includes("test_falha"), 20000);
       return { got, symbols: names() };
     });
+    // usages (ADR-0018 G2): quantas vezes se usa cada função Rust, no fim da linha que a define, e a lista ao clicar —
+    // o clique é na textarea, que está por cima da nota.
+    await step("usages", async () => {
+      const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+      const key = ROOT + "notes/usages.rs";
+      writeFile(ROOT + "notes/usages_caller.rs", "fn dx_caller() { dx_used_fn(); }\n");
+      writeFile(key, "fn dx_used_fn() {}\nfn dx_alone_fn() { dx_used_fn(); }\n");
+      flushSave(); await idle();
+      openPath(key);
+      const notes = () => [...document.querySelectorAll<HTMLElement>("#ed-hl .us-inline")];
+      await wait(() => notes().length === 2, 20000);
+      const texts = notes().map(n => n.textContent || "");
+      const r = notes()[0]?.getBoundingClientRect(), ta = document.getElementById("ed-ta")!;
+      if (r) ta.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
+      await wait(() => !!document.getElementById("lsp-refs"), 10000);
+      const listed = [...document.querySelectorAll("#lsp-refs .lsp-ref-w")].map(e => e.textContent || "").sort();
+      document.getElementById("lsp-refs")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      const out = { texts, listed, closed: !document.getElementById("lsp-refs") };
+      if (texts[0] !== "2 uses" || texts[1] !== "no uses found" || listed.join() !== "notes/usages.rs:2,notes/usages_caller.rs:1") throw new Error("usages: " + JSON.stringify(out));
+      return out;
+    });
     // editing (2026-12-02): pares, aspas e a indentação do Enter na textarea real do WebKitGTK — o `insertText`
     // (o caminho do browser, que o jsdom não tem) põe o texto, o cursor fica entre o par, o ficheiro grava-se, e o
     // Ctrl+Z do editor desfaz o Enter.

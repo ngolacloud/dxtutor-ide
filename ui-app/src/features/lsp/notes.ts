@@ -275,5 +275,25 @@ export const LSP_NOTES: FeatureNotes = {
       ],
       covers: ["lsp:format-fallback"],
     },
+    {
+      title: "Quem usa cada função (Rust)",
+      where: ["editor: no fim da linha que define a função", "paleta: «Rust: Who Uses This Function»", "paleta: «Rust: Show or Hide the Uses of Each Function»"],
+      what: "Num ficheiro Rust, cada função mostra no fim da linha dela quantas vezes o nome aparece no projecto. Um clique abre a lista dos sítios, e escolher um leva-te lá.",
+      howTo: [
+        "Abre um ficheiro `.rs` de uma pasta e clica na nota («3 uses»). Pelo teclado: põe o cursor na linha da função e escolhe «Rust: Who Uses This Function» na paleta.",
+        "Para as esconder, «Rust: Show or Hide the Uses of Each Function». A escolha fica guardada.",
+      ],
+      flow: [
+        "O `file_usages` (`tutor_eval::codemap`) conta o nome em todos os `.rs` da pasta, com o texto que tens no ecrã; guarda a conta de cada ficheiro até ele mudar. O editor pede-a quando o ficheiro abre e 1,2 s depois de parares de escrever.",
+        "A lista vem do `symbol_relations`, com a mesma regra, por isso os dois números batem certo.",
+      ],
+      tips: ["O Shift+F12 pergunta ao servidor de linguagem, que distingue duas funções com o mesmo nome."],
+      limits: [
+        "É por nome: com duas funções `new`, a nota diz «deste nome» e quantas definições há.",
+        "Só Rust. A `main` e os testes não levam nota: quem os chama é o Rust, não o teu código.",
+        "«sem usos encontrados» não quer dizer que se pode apagar: um método de um trait ou uma função exportada podem ser chamados de fora.",
+      ],
+      covers: ["lsp:usages"],
+    },
   ],
 };

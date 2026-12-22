@@ -99,7 +99,7 @@ use commands::assistant::{
 };
 use commands::codebase::{deps_report, onboard_map};
 use commands::codeintel::{
-    diff_lines, file_outline, list_symbols, project_entrypoint, propose_entrypoint,
+    diff_lines, file_outline, file_usages, list_symbols, project_entrypoint, propose_entrypoint,
     resolve_definition, resolve_hover, resolve_references, symbol_ranges, symbol_relations,
 };
 use commands::codev::{
@@ -441,6 +441,7 @@ pub fn run() {
             study_policy,
             codev_policy,
             symbol_relations,
+            file_usages,
             list_symbols,
             symbol_ranges,
             file_outline,

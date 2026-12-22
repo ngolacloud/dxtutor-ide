@@ -229,3 +229,11 @@ chamava os comandos `lsp_*` (quem os usava era a `ui-next`, apagada em `e2a89b3`
   abre sessão (sem erro). Correndo o auto-teste com um HOME temporário, põe essa pasta no PATH
   (`PATH="$HOME/.local/share/jdtls/bin:$PATH" HOME=/tmp/… DXTUTOR_SELFTEST=…`) — senão o passo
   `lsp-java` diz que o servidor não foi encontrado (e verifica que o editor mostra o aviso).
+- **Quem usa cada função (ADR-0018 G2).** Só Rust e por NOME, sem servidor: `file_usages`
+  (`tutor_eval::codemap::file_usages`) dá a conta de cada função com o texto do ecrã, e o `symbol_relations` a lista; a
+  mesma regra nos dois, para os números baterem certo. Cada ficheiro do projecto guarda a sua conta até a data ou o
+  tamanho mudarem (este repositório, 505 ficheiros em debug: 3,5 s da primeira vez, 78 ms depois). O pedido é ao abrir e
+  após uma pausa na escrita, nunca a cada tecla; entretanto `domain/usages.ts::placeUsages` põe cada conta na linha onde
+  a função está agora. A nota é uma `.us-inline` do realce (`app/line-lens.ts`; entra no `clearMarks`), por baixo da
+  textarea: o clique procura-a com `elementsFromPoint`. Não há espaço por cima da linha porque a textarea tem de ter as
+  mesmas linhas do realce. Testes: `cargo test -p tutor-eval codemap`, `tests/lsp.usages.test.ts`, passo `usages`.

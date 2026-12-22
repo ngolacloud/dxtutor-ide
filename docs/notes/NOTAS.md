@@ -2069,6 +2069,7 @@ Na app desktop, o editor fala com o servidor de linguagem de cada ficheiro (rust
 | [Completion por palavras quando não há servidor](#completion-por-palavras-quando-nao-ha-servidor) | editor: ao escrever 2 letras de um nome · Ctrl+Espaço |
 | [Comentário de bloco (Ctrl+Shift+A) e Ctrl+/ sem comentário de linha](#comentario-de-bloco-ctrlshifta-e-ctrl-sem-comentario-de-linha) | editor: Ctrl+Shift+A (ou Shift+Alt+A) · editor: Ctrl+/ |
 | [Format Document sem servidor: só o que é seguro](#format-document-sem-servidor-so-o-que-e-seguro) | editor: Shift+Alt+F |
+| [Quem usa cada função (Rust)](#quem-usa-cada-funcao-rust) | editor: no fim da linha que define a função · paleta: «Rust: Who Uses This Function» · paleta: «Rust: Show or Hide the Uses of Each Function» |
 
 ### Servidor de linguagem em falta: maneiras de instalar, Copiar, Instalar e Verificar outra vez
 
@@ -2401,6 +2402,34 @@ Sem um servidor que formate o ficheiro, o Shift+Alt+F tira os espaços no fim da
 - Um ficheiro sem estilo dominante (tantas linhas com tabs como com espaços) não é re-indentado.
 
 <sub>Cobre: `lsp:format-fallback`</sub>
+
+### Quem usa cada função (Rust)
+
+**Onde:** editor: no fim da linha que define a função · paleta: «Rust: Who Uses This Function» · paleta: «Rust: Show or Hide the Uses of Each Function»
+
+Num ficheiro Rust, cada função mostra no fim da linha dela quantas vezes o nome aparece no projecto. Um clique abre a lista dos sítios, e escolher um leva-te lá.
+
+**Como usar**
+
+1. Abre um ficheiro `.rs` de uma pasta e clica na nota («3 uses»). Pelo teclado: põe o cursor na linha da função e escolhe «Rust: Who Uses This Function» na paleta.
+2. Para as esconder, «Rust: Show or Hide the Uses of Each Function». A escolha fica guardada.
+
+**Fluxo (por dentro)**
+
+1. O `file_usages` (`tutor_eval::codemap`) conta o nome em todos os `.rs` da pasta, com o texto que tens no ecrã; guarda a conta de cada ficheiro até ele mudar. O editor pede-a quando o ficheiro abre e 1,2 s depois de parares de escrever.
+2. A lista vem do `symbol_relations`, com a mesma regra, por isso os dois números batem certo.
+
+**Dicas**
+
+- O Shift+F12 pergunta ao servidor de linguagem, que distingue duas funções com o mesmo nome.
+
+**Limites**
+
+- É por nome: com duas funções `new`, a nota diz «deste nome» e quantas definições há.
+- Só Rust. A `main` e os testes não levam nota: quem os chama é o Rust, não o teu código.
+- «sem usos encontrados» não quer dizer que se pode apagar: um método de um trait ou uma função exportada podem ser chamados de fora.
+
+<sub>Cobre: `lsp:usages`</sub>
 
 ---
 
