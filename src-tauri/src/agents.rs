@@ -281,9 +281,24 @@ pub const CATALOG: &[AgentSpec] = &[
     },
 ];
 
+/// The catalogue, then the agents the person added (ADR-0010 C3: [`crate::agents_setup::own_specs`]).
+fn all() -> impl Iterator<Item = &'static AgentSpec> {
+    CATALOG.iter().chain(crate::agents_setup::own_specs())
+}
+
+/// No recipe: the person's own agents (ADR-0010 C3) are installed by the person.
+pub const NO_RECIPE: Recipe = Recipe {
+    command: "",
+    needs: "",
+    source: "",
+    node: None,
+};
+
+/// How the id of an agent the person added starts (no agent of the catalogue does).
+pub const OWN_PREFIX: &str = "own-";
+
 pub fn spec(id: &str) -> Result<&'static AgentSpec, String> {
-    CATALOG
-        .iter()
+    all()
         .find(|s| s.id == id)
         .ok_or_else(|| format!("unknown agent: {id:?}"))
 }
@@ -308,6 +323,9 @@ pub struct AgentCli {
     pub login: Option<Vec<String>>,
     /// ADR-0010 C1: what the person chose for it (`option → value`), for the settings screen
     pub chosen: std::collections::BTreeMap<String, String>,
+    /// ADR-0010 C3: an agent the person added
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub own: bool,
 }
 
 /// What the person sees of a [`Recipe`] before asking for it.
@@ -327,7 +345,10 @@ pub struct RecipeInfo {
 
 impl RecipeInfo {
     fn of(r: &Recipe, path: &str) -> Self {
-        let runner = find_on(path, r.needs).map(|p| p.display().to_string());
+        let runner = (!r.needs.is_empty())
+            .then(|| find_on(path, r.needs))
+            .flatten()
+            .map(|p| p.display().to_string());
         RecipeInfo {
             source: r.source.into(),
             needs: r.needs.into(),
@@ -404,10 +425,9 @@ fn is_executable(p: &Path) -> bool {
     }
 }
 
-/// Every agent of the catalogue, found or not, against a PATH value.
+/// Every agent of the catalogue and of the person, found or not, against a PATH value.
 pub fn detect(path: &str) -> Vec<AgentCli> {
-    CATALOG
-        .iter()
+    all()
         .map(|s| AgentCli {
             id: s.id.into(),
             label: s.label.into(),
@@ -424,6 +444,7 @@ pub fn detect(path: &str) -> Vec<AgentCli> {
             }),
             login: s.login.map(|l| l.iter().map(|x| x.to_string()).collect()),
             chosen: Default::default(),
+            own: s.id.starts_with(OWN_PREFIX),
         })
         .collect()
 }
@@ -492,10 +513,11 @@ pub fn worktree_plan(
 
 /// A worktree key of ours: `<agent id>-<n>`.
 pub fn check_agent_key(key: &str) -> Result<(), String> {
-    let ok = CATALOG.iter().any(|s| {
-        key.strip_prefix(s.id)
-            .and_then(|r| r.strip_prefix('-'))
-            .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+    let ok = key.rsplit_once('-').is_some_and(|(id, n)| {
+        !n.is_empty()
+            && n.chars().all(|c| c.is_ascii_digit())
+            // the worktree of an agent the person has since removed can still be cleaned
+            && (CATALOG.iter().any(|s| s.id == id) || crate::agents_setup::is_own_id(id))
     });
     if ok {
         Ok(())
@@ -512,6 +534,7 @@ mod tests {
     fn the_catalogue_never_reuses_a_provider_id() {
         for s in CATALOG {
             assert!(!["claude", "codex", "gemini", "ollama", "gateway"].contains(&s.id));
+            assert!(!s.id.starts_with(OWN_PREFIX));
             assert!(tutor_eval::gitwork::codev::check_key(&format!("{}-1", s.id)).is_ok());
         }
         assert!(spec("claude-code").is_ok());
@@ -617,6 +640,9 @@ mod tests {
         assert!(check_agent_key("claude-code-12").is_ok());
         assert!(check_agent_key("claude-code-").is_err());
         assert!(check_agent_key("DX-1").is_err());
+        assert!(check_agent_key("own-my-agent-3").is_ok());
+        assert!(check_agent_key("own--3").is_err());
+        assert!(check_agent_key("own-../x-3").is_err());
     }
 
     #[test]
