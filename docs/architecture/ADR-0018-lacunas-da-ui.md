@@ -21,7 +21,7 @@ que falta. As regras vivem no Rust; a UI nunca compõe um comando que corre.
 
 | Id | O quê | Estado |
 |---|---|---|
-| G1 | Compositor do Co-Dev: anexar `@symbol`, `@test`, `@issue`, `@commit` e `@terminal` (HARNESS-04) | em PR #PRN |
+| G1 | Compositor do Co-Dev: anexar `@symbol`, `@test`, `@issue`, `@commit` e `@terminal` (HARNESS-04) | em PR #516 |
 | G2 | Quem usa esta função, por cima dela no editor, com o `symbol_relations` que o backend já tem (SCM-02) | por fazer |
 | G3 | Commit Graph: procurar e filtrar; arrastar um ramo para merge ou rebase, com a aprovação do costume (SCM-03). Medir primeiro o que o `scm/graph-screen.ts` já faz | por fazer |
 | G4 | `git bisect` assistido, com o comando de teste do projecto | por fazer |
