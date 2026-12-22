@@ -11,10 +11,10 @@ use crate::{keys, llm, procs, vsix, workspace};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, State};
 
 fn config_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path().app_config_dir().map_err(|e| e.to_string())
+    crate::config_dir(app).map_err(|e| e.to_string())
 }
 
 // `pick_folder` is NOT defined here: the existing `fsops::pick_folder` has the same
@@ -271,6 +271,7 @@ pub fn app_info(app: AppHandle) -> serde_json::Value {
         // «ephemeral»: this run's web storage lives in memory only (the self-test; `crate::ephemeral_web_store`)
         // the local data folder (the Project base…): the self-test's own when `DXTUTOR_DATA_DIR` is set
         "dataDir": crate::local_data_dir(&app).map(|p| p.to_string_lossy().to_string()).unwrap_or_default(),
+        "configDirFromEnv": std::env::var_os("DXTUTOR_CONFIG_DIR").is_some_and(|d| !d.is_empty()),
         "dataDirFromEnv": std::env::var_os("DXTUTOR_DATA_DIR").is_some_and(|d| !d.is_empty()),
         "webStore": if crate::ephemeral_web_store() { "ephemeral" } else { "persistent" },
         "openAtStart": std::env::args().nth(1),

@@ -304,6 +304,14 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
        (`DXTUTOR_DATA_DIR`, set by `scripts/selftest.sh`), so it never migrates the person's base to a newer schema nor
        fills it with its temporary projects (2026-12-22: a newer branch's run left it at a schema an older app refuses).
        `selftest-store.py` checks the person's base from outside, before and after */
+    /* the settings too (the model policy, the language-server overrides and trust, the agent's settings): the run's own
+       folder (`DXTUTOR_CONFIG_DIR`); `selftest-store.py` checks the person's config files from outside */
+    await step("configDir", () => {
+      const dir = R.info.configDir ?? "";
+      if (!R.info.configDirFromEnv || !dir) throw new Error(`the config folder is the app's default (${dir || "unknown"}): this run writes the person's settings`);
+      if (dir === R.info.dataDir) throw new Error("the config folder is the data folder");
+      return { own: true };
+    });
     await step("dataDir", async () => {
       const dir = R.info.dataDir ?? "";
       if (!R.info.dataDirFromEnv || !dir) throw new Error(`the local data folder is the app's default (${dir || "unknown"}): this run writes the person's Project base`);

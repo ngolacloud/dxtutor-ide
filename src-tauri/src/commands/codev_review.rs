@@ -10,7 +10,7 @@
 
 use std::path::PathBuf;
 
-use tauri::{Emitter, Manager};
+use tauri::Emitter;
 
 use crate::codev_review as uc;
 use crate::place::Place;
@@ -88,7 +88,7 @@ pub async fn codev_review_request(
 ) -> Result<i64, String> {
     let at = Place::of(&root, project.as_deref())?;
     let (db, ib) = (db(&app)?, ibase(&app)?);
-    let config = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    let config = crate::config_dir(&app).map_err(|e| e.to_string())?;
     let provider = provider
         .map(|p| p.trim().to_string())
         .filter(|p| !p.is_empty())

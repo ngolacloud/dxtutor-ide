@@ -86,7 +86,23 @@ store_check "a base migrou para um schema novo → FAIL → 1" "$D" 1 "→ schem
 store_check "dataDir skipped → não mexe" '{"errors":[],"stepErrors":{},"steps":{"dataDir":"skipped"}}' 0 '"skipped"'
 rm -f "$W/before.json"
 store_check "dataDir sem leitura de antes → FAIL → 1" "$D" 1 "nothing was read before the run"
-unset DXTUTOR_SELFTEST_STORES DXTUTOR_SELFTEST_DATA_DIRS
+# the person's config folder: the «configDir» step
+mkdir -p "$W/conf"; export DXTUTOR_SELFTEST_CONFIG_DIRS="$W/conf"
+printf '{"servers":{}}' > "$W/conf/lsp.json"; printf '{"version":1,"folders":["/home/ana/work/alpha"]}' > "$W/conf/granted-folders.json"
+python3 -I scripts/selftest-store.py snapshot "$W/before.json"
+C='{"errors":[],"stepErrors":{},"steps":{"configDir":{"own":true}}}'
+store_check "config igual → «configDir» diz «unchanged» → 0" "$C" 0 "2 file(s) read before and after: unchanged"
+grep -qF alpha "$W/before.json" && ko "snapshot da config guarda caminhos ou valores" "$(cat "$W/before.json")" || ok "snapshot da config guarda só hashes e contagens"
+printf '{"version":1,"folders":["/home/ana/work/alpha","/home/ana/work/beta"]}' > "$W/conf/granted-folders.json"
+store_check "a pessoa autorizou outra pasta real → 0" "$C" 0 "unchanged"
+printf '{"version":1,"folders":["/home/ana/work/alpha","/tmp/tmp.selftest"]}' > "$W/conf/granted-folders.json"
+store_check "uma pasta temporária nas autorizadas → FAIL → 1" "$C" 1 "0 temporary folders → 1 temporary folders"
+python3 -I scripts/selftest-store.py snapshot "$W/before.json"
+printf '{"servers":{"x":{}}}' > "$W/conf/lsp.json"
+store_check "o lsp.json mudou → FAIL → 1" "$C" 1 "lsp.json changed"
+printf '{}' > "$W/conf/llm-policy.json"
+store_check "um ficheiro de config novo → FAIL → 1" "$C" 1 "llm-policy.json appeared"
+unset DXTUTOR_SELFTEST_STORES DXTUTOR_SELFTEST_DATA_DIRS DXTUTOR_SELFTEST_CONFIG_DIRS
 
 # As opções que se decidem antes de compilar (nada compila nem abre janela).
 list=$(sh scripts/selftest.sh --list); rc=$?

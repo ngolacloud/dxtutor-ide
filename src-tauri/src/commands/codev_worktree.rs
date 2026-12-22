@@ -6,7 +6,7 @@
 
 use std::path::PathBuf;
 
-use tauri::{Emitter, Manager};
+use tauri::Emitter;
 
 use crate::codev_worktree as uc;
 
@@ -20,9 +20,7 @@ pub fn base(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 /// O ficheiro da pessoa com o que cada worktree nova de um repositório recebe (`worktree_setup`).
 pub fn setup_file(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(crate::worktree_setup::file(
-        &app.path()
-            .app_config_dir()
-            .map_err(|e| format!("sem directório de configuração: {e}"))?,
+        &crate::config_dir(app).map_err(|e| format!("sem directório de configuração: {e}"))?,
     ))
 }
 

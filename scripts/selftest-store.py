@@ -19,7 +19,9 @@ The stores: macOS `~/Library/WebKit/dxtutor-ide/WebsiteData/Default/*/*/LocalSto
 (WebKitGTK) `~/.local/share/dxtutor-ide/**/*.localstorage`. `DXTUTOR_SELFTEST_STORES` (paths separated by «:», globs
 allowed) replaces them, for the tests. The person's local data (the «dataDir» step: the Project base `board.sqlite3`, its
 schema version and how many rows it has for temporary folders): macOS `~/Library/Application Support/ao.ngolacloud.dxtutor-ide`,
-Linux `~/.local/share/ao.ngolacloud.dxtutor-ide`; `DXTUTOR_SELFTEST_DATA_DIRS` replaces them.
+Linux `~/.local/share/ao.ngolacloud.dxtutor-ide`; `DXTUTOR_SELFTEST_DATA_DIRS` replaces them. The person's config
+folder (the «configDir» step: each JSON file by its hash, the granted folders by their temporary ones): on macOS the
+same folder, on Linux `~/.config/ao.ngolacloud.dxtutor-ide`; `DXTUTOR_SELFTEST_CONFIG_DIRS` replaces them.
 """
 import glob
 import hashlib
@@ -42,6 +44,13 @@ STEP = "webStore"
 # Not its size or mtime: the person's own dxtutor, open at the same time, writes it for its own folders
 DATA_STEP = "dataDir"
 DATA_FILES = ["board.sqlite3"]
+
+
+# the app's config folder (`crate::config_dir`): the self-test has its own (`DXTUTOR_CONFIG_DIR`). Each JSON file at
+# its top (the model policy, the language-server overrides and trust, the agent's settings…) by its SHA-256, and the
+# granted folders by how many temporary folders they hold (the person's own app adds the folders it opens)
+CONFIG_STEP = "configDir"
+GRANTS = "granted-folders.json"
 
 
 def temp_prefixes():
@@ -80,6 +89,45 @@ def data_files():
             os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local/share"), "ao.ngolacloud.dxtutor-ide"),
         ]
     return [os.path.join(d, f) for d in dirs if os.path.isdir(d) for f in DATA_FILES]
+
+
+def config_dirs():
+    spec = os.environ.get("DXTUTOR_SELFTEST_CONFIG_DIRS")
+    if spec:
+        return [d for d in spec.split(":") if d]
+    home = os.path.expanduser("~")
+    return [
+        os.path.join(home, "Library/Application Support/ao.ngolacloud.dxtutor-ide"),
+        os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(home, ".config"), "ao.ngolacloud.dxtutor-ide"),
+    ]
+
+
+def read_config():
+    """{file: SHA-256 (or, for the granted folders, «N temporary folders»)} for each JSON file of the config folders."""
+    out = {}
+    for d in config_dirs():
+        if not os.path.isdir(d):
+            continue
+        for name in sorted(os.listdir(d)):
+            f = os.path.join(d, name)
+            if not name.endswith(".json") or not os.path.isfile(f):
+                continue
+            try:
+                with open(f, "rb") as fh:
+                    raw = fh.read()
+            except OSError as e:
+                out[f] = f"unreadable: {e}"
+                continue
+            if name == GRANTS:
+                try:
+                    folders = json.loads(raw).get("folders") or []
+                except (ValueError, AttributeError):
+                    folders = []
+                temp = sum(1 for p in folders if isinstance(p, str) and any(p.startswith(t) for t in temp_prefixes()))
+                out[f] = f"{temp} temporary folders"
+            else:
+                out[f] = hashlib.sha256(raw).hexdigest()
+    return out
 
 
 def read_base(path):
@@ -127,7 +175,7 @@ def read_store(path):
 
 
 def snapshot():
-    return {"stores": snapshot_stores(), "data": read_data()}
+    return {"stores": snapshot_stores(), "data": read_data(), "config": read_config()}
 
 
 def snapshot_stores():
@@ -166,12 +214,13 @@ def check(before_path, report_path):
     try:
         with open(before_path, encoding="utf-8") as fh:
             snap = json.load(fh)
-        before, data_before = snap["stores"], snap["data"]
+        before, data_before, config_before = snap["stores"], snap["data"], snap["config"]
         missing = None
     except (OSError, ValueError, KeyError, TypeError) as e:
-        before, data_before = {}, {}
+        before, data_before, config_before = {}, {}, {}
         missing = f"nothing was read before the run, so nothing proves it did not change ({e})"
     failed = check_data(steps, data_before, missing)
+    failed = check_config(steps, config_before, missing) or failed
     value = steps.get(STEP)
     if STEP not in steps or (isinstance(value, str) and (value.startswith("FAIL") or value.lower().startswith("skipped"))):
         return write(report_path, report, failed)
@@ -210,6 +259,33 @@ def check_data(steps, before, missing):
     present = [v for v in before.values() if v != "absent"]
     value["devAppData"] = f"{len(present)} base(s) read before and after ({'; '.join(present)}): unchanged" if present else "none on this machine"
     steps[DATA_STEP] = value
+    return False
+
+
+def check_config(steps, before, missing):
+    """The «configDir» step: the person's config files, unchanged (only their names in the report). True when it fails."""
+    value = steps.get(CONFIG_STEP)
+    if CONFIG_STEP not in steps or (isinstance(value, str) and (value.startswith("FAIL") or value.lower().startswith("skipped"))):
+        return False
+    after = read_config()
+    def say(f):
+        b, a = before.get(f, "absent"), after.get(f, "absent")
+        if os.path.basename(f) == GRANTS and "absent" not in (b, a):
+            return f"{f}: {b} → {a}"
+        return f"{f} {'appeared' if b == 'absent' else 'went' if a == 'absent' else 'changed'}"
+    changed = [missing] if missing else [
+        say(f) for f in sorted(set(before) | set(after))
+        if before.get(f, "absent") != after.get(f, "absent") and not after.get(f, "").startswith("unreadable")
+    ]
+    if changed:
+        steps[CONFIG_STEP] = (
+            "FAIL: the person's config folder: " + "; ".join(changed)
+            + " (if you changed a setting in the dxtutor app meanwhile, run it again)"
+        )
+        return True
+    value = value if isinstance(value, dict) else {"page": value}
+    value["devAppConfig"] = f"{len(before)} file(s) read before and after: unchanged" if before else "none on this machine"
+    steps[CONFIG_STEP] = value
     return False
 
 

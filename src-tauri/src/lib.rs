@@ -280,6 +280,20 @@ pub(crate) fn local_data_dir<R: tauri::Runtime, M: tauri::Manager<R>>(
     }
 }
 
+/// The app's config folder: the granted folders, the model-call policy and gateway, the language-server overrides and
+/// trust, the Co-Dev agent's settings, the keys that are not in the keychain yet. `DXTUTOR_CONFIG_DIR` replaces it (the
+/// same variable `headless::config_dir` reads): `scripts/selftest.sh` gives each run its own, so a self-test never
+/// writes the person's settings. Every caller goes through here, never `app_config_dir`. The keys in the OS keychain
+/// stay the person's: a self-test reads them and never saves one.
+pub(crate) fn config_dir<R: tauri::Runtime, M: tauri::Manager<R>>(
+    app: &M,
+) -> tauri::Result<std::path::PathBuf> {
+    match std::env::var_os("DXTUTOR_CONFIG_DIR") {
+        Some(d) if !d.is_empty() => Ok(std::path::PathBuf::from(d)),
+        _ => app.path().app_config_dir(),
+    }
+}
+
 fn main_window(app: &tauri::App) -> tauri::Result<()> {
     let config = app
         .config()
@@ -324,7 +338,7 @@ pub fn run() {
             // S5: the folders the human opened — only Rust writes the list; every command checks it
             use tauri::Manager;
             // (the self-test's temporary folders never go into the person's list)
-            let grants = match _app.path().app_config_dir() {
+            let grants = match crate::config_dir(_app) {
                 Ok(_) if std::env::var_os("DXTUTOR_SELFTEST").is_some() => grants::Grants::in_memory(),
                 Ok(dir) => grants::Grants::load(dir.join("granted-folders.json")),
                 Err(_) => grants::Grants::in_memory(),

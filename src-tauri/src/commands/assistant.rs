@@ -13,7 +13,7 @@
 
 use crate::assistant::{self, ChatMsg, ChatReply, Diagnostic, ProviderInfo, ProvidersConfig};
 use std::sync::atomic::Ordering;
-use tauri::{Emitter, Manager};
+use tauri::Emitter;
 
 /// Dev Assistant: the locally-available Ollama models (empty if none/offline).
 #[tauri::command]
@@ -118,7 +118,7 @@ pub fn assistant_chat_stream(
         // provider never streams; the gateway's URL and key come from the policy.
         let gateway = (|| -> Result<Option<(tutor_llm::gateway::GatewaySpec, String)>, String> {
             if prep.provider == "gateway" {
-                let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+                let dir = crate::config_dir(&app).map_err(|e| e.to_string())?;
                 return crate::llm_policy::gateway_with_key(&dir, None).map(Some);
             }
             let host = tutor_llm::chat::ollama_host();

@@ -16,6 +16,8 @@ export interface AppInfo {
   webStore?: "ephemeral" | "persistent";
   /** the local data folder (the Project base `board.sqlite3`, the worktrees…) */
   dataDir?: string;
+  /** `DXTUTOR_CONFIG_DIR` chose `configDir` (the self-test's own folder), not the app's default */
+  configDirFromEnv?: boolean;
   /** `DXTUTOR_DATA_DIR` chose it (the self-test's own folder), not the app's default */
   dataDirFromEnv?: boolean;
 }
