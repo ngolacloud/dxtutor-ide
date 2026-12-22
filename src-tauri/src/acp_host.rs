@@ -1111,4 +1111,135 @@ for line in sys.stdin:
         assert_eq!(args, vec!["--acp"]);
         assert!(shown.ends_with("gemini --acp"));
     }
+
+    /// ADR-0010 A6.1, AO VIVO: o `claude-agent-acp` real, com a conta da pessoa, pelo caminho do painel — a linha
+    /// do catálogo no PATH da shell de login, o `acp_host`, a revisão de hunks (aceite) e a auditoria do Project
+    /// numa base de dados temporária. Gasta a quota do plano: só com `DXTUTOR_A6_LIVE=1`, `--ignored`.
+    #[test]
+    #[ignore]
+    fn a6_1_live_claude_code_changes_one_line_through_the_review_and_the_audit() {
+        if std::env::var("DXTUTOR_A6_LIVE").as_deref() != Ok("1") {
+            eprintln!("skipped: DXTUTOR_A6_LIVE=1 runs the person's own Claude Code");
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        std::fs::write(root.join("notes.txt"), "alpha\n2\ngamma\n").unwrap();
+        for args in [
+            &["init", "-q"][..],
+            &["add", "."],
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "commit",
+                "-qm",
+                "init",
+            ],
+        ] {
+            assert!(Command::new("git")
+                .args(args)
+                .current_dir(&root)
+                .status()
+                .unwrap()
+                .success());
+        }
+        let data = tempfile::tempdir().unwrap();
+        let env = crate::shellenv::get();
+        let path = env.get("PATH").cloned().unwrap_or_default();
+        let (program, args, shown) = command_line("claude-code", &path).unwrap();
+        eprintln!("agent: {shown}");
+        let mut cmd = Command::new(&program);
+        cmd.args(&args).current_dir(&root).env_clear();
+        for (k, v) in env {
+            cmd.env(k, v);
+        }
+        let (tx, rx) = mpsc::channel::<Value>();
+        let tx = Mutex::new(tx);
+        let emit: Emit = Arc::new(move |v| {
+            let _ = tx.lock().unwrap().send(v);
+        });
+        let log = crate::acp_audit::project_log("claude-code", &root, Some(data.path()));
+        let started = start_with(
+            "claude-code",
+            "Claude Code",
+            &root,
+            cmd,
+            shown,
+            Wires { emit, log },
+            vec![],
+        )
+        .unwrap();
+        eprintln!("agentInfo: {:?}", started.agent_info);
+        let run = started.run.clone();
+        let t0 = std::time::Instant::now();
+        let turn = std::thread::spawn(move || {
+            prompt(&run, "In notes.txt, replace the line `2` with `beta`. Change nothing else and run no commands.")
+        });
+        let (mut reviews, mut perms) = (0, 0);
+        while !turn.is_finished() {
+            let Ok(v) = rx.recv_timeout(std::time::Duration::from_millis(200)) else {
+                continue;
+            };
+            if v["kind"] == "hunk" && v["event"]["kind"] == "hunk_review" {
+                reviews += 1;
+                let e = &v["event"];
+                eprintln!("review: {} why={:?}", e["call"], e["why"]);
+                let verdicts: Vec<HunkVerdict> = e["hunks"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|h| HunkVerdict {
+                        hunk: h.as_str().unwrap().into(),
+                        accept: true,
+                        reason: None,
+                    })
+                    .collect();
+                review_ok(&started.run, e["call"].as_str().unwrap(), &verdicts);
+            } else if v["kind"] == "permission" {
+                perms += 1;
+                eprintln!("permission (refused): {}", v["toolCall"]["title"]);
+                permission(&started.run, v["request"].as_str().unwrap(), None).unwrap();
+            } else if v["kind"] == "notice" {
+                eprintln!("notice: {v}");
+            }
+        }
+        let stop_reason = turn.join().unwrap();
+        eprintln!(
+            "stop: {stop_reason:?} after {:?}; reviews {reviews}, other permissions {perms}",
+            t0.elapsed()
+        );
+        stop(&started.run).unwrap();
+        assert_eq!(stop_reason.as_deref(), Ok("end_turn"));
+        assert_eq!(
+            std::fs::read_to_string(root.join("notes.txt")).unwrap(),
+            "alpha\nbeta\ngamma\n"
+        );
+        assert!(reviews >= 1, "the edit was not reviewed as hunks");
+        let st =
+            tutor_board::project::ProjectStore::open(&data.path().join("board.sqlite3")).unwrap();
+        let mut q = st
+            .conn()
+            .prepare("SELECT tool, call, path, outcome FROM audit WHERE root = ?1 ORDER BY id")
+            .unwrap();
+        let rows: Vec<(
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+        )> = q
+            .query_map([root.display().to_string()], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+            })
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        eprintln!("audit: {rows:?}");
+        assert!(
+            rows.iter()
+                .any(|r| r.0.as_deref() == Some("acp") && r.2.as_deref() == Some("notes.txt")),
+            "{rows:?}"
+        );
+    }
 }

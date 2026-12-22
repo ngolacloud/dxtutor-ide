@@ -72,6 +72,15 @@ oferecer a entrada da conta a partir de uma página do dxtutor.
 
 - [ ] A6.1 Claude Code: entrar pelo `claude` num terminal do dxtutor; uma conversa no painel que muda uma linha; o hunk
       revisto e aceite; a auditoria tem a linha. Anotar o uso que o plano mostrou.
+      - **2026-12-22, o caminho do painel sem a janela — passou.** `claude` 2.1.355 com a conta claude.ai (`claude auth
+        status`: `authMethod: claude.ai`, sem `ANTHROPIC_API_KEY`), `claude-agent-acp` 0.119.1 pela linha do catálogo no
+        PATH da shell de login; o teste ignorado `acp_host::tests::a6_1_live_…` (`DXTUTOR_A6_LIVE=1 cargo test -p
+        dxtutor-ide --lib a6_1_live -- --ignored --nocapture`) pede «In notes.txt, replace the line `2` with `beta`»: um
+        `hunk_review`, aceite; nenhuma outra permissão; `end_turn` em 17 s; o ficheiro ficou `alpha/beta/gamma`; a
+        auditoria do Project tem `acp` · `hunks.review` · `notes.txt` · `allowed`. O agente não escreveu prosa antes da
+        edição (o `why` do bloco veio vazio).
+      - Falta: a mesma corrida na janela (o chip «A tua conta › Claude Code», o «Aceitar» no editor) e o uso que o plano
+        mostrou.
 - [ ] A6.2 Gemini CLI: o mesmo.
 - [ ] A6.3 Um agente a pedir um comando: a pessoa respondeu à permissão no painel (A2c, a linha na auditoria) e o
       aviso disse que o comando corre na shell do agente, fora da sandbox (A3: nenhum adaptador usa `terminal`).
