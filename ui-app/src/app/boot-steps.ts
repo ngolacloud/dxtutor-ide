@@ -16,7 +16,7 @@ import { buildDocker, ACTS, OVERFLOW } from "../boot";
 import type { AppCmd, AppMenu } from "./ide-globals";
 import { translator } from "./i18n";
 import { BOOT_MESSAGES } from "./boot-steps.messages";
-import { loadTeam, HT, HARN, MORD, applyTemplate, openTeam, agentPill } from "../features/team";
+import { loadTeam, HT, applyTemplate, openTeam, agentPill, capModeToCeiling } from "../features/team";
 import { ltResume, ltOnboard, openLesson } from "../features/learn";
 import { loadSD, openStudio, setDrift } from "../features/studio";
 import { openBoard, genBacklog } from "../features/board";
@@ -25,7 +25,7 @@ import { loadCfg } from "./store/config";
 import { resetWorkspace } from "../features/workspace";
 import { buildActivity } from "../features/shell";
 import { openSettings, runLabel, assistantCenter, newChat } from "../features/codev";
-import { agentStore, layoutStore, editorStore } from "./store";
+import { layoutStore, editorStore } from "./store";
 import { syncTree } from "../features/explorer";
 import { setTheme } from "../features/theme";
 import { termClear } from "../features/terminal";
@@ -82,7 +82,7 @@ function boot4(){const ci=CMD.findIndex(c=>c[0]==='Ajuda: O que mudou e porquê'
 /* boot5/boot6: os passos de arranque das camadas v5/v6 (ADR-0004, U4g7), verbatim, junto do
    boot/boot3/boot4 — a mesma natureza. Os nomes livres resolvem como no módulo de origem: o CMD
    é o mesmo objecto publicado (só mutado) e o runTask é o publicado (ninguém o reatribui). */
-function boot5(){ENVS.rtOn=false;ENVS.k8sOn=false;if(MORD.indexOf(agentStore.mode)>MORD.indexOf(HARN.ceiling))agentStore.mode=HARN.ceiling;
+function boot5(){ENVS.rtOn=false;ENVS.k8sOn=false;const capped=capModeToCeiling();if(capped){toast(capped);log('harness',capped);}
   for(let i=ACTS.length-1;i>=0;i--)if(['run','ext','account'].includes(ACTS[i].pane!)||ACTS[i].overflow)ACTS.splice(i,1);const bi=ACTS.findIndex(a=>a.title==='Quadro');ACTS.splice(bi+1,0,{ic:'container',pane:'infra',title:'Infra'});const st=ACTS.find(a=>a.pane==='settings');if(st)st.spacer=1;buildActivity();$('.act')!.classList.add('on');
   $('.side')!.insertAdjacentHTML('beforeend','<div class="pane" id="pane-infra"></div>');const tm=$('.tmux');if(tm)tm.remove();const ab=$('.tb-ic[data-ic="account"]');if(ab)ab.onclick=openSettings;
   const drop=['Selection','Go','Terminal'],ed=MENUS.find(m=>m.t==='Edit'),sel=MENUS.find(m=>m.t==='Selection'),go=MENUS.find(m=>m.t==='Go');if(ed&&sel&&go)ed.items!.push({sep:1},...go.items!.filter(i=>!i.sep).slice(0,3),{sep:1},...sel.items!.filter(i=>!i.sep));
