@@ -57,7 +57,10 @@ chat; 4: pré-visualização localhost e quotas).
   **GOTCHA:** o ACP não deixa emendar o resultado do comando: até ao pedido seguinte o agente julga que o ficheiro tem o
   que ele escreveu; um comando que corre antes de o dxtutor o ouvir não se revê (o «antes» já tem a escrita). O
   Claude Code anuncia uma edição e um comando na MESMA mensagem (A6.5, medido em 2026-12-22): o que a pessoa já decidiu
-  entra no «antes» dos comandos ainda abertos (`RunHost::decided`), senão o bloco aceite voltava como do comando. **Uma edição que acaba sem ninguém ser perguntado** (as
+  entra no «antes» dos comandos ainda abertos (`RunHost::decided`), senão o bloco aceite voltava como do comando. A pasta
+  aberta pode estar dentro de um repositório maior: os caminhos do `bash_review` são relativos à pasta (o `git status -z`
+  dá-os do topo; tira-se o `--show-prefix` e lê-se o índice com `:./`) e o que o comando escreve fora dela não se revê.
+  **Uma edição que acaba sem ninguém ser perguntado** (as
   definições do agente deixam) passa pelo mesmo caminho: o estado guarda-se no anúncio da chamada `edit` e, no fim, o
   ficheiro é reposto e proposto (`shell_reviewed` com `by: "edit"`); só quando o «antes» já tinha a escrita (o agente
   escreveu antes de o dxtutor ouvir a chamada) fica o aviso `edit_unreviewed`. **Sem atribuição a IA:** o `session/new`

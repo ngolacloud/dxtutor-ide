@@ -78,7 +78,6 @@ pub struct Sorted {
     pub kept: Vec<(String, Kept)>,
 }
 
-/// `git status` of the tree: the paths git sees as changed or new (ignored ones are not listed).
 /// The folders the usual tools write their build output and dependencies to. What a command writes there is not the
 /// project's code, even when no `.gitignore` says so (a new project often has none yet): reviewing it would flood the
 /// person with `target/debug/…` fingerprints after every `cargo build`. Any folder of these names, at any depth —
@@ -109,19 +108,42 @@ pub fn is_build_output(root: &Path, path: &str) -> bool {
         })
 }
 
-fn status(root: &Path) -> Option<Vec<String>> {
-    let out = Command::new("git")
-        .args(["status", "--porcelain=v1", "-z", "-uall", "--no-renames"])
+/// A git command's output in `root` (`None`: it failed).
+fn git_out(root: &Path, args: &[&str]) -> Option<Vec<u8>> {
+    Command::new("git")
+        .args(args)
         .current_dir(root)
         .output()
         .ok()
-        .filter(|o| o.status.success())?;
-    let text = String::from_utf8_lossy(&out.stdout);
+        .filter(|o| o.status.success())
+        .map(|o| o.stdout)
+}
+
+/// `git status` of the folder: the paths, relative to `root`, git sees as changed or new (ignored ones are not
+/// listed). `root` may be inside a bigger repository: `status -z` always gives paths from the repository's top, so
+/// the folder's prefix is taken off, and what is outside the folder is not listed (`-- .`).
+fn status(root: &Path) -> Option<Vec<String>> {
+    let prefix = git_out(root, &["rev-parse", "--show-prefix"])?;
+    let prefix = String::from_utf8_lossy(&prefix);
+    let prefix = prefix.trim_end_matches(['\r', '\n']);
+    let out = git_out(
+        root,
+        &[
+            "status",
+            "--porcelain=v1",
+            "-z",
+            "-uall",
+            "--no-renames",
+            "--",
+            ".",
+        ],
+    )?;
+    let text = String::from_utf8_lossy(&out);
     Some(
         text.split('\0')
-            .filter(|e| e.len() > 3)
-            .map(|e| e[3..].to_string())
-            .filter(|p| !is_build_output(root, p))
+            .filter_map(|e| e.get(3..)?.strip_prefix(prefix))
+            .filter(|p| !p.is_empty() && !is_build_output(root, p))
+            .map(str::to_string)
             .collect(),
     )
 }
@@ -136,15 +158,9 @@ fn snap(root: &Path, path: &str) -> Snap {
     }
 }
 
-/// The index's copy of a clean file (`None`: git does not know it).
+/// The index's copy of a clean file (`None`: git does not know it). `./`: from `root`, not from the repository's top.
 fn indexed(root: &Path, path: &str) -> Option<Vec<u8>> {
-    Command::new("git")
-        .args(["show", &format!(":{path}")])
-        .current_dir(root)
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|o| o.stdout)
+    git_out(root, &["show", &format!(":./{path}")])
 }
 
 impl Before {
@@ -430,6 +446,68 @@ mod tests {
         assert!(s.kept.contains(&(".gitignore".into(), Kept::Deleted)));
         assert!(s.kept.contains(&("big.json".into(), Kept::Large)));
         assert_eq!(review.len(), 3);
+    }
+
+    #[test]
+    fn a_folder_inside_a_bigger_repository_is_reviewed_by_its_own_paths() {
+        let d = repo();
+        let top = d.path();
+        let app = top.join("app");
+        std::fs::create_dir_all(app.join("src")).unwrap();
+        std::fs::write(app.join("src/clean.rs"), "one\n").unwrap();
+        std::fs::write(app.join("dirty.rs"), "one\n").unwrap();
+        // the same name at the top: the before must be the folder's own
+        std::fs::write(app.join("a.rs"), "app a\n").unwrap();
+        git(top, &["add", "."]);
+        git(top, &["commit", "-qm", "app"]);
+        std::fs::write(app.join("dirty.rs"), "one\ntwo\n").unwrap();
+        std::fs::write(app.join("untouched.txt"), "mine\n").unwrap();
+        let before = Before::capture(&app).unwrap();
+        // the command: a new file, two clean versioned ones, one already changed, and one outside the folder
+        std::fs::write(app.join("x.txt"), "new\n").unwrap();
+        std::fs::write(app.join("src/clean.rs"), "ONE\n").unwrap();
+        std::fs::write(app.join("a.rs"), "app b\n").unwrap();
+        std::fs::write(app.join("dirty.rs"), "one\ntwo\nthree\n").unwrap();
+        std::fs::write(top.join("b.rs"), "outside\n").unwrap();
+        let s = sort(changes(&before, &app).unwrap());
+        let review: Vec<_> = s
+            .review
+            .iter()
+            .map(|(p, b, a)| (p.as_str(), b.as_deref(), a.as_str()))
+            .collect();
+        assert_eq!(
+            review,
+            [
+                ("a.rs", Some("app a\n"), "app b\n"),
+                ("dirty.rs", Some("one\ntwo\n"), "one\ntwo\nthree\n"),
+                ("src/clean.rs", Some("one\n"), "ONE\n"),
+                ("x.txt", None, "new\n"),
+            ]
+        );
+        assert_eq!(s.kept, vec![]);
+        // and put back where they were
+        assert_eq!(put_back(&before, &app).len(), 4);
+        assert_eq!(changes(&before, &app).unwrap(), vec![]);
+        assert!(!app.join("x.txt").exists());
+        let read = |p: &str| std::fs::read_to_string(app.join(p)).unwrap();
+        assert_eq!(read("src/clean.rs"), "one\n");
+        assert_eq!(read("dirty.rs"), "one\ntwo\n");
+    }
+
+    #[test]
+    fn a_new_folder_inside_a_bigger_repository_is_reviewed() {
+        // the whole folder is still untracked, and its name is not plain ASCII
+        let d = repo();
+        let app = d.path().join("projecto ção");
+        std::fs::create_dir_all(&app).unwrap();
+        let before = Before::capture(&app).unwrap();
+        std::fs::write(app.join("x.txt"), "new\n").unwrap();
+        let paths: Vec<String> = changes(&before, &app)
+            .unwrap()
+            .into_iter()
+            .map(|c| c.path)
+            .collect();
+        assert_eq!(paths, ["x.txt"]);
     }
 
     #[test]
