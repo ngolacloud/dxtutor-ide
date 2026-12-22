@@ -34,7 +34,7 @@ import { nextProblem } from "../features/diagnostics";
 import { THEMES, setTheme } from "../features/theme";
 import { newFile, newFolder } from "../features/explorer";
 import { termClear } from "../features/terminal";
-import { gfPrompt, pickBranch } from "../features/scm";
+import { gfPrompt, pickBranch, openGraph, gfFinish } from "../features/scm";
 
 const tcm = translator(COMMANDS_MESSAGES);
 /* ADR-0011 C2d: os rótulos da barra de menus por chave (os iguais nas duas línguas ficam literais) */
