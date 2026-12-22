@@ -23,6 +23,8 @@ export interface AgentCli {
   /** ADR-0010 A1: os argumentos do próprio programa que abrem a entrada na conta (`[]`: ele pergunta ao abrir,
    *  ou com `/login`); ausente: o dxtutor não sabe abrir a entrada deste agente */
   login?: string[] | null;
+  /** ADR-0010 C3: um agente que a pessoa acrescentou (fora do catálogo; é ela que o instala) */
+  own?: boolean;
 }
 
 /** A worktree em que um agente trabalha (só quando a pessoa a pediu). */

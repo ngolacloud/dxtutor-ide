@@ -76,6 +76,7 @@ export interface InstallStep {
 
 /** O que falta instalar, por ordem: o programa do fabricante (é nele que se entra na conta) e o adaptador ACP. */
 export function installSteps(cli: AgentCli): InstallStep[] {
+  if (cli.own) return []; // C3: o programa é da pessoa
   const out: InstallStep[] = [];
   if (!cli.found) out.push({ part: "cli", program: cli.program, command: cli.install, recipe: cli.recipe ?? null });
   const a = cli.acp;
@@ -99,4 +100,18 @@ export function withChoice(chosen: Record<string, string>, option: string, value
   if (value) next[option] = value;
   else delete next[option];
   return next;
+}
+
+/** O que a linha escrita passa a correr (`agents_own_save`): o backend dá o comando exacto a aprovar. */
+export interface OwnPlan {
+  id: string;
+  command: string;
+  saved: boolean;
+}
+
+/** C3: o que a pessoa escreveu, partido pelos espaços. Não há aspas nem shell: um argumento com espaços não se aceita,
+ *  para a linha aprovada ser a que corre. */
+export function ownLine(text: string): { program: string; args: string[] } | null {
+  const [program, ...args] = text.trim().split(/\s+/);
+  return program ? { program, args } : null;
 }

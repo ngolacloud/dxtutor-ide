@@ -13,6 +13,7 @@ import { gitClient } from "../tauri/git";
 import { providersClient, type ProviderInfo } from "../tauri/providers";
 import { agentTasksClient } from "../tauri/agent-tasks";
 import { appClient } from "../tauri/app";
+import { log } from "../../core"; /* U7p20: sem o import, o try/catch do `say` engolia o ReferenceError */
 import type { Desktop, SampleMsg, SampleOpts } from "./types";
 
 export interface RunOpts { echo?: boolean; env?: Record<string, string>; cwd?: string; errRed?: boolean }
