@@ -190,3 +190,6 @@
 .dbg-err{display:flex;width:100%;text-align:left;font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .dbg-err:hover,.dbg-err:focus-visible{background:var(--bg-hover);outline:none}
 .dbg-feed .dbg-out{margin:6px 0 4px;max-height:260px}
+
+/* 2026-12-22: um grupo aberto sem variáveis (as Locals numa chaveta de fecho) */
+.dvs-empty{padding-left:24px}
