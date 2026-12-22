@@ -93,6 +93,7 @@ export function makeAcpRuns(d: AcpDeps) {
     runs.set(run.id, run);
     const h = d.hunks(`acp:${run.id}`, (call, decisions) => d.backend.review(run.id, call, decisions));
     if (h) reviews.set(run.id, h);
+    for (const o of started.optionsRefused ?? []) note(run.id, d.copy("acpOptionRefused", { label: cli.label, option: o.option, why: o.why }), "error");
     emit();
     return run;
   }

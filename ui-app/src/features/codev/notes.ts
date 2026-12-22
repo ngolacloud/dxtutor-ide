@@ -490,11 +490,14 @@ export const CODEV_NOTES: FeatureNotes = {
         "Começa uma conversa nova com /plano (ou no modo Plano): corre no motor do Planner; as mensagens seguintes ficam nessa conversa.",
       ],
       flow: [
-        "`domain/role-engines.ts`: `roleOf` dá o papel de um arranque (o `/plano` chega com `planning`); `engineForRole` dá o motor — `dx2.codevEngine` para o Coder, `dx2.codevPlanEngine` para o Planner.",
+        "`domain/role-engines.ts`: `roleOf` dá o papel de um arranque (o `/plano` chega com `planning`); `engineForRole` dá o motor escolhido — `dx2.codevEngine` para o Coder, `dx2.codevPlanEngine` para o Planner.",
         "`routedGateway` (application/acp-engine.ts) chama-o em cada `start`; as sessões com ferramentas do dxtutor continuam no agente v2, seja qual for o papel.",
-        "Desligar o interruptor esquece as duas escolhas.",
+        "Antes de começar, `application/role-choice.ts` relê os agentes instalados e pergunta ao programa se entraste (`agents_check`); quando falta alguma coisa, ou o agente só o diz ao abrir a sessão, abre a lista com as alternativas. Fechá-la não começa nada.",
+        "Desligar o interruptor esquece as escolhas dos quatro papéis.",
       ],
-      tips: ["Um Planner que aponta para um agente que desinstalaste volta ao motor da conversa, em vez de falhar no arranque."],
+      tips: [
+        "Se o agente de um papel não estiver instalado ou precisar que entres na conta, nada muda calado: ao começar, o dxtutor pergunta-te se queres instalá-lo ou entrar, usar outro agente, ou o modelo com chave. A resposta vale só para essa conversa.",
+      ],
       limits: [
         "Vale para as conversas novas: um /plano numa conversa já aberta fica no motor dela.",
         "O /backlog, o /project, o /debug, o /pricing e as revisões que a autonomia pede ficam no modelo com chave de API (as issues e o revisor têm papéis seus, abaixo).",
@@ -513,7 +516,7 @@ export const CODEV_NOTES: FeatureNotes = {
         "Quando acabar, move tu a issue para Review no Project: o agente da conta não o faz.",
       ],
       flow: [
-        "`roleOf` dá o papel «issue» a um arranque com `issue`, numa worktree ou não; `engineForRole` só dá um agente escolhido para ele (`dx2.codevIssueEngine`) e ainda instalado.",
+        "`roleOf` dá o papel «issue» a um arranque com `issue`, numa worktree ou não; `engineForRole` só dá um agente escolhido para ele (`dx2.codevIssueEngine`).",
         "`agents_acp_start` recebe a issue; o `acp_host` guarda os blocos de cada revisão e, depois da linha da auditoria, grava os aceites como change sets da issue (`acp_audit::project_changes`, sessão `acp:<agente>`, decidido por `human`).",
         "Se a issue não os puder contar (sem base, um erro), o bloco fica escrito e a conversa diz porquê (`change_unlinked`).",
         "Numa worktree (G2b), a UI só pede `worktree: true` e o projecto: o `agents_acp_start` encontra a worktree da issue como o v2 (`issue_worktree`) e o agente corre lá; a auditoria, as reservas e a issue ficam na pasta aberta.",
@@ -544,7 +547,7 @@ export const CODEV_NOTES: FeatureNotes = {
         "Depois das verificações, o `acp_host::start_reviewer` corre o agente na worktree temporária SÓ de leitura: o anfitrião recusa ele mesmo cada escrita e cada permissão, auditadas, sem perguntar a ninguém; não recebe o servidor MCP.",
         "Sem a ferramenta `review_verdict`, o agente termina com o veredicto num bloco ```json (`account::verdict_json`); o `ReviewVerdictTool` verifica-o como ao modelo e o que não bate volta-lhe com o motivo, até três respostas (`account::review_by`).",
       ],
-      tips: ["Se o agente não estiver instalado, «Pedir revisão» fica desligado e o painel diz porquê."],
+      tips: ["Se o agente não estiver instalado ou precisar que entres na conta, «Pedir revisão» pergunta-te primeiro quem revê desta vez."],
       limits: [
         "Só a revisão que tu pedes: as revisões que a autonomia (fase 5) pede continuam no modelo com chave, porque ninguém aprova o comando do agente no momento.",
         "Um agente que não chega a um veredicto válido em três respostas deixa a revisão «failed», como o modelo.",

@@ -83,6 +83,7 @@ export const AGENTS_MESSAGES = {
     loginPlan: "What the agent does afterwards counts against your own plan.",
     loginReason: "sign in to the person's own account, in the vendor's program",
     loginTab: "{label} · sign-in",
+    acpOptionRefused: "{label} did not take your choice of {option}: {why}. It runs with its own.",
   },
   ptAO: {
     stripTitle: "Agentes externos a correr em terminais do dxtutor",
@@ -165,6 +166,7 @@ export const AGENTS_MESSAGES = {
     loginPlan: "O que o agente fizer depois conta no seu próprio plano.",
     loginReason: "entrar na conta da própria pessoa, no programa do fabricante",
     loginTab: "{label} · entrada",
+    acpOptionRefused: "O {label} não aceitou a tua escolha de {option}: {why}. Corre com a dele.",
   },
 } satisfies Messages<string>;
 

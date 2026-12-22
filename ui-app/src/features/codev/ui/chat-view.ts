@@ -418,6 +418,10 @@ export const presenter: ChatPresenter = {
   thinking(speaker: string): CardRef {
     return card(speaker, '<span class="spin"></span> a pensar…');
   },
+  speaks(ref: CardRef, speaker: string) {
+    const w = asCard(ref).el.querySelector(".br2");
+    if (w && speaker) w.textContent = speaker;
+  },
   assistantText(ref: CardRef, text: string) {
     const bd = asCard(ref).bd;
     bd.innerHTML = md(text);

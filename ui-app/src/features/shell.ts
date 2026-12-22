@@ -6,11 +6,7 @@
    redimensionáveis (`mkRz`). Vivia repartida entre o app.ts e o boot.ts (@ts-nocheck);
    aqui é tipada. O painel activo tem dono (`layoutStore.pane`, global `PANE`).
 
-   Avalia ANTES do app.ts e publica tudo no window: o app.ts e o v6 registam os seus
-   renderers em `RP` por nome (`RP.search = …`) logo ao carregar, e o resto do monólito
-   e os onclick inline chamam estas funções por nome. O que ainda é do monólito
-   (`ACTS`/`OVERFLOW`, `getVar`/`setVar`, `hydrate`, `closeMenus`, `scrollTerm`,
-   `openSettings`, `changes`) lê-se em runtime pela fachada `G`. */
+   Não publica nada no window (U7p20): lê-se por import ou pelo `services.shell`. */
 
 import { $, $$, svg, toast, esc, hhmm } from "../core";
 import { agentStore } from "../app/store/agent";
@@ -201,13 +197,10 @@ function mkRz(el: HTMLElement, v: string, base: number, min: number, max: number
   };
 }
 
-/* publicação transitória no window: já só o `log` (o canal Output), que 69 sítios chamam por nome livre — fatia
-   própria. O `goPane`, o `toggleSide`, o `togglePanel` e o `setPanelTab` saíram na U7p17 do ADR-0004: quem avalia
-   depois do shell importa-os, quem avalia antes (as features e as pontes até ao `board`) lê-os pelo
-   `services.shell`, e o despachante partilhado (`app/chrome-actions.ts`) também — é lá que os testes trocam a API. */
-Object.assign(window, { log });
-
+/* nada vai ao window: a navegação de painéis saiu na U7p17 e o `log` (o canal Output) na U7p20. Quem avalia depois do
+   shell importa; quem avalia antes (as features e as pontes até ao `board`) lê pelo `services.shell`, e o despachante
+   partilhado (`app/chrome-actions.ts`) também — é lá que os testes trocam a API. O `log` chega a todos pelo `core.ts`. */
 export { RP, setVar, getVar, hydrate, log, badges, sideOpen, setPane, goPane, toggleSide, togglePanel, setPanelTab, buildActivity, openOverflow, mkRz };
 /* o que o boot, os separadores e a ponte do Co-Dev lêem — avaliam antes (ADR-0004, U7h); a navegação de painéis
    junta-se-lhes na U7p17 (o `goPane`, o `toggleSide`, o `togglePanel` e o `setPanelTab`) */
-services.shell = { hydrate, setVar, badges, getVar, goPane, toggleSide, togglePanel, setPanelTab };
+services.shell = { hydrate, setVar, badges, getVar, goPane, toggleSide, togglePanel, setPanelTab, log };
