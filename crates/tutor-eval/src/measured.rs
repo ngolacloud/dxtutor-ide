@@ -75,7 +75,7 @@ pub struct Telemetry {
     pub cpu_user_ms: f64,
     /// CPU em modo sistema/kernel (`rusage.ru_stime`), em ms.
     pub cpu_sys_ms: f64,
-    /// Pico de memória residente (`rusage.ru_maxrss`). No Linux já vem em KB.
+    /// Pico de memória residente (`rusage.ru_maxrss`), em KB em todos os sistemas.
     pub peak_rss_kb: u64,
     /// Blocos de entrada lidos do dispositivo (`rusage.ru_inblock`).
     pub io_read_blocks: u64,
@@ -211,6 +211,16 @@ impl MeasuredOutcome {
     }
 }
 
+/// `ru_maxrss` em KB: o Linux já o dá em kilobytes, o macOS em bytes.
+#[cfg(unix)]
+fn peak_kb(maxrss: u64) -> u64 {
+    if cfg!(target_os = "macos") {
+        maxrss / 1024
+    } else {
+        maxrss
+    }
+}
+
 /// Converte uma `timeval` do kernel em milissegundos.
 #[cfg(unix)]
 fn timeval_ms(tv: libc::timeval) -> f64 {
@@ -329,8 +339,7 @@ fn run_measured_binary(bin: &Path, root: &Path) -> Result<MeasuredOutcome> {
         exit_code_from_status(status_raw)
     };
 
-    // No Linux, `ru_maxrss` já está em kilobytes.
-    let peak_rss_kb = rusage.ru_maxrss.max(0) as u64;
+    let peak_rss_kb = peak_kb(rusage.ru_maxrss.max(0) as u64);
     let wall_ms = wall.as_secs_f64() * 1000.0;
 
     // Garante que a série nunca fica a zero pontos para um processo legítimo: fecha
@@ -622,6 +631,16 @@ fn run_measured_binary(bin: &Path, root: &Path) -> Result<MeasuredOutcome> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// O pico deste mesmo processo, pela mesma chamada: alguns MB. Em bytes (macOS) sem a conversão, seriam GB.
+    #[cfg(unix)]
+    #[test]
+    fn the_peak_memory_is_in_kilobytes_on_every_system() {
+        let mut u: libc::rusage = unsafe { std::mem::zeroed() };
+        assert_eq!(unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut u) }, 0);
+        let kb = peak_kb(u.ru_maxrss.max(0) as u64);
+        assert!((512..1024 * 1024).contains(&kb), "{kb} KB");
+    }
 
     #[test]
     #[ignore = "compila e corre um cargo/rustc aninhado; lento"]

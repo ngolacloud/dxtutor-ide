@@ -3,7 +3,7 @@
    aprovação partilhada, o registo de auditoria, a pasta aberta, os avisos e o relógio. */
 
 import type { AgentCli } from "../domain/agents";
-import type { AgentCheck, AgentTest, InstallPart } from "../domain/setup";
+import type { AgentCheck, AgentTest, InstallPart, OwnPlan } from "../domain/setup";
 
 export interface WorktreePlan {
   available: boolean;
@@ -100,6 +100,9 @@ export interface SetupBackend {
   /** `command`: a linha à vista (o backend recusa outra) */
   test(agent: string, command: string): Promise<AgentTest>;
   saveOptions(agent: string, options: Record<string, string>): Promise<void>;
+  /** C3: sem `command` só diz a linha que passará a correr; com a aprovada, guarda o agente */
+  saveOwn(o: { label: string; program: string; args: string[] }, command?: string): Promise<OwnPlan>;
+  removeOwn(agent: string): Promise<void>;
 }
 
 /** W4: os comandos `agents_acp_*` e o evento `acp://event`. */

@@ -16,7 +16,7 @@ import { runTitle, statusOf, type AgentRun } from "./domain/agents";
 import { makeSetup } from "./application/setup-service";
 import type { InstallPart } from "./domain/setup";
 import { CONFIG_MESSAGES, type ConfigKey } from "./ui/config-messages";
-import { configHtml } from "./ui/config-view";
+import { configHtml, ownFormHtml } from "./ui/config-view";
 import { tauriAcp, tauriAgents, tauriAudit, tauriPty, tauriSetup } from "./infrastructure/tauri";
 import { makeAcpRuns } from "./application/acp-service";
 import { acpCommand, speaksAcp } from "./domain/acp";
@@ -83,6 +83,7 @@ function openRun(r: AgentRun): void {
 export const setup = makeSetup({
   backend: tauriSetup(desktopApp),
   agents,
+  human: { approve: (r) => requestApproval(r) },
   audit: tauriAudit(),
   workspace: workspacePort,
   notifier: { toast },
@@ -91,13 +92,14 @@ export const setup = makeSetup({
 });
 let configHost: HTMLElement | null = null;
 const drawConfig = (): void => {
-  if (configHost?.isConnected) configHost.innerHTML = configHtml(setup.rows(), !!workspacePort.root(), ct);
+  if (configHost?.isConnected) configHost.firstElementChild!.innerHTML = configHtml(setup.rows(), !!workspacePort.root(), ct);
 };
 setup.onChange(drawConfig);
 function mountConfig(host: HTMLElement): void {
   if (!agents.available()) return;
   configHost = host;
   host.classList.add("agx-cfg-host");
+  host.innerHTML = `<div></div><div>${ownFormHtml(ct)}</div>`;
   drawConfig();
   void setup.refresh();
 }
@@ -130,13 +132,16 @@ async function startFlow(agentId?: string, where?: "folder" | "worktree" | "acp"
     agentId ??
     (await pick(
       t("pickAgent"),
-      clis.map((c) => ({ id: c.id, label: c.label, detail: c.found ? t("installed", { path: c.found }) : t("notInstalled", { install: c.install }) })),
+      clis.map((c) => ({ id: c.id, label: c.label, detail: c.found ? t("installed", { path: c.found }) : c.own ? ct("ownMissing") + " " + c.program : t("notInstalled", { install: c.install }) })),
     ));
   if (!id) return;
   const cli = clis.find((c) => c.id === id);
+  if (cli?.own && !cli.found) { toast(`${ct("ownMissing")} ${cli.program}`); return; }
   if (cli && !cli.found) { toast(t("missing", { label: cli.label, install: cli.install })); return; }
   const w =
     where ??
+    // C3: um agente da pessoa é um programa do protocolo: num terminal não dizia nada
+    (cli?.own ? "acp" : null) ??
     (await pick(t("pickWhere", { label: cli?.label ?? id }), [
       { id: "folder", label: t("whereFolder"), detail: t("whereFolderD") },
       { id: "worktree", label: t("whereWorktree"), detail: t("whereWorktreeD", { branch: `agent/${id}-N` }) },
@@ -204,7 +209,15 @@ registerActions({
   },
 });
 
+/** C3: o que está escrito no formulário; limpa-se só quando o agente fica guardado. */
+async function addOwn(): Promise<void> {
+  const [name, line] = ["name", "line"].map((k) => configHost?.querySelector<HTMLInputElement>(`#agx-own-${k}`));
+  if (name && line && (await setup.addOwn(name.value, line.value))) name.value = line.value = "";
+}
+
 registerActions({
+  "agents:cfg-own-add": { click: () => { void addOwn(); } },
+  "agents:cfg-own-remove": { click: (c) => { void setup.removeOwn(c.on); } },
   "agents:cfg-refresh": { click: () => { void setup.refresh(); } },
   "agents:cfg-test": { click: (c) => { void setup.test(c.on); } },
   "agents:cfg-login": { click: (c) => { void setup.signIn(c.on); } },
