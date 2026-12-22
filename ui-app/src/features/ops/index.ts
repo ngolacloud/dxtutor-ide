@@ -58,7 +58,8 @@ if (prevInfra) {
     prevInfra();
     if (!isDesktop()) return;
     const sec = document.querySelector("#pane-infra .sections");
-    if (sec && !sec.querySelector('[data-action="ops-open"]')) sec.insertAdjacentHTML("afterbegin", `<button class="btn ghost ops-entry" data-action="ops-open">${t("tab")} — IaC · Kubernetes · Cloud</button>`);
+    /* o painel do projecto aberto já tem o seu «Ops» na Entrega e operação */
+    if (sec && !sec.querySelector('[data-action="ops-open"], .ip-sec')) sec.insertAdjacentHTML("afterbegin", `<button class="btn ghost ops-entry" data-action="ops-open">${t("tab")} — IaC · Kubernetes · Cloud</button>`);
   };
 }
 
