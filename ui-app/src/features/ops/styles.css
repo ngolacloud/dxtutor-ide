@@ -76,5 +76,8 @@
 .pf-check.c-ok{border-left-color:var(--green)}.pf-check.c-failed{border-left-color:var(--red)}.pf-check.c-pending,.pf-check.c-not_installed,.pf-check.c-not_connected{border-left-color:var(--yellow)}
 .pf-st{font-size:var(--fs-md);min-width:90px;color:var(--fg-muted)}.c-failed .pf-st{color:var(--red)}.c-ok .pf-st{color:var(--green)}
 .pf-diff{font-family:var(--font-mono);font-size:var(--fs-sm);white-space:pre-wrap;background:var(--bg);border:1px solid var(--border);border-radius:var(--r-ctl);padding:6px 8px;max-height:420px;overflow:auto}
+.pf-diff pre{margin:0;font:inherit;white-space:pre-wrap}.pf-diff .pf-line{background:var(--bg-hover)}
+.pf-note{font-family:var(--font-ui);font-size:var(--fs-md);white-space:pre-wrap;border:1px solid var(--border);border-left:2px solid var(--accent);border-radius:var(--r-ctl);padding:4px 8px;margin:4px 0}.pf-note.on{border-left-color:var(--green)}
+.pf-note .pf-bar{white-space:normal}.pf-sum{white-space:pre-wrap}
 .pf-inc{border:1px solid var(--seam);border-radius:var(--r-card);padding:6px 12px;margin-top:10px;background:var(--bg-panel)}
 .pf-conf{margin:6px 0;padding:4px 8px;border-radius:var(--r-ctl);border:1px solid var(--border);font-size:var(--fs-md)}.pf-conf.c-low{border-color:var(--yellow)}.pf-conf.c-high{border-color:var(--green)}

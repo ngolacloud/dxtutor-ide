@@ -34,7 +34,8 @@ AUDIT-harness-2, e a validação do PairCode em duas máquinas.
 | P4a | Q3 fase 4: a coluna «componente» na issue (`issues.component`, migração 25): o `/backlog` grava-a, o painel edita-a, o prompt leva-a; as issues que já existiam trazem-na da descrição | feita (#403, 2026-12-21): `tutor-board` 161/161 (a migração 25 e a coluna no `/backlog`), ui:test 2177/2177, e2e `project` 2/2, auto-teste `project`, `projectLinkHead` e `codevProject` PASS numa base isolada |
 | P4b | Q3 fase 5: o quadro Tasks lê e escreve no Project (as issues já lá estão); os dados do `tasks.sqlite3` copiam-se uma vez, conferem-se, e o ficheiro antigo fica no disco sem ser lido; saem o `board_load`/`board_save` e a linha deles na `IPC-MATRIX.md`. Parte-se em fatias: ler, escrever, migrar e tirar | por fazer |
 | P5 | Q7: exportar e importar o Project em `.dxtutor/board.json`, ida e volta sem perdas | por fazer |
-| P6 | Comentários do Co-Dev ancorados às linhas do diff de um PR | por fazer |
+| P6 | Comentários do Co-Dev ancorados às linhas do diff de um PR (a revisão de PR de infra): cada um por baixo da sua linha; os que não têm linha no diff ficam à parte; só os que a pessoa inclui entram no texto da revisão, pela aprovação de sempre | em PR (2026-12-23): testes do domínio, do serviço e da vista (`ops.pr-comments.test.ts`); falta vê-lo com um PR a sério e um modelo |
+| P6b | Publicar esses comentários presos às linhas no GitHub (`gh api …/pulls/N/reviews`), com o pedido exacto na aprovação | por fazer |
 | P7 | `ltAsk`/`agentStory` e os limites I8 | por fazer |
 | P8 | Validação do PairCode em duas máquinas | por fazer (**dono**) |
 

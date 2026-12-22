@@ -119,7 +119,7 @@ describe("a revisão de PR", () => {
     await f.p.submit("request-changes");
     expect(f.confirms[1].reasonRequired).toBe(false);
     expect(f.calls).toContain("submit 49 request-changes «split the instance change from the engine upgrade» null");
-    f.p.askCodevPr();
+    await f.p.askCodevPr();
     expect(f.asked.at(-1)?.context[0].text).toContain("ci: failed");
     f.texts.push("abc");
     await f.p.askPr();
