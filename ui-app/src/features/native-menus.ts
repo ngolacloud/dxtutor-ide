@@ -15,6 +15,7 @@
      vistos: ⌘B, painel, Zen…), mas só se algum texto, tecla ou visto mudou. */
 
 import type { MenuItem } from "./menus";
+import { bus } from "../app/bus";
 import { installAppMenu, nativeMenusAvailable, type NativeEntry } from "../platform/tauri/native-menu";
 
 export interface TopMenu {
@@ -124,45 +125,90 @@ export function planSignature(plan: NativeEntry[]): string {
   return JSON.stringify(plan, (_k, v: unknown) => (typeof v === "function" ? undefined : v));
 }
 
+type Source = { menus: () => TopMenu[]; run: (it: MenuItem) => void; tr?: (s: string) => string };
+/** As acções de um menu posto. Os itens nativos chamam-nas pela posição, lida no clique: um plano que se vê igual mas
+ *  aponta para outro sítio (o «main.rs» de outro projecto no Open recent) troca só a tabela, não o menu. */
+type Live = { acts: Array<() => void> };
+
 let timer: ReturnType<typeof setTimeout> | null = null;
-let installed = false;
+let source: Source | null = null;
+let live: Live | null = null;
 let lastSig = "";
-let last: { menus: () => TopMenu[]; run: (it: MenuItem) => void; tr?: (s: string) => string } | null = null;
+let busy = false;
 let watching = false;
 
-/** Pede a reconstrução do menu nativo (com pausa). No browser, no Linux e no Windows não faz nada. Só reconstrói
+/** Liga cada acção do plano à tabela `t` (e recolhe-as nela, pela ordem do plano). */
+function bindActions(plan: NativeEntry[], t: Live): NativeEntry[] {
+  return plan.map((e): NativeEntry => {
+    if ("items" in e) return { ...e, items: bindActions(e.items, t) };
+    if (!("action" in e)) return e;
+    const i = t.acts.push(e.action) - 1;
+    if (!("checked" in e)) return { ...e, action: () => t.acts[i]?.() };
+    return {
+      ...e,
+      action: () => {
+        /* o sistema troca sozinho o visto do item clicado: o que lá está deixou de ser o que pusemos */
+        lastSig = "";
+        try {
+          t.acts[i]?.();
+        } finally {
+          refresh();
+        }
+      },
+    };
+  });
+}
+
+/** Pede a reconstrução do menu nativo (com pausa). No browser, no Linux e no Windows não faz nada. Só troca o menu
  *  quando o que se vê mudou: um texto, uma tecla ou um visto. */
 export function scheduleNativeMenus(menus: () => TopMenu[], run: (it: MenuItem) => void, tr?: (s: string) => string): void {
   if (!nativeMenusAvailable()) return;
-  last = { menus, run, tr };
-  watchFrame();
+  source = { menus, run, tr };
+  watchState();
+  refresh();
+}
+
+function refresh(): void {
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => {
     timer = null;
-    const plan = planNativeMenus(menus(), "dxtutor IDE", run, tr);
-    const sig = planSignature(plan);
-    if (installed && sig === lastSig) return;
-    installAppMenu(plan)
-      .then(() => {
-        lastSig = sig;
-        if (!installed) document.body.classList.add("native-menus");
-        installed = true;
-      })
-      .catch((e: unknown) => {
-        /* a barra da janela continua: nunca uma app sem menus */
-        console.warn("native menus:", e);
-      });
+    void apply();
   }, 80);
 }
 
-/* Os vistos (Barra lateral, Painel, Co-Dev, Zen…) mudam sem a barra da janela se redesenhar — o ⌘B só muda o
-   `--side-w` no estilo do body. A barra do macOS não pergunta à app ao abrir um menu, por isso segue-se o que muda a
-   moldura: o estilo do body (as larguras da shell) e as classes dele (as `lay-*` do layout). O plano refaz-se e o
-   menu só se troca se algum visto ou texto mudou (arrastar um separador não troca nada). */
-function watchFrame(): void {
-  if (watching || typeof MutationObserver === "undefined") return;
+async function apply(): Promise<void> {
+  if (!source) return;
+  /* uma troca de cada vez: duas a par podiam acabar pela ordem errada */
+  if (busy) return refresh();
+  busy = true;
+  try {
+    const plan = planNativeMenus(source.menus(), "dxtutor IDE", source.run, source.tr);
+    const sig = planSignature(plan);
+    const next: Live = { acts: [] };
+    const bound = bindActions(plan, next);
+    if (live && sig === lastSig) {
+      live.acts = next.acts;
+      return;
+    }
+    lastSig = sig;
+    await installAppMenu(bound);
+    live = next;
+    document.body.classList.add("native-menus");
+  } catch (e: unknown) {
+    /* fica o menu anterior (ou a barra da janela): nunca uma app sem menus */
+    lastSig = "";
+    console.warn("native menus:", e);
+  } finally {
+    busy = false;
+  }
+}
+
+/* O que muda um visto ou uma lista SEM a barra da janela se redesenhar (a barra do macOS não pergunta à app ao abrir
+   um menu): a moldura — o estilo do body (as larguras da shell: ⌘B, painel, Co-Dev) e as classes dele (as `lay-*`) —
+   e os stores, pelo bus: o modo do Co-Dev, o tema, o workspace (as pastas recentes) e os separadores. */
+function watchState(): void {
+  if (watching) return;
   watching = true;
-  new MutationObserver(() => {
-    if (last) scheduleNativeMenus(last.menus, last.run, last.tr);
-  }).observe(document.body, { attributes: true, attributeFilter: ["style", "class"] });
+  new MutationObserver(refresh).observe(document.body, { attributes: true, attributeFilter: ["style", "class"] });
+  for (const e of ["agent:mode", "layout:theme", "workspace:changed", "editor:tab", "editor:tab-closed"] as const) bus.on(e, refresh);
 }
