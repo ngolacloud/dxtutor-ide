@@ -10,7 +10,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 7 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
-- [Project](#project) — 18 acções
+- [Project](#project) — 19 acções
 - [Testes](#testes) — 2 acções
 - [Servidor de linguagem (LSP)](#servidor-de-linguagem-lsp) — 13 acções
 - [Escrever código: pares, aspas e indentação automáticos](#escrever-codigo-pares-aspas-e-indentacao-automaticos) — 1 acção
@@ -1348,6 +1348,7 @@ O Project guarda o trabalho da pasta aberta (issues, sprints, releases, relatór
 | [Definition of Ready do projecto, por issue](#definition-of-ready-do-projecto-por-issue) | Project › painel da issue › secção «Ready to start» |
 | [Capacidade da sprint](#capacidade-da-sprint) | Project › Planning › «Add to …» e o cartão da sprint · Project › Backlog › a selecção da sprint |
 | [Mover uma issue (regras do método)](#mover-uma-issue-regras-do-metodo) | Project › Board (arrastar o cartão) · Project › painel da issue › botões de estado |
+| [Os testes ao entrar em Testing](#os-testes-ao-entrar-em-testing) | Project › Board, coluna «Testing» («Acceptance tests» no XP, «Acceptance» no Scrum + XP) |
 | [Componente do Studio na issue](#componente-do-studio-na-issue) | Project › painel da issue › secção «Properties», campo «Component» |
 | [Trabalhar com o Co-Dev no método](#trabalhar-com-o-co-dev-no-metodo) | Project › painel da issue › «Work on it with Co-Dev» |
 | [Co-Devs da sprint](#co-devs-da-sprint) | Project › Planning › cartão da sprint, campo «Co-Devs» |
@@ -1490,6 +1491,31 @@ Cada mudança de coluna passa pelas regras do método: um passo de cada vez, lim
 - O trabalho feito à mão, sem alterações do Co-Dev, não tem como provar o teste primeiro: não é verificado.
 
 <sub>Cobre: `pj-col`, `pj-move`</sub>
+
+### Os testes ao entrar em Testing
+
+**Onde:** Project › Board, coluna «Testing» («Acceptance tests» no XP, «Acceptance» no Scrum + XP)
+
+Quando moves uma issue para Testing, os testes do projecto correm sozinhos. Se passarem, a issue fica. Se falharem, ou se não houver testes, é rejeitada e volta a Em curso, com o motivo na actividade; à segunda rejeição seguida fica bloqueada até alguém ajudar.
+
+**Como usar**
+
+1. Arrasta o cartão para Testing, ou usa o botão de estado no painel da issue.
+2. O cartão diz «a testar» enquanto correm; no fim, um aviso diz o resultado.
+
+**Fluxo (por dentro)**
+
+1. O `project_test_issue` corre as verificações obrigatórias das definições do Project ou, sem nenhuma, o comando de testes detectado na pasta.
+2. Correm na pasta onde o ramo da issue está aberto (a do projecto ou uma worktree); sem ramo, na pasta do projecto.
+3. O resultado é a operação `tests_run`. Um comando que acaba bem mas diz que não correu nenhum teste conta como «sem testes».
+
+**Limites**
+
+- Se o ramo da issue não está aberto em nenhuma pasta, ou se os testes passam dos 30 minutos, nada se sabe sobre eles: a issue volta a Review, com o motivo.
+- Se fechares a app a meio, a issue fica em Testing sem resultado: move-a para Review e outra vez para Testing.
+- «Nenhum teste correu» só se reconhece nas mensagens do cargo, go, pytest, unittest, vitest, jest, mocha e npm.
+
+<sub>Cobre: `project_test_issue`</sub>
 
 ### Componente do Studio na issue
 

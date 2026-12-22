@@ -28,7 +28,7 @@ const copy = translator(PROJECT_ENGINE_MESSAGES);
 export const projectService = makeProjectService({
   copy,
   gateway: tauriProjectGateway,
-  workspace,
+  workspace: { ...workspace, save: saveEditor },
   git,
   codev,
   dialog,

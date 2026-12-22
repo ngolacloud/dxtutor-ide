@@ -202,6 +202,40 @@ pub async fn project_apply(
     Ok(p)
 }
 
+/// The tests of an issue that just entered Testing (`accept`): the project's mandatory checks — or the detected test
+/// command — run where the issue's branch is checked out, and the issue gets its verdict: it stays, or goes back (see
+/// [`crate::issue_tests`]). `workspace`: the open folder, when `root` is the one of a project inside it.
+#[tauri::command]
+pub async fn project_test_issue(
+    app: AppHandle,
+    root: String,
+    key: String,
+    workspace: Option<String>,
+) -> Result<crate::issue_tests::Tested, ProjectError> {
+    let root = root_of(&root)?;
+    let db = db_path(&app).map_err(db_err)?;
+    let refused = |message: String| ProjectError {
+        code: "tests".into(),
+        message,
+        overridable: false,
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let at = match workspace
+            .as_deref()
+            .map(str::trim)
+            .filter(|w| !w.is_empty())
+        {
+            Some(w) => crate::place::Place::within(w, &root)?,
+            None => crate::place::Place::workspace(&root),
+        };
+        let env = crate::shellenv::get();
+        crate::issue_tests::test_issue(&db, &at, key.trim(), &actor(&root), Some(env))
+    })
+    .await
+    .map_err(|e| refused(format!("tests task failed: {e}")))?
+    .map_err(refused)
+}
+
 /// The commit `rev` of the repository `dir` is in, made on `branch` (the caller says which: the one checked out
 /// for `HEAD`, the lane's for a lane commit, the worktree's for a Co-Dev worktree). `None` outside a repository,
 /// before its first commit, or when `rev` is not a commit.

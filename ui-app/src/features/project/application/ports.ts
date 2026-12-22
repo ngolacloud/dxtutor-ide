@@ -14,6 +14,9 @@ export interface ProjectGateway {
   /** ADR-0014 P2: links the commit at `HEAD` to its issues by subject and branch (`project_link_head`); `null` when the
    *  folder has no Project — none is created. P2b: `lane`, the branch a lane commit went to (its tip is the commit). */
   linkHead?(root: string, lane?: string): Promise<unknown>;
+  /** Runs the tests of an issue that entered Testing and gives it its verdict (`project_test_issue`):
+   *  `{outcome, summary, commands, project}`. */
+  testIssue?(root: string, key: string, workspace?: string): Promise<unknown>;
   reports(root: string): Promise<unknown>;
   /** The exact prompt the issue goes to Co-Dev with (RF-B03): `{text, lang, source, version, tokens}`. */
   issuePrompt?(root: string, key: string): Promise<unknown>;
@@ -47,6 +50,8 @@ export interface Workspace {
   me(): string;
   /** The folder's detected test command (`cargo test`, `npm test`…): the default mandatory check. */
   testCommand?(): string | null;
+  /** Writes what the editor still holds: the tests run on the disk. */
+  save?(): Promise<void>;
 }
 
 export interface Commit {

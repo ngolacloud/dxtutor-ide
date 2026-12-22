@@ -34,7 +34,7 @@ import {
   parseDetail,
   parseError,
   parseMethodChange,
-  parseProject,
+  parseProject, parseTestVerdict,
   parseReports,
   type Issue,
   type IssueDetail,
@@ -73,11 +73,15 @@ export interface ProjectState {
   spec: { loading: boolean; data: SpecView | null; error: string | null } | null;
   /** The selected issue's process (`project_issue_process`), read with its detail; `null`: not read (or no backend). */
   process: { key: string; loading: boolean; data: IssueProcess | null; error: string | null } | null;
+  /** The issues in Testing whose tests are running. */
+  testing?: string[];
 }
 
 /** Operations whose rule refusals a reason may override (the store records it): moves, and the sprint
  *  capacity when planning, estimating or creating into a sprint (Board B). */
 const OVERRIDABLE_OPS = new Set(["move", "plan_issue", "update_issue", "create_issue"]);
+
+const TEST_TOAST = { passed: "testsPassed", failed: "testsFailed", no_tests: "testsNone", not_run: "testsNotRun", moved: "testsMoved" } as const;
 
 export function makeProjectService(deps: ProjectDeps) {
   const copy = deps.copy ?? ptCopy;
@@ -98,12 +102,14 @@ export function makeProjectService(deps: ProjectDeps) {
     methodPreview: null,
     spec: null,
     process: null,
+    testing: [],
   };
   const listeners = new Set<() => void>();
   const set = (patch: Partial<ProjectState>): void => {
     st = { ...st, ...patch };
     listeners.forEach((f) => f());
   };
+  const testing = (): string[] => st.testing ?? [];
   const root = (): string | null => deps.workspace.root();
   const lang = (): "pt" | "en" => deps.lang?.() ?? "pt";
   /** The parallel plan's requests: only the newest one paints. */
@@ -156,6 +162,31 @@ export function makeProjectService(deps: ProjectDeps) {
       }
       deps.notify.toast(err.message);
       return false;
+    }
+  }
+
+  /** Runs the tests of `key`, now in Testing (the verdict and where the issue goes are the backend's). */
+  async function testIssue(key: string): Promise<void> {
+    const r = root();
+    if (!r || !deps.gateway.testIssue || testing().includes(key)) return;
+    const ws = deps.workspace.workspaceRoot?.() ?? r;
+    set({ testing: [...testing(), key] });
+    deps.notify.toast(copy("testsRunning", { key }));
+    try {
+      await deps.workspace.save?.();
+      const v = parseTestVerdict(await (ws === r ? deps.gateway.testIssue(r, key) : deps.gateway.testIssue(r, key, ws)));
+      if (!v) throw new Error(copy("badResponse"));
+      // another folder may have opened while the tests ran
+      if (root() === r) {
+        set({ project: v.project });
+        if (st.selected) void loadDetail(st.selected);
+        if (st.view === "reports") void loadReports();
+      }
+      deps.notify.toast(copy(TEST_TOAST[v.outcome], { key, why: v.summary }));
+    } catch (e: unknown) {
+      deps.notify.toast(copy("testsError", { key, why: parseError(e).message }));
+    } finally {
+      set({ testing: testing().filter((k) => k !== key) });
     }
   }
 
@@ -299,7 +330,13 @@ export function makeProjectService(deps: ProjectDeps) {
     setSwim(s: Swim): void {
       set({ swim: s });
     },
-    move: (key: string, to: State): Promise<boolean> => apply({ op: "move", key, to }),
+    /** Moves an issue. One that enters Testing has its tests run, and goes back without a green run. */
+    async move(key: string, to: State): Promise<boolean> {
+      const from = st.project?.issues.find((i) => i.key === key)?.state;
+      const ok = await apply({ op: "move", key, to });
+      if (ok && to === "accept" && from !== "accept") void testIssue(key);
+      return ok;
+    },
     create(title: string, sprint?: string | null): Promise<boolean> {
       if (!title.trim()) return Promise.resolve(false);
       return apply({ op: "create_issue", title: title.trim(), sprint: sprint ?? null });
