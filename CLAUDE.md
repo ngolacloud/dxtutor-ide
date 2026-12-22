@@ -198,6 +198,8 @@ O IDE tem de ser leve e nunca travar a máquina. Regras medidas (amostragem da t
   Vários comandos abrem a base ao mesmo tempo no arranque: a passagem a WAL repete-se enquanto estiver ocupada (o SQLite
   recusa-a logo, sem o `busy_timeout`), cada migração relê a versão já com o lock de escrita, e uma transacção que lê antes
   de escrever abre-se `Immediate` (senão dá `database is locked` em 1 ms) — `crates/tutor-board/tests/first_open.rs`.
+  Quem ABRE espera até 60 s (`OPEN_WAIT`): num disco saturado o SQLite faz `fsync` com a base trancada ao passar a WAL e ao
+  fechar a última ligação (`tests/first_open_slow_disk.rs`, ADR-0012 B8).
 - **Ambiente da shell de login** (`shellenv::get`, `bash -ilc env`: 0,4 s, segundos com carga) aquecido numa thread no
   `setup`.
 - **Keychain**: o `keys_status` lê-o fora da thread da UI; a configuração antiga só é lida para os fornecedores que lá têm
