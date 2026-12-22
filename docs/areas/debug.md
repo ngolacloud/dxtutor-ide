@@ -106,6 +106,12 @@ protótipo».
   corrigir, tentar de novo, limpar). Só a mensagem `buildFailed`/`buildFailedCmd` do motor conta
   (`splitBuildMessage`). Testes: `tests/debug.build.test.ts`; o passo `debug` do auto-teste parte o `main.rs`, carrega
   em F5 e exige o erro em `dbgself/src/main.rs:2`, sem sessão.
+- **As Locals vazias e as «3 variables in scope» (relato do dono, no ping).** Um passo a partir do `return` pára na
+  chaveta que fecha o `main`: aí o `lldb-dap` já não tem variáveis locais (o `args` saiu de cena; medido com o mesmo
+  binário, fora da app: `Locals` → `[]` na linha 58, `[args]` na 17). A árvore estava certa; o diário contava, quando não
+  havia locais, os GRUPOS (Locals, Globals, Registers) — `vars: locals.length || scopes.length`. Agora conta só as locais e,
+  sem nenhuma, diz-o (`feedAtNoVars`); e um grupo aberto sem filhos mostra «Sem variáveis locais neste ponto» (ou «—»
+  nos outros grupos) em vez de ficar vazio. Testes: `tests/debug.feed.test.ts`, `tests/debug.dap.test.ts`.
 
 ### Depurador real da r23 F2a (`features/debug/`, `tutor_eval::dapc`)
 

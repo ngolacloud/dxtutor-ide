@@ -41,8 +41,10 @@ export function feedStep(prev: FeedMark | null, next: Session | null, at: number
     const exc = /exception|panic|signal/i.test(st.reason) || !!next.panic;
     return {
       kind: exc ? "evidence" : "stop",
-      key: exc ? "feedPanic" : "feedAt",
-      params: { func: st.func || "?", at: `${base(st.file || "")}:${st.line}`, reason: st.reason, vars: next.locals.length || next.scopes?.length || 0 },
+      /* as variáveis locais do frame — nunca o número de grupos (Locals/Globals/Registers): numa chaveta de fecho
+         não há nenhuma, e o diário dizia «3 variables in scope» com a árvore Locals vazia (2026-12-22) */
+      key: exc ? "feedPanic" : next.locals.length ? "feedAt" : "feedAtNoVars",
+      params: { func: st.func || "?", at: `${base(st.file || "")}:${st.line}`, reason: st.reason, vars: next.locals.length },
       at,
     };
   }

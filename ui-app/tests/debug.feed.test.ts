@@ -30,6 +30,13 @@ describe("domain/feed — o diário da sessão", () => {
     expect(feed[2].params).toMatchObject({ func: "app::main", at: "main.rs:3", vars: 1 });
   });
 
+  it("numa chaveta de fecho não há variáveis: o diário não conta os grupos Locals/Globals/Registers (2026-12-22)", () => {
+    const end = ses({ status: "stopped", stop: stopAt(58, "step"), locals: [], scopes: [{ name: "Locals", value: "", type: "", reference: 1, changed: false, path: "m.Locals" }, { name: "Globals", value: "", type: "", reference: 2, changed: false, path: "m.Globals" }, { name: "Registers", value: "", type: "", reference: 3, changed: false, path: "m.Registers" }] });
+    const e = feedStep(feedMark(ses({ status: "running" })), end, 1, "")!;
+    expect(e.key).toBe("feedAtNoVars");
+    expect(e.params.vars).toBe(0);
+  });
+
   it("sem sessão antes nem depois, nada; o diário guarda só as últimas", () => {
     expect(feedStep(null, null, 1, "x")).toBeNull();
     let feed = feedPush([], null);

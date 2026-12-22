@@ -51,7 +51,9 @@ export function dapStopped(t: T, s: Session, x: DapExtra, canAsk: boolean, canSn
     ? scopes.map((sc) => {
         const open = sc.reference > 0 && x.expanded.has(sc.reference);
         const kids = open ? s.children?.[sc.reference] ?? [] : [];
-        return `<div class="dv dvs" data-action="var-toggle" data-on="${sc.reference}"><span class="dvt">${open ? "▾" : "▸"}</span><span class="k notr">${esc(sc.name)}</span></div>${open ? varRows(t, s, kids, x.expanded, 1, more) : ""}`;
+        /* aberto e sem filhos (as Locals numa chaveta de fecho): di-lo, em vez de uma secção vazia */
+        const body = !open ? "" : kids.length ? varRows(t, s, kids, x.expanded, 1, more) : `<div class="sec-empty dvs-empty">${/local/i.test(sc.name) ? esc(t("noLocals")) : "—"}</div>`;
+        return `<div class="dv dvs" data-action="var-toggle" data-on="${sc.reference}"><span class="dvt">${open ? "▾" : "▸"}</span><span class="k notr">${esc(sc.name)}</span></div>${body}`;
       }).join("")
     : `<div class="sec-empty">—</div>`;
   const stack = s.stack.map((f, i) => `<div class="dv${(s.frame ?? 0) === i ? " top" : ""}" data-action="frame" data-on="${i}"><span class="k notr">${esc(f.func)}${f.file ? ` · ${esc(f.file.split("/").pop() || "")}:${f.line}` : ""}</span></div>`).join("");
