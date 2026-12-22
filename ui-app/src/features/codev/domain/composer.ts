@@ -1,20 +1,13 @@
 /* ═══════════ Co-Dev — domínio: o compositor da conversa ═══════════
    Os dados e as regras do compositor ao estilo do chat do Claude: catálogo de modelos
    por provedor, níveis de esforço, os modos (Manual/Assistido/Plano/Auto), a lista de
-   acções do menu «/», e como os anexos entram no pedido. Puro: sem DOM, sem window. */
+   acções do menu «/», e como os anexos entram no pedido. Só identificadores: os textos estão no
+   `ui/composer-messages.ts` (ADR-0011, C2f). Puro: sem DOM, sem window. */
 
 /* ───── esforço ───── */
 
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 export type Effort = (typeof EFFORTS)[number];
-
-export const EFFORT_LABEL: Record<Effort, string> = {
-  low: "Baixo",
-  medium: "Médio",
-  high: "Alto",
-  xhigh: "Muito alto",
-  max: "Máximo",
-};
 
 /** Valor guardado → nível (desconhecido → `high`, o valor por omissão do harness). */
 export const parseEffort = (s: string | null | undefined): Effort =>
@@ -22,28 +15,33 @@ export const parseEffort = (s: string | null | undefined): Effort =>
 
 /* ───── modelos ───── */
 
+export type ModelDesc =
+  | "everyday" | "hardest" | "efficient" | "fastest" | "openaiBalance" | "openaiStrong" | "googleFast" | "googleBest"
+  | "ollama" | "gateway" | "settings";
+
 export interface ModelOption {
   id: string;
   label: string;
-  desc: string;
+  /** A chave do texto que o descreve (`model_<desc>` no catálogo do compositor). */
+  desc: ModelDesc;
   recommended?: boolean;
 }
 
 /** Os modelos que o compositor oferece por provedor. O Ollama mostra o configurado. */
 export const MODEL_CATALOG: Record<string, ModelOption[]> = {
   claude: [
-    { id: "claude-opus-5-5", label: "Opus 5.5", desc: "Para trabalho complexo e o dia-a-dia", recommended: true },
-    { id: "claude-fable-5-2", label: "Fable 5.2", desc: "Para os desafios mais difíceis" },
-    { id: "claude-sonnet-5-5", label: "Sonnet 5.5", desc: "Mais eficiente para tarefas simples" },
-    { id: "claude-haiku-5-5", label: "Haiku 5.5", desc: "O mais rápido, para respostas curtas" },
+    { id: "claude-opus-5-5", label: "Opus 5.5", desc: "everyday", recommended: true },
+    { id: "claude-fable-5-2", label: "Fable 5.2", desc: "hardest" },
+    { id: "claude-sonnet-5-5", label: "Sonnet 5.5", desc: "efficient" },
+    { id: "claude-haiku-5-5", label: "Haiku 5.5", desc: "fastest" },
   ],
   codex: [
-    { id: "gpt-4.1", label: "GPT-4.1", desc: "OpenAI — bom equilíbrio para código", recommended: true },
-    { id: "gpt-5", label: "GPT-5", desc: "OpenAI — raciocínio mais forte" },
+    { id: "gpt-4.1", label: "GPT-4.1", desc: "openaiBalance", recommended: true },
+    { id: "gpt-5", label: "GPT-5", desc: "openaiStrong" },
   ],
   gemini: [
-    { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash", desc: "Google — rápido", recommended: true },
-    { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro", desc: "Google — mais capaz" },
+    { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash", desc: "googleFast", recommended: true },
+    { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro", desc: "googleBest" },
   ],
 };
 
@@ -68,57 +66,51 @@ export const supportsEffort = (provider: string): boolean => provider === "claud
 
 export type ComposerMode = "manual" | "assist" | "plan" | "auto";
 
-export interface ModeOption {
-  id: ComposerMode;
-  label: string;
-  desc: string;
-}
-
-export const MODE_OPTIONS: ModeOption[] = [
-  { id: "manual", label: "Manual", desc: "Pede a tua aprovação antes de cada alteração e cada comando" },
-  { id: "assist", label: "Assistido", desc: "Faz o que é seguro e reversível; pergunta quando há risco ou dúvida" },
-  { id: "plan", label: "Plano", desc: "Explora o código só com leitura e apresenta um plano antes de editar" },
-  { id: "auto", label: "Auto", desc: "Aprova o que passa a verificação de segurança e pára no que é arriscado" },
-];
+/** Os modos, pela ordem do menu. */
+export const MODES: readonly ComposerMode[] = ["manual", "assist", "plan", "auto"];
 
 /** Shift+Tab: o modo seguinte, pela ordem do menu. */
 export function nextMode(current: ComposerMode): ComposerMode {
-  const i = MODE_OPTIONS.findIndex((m) => m.id === current);
-  return MODE_OPTIONS[(i + 1) % MODE_OPTIONS.length].id;
+  return MODES[(MODES.indexOf(current) + 1) % MODES.length];
 }
 
 /* ───── menu «/» ───── */
 
+export type SlashId =
+  | "attach" | "mention" | "clear" | "rewind" | "resume" | "export" | "dictlang" | "model"
+  | "effort" | "pace" | "mode" | "plan" | "persona" | "commands" | "test" | "lint"
+  | "spec" | "reverse" | "debug" | "pricing" | "backlog" | "project";
+
 export interface SlashAction {
-  id: string;
-  group: "Contexto" | "Modelo" | "Agente";
-  label: string;
+  id: SlashId;
+  group: "context" | "model" | "agent";
   hint?: string;
 }
 
+/** As acções do «/»; o texto de cada uma é o `act_<id>` do catálogo do compositor. */
 export const SLASH_ACTIONS: SlashAction[] = [
-  { id: "attach", group: "Contexto", label: "Anexar ficheiro…" },
-  { id: "mention", group: "Contexto", label: "Mencionar ficheiro do projecto…" },
-  { id: "clear", group: "Contexto", label: "Limpar conversa" },
-  { id: "rewind", group: "Contexto", label: "Reverter ficheiros", hint: "/reverter" },
-  { id: "resume", group: "Contexto", label: "Retomar conversa", hint: "/retomar" },
-  { id: "export", group: "Contexto", label: "Exportar conversa" },
-  { id: "dictlang", group: "Contexto", label: "Língua do ditado…" },
-  { id: "model", group: "Modelo", label: "Mudar de modelo…" },
-  { id: "effort", group: "Modelo", label: "Esforço" },
-  { id: "pace", group: "Agente", label: "Velocidade de escrita no editor…" },
-  { id: "mode", group: "Agente", label: "Mudar de modo…", hint: "⇧Tab" },
-  { id: "plan", group: "Agente", label: "Planear antes de editar", hint: "/plano" },
-  { id: "persona", group: "Agente", label: "Assistente da conversa…" },
-  { id: "commands", group: "Agente", label: "Comandos e extensões do projecto", hint: "/comandos" },
-  { id: "test", group: "Agente", label: "Correr os testes", hint: "/test" },
-  { id: "lint", group: "Agente", label: "Correr o lint", hint: "/lint" },
-  { id: "spec", group: "Agente", label: "Especificar antes do código (requisitos e decisões)", hint: "/spec" },
-  { id: "reverse", group: "Agente", label: "Especificar o código que já existe", hint: "/reverse" },
-  { id: "debug", group: "Agente", label: "Depurar um bug (no depurador real)", hint: "/debug" },
-  { id: "pricing", group: "Agente", label: "Estimar o custo e o preço do software", hint: "/pricing" },
-  { id: "backlog", group: "Agente", label: "Gerar o backlog do projecto", hint: "/backlog" },
-  { id: "project", group: "Agente", label: "Criar o Project a partir do backlog", hint: "/project" },
+  { id: "attach", group: "context" },
+  { id: "mention", group: "context" },
+  { id: "clear", group: "context" },
+  { id: "rewind", group: "context", hint: "/reverter" },
+  { id: "resume", group: "context", hint: "/retomar" },
+  { id: "export", group: "context" },
+  { id: "dictlang", group: "context" },
+  { id: "model", group: "model" },
+  { id: "effort", group: "model" },
+  { id: "pace", group: "agent" },
+  { id: "mode", group: "agent", hint: "⇧Tab" },
+  { id: "plan", group: "agent", hint: "/plano" },
+  { id: "persona", group: "agent" },
+  { id: "commands", group: "agent", hint: "/comandos" },
+  { id: "test", group: "agent", hint: "/test" },
+  { id: "lint", group: "agent", hint: "/lint" },
+  { id: "spec", group: "agent", hint: "/spec" },
+  { id: "reverse", group: "agent", hint: "/reverse" },
+  { id: "debug", group: "agent", hint: "/debug" },
+  { id: "pricing", group: "agent", hint: "/pricing" },
+  { id: "backlog", group: "agent", hint: "/backlog" },
+  { id: "project", group: "agent", hint: "/project" },
 ];
 
 const fold = (s: string): string =>
@@ -127,21 +119,25 @@ const fold = (s: string): string =>
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "");
 
-/** Filtra as acções pelo texto (sem acentos nem maiúsculas; também pelo atalho). */
-export function filterActions(list: SlashAction[], q: string): SlashAction[] {
+/** Filtra as acções pelo texto que a pessoa vê, dado por `text` (sem acentos nem maiúsculas; também pelo atalho). */
+export function filterActions(list: SlashAction[], q: string, text: (a: SlashAction) => { label: string; group: string }): SlashAction[] {
   const f = fold(q.replace(/^\//, "").trim());
   if (!f) return list;
-  return list.filter((a) => fold(a.label).includes(f) || fold(a.hint ?? "").includes(f) || fold(a.group).startsWith(f));
+  return list.filter((a) => {
+    const { label, group } = text(a);
+    return fold(label).includes(f) || fold(a.hint ?? "").includes(f) || fold(group).startsWith(f);
+  });
 }
 
 /* ───── ditado ───── */
 
 /** As línguas do ditado (whisper `-l`). Português por omissão: a detecção automática
- *  falha muito em frases curtas e trocava português por espanhol/galego. */
-export const DICTATION_LANGS: Array<{ id: string; label: string }> = [
+ *  falha muito em frases curtas e trocava português por espanhol/galego. O nome de uma língua é o dela; o `auto`
+ *  tem texto com chave (`langAuto`). */
+export const DICTATION_LANGS: Array<{ id: string; label?: string }> = [
   { id: "pt", label: "Português" },
   { id: "en", label: "English" },
-  { id: "auto", label: "Automática" },
+  { id: "auto" },
 ];
 
 export const parseDictationLang = (s: string | null | undefined): string =>
@@ -253,13 +249,13 @@ export function exportMarkdown(title: string, turns: Array<{ who: string; text: 
 /** How fast Co-Dev's code appears in the editor (RF-S02, docs/v2/RF-DELONIX-PLANO.md F3.1): the
  *  model may answer faster; the editor buffers and types at this pace (characters per second). */
 export const WRITE_PACES = [
-  { id: "slow", label: "Lento", cps: 20 },
-  { id: "normal", label: "Normal", cps: 40 },
-  { id: "fast", label: "Rápido", cps: 120 },
-  { id: "instant", label: "Instantâneo", cps: 1_000_000 },
+  { id: "slow", cps: 20 },
+  { id: "normal", cps: 40 },
+  { id: "fast", cps: 120 },
+  { id: "instant", cps: 1_000_000 },
 ] as const;
 
-/** Characters per second of a pace id (unknown → Normal, 40/s). */
+/** Characters per second of a pace id (unknown → normal, 40/s). */
 export function paceCps(id: string | null | undefined): number {
   return (WRITE_PACES.find((p) => p.id === id) ?? WRITE_PACES[1]).cps;
 }

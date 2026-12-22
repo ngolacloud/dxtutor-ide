@@ -39,6 +39,14 @@ test("setLocale grava a língua, recarrega, e os textos com chave nascem na lín
   // ADR-0011 C2c: o que o `boot()` desenha (a entrada do Co-Dev e o modo) já nasce em português, sem par no motor
   await expect(page.locator("#ag-intro .i-s")).toContainText("Pergunta sobre o código");
   await expect(page.locator("#ag-intro .chip b").first()).toHaveText("Explica o ficheiro activo");
+  // ADR-0011 C2f: o compositor monta-se quando o módulo avalia, antes do arranque — e já na língua guardada
+  await expect(page.locator("#ag-input")).toHaveAttribute("placeholder", "Pede ao Co-Dev…");
+  await expect(page.locator("#cc-plus")).toHaveAttribute("title", "Anexar e contexto");
+  await page.locator("#cc-slash").click();
+  await page.locator("#cc-filter").fill("retomar");
+  await expect(page.locator('#cc-pop [data-action="cc-do"]')).toHaveCount(1);
+  await expect(page.locator("#cc-pop")).toContainText("Retomar conversa");
+  await page.locator("#cc-filter").press("Escape");
   // ADR-0011 C2d: os rótulos da barra de menus vêm do catálogo — em pt-AO o menu Help abre em português
   await page.locator("#menubar .menu-top", { hasText: "Help" }).click();
   await expect(page.locator(".menu-pop"), "o menu Help em pt-AO").toContainText("Atalhos de teclado");
@@ -61,5 +69,6 @@ test("setLocale grava a língua, recarrega, e os textos com chave nascem na lín
   await page.waitForFunction(() => typeof (window as unknown as { setLocale?: unknown }).setLocale === "function");
   expect(await boardTitle()).toBe("Board");
   await expect(page.locator("#ag-intro .i-s")).toContainText("Ask about the code");
+  await expect(page.locator("#cc-plus")).toHaveAttribute("title", "Attach and context");
   expect(errors).toEqual([]);
 });

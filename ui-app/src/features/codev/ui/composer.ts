@@ -16,9 +16,8 @@ import { esc } from "../../../core";
 import type { ActionTable } from "./actions";
 import {
   EFFORTS,
-  EFFORT_LABEL,
   MODEL_CATALOG,
-  MODE_OPTIONS,
+  MODES,
   SLASH_ACTIONS,
   DICTATION_LANGS,
   WRITE_PACES,
@@ -40,6 +39,7 @@ import {
   type Attachment,
   type ComposerMode,
   type Effort,
+  type ModelDesc,
   type SlashAction,
 } from "../domain/composer";
 import { MENTION_KINDS, TERMINAL_LINES, filterFiles, filterKinds, mentionQuery, type MentionItem, type MentionKind } from "../domain/mentions";
@@ -53,12 +53,17 @@ import { CODEV_MENTION_MESSAGES } from "./mention-messages";
 import { AGENT_MAP_MESSAGES } from "./agent-map-messages";
 import { CODEV_EFFORT_MESSAGES } from "./effort-messages";
 import { CODEV_IMAGE_MESSAGES } from "./image-messages";
+import { composerText as t } from "./composer-messages";
 
 const tc = translator(CODEV_CHAT_MESSAGES);
 const tm = translator(AGENT_MAP_MESSAGES);
 const ti = translator(CODEV_IMAGE_MESSAGES);
 const te = translator(CODEV_EFFORT_MESSAGES);
 const tat = translator(CODEV_MENTION_MESSAGES);
+
+/** O texto de uma acção do «/» (é por ele que se filtra). */
+const slashText = (a: SlashAction): { label: string; group: string } => ({ label: t(`act_${a.id}`), group: t(`group_${a.group}`) });
+const langLabel = (l?: { label?: string }): string => (l ? (l.label ?? t("langAuto")) : "");
 
 /* ───── o que o compositor precisa do resto da app ───── */
 
@@ -189,7 +194,7 @@ let atSeq = 0;
 /** Microfone: parado, a gravar (whisper ou motor web) ou a transcrever. */
 let mic: "idle" | "rec" | "busy" = "idle";
 /** Os fornecedores cujos modelos se listam ao vivo, ao abrir a lista com ele activo. */
-const LISTED: Record<string, string> = { ollama: "Instalado no Ollama", gateway: "Rota do gateway" };
+const LISTED: Record<string, ModelDesc> = { ollama: "ollama", gateway: "gateway" };
 /** Os modelos listados ao vivo (do Ollama ou as rotas do gateway), por fornecedor. */
 let listed: { provider: string; ids: string[] } | null = null;
 let slashFilter = "";
@@ -209,21 +214,21 @@ const input = (): HTMLTextAreaElement | null => el<HTMLTextAreaElement>("ag-inpu
 function skeleton(): string {
   return `<div class="composer cc" id="cc">
   <div class="cc-pop" id="cc-pop" hidden></div>
-  <div class="cc-atts" id="cc-atts" hidden><button class="cc-att cc-ctx" id="pill-ctx" hidden title="Ficheiro activo como contexto (clica para ligar/desligar)" data-action="cc-ctx"></button><span class="cc-attl" id="cc-attl"></span></div>
+  <div class="cc-atts" id="cc-atts" hidden><button class="cc-att cc-ctx" id="pill-ctx" hidden title="${t("ctxTitle")}" data-action="cc-ctx"></button><span class="cc-attl" id="cc-attl"></span></div>
   <div class="cc-in">
-    <textarea id="ag-input" rows="1" placeholder="Pede ao Co-Dev…"></textarea>
-    <button class="cc-ib cc-mic" id="cc-mic" title="Ditar (voz)" data-action="cc-mic">${icon("mic")}</button>
+    <textarea id="ag-input" rows="1" placeholder="${t("ask")}"></textarea>
+    <button class="cc-ib cc-mic" id="cc-mic" title="${t("dictate")}" data-action="cc-mic">${icon("mic")}</button>
   </div>
   <div class="cc-bar">
-    <button class="cc-ib" id="cc-plus" title="Anexar e contexto" data-action="cc-open" data-on="plus">${icon("plus")}</button>
-    <button class="cc-ib" id="cc-slash" title="Acções ( / )" data-action="cc-open" data-on="slash">${icon("slash")}</button>
-    <span class="comp-bar cc-chips"><button class="pill" id="pill-agent" title="Assistente da conversa" data-action="cc-persona"></button></span>
+    <button class="cc-ib" id="cc-plus" title="${t("plusTitle")}" data-action="cc-open" data-on="plus">${icon("plus")}</button>
+    <button class="cc-ib" id="cc-slash" title="${t("slashTitle")}" data-action="cc-open" data-on="slash">${icon("slash")}</button>
+    <span class="comp-bar cc-chips"><button class="pill" id="pill-agent" title="${t("personaTitle")}" data-action="cc-persona"></button></span>
     <button class="cc-chip" id="cc-agents" title="${esc(tm("chipTitle"))}" data-action="agmap-open"></button>
     <span class="cc-q" id="cc-queue" hidden></span>
     <span class="cc-sp"></span>
-    <button class="cc-chip cc-model" id="cc-model" title="Modelo" data-action="cc-open" data-on="model"></button>
-    <button class="cc-mode" id="cc-mode" title="Modo (Shift+Tab muda)" data-action="cc-open" data-on="mode"></button>
-    <button class="cc-send" id="cc-send" title="Enviar (Enter)" data-action="cc-send">${icon("up")}</button>
+    <button class="cc-chip cc-model" id="cc-model" title="${t("modelTitle")}" data-action="cc-open" data-on="model"></button>
+    <button class="cc-mode" id="cc-mode" title="${t("modeTitle")}" data-action="cc-open" data-on="mode"></button>
+    <button class="cc-send" id="cc-send" title="${t("send")}" data-action="cc-send">${icon("up")}</button>
   </div>
   <input type="file" id="cc-file" multiple hidden data-action="cc-file">
 </div>`;
@@ -242,15 +247,14 @@ export function refreshComposer(): void {
   const prov = host.provider();
   const model = el("cc-model");
   if (model) {
-    const eff = supportsEffort(prov) ? ` <span class="cc-dim">${EFFORT_LABEL[host.effort()]}</span>` : "";
+    const eff = supportsEffort(prov) ? ` <span class="cc-dim">${t(`effort_${host.effort()}`)}</span>` : "";
     const chip = host.account?.()?.chip;
     model.innerHTML = chip ? esc(chip) : `${esc(modelLabel(prov, effectiveModel(host.model())))}${eff}`;
   }
   const mode = el("cc-mode");
   if (mode) {
     const m = currentMode();
-    const o = MODE_OPTIONS.find((x) => x.id === m)!;
-    mode.innerHTML = `${icon(MODE_ICON[m])}<span>${o.label}</span>`;
+    mode.innerHTML = `${icon(MODE_ICON[m])}<span>${t(`mode_${m}`)}</span>`;
     mode.classList.toggle("on", open === "mode");
   }
   const micBtn = el("cc-mic");
@@ -258,40 +262,40 @@ export function refreshComposer(): void {
     micBtn.classList.toggle("rec", mic === "rec");
     micBtn.classList.toggle("busy", mic === "busy");
     micBtn.innerHTML = icon(mic === "busy" ? "spin" : "mic");
-    const lang = DICTATION_LANGS.find((l) => l.id === host?.dictationLang())?.label ?? "";
-    micBtn.title = mic === "rec" ? "Parar e transcrever" : mic === "busy" ? "A transcrever…" : `Ditar (voz) — ${lang}`;
+    const lang = langLabel(DICTATION_LANGS.find((l) => l.id === host?.dictationLang()));
+    micBtn.title = mic === "rec" ? t("stopMic") : mic === "busy" ? t("transcribing") : t("dictateIn", { lang });
   }
   const ag = el("cc-agents");
   if (ag) {
     const live = agentCount;
-    ag.innerHTML = `${icon("agents")}<span class="cc-dot${live ? " live" : ""}"></span><span class="cc-agn">${live || ""}</span><span class="cc-agl">${live} ${live === 1 ? "agente" : "agentes"}</span>`;
+    ag.innerHTML = `${icon("agents")}<span class="cc-dot${live ? " live" : ""}"></span><span class="cc-agn">${live || ""}</span><span class="cc-agl">${t(live === 1 ? "agentOne" : "agentMany", { n: live })}</span>`;
   }
   const q = el("cc-queue");
   if (q) {
     q.hidden = !queue.length;
-    q.textContent = queue.length ? `${queue.length} na fila` : "";
+    q.textContent = queue.length ? t("queued", { n: queue.length }) : "";
   }
   const send = el("cc-send");
   if (send) {
     send.innerHTML = icon(running ? "stop" : "up");
     send.classList.toggle("stop", running);
-    send.title = running ? "Parar" : "Enviar (Enter)";
+    send.title = t(running ? "stop" : "send");
   }
   const i = input();
   if (i)
     i.placeholder =
       mic === "rec"
-        ? "A ouvir… clica no microfone para terminar"
+        ? t("listening")
         : mic === "busy"
-          ? "A transcrever…"
+          ? t("transcribing")
           : running
             ? host?.interject
-              ? "Escreve — entra no turno em curso…"
-              : "Põe outra mensagem na fila…"
+              ? t("interject")
+              : t("queueNext")
             : planNext
-              ? "O que queres planear?"
-              : "Pede ao Co-Dev…";
-  if (i) i.title = running && host?.interject ? "Uma mensagem entra no turno em curso; um /comando vai para a fila." : "";
+              ? t("planWhat")
+              : t("ask");
+  if (i) i.title = running && host?.interject ? t("interjectTitle") : "";
   for (const k of ["plus", "slash", "model"]) el("cc-" + k)?.classList.toggle("on", open === k);
 }
 
@@ -305,7 +309,7 @@ function renderAttachments(): void {
       (a) =>
         `<span class="cc-att" title="${esc(a.path ?? a.name)}">${icon(a.kind === "mention" ? "at" : a.kind === "image" ? "image" : "file")}<b>${esc(a.name)}</b>${
           a.size !== undefined ? `<small>${formatSize(a.size)}</small>` : ""
-        }<button class="cc-x" title="Remover" data-action="cc-unattach" data-on="${esc(a.id)}">${icon("close")}</button></span>`,
+        }<button class="cc-x" title="${t("remove")}" data-action="cc-unattach" data-on="${esc(a.id)}">${icon("close")}</button></span>`,
     )
     .join("");
 }
@@ -331,19 +335,19 @@ function effortRow(): string {
   if (!host) return "";
   const cur = host.effort();
   const dots = EFFORTS.map(
-    (e, i) => `<button class="cc-ed${EFFORTS.indexOf(cur) >= i ? " on" : ""}${e === cur ? " cur" : ""}" title="${EFFORT_LABEL[e]}" data-action="cc-effort" data-on="${e}"></button>`,
+    (e, i) => `<button class="cc-ed${EFFORTS.indexOf(cur) >= i ? " on" : ""}${e === cur ? " cur" : ""}" title="${t(`effort_${e}`)}" data-action="cc-effort" data-on="${e}"></button>`,
   ).join("");
   const ok = supportsEffort(host.provider());
-  return `<div class="cc-row${ok ? "" : " off"}"><span>Esforço <span class="cc-dim">(${ok ? EFFORT_LABEL[cur] : "só Claude"})</span></span><span class="cc-eff">${dots}</span></div>`;
+  return `<div class="cc-row${ok ? "" : " off"}"><span>${t("effort")} <span class="cc-dim">${ok ? `(${t(`effort_${cur}`)})` : t("claudeOnly")}</span></span><span class="cc-eff">${dots}</span></div>`;
 }
 
-function catalogOf(p: ProviderChoice): Array<{ id: string; label: string; desc: string; recommended?: boolean }> {
+function catalogOf(p: ProviderChoice): Array<{ id: string; label: string; desc: ModelDesc; recommended?: boolean }> {
   const cat =
     LISTED[p.key] && listed?.provider === p.key && listed.ids.length
       ? listed.ids.map((id) => ({ id, label: id, desc: LISTED[p.key] }))
       : (MODEL_CATALOG[p.key] ?? []);
   const m = effectiveModel(p.model);
-  return cat.some((x) => x.id === m) || !m ? cat : [{ id: m, label: modelLabel(p.key, m), desc: "Configurado nas Definições" }, ...cat];
+  return cat.some((x) => x.id === m) || !m ? cat : [{ id: m, label: modelLabel(p.key, m), desc: "settings" }, ...cat];
 }
 
 /** Só os modelos do provedor activo, com descrição; trocar de provedor e as definições
@@ -357,7 +361,7 @@ function modelCards(): string {
   const me = host.providers().find((p) => p.key === prov);
   const rows = me
     ? catalogOf(me).map((m) =>
-        popItem("cc-model", `${prov}|${m.id}`, m.label, m.recommended ? `${m.desc} · recomendado` : m.desc, { check: m.id === cur, sel: m.id === cur }),
+        popItem("cc-model", `${prov}|${m.id}`, m.label, m.recommended ? t("recommended", { desc: t(`model_${m.desc}`) }) : t(`model_${m.desc}`), { check: m.id === cur, sel: m.id === cur }),
       )
     : [];
   // ADR-0010 A2: the agents of the person's account, only when the host offers them (never in the browser)
@@ -366,22 +370,22 @@ function modelCards(): string {
         .map((a) => popItem("cc-account", a.id, a.label, a.desc, { check: a.id === acc.current, sel: a.id === acc.current }))
         .join("")}</div>`
     : "";
-  const effort = supportsEffort(prov) ? `${effortRow()}<div class="cc-foot">O esforço vale para novas conversas.${prov === "ollama" ? ` ${esc(te("ollamaEffort"))}` : ""}</div>` : "";
-  const title = me ? `Modelos ${me.name}` : "Escolhe um modelo";
-  const empty = !rows.length ? `<div class="cc-empty">${prov === "ollama" ? "Sem modelos instalados no Ollama (ex.: <code>ollama pull qwen3.5:9b</code>)." : prov === "gateway" ? "Sem rotas — confirma o URL e a chave do gateway nas Definições." : "Sem modelos."}</div>` : "";
+  const effort = supportsEffort(prov) ? `${effortRow()}<div class="cc-foot">${t("effortNewChats")}${prov === "ollama" ? ` ${esc(te("ollamaEffort"))}` : ""}</div>` : "";
+  const title = me ? t("modelsOf", { name: me.name }) : t("pickModel");
+  const empty = !rows.length ? `<div class="cc-empty">${prov === "ollama" ? t("noOllama", { cmd: "<code>ollama pull qwen3.5:9b</code>" }) : prov === "gateway" ? t("noRoutes") : t("noModels")}</div>` : "";
   return `<div class="cc-menu"><div class="cc-gh cc-title">${esc(title)}</div><div class="cc-list">${rows.join("")}${empty}</div>${effort}${account}<div class="cc-sep"></div>${popItem(
     "cc-do",
     "providers",
-    "Outros provedores…",
+    t("otherProviders"),
     "",
     { ic: "chevr" },
-  )}${popItem("cc-do", "settings", "Definições de modelos", "", { ic: "gear" })}</div>`;
+  )}${popItem("cc-do", "settings", t("modelSettings"), "", { ic: "gear" })}</div>`;
 }
 
 /** H7: the long-context switch, only with Claude and a model that reads 1M tokens. */
 function longContextItem(h: ComposerHost): string {
   if (!h.longContext || h.provider() !== "claude" || !millionContext(h.model())) return "";
-  return popItem("cc-long", "", "Contexto longo (1M)", "Conversas novas: compacta perto dos 800k tokens, não aos 150k. Cada pedido custa mais", {
+  return popItem("cc-long", "", t("longCtx"), t("longCtxD"), {
     ic: "context",
     check: h.longContext(),
   });
@@ -390,7 +394,7 @@ function longContextItem(h: ComposerHost): string {
 /** The light sub-agents switch, only with a provider that has a lighter model (`git_ai::light_model`). */
 function lightSubagentsItem(h: ComposerHost): string {
   if (!h.lightSubagents || !["claude", "gemini"].includes(h.provider())) return "";
-  return popItem("cc-light", "", "Sub-agentes leves", "Conversas novas: os que só lêem (explorar, testes, arquitectura) usam o modelo leve", {
+  return popItem("cc-light", "", t("light"), t("lightD"), {
     ic: "context",
     check: h.lightSubagents(),
   });
@@ -400,36 +404,36 @@ function popMarkup(): string {
   if (!host) return "";
   switch (open) {
     case "plus":
-      return `<div class="cc-menu cc-small">${popItem("cc-do", "attach", "Carregar do computador", "Ficheiros de texto ou código", { ic: "upload" })}${popItem(
+      return `<div class="cc-menu cc-small">${popItem("cc-do", "attach", t("upload"), t("uploadD"), { ic: "upload" })}${popItem(
         "cc-do",
         "mention",
-        "Mencionar ficheiro do projecto",
-        "O agente lê-o antes de responder",
+        t("mention"),
+        t("mentionD"),
         { ic: "at" },
-      )}${host.mentions ? popItem("cc-open", "at", tat("more"), tat("moreDesc"), { ic: "at" }) : ""}${popItem("cc-ctx", "", "Incluir o ficheiro activo", "Contexto do editor", { ic: "file", check: host.ctxOn() })}${
+      )}${host.mentions ? popItem("cc-open", "at", tat("more"), tat("moreDesc"), { ic: "at" }) : ""}${popItem("cc-ctx", "", t("ctxInclude"), t("ctxIncludeD"), { ic: "file", check: host.ctxOn() })}${
         host.webSearch && host.provider() === "claude"
-          ? popItem("cc-web", "", "Pesquisa na web", "Nas conversas novas · US$ 0,01 por pesquisa", { ic: "globe", check: host.webSearch() })
+          ? popItem("cc-web", "", t("web"), t("webD"), { ic: "globe", check: host.webSearch() })
           : ""
       }${longContextItem(host)}${lightSubagentsItem(host)}</div>`;
     case "slash": {
-      const list = filterActions(SLASH_ACTIONS, slashFilter);
+      const list = filterActions(SLASH_ACTIONS, slashFilter, slashText);
       slashSel = Math.min(slashSel, Math.max(0, list.length - 1));
       let g = "";
       const rows = list
         .map((a, i) => {
-          const head = a.group !== g ? `<div class="cc-gh">${(g = a.group)}</div>` : "";
+          const head = a.group !== g ? `<div class="cc-gh">${(g = a.group) && slashText(a).group}</div>` : "";
           if (a.id === "effort") return head + effortRow();
           const right =
             a.id === "model"
               ? modelLabel(host!.provider(), host!.model())
               : a.id === "dictlang"
-                ? DICTATION_LANGS.find((l) => l.id === host!.dictationLang())?.label
+                ? langLabel(DICTATION_LANGS.find((l) => l.id === host!.dictationLang()))
                 : a.hint;
-          return head + popItem("cc-do", a.id, a.label, "", { hint: right, sel: i === slashSel });
+          return head + popItem("cc-do", a.id, slashText(a).label, "", { hint: right, sel: i === slashSel });
         })
         .join("");
-      return `<div class="cc-menu"><input class="cc-filter" id="cc-filter" placeholder="Filtrar acções…" value="${esc(slashFilter)}" autocomplete="off"><div class="cc-list">${
-        rows || '<div class="cc-empty">Nenhuma acção</div>'
+      return `<div class="cc-menu"><input class="cc-filter" id="cc-filter" placeholder="${t("filter")}" value="${esc(slashFilter)}" autocomplete="off"><div class="cc-list">${
+        rows || `<div class="cc-empty">${t("noAction")}</div>`
       }</div></div>`;
     }
     case "at": {
@@ -443,8 +447,8 @@ function popMarkup(): string {
       return modelCards();
     case "mode": {
       const cur = currentMode();
-      return `<div class="cc-menu cc-modes"><div class="cc-gh cc-title">Modos<span class="cc-keys"><kbd>⇧</kbd>+<kbd>tab</kbd> muda</span></div>${MODE_OPTIONS.map((m) =>
-        popItem("cc-mode", m.id, m.label, m.desc, { ic: MODE_ICON[m.id], check: m.id === cur, sel: m.id === cur }),
+      return `<div class="cc-menu cc-modes"><div class="cc-gh cc-title">${t("modes")}<span class="cc-keys"><kbd>⇧</kbd>+<kbd>tab</kbd> ${t("modesSwitch")}</span></div>${MODES.map((m) =>
+        popItem("cc-mode", m, t(`mode_${m}`), t(`modeD_${m}`), { ic: MODE_ICON[m], check: m === cur, sel: m === cur }),
       ).join("")}${supportsEffort(host.provider()) ? effortRow() : ""}</div>`;
     }
     default:
@@ -814,7 +818,7 @@ async function toggleWhisper(d: DictationPort): Promise<void> {
     try {
       const text = await d.stop(h.dictationLang());
       if (text) insertText(text);
-      else h.toast("Não percebi nada — tenta outra vez, mais perto do microfone");
+      else h.toast(t("heardNothing"));
     } catch (e) {
       h.toast(errText(e));
     } finally {
@@ -826,11 +830,11 @@ async function toggleWhisper(d: DictationPort): Promise<void> {
   }
   const st = await d.status().catch(() => null);
   if (!st) {
-    h.toast("Ditado indisponível");
+    h.toast(t("noDictation"));
     return;
   }
   if (!st.ready) {
-    h.toast("Ditado local por configurar — falta " + st.missing.join("; "));
+    h.toast(t("dictationMissing", { what: st.missing.join("; ") }));
     return;
   }
   try {
@@ -861,7 +865,7 @@ function toggleWebSpeech(): void {
   }
   const Ctor = host.speech();
   if (!Ctor) {
-    host.toast("Ditado indisponível: o motor web desta plataforma não tem reconhecimento de voz");
+    host.toast(t("noWebSpeech"));
     return;
   }
   const i = input();
@@ -879,7 +883,7 @@ function toggleWebSpeech(): void {
     }
   };
   r.onerror = (e) => {
-    if (e.error === "not-allowed") host?.toast("Sem acesso ao microfone");
+    if (e.error === "not-allowed") host?.toast(t("noMic"));
   };
   r.onend = () => {
     recog = null;
@@ -911,10 +915,10 @@ function doAction(id: string): void {
     case "mention": {
       const files = h.projectFiles();
       if (!files.length) {
-        h.toast("Abre uma pasta para mencionar ficheiros");
+        h.toast(t("openToMention"));
         return;
       }
-      h.palette("Mencionar ficheiro…", files.map((p) => ({ l: p.split("/").pop() || p, d: p, run: () => addMention(p) })));
+      h.palette(t("mentionPh"), files.map((p) => ({ l: p.split("/").pop() || p, d: p, run: () => addMention(p) })));
       return;
     }
     case "clear":
@@ -926,25 +930,28 @@ function doAction(id: string): void {
     case "pace": {
       const cur = h.writePace?.() ?? "normal";
       h.palette(
-        "Velocidade de escrita no editor…",
-        WRITE_PACES.map((p) => ({
-          l: p.label,
-          d: (p.id === cur ? "actual · " : "") + (p.id === "instant" ? "mostra tudo de uma vez" : `${p.cps} caracteres/s`),
-          run: () => {
-            h.setWritePace?.(p.id);
-            refreshComposer();
-          },
-        })),
+        t("act_pace"),
+        WRITE_PACES.map((p) => {
+          const desc = p.id === "instant" ? t("paceAll") : t("paceCps", { n: p.cps });
+          return {
+            l: t(`pace_${p.id}`),
+            d: p.id === cur ? t("isCurrent", { desc }) : desc,
+            run: () => {
+              h.setWritePace?.(p.id);
+              refreshComposer();
+            },
+          };
+        }),
       );
       break;
     }
     case "dictlang": {
       const cur = h.dictationLang();
       h.palette(
-        "Língua do ditado…",
+        t("act_dictlang"),
         DICTATION_LANGS.map((l) => ({
-          l: l.label,
-          d: l.id === cur ? "actual" : l.id === "auto" ? "o whisper detecta-a (pior em frases curtas)" : "",
+          l: langLabel(l),
+          d: l.id === cur ? t("current") : l.id === "auto" ? t("langAutoD") : "",
           run: () => {
             h.setDictationLang(l.id);
             refreshComposer();
@@ -1035,7 +1042,7 @@ export function composerActions(): ActionTable {
         if (!host?.webSearch || !host.setWebSearch) return;
         const on = !host.webSearch();
         host.setWebSearch(on);
-        host.toast(on ? "Pesquisa na web ligada: vale para as conversas novas" : "Pesquisa na web desligada nas conversas novas");
+        host.toast(t(on ? "webOn" : "webOff"));
         if (open === "plus") renderPop();
       },
     },
@@ -1128,7 +1135,7 @@ function onKey(ev: KeyboardEvent): void {
   if (ev.key === "Tab" && ev.shiftKey) {
     ev.preventDefault();
     setComposerMode(nextMode(currentMode()));
-    host.toast("Modo " + MODE_OPTIONS.find((m) => m.id === currentMode())!.label);
+    host.toast(t("modeToast", { mode: t(`mode_${currentMode()}`) }));
     return;
   }
   if (ev.key === "Escape" && mic === "rec") {
@@ -1176,9 +1183,9 @@ function onInput(): void {
 }
 
 function onFilterKey(ev: KeyboardEvent): void {
-  const t = ev.target as HTMLElement | null;
-  if (!t || t.id !== "cc-filter") return;
-  const list = filterActions(SLASH_ACTIONS, slashFilter).filter((a: SlashAction) => a.id !== "effort");
+  const f = ev.target as HTMLElement | null;
+  if (!f || f.id !== "cc-filter") return;
+  const list = filterActions(SLASH_ACTIONS, slashFilter, slashText).filter((a: SlashAction) => a.id !== "effort");
   if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
     ev.preventDefault();
     slashSel = (slashSel + (ev.key === "ArrowDown" ? 1 : list.length - 1)) % Math.max(1, list.length);
@@ -1195,9 +1202,9 @@ function onFilterKey(ev: KeyboardEvent): void {
 }
 
 function onFilterInput(ev: Event): void {
-  const t = ev.target as HTMLInputElement | null;
-  if (!t || t.id !== "cc-filter") return;
-  slashFilter = t.value;
+  const f = ev.target as HTMLInputElement | null;
+  if (!f || f.id !== "cc-filter") return;
+  slashFilter = f.value;
   slashSel = 0;
   const pop = el("cc-pop");
   if (!pop) return;

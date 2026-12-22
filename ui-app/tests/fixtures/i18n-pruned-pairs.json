@@ -2062,5 +2062,349 @@
 [
 "Ligar este projecto a um contentor",
 "Attach project to a container"
+],
+[
+"Explica esta alteração proposta: o que muda e porquê.",
+"Explain this proposed change: what it changes and why."
+],
+[
+"Aceitar todas",
+"Accept all"
+],
+[
+"Rejeitar todas",
+"Reject all"
+],
+[
+"Ver no editor",
+"Show in the editor"
+],
+[
+"Assistente da conversa",
+"Assistant for this conversation"
+],
+[
+"ao vivo indisponível aqui",
+"live unavailable here"
+],
+[
+"local · simulado",
+"local · simulated"
+],
+[
+"à espera da tua decisão",
+"waiting for your decision"
+],
+[
+"O Co-Dev precisa da tua decisão",
+"Co-Dev needs your decision"
+],
+[
+"Fixar à direita",
+"Dock to the right"
+],
+[
+"Resposta interrompida.",
+"Answer interrupted."
+],
+[
+"Põe outra mensagem na fila…",
+"Queue another message…"
+],
+[
+"O que queres planear?",
+"What should we plan?"
+],
+[
+"Ditar (voz)",
+"Dictate (voice)"
+],
+[
+"Anexar e contexto",
+"Attach and context"
+],
+[
+"Acções ( / )",
+"Actions ( / )"
+],
+[
+"Sub-agentes desta conversa",
+"Sub-agents in this conversation"
+],
+[
+"Modelo e esforço",
+"Model and effort"
+],
+[
+"Modo (Shift+Tab muda)",
+"Mode (Shift+Tab switches)"
+],
+[
+"Enviar (Enter)",
+"Send (Enter)"
+],
+[
+"Muito alto",
+"Extra high"
+],
+[
+"(Baixo)",
+"(Low)"
+],
+[
+"(Médio)",
+"(Medium)"
+],
+[
+"(Alto)",
+"(High)"
+],
+[
+"(Muito alto)",
+"(Extra high)"
+],
+[
+"(Máximo)",
+"(Max)"
+],
+[
+"Escolhe um modelo",
+"Select a model"
+],
+[
+"O esforço vale para novas conversas.",
+"Effort applies to new conversations."
+],
+[
+"Pede a tua aprovação antes de cada alteração e cada comando",
+"Asks for your approval before each edit and each command"
+],
+[
+"Faz o que é seguro e reversível; pergunta quando há risco ou dúvida",
+"Does what is safe and reversible; asks when there is risk or doubt"
+],
+[
+"Explora o código só com leitura e apresenta um plano antes de editar",
+"Explores the code read-only and presents a plan before editing"
+],
+[
+"Aprova o que passa a verificação de segurança e pára no que é arriscado",
+"Approves actions that pass a safety check and pauses for anything risky"
+],
+[
+"Para trabalho complexo e o dia-a-dia · recomendado",
+"For complex work and everyday tasks · recommended"
+],
+[
+"Para trabalho complexo e o dia-a-dia",
+"For complex work and everyday tasks"
+],
+[
+"Para os desafios mais difíceis",
+"For your toughest challenges"
+],
+[
+"Mais eficiente para tarefas simples",
+"Most efficient for simpler tasks"
+],
+[
+"O mais rápido, para respostas curtas",
+"Fastest for quick answers"
+],
+[
+"OpenAI — bom equilíbrio para código · recomendado",
+"OpenAI — good balance for code · recommended"
+],
+[
+"OpenAI — bom equilíbrio para código",
+"OpenAI — good balance for code"
+],
+[
+"OpenAI — raciocínio mais forte",
+"OpenAI — stronger reasoning"
+],
+[
+"Google — rápido · recomendado",
+"Google — fast · recommended"
+],
+[
+"Google — rápido",
+"Google — fast"
+],
+[
+"Google — mais capaz",
+"Google — most capable"
+],
+[
+"Configurado nas Definições",
+"Configured in Settings"
+],
+[
+"Modelo configurado nas Definições",
+"Model configured in Settings"
+],
+[
+"Carregar do computador",
+"Upload from computer"
+],
+[
+"Ficheiros de texto ou código",
+"Text or code files"
+],
+[
+"Mencionar ficheiro do projecto",
+"Mention a project file"
+],
+[
+"O agente lê-o antes de responder",
+"The agent reads it before answering"
+],
+[
+"Incluir o ficheiro activo",
+"Include the active file"
+],
+[
+"Contexto do editor",
+"Editor context"
+],
+[
+"Filtrar acções…",
+"Filter actions…"
+],
+[
+"Anexar ficheiro…",
+"Attach file…"
+],
+[
+"Mencionar ficheiro do projecto…",
+"Mention file from this project…"
+],
+[
+"Limpar conversa",
+"Clear conversation"
+],
+[
+"Retomar conversa",
+"Resume conversation"
+],
+[
+"Exportar conversa",
+"Export conversation"
+],
+[
+"Mudar de modelo…",
+"Switch model…"
+],
+[
+"Planear antes de editar",
+"Plan before editing"
+],
+[
+"Comandos e extensões do projecto",
+"Project commands and extensions"
+],
+[
+"Correr o lint",
+"Run lint"
+],
+[
+"Nenhuma acção",
+"No actions"
+],
+[
+"Mapa de agentes",
+"Agent map"
+],
+[
+"a investigar…",
+"investigating…"
+],
+[
+"Ainda sem sub-agentes nesta conversa. O agente lança-os (ferramenta",
+"No sub-agents in this conversation yet. The agent launches them (the"
+],
+[
+") para investigar em paralelo, só com leitura.",
+") tool to investigate in parallel, read-only."
+],
+[
+"Ditado indisponível: o motor web desta plataforma não tem reconhecimento de voz",
+"Dictation unavailable: this platform's web engine has no speech recognition"
+],
+[
+"Sem acesso ao microfone",
+"No access to the microphone"
+],
+[
+"Abre uma pasta para mencionar ficheiros",
+"Open a folder to mention files"
+],
+[
+"A conversa está vazia",
+"The conversation is empty"
+],
+[
+"Mencionar ficheiro…",
+"Mention file…"
+],
+[
+"Ficheiro activo como contexto (clica para ligar/desligar)",
+"Active file as context (click to toggle)"
+],
+[
+"Outros provedores…",
+"Other providers…"
+],
+[
+"Definições de modelos",
+"Model settings"
+],
+[
+"Mudar de modo…",
+"Change mode…"
+],
+[
+"Assistente da conversa…",
+"Conversation assistant…"
+],
+[
+"A ouvir… clica no microfone para terminar",
+"Listening… click the microphone to finish"
+],
+[
+"A transcrever…",
+"Transcribing…"
+],
+[
+"Parar e transcrever",
+"Stop and transcribe"
+],
+[
+"Não percebi nada — tenta outra vez, mais perto do microfone",
+"I didn't catch anything — try again, closer to the microphone"
+],
+[
+"Ditado indisponível",
+"Dictation unavailable"
+],
+[
+"Instalado no Ollama",
+"Installed in Ollama"
+],
+[
+"Sem modelos instalados no Ollama (ex.:",
+"No models installed in Ollama (e.g."
+],
+[
+"Sem modelos.",
+"No models."
+],
+[
+"Língua do ditado…",
+"Dictation language…"
+],
+[
+"o whisper detecta-a (pior em frases curtas)",
+"whisper detects it (worse on short phrases)"
 ]
 ]

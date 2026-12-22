@@ -43,6 +43,8 @@ import { mkIssue, delegate, BL } from "../../features/board";
 import { badges } from "../../features/shell";
 import { checkpoint, restoreCkpt } from "../../features/checkpoint";
 import { STOP, provState } from "../../features/codev";
+import { SLASH_ACTIONS } from "../../features/codev/domain/composer";
+import { composerText } from "../../features/codev/ui/composer-messages";
 import { agentStore, editorStore } from "../../app/store";
 import { LS } from "../../app/store/storage";
 import { renderRemotePane } from "../../features/remote";
@@ -355,6 +357,29 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       runAndDebug: names.filter(n => n === M.viewRunAndDebug).length,
     };
     if (missing.length || want.length < 46 || found !== M.gitSwitchBranch || !search || out.runKey !== "Ctrl+F5" || out.runAndDebug !== 1) throw new Error("palette texts: " + JSON.stringify(out));
+    return out;
+  });
+  /* ADR-0011 C2f: o compositor do Co-Dev nasce com os textos do catálogo na língua guardada (monta-se quando o módulo
+     avalia, antes do arranque), e o «/» filtra pelo texto que se vê. Abre e fecha o menu; não envia nada. */
+  await step("composerTexts", () => {
+    const q = <T extends HTMLElement>(s: string) => document.querySelector<T>(s);
+    const click = (s: string) => q(s)?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    const labels = () => Array.from(document.querySelectorAll('#cc-pop [data-action="cc-do"] .cc-it-t > span')).map((e) => e.textContent ?? "");
+    const want = SLASH_ACTIONS.filter((a) => a.id !== "effort").map((a) => composerText(`act_${a.id}`));
+    let shown: string[] = [], filtered: string[] = [];
+    try {
+      click("#cc-slash");
+      shown = labels();
+      const f = q<HTMLInputElement>("#cc-filter");
+      if (f) { f.value = composerText("act_rewind"); f.dispatchEvent(new Event("input", { bubbles: true })); }
+      filtered = labels();
+    } finally {
+      const f = q<HTMLInputElement>("#cc-filter");
+      if (f) { f.value = ""; f.dispatchEvent(new Event("input", { bubbles: true })); }
+      if (!q("#cc-pop")?.hidden) click("#cc-slash");
+    }
+    const out = { locale: currentLocale(), plus: q("#cc-plus")?.title, shown: shown.length, missing: want.filter((w) => !shown.includes(w)), filtered, closed: q("#cc-pop")?.hidden };
+    if (out.plus !== composerText("plusTitle") || out.missing.length || filtered.join() !== composerText("act_rewind") || !out.closed) throw new Error("composer texts: " + JSON.stringify(out));
     return out;
   });
   await step("exec", async () => (await sh("sh", ["-c", "echo ok"], { cwd: R.info.home })).stdout.trim());
