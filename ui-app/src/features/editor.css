@@ -1,6 +1,8 @@
 /* estilos da feature editor — saíram do styles.css por dono (ADR-0004, U6a); a ordem entre ficheiros está em src/app/styles.ts */
   /* Editor */
-  .edit{display:grid;grid-template-rows:36px 24px 1fr var(--panel-h);min-width:0;background:var(--bg-editor)}
+  /* `minmax(0,1fr)`: sem coluna explícita a faixa implícita é `auto` e o filho mais largo (a página de boas-vindas,
+     uma linha de código) alargava a `.edit` para lá da coluna dela, por baixo do Co-Dev (2026-12-22). */
+  .edit{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:36px 24px minmax(0,1fr) var(--panel-h);min-width:0;min-height:0;overflow:hidden;background:var(--bg-editor)}
   .tabs{display:flex;background:var(--bg-tab-inactive);border-bottom:1px solid var(--seam);overflow-x:auto}
   .tabs::-webkit-scrollbar{height:0}
   .tab{display:flex;align-items:center;gap:7px;padding:0 11px;height:36px;font-size:12.5px;color:var(--fg-muted);border-right:1px solid var(--seam);flex:none;max-width:220px}
@@ -14,7 +16,9 @@
   .breadcrumbs .sep{opacity:.5}
   .breadcrumbs .crumb:hover{color:var(--fg)}
   .breadcrumbs .crumb.cur{color:var(--fg)}
-  .ebody{overflow:hidden;position:relative}
+  /* contentor de consulta: o minimapa e os painéis encostados (Explain, depurador) decidem pela largura do EDITOR,
+     não da janela */
+  .ebody{overflow:hidden;position:relative;container:ebody/inline-size;min-width:0}
   .doc{display:none;min-height:100%}.doc.show{display:block}
   .code{font-family:var(--font-mono);font-size:13px;line-height:1.7;padding:14px 0}
   .cl{display:flex}
@@ -37,6 +41,8 @@
   .ebody-scroll{position:absolute;inset:0;overflow:auto}
   .ebody-scroll.with-mm{right:66px}
   .minimap.hidden{display:none}
+  /* o minimapa sai antes de apertar o texto: com o editor estreito, cada píxel vai para o código */
+  @container ebody (max-width:560px){.minimap{display:none}.ebody-scroll.with-mm{right:0}}
   .tab .ic{display:grid;place-items:center;flex:none}.tab .ic.acc{color:var(--accent-hover)}
 
   /* editor editável */

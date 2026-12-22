@@ -191,7 +191,8 @@ pub struct WipRef {
     pub limit: u32,
 }
 
-/// The «Method» block: one line per thing the board says, the DoD numbered, and the TDD rule for XP.
+/// The «Method» block: one line per thing the board says, the DoD numbered, and the TDD rule: checked in XP,
+/// by default in every other method.
 pub fn methodology_block(m: &Methodology, lang: &str) -> String {
     let pt = lang == "pt";
     let mut head = m.label.clone();
@@ -268,6 +269,13 @@ pub fn methodology_block(m: &Methodology, lang: &str) -> String {
             "TDD (obrigatório): escreve primeiro o teste e corre run_tests — tem de falhar; só depois o código mínimo para passar; passos pequenos. Sem esse vermelho a issue não passa a Review.".to_string()
         } else {
             "TDD (mandatory): write the test first and run run_tests — it must fail; only then the least code to pass; small steps. Without that red run the issue does not reach Review.".to_string()
+        });
+    } else {
+        // the owner's decision (2026-12-22): every method develops test-first by default; only XP checks the proof
+        out.push(if pt {
+            "TDD (por omissão): primeiro um teste que falha (run_tests), depois o código mínimo para passar; passos pequenos.".to_string()
+        } else {
+            "TDD (default): first a failing test (run_tests), then the least code to pass; small steps.".to_string()
         });
     }
     out.join("\n")
@@ -1561,7 +1569,7 @@ mod tests {
         );
         // the owner cares about tokens: the fullest block stays under ~150 tokens
         assert!(b.chars().count() / 4 < 150, "{}", b.chars().count());
-        // Kanban: no sprint, no TDD; the class of service when it is not standard
+        // Kanban: no sprint, TDD by default (not checked); the class of service when it is not standard
         let k = Methodology {
             label: "Kanban".into(),
             wip: vec![WipRef {
@@ -1574,7 +1582,7 @@ mod tests {
         };
         assert_eq!(
             methodology_block(&k, "en"),
-            "Kanban\nWIP: Review 1/2\nClass of service: expedite"
+            "Kanban\nWIP: Review 1/2\nClass of service: expedite\nTDD (default): first a failing test (run_tests), then the least code to pass; small steps."
         );
         let one = Methodology {
             label: "Scrum".into(),
@@ -1585,7 +1593,10 @@ mod tests {
             }),
             ..Default::default()
         };
-        assert_eq!(methodology_block(&one, "en"), "Scrum · S1 · 1 day left");
+        assert_eq!(
+            methodology_block(&one, "en"),
+            "Scrum · S1 · 1 day left\nTDD (default): first a failing test (run_tests), then the least code to pass; small steps."
+        );
     }
 
     #[test]

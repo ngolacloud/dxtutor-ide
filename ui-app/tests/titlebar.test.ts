@@ -98,6 +98,16 @@ describe("caso de uso: os controlos da janela", () => {
     expect(d.view.mount).not.toHaveBeenCalled();
   });
 
+  it("macOS: os controlos são do sistema — abre-se espaço na barra, sem botões nem pegas nossas", async () => {
+    const maximized = vi.fn(async () => false);
+    const d = { ...deps(port({ nativeControls: () => true, maximized })), view: { mount: vi.fn(), setMaximized: vi.fn(), mountNative: vi.fn() } };
+    const c = makeFrameControls(d);
+    expect(await c.mount()).toBe(true);
+    expect(d.view.mountNative).toHaveBeenCalledTimes(1);
+    expect(d.view.mount).not.toHaveBeenCalled();
+    expect(maximized).not.toHaveBeenCalled();
+  });
+
   it("monta com o estado que a janela diz, e maximizar volta a perguntar", async () => {
     let max = true;
     const d = deps(port({ maximized: async () => max, toggleMaximize: async () => { max = !max; } }));

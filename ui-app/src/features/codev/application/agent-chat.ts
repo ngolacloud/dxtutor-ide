@@ -11,6 +11,7 @@ import type { AgentEvent, ApprovalRequest, TrustKind } from "../domain/agent-eve
 import type { EngineReason } from "../domain/engine-reason";
 import { ago, callDiff, describeCall, describeSession, isNoToolsError, originFor, outcomeNotice, parseTodos, summarizeResult } from "../domain/agent-events";
 import type { BoardStory } from "../domain/agent-events";
+import { questionParts } from "../domain/question";
 import type { BacklogProposal } from "../domain/backlog";
 import { costUSD, formatUsage } from "../domain/pricing";
 import { proseOnly } from "../domain/prose";
@@ -235,13 +236,15 @@ export function makeAgentChat(deps: AgentChatDeps) {
         break;
       case "question":
         // RF-G06: the agent stopped to ask; the answer is the human's next message
-        presenter.agentNote?.(t.card, "question", `Pergunta do Co-Dev (responde na próxima mensagem): ${e.text}`);
+        if (presenter.agentQuestion) presenter.agentQuestion(t.card, questionParts(e.text));
+        else presenter.agentNote?.(t.card, "question", `Pergunta do Co-Dev (responde na próxima mensagem): ${e.text}`);
         break;
       case "tool_result":
         if (e.name === "task") subProgress(t, e.id, null, true);
-        // an error says why in full (the reason of a refusal is what the human has to read)
+        // an error goes back to the model, which corrects itself: kept whole but quiet, folded to one line (it asks
+        // nothing of the human — a red ✖ on every slip read as a decision to take, 2026-12-22)
         // a call refused before it ran has no card yet: name it by the file its blocks were for
-        if (e.name !== "todo_write") presenter.toolRunResult(toolRef(t, e.id, e.name, t.hunkPaths.get(e.id) ?? ""), !e.is_error, summarizeResult(e.content, e.is_error ? 600 : 140));
+        if (e.name !== "todo_write") presenter.toolRunResult(toolRef(t, e.id, e.name, t.hunkPaths.get(e.id) ?? ""), !e.is_error, summarizeResult(e.content, e.is_error ? 600 : 140), { quiet: e.is_error });
         break;
       case "usage":
         presenter.agentNote?.(t.card, "usage", formatUsage(deps.model(), e.turn));
@@ -356,7 +359,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
     }
   }
 
-  async function ensureSession(firstRequest = ""): Promise<string> {
+  async function ensureSession(firstRequest = "", planning = false): Promise<string> {
     await ensureSubscribed();
     if (session && (sessionKey !== key() || sessionRoot !== deps.workspace.root())) {
       // o seletor de modelo mudou, ou a pasta: outra sessão, do mesmo tipo
@@ -384,6 +387,8 @@ export function makeAgentChat(deps: AgentChatDeps) {
         backlog: backlogScope,
         ...(toolScope ? { [toolScope]: true } : {}),
         ...(inWorktree ? { worktree: true } : {}),
+        // ADR-0010 G1: a conversa que o `/plano` abre é do Planner (numa conversa já aberta, fica nela)
+        ...(planning ? { planning: true } : {}),
       });
     }
     return session;
@@ -498,7 +503,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
   /** `/plano <pedido>`: liga o modo plano (só leitura até o plano ser aprovado) e envia. */
   async function plan(q: string): Promise<void> {
     try {
-      const id = await ensureSession(q);
+      const id = await ensureSession(q, true);
       await gateway.setPlan(id, true);
     } catch (e: unknown) {
       const c = presenter.thinking(deps.speaker());

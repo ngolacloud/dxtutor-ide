@@ -38,7 +38,13 @@ pub struct ProvidersConfig {
     pub gateway_key: String,
 }
 
+/// `~/.config/dxtutor/providers.json`, or `DXTUTOR_PROVIDERS_CONFIG`: the self-test gives its own, so a run with its
+/// own keychain service (`DXTUTOR_KEYCHAIN_SERVICE`) never moves a key out of the person's file into a service that
+/// is thrown away at the end of the run.
 fn config_path() -> Option<PathBuf> {
+    if let Some(p) = std::env::var_os("DXTUTOR_PROVIDERS_CONFIG").filter(|p| !p.is_empty()) {
+        return Some(PathBuf::from(p));
+    }
     let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
     Some(PathBuf::from(home).join(".config/dxtutor/providers.json"))
 }

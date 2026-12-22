@@ -32,6 +32,9 @@ let openMenu: number | null = null;
 
 function buildMenubar(): void {
   const mb = $("#menubar") as HTMLElement;
+  /* idempotente: quem redesenha nem sempre limpa antes (o arranque desenhava a barra por cima da que o zoom do
+     desktop já tinha desenhado — a app mostrava os menus duas vezes, 2026-12-22) */
+  mb.innerHTML = "";
   G.MENUS.forEach((m, i) => {
     const b = document.createElement("button");
     b.className = "menu-top";

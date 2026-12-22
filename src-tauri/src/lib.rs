@@ -261,6 +261,55 @@ pub fn trim_soon() {
     });
 }
 
+/// A self-test run (`DXTUTOR_SELFTEST`) keeps its web storage in memory only: nothing it stores reaches the disk,
+/// and it starts with an empty store (never the person's settings). `incognito` works on macOS, Linux and Windows;
+/// a per-run `data_store_identifier` is macOS 14+ only and would leave one store on disk per run.
+pub(crate) fn ephemeral_web_store() -> bool {
+    std::env::var_os("DXTUTOR_SELFTEST").is_some()
+}
+
+/// The app's local data folder: the Project base (`board.sqlite3`), the Co-Dev and agent worktrees, the integration
+/// worktrees, the IaC plans, the debugger's builds, the managed language servers. `DXTUTOR_DATA_DIR` replaces it (the
+/// same variable the window-less mode reads, `headless::data_dir`): `scripts/selftest.sh` gives each run its own, so a
+/// self-test never migrates or fills the person's base. Every caller goes through here, never `app_local_data_dir`.
+pub(crate) fn local_data_dir<R: tauri::Runtime, M: tauri::Manager<R>>(
+    app: &M,
+) -> tauri::Result<std::path::PathBuf> {
+    match std::env::var_os("DXTUTOR_DATA_DIR") {
+        Some(d) if !d.is_empty() => Ok(std::path::PathBuf::from(d)),
+        _ => app.path().app_local_data_dir(),
+    }
+}
+
+/// The app's config folder: the granted folders, the model-call policy and gateway, the language-server overrides and
+/// trust, the Co-Dev agent's settings, the keys that are not in the keychain yet. `DXTUTOR_CONFIG_DIR` replaces it (the
+/// same variable `headless::config_dir` reads): `scripts/selftest.sh` gives each run its own, so a self-test never
+/// writes the person's settings. Every caller goes through here, never `app_config_dir`. The keys in the OS keychain
+/// stay the person's: a self-test reads them and never saves one.
+pub(crate) fn config_dir<R: tauri::Runtime, M: tauri::Manager<R>>(
+    app: &M,
+) -> tauri::Result<std::path::PathBuf> {
+    match std::env::var_os("DXTUTOR_CONFIG_DIR") {
+        Some(d) if !d.is_empty() => Ok(std::path::PathBuf::from(d)),
+        _ => app.path().app_config_dir(),
+    }
+}
+
+fn main_window(app: &tauri::App) -> tauri::Result<()> {
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == "main")
+        .cloned()
+        .unwrap_or_default();
+    tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+        .incognito(ephemeral_web_store())
+        .build()?;
+    Ok(())
+}
+
 pub fn run() {
     // Default the desktop to running student/user code inside Delonix containers
     // (real isolation + package caches). The user can switch at runtime via
@@ -282,12 +331,17 @@ pub fn run() {
         .manage(debug::DapSessions::default())
         .manage(pair::Pair::default())
         .setup(|_app| {
+            // the window is built here, not by Tauri (`create: false` in tauri.conf.json): a self-test run gets an
+            // ephemeral web store, so it never writes the localStorage of the person's own dev app (the last folder,
+            // the recent folders, the providers, the Co-Dev engine). Every unbundled `target/debug` run shares one
+            // store on disk; a self-test left its temporary folder as the folder to reopen (2026-12-22)
+            main_window(_app)?;
             #[cfg(target_os = "linux")]
             enable_media(_app);
             // S5: the folders the human opened — only Rust writes the list; every command checks it
             use tauri::Manager;
             // (the self-test's temporary folders never go into the person's list)
-            let grants = match _app.path().app_config_dir() {
+            let grants = match crate::config_dir(_app) {
                 Ok(_) if std::env::var_os("DXTUTOR_SELFTEST").is_some() => grants::Grants::in_memory(),
                 Ok(dir) => grants::Grants::load(dir.join("granted-folders.json")),
                 Err(_) => grants::Grants::in_memory(),

@@ -152,3 +152,44 @@
   /* os locais no assistente (#pc-dbg), alinhados */
   .dbg-kv{display:grid;grid-template-columns:max-content 1fr;gap:1px 12px;margin-top:4px;font-family:var(--font-mono);font-size:11.5px}
   .dbg-kv .k{color:var(--accent-hover)}.dbg-kv .v{color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ───── 2026-12-22: o «Debug assistant» (#pc-dbg) como no protótipo — o diário e a coluna da sessão (ui/assist-view.ts) ───── */
+  .dbg-feed .dbg-focus{display:flex;align-items:baseline;gap:6px;border-bottom:1px solid var(--seam);margin-bottom:4px}
+  .dbg-focus span{font-family:var(--font-mono);font-size:11px;color:var(--fg-muted)}
+  .df{animation:dbg-in .18s ease-out}
+  .df .dk{display:flex;flex-direction:column;gap:1px;font-weight:600}
+  .df .dk i{font-style:normal;font-weight:400;letter-spacing:0;color:var(--fg-muted);font-size:9.5px}
+  .df.look .dk{color:var(--blue)}.df.stop .dk{color:var(--yellow)}.df.run .dk{color:var(--accent-hover)}
+  .df.evidence .dk{color:var(--yellow)}.df.ok .dk{color:var(--green)}.df.root .dk{color:var(--red)}
+  .df.evidence{background:rgba(224,182,74,.07);border-radius:8px;padding:8px;border:0;margin:4px 0}
+  .df.root{background:rgba(241,112,122,.08)}
+  .df>div{color:var(--fg-dim)}.df>div code{color:var(--fg)}
+  @keyframes dbg-in{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+  @media (prefers-reduced-motion:reduce){.df{animation:none}}
+  .dbg-sum{display:flex;align-items:center;gap:7px;font-size:12.5px;min-width:0}
+  .dbg-sum b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  .dbg-sum .dbg-state{margin-left:auto;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--fg-dim)}
+  .dbg-sum .pdot.st-stopped{background:var(--green)}.dbg-sum .pdot.st-starting{background:var(--fg-muted)}
+  .dbg-sum .pdot.st-running{background:var(--yellow);animation:dbg-beat 1.6s ease-in-out infinite}
+  .dbg-sum2{display:flex;justify-content:space-between;margin:3px 0 2px;font-size:11px;color:var(--fg-muted)}.dbg-sum2 .notr{font-family:var(--font-mono)}
+  .dbg-side .dbg-kv{max-height:180px;overflow:auto}
+  .dbg-side .dbg-note{padding:2px 0 4px}
+  .dbg-p{display:flex;align-items:center;gap:8px;color:var(--fg);cursor:pointer}
+  .dbg-p svg{flex:none;color:var(--fg-dim)}
+  .dbg-p span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .dbg-p kbd{flex:none;font-family:var(--font-mono);font-size:10px;color:var(--fg-muted);border:1px solid var(--border);border-radius:4px;padding:0 4px;background:var(--bg-base)}
+  .dbg-p:first-of-type svg{color:var(--green)}
+  .dbg-p.red svg{color:var(--red)}.dbg-p.red:hover{border-color:var(--red)}
+  .dbg-p.ai{border-color:rgba(224,108,59,.35)}.dbg-p.ai svg,.dbg-p.ai span{color:var(--accent-hover)}
+  .dbg-p:disabled{opacity:.4;cursor:default}.dbg-p:disabled:hover{border-color:var(--border)}
+  .dbg-empty .mini{display:inline-flex;align-items:center;gap:6px}
+  @media (max-width:900px){.dbg{grid-template-columns:1fr}.dbg-side{border-left:0;border-top:1px solid var(--seam)}}
+
+/* 2026-12-22: a compilação do F5 falhou — os erros como entradas do diário, cada uma abre a linha no editor */
+.dbg-focus.red{color:var(--red);border-color:color-mix(in srgb,var(--red) 40%,transparent)}
+.dbg-err{display:flex;width:100%;text-align:left;font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.dbg-err:hover,.dbg-err:focus-visible{background:var(--bg-hover);outline:none}
+.dbg-feed .dbg-out{margin:6px 0 4px;max-height:260px}
+
+/* 2026-12-22: um grupo aberto sem variáveis (as Locals numa chaveta de fecho) */
+.dvs-empty{padding-left:24px}

@@ -141,7 +141,15 @@ const engine = makeBoardEngine({
   nav: { openTab: (t) => openTab(t), palette: (pre, cfg) => palette(pre, cfg) },
   orchestration: { runIssue: (it) => runIssueCosted(it), approveIssue: (id) => approveExplained(id) },
 });
-const { mkIssue, setStage, autoTest, runIssue, delegate, runSprint, approveIssue, rejectIssue, dropIssue, newIssue, openBoard, genBacklog: genBacklogBase, genBacklogIssues } = engine;
+const { mkIssue, setStage, autoTest, runIssue, delegate, runSprint, approveIssue, rejectIssue, dropIssue, newIssue, openBoard: openLegacyBoard, genBacklog: genBacklogBase, genBacklogIssues } = engine;
+
+/* One board: with the agent (desktop, a folder open) the folder's board is the Project's — the one `/backlog` and
+   `/project` fill. This «Quadro» keeps its own store and never saw those issues: opening it there showed an empty
+   board after the backlog was created (2026-12-22). Without the agent (the browser prototype) it stays as it was. */
+function openBoard(): void {
+  if (agentAvailable() && services.project) return services.project.openProject("board");
+  openLegacyBoard();
+}
 
 /* A5 (PROJ-01): what the Studio generates also goes, as proposals, to the inbox of the real
    Project (desktop, folder open), where a human accepts or dismisses each one. The board
@@ -150,9 +158,11 @@ async function genBacklog(): Promise<void> {
   // with the agent (desktop, a folder open): Co-Dev drafts the backlog from the folder and the design, for the
   // folder's Project (`/backlog`, then `/project`) — each issue scoped to real files, worked by «Work on it with Co-Dev»
   if (agentAvailable()) {
-    if (validateDesign().some((f) => f[0] === "e")) return void genBacklogBase(); // the card with the design's errors
+    // a design with errors (or none: «no application to build») is no reason to stop — the backlog comes from the
+    // folder alone then, as `/backlog` does; only a sound design adds its components (2026-12-22)
     const D = design();
-    handlePrompt(studioBacklogRequest(studioComponents(D, (k) => (tech()[k] || { n: k }).n, (n) => appDir(n))));
+    const sound = !validateDesign().some((f) => f[0] === "e");
+    handlePrompt(studioBacklogRequest(sound ? studioComponents(D, (k) => (tech()[k] || { n: k }).n, (n) => appDir(n)) : []));
     return;
   }
   const before = new Set(BL.issues.map((i) => i.id));

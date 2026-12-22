@@ -45,6 +45,7 @@ import { currentLocale, translator } from "../app/i18n";
 import { CODEV_ENGINE_MESSAGES } from "./codev/application/messages";
 import { CODEV_CHAT_MESSAGES } from "./codev/ui/chat-messages";
 import { CODEV_SETTINGS_MESSAGES } from "./codev/ui/settings-messages";
+import { HUNK_BAR_MESSAGES } from "./codev/ui/hunk-bar-messages";
 import { backlogCommand } from "./codev/domain/backlog";
 import { debugCommand } from "./codev/domain/debug";
 import { pricingCommand } from "./codev/domain/pricing-command";
@@ -77,6 +78,7 @@ import type { ChatMessage } from "../app/store/agent";
 
 const tc = translator(CODEV_CHAT_MESSAGES);
 const ts = translator(CODEV_SETTINGS_MESSAGES);
+const tHunkBar = translator(HUNK_BAR_MESSAGES);
 
 /* ───── dados de config/estado do Co-Dev: exportados; o config e a ponte (avaliam antes) lêem-nos pelo registo (U7j) ───── */
 export const ROLE: Record<string, string> = { plan: 'Planeador', code: 'Programador', review: 'Revisor', judge: 'Juiz', local: 'Privado / offline' };
@@ -408,9 +410,21 @@ const ACTIONS: ActionTable = {
   "engine-home-reset": { on: "click", run: () => codevEngine.resetProjectsHome() },
   /* ADR-0010 A2: the agents of the person's account (experimental) */
   "engine-acp-toggle": { on: "change", run: (e) => codevEngine.toggleAcp((e.el as HTMLInputElement).checked) },
+  /* ADR-0010 G1: quem faz cada papel (Coder, Planner) */
+  "engine-role-code": { on: "change", run: (e) => codevEngine.setRole("code", (e.el as HTMLSelectElement).value) },
+  "engine-role-plan": { on: "change", run: (e) => codevEngine.setRole("plan", (e.el as HTMLSelectElement).value) },
+  /* ADR-0010 G2a: o papel Issues (o ⚡ Agente do Project na própria pasta) */
+  "engine-role-issue": { on: "change", run: (e) => codevEngine.setRole("issue", (e.el as HTMLSelectElement).value) },
+  "engine-role-review": { on: "change", run: (e) => codevEngine.setRole("review", (e.el as HTMLSelectElement).value) },
   /* live hunks in the editor (RF-CODEV-STREAM §8) */
   "hunk-accept": { on: "click", run: (e) => hunkReview.decide(e.on, true) },
   "hunk-reject": { on: "click", run: (e) => hunkReview.decide(e.on, false) },
+  /* a change with several blocks: all at once (data-on = the call), or the next one still to decide (data-on = a hunk) */
+  "hunk-accept-all": { on: "click", run: (e) => hunkReview.decideAll(e.on, true) },
+  "hunk-reject-all": { on: "click", run: (e) => hunkReview.decideAll(e.on, false) },
+  "hunk-next": { on: "click", run: (e) => { if (!hunkReview.next(e.on)) bridge.toast(tHunkBar("nextGone")); } },
+  "hunk-accept-rest": { on: "click", run: (e) => hunkReview.decideRest(e.on, true) },
+  "hunk-reject-rest": { on: "click", run: (e) => hunkReview.decideRest(e.on, false) },
   /* RF-A03/A04: the architect's override (data-on = the hunk; the review is its call's) */
   "hunk-override": { on: "click", run: (e) => { const h = hunkReview.state().hunks.find((x) => x.id === e.on); if (h) void hunkReview.override(h.call); } },
   "hunk-pause": { on: "click", run: () => hunkReview.togglePause() },
@@ -530,7 +544,7 @@ const PROV: Record<string, { name: string; vendor: string; model: string; ep: st
   claude:{name:'Claude',vendor:'Anthropic',model:'claude-opus-5-5',ep:'https://api.anthropic.com',on:true,col:'var(--accent-hover)'},
   gemini:{name:'Gemini',vendor:'Google',model:'gemini-pro',ep:'https://generativelanguage.googleapis.com',on:true,col:'var(--blue)'},
   codex:{name:'Codex',vendor:'OpenAI',model:'gpt-codex',ep:'https://api.openai.com',on:true,col:'var(--green)'},
-  ollama:{name:'Ollama',vendor:'local',model:'qwen2.5-coder:14b',ep:'http://localhost:11434',on:true,local:true,col:'var(--purple)'},
+  ollama:{name:'Ollama',vendor:'local',model:'qwen3.5:9b',ep:'http://localhost:11434',on:true,local:true,col:'var(--purple)'},
 };
 const CHAT: unknown[]=[];
 const RUN={active:false,paused:false,stop:false,pend:null,abort:null,label:'',t0:0};

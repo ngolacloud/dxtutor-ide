@@ -29,8 +29,7 @@ pub async fn llm_gateway_routes(
     app: tauri::AppHandle,
     root: Option<String>,
 ) -> Result<Vec<String>, String> {
-    use tauri::Manager;
-    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    let dir = crate::config_dir(&app).map_err(|e| e.to_string())?;
     let root = root
         .map(|r| r.trim().to_string())
         .filter(|r| !r.is_empty())

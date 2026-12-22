@@ -139,7 +139,7 @@ export interface Services {
   /** Multi Co-Dev (fase 4): o que o painel de revisão precisa do Co-Dev (features/codev/index.ts) — o provedor e o
    *  modelo com que o revisor corre, e fechar a sessão de uma issue integrada (as reservas e a worktree saem pelas
    *  regras da fase 3) */
-  codevReview: { reviewer(): { provider: string; model: string }; closeSession(session: string): boolean };
+  codevReview: { reviewer(): { provider: string; model: string; account?: string }; closeSession(session: string): boolean };
   /** Multi Co-Dev (fase 4): o painel «Rever e integrar» de uma issue (features/integration, que avalia depois da faixa
    *  «Co-Devs» e do Project, que o abrem no acto) */
   integration: {

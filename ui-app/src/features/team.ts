@@ -34,6 +34,7 @@ import { rankModels } from "./router";
 import { deriveScopes, parseTeamJson, teamJsonKeeping } from "./team-scopes";
 import { translator } from "../app/i18n";
 import { TEAM_MESSAGES } from "./team.messages";
+import { TEAM_NOTICE_MESSAGES } from "./team-notice-messages";
 import { services } from "../app/services";
 import { diffLines } from "./diff/domain/diff";
 import { hlLine } from "./syntax";
@@ -42,6 +43,7 @@ import { agentStore } from "../app/store";
 import { MODES, DECS } from "./codev";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const msg = translator(TEAM_MESSAGES);
+const notice = translator(TEAM_NOTICE_MESSAGES);
 const mdk = translator(TEAM_DESKTOP_MESSAGES);
 
 interface Agent { n: string; d: string; col: string; paths: string[]; cmds: string[]; task: string; model: string; max: number }
@@ -133,6 +135,17 @@ function hydrateHarn() {
   /* «explain before validating»: sem escolha guardada, ligado nos templates Study e Critical
      systems (era o arranque do v6.ts — ADR-0004, U4g4) */
   if (HARN.explain == null) HARN.explain = ['study', 'critical'].includes(HARN.tpl);
+}
+/** The project's harness caps the autonomy mode (`ceiling`): a saved mode above it falls to it. Said, not silent — the
+ *  person chose that mode and would otherwise see Co-Dev ask for approvals it should not (2026-12-22). Returns the
+ *  notice, or `null` when the mode fits. */
+export function capModeToCeiling(): string | null {
+  hydrateHarn();
+  const mode = agentStore.mode;
+  if (MORD.indexOf(mode) <= MORD.indexOf(HARN.ceiling)) return null;
+  agentStore.mode = HARN.ceiling;
+  const name = (k: string) => MODES[k]?.l ?? k;
+  return notice("modeCapped", { tpl: HT[HARN.tpl]?.n ?? HARN.tpl, ceiling: name(HARN.ceiling), mode: name(mode) });
 }
 export function isHuman(r: string): boolean { hydrateHarn(); return ALWAYS.includes(r) || HARN.human.includes(r); }
 function harnessToml(): string {

@@ -144,7 +144,7 @@ describe("o pane Source Control nas duas línguas", () => {
     const txt = document.getElementById("pane-scm")!.textContent!;
     expect(txt).toContain("Alterações");
     expect(txt).toContain("Gitflow — próximo passo");
-    expect(txt).toMatch(/✓ Commit em \S+/);
+    expect(txt).toMatch(/Commit em \S+/); // o botão à GitLens (2026-12-22): o ✓ é um ícone, já não texto
     expect((document.getElementById("scm-msg") as HTMLInputElement).placeholder).toBe("Mensagem de commit");
     w.LOCALE = "en";
     w.RP.scm();

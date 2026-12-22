@@ -53,6 +53,12 @@ export function mountFrame(maximized: boolean): void {
   setFrameMaximized(maximized);
 }
 
+/** macOS: os semáforos são do sistema e ficam por cima da ponta esquerda da barra; a barra abre-lhes espaço
+ *  (`body.frame-native` no shell.css) e não leva botões nem pegas nossas. */
+export function mountNative(): void {
+  document.body.classList.add("frame-native");
+}
+
 /** O estado mudou: o botão do meio troca de ícone e as pegas saem (maximizada não se redimensiona). */
 export function setFrameMaximized(maximized: boolean): void {
   document.body.classList.toggle("win-is-max", maximized);

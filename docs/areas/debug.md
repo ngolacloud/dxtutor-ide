@@ -71,6 +71,48 @@ juntou-se o `pane-stopped-gdb`, que faltava — o pane parado não tinha rede. O
 prova o que o golden não prova: as acções nos elementos certos, os botões desligados fora de uma paragem,
 nenhum `style=` de volta, e nenhum texto à mão (o `t` dos testes devolve a chave).
 
+### O F5 no macOS e o assistente como no protótipo (2026-12-22)
+
+Pedido do dono: «o modo Debug não está a funcionar, o RUN não está a funcionar, o estilo do modo debug não está igual ao
+protótipo».
+
+- **O `lldb-dap` do macOS não se encontrava.** Vem com as Command Line Tools (`xcrun -f lldb-dap` →
+  `/Library/Developer/CommandLineTools/usr/bin/lldb-dap`) e com cada Xcode, mas o `/usr/bin` só tem o atalho do `lldb`, não
+  o do `lldb-dap`, e o Mac não tem gdb: o `debug_capabilities` dizia `available: false`, o pane só mandava correr o
+  `xcode-select --install` (já instalado) e o F5 num projecto Cargo ficava parado no depurador. `dbgtools::apple_dirs`
+  acrescenta (só no macOS) as Command Line Tools e os `/Applications/Xcode*.app` aos sítios onde se procura. Medido nesta
+  máquina: os passos `debug` e `debugR23` do auto-teste passaram de «sem adaptador» a PASS (sessão DAP real, breakpoint,
+  variáveis, passo, fim; o teste LRU que falha, run to cursor). Teste: `cargo test -p tutor-eval dbgtools`.
+- **O F5 sem depurador nenhum corre o projecto.** `dbgHasTarget` responde «não» quando o host disse que não há nem
+  `lldb-dap` nem gdb: o F5 deixa de ficar num beco e faz o RUN (a decisão do dono de 2026-12-01: F5 = depurar quando há o
+  que depurar, senão RUN).
+- **O auto-teste no macOS:** o `mktemp -d` dá `/var/folders/…`, mas a raiz aberta chega canónica (`/private/var/…`), e o
+  passo `run` falhava com «the temporary folder did not open» sem nada estar partido. As pastas temporárias dos passos
+  passam por `pwd -P`.
+- **O «Debug assistant» (#pc-dbg) na disposição do protótipo.** Era um cartão `.dbg-empty` com onde parou. Passa a ter,
+  como o protótipo, o diário da sessão à esquerda (`.dbg-feed`: a faixa «Agora em…» e uma entrada por acontecimento —
+  começou, a correr, parou, excepção/panic, fim — com a etiqueta colorida pelo tipo e a hora) e, à direita, a sessão, as
+  variáveis do ponto e os próximos passos (`.dbg-p`: Continuar, Step over, Step into, Perguntar ao Co-Dev, Parar, com as
+  teclas). O diário nasce das mudanças da sessão REAL (`domain/feed.ts::feedStep`), nunca de hipóteses inventadas; acabada
+  a sessão, fica à vista com «começar outra». Markup em `ui/assist-view.ts`, textos `DAP_MESSAGES` (en + ptAO).
+  Goldens regenerados DE PROPÓSITO: `feed-no-session` (o texto já não diz só «gdb» e ganhou o botão de começar) e
+  `pane-no-session`/`pane-breakpoints` (a introdução diz «lldb-dap ou gdb»). Testes: `tests/debug.feed.test.ts`; o passo
+  `debug` do auto-teste prova o diário numa sessão DAP real (começou, parou, os passos ligados e o fim).
+- **Um projecto que não compila (relato do dono: «o debug ainda não funciona no meu projecto»).** O F5 compila antes de
+  depurar; quando a compilação falhava, o erro ia só para o pane lateral «Run and Debug» e o assistente de baixo ficava
+  igual — o F5 parecia não fazer nada. Agora o assistente mostra «A compilação falhou», cada erro como uma entrada que abre
+  a linha no editor (`domain/build-errors.ts::parseBuildErrors`: o formato longo e o curto do rustc, o do gcc/clang/go; os
+  avisos e as notas das bibliotecas ficam de fora), a saída do compilador e os próximos passos (pedir ao Co-Dev para
+  corrigir, tentar de novo, limpar). Só a mensagem `buildFailed`/`buildFailedCmd` do motor conta
+  (`splitBuildMessage`). Testes: `tests/debug.build.test.ts`; o passo `debug` do auto-teste parte o `main.rs`, carrega
+  em F5 e exige o erro em `dbgself/src/main.rs:2`, sem sessão.
+- **As Locals vazias e as «3 variables in scope» (relato do dono, no ping).** Um passo a partir do `return` pára na
+  chaveta que fecha o `main`: aí o `lldb-dap` já não tem variáveis locais (o `args` saiu de cena; medido com o mesmo
+  binário, fora da app: `Locals` → `[]` na linha 58, `[args]` na 17). A árvore estava certa; o diário contava, quando não
+  havia locais, os GRUPOS (Locals, Globals, Registers) — `vars: locals.length || scopes.length`. Agora conta só as locais e,
+  sem nenhuma, diz-o (`feedAtNoVars`); e um grupo aberto sem filhos mostra «Sem variáveis locais neste ponto» (ou «—»
+  nos outros grupos) em vez de ficar vazio. Testes: `tests/debug.feed.test.ts`, `tests/debug.dap.test.ts`.
+
 ### Depurador real da r23 F2a (`features/debug/`, `tutor_eval::dapc`)
 
 O que o adaptador sabe fazer vem do `initialize` (`dapc::SessionCaps` no `LaunchInfo.caps`) e o que o host

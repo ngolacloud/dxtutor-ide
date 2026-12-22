@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 use tutor_board::project::{
     reports::Reports, AuditEntry, ChangeSetGroup, IssueDetail, Op, Project, ProjectError,
     ProjectStore, TestResult,
@@ -21,10 +21,7 @@ use tutor_board::{Backlog, BoardStore};
 
 /// Caminho do ficheiro SQLite do projecto, criando o directório se preciso.
 pub fn db_path(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app
-        .path()
-        .app_local_data_dir()
-        .map_err(|e| format!("sem directório de dados: {e}"))?;
+    let dir = crate::local_data_dir(app).map_err(|e| format!("sem directório de dados: {e}"))?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("não consegui criar {dir:?}: {e}"))?;
     Ok(dir.join("board.sqlite3"))
 }
@@ -2028,7 +2025,7 @@ mod tests {
              1. Tests passing\n\
              TDD (mandatory): write the test first and run run_tests — it must fail; only then the least code to pass; small steps. Without that red run the issue does not reach Review."
         );
-        // Kanban: no sprint and no TDD line
+        // Kanban: no sprint, and TDD by default (not checked before Review)
         st.apply(
             &root,
             "ana",
@@ -2038,7 +2035,7 @@ mod tests {
         .unwrap();
         let r = issue_prompt_from(&st, &root, d.path(), &k, Some("en")).unwrap();
         assert!(
-            r.text.contains("# Method\nKanban\nPair: rui\n\n# "),
+            r.text.contains("# Method\nKanban\nPair: rui\nTDD (default): first a failing test (run_tests), then the least code to pass; small steps.\n\n# "),
             "{}",
             r.text
         );

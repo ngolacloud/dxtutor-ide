@@ -10,10 +10,42 @@
 //! - `codev-agent://error` `{session, error}` — o turno falhou (o histórico fica pronto
 //!   para `codev_agent_send` com `text: null`, «tentar de novo»).
 
-use tauri::{Emitter, Manager};
+use tauri::Emitter;
 
 use crate::codev_agent::{self, StartSpec};
 use crate::keys;
+
+/// Multi Co-Dev (fase 3): a worktree da issue `key` em `root` — a que a app criou (com aprovação), nunca um
+/// caminho vindo da interface. `wanted` falso: nenhuma. Também a do agente da conta (ADR-0010 G2b).
+pub(crate) async fn issue_worktree(
+    app: &tauri::AppHandle,
+    root: &str,
+    project: Option<&str>,
+    wanted: Option<bool>,
+    issue: Option<&str>,
+) -> Result<Option<std::path::PathBuf>, String> {
+    match (wanted.unwrap_or(false), issue) {
+        (false, _) => Ok(None),
+        (true, None) => Err("uma worktree só serve uma sessão que trabalha numa issue".into()),
+        (true, Some(key)) => {
+            let base = super::codev_worktree::base(app)?;
+            let at = crate::place::Place::of(root, project)?;
+            let (db, k) = (crate::board::db_path(app)?, key.to_string());
+            let found = tauri::async_runtime::spawn_blocking(move || {
+                let name = crate::codev_worktree::worktree_name(&db, &base, &at, &k);
+                tutor_eval::gitwork::codev::find(at.dir(), &base, &name)
+            })
+            .await
+            .map_err(|e| format!("worktree task failed: {e}"))??;
+            match found {
+                Some(w) => Ok(Some(std::path::PathBuf::from(w.dir))),
+                None => Err(format!(
+                    "a worktree de {key} não existe: começa a issue de novo para a criar"
+                )),
+            }
+        }
+    }
+}
 
 /// Abre uma sessão do agente no projecto `root`, com os comandos de verificação que a UI
 /// detectou (`test_cmd`/`lint_cmd`, opcionais), ou retoma uma gravada (`resume`: o id).
@@ -43,34 +75,11 @@ pub async fn codev_agent_start(
     long_context: Option<bool>,
     light_subagents: Option<bool>,
 ) -> Result<String, String> {
-    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    let dir = crate::config_dir(&app).map_err(|e| e.to_string())?;
     // Multi Co-Dev (fase 3): a sessão da issue trabalha na worktree dela — a que a app criou (com
     // aprovação), nunca um caminho vindo da interface
-    let worktree = match (worktree.unwrap_or(false), issue.as_deref()) {
-        (false, _) => None,
-        (true, None) => {
-            return Err("uma worktree só serve uma sessão que trabalha numa issue".into())
-        }
-        (true, Some(key)) => {
-            let base = super::codev_worktree::base(&app)?;
-            let at = crate::place::Place::of(&root, project.as_deref())?;
-            let (db, k) = (crate::board::db_path(&app)?, key.to_string());
-            let found = tauri::async_runtime::spawn_blocking(move || {
-                let name = crate::codev_worktree::worktree_name(&db, &base, &at, &k);
-                tutor_eval::gitwork::codev::find(at.dir(), &base, &name)
-            })
-            .await
-            .map_err(|e| format!("worktree task failed: {e}"))??;
-            match found {
-                Some(w) => Some(std::path::PathBuf::from(w.dir)),
-                None => {
-                    return Err(format!(
-                        "a worktree de {key} não existe: começa a issue de novo para a criar"
-                    ))
-                }
-            }
-        }
-    };
+    let worktree =
+        issue_worktree(&app, &root, project.as_deref(), worktree, issue.as_deref()).await?;
     // `arch_propose` (Studio, F6): a proposta chega à UI pelo evento `arch://proposal`
     let emitter = app.clone();
     let arch_propose = crate::agent::ArchProposeTool {
@@ -146,6 +155,7 @@ pub async fn codev_agent_start(
             ops: false,
             spec: false,
             work: false,
+            next: false,
         })],
         // H4: the same, with the Platform/SRE/DevOps actions (each with its level)
         host_tools_v14: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
@@ -155,6 +165,7 @@ pub async fn codev_agent_start(
             ops: true,
             spec: false,
             work: false,
+            next: false,
         })],
         // E2: the same, with the specification's reads (`spec.*`)
         host_tools_v20: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
@@ -164,15 +175,27 @@ pub async fn codev_agent_start(
             ops: true,
             spec: true,
             work: false,
+            next: false,
         })],
         // E4: the same, with `work.bind` (the guided gate)
         host_tools_v21: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
+            root: project_root.clone(),
+            board: board.clone(),
+            db: crate::board::db_path(&app).ok(),
+            ops: true,
+            spec: true,
+            work: true,
+            next: false,
+        })],
+        // toolset 26: the same, with project.next / project.start (Co-Dev governs the backlog)
+        host_tools_v26: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
             root: project_root,
             board: board.clone(),
             db: crate::board::db_path(&app).ok(),
             ops: true,
             spec: true,
             work: true,
+            next: true,
         })],
         trust_store: tutor_agent::trust::default_store(),
         user_mcp: tutor_agent::mcp::user_config(),
@@ -194,6 +217,8 @@ pub async fn codev_agent_start(
         // H7: the person's switch (kept only with the Claude provider; saved with the session)
         web_search: web_search.unwrap_or(false),
         preview,
+        // H8: every new session of the desktop app can drive a browser on localhost (on every system)
+        browser: true,
         elicitor: Some(elicitor),
         // H7: the person's choice in the composer — the server compacts later (most of the 1M window)
         long_context: long_context.unwrap_or(false),
@@ -665,9 +690,7 @@ pub async fn codev_plugin_fetch(
     path: Option<String>,
     git_ref: Option<String>,
 ) -> Result<crate::codev_plugins::Fetched, String> {
-    let staging = app
-        .path()
-        .app_local_data_dir()
+    let staging = crate::local_data_dir(&app)
         .map_err(|e| e.to_string())?
         .join("plugin-staging");
     mcp_blocking(move || {

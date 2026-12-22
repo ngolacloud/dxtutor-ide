@@ -16,7 +16,7 @@ function must<T>(v: T | null, what: string): T {
 }
 
 export const reviewGateway: ReviewGateway = {
-  state: async (root, key, project) => must(parseState(await ipc.reviewState(root, key, project)), "codev_review_state"),
+  state: async (root, key, project, account) => must(parseState(await ipc.reviewState(root, key, project, account)), "codev_review_state"),
   request: (root, key, command, decidedAt, reviewer, project) => ipc.reviewRequest(root, key, command, decidedAt, reviewer, project),
   cancel: (root, key, project) => ipc.reviewCancel(root, key, project),
   integrate: async (root, key, command, decidedAt, project) => must(parseIntegrated(await ipc.reviewIntegrate(root, key, command, decidedAt, project)), "codev_review_integrate"),
