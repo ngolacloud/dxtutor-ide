@@ -93,7 +93,9 @@ página. Uma área nova que precise de git ganha um comando `git_*`. Passaram:
   recusa chega ao aviso com as mesmas palavras de antes («git checkout: …»). `tutor_eval::git`.
 - **O commit e o merge** (`platform/desktop/git.ts`): o commit do pane, do Ctrl+Enter e dos auto-commits
   (`git_commit_changes(root, message, paths, whole)`: o que já está no índice vai como está — os hunks em stage —, os
-  `paths` que lá não estão juntam-se quando foram postos inteiros ou com o índice vazio, como no VS Code; os trailers do
+  `paths` que lá não estão juntam-se quando foram postos inteiros ou com o índice vazio, como no VS Code; um ficheiro
+  novo que já não está no disco — apagado fora do editor, num terminal, com o pane ainda a listá-lo — fica de fora, porque o
+  `git add` recusava-o e levava o commit inteiro; os trailers do
   RF-T02 num parágrafo da mensagem; a identidade do git e o secret scan antes, e uma recusa do scan chega ao `guard`
   partilhado com o mesmo texto de antes; devolve a linha de resumo do git) e o merge do grafo e do gitflow
   (`git_merge_branch(root, src, message)`: `merge --no-ff -m … -- <ramo>`; em conflito fica a meio e abre o separador

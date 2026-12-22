@@ -656,15 +656,22 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     });
     // A0.5 (docs/v2/UI-AUDIT.md): the pane's OWN buttons must reach real git (before, only the
     // published globals did). Clicks the real Commit button and a branch row, and starts a
-    // gitflow branch through the exported gfStart, then checks git itself.
+    // gitflow branch through the exported gfStart, then checks git itself. One file the pane lists is gone by then (made
+    // and removed outside the editor, as in a terminal): git add refused that path and the whole commit was lost.
     await step("scmPaneButtons", async () => {
       const errBefore = R.errors.length, click = (el: Element | null) => { if (!el) throw new Error("button not found"); el.dispatchEvent(new MouseEvent("click", { bubbles: true })); };
-      const rel = "notes/pane-button.txt", msg = "test: commit from the Source Control button";
+      const rel = "notes/pane-button.txt", gone = "notes/pane-gone.txt", msg = "test: commit from the Source Control button";
+      await sh("sh", ["-c", `mkdir -p notes && printf 'gone\\n' > '${gone}'`]); await ctx.reloadDisk();
+      await sh("rm", ["-f", gone]);
+      const staleListed = changes().includes(ROOT + gone);
       writeFile(ROOT + rel, "pane button\n"); flushSave(); await idle();
       RP.scm();
       const input = document.getElementById("scm-msg") as HTMLInputElement; input.value = msg; input.dispatchEvent(new Event("input"));
       click(document.querySelector('#pane-scm [data-action="commit"]')); await idle(); await idle();
-      const committed = (await git("log", "-1", "--format=%s")).stdout.trim() === msg;
+      const head = (await git("log", "-1", "--format=%s")).stdout.trim(), committed = head === msg;
+      const inCommit = (await git("show", "--name-only", "--format=", "HEAD")).stdout.split("\n").includes((R.prefix || "") + rel);
+      const refused = document.querySelector("#pane-scm .scm-fail-pre")?.textContent ?? "";
+      if (!staleListed || !committed || !inCommit) throw new Error("scm pane commit: " + JSON.stringify({ staleListed, committed, inCommit, head, refused }));
       const start = (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim();
       const flow = gfStart("fix", "pane-probe"); await idle(); await idle();
       const flowInGit = (await git("branch", "--list", flow)).stdout.trim() !== "";
@@ -672,7 +679,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       click([...document.querySelectorAll('#pane-scm [data-action="checkout"]')].find(e => e.getAttribute("data-on") === start) || null); await idle(); await idle();
       const backViaRow = (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim() === start;
       await git("branch", "-D", flow); await ctx.syncGit();
-      return { committed, flowInGit, backViaRow, errBefore, errAfter: R.errors.length };
+      if (!flowInGit || !backViaRow) throw new Error("scm pane branches: " + JSON.stringify({ flowInGit, backViaRow }));
+      return { staleListed, committed, inCommit, flowInGit, backViaRow, errBefore, errAfter: R.errors.length };
     });
     /* U7p16b: the scm functions left `window`. Four callers looked them up there by name and would have gone silent: the
        graph's «To develop» and «Finish», the graph button of the board's cards, and the Project's «create branch». */
