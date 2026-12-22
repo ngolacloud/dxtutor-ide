@@ -218,7 +218,15 @@ impl Checkpoints {
         let target = format!("{}^{{tree}}", cp.commit);
         let diff = git(
             &self.root,
-            &["diff", "--name-only", "--no-renames", "-z", &target, &now],
+            &[
+                "diff",
+                "--relative",
+                "--name-only",
+                "--no-renames",
+                "-z",
+                &target,
+                &now,
+            ],
             None,
         )?;
         let mut files: Vec<String> = diff
@@ -360,10 +368,19 @@ impl Checkpoints {
             .ok_or_else(|| format!("checkpoint {id} não existe"))?;
         let now = self.worktree_tree()?;
         let target = format!("{}^{{tree}}", cp.commit);
-        // ficheiros que diferem entre o checkpoint e agora
+        // ficheiros que diferem entre o checkpoint e agora. `--relative`: os da pasta, pelo caminho nela — ela pode
+        // estar dentro de um repositório maior, e um caminho contado do topo dele apagava outro ficheiro
         let diff = git(
             &self.root,
-            &["diff", "--name-status", "--no-renames", "-z", &target, &now],
+            &[
+                "diff",
+                "--relative",
+                "--name-status",
+                "--no-renames",
+                "-z",
+                &target,
+                &now,
+            ],
             None,
         )?;
         let mut parts = diff.split('\0').filter(|s| !s.is_empty());
@@ -541,6 +558,46 @@ mod tests {
         cps.restore(cp.id).unwrap();
         assert!(cps.changed_since(cp.id).unwrap().is_empty());
         assert!(cps.changed_since(99).unwrap_err().contains("não existe"));
+    }
+
+    /// The folder open in the IDE may be inside a bigger repository: going back puts back and deletes the folder's
+    /// files only, by their paths in the folder, and nothing outside it changes (nor the person's index).
+    #[test]
+    fn a_rewind_in_a_folder_inside_a_repository_stays_in_the_folder() {
+        let d = repo();
+        let sub = d.path().join("app");
+        // `app/app/novo.txt`: the same name one level down, which a path from the top of the repository would hit
+        std::fs::create_dir_all(sub.join("app")).unwrap();
+        for (p, t) in [
+            ("b.txt", "um\n"),
+            ("apagado.txt", "x\n"),
+            ("app/novo.txt", "meu\n"),
+        ] {
+            std::fs::write(sub.join(p), t).unwrap();
+        }
+        let cps = Checkpoints::new(&sub, "s1").unwrap();
+        let cp = cps.snapshot("antes").unwrap();
+        let index = git(d.path(), &["ls-files", "-s"], None).unwrap();
+        std::fs::write(sub.join("b.txt"), "dois\n").unwrap();
+        std::fs::write(sub.join("novo.txt"), "n\n").unwrap();
+        std::fs::remove_file(sub.join("apagado.txt")).unwrap();
+        std::fs::write(d.path().join("a.txt"), "fora\n").unwrap();
+        std::fs::write(d.path().join("fora.txt"), "fora\n").unwrap();
+
+        assert_eq!(
+            cps.changed_since(cp.id).unwrap(),
+            ["apagado.txt", "b.txt", "novo.txt"]
+        );
+        cps.restore(cp.id).unwrap();
+        let read = |p: &Path| std::fs::read_to_string(p).ok();
+        assert_eq!(read(&sub.join("b.txt")).as_deref(), Some("um\n"));
+        assert_eq!(read(&sub.join("apagado.txt")).as_deref(), Some("x\n"));
+        assert_eq!(read(&sub.join("novo.txt")), None);
+        assert_eq!(read(&sub.join("app/novo.txt")).as_deref(), Some("meu\n"));
+        assert_eq!(read(&d.path().join("a.txt")).as_deref(), Some("fora\n"));
+        assert_eq!(read(&d.path().join("fora.txt")).as_deref(), Some("fora\n"));
+        assert_eq!(git(d.path(), &["ls-files", "-s"], None).unwrap(), index);
+        assert!(cps.changed_since(cp.id).unwrap().is_empty());
     }
 
     /// Phase 3: the turn's diff is fixed when the turn ends — a later change does not move it.
