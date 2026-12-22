@@ -92,7 +92,7 @@ chamava os comandos `lsp_*` (quem os usava era a `ui-next`, apagada em `e2a89b3`
 - **`application/lsp-client.ts`:** `lsp_start` uma vez por pasta, `didOpen` uma vez por
   ficheiro (bus `editor:tab`), `didChange` com versões (bus `workspace:changed`), hover,
   definição, e repinta o editor quando chegam diagnósticos do ficheiro aberto.
-- **`ui/editor-hooks.ts`:** rato parado → cartão `#lsp-hover`; F12 ou Ctrl+clique → definição (o Ctrl+clique usa o
+- **`ui/editor-hooks.ts`:** rato parado → cartão `#lsp-hover` (com o depurador parado, o valor vem primeiro: `app/hover-value.ts`); F12 ou Ctrl+clique → definição (o Ctrl+clique usa o
   PONTO clicado, no `mousedown`: o WebKitGTK não põe o cursor onde se clicou com o Ctrl);
   Shift+F12 → lista de referências; F2 → caixa de rename (`ui/popups.ts`: `#lsp-refs`,
   `#lsp-rename`). Listeners delegados no `document`, sem mexer no `editor.ts`; não publica globais.

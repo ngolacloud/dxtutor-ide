@@ -8,7 +8,6 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 | # | Fatia | ADR | O que é | Ainda por fazer se |
 |---|---|---|---|---|
-| 0 | L3 → L4 | [0020](ADR-0020-codev-conduz-o-f5.md) | O Co-Dev conduz o F5: «investiga daqui», hover e `setVariable` (pedido do dono, 2026-12-22, passa à frente) | a linha do ADR |
 | 1 | U7p23 → U7p27 | [0011](ADR-0011-fecho-da-ui-limpa.md) | As outras globais, dono a dono (65 hoje) | `bash scripts/ui-metrics.sh` dá mais de 0 globais |
 | 3 | C2e → C2h | 0011 | Os textos por chave, módulo a módulo (570 pares hoje) | a métrica U6 do `ui-metrics.sh` |
 | 4 | P4b | [0014](ADR-0014-project-backlog-colaboracao.md) | O quadro Tasks passa a vista sobre o Project e sai o `tasks.sqlite3` | `grep -n board_load src-tauri/src/lib.rs` responde |
@@ -25,7 +24,7 @@ Uma pergunta de cada vez, com a recomendação primeiro. Nada disto se começa s
 |---|---|---|
 | Os goldens podem mudar de `style="margin-left:auto"` para `class="u-mla"`? Cada diff mostra-se antes | B6d → B6j, e depois a B7 (`style-src 'self'`) | Sim: a aparência fica igual, prova-se pelos estilos calculados no Chromium |
 | Onde vivem os desenhos dos Studios (Q6)? | P1 (0014) | `.dxtutor/` no projecto, versionado com o código |
-| Pode instalar-se o `debugpy` e o `dlv` na máquina de desenvolvimento? | D1 → D3 ([0016](ADR-0016-depurador-python-go.md)) | Sim, num venv e em `~/go/bin`, sem tocar no sistema |
+| Pode instalar-se o `debugpy` e o `dlv` na máquina de desenvolvimento? | D1 → D3 ([0016](ADR-0016-depurador-python-go.md)), e depois a L5 do [0020](ADR-0020-codev-conduz-o-f5.md) | Sim, num venv e em `~/go/bin`, sem tocar no sistema |
 | Que lints do `clippy` contam na revisão do candidato, e a revisão compila-o? | S6.2b ([0013](ADR-0013-seguranca-residual.md)) | Uma lista fechada, a compilar só dentro da sandbox e sem rede |
 | Em que registo se publica a imagem do `dx-secret-check`? | O6 (0015) | O mesmo GHCR das imagens dos cursos |
 | O que é um «golden path» neste produto? | O7 (0015) | Um modelo do Novo projecto com o pipeline e o deploy já ligados |
