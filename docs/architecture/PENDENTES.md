@@ -43,7 +43,7 @@ Uma pergunta de cada vez, com a recomendação primeiro. Nada disto se começa s
 
 As listas estão no fim de cada ADR. Precisam de conta, crédito ou hardware; o resultado escreve-se com a data.
 
-- **0010:** A6 (as CLIs reais, com a conta da pessoa), que mede o que a A3 precisa — a A6.5 diz se o Claude Code edita
+- **0010:** A6 (as CLIs reais, com a conta da pessoa; a A6.7 é uma linha por agente do ecrã das Definições), que mede o que a A3 precisa — a A6.5 diz se o Claude Code edita
   pela ferramenta dele depois do contexto do IDE e se a revisão da shell o apanha; A5 (Co-Dev com um modelo pago).
 - **0014:** P8, o PairCode em duas máquinas.
 - **0015:** OIDC e credenciais dinâmicas do Vault, canary e blue-green num cluster de staging, revisão de um PR de infra

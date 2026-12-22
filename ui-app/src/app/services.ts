@@ -155,6 +155,8 @@ export interface Services {
     open: (id: string) => void;
     start: (agent?: string) => Promise<void>;
     onChange: (f: () => void) => () => boolean;
+    /** ADR-0010 C1: desenha a configuração dos agentes ACP em `host` (as Definições) */
+    config: (host: HTMLElement) => void;
     /** as worktrees de agente sem nenhum a correr nelas (a barra lateral «Sessions») */
     leftovers: () => import("../features/agents/domain/agents").AgentWorktree[];
   };

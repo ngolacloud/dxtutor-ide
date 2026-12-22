@@ -14,6 +14,7 @@ mod acp_audit;
 mod acp_host;
 pub mod agent;
 mod agents;
+mod agents_setup;
 pub mod arch_rules;
 pub mod assistant;
 pub mod backlog;
@@ -84,7 +85,8 @@ use commands::agent::{
 };
 use commands::agents::{
     agents_acp_cancel, agents_acp_permission, agents_acp_prompt, agents_acp_review,
-    agents_acp_start, agents_acp_stop, agents_detect, agents_spawn, agents_worktree_create,
+    agents_acp_start, agents_acp_stop, agents_acp_test, agents_check, agents_detect,
+    agents_install, agents_options_save, agents_spawn, agents_worktree_create,
     agents_worktree_plan, agents_worktree_remove, agents_worktrees,
 };
 use commands::assistant::{
@@ -345,6 +347,10 @@ pub fn run() {
             };
             grants::grant_command_line(&grants);
             _app.manage(grants);
+            // ADR-0010 C1: what the person chose for each agent of their account
+            if let Ok(dir) = crate::config_dir(_app) {
+                agents_setup::set_store(dir.join("acp-agents.json"));
+            }
             // the login shell's environment (`bash -ilc env`, nvm and all: 0.4 s on an idle machine, seconds under
             // load) is resolved once, by whoever asks first — warm it here, off the UI thread
             std::thread::spawn(|| {
@@ -539,6 +545,10 @@ pub fn run() {
             codev_plugin_remove,
             // Agentes externos (commands/agents.rs)
             agents_detect,
+            agents_install,
+            agents_check,
+            agents_acp_test,
+            agents_options_save,
             agents_spawn,
             agents_worktree_plan,
             agents_worktree_create,

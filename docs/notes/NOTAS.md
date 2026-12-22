@@ -25,7 +25,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [A barra de título: minimizar, maximizar, fechar, arrastar e redimensionar](#a-barra-de-titulo-minimizar-maximizar-fechar-arrastar-e-redimensionar) — 2 acções
 - [Personalizar o layout: o que a moldura mostra e onde fica cada parte](#personalizar-o-layout-o-que-a-moldura-mostra-e-onde-fica-cada-parte) — 3 acções
 - [Botão direito numa pasta do explorador: o fluxo do projecto à mão](#botao-direito-numa-pasta-do-explorador-o-fluxo-do-projecto-a-mao) — 2 acções
-- [Agentes externos: outras CLIs de código ao lado do Co-Dev](#agentes-externos-outras-clis-de-codigo-ao-lado-do-co-dev) — 4 acções
+- [Agentes externos: outras CLIs de código ao lado do Co-Dev](#agentes-externos-outras-clis-de-codigo-ao-lado-do-co-dev) — 5 acções
 - [Sessões: projectos, worktrees, conversas do Co-Dev e agentes num só sítio](#sessoes-projectos-worktrees-conversas-do-co-dev-e-agentes-num-so-sitio) — 2 acções
 - [Pré-visualização: a página do teu servidor ao lado do código](#pre-visualizacao-a-pagina-do-teu-servidor-ao-lado-do-codigo) — 3 acções
 - [Quotas dos fornecedores na barra de estado](#quotas-dos-fornecedores-na-barra-de-estado) — 1 acção
@@ -3685,7 +3685,7 @@ Abre o quadro do Project desse projecto, começa uma conversa nova do Co-Dev nel
 
 Corre o Claude Code, o Codex CLI, o Gemini CLI, o Aider ou o OpenCode num terminal do dxtutor: na pasta aberta ou numa worktree git só desse agente, num ramo novo. A faixa «Agentes», por cima da conversa do Co-Dev, mostra cada um com o estado e há quanto tempo corre. O agente é o programa do fabricante, com a tua conta: corre fora da política, da sandbox e da redacção do dxtutor, e o diálogo de aprovação di-lo.
 
-<sub>Código: `src-tauri/src/agents.rs`, `src-tauri/src/commands/agents.rs`, `src-tauri/src/pty.rs`, `src-tauri/src/acp_host.rs`, `crates/tutor-agent/src/acp.rs`, `ui-app/src/features/agents/` · revisto em 2026-12-16</sub>
+<sub>Código: `src-tauri/src/agents.rs`, `src-tauri/src/agents_setup.rs`, `src-tauri/src/commands/agents.rs`, `src-tauri/src/pty.rs`, `src-tauri/src/acp_host.rs`, `crates/tutor-agent/src/acp.rs`, `ui-app/src/features/agents/` · revisto em 2026-12-22</sub>
 
 | Acção | Onde |
 |---|---|
@@ -3693,6 +3693,7 @@ Corre o Claude Code, o Codex CLI, o Gemini CLI, o Aider ou o OpenCode num termin
 | [Parar um agente e limpar a worktree](#parar-um-agente-e-limpar-a-worktree) | faixa «Agentes» › ■ (parar), ✕ (tirar da lista), Limpar |
 | [Lançar um agente pelo editor (ACP)](#lancar-um-agente-pelo-editor-acp) | faixa «Agentes» › + Agente › Pelo editor (ACP) · paleta › Agents: Lançar um Agente… › Pelo editor (ACP) |
 | [Entrar na tua conta de um agente ACP](#entrar-na-tua-conta-de-um-agente-acp) | separador do agente ACP › Entrar no <agente>…, Tentar outra vez |
+| [Configurar os agentes (instalar, entrar, testar, modelo)](#configurar-os-agentes-instalar-entrar-testar-modelo) | Definições › Configurar os agentes |
 
 ### Lançar um agente
 
@@ -3825,6 +3826,40 @@ Quando o agente diz que precisas de entrar na tua conta (ao abrir ou a meio da c
 - O Aider não fala ACP, por isso não tem esta entrada.
 
 <sub>Cobre: `agents:acp-login`, `agents:acp-retry`</sub>
+
+### Configurar os agentes (instalar, entrar, testar, modelo)
+
+**Onde:** Definições › Configurar os agentes
+
+Mostra cada agente que o dxtutor sabe usar pelo Agent Client Protocol (Claude Code, Codex, Antigravity, Gemini CLI, OpenCode, Copilot, Qwen Code, Mistral Vibe e goose) e em que estado está: não instalado, sem o adaptador, instalado, precisa de entrar, pronto ou não respondeu. Daqui instalas, entras na conta, testas a ligação e escolhes o modelo.
+
+**Como usar**
+
+1. Abre a pasta do projecto e depois as Definições.
+2. Num agente por instalar, lê o comando do fabricante e carrega em «Instalar o …». Confirma no diálogo; a instalação corre num terminal à vista.
+3. Se o estado for «precisa de entrar», carrega em «Entrar…» e entra no programa do fabricante, no terminal.
+4. Carrega em «Testar a ligação». Se correr bem, o estado passa a «pronto» e aparecem os modelos que o agente oferece.
+5. Escolhe o modelo. Vale para as sessões novas.
+
+**Fluxo (por dentro)**
+
+1. `agents_detect` dá o catálogo com o comando de instalação, a página oficial e o que falta para o correr; `agents_check` pergunta a versão e, quando o fabricante tem um comando para isso, se entraste. Só o código de saída é lido.
+2. `agents_acp_test` corre a linha à vista, faz o `initialize`, o `auth/status` se o agente o tiver, e abre uma sessão vazia numa pasta temporária. Nenhum pedido vai ao modelo. Auditado como `agents.acp.test`.
+3. `agents_install` só corre a linha aprovada, e só se for a do catálogo, na tua pasta pessoal. Auditado como `agents.install`, antes e com o resultado.
+4. `agents_options_save` guarda as escolhas num ficheiro teu, fora do projecto. Cada sessão nova põe-nas; a que o agente já não aceitar é dita na conversa e ele corre com a dele.
+
+**Dicas**
+
+- Com uma conta Google pessoal, AI Pro ou AI Ultra, usa o Antigravity CLI: o Gemini CLI só aceita licenças do Gemini Code Assist e chaves de API.
+- O Claude Code e o Codex precisam de duas instalações: o programa e o adaptador do protocolo.
+
+**Limites**
+
+- Sem uma pasta aberta só se vê o estado: instalar, entrar e testar ficam no registo de auditoria do projecto.
+- «Instalado» quer dizer que o programa não diz se entraste na conta. O teste pode abrir a sessão e o agente só pedir a entrada no primeiro pedido.
+- O modo do agente não se escolhe: ele pergunta sempre antes de editar, para as alterações chegarem ao editor em blocos.
+
+<sub>Cobre: `agents:cfg-refresh`, `agents:cfg-test`, `agents:cfg-login`, `agents:cfg-install`, `agents:cfg-option`</sub>
 
 ---
 
