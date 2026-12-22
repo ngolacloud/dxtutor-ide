@@ -1468,10 +1468,8 @@ pub fn run(c: &Ctx, on: &mut dyn FnMut(&Stage)) -> PipelineRun {
             "init" => {
                 let args = ["init", "-input=false", "-no-color"];
                 let o = exec(with(c, tool, &args), &wd);
-                if unit {
-                    // `init` writes the unit's lock file: it is part of what this plan is made from
-                    config = plan_config(c.root, &wd);
-                }
+                // `init` writes the lock file: it is part of what this plan is made from
+                config = plan_config(c.root, &wd);
                 Stage {
                     command: shown(tool, &args),
                     detail: words(if o.code == 0 { &o.stdout } else { &o.stderr }),
