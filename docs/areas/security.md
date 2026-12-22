@@ -12,7 +12,7 @@ dentro do OWASP Top 10). Regras do S1, todas no Rust e com testes:
   tal como gravadas; confiar aplica-as já às sessões abertas). O «permitir sempre» grava no `folder-permissions.json` do
   utilizador (ao lado do `trusted.json`, por pasta), NUNCA no repositório (`Rules::remember(folder_file, root, regra)`).
 - **A confiança é SHA-256** (`trust::fingerprint`, `sha256:…`); uma gravada com o FNV antigo pede confiança outra vez.
-- **Sem sandbox do sistema** (`Policy::sandboxed = false`: macOS, Windows, sem bubblewrap), um comando que lê fora do
+- **Sem sandbox do sistema** (`Policy::sandboxed = false`: Windows, Linux sem bubblewrap, macOS com o IDE já numa sandbox), um comando que lê fora do
   projecto (`Assessment::reads_outside`: caminho num argumento, no valor de uma opção, num `<`, num `cd`; `printenv`/`env`)
   pergunta em todos os modos, sem «permitir sempre».
 - **O git do IDE não corre comandos do `.git/config` de uma pasta recebida:** `tutor_eval::git::harden_process_env` no

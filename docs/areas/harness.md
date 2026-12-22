@@ -36,7 +36,7 @@ chega à rede. Regras (`Policy::load`/`check`, com testes):
 
 ## A sandbox do sistema para o que o Co-Dev corre (H1, `tutor_agent::os_sandbox`)
 
-O `bash`, o `run_tests`/`lint` e os hooks do projecto correm dentro do bubblewrap (Linux), montado pelo
+O `bash`, o `run_tests`/`lint` e os hooks do projecto correm dentro do bubblewrap (Linux) ou do Seatbelt (macOS, abaixo), montado pelo
 `codev_agent::session_sandbox` para a pasta em que a sessão trabalha (a worktree, na fase 3 do Multi Co-Dev):
 - todo o disco só de leitura; graváveis: a pasta do projecto, uma `/tmp` privada, as pastas git de uma worktree e as
   caches das toolchains (`~/.cache`, `~/.cargo/registry`, `~/go/pkg`, `~/.npm`…). Dentro do projecto, `.git/hooks`,
@@ -52,7 +52,20 @@ O `bash`, o `run_tests`/`lint` e os hooks do projecto correm dentro do bubblewra
 - **Sair da sandbox** para um comando: `bash` com `unsandboxed: true` (conjunto 12) — a política pede SEMPRE ao humano
   (todos os modos, sem «permitir sempre»; em Auto sem humano é recusado). Uma falha que cheira a sandbox (rede, disco só de
   leitura) volta ao modelo com a pista (`os_sandbox::hint`).
-- Sem bubblewrap (macOS, Windows, kernel sem user namespaces) os comandos correm como antes e a sessão DIZ que não há
+- **No macOS, Seatbelt** (`os_sandbox::Backend::Seatbelt`: `sandbox-exec -p <perfil>`, o perfil SBPL de
+  `OsSandbox::seatbelt_profile`, com as mesmas regras). O que muda por não haver namespaces:
+  - o que fica fora NEGA-SE (`Operation not permitted`) em vez de se montar por cima: um `~/.ssh` escondido nem se lista;
+    a pista do `hint` diz isso ao modelo;
+  - não há `/tmp` privada: `/private/tmp` e as pastas temporárias da pessoa (`/private/var/folders/…`: o `TMPDIR` e a
+    cache dos compiladores) são graváveis; `~/Library/Caches` também;
+  - o keychain fecha-se (`~/Library/Keychains` e os serviços `securityd`, por `mach-lookup`; o TLS continua a funcionar);
+    a pasta do IDE (`~/Library/Application Support/ao.ngolacloud.dxtutor-ide`, o `keys.json`) também se esconde;
+  - «rede desligada» deixa o loopback DESTA máquina (o servidor de um teste funciona, mas também qualquer serviço local);
+    o DNS (socket do mDNSResponder) e o resto negam-se. Na lista de domínios (H1b) a ponte escuta uma porta livre do
+    loopback e só alcança o socket do proxy;
+  - sem PID próprio: o que um comando deixa a correr não morre com o IDE;
+  - o Seatbelt não se encaixa: um IDE que já corre numa sandbox fica sem ela, e a sessão di-lo.
+- Sem sandbox (Windows, Linux sem bubblewrap ou sem user namespaces) os comandos correm como antes e a sessão DIZ que não há
   sandbox.
 - **H1b — lista de domínios** (`tutor_agent::net_proxy`): `"network": "allowlist"` + `"allowDomains": ["pypi.org",
   "*.crates.io"]` (confiado). A sessão corre FORA da sandbox um proxy HTTP/CONNECT num socket Unix (só esses domínios,
@@ -61,7 +74,7 @@ O `bash`, o `run_tests`/`lint` e os hooks do projecto correm dentro do bubblewra
   correr o comando, que recebe `HTTP(S)_PROXY`. O resto continua sem rede. O `bash` diz ao modelo os domínios recusados.
 - **Servidores MCP** correm também na sandbox (`mcp::connect_all_in`), com a mesma rede do projecto.
 - Testes: `cargo test -p tutor-agent os_sandbox net_proxy mcp::` (os testes reais — escrita, segredos, rede, a lista
-  de domínios pelo proxy e um servidor MCP — correm com o bwrap desta máquina e saltam sem ele),
+  de domínios pelo proxy e um servidor MCP — correm com o bwrap ou o `sandbox-exec` desta máquina e saltam sem eles; o perfil Seatbelt prova-se em todos os sistemas),
   `a_command_outside_the_sandbox_is_always_the_humans`, `tests/codev.agent-chat.test.ts` (H1).
 
 ## Workspace com projectos (H2, `tutor_agent::workspace`, `app/workspace-projects.ts`)

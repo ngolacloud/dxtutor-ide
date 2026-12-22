@@ -274,7 +274,20 @@ filtrar por uma métrica só serve para OLHAR um número, nunca para dar a fatia
 **Verifica-se:** `npm run arch:check | tail -16` (as oito métricas e as duas linhas de veredicto) antes de cada
 commit, e `echo $?` quando o output é longo.
 
-## L23 — Um browser sem janela só se prova com o browser verdadeiro
+## L23 — No macOS a pasta temporária fica gravável dentro da sandbox
+
+**Aconteceu:** os testes reais da sandbox criavam o «fora do projecto» (a HOME falsa, a pasta onde uma escrita tem de
+falhar) com `tempfile::tempdir()`. No bubblewrap a `/tmp` é privada e o teste prova a fuga; no Seatbelt (macOS) o
+`TMPDIR` (`/private/var/folders/…`) é da pessoa e tem de ser gravável (compiladores, `npm`), por isso a «fuga» passava
+e o teste falhava — ou, pior, um teste que só verifica o sucesso passaria sem provar nada.
+
+**Regra:** um teste da sandbox que precisa de uma pasta que a sandbox NÃO deixa gravar cria-a fora das pastas
+temporárias (`os_sandbox::tests::outside_tmp`, no `target/` do build no macOS). O perfil Seatbelt prova-se também em
+texto puro (`the_seatbelt_profile_…`), que corre em todos os sistemas.
+
+**Verifica-se:** `cargo test -p tutor-agent --lib os_sandbox -- --nocapture` no macOS não imprime `skipped` e passa.
+
+## L24 — Um browser sem janela só se prova com o browser verdadeiro
 
 **Aconteceu:** a ferramenta `browser` (H8) tinha os testes unitários verdes (as moradas, as acções, as teclas, o
 `snapshot`, o protocolo com um browser falso em memória) e falhava em quatro sítios no primeiro teste com o Chromium a
