@@ -722,7 +722,7 @@ fn the_debug_tool_enters_only_debugging_sessions_of_toolset_22() {
             "toolset": v, "scopes": scopes,
         }))
         .unwrap();
-        session_debug_tool(&meta, &None).map(|t| t.name().to_string())
+        session_debug_tool(&meta, &None, None).map(|t| t.name().to_string())
     };
     assert_eq!(tool(22, &["debug"]).as_deref(), Some("debug"));
     assert_eq!(
@@ -734,6 +734,65 @@ fn the_debug_tool_enters_only_debugging_sessions_of_toolset_22() {
     assert_eq!(tool(22, &["backlog"]), None);
     assert_eq!(tool(21, &["debug"]), None);
     assert_eq!(tool(8, &[]), None);
+    // ADR-0020 L1: a debugging session created in the window drives the IDE's debugger instead, in the same place
+    assert_eq!(
+        tool(TOOLSET_VERSION, &["debug", "live_debug"]).as_deref(),
+        Some(crate::live_debug_tool::NAME)
+    );
+    // `live_debug` alone (not a debugging session) gives nothing
+    assert_eq!(tool(TOOLSET_VERSION, &["live_debug"]), None);
+}
+
+/// ADR-0020 L1: a NEW `/debug` session of the window records `live_debug` and has the `debugger` (not the probe); a
+/// resume without the window keeps the same tool list; a non-debugging session never gets it.
+#[test]
+fn the_debugger_enters_new_debugging_sessions_of_the_window_and_a_resume_keeps_it() {
+    let proj = tempfile::tempdir().unwrap();
+    let base = tempfile::tempdir().unwrap().keep();
+    let names = |id: &str| -> Vec<String> {
+        get(id)
+            .unwrap()
+            .agent
+            .tool_defs()
+            .into_iter()
+            .map(|d| d.name)
+            .collect()
+    };
+    let tool: Arc<dyn Tool> = Arc::new(crate::live_debug_tool::LiveDebugTool::new(
+        Arc::new(|_| {}),
+        Default::default(),
+    ));
+    let spec = |debug: bool, live: Option<Arc<dyn Tool>>, resume: Option<String>| StartSpec {
+        root: proj.path().display().to_string(),
+        sessions_base: Some(base.clone()),
+        provider: Some("ollama".into()),
+        model: Some("qwen3:4b".into()),
+        sandbox: Some(false),
+        debug,
+        live_debug: live,
+        resume,
+        ..Default::default()
+    };
+    let id = start(spec(true, Some(tool.clone()), None), &key("sk"), None).unwrap();
+    let n = names(&id);
+    assert!(n.iter().any(|n| n == crate::live_debug_tool::NAME), "{n:?}");
+    assert!(!n.iter().any(|n| n == crate::debug_tool::NAME), "{n:?}");
+    close(&id);
+    let rid = start(spec(true, None, Some(id.clone())), &key("sk"), None).unwrap();
+    assert_eq!(names(&rid), n, "a resume keeps the tool list");
+    close(&rid);
+    // without the window (headless, the eval) a `/debug` keeps the sandboxed probe
+    let headless = start(spec(true, None, None), &key("sk"), None).unwrap();
+    assert!(names(&headless)
+        .iter()
+        .any(|n| n == crate::debug_tool::NAME));
+    close(&headless);
+    // a session that is not a debugging one never gets it
+    let other = start(spec(false, Some(tool), None), &key("sk"), None).unwrap();
+    assert!(!names(&other)
+        .iter()
+        .any(|n| n == crate::live_debug_tool::NAME || n == crate::debug_tool::NAME));
+    close(&other);
 }
 
 #[test]

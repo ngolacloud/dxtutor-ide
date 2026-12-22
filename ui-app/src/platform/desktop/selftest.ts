@@ -1134,6 +1134,49 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         throw new Error("debugR23: " + JSON.stringify(out));
       return out;
     });
+    // ADR-0020 L1: o Co-Dev conduz a sessão do F5. Os pedidos chegam como os da ferramenta `debugger`
+    // (`codev-agent://debug`, aqui emitidos pela página: o lado do Rust que espera tem os testes dele) e correm pelo
+    // MESMO motor do pane: o breakpoint entra no gutter, o teste da LRU (com o bug) lança-se pelo nome sem a paleta, pára
+    // no breakpoint com o pane a dizer que é o Co-Dev, o `eval` aparece na consola, um passo, o `continue` pára no
+    // panic, e o `stop` fecha. O comando da resposta existe e diz `false` a um pedido que já ninguém espera.
+    await step("codevDebugger", async () => {
+      const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+      const T = window.__TAURI__ as unknown as { core: { invoke(c: string, a?: Record<string, unknown>): Promise<unknown> }; event: { emit(n: string, p: unknown): Promise<void> } };
+      const host = await T.core.invoke("debug_capabilities") as { available: boolean };
+      if (!host.available) return { skipped: "no DAP adapter (lldb-dap)" };
+      const lib = ROOT + "dbglru/src/lib.rs";
+      if (!FS[lib]) return { skipped: "debugR23 did not write the LRU crate" };
+      if (dbgCurrent()) await dbgStop();
+      writeFile(lib, LRU_SRC);
+      flushSave(); await idle();
+      const pane = () => document.getElementById("pane-debug")?.textContent || "";
+      const conLines = () => [...document.querySelectorAll("#pane-debug .dbg-cl")].map((e) => e.textContent || "");
+      let seq = 0;
+      const ask = (action: string, a: Record<string, unknown> = {}) => T.event.emit("codev-agent://debug", { session: null, request: `selftest-dbg-${++seq}`, action, ...a });
+      const lines = LRU_SRC.split("\n"), bpLine = lines.findIndex((l) => /^\s*c\.get\("a"\);/.test(l)) + 1;
+      const nobody = await T.core.invoke("codev_agent_debug_reply", { request: "selftest-nobody", state: null, error: "x" });
+      await ask("break", { file: "dbglru/src/lib.rs", line: bpLine, condition: null });
+      const inGutter = await wait(() => dbgBreaks.has(lib + ":" + bpLine), 10000);
+      await ask("start", { test: "evicts_least_recently_used", target: null, args: [] });
+      const atBp = await wait(() => dbgCurrent()?.line === bpLine, 240000);
+      const drives = /Co-Dev/.test(pane());
+      await ask("eval", { expression: "c.cap" });
+      await wait(() => conLines().some((l) => /2/.test(l) && !/^c\.cap$/.test(l)), 15000);
+      const evaluated = conLines().slice(-2);
+      await ask("step", { kind: "over" });
+      const stepped = await wait(() => (dbgCurrent()?.line ?? 0) > bpLine, 20000);
+      await ask("continue");
+      await wait(() => /right/.test(document.getElementById("dbg-exc")?.textContent || ""), 60000);
+      const panicCard = (document.getElementById("dbg-exc")?.textContent || "").slice(0, 160);
+      const palette = !!document.querySelector("#pal.show");
+      await ask("clear", { file: "dbglru/src/lib.rs", line: bpLine });
+      await ask("stop");
+      const stopped = await wait(() => !dbgCurrent() && !dbgBreaks.has(lib + ":" + bpLine), 20000);
+      const out = { nobody, inGutter, atBp, drives, evaluated, stepped, panicCard, palette, stopped };
+      if (nobody !== false || !inGutter || !atBp || !drives || !evaluated.some((l) => /2/.test(l)) || !stepped || !/right/.test(panicCard) || palette || !stopped)
+        throw new Error("codevDebugger: " + JSON.stringify(out));
+      return out;
+    });
     // r23 F2b: gravar e reproduzir (rr). O mesmo teste da LRU, com o bug, gravado e reproduzido até ao
     // panic: a barra anda para trás (REPLAY, evento n/N), um passo atrás, a última escrita de
     // `c.order.len`, todas as suas mudanças como marcas, e viajar para uma marca e para o início. Sem rr

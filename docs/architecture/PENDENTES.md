@@ -8,6 +8,7 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 | # | Fatia | ADR | O que é | Ainda por fazer se |
 |---|---|---|---|---|
+| 0 | L2 → L4 | [0020](ADR-0020-codev-conduz-o-f5.md) | O Co-Dev conduz o F5: o ciclo inteiro, «investiga daqui», hover e `setVariable` (pedido do dono, 2026-12-22, passa à frente) | a linha do ADR |
 | 1 | B8 | [0012](ADR-0012-backend-limpo.md) | A base do Project ainda falha na primeira abertura com o disco saturado | três auto-testes simultâneos com a máquina carregada dão `database is locked` |
 | 2 | U7p20 | [0011](ADR-0011-fecho-da-ui-limpa.md) | O `log` (canal Output) sai do `window`; o `features/shell.ts` deixa de publicar | `grep -n "window, { log }" ui-app/src/features/shell.ts` responde |
 | 3 | U7p16b | 0011 | `commit`, `checkout`, `gfStart`, `gfFinish`, `stOf`, `openGraph` saem do `window` | `docs/areas/scm.md` tem «O que falta (U7p16b)» |

@@ -185,6 +185,8 @@ export interface DebugDeps {
 
 /** A superfície que o motor devolve. */
 export interface DebugEngine {
+  /** ADR-0020 L1: a request of the Co-Dev's `debugger` tool, done on this session; the state after it */
+  agentAct(r: import("../domain/agent").AgentRequest): Promise<import("./agent-driver").AgentAnswer>;
   /** F5: sem sessão, escolhe o programa, lança o gdb, põe os breakpoints e corre; parado, continua. */
   startDebug(): Promise<void>;
   dbgContinue(): Promise<void>;

@@ -572,6 +572,24 @@ impl Policy {
                 suggested_rule: None,
             };
         }
+        // ADR-0020 L1: the `debugger` launches the project's program in the IDE's debugger, outside the OS sandbox
+        // (as F5 does) — always the human's (every mode, no «allow always»); its other actions follow the mode
+        if call.name == "debugger"
+            && call.input.get("action").and_then(|v| v.as_str()) == Some("start")
+        {
+            let what = call.input["test"]
+                .as_str()
+                .map(|t| format!("o teste {t}"))
+                .or_else(|| call.input["target"].as_str().map(|t| format!("o alvo {t}")))
+                .unwrap_or_else(|| "o programa do projecto".into());
+            return Verdict::Ask {
+                reason: format!(
+                    "o Co-Dev lança {what} no depurador do IDE (F5), fora da sandbox: corre com o teu ambiente"
+                ),
+                dangerous: false,
+                suggested_rule: None,
+            };
+        }
         // H1: a command outside the OS sandbox is always the human's (every mode, no «allow always»)
         if call.name == "bash"
             && call.input.get("unsandboxed").and_then(|v| v.as_bool()) == Some(true)
@@ -802,6 +820,47 @@ mod tests {
         let read = call("memory", true, json!({"action": "list"}), None);
         assert_eq!(
             kind(&pol(Mode::Manual, Rules::default()).decide(&read)),
+            "allow"
+        );
+    }
+
+    /// ADR-0020 L1: launching the program in the IDE's debugger (outside the sandbox) is always the person's; the
+    /// steps follow the mode (Manual asks, Assist/Auto run, «allow always» serves); a read runs.
+    #[test]
+    fn the_debugger_start_is_always_the_humans_and_its_steps_follow_the_mode() {
+        let start = call(
+            "debugger",
+            false,
+            json!({"action": "start", "test": "cart::tests::total"}),
+            None,
+        );
+        let mut rules = Rules::default();
+        rules.allow.push("debugger".into());
+        for m in [Mode::Manual, Mode::Assist, Mode::Auto] {
+            let Verdict::Ask {
+                reason,
+                suggested_rule,
+                ..
+            } = pol(m, rules.clone()).decide(&start)
+            else {
+                panic!("{m:?}: o start pergunta sempre")
+            };
+            assert!(reason.contains("cart::tests::total") && reason.contains("fora da sandbox"));
+            assert!(suggested_rule.is_none(), "no «allow always»");
+        }
+        let step = call("debugger", false, json!({"action": "step"}), None);
+        assert_eq!(
+            kind(&pol(Mode::Manual, Rules::default()).decide(&step)),
+            "ask"
+        );
+        assert_eq!(
+            kind(&pol(Mode::Auto, Rules::default()).decide(&step)),
+            "allow"
+        );
+        assert_eq!(kind(&pol(Mode::Manual, rules).decide(&step)), "allow");
+        let state = call("debugger", true, json!({"action": "state"}), None);
+        assert_eq!(
+            kind(&pol(Mode::Manual, Rules::default()).decide(&state)),
             "allow"
         );
     }

@@ -10,6 +10,7 @@
    acrescentado durante a sessão vai para o gdb assim que ele esteja parado. Sem gdb, di-lo (com
    o que instalar); nada é simulado. Uma operação de cada vez (o gdb é sequencial). */
 
+import { makeAgentDriver } from "./agent-driver";
 import { bpKey, bpLine, bpPath } from "../domain/breakpoints";
 import { cargoTargets, fsKeyFor, relOf, type Session, type Stop } from "../domain/session";
 import { bpActive, isPlain, sessionMarkdown, specsFor, type BpMeta, type VarNode, type Watch } from "../domain/dap";
@@ -25,7 +26,10 @@ import { ptCopy } from "./messages";
 /** O que dizer quando não há motor de depuração no sistema. */
 
 export function makeDebugEngine(deps: DebugDeps): DebugEngine {
-  const { store, dbg, workspace, editor, shell, picker, view, notifier } = deps;
+  const { dbg, workspace, editor, shell, picker, view, notifier } = deps;
+  /* ADR-0020 L1: the last message shown, for the Co-Dev's `debugger` (a build error, «the program ended…») */
+  let lastMsg = "";
+  const store = { ...deps.store, setMessage: (m: string): void => { lastMsg = m; deps.store.setMessage(m); } };
   let busy = false;
   /* A7: what a DAP session adds — watches and output last across sessions */
   const meta = deps.bpMeta ?? new Map<string, BpMeta>();
@@ -838,7 +842,27 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
     notifier.toast(say("copied"));
   }
 
+  /* ADR-0020 L1: the Co-Dev drives this session through the same functions as the person's buttons */
+  const agent = makeAgentDriver({
+    session: () => store.session(), setSession: (s) => store.setSession(s), breakpoints: () => store.breakpoints(), meta,
+    hydrate: () => { store.hydrate(); settings(); }, dbg, workspace, goPane: () => shell.goPane("debug"), refresh: () => view.refresh(),
+    message: () => lastMsg, output: () => output.join(""), busy: () => busy, guarded: (f) => guarded(f),
+    launch: (program, args, cwd, panic) => { lastMsg = ""; return launchSession(program, args, cwd, panic); },
+    frameVars: (s) => frameVars(s),
+    evaluate: async (expr) => {
+      const s = stopped();
+      if (!s || !isDap(s) || !dbg.evaluate) return { error: say(s ? "needsDap" : "needsStop") };
+      consoleLines.push({ kind: "in", text: expr });
+      try { const r = await dbg.evaluate(s.id, expr, s.frame ?? 0, "repl"); consoleLines.push({ kind: "out", text: r.value }); view.refresh(); return { value: r.value }; }
+      catch (err) { const m = err instanceof Error ? err.message : String(err); consoleLines.push({ kind: "err", text: m }); view.refresh(); return { error: m }; }
+    },
+    toggleBp: (p, l) => toggleBp(p, l), editBreakpoint: (k, m) => editBreakpoint(k, m), removeBreakpoint: (k) => removeBreakpoint(k),
+    cont: () => dbgContinue(), step: (k) => (k === "out" ? dbgStepOut() : dbgStep(k === "into")),
+    selectFrame: (l) => selectFrame(l), stop: () => dbgStop(),
+  });
+
   return {
+    agentAct: (r) => agent.act(r),
     startDebug, dbgContinue, dbgStep, dbgStop, toggleBp,
     dbgStepOut, dbgPause, toggleVar, selectFrame, selectThread, addWatch, removeWatch, setStopOnPanic, editBreakpoint, removeBreakpoint, loadKept, askCodev, snapshot, attach,
     restart, runToCursor, restartFrame, stepBack, reverseContinue, consoleEval, consoleHistory, consoleClear, debugTest, setExceptionFilter,

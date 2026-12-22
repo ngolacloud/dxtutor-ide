@@ -30,7 +30,8 @@ import { RP } from "../app/store/registry";
 import { bpLine, bpPath } from "./debug/domain/breakpoints";
 import { cargoTargets, fsKeyFor, type Session } from "./debug/domain/session";
 import { makeDebugEngine } from "./debug/application/debug-engine";
-import { tauriDebug, tauriProjectDebug } from "./debug/infrastructure/tauri";
+import { listenAgentDebug, tauriAgentDebugReply, tauriDebug, tauriProjectDebug } from "./debug/infrastructure/tauri";
+import type { AgentRequest } from "./debug/domain/agent";
 import { bindActions, type ActionTable } from "./debug/ui/actions";
 import { bpGroups, inlineValues as computeInline, type BpMeta } from "./debug/domain/dap";
 import { bpMenu, dapButtons, dapExtras, dapStopped, outputBlock } from "./debug/ui/dap-view";
@@ -144,7 +145,7 @@ function renderDebugPane(): void {
   const s = SESSION, st = s && s.stop;
   const dap = !!s && s.engine === "dap", x = engine.extra();
   const ctl = s
-    ? sessionHead(tD, s, dap) + controlBar(tX, s, dap ? dapExtras(tD, x.stopOnPanic) : "", dap ? dapButtons(tD, s) : "")
+    ? sessionHead(tD, s, dap) + (s.agent ? paneNote(tD("agentDrives", { what: s.agent })) : "") + controlBar(tX, s, dap ? dapExtras(tD, x.stopOnPanic) : "", dap ? dapButtons(tD, s) : "")
     : startBlock(tD, tX, { desktop: isDesktop(), timeTravel: !!x.host?.timeTravel.available });
   const where = s
     ? s.status === "stopped" && st && dap
@@ -200,6 +201,19 @@ const engine = makeDebugEngine({
   clipboard: (text) => copyText(text),
 });
 const { startDebug, dbgContinue, dbgStep, dbgStop, toggleBp } = engine;
+
+/* ADR-0020 L1: the Co-Dev's `debugger` asks this window to act on the session (the same engine as the buttons); the
+   state after the action goes back to the tool. One request at a time, in the order they came. */
+const agentReply = tauriAgentDebugReply();
+let agentQueue: Promise<void> = Promise.resolve();
+void listenAgentDebug((payload) => {
+  const r = payload as AgentRequest | null;
+  if (!r || typeof r.request !== "string") return;
+  agentQueue = agentQueue.then(async () => {
+    const a = await engine.agentAct(r).catch((e: unknown) => ({ state: null, error: e instanceof Error ? e.message : String(e) }));
+    await agentReply(r.request, a).catch(() => false);
+  });
+});
 /** A10: «Debug: Attach to a Process…» (a paleta importa-o; não vai para o window). */
 export const dbgAttach = (): Promise<void> => engine.attach();
 const dbgStepInto = (): Promise<void> => dbgStep(true);
