@@ -79,6 +79,8 @@ struct FnDef {
     def_col: u32,
     start_line: u32,
     end_line: u32,
+    /// In an `impl Trait for …`: whoever knows the trait calls it (`drop`, `fmt`), often without naming it.
+    of_trait: bool,
 }
 
 struct FileIndex {
@@ -227,6 +229,8 @@ fn name_counts(code: &str) -> Option<NameCounts> {
     {
         *out.defs.entry(name_key(&name)).or_default() += 1;
     }
+    // proc_macro2 keeps the text of every file this thread parsed until it is told; no span is left by now
+    proc_macro2::extra::invalidate_current_thread_spans();
     Some(out)
 }
 
@@ -281,6 +285,7 @@ pub fn file_usages(root: &Path, file: &Path, code: &str) -> Vec<FnUsage> {
     if fns.is_empty() {
         return Vec::new();
     }
+    proc_macro2::extra::invalidate_current_thread_spans();
     let mut totals: HashMap<u64, (u32, u32)> =
         fns.iter().map(|f| (name_key(&f.name), (0, 0))).collect();
     let mut add = |c: &NameCounts| {
@@ -310,6 +315,10 @@ pub fn file_usages(root: &Path, file: &Path, code: &str) -> Vec<FnUsage> {
                 definitions: defs,
             }
         })
+        .zip(&fns)
+        // `drop` or `fmt` with no uses by name: saying so is noise, as with `main`
+        .filter(|(u, f)| u.uses > 0 || !f.of_trait)
+        .map(|(u, _)| u)
         .collect()
 }
 
@@ -562,7 +571,9 @@ fn collect_items(
             syn::Item::Impl(imp) => {
                 for ii in &imp.items {
                     if let syn::ImplItem::Fn(m) = ii {
-                        fns.push(fn_def(&m.sig.ident, SymbolKind::Method, m.span()));
+                        let mut f = fn_def(&m.sig.ident, SymbolKind::Method, m.span());
+                        f.of_trait = imp.trait_.is_some();
+                        fns.push(f);
                     }
                 }
             }
@@ -602,6 +613,7 @@ fn fn_def(ident: &syn::Ident, kind: SymbolKind, whole: proc_macro2::Span) -> FnD
         def_col: ds.column as u32 + 1,
         start_line: start.line as u32,
         end_line: end.line as u32,
+        of_trait: false,
     }
 }
 
@@ -616,15 +628,41 @@ fn type_ref(file: &str, ident: &syn::Ident, kind: SymbolKind) -> SymbolRef {
     }
 }
 
-/// Walk a token stream collecting every identifier occurrence with its position.
+/// Walk a token stream collecting every identifier occurrence with its position. A path written as text in an
+/// attribute (`#[serde(default = "eight")]`) names its last segment.
 fn collect_idents(ts: proc_macro2::TokenStream, out: &mut Vec<(String, u32, u32)>) {
+    collect_in(ts, false, out);
+}
+
+fn collect_in(ts: proc_macro2::TokenStream, attribute: bool, out: &mut Vec<(String, u32, u32)>) {
+    let mut hash = false; // the token before was `#` (or `#!`)
     for tt in ts {
+        let after_hash = hash;
+        hash = matches!(&tt, TokenTree::Punct(p) if p.as_char() == '#' || after_hash && p.as_char() == '!');
         match tt {
             TokenTree::Ident(id) => {
                 let s = id.span().start();
                 out.push((id.to_string(), s.line as u32, s.column as u32 + 1));
             }
-            TokenTree::Group(g) => collect_idents(g.stream(), out),
+            TokenTree::Group(g) => {
+                // `#[doc = "…"]` is prose: a one-word comment is not a use
+                let doc = || matches!(g.stream().into_iter().next(), Some(TokenTree::Ident(i)) if i == "doc");
+                let inside = attribute
+                    || after_hash && g.delimiter() == proc_macro2::Delimiter::Bracket && !doc();
+                collect_in(g.stream(), inside, out)
+            }
+            TokenTree::Literal(l) if attribute => {
+                let text = l.to_string();
+                let path = text.strip_prefix('"').and_then(|t| t.strip_suffix('"'));
+                if let Some(p) = path.and_then(|p| syn::parse_str::<syn::Path>(p).ok()) {
+                    let name = p.segments.last().map(|x| x.ident.to_string());
+                    if let Some(n) = name.filter(|n| text.trim_end_matches('"').ends_with(n)) {
+                        let at = l.span().start();
+                        let col = at.column + text.chars().count() - 1 - n.chars().count();
+                        out.push((n, at.line as u32, col as u32 + 1));
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -649,6 +687,14 @@ pub(crate) fn rust_files(root: &Path) -> Vec<std::path::PathBuf> {
     files_with_ext(root, "rs")
 }
 
+/// Another checkout of the same repository inside the project (dxtutor puts its own in `.worktrees/`): the same code
+/// again. A submodule, or a repository of its own, is not one.
+fn is_linked_worktree(dir: &Path) -> bool {
+    let git = dir.join(".git");
+    git.is_file()
+        && std::fs::read_to_string(git).is_ok_and(|t| t.replace('\\', "/").contains("/worktrees/"))
+}
+
 /// Every file with extension `ext` under `root`, skipping heavy/VCS dirs, capped.
 pub(crate) fn files_with_ext(root: &Path, ext: &str) -> Vec<std::path::PathBuf> {
     let mut out = Vec::new();
@@ -668,7 +714,9 @@ pub(crate) fn files_with_ext(root: &Path, ext: &str) -> Vec<std::path::PathBuf> 
             if path.is_dir() {
                 let name = entry.file_name();
                 let name = name.to_string_lossy();
-                if matches!(name.as_ref(), "target" | ".git" | "node_modules" | "vendor") {
+                if matches!(name.as_ref(), "target" | ".git" | "node_modules" | "vendor")
+                    || is_linked_worktree(&path)
+                {
                     continue;
                 }
                 stack.push(path);
@@ -848,6 +896,44 @@ mod tests {
         fs::write(&a, on_screen).unwrap();
         let rel = symbol_relations(root, "helper").unwrap();
         assert_eq!(rel.references.len() - rel.definitions.len(), 2);
+    }
+
+    #[test]
+    fn a_name_in_an_attribute_is_a_use_and_a_worktree_is_not_the_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let a = root.join("a.rs");
+        let code = "fn eight() -> u8 { 8 }\n#[serde(default = \"crate::eight\")]\nstruct S;\n/// alone\nfn alone() {}\nimpl Drop for S { fn drop(&mut self) {} }\nimpl S { fn unused(&self) {} }\n";
+        fs::write(&a, code).unwrap();
+        // the worktree has the same code: not one use, nor one definition, more; a submodule counts
+        for (d, git) in [
+            (".worktrees/x", "gitdir: /r/.git/worktrees/x\n"),
+            ("sub", "gitdir: ../.git/modules/sub\n"),
+        ] {
+            fs::create_dir_all(root.join(d)).unwrap();
+            fs::write(root.join(d).join(".git"), git).unwrap();
+        }
+        fs::write(root.join(".worktrees/x/a.rs"), code).unwrap();
+        fs::write(root.join("sub/b.rs"), "fn f() { eight(); }\n").unwrap();
+        let got: Vec<(String, u32, u32)> = file_usages(root, &a, code)
+            .into_iter()
+            .map(|u| (u.name, u.uses, u.definitions))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("eight".into(), 2, 1),
+                ("alone".into(), 0, 1),
+                ("unused".into(), 0, 1)
+            ]
+        );
+        // the list has the same uses, and points at the name
+        let rel = symbol_relations(root, "eight").unwrap();
+        assert!(
+            rel.references.iter().any(|r| (r.line, r.col) == (2, 27)),
+            "{:?}",
+            rel.references
+        );
     }
 
     /// How long this repository takes (`cargo test -p tutor-eval -- --ignored --nocapture usages_of_this_repo`).
