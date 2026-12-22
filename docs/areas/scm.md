@@ -111,6 +111,17 @@ página. Uma área nova que precise de git ganha um comando `git_*`. Passaram:
 - Testes: `cargo test -p tutor-eval gitwork::opened gitwork::graph git::tests` (repositórios reais) e os passos `open`,
   `graph`, `commit`, `gitflow`, `merge3`, `scm` e `scmPaneButtons` do auto-teste.
 
+### Arrastar um ramo no Commit Graph (ADR-0018 G3)
+
+A etiqueta de um ramo (na linha ou na barra lateral, local ou remoto; nunca uma tag) larga-se sobre outra:
+`graph:branch` no `graph-screen.ts` → `gitExtras.dropBranch` → `domain/branch-drop.ts`. O git só faz merge e rebase no
+ramo actual, por isso um dos dois tem de ser ele e o gesto nunca troca de ramo: largado sobre o actual sugere o merge,
+o actual largado sobre outro sugere o rebase. Um gesto pode ser um engano: ao contrário do merge do gitflow, este merge
+pede aprovação com o comando e fica auditado; o rebase abre o plano de sempre. Os dois tiram antes a fotografia do undo.
+Sem rato: «Git: Merge or Rebase with a Branch…» na paleta. O plano do rebase diz quantos commits a base tem a mais
+(`behind`): sem isso, só com `pick` dizia «não muda nada» e um rebase simples nunca arrancava. Testes: `scm.git-extras`,
+`scm.graph`, `cargo test -p tutor-eval gitx`, passo `branchDrop` do auto-teste.
+
 ### O pane e o grafo à GitLens (2026-12-22)
 
 Pedido do dono: o Source Control no estilo de um GitLens avançado. O markup do pane saiu do `renderScmPane` para

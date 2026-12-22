@@ -18,7 +18,7 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 | 7 | P5 | 0014 | Exportar e importar o Project em `.dxtutor/board.json` | não há comando de exportação na `IPC-MATRIX.md` |
 | 8 | P6, P7 | 0014 | Comentários do Co-Dev nas linhas do diff de um PR; `ltAsk`/`agentStory` e os limites I8 | a linha do ADR |
 | 9 | O5 | [0015](ADR-0015-platform-sre.md) | Terragrunt no pipeline de IaC (com um `terragrunt` falso nos testes) | `git grep -il terragrunt crates` vazio |
-| 10 | G1 → G9 | [0018](ADR-0018-lacunas-da-ui.md) | As funcionalidades que o levantamento da UI deixou por fazer | a linha do ADR |
+| 10 | G1, G2, G4 → G9 | [0018](ADR-0018-lacunas-da-ui.md) | As funcionalidades que o levantamento da UI deixou por fazer | a linha do ADR |
 
 ## 2. À espera de uma decisão do dono
 

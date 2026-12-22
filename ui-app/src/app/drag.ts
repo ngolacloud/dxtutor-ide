@@ -4,6 +4,9 @@
 
 export const PATH_DRAG = "application/x-dxtutor-path";
 
+/** A etiqueta de um ramo no Commit Graph (ADR-0018 G3): viaja o nome do ramo. */
+export const BRANCH_DRAG = "application/x-dxtutor-branch";
+
 /** O que viaja: a chave do workspace (o caminho absoluto, como o `FS` o guarda) e se é uma pasta. */
 export interface PathDrag {
   key: string;

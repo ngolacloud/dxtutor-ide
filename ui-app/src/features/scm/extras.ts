@@ -59,6 +59,8 @@ undo.subscribe(() => { if (active()) B.panes().scm?.(); });
 const withUndo = (g: GitExtrasPort): GitExtrasPort => ({
   ...g,
   stash: async (root, op) => { if (op.op !== "list" && op.op !== "show") await undo.snapshot(`stash ${op.op}`); return g.stash(root, op); },
+  rebase: async (root, op) => { if (op.op === "run") await undo.snapshot(`rebase onto ${op.onto}`); return g.rebase(root, op); },
+  mergeBranch: async (root, src, message) => { await undo.snapshot(`merge ${src} into ${B.branch()}`); return g.mergeBranch(root, src, message); },
   /* the backend scans what the amend adds (X03); a refusal asks the person through the shared guard, as a commit does */
   amend: async (root, message, allowPublished) => { await undo.snapshot("amend"); return scanned(() => g.amend(root, message, allowPublished)); },
 });
@@ -89,6 +91,7 @@ export const gitExtras = makeGitExtras({
   codev: { available: () => codevAsk.available(), ask: (r) => { void codevAsk.ask(r); } },
   tabs: { open: (id, title, kind) => B.openTab({ id, title, kind }), repaint: (kind) => paint(kind) },
   say,
+  conflicts: () => { void merge3.open(); },
 });
 
 /* ── r23 F3 (UI-SCM-10): staging part of a file, under its row in the pane (desktop with a repository only) ── */
@@ -297,6 +300,7 @@ export const GIT_COMMANDS: Array<[string, () => void]> = [
   ["Git: Line History (selection)", guard(() => { const c = B.editorCursor(); return c ? gitExtras.openHistory(c.path, [c.start, c.end]) : gitExtras.openHistory(); })],
   ["Git: Compare Branches…", guard(() => gitExtras.openCompare())],
   ["Git: Interactive Rebase…", guard(() => gitExtras.openRebase())],
+  ["Git: Merge or Rebase with a Branch…", guard(() => gitExtras.openMergeOrRebase())],
   ["Git: Undo Last Operation", guard(() => undo.undoLast())],
   ["Git: Resolve Merge Conflicts", guard(() => merge3.open())],
   ["Git: Launchpad (pull requests)", guard(() => launchpad.open())],

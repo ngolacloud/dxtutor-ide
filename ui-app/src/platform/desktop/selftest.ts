@@ -578,6 +578,62 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       await git("branch", "-D", "selftest/merge3"); delete FS[key]; flushSave(); await idle();
       return { opened, threeSides: !!(s3?.base && s3?.ours && s3?.theirs), resolved, dialog, cmd, done, mergeCommit: parents === 2, bothKept: /TWO from the branch/.test(content) && content.includes("two on " + start), check: merge3.state().check };
     });
+    // ADR-0018 G3: a branch label dropped on the current branch merges it, and the current one dropped on a branch that
+    // went on is rebased onto it — each only after its command is approved, and audited
+    await step("branchDrop", async () => {
+      const wait = async (f: () => boolean, ms = 10000) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 50)); return f(); };
+      const start = BRANCH, side = "selftest/drop", mine = "selftest/drop-mine", names = ["notes/drop-a.txt", "notes/drop-b.txt", "notes/drop-c.txt"];
+      const save = async (rel: string, m: string) => { writeFile(ROOT + rel, rel + "\n"); flushSave(); await idle(); commit(m); await idle(); await idle(); };
+      const host = document.createElement("div");
+      document.body.appendChild(host);
+      const drop = async (from: string, to: string, pick: number) => {
+        renderGraphView(null, host); await graphScreen.load();
+        const at = (b: string) => host.querySelector(`.gl-side [data-action="graph:branch"][data-on="${b}"]`);
+        if (!(await wait(() => !!at(from) && !!at(to)))) throw new Error(`no labels for ${from} and ${to}`);
+        const data = new Map<string, string>(), dt = { get types() { return [...data.keys()]; }, setData: (k: string, v: string) => data.set(k, v), getData: (k: string) => data.get(k) ?? "" };
+        const fire = (el: Element, type: string) => el.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { dataTransfer: dt }));
+        fire(at(from)!, "dragstart"); fire(at(to)!, "dragover"); fire(at(to)!, "drop");
+        await wait(() => document.querySelectorAll("#pal-list .pi").length === 2);
+        const row = document.querySelectorAll<HTMLElement>("#pal-list .pi")[pick], label = row?.querySelector("span")?.textContent ?? "";
+        row?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); row?.click();
+        return label;
+      };
+      const approve = async () => {
+        await wait(() => !!document.querySelector("#approval .appr-cmd"));
+        const cmd = document.querySelector("#approval .appr-cmd")?.textContent ?? "";
+        document.querySelector<HTMLElement>("#approval #appr-ok")?.click();
+        return cmd;
+      };
+      const head = async (...a: string[]) => (await git("log", "-1", ...a)).stdout.trim();
+      try {
+        // a rebase refuses uncommitted changes, and the steps before leave some (`merge3` deletes its file)
+        await git("commit", "-qam", "test: what the steps before left"); await ctx.reloadDisk(); await idle();
+        checkout(side, true); await idle(); await save(names[0], "test: drop side");
+        checkout(start); await idle();
+        const mergeRow = await drop(side, start, 0), mergeCmd = await approve();
+        const merged = await wait(() => !gitExtras.busy() && GIT.order.some((h) => GIT.c[h].m.startsWith(`Merge ${side} into`)));
+        const parents = (await head("--format=%P")).split(" ").length;
+        // the branch of the rebase: one commit of its own, and a base that went on
+        checkout(mine, true); await idle(); await save(names[1], "test: drop mine");
+        checkout(start); await idle(); await save(names[2], "test: drop base went on");
+        checkout(mine); await idle();
+        const rebaseRow = await drop(mine, start, 0);
+        await wait(() => !!gitExtras.state().rebase?.plan);
+        const behind = gitExtras.state().rebase?.plan?.behind, run = gitExtras.runRebase(), rebaseCmd = await approve();
+        await run; await idle();
+        const below = (await git("rev-parse", "HEAD~1")).stdout.trim() === (await git("rev-parse", start)).stdout.trim();
+        const rows = await projectClient().audit(R.root as string, null) as Array<{ tool: string | null; call: string | null; outcome: string | null }>;
+        const audited = rows.filter((r) => r.tool === "scm" && (r.call === "git.merge" || r.call === "git.rebase")).map((r) => `${r.call}:${r.outcome}`);
+        const out = { mergeRow, mergeCmd, merged, parents, rebaseRow, behind, rebaseCmd, below, top: await head("--format=%s"), audited };
+        if (!merged || parents !== 2 || !below || behind !== 1 || !audited.includes("git.merge:ok") || !audited.includes("git.rebase:ok")) throw new Error("branch drop: " + JSON.stringify(out));
+        return out;
+      } finally {
+        host.remove();
+        checkout(start); await idle();
+        await git("branch", "-D", side, mine);
+        names.forEach((n) => delete FS[ROOT + n]); flushSave(); await idle();
+      }
+    });
     // r23 F3: push para um remoto local (bare) pelo diálogo de aprovação — o comando exacto, o ramo chega lá, auditado.
     await step("sync", async () => {
       const remoteDir = (await sh("mktemp", ["-d"], { cwd: R.info.home })).stdout.trim() + "/remote.git";
