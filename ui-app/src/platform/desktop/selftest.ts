@@ -1717,20 +1717,26 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const [dbg, rel] = [await hd.lineAsm(rs, false), await hd.lineAsm(rs, true)];
       const py = await hd.bytecode("def add(a, b):\n    return a + b\n\nprint(add(1, 2))\n");
       const pipe = await hd.pipeline(rs);
-      /* the measured run and the traces go through the sandbox's engine: where it is not installed they say so (and
-         the rest of the step still counts) */
+      /* the measured run and the traces go through the sandbox's engine (Delonix, else the Docker or Podman of this
+         machine). With no engine they say so; where its images are not there yet they are left out (about 1 GB: a
+         self-test downloads nothing); the rest of the step still counts */
       const engine = await (window.__TAURI__!.core.invoke as (c: string) => Promise<unknown>)("get_sandbox_engine") as string;
       const has = engine === "host" || (await sh("sh", ["-c", 'command -v "$1" || ls "$HOME/.local/bin/$1"', "_", engine])).code === 0;
-      const orMissing = async <V,>(p: Promise<V>): Promise<V | null> => {
-        try { return await p; } catch (e) { if (!has && String(e).includes(`${engine} is not installed`)) return null; throw e; }
+      const docker = engine === "docker" || engine === "podman";
+      const cli = docker ? (await sh("sh", ["-c", `echo "\${DXTUTOR_${engine.toUpperCase()}_BIN:-${engine}}"`])).stdout.trim() : "";
+      const ready = !docker || (await sh(cli, ["image", "inspect", "rust:1-slim", "python:3.12-slim"])).code === 0;
+      const orMissing = async <V,>(f: () => Promise<V>): Promise<V | null> => {
+        if (has && !ready) return null;
+        try { return await f(); } catch (e) { if (!has && String(e).includes(`${engine} is not installed`)) return null; throw e; }
       };
-      const run = await orMissing(hd.measured(rs));
+      const run = await orMissing(() => hd.measured(rs));
       const grow = await hd.growth(rs, [20000000, 40000000, 80000000, 160000000, 320000000]); // big enough for the work to dominate the noise
-      const trRs = await orMissing(hd.trace("rust", rs));
-      const trPy = await orMissing(hd.trace("python", "def add(a, b):\n    s = a + b\n    return s\n\nprint(add(2, 3))\n"));
-      const none = `${engine} is not installed (the app says so)`;
+      const trRs = await orMissing(() => hd.trace("rust", rs));
+      const trPy = await orMissing(() => hd.trace("python", "def add(a, b):\n    s = a + b\n    return s\n\nprint(add(2, 3))\n"));
+      const none = has ? `${engine} does not answer or lacks the images rust:1-slim and python:3.12-slim (not run)` : `${engine} is not installed (the app says so)`;
       if (dbg.ok && !dbg.lines.some((l) => l.line === 3 && l.instructions.length)) throw new Error(`line 3 has no machine code in a debug build: ${JSON.stringify({ total: dbg.total, notes: dbg.notes })}`);
-      if (has && !run?.run.ok) throw new Error(`the measured run: ${run?.run.stderr.slice(0, 300)}`);
+      if (has && ready && (!run?.run.ok || !run.run.stdout.trim())) throw new Error(`the measured run (${engine}): ${run?.run.stderr.slice(0, 300)}`);
+      if (has && ready && (!trRs?.steps.length || !trPy?.steps.length)) throw new Error(`the traces (${engine}): ${trRs?.notes.slice(0, 200)} / ${trPy?.notes.slice(0, 200)}`);
       return {
         debugTotal: dbg.total, releaseTotal: rel.total, line3: (dbg.lines.find((l) => l.line === 3)?.instructions.length ?? 0) > 0,
         pyOps: py.ok && py.lines.some((l) => l.scope === "add" && l.ops.some((o) => o.startsWith("BINARY_OP"))),

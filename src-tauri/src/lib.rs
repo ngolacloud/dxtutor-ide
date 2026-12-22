@@ -313,7 +313,8 @@ fn main_window(app: &tauri::App) -> tauri::Result<()> {
 
 pub fn run() {
     // Default the desktop to running student/user code inside Delonix containers
-    // (real isolation + package caches). The user can switch at runtime via
+    // (real isolation + package caches); `settle_default_engine` (in `setup`) moves this to Docker or Podman when
+    // Delonix is not installed. The user can switch at runtime via
     // `set_sandbox_engine`. The env var still wins if it was set explicitly first:
     // only default to Delonix when nothing was requested through the environment.
     if std::env::var(tutor_eval::container::ENGINE_ENV).is_err() {
@@ -354,6 +355,10 @@ pub fn run() {
             });
             // the debuggers are looked up in the login shell's PATH (an lldb-dap from swiftly, ~/.local/bin…)
             tutor_eval::dbgtools::set_search_path(lsp::login_path);
+            // without Delonix the code runs in the Docker or Podman this machine has (looked up in that same PATH)
+            std::thread::spawn(|| {
+                let _ = tutor_eval::container::settle_default_engine();
+            });
             // LSP P2: where the user's override file and the approvals live; reload on change
             lsp::init(_app.handle());
             // Learn P3b: practice clusters idle for 20 min (or left by an earlier run) are deleted

@@ -187,6 +187,15 @@ done
 [ -d "$HOME/Library/Keychains" ] && ln -s "$HOME/Library/Keychains" "$G/home/Library/Keychains"
 printf '[user]\n\tname = dxtutor selftest\n\temail = selftest@dxtutor.invalid\n[init]\n\tdefaultBranch = main\n' > "$G/home/.gitconfig"
 KSVC="dxtutor-selftest-$(basename "$G")"
+# the sandbox's Docker («hoodReal»): Docker Desktop's socket is named by a context in the person's HOME, which the run
+# does not see; a wrapper gives the address to that one CLI (nothing else of the run gets it)
+SDOCKER="${DXTUTOR_DOCKER_BIN:-$(command -v docker || true)}"
+SDHOST="${DOCKER_HOST:-$([ -n "$SDOCKER" ] && "$SDOCKER" context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null || true)}"
+if [ -n "$SDOCKER" ] && [ -n "$SDHOST" ]; then
+  printf '#!/bin/sh\nDOCKER_HOST="%s" exec "%s" "$@"\n' "$SDHOST" "$SDOCKER" > "$G/docker"
+  chmod +x "$G/docker"
+  DXTUTOR_DOCKER_BIN="$G/docker"; export DXTUTOR_DOCKER_BIN
+fi
 env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u XDG_STATE_HOME -u ZDOTDIR -u CODEX_HOME -u DXTUTOR_USER_DIR \
 HOME="$G/home" DXTUTOR_SELFTEST_HOME="$G/home" \
 PATH="$G/dxtutor-fake-agent:$PATH" DXTUTOR_KEYCHAIN_SERVICE="$KSVC" DXTUTOR_PROVIDERS_CONFIG="$G/config/providers.json" DXTUTOR_CONFIG_DIR="$G/config" DXTUTOR_DATA_DIR="$G/data" DXTUTOR_GH="$G/gh" DXTUTOR_SELFTEST="$T/report.json" DXTUTOR_SELFTEST_ONLY="$ONLY" \
