@@ -134,15 +134,37 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
   /* DXTUTOR_SELFTEST_ONLY=lsp-java,lspOverrides corre só esses passos (os outros ficam `skipped`) */
   const only = (R.info.selftestOnly ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   let editorLost = false;
+  const STEP_LIMIT_MS = 10 * 60 * 1000;
+  /* a real model may ask for `run_command` whatever the prompt says, and nobody is here to answer the card: it is
+     denied, and what was asked is in the step's result. A model that takes too long is stopped */
+  const unattended = async <V,>(f: (signal: AbortSignal) => Promise<V>): Promise<V & { denied: string[] }> => {
+    const denied: string[] = [], stop = new AbortController();
+    const watch = setInterval(() => {
+      for (const b of document.querySelectorAll<HTMLElement>('[data-action="desktop:approve"]')) {
+        const [id, allow] = JSON.parse(b.dataset.on ?? "[]") as [string, boolean];
+        if (!id || allow) continue;
+        denied.push(b.parentElement?.parentElement?.querySelector("pre")?.textContent?.slice(0, 120) ?? "?");
+        R.approve!(id, false);
+      }
+    }, 200);
+    const limit = setTimeout(() => stop.abort(), 3 * 60 * 1000);
+    try { return { ...(await f(stop.signal)), denied }; }
+    catch (e) { throw stop.signal.aborted ? new Error(`the model did not finish in 3 minutes (denied: ${JSON.stringify(denied)})`) : e; }
+    finally { clearInterval(watch); clearTimeout(limit); }
+  };
   const step = async (n: string, f: () => unknown) => {
     if (only.length && !only.includes(n)) { rep.steps[n] = "skipped"; return; }
     /* the step about to run, into DXTUTOR_SELFTEST_PROGRESS when it is set (outside the project: a new file in the
        tree would make the deploy's version check refuse a dirty tree): when the self-test hangs, its last line says where */
     await sh("sh", ["-c", '[ -n "$DXTUTOR_SELFTEST_PROGRESS" ] && printf "%s %s\\n" "$(date +%T)" "$1" >> "$DXTUTOR_SELFTEST_PROGRESS"; true', "_", n]).catch(() => undefined);
     const e0 = R.errors.length;
-    try { rep.steps[n] = await f(); } catch (e) { rep.steps[n] = "FAIL: " + ((e as Error) && (e as Error).message || e); }
+    /* a step that never ends would take the whole report with it: past the limit it fails, and the next one starts */
+    let bell: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, no) => { bell = setTimeout(() => no(new Error(`it did not end in ${STEP_LIMIT_MS / 60000} minutes`)), STEP_LIMIT_MS); });
+    try { rep.steps[n] = await Promise.race([Promise.resolve().then(f), late]); } catch (e) { rep.steps[n] = "FAIL: " + ((e as Error) && (e as Error).message || e); }
     /* a view that paints its tab late wrote over the file open since (L28): say it at the step that did it, not at the
        next one that paints the editor. Said once: the tab stays broken until the next one opens */
+    clearTimeout(bell);
     const tab = editorStore.tabs.find((t) => t.id === editorStore.currentTabId);
     const lost = tab?.kind === "file" && !document.getElementById("ed-hl");
     if (lost && !editorLost) R.errors.push(`the tab of ${tab.path} has no editor: another view painted over it (${document.querySelector("#ebody > *")?.className ?? "empty"})`);
@@ -849,24 +871,24 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         errBefore, errAfter: R.errors.length,
       };
     });
-    await step("llmLoop", async () => {
+    await step("llmLoop", () => unattended(async (signal) => {
       const seen: string[] = [];
-      const r = await desktopSample([{ role: "user", content: "list the files" }], { tools: [{ name: "list_files", description: "Lists files", inputSchema: { type: "object", properties: {} }, execute: async () => { seen.push("list_files"); return Object.keys(R.disk); } }] });
+      const r = await desktopSample([{ role: "user", content: "list the files" }], { tools: [{ name: "list_files", description: "Lists files", inputSchema: { type: "object", properties: {} }, execute: async () => { seen.push("list_files"); return Object.keys(R.disk); } }], signal });
       return { text: r.text, provider: r.provider, toolsRun: seen };
-    }).then(() => { if (String(rep.steps.llmLoop).startsWith("FAIL")) rep.steps.llmLoop = "skipped — no model reachable: " + String(rep.steps.llmLoop).slice(6, 90); });
+    })).then(() => { if (String(rep.steps.llmLoop).startsWith("FAIL")) rep.steps.llmLoop = "skipped — no model reachable: " + String(rep.steps.llmLoop).slice(6, 90); });
     // Done-when A: streaming + ferramentas na MESMA resposta. Arma uma ferramenta, pede ao
     // modelo prosa seguida de UM bloco dxaction, e confirma que `onText` cresceu de forma
     // incremental (tokens ao vivo) E que a ferramenta correu (toolsRun) na mesma volta.
-    await step("llmStreamTools", async () => {
+    await step("llmStreamTools", () => unattended(async (signal) => {
       const seen: string[] = [];
       const lens: number[] = [];
       const r = await desktopSample(
         [{ role: "user", content: "Primeiro escreve uma frase curta a dizer que vais listar os ficheiros. Depois, numa linha nova, emite EXACTAMENTE este bloco e mais nada a seguir:\n```dxaction\n{\"tool\":\"list_files\",\"input\":{}}\n```" }],
-        { tools: [{ name: "list_files", description: "Lista os caminhos dos ficheiros do workspace.", inputSchema: { type: "object", properties: {} }, execute: async () => { seen.push("list_files"); return Object.keys(R.disk); } }], onText: ({ text }) => lens.push(text.length) },
+        { tools: [{ name: "list_files", description: "Lista os caminhos dos ficheiros do workspace.", inputSchema: { type: "object", properties: {} }, execute: async () => { seen.push("list_files"); return Object.keys(R.disk); } }], onText: ({ text }) => lens.push(text.length), signal },
       );
       const incremental = lens.length > 1 && lens[lens.length - 1] >= lens[0];
       return { provider: r.provider, chunks: lens.length, incremental, toolsRun: seen, textLen: (r.text || "").length };
-    }).then(() => { if (String(rep.steps.llmStreamTools).startsWith("FAIL")) rep.steps.llmStreamTools = "skipped — no model reachable: " + String(rep.steps.llmStreamTools).slice(6, 110); });
+    })).then(() => { if (String(rep.steps.llmStreamTools).startsWith("FAIL")) rep.steps.llmStreamTools = "skipped — no model reachable: " + String(rep.steps.llmStreamTools).slice(6, 110); });
     // Done-when B: a superfície de delegação isolada (agent_task_*). submit → status(done,
     // patch não-vazio) num worktree de HEAD sem tocar na árvore de trabalho; depois
     // submit → cancel para provar o cancelamento. Corre sem modelo — é puro backend git.

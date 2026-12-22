@@ -392,3 +392,16 @@ só do auto-teste: quem abria um ficheiro depois do Commit Graph perdia o editor
 
 **Verifica-se:** `ui-app/tests/tab-host.test.ts`; e o auto-teste, depois de cada passo, regista um erro no passo que
 deixou um separador de ficheiro sem editor — o culpado, não o passo seguinte que tropeça nele.
+
+## L29 — Um passo que espera por uma pessoa leva o relatório inteiro do auto-teste
+
+**Aconteceu:** em 2026-12-22 o auto-teste inteiro parou no `llmLoop`, num Mac com o Ollama. O modelo local, a quem se
+pediu a lista dos ficheiros, pediu também `run_command` (`ls -la`); a app mostrou o cartão «permitir / recusar» e ninguém
+respondeu. A app só escreve o relatório no fim: 14 minutos parada e nem um resultado. Sem um modelo na máquina os passos
+`llm*` saltam, e nunca se via.
+
+**Regra:** num passo com um modelo a sério, o que ele pedir à pessoa é recusado e fica no resultado (`unattended`), e o
+modelo tem um limite (3 min). Qualquer passo que não acabe em 10 min falha (`STEP_LIMIT_MS`) e o seguinte começa.
+
+**Verifica-se:** `denied` no resultado do `llmLoop` e do `llmStreamTools`; para ver onde uma corrida está,
+`DXTUTOR_SELFTEST_PROGRESS=ficheiro`.
