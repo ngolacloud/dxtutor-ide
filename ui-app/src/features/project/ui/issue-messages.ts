@@ -86,7 +86,7 @@ export const PROJECT_ISSUE_MESSAGES = {
     reviewNoBranch: "The review needs a branch. Create one in «Development».",
     reviewApproved: "Approved",
     reviewWaiting: "Waiting for approval",
-    dod: "Definition of Done",
+    dod: "Definition of Done (DoD)",
     dodHint: "What every issue of this project meets before it is done.",
     // development
     devHint: "The branch, its commits and the files Co-Dev changed.",
@@ -189,7 +189,7 @@ export const PROJECT_ISSUE_MESSAGES = {
     reviewNoBranch: "A revisão precisa de um ramo. Cria-o em «Desenvolvimento».",
     reviewApproved: "Aprovada",
     reviewWaiting: "À espera de aprovação",
-    dod: "Definition of Done",
+    dod: "Definition of Done (DoD)",
     dodHint: "O que todas as issues deste projecto cumprem antes de estarem feitas.",
     devHint: "O ramo, os commits dele e os ficheiros que o Co-Dev mudou.",
     devNoBranch: "Sem ramo",

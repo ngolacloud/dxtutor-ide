@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { answeredCriteria, gwtSteps } from "../src/features/project/domain/criteria";
 import { missingText } from "../src/features/project/ui/issue-view";
-import { makeProjectView } from "../src/features/project/ui/view";
+import { makeProjectView, renderProject } from "../src/features/project/ui/view";
 import { parseProject } from "../src/features/project/domain/types";
 import type { ProjectService, ProjectState } from "../src/features/project/application/project-service";
 
@@ -60,5 +60,27 @@ describe("the panel across repaints", () => {
     paint();
     expect([sec("props").open, sec("review").open]).toEqual([false, true]);
     host.remove();
+  });
+});
+
+describe("the card and the panel say the same", () => {
+  const html = (over: Record<string, unknown> = {}) => {
+    const p = { ...project({ dodDone: [true, false], ...over }), dod: ["Tests pass", "Reviewed"] };
+    const host = document.createElement("div");
+    host.innerHTML = renderProject({ status: "ready", project: p, error: null, view: "board", selected: "P-1", detail: null, reports: null, filters: { q: "", quick: [], me: "" }, swim: "epic", prompt: null, drift: null, sprintPlan: null } as unknown as ProjectState, NOW);
+    return host;
+  };
+
+  it("counts the criteria and the Definition of Done apart, with the same numbers in both places", () => {
+    const h = html({ acceptance: [{ text: A, done: true }, { text: "prints ok", done: true }] });
+    expect([...h.querySelectorAll('.pj-card[data-on="P-1"] .pj-meta')].map((e) => e.textContent)).toEqual(["✓ 2/2", "DoD 1/2"]);
+    expect(h.querySelector(".pj-block h3 .pj-fold-s")!.textContent).toBe("2 of 2");
+    expect(h.querySelector('[data-sec="dod"] .pj-fold-s')!.textContent).toBe("1 of 2");
+  });
+
+  it("the back button names the column it goes to, on screen, in its tooltip and to a screen reader", () => {
+    const b = html().querySelector('[data-action="pj-move"][data-on="progress"]')!;
+    expect(b.textContent).toBe("← In Progress");
+    expect([b.getAttribute("title"), b.getAttribute("aria-label")]).toEqual(["Back to In Progress", "Back to In Progress"]);
   });
 });

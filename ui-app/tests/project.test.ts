@@ -64,7 +64,7 @@ describe("the snapshot and the board selectors", () => {
     expect(wipOf(p, p.issues, "accept")).toEqual({ count: 0, limit: null, over: false });
     expect(summary(p, NOW)).toEqual({ title: "Sprint 1", goal: "The lexer compiles", daysLeft: 7, points: 5, donePoints: 0 });
     expect(summary(parseProject(raw({ method: "kanban" }))!, NOW).title).toBe("Continuous flow");
-    expect(doneProgress(p.issues[0], p)).toEqual({ done: 2, total: 3 });
+    expect(doneProgress(p.issues[0], p)).toEqual({ criteria: { done: 1, total: 1 }, dod: { done: 1, total: 2 } });
   });
 
   it("names branches and finds keys; each method has its views", () => {

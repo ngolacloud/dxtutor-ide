@@ -9,7 +9,7 @@ import { esc } from "../../../core";
 import { translator } from "../../../app/i18n";
 import { NAVIGATOR_MESSAGE, pairState } from "../../../app/pair-state";
 import type { ProjectState } from "../application/project-service";
-import { METHOD_INFO, branchName, daysIn, nextState, prevState } from "../domain/board";
+import { METHOD_INFO, branchName, daysIn, doneProgress, nextState, prevState } from "../domain/board";
 import { answeredCriteria, gwtSteps } from "../domain/criteria";
 import type { IssueDrift } from "../domain/drift";
 import { approvalBlocker } from "../domain/gate";
@@ -48,7 +48,7 @@ function criterionText(text: string): string {
   return `<div class="pj-crit-t pj-gwt">${steps.map(([w, c]) => `<div><b>${esc(w)}</b> ${esc(c)}</div>`).join("")}</div>`;
 }
 
-function criteriaBlock(i: Issue): string {
+function criteriaBlock(i: Issue, p: Project): string {
   const { criteria, orphans } = answeredCriteria(i);
   const verdict = (met: boolean): string => `<span class="pj-verdict ${met ? "ok" : "bad"}">${met ? "✓" : "✕"} ${esc(t(met ? "met" : "notMet"))}</span>`;
   const proof = (id: string, evidence: string, met: boolean): string =>
@@ -65,7 +65,7 @@ function criteriaBlock(i: Issue): string {
   const old = orphans.length
     ? fold("orphans", t("orphans", { n: orphans.length }), "", t("orphansHint"), orphans.map((r) => `<div class="pj-crit"><div class="pj-crit-b">${criterionText(r.criterion)}${proof(`old-${r.index}`, r.evidence, r.met)}</div></div>`).join(""))
     : "";
-  const count = criteria.length ? t("criteriaCount", { done: criteria.filter((c) => c.done).length, total: criteria.length }) : "";
+  const count = criteria.length ? t("criteriaCount", { ...doneProgress(i, p).criteria }) : "";
   return `<section class="pj-block"><h3>${esc(vt("acceptance"))}<span class="pj-fold-s">${esc(count)}</span></h3><p class="pj-hint">${esc(t("criteriaHint"))}</p>
     ${rows ? `<div class="pj-crits">${rows}</div>` : ""}<input class="pj-input" placeholder="${esc(t("criteriaAdd"))}" data-action="pj-crit-add">${old}</section>`;
 }
@@ -209,7 +209,7 @@ export function issuePanel(st: ProjectState, p: Project, now: number): string {
   const coding = i.state === "todo" || i.state === "progress";
   const work = i.state === "done" ? "" : `<button class="pj-btn${coding ? " pri" : ""}" data-action="pj-work"${why ? " disabled" : ""}><span>${esc(t("work"))}</span></button>`;
   const forward = next ? `<button class="pj-btn${coding ? "" : " pri"}" data-action="pj-move" data-on="${next}" title="${esc(t("moveTo", { state: labels[next] }))}"><span>${esc(labels[next])} →</span></button>` : "";
-  const back = prev ? `<button class="pj-btn" data-action="pj-move" data-on="${prev}" title="${esc(t("moveBack", { state: labels[prev] }))}" aria-label="${esc(t("moveBack", { state: labels[prev] }))}">←</button>` : "";
+  const back = prev ? `<button class="pj-btn" data-action="pj-move" data-on="${prev}" title="${esc(t("moveBack", { state: labels[prev] }))}" aria-label="${esc(t("moveBack", { state: labels[prev] }))}"><span>← ${esc(labels[prev])}</span></button>` : "";
 
   const storyWritten = [i.storyAs, i.storyWant, i.storySo].some((x) => x.trim());
   const storySum = [storyWritten ? i.storyWant || i.storyAs : i.kind === "story" ? t("storyEmpty") : "", i.scope.length ? t("scopeSum", { n: i.scope.length }) : ""].filter(Boolean).join(" · ");
@@ -222,9 +222,9 @@ export function issuePanel(st: ProjectState, p: Project, now: number): string {
   const propsSum = [t(`k_${i.kind}` as Key), t(`p_${i.priority}` as Key), i.assignee || t("nobody")].join(" · ");
 
   const inReview = i.state === "review" || i.state === "accept";
-  const dodDone = p.dod.filter((_, k) => i.dodDone[k]).length;
+  const dp = doneProgress(i, p);
   const dod = p.dod.length
-    ? fold("dod", t("dod"), t("criteriaCount", { done: dodDone, total: p.dod.length }), t("dodHint"), p.dod.map((x, k) => check("pj-dod", String(k), !!i.dodDone[k], x)).join(""), inReview && dodDone < p.dod.length)
+    ? fold("dod", t("dod"), t("criteriaCount", { ...dp.dod }), t("dodHint"), p.dod.map((x, k) => check("pj-dod", String(k), !!i.dodDone[k], x)).join(""), inReview && dp.dod.done < dp.dod.total)
     : "";
 
   const d = st.detail;
@@ -246,10 +246,10 @@ export function issuePanel(st: ProjectState, p: Project, now: number): string {
       <div class="pj-issue-bar"><span class="pj-kind k-${i.kind}" title="${esc(t(`k_${i.kind}` as Key))}">${KIND_MARK[i.kind]}</span><span class="pj-key">${esc(i.key)}</span><span class="pj-pill s-${i.state}" title="${esc(t("inState", { n: daysIn(i, now) }))}">${esc(labels[i.state])}</span><span class="sp"></span>
         <button class="pj-icon" title="${esc(t("delete"))}" aria-label="${esc(t("delete"))}" data-action="pj-delete" data-on="${esc(i.key)}"><svg class="ico" viewBox="0 0 16 16"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.5 8.5h6l.5-8.5M7 7v3.5M9 7v3.5"/></svg></button><button class="pj-icon" title="${esc(t("close"))}" aria-label="${esc(t("close"))}" data-action="pj-close"><svg class="ico" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
       <textarea class="pj-issue-title" rows="1" aria-label="${esc(t("title"))}" data-action="pj-field" data-on="title">${esc(i.title)}</textarea>
-      <div class="pj-move">${work}<span class="sp"></span>${back}${forward}</div>${why && work ? `<p class="pj-hint">${esc(why)}</p>` : ""}
+      <div class="pj-move">${work}<div class="pj-steps">${back}${forward}</div></div>${why && work ? `<p class="pj-hint">${esc(why)}</p>` : ""}
     </header>
     <section class="pj-block"><textarea class="pj-desc" aria-label="${vt("whatAndWhy")}" data-action="pj-field" data-on="description" placeholder="${vt("whatAndWhy")}">${esc(i.description)}</textarea></section>
-    ${criteriaBlock(i)}
+    ${criteriaBlock(i, p)}
     ${processBlock(st, p, fmtDate)}
     ${readyBlock(i, p)}
     ${fold("story", t("story"), storySum, t("storyHint"), story, i.state === "todo" && i.missing.length > 0)}

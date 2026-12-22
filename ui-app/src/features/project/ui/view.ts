@@ -23,6 +23,7 @@ import {
   summary,
   viewsFor,
   wipOf,
+  type Progress,
   type View,
 } from "../domain/board";
 import { STATES, type Issue, type Project, type State } from "../domain/types";
@@ -35,6 +36,8 @@ const PRI_MARK: Record<string, string> = { high: "⬆", medium: "＝", low: "⬇
 
 function card(i: Issue, p: Project, now: number, open: boolean): string {
   const dp = doneProgress(i, p);
+  const count = (x: Progress, label: string, title: string): string =>
+    x.total ? `<span class="pj-meta${x.done === x.total ? " ok" : ""}" title="${esc(title)}">${label} ${x.done}/${x.total}</span>` : "";
   const commits = i.links.filter((l) => l.kind === "commit").length;
   return `<div class="pj-card k-${i.kind}${i.blocked ? " blocked" : ""}${i.cos === "expedite" ? " expedite" : ""}${open ? " sel" : ""}" draggable="true" data-action="pj-card" data-on="${esc(i.key)}">
     <div class="pj-card-top"><span class="pj-kind k-${i.kind}" title="${esc(i.kind)}">${KIND_MARK[i.kind]}</span><span class="pj-key">${esc(i.key)}</span>${
@@ -47,7 +50,7 @@ function card(i: Issue, p: Project, now: number, open: boolean): string {
       i.points !== null ? `<span class="pj-pts">${i.points}</span>` : ""
     }<span class="pj-age" title="days in this column">${daysIn(i, now)}d</span>${commits ? `<span class="pj-meta" title="commits">⎇ ${commits}</span>` : ""}${
       i.changeSets ? `<span class="pj-meta" title="Co-Dev change sets">✦ ${i.changeSets}</span>` : ""
-    }${dp.total ? `<span class="pj-meta${dp.done === dp.total ? " ok" : ""}" title="acceptance criteria and DoD">✓ ${dp.done}/${dp.total}</span>` : ""}<span class="sp"></span>${avatar(i.assignee)}${avatar(i.pair)}</div>
+    }${count(dp.criteria, "✓", vt("acceptance"))}${count(dp.dod, "DoD", "Definition of Done")}<span class="sp"></span>${avatar(i.assignee)}${avatar(i.pair)}</div>
   </div>`;
 }
 
