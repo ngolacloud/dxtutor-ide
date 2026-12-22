@@ -79,7 +79,9 @@ describe("cablagem das acções partilhadas (U5b)", () => {
 
   it("studio: o separador do catálogo escreve SCAT e o «Connect» alterna SLINK", async () => {
     const h = host(); w.VIEW.studio({ id: "studio", kind: "studio" }, h);
-    click(h.querySelector('[data-action="studio:cat"][data-on="gcp"]'));
+    const cat = h.querySelector<HTMLSelectElement>('[data-action="studio:cat"]')!;
+    cat.value = "gcp";
+    cat.dispatchEvent(new window.Event("change", { bubbles: true }));
     const SM = await import("../src/features/studio");
     expect(SM.SCAT).toBe("gcp");
     click(h.querySelector('[data-action="studio:link"]'));

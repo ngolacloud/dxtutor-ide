@@ -37,10 +37,12 @@ import { translator } from "../app/i18n";
 import { STUDIO_MESSAGES } from "./studio.messages";
 import { services } from "../app/services";
 import { STUDIO_DESKTOP_MESSAGES } from "./studio.desktop-messages";
+import { STUDIO_UI_MESSAGES } from "./studio.ui-messages";
 import { dxRun } from "./stack";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(STUDIO_MESSAGES);
 const txd = translator(STUDIO_DESKTOP_MESSAGES);
+const tu = translator(STUDIO_UI_MESSAGES);
 
 /* o ambiente com que o Studio compara o desenho (o drift): deste módulo desde a U7p2 do ADR-0004 (era window.DRIFT,
    que a infra criava); o arranque escolhe-o pelo setDrift */
@@ -85,7 +87,7 @@ function loadSD(): Design {
 
 /* estado do desenho (window-pure: residue+onclicks escrevem) + geometria dos nós */
 window.SD=emptyDesign();/* o separador do catálogo e o modo «Connect»: com dono aqui (U7j — eram window.SCAT/SLINK) */
-export let SCAT='aws';
+export let SCAT='app';/* um desenho começa pela aplicação: sem ela não há o que construir */
 export let SLINK:string|null=null;
 /* o nó seleccionado: só este módulo o lê (U7o — era window.SSEL) */
 let SSEL:string|null=null;
@@ -127,28 +129,38 @@ export function validateDesign(){const f:Array<[string,string]>=[],deg=(id:strin
   if(SD.nodes.filter(n=>TECH[n.tech].kind==='gateway').length>1)f.push(['w','More than one gateway: only the first one is published on port 8080.']);if(!SD.nodes.some(isApp))f.push(['e','The design has no application to build.']);return f;}
 
 /* ───── corpo da vista Studio (o VIEW.studio registado no fim compõe-no com o selector de drift) ───── */
-function renderStudioView(_t:unknown,host:HTMLElement){host.innerHTML=`<div class="studio"><div class="st-bar"><b style="font-size:14px">Studio</b><button class="mini" id="st-link" data-action="studio:link">${txt("connect")}</button><button class="mini" id="st-clear" title="Remove every component from this design" data-action="studio:clear">Clear design</button><span class="sp"></span><button class="mini pri" data-action="studio:genBacklog">Generate backlog &amp; delegate →</button><button class="mini run" data-action="studio:dxRun">▶ RUN</button></div>
-  <div class="st-main"><div class="st-cat" id="st-cat"></div><div class="st-canvas"><svg id="st-svg" viewBox="0 0 760 440" preserveAspectRatio="xMinYMin meet"></svg><p class="st-empty" id="st-empty">Empty design — add components from the catalog on the left.</p></div><div class="st-insp" id="st-insp"></div></div></div>`;
+function renderStudioView(_t:unknown,host:HTMLElement){host.innerHTML=`<div class="studio"><div class="st-bar"><button class="mini" id="st-link" data-action="studio:link">${txt("connect")}</button><span class="sp"></span><button class="mini st-quiet" id="st-clear" title="Remove every component from this design" data-action="studio:clear">Clear design</button><button class="mini st-run" data-action="studio:dxRun">▶ RUN</button><button class="mini pri" id="st-gen" data-action="studio:genBacklog">Generate backlog &amp; delegate →</button></div>
+  <div class="st-main"><div class="st-cat" id="st-cat"></div><div class="st-canvas"><svg id="st-svg" viewBox="0 0 760 440" preserveAspectRatio="xMinYMin meet"></svg><p class="st-empty" id="st-empty">${esc(tu("empty"))}</p></div><div class="st-insp" id="st-insp"></div></div></div>`;
   const s=$('#st-svg')!;s.onmousedown=e=>{const g=(e.target as Element).closest('[data-n]') as HTMLElement|null;if(!g){SSEL=null;if(SLINK!==null)SLINK='';drawStudio();return;}const id=g.dataset.n!,n=SD.nodes.find(x=>x.id===id)!,r=s.getBoundingClientRect(),k=760/r.width,ox=(e.clientX-r.left)*k-n.x,oy=(e.clientY-r.top)*k-n.y;let moved=false;
     if(SLINK!==null){if(SLINK==='')SLINK=id;else if(SLINK!==id){if(!SD.edges.some(x=>x[0]===SLINK&&x[1]===id))SD.edges.push([SLINK,id]);SLINK=null;saveSD();}drawStudio();return;}
     const now=Date.now();if(SCLICK.id===id&&now-SCLICK.t<380){sdDel(id);SCLICK.id=null;return;}SCLICK={id,t:now};SSEL=id;
     const mv=(ev:MouseEvent)=>{moved=true;n.x=Math.max(4,Math.min(760-NW-4,(ev.clientX-r.left)*k-ox));n.y=Math.max(4,Math.min(440-NH-4,(ev.clientY-r.top)*k-oy));drawStudio();},up=()=>{removeEventListener('mousemove',mv);removeEventListener('mouseup',up);if(moved)saveSD();};
     addEventListener('mousemove',mv);addEventListener('mouseup',up);drawStudio();e.preventDefault();};drawStudio();}
 function drawStudioBase(){const s=$('#st-svg');if(!s)return;const by=(id:string|null)=>SD.nodes.find(n=>n.id===id);
-  $('#st-cat')!.innerHTML=`<div class="st-tabs">${Object.entries(CLOUD).map(([k,c])=>`<button class="${SCAT===k?'on':''}" style="--c:${c.col}" title="${c.t}" data-action="studio:cat" data-on="${esc(k)}">${c.l}</button>`).join('')}</div><div class="st-ct">${CLOUD[SCAT].t}</div>${Object.entries(TECH).filter(([,T])=>T.cloud===SCAT).map(([k,T])=>`<button class="st-tech notr" data-action="studio:add" data-on="${esc(k)}" title="${T.local?'Runs locally as '+T.local:T.img||'Built from a generated Dockerfile'}"><span class="pdot" style="background:${CLOUD[T.cloud].col}"></span>${esc(T.n)}<i>＋</i></button>`).join('')}`;
+  /* um selector com o nome inteiro de cada fornecedor (eram cinco siglas de 9 px) e, por baixo, o que ele tem */
+  $('#st-cat')!.innerHTML=`<select class="inp" aria-label="${esc(tu("catalogue"))}" data-action="studio:cat">${Object.entries(CLOUD).map(([k,c])=>`<option value="${esc(k)}"${SCAT===k?' selected':''}>${esc(c.t)}</option>`).join('')}</select>${Object.entries(TECH).filter(([,T])=>T.cloud===SCAT).map(([k,T])=>{const [nm,sub]=T.n.split(' · ');return `<button class="st-tech notr" data-action="studio:add" data-on="${esc(k)}" title="${esc(T.n)} — ${esc(T.local?tu("runsLocally",{name:T.local}):T.img||tu("fromDockerfile"))}"><span class="nm">${esc(nm)}</span>${sub?`<small>${esc(sub)}</small>`:''}<i>＋</i></button>`;}).join('')}`;
   const edge=([a,b]:string[])=>{const A=by(a),B=by(b);if(!A||!B)return'';const ax=A.x+NW/2,ay=A.y+NH/2,bx=B.x+NW/2,by2=B.y+NH/2,dx=bx-ax,dy=by2-ay,k=Math.min(Math.abs(dx)?(NW/2+6)/Math.abs(dx):9,Math.abs(dy)?(NH/2+6)/Math.abs(dy):9),pl=A.st!=='ok'||B.st!=='ok';
     return `<line x1="${ax+dx*k}" y1="${ay+dy*k}" x2="${bx-dx*k}" y2="${by2-dy*k}" stroke="${pl?'var(--accent)':'var(--fg-muted)'}" stroke-width="1.6" ${pl?'stroke-dasharray="5 4"':''} marker-end="url(#ar${pl?'p':''})"/>`;};
   $('#st-empty')!.hidden=SD.nodes.length>0;
-  s.innerHTML=`<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--fg-muted)"/></marker><marker id="arp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker><pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="var(--guide)"/></pattern></defs><rect width="760" height="440" fill="url(#grid)"/>${SD.edges.map(edge).join('')}`+
+  /* sem componentes não há o que ligar, limpar ou transformar em backlog */
+  for(const id of ['#st-link','#st-clear','#st-gen']){const b=$(id) as HTMLButtonElement|null;if(b)b.disabled=!SD.nodes.length;}
+  s.innerHTML=`<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--fg-muted)"/></marker><marker id="arp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker></defs><rect width="760" height="440" fill="transparent"/>${SD.edges.map(edge).join('')}`+
    SD.nodes.map(n=>{const T=TECH[n.tech],C=CLOUD[T.cloud],pl=n.st==='plan',wip=n.st==='wip',on=SSEL===n.id||SLINK===n.id,cut=(x:string,m:number)=>x.length>m?x.slice(0,m-1)+'…':x;
-     return `<g data-n="${n.id}" transform="translate(${n.x} ${n.y})" style="cursor:${SLINK!==null?'crosshair':'grab'}"><rect width="${NW}" height="${NH}" rx="10" fill="var(--bg-elevated)" stroke="${on?'var(--accent)':pl?C.col:'var(--border-strong)'}" stroke-width="${on?2:1.3}" ${pl?'stroke-dasharray="6 4"':''}/><rect width="5" height="${NH-16}" y="8" rx="2.5" fill="${C.col}"/><text x="14" y="17" fill="${C.col}" font-size="8.5" font-weight="700" font-family="var(--font-mono)" letter-spacing=".6">${C.l}</text><text x="${NW-10}" y="17" text-anchor="end" fill="${pl?'var(--accent-hover)':wip?'var(--yellow)':'var(--green)'}" font-size="8.5" font-family="var(--font-mono)">${pl?'planned':wip?'in progress':'built'}</text><text x="14" y="34" fill="var(--fg)" font-size="12.5" font-weight="600" font-family="var(--font-ui)">${esc(cut(n.n,19))}</text><text x="14" y="49" fill="var(--fg-muted)" font-size="10" font-family="var(--font-ui)">${esc(cut(T.n,24))}</text></g>`;}).join('');
+     return `<g data-n="${n.id}" transform="translate(${n.x} ${n.y})" style="cursor:${SLINK!==null?'crosshair':'grab'}"><rect width="${NW}" height="${NH}" rx="6" fill="var(--bg-elevated)" stroke="${on?'var(--accent)':pl?C.col:'var(--border-strong)'}" stroke-width="${on?2:1.3}" ${pl?'stroke-dasharray="6 4"':''}/><text x="14" y="17" fill="${C.col}" font-size="9" font-weight="700" font-family="var(--font-mono)" letter-spacing=".6">${C.l}</text><text x="${NW-10}" y="17" text-anchor="end" fill="${pl?'var(--accent-hover)':wip?'var(--yellow)':'var(--green)'}" font-size="9" font-family="var(--font-ui)">${pl?'planned':wip?'in progress':'built'}</text><text x="14" y="34" fill="var(--fg)" font-size="12.5" font-weight="600" font-family="var(--font-ui)">${esc(cut(n.n,19))}</text><text x="14" y="49" fill="var(--fg-muted)" font-size="10" font-family="var(--font-ui)">${esc(cut(T.n,24))}</text></g>`;}).join('');
   const lb=$('#st-link');if(lb)lb.classList.toggle('pri',SLINK!==null);const n=by(SSEL),ins=$('#st-insp'),fd=validateDesign(),T=(n&&TECH[n.tech]) as TechInfo/* lido só com um nó seleccionado */;
   ins!.innerHTML=SLINK!==null?`<h3>${txt("connect2")}</h3><p>${SLINK===''?'Click the component that depends on another.':'Now click what it depends on.'}</p>`:n?`<h3>${txt("component")}</h3><label>${txt("name")}</label><input class="inp" style="margin:0 0 8px;width:100%" value="${esc(n.n)}" data-action="studio:name" data-on="${esc(n.id)}"><label>${txt("technology")}</label><select data-action="studio:tech" data-on="${esc(n.id)}">${Object.entries(CLOUD).map(([c,C])=>`<optgroup label="${C.t}">${Object.entries(TECH).filter(([,x])=>x.cloud===c).map(([k,x])=>`<option value="${k}"${n.tech===k?' selected':''}>${esc(x.n)}</option>`).join('')}</optgroup>`).join('')}</select>
     <div class="st-kv notr"><span>${isApp(n)?'build':'image'}</span><code>${esc(isApp(n)?'./'+appDir(n):T.img)}</code></div><div class="st-kv"><span>port</span><code>${T.port}</code></div>${T.local?`<div class="st-kv"><span>local</span><code class="notr">${esc(T.local)}</code></div>`:''}
     <label>${txt("status")}</label><select data-action="studio:status" data-on="${esc(n.id)}"><option value="plan"${n.st==='plan'?' selected':''}>${txt("planned")}</option><option value="wip"${n.st==='wip'?' selected':''}>${txt("inProgress")}</option><option value="ok"${n.st==='ok'?' selected':''}>${txt("built")}</option></select>
     <label>${txt("connections")}</label>${SD.edges.map((e,i)=>e[0]===n.id||e[1]===n.id?`<div class="st-e notr">${esc(by(e[0])!.n)} → ${esc(by(e[1])!.n)}<button data-action="studio:unlink" data-on="${i}">×</button></div>`:'').join('')||`<p>${txt("noConnections")}</p>`}<button class="mini" style="margin-top:10px" data-action="studio:del" data-on="${esc(n.id)}">${txt("deleteComponent")}</button>`
-    :`<h3>${txt("design")}</h3><p>${txt("eachComponentIsA")} <b>${txt("connect2")}</b> ${txt("toDrawDependenciesApp")}</p><p>${txt("theAssistantsReadThis")} <code>docker-compose.yml</code>${txt("kubernetesManifestsAndThe")}</p><h3 style="margin-top:14px">${txt("validation")}</h3>${fd.length?fd.map(x=>`<div class="st-f ${x[0]}"><span>${x[0]==='e'?'✖':'⚠'}</span><div>${esc(x[1])}</div></div>`).join(''):`<div class="st-f ok"><span>✓</span><div>${txt("theDesignIsConsistent")}</div></div>`}<div class="st-kv" style="margin-top:12px"><span>components</span><code>${SD.nodes.length}</code></div><div class="st-kv"><span>planned</span><code>${SD.nodes.filter(x=>x.st==='plan').length}</code></div>`;}
-function sdAdd(tech:string){const id='n'+rid(),k=SD.nodes.length,T=TECH[tech];SD.nodes.push({id,tech,n:T.n.split(' · ')[0].replace(/^(Amazon|Azure|Cloud|Microsoft|Apache) /,'')+' '+(k+1),x:575-(k%3)*14,y:30+(k%3)*128,st:'plan'});SSEL=id;saveSD();drawStudio();}
+    :`<h3>${txt("design")}</h3><p>${txt("eachComponentIsA")} <b>${txt("connect2")}</b> ${txt("toDrawDependenciesApp")}</p><p>${txt("theAssistantsReadThis")} <code>docker-compose.yml</code>${txt("kubernetesManifestsAndThe")}</p>${SD.nodes.length?`<h3 style="margin-top:14px">${txt("validation")}</h3>${fd.length?fd.map(x=>`<div class="st-f ${x[0]}"><span>${x[0]==='e'?'✖':'⚠'}</span><div>${esc(x[1])}</div></div>`).join(''):`<div class="st-f ok"><span>✓</span><div>${txt("theDesignIsConsistent")}</div></div>`}<div class="st-kv" style="margin-top:12px"><span>components</span><code>${SD.nodes.length}</code></div><div class="st-kv"><span>planned</span><code>${SD.nodes.filter(x=>x.st==='plan').length}</code></div>`:''}`;}
+/** O primeiro lugar livre do desenho, da esquerda para a direita (4 × 4): um componente novo tem de se ver. Eram três
+ *  lugares fixos à direita, fora da parte visível quando o Co-Dev está aberto. */
+export function freeSpot(nodes:{x:number;y:number}[]):{x:number;y:number}{
+  const at=(i:number)=>({x:24+(i%4)*182,y:24+Math.floor(i/4)*102});
+  for(let i=0;i<16;i++){const p=at(i);if(!nodes.some(n=>Math.abs(n.x-p.x)<NW+8&&Math.abs(n.y-p.y)<NH+8))return p;}
+  return at(nodes.length%16);
+}
+function sdAdd(tech:string){const id='n'+rid(),k=SD.nodes.length,T=TECH[tech];SD.nodes.push({id,tech,n:T.n.split(' · ')[0].replace(/^(Amazon|Azure|Cloud|Microsoft|Apache) /,'')+' '+(k+1),...freeSpot(SD.nodes),st:'plan'});SSEL=id;saveSD();drawStudio();}
 function sdDel(id:string){SD.nodes=SD.nodes.filter(n=>n.id!==id);SD.edges=SD.edges.filter(e=>e[0]!==id&&e[1]!==id);if(SSEL===id)SSEL=null;saveSD();drawStudio();}
 
 /* ───── design vs realidade / drift (ADR-0004, U4g6 — era a decoração do v6.ts) ─────
@@ -176,7 +188,7 @@ registerActions({
   'studio:dxRun': { click: () => void dxRun() },
   'studio:link': { click: () => { SLINK = SLINK === null ? '' : null; drawStudio(); } },
   'studio:clear': { click: () => { SD = emptyDesign(); SSEL = null; SLINK = null; save(); } },
-  'studio:cat': { click: (c) => { SCAT = c.on; drawStudio(); } },
+  'studio:cat': { change: (c) => { SCAT = c.value; drawStudio(); } },
   'studio:add': { click: (c) => sdAdd(c.on) },
   'studio:name': { change: (c) => { node(c.on).n = c.value; save(); } },
   'studio:tech': { change: (c) => { node(c.on).tech = c.value; save(); } },
