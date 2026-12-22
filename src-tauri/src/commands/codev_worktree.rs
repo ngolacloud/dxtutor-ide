@@ -12,9 +12,7 @@ use crate::codev_worktree as uc;
 
 /// A pasta das worktrees do Co-Dev (criada quando preciso).
 pub fn base(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    Ok(app
-        .path()
-        .app_local_data_dir()
+    Ok(crate::local_data_dir(app)
         .map_err(|e| format!("sem directório de dados: {e}"))?
         .join("worktrees"))
 }

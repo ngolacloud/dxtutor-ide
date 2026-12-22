@@ -267,6 +267,19 @@ pub(crate) fn ephemeral_web_store() -> bool {
     std::env::var_os("DXTUTOR_SELFTEST").is_some()
 }
 
+/// The app's local data folder: the Project base (`board.sqlite3`), the Co-Dev and agent worktrees, the integration
+/// worktrees, the IaC plans, the debugger's builds, the managed language servers. `DXTUTOR_DATA_DIR` replaces it (the
+/// same variable the window-less mode reads, `headless::data_dir`): `scripts/selftest.sh` gives each run its own, so a
+/// self-test never migrates or fills the person's base. Every caller goes through here, never `app_local_data_dir`.
+pub(crate) fn local_data_dir<R: tauri::Runtime, M: tauri::Manager<R>>(
+    app: &M,
+) -> tauri::Result<std::path::PathBuf> {
+    match std::env::var_os("DXTUTOR_DATA_DIR") {
+        Some(d) if !d.is_empty() => Ok(std::path::PathBuf::from(d)),
+        _ => app.path().app_local_data_dir(),
+    }
+}
+
 fn main_window(app: &tauri::App) -> tauri::Result<()> {
     let config = app
         .config()

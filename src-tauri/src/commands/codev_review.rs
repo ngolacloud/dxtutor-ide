@@ -17,9 +17,7 @@ use crate::place::Place;
 
 /// A pasta das worktrees temporárias de integração (`app_local_data_dir/integration/<repo>/<issue>`).
 pub(crate) fn ibase(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    Ok(app
-        .path()
-        .app_local_data_dir()
+    Ok(crate::local_data_dir(app)
         .map_err(|e| format!("sem directório de dados: {e}"))?
         .join("integration"))
 }

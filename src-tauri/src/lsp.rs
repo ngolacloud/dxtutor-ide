@@ -1474,7 +1474,7 @@ pub fn init(app: &AppHandle) {
     if let Ok(dir) = app.path().app_config_dir() {
         conf().lock().unwrap().dir = Some(dir);
     }
-    if let Ok(dir) = app.path().app_local_data_dir() {
+    if let Ok(dir) = crate::local_data_dir(app) {
         conf().lock().unwrap().managed = Some(dir.join(lspinstall::INSTALL_DIR));
     }
     lifecycle::spawn_reaper(app);

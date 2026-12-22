@@ -41,6 +41,7 @@ c.execute("INSERT INTO ItemTable VALUES (?, ?)", (sys.argv[2], sys.argv[3].encod
 mkdir -p "$W/st/a"; mkstore "$W/st/a/localstorage.sqlite3" dx2.dx-last-folder /home/ana/work/alpha
 mkstore "$W/st/a/localstorage.sqlite3" dx2.other x
 export DXTUTOR_SELFTEST_STORES="$W/st/*/localstorage.sqlite3"
+mkdir -p "$W/data"; export DXTUTOR_SELFTEST_DATA_DIRS="$W/data"
 python3 -I scripts/selftest-store.py snapshot "$W/before.json"
 grep -qF alpha "$W/before.json" && ko "snapshot guarda o valor (só o hash)" "$(cat "$W/before.json")" || ok "snapshot guarda só o hash do valor"
 store_check() { printf '%s' "$2" > "$W/r.json"; python3 -I scripts/selftest-store.py check "$W/before.json" "$W/r.json"
@@ -61,8 +62,31 @@ export DXTUTOR_SELFTEST_STORES="$W/nada/*.sqlite3"
 python3 -I scripts/selftest-store.py snapshot "$W/before.json"
 store_check "sem stores nesta máquina → diz-se → 0" '{"errors":[],"stepErrors":{},"steps":{"webStore":{"webStore":"ephemeral"}}}' 0 "none on this machine"
 rm -f "$W/before.json"
-store_check "sem leitura de antes → FAIL (nada o prova) → 1" '{"errors":[],"stepErrors":{},"steps":{"webStore":{"webStore":"ephemeral"}}}' 1 "not read before the run"
-unset DXTUTOR_SELFTEST_STORES
+store_check "sem leitura de antes → FAIL (nada o prova) → 1" '{"errors":[],"stepErrors":{},"steps":{"webStore":{"webStore":"ephemeral"}}}' 1 "nothing was read before the run"
+# the person's local data (the Project base): the «dataDir» step — its schema and its rows for temporary folders
+mkbase() { python3 -I -c '
+import sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+c.execute("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)")
+c.execute("CREATE TABLE IF NOT EXISTS projects (root TEXT PRIMARY KEY, name TEXT)")
+c.execute("INSERT INTO schema_version VALUES (?)", (int(sys.argv[2]),))
+if len(sys.argv) > 3: c.execute("INSERT INTO projects VALUES (?, ?)", (sys.argv[3], "p"))
+c.commit()' "$@"; }
+rm -f "$W/data/board.sqlite3"; mkbase "$W/data/board.sqlite3" 24 /home/ana/work/alpha
+python3 -I scripts/selftest-store.py snapshot "$W/before.json"
+D='{"errors":[],"stepErrors":{},"steps":{"dataDir":{"own":true}}}'
+store_check "base igual → «dataDir» diz «unchanged» → 0" "$D" 0 "schema 24 · 0 rows for temporary folders): unchanged"
+mkbase "$W/data/board.sqlite3" 24 /home/ana/work/beta
+store_check "a pessoa trabalha noutra pasta real → 0" "$D" 0 "unchanged"
+mkbase "$W/data/board.sqlite3" 24 /tmp/tmp.selftest
+store_check "um projecto numa pasta temporária → FAIL → 1" "$D" 1 "0 rows for temporary folders → schema 24 · 1 rows"
+python3 -I scripts/selftest-store.py snapshot "$W/before.json"
+mkbase "$W/data/board.sqlite3" 25
+store_check "a base migrou para um schema novo → FAIL → 1" "$D" 1 "→ schema 25"
+store_check "dataDir skipped → não mexe" '{"errors":[],"stepErrors":{},"steps":{"dataDir":"skipped"}}' 0 '"skipped"'
+rm -f "$W/before.json"
+store_check "dataDir sem leitura de antes → FAIL → 1" "$D" 1 "nothing was read before the run"
+unset DXTUTOR_SELFTEST_STORES DXTUTOR_SELFTEST_DATA_DIRS
 
 # As opções que se decidem antes de compilar (nada compila nem abre janela).
 list=$(sh scripts/selftest.sh --list); rc=$?

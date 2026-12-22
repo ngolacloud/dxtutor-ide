@@ -665,9 +665,7 @@ pub async fn codev_plugin_fetch(
     path: Option<String>,
     git_ref: Option<String>,
 ) -> Result<crate::codev_plugins::Fetched, String> {
-    let staging = app
-        .path()
-        .app_local_data_dir()
+    let staging = crate::local_data_dir(&app)
         .map_err(|e| e.to_string())?
         .join("plugin-staging");
     mcp_blocking(move || {

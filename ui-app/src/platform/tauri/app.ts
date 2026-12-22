@@ -14,6 +14,10 @@ export interface AppInfo {
   pairtest?: string;
   /** «ephemeral»: this run's web storage lives in memory only (the self-test); «persistent» otherwise */
   webStore?: "ephemeral" | "persistent";
+  /** the local data folder (the Project base `board.sqlite3`, the worktrees…) */
+  dataDir?: string;
+  /** `DXTUTOR_DATA_DIR` chose it (the self-test's own folder), not the app's default */
+  dataDirFromEnv?: boolean;
 }
 
 export const appClient = (inv: Invoker = invoke) => ({

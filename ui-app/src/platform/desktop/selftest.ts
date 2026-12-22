@@ -300,6 +300,18 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (LS.get("dx-last-folder", "") !== R.root) throw new Error("dx-last-folder is not this run's folder");
       return { webStore: R.info.webStore, recent: recent.length };
     });
+    /* the same for the Project base and the other local data (worktrees, plans, builds): the run has its own folder
+       (`DXTUTOR_DATA_DIR`, set by `scripts/selftest.sh`), so it never migrates the person's base to a newer schema nor
+       fills it with its temporary projects (2026-12-22: a newer branch's run left it at a schema an older app refuses).
+       `selftest-store.py` checks the person's base from outside, before and after */
+    await step("dataDir", async () => {
+      const dir = R.info.dataDir ?? "";
+      if (!R.info.dataDirFromEnv || !dir) throw new Error(`the local data folder is the app's default (${dir || "unknown"}): this run writes the person's Project base`);
+      await projectClient().load(R.root as string);
+      const base = (await sh("sh", ["-c", 'test -f "$1/board.sqlite3" && echo yes || echo no', "_", dir])).stdout.trim();
+      if (base !== "yes") throw new Error(`the Project base is not in ${dir}`);
+      return { own: true, base: "board.sqlite3" };
+    });
     await step("autosave", async () => { writeFile(ROOT + "notes/selftest.txt", "written by the IDE\n"); flushSave(); await idle(); return (await sh("cat", ["notes/selftest.txt"])).stdout.trim(); });
     await step("commit", async () => { const c = commit("test: commit from the desktop IDE"); await idle(); await idle(); return { virtual: !!c, head: (await git("log", "-1", "--format=%s")).stdout.trim(), graph: GIT.order.length }; });
     await step("gitflow", async () => {
