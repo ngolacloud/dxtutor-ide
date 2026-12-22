@@ -68,7 +68,7 @@ export function buildMenus(){MENUS.length=0;MENUS.push(
   {t:'Run',items:[{l:'Run Project…',act:()=>goPane('run')},{l:'Run Tests',act:()=>goPane('test')}]},
   {t:'Co-Dev',get items(){return[{l:tcm('toggleChatMenu'),k:'Ctrl+L',act:()=>toggleChat()},{l:tmn('focusTheConversation'),act:()=>focusAgent()},{l:tmn('newConversation'),act:newChat},{l:tmn('runCheckpointsAndPermissions'),act:openCodevRun},{l:tmn('chooseModelDots'),act:pickModel},{sep:1},...Object.entries(MODES).map(([k,m])=>({l:'Modo '+m.l,on:k===agentStore.mode,act:()=>setMode(k)})),{sep:1},{l:tmn('missionManager'),act:openManager},{l:tmn('projectKnowledge'),act:()=>goPane('codev')},{l:tmn('coDevSettings'),act:openSettings}];}},
   {t:'Terminal',items:[{l:tmn('showTerminal'),k:'Ctrl+`',act:()=>setPanelTab('terminal')},{l:tmn('clear'),act:()=>termClear()}]},
-  {t:'Help',items:[{l:tmn('welcome'),act:cmd('Ajuda: Bem-vindo')},{l:'O que mudou e porquê',act:openAnalysis},{l:tmn('keyboardShortcuts'),act:openSettings},{sep:1},{l:tmn('about'),act:()=>toast(tcm('about'))}]});}
+  {t:'Help',items:[{l:tmn('welcome'),act:cmd('Ajuda: Bem-vindo')},{l:'O que mudou e porquê',act:openAnalysis},{l:tmn('keyboardShortcuts'),act:()=>openSettings('shortcuts')},{sep:1},{l:tmn('about'),act:()=>toast(tcm('about'))}]});}
 
 /* ───── Tutor ───── */
 

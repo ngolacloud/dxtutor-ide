@@ -151,17 +151,22 @@ The symptom, from the human: $ARGUMENTS
 failing case: a test that fails is best (`run_tests`, or `bash` for one test). If it does not fail, say so and ask \
 the person (`ask_human`) for what is missing — never fix what you could not reproduce.
 2. Hypotheses. Write two or three possible causes, most likely first, each with what would prove or refute it.
-3. Look inside with the `debug` tool (the real debugger, inside the sandbox): one Rust test by its name (`test`), \
-or a program you built with debug info (`program`, after `bash`: `cargo build`, `cc -g -O0`, `go build -gcflags=all=\"-N -l\"`). \
-Put breakpoints where a hypothesis says the state goes wrong — a `condition` to stop only on the bad case, \
-`functions: [\"rust_panic\"]` to stop where a Rust panic starts — and `expressions` for the values that decide \
-(lldb's C-like syntax: a Rust slice or Vec is `v.data_ptr[0]` and `v.length`). \
-Each call is one run: read the stack and the locals, then call again with better breakpoints. If `debug` is not \
-available (no lldb-dap, or an older conversation), say so and use prints in a test instead.
+3. Look inside. With the `debugger` tool you drive the IDE's own debugger — the Run and Debug session the person \
+watches (F5): `break` where a hypothesis says the state goes wrong (a `condition` to stop only on the bad case), \
+`start` one Rust test by its `test` name or a `target` (`state` lists them; the person approves the launch), then \
+read the stop, `step` over/into/out, `frame` up the stack, `eval` the values that decide (lldb's C-like syntax: a \
+Rust slice or Vec is `v.data_ptr[0]` and `v.length`), `continue` to the next stop, and `stop` when you have the \
+evidence. Say in one line what you are checking before each step: the person follows it in their editor. \
+With the `debug` tool instead (the real debugger, inside the sandbox): one Rust test by its name (`test`), \
+or a program you built with debug info (`program`, after `bash`: `cargo build`, `cc -g -O0`, `go build -gcflags=all=\"-N -l\"`), \
+breakpoints with a `condition`, `functions: [\"rust_panic\"]` to stop where a Rust panic starts, and `expressions` \
+for the values that decide; each call is one run: read the stack and the locals, then call again with better \
+breakpoints. If neither is available (no lldb-dap, or an older conversation), say so and use prints in a test instead.
 4. State the cause in one or two sentences, with the evidence (the stop, the value, the line).
 5. Fix it in the editor: `edit`/`edit_lines` only on the lines that change, with a test that failed before and \
 passes now (the case from step 1).
-6. Verify: `run_tests` (all of them), and `debug` again on the case when the state matters. Then a short summary: \
+6. Verify: `run_tests` (all of them), and the debugger again on the case when the state matters (with the \
+`debugger`: `start` it again after the fix — the stop that was wrong is right now). Then a short summary: \
 symptom, cause and evidence, the fix, the test that guards it.";
 
 pub const PRICING_COMMAND: &str = "pricing";
@@ -928,6 +933,7 @@ mod tests {
         assert!(
             dbg.contains("The symptom, from the human: the total is wrong with 3 items")
                 && dbg.contains("`debug` tool")
+                && dbg.contains("`debugger` tool")
                 && dbg.contains("rust_panic")
                 && dbg.contains("never fix what you could not reproduce")
         );
