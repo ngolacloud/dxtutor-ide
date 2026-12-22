@@ -132,7 +132,7 @@ describe("as vistas", () => {
     const host = document.createElement("div");
     host.innerHTML = renderHood(t as never, f.h.hood(), true);
     expect(host.querySelector('.hd-l.sel[data-on="2"]')).not.toBeNull();
-    expect(host.querySelector(".hd-l.has")?.getAttribute("style")).toContain("--hd-heat:1.00");
+    expect(host.querySelector(".hd-l.has")?.getAttribute("data-sty-heat")).toBe("1.00");
     expect(host.querySelector(".hd-code")?.textContent).toContain("xor %rsi,%rax");
     expect(host.querySelectorAll(".hd-bar")).toHaveLength(4);
     expect(host.querySelector(".hd-spark polyline")).not.toBeNull();

@@ -45,6 +45,7 @@ import { completeExercise } from "./learn/application/complete-exercise";
 import { tauriLearnComplete } from "./learn/infrastructure/legacy-bridge";
 import { LEARN_ASSIST_MESSAGES } from "./learn/ui/assist-messages";
 import { editorOverlay } from "../app/editor-overlay";
+import { applyDrawnStyles } from "../app/drawn-styles";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(LEARN_MESSAGES);
 const tt = translator(LEARN_TRACK_MESSAGES);
@@ -386,7 +387,7 @@ function ltRes(){hydrateLT();const f=ltFind(LTS.cur),el=$('#lt-res'),go=$('#lt-g
   if(ltIsLesson(s)){h+=lessonHtml(lbView(s),s.title,s.intro,s.blocks)+`<div><button class="mini pri" data-action="learn:go">Continue →</button></div>`;go.textContent='Continue →';}
   else if(s.kind==='concept'){h+=`<div class="lt-card notr"><h2>${esc(s.title)}</h2>${md(s.body)}</div>`;go.textContent='Continue →';}
   else if(s.kind==='drill'){const d=drillState(s),hide=s.placeholder_policy!=='shown'&&!LTS.show[dk(s.id)]&&!done;if(d.all&&!done){LTS.done[dk(s.id)]=1;saveLT();if(PANE==='tutor')RP.tutor();}const fin=ltDone(s.id);
-    h+=`<div class="lt-card"><h2 class="notr">${esc(s.title)}</h2><div class="notr">${md(s.prompt)}</div><div class="lt-prog"><span class="lp-bar" style="flex:1;margin:0"><i style="width:${d.total?d.n/d.total*100:0}%"></i></span><span>${d.n}/${d.total} lines</span>${hide?`<button class="mini" data-action="learn:showTarget" data-on="${esc(dk(s.id))}">Show target</button>`:''}</div>
+    h+=`<div class="lt-card"><h2 class="notr">${esc(s.title)}</h2><div class="notr">${md(s.prompt)}</div><div class="lt-prog"><span class="lp-bar u-grow u-m0"><i data-sty-w="${d.total?d.n/d.total*100:0}%"></i></span><span>${d.n}/${d.total} lines</span>${hide?`<button class="mini" data-action="learn:showTarget" data-on="${esc(dk(s.id))}">Show target</button>`:''}</div>
       <div class="lt-target notr">${d.T.map((l:string,i:number)=>{if(d.blank[i])return '<div class="tl gap"></div>';const cur=d.cur===i;return `<div class="tl${d.ok[i]?' ok':cur?' cur':''}"><span class="n">${d.ok[i]?'✓':d.num[i]}</span><div><code>${hide&&!d.ok[i]?'· · ·':hlLine(l,ltExt())||'&nbsp;'}</code>${(d.ok[i]||cur)&&s.line_comments&&s.line_comments[i]?`<small>${md(s.line_comments[i]).replace(/^<p>|<\/p>$/g,'')}</small>`:''}</div></div>`;}).join('')}</div></div>`;
     if(fin)h+=`<div class="lt-card ok"><h3>✓ It matches</h3><div class="notr">${md(s.explanation)}</div><p class="lt-note">The desktop app now runs the program and shows its real output.</p></div>`;go.textContent=fin?'Continue →':'Check ▷';}
   else{
@@ -404,7 +405,7 @@ function ltRes(){hydrateLT();const f=ltFind(LTS.cur),el=$('#lt-res'),go=$('#lt-g
         /* Num projecto a solução são ficheiros e não há complexidade a mostrar. */
         h+=`<div class="lt-card"><h3>${txt("referenceSolution")}</h3>${gb.time||gb.space?`<div class="lt-cx"><span>time <b>${esc(gb.time)}</b></span><span>space <b>${esc(gb.space)}</b></span></div>`:''}${gb.solution?codePre(gb.solution.replace(/\n$/,''),ltExt()):''}${Object.keys(gf).map(rel=>`<div class="lt-gfile notr">${esc(rel)}</div>${codePre(gf[rel].replace(/^\n/,'').replace(/\n$/,''),(rel.split('.').pop()||'').toLowerCase())}`).join('')}<div class="notr">${md((currentLocale()==='ptAO'&&gb.justification_pt)||gb.justification)}</div></div>`;}}
     go.textContent=!open?'Continue →':LT_GRADING?'Grading…':'Submit ▷';}
-  h+=`<div class="lt-help"><button class="mini" data-action="learn:ask">${txt("askTheTutor")}</button><span>${txt("theTutorExplainsAnd")}</span></div>`;const top=el.scrollTop;el.innerHTML=h;el.scrollTop=top;}
+  h+=`<div class="lt-help"><button class="mini" data-action="learn:ask">${txt("askTheTutor")}</button><span>${txt("theTutorExplainsAnd")}</span></div>`;const top=el.scrollTop;el.innerHTML=h;applyDrawnStyles(el);el.scrollTop=top;}
 function ltGo(){const{s}=ltFind(LTS.cur)!,seq=ltSeq(),nx=seq[seq.findIndex((x:Step)=>x.id===s.id)+1];
   if(s.kind==='concept'&&!ltDone(s.id)){LTS.done[dk(s.id)]=1;saveLT();}
   else if(s.kind==='drill'&&!ltDone(s.id)){const d=drillState(s);toast(`${d.n} of ${d.total} lines match — keep typing`);ltRes();return;}
@@ -466,7 +467,7 @@ function wantsCompletion(q:string):boolean{hydrateLT();if(cur!=='lt'||!LTS.lang|
 function completeOpen(say:(text:string)=>void):Promise<void>{const f=ltFind(LTS.cur);if(f)say(ta("chatStarted",{title:f.s.title}));return ltComplete(say);}
 function ltAsk(){const{s}=ltFind(LTS.cur)!;agentStore.persona='tutor';agentPill();focusAgent(true);
   if(SAMPLE&&PROV.claude.on){ACTIVE='claude';updateAgentUI();liveChat(`I am on the ${s.kind} step "${s.title}" of the course "${course().title}". Help me move forward without giving me the solution.\nMy current code:\n${FS[ltPath(s)].content||'(empty)'}`);}
-  else{user(`Tutor, I need help with "${s.title}".`);card('tutor',`<div class="notr">${md(s.intro)}</div><p style="color:var(--fg-dim)">${txt("withClaudeLiveThe")}</p>`);}}
+  else{user(`Tutor, I need help with "${s.title}".`);card('tutor',`<div class="notr">${md(s.intro)}</div><p class="u-dim">${txt("withClaudeLiveThe")}</p>`);}}
 
 /* ── publicar no window: tutor.ts/visualizer.ts/v5.ts e os shims de app.ts lêem por global ── */
 /* o `openLesson` já não se publica (U7p10): a paleta e o menu importam-no; o `nextLesson` (devolvia sempre [0,0]) saiu. */

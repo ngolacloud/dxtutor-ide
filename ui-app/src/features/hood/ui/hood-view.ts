@@ -19,7 +19,7 @@ function sourcePanel(h: HoodState): string {
   const heat = heatByLine(h.lang === "rust" ? h.lineAsm?.lines ?? [] : h.bytecode?.lines ?? []);
   return `<div class="hd-src notr">${h.text.split("\n").map((l, i) => {
     const n = i + 1, k = heat.get(n) ?? 0;
-    return `<div class="hd-l${h.selected === n ? " sel" : ""}${k ? " has" : ""}" style="--hd-heat:${k.toFixed(2)}" data-action="hd-line" data-on="${n}"><span class="hd-n">${n}</span><span class="hd-c">${esc(l) || " "}</span></div>`;
+    return `<div class="hd-l${h.selected === n ? " sel" : ""}${k ? " has" : ""}" data-sty-heat="${k.toFixed(2)}" data-action="hd-line" data-on="${n}"><span class="hd-n">${n}</span><span class="hd-c">${esc(l) || " "}</span></div>`;
   }).join("")}</div>`;
 }
 
@@ -70,7 +70,7 @@ function growthCard(t: T, h: HoodState, canAsk: boolean): string {
   else if (g) {
     const mx = Math.max(...g.samples.map((s) => s.ms), 0.001);
     body = (g.ok ? `<div class="hd-fit"><b>${esc(t("fit", { o: g.bigO ?? "?" }))}</b> · ${t("r2", { r: (g.rSquared ?? 0).toFixed(3) })} · ${esc(t("confidence", { c: g.confidence ?? "" }))}${canAsk ? " " + btn("hd-ask-growth", t("askGrowthBtn"), "", "btn ghost hd-ai") : ""}</div>` : "")
-      + (g.samples.length ? `<div class="hd-bars">${g.samples.map((s) => `<div class="hd-bar"><span class="notr">${s.n}</span><i style="width:${Math.max(2, (s.ms / mx) * 100).toFixed(1)}%"></i><b>${fmtMs(s.ms)}</b></div>`).join("")}</div>` : "")
+      + (g.samples.length ? `<div class="hd-bars">${g.samples.map((s) => `<div class="hd-bar"><span class="notr">${s.n}</span><i data-sty-w="${Math.max(2, (s.ms / mx) * 100).toFixed(1)}%"></i><b>${fmtMs(s.ms)}</b></div>`).join("")}</div>` : "")
       + (g.notes ? `<pre class="hd-err notr">${esc(g.notes)}</pre>` : "");
   }
   return `<div class="hd-card"><div class="hd-ct">${t("growth")}</div><div class="hd-meta">${t("growthHelp")}</div><div class="hd-row"><input class="inp notr" data-action="hd-sizes" value="${esc(h.sizes)}">${btn("hd-growth", t("measureGrowth"), "", "btn ghost", h.busy.growth)}</div>${body}</div>`;

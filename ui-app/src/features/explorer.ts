@@ -38,6 +38,7 @@ import { services } from "../app/services";
 import { PATH_DRAG, pathDragData } from "../app/drag";
 import { drawTimeline } from "./scm";
 import { languageForName, serverOf } from "./lsp/domain/registry";
+import { applyDrawnStyles } from "../app/drawn-styles";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(EXPLORER_MESSAGES);
 const txd = translator(EXPLORER_DESKTOP_MESSAGES);
@@ -54,7 +55,7 @@ function renderLevel(obj:Record<string,ExplorerNode>,host:HTMLElement,depth:numb
     const expand=(o:boolean)=>{row.classList.toggle('open',o);kids.style.display=o?'block':'none';(row.querySelector('.ic') as HTMLElement).innerHTML=svg(o?'folderOpen':'folder');
       if(node.dpath){if(o)workspaceStore.openDirs.add(node.dpath);else workspaceStore.openDirs.delete(node.dpath);}else node.open=o;
       if(o&&!built){built=true;if(node.children&&Object.keys(node.children).length)renderLevel(node.children,kids,depth+1,path.concat(name));
-        else kids.insertAdjacentHTML('beforeend',`<div class="sec-empty" style="padding:2px 0 2px ${pad+28}px">${txd("emptyFolder")}</div>`);}};
+        else kids.insertAdjacentHTML('beforeend',`<div class="sec-empty x-none" data-sty-pl="${pad+28}px">${txd("emptyFolder")}</div>`),applyDrawnStyles(kids);}};
     kids.style.display='none';row.onclick=e=>{e.stopPropagation();sel(row);expand(!row.classList.contains('open'));};if(open)expand(true);
   }else row.onclick=e=>{e.stopPropagation();if(node.path)openPath(node.path);};});}
 export function buildExplorer(){const host=$('#exp-sections');if(!host)return;host.innerHTML='';
@@ -127,7 +128,7 @@ function outlineOf(p: string): OutSym[] | null {
   return c ? c.syms : null;
 }
 function drawOutline(){const o=$('#outline');if(!o)return;const t=tabOf(cur),sy=t&&t.path?outlineOf(t.path):[];
-  o.innerHTML=sy===null?`<div class="sec-empty">${txd('readingSymbols')}</div>`:sy.length?sy.map(s=>`<div class="s-hit" style="padding-left:${16+(s.d??0)*12}px" data-on="${s.line}"><span style="color:var(--accent-hover)">${esc(s.k.startsWith('#')?'§':s.k)}</span><span>${esc(s.n)}</span></div>`).join(''):t&&t.path?'<div class="sec-empty">Sem símbolos neste ficheiro.</div>':`<div class="sec-empty">${txt("openAFileTo")}</div>`;}
+  o.innerHTML=sy===null?`<div class="sec-empty">${txd('readingSymbols')}</div>`:sy.length?sy.map(s=>`<div class="s-hit" data-sty-pl="${16+(s.d??0)*12}px" data-on="${s.line}"><span class="u-accent-h">${esc(s.k.startsWith('#')?'§':s.k)}</span><span>${esc(s.n)}</span></div>`).join(''):t&&t.path?'<div class="sec-empty">Sem símbolos neste ficheiro.</div>':`<div class="sec-empty">${txt("openAFileTo")}</div>`;applyDrawnStyles(o);}
 /* clicar num símbolo vai para a linha (sem onclick inline; o #outline é recriado pelo buildExplorer) */
 document.addEventListener('click',(e)=>{const h=(e.target as HTMLElement|null)?.closest<HTMLElement>('#outline .s-hit[data-on]');if(h)services.editor!.gotoLine(+(h.dataset.on as string));});
 /** `prefix`: a pasta onde fica (relativa à raiz, com `/` no fim) — o «New File…» do botão direito de uma pasta. */

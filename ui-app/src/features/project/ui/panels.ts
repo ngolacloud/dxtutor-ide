@@ -76,7 +76,7 @@ function releases(p: Project): string {
       const done = items.filter((i) => i.state === "done").length;
       const pct = items.length ? Math.round((done / items.length) * 100) : 0;
       return `<div class="pj-rel"><div><b>v${esc(r.version.replace(/^v/, ""))}</b><div class="pj-dim">${fmt(r.date)}</div></div>
-        <div class="pj-relbar"><div class="pj-relfill" style="width:${pct}%"></div></div>
+        <div class="pj-relbar"><div class="pj-relfill" data-sty-w="${pct}%"></div></div>
         <div><span>${esc(r.goal)}</span><div class="pj-dim">${r.epic ? `${esc(r.epic)} · ${done}/${items.length} done` : "no epic linked"}</div></div>
         <button class="pj-icon" title="Delete" data-action="pj-rel-del" data-on="${esc(r.version)}">✕</button></div>`;
     })
