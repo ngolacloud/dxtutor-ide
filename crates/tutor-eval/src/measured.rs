@@ -26,7 +26,7 @@ use crate::runner::{
     PROBE_LIMITS, PROBE_TIMEOUT,
 };
 #[cfg(unix)]
-use crate::runner::{install_hardening, read_lossy, POLL_INTERVAL};
+use crate::runner::{install_hardening, over_memory, over_memory_note, read_lossy, POLL_INTERVAL};
 
 /// Número de linhas a que truncamos cada representação do pipeline (IR/asm).
 const PIPELINE_MAX_LINES: usize = 600;
@@ -276,6 +276,7 @@ fn run_measured_binary(bin: &Path, root: &Path) -> Result<MeasuredOutcome> {
         });
     }
 
+    let mut note = String::new();
     let timed_out = loop {
         let ret = unsafe {
             libc::wait4(
@@ -307,6 +308,14 @@ fn run_measured_binary(bin: &Path, root: &Path) -> Result<MeasuredOutcome> {
                 );
             }
             break true;
+        }
+        // O tecto de memória no macOS, onde o `RLIMIT_AS` não existe. O ciclo reapa-o a seguir, morto
+        // pelo sinal.
+        if note.is_empty() && over_memory(pid, &PROBE_LIMITS) {
+            unsafe {
+                libc::killpg(pid, libc::SIGKILL);
+            }
+            note = over_memory_note(&PROBE_LIMITS);
         }
         // Amostra enquanto o processo vive (melhor-esforço: se `statm` já sumiu
         // porque o processo saiu entre o wait4 e a leitura, simplesmente ignora).
@@ -361,7 +370,7 @@ fn run_measured_binary(bin: &Path, root: &Path) -> Result<MeasuredOutcome> {
             PROBE_TIMEOUT.as_secs()
         )
     } else {
-        read_lossy(&err_path)
+        read_lossy(&err_path) + &note
     };
 
     Ok(MeasuredOutcome {
@@ -622,6 +631,22 @@ fn run_measured_binary(bin: &Path, root: &Path) -> Result<MeasuredOutcome> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A execução medida tem o seu próprio ciclo de espera: o tecto de memória vale lá também.
+    #[test]
+    fn a_execucao_medida_contem_uma_bomba_de_memoria() {
+        let (run, tel) = run_rust_snippet_measured(
+            "fn main() {\n    let n = std::hint::black_box(8usize << 30);\n    let mut v: Vec<u8> = Vec::with_capacity(n);\n    v.resize(n, 1u8);\n    std::hint::black_box(v[n - 1]);\n}\n",
+        )
+        .expect("o sandbox devia arrancar");
+        assert!(!run.ok && tel.exit_code != 0, "{run:?} {tel:?}");
+        #[cfg(target_os = "macos")]
+        assert!(
+            run.stderr.contains("limite de memória (1024 MiB)"),
+            "{}",
+            run.stderr
+        );
+    }
 
     #[test]
     #[ignore = "compila e corre um cargo/rustc aninhado; lento"]

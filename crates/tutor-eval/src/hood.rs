@@ -50,13 +50,15 @@ fn tool(name: &str) -> bool {
 }
 
 /// Parses `objdump -d -l -C --no-show-raw-insn` output: instructions after a `…/main.rs:N` marker
-/// belong to line N, until another file/line marker.
+/// belong to line N, until another file/line marker. Reads both GNU's and LLVM's (macOS's `objdump`),
+/// which puts `; ` before a marker and starts an instruction at the first column.
 pub fn parse_objdump_lines(text: &str, source_name: &str) -> Vec<LineCode> {
     let mut by: std::collections::BTreeMap<u32, LineCode> = std::collections::BTreeMap::new();
     let mut func = String::new();
     let mut cur: Option<u32> = None;
     for raw in text.lines() {
         let l = raw.trim_end();
+        let l = l.strip_prefix("; ").unwrap_or(l);
         if l.is_empty() {
             continue;
         }
@@ -86,8 +88,12 @@ pub fn parse_objdump_lines(text: &str, source_name: &str) -> Vec<LineCode> {
                 continue;
             }
         }
-        // instruction: `  401136:\tpush   %rbp`
-        if let (Some(n), Some((_, ins))) = (cur, l.split_once(":\t")) {
+        // instruction: `  401136:\tpush   %rbp`, or LLVM's `100000df4:     \tsub\tsp, sp, #0x10`
+        let ins = l.split_once(':').filter(|(at, rest)| {
+            u64::from_str_radix(at.trim(), 16).is_ok()
+                && rest.trim_start_matches(' ').starts_with('\t')
+        });
+        if let (Some(n), Some((_, ins))) = (cur, ins) {
             let ins = ins.split_whitespace().collect::<Vec<_>>().join(" ");
             if ins.is_empty() {
                 continue;
@@ -551,6 +557,18 @@ mod tests {
         assert_eq!(l[0].funcs, vec!["main::add"]);
         assert_eq!(l[1].line, 5);
         assert_eq!(l[1].instructions, vec!["call 1130 <main::add>"]);
+    }
+
+    /// What macOS's `objdump` (LLVM) prints for a Mach-O binary.
+    #[test]
+    fn parses_llvm_objdump_line_blocks() {
+        let dump = "0000000100000df4 <main::add>:\n; main::add():\n; /private/tmp/a/main.rs:2\n100000df4:     \teor\tx0, x0, x1\n100000df8:     \tret\n\n0000000100000e00 <std::rt::lang_start>:\n; std::rt::lang_start():\n; /rustc/x/library/std/src/rt.rs:150\n100000e00:     \tstp\tx29, x30, [sp, #-0x10]!\n0000000100000e0c <main::main>:\n; main::main():\n; /private/tmp/a/main.rs:5\n100000e38:     \tbl\t0x100000df4 <main::add>\n";
+        let l = parse_objdump_lines(dump, "/main.rs");
+        assert_eq!(l.len(), 2, "{l:?}");
+        assert_eq!((l[0].line, l[1].line), (2, 5));
+        assert_eq!(l[0].instructions, vec!["eor x0, x0, x1", "ret"]);
+        assert_eq!(l[0].funcs, vec!["main::add"]);
+        assert_eq!(l[1].instructions, vec!["bl 0x100000df4 <main::add>"]);
     }
 
     #[test]

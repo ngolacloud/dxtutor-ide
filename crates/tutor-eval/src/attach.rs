@@ -349,7 +349,7 @@ mod tests {
         );
     }
 
-    /// A real attach with lldb-dap to a running process that allows it (ptrace_scope 1): breakpoint
+    /// A real attach with lldb-dap to a running process that allows it (Linux's ptrace_scope 1): breakpoint
     /// in its loop, stop there, read a local, then detach — the process keeps running.
     #[test]
     fn real_local_attach() {
@@ -361,7 +361,16 @@ mod tests {
         }
         let d = tempfile::tempdir().unwrap();
         let src = d.path().join("w.c");
-        std::fs::write(&src, "#include <sys/prctl.h>\n#include <unistd.h>\n#include <stdio.h>\nvolatile int ticks = 0;\nvoid tick(int n) {\n  ticks += n;\n}\nint main(void) {\n  prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY, 0, 0, 0);\n  for (;;) { tick(1); usleep(20000); }\n  return 0;\n}\n").unwrap();
+        // only Linux has prctl; one line for one line, so the breakpoint's line is the same everywhere
+        let (header, allow) = if cfg!(target_os = "linux") {
+            (
+                "#include <sys/prctl.h>",
+                "prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY, 0, 0, 0);",
+            )
+        } else {
+            ("", "")
+        };
+        std::fs::write(&src, format!("{header}\n#include <unistd.h>\n#include <stdio.h>\nvolatile int ticks = 0;\nvoid tick(int n) {{\n  ticks += n;\n}}\nint main(void) {{\n  {allow}\n  for (;;) {{ tick(1); usleep(20000); }}\n  return 0;\n}}\n")).unwrap();
         let bin = d.path().join("w");
         assert!(Command::new("cc")
             .args(["-g", "-O0", "-o"])

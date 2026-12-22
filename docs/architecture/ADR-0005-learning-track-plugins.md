@@ -144,6 +144,8 @@ ainda não tiver avaliador, a UI mostra o erro do backend.
        e futures. `dxt plugin test` dá 170/170 duas vezes seguidas. Embutido só no backend.
    - **TypeScript (feito):**
      - Corre no Node ≥ 22.18 retirando os tipos (`--experimental-transform-types`), sem `tsc`.
+       O Node 26 já não tem a opção: cada comando pergunta ao `node` que vai usar e, lá, corre sem ela
+       (um `enum` é recusado com a mensagem do Node; a imagem do curso fica no Node 22).
        O ficheiro do aluno é concatenado com um harness (`dxt.test/equal/check/throws`) e os
        testes. Os diagnósticos usam o `tsc` só se estiver instalado.
      - O descritor ganhou `host_path_hints` (`~/.nvm/versions/node/*/bin`, Volta, fnm,
