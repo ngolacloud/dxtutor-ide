@@ -97,7 +97,9 @@ impl BoardStore {
                 Some(e),
             )
         })?;
-        Self::from_conn(conn)
+        let store = Self::from_conn(conn)?;
+        project::opened(&store.conn)?;
+        Ok(store)
     }
 
     /// Base em memória (testes / efémero).

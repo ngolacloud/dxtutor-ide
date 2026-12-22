@@ -858,8 +858,10 @@ static MIGRATED: std::sync::OnceLock<
 /// WAL with `synchronous=NORMAL` (a commit writes the log without `fsync`; durable at the checkpoint — a crash
 /// can lose the last commits, never corrupt the base), and a 5 s `busy_timeout` (two writers wait their turn
 /// instead of failing with `SQLITE_BUSY`). `journal_mode=WAL` is kept in the file.
+///
+/// The connection comes out still waiting [`OPEN_WAIT`]: once the schema is there, the opener calls [`opened`].
 pub fn tune(conn: &Connection) -> Result<(), String> {
-    conn.busy_timeout(BUSY_WAIT).map_err(|e| e.to_string())?;
+    conn.busy_timeout(OPEN_WAIT).map_err(|e| e.to_string())?;
     let mode = switch_to_wal(conn).map_err(|e| e.to_string())?;
     if !mode.eq_ignore_ascii_case("wal") && !mode.eq_ignore_ascii_case("memory") {
         return Err(format!(
@@ -873,11 +875,22 @@ pub fn tune(conn: &Connection) -> Result<(), String> {
 /// How long a connection waits for another one's write.
 const BUSY_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 
+/// How long a connection waits while it OPENS the base. SQLite syncs to disk with the whole file held in two places
+/// (measured with a slow `fsync`, ADR-0012 B8): the switch of a new file to WAL (4 `fsync`s) and the close of the
+/// last connection (2). On a saturated disk each takes seconds, more than a write should ever wait; both only stop
+/// who is opening, never a connection already open.
+const OPEN_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// The base is open and has its schema: from here on a write waits its turn for [`BUSY_WAIT`].
+pub(crate) fn opened(conn: &Connection) -> rusqlite::Result<()> {
+    conn.busy_timeout(BUSY_WAIT)
+}
+
 /// The switch of a NEW file to WAL is the one step SQLite refuses at once, without the `busy_timeout`, while
 /// another connection is on the file (the app's start: several commands open the base together). It is tried
-/// again for as long as a write would wait; once the file is in WAL it needs no lock.
+/// again for as long as an open waits; once the file is in WAL it needs no lock.
 fn switch_to_wal(conn: &Connection) -> rusqlite::Result<String> {
-    let until = std::time::Instant::now() + BUSY_WAIT;
+    let until = std::time::Instant::now() + OPEN_WAIT;
     loop {
         match conn.query_row("PRAGMA journal_mode=WAL", [], |r| r.get(0)) {
             Err(e)
@@ -910,6 +923,7 @@ impl ProjectStore {
             // migrated by this process already: only refuse a base another (newer) app migrated since
             schema::refuse_newer(&conn)?;
         }
+        opened(&conn).map_err(|e| e.to_string())?;
         Ok(Self { conn })
     }
 
