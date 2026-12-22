@@ -84,7 +84,6 @@
   .wlc-btn .ic{color:var(--accent-hover)}
   .wlc-btn .t{display:block;color:var(--fg);font-size:var(--fs-base);font-weight:500}
   .wlc-btn .s{color:var(--fg-muted);font-size:var(--fs-md)}
-  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 
   /* Co-Dev */
   .ag-name{white-space:nowrap}.ag-hd .ag-model{min-width:0;white-space:nowrap;overflow:hidden}#ag-model-l{overflow:hidden;text-overflow:ellipsis}

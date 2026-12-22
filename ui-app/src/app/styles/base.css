@@ -108,6 +108,9 @@
   .pcard>.mini{align-self:flex-start;margin-top:auto}
   button.sw[disabled]{cursor:default}
   /* ═════════ v6 ═════════ */
+  /* o aviso rápido (window.toast, boot.ts). Tudo aqui e nada no index.html: um atributo style ganhava ao .show */
+  #toast{position:fixed;bottom:40px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--bg-menu);border:1px solid var(--border-strong);box-shadow:var(--sh-pop);border-radius:var(--r-pop);padding:9px 16px;font-size:var(--fs-base);opacity:0;transition:.2s;pointer-events:none;z-index:500}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
   #dlg{position:fixed;inset:0;z-index:480;background:rgba(0,0,0,.6);display:none;place-items:center;padding:16px}#dlg.show{display:grid}
   .dlg-box{width:min(560px,100%);max-height:90vh;overflow:auto;background:var(--bg-elevated);border:1px solid var(--border-strong);border-radius:var(--r-pop);box-shadow:var(--sh-pop);padding:22px 24px;font-size:var(--fs-base);line-height:1.6}
   .dlg-box h2{font-size:var(--fs-xl);font-weight:600;margin-bottom:10px}.dlg-box h3{font-size:var(--fs-md);color:var(--fg-dim);margin:14px 0 6px}
