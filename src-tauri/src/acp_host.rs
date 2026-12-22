@@ -368,7 +368,7 @@ impl RunHost {
             Some(b) => {
                 self.shells.lock().unwrap().insert(id.to_string(), b);
             }
-            // not a git repository: git cannot say what the command wrote (said once per run; an edit nobody was
+            // a large folder without git: nobody can say what the command wrote (said once per run; an edit nobody was
             // asked about is said when it ends, as before)
             None if kind == "execute" && !self.unreviewable.swap(true, Ordering::Relaxed) => {
                 self.send(
@@ -2286,19 +2286,18 @@ for line in sys.stdin:
         assert!(echoed.contains("never the shell"), "{echoed}");
         assert!(echoed.ends_with("and now?"), "{echoed}");
 
-        // not a git repository: git cannot say what the command wrote — it stays, and the person is told
-        let (dir, seen, rows, echoed) = shell_writer(false, |_| true);
+        // a folder without git: the same review (ADR-0014 P7b)
+        let (dir, seen, rows, _) = shell_writer(false, |p| p == "greet.txt");
         assert_eq!(
             std::fs::read_to_string(dir.path().join("greet.txt")).unwrap(),
             "hello\nthere\nworld\n"
         );
-        assert!(dir.path().join("new.txt").exists());
-        assert!(rows.is_empty(), "{rows:?}");
+        assert!(!dir.path().join("new.txt").exists());
+        assert_eq!(rows.len(), 2, "{rows:?}");
         assert!(
-            seen.iter().any(|v| v["code"] == "shell_unreviewable"),
+            seen.iter().all(|v| v["code"] != "shell_unreviewable"),
             "{seen:?}"
         );
-        assert_eq!(echoed, "and now?");
     }
 
     #[test]

@@ -36,7 +36,7 @@ AUDIT-harness-2, e a validação do PairCode em duas máquinas.
 | P5 | Q7: exportar e importar o Project em `.dxtutor/board.json`, ida e volta sem perdas | em PR #513 (ui:test 2413/2413; tutor-board 173/173; passo `projectBoardFile` PASS no macOS; e2e no CI) |
 | P6 | Comentários do Co-Dev ancorados às linhas do diff de um PR (a revisão de PR de infra): cada um por baixo da sua linha; os que não têm linha no diff ficam à parte; só os que a pessoa inclui entram no texto da revisão, pela aprovação de sempre | em PR (2026-12-23): testes do domínio, do serviço e da vista (`ops.pr-comments.test.ts`); falta vê-lo com um PR a sério e um modelo |
 | P6b | Publicar esses comentários presos às linhas no GitHub (`gh api …/pulls/N/reviews`), com o pedido exacto na aprovação | em PR (2026-12-23): `review::submission` e `post` com um `gh` falso, `ops.pr-comments.test.ts`; falta publicar num PR a sério |
-| P7 | `ltAsk`/`agentStory` e os limites I8 | por fazer |
+| P7 | `ltAsk` (P7a, #522) e `agentStory` (com a P4b: o quadro antigo é quem o chama) | por fazer |
 | P8 | Validação do PairCode em duas máquinas | por fazer (**dono**) |
 
 ## Critério de pronto
