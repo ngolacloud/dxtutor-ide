@@ -695,6 +695,31 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       await git("branch", "-D", flow); await ctx.syncGit();
       return { committed, flowInGit, backViaRow, errBefore, errAfter: R.errors.length };
     });
+    /* A commit a hook refuses: the pane keeps the message, the change and what was staged, the index is as it was, and
+       the commit goes through once the hook lets it — with the text fixed since. */
+    await step("scmRefused", async () => {
+      const rel = "notes/refused.txt", key = ROOT + rel, msg = "test: refused, then fixed", hook = ".git/hooks/pre-commit";
+      const press = async () => { document.querySelector('#pane-scm [data-action="commit"]')!.dispatchEvent(new MouseEvent("click", { bubbles: true })); await idle(); await idle(); };
+      const subject = async () => (await git("log", "-1", "--format=%s")).stdout.trim(), before = await subject();
+      const had = (await sh("sh", ["-c", `test -e ${hook} && echo yes || echo no`])).stdout.trim() === "yes";
+      if (had) throw new Error("scm refused: the throwaway repository already has a pre-commit hook");
+      await sh("sh", ["-c", `mkdir -p .git/hooks && printf '#!/bin/sh\\necho lint failed >&2\\nexit 1\\n' > ${hook} && chmod +x ${hook}`]);
+      try {
+        writeFile(key, "bad\n"); flushSave(); await idle();
+        stage(key); RP.scm();
+        const input = document.getElementById("scm-msg") as HTMLTextAreaElement; input.value = msg; input.dispatchEvent(new Event("input"));
+        await press();
+        const box = (document.getElementById("scm-msg") as HTMLTextAreaElement).value;
+        const kept = { notCommitted: await subject() === before, message: box === msg, listed: changes().includes(key), staged: STAGED.has(key),
+          says: /lint failed/.test(document.querySelector("#pane-scm .scm-fail-pre")?.textContent ?? ""), index: (await git("diff", "--cached", "--name-only")).stdout.trim() === "" };
+        await sh("rm", ["-f", hook]);
+        writeFile(key, "good\n"); flushSave(); await idle();
+        await press();
+        const out = { ...kept, committed: await subject() === msg, fixedText: (await git("show", "HEAD:" + (R.prefix || "") + rel)).stdout === "good\n", clean: !changes().includes(key) };
+        if (Object.values(out).some(v => !v)) throw new Error("scm refused: " + JSON.stringify(out));
+        return out;
+      } finally { await sh("rm", ["-f", hook]); }
+    });
     /* U7p16b: the scm functions left `window`. Four callers looked them up there by name and would have gone silent: the
        graph's «To develop» and «Finish», the graph button of the board's cards, and the Project's «create branch». */
     await step("scmDoor", async () => {
