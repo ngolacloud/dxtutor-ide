@@ -3,7 +3,7 @@
 // palavras (a mesma lista e teclas, marcada como palavras; nunca misturada com as do servidor), o Toggle Block
 // Comment (Ctrl+Shift+A) e o Ctrl+/ com o comentário de bloco, e o «Format Document» que diz o que fez.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, tabs } from "./harness";
 import { bindCompletionHooks } from "../src/features/lsp/ui/completion-hooks";
 import { completionItems } from "../src/features/lsp/domain/completion";
 import { hlLine } from "../src/features/syntax";
@@ -18,7 +18,7 @@ const PY = "import os\n\n\ndef compute_total(values):\n    # soma\n    return su
 function open(rel: string, content: string): HTMLTextAreaElement {
   const key = w.ROOT + rel;
   w.FS[key] = { content, orig: content };
-  w.openPath(key);
+  tabs().openPath(key);
   return document.getElementById("ed-ta") as HTMLTextAreaElement;
 }
 const key = (ta: HTMLElement, k: string, o: KeyboardEventInit = {}): KeyboardEvent => {

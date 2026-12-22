@@ -16,7 +16,7 @@ export const OPS_NOTES: FeatureNotes = {
   actions: [
     {
       title: "Abrir o Ops",
-      where: ["paleta: «Ops: IaC Plan, Kubernetes and Cloud»", "pane Infra › «Ops — IaC · Kubernetes · Cloud»", "pane Infra › Ambientes › «Ops ›»", "pane Infra › Entrega e operação › «Ops ›»"],
+      where: ["paleta: «Ops: IaC Plan, Kubernetes and Cloud»", "pane Infra › Ambientes › «Ops»", "pane Infra › Entrega e operação › «Ops»"],
       what: "Abre o separador Ops com as secções Infraestrutura como código, Kubernetes, Cloud, Runbooks e Fontes de dados.",
       howTo: ["Abre uma pasta na app desktop.", "Abre o Ops pela paleta ou pelo botão no topo do pane Infra."],
       flow: ["O separador lê as pastas com `.tf`, o cluster do pane Infra, o estado das CLIs de cloud, os runbooks e as fontes, cada um pelo seu comando do backend."],
@@ -86,7 +86,7 @@ export const OPS_NOTES: FeatureNotes = {
       where: ["Ops › Kubernetes"],
       what: "O namespace para onde o pane Infra aponta: pods (com o problema de cada um), deployments com o histórico, serviços e eventos.",
       howTo: [
-        "No pane Infra, escolhe o contexto e o namespace de um ambiente e carrega em «Ops ›» desse ambiente.",
+        "No pane Infra, escolhe o contexto e o namespace de um ambiente e carrega em «Ops» desse ambiente.",
         "«Logs» abre logo num terminal; «Shell», «Restart», «Scale…», «Port-forward…», «Roll back to this…» e «Delete» pedem aprovação com o comando exacto.",
         "«✦ Why?» num pod com problemas pede ao Co-Dev a causa provável.",
       ],
@@ -162,7 +162,7 @@ export const PLATFORM_NOTES: FeatureNotes = {
   actions: [
     {
       title: "A minha fila",
-      where: ["paleta: «Platform: My Queue»", "pane Infra › Entrega e operação › «A minha fila ›»"],
+      where: ["paleta: «Platform: My Queue»", "pane Infra › Entrega e operação › «A minha fila»"],
       what: "Lista o que está à tua espera, calculado do estado real: PRs que pedem a tua revisão (com a regra do CODEOWNERS), achados de IaC bloqueantes em `.tf` que mudaste, runbooks recorrentes em atraso, incidentes que comandas e o teu último deploy falhado. Cada item diz porque é teu e tem uma acção.",
       howTo: [
         "Abre a fila pela paleta.",
@@ -188,7 +188,7 @@ export const PLATFORM_NOTES: FeatureNotes = {
     },
     {
       title: "Incidentes",
-      where: ["paleta: «Platform: Incidents»", "pane Infra › Entrega e operação › um incidente aberto, ou «Incidentes ›»"],
+      where: ["paleta: «Platform: Incidents»", "pane Infra › Entrega e operação › um incidente aberto, ou «Incidentes»"],
       what: "Incidentes locais, abertos por uma pessoa: a cronologia (evidência, verificações feitas e não feitas, notas), o estado, a confiança e a pergunta «a causa principal estava certa?».",
       howTo: [
         "«Open an incident…» pede o que está a acontecer e a gravidade (SEV-1 a SEV-4).",

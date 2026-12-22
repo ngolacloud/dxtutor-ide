@@ -46,7 +46,7 @@ export function assistEmpty(t: T, bug: string): string {
 }
 
 /** Com sessão: o diário e a coluna da sessão. */
-export function assistSession(t: T, tx: TX, s: Session, feed: FeedEntry[], o: { codev: boolean; now: number; wall: number; tu?: TU; usage?: string }): string {
+export function assistSession(t: T, tx: TX, s: Session, feed: FeedEntry[], o: { codev: boolean; investigate?: boolean; now: number; wall: number; tu?: TU; usage?: string }): string {
   const st = s.stop, stopped = s.status === "stopped" && !!st && !st.exited;
   const focus = stopped
     ? `<div class="dbg-focus">${esc(t("nowAt"))} <b class="notr">${esc(st!.func || "?")}</b> <span class="notr">${esc((st!.file || "").split("/").pop() || "")}:${st!.line}</span></div>`
@@ -62,6 +62,7 @@ export function assistSession(t: T, tx: TX, s: Session, feed: FeedEntry[], o: { 
   const next = (action: string, k: "cont" | "over" | "into" | "stop", label: string, on = true): string =>
     `<button class="dbg-p${k === "stop" ? " red" : ""}" data-action="${action}"${on ? "" : " disabled"}>${icon(k, 13)}<span>${esc(label)}</span><kbd>${esc(TOOL_KEYS[k])}</kbd></button>`;
   const steps = next("continue", "cont", tx("tb-cont"), stopped) + next("step", "over", tx("tb-over"), stopped) + next("step-into", "into", tx("tb-into"), stopped)
+    + (stopped && o.investigate ? `<button class="dbg-p ai" data-action="dbg-investigate" title="${esc(t("investigateTitle"))}">${icon("spark", 13)}<span>${esc(t("investigate").replace(/^✦\s*/, ""))}</span></button>` : "")
     + (stopped && o.codev ? `<button class="dbg-p ai" data-action="ask-explain">${icon("spark", 13)}<span>${esc(t("askExplain").replace(/^✦\s*/, ""))}</span></button>` : "")
     + next("stop", "stop", tx("tb-stop"));
   return `<div class="dbg dbg-live"><div class="dbg-feed" id="dbg-feed">${focus}${list}</div>`

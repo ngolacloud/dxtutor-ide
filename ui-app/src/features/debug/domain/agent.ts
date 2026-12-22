@@ -50,6 +50,8 @@ export interface AgentState {
   recheck?: Array<{ func: string; expression: string; value: string }>;
   moved?: string[];
   lost?: string[];
+  /** L3: the person launched this session and handed it over: how to launch it again (neither: it cannot be) */
+  handed?: { test?: string; target?: string };
   breakpoints?: string[];
   targets?: Array<{ id: string; label: string }>;
   output?: string;

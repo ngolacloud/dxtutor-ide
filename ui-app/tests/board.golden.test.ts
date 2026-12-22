@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, golden } from "./harness";
+import { bootApp, golden, workspaceApi } from "./harness";
 
 /* Rede de segurança (Fase 0 da extracção da feature backlog/sprints/kanban) para
  * `ui-app/src/features/board.ts`, via o harness que carrega a cadeia real de
@@ -121,7 +121,7 @@ describe("dispatch delegado (data-action) — Fase 4", () => {
      o agente escreve → commit do que mudou → testes do projecto → validação funcional. */
   it("delegate: com agente, cria o ramo, o agente implementa, commita e passa nos testes do projecto → func", async () => {
     const it = BMod.mkIssue({ title: "Lista de encomendas", agent: "be", sprint: 0, stage: "todo" });
-    const story = vi.fn(async () => { w.writeFile(w.ROOT + "src/orders.rs", "pub fn list() {}\n"); });
+    const story = vi.fn(async () => { workspaceApi().writeFile(w.ROOT + "src/orders.rs", "pub fn list() {}\n"); });
     w.codevAgentAvailable = () => true;
     w.codevAgentStory = story;
     w.DXR = { root: "/proj", git: true, projectCmd: (k: string) => (k === "test" ? { cmd: "cargo test" } : null), exec: vi.fn(async () => ({ ok: true })) };

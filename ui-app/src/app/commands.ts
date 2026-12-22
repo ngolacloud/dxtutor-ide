@@ -19,7 +19,7 @@ import { openDeps, openOnboarding } from "../features/codebase/index";
 import { dbgAttach, dbgTest, dbgRecordTest, dbgRestart, dbgRunToCursor, dbgStepOut } from "../features/debug";
 import { openAnalysis, openSettings, MODES, CKPT, pickModel, assistantCenter, openManager, newChat, agCtl, toggleAgent, toggleChat } from "../features/codev";
 import { edCmd } from "../features/editor";
-import { stepTab, closeTab } from "../features/tabs";
+import { stepTab, closeTab, openPath, openTab, tabOf } from "../features/tabs";
 import { restoreCkpt } from "../features/checkpoint";
 import { openStudio } from "../features/studio";
 import { openBoard, genBacklog, newIssue, runSprint } from "../features/board";

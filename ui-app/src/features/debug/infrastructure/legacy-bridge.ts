@@ -26,10 +26,10 @@ export const breakpoints = (): Set<string> => BPS;
 /* ───── navegação / separador actual / painel / registo de panes ───── */
 export interface EditorTab { path?: string; kind?: string }
 /** O separador actualmente activo (`tabOf(cur)`), ou `null`. */
-export const currentTab = (): EditorTab | null => G.tabOf(G.cur) ?? null;
+export const currentTab = (): EditorTab | null => services.tabs!.tabOf(G.cur) ?? null;
 export const pane = (): string => G.PANE;
 export const goPane = (p: string): void => services.shell!.goPane(p);
-export const openPath = (p: string, line?: number): void => G.openPath(p, line);
+export const openPath = (p: string, line?: number): void => services.tabs!.openPath(p, line);
 export const paintEd = (p: string): void => services.editor!.paintEd(p);
 export const setPanelTab = (pt: string, nofocus?: boolean): void => services.shell!.setPanelTab(pt, nofocus);
 export const panes = (): Record<string, () => void> => G.RP;

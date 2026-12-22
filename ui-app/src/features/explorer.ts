@@ -20,13 +20,14 @@
    do arranque, e resolvem no escopo GLOBAL em runtime. Do core importa-se só o que
    é dono de lá (`$`, `$$`, `esc`). */
 
+import { openPath, tabOf } from "./tabs";
 import { $, $$, esc, svg } from "../core";
 import { desktopPorts } from "../app/desktop";
 import { codeintelClient, type SymbolRange } from "../platform/tauri/codeintel";
 import { translator } from "../app/i18n";
 import { EXPLORER_MESSAGES } from "./explorer.messages";
 import { EXPLORER_DESKTOP_MESSAGES } from "./explorer.desktop-messages";
-import { SECOPEN, norm } from "./workspace";
+import { SECOPEN, norm, extOf, refresh, writeFile } from "./workspace";
 /* U7p19: a paleta como campo de texto do «novo ficheiro»/«nova pasta» vem por import (avalia antes do explorador) */
 import { palette } from "./palette";
 /* U7p16a: o `changes` do motor scm vem por import (o scm avalia antes do explorador) */
@@ -190,7 +191,7 @@ function syncTree(): void {
 
 /** O ícone de um ficheiro pela extensão (Rust, Markdown, SQL; o resto genérico). */
 export function fIcon(p: string): string {
-  const e = (window as unknown as { extOf: (p: string) => string }).extOf(p);
+  const e = extOf(p);
   return `<span class="ic x-${e}">${svg(e === "rs" ? "rust" : e === "md" ? "book" : e === "sql" ? "volume" : "file")}</span>`;
 }
 

@@ -5,6 +5,7 @@
    o Ctrl+O e os botões da página de boas-vindas. Eram as secções «folders and autosave» e
    «menus, palette, welcome» do bridge.ts, verbatim. */
 
+import { refresh } from "../../features/workspace";
 import { openNewProject } from "../../features/newproject/index";
 import { bus } from "../../app/bus";
 import { editorStore } from "../../app/store/editor";
@@ -16,7 +17,7 @@ import { registerActions } from "../../app/actions";
 import type { Desktop } from "./types";
 import type { DesktopContext } from "./context";
 import { changedFromDisk, withDiskEol } from "./eol";
-import { closeTab } from "../../features/tabs";
+import { closeTab, show, tabOf } from "../../features/tabs";
 import { workspaceStore } from "../../app/store";
 import { TREE } from "../../boot";
 import { cwd, echo, newInput } from "../../features/terminal";

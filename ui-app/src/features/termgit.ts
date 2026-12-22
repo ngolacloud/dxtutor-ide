@@ -41,8 +41,8 @@ export function gitCmd(a: string[], raw: string): { ok: boolean } | undefined {
           ? ch
               .map((p) =>
                 stOf(p) === "U"
-                  ? `  <span class="er">untracked:  ${short(p)}</span>`
-                  : `  <span class="warn">modified:</span>   ${short(p)}`,
+                  ? `  <span class="er">untracked:  ${services.workspace!.short(p)}</span>`
+                  : `  <span class="warn">modified:</span>   ${services.workspace!.short(p)}`,
               )
               .join("\n")
           : "nada para commitar, área de trabalho limpa"),
@@ -51,7 +51,7 @@ export function gitCmd(a: string[], raw: string): { ok: boolean } | undefined {
   }
   if (s === "add") {
     ch.forEach((p) => STAGED.add(p));
-    refresh();
+    services.workspace!.refresh();
     echo(`<span class="dim">${txe("staged", { n: ch.length })}</span>`);
     return;
   }
@@ -118,7 +118,7 @@ export function gitCmd(a: string[], raw: string): { ok: boolean } | undefined {
       ch
         .map((p) => {
           const d = diffStat(FS[p].orig, FS[p].content);
-          return ` ${short(p)} | <span class="ok">+${d.add}</span> <span class="er">-${d.del}</span>`;
+          return ` ${services.workspace!.short(p)} | <span class="ok">+${d.add}</span> <span class="er">-${d.del}</span>`;
         })
         .join("\n") || '<span class="dim">sem diferenças</span>',
     );

@@ -3,7 +3,7 @@ import { newRun, feed, finish, liveCommand, liveCounts, progress, findTestDef, t
 import { makeLiveRunner } from "../src/features/testing/application/live-runner";
 import { renderLive } from "../src/features/testing/ui/live-view";
 import { LIVE_MESSAGES } from "../src/features/testing/ui/live-messages";
-import { bootApp } from "./harness";
+import { bootApp, tabs } from "./harness";
 
 /* O separador «Tests» do painel: a saída da suite lida linha a linha (cargo, go -v, pytest -v,
  * unittest -v, vitest, jest), o runner com um processo falso, e a vista. */
@@ -166,7 +166,7 @@ describe("o separador «Tests» no harness (desktop falso)", () => {
     const row = document.querySelector<HTMLElement>("#pc-tests .tl-row.pass")!;
     expect(row.textContent).toContain("tests::lex_ab");
     const opened: unknown[] = [];
-    w.openPath = (...a: unknown[]) => opened.push(a);
+    tabs().openPath = (...a: unknown[]) => opened.push(a);
     row.click();
     expect(opened).toEqual([[w.ROOT + "src/lib.rs", 2]]);
   });

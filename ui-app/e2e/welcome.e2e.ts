@@ -47,7 +47,7 @@ test("the Welcome: a recent folder opens that workspace; walkthroughs keep progr
   await expect(page).toHaveTitle(/^beta — dxtutor IDE$/);
 
   // a walkthrough: its own tab, the first step, «Mark done» moves on
-  await page.evaluate(() => (window as unknown as { show: (id: string) => void }).show("welcome"));
+  await page.locator("#tabs .tab", { hasText: /Welcome|Bem-vindo/ }).click();
   await page.locator('.wel [data-action="welcome:openWalk"][data-on="quality"]').click();
   const walk = page.locator(".wel-walkpage");
   await expect(walk.locator(".wel-step.on")).toContainText("Run tests with the native tools");

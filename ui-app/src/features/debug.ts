@@ -121,7 +121,7 @@ function drawDbg(): void {
   el.innerHTML = built
     ? assistBuildFailed(tD, built.head, built.out, parseBuildErrors(built.out), codevAsk.available())
     : SESSION
-    ? assistSession(tD, tX, SESSION, FEED, { codev: codevAsk.available(), now: performance.now(), wall: Date.now(), tu: tU, usage })
+    ? assistSession(tD, tX, SESSION, FEED, { codev: codevAsk.available(), investigate: codevAsk.canInvestigate(), now: performance.now(), wall: Date.now(), tu: tU, usage })
     : FEED.length ? assistEnded(tD, FEED, { now: performance.now(), wall: Date.now(), tu: tU, codev: codevAsk.available(), total: totalLine(tU, meter), ...(meter?.samples.length ? { usage } : {}) }) : assistEmpty(tD, svg("bug"));
   const f = document.getElementById("dbg-feed"); if (f) f.scrollTop = f.scrollHeight;
 }
@@ -154,7 +154,7 @@ function drawExceptionCard(): void {
   const key = at ? fsKeyFor(at.file, r, fsRoot()) : null;
   if (!at || key !== t.path) { renderExceptionCard(null, 0); return; }
   const rr = { canReplay: !!engine.extra().host?.timeTravel.available, inReplay: !!s!.replay };
-  renderExceptionCard(exceptionCardHtml(tX, p, user, codevAsk.available(), rr), at.line);
+  renderExceptionCard(exceptionCardHtml(tX, p, user, codevAsk.available(), rr, codevAsk.canInvestigate()), at.line);
 }
 
 /** Renderiza o pane «Run and Debug»: os controlos e o estado da sessão (onde parou, variáveis,
@@ -174,7 +174,7 @@ function renderDebugPane(): void {
   const res = s ? fold("res", `<div class="scm-grp">${esc(tU("resources"))}</div>${resourceBox(tU, x.meter, x.meterOff)}`) : "";
   const where = s
     ? s.status === "stopped" && st && dap
-      ? stopCard(tD, st, true, leg && leg.to ? legLine(tU, leg) : "") + tips + res + dapStopped(tD, s, x, codevAsk.available(), !!projectDebug, { tu: tU, fold, tx: tX, root: root() ?? "", jmc: x.jmc, libOpen: x.libOpen, console: x.console })
+      ? stopCard(tD, st, true, leg && leg.to ? legLine(tU, leg) : "") + tips + res + dapStopped(tD, s, x, codevAsk.available(), !!projectDebug, { tu: tU, fold, tx: tX, root: root() ?? "", jmc: x.jmc, libOpen: x.libOpen, console: x.console, investigate: codevAsk.canInvestigate() })
     : s.status === "stopped" && st
       ? stopCard(tD, st, false) + res + fold("vars", localsBlock(tD, s.locals)) + fold("stack", gdbStackBlock(tD, s.stack))
       : paneNote(tD(s.status === "starting" ? "startingGdb" : "runningWait")) + tips + res + (dap ? fold("console", outputBlock(tD, x.output)) : "")
@@ -214,7 +214,8 @@ const engine = makeDebugEngine({
   notifier: { toast: (m) => toast(m) },
   newId: () => "dbg-" + Date.now().toString(36),
   ...(projectDebug ? { project: projectDebug } : {}),
-  codev: { available: () => codevAsk.available(), ask: (r) => { void codevAsk.ask(r); } },
+  codev: { available: () => codevAsk.available(), ask: (r) => { void codevAsk.ask(r); },
+    investigator: { available: () => codevAsk.canInvestigate(), start: (q) => codevAsk.investigate(q) } },
   bpMeta: BPMETA,
   say: sayD,
   kubeTarget: () => kubeTarget(),
@@ -380,6 +381,7 @@ const ACTIONS: ActionTable = {
   "dbg-optimise": { on: "click", run: (e) => engine.askOptimise(+e.on) },
   "dbg-sec": { on: "click", run: (e) => { const f = flipped(); if (!f.delete(e.on)) f.add(e.on); lsSet("dbgsec", [...f]); renderDebugPane(); } },
   "dbg-ask-panic": { on: "click", run: () => engine.askPanic() },
+  "dbg-investigate": { on: "click", run: () => { void engine.investigate(); } },
   "dbg-copy-panic": { on: "click", run: () => engine.copyPanic() },
   /* r23 F2b: record and replay */
   "dbg-record-test": { on: "click", run: () => { void engine.recordTest(); } },

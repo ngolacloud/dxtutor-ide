@@ -4,6 +4,7 @@
    git real quando a pasta é um repositório. Era a secção «git» do bridge.ts, verbatim; ainda
    decora commit/checkout/gitMerge/gfFinish (U4h2+: injecção no dono, o scm). */
 
+import { refresh } from "../../features/workspace";
 import type { CommitNode } from "./types";
 import type { ScmDesktop } from "../../features/scm/application/ports";
 import { slug } from "../../features/scm/domain/gitflow";

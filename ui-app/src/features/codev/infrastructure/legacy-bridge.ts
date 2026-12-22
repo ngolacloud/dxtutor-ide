@@ -361,20 +361,20 @@ export const run = (): RunState => agentStore.run as unknown as RunState;
  *  como sessão de arquitectura (conjunto 9: só essas levam `arch_propose`). */
 export const studioOpen = (): boolean => editorStore.tabs.some((t) => t.kind === "arch" || t.id === "arch");
 export interface CodevTab { id: string; title?: string; kind?: string; path?: string }
-export const tabOf = (id: string | null): CodevTab | undefined => G.tabOf(id);
+export const tabOf = (id: string | null): CodevTab | undefined => services.tabs!.tabOf(id);
 /* Rest-tuple forwarding below (openTab/openDiff/openPath/...): calling `fn(a)` must reach
    the monolith as exactly one argument, not `fn(a, undefined)` — some callees branch on
    `arguments.length`, and the Phase 0 characterization tests assert exact call arity. */
-export const openTab = (...args: [t: Partial<CodevTab> & { id: string }, act?: boolean]): void => G.openTab(...args);
+export const openTab = (...args: [t: Partial<CodevTab> & { id: string }, act?: boolean]): void => services.tabs!.openTab(...args);
 export const closeTab = (id: string): void => services.tabs!.closeTab(id);
 export const openDiff = (...args: [p: string, a?: string, b?: string, label?: string]): void => services.diff!.openDiff(...args);
-export const openPath = (...args: [p: string, line?: number]): void => G.openPath(...args);
+export const openPath = (...args: [p: string, line?: number]): void => services.tabs!.openPath(...args);
 /** A yes/no question to the human (the harness: rewind, trust). */
 export const confirm = (message: string): boolean => window.confirm(message);
 export const prompt = (message: string, initial = ""): string | null => window.prompt(message, initial);
 
 /* ───── workspace / diagnostics / tests ───── */
-export const shortPath = (p: string): string => window.short(p);
+export const shortPath = (p: string): string => services.workspace!.short(p);
 export const normalizePath = (p: string): string => services.workspace!.norm(p);
 export const fIcon = (p: string): string => services.explorer!.fIcon(p);
 export const fileDiffStat = (a: string | null, b: string): { add: number; del: number } => diffStat(a, b);
@@ -415,7 +415,7 @@ export const getVar = (k: string): string => services.shell!.getVar(k);
 export const setVar = (k: string, v: string): void => services.shell!.setVar(k, v);
 export const note = (m: string): void => noteImpl(m);
 export const badges = (): void => services.shell!.badges();
-export const refresh = (...args: [fromEd?: boolean, force?: boolean]): unknown => window.refresh(...args);
+export const refresh = (...args: [fromEd?: boolean, force?: boolean]): unknown => services.workspace!.refresh(...args);
 export const isDesktop = (): boolean => !!window.__TAURI__;
 export const delegateIsolated = (): ((writes: [string, string][]) => Promise<{ status: string; patch?: string; error?: string }>) | undefined =>
   G.DXR?.delegate;

@@ -6,6 +6,7 @@
    are marked shared/private with the legend, the call sits at the bottom of the side bar at
    its full width (36 px minimised), and with the side bar hidden it lives in the status bar. */
 import { test, expect, type Page } from "@playwright/test";
+import { openFile } from "./open-file";
 
 function fakeBackend(): void {
   type Handler = (e: { payload: unknown }) => void;
@@ -76,7 +77,8 @@ test("the host shares tabs but never private files; the call docks in the side b
   expect(Object.keys(snap.files)).not.toContain(root + ".env");
   expect(JSON.stringify(await sent(page))).not.toContain("e2e-secret");
 
-  await page.evaluate((r) => { const w = window as unknown as { openPath: (p: string) => void }; w.openPath(r + "notes/plan.md"); w.openPath(r + "src/main.rs"); }, root);
+  await openFile(page, "notes/plan.md");
+  await openFile(page, "src/main.rs");
   await expect(page.locator("#tabs .pair-legend")).toHaveText(/Shared with Ana · 2 tabs/);
   await expect(page.locator("#tabs .tab.pair-shared")).toHaveCount(2);
 

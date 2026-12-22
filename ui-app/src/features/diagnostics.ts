@@ -12,8 +12,10 @@
    Mecânica: avalia ANTES de `app.ts` e publica no `window`; os nomes livres do monólito
    (`FS`, `$`, `short`, `openPath`, `toast`) só se tocam DENTRO das funções. */
 
+import { short } from "./workspace";
+import { openPath } from "./tabs";
 import { esc } from "../core";
-import { registerActions, callGlobal, args } from "../app/actions";
+import { registerActions, args } from "../app/actions";
 import { translator } from "../app/i18n";
 import { DIAGNOSTICS_MESSAGES } from "./diagnostics.messages";
 import { services } from "../app/services";
@@ -62,4 +64,4 @@ services.diagnostics = { diagnostics, drawProblems, has };
 export { nextProblem, has };
 
 /* acções do pane (ADR-0004, U5b): eram `onclick="…"` inline, que resolviam os nomes no window ao clicar; as acções chamam o mesmo, no acto. */
-registerActions({ "diagnostics:open": { click: (c) => void callGlobal("openPath", ...args<[string, number]>(c)) } });
+registerActions({ "diagnostics:open": { click: (c) => void services.tabs!.openPath(...args<[string, number]>(c)) } });

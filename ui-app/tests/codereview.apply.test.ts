@@ -5,7 +5,7 @@ import { makeDocSession } from "../src/features/codereview/application/doc-sessi
 import { DOC_COPY } from "../src/features/codereview/application/messages";
 import { DOC_MESSAGES } from "../src/features/codereview/ui/doc-messages";
 import { copyText } from "../src/app/clipboard";
-import { bootApp } from "./harness";
+import { bootApp, tabs } from "./harness";
 
 /* Aplicar as sugestões do Explain (diferenças → Aceitar/Recusar → testes), o relatório dos testes que
  * falham (onde quebrou, o tipo, a dica) e a cópia que funciona no WebKitGTK. */
@@ -203,7 +203,7 @@ describe("o painel (harness): aplicar uma sugestão do Explain", () => {
     w = await bootApp();
     CRM = await import("../src/features/codereview");
     w.FS[P] = { content: RS, orig: RS };
-    w.openPath(P);
+    tabs().openPath(P);
     w.PROV.claude.on = true;
     const replies = [
       "## Suggestions\nUse an iterator:\n\n```rust\nfn total(v: &[u32]) -> u32 {\n    v.iter().sum()\n}\n```\n\n```bash\ncargo test\n```",

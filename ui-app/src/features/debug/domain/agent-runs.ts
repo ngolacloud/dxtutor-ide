@@ -3,7 +3,9 @@
    programa responde com o antes ao lado do agora. Um breakpoint que o Co-Dev pôs segue a linha dele quando a correcção
    a desloca. PURO: sem DOM, sem window, sem Tauri. */
 
-import type { AgentRequest } from "./agent";
+import type { AgentRequest, TargetLike } from "./agent";
+import { testArgs } from "./console";
+import type { Session } from "./session";
 
 /** Um valor lido pelo Co-Dev: em que função, que expressão, quanto dava. */
 export interface Evidence { func: string; expression: string; value: string }
@@ -27,6 +29,18 @@ export const launchedOf = (r: AgentRequest): Launched => ({ test: r.test?.trim()
 export function sameLaunch(a: Launched, b: Launched): boolean {
   if (a.test || b.test) return !!a.test && !!b.test && (a.test === b.test || a.test.endsWith("::" + b.test) || b.test.endsWith("::" + a.test));
   return a.target === b.target && a.args.length === b.args.length && a.args.every((x, i) => x === b.args[i]);
+}
+
+/** L3: como a pessoa lançou a sessão que entrega, para o Co-Dev a poder relançar: o teste (pelos argumentos do «Debug
+ *  Test…»), o alvo (pelo programa) ou o caminho dentro da pasta. `null`: não se relança — um processo a que se anexou
+ *  (não tem pasta de arranque), uma gravação, um programa de fora da pasta. */
+export function launchedBy(s: Session, targets: TargetLike[], root: string): Launched | null {
+  if (s.replay || !s.cwd) return null;
+  const args = s.args ?? [], name = args[1] ?? "";
+  if (s.panicOnStart && name && JSON.stringify(args) === JSON.stringify(testArgs(name))) return { test: name, target: null, args: [] };
+  const known = targets.find((t) => t.program === s.program), base = root.replace(/\/$/, "") + "/";
+  const target = known ? known.id : s.program.startsWith(base) ? s.program.slice(base.length) : null;
+  return target ? { test: null, target, args } : null;
 }
 
 /** O valor sem o número que o lldb dá a cada resultado (`$0 = `, `$7 = `): muda sem o valor mudar. */

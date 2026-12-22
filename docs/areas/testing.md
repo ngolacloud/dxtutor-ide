@@ -18,7 +18,7 @@ features/testing/
                    corrida de cada vez, trocar de pasta descarta resultados em voo).
   ui/              testing-view.ts (markup) + actions.ts (chave __testingActionHandler__).
   infrastructure/  tauri.ts (list_tests/run_test/run_all_tests) + legacy-bridge.ts (ÚNICO com
-                   window: DXR.root/projectCmd, openPath, runTask, PANE; publica renderTestPane).
+                   window: DXR.root/projectCmd, runTask, PANE; publica renderTestPane).
   index.ts         raiz de composição; dona do `#st-tests` (o panel/diagnostics já não o limpam).
 ```
 

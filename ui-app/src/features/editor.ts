@@ -76,7 +76,7 @@ function undoRedo(redo: boolean): boolean {
   f.content = r.text; ta.value = syncView(p);
   /* com uma proposta à vista as posições do ficheiro não são as da textarea: o cursor fica onde estava */
   if (!VIEWS.get(p)) { ta.setSelectionRange(Math.min(r.sel[0], ta.value.length), Math.min(r.sel[1], ta.value.length)); revealCaret(ta); }
-  paintEdFull(p); clearTimeout(ta._t); ta._t = setTimeout(() => refresh(true), 180); stPos();
+  paintEdFull(p); clearTimeout(ta._t); ta._t = setTimeout(() => services.workspace!.refresh(true), 180); stPos();
   return true;
 }
 /** põe a linha do cursor à vista (o scroll é o do #ebody: a textarea tem a altura do texto) */
@@ -97,10 +97,10 @@ function renderFileView(t:{path:string},host:HTMLElement){const f=FS[t.path];hos
     else f.content=ta.value;
     editHistory.observe(t.path,f.content,v?{typing:true}:{before:selBefore??undefined,after:[ta.selectionStart,ta.selectionEnd],typing:true});selBefore=null;
     /* bug 8 (RF-S03): the full painter — the base one left out breakpoints, the debugger line, the inline values and diagnostics */
-    paintEdFull(t.path);clearTimeout(ta._t);ta._t=setTimeout(()=>refresh(true),180);};
+    paintEdFull(t.path);clearTimeout(ta._t);ta._t=setTimeout(()=>services.workspace!.refresh(true),180);};
   ta.onkeydown=e=>{
     /* RF-E07: Ctrl+Z right after a Co-Dev block (nothing typed since) puts back the text from before it */
-    if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='z'){e.preventDefault();const prev=codevUndo.take(t.path);if(prev!==null){f.content=prev;ta.value=syncView(t.path);editHistory.observe(t.path,f.content);paintEd(t.path);refresh(true);toast('Desfeito o último bloco do Co-Dev');return;}undoRedo(false);return;}
+    if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='z'){e.preventDefault();const prev=codevUndo.take(t.path);if(prev!==null){f.content=prev;ta.value=syncView(t.path);editHistory.observe(t.path,f.content);paintEd(t.path);services.workspace!.refresh(true);toast('Desfeito o último bloco do Co-Dev');return;}undoRedo(false);return;}
     /* refazer: Ctrl+Shift+Z ou Ctrl+Y (o WebKitGTK não os liga sozinho) */
     if((e.ctrlKey||e.metaKey)&&!e.altKey&&((e.shiftKey&&e.key.toLowerCase()==='z')||(!e.shiftKey&&e.key.toLowerCase()==='y'))){e.preventDefault();undoRedo(true);return;}
     /* Fase 4: snippets e toggle de comentário das extensões VS Code instaladas (feature `ext`). */
@@ -196,7 +196,7 @@ document.addEventListener('scroll',e=>{const sc=e.target as HTMLElement|null;if(
 /** o último ficheiro pintado: quando a gramática do dxtutor (ou o resto de um ficheiro grande) fica pronta, é ele que se repinta */
 let lastPainted:string|null=null;
 const repaintLater=(p:string)=>()=>{if(lastPainted===p&&FS[p]&&$('#ed-hl'))paintEdFull(p);};
-function paintEd(p:string){lastPainted=p;editHistory.observe(p,FS[p].content);const f=FS[p],v=VIEWS.get(p)??null,text=v?v.text:f.content,lines=text.split('\n'),dgReal:Record<number,string>={},ext=extOf(p);services.diagnostics!.diagnostics().forEach(d=>{if(d.p===p&&dgReal[d.line]!=='e')dgReal[d.line]=d.sev;});
+function paintEd(p:string){lastPainted=p;editHistory.observe(p,FS[p].content);const f=FS[p],v=VIEWS.get(p)??null,text=v?v.text:f.content,lines=text.split('\n'),dgReal:Record<number,string>={},ext=services.workspace!.extOf(p);services.diagnostics!.diagnostics().forEach(d=>{if(d.p===p&&dgReal[d.line]!=='e')dgReal[d.line]=d.sev;});
   /* with an overlay, diagnostics follow the real line numbers; proposed lines have none */
   const dg:Record<number,string>={};lines.forEach((_,i)=>{const r=v?v.lines[i]?.real:i+1;if(r&&dgReal[r])dg[i+1]=dgReal[r];});
   const num=(i:number)=>{if(!v)return String(i+1);const m=v.lines[i];return m&&m.kind==='new'?'+':m&&m.real?String(m.real):'';};
@@ -225,7 +225,7 @@ function paintEd(p:string){lastPainted=p;editHistory.observe(p,FS[p].content);co
 export function gotoLine(n:number){const ta=$('#ed-ta') as HTMLTextAreaElement|null;if(!ta)return;const ls=ta.value.split('\n');n=Math.max(1,Math.min(ls.length,n|0));let o=0;for(let i=0;i<n-1;i++)o+=ls[i].length+1;ta.focus({preventScroll:true});ta.setSelectionRange(o,o+ls[n-1].length);$('#ebody')!.scrollTop=Math.max(0,(n-1)*22-90);stPos();}
 export function stPos(){const ta=$('#ed-ta') as HTMLTextAreaElement|null,el=$('#st-pos');if(!el)return;if(!ta){el.textContent='';return;}const b=ta.value.slice(0,ta.selectionStart).split('\n');el.textContent=`Ln ${b.length}, Col ${b[b.length-1].length+1}`;annotateLine();}
 /* o nome da linguagem vem do registo de linguagens (pelo nome do ficheiro, a extensão ou o shebang) */
-function stLang(){const t=tabOf(cur);$('#st-lang')!.textContent=t&&t.path?(languageFor(t.path,FS[t.path]?.content)?.name||'Texto'):'';stPos();}
+function stLang(){const t=services.tabs!.tabOf(cur);$('#st-lang')!.textContent=t&&t.path?(languageFor(t.path,FS[t.path]?.content)?.name||'Texto'):'';stPos();}
 export function edCmd(c:string){const ta=$('#ed-ta') as HTMLTextAreaElement|null;if(!ta){toast('Abre um ficheiro primeiro');return;}ta.focus();if(c==='selectAll')ta.select();else if(c==='line'){const b=ta.value.slice(0,ta.selectionStart).split('\n').length;gotoLine(b);}else if(c==='undo'||c==='redo')undoRedo(c==='redo');else{document.execCommand(c);ta.oninput?.(new InputEvent('input'));}}
 export function selText(){const ta=$('#ed-ta') as HTMLTextAreaElement|null;return ta?ta.value.slice(ta.selectionStart,ta.selectionEnd):'';}
 
@@ -271,7 +271,7 @@ function annotateLine(): void {
   blame();
 }
 lineAnnotation.onRedraw(() => annotateLine());
-function blame(): void{const BG=window as unknown as { GIT: { order: string[]; c: Record<string, { a: string; t: number; m: string; h: string; files: string[] }> } };const GIT=BG.GIT;const el=$('#st-blame'),t=tabOf(cur);if(!el)return;if(!t||!t.path||t.kind!=='file'){el.textContent='';return;}const la=lineAnnotation.get();if(la){const ta=$('#ed-ta') as HTMLTextAreaElement|null,ln=ta&&ta.dataset.path===t.path?ta.value.slice(0,ta.selectionStart).split('\n').length:1,st=la.status(t.path,ln);if(st){el.textContent=st.text;el.title=st.title;el.onclick=st.open;return;}}const h=GIT.order.find(x=>GIT.c[x]&&GIT.c[x].files.includes(t.path!)),c=h?GIT.c[h]:null;if(!c){/* nenhum commit do espelho toca o ficheiro (o syncGit dá files:[]; sem repo não há commits): só o estado local — ADR-0006, R1d */el.textContent=stOf(t.path)?'Tu · alterações por commitar':'';el.onclick=null;return;}el.textContent=stOf(t.path)?'Tu · alterações por commitar':`${authorOf(c.a).n}, ${rel(c.t)} · ${c.m.slice(0,38)}`;el.onclick=()=>openGraph(c.h);}
+function blame(): void{const BG=window as unknown as { GIT: { order: string[]; c: Record<string, { a: string; t: number; m: string; h: string; files: string[] }> } };const GIT=BG.GIT;const el=$('#st-blame'),t=services.tabs!.tabOf(cur);if(!el)return;if(!t||!t.path||t.kind!=='file'){el.textContent='';return;}const la=lineAnnotation.get();if(la){const ta=$('#ed-ta') as HTMLTextAreaElement|null,ln=ta&&ta.dataset.path===t.path?ta.value.slice(0,ta.selectionStart).split('\n').length:1,st=la.status(t.path,ln);if(st){el.textContent=st.text;el.title=st.title;el.onclick=st.open;return;}}const h=GIT.order.find(x=>GIT.c[x]&&GIT.c[x].files.includes(t.path!)),c=h?GIT.c[h]:null;if(!c){/* nenhum commit do espelho toca o ficheiro (o syncGit dá files:[]; sem repo não há commits): só o estado local — ADR-0006, R1d */el.textContent=stOf(t.path)?'Tu · alterações por commitar':'';el.onclick=null;return;}el.textContent=stOf(t.path)?'Tu · alterações por commitar':`${authorOf(c.a).n}, ${rel(c.t)} · ${c.m.slice(0,38)}`;el.onclick=()=>openGraph(c.h);}
 function stLangWithBlame(): void { stLang(); blame(); }
 /* e corre a cada mudança do workspace (era o fim do subscritor do app.ts) */
 bus.on('workspace:changed',()=>{blame();});

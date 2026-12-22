@@ -26,6 +26,17 @@ const BODY = INDEX_HTML.match(/<body>([\s\S]*)<\/body>/)?.[1] ?? "";
 /** Repõe o esqueleto HTML real e reimporta a cadeia de módulos do zero, para
  * que cada teste arranque com um estado do Co-Dev limpo (FS, MISSIONS, DECS,
  * CKPT, RUN, ...), tal como aconteceria num refresh da página. */
+/** Os separadores da cadeia do último `bootApp` (`services.tabs`): já não vão ao `window` (ADR-0011, U7p21). É por aqui
+ *  que um teste abre um ficheiro ou troca o `openPath`/`openTab`/`show` que as features lêem no acto. */
+type TabsApi = NonNullable<typeof import("../src/app/services").services.tabs>;
+let TABS: TabsApi | undefined;
+export const tabs = (): TabsApi => TABS!;
+
+/** O mesmo para o workspace (`services.workspace`: `writeFile`, `refresh`, `extOf`, `short`), fora do `window` desde a U7p22. */
+type WorkspaceApi = NonNullable<typeof import("../src/app/services").services.workspace>;
+let WORKSPACE: WorkspaceApi | undefined;
+export const workspaceApi = (): WorkspaceApi => WORKSPACE!;
+
 export async function bootApp(): Promise<typeof window> {
   vi.resetModules();
   // a língua da interface volta ao inglês em cada arranque (o window persiste entre testes do mesmo ficheiro)
@@ -43,6 +54,7 @@ export async function bootApp(): Promise<typeof window> {
   (await import("../src/features/scm")).gitInit();
   applySampleHistory(w); // o histórico do projecto-exemplo + espelho ligado, como se a pasta fosse um repo (ADR-0006, R1d)
   applySampleDesign(w); // o desenho do Studio do projecto-exemplo é dado de teste (ADR-0006, R6a)
+  ({ tabs: TABS, workspace: WORKSPACE } = (await import("../src/app/services")).services);
   return window;
 }
 

@@ -88,6 +88,8 @@ export interface ProjectDebugPort {
 export interface DebugCodevPort {
   available(): boolean;
   ask(r: { intent: "explain" | "change"; text: string; context: Array<{ kind: "frame" | "panic" | "problem" | "file"; label: string; text: string; path?: string }>; send?: boolean }): void;
+  /** ADR-0020 L3: the agent that takes over the live session (absent or unavailable: the button is not there) */
+  investigator?: { available(): boolean; start(request: string): Promise<boolean> | null };
 }
 
 /** r23 F2: what the debugger keeps per project (the watches, the groups switched off, Just My
@@ -248,6 +250,8 @@ export interface DebugEngine {
   askPanic(): void;
   /** pede ao Co-Dev a optimização da anomalia `i`, com os números e o sítio */
   askOptimise(i: number): void;
+  /** ADR-0020 L3: hands the stopped session to the Co-Dev, in a `/debug` conversation */
+  investigate(): Promise<void>;
   copyPanic(): void;
   /** the host's capabilities, asked once (`fresh`: ask again — D1, «Check again» after installing) */
   host(fresh?: boolean): Promise<HostCaps | null>;

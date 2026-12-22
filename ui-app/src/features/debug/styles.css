@@ -197,39 +197,40 @@
 /* ───── 2026-12-22: o pane e o assistente redesenhados — secções que se fecham, os recursos do programa, o custo de
    cada troço e as anomalias (ui/usage-view.ts). Uma só hierarquia: título de secção, linha, detalhe esbatido. ───── */
 #pane-debug .sections{padding-bottom:16px}
-#pane-debug .dbg-start{padding:10px 12px 0;display:flex;flex-direction:column;gap:6px}
+#pane-debug .dbg-start{padding:10px var(--gut) 0;display:flex;flex-direction:column;gap:6px}
 #pane-debug .dbg-start>.btn{width:100%;margin:0}
 #pane-debug .dbg-start-more{padding:0;gap:4px}
 #pane-debug .dbg-start-more .btn{flex:1 1 auto;color:var(--fg-dim);text-align:center}
 #pane-debug .dbg-start-more .btn:hover{color:var(--fg)}
-.dbg-intro{padding:10px 14px 12px;font-size:var(--fs-md);line-height:1.5;color:var(--fg-dim)}
+.dbg-intro{padding:10px var(--gut) 12px;font-size:var(--fs-md);line-height:1.5;color:var(--fg-dim)}
 .dbg-intro p{margin:0}.dbg-intro p+p{margin-top:4px;color:var(--fg-muted)}
-#pane-debug .dbg-ses{margin:8px 12px 0;padding:0}
+#pane-debug .dbg-ses{margin:8px var(--gut) 0;padding:0}
 #pane-debug .dbg-ses .dbg-state{font-weight:400}
 #pane-debug .dbg-engine{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto;min-width:0;font-size:var(--fs-sm);color:var(--fg-muted)}
-#pane-debug .dbg-ctl{margin:8px 12px 0;padding:0;border:0;background:transparent;gap:2px;flex-wrap:nowrap}
+#pane-debug .dbg-ctl{margin:8px var(--gut) 0;padding:0;border:0;background:transparent;gap:2px;flex-wrap:nowrap}
 #pane-debug .dbg-ctl button{width:28px;height:26px;color:var(--fg)}
 #pane-debug .dbg-ctl button.pri{color:var(--green)}#pane-debug .dbg-ctl button.red{color:var(--red)}
 #pane-debug .dbg-ctl button:hover:not(:disabled){background:var(--bg-hover)}
-#pane-debug .dbg-at{margin:10px 12px 0;padding:8px 10px;border-left-width:2px}
+#pane-debug .dbg-at{margin:10px var(--gut) 0;padding:8px 10px;border-left-width:2px}
 #pane-debug .dbg-at .h .k{font-weight:400;font-size:var(--fs-sm);color:var(--fg-muted)}
 #pane-debug .dbg-at .h .tag{font-size:var(--fs-xs)}
 #pane-debug .dbg-at .fn{font-size:var(--fs-base)}
-#pane-debug .dbg-why{padding:6px 12px 0;font-size:var(--fs-md)}
-#pane-debug .dbg-acts{padding:8px 12px 4px;gap:4px}
+#pane-debug .dbg-why{padding:6px var(--gut) 0;font-size:var(--fs-md)}
+#pane-debug .dbg-acts{padding:8px var(--gut) 4px;gap:4px}
+#pane-debug .dbg-inv{display:flex;align-items:center;justify-content:center;gap:6px;color:var(--accent-hover);margin:10px var(--gut) 0}
 #pane-debug .dbg-acts .mini{display:inline-flex;align-items:center;gap:5px;color:var(--fg-dim)}
 #pane-debug .dbg-acts .mini:hover{color:var(--fg)}
 #pane-debug .dbg-acts .mini svg{color:var(--accent-hover)}
 
 /* uma secção: o título é o botão que a abre e fecha */
 .dsec{border-top:1px solid var(--seam)}
-.dsec .scm-grp{padding:0 12px 0 6px;min-height:28px}
+.dsec .scm-grp{padding:0 var(--gut) 0 10px;min-height:28px}
 .dsec-t{display:flex;align-items:center;gap:4px;min-width:0;height:28px;font-size:var(--fs-md);font-weight:600;color:var(--fg);cursor:pointer}
 .dsec-t svg{width:12px;height:12px;flex:none;color:var(--fg-muted);transform:rotate(90deg);transition:transform .12s}
 .dsec.shut .dsec-t svg{transform:none}
 .dsec-t:focus-visible{outline:1px solid var(--accent);outline-offset:-1px;border-radius:var(--r-ctl)}
 .dsec>:last-child:not(.scm-grp){margin-bottom:8px}
-#pane-debug .dv{padding:0 12px 0 16px;min-height:22px;align-items:center}
+#pane-debug .dv{padding:0 var(--gut) 0 16px;min-height:22px;align-items:center}
 #pane-debug .dv .dvt{display:grid;place-items:center;width:12px}
 .dvt svg{transition:transform .12s}.dvt.open svg{transform:rotate(90deg)}
 #pane-debug .dv.dvx .k,#pane-debug .dv.dvs .k{color:var(--fg-dim)}
@@ -240,12 +241,12 @@
 #pane-debug .dv.dbg-lib .k{max-width:none;flex:1}
 #pane-debug .dv.top{background:var(--bg-sel)}
 #pane-debug .sec-empty{padding:4px 16px 8px;font-size:var(--fs-md)}
-#pane-debug .dbg-watch-in,#pane-debug .dbg-con-in{margin:4px 12px 0;width:calc(100% - 24px)}
-#pane-debug .dbg-excs{padding:0 12px 6px 22px;gap:4px}
-#pane-debug .dbg-con{margin:0 12px}
+#pane-debug .dbg-watch-in,#pane-debug .dbg-con-in{margin:4px var(--gut) 0;width:calc(100% - 2*var(--gut))}
+#pane-debug .dbg-excs{padding:0 var(--gut) 6px 26px;gap:4px}
+#pane-debug .dbg-con{margin:0 var(--gut)}
 
 /* os recursos: nome, linha no tempo, valor de agora, máximo ou total */
-.ru-box{padding:0 12px 4px 22px}
+.ru-box{padding:0 var(--gut) 4px 26px}
 .dbg-side .ru-box{padding:0 0 4px}
 .ru-box .dbg-note{padding:2px 0 6px}
 .ru{display:grid;grid-template-columns:50px minmax(24px,1fr) auto;grid-template-rows:16px 13px;column-gap:10px;align-items:center;padding:3px 0;font-size:var(--fs-md)}
@@ -265,7 +266,7 @@
 
 /* uma anomalia: o que se mediu, o que costuma ser, o pedido ao Co-Dev */
 .dbg-tip{display:flex;flex-direction:column;gap:3px;padding:8px 10px;border:1px solid var(--border);border-left:2px solid var(--yellow);border-radius:var(--r-ctl);background:var(--bg-elevated);font-size:var(--fs-md);line-height:1.45}
-#pane-debug .dbg-tip{margin:8px 12px 0}
+#pane-debug .dbg-tip{margin:8px var(--gut)}
 .dbg-tip .h{display:flex;align-items:center;gap:6px;color:var(--fg)}.dbg-tip .h svg{color:var(--yellow);flex:none}
 .dbg-tip .e{color:var(--fg);font-variant-numeric:tabular-nums}.dbg-tip .a{color:var(--fg-dim)}
 .dbg-tip .mini{display:inline-flex;align-items:center;gap:5px;align-self:flex-start;margin-top:4px;color:var(--accent-hover)}

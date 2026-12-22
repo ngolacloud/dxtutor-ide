@@ -14,6 +14,9 @@ só, em tokens, e o `tests/visual-scale.test.ts` reprova um número solto:
   terminal, o diff, o LSP e os comentários de linha ficam de fora: a letra deles bate com a grelha do código.
 - **Títulos sem maiúsculas.** A hierarquia faz-se com tamanho, peso e cor. Os catálogos têm títulos que começam por
   minúscula: a regra `::first-letter` do `base.css` põe a primeira letra grande (uma classe de título nova entra lá).
+- **Espaço** (2026-12-22): `--gut` (16) é a margem lateral de um painel e `--row-h` (26) a altura de uma linha de lista. O texto, os
+  grupos, as linhas, os campos e os botões de uma barra lateral alinham todos no `--gut`; uma peça nova não inventa outra margem.
+  As distâncias são múltiplos de 4 px.
 - **Acento plano:** `--accent-grad` é a cor `--accent` sem gradiente e as sombras `--sh-acc`/`--sh-card` são discretas; um tema
   só redefine as cores.
 - **Estados vazios:** centrados no espaço que ocupam (a entrada do Co-Dev, o editor sem separadores, o Studio e o painel
@@ -267,6 +270,26 @@ dono para mais cedo e troca a ordem dos efeitos. Se o dono avalia DEPOIS do leit
 nunca ao avaliar. Nos testes, o módulo vem fresco da cadeia do `bootApp` (`M = await import(…)` depois dele), não do
 `window`. Antes de despublicar um nome, procura também os acessos dinâmicos (`callGlobal("x")`, `globalCalls`,
 `window[nome]`) e os testes de outras sessões que o troquem.
+
+### O workspace saiu do `window`, e a guarda das fachadas (U7p22, 2026-12-22)
+
+O `writeFile`, o `refresh`, o `extOf` e o `short` importam-se do `features/workspace.ts` (quem avalia depois dele) ou
+lêem-se no acto pelo `services.workspace`. Nos testes, `workspaceApi()` do `harness.ts` dá essa API.
+
+**`tests/window-facades.test.ts` guarda o que o `tsc` não vê:** arranca a app e confirma que cada nome lido do `window`
+(fachada, cast, `callGlobal`, `declare global`) existe lá. O `FROM_OUTSIDE` é só para o que vem do Tauri, do browser ou de
+uma biblioteca; o `KNOWN_BROKEN` são defeitos já anotados e só encolhe. Um nome que falte corrige-se no leitor (lição L29).
+
+### Os separadores saíram do `window` (U7p21, 2026-12-22)
+
+O `openTab`, o `openPath`, o `tabOf` e o `show` importam-se do `features/tabs.ts` (quem avalia depois dele) ou lêem-se no
+acto pelo `services.tabs` (as pontes, a equipa, o Learning Track). **O `show` exportado é o composto com a barra de
+acções** (Explain, Code review, Debug, RUN, Under the hood); o de dentro do ficheiro só desenha e não se exporta — com ele
+a barra desapareceria sem erro. Nos testes, `tabs()` do `harness.ts` dá essa API, e é lá que se troca (`vi.spyOn(tabs(),
+"openPath")`); no e2e abre-se um ficheiro pela paleta (`openFile` do `e2e/open-file.ts`).
+
+O `tsc` não acusou quem os lia por `callGlobal`, por uma fachada na própria linha (`board.ts`), por `(G.openPath as …)(…)`
+(o grafo) ou como opcional (lsp, runner, project, arch, jump): o `tabs.no-window.test.ts` carrega em cada um.
 
 ### A navegação de painéis saiu do `window` (U7p17, 2026-12-21)
 

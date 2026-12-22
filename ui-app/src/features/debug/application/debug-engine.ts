@@ -859,6 +859,22 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
       ...(s?.stop ? [{ kind: "frame" as const, label: s.stop.func || "?", text: markdownOf(s) }] : []),
     ] });
   }
+  /* ADR-0020 L3: «Co-Dev, investigate from here» — the live session, not a picture of it. The request says only where it
+     stopped: the values and the panic's text reach the model by `state`, marked as the program's data. */
+  let investigating = false;
+  async function investigate(): Promise<void> {
+    const s = stopped(), root = workspace.root(), who = deps.codev?.investigator;
+    if (!s || !s.stop || !root || !who?.available()) { notifier.toast(say("needsStop")); return; }
+    if (investigating) { notifier.toast(say("investigateBusy")); return; }
+    investigating = true;
+    try {
+      const at = s.stack.find((f) => isUserFrame(f.file, root)) ?? s.stop;
+      const where = s.panic ?? at, base = root.replace(/\/$/, "") + "/";
+      const file = where.file.startsWith(base) ? where.file.slice(base.length) : where.file;
+      if (!(await agent.handOver())) { notifier.toast(say("needsStop")); return; }
+      await who.start("/debug " + say(s.panic ? "investigatePanic" : "investigateStop", { func: at.func, at: `${file}:${where.line}` }));
+    } catch (e) { fail(e); } finally { investigating = false; }
+  }
   function copyPanic(): void {
     const s = stopped();
     if (!s || !s.panic) return;
@@ -890,7 +906,7 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
     startDebug, dbgContinue, dbgStep, dbgStop, toggleBp,
     dbgStepOut, dbgPause, toggleVar, selectFrame, selectThread, addWatch, removeWatch, setStopOnPanic, editBreakpoint, removeBreakpoint, loadKept, askCodev, snapshot, attach,
     restart, runToCursor, restartFrame, stepBack, reverseContinue, consoleEval, consoleHistory, consoleClear, debugTest, setExceptionFilter,
-    addDataBreakpoint, removeDataBreakpoint, viewMemory, closeMemory, setTrigger, setGroup, toggleGroup, toggleJmc, openLibFrames, askPanic, askOptimise, copyPanic, host,
+    addDataBreakpoint, removeDataBreakpoint, viewMemory, closeMemory, setTrigger, setGroup, toggleGroup, toggleJmc, openLibFrames, askPanic, askOptimise, investigate, copyPanic, host,
     recordTest, replayThisRun, travelTo, travelStart, originOf, changesOf,
     extra: () => ({ watches, output, stopOnPanic: stopOnPanic || (panicThisSession && !!store.session()), expanded, host: hostCaps, console: consoleLines, groupsOff, jmc, libOpen, exceptionFilters: excFilters, meter: meter.state().meter, meterOff: meter.state().off }),
   };

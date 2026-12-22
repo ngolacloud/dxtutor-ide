@@ -41,7 +41,7 @@ export function palDraw(){const q=($('#pal-in') as HTMLInputElement|null)?.value
   if(PAL){PITEMS=PAL.items?PAL.items.filter(i=>fuzzy(q,i.l)||(!!i.match&&words(q,i.match))):[{l:`${PAL.verb||'Confirmar'}: ${q||'…'}`,run:()=>PAL_TEXT(q)}];}
   else if(q.startsWith('>')){const f=q.slice(1).trim();PITEMS=CMD.filter(c=>fuzzy(f,c[0])).map(c=>({l:c[0],k:c[1],run:c[2]}));}
   else if(q.startsWith(':')){const n=parseInt(q.slice(1))||1;PITEMS=[{l:'Ir para a linha '+n,run:()=>services.editor!.gotoLine(n)}];}
-  else PITEMS=Object.keys(FS).filter(p=>fuzzy(q,short(p))).sort((a,b)=>(a.split('/').pop()||'').localeCompare(b.split('/').pop()||'')).map(p=>({l:p.split('/').pop()!,d:short(p),ic:services.explorer!.fIcon(p),run:()=>openPath(p)}));
+  else PITEMS=Object.keys(FS).filter(p=>fuzzy(q,services.workspace!.short(p))).sort((a,b)=>(a.split('/').pop()||'').localeCompare(b.split('/').pop()||'')).map(p=>({l:p.split('/').pop()!,d:services.workspace!.short(p),ic:services.explorer!.fIcon(p),run:()=>services.tabs!.openPath(p)}));
   palState.idx=Math.min(palState.idx,Math.max(0,PITEMS.length-1));
   $('#pal-list')!.innerHTML=PITEMS.length?PITEMS.map((it,i)=>`<div class="pi${i===palState.idx?' on':''}" data-i="${i}">${it.ic||''}<span>${esc(it.l)}</span>${it.d?`<span class="d">${esc(it.d)}</span>`:''}${it.k?`<span class="key">${it.k}</span>`:''}</div>`).join(''):`<div class="pal-empty">${txt("noResults")}</div>`;
   const on=$('#pal-list .on');if(on&&on.scrollIntoView)on.scrollIntoView({block:'nearest'});}

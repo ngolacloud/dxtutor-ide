@@ -23,7 +23,7 @@ export type Fold = (id: string, html: string) => string;
 const twist = (open: boolean): string => `<span class="dvt${open ? " open" : ""}">${icon("chev", 10)}</span>`;
 
 /** r23 F2: what the stopped view adds when the composition gives it (the older callers do not). */
-export interface DapMore { tx: TX; root: string; jmc: boolean; libOpen: ReadonlySet<number>; console: ConsoleLine[]; tu?: TU; fold?: Fold }
+export interface DapMore { tx: TX; root: string; jmc: boolean; libOpen: ReadonlySet<number>; console: ConsoleLine[]; tu?: TU; fold?: Fold; investigate?: boolean }
 
 /** The extra buttons of a DAP session (after step into): step out and pause. */
 export function dapButtons(t: T, s: Session): string {
@@ -68,11 +68,11 @@ export function dapStopped(t: T, s: Session, x: DapExtra, canAsk: boolean, canSn
   const st = s.stop;
   /* «breakpoint 1.1» não diz nada a ninguém: a descrição só interessa quando não foi um breakpoint nem um passo */
   const why = st && st.description && !/^(breakpoint|step|entry|goto|pause)/i.test(st.reason) ? `<div class="sec-empty notr dbg-why">${esc(st.description)}</div>` : "";
-  const asks = `<div class="dbg-acts">${canAsk ? `<button class="btn ghost dbg-ai" data-action="ask-explain">${t("askExplain")}</button><button class="btn ghost dbg-ai" data-action="ask-test">${t("askTest")}</button>` : ""}${canSnapshot ? `<button class="btn ghost" data-action="snapshot">${t("snapshot")}</button>` : ""}</div>`;
+  const asks = `<div class="dbg-acts">${more?.investigate ? `<button class="btn dbg-ai" data-action="dbg-investigate" title="${esc(t("investigateTitle"))}">${t("investigate")}</button>` : ""}${canAsk ? `<button class="btn ghost dbg-ai" data-action="ask-explain">${t("askExplain")}</button><button class="btn ghost dbg-ai" data-action="ask-test">${t("askTest")}</button>` : ""}${canSnapshot ? `<button class="btn ghost" data-action="snapshot">${t("snapshot")}</button>` : ""}</div>`;
   if (more) {
     const fold = more.fold ?? ((_id: string, h: string) => h), tu = more.tu;
     const act = (action: string, ic: "spark" | "bolt" | "copy", label: string, title: string): string => `<button class="mini" data-action="${action}" title="${esc(title.replace(/^✦\s*/, ""))}">${icon(ic, 12)} ${esc(label)}</button>`;
-    const quick = tu ? `<div class="dbg-acts">${canAsk ? act("ask-explain", "spark", tu("explainShort"), t("askExplain")) + act("ask-test", "bolt", tu("testShort"), t("askTest")) : ""}${canSnapshot ? act("snapshot", "copy", tu("snapshotShort"), t("snapshot")) : ""}</div>` : asks;
+    const quick = tu ? `${more.investigate ? `<button class="btn ghost dbg-ai dbg-inv" data-action="dbg-investigate" title="${esc(t("investigateTitle"))}">${icon("spark", 12)} ${esc(tu("investigateShort"))}</button>` : ""}<div class="dbg-acts">${canAsk ? act("ask-explain", "spark", tu("explainShort"), t("askExplain")) + act("ask-test", "bolt", tu("testShort"), t("askTest")) : ""}${canSnapshot ? act("snapshot", "copy", tu("snapshotShort"), t("snapshot")) : ""}</div>` : asks;
     return why + quick + (s.replay ? timelineBlock(more.tx, s.replay) : "") + fold("vars", `<div class="scm-grp">${t("variables")}</div>${vars}`) + (s.memory ? memoryBlock(more.tx, s.memory) : "")
       + fold("watch", watch) + fold("stack", stackBlock(more.tx, s, more.root, more.jmc, more.libOpen)) + (threads && fold("threads", threads)) + dataBpsBlock(more.tx, s.dataBps ?? []) + fold("console", consoleBlock(more.tx, x.output, more.console, true));
   }
