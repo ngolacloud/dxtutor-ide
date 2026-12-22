@@ -222,7 +222,7 @@ bindActions(ACTIONS);
 const XCB=XCImport as Record<string, (a: string[], v?: string) => unknown>;
 const _dx=XCB.dx;XCB.dx=(a: string[])=>{if(a[0]==='test'&&a[1]){const it=BL.issues.find(i=>i.id.toLowerCase()===a[1].toLowerCase());if(!it){echo('<span class="er">issue desconhecida</span>');return;}dropIssue(it.id,'test');return;}if(a[0]==='sprint'){runSprintGuarded((+a[1]||1)-1);return;}return _dx(a);};
 /* redesenha o quadro aberto quando o workspace muda (ADR-0004, U4j4a — era um subscritor do app.ts) */
-bus.on('workspace:changed',({fromEditor:a})=>{if(!a){const t=(window as unknown as { tabOf: (id: string | null) => { kind?: string } | undefined; cur: string | null }).tabOf((window as unknown as { cur: string | null }).cur);if(t&&t.kind==='board'){const top=$('#ebody')!.scrollTop;(window as unknown as { show: (id: string | null) => void }).show((window as unknown as { cur: string | null }).cur);$('#ebody')!.scrollTop=top;}}});
+bus.on('workspace:changed',({fromEditor:a})=>{if(!a){const t=services.tabs!.tabOf((window as unknown as { cur: string | null }).cur);if(t&&t.kind==='board'){const top=$('#ebody')!.scrollTop;services.tabs!.show((window as unknown as { cur: string | null }).cur);$('#ebody')!.scrollTop=top;}}});
 
 /* ═══════════ políticas que decoram o runner e o quadro (ADR-0004, U4g3) ═══════════
    Viviam como decorações no app.ts, v5.ts e v6.ts, por esta ordem (de dentro para fora);

@@ -5,6 +5,7 @@
    connection» e da página Settings. Eram as secções «LLM providers» (e a parte de UI que
    vinha depois da delegação) do bridge.ts, verbatim. */
 
+import { show } from "../../features/tabs";
 import { detectCommands, summarizeRun, type VerifyKind } from "../../features/codev/domain/project-commands";
 import type { ProvidersConfig, ProviderInfo, LlmPolicy } from "../tauri/providers";
 import type { Tool, SampleOpts, SampleMsg, VerifyOutcome } from "./types";

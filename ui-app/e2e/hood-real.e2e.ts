@@ -6,6 +6,7 @@
    compile_pipeline; the measured run and the growth with N are drawn; and the execution trace
    steps through the real execution with the locals that changed. */
 import { test, expect, type Page } from "@playwright/test";
+import { openFile } from "./open-file";
 
 function fakeBackend(): void {
   type Handler = (e: { payload: unknown }) => void;
@@ -65,12 +66,10 @@ async function boot(page: Page): Promise<void> {
 const calls = (page: Page, cmd: string) =>
   page.evaluate((cmd) => (window as unknown as { __fake: { calls: Array<{ cmd: string; args: Record<string, unknown> }> } }).__fake.calls.filter((c) => c.cmd === cmd).map((c) => c.args), cmd);
 
-const openHoodPage = (page: Page) =>
-  page.evaluate(() => {
-    const w = window as unknown as { openPath: (p: string) => void; ROOT: string; hoodCmd: () => void };
-    w.openPath(w.ROOT + "src/main.rs");
-    w.hoodCmd();
-  });
+const openHoodPage = async (page: Page) => {
+  await openFile(page, "src/main.rs");
+  await page.evaluate(() => (window as unknown as { hoodCmd: () => void }).hoodCmd());
+};
 
 test("machine code per line (debug and release), the compiler's stages, measured run, growth, and the real execution trace", async ({ page }) => {
   await boot(page);

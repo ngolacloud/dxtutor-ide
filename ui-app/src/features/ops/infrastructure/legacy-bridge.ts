@@ -12,10 +12,8 @@ interface Globals {
   DXR?: { root?: string | null };
   ENVS?: { kube?: string; ctx?: string; ns?: string; k8sOn?: boolean };
   runTask: (cmd: string) => unknown;
-  openPath: (p: string, line?: number) => void;
   ROOT?: string;
   FS?: Record<string, { content: string; orig?: string }>;
-  openTab: (t: { id: string; title: string; kind: string }) => void;
 }
 const G = window as unknown as Globals;
 
@@ -35,10 +33,10 @@ export const runInTerminal = (cmd: string): Promise<number> | void => {
 export const showFile = (rel: string, content: string): void => {
   const key = (G.ROOT ?? "") + rel;
   if (G.FS) G.FS[key] = { content, orig: content };
-  G.openPath(key, 1);
+  services.tabs!.openPath(key, 1);
 };
 /** Abre um ficheiro do projecto (relativo à pasta aberta) numa linha. */
-export const openFile = (rel: string, line: number): void => G.openPath((G.ROOT ?? "") + rel, line);
+export const openFile = (rel: string, line: number): void => services.tabs!.openPath((G.ROOT ?? "") + rel, line);
 export const textPrompt = (ph: string, initial = ""): Promise<string | null> =>
   new Promise((res) => {
     let done = false;
@@ -46,4 +44,4 @@ export const textPrompt = (ph: string, initial = ""): Promise<string | null> =>
     const watch = setInterval(() => { const pal = document.getElementById("pal"); if (done) { clearInterval(watch); return; } if (!pal || !pal.classList.contains("show")) { clearInterval(watch); res(null); } }, 300);
   });
 export const notify = (m: string): void => toast(m);
-export const openTab = (kind: string, title: string): void => G.openTab({ id: kind, title, kind });
+export const openTab = (kind: string, title: string): void => services.tabs!.openTab({ id: kind, title, kind });

@@ -77,7 +77,7 @@ const fsKey = (rel: string): string => String(G.ROOT ?? "") + rel;
 export const hasFile = (rel: string): boolean => !!G.FS && !!G.FS[fsKey(rel)];
 export const openFile = (rel: string, line?: number): void => {
   try {
-    G.openPath(fsKey(rel), line);
+    services.tabs!.openPath(fsKey(rel), line);
   } catch {
     toast(`Cannot open ${rel}`);
   }

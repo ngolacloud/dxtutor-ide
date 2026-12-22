@@ -7,6 +7,7 @@
    the threads, the watch, the output; the editor shows the values inline; step out goes to the
    adapter; and the snapshot is kept with the chosen issue. */
 import { test, expect, type Page } from "@playwright/test";
+import { openFile } from "./open-file";
 
 function fakeBackend(): void {
   type Handler = (e: { payload: unknown }) => void;
@@ -90,7 +91,7 @@ const calls = (page: Page, cmd: string) =>
 
 test("conditional breakpoint from the gutter, variables tree with changes, inline values, watch, output and snapshot", async ({ page }) => {
   await boot(page);
-  await page.evaluate(() => (window as unknown as { openPath: (p: string) => void; ROOT: string }).openPath((window as unknown as { ROOT: string }).ROOT + "src/main.rs"));
+  await openFile(page, "src/main.rs");
   const gut = page.locator("#ed-gut > div");
   await expect(gut).toHaveCount(11);
   // the gutter's menu: a conditional breakpoint on line 7

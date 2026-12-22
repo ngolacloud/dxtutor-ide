@@ -9,6 +9,7 @@
    corre o arranque. Avalia depois do startup (a app já arrancou) e antes do pair.ts. */
 
 export {};
+import { show, tabOf } from "./features/tabs";
 import "./platform/desktop/types";
 import { createDesktopContext } from "./platform/desktop/context";
 import { installTerminal } from "./platform/desktop/terminal";

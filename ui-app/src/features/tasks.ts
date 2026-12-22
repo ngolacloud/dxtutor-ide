@@ -28,7 +28,7 @@
 
 import { $, hd, svg, esc, prov, nfmt } from "../core";
 import { RP, VIEW } from "../app/store/registry";
-import { registerActions, callGlobal, args } from "../app/actions";
+import { registerActions, args } from "../app/actions";
 import { translator } from "../app/i18n";
 import { TASKS_MESSAGES } from "./tasks.messages";
 import { services } from "../app/services";
@@ -80,7 +80,7 @@ function ownerName(i: Issue): string {
 }
 
 export function openIssue(id: string): void {
-  openTab({ id: "issue:" + id, title: id, kind: "issue", issue: id });
+  services.tabs!.openTab({ id: "issue:" + id, title: id, kind: "issue", issue: id });
 }
 
 /** Renderiza o pane «Tasks»: filtros (sprint/quem), sumário de pontos/custo, itens
@@ -131,7 +131,7 @@ services.tasks = { openIssue };
 
 /* ── acções do pane e da vista (ADR-0004, U5b) ── eram `onclick="…"`/`onchange="…"` inline, que
    resolviam o TK/BL/RP/cur/PANE e as funções no window ao clicar; as acções fazem o mesmo, no acto. */
-const TW = window as unknown as { TK: TaskFilter; RP: Record<string, () => void>; cur: unknown; PANE: string };
+const TW = window as unknown as { TK: TaskFilter; RP: Record<string, () => void>; cur: string | null; PANE: string };
 const issue = (id: string) => services.board!.BL.issues.find((x) => x.id === id)!;
 registerActions({
   "tasks:newIssue": { click: () => services.board!.newIssue() },
@@ -141,8 +141,8 @@ registerActions({
   "tasks:who": { change: (c) => { TK.who = c.value; saveTK(); TW.RP.tasks(); } },
   "tasks:group": { click: (c) => { const [k, v] = args<[string, boolean]>(c); TK.open[k] = v; saveTK(); TW.RP.tasks(); } },
   "tasks:openIssue": { click: (c) => openIssue(c.on) },
-  "tasks:giveBack": { click: (c) => { delete issue(c.on).owner; callGlobal("show", TW.cur); } },
-  "tasks:takeIt": { click: (c) => { issue(c.on).owner = "you"; callGlobal("show", TW.cur); if (TW.PANE === "tasks") TW.RP.tasks(); } },
+  "tasks:giveBack": { click: (c) => { delete issue(c.on).owner; services.tabs!.show(TW.cur); } },
+  "tasks:takeIt": { click: (c) => { issue(c.on).owner = "you"; services.tabs!.show(TW.cur); if (TW.PANE === "tasks") TW.RP.tasks(); } },
   "tasks:delegate": { click: (c) => void services.board!.delegate(c.on) },
   "tasks:toTest": { click: (c) => void services.board!.dropIssue(c.on, "test") },
   "tasks:reviewIssue": { click: (c) => services.team!.reviewIssue(c.on) },

@@ -348,7 +348,7 @@ function ltSubjectInfo(c:Course):string{
 
 /** Passo de projecto: abre outro ficheiro do passo no mesmo separador. */
 function ltPickFile(rel:string){const f=ltFind(LTS.cur);if(!f||!f.s.project||!(rel in f.s.project.files))return;
-  LT_FILE[f.s.id]=rel;const tab=tabOf('lt');if(tab){Object.assign(tab,{title:ltTabTitle(f.s),path:ltPath(f.s)});show('lt');}}
+  LT_FILE[f.s.id]=rel;const tab=services.tabs!.tabOf('lt');if(tab){Object.assign(tab,{title:ltTabTitle(f.s),path:ltPath(f.s)});services.tabs!.show('lt');}}
 
 function ltStart(){hydrateLT();LTS.lang=ONB.lang;LTS.levels=LT_LEVELS.map(l=>l[0]).filter(l=>ONB.levels.includes(l));LTS.cur=null;saveLT();const o=$('#onb');if(o)o.classList.remove('show');services.shell!.goPane('tutor');ltResume();}
 export function ltResume(){hydrateLT();if(!LTS.lang){services.shell!.goPane('tutor');ltOnboard(1);return;}
@@ -362,7 +362,7 @@ function ltOpen(id:string){hydrateLT();const f=ltFind(id);if(!f)return;const{u,s
   if(s.project)for(const rel of projectPaths(s.project)){const fp=ltFilePath(s,rel);if(!FS[fp])FS[fp]={content:s.project.files[rel],orig:null};}
   const p=ltPath(s);
   if(!FS[p])FS[p]={content:s.kind==='concept'?`// ${s.title}\n//\n// Read the concept on the right, then press Continue.\n`:s.kind==='challenge'?s.starter.replace(/^\n/,''):'',orig:null};
-  const old=tabOf('lt');if(old&&cur==='lt'){Object.assign(old,{title:ltTabTitle(s),path:p});show('lt');}else openTab({id:'lt',title:ltTabTitle(s),kind:'lt',path:p});if(PANE==='tutor')RP.tutor();}
+  const old=services.tabs!.tabOf('lt');if(old&&cur==='lt'){Object.assign(old,{title:ltTabTitle(s),path:p});services.tabs!.show('lt');}else services.tabs!.openTab({id:'lt',title:ltTabTitle(s),kind:'lt',path:p});if(PANE==='tutor')RP.tutor();}
 export function openLesson(){ltResume();}
 
 /* ───── corpo da vista (editor + painel do passo); app.ts mantém o shim VIEW.lt ───── */
@@ -436,7 +436,7 @@ const ltKey=(s:Step,rel:string)=>rel?ltFilePath(s,rel):ltPath(s);
 async function ltComplete(say?:(text:string)=>void):Promise<void>{
   hydrateLT();const f=ltFind(LTS.cur);if(!f||f.s.kind!=='challenge')return;const s=f.s,propose=services.proposals?.proposeInEditor;
   if(!propose||(LT_ASSIST&&LT_ASSIST.busy))return;
-  if(cur!=='lt')show('lt');
+  if(cur!=='lt')services.tabs!.show('lt');
   LT_ASSIST={step:s.id,busy:true,text:'',bad:false};ltRes();
   const g=LT_GRADE&&LT_GRADE.step===s.id&&!LT_GRADE.passed?LT_GRADE.raw:undefined;
   const out=await completeExercise({
@@ -458,7 +458,7 @@ function ltTryYourself(){hydrateLT();const f=ltFind(LTS.cur);if(!f||f.s.kind!=='
   for(const p of starterOf(s.starter||'',s.project)){const key=ltKey(s,p.rel);FS[key]={...(FS[key]||{orig:null}),content:p.content};}
   delete LTS.assisted[k];if(ltDone(s.id))LTS.redo[k]=1;saveLT();LT_GRADE=null;LT_SUB=null;
   LT_ASSIST={step:s.id,busy:false,text:ta("tryAgainNote",{points:String(s.points)}),bad:false};
-  if(cur==='lt')show('lt');else ltRes();if(PANE==='tutor')RP.tutor();}
+  if(cur==='lt')services.tabs!.show('lt');else ltRes();if(PANE==='tutor')RP.tutor();}
 /** O chat: com o exercício aberto e por passar, um pedido para o completar segue este caminho em vez do modelo. */
 function wantsCompletion(q:string):boolean{hydrateLT();if(cur!=='lt'||!LTS.lang||!COURSES[LTS.lang]||!tauriCourseGateway.available()||!services.proposals)return false;
   const f=ltFind(LTS.cur);return !!f&&f.s.kind==='challenge'&&stillOpen(ltProg(f.s.id))&&asksToComplete(q);}
