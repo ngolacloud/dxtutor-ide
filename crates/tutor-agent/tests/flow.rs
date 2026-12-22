@@ -1210,6 +1210,31 @@ fn an_ask_human_that_repeats_the_request_is_refused_and_the_work_goes_on() {
     ]);
     let seen = provider.clone();
     let tools = agent_tools(&ToolsetOptions::default(), 6, &fs, None, vec![]);
+    let agent = Agent::new(provider, tools, AgentConfig::new("m"), ctx(d.path()));
+    let mut t = Transcript::new();
+    agent
+        .run_turn(
+            &mut t,
+            Some(Message::user_text("continue o trabalho do projecto")),
+            &mut |_| {},
+            &mut |_| Decision::Allow,
+        )
+        .unwrap();
+    // the model was told why, and to go on
+    let second = seen.seen.lock().unwrap()[1].clone();
+    let told = serde_json::to_string(&second.messages).unwrap();
+    assert!(
+        told.contains("ask_human recusado") && told.contains("continua o"),
+        "{told}"
+    );
+    // only the real question reached the human
+    assert_eq!(
+        fs.question.lock().unwrap().as_deref(),
+        Some("Uso clap ou argumentos à mão? (clap / à mão)")
+    );
+}
+
+#[test]
 fn a_call_with_a_number_written_as_text_runs_instead_of_coming_back_refused() {
     // a small local model writes `"limit": "1"` (seen with llama3.1:8b and qwen3.5:9b, 2026-12-22)
     let d = tempfile::tempdir().unwrap();
@@ -1233,24 +1258,11 @@ fn a_call_with_a_number_written_as_text_runs_instead_of_coming_back_refused() {
     agent
         .run_turn(
             &mut t,
-            Some(Message::user_text("continue o trabalho do projecto")),
             Some(Message::user_text("lê o a.txt")),
             &mut |_| {},
             &mut |_| Decision::Allow,
         )
         .unwrap();
-    // the model was told why, and to go on
-    let second = seen.seen.lock().unwrap()[1].clone();
-    let told = serde_json::to_string(&second.messages).unwrap();
-    assert!(
-        told.contains("ask_human recusado") && told.contains("continua o"),
-        "{told}"
-    );
-    // only the real question reached the human
-    assert_eq!(
-        fs.question.lock().unwrap().as_deref(),
-        Some("Uso clap ou argumentos à mão? (clap / à mão)")
-    );
     let all = serde_json::to_string(t.messages()).unwrap();
     assert!(!all.contains("input inválido"), "{all}");
     assert!(all.contains("um") && !all.contains("dois"), "{all}");
