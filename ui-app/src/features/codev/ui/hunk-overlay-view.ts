@@ -41,7 +41,10 @@ function bar(h: HunkState, typing: boolean, paused: boolean, s?: OverlayState): 
       if (!left.length) return `<span class="hk-tag">Co-Dev</span><span class="hk-state">${tc("hunkWaiting", { state })}</span>`;
       return (
         `<span class="hk-tag">Co-Dev</span><span class="hk-state">${esc(tb(left.length === 1 ? "leftOne" : "leftMany", { state, n: left.length }))}</span>` +
-        btn("hunk-next", tb("next"), true)
+        btn("hunk-next", tb("next"), true) +
+        // a block left may be impossible to show (its lines changed under it): the change must still be decidable here
+        btn("hunk-accept-rest", esc(tb("acceptRest", { n: left.length }))) +
+        btn("hunk-reject-rest", esc(tb("rejectRest")))
       );
     }
     const all =

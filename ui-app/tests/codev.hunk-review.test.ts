@@ -123,6 +123,25 @@ describe("the live-hunk use case", () => {
     expect(log).toEqual([]);
   });
 
+  it("«Next block» with no block left that the editor can draw says so, and the rest is decided at once (2026-12-22)", async () => {
+    // the owner's report: the bar said «2 more blocks to decide» and «Next block» did nothing — those blocks' old
+    // lines were no longer in the file, so they had no place in the editor and the change could never be sent
+    const { r, deps, log } = fakes();
+    r.sink.event("s", start("c:1", "src/a.rs", 1, "one\n"));
+    r.sink.event("s", start("c:2", "src/a.rs", 2, "gone\n"));
+    r.sink.event("s", start("c:3", "src/a.rs", 3, "also gone\n"));
+    r.sink.event("s", { kind: "hunk_review", call: "c", hunks: ["c:1", "c:2", "c:3"], reason: "Assistido" });
+    r.decide("c:1", true);
+    log.length = 0;
+    expect(r.next("c:1")).toBe(false);
+    expect(log.filter((l) => l.startsWith("reveal") || l.startsWith("open"))).toEqual([]);
+    expect(deps.review).not.toHaveBeenCalled();
+    r.decideRest("c:1", false);
+    await vi.waitFor(() => expect(deps.review).toHaveBeenCalled());
+    // the one already decided keeps its choice; only the rest is rejected
+    expect((deps.review.mock.calls[0][2] as Array<{ hunk: string; accept: boolean }>).map((d) => [d.hunk, d.accept])).toEqual([["c:1", true], ["c:2", false], ["c:3", false]]);
+  });
+
   it("reloads the file after a hunk is applied and settles the chat bar", async () => {
     const { r, deps } = fakes();
     const labels: string[] = [];
@@ -251,6 +270,8 @@ describe("the real editor draws the proposal", () => {
     expect(hunkReview.state().hunks.find((h) => h.id === "m:1")!.choice).toBe("accept");
     // the decided block says one is left and offers to go there; the other has no «all» any more (one left)
     expect(document.querySelector('.hk-bar [data-action="hunk-next"]')).not.toBeNull();
+    // and the rest can be decided from here even if it cannot be shown
+    expect(document.querySelector('.hk-bar [data-action="hunk-reject-rest"][data-on="m:1"]')).not.toBeNull();
     expect(document.querySelectorAll('.hk-bar [data-action="hunk-accept-all"]').length).toBe(0);
 
     click('.hk-bar [data-action="hunk-reject"][data-on="m:2"]');
