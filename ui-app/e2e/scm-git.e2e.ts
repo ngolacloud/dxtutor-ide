@@ -7,6 +7,7 @@
    worktrees; «Stash changes» asks the backend; and the interactive rebase runs only the plan
    the human edited and approved. */
 import { test, expect, type Page } from "@playwright/test";
+import { openFile } from "./open-file";
 
 function fakeBackend(): void {
   type Handler = (e: { payload: unknown }) => void;
@@ -109,7 +110,7 @@ const calls = (page: Page, cmd: string) =>
 
 test("blame on the caret line, the line's history, stashes, worktrees and the interactive rebase", async ({ page }) => {
   await boot(page);
-  await page.evaluate(() => (window as unknown as { openPath: (p: string, l?: number) => void; ROOT: string }).openPath((window as unknown as { ROOT: string }).ROOT + "src/lib.rs", 4));
+  await openFile(page, "src/lib.rs", 4);
   const ta = page.locator("#ed-ta");
   await ta.click();
   await page.evaluate(() => { const t = document.getElementById("ed-ta") as HTMLTextAreaElement; const i = t.value.split("\n").slice(0, 3).join("\n").length + 2; t.setSelectionRange(i, i); t.dispatchEvent(new KeyboardEvent("keyup")); });

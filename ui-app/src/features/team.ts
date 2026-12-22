@@ -204,7 +204,7 @@ export function reviewIssue(id: string) {
   const it = services.board!.BL.issues.find((i) => i.id === id);
   if (!it) return;
   it.reviewed = true;
-  openTab({ id: 'review', title: 'Review ' + it.id, kind: 'review', issue: id });
+  services.tabs!.openTab({ id: 'review', title: 'Review ' + it.id, kind: 'review', issue: id });
   services.tabs!.rerender('board');
 }
 
@@ -250,7 +250,7 @@ function reviewView(t: Tab, host: HTMLElement): void {
 VIEW.team = teamView;
 VIEW.review = reviewView;
 /** Abre o separador «Team & harness». */
-export function openTeam(): void { openTab({ id: 'team', title: 'Team & harness', kind: 'team' }); }
+export function openTeam(): void { services.tabs!.openTab({ id: 'team', title: 'Team & harness', kind: 'team' }); }
 
 const CG = window as unknown as { focusAgent: (nofocus?: boolean) => void; user: (t: string) => void; card: (who: string, html: string) => unknown };
 export function codeGuard(what: string): boolean {
@@ -272,17 +272,17 @@ hydrateHarn();
    handlers inline, que resolviam o HARN/LS/AGENT/AGENTS/ROOT/cur e as funções no window ao clicar;
    as acções fazem o mesmo, no acto. */
 const TA = window as unknown as {
-  LS: { set: (k: string, v: unknown) => void }; ROOT: string; cur: unknown;
+  LS: { set: (k: string, v: unknown) => void }; ROOT: string; cur: string | null;
 };
 const lines = (v: string): string[] => v.split('\n').map((s) => s.trim()).filter(Boolean);
 registerActions({
-  "team:openHarness": { click: () => void callGlobal('openPath', TA.ROOT + '.dxtutor/harness.toml') },
+  "team:openHarness": { click: () => void services.tabs!.openPath(TA.ROOT + '.dxtutor/harness.toml') },
   "team:applyTemplate": { click: (c) => applyTemplate(c.on) },
   "team:toggleRight": { click: (c) => void toggleRight(c.on) },
   "team:review": { click: () => { HARN.review = !HARN.review; TA.LS.set('harn5', HARN); services.tabs!.rerender('team'); } },
   "team:explain": { click: () => { HARN.explain = !HARN.explain; TA.LS.set('harn5', HARN); services.tabs!.rerender('team'); } },
   "team:probe": { input: (c) => void scopeProbe(c.value) },
-  "team:talk": { click: (c) => { agentStore.persona = c.on; agentPill(); callGlobal('show', TA.cur); } },
+  "team:talk": { click: (c) => { agentStore.persona = c.on; agentPill(); services.tabs!.show(TA.cur); } },
   "team:paths": { change: (c) => { AGENTS[c.on].paths = lines(c.value); saveTeam(); } },
   "team:cmds": { change: (c) => { AGENTS[c.on].cmds = lines(c.value); saveTeam(); } },
   "team:model": { change: (c) => { AGENTS[c.on].model = c.value; saveTeam(); } },

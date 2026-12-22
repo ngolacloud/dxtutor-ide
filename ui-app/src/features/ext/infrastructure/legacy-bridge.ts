@@ -39,11 +39,11 @@ export const pane = (): string => window.PANE;
 export const files = (): Record<string, { content: string; orig: string | null }> => window.FS;
 export const cur = (): string | null => window.cur;
 /** `tabOf` tipado mais rico que o de `core` (precisamos de `.path` além de `.kind`). */
-export const tabOf = (id: string | null): { kind?: string; path?: string } | null => G.tabOf(id);
+export const tabOf = (id: string | null): { kind?: string; path?: string } | null => services.tabs!.tabOf(id) ?? null;
 export interface OpenTabArg { id: string; title?: string; kind?: string; ext?: string }
 /* Rest-tuple: `openTab(t)` tem de chegar ao monólito como UM argumento, não `openTab(t, undefined)`
    (os testes de caracterização da Fase 0 fixam a aridade exacta das chamadas). */
-export const openTab = (...args: [t: OpenTabArg, act?: boolean]): void => G.openTab(...args);
+export const openTab = (...args: [t: OpenTabArg, act?: boolean]): void => services.tabs!.openTab(...args);
 
 /* ───── editor / diagnósticos / contexto de projecto ───── */
 export const paintEd = (path: string): void => services.editor!.paintEd(path);

@@ -19,7 +19,7 @@ features/panel/
   ui/              terminal-view.ts (xterm.js), problems/output/services/assistant-view.ts,
                    actions.ts (chave __panelActionHandler__).
   infrastructure/  tauri.ts (pty_*, problems_scan, ports_list, eventos) + legacy-bridge.ts
-                   (ÚNICO com window: DXR/FS/openPath; publica DXR.term, termOwnsKey,
+                   (ÚNICO com window: DXR/FS; publica DXR.term, termOwnsKey,
                    diagnostics/drawProblems/drawStack reais).
   index.ts         raiz de composição; só arranca com `isDesktop()`.
 ```

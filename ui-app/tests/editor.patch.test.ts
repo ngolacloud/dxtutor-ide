@@ -2,7 +2,7 @@
 // ficar iguais aos de uma pintura de raiz (o separador desenhado outra vez), e as linhas que não mudaram são os
 // mesmos elementos de antes (não foram recriadas).
 import { beforeEach, describe, expect, it } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, tabs } from "./harness";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let w: any;
@@ -22,7 +22,7 @@ function type(next: string): void {
  *  scroll a 0; quem o volta a pôr (`back`) dispara o scroll, que só acrescenta linhas: por isso pinta-se outra vez ali. */
 function fromScratch(back?: () => void): { gut: string; hl: string } {
   const before = { gut: gut().innerHTML, hl: hl().innerHTML };
-  w.show(w.cur);
+  tabs().show(w.cur);
   if (back) {
     back();
     ED.paintEd(ta().dataset.path!);
@@ -36,7 +36,7 @@ beforeEach(async () => {
   w = await bootApp();
   ED = (await import("../src/app/services")).services.editor!;
   w.LS.set("bps6", []); // the breakpoints are kept in LS, which outlives a test in this jsdom
-  w.openPath(KEY());
+  tabs().openPath(KEY());
 });
 
 describe("o editor pinta só as linhas que mudaram", () => {
@@ -104,7 +104,7 @@ describe("num ficheiro grande, só as linhas à vista levam o realce", () => {
     top = 0;
     Object.defineProperty(sc, "clientHeight", { configurable: true, get: () => 440 }); // 20 linhas
     Object.defineProperty(sc, "scrollTop", { configurable: true, get: () => top, set: (v: number) => { top = v; } });
-    w.openPath(BIG());
+    tabs().openPath(BIG());
   });
 
   it("abre com as primeiras 20 + 80 linhas e a mais larga; as outras existem, vazias", () => {

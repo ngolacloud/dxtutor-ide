@@ -41,12 +41,10 @@ declare global {
     PANE: string;
     /* helpers cujo corpo ainda vive no monólito (fachada tipada) */
     svg: (name: string, cls?: string) => string;
-    show: (id: string) => void;
     toast: (m: string) => void;
     writeFile: (p: string, content: string) => void;
     /* superfície que a feature `theme` ainda resolve via window (shim transitório) */
     save: () => void;
-    tabOf: (id: string | null) => { kind?: string } | null;
     /* feature `account`: mapa vivo de provedores + estado por provedor (dono = monólito) + delegação do pane */
     PROV: Record<string, Prov>;
     /* feature `search`: sistema de ficheiros virtual + ícone/refresh (dono = monólito),
@@ -226,7 +224,7 @@ export const hd = (t: string, acts?: string): string =>
 export const svg = (name: string, cls?: string): string => window.svg(name, cls);
 
 /** Renderiza o separador `id` no editor. */
-export const show = (id: string): void => window.show(id);
+export const show = (id: string): void => services.tabs!.show(id);
 
 /** Linha de log no canal Output (corpo em features/shell.ts; lido no acto pelo registo — U7p20). */
 export const log = (src: string, msg: string): void => services.shell!.log(src, msg);

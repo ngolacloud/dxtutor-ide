@@ -24,7 +24,7 @@ import { runProject, runOrDebug, stopRunOrDebug } from "../app/run-keys";
 
 interface ShortcutGlobals {
   hoodCmd: () => void;
-  tabOf: (id: string | null) => { path?: string } | undefined; cur: string | null;
+  cur: string | null;
 }
 const G = window as unknown as ShortcutGlobals;
 
@@ -71,7 +71,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "F5") return go(runOrDebug); if (e.key === "F10") return go(dbgStep);
   /* F11: a depurar é o «step into»; sem sessão é o ecrã inteiro, como no VS Code (features/layout) */
   if (e.key === "F11") return go(() => { if (dbgActive() || !services.layout?.fullscreenAvailable()) dbgStepInto(); else services.layout.toggleFullscreen(); });
-  if (e.key === "F9") { const t = G.tabOf(G.cur), ta = $("#ed-ta") as HTMLTextAreaElement | null; if (t && t.path && ta) go(() => toggleBp(t.path as string, ta.value.slice(0, ta.selectionStart).split("\n").length)); return; }
+  if (e.key === "F9") { const t = services.tabs!.tabOf(G.cur), ta = $("#ed-ta") as HTMLTextAreaElement | null; if (t && t.path && ta) go(() => toggleBp(t.path as string, ta.value.slice(0, ta.selectionStart).split("\n").length)); return; }
   if (c && e.shiftKey && k === "d") return go(() => goPane("debug")); if (c && e.shiftKey && k === "x") return go(() => goPane("ext")); if (c && e.shiftKey && k === "t") return go(() => goPane("tasks"));
   /* Format Document do dxtutor, sempre (era só com o «Prettier» instalado — ADR-0006, R6b). No editor de um ficheiro, com o
      formatador do servidor de linguagem ligado (desktop com pasta), a tecla é dele — que cai neste quando não há servidor

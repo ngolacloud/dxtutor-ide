@@ -3,6 +3,7 @@
    tarefa do painel), o `LS` e o `CMD` da paleta (a paleta em si vem por import — U7p19). Lido NO ACTO (o desktop e
    o painel avaliam depois). */
 
+import { services } from "../../../app/services";
 import { palette } from "../../palette";
 import type { MemoryPort, PickerPort, ProcPort, TerminalPort, WorkspacePort } from "../application/ports";
 import { linkCandidates } from "../../panel/domain/links";
@@ -22,7 +23,6 @@ interface Globals {
   };
   FS?: Record<string, unknown>;
   ROOT?: string;
-  openPath?: (key: string, line?: number) => void;
   LS?: { get: <T>(k: string, d: T) => T; set: (k: string, v: unknown) => void };
   CMD?: [string, string, () => unknown][];
 }
@@ -86,7 +86,7 @@ export function openLogLink(path: string, line: number | undefined, cwd: string 
   if (!root) return false;
   const rel = linkCandidates(path, cwd, root, G.DXR?.info?.home ?? null).find((r) => (pre + r) in fs);
   if (!rel) return false;
-  G.openPath?.(pre + rel, line);
+  services.tabs?.openPath(pre + rel, line);
   return true;
 }
 

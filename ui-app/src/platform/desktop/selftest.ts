@@ -6,6 +6,7 @@
    hover e F12), e grava o relatório. Era a função `selftest` do bridge.ts, verbatim (os passos
    `lsp-*` e os do ADR-0006 vieram depois). */
 
+import { openPath, show, closeTab } from "../../features/tabs";
 import type { DesktopContext } from "./context";
 import { desktopPorts } from "../../app/desktop";
 import { RP } from "../../app/store/registry";
@@ -178,6 +179,30 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
   });
   /* U7p20: a porta do canal Output já não é o `window`. O `log` do core (o registo) e o `say` da camada desktop, que
      engole o erro quando o `log` falta, têm de chegar às linhas que a pessoa vê, cada um no seu canal. */
+  /* U7p21: the tabs left `window`. The editor's action bar (Explain, Code review, Debug, RUN…) belongs to the composed
+     `show`: with the plain one it would be gone without an error. The other two are actions that looked the names up
+     on `window`: a diff's «open the file» and a problem's row. */
+  await step("tabsDoor", async () => {
+    const W = window as unknown as Record<string, unknown>;
+    const left = ["openTab", "openPath", "tabOf", "show"].filter(n => W[n] !== undefined);
+    const before = W.cur as string | null, key = Object.keys(FS)[0];
+    if (!key) throw new Error("tabs door: the project has no file to open");
+    const press = (action: string, on: string) => { const b = document.createElement("button"); b.dataset.action = action; b.dataset.on = on; document.body.appendChild(b); b.click(); b.remove(); };
+    const bar = () => document.querySelectorAll("#breadcrumbs .ed-acts button").length;
+    openPath(key);
+    const byImport = W.cur === key && bar() >= 5;
+    services.tabs!.openTab({ id: "tabs-door", title: "door", kind: "welcome" });
+    const away = W.cur === "tabs-door";
+    press("diff:open", key);
+    const fromDiff = W.cur === key && bar() >= 5;
+    show("tabs-door");
+    press("diagnostics:open", JSON.stringify([key, 1]));
+    const fromProblem = W.cur === key;
+    closeTab("tabs-door"); show(before);
+    const out = { noGlobals: !left.length, byImport, away, fromDiff, fromProblem, back: W.cur === before };
+    if (Object.values(out).some(v => !v)) throw new Error("tabs door: " + JSON.stringify({ ...out, left }));
+    return out;
+  });
   await step("outputDoor", async () => {
     const closed = getVar("--panel-h") === "0px";
     const mark = "output-door-" + Date.now();
@@ -2411,14 +2436,14 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const box = frame?.getBoundingClientRect();
       const shown = { layer: !!layer && !layer.hidden, w: Math.round(box?.width ?? 0), h: Math.round(box?.height ?? 0) };
       /* outro separador e de volta: a mesma moldura, sem segunda carga */
-      const G = window as unknown as { FS?: Record<string, unknown>; openPath?: (p: string) => void; show?: (id: string | null) => void };
+      const G = window as unknown as { FS?: Record<string, unknown>; };
       const file = Object.keys(G.FS ?? {}).find((k) => !k.endsWith("/"));
       let kept: boolean | null = null, hiddenAway: boolean | null = null;
-      if (file && id && G.openPath && G.show) {
-        G.openPath(file);
+      if (file && id) {
+        openPath(file);
         await new Promise((r) => setTimeout(r, 300));
         hiddenAway = !!layer?.hidden;
-        G.show(id);
+        show(id);
         await new Promise((r) => setTimeout(r, 1500));
         kept = document.querySelector("#pv-layer iframe") === frame && !!frame?.isConnected && msgs.length === 1;
       }
@@ -3544,8 +3569,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     writeFile(key, "export const answer: number = 42;\nexport function twice(n: number): number { return n * 2; }\n");
     flushSave(); await idle();
     const out: Record<string, unknown> = {};
-    const W = window as unknown as { openPath: (k: string) => void };
-    W.openPath(key);
+    openPath(key);
     const first = await until(async () => (await list()).find((s) => s.documents.includes(path) && s.pid), 90_000);
     if (!first) return { ...out, opened: "FAIL: the server never listed the file" };
     out.opened = { pid: !!first.pid, state: first.state };
@@ -3636,7 +3660,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
      uma chamada cuja definição está noutro ficheiro (Java) ou mais acima (Kotlin). */
   async function lspProbe(lang: "java" | "kotlin"): Promise<unknown> {
     const W = window as unknown as {
-      cur: string | null; openPath: (k: string, line?: number) => void;
+      cur: string | null;
       diagnostics: () => { p: string; line: number; sev: string; msg: string }[];
       toast: (m: string) => void;
     };
@@ -3675,13 +3699,13 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     flushSave(); await idle();
     if (!serverPath) {
       /* sem servidor: o editor tem de o dizer (o aviso no topo da vista do ficheiro) */
-      W.openPath(main);
+      openPath(main);
       const notice = await until(() => document.getElementById("lsp-missing")?.textContent, 15_000);
       return { skipped: `${server} não encontrado no PATH${lang === "java" ? " nem em $HOME/.local/share/jdtls/bin" : ""} — com um HOME temporário, põe a pasta dele no PATH`, editorNotice: notice ? notice.replace(/\s+/g, " ").slice(0, 160) : null };
     }
 
     const t0 = Date.now();
-    W.openPath(main);
+    openPath(main);
     const ta = () => document.getElementById("ed-ta") as HTMLTextAreaElement | null;
     // 1) diagnósticos: o servidor publica o erro de tipo, o painel junta-o, o editor pinta o gutter
     const diag = await until(() => diagnostics().find(d => d.p === main && d.sev === "e"), 180_000, 500);
@@ -3713,7 +3737,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const arrived = () => (lang === "java" ? W.cur === defKey : W.cur === defKey && caretLineNow() === defLine);
     const jumped = await until(() => {
       if (arrived()) return true;
-      if (W.cur !== main) W.openPath(main);
+      if (W.cur !== main) openPath(main);
       const el = ta()!; const o = offsetOf(callLine, callWord); el.focus(); el.setSelectionRange(o, o);
       el.dispatchEvent(new KeyboardEvent("keydown", { key: "F12", bubbles: true }));
       return null;
@@ -3721,7 +3745,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const caretLine = caretLineNow(), defFile = W.cur;
     // 3b) completion: numa linha nova escreve `Util.` (Java) / `gre` (Kotlin), a lista abre
     //     sozinha, Enter aceita a sugestão; no fim o ficheiro volta ao que era.
-    if (W.cur !== main) W.openPath(main);
+    if (W.cur !== main) openPath(main);
     const original = ta()!.value;
     const typed = lang === "java" ? "\n        int again = Util." : "\n    val again = gre";
     const lineEnd = original.split("\n").slice(0, callLine + 1).join("\n").length;
@@ -3824,7 +3848,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const symbolList = await until(() => {
       const rows = symRows();
       if (rows.some(r => r.includes("main"))) return rows;
-      if (W.cur !== main) W.openPath(main);
+      if (W.cur !== main) openPath(main);
       if (!document.getElementById("lsp-symbols")) {
         const el = ta()!; el.focus(); el.setSelectionRange(0, 0);
         el.dispatchEvent(new KeyboardEvent("keydown", { key: "O", code: "KeyO", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
@@ -3856,7 +3880,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const rows = wsRows();
       if (inp && inp.value === wsQuery && rows.some(r => r.includes(` ${wsWant} `))) return rows;
       if (!inp) {
-        if (W.cur !== main) W.openPath(main);
+        if (W.cur !== main) openPath(main);
         const el = ta()!; el.focus();
         el.dispatchEvent(new KeyboardEvent("keydown", { key: "t", code: "KeyT", ctrlKey: true, bubbles: true, cancelable: true }));
       } else {
@@ -3878,7 +3902,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     //     não a suporta — o editor tem de o dizer.
     const typeRowsNow = () => [...document.querySelectorAll("#lsp-types .lsp-type")].map(r => `${r.querySelector(".lsp-act-kind")?.textContent} ${r.querySelector(".lsp-sym-n")?.textContent}`);
     const shiftAltT = (key: string, word: string) => {
-      if (W.cur !== key) W.openPath(key);
+      if (W.cur !== key) openPath(key);
       const el = ta()!; const o = el.value.indexOf(word) + 1; el.focus(); el.setSelectionRange(o, o);
       el.dispatchEvent(new KeyboardEvent("keydown", { key: "T", code: "KeyT", shiftKey: true, altKey: true, bubbles: true, cancelable: true }));
     };
@@ -3918,7 +3942,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       }, 30_000, 3000);
     }
     // 4) Shift+F12 na chamada → a lista de referências (a declaração e a chamada)
-    const caretOn = (line: number, word: string) => { if (W.cur !== main) W.openPath(main); const el = ta()!; const o = offsetOf(line, word); el.focus(); el.setSelectionRange(o, o); return el; };
+    const caretOn = (line: number, word: string) => { if (W.cur !== main) openPath(main); const el = ta()!; const o = offsetOf(line, word); el.focus(); el.setSelectionRange(o, o); return el; };
     const refRows = await until(() => {
       const rows = [...document.querySelectorAll("#lsp-refs .lsp-ref")].map(b => b.textContent ?? "");
       if (rows.length >= 2) return rows;

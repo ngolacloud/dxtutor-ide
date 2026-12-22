@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, tabs } from "./harness";
 
 /* ADR-0006, R5c1: os ambientes vêm do cluster real. Cada ambiente é um contexto do kubeconfig +
  * um namespace; o estado de staging/production lê-se do cluster pela porta desktop
@@ -122,7 +122,7 @@ describe("no desktop (porta do cluster, falsa)", () => {
     deployLocal();
     INF.ENVX.ctx.staging = "kind-staging"; INF.ENVX.ctx.production = "prod-ctx";
     await INF.refreshEnvs();
-    const openTab = vi.spyOn(w, "openTab").mockImplementation(() => {});
+    const openTab = vi.spyOn(tabs(), "openTab").mockImplementation(() => {});
     INF.promote("production");
     expect(document.querySelector("#dlg h2")!.textContent).toBe("Production is blocked");
     expect(document.querySelector("#dlg .dlg-b")!.textContent).toMatch(/ImagePullBackOff/);

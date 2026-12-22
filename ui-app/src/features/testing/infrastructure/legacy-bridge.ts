@@ -17,7 +17,6 @@ interface Globals {
   DXR?: Dxr;
   ROOT: string;
   PANE: string;
-  openPath: (p: string, line?: number) => void;
   runTask: (cmd: string) => unknown;
   FS: Record<string, { content: string } | undefined>;
   setPanelTab?: (pt: string, nofocus?: boolean) => void;
@@ -36,7 +35,7 @@ export const save = async (): Promise<void> => { const d = dxr(); d?.flush?.(); 
 
 /** Abre o ficheiro `rel` (relativo à pasta) na linha `line`: o FS do monólito usa
  *  chaves `ROOT + caminho relativo`. */
-export const openFile = (rel: string, line: number): void => G.openPath(G.ROOT + rel, line);
+export const openFile = (rel: string, line: number): void => services.tabs!.openPath(G.ROOT + rel, line);
 /** Corre um comando num terminal de tarefa (no desktop, um PTY real). */
 export const runTask = (cmd: string): void => { G.runTask(cmd); };
 /** O ficheiro activo no editor, relativo à pasta (A6, «Write a missing test»); null sem ficheiro do projecto. */
@@ -73,7 +72,7 @@ export const keyOf = (file: string): string | null => {
   return Object.keys(G.FS ?? {}).find((k) => k.startsWith(pre) && k.endsWith("/" + rel)) ?? null;
 };
 /** Abre uma chave do FS numa linha. */
-export const openKey = (key: string, line: number): void => G.openPath(key, line);
+export const openKey = (key: string, line: number): void => services.tabs!.openPath(key, line);
 
 /** Publica no `window` o renderer do pane (o `RP.test` do app.ts delega aqui). */
 export const publish = (surface: Record<string, unknown>): void => { Object.assign(window, surface); };
