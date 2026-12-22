@@ -964,6 +964,11 @@ fn assess_simple(words: &[String], redirects: &[String], at: At, out: &mut Asses
         "terraform" | "tofu" if matches!(sub, "destroy" | "apply") => {
             out.raise(Risk::Dangerous, format!("{name} {sub}"))
         }
+        // `terragrunt apply`, `terragrunt run --all -- destroy`
+        "terragrunt" if args.iter().any(|a| a == "destroy" || a == "apply") => out.raise(
+            Risk::Dangerous,
+            "terragrunt apply/destroy: muda a infra-estrutura",
+        ),
         "curl" | "wget" => {
             if has_flag(args, 'o', &["--output"])
                 || has_flag(args, 'O', &["--remote-name"])

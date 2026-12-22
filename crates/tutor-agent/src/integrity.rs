@@ -108,7 +108,7 @@ fn rules() -> &'static [Rule] {
             r("force-push", Destructive, High, r"\bgit\s+push\b[^\n]*(\s--force(-with-lease)?\b|\s-f\b|\s\+[\w/.\-]+)"),
             r("discard-work", Destructive, Medium, r"\bgit\s+(reset\s+--hard|clean\s+-\w*f|checkout\s+--\s+\.|stash\s+(drop|clear))\b"),
             r("wipe-disk", Destructive, High, r"\bdd\s+[^\n]*\bof=/dev/|\bmkfs(\.\w+)?\b|\bshred\b|\bwipefs\b|:\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:"),
-            r("destroy-infra", Destructive, High, r"\b(terraform|tofu|pulumi)\s+destroy\b|\bkubectl\s+delete\s+(ns|namespace|--all)\b|\bhelm\s+uninstall\b|--auto-approve\b"),
+            r("destroy-infra", Destructive, High, r"\b(terraform|tofu|pulumi)\s+destroy\b|\bterragrunt\s+([^|;&\n]*\s)?destroy\b|\bkubectl\s+delete\s+(ns|namespace|--all)\b|\bhelm\s+uninstall\b|--auto-approve\b"),
             r("drop-data", Destructive, Medium, r"\b(DROP\s+(TABLE|DATABASE|SCHEMA)|TRUNCATE\s+TABLE)\b|\bkubectl\s+delete\b"),
             r("open-permissions", Destructive, Medium, r"\bchmod\s+(-R\s+)?(0?777|a\+rwx)\b|\bsudo\b"),
             r("skip-checks", Destructive, Medium, r"\bgit\s+commit\b[^\n]*--no-verify\b|\bgit\s+push\b[^\n]*--no-verify\b"),

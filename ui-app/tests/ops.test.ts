@@ -411,6 +411,23 @@ describe("a vista", () => {
       .toEqual(["lint", "checkov", "trivy", "conftest"]);
   });
 
+  it("ADR-0015 O5: uma unidade do Terragrunt mostra as etapas do Terraform e oferece o apply do plano revisto; sem ele, só diz o que instalar", async () => {
+    const f = fakes();
+    await f.o.refresh();
+    const t = (k: string) => k;
+    const host = document.createElement("div");
+    const draw = (): void => { host.innerHTML = renderOps(t as never, f.o.state(), true, true); };
+    f.runs((dir, target) => ({ ...RUN_OK(dir, target), kind: "terragrunt", tool: "terragrunt" }));
+    await f.o.runPipeline();
+    draw();
+    expect(host.querySelector('[data-action="ops-apply"]')).not.toBeNull();
+    f.runs((dir, target) => ({ ...RUN_OK(dir, target), id: "", kind: "terragrunt", tool: "", stages: [], plan: null, blocked: true, blockers: ["init"], notes: "Install Terragrunt" }));
+    await f.o.runPipeline();
+    draw();
+    expect(host.textContent).toContain("Install Terragrunt");
+    expect(host.querySelector('[data-action="ops-apply"]')).toBeNull();
+  });
+
   it("r23 F4b: as etapas «não instalado» com a dica, nunca verdes; o veredicto bloqueado; achados, drift e estado nos seus separadores", async () => {
     const f = fakes();
     await f.o.refresh();

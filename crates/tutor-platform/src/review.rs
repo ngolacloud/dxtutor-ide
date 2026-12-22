@@ -262,6 +262,26 @@ pub fn iac_dirs_of(files: &[String]) -> Vec<String> {
     d
 }
 
+/// The folders whose Terragrunt configuration a PR changes.
+pub fn terragrunt_dirs_of(files: &[String]) -> Vec<String> {
+    let mut d: Vec<String> = files
+        .iter()
+        .filter_map(|f| {
+            let (dir, name) = f.rsplit_once('/').unwrap_or((".", f));
+            matches!(name, "terragrunt.hcl" | "root.hcl" | "terragrunt.stack.hcl")
+                .then(|| dir.to_string())
+        })
+        .collect();
+    d.sort();
+    d.dedup();
+    d
+}
+
+/// Why a PR's Terragrunt is not planned by the review: reading its configuration already runs what the PR wrote in it
+/// (`run_cmd`, hooks), with the person's credentials.
+const TERRAGRUNT_BY_HAND: &str =
+    "Terragrunt runs commands its files name (run_cmd, hooks): read them, then run the pipeline in Ops on the branch";
+
 const MIGRATION_DIRS: &[&str] = &[
     "migrations/",
     "db/migrate/",
@@ -335,7 +355,25 @@ pub fn similar(incidents: &[Incident], files: &[String]) -> Check {
     }
 }
 
-fn iac_checks(c: &Ctx, number: u64, dirs: &[String]) -> Vec<Check> {
+fn terragrunt_checks(dirs: &[String]) -> Vec<Check> {
+    ["plan", "policy", "cost"]
+        .iter()
+        .map(|id| {
+            check(
+                id,
+                Status::NotConnected,
+                format!("{}: {TERRAGRUNT_BY_HAND}", dirs.join(", ")),
+                "the PR's files",
+            )
+        })
+        .collect()
+}
+
+fn iac_checks(c: &Ctx, number: u64, dirs: &[String], terragrunt: &[String]) -> Vec<Check> {
+    let mut by_hand: Vec<String> = terragrunt.to_vec();
+    if !by_hand.is_empty() && dirs.iter().all(|d| by_hand.contains(d)) {
+        return terragrunt_checks(&by_hand);
+    }
     if dirs.is_empty() {
         return ["plan", "policy", "cost"]
             .iter()
@@ -399,10 +437,20 @@ fn iac_checks(c: &Ctx, number: u64, dirs: &[String]) -> Vec<Check> {
     let plans = tmp.path().join("plans");
     let mut plan_lines = vec![];
     let mut plan_status = Status::Ok;
+    let dirs: Vec<&String> = dirs
+        .iter()
+        .filter(|d| {
+            let unit = by_hand.contains(d) || wt.join(d).join("terragrunt.hcl").is_file();
+            if unit && !by_hand.contains(d) {
+                by_hand.push(d.to_string());
+            }
+            !unit
+        })
+        .collect();
     let mut policy_failed = vec![];
     let mut missing: HashSet<String> = HashSet::new();
     let mut cost: Option<Check> = None;
-    for dir in dirs {
+    for dir in &dirs {
         let ctx = tutor_eval::iac::Ctx {
             root: &wt,
             dir,
@@ -465,6 +513,15 @@ fn iac_checks(c: &Ctx, number: u64, dirs: &[String]) -> Vec<Check> {
     }
     let _ = run(c, c.root, "git", &["worktree", "remove", "--force", &wts]);
     let _ = run(c, c.root, "git", &["update-ref", "-d", &refname]);
+    if !by_hand.is_empty() {
+        if dirs.is_empty() {
+            return terragrunt_checks(&by_hand);
+        }
+        if plan_status == Status::Ok {
+            plan_status = Status::NotConnected;
+        }
+        plan_lines.push(format!("{}: {TERRAGRUNT_BY_HAND}", by_hand.join(", ")));
+    }
     let mut miss: Vec<String> = missing.into_iter().collect();
     miss.sort();
     vec![
@@ -525,7 +582,12 @@ pub fn review(c: &Ctx, number: u64) -> Result<PrReview, String> {
         diff
     };
     let mut checks = vec![ci_of(&pr["statusCheckRollup"])];
-    checks.extend(iac_checks(c, number, &iac_dirs_of(&files)));
+    checks.extend(iac_checks(
+        c,
+        number,
+        &iac_dirs_of(&files),
+        &terragrunt_dirs_of(&files),
+    ));
     let cfg = crate::deploy::load_config(c.root).unwrap_or_default();
     checks.push(if cfg.windows.is_empty() {
         check(
@@ -698,6 +760,14 @@ mod tests {
             "app/src/x.rs".into(),
         ];
         assert_eq!(iac_dirs_of(&files), vec![".", "infra/live"]);
+        // Terragrunt: said, and never run for a PR
+        let tg: Vec<String> = ["live/app/terragrunt.hcl", "root.hcl", "x/my-root.hcl"]
+            .map(String::from)
+            .to_vec();
+        assert_eq!(terragrunt_dirs_of(&tg), vec![".", "live/app"]);
+        assert!(terragrunt_checks(&terragrunt_dirs_of(&tg))
+            .iter()
+            .all(|c| c.status == Status::NotConnected && c.summary.contains("run_cmd")));
         assert_eq!(rollback_of(&files).status, Status::Ok);
         assert_eq!(
             rollback_of(&["db/migrate/0007_add.sql".to_string()]).status,

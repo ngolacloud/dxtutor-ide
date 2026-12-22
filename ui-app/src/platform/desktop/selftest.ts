@@ -1565,6 +1565,15 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const off = await listen("iac://stage", (payload) => { const p = payload as { dir: string; stage: { id: string; status: string } }; if (p.dir === dir) seen.push(`${p.stage.id}:${p.stage.status}`); });
       const main = ROOT + dir + "/main.tf", extra = ROOT + dir + "/extra.tf";
       const modDir = "iac-selftest-mod", modMain = ROOT + modDir + "/main.tf", modApp = ROOT + modDir + "/app/main.tf", modInner = ROOT + modDir + "/app/inner/main.tf";
+      // ADR-0015 O5: a Terragrunt unit is Terragrunt's: without it (or without OpenTofu) nothing runs and it says what to install
+      const tgDir = "iac-selftest-tg", tgFile = `${ROOT}${tgDir}/terragrunt.hcl`;
+      writeFile(tgFile, 'terraform {\n  source = "../iac-selftest-tg-module"\n}\n');
+      flushSave(); await idle();
+      try {
+        const listed = (await op.iacDirs(root)).includes(tgDir), g = await op.pipeline(root, tgDir, null);
+        const missing = g.stages.length === 0 && /Install/.test(g.notes);
+        if (!listed || g.kind !== "terragrunt" || !g.blocked || !(missing || g.tool === "terragrunt")) throw new Error("iac terragrunt: " + JSON.stringify({ listed, g }));
+      } finally { delete FS[tgFile]; flushSave(); await idle(); }
       writeFile(main, 'resource "terraform_data" "a" {\n  input = "v1"\n}\n\nresource "terraform_data" "b" {\n  input = terraform_data.a.output\n}\n');
       flushSave(); await idle();
       try {
