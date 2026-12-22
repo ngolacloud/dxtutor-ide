@@ -5,8 +5,8 @@
 
 import { acpCommand } from "../domain/acp";
 import type { AgentCli, AgentRun } from "../domain/agents";
-import { partFound, setupOrder, setupState, withChoice, type InstallPart, type Known, type SetupState } from "../domain/setup";
-import type { AuditPort, Copy, NotifierPort, SetupBackend, WorkspacePort } from "./ports";
+import { ownLine, partFound, setupOrder, setupState, withChoice, type InstallPart, type Known, type SetupState } from "../domain/setup";
+import type { ApprovalPort, AuditPort, Copy, NotifierPort, SetupBackend, WorkspacePort } from "./ports";
 
 export interface SetupDeps {
   backend: SetupBackend;
@@ -17,6 +17,7 @@ export interface SetupDeps {
     signIn(agent: string): Promise<AgentRun | null>;
     onChange(f: () => void): unknown;
   };
+  human: ApprovalPort;
   audit: AuditPort;
   workspace: WorkspacePort;
   notifier: NotifierPort;
@@ -148,8 +149,75 @@ export function makeSetup(d: SetupDeps) {
     emit();
   }
 
+  /** C3: acrescenta um agente da pessoa. O backend diz a linha exacta, ela aprova-a, vai à auditoria e só então se
+   *  guarda; daí em diante cada arranque volta a pedir a aprovação dessa linha. `true`: ficou guardado. */
+  async function addOwn(label: string, line: string): Promise<boolean> {
+    const root = d.workspace.root();
+    if (!root) { d.notifier.toast(d.copy("needFolder")); return false; }
+    const parts = ownLine(line);
+    if (!label.trim() || !parts) { d.notifier.toast(d.copy("ownIncomplete")); return false; }
+    const o = { label: label.trim(), ...parts };
+    let entry: Parameters<AuditPort["record"]>[1] | null = null;
+    try {
+      const plan = await d.backend.saveOwn(o);
+      const decision = await d.human.approve({
+        title: d.copy("ownApproveTitle", { label: o.label }),
+        command: plan.command,
+        scope: d.copy("ownScope"),
+        list: { heading: d.copy("ownHeading"), items: [d.copy("ownRisk"), d.copy("ownEach"), d.copy("ownKept")] },
+      });
+      const e = { action: "agents.own.add", command: plan.command, scope: o.label, approved: decision.approved, reason: decision.reason || d.copy("ownReason"), decidedAt: decision.decidedAt };
+      try {
+        await d.audit.record(root, e);
+      } catch (x) {
+        d.notifier.toast(d.copy("noAudit", { error: String(x) }));
+        return false;
+      }
+      if (!decision.approved) return false;
+      entry = e;
+      await d.backend.saveOwn(o, plan.command);
+    } catch (x) {
+      const error = String(x instanceof Error ? x.message : x);
+      if (entry) void d.audit.record(root, { ...entry, outcome: "failed", reason: error }).catch(() => {});
+      d.notifier.toast(d.copy("ownNotAdded", { error }));
+      return false;
+    }
+    void d.audit.record(root, { ...entry, outcome: "ok" }).catch(() => {});
+    d.notifier.toast(d.copy("ownAdded", { label: o.label }));
+    clis = await d.agents.detect(true);
+    emit();
+    return true;
+  }
+
+  /** C3: esquece um agente da pessoa (o programa fica onde está). */
+  async function removeOwn(id: string): Promise<void> {
+    const root = d.workspace.root();
+    const cli = cliOf(id);
+    if (!cli?.own || watched.has(id) || testing.has(id)) return;
+    if (!root) { d.notifier.toast(d.copy("needFolder")); return; }
+    const entry = { action: "agents.own.remove", command: cli.acp ? acpCommand(cli.acp) : cli.program, scope: cli.label, approved: true, reason: d.copy("ownRemoveReason"), decidedAt: now() };
+    try {
+      await d.audit.record(root, entry);
+    } catch (e) {
+      d.notifier.toast(d.copy("noAudit", { error: String(e) }));
+      return;
+    }
+    try {
+      await d.backend.removeOwn(id);
+      known.delete(id);
+      void d.audit.record(root, { ...entry, outcome: "ok" }).catch(() => {});
+    } catch (e) {
+      void d.audit.record(root, { ...entry, outcome: "failed", reason: String(e) }).catch(() => {});
+      d.notifier.toast(d.copy("ownNotRemoved", { error: String(e) }));
+    }
+    clis = await d.agents.detect(true);
+    emit();
+  }
+
   return {
     refresh,
+    addOwn,
+    removeOwn,
     test,
     install,
     signIn,

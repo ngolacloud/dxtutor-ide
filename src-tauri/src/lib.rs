@@ -87,8 +87,9 @@ use commands::agent::{
 use commands::agents::{
     agents_acp_cancel, agents_acp_permission, agents_acp_prompt, agents_acp_review,
     agents_acp_start, agents_acp_stop, agents_acp_test, agents_acp_turn_diff, agents_acp_turn_file,
-    agents_check, agents_detect, agents_install, agents_options_save, agents_spawn,
-    agents_worktree_create, agents_worktree_plan, agents_worktree_remove, agents_worktrees,
+    agents_check, agents_detect, agents_install, agents_options_save, agents_own_remove,
+    agents_own_save, agents_spawn, agents_worktree_create, agents_worktree_plan,
+    agents_worktree_remove, agents_worktrees,
 };
 use commands::assistant::{
     assistant_cancel, assistant_chat, assistant_chat_stream, assistant_models, get_diagnostics,
@@ -550,6 +551,8 @@ pub fn run() {
             agents_check,
             agents_acp_test,
             agents_options_save,
+            agents_own_save,
+            agents_own_remove,
             agents_spawn,
             agents_worktree_plan,
             agents_worktree_create,
