@@ -8,7 +8,8 @@
    Regras (as do serviço da descoberta): uma corrida de cada vez — também contra as corridas
    da descoberta (`busy`); trocar de pasta descarta tudo e o resultado de uma pasta antiga
    nunca pinta a nova; um erro de IPC fica no estado do runner em vez de rebentar. As
-   gravações que chegam durante uma corrida esperam por ela. */
+   gravações que chegam durante uma corrida esperam por ela. Um ficheiro que a própria corrida volta
+   a escrever não a repete sem fim (`echo`). */
 
 import { caseFilter, failureContext, flakyContext, isUnit } from "../domain/runs";
 import type { Bench, CaseResult, Coverage, Runner, TestHistory, TestRunReport, TestScope } from "../domain/types";
@@ -54,6 +55,8 @@ export interface Runs {
   setWatch(on: boolean): void;
   /** O editor gravou estes ficheiros (relativos à pasta). */
   saved(files: string[]): void;
+  /** Mudaram no disco, por quem quer que seja (o Co-Dev, um terminal, o git). */
+  changed(root: string, files: string[]): void;
   askFailure(intent: "explain" | "fix", key: string): void;
   askFlaky(caseId: string): void;
   writeMissingTest(): void;
@@ -64,6 +67,11 @@ export interface Runs {
 const fresh = (root: string | null): RunsState => ({ root, runners: [], loaded: false, loading: false, reports: {}, coverage: {}, benches: {}, shot: null, running: null, errors: {}, history: null, selected: null, watch: false });
 const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 const split = (s: string): [string, string] => { const i = s.indexOf("|"); return i < 0 ? [s, ""] : [s.slice(0, i), s.slice(i + 1)]; };
+
+/** Uma gravação do editor chega também pelo disco: até aqui é a mesma. */
+const SAME_SAVE = 5000;
+/** O disco avisa com atraso: até aqui depois do fim, a mudança ainda pode ser da corrida. */
+const LATE = 2000;
 
 export function makeRuns(deps: {
   runners: RunnersPort;
@@ -90,10 +98,25 @@ export function makeRuns(deps: {
   const emit = (): void => { subs.forEach((f) => f()); };
   let pending = new Set<string>();
   let cancelWatch: (() => void) | null = null;
+  /** as gravações do editor, e quando */
+  const mine = new Map<string, number>();
+  /** o que mudou no disco durante a volta actual do «Watch», e durante a anterior */
+  let echo = new Set<string>(), before = new Set<string>();
+  let endedAt = 0, batch = false;
+  function dropWatch(): void {
+    pending = new Set(); echo = new Set(); before = new Set(); mine.clear(); cancelWatch?.(); cancelWatch = null;
+  }
+  function later(): void {
+    cancelWatch?.();
+    cancelWatch = debounce(() => { cancelWatch = null; flushWatch(); }, 400);
+  }
 
   function sync(): string | null {
     const root = workspace.root();
-    if (root !== st.root) { st = fresh(root); pending = new Set(); cancelWatch?.(); cancelWatch = null; }
+    if (root !== st.root) {
+      if (st.watch && st.root) void port.watch?.(st.root, false).catch(() => undefined);
+      st = fresh(root); dropWatch();
+    }
     return root;
   }
 
@@ -178,6 +201,7 @@ export function makeRuns(deps: {
       if (st.root !== root) return;
       st.errors[id] = msg(e);
     } finally {
+      endedAt = Date.now();
       if (st.root === root) { st.running = null; emit(); }
     }
     if (st.root !== root) return;
@@ -190,11 +214,16 @@ export function makeRuns(deps: {
   }
 
   function flushWatch(): void {
-    if (busy()) return; // a corrida em curso volta a chamar no fim
+    if (busy() || batch) return; // a corrida (ou a volta) em curso volta a chamar no fim
     const files = [...pending]; pending = new Set();
     if (!files.length) return;
     const hit = st.runners.filter((r) => r.available && isUnit(r.kind) && (r.dir === "." || files.some((f) => f.startsWith(r.dir + "/"))));
-    void (async () => { for (const r of hit) await run(r.id, { kind: "changed", files }); })();
+    if (!hit.length) return;
+    before = echo; echo = new Set(); batch = true;
+    void (async () => {
+      try { for (const r of hit) await run(r.id, { kind: "changed", files }); } finally { batch = false; }
+      if (pending.size && st.watch) flushWatch();
+    })();
   }
 
   function find(key: string): { rep: TestRunReport; c: CaseResult; r: Runner } | null {
@@ -227,13 +256,27 @@ export function makeRuns(deps: {
       try { shot.url = await port.artifact(root, path); } catch (e) { shot.error = msg(e); }
       if (st.shot === shot) emit();
     },
-    setWatch: (on) => { st.watch = on; if (!on) { pending = new Set(); cancelWatch?.(); cancelWatch = null; } emit(); },
+    setWatch: (on) => { st.watch = on; if (!on) dropWatch(); emit();
+      // sem o vigia (browser, pasta grande de mais) ficam as gravações do editor
+      if (st.root) void port.watch?.(st.root, on).catch(() => undefined);
+    },
     saved: (files) => {
       sync();
       if (!st.watch || !st.root) return;
-      files.forEach((f) => pending.add(f));
-      cancelWatch?.();
-      cancelWatch = debounce(() => { cancelWatch = null; flushWatch(); }, 400);
+      files.forEach((f) => { pending.add(f); mine.set(f, Date.now()); });
+      later();
+    },
+    changed: (root, files) => {
+      sync();
+      if (!st.watch || root !== st.root) return;
+      const now = Date.now();
+      const during = busy() || batch || now - endedAt < LATE;
+      if (!during) { echo = new Set(); before = new Set(); }
+      const news = files.filter((f) => now - (mine.get(f) ?? -Infinity) > SAME_SAVE && !(during && before.has(f)));
+      if (during) files.forEach((f) => echo.add(f));
+      if (!news.length) return;
+      news.forEach((f) => pending.add(f));
+      later();
     },
     askFailure: (intent, key) => {
       const f = find(key);

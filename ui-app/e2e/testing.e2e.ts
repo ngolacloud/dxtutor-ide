@@ -72,7 +72,7 @@ function fakeBackend(): void {
   };
   const w = window as unknown as Record<string, unknown>;
   w.__TAURI__ = { core: { invoke }, event: { listen: async (event: string, h: Handler) => { (listeners[event] ||= []).push(h); return () => undefined; } } };
-  w.__fake = { calls };
+  w.__fake = { calls, emit: (event: string, payload: unknown) => (listeners[event] ?? []).forEach((h) => h({ payload })) };
 }
 
 async function boot(page: Page): Promise<void> {
@@ -140,6 +140,13 @@ test("the Testing pane: real runners, results by suite, failure detail, history 
   await expect(pane).toContainText("p95 30 ms");
   expect(await loads()).toBe(1);
   await page.screenshot({ path: test.info().outputPath("g8-benchmarks.png") });
+
+  // ADR-0018 G7: «Watch» runs the tests of a file somebody else changed on disk
+  await pane.locator('[data-action="watch"]').check({ force: true });
+  await expect.poll(async () => await calls(page, "test_watch")).toEqual([{ root: "/proj", on: true }]);
+  await page.evaluate(() => (window as unknown as { __fake: { emit: (e: string, p: unknown) => void } }).__fake.emit("tests://changed", { root: "/proj", files: ["src/new.rs"] }));
+  await expect.poll(async () => (await calls(page, "test_run")).at(-1)).toEqual({ root: "/proj", runner: "cargo:.", scope: { kind: "changed", files: ["src/new.rs"] } });
+  await pane.locator('[data-action="watch"]').uncheck({ force: true });
 
   // ADR-0018 G7: the end-to-end tests by tag, and the screenshot a failure left
   await pane.locator('[data-action="runner-tag"][data-on^="slow|"]').click();

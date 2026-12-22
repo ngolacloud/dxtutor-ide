@@ -333,6 +333,70 @@ describe("Playwright e etiquetas (ADR-0018 G7)", () => {
   });
 });
 
+describe("«Watch» com o vigia do disco (ADR-0018 G7)", () => {
+  const cargo = (dir: string) => ({ id: `cargo:${dir}`, kind: "cargo" as const, dir, command: "cargo test", available: true, reason: "" });
+  const tick = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
+  let now = 0;
+  beforeEach(() => { now = 1_000_000; vi.spyOn(Date, "now").mockImplementation(() => now); });
+  afterEach(() => { vi.restoreAllMocks(); });
+  async function make(o: { runners?: ReturnType<typeof cargo>[]; during?: (r: ReturnType<typeof makeRuns>) => void } = {}) {
+    const ran: string[][] = [], who: string[] = [], watch = vi.fn(async () => undefined);
+    let root = "/p";
+    const r: ReturnType<typeof makeRuns> = makeRuns({
+      runners: {
+        runners: async () => o.runners ?? [cargo(".")], watch,
+        run: async (_r, id, scope) => { who.push(id); ran.push(scope.kind === "changed" ? scope.files : [scope.kind]); await Promise.resolve(); o.during?.(r); return { runner: id, kind: "cargo", command: "x", ran: true, ok: true, durationMs: 1, results: [], output: "", note: "" }; },
+        history: async () => ({ runs: [], cases: [] }),
+      },
+      workspace: { root: () => root }, codev: { available: () => false, ask: () => undefined },
+      debounce: (fn) => { fn(); return () => undefined; },
+    });
+    await r.reload();
+    return { r, ran, who, watch, move: (to: string) => { root = to; } };
+  }
+
+  it("liga e desliga o vigia, e corre o que outros escreveram só nesta pasta e com ele ligado", async () => {
+    const { r, ran, watch, move } = await make();
+    r.changed("/p", ["a.rs"]); await tick();
+    expect(ran).toEqual([]);
+    r.setWatch(true);
+    r.changed("/other", ["a.rs"]); r.changed("/p", ["a.rs"]); await tick();
+    expect(ran).toEqual([["a.rs"]]);
+    r.setWatch(false); r.setWatch(true); move("/q"); r.ensure(); await tick();
+    expect(watch.mock.calls).toEqual([["/p", true], ["/p", false], ["/p", true], ["/p", false]]);
+  });
+
+  it("a gravação do editor vista outra vez pelo disco não corre duas vezes", async () => {
+    const { r, ran } = await make();
+    r.setWatch(true); r.saved(["a.rs"]); await tick();
+    now += 1000; r.changed("/p", ["a.rs"]); await tick();
+    expect(ran).toEqual([["a.rs"]]);
+    now += 6000; r.changed("/p", ["a.rs"]); await tick();
+    expect(ran).toHaveLength(2);
+  });
+
+  it("uma corrida que escreve no projecto não se repete sem fim, mesmo com o aviso atrasado", async () => {
+    const inside = await make({ during: (r) => r.changed("/p", ["snap.txt"]) });
+    inside.r.setWatch(true); inside.r.changed("/p", ["a.rs"]); await tick(); await tick();
+    expect(inside.ran).toEqual([["a.rs"], ["snap.txt"]]);
+    const late = await make();
+    late.r.setWatch(true); late.r.changed("/p", ["a.rs"]); await tick();
+    for (let i = 0; i < 5; i++) { now += 500; late.r.changed("/p", ["snap.txt"]); await tick(); }
+    expect(late.ran.length).toBeLessThanOrEqual(3);
+    // mais tarde, a mesma mudança vinda de fora volta a contar
+    const n = late.ran.length; now += 10_000; late.r.changed("/p", ["snap.txt"]); await tick();
+    expect(late.ran).toHaveLength(n + 1);
+  });
+
+  it("o que muda a meio de uma volta espera, e nenhum runner da volta fica por correr", async () => {
+    let once = true;
+    const { r, ran, who } = await make({ runners: [cargo("a"), cargo("b")], during: (r) => { if (once) { once = false; r.changed("/p", ["b/y.rs"]); } } });
+    r.setWatch(true); r.changed("/p", ["a/x.rs", "b/x.rs"]); await tick(); await tick();
+    expect(who).toEqual(["cargo:a", "cargo:b", "cargo:b"]);
+    expect(ran[2]).toEqual(["b/y.rs"]);
+  });
+});
+
 describe("ligação: o pane com os runners reais", () => {
   it("descobre primeiro, depois mostra os runners (e porque um não está disponível)", async () => {
     w.PANE = "test";

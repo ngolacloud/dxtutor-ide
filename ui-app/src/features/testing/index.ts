@@ -22,7 +22,7 @@ import { makeRuns } from "./application/runs-service";
 import { renderTesting } from "./ui/testing-view";
 import { renderHistory, renderRuns } from "./ui/runs-view";
 import { bindActions, type ActionTable } from "./ui/actions";
-import { openInSystem, tauriRunners, tauriTests, tauriResults } from "./infrastructure/tauri";
+import { listenChanged, openInSystem, tauriRunners, tauriTests, tauriResults } from "./infrastructure/tauri";
 import * as L from "./infrastructure/legacy-bridge";
 import { requestApproval } from "../../app/approval";
 import { auditClient } from "../../platform/tauri/audit";
@@ -85,6 +85,8 @@ testing.subscribe(() => {
 runs.subscribe(() => {
   if (L.activePane() === "test") renderTestPane();
 });
+/* e o backend o que os outros escrevem: o Co-Dev, um terminal, o git */
+if (isDesktop()) void listenChanged((root, files) => runs.changed(root, files)).catch(() => undefined);
 /* «Watch»: o desktop avisa cada gravação no disco, com os ficheiros (relativos à pasta) */
 document.addEventListener("dx:saved", (e) => {
   const files = (e as CustomEvent<{ files?: unknown }>).detail?.files;

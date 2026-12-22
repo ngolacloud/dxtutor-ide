@@ -133,5 +133,22 @@ export const TESTING_NOTES: FeatureNotes = {
       limits: ["Os marcadores do pytest só aparecem se estiverem declarados na configuração.", "O cargo e o Go não têm etiquetas."],
       covers: ["runner-tag"],
     },
+    {
+      title: "Watch: correr os testes quando os ficheiros mudam",
+      where: ["barra de actividade › Testing › «Watch»"],
+      what: "Ligado, corre os testes afectados sempre que um ficheiro do projecto muda no disco: uma gravação do editor, uma mudança do Co-Dev, um comando num terminal ou uma troca de ramo.",
+      howTo: ["Liga o interruptor por baixo dos runners. Fica ligado até o desligares ou abrires outra pasta."],
+      flow: [
+        "`test_watch` liga o vigia (`tutor_eval::testrun::watch`), que junta as mudanças seguidas e emite `tests://changed` sem os ficheiros que o git ignora.",
+        "Cada volta chama `test_run` com o âmbito `changed` e esses ficheiros. O que muda durante uma volta espera pela seguinte.",
+      ],
+      tips: ["Se os testes escrevem ficheiros no projecto, põe-nos no `.gitignore`."],
+      limits: [
+        "Um ficheiro que muda em duas voltas seguidas, enquanto os testes correm, não conta na segunda: seria a corrida a chamar-se a si própria. As gravações do editor contam sempre.",
+        "Numa pasta com mais de 5000 pastas (Linux) contam só as gravações do editor.",
+        "Não corre testes de ponta a ponta nem de carga.",
+      ],
+      covers: ["watch"],
+    },
   ],
 };
