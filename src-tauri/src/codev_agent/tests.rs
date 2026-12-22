@@ -1319,6 +1319,18 @@ fn toolset_26_starts_the_issue_codev_picked_only_with_the_persons_yes_and_works_
         v => panic!("{v:?}"),
     }
     assert!(matches!(gate(&start_call("DX-99")), Verdict::Deny { .. }));
+    // «continua o projecto»: project.next asks the person itself, with the story (the model need not remember to)
+    let next_call = PendingCall {
+        input: serde_json::json!({"action": "project.next"}),
+        ..start_call(&k)
+    };
+    match gate(&next_call) {
+        Verdict::Ask { reason, .. } => assert!(
+            reason.contains(&format!("{k} — Ping a host")) && reason.contains("Aceitas?"),
+            "{reason}"
+        ),
+        v => panic!("{v:?}"),
+    }
     // yes: the conversation works on the issue (production code may change; the flow tools are about it)
     let b = binding_asked(&s, &start_call(&k)).unwrap();
     adopt_issue(&s, &k);
@@ -1336,6 +1348,8 @@ fn toolset_26_starts_the_issue_codev_picked_only_with_the_persons_yes_and_works_
         why: None,
     };
     assert_eq!(gate(&edit), Verdict::Allow);
+    // working on it: project.next only reads (nothing more to ask)
+    assert_eq!(gate(&next_call), Verdict::Allow);
 }
 
 #[test]
