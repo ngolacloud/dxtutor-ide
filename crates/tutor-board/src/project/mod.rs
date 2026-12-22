@@ -33,6 +33,7 @@ pub mod integration;
 pub mod methods;
 pub mod next;
 pub mod plan;
+pub mod portable;
 pub mod pricing;
 pub mod process;
 pub mod reports;
@@ -1545,6 +1546,39 @@ impl ProjectStore {
             |r| r.get(0),
         )?;
         has.then(|| read_project(&self.conn, root)).transpose()
+    }
+
+    /// ADR-0014 P5: the Project of `root` as the text of `.dxtutor/board.json` (`None`: the folder has none).
+    pub fn export_board(&self, root: &str) -> Result<Option<String>, ProjectError> {
+        portable::export(&self.conn, root)
+    }
+
+    /// What importing `text` into `root` would change. Nothing is written.
+    pub fn preview_board(
+        &self,
+        root: &str,
+        text: &str,
+    ) -> Result<portable::ImportPreview, ProjectError> {
+        portable::preview(&self.conn, root, &portable::parse(&self.conn, text)?)
+    }
+
+    /// Replaces the Project of `root` by the one in `text`, in one transaction. `keep` gets what was there, as the
+    /// same file, before it is lost: when it fails nothing changes.
+    pub fn import_board(
+        &mut self,
+        root: &str,
+        text: &str,
+        keep: &dyn Fn(&str) -> Result<(), String>,
+    ) -> Result<Project, ProjectError> {
+        let board = portable::parse(&self.conn, text)?;
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        if let Some(before) = portable::import(&tx, root, &board)? {
+            keep(&before).map_err(|e| err("backup", e))?;
+        }
+        tx.commit()?;
+        read_project(&self.conn, root)
     }
 
     /// The folders whose log has the row of a Co-Dev worktree made at `path` (`worktree.create`, done), the
@@ -3712,5 +3746,7 @@ pub fn day_of(ms: i64) -> i64 {
     ms.div_euclid(DAY_MS)
 }
 
+#[cfg(test)]
+mod portable_tests;
 #[cfg(test)]
 mod tests;

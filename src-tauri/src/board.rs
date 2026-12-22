@@ -41,11 +41,11 @@ fn db_err(e: String) -> ProjectError {
     }
 }
 
-fn open(app: &AppHandle) -> Result<ProjectStore, ProjectError> {
+pub(crate) fn open(app: &AppHandle) -> Result<ProjectStore, ProjectError> {
     ProjectStore::open(&db_path(app).map_err(db_err)?).map_err(db_err)
 }
 
-fn root_of(root: &str) -> Result<String, ProjectError> {
+pub(crate) fn root_of(root: &str) -> Result<String, ProjectError> {
     let r = root.trim();
     if r.is_empty() {
         return Err(ProjectError {
@@ -570,7 +570,7 @@ pub fn audit_for(app: &AppHandle, root: &str) -> impl Fn(&IdeAudit) -> Result<()
 const IDE_OUTCOMES: [&str; 3] = ["sent", "ok", "failed"];
 const IDE_MAX_COMMAND: usize = 8 * 1024;
 
-fn invalid(message: String) -> ProjectError {
+pub(crate) fn invalid(message: String) -> ProjectError {
     ProjectError {
         code: "invalid".into(),
         message,

@@ -24,8 +24,10 @@ import { Hc, W, bars, burndownBody, burnupBody, burnupEmpty, burnupTitle, chartC
 import { checksText, effectiveChecks } from "../domain/gate";
 import { PROJECT_GATE_MESSAGES } from "./gate-messages";
 import { PROJECT_BOARD_MESSAGES } from "./board-messages";
+import { BOARD_FILE_MESSAGES } from "./board-file-messages";
 const gt = translator(PROJECT_GATE_MESSAGES);
 const bt = translator(PROJECT_BOARD_MESSAGES);
+const fileT = translator(BOARD_FILE_MESSAGES);
 
 const DAY = 86_400_000;
 const fmt = (ms: number): string => new Date(ms).toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
@@ -188,7 +190,9 @@ function settings(st: ProjectState, p: Project): string {
     <label class="wide"><span>${vt("dodField")}</span><textarea class="pj-input" name="dod" rows="4">${esc(p.dod.join("\n"))}</textarea></label>
     <label class="wide"><span>${esc(gt("checksLabel"))}</span><textarea class="pj-input notr" name="checks" rows="3" placeholder="${esc(testCommand ? `tests: ${testCommand}` : "tests: cargo test")}">${esc(checksText(p.checks))}</textarea><span class="pj-dim">${esc(gt("checksHint"))}${checksNote ? ` ${esc(checksNote)}` : ""}</span></label>
     <label class="wide pj-check"><span><input type="checkbox" name="guided"${p.guided ? " checked" : ""}> ${esc(gt("guidedLabel"))}</span><span class="pj-dim">${esc(gt("guidedHint"))}</span></label>
-    <button class="pj-btn pri" data-action="pj-submit" data-on="settings"><span>Save</span></button></div></div>`;
+    <button class="pj-btn pri" data-action="pj-submit" data-on="settings"><span>Save</span></button></div></div>
+  <div class="pj-card-box"><div class="pj-sec"><span>${esc(fileT("boardFile"))}</span></div><div class="pj-dim">${esc(fileT("boardFileHint"))}</div>
+    <button class="pj-btn" data-action="pj-board-export"><span>${esc(fileT("boardExport"))}</span></button> <button class="pj-btn" data-action="pj-board-import"><span>${esc(fileT("boardImport"))}</span></button></div>`;
 }
 
 export function renderPanel(v: "planning" | "releases" | "reports" | "retro" | "settings", st: ProjectState, p: Project, now: number): string {

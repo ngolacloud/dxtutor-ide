@@ -200,6 +200,9 @@ const table: ActionTable = {
   "pj-plan-close": { click: () => projectService.closePlan() },
   "pj-sprint-budget": { change: (e) => void projectService.apply({ op: "set_sprint_budget", id: e.on, budget_usd: e.value.trim() === "" ? null : Math.max(0, Number(e.value)) }) },
   /* Multi Co-Dev (the integration gate): the functional approval of the selected issue */
+  /* ADR-0014 P5: the Project in `.dxtutor/board.json` */
+  "pj-board-export": { click: () => void projectService.exportBoard() },
+  "pj-board-import": { click: () => void projectService.importBoard() },
   "pj-functional-approve": { click: () => { const k = sel(); if (k) void projectService.approveFunctional(k); } },
   "pj-functional-revoke": { click: () => { const k = sel(); if (k) void projectService.revokeFunctional(k); } },
   /* Multi Co-Dev (fase 4): o painel «Rever e integrar» da issue (features/integration, no acto) */

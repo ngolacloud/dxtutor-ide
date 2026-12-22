@@ -20,6 +20,7 @@ pub mod arch_rules;
 pub mod assistant;
 pub mod backlog;
 mod board;
+mod board_file;
 mod bridge;
 pub mod codeintel;
 pub mod codev;
@@ -856,6 +857,9 @@ pub fn run() {
             board::audit_export_evidence,
             board::project_issue_prompt,
             board::project_create_from_backlog,
+            board_file::project_export,
+            board_file::project_import_preview,
+            board_file::project_import,
             project_templates,
             project_new_plan,
             project_new,

@@ -277,6 +277,30 @@ export const PROJECT_NOTES: FeatureNotes = {
       covers: ["pj-submit"],
     },
     {
+      title: "Exportar e importar o Project",
+      where: ["Project › Settings › «Project file»"],
+      what:
+        "Guarda o Project da pasta em `.dxtutor/board.json` (definições, issues com critérios e actividade, sprints, releases, retrospectiva e caixa de entrada), para ir num commit com o código ou para outra máquina, e lê-o de volta sem perdas.",
+      howTo: [
+        "«Export…»: o diálogo diz o que vai no ficheiro e o que ele substitui; depois de aprovares, faz commit do ficheiro.",
+        "Na outra máquina, com o ficheiro na pasta, «Import…»: o diálogo diz o que é novo, o que muda, o que só existe aqui e se perde, e o que o ficheiro decide (verificações obrigatórias, porta guiada desligada, aprovações funcionais).",
+        "Para voltar atrás depois de importar, copia para `.dxtutor/board.json` a cópia que a mensagem indica e importa outra vez.",
+      ],
+      flow: [
+        "`project_export` lê todas as colunas das tabelas do Project (`tutor_board::project::portable`), mascara os segredos (os padrões conhecidos e os valores dos `.env`) e escreve o ficheiro inteiro ou nada, nunca por uma ligação para fora da pasta.",
+        "`project_import_preview` verifica o ficheiro todo e compara-o com o Project, sem escrever nada; `project_import` só aceita a versão que viste (`hash`), guarda o Project de agora em `board-backups/`, na pasta de dados da app, e substitui-o numa só transacção.",
+        "As duas acções ficam no registo de auditoria; com pessoas definidas em `.dxtutor/team.json`, importar é do Product Owner ou do Tech Lead.",
+      ],
+      tips: ["O mesmo Project dá sempre o mesmo texto: o diff do ficheiro no git mostra só o que mudou."],
+      limits: [
+        "Importar substitui, não junta: duas pessoas que mudem o Project ao mesmo tempo têm de resolver o conflito no git antes de importar.",
+        "O registo de auditoria, os change sets, as corridas de testes, as revisões e as entregas ficam nesta máquina; o gasto do Co-Dev por issue vem da auditoria, por isso também não vai.",
+        "O ficheiro leva os nomes das pessoas: lê-o antes de o publicares.",
+        "Se o `.gitignore` do repositório ignora `.dxtutor/`, o ficheiro não entra no commit sem uma excepção.",
+      ],
+      covers: ["pj-board-export", "pj-board-import"],
+    },
+    {
       title: "Co-Dev guiado (porta guiada)",
       where: ["Project › Settings › «Co-Dev guided»"],
       what:
