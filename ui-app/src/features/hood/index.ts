@@ -7,6 +7,7 @@
    aqui (só pelo bridge). */
 
 import { VIEW } from "../../app/store/registry";
+import { tabHostLive } from "../../app/tab-host";
 import { codevAsk } from "../../app/codev-ask";
 import { translator } from "../../app/i18n";
 import { isDesktop } from "../../platform/tauri/core";
@@ -37,7 +38,7 @@ const RENDER: Record<string, () => string> = {
 };
 function paint(kind: string): void {
   const h = hosts[kind];
-  if (!h || !h.isConnected) return;
+  if (!tabHostLive(h, kind)) return;
   const a = document.activeElement;
   if (a && h.contains(a) && a.tagName === "INPUT" && (a as HTMLInputElement).type !== "range") return;
   h.innerHTML = RENDER[kind]();

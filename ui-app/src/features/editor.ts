@@ -240,6 +240,8 @@ export function selText(){const ta=$('#ed-ta') as HTMLTextAreaElement|null;retur
    chama o `services.editor.paintEd` (era `window.paintEd`) — desde a extracção do editor (923a2a5); antes, no app.ts, o
    paintEd era `window.paintEd` e as chamadas internas passavam pela versão decorada. */
 export function paintEdFull(p: string): void {
+  /* sem o editor de ficheiro no ecrã (um diff, que também tem `path`) não há nada para pintar */
+  if (!$('#ed-gut') || !$('#ed-hl')) return;
   paintEd(p);
   const gut = $('#ed-gut'), hl = $('#ed-hl'); if (!gut || !hl) return;
   /* breakpoints, the debugger line and Error Lens use real line numbers: skipped while the overlay shows proposed lines */

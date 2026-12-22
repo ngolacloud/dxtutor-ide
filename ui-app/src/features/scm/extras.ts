@@ -7,6 +7,7 @@
    browser and in the goldens `active()` is false and nothing shows. No window here. */
 
 import { VIEW } from "../../app/store/registry";
+import { tabHostLive } from "../../app/tab-host";
 import { lineAnnotation } from "../../app/line-annotation";
 import { codevAsk } from "../../app/codev-ask";
 import { changeSetsSignal } from "../../app/change-sets-signal";
@@ -231,7 +232,7 @@ const RENDER: Record<string, () => string> = {
 };
 function paint(kind: string): void {
   const h = hosts[kind];
-  if (!h || !h.isConnected) return;
+  if (!tabHostLive(h, kind)) return;
   const a = document.activeElement;
   // never under the typing (a checkbox or a select is not typing)
   if (a && h.contains(a) && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && !["checkbox", "radio", "range"].includes((a as HTMLInputElement).type)))) return;

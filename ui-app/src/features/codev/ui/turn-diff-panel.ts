@@ -6,6 +6,7 @@
 
 import { translator } from "../../../app/i18n";
 import { CODEV_TURN_DIFF_MESSAGES } from "./turn-diff-messages";
+import { isAcpSession } from "../domain/acp-engine";
 import { patchRows, summarizeTurn, type TurnDiffFile, type TurnDiffInfo, type TurnFileDiff } from "../domain/turn-diff";
 
 const t = translator(CODEV_TURN_DIFF_MESSAGES);
@@ -27,6 +28,10 @@ function node<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?:
 }
 
 const statusWord = (s: string): string => (s === "A" ? t("created") : s === "D" ? t("deleted") : t("changed"));
+
+/** An agent of the person's account has no checkpoints to go back to (ADR-0010 A2e): its diff names the turn. */
+const since = (session: string, id: number): string => t(isAcpSession(session) ? "sinceTurn" : "since", { id });
+const sideLabel = (session: string, id: number): string => t(isAcpSession(session) ? "sideTurn" : "sideLabel", { id });
 
 export function makeTurnDiffPanel(deps: TurnDiffPanelDeps) {
   let seq = 0;
@@ -67,13 +72,13 @@ export function makeTurnDiffPanel(deps: TurnDiffPanelDeps) {
     return [node("span", "td-add", `+${f.added}`), node("span", "td-del", `−${f.removed}`)];
   }
 
-  function renderFile(body: HTMLElement, f: TurnDiffFile, d: TurnFileDiff, info: TurnDiffInfo): void {
+  function renderFile(session: string, body: HTMLElement, f: TurnDiffFile, d: TurnFileDiff, info: TurnDiffInfo): void {
     body.replaceChildren();
     const hd = node("div", "td-fhd");
     hd.append(node("span", "td-fpath", f.path), node("span", "td-fst", statusWord(f.status)));
     if (!d.binary && (d.before !== null || d.after !== null)) {
       const b = node("button", "lnk td-side-by-side", t("sideBySide"));
-      b.onclick = () => deps.sideBySide(f.path, d.before ?? "", d.after ?? "", t("sideLabel", { id: info.checkpoint }));
+      b.onclick = () => deps.sideBySide(f.path, d.before ?? "", d.after ?? "", sideLabel(session, info.checkpoint));
       hd.append(b);
     }
     body.append(hd);
@@ -84,7 +89,7 @@ export function makeTurnDiffPanel(deps: TurnDiffPanelDeps) {
     const table = node("table", "td-patch");
     // the diff comments (feature `comments`) read these: the file, the diff it is, and each code row's kind and numbers
     table.dataset.dcPath = f.path;
-    table.dataset.dcSrc = t("since", { id: info.checkpoint });
+    table.dataset.dcSrc = since(session, info.checkpoint);
     for (const r of patchRows(d.patch)) {
       const tr = node("tr", `td-r td-r-${r.kind}`);
       const oldN = r.kind === "del" ? String(r.line) : r.kind === "ctx" ? String(r.old) : "";
@@ -111,7 +116,7 @@ export function makeTurnDiffPanel(deps: TurnDiffPanelDeps) {
     deps
       .file(session, info.checkpoint, info.tree, f.path)
       .then((d) => {
-        if (mine === seq) renderFile(body, f, d, info);
+        if (mine === seq) renderFile(session, body, f, d, info);
       })
       .catch((e: unknown) => {
         if (mine === seq) body.replaceChildren(node("div", "td-note td-err", e instanceof Error ? e.message : String(e)));
@@ -138,7 +143,7 @@ export function makeTurnDiffPanel(deps: TurnDiffPanelDeps) {
       node("span", "td-del", `−${sum.removed}`),
       x,
     );
-    const sub = node("div", "td-sub", t("since", { id: info.checkpoint }));
+    const sub = node("div", "td-sub", since(session, info.checkpoint));
     const list = node("div", "td-files");
     const body = node("div", "td-body");
     for (const f of info.files) {

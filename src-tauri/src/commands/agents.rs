@@ -312,3 +312,24 @@ pub async fn agents_acp_stop(run: String, keep_worktree: Option<bool>) -> Result
     // ADR-0010 G2b: a run in a worktree removes it when clean, unless the same issue starts again in it
     blocking(move || crate::acp_host::stop_keeping(&run, keep_worktree.unwrap_or(false))).await
 }
+
+/// ADR-0010 A2e: what the turn that just ended in the ACP run `run` changed (given once; `None`: no file, or no
+/// git) — asked by the Co-Dev when `agents_acp_prompt` answers.
+#[tauri::command]
+pub async fn agents_acp_turn_diff(
+    run: String,
+) -> Result<Option<tutor_agent::checkpoint::TurnDiff>, String> {
+    blocking(move || crate::acp_host::turn_diff(&run)).await
+}
+
+/// ADR-0010 A2e: one file of a turn's diff in the ACP run `run`, from its start (`checkpoint`) to the `tree` its diff
+/// named (only a tree, only a path inside the folder).
+#[tauri::command]
+pub async fn agents_acp_turn_file(
+    run: String,
+    checkpoint: u32,
+    tree: String,
+    path: String,
+) -> Result<tutor_agent::checkpoint::FileDiff, String> {
+    blocking(move || crate::acp_host::turn_file(&run, checkpoint, &tree, &path)).await
+}

@@ -12,6 +12,7 @@
 
 import { acpApproval, acpDone, acpOption, acpPermission, acpPromptText, acpRunOf, acpSession, acpUpdateEvents, isAcpSession, type AcpPermissionAsk, type AcpToolInfo } from "../domain/acp-engine";
 import type { AgentEvent, ApprovalRequest, Permissions } from "../domain/agent-events";
+import { parseTurnFile, validTurnDiff, type TurnDiffInfo } from "../domain/turn-diff";
 import type { AgentGateway, AgentMissing } from "./ports";
 
 type Decisions = Array<{ hunk: string; accept: boolean; reason?: string }>;
@@ -44,6 +45,10 @@ export interface AcpEngineBackend {
   permission(run: string, request: string, option: string | null): Promise<void>;
   /** ADR-0010 G2b: `keepWorktree` deixa a worktree da issue. */
   stop(run: string, keepWorktree?: boolean): Promise<void>;
+  /** ADR-0010 A2e: o que mudou no turno que acabou de responder (dado uma vez; `null`: nada, ou sem git). */
+  turnDiff(run: string): Promise<unknown>;
+  /** ADR-0010 A2e: um ficheiro do diff de um turno, do início dele à árvore que o diff nomeou. */
+  turnFile(run: string, checkpoint: number, tree: string, path: string): Promise<unknown>;
   onEvent(cb: (e: unknown) => void): void;
 }
 
@@ -59,7 +64,7 @@ export type AcpEngineKey =
   | "acpApproveTitle" | "acpHeading" | "acpWrites" | "acpOwnEdits" | "acpShell" | "acpOutside" | "scopeFolder"
   | "outsidePolicy" | "noAudit" | "startFailed" | "missing" | "unknown" | "acpAuthNote"
   | "acpEditUnreviewed" | "acpEditDiffers" | "acpNotRecorded" | "acpAccount" | "acpAsks" | "acpOnlyAlways" | "acpIssue" | "acpUnlinked" | "acpClaimHeld"
-  | "acpOptionRefused" | "acpShellReviewed" | "acpEditPutBack" | "acpShellKept" | "acpShellUnreviewable";
+  | "acpTurnDiffFailed" | "acpOptionRefused" | "acpShellReviewed" | "acpEditPutBack" | "acpShellKept" | "acpShellUnreviewable";
 
 export interface AcpEngineDeps {
   backend: AcpEngineBackend;
@@ -184,6 +189,18 @@ export function makeAcpEngine(d: AcpEngineDeps) {
     return session;
   }
 
+  /** A2e: o que o turno mudou, no fim do cartão. Pede-se quando o `prompt` responde, não vem por evento: um evento e a
+   *  resposta de um comando chegam à página por caminhos diferentes, e o turno fecha com a resposta. Nunca falha o turno. */
+  async function turnDiff(r: Run): Promise<void> {
+    if (!runs.has(r.run)) return; // a conversa fechou a meio
+    try {
+      const v = (await d.backend.turnDiff(r.run)) as (TurnDiffInfo & Record<string, unknown>) | null;
+      if (v && validTurnDiff(v)) event(acpSession(r.run), { kind: "turn_diff", checkpoint: v.checkpoint, tree: v.tree, files: v.files, more: v.more });
+    } catch (e) {
+      if (runs.has(r.run)) event(acpSession(r.run), { kind: "notice", text: d.copy("acpTurnDiffFailed", { error: e instanceof Error ? e.message : String(e) }) });
+    }
+  }
+
   async function send(session: string, text: string | null): Promise<void> {
     const r = of(session);
     const q = (text ?? "").trim();
@@ -198,7 +215,12 @@ export function makeAcpEngine(d: AcpEngineDeps) {
     if (first && r.issue) event(session, { kind: "notice", text: d.copy("acpIssue", { label: r.label, key: r.issue }) });
     try {
       // 2026-12-22: no 1.º turno o agente sabe que corre no IDE (editar pela ferramenta dele, não pela shell; o `ide`)
-      const reason = await d.backend.prompt(r.run, acpPromptText(r.root, q, first));
+      let reason: string;
+      try {
+        reason = await d.backend.prompt(r.run, acpPromptText(r.root, q, first));
+      } finally {
+        await turnDiff(r); // também num turno parado ou falhado: o que ficou no disco diz-se
+      }
       event(session, acpDone(reason));
     } finally {
       r.busy = false;
@@ -240,6 +262,11 @@ export function makeAcpEngine(d: AcpEngineDeps) {
     setPlan: async () => undefined,
     checkpoints: async () => [],
     rewind: () => Promise.reject(new Error("o agente pela tua conta não tem pontos de restauro do dxtutor: usa o Source Control")),
+    turnFile: async (s, cp, tree, path) => {
+      const f = parseTurnFile(await d.backend.turnFile(of(s).run, cp, tree, path));
+      if (!f) throw new Error("the turn's diff came back in a form the IDE does not know");
+      return f;
+    },
     permissions: async (): Promise<Permissions> => ({
       project: { allow: [], deny: [] }, projectTrusted: false, user: { allow: [], deny: [] }, folder: { allow: [], deny: [] },
       projectFile: "", userFile: null, folderFile: null,
@@ -307,6 +334,7 @@ export function routedGateway(
     setPlan: (s, on) => by(s).setPlan(s, on),
     checkpoints: (s) => by(s).checkpoints(s),
     rewind: (s, cp, conv) => by(s).rewind(s, cp, conv),
+    turnFile: (s, cp, tree, path) => by(s).turnFile?.(s, cp, tree, path) ?? Promise.reject(new Error("no turn diff here")),
     send: (s, text, origin, images) => by(s).send(s, text, origin, images),
     approve: (s, id, allow, reason, remember) => by(s).approve(s, id, allow, reason, remember),
     cancel: (s) => by(s).cancel(s),

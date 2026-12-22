@@ -40,6 +40,7 @@ use tutor_agent::agent::{AgentEvent, Decision, DeniedBy};
 use tutor_agent::bash_review::{self, Before, Kept};
 
 use crate::acp_audit::{Answered, Decided, DecisionLog, Reviewed};
+use crate::acp_turn::Turns;
 use crate::codev_agent::HunkVerdict;
 
 /// Where a run's events go (the app emits them on `acp://event`; the tests collect them).
@@ -146,6 +147,8 @@ pub struct RunHost {
     notes: Mutex<Vec<String>>,
     /// «this folder's shell writes cannot be reviewed» was said
     unreviewable: AtomicBool,
+    /// what each turn changed (ADR-0010 A2e)
+    turns: Turns,
 }
 
 impl RunHost {
@@ -172,6 +175,7 @@ impl RunHost {
             shells: Mutex::new(HashMap::new()),
             notes: Mutex::new(vec![]),
             unreviewable: AtomicBool::new(false),
+            turns: Turns::new(run, root),
         }
     }
 
@@ -1019,9 +1023,35 @@ pub fn prompt(run: &str, text: &str) -> Result<String, String> {
     } else {
         format!("{}\n\n{text}", notes.join("\n\n"))
     };
-    r.client
-        .prompt(&r.session, &text)
-        .map_err(|e| auth_refusal(&r.agent, &r.label, &r.methods, e))
+    // A2e: the files before and after the turn, whatever its end (a run that only reads changes nothing)
+    let begun = if r.host.read_only {
+        None
+    } else {
+        r.host.turns.begin()
+    };
+    let out = r.client.prompt(&r.session, &text);
+    r.host.turns.end(begun);
+    out.map_err(|e| auth_refusal(&r.agent, &r.label, &r.methods, e))
+}
+
+/// ADR-0010 A2e: what the turn that just ended changed (given once).
+pub fn turn_diff(run: &str) -> crate::acp_turn::Ended {
+    get(run)?.host.turns.take()
+}
+
+/// ADR-0010 A2e: one file of a turn's diff.
+pub fn turn_file(
+    run: &str,
+    turn: u32,
+    tree: &str,
+    path: &str,
+) -> Result<tutor_agent::checkpoint::FileDiff, String> {
+    // the pane keeps the line of a conversation that was closed
+    get(run)
+        .map_err(|_| "this conversation has ended and its diffs with it: see Source Control")?
+        .host
+        .turns
+        .file(turn, tree, path)
 }
 
 pub fn cancel(run: &str) -> Result<(), String> {
@@ -2096,6 +2126,10 @@ for line in sys.stdin:
         if let Some(r) = reason {
             assert!(r.contains(why), "{r}");
         }
+        // A2e: the turn's diff is what stayed on the disk — never a block the person refused
+        for f in turn_diff(&started.run).unwrap().map_or(vec![], |d| d.files) {
+            assert!(race || accept(&f.path), "refused, and in the diff: {f:?}");
+        }
         // the next prompt carries what dxtutor did, before the person's words
         let echoed = Arc::new(Mutex::new(String::new()));
         let run = started.run.clone();
@@ -2297,6 +2331,117 @@ for line in sys.stdin:
             "{seen:?}"
         );
         assert_eq!(echoed, "and now?");
+    }
+
+    /// ADR-0010 A2e: a fake agent whose turns end each in its way: the 1st writes two files itself (no call the host
+    /// hears of), the 2nd nothing, the 3rd writes and is cancelled, the 4th writes and fails.
+    const TURNS: &str = r#"
+import json, sys
+def send(m):
+    sys.stdout.write(json.dumps(m) + "\n"); sys.stdout.flush()
+turn = 0
+for line in sys.stdin:
+    m = json.loads(line)
+    meth, p = m.get("method"), m.get("params", {})
+    if meth == "initialize":
+        send({"jsonrpc": "2.0", "id": m["id"], "result": {"protocolVersion": 1}})
+    elif meth == "session/new":
+        cwd = p["cwd"]
+        send({"jsonrpc": "2.0", "id": m["id"], "result": {"sessionId": "s1"}})
+    elif meth == "session/prompt":
+        turn += 1
+        if turn == 1:
+            open(cwd + "/greet.txt", "w").write("hello\nthere\nworld\n")
+            open(cwd + "/new.txt", "w").write("new\n")
+        elif turn > 2:
+            open(cwd + "/greet.txt", "w").write("turn %d\n" % turn)
+        if turn == 4:
+            send({"jsonrpc": "2.0", "id": m["id"], "error": {"code": -32603, "message": "boom"}})
+        else:
+            send({"jsonrpc": "2.0", "id": m["id"], "result": {"stopReason": "cancelled" if turn == 3 else "end_turn"}})
+"#;
+
+    #[test]
+    fn a_turns_diff_is_what_changed_from_its_start_to_its_end_whatever_the_end() {
+        if Command::new("python3").arg("-V").output().is_err()
+            || Command::new("git").arg("--version").output().is_err()
+        {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("greet.txt"), "hello\nworld\n").unwrap();
+        let start = |read_only: bool| {
+            let mut cmd = Command::new("python3");
+            cmd.arg("-c").arg(TURNS).current_dir(dir.path());
+            let mut w = wires(Arc::new(|_| {})).0;
+            w.read_only = read_only;
+            start_with(
+                "gemini-cli",
+                "Fake",
+                dir.path(),
+                cmd,
+                "fake".into(),
+                w,
+                vec![],
+            )
+            .unwrap()
+            .run
+        };
+        // without git there is nothing to show, and it is not an error
+        let run = start(false);
+        prompt(&run, "one").unwrap();
+        assert_eq!(turn_diff(&run).unwrap(), None);
+        assert!(turn_file(&run, 1, &"a".repeat(40), "greet.txt").is_err());
+        stop(&run).unwrap();
+
+        std::fs::write(dir.path().join("greet.txt"), "hello\nworld\n").unwrap();
+        std::fs::remove_file(dir.path().join("new.txt")).unwrap();
+        assert!(Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(dir.path())
+            .status()
+            .unwrap()
+            .success());
+        let run = start(false);
+        assert_eq!(prompt(&run, "one").unwrap(), "end_turn");
+        let first = turn_diff(&run).unwrap().unwrap();
+        let files: Vec<_> = first
+            .files
+            .iter()
+            .map(|f| (f.path.as_str(), f.status.as_str(), f.added, f.removed))
+            .collect();
+        assert_eq!(
+            files,
+            [
+                ("greet.txt", "M", Some(1), Some(0)),
+                ("new.txt", "A", Some(1), Some(0))
+            ]
+        );
+        // given once
+        assert_eq!(turn_diff(&run).unwrap(), None);
+        // a turn that changes nothing has none (the files of the one before are not its)
+        prompt(&run, "two").unwrap();
+        assert_eq!(turn_diff(&run).unwrap(), None);
+        // cancelled or failed, what it left on the disk is said
+        assert_eq!(prompt(&run, "three").unwrap(), "cancelled");
+        assert_eq!(turn_diff(&run).unwrap().unwrap().files[0].path, "greet.txt");
+        assert!(prompt(&run, "four").is_err());
+        assert_eq!(turn_diff(&run).unwrap().unwrap().checkpoint, 4);
+        // the first turn's file stays the first turn's
+        let f = turn_file(&run, first.checkpoint, &first.tree, "greet.txt").unwrap();
+        assert_eq!(f.before.as_deref(), Some("hello\nworld\n"));
+        assert_eq!(f.after.as_deref(), Some("hello\nthere\nworld\n"));
+        assert!(turn_file(&run, first.checkpoint, &first.tree, "../x").is_err());
+        stop(&run).unwrap();
+        assert!(turn_diff(&run).is_err());
+        let gone = turn_file(&run, first.checkpoint, &first.tree, "greet.txt").unwrap_err();
+        assert!(gone.contains("has ended"), "{gone}");
+
+        // the independent reviewer only reads: its turns are not compared
+        let run = start(true);
+        prompt(&run, "one").unwrap();
+        assert_eq!(turn_diff(&run).unwrap(), None);
+        stop(&run).unwrap();
     }
 
     #[test]
