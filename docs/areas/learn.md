@@ -186,3 +186,6 @@ cpp, sql.
   `crates/tutor-plugins/tests/fixtures/framework-project` passa pelo `dxtutor-grade --check`
   (`tutor-grade/tests/project_fixture.rs`; o `dxt plugin test` recusa-o, não tem `.devcontainer/`), pelo `study`
   (`src-tauri/tests/learn_project_step.rs`) e pela UI. Guia de autoria: `docs/plugins/README.md`.
+- **«Perguntar ao Tutor» (`ltAsk`, P7a do ADR-0014):** vai pelo `codevAsk` (`explain`, `remember`) ao modelo em uso, com
+  o contexto de `learn/domain/tutor.ts`: enunciado, código do aluno e a avaliação falhada, com tectos. Nunca a solução nem
+  os testes ocultos, e nada se propõe no editor. Teste: `tests/learn.tutor.test.ts`.

@@ -19,7 +19,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Platform — a minha fila, revisão de PR de infra e incidentes](#platform-a-minha-fila-revisao-de-pr-de-infra-e-incidentes) — 3 acções
 - [Vault — segredos, sessão e credenciais dinâmicas](#vault-segredos-sessao-e-credenciais-dinamicas) — 3 acções
 - [Deploy guiado — staging e produção](#deploy-guiado-staging-e-producao) — 5 acções
-- [Learning Track](#learning-track) — 10 acções
+- [Learning Track](#learning-track) — 11 acções
 - [Novo projecto: um projecto completo a partir dos templates do Delonix](#novo-projecto-um-projecto-completo-a-partir-dos-templates-do-delonix) — 1 acção
 - [RUN: correr o projecto como ele diz que corre](#run-correr-o-projecto-como-ele-diz-que-corre) — 5 acções
 - [A barra de título: minimizar, maximizar, fechar, arrastar e redimensionar](#a-barra-de-titulo-minimizar-maximizar-fechar-arrastar-e-redimensionar) — 2 acções
@@ -3225,6 +3225,7 @@ Percursos guiados para aprender uma linguagem, um framework ou uma ferramenta: l
 | [O cluster de prática do Kubernetes: arrancar, apagar, e avaliar ao vivo](#o-cluster-de-pratica-do-kubernetes-arrancar-apagar-e-avaliar-ao-vivo) | Learning Track › Kubernetes › um passo das unidades 12 a 18 › cartões «Prepare this course» e «Practice cluster» |
 | [Ler uma lição interactiva: correr, ver o erro, seguir a memória](#ler-uma-licao-interactiva-correr-ver-o-erro-seguir-a-memoria) | Learning Track › um curso com lições (o Rust, as primeiras unidades do Go) › o primeiro passo da unidade |
 | [Desafios com pistas e com o que não se pode usar](#desafios-com-pistas-e-com-o-que-nao-se-pode-usar) | Learning Track › um desafio de uma unidade com lição |
+| [Perguntar ao Tutor](#perguntar-ao-tutor) | Learning Track › qualquer passo › «Perguntar ao Tutor», no fundo do painel |
 | [Completar o exercício com o Co-Dev (sem pontos)](#completar-o-exercicio-com-o-co-dev-sem-pontos) | Learning Track › um desafio por passar › «✦ Completar com o Co-Dev» · o chat, com o exercício aberto: «completa o exercício», «delega ao Co-Dev escrever o código no editor», «implementa a função» |
 
 ### Escolher o que aprender: linguagens e «Frameworks & tools»
@@ -3502,6 +3503,33 @@ O desafio diz o que se pede (escrever, corrigir ou completar), o que a resposta 
 - Só na app desktop: a avaliação corre no contentor do curso.
 
 <sub>Cobre: `lb-hint`</sub>
+
+### Perguntar ao Tutor
+
+**Onde:** Learning Track › qualquer passo › «Perguntar ao Tutor», no fundo do painel
+
+O Tutor dá-te uma pista ou uma pergunta sobre o passo aberto, a partir do que já escreveste. Responde o modelo que estiver em uso no Co-Dev, de qualquer fornecedor. Só explica: não escreve no teu editor, e os pontos do passo não mudam.
+
+**Como usar**
+
+1. Carrega em «Perguntar ao Tutor».
+2. Lê a resposta na conversa do Co-Dev; se quiseres saber mais, escreve a pergunta seguinte ali mesmo.
+
+**Fluxo (por dentro)**
+
+1. Vão no pedido o enunciado do passo, o teu código (num projecto, os ficheiros do passo) e, se a última avaliação falhou, o que ela disse. A solução e os testes ocultos nunca vão: a página não os tem.
+2. O pedido segue pelo `codevAsk` com a intenção `explain`, sem ferramentas; a pergunta e a resposta ficam na conversa.
+
+**Dicas**
+
+- Depois de um «Submit» que não passou, pergunta logo: o Tutor lê o que falhou.
+
+**Limites**
+
+- Precisa de um fornecedor com chave, ou do Ollama; se o modelo não responder, o cartão diz porquê.
+- Um passo muito grande vai cortado (12 000 caracteres de código, 4000 da avaliação).
+
+<sub>Cobre: `learn:ask`</sub>
 
 ### Completar o exercício com o Co-Dev (sem pontos)
 

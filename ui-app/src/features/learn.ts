@@ -41,6 +41,7 @@ import { agentStore } from "../app/store";
 import { agentPill } from "./team";
 import { autoEditKey } from "./editing/ui/keys";
 import { asksToComplete, pointsOf, starterOf, stillOpen, type Completion, type Progress } from "./learn/domain/assist";
+import { tutorContext } from "./learn/domain/tutor";
 import { completeExercise } from "./learn/application/complete-exercise";
 import { tauriLearnComplete } from "./learn/infrastructure/legacy-bridge";
 import { LEARN_ASSIST_MESSAGES } from "./learn/ui/assist-messages";
@@ -465,9 +466,11 @@ function wantsCompletion(q:string):boolean{hydrateLT();if(cur!=='lt'||!LTS.lang|
   const f=ltFind(LTS.cur);return !!f&&f.s.kind==='challenge'&&stillOpen(ltProg(f.s.id))&&asksToComplete(q);}
 /** Completa o exercício aberto a pedido do chat; `say` recebe o que se diz ao começar e no fim. */
 function completeOpen(say:(text:string)=>void):Promise<void>{const f=ltFind(LTS.cur);if(f)say(ta("chatStarted",{title:f.s.title}));return ltComplete(say);}
-function ltAsk(){const{s}=ltFind(LTS.cur)!;agentStore.persona='tutor';agentPill();focusAgent(true);
-  if(SAMPLE&&PROV.claude.on){ACTIVE='claude';updateAgentUI();liveChat(`I am on the ${s.kind} step "${s.title}" of the course "${course().title}". Help me move forward without giving me the solution.\nMy current code:\n${FS[ltPath(s)].content||'(empty)'}`);}
-  else{user(`Tutor, I need help with "${s.title}".`);card('tutor',`<div class="notr">${md(s.intro)}</div><p class="u-dim">${txt("withClaudeLiveThe")}</p>`);}}
+/** «Perguntar ao Tutor»: o modelo em uso responde na conversa, só com palavras — nada se propõe no editor (P7a). */
+function ltAsk():void{const{s}=ltFind(LTS.cur)!;agentStore.persona='tutor';agentPill();
+  const g=LT_GRADE&&LT_GRADE.step===s.id&&!LT_GRADE.passed?LT_GRADE.raw:undefined;
+  void codevAsk.ask({intent:'explain',text:ta(g?"askTutorFailed":"askTutorHelp",{title:s.title,course:course().title}),send:true,remember:true,
+    context:tutorContext(s,ltLang(),rel=>FS[ltKey(s,rel)]?.content,g).map(c=>({kind:'lesson' as const,...c}))});}
 
 /* ── publicar no window: tutor.ts/visualizer.ts/v5.ts e os shims de app.ts lêem por global ── */
 /* o `openLesson` já não se publica (U7p10): a paleta e o menu importam-no; o `nextLesson` (devolvia sempre [0,0]) saiu. */

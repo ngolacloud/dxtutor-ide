@@ -305,6 +305,7 @@ const codevAsk = makeAsk({
   presenter,
   speaker: () => bridge.agents()[bridge.monolith.activeAgent].n.toLowerCase() + " · " + tc("explanation"),
   focus: () => focusAgent(true),
+  remember: (q, a) => { agentStore.chat.push({ role: 'user', content: q }, { role: 'assistant', content: a }); },
   compose: (text, context, send, images) => composerAsk(text, context, send, images),
 });
 /** Ctrl+I / «Enviar selecção ao Co-Dev»: the editor's selection (or the file) as context. */
