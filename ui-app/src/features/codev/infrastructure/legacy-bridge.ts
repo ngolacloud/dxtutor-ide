@@ -255,6 +255,7 @@ export const setAcpEngineOn = (on: boolean): void => {
     else {
       localStorage.removeItem("dx2.codevAcp");
       localStorage.removeItem("dx2.codevEngine");
+      localStorage.removeItem("dx2.codevPlanEngine");
     }
   } catch {
     /* armazenamento indisponível: vale só nesta execução */
@@ -272,6 +273,23 @@ export const setCodevEngine = (id: string): void => {
   try {
     if (id) localStorage.setItem("dx2.codevEngine", id);
     else localStorage.removeItem("dx2.codevEngine");
+  } catch {
+    /* armazenamento indisponível */
+  }
+};
+/** ADR-0010 G1: quem faz o papel do Planner (o modo Plano e o `/plano`): `""` o mesmo da conversa, `"model"` o modelo
+ *  com chave, senão um agente da conta. Só vale com o interruptor ligado. */
+export const planEngine = (): string => {
+  try {
+    return acpEngineOn() ? (localStorage.getItem("dx2.codevPlanEngine") ?? "") : "";
+  } catch {
+    return "";
+  }
+};
+export const setPlanEngine = (v: string): void => {
+  try {
+    if (v) localStorage.setItem("dx2.codevPlanEngine", v);
+    else localStorage.removeItem("dx2.codevPlanEngine");
   } catch {
     /* armazenamento indisponível */
   }

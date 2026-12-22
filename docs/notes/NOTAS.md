@@ -6,7 +6,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 
 ## Índice
 
-- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 19 acções
+- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 20 acções
 - [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 7 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
@@ -63,6 +63,7 @@ Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o fich
 | [Arrastar ficheiros e pastas para o compositor](#arrastar-ficheiros-e-pastas-para-o-compositor) | explorador › arrastar um ficheiro ou uma pasta › largar no compositor do Co-Dev |
 | [O Co-Dev cria e abre a pasta do projecto, e diz quando trabalha sem ferramentas](#o-co-dev-cria-e-abre-a-pasta-do-projecto-e-diz-quando-trabalha-sem-ferramentas) | chat do Co-Dev, sem pasta aberta › um pedido de código («cria um CLI em Rust que…») ou um «/backlog», «/project», «/plano», «/debug», «/pricing» · chat do Co-Dev › o cartão com a razão › «Escolher modelo», «Usar o agente», «Abrir pasta…» · Definições › Pasta dos projectos do Co-Dev › «Mudar…» / «Usar a por omissão» |
 | [O Co-Dev num agente da tua conta (experimental)](#o-co-dev-num-agente-da-tua-conta-experimental) | Definições › Agentes da tua conta (experimental) › «Permitir os agentes da minha conta» · compositor do Co-Dev › chip do modelo › A tua conta (experimental) › o agente instalado |
+| [Quem faz cada papel: o Coder e o Planner num agente da tua conta](#quem-faz-cada-papel-o-coder-e-o-planner-num-agente-da-tua-conta) | Definições › Agentes da tua conta (experimental) › Quem faz cada papel |
 
 ### Especificar antes do código (/spec)
 
@@ -653,6 +654,36 @@ Com o interruptor ligado, uma conversa do Co-Dev pode correr num agente instalad
 - O dxtutor não mede o uso do teu plano: o contador de custo não conta estas conversas.
 
 <sub>Cobre: `codev:engine-acp-toggle`, `codev:cc-account`</sub>
+
+### Quem faz cada papel: o Coder e o Planner num agente da tua conta
+
+**Onde:** Definições › Agentes da tua conta (experimental) › Quem faz cada papel
+
+Com o interruptor ligado e pelo menos um agente instalado, escolhes quem faz cada papel do Co-Dev: o Coder (as conversas) e o Planner (o /plano e o modo Plano). Assim podes planear com um agente da tua conta e escrever com o modelo com chave, ou o contrário, ou deixar os dois no mesmo agente.
+
+**Como usar**
+
+1. Coder: «O modelo do chip» ou um agente instalado — é a mesma escolha que o chip do modelo, e o chip muda com ela.
+2. Planner: «O mesmo da conversa» (o que já era), «O modelo com chave de API», ou um agente instalado.
+3. Começa uma conversa nova com /plano (ou no modo Plano): corre no motor do Planner; as mensagens seguintes ficam nessa conversa.
+
+**Fluxo (por dentro)**
+
+1. `domain/role-engines.ts`: `roleOf` dá o papel de um arranque (o `/plano` chega com `planning`); `engineForRole` dá o motor — `dx2.codevEngine` para o Coder, `dx2.codevPlanEngine` para o Planner.
+2. `routedGateway` (application/acp-engine.ts) chama-o em cada `start`; as sessões com ferramentas do dxtutor continuam no agente v2, seja qual for o papel.
+3. Desligar o interruptor esquece as duas escolhas.
+
+**Dicas**
+
+- Um Planner que aponta para um agente que desinstalaste volta ao motor da conversa, em vez de falhar no arranque.
+
+**Limites**
+
+- Vale para as conversas novas: um /plano numa conversa já aberta fica no motor dela.
+- O revisor independente, as issues e as worktrees, /backlog, /project, /debug e /pricing ficam no modelo com chave de API.
+- O «Routing by role» mais abaixo nas Definições ainda não escolhe modelos: só mostra a cor e a estimativa de uso de cada papel.
+
+<sub>Cobre: `codev:engine-role-code`, `codev:engine-role-plan`</sub>
 
 ---
 

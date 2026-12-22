@@ -302,6 +302,8 @@ export interface AgentGateway {
     project?: string | null;
     /** Multi Co-Dev (phase 3): the issue's session works in its worktree (the backend finds it). */
     worktree?: boolean;
+    /** ADR-0010 G1: `/plano` — a conversa é do papel Planner (o motor dele escolhe-se à parte; o agente v2 ignora-o). */
+    planning?: boolean;
   }): Promise<string>;
   /** Decides the hunks of a `hunk_review` (hunks without a decision count as rejected). */
   review(session: string, call: string, decisions: Array<{ hunk: string; accept: boolean; reason?: string }>): Promise<void>;

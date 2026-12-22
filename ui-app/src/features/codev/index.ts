@@ -38,7 +38,7 @@ import { makeHarnessView } from "./ui/harness-view";
 import { makeAgentMapStore } from "./application/agent-map";
 import { agentMapGateway } from "./infrastructure/agent-map-gateway";
 import { makeAgentMapView } from "./ui/agent-map-view";
-import { composerAsk, setAgentCount } from "./ui/composer";
+import { composerAsk, refreshComposer, setAgentCount } from "./ui/composer";
 import { makeCodevSessions } from "./application/codev-sessions";
 import { makeSessionView } from "./ui/session-view";
 import { makeCodevsView } from "./ui/codevs-view";
@@ -97,6 +97,7 @@ import { CODEV_AUTO_PROJECT_MESSAGES } from "./ui/auto-project-messages";
 import { besideContext, continuation, wantsNewProject, type CreatedProject } from "./domain/auto-project";
 import { esc } from "../../core";
 import { BACKLOG_DRAFT, makeNoticeOnce, parseEngineReason } from "./domain/engine-reason";
+import { engineForRole, parsePlanChoice, roleOf } from "./domain/role-engines";
 import { backlogCommand } from "./domain/backlog";
 import { CODEV_ENGINE_REASON_MESSAGES } from "./ui/engine-reason-messages";
 import { engineReasonHtml, projectNeedsBacklogHtml, projectsHomeHtml } from "./ui/engine-reason-view";
@@ -315,7 +316,11 @@ export const acpEngine = makeAcpEngine({
 /** O agente da conta escolhido (`null`: o agente v2), só quando ainda está instalado. */
 const accountEngine = (): string | null => bridge.codevEngine() || null;
 const accountLabel = (id: string): string => acpAgentsKnown().find((a) => a.id === id)?.label ?? id;
-const codevGateway = routedGateway(agentGateway, acpEngine, accountEngine, () => (!bridge.isDesktop() ? "browser" : !bridge.diskRoot() ? "folder" : null));
+/** ADR-0010 G1: o motor de cada arranque pelo papel — o Planner (o `/plano`) pode ter o seu; o Coder é o do chip. */
+const installedAccount = (id: string): boolean => acpAgentsKnown().some((a) => a.id === id && !!a.command);
+const engineOf = (o?: { mode?: string; planning?: boolean }): string | null =>
+  engineForRole(roleOf(o ?? {}), accountEngine(), bridge.planEngine(), installedAccount);
+const codevGateway = routedGateway(agentGateway, acpEngine, engineOf, () => (!bridge.isDesktop() ? "browser" : !bridge.diskRoot() ? "folder" : null));
 /** O compositor: a secção dos agentes da conta (só com o interruptor ligado, no desktop). */
 export const accountChoices = () => {
   if (!bridge.acpEngineOn() || !bridge.isDesktop()) return null;
@@ -337,11 +342,11 @@ if (bridge.acpEngineOn() && bridge.isDesktop()) void acpAgents();
 /** As Definições: o interruptor (o host é preenchido depois de ler as CLIs instaladas; só no desktop). */
 const acpSettingsSection = (host: HTMLElement): void => {
   if (!bridge.isDesktop()) return;
-  const draw = (list: string[] | null): void => {
-    host.innerHTML = acpSettingsHtml(acpT, bridge.acpEngineOn(), list);
+  const draw = (list: Array<{ id: string; label: string }> | null): void => {
+    host.innerHTML = acpSettingsHtml(acpT, bridge.acpEngineOn(), list, { code: bridge.codevEngine(), plan: parsePlanChoice(bridge.planEngine()) });
   };
   draw(null);
-  void acpAgents(true).then((all) => draw(all.filter((a) => a.command).map((a) => a.label)), () => draw([]));
+  void acpAgents(true).then((all) => draw(all.filter((a) => a.command).map((a) => ({ id: a.id, label: a.label }))), () => draw([]));
 };
 
 /* RF-S09: in a PairCode session the guest mirrors the host's live hunks (read-only there: the
@@ -885,6 +890,12 @@ export const codevEngine = {
   /** o compositor: os agentes da conta e a escolha */
   account: accountChoices,
   selectAccount,
+  /** ADR-0010 G1: quem faz cada papel (as Definições): o Coder é a mesma escolha do chip; o Planner, a sua */
+  setRole: (role: "code" | "plan", value: string): void => {
+    if (role === "code") bridge.setCodevEngine(value);
+    else bridge.setPlanEngine(parsePlanChoice(value));
+    refreshComposer();
+  },
 };
 
 /* the proposals of `/backlog` and `/project` go to the conversation of the session that made them */

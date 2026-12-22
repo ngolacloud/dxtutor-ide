@@ -253,14 +253,23 @@ export function needsDxtutorTools(o: Parameters<AgentGateway["start"]>[0]): bool
 }
 
 /** A porta que a conversa usa: o agente ACP escolhido (quando há um) para as conversas simples, o agente v2 para o
- *  resto; depois de começar, cada sessão vai a quem a abriu. */
-export function routedGateway(v2: AgentGateway, acp: AcpEngine, engine: () => string | null, acpReady: () => AgentMissing | null): AgentGateway {
+ *  resto; depois de começar, cada sessão vai a quem a abriu. `engine` recebe o arranque (o modo e o `/plano`: o papel,
+ *  ADR-0010 G1); sem ele, diz o motor da conversa que o compositor vai abrir. */
+export function routedGateway(
+  v2: AgentGateway,
+  acp: AcpEngine,
+  engine: (o?: { mode?: string; planning?: boolean }) => string | null,
+  acpReady: () => AgentMissing | null,
+): AgentGateway {
   const by = (s: string): AgentGateway => (acp.owns(s) ? acp.gateway : v2);
   return {
     ...v2,
     available: () => (engine() ? acpReady() === null : v2.available()),
     missing: () => (engine() ? acpReady() : (v2.missing?.() ?? null)),
-    start: (o) => (engine() && !needsDxtutorTools(o) ? acp.gateway.start({ ...o, provider: `acp:${engine()}` }) : v2.start(o)),
+    start: ({ planning, ...o }) => {
+      const e = needsDxtutorTools(o) ? null : engine({ mode: o.mode, planning });
+      return e ? acp.gateway.start({ ...o, provider: `acp:${e}` }) : v2.start(o);
+    },
     review: (s, call, decisions) => by(s).review(s, call, decisions),
     history: (s) => by(s).history(s),
     setPlan: (s, on) => by(s).setPlan(s, on),

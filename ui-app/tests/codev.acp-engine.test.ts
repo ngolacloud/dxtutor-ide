@@ -250,3 +250,23 @@ test("o encaminhador: sem agente da conta tudo é do v2; com ele as conversas si
   expect(v2calls).toEqual(["start claude", "start claude backlog", "send v2-1 olá"]);
   expect(await g.interject!(s, "mais")).toBe(false); // a meio do turno não entra: vai na fila
 });
+
+test("ADR-0010 G1: o encaminhador escolhe pelo papel — o /plano vai ao motor do Planner, o resto ao do Coder; o campo não chega ao v2", async () => {
+  const r = rig();
+  const v2opts: Array<Record<string, unknown>> = [];
+  const v2 = {
+    available: () => true,
+    start: async (o: Record<string, unknown>) => (v2opts.push(o), "v2-1"),
+    subscribe: async () => () => undefined,
+  } as unknown as AgentGateway;
+  const asked: Array<{ mode?: string; planning?: boolean } | undefined> = [];
+  // o Coder no modelo com chave, o Planner no agente da conta
+  const g = routedGateway(v2, r.engine, (o) => (asked.push(o), o?.planning ? "gemini" : null), () => null);
+  const o = { root: "/w", provider: "claude", model: "m", effort: "high", testCmd: null, lintCmd: null, mode: "assist" };
+  expect(await g.start(o)).toBe("v2-1");
+  expect(await g.start({ ...o, planning: true })).toBe("codev-acp:r1");
+  // as sessões com ferramentas do dxtutor ficam no v2, mesmo do Planner (e nem se pergunta o motor)
+  expect(await g.start({ ...o, planning: true, backlog: true })).toBe("v2-1");
+  expect(asked).toEqual([{ mode: "assist", planning: undefined }, { mode: "assist", planning: true }]);
+  expect(v2opts.every((x) => !("planning" in x))).toBe(true);
+});

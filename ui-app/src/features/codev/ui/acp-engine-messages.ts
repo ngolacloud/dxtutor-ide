@@ -18,6 +18,13 @@ export const CODEV_ACP_MESSAGES = {
     setOn: "Allow the agents of my account",
     setNone: "No installed agent speaks ACP. Install one (the Agents tab says how) and reopen the composer.",
     setFound: "Installed: {list}",
+    rolesH: "Who does each role",
+    roleCode: "Coder · the conversations",
+    roleCodeModel: "The model of the chip (API key)",
+    rolePlan: "Planner · /plan and the Plan mode",
+    rolePlanSame: "The same as the conversation",
+    rolePlanModel: "The model with an API key",
+    rolesNote: "Applies to new conversations. The independent reviewer, issues and worktrees, /backlog, /project, /debug and /pricing stay on the model with an API key.",
   },
   ptAO: {
     acpAccount: "Esta conversa corre no {label} com a tua conta: o uso conta no teu plano, não como custo do dxtutor (o dxtutor não o mede).",
@@ -34,6 +41,13 @@ export const CODEV_ACP_MESSAGES = {
     setOn: "Permitir os agentes da minha conta",
     setNone: "Nenhum agente instalado fala ACP. Instala um (o separador Agents diz como) e volta a abrir o compositor.",
     setFound: "Instalados: {list}",
+    rolesH: "Quem faz cada papel",
+    roleCode: "Coder · as conversas",
+    roleCodeModel: "O modelo do chip (chave de API)",
+    rolePlan: "Planner · /plano e o modo Plano",
+    rolePlanSame: "O mesmo da conversa",
+    rolePlanModel: "O modelo com chave de API",
+    rolesNote: "Vale para as conversas novas. O revisor independente, as issues e as worktrees, o /backlog, o /project, o /debug e o /pricing ficam no modelo com chave de API.",
   },
 } satisfies Messages<string>;
 

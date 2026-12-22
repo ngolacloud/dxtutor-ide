@@ -474,5 +474,28 @@ export const CODEV_NOTES: FeatureNotes = {
       ],
       covers: ["codev:engine-acp-toggle", "codev:cc-account"],
     },
+    {
+      title: "Quem faz cada papel: o Coder e o Planner num agente da tua conta",
+      where: ["Definições › Agentes da tua conta (experimental) › Quem faz cada papel"],
+      what:
+        "Com o interruptor ligado e pelo menos um agente instalado, escolhes quem faz cada papel do Co-Dev: o Coder (as conversas) e o Planner (o /plano e o modo Plano). Assim podes planear com um agente da tua conta e escrever com o modelo com chave, ou o contrário, ou deixar os dois no mesmo agente.",
+      howTo: [
+        "Coder: «O modelo do chip» ou um agente instalado — é a mesma escolha que o chip do modelo, e o chip muda com ela.",
+        "Planner: «O mesmo da conversa» (o que já era), «O modelo com chave de API», ou um agente instalado.",
+        "Começa uma conversa nova com /plano (ou no modo Plano): corre no motor do Planner; as mensagens seguintes ficam nessa conversa.",
+      ],
+      flow: [
+        "`domain/role-engines.ts`: `roleOf` dá o papel de um arranque (o `/plano` chega com `planning`); `engineForRole` dá o motor — `dx2.codevEngine` para o Coder, `dx2.codevPlanEngine` para o Planner.",
+        "`routedGateway` (application/acp-engine.ts) chama-o em cada `start`; as sessões com ferramentas do dxtutor continuam no agente v2, seja qual for o papel.",
+        "Desligar o interruptor esquece as duas escolhas.",
+      ],
+      tips: ["Um Planner que aponta para um agente que desinstalaste volta ao motor da conversa, em vez de falhar no arranque."],
+      limits: [
+        "Vale para as conversas novas: um /plano numa conversa já aberta fica no motor dela.",
+        "O revisor independente, as issues e as worktrees, /backlog, /project, /debug e /pricing ficam no modelo com chave de API.",
+        "O «Routing by role» mais abaixo nas Definições ainda não escolhe modelos: só mostra a cor e a estimativa de uso de cada papel.",
+      ],
+      covers: ["codev:engine-role-code", "codev:engine-role-plan"],
+    },
   ],
 };
