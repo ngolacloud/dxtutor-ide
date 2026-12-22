@@ -10,9 +10,9 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 7 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
-- [Project](#project) — 18 acções
+- [Project](#project) — 20 acções
 - [Testes](#testes) — 7 acções
-- [Servidor de linguagem (LSP)](#servidor-de-linguagem-lsp) — 13 acções
+- [Servidor de linguagem (LSP)](#servidor-de-linguagem-lsp) — 14 acções
 - [Escrever código: pares, aspas e indentação automáticos](#escrever-codigo-pares-aspas-e-indentacao-automaticos) — 1 acção
 - [Protecção de dados — nenhum segredo sai da máquina](#proteccao-de-dados-nenhum-segredo-sai-da-maquina) — 5 acções
 - [Ops — infraestrutura, Kubernetes, runbooks e evidências](#ops-infraestrutura-kubernetes-runbooks-e-evidencias) — 12 acções

@@ -253,6 +253,7 @@ fi
 
 echo "== A2 · #[tauri::command] por ficheiro =="
 sum=0
+for f in lib.rs commands/review.rs commands/codeintel.rs commands/tests.rs commands/git.rs commands/codev.rs commands/codev_agent.rs commands/codev_worktree.rs commands/agents.rs commands/codev_review.rs commands/codev_autonomy.rs commands/dictation.rs commands/search.rs commands/agent.rs commands/assistant.rs commands/debug_cmds.rs commands/hood.rs commands/ops.rs commands/codebase.rs commands/devcontainer.rs commands/sandbox.rs commands/scaffold.rs commands/pair.rs commands/plugins.rs commands/study.rs commands/missions.rs bridge.rs fsops.rs lsp.rs pty.rs commands/panel.rs commands/protect.rs commands/iac.rs commands/vault.rs commands/deploy.rs commands/deploy_green.rs commands/runbook.rs commands/platform.rs commands/metrics.rs commands/lsp_install.rs commands/llm_policy.rs commands/notify.rs commands/preview.rs commands/git_ai.rs commands/schedules.rs commands/worktree_resources.rs board.rs commands/git_bisect.rs board_file.rs; do
   # `grep -c` imprime 0 E sai com status 1 quando não há matches (ex. lib.rs após o 13º
   # grupo sair), por isso NÃO encadeamos `|| echo 0` (duplicaria para "0\n0" e partia a
   # aritmética); normalizamos o vazio para 0 à parte.

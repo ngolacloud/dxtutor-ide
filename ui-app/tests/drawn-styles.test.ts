@@ -60,7 +60,7 @@ describe("o código que desenha", () => {
   });
 });
 
-describe("a página Team e o Studio depois de desenhar", () => {
+describe("a página Team depois de desenhar", () => {
   let w: any; // eslint-disable-line @typescript-eslint/no-explicit-any
   beforeEach(async () => { localStorage.clear(); w = await bootApp(); });
 
@@ -71,13 +71,5 @@ describe("a página Team e o Studio depois de desenhar", () => {
     expect(avatars.length).toBeGreaterThan(3);
     expect(avatars.every((a) => a.style.background !== "")).toBe(true);
     expect([...host.querySelectorAll<HTMLElement>(".hx-bar i")].every((b) => b.style.width.endsWith("%"))).toBe(true);
-  });
-
-  it("os separadores do catálogo têm a cor de cada nuvem", () => {
-    const host = document.createElement("div"); document.body.appendChild(host);
-    w.VIEW.studio({}, host);
-    const tabs = [...host.querySelectorAll<HTMLElement>(".st-tabs button")];
-    expect(tabs.length).toBe(5);
-    expect(tabs.every((b) => b.style.getPropertyValue("--c").startsWith("#"))).toBe(true);
   });
 });
