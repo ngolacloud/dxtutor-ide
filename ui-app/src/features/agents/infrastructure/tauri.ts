@@ -6,7 +6,7 @@
 import { channel, invoke, isDesktop, listen, type Invoker } from "../../../platform/tauri/core";
 import { auditClient } from "../../../platform/tauri/audit";
 import type { AgentCli } from "../domain/agents";
-import type { AgentCheck, AgentTest } from "../domain/setup";
+import type { AgentCheck, AgentTest, OwnPlan } from "../domain/setup";
 import type { AcpBackend, AcpStarted, AgentsBackend, AuditPort, PtyPort, Removal, SetupBackend, WorktreeInfo, WorktreePlan } from "../application/ports";
 
 /** Quem recebe a saída e o fim dos terminais dos agentes (o `onData`/`onExit` do PtyPort); o canal de cada corrida
@@ -44,6 +44,8 @@ export const tauriSetup = (desktop: () => boolean, inv: Invoker = invoke): Setup
   check: (agent) => inv<AgentCheck>("agents_check", { agent }),
   test: (agent, command) => inv<AgentTest>("agents_acp_test", { agent, command }),
   saveOptions: (agent, options) => inv<void>("agents_options_save", { agent, options }),
+  saveOwn: (o, command) => inv<OwnPlan>("agents_own_save", { ...o, command: command ?? null }),
+  removeOwn: (agent) => inv<void>("agents_own_remove", { agent }),
 });
 
 export const tauriPty = (inv: Invoker = invoke): PtyPort => ({

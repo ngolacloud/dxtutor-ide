@@ -3843,6 +3843,7 @@ Mostra cada agente que o dxtutor sabe usar pelo Agent Client Protocol (Claude Co
 3. Se o estado for «precisa de entrar», carrega em «Entrar…» e entra no programa do fabricante, no terminal.
 4. Carrega em «Testar a ligação». Se correr bem, o estado passa a «pronto» e aparecem os modelos que o agente oferece.
 5. Escolhe o modelo. Vale para as sessões novas.
+6. Para um agente que não está na lista, escreve em «Outro agente» um nome e o programa com os argumentos, carrega em «Acrescentar…» e confirma a linha no diálogo.
 
 **Fluxo (por dentro)**
 
@@ -3850,6 +3851,7 @@ Mostra cada agente que o dxtutor sabe usar pelo Agent Client Protocol (Claude Co
 2. `agents_acp_test` corre a linha à vista, faz o `initialize`, o `auth/status` se o agente o tiver, e abre uma sessão vazia numa pasta temporária. Nenhum pedido vai ao modelo. Auditado como `agents.acp.test`.
 3. `agents_install` só corre a linha aprovada, e só se for a do catálogo, na tua pasta pessoal. Auditado como `agents.install`, antes e com o resultado.
 4. `agents_options_save` guarda as escolhas num ficheiro teu, fora do projecto. Cada sessão nova põe-nas; a que o agente já não aceitar é dita na conversa e ele corre com a dele.
+5. `agents_own_save` diz primeiro a linha exacta, com o caminho do programa, e só guarda o agente se for essa a que aprovaste. Fica no mesmo ficheiro teu; `agents_own_remove` esquece-o. Auditados como `agents.own.add` e `agents.own.remove`.
 
 **Dicas**
 
@@ -3860,9 +3862,10 @@ Mostra cada agente que o dxtutor sabe usar pelo Agent Client Protocol (Claude Co
 
 - Sem uma pasta aberta só se vê o estado: instalar, entrar e testar ficam no registo de auditoria do projecto.
 - «Instalado» quer dizer que o programa não diz se entraste na conta. O teste pode abrir a sessão e o agente só pedir a entrada no primeiro pedido.
+- Num agente teu, nenhum argumento pode ter espaços nem parecer uma chave, e o dxtutor não o instala nem lhe pergunta a versão.
 - O modo do agente não se escolhe: ele pergunta sempre antes de editar, para as alterações chegarem ao editor em blocos.
 
-<sub>Cobre: `agents:cfg-refresh`, `agents:cfg-test`, `agents:cfg-login`, `agents:cfg-install`, `agents:cfg-option`</sub>
+<sub>Cobre: `agents:cfg-refresh`, `agents:cfg-test`, `agents:cfg-login`, `agents:cfg-install`, `agents:cfg-option`, `agents:cfg-own-add`, `agents:cfg-own-remove`</sub>
 
 ---
 

@@ -2,11 +2,11 @@
 // modelo com fakes (aprovar e auditar antes de correr; o que se diz quando o terminal acaba) e o ecrã.
 import { expect, test } from "vitest";
 import type { AgentCli } from "../src/features/agents/domain/agents";
-import { installSteps, setupOrder, setupState, withChoice, type AgentCheck, type AgentTest, type Recipe } from "../src/features/agents/domain/setup";
+import { installSteps, ownLine, setupOrder, setupState, withChoice, type AgentCheck, type AgentTest, type Recipe } from "../src/features/agents/domain/setup";
 import { makeAgents } from "../src/features/agents/application/agents-service";
 import { makeSetup } from "../src/features/agents/application/setup-service";
 import type { AgentsBackend } from "../src/features/agents/application/ports";
-import { configHtml } from "../src/features/agents/ui/config-view";
+import { configHtml, ownFormHtml } from "../src/features/agents/ui/config-view";
 import { CONFIG_MESSAGES, type ConfigKey } from "../src/features/agents/ui/config-messages";
 import { AGENTS_MESSAGES, type AgentsKey } from "../src/features/agents/ui/messages";
 import { translator } from "../src/app/i18n";
@@ -22,6 +22,9 @@ const gemini = (o: Partial<AgentCli> = {}): AgentCli => ({
 const codex = (cli: string | null, acp: string | null): AgentCli => ({
   id: "codex-cli", label: "Codex CLI", program: "codex", found: cli, install: "npm install -g codex", recipe: npm, login: ["login"],
   acp: { program: "codex-acp", args: [], found: acp, install: "npm install -g codex-acp", recipe: { ...npm, node: 22 } },
+});
+const own = (found: string | null = "/bin/mine"): AgentCli => ({
+  id: "own-mine", label: "Mine", program: "mine", found, install: "", own: true, login: [], acp: { program: "mine", args: ["--acp"], found, install: "" },
 });
 const tested = (o: Partial<AgentTest> = {}): AgentTest => ({ agent: "gemini-cli", name: "Gemini", version: "1", signedIn: null, opened: true, message: null, methods: [], options: [], ...o });
 const checked = (signedIn: boolean | null): AgentCheck => ({ agent: "x", version: "1.2", signedIn });
@@ -53,7 +56,7 @@ test("what is missing to install: the program first, then its adapter, never the
   expect(withChoice({}, "model", "a")).toEqual({ model: "a" });
 });
 
-function world(o: { clis?: AgentCli[]; root?: string | null; approve?: boolean; auditFails?: boolean; test?: AgentTest | Error; saveFails?: boolean } = {}) {
+function world(o: { clis?: AgentCli[]; root?: string | null; approve?: boolean; auditFails?: boolean; ownFails?: boolean; test?: AgentTest | Error; saveFails?: boolean } = {}) {
   let clis = o.clis ?? [gemini()];
   const log: string[] = [], toasts: string[] = [], shown: string[] = [];
   const audits: Record<string, unknown>[] = [];
@@ -78,9 +81,18 @@ function world(o: { clis?: AgentCli[]; root?: string | null; approve?: boolean; 
       available: () => true,
       check: async (id) => ({ ...checked(null), agent: id }),
       test: async (id, command) => { log.push(`test ${id} ${command}`); if (o.test instanceof Error) throw o.test; return o.test ?? tested(); },
+      saveOwn: async (x, command) => {
+        const line = [`/bin/${x.program}`, ...x.args].join(" ");
+        log.push(`own ${x.label} ${command ?? "?"}`);
+        if (command && o.ownFails) throw new Error("the command changed");
+        if (command) clis = [...clis, own()];
+        return { id: "own-mine", command: line, saved: !!command };
+      },
+      removeOwn: async (id) => { log.push(`forget ${id}`); clis = clis.filter((c) => c.id !== id); },
       saveOptions: async (id, options) => { if (o.saveFails) throw new Error("disk full"); log.push(`save ${id} ${JSON.stringify(options)}`); },
     },
-    agents, audit, workspace, notifier, copy, show: (r) => { shown.push(r.label); },
+    agents, human: { approve: async (r: { command: string }) => { log.push(`approve ${r.command}`); return { approved: o.approve ?? true, reason: "", decidedAt: 9 }; } },
+    audit, workspace, notifier, copy, show: (r) => { shown.push(r.label); },
   } as unknown as Parameters<typeof makeSetup>[0]);
   return { setup, log, toasts, shown, audits, install: (next: AgentCli[]) => { clis = next; }, exit: (code: number) => { const r = agents.runs()[0]; onExit(r.id, code); } };
 }
@@ -197,4 +209,54 @@ test("the screen: the exact lines, what to do in each state, and nothing the ven
   el.innerHTML = configHtml([row(gemini()), row(codex(null, null))], false, ct);
   expect(el.querySelectorAll(".agx-row button:not([disabled])").length).toBe(0);
   expect(el.textContent).toContain(ct("cfgNeedFolder"));
+});
+
+test("C3: an agent of the person: the backend's exact line approved, audited, kept; its own line is what the test runs", async () => {
+  expect(ownLine("  mine   --acp  x ")).toEqual({ program: "mine", args: ["--acp", "x"] });
+  expect(ownLine("   ")).toBeNull();
+  const w = world({ clis: [] });
+  await w.setup.refresh();
+  expect(await w.setup.addOwn(" Mine ", "mine --acp")).toBe(true);
+  expect(w.log).toEqual(["own Mine ?", "approve /bin/mine --acp", "own Mine /bin/mine --acp"]);
+  expect(w.audits.map((a) => [a.action, a.command, a.approved, a.outcome])).toEqual([["agents.own.add", "/bin/mine --acp", true, undefined], ["agents.own.add", "/bin/mine --acp", true, "ok"]]);
+  expect(w.setup.rows()!.map((r) => [r.cli.id, r.state])).toEqual([["own-mine", "installed"]]);
+  await w.setup.test("own-mine");
+  expect(w.log.at(-1)).toBe("test own-mine /bin/mine --acp");
+  await w.setup.removeOwn("own-mine");
+  expect(w.setup.rows()).toEqual([]);
+  expect(w.audits.filter((a) => a.action === "agents.own.remove").map((a) => a.outcome)).toEqual([undefined, "ok"]);
+});
+
+test("C3: refused, unaudited, incomplete or without a folder, nothing is kept; the catalogue's are never removed", async () => {
+  const no = world({ clis: [], approve: false });
+  expect(await no.setup.addOwn("Mine", "mine --acp")).toBe(false);
+  expect([no.log.length, no.audits.map((a) => a.approved)]).toEqual([2, [false]]);
+  const mute = world({ clis: [], auditFails: true });
+  expect(await mute.setup.addOwn("Mine", "mine")).toBe(false);
+  expect(mute.log).toEqual(["own Mine ?", "approve /bin/mine"]);
+  const changed = world({ clis: [], ownFails: true });
+  expect(await changed.setup.addOwn("Mine", "mine")).toBe(false);
+  expect(changed.audits.at(-1)).toMatchObject({ outcome: "failed" });
+  expect(changed.toasts[0]).toContain("the command changed");
+  for (const [w, name, line, said] of [[world(), "", "mine", ct("ownIncomplete")], [world(), "Mine", " ", ct("ownIncomplete")], [world({ root: null }), "Mine", "mine", t("needFolder")]] as const) {
+    expect(await w.setup.addOwn(name, line)).toBe(false);
+    expect([w.log, w.toasts]).toEqual([[], [said]]);
+  }
+  const g = world();
+  await g.setup.refresh();
+  await g.setup.removeOwn("gemini-cli");
+  expect(g.log).toEqual([]);
+});
+
+test("C3: the screen: an agent of the person has «Remove» and no installation, also when its program is gone", async () => {
+  await bootApp();
+  const el = document.createElement("div");
+  const row = (cli: AgentCli) => ({ cli, known: {}, state: setupState(cli), testing: false, busy: false });
+  el.innerHTML = configHtml([row(own()), row(own(null)), row(gemini())], true, ct) + ownFormHtml(ct);
+  expect(installSteps(own(null))).toEqual([]);
+  expect(el.querySelectorAll('[data-agent="own-mine"] [data-action="agents:cfg-own-remove"]').length).toBe(2);
+  expect(el.querySelector('[data-agent="gemini-cli"] [data-action="agents:cfg-own-remove"]')).toBeNull();
+  expect(el.querySelector('[data-action="agents:cfg-install"]')).toBeNull();
+  expect(el.querySelector(".st-missing")!.textContent).toContain(ct("ownMissing"));
+  expect(el.querySelectorAll("#agx-own-name, #agx-own-line, [data-action=\"agents:cfg-own-add\"]").length).toBe(3);
 });

@@ -48,7 +48,7 @@ function outcome(r: SetupRow, t: T): string {
 
 function rowHtml(r: SetupRow, folder: boolean, t: T): string {
   const { cli, state, known } = r;
-  const note = NOTE[cli.id];
+  const note: ConfigKey | undefined = cli.own ? "ownNote" : NOTE[cli.id];
   const chosen = cli.chosen ?? {};
   const here = state !== "missing";
   const off = !folder || r.busy;
@@ -62,13 +62,14 @@ function rowHtml(r: SetupRow, folder: boolean, t: T): string {
         signable && (state === "installed" || state === "failed") ? btn("agents:cfg-login", cli.id, t("cfgSignIn"), { off }) : "",
         signable && state === "ready" ? btn("agents:cfg-login", cli.id, t("cfgSignInAgain"), { off }) : "",
       ].join("");
+  const remove = cli.own && !r.busy ? btn("agents:cfg-own-remove", cli.id, t("ownRemove"), { off: off || r.testing, tip: t("ownRemoveTip") }) : "";
   const options = known.test?.options ?? [];
   const kept = Object.entries(chosen).map(([k, v]) => `${k} = ${v}`).join(", ");
   return `<div class="agx-row st-${state}" data-agent="${esc(cli.id)}"><div class="agx-top"><b class="notr">${esc(cli.label)}</b>${
     known.check?.version ? `<span class="agx-meta notr">${esc(known.check.version)}</span>` : ""
-  }${tag}<span class="sp"></span>${here ? actions : r.busy ? actions : ""}</div>${note ? `<div class="agx-note">${esc(t(note))}</div>` : ""}${
+  }${tag}<span class="sp"></span>${here || r.busy ? actions : ""}${remove}</div>${note ? `<div class="agx-note">${esc(t(note))}</div>` : ""}${
     cli.acp?.found ? `<div class="agx-meta">${esc(t("cfgRuns"))} <code class="notr">${esc(acpCommand(cli.acp))}</code></div>` : ""
-  }${state === "adapter" ? `<div class="agx-note">${esc(t("cfgAdapter", { label: cli.label, program: cli.acp?.program ?? "" }))}</div>` : ""}${installSteps(cli)
+  }${cli.own && !here ? `<div class="agx-note">${esc(t("ownMissing"))} <code class="notr">${esc(cli.program)}</code></div>` : ""}${state === "adapter" ? `<div class="agx-note">${esc(t("cfgAdapter", { label: cli.label, program: cli.acp?.program ?? "" }))}</div>` : ""}${installSteps(cli)
     .map((s) => installRow(cli.id, s, off, t))
     .join("")}${outcome(r, t)}${
     options.length
@@ -87,3 +88,11 @@ export function configHtml(rows: SetupRow[] | null, folder: boolean, t: T): stri
     missing.length ? `<div class="agx-more">${esc(t("cfgMore"))}</div>${group(missing)}` : ""
   }<div class="agx-foot">${btn("agents:cfg-refresh", "", t("cfgRefresh"))}</div>`;
 }
+
+/** C3: o formulário de um agente da pessoa. Desenha-se uma vez, fora da lista, para o que se escreve não se perder
+ *  quando ela se redesenha. */
+export const ownFormHtml = (t: T): string =>
+  `<div class="agx-more">${esc(t("ownTitle"))}</div><div class="agx-cfg"><div class="agx-row"><div class="agx-note">${esc(t("ownSub"))}</div><div class="agx-own"><label><span>${esc(
+    t("ownName"))}</span><input id="agx-own-name" maxlength="40" autocomplete="off" spellcheck="false"></label><label class="agx-own-line"><span>${esc(
+    t("ownLine"))}</span><input id="agx-own-line" class="notr" placeholder="my-agent --acp" autocomplete="off" spellcheck="false"></label>${btn(
+    "agents:cfg-own-add", "", t("ownAdd"))}</div></div></div>`;

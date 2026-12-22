@@ -111,6 +111,11 @@ chat; 4: pré-visualização localhost e quotas).
   modo não se escolhe. **GOTCHA:** um agente novo no catálogo leva a página oficial onde o comando está escrito, e o
   `~/.local/bin` entra no fim do PATH (`agents::env`), senão o que um script instala só aparece ao reiniciar a app.
   Testes: `cargo test -p dxtutor-ide --lib agents`, `tests/agents.setup.test.ts`, passo `acpSetup`.
+- **Um agente ACP da própria pessoa (ADR-0010 C3, `agents_setup.rs`):** vive em `<config>/acp-agents.json` (`own`), com o id
+  `own-<nome>`; o `agents::spec`/`detect` juntam-no ao catálogo, por isso o resto da app trata-o como os outros. **Nunca** se
+  lê de um projecto, nunca tem variáveis de ambiente, e o `check` não lhe corre `--version` (a pessoa aprovou a linha dele, não
+  essa). Na UI, `cli.own` tira a instalação e o terminal simples: só se lança pelo editor. O formulário desenha-se uma vez,
+  fora da lista que se redesenha, para não se perder o que se escreve.
 - **O agente de um papel não está pronto (ADR-0010 C2, `codev/application/role-choice.ts`):** o `engineForRole` dá o que
   a pessoa ESCOLHEU, instalado ou não; o `routedGateway` passa-o ao `roleChoice.resolve` antes de começar, e ao
   `signedOut` quando o arranque recusa por falta de conta (o erro traz `signIn: <id>`). Quem escolhe é a pessoa; nunca se
