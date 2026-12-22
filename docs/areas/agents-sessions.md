@@ -111,6 +111,11 @@ chat; 4: pré-visualização localhost e quotas).
   modo não se escolhe. **GOTCHA:** um agente novo no catálogo leva a página oficial onde o comando está escrito, e o
   `~/.local/bin` entra no fim do PATH (`agents::env`), senão o que um script instala só aparece ao reiniciar a app.
   Testes: `cargo test -p dxtutor-ide --lib agents`, `tests/agents.setup.test.ts`, passo `acpSetup`.
+- **O agente de um papel não está pronto (ADR-0010 C2, `codev/application/role-choice.ts`):** o `engineForRole` dá o que
+  a pessoa ESCOLHEU, instalado ou não; o `routedGateway` passa-o ao `roleChoice.resolve` antes de começar, e ao
+  `signedOut` quando o arranque recusa por falta de conta (o erro traz `signIn: <id>`). Quem escolhe é a pessoa; nunca se
+  passa calado para outro agente nem para o modelo com chave. O revisor faz o mesmo em `services.codevReview.ready()`,
+  antes de o plano se ler. Testes: `tests/codev.role-choice.test.ts`, passo `acpRoles`.
 - **Cada decisão sobre os blocos fica na auditoria (ADR-0010 A2b, `src-tauri/src/acp_audit.rs`):** `acp`/`hunks.review`
   com o ficheiro, `agent <id>: N accepted, M rejected`, o desfecho (`allowed`, `partial`, `denied`) e quem decidiu. A
   linha escreve-se ANTES de o texto aceite chegar ao disco; se a base não abre, a alteração é recusada (só uma corrida

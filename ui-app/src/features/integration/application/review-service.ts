@@ -114,6 +114,8 @@ export function makeReviewService(deps: ReviewDeps) {
     return once(key, async () => {
       const root = deps.root();
       const at = parseRef(key);
+      // antes do plano: é ele que diz quem revê
+      if (root && deps.reviewerReady && !(await deps.reviewerReady())) return;
       const s = await refresh(key);
       if (!root || !s || !s.request) return;
       const target = s.tips?.target ?? "?";

@@ -226,5 +226,8 @@ services.agents = {
   start: (agent?: string) => startFlow(agent),
   onChange: (f: () => void) => agents.onChange(f),
   config: mountConfig,
+  states: () => setup.rows()?.map((r) => ({ id: r.cli.id, label: r.cli.label, state: r.state })) ?? null,
+  onConfig: (f) => setup.onChange(f),
+  signIn: (agent) => setup.signIn(agent),
   leftovers: () => agents.leftovers().map((w) => ({ key: w.key, branch: w.branch ?? w.key, path: w.path })),
 };

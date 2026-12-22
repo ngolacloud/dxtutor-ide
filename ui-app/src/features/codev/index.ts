@@ -55,8 +55,10 @@ import { CODEV_WORKTREE_MESSAGES } from "./application/worktree-messages";
 import { branchLabel, type WorktreeRef } from "./domain/worktrees";
 import { requestApproval } from "../../app/approval";
 import { makeAcpEngine, routedGateway } from "./application/acp-engine";
-import { acpAgent, acpAgents, acpAgentsKnown, acpAuthMessage, acpBackend } from "./infrastructure/acp-gateway";
+import { acpAgent, acpAgents, acpAgentsKnown, acpAuthMessage, acpBackend, acpSignedIn } from "./infrastructure/acp-gateway";
 import { AGENTS_MESSAGES, type AgentsKey } from "../agents/ui/messages";
+import { pick as pickOne } from "../agents/infrastructure/legacy-bridge";
+import { makeRoleChoice } from "./application/role-choice";
 import { CODEV_ACP_MESSAGES, type CodevAcpKey } from "./ui/acp-engine-messages";
 import { acpSettingsHtml } from "./ui/acp-engine-view";
 import { auditClient } from "../../platform/tauri/audit";
@@ -98,7 +100,7 @@ import { besideContext, continuation, mayCreateFolder, wantsNewProject, type Cre
 import { CODEV_LIVE_MESSAGES } from "./ui/live-chat-messages";
 import { esc } from "../../core";
 import { BACKLOG_DRAFT, makeNoticeOnce, parseEngineReason, reasonFor } from "./domain/engine-reason";
-import { engineForRole, parsePlanChoice, reviewerAgent, roleOf } from "./domain/role-engines";
+import { engineForRole, parsePlanChoice, PLAN_MODEL, reviewerAgent, roleOf } from "./domain/role-engines";
 import { backlogCommand } from "./domain/backlog";
 import { CODEV_ENGINE_REASON_MESSAGES } from "./ui/engine-reason-messages";
 import { engineReasonHtml, projectNeedsBacklogHtml, projectsHomeHtml } from "./ui/engine-reason-view";
@@ -323,9 +325,19 @@ const accountLabel = (id: string): string => acpAgentsKnown().find((a) => a.id =
 /** ADR-0010 G1: o motor de cada arranque pelo papel — o Planner (o `/plano`) pode ter o seu; o Coder é o do chip. */
 const installedAccount = (id: string): boolean => acpAgentsKnown().some((a) => a.id === id && !!a.command);
 const engineOf = (o?: { mode?: string; planning?: boolean; issue?: boolean }): string | null =>
-  engineForRole(roleOf(o ?? {}), accountEngine(), bridge.planEngine(), installedAccount, parsePlanChoice(bridge.issueEngine()));
+  engineForRole(roleOf(o ?? {}), accountEngine(), parsePlanChoice(bridge.planEngine()), parsePlanChoice(bridge.issueEngine()));
 const acpReady = () => (!bridge.isDesktop() ? "browser" : !bridge.diskRoot() ? "folder" : null);
-const codevGateway = routedGateway(agentGateway, acpEngine, engineOf, acpReady);
+/** ADR-0010 C2: o agente do papel falta ou precisa de entrar — a pessoa escolhe; nunca se troca calado. */
+const roleChoice = makeRoleChoice({
+  agents: () => acpAgents(true),
+  signedIn: acpSignedIn,
+  pick: pickOne,
+  signIn: async (id) => { await services.agents?.signIn(id); },
+  setup: () => bridge.openTab({ id: "settings", title: "Definições", kind: "settings" }),
+  keyReady: () => agentGateway.available() && !agentGateway.missing?.(),
+  copy: (k, p) => acpT(k, p),
+});
+const codevGateway = routedGateway(agentGateway, acpEngine, engineOf, acpReady, roleChoice);
 /** G2a: uma issue (fora de uma worktree) pode começar sem chave, quando o papel Issues tem um agente da conta pronto. */
 const issueOnAccount = (): boolean => engineOf({ issue: true }) !== null && acpReady() === null;
 /** O compositor: a secção dos agentes da conta (só com o interruptor ligado, no desktop). */
@@ -347,13 +359,36 @@ export const selectAccount = (id: string): void => bridge.setCodevEngine(id);
 // the composer draws the menu at once: with the switch on, the installed agents are read when the app opens
 if (bridge.acpEngineOn() && bridge.isDesktop()) void acpAgents();
 /** As Definições: o interruptor (o host é preenchido depois de ler as CLIs instaladas; só no desktop). */
+let acpSettingsHost: HTMLElement | null = null;
+let acpSettingsRead = false;
+const drawAcpSettings = (): void => {
+  const host = acpSettingsHost;
+  if (!host) return;
+  // C2: o estado de cada agente é o do ecrã «Configurar os agentes» (features/agents)
+  const states = new Map((services.agents?.states() ?? []).map((s) => [s.id, s.state]));
+  const list = acpSettingsRead ? acpAgentsKnown().map((a) => ({ id: a.id, label: a.label, state: states.get(a.id), missing: !a.command })) : null;
+  const focused = host.contains(document.activeElement) ? document.activeElement?.getAttribute("data-action") : null;
+  host.innerHTML = acpSettingsHtml(acpT, bridge.acpEngineOn(), list, { code: bridge.codevEngine(), plan: parsePlanChoice(bridge.planEngine()), issue: parsePlanChoice(bridge.issueEngine()), review: parsePlanChoice(bridge.reviewEngine()) });
+  if (focused) host.querySelector<HTMLElement>(`[data-action="${focused}"]`)?.focus();
+};
+let followingStates = false;
 const acpSettingsSection = (host: HTMLElement): void => {
   if (!bridge.isDesktop()) return;
-  const draw = (list: Array<{ id: string; label: string }> | null): void => {
-    host.innerHTML = acpSettingsHtml(acpT, bridge.acpEngineOn(), list, { code: bridge.codevEngine(), plan: parsePlanChoice(bridge.planEngine()), issue: parsePlanChoice(bridge.issueEngine()), review: parsePlanChoice(bridge.reviewEngine()) });
-  };
-  draw(null);
-  void acpAgents(true).then((all) => draw(all.filter((a) => a.command).map((a) => ({ id: a.id, label: a.label }))), () => draw([]));
+  acpSettingsHost = host;
+  acpSettingsRead = false;
+  drawAcpSettings();
+  const read = (): void => { void acpAgents(true).then(() => { acpSettingsRead = true; drawAcpSettings(); }); };
+  if (!followingStates && services.agents) {
+    followingStates = true;
+    // um agente instalado ou desinstalado relê a lista; o resto (entrou, respondeu) só redesenha
+    let had = "";
+    services.agents.onConfig(() => {
+      if (!acpSettingsHost?.isConnected) return;
+      const has = (services.agents?.states() ?? []).map((s) => `${s.id}:${s.state === "missing" || s.state === "adapter"}`).join();
+      if (has !== had) { had = has; read(); } else drawAcpSettings();
+    });
+  }
+  read();
 };
 
 /* RF-S09: in a PairCode session the guest mirrors the host's live hunks (read-only there: the
@@ -581,10 +616,19 @@ export const codevSessions = makeCodevSessions({
       firstSession,
     );
     firstSession = false;
+    // C2: quem responde nesta conversa é quem a abriu, não o das Definições (`undefined`: ainda não abriu)
+    let answers: string | null | undefined;
     const chat = makeAgentChat({
       copy,
       confirm: (m) => bridge.confirm(m),
-      gateway: codevGateway,
+      gateway: {
+        ...codevGateway,
+        start: async (o) => {
+          const s = await codevGateway.start(o);
+          answers = acpEngine.labelOf(s);
+          return s;
+        },
+      },
       engine: () => bridge.codevEngine(),
       presenter: view.presenter,
       gate: view.gate,
@@ -601,7 +645,8 @@ export const codevSessions = makeCodevSessions({
       mode: () => bridge.monolith.mode,
       speaker: () => {
         const e = bridge.codevEngine();
-        return e ? acpT("speaker", { label: accountLabel(e) }) : bridge.agents()[bridge.monolith.activeAgent].n.toLowerCase() + " · agente";
+        const label = answers === undefined ? (e ? accountLabel(e) : null) : answers;
+        return label ? acpT("speaker", { label }) : bridge.agents()[bridge.monolith.activeAgent].n.toLowerCase() + " · agente";
       },
       nowSecs: () => Math.floor(Date.now() / 1000),
       openDiff: (path, before, after, label) => bridge.openDiff(bridge.root() + path, before, after, label),
@@ -686,12 +731,28 @@ export const codevsView = makeCodevsView(codevSessions, agentMapStore, {
 
 /* Multi Co-Dev (fase 4): o painel de revisão corre o revisor com o provedor e o modelo do Co-Dev, e fecha a sessão
    de uma issue integrada (as reservas voltam e a worktree sai se estiver limpa — as regras da fase 3) */
+/** ADR-0010 C2: quem faz a revisão que está a ser pedida, quando o Revisor escolhido não está pronto (`""`: o modelo
+ *  com chave; `undefined`: o das Definições) */
+let reviewOnce: string | undefined;
 services.codevReview = {
+  ready: async () => {
+    reviewOnce = undefined;
+    const wanted = bridge.isDesktop() ? parsePlanChoice(bridge.reviewEngine()) : "";
+    if (!wanted || wanted === PLAN_MODEL) return true;
+    try {
+      const got = await roleChoice.resolve("review", wanted);
+      if (got !== wanted) reviewOnce = got ?? "";
+      return true;
+    } catch (e) {
+      bridge.toast(e instanceof Error ? e.message : String(e));
+      return false;
+    }
+  },
   reviewer: () => {
     const p = bridge.providers() as unknown as Record<string, { model?: string }>;
     const provider = bridge.monolith.activeProvider;
     // ADR-0010 G2c: o papel Revisor num agente da conta (instalado, no desktop) revê em vez do modelo com chave
-    const account = bridge.isDesktop() ? reviewerAgent(parsePlanChoice(bridge.reviewEngine()), installedAccount) : null;
+    const account = bridge.isDesktop() ? reviewerAgent(reviewOnce ?? parsePlanChoice(bridge.reviewEngine()), installedAccount) : null;
     return { provider, model: p[provider]?.model || "", ...(account ? { account } : {}) };
   },
   closeSession: (session) => {
@@ -919,6 +980,8 @@ export const codevEngine = {
     else if (role === "plan") bridge.setPlanEngine(parsePlanChoice(value));
     else if (role === "review") bridge.setReviewEngine(account);
     else bridge.setIssueEngine(account);
+    reviewOnce = undefined;
+    drawAcpSettings();
     refreshComposer();
   },
 };

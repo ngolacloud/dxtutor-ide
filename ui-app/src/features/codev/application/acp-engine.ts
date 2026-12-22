@@ -13,7 +13,9 @@
 import { acpApproval, acpDone, acpOption, acpPermission, acpPromptText, acpRunOf, acpSession, acpUpdateEvents, isAcpSession, type AcpPermissionAsk, type AcpToolInfo } from "../domain/acp-engine";
 import type { AgentEvent, ApprovalRequest, Permissions } from "../domain/agent-events";
 import { parseTurnFile, validTurnDiff, type TurnDiffInfo } from "../domain/turn-diff";
+import { roleOf } from "../domain/role-engines";
 import type { AgentGateway, AgentMissing } from "./ports";
+import type { RoleChoice } from "./role-choice";
 
 type Decisions = Array<{ hunk: string; accept: boolean; reason?: string }>;
 
@@ -99,6 +101,11 @@ interface Run {
 type Handlers = Parameters<AgentGateway["subscribe"]>[0];
 /** o erro que a conversa mostra, com o de baixo (`cause`) para quem depura */
 const withCause = (message: string, cause: unknown): Error => Object.assign(new Error(message), { cause });
+/** ADR-0010 C2: o agente que recusou o arranque por falta de conta (`null`: foi outra coisa) */
+const needsSignIn = (e: unknown): string | null => {
+  const id = (e as { signIn?: unknown } | null)?.signIn;
+  return typeof id === "string" ? id : null;
+};
 
 export function makeAcpEngine(d: AcpEngineDeps) {
   const runs = new Map<string, Run>();
@@ -179,7 +186,8 @@ export function makeAcpEngine(d: AcpEngineDeps) {
     } catch (e) {
       void d.audit(root, { ...entry, outcome: "failed", reason: String(e) }).catch(() => {});
       const auth = d.authRefusal?.(e, a);
-      throw withCause(auth ? d.copy("acpAuthNote", { label: a.label, message: auth }) : d.copy("startFailed", { label: a.label, error: String(e) }), e);
+      if (auth) throw Object.assign(withCause(d.copy("acpAuthNote", { label: a.label, message: auth }), e), { signIn: a.id });
+      throw withCause(d.copy("startFailed", { label: a.label, error: String(e) }), e);
     }
     void d.audit(root, { ...entry, outcome: "ok" }).catch(() => {});
     const session = acpSession(started.run);
@@ -296,6 +304,8 @@ export function makeAcpEngine(d: AcpEngineDeps) {
   return {
     gateway,
     /** uma sessão deste motor */
+    /** quem responde numa sessão deste motor (`null`: não é daqui) */
+    labelOf: (session: string): string | null => runs.get(acpRunOf(session))?.label ?? null,
     owns: (session: string | null | undefined): boolean => isAcpSession(session) && runs.has(acpRunOf(session as string)),
     /** para o separador de agentes e os testes: o evento como o backend o mandou */
     handle,
@@ -319,15 +329,30 @@ export function routedGateway(
   acp: AcpEngine,
   engine: (o?: { mode?: string; planning?: boolean; issue?: boolean }) => string | null,
   acpReady: () => AgentMissing | null,
+  /** ADR-0010 C2: o agente do papel não está pronto — a pessoa decide, nunca se troca calado */
+  choice?: RoleChoice,
 ): AgentGateway {
   const by = (s: string): AgentGateway => (acp.owns(s) ? acp.gateway : v2);
   return {
     ...v2,
     available: () => (engine() ? acpReady() === null : v2.available()),
     missing: () => (engine() ? acpReady() : (v2.missing?.() ?? null)),
-    start: ({ planning, ...o }) => {
-      const e = needsDxtutorTools(o) ? null : engine({ mode: o.mode, planning, issue: !!o.issue });
-      return e ? acp.gateway.start({ ...o, provider: `acp:${e}` }) : v2.start(o);
+    start: async ({ planning, ...o }) => {
+      const what = { mode: o.mode, planning, issue: !!o.issue };
+      let e = needsDxtutorTools(o) ? null : engine(what);
+      if (e && choice) e = await choice.resolve(roleOf(what), e);
+      const tried: string[] = [];
+      while (e) {
+        try {
+          return await acp.gateway.start({ ...o, provider: `acp:${e}` });
+        } catch (err) {
+          const id = needsSignIn(err);
+          if (!id || !choice) throw err;
+          tried.push(id);
+          e = await choice.signedOut(roleOf(what), id, tried);
+        }
+      }
+      return v2.start(o);
     },
     review: (s, call, decisions) => by(s).review(s, call, decisions),
     history: (s) => by(s).history(s),

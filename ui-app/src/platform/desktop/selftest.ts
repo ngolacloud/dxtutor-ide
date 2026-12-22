@@ -2150,6 +2150,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     await step("acpShell", () => acpShellProbe());
     // ADR-0010 C1: as Definições de cada agente ACP — testar, entrar, escolher o modelo, instalar (npm falso)
     await step("acpSetup", () => acpSetupProbe());
+    // ADR-0010 C2: o agente escolhido para o Coder não está instalado — a pessoa decide
+    await step("acpRoles", () => acpRolesProbe());
   }
   /* o botão direito numa pasta do explorador (features/explorer-menu): na raiz, um projecto do workspace, as entradas do
      fluxo do projecto; «Abrir no terminal» abre uma shell nessa pasta */
@@ -2877,6 +2879,58 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       || out.permRow !== "allowed: agent gemini-cli: execute → Allow (allow_once) «run the tests» by human"
       || !String((out.slot as { session?: string } | null)?.session ?? "").startsWith("codev-acp:") || (out.inSessions as number) < 1)
       throw new Error("acpEngine: " + JSON.stringify(out));
+    return out;
+  }
+
+  /* ADR-0010 C2: o Coder aponta para um agente que não está instalado (o primeiro do catálogo
+     que falte nesta máquina): começar uma conversa abre a lista das alternativas. Fechá-la não começa nada; «usar o Gemini desta vez»
+     corre no `gemini` falso, e a escolha das Definições fica como estava. */
+  async function acpRolesProbe(): Promise<unknown> {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    const { agents } = await import("../../features/agents/index");
+    const list = await agents.detect(true);
+    const cli = list.find((c) => c.id === "gemini-cli");
+    const absent = list.find((c) => c.acp && !c.acp.found);
+    if (!cli?.found?.includes("/dxtutor-fake-agent/") || !absent) return { skipped: "no fake ACP agent on the PATH, or every agent is installed", found: cli?.found ?? null };
+    const fakeDir = cli.found.replace(/\/gemini$/, "");
+    await sh(cli.found, [], { cwd: fakeDir });
+    const { codevEngine, codevSessions } = await import("../../features/codev/index");
+    const prev = { acp: localStorage.getItem("dx2.codevAcp"), engine: localStorage.getItem("dx2.codevEngine") };
+    const items = () => [...document.querySelectorAll<HTMLElement>("#pal.show #pal-list .pi")];
+    let out: Record<string, unknown>;
+    try {
+      codevEngine.toggleAcp(true);
+      codevEngine.setRole("code", absent.id);
+      codevEngine.agentReset();
+      /* closing the list starts nothing */
+      const first = codevEngine.chat("olá");
+      const asked = await wait(() => items().some((e) => /Gemini CLI/.test(e.textContent ?? "")), 10000);
+      const offered = items().map((e) => (e.textContent ?? "").trim());
+      document.getElementById("pal")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      if (items().length) document.getElementById("pal")?.classList.remove("show");
+      await Promise.race([first, new Promise((r) => setTimeout(r, 8000))]);
+      const closed = !document.querySelector("#approval .appr-cmd") && !String(codevSessions.slots().find((x) => x.selected)?.session ?? "").startsWith("codev-acp:");
+      /* the fake gemini, this time only */
+      const second = codevEngine.chat("escreve hello.txt com uma saudação");
+      await wait(() => items().some((e) => /Gemini CLI/.test(e.textContent ?? "")), 10000);
+      items().find((e) => /Gemini CLI/.test(e.textContent ?? ""))?.click();
+      await wait(() => !!document.querySelector("#approval .appr-cmd"), 10000);
+      const startCmd = document.querySelector("#approval .appr-cmd")?.textContent ?? "";
+      (document.querySelector("#approval #appr-ok") as HTMLElement | null)?.click();
+      const ran = await wait(() => String(codevSessions.slots().find((x) => x.selected)?.session ?? "").startsWith("codev-acp:"), 15000);
+      const speaker = await wait(() => [...document.querySelectorAll("#ag-msgs .br2")].pop()?.textContent?.startsWith("Gemini CLI") ?? false, 5000);
+      const kept = localStorage.getItem("dx2.codevEngine");
+      codevEngine.agentReset();
+      await Promise.race([second, new Promise((r) => setTimeout(r, 5000))]);
+      out = { absent: absent.id, asked, offered, closed, startCmd, ran, speaker, kept };
+    } finally {
+      codevEngine.agentReset();
+      if (prev.acp === null) localStorage.removeItem("dx2.codevAcp"); else localStorage.setItem("dx2.codevAcp", prev.acp);
+      if (prev.engine === null) localStorage.removeItem("dx2.codevEngine"); else localStorage.setItem("dx2.codevEngine", prev.engine);
+      await sh("sh", ["-c", `rm -f '${R.root as string}/hello.txt' '${fakeDir}/prompt.json'`]);
+    }
+    if (!out.asked || !out.closed || !String(out.startCmd).includes("dxtutor-fake-agent/gemini --acp") || !out.ran || !out.speaker || out.kept !== absent.id)
+      throw new Error("acpRoles: " + JSON.stringify(out));
     return out;
   }
 
