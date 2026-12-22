@@ -15,7 +15,8 @@
 //! 2. **Limites de recursos** (`setrlimit` via `pre_exec`) no processo da sonda —
 //!    onde corre o código do aluno: `RLIMIT_CPU`, `RLIMIT_AS`, `RLIMIT_FSIZE` e
 //!    `RLIMIT_NPROC`. O processo é posto no seu próprio grupo/sessão
-//!    (`setsid`) para que o timeout possa abater toda a árvore.
+//!    (`setsid`) para que o timeout possa abater toda a árvore. O macOS recusa o
+//!    `RLIMIT_AS`: lá o tecto de memória é vigiado de fora ([`over_memory`]).
 //! 3. **Ambiente mínimo** para a sonda (`env_clear` + só o essencial) e
 //!    `CARGO_NET_OFFLINE=true` em todo o lado — o conteúdo não tem dependências
 //!    externas, por isso cortamos o acesso à rede.
@@ -65,7 +66,8 @@ pub(crate) const POLL_INTERVAL: Duration = Duration::from_millis(25);
 ///   parede a decidir primeiro na maioria dos casos.
 /// - `as_bytes` (RLIMIT_AS): 1 GiB de espaço de endereçamento virtual. A sonda
 ///   legítima usa poucos MB; uma bomba de memória que peça vários GB falha a
-///   alocação (Rust aborta) e é contida sem derrubar a máquina.
+///   alocação (Rust aborta) e é contida sem derrubar a máquina. No macOS o mesmo
+///   valor é o tecto da memória que cada processo ocupa ([`over_memory`]).
 /// - `fsize_bytes` (RLIMIT_FSIZE): 64 MiB. A saída legítima são 6 linhas "n t";
 ///   isto trava saída desenfreada para o ficheiro de stdout.
 /// - `nproc` (RLIMIT_NPROC): tecto contra fork-bombs. A sonda não cria processos,
@@ -673,7 +675,8 @@ fn parse_cargo_diagnostics(stdout: &str) -> Vec<Diagnostic> {
 pub(crate) struct RunOutcome {
     /// `true` se foi abatido por exceder o timeout de parede.
     pub(crate) timed_out: bool,
-    /// Estado de saída, se terminou por si (None quando foi morto por timeout).
+    /// Estado de saída, se terminou por si (None quando foi morto por timeout ou por passar do tecto de
+    /// memória no macOS, que o `stderr` diz).
     pub(crate) status: Option<ExitStatus>,
     pub(crate) stdout: String,
     pub(crate) stderr: String,
@@ -775,9 +778,57 @@ unsafe fn set_rlimit(resource: RlimitResource, value: u64) {
     let _ = libc::setrlimit(resource, &lim);
 }
 
+/// Algum processo do grupo `pgid` ocupa mais memória do que o tecto?
+///
+/// No macOS o `setrlimit(RLIMIT_AS)` devolve `EINVAL` (medido no 26.5: abaixo do que o processo já tem
+/// mapeado, que são centenas de GB com a cache partilhada do dyld) e nada limitava a memória. Quem espera
+/// pelo processo pergunta por isto a cada [`POLL_INTERVAL`] e abate o grupo: é a memória ocupada (a do
+/// Monitor de Actividade, com a comprimida), por processo como o `RLIMIT_AS`, e pode passar do tecto durante
+/// um intervalo.
+#[cfg(target_os = "macos")]
+pub(crate) fn over_memory(pgid: libc::pid_t, limits: &Rlimits) -> bool {
+    let mut pids = [0 as libc::pid_t; 1024];
+    // SAFETY: o tamanho dado é o do `pids`; o kernel escreve no máximo isso.
+    let n = unsafe {
+        libc::proc_listpgrppids(
+            pgid,
+            pids.as_mut_ptr().cast(),
+            std::mem::size_of_val(&pids) as libc::c_int,
+        )
+    };
+    pids.iter().take(n.max(0) as usize).any(|&pid| {
+        // SAFETY: `rusage_info_v0` é POD e é a estrutura que o `RUSAGE_INFO_V0` preenche.
+        let mut info: libc::rusage_info_v0 = unsafe { std::mem::zeroed() };
+        let ok = unsafe {
+            libc::proc_pid_rusage(
+                pid,
+                libc::RUSAGE_INFO_V0,
+                (&mut info as *mut libc::rusage_info_v0).cast(),
+            )
+        } == 0;
+        ok && info.ri_phys_footprint > limits.as_bytes
+    })
+}
+
+/// Nos outros Unix é o kernel que impõe o `RLIMIT_AS`.
+#[cfg(all(unix, not(target_os = "macos")))]
+pub(crate) fn over_memory(_pgid: libc::pid_t, _limits: &Rlimits) -> bool {
+    false
+}
+
+/// O que o `stderr` de um processo abatido pelo [`over_memory`] diz no fim.
+#[cfg(unix)]
+pub(crate) fn over_memory_note(limits: &Rlimits) -> String {
+    format!(
+        "\nexcedeu o limite de memória ({} MiB) — foi terminado",
+        limits.as_bytes / (1024 * 1024)
+    )
+}
+
 /// Corre `cmd` com stdout/stderr redireccionados para ficheiros no tempdir (evita
 /// bloqueio por buffer de pipe cheio), grupo de processos próprio, `setrlimit`
-/// opcional e um timeout de parede. Ao exceder, abate todo o grupo com SIGKILL.
+/// opcional e um timeout de parede. Ao exceder, abate todo o grupo com SIGKILL
+/// (no macOS também quando passa do tecto de memória: [`over_memory`]).
 pub(crate) fn run_guarded(
     mut cmd: Command,
     out_dir: &Path,
@@ -800,6 +851,8 @@ pub(crate) fn run_guarded(
     #[cfg(unix)]
     let pid = child.id() as libc::pid_t;
     let deadline = Instant::now() + timeout;
+    #[cfg_attr(not(unix), allow(unused_mut))]
+    let mut note = String::new();
 
     let (timed_out, status) = loop {
         match child.try_wait().context("sondar o subprocesso")? {
@@ -815,6 +868,16 @@ pub(crate) fn run_guarded(
                     let _ = child.wait();
                     break (true, None);
                 }
+                #[cfg(unix)]
+                if let Some(r) = rlimits.as_ref().filter(|r| over_memory(pid, r)) {
+                    unsafe {
+                        libc::killpg(pid, libc::SIGKILL);
+                    }
+                    note = over_memory_note(r);
+                    // sem estado: quem chama nunca o conta como sucesso
+                    let _ = child.wait();
+                    break (false, None);
+                }
                 std::thread::sleep(POLL_INTERVAL);
             }
         }
@@ -824,7 +887,7 @@ pub(crate) fn run_guarded(
         timed_out,
         status,
         stdout: read_lossy(&out_path),
-        stderr: read_lossy(&err_path),
+        stderr: read_lossy(&err_path) + &note,
     })
 }
 
@@ -913,10 +976,52 @@ mod tests {
             res.is_err(),
             "a bomba de memória tinha de ser contida, obteve-se {res:?}"
         );
+        // No macOS não é a alocação que falha: é o vigia que a abate, e diz porquê.
+        #[cfg(target_os = "macos")]
+        {
+            let msg = res.unwrap_err().to_string();
+            assert!(msg.contains("limite de memória (1024 MiB)"), "{msg}");
+        }
         // Falha a alocação rapidamente — nunca perto do timeout de parede.
         assert!(
             elapsed < CARGO_TIMEOUT + Duration::from_secs(10),
             "demorou demasiado: {elapsed:?}"
         );
+    }
+
+    /// Um processo que o do aluno arranca conta como ele: no Linux herda o `RLIMIT_AS`, no macOS está no
+    /// mesmo grupo vigiado.
+    #[cfg(unix)]
+    #[test]
+    fn a_bomba_de_memoria_num_processo_filho_tambem_e_contida() {
+        let dir = scaffold_with_probe(
+            "fn main() {\n\
+             if std::env::args().nth(1).is_none() {\n\
+             let me = std::env::current_exe().unwrap();\n\
+             let st = std::process::Command::new(me).arg(\"x\").status().unwrap();\n\
+             std::process::exit(if st.success() { 0 } else { 1 });\n\
+             }\n\
+             let n = std::hint::black_box(8usize * 1024 * 1024 * 1024);\n\
+             let mut v: Vec<u8> = Vec::with_capacity(n);\n\
+             v.resize(n, 1u8);\n\
+             std::hint::black_box(v[n - 1]);\n\
+             }\n",
+        );
+        let res = run_probe(dir.path());
+        assert!(res.is_err(), "{res:?}");
+    }
+
+    /// O tecto não apanha quem cabe nele: 300 MiB ocupados durante várias sondagens.
+    #[test]
+    fn um_programa_dentro_do_limite_de_memoria_corre_ate_ao_fim() {
+        let dir = scaffold_with_probe(
+            "fn main() {\n\
+             let v = std::hint::black_box(vec![1u8; 300 * 1024 * 1024]);\n\
+             std::thread::sleep(std::time::Duration::from_millis(200));\n\
+             println!(\"{} 1\", v.len());\n\
+             }\n",
+        );
+        let samples = run_probe(dir.path()).expect("300 MiB cabem no limite");
+        assert_eq!(samples.len(), 1);
     }
 }

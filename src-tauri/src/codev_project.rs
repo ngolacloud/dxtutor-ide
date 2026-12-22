@@ -67,13 +67,24 @@ pub fn home_folder() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// The projects folder by default, under `home`.
+/// The projects folder by default, under `home`, with the name it has on the disk: where case does not
+/// count (macOS, Windows) `Code` also finds a folder called `code`.
 pub fn default_home(home: &Path) -> PathBuf {
-    HOME_CANDIDATES
+    let Some(c) = HOME_CANDIDATES.iter().find(|c| home.join(c).is_dir()) else {
+        return home.join(HOME_CANDIDATES[0]);
+    };
+    let names: Vec<String> = std::fs::read_dir(home)
+        .map(|d| {
+            d.flatten()
+                .filter_map(|e| e.file_name().into_string().ok())
+                .collect()
+        })
+        .unwrap_or_default();
+    let on_disk = names
         .iter()
-        .map(|c| home.join(c))
-        .find(|p| p.is_dir())
-        .unwrap_or_else(|| home.join(HOME_CANDIDATES[0]))
+        .find(|n| n == c)
+        .or_else(|| names.iter().find(|n| n.eq_ignore_ascii_case(c)));
+    home.join(on_disk.map_or(*c, String::as_str))
 }
 
 /// Is `dir` free for a new project: missing, or an empty folder (never a symlink)?
