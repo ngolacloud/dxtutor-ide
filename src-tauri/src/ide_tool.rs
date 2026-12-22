@@ -48,8 +48,8 @@ pub const WORK_ACTIONS: &[(&str, &str)] = &[
 
 /// Toolset 26 (2026-12-22, Co-Dev governs the backlog): what to work on next, and starting it with the person's yes.
 pub const NEXT_ACTIONS: &[(&str, &str)] = &[
-    ("project.next", "what to work on next in the Project: the issue in progress, else the next one that can start (its story, points, criteria, scope) — or what waits, or that the project is FINISHED (args: project?)"),
-    ("project.start", "start an issue: always asks the person, with its story; on yes the card moves to In progress, this conversation works for it, and you get the issue's prompt — only its context (args: key, project?)"),
+    ("project.next", "work on the next issue of the Project: the one in progress, else the next that can start — it asks the person with its story and, on yes, starts it and gives you its prompt; or it says what waits, or that the project is FINISHED (args: project?)"),
+    ("project.start", "start the issue the person names: always asks them, with its story; on yes the card moves to In progress, this conversation works for it, and you get the issue's prompt — only its context (args: key, project?)"),
 ];
 
 /// What `work.bind` ties the conversation to (E4), as the gate checks it.
@@ -89,7 +89,7 @@ impl WorkBinding {
                 "porta guiada: mudança trivial, sem requisito, só neste pedido — motivo do Co-Dev: {reason}"
             ),
             WorkBinding::Issue { key, summary } => format!(
-                "O Co-Dev propõe trabalhar agora em {key} (passa a Em curso). Aceitas?\n{summary}"
+                "O Co-Dev propõe trabalhar agora em {key}. Aceitas?\n{summary}"
             ),
         }
     }
@@ -194,12 +194,11 @@ const DESCRIPTION_21: &str = "What the IDE knows and does for this project, by a
 
 const DESCRIPTION_26: &str = "What the IDE knows and does for this project, by action (the built-in skills say which \
      actions fit which work: load one with `skill` first). The Project's backlog leads the work: when the person asks \
-     to continue or work on the project without naming the task, call project.next first — it says the issue in \
-     progress or the next one that can start, what waits on the person, or that the project is FINISHED (then say \
-     so, sum up what was delivered and stop: never invent work; new work starts with /backlog). Show the person the \
-     issue's story in a few lines and call project.start with its key: it asks them, moves the card and gives you \
-     the issue's own prompt — work test-first from it (a failing test, then the code), and call finish_issue when its \
-     criteria hold. No Project yet: the backlog comes first (/backlog, then /project). Most actions only read and \
+     to continue or work on the project without naming the task, call project.next first. With an issue to start or \
+     continue, it asks the person itself (with the story) and, on yes, starts it and gives you the issue's own prompt: \
+     work test-first from it (a failing test, then the code) and call finish_issue when its criteria hold. Otherwise \
+     it says what waits on the person, or that the project is FINISHED (then say so, sum up what was delivered and \
+     stop: never invent work; new work starts with /backlog). project.start starts an issue the person names. No Project yet: the backlog comes first (/backlog, then /project). Most actions only read and \
      run at once — spec.check, spec.show and spec.trace read the specification (docs/spec, docs/adr): check it \
      before and after you change it, and trace a file before you change code. With the project's guided gate on, \
      production code changes only for an issue or a requirement: without an issue, work.bind ties the conversation \
@@ -327,19 +326,13 @@ impl IdeTool {
                 "PROJECT FINISHED: all {done} issues are Done. Tell the person the project is complete and sum up what \
                  was delivered, then stop — do not start or invent more work. New work starts with /backlog."
             ),
-            Next::Resume(i) => format!(
-                "IN PROGRESS — finish it before anything new:\n{}\n\nShow the person this story in a few lines and call \
-                 project.start with key {} (it asks them).",
-                summary(i),
-                i.key
-            ),
-            Next::Start(i) => format!(
-                "NEXT:\n{}\n\nShow the person this story in a few lines and call project.start with key {} (it asks \
-                 them; their yes approves it Ready{}, the card moves to In progress and you get the issue's prompt).",
-                summary(i),
-                i.key,
-                if i.ready { " — it already is" } else { "" }
-            ),
+            // the person said yes to it (the host asked, with the story): start it and give the issue's prompt
+            Next::Resume(i) | Next::Start(i) => {
+                let key = i.key.clone();
+                let mut a = args.clone();
+                a["key"] = json!(key);
+                return self.start_issue(&a).map(|r| format!("The person accepted {key}. {r}"));
+            }
             Next::Waiting { human, held } => {
                 let mut s = String::from("NOTHING CAN START NOW.");
                 if !human.is_empty() {
@@ -352,7 +345,10 @@ impl IdeTool {
                         s.push_str(&format!("\n- {} {}: {why}", i.key, i.title));
                     }
                 }
-                s.push_str("\nTell the person what waits and on whom, and stop.");
+                s.push_str(
+                    "\nTell the person, in a short list, what waits and on whom, and what they can do now (e.g. review \
+                     an issue on the board, or complete what an issue lacks), then stop.",
+                );
                 s
             }
         })
@@ -781,20 +777,15 @@ mod tests {
             .unwrap()
             .key
             .clone();
+        // project.next runs once the person said yes (the host asks): the next issue (high priority first) starts,
+        // the card moves to In progress and the issue's own prompt comes back
         let out = tool(true).run(&json!({"action": "project.next"}), &ctx(&root));
-        assert!(
-            out.content.starts_with("NEXT:") && out.content.contains(&high),
-            "{}",
-            out.content
-        );
-        // start: the card moves to In progress and the issue's own prompt comes back
-        let out = tool(true).run(
-            &json!({"action": "project.start", "args": {"key": high}}),
-            &ctx(&root),
-        );
         assert!(!out.is_error, "{}", out.content);
         assert!(
-            out.content.contains("is In progress") && out.content.contains("Count option"),
+            out.content
+                .starts_with(&format!("The person accepted {high}."))
+                && out.content.contains("is In progress")
+                && out.content.contains("Count option"),
             "{}",
             out.content
         );
@@ -802,13 +793,13 @@ mod tests {
         let started = p.issues.iter().find(|i| i.key == high).unwrap();
         assert_eq!(started.state, "progress");
         assert!(started.ready, "the person's yes approved it Ready");
-        // what is In progress comes first
-        let out = tool(true).run(&json!({"action": "project.next"}), &ctx(&root));
-        assert!(
-            out.content.starts_with("IN PROGRESS") && out.content.contains(&high),
-            "{}",
-            out.content
+        // the one the person names starts the same way
+        let other = p.issues.iter().find(|i| i.key != high).unwrap().key.clone();
+        let out = tool(true).run(
+            &json!({"action": "project.start", "args": {"key": other}}),
+            &ctx(&root),
         );
+        assert!(out.content.contains("is In progress"), "{}", out.content);
         // (every issue Done → «PROJECT FINISHED»: tutor_board::project::next's tests)
     }
 

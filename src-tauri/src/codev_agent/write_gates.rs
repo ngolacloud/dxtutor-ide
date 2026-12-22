@@ -142,17 +142,44 @@ pub(super) fn guided_on(s: &Session) -> bool {
         .unwrap_or(true)
 }
 
-/// Toolset 26: the issue an `ide project.start` call asks to work on — in the session's Project, To do or In
-/// progress — with its story for the person to read. `Err`: why it cannot start.
+/// Toolset 26: the issue to work on that the person must say yes to, with its story — the harness asks it, not the
+/// model (a small model forgets the step after «yes»):
+/// - `ide project.next` when there is an issue to start or resume (not the one this session already works on);
+/// - `ide project.start` with its key: in the session's Project, To do or In progress, Ready but for the yes.
+/// `None`: nothing to ask (another call, or `project.next` only reads). `Err`: why it cannot start.
 pub(super) fn issue_asked(
     s: &Session,
     call: &PendingCall,
 ) -> Option<Result<crate::ide_tool::WorkBinding, String>> {
+    use tutor_board::project::next::{missing_but_the_yes, next, summary, Next};
+    let action = call.input["action"].as_str().unwrap_or_default();
     if s.toolset < 26
         || call.name != crate::ide_tool::IDE_TOOL
-        || call.input["action"].as_str() != Some("project.start")
+        || !matches!(action, "project.start" | "project.next")
     {
         return None;
+    }
+    let p = super::issue_flow::project_of(s).filter(|p| !p.issues.is_empty());
+    let binding = |i: &tutor_board::project::Issue| {
+        let note = match (i.state.as_str(), i.ready) {
+            ("todo", false) => "(o teu sim aprova-a como Ready e passa-a a Em curso)",
+            ("todo", true) => "(o teu sim passa-a a Em curso)",
+            _ => "(já está Em curso: o Co-Dev continua-a)",
+        };
+        crate::ide_tool::WorkBinding::Issue {
+            key: i.key.clone(),
+            summary: format!("{}\n{note}", summary(i)),
+        }
+    };
+    if action == "project.next" {
+        let p = p?;
+        let current = s.issue_key.lock().unwrap().clone();
+        return match next(&p) {
+            Next::Start(i) | Next::Resume(i) if current.as_deref() != Some(i.key.as_str()) => {
+                Some(Ok(binding(i)))
+            }
+            _ => None,
+        };
     }
     let key = call.input["args"]["key"]
         .as_str()
@@ -161,7 +188,7 @@ pub(super) fn issue_asked(
     if key.is_empty() {
         return Some(Err("project.start needs `key`".into()));
     }
-    let Some(p) = super::issue_flow::project_of(s).filter(|p| !p.issues.is_empty()) else {
+    let Some(p) = p else {
         return Some(Err(
             "this folder has no Project issues yet: /backlog, then /project".into(),
         ));
@@ -174,26 +201,11 @@ pub(super) fn issue_asked(
             "{key} is in «{}», not To do: call project.next",
             i.state
         )),
-        Some(i)
-            if i.state == "todo"
-                && !tutor_board::project::next::missing_but_the_yes(i).is_empty() =>
-        {
-            Err(format!(
-                "{key} is not Ready: {} — tell the person (they complete it on the board)",
-                tutor_board::project::next::missing_but_the_yes(i).join("; ")
-            ))
-        }
-        Some(i) => Ok(crate::ide_tool::WorkBinding::Issue {
-            key: key.to_string(),
-            summary: if i.ready || i.state != "todo" {
-                tutor_board::project::next::summary(i)
-            } else {
-                format!(
-                    "{}\n(o teu sim aprova-a como Ready)",
-                    tutor_board::project::next::summary(i)
-                )
-            },
-        }),
+        Some(i) if i.state == "todo" && !missing_but_the_yes(i).is_empty() => Err(format!(
+            "{key} is not Ready: {} — tell the person (they complete it on the board)",
+            missing_but_the_yes(i).join("; ")
+        )),
+        Some(i) => Ok(binding(i)),
     })
 }
 
