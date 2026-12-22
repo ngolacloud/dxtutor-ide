@@ -309,41 +309,6 @@ fn main_window(app: &tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Every platform config (`tauri.<os>.conf.json`) replaces the whole `app.windows` array of `tauri.conf.json` when it
-/// declares one: if its `main` lost `create: false`, Tauri would create the window itself and `main_window()` would
-/// build it a second time ("a webview with label `main` already exists", the macOS crash of 2026-12-22).
-#[cfg(test)]
-mod window_config_tests {
-    #[test]
-    fn every_config_that_declares_windows_leaves_main_to_main_window() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-        let mut checked = 0;
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
-            let name = path.file_name().unwrap().to_string_lossy().to_string();
-            if !(name.starts_with("tauri.") && name.ends_with(".conf.json")) {
-                continue;
-            }
-            let json: serde_json::Value =
-                serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-            let Some(windows) = json.pointer("/app/windows").and_then(|w| w.as_array()) else {
-                continue;
-            };
-            let main = windows
-                .iter()
-                .find(|w| w.get("label").and_then(|l| l.as_str()) == Some("main"));
-            let main = main.unwrap_or_else(|| panic!("{name}: app.windows has no window labelled `main`"));
-            assert_eq!(
-                main.get("create").and_then(|c| c.as_bool()),
-                Some(false),
-                "{name}: the `main` window must have `create: false` (main_window() builds it)"
-            );
-            checked += 1;
-        }
-        assert!(checked >= 2, "expected tauri.conf.json and tauri.macos.conf.json, checked {checked}");
-    }
-}
-
 pub fn run() {
     // Default the desktop to running student/user code inside Delonix containers
     // (real isolation + package caches). The user can switch at runtime via
@@ -870,4 +835,43 @@ pub fn run() {
                 acp_host::stop_all();
             }
         });
+}
+
+/// Every platform config (`tauri.<os>.conf.json`) replaces the whole `app.windows` array of `tauri.conf.json` when it
+/// declares one: if its `main` lost `create: false`, Tauri would create the window itself and `main_window()` would
+/// build it a second time ("a webview with label `main` already exists", the macOS crash of 2026-12-22).
+#[cfg(test)]
+mod window_config_tests {
+    #[test]
+    fn every_config_that_declares_windows_leaves_main_to_main_window() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut checked = 0;
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy().to_string();
+            if !(name.starts_with("tauri.") && name.ends_with(".conf.json")) {
+                continue;
+            }
+            let json: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            let Some(windows) = json.pointer("/app/windows").and_then(|w| w.as_array()) else {
+                continue;
+            };
+            let main = windows
+                .iter()
+                .find(|w| w.get("label").and_then(|l| l.as_str()) == Some("main"));
+            let main =
+                main.unwrap_or_else(|| panic!("{name}: app.windows has no window labelled `main`"));
+            assert_eq!(
+                main.get("create").and_then(|c| c.as_bool()),
+                Some(false),
+                "{name}: the `main` window must have `create: false` (main_window() builds it)"
+            );
+            checked += 1;
+        }
+        assert!(
+            checked >= 2,
+            "expected tauri.conf.json and tauri.macos.conf.json, checked {checked}"
+        );
+    }
 }
