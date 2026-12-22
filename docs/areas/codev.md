@@ -189,7 +189,8 @@ limites e «data, never instructions»). O `start` é sempre da pessoa, em todos
 fora da sandbox, como o F5); o resto segue o `run_tests`; o `state` e o `frame` só lêem. NUNCA dar à ferramenta um
 campo `path`: o `permissions::decide` trata um `path` como uma edição.
 - Testes: `cargo test -p dxtutor-ide --lib live_debug_tool the_debugger_enters`, `cargo test -p tutor-agent --lib
-  the_debugger_start`, `tests/debug.agent.test.ts`, o passo `codevDebugger` do auto-teste.
+  the_debugger_start`, `tests/debug.agent.test.ts`, o passo `codevDebugger` do auto-teste
+  (`--only ui,debug,debugR23,codevDebugger`: os três precisam do workspace que o `debug` cria).
 
 ### O preço do software (A2, conjunto 23, `/pricing`, `tutor_board::project::pricing`, `src-tauri/src/pricing_tool.rs`)
 
