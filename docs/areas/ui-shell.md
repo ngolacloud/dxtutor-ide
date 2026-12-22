@@ -26,6 +26,14 @@ só, em tokens, e o `tests/visual-scale.test.ts` reprova um número solto:
   categoria, com uma frase que diz o que faz; `openSettings("models")` abre na certa.
 - **Foco do teclado** comum no `base.css`, com `:where` (peso zero): uma feature pode afiná-lo, nunca tirá-lo.
 
+## Os painéis laterais (2026-12-22)
+
+- **Só o que serve agora:** um filtro sem nada para filtrar, uma escolha com uma só opção e uma contagem a zero não aparecem
+  (Tasks sem issues ou com um sprint, «Project knowledge» vazio, «Checkpoints 0», o «Replace all» sem resultados).
+- **Em palavras:** o painel Co-Dev diz «whole project», «src, crates +5», «2 open · 1 done» (`codev/ui/pane-view.ts`); os
+  padrões completos ficam na dica desse texto. O golden `#pane-codev` foi regravado por esta mudança.
+- **O controlo segmentado (`.seg`) é neutro:** o laranja fica para a acção principal, não para dizer o que está escolhido.
+
 ## A camada desktop (`ui-app/src/platform/desktop/`, ADR-0004 U4h)
 
 O que só existe na app Tauri (pastas no disco, autosave, terminal e git reais, modelos reais,
@@ -428,11 +436,3 @@ só lá e só no macOS; a permissão é a `core:menu:default`, dentro do `core:d
   app real (2026-12-22): ⌘B alterna a barra lateral UMA vez (o item «Sidebar» tem ⌘B), ⌘⇧P abre a paleta, e o
   View → Command palette… da barra do macOS abre-a.
 - GOTCHA: o «Barra de menus» do «Customize Layout» não muda nada no macOS (a barra da janela já não está lá).
-
-## Os painéis laterais (2026-12-22)
-
-- **Só o que serve agora:** um filtro sem nada para filtrar, uma escolha com uma só opção e uma contagem a zero não aparecem
-  (Tasks sem issues ou com um sprint, «Project knowledge» vazio, «Checkpoints 0», o «Replace all» sem resultados).
-- **Em palavras:** o painel Co-Dev diz «whole project», «src, crates +5», «2 open · 1 done» (`codev/ui/pane-view.ts`); os
-  padrões completos ficam na dica desse texto. O golden `#pane-codev` foi regravado por esta mudança.
-- **O controlo segmentado (`.seg`) é neutro:** o laranja fica para a acção principal, não para dizer o que está escolhido.
