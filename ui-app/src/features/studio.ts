@@ -93,7 +93,7 @@ let SCLICK:{id:string|null,t:number}={id:null,t:0};const NW=152,NH=58;
 const saveSD=()=>{ if (hasFolder()) writeFile(P_STUDIO(), JSON.stringify(SD, null, 2) + '\n'); else LS.set('studio4', SD); };
 /* outra pasta aberta: o desenho é o dela */
 document.addEventListener('dx:workspace', () => { SD = loadSD(); SSEL = null; SLINK = null; services.tabs!.rerender('studio'); });
-export function openStudio(){openTab({id:'studio',title:'Studio',kind:'studio'});}
+export function openStudio(){services.tabs!.openTab({id:'studio',title:'Studio',kind:'studio'});}
 
 /* ───── catálogo de tecnologias cloud ───── */
 export const CLOUD:Record<string,CloudInfo>={app:{l:'APP',col:'#dea584',t:'Application runtimes'},oss:{l:'OSS',col:'#5cc9a7',t:'Open source'},aws:{l:'AWS',col:'#ff9900',t:'Amazon Web Services'},azure:{l:'AZURE',col:'#3a96dd',t:'Microsoft Azure'},gcp:{l:'GCP',col:'#ea4335',t:'Google Cloud'}};

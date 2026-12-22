@@ -20,6 +20,7 @@
    do arranque, e resolvem no escopo GLOBAL em runtime. Do core importa-se só o que
    é dono de lá (`$`, `$$`, `esc`). */
 
+import { openPath, tabOf } from "./tabs";
 import { $, $$, esc, svg } from "../core";
 import { desktopPorts } from "../app/desktop";
 import { codeintelClient, type SymbolRange } from "../platform/tauri/codeintel";

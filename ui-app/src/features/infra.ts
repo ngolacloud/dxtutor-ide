@@ -304,7 +304,7 @@ export function renderObserveView(t: ObserveTab, host: HTMLElement) {
    <div class="obs-m">${chart('CPU', '%', o.cpu, 'var(--accent)')}${chart('Memory', 'MiB', o.mem, 'var(--blue)')}</div>
    <div class="obs-l" id="obs-l">${o.logErr ? `<div class="ll ERROR"><span class="notr">${esc(o.logErr)}</span></div>` : ''}${o.logs.map(x => `<div class="ll ${x.lv}"><span class="ts">${x.ts}</span><span class="lv">${x.lv}</span><span class="notr">${esc(x.m)}</span></div>`).join('')}${!o.logs.length && !o.logErr ? `<div class="ll"><span class="notr">${txd(o.polled ? "noLogLines" : "readingLogs")}</span></div>` : ''}</div></div>`;
   const lg = $('#obs-l'); if (lg) lg.scrollTop = lg.scrollHeight;
-  const still = () => { const tt = tabOf(cur) as unknown as (ObserveTab & { kind?: string }) | null; return !!tt && tt.kind === 'observe' && tt.env === env && tt.name === t.name; };
+  const still = () => { const tt = services.tabs!.tabOf(cur) as unknown as (ObserveTab & { kind?: string }) | null; return !!tt && tt.kind === 'observe' && tt.env === env && tt.name === t.name; };
   const tick = () => {
     if (!still()) { clearInterval(OBST!); return; }
     if (obsBusy) return; obsBusy = true;
@@ -312,7 +312,7 @@ export function renderObserveView(t: ObserveTab, host: HTMLElement) {
       obsBusy = false;
       if (!still()) return;
       const el = $('#obs-l'), top = el ? el.scrollTop : 0, atEnd = !el || el.scrollHeight - top - el.clientHeight < 30;
-      show(cur!); if (!atEnd) { const el2 = $('#obs-l'); if (el2) el2.scrollTop = top; }
+      services.tabs!.show(cur!); if (!atEnd) { const el2 = $('#obs-l'); if (el2) el2.scrollTop = top; }
     });
   };
   if (!o.polled) tick();
@@ -336,7 +336,7 @@ const ACTIONS: ActionTable = {
   "rt-set": { on: "click", run: e => { ENVS.rt = e.on; ENVS.rtOn = false; saveEnv(); infraDraw(); } },
   "rt-sock": { on: "change", run: e => { ENVS.sock[ENVS.rt] = e.value; ENVS.rtOn = false; saveEnv(); infraDraw(); } },
   "rt-connect": { on: "click", run: () => rtConnectPublished() },
-  "open-pdc": { on: "click", run: () => window.openPath(pDc()) },
+  "open-pdc": { on: "click", run: () => services.tabs!.openPath(pDc()) },
   "dc-detach": { on: "click", run: () => dcDetachPublished() },
   "dc-attach": { on: "click", run: () => dcAttachPublished() },
   "ctl-logs": { on: "click", run: e => ctlLogs(e.on) },
@@ -361,7 +361,7 @@ const ACTIONS: ActionTable = {
   "redeploy": { on: "click", run: e => redeployEnv(e.on) },
   "env-select": { on: "click", run: e => { ENVX.cur = e.on; saveEnvx(); services.tabs!.rerender("envs"); infraDraw(); } },
   "toggle-sec": { on: "click", run: () => { SHOWSEC = !SHOWSEC; services.tabs!.rerender("envs"); } },
-  "obs-clear": { on: "click", run: e => { const o = OBS[e.on]; if (!o) return; o.clearedAt = o.logs.length ? o.logs[o.logs.length - 1].iso || new Date().toISOString() : new Date().toISOString(); o.logs = []; window.show(window.cur); } },
+  "obs-clear": { on: "click", run: e => { const o = OBS[e.on]; if (!o) return; o.clearedAt = o.logs.length ? o.logs[o.logs.length - 1].iso || new Date().toISOString() : new Date().toISOString(); o.logs = []; services.tabs!.show(window.cur); } },
   "obs-follow": { on: "click", run: e => { const i = e.on.indexOf(":"), t = obsTargetOf(e.on.slice(0, i), e.on.slice(i + 1)), src = desktopPorts.infra?.obs; if (t && src) src.follow(t); } },
 };
 bindActions(ACTIONS);

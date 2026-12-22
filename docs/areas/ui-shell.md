@@ -271,6 +271,17 @@ nunca ao avaliar. Nos testes, o módulo vem fresco da cadeia do `bootApp` (`M = 
 `window`. Antes de despublicar um nome, procura também os acessos dinâmicos (`callGlobal("x")`, `globalCalls`,
 `window[nome]`) e os testes de outras sessões que o troquem.
 
+### Os separadores saíram do `window` (U7p21, 2026-12-22)
+
+O `openTab`, o `openPath`, o `tabOf` e o `show` importam-se do `features/tabs.ts` (quem avalia depois dele) ou lêem-se no
+acto pelo `services.tabs` (as pontes, a equipa, o Learning Track). **O `show` exportado é o composto com a barra de
+acções** (Explain, Code review, Debug, RUN, Under the hood); o de dentro do ficheiro só desenha e não se exporta — com ele
+a barra desapareceria sem erro. Nos testes, `tabs()` do `harness.ts` dá essa API, e é lá que se troca (`vi.spyOn(tabs(),
+"openPath")`); no e2e abre-se um ficheiro pela paleta (`openFile` do `e2e/open-file.ts`).
+
+O `tsc` não acusou quem os lia por `callGlobal`, por uma fachada na própria linha (`board.ts`), por `(G.openPath as …)(…)`
+(o grafo) ou como opcional (lsp, runner, project, arch, jump): o `tabs.no-window.test.ts` carrega em cada um.
+
 ### A navegação de painéis saiu do `window` (U7p17, 2026-12-21)
 
 O `goPane`, o `toggleSide`, o `togglePanel` e o `setPanelTab` são da `features/shell.ts` e já **não** estão no

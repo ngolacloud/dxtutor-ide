@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, tabs } from "./harness";
 
 /* ADR-0006, R5c2: a vista de observabilidade mostra as métricas e os logs REAIS de um workload,
  * pela porta `desktopPorts.infra.obs` (falsa aqui): `stats`/`compose logs` para um serviço do
@@ -14,9 +14,9 @@ let host: HTMLElement;
 const click = (el: Element) => el.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
 const open = (env: string, name: string) => {
   const t = { id: `obs:${env}:${name}`, kind: "observe", env, name };
-  vi.spyOn(w, "tabOf").mockReturnValue(t);
+  vi.spyOn(tabs(), "tabOf").mockReturnValue(t);
   w.cur = t.id;
-  vi.spyOn(w, "show").mockImplementation(() => w.VIEW.observe(t, host));
+  vi.spyOn(tabs(), "show").mockImplementation(() => w.VIEW.observe(t, host));
   w.VIEW.observe(t, host);
 };
 

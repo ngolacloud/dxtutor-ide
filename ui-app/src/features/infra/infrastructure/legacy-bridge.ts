@@ -78,8 +78,8 @@ export const lsSet = (k: string, v: unknown): void => { G.LS.set(k, v); };
 
 /* ───── navegação / separadores / painel / diálogo ───── */
 export const goPane = (p: string): void => { services.shell!.goPane(p); };
-export const openPath = (p: string): void => { G.openPath(p); };
-export const openTab = (t: OpenTabArg): void => { G.openTab(t); };
+export const openPath = (p: string): void => { services.tabs!.openPath(p); };
+export const openTab = (t: OpenTabArg): void => { services.tabs!.openTab(t); };
 export const dlg = (cfg: DlgCfg): void => { coreDlg(cfg); };  /* o diálogo é do core (era window.dlg do v6.ts; ADR-0004, U4g7) */
 
 /* ───── terminal (saída simulada no browser) ───── */
@@ -99,4 +99,4 @@ export const rel = (at: number): string => relCore(at);
 /** A pasta aberta no disco (null no browser ou sem pasta). */
 export const projectRoot = (): string | null => (G.DXR?.root as string | undefined) || null;
 /** Abre um ficheiro do projecto pelo caminho relativo à pasta. */
-export const openRel = (p: string): void => { if (p) G.openPath((G.ROOT ?? "") + p); };
+export const openRel = (p: string): void => { if (p) services.tabs!.openPath((G.ROOT ?? "") + p); };

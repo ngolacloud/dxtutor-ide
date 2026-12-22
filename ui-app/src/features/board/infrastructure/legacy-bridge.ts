@@ -152,7 +152,7 @@ export const projectTests = async (): Promise<Array<{ n: string; ok: boolean }>>
 };
 
 /* ───── navegação / separadores / paleta de comandos / refresh ───── */
-export const openTab = (t: OpenTabArg): void => G.openTab(t);
+export const openTab = (t: OpenTabArg): void => services.tabs!.openTab(t);
 export const openStudio = (): void => openStudioImpl();
 export const palette = (pre: string, cfg?: PalCfg): void => services.palette!.open(pre, cfg);
 export const refresh = (): void => G.refresh();

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, tabs } from "./harness";
 
 /* A feature Testing ligada de ponta a ponta na cadeia real de módulos (ADR-0006, R2a), com o
  * IPC do Tauri falso: o pane (via o `RP.test` do app.ts), a barra de estado e o dispatch
@@ -88,7 +88,7 @@ describe("com pasta (desktop, IPC falso)", () => {
   });
 
   it("clicar num teste abre o ficheiro na linha", async () => {
-    const open = vi.spyOn(w, "openPath").mockImplementation(() => {});
+    const open = vi.spyOn(tabs(), "openPath").mockImplementation(() => {});
     w.PANE = "test";
     w.RP.test();
     await vi.waitFor(() => expect(pane().querySelector('[data-action="open-test"]')).toBeTruthy());

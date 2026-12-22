@@ -2,7 +2,7 @@
 // que vem com o dxtutor para a mesma linguagem, e a gramática real do Perl (vscode.perl) já não deixa um comentário `#`
 // correr para as linhas seguintes (o tokenizador lê cada linha com o seu `\n` e ancora o `\G`).
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, tabs } from "./harness";
 import { vsixZip } from "./fixtures/vsix";
 
 let w: any;
@@ -29,7 +29,7 @@ const row = (n: number) => document.querySelectorAll("#ed-hl .l")[n].innerHTML;
 it("uma extensão com a gramática do Python ganha à que vem com o dxtutor", async () => {
   const KEY = w.ROOT + "src/app.py";
   w.FS[KEY] = { content: "def main():\n    pass\n", orig: null };
-  w.openPath(KEY);
+  tabs().openPath(KEY);
   await FB.fallbackHighlighter.idle();
   expect(row(0)).toContain('<span class="kw">def</span>'); // a do dxtutor (MagicPython)
   const files: Record<string, string> = {
@@ -42,7 +42,7 @@ it("uma extensão com a gramática do Python ganha à que vem com o dxtutor", as
     "extension/py.tmLanguage.json": JSON.stringify({ scopeName: "source.python", patterns: [{ match: "\\bdef\\b", name: "entity.name.type.acme" }] }),
   };
   await install({ file: (p) => (p in files ? { async: async () => files[p] } : null), files: {} });
-  w.openPath(KEY);
+  tabs().openPath(KEY);
   expect(row(0)).toBe('<span class="ty">def</span> main():'); // a da extensão
 });
 
@@ -50,7 +50,7 @@ it("Perl (gramática real do VSIX): um comentário `#` acaba na sua linha", asyn
   await install(vsixZip("vscode.perl"));
   const KEY = w.ROOT + "bin/tool.pl";
   w.FS[KEY] = { content: "my $x = 1; # set x\nprint $x;\n", orig: null };
-  w.openPath(KEY);
+  tabs().openPath(KEY);
   expect(row(0)).toContain('<span class="cm">');
   expect(row(1)).not.toContain('class="cm"');
   expect(row(1)).toContain(">print<");

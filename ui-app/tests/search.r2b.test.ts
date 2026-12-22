@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, tabs } from "./harness";
 
 /* Pesquisa (ADR-0006, R2b): no browser procura nos ficheiros carregados; no desktop com pasta
  * procura em toda a pasta pelo backend (`search_project`, IPC falso aqui). */
@@ -30,7 +30,7 @@ afterEach(() => {
 
 describe("browser (sem pasta): os ficheiros carregados", () => {
   it("procura no FS e abre o ficheiro na linha ao clicar", () => {
-    const open = vi.spyOn(w, "openPath").mockImplementation(() => {});
+    const open = vi.spyOn(tabs(), "openPath").mockImplementation(() => {});
     type("tokenize");
     expect(res().textContent).toMatch(/resultados em/);
     const hit = res().querySelector<HTMLElement>(".s-hit[data-p]")!;
@@ -72,7 +72,7 @@ describe("desktop com pasta: search_project", () => {
   it("um ficheiro que o carregamento saltou aparece, mas explica-se em vez de abrir", async () => {
     reply = () => [{ file: "assets/big.sql", line: 1, col: 1, text: "tokenize" }];
     const toast = vi.spyOn(w, "toast").mockImplementation(() => {});
-    const open = vi.spyOn(w, "openPath").mockImplementation(() => {});
+    const open = vi.spyOn(tabs(), "openPath").mockImplementation(() => {});
     type("tokenize");
     await vi.advanceTimersByTimeAsync(250);
     click(res().querySelector(".s-hit")!);

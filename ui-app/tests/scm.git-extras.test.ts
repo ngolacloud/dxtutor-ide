@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, tabs as tabsApi } from "./harness";
 import { blameAt, heat, initialSteps, moveStep, planIsNoop, planProblem, rebaseCommand, worktreePath, type Blame, type RebasePlan } from "../src/features/scm/domain/git-extras";
 import { makeGitExtras } from "../src/features/scm/application/git-extras";
 import type { GitExtrasPort } from "../src/features/scm/application/extras-ports";
@@ -233,7 +233,7 @@ describe("ligação", () => {
     const { gitExtras } = await import("../src/features/scm/extras");
     const host = document.createElement("div");
     document.body.appendChild(host);
-    w.openTab = (t: { kind: string }) => { w.VIEW[t.kind]({}, host); };
+    tabsApi().openTab = (t: { kind: string }) => { w.VIEW[t.kind]({}, host); };
     await gitExtras.openHistory("src/lib.rs", null);
     await vi.waitFor(() => expect(host.textContent).toContain("+new line"));
     expect(host.querySelectorAll(".gx-commit")).toHaveLength(3);

@@ -25,22 +25,22 @@ const G = window as unknown as Record<string, any>;
 /* ───── sistema de ficheiros virtual + separador activo ─────
    `FS`/`short`/`changes` já estão tipados em `core.ts`; `cur` é o estado partilhado
    (`window.cur`). `tabOf` precisa de `.path` além de `.kind`, por isso vai por `G`
-   (o `window.tabOf` de `core` só expõe `{ kind? }`). */
+   (o antigo `window.tabOf` de `core` só expõe `{ kind? }`). */
 export const files = (): Record<string, { content: string; orig: string | null }> => window.FS;
 export const currentTabId = (): string | null => window.cur;
 export interface ReviewTab { id?: string; title?: string; kind?: string; path?: string }
-export const tabOf = (id: string | null): ReviewTab | null => G.tabOf(id);
+export const tabOf = (id: string | null): ReviewTab | null => services.tabs!.tabOf(id) ?? null;
 export const short = (p: string): string => window.short(p);
 export const extOf = (p: string): string => G.extOf(p);
 /* U7p16a: o scm avalia DEPOIS desta feature (46 contra 44), por isso vem pelo registo, no acto */
 export const changes = (): string[] => services.scm!.changes();
 /* Rest-tuple: `openTab(t)` tem de chegar ao monólito como UM argumento, não
    `openTab(t, undefined)` (a caracterização da Fase 0 fixa a aridade exacta). */
-export const openTab = (...args: [t: ReviewTab & { id: string }, act?: boolean]): void => G.openTab(...args);
+export const openTab = (...args: [t: ReviewTab & { id: string }, act?: boolean]): void => services.tabs!.openTab(...args);
 /* Abre um ficheiro (opcionalmente numa linha). Rest-tuple pela mesma razão do
    `openTab`: `openPath(p)` tem de chegar ao monólito como UM argumento, não
    `openPath(p, undefined)`. Consumido pela tabela de acções da Fase 4. */
-export const openPath = (...args: [p: string, line?: number]): void => G.openPath(...args);
+export const openPath = (...args: [p: string, line?: number]): void => services.tabs!.openPath(...args);
 
 /* ───── agente / conversa (publicados por `features/codev.ts`; resolvidos por `G`) ───── */
 export const focusAgent = (nofocus?: boolean): void => G.focusAgent(nofocus);

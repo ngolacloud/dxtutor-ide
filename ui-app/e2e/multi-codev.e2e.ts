@@ -12,6 +12,7 @@
    its hunks are decided in a tab of their own, named after the branch, and never over the main tree's file, and
    the strip shows the branch and, after it closes, the worktree left without a session. */
 import { test, expect, type Page } from "@playwright/test";
+import { openFile } from "./open-file";
 
 function fakeBackend(opts?: { worktrees?: boolean }): void {
   type Handler = (e: { payload: unknown }) => void;
@@ -247,10 +248,7 @@ test("phase 3: a second Co-Dev gets its own worktree (approved), starts despite 
   await expect.poll(async () => (await calls(page, "codev_worktree_file")).length).toBe(1);
   expect((await calls(page, "codev_worktree_file"))[0]).toEqual({ root: "/proj", key: "DX-2", path: "src/b/pay.rs" });
   // the main tree's file at the same path is not the one it writes: opened, it shows the text on disk and no bar
-  await page.evaluate(() => {
-    const w = window as unknown as { FS: Record<string, unknown>; openPath: (p: string) => void };
-    w.openPath(Object.keys(w.FS).find((k) => k.endsWith("src/b/pay.rs"))!);
-  });
+  await openFile(page, "src/b/pay.rs");
   await expect(page.locator(".tab.active")).not.toContainText("feature/dx-2-pay");
   await expect(page.locator("#ed-ta")).toHaveValue("pub fn pay() {}\n");
   await expect(page.locator(".hk-bar")).toHaveCount(0);
