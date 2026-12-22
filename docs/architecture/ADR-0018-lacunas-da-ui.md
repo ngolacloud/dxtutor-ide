@@ -25,11 +25,15 @@ que falta. As regras vivem no Rust; a UI nunca compõe um comando que corre.
 | G2 | Quem usa esta função, por cima dela no editor, com o `symbol_relations` que o backend já tem (SCM-02). Fica no FIM da linha que a define, e não por cima: a textarea do editor não deixa abrir espaço entre duas linhas. Só Rust, por nome (`file_usages`) | em PR (`feat/adr18-g2-usages`, 2026-12-22) |
 | G3 | Commit Graph: arrastar um ramo para merge ou rebase, com a aprovação do costume (SCM-03). A pesquisa e o filtro já existiam desde a r23 | em PR #531 |
 | G4 | `git bisect` assistido, com o comando de teste do projecto | em PR (2026-12-23): «Git: Find the Commit That Broke a Test (bisect)…», numa worktree temporária; as pontas testam-se primeiro e um commit que não corre salta-se. ui:test 2419/2419; cargo test do `tutor-eval` e da app; passo `bisect` PASS; checklist ao vivo não se aplica (`docs/areas/scm.md`) |
-| G5 | Project: a sprint na barra de estado, as vistas Daily e Team & pairs, o planning poker (PROJ-05, PROJ-06) | por fazer |
+| G5a | Project: a sprint na barra de estado, as vistas Daily e Team & pairs (PROJ-05, PROJ-06) | em PR (2026-12-23): `tutor_board::project::team`, só leitura e sem migração. ui:test 2416/2416; cargo test do `tutor-board` e da app; passo `projectTeam` PASS; checklist ao vivo não se aplica (`docs/areas/project.md`) |
+| G5b | Project: o planning poker (PROJ-05) | por fazer (**dono**: como votam várias pessoas) |
 | G6 | Cobertura dos testes: `cargo llvm-cov`, `c8`, `coverage.py`, `go test -cover` (TEST-03) | em PR (`feat/g6-coverage`); tutor-eval 413/413 com o `go` real e substitutos do jest, vitest e coverage.py; ui:test 2408/2408 sem diff de golden; e2e `testing` alargado (corre no CI) e o ecrã visto num browser; passo `testRuns` do auto-teste escrito e por correr. O `c8` não entra: os runners de JS trazem a cobertura deles |
 | G7 | Testes: `cargo nextest`, etiquetas, os artefactos do Playwright, e a repetição pelo vigia de ficheiros do backend (TEST-02) | em PR (duas: ferramentas e vigia de ficheiros): tutor-eval 422/422, com o Playwright 1.66 real (sem browser); ui:test 2414/2414 sem diff de golden; e2e `testing` alargado (corre no CI) e o ecrã visto num browser; o passo `testRuns` do auto-teste vê o runner e a recusa do `test_artifact`, por correr; o nextest e o `pytest -m` só com texto de exemplo |
 | G8 | Latências dos benchmarks: `criterion`, `go test -bench`, `k6` | em PR (`feat/g8-benchmarks`); tutor-eval 418/418, com o `go` e o criterion 0.5 reais; ui:test 2411/2411 sem diff de golden; e2e `testing` alargado (corre no CI) e o ecrã visto num browser; o passo `testRuns` do auto-teste vê o script do k6 e está por correr; o k6 só com a documentação |
-| G9 | Visualizador: a linha temporal das threads, o heap real, o bytecode da JVM, os tokens ligados às linhas (VIZ-03, VIZ-04) | por fazer |
+| G9a | «Under the hood (real)»: os tokens e a árvore sintáctica ligados às linhas, em Rust (`proc_macro2` + `syn`) e Python (`tokenize` + `ast`) (VIZ-03) | em PR (2026-12-23): `tutor-eval syntax` 5/5, `hood.test.ts`, passo `hoodSyntax` do auto-teste |
+| G9b | O bytecode da JVM (`javap -c`) — provar numa máquina com um JDK | por fazer |
+| G9c | A linha temporal das threads (VIZ-04) | por fazer |
+| G9d | O grafo de heap real (estender os traçadores) | por fazer |
 | G10 | Flame graph com o `perf` | por fazer (**dono**: autorizar o `perf` na máquina) |
 | G11 | Logs ao vivo das clouds; Pulumi, CDK e o `what-if` do Azure (OPS-02) | por fazer (**dono**: contas reais) |
 
