@@ -161,7 +161,8 @@ describe("the guest mirrors only the shared tabs", () => {
     msg({ t: "snap", name: "proj", branch: "main", files: { [R + "a.rs"]: "a" }, orig: {}, driver: "host" });
     await flush();
     const said: string[] = [];
-    w.log = (_src: string, m: string) => said.push(m);
+    const { services } = await import("../src/app/services"); // U7p20: o `log` saiu do window
+    services.shell!.log = (_src: string, m: string) => { said.push(m); };
     // one file whose content is not text: nothing of the sync applies (before, "b.rs" became an object in the editor)
     msg({ t: "files", set: { [R + "a.rs"]: "changed", [R + "b.rs"]: { evil: 1 } }, del: [] });
     // a terminal line that is not text, and a frame that is not an image

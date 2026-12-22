@@ -66,9 +66,10 @@ describe("com pasta (desktop)", () => {
     expect(w.SD).toEqual({ nodes: [], edges: [] });
   });
 
-  it("um studio.json inválido abre vazio e diz porquê", () => {
+  it("um studio.json inválido abre vazio e diz porquê", async () => {
     w.FS[P()] = { content: "{oops", orig: null };
-    const log = vi.spyOn(w, "log");
+    const { services } = await import("../src/app/services"); // U7p20: o `log` saiu do window
+    const log = vi.spyOn(services.shell!, "log");
     expect(SM.loadSD()).toEqual({ nodes: [], edges: [] });
     expect(log).toHaveBeenCalledWith("studio", expect.stringMatching(/is not a valid design/));
   });

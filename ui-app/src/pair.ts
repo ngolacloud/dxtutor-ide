@@ -15,6 +15,7 @@ import type { Invoker } from "./platform/tauri/core";
 import { pairClient } from "./platform/tauri/pair";
 import { shellClient } from "./platform/tauri/shell";
 import { appClient } from "./platform/tauri/app";
+import { log } from "./core"; /* U7p20: sem o import, o try/catch do `say` engolia o ReferenceError */
 import { bus } from "./app/bus";
 import { registerActions } from "./app/actions";
 import { tabMarks } from "./app/tab-marks";
@@ -152,7 +153,6 @@ declare global {
   var openPath: (p: string, line?: number) => void;
   var writeFile: (p: string, content: string) => void;
   var toast: (m: string) => void;
-  var log: (src: string, msg: string) => void;
   var run: (raw?: string) => unknown;
   var PAIR: PairState;
   var __TAURI__: TauriFull | undefined;

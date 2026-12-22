@@ -60,8 +60,9 @@ export interface Services {
   /** abrir o Studio (features/studio.ts), da ponte do Co-Dev e das tarefas (U7h) */
   studio: Pick<typeof Studio, "openStudio" | "TECH" | "KIND" | "isApp" | "sl">;
   /** o layout (features/shell.ts): o boot, os separadores e a ponte do Co-Dev (U7h); a navegação de painéis, de
-   *  quem avalia antes do shell e do despachante partilhado das acções da moldura (U7p17) */
-  shell: Pick<typeof Shell, "hydrate" | "setVar" | "badges" | "getVar" | "goPane" | "toggleSide" | "togglePanel" | "setPanelTab">;
+   *  quem avalia antes do shell e do despachante partilhado das acções da moldura (U7p17); o `log` do canal Output,
+   *  que o `core.ts` dá a toda a gente (U7p20) */
+  shell: Pick<typeof Shell, "hydrate" | "setVar" | "badges" | "getVar" | "goPane" | "toggleSide" | "togglePanel" | "setPanelTab" | "log">;
   /** fechar os menus (features/menus.ts): o boot, a paleta e o shell (U7h) */
   menus: Pick<typeof Menus, "closeMenus" | "buildMenubar">;
   /** a paleta de comandos (features/palette.ts, U7p19): as pontes do debug, do scm, do Co-Dev, do quadro e do Ops, o

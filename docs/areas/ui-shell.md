@@ -258,7 +258,11 @@ O `goPane`, o `toggleSide`, o `togglePanel` e o `setPanelTab` são da `features/
 - **avalia antes** → `services.shell!.goPane(…)`, **no acto** (o `run.ts`, o `stack.ts`, o `learn.ts`, o `scm.ts`, o
   `infra.ts` e as pontes do debug, do scm, do Co-Dev, da infra, do quadro, do testing e do codebase).
 
-Fica publicado só o `log` (o canal Output), que dezenas de ficheiros chamam por nome livre — fatia própria.
+O `log` (o canal Output) saiu na U7p20 e o shell já não publica nada. Importa-se SEMPRE do `core.ts`, avalie-se antes ou
+depois: é ele que o lê no acto no `services.shell`, e é aí que um teste o troca (`vi.spyOn(services.shell!, "log")`).
+
+**GOTCHA-log-calado:** o `say` do `pair.ts` e o do `platform/desktop/context.ts` chamam o `log` dentro de um `try/catch`
+vazio: um `log` que deixe de existir não dá erro, as mensagens é que desaparecem. O passo `outputDoor` prova-o na app.
 
 **GOTCHA-porta-trocável:** o `app/chrome-actions.ts` resolve os quatro pelo **registo**, não por import, mesmo
 avaliando depois. É de propósito: é o despachante partilhado dos botões da moldura, e é o `services.shell` que o
