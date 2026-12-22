@@ -33,7 +33,8 @@ chat; 4: pré-visualização localhost e quotas).
 - **Pelo editor (W4, `tutor_agent::acp`, `src-tauri/src/acp_host.rs`):** um agente que fala o Agent Client Protocol
   (o `AgentSpec.acp` do catálogo: `gemini --acp`, `opencode acp`, os adaptadores `claude-agent-acp` e `codex-acp`; o Aider
   não) corre sem terminal, na pasta aberta (nunca numa worktree). O cliente anuncia `fs.readTextFile`/`fs.writeTextFile` e
-  nenhum terminal; cada `fs/write_text_file` é diffado contra o disco pelo MESMO `HunkTracker` do Co-Dev, vai ao
+  nenhum terminal (ADR-0010 A3: medido a 2026-12-22, nenhum adaptador do catálogo chama `terminal/create`: os comandos
+  correm na shell do agente e o separador e o primeiro aviso do Co-Dev dizem-no); cada `fs/write_text_file` é diffado contra o disco pelo MESMO `HunkTracker` do Co-Dev, vai ao
   `acp://event` (`{run, kind: update|hunk|permission}`) e a UI dá-o à revisão de hunks do editor como a sessão `acp:<run>`
   (`codev/index.ts::externalHunks`: as decisões voltam ao `agents_acp_review`, nunca ao backend do Co-Dev); só os blocos
   aceites são escritos e o agente recebe erro quando nem tudo foi aceite. Fora da pasta, recusado. O `why` é o que o agente
