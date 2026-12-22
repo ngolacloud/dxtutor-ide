@@ -23,6 +23,14 @@
 //!   whole, and when the call ends the file is checked against what was accepted
 //!   ([`EditorWrites::finish_edit`]).
 //!
+//! - **No terminal** (ADR-0010 A3, measured on 2026-12-22 by reading the published packages): none of the
+//!   catalogue's adapters calls `terminal/create` — `@agentclientprotocol/claude-agent-acp` 0.119.1 runs
+//!   Claude Code's own Bash, `@google/gemini-cli` 0.74.1 (`--acp`) reads only `clientCapabilities.fs`, and
+//!   `@agentclientprotocol/codex-acp` 2.16.1 runs the commands in Codex and reports them as display terminals
+//!   (`_meta.terminal_info`/`terminal_output`). Offering `terminal` would change nothing they do, so it stays
+//!   `false` and the UI says the commands run in the agent's own shell; a command it asks permission for
+//!   is answered by the person ([`Host::request_permission`]).
+//!
 //! What this does NOT cover (said in the audit): an agent that runs a shell command writes with it (the
 //! client offers no terminal, so the agent runs it itself), and an agent that writes the disk directly
 //! without asking (its own settings may allow edits without a question): the host says so when such an
@@ -274,8 +282,8 @@ impl Client {
         )
     }
 
-    /// `initialize`: the client reads and writes files for the agent (no terminal). Refuses another
-    /// major version of the protocol.
+    /// `initialize`: the client reads and writes files for the agent (no terminal: no adapter of the
+    /// catalogue uses it, see the module's notes). Refuses another major version of the protocol.
     pub fn initialize(&self) -> Result<Value, String> {
         let r = self.request(
             "initialize",

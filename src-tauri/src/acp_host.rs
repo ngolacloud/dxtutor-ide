@@ -16,8 +16,9 @@
 //!   disk; a change whose row cannot be written is refused.
 //! - **Other permissions** (`session/request_permission`) go to the person ([`permission`]); the run never
 //!   answers "always" by itself. Stopping a run refuses whatever was still waiting.
-//! - What the agent writes with its own shell is NOT covered (the client offers no terminal): the agent is
-//!   the vendor's program with the person's credentials, outside dxtutor's sandbox — the UI says so.
+//! - What the agent writes with its own shell is NOT covered (the client offers no terminal, and no adapter of
+//!   the catalogue would use one: ADR-0010 A3, [`tutor_agent::acp`]): the agent is the vendor's program with
+//!   the person's credentials, outside dxtutor's sandbox — the tab and the Co-Dev's first notice say so.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
