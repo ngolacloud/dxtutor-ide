@@ -48,7 +48,10 @@ chat; 4: pré-visualização localhost e quotas).
   inteiro, senão é uma permissão simples): tudo aceite = `allow_once`, um bloco recusado recusa a edição inteira (o agente
   escreve-a toda de uma vez); quando a chamada acaba, `finish_edit` confere o disco (`hunk_applied`; outra coisa =
   `hunk_stale` + aviso `notice` `edit_differs`), e uma edição que acabou sem ninguém ser perguntado (as definições do
-  agente deixam) é dita (`notice` `edit_unreviewed`). **O que a shell do próprio agente escreve (2026-12-22, ADR-0010 A2d):** o estado da
+  agente deixam) é dita (`notice` `edit_unreviewed`). **GOTCHA:** o pedido de permissão é uma actualização da chamada já
+  anunciada e pode não repetir o que ela disse (o `codex-acp` 2.17.0 só põe o `diff` no `tool_call`): o
+  `RunHost::whole_call` completa-o com o anúncio antes do `edit_of`. Uma edição de vários ficheiros numa só chamada
+  continua a ser uma permissão simples. **O que a shell do próprio agente escreve (2026-12-22, ADR-0010 A2d):** o estado da
   árvore (`bash_review::Before`) guarda-se quando uma chamada `execute` é anunciada (`tool_call`) e outra vez quando pede permissão; quando
   acaba (`completed`/`failed`), cada ficheiro de texto que mudou é reposto e proposto em blocos pelo mesmo `EditorWrites`
   (a revisão diz «mudou X pela shell (comando)»), espera-se a decisão no fio que lê o agente (o pedido seguinte dele fica à
