@@ -91,8 +91,8 @@ metric "handlers inline on*=\"…\" (U5)" 0 0 \
   "$(grep -rhoE '[[:space:]]on(click|dblclick|change|input|keydown|keyup|submit|mousedown|mouseup|contextmenu|blur|focus|dragstart|dragover|dragleave|drop|load|error)=\\?["'"'"']' "$SRC" "$UI/index.html" | count)"
 # ADR-0012 B6: atributos `style="…"` no markup que a app desenha. A 0, o CSP passa a `style-src 'self'`. Um valor fixo é
 # uma classe (da feature, ou `u-*` do app/styles/util.css); um calculado põe-se no elemento (`el.style.x = …`, que o CSP
-# deixa). B6a (2026-12-21): o Studio de arquitectura (338 → 291).
-metric "atributos style=\"…\" no markup (B6)" 291 0 \
+# deixa). B6a (2026-12-21): o Studio de arquitectura (338 → 291). O pane e o grafo do scm à GitLens (2026-12-22): 291 → 281.
+metric "atributos style=\"…\" no markup (B6)" 281 0 \
   "$({ grep -rhoE '[ `]style="' "$SRC" --include=*.ts; grep -oE ' style="' "$UI/index.html"; } | count)"
 # o CSP da app desktop sem 'unsafe-inline' no script-src (U5e): os handlers inline voltariam a ser precisos
 metric "script-src com 'unsafe-inline' no CSP (U5)" 0 0 \

@@ -105,6 +105,36 @@ página. Uma área nova que precise de git ganha um comando `git_*`. Passaram:
 - Testes: `cargo test -p tutor-eval gitwork::opened gitwork::graph git::tests` (repositórios reais) e os passos `open`,
   `graph`, `commit`, `gitflow`, `merge3`, `scm` e `scmPaneButtons` do auto-teste.
 
+### O pane e o grafo à GitLens (2026-12-22)
+
+Pedido do dono: o Source Control no estilo de um GitLens avançado. O markup do pane saiu do `renderScmPane` para
+**`ui/pane-view.ts`** (puro: recebe o modelo que o `features/scm.ts` monta e devolve HTML; sem `window`). O que mudou:
+
+- **Cartão do repositório** (`.sc-repo`): o ramo numa etiqueta, o upstream com `↑`/`↓` (ícones `arrow-up`/`arrow-down`)
+  e os botões Fetch/Pull/Push (a mesma `sync.run` do Commit Graph, com aprovação), o projecto, «último commit há …» e as
+  alterações. O upstream vem das refs do grafo (`setPaneTrack`, ligado em `graph-screen.ts`): no desktop com repositório
+  o pane pede o `git_refs` uma vez e redesenha quando chegam (não enquanto se escreve a mensagem). No browser e nos
+  goldens não há upstream: o cartão mostra só o ramo.
+- **Secções que recolhem** (`scm-sec`, `aria-expanded`), com contagem e acções ao passar: «tudo para o stage»
+  (`scm-stage-all`) e «tirar tudo» (`scm-unstage-all`) — só chamam o `stage` de cada ficheiro, sem regra nova.
+- **Ficheiros**: selo do estado (`M`/`U` num quadrado), o «+n −n» das linhas (`domain/status.ts::lineDelta`, por
+  multiconjunto de linhas, O(n), sem LCS — exacto quando as linhas não se repetem) e ícones em vez dos glifos `↗ ↶ + −`.
+- **Ramos** com a cor da lane e HEAD; **commits** num carril de grafo (ponto da lane, merge oco, o primeiro com anel),
+  iniciais com cor por autor (`avatarOf`, 8 cores), data relativa pelo catálogo (`ago`, «1 d ago»/«há 1 d»), etiquetas
+  de ramos e tags, e um **cartão ao passar** (autor, data, mensagem inteira, hash, refs).
+- **Commit Graph**: as etiquetas ganham ícone (ramo, remoto, tag), a linha seleccionada a barra da sua lane, as iniciais a
+  cor do autor, a barra lateral um cabeçalho mais limpo. Os textos das etiquetas ficaram iguais (`● develop`, `↓2`).
+- **Nenhum `style=` novo**: as cores das lanes e dos autores são classes (`ln-0…6`, as do `LANE`, e `av-0…7`); saíram os
+  `style=` das linhas de ramo/commit do pane, da mini-timeline (`.sc-tl`) e o `--c`/`background` das etiquetas e
+  iniciais do grafo. Ícones novos no `P` do `boot.ts`: `minus`, `discard`, `tag`, `commit`, `stash`, `arrow-down`
+  (`minus` e `commit` na lista `THIN` do `icons:check`).
+- **Teclado**: as linhas de ficheiro, ramo e commit têm `role="button"` e `tabindex="0"`; o `ui/actions.ts` corre a acção
+  de clique com Enter/Espaço quando o foco está NA linha (nunca num botão dentro dela).
+- **Goldens regenerados de propósito**: os 4 do pane com repositório (`scm.golden.test.ts`: develop, staged, feature/,
+  main). Os 2 sem repositório (`scm.norepo`) não mudaram. Testes que mudaram por decisão: `i18n.catalogs` (o «✓» do
+  botão é um ícone, o texto é «Commit em …») e `scm.git-extras` (o pane do desktop lê também o `git_refs`). Novo:
+  `tests/scm.pane.test.ts` (`lineDelta`, cores, secções, stage de tudo, teclado).
+
 ## A IA nas acções git (fase 7a, `src-tauri/src/git_ai.rs`, `features/scm`, 2026-12-06)
 
 Fase 7 (Orca/Cursor/T3 só como referência), partida em duas: a 7a (esta) e a 7b (o «Create PR» do Source Control, com

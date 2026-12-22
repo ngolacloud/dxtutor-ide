@@ -101,6 +101,12 @@ export const GIT_MESSAGES = {
     prScope: "{b} → {base} on {r} · {n} commit(s)", prApprove: "Push {b} and open a pull request into {base}", prApproveDraft: "Push {b} and open a draft pull request into {base}",
     prOpened: "Pull request #{n} opened.", prOpenedMasked: "Pull request #{n} opened ({m} secret(s) masked in the text).", prFailed: "The pull request was not created: {e}",
     createPr: "Create pull request", lpNew: "New pull request…",
+    paneChanges: "{n} changed", paneLastCommit: "last commit {when}", paneNoCommits: "No commits yet.", paneCommitTo: "Commit to {branch}",
+    paneCommitStagedTo: "Commit staged to {branch}", paneStageAll: "Stage all changes", paneUnstageAll: "Unstage all", paneCollapse: "Collapse or expand {s}",
+    paneSwitchTo: "Switch to {b}", paneHeadTip: "You are here (HEAD)", paneAdded: "{n} line(s) added", paneRemoved: "{n} line(s) removed",
+    "paneSt-M": "Modified", "paneSt-U": "New file, not tracked yet", paneMerge: "merge", paneOpenInGraph: "Show in the commit graph",
+    paneAhead: "{n} commit(s) to push", paneBehind: "{n} commit(s) to pull", paneInSync: "In sync with {u}", paneNoUpstream: "No upstream yet",
+    paneBranchAt: "at {h} · {when}", paneShowAll: "All {n} commits in the graph",
   },
   ptAO: {
     composerTitle: "Commit Composer", composerLede: "As tuas alterações como rascunhos de commit: acaba cada mensagem, muda ficheiros de rascunho ou deixa-os de fora, e faz os commits por ordem (cada um só com os seus ficheiros; dá para desfazer).",
@@ -200,6 +206,12 @@ export const GIT_MESSAGES = {
     prScope: "{b} → {base} em {r} · {n} commit(s)", prApprove: "Enviar {b} e abrir um pull request para {base}", prApproveDraft: "Enviar {b} e abrir um pull request rascunho para {base}",
     prOpened: "Pull request #{n} aberto.", prOpenedMasked: "Pull request #{n} aberto ({m} segredo(s) mascarado(s) no texto).", prFailed: "O pull request não foi criado: {e}",
     createPr: "Criar pull request", lpNew: "Novo pull request…",
+    paneChanges: "{n} alterados", paneLastCommit: "último commit {when}", paneNoCommits: "Ainda sem commits.", paneCommitTo: "Commit em {branch}",
+    paneCommitStagedTo: "Commit do stage em {branch}", paneStageAll: "Pôr todas as alterações em stage", paneUnstageAll: "Retirar tudo do stage", paneCollapse: "Recolher ou expandir {s}",
+    paneSwitchTo: "Mudar para {b}", paneHeadTip: "Estás aqui (HEAD)", paneAdded: "{n} linha(s) acrescentada(s)", paneRemoved: "{n} linha(s) tirada(s)",
+    "paneSt-M": "Modificado", "paneSt-U": "Ficheiro novo, ainda não seguido", paneMerge: "merge", paneOpenInGraph: "Mostrar no grafo de commits",
+    paneAhead: "{n} commit(s) por enviar", paneBehind: "{n} commit(s) por receber", paneInSync: "Em dia com {u}", paneNoUpstream: "Ainda sem upstream",
+    paneBranchAt: "em {h} · {when}", paneShowAll: "Os {n} commits no grafo",
   },
 } satisfies Messages<string>;
 export type GitKey = keyof typeof GIT_MESSAGES.en;
