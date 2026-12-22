@@ -30,8 +30,8 @@ export const files = (): Record<string, { content: string; orig: string | null }
 export const currentTabId = (): string | null => window.cur;
 export interface ReviewTab { id?: string; title?: string; kind?: string; path?: string }
 export const tabOf = (id: string | null): ReviewTab | null => services.tabs!.tabOf(id) ?? null;
-export const short = (p: string): string => window.short(p);
-export const extOf = (p: string): string => G.extOf(p);
+export const short = (p: string): string => services.workspace!.short(p);
+export const extOf = (p: string): string => services.workspace!.extOf(p);
 /* U7p16a: o scm avalia DEPOIS desta feature (46 contra 44), por isso vem pelo registo, no acto */
 export const changes = (): string[] => services.scm!.changes();
 /* Rest-tuple: `openTab(t)` tem de chegar ao monólito como UM argumento, não
@@ -62,7 +62,7 @@ export const selLine = (): number => {
 /** Realce de uma linha (o `hlLine` do editor, de `features/syntax.ts`). */
 export { hlLine } from "../../syntax";
 /** Escreve um ficheiro do workspace pelo editor (o autosave do desktop leva-o ao disco). */
-export const writeFile = (p: string, content: string): void => window.writeFile(p, content);
+export const writeFile = (p: string, content: string): void => services.workspace!.writeFile(p, content);
 /** Há um modelo pronto: no desktop, o amostrador real e algum provider ligado; no browser, o Claude ao vivo. */
 export const aiReady = (): boolean => {
   if (!G.SAMPLE) return false;

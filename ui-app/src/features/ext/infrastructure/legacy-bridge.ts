@@ -47,9 +47,9 @@ export const openTab = (...args: [t: OpenTabArg, act?: boolean]): void => servic
 
 /* ───── editor / diagnósticos / contexto de projecto ───── */
 export const paintEd = (path: string): void => services.editor!.paintEd(path);
-export const extOf = (path: string): string => G.extOf(path);
+export const extOf = (path: string): string => services.workspace!.extOf(path);
 export const projectContext = (): Array<[string, string]> => services.infra!.projectContext() as Array<[string, string]>;
-export const refresh = (...args: [fromEd?: boolean, force?: boolean]): unknown => window.refresh(...args);
+export const refresh = (...args: [fromEd?: boolean, force?: boolean]): unknown => services.workspace!.refresh(...args);
 
 /* (as acções que os comandos do catálogo fixo disparavam saíram com ele — ADR-0006, R6b) */
 

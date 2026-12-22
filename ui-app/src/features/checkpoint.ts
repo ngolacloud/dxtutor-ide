@@ -44,7 +44,7 @@ export function restoreCkpt(id: number, silent?: boolean): void {
   const el = $("#st-branch-l");
   if (el) el.textContent = BRANCH;
   STAGED.clear();
-  refresh(false, true);
+  services.workspace!.refresh(false, true);
   services.terminal!.termRefreshPrompt();
   log("checkpoint", "restaurado: " + c.label);
   if (!silent) toast("Restaurado: " + c.label);

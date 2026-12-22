@@ -74,7 +74,7 @@ export const agents = (): Record<string, { n: string; col: string }> => services
 
 /* ───── helpers de apresentação do monólito (ícone/caminho curto/tempo relativo) ───── */
 export const fIcon = (path: string): string => services.explorer!.fIcon(path);
-export const short = (path: string): string => G.short(path);
+export const short = (path: string): string => services.workspace!.short(path);
 export const rel = (t: number): string => relCore(t);
 
 /* ───── navegação / separadores / paleta / terminal / refresh ───── */
@@ -84,7 +84,7 @@ export interface OpenTabArg { id: string; title?: string; kind?: string; path?: 
    fixam a aridade exacta das chamadas). */
 export const openTab = (...args: [t: OpenTabArg, act?: boolean]): void => services.tabs!.openTab(...args);
 export const palette = (pre: string, cfg?: PalCfg): void => services.palette!.open(pre, cfg);
-export const refresh = (...args: [fromEd?: boolean, force?: boolean]): unknown => G.refresh(...args);
+export const refresh = (...args: [fromEd?: boolean, force?: boolean]): unknown => services.workspace!.refresh(...args);
 export const termRefreshPrompt = (): void => services.terminal!.termRefreshPrompt();
 
 /* ───── registo de panes (RP.scm re-render disparado por stage) ───── */

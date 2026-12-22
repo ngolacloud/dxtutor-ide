@@ -6,6 +6,7 @@
    hover e F12), e grava o relatório. Era a função `selftest` do bridge.ts, verbatim (os passos
    `lsp-*` e os do ADR-0006 vieram depois). */
 
+import { writeFile } from "../../features/workspace";
 import { openPath, show, closeTab } from "../../features/tabs";
 import type { DesktopContext } from "./context";
 import { desktopPorts } from "../../app/desktop";
@@ -201,6 +202,26 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     closeTab("tabs-door"); show(before);
     const out = { noGlobals: !left.length, byImport, away, fromDiff, fromProblem, back: W.cur === before };
     if (Object.values(out).some(v => !v)) throw new Error("tabs door: " + JSON.stringify({ ...out, left }));
+    return out;
+  });
+  /* U7p22 do ADR-0011: o `writeFile`, o `refresh`, o `extOf` e o `short` saíram do window. Na app real, um ficheiro escrito
+     pelo import aparece no explorador, e o botão «refresh» da moldura (pelo registo) volta a desenhá-lo. */
+  await step("workspaceDoor", async () => {
+    const W = window as unknown as Record<string, unknown>, WS = services.workspace!;
+    const left = ["writeFile", "refresh", "extOf", "short"].filter(n => W[n] !== undefined);
+    const key = (W.ROOT as string) + "workspace-door.md";
+    const shown = () => (document.getElementById("pane-explorer")?.textContent ?? "").includes("workspace-door.md");
+    writeFile(key, "# door\n");
+    const byImport = FS[key]?.content === "# door\n" && shown();
+    delete FS[key];
+    const btn = document.querySelector<HTMLElement>('#pane-explorer [data-ic="refresh"]');
+    btn?.click();
+    let byButton = false;
+    for (let i = 0; i < 30 && !byButton; i++) { byButton = !!btn && !shown(); if (!byButton) await new Promise(r => setTimeout(r, 100)); }
+    if (FS[key]) delete FS[key];
+    WS.refresh(false, true);
+    const out = { noGlobals: !left.length, byImport, byButton, extOf: WS.extOf(key) === "md", short: WS.short(key) === "workspace-door.md", clean: !shown() };
+    if (Object.values(out).some(v => !v)) throw new Error("workspace door: " + JSON.stringify({ ...out, left }));
     return out;
   });
   await step("outputDoor", async () => {

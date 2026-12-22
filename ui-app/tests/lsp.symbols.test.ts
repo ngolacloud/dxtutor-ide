@@ -5,7 +5,7 @@ import { filterSymbols, flattenSymbols, kindLabel, type SymbolEntry } from "../s
 import { makeLspClient } from "../src/features/lsp/application/lsp-client";
 import type { EditorPort, LspPort, WorkspacePort } from "../src/features/lsp/application/ports";
 import { bindSymbolHooks } from "../src/features/lsp/ui/symbol-hooks";
-import { bootApp, tabs } from "./harness";
+import { bootApp, tabs, workspaceApi } from "./harness";
 
 const r = (line: number, character: number, endChar = character + 3) => ({ start: { line, character }, end: { line, character: endChar } });
 
@@ -242,7 +242,7 @@ describe("símbolos — Outline pela porta desktopPorts.outline", () => {
       symbols: async (p: string) => (asked.push(p), [{ k: "class", n: "Util", line: 1, d: 0 }, { k: "method", n: "add(int, int)", line: 4, d: 1 }]),
     };
     const key = w.ROOT + "src/Util.java";
-    w.writeFile(key, "class Util {\n\n\n  static int add(int a, int b) { return a + b; }\n}\n");
+    workspaceApi().writeFile(key, "class Util {\n\n\n  static int add(int a, int b) { return a + b; }\n}\n");
     tabs().openPath(key);
     expect(outline().textContent).toMatch(/Reading the symbols/);
     await vi.advanceTimersByTimeAsync(450);
@@ -254,7 +254,7 @@ describe("símbolos — Outline pela porta desktopPorts.outline", () => {
     const asked: string[] = [];
     desktopPorts.outline = { covers: (p: string) => p.endsWith(".java"), symbols: async (p: string) => (asked.push(p), null) };
     const key = w.ROOT + "src/Util.java";
-    w.writeFile(key, "class Util {}\n");
+    workspaceApi().writeFile(key, "class Util {}\n");
     tabs().openPath(key);
     await vi.advanceTimersByTimeAsync(450);
     expect(asked).toEqual([key]);

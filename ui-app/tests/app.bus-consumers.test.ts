@@ -2,7 +2,7 @@
 // qualquer sítio (aqui directamente no window, como o monólito faz) actualiza a barra de
 // estado, o compositor e o chip de contexto, sem ninguém chamar updateAgentUI/ctxPill.
 import { beforeEach, expect, it } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, workspaceApi } from "./harness";
 
 let w: Window & Record<string, any>;
 let AS: any; // eslint-disable-line @typescript-eslint/no-explicit-any — o agentStore da cadeia do bootApp (U7i)
@@ -58,14 +58,14 @@ it("refresh() emite workspace:changed (quem decorava o refresh subscreve agora)"
   const { bus } = await import("../src/app/bus");
   const seen: Array<{ fromEditor: boolean; force: boolean }> = [];
   bus.on("workspace:changed", (p) => seen.push(p));
-  w.refresh();
-  w.refresh(true, true);
+  workspaceApi().refresh();
+  workspaceApi().refresh(true, true);
   expect(seen).toEqual([
     { fromEditor: false, force: false },
     { fromEditor: true, force: true },
   ]);
   // writeFile chama o refresh → o mesmo sinal
-  w.writeFile(w.ROOT + "notes/u3c.md", "olá");
+  workspaceApi().writeFile(w.ROOT + "notes/u3c.md", "olá");
   expect(seen.length).toBe(3);
 });
 

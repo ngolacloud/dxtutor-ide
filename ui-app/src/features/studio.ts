@@ -90,7 +90,7 @@ export let SLINK:string|null=null;
 /* o nó seleccionado: só este módulo o lê (U7o — era window.SSEL) */
 let SSEL:string|null=null;
 let SCLICK:{id:string|null,t:number}={id:null,t:0};const NW=152,NH=58;
-const saveSD=()=>{ if (hasFolder()) writeFile(P_STUDIO(), JSON.stringify(SD, null, 2) + '\n'); else LS.set('studio4', SD); };
+const saveSD=()=>{ if (hasFolder()) services.workspace!.writeFile(P_STUDIO(), JSON.stringify(SD, null, 2) + '\n'); else LS.set('studio4', SD); };
 /* outra pasta aberta: o desenho é o dela */
 document.addEventListener('dx:workspace', () => { SD = loadSD(); SSEL = null; SLINK = null; services.tabs!.rerender('studio'); });
 export function openStudio(){services.tabs!.openTab({id:'studio',title:'Studio',kind:'studio'});}

@@ -32,6 +32,11 @@ type TabsApi = NonNullable<typeof import("../src/app/services").services.tabs>;
 let TABS: TabsApi | undefined;
 export const tabs = (): TabsApi => TABS!;
 
+/** O mesmo para o workspace (`services.workspace`: `writeFile`, `refresh`, `extOf`, `short`), fora do `window` desde a U7p22. */
+type WorkspaceApi = NonNullable<typeof import("../src/app/services").services.workspace>;
+let WORKSPACE: WorkspaceApi | undefined;
+export const workspaceApi = (): WorkspaceApi => WORKSPACE!;
+
 export async function bootApp(): Promise<typeof window> {
   vi.resetModules();
   // a língua da interface volta ao inglês em cada arranque (o window persiste entre testes do mesmo ficheiro)
@@ -49,7 +54,7 @@ export async function bootApp(): Promise<typeof window> {
   (await import("../src/features/scm")).gitInit();
   applySampleHistory(w); // o histórico do projecto-exemplo + espelho ligado, como se a pasta fosse um repo (ADR-0006, R1d)
   applySampleDesign(w); // o desenho do Studio do projecto-exemplo é dado de teste (ADR-0006, R6a)
-  TABS = (await import("../src/app/services")).services.tabs;
+  ({ tabs: TABS, workspace: WORKSPACE } = (await import("../src/app/services")).services);
   return window;
 }
 

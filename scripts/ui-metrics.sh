@@ -86,7 +86,8 @@ facade_writes() {
 # U7p20 (2026-12-22): o `log` do canal Output saiu (81 → 80) e o `features/shell.ts` deixou de publicar.
 # U7p16b (2026-12-22): o `commit`, o `checkout`, o `gfStart`, o `gfFinish`, o `stOf` e o `openGraph` do scm saíram (80 → 74).
 # U7p21 (2026-12-22): o `openTab`, o `openPath`, o `tabOf` e o `show` dos separadores saíram (74 → 70).
-metric "globais publicadas no window (U3/U4/U7)" 70 0 \
+# U7p22 (2026-12-22): o `writeFile`, o `refresh`, o `extOf` e o `short` do workspace saíram, e o `cur` que ele escrevia lê-se do store (70 → 65).
+metric "globais publicadas no window (U3/U4/U7)" 65 0 \
   "$(( $(window_assigns) + $(published_names) + $(surface_names) + $(facade_writes) ))"
 # só atributos de verdade (o valor abre com aspas, escapadas ou não): a prosa — p.ex. o achado da
 # revisão «<img src=x onerror=…>» — não conta (U5e)
