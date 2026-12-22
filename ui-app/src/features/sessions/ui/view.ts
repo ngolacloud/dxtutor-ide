@@ -1,6 +1,7 @@
 /* Sessões — a vista: o markup do `#pane-sessions` (projecto → checkout → conversa/agente) e o contador da barra de
    actividade. Os cliques vão pelo despachante partilhado (`sessions:*`, `data-on`). Sem window (regra A8). */
 
+import { openFolderButton } from "../../../app/open-folder";
 import { esc } from "../../../core";
 import type { Checkout, Group, Item } from "../domain/tree";
 import type { SessionsView } from "../application/sessions-service";
@@ -40,7 +41,7 @@ export function renderSessions(v: SessionsView | null, t: T, header: (title: str
     (v?.canStartAgent ? `<button title="${esc(t("startAgent"))}" data-action="sessions:startAgent">＋</button>` : "") +
     (v ? `<button class="${v.activeOnly ? "on" : ""}" title="${esc(v.activeOnly ? t("allItems") : t("activeOnly"))}" data-action="sessions:filter">◉</button>` : "");
   const head = header(esc(t("title")), acts);
-  if (!v || !v.groups.length) return head + `<div class="sections"><div class="sec-empty">${esc(t("noFolder"))}</div></div>`;
+  if (!v || !v.groups.length) return head + `<div class="sections"><div class="sec-empty">${esc(t("noFolder"))}</div>${openFolderButton()}</div>`;
   return head + `<div class="sections sx-tree">${v.groups.map((g) => groupHtml(g, v, t)).join("")}</div>`;
 }
 

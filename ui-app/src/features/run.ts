@@ -11,6 +11,7 @@
 
    Regista o seu pane (`RP.run`, ADR-0004 U4j2) e publica `renderRunPane` no `window` (i18n). */
 
+import { openFolderButton } from "../app/open-folder";
 import { $, hd, svg, esc } from "../core";
 import { RP } from "../app/store/registry";
 import { projectsClient, type ProjectInfo } from "../platform/tauri/projects";
@@ -63,7 +64,7 @@ function renderRunPane(): void {
   const el = $("#pane-run");
   if (!el) return;
   const r = root();
-  if (!r) { el.innerHTML = hd("Run") + `<div class="sections"><div class="sec-empty">${txr("noFolder")}</div></div>`; return; }
+  if (!r) { el.innerHTML = hd("Run") + `<div class="sections"><div class="sec-empty">${txr("noFolder")}</div>${openFolderButton()}</div>`; return; }
   if (state.root !== r) load(r);
   const acts = `<button title="Voltar a detectar os projectos" data-run-refresh="1">${svg("refresh")}</button>`;
   let body: string;

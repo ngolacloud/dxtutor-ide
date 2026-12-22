@@ -10,6 +10,8 @@ Open File, Open Folder, **Clone Git Repository…**, Connect to, PairCode) · Re
 nenhuma pasta) · Walkthroughs (Get started, Build — os antigos cartões —, Co-Dev, Project, PairCode, Quality,
 Learning Track; sem Cloud) e «Show welcome page on startup» (lido pelo `boot`, `domain/progress.ts`).
 
+- **Sem ruído (2026-12-23):** listas sem moldura, ícones neutros, e «New» só quando no máximo dois guias estão por ver. O painel
+  de quem não tem pasta (Explorer, Testing, Run, Infra, Sessions) leva o mesmo botão, `app/open-folder.ts` (`desktop:openFolder`).
 - Cada passo de um walkthrough nomeia uma ACÇÃO (`domain/walkthroughs.ts`); a tabela `STEP` do `index.ts` liga-a
   ao ponto de entrada da feature dona. Nada de código em texto (o `WEL.run` do protótipo fazia eval).
 - O Clone: o backend constrói o comando (`git_clone_plan` → `git -C <pasta> clone -- <url> <nome>`, a mesma
