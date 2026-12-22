@@ -260,3 +260,17 @@ test("C3: the screen: an agent of the person has «Remove» and no installation,
   expect(el.querySelector(".st-missing")!.textContent).toContain(ct("ownMissing"));
   expect(el.querySelectorAll("#agx-own-name, #agx-own-line, [data-action=\"agents:cfg-own-add\"]").length).toBe(3);
 });
+
+test("Gemini and Antigravity each say which Google account they are for, and name the other", async () => {
+  await bootApp();
+  const el = document.createElement("div");
+  const g = gemini();
+  const agy = gemini({ id: "antigravity-cli", label: "Antigravity CLI", program: "agy", acp: { ...g.acp!, program: "agy", args: ["acp"] } });
+  for (const known of [g, agy]) {
+    el.innerHTML = configHtml([{ cli: known, known: {}, state: "missing", testing: false, busy: false }], true, ct);
+    const note = el.querySelector(".agx-note")!.textContent!;
+    expect(note).toMatch(/AI Pro/);
+    expect(note).toMatch(/Code Assist/);
+    expect(note).toContain(known === g ? "Antigravity CLI" : "Gemini CLI");
+  }
+});

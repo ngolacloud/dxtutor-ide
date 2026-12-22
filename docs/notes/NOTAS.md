@@ -3855,7 +3855,7 @@ Mostra cada agente que o dxtutor sabe usar pelo Agent Client Protocol (Claude Co
 
 **Dicas**
 
-- Com uma conta Google pessoal, AI Pro ou AI Ultra, usa o Antigravity CLI: o Gemini CLI só aceita licenças do Gemini Code Assist e chaves de API.
+- Com uma conta Google pessoal (gratuita, AI Pro ou AI Ultra), usa o Antigravity CLI. O Gemini CLI serve para licenças do Gemini Code Assist Standard ou Enterprise e para chaves de API pagas.
 - O Claude Code e o Codex precisam de duas instalações: o programa e o adaptador do protocolo.
 
 **Limites**

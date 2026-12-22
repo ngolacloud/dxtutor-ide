@@ -75,8 +75,15 @@ e do Codex CLI (OpenAI) ainda não foram lidas.
 | Mistral Vibe | `curl -LsSf https://mistral.ai/vibe/install.sh \| bash` | `vibe-acp` | `vibe` | não documentado |
 | goose | `brew install block-goose-cli` | `goose acp` | `goose configure` | não documentado |
 
-- **Gemini:** desde 2026-06-18 a Google só aceita no Gemini CLI licenças do Gemini Code Assist (Standard/Enterprise) e
-  chaves de API; as contas pessoais, AI Pro e AI Ultra passaram para o Antigravity CLI. O ecrã di-lo nos dois.
+- **Gemini ou Antigravity:** a Google anunciou que, a 2026-06-18, o Gemini CLI deixava de servir as contas gratuitas, AI Pro
+  e AI Ultra, que passam para o Antigravity CLI; ficam as licenças do Gemini Code Assist Standard/Enterprise e as chaves de
+  API pagas ([anúncio](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/)). O
+  corpo da página de autenticação do Gemini CLI ainda descreve o AI Pro/Ultra; o aviso no topo dela diz que foi
+  substituído. O ecrã diz em cada um para que conta serve.
+- **Antigravity:** fala ACP sem adaptador ([`agy acp`](https://antigravity.google/docs/cli/acp)). Aceita contas pessoais,
+  Google Workspace, Gemini Enterprise e chaves de API ([entrada](https://antigravity.google/docs/install?tab=cli)). O script
+  põe o `agy` em `~/.local/bin` e corre o `agy install`, que junta essa pasta ao PATH na configuração da shell. O registo do
+  protocolo lança-o com `--process-per-session`, que a documentação não menciona: o dxtutor segue a documentação.
 - **Codex:** o adaptador começa no modo `agent`, em que o Codex se revê a si próprio e não pergunta; o dxtutor passa-o ao
   `read-only`, que pede aprovação para editar (`acp::ASKING_MODES`). Por medir ao vivo (A6).
 - **O modo não é uma escolha do ecrã:** é o que traz as edições ao editor em blocos. Só o modelo e as opções dele
