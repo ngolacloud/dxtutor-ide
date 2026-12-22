@@ -20,6 +20,10 @@ export const projectClient = (inv: Invoker = invoke) => ({
   testIssue: (root: string, key: string, workspace?: string | null): Promise<unknown> =>
     inv<unknown>("project_test_issue", { root, key, ...(workspace && workspace !== root ? { workspace } : {}) }),
   reports: (root: string): Promise<unknown> => inv<unknown>("project_reports", { root }),
+  /** ADR-0018 G5a: the running sprint in one line; `null` without one (no Project is created). */
+  sprint: (root: string): Promise<unknown> => inv<unknown>("project_sprint", { root }),
+  /** ADR-0018 G5a: what each person did since `since` (ms), what they have now, and who pairs with whom. */
+  team: (root: string, since: number): Promise<unknown> => inv<unknown>("project_team", { root, since }),
   /** O prompt exacto com que a issue vai ao Co-Dev (RF-B03): template do projecto ou embutido. */
   /** H2: `workspace` — the open folder the paths of the issue are relative to (the Project's may be inside it). */
   issuePrompt: (root: string, key: string, workspace: string | null = null): Promise<unknown> => inv<unknown>("project_issue_prompt", { root, key, workspace }),

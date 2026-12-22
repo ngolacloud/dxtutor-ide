@@ -200,3 +200,17 @@ details[open]>summary>.pj-chev{transform:rotate(90deg)}
 @container pj (max-width:600px){
   .with-issue .pj-main{display:none}.pj-issue{width:100%;border-left:0}
 }
+
+  /* ADR-0018 G5a: the Daily, «Team & pairs» and the sprint in the status bar */
+  .pj-tm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px;align-items:start}
+  .pj-tm-grid .pj-card-box{margin-bottom:0;min-width:0}
+  .pj-tm-day .pj-sec{margin:10px 0 2px}.pj-tm-day .pj-row{padding:5px 0;flex-wrap:wrap}.pj-tm-day .pj-row .pj-dim{font-size:var(--fs-sm)}
+  .pj-tm-who{display:inline-flex;align-items:center;gap:8px;color:var(--fg-bright)}.pj-tm-who .pj-av{margin-left:0}
+  .pj-tm-blocked{color:var(--red);font-size:var(--fs-sm);padding:2px 0 6px;overflow-wrap:anywhere}
+  .pj-tm-stuck{border-color:var(--red)}
+  .pj-tm-table{width:100%;border-collapse:collapse;font-size:var(--fs-base)}
+  .pj-tm-table th{text-align:left;font-weight:400;color:var(--fg-muted);font-size:var(--fs-sm)}
+  .pj-tm-table th,.pj-tm-table td{padding:6px 8px 6px 0;border-bottom:1px solid var(--border)}
+  .pj-tm-pair{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:7px 0;border-bottom:1px solid var(--border);font-size:var(--fs-base)}
+  .pj-tm-key{background:none;border:0;padding:0;cursor:pointer;color:var(--accent-hover);font:var(--fs-sm) var(--font-mono)}.pj-tm-key:hover{text-decoration:underline}.pj-tm-key.bad{color:var(--red)}
+  #st-sprint.late{color:var(--red)}

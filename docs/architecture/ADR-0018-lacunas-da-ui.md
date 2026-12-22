@@ -25,7 +25,8 @@ que falta. As regras vivem no Rust; a UI nunca compõe um comando que corre.
 | G2 | Quem usa esta função, por cima dela no editor, com o `symbol_relations` que o backend já tem (SCM-02) | por fazer |
 | G3 | Commit Graph: procurar e filtrar; arrastar um ramo para merge ou rebase, com a aprovação do costume (SCM-03). Medir primeiro o que o `scm/graph-screen.ts` já faz | por fazer |
 | G4 | `git bisect` assistido, com o comando de teste do projecto | por fazer |
-| G5 | Project: a sprint na barra de estado, as vistas Daily e Team & pairs, o planning poker (PROJ-05, PROJ-06) | por fazer |
+| G5a | Project: a sprint na barra de estado, as vistas Daily e Team & pairs (PROJ-05, PROJ-06) | em PR (2026-12-23): `tutor_board::project::team`, só leitura e sem migração. ui:test 2416/2416; cargo test do `tutor-board` e da app; passo `projectTeam` PASS; checklist ao vivo não se aplica (`docs/areas/project.md`) |
+| G5b | Project: o planning poker (PROJ-05) | por fazer (**dono**: como votam várias pessoas) |
 | G6 | Cobertura dos testes: `cargo llvm-cov`, `c8`, `coverage.py`, `go test -cover` (TEST-03) | por fazer |
 | G7 | Testes: `cargo nextest`, etiquetas, os artefactos do Playwright, e a repetição pelo vigia de ficheiros do backend (TEST-02) | por fazer |
 | G8 | Latências dos benchmarks: `criterion`, `go test -bench`, `k6` | por fazer |

@@ -827,6 +827,8 @@ pub fn run() {
             board::project_issue,
             board::project_change_sets,
             board::project_reports,
+            board::project_sprint,
+            board::project_team,
             board::project_audit,
             board::audit_record,
             board::test_results_record,

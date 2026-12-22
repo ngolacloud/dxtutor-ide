@@ -10,7 +10,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 7 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
-- [Project](#project) — 18 acções
+- [Project](#project) — 19 acções
 - [Testes](#testes) — 2 acções
 - [Servidor de linguagem (LSP)](#servidor-de-linguagem-lsp) — 13 acções
 - [Escrever código: pares, aspas e indentação automáticos](#escrever-codigo-pares-aspas-e-indentacao-automaticos) — 1 acção
@@ -1353,6 +1353,7 @@ O Project guarda o trabalho da pasta aberta (issues, sprints, releases, relatór
 | [Trabalhar com o Co-Dev no método](#trabalhar-com-o-co-dev-no-metodo) | Project › painel da issue › «Work on it with Co-Dev» |
 | [Co-Devs da sprint](#co-devs-da-sprint) | Project › Planning › cartão da sprint, campo «Co-Devs» |
 | [Plano paralelo](#plano-paralelo) | Project › Planning › cartão da sprint, botão «Parallel plan» |
+| [Daily, Team & pairs e a sprint na barra de estado](#daily-team-pairs-e-a-sprint-na-barra-de-estado) | Barra de estado, ao lado dos testes · Project › Daily · Project › Team & pairs (Scrum, XP e Scrum + XP) |
 | [Burndown, burnup e velocidade](#burndown-burnup-e-velocidade) | Project › Reports (Scrum, XP e Scrum + XP) |
 | [Insights para o gestor](#insights-para-o-gestor) | Project › Reports, painel «Insights» (no topo, em todos os métodos) |
 | [Verificações obrigatórias](#verificacoes-obrigatorias) | Project › Settings › «Mandatory checks» |
@@ -1621,6 +1622,36 @@ Mostra como as issues Ready da sprint se repartiriam pelos Co-Devs: uma coluna p
 - Fases seguintes: uma sessão por Co-Dev, uma worktree e ficheiros reservados por Co-Dev, o revisor que integra num worktree temporário só com os testes a passar, e a autonomia delegada com PRs.
 
 <sub>Cobre: `pj-sprint-plan`, `pj-plan-close`</sub>
+
+### Daily, Team & pairs e a sprint na barra de estado
+
+**Onde:** Barra de estado, ao lado dos testes · Project › Daily · Project › Team & pairs (Scrum, XP e Scrum + XP)
+
+A barra de estado mostra a sprint a decorrer: o nome, os dias que faltam e os pontos feitos (ou as issues, sem estimativas). O «Daily» mostra, por pessoa, o que terminou e o que avançou desde o último dia útil, o que tem em curso e o que vem a seguir, com as issues bloqueadas no topo. A «Team & pairs» mostra o que cada pessoa tem em curso, os pontos da sprint, quem trabalha com quem e quem ainda não partilhou uma issue.
+
+**Como usar**
+
+1. Dá um responsável e, se for caso disso, um par às issues, no painel de cada uma.
+2. Abre o «Daily» na reunião da manhã; «Last 7 days» mostra a semana.
+3. Clica na sprint da barra de estado para abrir o quadro; clica numa issue para abrir o painel dela.
+
+**Fluxo (por dentro)**
+
+1. O `project_team` (`tutor_board::project::team`) lê as mudanças de estado e os commits ligados desde o início do período, e o responsável e o par de cada issue. Uma issue que foi e voltou ao mesmo estado não conta como avanço.
+2. O `project_sprint` dá a linha da barra de estado quando a pasta abre, quando o Project muda e quando a janela volta a estar à vista. Nenhum dos dois cria um Project.
+
+**Dicas**
+
+- À segunda-feira o período começa na sexta, e inclui o fim-de-semana.
+- O trabalho sem responsável fica num grupo à parte: não é dado a quem moveu o cartão.
+
+**Limites**
+
+- Cada issue conta para o responsável e o par que tem agora: quem fazia par antes de uma mudança não fica guardado.
+- Os feriados não se conhecem: contam como dias úteis.
+- Em Kanban não há sprint, nem estas duas vistas.
+
+<sub>Cobre: `project_team`, `project_sprint`, `pj-team-span`, `pj-team-reload`, `pj-sprint-open`</sub>
 
 ### Burndown, burnup e velocidade
 

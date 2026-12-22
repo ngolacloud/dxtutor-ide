@@ -29,6 +29,7 @@ import { ptCopy } from "./messages";
 import { MAX_CODEVS, parseSprintPlan, type SprintPlan } from "../domain/plan";
 import { parseSpecView, requirementId, type SpecView } from "../domain/spec";
 import { parseProcess, type IssueProcess } from "../domain/process";
+import { parseTeam, spanStart, type Span, type Team } from "../domain/team";
 import {
   parseDetail,
   parseError,
@@ -72,6 +73,8 @@ export interface ProjectState {
   spec: { loading: boolean; data: SpecView | null; error: string | null } | null;
   /** The selected issue's process (`project_issue_process`), read with its detail; `null`: not read (or no backend). */
   process: { key: string; loading: boolean; data: IssueProcess | null; error: string | null } | null;
+  /** ADR-0018 G5a: what «Daily» and «Team & pairs» draw; `null` before the first read. */
+  team?: { span: Span; loading: boolean; data: Team | null; error: string | null } | null;
   /** The issues in Testing whose tests are running. */
   testing?: string[];
 }
@@ -115,6 +118,7 @@ export function makeProjectService(deps: ProjectDeps) {
   let planSeq = 0;
   /** The specification's reads: only the newest one paints (another folder may open meanwhile). */
   let specSeq = 0;
+  let teamSeq = 0;
 
   async function open(): Promise<void> {
     const r = root();
@@ -124,12 +128,14 @@ export function makeProjectService(deps: ProjectDeps) {
     }
     planSeq++;
     specSeq++;
-    set({ status: "loading", error: null, sprintPlan: null, spec: null, filters: { ...st.filters, me: deps.workspace.me() }, testCommand: deps.workspace.testCommand?.() ?? null });
+    teamSeq++;
+    set({ status: "loading", error: null, sprintPlan: null, spec: null, team: st.team ? { ...st.team, loading: false, data: null, error: null } : null, filters: { ...st.filters, me: deps.workspace.me() }, testCommand: deps.workspace.testCommand?.() ?? null });
     try {
       const p = parseProject(await deps.gateway.load(r));
       if (!p) throw new Error(copy("badResponse"));
       set({ status: "ready", project: p, view: viewsFor(p.method).includes(st.view) ? st.view : "board" });
       if (st.view === "reports") void loadReports();
+      if (teamShown()) void loadTeam();
       if (st.view === "spec" || st.selected) void loadSpec();
       if (st.selected) void loadDetail(st.selected);
     } catch (e: unknown) {
@@ -149,6 +155,7 @@ export function makeProjectService(deps: ProjectDeps) {
       // the open parallel plan follows the project (a new issue in the sprint, a scope, a dependency…)
       if (st.sprintPlan) void loadPlan(st.sprintPlan.sprint);
       if (st.view === "reports") void loadReports();
+      if (teamShown()) void loadTeam();
       // the issues of each item follow the project (a link, a title that names an id…)
       if (st.view === "spec") void loadSpec();
       return true;
@@ -180,6 +187,7 @@ export function makeProjectService(deps: ProjectDeps) {
         set({ project: v.project });
         if (st.selected) void loadDetail(st.selected);
         if (st.view === "reports") void loadReports();
+        if (teamShown()) void loadTeam();
       }
       deps.notify.toast(copy(TEST_TOAST[v.outcome], { key, why: v.summary }));
     } catch (e: unknown) {
@@ -232,6 +240,26 @@ export function makeProjectService(deps: ProjectDeps) {
       set({ reports: parseReports(await deps.gateway.reports(r)) });
     } catch (e: unknown) {
       deps.notify.toast(parseError(e).message);
+    }
+  }
+
+  const teamShown = (): boolean => st.view === "daily" || st.view === "team";
+  /** ADR-0018 G5a: reads who did what since the period began (read-only). A newer read wins; until it answers the
+   *  screen keeps what it had. */
+  async function loadTeam(span: Span = st.team?.span ?? "day"): Promise<void> {
+    const r = root();
+    if (!r || !deps.gateway.team) return;
+    const seq = ++teamSeq;
+    const kept = st.team?.span === span ? st.team.data : null;
+    set({ team: { span, loading: true, data: kept, error: null } });
+    try {
+      const data = parseTeam(await deps.gateway.team(r, spanStart(span, deps.now())));
+      if (seq !== teamSeq) return;
+      if (!data) throw new Error(copy("badResponse"));
+      set({ team: { span, loading: false, data, error: null } });
+    } catch (e: unknown) {
+      if (seq !== teamSeq) return;
+      set({ team: { span, loading: false, data: null, error: parseError(e).message } });
     }
   }
 
@@ -288,6 +316,7 @@ export function makeProjectService(deps: ProjectDeps) {
     setView(v: View): void {
       set({ view: v });
       if (v === "reports") void loadReports();
+      if (teamShown()) void loadTeam();
       if (v === "spec") void loadSpec();
     },
     select(key: string | null): void {
@@ -297,6 +326,7 @@ export function makeProjectService(deps: ProjectDeps) {
       if (key && !st.spec) void loadSpec();
     },
     loadSpec,
+    loadTeam,
     /** Reads the selected issue's process again. */
     reloadProcess(): void {
       const r = root();

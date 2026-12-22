@@ -215,6 +215,28 @@ export const PROJECT_NOTES: FeatureNotes = {
       covers: ["pj-sprint-plan", "pj-plan-close"],
     },
     {
+      title: "Daily, Team & pairs e a sprint na barra de estado",
+      where: ["Barra de estado, ao lado dos testes", "Project › Daily", "Project › Team & pairs (Scrum, XP e Scrum + XP)"],
+      what:
+        "A barra de estado mostra a sprint a decorrer: o nome, os dias que faltam e os pontos feitos (ou as issues, sem estimativas). O «Daily» mostra, por pessoa, o que terminou e o que avançou desde o último dia útil, o que tem em curso e o que vem a seguir, com as issues bloqueadas no topo. A «Team & pairs» mostra o que cada pessoa tem em curso, os pontos da sprint, quem trabalha com quem e quem ainda não partilhou uma issue.",
+      howTo: [
+        "Dá um responsável e, se for caso disso, um par às issues, no painel de cada uma.",
+        "Abre o «Daily» na reunião da manhã; «Last 7 days» mostra a semana.",
+        "Clica na sprint da barra de estado para abrir o quadro; clica numa issue para abrir o painel dela.",
+      ],
+      flow: [
+        "O `project_team` (`tutor_board::project::team`) lê as mudanças de estado e os commits ligados desde o início do período, e o responsável e o par de cada issue. Uma issue que foi e voltou ao mesmo estado não conta como avanço.",
+        "O `project_sprint` dá a linha da barra de estado quando a pasta abre, quando o Project muda e quando a janela volta a estar à vista. Nenhum dos dois cria um Project.",
+      ],
+      tips: ["À segunda-feira o período começa na sexta, e inclui o fim-de-semana.", "O trabalho sem responsável fica num grupo à parte: não é dado a quem moveu o cartão."],
+      limits: [
+        "Cada issue conta para o responsável e o par que tem agora: quem fazia par antes de uma mudança não fica guardado.",
+        "Os feriados não se conhecem: contam como dias úteis.",
+        "Em Kanban não há sprint, nem estas duas vistas.",
+      ],
+      covers: ["project_team", "project_sprint", "pj-team-span", "pj-team-reload", "pj-sprint-open"],
+    },
+    {
       title: "Burndown, burnup e velocidade",
       where: ["Project › Reports (Scrum, XP e Scrum + XP)"],
       what:
