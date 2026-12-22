@@ -2473,7 +2473,7 @@ Abre o separador Ops com as secções Infraestrutura como código, Kubernetes, C
 
 **Onde:** Ops › Infraestrutura como código › Pipeline · pane Infra › Entrega e operação › uma pasta de IaC (abre o Ops com ela escolhida)
 
-Corre init, fmt, validate, as regras internas, tflint, checkov, trivy, os segredos guardados no estado, o plano, o drift, conftest e infracost sobre a pasta escolhida. Cada etapa diz ok, falhou, não instalado (com como instalar), não ligado ou saltado — uma ferramenta em falta nunca aparece a verde. Uma pasta que seja um chart do Helm corre as etapas dele: lint, template (o desenho é o plano que lês), checkov, trivy e conftest.
+Corre init, fmt, validate, as regras internas, tflint, checkov, trivy, os segredos guardados no estado, o plano, o drift, conftest e infracost sobre a pasta escolhida. Cada etapa diz ok, falhou, não instalado (com como instalar), não ligado ou saltado — uma ferramenta em falta nunca aparece a verde. Uma pasta que seja um chart do Helm corre as etapas dele: lint, template (o desenho é o plano que lês), checkov, trivy e conftest. Numa unidade do Terragrunt (uma pasta com um `terragrunt.hcl` que inclui outro ou diz que módulo usa) as etapas são as mesmas, mas quem corre o init, o validate, o plano, o estado e o apply é o `terragrunt`.
 
 **Como usar**
 
@@ -2486,7 +2486,8 @@ Corre init, fmt, validate, as regras internas, tflint, checkov, trivy, os segred
 1. O backend (`iac_pipeline_run`) corre as ferramentas no ambiente da shell de login e emite `iac://stage` ao começar e acabar cada etapa.
 2. O plano fica guardado na pasta de dados da app com o hash do ficheiro e da configuração (0600, apagado ao fim de um dia).
 3. Uma etapa falhada bloqueia o apply — no Rust, não na interface.
-4. Num chart, o `helm template` escreve o que desenhou num ficheiro temporário e é esse YAML que o conftest lê; o checkov e o trivy lêem o chart e desenham-no eles mesmos.
+4. Numa unidade do Terragrunt nada corre pelo `tofu` directamente, salvo a formatação dos `.tf` que lá estejam: sozinho, ele ignoraria os inputs e o estado da unidade. O pipeline nunca cria o bucket do estado.
+5. Num chart, o `helm template` escreve o que desenhou num ficheiro temporário e é esse YAML que o conftest lê; o checkov e o trivy lêem o chart e desenham-no eles mesmos.
 
 **Dicas**
 
@@ -2496,7 +2497,9 @@ Corre init, fmt, validate, as regras internas, tflint, checkov, trivy, os segred
 
 **Limites**
 
-- O Terragrunt ainda não entra no pipeline.
+- Uma unidade do Terragrunt sem `.tf` seus salta o tflint, o checkov e o trivy: corre o pipeline na pasta do módulo.
+- O Terragrunt executa os comandos que os ficheiros dele nomeiam (`run_cmd`, hooks): por isso a revisão de um PR não o corre, di-lo.
+- Numa unidade, uma mudança em qualquer `.tf` ou `.hcl` do projecto pede um plano novo antes do apply.
 - Um chart não se aplica aqui: isso é o deploy guiado.
 - Cada corrida faz `init`, que pode descarregar providers.
 - Um chart desenha-se com os `values.yaml` dele — não com os valores de um ambiente.

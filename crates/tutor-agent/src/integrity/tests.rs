@@ -112,6 +112,8 @@ fn destructive_commands_are_found() {
     assert!(has(":(){ :|:& };:", "wipe-disk"));
     assert!(has("terraform destroy", "destroy-infra"));
     assert!(has("tofu apply --auto-approve", "destroy-infra"));
+    assert!(has("terragrunt run --all destroy", "destroy-infra"));
+    assert!(has("terragrunt destroy", "destroy-infra"));
     assert!(has("DROP TABLE users;", "drop-data"));
     assert!(has("sudo chmod 777 /srv", "open-permissions"));
     assert!(has("git commit --no-verify -m x", "skip-checks"));
