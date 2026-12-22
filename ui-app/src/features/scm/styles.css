@@ -249,3 +249,17 @@
 #pane-scm .sc-br{flex:0 1 auto;max-width:100%}
 #pane-scm .sc-ab{flex:none}
 #pane-scm .sc-sync{flex:none;margin-left:auto}
+
+/* ADR-0018 G4: the commit that broke a test */
+.bs{max-width:860px}
+.bs-form{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 10px;align-items:center;margin:12px 0 8px}
+.bs-form .inp{margin:0;width:100%;box-sizing:border-box}
+.bs-lbl{font-size:var(--fs-base);color:var(--fg-dim)}
+.bs-row{display:flex;align-items:baseline;gap:8px;padding:4px 0;font-size:var(--fs-base)}
+.bs-row .gx-subj{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bs-v{min-width:64px;text-align:right}
+.bs-good{color:var(--green)}.bs-bad{color:var(--red)}.bs-skip{color:var(--fg-dim)}
+.bs-note{font-family:var(--font-mono);font-size:var(--fs-md);color:var(--fg-dim);padding:0 0 4px;overflow-wrap:anywhere}
+.bs-now{display:flex;align-items:baseline;gap:8px;margin:10px 0;padding:8px;border-radius:var(--r-ctl);background:var(--bg-input);font-size:var(--fs-base)}
+.bs-answer{margin:10px 0;padding:10px;border:1px solid var(--border);border-radius:var(--r-ctl);font-size:var(--fs-base)}
+.bs-found{border-color:var(--red)}

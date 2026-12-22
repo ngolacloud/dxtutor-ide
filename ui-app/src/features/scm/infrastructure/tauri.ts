@@ -5,6 +5,8 @@
    `git_diff`. Não toca em `window` (o cliente tipado é que o faz, fora da subárvore). */
 
 import type { PrNewPort } from "../application/pr-new";
+import type { BisectPort } from "../application/bisect";
+import type { BisectPlan, BisectRunner, BisectState } from "../domain/bisect";
 import type { PrDraft, PrOpened, PrPlan } from "../domain/pr-new";
 import { invoke, type Invoker } from "../../../platform/tauri/core";
 import type { GhPort, GhRun, GhStatusData, LifecyclePort, SyncOp, SyncPlanData, SyncPort, ConflictPrediction, ConflictStagesData, MergePort, MergeStateData, FileHunksData, GitExtrasPort, GitRefsPort, HunksPort, UndoEntryData, UndoPlanData, UndoPort } from "../application/extras-ports";
@@ -114,4 +116,15 @@ export const tauriPrNew = (inv: Invoker = invoke): PrNewPort => ({
   plan: (root, base, title, draft) => inv<PrPlan>("git_pr_plan", { root, base, title, draft }),
   create: (root, base, title, body, draft, expected) => inv<PrOpened>("git_pr_create", { root, base, title, body, draft, expected }),
   draft: (root, base, provider, model) => inv<PrDraft>("git_ai_pr_message", { root, base, provider, model }),
+});
+
+/** ADR-0018 G4: the commit that broke a test — the plan, the approved start, one commit per step, and stop. */
+export const tauriBisect = (inv: Invoker = invoke): BisectPort => ({
+  runners: (root) => inv<BisectRunner[]>("test_runners", { root }),
+  refs: (root) => inv<RefsSnapshot>("git_refs", { root }),
+  show: (root, hash) => inv<string>("git_show", { root, hash }),
+  plan: (root, request) => inv<BisectPlan>("git_bisect_plan", { root, request }),
+  start: (root, request, expected) => inv<BisectState>("git_bisect_start", { root, request, expected }),
+  step: (root) => inv<BisectState>("git_bisect_step", { root }),
+  stop: (root) => inv<boolean>("git_bisect_stop", { root }),
 });

@@ -215,6 +215,27 @@ O separador «Create pull request» (`kind: "git-pr"`; paleta «Git: Create Pull
   push de exactamente o commit planeado, o upstream, o corpo mascarado, as recusas sem nada no remoto, o segredo que pára
   o push, o push que precisaria de força), `cargo test -p dxtutor-ide --lib git_ai` e `tests/scm.pr-new.test.ts`.
 
+### O commit que partiu um teste (ADR-0018 G4, `tutor_eval::gitwork::bisect`, `features/scm`, 2026-12-23)
+
+«Git: Find the Commit That Broke a Test (bisect)…» na paleta abre um separador: onde o teste passava, onde falha (`HEAD`),
+a ferramenta de testes do projecto (`test_runners`) e, se a pessoa quiser, um só teste.
+- **Numa worktree temporária**, destacada, fora da pasta aberta: o ramo, o índice e o trabalho por commitar da pessoa não
+  mudam, e um bisect que ela tenha em curso também não (o estado do bisect é por worktree). Sai com a resposta, ao parar ou
+  se algo falhar (`Drop` da `Session`). Leva as ligações que a pessoa escolheu para as worktrees e o `node_modules` do
+  vitest/jest (sem ele nenhum commit se testava). Os hooks do repositório não correm.
+- **As pontas testam-se primeiro.** Se o teste passa onde devia falhar, ou falha onde devia passar, a procura pára e di-lo:
+  continuar era culpar um commit inocente. Uma ponta boa que não corre fica como a palavra da pessoa, com aviso.
+- **Um commit em que o teste não correu salta-se** (não compila, o teste ainda não existe, falta o runner), nunca conta como
+  bom nem mau. Se só sobram saltados, a resposta é a lista de candidatos.
+- **Um commit por chamada** (`git_bisect_step`): a UI mostra cada resultado, e «Parar» actua entre dois testes; o teste em
+  curso acaba primeiro. Uma procura por pasta (`src-tauri/src/commands/git_bisect.rs`).
+- Aprovação com os comandos exactos e auditoria `git.bisect` antes e com o resultado; o backend só corre se os comandos
+  ainda forem os aprovados.
+- GOTCHA: a prosa do `git bisect` muda entre versões («first bad commit» passou a «first 'bad' commit» no 2.56). O
+  resultado lê-se das refs (`refs/bisect/*`), nunca do texto.
+- Testes: `gitwork/bisect/tests.rs` (repositórios e testes reais), `commands/git_bisect.rs`, `tests/scm.bisect.test.ts`; passo
+  `bisect` do auto-teste.
+
 ## A superfície do scm está a sair do `window` (U7p16a, 2026-12-21)
 
 O `features/scm.ts` publicava dez nomes. Saíram quatro — **`gitInit`, `changes`, `commitGit`, `renderScmPane`** — e

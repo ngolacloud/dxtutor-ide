@@ -24,7 +24,7 @@ que falta. As regras vivem no Rust; a UI nunca compõe um comando que corre.
 | G1 | Compositor do Co-Dev: anexar `@symbol`, `@test`, `@issue`, `@commit` e `@terminal` (HARNESS-04) | por fazer |
 | G2 | Quem usa esta função, por cima dela no editor, com o `symbol_relations` que o backend já tem (SCM-02) | por fazer |
 | G3 | Commit Graph: procurar e filtrar; arrastar um ramo para merge ou rebase, com a aprovação do costume (SCM-03). Medir primeiro o que o `scm/graph-screen.ts` já faz | por fazer |
-| G4 | `git bisect` assistido, com o comando de teste do projecto | por fazer |
+| G4 | `git bisect` assistido, com o comando de teste do projecto | em PR (2026-12-23): «Git: Find the Commit That Broke a Test (bisect)…», numa worktree temporária; as pontas testam-se primeiro e um commit que não corre salta-se. ui:test 2419/2419; cargo test do `tutor-eval` e da app; passo `bisect` PASS; checklist ao vivo não se aplica (`docs/areas/scm.md`) |
 | G5 | Project: a sprint na barra de estado, as vistas Daily e Team & pairs, o planning poker (PROJ-05, PROJ-06) | por fazer |
 | G6 | Cobertura dos testes: `cargo llvm-cov`, `c8`, `coverage.py`, `go test -cover` (TEST-03) | por fazer |
 | G7 | Testes: `cargo nextest`, etiquetas, os artefactos do Playwright, e a repetição pelo vigia de ficheiros do backend (TEST-02) | por fazer |

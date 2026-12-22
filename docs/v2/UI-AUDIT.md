@@ -174,7 +174,7 @@ bisect. Dos 13 comandos `git_*`, a UI usa 3 (`git_log`, `git_show`, `git_changes
   chave (`features/scm/ui/git-messages.ts`, en + ptAO). Também se corrigiu o encolher das linhas do pane quando
   transborda.
 - **Por fazer:** SCM-02 (CodeLens sobre blame + `symbol_relations`), SCM-03 (pesquisa e filtros no grafo, arrastar um
-  ramo para merge/rebase), bisect assistido, e abrir uma worktree numa janela nova.
+  ramo para merge/rebase), e abrir uma worktree numa janela nova. (O bisect assistido: ADR-0018 G4.)
 
 ### Item 5 · Project: Kanban, Scrum, XP ou Scrum + XP
 

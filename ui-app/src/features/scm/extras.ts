@@ -41,6 +41,10 @@ import { messageRows } from "./domain/git-ai";
 import { makePrNew } from "./application/pr-new";
 import { tauriPrNew } from "./infrastructure/tauri";
 import { renderPrNew } from "./ui/pr-new-view";
+import { makeBisect } from "./application/bisect";
+import { tauriBisect } from "./infrastructure/tauri";
+import { renderBisect } from "./ui/bisect-view";
+import { BISECT_MESSAGES, type BisectKey } from "./ui/bisect-messages";
 
 const t = translator(GIT_MESSAGES);
 const say = (k: string, p?: Record<string, string | number>): string => t(k as GitKey, p);
@@ -188,6 +192,18 @@ export const prNew = makePrNew({
 });
 prNew.subscribe(() => paint("git-pr"));
 
+/* ── ADR-0018 G4: the commit that broke a test (git bisect in a temporary worktree) ── */
+const tb = translator(BISECT_MESSAGES);
+export const bisect = makeBisect({
+  git: tauriBisect(), root: () => B.gitRoot(),
+  openTab: () => B.openTab({ id: "git-bisect", title: tb("bisectTitle"), kind: "git-bisect" }),
+  human: { approve: (r) => requestApproval(r), toast: (m) => B.toast(m) },
+  audit: tauriScmAudit(),
+  codev: { available: () => codevAsk.available(), ask: (r) => { void codevAsk.ask(r); } },
+  say: (k, p) => (k in BISECT_MESSAGES.en ? tb(k as BisectKey, p) : say(k, p)),
+});
+bisect.subscribe(() => paint("git-bisect"));
+
 /** The commit message box of the pane on the desktop with a repository: several lines (a body is part of a good
  *  message) and «✦» to draft it. Outside it (browser, goldens) "" — the pane keeps its one-line input. */
 export function commitBox(value: string, placeholder: string): string {
@@ -228,6 +244,7 @@ const RENDER: Record<string, () => string> = {
   "git-composer": () => renderComposer(t, composer.state(), { canAsk: codevAsk.available(), lanes: B.lanesOn(), branches: Object.keys(B.git().refs), current: B.branch(), problem: (d) => composer.problem(d) }),
   "git-launchpad": () => renderLaunchpad(t, launchpad.state()),
   "git-merge": () => renderMerge3(t, merge3.state(), codevAsk.available(), (p) => merge3.blocks(p)),
+  "git-bisect": () => renderBisect(tb, bisect.state(), codevAsk.available()),
   "git-pr": () => renderPrNew(t, prNew.state(), Boolean(services.codevReview?.reviewer())),
 };
 function paint(kind: string): void {
@@ -301,6 +318,7 @@ export const GIT_COMMANDS: Array<[string, () => void]> = [
   ["Git: Resolve Merge Conflicts", guard(() => merge3.open())],
   ["Git: Launchpad (pull requests)", guard(() => launchpad.open())],
   ["Git: Create Pull Request…", guard(() => prNew.open())],
+  ["Git: Find the Commit That Broke a Test (bisect)…", guard(() => bisect.open())],
   ["Git: Commit Composer", guard(() => composer.open())],
   ["Git: Lanes (experimental) on/off", guard(() => { B.setLanes(!B.lanesOn()); B.toast(t(B.lanesOn() ? "lanesOn" : "lanesOff")); paint("git-composer"); })],
   ["Git: Fetch", guard(() => sync.run("fetch"))],
@@ -349,6 +367,13 @@ export const GIT_ACTIONS: ActionTable = {
   "gx-pr-draft": { on: "change", run: (e) => prNew.setDraft((e.el as HTMLInputElement).checked) },
   "gx-pr-ai": { on: "click", run: () => { void prNew.draftWithAi(); } },
   "gx-pr-create": { on: "click", run: () => { void prNew.create(); } },
+  "gx-bs-good": { on: "input", run: (e) => bisect.set("good", e.value) },
+  "gx-bs-bad": { on: "input", run: (e) => bisect.set("bad", e.value) },
+  "gx-bs-test": { on: "input", run: (e) => bisect.set("test", e.value) },
+  "gx-bs-runner": { on: "change", run: (e) => bisect.set("runner", e.value) },
+  "gx-bs-run": { on: "click", run: () => { void bisect.run(); } },
+  "gx-bs-stop": { on: "click", run: () => bisect.stop() },
+  "gx-bs-explain": { on: "click", run: (e) => { void bisect.explain(e.on); } },
   "gx-undo": { on: "click", run: (e) => { void undo.undo(n(e.on)); } },
   "scm-hunks": { on: "click", run: (e) => { void hunks.toggle(e.on); } },
   "scm-hunk": { on: "change", run: (e) => { const [path, id, op] = e.on.split("|"); void (op === "unstage" ? hunks.unstage(path, id) : hunks.stage(path, id)); } },
