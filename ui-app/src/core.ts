@@ -42,7 +42,6 @@ declare global {
     /* helpers cujo corpo ainda vive no monólito (fachada tipada) */
     svg: (name: string, cls?: string) => string;
     show: (id: string) => void;
-    log: (src: string, msg: string) => void;
     toast: (m: string) => void;
     writeFile: (p: string, content: string) => void;
     /* superfície que a feature `theme` ainda resolve via window (shim transitório) */
@@ -230,8 +229,8 @@ export const svg = (name: string, cls?: string): string => window.svg(name, cls)
 /** Renderiza o separador `id` no editor. */
 export const show = (id: string): void => window.show(id);
 
-/** Linha de log na consola de saída. */
-export const log = (src: string, msg: string): void => window.log(src, msg);
+/** Linha de log no canal Output (corpo em features/shell.ts; lido no acto pelo registo — U7p20). */
+export const log = (src: string, msg: string): void => services.shell!.log(src, msg);
 
 /** Notificação efémera (toast). */
 export const toast = (m: string): void => window.toast(m);

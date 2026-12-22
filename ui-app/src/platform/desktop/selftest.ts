@@ -12,6 +12,7 @@ import { RP } from "../../app/store/registry";
 import { projectClient } from "../tauri/project";
 import { auditClient } from "../tauri/audit";
 import { services } from "../../app/services";
+import { log } from "../../core";
 import { gitClient } from "../tauri/git";
 import { gitExtras } from "../../features/scm/extras";
 import { tauriGitExtras } from "../../features/scm/infrastructure/tauri";
@@ -172,6 +173,31 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     closePal();
     out.closed = !shown();
     if (Object.values(out).some(v => v !== true)) throw new Error("palette door: " + JSON.stringify(out));
+    return out;
+  });
+  /* U7p20: a porta do canal Output já não é o `window`. O `log` do core (o registo) e o `say` da camada desktop, que
+     engole o erro quando o `log` falta, têm de chegar às linhas que a pessoa vê, cada um no seu canal. */
+  await step("outputDoor", async () => {
+    const closed = getVar("--panel-h") === "0px";
+    const mark = "output-door-" + Date.now();
+    setPanelTab("output");
+    log("selftest", mark);
+    ctx.say(mark);
+    const shows = async (channel: string): Promise<boolean> => {
+      for (let i = 0; i < 30; i++) {
+        const sel = document.querySelector<HTMLSelectElement>("#op-channel");
+        if (sel && [...sel.options].some(o => o.text === channel)) {
+          sel.value = channel;
+          sel.dispatchEvent(new Event("change", { bubbles: true }));
+          if ((document.querySelector("#pc-output .op")?.textContent ?? "").includes(mark)) return true;
+        }
+        await new Promise(r => setTimeout(r, 100));
+      }
+      return false;
+    };
+    const out = { noGlobal: (window as unknown as { log?: unknown }).log === undefined, byCore: await shows("Selftest"), bySay: await shows("dxtutor") };
+    if (closed) togglePanel();
+    if (Object.values(out).some(v => v !== true)) throw new Error("output door: " + JSON.stringify(out));
     return out;
   });
   await step("ui", () => ({ files: Object.keys(FS).length, menus: MENUS.map(m => m.t), sample: typeof SAMPLE, provState: Object.keys(PROV).map(provState) }));
