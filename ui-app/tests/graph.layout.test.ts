@@ -1,8 +1,12 @@
 // O grafo à GitLens (2026-12-22): a coluna das lanes tem um tecto (a mensagem fica à vista), os nós levam a inicial só
 // quando cabe, e o painel Explain não fica por cima de um separador que não é de um ficheiro.
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { graphScale } from "../src/features/scm/ui/graph-view";
+
+/* do ficheiro do teste, não da pasta de onde se corre (o CI corre da raiz) */
+const source = (p: string) => readFileSync(resolve(__dirname, "../src/features", p), "utf8");
 
 describe("graphScale", () => {
   it("poucas lanes: folgadas, com a inicial do autor no nó", () => {
@@ -20,7 +24,7 @@ describe("graphScale", () => {
 });
 
 it("o painel Explain sai do caminho num separador sem ficheiro", () => {
-  const css = readFileSync("src/features/codereview/styles.css", "utf8");
+  const css = source("codereview/styles.css");
   expect(css).toContain(".ebody.cr-split:has(>.no-file)>.cr-side{display:none}");
-  expect(readFileSync("src/features/tabs.ts", "utf8")).toContain('classList.toggle("no-file", !t?.path)');
+  expect(source("tabs.ts")).toContain('classList.toggle("no-file", !t?.path)');
 });
