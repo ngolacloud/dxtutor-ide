@@ -23,9 +23,11 @@
   .win-b:hover{background:var(--bg-hover);color:var(--fg)}
   .win-close:hover{background:#d93b3b;color:#fff}
   /* macOS (`body.frame-native`, feature `titlebar`): os semáforos do sistema ficam por cima da ponta esquerda da
-     barra — 78 px para eles, a barra um pouco mais alta para os centrar, e os menus com o corpo do sistema */
-  body.frame-native{--title-h:38px}
-  body.frame-native .titlebar{padding-left:78px}
+     barra — 78 px para eles, a barra um pouco mais alta para os centrar, e os menus com o corpo do sistema.
+     Os semáforos não seguem o zoom da página: as duas medidas dividem-se por `--zoom` (platform/desktop/zoom.ts) para
+     serem sempre as mesmas no ecrã; ampliada, a barra não desce dos 34 px do seu conteúdo */
+  body.frame-native{--title-h:max(34px,calc(38px / var(--zoom,1)))}
+  body.frame-native .titlebar{padding-left:calc(78px / var(--zoom,1))}
   body.frame-native .menu-top{font-size:var(--fs-base);padding:4px 8px}
   /* os menus estão na barra do sistema (features/native-menus.ts): a barra da janela fica só com o resto */
   body.native-menus .menubar{display:none}

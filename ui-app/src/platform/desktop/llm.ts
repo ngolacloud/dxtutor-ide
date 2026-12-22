@@ -21,6 +21,8 @@ import { services } from "../../app/services";
 import { LS } from "../../app/store/storage";
 import { GATEWAY_MESSAGES } from "./gateway-messages";
 import { CODEV_INTRO_MESSAGES } from "../../features/codev/ui/intro-messages";
+import { answering } from "../../features/codev/domain/answering";
+import { accountName } from "../../features/codev/index";
 import { PROVIDER_MESSAGES } from "./provider-messages";
 import { allowedBy, providerOrder, routesHtml, sectionHtml } from "./gateway";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
@@ -288,9 +290,14 @@ updateAgentUI(_updateAgentUI) {
   _updateAgentUI();
   const n = $("#live-note");
   if (!n) return;
-  const models = providerOrder(POLICY).filter(usable).map(k => escH(PROV[k].name)).join(", ");
-  n.innerHTML = !models ? `${itxt("noModel")} <a data-action="open-settings" data-on="models">${itxt("connect")}</a>`
-    : R.root ? itxt("answers", { models, project: `<b class="notr">${escH(R.name)}</b>` }) : itxt("answersNoFolder", { models });
+  // uma chave só no ambiente também serve ao agente (`providers.list` conta-a; o `R.keys` só tem as guardadas)
+  const inEnv = (k: string) => !!(PROV[k] && PROV[k].on && allowedBy(POLICY, k) && PROVCAPS.find(c => c.id === STREAM_PROV[k])?.available);
+  const a = answering({ account: accountName(), chosen: ACTIVE, ready: k => usable(k) || inEnv(k), name: k => PROV[k]?.name ?? k, providers: providerOrder(POLICY) });
+  const link = `<a data-action="open-settings" data-on="models">${itxt("connect")}</a>`;
+  if (a.kind === "none") { n.innerHTML = `${itxt("noModel")} ${link}`; return; }
+  const model = escH(a.name);
+  n.innerHTML = a.kind === "notConnected" ? `${itxt("notConnected", { model })} ${link}`
+    : R.root ? itxt("answers", { model, project: `<b class="notr">${escH(R.name)}</b>` }) : itxt("answersNoFolder", { model });
 },
 async testProv(k, btn) {
   btn.textContent = ptxt("testing");
