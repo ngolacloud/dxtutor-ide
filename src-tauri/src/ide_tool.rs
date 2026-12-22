@@ -335,9 +335,10 @@ impl IdeTool {
             ),
             Next::Start(i) => format!(
                 "NEXT:\n{}\n\nShow the person this story in a few lines and call project.start with key {} (it asks \
-                 them; on yes the card moves to In progress and you get the issue's prompt).",
+                 them; their yes approves it Ready{}, the card moves to In progress and you get the issue's prompt).",
                 summary(i),
-                i.key
+                i.key,
+                if i.ready { " — it already is" } else { "" }
             ),
             Next::Waiting { human, held } => {
                 let mut s = String::from("NOTHING CAN START NOW.");
@@ -378,6 +379,25 @@ impl IdeTool {
             .ok_or("the Project store is not available")?;
         let root = dir.display().to_string();
         let mut st = tutor_board::project::ProjectStore::open(db)?;
+        if i.state == "todo" && !i.ready {
+            // the person's yes to this call (the host asked it, with the story) is their Ready approval; the store
+            // still checks the rest of the Definition of Ready
+            let op =
+                serde_json::from_value(json!({"op": "update_issue", "key": key, "ready": true}))
+                    .map_err(|e| e.to_string())?;
+            st.apply(
+                &root,
+                &crate::board::actor(&root),
+                crate::board::now_ms(),
+                op,
+            )
+            .map_err(|e| {
+                format!(
+                    "{key} is not Ready: {} — tell the person what it lacks",
+                    e.message
+                )
+            })?;
+        }
         if i.state == "todo" {
             let op = serde_json::from_value(json!({"op": "move", "key": key, "to": "progress"}))
                 .map_err(|e| e.to_string())?;
@@ -743,12 +763,11 @@ mod tests {
             )
             .unwrap();
         }
-        // Ready (RF-B02): the story, criteria in Given/When/Then, a scope and the human's approval
+        // the Definition of Ready (RF-B02) but the human's approval: the story, criteria in Given/When/Then, a scope
         for i in st.load(&key, 2).unwrap().issues {
             for o in [
                 json!({"op": "update_issue", "key": i.key, "story_as": "admin", "story_want": "ping", "story_so": "know", "scope": ["src/**"]}),
                 json!({"op": "set_acceptance", "key": i.key, "items": [{"text": "Dado um host, quando o pingo, então vejo o tempo", "done": false}]}),
-                json!({"op": "update_issue", "key": i.key, "ready": true}),
             ] {
                 st.apply(&key, "ana", 2, serde_json::from_value(o).unwrap())
                     .unwrap();
@@ -780,10 +799,9 @@ mod tests {
             out.content
         );
         let p = st.load(&key, 3).unwrap();
-        assert_eq!(
-            p.issues.iter().find(|i| i.key == high).unwrap().state,
-            "progress"
-        );
+        let started = p.issues.iter().find(|i| i.key == high).unwrap();
+        assert_eq!(started.state, "progress");
+        assert!(started.ready, "the person's yes approved it Ready");
         // what is In progress comes first
         let out = tool(true).run(&json!({"action": "project.next"}), &ctx(&root));
         assert!(
