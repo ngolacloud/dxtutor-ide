@@ -83,16 +83,16 @@ async function boot(page: Page): Promise<void> {
   await page.goto("/index.html");
   await page.waitForFunction(() => document.querySelectorAll("#activity .act").length > 5);
   await page.waitForFunction(() => Object.keys((window as unknown as { FS: Record<string, unknown> }).FS).some((k) => k.endsWith("infra/main.tf")));
-  // the cluster the Infra pane is connected to, and a recorder for what would reach the terminal
+  // the cluster the Infra pane is connected to
   await page.evaluate(() => {
-    const w = window as unknown as { ENVS: Record<string, unknown>; runTask: (c: string) => void; __ran: string[] };
+    const w = window as unknown as { ENVS: Record<string, unknown> };
     Object.assign(w.ENVS, { k8sOn: true, ctx: "kind-dev", ns: "shop", kube: "" });
-    w.__ran = [];
-    w.runTask = (c: string) => { w.__ran.push(c); };
   });
 }
 
-const ran = (page: Page) => page.evaluate(() => (window as unknown as { __ran: string[] }).__ran);
+/** Os comandos que chegaram a um terminal de tarefa: o `pty_spawn` que o backend recebeu (as shells vão sem comando). */
+const ran = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __fake: { calls: Array<{ cmd: string; args: Record<string, unknown> }> } }).__fake.calls.filter((c) => c.cmd === "pty_spawn" && c.args.command).map((c) => c.args.command));
 const calls = (page: Page, cmd: string) =>
   page.evaluate((cmd) => (window as unknown as { __fake: { calls: Array<{ cmd: string; args: Record<string, unknown> }> } }).__fake.calls.filter((c) => c.cmd === cmd).map((c) => c.args), cmd);
 

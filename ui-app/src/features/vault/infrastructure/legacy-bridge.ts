@@ -9,14 +9,15 @@ import type { VaultTarget } from "../domain/types";
 
 interface Globals {
   DXR?: { root?: string | null };
-  runTask: (cmd: string, o?: { label?: string; vault?: { addr: string; namespace?: string | null; lease?: string | null } }) => unknown;
 }
 const G = window as unknown as Globals;
 const LS_KEY = "dx-vault-target";
 
 export const root = (): string | null => G.DXR?.root ?? null;
-export const runInTerminal = (cmd: string, vault: { addr: string; namespace: string | null; lease?: string | null }, label: string): Promise<number> | void => {
-  const r = G.runTask(cmd, { label, vault });
+/* NOTA (pré-existente, preservado; ADR-0011 U7p23): o `runTask` só leva o comando — o endereço, a sessão e a lease do Vault
+   nunca chegaram ao terminal, apesar do que o tipo da fachada dizia. Quem os aceita é o `DXR.term.runTask`. */
+export const runInTerminal = (cmd: string, _vault: { addr: string; namespace: string | null; lease?: string | null }, _label: string): Promise<number> | void => {
+  const r = services.terminal!.runTask(cmd);
   return r && typeof (r as Promise<unknown>).then === "function" ? (r as Promise<unknown>).then((c) => (typeof c === "number" ? c : -1)) : undefined;
 };
 export const textPrompt = (ph: string, initial = ""): Promise<string | null> =>

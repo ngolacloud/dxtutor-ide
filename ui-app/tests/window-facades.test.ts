@@ -44,7 +44,6 @@ const FROM_OUTSIDE = new Set([
 const KNOWN_BROKEN = [
   "LTS — features/tutor.ts", // U7g: abrir uma unidade do Learning Track
   "palette — features/preview/infrastructure/legacy-bridge.ts", // U7p19: escolher o servidor da pré-visualização
-  "setPanelTab — features/terminal.ts", // U7p17: o `runTask` (Tests, Dependencies, Ops)
   "sleep — features/board/infrastructure/legacy-bridge.ts", // ninguém o chama
 ];
 

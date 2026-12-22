@@ -8,12 +8,11 @@ import { services } from "../../../app/services";
 interface Globals {
   DXR?: { root?: string | null };
   ROOT: string;
-  runTask: (cmd: string) => unknown;
 }
 const G = window as unknown as Globals;
 
 export const root = (): string | null => G.DXR?.root ?? null;
-export const runInTerminal = (cmd: string): void => { G.runTask(cmd); };
+export const runInTerminal = (cmd: string): void => { services.terminal!.runTask(cmd); };
 export const openRel = (rel: string): void => services.tabs!.openPath(G.ROOT + rel);
 export const showTests = (): void => { services.shell!.goPane("test"); };
 export const openTab = (kind: string, title: string): void => services.tabs!.openTab({ id: kind, title, kind });

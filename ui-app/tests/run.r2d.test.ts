@@ -104,7 +104,7 @@ describe("o pane Run na cadeia real", () => {
 
     it("sem terminal de tarefa, corre pelo runTask com cd para a sub-pasta", async () => {
       delete w.DXR.term;
-      const rt = vi.spyOn(w, "runTask").mockImplementation(() => {});
+      const rt = vi.spyOn((await import("../src/app/services")).services.terminal!, "runTask").mockImplementation(() => {});
       w.PANE = "run";
       (await import("../src/features/run")).renderRunPane();
       await vi.waitFor(() => expect(pane().querySelector('[data-run-cmd="npm run dev"]')).toBeTruthy());

@@ -8,9 +8,8 @@
    Fase 2 da componentização: este é o primeiro módulo TypeScript do ui-app, servido como
    <script type="module"> no FIM da cadeia boot.js → app.js (clássicos) → bridge.ts (módulo).
    O contrato com os scripts clássicos mantém-se o do pair.js: lê as globais lexicais (FS, ROOT, BRANCH, CWD,
-   OPEN, cur, VIEW, MENUS, CMD, $, tabOf) e re-atribui as globais function-declaradas
-   via binding do window (refresh, promptHTML, window.run, …). As
-   declarações em `declare global` abaixo são esse contrato, tipado. */
+   OPEN, cur, VIEW, MENUS, CMD, $, tabOf); o terminal decora-se pela porta
+   `shareTerminal` (ADR-0011, U7p23), não pelo window. As declarações em `declare global` abaixo são esse contrato, tipado. */
 import { isLetter } from "./app/keys";
 import { refresh, writeFile } from "./features/workspace";
 import type { Invoker } from "./platform/tauri/core";
@@ -23,7 +22,7 @@ import { registerActions } from "./app/actions";
 import { tabMarks } from "./app/tab-marks";
 import { editorStore } from "./app/store/editor";
 import { drawTabs, closeTab, openPath, openTab, show, tabOf } from "./features/tabs";
-import { scrollTerm, cwd, echo, newInput } from "./features/terminal";
+import { scrollTerm, cwd, echo, newInput, run, shareTerminal } from "./features/terminal";
 import { pairState } from "./app/pair-state";
 import { parsePeerMsg, type PeerMsg, type PeerMsgOf, type PeerView, type Role } from "./app/pair-protocol";
 import { workspaceStore } from "./app/store";
@@ -145,9 +144,7 @@ declare global {
   const RP: Record<string, () => void>;
   var PANE: string;
   // Globais function-declaradas (vivem no window): re-atribuíveis a partir do módulo.
-  var promptHTML: () => string;
   var toast: (m: string) => void;
-  var run: (raw?: string) => unknown;
   var PAIR: PairState;
   var __TAURI__: TauriFull | undefined;
   var __PAIRSIM__: PairSim | undefined;
@@ -375,7 +372,7 @@ async function handle(m: PeerMsg): Promise<void> {
       if (P.role === "host" && P.driver === "guest") {
         setPanelTab("terminal", true);
         applyingCmd = true;
-        try { await window.run(m.line); } finally { applyingCmd = false; }
+        try { await run(m.line); } finally { applyingCmd = false; }
       }
       break;
     case "rtc-ready": if (P.role === "host") void offer(); break;
@@ -618,13 +615,13 @@ function mirrorLine(m: PeerMsgOf<"term">): void {
   else t.appendChild(d);
   scrollTerm();
 }
-const _promptHTML = promptHTML;
-promptHTML = function () {
-  if (!R.remote) return _promptHTML();
+/* por cima do terminal do dono, com a porta desktop já dentro (ADR-0011, U7p23: antes reescrevia-os no window) */
+shareTerminal({
+promptHTML(next) {
+  if (!R.remote) return next();
   return `<span class="pr"><span>${escH(P.peerName || "host")}</span><span class="at">:</span><span class="pth">${escH(cwd.get().join("/"))}</span><span class="br"> (${escH(BRANCH)})</span><span class="at">$</span></span> `;
-};
-const _run = window.run;
-window.run = function (raw?: string) {
+},
+run(raw, next) {
   if (P.role === "guest" && live()) {
     const v = (raw || "").trim();
     if (!v) { newInput(); return; }
@@ -635,8 +632,9 @@ window.run = function (raw?: string) {
     return;
   }
   if (P.role === "host" && live() && P.driver === "guest" && !applyingCmd) { nudge(); newInput(); return; }
-  return _run(raw);
-};
+  return next(raw);
+},
+});
 let applyingCmd = false;
 /* git stays on the host's machine: the Source Control operations ask `pairState.gitAt()` (features/scm.ts) */
 
@@ -1165,7 +1163,7 @@ void (async () => {
       return true;
     });
     await step("sharedTerminal", async () => {
-      void window.run("echo shared-term > shared.txt && echo done-on-host");
+      void run("echo shared-term > shared.txt && echo done-on-host");
       await wait(() => [...document.querySelectorAll("#term .line")].some(d => (d.textContent || "").trim() === "done-on-host"));
       return true;
     });

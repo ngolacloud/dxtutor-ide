@@ -190,3 +190,29 @@ describe("the call lives in the side bar", () => {
     expect(document.documentElement.style.getPropertyValue("--pair-dock-h")).toBe("0px");
   });
 });
+
+describe("the shared terminal (ADR-0011 U7p23: through the terminal's port, not the window)", () => {
+  const enter = (v: string) => {
+    const c = document.getElementById("cmd") as HTMLInputElement;
+    c.value = v;
+    c.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  };
+  const ran = (v: string) => [...document.querySelectorAll("#term .line")].some((l) => l.textContent === v);
+
+  it("while the guest drives, the host's Enter runs nothing and the guest's command runs", async () => {
+    const { newInput } = await import("../src/features/terminal");
+    newInput();
+    w.PAIR.ui.start();
+    await flush();
+    status("connected");
+    await flush();
+    enter("echo from-host-driving");
+    expect(ran("from-host-driving")).toBe(true);
+    w.PAIR.driver = "guest";
+    enter("echo from-host-blocked");
+    expect(ran("from-host-blocked")).toBe(false);
+    msg({ t: "cmd", line: "echo from-guest" });
+    await flush();
+    expect(ran("from-guest")).toBe(true);
+  });
+});

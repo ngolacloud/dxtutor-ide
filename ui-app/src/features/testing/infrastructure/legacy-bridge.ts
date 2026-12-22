@@ -18,7 +18,6 @@ interface Globals {
   DXR?: Dxr;
   ROOT: string;
   PANE: string;
-  runTask: (cmd: string) => unknown;
   FS: Record<string, { content: string } | undefined>;
   setPanelTab?: (pt: string, nofocus?: boolean) => void;
   CMD?: [string, string, () => void][];
@@ -39,7 +38,7 @@ export const save = async (): Promise<void> => { const d = dxr(); d?.flush?.(); 
  *  chaves `ROOT + caminho relativo`. */
 export const openFile = (rel: string, line: number): void => services.tabs!.openPath(G.ROOT + rel, line);
 /** Corre um comando num terminal de tarefa (no desktop, um PTY real). */
-export const runTask = (cmd: string): void => { G.runTask(cmd); };
+export const runTask = (cmd: string): void => { services.terminal!.runTask(cmd); };
 /** O ficheiro activo no editor, relativo à pasta (A6, «Write a missing test»); null sem ficheiro do projecto. */
 export const currentFile = (): { path: string; text: string } | null => {
   const t = editorStore.tabs.find((x) => x.id === editorStore.currentTabId);

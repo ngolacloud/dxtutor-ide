@@ -1290,6 +1290,29 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       return { rtNoThrow, k8sNoThrow, deployNoRt, deployNoK8s, remoteBadgeWired, errBefore, errAfter: R.errors.length };
     });
     await step("terminal", async () => { const lines: string[] = []; const code = await stream("echo hello-from-term; echo $DX_SELF", { env: { DX_SELF: "env-ok" }, line: l => lines.push(l) }); return { code, lines }; });
+    /* U7p23 do ADR-0011: o `run`, o `runTask` e o `promptHTML` saíram do window. O `runTask` (os botões do Testing, do
+       Codebase e do Ops) abre o painel e corre num PTY de tarefa; o Enter no terminal de linha corre na pasta aberta. */
+    await step("terminalDoor", async () => {
+      const W = window as unknown as Record<string, unknown>;
+      const left = ["run", "runTask", "promptHTML"].filter(n => W[n] !== undefined);
+      const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+      const closed = getVar("--panel-h") === "0px";
+      setPanelTab("output");
+      const line = "echo terminal-door-task";
+      services.terminal!.runTask(line);
+      const task = () => R.term?.inspect().terminals.find(t => t.label === line);
+      const byRegistry = await wait(() => task()?.exited === 0, 15000);
+      const panel = !!document.getElementById("pc-terminal")?.classList.contains("show");
+      services.terminal!.newInput(true);
+      const c = document.getElementById("cmd") as HTMLInputElement | null;
+      if (c) { c.value = "echo terminal-door-line"; c.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); }
+      const byEnter = await wait(() => [...document.querySelectorAll("#term .line")].some(d => d.textContent === "terminal-door-line"), 10000);
+      const prompt = !!R.user && [...document.querySelectorAll("#term .line")].some(d => (d.textContent ?? "").startsWith(R.user + "@") && (d.textContent ?? "").endsWith("echo terminal-door-line"));
+      if (closed) togglePanel();
+      const out = { noGlobals: !left.length, byRegistry, panel, byEnter, prompt };
+      if (Object.values(out).some(v => !v)) throw new Error("terminal door: " + JSON.stringify({ ...out, left }));
+      return out;
+    });
     await step("terminalUI", async () => { await realTerm("echo ui-line"); await new Promise(r => setTimeout(r, 300)); return [...document.querySelectorAll("#term .line")].some(d => d.textContent === "ui-line"); });
     // feature `termgit` (migrada de app.ts para features/termgit.ts nesta sessão): handler
     // `git` do terminal (XC.git). Só os sub-comandos de leitura — status/log/branch/diff/push

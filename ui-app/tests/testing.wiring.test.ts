@@ -97,7 +97,7 @@ describe("com pasta (desktop, IPC falso)", () => {
   });
 
   it("«Correr no terminal» corre o comando de testes do projecto num terminal de tarefa", async () => {
-    const run = vi.spyOn(w, "runTask").mockImplementation(() => {});
+    const run = vi.spyOn((await import("../src/app/services")).services.terminal!, "runTask").mockImplementation(() => {});
     w.PANE = "test";
     w.RP.test();
     await vi.waitFor(() => expect(pane().querySelector('[data-action="run-project-cmd"]')).toBeTruthy());

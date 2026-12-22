@@ -85,7 +85,7 @@ function boot4(){CMD.push([tlb('learningTrackContinue'),'',ltResume],[tlb('learn
   drawStack();refresh(false,true);show(cur);}
 /* boot5/boot6: os passos de arranque das camadas v5/v6 (ADR-0004, U4g7), verbatim, junto do
    boot/boot3/boot4 — a mesma natureza. Os nomes livres resolvem como no módulo de origem: o CMD
-   é o mesmo objecto publicado (só mutado) e o runTask é o publicado (ninguém o reatribui). */
+   é o mesmo objecto publicado (só mutado). */
 function boot5(){ENVS.rtOn=false;ENVS.k8sOn=false;const capped=capModeToCeiling();if(capped){toast(capped);log('harness',capped);}
   for(let i=ACTS.length-1;i>=0;i--)if(['run','ext','account'].includes(ACTS[i].pane!)||ACTS[i].overflow)ACTS.splice(i,1);const bi=ACTS.findIndex(a=>a.run===openBoard);ACTS.splice(bi+1,0,{ic:'container',pane:'infra',title:'Infra'});const st=ACTS.find(a=>a.pane==='settings');if(st)st.spacer=1;buildActivity();$('.act')!.classList.add('on');
   $('.side')!.insertAdjacentHTML('beforeend','<div class="pane" id="pane-infra"></div>');const tm=$('.tmux');if(tm)tm.remove();const ab=$('.tb-ic[data-ic="account"]');if(ab)ab.onclick=openSettings;

@@ -72,7 +72,7 @@ export interface Services {
   explorer: Pick<typeof Explorer, "syncTree" | "drawOutline" | "markActive" | "buildExplorer" | "symbols" | "fIcon">;
   /** o comando do terminal com a porta desktop (features/terminal.ts), da ponte do Co-Dev (U7m); o prompt outra vez, da
    *  ponte do scm e do checkpoint (U7p14) */
-  terminal: Pick<typeof Terminal, "termExec" | "echo" | "echoCmd" | "newInput" | "termRefreshPrompt">;
+  terminal: Pick<typeof Terminal, "termExec" | "echo" | "echoCmd" | "newInput" | "termRefreshPrompt" | "runTask">;
   /** o pintor (com os breakpoints e a linha do depurador), o ir para a linha, a posição na barra de estado e a selecção
    *  (features/editor.ts): quem avalia antes dele e as pontes (U7p14) */
   editor: Pick<typeof Editor, "gotoLine" | "stPos" | "selText"> & { paintEd: typeof Editor.paintEdFull };

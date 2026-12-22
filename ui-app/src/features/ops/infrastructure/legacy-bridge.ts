@@ -11,7 +11,6 @@ import type { PalCfg } from "../../palette";
 interface Globals {
   DXR?: { root?: string | null };
   ENVS?: { kube?: string; ctx?: string; ns?: string; k8sOn?: boolean };
-  runTask: (cmd: string) => unknown;
   ROOT?: string;
   FS?: Record<string, { content: string; orig?: string }>;
 }
@@ -25,7 +24,7 @@ export const kubeTarget = (): KubeTarget | null => {
 };
 /** Corre num terminal de tarefa; resolve com o código de saída quando o terminal o dá (PTY real). */
 export const runInTerminal = (cmd: string): Promise<number> | void => {
-  const r = G.runTask(cmd);
+  const r = services.terminal!.runTask(cmd);
   return r && typeof (r as Promise<unknown>).then === "function" ? (r as Promise<unknown>).then((c) => (typeof c === "number" ? c : -1)) : undefined;
 };
 /** r23 F5a: um ficheiro que o backend acabou de escrever na pasta (as evidências) entra no editor tal como está no

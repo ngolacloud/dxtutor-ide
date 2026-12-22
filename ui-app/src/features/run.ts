@@ -28,7 +28,6 @@ interface Globals {
   FS: Record<string, { content: string }>;
   ROOT: string;
   PANE: string;
-  runTask: (cmd: string) => unknown;
 }
 const G = window as unknown as Globals;
 const root = (): string | null => G.DXR?.root ?? null;
@@ -56,7 +55,7 @@ function load(r: string): void {
 function runIn(cmd: string, cwd: string): void {
   const t = G.DXR?.term;
   if (t && t.runTask) { services.shell!.setPanelTab("terminal"); void t.runTask(cmd, { cwd, label: cmd }); return; }
-  G.runTask(cwd && cwd !== root() ? `cd '${cwd.replace(/'/g, "'\\''")}' && ${cmd}` : cmd);
+  services.terminal!.runTask(cwd && cwd !== root() ? `cd '${cwd.replace(/'/g, "'\\''")}' && ${cmd}` : cmd);
 }
 
 /** Renderiza o pane «Run»: os projectos detectados e os seus comandos. */
