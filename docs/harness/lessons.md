@@ -417,3 +417,14 @@ modelo tem um limite (3 min). Qualquer passo que não acabe em 10 min falha (`ST
 
 **Verifica-se:** `denied` no resultado do `llmLoop` e do `llmStreamTools`; para ver onde uma corrida está,
 `DXTUTOR_SELFTEST_PROGRESS=ficheiro`.
+
+## L32 — Uma dependência com «backend por omissão» pode ser um substituto de teste
+
+**Aconteceu:** o `keyring` só tinha a funcionalidade do Linux. No macOS compilava, aceitava as chaves dos modelos e o
+token do Vault, respondia «ok» e não guardava nada; e a chave que estava no `providers.json` era apagada de lá. O teste
+que o apanhava (`the_os_keychain_keeps_and_forgets`) só corria no CI, em Linux.
+
+**Regra:** quem guarda um segredo lê-o de volta antes de dizer «guardado», e só depois se apaga a outra cópia. Um teste
+que falha sempre numa máquina e nunca no CI investiga-se antes de se chamar instável.
+
+**Verifica-se:** `cargo test -p tutor-protect --lib keychain` e o passo `keychain` do auto-teste, no macOS.

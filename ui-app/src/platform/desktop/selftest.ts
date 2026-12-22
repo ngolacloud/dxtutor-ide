@@ -59,6 +59,7 @@ import { startDebug, dbgStep, dbgCurrent, toggleBp, dbgBreaks, dbgTest, dbgRunTo
 import { reviewFindings, explainCmd, renderCreviewView, renderHoodView } from "../../features/codereview";
 import { dxRun, dxStop, stackState } from "../../features/stack";
 import { diagnostics } from "../../features/diagnostics";
+import { providersClient } from "../tauri/providers";
 import { renderTestPane } from "../../features/testing/index";
 import { EXS, extInstall, extRemove } from "../../features/ext";
 
@@ -417,11 +418,19 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     /* the OS keychain too: the run's own service (`DXTUTOR_KEYCHAIN_SERVICE`, emptied by `selftest.sh` at the end) and its
        own providers.json (`DXTUTOR_PROVIDERS_CONFIG`: a key in the person's file would otherwise move into the run's
        service and be lost with it). The person's model keys are not seen: a model step reaches only a local model */
-    await step("keychain", () => {
+    await step("keychain", async () => {
       const svc = R.info.keychainService ?? "";
       if (!svc.startsWith("dxtutor-selftest")) throw new Error(`the keychain service is «${svc || "unknown"}», not the run's own: this run reads and writes the person's keys`);
       if (!R.info.providersConfigFromEnv) throw new Error("providers.json is the person's: a key there would move into the run's keychain service");
-      return { own: true };
+      // a key saved in the settings is still there on the next read (on macOS it went to a store that kept nothing)
+      const pc = providersClient();
+      const before = await pc.getConfig();
+      await pc.saveConfig({ ...before, geminiKey: "selftest-not-a-key" });
+      const kept = (await pc.getConfig()).geminiKey !== "";
+      await pc.saveConfig({ ...before, geminiKey: "" });
+      const gone = (await pc.getConfig()).geminiKey === "";
+      if (!kept || !gone) throw new Error("model key: " + JSON.stringify({ kept, gone }));
+      return { own: true, kept, gone };
     });
     /* o HOME da corrida (scripts/selftest.sh): o ~/.config/dxtutor (sessões, confiança, MCP, permissões, plugins), a cache
        da integração da shell e o que as ferramentas guardam no HOME são os da corrida, não os da pessoa; as ferramentas
