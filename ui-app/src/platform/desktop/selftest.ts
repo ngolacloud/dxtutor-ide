@@ -2057,6 +2057,19 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // A8: «Under the hood» real com a toolchain desta máquina — as instruções de uma linha em debug e
     // em release, o bytecode Python, os estágios do compilador, uma execução medida, o crescimento com N
     // e o traço real (Rust e Python).
+    // ADR-0018 G9a: os tokens e a árvore sintáctica pelo backend real (Rust e, com o python3, Python) e um erro de sintaxe com a linha
+    await step("hoodSyntax", async () => {
+      const hd = tauriHood();
+      const rs = await hd.syntax("rust", "fn main() {\n    let c = 1 ^ 2; // xor\n}\n");
+      const py = await hd.syntax("python", "def add(a, b):\n    return a + b\n");
+      const toks = rs.tokens.filter((k) => k.line === 2).map((k) => k.text).join(" ");
+      if (!rs.ok || toks !== "let c = 1 ^ 2 ;" || !rs.nodes.some((x) => x.line === 2 && x.kind === "Binary" && x.name === "^")) throw new Error("rust: " + JSON.stringify({ toks, notes: rs.notes }));
+      const pyOk = py.ok ? py.nodes.some((x) => x.line === 2 && x.kind === "BinOp") : py.notes;
+      if (pyOk !== true && !String(pyOk).includes("not installed")) throw new Error("python: " + JSON.stringify(pyOk));
+      const bad = await hd.syntax("rust", "fn main( {");
+      if (bad.ok || !/line 1/.test(bad.notes)) throw new Error("a syntax error: " + JSON.stringify(bad));
+      return { toks, nodes: rs.nodes.length, python: pyOk };
+    });
     await step("hoodReal", async () => {
       const hd = tauriHood();
       const rs = "fn sum(n: u64) -> u64 {\n    let mut s = 0u64;\n    for i in 0..n { s = s.wrapping_add(i ^ (s >> 3)); }\n    s\n}\nfn main() {\n    let n: u64 = std::env::args().nth(1).map(|a| a.parse().unwrap()).unwrap_or(10);\n    println!(\"{}\", sum(n));\n}\n";

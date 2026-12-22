@@ -57,6 +57,9 @@ Nota: ao contrário do Co-Dev,
 o markup (`renderCreviewView`/`renderHoodView`) vive no resíduo de composição
 `features/codereview.ts`, não num `ui/*-view.ts` — por isso `ui/` só tem
 `actions.ts`. A tabela de acções fica no resíduo (único sítio com o bridge à mão).
+- **Tokens e árvore por linha (ADR-0018 G9a):** `hood_syntax` (`tutor_eval::syntax`) lê o ficheiro sem o correr — Rust no
+  próprio processo, Python pelo `python3` — e o separador «Tokens and tree» mostra os da linha escolhida. Os comentários
+  normais do Rust não são tokens; um `///` é um só, como está escrito. Testes: `cargo test -p tutor-eval syntax`.
 - **O motor do «Under the hood» (2026-12-22):** a execução medida e os traços correm num contentor: Delonix, senão o Docker,
   senão o Podman desta máquina (`container::settle_default_engine`, numa thread do `setup`, pelo PATH da shell de login);
   nunca a máquina sem contentor, a não ser por `DXTUTOR_SANDBOX_ENGINE=host`. Uma imagem em falta descarrega-se ANTES da

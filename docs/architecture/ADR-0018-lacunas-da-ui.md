@@ -29,7 +29,10 @@ que falta. As regras vivem no Rust; a UI nunca compõe um comando que corre.
 | G6 | Cobertura dos testes: `cargo llvm-cov`, `c8`, `coverage.py`, `go test -cover` (TEST-03) | por fazer |
 | G7 | Testes: `cargo nextest`, etiquetas, os artefactos do Playwright, e a repetição pelo vigia de ficheiros do backend (TEST-02) | por fazer |
 | G8 | Latências dos benchmarks: `criterion`, `go test -bench`, `k6` | por fazer |
-| G9 | Visualizador: a linha temporal das threads, o heap real, o bytecode da JVM, os tokens ligados às linhas (VIZ-03, VIZ-04) | por fazer |
+| G9a | «Under the hood (real)»: os tokens e a árvore sintáctica ligados às linhas, em Rust (`proc_macro2` + `syn`) e Python (`tokenize` + `ast`) (VIZ-03) | em PR (2026-12-23): `tutor-eval syntax` 5/5, `hood.test.ts`, passo `hoodSyntax` do auto-teste |
+| G9b | O bytecode da JVM (`javap -c`) — provar numa máquina com um JDK | por fazer |
+| G9c | A linha temporal das threads (VIZ-04) | por fazer |
+| G9d | O grafo de heap real (estender os traçadores) | por fazer |
 | G10 | Flame graph com o `perf` | por fazer (**dono**: autorizar o `perf` na máquina) |
 | G11 | Logs ao vivo das clouds; Pulumi, CDK e o `what-if` do Azure (OPS-02) | por fazer (**dono**: contas reais) |
 
